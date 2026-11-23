@@ -1,0 +1,523 @@
+/**
+ * PixiJS race renderer. render(t) draws the complete frame for replay time t:
+ * the track, tire marks laid down so far, motion trails, smoke and sparks, and
+ * the cars, framed by the broadcast camera. It keeps no playback state of its
+ * own beyond caches, so the same t always gives the same picture (apart from a
+ * short wall-clock ease when the user switches camera modes, which snap()
+ * cancels).
+ */
+import {
+  Application,
+  Container,
+  Graphics,
+  Sprite,
+  Text,
+  Texture,
+  TilingSprite,
+} from 'pixi.js';
+import type { TrackGeometry } from '@paddock/shared';
+import { glowColor, hexToNumber, PALETTE } from '../lib/palette';
+import { buildCarArt, type CarShape } from './car-art';
+import { blendViews, cameraAt, type CameraMode, type View, type Viewport } from './camera';
+import { ParticleBuffer, ParticleKind, particlesAt } from './effects';
+import { frameAt, poseAt, type ReplayIndex } from './replay-index';
+import { buildMarkSegments, chunkMarks, markCountAt, type MarkChunk, type MarkSegment } from './tire-marks';
+
+const MODE_EASE_MS = 750;
+
+function easeOutQuint(u: number): number {
+  return 1 - (1 - u) ** 5;
+}
+
+/** A soft round glow, drawn once and tinted per car. */
+function makeGlowTexture(): Texture {
+  const size = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    const g = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+    g.addColorStop(0, 'rgba(255,255,255,0.9)');
+    g.addColorStop(0.35, 'rgba(255,255,255,0.35)');
+    g.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, size, size);
+  }
+  return Texture.from(canvas);
+}
+
+function makeDotTexture(): Texture {
+  const size = 64;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(size / 2, size / 2, 2.2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  return Texture.from(canvas);
+}
+
+function drawShapes(g: Graphics, shapes: CarShape[], numbers: Container): void {
+  for (const s of shapes) {
+    switch (s.type) {
+      case 'poly':
+        g.poly(s.points, true).fill({ color: hexToNumber(s.fill), alpha: s.alpha ?? 1 });
+        break;
+      case 'rect':
+        if (s.r) g.roundRect(s.x, s.y, s.w, s.h, s.r);
+        else g.rect(s.x, s.y, s.w, s.h);
+        g.fill({ color: hexToNumber(s.fill), alpha: s.alpha ?? 1 });
+        break;
+      case 'ellipse':
+        g.ellipse(s.x, s.y, s.rx, s.ry).fill({ color: hexToNumber(s.fill), alpha: s.alpha ?? 1 });
+        break;
+      case 'number': {
+        g.circle(s.x, s.y, s.r).fill({ color: hexToNumber(s.fill) });
+        const label = new Text({
+          text: s.text,
+          style: {
+            fontFamily: 'Archivo Variable, Archivo, system-ui, sans-serif',
+            fontSize: 64,
+            fontWeight: '800',
+            fill: hexToNumber(s.ink),
+          },
+        });
+        label.anchor.set(0.5);
+        const scale = (s.r * 1.3) / 64 / Math.max(1, s.text.length * 0.62);
+        label.scale.set(scale);
+        // Numbers read upright relative to the car's direction of travel.
+        label.rotation = Math.PI / 2;
+        label.position.set(s.x, s.y);
+        numbers.addChild(label);
+        break;
+      }
+    }
+  }
+}
+
+/** Point i on a closed polyline, wrapping. */
+function at(poly: [number, number][], i: number): [number, number] {
+  const n = poly.length;
+  return poly[((i % n) + n) % n] ?? [0, 0];
+}
+
+function drawTrack(track: TrackGeometry): Container {
+  const layer = new Container();
+  const flat = (poly: [number, number][]) => poly.flatMap(([x, y]) => [x, y]);
+  const center = flat(track.centerline);
+
+  const surface = new Graphics();
+  // Run-off shoulder, then the asphalt ribbon.
+  surface.poly(center, true).stroke({ width: track.width_m + 9, color: PALETTE.runoff, join: 'round' });
+  surface.poly(center, true).stroke({ width: track.width_m, color: PALETTE.asphalt, join: 'round' });
+  surface.poly(center, true).stroke({ width: track.width_m * 0.55, color: PALETTE.asphaltLine, alpha: 0.35, join: 'round' });
+  layer.addChild(surface);
+
+  // Kerbs: alternating red and white blocks on the inside at the apex and on
+  // the outside at the exit of every corner.
+  const kerbs = new Graphics();
+  const n = track.centerline.length;
+  const ds = track.ds_m;
+  const kerbWidth = Math.min(1.4, track.width_m * 0.11);
+  const addKerb = (fromM: number, toM: number, side: 'left' | 'right') => {
+    const edge = side === 'left' ? track.left_edge : track.right_edge;
+    let i0 = Math.round(fromM / ds);
+    let i1 = Math.round(toM / ds);
+    if (i1 < i0) i1 += n;
+    if (i1 - i0 < 2) {
+      i0 -= 1;
+      i1 += 1;
+    }
+    for (let i = i0; i < i1; i++) {
+      const e0 = at(edge, i);
+      const e1 = at(edge, i + 1);
+      const c0 = at(track.centerline, i);
+      const c1 = at(track.centerline, i + 1);
+      const k0 = kerbWidth / Math.max(0.1, Math.hypot(c0[0] - e0[0], c0[1] - e0[1]));
+      const k1 = kerbWidth / Math.max(0.1, Math.hypot(c1[0] - e1[0], c1[1] - e1[1]));
+      const in0: [number, number] = [e0[0] + (c0[0] - e0[0]) * k0, e0[1] + (c0[1] - e0[1]) * k0];
+      const in1: [number, number] = [e1[0] + (c1[0] - e1[0]) * k1, e1[1] + (c1[1] - e1[1]) * k1];
+      kerbs
+        .poly([e0[0], e0[1], e1[0], e1[1], in1[0], in1[1], in0[0], in0[1]], true)
+        .fill({ color: i % 2 === 0 ? PALETTE.kerbRed : PALETTE.kerbWhite });
+    }
+  };
+  for (const c of track.corners) {
+    const span = (a: number, b: number) => (b >= a ? b - a : b + track.length_m - a);
+    const entry = span(c.start_m, c.apex_m);
+    const exit = span(c.apex_m, c.end_m);
+    const inside = c.direction === 'right' ? 'right' : 'left';
+    const outside = inside === 'right' ? 'left' : 'right';
+    addKerb(c.apex_m - entry * 0.4, c.apex_m + exit * 0.35, inside);
+    addKerb(c.apex_m + exit * 0.5, c.apex_m + exit * 1.0, outside);
+  }
+  layer.addChild(kerbs);
+
+  // Glowing edges: wide soft passes added together, then a bright core.
+  const glow = new Graphics();
+  glow.blendMode = 'add';
+  for (const edge of [track.left_edge, track.right_edge]) {
+    const pts = flat(edge);
+    glow.poly(pts, true).stroke({ width: 3.2, color: PALETTE.edgeGlow, alpha: 0.07, join: 'round' });
+    glow.poly(pts, true).stroke({ width: 1.6, color: PALETTE.edgeGlow, alpha: 0.16, join: 'round' });
+    glow.poly(pts, true).stroke({ width: 0.7, color: PALETTE.edgeGlow, alpha: 0.4, join: 'round' });
+  }
+  layer.addChild(glow);
+  const core = new Graphics();
+  for (const edge of [track.left_edge, track.right_edge]) {
+    core.poly(flat(edge), true).stroke({ width: 0.26, color: PALETTE.edge, alpha: 0.95, join: 'round' });
+  }
+  layer.addChild(core);
+
+  // Sector boundaries: thin ticks across the track.
+  const ticks = new Graphics();
+  for (const s of track.sector_starts_m.slice(1)) {
+    const i = Math.round(s / ds);
+    const l = at(track.left_edge, i);
+    const r = at(track.right_edge, i);
+    ticks.moveTo(l[0], l[1]).lineTo(r[0], r[1]).stroke({ width: 0.3, color: PALETTE.edge, alpha: 0.25 });
+  }
+  layer.addChild(ticks);
+
+  // Chequered start/finish line.
+  const line = new Graphics();
+  const { x, y, heading_rad: h } = track.start;
+  const fx = Math.cos(h);
+  const fy = Math.sin(h);
+  const rx = -fy;
+  const ry = fx;
+  const cells = 12;
+  const cell = track.width_m / cells;
+  for (let row = 0; row < 2; row++) {
+    for (let i = 0; i < cells; i++) {
+      const across = -track.width_m / 2 + i * cell;
+      const along = (row - 1) * cell;
+      const px = x + rx * across + fx * along;
+      const py = y + ry * across + fy * along;
+      const white = (i + row) % 2 === 0;
+      line
+        .poly(
+          [
+            px,
+            py,
+            px + rx * cell,
+            py + ry * cell,
+            px + rx * cell + fx * cell,
+            py + ry * cell + fy * cell,
+            px + fx * cell,
+            py + fy * cell,
+          ],
+          true,
+        )
+        .fill({ color: white ? PALETTE.startLine : PALETTE.void, alpha: white ? 0.9 : 0.9 });
+    }
+  }
+  layer.addChild(line);
+  return layer;
+}
+
+export interface FrameSnapshot {
+  t: number;
+  view: View;
+  viewport: Viewport;
+}
+
+export interface RendererOptions {
+  mode?: CameraMode;
+  background?: number;
+}
+
+export class RaceRenderer {
+  readonly app: Application;
+  private world = new Container();
+  private marksLayer = new Container();
+  private liveMarks = new Graphics();
+  private trails = new Graphics();
+  private smoke = new Graphics();
+  private sparks = new Graphics();
+  private carNodes: { root: Container; glow: Sprite }[] = [];
+  private segments: MarkSegment[];
+  private chunks: MarkChunk[];
+  private chunkGraphics = new Map<number, Graphics>();
+  private liveMarksFrame = -1;
+  private particles = new ParticleBuffer();
+  private mode: CameraMode;
+  private blendFrom: View | null = null;
+  private blendStart = 0;
+  private lastView: View | null = null;
+  private focusCar: number | null = null;
+  private vp: Viewport = { width: 1, height: 1 };
+  private destroyed = false;
+
+  private constructor(
+    private host: HTMLElement,
+    readonly index: ReplayIndex,
+    app: Application,
+    opts: RendererOptions,
+  ) {
+    this.app = app;
+    this.mode = opts.mode ?? { kind: 'leader' };
+    this.segments = buildMarkSegments(index);
+    this.chunks = chunkMarks(this.segments, index.replay.frame_count);
+  }
+
+  static async create(host: HTMLElement, index: ReplayIndex, opts: RendererOptions = {}): Promise<RaceRenderer> {
+    const app = new Application();
+    const rect = host.getBoundingClientRect();
+    await app.init({
+      width: Math.max(1, Math.round(rect.width)),
+      height: Math.max(1, Math.round(rect.height)),
+      background: opts.background ?? PALETTE.ground,
+      antialias: true,
+      resolution: Math.min(2, window.devicePixelRatio || 1),
+      autoDensity: true,
+      autoStart: false,
+      sharedTicker: false,
+      preference: 'webgl',
+      preserveDrawingBuffer: true,
+    });
+    const r = new RaceRenderer(host, index, app, opts);
+    r.build();
+    host.appendChild(app.canvas);
+    app.canvas.setAttribute('data-testid', 'race-canvas');
+    app.canvas.setAttribute('aria-label', 'Race view');
+    app.canvas.setAttribute('role', 'img');
+    r.resize();
+    return r;
+  }
+
+  private build(): void {
+    const { replay } = this.index;
+    const track = replay.track;
+    const b = track.bounds;
+    const pad = 400;
+    const dots = new TilingSprite({
+      texture: makeDotTexture(),
+      width: b.max_x - b.min_x + pad * 2,
+      height: b.max_y - b.min_y + pad * 2,
+    });
+    dots.position.set(b.min_x - pad, b.min_y - pad);
+    dots.tileScale.set(12 / 64);
+    dots.tint = PALETTE.groundDot;
+    dots.alpha = 0.9;
+    this.world.addChild(dots);
+    this.world.addChild(drawTrack(track));
+    this.world.addChild(this.marksLayer);
+    this.marksLayer.addChild(this.liveMarks);
+    this.trails.blendMode = 'add';
+    this.world.addChild(this.trails);
+    this.world.addChild(this.smoke);
+    const glowTex = makeGlowTexture();
+    const cars = new Container();
+    for (const car of replay.cars) {
+      const art = buildCarArt(car.design);
+      const root = new Container();
+      const glow = new Sprite(glowTex);
+      glow.anchor.set(0.5);
+      glow.tint = glowColor(car.design.cosmetic?.primary_color ?? '#e2e8f0');
+      glow.blendMode = 'add';
+      glow.alpha = 0.55;
+      const len = art.maxX - art.minX;
+      glow.width = len * 2.1;
+      glow.height = art.halfWidth * 2 * 2.6;
+      glow.position.set((art.maxX + art.minX) / 2, 0);
+      root.addChild(glow);
+      const body = new Graphics();
+      const numbers = new Container();
+      drawShapes(body, art.shapes, numbers);
+      root.addChild(body);
+      root.addChild(numbers);
+      cars.addChild(root);
+      this.carNodes.push({ root, glow });
+    }
+    this.world.addChild(cars);
+    this.sparks.blendMode = 'add';
+    this.world.addChild(this.sparks);
+    this.app.stage.addChild(this.world);
+  }
+
+  get viewport(): Viewport {
+    return this.vp;
+  }
+
+  get view(): View | null {
+    return this.lastView;
+  }
+
+  get cameraMode(): CameraMode {
+    return this.mode;
+  }
+
+  setMode(mode: CameraMode, animate = true): void {
+    if (animate && this.lastView) {
+      this.blendFrom = { ...this.lastView };
+      this.blendStart = performance.now();
+    } else {
+      this.blendFrom = null;
+    }
+    this.mode = mode;
+  }
+
+  /** Cancel any wall-clock camera ease so the next frame depends only on t. */
+  snap(): void {
+    this.blendFrom = null;
+  }
+
+  setFocus(car: number | null): void {
+    this.focusCar = car;
+  }
+
+  resize(): void {
+    const rect = this.host.getBoundingClientRect();
+    const w = Math.max(1, Math.round(rect.width));
+    const h = Math.max(1, Math.round(rect.height));
+    if (w === this.vp.width && h === this.vp.height) return;
+    this.vp = { width: w, height: h };
+    this.app.renderer.resize(w, h);
+  }
+
+  private updateMarks(frame: number): void {
+    for (const chunk of this.chunks) {
+      if (chunk.end === chunk.start) continue;
+      const complete = chunk.lastFrame <= frame;
+      let g = this.chunkGraphics.get(chunk.index);
+      if (complete) {
+        if (!g) {
+          g = new Graphics();
+          this.drawSegments(g, chunk.start, chunk.end);
+          this.chunkGraphics.set(chunk.index, g);
+          this.marksLayer.addChildAt(g, 0);
+        }
+        g.visible = true;
+      } else if (g) {
+        g.visible = false;
+      }
+    }
+    if (frame !== this.liveMarksFrame) {
+      this.liveMarksFrame = frame;
+      this.liveMarks.clear();
+      const chunk = this.chunks.find((c) => c.firstFrame <= frame && frame < c.lastFrame);
+      if (chunk) this.drawSegments(this.liveMarks, chunk.start, markCountAt(this.segments, frame));
+    }
+  }
+
+  private drawSegments(g: Graphics, from: number, to: number): void {
+    for (let i = from; i < to; i++) {
+      const s = this.segments[i];
+      if (!s) continue;
+      g.moveTo(s.ax, s.ay)
+        .lineTo(s.bx, s.by)
+        .stroke({ width: s.width, color: PALETTE.rubber, alpha: s.heavy ? 0.85 : 0.6, cap: 'round' });
+    }
+  }
+
+  private drawTrails(t: number): void {
+    const g = this.trails;
+    g.clear();
+    const steps = 12;
+    this.index.cars.forEach((info, car) => {
+      const now = poseAt(this.index, car, t);
+      if (now.speed < 1.5) return;
+      // Longer at higher speed: the time window grows with speed, so the
+      // length grows faster than linearly.
+      const window = 0.12 + Math.min(0.75, now.speed * 0.0095);
+      const color = glowColor(info.primary);
+      const accent = glowColor(info.accent);
+      let prev: [number, number, number, number] | null = null;
+      let prevC: [number, number] | null = null;
+      for (let k = 0; k <= steps; k++) {
+        const ts = Math.max(0, t - (window * k) / steps);
+        const p = k === 0 ? now : poseAt(this.index, car, ts);
+        const fx = Math.cos(p.heading);
+        const fy = Math.sin(p.heading);
+        const back = info.wheelbase / 2 + 0.3;
+        const half = info.trackWidth / 2 - 0.05;
+        const rlx = p.x - fx * back + fy * half;
+        const rly = p.y - fy * back - fx * half;
+        const rrx = p.x - fx * back - fy * half;
+        const rry = p.y - fy * back + fx * half;
+        const cx = p.x - fx * back;
+        const cy = p.y - fy * back;
+        if (prev && prevC) {
+          const u = k / steps;
+          const fade = (1 - u) ** 1.6;
+          g.moveTo(prevC[0], prevC[1])
+            .lineTo(cx, cy)
+            .stroke({ width: info.trackWidth * 0.95 * (1 - u * 0.6), color, alpha: 0.13 * fade, cap: 'round' });
+          g.moveTo(prev[0], prev[1])
+            .lineTo(rlx, rly)
+            .stroke({ width: 0.28 * (1 - u * 0.7), color: accent, alpha: 0.85 * fade, cap: 'round' });
+          g.moveTo(prev[2], prev[3])
+            .lineTo(rrx, rry)
+            .stroke({ width: 0.28 * (1 - u * 0.7), color: accent, alpha: 0.85 * fade, cap: 'round' });
+        }
+        prev = [rlx, rly, rrx, rry];
+        prevC = [cx, cy];
+      }
+    });
+  }
+
+  private drawParticles(t: number): void {
+    particlesAt(this.index, t, this.particles);
+    const p = this.particles;
+    this.smoke.clear();
+    this.sparks.clear();
+    for (let i = 0; i < p.count; i++) {
+      const kind = p.kind[i];
+      const alpha = p.alpha[i] ?? 0;
+      if (alpha <= 0.01) continue;
+      if (kind === ParticleKind.Spark) {
+        const age = p.age[i] ?? 0;
+        this.sparks
+          .moveTo(p.x[i] ?? 0, p.y[i] ?? 0)
+          .lineTo(p.a[i] ?? 0, p.b[i] ?? 0)
+          .stroke({ width: 0.16, color: age < 0.35 ? PALETTE.sparkHot : PALETTE.sparkWarm, alpha, cap: 'round' });
+      } else {
+        this.smoke
+          .circle(p.x[i] ?? 0, p.y[i] ?? 0, p.a[i] ?? 0)
+          .fill({ color: kind === ParticleKind.Dust ? PALETTE.dust : PALETTE.smoke, alpha });
+      }
+    }
+  }
+
+  /** Draw the full frame for replay time t. */
+  render(t: number): FrameSnapshot {
+    if (this.destroyed) return { t, view: this.lastView ?? { cx: 0, cy: 0, zoom: 1 }, viewport: this.vp };
+    this.resize();
+    const target = cameraAt(this.index, this.mode, t, this.vp);
+    let view = target;
+    if (this.blendFrom) {
+      const u = (performance.now() - this.blendStart) / MODE_EASE_MS;
+      if (u >= 1) this.blendFrom = null;
+      else view = blendViews(this.blendFrom, target, easeOutQuint(u));
+    }
+    this.lastView = view;
+    this.world.scale.set(view.zoom);
+    this.world.position.set(this.vp.width / 2 - view.cx * view.zoom, this.vp.height / 2 - view.cy * view.zoom);
+
+    this.updateMarks(frameAt(this.index, t));
+    this.drawTrails(t);
+    this.drawParticles(t);
+    this.carNodes.forEach((node, car) => {
+      const p = poseAt(this.index, car, t);
+      node.root.position.set(p.x, p.y);
+      node.root.rotation = p.heading;
+      const focused = this.focusCar === null || this.focusCar === car;
+      node.root.alpha = focused ? 1 : 0.55;
+      node.glow.alpha = focused ? 0.55 + Math.min(0.3, p.speed / 250) : 0.25;
+    });
+    this.app.render();
+    return { t, view, viewport: this.vp };
+  }
+
+  destroy(): void {
+    if (this.destroyed) return;
+    this.destroyed = true;
+    this.app.destroy({ removeView: true }, { children: true, texture: true });
+  }
+}
