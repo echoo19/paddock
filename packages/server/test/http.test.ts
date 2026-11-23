@@ -191,6 +191,16 @@ describe('REST', () => {
       }).end();
     });
     expect(status).toBe(403);
+    const foreign = await fetch(`${server.url}/api/tools/begin_session`, {
+      method: 'POST',
+      headers: { 'content-type': 'text/plain', origin: 'https://evil.example' },
+      body: JSON.stringify({ model: 'm', harness: 'h', mode: 'free_play' }),
+    });
+    expect(foreign.status).toBe(403);
+    const local = await fetch(`${server.url}/api/health`, {
+      headers: { origin: 'http://localhost:5173' },
+    });
+    expect(local.status).toBe(200);
   });
 
   it('imports, exports, archives, and removes entries; standings follow', async () => {

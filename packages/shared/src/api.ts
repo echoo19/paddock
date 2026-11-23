@@ -657,7 +657,8 @@ export const TOOL_DEFINITIONS: readonly ToolDefinition[] = [
     name: 'run_test',
     title: 'Run test',
     description:
-      'Drive a design for N laps (default 3, at most 10) on a public track with the standard driver, alone on track. ' +
+      'Drive a design for N laps (default 3, at most 10) on a track with the standard driver, alone on track ' +
+      '(benchmark sessions see only the public tracks). ' +
       'Returns a telemetry summary: lap and sector times, top speed, peak forces, tire wear, per-corner speeds and time ' +
       'lost against the reference car, and incidents. Uses one unit of test budget if it simulates; a rejected request ' +
       '(invalid design, unknown track, bad laps) is free. The server picks the seed.',

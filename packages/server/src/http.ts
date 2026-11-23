@@ -219,6 +219,21 @@ function hostAllowed(req: IncomingMessage): boolean {
   return ALLOWED_HOSTNAMES.has((hostname ?? '').toLowerCase());
 }
 
+/**
+ * Browsers send Origin on cross-site requests. Only pages served from
+ * localhost may call Paddock, so a web page elsewhere cannot drive the API
+ * (CSRF) or the MCP endpoint. Requests without Origin (CLIs, agents) pass.
+ */
+function originAllowed(req: IncomingMessage): boolean {
+  const origin = req.headers.origin;
+  if (origin === undefined) return true;
+  try {
+    return ALLOWED_HOSTNAMES.has(new URL(origin).hostname.toLowerCase());
+  } catch {
+    return false;
+  }
+}
+
 function queryFlag(url: URL, name: string): boolean {
   const v = url.searchParams.get(name);
   return v === '1' || v === 'true';
@@ -445,10 +460,13 @@ export async function startServer(options: StartServerOptions): Promise<RunningS
     void (async () => {
       const url = new URL(req.url ?? '/', 'http://localhost');
       try {
-        if (!hostAllowed(req)) {
+        if (!hostAllowed(req) || !originAllowed(req)) {
           sendError(
             res,
-            { code: 'forbidden', message: 'Paddock only answers requests addressed to localhost.' },
+            {
+              code: 'forbidden',
+              message: 'Paddock only answers requests addressed to localhost from localhost pages.',
+            },
             403,
           );
           return;
@@ -532,7 +550,7 @@ export async function startServer(options: StartServerOptions): Promise<RunningS
   const clients = new Set<WebSocket>();
   server.on('upgrade', (req, socket, head) => {
     const url = new URL(req.url ?? '/', 'http://localhost');
-    if (url.pathname !== '/ws' || !hostAllowed(req)) {
+    if (url.pathname !== '/ws' || !hostAllowed(req) || !originAllowed(req)) {
       socket.write('HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n');
       socket.destroy();
       return;
