@@ -57,6 +57,14 @@ artifacts/          screenshots and reports for human review
 - `scripts/build-wasm.sh` builds the simulator to `crates/sim-wasm/pkg`.
 - `pnpm test`, `pnpm lint`, `pnpm typecheck`, `pnpm format` at the root.
 
+## Second opinion from Codex
+
+Jake asked for GPT 6.2 Astra (through the Codex CLI) as an extra reviewer and helper. `scripts/ask-codex.sh "question"` runs it read-only and prints the answer.
+
+- The orchestrator runs a Codex review of the contracts, of each phase's diff before its gate, and of anything that fails twice.
+- An engineer who is stuck after two real attempts at a problem may ask it for a diagnosis. Give it file paths and the failing output. Treat the answer as a suggestion to verify, not as truth.
+- It reviews and advises only. It never edits files, never marks a gate, and nothing in the product, tests, or `check.sh` may call it or any other model.
+
 ## Simulator rules
 
 - WASM is canonical. Official results come only from the WASM build running in Node. Native builds are for unit tests and profiling.
