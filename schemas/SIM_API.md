@@ -68,8 +68,8 @@ interface ScriptedRequest {
   track: Track;              // the car starts on the start line, on the centerline, facing along it
   seed: number;              // u32
   duration_s: number;        // 0 < duration_s <= 600
-  initial_speed_ms?: number; // default 0
-  inputs: ScriptedInput[];   // sorted by t_s; each holds until the next one. Before the first, all inputs are 0
+  initial_speed_ms?: number; // default 0, finite, >= 0
+  inputs: ScriptedInput[];   // t_s non-decreasing; each holds until the next one (on a tie the later one wins). Before the first, all inputs are 0
   record_replay?: boolean;   // default true
 }
 
@@ -141,6 +141,7 @@ Only the simulator computes hashes. Everything else stores and compares them as 
 
 - `replay_hash` is the SHA-256, lowercase hex, of these bytes in order: the UTF-8 text `paddock-replay-1`, a newline, `sim_version`, a newline, the request serialized by the simulator with every default filled in and `record_replay` removed, a newline, then for each car in order every frame integer as a little-endian i32, then the events array serialized as JSON.
 - `result_hash` is the SHA-256 of: `paddock-result-1`, a newline, `sim_version`, a newline, the same normalized request, a newline, then the classification array and the fastest lap serialized as JSON.
+- "Serialized by the simulator" means the simulator's own serde output: struct field order, its number formatting, and derived defaults such as the time-trial `name` resolved and written in. No other code recomputes a hash, so this only has to be stable for a given `sim_version`.
 - Neither hash depends on `record_replay`, and neither covers itself. The replay hash is computed whether or not the replay is returned.
 
 **Replay playback**
