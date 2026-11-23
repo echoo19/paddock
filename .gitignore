@@ -1,0 +1,13 @@
+.toolchain/
+.worktrees/
+.tmp/
+node_modules/
+target/
+dist/
+crates/sim-wasm/pkg/
+*.log
+.DS_Store
+data/
+playwright-report/
+test-results/
+*.tsbuildinfo

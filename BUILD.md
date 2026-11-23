@@ -1,0 +1,256 @@
+# Paddock: Build Spec for Claude Code
+
+Nov 23, 2026 · @Jake Kang
+
+## Mission
+
+Build Paddock v1 exactly as defined in `SPEC.md` (the product spec), unattended, using subagents. `SPEC.md` says what to build. This file, `BUILD.md`, says how. If they conflict, `SPEC.md` wins on product behavior and this file wins on process.
+
+**Setup Jake does once, before kickoff**
+
+1. Create an empty git repo named `paddock`.
+2. Export the product spec as `SPEC.md` and this doc as `BUILD.md` into the repo root.
+3. Install Rust (stable), Node (current LTS), and pnpm, or let the agent do it in Phase 0.
+4. Pre-approve the commands the build needs (cargo, rustup, wasm-pack, pnpm, node, npx playwright, git add/commit/tag/worktree) in Claude Code's permission settings, so the run never stalls on a prompt. Check the current Claude Code docs for the exact settings, since they change.
+5. Start Claude Code in the repo and paste the kickoff prompt from the last section.
+
+## Operating rules
+
+Nobody is watching this run. These rules replace asking a human.
+
+- **Never ask, decide.** When something is ambiguous, pick the option closest to `SPEC.md`'s intent, record it in `DECISIONS.md`, and continue.
+- **Phases are gated.** Do not start a phase until the previous phase's gate passes. Tag each passed gate in git (`gate-0`, `gate-1`, and so on).
+- **Commit small and often** on the `build/v1` branch, with messages that say what changed and why. `./check.sh` must pass at every gate tag.
+- **No faking.** No skipped tests, no stubbed assertions, no hard-coded outputs to satisfy a gate, no weakening a gate's threshold. If a threshold seems wrong, log the reasoning in `DECISIONS.md` and keep the original test alongside the proposed one.
+- **Three attempts, then log.** If a gate fails after three distinct approaches, write it up in `BLOCKERS.md` (what was tried, evidence, best guess) and move to work that does not depend on it. If nothing is independent, stop and write `REPORT.md`.
+- **Stay in the repo.** No files outside the project directory, no global config changes, no secrets, no paid APIs, no network access beyond package registries.
+- **No LLM calls in the build.** Tests use a scripted mock agent that speaks MCP. Real models are Jake's job after v1 ships.
+- **Do not push or publish.** No `git push`, no package publishing, no deploys.
+- **Protect the orchestrator's context.** The main session coordinates. Subagents implement. Each subagent brief is self-contained: goal, files owned, interfaces, acceptance tests, and what not to touch.
+- **Keep `PROGRESS.md` current** at every gate so a human can see state at a glance.
+
+## Stack and repo layout
+
+The simulator is Rust compiled to WebAssembly. Everything else is TypeScript. Use current stable versions and pin them in lockfiles.
+
+```
+paddock/
+  SPEC.md  BUILD.md  CLAUDE.md
+  PROGRESS.md  DECISIONS.md  BLOCKERS.md  REPORT.md
+  check.sh                  one command: format, lint, all tests
+  schemas/                  JSON Schemas, the single source of truth
+  rules/formula-a-v1.json   ruleset and budget costs
+  tracks/*.json             public tracks
+  crates/
+    sim-core/               physics, tires, aero, driver, tracks, telemetry
+    sim-wasm/               wasm-bindgen wrapper around sim-core
+  packages/
+    shared/                 TS types generated from schemas/
+    server/                 Node: HTTP, WebSocket, MCP, SQLite
+    web/                    React + PixiJS
+    cli/                    the `paddock` command
+    baselines/              reference car, random car, optimizer
+  tests/
+    e2e/                    mock-agent and Playwright tests
+    golden/                 replay hashes for fixed seeds
+  artifacts/                screenshots and reports for human review
+```
+
+**Contracts first.** `schemas/` defines Design, Ruleset, Track, Telemetry, Replay, Entry, and RaceResult. Rust structs and TS types both derive from or validate against these files. A schema change is an interface change and goes through the orchestrator.
+
+**WASM is canonical.** Every official result comes from the WASM build running in Node. Native Rust builds are for unit tests and profiling only. This guarantees the server and any re-simulation agree bit for bit.
+
+**Server simulates, browser replays.** The browser never computes results. It plays recorded replays or a live WebSocket stream.
+
+## Subagent roster
+
+Define these as project subagents in Phase 0. Each directory has exactly one owner. Nobody edits outside what they own.
+
+| Subagent | Owns | Job |
+| --- | --- | --- |
+| orchestrator (main session) | Root docs, `check.sh`, `schemas/` | Plans, writes briefs, runs gates, integrates, logs decisions. Writes glue only, not features |
+| sim-engineer | `crates/sim-core` (except driver), `crates/sim-wasm` | Vehicle physics, tires, aero, powertrain, collisions, replay recording |
+| driver-engineer | `crates/sim-core/src/driver`, `tracks/` | Racing line, speed profile, controller, overtaking, track generator |
+| balance-engineer | `rules/`, `packages/baselines` | Budget costs, validator rules, optimizer baseline, balance report |
+| server-engineer | `packages/server`, `packages/shared`, `packages/cli` | HTTP, WebSocket, MCP tools, sessions, storage, ratings |
+| frontend-engineer | `packages/web` | Race view, garage, entry detail, standings, live workshop |
+| qa-verifier | `tests/` | Writes gate tests from `SPEC.md`, runs gates, reports pass or fail with evidence |
+| exploit-hunter | `tests/exploits` | Tries to break physics and cheat the API. Files each finding as a failing test |
+
+**Rules for delegation**
+
+- **qa-verifier and exploit-hunter start with fresh context every time** and read only `SPEC.md`, the schemas, and the code. They never see implementation discussion, so they are not grading their own work.
+- **An engineer never marks its own gate passed.** Only qa-verifier's report passes a gate.
+- **Parallelize across owners only.** After Phase 0, the sim, server, and web tracks can run at the same time. Use separate git worktrees for parallel subagents and merge through the orchestrator.
+- **Unblock with fixtures.** The server builds against a stub simulator interface. The frontend builds against recorded fixture replays. Neither waits for the physics to finish.
+- **Cross-boundary needs go to the orchestrator** as a proposed schema change, never as a direct edit to another owner's code.
+
+## Build phases
+
+Eight phases, each ending in a gate that qa-verifier must pass. Phases 1 to 4 are the sim track and run in order. Phase 5 (server) and Phase 6 (web) start right after Phase 0 against stubs and fixtures, then integrate with the real simulator at their gates.
+
+### Phase 0: Scaffold and contracts
+
+Cargo and pnpm workspaces, all schemas with example files, `check.sh`, `CLAUDE.md` with repo conventions, subagent definitions, empty log files.
+
+**Gate:** `./check.sh` passes on a clean clone. Every example file validates against its schema. Rust and TS types round-trip the examples.
+
+### Phase 1: Physics core
+
+Single car, scripted inputs, no driver yet. Vehicle model, tires, aero, powertrain, replay recording, WASM build.
+
+**Gate:**
+
+- Top speed within 2% of the analytic drag-limited value for three engine and wing combinations.
+- Braking distance from 200 km/h within 5% of the analytic value.
+- Steady-state cornering force within 5% of the grip and load prediction, with and without downforce.
+- Running the same seed twice on WASM gives a byte-identical replay hash.
+- Property test: no NaN or infinite value for 10,000 random valid designs.
+
+### Phase 2: Standard driver and tracks
+
+Racing line, speed profile, controller, three public tracks, seeded track generator.
+
+**Gate:**
+
+- The reference car completes 10 clean laps on each public track.
+- Its lap time is within 3% of the theoretical speed-profile lap time.
+- 500 random valid designs: at least 99% finish 3 laps on every public track.
+- 50 generated tracks: the reference car finishes all of them.
+
+### Phase 3: Rules and balance
+
+Budget costs, validator, reference car, random car, optimizer baseline, balance report.
+
+**Gate:**
+
+- The optimizer's best designs for the tight track and the fast track differ in at least 3 parameters.
+- Every parameter changes lap time by at least 0.5% on at least one track. No dead parameters.
+- No parameter sits at the same bound in every optimizer winner.
+- Random valid designs spread at least 8% in lap time. The reference car is within 5% of the optimizer's best.
+- `artifacts/balance-report.md` is written with the numbers above.
+- exploit-hunter pass: no valid design beats the physical lower bound on lap time.
+
+### Phase 4: Multi-car racing
+
+Contact, slipstream, overtaking, grid starts, race results.
+
+**Gate:**
+
+- 8 cars, 10 laps, 200 seeds: every race finishes, with no stuck or deadlocked cars.
+- A car that is 2% faster and starts last finishes ahead of where it started in at least 90% of seeds.
+- Same seed gives an identical result hash.
+- Headless speed is at least 200 times real time for an 8-car race on WASM.
+
+### Phase 5: Server, storage, MCP
+
+Sessions, budget enforcement, entries, races, ratings, replay storage, HTTP and WebSocket API, MCP over stdio and HTTP, CLI.
+
+**Gate:**
+
+- The scripted mock agent completes the full loop over MCP on both transports: begin, rules, tests, submit, race, standings.
+- The 21st test run in benchmark mode is rejected.
+- A frozen entry cannot be modified through any tool or endpoint.
+- Removing an entry updates standings. Re-adding it and re-simulating reproduces the earlier ratings exactly.
+- Benchmark mode hides other entries and held-out tracks until submission.
+
+### Phase 6: Web UI
+
+Race view, garage, entry detail with build history, standings, live workshop.
+
+**Gate:**
+
+- Playwright runs the full user path: open the app, view the garage, start a race, watch playback, open an entry's build history.
+- The race canvas renders non-blank, changing frames during playback.
+- Render time per frame is under 16 ms at the 95th percentile with 8 cars.
+- Screenshots of every screen are saved to `artifacts/screens/` for Jake.
+- The visual checklist in `SPEC.md` (glow, trails, tire marks, timing tower, minimap, distinct cars) is ticked off item by item with a screenshot each.
+
+### Phase 7: Benchmark mode and hardening
+
+`paddock bench` protocol runner, held-out tracks, time-trial score, gap-closed metric, multi-session aggregation, README, final exploit pass.
+
+**Gate:** the Definition of done below.
+
+## Testing and verification
+
+A benchmark is only worth something if its numbers are trustworthy, so testing carries more weight here than in a typical app.
+
+- **One command.** `./check.sh` runs formatting, lints, Rust tests, TS tests, schema validation, golden replays, and e2e tests. It exits non-zero on any failure.
+- **Gate tests come from the spec.** qa-verifier writes each phase's gate tests from `SPEC.md` and this file, not from reading the implementation.
+- **Golden replays.** `tests/golden/` holds replay hashes for fixed seeds. A physics change that alters a hash must bump the simulator version, update the hash on purpose, and add a `DECISIONS.md` entry. An accidental hash change is a bug.
+- **Property tests** for the validator and the physics: every valid design produces finite numbers, and every invalid design is rejected with a message naming the field.
+- **Mock agent.** `tests/e2e/mock-agent` is a scripted MCP client that plays a full session. It also has a misbehaving mode that tries to exceed the budget, edit a frozen entry, and read hidden data.
+- **Exploit tests stay forever.** Every exploit-hunter finding becomes a permanent regression test in `tests/exploits/`.
+- **Look at the output.** For UI phases, qa-verifier opens the screenshots it captured and confirms they show what the test claims. A passing test with a blank canvas is a failure.
+- **Clean-clone check.** Before Phase 7's gate, clone the repo into a temp directory inside the project, run the documented quickstart, and confirm it works with no manual steps.
+
+## Logs and reporting
+
+Four files in the repo root are the only channel back to Jake. Keep them short and factual.
+
+| File | Updated | Contents |
+| --- | --- | --- |
+| `PROGRESS.md` | At every gate | Current phase, gates passed with tag names, what is in flight, how to run what exists so far |
+| `DECISIONS.md` | Whenever a choice is made that `SPEC.md` did not settle | Date, decision, alternatives considered, one-line reason |
+| `BLOCKERS.md` | When a gate fails three times | What failed, approaches tried, evidence, best guess at the cause, what would unblock it |
+| `REPORT.md` | Once, at the end | What was built, evidence per gate, deviations from `SPEC.md`, known gaps, suggested next steps |
+
+**Rules**
+
+- **Report what happened, not what was intended.** If a gate passed with a caveat, state the caveat. If something is untested, say untested.
+- **Evidence means output.** Quote the test command and its result summary. Do not write "verified" without it.
+- **Deviations are fine when logged.** A silent deviation from `SPEC.md` is the worst outcome of this run.
+- **When to stop early:** all remaining work is blocked, a rule in Operating rules would have to be broken to continue, or `SPEC.md` contradicts itself in a way that changes the product. Write `REPORT.md` and stop.
+
+## Definition of done
+
+v1 is done when qa-verifier, starting from a fresh context and a clean clone, confirms every item:
+
+- [ ] The documented quickstart starts the server, web UI, and MCP endpoint with one command.
+- [ ] The mock agent completes a benchmark-mode session over MCP on stdio and on HTTP.
+- [ ] The garage opens with the baseline cars and a playable sample race.
+- [ ] A new entry can be added, raced against saved entries, run through the gauntlet, removed, exported, and re-imported.
+- [ ] `paddock bench` runs the Paddock Standard v1 protocol and prints time-trial score, race rating, and gap closed.
+- [ ] Re-running any stored race from its seed reproduces the stored result hash.
+- [ ] All gates 0 to 6 still pass. `./check.sh` is green.
+- [ ] Every item on the visual checklist has a screenshot in `artifacts/screens/`.
+- [ ] The README covers: what Paddock is, quickstart, connecting Claude Code and Codex, the benchmark protocol, and how to add a track.
+- [ ] `REPORT.md` is written, and `BLOCKERS.md` is either empty or every item in it is listed under known gaps.
+
+## Kickoff prompt
+
+Paste this into Claude Code from the repo root:
+
+```
+You are the orchestrator for building Paddock v1. You are running unattended.
+Nobody will answer questions, so do not ask any.
+
+Read SPEC.md and BUILD.md in full before doing anything else. SPEC.md defines
+the product. BUILD.md defines the process, the subagent roster, the phases,
+and the gates. Follow BUILD.md's Operating rules exactly.
+
+Your job:
+1. Run Phase 0 yourself: scaffold the repo, write the schemas, check.sh,
+   CLAUDE.md, the log files, and the subagent definitions from the roster.
+2. For every later phase, write a self-contained brief for the owning
+   subagent and delegate. Run the sim, server, and web tracks in parallel
+   where BUILD.md allows it, each in its own git worktree.
+3. At the end of each phase, have qa-verifier run the gate from a fresh
+   context. Only its report passes a gate. Tag the gate in git and update
+   PROGRESS.md.
+4. Run exploit-hunter after Phases 3, 5, and 7. Turn each finding into a
+   failing test, then have the owner fix it.
+5. Log every unsettled choice in DECISIONS.md. After three failed attempts
+   at a gate, write BLOCKERS.md and move to independent work.
+6. Finish when the Definition of done passes, or stop early under the
+   conditions in Logs and reporting. Either way, write REPORT.md last.
+
+Do not fake, skip, or weaken any test. Do not push, publish, or leave the
+repo directory. Keep your own context for coordination and let subagents
+do the implementation.
+
+Start now with Phase 0.
+```
+
+A run this size may hit context or session limits before it finishes. If it stops, start a new session with: "Read BUILD.md, SPEC.md, and PROGRESS.md, then continue the Paddock build from the current phase under the same rules." The log files exist so a fresh session can pick up cleanly.
