@@ -1,0 +1,48 @@
+/**
+ * @paddock/shared: schema types, validators, and the simulator interface.
+ *
+ * This entry point is safe for browser bundles. Node-only pieces live on
+ * subpaths: `@paddock/shared/wasm-sim` (loadWasmSim) and
+ * `@paddock/shared/stub-sim` (createStubSim).
+ */
+export type * from './types.js';
+export {
+  schemas,
+  schemaNames,
+  schemaFiles,
+  type SchemaName,
+  type JsonSchemaDocument,
+} from './generated/schemas.js';
+export {
+  validate,
+  validateAs,
+  parse,
+  formatIssues,
+  SchemaValidationError,
+  type SchemaIssue,
+  type ValidationOutcome,
+  type Validator,
+} from './validate.js';
+export {
+  SimError,
+  simErrorCodes,
+  isSimErrorCode,
+  type SimErrorCode,
+  type SimEnvelope,
+  type SimEngine,
+  type TheoreticalLapRequest,
+  type TheoreticalLapResponse,
+  type TimeTrialRequest,
+  type TimeTrialResponse,
+  type RaceRequest,
+  type RaceResponse,
+  type RaceCar,
+} from './sim-api.js';
+export {
+  REPLAY_FORMAT,
+  REPLAY_CHANNELS,
+  CH,
+  FLAG,
+  frameValue,
+  type ReplayChannel,
+} from './replay-format.js';
