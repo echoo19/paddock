@@ -60,9 +60,9 @@ export interface ScriptedRequest {
   seed: number;
   /** 0 < duration_s <= 600 */
   duration_s: number;
-  /** default 0 */
+  /** default 0, finite, >= 0 */
   initial_speed_ms?: number;
-  /** sorted by t_s; each holds until the next one. Before the first, all inputs are 0 */
+  /** t_s non-decreasing; each holds until the next one (on a tie the later one wins). Before the first, all inputs are 0 */
   inputs: ScriptedInput[];
   /** default true */
   record_replay?: boolean;
