@@ -148,9 +148,31 @@ export const entryExampleExample = {
   test_runs_used: 1,
   test_budget: 20,
   build_history: [
-    { seq: 1, at: '2026-11-23T20:00:01Z', tool: 'get_rules', ok: true },
+    { seq: 1, at: '2026-11-23T20:00:00Z', tool: 'begin_session', ok: true },
+    { seq: 2, at: '2026-11-23T20:00:01Z', tool: 'get_rules', ok: true },
     {
-      seq: 2,
+      seq: 3,
+      at: '2026-11-23T20:01:30Z',
+      tool: 'validate_design',
+      ok: true,
+      rejected_design: {
+        ruleset: 'formula-a-v1',
+        chassis: {
+          wheelbase_m: 2.7,
+          track_width_m: 1.75,
+          weight_dist_front_pct: 47,
+          roll_stiffness_front_pct: 52,
+        },
+        powertrain: { engine_tier: 9, drivetrain: 'FWD', gear_ratios: [2.4], final_drive: 4.2 },
+        aero: { front_wing_pct: 50, rear_wing_pct: 55 },
+        tires: { compound: 'hard', width: 'narrow' },
+        brakes: { size_tier: 2, bias_front_pct: 60 },
+        turbo: true,
+      },
+      valid: false,
+    },
+    {
+      seq: 4,
       at: '2026-11-23T20:02:10Z',
       tool: 'validate_design',
       ok: true,
@@ -168,10 +190,10 @@ export const entryExampleExample = {
         brakes: { size_tier: 2, bias_front_pct: 60 },
       },
       valid: true,
-      cost_total: 11.6,
+      cost_total: 21.6,
     },
     {
-      seq: 3,
+      seq: 5,
       at: '2026-11-23T20:03:00Z',
       tool: 'run_test',
       ok: true,
@@ -192,10 +214,16 @@ export const entryExampleExample = {
       laps: 3,
       seed: 1,
       test_run_id: 'run_0001',
-      result: { status: 'finished', total_time_s: 96.4, best_lap_s: 31.02, top_speed_kph: 188 },
+      result: {
+        status: 'finished',
+        total_time_s: 96.4,
+        best_lap_s: 31.02,
+        lap_times_s: [34.11, 31.27, 31.02],
+        top_speed_kph: 188,
+      },
     },
     {
-      seq: 4,
+      seq: 6,
       at: '2026-11-23T20:14:31Z',
       tool: 'submit_entry',
       ok: true,
@@ -219,7 +247,7 @@ export const entryExampleExample = {
 export const raceResultExampleExample = {
   sim_version: '0.1.0',
   ruleset: 'formula-a-v1',
-  track_id: 'example-ring',
+  track_id: 'example-square',
   seed: 7,
   laps: 5,
   contact: true,
@@ -274,8 +302,8 @@ export const replayExampleExample = {
   seed: 7,
   laps: 1,
   track: {
-    track_id: 'example-ring',
-    name: 'Example Ring',
+    track_id: 'example-square',
+    name: 'Example Square',
     kind: 'mixed',
     length_m: 400,
     width_m: 12,
@@ -408,8 +436,8 @@ export const replayExampleExample = {
       0, 240, 0, 100, 0, 1, 0, 12, 0, 0,
     ],
     [
-      -800, 200, 0, 0, 0, 100, 0, 1, 0, 39200, 0, 0, -798, 200, 0, 90, 0, 100, 0, 1, 0, 39202, 0, 0,
-      -791, 200, 0, 180, 0, 100, 0, 1, 0, 39209, 0, 0,
+      -800, 200, 0, 0, 0, 100, 0, 1, -1, 39200, 0, 0, -798, 200, 0, 90, 0, 100, 0, 1, -1, 39202, 0,
+      0, -791, 200, 0, 180, 0, 100, 0, 1, -1, 39209, 0, 0,
     ],
   ],
   events: [
@@ -422,7 +450,7 @@ export const replayExampleExample = {
 export const telemetryExampleExample = {
   sim_version: '0.1.0',
   ruleset: 'formula-a-v1',
-  track_id: 'example-ring',
+  track_id: 'example-square',
   seed: 7,
   laps_requested: 2,
   laps_completed: 2,
@@ -485,8 +513,8 @@ export const telemetryExampleExample = {
 } satisfies Telemetry;
 
 export const trackGeometryExampleExample = {
-  track_id: 'example-ring',
-  name: 'Example Ring',
+  track_id: 'example-square',
+  name: 'Example Square',
   kind: 'mixed',
   length_m: 400,
   width_m: 12,

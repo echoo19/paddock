@@ -169,6 +169,10 @@ export interface Entry {
     ok: boolean;
     error?: string;
     design?: Design;
+    /**
+     * The raw value passed as the design when it was not structurally a Design, kept as received.
+     */
+    rejected_design?: unknown;
     track_id?: string;
     laps?: number;
     seed?: number;
@@ -180,6 +184,10 @@ export interface Entry {
       status: 'finished' | 'dnf';
       total_time_s: number;
       best_lap_s?: number;
+      /**
+       * Every completed lap, in order.
+       */
+      lap_times_s?: number[];
       top_speed_kph?: number;
     };
     /**
@@ -275,7 +283,7 @@ export interface Replay {
   dt_s: number;
   frame_count: number;
   /**
-   * Order of the integer channels in each frame. Fixed for format paddock-replay-1. x_cm, y_cm: position of the car center in centimeters. heading_mrad: heading in milliradians, 0 is +x, positive clockwise on screen, wrapped to (-3142, 3142]. speed_cms: speed in cm/s. steer_mrad: front wheel steer angle. throttle_pct, brake_pct: 0-100. gear: 1-based. lap: full laps completed, counted from the car's first crossing of the start line; -1 for a grid car that has not reached the line yet, 0 during lap 1. s_cm: distance along the centerline from the start line, in [0, length). Race progress in cm is lap * length + s_cm, which never decreases for a car driving forward. wear_permille: mean tire wear, 0-1000. flags: bit 0 lockup, 1 wheelspin, 2 off track, 3 contact, 4 in slipstream, 5 sliding, 6 finished, 7 retired.
+   * Order of the integer channels in each frame. Fixed for format paddock-replay-1. x_cm, y_cm: position of the car center in centimeters. heading_mrad: heading in milliradians, 0 is +x, positive clockwise on screen, wrapped to (-3142, 3142]. speed_cms: speed in cm/s. steer_mrad: front wheel steer angle. throttle_pct, brake_pct: 0-100. gear: 1-based. lap: full laps completed, counted from the car's first crossing of the start line; -1 for a grid car that has not reached the line yet, 0 during lap 1. s_cm: distance along the centerline from the start line, in [0, length). Race progress in cm is lap * length + s_cm, which never decreases for a car driving forward. wear_permille: mean tire wear, 0-1000. flags: bit 0 lockup, 1 wheelspin, 2 off track, 3 contact, 4 in slipstream, 5 sliding, 6 finished, 7 retired, 8-11 the front-left, front-right, rear-left, rear-right tire is leaving a mark. Bits 0-5 and 8-11 are set if the condition held at any simulation step since the previous frame, so short effects are never lost. Playback: interpolate x, y, speed, steer, throttle, brake, and wear linearly; interpolate heading along the shortest arc; interpolate progress (lap * length + s_cm) linearly and wrap it; take gear, lap, and flags from the earlier frame.
    *
    * @minItems 12
    * @maxItems 12
@@ -332,7 +340,7 @@ export interface Replay {
      */
     car: number;
     /**
-     * Second car index for contact and overtake.
+     * Second car index. For overtake, the car that was passed.
      */
     other_car?: number;
     /**
@@ -570,6 +578,16 @@ export interface Ruleset {
         torque_curve: [number, number][];
       },
     ];
+    /**
+     * Makes gear count a tradeoff: every gear adds mass and every shift interrupts drive.
+     */
+    gearbox: {
+      /**
+       * Time with no drive torque during each gear change.
+       */
+      shift_time_s: number;
+      mass_per_gear_kg: number;
+    };
     drivetrains: {
       FWD: Drivetrain;
       RWD: Drivetrain;
@@ -679,7 +697,11 @@ export interface TireWidth {
    */
   mu_scale: number;
   /**
-   * Fractional grip loss per kN of load above nominal.
+   * Vertical load on one tire at which its friction coefficient equals mu_peak times mu_scale.
+   */
+  nominal_load_n: number;
+  /**
+   * Fractional change in friction coefficient per kN of load on one tire away from nominal_load_n: lower above it, higher below it.
    */
   load_sensitivity: number;
   /**

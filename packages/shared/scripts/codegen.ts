@@ -82,6 +82,7 @@ const byFile = new Map(schemaInfos.map((s) => [s.file, s]));
  * - minItems/maxItems are kept only for fixed-length arrays, so variable-length
  *   arrays are plain T[] instead of a union of tuples
  * - $defs without a title get one from their key (Incident, PerWheel, ...)
+ * - a schema with only annotations (any JSON value) becomes `unknown`
  */
 const resolved = new Map<string, JsonObject>();
 
@@ -121,6 +122,9 @@ function convert(node: Json, file: string): Json {
     if (k === '$defs' || k === '$schema' || k === '$id' || k === 'prefixItems') continue;
     out[k] = convert(v, file);
   }
+  // A schema that constrains nothing (only annotations) accepts any JSON value.
+  const annotations = new Set(['description', 'title', '$comment', 'examples', 'default']);
+  if (Object.keys(node).every((k) => annotations.has(k))) out.tsType = 'unknown';
   if (Array.isArray(node.prefixItems)) {
     out.items = node.prefixItems.map((n) => convert(n, file));
     out.additionalItems = false;

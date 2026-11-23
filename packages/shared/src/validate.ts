@@ -45,7 +45,14 @@ const compiled = new Map<SchemaName, ValidateFunction>();
 
 function getAjv(): Ajv2020 {
   if (!ajv) {
-    const instance = new Ajv2020({ allErrors: true, verbose: true, strict: true });
+    // strictRequired is off because the replay events use the standard
+    // `if`/`then: { required }` pattern, which names properties declared on the parent.
+    const instance = new Ajv2020({
+      allErrors: true,
+      verbose: true,
+      strict: true,
+      strictRequired: false,
+    });
     addFormats(instance);
     for (const name of schemaNames) instance.addSchema(schemas[name]);
     ajv = instance;
