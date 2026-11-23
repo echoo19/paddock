@@ -310,3 +310,106 @@ fn time_trial_response_parts_match_their_schemas() {
     let out = serde_json::to_value(&without_replay).unwrap();
     assert!(out.get("replay").is_none(), "absent replay must be omitted");
 }
+
+#[test]
+fn ruleset_without_gearbox_fails_to_deserialize() {
+    let rules: sim_core::Ruleset = serde_json::from_value(ruleset()).unwrap();
+    assert_eq!(rules.components.gearbox.shift_time_s, 0.12);
+    assert_eq!(rules.components.gearbox.mass_per_gear_kg, 5.0);
+
+    let mut no_gearbox = ruleset();
+    no_gearbox["components"]
+        .as_object_mut()
+        .unwrap()
+        .remove("gearbox");
+    let err = serde_json::from_value::<sim_core::Ruleset>(no_gearbox.clone()).unwrap_err();
+    assert!(err.to_string().contains("missing field `gearbox`"), "{err}");
+    assert!(SchemaSet::load().validate("ruleset", &no_gearbox).is_err());
+
+    let mut extra = ruleset();
+    extra["components"]["gearbox"]["clutch_kg"] = json!(1);
+    assert!(serde_json::from_value::<sim_core::Ruleset>(extra).is_err());
+}
+
+#[test]
+fn tire_widths_require_nominal_load() {
+    let rules: sim_core::Ruleset = serde_json::from_value(ruleset()).unwrap();
+    assert_eq!(rules.components.tire_widths.standard.nominal_load_n, 1600.0);
+
+    let mut missing = ruleset();
+    missing["components"]["tire_widths"]["wide"]
+        .as_object_mut()
+        .unwrap()
+        .remove("nominal_load_n");
+    let err = serde_json::from_value::<sim_core::Ruleset>(missing.clone()).unwrap_err();
+    assert!(
+        err.to_string().contains("missing field `nominal_load_n`"),
+        "{err}"
+    );
+    assert!(SchemaSet::load().validate("ruleset", &missing).is_err());
+}
+
+/// The entry example with one build-history step replaced by `step`.
+fn entry_with_step(step: Value) -> Value {
+    let mut entry = read_repo_json("schemas/examples/entry.example.json");
+    entry["build_history"] = json!([step]);
+    entry
+}
+
+#[test]
+fn rejected_design_keeps_any_json_value() {
+    let schemas = SchemaSet::load();
+    for raw in [
+        json!(null),
+        json!(42),
+        json!("a car"),
+        json!([1, 2]),
+        json!({ "turbo": true }),
+    ] {
+        let step = json!({
+            "seq": 1, "at": "2026-11-23T20:00:00Z", "tool": "validate_design", "ok": true,
+            "rejected_design": raw.clone(), "valid": false
+        });
+        let entry = entry_with_step(step);
+        schemas.validate("entry", &entry).unwrap();
+        let typed: Entry = serde_json::from_value(entry.clone()).unwrap();
+        assert_eq!(typed.build_history[0].rejected_design, Some(raw.clone()));
+        let back = serde_json::to_value(&typed).unwrap();
+        assert_eq!(back["build_history"][0]["rejected_design"], raw);
+        assert_eq!(common::json_diff(&entry, &back), None);
+    }
+
+    // Absent stays absent.
+    let step = json!({ "seq": 1, "at": "2026-11-23T20:00:00Z", "tool": "get_rules", "ok": true });
+    let typed: Entry = serde_json::from_value(entry_with_step(step)).unwrap();
+    assert_eq!(typed.build_history[0].rejected_design, None);
+    let back = serde_json::to_value(&typed).unwrap();
+    assert!(back["build_history"][0].get("rejected_design").is_none());
+}
+
+#[test]
+fn build_history_lap_times_and_seed_bounds() {
+    let schemas = SchemaSet::load();
+    let step = |seed: Value, lap_times: Value| {
+        json!({
+            "seq": 1, "at": "2026-11-23T20:03:00Z", "tool": "run_test", "ok": true,
+            "track_id": "example-ring", "laps": 2, "seed": seed,
+            "result": { "status": "finished", "total_time_s": 60.0, "lap_times_s": lap_times }
+        })
+    };
+
+    let entry = entry_with_step(step(json!(4_294_967_295_u64), json!([31.5, 28.5])));
+    schemas.validate("entry", &entry).unwrap();
+    let typed: Entry = serde_json::from_value(entry).unwrap();
+    let result = typed.build_history[0].result.as_ref().unwrap();
+    assert_eq!(result.lap_times_s.as_deref(), Some(&[31.5, 28.5][..]));
+    assert_eq!(typed.build_history[0].seed, Some(u32::MAX));
+
+    let too_big = entry_with_step(step(json!(4_294_967_296_u64), json!([31.5])));
+    assert!(schemas.validate("entry", &too_big).is_err());
+    assert!(serde_json::from_value::<Entry>(too_big).is_err());
+
+    let bad_laps = entry_with_step(step(json!(1), json!(["fast"])));
+    assert!(schemas.validate("entry", &bad_laps).is_err());
+    assert!(serde_json::from_value::<Entry>(bad_laps).is_err());
+}

@@ -137,6 +137,7 @@ pub struct Components {
     pub chassis: ChassisComponent,
     /// One per tier, index 0 is tier 1.
     pub engines: [Engine; 5],
+    pub gearbox: Gearbox,
     pub drivetrains: PerDrivetrain<DrivetrainComponent>,
     pub tire_compounds: PerCompound<TireCompoundComponent>,
     pub tire_widths: PerWidth<TireWidthComponent>,
@@ -177,6 +178,16 @@ pub struct Engine {
     pub torque_curve: Vec<Point>,
 }
 
+/// Makes gear count a tradeoff: every gear adds mass and every shift interrupts drive.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(remote = "Self")]
+#[serde(deny_unknown_fields)]
+pub struct Gearbox {
+    /// Time with no drive torque during each gear change.
+    pub shift_time_s: f64,
+    pub mass_per_gear_kg: f64,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(remote = "Self")]
 #[serde(deny_unknown_fields)]
@@ -203,6 +214,11 @@ pub struct TireCompoundComponent {
 pub struct TireWidthComponent {
     pub width_m: f64,
     pub mu_scale: f64,
+    /// Vertical load on one tire at which its friction coefficient equals
+    /// `mu_peak * mu_scale`.
+    pub nominal_load_n: f64,
+    /// Fractional change in friction coefficient per kN of load on one tire away from
+    /// `nominal_load_n`: lower above it, higher below it.
     pub load_sensitivity: f64,
     /// Mass of the set of four.
     pub mass_kg: f64,
@@ -244,6 +260,7 @@ json_object!(
     Environment,
     ChassisComponent,
     Engine,
+    Gearbox,
     DrivetrainComponent,
     TireCompoundComponent,
     TireWidthComponent,

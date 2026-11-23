@@ -1,6 +1,7 @@
 //! `schemas/entry.schema.json`
 
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 use super::{Design, RunStatus};
 
@@ -123,13 +124,23 @@ pub struct BuildStep {
         skip_serializing_if = "Option::is_none"
     )]
     pub error: Option<String>,
-    /// Design passed to validate_design, run_test, or submit_entry.
+    /// Design passed to validate_design, run_test, or submit_entry, when it is structurally a
+    /// Design.
     #[serde(
         default,
         deserialize_with = "super::non_null",
         skip_serializing_if = "Option::is_none"
     )]
     pub design: Option<Design>,
+    /// The raw value passed as the design when it was not structurally a Design, kept as
+    /// received. Any JSON value, including `null`: absent is `None`, `null` is
+    /// `Some(Value::Null)`.
+    #[serde(
+        default,
+        deserialize_with = "super::non_null",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub rejected_design: Option<Value>,
     #[serde(
         default,
         deserialize_with = "super::non_null",
@@ -188,6 +199,13 @@ pub struct TestRunSummary {
         skip_serializing_if = "Option::is_none"
     )]
     pub best_lap_s: Option<f64>,
+    /// Every completed lap, in order.
+    #[serde(
+        default,
+        deserialize_with = "super::non_null",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub lap_times_s: Option<Vec<f64>>,
     #[serde(
         default,
         deserialize_with = "super::non_null",

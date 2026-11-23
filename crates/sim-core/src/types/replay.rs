@@ -25,7 +25,8 @@ pub struct Replay {
     pub channels: ReplayChannels,
     /// Cars in grid order. The index is the car index used by `frames` and `events`.
     pub cars: Vec<RaceCar>,
-    /// One flat integer array per car, length `frame_count * 12`.
+    /// One flat integer array per car, length `frame_count * 12`. Signed: the `lap` channel is
+    /// -1 for a grid car that has not reached the start line yet.
     pub frames: Vec<Vec<i32>>,
     /// In time order.
     pub events: Vec<ReplayEvent>,
@@ -68,6 +69,27 @@ pub const REPLAY_CHANNELS: [&str; 12] = [
 
 /// Number of integer channels per frame.
 pub const REPLAY_CHANNEL_COUNT: usize = REPLAY_CHANNELS.len();
+
+/// Bits of the `flags` channel. Bits 0-5 and 8-11 are set if the condition held at any
+/// simulation step since the previous frame.
+pub mod replay_flags {
+    pub const LOCKUP: i32 = 1 << 0;
+    pub const WHEELSPIN: i32 = 1 << 1;
+    pub const OFF_TRACK: i32 = 1 << 2;
+    pub const CONTACT: i32 = 1 << 3;
+    pub const IN_SLIPSTREAM: i32 = 1 << 4;
+    pub const SLIDING: i32 = 1 << 5;
+    pub const FINISHED: i32 = 1 << 6;
+    pub const RETIRED: i32 = 1 << 7;
+    /// The front-left tire is leaving a mark.
+    pub const TIRE_MARK_FL: i32 = 1 << 8;
+    /// The front-right tire is leaving a mark.
+    pub const TIRE_MARK_FR: i32 = 1 << 9;
+    /// The rear-left tire is leaving a mark.
+    pub const TIRE_MARK_RL: i32 = 1 << 10;
+    /// The rear-right tire is leaving a mark.
+    pub const TIRE_MARK_RR: i32 = 1 << 11;
+}
 
 /// The fixed `channels` array. Serializes as [`REPLAY_CHANNELS`] and only deserializes from
 /// exactly that array, in that order.
@@ -138,16 +160,17 @@ pub struct ReplayEvent {
     pub t_s: f64,
     #[serde(rename = "type")]
     pub kind: ReplayEventType,
-    /// Car index.
+    /// Car index. The single race-wide start event uses car 0.
     pub car: u32,
-    /// Second car index for contact and overtake.
+    /// Second car index. For overtake, the car that was passed.
     #[serde(
         default,
         deserialize_with = "super::non_null",
         skip_serializing_if = "Option::is_none"
     )]
     pub other_car: Option<u32>,
-    /// Lap just completed for lap, sector, fastest_lap, finish.
+    /// 1-based lap number. The lap just completed for lap, fastest_lap, and finish. The lap in
+    /// progress for sector.
     #[serde(
         default,
         deserialize_with = "super::non_null",
@@ -203,6 +226,44 @@ pub enum ReplayEventType {
     Spin,
     Finish,
     Retire,
+}
+
+impl ReplayEventType {
+    /// Optional fields this event type must carry, mirroring the `allOf`/`if`/`then` rules in
+    /// `replay.schema.json`.
+    pub fn required_payload(self) -> &'static [&'static str] {
+        match self {
+            ReplayEventType::Lap | ReplayEventType::FastestLap | ReplayEventType::Finish => {
+                &["lap", "time_s"]
+            }
+            ReplayEventType::Sector => &["lap", "sector", "time_s"],
+            ReplayEventType::Overtake => &["other_car"],
+            ReplayEventType::Contact => &["other_car", "x", "y", "intensity"],
+            ReplayEventType::OffTrack | ReplayEventType::Spin => &["x", "y"],
+            ReplayEventType::Start | ReplayEventType::Retire => &[],
+        }
+    }
+}
+
+impl ReplayEvent {
+    /// Names of the payload fields this event's type requires but that are absent.
+    pub fn missing_payload(&self) -> Vec<&'static str> {
+        self.kind
+            .required_payload()
+            .iter()
+            .copied()
+            .filter(|field| match *field {
+                "other_car" => self.other_car.is_none(),
+                "lap" => self.lap.is_none(),
+                "sector" => self.sector.is_none(),
+                "time_s" => self.time_s.is_none(),
+                "x" => self.x.is_none(),
+                "y" => self.y.is_none(),
+                "intensity" => self.intensity.is_none(),
+                _ => false,
+            })
+            .collect()
+    }
 }
 
 json_object!(Replay, RaceCar, ReplayEvent);

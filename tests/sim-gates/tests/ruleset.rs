@@ -30,6 +30,19 @@ fn formula_a_v1_loads_into_ruleset() {
     for (index, brake) in rules.components.brakes.iter().enumerate() {
         assert_eq!(usize::from(brake.tier), index + 1, "brakes[{index}].tier");
     }
+    let gearbox = &rules.components.gearbox;
+    assert!(gearbox.shift_time_s >= 0.0 && gearbox.mass_per_gear_kg >= 0.0);
+    let widths = &rules.components.tire_widths;
+    for (name, width) in [
+        ("narrow", &widths.narrow),
+        ("standard", &widths.standard),
+        ("wide", &widths.wide),
+    ] {
+        assert!(
+            width.nominal_load_n > 0.0,
+            "tire_widths.{name}.nominal_load_n"
+        );
+    }
 
     let limits = &rules.limits;
     for (name, [min, max]) in [
