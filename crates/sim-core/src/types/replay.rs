@@ -1,0 +1,209 @@
+//! `schemas/replay.schema.json`
+
+use serde::de::{self, Deserializer};
+use serde::ser::{SerializeSeq, Serializer};
+use serde::{Deserialize, Serialize};
+
+use super::{Design, TrackGeometry};
+
+/// A compact recording of a time trial or race. Car state is sampled every `dt_s` seconds and
+/// stored as integers: `frames[car][frame * channels.len() + channel]`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(remote = "Self")]
+#[serde(deny_unknown_fields)]
+pub struct Replay {
+    pub format: ReplayFormat,
+    pub kind: ReplayKind,
+    pub sim_version: String,
+    pub ruleset: String,
+    pub seed: u32,
+    pub laps: u32,
+    pub track: TrackGeometry,
+    /// Seconds between frames.
+    pub dt_s: f64,
+    pub frame_count: u32,
+    pub channels: ReplayChannels,
+    /// Cars in grid order. The index is the car index used by `frames` and `events`.
+    pub cars: Vec<RaceCar>,
+    /// One flat integer array per car, length `frame_count * 12`.
+    pub frames: Vec<Vec<i32>>,
+    /// In time order.
+    pub events: Vec<ReplayEvent>,
+    /// SHA-256, lowercase hex, over the simulation inputs and all frame data.
+    pub hash: String,
+}
+
+/// The replay format constant, `paddock-replay-1`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[serde(remote = "Self")]
+pub enum ReplayFormat {
+    #[default]
+    #[serde(rename = "paddock-replay-1")]
+    PaddockReplay1,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(remote = "Self")]
+#[serde(rename_all = "snake_case")]
+pub enum ReplayKind {
+    TimeTrial,
+    Race,
+}
+
+/// Channel order of every frame in format `paddock-replay-1`.
+pub const REPLAY_CHANNELS: [&str; 12] = [
+    "x_cm",
+    "y_cm",
+    "heading_mrad",
+    "speed_cms",
+    "steer_mrad",
+    "throttle_pct",
+    "brake_pct",
+    "gear",
+    "lap",
+    "s_cm",
+    "wear_permille",
+    "flags",
+];
+
+/// Number of integer channels per frame.
+pub const REPLAY_CHANNEL_COUNT: usize = REPLAY_CHANNELS.len();
+
+/// The fixed `channels` array. Serializes as [`REPLAY_CHANNELS`] and only deserializes from
+/// exactly that array, in that order.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub struct ReplayChannels;
+
+impl ReplayChannels {
+    pub fn names(&self) -> &'static [&'static str; REPLAY_CHANNEL_COUNT] {
+        &REPLAY_CHANNELS
+    }
+}
+
+impl Serialize for ReplayChannels {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let mut seq = serializer.serialize_seq(Some(REPLAY_CHANNEL_COUNT))?;
+        for name in REPLAY_CHANNELS {
+            seq.serialize_element(name)?;
+        }
+        seq.end()
+    }
+}
+
+impl<'de> Deserialize<'de> for ReplayChannels {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let names = Vec::<String>::deserialize(deserializer)?;
+        if names.iter().map(String::as_str).eq(REPLAY_CHANNELS) {
+            Ok(ReplayChannels)
+        } else {
+            Err(de::Error::custom(format_args!(
+                "replay channels must be exactly {REPLAY_CHANNELS:?}, got {names:?}"
+            )))
+        }
+    }
+}
+
+/// A car in a race request or a replay.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(remote = "Self")]
+#[serde(deny_unknown_fields)]
+pub struct RaceCar {
+    /// Entry id, or any label for test runs. Unique within a race.
+    pub car_id: String,
+    pub name: String,
+    pub design: Design,
+    /// Copied into the replay for badges.
+    #[serde(
+        default,
+        deserialize_with = "super::non_null",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub model: Option<String>,
+    #[serde(
+        default,
+        deserialize_with = "super::non_null",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub harness: Option<String>,
+}
+
+/// The `cars[]` item of a replay has the same shape as a race request car.
+pub type ReplayCar = RaceCar;
+
+/// A discrete moment for the broadcast overlay and effects.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(remote = "Self")]
+#[serde(deny_unknown_fields)]
+pub struct ReplayEvent {
+    pub t_s: f64,
+    #[serde(rename = "type")]
+    pub kind: ReplayEventType,
+    /// Car index.
+    pub car: u32,
+    /// Second car index for contact and overtake.
+    #[serde(
+        default,
+        deserialize_with = "super::non_null",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub other_car: Option<u32>,
+    /// Lap just completed for lap, sector, fastest_lap, finish.
+    #[serde(
+        default,
+        deserialize_with = "super::non_null",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub lap: Option<u32>,
+    /// 1-3, for sector events.
+    #[serde(
+        default,
+        deserialize_with = "super::non_null",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub sector: Option<u8>,
+    /// Lap or sector time for lap, sector, fastest_lap. Total time for finish.
+    #[serde(
+        default,
+        deserialize_with = "super::non_null",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub time_s: Option<f64>,
+    #[serde(
+        default,
+        deserialize_with = "super::non_null",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub x: Option<f64>,
+    #[serde(
+        default,
+        deserialize_with = "super::non_null",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub y: Option<f64>,
+    /// 0-1 strength for contact effects.
+    #[serde(
+        default,
+        deserialize_with = "super::non_null",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub intensity: Option<f64>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(remote = "Self")]
+#[serde(rename_all = "snake_case")]
+pub enum ReplayEventType {
+    Start,
+    Lap,
+    Sector,
+    FastestLap,
+    Overtake,
+    Contact,
+    OffTrack,
+    Spin,
+    Finish,
+    Retire,
+}
+
+json_object!(Replay, RaceCar, ReplayEvent);
+json_string_enum!(ReplayFormat, ReplayKind, ReplayEventType);

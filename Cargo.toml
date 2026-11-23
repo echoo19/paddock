@@ -1,0 +1,27 @@
+[workspace]
+resolver = "3"
+members = ["crates/sim-core", "crates/sim-wasm", "tests/sim-gates"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+license = "UNLICENSED"
+publish = false
+
+[workspace.dependencies]
+sim-core = { path = "crates/sim-core" }
+serde = { version = "1.0.229", default-features = false, features = ["std", "derive"] }
+# float_roundtrip: parse decimal floats exactly, so ruleset and design numbers
+# survive a JSON round trip bit for bit.
+serde_json = { version = "1.0.154", default-features = false, features = ["std", "float_roundtrip"] }
+serde_path_to_error = "0.1.20"
+sha2 = { version = "0.11.1", default-features = false }
+wasm-bindgen = "=0.2.130"
+# Test only. No default features, so no HTTP resolver and no network access.
+jsonschema = { version = "0.63.1", default-features = false }
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1

@@ -1,0 +1,16 @@
+[package]
+name = "sim-core"
+description = "Paddock simulator core: contract types, and later physics, driver, and tracks."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+
+[dev-dependencies]
+jsonschema.workspace = true

@@ -1,0 +1,252 @@
+//! `schemas/ruleset.schema.json`
+
+use serde::{Deserialize, Serialize};
+
+use super::{Drivetrain, Point, TireCompound, TireWidth};
+
+/// An inclusive `[min, max]` range.
+pub type Range = [f64; 2];
+
+/// A versioned ruleset: hard limits, budget costs, and component physics.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(remote = "Self")]
+#[serde(deny_unknown_fields)]
+pub struct Ruleset {
+    pub id: String,
+    pub version: u32,
+    pub name: String,
+    #[serde(
+        default,
+        deserialize_with = "super::non_null",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub description: Option<String>,
+    /// Maximum total cost in points.
+    pub budget_cap: f64,
+    /// Cars lighter than this are rejected.
+    pub min_mass_kg: f64,
+    pub limits: Limits,
+    pub costs: Costs,
+    pub components: Components,
+}
+
+/// Hard parameter ranges, `[min, max]` inclusive.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(remote = "Self")]
+#[serde(deny_unknown_fields)]
+pub struct Limits {
+    pub wheelbase_m: Range,
+    pub track_width_m: Range,
+    pub weight_dist_front_pct: Range,
+    pub roll_stiffness_front_pct: Range,
+    pub engine_tier: Range,
+    pub gear_count: Range,
+    pub gear_ratio: Range,
+    pub final_drive: Range,
+    pub front_wing_pct: Range,
+    pub rear_wing_pct: Range,
+    pub brake_tier: Range,
+    pub brake_bias_front_pct: Range,
+}
+
+/// Budget cost table, in points.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(remote = "Self")]
+#[serde(deny_unknown_fields)]
+pub struct Costs {
+    /// Cost of engine tiers 1..5, index 0 is tier 1.
+    pub engine_tier: [f64; 5],
+    pub drivetrain: PerDrivetrain<f64>,
+    pub tire_compound: PerCompound<f64>,
+    pub tire_width: PerWidth<f64>,
+    /// Cost of brake tiers 1..3, index 0 is tier 1.
+    pub brake_tier: [f64; 3],
+    pub front_wing_per_pct: f64,
+    pub rear_wing_per_pct: f64,
+}
+
+/// One value per drivetrain option.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(remote = "Self")]
+#[serde(deny_unknown_fields)]
+pub struct PerDrivetrain<T> {
+    #[serde(rename = "FWD")]
+    pub fwd: T,
+    #[serde(rename = "RWD")]
+    pub rwd: T,
+    #[serde(rename = "AWD")]
+    pub awd: T,
+}
+
+impl<T> PerDrivetrain<T> {
+    pub fn get(&self, drivetrain: Drivetrain) -> &T {
+        match drivetrain {
+            Drivetrain::Fwd => &self.fwd,
+            Drivetrain::Rwd => &self.rwd,
+            Drivetrain::Awd => &self.awd,
+        }
+    }
+}
+
+/// One value per tire compound.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(remote = "Self")]
+#[serde(deny_unknown_fields)]
+pub struct PerCompound<T> {
+    pub soft: T,
+    pub medium: T,
+    pub hard: T,
+}
+
+impl<T> PerCompound<T> {
+    pub fn get(&self, compound: TireCompound) -> &T {
+        match compound {
+            TireCompound::Soft => &self.soft,
+            TireCompound::Medium => &self.medium,
+            TireCompound::Hard => &self.hard,
+        }
+    }
+}
+
+/// One value per tire width.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(remote = "Self")]
+#[serde(deny_unknown_fields)]
+pub struct PerWidth<T> {
+    pub narrow: T,
+    pub standard: T,
+    pub wide: T,
+}
+
+impl<T> PerWidth<T> {
+    pub fn get(&self, width: TireWidth) -> &T {
+        match width {
+            TireWidth::Narrow => &self.narrow,
+            TireWidth::Standard => &self.standard,
+            TireWidth::Wide => &self.wide,
+        }
+    }
+}
+
+/// Physical properties of each choice. Read by the simulator.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(remote = "Self")]
+#[serde(deny_unknown_fields)]
+pub struct Components {
+    pub environment: Environment,
+    pub chassis: ChassisComponent,
+    /// One per tier, index 0 is tier 1.
+    pub engines: [Engine; 5],
+    pub drivetrains: PerDrivetrain<DrivetrainComponent>,
+    pub tire_compounds: PerCompound<TireCompoundComponent>,
+    pub tire_widths: PerWidth<TireWidthComponent>,
+    /// One per tier, index 0 is tier 1.
+    pub brakes: [BrakeComponent; 3],
+    pub aero: AeroComponent,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(remote = "Self")]
+#[serde(deny_unknown_fields)]
+pub struct Environment {
+    pub gravity_ms2: f64,
+    pub air_density_kgm3: f64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(remote = "Self")]
+#[serde(deny_unknown_fields)]
+pub struct ChassisComponent {
+    /// Tub, driver, and fixed parts, before any chosen component.
+    pub base_mass_kg: f64,
+    pub mass_per_m_wheelbase_kg: f64,
+    pub mass_per_m_track_width_kg: f64,
+    pub cg_height_m: f64,
+    pub wheel_radius_m: f64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(remote = "Self")]
+#[serde(deny_unknown_fields)]
+pub struct Engine {
+    pub tier: u8,
+    pub mass_kg: f64,
+    pub idle_rpm: f64,
+    pub redline_rpm: f64,
+    /// `[rpm, torque_nm]` points, ascending rpm, linearly interpolated.
+    pub torque_curve: Vec<Point>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(remote = "Self")]
+#[serde(deny_unknown_fields)]
+pub struct DrivetrainComponent {
+    pub mass_kg: f64,
+    /// Fraction of engine torque that reaches the wheels.
+    pub efficiency: f64,
+    /// Percent of drive torque sent to the front axle.
+    pub front_torque_pct: f64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(remote = "Self")]
+#[serde(deny_unknown_fields)]
+pub struct TireCompoundComponent {
+    pub mu_peak: f64,
+    pub wear_rate: f64,
+    pub grip_loss_at_full_wear: f64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(remote = "Self")]
+#[serde(deny_unknown_fields)]
+pub struct TireWidthComponent {
+    pub width_m: f64,
+    pub mu_scale: f64,
+    pub load_sensitivity: f64,
+    /// Mass of the set of four.
+    pub mass_kg: f64,
+    /// Drag area (m^2) added by the set of four.
+    pub cd_a: f64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(remote = "Self")]
+#[serde(deny_unknown_fields)]
+pub struct BrakeComponent {
+    pub tier: u8,
+    pub mass_kg: f64,
+    pub max_force_n: f64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(remote = "Self")]
+#[serde(deny_unknown_fields)]
+pub struct AeroComponent {
+    pub body_cd_a: f64,
+    pub body_cl_a: f64,
+    pub body_cd_a_per_m_track_width: f64,
+    pub front_wing_cl_a_max: f64,
+    pub front_wing_cd_a_max: f64,
+    pub rear_wing_cl_a_max: f64,
+    pub rear_wing_cd_a_max: f64,
+    pub body_cop_front_pct: f64,
+}
+
+json_object!(
+    Ruleset,
+    Limits,
+    Costs,
+    PerDrivetrain<T>,
+    PerCompound<T>,
+    PerWidth<T>,
+    Components,
+    Environment,
+    ChassisComponent,
+    Engine,
+    DrivetrainComponent,
+    TireCompoundComponent,
+    TireWidthComponent,
+    BrakeComponent,
+    AeroComponent,
+);
