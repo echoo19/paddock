@@ -1,0 +1,175 @@
+{
+  "format": "paddock-entry-1",
+  "id": "ent_demo",
+  "name": "Demo",
+  "kind": "agent",
+  "agent": {
+    "model": "example-model",
+    "harness": "example-harness",
+    "harness_version": "1.0.0",
+    "verified": false
+  },
+  "mode": "benchmark",
+  "design": {
+    "ruleset": "formula-a-v1",
+    "chassis": {
+      "wheelbase_m": 2.7,
+      "track_width_m": 1.75,
+      "weight_dist_front_pct": 47,
+      "roll_stiffness_front_pct": 52
+    },
+    "powertrain": {
+      "engine_tier": 1,
+      "drivetrain": "FWD",
+      "gear_ratios": [
+        2.4
+      ],
+      "final_drive": 4.2
+    },
+    "aero": {
+      "front_wing_pct": 50,
+      "rear_wing_pct": 55
+    },
+    "tires": {
+      "compound": "hard",
+      "width": "narrow"
+    },
+    "brakes": {
+      "size_tier": 2,
+      "bias_front_pct": 60
+    }
+  },
+  "notes": "Light and simple. Traded power for a low mass and kept wings moderate.",
+  "ruleset": "formula-a-v1",
+  "sim_version": "0.1.0",
+  "session_id": "ses_demo",
+  "created_at": "2026-11-23T20:00:00Z",
+  "submitted_at": "2026-11-23T20:14:31Z",
+  "test_runs_used": 1,
+  "test_budget": 20,
+  "build_history": [
+    {
+      "seq": 1,
+      "at": "2026-11-23T20:00:01Z",
+      "tool": "get_rules",
+      "ok": true
+    },
+    {
+      "seq": 2,
+      "at": "2026-11-23T20:02:10Z",
+      "tool": "validate_design",
+      "ok": true,
+      "design": {
+        "ruleset": "formula-a-v1",
+        "chassis": {
+          "wheelbase_m": 2.7,
+          "track_width_m": 1.75,
+          "weight_dist_front_pct": 47,
+          "roll_stiffness_front_pct": 52
+        },
+        "powertrain": {
+          "engine_tier": 1,
+          "drivetrain": "FWD",
+          "gear_ratios": [
+            2.4
+          ],
+          "final_drive": 4.2
+        },
+        "aero": {
+          "front_wing_pct": 50,
+          "rear_wing_pct": 55
+        },
+        "tires": {
+          "compound": "hard",
+          "width": "narrow"
+        },
+        "brakes": {
+          "size_tier": 2,
+          "bias_front_pct": 60
+        }
+      },
+      "valid": true,
+      "cost_total": 11.6
+    },
+    {
+      "seq": 3,
+      "at": "2026-11-23T20:03:00Z",
+      "tool": "run_test",
+      "ok": true,
+      "design": {
+        "ruleset": "formula-a-v1",
+        "chassis": {
+          "wheelbase_m": 2.7,
+          "track_width_m": 1.75,
+          "weight_dist_front_pct": 47,
+          "roll_stiffness_front_pct": 52
+        },
+        "powertrain": {
+          "engine_tier": 1,
+          "drivetrain": "FWD",
+          "gear_ratios": [
+            2.4
+          ],
+          "final_drive": 4.2
+        },
+        "aero": {
+          "front_wing_pct": 50,
+          "rear_wing_pct": 55
+        },
+        "tires": {
+          "compound": "hard",
+          "width": "narrow"
+        },
+        "brakes": {
+          "size_tier": 2,
+          "bias_front_pct": 60
+        }
+      },
+      "track_id": "example-ring",
+      "laps": 3,
+      "seed": 1,
+      "test_run_id": "run_0001",
+      "result": {
+        "status": "finished",
+        "total_time_s": 96.4,
+        "best_lap_s": 31.02,
+        "top_speed_kph": 188
+      }
+    },
+    {
+      "seq": 4,
+      "at": "2026-11-23T20:14:31Z",
+      "tool": "submit_entry",
+      "ok": true,
+      "design": {
+        "ruleset": "formula-a-v1",
+        "chassis": {
+          "wheelbase_m": 2.7,
+          "track_width_m": 1.75,
+          "weight_dist_front_pct": 47,
+          "roll_stiffness_front_pct": 52
+        },
+        "powertrain": {
+          "engine_tier": 1,
+          "drivetrain": "FWD",
+          "gear_ratios": [
+            2.4
+          ],
+          "final_drive": 4.2
+        },
+        "aero": {
+          "front_wing_pct": 50,
+          "rear_wing_pct": 55
+        },
+        "tires": {
+          "compound": "hard",
+          "width": "narrow"
+        },
+        "brakes": {
+          "size_tier": 2,
+          "bias_front_pct": 60
+        }
+      }
+    }
+  ]
+}

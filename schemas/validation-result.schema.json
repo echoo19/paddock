@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://paddock.dev/schemas/validation-result.schema.json",
+  "title": "ValidationResult",
+  "description": "What validate_design returns. Agents read the errors to fix a design, so every error names the field it is about.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["valid", "errors", "cost"],
+  "properties": {
+    "valid": { "type": "boolean" },
+    "errors": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["field", "code", "message"],
+        "properties": {
+          "field": { "description": "JSON pointer into the design, e.g. /powertrain/gear_ratios/2. Empty string for whole-design errors such as the budget cap.", "type": "string" },
+          "code": {
+            "type": "string",
+            "enum": ["missing", "wrong_type", "out_of_range", "not_allowed", "unknown_field", "gear_order", "over_budget", "under_min_mass", "wrong_ruleset", "sanity_limit"]
+          },
+          "message": { "type": "string" }
+        }
+      }
+    },
+    "cost": {
+      "description": "Budget cost breakdown. Present even when the design is invalid, as far as it could be computed.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["total", "cap", "remaining", "breakdown"],
+      "properties": {
+        "total": { "type": "number" },
+        "cap": { "type": "number" },
+        "remaining": { "type": "number" },
+        "breakdown": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["item", "choice", "points"],
+            "properties": {
+              "item": { "description": "Cost table line, e.g. engine_tier.", "type": "string" },
+              "choice": { "description": "The value chosen, as text.", "type": "string" },
+              "points": { "type": "number" }
+            }
+          }
+        }
+      }
+    },
+    "mass_kg": { "description": "Total car mass. Absent if it could not be computed.", "type": "number" },
+    "min_mass_kg": { "type": "number" },
+    "derived": {
+      "description": "Headline numbers computed from the design, to help agents reason.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "peak_power_kw": { "type": "number" },
+        "power_to_weight_kw_per_tonne": { "type": "number" },
+        "drag_area_m2": { "type": "number" },
+        "downforce_area_m2": { "type": "number" },
+        "aero_balance_front_pct": { "type": "number" },
+        "theoretical_top_speed_kph": { "type": "number" }
+      }
+    }
+  }
+}

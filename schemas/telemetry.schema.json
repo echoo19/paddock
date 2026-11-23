@@ -1,0 +1,129 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://paddock.dev/schemas/telemetry.schema.json",
+  "title": "Telemetry",
+  "description": "Telemetry from one time-trial run (a test run). run_test returns this without `trace`; get_telemetry returns all of it. Tire wear is a 0-1 fraction where 1 is fully worn.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "sim_version", "ruleset", "track_id", "seed", "laps_requested", "laps_completed", "status",
+    "total_time_s", "laps", "top_speed_kph", "peak", "tire_wear", "corners", "incidents", "replay_hash"
+  ],
+  "properties": {
+    "sim_version": { "type": "string" },
+    "ruleset": { "type": "string" },
+    "track_id": { "type": "string" },
+    "seed": { "type": "integer", "minimum": 0, "maximum": 4294967295 },
+    "laps_requested": { "type": "integer", "minimum": 1 },
+    "laps_completed": { "type": "integer", "minimum": 0 },
+    "status": {
+      "description": "finished: all laps done. dnf: the car stopped making progress or hit the time limit.",
+      "type": "string",
+      "enum": ["finished", "dnf"]
+    },
+    "total_time_s": { "description": "Time from the standing start to the end of the last completed lap.", "type": "number", "minimum": 0 },
+    "best_lap_s": { "description": "Absent if no lap was completed.", "type": "number", "exclusiveMinimum": 0 },
+    "theoretical_lap_s": { "description": "Lap time of the driver's own grip-limited speed profile for this car, flying lap, fresh tires.", "type": "number", "exclusiveMinimum": 0 },
+    "laps": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["lap", "time_s", "sectors_s", "top_speed_kph", "min_speed_kph", "tire_wear_end"],
+        "properties": {
+          "lap": { "description": "1-based. Lap 1 is from a standing start.", "type": "integer", "minimum": 1 },
+          "time_s": { "type": "number", "exclusiveMinimum": 0 },
+          "sectors_s": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "type": "number", "minimum": 0 } },
+          "top_speed_kph": { "type": "number", "minimum": 0 },
+          "min_speed_kph": { "type": "number", "minimum": 0 },
+          "tire_wear_end": { "$ref": "#/$defs/per_wheel" }
+        }
+      }
+    },
+    "top_speed_kph": { "type": "number", "minimum": 0 },
+    "peak": {
+      "description": "Peak forces over the run, in g.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["lateral_g", "braking_g", "accel_g"],
+      "properties": {
+        "lateral_g": { "type": "number", "minimum": 0 },
+        "braking_g": { "type": "number", "minimum": 0 },
+        "accel_g": { "type": "number", "minimum": 0 }
+      }
+    },
+    "tire_wear": { "description": "Wear at the end of the run.", "$ref": "#/$defs/per_wheel" },
+    "corners": {
+      "description": "Per-corner numbers from the best lap. Corner ids match the track geometry.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["corner_id", "entry_speed_kph", "min_speed_kph", "exit_speed_kph", "time_s"],
+        "properties": {
+          "corner_id": { "type": "integer", "minimum": 1 },
+          "entry_speed_kph": { "type": "number", "minimum": 0 },
+          "min_speed_kph": { "type": "number", "minimum": 0 },
+          "exit_speed_kph": { "type": "number", "minimum": 0 },
+          "time_s": { "description": "Time spent between the corner's start and end.", "type": "number", "minimum": 0 },
+          "time_lost_s": { "description": "time_s minus the reference lap's time through the same corner. Negative means faster than the reference. Filled in by the server.", "type": "number" }
+        }
+      }
+    },
+    "reference": {
+      "description": "The reference lap that time_lost_s is measured against. Filled in by the server.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["label", "best_lap_s"],
+      "properties": {
+        "label": { "type": "string" },
+        "best_lap_s": { "type": "number", "exclusiveMinimum": 0 }
+      }
+    },
+    "incidents": { "type": "array", "items": { "$ref": "#/$defs/incident" } },
+    "trace": {
+      "description": "Channels from the best lap, sampled every ds_m along the centerline. All arrays have the same length.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["lap", "ds_m", "speed_kph", "throttle_pct", "brake_pct", "gear", "lateral_g", "longitudinal_g"],
+      "properties": {
+        "lap": { "type": "integer", "minimum": 1 },
+        "ds_m": { "type": "number", "exclusiveMinimum": 0 },
+        "speed_kph": { "type": "array", "items": { "type": "number" } },
+        "throttle_pct": { "type": "array", "items": { "type": "number" } },
+        "brake_pct": { "type": "array", "items": { "type": "number" } },
+        "gear": { "type": "array", "items": { "type": "integer" } },
+        "lateral_g": { "type": "array", "items": { "type": "number" } },
+        "longitudinal_g": { "type": "array", "items": { "type": "number" } }
+      }
+    },
+    "replay_hash": { "description": "SHA-256 of the run's replay, hex.", "type": "string", "pattern": "^[0-9a-f]{64}$" }
+  },
+  "$defs": {
+    "per_wheel": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["fl", "fr", "rl", "rr"],
+      "properties": {
+        "fl": { "type": "number", "minimum": 0, "maximum": 1 },
+        "fr": { "type": "number", "minimum": 0, "maximum": 1 },
+        "rl": { "type": "number", "minimum": 0, "maximum": 1 },
+        "rr": { "type": "number", "minimum": 0, "maximum": 1 }
+      }
+    },
+    "incident": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["t_s", "lap", "s_m", "type"],
+      "properties": {
+        "t_s": { "type": "number", "minimum": 0 },
+        "lap": { "type": "integer", "minimum": 0 },
+        "s_m": { "description": "Distance along the centerline from the start line.", "type": "number", "minimum": 0 },
+        "type": { "type": "string", "enum": ["off_track", "spin", "lockup", "wheelspin", "contact", "stall"] },
+        "car_id": { "description": "Present in race results.", "type": "string" },
+        "other_car_id": { "description": "The other car in a contact.", "type": "string" },
+        "detail": { "type": "string" }
+      }
+    }
+  }
+}

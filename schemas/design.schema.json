@@ -1,0 +1,156 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://paddock.dev/schemas/design.schema.json",
+  "title": "Design",
+  "description": "A car design. Agents submit this document. Percent fields are 0-100 numbers, not fractions. Ranges here are the hard limits of ruleset formula-a-v1; the budget cap and minimum mass are checked by validate_design.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["ruleset", "chassis", "powertrain", "aero", "tires", "brakes"],
+  "properties": {
+    "ruleset": {
+      "description": "Ruleset id this design targets.",
+      "type": "string",
+      "const": "formula-a-v1"
+    },
+    "chassis": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["wheelbase_m", "track_width_m", "weight_dist_front_pct", "roll_stiffness_front_pct"],
+      "properties": {
+        "wheelbase_m": {
+          "description": "Distance between axles. Short rotates quickly, long is stable at speed.",
+          "type": "number",
+          "minimum": 2.2,
+          "maximum": 3.2
+        },
+        "track_width_m": {
+          "description": "Distance between left and right wheels. Wide corners harder but adds drag and mass.",
+          "type": "number",
+          "minimum": 1.5,
+          "maximum": 2.0
+        },
+        "weight_dist_front_pct": {
+          "description": "Percent of static weight on the front axle. Sets understeer vs. oversteer.",
+          "type": "number",
+          "minimum": 40,
+          "maximum": 60
+        },
+        "roll_stiffness_front_pct": {
+          "description": "Percent of total roll stiffness at the front axle. Shifts grip between axles mid-corner.",
+          "type": "number",
+          "minimum": 30,
+          "maximum": 70
+        }
+      }
+    },
+    "powertrain": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["engine_tier", "drivetrain", "gear_ratios", "final_drive"],
+      "properties": {
+        "engine_tier": {
+          "description": "1 (small) to 5 (large). More power costs budget and mass.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 5
+        },
+        "drivetrain": {
+          "description": "Driven wheels. AWD has the best traction, costs mass and budget.",
+          "type": "string",
+          "enum": ["FWD", "RWD", "AWD"]
+        },
+        "gear_ratios": {
+          "description": "Gearbox ratios, first gear first. 1 to 6 gears, strictly descending.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 6,
+          "items": { "type": "number", "minimum": 0.5, "maximum": 5.0 }
+        },
+        "final_drive": {
+          "description": "Final drive ratio applied after the gearbox.",
+          "type": "number",
+          "minimum": 2.0,
+          "maximum": 6.0
+        }
+      }
+    },
+    "aero": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["front_wing_pct", "rear_wing_pct"],
+      "properties": {
+        "front_wing_pct": {
+          "description": "Front wing size, 0 (none) to 100 (max). Downforce vs. drag, and front aero balance.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "rear_wing_pct": {
+          "description": "Rear wing size, 0 (none) to 100 (max). Downforce vs. drag, and rear aero balance.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100
+        }
+      }
+    },
+    "tires": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["compound", "width"],
+      "properties": {
+        "compound": {
+          "description": "Grip vs. wear over race distance.",
+          "type": "string",
+          "enum": ["soft", "medium", "hard"]
+        },
+        "width": {
+          "description": "Grip vs. drag and mass.",
+          "type": "string",
+          "enum": ["narrow", "standard", "wide"]
+        }
+      }
+    },
+    "brakes": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["size_tier", "bias_front_pct"],
+      "properties": {
+        "size_tier": {
+          "description": "1 (small) to 3 (large). Stopping power vs. mass and budget.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 3
+        },
+        "bias_front_pct": {
+          "description": "Percent of brake force sent to the front axle. Stopping distance vs. stability.",
+          "type": "number",
+          "minimum": 50,
+          "maximum": 75
+        }
+      }
+    },
+    "cosmetic": {
+      "description": "Free choices with no effect on performance. Used to draw the car.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "body_style": {
+          "type": "string",
+          "enum": ["open_wheel", "prototype", "wedge", "roadster"]
+        },
+        "primary_color": { "$ref": "#/$defs/color" },
+        "secondary_color": { "$ref": "#/$defs/color" },
+        "accent_color": { "$ref": "#/$defs/color" },
+        "number": { "type": "integer", "minimum": 0, "maximum": 99 }
+      }
+    }
+  },
+  "$defs": {
+    "color": {
+      "description": "Hex color, #rrggbb.",
+      "type": "string",
+      "pattern": "^#[0-9a-fA-F]{6}$"
+    }
+  }
+}

@@ -1,0 +1,33 @@
+{
+  "valid": false,
+  "errors": [
+    {
+      "field": "/powertrain/gear_ratios/2",
+      "code": "gear_order",
+      "message": "gear_ratios must be strictly descending: gear 3 (2.4) is not lower than gear 2 (2.2)."
+    },
+    {
+      "field": "",
+      "code": "over_budget",
+      "message": "Design costs 112.5 points, 12.5 over the 100 point cap. Largest lines: engine_tier 50, tire_compound 14."
+    }
+  ],
+  "cost": {
+    "total": 112.5,
+    "cap": 100,
+    "remaining": -12.5,
+    "breakdown": [
+      {
+        "item": "engine_tier",
+        "choice": "5",
+        "points": 50
+      },
+      {
+        "item": "other",
+        "choice": "-",
+        "points": 62.5
+      }
+    ]
+  },
+  "min_mass_kg": 610
+}

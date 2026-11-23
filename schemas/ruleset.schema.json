@@ -1,0 +1,220 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://paddock.dev/schemas/ruleset.schema.json",
+  "title": "Ruleset",
+  "description": "A versioned ruleset: hard limits, the budget cost table, and the physical properties of every component an agent can choose. The simulator reads all component numbers from this document, so balance is tuned here and not in simulator code.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "version", "name", "budget_cap", "min_mass_kg", "limits", "costs", "components"],
+  "properties": {
+    "id": { "type": "string", "pattern": "^[a-z0-9-]+$" },
+    "version": { "type": "integer", "minimum": 1 },
+    "name": { "type": "string" },
+    "description": { "type": "string" },
+    "budget_cap": { "description": "Maximum total cost in points.", "type": "number", "exclusiveMinimum": 0 },
+    "min_mass_kg": { "description": "Cars lighter than this are rejected.", "type": "number", "exclusiveMinimum": 0 },
+    "limits": {
+      "description": "Hard parameter ranges, [min, max] inclusive. Mirrors design.schema.json.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "wheelbase_m", "track_width_m", "weight_dist_front_pct", "roll_stiffness_front_pct",
+        "engine_tier", "gear_count", "gear_ratio", "final_drive",
+        "front_wing_pct", "rear_wing_pct", "brake_tier", "brake_bias_front_pct"
+      ],
+      "properties": {
+        "wheelbase_m": { "$ref": "#/$defs/range" },
+        "track_width_m": { "$ref": "#/$defs/range" },
+        "weight_dist_front_pct": { "$ref": "#/$defs/range" },
+        "roll_stiffness_front_pct": { "$ref": "#/$defs/range" },
+        "engine_tier": { "$ref": "#/$defs/range" },
+        "gear_count": { "$ref": "#/$defs/range" },
+        "gear_ratio": { "$ref": "#/$defs/range" },
+        "final_drive": { "$ref": "#/$defs/range" },
+        "front_wing_pct": { "$ref": "#/$defs/range" },
+        "rear_wing_pct": { "$ref": "#/$defs/range" },
+        "brake_tier": { "$ref": "#/$defs/range" },
+        "brake_bias_front_pct": { "$ref": "#/$defs/range" }
+      }
+    },
+    "costs": {
+      "description": "Budget cost table, in points. A design's cost is the sum of every line.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "engine_tier", "drivetrain", "tire_compound", "tire_width", "brake_tier",
+        "front_wing_per_pct", "rear_wing_per_pct"
+      ],
+      "properties": {
+        "engine_tier": {
+          "description": "Cost of engine tiers 1..5, index 0 is tier 1.",
+          "type": "array", "minItems": 5, "maxItems": 5, "items": { "type": "number", "minimum": 0 }
+        },
+        "drivetrain": {
+          "type": "object", "additionalProperties": false, "required": ["FWD", "RWD", "AWD"],
+          "properties": {
+            "FWD": { "type": "number", "minimum": 0 },
+            "RWD": { "type": "number", "minimum": 0 },
+            "AWD": { "type": "number", "minimum": 0 }
+          }
+        },
+        "tire_compound": {
+          "type": "object", "additionalProperties": false, "required": ["soft", "medium", "hard"],
+          "properties": {
+            "soft": { "type": "number", "minimum": 0 },
+            "medium": { "type": "number", "minimum": 0 },
+            "hard": { "type": "number", "minimum": 0 }
+          }
+        },
+        "tire_width": {
+          "type": "object", "additionalProperties": false, "required": ["narrow", "standard", "wide"],
+          "properties": {
+            "narrow": { "type": "number", "minimum": 0 },
+            "standard": { "type": "number", "minimum": 0 },
+            "wide": { "type": "number", "minimum": 0 }
+          }
+        },
+        "brake_tier": {
+          "description": "Cost of brake tiers 1..3, index 0 is tier 1.",
+          "type": "array", "minItems": 3, "maxItems": 3, "items": { "type": "number", "minimum": 0 }
+        },
+        "front_wing_per_pct": { "description": "Points per percent of front wing.", "type": "number", "minimum": 0 },
+        "rear_wing_per_pct": { "description": "Points per percent of rear wing.", "type": "number", "minimum": 0 }
+      }
+    },
+    "components": {
+      "description": "Physical properties of each choice. Read by the simulator.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["environment", "chassis", "engines", "drivetrains", "tire_compounds", "tire_widths", "brakes", "aero"],
+      "properties": {
+        "environment": {
+          "type": "object", "additionalProperties": false, "required": ["gravity_ms2", "air_density_kgm3"],
+          "properties": {
+            "gravity_ms2": { "type": "number", "exclusiveMinimum": 0 },
+            "air_density_kgm3": { "type": "number", "exclusiveMinimum": 0 }
+          }
+        },
+        "chassis": {
+          "type": "object", "additionalProperties": false,
+          "required": ["base_mass_kg", "mass_per_m_wheelbase_kg", "mass_per_m_track_width_kg", "cg_height_m", "wheel_radius_m"],
+          "properties": {
+            "base_mass_kg": { "description": "Tub, driver, and fixed parts, before any chosen component.", "type": "number", "exclusiveMinimum": 0 },
+            "mass_per_m_wheelbase_kg": { "type": "number", "minimum": 0 },
+            "mass_per_m_track_width_kg": { "type": "number", "minimum": 0 },
+            "cg_height_m": { "type": "number", "exclusiveMinimum": 0 },
+            "wheel_radius_m": { "type": "number", "exclusiveMinimum": 0 }
+          }
+        },
+        "engines": {
+          "description": "One per tier, index 0 is tier 1.",
+          "type": "array", "minItems": 5, "maxItems": 5,
+          "items": {
+            "type": "object", "additionalProperties": false,
+            "required": ["tier", "mass_kg", "idle_rpm", "redline_rpm", "torque_curve"],
+            "properties": {
+              "tier": { "type": "integer", "minimum": 1, "maximum": 5 },
+              "mass_kg": { "type": "number", "exclusiveMinimum": 0 },
+              "idle_rpm": { "type": "number", "exclusiveMinimum": 0 },
+              "redline_rpm": { "type": "number", "exclusiveMinimum": 0 },
+              "torque_curve": {
+                "description": "[rpm, torque_nm] points, ascending rpm, linearly interpolated.",
+                "type": "array", "minItems": 2,
+                "items": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "number", "minimum": 0 } }
+              }
+            }
+          }
+        },
+        "drivetrains": {
+          "type": "object", "additionalProperties": false, "required": ["FWD", "RWD", "AWD"],
+          "properties": {
+            "FWD": { "$ref": "#/$defs/drivetrain" },
+            "RWD": { "$ref": "#/$defs/drivetrain" },
+            "AWD": { "$ref": "#/$defs/drivetrain" }
+          }
+        },
+        "tire_compounds": {
+          "type": "object", "additionalProperties": false, "required": ["soft", "medium", "hard"],
+          "properties": {
+            "soft": { "$ref": "#/$defs/tire_compound" },
+            "medium": { "$ref": "#/$defs/tire_compound" },
+            "hard": { "$ref": "#/$defs/tire_compound" }
+          }
+        },
+        "tire_widths": {
+          "type": "object", "additionalProperties": false, "required": ["narrow", "standard", "wide"],
+          "properties": {
+            "narrow": { "$ref": "#/$defs/tire_width" },
+            "standard": { "$ref": "#/$defs/tire_width" },
+            "wide": { "$ref": "#/$defs/tire_width" }
+          }
+        },
+        "brakes": {
+          "description": "One per tier, index 0 is tier 1.",
+          "type": "array", "minItems": 3, "maxItems": 3,
+          "items": {
+            "type": "object", "additionalProperties": false,
+            "required": ["tier", "mass_kg", "max_force_n"],
+            "properties": {
+              "tier": { "type": "integer", "minimum": 1, "maximum": 3 },
+              "mass_kg": { "type": "number", "minimum": 0 },
+              "max_force_n": { "description": "Total braking force the system can apply across all four wheels.", "type": "number", "exclusiveMinimum": 0 }
+            }
+          }
+        },
+        "aero": {
+          "type": "object", "additionalProperties": false,
+          "required": [
+            "body_cd_a", "body_cl_a", "body_cd_a_per_m_track_width",
+            "front_wing_cl_a_max", "front_wing_cd_a_max", "rear_wing_cl_a_max", "rear_wing_cd_a_max",
+            "body_cop_front_pct"
+          ],
+          "properties": {
+            "body_cd_a": { "description": "Drag area (m^2) of the body at the minimum track width, no wings.", "type": "number", "exclusiveMinimum": 0 },
+            "body_cl_a": { "description": "Downforce area (m^2) of the body with no wings.", "type": "number", "minimum": 0 },
+            "body_cd_a_per_m_track_width": { "description": "Extra drag area per meter of track width above the minimum.", "type": "number", "minimum": 0 },
+            "front_wing_cl_a_max": { "description": "Downforce area at 100% front wing. Acts on the front axle.", "type": "number", "minimum": 0 },
+            "front_wing_cd_a_max": { "type": "number", "minimum": 0 },
+            "rear_wing_cl_a_max": { "description": "Downforce area at 100% rear wing. Acts on the rear axle.", "type": "number", "minimum": 0 },
+            "rear_wing_cd_a_max": { "type": "number", "minimum": 0 },
+            "body_cop_front_pct": { "description": "Percent of body downforce carried by the front axle.", "type": "number", "minimum": 0, "maximum": 100 }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "range": {
+      "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "number" }
+    },
+    "drivetrain": {
+      "type": "object", "additionalProperties": false,
+      "required": ["mass_kg", "efficiency", "front_torque_pct"],
+      "properties": {
+        "mass_kg": { "type": "number", "minimum": 0 },
+        "efficiency": { "description": "Fraction of engine torque that reaches the wheels.", "type": "number", "exclusiveMinimum": 0, "maximum": 1 },
+        "front_torque_pct": { "description": "Percent of drive torque sent to the front axle. 100 for FWD, 0 for RWD.", "type": "number", "minimum": 0, "maximum": 100 }
+      }
+    },
+    "tire_compound": {
+      "type": "object", "additionalProperties": false,
+      "required": ["mu_peak", "wear_rate", "grip_loss_at_full_wear"],
+      "properties": {
+        "mu_peak": { "description": "Peak friction coefficient of a fresh tire at nominal load.", "type": "number", "exclusiveMinimum": 0 },
+        "wear_rate": { "description": "Wear fraction added per megajoule of sliding energy per tire.", "type": "number", "minimum": 0 },
+        "grip_loss_at_full_wear": { "description": "Fraction of grip lost when wear reaches 1.0.", "type": "number", "minimum": 0, "maximum": 1 }
+      }
+    },
+    "tire_width": {
+      "type": "object", "additionalProperties": false,
+      "required": ["width_m", "mu_scale", "load_sensitivity", "mass_kg", "cd_a"],
+      "properties": {
+        "width_m": { "type": "number", "exclusiveMinimum": 0 },
+        "mu_scale": { "description": "Multiplier on compound mu_peak.", "type": "number", "exclusiveMinimum": 0 },
+        "load_sensitivity": { "description": "Fractional grip loss per kN of load above nominal.", "type": "number", "minimum": 0 },
+        "mass_kg": { "description": "Mass of the set of four.", "type": "number", "minimum": 0 },
+        "cd_a": { "description": "Drag area (m^2) added by the set of four.", "type": "number", "minimum": 0 }
+      }
+    }
+  }
+}

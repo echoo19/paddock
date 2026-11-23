@@ -1,0 +1,78 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://paddock.dev/schemas/track-geometry.schema.json",
+  "title": "TrackGeometry",
+  "description": "Geometry derived from a Track by the simulator. This is what agents get from get_track and what the browser draws. All arrays that are sampled along the lap have the same length and are spaced ds_m apart along the centerline, starting at the start/finish line. The last sample connects back to the first.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "track_id", "name", "kind", "length_m", "width_m", "ds_m",
+    "centerline", "left_edge", "right_edge", "curvature", "sector_starts_m", "corners", "start", "bounds"
+  ],
+  "properties": {
+    "track_id": { "type": "string" },
+    "name": { "type": "string" },
+    "kind": { "type": "string", "enum": ["tight", "fast", "mixed", "generated"] },
+    "length_m": { "type": "number", "exclusiveMinimum": 0 },
+    "width_m": { "type": "number", "exclusiveMinimum": 0 },
+    "ds_m": { "description": "Spacing between samples along the centerline.", "type": "number", "exclusiveMinimum": 0 },
+    "centerline": { "$ref": "#/$defs/polyline" },
+    "left_edge": { "$ref": "#/$defs/polyline" },
+    "right_edge": { "$ref": "#/$defs/polyline" },
+    "curvature": {
+      "description": "Signed curvature (1/m) at each sample. Positive turns right in screen coordinates (clockwise).",
+      "type": "array",
+      "items": { "type": "number" }
+    },
+    "sector_starts_m": {
+      "description": "Distance from the start line where each sector begins. First value is 0. Three sectors.",
+      "type": "array", "minItems": 3, "maxItems": 3,
+      "items": { "type": "number", "minimum": 0 }
+    },
+    "corners": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "direction", "start_m", "apex_m", "end_m", "min_radius_m", "angle_deg"],
+        "properties": {
+          "id": { "description": "1-based, in driving order.", "type": "integer", "minimum": 1 },
+          "direction": { "type": "string", "enum": ["left", "right"] },
+          "start_m": { "type": "number", "minimum": 0 },
+          "apex_m": { "type": "number", "minimum": 0 },
+          "end_m": { "type": "number", "minimum": 0 },
+          "min_radius_m": { "type": "number", "exclusiveMinimum": 0 },
+          "angle_deg": { "description": "Total heading change through the corner.", "type": "number", "minimum": 0 }
+        }
+      }
+    },
+    "start": {
+      "description": "Pose on the centerline at the start/finish line.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["x", "y", "heading_rad"],
+      "properties": {
+        "x": { "type": "number" },
+        "y": { "type": "number" },
+        "heading_rad": { "type": "number" }
+      }
+    },
+    "bounds": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["min_x", "min_y", "max_x", "max_y"],
+      "properties": {
+        "min_x": { "type": "number" },
+        "min_y": { "type": "number" },
+        "max_x": { "type": "number" },
+        "max_y": { "type": "number" }
+      }
+    }
+  },
+  "$defs": {
+    "polyline": {
+      "type": "array",
+      "items": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "number" } }
+    }
+  }
+}

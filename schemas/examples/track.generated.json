@@ -1,0 +1,36 @@
+{
+  "id": "gen-1-42",
+  "name": "Generated 42",
+  "kind": "generated",
+  "width_m": 11,
+  "control_points": [
+    [
+      0,
+      0
+    ],
+    [
+      150,
+      -20
+    ],
+    [
+      260,
+      60
+    ],
+    [
+      240,
+      190
+    ],
+    [
+      90,
+      230
+    ],
+    [
+      -40,
+      160
+    ]
+  ],
+  "generator": {
+    "version": 1,
+    "seed": 42
+  }
+}

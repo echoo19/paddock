@@ -1,0 +1,156 @@
+{
+  "sim_version": "0.1.0",
+  "ruleset": "formula-a-v1",
+  "track_id": "example-ring",
+  "seed": 7,
+  "laps_requested": 2,
+  "laps_completed": 2,
+  "status": "finished",
+  "total_time_s": 61.842,
+  "best_lap_s": 29.731,
+  "theoretical_lap_s": 29.1,
+  "laps": [
+    {
+      "lap": 1,
+      "time_s": 32.111,
+      "sectors_s": [
+        11.902,
+        10.004,
+        10.205
+      ],
+      "top_speed_kph": 201.4,
+      "min_speed_kph": 0,
+      "tire_wear_end": {
+        "fl": 0.015,
+        "fr": 0.017,
+        "rl": 0.02,
+        "rr": 0.021
+      }
+    },
+    {
+      "lap": 2,
+      "time_s": 29.731,
+      "sectors_s": [
+        9.612,
+        9.98,
+        10.139
+      ],
+      "top_speed_kph": 214.9,
+      "min_speed_kph": 71.3,
+      "tire_wear_end": {
+        "fl": 0.031,
+        "fr": 0.034,
+        "rl": 0.04,
+        "rr": 0.043
+      }
+    }
+  ],
+  "top_speed_kph": 214.9,
+  "peak": {
+    "lateral_g": 2.41,
+    "braking_g": 2.87,
+    "accel_g": 0.92
+  },
+  "tire_wear": {
+    "fl": 0.031,
+    "fr": 0.034,
+    "rl": 0.04,
+    "rr": 0.043
+  },
+  "corners": [
+    {
+      "corner_id": 1,
+      "entry_speed_kph": 188.2,
+      "min_speed_kph": 96.4,
+      "exit_speed_kph": 131.7,
+      "time_s": 3.412,
+      "time_lost_s": 0.118
+    },
+    {
+      "corner_id": 2,
+      "entry_speed_kph": 164,
+      "min_speed_kph": 71.3,
+      "exit_speed_kph": 118.5,
+      "time_s": 4.02,
+      "time_lost_s": -0.045
+    }
+  ],
+  "reference": {
+    "label": "Reference car",
+    "best_lap_s": 29.5
+  },
+  "incidents": [
+    {
+      "t_s": 41.2,
+      "lap": 2,
+      "s_m": 96.5,
+      "type": "lockup",
+      "detail": "front left"
+    }
+  ],
+  "trace": {
+    "lap": 2,
+    "ds_m": 50,
+    "speed_kph": [
+      180,
+      210,
+      190,
+      96,
+      120,
+      160,
+      140,
+      71
+    ],
+    "throttle_pct": [
+      100,
+      100,
+      0,
+      30,
+      100,
+      100,
+      0,
+      40
+    ],
+    "brake_pct": [
+      0,
+      0,
+      90,
+      0,
+      0,
+      0,
+      80,
+      0
+    ],
+    "gear": [
+      5,
+      6,
+      5,
+      3,
+      3,
+      4,
+      4,
+      2
+    ],
+    "lateral_g": [
+      0.1,
+      0,
+      0.4,
+      2.3,
+      1.1,
+      0.1,
+      0.9,
+      2.4
+    ],
+    "longitudinal_g": [
+      0.5,
+      0.2,
+      -2.8,
+      -0.3,
+      0.9,
+      0.6,
+      -2.5,
+      0.1
+    ]
+  },
+  "replay_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+}

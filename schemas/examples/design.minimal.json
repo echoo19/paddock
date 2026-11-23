@@ -1,0 +1,29 @@
+{
+  "ruleset": "formula-a-v1",
+  "chassis": {
+    "wheelbase_m": 2.7,
+    "track_width_m": 1.75,
+    "weight_dist_front_pct": 47,
+    "roll_stiffness_front_pct": 52
+  },
+  "powertrain": {
+    "engine_tier": 1,
+    "drivetrain": "FWD",
+    "gear_ratios": [
+      2.4
+    ],
+    "final_drive": 4.2
+  },
+  "aero": {
+    "front_wing_pct": 50,
+    "rear_wing_pct": 55
+  },
+  "tires": {
+    "compound": "hard",
+    "width": "narrow"
+  },
+  "brakes": {
+    "size_tier": 2,
+    "bias_front_pct": 60
+  }
+}
