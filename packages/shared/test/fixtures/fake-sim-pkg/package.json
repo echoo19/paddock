@@ -1,0 +1,5 @@
+{
+  "name": "fake-sim-wasm",
+  "private": true,
+  "type": "commonjs"
+}
