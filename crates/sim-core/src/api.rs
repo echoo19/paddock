@@ -7,8 +7,9 @@
 use serde_json::Value;
 
 use crate::{
-    RaceRequest, RaceResponse, Ruleset, SimError, TheoreticalLapRequest, TheoreticalLapResponse,
-    TimeTrialRequest, TimeTrialResponse, Track, TrackGeometry, ValidationResult,
+    RaceRequest, RaceResponse, Ruleset, ScriptedRequest, ScriptedResponse, SimError,
+    TheoreticalLapRequest, TheoreticalLapResponse, TimeTrialRequest, TimeTrialResponse, Track,
+    TrackGeometry, ValidationResult,
 };
 
 /// Checks a design against a ruleset. Any JSON value is accepted as the design: structural
@@ -44,4 +45,10 @@ pub fn run_time_trial(request: &TimeTrialRequest) -> Result<TimeTrialResponse, S
 pub fn run_race(request: &RaceRequest) -> Result<RaceResponse, SimError> {
     request.check().map_err(SimError::invalid_request)?;
     Err(SimError::not_implemented("run_race"))
+}
+
+/// Runs one car with no driver, playing inputs from a script. Test and debugging only.
+pub fn run_scripted(request: &ScriptedRequest) -> Result<ScriptedResponse, SimError> {
+    request.check().map_err(SimError::invalid_request)?;
+    Err(SimError::not_implemented("run_scripted"))
 }

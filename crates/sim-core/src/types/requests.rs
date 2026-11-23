@@ -17,6 +17,8 @@ pub const RACE_CARS_RANGE: std::ops::RangeInclusive<usize> = 2..=12;
 pub const DEFAULT_CAR_ID: &str = "car";
 /// Car name used by a time trial when neither the request nor the design names the car.
 pub const DEFAULT_CAR_NAME: &str = "Car";
+/// Longest scripted run, in simulated seconds. `duration_s` must be in `(0, MAX]`.
+pub const SCRIPTED_MAX_DURATION_S: f64 = 600.0;
 
 fn default_true() -> bool {
     true
@@ -168,6 +170,128 @@ pub struct RaceResponse {
     pub replay: Option<Replay>,
 }
 
+/// Argument of `run_scripted`: one car, no driver, inputs played from a script. A test and
+/// debugging export, never exposed to agents.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(remote = "Self")]
+#[serde(deny_unknown_fields)]
+pub struct ScriptedRequest {
+    pub design: Design,
+    pub ruleset: Ruleset,
+    /// The car starts on the start line, on the centerline, facing along it.
+    pub track: Track,
+    pub seed: u32,
+    /// `0 < duration_s <= 600`
+    pub duration_s: f64,
+    #[serde(default)]
+    pub initial_speed_ms: f64,
+    /// Sorted by `t_s`; each input holds until the next one. Before the first, all inputs are 0.
+    pub inputs: Vec<ScriptedInput>,
+    #[serde(default = "default_true")]
+    pub record_replay: bool,
+}
+
+impl ScriptedRequest {
+    /// Request-level checks from SIM_API.md: `0 < duration_s <= 600`, inputs sorted by `t_s`,
+    /// throttle and brake in `0..=1`, steer in `-1..=1`, every number finite. Also requires a
+    /// finite, non-negative `initial_speed_ms`. Designs are validated separately.
+    pub fn check(&self) -> Result<(), String> {
+        let d = self.duration_s;
+        if !(d.is_finite() && d > 0.0 && d <= SCRIPTED_MAX_DURATION_S) {
+            return Err(format!(
+                "duration_s must be greater than 0 and at most {SCRIPTED_MAX_DURATION_S}, got {d}"
+            ));
+        }
+        let v = self.initial_speed_ms;
+        if !(v.is_finite() && v >= 0.0) {
+            return Err(format!(
+                "initial_speed_ms must be a finite number >= 0, got {v}"
+            ));
+        }
+        let mut previous_t: Option<f64> = None;
+        for (index, input) in self.inputs.iter().enumerate() {
+            input
+                .check()
+                .map_err(|err| format!("inputs[{index}].{err}"))?;
+            if let Some(previous) = previous_t
+                && input.t_s < previous
+            {
+                return Err(format!(
+                    "inputs must be sorted by t_s: inputs[{index}].t_s {} is before {previous}",
+                    input.t_s
+                ));
+            }
+            previous_t = Some(input.t_s);
+        }
+        Ok(())
+    }
+}
+
+/// One step of a scripted run's input. Holds until the next input.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(remote = "Self")]
+#[serde(deny_unknown_fields)]
+pub struct ScriptedInput {
+    pub t_s: f64,
+    /// 0..=1
+    pub throttle: f64,
+    /// 0..=1
+    pub brake: f64,
+    /// -1..=1, fraction of full lock, positive steers right (clockwise).
+    pub steer: f64,
+}
+
+impl ScriptedInput {
+    /// Checks finiteness and ranges. The error starts with the offending field name.
+    pub fn check(&self) -> Result<(), String> {
+        if !self.t_s.is_finite() {
+            return Err(format!("t_s must be finite, got {}", self.t_s));
+        }
+        for (name, value, min) in [
+            ("throttle", self.throttle, 0.0),
+            ("brake", self.brake, 0.0),
+            ("steer", self.steer, -1.0),
+        ] {
+            if !(value.is_finite() && (min..=1.0).contains(&value)) {
+                return Err(format!("{name} must be between {min} and 1, got {value}"));
+            }
+        }
+        Ok(())
+    }
+}
+
+/// Value returned by `run_scripted`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(remote = "Self")]
+#[serde(deny_unknown_fields)]
+pub struct ScriptedResponse {
+    pub replay_hash: String,
+    /// Kind `time_trial`, with `laps: 1`.
+    #[serde(
+        default,
+        deserialize_with = "super::non_null",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub replay: Option<Replay>,
+    pub final_state: ScriptedFinalState,
+    pub max_speed_ms: f64,
+    /// Path length driven.
+    pub distance_m: f64,
+}
+
+/// Car state at the end of a scripted run.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(remote = "Self")]
+#[serde(deny_unknown_fields)]
+pub struct ScriptedFinalState {
+    pub t_s: f64,
+    pub x: f64,
+    pub y: f64,
+    pub heading_rad: f64,
+    pub speed_ms: f64,
+    pub yaw_rate_rads: f64,
+}
+
 json_object!(
     TheoreticalLapRequest,
     TheoreticalLapResponse,
@@ -175,4 +299,8 @@ json_object!(
     TimeTrialResponse,
     RaceRequest,
     RaceResponse,
+    ScriptedRequest,
+    ScriptedInput,
+    ScriptedResponse,
+    ScriptedFinalState,
 );

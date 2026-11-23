@@ -17,6 +17,7 @@ const EXPORTS = [
   'theoretical_lap',
   'run_time_trial',
   'run_race',
+  'run_scripted',
 ];
 for (const name of EXPORTS) {
   assert.equal(typeof sim[name], 'function', `missing export ${name}`);
@@ -57,6 +58,31 @@ const race = errorOf(
   ),
 );
 assert.equal(race.code, 'not_implemented');
+
+const scriptedRequest = {
+  design: reference,
+  ruleset,
+  track,
+  seed: 11,
+  duration_s: 20,
+  inputs: [
+    { t_s: 0, throttle: 1, brake: 0, steer: 0 },
+    { t_s: 8, throttle: 0, brake: 1, steer: 0.5 },
+  ],
+};
+const scripted = errorOf(sim.run_scripted(JSON.stringify(scriptedRequest)));
+assert.equal(scripted.code, 'not_implemented');
+
+const badScript = errorOf(
+  sim.run_scripted(
+    JSON.stringify({
+      ...scriptedRequest,
+      inputs: [{ t_s: 0, throttle: 2, brake: 0, steer: 0 }],
+    }),
+  ),
+);
+assert.equal(badScript.code, 'invalid_request');
+assert.match(badScript.message, /inputs\[0\]\.throttle/);
 
 const badSeed = errorOf(sim.generate_track(-1));
 assert.equal(badSeed.code, 'invalid_request');

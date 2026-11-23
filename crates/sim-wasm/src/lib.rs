@@ -24,8 +24,8 @@ use serde::de::DeserializeOwned;
 use serde_json::Value;
 use serde_json::error::Category;
 use sim_core::{
-    Envelope, RaceRequest, Ruleset, SIM_VERSION, SimError, TheoreticalLapRequest, TimeTrialRequest,
-    Track, api, internal_error_json,
+    Envelope, RaceRequest, Ruleset, SIM_VERSION, ScriptedRequest, SimError, TheoreticalLapRequest,
+    TimeTrialRequest, Track, api, internal_error_json,
 };
 use wasm_bindgen::prelude::wasm_bindgen;
 
@@ -85,6 +85,14 @@ pub fn run_race_json(request_json: &str) -> String {
     })
 }
 
+/// `run_scripted(request_json)`.
+pub fn run_scripted_json(request_json: &str) -> String {
+    respond(|| {
+        let request: ScriptedRequest = parse("request_json", request_json)?;
+        api::run_scripted(&request)
+    })
+}
+
 // ---------------------------------------------------------------------------------------------
 // WASM exports: names and arguments exactly as in schemas/SIM_API.md
 // ---------------------------------------------------------------------------------------------
@@ -122,6 +130,11 @@ pub fn run_time_trial(request_json: &str) -> String {
 #[wasm_bindgen]
 pub fn run_race(request_json: &str) -> String {
     run_race_json(request_json)
+}
+
+#[wasm_bindgen]
+pub fn run_scripted(request_json: &str) -> String {
+    run_scripted_json(request_json)
 }
 
 // ---------------------------------------------------------------------------------------------

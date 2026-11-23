@@ -4,7 +4,7 @@
 use serde_json::{Value, json};
 use sim_gates::{example, read_json, ruleset_json};
 use sim_wasm::{
-    generate_track_json, run_race_json, run_time_trial_json, sim_version_string,
+    generate_track_json, run_race_json, run_scripted_json, run_time_trial_json, sim_version_string,
     theoretical_lap_json, track_geometry_json, validate_design_json,
 };
 
@@ -295,6 +295,7 @@ fn hostile_input_never_panics() {
         assert_code(&theoretical_lap_json(input), "invalid_request");
         assert_code(&run_time_trial_json(input), "invalid_request");
         assert_code(&run_race_json(input), "invalid_request");
+        assert_code(&run_scripted_json(input), "invalid_request");
         assert_code(
             &validate_design_json(&design().to_string(), input),
             "invalid_request",
@@ -306,4 +307,88 @@ fn hostile_input_never_panics() {
         "invalid_request",
     );
     assert_code(&validate_design_json("", &rules), "invalid_request");
+}
+
+fn scripted_request() -> Value {
+    json!({
+        "design": design(), "ruleset": rules(), "track": track(), "seed": 9, "duration_s": 12.5,
+        "inputs": [
+            { "t_s": 0.0, "throttle": 1.0, "brake": 0.0, "steer": 0.0 },
+            { "t_s": 5.0, "throttle": 0.0, "brake": 0.8, "steer": -0.25 }
+        ]
+    })
+}
+
+#[test]
+fn run_scripted_envelopes() {
+    assert_code(
+        &run_scripted_json(&scripted_request().to_string()),
+        "not_implemented",
+    );
+
+    let mut request = scripted_request();
+    request["initial_speed_ms"] = json!(30.0);
+    request["record_replay"] = json!(false);
+    assert_code(&run_scripted_json(&request.to_string()), "not_implemented");
+
+    let mut request = scripted_request();
+    request["inputs"][1]["throttle"] = json!("full");
+    let msg = assert_code(&run_scripted_json(&request.to_string()), "invalid_request");
+    assert!(msg.contains("request_json at inputs[1].throttle"), "{msg}");
+
+    let mut request = scripted_request();
+    request["inputs"][1]["steer"] = json!(-1.5);
+    let msg = assert_code(&run_scripted_json(&request.to_string()), "invalid_request");
+    assert!(
+        msg.contains("inputs[1].steer must be between -1 and 1"),
+        "{msg}"
+    );
+
+    let mut request = scripted_request();
+    request["inputs"][1]["t_s"] = json!(-1.0);
+    let msg = assert_code(&run_scripted_json(&request.to_string()), "invalid_request");
+    assert!(msg.contains("sorted by t_s"), "{msg}");
+
+    let mut request = scripted_request();
+    request["duration_s"] = json!(601);
+    let msg = assert_code(&run_scripted_json(&request.to_string()), "invalid_request");
+    assert!(msg.starts_with("duration_s"), "{msg}");
+}
+
+#[test]
+fn nested_ruleset_and_track_parse_errors_are_invalid_request() {
+    let mut request = scripted_request();
+    request["ruleset"]["components"]
+        .as_object_mut()
+        .unwrap()
+        .remove("gearbox");
+    let msg = assert_code(&run_scripted_json(&request.to_string()), "invalid_request");
+    assert!(msg.contains("request_json at ruleset.components"), "{msg}");
+    assert!(msg.contains("missing field `gearbox`"), "{msg}");
+
+    let mut request = time_trial_request();
+    request["track"]["control_points"] = json!("none");
+    let msg = assert_code(
+        &run_time_trial_json(&request.to_string()),
+        "invalid_request",
+    );
+    assert!(
+        msg.contains("request_json at track.control_points"),
+        "{msg}"
+    );
+
+    let no_nominal = rules_value_with(|r| {
+        r["components"]["tire_widths"]["narrow"]
+            .as_object_mut()
+            .unwrap()
+            .remove("nominal_load_n");
+    });
+    let msg = assert_code(
+        &validate_design_json(&design().to_string(), &no_nominal),
+        "invalid_request",
+    );
+    assert!(
+        msg.contains("ruleset_json at components.tire_widths.narrow"),
+        "{msg}"
+    );
 }
