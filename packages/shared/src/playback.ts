@@ -73,7 +73,8 @@ function framePosition(replay: ReplayFrames, t_s: number): { i0: number; i1: num
 /**
  * Interpolates a car at time t_s (clamped to the replay): positions and analog
  * channels linearly, heading along the shortest arc, progress linearly and then
- * wrapped; gear, lap, and flags from the earlier frame.
+ * wrapped; gear and flags from the earlier frame; lap derived from the
+ * interpolated progress so lap and position never disagree just after the line.
  */
 export function interpolateCar(replay: ReplayFrames, car: number, t_s: number): CarSample {
   const { i0, i1, u } = framePosition(replay, t_s);
@@ -101,7 +102,7 @@ export function interpolateCar(replay: ReplayFrames, car: number, t_s: number): 
     progress_cm: progress,
     s_cm: ((progress % len) + len) % len,
     gear: channel(replay, car, i0, CH.gear),
-    lap: channel(replay, car, i0, CH.lap),
+    lap: Math.floor(progress / len),
     flags: channel(replay, car, i0, CH.flags),
   };
 }

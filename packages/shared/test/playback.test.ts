@@ -43,7 +43,7 @@ describe('progressCm', () => {
 });
 
 describe('interpolateCar', () => {
-  it('interpolates analog channels linearly and steps gear, lap, and flags', () => {
+  it('interpolates analog channels linearly and steps gear and flags', () => {
     const replay = syntheticReplay([
       [f(0, 1000, { gear: 2, flags: 8 }), f(0, 3000, { gear: 3, flags: 0 })],
     ]);
@@ -59,8 +59,10 @@ describe('interpolateCar', () => {
     const mid = interpolateCar(replay, 0, 0.5);
     expect(mid.progress_cm).toBe(10000);
     expect(mid.s_cm).toBe(0);
-    expect(mid.lap).toBe(0); // from the earlier frame
+    expect(mid.lap).toBe(1); // derived from the interpolated progress
+    expect(interpolateCar(replay, 0, 0.25).lap).toBe(0);
     expect(interpolateCar(replay, 0, 0.75).s_cm).toBe(50);
+    expect(interpolateCar(replay, 0, 0.75).lap).toBe(1);
   });
 
   it('turns heading along the shortest arc through +-pi', () => {

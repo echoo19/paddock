@@ -43,11 +43,11 @@
       }
     ]
   },
-  "mass_kg": 678,
+  "mass_kg": 708,
   "min_mass_kg": 610,
   "derived": {
-    "peak_power_kw": 176.5,
-    "power_to_weight_kw_per_tonne": 260.3,
+    "peak_power_kw": 179.9,
+    "power_to_weight_kw_per_tonne": 254.1,
     "drag_area_m2": 1.054,
     "downforce_area_m2": 1.935,
     "aero_balance_front_pct": 41.7,

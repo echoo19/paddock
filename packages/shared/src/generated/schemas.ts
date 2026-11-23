@@ -424,7 +424,7 @@ export const replaySchema: JsonSchemaDocument = {
     frame_count: { type: 'integer', minimum: 0 },
     channels: {
       description:
-        "Order of the integer channels in each frame. Fixed for format paddock-replay-1. x_cm, y_cm: position of the car center in centimeters. heading_mrad: heading in milliradians, 0 is +x, positive clockwise on screen, wrapped to (-3142, 3142]. speed_cms: speed in cm/s. steer_mrad: front wheel steer angle. throttle_pct, brake_pct: 0-100. gear: 1-based. lap: full laps completed, counted from the car's first crossing of the start line; -1 for a grid car that has not reached the line yet, 0 during lap 1. s_cm: distance along the centerline from the start line, in [0, length). Race progress in cm is lap * length + s_cm, which never decreases for a car driving forward. wear_permille: mean tire wear, 0-1000. flags: bit 0 lockup, 1 wheelspin, 2 off track, 3 contact, 4 in slipstream, 5 sliding, 6 finished, 7 retired, 8-11 the front-left, front-right, rear-left, rear-right tire is leaving a mark. Bits 0-5 and 8-11 are set if the condition held at any simulation step since the previous frame, so short effects are never lost. Playback: interpolate x, y, speed, steer, throttle, brake, and wear linearly; interpolate heading along the shortest arc; interpolate progress (lap * length + s_cm) linearly and wrap it; take gear, lap, and flags from the earlier frame.",
+        "Order of the integer channels in each frame. Fixed for format paddock-replay-1. x_cm, y_cm: position of the car center in centimeters. heading_mrad: heading in milliradians, 0 is +x, positive clockwise on screen, wrapped to (-3142, 3142]. speed_cms: speed in cm/s. steer_mrad: front wheel steer angle. throttle_pct, brake_pct: 0-100. gear: 1-based. lap: full laps completed, counted from the car's first crossing of the start line; -1 for a grid car that has not reached the line yet, 0 during lap 1. s_cm: distance along the centerline from the start line, in [0, length). Race progress in cm is lap * length + s_cm, which never decreases for a car driving forward. wear_permille: mean tire wear, 0-1000. flags: bit 0 lockup, 1 wheelspin, 2 off track, 3 contact, 4 in slipstream, 5 sliding, 6 finished, 7 retired, 8-11 the front-left, front-right, rear-left, rear-right tire is leaving a mark. Bits 0-5 and 8-11 are set if the condition held at any simulation step since the previous frame, so short effects are never lost. Playback: interpolate x, y, speed, steer, throttle, brake, and wear linearly; interpolate heading along the shortest arc; interpolate progress (lap * length + s_cm) linearly and wrap it; take gear and flags from the earlier frame, and derive the lap from the interpolated progress.",
       type: 'array',
       prefixItems: [
         { const: 'x_cm' },
@@ -518,8 +518,8 @@ export const replaySchema: JsonSchemaDocument = {
             type: 'number',
             minimum: 0,
           },
-          x: { type: 'number' },
-          y: { type: 'number' },
+          x: { description: 'Where it happened, in meters.', type: 'number' },
+          y: { description: 'Meters.', type: 'number' },
           intensity: {
             description: '0-1 strength for contact effects.',
             type: 'number',
