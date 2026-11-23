@@ -141,6 +141,7 @@ pub struct Components {
     pub drivetrains: PerDrivetrain<DrivetrainComponent>,
     pub tire_compounds: PerCompound<TireCompoundComponent>,
     pub tire_widths: PerWidth<TireWidthComponent>,
+    pub tire_model: TireModel,
     /// One per tier, index 0 is tier 1.
     pub brakes: [BrakeComponent; 3],
     pub aero: AeroComponent,
@@ -164,6 +165,10 @@ pub struct ChassisComponent {
     pub mass_per_m_track_width_kg: f64,
     pub cg_height_m: f64,
     pub wheel_radius_m: f64,
+    /// Yaw inertia is this factor times mass times `(wheelbase^2 + track_width^2) / 12`.
+    pub yaw_inertia_factor: f64,
+    /// Front wheel steer angle at full lock (steer input 1), radians.
+    pub max_steer_rad: f64,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -226,6 +231,21 @@ pub struct TireWidthComponent {
     pub cd_a: f64,
 }
 
+/// Shape of the tire force curves, shared by every compound and width.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(remote = "Self")]
+#[serde(deny_unknown_fields)]
+pub struct TireModel {
+    /// Slip angle at which lateral force peaks, radians.
+    pub peak_slip_angle_rad: f64,
+    /// Friction of a fully sliding tire as a fraction of its peak friction. In `(0, 1)`.
+    pub sliding_mu_ratio: f64,
+    /// Longitudinal slip ratio at peak force; sets the sliding speed of a gripping tire.
+    pub peak_slip_ratio: f64,
+    /// Lower bound on the load-sensitivity factor.
+    pub load_factor_floor: f64,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(remote = "Self")]
 #[serde(deny_unknown_fields)]
@@ -264,6 +284,7 @@ json_object!(
     DrivetrainComponent,
     TireCompoundComponent,
     TireWidthComponent,
+    TireModel,
     BrakeComponent,
     AeroComponent,
 );

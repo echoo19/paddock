@@ -704,6 +704,7 @@ export const rulesetSchema: JsonSchemaDocument = {
         'drivetrains',
         'tire_compounds',
         'tire_widths',
+        'tire_model',
         'brakes',
         'aero',
       ],
@@ -726,6 +727,8 @@ export const rulesetSchema: JsonSchemaDocument = {
             'mass_per_m_track_width_kg',
             'cg_height_m',
             'wheel_radius_m',
+            'yaw_inertia_factor',
+            'max_steer_rad',
           ],
           properties: {
             base_mass_kg: {
@@ -737,6 +740,18 @@ export const rulesetSchema: JsonSchemaDocument = {
             mass_per_m_track_width_kg: { type: 'number', minimum: 0 },
             cg_height_m: { type: 'number', exclusiveMinimum: 0 },
             wheel_radius_m: { type: 'number', exclusiveMinimum: 0 },
+            yaw_inertia_factor: {
+              description:
+                'Yaw moment of inertia is this factor times mass times (wheelbase^2 + track_width^2) / 12.',
+              type: 'number',
+              exclusiveMinimum: 0,
+            },
+            max_steer_rad: {
+              description: 'Front wheel steer angle at full lock (steer input 1).',
+              type: 'number',
+              exclusiveMinimum: 0,
+              maximum: 1,
+            },
           },
         },
         engines: {
@@ -810,6 +825,46 @@ export const rulesetSchema: JsonSchemaDocument = {
             narrow: { $ref: '#/$defs/tire_width' },
             standard: { $ref: '#/$defs/tire_width' },
             wide: { $ref: '#/$defs/tire_width' },
+          },
+        },
+        tire_model: {
+          description: 'Shape of the tire force curves, shared by every compound and width.',
+          type: 'object',
+          additionalProperties: false,
+          required: [
+            'peak_slip_angle_rad',
+            'sliding_mu_ratio',
+            'peak_slip_ratio',
+            'load_factor_floor',
+          ],
+          properties: {
+            peak_slip_angle_rad: {
+              description: 'Slip angle at which lateral force peaks.',
+              type: 'number',
+              exclusiveMinimum: 0,
+              maximum: 0.5,
+            },
+            sliding_mu_ratio: {
+              description:
+                'Friction of a fully sliding tire (locked, spinning, or far past the peak slip angle) as a fraction of its peak friction.',
+              type: 'number',
+              exclusiveMinimum: 0,
+              exclusiveMaximum: 1,
+            },
+            peak_slip_ratio: {
+              description:
+                'Longitudinal slip ratio at peak force. Sets the sliding speed of a gripping tire under drive or braking, for wear.',
+              type: 'number',
+              exclusiveMinimum: 0,
+              maximum: 1,
+            },
+            load_factor_floor: {
+              description:
+                "Lower bound on the load-sensitivity factor that multiplies a tire's friction coefficient.",
+              type: 'number',
+              exclusiveMinimum: 0,
+              maximum: 1,
+            },
           },
         },
         brakes: {
