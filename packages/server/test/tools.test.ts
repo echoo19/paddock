@@ -4,6 +4,7 @@ import { PADDOCK_STANDARD_V1, validate, type Design, type Entry } from '@paddock
 import { createHash } from 'node:crypto';
 import type { Paddock } from '../src/paddock.js';
 import { getSessionDetail } from '../src/sessions.js';
+import { callTool } from '../src/tools.js';
 import { minimalDesign, ok, openPaddock, referenceDesign, refused, tempDir } from './helpers.js';
 
 let p: Paddock;
@@ -409,5 +410,30 @@ describe('submission and the build history', () => {
     });
     expect(err.code).toBe('invalid_arguments');
     expect(err.message).toMatch(/"seed"/);
+  });
+});
+
+describe('budget across processes', () => {
+  it('two Paddock instances on one data directory share the 20-run budget', () => {
+    const second = openPaddock(p.dataDir);
+    try {
+      const sid = begin();
+      const outcomes: boolean[] = [];
+      for (let i = 0; i < 24; i++) {
+        const target = i % 2 ? second : p;
+        const out = callTool(target, 'run_test', {
+          session_id: sid,
+          design: minimalDesign,
+          track_id: 'alpha-ring',
+          laps: 1,
+        });
+        outcomes.push(out.ok);
+        if (!out.ok) expect(out.error.code).toBe('budget_exhausted');
+      }
+      expect(outcomes.filter(Boolean)).toHaveLength(20);
+      expect(outcomes.slice(20).every((x) => !x)).toBe(true);
+    } finally {
+      second.close();
+    }
   });
 });

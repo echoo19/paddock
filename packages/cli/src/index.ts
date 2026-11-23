@@ -176,7 +176,7 @@ function openLocal(parsed: Parsed, io: CliIo): Paddock {
   });
 }
 
-/** The running server on the port, if it serves the same data directory. */
+/** The Paddock server running on the port, if any (and if it serves the requested data directory). */
 async function findServer(parsed: Parsed): Promise<string | undefined> {
   const base = `http://127.0.0.1:${port(parsed)}`;
   try {
@@ -184,7 +184,10 @@ async function findServer(parsed: Parsed): Promise<string | undefined> {
     if (!res.ok) return undefined;
     const health = (await res.json()) as Partial<HealthResponse>;
     if (health.app !== 'paddock') return undefined;
-    if (resolve(health.data_dir ?? '') !== paths(parsed).dataDir) return undefined;
+    // With an explicit data directory, only a server on that directory will do.
+    // Without one, any Paddock on the port is the one the user means.
+    const explicit = flag(parsed, 'data-dir') ?? (process.env.PADDOCK_DATA_DIR || undefined);
+    if (explicit && resolve(health.data_dir ?? '') !== paths(parsed).dataDir) return undefined;
     return base;
   } catch {
     return undefined;
