@@ -1,0 +1,31 @@
+# Toolchains, build output, scratch space
+.toolchain/
+.worktrees/
+.tmp/
+node_modules/
+target/
+dist/
+coverage/
+playwright-report/
+test-results/
+
+# Rust side (rustfmt owns these)
+crates/
+tests/sim-gates/
+
+# Lockfiles
+pnpm-lock.yaml
+Cargo.lock
+
+# Human review output
+artifacts/
+
+# Exported docs and orchestrator-owned files, kept exactly as written
+/*.md
+.claude/
+schemas/
+rules/
+tracks/
+
+# Generated, minified replay fixtures
+packages/web/fixtures/

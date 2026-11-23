@@ -1,0 +1,19 @@
+{
+  "name": "@paddock/tests",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Gate tests, exploit regressions, golden replay hashes, and end-to-end tests.",
+  "type": "module",
+  "scripts": {
+    "test:gates": "vitest run --config vitest.config.ts",
+    "test:e2e": "playwright test --config playwright.config.ts --pass-with-no-tests",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "devDependencies": {
+    "@paddock/shared": "workspace:*",
+    "@playwright/test": "^1.65.1",
+    "@types/node": "^22.20.5",
+    "typescript": "~6.0.3",
+    "vitest": "^5.1.1"
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "name": "@paddock/cli",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The paddock command.",
+  "type": "module",
+  "bin": {
+    "paddock": "./dist/bin.js"
+  },
+  "exports": {
+    ".": {
+      "@paddock/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@paddock/shared": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.5",
+    "typescript": "~6.0.3",
+    "vitest": "^5.1.1"
+  }
+}

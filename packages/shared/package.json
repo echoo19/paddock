@@ -1,0 +1,49 @@
+{
+  "name": "@paddock/shared",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Types generated from schemas/, validators, the SimEngine interface, the WASM loader, and the stub simulator.",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "@paddock/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./wasm-sim": {
+      "@paddock/source": "./src/wasm-sim.ts",
+      "types": "./dist/wasm-sim.d.ts",
+      "default": "./dist/wasm-sim.js"
+    },
+    "./stub-sim": {
+      "@paddock/source": "./src/stub-sim/index.ts",
+      "types": "./dist/stub-sim/index.d.ts",
+      "default": "./dist/stub-sim/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "src"
+  ],
+  "scripts": {
+    "codegen": "tsx scripts/codegen.ts",
+    "codegen:check": "tsx scripts/codegen.ts --check",
+    "fixtures": "tsx scripts/fixtures.ts",
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "ajv": "^8.20.0",
+    "ajv-formats": "^3.0.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.5",
+    "json-schema-to-typescript": "^16.0.0",
+    "prettier": "^3.10.1",
+    "tsx": "^4.23.15",
+    "typescript": "~6.0.3",
+    "vitest": "^5.1.1"
+  }
+}

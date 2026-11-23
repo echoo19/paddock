@@ -1,0 +1,19 @@
+packages:
+  - packages/*
+  - tests
+
+# Keep the pnpm store and metadata cache inside the repo (CLAUDE.md: stay in the project).
+# pnpm 12 ignores npm_config_store_dir from scripts/env.sh, so they are set here.
+# updateNotifier is off so pnpm does not write a state file under ~/.local/state.
+storeDir: .toolchain/pnpm-store
+cacheDir: .toolchain/pnpm-cache
+updateNotifier: false
+
+# Only these dependencies may run install scripts.
+allowBuilds:
+  esbuild: true
+
+# pixi.js ships agent skills; nothing here should install them.
+permissions:
+  pixi.js:
+    skills: false
