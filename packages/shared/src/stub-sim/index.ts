@@ -1,0 +1,228 @@
+/**
+ * createStubSim(): a deterministic fake SimEngine with toy kinematics. It
+ * follows every rule in schemas/SIM_API.md (validation, envelopes, determinism,
+ * hashes, event and timing semantics) so the server and web teams can build
+ * before the real simulator lands. Node only (uses node:crypto for SHA-256).
+ *
+ * Results carry sim_version "0.0.0-stub" so they cannot be mistaken for real ones.
+ */
+import type {
+  Design,
+  Ruleset,
+  Track,
+  TrackGeometry,
+  ValidationResult,
+} from '../generated/types.js';
+import {
+  SimError,
+  type RaceRequest,
+  type RaceResponse,
+  type SimEngine,
+  type TheoreticalLapRequest,
+  type TheoreticalLapResponse,
+  type TimeTrialRequest,
+  type TimeTrialResponse,
+} from '../sim-api.js';
+import { formatIssues, validateAs } from '../validate.js';
+import { buildCarModel, validateDesignStub } from './design.js';
+import { generateTrackStub } from './generator.js';
+import { buildGeometry, geometryToJson, type Geometry } from './geometry.js';
+import { profileLapTime, simulate, speedProfile, type RunCar } from './run.js';
+import { isRecord, round } from './util.js';
+
+export const STUB_SIM_VERSION = '0.0.0-stub';
+
+export { selfIntersects } from './generator.js';
+export { mulberry32 } from './util.js';
+
+function requireRecord(value: unknown, what: string): Record<string, unknown> {
+  if (!isRecord(value)) throw new SimError('invalid_request', `${what} must be a JSON object.`);
+  return value;
+}
+
+function checkRuleset(value: unknown): Ruleset {
+  if (value === undefined) throw new SimError('invalid_request', 'ruleset is required.');
+  const r = validateAs('ruleset', value);
+  if (!r.ok) throw new SimError('invalid_ruleset', `Invalid ruleset:\n${formatIssues(r.errors)}`);
+  return r.value;
+}
+
+function checkTrack(value: unknown): { track: Track; geo: Geometry; geometry: TrackGeometry } {
+  if (value === undefined) throw new SimError('invalid_request', 'track is required.');
+  const r = validateAs('track', value);
+  if (!r.ok) throw new SimError('invalid_track', `Invalid track:\n${formatIssues(r.errors)}`);
+  try {
+    const geo = buildGeometry(r.value);
+    return { track: r.value, geo, geometry: geometryToJson(r.value, geo) };
+  } catch (err) {
+    throw new SimError('invalid_track', `Invalid track: ${(err as Error).message}`);
+  }
+}
+
+function checkDesign(value: unknown, ruleset: Ruleset, label: string): Design {
+  if (value === undefined) throw new SimError('invalid_request', `${label} is required.`);
+  const result = validateDesignStub(value, ruleset);
+  const first = result.errors[0];
+  if (first) {
+    const where = first.field ? ` (${first.field})` : '';
+    throw new SimError('invalid_design', `${label}${where}: ${first.message}`);
+  }
+  return value as Design;
+}
+
+function checkInt(value: unknown, name: string, lo: number, hi: number, fallback?: number): number {
+  if (value === undefined && fallback !== undefined) return fallback;
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < lo || value > hi) {
+    throw new SimError(
+      'invalid_request',
+      `${name} must be an integer from ${lo} to ${hi}, got ${JSON.stringify(value)}.`,
+    );
+  }
+  return value;
+}
+
+function checkBool(value: unknown, name: string, fallback: boolean): boolean {
+  if (value === undefined) return fallback;
+  if (typeof value !== 'boolean') {
+    throw new SimError(
+      'invalid_request',
+      `${name} must be a boolean, got ${JSON.stringify(value)}.`,
+    );
+  }
+  return value;
+}
+
+function checkString(value: unknown, name: string, fallback?: string): string {
+  if (value === undefined && fallback !== undefined) return fallback;
+  if (typeof value !== 'string' || value.length === 0) {
+    throw new SimError('invalid_request', `${name} must be a non-empty string.`);
+  }
+  return value;
+}
+
+/** Converts unexpected exceptions into SimError('internal'), like the WASM envelope would. */
+function guard<T>(fn: () => T): T {
+  try {
+    return fn();
+  } catch (err) {
+    if (err instanceof SimError) throw err;
+    throw new SimError('internal', err instanceof Error ? err.message : String(err));
+  }
+}
+
+const U32_MAX = 4294967295;
+
+export function createStubSim(): SimEngine {
+  return {
+    version: () => STUB_SIM_VERSION,
+
+    validateDesign(design: unknown, ruleset: Ruleset): ValidationResult {
+      return guard(() => validateDesignStub(design, checkRuleset(ruleset)));
+    },
+
+    trackGeometry(track: Track): TrackGeometry {
+      return guard(() => checkTrack(track).geometry);
+    },
+
+    generateTrack(seed: number): Track {
+      return guard(() => generateTrackStub(checkInt(seed, 'seed', 0, U32_MAX)));
+    },
+
+    theoreticalLap(req: TheoreticalLapRequest): TheoreticalLapResponse {
+      return guard(() => {
+        const r = requireRecord(req, 'request');
+        const ruleset = checkRuleset(r.ruleset);
+        const design = checkDesign(r.design, ruleset, 'design');
+        const { geo } = checkTrack(r.track);
+        const car = buildCarModel(design, ruleset);
+        return { lap_time_s: round(profileLapTime(speedProfile(car, geo, 0), geo.ds), 3) };
+      });
+    },
+
+    runTimeTrial(req: TimeTrialRequest): TimeTrialResponse {
+      return guard(() => {
+        const r = requireRecord(req, 'request');
+        const ruleset = checkRuleset(r.ruleset);
+        const design = checkDesign(r.design, ruleset, 'design');
+        const { track, geo, geometry } = checkTrack(r.track);
+        const laps = checkInt(r.laps, 'laps', 1, 50);
+        const seed = checkInt(r.seed, 'seed', 0, U32_MAX);
+        const recordReplay = checkBool(r.record_replay, 'record_replay', true);
+        const carId = checkString(r.car_id, 'car_id', 'car');
+        const name = checkString(r.name, 'name', design.cosmetic?.name ?? 'Car');
+        const out = simulate({
+          kind: 'time_trial',
+          simVersion: STUB_SIM_VERSION,
+          ruleset,
+          track,
+          geo,
+          geometry,
+          laps,
+          seed,
+          contact: false,
+          cars: [{ car_id: carId, name, design, car: buildCarModel(design, ruleset) }],
+          hashInputs: { design, ruleset, track, laps, seed, car_id: carId, name },
+        });
+        if (!out.telemetry) throw new Error('time trial produced no telemetry');
+        return recordReplay
+          ? { telemetry: out.telemetry, replay: out.replay }
+          : { telemetry: out.telemetry };
+      });
+    },
+
+    runRace(req: RaceRequest): RaceResponse {
+      return guard(() => {
+        const r = requireRecord(req, 'request');
+        const ruleset = checkRuleset(r.ruleset);
+        if (!Array.isArray(r.cars) || r.cars.length < 2 || r.cars.length > 12) {
+          throw new SimError('invalid_request', 'cars must be an array of 2 to 12 cars.');
+        }
+        const seen = new Set<string>();
+        const cars: RunCar[] = r.cars.map((value: unknown, i) => {
+          const c = requireRecord(value, `cars[${i}]`);
+          const carId = checkString(c.car_id, `cars[${i}].car_id`);
+          if (seen.has(carId))
+            throw new SimError('invalid_request', `car_id "${carId}" is not unique.`);
+          seen.add(carId);
+          const design = checkDesign(c.design, ruleset, `cars[${i}].design`);
+          const car: RunCar = {
+            car_id: carId,
+            name: checkString(c.name, `cars[${i}].name`),
+            design,
+            car: buildCarModel(design, ruleset),
+          };
+          if (c.model !== undefined) car.model = checkString(c.model, `cars[${i}].model`);
+          if (c.harness !== undefined) car.harness = checkString(c.harness, `cars[${i}].harness`);
+          return car;
+        });
+        const { track, geo, geometry } = checkTrack(r.track);
+        const laps = checkInt(r.laps, 'laps', 1, 50);
+        const seed = checkInt(r.seed, 'seed', 0, U32_MAX);
+        const contact = checkBool(r.contact, 'contact', true);
+        const recordReplay = checkBool(r.record_replay, 'record_replay', true);
+        const out = simulate({
+          kind: 'race',
+          simVersion: STUB_SIM_VERSION,
+          ruleset,
+          track,
+          geo,
+          geometry,
+          laps,
+          seed,
+          contact,
+          cars,
+          hashInputs: {
+            cars: cars.map(({ car: _car, ...rest }) => rest),
+            ruleset,
+            track,
+            laps,
+            seed,
+            contact,
+          },
+        });
+        if (!out.result) throw new Error('race produced no result');
+        return recordReplay ? { result: out.result, replay: out.replay } : { result: out.result };
+      });
+    },
+  };
+}
