@@ -35,7 +35,7 @@ export function canonicalJson(value: unknown): string {
   });
 }
 
-export function sha256Hex(...parts: string[]): string {
+export function sha256Hex(...parts: (string | Uint8Array)[]): string {
   const hash = createHash('sha256');
   for (const p of parts) hash.update(p);
   return hash.digest('hex');

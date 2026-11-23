@@ -1,8 +1,21 @@
 /**
  * Time-stepped toy kinematics for time trials and races. Each car follows the
  * centerline (races: with a small lateral offset) at the speed of its own
- * grip-limited speed profile, launching from a standing start. No contact.
+ * grip-limited speed profile, launching from a standing start. Cars never
+ * touch: motion is the same with or without contact.
+ *
+ * COSMETIC EFFECTS, NOT PHYSICS. So the web UI has something to draw, the stub
+ * also sets replay flags and emits contact events by simple deterministic rules:
+ * tire marks and `sliding` near the lateral limit, a seeded `lockup` at the
+ * hardest braking zone on some laps, `wheelspin` during the launch, `in
+ * slipstream` close behind another car on a straight, and a few seeded
+ * `contact` events between cars that are close on track. None of these change
+ * any car's speed, path, or timing.
+ *
+ * Race rules follow schemas/SIM_API.md: the finish rule, the classification
+ * order, DNF by furthest progress, corner ownership, and the hash layouts.
  */
+import { createHash } from 'node:crypto';
 import type {
   Design,
   PerWheel,
@@ -13,21 +26,36 @@ import type {
   Track,
   TrackGeometry,
 } from '../generated/types.js';
-import { REPLAY_CHANNELS, FLAG, REPLAY_FORMAT } from '../replay-format.js';
-import type { ClassificationRow, ReplayEvent, TelemetryCorner } from '../types.js';
+import { FLAG, REPLAY_CHANNELS, REPLAY_FORMAT } from '../replay-format.js';
+import type { ClassificationRow, Incident, ReplayEvent, TelemetryCorner } from '../types.js';
 import type { CarModel } from './design.js';
 import { poseAt, type Geometry } from './geometry.js';
-import { canonicalJson, clamp, mod, mulberry32, round, sha256Hex, subSeed } from './util.js';
+import { canonicalJson, clamp, mod, mulberry32, round, subSeed } from './util.js';
 
 const DT = 0.01;
 const FRAME_EVERY = 5; // 20 Hz
 const FRAME_DT = DT * FRAME_EVERY;
 const SECONDS_PER_LAP_LIMIT = 300;
 const NO_PROGRESS_LIMIT_S = 20;
+const NO_PROGRESS_MIN_M = 1;
 const SLIP_FACTOR = 0.2;
 const COOL_DOWN_PACE = 0.55;
 /** Finished cars slow to a stop within this fraction of a lap, so they never cross the line again. */
 const COOL_DOWN_LAPS = 0.4;
+
+// Cosmetic effect tuning (not physics).
+const SLIDE_FRACTION = 0.95;
+const LAUNCH_SPIN_S = 0.8;
+const LOCKUP_LAP_CHANCE = 0.3;
+const LOCKUP_LENGTH_M = 10;
+const SLIPSTREAM_S = 1.5;
+const SLIPSTREAM_LANE_M = 2;
+const STRAIGHT_KAPPA = 1 / 250;
+const CONTACT_GAP_M = 4.5;
+const CONTACT_LANE_M = 2.2;
+const CONTACT_CHANCE = 0.25;
+const CONTACT_PAIR_COOLDOWN_S = 8;
+const CONTACT_MAX = 6;
 
 export interface RunCar {
   car_id: string;
@@ -49,8 +77,8 @@ export interface RunInput {
   seed: number;
   cars: RunCar[];
   contact: boolean;
-  /** Request fields that identify the run, hashed into replay_hash and result_hash. */
-  hashInputs: unknown;
+  /** The request with every default filled in and record_replay removed. */
+  normalizedRequest: unknown;
 }
 
 // ---------------------------------------------------------------------------
@@ -104,6 +132,55 @@ function profileAt(profile: Float64Array, geo: Geometry, s: number): number {
   return (profile[i] ?? 0) + ((profile[j] ?? 0) - (profile[i] ?? 0)) * u;
 }
 
+/** Start (m into the lap) of the braking zone with the largest speed drop. */
+function hardestBrakingStart(profile: Float64Array, ds: number): number {
+  const n = profile.length;
+  let bestStart = 0;
+  let bestDrop = 0;
+  for (let i = 0; i < n; i++) {
+    const prev = profile[(i - 1 + n) % n] ?? 0;
+    const cur = profile[i] ?? 0;
+    const next = profile[(i + 1) % n] ?? 0;
+    if (!(prev <= cur && next < cur)) continue;
+    let j = i;
+    while ((profile[(j + 1) % n] ?? 0) < (profile[j % n] ?? 0) && j - i < n) j++;
+    const drop = cur - (profile[j % n] ?? 0);
+    if (drop > bestDrop) {
+      bestDrop = drop;
+      bestStart = i * ds;
+    }
+  }
+  return bestStart;
+}
+
+// ---------------------------------------------------------------------------
+// Classification
+
+/** What the classification sort needs about one car. */
+export interface ClassificationKey {
+  lapsCompleted: number;
+  /** Time of the last counted crossing; 0 if the car never completed a lap. */
+  totalTimeS: number;
+  /** Furthest unwrapped progress reached, in metres. */
+  progressM: number;
+  /** 1-based. */
+  gridPosition: number;
+}
+
+/**
+ * SIM_API.md: laps completed descending, then total time ascending, then
+ * furthest progress descending, then grid position ascending. Status does not
+ * enter the sort.
+ */
+export function compareClassification(a: ClassificationKey, b: ClassificationKey): number {
+  return (
+    b.lapsCompleted - a.lapsCompleted ||
+    a.totalTimeS - b.totalTimeS ||
+    b.progressM - a.progressM ||
+    a.gridPosition - b.gridPosition
+  );
+}
+
 // ---------------------------------------------------------------------------
 // Simulation state
 
@@ -135,6 +212,7 @@ interface CarState {
   index: number;
   spec: RunCar;
   rng: () => number;
+  fx: () => number;
   basePace: number;
   pace: number;
   s0: number;
@@ -146,11 +224,13 @@ interface CarState {
   throttle: number;
   brake: number;
   gear: number;
+  shiftUntil: number;
   steer: number;
   latG: number;
   lonG: number;
   wear: Wheels;
   profile: Float64Array;
+  lockupAt: number | undefined;
   lapsDone: number;
   lapStartT: number;
   sectorStartT: number;
@@ -172,6 +252,12 @@ interface CarState {
   progressS: number;
   progressT: number;
   overtakes: number;
+  incidents: number;
+  /** Sticky flag bits gathered since the previous frame. */
+  flags: number;
+  /** Next position and speed, computed before crossings are processed. */
+  sNew: number;
+  vNew: number;
 }
 
 function emptyTrace(): Trace {
@@ -195,6 +281,33 @@ function kph(v: number, decimals = 1): number {
   return round(v * 3.6, decimals);
 }
 
+function drivenMarks(car: CarModel): number {
+  if (car.frontDriveFrac >= 0.999) return FLAG.markFL | FLAG.markFR;
+  if (car.frontDriveFrac <= 0.001) return FLAG.markRL | FLAG.markRR;
+  return FLAG.markFL | FLAG.markFR | FLAG.markRL | FLAG.markRR;
+}
+
+/** Frame integers as little-endian i32, car after car (SIM_API.md hash layout). */
+function frameBytes(frames: number[][]): Uint8Array {
+  const total = frames.reduce((sum, f) => sum + f.length, 0);
+  const bytes = new Uint8Array(total * 4);
+  const view = new DataView(bytes.buffer);
+  let offset = 0;
+  for (const car of frames) {
+    for (const value of car) {
+      view.setInt32(offset, value, true);
+      offset += 4;
+    }
+  }
+  return bytes;
+}
+
+function hashOf(...parts: (string | Uint8Array)[]): string {
+  const hash = createHash('sha256');
+  for (const p of parts) hash.update(p);
+  return hash.digest('hex');
+}
+
 // ---------------------------------------------------------------------------
 
 export interface RunOutput {
@@ -206,20 +319,31 @@ export interface RunOutput {
 
 export function simulate(input: RunInput): RunOutput {
   const { geo, laps, cars } = input;
+  const race = input.kind === 'race';
   const L = geo.length;
   const n = geo.n;
   const g = cars[0]?.car.g ?? 9.81;
   const timeLimit = SECONDS_PER_LAP_LIMIT * laps;
   const events: ReplayEvent[] = [];
+  const incidents: Incident[] = [];
   const width = input.track.width_m;
   const lengthCmMax = Math.ceil(L * 100) - 1;
+  const contactRng = mulberry32(subSeed(input.seed, 0xc0417ac7));
+  const lastContact = new Map<string, number>();
+  let contactCount = 0;
+
   /** Sector boundaries passed since the car first crossed the line (negative on the grid). */
   const sectorCount = (s: number): number => Math.floor((3 * s) / L);
   const lapOf = (s: number): number => (s < 0 ? -1 : Math.floor(sectorCount(s) / 3));
+  /** Position of the k-th sector boundary, the same expression the crossing test uses. */
+  const boundaryS = (k: number): number => (k * L) / 3;
+
+  const pickLockup = (c: CarState): number | undefined =>
+    c.fx() < LOCKUP_LAP_CHANCE ? hardestBrakingStart(c.profile, geo.ds) : undefined;
 
   const states: CarState[] = cars.map((spec, index) => {
     const rng = mulberry32(subSeed(input.seed, 1000 + index));
-    const race = input.kind === 'race';
+    const fx = mulberry32(subSeed(input.seed, 2000 + index));
     const basePace = race ? 1 - 0.006 * rng() : 1;
     const row = Math.floor(index / 2);
     const col = index % 2;
@@ -227,10 +351,11 @@ export function simulate(input: RunInput): RunOutput {
     const laneStart = race ? (col === 0 ? -1 : 1) * (width / 4) : 0;
     const laneTarget = race ? (rng() * 2 - 1) * (width / 6) : 0;
     const pace = basePace * (1 - (race ? 0.002 : 0.001) * rng());
-    return {
+    const state: CarState = {
       index,
       spec,
       rng,
+      fx,
       basePace,
       pace,
       s0,
@@ -242,11 +367,13 @@ export function simulate(input: RunInput): RunOutput {
       throttle: 0,
       brake: 0,
       gear: 1,
+      shiftUntil: -1,
       steer: 0,
       latG: 0,
       lonG: 0,
       wear: [0, 0, 0, 0],
       profile: speedProfile(spec.car, geo, 0, pace),
+      lockupAt: undefined,
       lapsDone: 0,
       lapStartT: 0,
       sectorStartT: 0,
@@ -268,7 +395,13 @@ export function simulate(input: RunInput): RunOutput {
       progressS: s0,
       progressT: 0,
       overtakes: 0,
+      incidents: 0,
+      flags: 0,
+      sNew: s0,
+      vNew: 0,
     };
+    state.lockupAt = pickLockup(state);
+    return state;
   });
 
   events.push({ t_s: 0, type: 'start', car: 0 });
@@ -278,14 +411,26 @@ export function simulate(input: RunInput): RunOutput {
   let frameCount = 0;
   let prevOrderS: (number | undefined)[] | undefined;
 
+  const running = (c: CarState): boolean => !c.finished && !c.dnf;
+
   const lane = (c: CarState): number => {
-    if (input.kind !== 'race') return 0;
+    if (!race) return 0;
     const u = clamp((c.s - c.s0) / 200, 0, 1);
     const smooth = u * u * (3 - 2 * u);
     return c.laneStart + (c.laneTarget - c.laneStart) * smooth;
   };
 
-  const control = (c: CarState): void => {
+  const positionOf = (c: CarState): { x: number; y: number; heading: number } => {
+    const pose = poseAt(geo, c.s);
+    const off = lane(c);
+    return {
+      x: pose.x - Math.sin(pose.heading) * off,
+      y: pose.y + Math.cos(pose.heading) * off,
+      heading: pose.heading,
+    };
+  };
+
+  const control = (c: CarState, t: number): void => {
     if (c.dnf) {
       c.a = 0;
       c.v = 0;
@@ -300,40 +445,128 @@ export function simulate(input: RunInput): RunOutput {
       ? COOL_DOWN_PACE * clamp(1 - (c.s - c.finishS) / (COOL_DOWN_LAPS * L), 0, 1)
       : 1;
     const target = profileAt(c.profile, geo, c.s + c.v * DT) * coolDown;
-    const aMax = car.accel(c.v, pose.kappa, wear);
-    const dMax = car.decel(c.v, pose.kappa, wear);
-    const a =
-      c.v < target
-        ? Math.min(aMax, (target - c.v) / DT)
-        : Math.max(-dMax * 1.05, (target - c.v) / DT);
+    const accelerating = c.v < target;
+
+    // Gearbox: no downshift while accelerating, and no drive during a shift.
+    const best = car.thrust(c.v).gear;
+    if (best !== c.gear && (best > c.gear || !accelerating)) {
+      if (best > c.gear && t > 0) c.shiftUntil = t + car.shiftTime;
+      c.gear = best;
+    }
+    const shifting = t < c.shiftUntil;
     const coast = -car.resist(c.v) / car.mass;
+    const aMax = shifting ? coast : car.accel(c.v, pose.kappa, wear);
+    const dMax = car.decel(c.v, pose.kappa, wear);
+    const a = accelerating
+      ? Math.min(aMax, (target - c.v) / DT)
+      : Math.max(-dMax * 1.05, (target - c.v) / DT);
     c.a = a;
-    c.throttle = a >= coast ? clamp((100 * (a - coast)) / Math.max(1e-6, aMax - coast), 0, 100) : 0;
+    c.throttle =
+      !shifting && a >= coast
+        ? clamp((100 * (a - coast)) / Math.max(1e-6, aMax - coast), 0, 100)
+        : 0;
     c.brake = a < coast ? clamp((100 * (coast - a)) / Math.max(1e-6, dMax + coast), 0, 100) : 0;
-    c.gear = car.thrust(c.v).gear;
     c.steer = Math.atan(car.wheelbase * pose.kappa);
     c.latG = (c.v * c.v * pose.kappa) / g;
     c.lonG = a / g;
   };
 
+  /** Cosmetic flags for this step (see the header comment). */
+  const effects = (c: CarState, t: number): void => {
+    if (!running(c)) return;
+    const car = c.spec.car;
+    const pose = poseAt(geo, c.s);
+    const wear = meanWear(c.wear);
+    const latLimit = car.mu(c.v, wear) * (car.g + car.downforce(c.v) / car.mass);
+    const lat = c.v * c.v * Math.abs(pose.kappa);
+    if (c.v > 5 && lat >= SLIDE_FRACTION * latLimit) {
+      // The loaded tires are on the outside: the left side in a right-hand turn.
+      c.flags |=
+        FLAG.sliding | (pose.kappa > 0 ? FLAG.markFL | FLAG.markRL : FLAG.markFR | FLAG.markRR);
+    }
+    if (c.lapsDone === 0 && t < LAUNCH_SPIN_S && c.throttle > 50) {
+      c.flags |= FLAG.wheelspin | drivenMarks(car);
+    }
+    if (c.lockupAt !== undefined && c.brake > 30) {
+      const into = c.s - c.lapsDone * L - c.lockupAt;
+      if (into >= 0 && into <= LOCKUP_LENGTH_M) c.flags |= FLAG.lockup | FLAG.markFL | FLAG.markFR;
+    }
+    if (race && Math.abs(pose.kappa) < STRAIGHT_KAPPA) {
+      const reach = Math.max(5, c.v * SLIPSTREAM_S);
+      const myLane = lane(c);
+      for (const o of states) {
+        if (o === c || !running(o)) continue;
+        const ahead = o.s - c.s;
+        if (ahead > 0 && ahead <= reach && Math.abs(lane(o) - myLane) < SLIPSTREAM_LANE_M) {
+          c.flags |= FLAG.slipstream;
+          break;
+        }
+      }
+    }
+  };
+
+  /** Seeded cosmetic contacts between running cars that are close, checked at frame rate. */
+  const contacts = (t: number): void => {
+    if (!race || !input.contact) return;
+    for (let i = 0; i < states.length; i++) {
+      for (let j = i + 1; j < states.length; j++) {
+        const a = states[i];
+        const b = states[j];
+        if (!a || !b || !running(a) || !running(b) || contactCount >= CONTACT_MAX) continue;
+        if (Math.abs(a.s - b.s) > CONTACT_GAP_M) continue;
+        if (Math.abs(lane(a) - lane(b)) > CONTACT_LANE_M) continue;
+        const key = `${i}:${j}`;
+        if (t - (lastContact.get(key) ?? -Infinity) < CONTACT_PAIR_COOLDOWN_S) continue;
+        if (contactRng() >= CONTACT_CHANCE) continue;
+        lastContact.set(key, t);
+        contactCount++;
+        const pa = positionOf(a);
+        const pb = positionOf(b);
+        const behind = a.s <= b.s ? a : b;
+        const other = behind === a ? b : a;
+        const intensity = round(0.2 + 0.6 * contactRng(), 2);
+        events.push({
+          t_s: round(t, 3),
+          type: 'contact',
+          car: behind.index,
+          other_car: other.index,
+          x: round((pa.x + pb.x) / 2, 2),
+          y: round((pa.y + pb.y) / 2, 2),
+          intensity,
+        });
+        incidents.push({
+          t_s: round(t, 3),
+          lap: behind.lapsDone + 1,
+          s_m: round(mod(behind.s, L), 2),
+          type: 'contact',
+          car_id: behind.spec.car_id,
+          other_car_id: other.spec.car_id,
+          detail: 'cosmetic contact from the stub simulator; no effect on motion',
+        });
+        a.flags |= FLAG.contact;
+        b.flags |= FLAG.contact;
+        a.incidents++;
+        b.incidents++;
+      }
+    }
+  };
+
   const recordFrame = (t: number): void => {
     for (const c of states) {
-      const pose = poseAt(geo, c.s);
-      const off = lane(c);
-      const x = pose.x - Math.sin(pose.heading) * off;
-      const y = pose.y + Math.cos(pose.heading) * off;
-      let flags = 0;
+      const pos = positionOf(c);
+      let flags = c.flags;
       if (c.finished) flags |= FLAG.finished;
       if (c.dnf) flags |= FLAG.retired;
+      c.flags = 0;
       // lap: full laps since the car first crossed the line, -1 on the grid before it.
       // s_cm stays in [0, length), so lap * length + s_cm never decreases.
       const lap = lapOf(c.s);
       const sCm = clamp(Math.round((c.s - lap * L) * 100), 0, lengthCmMax);
-      let headingMrad = Math.round(pose.heading * 1000);
+      let headingMrad = Math.round(pos.heading * 1000);
       if (headingMrad <= -3142) headingMrad += 6284;
       const frame = [
-        Math.round(x * 100),
-        Math.round(y * 100),
+        Math.round(pos.x * 100),
+        Math.round(pos.y * 100),
         headingMrad,
         Math.round(c.v * 100),
         Math.round(c.steer * 1000),
@@ -348,8 +581,8 @@ export function simulate(input: RunInput): RunOutput {
       frames[c.index]?.push(...frame.map((v) => (Object.is(v, -0) ? 0 : v)));
     }
     frameCount++;
-    // Overtakes between cars still racing, checked at frame rate.
-    const orderS = states.map((c) => (c.finished || c.dnf ? undefined : c.s));
+    // Overtakes between cars still racing, checked at frame rate. other_car is the car passed.
+    const orderS = states.map((c) => (running(c) ? c.s : undefined));
     if (prevOrderS) {
       for (let i = 0; i < states.length; i++) {
         for (let j = i + 1; j < states.length; j++) {
@@ -372,6 +605,19 @@ export function simulate(input: RunInput): RunOutput {
       }
     }
     prevOrderS = orderS;
+  };
+
+  const flag = (c: CarState, tc: number): void => {
+    c.finished = true;
+    c.finishT = tc;
+    c.finishS = c.s;
+    events.push({
+      t_s: round(tc, 3),
+      type: 'finish',
+      car: c.index,
+      lap: c.lapsDone,
+      time_s: round(tc, 3),
+    });
   };
 
   const finishLap = (c: CarState, tc: number): void => {
@@ -414,31 +660,27 @@ export function simulate(input: RunInput): RunOutput {
     c.lapMin = c.v;
     c.trace = emptyTrace();
     c.nextSample = 0;
-    if (c.lapsDone >= laps || leaderFinishT !== undefined) {
-      c.finished = true;
-      c.finishT = tc;
-      c.finishS = c.s;
-      leaderFinishT ??= tc;
-      events.push({
-        t_s: round(tc, 3),
-        type: 'finish',
-        car: c.index,
-        lap: c.lapsDone,
-        time_s: round(tc, 3),
-      });
+    // Finish rule: the car that completes the distance wins; every other running car
+    // is flagged at its own next line crossing after that, whatever lap it is on.
+    if (c.lapsDone >= laps || (leaderFinishT !== undefined && tc >= leaderFinishT)) {
+      flag(c, tc);
     } else {
-      c.pace = c.basePace * (1 - (input.kind === 'race' ? 0.002 : 0.001) * c.rng());
+      c.pace = c.basePace * (1 - (race ? 0.002 : 0.001) * c.rng());
       c.profile = speedProfile(c.spec.car, geo, meanWear(c.wear), c.pace);
+      c.lockupAt = pickLockup(c);
     }
   };
 
-  const advance = (c: CarState, t: number): void => {
-    if (c.dnf) return;
+  /** Phase 1: new speed and position, wear, and stats. */
+  const integrate = (c: CarState): void => {
+    if (c.dnf) {
+      c.sNew = c.s;
+      c.vNew = 0;
+      return;
+    }
     const car = c.spec.car;
-    const vNew = Math.max(0, c.v + c.a * DT);
-    const sNew = c.s + 0.5 * (c.v + vNew) * DT;
-
-    // Tire wear: sliding energy split across the wheels.
+    c.vNew = Math.max(0, c.v + c.a * DT);
+    c.sNew = c.s + 0.5 * (c.v + c.vNew) * DT;
     const pose = poseAt(geo, c.s);
     const fLat = car.mass * c.v * c.v * Math.abs(pose.kappa);
     const fLon = car.mass * Math.abs(c.a);
@@ -449,102 +691,124 @@ export function simulate(input: RunInput): RunOutput {
         latShare * car.frontWeight +
         (1 - latShare) * (c.a >= 0 ? car.frontDriveFrac : car.brakeFrontFrac);
       const outerLeft = pose.kappa > 0 ? 0.58 : 0.42;
-      const shares: Wheels = [
+      const shares = [
         front * outerLeft,
         front * (1 - outerLeft),
         (1 - front) * outerLeft,
         (1 - front) * (1 - outerLeft),
       ];
       for (let w = 0; w < 4; w++) {
-        c.wear[w as 0 | 1 | 2 | 3] = Math.min(
-          1,
-          c.wear[w as 0 | 1 | 2 | 3] + car.wearRate * energyMj * 4 * shares[w as 0 | 1 | 2 | 3],
-        );
+        const k = w as 0 | 1 | 2 | 3;
+        c.wear[k] = Math.min(1, c.wear[k] + car.wearRate * energyMj * 4 * (shares[k] ?? 0));
       }
     }
-
     if (!c.finished) {
-      // Samples, sector lines, and the finish line crossed during this step, in order.
-      // Sector and line crossings use sectorCount(), the same test as the lap channel.
-      for (;;) {
-        const sectorsDone = 3 * c.lapsDone + c.sectorIdx - 1;
-        const sectorS = ((sectorsDone + 1) * L) / 3;
-        const sectorReached = sectorCount(sNew) >= sectorsDone + 1;
-        const sampleS = c.nextSample < n ? c.lapsDone * L + c.nextSample * geo.ds : Infinity;
-        const sampleReached = sampleS <= sNew;
-        if (!sampleReached && !sectorReached) break;
-        const takeSample = sampleReached && (!sectorReached || sampleS <= sectorS);
-        const at = takeSample ? sampleS : sectorS;
-        const f = sNew > c.s ? clamp((at - c.s) / (sNew - c.s), 0, 1) : 0;
-        const tc = t + f * DT;
-        if (takeSample) {
-          const tr = c.trace;
-          tr.t.push(tc);
-          tr.speed.push(c.v + (vNew - c.v) * f);
-          tr.throttle.push(c.throttle);
-          tr.brake.push(c.brake);
-          tr.gear.push(c.gear);
-          tr.lat.push(c.latG);
-          tr.lon.push(c.lonG);
-          c.nextSample++;
-        } else {
-          const sectorTime = tc - c.sectorStartT;
-          c.sectorTimes.push(sectorTime);
-          events.push({
-            t_s: round(tc, 3),
-            type: 'sector',
-            car: c.index,
-            lap: c.lapsDone + 1,
-            sector: c.sectorIdx,
-            time_s: round(sectorTime, 3),
-          });
-          c.sectorStartT = tc;
-          if (c.sectorIdx === 3) finishLap(c, tc);
-          else c.sectorIdx++;
-          if (c.finished) break;
-        }
-      }
-      c.top = Math.max(c.top, vNew);
-      c.lapTop = Math.max(c.lapTop, vNew);
-      c.lapMin = Math.min(c.lapMin, vNew);
+      c.top = Math.max(c.top, c.vNew);
+      c.lapTop = Math.max(c.lapTop, c.vNew);
+      c.lapMin = Math.min(c.lapMin, c.vNew);
       c.peakLat = Math.max(c.peakLat, Math.abs(c.latG));
       c.peakBrake = Math.max(c.peakBrake, -c.lonG);
       c.peakAccel = Math.max(c.peakAccel, c.lonG);
     }
+  };
 
-    c.s = sNew;
-    c.v = vNew;
+  const crossingTime = (c: CarState, at: number, t: number): number => {
+    const f = c.sNew > c.s ? clamp((at - c.s) / (c.sNew - c.s), 0, 1) : 0;
+    return t + f * DT;
+  };
 
-    if (!c.finished) {
-      const tNext = t + DT;
-      if (c.s - c.progressS > 1) {
-        c.progressS = c.s;
-        c.progressT = tNext;
-      }
-      if (tNext > timeLimit || tNext - c.progressT > NO_PROGRESS_LIMIT_S) {
-        c.dnf = true;
-        c.v = 0;
-        c.a = 0;
+  /** Phase 2: trace samples, sector lines, and line crossings during this step, in order. */
+  const cross = (c: CarState, t: number): void => {
+    if (!running(c)) return;
+    for (;;) {
+      const sectorsDone = 3 * c.lapsDone + c.sectorIdx - 1;
+      const sectorS = boundaryS(sectorsDone + 1);
+      const sectorReached = sectorCount(c.sNew) >= sectorsDone + 1;
+      const sampleS = c.nextSample < n ? c.lapsDone * L + c.nextSample * geo.ds : Infinity;
+      const sampleReached = sampleS <= c.sNew;
+      if (!sampleReached && !sectorReached) break;
+      const takeSample = sampleReached && (!sectorReached || sampleS <= sectorS);
+      const at = takeSample ? sampleS : sectorS;
+      const tc = crossingTime(c, at, t);
+      if (takeSample) {
+        const f = c.sNew > c.s ? clamp((at - c.s) / (c.sNew - c.s), 0, 1) : 0;
+        const tr = c.trace;
+        tr.t.push(tc);
+        tr.speed.push(c.v + (c.vNew - c.v) * f);
+        tr.throttle.push(c.throttle);
+        tr.brake.push(c.brake);
+        tr.gear.push(c.gear);
+        tr.lat.push(c.latG);
+        tr.lon.push(c.lonG);
+        c.nextSample++;
+      } else {
+        const sectorTime = tc - c.sectorStartT;
+        c.sectorTimes.push(sectorTime);
         events.push({
-          t_s: round(tNext, 3),
-          type: 'retire',
+          t_s: round(tc, 3),
+          type: 'sector',
           car: c.index,
           lap: c.lapsDone + 1,
+          sector: c.sectorIdx,
+          time_s: round(sectorTime, 3),
         });
+        c.sectorStartT = tc;
+        if (c.sectorIdx === 3) finishLap(c, tc);
+        else c.sectorIdx++;
+        if (c.finished) break;
       }
+    }
+  };
+
+  /** Phase 3: DNF by furthest progress and by the time limit. */
+  const retire = (c: CarState, t: number): void => {
+    if (!running(c)) return;
+    const tNext = t + DT;
+    // Progress only grows (speed is never negative), so c.s is the furthest reached.
+    if (c.s - c.progressS >= NO_PROGRESS_MIN_M) {
+      c.progressS = c.s;
+      c.progressT = tNext;
+    }
+    if (tNext > timeLimit || tNext - c.progressT > NO_PROGRESS_LIMIT_S) {
+      c.dnf = true;
+      c.v = 0;
+      c.a = 0;
+      c.throttle = 0;
+      c.brake = 0;
+      events.push({ t_s: round(tNext, 3), type: 'retire', car: c.index, lap: c.lapsDone + 1 });
     }
   };
 
   let step = 0;
   for (;;) {
     const t = step * DT;
-    for (const c of states) control(c);
-    const done = states.every((c) => c.finished || c.dnf);
+    for (const c of states) control(c, t);
+    for (const c of states) effects(c, t);
+    const done = states.every((c) => !running(c));
     if (step % FRAME_EVERY === 0) {
+      contacts(t);
       recordFrame(t);
       if (done) break;
     }
-    for (const c of states) advance(c, t);
+    for (const c of states) integrate(c);
+    // The winner is whoever crosses the final line earliest within the step, so every
+    // later crossing in the same step is already flagged.
+    if (leaderFinishT === undefined) {
+      for (const c of states) {
+        if (!running(c) || c.lapsDone !== laps - 1 || c.sectorIdx !== 3) continue;
+        if (sectorCount(c.sNew) < 3 * laps) continue;
+        const tc = crossingTime(c, boundaryS(3 * laps), t);
+        if (leaderFinishT === undefined || tc < leaderFinishT) leaderFinishT = tc;
+      }
+    }
+    for (const c of states) cross(c, t);
+    for (const c of states) {
+      if (!c.dnf) {
+        c.s = c.sNew;
+        c.v = c.vNew;
+      }
+    }
+    for (const c of states) retire(c, t);
     step++;
   }
 
@@ -552,9 +816,11 @@ export function simulate(input: RunInput): RunOutput {
   // Outputs
 
   events.sort((a, b) => a.t_s - b.t_s);
-  const replayHash = sha256Hex(
-    canonicalJson({ sim_version: input.simVersion, kind: input.kind, inputs: input.hashInputs }),
-    JSON.stringify(frames),
+  const request = canonicalJson(input.normalizedRequest);
+  const replayHash = hashOf(
+    `${REPLAY_FORMAT}\n${input.simVersion}\n${request}\n`,
+    frameBytes(frames),
+    JSON.stringify(events),
   );
   const replay: Replay = {
     format: REPLAY_FORMAT,
@@ -580,7 +846,7 @@ export function simulate(input: RunInput): RunOutput {
 
   const theoreticalLapS = cars.map((c) => profileLapTime(speedProfile(c.car, geo, 0, 1), geo.ds));
 
-  if (input.kind === 'time_trial') {
+  if (!race) {
     const c = states[0];
     if (!c) throw new Error('time trial needs one car');
     return {
@@ -589,37 +855,60 @@ export function simulate(input: RunInput): RunOutput {
       telemetry: buildTelemetry(input, c, geo, replayHash, theoreticalLapS[0] ?? 0),
     };
   }
-  return { replay, theoreticalLapS, result: buildRaceResult(input, states, fastest, replayHash) };
+  return {
+    replay,
+    theoreticalLapS,
+    result: buildRaceResult(input, states, fastest, incidents, request, replayHash),
+  };
 }
 
 // ---------------------------------------------------------------------------
 
-function cornerStats(geo: Geometry, lap: LapRecord): TelemetryCorner[] {
-  const tr = lap.trace;
-  const n = tr.t.length;
-  if (n < geo.n) return [];
-  return geo.corners.map((corner) => {
+/**
+ * Corner ownership (SIM_API.md): a traversal belongs to the lap that contains its
+ * apex, and only complete traversals are reported. A corner spanning the start
+ * line needs the neighbouring lap for its entry or exit.
+ */
+function cornerStats(geo: Geometry, laps: LapRecord[], best: LapRecord): TelemetryCorner[] {
+  const complete = (lap: LapRecord | undefined): lap is LapRecord =>
+    lap !== undefined && lap.trace.t.length >= geo.n;
+  if (!complete(best)) return [];
+  const prev = laps[best.lap - 2];
+  const next = laps[best.lap];
+  const out: TelemetryCorner[] = [];
+  for (const corner of geo.corners) {
     const i0 = Math.round(corner.start_m / geo.ds) % geo.n;
     const i1 = Math.round(corner.end_m / geo.ds) % geo.n;
-    const idx: number[] = [];
-    let time: number;
+    const ia = Math.round(corner.apex_m / geo.ds) % geo.n;
+    // Samples of the traversal in driving order: [trace, index].
+    let samples: [Trace, number][];
     if (i0 <= i1) {
-      for (let i = i0; i <= i1; i++) idx.push(i);
-      time = (tr.t[i1] ?? 0) - (tr.t[i0] ?? 0);
+      samples = [];
+      for (let i = i0; i <= i1; i++) samples.push([best.trace, i]);
+    } else if (ia >= i0) {
+      if (!complete(next)) continue; // exit would be in a lap that was not driven
+      samples = [];
+      for (let i = i0; i < geo.n; i++) samples.push([best.trace, i]);
+      for (let i = 0; i <= i1; i++) samples.push([next.trace, i]);
     } else {
-      for (let i = i0; i < geo.n; i++) idx.push(i);
-      for (let i = 0; i <= i1; i++) idx.push(i);
-      time = lap.endT - (tr.t[i0] ?? 0) + ((tr.t[i1] ?? 0) - (tr.t[0] ?? 0));
+      if (!complete(prev)) continue; // entry came from the launch
+      samples = [];
+      for (let i = i0; i < geo.n; i++) samples.push([prev.trace, i]);
+      for (let i = 0; i <= i1; i++) samples.push([best.trace, i]);
     }
-    const speeds = idx.map((i) => tr.speed[i] ?? 0);
-    return {
+    const first = samples[0];
+    const last = samples[samples.length - 1];
+    if (!first || !last) continue;
+    const speeds = samples.map(([tr, i]) => tr.speed[i] ?? 0);
+    out.push({
       corner_id: corner.id,
-      entry_speed_kph: kph(tr.speed[i0] ?? 0),
+      entry_speed_kph: kph(first[0].speed[first[1]] ?? 0),
       min_speed_kph: kph(Math.min(...speeds)),
-      exit_speed_kph: kph(tr.speed[i1] ?? 0),
-      time_s: round(time, 3),
-    };
-  });
+      exit_speed_kph: kph(last[0].speed[last[1]] ?? 0),
+      time_s: round((last[0].t[last[1]] ?? 0) - (first[0].t[first[1]] ?? 0), 3),
+    });
+  }
+  return out;
 }
 
 function bestLap(laps: LapRecord[]): LapRecord | undefined {
@@ -673,7 +962,7 @@ function buildTelemetry(
       accel_g: round(Math.max(0, c.peakAccel), 2),
     },
     tire_wear: perWheel(lastLap?.wearEnd ?? c.wear),
-    corners: best ? cornerStats(geo, best) : [],
+    corners: best ? cornerStats(geo, c.laps, best) : [],
     incidents: [],
     ...(trace ? { trace } : {}),
     replay_hash: replayHash,
@@ -684,48 +973,49 @@ function buildRaceResult(
   input: RunInput,
   states: CarState[],
   fastest: { car: number; lap: number; time: number } | undefined,
+  incidents: Incident[],
+  request: string,
   replayHash: string,
 ): RaceResult {
+  // Time of the car's last counted crossing; 0 if it never completed a lap.
   const timeOf = (c: CarState): number =>
-    c.finished ? c.finishT : (c.laps[c.laps.length - 1]?.endT ?? 0);
-  const order = [...states].sort((a, b) => {
-    if (b.laps.length !== a.laps.length) return b.laps.length - a.laps.length;
-    return timeOf(a) - timeOf(b) || a.index - b.index;
+    c.laps.length === 0 ? 0 : c.finished ? c.finishT : (c.laps[c.laps.length - 1]?.endT ?? 0);
+  const keyOf = (c: CarState): ClassificationKey => ({
+    lapsCompleted: c.laps.length,
+    totalTimeS: round(timeOf(c), 3),
+    progressM: c.progressS,
+    gridPosition: c.index + 1,
   });
+  const order = [...states].sort((a, b) => compareClassification(keyOf(a), keyOf(b)));
   const winner = order[0];
   const classification: ClassificationRow[] = order.map((c, i) => {
-    const row: ClassificationRow = {
+    const best = bestLap(c.laps);
+    const onLeadLap = winner !== undefined && c !== winner && c.laps.length === winner.laps.length;
+    return {
       position: i + 1,
       car_id: c.spec.car_id,
       status: c.finished ? 'finished' : 'dnf',
       grid_position: c.index + 1,
       laps_completed: c.laps.length,
       total_time_s: round(timeOf(c), 3),
+      ...(onLeadLap ? { gap_s: round(timeOf(c) - timeOf(winner), 3) } : {}),
+      ...(best ? { best_lap_s: round(best.time, 3) } : {}),
       top_speed_kph: kph(c.top),
-      incident_count: 0,
+      incident_count: c.incidents,
       overtakes: c.overtakes,
     };
-    if (winner && c !== winner && c.finished && c.laps.length === winner.laps.length) {
-      row.gap_s = round(timeOf(c) - timeOf(winner), 3);
-    }
-    const best = bestLap(c.laps);
-    if (best) row.best_lap_s = round(best.time, 3);
-    // Keep the schema's property order readable: gap before best lap.
-    return {
-      position: row.position,
-      car_id: row.car_id,
-      status: row.status,
-      grid_position: row.grid_position,
-      laps_completed: row.laps_completed,
-      total_time_s: row.total_time_s,
-      ...(row.gap_s !== undefined ? { gap_s: row.gap_s } : {}),
-      ...(row.best_lap_s !== undefined ? { best_lap_s: row.best_lap_s } : {}),
-      top_speed_kph: row.top_speed_kph,
-      incident_count: row.incident_count,
-      overtakes: row.overtakes,
-    };
   });
-  const result: RaceResult = {
+  const fastestCar = fastest ? states[fastest.car] : undefined;
+  const fastestLap =
+    fastest && fastestCar
+      ? { car_id: fastestCar.spec.car_id, lap: fastest.lap, time_s: round(fastest.time, 3) }
+      : undefined;
+  const resultHash = hashOf(
+    `paddock-result-1\n${input.simVersion}\n${request}\n`,
+    JSON.stringify(classification),
+    JSON.stringify(fastestLap ?? null),
+  );
+  return {
     sim_version: input.simVersion,
     ruleset: input.ruleset.id,
     track_id: input.track.id,
@@ -734,34 +1024,9 @@ function buildRaceResult(
     contact: input.contact,
     grid: states.map((c) => c.spec.car_id),
     classification,
-    incidents: [],
-    replay_hash: replayHash,
-    result_hash: '',
-  };
-  if (fastest) {
-    const car = states[fastest.car];
-    if (car) {
-      result.fastest_lap = {
-        car_id: car.spec.car_id,
-        lap: fastest.lap,
-        time_s: round(fastest.time, 3),
-      };
-    }
-  }
-  result.result_hash = sha256Hex(
-    canonicalJson({
-      sim_version: input.simVersion,
-      inputs: input.hashInputs,
-      classification,
-    }),
-  );
-  // Re-insert in schema order with fastest_lap before incidents.
-  const { incidents, replay_hash, result_hash, fastest_lap, ...head } = result;
-  return {
-    ...head,
-    ...(fastest_lap ? { fastest_lap } : {}),
+    ...(fastestLap ? { fastest_lap: fastestLap } : {}),
     incidents,
-    replay_hash,
-    result_hash,
+    replay_hash: replayHash,
+    result_hash: resultHash,
   };
 }

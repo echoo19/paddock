@@ -26,7 +26,9 @@ describe('stub validateDesign', () => {
     expect(result.valid).toBe(true);
     expect(result.errors).toEqual([]);
     expect(result.cost).toEqual(validExample.cost);
-    expect(result.mass_kg).toBe(validExample.mass_kg);
+    // validation-result.valid.json still says 678 kg, from before the gearbox mass existed:
+    // 678 + 6 gears * 5 kg = 708 kg.
+    expect(result.mass_kg).toBe(708);
     expect(result.min_mass_kg).toBe(ruleset.min_mass_kg);
     expect(result.derived?.drag_area_m2).toBe(validExample.derived?.drag_area_m2);
     expect(result.derived?.downforce_area_m2).toBe(validExample.derived?.downforce_area_m2);
@@ -170,10 +172,37 @@ describe('stub validateDesign', () => {
       d.powertrain.drivetrain = 'FWD';
       d.tires.width = 'narrow';
       d.brakes.size_tier = 1;
+      d.powertrain.gear_ratios = [2.4];
     });
-    // 300 + 2.2*30 + 1.5*40 + 85 + 35 + 36 + 14 = 596 kg
-    expect(r.mass_kg).toBe(596);
+    // 300 + 2.2*30 + 1.5*40 + 85 + 35 + 36 + 14 + 1 gear * 5 = 601 kg
+    expect(r.mass_kg).toBe(601);
     expect(r.errors).toEqual([expect.objectContaining({ field: '', code: 'under_min_mass' })]);
+  });
+
+  it('counts gearbox mass per gear from the ruleset', () => {
+    const six = check(() => undefined);
+    const two = check((d) => (d.powertrain.gear_ratios = [3.1, 2.2]));
+    expect((six.mass_kg ?? 0) - (two.mass_kg ?? 0)).toBe(
+      4 * ruleset.components.gearbox.mass_per_gear_kg,
+    );
+    const heavy = structuredClone(ruleset);
+    heavy.components.gearbox.mass_per_gear_kg = 10;
+    expect(check(() => undefined, heavy).mass_kg).toBe((six.mass_kg ?? 0) + 30);
+  });
+
+  it('applies the minimum mass after the gearbox', () => {
+    const r = check((d) => {
+      d.chassis.wheelbase_m = 2.2;
+      d.chassis.track_width_m = 1.5;
+      d.powertrain.engine_tier = 1;
+      d.powertrain.drivetrain = 'FWD';
+      d.tires.width = 'narrow';
+      d.brakes.size_tier = 1;
+      d.powertrain.gear_ratios = [4, 3, 2.2];
+    });
+    // Three gears: 596 + 15 = 611 kg, just legal.
+    expect(r.mass_kg).toBe(611);
+    expect(r.valid).toBe(true);
   });
 
   it('names a field for every error except whole-design ones', () => {

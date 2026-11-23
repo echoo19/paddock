@@ -34,7 +34,7 @@ import { isRecord, round } from './util.js';
 
 export const STUB_SIM_VERSION = '0.0.0-stub';
 
-export { selfIntersects } from './generator.js';
+export { selfIntersects, startLineClear, START_LINE_CLEARANCE_M } from './generator.js';
 export { mulberry32 } from './util.js';
 
 function requireRecord(value: unknown, what: string): Record<string, unknown> {
@@ -83,6 +83,22 @@ function rulesetProblems(ruleset: Ruleset): string[] {
     if (b.tier !== i + 1)
       problems.push(`components.brakes[${i}] is tier ${b.tier}, expected ${i + 1}.`);
   });
+  if (c.gearbox.shift_time_s > 1) {
+    problems.push(`components.gearbox.shift_time_s ${c.gearbox.shift_time_s} s is over 1 s.`);
+  }
+  if (c.gearbox.mass_per_gear_kg > 50) {
+    problems.push(
+      `components.gearbox.mass_per_gear_kg ${c.gearbox.mass_per_gear_kg} is over 50 kg.`,
+    );
+  }
+  for (const [name, w] of Object.entries(c.tire_widths)) {
+    if (w.nominal_load_n < 200 || w.nominal_load_n > 10000) {
+      problems.push(`components.tire_widths.${name}.nominal_load_n must be 200 to 10000 N.`);
+    }
+    if (w.load_sensitivity > 0.2) {
+      problems.push(`components.tire_widths.${name}.load_sensitivity must be at most 0.2 per kN.`);
+    }
+  }
   return problems;
 }
 
@@ -212,7 +228,7 @@ export function createStubSim(): SimEngine {
           seed,
           contact: false,
           cars: [{ car_id: carId, name, design, car: buildCarModel(design, ruleset) }],
-          hashInputs: { design, ruleset, track, laps, seed, car_id: carId, name },
+          normalizedRequest: { design, ruleset, track, laps, seed, car_id: carId, name },
         });
         if (!out.telemetry) throw new Error('time trial produced no telemetry');
         return recordReplay
@@ -262,7 +278,7 @@ export function createStubSim(): SimEngine {
           seed,
           contact,
           cars,
-          hashInputs: {
+          normalizedRequest: {
             cars: cars.map(({ car: _car, ...rest }) => rest),
             ruleset,
             track,

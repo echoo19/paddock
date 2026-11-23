@@ -72,6 +72,51 @@ describe('TypeScript round trip', () => {
   );
 });
 
+describe('replay events require their payload by type', () => {
+  const replay = readJson('schemas', 'examples', 'replay.example.json') as Record<string, any>;
+  const withEvent = (event: Record<string, unknown>) => {
+    const r = structuredClone(replay);
+    r.events = [event];
+    return validate.replay(r);
+  };
+
+  it('accepts complete events of each kind', () => {
+    for (const event of [
+      { t_s: 1, type: 'fastest_lap', car: 0, lap: 1, time_s: 30.1 },
+      { t_s: 1, type: 'contact', car: 0, other_car: 1, x: 1, y: 2, intensity: 0.4 },
+      { t_s: 1, type: 'overtake', car: 1, other_car: 0 },
+      { t_s: 1, type: 'finish', car: 0, lap: 3, time_s: 95.2 },
+    ]) {
+      expect(withEvent(event).ok).toBe(true);
+    }
+  });
+
+  it('rejects a fastest_lap event without time_s', () => {
+    const result = withEvent({ t_s: 1, type: 'fastest_lap', car: 0, lap: 2 });
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.errors).toContainEqual(
+        expect.objectContaining({ field: '/events/0/time_s', keyword: 'required' }),
+      );
+    }
+  });
+
+  it('rejects a contact event without other_car', () => {
+    const result = withEvent({ t_s: 1, type: 'contact', car: 0, x: 1, y: 2, intensity: 0.4 });
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.errors).toContainEqual(
+        expect.objectContaining({ field: '/events/0/other_car', keyword: 'required' }),
+      );
+    }
+  });
+
+  it('rejects an overtake without the passed car and a finish without its lap', () => {
+    expect(withEvent({ t_s: 1, type: 'overtake', car: 1 }).ok).toBe(false);
+    expect(withEvent({ t_s: 1, type: 'finish', car: 0, time_s: 90 }).ok).toBe(false);
+  });
+});
+
 describe('validators reject bad designs and name the field', () => {
   const reference = readJson('schemas', 'examples', 'design.reference.json') as Design;
 

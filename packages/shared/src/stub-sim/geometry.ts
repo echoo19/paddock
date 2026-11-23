@@ -39,6 +39,8 @@ export interface Geometry {
   kappa: Float64Array;
   width: number;
   corners: TrackCorner[];
+  /** Distance along the lap of each control point (the first is 0). */
+  knots: number[];
 }
 
 function segmentFor(
@@ -182,6 +184,13 @@ export function buildGeometry(track: Track): Geometry {
     kappa,
     width: track.width_m,
     corners: detectCorners(kappa, ds, length),
+    knots: segments.reduce<number[]>(
+      (acc, seg, i) =>
+        i === 0
+          ? [0]
+          : [...acc, (acc[i - 1] ?? 0) + (segments[i - 1]?.length ?? 0) * (length / splineLength)],
+      [],
+    ),
   };
 }
 

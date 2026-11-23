@@ -70,6 +70,58 @@ function isClean(geo: Geometry): boolean {
   return !selfIntersects(geo.x, geo.y);
 }
 
+/** Clearance from the start line to any corner's start or end (SIM_API.md). */
+export const START_LINE_CLEARANCE_M = 30;
+
+/** True when the start line (s = 0) sits on a straight, clear of every corner by the margin. */
+export function startLineClear(geo: Geometry): boolean {
+  return geo.corners.every(
+    (c) =>
+      c.start_m <= c.end_m &&
+      c.start_m >= START_LINE_CLEARANCE_M &&
+      c.end_m <= geo.length - START_LINE_CLEARANCE_M,
+  );
+}
+
+function circularDistance(a: number, b: number, length: number): number {
+  const d = Math.abs(a - b) % length;
+  return Math.min(d, length - d);
+}
+
+/**
+ * Rotating the control point list moves the start line without changing the
+ * closed curve. Picks the first control point that sits on a straight, clear of
+ * every corner, and moves it to the origin.
+ */
+function placeStartLine(track: Track, geo: Geometry): Track | undefined {
+  const points = track.control_points;
+  for (let k = 0; k < points.length; k++) {
+    const s0 = geo.knots[k] ?? 0;
+    const clear = geo.corners.every((c) => {
+      const inside =
+        c.start_m <= c.end_m ? s0 >= c.start_m && s0 <= c.end_m : s0 >= c.start_m || s0 <= c.end_m;
+      return (
+        !inside &&
+        circularDistance(s0, c.start_m, geo.length) >= START_LINE_CLEARANCE_M &&
+        circularDistance(s0, c.end_m, geo.length) >= START_LINE_CLEARANCE_M
+      );
+    });
+    if (!clear) continue;
+    const rotated = [...points.slice(k), ...points.slice(0, k)];
+    const [ox, oy] = rotated[0] ?? [0, 0];
+    const candidate: Track = {
+      ...track,
+      control_points: rotated.map(([x = 0, y = 0]): [number, number] => [
+        round(x - ox, 1),
+        round(y - oy, 1),
+      ]),
+    };
+    const placed = buildGeometry(candidate);
+    if (isClean(placed) && startLineClear(placed)) return candidate;
+  }
+  return undefined;
+}
+
 export function generateTrackStub(seed: number): Track {
   const rng = mulberry32(subSeed(seed, 0x7a11));
   for (let attempt = 0; attempt < 200; attempt++) {
@@ -95,7 +147,10 @@ export function generateTrackStub(seed: number): Track {
       generator: { version: GENERATOR_VERSION, seed: seed >>> 0 },
     };
     try {
-      if (isClean(buildGeometry(track))) return track;
+      const geo = buildGeometry(track);
+      if (!isClean(geo)) continue;
+      const placed = placeStartLine(track, geo);
+      if (placed) return placed;
     } catch {
       // Degenerate control points: draw again.
     }

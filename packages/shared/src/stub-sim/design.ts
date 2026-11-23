@@ -400,8 +400,9 @@ function costLines(p: Parsed, ruleset: Ruleset): CostLine[] {
 }
 
 function massOf(p: Parsed, ruleset: Ruleset): number | undefined {
-  const { wheelbase, trackWidth, engineTier, drivetrain, tireWidth, brakeTier } = p;
+  const { wheelbase, trackWidth, engineTier, drivetrain, tireWidth, brakeTier, gears } = p;
   if (
+    gears === undefined ||
     wheelbase === undefined ||
     trackWidth === undefined ||
     engineTier === undefined ||
@@ -421,7 +422,8 @@ function massOf(p: Parsed, ruleset: Ruleset): number | undefined {
     engine.mass_kg +
     c.drivetrains[drivetrain as Design['powertrain']['drivetrain']].mass_kg +
     c.tire_widths[tireWidth as Design['tires']['width']].mass_kg +
-    brake.mass_kg
+    brake.mass_kg +
+    gears.length * c.gearbox.mass_per_gear_kg
   );
 }
 
@@ -488,7 +490,6 @@ export function validateDesignStub(design: unknown, ruleset: Ruleset): Validatio
 // the numbers taken from the ruleset.
 
 const ROLLING_COEF = 0.012;
-const NOMINAL_TIRE_LOAD_KN = 1.5;
 
 export interface CarModel {
   mass: number;
@@ -500,6 +501,8 @@ export interface CarModel {
   wheelbase: number;
   gearCount: number;
   wearRate: number;
+  /** Seconds without drive during each gear change. */
+  shiftTime: number;
   frontWeight: number;
   /** Fraction of driven load: 1 for all-wheel drive. */
   drivenFrac: number;
@@ -561,7 +564,8 @@ export function buildCarModel(design: Design, ruleset: Ruleset): CarModel {
     engine.mass_kg +
     drivetrain.mass_kg +
     width.mass_kg +
-    brake.mass_kg;
+    brake.mass_kg +
+    design.powertrain.gear_ratios.length * comp.gearbox.mass_per_gear_kg;
 
   const fw = design.aero.front_wing_pct / 100;
   const rw = design.aero.rear_wing_pct / 100;
@@ -610,11 +614,16 @@ export function buildCarModel(design: Design, ruleset: Ruleset): CarModel {
   const downforce = (v: number): number => clA * q(v);
   const drag = (v: number): number => cdA * q(v);
 
+  // Load sensitivity per tire: mu falls above nominal_load_n and rises below it.
+  const nominalKn = width.nominal_load_n / 1000;
   const mu = (v: number, wear: number): number => {
     const loadKn = (mass * g + downforce(v)) / 4000;
-    const loadLoss = width.load_sensitivity * Math.max(0, loadKn - NOMINAL_TIRE_LOAD_KN);
+    const loadFactor = Math.min(
+      1.3,
+      Math.max(0.5, 1 - width.load_sensitivity * (loadKn - nominalKn)),
+    );
     const wearLoss = compound.grip_loss_at_full_wear * Math.min(1, Math.max(0, wear));
-    return muBase * Math.max(0.3, 1 - loadLoss) * (1 - wearLoss);
+    return muBase * loadFactor * (1 - wearLoss);
   };
 
   const thrust = (v: number): { force: number; gear: number } => {
@@ -693,6 +702,7 @@ export function buildCarModel(design: Design, ruleset: Ruleset): CarModel {
     wheelbase: ch.wheelbase_m,
     gearCount: gears.length,
     wearRate: compound.wear_rate,
+    shiftTime: comp.gearbox.shift_time_s,
     frontWeight,
     drivenFrac,
     frontDriveFrac,
