@@ -54,7 +54,8 @@
           "tool": { "type": "string" },
           "ok": { "description": "False if the call was rejected or errored.", "type": "boolean" },
           "error": { "type": "string" },
-          "design": { "description": "Design passed to validate_design, run_test, or submit_entry.", "$ref": "design.schema.json" },
+          "design": { "description": "Design passed to validate_design, run_test, or submit_entry, when it is structurally a Design.", "$ref": "design.schema.json" },
+          "rejected_design": { "description": "The raw value passed as the design when it was not structurally a Design, kept as received." },
           "track_id": { "type": "string" },
           "laps": { "type": "integer", "minimum": 1 },
           "seed": { "type": "integer", "minimum": 0, "maximum": 4294967295 },
@@ -68,6 +69,7 @@
               "status": { "type": "string", "enum": ["finished", "dnf"] },
               "total_time_s": { "type": "number", "minimum": 0 },
               "best_lap_s": { "type": "number", "exclusiveMinimum": 0 },
+              "lap_times_s": { "description": "Every completed lap, in order.", "type": "array", "items": { "type": "number", "exclusiveMinimum": 0 } },
               "top_speed_kph": { "type": "number", "minimum": 0 }
             }
           },

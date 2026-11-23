@@ -260,6 +260,10 @@
         ]
       }
     ],
+    "gearbox": {
+      "shift_time_s": 0.12,
+      "mass_per_gear_kg": 5
+    },
     "drivetrains": {
       "FWD": {
         "mass_kg": 35,
@@ -298,6 +302,7 @@
       "narrow": {
         "width_m": 0.22,
         "mu_scale": 0.96,
+        "nominal_load_n": 1400,
         "load_sensitivity": 0.035,
         "mass_kg": 36,
         "cd_a": 0.04
@@ -305,6 +310,7 @@
       "standard": {
         "width_m": 0.28,
         "mu_scale": 1,
+        "nominal_load_n": 1600,
         "load_sensitivity": 0.028,
         "mass_kg": 44,
         "cd_a": 0.07
@@ -312,6 +318,7 @@
       "wide": {
         "width_m": 0.34,
         "mu_scale": 1.035,
+        "nominal_load_n": 1800,
         "load_sensitivity": 0.022,
         "mass_kg": 54,
         "cd_a": 0.11

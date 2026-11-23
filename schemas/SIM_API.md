@@ -101,17 +101,54 @@ interface RaceCar {
 
 ## Semantics every implementation must follow
 
+**Basics**
+
 - **Units and axes.** SI. x right, y down. Heading 0 points along +x and grows clockwise on screen. Percent fields are 0-100.
 - **Determinism.** Same request JSON gives the same response bytes for a given `sim_version`. The seed is the only source of randomness.
-- **Time trial.** One car, no contact, standing start on the start line. Lap 1 includes the launch. `best_lap_s` is the fastest of any completed lap. `total_time_s` runs from the start signal to the end of the last completed lap.
-- **Race.** Standing start from a staggered two-wide grid behind the start line, in `cars` order. The race ends for each car when it completes `laps` laps after the leader finishes, or is classified by laps completed then by time.
-- **DNF.** A car that makes no forward progress for 20 simulated seconds, or exceeds a time limit of 300 simulated seconds per lap requested, is stopped and marked `dnf`. The call still succeeds.
-- **Lap timing.** Line crossings are interpolated inside the timestep, so times do not snap to the step size.
-- **Hashes.** `replay_hash` and `result_hash` are SHA-256, lowercase hex, computed inside the simulator. `replay_hash` is computed whether or not the replay is returned.
 - **Seeds.** Integers 0 to 4294967295. `generate_track` rejects anything else with `invalid_request`.
-- **Lap channel.** In a replay, `lap` counts full laps completed since the car first crossed the start line. A grid car that has not reached the line yet has `lap` -1. Time-trial and scripted cars start on the line with `lap` 0. Race lap 1 is timed from the start signal to the first full-lap crossing, so it includes the run from the grid slot.
-- **Scripted runs** have no laps target. Their replay reports `laps: 1`.
-- **Corners.** `TrackGeometry.corners` ids are 1-based in driving order and are the ids used in `Telemetry.corners`.
+- **Rulesets are immutable.** A ruleset `id` names one exact document. Any change to costs, limits, or components ships under a new id.
+
+**Time trials**
+
+- One car, no contact, standing start on the start line, on the centerline. Lap 1 includes the launch.
+- `best_lap_s` is the fastest completed lap. `total_time_s` runs from the start signal to the end of the last completed lap.
+- A time-trial score is only meaningful when `status` is `finished`. Anything that ranks cars by `total_time_s` must treat `dnf` as worse than every finisher (the benchmark scores a DNF as the full time limit, see below), never as a short time.
+
+**Races**
+
+- Standing start from a staggered two-wide grid behind the start line, in `cars` order.
+- Race lap 1 is timed from the start signal to the car's first full-lap crossing, so it includes the run from the grid slot.
+- **Finish rule.** The race distance is `laps` laps. When the first car completes it, that car has won. Every other car still running is flagged at its own next crossing of the start line, whatever lap it is on. Lapped cars are therefore classified with fewer laps and are not made to drive the full distance.
+- **Classification order.** Sort by `laps_completed` descending, then `total_time_s` ascending (the time of the car's last counted crossing; 0 if it never completed a lap), then furthest progress reached descending, then grid position ascending. Status does not enter the sort. `gap_s` is present only for cars with the winner's lap count.
+
+**DNF**
+
+- Progress is the furthest unwrapped distance the car has reached along the centerline since the start (laps times length plus distance into the lap). A car whose furthest progress has not grown by at least 1 m over 20 simulated seconds is stopped and marked `dnf`.
+- A run also stops after a time limit of 300 simulated seconds per lap requested, measured from the start signal. Cars still running are marked `dnf`.
+- The call still succeeds. In a race a retired car is removed from contact and its replay frames repeat its last pose with the retired flag set.
+
+**Timing and corners**
+
+- **Lap timing.** Line and sector crossings are interpolated inside the timestep, so times do not snap to the step size.
+- **Lap channel.** In a replay, `lap` counts full laps completed since the car first crossed the start line. A grid car that has not reached the line yet has `lap` -1. Time-trial and scripted cars start on the line with `lap` 0.
+- **Corner ids** in `TrackGeometry.corners` are 1-based in driving order by apex and are the ids used in `Telemetry.corners`.
+- **Corner ownership.** A corner traversal belongs to the lap that contains its apex. `Telemetry.corners` lists the complete traversals that belong to the best lap. A traversal is complete when the car drove the whole stretch from `start_m` to `end_m` at racing speed, which for a corner spanning the start line means the entry came from the previous lap. Incomplete traversals (the launch, the end of the run) are left out rather than reported with partial numbers.
+- Public and generated tracks put the start line on a straight, at least 30 m from any corner's start or end, so no corner spans it in practice.
+
+**Hashes**
+
+Only the simulator computes hashes. Everything else stores and compares them as opaque strings.
+
+- `replay_hash` is the SHA-256, lowercase hex, of these bytes in order: the UTF-8 text `paddock-replay-1`, a newline, `sim_version`, a newline, the request serialized by the simulator with every default filled in and `record_replay` removed, a newline, then for each car in order every frame integer as a little-endian i32, then the events array serialized as JSON.
+- `result_hash` is the SHA-256 of: `paddock-result-1`, a newline, `sim_version`, a newline, the same normalized request, a newline, then the classification array and the fastest lap serialized as JSON.
+- Neither hash depends on `record_replay`, and neither covers itself. The replay hash is computed whether or not the replay is returned.
+
+**Replay playback**
+
+- Frame flags for lockup, wheelspin, off track, contact, slipstream, sliding, and the four tire-mark bits are set if the condition held at any simulation step since the previous frame.
+- The browser interpolates between frames: positions and analog channels linearly, heading along the shortest arc, progress (`lap * length + s_cm`) linearly and then wrapped. Gear, lap, and flags come from the earlier frame.
+- The gap between two cars is the time between them passing the same progress point: the time since the car ahead was where the car behind is now. A car one or more full laps behind shows the lap deficit instead.
+- Scripted runs have no laps target. Their replay reports `laps: 1`.
 
 ## TypeScript side
 

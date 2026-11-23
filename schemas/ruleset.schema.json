@@ -86,7 +86,7 @@
       "description": "Physical properties of each choice. Read by the simulator.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["environment", "chassis", "engines", "drivetrains", "tire_compounds", "tire_widths", "brakes", "aero"],
+      "required": ["environment", "chassis", "engines", "gearbox", "drivetrains", "tire_compounds", "tire_widths", "brakes", "aero"],
       "properties": {
         "environment": {
           "type": "object", "additionalProperties": false, "required": ["gravity_ms2", "air_density_kgm3"],
@@ -123,6 +123,14 @@
                 "items": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "number", "minimum": 0 } }
               }
             }
+          }
+        },
+        "gearbox": {
+          "description": "Makes gear count a tradeoff: every gear adds mass and every shift interrupts drive.",
+          "type": "object", "additionalProperties": false, "required": ["shift_time_s", "mass_per_gear_kg"],
+          "properties": {
+            "shift_time_s": { "description": "Time with no drive torque during each gear change.", "type": "number", "minimum": 0 },
+            "mass_per_gear_kg": { "type": "number", "minimum": 0 }
           }
         },
         "drivetrains": {
@@ -207,11 +215,12 @@
     },
     "tire_width": {
       "type": "object", "additionalProperties": false,
-      "required": ["width_m", "mu_scale", "load_sensitivity", "mass_kg", "cd_a"],
+      "required": ["width_m", "mu_scale", "nominal_load_n", "load_sensitivity", "mass_kg", "cd_a"],
       "properties": {
         "width_m": { "type": "number", "exclusiveMinimum": 0 },
         "mu_scale": { "description": "Multiplier on compound mu_peak.", "type": "number", "exclusiveMinimum": 0 },
-        "load_sensitivity": { "description": "Fractional grip loss per kN of load above nominal.", "type": "number", "minimum": 0 },
+        "nominal_load_n": { "description": "Vertical load on one tire at which its friction coefficient equals mu_peak times mu_scale.", "type": "number", "exclusiveMinimum": 0 },
+        "load_sensitivity": { "description": "Fractional change in friction coefficient per kN of load on one tire away from nominal_load_n: lower above it, higher below it.", "type": "number", "minimum": 0 },
         "mass_kg": { "description": "Mass of the set of four.", "type": "number", "minimum": 0 },
         "cd_a": { "description": "Drag area (m^2) added by the set of four.", "type": "number", "minimum": 0 }
       }

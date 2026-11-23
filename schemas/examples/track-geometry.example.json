@@ -1,6 +1,6 @@
 {
-  "track_id": "example-ring",
-  "name": "Example Ring",
+  "track_id": "example-square",
+  "name": "Example Square",
   "kind": "mixed",
   "length_m": 400,
   "width_m": 12,
