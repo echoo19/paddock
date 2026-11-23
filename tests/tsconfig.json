@@ -1,0 +1,9 @@
+{
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "types": ["node"]
+  },
+  "include": ["*.ts", "gates", "exploits", "e2e", "golden"],
+  "exclude": ["sim-gates"]
+}
