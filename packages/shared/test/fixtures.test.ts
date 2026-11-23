@@ -59,6 +59,22 @@ describe('packages/web/fixtures', () => {
         design: entry.design,
       });
       expect(entry.sim_version).toBe(STUB_SIM_VERSION);
+      expect(entry.build_history[0]?.tool).toBe('begin_session');
+      for (const run of runs.filter((r) => r.ok)) {
+        expect(run.result?.lap_times_s).toHaveLength(run.laps ?? -1);
+        expect(run.result?.best_lap_s).toBe(Math.min(...(run.result?.lap_times_s ?? [])));
+      }
+    }
+    const rejected = entries.flatMap((e) =>
+      e.build_history.filter(
+        (h) => h.tool === 'validate_design' && h.rejected_design !== undefined,
+      ),
+    );
+    expect(rejected.length).toBeGreaterThan(0);
+    for (const row of rejected) {
+      expect(row.valid).toBe(false);
+      expect(row.design).toBeUndefined();
+      expect(validateAs('design', row.rejected_design).ok).toBe(false);
     }
   });
 

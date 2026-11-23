@@ -293,7 +293,19 @@ function buildEntry(car: FixtureCar, index: number, ruleset: Ruleset, track: Tra
     lapFor(variant(car.design, ruleset, 2, 1)) >= lapFor(variant(car.design, ruleset, 2, -1))
       ? 1
       : -1;
+  push({ tool: 'begin_session', ok: true });
   push({ tool: 'get_rules', ok: true });
+  // Some agents first send something that is not structurally a Design.
+  if (index % 3 === 1) {
+    const raw = { ...structuredClone(car.design), turbo: true } as Record<string, unknown>;
+    (raw.powertrain as Record<string, unknown>).engine_tier = 9;
+    push({
+      tool: 'validate_design',
+      ok: true,
+      rejected_design: raw,
+      valid: sim.validateDesign(raw, ruleset).valid,
+    });
+  }
   for (let r = 0; r < runs; r++) {
     const tried = variant(car.design, ruleset, runs - 1 - r, sign);
     const check = sim.validateDesign(tried, ruleset);
@@ -337,6 +349,7 @@ function buildEntry(car: FixtureCar, index: number, ruleset: Ruleset, track: Tra
         status: telemetry.status,
         total_time_s: telemetry.total_time_s,
         ...(telemetry.best_lap_s !== undefined ? { best_lap_s: telemetry.best_lap_s } : {}),
+        lap_times_s: telemetry.laps.map((l) => l.time_s),
         top_speed_kph: telemetry.top_speed_kph,
       },
     });
