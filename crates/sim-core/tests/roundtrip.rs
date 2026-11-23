@@ -1,0 +1,224 @@
+//! Every example, ruleset, and track file must deserialize into its Rust type, serialize back to
+//! the same JSON (numbers compared by value), and validate against its schema both before and
+//! after the round trip.
+
+mod common;
+
+use std::path::Path;
+
+use serde::Serialize;
+use serde::de::DeserializeOwned;
+use serde_json::Value;
+use sim_core::{
+    Design, Entry, RaceResult, Replay, Ruleset, Telemetry, Track, TrackGeometry, ValidationResult,
+};
+
+use common::{SchemaSet, file_name, json_diff, json_files, read_json, schema_names};
+
+/// Schema names that have a Rust type. Keep in sync with [`round_trip_as`].
+const KNOWN_KINDS: &[&str] = &[
+    "design",
+    "entry",
+    "race-result",
+    "replay",
+    "ruleset",
+    "telemetry",
+    "track",
+    "track-geometry",
+    "validation-result",
+];
+
+fn round_trip<T: DeserializeOwned + Serialize>(value: &Value) -> Result<Value, String> {
+    let typed: T =
+        serde_json::from_value(value.clone()).map_err(|err| format!("deserialize: {err}"))?;
+    let text = serde_json::to_string(&typed).map_err(|err| format!("serialize: {err}"))?;
+    serde_json::from_str(&text).map_err(|err| format!("re-parse: {err}"))
+}
+
+/// Deserializes `value` into the Rust type for schema `kind` and serializes it back.
+fn round_trip_as(kind: &str, value: &Value) -> Result<Value, String> {
+    match kind {
+        "design" => round_trip::<Design>(value),
+        "entry" => round_trip::<Entry>(value),
+        "race-result" => round_trip::<RaceResult>(value),
+        "replay" => round_trip::<Replay>(value),
+        "ruleset" => round_trip::<Ruleset>(value),
+        "telemetry" => round_trip::<Telemetry>(value),
+        "track" => round_trip::<Track>(value),
+        "track-geometry" => round_trip::<TrackGeometry>(value),
+        "validation-result" => round_trip::<ValidationResult>(value),
+        other => Err(format!("no Rust type for schema kind {other:?}")),
+    }
+}
+
+/// Schema kind of an example file from its name: `track-geometry.example.json` is
+/// `track-geometry`. Unknown prefixes are an error so new examples cannot be skipped.
+fn kind_of_example(name: &str) -> Result<&str, String> {
+    let (prefix, _) = name
+        .split_once('.')
+        .ok_or_else(|| format!("{name}: example names look like <schema>.<label>.json"))?;
+    if KNOWN_KINDS.contains(&prefix) {
+        Ok(prefix)
+    } else {
+        Err(format!(
+            "{name}: unknown example prefix {prefix:?}; expected one of {KNOWN_KINDS:?}"
+        ))
+    }
+}
+
+/// Round-trips one file and validates it. Returns a description of every problem.
+fn check_file(schemas: &SchemaSet, kind: &str, path: &Path) -> Result<(), String> {
+    let name = file_name(path);
+    let original = read_json(path);
+    let mut problems = Vec::new();
+    if let Err(err) = schemas.validate(kind, &original) {
+        problems.push(format!("original fails {kind} schema: {err}"));
+    }
+    match round_trip_as(kind, &original) {
+        Err(err) => problems.push(err),
+        Ok(back) => {
+            if let Some(diff) = json_diff(&original, &back) {
+                problems.push(format!("round trip changed the JSON at {diff}"));
+            }
+            if let Err(err) = schemas.validate(kind, &back) {
+                problems.push(format!("re-serialized JSON fails {kind} schema: {err}"));
+            }
+        }
+    }
+    if problems.is_empty() {
+        Ok(())
+    } else {
+        Err(format!("{name} ({kind}): {}", problems.join(" | ")))
+    }
+}
+
+fn check_all(schemas: &SchemaSet, files: &[(String, std::path::PathBuf)]) {
+    let failures: Vec<String> = files
+        .iter()
+        .filter_map(|(kind, path)| check_file(schemas, kind, path).err())
+        .collect();
+    assert!(
+        failures.is_empty(),
+        "{} file(s) failed:\n{}",
+        failures.len(),
+        failures.join("\n")
+    );
+}
+
+fn example_files() -> Vec<(String, std::path::PathBuf)> {
+    json_files("schemas/examples")
+        .into_iter()
+        .map(|path| {
+            let kind = kind_of_example(file_name(&path)).unwrap_or_else(|err| panic!("{err}"));
+            (kind.to_owned(), path)
+        })
+        .collect()
+}
+
+#[test]
+fn every_example_round_trips_and_validates() {
+    let files = example_files();
+    assert!(!files.is_empty(), "schemas/examples has no JSON files");
+    check_all(&SchemaSet::load(), &files);
+}
+
+#[test]
+fn every_ruleset_round_trips_and_validates() {
+    let files: Vec<_> = json_files("rules")
+        .into_iter()
+        .map(|path| ("ruleset".to_owned(), path))
+        .collect();
+    assert!(
+        files
+            .iter()
+            .any(|(_, path)| file_name(path) == "formula-a-v1.json"),
+        "rules/formula-a-v1.json is missing"
+    );
+    check_all(&SchemaSet::load(), &files);
+}
+
+#[test]
+fn every_track_round_trips_and_validates() {
+    // tracks/ may be empty early on; every file added later is covered automatically.
+    let files: Vec<_> = json_files("tracks")
+        .into_iter()
+        .map(|path| ("track".to_owned(), path))
+        .collect();
+    check_all(&SchemaSet::load(), &files);
+}
+
+#[test]
+fn every_schema_has_a_rust_type_and_a_sample() {
+    let names = schema_names();
+    assert!(!names.is_empty(), "no schemas found");
+    let mut covered: Vec<String> = example_files().into_iter().map(|(kind, _)| kind).collect();
+    if !json_files("rules").is_empty() {
+        covered.push("ruleset".to_owned());
+    }
+    for name in &names {
+        assert!(
+            KNOWN_KINDS.contains(&name.as_str()),
+            "schemas/{name}.schema.json has no Rust type in round_trip_as"
+        );
+        assert!(
+            covered.contains(name),
+            "schemas/{name}.schema.json has no example file to round-trip"
+        );
+    }
+    for kind in KNOWN_KINDS {
+        assert!(
+            names.iter().any(|name| name == kind),
+            "KNOWN_KINDS lists {kind} but schemas/{kind}.schema.json does not exist"
+        );
+    }
+}
+
+#[test]
+fn unknown_example_prefix_is_rejected() {
+    assert!(kind_of_example("design.reference.json").is_ok());
+    assert_eq!(
+        kind_of_example("track-geometry.example.json"),
+        Ok("track-geometry")
+    );
+    assert!(kind_of_example("car.example.json").is_err());
+    assert!(kind_of_example("designs.example.json").is_err());
+    assert!(kind_of_example("nodots").is_err());
+    assert!(round_trip_as("car", &Value::Null).is_err());
+}
+
+#[test]
+fn schema_validation_rejects_bad_documents_through_cross_file_refs() {
+    use common::read_repo_json;
+    use serde_json::json;
+    let schemas = SchemaSet::load();
+
+    let mut design = read_repo_json("schemas/examples/design.reference.json");
+    schemas.validate("design", &design).unwrap();
+    design["powertrain"]["drivetrain"] = json!("4WD");
+    assert!(schemas.validate("design", &design).is_err());
+
+    // replay.cars[].design is a $ref to design.schema.json.
+    let mut replay = read_repo_json("schemas/examples/replay.example.json");
+    schemas.validate("replay", &replay).unwrap();
+    replay["cars"][0]["design"]["chassis"]["wheelbase_m"] = json!(9.0);
+    let err = schemas.validate("replay", &replay).unwrap_err();
+    assert!(err.contains("wheelbase_m"), "{err}");
+
+    // race-result.incidents[] is a $ref to telemetry.schema.json#/$defs/incident.
+    let mut result = read_repo_json("schemas/examples/race-result.example.json");
+    schemas.validate("race-result", &result).unwrap();
+    result["incidents"][0]["type"] = json!("explosion");
+    assert!(schemas.validate("race-result", &result).is_err());
+}
+
+#[test]
+fn json_diff_compares_numbers_by_value() {
+    use serde_json::json;
+    assert_eq!(json_diff(&json!({"a": 678}), &json!({"a": 678.0})), None);
+    assert_eq!(json_diff(&json!([-5, 0.5]), &json!([-5.0, 0.5])), None);
+    assert!(json_diff(&json!({"a": 678}), &json!({"a": 678.5})).is_some());
+    assert!(json_diff(&json!({"a": 1}), &json!({"a": 1, "b": 2})).is_some());
+    assert!(json_diff(&json!({"a": 1, "b": 2}), &json!({"a": 1})).is_some());
+    assert!(json_diff(&json!([1, 2]), &json!([1])).is_some());
+    assert!(json_diff(&json!("1"), &json!(1)).is_some());
+}
