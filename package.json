@@ -7,9 +7,10 @@
   "license": "MIT",
   "packageManager": "pnpm@12.23.0",
   "engines": {
-    "node": ">=22.12.0"
+    "node": ">=22.13.0"
   },
   "scripts": {
+    "start": "pnpm build && node packages/cli/dist/bin.js start",
     "codegen": "pnpm --filter @paddock/shared run codegen",
     "codegen:check": "pnpm --filter @paddock/shared run codegen:check",
     "build": "pnpm --filter @paddock/shared run build && pnpm --recursive --filter \"./packages/*\" --filter \"!@paddock/shared\" run build",
