@@ -1,18 +1,46 @@
 //! Paddock simulator core.
 //!
-//! Phase 0 holds the contract types that mirror `schemas/*.schema.json` and the
-//! typed API surface from `schemas/SIM_API.md`. Physics, the driver, and track
-//! derivation land in later phases.
+//! - [`types`]: serde types mirroring `schemas/*.schema.json` and the SIM_API request types.
+//! - [`api`]: one function per WASM export in `schemas/SIM_API.md`.
+//! - [`car`], [`vehicle`]: the car model and the native stepping API. Start with
+//!   [`CarSpec::new`], [`CarState::new`], and [`CarState::step`]; `PHYSICS.md` has every
+//!   equation.
+//! - [`track`]: track geometry and projection onto the centerline.
+//! - [`validate`]: `validate_design` and the ruleset sanity checks.
+//! - [`replay`], [`scripted`]: replay recording and the scripted run.
 //!
-//! The crate must stay deterministic and build for `wasm32-unknown-unknown`: no
-//! system time, no threads, no OS randomness, no hash-map iteration in output.
+//! The crate is deterministic and builds for `wasm32-unknown-unknown`: no system time, no
+//! threads, no OS randomness, no hash-map iteration in output, and every transcendental
+//! function goes through [`math`] (pure-Rust libm), so native and WASM compute the same bits.
+//! Library code never panics: indexing, `unwrap`, and `expect` are denied outside tests.
+
+#![cfg_attr(
+    not(test),
+    deny(
+        clippy::unwrap_used,
+        clippy::expect_used,
+        clippy::panic,
+        clippy::indexing_slicing
+    )
+)]
 
 pub mod api;
+pub mod car;
 pub mod driver;
 pub mod hash;
+pub mod math;
+pub mod replay;
+pub mod rng;
+pub mod scripted;
+pub mod track;
 pub mod types;
+pub mod validate;
+pub mod vehicle;
 
+pub use car::{CarSpec, WHEEL_NAMES};
+pub use track::{CenterlinePoint, Projection, TrackModel};
 pub use types::*;
+pub use vehicle::{CarState, Controls, DT, STEP_HZ, StepOutput, WheelOutput};
 
 /// Simulator version. Recorded in every telemetry, replay, and race result.
-pub const SIM_VERSION: &str = "0.1.0";
+pub const SIM_VERSION: &str = "0.2.0";
