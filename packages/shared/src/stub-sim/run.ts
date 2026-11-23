@@ -26,6 +26,8 @@ const SECONDS_PER_LAP_LIMIT = 300;
 const NO_PROGRESS_LIMIT_S = 20;
 const SLIP_FACTOR = 0.2;
 const COOL_DOWN_PACE = 0.55;
+/** Finished cars slow to a stop within this fraction of a lap, so they never cross the line again. */
+const COOL_DOWN_LAPS = 0.4;
 
 export interface RunCar {
   car_id: string;
@@ -161,6 +163,7 @@ interface CarState {
   laps: LapRecord[];
   finished: boolean;
   finishT: number;
+  finishS: number;
   dnf: boolean;
   top: number;
   peakLat: number;
@@ -209,6 +212,10 @@ export function simulate(input: RunInput): RunOutput {
   const timeLimit = SECONDS_PER_LAP_LIMIT * laps;
   const events: ReplayEvent[] = [];
   const width = input.track.width_m;
+  const lengthCmMax = Math.ceil(L * 100) - 1;
+  /** Sector boundaries passed since the car first crossed the line (negative on the grid). */
+  const sectorCount = (s: number): number => Math.floor((3 * s) / L);
+  const lapOf = (s: number): number => (s < 0 ? -1 : Math.floor(sectorCount(s) / 3));
 
   const states: CarState[] = cars.map((spec, index) => {
     const rng = mulberry32(subSeed(input.seed, 1000 + index));
@@ -252,6 +259,7 @@ export function simulate(input: RunInput): RunOutput {
       laps: [],
       finished: false,
       finishT: 0,
+      finishS: 0,
       dnf: false,
       top: 0,
       peakLat: 0,
@@ -288,7 +296,10 @@ export function simulate(input: RunInput): RunOutput {
     const car = c.spec.car;
     const pose = poseAt(geo, c.s);
     const wear = meanWear(c.wear);
-    const target = profileAt(c.profile, geo, c.s + c.v * DT) * (c.finished ? COOL_DOWN_PACE : 1);
+    const coolDown = c.finished
+      ? COOL_DOWN_PACE * clamp(1 - (c.s - c.finishS) / (COOL_DOWN_LAPS * L), 0, 1)
+      : 1;
+    const target = profileAt(c.profile, geo, c.s + c.v * DT) * coolDown;
     const aMax = car.accel(c.v, pose.kappa, wear);
     const dMax = car.decel(c.v, pose.kappa, wear);
     const a =
@@ -314,17 +325,22 @@ export function simulate(input: RunInput): RunOutput {
       let flags = 0;
       if (c.finished) flags |= FLAG.finished;
       if (c.dnf) flags |= FLAG.retired;
-      const sCm = Math.round(mod(c.s, L) * 100) % Math.round(L * 100);
+      // lap: full laps since the car first crossed the line, -1 on the grid before it.
+      // s_cm stays in [0, length), so lap * length + s_cm never decreases.
+      const lap = lapOf(c.s);
+      const sCm = clamp(Math.round((c.s - lap * L) * 100), 0, lengthCmMax);
+      let headingMrad = Math.round(pose.heading * 1000);
+      if (headingMrad <= -3142) headingMrad += 6284;
       const frame = [
         Math.round(x * 100),
         Math.round(y * 100),
-        Math.round(pose.heading * 1000),
+        headingMrad,
         Math.round(c.v * 100),
         Math.round(c.steer * 1000),
         Math.round(c.throttle),
         Math.round(c.brake),
         c.gear,
-        Math.max(0, c.lapsDone),
+        lap,
         sCm,
         Math.round(meanWear(c.wear) * 1000),
         flags,
@@ -401,6 +417,7 @@ export function simulate(input: RunInput): RunOutput {
     if (c.lapsDone >= laps || leaderFinishT !== undefined) {
       c.finished = true;
       c.finishT = tc;
+      c.finishS = c.s;
       leaderFinishT ??= tc;
       events.push({
         t_s: round(tc, 3),
@@ -448,15 +465,19 @@ export function simulate(input: RunInput): RunOutput {
 
     if (!c.finished) {
       // Samples, sector lines, and the finish line crossed during this step, in order.
+      // Sector and line crossings use sectorCount(), the same test as the lap channel.
       for (;;) {
-        const base = c.lapsDone * L;
-        const sampleS = c.nextSample < n ? base + c.nextSample * geo.ds : Infinity;
-        const sectorS = base + (c.sectorIdx * L) / 3;
-        const next = Math.min(sampleS, sectorS);
-        if (next > sNew || c.finished) break;
-        const f = sNew > c.s ? clamp((next - c.s) / (sNew - c.s), 0, 1) : 0;
+        const sectorsDone = 3 * c.lapsDone + c.sectorIdx - 1;
+        const sectorS = ((sectorsDone + 1) * L) / 3;
+        const sectorReached = sectorCount(sNew) >= sectorsDone + 1;
+        const sampleS = c.nextSample < n ? c.lapsDone * L + c.nextSample * geo.ds : Infinity;
+        const sampleReached = sampleS <= sNew;
+        if (!sampleReached && !sectorReached) break;
+        const takeSample = sampleReached && (!sectorReached || sampleS <= sectorS);
+        const at = takeSample ? sampleS : sectorS;
+        const f = sNew > c.s ? clamp((at - c.s) / (sNew - c.s), 0, 1) : 0;
         const tc = t + f * DT;
-        if (sampleS <= sectorS) {
+        if (takeSample) {
           const tr = c.trace;
           tr.t.push(tc);
           tr.speed.push(c.v + (vNew - c.v) * f);
@@ -480,6 +501,7 @@ export function simulate(input: RunInput): RunOutput {
           c.sectorStartT = tc;
           if (c.sectorIdx === 3) finishLap(c, tc);
           else c.sectorIdx++;
+          if (c.finished) break;
         }
       }
       c.top = Math.max(c.top, vNew);
@@ -503,7 +525,12 @@ export function simulate(input: RunInput): RunOutput {
         c.dnf = true;
         c.v = 0;
         c.a = 0;
-        events.push({ t_s: round(tNext, 3), type: 'retire', car: c.index, lap: c.lapsDone });
+        events.push({
+          t_s: round(tNext, 3),
+          type: 'retire',
+          car: c.index,
+          lap: c.lapsDone + 1,
+        });
       }
     }
   };

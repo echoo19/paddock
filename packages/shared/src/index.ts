@@ -37,6 +37,9 @@ export {
   type RaceRequest,
   type RaceResponse,
   type RaceCar,
+  type ScriptedRequest,
+  type ScriptedInput,
+  type ScriptedResponse,
 } from './sim-api.js';
 export {
   REPLAY_FORMAT,

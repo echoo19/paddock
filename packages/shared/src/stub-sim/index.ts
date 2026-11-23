@@ -17,6 +17,8 @@ import {
   SimError,
   type RaceRequest,
   type RaceResponse,
+  type ScriptedRequest,
+  type ScriptedResponse,
   type SimEngine,
   type TheoreticalLapRequest,
   type TheoreticalLapResponse,
@@ -25,7 +27,7 @@ import {
 } from '../sim-api.js';
 import { formatIssues, validateAs } from '../validate.js';
 import { buildCarModel, validateDesignStub } from './design.js';
-import { generateTrackStub } from './generator.js';
+import { generateTrackStub, selfIntersects } from './generator.js';
 import { buildGeometry, geometryToJson, type Geometry } from './geometry.js';
 import { profileLapTime, simulate, speedProfile, type RunCar } from './run.js';
 import { isRecord, round } from './util.js';
@@ -40,23 +42,72 @@ function requireRecord(value: unknown, what: string): Record<string, unknown> {
   return value;
 }
 
-function checkRuleset(value: unknown): Ruleset {
-  if (value === undefined) throw new SimError('invalid_request', 'ruleset is required.');
+/**
+ * SIM_API.md: an argument that does not parse into its type is invalid_request
+ * (the message names the argument and the field path). A document that parses
+ * but is wrong in meaning is invalid_ruleset or invalid_track.
+ */
+function checkRuleset(value: unknown, arg = 'ruleset'): Ruleset {
+  if (value === undefined) throw new SimError('invalid_request', `${arg} is required.`);
   const r = validateAs('ruleset', value);
-  if (!r.ok) throw new SimError('invalid_ruleset', `Invalid ruleset:\n${formatIssues(r.errors)}`);
+  if (!r.ok) {
+    throw new SimError('invalid_request', `${arg} is not a Ruleset:\n${formatIssues(r.errors)}`);
+  }
+  const problems = rulesetProblems(r.value);
+  if (problems.length) {
+    throw new SimError('invalid_ruleset', `Invalid ruleset ${r.value.id}: ${problems.join(' ')}`);
+  }
   return r.value;
 }
 
-function checkTrack(value: unknown): { track: Track; geo: Geometry; geometry: TrackGeometry } {
-  if (value === undefined) throw new SimError('invalid_request', 'track is required.');
-  const r = validateAs('track', value);
-  if (!r.ok) throw new SimError('invalid_track', `Invalid track:\n${formatIssues(r.errors)}`);
-  try {
-    const geo = buildGeometry(r.value);
-    return { track: r.value, geo, geometry: geometryToJson(r.value, geo) };
-  } catch (err) {
-    throw new SimError('invalid_track', `Invalid track: ${(err as Error).message}`);
+function rulesetProblems(ruleset: Ruleset): string[] {
+  const problems: string[] = [];
+  for (const [key, [lo, hi]] of Object.entries(ruleset.limits)) {
+    if (!(lo <= hi)) problems.push(`limits.${key} has min ${lo} above max ${hi}.`);
   }
+  const c = ruleset.components;
+  c.engines.forEach((e, i) => {
+    if (e.tier !== i + 1)
+      problems.push(`components.engines[${i}] is tier ${e.tier}, expected ${i + 1}.`);
+    if (!(e.idle_rpm < e.redline_rpm)) {
+      problems.push(`components.engines[${i}] idle_rpm must be below redline_rpm.`);
+    }
+    e.torque_curve.forEach((point, j) => {
+      const prev = e.torque_curve[j - 1];
+      if (prev && !((point[0] ?? 0) > (prev[0] ?? 0))) {
+        problems.push(`components.engines[${i}].torque_curve rpm must ascend at point ${j}.`);
+      }
+    });
+  });
+  c.brakes.forEach((b, i) => {
+    if (b.tier !== i + 1)
+      problems.push(`components.brakes[${i}] is tier ${b.tier}, expected ${i + 1}.`);
+  });
+  return problems;
+}
+
+function checkTrack(
+  value: unknown,
+  arg = 'track',
+): { track: Track; geo: Geometry; geometry: TrackGeometry } {
+  if (value === undefined) throw new SimError('invalid_request', `${arg} is required.`);
+  const r = validateAs('track', value);
+  if (!r.ok) {
+    throw new SimError('invalid_request', `${arg} is not a Track:\n${formatIssues(r.errors)}`);
+  }
+  let geo: Geometry;
+  try {
+    geo = buildGeometry(r.value);
+  } catch (err) {
+    throw new SimError('invalid_track', `Invalid track ${r.value.id}: ${(err as Error).message}`);
+  }
+  if (selfIntersects(geo.x, geo.y)) {
+    throw new SimError(
+      'invalid_track',
+      `Invalid track ${r.value.id}: the centerline crosses itself.`,
+    );
+  }
+  return { track: r.value, geo, geometry: geometryToJson(r.value, geo) };
 }
 
 function checkDesign(value: unknown, ruleset: Ruleset, label: string): Design {
@@ -223,6 +274,13 @@ export function createStubSim(): SimEngine {
         if (!out.result) throw new Error('race produced no result');
         return recordReplay ? { result: out.result, replay: out.replay } : { result: out.result };
       });
+    },
+
+    runScripted(_req: ScriptedRequest): ScriptedResponse {
+      throw new SimError(
+        'not_implemented',
+        'run_scripted is a physics debugging export and the stub simulator has no physics. Use loadWasmSim().',
+      );
     },
   };
 }

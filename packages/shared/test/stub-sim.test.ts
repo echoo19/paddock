@@ -56,7 +56,8 @@ describe('trackGeometry', () => {
     expectValid('trackGeometry', geo);
     expect(geo.ds_m).toBeGreaterThan(1.9);
     expect(geo.ds_m).toBeLessThan(2.1);
-    expect(geo.centerline.length * geo.ds_m).toBeCloseTo(geo.length_m, 1);
+    // length_m is ds_m times the number of samples.
+    expect(geo.centerline.length * geo.ds_m).toBeCloseTo(geo.length_m, 9);
     for (const key of ['left_edge', 'right_edge', 'curvature'] as const) {
       expect(geo[key].length).toBe(geo.centerline.length);
     }
@@ -86,11 +87,13 @@ describe('trackGeometry', () => {
     expect(geo.sector_starts_m[2]).toBeCloseTo((2 * geo.length_m) / 3, 2);
   });
 
-  it('numbers corners from 1 in driving order', () => {
+  it('numbers corners from 1 in driving order by apex', () => {
     expect(geo.corners.length).toBeGreaterThan(2);
     geo.corners.forEach((c, i) => {
       expect(c.id).toBe(i + 1);
-      if (i > 0) expect(c.start_m).toBeGreaterThanOrEqual(geo.corners[i - 1]?.start_m ?? 0);
+      if (i > 0) expect(c.apex_m).toBeGreaterThan(geo.corners[i - 1]?.apex_m ?? 0);
+      // Only a corner that spans the start line may have start_m > end_m.
+      if (c.start_m > c.end_m) expect(c.start_m).toBeGreaterThan(c.apex_m);
     });
   });
 
@@ -120,19 +123,39 @@ describe('trackGeometry', () => {
     expect(ccw.corners.every((c) => c.direction === 'left')).toBe(true);
   });
 
-  it('rejects a broken track with invalid_track', () => {
-    expectSimError(() => sim.trackGeometry({ ...track, width_m: 3 }), 'invalid_track');
+  it('rejects a track that does not parse with invalid_request', () => {
+    expectSimError(() => sim.trackGeometry({ ...track, width_m: 3 }), 'invalid_request');
+    expectSimError(
+      () => sim.trackGeometry({ ...track, kind: 'oval' } as unknown as Track),
+      'invalid_request',
+    );
+  });
+
+  it('rejects a track that parses but is wrong in meaning with invalid_track', () => {
+    const points = (control_points: [number, number][]): Track => ({ ...track, control_points });
     expectSimError(
       () =>
-        sim.trackGeometry({
-          ...track,
-          control_points: [
+        sim.trackGeometry(
+          points([
             [0, 0],
             [0, 0],
-            [10, 10],
-            [20, 0],
-          ],
-        }),
+            [100, 100],
+            [200, 0],
+          ]),
+        ),
+      'invalid_track',
+    );
+    // A bow tie: the spline through these points crosses itself.
+    expectSimError(
+      () =>
+        sim.trackGeometry(
+          points([
+            [0, 0],
+            [300, 300],
+            [300, 0],
+            [0, 300],
+          ]),
+        ),
       'invalid_track',
     );
   });
@@ -238,7 +261,15 @@ describe('runTimeTrial', () => {
     expect(frameValue(replay, 0, lastFrame, 'lap')).toBe(3);
     expect(frameValue(replay, 0, lastFrame, 'flags') & FLAG.finished).toBe(FLAG.finished);
     expect(frameValue(replay, 0, 0, 'speed_cms')).toBe(0);
+    // A time-trial car starts on the line in lap 1, so the lap channel reads 0.
+    expect(frameValue(replay, 0, 0, 'lap')).toBe(0);
+    expect(frameValue(replay, 0, 0, 's_cm')).toBe(0);
     expect(CH.flags).toBe(11);
+    for (let f = 0; f < replay.frame_count; f++) {
+      const h = frameValue(replay, 0, f, 'heading_mrad');
+      expect(h).toBeGreaterThan(-3142);
+      expect(h).toBeLessThanOrEqual(3142);
+    }
   });
 
   it('emits time-ordered start, sector, lap, fastest_lap, and finish events', () => {
@@ -252,6 +283,29 @@ describe('runTimeTrial', () => {
     expect(events.filter((e) => e.type === 'finish')).toEqual([
       expect.objectContaining({ lap: 3, time_s: run.telemetry.total_time_s }),
     ]);
+  });
+
+  it('numbers event laps from 1: completed lap for lap events, lap in progress for sectors', () => {
+    const events = run.replay?.events ?? [];
+    for (const e of events) if (e.lap !== undefined) expect(e.lap).toBeGreaterThanOrEqual(1);
+    const sectors = events.filter((e) => e.type === 'sector');
+    expect(sectors.map((e) => [e.lap, e.sector])).toEqual([
+      [1, 1],
+      [1, 2],
+      [1, 3],
+      [2, 1],
+      [2, 2],
+      [2, 3],
+      [3, 1],
+      [3, 2],
+      [3, 3],
+    ]);
+    expect(events.filter((e) => e.type === 'lap').map((e) => e.lap)).toEqual([1, 2, 3]);
+    // Sector 3 of lap k ends at the same instant as lap k.
+    for (const lapEvent of events.filter((e) => e.type === 'lap')) {
+      const s3 = sectors.find((e) => e.lap === lapEvent.lap && e.sector === 3);
+      expect(s3?.t_s).toBe(lapEvent.t_s);
+    }
   });
 
   it('computes the replay hash even when the replay is not returned', () => {
@@ -400,13 +454,42 @@ describe('runRace', () => {
     for (const e of overtakes) expect(e.other_car).not.toBe(e.car);
   });
 
-  it('starts from a staggered grid behind the line', () => {
-    const s0 = replay.cars.map((_, i) => frameValue(replay, i, 0, 's_cm'));
+  it('starts from a staggered grid behind the line, at lap -1', () => {
     const length = Math.round(replay.track.length_m * 100);
-    // Every car starts behind the line, pole closest to it.
-    for (let i = 0; i < s0.length; i++) expect(s0[i]).toBeGreaterThan(length - 5000);
+    const s0 = replay.cars.map((_, i) => frameValue(replay, i, 0, 's_cm'));
+    for (let i = 0; i < s0.length; i++) {
+      expect(frameValue(replay, i, 0, 'lap')).toBe(-1);
+      expect(s0[i]).toBeGreaterThan(length - 5000);
+      expect(s0[i]).toBeLessThan(length);
+    }
+    // Pole is closest to the line.
     for (let i = 1; i < s0.length; i++) expect(s0[i]).toBeLessThan(s0[i - 1] ?? 0);
-    expect(frameValue(replay, 0, 0, 'lap')).toBe(0);
+  });
+
+  it('race progress (lap * length + s_cm) never decreases for any car', () => {
+    const lengthCm = replay.track.length_m * 100;
+    for (let car = 0; car < replay.cars.length; car++) {
+      let previous = -Infinity;
+      let sawGrid = false;
+      let sawLapZero = false;
+      for (let f = 0; f < replay.frame_count; f++) {
+        const lap = frameValue(replay, car, f, 'lap');
+        const sCm = frameValue(replay, car, f, 's_cm');
+        expect(lap).toBeGreaterThanOrEqual(-1);
+        expect(sCm).toBeGreaterThanOrEqual(0);
+        expect(sCm).toBeLessThan(lengthCm);
+        const progress = lap * lengthCm + sCm;
+        expect(progress).toBeGreaterThanOrEqual(previous);
+        previous = progress;
+        if (lap === -1) sawGrid = true;
+        if (lap === 0) sawLapZero = true;
+      }
+      expect(sawGrid && sawLapZero).toBe(true);
+    }
+  });
+
+  it('numbers every event lap from 1', () => {
+    for (const e of replay.events) if (e.lap !== undefined) expect(e.lap).toBeGreaterThanOrEqual(1);
   });
 
   it('validates every design and the request shape', () => {
@@ -427,13 +510,23 @@ describe('runRace', () => {
     expectSimError(() => sim.runRace({ ...request, laps: 0 }), 'invalid_request');
     expectSimError(() => sim.runRace({ ...request, laps: 51 }), 'invalid_request');
     expectSimError(() => sim.runRace({ ...request, seed: 1.5 }), 'invalid_request');
+    // A nested ruleset that does not parse is invalid_request; one that parses but
+    // contradicts itself is invalid_ruleset.
     expectSimError(
       () => sim.runRace({ ...request, ruleset: { ...ruleset, budget_cap: -1 } }),
+      'invalid_request',
+    );
+    expectSimError(
+      () =>
+        sim.runRace({
+          ...request,
+          ruleset: { ...ruleset, limits: { ...ruleset.limits, wheelbase_m: [3.2, 2.2] } },
+        }),
       'invalid_ruleset',
     );
     expectSimError(
       () => sim.runRace({ ...request, track: { ...track, kind: 'oval' } as unknown as Track }),
-      'invalid_track',
+      'invalid_request',
     );
   });
 });
@@ -463,6 +556,23 @@ describe('runTimeTrial errors', () => {
           typeof sim.runTimeTrial
         >[0]),
       'invalid_request',
+    );
+  });
+});
+
+describe('runScripted', () => {
+  it('is not implemented by the stub, which has no physics', () => {
+    expectSimError(
+      () =>
+        sim.runScripted({
+          design: reference,
+          ruleset,
+          track,
+          seed: 1,
+          duration_s: 5,
+          inputs: [{ t_s: 0, throttle: 1, brake: 0, steer: 0 }],
+        }),
+      'not_implemented',
     );
   });
 });

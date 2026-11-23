@@ -3,6 +3,8 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { SimError, type Ruleset, type Track } from '../src/index.js';
 import {
   loadWasmSim,
+  wrapSimExports,
+  type SimWasmExports,
   resolveSimPkgDir,
   SIM_PKG_ENV,
   unwrapEnvelope,
@@ -89,6 +91,41 @@ describe('loadWasmSim', () => {
   it('checks the seed range before crossing into WASM', () => {
     const sim = loadWasmSim({ pkgDir: fakePkg });
     expect(codeOf(() => sim.generateTrack(-3))).toBe('invalid_request');
+  });
+});
+
+describe('runScripted', () => {
+  const request = {
+    design: readJson('schemas', 'examples', 'design.reference.json') as never,
+    ruleset,
+    track,
+    seed: 1,
+    duration_s: 12.5,
+    inputs: [{ t_s: 0, throttle: 1, brake: 0, steer: 0 }],
+  };
+
+  it('calls the run_scripted export and unwraps its envelope', () => {
+    const sim = loadWasmSim({ pkgDir: fakePkg });
+    const out = sim.runScripted(request);
+    expect(out.final_state.t_s).toBe(12.5);
+    expect(out.replay_hash).toMatch(/^[0-9a-f]{64}$/);
+    expect(out.distance_m).toBe(4);
+  });
+
+  it('reports not_implemented when the simulator build lacks run_scripted', () => {
+    const unused = (): string => {
+      throw new Error('not called');
+    };
+    const older: SimWasmExports = {
+      sim_version: () => '0.0.1',
+      validate_design: unused,
+      track_geometry: unused,
+      generate_track: unused,
+      theoretical_lap: unused,
+      run_time_trial: unused,
+      run_race: unused,
+    };
+    expect(codeOf(() => wrapSimExports(older).runScripted(request))).toBe('not_implemented');
   });
 });
 

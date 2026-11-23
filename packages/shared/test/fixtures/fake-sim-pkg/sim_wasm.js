@@ -41,3 +41,13 @@ exports.theoretical_lap = (requestJson) => ok({ lap_time_s: JSON.parse(requestJs
 exports.run_time_trial = () => fail('invalid_design', 'fake: design rejected');
 
 exports.run_race = () => 'this is not json';
+
+exports.run_scripted = (requestJson) => {
+  const req = JSON.parse(requestJson);
+  return ok({
+    replay_hash: 'f'.repeat(64),
+    final_state: { t_s: req.duration_s, x: 1, y: 2, heading_rad: 0, speed_ms: 3, yaw_rate_rads: 0 },
+    max_speed_ms: 3,
+    distance_m: 4,
+  });
+};

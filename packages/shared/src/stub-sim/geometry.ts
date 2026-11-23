@@ -120,8 +120,11 @@ export function buildGeometry(track: Track): Geometry {
   const points = track.control_points.map((p) => [p[0] ?? 0, p[1] ?? 0] as [number, number]);
   checkControlPoints(points);
   const segments = buildSegments(points);
-  const length = segments.reduce((sum, s) => sum + s.length, 0);
-  const n = Math.max(8, Math.round(length / TARGET_DS_M));
+  const splineLength = segments.reduce((sum, s) => sum + s.length, 0);
+  const n = Math.max(8, Math.round(splineLength / TARGET_DS_M));
+  // length_m is published to the millimetre and must equal ds_m * n exactly, so
+  // sample on that rounded length (the last gap absorbs under half a millimetre).
+  const length = round(splineLength, 3);
   const ds = length / n;
 
   const x = new Float64Array(n);
@@ -254,7 +257,8 @@ function detectCorners(kappaRaw: Float64Array, ds: number, length: number): Trac
       angle_deg: round(angleDeg, 1),
     });
   }
-  corners.sort((a, b) => a.start_m - b.start_m);
+  // Driving order by apex; a corner spanning the start line keeps start_m > end_m.
+  corners.sort((a, b) => a.apex_m - b.apex_m);
   corners.forEach((c, i) => (c.id = i + 1));
   return corners;
 }
@@ -293,9 +297,9 @@ export function geometryToJson(track: Track, geo: Geometry): TrackGeometry {
     track_id: track.id,
     name: track.name,
     kind: track.kind,
-    length_m: round(geo.length, 3),
+    length_m: geo.length,
     width_m: track.width_m,
-    ds_m: round(geo.ds, 6),
+    ds_m: geo.ds,
     centerline,
     left_edge: left,
     right_edge: right,

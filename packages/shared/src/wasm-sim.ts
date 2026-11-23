@@ -15,6 +15,8 @@ import { fileURLToPath } from 'node:url';
 import type {
   RaceRequest,
   RaceResponse,
+  ScriptedRequest,
+  ScriptedResponse,
   SimEngine,
   TheoreticalLapRequest,
   TheoreticalLapResponse,
@@ -36,6 +38,8 @@ export interface SimWasmExports {
   theoretical_lap(requestJson: string): string;
   run_time_trial(requestJson: string): string;
   run_race(requestJson: string): string;
+  /** Test and debugging export. Optional so older simulator builds still load. */
+  run_scripted?: (requestJson: string) => string;
 }
 
 export interface LoadWasmSimOptions {
@@ -168,6 +172,16 @@ export function wrapSimExports(mod: SimWasmExports): SimEngine {
     runTimeTrial: (req: TimeTrialRequest) =>
       call<TimeTrialResponse>('run_time_trial', () => mod.run_time_trial(json(req))),
     runRace: (req: RaceRequest) => call<RaceResponse>('run_race', () => mod.run_race(json(req))),
+    runScripted: (req: ScriptedRequest) => {
+      const runScripted = mod.run_scripted;
+      if (typeof runScripted !== 'function') {
+        throw new SimError(
+          'not_implemented',
+          'This simulator build has no run_scripted export. Rebuild it with scripts/build-wasm.sh.',
+        );
+      }
+      return call<ScriptedResponse>('run_scripted', () => runScripted(json(req)));
+    },
   };
 }
 

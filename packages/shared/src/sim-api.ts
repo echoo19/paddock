@@ -50,6 +50,51 @@ export interface RaceRequest {
   record_replay?: boolean;
 }
 
+/** Test and debugging export: one car, no driver, inputs played from a script. Never exposed to agents. */
+export interface ScriptedRequest {
+  design: Design;
+  ruleset: Ruleset;
+  /** the car starts on the start line, on the centerline, facing along it */
+  track: Track;
+  /** u32 */
+  seed: number;
+  /** 0 < duration_s <= 600 */
+  duration_s: number;
+  /** default 0 */
+  initial_speed_ms?: number;
+  /** sorted by t_s; each holds until the next one. Before the first, all inputs are 0 */
+  inputs: ScriptedInput[];
+  /** default true */
+  record_replay?: boolean;
+}
+
+export interface ScriptedInput {
+  t_s: number;
+  /** 0..1 */
+  throttle: number;
+  /** 0..1 */
+  brake: number;
+  /** -1..1, fraction of full lock, positive steers right (clockwise) */
+  steer: number;
+}
+
+export interface ScriptedResponse {
+  replay_hash: string;
+  /** kind "time_trial" */
+  replay?: Replay;
+  final_state: {
+    t_s: number;
+    x: number;
+    y: number;
+    heading_rad: number;
+    speed_ms: number;
+    yaw_rate_rads: number;
+  };
+  max_speed_ms: number;
+  /** path length driven */
+  distance_m: number;
+}
+
 export interface RaceCar {
   /** unique within the race */
   car_id: string;
@@ -119,4 +164,6 @@ export interface SimEngine {
   theoreticalLap(req: TheoreticalLapRequest): TheoreticalLapResponse;
   runTimeTrial(req: TimeTrialRequest): TimeTrialResponse;
   runRace(req: RaceRequest): RaceResponse;
+  /** Driverless scripted run for physics tests. The stub throws `not_implemented`. */
+  runScripted(req: ScriptedRequest): ScriptedResponse;
 }
