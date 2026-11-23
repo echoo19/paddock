@@ -1,0 +1,21 @@
+[package]
+name = "sim-wasm"
+description = "wasm-bindgen wrapper that exposes the Paddock simulator API (schemas/SIM_API.md)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+sim-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+serde_path_to_error.workspace = true
+wasm-bindgen.workspace = true
+
+[dev-dependencies]
+sim-gates = { path = "../../tests/sim-gates" }
