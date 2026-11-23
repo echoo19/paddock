@@ -38,7 +38,25 @@ export const FLAG = {
   sliding: 1 << 5,
   finished: 1 << 6,
   retired: 1 << 7,
+  /** Bits 8-11: this tire is leaving a mark. */
+  markFL: 1 << 8,
+  markFR: 1 << 9,
+  markRL: 1 << 10,
+  markRR: 1 << 11,
 } as const;
+
+/** All four tire-mark bits. */
+export const TIRE_MARKS = FLAG.markFL | FLAG.markFR | FLAG.markRL | FLAG.markRR;
+
+/** Flags that are sticky across the sample interval: set if the condition held at any step since the previous frame. */
+export const STICKY_FLAGS =
+  FLAG.lockup |
+  FLAG.wheelspin |
+  FLAG.offTrack |
+  FLAG.contact |
+  FLAG.slipstream |
+  FLAG.sliding |
+  TIRE_MARKS;
 
 /** Reads one channel of one frame for one car. */
 export function frameValue(

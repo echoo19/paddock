@@ -46,6 +46,9 @@ export {
   REPLAY_CHANNELS,
   CH,
   FLAG,
+  TIRE_MARKS,
+  STICKY_FLAGS,
   frameValue,
   type ReplayChannel,
 } from './replay-format.js';
+export { progressCm, interpolateCar, gapSeconds, type CarSample, type Gap } from './playback.js';
