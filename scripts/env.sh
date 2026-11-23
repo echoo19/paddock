@@ -27,7 +27,11 @@ if [ -d "$PADDOCK_TOOLCHAIN/node/node_modules/.bin" ]; then
   export PATH="$PADDOCK_TOOLCHAIN/node/node_modules/.bin:$PATH"
 fi
 if [ -d "$PADDOCK_TOOLCHAIN" ]; then
+  # pnpm 12 reads PNPM_CONFIG_*; older versions read npm_config_*.
   export npm_config_store_dir="$PADDOCK_TOOLCHAIN/pnpm-store"
+  export PNPM_CONFIG_STORE_DIR="$PADDOCK_TOOLCHAIN/pnpm-store"
+  export PNPM_CONFIG_CACHE_DIR="$PADDOCK_TOOLCHAIN/pnpm-cache"
+  export PNPM_CONFIG_UPDATE_NOTIFIER=false
   export npm_config_cache="$PADDOCK_TOOLCHAIN/npm-cache"
   export PLAYWRIGHT_BROWSERS_PATH="$PADDOCK_TOOLCHAIN/ms-playwright"
   export COREPACK_ENABLE_STRICT=0

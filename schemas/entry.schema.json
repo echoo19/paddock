@@ -57,7 +57,7 @@
           "design": { "description": "Design passed to validate_design, run_test, or submit_entry.", "$ref": "design.schema.json" },
           "track_id": { "type": "string" },
           "laps": { "type": "integer", "minimum": 1 },
-          "seed": { "type": "integer", "minimum": 0 },
+          "seed": { "type": "integer", "minimum": 0, "maximum": 4294967295 },
           "test_run_id": { "type": "string" },
           "result": {
             "description": "Headline result of a test run.",

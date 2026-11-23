@@ -20,6 +20,7 @@
       "description": "car_ids in starting order, pole first.",
       "type": "array",
       "minItems": 1,
+      "uniqueItems": true,
       "items": { "type": "string" }
     },
     "classification": {

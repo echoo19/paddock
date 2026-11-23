@@ -275,7 +275,7 @@ export interface Replay {
   dt_s: number;
   frame_count: number;
   /**
-   * Order of the integer channels in each frame. Fixed for format paddock-replay-1. x_cm, y_cm: position of the car center in centimeters. heading_mrad: heading in milliradians, 0 is +x, positive clockwise on screen. speed_cms: speed in cm/s. steer_mrad: front wheel steer angle. throttle_pct, brake_pct: 0-100. gear: 1-based. lap: laps completed (0 before the first crossing counts as lap 1 in progress). s_cm: distance along the centerline from the start line. wear_permille: mean tire wear, 0-1000. flags: bit 0 lockup, 1 wheelspin, 2 off track, 3 contact, 4 in slipstream, 5 sliding, 6 finished, 7 retired.
+   * Order of the integer channels in each frame. Fixed for format paddock-replay-1. x_cm, y_cm: position of the car center in centimeters. heading_mrad: heading in milliradians, 0 is +x, positive clockwise on screen, wrapped to (-3142, 3142]. speed_cms: speed in cm/s. steer_mrad: front wheel steer angle. throttle_pct, brake_pct: 0-100. gear: 1-based. lap: full laps completed, counted from the car's first crossing of the start line; -1 for a grid car that has not reached the line yet, 0 during lap 1. s_cm: distance along the centerline from the start line, in [0, length). Race progress in cm is lap * length + s_cm, which never decreases for a car driving forward. wear_permille: mean tire wear, 0-1000. flags: bit 0 lockup, 1 wheelspin, 2 off track, 3 contact, 4 in slipstream, 5 sliding, 6 finished, 7 retired.
    *
    * @minItems 12
    * @maxItems 12
@@ -328,7 +328,7 @@ export interface Replay {
       | 'finish'
       | 'retire';
     /**
-     * Car index.
+     * Car index. The single race-wide start event uses car 0.
      */
     car: number;
     /**
@@ -336,7 +336,7 @@ export interface Replay {
      */
     other_car?: number;
     /**
-     * Lap just completed for lap, sector, fastest_lap, finish.
+     * 1-based lap number. The lap just completed for lap, fastest_lap, and finish. The lap in progress for sector.
      */
     lap?: number;
     /**
@@ -369,7 +369,7 @@ export interface TrackGeometry {
   length_m: number;
   width_m: number;
   /**
-   * Spacing between samples along the centerline.
+   * Spacing between samples along the centerline. length_m is exactly ds_m times the number of samples.
    */
   ds_m: number;
   centerline: Polyline;
@@ -386,6 +386,9 @@ export interface TrackGeometry {
    * @maxItems 3
    */
   sector_starts_m: [number, number, number];
+  /**
+   * Corners in driving order by apex. A corner that spans the start line has start_m greater than end_m.
+   */
   corners: {
     /**
      * 1-based, in driving order.

@@ -15,6 +15,9 @@ Built with wasm-bindgen for the `nodejs` target. Every function takes and return
 | `theoretical_lap(request_json)` | `TheoreticalLapRequest` | `{ "lap_time_s": number }` |
 | `run_time_trial(request_json)` | `TimeTrialRequest` | `{ "telemetry": Telemetry, "replay"?: Replay }` |
 | `run_race(request_json)` | `RaceRequest` | `{ "result": RaceResult, "replay"?: Replay }` |
+| `run_scripted(request_json)` | `ScriptedRequest` | `ScriptedResponse` |
+
+`run_scripted` is a test and debugging export: one car, no driver, inputs played from a script. It is never exposed to agents. Gate tests and the exploit hunter use it to check physics and determinism through the canonical WASM build.
 
 ### Envelope
 
@@ -25,7 +28,7 @@ Every JSON-returning export returns one of:
 { "ok": false, "error": { "code": "invalid_request", "message": "..." } }
 ```
 
-Error codes: `invalid_request` (malformed JSON or a missing field), `invalid_design` (the design fails validation; the message is the first validation error), `invalid_track`, `invalid_ruleset`, `not_implemented`, `internal`. Exports never throw and never panic across the boundary.
+Error codes: `invalid_request` (any argument that fails to parse into its type, including a ruleset or track nested in a request; the message names the argument and the field path), `invalid_design` (the design fails validation; the message is the first validation error), `invalid_track` and `invalid_ruleset` (the document parses but is wrong in meaning, such as a self-intersecting track), `not_implemented`, `internal`. Exports never throw and never panic across the boundary.
 
 `validate_design` is the exception to `invalid_design`: an invalid design is a successful call that returns a `ValidationResult` with `valid: false`. It accepts any JSON value as the design and reports structural problems as errors with a JSON pointer in `field`.
 
@@ -59,6 +62,32 @@ interface RaceRequest {
   record_replay?: boolean; // default true
 }
 
+interface ScriptedRequest {
+  design: Design;
+  ruleset: Ruleset;
+  track: Track;              // the car starts on the start line, on the centerline, facing along it
+  seed: number;              // u32
+  duration_s: number;        // 0 < duration_s <= 600
+  initial_speed_ms?: number; // default 0
+  inputs: ScriptedInput[];   // sorted by t_s; each holds until the next one. Before the first, all inputs are 0
+  record_replay?: boolean;   // default true
+}
+
+interface ScriptedInput {
+  t_s: number;
+  throttle: number;          // 0..1
+  brake: number;             // 0..1
+  steer: number;             // -1..1, fraction of full lock, positive steers right (clockwise)
+}
+
+interface ScriptedResponse {
+  replay_hash: string;
+  replay?: Replay;           // kind "time_trial"
+  final_state: { t_s: number; x: number; y: number; heading_rad: number; speed_ms: number; yaw_rate_rads: number };
+  max_speed_ms: number;
+  distance_m: number;        // path length driven
+}
+
 interface RaceCar {
   car_id: string;          // unique within the race
   name: string;
@@ -79,7 +108,9 @@ interface RaceCar {
 - **DNF.** A car that makes no forward progress for 20 simulated seconds, or exceeds a time limit of 300 simulated seconds per lap requested, is stopped and marked `dnf`. The call still succeeds.
 - **Lap timing.** Line crossings are interpolated inside the timestep, so times do not snap to the step size.
 - **Hashes.** `replay_hash` and `result_hash` are SHA-256, lowercase hex, computed inside the simulator. `replay_hash` is computed whether or not the replay is returned.
-- **Seeds.** Integers 0 to 4294967295.
+- **Seeds.** Integers 0 to 4294967295. `generate_track` rejects anything else with `invalid_request`.
+- **Lap channel.** In a replay, `lap` counts full laps completed since the car first crossed the start line. A grid car that has not reached the line yet has `lap` -1. Time-trial and scripted cars start on the line with `lap` 0. Race lap 1 is timed from the start signal to the first full-lap crossing, so it includes the run from the grid slot.
+- **Scripted runs** have no laps target. Their replay reports `laps: 1`.
 - **Corners.** `TrackGeometry.corners` ids are 1-based in driving order and are the ids used in `Telemetry.corners`.
 
 ## TypeScript side
@@ -88,6 +119,6 @@ interface RaceCar {
 
 - generated types for every schema
 - `validate.<name>(value)` validators compiled from the schemas
-- `SimEngine`, the typed interface over the exports above (camelCase methods, parsed objects, throws `SimError` with the envelope's code)
+- `SimEngine`, the typed interface over the exports above (camelCase methods including `runScripted`, parsed objects, throws `SimError` with the envelope's code)
 - `loadWasmSim()`, which loads `crates/sim-wasm/pkg`
 - `createStubSim()`, a deterministic fake that follows this contract with toy kinematics, used by the server and web tracks until the real simulator lands, and for fast unit tests afterwards

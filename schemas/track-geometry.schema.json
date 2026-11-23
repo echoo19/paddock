@@ -15,7 +15,7 @@
     "kind": { "type": "string", "enum": ["tight", "fast", "mixed", "generated"] },
     "length_m": { "type": "number", "exclusiveMinimum": 0 },
     "width_m": { "type": "number", "exclusiveMinimum": 0 },
-    "ds_m": { "description": "Spacing between samples along the centerline.", "type": "number", "exclusiveMinimum": 0 },
+    "ds_m": { "description": "Spacing between samples along the centerline. length_m is exactly ds_m times the number of samples.", "type": "number", "exclusiveMinimum": 0 },
     "centerline": { "$ref": "#/$defs/polyline" },
     "left_edge": { "$ref": "#/$defs/polyline" },
     "right_edge": { "$ref": "#/$defs/polyline" },
@@ -30,6 +30,7 @@
       "items": { "type": "number", "minimum": 0 }
     },
     "corners": {
+      "description": "Corners in driving order by apex. A corner that spans the start line has start_m greater than end_m.",
       "type": "array",
       "items": {
         "type": "object",

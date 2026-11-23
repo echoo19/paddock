@@ -254,7 +254,7 @@ export const entrySchema: JsonSchemaDocument = {
           },
           track_id: { type: 'string' },
           laps: { type: 'integer', minimum: 1 },
-          seed: { type: 'integer', minimum: 0 },
+          seed: { type: 'integer', minimum: 0, maximum: 4294967295 },
           test_run_id: { type: 'string' },
           result: {
             description: 'Headline result of a test run.',
@@ -312,6 +312,7 @@ export const raceResultSchema: JsonSchemaDocument = {
       description: 'car_ids in starting order, pole first.',
       type: 'array',
       minItems: 1,
+      uniqueItems: true,
       items: { type: 'string' },
     },
     classification: {
@@ -413,7 +414,7 @@ export const replaySchema: JsonSchemaDocument = {
     frame_count: { type: 'integer', minimum: 0 },
     channels: {
       description:
-        'Order of the integer channels in each frame. Fixed for format paddock-replay-1. x_cm, y_cm: position of the car center in centimeters. heading_mrad: heading in milliradians, 0 is +x, positive clockwise on screen. speed_cms: speed in cm/s. steer_mrad: front wheel steer angle. throttle_pct, brake_pct: 0-100. gear: 1-based. lap: laps completed (0 before the first crossing counts as lap 1 in progress). s_cm: distance along the centerline from the start line. wear_permille: mean tire wear, 0-1000. flags: bit 0 lockup, 1 wheelspin, 2 off track, 3 contact, 4 in slipstream, 5 sliding, 6 finished, 7 retired.',
+        "Order of the integer channels in each frame. Fixed for format paddock-replay-1. x_cm, y_cm: position of the car center in centimeters. heading_mrad: heading in milliradians, 0 is +x, positive clockwise on screen, wrapped to (-3142, 3142]. speed_cms: speed in cm/s. steer_mrad: front wheel steer angle. throttle_pct, brake_pct: 0-100. gear: 1-based. lap: full laps completed, counted from the car's first crossing of the start line; -1 for a grid car that has not reached the line yet, 0 during lap 1. s_cm: distance along the centerline from the start line, in [0, length). Race progress in cm is lap * length + s_cm, which never decreases for a car driving forward. wear_permille: mean tire wear, 0-1000. flags: bit 0 lockup, 1 wheelspin, 2 off track, 3 contact, 4 in slipstream, 5 sliding, 6 finished, 7 retired.",
       type: 'array',
       prefixItems: [
         { const: 'x_cm' },
@@ -480,16 +481,21 @@ export const replaySchema: JsonSchemaDocument = {
               'retire',
             ],
           },
-          car: { description: 'Car index.', type: 'integer', minimum: 0 },
+          car: {
+            description: 'Car index. The single race-wide start event uses car 0.',
+            type: 'integer',
+            minimum: 0,
+          },
           other_car: {
             description: 'Second car index for contact and overtake.',
             type: 'integer',
             minimum: 0,
           },
           lap: {
-            description: 'Lap just completed for lap, sector, fastest_lap, finish.',
+            description:
+              '1-based lap number. The lap just completed for lap, fastest_lap, and finish. The lap in progress for sector.',
             type: 'integer',
-            minimum: 0,
+            minimum: 1,
           },
           sector: {
             description: '1-3, for sector events.',
@@ -1128,7 +1134,8 @@ export const trackGeometrySchema: JsonSchemaDocument = {
     length_m: { type: 'number', exclusiveMinimum: 0 },
     width_m: { type: 'number', exclusiveMinimum: 0 },
     ds_m: {
-      description: 'Spacing between samples along the centerline.',
+      description:
+        'Spacing between samples along the centerline. length_m is exactly ds_m times the number of samples.',
       type: 'number',
       exclusiveMinimum: 0,
     },
@@ -1150,6 +1157,8 @@ export const trackGeometrySchema: JsonSchemaDocument = {
       items: { type: 'number', minimum: 0 },
     },
     corners: {
+      description:
+        'Corners in driving order by apex. A corner that spans the start line has start_m greater than end_m.',
       type: 'array',
       items: {
         type: 'object',
