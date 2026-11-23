@@ -8,5 +8,8 @@ export default defineConfig({
   ssr: { resolve: { conditions } },
   test: {
     include: ['test/**/*.test.ts'],
+    // Standings run real time trials on every protocol track; under a parallel
+    // ./check.sh these take longer than vitest's 5 s default.
+    testTimeout: 60_000,
   },
 });
