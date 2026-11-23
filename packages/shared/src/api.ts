@@ -394,7 +394,10 @@ export interface VerifyResult {
   match: boolean;
   stored_hash: string;
   recomputed_hash: string;
+  /** The simulator that re-ran it. */
   sim_version: string;
+  /** The simulator that ran it originally. */
+  stored_sim_version: string;
 }
 
 export interface TrackTime {

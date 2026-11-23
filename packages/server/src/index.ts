@@ -1,25 +1,26 @@
 /**
- * @paddock/server: the only place results are computed. Skeleton for now: it
- * picks the simulator backend. HTTP, WebSocket, MCP, and storage come later.
+ * @paddock/server: the only place results are computed. Sessions and agent
+ * tools, garage storage, races, gauntlet, ratings, standings, and the HTTP,
+ * WebSocket, and MCP front ends.
  */
-import type { SimEngine } from '@paddock/shared';
-import { createStubSim } from '@paddock/shared/stub-sim';
-import { loadWasmSim } from '@paddock/shared/wasm-sim';
-
-export type SimBackend = 'wasm' | 'stub';
-
-export const SIM_BACKEND_ENV = 'PADDOCK_SIM';
-
-/** Reads PADDOCK_SIM (`wasm` or `stub`). Defaults to the real WASM simulator. */
-export function simBackendFromEnv(
-  env: Record<string, string | undefined> = process.env,
-): SimBackend {
-  const value = env[SIM_BACKEND_ENV];
-  if (value === undefined || value === '') return 'wasm';
-  if (value === 'wasm' || value === 'stub') return value;
-  throw new Error(`${SIM_BACKEND_ENV} must be "wasm" or "stub", got "${value}"`);
-}
-
-export function createSim(backend: SimBackend): SimEngine {
-  return backend === 'stub' ? createStubSim() : loadWasmSim();
-}
+export { simBackendFromEnv, createSim, resolveSim, SIM_BACKEND_ENV } from './sim.js';
+export type { SimBackend, ResolvedSim } from './sim.js';
+export { resolvePaths, repoRoot, DEFAULT_PORT, DEFAULT_HOST } from './config.js';
+export type { PathsConfig, PathOverrides } from './config.js';
+export { Paddock, PADDOCK_VERSION, scoredTime } from './paddock.js';
+export type { PaddockOptions, TimeTrialOutcome } from './paddock.js';
+export { callTool, callToolTyped } from './tools.js';
+export type { ToolOutcome } from './tools.js';
+export { ToolFailure, toToolError } from './errors.js';
+export { computeRatings, DEFAULT_RATING_PARAMS } from './ratings.js';
+export type { RatedRace, RatingParams, EntryRating } from './ratings.js';
+export { gauntletSchedule, seededGrid, DEFAULT_GAUNTLET_PARAMS } from './gauntlet.js';
+export type { GauntletParams, ScheduledRace } from './gauntlet.js';
+export { listSessions, getSessionDetail, getTestRunDetail, getTestRunReplay } from './sessions.js';
+export { EventBus } from './events.js';
+export { TrackCatalog } from './tracks.js';
+export type { LoadedTrack, Logger } from './tracks.js';
+export { startServer } from './http.js';
+export type { RunningServer, StartServerOptions } from './http.js';
+export { createMcpServer, runStdioMcp, httpToolCaller, inProcessToolCaller } from './mcp.js';
+export type { ToolCaller } from './mcp.js';
