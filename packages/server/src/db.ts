@@ -17,18 +17,24 @@ let DatabaseSyncCtor: typeof DatabaseSyncType | undefined;
  */
 function loadSqlite(): typeof DatabaseSyncType {
   if (DatabaseSyncCtor) return DatabaseSyncCtor;
-  const original = process.emitWarning.bind(process);
-  process.emitWarning = ((warning: string | Error, ...rest: unknown[]) => {
+  const saved = Object.getOwnPropertyDescriptor(process, 'emitWarning');
+  const forward = process.emitWarning.bind(process) as (w: string | Error, ...r: unknown[]) => void;
+  const filtered = (warning: string | Error, ...rest: unknown[]): void => {
     const text = typeof warning === 'string' ? warning : warning.message;
     if (/SQLite is an experimental feature/.test(text)) return;
-    (original as (w: string | Error, ...r: unknown[]) => void)(warning, ...rest);
-  }) as typeof process.emitWarning;
+    forward(warning, ...rest);
+  };
+  Object.defineProperty(process, 'emitWarning', {
+    value: filtered,
+    configurable: true,
+    writable: true,
+  });
   try {
     const require = createRequire(import.meta.url);
     DatabaseSyncCtor = (require('node:sqlite') as { DatabaseSync: typeof DatabaseSyncType })
       .DatabaseSync;
   } finally {
-    process.emitWarning = original;
+    if (saved) Object.defineProperty(process, 'emitWarning', saved);
   }
   return DatabaseSyncCtor;
 }

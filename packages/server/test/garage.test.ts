@@ -30,8 +30,11 @@ function fresh(label: string, overrides: Parameters<typeof openPaddock>[1] = {})
 }
 
 function submitAgentEntry(p: Paddock, name = 'Agent Car'): Entry {
-  const sid = ok(p, 'begin_session', { model: 'mock', harness: 'script', mode: 'free_play' })
-    .session_id;
+  const sid = ok(p, 'begin_session', {
+    model: 'mock',
+    harness: 'script',
+    mode: 'free_play',
+  }).session_id;
   const design = {
     ...referenceDesign,
     powertrain: { ...referenceDesign.powertrain, engine_tier: 4 },
@@ -198,7 +201,12 @@ describe('races', () => {
     const p = fresh('races');
     const entry = submitAgentEntry(p);
     const detail = p.startRace(
-      { entry_ids: [entry.id, 'baseline-reference', 'baseline-random'], track_id: 'bravo-oval', laps: 2, seed: 99 },
+      {
+        entry_ids: [entry.id, 'baseline-reference', 'baseline-random'],
+        track_id: 'bravo-oval',
+        laps: 2,
+        seed: 99,
+      },
       { source: 'manual', heldOutVisible: true },
     );
     const request: RaceRequest = p.getRaceRequest(detail.race.id);
@@ -213,9 +221,9 @@ describe('races', () => {
     expect(request).not.toHaveProperty('record_replay');
 
     p.removeEntry(entry.id);
-    expect(p.getRace(detail.race.id).race.cars.find((c) => c.entry_id === entry.id)?.in_garage).toBe(
-      false,
-    );
+    expect(
+      p.getRace(detail.race.id).race.cars.find((c) => c.entry_id === entry.id)?.in_garage,
+    ).toBe(false);
     const v = p.verifyRace(detail.race.id);
     expect(v).toMatchObject({ match: true, stored_hash: detail.result.result_hash });
   });
@@ -243,16 +251,36 @@ describe('races', () => {
     const p = fresh('race-args');
     const run = (args: Record<string, unknown>) => () =>
       p.startRace(args, { source: 'manual', heldOutVisible: true });
-    expectFailure(run({ entry_ids: ['baseline-random'], track_id: 'alpha-ring' }), 'invalid_arguments');
-    expectFailure(run({ entry_ids: ['baseline-random', 'baseline-random'], track_id: 'alpha-ring' }), 'invalid_arguments');
-    expectFailure(run({ entry_ids: ['baseline-random', 'nobody'], track_id: 'alpha-ring' }), 'not_found');
-    expectFailure(run({ entry_ids: ['baseline-random', 'baseline-reference'], track_id: 'x' }), 'unknown_track');
     expectFailure(
-      run({ entry_ids: ['baseline-random', 'baseline-reference'], track_id: 'alpha-ring', laps: 0 }),
+      run({ entry_ids: ['baseline-random'], track_id: 'alpha-ring' }),
       'invalid_arguments',
     );
     expectFailure(
-      run({ entry_ids: ['baseline-random', 'baseline-reference'], track_id: 'alpha-ring', seed: -1 }),
+      run({ entry_ids: ['baseline-random', 'baseline-random'], track_id: 'alpha-ring' }),
+      'invalid_arguments',
+    );
+    expectFailure(
+      run({ entry_ids: ['baseline-random', 'nobody'], track_id: 'alpha-ring' }),
+      'not_found',
+    );
+    expectFailure(
+      run({ entry_ids: ['baseline-random', 'baseline-reference'], track_id: 'x' }),
+      'unknown_track',
+    );
+    expectFailure(
+      run({
+        entry_ids: ['baseline-random', 'baseline-reference'],
+        track_id: 'alpha-ring',
+        laps: 0,
+      }),
+      'invalid_arguments',
+    );
+    expectFailure(
+      run({
+        entry_ids: ['baseline-random', 'baseline-reference'],
+        track_id: 'alpha-ring',
+        seed: -1,
+      }),
       'invalid_arguments',
     );
   });
@@ -276,7 +304,9 @@ describe('gauntlet schedule', () => {
     }
     expect(new Set(a.map((r) => r.seed)).size).toBe(6);
     expect(gauntletSchedule('c3', ids.slice(0, 9), ['t1', 't2'], params)).not.toEqual(a);
-    expect(gauntletSchedule('c3', ids, ['t1', 't2'], { ...params, schedule_version: 2 })).not.toEqual(a);
+    expect(
+      gauntletSchedule('c3', ids, ['t1', 't2'], { ...params, schedule_version: 2 }),
+    ).not.toEqual(a);
   });
 
   it('uses the whole garage when it is smaller than the field', () => {

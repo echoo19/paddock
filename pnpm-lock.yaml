@@ -225,13 +225,22 @@ importers:
 
   packages/cli:
     dependencies:
+      '@paddock/server':
+        specifier: workspace:*
+        version: link:../server
       '@paddock/shared':
         specifier: workspace:*
         version: link:../shared
     devDependencies:
+      '@modelcontextprotocol/sdk':
+        specifier: 1.32.2
+        version: 1.32.2(zod@4.6.7)
       '@types/node':
         specifier: ^22.20.5
         version: 22.20.5
+      tsx:
+        specifier: 4.23.15
+        version: 4.23.15
       typescript:
         specifier: ~6.0.3
         version: 6.0.3
