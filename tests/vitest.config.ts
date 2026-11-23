@@ -8,8 +8,8 @@ export default defineConfig({
   ssr: { resolve: { conditions } },
   test: {
     include: ['gates/**/*.test.ts', 'golden/**/*.test.ts', 'exploits/**/*.test.ts'],
-    // Gate, golden, and exploit tests are added phase by phase; an empty suite is not a failure.
-    passWithNoTests: true,
+    // Gate tests exist from Phase 0 on, so an empty run means the include globs broke.
+    passWithNoTests: false,
     testTimeout: 120_000,
   },
 });
