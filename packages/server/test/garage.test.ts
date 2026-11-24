@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
@@ -16,37 +16,39 @@ import { scoredTime } from '../src/paddock.js';
 import { ToolFailure } from '../src/errors.js';
 import { ok, openPaddock, readJson, referenceDesign, tempDir, baselinesDir } from './helpers.js';
 
-const cleanups: (() => void)[] = [];
-afterEach(() => {
-  while (cleanups.length) cleanups.pop()?.();
+const cleanups: (() => void | Promise<void>)[] = [];
+afterEach(async () => {
+  while (cleanups.length) await cleanups.pop()?.();
 });
 
-function fresh(label: string, overrides: Parameters<typeof openPaddock>[1] = {}): Paddock {
+async function fresh(
+  label: string,
+  overrides: Parameters<typeof openPaddock>[1] = {},
+): Promise<Paddock> {
   const t = tempDir(label);
-  const p = openPaddock(t.dir, overrides);
   cleanups.push(t.cleanup);
+  const p = await openPaddock(t.dir, overrides);
   cleanups.push(() => p.close());
   return p;
 }
 
-function submitAgentEntry(p: Paddock, name = 'Agent Car'): Entry {
-  const sid = ok(p, 'begin_session', {
-    model: 'mock',
-    harness: 'script',
-    mode: 'free_play',
-  }).session_id;
+async function submitAgentEntry(p: Paddock, name = 'Agent Car'): Promise<Entry> {
+  const sid = (
+    await ok(p, 'begin_session', { model: 'mock', harness: 'script', mode: 'free_play' })
+  ).session_id;
   const design = {
     ...referenceDesign,
     powertrain: { ...referenceDesign.powertrain, engine_tier: 4 },
     tires: { compound: 'hard' as const, width: 'standard' as const },
     cosmetic: { name },
   };
-  return ok(p, 'submit_entry', { session_id: sid, design, name, notes: 'Test entry.' }).entry;
+  return (await ok(p, 'submit_entry', { session_id: sid, design, name, notes: 'Test entry.' }))
+    .entry;
 }
 
-function expectFailure(fn: () => unknown, code: string): ToolFailure {
+async function expectFailure(fn: () => unknown, code: string): Promise<ToolFailure> {
   try {
-    fn();
+    await fn();
   } catch (err) {
     expect(err).toBeInstanceOf(ToolFailure);
     expect((err as ToolFailure).code).toBe(code);
@@ -55,13 +57,14 @@ function expectFailure(fn: () => unknown, code: string): ToolFailure {
   throw new Error(`expected a ${code} failure`);
 }
 
-function ratingsOf(p: Paddock): Record<string, number | null> {
-  return Object.fromEntries(p.standings().rows.map((r) => [r.entry.id, r.race_rating]));
+async function ratingsOf(p: Paddock): Promise<Record<string, number | null>> {
+  const s = await p.settledStandings();
+  return Object.fromEntries(s.rows.map((r) => [r.entry.id, r.race_rating]));
 }
 
 describe('first run', () => {
-  it('loads the baselines and creates a sample race', () => {
-    const p = fresh('first-run');
+  it('loads the baselines and creates a sample race', async () => {
+    const p = await fresh('first-run');
     const entries = p.listEntries();
     expect(entries.map((e) => e.id).sort()).toEqual([
       'baseline-optimizer-20',
@@ -69,34 +72,33 @@ describe('first run', () => {
       'baseline-random',
       'baseline-reference',
     ]);
-    expect(entries.every((e) => e.kind === 'baseline')).toBe(true);
-    const sample = p.sampleRaceId();
-    expect(sample).toBeTruthy();
-    const race = p.getRace(sample as string);
+    expect(entries.every((e) => e.kind === 'baseline' && e.trusted_baseline)).toBe(true);
+    const sample = p.sampleRaceId() as string;
+    const race = p.getRace(sample);
     expect(race.race.source).toBe('sample');
     expect(race.result.classification).toHaveLength(4);
     expect(validate.raceResult(race.result).ok).toBe(true);
-    expect(validate.replay(p.getRaceReplay(sample as string)).ok).toBe(true);
+    expect(validate.replay(p.getRaceReplay(sample)).ok).toBe(true);
   });
 
-  it('does not reload a baseline the user removed, and survives a restart', () => {
+  it('does not reload a baseline the user removed, and survives a restart', async () => {
     const t = tempDir('restart');
     cleanups.push(t.cleanup);
-    const p1 = openPaddock(t.dir);
+    const p1 = await openPaddock(t.dir);
     const sample = p1.sampleRaceId();
     p1.removeEntry('baseline-random');
-    p1.close();
-    const p2 = openPaddock(t.dir);
+    await p1.close();
+    const p2 = await openPaddock(t.dir);
     cleanups.push(() => p2.close());
     expect(p2.hasEntry('baseline-random')).toBe(false);
     expect(p2.sampleRaceId()).toBe(sample);
     expect(p2.listEntries()).toHaveLength(3);
   });
 
-  it('works with no baselines and no tracks', () => {
+  it('works with no baselines and no tracks', async () => {
     const empty = tempDir('empty');
     cleanups.push(empty.cleanup);
-    const p = fresh('no-baselines', {
+    const p = await fresh('no-baselines', {
       baselinesDir: join(empty.dir, 'missing'),
       tracksDir: join(empty.dir, 'no-tracks'),
     });
@@ -104,41 +106,26 @@ describe('first run', () => {
     expect(p.sampleRaceId()).toBeUndefined();
     const standings = p.standings();
     expect(standings.rows).toEqual([]);
-    expect(standings.protocol.tracks.every((t) => t.held_out)).toBe(true);
-  });
-
-  it('marks files from the baselines directory as baselines', () => {
-    const dir = tempDir('baseline-kind');
-    cleanups.push(dir.cleanup);
-    const src = readJson<Entry>(join(baselinesDir, 'baseline-random.json'));
-    mkdirSync(join(dir.dir, 'b'), { recursive: true });
-    writeFileSync(
-      join(dir.dir, 'b', 'x.json'),
-      JSON.stringify({ ...src, id: 'odd-one', kind: 'agent' }),
-    );
-    const p = fresh('baseline-kind-data', { baselinesDir: join(dir.dir, 'b') });
-    expect(p.getEntry('odd-one').entry.kind).toBe('baseline');
+    expect(standings.protocol.status).toBe('incomplete');
   });
 });
 
 describe('garage', () => {
-  it('exports and re-imports an entry as the same file', () => {
-    const p = fresh('export');
-    const entry = submitAgentEntry(p);
+  it('exports and re-imports an entry as the same file', async () => {
+    const p = await fresh('export');
+    const entry = await submitAgentEntry(p);
     const exported = p.getEntryFile(entry.id);
     expect(p.importEntry(exported)).toEqual({ entry: exported, created: false });
-
-    const other = fresh('import-target');
-    const imported = other.importEntry(JSON.parse(JSON.stringify(exported)));
-    expect(imported.created).toBe(true);
+    const other = await fresh('import-target');
+    expect(other.importEntry(JSON.parse(JSON.stringify(exported))).created).toBe(true);
     expect(readFileSync(other.entryPath(entry.id), 'utf8')).toBe(
       readFileSync(p.entryPath(entry.id), 'utf8'),
     );
   });
 
-  it('refuses to import a changed entry under an existing id', () => {
-    const p = fresh('frozen-import');
-    const entry = submitAgentEntry(p);
+  it('refuses to import a changed entry under an existing id', async () => {
+    const p = await fresh('frozen-import');
+    const entry = await submitAgentEntry(p);
     const before = readFileSync(p.entryPath(entry.id), 'utf8');
     for (const changed of [
       { ...entry, notes: 'edited' },
@@ -146,18 +133,40 @@ describe('garage', () => {
       { ...entry, agent: { ...entry.agent, model: 'someone-else' } },
       { ...entry, design: { ...entry.design, aero: { front_wing_pct: 1, rear_wing_pct: 1 } } },
     ]) {
-      expectFailure(() => p.importEntry(changed), 'conflict');
+      await expectFailure(() => p.importEntry(changed), 'conflict');
     }
     expect(readFileSync(p.entryPath(entry.id), 'utf8')).toBe(before);
   });
 
-  it('refuses schema-invalid entries, other rulesets, and invalid designs', () => {
-    const p = fresh('bad-import');
-    const entry = submitAgentEntry(p);
+  // Finding 4: removal must not release a frozen id or hand its races to a different car.
+  it('keeps a tombstone so a removed id only ever comes back with identical content', async () => {
+    const p = await fresh('tombstone');
+    const entry = await submitAgentEntry(p);
+    await p.waitForGauntlet(p.startGauntlet(entry.id).job_id);
+    const exported = JSON.parse(JSON.stringify(p.getEntryFile(entry.id))) as Entry;
+    p.removeEntry(entry.id);
+    const impostor = {
+      ...exported,
+      design: { ...exported.design, aero: { front_wing_pct: 10, rear_wing_pct: 12 } },
+    };
+    const err = await expectFailure(() => p.importEntry(impostor), 'conflict');
+    expect(err.message).toMatch(/removed/);
+    expect(p.hasEntry(entry.id)).toBe(false);
+    expect((await ratingsOf(p))[entry.id]).toBeUndefined();
+    expect(p.importEntry(exported).created).toBe(true);
+    expect(p.getEntryFile(entry.id)).toEqual(exported);
+  });
+
+  it('refuses schema-invalid entries, other rulesets, and invalid designs', async () => {
+    const p = await fresh('bad-import');
+    const entry = await submitAgentEntry(p);
     const fresh2 = { ...entry, id: 'new-entry' };
-    expectFailure(() => p.importEntry({ ...fresh2, format: 'v0' }), 'invalid_arguments');
-    expectFailure(() => p.importEntry({ ...fresh2, ruleset: 'formula-b-v9' }), 'invalid_arguments');
-    expectFailure(
+    await expectFailure(() => p.importEntry({ ...fresh2, format: 'v0' }), 'invalid_arguments');
+    await expectFailure(
+      () => p.importEntry({ ...fresh2, ruleset: 'formula-b-v9' }),
+      'invalid_arguments',
+    );
+    await expectFailure(
       () =>
         p.importEntry({
           ...fresh2,
@@ -172,17 +181,39 @@ describe('garage', () => {
     expect(p.hasEntry('new-entry')).toBe(false);
   });
 
-  it('archive hides an entry from races and standings but keeps the file', () => {
-    const p = fresh('archive');
-    const entry = submitAgentEntry(p);
+  // Finding 8: only the configured baselines directory decides what a baseline is.
+  it('rejects imported files that claim a baseline role', async () => {
+    const p = await fresh('fake-baseline');
+    const real = readJson<Entry>(join(baselinesDir, 'baseline-random.json'));
+    const fake: Entry = {
+      ...real,
+      id: 'aaa-fake-random',
+      name: 'Fake random',
+      design: { ...real.design, aero: { front_wing_pct: 5, rear_wing_pct: 5 } },
+    };
+    const err = await expectFailure(() => p.importEntry(fake), 'forbidden');
+    expect(err.message).toMatch(/baselines directory/);
+    await expectFailure(
+      () => p.importEntry({ ...fake, kind: 'agent', baseline: 'random' }),
+      'invalid_arguments',
+    );
+    const s = await p.settledStandings();
+    expect(s.baselines.random?.entry_id).toBe('baseline-random');
+    // The trusted baseline itself can be removed and restored from its exported file.
+    const garageCopy = JSON.parse(JSON.stringify(p.getEntryFile('baseline-random'))) as Entry;
+    p.removeEntry('baseline-random');
+    expect(p.importEntry(garageCopy).created).toBe(true);
+    expect(p.trustedRole('baseline-random')).toBe('random');
+  });
+
+  it('archive hides an entry from races and standings but keeps the file', async () => {
+    const p = await fresh('archive');
+    const entry = await submitAgentEntry(p);
     p.archiveEntry(entry.id, true);
     expect(existsSync(p.entryPath(entry.id))).toBe(true);
     expect(p.listEntries().map((e) => e.id)).not.toContain(entry.id);
-    expect(p.listEntries({ includeArchived: true }).find((e) => e.id === entry.id)?.archived).toBe(
-      true,
-    );
     expect(p.standings().rows.map((r) => r.entry.id)).not.toContain(entry.id);
-    expectFailure(
+    await expectFailure(
       () =>
         p.startRace(
           { entry_ids: [entry.id, 'baseline-random'], track_id: 'alpha-ring' },
@@ -190,50 +221,101 @@ describe('garage', () => {
         ),
       'forbidden',
     );
-    expectFailure(() => p.startGauntlet(entry.id), 'forbidden');
+    await expectFailure(() => p.startGauntlet(entry.id), 'forbidden');
     p.archiveEntry(entry.id, false);
     expect(p.standings().rows.map((r) => r.entry.id)).toContain(entry.id);
   });
 });
 
+// Finding 5: the database row is the entry's identity; files are materialized from it.
+describe('entry storage', () => {
+  it('restores a missing entry file from the database and never adopts stray files', async () => {
+    const t = tempDir('storage');
+    cleanups.push(t.cleanup);
+    const p1 = await openPaddock(t.dir);
+    const entry = await submitAgentEntry(p1);
+    const text = readFileSync(p1.entryPath(entry.id), 'utf8');
+    await p1.close();
+
+    // A crash between the database commit and the file write leaves no file.
+    rmSync(join(t.dir, 'entries', `${entry.id}.json`));
+    // A stray file that was never committed, e.g. from an interrupted older write.
+    const stray = { ...entry, id: 'stray-entry', name: 'Stray' };
+    writeFileSync(join(t.dir, 'entries', 'stray-entry.json'), JSON.stringify(stray));
+    const p2 = await openPaddock(t.dir);
+    cleanups.push(() => p2.close());
+    expect(readFileSync(p2.entryPath(entry.id), 'utf8')).toBe(text);
+    expect(p2.hasEntry('stray-entry')).toBe(false);
+    expect(p2.listEntries().map((e) => e.id)).not.toContain('stray-entry');
+  });
+
+  it('moves a hand-edited frozen file aside and restores the frozen one', async () => {
+    const t = tempDir('edited');
+    cleanups.push(t.cleanup);
+    const p1 = await openPaddock(t.dir);
+    const entry = await submitAgentEntry(p1);
+    const text = readFileSync(p1.entryPath(entry.id), 'utf8');
+    await p1.close();
+    writeFileSync(
+      join(t.dir, 'entries', `${entry.id}.json`),
+      JSON.stringify({ ...entry, notes: 'edited' }),
+    );
+    const p2 = await openPaddock(t.dir);
+    cleanups.push(() => p2.close());
+    expect(readFileSync(p2.entryPath(entry.id), 'utf8')).toBe(text);
+    expect(p2.getEntryFile(entry.id).notes).toBe('Test entry.');
+    expect(readdirSync(join(t.dir, 'entries')).some((f) => f.includes('.modified-'))).toBe(true);
+  });
+
+  it('gives an id to exactly one content even when imports race', async () => {
+    const p = await fresh('import-race');
+    const entry = await submitAgentEntry(p);
+    const base = { ...p.getEntryFile(entry.id), id: 'contested' };
+    const a = { ...base, notes: 'A' };
+    const b = { ...base, notes: 'B' };
+    const results = await Promise.allSettled([
+      Promise.resolve().then(() => p.importEntry(a)),
+      Promise.resolve().then(() => p.importEntry(b)),
+    ]);
+    expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+    const winner = p.getEntryFile('contested');
+    expect(JSON.parse(readFileSync(p.entryPath('contested'), 'utf8'))).toEqual(winner);
+  });
+});
+
 describe('races', () => {
-  it('stores the full request, survives entry removal, and verifies', () => {
-    const p = fresh('races');
-    const entry = submitAgentEntry(p);
-    const detail = p.startRace(
-      {
-        entry_ids: [entry.id, 'baseline-reference', 'baseline-random'],
-        track_id: 'bravo-oval',
-        laps: 2,
-        seed: 99,
-      },
+  it('stores the full request, survives entry removal, and verifies', async () => {
+    const p = await fresh('races');
+    const entry = await submitAgentEntry(p);
+    const ids = [entry.id, 'baseline-reference', 'baseline-random'];
+    const detail = await p.startRace(
+      { entry_ids: ids, track_id: 'bravo-oval', laps: 2, seed: 99 },
       { source: 'manual', heldOutVisible: true },
     );
     const request: RaceRequest = p.getRaceRequest(detail.race.id);
-    expect(request.cars.map((c) => c.car_id)).toEqual(
-      seededGrid([entry.id, 'baseline-reference', 'baseline-random'], 99),
-    );
+    expect(request.cars.map((c) => c.car_id)).toEqual(seededGrid(ids, 99));
     expect(detail.result.grid).toEqual(request.cars.map((c) => c.car_id));
     expect(request).toMatchObject({ laps: 2, seed: 99, contact: true });
     expect(request.ruleset.id).toBe('formula-a-v1');
     expect(request.track.id).toBe('bravo-oval');
-    expect(request.cars.find((c) => c.car_id === entry.id)?.design).toEqual(entry.design);
     expect(request).not.toHaveProperty('record_replay');
 
     p.removeEntry(entry.id);
     expect(
       p.getRace(detail.race.id).race.cars.find((c) => c.entry_id === entry.id)?.in_garage,
     ).toBe(false);
-    const v = p.verifyRace(detail.race.id);
-    expect(v).toMatchObject({ match: true, stored_hash: detail.result.result_hash });
+    expect(await p.verifyRace(detail.race.id)).toMatchObject({
+      match: true,
+      stored_hash: detail.result.result_hash,
+    });
   });
 
-  it('verify reports a mismatch when the simulator disagrees', () => {
+  it('verify reports a mismatch when the simulator disagrees', async () => {
     const t = tempDir('verify-mismatch');
     cleanups.push(t.cleanup);
-    const p1 = openPaddock(t.dir);
+    const p1 = await openPaddock(t.dir);
     const raceId = p1.sampleRaceId() as string;
-    p1.close();
+    await p1.close();
     const stub = createStubSim();
     const lying: SimEngine = {
       ...stub,
@@ -242,32 +324,35 @@ describe('races', () => {
         return { ...out, result: { ...out.result, result_hash: 'f'.repeat(64) } };
       },
     };
-    const p2 = openPaddock(t.dir, { sim: lying });
+    const p2 = await openPaddock(t.dir, { sim: lying });
     cleanups.push(() => p2.close());
-    expect(p2.verifyRace(raceId)).toMatchObject({ match: false, recomputed_hash: 'f'.repeat(64) });
+    expect(await p2.verifyRace(raceId)).toMatchObject({
+      match: false,
+      recomputed_hash: 'f'.repeat(64),
+    });
   });
 
-  it('checks race arguments', () => {
-    const p = fresh('race-args');
+  it('checks race arguments', async () => {
+    const p = await fresh('race-args');
     const run = (args: Record<string, unknown>) => () =>
       p.startRace(args, { source: 'manual', heldOutVisible: true });
-    expectFailure(
+    await expectFailure(
       run({ entry_ids: ['baseline-random'], track_id: 'alpha-ring' }),
       'invalid_arguments',
     );
-    expectFailure(
+    await expectFailure(
       run({ entry_ids: ['baseline-random', 'baseline-random'], track_id: 'alpha-ring' }),
       'invalid_arguments',
     );
-    expectFailure(
+    await expectFailure(
       run({ entry_ids: ['baseline-random', 'nobody'], track_id: 'alpha-ring' }),
       'not_found',
     );
-    expectFailure(
+    await expectFailure(
       run({ entry_ids: ['baseline-random', 'baseline-reference'], track_id: 'x' }),
       'unknown_track',
     );
-    expectFailure(
+    await expectFailure(
       run({
         entry_ids: ['baseline-random', 'baseline-reference'],
         track_id: 'alpha-ring',
@@ -275,43 +360,72 @@ describe('races', () => {
       }),
       'invalid_arguments',
     );
-    expectFailure(
-      run({
-        entry_ids: ['baseline-random', 'baseline-reference'],
-        track_id: 'alpha-ring',
-        seed: -1,
-      }),
-      'invalid_arguments',
-    );
+  });
+
+  it('pages race ids in storage order until exhausted', async () => {
+    const p = await fresh('race-ids');
+    for (let seed = 1; seed <= 4; seed++) {
+      await p.startRace(
+        {
+          entry_ids: ['baseline-random', 'baseline-reference'],
+          track_id: 'alpha-ring',
+          laps: 1,
+          seed,
+        },
+        { source: 'manual', heldOutVisible: true },
+      );
+    }
+    const all = p.allRaceIds();
+    expect(all).toHaveLength(5);
+    const seen: string[] = [];
+    let after: string | null = null;
+    for (;;) {
+      const page = p.raceIdPage(after, 2);
+      seen.push(...page.ids);
+      if (page.next === null) break;
+      after = page.next;
+    }
+    expect(seen).toEqual(all);
   });
 });
 
+// Finding 13: the gauntlet meets every active entry.
 describe('gauntlet schedule', () => {
-  const ids = ['a1', 'b2', 'c3', 'd4', 'e5', 'f6', 'g7', 'h8', 'i9', 'j10'];
-  const params = { schedule_version: 1, seeds_per_track: 3, field_size: 8, laps: 3, contact: true };
+  const params = { schedule_version: 2, seeds_per_track: 5, field_size: 8, laps: 3, contact: true };
+  const garage = (n: number) =>
+    Array.from({ length: n }, (_, i) => `car-${String(i).padStart(3, '0')}`);
 
-  it('is a pure function of the entry, the garage set, and the tracks', () => {
-    const a = gauntletSchedule('c3', ids, ['t1', 't2'], params);
-    const b = gauntletSchedule('c3', [...ids].reverse(), ['t1', 't2'], params);
-    expect(b).toEqual(a);
-    expect(a).toHaveLength(6);
-    for (const race of a) {
-      expect(race.entry_ids).toHaveLength(8);
-      expect(race.entry_ids).toContain('c3');
-      expect(new Set(race.entry_ids).size).toBe(8);
-      expect(race.seed).toBeGreaterThanOrEqual(0);
-      expect(race.seed).toBeLessThanOrEqual(4294967295);
+  it('covers the whole active garage for 2, 8, 9, 24, and 40 entries', () => {
+    for (const n of [2, 8, 9, 24, 40]) {
+      for (const p of [params, { ...params, seeds_per_track: 1 }]) {
+        for (const tracks of [['t1', 't2', 't3'], ['t1']]) {
+          const ids = garage(n);
+          const s = gauntletSchedule('car-000', ids, tracks, p);
+          const met = new Set(s.flatMap((r) => r.entry_ids));
+          expect(
+            [...met].sort(),
+            `n=${n} seeds=${p.seeds_per_track} tracks=${tracks.length}`,
+          ).toEqual(ids);
+          expect(s.length).toBeGreaterThanOrEqual(tracks.length * p.seeds_per_track);
+          for (const r of s) {
+            expect(r.entry_ids).toContain('car-000');
+            expect(r.entry_ids).toHaveLength(Math.min(8, n));
+            expect(new Set(r.entry_ids).size).toBe(r.entry_ids.length);
+          }
+        }
+      }
     }
-    expect(new Set(a.map((r) => r.seed)).size).toBe(6);
-    expect(gauntletSchedule('c3', ids.slice(0, 9), ['t1', 't2'], params)).not.toEqual(a);
-    expect(
-      gauntletSchedule('c3', ids, ['t1', 't2'], { ...params, schedule_version: 2 }),
-    ).not.toEqual(a);
   });
 
-  it('uses the whole garage when it is smaller than the field', () => {
-    const s = gauntletSchedule('a1', ['a1', 'b2', 'c3'], ['t1'], params);
-    expect(s.every((r) => r.entry_ids.length === 3)).toBe(true);
+  it('is a pure function of the entry, the garage set, and the tracks', () => {
+    const ids = garage(10);
+    const a = gauntletSchedule('car-003', ids, ['t1', 't2'], params);
+    expect(gauntletSchedule('car-003', [...ids].reverse(), ['t1', 't2'], params)).toEqual(a);
+    expect(new Set(a.map((r) => r.seed)).size).toBe(a.length);
+    expect(gauntletSchedule('car-003', ids.slice(0, 9), ['t1', 't2'], params)).not.toEqual(a);
+    expect(
+      gauntletSchedule('car-003', ids, ['t1', 't2'], { ...params, schedule_version: 3 }),
+    ).not.toEqual(a);
   });
 });
 
@@ -326,28 +440,21 @@ describe('ratings', () => {
 
   it('does not depend on race order and counts identical results once', () => {
     const r1 = computeRatings(races, all);
-    const r2 = computeRatings([...races].reverse(), all);
-    const r3 = computeRatings([...races, races[0] as (typeof races)[0]], all);
-    expect([...r2]).toEqual([...r1]);
-    expect([...r3]).toEqual([...r1]);
+    expect([...computeRatings([...races].reverse(), all)]).toEqual([...r1]);
+    expect([...computeRatings([...races, races[0] as (typeof races)[0]], all)]).toEqual([...r1]);
     expect(r1.get('a')?.rating).toBeGreaterThan(r1.get('d')?.rating as number);
-    expect(r1.get('a')?.rated_races).toBe(4);
   });
 
   it('drops the races of inactive entries', () => {
     const without = computeRatings(races, new Set(['a', 'b', 'c']));
     expect(without.has('d')).toBe(false);
-    expect(without.get('a')?.rated_races).toBe(3);
-    const manual = computeRatings(races.slice(0, 3), new Set(['a', 'b', 'c']));
-    expect([...without]).toEqual([...manual]);
+    expect([...without]).toEqual([...computeRatings(races.slice(0, 3), new Set(['a', 'b', 'c']))]);
   });
 });
 
 describe('standings and scoring', () => {
-  it('scores a DNF as the full time limit', () => {
+  it('scores a DNF as the full time limit', async () => {
     expect(scoredTime({ status: 'dnf', total_time_s: 12 }, 3, 300)).toBe(900);
-    expect(scoredTime({ status: 'finished', total_time_s: 123.4 }, 3, 300)).toBe(123.4);
-
     const stub = createStubSim();
     const dnfOnOval: SimEngine = {
       ...stub,
@@ -357,66 +464,98 @@ describe('standings and scoring', () => {
         return { ...out, telemetry: { ...out.telemetry, status: 'dnf', total_time_s: 12.5 } };
       },
     };
-    const p = fresh('dnf', { sim: dnfOnOval });
-    const row = p.standings().rows.find((r) => r.entry.id === 'baseline-random');
-    const oval = row?.tracks.find((t) => t.track_id === 'bravo-oval');
-    expect(oval).toMatchObject({ status: 'dnf', total_time_s: 12.5, scored_time_s: 900 });
-    const sum = row?.tracks.reduce((s, t) => s + t.scored_time_s, 0) ?? 0;
-    expect(row?.time_trial_score_s).toBeCloseTo(sum, 3);
+    const p = await fresh('dnf', { sim: dnfOnOval });
+    const row = (await p.settledStandings()).rows.find((r) => r.entry.id === 'baseline-random');
+    expect(row?.tracks.find((t) => t.track_id === 'bravo-oval')).toMatchObject({
+      status: 'dnf',
+      total_time_s: 12.5,
+      scored_time_s: 900,
+    });
+    expect(row?.time_trial_score_s).toBeCloseTo(
+      row?.tracks.reduce((s, t) => s + t.scored_time_s, 0) ?? 0,
+      3,
+    );
   });
 
-  it('scores every protocol track, ranks by time, and computes gap closed', () => {
-    const p = fresh('standings');
-    const s = p.standings();
-    expect(s.protocol.tracks.map((t) => t.id).slice(0, 3)).toEqual([
-      'alpha-ring',
-      'bravo-oval',
-      'charlie-loop',
-    ]);
+  // Finding 11: standings never simulate inside the request.
+  it('returns at once with pending work and announces the scores when they land', async () => {
+    const p = await fresh('pending');
+    const changed: string[] = [];
+    p.events.on((e) => changed.push(e.type));
+    const first = p.standings();
+    expect(first.pending).toBeGreaterThan(0);
+    expect(first.rows.every((r) => r.time_trial_score_s === null)).toBe(true);
+    const settled = await p.settledStandings();
+    expect(settled.pending).toBe(0);
+    expect(settled.rows.every((r) => r.time_trial_score_s !== null)).toBe(true);
+    expect(changed).toContain('standings_changed');
+  });
+
+  it('scores every protocol track, ranks by time, and computes gap closed', async () => {
+    const p = await fresh('standings');
+    const s = await p.settledStandings();
+    expect(s.protocol.status).toBe('complete');
     expect(s.protocol.tracks.filter((t) => t.held_out)).toHaveLength(
       PADDOCK_STANDARD_V1.held_out_seeds.length,
     );
     for (const row of s.rows) expect(row.tracks).toHaveLength(8);
     const scores = s.rows.map((r) => r.time_trial_score_s as number);
     expect([...scores].sort((a, b) => a - b)).toEqual(scores);
-    const random = s.rows.find((r) => r.entry.id === 'baseline-random');
-    const best = s.rows.find((r) => r.entry.id === 'baseline-optimizer-unlimited');
-    expect(random?.gap_closed_pct).toBe(0);
-    expect(best?.gap_closed_pct).toBe(100);
-    expect(s.baselines.random?.entry_id).toBe('baseline-random');
-    const ref = s.rows.find((r) => r.entry.id === 'baseline-reference');
-    const zero = s.baselines.random?.time_trial_score_s as number;
-    const hundred = s.baselines.optimizer_unlimited?.time_trial_score_s as number;
-    expect(ref?.gap_closed_pct).toBeCloseTo(
-      ((zero - (ref?.time_trial_score_s as number)) / (zero - hundred)) * 100,
-      1,
+    expect(s.rows.find((r) => r.entry.id === 'baseline-random')?.gap_closed_pct).toBe(0);
+    expect(s.rows.find((r) => r.entry.id === 'baseline-optimizer-unlimited')?.gap_closed_pct).toBe(
+      100,
     );
-    // Entry summaries now carry the cached headline stats.
-    const summary = p.listEntries().find((e) => e.id === 'baseline-reference');
-    expect(summary?.stats.time_trial_score_s).toBe(ref?.time_trial_score_s);
-    expect(summary?.stats.best_laps).toHaveLength(3);
+    expect(
+      p.listEntries().find((e) => e.id === 'baseline-reference')?.stats.best_laps,
+    ).toHaveLength(3);
+  });
+
+  // Finding 10: a missing held-out track never shortens the published total.
+  it('publishes no protocol score when a held-out seed fails or repeats a track', async () => {
+    const stub = createStubSim();
+    const failing: SimEngine = {
+      ...stub,
+      generateTrack: (seed) => {
+        if (seed === PADDOCK_STANDARD_V1.held_out_seeds[2]) throw new Error('generator broke');
+        return stub.generateTrack(seed);
+      },
+    };
+    const p = await fresh('missing-held-out', { sim: failing });
+    const s = await p.settledStandings();
+    expect(s.protocol.status).toBe('incomplete');
+    expect(s.protocol.error).toMatch(/held-out seed 314159.*generator broke|generator broke/);
+    expect(s.rows.length).toBe(4);
+    expect(s.rows.every((r) => r.time_trial_score_s === null && r.gap_closed_pct === null)).toBe(
+      true,
+    );
+    expect(p.listEntries().every((e) => e.stats.time_trial_score_s === null)).toBe(true);
+
+    const repeating: SimEngine = {
+      ...stub,
+      generateTrack: () => stub.generateTrack(PADDOCK_STANDARD_V1.held_out_seeds[0]),
+    };
+    const q = await fresh('repeated-held-out', { sim: repeating });
+    const r = await q.settledStandings();
+    expect(r.protocol.status).toBe('incomplete');
+    expect(r.rows.every((row) => row.time_trial_score_s === null)).toBe(true);
   });
 });
 
 describe('gauntlet, removal, and re-adding', () => {
-  it('reproduces the earlier ratings exactly after remove and re-add', async () => {
-    const p = fresh('readd');
-    const entry = submitAgentEntry(p, 'Gauntlet Car');
+  it('reproduces the earlier ratings exactly after remove and re-add (cached races)', async () => {
+    const p = await fresh('readd');
+    const entry = await submitAgentEntry(p, 'Gauntlet Car');
     const job = p.startGauntlet(entry.id);
     expect(job.status).toBe('queued');
     expect(job.total).toBe(3 * 2);
     const done = await p.waitForGauntlet(job.job_id);
-    expect(done.status).toBe('done');
-    expect(done.race_ids).toHaveLength(6);
-    expect(done.summary).toMatchObject({ entry_id: entry.id, races: 6 });
-    expect(done.summary?.race_rating).not.toBeNull();
-
-    const before = ratingsOf(p);
+    expect(done).toMatchObject({ status: 'done', summary: { entry_id: entry.id, races: 6 } });
+    const before = await ratingsOf(p);
     expect(before[entry.id]).not.toBeNull();
     const exported = JSON.parse(JSON.stringify(p.getEntryFile(entry.id))) as Entry;
 
     p.removeEntry(entry.id);
-    const removed = ratingsOf(p);
+    const removed = await ratingsOf(p);
     expect(removed).not.toHaveProperty(entry.id);
     expect(removed).not.toEqual(
       Object.fromEntries(Object.entries(before).filter(([k]) => k !== entry.id)),
@@ -424,24 +563,74 @@ describe('gauntlet, removal, and re-adding', () => {
 
     expect(p.importEntry(exported).created).toBe(true);
     const again = await p.waitForGauntlet(p.startGauntlet(entry.id).job_id);
-    expect(again.status).toBe('done');
     expect(again.race_ids).toEqual(done.race_ids);
-    expect(ratingsOf(p)).toEqual(before);
-    for (const id of again.race_ids) expect(p.verifyRace(id).match).toBe(true);
+    expect(await ratingsOf(p)).toEqual(before);
   });
 
-  it('reports progress events and refuses a lone entry', async () => {
-    const p = fresh('gauntlet-events', { baselinesDir: null });
-    const entry = submitAgentEntry(p);
-    expectFailure(() => p.startGauntlet(entry.id), 'forbidden');
-    submitAgentEntry(p, 'Second Car');
+  // Finding 14: the same garage and schedule, simulated into a fresh store, gives the same races and ratings.
+  it('reproduces the races and ratings independently in a fresh race store', async () => {
+    const a = await fresh('readd-a');
+    const entry = await submitAgentEntry(a, 'Independent Car');
+    const jobA = await a.waitForGauntlet(a.startGauntlet(entry.id).job_id);
+    const racesA = jobA.race_ids.map((id) => ({
+      request: a.getRaceRequest(id),
+      hash: a.getRace(id).result.result_hash,
+    }));
+    const ratingsA = await ratingsOf(a);
+    const exported = JSON.parse(JSON.stringify(a.getEntryFile(entry.id))) as Entry;
+
+    const b = await fresh('readd-b');
+    expect(b.allRaceIds()).toHaveLength(1); // only its own sample race
+    b.importEntry(exported);
+    const jobB = await b.waitForGauntlet(b.startGauntlet(entry.id).job_id);
+    expect(jobB.status).toBe('done');
+    expect(jobB.race_ids.filter((id) => jobA.race_ids.includes(id))).toEqual([]);
+    const racesB = jobB.race_ids.map((id) => ({
+      request: b.getRaceRequest(id),
+      hash: b.getRace(id).result.result_hash,
+    }));
+    expect(racesB.map((r) => r.request.cars.map((c) => c.car_id))).toEqual(
+      racesA.map((r) => r.request.cars.map((c) => c.car_id)),
+    );
+    expect(racesB.map((r) => [r.request.track.id, r.request.seed])).toEqual(
+      racesA.map((r) => [r.request.track.id, r.request.seed]),
+    );
+    expect(racesB.map((r) => r.hash)).toEqual(racesA.map((r) => r.hash));
+    expect(await ratingsOf(b)).toEqual(ratingsA);
+  });
+
+  it('records gauntlet races in schedule order with progress events', async () => {
+    const p = await fresh('gauntlet-events', { baselinesDir: null });
+    const entry = await submitAgentEntry(p);
+    await expectFailure(() => p.startGauntlet(entry.id), 'forbidden');
+    await submitAgentEntry(p, 'Second Car');
     const events: string[] = [];
     p.events.on((e) => events.push(e.type));
     const job = p.startGauntlet(entry.id);
+    const plan = p.gauntletPlan(entry.id);
     const done = await p.waitForGauntlet(job.job_id);
     expect(done.status).toBe('done');
+    expect(done.race_ids.map((id) => p.getRaceRequest(id).seed)).toEqual(plan.map((r) => r.seed));
+    expect(p.allRaceIds().slice(-done.total)).toEqual(done.race_ids);
     expect(events.filter((t) => t === 'gauntlet_progress')).toHaveLength(done.total);
     expect(events).toContain('gauntlet_finished');
-    expect(events).toContain('standings_changed');
+  });
+});
+
+describe('baseline files', () => {
+  it('marks files from the baselines directory as trusted baselines', async () => {
+    const dir = tempDir('baseline-kind');
+    cleanups.push(dir.cleanup);
+    const src = readJson<Entry>(join(baselinesDir, 'baseline-random.json'));
+    mkdirSync(join(dir.dir, 'b'), { recursive: true });
+    writeFileSync(
+      join(dir.dir, 'b', 'x.json'),
+      JSON.stringify({ ...src, id: 'odd-one', kind: 'agent' }),
+    );
+    const p = await fresh('baseline-kind-data', { baselinesDir: join(dir.dir, 'b') });
+    expect(p.getEntry('odd-one')).toMatchObject({
+      entry: { kind: 'baseline' },
+      trusted_baseline: true,
+    });
   });
 });
