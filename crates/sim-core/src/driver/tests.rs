@@ -882,14 +882,6 @@ fn a_bend_tighter_than_full_lock_is_driven_on_a_wider_line() {
     // Review finding 8: the 3.2 m wheelbase car's full-lock radius is about 7.6 m; the oval's
     // ends are 7 m on the centerline. The line must use the width to make them drivable.
     let track = oval(8.0, 7.0, 80.0);
-    std::fs::write(
-        concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../.tmp/oval-from-test.json"
-        ),
-        serde_json::to_string(&track).unwrap(),
-    )
-    .unwrap();
     let model = TrackModel::new(&track).unwrap();
     let long = variant(json!({ "chassis": { "wheelbase_m": 3.2 } }));
     let spec = spec_of(&long);
