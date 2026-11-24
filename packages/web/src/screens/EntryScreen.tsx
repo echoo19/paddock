@@ -453,7 +453,7 @@ function BuildHistory({ entry, run }: { entry: Entry; run: string | undefined })
                   dots: true,
                 },
               ]}
-              height={164}
+              height={176}
               discreteX
               selectedX={index + 1}
               onSelectX={(x) => select(x - 1)}
@@ -554,12 +554,13 @@ function RunTelemetry({ runId }: { runId: string }) {
                 points: series(trace.speed_kph),
               },
             ]}
-            height={190}
+            height={170}
             yLabel="km/h"
             xFormat={(x) => `${Math.round(x)} m`}
             yFormat={(y) => `${Math.round(y)}`}
             ariaLabel="Speed by distance"
             testId="trace-speed"
+            xTicks={false}
             {...sync}
           />
           <LineChart
@@ -577,13 +578,14 @@ function RunTelemetry({ runId }: { runId: string }) {
                 points: series(trace.brake_pct),
               },
             ]}
-            height={130}
+            height={110}
             yDomain={[0, 100]}
             yLabel="%"
             xFormat={(x) => `${Math.round(x)} m`}
             yFormat={(y) => `${Math.round(y)}`}
             ariaLabel="Throttle and brake by distance"
             testId="trace-pedals"
+            xTicks={false}
             {...sync}
           />
           <LineChart
@@ -596,12 +598,13 @@ function RunTelemetry({ runId }: { runId: string }) {
                 step: true,
               },
             ]}
-            height={100}
+            height={84}
             yLabel="gear"
             xFormat={(x) => `${Math.round(x)} m`}
             yFormat={(y) => `${Math.round(y)}`}
             ariaLabel="Gear by distance"
             testId="trace-gear"
+            xTicks={false}
             {...sync}
           />
           <LineChart
@@ -620,7 +623,7 @@ function RunTelemetry({ runId }: { runId: string }) {
                 dashed: true,
               },
             ]}
-            height={140}
+            height={160}
             yLabel="g"
             xFormat={(x) => `${Math.round(x)} m`}
             yFormat={(y) => y.toFixed(1)}

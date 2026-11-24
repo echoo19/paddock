@@ -1330,13 +1330,6 @@ a.races__row:focus-visible {
   border-bottom: var(--hairline) solid var(--control);
 }
 
-.gapscale__band {
-  position: absolute;
-  top: 44px;
-  bottom: 0;
-  background: var(--sunk);
-}
-
 .gapscale__base {
   position: absolute;
   top: 0;
@@ -1388,7 +1381,9 @@ a.races__row:focus-visible {
 .gapscale__dot-label {
   position: absolute;
   top: -3px;
-  left: 16px;
+  left: 14px;
+  padding: 0 var(--sp-1);
+  background: var(--panel);
   color: var(--ink-2);
   font-size: var(--fs-small);
   line-height: var(--lh-small);
@@ -1397,7 +1392,7 @@ a.races__row:focus-visible {
 }
 
 .gapscale__dot.is-flipped .gapscale__dot-label {
-  right: 16px;
+  right: 14px;
   left: auto;
 }
 

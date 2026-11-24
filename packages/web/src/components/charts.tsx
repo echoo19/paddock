@@ -67,9 +67,11 @@ interface LineChartProps {
   legend?: boolean;
   /** Integer x values only (run numbers). */
   discreteX?: boolean;
+  /** Draw the x tick labels (off for all but the last of stacked small multiples). */
+  xTicks?: boolean;
 }
 
-const M = { top: 20, right: 12, bottom: 28, left: 44 };
+const M0 = { top: 20, right: 12, bottom: 28, left: 44 };
 
 export function LineChart({
   series,
@@ -89,7 +91,9 @@ export function LineChart({
   ariaLabel,
   legend = series.length > 1,
   discreteX = false,
+  xTicks = true,
 }: LineChartProps) {
+  const M = { ...M0, bottom: !xTicks ? 8 : xLabel ? 40 : 28 };
   const [ref, width] = useWidth<HTMLDivElement>();
   const [localHover, setLocalHover] = useState<number | null>(null);
   const hx = hoverX !== undefined ? hoverX : localHover;
@@ -202,7 +206,7 @@ export function LineChart({
               </text>
             </g>
           ))}
-          {xt.map((v) => (
+          {(xTicks ? xt : []).map((v) => (
             <text
               key={`x${v}`}
               x={sx(v)}
@@ -296,8 +300,13 @@ export function LineChart({
               {yLabel}
             </text>
           ) : null}
-          {xLabel ? (
-            <text x={M.left + iw} y={height - 2} className="chart__axis-label" textAnchor="end">
+          {xLabel && xTicks ? (
+            <text
+              x={M.left + iw / 2}
+              y={height - 3}
+              className="chart__axis-label"
+              textAnchor="middle"
+            >
               {xLabel}
             </text>
           ) : null}

@@ -291,6 +291,43 @@ function SessionBody({
               </li>
             ) : null}
           </ol>
+          <section className="panel feed" aria-label="Session calls">
+            <header className="panel__head">
+              <h3 className="panel__title">Calls</h3>
+              <span className="facts">
+                <span>
+                  <b>{log.length}</b> total
+                </span>
+              </span>
+            </header>
+            <ol ref={feedRef} data-testid="call-feed">
+              {[...log]
+                .reverse()
+                .slice(0, 12)
+                .map((h) => (
+                  <li key={h.seq} className={!h.ok || h.valid === false ? 'is-bad' : ''}>
+                    {!h.ok || h.valid === false ? (
+                      <Mark icon={XCircle} label="Rejected" tone="danger" />
+                    ) : (
+                      <Mark icon={Check} label="OK" tone="muted" />
+                    )}
+                    <span className="feed__tool">{h.tool}</span>
+                    <span className="feed__what">
+                      {h.result
+                        ? h.result.best_lap_s !== undefined
+                          ? `best lap ${formatLapTime(h.result.best_lap_s)}`
+                          : `${h.result.status}, no completed lap`
+                        : h.valid === false
+                          ? 'design rejected'
+                          : h.valid
+                            ? `valid, ${h.cost_total ?? '?'} points`
+                            : (h.error ?? '')}
+                    </span>
+                    <span className="feed__at">{formatTimeOfDay(h.at)}</span>
+                  </li>
+                ))}
+            </ol>
+          </section>
         </div>
 
         <aside className="panel side">
@@ -356,7 +393,7 @@ function SessionBody({
                     dots: true,
                   },
                 ]}
-                height={156}
+                height={168}
                 discreteX
                 selectedX={currentIndex + 1}
                 onSelectX={(x) =>
@@ -375,44 +412,6 @@ function SessionBody({
           </section>
         </aside>
       </div>
-
-      <section className="panel feed" aria-label="Session calls">
-        <header className="panel__head">
-          <h3 className="panel__title">Calls</h3>
-          <span className="facts">
-            <span>
-              <b>{log.length}</b> total
-            </span>
-          </span>
-        </header>
-        <ol ref={feedRef} data-testid="call-feed">
-          {[...log]
-            .reverse()
-            .slice(0, 12)
-            .map((h) => (
-              <li key={h.seq} className={!h.ok || h.valid === false ? 'is-bad' : ''}>
-                {!h.ok || h.valid === false ? (
-                  <Mark icon={XCircle} label="Rejected" tone="danger" />
-                ) : (
-                  <Mark icon={Check} label="OK" tone="muted" />
-                )}
-                <span className="feed__tool">{h.tool}</span>
-                <span className="feed__what">
-                  {h.result
-                    ? h.result.best_lap_s !== undefined
-                      ? `best lap ${formatLapTime(h.result.best_lap_s)}`
-                      : `${h.result.status}, no completed lap`
-                    : h.valid === false
-                      ? 'design rejected'
-                      : h.valid
-                        ? `valid, ${h.cost_total ?? '?'} points`
-                        : (h.error ?? '')}
-                </span>
-                <span className="feed__at">{formatTimeOfDay(h.at)}</span>
-              </li>
-            ))}
-        </ol>
-      </section>
     </section>
   );
 }

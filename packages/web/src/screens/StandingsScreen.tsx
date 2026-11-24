@@ -336,10 +336,6 @@ export function GapScale({ rows, data }: { rows: StandingRow[]; data: Standings 
         ref={ref}
         style={{ ['--lanes' as string]: String(laneCount) }}
       >
-        <div
-          className="gapscale__band"
-          style={{ left: pos(0), width: `calc(${pos(100)} - ${pos(0)})` }}
-        />
         {ends.map((b) => {
           const mark = data.baselines[b.kind];
           return (
