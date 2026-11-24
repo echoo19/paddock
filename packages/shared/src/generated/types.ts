@@ -515,6 +515,14 @@ export interface Ruleset {
     environment: {
       gravity_ms2: number;
       air_density_kgm3: number;
+      /**
+       * Multiplier on the friction of a tire that is outside the track edges.
+       */
+      off_track_grip_scale: number;
+      /**
+       * Rolling drag of a tire outside the track edges, newtons per m/s of its contact patch speed.
+       */
+      off_track_drag_n_per_ms: number;
     };
     chassis: {
       /**
@@ -533,6 +541,10 @@ export interface Ruleset {
        * Front wheel steer angle at full lock (steer input 1).
        */
       max_steer_rad: number;
+      /**
+       * Time constant of the suspension: load transfer follows the tire forces through a first-order lag of this length.
+       */
+      load_transfer_time_s: number;
     };
     /**
      * One per tier, index 0 is tier 1.
@@ -637,6 +649,10 @@ export interface Ruleset {
        * Lower bound on the load-sensitivity factor that multiplies a tire's friction coefficient.
        */
       load_factor_floor: number;
+      /**
+       * Longitudinal demand above a tire's grip, as a fraction of that grip, over which the tire goes from peak force to fully sliding.
+       */
+      slide_onset_band: number;
     };
     /**
      * One per tier, index 0 is tier 1.

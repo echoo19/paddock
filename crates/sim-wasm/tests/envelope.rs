@@ -83,9 +83,9 @@ fn race_request() -> Value {
 
 #[test]
 fn sim_version_matches_core() {
-    assert_eq!(sim_version_string(), "0.2.0");
+    assert_eq!(sim_version_string(), "0.3.0");
     assert_eq!(sim_version_string(), sim_core::SIM_VERSION);
-    assert_eq!(sim_wasm::sim_version(), "0.2.0");
+    assert_eq!(sim_wasm::sim_version(), "0.3.0");
 }
 
 #[test]
@@ -372,7 +372,7 @@ fn native_hash_matches_the_wasm_smoke_test() {
     let out = ok_value(&run_scripted_json(&request.to_string()));
     assert_eq!(
         out["replay_hash"],
-        json!("08a9bf2d70b6c3a92d3f558f74b5fcfc1cef7cd429fd7d09c8685b1e881ed339")
+        json!("6dccc5f674977d413d03dbaf1e04aa3eb3bebe8ef30b7e999c09ccc84c2c514c")
     );
 }
 

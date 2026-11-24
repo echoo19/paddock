@@ -13,6 +13,7 @@ pub type Range = [f64; 2];
 #[serde(deny_unknown_fields)]
 pub struct Ruleset {
     pub id: String,
+    #[serde(deserialize_with = "super::integral")]
     pub version: u32,
     pub name: String,
     #[serde(
@@ -153,6 +154,10 @@ pub struct Components {
 pub struct Environment {
     pub gravity_ms2: f64,
     pub air_density_kgm3: f64,
+    /// Multiplier on the friction of a tire outside the track edges.
+    pub off_track_grip_scale: f64,
+    /// Rolling drag of a tire outside the track edges, N per m/s of contact patch speed.
+    pub off_track_drag_n_per_ms: f64,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -169,12 +174,15 @@ pub struct ChassisComponent {
     pub yaw_inertia_factor: f64,
     /// Front wheel steer angle at full lock (steer input 1), radians.
     pub max_steer_rad: f64,
+    /// Time constant of the first-order lag between tire forces and load transfer, seconds.
+    pub load_transfer_time_s: f64,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(remote = "Self")]
 #[serde(deny_unknown_fields)]
 pub struct Engine {
+    #[serde(deserialize_with = "super::integral")]
     pub tier: u8,
     pub mass_kg: f64,
     pub idle_rpm: f64,
@@ -244,12 +252,16 @@ pub struct TireModel {
     pub peak_slip_ratio: f64,
     /// Lower bound on the load-sensitivity factor.
     pub load_factor_floor: f64,
+    /// Demand above grip, as a fraction of grip, over which a tire goes from peak force to
+    /// fully sliding.
+    pub slide_onset_band: f64,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(remote = "Self")]
 #[serde(deny_unknown_fields)]
 pub struct BrakeComponent {
+    #[serde(deserialize_with = "super::integral")]
     pub tier: u8,
     pub mass_kg: f64,
     pub max_force_n: f64,

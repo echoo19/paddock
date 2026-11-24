@@ -24,7 +24,7 @@ pub struct Track {
     pub control_points: Vec<Point>,
     #[serde(
         default,
-        deserialize_with = "super::non_null",
+        deserialize_with = "super::integral_opt",
         skip_serializing_if = "Option::is_none"
     )]
     pub default_laps: Option<u32>,
@@ -51,7 +51,9 @@ pub enum TrackKind {
 #[serde(remote = "Self")]
 #[serde(deny_unknown_fields)]
 pub struct TrackGenerator {
+    #[serde(deserialize_with = "super::integral")]
     pub version: u32,
+    #[serde(deserialize_with = "super::integral")]
     pub seed: u32,
 }
 

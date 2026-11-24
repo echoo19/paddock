@@ -8,7 +8,7 @@ mod common;
 
 use serde_json::{Value, json};
 use sim_core::{
-    CarSpec, CarState, Controls, DT, Design, Drivetrain, Ruleset, ScriptedRequest, Track, api,
+    CarSpec, CarState, Controls, DT, Design, Drivetrain, Ruleset, ScriptedRequest, api,
 };
 
 use common::read_repo_json;
@@ -19,10 +19,6 @@ fn ruleset() -> Ruleset {
 
 fn reference() -> Design {
     serde_json::from_value(read_repo_json("schemas/examples/design.reference.json")).unwrap()
-}
-
-fn track() -> Track {
-    serde_json::from_value(read_repo_json("schemas/examples/track.example.json")).unwrap()
 }
 
 /// Independent model numbers from PHYSICS.md sections 2-7.
@@ -43,6 +39,7 @@ struct Analytic {
     ls: f64,
     floor: f64,
     mu_s: f64,
+    band: f64,
     alpha_peak: f64,
     brake_max: f64,
     bias: f64,
@@ -98,6 +95,7 @@ impl Analytic {
             ls: width.load_sensitivity / 1000.0,
             floor: c.tire_model.load_factor_floor,
             mu_s: c.tire_model.sliding_mu_ratio,
+            band: c.tire_model.slide_onset_band,
             alpha_peak: c.tire_model.peak_slip_angle_rad,
             brake_max: brake.max_force_n,
             bias: d.brakes.bias_front_pct / 100.0,
@@ -170,32 +168,54 @@ impl Analytic {
 
     /// PHYSICS.md 8.2: deceleration at speed v with brake input beta, by fixed point.
     /// Returns (decel, any wheel locked).
+    /// Tire force of a braking wheel with brake demand `b` at load `fz` (PHYSICS.md 5 and 8.2):
+    /// the demand up to grip, then a linear slide from grip to sliding friction across the
+    /// onset band.
+    fn brake_wheel(&self, b: f64, fz: f64) -> (f64, bool) {
+        let cap = self.mu(fz) * fz;
+        if b <= cap {
+            (b, false)
+        } else {
+            let slide = ((b / cap - 1.0) / self.band).min(1.0);
+            (cap * ((1.0 - slide) + slide * self.mu_s), true)
+        }
+    }
+
+    /// PHYSICS.md 8.2: steady deceleration at speed v with brake input beta. Load transfer
+    /// comes from the tire forces only (drag acts at the CG). Solved by bisection on the
+    /// residual, with the root checked. Returns (decel, any wheel locked).
     fn braking_decel(&self, v: f64, beta: f64) -> (f64, bool) {
         let bf = beta * self.brake_max * self.bias / 2.0;
         let br = beta * self.brake_max * (1.0 - self.bias) / 2.0;
-        let mut a = 0.0;
-        let mut locked = false;
-        for _ in 0..200 {
-            let shift = self.m * a * self.h / (2.0 * self.l);
-            let fz_f =
-                (self.m * self.g * self.wd / 2.0 + self.q(v) * self.cla_f / 2.0 + shift).max(0.0);
-            let fz_r = (self.m * self.g * (1.0 - self.wd) / 2.0 + self.q(v) * self.cla_r / 2.0
-                - shift)
-                .max(0.0);
-            let force = |b: f64, fz: f64| {
-                let cap = self.mu(fz) * fz;
-                if b <= cap {
-                    (b, false)
-                } else {
-                    (self.mu_s * cap, true)
-                }
-            };
-            let (ff, lf) = force(bf, fz_f);
-            let (fr, lr) = force(br, fz_r);
-            locked = lf || lr;
-            a = (2.0 * ff + 2.0 * fr + self.q(v) * self.cda) / self.m;
+        let drag = self.q(v) * self.cda;
+        let tires = |a: f64| {
+            // Tire force total is m*a - drag; it moves load forward by that times h / L.
+            let shift = (self.m * a - drag) * self.h / (2.0 * self.l);
+            let fz_f = self.m * self.g * self.wd / 2.0 + self.q(v) * self.cla_f / 2.0 + shift;
+            let fz_r =
+                self.m * self.g * (1.0 - self.wd) / 2.0 + self.q(v) * self.cla_r / 2.0 - shift;
+            let (ff, lf) = self.brake_wheel(bf, fz_f.max(0.0));
+            let (fr, lr) = self.brake_wheel(br, fz_r.max(0.0));
+            (2.0 * ff + 2.0 * fr, lf || lr)
+        };
+        let residual = |a: f64| tires(a).0 + drag - self.m * a;
+        let (mut lo, mut hi) = (0.0, 100.0);
+        assert!(residual(lo) > 0.0 && residual(hi) < 0.0);
+        for _ in 0..100 {
+            let mid = 0.5 * (lo + hi);
+            if residual(mid) > 0.0 {
+                lo = mid;
+            } else {
+                hi = mid;
+            }
         }
-        (a, locked)
+        let a = 0.5 * (lo + hi);
+        assert!(
+            residual(a).abs() < 1e-6 * self.m * self.g,
+            "no converged braking fixed point at {v} m/s: residual {}",
+            residual(a)
+        );
+        (a, tires(a).1)
     }
 
     /// Stopping distance from v0 by integrating v / A(v) dv.
@@ -214,9 +234,11 @@ impl Analytic {
     }
 
     /// Axle loads at lateral acceleration `ay` and speed `v`, (FL, FR, RL, RR).
-    fn cornering_loads(&self, v: f64, ay: f64) -> [f64; 4] {
-        let f = self.m * self.g * self.wd / 2.0 + self.q(v) * self.cla_f / 2.0;
-        let r = self.m * self.g * (1.0 - self.wd) / 2.0 + self.q(v) * self.cla_r / 2.0;
+    fn cornering_loads(&self, v: f64, ay: f64, fx_tires: f64) -> [f64; 4] {
+        // Longitudinal transfer from the tire force that holds speed (PHYSICS.md 4).
+        let shift = fx_tires * self.h / (2.0 * self.l);
+        let f = self.m * self.g * self.wd / 2.0 + self.q(v) * self.cla_f / 2.0 - shift;
+        let r = self.m * self.g * (1.0 - self.wd) / 2.0 + self.q(v) * self.cla_r / 2.0 + shift;
         let d = self.m * ay * self.h / self.t;
         let (df, dr) = (d * self.phi_f, d * (1.0 - self.phi_f));
         [f + df, f - df, r + dr, r - dr].map(|x| x.max(0.0))
@@ -236,15 +258,15 @@ impl Analytic {
         let a_dist = self.l * (1.0 - self.wd);
         let b_dist = self.l * self.wd;
         let ok = |ay: f64| {
-            let z = self.cornering_loads(v, ay);
-            let cap: Vec<f64> = z.iter().map(|fz| self.mu(*fz) * fz).collect();
+            let delta = self.l * ay / (v * v) + self.alpha_peak;
             let need_f = self.m * ay * b_dist / self.l;
+            let f_need = self.q(v) * self.cda + need_f * delta.tan();
+            let z = self.cornering_loads(v, ay, if refined { f_need } else { 0.0 });
+            let cap: Vec<f64> = z.iter().map(|fz| self.mu(*fz) * fz).collect();
             let need_r = self.m * ay * a_dist / self.l;
             if !refined {
                 return need_f <= cap[0] + cap[1] && need_r <= cap[2] + cap[3];
             }
-            let delta = self.l * ay / (v * v) + self.alpha_peak;
-            let f_need = self.q(v) * self.cda + need_f * delta.tan();
             let share = [
                 self.drive_front,
                 self.drive_front,
@@ -270,6 +292,14 @@ impl Analytic {
     }
 }
 
+/// A track whose start sits mid-way along a 1 km straight (its neighbours are collinear), so a
+/// car driving straight from the line stays on the track surface.
+fn straight_track() -> Value {
+    json!({ "id": "drag-strip", "name": "Drag strip", "kind": "fast", "width_m": 12,
+        "control_points": [[0, 0], [500, 0], [1000, 0], [1100, 150], [1000, 300], [0, 300],
+                           [-500, 300], [-600, 150], [-500, 0]] })
+}
+
 fn scripted(
     design: &Design,
     duration: f64,
@@ -277,12 +307,25 @@ fn scripted(
     inputs: Value,
 ) -> sim_core::ScriptedResponse {
     let request: ScriptedRequest = serde_json::from_value(json!({
-        "design": design, "ruleset": ruleset(), "track": track(), "seed": 1,
+        "design": design, "ruleset": ruleset(), "track": straight_track(), "seed": 1,
         "duration_s": duration, "initial_speed_ms": initial, "inputs": inputs,
         "record_replay": false,
     }))
     .unwrap();
     api::run_scripted(&request).unwrap()
+}
+
+/// The base design of QA's gate-1 tests (`tests/sim-gates/tests/common`), edited.
+fn qa_base(edit: impl FnOnce(&mut Design)) -> Design {
+    let mut d = reference();
+    d.chassis.roll_stiffness_front_pct = 50.0;
+    d.powertrain.gear_ratios = vec![3.2, 2.3, 1.75, 1.4, 1.15, 0.95];
+    d.powertrain.final_drive = 3.8;
+    d.aero.front_wing_pct = 0.0;
+    d.aero.rear_wing_pct = 0.0;
+    d.cosmetic = None;
+    edit(&mut d);
+    d
 }
 
 fn with(edit: impl FnOnce(&mut Design)) -> Design {
@@ -318,12 +361,26 @@ fn top_speed_matches_drag_limit() {
     ];
     for (name, design) in cases {
         let analytic = Analytic::new(&design, &ruleset()).top_speed();
-        let out = scripted(
-            &design,
-            150.0,
-            0.0,
-            json!([{ "t_s": 0, "throttle": 1, "brake": 0, "steer": 0 }]),
-        );
+        // Native stepping on the open plane: a scripted run would leave the example track's
+        // 200 m straight and slow on the off-track surface.
+        let spec = CarSpec::new(&design, &ruleset()).unwrap();
+        let mut car = CarState::new(&spec, 0.0, 0.0, 0.0, 0.0);
+        let mut top: f64 = 0.0;
+        for _ in 0..(150 * 240) {
+            let o = car.step(
+                &spec,
+                Controls {
+                    throttle: 1.0,
+                    brake: 0.0,
+                    steer: 0.0,
+                },
+            );
+            top = top.max(o.speed_ms);
+        }
+        struct Out {
+            max_speed_ms: f64,
+        }
+        let out = Out { max_speed_ms: top };
         let err = (out.max_speed_ms - analytic) / analytic;
         println!(
             "top speed {name}: sim {:.3} m/s, analytic {analytic:.3} m/s, error {:+.3}%",
@@ -351,6 +408,16 @@ fn braking_distance_from_200_kph() {
         ),
         ("reference, tier 2 (front lockup)", reference(), true),
         (
+            "QA case B1: hard narrow, tier 1, 60% (locks)",
+            qa_base(|d| {
+                d.brakes.size_tier = 1;
+                d.tires.compound = sim_core::TireCompound::Hard;
+                d.tires.width = sim_core::TireWidth::Narrow;
+                d.powertrain.engine_tier = 2;
+            }),
+            true,
+        ),
+        (
             "tier 3, 75% front",
             with(|d| {
                 d.brakes.size_tier = 3;
@@ -371,6 +438,25 @@ fn braking_distance_from_200_kph() {
             json!([{ "t_s": 0, "throttle": 0, "brake": 1, "steer": 0 }]),
         );
         assert!(out.final_state.speed_ms < 0.05, "{name}: still moving");
+        // The native API on the open plane gives the same stop.
+        let spec = CarSpec::new(&design, &ruleset()).unwrap();
+        let mut car = CarState::new(&spec, 0.0, 0.0, 0.0, v0);
+        for _ in 0..(12 * 240) {
+            car.step(
+                &spec,
+                Controls {
+                    throttle: 0.0,
+                    brake: 1.0,
+                    steer: 0.0,
+                },
+            );
+        }
+        assert!(
+            (car.x - out.distance_m).abs() < 1e-6 * car.x,
+            "{name}: native {} vs scripted {}",
+            car.x,
+            out.distance_m
+        );
         let err = (out.distance_m - analytic) / analytic;
         println!(
             "braking {name}: sim {:.3} m, analytic {analytic:.3} m, error {:+.3}%",
@@ -391,8 +477,8 @@ fn braking_distance_from_200_kph() {
 
 /// Holds `v` with a PI throttle controller while slowly winding on steer, and returns the
 /// highest lateral acceleration held steady (1 s windows within 2% of the target speed).
-fn skidpad(design: &Design, v: f64) -> f64 {
-    let spec = CarSpec::new(design, &ruleset()).unwrap();
+fn skidpad(design: &Design, rules: &Ruleset, v: f64) -> f64 {
+    let spec = CarSpec::new(design, rules).unwrap();
     let mut car = CarState::new(&spec, 0.0, 0.0, 0.0, v);
     let duration = 80.0;
     let steps = (duration / DT) as usize;
@@ -431,23 +517,16 @@ fn skidpad(design: &Design, v: f64) -> f64 {
 
 #[test]
 fn steady_state_cornering_matches_grip_and_load() {
+    // "Without downforce" means none at all: a ruleset variant with no body lift, no wings.
+    let mut flat = ruleset();
+    flat.components.aero.body_cl_a = 0.0;
+    let no_wings = |d: &mut Design| {
+        d.aero.front_wing_pct = 0.0;
+        d.aero.rear_wing_pct = 0.0;
+    };
     let cases = [
-        (
-            "no downforce, 20 m/s",
-            with(|d| {
-                d.aero.front_wing_pct = 0.0;
-                d.aero.rear_wing_pct = 0.0;
-            }),
-            20.0,
-        ),
-        (
-            "no downforce, 30 m/s",
-            with(|d| {
-                d.aero.front_wing_pct = 0.0;
-                d.aero.rear_wing_pct = 0.0;
-            }),
-            30.0,
-        ),
+        ("no downforce, 20 m/s", with(no_wings), flat.clone(), 20.0),
+        ("no downforce, 30 m/s", with(no_wings), flat.clone(), 30.0),
         (
             "full wings, 45 m/s",
             with(|d| {
@@ -455,7 +534,19 @@ fn steady_state_cornering_matches_grip_and_load() {
                 d.aero.rear_wing_pct = 100.0;
                 d.powertrain.engine_tier = 2;
             }),
+            ruleset(),
             45.0,
+        ),
+        (
+            "QA case K2: RWD tier 4, full wings, 50 m/s",
+            qa_base(|d| {
+                d.aero.front_wing_pct = 100.0;
+                d.aero.rear_wing_pct = 100.0;
+                d.powertrain.engine_tier = 4;
+                d.brakes.size_tier = 1;
+            }),
+            ruleset(),
+            50.0,
         ),
         (
             "full wings FWD, 40 m/s",
@@ -466,14 +557,28 @@ fn steady_state_cornering_matches_grip_and_load() {
                 d.powertrain.drivetrain = Drivetrain::Fwd;
                 d.chassis.weight_dist_front_pct = 40.0;
             }),
+            ruleset(),
             40.0,
         ),
     ];
-    for (name, design, v) in cases {
-        let a = Analytic::new(&design, &ruleset());
+    for (name, design, rules, v) in cases {
+        let a = Analytic::new(&design, &rules);
+        if name.starts_with("no downforce") {
+            let spec = CarSpec::new(&design, &rules).unwrap();
+            assert_eq!(
+                spec.downforce_n(v),
+                (0.0, 0.0),
+                "{name}: downforce must be off"
+            );
+            let mut car = CarState::new(&spec, 0.0, 0.0, 0.0, v);
+            let out = car.step(&spec, Controls::default());
+            assert_eq!((out.downforce_front_n, out.downforce_rear_n), (0.0, 0.0));
+        } else {
+            assert!(Analytic::new(&design, &rules).q(v) * (a.cla_f + a.cla_r) > 1000.0);
+        }
         let simple = a.cornering_limit_simple(v);
         let refined = a.cornering_limit_refined(v);
-        let measured = skidpad(&design, v);
+        let measured = skidpad(&design, &rules, v);
         let err = (measured - refined) / refined;
         println!(
             "cornering {name}: sim {measured:.3} m/s^2, prediction {refined:.3} (plain bound \

@@ -38,6 +38,7 @@ pub struct Chassis {
 #[serde(deny_unknown_fields)]
 pub struct Powertrain {
     /// 1 (small) to 5 (large).
+    #[serde(deserialize_with = "super::integral")]
     pub engine_tier: u8,
     pub drivetrain: Drivetrain,
     /// First gear first, 1 to 6 gears, strictly descending.
@@ -95,6 +96,7 @@ pub enum TireWidth {
 #[serde(deny_unknown_fields)]
 pub struct Brakes {
     /// 1 (small) to 3 (large).
+    #[serde(deserialize_with = "super::integral")]
     pub size_tier: u8,
     pub bias_front_pct: f64,
 }
@@ -140,7 +142,7 @@ pub struct Cosmetic {
     /// 0 to 99.
     #[serde(
         default,
-        deserialize_with = "super::non_null",
+        deserialize_with = "super::integral_opt",
         skip_serializing_if = "Option::is_none"
     )]
     pub number: Option<u8>,

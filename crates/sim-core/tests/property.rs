@@ -96,7 +96,7 @@ fn random_controls(rng: &mut Rng) -> Controls {
     }
 }
 
-fn check(out: &StepOutput, car: &CarState, design: usize, step: usize) {
+fn check(out: &StepOutput, car: &CarState, spec: &CarSpec, design: usize, step: usize) {
     let fail = |what: &str, v: f64| panic!("design {design} step {step}: {what} = {v}");
     let finite = |what: &str, v: f64| {
         if !v.is_finite() {
@@ -136,6 +136,20 @@ fn check(out: &StepOutput, car: &CarState, design: usize, step: usize) {
             fail("load", w.load_n);
         }
     }
+    // Load is conserved: the four loads sum to weight plus downforce, none negative.
+    let total: f64 = out.wheels.iter().map(|w| w.load_n).sum();
+    let expected = spec.mass_kg * spec.gravity_ms2 + out.downforce_front_n + out.downforce_rear_n;
+    if (total - expected).abs() > 1e-9 * expected {
+        fail("load sum minus weight plus downforce", total - expected);
+    }
+    for w in &out.wheels {
+        if w.fx_n.hypot(w.fy_n) > w.capacity_n * (1.0 + 1e-9) + 1e-9 {
+            fail(
+                "tire force over capacity",
+                w.fx_n.hypot(w.fy_n) - w.capacity_n,
+            );
+        }
+    }
     // Physical bounds: no car in this ruleset reaches 120 m/s, spins faster than 30 rad/s,
     // or pulls more than 10 g.
     if out.speed_ms > 120.0 {
@@ -166,10 +180,19 @@ fn random_valid_designs_stay_finite_and_bounded() {
         };
         let mut car = CarState::new(&spec, 0.0, 0.0, rng.range(-3.2, 3.2), initial);
         let mut controls = random_controls(&mut rng);
+        let mut surface = [true; 4];
         let mut inputs = vec![];
         for step in 0..steps {
             if rng.below(60) == 0 {
                 controls = random_controls(&mut rng);
+            }
+            if rng.below(120) == 0 {
+                // Now and then put some wheels on the off-track surface.
+                surface = if rng.below(2) == 0 {
+                    [true; 4]
+                } else {
+                    [0, 1, 2, 3].map(|_| rng.below(2) == 0)
+                };
             }
             if step % 24 == 0 {
                 inputs.push(json!({
@@ -177,8 +200,8 @@ fn random_valid_designs_stay_finite_and_bounded() {
                     "brake": controls.brake, "steer": controls.steer,
                 }));
             }
-            let out = car.step(&spec, controls);
-            check(&out, &car, index, step);
+            let out = car.step_on(&spec, controls, surface);
+            check(&out, &car, &spec, index, step);
             total_steps += 1;
         }
 
