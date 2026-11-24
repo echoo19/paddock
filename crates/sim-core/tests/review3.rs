@@ -613,8 +613,23 @@ fn finding_9_final_frame_progress_matches_the_car() {
 
 #[test]
 fn finding_10_best_lap_is_ranked_unrounded() {
-    // On this ring laps 2 and 3 round to the same time; lap 3 is faster unrounded.
-    let out = api::run_time_trial(&trial(ring(33.0, 32, 10.0), 6, 1)).unwrap();
+    // A controller of its own, so the test does not depend on the standard driver: laps 2 and 3
+    // at 10 m/s, lap 3 a hundred-thousandth faster, lap 4 slower. Laps 2 and 3 round to the
+    // same published time (24.960 s); lap 3 is faster by about 0.25 ms unrounded.
+    let track = ring(40.0, 32, 10.0);
+    let length = model(&track).length_m();
+    let out = run(&trial(track, 4, 1), move || {
+        let mut integral = 0.0;
+        Box::new(move |input: &DriverInput<'_>| {
+            let lap = (input.position.timing_progress_m / length).floor() as u32 + 1;
+            let speed = match lap {
+                1 | 2 => 10.0,
+                3 => 10.0 * (1.0 + 1e-5),
+                _ => 8.0,
+            };
+            aim(input, (10.0, 0.0), speed, &mut integral)
+        })
+    });
     let replay = out.replay.unwrap();
     let laps: Vec<(u32, f64)> = of(&replay.events, ReplayEventType::Lap)
         .iter()
