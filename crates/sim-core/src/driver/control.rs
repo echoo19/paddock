@@ -28,6 +28,8 @@ const TURN_HEADROOM: f64 = 1.15;
 /// this many radians of steer per radian beyond it.
 const SLIDE_ONSET: f64 = 0.8;
 const COUNTERSTEER_GAIN: f64 = 2.0;
+/// The brake backs off when the rear slip angle passes this multiple of its peak.
+const BRAKE_SLIDE: f64 = 1.25;
 /// Yaw-rate feedback gain (dimensionless, scaled by wheelbase over speed).
 const YAW_GAIN: f64 = 4.0;
 /// The speed loop looks this far ahead on the profile, s, and never less than this many m.
@@ -241,11 +243,13 @@ fn pedals(
     } else {
         state.tc_trim = (state.tc_trim + 0.01).min(1.0);
     }
-    let rear_sliding = axle_slip(2) > model.alpha_peak;
+    // At the cornering limit the rear sits at its peak slip angle; only well past it is it
+    // sliding, and only then does the brake back off.
+    let rear_sliding = axle_slip(2) > BRAKE_SLIDE * model.alpha_peak;
     if last.lockup || rear_sliding {
-        state.abs_trim = (state.abs_trim * 0.9).max(0.3);
+        state.abs_trim = (state.abs_trim * 0.95).max(0.4);
     } else {
-        state.abs_trim = (state.abs_trim + 0.01).min(1.0);
+        state.abs_trim = (state.abs_trim + 0.02).min(1.0);
     }
 
     if need >= 0.0 {

@@ -18,6 +18,7 @@
 //! (held-out tracks).
 
 mod control;
+pub mod generator;
 mod line;
 mod model;
 mod profile;
@@ -121,7 +122,7 @@ pub struct Driver {
 /// Grip the controller plans with, as a fraction of the model's limit: headroom for tracking
 /// corrections, gusts of load transfer, and the yaw dynamics the quasi-steady model leaves
 /// out. [`theoretical_lap_s`] plans with the full limit.
-const PLAN_GRIP: f64 = 1.0;
+const PLAN_GRIP: f64 = 0.98;
 /// Distance the racing line keeps from each track edge beyond half the car's track width, m.
 const EDGE_MARGIN_M: f64 = 0.6;
 
@@ -209,12 +210,8 @@ pub fn theoretical_lap_s(spec: &CarSpec, track: &TrackModel) -> Result<f64, SimE
     }
 }
 
-/// A held-out track with `kind: "generated"` and its `generator` block, from `seed`.
-///
-/// PLACEHOLDER: not implemented.
+/// A held-out track with `kind: "generated"` and its `generator` block, from `seed`: see
+/// [`generator`]. Deterministic for a seed; passes every track check.
 pub fn generate_track(seed: u32) -> Result<Track, SimError> {
-    let _ = seed;
-    Err(SimError::not_implemented(
-        "generate_track (the track generator is not written yet)",
-    ))
+    generator::generate(seed)
 }
