@@ -33,7 +33,7 @@ const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms
 export async function findOwner(dataDir: string, waitMs = 15000): Promise<OwnerRef | undefined> {
   const dir = resolve(dataDir);
   const deadline = Date.now() + waitMs;
-  let lastProblem = '';
+  let lastProblem: string;
   for (;;) {
     const info = liveOwner(dir);
     if (!info) return undefined;

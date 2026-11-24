@@ -19,7 +19,6 @@ import {
   schemas,
   type ApiErrorBody,
   type BenchmarkLockState,
-  type CreateRunTokenArgs,
   type HealthResponse,
   type RulesResponse,
   type ToolError,
@@ -493,7 +492,7 @@ function buildRoutes(p: Paddock): Route[] {
     );
     if (extra.length)
       throw new ToolFailure('invalid_arguments', `Unknown fields: ${extra.join(', ')}.`);
-    sendJson(ctx.res, 200, p.createRunToken((body ?? {}) as CreateRunTokenArgs));
+    sendJson(ctx.res, 200, p.createRunToken(body ?? {}));
   });
 
   return routes;

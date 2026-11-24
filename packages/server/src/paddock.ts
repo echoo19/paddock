@@ -451,7 +451,7 @@ export class Paddock {
         this.log(`Restoring the missing entry file for ${id}.`);
         this.writeEntryFile(rec.entry);
       } else if (readFileSync(path, 'utf8') !== text) {
-        let same = false;
+        let same: boolean;
         try {
           same = sha256Hex(canonicalJson(JSON.parse(readFileSync(path, 'utf8')))) === rec.hash;
         } catch {

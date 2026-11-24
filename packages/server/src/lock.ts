@@ -78,7 +78,7 @@ export function readLock(dataDir: string): LockInfo | undefined {
   // A lock that is being created may briefly be empty; give the writer a moment.
   for (let i = 0; i < 10; i++) {
     if (!existsSync(path)) return undefined;
-    let text = '';
+    let text: string;
     try {
       text = readFileSync(path, 'utf8');
     } catch {
