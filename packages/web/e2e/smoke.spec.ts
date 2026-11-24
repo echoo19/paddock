@@ -196,6 +196,10 @@ test('a seek always draws the same whole-stage frame, banner and camera switch i
   expect(diff.pixels).toBeLessThanOrEqual(64);
   // A camera switch while paused shows the settled view at once.
   await page.getByTestId('camera-pack').click();
+  // Let the next two animation frames draw the switch, then nothing may move.
+  await page.evaluate(
+    () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(null)))),
+  );
   const packNow = await canvasHash(page);
   await page.waitForTimeout(900);
   expect(await canvasHash(page)).toBe(packNow);
