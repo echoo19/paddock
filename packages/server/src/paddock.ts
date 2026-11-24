@@ -22,6 +22,8 @@ import {
   type GauntletJob,
   type GauntletSummary,
   type ImportEntryResult,
+  type IntegrityProblem,
+  type IntegrityReport,
   type RaceCar,
   type RaceCarSummary,
   type RaceDetail,
@@ -41,8 +43,12 @@ import {
   type TelemetryCorner,
   type TrackBest,
   type TrackTime,
+  type TimeTrialVerifyPage,
+  type TimeTrialVerifyResult,
+  type Track,
   type VerifyResult,
 } from '@paddock/shared';
+import { randomBytes } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { getMeta, openDb, setMeta, transaction, type Db } from './db.js';
@@ -68,6 +74,7 @@ import {
   randomU32,
   readJsonGz,
   sha256Hex,
+  unsafeCharacter,
 } from './util.js';
 
 export interface PaddockOptions {
@@ -122,6 +129,25 @@ interface RaceRow {
   request_json: string;
   result_json: string;
   result_hash: string;
+}
+
+interface StoredTimeTrialRow {
+  id: number;
+  entry_id: string;
+  content_hash: string;
+  track_id: string;
+  track_hash: string;
+  track_json: string;
+  ruleset: string;
+  car_name: string;
+  laps: number;
+  seed: number;
+  sim_version: string;
+  status: string;
+  total_time_s: number;
+  best_lap_s: number | null;
+  corners_json: string;
+  replay_hash: string;
 }
 
 interface TimeTrialRow {
@@ -210,6 +236,11 @@ export class Paddock {
   private readonly failedTimeTrials = new Map<string, string>();
   private readonly queues = new Map<string, Promise<unknown>>();
   private readonly background = new Set<Promise<unknown>>();
+  /** Problems found in stored data; quarantined entry rows are never served or raced. */
+  private readonly integrity: IntegrityProblem[] = [];
+  private readonly quarantined = new Set<string>();
+  /** One-time sign-in codes for the web UI, by code, with their expiry (ms since epoch). */
+  private readonly signInCodes = new Map<string, number>();
   private closed = false;
 
   /** Takes the data directory lock and opens it. Throws DataDirLocked if another process owns it. */
@@ -366,6 +397,13 @@ export class Paddock {
           `${name} must be a non-empty string of at most 200 characters.`,
         );
       }
+      const bad = unsafeCharacter(v);
+      if (bad) {
+        throw new ToolFailure(
+          'invalid_arguments',
+          `${name} contains the control or direction character ${bad}.`,
+        );
+      }
       return v.trim();
     };
     const model = clean(args.model, 'model');
@@ -397,6 +435,21 @@ export class Paddock {
     return rows.map(toRunTokenSummary);
   }
 
+  /** An unused run token's id and fixed labels, without using it. */
+  findUnusedRunToken(
+    token: string,
+  ):
+    | { id: string; model: string | null; harness: string | null; harness_version: string | null }
+    | undefined {
+    return this.db
+      .prepare(
+        'SELECT id, model, harness, harness_version FROM run_tokens WHERE token_hash = ? AND used_at IS NULL',
+      )
+      .get(sha256Hex(token)) as
+      | { id: string; model: string | null; harness: string | null; harness_version: string | null }
+      | undefined;
+  }
+
   /**
    * Marks an unused run token as used by a session, atomically. Returns the
    * token's fixed labels, or undefined if the token is unknown or used.
@@ -422,6 +475,12 @@ export class Paddock {
   // Garage
   // -------------------------------------------------------------------------
 
+  /**
+   * Loads entry rows, checking each one's JSON against its content hash. A row
+   * that fails is restored from the entry file if that file matches the hash;
+   * otherwise it is quarantined: never served or raced, its file left alone,
+   * and reported in integrityReport().
+   */
   private loadEntries(): void {
     const rows = this.db
       .prepare(
@@ -429,13 +488,80 @@ export class Paddock {
       )
       .all() as unknown as EntryRow[];
     for (const row of rows) {
+      let entry: Entry | undefined;
+      try {
+        const parsed = JSON.parse(row.entry_json) as Entry;
+        if (sha256Hex(canonicalJson(parsed)) === row.content_hash) entry = parsed;
+      } catch {
+        entry = undefined;
+      }
+      if (!entry) entry = this.restoreFromFile(row);
+      if (!entry) continue;
       this.entries.set(row.id, {
-        entry: JSON.parse(row.entry_json) as Entry,
+        entry,
         hash: row.content_hash,
         archived: row.archived === 1,
         benchmarkRun: row.benchmark_run === 1,
       });
     }
+  }
+
+  private restoreFromFile(row: EntryRow): Entry | undefined {
+    const path = this.entryPath(row.id);
+    try {
+      const fromFile = parse('entry', JSON.parse(readFileSync(path, 'utf8')));
+      if (fromFile.id === row.id && sha256Hex(canonicalJson(fromFile)) === row.content_hash) {
+        this.db
+          .prepare('UPDATE entries SET entry_json = ? WHERE id = ?')
+          .run(JSON.stringify(fromFile), row.id);
+        this.log(
+          `INTEGRITY: the database row for entry ${row.id} did not match its content hash. ` +
+            `Restored it from ${path}, which does.`,
+        );
+        return fromFile;
+      }
+    } catch {
+      // No usable file; quarantine below.
+    }
+    const message =
+      `The database row for entry ${row.id} does not match its content hash, and no entry file matches it either. ` +
+      `The entry is quarantined: it is not served, raced, or scored. Re-import its original exported file to restore it.`;
+    this.log(`INTEGRITY: ${message}`);
+    this.quarantined.add(row.id);
+    this.integrity.push({
+      kind: 'entry',
+      id: row.id,
+      message,
+      detected_at: new Date().toISOString(),
+    });
+    return undefined;
+  }
+
+  integrityReport(): IntegrityReport {
+    return { ok: this.integrity.length === 0, problems: [...this.integrity] };
+  }
+
+  // -------------------------------------------------------------------------
+  // Web UI sign-in
+  // -------------------------------------------------------------------------
+
+  /** A fresh one-time sign-in code, valid for `ttlMs`. */
+  createSignInCode(ttlMs = 10 * 60 * 1000): { code: string; expiresAt: Date } {
+    const now = Date.now();
+    for (const [code, expires] of this.signInCodes)
+      if (expires <= now) this.signInCodes.delete(code);
+    const code = randomBytes(24).toString('base64url');
+    const expiresAt = new Date(now + ttlMs);
+    this.signInCodes.set(code, expiresAt.getTime());
+    return { code, expiresAt };
+  }
+
+  /** Uses up a sign-in code. True if it was valid and unexpired. */
+  consumeSignInCode(code: string): boolean {
+    const expires = this.signInCodes.get(code);
+    if (expires === undefined) return false;
+    this.signInCodes.delete(code);
+    return expires > Date.now();
   }
 
   /**
@@ -472,6 +598,7 @@ export class Paddock {
       .filter((f) => f.endsWith('.json'))
       .sort()) {
       const id = file.slice(0, -'.json'.length);
+      if (this.quarantined.has(id)) continue;
       if (!this.entries.has(id)) {
         this.log(
           `Ignoring ${join(dir, file)}: it is not an entry in this garage. Use \`paddock entry import\` to add it.`,
@@ -676,6 +803,22 @@ export class Paddock {
         `Entry ${entry.id} was built for ruleset ${entry.ruleset}; this garage runs ${this.ruleset.id}.`,
       );
     }
+    const labels: [string, string | undefined, boolean][] = [
+      ['name', entry.name, false],
+      ['agent.model', entry.agent.model, false],
+      ['agent.harness', entry.agent.harness, false],
+      ['agent.harness_version', entry.agent.harness_version, false],
+      ['notes', entry.notes, true],
+    ];
+    for (const [field, text, allowNewlines] of labels) {
+      const bad = text === undefined ? undefined : unsafeCharacter(text, allowNewlines);
+      if (bad) {
+        throw new ToolFailure(
+          'invalid_arguments',
+          `Entry ${entry.id}: ${field} contains the control or direction character ${bad}.`,
+        );
+      }
+    }
     if (entry.kind === 'agent' && entry.baseline !== undefined) {
       throw new ToolFailure(
         'invalid_arguments',
@@ -707,6 +850,31 @@ export class Paddock {
             `baselines directory. Baselines come only from that directory.`,
         );
       }
+    }
+    if (existing && !existing.removed_at && this.quarantined.has(entry.id)) {
+      // The honest file for a quarantined row: repair the row from it.
+      this.db
+        .prepare('UPDATE entries SET entry_json = ? WHERE id = ?')
+        .run(JSON.stringify(entry), entry.id);
+      const row = this.db
+        .prepare('SELECT archived, benchmark_run FROM entries WHERE id = ?')
+        .get(entry.id) as {
+        archived: number;
+        benchmark_run: number;
+      };
+      this.entries.set(entry.id, {
+        entry,
+        hash,
+        archived: row.archived === 1,
+        benchmarkRun: row.benchmark_run === 1,
+      });
+      this.quarantined.delete(entry.id);
+      const i = this.integrity.findIndex((x) => x.kind === 'entry' && x.id === entry.id);
+      if (i >= 0) this.integrity.splice(i, 1);
+      this.writeEntryFile(entry);
+      this.invalidateRatings();
+      this.log(`Entry ${entry.id} restored from an imported file that matches its content hash.`);
+      return { entry, created: true };
     }
     if (existing && !existing.removed_at) {
       return { entry: this.getEntryFile(entry.id), created: false };
@@ -863,6 +1031,7 @@ export class Paddock {
         car_id: entry.id,
         name: entry.name,
       });
+      const trackJson = JSON.stringify(lt.track);
       const outcome: TimeTrialOutcome = {
         status: telemetry.status,
         total_time_s: telemetry.total_time_s,
@@ -873,14 +1042,18 @@ export class Paddock {
         this.db
           .prepare(
             `INSERT OR REPLACE INTO time_trials
-             (entry_id, content_hash, track_id, track_hash, laps, seed, sim_version, status, total_time_s, best_lap_s, corners_json)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+             (entry_id, content_hash, track_id, track_hash, track_json, ruleset, car_name, laps, seed, sim_version,
+              status, total_time_s, best_lap_s, corners_json, replay_hash)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           )
           .run(
             entry.id,
             hash,
             lt.track.id,
             lt.hash,
+            trackJson,
+            this.ruleset.id,
+            entry.name,
             laps,
             seed,
             this.simVersion,
@@ -888,6 +1061,7 @@ export class Paddock {
             outcome.total_time_s,
             outcome.best_lap_s,
             JSON.stringify(outcome.corners),
+            telemetry.replay_hash,
           );
       }
       return outcome;
@@ -1397,16 +1571,34 @@ export class Paddock {
     return JSON.parse(row.request_json) as RaceRequest;
   }
 
-  /** Re-simulates a stored race from its stored request and compares result hashes. */
+  /**
+   * Re-simulates a stored race from its stored request and compares the whole
+   * result: the stored hash, the recomputed hash, and the stored result
+   * (classification, fastest lap, incidents, replay hash) with the recomputed one.
+   */
   async verifyRace(id: string): Promise<VerifyResult> {
     const row = this.db
-      .prepare('SELECT request_json, result_hash, sim_version FROM races WHERE id = ?')
-      .get(id) as { request_json: string; result_hash: string; sim_version: string } | undefined;
+      .prepare('SELECT request_json, result_json, result_hash, sim_version FROM races WHERE id = ?')
+      .get(id) as
+      | { request_json: string; result_json: string; result_hash: string; sim_version: string }
+      | undefined;
     if (!row) throw new ToolFailure('not_found', `No race "${id}".`);
-    const request = JSON.parse(row.request_json) as RaceRequest;
-    let recomputed: string;
+    const differences: string[] = [];
+    let request: RaceRequest;
+    let stored: RaceResult | undefined;
     try {
-      recomputed = (await this.track(this.pool.runRace(request))).result.result_hash;
+      request = JSON.parse(row.request_json) as RaceRequest;
+    } catch {
+      throw new ToolFailure('sim_error', `Race ${id} has an unreadable stored request.`);
+    }
+    try {
+      stored = JSON.parse(row.result_json) as RaceResult;
+    } catch {
+      differences.push('the stored result is not valid JSON');
+    }
+    let recomputed: RaceResult;
+    try {
+      recomputed = (await this.track(this.pool.runRace(request))).result;
     } catch (err) {
       if (err instanceof SimError) {
         throw new ToolFailure(
@@ -1416,14 +1608,126 @@ export class Paddock {
       }
       throw err;
     }
+    if (recomputed.result_hash !== row.result_hash) {
+      differences.push(
+        `result_hash: stored ${row.result_hash}, recomputed ${recomputed.result_hash}`,
+      );
+    }
+    if (stored) {
+      if (stored.result_hash !== row.result_hash) {
+        differences.push('the stored result does not carry the stored result_hash');
+      }
+      for (const key of [
+        'classification',
+        'fastest_lap',
+        'incidents',
+        'grid',
+        'replay_hash',
+      ] as const) {
+        if (canonicalJson(stored[key] ?? null) !== canonicalJson(recomputed[key] ?? null)) {
+          differences.push(`${key} differs from the re-simulation`);
+        }
+      }
+      if (canonicalJson(stored) !== canonicalJson(recomputed) && differences.length === 0) {
+        differences.push('the stored result differs from the re-simulation');
+      }
+    }
     return {
       race_id: id,
-      match: recomputed === row.result_hash,
+      match: differences.length === 0,
       stored_hash: row.result_hash,
-      recomputed_hash: recomputed,
+      recomputed_hash: recomputed.result_hash,
       sim_version: this.simVersion,
       stored_sim_version: row.sim_version,
+      differences,
     };
+  }
+
+  /**
+   * Re-simulates one page of stored time trials (storage order) and compares
+   * each with what is stored. `after` is the previous page's `next`.
+   */
+  async verifyTimeTrials(after: string | null, limit: number): Promise<TimeTrialVerifyPage> {
+    const from = after === null ? 0 : Number(after);
+    if (!Number.isInteger(from) || from < 0) {
+      throw new ToolFailure(
+        'invalid_arguments',
+        'after must be a cursor returned by a previous page.',
+      );
+    }
+    const size = Math.max(1, Math.min(1000, Math.floor(limit)));
+    const rows = this.db
+      .prepare('SELECT * FROM time_trials WHERE id > ? ORDER BY id LIMIT ?')
+      .all(from, size + 1) as unknown as StoredTimeTrialRow[];
+    const page = rows.slice(0, size);
+    const results = await Promise.all(page.map((r) => this.verifyTimeTrial(r)));
+    const last = page[page.length - 1];
+    return { results, next: rows.length > size && last ? String(last.id) : null };
+  }
+
+  private async verifyTimeTrial(row: StoredTimeTrialRow): Promise<TimeTrialVerifyResult> {
+    const out: TimeTrialVerifyResult = {
+      id: String(row.id),
+      entry_id: row.entry_id,
+      track_id: row.track_id,
+      laps: row.laps,
+      seed: row.seed,
+      match: false,
+      differences: [],
+    };
+    const diff = out.differences;
+    const rec = this.entries.get(row.entry_id);
+    if (!rec) diff.push('its entry is not in the garage (removed or quarantined)');
+    else if (rec.hash !== row.content_hash) diff.push('it was run on different entry content');
+    let track: Track | undefined;
+    try {
+      track = JSON.parse(row.track_json) as Track;
+      if (sha256Hex(canonicalJson(track)) !== row.track_hash)
+        diff.push('the stored track does not match its hash');
+    } catch {
+      diff.push('the stored track is not valid JSON');
+    }
+    if (row.ruleset !== this.ruleset.id) diff.push(`it was run under ruleset ${row.ruleset}`);
+    if (row.sim_version !== this.simVersion)
+      diff.push(`it was run on simulator ${row.sim_version}`);
+    if (diff.length > 0 || !rec || !track) return out;
+    let telemetry: Telemetry;
+    try {
+      telemetry = (
+        await this.track(
+          this.pool.runTimeTrial({
+            design: rec.entry.design,
+            ruleset: this.ruleset,
+            track,
+            laps: row.laps,
+            seed: row.seed,
+            car_id: row.entry_id,
+            name: row.car_name,
+          }),
+        )
+      ).telemetry;
+    } catch (err) {
+      diff.push(`re-simulating failed: ${errorMessage(err)}`);
+      return out;
+    }
+    if (telemetry.status !== row.status)
+      diff.push(`status: stored ${row.status}, recomputed ${telemetry.status}`);
+    if (telemetry.total_time_s !== row.total_time_s) {
+      diff.push(`total_time_s: stored ${row.total_time_s}, recomputed ${telemetry.total_time_s}`);
+    }
+    if ((telemetry.best_lap_s ?? null) !== row.best_lap_s) {
+      diff.push(`best_lap_s: stored ${row.best_lap_s}, recomputed ${telemetry.best_lap_s ?? null}`);
+    }
+    if (
+      canonicalJson(telemetry.corners) !== canonicalJson(JSON.parse(row.corners_json) as unknown)
+    ) {
+      diff.push('corner times differ from the re-simulation');
+    }
+    if (telemetry.replay_hash !== row.replay_hash) {
+      diff.push(`replay_hash: stored ${row.replay_hash}, recomputed ${telemetry.replay_hash}`);
+    }
+    out.match = diff.length === 0;
+    return out;
   }
 
   // -------------------------------------------------------------------------

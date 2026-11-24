@@ -634,3 +634,107 @@ describe('baseline files', () => {
     });
   });
 });
+
+// Exploit findings 2, 3, and 4: stored results and entries edited behind the server's back.
+describe('integrity of stored data', () => {
+  it('verify notices an edited race classification, result hash, or request', async () => {
+    const t = tempDir('verify-race-tamper');
+    cleanups.push(t.cleanup);
+    const p1 = await openPaddock(t.dir);
+    const id = p1.sampleRaceId() as string;
+    expect(await p1.verifyRace(id)).toMatchObject({ match: true, differences: [] });
+    const row = p1.db.prepare('SELECT result_json FROM races WHERE id = ?').get(id) as {
+      result_json: string;
+    };
+    const result = JSON.parse(row.result_json) as { classification: { car_id: string }[] };
+    const [a, b] = result.classification as [{ car_id: string }, { car_id: string }];
+    [a.car_id, b.car_id] = [b.car_id, a.car_id];
+    p1.db.prepare('UPDATE races SET result_json = ? WHERE id = ?').run(JSON.stringify(result), id);
+    const v = await p1.verifyRace(id);
+    expect(v.match).toBe(false);
+    expect(v.differences.join(' ')).toMatch(/classification/);
+    await p1.close();
+  });
+
+  it('verify re-runs stored time trials and notices an edited one', async () => {
+    const p = await fresh('verify-tt');
+    await p.settledStandings();
+    const clean = await p.verifyTimeTrials(null, 1000);
+    expect(clean.results.length).toBeGreaterThanOrEqual(32);
+    expect(clean.results.every((r) => r.match)).toBe(true);
+    p.db
+      .prepare("UPDATE time_trials SET total_time_s = 10 WHERE entry_id = 'baseline-random'")
+      .run();
+    const all: { match: boolean; entry_id: string; differences: string[] }[] = [];
+    let after: string | null = null;
+    for (;;) {
+      const page = await p.verifyTimeTrials(after, 7);
+      all.push(...page.results);
+      if (page.next === null) break;
+      after = page.next;
+    }
+    expect(all).toHaveLength(clean.results.length);
+    const bad = all.filter((r) => !r.match);
+    expect(bad.length).toBe(8);
+    expect(
+      bad.every(
+        (r) => r.entry_id === 'baseline-random' && /total_time_s/.test(r.differences.join()),
+      ),
+    ).toBe(true);
+  });
+
+  it('restores an edited entry row from its honest file', async () => {
+    const t = tempDir('entry-row-restore');
+    cleanups.push(t.cleanup);
+    const p1 = await openPaddock(t.dir);
+    const entry = await submitAgentEntry(p1, 'Frozen');
+    const honest = readFileSync(p1.entryPath(entry.id), 'utf8');
+    p1.db
+      .prepare('UPDATE entries SET entry_json = ? WHERE id = ?')
+      .run(JSON.stringify({ ...entry, name: 'Tampered' }), entry.id);
+    await p1.close();
+    const logs: string[] = [];
+    const p2 = await openPaddock(t.dir, { log: (m) => logs.push(m) });
+    cleanups.push(() => p2.close());
+    expect(p2.getEntryFile(entry.id).name).toBe('Frozen');
+    expect(readFileSync(p2.entryPath(entry.id), 'utf8')).toBe(honest);
+    expect(logs.join('\n')).toMatch(/INTEGRITY: .*Restored it from/);
+  });
+
+  it('quarantines an edited entry row with no honest file, reports it, and lets the export repair it', async () => {
+    const t = tempDir('entry-row-quarantine');
+    cleanups.push(t.cleanup);
+    const p1 = await openPaddock(t.dir);
+    const entry = await submitAgentEntry(p1, 'Frozen');
+    const exported = JSON.parse(JSON.stringify(p1.getEntryFile(entry.id))) as Entry;
+    p1.db
+      .prepare('UPDATE entries SET entry_json = ? WHERE id = ?')
+      .run(JSON.stringify({ ...entry, name: 'Tampered' }), entry.id);
+    await p1.close();
+    rmSync(join(t.dir, 'entries', `${entry.id}.json`));
+    const logs: string[] = [];
+    const p2 = await openPaddock(t.dir, { log: (m) => logs.push(m) });
+    cleanups.push(() => p2.close());
+    expect(p2.hasEntry(entry.id)).toBe(false);
+    expect(p2.listEntries().map((e) => e.id)).not.toContain(entry.id);
+    expect(existsSync(p2.entryPath(entry.id))).toBe(false);
+    expect(p2.integrityReport()).toMatchObject({
+      ok: false,
+      problems: [{ kind: 'entry', id: entry.id }],
+    });
+    expect(logs.join('\n')).toMatch(/INTEGRITY: .*quarantined/);
+    await expectFailure(
+      () =>
+        p2.startRace(
+          { entry_ids: [entry.id, 'baseline-random'], track_id: 'alpha-ring' },
+          { source: 'manual', heldOutVisible: true },
+        ),
+      'not_found',
+    );
+    // The tampered content is refused; the honest export repairs the row.
+    await expectFailure(() => p2.importEntry({ ...exported, name: 'Tampered' }), 'conflict');
+    expect(p2.importEntry(exported).created).toBe(true);
+    expect(p2.getEntryFile(entry.id)).toEqual(exported);
+    expect(p2.integrityReport().ok).toBe(true);
+  });
+});
