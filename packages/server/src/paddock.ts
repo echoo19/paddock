@@ -321,10 +321,17 @@ export class Paddock {
   async close(): Promise<void> {
     if (this.closed) return;
     this.closed = true;
-    await this.pool.close();
-    await Promise.allSettled([...this.jobs.values(), ...this.background]);
-    this.db.close();
-    this.lock.release();
+    try {
+      await this.pool.close();
+      await Promise.allSettled([...this.jobs.values(), ...this.background]);
+    } finally {
+      try {
+        this.db.close();
+      } finally {
+        // Last, and whatever failed above: once close() settles the lock file is gone.
+        this.lock.release();
+      }
+    }
   }
 
   get isClosed(): boolean {
@@ -874,7 +881,6 @@ export class Paddock {
       stats: this.entryStats(entry),
       archived: rec.archived,
       verification: rec.benchmarkRun ? 'operator_locked' : 'self_declared',
-      benchmark_run: rec.benchmarkRun,
       trusted_baseline: this.trustedRole(id) !== undefined,
     };
   }
@@ -891,7 +897,6 @@ export class Paddock {
       submitted_at: entry.submitted_at,
       archived: rec?.archived ?? false,
       verification: rec?.benchmarkRun ? 'operator_locked' : 'self_declared',
-      benchmark_run: rec?.benchmarkRun ?? false,
       trusted_baseline: this.trustedRole(entry.id) !== undefined,
       stats: this.entryStats(entry),
     };

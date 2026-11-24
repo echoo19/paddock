@@ -100,7 +100,10 @@ Options:
 export interface CliIo {
   stdout: (text: string) => void;
   stderr: (text: string) => void;
-  /** Resolves when the user asks `start` to stop. Defaults to SIGINT or SIGTERM. */
+  /**
+   * Resolves when the user asks `start` to stop. Called as soon as `start` begins, so a
+   * stop asked for during startup counts too. Defaults to SIGINT or SIGTERM.
+   */
   waitForStop?: () => Promise<void>;
   /** Called once `start` is listening, with its URL. */
   onListening?: (url: string) => void;
@@ -530,7 +533,53 @@ function exposureWarnings(
   return out;
 }
 
+/**
+ * Listens for SIGINT and SIGTERM from the moment `start` begins, so a stop that
+ * arrives while starting, or right after the "running" line, always goes
+ * through the clean shutdown (which removes the lock). Without a listener Node
+ * applies the default action and the process dies on the spot, lock and all.
+ * The listeners stay until dispose(): a repeated SIGTERM during shutdown is
+ * ignored, and a second Ctrl+C exits at once.
+ */
+function stopRequests(io: CliIo): { requested: Promise<void>; dispose(): void } {
+  if (io.waitForStop) return { requested: io.waitForStop(), dispose: () => undefined };
+  let signalled = false;
+  let resolveStop: () => void = () => undefined;
+  const requested = new Promise<void>((r) => (resolveStop = r));
+  const onTerm = (): void => {
+    signalled = true;
+    resolveStop();
+  };
+  const onInt = (): void => {
+    if (signalled) {
+      io.stderr('paddock: stopping now.\n');
+      process.exit(130);
+    }
+    onTerm();
+  };
+  process.on('SIGINT', onInt);
+  process.on('SIGTERM', onTerm);
+  return {
+    requested,
+    dispose() {
+      process.off('SIGINT', onInt);
+      process.off('SIGTERM', onTerm);
+    },
+  };
+}
+
 async function cmdStart(parsed: Parsed, io: CliIo): Promise<number> {
+  const stop = stopRequests(io);
+  try {
+    return await serve(parsed, io, stop.requested);
+  } finally {
+    stop.dispose();
+  }
+}
+
+async function serve(parsed: Parsed, io: CliIo, stopRequested: Promise<void>): Promise<number> {
+  let stopping = false;
+  void stopRequested.then(() => (stopping = true));
   const cfg = paths(parsed);
   const running = await owner(parsed);
   if (running) {
@@ -574,6 +623,11 @@ async function cmdStart(parsed: Parsed, io: CliIo): Promise<number> {
     }
     throw err;
   }
+  if (stopping) {
+    // Asked to stop while starting: shut down without announcing an address.
+    await own.close();
+    return 0;
+  }
   const p = own.paddock;
   const link = own.server.signInLink();
   io.stdout(
@@ -589,14 +643,7 @@ async function cmdStart(parsed: Parsed, io: CliIo): Promise<number> {
   );
   io.onListening?.(own.url);
   if (parsed.flags.has('open')) openBrowser(link.url, io);
-  const stop =
-    io.waitForStop ??
-    (() =>
-      new Promise<void>((resolveStop) => {
-        process.once('SIGINT', () => resolveStop());
-        process.once('SIGTERM', () => resolveStop());
-      }));
-  await stop();
+  await stopRequested;
   await own.close();
   return 0;
 }
@@ -679,7 +726,7 @@ async function cmdEntry(parsed: Parsed, io: CliIo): Promise<number> {
                 e.name,
                 e.trusted_baseline ? `baseline:${e.baseline ?? ''}` : e.kind,
                 `${e.agent.model} / ${e.agent.harness}`,
-                e.benchmark_run ? `${e.mode} (run token)` : e.mode,
+                e.verification === 'operator_locked' ? `${e.mode} (run token)` : e.mode,
                 num(e.stats.time_trial_score_s),
                 num(e.stats.race_rating, 1),
                 e.archived ? 'archived' : '',

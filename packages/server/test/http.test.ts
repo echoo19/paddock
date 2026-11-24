@@ -15,9 +15,11 @@ import {
   type EntryDetail,
   type EntrySummary,
   type GauntletJob,
+  type GetRulesResult,
   type HealthResponse,
   type RaceDetail,
   type RaceIdPage,
+  type RulesResponse,
   type SessionDetail,
   type SignInLink,
   type Standings,
@@ -349,6 +351,25 @@ describe('REST', () => {
     expect((await anon<HealthResponse>('GET', '/api/health')).body.ok).toBe(true);
   });
 
+  it('publishes the scoring block on GET /api/rules without a session', async () => {
+    const rules = await api<RulesResponse>('GET', '/api/rules');
+    expect(rules.status).toBe(200);
+    const begun = await tool<{ session_id: string }>('begin_session', {
+      model: 'm',
+      harness: 'h',
+      mode: 'benchmark',
+    });
+    const viaTool = await tool<GetRulesResult>('get_rules', { session_id: begun.body.session_id });
+    // Same block as a benchmark session's get_rules, apart from the second-person budget sentence.
+    const { summary, ...numbers } = rules.body.scoring;
+    const { summary: toolSummary, ...toolNumbers } = viaTool.body.scoring;
+    expect(numbers).toEqual(toolNumbers);
+    expect(numbers.test_runs.budget).toBe(20);
+    expect(summary.slice(0, -1)).toEqual(toolSummary.slice(0, -1));
+    expect(summary.at(-1)).toMatch(/A benchmark session has 20 test runs/);
+    expect(JSON.stringify(rules.body.scoring)).not.toMatch(/271828/);
+  });
+
   it('serves rules, tracks, entries, races, replays, and the sample race', async () => {
     const rules = await api<{ ruleset: { id: string }; benchmark: { test_budget: number } }>(
       'GET',
@@ -367,6 +388,12 @@ describe('REST', () => {
       trusted_baseline: true,
       verification: 'self_declared',
     });
+    // benchmark_run is deprecated and no longer sent; verification replaces it.
+    expect(one.body).not.toHaveProperty('benchmark_run');
+    for (const e of (await api<EntrySummary[]>('GET', '/api/entries')).body) {
+      expect(e.verification).toBe('self_declared');
+      expect(e).not.toHaveProperty('benchmark_run');
+    }
     expect((await api('GET', '/api/entries/nobody')).status).toBe(404);
 
     const sample = await api<{ race_id: string }>('GET', '/api/sample-race');
@@ -595,6 +622,8 @@ describe('tool endpoints', () => {
       `/api/sessions/${begun.body.public_session_id}`,
     );
     expect(session.body.session.test_runs_used).toBe(20);
+    expect(session.body.session.verification).toBe('self_declared');
+    expect(session.body.session).not.toHaveProperty('benchmark_run');
     expect(session.body.test_runs).toHaveLength(20);
     expect(session.body.log).toHaveLength(27);
   });

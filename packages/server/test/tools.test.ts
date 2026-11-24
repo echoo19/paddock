@@ -705,8 +705,17 @@ describe('benchmark lock and run tokens', () => {
       notes: 'n',
     });
     expect(entry.agent).toMatchObject({ model: 'fixed-model', harness: 'fixed-harness' });
-    expect(p.getEntry(entry.id).benchmark_run).toBe(true);
-    expect(p.summarize(entry).benchmark_run).toBe(true);
+    expect(p.getEntry(entry.id).verification).toBe('operator_locked');
+    expect(p.summarize(entry).verification).toBe('operator_locked');
+    // The deprecated flag is no longer sent anywhere but begin_session.
+    expect(p.getEntry(entry.id)).not.toHaveProperty('benchmark_run');
+    expect(p.summarize(entry)).not.toHaveProperty('benchmark_run');
+    expect(getSessionDetail(p, begun.public_session_id).session).toMatchObject({
+      verification: 'operator_locked',
+    });
+    expect(getSessionDetail(p, begun.public_session_id).session).not.toHaveProperty(
+      'benchmark_run',
+    );
 
     p.setBenchmarkLock(false);
     expect(
