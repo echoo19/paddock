@@ -26,7 +26,7 @@ export async function loadEngine(spec: SimSpec): Promise<SimEngine> {
           `${spec.url} does not export a SimEngine factory "${spec.exportName ?? 'default'}"`,
         );
       }
-      return (await (factory as () => SimEngine | Promise<SimEngine>)()) as SimEngine;
+      return (await (factory as () => SimEngine | Promise<SimEngine>)());
     }
   }
 }
