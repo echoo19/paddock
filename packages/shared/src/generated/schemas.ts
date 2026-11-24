@@ -717,6 +717,7 @@ export const rulesetSchema: JsonSchemaDocument = {
             'air_density_kgm3',
             'off_track_grip_scale',
             'off_track_drag_n_per_ms',
+            'off_track_drag_max_g',
           ],
           properties: {
             gravity_ms2: { type: 'number', exclusiveMinimum: 0 },
@@ -733,6 +734,13 @@ export const rulesetSchema: JsonSchemaDocument = {
               type: 'number',
               minimum: 0,
               maximum: 1000,
+            },
+            off_track_drag_max_g: {
+              description:
+                'Most rolling drag of a tire outside the track edges, as a multiple of the load it carries.',
+              type: 'number',
+              exclusiveMinimum: 0,
+              maximum: 10,
             },
           },
         },
@@ -795,9 +803,11 @@ export const rulesetSchema: JsonSchemaDocument = {
               idle_rpm: { type: 'number', exclusiveMinimum: 0 },
               redline_rpm: { type: 'number', exclusiveMinimum: 0 },
               torque_curve: {
-                description: '[rpm, torque_nm] points, ascending rpm, linearly interpolated.',
+                description:
+                  '[rpm, torque_nm] points, ascending rpm, linearly interpolated. At most 64 points.',
                 type: 'array',
                 minItems: 2,
+                maxItems: 64,
                 items: {
                   type: 'array',
                   minItems: 2,

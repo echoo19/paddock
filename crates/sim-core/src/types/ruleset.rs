@@ -158,6 +158,8 @@ pub struct Environment {
     pub off_track_grip_scale: f64,
     /// Rolling drag of a tire outside the track edges, N per m/s of contact patch speed.
     pub off_track_drag_n_per_ms: f64,
+    /// Most rolling drag of a tire outside the track edges, as a multiple of its load.
+    pub off_track_drag_max_g: f64,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

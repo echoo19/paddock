@@ -523,6 +523,10 @@ export interface Ruleset {
        * Rolling drag of a tire outside the track edges, newtons per m/s of its contact patch speed, for a tire carrying a quarter of the car's weight; it scales with the tire's load.
        */
       off_track_drag_n_per_ms: number;
+      /**
+       * Most rolling drag of a tire outside the track edges, as a multiple of the load it carries.
+       */
+      off_track_drag_max_g: number;
     };
     chassis: {
       /**
@@ -559,7 +563,7 @@ export interface Ruleset {
         idle_rpm: number;
         redline_rpm: number;
         /**
-         * [rpm, torque_nm] points, ascending rpm, linearly interpolated.
+         * [rpm, torque_nm] points, ascending rpm, linearly interpolated. At most 64 points.
          */
         torque_curve: [number, number][];
       },
@@ -569,7 +573,7 @@ export interface Ruleset {
         idle_rpm: number;
         redline_rpm: number;
         /**
-         * [rpm, torque_nm] points, ascending rpm, linearly interpolated.
+         * [rpm, torque_nm] points, ascending rpm, linearly interpolated. At most 64 points.
          */
         torque_curve: [number, number][];
       },
@@ -579,7 +583,7 @@ export interface Ruleset {
         idle_rpm: number;
         redline_rpm: number;
         /**
-         * [rpm, torque_nm] points, ascending rpm, linearly interpolated.
+         * [rpm, torque_nm] points, ascending rpm, linearly interpolated. At most 64 points.
          */
         torque_curve: [number, number][];
       },
@@ -589,7 +593,7 @@ export interface Ruleset {
         idle_rpm: number;
         redline_rpm: number;
         /**
-         * [rpm, torque_nm] points, ascending rpm, linearly interpolated.
+         * [rpm, torque_nm] points, ascending rpm, linearly interpolated. At most 64 points.
          */
         torque_curve: [number, number][];
       },
@@ -599,7 +603,7 @@ export interface Ruleset {
         idle_rpm: number;
         redline_rpm: number;
         /**
-         * [rpm, torque_nm] points, ascending rpm, linearly interpolated.
+         * [rpm, torque_nm] points, ascending rpm, linearly interpolated. At most 64 points.
          */
         torque_curve: [number, number][];
       },
