@@ -60,10 +60,10 @@ or chart point (those are ink), or a count of used test runs (ink 2).
 
 **Semantic colors**, used only for their meaning:
 
-| Token                                                           | Meaning                                                                                                                                                                                  |
-| --------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--danger` (text, glyphs), `--danger-fill` (destructive button) | Destructive actions and failure: remove, a rejected call, an error, DNF, an integrity problem                                                                                            |
-| `--caution`                                                     | Attention and caution, the yellow of a yellow flag: contact on the scrubber, an expired session, an incomplete protocol, time lost against a reference, a run slower than the one before |
+| Token                                                                                         | Meaning                                                                                                                                                                                                          |
+| --------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--danger` (text, glyphs), `--danger-fill` (destructive button)                               | Destructive actions and failure: remove, a rejected call, an error, DNF, an integrity problem                                                                                                                    |
+| `--caution` (text, marks); the track-limits tag is a `--caution` fill with `--on-caution` ink | Attention and caution, the yellow of a yellow flag: a track-limits penalty, contact on the scrubber, an expired session, an incomplete protocol, time lost against a reference, a run slower than the one before |
 
 **Timing colors**, reserved for timing meaning on broadcast and telemetry surfaces:
 
@@ -251,6 +251,12 @@ danger button naming the action ("Remove") and a ghost "Keep".
 - error: the danger glyph, at most five words naming what failed, the error message as data, and
   "Retry".
 
+**Penalties outside the broadcast**: total time is always shown as the total, then time on
+track and the penalty beside it ("Total 1:54.988, 1:49.988 on track, +5 s track limits", the
+penalty in caution). A lap table gets a penalty column only when a lap has one; a penalised lap
+carries the same caution mark as the tower. Incidents list in the order they happened, each by
+its kind's word; `track_limits` reads "Track limits" with the caution mark.
+
 **Charts**: one y axis, labeled; ticks 12px ink-3; gridlines `--rule`; one series in
 `--series-1` unless a second carries different meaning; the selected point in ink; no legend
 for one series; no fills under lines; bars with a 1px radius.
@@ -267,11 +273,22 @@ A strict 20px safe margin (12 in compact stages). Everything sits on that grid:
   danger. The followed car's row is raised.
 - **Minimap**, top right, 232px: the track in ink-2, the start line in ink, car dots in their
   livery, the camera frame as a thin ink rectangle.
-- **Lower third**, bottom left above the playback bar: the fastest-lap banner (a purple tag, the
-  driver, the time in purple, the lap). Bottom right on the same line: the Results button.
+- **Lower third**, bottom left above the playback bar, one line for the race's moments: the
+  fastest-lap banner (a purple tag, the code, the driver, the time in purple, the lap) and the
+  penalty banner (a caution tag reading "Track limits", the code, the driver, the penalty in
+  caution, the lap charged). Both enter by the same replay-time wipe and leave after 4.5 s of
+  replay time; when both are up they sit side by side, fastest lap first. Bottom right on the
+  same line: the Results button.
+- **Penalties in the tower**: a car with a track-limits penalty carries one mark in its gap
+  cell, a caution `WarningDiamond`, whose accessible name and tooltip give the total
+  ("Track-limits penalty +10 s"). Gaps while racing are gaps on the road; once a row is official
+  its order and gap include the penalty, as the result does. No word, no pill, no change to the
+  row's color.
 - **Playback bar**, bottom, full width: restart, play (accent), time "1:13.8" over "1:59.4",
-  scrubber (lap ticks in ink-3, fastest laps as purple dots, contact as caution dots), speed,
-  camera.
+  scrubber, speed, camera. Scrubber marks, one shape per kind: a lap is a 1px ink-3 tick, a
+  fastest lap a purple dot, contact a caution dot, a track-limits penalty a caution square.
+- **Results**: the penalty column exists only when a car in the race was given one; its values
+  read "+5 s" in caution. Totals and gaps already include penalties.
 - **Car labels** on the canvas: position in an ink box, the code, a 2px underline in livery. 12px.
 
 **Inside the canvas**, effects are content and are art-directed, not sprinkled: the track edge
