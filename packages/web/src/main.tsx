@@ -1,7 +1,12 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
+import { ensureTestApi } from './race/test-api';
 import './styles.css';
+import './screens.css';
+
+// window.__paddock exists from page load, with ready=false until a race draws.
+ensureTestApi();
 
 const root = document.getElementById('root');
 if (!root) throw new Error('missing #root element');

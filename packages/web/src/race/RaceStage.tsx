@@ -1,0 +1,562 @@
+/**
+ * The race view: PixiJS canvas plus the broadcast overlay (timing tower, lap
+ * counter, minimap, fastest-lap flash, car labels) and playback controls.
+ *
+ * One requestAnimationFrame loop advances the PlaybackClock by wall time and
+ * draws the frame for clock.time. Overlays that change every frame (car labels,
+ * minimap dots) are written straight to the DOM; the tower and lap counter go
+ * through React at about 10 Hz, and immediately on seek or pause.
+ */
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
+import { useLatest } from '../data/hooks';
+import type { RaceResult, Replay } from '@paddock/shared';
+import { formatLapTime, shortCode } from '../lib/format';
+import type { CameraMode, View, Viewport } from './camera';
+import { worldToScreen } from './camera';
+import { FrameLoop, PlaybackClock } from './clock';
+import { isInteractiveTarget } from './keys';
+import { Pause, Play } from '@phosphor-icons/react';
+import { PlaybackBar } from './PlaybackBar';
+import { buildReplayIndex, poseAt, type ReplayIndex } from './replay-index';
+import type { RaceRenderer } from './renderer';
+import { FrameTimes, registerStage, type PaddockState, type StageHandle } from './test-api';
+import {
+  computeTower,
+  fastestLapAt,
+  gapLabel,
+  towerGapText,
+  lapCounterAt,
+  type LapCounter,
+  type TowerRow,
+} from './tower';
+import { TimingTower } from './TimingTower';
+import { Minimap, type MinimapHandle } from './Minimap';
+
+export type StageVariant = 'full' | 'compact' | 'preview';
+
+export interface RaceStageProps {
+  replay: Replay;
+  /** The official result, so finished gaps match it exactly. */
+  result?: RaceResult;
+  variant?: StageVariant;
+  autoplay?: boolean;
+  initialSpeed?: number;
+  initialMode?: CameraMode;
+  /** Register as window.__paddock's playback target. */
+  testHooks?: boolean;
+  /** Bind space, arrows, and number keys to this stage. */
+  keyboard?: boolean;
+  /** Loop back to the start when the replay ends (home preview). */
+  loop?: boolean;
+  title?: string;
+  onEnded?: () => void;
+}
+
+interface OverlayState {
+  tower: TowerRow[];
+  lap: LapCounter;
+  fastest: ReturnType<typeof fastestLapAt>;
+  t: number;
+}
+
+const FLASH_S = 4.5;
+/** The fastest-lap banner slides in over this much replay time. */
+const FLASH_ENTER_S = 0.45;
+
+/** Banner entrance as a function of replay time, so a seek redraws it exactly. */
+function flashStyle(t: number, at: number): { clipPath: string; transform: string } {
+  const u = Math.min(1, Math.max(0, (t - at) / FLASH_ENTER_S));
+  const e = 1 - (1 - u) ** 4;
+  return {
+    clipPath: `inset(0 ${((1 - e) * 100).toFixed(2)}% 0 0)`,
+    transform: `translateX(${(-12 * (1 - e)).toFixed(2)}px)`,
+  };
+}
+
+export function prefersReducedMotion(): boolean {
+  return typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
+function modeLabel(mode: CameraMode, index: ReplayIndex): string {
+  if (mode.kind === 'car') return `car:${index.cars[mode.car]?.carId ?? mode.car}`;
+  return mode.kind;
+}
+
+/** A replay the stage can play; anything else gets an empty state instead of a crash. */
+function playable(replay: Replay): boolean {
+  return (
+    replay.frame_count > 0 &&
+    replay.cars.length > 0 &&
+    replay.frames.length === replay.cars.length &&
+    replay.frames.every((f) => f.length === replay.frame_count * replay.channels.length)
+  );
+}
+
+export function RaceStage(props: RaceStageProps) {
+  if (!playable(props.replay)) {
+    return (
+      <div
+        className={`stage stage--${props.variant ?? 'full'}`}
+        data-testid="race-stage"
+        data-ready="false"
+      >
+        <div className="stage__loading" role="status" data-testid="empty-replay">
+          This recording has no frames to play.
+        </div>
+      </div>
+    );
+  }
+  return <PlayableStage {...props} />;
+}
+
+function PlayableStage({
+  replay,
+  result,
+  variant = 'full',
+  autoplay = true,
+  initialSpeed = 1,
+  initialMode,
+  testHooks = false,
+  keyboard = false,
+  loop = false,
+  title,
+  onEnded,
+}: RaceStageProps) {
+  const index = useMemo(() => buildReplayIndex(replay, result), [replay, result]);
+  const clock = useMemo(() => new PlaybackClock(index.duration), [index]);
+  const hostRef = useRef<HTMLDivElement>(null);
+  const labelsRef = useRef<HTMLDivElement>(null);
+  const minimapRef = useRef<MinimapHandle>(null);
+  const rendererRef = useRef<RaceRenderer | null>(null);
+  const frameTimes = useMemo(() => new FrameTimes(), []);
+  const readyRef = useRef(false);
+  const [ready, setReady] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [playing, setPlaying] = useState(false);
+  const flashRef = useRef<HTMLDivElement>(null);
+  const intervals = useMemo(() => new FrameTimes(), []);
+  const defaultMode: CameraMode =
+    initialMode ?? (index.cars.length > 1 ? { kind: 'leader' } : { kind: 'car', car: 0 });
+  const [mode, setModeState] = useState<CameraMode>(defaultMode);
+  const modeRef = useRef(mode);
+  const [overlay, setOverlay] = useState<OverlayState>(() => ({
+    tower: computeTower(index, 0),
+    lap: lapCounterAt(index, 0),
+    fastest: undefined,
+    t: 0,
+  }));
+  const lastOverlayWall = useRef(0);
+  const dirtyRef = useRef(true);
+  const onEndedRef = useLatest(onEnded);
+
+  const computeOverlay = useCallback(
+    (t: number): OverlayState => ({
+      tower: computeTower(index, t),
+      lap: lapCounterAt(index, t),
+      fastest: fastestLapAt(index, t),
+      t,
+    }),
+    [index],
+  );
+
+  const updateDomOverlays = useCallback(
+    (t: number, view: View, vp: Viewport) => {
+      const labels = labelsRef.current;
+      if (labels) {
+        const children = labels.children;
+        for (let car = 0; car < index.cars.length; car++) {
+          const el = children[car] as HTMLElement | undefined;
+          if (!el) continue;
+          const p = poseAt(index, car, t);
+          const [sx, sy] = worldToScreen(view, vp, p.x, p.y);
+          const offscreen = sx < -40 || sy < -40 || sx > vp.width + 40 || sy > vp.height + 40;
+          // Whole pixels: a label's raster must not depend on where it was before.
+          el.style.transform = `translate(${Math.round(sx)}px, ${Math.round(sy - 14 - view.zoom * 1.6)}px) translate(-50%, -100%)`;
+          el.style.opacity = offscreen ? '0' : '1';
+        }
+      }
+      minimapRef.current?.update(t, view, vp);
+      const flash = flashRef.current;
+      const at = Number(flash?.dataset.at);
+      if (flash && Number.isFinite(at)) Object.assign(flash.style, flashStyle(t, at));
+    },
+    [index],
+  );
+
+  const drawNow = useCallback(
+    (forceOverlay: boolean) => {
+      const r = rendererRef.current;
+      if (!r) return;
+      const t0 = performance.now();
+      // On a seek or pause the React overlay commits first, so the frame drawn
+      // below and the overlay it positions are for the same replay time.
+      if (forceOverlay) {
+        lastOverlayWall.current = t0;
+        const next = computeOverlay(clock.time);
+        flushSync(() => setOverlay(next));
+      }
+      const snap = r.render(clock.time);
+      updateDomOverlays(snap.t, snap.view, snap.viewport);
+      if (!forceOverlay && performance.now() - lastOverlayWall.current > 100) {
+        lastOverlayWall.current = performance.now();
+        setOverlay(computeOverlay(clock.time));
+      }
+      frameTimes.push(performance.now() - t0);
+      if (!readyRef.current) {
+        readyRef.current = true;
+        setReady(true);
+      }
+    },
+    [clock, computeOverlay, frameTimes, updateDomOverlays],
+  );
+
+  // Create the renderer.
+  useEffect(() => {
+    const host = hostRef.current;
+    if (!host) return;
+    let cancelled = false;
+    let renderer: RaceRenderer | null = null;
+    clock.setSpeed(initialSpeed);
+    void import('./renderer')
+      .then(({ RaceRenderer }) => RaceRenderer.create(host, index, { mode: modeRef.current }))
+      .then((r) => {
+        if (cancelled) {
+          r.destroy();
+          return;
+        }
+        renderer = r;
+        rendererRef.current = r;
+        if (autoplay) clock.play();
+        drawNow(true);
+      })
+      .catch((e: unknown) => {
+        if (!cancelled) setError(e instanceof Error ? e.message : String(e));
+      });
+    return () => {
+      cancelled = true;
+      rendererRef.current = null;
+      renderer?.destroy();
+      readyRef.current = false;
+    };
+    // initialSpeed and autoplay apply at mount only.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [index, clock]);
+
+  // The frame loop. It consumes the full wall time between frames; when the
+  // page is hidden, playback pauses explicitly and resumes on return.
+  useEffect(() => {
+    let raf = 0;
+    const frameLoop = new FrameLoop(clock);
+    let pausedByHide = false;
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') {
+        if (clock.isPlaying) {
+          pausedByHide = true;
+          clock.pause();
+        }
+      } else {
+        frameLoop.reanchor();
+        if (pausedByHide) {
+          pausedByHide = false;
+          clock.play();
+        }
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    const loopFn = (now: number) => {
+      const { intervalMs, wasPlaying, ended } = frameLoop.step(now);
+      if (wasPlaying && intervalMs > 0) intervals.push(intervalMs);
+      if (ended) {
+        if (loop) {
+          clock.restart();
+        } else {
+          onEndedRef.current?.();
+        }
+      }
+      // Draw while playing, while the camera eases, and once after anything changes.
+      const r = rendererRef.current;
+      const needed = clock.isPlaying || wasPlaying || dirtyRef.current || (r?.blending ?? false);
+      if (needed && document.visibilityState === 'visible') {
+        dirtyRef.current = false;
+        drawNow(!clock.isPlaying && wasPlaying);
+      }
+      raf = requestAnimationFrame(loopFn);
+    };
+    raf = requestAnimationFrame(loopFn);
+    const host = hostRef.current;
+    const ro = new ResizeObserver(() => {
+      dirtyRef.current = true;
+    });
+    if (host) ro.observe(host);
+    return () => {
+      cancelAnimationFrame(raf);
+      ro.disconnect();
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [clock, drawNow, loop, onEndedRef, intervals]);
+
+  // Only play/pause reaches React here; the time display subscribes on its own.
+  useEffect(
+    () =>
+      clock.subscribe((s, reason) => {
+        if (reason !== 'tick') setPlaying(s.playing);
+      }),
+    [clock],
+  );
+
+  const setMode = useCallback(
+    (m: CameraMode) => {
+      modeRef.current = m;
+      setModeState(m);
+      // Ease the camera only during playback; a paused frame stays a pure
+      // function of replay time.
+      rendererRef.current?.setMode(m, clock.isPlaying && !prefersReducedMotion());
+      rendererRef.current?.setFocus(m.kind === 'car' ? m.car : null);
+      dirtyRef.current = true;
+    },
+    [clock],
+  );
+
+  const seek = useCallback(
+    (t: number) => {
+      clock.seek(t);
+      rendererRef.current?.snap();
+      drawNow(true);
+    },
+    [clock, drawNow],
+  );
+
+  const stateFor = useCallback((): PaddockState => {
+    const t = clock.time;
+    const rows = computeTower(index, t);
+    const lap = lapCounterAt(index, t);
+    return {
+      t,
+      duration: clock.length,
+      playing: clock.isPlaying,
+      speed: clock.speed,
+      lap: lap.lap,
+      laps: lap.laps,
+      camera: modeLabel(modeRef.current, index),
+      order: rows.map((r) => ({
+        position: r.position,
+        car: r.car,
+        car_id: index.cars[r.car]?.carId ?? '',
+        name: index.cars[r.car]?.name ?? '',
+        status: r.status,
+        lap: r.lap,
+        gap: towerGapText(r, index.cars.length === 1, index.winnerLaps),
+        interval: gapLabel(r.interval),
+      })),
+    };
+  }, [clock, index]);
+
+  // window.__paddock
+  useEffect(() => {
+    if (!testHooks) return;
+    const handle: StageHandle = {
+      seek,
+      play: () => {
+        clock.play();
+      },
+      pause: () => {
+        clock.pause();
+        drawNow(true);
+      },
+      setSpeed: (n) => clock.setSpeed(n),
+      time: () => clock.time,
+      frameTimes: () => frameTimes.values(),
+      frameIntervals: () => intervals.values(),
+      state: stateFor,
+      ready: () => readyRef.current,
+    };
+    return registerStage(handle);
+  }, [testHooks, seek, clock, drawNow, frameTimes, intervals, stateFor]);
+
+  // Keyboard.
+  useEffect(() => {
+    if (!keyboard) return;
+    const onKey = (e: KeyboardEvent) => {
+      // A focused control keeps its own keys (Space presses a focused button).
+      if (isInteractiveTarget(e.target)) return;
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const step = e.shiftKey ? 1 : 5;
+      switch (e.key) {
+        case ' ':
+        case 'k':
+          e.preventDefault();
+          clock.toggle();
+          drawNow(true);
+          break;
+        case 'ArrowLeft':
+        case 'j':
+          e.preventDefault();
+          seek(clock.time - step);
+          break;
+        case 'ArrowRight':
+        case 'l':
+          e.preventDefault();
+          seek(clock.time + step);
+          break;
+        case 'Home':
+          e.preventDefault();
+          seek(0);
+          break;
+        case 'End':
+          e.preventDefault();
+          seek(clock.length);
+          break;
+        case 'r':
+          clock.restart();
+          rendererRef.current?.snap();
+          drawNow(true);
+          break;
+        case '1':
+        case '2':
+        case '3':
+        case '4':
+        case '5':
+          clock.setSpeed(2 ** (Number(e.key) - 1));
+          break;
+        case 'c': {
+          const order: CameraMode['kind'][] = ['leader', 'pack', 'track'];
+          const i = order.indexOf(modeRef.current.kind);
+          const next = order[(i + 1) % order.length] ?? 'leader';
+          setMode({ kind: next } as CameraMode);
+          break;
+        }
+        default:
+          return;
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [keyboard, clock, seek, drawNow, setMode]);
+
+  const toggle = useCallback(() => {
+    clock.toggle();
+    drawNow(true);
+  }, [clock, drawNow]);
+  const restart = useCallback(() => {
+    clock.restart();
+    rendererRef.current?.snap();
+    drawNow(true);
+  }, [clock, drawNow]);
+
+  const fastestFlash =
+    overlay.fastest && overlay.t - overlay.fastest.at < FLASH_S && overlay.t >= overlay.fastest.at
+      ? overlay.fastest
+      : undefined;
+  const showTower = variant !== 'preview' || index.cars.length > 1;
+  const leaderCar = overlay.tower[0]?.car;
+
+  return (
+    <div
+      className={`stage stage--${variant}`}
+      data-testid="race-stage"
+      data-ready={ready ? 'true' : 'false'}
+      data-kind={replay.kind}
+    >
+      <div className="stage__canvas" ref={hostRef} />
+      <div className="stage__labels" ref={labelsRef} aria-hidden="true">
+        {index.cars.map((car) => {
+          const row = overlay.tower.find((r) => r.car === car.index);
+          return (
+            <div
+              key={car.carId + car.index}
+              className={`car-label${mode.kind === 'car' && mode.car === car.index ? ' is-focus' : ''}`}
+              style={{ ['--car' as string]: car.primary }}
+            >
+              {index.cars.length > 1 && row ? (
+                <span className="car-label__pos">{row.position}</span>
+              ) : null}
+              <span className="car-label__code">{shortCode(car.name)}</span>
+            </div>
+          );
+        })}
+      </div>
+      <div className="stage__vignette" aria-hidden="true" />
+
+      {showTower ? (
+        <TimingTower
+          index={index}
+          rows={overlay.tower}
+          lap={overlay.lap}
+          compact={variant !== 'full'}
+          focusCar={mode.kind === 'car' ? mode.car : null}
+          onSelectCar={(car) =>
+            setMode(
+              mode.kind === 'car' && mode.car === car ? { kind: 'leader' } : { kind: 'car', car },
+            )
+          }
+          {...(title !== undefined ? { title } : {})}
+          {...(variant === 'preview' ? { maxRows: 4 } : {})}
+          animate={playing}
+        />
+      ) : null}
+
+      {variant !== 'preview' ? (
+        <Minimap
+          ref={minimapRef}
+          index={index}
+          leader={leaderCar}
+          focus={mode.kind === 'car' ? mode.car : null}
+        />
+      ) : null}
+
+      {fastestFlash ? (
+        <div
+          className="fastest-flash"
+          data-testid="fastest-lap-flash"
+          key={`${fastestFlash.car}-${fastestFlash.at}`}
+          ref={flashRef}
+          data-at={fastestFlash.at}
+          style={flashStyle(overlay.t, fastestFlash.at)}
+          role="status"
+        >
+          <span className="fastest-flash__tag">Fastest lap</span>
+          <span className="fastest-flash__name">{index.cars[fastestFlash.car]?.name}</span>
+          <span className="fastest-flash__time">{formatLapTime(fastestFlash.time)}</span>
+          <span className="fastest-flash__lap">Lap {fastestFlash.lap}</span>
+        </div>
+      ) : null}
+
+      {variant !== 'preview' ? (
+        <PlaybackBar
+          clock={clock}
+          index={index}
+          mode={mode}
+          onMode={setMode}
+          onSeek={seek}
+          compact={variant === 'compact'}
+          onToggle={toggle}
+          onRestart={restart}
+        />
+      ) : (
+        <button
+          type="button"
+          className="icon-btn icon-btn--overlay stage__preview-toggle"
+          onClick={toggle}
+          data-testid="preview-toggle"
+          data-state={playing ? 'playing' : 'paused'}
+          aria-label={playing ? 'Pause the preview' : 'Play the preview'}
+        >
+          {playing ? <Pause weight="fill" /> : <Play weight="fill" />}
+        </button>
+      )}
+
+      {error ? (
+        <div className="stage__error" role="alert">
+          <strong>The race view could not start.</strong>
+          <span>{error}</span>
+          <span>This needs WebGL. Try a current Chrome, Edge, Firefox, or Safari.</span>
+        </div>
+      ) : !ready ? (
+        <div className="stage__loading" aria-live="polite">
+          Warming up the track
+        </div>
+      ) : null}
+    </div>
+  );
+}

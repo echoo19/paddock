@@ -1,0 +1,352 @@
+/**
+ * HttpDataSource: the local Paddock server, written to
+ * docs/briefs/api-sketch.md (HTTP on one port, server-to-client events on
+ * WS /ws). Responses are passed through as the sketch describes them; replays
+ * and telemetry are schema-checked before the UI draws them.
+ */
+import { parse, type Entry, type Replay, type TrackGeometry } from '@paddock/shared';
+import * as v from './schema';
+import { liveEvent as parseLiveEvent } from './schema';
+import type {
+  EntryDetail,
+  EntrySummary,
+  GauntletJob,
+  HealthResponse,
+  IntegrityReport,
+  RaceDetail,
+  RaceSummary,
+  SessionDetail,
+  SessionSummary,
+  Standings,
+  TestRunDetail,
+  TrackSummary,
+} from '@paddock/shared';
+import {
+  DataError,
+  type ConnectionState,
+  type DataSource,
+  type LiveEvent,
+  type RulesInfo,
+  type StartRaceRequest,
+} from './types';
+
+export interface HttpOptions {
+  /** Origin of the server, e.g. http://localhost:4700. Defaults to the page origin. */
+  baseUrl?: string;
+  fetch?: typeof fetch;
+  WebSocket?: typeof WebSocket;
+  /** Reconnect delay bounds for the event socket, ms. */
+  reconnectMinMs?: number;
+  reconnectMaxMs?: number;
+}
+
+interface ErrorBody {
+  error?: { code?: string; message?: string } | string;
+  message?: string;
+}
+
+export class HttpDataSource implements DataSource {
+  readonly kind = 'server' as const;
+  readonly mcpUrl: string;
+  private base: string;
+  private fetchFn: typeof fetch;
+  private WS: typeof WebSocket | undefined;
+  private listeners = new Set<(e: LiveEvent) => void>();
+  private authListeners = new Set<() => void>();
+  /** Set by a 401, cleared by the next accepted operator call. */
+  private refused = false;
+  private socket: WebSocket | null = null;
+  private state: ConnectionState = 'closed';
+  private retry = 0;
+  private retryTimer: ReturnType<typeof setTimeout> | null = null;
+
+  constructor(private opts: HttpOptions = {}) {
+    const origin =
+      opts.baseUrl ?? (typeof location !== 'undefined' ? location.origin : 'http://localhost:4700');
+    this.base = origin.replace(/\/$/, '');
+    this.mcpUrl = `${this.base}/mcp`;
+    this.fetchFn = opts.fetch ?? ((...args) => fetch(...args));
+    this.WS = opts.WebSocket ?? (typeof WebSocket !== 'undefined' ? WebSocket : undefined);
+  }
+
+  private async request<T>(method: string, path: string, body?: unknown): Promise<T> {
+    let res: Response;
+    try {
+      res = await this.fetchFn(`${this.base}${path}`, {
+        method,
+        headers: body !== undefined ? { 'Content-Type': 'application/json' } : undefined,
+        body: body !== undefined ? JSON.stringify(body) : undefined,
+      });
+    } catch (e) {
+      throw new DataError(
+        `Cannot reach the Paddock server at ${this.base}. Is it running? (${e instanceof Error ? e.message : String(e)})`,
+        undefined,
+        'unreachable',
+      );
+    }
+    const text = await res.text();
+    let json: unknown = undefined;
+    if (text) {
+      try {
+        json = JSON.parse(text);
+      } catch {
+        if (res.ok) {
+          throw new DataError(
+            `Cannot reach the Paddock server at ${this.base}: ${path} did not return JSON, so this address is not serving the Paddock API.`,
+            res.status,
+            'no_api',
+          );
+        }
+      }
+    }
+    if (!res.ok) {
+      const b = (json ?? {}) as ErrorBody;
+      const message =
+        typeof b.error === 'string'
+          ? b.error
+          : (b.error?.message ?? b.message ?? `${method} ${path} failed with HTTP ${res.status}.`);
+      const code = typeof b.error === 'object' ? b.error?.code : undefined;
+      if (res.status === 401) {
+        this.refused = true;
+        for (const fn of [...this.authListeners]) fn();
+        throw new DataError(
+          'This browser is not signed in to Paddock. Use the sign-in link `paddock start` printed, or run `paddock open` for a new one.',
+          401,
+          'unauthorized',
+        );
+      }
+      throw new DataError(message, res.status, code);
+    }
+    if (path !== '/api/health') this.refused = false;
+    return json as T;
+  }
+
+  async health(): Promise<HealthResponse> {
+    return v.health(await this.request('GET', '/api/health'), '');
+  }
+
+  async integrity(): Promise<IntegrityReport> {
+    return v.integrity(await this.request('GET', '/api/integrity'), '');
+  }
+
+  onUnauthorized(listener: () => void): () => void {
+    this.authListeners.add(listener);
+    // A refusal that happened before this subscription still counts.
+    if (this.refused) queueMicrotask(() => this.authListeners.has(listener) && listener());
+    return () => this.authListeners.delete(listener);
+  }
+
+  async rules(): Promise<RulesInfo> {
+    const body = await this.request<unknown>('GET', '/api/rules');
+    return {
+      ruleset: v.schema('ruleset')((body as { ruleset?: unknown } | null)?.ruleset, 'ruleset'),
+    };
+  }
+
+  async listTracks(): Promise<TrackSummary[]> {
+    return v.arr(v.trackSummary)(await this.request('GET', '/api/tracks'), 'tracks');
+  }
+
+  async getTrack(id: string): Promise<TrackGeometry> {
+    return v.schema('trackGeometry')(
+      await this.request('GET', `/api/tracks/${encodeURIComponent(id)}`),
+      'track',
+    );
+  }
+
+  async listEntries(opts?: { archived?: boolean }): Promise<EntrySummary[]> {
+    return v.arr(v.entrySummary)(
+      await this.request('GET', `/api/entries${opts?.archived ? '?archived=1' : ''}`),
+      'entries',
+    );
+  }
+
+  async getEntry(id: string): Promise<EntryDetail> {
+    return v.entryDetail(await this.request('GET', `/api/entries/${encodeURIComponent(id)}`), '');
+  }
+
+  async exportEntry(id: string): Promise<Entry> {
+    return v.schema('entry')(
+      await this.request('GET', `/api/entries/${encodeURIComponent(id)}/export`),
+      'entry',
+    );
+  }
+
+  async importEntry(entry: unknown): Promise<{ entry: Entry; created: boolean }> {
+    // The same check fixture mode applies, before anything is sent.
+    let checked: Entry;
+    try {
+      checked = parse('entry', entry);
+    } catch (e) {
+      throw new DataError(
+        `That file is not a Paddock entry. ${e instanceof Error ? e.message : String(e)}`,
+        400,
+        'invalid_entry',
+      );
+    }
+    const r = await this.request<unknown>('POST', '/api/entries/import', checked);
+    return v.obj({ entry: v.schema('entry'), created: v.bool })(r, '');
+  }
+
+  async archiveEntry(
+    id: string,
+    archived: boolean,
+  ): Promise<{ entry_id: string; archived: boolean }> {
+    return v.obj({ entry_id: v.str, archived: v.bool })(
+      await this.request('POST', `/api/entries/${encodeURIComponent(id)}/archive`, { archived }),
+      '',
+    );
+  }
+
+  async removeEntry(id: string): Promise<void> {
+    await this.request('DELETE', `/api/entries/${encodeURIComponent(id)}`);
+  }
+
+  async startRace(req: StartRaceRequest): Promise<RaceDetail> {
+    return v.raceDetail(await this.request('POST', '/api/races', req), '');
+  }
+
+  async listRaces(): Promise<RaceSummary[]> {
+    return v.arr(v.raceSummary)(await this.request('GET', '/api/races'), 'races');
+  }
+
+  async getRace(id: string): Promise<RaceDetail> {
+    return v.raceDetail(await this.request('GET', `/api/races/${encodeURIComponent(id)}`), '');
+  }
+
+  async getRaceReplay(id: string): Promise<Replay> {
+    return v.checkReplay(await this.request('GET', `/api/races/${encodeURIComponent(id)}/replay`));
+  }
+
+  async sampleRace(): Promise<{ race_id: string }> {
+    return v.obj({ race_id: v.str })(await this.request('GET', '/api/sample-race'), '');
+  }
+
+  async startGauntlet(entryId: string): Promise<{ job_id: string }> {
+    return v.obj({ job_id: v.str })(
+      await this.request('POST', '/api/gauntlet', { entry_id: entryId }),
+      '',
+    );
+  }
+
+  async gauntletStatus(jobId: string): Promise<GauntletJob> {
+    return v.gauntletJob(
+      await this.request('GET', `/api/gauntlet/${encodeURIComponent(jobId)}`),
+      '',
+    );
+  }
+
+  async standings(): Promise<Standings> {
+    return v.standings(await this.request('GET', '/api/standings'), '');
+  }
+
+  async listSessions(): Promise<SessionSummary[]> {
+    return v.sessionList(await this.request('GET', '/api/sessions'), 'sessions');
+  }
+
+  async getSession(id: string): Promise<SessionDetail> {
+    return v.sessionDetail(
+      await this.request('GET', `/api/sessions/${encodeURIComponent(id)}`),
+      '',
+    );
+  }
+
+  async getTestRun(id: string): Promise<TestRunDetail> {
+    return v.testRunDetail(
+      await this.request('GET', `/api/test-runs/${encodeURIComponent(id)}`),
+      '',
+    );
+  }
+
+  async getTestRunReplay(id: string): Promise<Replay> {
+    return v.checkReplay(
+      await this.request('GET', `/api/test-runs/${encodeURIComponent(id)}/replay`),
+    );
+  }
+
+  subscribe(listener: (e: LiveEvent) => void): () => void {
+    this.listeners.add(listener);
+    if (this.listeners.size === 1) this.connect();
+    return () => {
+      this.listeners.delete(listener);
+      if (this.listeners.size === 0) this.disconnect();
+    };
+  }
+
+  connection(): ConnectionState {
+    return this.state;
+  }
+
+  private connect(): void {
+    if (!this.WS || this.socket) return;
+    const url = `${this.base.replace(/^http/, 'ws')}/ws`;
+    this.state = 'connecting';
+    let ws: WebSocket;
+    try {
+      ws = new this.WS(url);
+    } catch {
+      this.scheduleReconnect();
+      return;
+    }
+    this.socket = ws;
+    // Every callback first checks that this socket is still the current one,
+    // so a late event from a socket we already replaced can never clear the
+    // new one, schedule a second connection, or deliver an event twice.
+    const current = () => this.socket === ws;
+    ws.onopen = () => {
+      if (!current()) return;
+      this.state = 'open';
+      this.retry = 0;
+    };
+    ws.onmessage = (msg: MessageEvent) => {
+      if (!current()) return;
+      let raw: unknown;
+      try {
+        raw = JSON.parse(String(msg.data));
+      } catch {
+        return;
+      }
+      const event = parseLiveEvent(raw);
+      if (!event) return;
+      for (const fn of [...this.listeners]) fn(event);
+    };
+    ws.onclose = () => {
+      if (!current()) return;
+      this.socket = null;
+      this.state = 'closed';
+      if (this.listeners.size > 0) this.scheduleReconnect();
+    };
+    ws.onerror = () => {
+      if (current()) ws.close();
+    };
+  }
+
+  private scheduleReconnect(): void {
+    if (this.retryTimer) return;
+    const min = this.opts.reconnectMinMs ?? 500;
+    const max = this.opts.reconnectMaxMs ?? 8000;
+    const wait = Math.min(max, min * 2 ** this.retry);
+    this.retry++;
+    this.retryTimer = setTimeout(() => {
+      this.retryTimer = null;
+      if (this.listeners.size > 0) this.connect();
+    }, wait);
+  }
+
+  private disconnect(): void {
+    if (this.retryTimer) clearTimeout(this.retryTimer);
+    this.retryTimer = null;
+    const ws = this.socket;
+    this.socket = null;
+    this.state = 'closed';
+    if (ws) {
+      // Detach before closing: the close event of an intentionally closed
+      // socket must not reach the handlers.
+      ws.onopen = null;
+      ws.onmessage = null;
+      ws.onclose = null;
+      ws.onerror = null;
+      ws.close();
+    }
+  }
+}
