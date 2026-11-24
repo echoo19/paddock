@@ -76,6 +76,7 @@ export interface BeginSessionResult {
   /** 20 in benchmark mode, null for unlimited (free play). */
   test_budget: number | null;
   ruleset: string;
+  ruleset_hash: string;
   protocol: string;
   sim_version: string;
   /** Plain-language summary of what this session may do. */
@@ -92,6 +93,8 @@ export interface CostTable {
 
 export interface GetRulesResult {
   ruleset: Ruleset;
+  /** sha256 of the canonical ruleset document. Results are only compared under the same hash. */
+  ruleset_hash: string;
   design_schema: JsonSchemaDocument;
   cost_table: CostTable;
   benchmark: SessionRulesInfo;
@@ -450,8 +453,9 @@ export interface TimeTrialVerifyPage {
 }
 
 export interface IntegrityProblem {
-  kind: 'entry';
-  /** The entry id. */
+  /** entry: a quarantined entry row. ruleset: the rules file differs from the one the data directory was created with. */
+  kind: 'entry' | 'ruleset';
+  /** The entry id, or the ruleset id. */
   id: string;
   message: string;
   detected_at: string;
@@ -548,6 +552,7 @@ export interface SessionSummary {
   /** Pinned at creation; the session closes if the server no longer matches. */
   sim_version: string;
   ruleset: string;
+  ruleset_hash: string;
   protocol: string;
   created_at: string;
   last_call_at: string;
@@ -599,6 +604,8 @@ export interface HealthResponse {
   sim_version: string;
   sim_backend: string;
   ruleset: string;
+  /** sha256 of the canonical ruleset document: same id with different contents gives a different hash. */
+  ruleset_hash: string;
   protocol: string;
   /** Only with the operator token (cookie or bearer); absent for anonymous callers. */
   data_dir?: string;
@@ -658,6 +665,7 @@ export interface BenchmarkLockState {
 
 export interface RulesResponse {
   ruleset: Ruleset;
+  ruleset_hash: string;
   design_schema: JsonSchemaDocument;
   cost_table: CostTable;
   benchmark: PaddockProtocol;

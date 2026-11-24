@@ -309,6 +309,7 @@ function buildRoutes(p: Paddock, signInLink: () => SignInLink): Route[] {
         sim_version: p.simVersion,
         sim_backend: p.simBackend,
         ruleset: p.ruleset.id,
+        ruleset_hash: p.rulesetHash,
         protocol: PADDOCK_STANDARD_V1.id,
         benchmark_locked: p.benchmarkLocked(),
         operator,
@@ -337,6 +338,7 @@ function buildRoutes(p: Paddock, signInLink: () => SignInLink): Route[] {
   add('GET', '/api/rules', ({ res }) => {
     const body: RulesResponse = {
       ruleset: p.ruleset,
+      ruleset_hash: p.rulesetHash,
       design_schema: schemas.design,
       cost_table: {
         budget_cap: p.ruleset.budget_cap,

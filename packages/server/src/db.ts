@@ -39,7 +39,7 @@ function loadSqlite(): typeof DatabaseSyncType {
   return DatabaseSyncCtor;
 }
 
-const SCHEMA_VERSION = 3;
+const SCHEMA_VERSION = 4;
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS meta (
@@ -89,6 +89,7 @@ CREATE TABLE IF NOT EXISTS sessions (
   entry_id TEXT,
   sim_version TEXT NOT NULL,
   ruleset TEXT NOT NULL,
+  ruleset_hash TEXT NOT NULL,
   protocol TEXT NOT NULL,
   run_token_id TEXT
 );
@@ -146,6 +147,7 @@ CREATE TABLE IF NOT EXISTS races (
   contact INTEGER NOT NULL,
   sim_version TEXT NOT NULL,
   ruleset TEXT NOT NULL,
+  ruleset_hash TEXT NOT NULL,
   cars_json TEXT NOT NULL,
   request_hash TEXT NOT NULL,
   request_json TEXT NOT NULL,
@@ -179,6 +181,7 @@ CREATE TABLE IF NOT EXISTS time_trials (
   track_hash TEXT NOT NULL,
   track_json TEXT NOT NULL,
   ruleset TEXT NOT NULL,
+  ruleset_hash TEXT NOT NULL,
   car_name TEXT NOT NULL,
   laps INTEGER NOT NULL,
   seed INTEGER NOT NULL,
@@ -188,7 +191,7 @@ CREATE TABLE IF NOT EXISTS time_trials (
   best_lap_s REAL,
   corners_json TEXT NOT NULL,
   replay_hash TEXT NOT NULL,
-  UNIQUE (entry_id, content_hash, track_id, track_hash, laps, seed, sim_version)
+  UNIQUE (entry_id, content_hash, track_id, track_hash, ruleset_hash, laps, seed, sim_version)
 );
 CREATE TABLE IF NOT EXISTS gauntlet_jobs (
   id TEXT PRIMARY KEY,
