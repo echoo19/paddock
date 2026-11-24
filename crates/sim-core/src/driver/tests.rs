@@ -981,3 +981,30 @@ fn worn_tires_do_not_slow_a_car_on_a_power_limited_straight() {
     let (early, late) = (t.laps[1].top_speed_kph, t.laps[49].top_speed_kph);
     assert!(late > early - 0.2, "lap 2 {early} km/h, lap 50 {late} km/h");
 }
+
+#[test]
+fn recovers_from_the_reviews_long_reach_upsets_within_the_no_progress_rule() {
+    // Review finding 2: full throttle and full right steer from 8 to 11 s on Long Reach missed
+    // the 299.7 m gate and the car retired with no lap. And the known case from the first
+    // round: 1.5 s of full throttle and full left steer at 46 m/s.
+    let track = &public_tracks()[1];
+    for (window, steer) in [((8.0, 11.0), 1.0), ((30.0, 31.5), -1.0)] {
+        let t = run_with_upset(
+            &reference(),
+            track,
+            2,
+            window,
+            Controls {
+                throttle: 1.0,
+                brake: 0.0,
+                steer,
+            },
+        );
+        assert_eq!(
+            t.status,
+            RunStatus::Finished,
+            "upset {window:?} steer {steer}: {:?}",
+            t.incidents
+        );
+    }
+}

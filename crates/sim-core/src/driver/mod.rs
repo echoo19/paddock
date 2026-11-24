@@ -22,6 +22,7 @@ pub mod generator;
 mod line;
 mod model;
 mod profile;
+mod rejoin;
 #[cfg(test)]
 mod tests;
 

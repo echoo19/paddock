@@ -23,8 +23,6 @@ pub(crate) struct Line {
     pub ds_c: f64,
     /// Lateral offset from the centerline, positive to the right, m.
     pub offset: Vec<f64>,
-    pub x: Vec<f64>,
-    pub y: Vec<f64>,
     /// Direction of the line, rad.
     pub heading: Vec<f64>,
     /// Signed curvature of the line, 1/m, positive turning right.
@@ -196,8 +194,6 @@ impl Line {
         Line {
             ds_c: track.ds_m(),
             offset: e,
-            x,
-            y,
             heading,
             curvature,
             seg,
