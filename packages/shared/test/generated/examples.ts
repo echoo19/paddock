@@ -592,7 +592,7 @@ export const trackExampleExample = {
     [0, 300],
     [-100, 240],
     [-120, 120],
-    [-80, 30],
+    [-80, 0],
   ],
   default_laps: 5,
 } satisfies Track;
