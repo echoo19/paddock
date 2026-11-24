@@ -547,36 +547,6 @@ a.races__row:focus-visible {
   height: 100%;
 }
 
-.car-card__pick {
-  position: absolute;
-  top: var(--sp-2);
-  left: var(--sp-2);
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: var(--h-control-sm);
-  padding: 0 var(--sp-2);
-  border: var(--hairline) solid var(--edge);
-  border-radius: var(--r-2);
-  background: var(--overlay);
-  color: var(--ink-2);
-  font-size: var(--fs-small);
-  font-weight: var(--fw-medium);
-  cursor: pointer;
-  transition:
-    background-color var(--dur-1) var(--ease),
-    color var(--dur-1) var(--ease);
-}
-
-.car-card__pick:hover {
-  background: var(--raised);
-  color: var(--ink);
-}
-
-.car-card.is-selected .car-card__pick {
-  color: var(--ink);
-}
-
 .car-card__body {
   display: grid;
   align-content: start;
@@ -602,13 +572,70 @@ a.races__row:focus-visible {
   text-underline-offset: 3px;
 }
 
-.car-card .figures {
+.car-card__head {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--sp-3);
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.car-card__pick {
+  margin: 0;
+}
+
+.car-card__figures {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--sp-4);
   margin-top: var(--sp-2);
   padding-top: var(--sp-3);
   border-top: var(--hairline) solid var(--rule);
+}
+
+.car-card__lap {
+  display: grid;
+  gap: 2px;
+}
+
+.car-card__lap dt {
+  color: var(--ink-3);
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+  font-weight: var(--fw-medium);
+}
+
+.car-card__lap dd {
+  font-size: var(--fs-figure);
+  line-height: var(--lh-figure);
+  font-weight: var(--fw-medium);
+  white-space: nowrap;
+}
+
+.car-card__lap dd.is-none {
+  font-size: var(--fs-body);
+}
+
+/* Rating and test runs: body-size facts, label then value, values aligned. */
+.car-card__facts {
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 0 var(--sp-3);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+}
+
+.car-card__facts > div {
+  display: contents;
+}
+
+.car-card__facts dt {
+  color: var(--ink-3);
+}
+
+.car-card__facts dd {
+  font-weight: var(--fw-medium);
+  text-align: right;
 }
 
 .car-card__traits {
@@ -684,37 +711,89 @@ a.races__row:focus-visible {
   transition: clip-path var(--dur-2) var(--ease);
 }
 
+/* Race settings: in the page, above the grid. */
+.race-setup {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--sp-4);
+  margin-bottom: var(--sp-4);
+}
+
+.race-setup .select {
+  min-width: 220px;
+}
+
+.field__fixed {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  height: var(--h-control);
+  color: var(--ink);
+  font-weight: var(--fw-medium);
+  white-space: nowrap;
+}
+
+.field__unit {
+  color: var(--ink-3);
+  font-weight: var(--fw-regular);
+}
+
+.race-setup__spacer {
+  flex: 1;
+}
+
+.race-setup__prompt {
+  display: flex;
+  align-items: center;
+  height: var(--h-control);
+  color: var(--ink-2);
+}
+
+.race-setup .btn--sm {
+  margin-bottom: 2px;
+}
+
+.field--laps .input {
+  width: 72px;
+}
+
+/*
+ * The dock: only while cars are picked. Sticky in the page's flow, so at the
+ * end of the page it rests below the last row of cards instead of over it.
+ */
 .race-builder {
   position: sticky;
   bottom: var(--sp-4);
   z-index: var(--z-sticky);
   display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: var(--sp-4);
+  align-items: center;
+  gap: var(--sp-3) var(--sp-4);
   margin-top: var(--sp-6);
-  padding: var(--sp-3) var(--sp-4);
+  padding: var(--sp-3) var(--sp-3) var(--sp-3) var(--sp-4);
   border: var(--hairline) solid var(--edge);
   border-radius: var(--r-3);
   background: var(--panel);
   box-shadow: var(--shadow-float);
+  transition:
+    opacity var(--dur-2) var(--ease),
+    transform var(--dur-2) var(--ease);
 }
 
-.race-builder__picked {
-  display: flex;
-  flex: 1;
-  align-items: center;
-  align-self: center;
-  gap: var(--sp-3);
-  min-width: 260px;
+.race-builder[data-leaving] {
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(var(--shift-exit));
+  transition-duration: var(--dur-exit);
+  transition-timing-function: var(--ease-exit);
 }
 
-.race-builder__count {
-  color: var(--ink-2);
-}
-
-.race-builder__count b {
-  color: var(--ink);
+/* Enter as a transition from these values, so a pick mid-leave reverses. */
+@starting-style {
+  .race-builder {
+    opacity: 0;
+    transform: translateY(var(--shift));
+  }
 }
 
 .race-builder__swatches {
@@ -726,27 +805,37 @@ a.races__row:focus-visible {
   height: 18px;
 }
 
-.field--laps .input {
-  width: 72px;
+.race-builder__count {
+  color: var(--ink-2);
+  white-space: nowrap;
 }
 
-.race-builder .btn--lg {
-  align-self: flex-end;
+.race-builder__count b {
+  color: var(--ink);
+  font-weight: var(--fw-medium);
 }
 
-.race-builder__error,
-.race-builder__hint {
-  flex-basis: 100%;
-  margin-top: calc(-1 * var(--sp-2));
+.race-builder__note {
+  flex: 1;
+  min-width: 0;
+  color: var(--ink-3);
   font-size: var(--fs-small);
+}
+
+.race-builder__race {
+  color: var(--ink-2);
+  white-space: nowrap;
 }
 
 .race-builder__error {
   display: flex;
+  flex: 1;
   flex-wrap: wrap;
   align-items: center;
+  min-width: 0;
   gap: var(--sp-1) var(--sp-2);
   color: var(--ink-2);
+  font-size: var(--fs-small);
 }
 
 .race-builder__error strong {
@@ -757,10 +846,6 @@ a.races__row:focus-visible {
   width: 16px;
   height: 16px;
   color: var(--danger);
-}
-
-.race-builder__hint {
-  color: var(--ink-3);
 }
 
 /* ---------- Entry ---------- */
@@ -2253,5 +2338,11 @@ a.races__row:focus-visible {
   }
   .entry-head {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .race-builder {
+    flex-wrap: wrap;
+  }
+  .race-builder .btn--lg {
+    margin-left: auto;
   }
 }

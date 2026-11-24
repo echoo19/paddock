@@ -268,8 +268,8 @@ describe('screens with awkward data', () => {
     const cards = screen.getAllByTestId('garage-card');
     expect(cards).toHaveLength(4);
     expect(screen.getByText(LONG_NAME)).toBeTruthy();
-    // Pending stats read as not yet, never as zero.
-    expect(within(cards[0]!).getByText('None yet')).toBeTruthy();
+    // Pending stats read as missing, never as zero.
+    expect(within(cards[0]!).getByText('No lap')).toBeTruthy();
     expect(within(cards[0]!).getByText('Unrated')).toBeTruthy();
   });
 
