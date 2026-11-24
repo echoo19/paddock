@@ -1,0 +1,11 @@
+# Used by BuildKit for packages/server/docker/Dockerfile (build context: repo root).
+**/node_modules
+**/dist
+.toolchain
+.worktrees
+.tmp
+target
+data
+artifacts
+**/.git
+.git
