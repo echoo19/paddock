@@ -18,6 +18,7 @@ import {
   DataDirLocked,
   OwnerUnavailable,
   Paddock,
+  SignInPaused,
   WorkerSimPool,
   defaultPoolSize,
   findOwner,
@@ -29,6 +30,7 @@ import {
   loadEngine,
   resolvePaths,
   resolveSimSpec,
+  retryAfterSeconds,
   runStdioMcp,
   startOwner,
   type OwnerRef,
@@ -58,6 +60,9 @@ import {
 } from '@paddock/shared';
 
 export const CLI_VERSION = '0.2.0';
+
+/** Exit status when the server answered 429: sign-in from this address is paused (EX_TEMPFAIL). */
+export const EXIT_SIGN_IN_PAUSED = 75;
 
 export const USAGE = `Usage: paddock <command> [options]
 
@@ -95,7 +100,10 @@ Options:
   --public-url <url>    The URL people and agents use (reverse proxy, LAN name; or PADDOCK_PUBLIC_URL)
   --trust-proxy         Honor X-Forwarded-Host/-Proto/-For from a reverse proxy in front of Paddock
   --sim <wasm|stub>     Simulator backend (default: wasm if built, else stub; or PADDOCK_SIM)
-  --json                Machine-readable output`;
+  --json                Machine-readable output
+
+Exit status: 0 on success, 1 on an error, ${EXIT_SIGN_IN_PAUSED} when the server has paused sign-in from this
+address after too many failed attempts (wait the time it prints, then run the command again).`;
 
 export interface CliIo {
   stdout: (text: string) => void;
@@ -363,6 +371,9 @@ function remoteCall(ref: OwnerRef): Call {
       },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
+    if (res.status === 429) {
+      throw new SignInPaused(ref.url, retryAfterSeconds(res.headers.get('retry-after')));
+    }
     const parsed: unknown = await res.json().catch(() => undefined);
     if (!res.ok) {
       const msg = (parsed as { error?: { message?: string } } | undefined)?.error?.message;
@@ -1155,6 +1166,10 @@ export async function runCli(argv: readonly string[], rawIo: CliIo): Promise<num
     if (err instanceof CliFailure) {
       io.stderr(`paddock ${command}: ${err.message}\n`);
       return 1;
+    }
+    if (err instanceof SignInPaused) {
+      io.stderr(`paddock ${command}: sign-in paused. ${err.message}\n`);
+      return EXIT_SIGN_IN_PAUSED;
     }
     throw err;
   }

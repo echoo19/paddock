@@ -11,8 +11,23 @@ import {
   type EntrySummary,
   type Standings,
 } from '@paddock/shared';
-import { DataDirLocked, readLock, startOwner, type Owner } from '@paddock/server';
-import { clean, listAllRaceIds, runCli, safeOutput, USAGE, type CliIo } from '../src/index.js';
+import {
+  DataDirLocked,
+  formatWait,
+  readLock,
+  retryAfterSeconds,
+  startOwner,
+  type Owner,
+} from '@paddock/server';
+import {
+  clean,
+  EXIT_SIGN_IN_PAUSED,
+  listAllRaceIds,
+  runCli,
+  safeOutput,
+  USAGE,
+  type CliIo,
+} from '../src/index.js';
 import {
   baselinesDir,
   referenceDesign,
@@ -284,6 +299,87 @@ describe('against the owner of the data directory', () => {
     const out = await cli(['open', ...common]);
     expect(out.code).toBe(1);
     expect(out.stderr).toMatch(/not running/);
+  });
+
+  it('open and garage commands still work while sign-in from this address is paused', async () => {
+    const { dir, common } = await setup('open-paused');
+    const owner = await ownerFor(dir);
+    // Someone on this machine guesses until the address is paused.
+    let last = 0;
+    for (let i = 0; i < 25; i++) {
+      last = (
+        await fetch(`${owner.url}/api/entries`, { headers: { authorization: 'Bearer guess' } })
+      ).status;
+    }
+    expect(last).toBe(429);
+    const open = await cli(['open', ...common]);
+    expect(open.stderr).toBe('');
+    expect(open.code).toBe(0);
+    expect(open.stdout).toMatch(/Sign in to the web UI: http:\/\/127\.0\.0\.1:\d+\/\?k=/);
+    expect((await cli(['entry', 'list', ...common])).code).toBe(0);
+  });
+
+  it('reports a pause as a pause, with the wait, when the server refuses this address', async () => {
+    const { dir, common } = await setup('open-refused');
+    const owner = await ownerFor(dir);
+    for (let i = 0; i < 20; i++) {
+      await fetch(`${owner.url}/api/entries`, { headers: { authorization: 'Bearer guess' } });
+    }
+    // The token file no longer matches the running server, so the CLI's own token is a guess too.
+    const tokenFile = join(dir, 'operator-token');
+    const real = readFileSync(tokenFile, 'utf8');
+    writeFileSync(tokenFile, `${'0'.repeat(64)}\n`);
+    cleanups.push(() => writeFileSync(tokenFile, real));
+    for (const argv of [['open'], ['entry', 'list'], ['benchmark']]) {
+      const out = await cli([...argv, ...common]);
+      expect(out.code, argv.join(' ')).toBe(EXIT_SIGN_IN_PAUSED);
+      expect(out.code).not.toBe(1);
+      expect(out.stdout).toBe('');
+      expect(out.stderr).toMatch(
+        new RegExp(
+          `^paddock ${argv[0]}: sign-in paused\\. The Paddock server at ${owner.url.replace(/\./g, '\\.')} ` +
+            'answered, but sign-in from this address is paused after too many failed attempts\\. ' +
+            'Try again in (4 min( \\d+ s)?|5 min)\\.\\n$',
+        ),
+      );
+      expect(out.stderr).not.toMatch(/does not answer/);
+    }
+    expect(USAGE).toContain(`${EXIT_SIGN_IN_PAUSED} when the server has paused sign-in`);
+  });
+
+  it('says the token was refused, without retrying, when the server does not accept it', async () => {
+    const { dir, common } = await setup('open-bad-token');
+    const owner = await ownerFor(dir);
+    const tokenFile = join(dir, 'operator-token');
+    const real = readFileSync(tokenFile, 'utf8');
+    writeFileSync(tokenFile, `${'0'.repeat(64)}\n`);
+    cleanups.push(() => writeFileSync(tokenFile, real));
+    const started = Date.now();
+    const out = await cli(['open', ...common]);
+    expect(out.code).toBe(1);
+    expect(out.stderr).toMatch(
+      new RegExp(
+        `answered but did not accept the operator token in ${dir.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`,
+      ),
+    );
+    expect(out.stderr).not.toMatch(/does not answer/);
+    expect(Date.now() - started).toBeLessThan(5000);
+    // One failed attempt, not one per retry: the address is not paused.
+    const health = (await (await fetch(`${owner.url}/api/health`)).json()) as {
+      sign_in_paused_s: number;
+    };
+    expect(health.sign_in_paused_s).toBe(0);
+  });
+
+  it('formats waits and reads Retry-After', () => {
+    expect(formatWait(0.2)).toBe('1 s');
+    expect(formatWait(45)).toBe('45 s');
+    expect(formatWait(60)).toBe('1 min');
+    expect(formatWait(252)).toBe('4 min 12 s');
+    expect(retryAfterSeconds('120')).toBe(120);
+    expect(retryAfterSeconds(new Date(90_000).toUTCString(), 0)).toBe(90);
+    expect(retryAfterSeconds(null)).toBe(60);
+    expect(retryAfterSeconds('soon')).toBe(60);
   });
 
   it('start prints the running owner and exits instead of starting a second one', async () => {
