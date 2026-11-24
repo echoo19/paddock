@@ -274,6 +274,9 @@ fn wider_cars_keep_further_from_the_edge() {
         axle_reach_m: 1.4,
         wheelbase_m: 2.7,
         max_steer_rad: 0.4,
+        grip_ms2: 14.0,
+        grip_per_v2: 0.002,
+        top_speed_ms: 80.0,
     };
     let narrow = Line::build(&model, &geometry(0.75));
     let wide = Line::build(&model, &geometry(1.0));

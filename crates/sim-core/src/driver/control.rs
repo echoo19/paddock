@@ -173,27 +173,19 @@ struct LinePoint {
     heading: f64,
 }
 
+/// The line at the simulator's centerline distance `s`: its offset as the simulator measures
+/// offsets, and its heading.
 fn line_at(line: &Line, s: f64) -> LinePoint {
-    let n = line.len().max(1);
-    let f = (s / line.ds_c).max(0.0);
-    let i = (f.floor() as usize) % n;
-    let j = (i + 1) % n;
-    let u = f - f.floor();
-    let h0 = get(&line.heading, i);
     LinePoint {
-        offset: get(&line.offset, i) + (get(&line.offset, j) - get(&line.offset, i)) * u,
-        heading: wrap_angle(h0 + wrap_angle(get(&line.heading, j) - h0) * u),
+        offset: line.offset_at(s),
+        heading: line.heading_at(s),
     }
 }
 
-/// A per-sample array at a centerline distance, linearly interpolated.
-fn sample_at(values: &[f64], ds: f64, s: f64) -> f64 {
-    let n = values.len().max(1);
-    let f = (s / ds).max(0.0);
-    let i = (f.floor() as usize) % n;
-    let j = (i + 1) % n;
-    let u = f - f.floor();
-    get(values, i) + (get(values, j) - get(values, i)) * u
+/// A per-sample array of the plan at a centerline distance, linearly interpolated (the plan's
+/// samples start at the line's anchor, not at the start line).
+fn sample_at(line: &Line, values: &[f64], s: f64) -> f64 {
+    line.at(values, s)
 }
 
 /// Friction capacities of the four wheels as of the last step, or static estimates before
@@ -400,7 +392,6 @@ pub(crate) fn control(plan: &Plan, state: &mut State, input: &DriverInput<'_>) -
     let pos = &input.position;
     let car = input.car;
     let v = car.speed_ms();
-    let ds = line.ds_c;
     let half_width = input.track.width_m() / 2.0;
 
     let here = line_at(line, pos.s_m);
@@ -439,7 +430,7 @@ pub(crate) fn control(plan: &Plan, state: &mut State, input: &DriverInput<'_>) -
             let back = gate.side != GateSide::Past
                 && wheels_off == 0
                 && heading_err.abs() < REJOIN_HEADING_RAD
-                && lateral.abs() < sample_at(&line.bounds, ds, pos.s_m).max(1.0);
+                && lateral.abs() < sample_at(line, &line.bounds, pos.s_m).max(1.0);
             if back {
                 state.mode = Mode::Race;
             }
@@ -477,7 +468,7 @@ fn race(
     let preview = (v * PREVIEW_S).max(PREVIEW_MIN_M);
     let lead = (v * CURVATURE_LEAD_S).max(ds);
     let kappa_ref =
-        0.5 * (sample_at(&line.curvature, ds, s) + sample_at(&line.curvature, ds, s + lead));
+        0.5 * (sample_at(line, &line.curvature, s) + sample_at(line, &line.curvature, s + lead));
     // Integral action removes the steady offset a curvature feedforward error leaves in a long
     // corner (the proportional loop alone would hold half a meter of error at speed).
     // Only small errors at speed are integrated: large ones (the launch from the centerline,
@@ -536,8 +527,8 @@ fn race(
     } else {
         plan.limits.corner_speed(kappa_want / TURN_HEADROOM)
     };
-    let fresh = sample_at(&plan.speed, ds, s + reach);
-    let worn = sample_at(&plan.speed_worn, ds, s + reach);
+    let fresh = sample_at(line, &plan.speed, s + reach);
+    let worn = sample_at(line, &plan.speed_worn, s + reach);
     let planned = (fresh + (worn - fresh) * worn_share).max(MIN_TARGET_MS);
     let mut v_target = (planned * scale).min(v_turn);
     if understeer {
@@ -546,8 +537,8 @@ fn race(
     let accel = (v_target * v_target - v * v) / (2.0 * reach);
     // The brake keeps room only for the lateral acceleration the plan needs here: at the
     // planned speed, not at an excess speed it is trying to shed.
-    let v_plan = sample_at(&plan.speed, ds, s).min(v);
-    let a_lat_line = v_plan * v_plan * sample_at(&line.curvature, ds, s);
+    let v_plan = sample_at(line, &plan.speed, s).min(v);
+    let a_lat_line = v_plan * v_plan * sample_at(line, &line.curvature, s);
     let (throttle, brake) = pedals(
         input,
         plan,

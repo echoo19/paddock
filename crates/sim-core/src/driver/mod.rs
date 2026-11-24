@@ -261,24 +261,30 @@ impl Driver {
         control::control(&self.plan, &mut self.state, input)
     }
 
-    /// The plan at centerline sample `i` (wrapped): line offset (m, positive right), line
+    /// The plan at the track's centerline sample `i` (wrapped; the plan's own samples start
+    /// at the line's anchor, so this interpolates): line offset (m, positive right), line
     /// curvature (1/m), and target speed (m/s). For diagnostics and tests.
     pub fn plan_at(&self, i: usize) -> (f64, f64, f64) {
-        let n = self.plan.line.len().max(1);
-        let i = i % n;
-        let at = |v: &[f64]| v.get(i).copied().unwrap_or(0.0);
+        let line = &self.plan.line;
+        let s = self.sample_s(i);
         (
-            at(&self.plan.line.offset),
-            at(&self.plan.line.curvature),
-            at(&self.plan.speed),
+            line.at(&line.offset, s),
+            line.at(&line.curvature, s),
+            line.at(&self.plan.speed, s),
         )
     }
 
-    /// The racing line's bound on `|offset|` at centerline sample `i` (wrapped), m. For
-    /// diagnostics and tests.
+    /// The racing line's bound on `|offset|` at the track's centerline sample `i` (wrapped,
+    /// interpolated), m. For diagnostics and tests.
     pub fn line_bound_at(&self, i: usize) -> f64 {
-        let b = &self.plan.line.bounds;
-        b.get(i % b.len().max(1)).copied().unwrap_or(0.0)
+        let line = &self.plan.line;
+        line.at(&line.bounds, self.sample_s(i))
+    }
+
+    /// Centerline distance of the track's sample `i`, m.
+    fn sample_s(&self, i: usize) -> f64 {
+        let line = &self.plan.line;
+        (i % line.len().max(1)) as f64 * line.ds_c
     }
 
     /// Controller internals of the last step, for diagnostics: wanted acceleration (m/s^2),
