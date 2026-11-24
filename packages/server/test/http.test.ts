@@ -18,6 +18,7 @@ import {
   type RaceDetail,
   type RaceIdPage,
   type SessionDetail,
+  type SignInLink,
   type Standings,
   type TestRunDetail,
   type WsEvent,
@@ -123,7 +124,7 @@ function raw(text: string): Promise<string> {
 }
 
 describe('REST', () => {
-  it('reports health and serves the web UI with the operator cookie', async () => {
+  it('reports health and serves the web UI without any credential', async () => {
     const health = await anon<HealthResponse>('GET', '/api/health');
     expect(health.body).toMatchObject({
       ok: true,
@@ -131,22 +132,21 @@ describe('REST', () => {
       sim_backend: 'stub',
       sim_version: '0.0.0-stub',
       ruleset: 'formula-a-v1',
-      data_dir: dataDir,
       benchmark_locked: false,
+      operator: false,
+      integrity_problems: 0,
     });
-    const page = await fetch(`${server.url}/`);
-    expect(await page.text()).toContain('Paddock UI');
-    const cookie = page.headers.get('set-cookie') ?? '';
-    expect(cookie).toContain(`${OPERATOR_COOKIE}=${p.operatorToken}`);
-    expect(cookie).toMatch(/HttpOnly/);
-    expect(cookie).toMatch(/SameSite=Strict/);
-    const withCookie = await call<EntrySummary[]>('GET', '/api/entries', undefined, {
-      cookie: `${OPERATOR_COOKIE}=${p.operatorToken}`,
+    // The data directory is only shown to the operator.
+    expect(health.body).not.toHaveProperty('data_dir');
+    expect((await api<HealthResponse>('GET', '/api/health')).body).toMatchObject({
+      operator: true,
+      data_dir: dataDir,
     });
-    expect(withCookie.status).toBe(200);
-    expect(withCookie.body[0]?.stats).toBeDefined();
-    const deep = await fetch(`${server.url}/garage/some-entry`);
-    expect(await deep.text()).toContain('Paddock UI');
+    for (const path of ['/', '/index.html', '/garage/some-entry']) {
+      const page = await fetch(`${server.url}${path}`);
+      expect(await page.text()).toContain('Paddock UI');
+      expect(page.headers.getSetCookie()).toEqual([]);
+    }
     expect((await fetch(`${server.url}/assets/app.js`)).headers.get('content-type')).toMatch(
       /javascript/,
     );
@@ -154,6 +154,83 @@ describe('REST', () => {
     expect(missing.status).toBe(404);
     expect(((await missing.json()) as { error: { code: string } }).error.code).toBe('not_found');
     expect((await api('GET', '/api/nothing')).status).toBe(404);
+  });
+
+  // Exploit finding 1: only a one-time link signs a browser in.
+  it('signs a browser in with a one-time link and strips the code from the address', async () => {
+    const link = await api<SignInLink>('POST', '/api/operator/sign-in-link');
+    expect(link.body.url).toMatch(new RegExp(`^${server.url}/\\?k=[\\w-]+$`));
+    expect(new Date(link.body.expires_at).getTime()).toBeGreaterThan(Date.now());
+    expect((await anon('POST', '/api/operator/sign-in-link')).status).toBe(401);
+
+    const first = await fetch(link.body.url, { redirect: 'manual' });
+    expect(first.status).toBe(303);
+    expect(first.headers.get('location')).toBe('/');
+    const cookie = first.headers.getSetCookie()[0] ?? '';
+    expect(cookie).toMatch(new RegExp(`^${OPERATOR_COOKIE}=`));
+    expect(cookie).toMatch(/HttpOnly/);
+    expect(cookie).toMatch(/SameSite=Strict/);
+    const pair = cookie.split(';')[0] as string;
+    const entries = await call<EntrySummary[]>('GET', '/api/entries', undefined, { cookie: pair });
+    expect(entries.status).toBe(200);
+    expect(entries.body[0]?.stats).toBeDefined();
+    const { ws } = await wsEvents({ cookie: pair, origin: server.url });
+    ws.close();
+
+    // The same link again, a made-up code, and a deep link keep their path but get no cookie.
+    const again = await fetch(link.body.url, { redirect: 'manual' });
+    expect(again.status).toBe(303);
+    expect(again.headers.getSetCookie()).toEqual([]);
+    const fake = await fetch(`${server.url}/garage?k=nope&tab=2`, { redirect: 'manual' });
+    expect(fake.headers.get('location')).toBe('/garage?tab=2');
+    expect(fake.headers.getSetCookie()).toEqual([]);
+  });
+
+  it('refuses expired sign-in codes', async () => {
+    const { code } = p.createSignInCode(-1);
+    const res = await fetch(`${server.url}/?k=${code}`, { redirect: 'manual' });
+    expect(res.status).toBe(303);
+    expect(res.headers.getSetCookie()).toEqual([]);
+  });
+
+  // Exploit findings 6 and 7.
+  it('answers deep nesting with 400 and an oversized body with 413, and stays up', async () => {
+    const deep = '['.repeat(50) + ']'.repeat(50);
+    const nested = await fetch(`${server.url}/api/tools/validate_design`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: `{"session_id":"x","design":${deep}}`,
+    });
+    expect(nested.status).toBe(400);
+    expect(((await nested.json()) as { error: { code: string } }).error.code).toBe(
+      'invalid_arguments',
+    );
+    const total = 17 * 1024 * 1024;
+    const first = await new Promise<string>((resolve) => {
+      const c = connect(server.port, '127.0.0.1');
+      let out = '';
+      let sent = 0;
+      const chunk = Buffer.alloc(64 * 1024, 0x61);
+      const pump = (): void => {
+        while (sent < total && out === '') {
+          sent += chunk.length;
+          if (!c.write(chunk)) return void c.once('drain', pump);
+        }
+      };
+      c.on('connect', () => {
+        c.write(
+          `POST /api/tools/begin_session HTTP/1.1\r\nHost: 127.0.0.1:${server.port}\r\n` +
+            `Content-Type: application/json\r\nContent-Length: ${total}\r\n\r\n`,
+        );
+        pump();
+      });
+      c.on('data', (d: Buffer) => (out += d.toString('latin1')));
+      c.on('close', () => resolve(out));
+      c.on('error', () => resolve(out));
+    });
+    expect(first.split('\r\n')[0]).toContain('413');
+    expect(first).toContain('over 16777216 bytes');
+    expect((await anon<HealthResponse>('GET', '/api/health')).body.ok).toBe(true);
   });
 
   // Finding 1: operator data is not anonymous.

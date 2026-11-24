@@ -43,17 +43,20 @@ export async function findOwner(dataDir: string, waitMs = 15000): Promise<OwnerR
         `starting).`;
     } else {
       const url = `http://127.0.0.1:${info.port}`;
+      const token = readOperatorToken(dir);
+      if (!token) throw new OwnerUnavailable(`The operator token file in ${dir} is missing.`);
       try {
-        const res = await fetch(`${url}/api/health`, { signal: AbortSignal.timeout(3000) });
+        // data_dir is only revealed to a caller that holds the operator token.
+        const res = await fetch(`${url}/api/health`, {
+          headers: { authorization: `Bearer ${token}` },
+          signal: AbortSignal.timeout(3000),
+        });
         const health = (await res.json()) as Partial<HealthResponse>;
-        if (health.app === 'paddock' && resolve(health.data_dir ?? '') === dir) {
-          const token = readOperatorToken(dir);
-          if (!token) throw new OwnerUnavailable(`The operator token file in ${dir} is missing.`);
+        if (health.app === 'paddock' && health.data_dir && resolve(health.data_dir) === dir) {
           return { url, pid: info.pid, port: info.port, token };
         }
         lastProblem = `Port ${info.port} does not answer as the Paddock server for ${dir}.`;
-      } catch (err) {
-        if (err instanceof OwnerUnavailable) throw err;
+      } catch {
         lastProblem = `Paddock process ${info.pid} owns ${dir} but does not answer at ${url}.`;
       }
     }
