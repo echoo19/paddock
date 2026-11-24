@@ -1,0 +1,157 @@
+# The standard driver
+
+One controller drives every car. The simulator calls it through the interface in `mod.rs`;
+everything else (physics, timing, DNF rules, replays, telemetry) is the simulator's job.
+This directory belongs to the driver engineer.
+
+## Interface
+
+```rust
+impl Driver {
+    pub fn new(spec: &CarSpec, track: &TrackModel, seed: u32) -> Driver;
+    pub fn with_line(spec: &CarSpec, track: &TrackModel, line: &RacingLine, seed: u32) -> Driver;
+    pub fn control(&mut self, input: &DriverInput<'_>) -> Controls;
+}
+impl RacingLine {
+    pub fn for_car(spec: &CarSpec, track: &TrackModel) -> RacingLine;
+    pub fn fits(&self, spec: &CarSpec, track: &TrackModel) -> bool;
+}
+pub fn theoretical_lap_s(spec: &CarSpec, track: &TrackModel) -> Result<f64, SimError>;
+pub fn theoretical_lap_with_line(spec: &CarSpec, track: &TrackModel, line: &RacingLine)
+    -> Result<f64, SimError>;
+pub fn generate_track(seed: u32) -> Result<Track, SimError>;
+```
+
+- `Driver::new` is called once per car per run. Precompute the plan here (racing line, speed
+  profile) from the track and the car's own `CarSpec`. The racing line is the expensive part
+  and depends only on the track and the car's geometry (`LineGeometry`: track width, axle
+  reach, wheelbase, full lock). Build it once with `RacingLine::for_car` and pass it to
+  `Driver::with_line` and `theoretical_lap_with_line`; cars whose geometry matches
+  (`fits`) can share one. `Driver::new` and `theoretical_lap_s` build their own, with
+  identical results.
+- `Driver::control` is called once per physics step (`sim_core::DT` = 1/240 s) and returns
+  `Controls { throttle 0..1, brake 0..1, steer -1..1 }` (out-of-range values are clamped).
+  `DriverInput` carries:
+  - `t_s`: simulated time at the start of the step;
+  - `spec`, `car`: the car and its state (`x, y, heading, vx, vy, yaw_rate, gear`, wear, ...);
+  - `last`: the previous step's `StepOutput`. Per wheel: `load_n`, `capacity_n` (grip
+    available), `fx_demand_n` and `utilization` (`|demand| / capacity`; above 1 the wheel
+    locks or spins), `slide_fraction`, `locked`, `spinning`, `on_track`. Also accelerations,
+    gear, rpm, and `shifting`;
+  - `track` and `position`: `s_m`, `offset_m` (positive right), `heading_error_rad`,
+    `curvature`, `wheels_on_track`, `timing_progress_m`, and `next_gate` (index, distance,
+    ends, and `side`: `Behind`, `At`, or `Past`). Laps are timed by ordered gates about every
+    10 m (PHYSICS.md section 10). A car that goes around a gate (`side == Past`) makes no
+    timing progress until it comes back and crosses that gate forwards, so recovery after an
+    excursion steers back through `next_gate` before rejoining the line;
+  - `nearby`: other cars (position, velocity, heading, wheelbase, track width, progress). It
+    is empty in time trials; Phase 4 races fill it in.
+- `theoretical_lap_s` is the lap time of the driver's own grip-limited speed profile: a flying
+  lap on fresh tires. It is reported in telemetry and by the `theoretical_lap` export. Phase 2
+  requires real laps to be within 3% of it.
+- `generate_track` returns a `Track` with `kind: "generated"` and a `generator` block. It
+  must pass every track check (`TrackModel::new`): at most 500 points, coordinates within
+  20,000 m, a lap of at most 20 km, no bend tighter than half the width plus 1 m, edges that
+  never touch, and the first point on a straight with its neighbours in line with it.
+
+## Track limits and grass (sim 0.5.0)
+
+- A wheel is on the track while its contact point is within the track edge. Two wheels on
+  the grass is legal. **All four wheels off** (the car's center more than half its own track
+  width beyond an edge, judged every step) is a track-limits excursion: 5 s added to
+  `total_time_s` when it ends, the lap flagged (it cannot be the best lap), and a
+  `track_limits` incident plus a penalty event. Telemetry carries `penalty_s` on the run and
+  on each lap.
+- Grass has grip 0.6 of the tarmac and light drag (30 N per m/s per wheel off).
+- Gates reach 2 m past the inside edge and 10 m into the outside (10 m both sides on
+  straights of radius 500 m or more). A crossing counts only from the entry side to the exit
+  side, within the gate's ends.
+- A clean lap has no `off_track`, `track_limits`, `spin`, or `contact` incident and no penalty.
+  The driver plans every wheel inside the edge with an allowance (below), so the standard
+  driver's laps are clean unless something knocks it off.
+
+## Rules
+
+- **Same code for every car.** No per-design special cases, no lookup of known designs.
+- **Plans come only from the track and the car's own `CarSpec`** (the formulas in
+  `PHYSICS.md`). The driver may not read other designs or anything outside its arguments.
+- **Deterministic.** No wall clock, no global or static mutable state, no threads, no
+  hash-map iteration, no randomness except a generator seeded from `seed`
+  (`sim_core::rng::Rng`). Use `sim_core::math` for trig, not the `f64` methods (clippy
+  enforces this), so native and WASM agree bit for bit.
+- **No panics.** The crate denies `unwrap`, `expect`, `panic!`, and indexing outside tests.
+- **Cheap per step.** Phase 4 needs 8 cars at 200x real time on WASM: 8 x 240 x 200 = 384,000
+  car-steps per second, or about 2.6 us each. Physics, projection, and recording cost about
+  0.6 us per car-step on WASM today, so `control` has roughly 1.5 to 2 us. Do the heavy work
+  in `new`; in `control`, look things up by `position.s_m`.
+
+## How the standard driver works
+
+- **Car model** (`model.rs`): what this car can do at the limit, from its `CarSpec` alone:
+  per-wheel loads with longitudinal and lateral transfer (the simulator's clamps), load
+  sensitivity, a friction circle per wheel, the steer angle (front force tilt, scrub, braking
+  and driving on steered wheels), and the drive force that holds speed against drag
+  (PHYSICS.md 8.3). Each tire's full measured capacity is used. The only reserve is lateral:
+  each axle keeps room for the yaw moment the controller needs to correct a heading error
+  (`I_z` times a yaw-rate change over a response time), the same rule for front and rear,
+  driven or not. A cornering state also has to be stable in yaw: the axles' cornering
+  stiffness at their working slip (from the tire curve's slope) must satisfy
+  `m V^2 (a C_f - b C_r) <= K C_f C_r L^2`. A steered driven axle gets a feasible interval of
+  drive force rather than a cap, since steering can need drive.
+- **Racing line** (`line.rs`): the exact minimum-curvature line, sum of squared second
+  differences of `p_i = c_i + e_i n_i` over the centerline polyline, solved as a box-bounded
+  quadratic program (cyclic pentadiagonal system, banded LDL^T with a Schur complement for
+  the wrap-around, primal-dual active set). It is independent of where the start line is.
+  Bounds keep every wheel on the track: half the width less the wheel's real reach across the
+  track at the line's angle to it (half track and the farther axle's distance from the CG),
+  less a 0.45 m tracking allowance. Bends tighter than 80% of the car's full lock push the
+  line outward until it can be steered.
+- **Speed profile** (`profile.rs`): cornering limit per speed (tabulated), a backward braking
+  pass and a forward pass. Path acceleration includes the projection of the lateral force on
+  the path through the body's sideslip angle. Straight-line braking may go past the front's
+  first lock where that stops the car faster, keeping turn-in authority. The forward pass runs
+  the gearbox: segments split at each shift's start and end, no drive while shifting, shift
+  points on road speed. Two passes add the transient: the yaw moment `I_z d(v kappa)/dt` and
+  the lag of lateral load transfer, both taken from the grip budget. `theoretical_lap_s` is
+  this profile at full grip; the controller plans at 98%. Tire wear lowers the grip limits
+  only: a second profile at 90% grip, interpolated by the car's grip loss, so a
+  power-limited straight is not slowed by worn tires.
+- **Controller** (`control.rs`): second-order path tracking onto the line with curvature
+  feedforward, steering from the kinematic angle plus a linear slip estimate, a lateral
+  integral, yaw-rate damping, countersteer when the rear passes 80% of its peak slip angle,
+  a front slip limiter that lifts when the front is at its limit, and a commanded curvature
+  capped at what the car can hold. Speed follows the profile a short way ahead. Throttle and
+  brake stay inside each wheel's remaining grip at the loads the last step reported, using
+  the measured body velocity, with symmetric trims that back off on lockup, wheelspin, or a
+  sliding axle.
+- **Recovery** (`control.rs`, `rejoin.rs`): when spun, beyond the track limits, stopped, or
+  past its next gate, the car plans the shortest forward path of bounded curvature
+  (arc-straight-arc) to a pose on the road past the next gate, pointing along the track, at
+  several distances past it and three lanes across. If it went round the gate's end it plans
+  to a pose before the gate instead, so it comes back through. Paths are planned at 1.3 times
+  the full-lock radius, tightening toward full lock when the car is late into a turn. The car
+  first brakes in a straight line if it is too fast to follow the path, turns at the speed its
+  grip allows (grass grip when off), brakes ahead of each turn, and steers by the path's mean
+  curvature just ahead. It re-plans every step and keeps its choice unless another is clearly
+  shorter. It returns to the line once it is through the gate, all wheels on, and heading
+  along the track.
+- **Generator** (`generator.rs`): see its module docs. Version 1, ids `gen-1-<seed>`.
+
+Any change to the driver changes time-trial replay hashes, including the pinned one in
+`crates/sim-wasm/smoke.mjs` and `crates/sim-wasm/tests/envelope.rs` (the sim engineer owns
+those files, so ask the orchestrator to re-pin them).
+
+## Iterating natively
+
+WASM is canonical, but native runs are fast for development:
+
+```sh
+source scripts/env.sh
+cargo run --release -p sim-core --example time_trial -- \
+    schemas/examples/design.reference.json tracks/<track>.json 5 [seed]
+```
+
+It prints lap and sector times, the best and theoretical lap, peaks, incidents, and steps per
+second. For experiments with a different controller (tests, A/B of driver ideas), call
+`sim_core::time_trial::run_with_controller(&request, &mut |spec, track, seed| ...)`, which
+runs the same timing and telemetry with any `FnMut(&DriverInput) -> Controls`.

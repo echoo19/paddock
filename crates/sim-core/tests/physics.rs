@@ -234,14 +234,29 @@ impl Analytic {
     }
 
     /// Axle loads at lateral acceleration `ay` and speed `v`, (FL, FR, RL, RR).
-    fn cornering_loads(&self, v: f64, ay: f64, fx_tires: f64) -> [f64; 4] {
-        // Longitudinal transfer from the tire force that holds speed (PHYSICS.md 4).
-        let shift = fx_tires * self.h / (2.0 * self.l);
-        let f = self.m * self.g * self.wd / 2.0 + self.q(v) * self.cla_f / 2.0 - shift;
-        let r = self.m * self.g * (1.0 - self.wd) / 2.0 + self.q(v) * self.cla_r / 2.0 + shift;
-        let d = self.m * ay * self.h / self.t;
-        let (df, dr) = (d * self.phi_f, d * (1.0 - self.phi_f));
-        [f + df, f - df, r + dr, r - dr].map(|x| x.max(0.0))
+    /// Wheel loads at lateral force `m * ay` and net body-frame longitudinal contact force
+    /// `fx_net` (PHYSICS.md 4: axle shift bounded by the axle loads, lateral transfer split by
+    /// roll stiffness, each axle bounded by half its load with the excess moved to the other
+    /// axle). Load is conserved; nothing is clamped into existence.
+    fn cornering_loads(&self, v: f64, ay: f64, fx_net: f64) -> [f64; 4] {
+        let front0 = self.m * self.g * self.wd + self.q(v) * self.cla_f;
+        let rear0 = self.m * self.g * (1.0 - self.wd) + self.q(v) * self.cla_r;
+        let shift = (fx_net * self.h / self.l).clamp(-rear0, front0);
+        let (front, rear) = (front0 - shift, rear0 + shift);
+        let lateral = self.m * ay * self.h / self.t;
+        let (lf, lr) = (front / 2.0, rear / 2.0);
+        let mut df = (lateral * self.phi_f).clamp(-lf, lf);
+        let mut dr = (lateral * (1.0 - self.phi_f)).clamp(-lr, lr);
+        let residual = lateral - df - dr;
+        let new_r = (dr + residual).clamp(-lr, lr);
+        df = (df + residual - (new_r - dr)).clamp(-lf, lf);
+        dr = new_r;
+        [
+            front / 2.0 + df,
+            front / 2.0 - df,
+            rear / 2.0 + dr,
+            rear / 2.0 - dr,
+        ]
     }
 
     /// PHYSICS.md 8.3, the plain grip-and-load bound.
@@ -260,8 +275,10 @@ impl Analytic {
         let ok = |ay: f64| {
             let delta = self.l * ay / (v * v) + self.alpha_peak;
             let need_f = self.m * ay * b_dist / self.l;
+            // Gross drive demand: drag plus the front tires' scrub. The net body-frame contact
+            // force, which sets pitch transfer, is just the drag in a steady state.
             let f_need = self.q(v) * self.cda + need_f * delta.tan();
-            let z = self.cornering_loads(v, ay, if refined { f_need } else { 0.0 });
+            let z = self.cornering_loads(v, ay, if refined { self.q(v) * self.cda } else { 0.0 });
             let cap: Vec<f64> = z.iter().map(|fz| self.mu(*fz) * fz).collect();
             let need_r = self.m * ay * a_dist / self.l;
             if !refined {

@@ -13,6 +13,9 @@ use crate::{Design, Ruleset, SimError};
 /// Matches the tire-mark bits 8-11 of the replay `flags` channel.
 pub const WHEEL_NAMES: [&str; 4] = ["front_left", "front_right", "rear_left", "rear_right"];
 
+/// A gear whose upshift point is the redline shifts this fraction below the redline speed.
+pub const REDLINE_SHIFT_MARGIN: f64 = 1e-3;
+
 /// Revolutions per minute per radian per second.
 const RPM_PER_RAD_S: f64 = 60.0 / (2.0 * PI);
 
@@ -51,6 +54,10 @@ pub struct CarSpec {
     pub off_track_grip_scale: f64,
     /// Rolling drag of a tire outside the track edges, N per m/s of contact patch speed.
     pub off_track_drag_n_per_ms: f64,
+    /// Most rolling drag of a tire outside the track edges, as a multiple of its load.
+    pub off_track_drag_max_g: f64,
+    /// Time added for each track-limits excursion, s.
+    pub track_limits_penalty_s: f64,
     /// Static weight on the front axle, fraction 0-1.
     pub weight_front: f64,
     /// Share of lateral load transfer taken by the front axle, fraction 0-1.
@@ -197,6 +204,8 @@ impl CarSpec {
             load_transfer_time_s: comp.chassis.load_transfer_time_s,
             off_track_grip_scale: comp.environment.off_track_grip_scale,
             off_track_drag_n_per_ms: comp.environment.off_track_drag_n_per_ms,
+            off_track_drag_max_g: comp.environment.off_track_drag_max_g,
+            track_limits_penalty_s: comp.environment.track_limits_penalty_s,
             weight_front,
             roll_front: ch.roll_stiffness_front_pct / 100.0,
             drag_area_m2,
@@ -265,8 +274,9 @@ impl CarSpec {
 
     /// Total drive force at the wheels (N) at full throttle in `gear` (0-based) at `speed_ms`.
     ///
-    /// `T(max(rpm, idle)) * ratio * final_drive * efficiency / wheel_radius`, and 0 when the rpm
-    /// is above the redline (the rev limiter cuts drive).
+    /// `T(max(rpm, idle)) * ratio * final_drive * efficiency / wheel_radius`, and 0 above the
+    /// redline. In a step the rev limiter also bounds drive so the car cannot pass the redline
+    /// speed (`CarState::step`).
     pub fn full_throttle_force_n(&self, gear: usize, speed_ms: f64) -> f64 {
         let rpm = self.rpm_at(gear, speed_ms);
         if rpm > self.redline_rpm {
@@ -276,6 +286,17 @@ impl CarSpec {
             * self.overall_ratio(gear)
             * self.drivetrain_efficiency
             / self.wheel_radius_m
+    }
+
+    /// Road speed at which `gear` (0-based) reaches the redline, m/s (infinite for a missing
+    /// gear). The rev limiter keeps the car at or below it (PHYSICS.md section 6).
+    pub fn redline_speed_ms(&self, gear: usize) -> f64 {
+        let ratio = self.overall_ratio(gear);
+        if ratio > 0.0 {
+            self.redline_rpm / (ratio * RPM_PER_RAD_S) * self.wheel_radius_m
+        } else {
+            f64::INFINITY
+        }
     }
 
     /// The gear (0-based) the shift policy wants at `speed_ms` when accelerating: the number
@@ -294,46 +315,51 @@ impl CarSpec {
 
     /// Upshift speeds: entry `g` is the speed at which gear `g + 1` (0-based) starts giving at
     /// least as much full-throttle force as gear `g`, or gear `g`'s redline speed if that comes
-    /// first. Found by a 0.01 m/s scan and bisection; forced non-decreasing.
+    /// first. Solved exactly: between the speeds where either gear meets a torque-curve point,
+    /// idle, or the redline, both forces are linear in speed. Forced non-decreasing.
     fn compute_upshift_speeds(&self) -> Vec<f64> {
         let mut out: Vec<f64> = Vec::new();
         for g in 0..self.gear_ratios.len().saturating_sub(1) {
-            let ratio = self.overall_ratio(g);
-            let v_red = if ratio > 0.0 {
-                self.redline_rpm / (ratio * RPM_PER_RAD_S) * self.wheel_radius_m
-            } else {
-                0.0
-            };
-            let crosses = |v: f64| {
-                let lower = self.full_throttle_force_n(g, v);
-                lower > 0.0 && self.full_throttle_force_n(g + 1, v) >= lower
-            };
-            let step = 0.01;
-            let mut prev = 0.0;
-            let mut found = None;
-            let mut v = step;
-            while v < v_red {
-                if crosses(v) {
-                    found = Some((prev, v));
-                    break;
-                }
-                prev = v;
-                v += step;
-            }
-            let mut u = v_red;
-            if let Some((mut lo, mut hi)) = found {
-                for _ in 0..50 {
-                    let mid = 0.5 * (lo + hi);
-                    if crosses(mid) {
-                        hi = mid;
-                    } else {
-                        lo = mid;
+            let v_red = self.redline_speed_ms(g);
+            // Between these speeds both gears' forces are linear in speed: the torque curve's
+            // breakpoints, the idle clamp, and the redline, seen from either gear.
+            let mut knots: Vec<f64> = Vec::new();
+            for gear in [g, g + 1] {
+                let per_rpm = self.redline_speed_ms(gear) / self.redline_rpm;
+                for rpm in self
+                    .torque_curve
+                    .iter()
+                    .map(|p| p[0])
+                    .chain([self.idle_rpm, self.redline_rpm])
+                {
+                    let v = rpm * per_rpm;
+                    if v > 0.0 && v <= v_red {
+                        knots.push(v);
                     }
                 }
-                u = hi.min(v_red);
             }
+            knots.push(v_red);
+            knots.sort_by(f64::total_cmp);
+            knots.dedup();
+            let gap =
+                |v: f64| self.full_throttle_force_n(g + 1, v) - self.full_throttle_force_n(g, v);
+            let mut u = v_red;
+            let mut previous: Option<(f64, f64)> = None;
+            for &v in &knots {
+                let d = gap(v);
+                if d >= 0.0 && self.full_throttle_force_n(g, v) > 0.0 {
+                    u = match previous {
+                        Some((v0, d0)) if d0 < 0.0 => v0 + (v - v0) * (-d0) / (d - d0),
+                        _ => v,
+                    };
+                    break;
+                }
+                previous = Some((v, d));
+            }
+            // The rev limiter holds the car just below the redline speed, so a gear whose limit
+            // is the redline itself hands over a hair before it.
             let floor = out.last().copied().unwrap_or(0.0);
-            out.push(u.max(floor));
+            out.push(u.min(v_red * (1.0 - REDLINE_SHIFT_MARGIN)).max(floor));
         }
         out
     }

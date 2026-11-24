@@ -1,0 +1,1021 @@
+//! Tests for the standard driver and the track generator: the car model, the racing line, the
+//! speed profile, the controller (including recovery), the generator, and the Phase 2 gate
+//! items at reduced scale so they run in the normal test pass.
+
+use serde_json::{Value, json};
+
+use super::line::{Line, LineGeometry};
+use super::model::{CarModel, Mode, axle_long_room, wheel_loads};
+use super::profile::{Limits, Profile};
+use super::{Driver, DriverInput, generate_track, theoretical_lap_s};
+use crate::rng::Rng;
+use crate::time_trial::run_with_controller;
+use crate::track::TrackModel;
+use crate::{
+    CarSpec, Controls, Design, IncidentType, Ruleset, RunStatus, Telemetry, TimeTrialRequest,
+    Track, TrackKind, api,
+};
+
+const RULES: &str = include_str!("../../../../rules/formula-a-v1.json");
+const REFERENCE: &str = include_str!("../../../../schemas/examples/design.reference.json");
+const TRACKS: [&str; 3] = [
+    include_str!("../../../../tracks/copper-quay.json"),
+    include_str!("../../../../tracks/long-reach.json"),
+    include_str!("../../../../tracks/hollow-ridge.json"),
+];
+
+fn ruleset() -> Ruleset {
+    serde_json::from_str(RULES).unwrap()
+}
+
+fn reference() -> Design {
+    serde_json::from_str(REFERENCE).unwrap()
+}
+
+fn public_tracks() -> Vec<Track> {
+    TRACKS
+        .iter()
+        .map(|t| serde_json::from_str(t).unwrap())
+        .collect()
+}
+
+fn spec_of(design: &Design) -> CarSpec {
+    CarSpec::new(design, &ruleset()).unwrap()
+}
+
+fn request(design: &Design, track: &Track, laps: u32) -> TimeTrialRequest {
+    TimeTrialRequest {
+        design: design.clone(),
+        ruleset: ruleset(),
+        track: track.clone(),
+        laps,
+        seed: 7,
+        record_replay: false,
+        car_id: "car".to_owned(),
+        name: None,
+    }
+}
+
+fn run(design: &Design, track: &Track, laps: u32) -> Telemetry {
+    api::run_time_trial(&request(design, track, laps))
+        .unwrap()
+        .telemetry
+}
+
+/// Off-track (including missed gates) and spin incidents: what makes a lap unclean.
+fn unclean(t: &Telemetry) -> usize {
+    t.incidents
+        .iter()
+        .filter(|i| matches!(i.kind, IncidentType::OffTrack | IncidentType::Spin))
+        .count()
+}
+
+/// A random design inside the ruleset limits (a quarter of the values sit on a bound), the
+/// same distribution as the physics property test. It may be invalid.
+fn random_design_value(rng: &mut Rng, r: &Ruleset) -> Value {
+    let l = &r.limits;
+    let range = |rng: &mut Rng, [lo, hi]: [f64; 2]| match rng.below(8) {
+        0 => lo,
+        1 => hi,
+        _ => rng.range(lo, hi),
+    };
+    let pick =
+        |rng: &mut Rng, options: &[&'static str]| options[rng.below(options.len() as u32) as usize];
+    let gears = 1 + rng.below(l.gear_count[1] as u32) as usize;
+    let mut ratios: Vec<f64> = (0..gears).map(|_| range(rng, l.gear_ratio)).collect();
+    ratios.sort_by(|a, b| b.total_cmp(a));
+    ratios.dedup();
+    json!({
+        "ruleset": r.id,
+        "chassis": {
+            "wheelbase_m": range(rng, l.wheelbase_m),
+            "track_width_m": range(rng, l.track_width_m),
+            "weight_dist_front_pct": range(rng, l.weight_dist_front_pct),
+            "roll_stiffness_front_pct": range(rng, l.roll_stiffness_front_pct),
+        },
+        "powertrain": {
+            "engine_tier": 1 + rng.below(5),
+            "drivetrain": pick(rng, &["FWD", "RWD", "AWD"]),
+            "gear_ratios": ratios,
+            "final_drive": range(rng, l.final_drive),
+        },
+        "aero": {
+            "front_wing_pct": range(rng, l.front_wing_pct),
+            "rear_wing_pct": range(rng, l.rear_wing_pct),
+        },
+        "tires": {
+            "compound": pick(rng, &["soft", "medium", "hard"]),
+            "width": pick(rng, &["narrow", "standard", "wide"]),
+        },
+        "brakes": {
+            "size_tier": 1 + rng.below(3),
+            "bias_front_pct": range(rng, l.brake_bias_front_pct),
+        },
+    })
+}
+
+fn random_designs(seed: u32, count: usize) -> Vec<Design> {
+    let r = ruleset();
+    let mut rng = Rng::new(seed);
+    let mut out = Vec::new();
+    while out.len() < count {
+        let value = random_design_value(&mut rng, &r);
+        if api::validate_design(&value, &r).unwrap().valid {
+            out.push(serde_json::from_value(value).unwrap());
+        }
+    }
+    out
+}
+
+/// The reference design with some fields replaced.
+fn variant(patch: Value) -> Design {
+    let mut value = serde_json::to_value(reference()).unwrap();
+    merge(&mut value, &patch);
+    serde_json::from_value(value).unwrap()
+}
+
+fn merge(target: &mut Value, patch: &Value) {
+    match (target, patch) {
+        (Value::Object(t), Value::Object(p)) => {
+            for (k, v) in p {
+                merge(t.entry(k.clone()).or_insert(Value::Null), v);
+            }
+        }
+        (t, p) => *t = p.clone(),
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Car model
+// ---------------------------------------------------------------------------------------------
+
+#[test]
+fn axle_room_solves_the_friction_circles() {
+    for &(c1, c2) in &[(4000.0, 4000.0), (5200.0, 2100.0), (900.0, 6000.0)] {
+        for k in 0..20 {
+            let y = (c1 + c2) * f64::from(k) / 19.0;
+            let x = axle_long_room(c1, c2, y).unwrap();
+            let lateral = (c1 * c1 - x * x).max(0.0).sqrt() + (c2 * c2 - x * x).max(0.0).sqrt();
+            assert!(x <= c1.min(c2) + 1e-9);
+            if x < c1.min(c2) - 1e-6 {
+                assert!(
+                    (lateral - y).abs() < 1e-6 * (c1 + c2),
+                    "{c1} {c2} {y}: {lateral}"
+                );
+            } else {
+                assert!(lateral >= y - 1e-6);
+            }
+        }
+        assert!(axle_long_room(c1, c2, (c1 + c2) * 1.01).is_none());
+    }
+}
+
+#[test]
+fn wheel_loads_conserve_weight_and_downforce() {
+    let model = CarModel::new(&spec_of(&reference()));
+    let weight = model.m * model.g;
+    for &(fx, fy) in &[
+        (0.0, 0.0),
+        (8000.0, 0.0),
+        (-12000.0, 9000.0),
+        (3000.0, -20000.0),
+    ] {
+        let loads = wheel_loads(&model, 1500.0, 2000.0, fx, fy);
+        let total: f64 = loads.iter().sum();
+        assert!((total - weight - 3500.0).abs() < 1e-6, "{loads:?}");
+        assert!(loads.iter().all(|z| *z >= 0.0));
+    }
+}
+
+#[test]
+fn limits_follow_the_physics() {
+    let model = CarModel::new(&spec_of(&reference()));
+    // More downforce at speed: more lateral grip.
+    assert!(model.max_lateral(60.0, 1.0) > model.max_lateral(15.0, 1.0));
+    // Cornering uses up grip that braking and traction would have.
+    let straight = model.long_limit(30.0, 0.0, Mode::Brake, 1.0);
+    let cornering = model.long_limit(30.0, 0.8 * model.max_lateral(30.0, 1.0), Mode::Brake, 1.0);
+    assert!(
+        cornering.fx_n > straight.fx_n,
+        "braking in a corner is weaker"
+    );
+    // The plain friction bound: braking in a straight line is at most mu times the load.
+    let total = model.m * model.g + (model.q_front + model.q_rear) * 900.0;
+    assert!(-straight.fx_n <= 1.6 * total, "{}", straight.fx_n);
+    let traction = model.long_limit(10.0, 0.0, Mode::Drive, 1.0);
+    let turning = model.long_limit(10.0, 0.9 * model.max_lateral(10.0, 1.0), Mode::Drive, 1.0);
+    assert!(turning.effort < traction.effort);
+}
+
+#[test]
+fn front_drive_and_high_drag_cars_get_a_lower_cornering_limit_than_the_plain_bound() {
+    // PHYSICS.md 8.3: holding speed against drag costs the driven wheels grip.
+    let fwd = spec_of(&variant(json!({
+        "powertrain": { "drivetrain": "FWD" },
+        "aero": { "front_wing_pct": 100, "rear_wing_pct": 100 }
+    })));
+    let model = CarModel::new(&fwd);
+    let v = 55.0;
+    let held = model.max_lateral(v, 1.0);
+    // Plain bound: both axles at mu(Fz) Fz with the lateral load split by moment balance
+    // and no longitudinal force: what can_hold allows for a car with no drag.
+    let mut no_drag = model.clone();
+    no_drag.k_drag = 0.0;
+    let plain = no_drag.max_lateral(v, 1.0);
+    assert!(held < plain * 0.99, "{held} vs {plain}");
+}
+
+// ---------------------------------------------------------------------------------------------
+// Racing line
+// ---------------------------------------------------------------------------------------------
+
+#[test]
+fn racing_line_stays_inside_the_edges_and_straightens_the_corners() {
+    let spec = spec_of(&reference());
+    for track in public_tracks() {
+        let model = TrackModel::new(&track).unwrap();
+        let line = Line::build(&model, &LineGeometry::of(&spec));
+        let half = model.width_m() / 2.0;
+        // Inside the per-sample bounds, which leave at least half the car's width.
+        for (e, b) in line.offset.iter().zip(&line.bounds) {
+            assert!(e.abs() <= b + 1e-9 && *b <= half - spec.track_width_m / 2.0);
+        }
+        // Uses the width: somewhere it touches each side's bound.
+        let touches = |side: f64| {
+            line.offset
+                .iter()
+                .zip(&line.bounds)
+                .any(|(e, b)| (side * e - b).abs() < 0.05)
+        };
+        assert!(touches(1.0) && touches(-1.0), "{}", track.id);
+        // Less total squared curvature than the centerline.
+        let center: f64 = (0..model.sample_count())
+            .map(|i| {
+                let k = model.sample(i).curvature;
+                k * k
+            })
+            .sum();
+        let raced: f64 = line.curvature.iter().map(|k| k * k).sum();
+        assert!(raced < 0.7 * center, "{}: {raced} vs {center}", track.id);
+        // Tightest bend of the line is gentler than the centerline's.
+        let k_line = line.curvature.iter().fold(0.0_f64, |a, k| a.max(k.abs()));
+        let k_center = (0..model.sample_count())
+            .map(|i| model.sample(i).curvature.abs())
+            .fold(0.0_f64, f64::max);
+        assert!(k_line < k_center, "{}", track.id);
+    }
+}
+
+#[test]
+fn wider_cars_keep_further_from_the_edge() {
+    let model = TrackModel::new(&public_tracks()[0]).unwrap();
+    let geometry = |half: f64| LineGeometry {
+        half_track_m: half,
+        axle_reach_m: 1.4,
+        wheelbase_m: 2.7,
+        max_steer_rad: 0.4,
+    };
+    let narrow = Line::build(&model, &geometry(0.75));
+    let wide = Line::build(&model, &geometry(1.0));
+    assert!(wide.bounds.iter().zip(&narrow.bounds).all(|(w, n)| w < n));
+    let reach = |l: &Line| l.offset.iter().fold(0.0_f64, |a, e| a.max(e.abs()));
+    assert!(reach(&wide) < reach(&narrow));
+}
+
+// ---------------------------------------------------------------------------------------------
+// Speed profile
+// ---------------------------------------------------------------------------------------------
+
+#[test]
+fn profile_respects_top_speed_and_is_slowest_in_the_tightest_corner() {
+    let spec = spec_of(&reference());
+    let model = CarModel::new(&spec);
+    for track in public_tracks() {
+        let tm = TrackModel::new(&track).unwrap();
+        let line = Line::build(&tm, &LineGeometry::of(&spec));
+        let limits = Limits::new(&model, 1.0);
+        let profile = Profile::build(&model, &limits, &line);
+        let v_top = spec.top_speed_ms();
+        assert!(profile.v.iter().all(|v| *v <= v_top + 1e-9 && *v > 0.0));
+        // Slowest point within a few samples of the tightest point of the line.
+        let slowest = (0..profile.v.len())
+            .min_by(|a, b| profile.v[*a].total_cmp(&profile.v[*b]))
+            .unwrap();
+        let tightest = line.curvature[slowest].abs();
+        let k_max = line.curvature.iter().fold(0.0_f64, |a, k| a.max(k.abs()));
+        assert!(tightest > 0.5 * k_max, "{}", track.id);
+        // The lap time is the integral of the profile.
+        let lap = theoretical_lap_s(&spec, &tm).unwrap();
+        assert!((lap - profile.lap_time_s).abs() < 1e-9);
+        assert!(lap > tm.length_m() / v_top);
+    }
+}
+
+#[test]
+fn theoretical_lap_responds_to_the_car() {
+    let track = TrackModel::new(&public_tracks()[2]).unwrap();
+    let base = theoretical_lap_s(&spec_of(&reference()), &track).unwrap();
+    let faster = theoretical_lap_s(
+        &spec_of(&variant(json!({ "powertrain": { "engine_tier": 5 } }))),
+        &track,
+    )
+    .unwrap();
+    let grippier = theoretical_lap_s(
+        &spec_of(&variant(json!({ "tires": { "compound": "soft" } }))),
+        &track,
+    )
+    .unwrap();
+    // Brake bias at the rear limit: the rear locks first, so the car brakes later and less.
+    let rear_bias = theoretical_lap_s(
+        &spec_of(&variant(json!({ "brakes": { "bias_front_pct": 50 } }))),
+        &track,
+    )
+    .unwrap();
+    assert!(
+        faster < base && grippier < base && rear_bias > base,
+        "base {base} tier 5 {faster} soft {grippier} rear bias {rear_bias}"
+    );
+}
+
+#[test]
+fn theoretical_lap_is_finite_for_awkward_designs() {
+    let tracks: Vec<TrackModel> = public_tracks()
+        .iter()
+        .map(|t| TrackModel::new(t).unwrap())
+        .collect();
+    for design in random_designs(11, 60) {
+        let spec = spec_of(&design);
+        for track in &tracks {
+            let lap = theoretical_lap_s(&spec, track).unwrap();
+            assert!(lap.is_finite() && lap > 10.0, "{lap}");
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Controller
+// ---------------------------------------------------------------------------------------------
+
+/// The awkward designs named in the brief, each a variant of the reference car.
+fn awkward() -> Vec<(&'static str, Design)> {
+    vec![
+        (
+            "one gear",
+            variant(json!({ "powertrain": { "gear_ratios": [1.6], "final_drive": 3.7 } })),
+        ),
+        (
+            "gearing far too short",
+            variant(
+                json!({ "powertrain": { "gear_ratios": [5.0, 4.5, 4.0], "final_drive": 6.0 } }),
+            ),
+        ),
+        (
+            "gearing far too tall",
+            variant(
+                json!({ "powertrain": { "gear_ratios": [1.2, 0.9, 0.7, 0.5], "final_drive": 2.0 } }),
+            ),
+        ),
+        (
+            "front drive, rearward weight",
+            variant(json!({
+                "powertrain": { "drivetrain": "FWD" },
+                "chassis": { "weight_dist_front_pct": 40 }
+            })),
+        ),
+        (
+            "max rear wing, no front wing",
+            variant(json!({ "aero": { "front_wing_pct": 0, "rear_wing_pct": 100 } })),
+        ),
+        (
+            "narrow hard tires, tier 5 engine",
+            variant(json!({
+                "powertrain": { "engine_tier": 5 },
+                "tires": { "compound": "hard", "width": "narrow" },
+                "aero": { "front_wing_pct": 0, "rear_wing_pct": 0 },
+                "brakes": { "size_tier": 1 }
+            })),
+        ),
+        (
+            "brake bias full front",
+            variant(json!({ "brakes": { "bias_front_pct": 75 } })),
+        ),
+        (
+            "brake bias full rear",
+            variant(json!({ "brakes": { "bias_front_pct": 50 } })),
+        ),
+    ]
+}
+
+#[test]
+fn awkward_designs_finish_every_public_track() {
+    let r = ruleset();
+    for (label, design) in awkward() {
+        assert!(
+            api::validate_design(&serde_json::to_value(&design).unwrap(), &r)
+                .unwrap()
+                .valid,
+            "{label} must be a valid design for this test"
+        );
+        for track in public_tracks() {
+            let t = run(&design, &track, 2);
+            assert_eq!(t.status, RunStatus::Finished, "{label} on {}", track.id);
+        }
+    }
+}
+
+#[test]
+fn the_car_follows_its_profile() {
+    // Flying laps within 3% of the profile's own lap time for the reference car and the
+    // awkward variants: the profile is something the car can follow.
+    let mut designs = awkward();
+    designs.push(("reference", reference()));
+    for (label, design) in designs {
+        for track in public_tracks() {
+            let t = run(&design, &track, 2);
+            let best = t.best_lap_s.unwrap();
+            let theory = t.theoretical_lap_s.unwrap();
+            let gap = (best - theory) / theory;
+            assert!(
+                gap.abs() < 0.03,
+                "{label} on {}: best {best} vs theoretical {theory}",
+                track.id
+            );
+        }
+    }
+}
+
+/// Runs the standard driver but overrides its controls with `forced` between `from` and `to`
+/// seconds.
+fn run_with_upset(
+    design: &Design,
+    track: &Track,
+    laps: u32,
+    (from, to): (f64, f64),
+    forced: Controls,
+) -> Telemetry {
+    run_with_controller(
+        &request(design, track, laps),
+        &mut |spec: &CarSpec, model: &TrackModel, seed: u32| {
+            let mut driver = Driver::new(spec, model, seed);
+            Box::new(move |input: &DriverInput<'_>| {
+                let own = driver.control(input);
+                if input.t_s >= from && input.t_s < to {
+                    forced
+                } else {
+                    own
+                }
+            })
+        },
+    )
+    .unwrap()
+    .telemetry
+}
+
+#[test]
+fn recovers_from_being_thrown_off_the_track() {
+    // Full lock and full throttle for a while: the car leaves the track (and usually misses
+    // gates or spins), then the driver must bring it back, through the gates it missed, and
+    // finish.
+    let upsets = [
+        (
+            (20.0, 21.5),
+            Controls {
+                throttle: 1.0,
+                brake: 0.0,
+                steer: 1.0,
+            },
+        ),
+        (
+            (30.0, 31.0),
+            Controls {
+                throttle: 1.0,
+                brake: 0.0,
+                steer: -1.0,
+            },
+        ),
+        (
+            (12.0, 15.0),
+            Controls {
+                throttle: 0.0,
+                brake: 1.0,
+                steer: 0.7,
+            },
+        ),
+    ];
+    let mut thrown = 0;
+    for track in public_tracks() {
+        for (window, forced) in upsets {
+            let t = run_with_upset(&reference(), &track, 2, window, forced);
+            assert_eq!(
+                t.status,
+                RunStatus::Finished,
+                "{} upset at {window:?}: {:?}",
+                track.id,
+                t.incidents
+            );
+            thrown += usize::from(unclean(&t) > 0);
+        }
+    }
+    // The upsets really did put cars off the track.
+    assert!(thrown >= 6, "{thrown}");
+}
+
+#[test]
+fn recovers_a_spun_car_facing_backwards() {
+    // Lock the brakes with full steer at speed: the car spins. Then it must turn round.
+    for track in public_tracks() {
+        let t = run_with_upset(
+            &variant(json!({ "brakes": { "bias_front_pct": 50 } })),
+            &track,
+            2,
+            (8.0, 9.5),
+            Controls {
+                throttle: 0.0,
+                brake: 1.0,
+                steer: 1.0,
+            },
+        );
+        assert_eq!(
+            t.status,
+            RunStatus::Finished,
+            "{}: {:?}",
+            track.id,
+            t.incidents
+        );
+    }
+}
+
+#[test]
+fn driving_is_deterministic() {
+    let track = &public_tracks()[1];
+    let a = api::run_time_trial(&request(&reference(), track, 2)).unwrap();
+    let b = api::run_time_trial(&request(&reference(), track, 2)).unwrap();
+    assert_eq!(a.telemetry.replay_hash, b.telemetry.replay_hash);
+    assert_eq!(a.telemetry.best_lap_s, b.telemetry.best_lap_s);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Public tracks
+// ---------------------------------------------------------------------------------------------
+
+#[test]
+fn public_tracks_are_valid_and_distinct() {
+    let kinds: Vec<TrackKind> = public_tracks().iter().map(|t| t.kind).collect();
+    assert_eq!(
+        kinds,
+        vec![TrackKind::Tight, TrackKind::Fast, TrackKind::Mixed]
+    );
+    let mut longest_straights = Vec::new();
+    let mut tightest = Vec::new();
+    for track in public_tracks() {
+        let model = TrackModel::new(&track).unwrap();
+        assert!(track.control_points.len() <= 500);
+        // Start line on a straight, at least 30 m from any corner.
+        let length = model.length_m();
+        for c in model.corners() {
+            for p in [c.start_m, c.end_m] {
+                assert!(p.min(length - p) >= 30.0, "{}: corner {}", track.id, c.id);
+            }
+        }
+        // Wide enough for two cars side by side.
+        assert!(model.width_m() >= 10.0);
+        // Longest run without a corner.
+        let mut spans: Vec<(f64, f64)> = model
+            .corners()
+            .iter()
+            .map(|c| (c.start_m, c.end_m))
+            .collect();
+        spans.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let mut best: f64 = 0.0;
+        for (k, span) in spans.iter().enumerate() {
+            let next = spans.get(k + 1).map_or(spans[0].0 + length, |n| n.0);
+            best = best.max(next - span.1);
+        }
+        longest_straights.push(best);
+        tightest.push(
+            model
+                .corners()
+                .iter()
+                .map(|c| c.min_radius_m)
+                .fold(f64::MAX, f64::min),
+        );
+    }
+    // The fast track has the longest straight; the tight track the most corners per km.
+    assert!(longest_straights[1] > longest_straights[0]);
+    assert!(longest_straights[1] > longest_straights[2]);
+    let density: Vec<f64> = public_tracks()
+        .iter()
+        .map(|t| {
+            let m = TrackModel::new(t).unwrap();
+            m.corners().len() as f64 / m.length_m()
+        })
+        .collect();
+    assert!(density[0] > density[1] && density[0] > density[2]);
+    let _ = tightest;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Generator
+// ---------------------------------------------------------------------------------------------
+
+#[test]
+fn generated_tracks_are_valid_deterministic_and_varied() {
+    let mut lengths = Vec::new();
+    let mut corners = Vec::new();
+    let mut widths = Vec::new();
+    let mut shapes = Vec::new();
+    for seed in (0..60).chain([1_000, 65_535, 123_456_789, u32::MAX]) {
+        let track = generate_track(seed).unwrap();
+        assert_eq!(track, generate_track(seed).unwrap(), "seed {seed}");
+        assert_eq!(track.kind, TrackKind::Generated);
+        let generator = track.generator.as_ref().unwrap();
+        assert_eq!((generator.version, generator.seed), (1, seed));
+        // The simulator's own checks, through the export too.
+        let model = TrackModel::new(&track).unwrap();
+        assert_eq!(api::generate_track(seed).unwrap(), track);
+        // Schema-shaped: round-trips through JSON.
+        let text = serde_json::to_string(&track).unwrap();
+        assert_eq!(serde_json::from_str::<Track>(&text).unwrap(), track);
+        let length = model.length_m();
+        for c in model.corners() {
+            for p in [c.start_m, c.end_m] {
+                assert!(p.min(length - p) >= 30.0, "seed {seed}: corner {}", c.id);
+            }
+        }
+        assert!(model.corners().len() >= 5, "seed {seed}");
+        lengths.push(length);
+        corners.push(model.corners().len());
+        widths.push(model.width_m());
+        shapes.push(track.control_points.clone());
+    }
+    let spread = |v: &[f64]| {
+        v.iter().fold(f64::MIN, |a, b| a.max(*b)) - v.iter().fold(f64::MAX, |a, b| a.min(*b))
+    };
+    assert!(spread(&lengths) > 800.0, "{lengths:?}");
+    assert!(spread(&widths) >= 3.0);
+    let (lo, hi) = (corners.iter().min().unwrap(), corners.iter().max().unwrap());
+    assert!(hi - lo >= 5, "{corners:?}");
+    // Different seeds, different shapes: the geometry differs, not only the seed in the id
+    // and name, and the lap lengths are nearly all distinct.
+    for (i, a) in shapes.iter().enumerate() {
+        for b in shapes.iter().skip(i + 1) {
+            assert_ne!(a, b);
+        }
+    }
+    let mut distinct: Vec<i64> = lengths.iter().map(|l| l.round() as i64).collect();
+    distinct.sort_unstable();
+    distinct.dedup();
+    assert!(distinct.len() * 10 >= lengths.len() * 9, "{lengths:?}");
+}
+
+// ---------------------------------------------------------------------------------------------
+// Phase 2 gate items, at reduced scale where they are slow
+// ---------------------------------------------------------------------------------------------
+
+#[test]
+fn gate_reference_car_runs_ten_clean_laps_within_three_percent() {
+    for track in public_tracks() {
+        let t = run(&reference(), &track, 10);
+        assert_eq!(t.status, RunStatus::Finished, "{}", track.id);
+        assert_eq!(t.laps_completed, 10);
+        assert_eq!(unclean(&t), 0, "{}: {:?}", track.id, t.incidents);
+        assert!(t.incidents.iter().all(|i| i.kind != IncidentType::Contact));
+        let theory = t.theoretical_lap_s.unwrap();
+        // Every flying lap, not only the best, within 3%.
+        for lap in t.laps.iter().skip(1) {
+            let gap = (lap.time_s - theory) / theory;
+            assert!(
+                gap.abs() < 0.03,
+                "{} lap {}: {} vs theoretical {theory}",
+                track.id,
+                lap.lap,
+                lap.time_s
+            );
+        }
+        // The fast track is fast and the tight one tight: lap times in the 40-90 s band.
+        assert!(
+            (40.0..90.0).contains(&t.best_lap_s.unwrap()),
+            "{}",
+            track.id
+        );
+    }
+}
+
+#[test]
+fn gate_random_designs_finish_three_laps_reduced_scale() {
+    // The gate is 500 designs at 99%; here 45 designs, all of which must finish (one
+    // failure would already be 2%).
+    let designs = random_designs(2026, 45);
+    for track in public_tracks() {
+        for (i, design) in designs.iter().enumerate() {
+            let t = run(design, &track, 3);
+            assert_eq!(
+                t.status,
+                RunStatus::Finished,
+                "design {i} on {}: {:?}",
+                track.id,
+                t.incidents
+            );
+        }
+    }
+}
+
+#[test]
+fn gate_reference_car_finishes_generated_tracks() {
+    for seed in 0..50 {
+        let track = generate_track(seed).unwrap();
+        let t = run(&reference(), &track, 3);
+        assert_eq!(
+            t.status,
+            RunStatus::Finished,
+            "seed {seed}: {:?}",
+            t.incidents
+        );
+        assert_eq!(unclean(&t), 0, "seed {seed}: {:?}", t.incidents);
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Review regressions
+// ---------------------------------------------------------------------------------------------
+
+/// The same circuit with its control points rotated so point `k` comes first.
+fn rotated(track: &Track, k: usize) -> Track {
+    let mut t = track.clone();
+    let n = t.control_points.len();
+    t.control_points = (0..n).map(|i| t.control_points[(i + k) % n]).collect();
+    t
+}
+
+#[test]
+fn moving_the_start_line_does_not_change_the_theoretical_lap() {
+    // Review finding 9: the line must not depend on where the start sits on the circuit.
+    let spec = spec_of(&reference());
+    for track in public_tracks() {
+        let base = theoretical_lap_s(&spec, &TrackModel::new(&track).unwrap()).unwrap();
+        let n = track.control_points.len();
+        for k in [1, 2, n / 3, n / 2, n - 2] {
+            let moved =
+                theoretical_lap_s(&spec, &TrackModel::new(&rotated(&track, k)).unwrap()).unwrap();
+            let diff = (moved - base).abs() / base;
+            assert!(
+                diff < 0.0005,
+                "{} rotated by {k}: {moved} vs {base} ({:.3}%)",
+                track.id,
+                100.0 * diff
+            );
+        }
+    }
+}
+
+/// Runs the standard driver and counts the steps on which any wheel was off the track.
+fn wheel_off_steps(design: &Design, track: &Track, laps: u32) -> (Telemetry, usize, Option<f64>) {
+    let off = std::cell::Cell::new(0usize);
+    let first = std::cell::Cell::new(None);
+    let t = run_with_controller(
+        &request(design, track, laps),
+        &mut |spec: &CarSpec, model: &TrackModel, seed: u32| {
+            let mut driver = Driver::new(spec, model, seed);
+            let (off, first) = (&off, &first);
+            Box::new(move |input: &DriverInput<'_>| {
+                if input.position.wheels_on_track.iter().any(|on| !on) {
+                    off.set(off.get() + 1);
+                    if first.get().is_none() {
+                        first.set(Some(input.position.s_m));
+                    }
+                }
+                driver.control(input)
+            })
+        },
+    )
+    .unwrap()
+    .telemetry;
+    (t, off.get(), first.get())
+}
+
+#[test]
+fn the_widest_longest_car_keeps_every_wheel_on_the_track() {
+    // Review finding 10: clearance must use the real wheel positions, not only half the
+    // track width.
+    let big = variant(json!({
+        "chassis": { "wheelbase_m": 3.2, "track_width_m": 2.0, "weight_dist_front_pct": 40 }
+    }));
+    let mut tracks = public_tracks();
+    tracks.push(generate_track(8).unwrap());
+    for track in tracks {
+        let (t, off, first) = wheel_off_steps(&big, &track, 3);
+        assert_eq!(t.status, RunStatus::Finished, "{}", track.id);
+        assert_eq!(
+            off, 0,
+            "{}: a wheel was off on {off} steps, first at {first:?} m",
+            track.id
+        );
+    }
+}
+
+#[test]
+fn a_shared_racing_line_gives_the_same_plan_and_driving() {
+    // Performance note: one line per run (and per car geometry in a race) must not change
+    // anything.
+    let track = &public_tracks()[2];
+    let model = TrackModel::new(track).unwrap();
+    let spec = spec_of(&reference());
+    let line = super::RacingLine::for_car(&spec, &model);
+    assert_eq!(
+        theoretical_lap_s(&spec, &model).unwrap(),
+        super::theoretical_lap_with_line(&spec, &model, &line).unwrap()
+    );
+    let own = api::run_time_trial(&request(&reference(), track, 1)).unwrap();
+    let shared = run_with_controller(
+        &request(&reference(), track, 1),
+        &mut |spec: &CarSpec, model: &TrackModel, seed: u32| {
+            let mut driver = Driver::with_line(spec, model, &line, seed);
+            Box::new(move |input: &DriverInput<'_>| driver.control(input))
+        },
+    )
+    .unwrap();
+    assert_eq!(own.telemetry.replay_hash, shared.telemetry.replay_hash);
+    // A line built for another car geometry is not used for this one.
+    let wide = spec_of(&variant(json!({ "chassis": { "track_width_m": 2.0 } })));
+    assert!(!line.fits(&wide, &model));
+    assert_eq!(
+        theoretical_lap_s(&wide, &model).unwrap(),
+        super::theoretical_lap_with_line(&wide, &model, &line).unwrap()
+    );
+}
+
+/// An oval of `width` with semicircular ends of centerline radius `radius` joined by straights
+/// of `straight` m, started in the middle of a straight.
+fn oval(width: f64, radius: f64, straight: f64) -> Track {
+    let mut points: Vec<[f64; 2]> = Vec::new();
+    let half = straight / 2.0;
+    // Bottom straight left to right (y = radius), right end, top straight, left end.
+    for x in [0.0, half / 2.0, half - 6.0] {
+        points.push([x, radius]);
+    }
+    let arc = |cx: f64, from: f64, points: &mut Vec<[f64; 2]>| {
+        for k in 0..=12 {
+            let a = from - std::f64::consts::PI * f64::from(k) / 12.0;
+            points.push([
+                cx + radius * crate::math::cos(a),
+                radius * crate::math::sin(a),
+            ]);
+        }
+    };
+    arc(half, std::f64::consts::FRAC_PI_2, &mut points);
+    for x in [half - 6.0, 0.0, -half + 6.0] {
+        points.push([x, -radius]);
+    }
+    arc(-half, -std::f64::consts::FRAC_PI_2, &mut points);
+    for x in [-half + 6.0, -half / 2.0] {
+        points.push([x, radius]);
+    }
+    serde_json::from_value(json!({
+        "id": "tight-oval", "name": "Tight Oval", "kind": "mixed",
+        "width_m": width, "control_points": points
+    }))
+    .unwrap()
+}
+
+#[test]
+fn a_bend_tighter_than_full_lock_is_driven_on_a_wider_line() {
+    // Review finding 8: the 3.2 m wheelbase car's full-lock radius is about 7.6 m; the oval's
+    // ends are 7 m on the centerline. The line must use the width to make them drivable.
+    let track = oval(8.0, 7.0, 80.0);
+    std::fs::write(
+        concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../.tmp/oval-from-test.json"
+        ),
+        serde_json::to_string(&track).unwrap(),
+    )
+    .unwrap();
+    let model = TrackModel::new(&track).unwrap();
+    let long = variant(json!({ "chassis": { "wheelbase_m": 3.2 } }));
+    let spec = spec_of(&long);
+    let full_lock = crate::math::tan(spec.max_steer_rad) / spec.wheelbase_m;
+    assert!(
+        1.0 / model.min_radius_m() > full_lock,
+        "the case needs a bend past full lock"
+    );
+    // The line itself stays within the car's lock (85% of it, leaving room for slip).
+    let line = Line::build(&model, &LineGeometry::of(&spec));
+    let lock = crate::math::tan(0.85 * spec.max_steer_rad) / spec.wheelbase_m;
+    let peak = line.curvature.iter().fold(0.0_f64, |a, k| a.max(k.abs()));
+    assert!(
+        peak <= lock * 1.01,
+        "line curvature {peak} vs lock limit {lock}"
+    );
+    let t = run(&long, &track, 3);
+    assert_eq!(t.status, RunStatus::Finished);
+    assert_eq!(unclean(&t), 0, "{:?}", t.incidents);
+    // The review measured 18.096 s driven against 15.118 s planned (19.7%) with an off-track
+    // incident. The car now stays on the track and follows its plan within 12% on this
+    // extreme bend (hairpin entry at full lock is the remaining gap).
+    let (best, theory) = (t.best_lap_s.unwrap(), t.theoretical_lap_s.unwrap());
+    assert!(
+        (best - theory) / theory < 0.12,
+        "best {best} vs theoretical {theory}"
+    );
+}
+
+#[test]
+fn straight_line_traction_uses_each_tires_full_capacity() {
+    // Review finding 3: no flat reserve on rear traction or braking when nothing turns.
+    let model = CarModel::new(&spec_of(&reference()));
+    let lim = model.long_limit(10.0, 0.0, Mode::Drive, 1.0);
+    let q = 0.5 * model.spec().air_density_kgm3 * 100.0;
+    let loads = wheel_loads(
+        &model,
+        q * model.spec().lift_area_front_m2,
+        q * model.spec().lift_area_rear_m2,
+        lim.fx_n,
+        0.0,
+    );
+    let rear_capacity = model.capacity(loads[2], 1.0) + model.capacity(loads[3], 1.0);
+    assert!(
+        (lim.effort - rear_capacity).abs() < 0.01 * rear_capacity,
+        "drive limit {} vs rear tire capacity {rear_capacity}",
+        lim.effort
+    );
+}
+
+#[test]
+fn straight_braking_goes_past_first_lock_when_that_stops_harder() {
+    // Review finding 5: tier 3 brakes with 75% front bias at 30 m/s give about 13.85 m/s^2
+    // at the front's first lock and 15.66 m/s^2 at full pedal on the documented curve.
+    let model = CarModel::new(&spec_of(&variant(json!({
+        "brakes": { "size_tier": 3, "bias_front_pct": 75 }
+    }))));
+    let lim = model.long_limit(30.0, 0.0, Mode::Brake, 1.0);
+    let decel = -model.path_accel(30.0, lim.fx_n, 0.0, 0.0);
+    assert!(decel > 15.0, "straight-line deceleration {decel} m/s^2");
+    // A smaller brake on the same car stops less hard: the hardware tiers matter.
+    let weak = CarModel::new(&spec_of(&variant(json!({
+        "brakes": { "size_tier": 1, "bias_front_pct": 75 }
+    }))));
+    let lim = weak.long_limit(30.0, 0.0, Mode::Brake, 1.0);
+    assert!(-weak.path_accel(30.0, lim.fx_n, 0.0, 0.0) < decel - 1.0);
+}
+
+#[test]
+fn path_acceleration_includes_the_lateral_force_along_a_sliding_path() {
+    // Review finding 6: with sideslip beta the speed changes by a_x cos(beta) + a_y sin(beta);
+    // the review measured -0.037 rad at 15.5 m/s^2 on Copper Quay, about -0.57 m/s^2.
+    let model = CarModel::new(&spec_of(&reference()));
+    let base = model.path_accel(30.0, model.drag(30.0), 15.5, 0.0);
+    let slid = model.path_accel(30.0, model.drag(30.0), 15.5, -0.037);
+    assert!(base.abs() < 1e-9);
+    assert!((slid + 0.57).abs() < 0.03, "{slid}");
+}
+
+#[test]
+fn a_steered_driven_axle_can_need_drive_to_hold_its_line() {
+    // Review finding 7: two 3000 N tires steered 0.2 rad with 5950 N of body-lateral demand
+    // cannot hold it with no drive (5880 N) but can with about 600 N of drive per wheel.
+    let (s, c) = (crate::math::sin(0.2), crate::math::cos(0.2));
+    let need = |x: f64| (5950.0 - 2.0 * x * s) / c;
+    let (lo, hi) = CarModel::axle_x_interval(3000.0, 3000.0, need).expect("feasible with drive");
+    assert!(lo > 0.0 && lo < 596.0 && hi > 596.0, "{lo}..{hi}");
+}
+
+#[test]
+fn worn_tires_do_not_slow_a_car_on_a_power_limited_straight() {
+    // Review finding 11: wear lowers grip, not the speed power and the limiter give. The
+    // review saw 166.03 km/h on lap 2 and 164.92 on lap 50 for this car.
+    let car = variant(json!({
+        "tires": { "compound": "soft" },
+        "powertrain": { "gear_ratios": [1.6] }
+    }));
+    let t = run(&car, &public_tracks()[1], 50);
+    assert_eq!(t.status, RunStatus::Finished);
+    let (early, late) = (t.laps[1].top_speed_kph, t.laps[49].top_speed_kph);
+    assert!(late > early - 0.2, "lap 2 {early} km/h, lap 50 {late} km/h");
+}
+
+#[test]
+fn recovers_from_the_reviews_long_reach_upsets_within_the_no_progress_rule() {
+    // Review finding 2: full throttle and full right steer from 8 to 11 s on Long Reach missed
+    // the 299.7 m gate and the car retired with no lap. And the known case from the first
+    // round: 1.5 s of full throttle and full left steer at 46 m/s.
+    let track = &public_tracks()[1];
+    for (window, steer) in [((8.0, 11.0), 1.0), ((30.0, 31.5), -1.0)] {
+        let t = run_with_upset(
+            &reference(),
+            track,
+            2,
+            window,
+            Controls {
+                throttle: 1.0,
+                brake: 0.0,
+                steer,
+            },
+        );
+        assert_eq!(
+            t.status,
+            RunStatus::Finished,
+            "upset {window:?} steer {steer}: {:?}",
+            t.incidents
+        );
+    }
+}

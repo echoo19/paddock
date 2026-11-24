@@ -729,6 +729,9 @@ fn mass_of(p: &Parsed, ruleset: &Ruleset) -> Option<f64> {
 // Ruleset sanity
 // ---------------------------------------------------------------------------------------------
 
+/// Most points an engine's torque curve may have.
+pub const MAX_TORQUE_POINTS: usize = 64;
+
 /// Largest magnitude accepted for any ruleset number. Keeps every physics product finite.
 const RULESET_MAX_ABS: f64 = 1e6;
 
@@ -783,8 +786,8 @@ pub fn check_ruleset(ruleset: &Ruleset) -> Result<(), SimError> {
         ),
         ("engine_tier", l.engine_tier, 1.0, true, 5.0, true),
         ("gear_count", l.gear_count, 1.0, true, 20.0, true),
-        ("gear_ratio", l.gear_ratio, 0.0, false, 100.0, false),
-        ("final_drive", l.final_drive, 0.0, false, 100.0, false),
+        ("gear_ratio", l.gear_ratio, 0.1, true, 10.0, false),
+        ("final_drive", l.final_drive, 0.5, true, 20.0, false),
         ("front_wing_pct", l.front_wing_pct, 0.0, true, 100.0, false),
         ("rear_wing_pct", l.rear_wing_pct, 0.0, true, 100.0, false),
         ("brake_tier", l.brake_tier, 1.0, true, 3.0, true),
@@ -882,9 +885,9 @@ pub fn check_ruleset(ruleset: &Ruleset) -> Result<(), SimError> {
     num(
         "components.chassis.wheel_radius_m",
         ch.wheel_radius_m,
-        0.0,
-        false,
-        10.0,
+        0.1,
+        true,
+        1.0,
     );
     num(
         "components.chassis.yaw_inertia_factor",
@@ -903,7 +906,7 @@ pub fn check_ruleset(ruleset: &Ruleset) -> Result<(), SimError> {
     num(
         "components.chassis.load_transfer_time_s",
         ch.load_transfer_time_s,
-        0.0,
+        0.02,
         true,
         1.0,
     );
@@ -919,13 +922,27 @@ pub fn check_ruleset(ruleset: &Ruleset) -> Result<(), SimError> {
         c.environment.off_track_drag_n_per_ms,
         0.0,
         true,
-        1e5,
+        1000.0,
+    );
+    num(
+        "components.environment.off_track_drag_max_g",
+        c.environment.off_track_drag_max_g,
+        0.0,
+        false,
+        10.0,
+    );
+    num(
+        "components.environment.track_limits_penalty_s",
+        c.environment.track_limits_penalty_s,
+        0.0,
+        true,
+        60.0,
     );
     num(
         "components.tire_model.slide_onset_band",
         c.tire_model.slide_onset_band,
-        0.0,
-        false,
+        0.05,
+        true,
         1.0,
     );
 
@@ -940,8 +957,11 @@ pub fn check_ruleset(ruleset: &Ruleset) -> Result<(), SimError> {
         if e.idle_rpm >= e.redline_rpm {
             structural.push(format!("{p}.idle_rpm must be below redline_rpm."));
         }
-        if e.torque_curve.len() < 2 {
-            structural.push(format!("{p}.torque_curve needs at least 2 points."));
+        if e.torque_curve.len() < 2 || e.torque_curve.len() > MAX_TORQUE_POINTS {
+            structural.push(format!(
+                "{p}.torque_curve needs 2 to {MAX_TORQUE_POINTS} points, has {}.",
+                e.torque_curve.len()
+            ));
         }
         let mut prev_rpm: Option<f64> = None;
         for (j, [rpm, torque]) in e.torque_curve.iter().enumerate() {
@@ -1033,7 +1053,7 @@ pub fn check_ruleset(ruleset: &Ruleset) -> Result<(), SimError> {
             10.0,
         );
         num(&format!("{p}.mass_kg"), w.mass_kg, 0.0, true, big);
-        num(&format!("{p}.cd_a"), w.cd_a, 0.0, true, 100.0);
+        num(&format!("{p}.cd_a"), w.cd_a, 0.0, true, 5.0);
     }
     let tm = &c.tire_model;
     num(
@@ -1076,7 +1096,7 @@ pub fn check_ruleset(ruleset: &Ruleset) -> Result<(), SimError> {
         num(&format!("{p}.max_force_n"), b.max_force_n, 0.0, false, big);
     }
     let a = &c.aero;
-    num("components.aero.body_cd_a", a.body_cd_a, 0.0, false, 100.0);
+    num("components.aero.body_cd_a", a.body_cd_a, 0.0, false, 10.0);
     for (name, v) in [
         ("body_cl_a", a.body_cl_a),
         ("body_cd_a_per_m_track_width", a.body_cd_a_per_m_track_width),
@@ -1085,7 +1105,7 @@ pub fn check_ruleset(ruleset: &Ruleset) -> Result<(), SimError> {
         ("rear_wing_cl_a_max", a.rear_wing_cl_a_max),
         ("rear_wing_cd_a_max", a.rear_wing_cd_a_max),
     ] {
-        num(&format!("components.aero.{name}"), v, 0.0, true, 100.0);
+        num(&format!("components.aero.{name}"), v, 0.0, true, 10.0);
     }
     num(
         "components.aero.body_cop_front_pct",

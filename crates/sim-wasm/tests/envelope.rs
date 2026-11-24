@@ -83,9 +83,9 @@ fn race_request() -> Value {
 
 #[test]
 fn sim_version_matches_core() {
-    assert_eq!(sim_version_string(), "0.3.0");
+    assert_eq!(sim_version_string(), "0.5.0");
     assert_eq!(sim_version_string(), sim_core::SIM_VERSION);
-    assert_eq!(sim_wasm::sim_version(), "0.3.0");
+    assert_eq!(sim_wasm::sim_version(), "0.5.0");
 }
 
 #[test]
@@ -193,8 +193,30 @@ fn track_geometry_envelopes() {
 
 #[test]
 fn generate_track_envelopes() {
+    // A generated track: kind generated, its own seed in the generator block, accepted by
+    // track validation, the same for the same seed and different for another.
+    let mut geometries = Vec::new();
     for seed in [0.0, 1.0, 42.0, 4_294_967_295.0] {
-        assert_code(&generate_track_json(seed), "not_implemented");
+        let envelope = generate_track_json(seed);
+        assert_eq!(
+            envelope,
+            generate_track_json(seed),
+            "seed {seed} is not repeatable"
+        );
+        let track = ok_value(&envelope);
+        assert_eq!(track["kind"], json!("generated"), "{track}");
+        assert_eq!(track["generator"]["seed"], json!(seed as u64), "{track}");
+        let typed: sim_core::Track = serde_json::from_value(track.clone())
+            .unwrap_or_else(|err| panic!("seed {seed}: not a Track ({err})"));
+        assert_eq!(
+            typed.generator.map(|g| u64::from(g.seed)),
+            Some(seed as u64)
+        );
+        let geometry = ok_value(&track_geometry_json(&track.to_string()));
+        geometries.push(geometry["centerline"].clone());
+    }
+    for (a, b) in geometries.iter().zip(geometries.iter().skip(1)) {
+        assert_ne!(a, b, "two seeds gave the same track");
     }
     for seed in [
         -1.0,
@@ -211,10 +233,22 @@ fn generate_track_envelopes() {
 
 #[test]
 fn theoretical_lap_envelopes() {
+    // The driver's own grip-limited lap: positive, and a little below the lap it drives.
     let request = json!({ "design": design(), "ruleset": rules(), "track": track() });
-    assert_code(
-        &theoretical_lap_json(&request.to_string()),
-        "not_implemented",
+    let theoretical = ok_value(&theoretical_lap_json(&request.to_string()))["lap_time_s"]
+        .as_f64()
+        .expect("lap_time_s is a number");
+    let trial = ok_value(&run_time_trial_json(&time_trial_request().to_string()));
+    let best = trial["telemetry"]["best_lap_s"]
+        .as_f64()
+        .expect("a best lap");
+    assert!(
+        theoretical > 0.0 && theoretical < best && best < theoretical * 1.03,
+        "theoretical {theoretical} s, best {best} s"
+    );
+    assert_eq!(
+        trial["telemetry"]["theoretical_lap_s"].as_f64(),
+        Some((theoretical * 1000.0).round() / 1000.0)
     );
 
     let msg = assert_code(
@@ -232,18 +266,22 @@ fn theoretical_lap_envelopes() {
 
 #[test]
 fn run_time_trial_envelopes() {
-    assert_code(
-        &run_time_trial_json(&time_trial_request().to_string()),
-        "not_implemented",
-    );
+    // The standard driver finishes the example ring.
+    let out = ok_value(&run_time_trial_json(&time_trial_request().to_string()));
+    assert_eq!(out["telemetry"]["status"], json!("finished"));
+    assert_eq!(out["telemetry"]["laps_completed"], json!(3));
+    assert_eq!(out["replay"]["hash"], out["telemetry"]["replay_hash"]);
+    assert_eq!(out["replay"]["cars"][0]["name"], json!("Reference"));
 
     let mut request = time_trial_request();
     request["record_replay"] = json!(false);
     request["car_id"] = json!("x");
     request["name"] = json!("X");
-    assert_code(
-        &run_time_trial_json(&request.to_string()),
-        "not_implemented",
+    let quiet = ok_value(&run_time_trial_json(&request.to_string()));
+    assert!(quiet.get("replay").is_none());
+    assert_ne!(
+        quiet["telemetry"]["replay_hash"],
+        out["telemetry"]["replay_hash"]
     );
 
     let mut request = time_trial_request();
@@ -372,7 +410,20 @@ fn native_hash_matches_the_wasm_smoke_test() {
     let out = ok_value(&run_scripted_json(&request.to_string()));
     assert_eq!(
         out["replay_hash"],
-        json!("6dccc5f674977d413d03dbaf1e04aa3eb3bebe8ef30b7e999c09ccc84c2c514c")
+        json!("f210068c03b881ffcbc383ee1ae0d7bb7f85cf2a0d4677e04feeb45414adaf56")
+    );
+}
+
+/// The time trial `smoke.mjs` runs through the WASM build with the standard driver.
+/// Native and WASM must agree; the hash changes whenever the driver does.
+#[test]
+fn native_time_trial_hash_matches_the_wasm_smoke_test() {
+    let request =
+        json!({ "design": design(), "ruleset": rules(), "track": track(), "laps": 2, "seed": 3 });
+    let out = ok_value(&run_time_trial_json(&request.to_string()));
+    assert_eq!(
+        out["telemetry"]["replay_hash"],
+        json!("8d3e75a65c111fb74296924ef261aded34e5e4dc54aac648aa118414d4a670e9")
     );
 }
 

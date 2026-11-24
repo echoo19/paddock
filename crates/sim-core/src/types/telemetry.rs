@@ -16,8 +16,16 @@ pub struct Telemetry {
     pub laps_requested: u32,
     pub laps_completed: u32,
     pub status: RunStatus,
-    /// Time from the standing start to the end of the last completed lap.
+    /// Time from the standing start to the end of the last completed lap, plus `penalty_s`.
+    /// This is the number scores use.
     pub total_time_s: f64,
+    /// Total track-limits penalty time added to `total_time_s`. Absent means none.
+    #[serde(
+        default,
+        deserialize_with = "super::non_null",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub penalty_s: Option<f64>,
     /// Absent if no lap was completed.
     #[serde(
         default,
@@ -62,7 +70,15 @@ pub struct Telemetry {
 pub struct LapTelemetry {
     /// 1-based. Lap 1 is from a standing start.
     pub lap: u32,
+    /// Time on track for this lap, without penalties.
     pub time_s: f64,
+    /// Penalties incurred during this lap. Absent means none.
+    #[serde(
+        default,
+        deserialize_with = "super::non_null",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub penalty_s: Option<f64>,
     pub sectors_s: [f64; 3],
     pub top_speed_kph: f64,
     pub min_speed_kph: f64,
@@ -155,6 +171,7 @@ pub struct Incident {
 #[serde(rename_all = "snake_case")]
 pub enum IncidentType {
     OffTrack,
+    TrackLimits,
     Spin,
     Lockup,
     Wheelspin,

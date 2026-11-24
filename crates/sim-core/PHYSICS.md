@@ -1,4 +1,4 @@
-# Paddock physics model (sim 0.3.0)
+# Paddock physics model (sim 0.5.0)
 
 This file is the specification of what `sim-core` computes. Every formula names the ruleset
 field it reads (`components.*` unless written otherwise) and the code that implements it. If
@@ -91,11 +91,16 @@ front  = front0 - shift,          rear  = rear0 + shift
 lat    = Fy_t * h / T
 dF_f   = clamp(phi_f * lat,     -front/2, front/2)
 dF_r   = clamp((1-phi_f) * lat, -rear/2,  rear/2)
+res    = lat - dF_f - dF_r                      roll moment an axle could not carry
+dF_r'  = clamp(dF_r + res, -rear/2, rear/2);   dF_f' = clamp(dF_f + res - (dF_r' - dF_r), -front/2, front/2)
 Fz_FL = front/2 + dF_f,  Fz_FR = front/2 - dF_f,  Fz_RL = rear/2 + dF_r,  Fz_RR = rear/2 - dF_r
 ```
 
-Load is conserved: the four loads always sum to `m*g + Df + Dr` and none is negative. A lifted
-wheel carries 0 and the other wheel on that axle carries exactly the axle's load, never more.
+(using the primed values). Load is conserved: the four loads always sum to `m*g + Df + Dr`
+and none is negative. A lifted wheel carries 0 and the other wheel on that axle carries
+exactly the axle's load, never more. The roll moment `Fy_t * h` is conserved too: what the
+lifted axle cannot carry goes to the other axle, up to its own lift limit, so it is lost only
+when both axles have lifted an inside wheel.
 Positive lateral force (cornering right) loads the left wheels. In a steady state the lag has
 no effect: `Fx_t` is the tire force holding speed and `Fy_t = m*ay`.
 
@@ -113,9 +118,31 @@ C_i   = mu_i * S_i * Fz_i                                             friction c
 ```
 
 A wheel is off the track surface when its offset across the track exceeds half the track
-width (section 10). Off the track it also feels rolling drag against its contact-patch
-velocity `(cvx, cvy)` (body frame): `-environment.off_track_drag_n_per_ms * (cvx, cvy)`,
-added to the contact-patch forces (it is not limited by the friction circle).
+width (section 10). Off the track a loaded wheel also feels rolling drag against its
+contact-patch velocity `(cvx, cvy)` (body frame, speed `V_p`): viscous, scaled by its load
+relative to a quarter of the car's weight, and at most `off_track_drag_max_g` times the
+wheel's share of the car's weight (its load without the downforce part):
+
+```
+c_i = environment.off_track_drag_n_per_ms * Fz_i / (m*g/4)                       N per m/s
+c_i = min(c_i, environment.off_track_drag_max_g * Fz_i * W/(W + D) / V_p)        W = m*g, D = downforce
+k   = 1 / max(1, dt * sum_i c_i * (1/m + (px_i^2 + py_i^2)/I_z))
+F_surface_i = -k * c_i * (cvx, cvy)                                               0 for an unloaded wheel
+```
+
+The forces are added to the contact-patch forces and the yaw moment after the wheel loop
+(they are not limited by the friction circle). The common scale `k` keeps the combined
+damping rate of all four wheels, on both the chassis's momentum and its yaw momentum, at or
+below `1/dt`, so surface drag can only slow the motion it acts on and never reverses or
+adds to it in a step, whatever the coefficients. The ruleset bounds the coefficient to at
+most 1000 and the cap to at most 10.
+
+formula-a-v1 uses `off_track_grip_scale = 0.6` and `off_track_drag_n_per_ms = 30`: the
+run-off is grass, a mild physical penalty. A car that runs wide loses time and rejoins; it
+does not get stuck. The cap `off_track_drag_max_g = 7` is only a safety bound: at 30 N per
+m/s it would bind only above about 130 m/s even with downforce tripling a wheel's load, so it
+never binds in normal driving. Cutting is deterred by the track-limits penalty (section 10),
+not by the surface.
 
 Slip angle. The contact patch velocity in the body frame is rotated into the wheel frame
 (front wheels are steered by `delta = steer * delta_max`, rear wheels by 0) giving
@@ -141,13 +168,15 @@ Longitudinal demand, wheel frame, forward positive:
 ```
 D_i  = drive share of the wheel (section 6), >= 0
 Bk_i = brake share of the wheel (section 7), >= 0
-Fb_i = -clamp(D_i + Bk_i * u / 0.5, -Bk_i, Bk_i)       brake force (BRAKE_FADE_MS = 0.5 m/s)
+r_i  = clamp(|u| / 0.5, 0, 1)                         rolling weight (BRAKE_FADE_MS = 0.5 m/s)
+Fb_i = (1 - r_i) * (-min(D_i, Bk_i)) + r_i * (-Bk_i * sign(u))       brake force
 X_i  = D_i + Fb_i                                     total demand
 ```
 
-The brake opposes motion at its full force once the wheel rolls faster than 0.5 m/s either
-way. At rest it cancels drive up to its capacity, so full brake holds a car at full throttle
-whenever `Bk_i >= D_i` on each driven wheel; near rest it damps the remaining motion.
+A rolling brake (`|u| >= 0.5 m/s`) always opposes the wheel's motion at its full force. At
+rest it cancels drive up to its capacity, so full brake holds a car at full throttle whenever
+`Bk_i >= D_i` on each driven wheel. Across the band the two blend, which damps the remaining
+motion.
 
 Combined force (friction circle with longitudinal priority), with utilization
 `U_i = |X_i| / C_i`, onset band `w = tire_model.slide_onset_band` and sliding friction
@@ -171,16 +200,16 @@ Wear. Sliding power per wheel:
 
 ```
 gripping:  P = |Fy * v| + |Fx| * tire_model.peak_slip_ratio * U_i * |u|
-saturated: P = (1 - s) * C_i * peak_slip_ratio * |u| + s * P_slide
-  locked:   P_slide = |F| * sqrt(u^2 + v^2)                 the tire slides at road speed
-  spinning: P_slide = max(0, D_i*|u| - Fx*u) + |Fy * v|      drive power that does not move the car
-  and a spinning wheel's P is capped at max(0, D_i*|u| - Fx*u) + |Fy * v|
+locked:    P = (1 - s) * |Fx| * peak_slip_ratio * |u| + s * |F| * sqrt(u^2 + v^2)
+spinning:  P = |Fx| * peak_slip_ratio * |u| + max(0, |X_i| - |Fx|) * |u| + |Fy * v|
 w_i += tire_compounds[c].wear_rate * 1e-6 * P * dt,  clamped to [0, 1]
 ```
 
-(`wear_rate` is wear per megajoule.) A spinning wheel never dissipates more than the drive
-power delivered to it (`D_i*|u|`, the engine turning at road speed) less the forward work it
-does. Replay `wear_permille` is the mean of the four wears. `WheelOutput.wear` is the wear
+(`wear_rate` is wear per megajoule.) `X_i = D_i + Fb_i` is the wheel's net longitudinal
+demand (drive plus brake, section 5). Both saturated branches equal the gripping branch at
+the onset (`U_i = 1`, `s = 0`, `|Fx| = |X_i| = C_i`, `Fy = 0`), so wear power is continuous
+there with or without the brake applied. A spinning wheel adds the net demand power that
+does not move the car, `(|X_i| - |Fx|) * |u|`, to the slip loss of the force it delivers. Replay `wear_permille` is the mean of the four wears. `WheelOutput.wear` is the wear
 after the step, while `capacity_n` and `mu` were computed from the wear before it.
 
 Body-frame force of a wheel: `(Fx, Fy)` rotated by the wheel's steer angle. Yaw moment:
@@ -192,11 +221,17 @@ Body-frame force of a wheel: `(Fx, Fy)` rotated by the wheel's steer angle. Yaw 
 G_g   = gear_ratios[g] * final_drive
 rpm_g(V) = |vx_b| / R_w * G_g * 60/(2 pi)                 road speed, no wheel slip
 T(rpm)= engines[tier-1].torque_curve, linear between points, flat beyond the ends
-F_g(V)= 0                                                 if rpm_g(V) > redline_rpm (rev limiter)
-      = T(max(rpm_g, idle_rpm)) * G_g * eta / R_w          otherwise
+F_g(V)= T(max(rpm_g, idle_rpm)) * G_g * eta / R_w, or 0 above redline_rpm
 eta   = drivetrains[dt].efficiency
-F_drive = throttle * F_gear(V), or 0 while a shift is in progress
+V_red,g = redline_rpm * 2pi/60 * R_w / G_g                 the gear's redline speed
+F_drive = min(throttle * F_gear(V), m * max(0, V_red,gear - |vx_b|) / dt),
+          or 0 while a shift is in progress
 ```
+
+Rev limiter: the drive impulse of one step is at most what would take the car's mass from
+its road speed to the gear's redline speed, so no step overshoots the redline whatever the
+wheel size, gearing or brake. A car held on the limiter settles just under the redline
+speed with a steady, small drive force instead of switching drive (and wheelspin) on and off.
 
 Drive split: the front axle gets `drivetrains[dt].front_torque_pct/100` of `F_drive`, the rear
 the rest, each axle split equally between its two wheels. Each wheel is limited by its own
@@ -205,9 +240,14 @@ grip (section 5), so drive beyond grip is wheelspin and lost.
 Shift policy (one policy for every car, `CarSpec::gear_for_speed`):
 
 - Upshift speeds `U_g` for `g = 1..n-1`: the lowest speed at which gear `g+1` gives at least
-  as much full-throttle force as gear `g` (and gear `g` gives some), found by a 0.01 m/s scan
-  and 50 bisection steps; or gear `g`'s redline speed if that comes first. Forced
-  non-decreasing.
+  as much full-throttle force as gear `g` (and gear `g` gives some), or
+  `0.999 * V_red,g` (`REDLINE_SHIFT_MARGIN`) if that comes first. Forced non-decreasing.
+  Both forces are piecewise linear in `V` between the speeds where either gear is at a
+  torque-curve point, idle or redline, so the crossover is found exactly by checking those
+  knots in order and interpolating linearly within the first bracket where the difference
+  changes sign: at most `2 * (64 + 2)` knots per gear, a bounded amount of work for any
+  accepted ruleset. The 0.1% margin hands over just before the limiter, which holds the car
+  a hair under `V_red,g`.
 - `gear_for_speed(V)` = 1 + the number of `U_g <= |vx_b|`. On each step with no shift in
   progress: if `gear_for_speed > gear` shift up to it; if it is lower, shift down to it only
   once `|vx_b| < 0.97 * U_(gear-1)` (3% hysteresis, `DOWNSHIFT_MARGIN`).
@@ -244,8 +284,8 @@ F_gear(V)(V) = 0.5 * rho * CdA * V^2       gear(V) = gear_for_speed(V)
 
 For the formula-a-v1 torque curves this gear is also the gear with the largest `F_g(V)`, so
 `V_top` is the first root of `max_g F_g(V) = 0.5 rho CdA V^2`. If the top gear reaches the
-redline before that, `V_top` is the redline speed in top gear (rev-limited). There is no
-rolling resistance. `theoretical_top_speed_kph` in `validate_design` is `3.6 * V_top`.
+redline before that, `V_top` is where the top gear's faded force (section 6) meets drag, just
+below the redline speed (rev-limited). There is no rolling resistance. `theoretical_top_speed_kph` in `validate_design` is `3.6 * V_top`.
 
 ### 8.2 Straight-line braking
 
@@ -272,14 +312,17 @@ d = m / (2k) * ln(1 + k*V0^2 / (beta*F_Bmax)),    k = 0.5 * rho * CdA
 ```
 
 The simulator reaches this steady state through the load-transfer lag (section 4), which
-costs a few centimeters at the start of the stop; the brake fade below 0.5 m/s adds under
-2 cm.
+costs a few centimeters at the start of the stop. Below 0.5 m/s the brake fades in linearly
+(section 5), which adds about `m * 0.5^2 / (beta * F_Bmax)` of distance: about 1.4 cm for the
+reference car at full brake, but 1.4 m at `beta = 0.01`.
 
 ### 8.3 Steady-state cornering
 
 At constant speed `V` on a circle with lateral acceleration `A` (right turn), the axle loads
-are section 4 with lateral force `m*A` and, in the refined prediction below, longitudinal
-tire force `F_need` (the force holding speed; the plain bound takes it as 0). Moment balance about the CG requires the front axle to
+are section 4 with lateral force `m*A` and, in the refined prediction below, net body-frame
+longitudinal contact force equal to the drag (in a steady state the contact forces along the
+body balance the drag; the plain bound takes it as 0). Moment balance about the CG requires
+the front axle to
 carry `m*A*b/L` and the rear `m*A*a/L` of the lateral force. The grip-and-load limit is the
 largest `A` with
 
@@ -297,20 +340,26 @@ includes both:
 
 ```
 delta  = L*A/V^2 + alpha_peak         steer angle at the limit (kinematic plus front slip)
-F_need = 0.5*rho*CdA*V^2 + (m*A*b/L) * tan(delta)     drive force needed to hold speed
-loads include the longitudinal transfer F_need * h / L from front to rear
+F_need = 0.5*rho*CdA*V^2 + (m*A*b/L) * tan(delta)     gross drive demand (drag plus front scrub)
+loads (section 4) use net contact force D(V) = 0.5*rho*CdA*V^2 for the pitch transfer
 each driven wheel spends X = F_need * share / 2 of its capacity, leaving sqrt(C^2 - X^2)
 front axle limit uses Cap_f * cos(delta)
 ```
 
 Measured steady-state lateral acceleration matches the refined prediction within a few
-percent (see the tests for the numbers).
+percent (see the tests for the numbers). The refined prediction still leaves out two effects
+the simulator includes: the sideways component of the drive force on steered front-drive
+wheels (it points into the turn), and the drag component from the body's slip angle. On
+front-drive cases the simulator therefore beats the refined prediction by a few percent.
 
 ## 9. Tracks (`track/`)
 
 - The centerline is a closed centripetal (alpha = 1/2) Catmull-Rom spline through
   `control_points` in order, Barry-Goldman tangents, one cubic per pair of points. Arc length
-  per segment by 3-point Gauss-Legendre over at least 64 sub-steps (at most 0.5 m each).
+  per segment by 3-point Gauss-Legendre over at least 64 equal parameter sub-steps (one per
+  0.5 m of chord).
+- JSON numbers are read as IEEE doubles before any check: `7.0000000000000001` is the number
+  7, and is accepted wherever a whole number is.
 - `n = max(8, round(spline_length / 2))` samples, `ds_m = spline_length / n`,
   `length_m = ds_m * n`. Sample `i` is at arc length `i * ds_m`; sample 0 is the first control
   point (the start/finish line).
@@ -329,11 +378,17 @@ percent (see the tests for the numbers).
   than 500 control points; a coordinate beyond 20,000 m in magnitude; a polygon through the
   points longer than 20 km (the spline is at least that long); consecutive control points
   under 1 m apart; a spline longer than 20 km; a centerline radius under half the track width
-  plus 1 m anywhere on the cubics (curvature evaluated at every arc-length table node, at
-  most 0.5 m apart and including both ends of every segment, then refined by ternary search
-  around the largest), since the inside edge would fold; and any two non-adjacent edge
+  plus 1 m anywhere on the cubics, since the inside edge would fold; and any two non-adjacent edge
   segments (left or right) that cross or come within 5 cm of each other, which catches
   overlapping, touching, and retraced circuits.
+- The radius check is a proven bound, not a sampling. On each cubic, branch and bound over
+  the parameter: on an interval the curvature numerator `N(t) = p'(t) x p''(t)` is a quadratic,
+  bounded exactly by its ends and vertex, and the speed is at least
+  `|p'(mid)| - max|p''| * width / 2` (`p''` is linear, so its maximum is at an end). Their
+  ratio bounds `|curvature|` on the whole interval. Intervals whose bound is within a relative
+  1e-6 of the largest curvature found are settled; the rest are split. The result is an upper
+  bound on the curvature (`TrackModel::min_radius_m` is a lower bound on the radius), so no
+  tighter spot can hide between samples. Both ends of every cubic are included.
 - Projection (`TrackModel::project`, `project_near`): nearest point on the sampled centerline
   polyline, `s = (i + t) * ds_m`, signed offset positive to the right. `project_near`
   searches 6 samples (about 12 m) either side of a hint and falls back to the global search when the
@@ -356,36 +411,90 @@ percent (see the tests for the numbers).
 - The run takes `floor(duration*240 + 1e-6)` whole steps, then one shorter step for any
   remainder above 1e-9 s, so `final_state.t_s` is the duration.
 
-**Timing progress** (`CarRecorder::after_step`). Timing only credits track the car drove.
-After each step the CG is projected onto the centerline (`s`, signed offset `d`, distance) and
-the path length driven in the step is `dP = |CG movement|`. With `L` the lap length and
-`limit = width/2 + 2 m` (`TIMING_TOLERANCE_M`):
+**Timing gates** (`track/gates.rs`, built with the track). A gate is a finite line segment
+across the track, perpendicular to the centerline at its distance `s`:
 
-- *In bounds* (distance to the centerline `<= limit`): the car's own unwrapped position `X`
-  advances by the change in `s` wrapped to `(-L/2, L/2]`. On the first in-bounds step after an
-  excursion, `X` is re-anchored as `P + wrap(s - (P mod L))` from the timing progress `P`.
-  The step may credit at most `E = dP / max(0.25, 1 - kappa(s) * clamp(d, -limit, limit))`,
-  the centerline distance a path of length `dP` covers at that offset (`kappa` positive for
-  right turns, `d` positive to the right). If `X > P`, `P` advances by `X - P` when that is at
-  most `E + bank + 0.5 m` (the 0.5 m, `TIMING_SNAP_M`, absorbs projection noise), and
-  otherwise by `E + bank`. Whatever of the advance exceeds `E` is taken from the bank. When
-  `P` catches up with `X` the bank is cleared.
-- *Out of bounds* (beyond `limit`): `P` is frozen and `dP` is added to the bank. The bank is
-  the only way timing can later credit distance covered off track, so a car that rejoins
-  further on than its off-track path covers keeps a permanent deficit (`uncredited_m`), which
-  it pays when it next crosses a timing line. Running wide and rejoining is free in timing
-  terms whenever the detour is at least as long as the stretch it bypassed.
-- `P` never decreases: driving backwards (or rejoining behind `P`) credits nothing, and the
-  same stretch is never credited twice.
+- Positions: `n = max(3, round(L / 10))` gates at `k * L / n`; the gate nearest each of the two
+  sector starts is moved onto it, so gate 0 is the start line and two gates are the sector
+  lines. About every 10 m.
+- Extent from the centerline: on the inside of a bend (right of the direction of travel when
+  the curvature is positive) `width/2 + min(2, (R - width/2) / 2)`, where `R` is the local
+  radius, so gates never reach a hairpin's center; on the outside `width/2 + 10` (the
+  run-off). A straight has run-off on both sides: `width/2 + 10` each. One test decides
+  straightness for both the radius and the sides: `|curvature| <= 2e-3` (`STRAIGHT_KAPPA`,
+  radius 500 m or more), so a rotated or moved copy of a track gets the same gates.
+- Clipped against other parts of the track: a centerline sample is another part when its
+  distance along the track from the gate exceeds `1.5 * (straight-line distance) + 4 m`.
+  Each side stops half way between its own track edge and that part's surface (its centerline
+  plus `width/2 + 0.25`), but never inside its own track width.
+- Clipped against each other: where two gates cross, each is shortened on that side to stop
+  5 cm short, never inside the track width. Repeated until no two gates cross.
 
-Sector boundary `k = 1, 2, ...` sits at timing progress `floor(k/3)*L + sector_starts[k mod 3]`.
-When `P` passes a boundary for the first time, the crossing time is interpolated linearly in
-progress across the step, or, when part of the step's credit came from the bank, across the
-whole interval from the start of the off-track excursion to the end of the step. A `sector`
-event (lap in progress, sector, sector time) is emitted; every third boundary is the line,
-which also emits `lap` (lap time) and, when the lap is the best so far, `fastest_lap`. A
-`start` event at t = 0 opens the list. Because `P` never moves faster than the car's own path
-allows, no lap or sector can be timed faster than driving it.
+**Crossing.** After each step the CG's swept segment (its position before and after the
+step) is tested against the car's one *next gate*. With `a` the signed distance along the
+gate's track direction from its line (points within 1e-9 m of the line are on it), it counts
+only if the car goes from the entry side (`a < 0`, or on the line having last been on the
+entry side) to strictly the exit side (`a > 0`), and the point where it meets the line lies
+on the gate's finite segment, ends included. Touching the line and backing away does not
+count; a pass through an end does. The crossing time is interpolated along the swept segment
+inside the step. The next gate then advances, and the rest of the same step is tested
+against it from the crossing point on, so several gates can be passed in one step. Crossing
+any other gate, or the next gate backwards, does nothing. The car starts on gate 0 with gate 1 next. A car that goes around
+its next gate (cuts inside beyond the gate's end or runs wider than the run-off) makes no
+timing progress until it comes back and crosses that gate forwards; there is no other
+credit and no time penalty.
+
+**Track limits** are the real-racing criterion: a car is beyond them when all four wheels are
+beyond the track edge, measured as its center being more than half the car's own track width
+(`chassis.track_width_m / 2`) beyond the edge, that is more than
+`width/2 + track_width_m/2` from the centerline. It is judged at every gate crossing (at the
+crossing point) and after every step (the CG's distance from its centerline projection), so
+a cut that leaves and rejoins between two gates is caught too. Being beyond the limits flags
+the lap in progress: it still completes, counts toward laps completed, and gets its `lap`
+event, but it cannot be the best lap (telemetry `best_lap_s`, `fastest_lap` events) and the
+trace and corners never come from it.
+
+An **excursion** starts the first time the car is beyond the limits and ends at the next
+gate the car passes within them (center no more than half its track width beyond the edge).
+Each excursion costs `components.environment.track_limits_penalty_s` (5 s in formula-a-v1),
+charged to the lap it started in: a `penalty` replay event at the time the excursion ended,
+with that lap and `time_s` the penalty. An excursion still open when the run ends (across the
+finish line, or at retirement) is charged then. Each excursion gives one `track_limits`
+incident where it started. Gates still reach 2 m past the inside edge and 10 m into the
+outside run-off for crossing: between "all four wheels off" and a gate's end a car is
+credited but penalized; beyond a gate's end it has gone around the gate and earns no
+progress until it comes back. Time trials and races apply the rule
+(`CarRecorder::with_track_limits`); `run_scripted` is not scored and applies none (no flagged
+laps, no penalties).
+
+`tests/run_off.rs` drives four stretches where lines across the run-off are shorter than any
+on the pavement (the review's chicane, an S, a bulge and a kink) with the reference car and
+the most powerful, the least draggy and an AWD car, from three entry speeds. Lines within
+limits: the pavement line (all four wheels on), one with the center on the edge (two wheels on
+the grass), and one using the whole allowance. Cutting lines: elastic bands allowed 0.5 m past
+the allowance or out to the gates' ends, the pavement line pulled half and three quarters of
+the way to the straight, and the straight flat out. Every cutting line either goes around a
+gate (and earns nothing for the stretch) or, with its penalty, takes at least as long as the
+best line within limits; the smallest margin is 2.18 s.
+
+**Laps and sectors.** Crossing a sector gate ends a sector, and crossing gate 0 ends sector 3
+and the lap: each emits a `sector` event (lap in progress, sector, sector time) and gate 0 a
+`lap` event (lap time) and, when the lap is the best so far, `fastest_lap`. Times are the
+interpolated crossing times, so a clean lap is timed exactly when the CG crosses the line. A
+lap completes only when every gate of the lap has been passed in order. A `start` event at
+t = 0 opens the list.
+
+**Timing progress** `P` (replay `lap`/`s_cm`, ordering, the no-progress rule):
+`laps * L + s(last gate passed) + beyond`, where `beyond` is the car's projected distance
+past that gate clamped to `[0, s(next gate) - s(last gate)]` (0 if the projection is behind
+the last gate), capped at `(laps + 1) * L - 0.005 m` (`LAP_EDGE_M`) so the lap number only
+changes when gate 0 is actually crossed, and `P` never decreases. Replay `lap` and every
+incident's lap come from the laps actually completed.
+
+**Next gate for the driver** (`CarRecorder::next_gate`, `gate_side`): the gate's index,
+distance, and ends, and whether the car's centerline projection is more than 0.5 m before it
+(`Behind`), within 0.5 m (`At`), or more than 0.5 m beyond it without having crossed it
+(`Past`: the car went around it).
 
 - `off_track` event when the CG goes from within to beyond half the track width of the
   centerline (flag bit 2 while beyond). `spin` event when the angle between heading and
@@ -399,7 +508,7 @@ allows, no lap or sector can be timed faster than driving it.
   previous frame and cleared at each frame.
 - `distance_m` sums the straight-line movement of the CG per step; `max_speed_ms` is the
   largest speed at the end of any step (or the initial speed).
-- `replay_hash`: SHA-256 of `paddock-replay-1\n`, `0.3.0\n`, the request serialized with
+- `replay_hash`: SHA-256 of `paddock-replay-1\n`, `0.5.0\n`, the request serialized with
   fields `design, ruleset, track, seed, duration_s, initial_speed_ms, inputs` (serde output,
   `record_replay` removed), `\n`, every frame integer as little-endian i32, then the events
   array as serde JSON.
@@ -412,10 +521,16 @@ roughly `sum(C_alpha) / (m * V_eff)` and `sum(C_alpha * x^2) / (I_z * V_eff)`, w
 design these stay well below `2/DT = 480 1/s`, so semi-implicit Euler is stable at any speed,
 including a standstill. The brake fade gives a longitudinal stiffness of `F_Bmax / (0.5 m/s)`,
 also far below the limit. Load transfer follows the contact-patch forces through a lag of
-`load_transfer_time_s` (0.05 s), and lock or spin sets in continuously over the onset band,
-so constant inputs settle to a steady state instead of a step-to-step limit cycle. Drag
-enters as a velocity scale factor and cannot add energy at any speed. The off-track drag is
-a viscous force of at most 4 x 30 N per m/s, also far below the limit. The property test in
+`load_transfer_time_s`, and lock or spin sets in continuously over the onset band. Under the
+shipped ruleset (0.05 s lag, 0.1 band) the tested constant-brake regime settles to a steady
+deceleration instead of a step-to-step limit cycle (`tests/review*.rs`, brake 0.5 to 1.0 on
+a short-wheelbase, tail-light car); the ruleset checks require at least 0.02 s and 0.05 so an
+accepted ruleset cannot remove the damping. The rev limiter's impulse bound (section 6) keeps
+a car on the limiter from overshooting the redline and switching wheelspin on and off, with
+any wheel size, gearing and brake. Drag enters as a velocity scale factor and cannot add
+energy at any speed. The four wheels' off-track drag is scaled together so its combined
+damping rate on the chassis and on the yaw is at most `1/dt` (section 5): it can only slow
+the motion, never reverse it or add energy, for any coefficient and lift. The property test in
 `tests/property.rs` drives 10,000 random valid designs with random inputs and random
 off-track wheel patterns, and checks on every step that the state stays finite and bounded,
 that no tire force exceeds its capacity, and that the four loads sum to weight plus
@@ -442,8 +557,9 @@ let out = car.step_on(&spec, controls, [true, true, false, false]); // per-wheel
   contact-patch forces `transfer_fx_n, transfer_fy_n` that set load transfer, and
   `sliding_energy_j`. Helpers: `speed_ms()`, `body_velocity()`, `mean_wear()`, `is_finite()`,
   `wheel_world_positions(spec)`.
-- `StepOutput` (one per step): `ax_body_ms2, ay_body_ms2, yaw_accel_rads2` (applied during the
-  step), `speed_ms` (after it), `gear` (1-based), `rpm`, `shifting`, `steer_rad`,
+- `StepOutput` (one per step): `ax_body_ms2, ay_body_ms2` (contact forces plus drag at the
+  start-of-step speed, over mass, before integration; the velocity update applies drag as a
+  scale factor, so the actual velocity change differs by O(dt)), `yaw_accel_rads2`, `speed_ms` (after it), `gear` (1-based), `rpm`, `shifting`, `steer_rad`,
   `drive_force_n`, `brake_force_n`, `drag_n`, `downforce_front_n, downforce_rear_n`,
   `lockup, wheelspin, sliding`, and `wheels[4]` (FL, FR, RL, RR). `tire_force_body_n()` sums
   the tire forces in the body frame.
@@ -457,8 +573,9 @@ let out = car.step_on(&spec, controls, [true, true, false, false]); // per-wheel
   does the same for the driven wheels.
 - `Controls` are clamped to their ranges; NaN counts as 0.
 - `TrackModel::new(&track)` gives `geometry()`, `length_m()`, `point_at(s)`, `project(x, y)`,
-  and `project_near(x, y, s_hint)`. `replay::CarRecorder` applies the timing rule of section
-  10 and gives `progress_m()`, `uncredited_m()`, `laps_completed()`, and
+  `project_near(x, y, s_hint)`, `gates()`, and `min_radius_m()`. `replay::CarRecorder`
+  applies the timing rule of section 10 and gives `progress_m()`, `laps_completed()`,
+  `next_gate(track)`, `next_gate_index()`, `gate_side(track, car)`, `track_view`, and
   `wheels_on_track(track, spec, car)`.
 
 ## 13. Validator (`validate.rs`)
@@ -474,8 +591,9 @@ let out = car.step_on(&spec, controls, [true, true, false, false]); // per-wheel
   (`gear_order` at the first gear that is not lower than the one before).
 - Cost lines (`engine_tier, drivetrain, tire_compound, tire_width, brake_tier, front_wing,
   rear_wing`) from `ruleset.costs`. `over_budget` when the unrounded sum exceeds the cap by
-  more than 1e-9 (floating-point noise only); lines and total are rounded to 1e-6 only for
-  reporting. `under_min_mass` when the unrounded mass is below the minimum by more than 1e-9. Both have an
+  more than 1e-9 (an absolute allowance for floating-point noise: a design 1e-9 or less over
+  the cap is accepted); lines and total are rounded to 1e-6 only for reporting. Design
+  numbers are IEEE doubles as parsed from JSON, so `40.0000000000000001` is 40. `under_min_mass` when the unrounded mass is below the minimum by more than 1e-9. Both have an
   empty `field`. `wrong_ruleset` when `/ruleset` names another id.
 - `mass_kg` (rounded to 1 g) appears when every mass input parsed. `derived` appears when
   there are no structural errors (budget, mass, and ruleset-id errors still allow it): peak
@@ -483,4 +601,91 @@ let out = car.step_on(&spec, controls, [true, true, false, false]); // per-wheel
   0.01 km/h.
 - A ruleset that parses but fails its sanity checks (unordered limits, tier numbering, idle
   above redline, unsorted torque curve, non-physical constants, any number above 1e6) makes
-  every export that takes it return `invalid_ruleset`.
+  every export that takes it return `invalid_ruleset`. Ranges that keep preparing a car and
+  running it bounded work: a torque curve has 2 to 64 points (`MAX_TORQUE_POINTS`, also
+  `maxItems` in the schema); `limits.gear_ratio` within (0.1, 10] and `limits.final_drive`
+  within (0.5, 20] at both ends; `chassis.wheel_radius_m` in (0.1, 1]; body lift and drag areas
+  (including the drag per metre of track width) and every wing lift and drag area at most
+  10 m^2; tire drag area at most 5 m^2;
+  `environment.off_track_drag_max_g` in (0, 10]; `environment.track_limits_penalty_s` in
+  [0, 60].
+
+## 14. Time trials and telemetry (`time_trial.rs`)
+
+The run (`run_time_trial` with the standard driver, or `time_trial::run_with_controller` with
+any controller):
+
+- The car's racing line is built once (`RacingLine::for_car`) and serves both the standard
+  driver (`Driver::with_line`) and the theoretical lap.
+- The car starts at rest at the start sample (section 10), lap 0. Before every step the CG is
+  projected (`CarRecorder::track_view`), the driver gets a `DriverInput` (the car, the
+  previous `StepOutput`, the projection, heading error, curvature, per-wheel surface, timing
+  progress, the next gate with its ends and side, the time at the start of the step, and no
+  nearby cars), and the car steps with
+  `step_on` and the per-wheel surface. Timing follows section 10.
+- **Finish:** when the last requested lap is completed (interpolated crossing time). A
+  `finish` event records the total time (time on track plus penalties); the car coasts on to the next 20 Hz frame, which
+  carries the finished flag, and the run ends. During the coast the replay's progress and
+  sticky flags keep following the car (so the last frame shows where it really is); the
+  result, events and telemetry stay fixed at the crossing.
+- **DNF:** from 20 s on, timing progress after each step is compared with the progress
+  exactly 4800 steps (20 s, `NO_PROGRESS_WINDOW_S`) earlier; if it grew by less than 1 m the
+  car retires. The run also stops at 300 s per lap requested (`SECONDS_PER_LAP_LIMIT`). Either way a `retire`
+  event marks the time, the car stops, and the next frame carries the retired flag.
+- The replay hash covers the request with `car_id` and `name` resolved (`name` defaults to
+  `design.cosmetic.name`, then `"Car"`), in struct order, without `record_replay`.
+
+How each telemetry number is measured:
+
+- `laps[]`: from the lap events. `time_s` and `sectors_s` are the interpolated crossing
+  intervals; `top_speed_kph`/`min_speed_kph` are the extremes of the car's speed at the end
+  of every step in the lap (lap 1 starts at 0); `tire_wear_end` is the wear after the step
+  that completed the lap.
+- `total_time_s`: the time of the last completed lap's crossing (0 if none) plus `penalty_s`.
+  This is the number scores use.
+- `penalty_s`: the sum of every `penalty` event of the run (section 10), including an
+  excursion charged at the finish or at retirement; absent when 0. Each lap's `penalty_s` is
+  the sum of the penalties charged to that lap; absent when 0. A lap's `time_s` is time on
+  track only.
+- `best_lap_s`: the fastest completed lap that is not flagged for track limits (section 10),
+  ranked by unrounded time (ties after rounding go to the truly faster lap), then rounded.
+  The trace and corners come from that same lap. Every completed lap passed all its gates in
+  order, so a lap that went around a gate never completes; the car makes no timing progress
+  until it comes back to the gate it missed, and otherwise retires by the no-progress rule.
+  Absent when no unflagged lap completed (flagged laps still count in `laps[]`,
+  `laps_completed` and `total_time_s`).
+- `theoretical_lap_s`: the driver's own grip-limited lap,
+  `driver::theoretical_lap_with_line(spec, track, line)` on the same racing line the driver
+  drives (built once per run with `RacingLine::for_car`); absent only if it returns an error.
+- `top_speed_kph`: the highest end-of-step speed before the finish.
+- `peak`: accelerations from `StepOutput.ax_body_ms2`/`ay_body_ms2` (all forces over mass)
+  passed through a first-order filter with a 0.1 s time constant (`ACCEL_FILTER_S`), then
+  `lateral_g = max |ay| / g`, `braking_g = max(-ax) / g`, `accel_g = max(ax) / g`.
+- `tire_wear`: wear at the end of the run.
+- Distance samples: every time timing progress passes a multiple of the track's `ds_m`, the
+  runner stores the interpolated time and the step's speed, throttle, brake, gear, and the
+  filtered lateral and longitudinal g. Sample `k` sits at progress `k * ds_m`.
+- `trace`: the samples of the best lap `b` (`k` from `(b-1) n` to `b n - 1`, `n` the sample
+  count), so every array has the track's sample count; values rounded for size.
+- `corners`: traversals are tracked per attempt from the CG's centerline projection `s`,
+  step by step. An attempt starts when `s` passes the corner's `start_m` forwards (time
+  interpolated, speed at the end of that step), records the lap in progress when it passes
+  `apex_m`, and completes when it passes `end_m` (time interpolated). Leaving back through
+  `start_m` abandons the attempt, so an entry is never joined to a later exit. For each
+  corner, the first completed traversal whose apex fell in the best lap is listed:
+  `entry_speed_kph` and `exit_speed_kph` are the speeds at its start and end,
+  `min_speed_kph` the lowest end-of-step speed in between, `time_s` end minus start.
+- `incidents`, each with the time, the lap in progress (`floor(progress / L) + 1`, which is
+  always laps completed + 1, section 10), and `s_m` the timing progress within the lap:
+  - `lockup` and `wheelspin`: one per episode of the step flag, where gaps under 0.5 s
+    (`INCIDENT_MERGE_S`) join one episode; the detail lists every wheel involved.
+  - `off_track`: one per episode of the CG beyond the track edge (same 0.5 s merging); the
+    detail gives the most wheels off at once. A missed gate adds an `off_track` incident (once
+    per gate per lap) when the car's projection gets more than 0.5 m beyond its next gate without
+    crossing it; the detail names the gate and says timing waits for the car to come back.
+  - `track_limits`: one per excursion (section 10), where it started.
+  - `spin`: one per spin event (section 10).
+  - `stall`: speed below 1 m/s for 3 s; one per stall, timed at its start.
+  Incidents are sorted by time.
+- Rounding (output only): times 1 ms, speeds 0.01 km/h (trace 0.1), g 0.001, wear 1e-4,
+  `s_m` 1 cm.

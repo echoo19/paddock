@@ -1,8 +1,8 @@
 //! Typed simulator API, one function per WASM export in `schemas/SIM_API.md`.
 //!
 //! `sim-wasm` parses JSON into these argument types, calls these functions, and wraps the
-//! result in an [`Envelope`](crate::Envelope). Exports that a later phase owns (the driver,
-//! the track generator, races) check their request and report `not_implemented`.
+//! result in an [`Envelope`](crate::Envelope). `run_race` belongs to a later phase: it checks
+//! its request and reports `not_implemented`.
 
 use serde_json::Value;
 
@@ -23,22 +23,38 @@ pub fn track_geometry(track: &Track) -> Result<TrackGeometry, SimError> {
     crate::track::TrackModel::new(track).map(|model| model.geometry().clone())
 }
 
-/// Generates a track with `kind: "generated"` from a seed.
-pub fn generate_track(_seed: u32) -> Result<Track, SimError> {
-    Err(SimError::not_implemented("generate_track"))
+/// Generates a track with `kind: "generated"` from a seed (the driver engineer's generator).
+/// The generated track must pass the same checks as any other track.
+pub fn generate_track(seed: u32) -> Result<Track, SimError> {
+    let track = crate::driver::generate_track(seed)?;
+    crate::track::TrackModel::new(&track).map_err(|err| {
+        SimError::internal(format!(
+            "generate_track({seed}) produced an unusable track: {}",
+            err.message
+        ))
+    })?;
+    Ok(track)
 }
 
 /// Lap time of the driver's grip-limited speed profile for a design on a track.
 pub fn theoretical_lap(
-    _request: &TheoreticalLapRequest,
+    request: &TheoreticalLapRequest,
 ) -> Result<TheoreticalLapResponse, SimError> {
-    Err(SimError::not_implemented("theoretical_lap"))
+    crate::validate::check_ruleset(&request.ruleset)?;
+    let spec = crate::CarSpec::new(&request.design, &request.ruleset)?;
+    let track = crate::track::TrackModel::new(&request.track)?;
+    let lap_time_s = crate::driver::theoretical_lap_s(&spec, &track)?;
+    if !(lap_time_s.is_finite() && lap_time_s > 0.0) {
+        return Err(SimError::internal(format!(
+            "the driver returned a theoretical lap of {lap_time_s} s"
+        )));
+    }
+    Ok(TheoreticalLapResponse { lap_time_s })
 }
 
-/// Runs a single-car time trial.
+/// Runs a single-car time trial with the standard driver.
 pub fn run_time_trial(request: &TimeTrialRequest) -> Result<TimeTrialResponse, SimError> {
-    request.check().map_err(SimError::invalid_request)?;
-    Err(SimError::not_implemented("run_time_trial"))
+    crate::time_trial::run_time_trial(request)
 }
 
 /// Runs a multi-car race.

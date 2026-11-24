@@ -89,12 +89,14 @@
       "required": ["environment", "chassis", "engines", "gearbox", "drivetrains", "tire_compounds", "tire_widths", "tire_model", "brakes", "aero"],
       "properties": {
         "environment": {
-          "type": "object", "additionalProperties": false, "required": ["gravity_ms2", "air_density_kgm3", "off_track_grip_scale", "off_track_drag_n_per_ms"],
+          "type": "object", "additionalProperties": false, "required": ["gravity_ms2", "air_density_kgm3", "off_track_grip_scale", "off_track_drag_n_per_ms", "off_track_drag_max_g", "track_limits_penalty_s"],
           "properties": {
             "gravity_ms2": { "type": "number", "exclusiveMinimum": 0 },
             "air_density_kgm3": { "type": "number", "exclusiveMinimum": 0 },
             "off_track_grip_scale": { "description": "Multiplier on the friction of a tire that is outside the track edges.", "type": "number", "exclusiveMinimum": 0, "maximum": 1 },
-            "off_track_drag_n_per_ms": { "description": "Rolling drag of a tire outside the track edges, newtons per m/s of its contact patch speed.", "type": "number", "minimum": 0 }
+            "off_track_drag_n_per_ms": { "description": "Rolling drag of a tire outside the track edges, newtons per m/s of its contact patch speed, for a tire carrying a quarter of the car's weight; it scales with the tire's load.", "type": "number", "minimum": 0, "maximum": 1000 },
+            "off_track_drag_max_g": { "description": "Most rolling drag of a tire outside the track edges, as a multiple of its share of the car's weight (its load without the downforce part). A safety bound.", "type": "number", "exclusiveMinimum": 0, "maximum": 10 },
+            "track_limits_penalty_s": { "description": "Time added to a car's total for each track-limits excursion (from passing a timing gate with its center more than 2 m beyond a track edge to next passing a gate within that), seconds.", "type": "number", "minimum": 0, "maximum": 60 }
           }
         },
         "chassis": {
@@ -108,7 +110,7 @@
             "wheel_radius_m": { "type": "number", "exclusiveMinimum": 0 },
             "yaw_inertia_factor": { "description": "Yaw moment of inertia is this factor times mass times (wheelbase^2 + track_width^2) / 12.", "type": "number", "exclusiveMinimum": 0 },
             "max_steer_rad": { "description": "Front wheel steer angle at full lock (steer input 1).", "type": "number", "exclusiveMinimum": 0, "maximum": 1 },
-            "load_transfer_time_s": { "description": "Time constant of the suspension: load transfer follows the tire forces through a first-order lag of this length.", "type": "number", "minimum": 0, "maximum": 1 }
+            "load_transfer_time_s": { "description": "Time constant of the suspension: load transfer follows the tire forces through a first-order lag of this length.", "type": "number", "minimum": 0.02, "maximum": 1 }
           }
         },
         "engines": {
@@ -123,8 +125,8 @@
               "idle_rpm": { "type": "number", "exclusiveMinimum": 0 },
               "redline_rpm": { "type": "number", "exclusiveMinimum": 0 },
               "torque_curve": {
-                "description": "[rpm, torque_nm] points, ascending rpm, linearly interpolated.",
-                "type": "array", "minItems": 2,
+                "description": "[rpm, torque_nm] points, ascending rpm, linearly interpolated. At most 64 points.",
+                "type": "array", "minItems": 2, "maxItems": 64,
                 "items": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "number", "minimum": 0 } }
               }
             }
@@ -171,7 +173,7 @@
             "sliding_mu_ratio": { "description": "Friction of a fully sliding tire (locked, spinning, or far past the peak slip angle) as a fraction of its peak friction.", "type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": 1 },
             "peak_slip_ratio": { "description": "Longitudinal slip ratio at peak force. Sets the sliding speed of a gripping tire under drive or braking, for wear.", "type": "number", "exclusiveMinimum": 0, "maximum": 1 },
             "load_factor_floor": { "description": "Lower bound on the load-sensitivity factor that multiplies a tire's friction coefficient.", "type": "number", "exclusiveMinimum": 0, "maximum": 1 },
-            "slide_onset_band": { "description": "Longitudinal demand above a tire's grip, as a fraction of that grip, over which the tire goes from peak force to fully sliding.", "type": "number", "exclusiveMinimum": 0, "maximum": 1 }
+            "slide_onset_band": { "description": "Longitudinal demand above a tire's grip, as a fraction of that grip, over which the tire goes from peak force to fully sliding.", "type": "number", "minimum": 0.05, "maximum": 1 }
           }
         },
         "brakes": {

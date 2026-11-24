@@ -113,7 +113,7 @@ interface RaceCar {
 **Time trials**
 
 - One car, no contact, standing start on the start line, on the centerline. Lap 1 includes the launch.
-- `best_lap_s` is the fastest completed lap. `total_time_s` runs from the start signal to the end of the last completed lap.
+- `best_lap_s` is the fastest completed lap within track limits, ranked by unrounded time. `total_time_s` runs from the start signal to the end of the last completed lap, plus `penalty_s`.
 - A time-trial score is only meaningful when `status` is `finished`. Anything that ranks cars by `total_time_s` must treat `dnf` as worse than every finisher (the benchmark scores a DNF as the full time limit, see below), never as a short time.
 
 **Races**
@@ -125,18 +125,19 @@ interface RaceCar {
 
 **DNF**
 
-- Progress is the furthest unwrapped distance the car has reached along the centerline since the start (laps times length plus distance into the lap). A car whose furthest progress has not grown by at least 1 m over 20 simulated seconds is stopped and marked `dnf`.
+- Progress is timing progress: the last gate passed plus the distance beyond it. From 20 s on, a car whose timing progress has grown by less than 1 m over exactly the last 20 simulated seconds is stopped and marked `dnf`.
 - A run also stops after a time limit of 300 simulated seconds per lap requested, measured from the start signal. Cars still running are marked `dnf`.
 - The call still succeeds. In a race a retired car is removed from contact and its replay frames repeat its last pose with the retired flag set.
 
 **Timing and corners**
 
 - **Lap timing.** Line and sector crossings are interpolated inside the timestep, so times do not snap to the step size.
-- **Only driven track counts.** Lap and sector timing only credits track the car actually drove. Timing progress advances only while the car's center is within the track edges plus 2 m, and by no more than the distance the car travelled allows at its offset from the centerline. Off track it is frozen, and on rejoining it can catch up only by the distance travelled off track. It never decreases, so reverse crossings never count. The replay's `lap` and `s_cm` channels are this timing progress, which can trail the car's drawn position after a cut.
-- **Off track.** A wheel outside the track edge has less grip and extra drag (`components.environment` in the ruleset).
+- **Checkpoint gates.** Lap and sector timing uses checkpoint gates: finite lines across the track about every 10 m, including the start line and both sector lines, reaching 2 m past the inside edge of a bend and 10 m into the outside run-off. A straight, or a bend of radius 500 m or more, has 10 m of run-off on both sides. A car passes a gate only when its center goes from the gate's entry side to its exit side through the gate's segment (ends included); touching the line and backing away does not count. Only its next gate counts, so gates are passed in order. Lap and sector times are the interpolated moments the center crosses the start and sector gates, and a lap completes only when every gate of the lap has been passed. A car that goes around a gate makes no timing progress until it comes back and crosses it. Reverse crossings never count. Timing progress never decreases, and is what the replay's `lap` and `s_cm` channels show. The replay's lap number changes only when the start gate is crossed.
+- **Off track.** A wheel outside the track edge has `off_track_grip_scale` of its grip and rolling drag against its contact-patch motion, scaled by its load and never more than `off_track_drag_max_g` times its share of the car's weight (`components.environment`). In formula-a-v1 the run-off is grass: running wide costs time, and the car can always rejoin.
+- **Track limits.** A car is beyond track limits when all four wheels are beyond the track edge: its center more than half its own track width (`chassis.track_width_m / 2`) beyond the edge. This is judged at every timing gate and continuously between gates. The first time a car is beyond the limits starts an excursion, which ends at the next gate the car passes within them. Each excursion adds `components.environment.track_limits_penalty_s` (5 s in formula-a-v1) to the car's total time, charged to the lap it started in; an excursion still open at the finish or at retirement is charged then. Every lap in which the car is beyond the limits still completes and counts toward laps completed, but it cannot be the best lap, gets no `fastest_lap` event, and never supplies the trace or corners. Each excursion is one `track_limits` incident, and a `penalty` replay event (lap charged, `time_s` the penalty) marks when it ended. `total_time_s`, in telemetry and in race classification, is time on track plus `penalty_s`; per-lap `time_s` is time on track only. A car passing a gate between "all four wheels off" and the gate's end is credited but penalised. `run_scripted` applies no track-limits rule.
 - **Lap channel.** In a replay, `lap` counts full laps completed since the car first crossed the start line. A grid car that has not reached the line yet has `lap` -1. Time-trial and scripted cars start on the line with `lap` 0.
 - **Corner ids** in `TrackGeometry.corners` are 1-based in driving order by apex and are the ids used in `Telemetry.corners`.
-- **Corner ownership.** A corner traversal belongs to the lap that contains its apex. `Telemetry.corners` lists the complete traversals that belong to the best lap. A traversal is complete when the car drove the whole stretch from `start_m` to `end_m` in one go, which for a corner spanning the start line means the entry came from the previous lap. Incomplete traversals (the launch, the end of the run) are left out rather than reported with partial numbers.
+- **Corner ownership.** A corner traversal belongs to the lap that contains its apex. `Telemetry.corners` lists the complete traversals that belong to the best lap. A traversal is complete when the car drove the whole stretch from `start_m` to `end_m` in one go, which for a corner spanning the start line means the entry came from the previous lap. Incomplete traversals (the launch, the end of the run) are left out rather than reported with partial numbers. Traversals are tracked per attempt; leaving back through the corner's start abandons the attempt, so an entry is never joined to a later exit.
 - Public and generated tracks put the start line on a straight, at least 30 m from any corner's start or end, so no corner spans it in practice.
 
 **Hashes**

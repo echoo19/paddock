@@ -9,7 +9,10 @@
 //! The model keeps full-precision samples for the simulation. [`TrackModel::geometry`] is the
 //! published JSON form, with positions rounded to millimeters.
 
+pub mod gates;
 mod spline;
+
+pub use gates::{Gate, GateKind};
 
 use crate::math::{cos, round_to, sin, wrap_angle};
 use crate::{
@@ -78,6 +81,10 @@ pub struct TrackModel {
     headings: Vec<f64>,
     curvature: Vec<f64>,
     sector_starts_m: [f64; 3],
+    /// Smallest centerline radius found by the fold check, m.
+    min_radius_m: f64,
+    /// Timing gates in order along the lap; gate 0 is the start line.
+    gates: Vec<Gate>,
     /// Bounding circles `(cx, cy, r)` of runs of [`BLOCK`] consecutive segments, for the
     /// global projection search.
     blocks: Vec<(f64, f64, f64)>,
@@ -163,8 +170,10 @@ impl TrackModel {
         // at both ends of every segment, not only at the 2 m samples.
         let min_radius = track.width_m / 2.0 + RADIUS_MARGIN_M;
         let mut start_of_segment = 0.0;
+        let mut max_kappa: f64 = 0.0;
         for seg in &segments {
             let (kappa, at) = seg.max_curvature();
+            max_kappa = max_kappa.max(kappa);
             if kappa * min_radius >= 1.0 {
                 return Err(SimError::invalid_track(format!(
                     "Invalid track {}: at {:.1} m the centerline turns with radius {:.2} m; it \
@@ -261,7 +270,7 @@ impl TrackModel {
         };
 
         let blocks = bounding_blocks(&xs, &ys);
-        Ok(TrackModel {
+        let mut model = TrackModel {
             width_m: track.width_m,
             length_m,
             ds_m,
@@ -270,9 +279,28 @@ impl TrackModel {
             headings,
             curvature,
             sector_starts_m,
+            min_radius_m: if max_kappa > 0.0 {
+                1.0 / max_kappa
+            } else {
+                f64::INFINITY
+            },
+            gates: Vec::new(),
             blocks,
             geometry,
-        })
+        };
+        model.gates = gates::build(&model);
+        Ok(model)
+    }
+
+    /// The smallest radius of the centerline anywhere on its cubics, m (a lower bound: the
+    /// true minimum is at least this).
+    pub fn min_radius_m(&self) -> f64 {
+        self.min_radius_m
+    }
+
+    /// The timing gates in driving order; gate 0 is the start line (PHYSICS.md section 10).
+    pub fn gates(&self) -> &[Gate] {
+        &self.gates
     }
 
     /// The published geometry (positions rounded to millimeters).
