@@ -364,8 +364,11 @@ the path length driven in the step is `dP = |CG movement|`. With `L` the lap len
 - *In bounds* (distance to the centerline `<= limit`): the car's own unwrapped position `X`
   advances by the change in `s` wrapped to `(-L/2, L/2]`. On the first in-bounds step after an
   excursion, `X` is re-anchored as `P + wrap(s - (P mod L))` from the timing progress `P`.
-  The step may credit at most `E = dP / max(0.25, 1 - kappa(s) * clamp(d, -limit, limit))`,
-  the centerline distance a path of length `dP` covers at that offset (`kappa` positive for
+  The step may credit at most
+  `E = 1.001 * dP / max(0.25, 1 - kappa(s) * clamp(d, -limit, limit))`, the centerline
+  distance a path of length `dP` covers at that offset (the 0.1% slack, `TIMING_RATIO_SLACK`,
+  absorbs the sampled centerline's tiny excess over the path, so a car trailing its own
+  position after a cut does not drift further behind; it recovers at most 1 m per km driven) (`kappa` positive for
   right turns, `d` positive to the right). If `X > P`, `P` advances by `X - P` when that is at
   most `E + bank + 0.5 m` (the 0.5 m, `TIMING_SNAP_M`, absorbs projection noise), and
   otherwise by `E + bank`. Whatever of the advance exceeds `E` is taken from the bank. When
@@ -484,3 +487,67 @@ let out = car.step_on(&spec, controls, [true, true, false, false]); // per-wheel
 - A ruleset that parses but fails its sanity checks (unordered limits, tier numbering, idle
   above redline, unsorted torque curve, non-physical constants, any number above 1e6) makes
   every export that takes it return `invalid_ruleset`.
+
+## 14. Time trials and telemetry (`time_trial.rs`)
+
+The run (`run_time_trial`, or `time_trial::run_with_controller` with any controller):
+
+- The car starts at rest at the start sample (section 10), lap 0. Before every step the CG is
+  projected (`CarRecorder::track_view`), the driver gets a `DriverInput` (the car, the
+  previous `StepOutput`, the projection, heading error, curvature, per-wheel surface, timing
+  progress, the time at the start of the step, and no nearby cars), and the car steps with
+  `step_on` and the per-wheel surface. Timing follows section 10.
+- **Finish:** when the last requested lap is completed (interpolated crossing time). A
+  `finish` event records the total time; the car coasts on to the next 20 Hz frame, which
+  carries the finished flag, and the run ends.
+- **DNF:** timing progress must grow by 1 m within every 20 s (`NO_PROGRESS_WINDOW_S`), and
+  the run stops at 300 s per lap requested (`SECONDS_PER_LAP_LIMIT`). Either way a `retire`
+  event marks the time, the car stops, and the next frame carries the retired flag.
+- The replay hash covers the request with `car_id` and `name` resolved (`name` defaults to
+  `design.cosmetic.name`, then `"Car"`), in struct order, without `record_replay`.
+
+How each telemetry number is measured:
+
+- `laps[]`: from the lap events. `time_s` and `sectors_s` are the interpolated crossing
+  intervals; `top_speed_kph`/`min_speed_kph` are the extremes of the car's speed at the end
+  of every step in the lap (lap 1 starts at 0); `tire_wear_end` is the wear after the step
+  that completed the lap.
+- `total_time_s`: the time of the last completed lap's crossing (0 if none).
+- `best_lap_s`: the fastest completed lap **that did not cut the track**. A lap cuts the
+  track when, during it, the car's own centerline position gets more than 2 m (`CUT_MIN_M`)
+  further ahead of its timing progress than the smallest gap since the last cut (that is,
+  uncredited distance grew: it rejoined further on than its off-track path covers). Such a
+  lap gets an `off_track` incident whose detail says the track was cut and by how many meters,
+  and it still counts toward `total_time_s`. If every completed lap cut the track,
+  `best_lap_s`, `trace`, and `corners` are absent. Smaller gaps are not cuts: projecting a car
+  on the inside of a bend onto the 2 m centerline polyline advances in small jumps at each
+  sample that even out within the next sample.
+- `theoretical_lap_s`: `driver::theoretical_lap_s(spec, track)`; absent when it returns an
+  error (the placeholder driver always does).
+- `top_speed_kph`: the highest end-of-step speed before the finish.
+- `peak`: accelerations from `StepOutput.ax_body_ms2`/`ay_body_ms2` (all forces over mass)
+  passed through a first-order filter with a 0.1 s time constant (`ACCEL_FILTER_S`), then
+  `lateral_g = max |ay| / g`, `braking_g = max(-ax) / g`, `accel_g = max(ax) / g`.
+- `tire_wear`: wear at the end of the run.
+- Distance samples: every time timing progress passes a multiple of the track's `ds_m`, the
+  runner stores the interpolated time and the step's speed, throttle, brake, gear, and the
+  filtered lateral and longitudinal g. Sample `k` sits at progress `k * ds_m`.
+- `trace`: the samples of the best lap `b` (`k` from `(b-1) n` to `b n - 1`, `n` the sample
+  count), so every array has the track's sample count; values rounded for size.
+- `corners`: for each corner, its traversal that belongs to the best lap by apex:
+  apex at progress `(b-1) L + apex_m`, start `apex - ((apex_m - start_m) mod L)`, end
+  `apex + ((end_m - apex_m) mod L)`. It is listed only if it is complete: the start is after
+  the standing start (sample index at least 1) and the end was reached before the run ended.
+  `entry_speed_kph` and `exit_speed_kph` are the speeds at the start and end samples,
+  `min_speed_kph` the lowest sample between them, `time_s` the difference of their times.
+- `incidents`, each with the time, the lap in progress (`floor(progress / L) + 1`), and `s_m`
+  the timing progress within the lap:
+  - `lockup` and `wheelspin`: one per episode of the step flag, where gaps under 0.5 s
+    (`INCIDENT_MERGE_S`) join one episode; the detail lists every wheel involved.
+  - `off_track`: one per episode of the CG beyond the track edge (same 0.5 s merging); the
+    detail gives the most wheels off at once. Cuts add their own `off_track` incident (above).
+  - `spin`: one per spin event (section 10).
+  - `stall`: speed below 1 m/s for 3 s; one per stall, timed at its start.
+  Incidents are sorted by time.
+- Rounding (output only): times 1 ms, speeds 0.01 km/h (trace 0.1), g 0.001, wear 1e-4,
+  `s_m` 1 cm.
