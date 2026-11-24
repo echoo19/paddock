@@ -31,6 +31,10 @@ For the Vite dev server: start Paddock with `--allow-origin http://localhost:517
 
 For the web UI and anyone who integrated against the first version of this document:
 
+- **Self-hosting** (see [SELF_HOSTING.md](SELF_HOSTING.md)). `paddock start --host <addr> --public-url <url> [--trust-proxy]`. The public URL is the origin in sign-in links and connect lines, and the one host accepted next to the loopback names. Cookies get `Secure` over https.
+- **Agent keys.** When the server listens beyond loopback or has a public URL, `/mcp`, `/api/tools`, and `/api/tools/:tool` need `Authorization: Bearer <agent key>` (or the operator token). Otherwise they answer `401 unauthorized`, with a message saying how to get a key. Operator endpoints: `GET /api/operator/agent-keys`, `POST /api/operator/agent-keys { label? }` -> `CreateAgentKeyResult { agent_key, key }` (key shown once), `DELETE /api/operator/agent-keys/:id` (revoke). `HealthResponse.agent_key_required` says whether keys are on. `ConnectInfo.agent_key { env_var, setup }` is present when they are, and the HTTP lines then carry the key: Claude Code via `--header "Authorization: Bearer $PADDOCK_AGENT_KEY"`, Codex via `--bearer-token-env-var PADDOCK_AGENT_KEY`.
+- **Failed-auth limit.** Wrong operator tokens, agent keys, and sign-in codes are counted per client address. Past the limit (20 per minute), that address gets `429 { "error": { "code": "rate_limited" } }` with `Retry-After` for five minutes. Requests without credentials do not count.
+
 - **Connect lines (`GET /api/connect`, public).** One function builds the copy-paste lines that `paddock start` prints and that the UI should show. Anyone gets the HTTP lines; the operator also gets the stdio lines (they name local paths). See "Connecting an agent".
 - **`entry_updated` event.** Sent with the fresh `EntrySummary` whenever an entry's summary changes (time trials landing, races and gauntlets changing ratings, archiving). The garage can update one card instead of reloading on `standings_changed`.
 - **Ruleset content hash.** `ruleset_hash` (sha256 of the canonical ruleset document, keys sorted) is in `/api/health`, `/api/rules`, `get_rules`, `begin_session`, and `SessionSummary`. Sessions pin it next to the ruleset id; if it changes they expire like a simulator change. Time trials, races, ratings, and standings only count results made under the current hash. A rules file that differs from the one the data directory was created with is logged with `INTEGRITY:` and listed in `/api/integrity` with `kind: "ruleset"`.
@@ -73,7 +77,8 @@ interface ToolError {
 | code                | HTTP | meaning                                                                                               |
 | ------------------- | ---- | ----------------------------------------------------------------------------------------------------- |
 | `invalid_arguments` | 400  | an argument is missing or has the wrong type or range; the message names it                           |
-| `unauthorized`      | 401  | an operator endpoint without the operator token                                                       |
+| `unauthorized`      | 401  | an operator endpoint without the operator token, or an agent endpoint without the agent key it needs  |
+| `rate_limited`      | 429  | too many failed authentication attempts from this address; see `Retry-After`                          |
 | `invalid_design`    | 422  | the design failed validation; `details` is the simulator's `ValidationResult` with the cost breakdown |
 | `unknown_session`   | 404  | no session matches that `session_id` (the secret)                                                     |
 | `unknown_tool`      | 404  | no such tool                                                                                          |
@@ -172,6 +177,9 @@ GET    /api/test-runs/:id           TestRunDetail { run, telemetry }
 GET    /api/test-runs/:id/replay    Replay
 
 POST   /api/operator/sign-in-link   SignInLink { url, expires_at }   a fresh one-time web UI sign-in link
+GET    /api/operator/agent-keys     AgentKeySummary[] { id, label?, created_at, last_used_at, revoked_at }
+POST   /api/operator/agent-keys     body: { label? } -> CreateAgentKeyResult { agent_key (shown once), key }
+DELETE /api/operator/agent-keys/:id AgentKeySummary (revoked)
 GET    /api/operator/benchmark      BenchmarkLockState { locked, run_tokens: RunTokenSummary[] }
 POST   /api/operator/benchmark      body: { locked: boolean } -> BenchmarkLockState
 GET    /api/operator/run-tokens     RunTokenSummary[]
