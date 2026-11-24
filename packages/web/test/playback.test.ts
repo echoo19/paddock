@@ -10,65 +10,93 @@ import {
   poseAt,
   wheelPositions,
 } from '../src/race/replay-index';
-import {
-  buildMarkSegments,
-  chunkMarks,
-  markCountAt,
-  MARK_CHUNK_FRAMES,
-} from '../src/race/tire-marks';
+import { buildMarkData, markCountAt, QuadBuffer, writeMarkQuads } from '../src/race/tire-marks';
+import { stressRace } from '../scripts/synthetic-replay';
 import { leaderAt } from '../src/race/tower';
-import { raceReplay } from './helpers';
+import { fixtureDesigns, fixtureTrack, raceReplay } from './helpers';
 
 const index = buildReplayIndex(raceReplay());
 const vp = { width: 1600, height: 900 };
 
 describe('tire marks', () => {
-  const segments = buildMarkSegments(index);
+  const data = buildMarkData(index);
 
-  it('come from frames with the tire-mark bits, at the wheels', () => {
-    expect(segments.length).toBeGreaterThan(50);
-    for (const s of segments.slice(0, 40)) {
-      const flags = frameChannel(index, s.car, s.frame, CH.flags);
-      const bit = [FLAG.markFL, FLAG.markFR, FLAG.markRL, FLAG.markRR][s.wheel]!;
-      expect(flags & bit).toBe(bit);
-      const car = index.cars[s.car]!;
-      const wheels = wheelPositions(
+  it('come from frames with the tire-mark bits, one byte per car per frame', () => {
+    expect(data.total).toBeGreaterThan(50);
+    expect(data.masks).toHaveLength(8);
+    for (const m of data.masks) expect(m).toHaveLength(index.replay.frame_count);
+    let checked = 0;
+    for (let car = 0; car < 8 && checked < 40; car++) {
+      for (let f = 1; f < index.replay.frame_count && checked < 40; f++) {
+        const flags = frameChannel(index, car, f, CH.flags);
+        const bits = (data.masks[car]![f] ?? 0) & 0xf;
+        const want =
+          (flags & FLAG.markFL ? 1 : 0) |
+          (flags & FLAG.markFR ? 2 : 0) |
+          (flags & FLAG.markRL ? 4 : 0) |
+          (flags & FLAG.markRR ? 8 : 0);
+        expect(bits).toBe(want);
+        if (want) checked++;
+      }
+    }
+  });
+
+  it('are strips between the wheel positions of consecutive frames', () => {
+    const f = data.masks[0]!.findIndex((b, i) => i > 0 && (b & 1) !== 0);
+    expect(f).toBeGreaterThan(0);
+    const buf = new QuadBuffer(8);
+    writeMarkQuads(
+      index,
+      {
+        ...data,
+        masks: data.masks.map((m, car) =>
+          car === 0
+            ? Uint8Array.from(m, (b, i) => (i === f ? b & 1 : 0))
+            : new Uint8Array(m.length),
+        ),
+      },
+      f - 1,
+      f,
+      buf,
+    );
+    expect(buf.lightCount + buf.heavyCount).toBe(1);
+    const q = buf.lightCount ? buf.light : buf.heavy;
+    const car = index.cars[0]!;
+    const at = (frame: number) =>
+      wheelPositions(
         car,
-        frameChannel(index, s.car, s.frame, CH.x_cm) / 100,
-        frameChannel(index, s.car, s.frame, CH.y_cm) / 100,
-        frameChannel(index, s.car, s.frame, CH.heading_mrad) / 1000,
-      );
-      expect(s.bx).toBeCloseTo(wheels[s.wheel]![0], 6);
-      expect(s.by).toBeCloseTo(wheels[s.wheel]![1], 6);
-      expect(s.width).toBe(car.tireWidth);
-    }
+        frameChannel(index, 0, frame, CH.x_cm) / 100,
+        frameChannel(index, 0, frame, CH.y_cm) / 100,
+        frameChannel(index, 0, frame, CH.heading_mrad) / 1000,
+      )[0]!;
+    // The quad's long edges run from the previous frame's wheel to this one's, tire width apart.
+    const a = at(f - 1);
+    const b = at(f);
+    expect((q[0]! + q[6]!) / 2).toBeCloseTo(a[0], 3);
+    expect((q[1]! + q[7]!) / 2).toBeCloseTo(a[1], 3);
+    expect((q[2]! + q[4]!) / 2).toBeCloseTo(b[0], 3);
+    expect(Math.hypot(q[0]! - q[6]!, q[1]! - q[7]!)).toBeCloseTo(car.tireWidth * 1.15, 3);
   });
 
-  it('are sorted by frame, so what is on screen at t is a prefix', () => {
-    for (let i = 1; i < segments.length; i++)
-      expect(segments[i]!.frame).toBeGreaterThanOrEqual(segments[i - 1]!.frame);
-  });
-
-  it('rebuild identically after seeking back and forth', () => {
-    const at = (t: number) => segments.slice(0, markCountAt(segments, frameAt(index, t)));
-    const forward = at(60);
-    at(5);
-    at(100);
-    const again = at(60);
-    expect(again).toEqual(forward);
-    expect(buildMarkSegments(index)).toEqual(segments);
-    // Everything laid by t stays there for the rest of the race.
-    expect(at(100).slice(0, forward.length)).toEqual(forward);
-  });
-
-  it('split into fixed chunks that cover every segment once', () => {
-    const chunks = chunkMarks(segments, index.replay.frame_count);
-    expect(chunks[0]!.start).toBe(0);
-    expect(chunks.at(-1)!.end).toBe(segments.length);
-    for (let i = 1; i < chunks.length; i++) {
-      expect(chunks[i]!.start).toBe(chunks[i - 1]!.end);
-      expect(chunks[i]!.firstFrame).toBe(chunks[i - 1]!.firstFrame + MARK_CHUNK_FRAMES);
-    }
+  it('rebuild identically after seeking back and forth, in any batching', () => {
+    const oneShot = new QuadBuffer();
+    writeMarkQuads(index, data, 0, 1200, oneShot);
+    const pieces = new QuadBuffer();
+    for (const [a, b] of [
+      [0, 3],
+      [3, 400],
+      [400, 401],
+      [401, 1200],
+    ] as const)
+      writeMarkQuads(index, data, a, b, pieces);
+    expect(pieces.lightCount).toBe(oneShot.lightCount);
+    expect(pieces.heavyCount).toBe(oneShot.heavyCount);
+    expect(Array.from(pieces.light.slice(0, pieces.lightCount * 8))).toEqual(
+      Array.from(oneShot.light.slice(0, oneShot.lightCount * 8)),
+    );
+    // What is on screen at a frame only grows with time.
+    expect(markCountAt(index, data, 600)).toBeLessThanOrEqual(markCountAt(index, data, 1200));
+    expect(markCountAt(index, data, index.replay.frame_count)).toBe(data.total);
   });
 
   it('put the wheels where the design says', () => {
@@ -79,10 +107,28 @@ describe('tire marks', () => {
       [8.5, 19],
       [8.5, 21],
     ]);
-    // Heading +90 degrees points down the screen; the left wheels move to +x.
     const d = wheelPositions({ wheelbase: 3, trackWidth: 2 }, 0, 0, Math.PI / 2);
     expect(d[0]![0]).toBeCloseTo(1);
     expect(d[0]![1]).toBeCloseTo(1.5);
+  });
+
+  it('stay compact on a mark-heavy 8-car, 10-lap race, and a seek to the end builds quickly', () => {
+    const { replay } = stressRace(fixtureTrack(), fixtureDesigns());
+    const stress = buildReplayIndex(replay);
+    const t0 = performance.now();
+    const marks = buildMarkData(stress);
+    const tData = performance.now() - t0;
+    const bytes = marks.masks.reduce((n, m) => n + m.byteLength, 0);
+    expect(bytes).toBe(replay.frame_count * 8);
+    const buf = new QuadBuffer(4096);
+    const t1 = performance.now();
+    const strips = writeMarkQuads(stress, marks, 0, replay.frame_count, buf);
+    const tQuads = performance.now() - t1;
+    expect(strips).toBe(marks.total);
+    expect(strips).toBeGreaterThan(100_000);
+    console.log(
+      `tire-mark stress: ${replay.frame_count} frames x 8 cars, ${strips} strips; mark data ${bytes} bytes built in ${tData.toFixed(1)} ms; all quads for a seek to the end in ${tQuads.toFixed(1)} ms`,
+    );
   });
 });
 

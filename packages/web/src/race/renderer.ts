@@ -6,20 +6,25 @@
  * short wall-clock ease when the user switches camera modes, which snap()
  * cancels).
  */
-import { Application, Container, Graphics, Sprite, Text, Texture, TilingSprite } from 'pixi.js';
+import {
+  Application,
+  Container,
+  Graphics,
+  Mesh,
+  MeshGeometry,
+  RenderTexture,
+  Sprite,
+  Text,
+  Texture,
+  TilingSprite,
+} from 'pixi.js';
 import type { TrackGeometry } from '@paddock/shared';
 import { glowColor, hexToNumber, PALETTE } from '../lib/palette';
 import { buildCarArt, type CarShape } from './car-art';
 import { blendViews, cameraAt, type CameraMode, type View, type Viewport } from './camera';
 import { ParticleBuffer, ParticleKind, particlesAt } from './effects';
 import { frameAt, poseAt, type ReplayIndex } from './replay-index';
-import {
-  buildMarkSegments,
-  chunkMarks,
-  markCountAt,
-  type MarkChunk,
-  type MarkSegment,
-} from './tire-marks';
+import { buildMarkData, QuadBuffer, writeMarkQuads, type MarkData } from './tire-marks';
 
 const MODE_EASE_MS = 750;
 
@@ -273,16 +278,11 @@ export interface RendererOptions {
 export class RaceRenderer {
   readonly app: Application;
   private world = new Container();
-  private marksLayer = new Container();
-  private liveMarks = new Graphics();
+  private marks!: MarkLayer;
   private trails = new Graphics();
   private smoke = new Graphics();
   private sparks = new Graphics();
   private carNodes: { root: Container; glow: Sprite }[] = [];
-  private segments: MarkSegment[];
-  private chunks: MarkChunk[];
-  private chunkGraphics = new Map<number, Graphics>();
-  private liveMarksFrame = -1;
   private particles = new ParticleBuffer();
   private mode: CameraMode;
   private blendFrom: View | null = null;
@@ -300,8 +300,6 @@ export class RaceRenderer {
   ) {
     this.app = app;
     this.mode = opts.mode ?? { kind: 'leader' };
-    this.segments = buildMarkSegments(index);
-    this.chunks = chunkMarks(this.segments, index.replay.frame_count);
   }
 
   static async create(
@@ -352,8 +350,8 @@ export class RaceRenderer {
     dots.alpha = 0.9;
     this.world.addChild(dots);
     this.world.addChild(drawTrack(track));
-    this.world.addChild(this.marksLayer);
-    this.marksLayer.addChild(this.liveMarks);
+    this.marks = new MarkLayer(this.app, this.index);
+    this.world.addChild(this.marks.sprite);
     this.trails.blendMode = 'add';
     this.world.addChild(this.trails);
     this.world.addChild(this.smoke);
@@ -384,6 +382,11 @@ export class RaceRenderer {
     this.sparks.blendMode = 'add';
     this.world.addChild(this.sparks);
     this.app.stage.addChild(this.world);
+  }
+
+  /** Strips baked so far and the bake texture size, for diagnostics. */
+  get markStats(): { baked: number; frame: number; width: number; height: number } {
+    return this.marks.stats;
   }
 
   get viewport(): Viewport {
@@ -431,46 +434,6 @@ export class RaceRenderer {
     if (w === this.vp.width && h === this.vp.height) return;
     this.vp = { width: w, height: h };
     this.app.renderer.resize(w, h);
-  }
-
-  private updateMarks(frame: number): void {
-    for (const chunk of this.chunks) {
-      if (chunk.end === chunk.start) continue;
-      const complete = chunk.lastFrame <= frame;
-      let g = this.chunkGraphics.get(chunk.index);
-      if (complete) {
-        if (!g) {
-          g = new Graphics();
-          this.drawSegments(g, chunk.start, chunk.end);
-          this.chunkGraphics.set(chunk.index, g);
-          this.marksLayer.addChildAt(g, 0);
-        }
-        g.visible = true;
-      } else if (g) {
-        g.visible = false;
-      }
-    }
-    if (frame !== this.liveMarksFrame) {
-      this.liveMarksFrame = frame;
-      this.liveMarks.clear();
-      const chunk = this.chunks.find((c) => c.firstFrame <= frame && frame < c.lastFrame);
-      if (chunk) this.drawSegments(this.liveMarks, chunk.start, markCountAt(this.segments, frame));
-    }
-  }
-
-  private drawSegments(g: Graphics, from: number, to: number): void {
-    for (let i = from; i < to; i++) {
-      const s = this.segments[i];
-      if (!s) continue;
-      g.moveTo(s.ax, s.ay)
-        .lineTo(s.bx, s.by)
-        .stroke({
-          width: s.width * 1.15,
-          color: PALETTE.rubber,
-          alpha: s.heavy ? 0.95 : 0.78,
-          cap: 'round',
-        });
-    }
   }
 
   private drawTrails(t: number): void {
@@ -590,7 +553,7 @@ export class RaceRenderer {
       this.vp.height / 2 - view.cy * view.zoom,
     );
 
-    this.updateMarks(frameAt(this.index, t));
+    this.marks.update(frameAt(this.index, t));
     this.drawTrails(t);
     this.drawParticles(t);
     this.carNodes.forEach((node, car) => {
@@ -608,6 +571,115 @@ export class RaceRenderer {
   destroy(): void {
     if (this.destroyed) return;
     this.destroyed = true;
+    this.marks.destroy();
     this.app.destroy({ removeView: true }, { children: true, texture: true });
+  }
+}
+
+/**
+ * Tire marks baked into one track-space texture. Each frame of playback adds
+ * only the strips laid since the last frame; a backward seek clears the
+ * texture and re-bakes from the start. However long or mark-heavy the race,
+ * the scene holds one sprite and the texture's fixed size.
+ */
+const MARK_MAX_TEXTURE = 4096;
+const MARK_MAX_PX_PER_M = 8;
+/** Frames baked per batch, to bound the size of one temporary mesh. */
+const MARK_BATCH_FRAMES = 600;
+
+class MarkLayer {
+  readonly sprite: Sprite;
+  private rt: RenderTexture;
+  private data: MarkData;
+  private quads = new QuadBuffer(2048);
+  private bakedFrame = 0;
+  private bakedStrips = 0;
+  private scale: number;
+  private originX: number;
+  private originY: number;
+  private empty = new Container();
+
+  constructor(
+    private app: Application,
+    private index: ReplayIndex,
+  ) {
+    const b = index.replay.track.bounds;
+    const pad = index.replay.track.width_m * 2;
+    this.originX = b.min_x - pad;
+    this.originY = b.min_y - pad;
+    const w = b.max_x - b.min_x + pad * 2;
+    const h = b.max_y - b.min_y + pad * 2;
+    this.scale = Math.min(MARK_MAX_PX_PER_M, MARK_MAX_TEXTURE / Math.max(w, h, 1));
+    this.rt = RenderTexture.create({
+      width: Math.max(1, Math.ceil(w * this.scale)),
+      height: Math.max(1, Math.ceil(h * this.scale)),
+      resolution: 1,
+      antialias: false,
+    });
+    this.sprite = new Sprite(this.rt);
+    this.sprite.position.set(this.originX, this.originY);
+    this.sprite.scale.set(1 / this.scale);
+    this.data = buildMarkData(index);
+    this.clear();
+  }
+
+  get stats() {
+    return {
+      baked: this.bakedStrips,
+      frame: this.bakedFrame,
+      width: this.rt.width,
+      height: this.rt.height,
+    };
+  }
+
+  private clear(): void {
+    this.app.renderer.render({
+      container: this.empty,
+      target: this.rt,
+      clear: true,
+      clearColor: [0, 0, 0, 0],
+    });
+    this.bakedFrame = 0;
+    this.bakedStrips = 0;
+  }
+
+  update(frame: number): void {
+    if (this.data.total === 0) return;
+    if (frame < this.bakedFrame) this.clear();
+    while (frame > this.bakedFrame) {
+      const to = Math.min(frame, this.bakedFrame + MARK_BATCH_FRAMES);
+      this.quads.reset();
+      this.bakedStrips += writeMarkQuads(this.index, this.data, this.bakedFrame, to, this.quads);
+      this.drawQuads(this.quads.light, this.quads.lightCount, 0.78);
+      this.drawQuads(this.quads.heavy, this.quads.heavyCount, 0.95);
+      this.bakedFrame = to;
+    }
+  }
+
+  private drawQuads(src: Float32Array, count: number, alpha: number): void {
+    if (count === 0) return;
+    const positions = new Float32Array(count * 8);
+    const s = this.scale;
+    for (let i = 0; i < count * 8; i += 2) {
+      positions[i] = ((src[i] ?? 0) - this.originX) * s;
+      positions[i + 1] = ((src[i + 1] ?? 0) - this.originY) * s;
+    }
+    const indices = new Uint32Array(count * 6);
+    for (let q = 0; q < count; q++) {
+      const v = q * 4;
+      indices.set([v, v + 1, v + 2, v, v + 2, v + 3], q * 6);
+    }
+    const geometry = new MeshGeometry({ positions, uvs: new Float32Array(count * 8), indices });
+    const mesh = new Mesh({ geometry, texture: Texture.WHITE });
+    mesh.tint = PALETTE.rubber;
+    mesh.alpha = alpha;
+    this.app.renderer.render({ container: mesh, target: this.rt, clear: false });
+    mesh.destroy();
+    geometry.destroy();
+  }
+
+  destroy(): void {
+    this.rt.destroy(true);
+    this.empty.destroy();
   }
 }
