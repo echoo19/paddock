@@ -678,18 +678,6 @@ export class Paddock {
       );
     }
     const hash = sha256Hex(canonicalJson(entry));
-    if (entry.kind === 'baseline') {
-      const trusted = this.db
-        .prepare('SELECT role FROM trusted_baselines WHERE id = ? AND content_hash = ?')
-        .get(entry.id, hash);
-      if (!trusted) {
-        throw new ToolFailure(
-          'forbidden',
-          `Entry ${entry.id} claims to be a baseline, but it does not match any baseline from the configured ` +
-            `baselines directory. Baselines come only from that directory.`,
-        );
-      }
-    }
     const existing = this.db
       .prepare('SELECT id, content_hash, removed_at FROM entries WHERE id = ?')
       .get(entry.id) as Pick<EntryRow, 'id' | 'content_hash' | 'removed_at'> | undefined;
@@ -702,6 +690,18 @@ export class Paddock {
           : `An entry with id "${entry.id}" already exists with different content. Entries are frozen; a changed ` +
               `design is a new entry with a new id.`,
       );
+    }
+    if (entry.kind === 'baseline') {
+      const trusted = this.db
+        .prepare('SELECT role FROM trusted_baselines WHERE id = ? AND content_hash = ?')
+        .get(entry.id, hash);
+      if (!trusted) {
+        throw new ToolFailure(
+          'forbidden',
+          `Entry ${entry.id} claims to be a baseline, but it does not match any baseline from the configured ` +
+            `baselines directory. Baselines come only from that directory.`,
+        );
+      }
     }
     if (existing && !existing.removed_at) {
       return { entry: this.getEntryFile(entry.id), created: false };

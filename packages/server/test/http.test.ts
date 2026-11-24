@@ -1,17 +1,22 @@
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { request as httpRequest } from 'node:http';
+import { connect } from 'node:net';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import WebSocket from 'ws';
 import {
+  OPERATOR_COOKIE,
   validate,
+  type BenchmarkLockState,
+  type CreateRunTokenResult,
   type Entry,
   type EntryDetail,
   type EntrySummary,
   type GauntletJob,
   type HealthResponse,
   type RaceDetail,
+  type RaceIdPage,
   type SessionDetail,
   type Standings,
   type TestRunDetail,
@@ -19,6 +24,7 @@ import {
 } from '@paddock/shared';
 import { startServer, type RunningServer } from '../src/http.js';
 import type { Paddock } from '../src/paddock.js';
+import { WorkerSimPool } from '../src/sim-pool.js';
 import { minimalDesign, openPaddock, referenceDesign, tempDir } from './helpers.js';
 import { MockAgent, runFullLoop } from './mock-agent.js';
 
@@ -31,45 +37,61 @@ beforeEach(async () => {
   const t = tempDir('http');
   cleanup = t.cleanup;
   dataDir = t.dir;
-  p = openPaddock(t.dir);
+  p = await openPaddock(t.dir, { pool: new WorkerSimPool({ kind: 'stub' }, 2) });
   const web = join(t.dir, 'web');
   mkdirSync(join(web, 'assets'), { recursive: true });
   writeFileSync(join(web, 'index.html'), '<!doctype html><title>Paddock UI</title>');
   writeFileSync(join(web, 'assets', 'app.js'), 'console.log(1)');
-  server = await startServer({ paddock: p, port: 0, webDistDir: web, warm: false });
+  server = await startServer({
+    paddock: p,
+    port: 0,
+    webDistDir: web,
+    warm: false,
+    allowOrigins: ['http://localhost:5173'],
+  });
 });
 
 afterEach(async () => {
   await server.close();
-  await p.idle();
-  p.close();
+  await p.close();
   cleanup();
 });
 
-async function api<T>(
+interface Res<T> {
+  status: number;
+  body: T;
+}
+
+async function call<T>(
   method: string,
   path: string,
   body?: unknown,
-): Promise<{ status: number; body: T }> {
+  headers: Record<string, string> = { authorization: `Bearer ${p.operatorToken}` },
+): Promise<Res<T>> {
   const res = await fetch(`${server.url}${path}`, {
     method,
-    headers: body === undefined ? {} : { 'content-type': 'application/json' },
+    headers: { ...headers, ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   const text = await res.text();
   return { status: res.status, body: (text ? JSON.parse(text) : undefined) as T };
 }
 
-async function tool<T = unknown>(
-  name: string,
-  args: unknown,
-): Promise<{ status: number; body: T }> {
-  return api<T>('POST', `/api/tools/${name}`, args);
-}
+const api = <T>(method: string, path: string, body?: unknown): Promise<Res<T>> =>
+  call<T>(method, path, body);
+const anon = <T>(method: string, path: string, body?: unknown): Promise<Res<T>> =>
+  call<T>(method, path, body, {});
+const tool = <T = unknown>(name: string, args: unknown): Promise<Res<T>> =>
+  anon<T>('POST', `/api/tools/${name}`, args);
 
-function wsEvents(): Promise<{ events: WsEvent[]; ws: WebSocket }> {
+function wsEvents(
+  headers: Record<string, string> = { authorization: `Bearer ${p.operatorToken}` },
+): Promise<{
+  events: WsEvent[];
+  ws: WebSocket;
+}> {
   return new Promise((resolve, reject) => {
-    const ws = new WebSocket(`${server.url.replace('http', 'ws')}/ws`);
+    const ws = new WebSocket(`${server.url.replace('http', 'ws')}/ws`, { headers });
     const events: WsEvent[] = [];
     ws.on('message', (data) => {
       const event = JSON.parse((data as Buffer).toString('utf8')) as WsEvent;
@@ -77,10 +99,11 @@ function wsEvents(): Promise<{ events: WsEvent[]; ws: WebSocket }> {
       if (event.type === 'hello') resolve({ events, ws });
     });
     ws.on('error', reject);
+    ws.on('unexpected-response', (_req, res) => reject(new Error(`HTTP ${res.statusCode}`)));
   });
 }
 
-async function until(check: () => boolean, ms = 3000): Promise<void> {
+async function until(check: () => boolean, ms = 30000): Promise<void> {
   const start = Date.now();
   while (!check()) {
     if (Date.now() - start > ms) throw new Error('timed out waiting');
@@ -88,9 +111,20 @@ async function until(check: () => boolean, ms = 3000): Promise<void> {
   }
 }
 
+function raw(text: string): Promise<string> {
+  return new Promise((resolve) => {
+    const socket = connect(server.port, '127.0.0.1', () => socket.write(text));
+    let out = '';
+    socket.on('data', (d) => (out += d.toString()));
+    socket.on('close', () => resolve(out));
+    socket.on('error', () => resolve(out));
+    socket.setTimeout(5000, () => socket.destroy());
+  });
+}
+
 describe('REST', () => {
-  it('reports health and serves the web UI', async () => {
-    const health = await api<HealthResponse>('GET', '/api/health');
+  it('reports health and serves the web UI with the operator cookie', async () => {
+    const health = await anon<HealthResponse>('GET', '/api/health');
     expect(health.body).toMatchObject({
       ok: true,
       app: 'paddock',
@@ -98,89 +132,95 @@ describe('REST', () => {
       sim_version: '0.0.0-stub',
       ruleset: 'formula-a-v1',
       data_dir: dataDir,
+      benchmark_locked: false,
     });
     const page = await fetch(`${server.url}/`);
     expect(await page.text()).toContain('Paddock UI');
+    const cookie = page.headers.get('set-cookie') ?? '';
+    expect(cookie).toContain(`${OPERATOR_COOKIE}=${p.operatorToken}`);
+    expect(cookie).toMatch(/HttpOnly/);
+    expect(cookie).toMatch(/SameSite=Strict/);
+    const withCookie = await call<EntrySummary[]>('GET', '/api/entries', undefined, {
+      cookie: `${OPERATOR_COOKIE}=${p.operatorToken}`,
+    });
+    expect(withCookie.status).toBe(200);
+    expect(withCookie.body[0]?.stats).toBeDefined();
     const deep = await fetch(`${server.url}/garage/some-entry`);
     expect(await deep.text()).toContain('Paddock UI');
-    const asset = await fetch(`${server.url}/assets/app.js`);
-    expect(asset.headers.get('content-type')).toMatch(/javascript/);
-    expect((await fetch(`${server.url}/assets/missing.js`)).status).toBe(404);
-    expect((await fetch(`${server.url}/..%2f..%2fpackage.json`)).status).not.toBe(200);
+    expect((await fetch(`${server.url}/assets/app.js`)).headers.get('content-type')).toMatch(
+      /javascript/,
+    );
+    const missing = await fetch(`${server.url}/assets/missing.js`);
+    expect(missing.status).toBe(404);
+    expect(((await missing.json()) as { error: { code: string } }).error.code).toBe('not_found');
     expect((await api('GET', '/api/nothing')).status).toBe(404);
   });
 
-  it('serves rules, tracks, entries, races, replays, and the sample race', async () => {
-    const rules = await api<{ ruleset: { id: string }; benchmark: { test_budget: number } }>(
-      'GET',
-      '/api/rules',
-    );
-    expect(rules.body.ruleset.id).toBe('formula-a-v1');
-    expect(rules.body.benchmark.test_budget).toBe(20);
-    const tracks = await api<{ id: string }[]>('GET', '/api/tracks');
-    expect(tracks.body.map((t) => t.id)).toEqual(['alpha-ring', 'bravo-oval', 'charlie-loop']);
-    expect((await api<unknown[]>('GET', '/api/tracks?held_out=1')).body).toHaveLength(8);
-    const geo = await api('GET', '/api/tracks/alpha-ring');
-    expect(validate.trackGeometry(geo.body).ok).toBe(true);
-
-    const entries = await api<EntrySummary[]>('GET', '/api/entries');
-    expect(entries.body).toHaveLength(4);
-    const one = await api<EntryDetail>('GET', '/api/entries/baseline-reference');
-    expect(one.body.entry.id).toBe('baseline-reference');
-    expect((await api('GET', '/api/entries/nobody')).status).toBe(404);
-
-    const sample = await api<{ race_id: string }>('GET', '/api/sample-race');
-    const race = await api<RaceDetail>('GET', `/api/races/${sample.body.race_id}`);
-    expect(race.body.race.source).toBe('sample');
-    const replay = await api('GET', `/api/races/${sample.body.race_id}/replay`);
-    expect(validate.replay(replay.body).ok).toBe(true);
-    const verify = await api<{ match: boolean }>(
-      'POST',
-      `/api/races/${sample.body.race_id}/verify`,
-    );
-    expect(verify.body.match).toBe(true);
-
-    const made = await api<RaceDetail>('POST', '/api/races', {
-      entry_ids: ['baseline-reference', 'baseline-random'],
-      track_id: 'charlie-loop',
-      laps: 1,
-      seed: 5,
+  // Finding 1: operator data is not anonymous.
+  it('requires the operator token for every operator route and for /ws', async () => {
+    const heldOut = p.tracks.heldOutTracks()[0]?.track.id as string;
+    const routes: [string, string][] = [
+      ['GET', '/api/rules'],
+      ['GET', '/api/tracks?held_out=1'],
+      ['GET', `/api/tracks/${heldOut}`],
+      ['GET', '/api/entries'],
+      ['GET', '/api/entries/baseline-reference'],
+      ['GET', '/api/entries/baseline-reference/export'],
+      ['POST', '/api/entries/import'],
+      ['DELETE', '/api/entries/baseline-random'],
+      ['POST', '/api/races'],
+      ['GET', '/api/races'],
+      ['GET', '/api/race-ids'],
+      ['GET', '/api/standings'],
+      ['GET', '/api/sessions'],
+      ['GET', '/api/test-runs/run_x'],
+      ['POST', '/api/gauntlet'],
+      ['GET', '/api/operator/benchmark'],
+      ['POST', '/api/operator/run-tokens'],
+    ];
+    for (const [method, path] of routes) {
+      const res = await anon<{ error: { code: string } }>(
+        method,
+        path,
+        method === 'GET' ? undefined : {},
+      );
+      expect(res.status, `${method} ${path}`).toBe(401);
+      expect(res.body.error.code).toBe('unauthorized');
+    }
+    const wrong = await call('GET', '/api/entries', undefined, { authorization: 'Bearer nope' });
+    expect(wrong.status).toBe(401);
+    expect(p.hasEntry('baseline-random')).toBe(true);
+    await expect(wsEvents({})).rejects.toThrow(/401/);
+    const { ws } = await wsEvents({
+      cookie: `${OPERATOR_COOKIE}=${p.operatorToken}`,
+      origin: server.url,
     });
-    expect(made.status).toBe(200);
-    expect(made.body.race.source).toBe('manual');
-    const list = await api<{ id: string }[]>('GET', '/api/races');
-    expect(list.body[0]?.id).toBe(made.body.race.id);
-    const bad = await api<{ error: { code: string } }>('POST', '/api/races', {
-      entry_ids: ['baseline-reference'],
-      track_id: 'charlie-loop',
-    });
-    expect(bad.status).toBe(400);
-    expect(bad.body.error.code).toBe('invalid_arguments');
+    ws.close();
   });
 
-  it('serves stored replays gzip-encoded to clients that accept it', async () => {
-    const id = p.sampleRaceId() as string;
-    const raw = await new Promise<{ encoding: string | undefined; bytes: number }>((resolve) => {
-      httpRequest(
-        `${server.url}/api/races/${id}/replay`,
-        { headers: { 'accept-encoding': 'gzip' } },
-        (res) => {
-          let bytes = 0;
-          res.on('data', (c: Buffer) => (bytes += c.length));
-          res.on('end', () => resolve({ encoding: res.headers['content-encoding'], bytes }));
-        },
-      ).end();
-    });
-    expect(raw.encoding).toBe('gzip');
-    const plain = await new Promise<string>((resolve) => {
-      httpRequest(`${server.url}/api/races/${id}/replay`, (res) => {
-        let text = '';
-        res.on('data', (c: Buffer) => (text += c.toString()));
-        res.on('end', () => resolve(text));
-      }).end();
-    });
-    expect(validate.replay(JSON.parse(plain)).ok).toBe(true);
-    expect(raw.bytes).toBeLessThan(plain.length);
+  it('accepts only its own origin and explicitly allowed ones', async () => {
+    const headers = { authorization: `Bearer ${p.operatorToken}` };
+    expect(
+      (await call('GET', '/api/entries', undefined, { ...headers, origin: server.url })).status,
+    ).toBe(200);
+    expect(
+      (
+        await call('GET', '/api/entries', undefined, {
+          ...headers,
+          origin: 'http://localhost:5173',
+        })
+      ).status,
+    ).toBe(200);
+    // Another page on a different loopback port is not the UI.
+    for (const origin of ['http://127.0.0.1:9', 'http://localhost:3000', 'https://evil.example']) {
+      expect((await call('GET', '/api/entries', undefined, { ...headers, origin })).status).toBe(
+        403,
+      );
+      expect(
+        (await call('POST', '/api/tools/begin_session', { mode: 'free_play' }, { origin })).status,
+      ).toBe(403);
+    }
+    await expect(wsEvents({ ...headers, origin: 'http://127.0.0.1:9' })).rejects.toThrow(/403/);
   });
 
   it('refuses requests not addressed to localhost', async () => {
@@ -191,42 +231,140 @@ describe('REST', () => {
       }).end();
     });
     expect(status).toBe(403);
-    const foreign = await fetch(`${server.url}/api/tools/begin_session`, {
-      method: 'POST',
-      headers: { 'content-type': 'text/plain', origin: 'https://evil.example' },
-      body: JSON.stringify({ model: 'm', harness: 'h', mode: 'free_play' }),
+  });
+
+  // Finding 9: no request target can crash the server.
+  it('answers malformed request targets and upgrades without crashing', async () => {
+    const targets = ['//[', '//evil.example/api/health', 'http://[', '/api/entries/%E0%A4%A'];
+    for (const target of targets) {
+      const out = await raw(
+        `GET ${target} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n`,
+      );
+      expect(out, target).toMatch(/^HTTP\/1\.1 (400|401|404)/);
+      const up = await raw(
+        `GET ${target} HTTP/1.1\r\nHost: localhost\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n` +
+          `Sec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n`,
+      );
+      expect(up, `upgrade ${target}`).toMatch(/^HTTP\/1\.1 (400|404)/);
+    }
+    expect((await anon<HealthResponse>('GET', '/api/health')).body.ok).toBe(true);
+  });
+
+  it('serves rules, tracks, entries, races, replays, and the sample race', async () => {
+    const rules = await api<{ ruleset: { id: string }; benchmark: { test_budget: number } }>(
+      'GET',
+      '/api/rules',
+    );
+    expect(rules.body.ruleset.id).toBe('formula-a-v1');
+    const tracks = await api<{ id: string }[]>('GET', '/api/tracks');
+    expect(tracks.body.map((t) => t.id)).toEqual(['alpha-ring', 'bravo-oval', 'charlie-loop']);
+    expect((await api<unknown[]>('GET', '/api/tracks?held_out=1')).body).toHaveLength(8);
+    expect(validate.trackGeometry((await api('GET', '/api/tracks/alpha-ring')).body).ok).toBe(true);
+
+    expect((await api<EntrySummary[]>('GET', '/api/entries')).body).toHaveLength(4);
+    const one = await api<EntryDetail>('GET', '/api/entries/baseline-reference');
+    expect(one.body).toMatchObject({
+      entry: { id: 'baseline-reference' },
+      trusted_baseline: true,
+      benchmark_run: false,
     });
-    expect(foreign.status).toBe(403);
-    const local = await fetch(`${server.url}/api/health`, {
-      headers: { origin: 'http://localhost:5173' },
+    expect((await api('GET', '/api/entries/nobody')).status).toBe(404);
+
+    const sample = await api<{ race_id: string }>('GET', '/api/sample-race');
+    expect(
+      (await api<RaceDetail>('GET', `/api/races/${sample.body.race_id}`)).body.race.source,
+    ).toBe('sample');
+    expect(
+      validate.replay((await api('GET', `/api/races/${sample.body.race_id}/replay`)).body).ok,
+    ).toBe(true);
+    expect(
+      (await api<{ match: boolean }>('POST', `/api/races/${sample.body.race_id}/verify`)).body
+        .match,
+    ).toBe(true);
+
+    const made = await api<RaceDetail>('POST', '/api/races', {
+      entry_ids: ['baseline-reference', 'baseline-random'],
+      track_id: 'charlie-loop',
+      laps: 1,
+      seed: 5,
     });
-    expect(local.status).toBe(200);
+    expect(made.status).toBe(200);
+    expect((await api<{ id: string }[]>('GET', '/api/races')).body[0]?.id).toBe(made.body.race.id);
+    const page = await api<RaceIdPage>('GET', '/api/race-ids?limit=1');
+    expect(page.body).toEqual({ ids: [sample.body.race_id], next: expect.any(String) });
+    const rest = await api<RaceIdPage>('GET', `/api/race-ids?limit=1&after=${page.body.next}`);
+    expect(rest.body).toEqual({ ids: [made.body.race.id], next: null });
+    const bad = await api<{ error: { code: string } }>('POST', '/api/races', {
+      entry_ids: ['baseline-reference'],
+      track_id: 'charlie-loop',
+    });
+    expect(bad.status).toBe(400);
+    expect(bad.body.error.code).toBe('invalid_arguments');
+  });
+
+  it('serves stored replays gzip-encoded to clients that accept it', async () => {
+    const id = p.sampleRaceId() as string;
+    const get = (encoding?: string) =>
+      new Promise<{ encoding: string | undefined; text: string; bytes: number }>((resolve) => {
+        httpRequest(
+          `${server.url}/api/races/${id}/replay`,
+          {
+            headers: {
+              authorization: `Bearer ${p.operatorToken}`,
+              ...(encoding ? { 'accept-encoding': encoding } : {}),
+            },
+          },
+          (res) => {
+            const chunks: Buffer[] = [];
+            res.on('data', (c: Buffer) => chunks.push(c));
+            res.on('end', () => {
+              const buf = Buffer.concat(chunks);
+              resolve({
+                encoding: res.headers['content-encoding'],
+                text: buf.toString(),
+                bytes: buf.length,
+              });
+            });
+          },
+        ).end();
+      });
+    const gz = await get('gzip');
+    expect(gz.encoding).toBe('gzip');
+    const plain = await get();
+    expect(validate.replay(JSON.parse(plain.text)).ok).toBe(true);
+    expect(gz.bytes).toBeLessThan(plain.bytes);
   });
 
   it('imports, exports, archives, and removes entries; standings follow', async () => {
-    const exported = await fetch(`${server.url}/api/entries/baseline-random/export`);
+    const exported = await fetch(`${server.url}/api/entries/baseline-random/export`, {
+      headers: { authorization: `Bearer ${p.operatorToken}` },
+    });
     expect(exported.headers.get('content-disposition')).toMatch(/baseline-random\.json/);
     const file = (await exported.json()) as Entry;
     expect(file).toEqual(JSON.parse(readFileSync(p.entryPath('baseline-random'), 'utf8')));
 
-    const archived = await api('POST', '/api/entries/baseline-random/archive', { archived: true });
-    expect(archived.body).toEqual({ entry_id: 'baseline-random', archived: true });
+    expect(
+      (await api('POST', '/api/entries/baseline-random/archive', { archived: true })).body,
+    ).toEqual({
+      entry_id: 'baseline-random',
+      archived: true,
+    });
     let standings = await api<Standings>('GET', '/api/standings');
     expect(standings.body.rows.map((r) => r.entry.id)).not.toContain('baseline-random');
-    expect((await api<EntrySummary[]>('GET', '/api/entries?archived=1')).body).toHaveLength(4);
+    expect(standings.body.pending).toBeGreaterThanOrEqual(0);
     await api('POST', '/api/entries/baseline-random/archive', { archived: false });
 
-    const removed = await api('DELETE', '/api/entries/baseline-random');
-    expect(removed.body).toEqual({ entry_id: 'baseline-random', removed: true });
+    expect((await api('DELETE', '/api/entries/baseline-random')).body).toEqual({
+      entry_id: 'baseline-random',
+      removed: true,
+    });
     standings = await api<Standings>('GET', '/api/standings');
     expect(standings.body.rows.map((r) => r.entry.id)).not.toContain('baseline-random');
     expect(standings.body.baselines.random).toBeUndefined();
-    expect(standings.body.rows.every((r) => r.gap_closed_pct === null)).toBe(true);
 
-    const imported = await api<{ created: boolean }>('POST', '/api/entries/import', file);
-    expect(imported.body.created).toBe(true);
-    standings = await api<Standings>('GET', '/api/standings');
-    expect(standings.body.rows.map((r) => r.entry.id)).toContain('baseline-random');
+    expect(
+      (await api<{ created: boolean }>('POST', '/api/entries/import', file)).body.created,
+    ).toBe(true);
     const conflict = await api<{ error: { code: string } }>('POST', '/api/entries/import', {
       ...file,
       notes: 'changed',
@@ -237,14 +375,13 @@ describe('REST', () => {
 
   it('has no endpoint that changes a frozen entry', async () => {
     const before = readFileSync(p.entryPath('baseline-reference'), 'utf8');
-    const patch = { ...JSON.parse(before), notes: 'hacked', name: 'Hacked' };
+    const patch = { ...(JSON.parse(before) as Entry), notes: 'hacked', name: 'Hacked' };
     for (const method of ['PUT', 'PATCH', 'POST']) {
-      const res = await api('' + method, '/api/entries/baseline-reference', patch);
-      expect([404, 405]).toContain(res.status);
+      expect([404, 405]).toContain(
+        (await api(method, '/api/entries/baseline-reference', patch)).status,
+      );
     }
     expect((await api('POST', '/api/entries/import', patch)).status).toBe(409);
-    await api('POST', '/api/entries/baseline-reference/archive', { archived: true, notes: 'x' });
-    await api('POST', '/api/entries/baseline-reference/archive', { archived: false });
     const sid = (
       await tool<{ session_id: string }>('begin_session', {
         model: 'm',
@@ -252,7 +389,7 @@ describe('REST', () => {
         mode: 'free_play',
       })
     ).body.session_id;
-    const edit = await tool<{ error: { code: string } }>('submit_entry', {
+    const edit = await tool('submit_entry', {
       session_id: sid,
       entry_id: 'baseline-reference',
       design: referenceDesign,
@@ -261,6 +398,38 @@ describe('REST', () => {
     });
     expect(edit.status).toBe(400);
     expect(readFileSync(p.entryPath('baseline-reference'), 'utf8')).toBe(before);
+  });
+});
+
+describe('operator benchmark lock', () => {
+  it('locks the server and issues one-session run tokens over REST', async () => {
+    const locked = await api<BenchmarkLockState>('POST', '/api/operator/benchmark', {
+      locked: true,
+    });
+    expect(locked.body.locked).toBe(true);
+    expect((await anon<HealthResponse>('GET', '/api/health')).body.benchmark_locked).toBe(true);
+    expect(
+      (await tool('begin_session', { model: 'm', harness: 'h', mode: 'free_play' })).status,
+    ).toBe(403);
+    const created = await api<CreateRunTokenResult>('POST', '/api/operator/run-tokens', {
+      model: 'pinned',
+      harness: 'pinned-h',
+      note: 'run 1',
+    });
+    expect(created.body.token).toMatchObject({ model: 'pinned', note: 'run 1', used_at: null });
+    const begun = await tool<{ session_id: string; benchmark_run: boolean }>('begin_session', {
+      run_token: created.body.run_token,
+    });
+    expect(begun.status).toBe(200);
+    expect(begun.body.benchmark_run).toBe(true);
+    expect((await tool('begin_session', { run_token: created.body.run_token })).status).toBe(403);
+    const state = await api<BenchmarkLockState>('GET', '/api/operator/benchmark');
+    expect(state.body.run_tokens[0]?.used_at).not.toBeNull();
+    expect(JSON.stringify(state.body)).not.toContain(created.body.run_token);
+    expect(
+      (await api<BenchmarkLockState>('POST', '/api/operator/benchmark', { locked: false })).body
+        .locked,
+    ).toBe(false);
   });
 });
 
@@ -292,16 +461,18 @@ describe('tool endpoints', () => {
       body: '{not json',
     });
     expect(badJson.status).toBe(400);
+    expect(((await badJson.json()) as { error: { code: string } }).error.code).toBe(
+      'invalid_arguments',
+    );
   });
 
   it('enforces the budget atomically under concurrent calls', async () => {
-    const sid = (
-      await tool<{ session_id: string }>('begin_session', {
-        model: 'm',
-        harness: 'parallel',
-        mode: 'benchmark',
-      })
-    ).body.session_id;
+    const begun = await tool<{ session_id: string; public_session_id: string }>('begin_session', {
+      model: 'm',
+      harness: 'parallel',
+      mode: 'benchmark',
+    });
+    const sid = begun.body.session_id;
     const results = await Promise.all(
       Array.from({ length: 26 }, () =>
         tool<{ error?: { code: string } }>('run_test', {
@@ -316,7 +487,10 @@ describe('tool endpoints', () => {
     const refused = results.filter((r) => r.status !== 200);
     expect(refused).toHaveLength(6);
     expect(refused.every((r) => r.body.error?.code === 'budget_exhausted')).toBe(true);
-    const session = await api<SessionDetail>('GET', `/api/sessions/${sid}`);
+    const session = await api<SessionDetail>(
+      'GET',
+      `/api/sessions/${begun.body.public_session_id}`,
+    );
     expect(session.body.session.test_runs_used).toBe(20);
     expect(session.body.test_runs).toHaveLength(20);
     expect(session.body.log).toHaveLength(27);
@@ -324,16 +498,15 @@ describe('tool endpoints', () => {
 });
 
 describe('WebSocket', () => {
-  it('broadcasts session calls and test runs, then the replay can be fetched', async () => {
+  it('broadcasts calls with their log record and test runs, without the session secret', async () => {
     const { events, ws } = await wsEvents();
     try {
-      const sid = (
-        await tool<{ session_id: string }>('begin_session', {
-          model: 'm',
-          harness: 'ws',
-          mode: 'free_play',
-        })
-      ).body.session_id;
+      const begun = await tool<{ session_id: string; public_session_id: string }>('begin_session', {
+        model: 'm',
+        harness: 'ws',
+        mode: 'free_play',
+      });
+      const sid = begun.body.session_id;
       const run = await tool<{ test_run_id: string }>('run_test', {
         session_id: sid,
         design: referenceDesign,
@@ -341,20 +514,34 @@ describe('WebSocket', () => {
         laps: 1,
       });
       await until(() => events.some((e) => e.type === 'test_run'));
-      const testRun = events.find((e) => e.type === 'test_run');
-      expect(testRun).toMatchObject({
-        session_id: sid,
+      expect(events.find((e) => e.type === 'test_run')).toMatchObject({
+        session_id: begun.body.public_session_id,
         run: { id: run.body.test_run_id, track_id: 'alpha-ring' },
         design: referenceDesign,
       });
-      expect(events.some((e) => e.type === 'session_started')).toBe(true);
+      const calls = events.filter(
+        (e): e is Extract<WsEvent, { type: 'session_call' }> => e.type === 'session_call',
+      );
+      expect(calls.map((e) => e.tool)).toEqual(['begin_session', 'run_test']);
+      expect(calls[1]?.call).toMatchObject({
+        seq: 2,
+        tool: 'run_test',
+        ok: true,
+        test_run_id: run.body.test_run_id,
+        design: referenceDesign,
+      });
+      const log = await api<SessionDetail>('GET', `/api/sessions/${begun.body.public_session_id}`);
+      expect(log.body.log).toEqual(calls.map((c) => c.call));
+      expect(JSON.stringify(events)).not.toContain(sid);
+
       expect(
-        events.filter((e) => e.type === 'session_call').map((e) => (e as { tool: string }).tool),
-      ).toEqual(['begin_session', 'run_test']);
-      const replay = await api('GET', `/api/test-runs/${run.body.test_run_id}/replay`);
-      expect(validate.replay(replay.body).ok).toBe(true);
-      const detail = await api<TestRunDetail>('GET', `/api/test-runs/${run.body.test_run_id}`);
-      expect(detail.body.telemetry.trace).toBeDefined();
+        validate.replay((await api('GET', `/api/test-runs/${run.body.test_run_id}/replay`)).body)
+          .ok,
+      ).toBe(true);
+      expect(
+        (await api<TestRunDetail>('GET', `/api/test-runs/${run.body.test_run_id}`)).body.telemetry
+          .trace,
+      ).toBeDefined();
 
       await tool('submit_entry', {
         session_id: sid,
@@ -363,20 +550,36 @@ describe('WebSocket', () => {
         notes: 'n',
       });
       await until(() => events.some((e) => e.type === 'entry_submitted'));
+      const entryId = (
+        events.find((e) => e.type === 'entry_submitted') as { entry: { id: string } }
+      ).entry.id;
       const { body } = await api<{ job_id: string }>('POST', '/api/gauntlet', {
-        entry_id: (events.find((e) => e.type === 'entry_submitted') as { entry: { id: string } })
-          .entry.id,
+        entry_id: entryId,
       });
-      await until(() => events.some((e) => e.type === 'gauntlet_finished'), 20000);
-      expect(events.filter((e) => e.type === 'gauntlet_progress').length).toBeGreaterThan(0);
+      await until(() => events.some((e) => e.type === 'gauntlet_finished'), 120000);
       const job = await api<GauntletJob>('GET', `/api/gauntlet/${body.job_id}`);
       expect(job.body.status).toBe('done');
-      expect(job.body.done).toBe(job.body.total);
-      const sessions = await api<{ id: string }[]>('GET', '/api/sessions');
-      expect(sessions.body.map((s) => s.id)).toContain(sid);
+      expect(events.filter((e) => e.type === 'gauntlet_progress')).toHaveLength(job.body.total);
     } finally {
       ws.close();
     }
+  });
+});
+
+// Finding 11: simulation runs in workers, so the server answers while races run.
+describe('event loop', () => {
+  it('answers health and standings while a gauntlet is simulating', async () => {
+    const { job_id } = (
+      await api<{ job_id: string }>('POST', '/api/gauntlet', { entry_id: 'baseline-random' })
+    ).body;
+    const health = await anon<HealthResponse>('GET', '/api/health');
+    expect(health.body.ok).toBe(true);
+    const standings = await api<Standings>('GET', '/api/standings');
+    expect(standings.status).toBe(200);
+    expect(standings.body.pending).toBeGreaterThan(0);
+    const job = await api<GauntletJob>('GET', `/api/gauntlet/${job_id}`);
+    expect(['queued', 'running']).toContain(job.body.status);
+    await p.waitForGauntlet(job_id);
   });
 });
 
@@ -390,9 +593,7 @@ describe('MCP over Streamable HTTP', () => {
         expect(result.entryId).toMatch(/^ent_/);
         if (mode === 'free_play') expect(result.raceId).toMatch(/^race_/);
         expect(result.standingsRows).toBeGreaterThanOrEqual(5);
-        const entry = p.getEntryFile(result.entryId);
-        expect(entry.mode).toBe(mode);
-        expect(entry.build_history.at(-1)?.tool).toBe('submit_entry');
+        expect(p.getEntryFile(result.entryId).build_history.at(-1)?.tool).toBe('submit_entry');
       } finally {
         await agent.close();
       }

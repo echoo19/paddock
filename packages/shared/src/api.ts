@@ -624,7 +624,16 @@ export interface ImportEntryResult {
 export type WsEvent =
   | { type: 'hello'; sim_version: string; protocol: string }
   | { type: 'session_started'; session: SessionSummary }
-  | { type: 'session_call'; session_id: string; seq: number; tool: string; ok: boolean }
+  | {
+      type: 'session_call';
+      /** Public session id. */
+      session_id: string;
+      seq: number;
+      tool: string;
+      ok: boolean;
+      /** The logged call, exactly as it appears in the session log and the entry's build_history. */
+      call: BuildHistoryItem;
+    }
   | {
       type: 'test_run';
       session_id: string;

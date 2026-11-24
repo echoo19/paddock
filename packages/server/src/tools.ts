@@ -233,7 +233,14 @@ async function logSessionCall(
   }
   if (!p.isClosed) {
     insertCall(p, sessionId, ctx.item, redactArgs(args, sessionId), outcome);
-    p.events.emit({ type: 'session_call', session_id: sessionId, seq, tool, ok: outcome.ok });
+    p.events.emit({
+      type: 'session_call',
+      session_id: sessionId,
+      seq,
+      tool,
+      ok: outcome.ok,
+      call: { ...ctx.item },
+    });
   }
   return outcome;
 }
@@ -537,6 +544,7 @@ function beginSession(p: Paddock, at: string, args: Record<string, unknown>): To
     seq: 1,
     tool: 'begin_session',
     ok: true,
+    call: { ...item },
   });
   return outcome;
 }
