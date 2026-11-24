@@ -133,14 +133,29 @@ const tooWide = errorOf(
 assert.equal(tooWide.code, 'invalid_design');
 assert.match(tooWide.message, /\/aero\/front_wing_pct/);
 
-// Still owned by later phases.
+// run_time_trial with the placeholder driver: finishes, full telemetry, byte-identical repeats.
+const trialRequest = JSON.stringify({ design: reference, ruleset, track, laps: 2, seed: 3 });
+const trialA = sim.run_time_trial(trialRequest);
+assert.equal(trialA, sim.run_time_trial(trialRequest));
+const trial = valueOf(trialA);
+const telemetry = trial.telemetry;
+assert.equal(telemetry.status, 'finished');
+assert.equal(telemetry.laps_completed, 2);
+assert.equal(telemetry.laps.length, 2);
+assert.equal(telemetry.best_lap_s, Math.min(...telemetry.laps.map((l) => l.time_s)));
+assert.equal(telemetry.theoretical_lap_s, undefined, 'the placeholder driver has no theoretical lap');
+assert.equal(telemetry.trace.speed_kph.length, geometry.centerline.length);
+assert.ok(telemetry.corners.length > 0);
+assert.equal(trial.replay.hash, telemetry.replay_hash);
+assert.ok(trial.replay.events.some((e) => e.type === 'finish'));
+// Pinned in crates/sim-wasm/tests/envelope.rs as well: native and WASM must agree. The hash
+// changes whenever the driver does; update both together.
+assert.equal(telemetry.replay_hash, '3c52d473cb3ab8ba8af9b85b7daf7acdb8bdf4a85ad4769f7813bdf296491f61');
+
+// Still owned by the driver engineer: the placeholder answers not_implemented.
 assert.equal(errorOf(sim.generate_track(1)).code, 'not_implemented');
 assert.equal(
   errorOf(sim.theoretical_lap(JSON.stringify({ design: reference, ruleset, track }))).code,
-  'not_implemented',
-);
-assert.equal(
-  errorOf(sim.run_time_trial(JSON.stringify({ design: reference, ruleset, track, laps: 1, seed: 1 }))).code,
   'not_implemented',
 );
 

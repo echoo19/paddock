@@ -7,7 +7,9 @@
 //!   equation.
 //! - [`track`]: track geometry and projection onto the centerline.
 //! - [`validate`]: `validate_design` and the ruleset sanity checks.
-//! - [`replay`], [`scripted`]: replay recording and the scripted run.
+//! - [`replay`], [`scripted`], [`time_trial`]: replay recording, the scripted run, and the
+//!   time-trial runner with its telemetry.
+//! - [`driver`]: the standard driver's interface (owned by the driver engineer).
 //!
 //! The crate is deterministic and builds for `wasm32-unknown-unknown`: no system time, no
 //! threads, no OS randomness, no hash-map iteration in output, and every transcendental
@@ -32,6 +34,7 @@ pub mod math;
 pub mod replay;
 pub mod rng;
 pub mod scripted;
+pub mod time_trial;
 pub mod track;
 pub mod types;
 pub mod validate;

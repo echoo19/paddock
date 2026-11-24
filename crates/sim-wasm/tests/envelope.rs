@@ -232,18 +232,22 @@ fn theoretical_lap_envelopes() {
 
 #[test]
 fn run_time_trial_envelopes() {
-    assert_code(
-        &run_time_trial_json(&time_trial_request().to_string()),
-        "not_implemented",
-    );
+    // The placeholder driver finishes the example ring.
+    let out = ok_value(&run_time_trial_json(&time_trial_request().to_string()));
+    assert_eq!(out["telemetry"]["status"], json!("finished"));
+    assert_eq!(out["telemetry"]["laps_completed"], json!(3));
+    assert_eq!(out["replay"]["hash"], out["telemetry"]["replay_hash"]);
+    assert_eq!(out["replay"]["cars"][0]["name"], json!("Reference"));
 
     let mut request = time_trial_request();
     request["record_replay"] = json!(false);
     request["car_id"] = json!("x");
     request["name"] = json!("X");
-    assert_code(
-        &run_time_trial_json(&request.to_string()),
-        "not_implemented",
+    let quiet = ok_value(&run_time_trial_json(&request.to_string()));
+    assert!(quiet.get("replay").is_none());
+    assert_ne!(
+        quiet["telemetry"]["replay_hash"],
+        out["telemetry"]["replay_hash"]
     );
 
     let mut request = time_trial_request();
@@ -373,6 +377,19 @@ fn native_hash_matches_the_wasm_smoke_test() {
     assert_eq!(
         out["replay_hash"],
         json!("6dccc5f674977d413d03dbaf1e04aa3eb3bebe8ef30b7e999c09ccc84c2c514c")
+    );
+}
+
+/// The time trial `smoke.mjs` runs through the WASM build with the placeholder driver.
+/// Native and WASM must agree; the hash changes whenever the driver does.
+#[test]
+fn native_time_trial_hash_matches_the_wasm_smoke_test() {
+    let request =
+        json!({ "design": design(), "ruleset": rules(), "track": track(), "laps": 2, "seed": 3 });
+    let out = ok_value(&run_time_trial_json(&request.to_string()));
+    assert_eq!(
+        out["telemetry"]["replay_hash"],
+        json!("3c52d473cb3ab8ba8af9b85b7daf7acdb8bdf4a85ad4769f7813bdf296491f61")
     );
 }
 

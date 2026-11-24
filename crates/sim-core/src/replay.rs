@@ -5,7 +5,7 @@ use serde::Serialize;
 
 use crate::car::CarSpec;
 use crate::math::{atan2, cos, hypot, round_i32, sin, wrap_angle};
-use crate::track::TrackModel;
+use crate::track::{Projection, TrackModel};
 use crate::vehicle::{CarState, Controls, StepOutput};
 use crate::{
     REPLAY_CHANNEL_COUNT, ReplayEvent, ReplayEventType, SimError, hash::sha256_hex, replay_flags,
@@ -67,6 +67,10 @@ pub const TIMING_SNAP_M: f64 = 0.5;
 /// Lower bound on `1 - kappa * offset` in the progress-per-path limit, so the inside of a
 /// hairpin can earn at most four times the path driven.
 const TIMING_RATIO_FLOOR: f64 = 0.25;
+/// Relative slack on the progress-per-path limit. It absorbs the sampled centerline's tiny
+/// systematic excess (chords are shorter than arcs), so a car trailing its own position after
+/// a cut does not drift further behind; it recovers a cut at no more than 1 m per km driven.
+pub const TIMING_RATIO_SLACK: f64 = 1e-3;
 
 /// Tracks one car along the track: timing progress (which only credits track the car
 /// drove, PHYSICS.md section 10), line and sector crossings with times interpolated inside the
@@ -147,17 +151,35 @@ impl CarRecorder {
         self.best_lap_s
     }
 
-    /// Which wheels of `car` are on the track surface, judged from the CG's projection (near
-    /// the last one) and each wheel's offset across the track's local normal.
-    pub fn wheels_on_track(&self, track: &TrackModel, spec: &CarSpec, car: &CarState) -> [bool; 4] {
+    /// The CG's projection onto the centerline (searched near the last one) and which wheels
+    /// are on the track surface: a wheel is on it when the CG's signed offset plus the
+    /// wheel's displacement along the track normal at that projection is at most half the
+    /// track width.
+    pub fn track_view(
+        &self,
+        track: &TrackModel,
+        spec: &CarSpec,
+        car: &CarState,
+    ) -> (Projection, [bool; 4]) {
         let proj = track.project_near(car.x, car.y, self.s_m);
         let center = track.point_at(proj.s_m);
         let (nx, ny) = (-sin(center.heading), cos(center.heading));
         let half = track.width_m() / 2.0;
-        car.wheel_world_positions(spec).map(|(wx, wy)| {
+        let on = car.wheel_world_positions(spec).map(|(wx, wy)| {
             let offset = proj.offset_m + (wx - car.x) * nx + (wy - car.y) * ny;
             offset.abs() <= half
-        })
+        });
+        (proj, on)
+    }
+
+    /// Which wheels of `car` are on the track surface (see [`CarRecorder::track_view`]).
+    pub fn wheels_on_track(&self, track: &TrackModel, spec: &CarSpec, car: &CarState) -> [bool; 4] {
+        self.track_view(track, spec, car).1
+    }
+
+    /// ORs `flags` into the next frame (for the finished and retired bits).
+    pub fn add_flags(&mut self, flags: i32) {
+        self.flags |= flags;
     }
 
     /// Updates timing after a step that ran from `t0` to `t1`, emitting sector, lap,
@@ -204,7 +226,7 @@ impl CarRecorder {
             let kappa = track.point_at(proj.s_m).curvature;
             let offset = proj.offset_m.clamp(-limit, limit);
             let ratio = 1.0 / (1.0 - kappa * offset).max(TIMING_RATIO_FLOOR);
-            let earned = path * ratio;
+            let earned = path * ratio * (1.0 + TIMING_RATIO_SLACK);
             let gap = self.position_m - p0;
             if gap > 0.0 {
                 let advance = if gap <= earned + self.bank_m + TIMING_SNAP_M {
