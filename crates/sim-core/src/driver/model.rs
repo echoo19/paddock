@@ -21,9 +21,10 @@
 use crate::CarSpec;
 use crate::math::{asin, tan};
 
-/// Lateral force per axle that the model asks of the tires, as a fraction of what they can
-/// give: the tires sit at their peak slip angle when this is 1.
+/// Fixed-point passes on the steer angle in [`CarModel::can_hold`].
 const STEER_ITERATIONS: usize = 3;
+/// Share of the rear axle's grip the plan may use (the rest is the yaw stability reserve).
+pub(crate) const REAR_STABILITY: f64 = 0.95;
 /// Bisection steps for the longitudinal force an axle can add.
 const AXLE_BISECTION: usize = 24;
 /// Fixed-point passes between the longitudinal force and the load transfer it causes.
@@ -81,13 +82,7 @@ pub(crate) struct CarModel {
 
 /// The four wheel loads (FL, FR, RL, RR) of PHYSICS.md section 4 for settled contact forces
 /// `fx` (body x) and `fy` (body y, positive to the right), with downforce `down_f`, `down_r`.
-pub(crate) fn wheel_loads(
-    m: &CarModel,
-    down_f: f64,
-    down_r: f64,
-    fx: f64,
-    fy: f64,
-) -> [f64; 4] {
+pub(crate) fn wheel_loads(m: &CarModel, down_f: f64, down_r: f64, fx: f64, fy: f64) -> [f64; 4] {
     let front0 = m.m * m.g * m.wd + down_f;
     let rear0 = m.m * m.g * (1.0 - m.wd) + down_r;
     let shift = crate::math::clamp(fx * m.h / m.wb, -rear0, front0);
@@ -179,6 +174,19 @@ impl CarModel {
         grip * self.spec.tire_mu_at(load, 0.0) * load
     }
 
+    /// Planning capacities of the four wheels at `loads`: the rear axle keeps
+    /// [`REAR_STABILITY`] of its grip in reserve, because a car whose rear is at its limit is
+    /// unstable in yaw and cannot be held there.
+    fn capacities(&self, loads: [f64; 4], grip: f64) -> [f64; 4] {
+        let [fl, fr, rl, rr] = loads;
+        [
+            self.capacity(fl, grip),
+            self.capacity(fr, grip),
+            REAR_STABILITY * self.capacity(rl, grip),
+            REAR_STABILITY * self.capacity(rr, grip),
+        ]
+    }
+
     /// Slip angle at which the tire gives `fraction` (0..1) of its available lateral force:
     /// the inverse of `sin(C atan(B alpha))` on its rising side.
     pub fn slip_for(&self, fraction: f64) -> f64 {
@@ -251,7 +259,7 @@ impl CarModel {
         };
         for _ in 0..LOAD_ITERATIONS.max(STEER_ITERATIONS) {
             let loads = self.loads(v, fx, a_lat);
-            let [cfl, cfr, crl, crr] = loads.map(|z| self.capacity(z, grip));
+            let [cfl, cfr, crl, crr] = self.capacities(loads, grip);
             let (sin_d, cos_d) = (crate::math::sin(delta), crate::math::cos(delta).max(0.2));
             let tan_d = sin_d / cos_d;
             // Lateral force the front tires must give in their own frame for a per-wheel
@@ -333,7 +341,7 @@ impl CarModel {
         let sf = self.drive_front;
         let drag = self.drag(v);
         let loads = self.loads(v, drag, a_lat);
-        let [cfl, cfr, crl, crr] = loads.map(|z| self.capacity(z, grip));
+        let [cfl, cfr, crl, crr] = self.capacities(loads, grip);
         // Lateral room with no longitudinal force first: the steer estimate needs it.
         let room_f0 = axle_lateral_room(cfl, cfr, 0.0);
         let room_r0 = axle_lateral_room(crl, crr, 0.0);

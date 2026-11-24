@@ -9,7 +9,7 @@
 use super::line::Line;
 use super::model::{CarModel, axle_long_room};
 use super::{DriverInput, Plan};
-use crate::math::{atan2, clamp, cos, hypot, sin, wrap_angle};
+use crate::math::{atan2, clamp, cos, hypot, sin, tan, wrap_angle};
 use crate::replay::GateSide;
 use crate::vehicle::Controls;
 
@@ -49,8 +49,10 @@ const REJOIN_HEADING_RAD: f64 = 0.3;
 const REJOIN_AHEAD_M: f64 = 18.0;
 /// After going around a gate, drive back toward the centerline this far behind it, m, and
 /// turn round once more than [`BACKTRACK_TURN_M`] behind it (a U-turn takes about 15 m).
-const BACKTRACK_M: f64 = 45.0;
-const BACKTRACK_TURN_M: f64 = 28.0;
+const BACKTRACK_M: f64 = 32.0;
+const BACKTRACK_TURN_M: f64 = 20.0;
+/// While backtracking, aim at most this far back along the track from the car, m.
+const BACKTRACK_STEP_M: f64 = 25.0;
 /// Recovering within this distance of the next gate, aim this far beyond its middle, m.
 const GATE_AIM_M: f64 = 40.0;
 const GATE_BEYOND_M: f64 = 8.0;
@@ -59,8 +61,18 @@ const PURSUIT_MAX_M: f64 = 10.0;
 /// Recovery speeds, m/s.
 const RECOVER_FAST_MS: f64 = 11.0;
 const RECOVER_SLOW_MS: f64 = 4.0;
+/// Share of the car's grip a recovery turn at full lock may use.
+const TURN_GRIP: f64 = 0.7;
+/// Recovery speed when pointing at a target more than [`CRUISE_DISTANCE_M`] away (within
+/// [`CRUISE_BEARING_RAD`]), m/s.
+const RECOVER_CRUISE_MS: f64 = 18.0;
+const CRUISE_DISTANCE_M: f64 = 25.0;
+const CRUISE_BEARING_RAD: f64 = 0.3;
+/// Slowing down for a recovery turn, the brake may use grip up to the lateral load this share
+/// of the car's limit leaves free.
+const BRAKE_FIRST_SHARE: f64 = 0.5;
 /// Throttle limit during recovery, and the share of grip it may use.
-const RECOVER_THROTTLE: f64 = 0.5;
+const RECOVER_THROTTLE: f64 = 0.8;
 const RECOVER_LONG_USE: f64 = 0.7;
 /// A car slower than this for [`STUCK_S`] after the start counts as stuck, m/s.
 const STUCK_MS: f64 = 1.0;
@@ -176,8 +188,16 @@ fn steer_for(model: &CarModel, caps: [f64; 4], v: f64, kappa: f64) -> f64 {
     let y_front = (model.m * a_lat * model.b / model.wb).abs();
     let y_rear = (model.m * a_lat * model.a / model.wb).abs();
     let [fl, fr, rl, rr] = caps;
-    let u_f = if fl + fr > 0.0 { y_front / (fl + fr) } else { 1.0 };
-    let u_r = if rl + rr > 0.0 { y_rear / (rl + rr) } else { 1.0 };
+    let u_f = if fl + fr > 0.0 {
+        y_front / (fl + fr)
+    } else {
+        1.0
+    };
+    let u_r = if rl + rr > 0.0 {
+        y_rear / (rl + rr)
+    } else {
+        1.0
+    };
     let per_u = 1.0 / (model.curve_b * model.curve_c);
     let slip = (u_f.min(1.0) - u_r.min(1.0)) * per_u;
     model.wb * kappa + slip * kappa.signum()
@@ -378,7 +398,12 @@ pub(crate) fn control(plan: &Plan, state: &mut State, input: &DriverInput<'_>) -
             seek(plan, state, input, caps, target, v)
         }
         Mode::Backtrack => {
-            let p = input.track.point_at(gate.s_m - BACKTRACK_M);
+            // Back along the centerline from where the car is (so it regains the track
+            // surface, with full grip and no surface drag, before driving back on it), down
+            // to BACKTRACK_M before the gate.
+            let past = (-gate_ahead).max(0.0);
+            let back = (past + BACKTRACK_M).min(BACKTRACK_STEP_M);
+            let p = input.track.point_at(pos.s_m - back);
             let _ = ds;
             seek(plan, state, input, caps, (p.x, p.y), v)
         }
@@ -412,9 +437,9 @@ fn race(
     // Lateral loop: second-order convergence onto the line over the preview distance.
     let preview = (v * PREVIEW_S).max(PREVIEW_MIN_M);
     let lead = (v * CURVATURE_LEAD_S).max(ds);
-    let kappa_ref = 0.5 * (sample_at(&line.curvature, ds, s) + sample_at(&line.curvature, ds, s + lead));
-    let kappa_want =
-        kappa_ref - lateral / (preview * preview) - 2.0 * ZETA * course_err / preview;
+    let kappa_ref =
+        0.5 * (sample_at(&line.curvature, ds, s) + sample_at(&line.curvature, ds, s + lead));
+    let kappa_want = kappa_ref - lateral / (preview * preview) - 2.0 * ZETA * course_err / preview;
     // No more lateral acceleration than the car can hold at this speed: beyond it, more
     // steering only slides the tires, and the yaw reference would fight the countersteer a
     // sliding car needs. The speed loop deals with being too fast for the line.
@@ -435,7 +460,12 @@ fn race(
     let wear = input.car.mean_wear();
     let grip_now = 1.0 - input.spec.tire_grip_loss_at_full_wear * wear;
     let mut scale = grip_now.max(0.5).sqrt();
-    let wheels_off = input.position.wheels_on_track.iter().filter(|on| !**on).count();
+    let wheels_off = input
+        .position
+        .wheels_on_track
+        .iter()
+        .filter(|on| !**on)
+        .count();
     if wheels_off > 0 {
         scale *= 0.9;
     }
@@ -454,7 +484,10 @@ fn race(
         model,
         caps,
         accel,
-        (a_lat_line.abs().max(input.last.ay_body_ms2.abs()), a_lat_line),
+        (
+            a_lat_line.abs().max(input.last.ay_body_ms2.abs()),
+            a_lat_line,
+        ),
         steer * model.max_steer,
         LONG_USE,
         state,
@@ -480,7 +513,8 @@ fn seek(
     let (dx, dy) = (target.0 - car.x, target.1 - car.y);
     // Pursue a point no further than PURSUIT_MAX_M along the bearing: a distant target with
     // a large bearing error would otherwise be reached by a huge circle off the track.
-    let distance = hypot(dx, dy).clamp(1.0, PURSUIT_MAX_M);
+    let far = hypot(dx, dy);
+    let distance = far.clamp(1.0, PURSUIT_MAX_M);
     let alpha = wrap_angle(atan2(dy, dx) - car.heading);
     // Pure pursuit, full lock for targets behind.
     let delta = if alpha.abs() > 1.2 {
@@ -490,22 +524,48 @@ fn seek(
     };
     let steer = clamp(delta / model.max_steer, -1.0, 1.0);
     let turn = (alpha.abs() / std::f64::consts::PI).min(1.0);
-    let v_target = RECOVER_FAST_MS + (RECOVER_SLOW_MS - RECOVER_FAST_MS) * turn.sqrt();
+    let v_target = if alpha.abs() < CRUISE_BEARING_RAD && far > CRUISE_DISTANCE_M {
+        RECOVER_CRUISE_MS
+    } else {
+        // Sharp turns at the speed this car can hold on its tightest circle (full lock),
+        // with grip to spare, less where the wheels are off the track.
+        let radius = model.wb / tan(model.max_steer).max(1e-3);
+        let off = input.position.wheels_on_track.iter().any(|on| !*on);
+        let surface = if off {
+            input.spec.off_track_grip_scale
+        } else {
+            1.0
+        };
+        let slow = (TURN_GRIP * surface * plan.limits.a_lat(0.0) * radius)
+            .sqrt()
+            .clamp(RECOVER_SLOW_MS, RECOVER_FAST_MS);
+        RECOVER_FAST_MS + (slow - RECOVER_FAST_MS) * turn.sqrt()
+    };
     // Moving against the heading (spun): stop first.
     let (vxb, _) = car.body_velocity();
     let accel = if vxb < -0.5 {
-        -5.0
+        -10.0
     } else {
         2.0 * (v_target - v)
     };
     let kappa = 2.0 * sin(alpha) / distance;
+    let a_lat = v * v * kappa;
+    // Too fast to make the turn: slowing down comes first, so the brake keeps most of the
+    // grip and the turn takes what is left.
+    let a_lat_brake = if v > v_target + 1.0 {
+        a_lat.abs().min(BRAKE_FIRST_SHARE * plan.limits.a_lat(v))
+    } else {
+        a_lat
+    };
     let (throttle, brake) = pedals(
         input,
         model,
         caps,
         accel,
-        (v * v * kappa, v * v * kappa),
-        delta,
+        (a_lat, a_lat_brake),
+        // No front-scrub term: at full lock, or sliding backwards, the steady-state scrub
+        // estimate is meaningless and would cancel the braking a recovery needs.
+        0.0,
         RECOVER_LONG_USE,
         state,
     );

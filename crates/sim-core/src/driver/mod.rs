@@ -22,6 +22,8 @@ pub mod generator;
 mod line;
 mod model;
 mod profile;
+#[cfg(test)]
+mod tests;
 
 use crate::replay::GateSide;
 use crate::track::TrackModel;

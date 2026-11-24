@@ -301,7 +301,10 @@ fn parts_apart(model: &TrackModel) -> bool {
 fn arc_points(points: &mut Vec<P>, f: &Fillet) {
     let a0 = atan2(f.tin.1 - f.center.1, f.tin.0 - f.center.0);
     let arc = f.radius * f.turn;
-    let steps = ((f.turn / ARC_STEP_RAD).ceil().max((arc / ARC_STEP_M).ceil()) as usize).max(2);
+    let steps = ((f.turn / ARC_STEP_RAD)
+        .ceil()
+        .max((arc / ARC_STEP_M).ceil()) as usize)
+        .max(2);
     for j in 0..=steps {
         let a = a0 + f.side * f.turn * j as f64 / steps as f64;
         points.push((
@@ -315,7 +318,13 @@ fn arc_points(points: &mut Vec<P>, f: &Fillet) {
 /// Points strictly between `from` and `to` along a straight, at most [`STRAIGHT_STEP_M`]
 /// apart. On a long straight, a guard point [`GUARD_M`] from each end that meets an arc
 /// (`guards`: at `from`, at `to`), so the spline joins the arc cleanly.
-fn straight_points(points: &mut Vec<P>, from: f64, to: f64, on: &dyn Fn(f64) -> P, guards: (bool, bool)) {
+fn straight_points(
+    points: &mut Vec<P>,
+    from: f64,
+    to: f64,
+    on: &dyn Fn(f64) -> P,
+    guards: (bool, bool),
+) {
     let len = to - from;
     if len <= GUARD_MIN_STRAIGHT_M {
         return;

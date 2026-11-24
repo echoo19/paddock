@@ -150,9 +150,8 @@ impl Limits {
                 .copied()
                 .unwrap_or((0.0, 0.0))
         };
-        let mix = |p: (f64, f64), q: (f64, f64), t: f64| {
-            (p.0 + (q.0 - p.0) * t, p.1 + (q.1 - p.1) * t)
-        };
+        let mix =
+            |p: (f64, f64), q: (f64, f64), t: f64| (p.0 + (q.0 - p.0) * t, p.1 + (q.1 - p.1) * t);
         let lo = mix(at(i, j), at(i, j + 1), w);
         let hi = mix(at(i + 1, j), at(i + 1, j + 1), w);
         mix(lo, hi, u)
@@ -243,7 +242,9 @@ impl Profile {
         let mut i = start;
         for lap in 0..2 {
             for _ in 0..n {
-                if lap == 1 && let Some(slot) = out.get_mut(i) {
+                if lap == 1
+                    && let Some(slot) = out.get_mut(i)
+                {
                     *slot = v;
                 }
                 // The shift policy of PHYSICS.md section 6, as the car would run it.
@@ -299,8 +300,11 @@ impl Profile {
 fn argmin(v: &[f64]) -> usize {
     v.iter()
         .enumerate()
-        .fold((0, f64::INFINITY), |(bi, bv), (i, x)| {
-            if *x < bv { (i, *x) } else { (bi, bv) }
-        })
+        .fold(
+            (0, f64::INFINITY),
+            |(bi, bv), (i, x)| {
+                if *x < bv { (i, *x) } else { (bi, bv) }
+            },
+        )
         .0
 }

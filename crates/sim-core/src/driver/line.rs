@@ -139,20 +139,16 @@ fn menger(ax: f64, ay: f64, bx: f64, by: f64, cx: f64, cy: f64) -> f64 {
 
 /// Projected Gauss-Seidel on the points `idx` (a sub-sampling of the line, closed): minimizes
 /// the sum of squared second differences of the points over their offsets in `[-bound, bound]`.
-fn relax(
-    idx: &[usize],
-    cx: &[f64],
-    cy: &[f64],
-    nx: &[f64],
-    ny: &[f64],
-    e: &mut [f64],
-    bound: f64,
-) {
+fn relax(idx: &[usize], cx: &[f64], cy: &[f64], nx: &[f64], ny: &[f64], e: &mut [f64], bound: f64) {
     let m = idx.len();
     if m < 5 {
         return;
     }
-    let sample = |k: isize| idx.get(k.rem_euclid(m as isize) as usize).copied().unwrap_or(0);
+    let sample = |k: isize| {
+        idx.get(k.rem_euclid(m as isize) as usize)
+            .copied()
+            .unwrap_or(0)
+    };
     for _ in 0..MAX_SWEEPS {
         let mut moved: f64 = 0.0;
         for k in 0..m as isize {
