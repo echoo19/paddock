@@ -2,6 +2,7 @@ import type { SimEngine } from '@paddock/shared';
 import { createStubSim } from '@paddock/shared/stub-sim';
 import { loadWasmSim, resolveSimPkgDir } from '@paddock/shared/wasm-sim';
 import { existsSync } from 'node:fs';
+import type { SimSpec } from './sim-spec.js';
 
 export type SimBackend = 'wasm' | 'stub';
 
@@ -47,6 +48,38 @@ export function resolveSim(
   if (existsSync(pkgDir)) return { sim: loadWasmSim(), backend: 'wasm' };
   return {
     sim: createStubSim(),
+    backend: 'stub',
+    warning:
+      `The WASM simulator is not built (looked in ${pkgDir}), so Paddock is using the stub ` +
+      `simulator. Results carry sim_version 0.0.0-stub. Build it with scripts/build-wasm.sh.`,
+  };
+}
+
+export interface ResolvedSimSpec {
+  spec: SimSpec;
+  backend: SimBackend;
+  warning?: string;
+}
+
+/**
+ * Like resolveSim, but returns a spec that the main thread and each worker can
+ * load. Same rules: an explicit choice is obeyed; otherwise WASM if built, else
+ * the stub with a warning.
+ */
+export function resolveSimSpec(
+  explicit?: SimBackend,
+  env: Record<string, string | undefined> = process.env,
+): ResolvedSimSpec {
+  const fromEnv = env[SIM_BACKEND_ENV];
+  if (explicit) return { spec: { kind: explicit }, backend: explicit };
+  if (fromEnv !== undefined && fromEnv !== '') {
+    const backend = simBackendFromEnv(env);
+    return { spec: { kind: backend }, backend };
+  }
+  const pkgDir = resolveSimPkgDir();
+  if (existsSync(pkgDir)) return { spec: { kind: 'wasm', pkgDir }, backend: 'wasm' };
+  return {
+    spec: { kind: 'stub' },
     backend: 'stub',
     warning:
       `The WASM simulator is not built (looked in ${pkgDir}), so Paddock is using the stub ` +

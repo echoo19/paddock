@@ -1,8 +1,14 @@
 /**
  * The agent tools (SPEC.md, "Agent interface"). One entry point, callTool,
  * shared by MCP (both transports) and POST /api/tools/:tool. It enforces the
- * budget, frozen entries, and visibility, and logs every call.
+ * budget, frozen entries, visibility, and the benchmark lock, and logs every call.
+ *
+ * A session is authorized by its secret (the session_id begin_session returns),
+ * stored only as a hash. Everything shown to others uses the public id. Calls of
+ * one session run one at a time, in arrival order.
  */
+import { gzip } from 'node:zlib';
+import { promisify } from 'node:util';
 import {
   PADDOCK_STANDARD_V1,
   isToolName,
@@ -28,10 +34,10 @@ import {
   type ToolResultMap,
   type ValidationResult,
 } from '@paddock/shared';
-import { transaction } from './db.js';
 import { ToolFailure, toToolError } from './errors.js';
 import type { Paddock } from './paddock.js';
 import {
+  getSessionBySecret,
   getSessionRow,
   getTestRunRow,
   sessionLog,
@@ -40,15 +46,7 @@ import {
   type SessionRow,
 } from './sessions.js';
 import type { LoadedTrack } from './tracks.js';
-import {
-  canonicalJson,
-  hashU32,
-  isRecord,
-  newId,
-  readJsonGz,
-  sha256Hex,
-  writeJsonGz,
-} from './util.js';
+import { hashU32, isRecord, newId, readJsonGz, sha256Hex, writeFileAtomic } from './util.js';
 
 export type ToolOutcome = { ok: true; result: unknown } | { ok: false; error: ToolError };
 
@@ -65,62 +63,90 @@ type Handler = (p: Paddock, ctx: CallContext, args: Record<string, unknown>) => 
 const MAX_IDENTITY_LENGTH = 200;
 const MAX_NOTES_LENGTH = 20000;
 const RESULTS_LIST_LIMIT = 50;
+const gzipAsync = promisify(gzip);
 
 /**
- * Runs one tool call and logs it. Never throws: failures come back as
+ * Runs one tool call and logs it. Never rejects: failures come back as
  * `{ ok: false, error }` with a specific, actionable message.
  */
-export function callTool(p: Paddock, name: string, rawArgs: unknown): ToolOutcome {
+export async function callTool(p: Paddock, name: string, rawArgs: unknown): Promise<ToolOutcome> {
   const at = new Date().toISOString();
   const args = rawArgs === undefined || rawArgs === null ? {} : rawArgs;
-
-  if (!isRecord(args)) {
-    return logOrphan(p, at, name, args, {
-      code: 'invalid_arguments',
-      message: 'Tool arguments must be a JSON object.',
-    });
-  }
-  if (!isToolName(name)) {
-    const error: ToolError = {
-      code: 'unknown_tool',
-      message: `There is no tool "${name}". Tools: ${[...TOOL_HANDLER_NAMES].join(', ')}.`,
-    };
-    const session =
-      typeof args.session_id === 'string' ? getSessionRow(p, args.session_id) : undefined;
-    if (session)
-      return logSessionCall(p, session, at, name, args, () => {
-        throw new ToolFailure(error.code, error.message);
+  try {
+    if (!isRecord(args)) {
+      return logOrphan(p, at, name, args, {
+        code: 'invalid_arguments',
+        message: 'Tool arguments must be a JSON object.',
       });
-    return logOrphan(p, at, name, args, error);
-  }
-  if (name === 'begin_session') return beginSession(p, at, args);
+    }
+    if (name === 'begin_session') return beginSession(p, at, args);
 
-  const sid = args.session_id;
-  if (typeof sid !== 'string' || sid.length === 0) {
-    return logOrphan(p, at, name, args, {
-      code: 'invalid_arguments',
-      message: `${name} needs session_id: the id begin_session returned.`,
-    });
+    const secret = args.session_id;
+    const session =
+      typeof secret === 'string' && secret.length > 0 ? getSessionBySecret(p, secret) : undefined;
+    if (!isToolName(name)) {
+      const error: ToolError = {
+        code: 'unknown_tool',
+        message: `There is no tool "${name}". Tools: ${TOOL_LIST}.`,
+      };
+      if (session) {
+        return await p.serial(session.id, () =>
+          Promise.resolve(
+            logSessionCall(p, session.id, at, name, args, () => {
+              throw new ToolFailure(error.code, error.message);
+            }),
+          ),
+        );
+      }
+      return logOrphan(p, at, name, args, error);
+    }
+    if (typeof secret !== 'string' || secret.length === 0) {
+      return logOrphan(p, at, name, args, {
+        code: 'invalid_arguments',
+        message: `${name} needs session_id: the secret session_id that begin_session returned.`,
+      });
+    }
+    if (!session) {
+      return logOrphan(p, at, name, args, {
+        code: 'unknown_session',
+        message:
+          'No session matches that session_id. Pass the session_id that begin_session returned to you ' +
+          '(not the public id shown in the UI), or call begin_session.',
+      });
+    }
+    const handler = HANDLERS[name as Exclude<ToolName, 'begin_session'>];
+    return await p.serial(session.id, () =>
+      logSessionCall(p, session.id, at, name, args, (ctx) => handler(p, ctx, args)),
+    );
+  } catch (err) {
+    return { ok: false, error: toToolError(err) };
   }
-  const session = getSessionRow(p, sid);
-  if (!session) {
-    return logOrphan(p, at, name, args, {
-      code: 'unknown_session',
-      message: `No session "${sid}". Call begin_session first and pass the session_id it returns.`,
-    });
-  }
-  const handler = HANDLERS[name];
-  return logSessionCall(p, session, at, name, args, (ctx) => handler(p, ctx, args));
 }
 
 /** Typed convenience wrapper for in-process callers (tests, CLI). */
-export function callToolTyped<K extends ToolName>(
+export async function callToolTyped<K extends ToolName>(
   p: Paddock,
   name: K,
   args: unknown,
-): { ok: true; result: ToolResultMap[K] } | { ok: false; error: ToolError } {
-  return callTool(p, name, args) as
+): Promise<{ ok: true; result: ToolResultMap[K] } | { ok: false; error: ToolError }> {
+  return (await callTool(p, name, args)) as
     { ok: true; result: ToolResultMap[K] } | { ok: false; error: ToolError };
+}
+
+/** The arguments as logged: the session secret and run tokens never reach storage. */
+function redactArgs(args: unknown, publicId?: string): string {
+  let copy: unknown = args;
+  if (isRecord(args)) {
+    const out: Record<string, unknown> = { ...args };
+    if ('session_id' in out) out.session_id = publicId ?? '(redacted)';
+    if ('run_token' in out) out.run_token = '(redacted)';
+    copy = out;
+  }
+  try {
+    return JSON.stringify(copy) ?? 'null';
+  } catch {
+    return '"(unserializable)"';
+  }
 }
 
 function logOrphan(
@@ -134,16 +160,8 @@ function logOrphan(
     .prepare(
       'INSERT INTO calls (session_id, seq, at, tool, args_json, ok, error_code, error, item_json) VALUES (NULL, NULL, ?, ?, ?, 0, ?, ?, NULL)',
     )
-    .run(at, tool, safeJson(args), error.code, error.message);
+    .run(at, tool, redactArgs(args), error.code, error.message);
   return { ok: false, error };
-}
-
-function safeJson(value: unknown): string {
-  try {
-    return JSON.stringify(value) ?? 'null';
-  } catch {
-    return '"(unserializable)"';
-  }
 }
 
 function reserveSeq(p: Paddock, sessionId: string, at: string): number {
@@ -155,19 +173,55 @@ function reserveSeq(p: Paddock, sessionId: string, at: string): number {
   return row.seq;
 }
 
-function logSessionCall(
+/**
+ * Closes an active session whose pinned simulator, ruleset, or protocol no
+ * longer matches the server, so a benchmark run never spans two versions.
+ */
+function checkPins(p: Paddock, session: SessionRow): SessionRow {
+  if (session.status === 'expired') return session;
+  const now = {
+    sim_version: p.simVersion,
+    ruleset: p.ruleset.id,
+    protocol: PADDOCK_STANDARD_V1.id,
+  };
+  const changed = (Object.keys(now) as (keyof typeof now)[]).filter((k) => session[k] !== now[k]);
+  if (changed.length === 0 || session.status !== 'active') return session;
+  const reason =
+    `This session began on ${changed.map((k) => `${k} ${session[k]}`).join(', ')}; the server now runs ` +
+    `${changed.map((k) => `${k} ${now[k]}`).join(', ')}. Results are never mixed across versions. ` +
+    `Start a new session with begin_session.`;
+  p.db
+    .prepare(
+      "UPDATE sessions SET status = 'expired', closed_reason = ? WHERE id = ? AND status = 'active'",
+    )
+    .run(reason, session.id);
+  return getSessionRow(p, session.id) as SessionRow;
+}
+
+async function logSessionCall(
   p: Paddock,
-  session: SessionRow,
+  sessionId: string,
   at: string,
   tool: string,
   args: Record<string, unknown>,
   run: (ctx: CallContext) => unknown,
-): ToolOutcome {
-  const seq = reserveSeq(p, session.id, at);
+): Promise<ToolOutcome> {
+  const seq = reserveSeq(p, sessionId, at);
+  const session = checkPins(p, getSessionRow(p, sessionId) as SessionRow);
   const ctx: CallContext = { session, seq, at, item: { seq, at, tool, ok: false } };
   let outcome: ToolOutcome;
   try {
-    const result = run(ctx);
+    if (session.status === 'expired') {
+      throw new ToolFailure('session_closed', session.closed_reason ?? 'This session has expired.');
+    }
+    if (p.benchmarkLocked() && session.run_token_id === null) {
+      throw new ToolFailure(
+        'forbidden',
+        'Paddock is in benchmark lock: only sessions started with an operator run token can call tools. ' +
+          'Ask the operator for a run_token and call begin_session with it.',
+      );
+    }
+    const result = await run(ctx);
     ctx.item.ok = true;
     outcome = { ok: true, result };
   } catch (err) {
@@ -177,8 +231,10 @@ function logSessionCall(
     ctx.item.error = error.message;
     outcome = { ok: false, error };
   }
-  insertCall(p, session.id, ctx.item, args, outcome);
-  p.events.emit({ type: 'session_call', session_id: session.id, seq, tool, ok: outcome.ok });
+  if (!p.isClosed) {
+    insertCall(p, sessionId, ctx.item, redactArgs(args, sessionId), outcome);
+    p.events.emit({ type: 'session_call', session_id: sessionId, seq, tool, ok: outcome.ok });
+  }
   return outcome;
 }
 
@@ -186,7 +242,7 @@ function insertCall(
   p: Paddock,
   sessionId: string,
   item: BuildHistoryItem,
-  args: unknown,
+  argsJson: string,
   outcome: ToolOutcome,
 ): void {
   p.db
@@ -198,7 +254,7 @@ function insertCall(
       item.seq,
       item.at,
       item.tool,
-      safeJson(args),
+      argsJson,
       outcome.ok ? 1 : 0,
       outcome.ok ? null : outcome.error.code,
       outcome.ok ? null : outcome.error.message,
@@ -278,19 +334,25 @@ function checkDesign(p: Paddock, design: unknown): ValidationResult {
   return result;
 }
 
-function heldOutVisible(session: SessionRow): boolean {
-  return session.mode === 'free_play' || session.status === 'submitted';
+/**
+ * Held-out tracks: visible once the session has submitted. Before that, only
+ * free play sees them, and never while the server is in benchmark lock.
+ */
+function heldOutVisible(p: Paddock, session: SessionRow): boolean {
+  if (session.status === 'submitted') return true;
+  return session.mode === 'free_play' && !p.benchmarkLocked();
 }
 
 function visibleTracks(p: Paddock, session: SessionRow): LoadedTrack[] {
-  return heldOutVisible(session)
+  return heldOutVisible(p, session)
     ? [...p.tracks.publicTracks(), ...p.tracks.heldOutTracks()]
     : p.tracks.publicTracks();
 }
 
 function findVisibleTrack(p: Paddock, session: SessionRow, id: string): LoadedTrack {
-  const lt = p.tracks.get(id, { heldOut: heldOutVisible(session) });
-  if (!lt) throw p.unknownTrack(id, heldOutVisible(session));
+  const visible = heldOutVisible(p, session);
+  const lt = p.tracks.get(id, { heldOut: visible });
+  if (!lt) throw p.unknownTrack(id, visible);
   return lt;
 }
 
@@ -304,7 +366,13 @@ function requireGarageAccess(session: SessionRow, tool: string): void {
   }
 }
 
-function requireFreePlay(session: SessionRow, tool: string): void {
+function requireFreePlay(p: Paddock, session: SessionRow, tool: string): void {
+  if (p.benchmarkLocked()) {
+    throw new ToolFailure(
+      'forbidden',
+      `${tool} is not available while Paddock is in benchmark lock.`,
+    );
+  }
   if (session.mode === 'benchmark') {
     throw new ToolFailure(
       'forbidden',
@@ -327,6 +395,7 @@ function sessionRules(mode: SessionMode, budget: number | null): string[] {
     `Every call is logged; the log becomes your entry's build history.`,
     `validate_design is free. run_test drives ${t.min_laps} to ${t.max_laps} laps (default ${t.default_laps}) with the standard driver; the server picks the seed.`,
     `submit_entry freezes one design per session. A frozen entry is never changed.`,
+    `Keep your session_id to yourself: it is the only thing that authorizes this session.`,
   ];
   if (mode === 'benchmark') {
     return [
@@ -343,59 +412,124 @@ function sessionRules(mode: SessionMode, budget: number | null): string[] {
 // Handlers
 // ---------------------------------------------------------------------------
 
+function optionalLabel(args: Record<string, unknown>, key: string): string | undefined {
+  const v = args[key];
+  if (v === undefined) return undefined;
+  if (typeof v !== 'string' || v.trim().length === 0 || v.length > MAX_IDENTITY_LENGTH) {
+    throw new ToolFailure(
+      'invalid_arguments',
+      `begin_session: ${key} must be a non-empty string of at most ${MAX_IDENTITY_LENGTH} characters.`,
+    );
+  }
+  return v.trim();
+}
+
 function beginSession(p: Paddock, at: string, args: Record<string, unknown>): ToolOutcome {
   let result: BeginSessionResult;
+  let publicId: string;
   try {
-    rejectUnknownKeys(args, ['model', 'harness', 'harness_version', 'mode'], 'begin_session');
-    const model = requireString(args, 'model', 'begin_session').trim();
-    const harness = requireString(args, 'harness', 'begin_session').trim();
-    const hv = args.harness_version;
-    if (hv !== undefined && typeof hv !== 'string') {
+    rejectUnknownKeys(
+      args,
+      ['model', 'harness', 'harness_version', 'mode', 'run_token'],
+      'begin_session',
+    );
+    const runToken = args.run_token;
+    if (runToken !== undefined && (typeof runToken !== 'string' || runToken.length === 0)) {
+      throw new ToolFailure('invalid_arguments', 'begin_session: run_token must be a string.');
+    }
+    const locked = p.benchmarkLocked();
+    if (locked && runToken === undefined) {
       throw new ToolFailure(
-        'invalid_arguments',
-        'begin_session: harness_version must be a string.',
+        'forbidden',
+        'Paddock is in benchmark lock: begin_session needs the run_token the operator gave you. Free play is closed.',
       );
     }
-    if (model.length > MAX_IDENTITY_LENGTH || harness.length > MAX_IDENTITY_LENGTH) {
-      throw new ToolFailure(
-        'invalid_arguments',
-        `begin_session: model and harness must be at most ${MAX_IDENTITY_LENGTH} characters.`,
-      );
-    }
-    const mode = args.mode;
-    if (mode !== 'benchmark' && mode !== 'free_play') {
+    let model = optionalLabel(args, 'model');
+    let harness = optionalLabel(args, 'harness');
+    let harnessVersion = optionalLabel(args, 'harness_version');
+    let mode = args.mode;
+    if (runToken !== undefined) {
+      if (mode !== undefined && mode !== 'benchmark') {
+        throw new ToolFailure(
+          'forbidden',
+          'A run token starts a benchmark session; free play is not available with it.',
+        );
+      }
+      mode = 'benchmark';
+    } else if (mode !== 'benchmark' && mode !== 'free_play') {
       throw new ToolFailure(
         'invalid_arguments',
         `begin_session needs mode "benchmark" or "free_play"; got ${describe(mode)}.`,
       );
     }
-    const budget = mode === 'benchmark' ? PADDOCK_STANDARD_V1.test_budget : null;
-    const id = newId('ses');
+    publicId = newId('ses');
+    const secret = newId('pds', 40);
+    let tokenId: string | null = null;
+    if (runToken !== undefined) {
+      const token = p.consumeRunToken(runToken, publicId);
+      if (!token) {
+        throw new ToolFailure(
+          'forbidden',
+          'That run_token is unknown or has already been used. Each token starts one session.',
+        );
+      }
+      tokenId = token.id;
+      model = token.model ?? model;
+      harness = token.harness ?? harness;
+      harnessVersion = token.harness_version ?? harnessVersion;
+    }
+    if (!model || !harness) {
+      throw new ToolFailure(
+        'invalid_arguments',
+        'begin_session needs model and harness as non-empty strings.',
+      );
+    }
+    const sessionMode = mode as SessionMode;
+    const budget = sessionMode === 'benchmark' ? PADDOCK_STANDARD_V1.test_budget : null;
     p.db
       .prepare(
-        `INSERT INTO sessions (id, mode, model, harness, harness_version, created_at, last_call_at, status, test_budget, test_runs_used, next_seq)
-         VALUES (?, ?, ?, ?, ?, ?, ?, 'active', ?, 0, 2)`,
+        `INSERT INTO sessions (id, secret_hash, mode, model, harness, harness_version, created_at, last_call_at, status,
+           test_budget, test_runs_used, next_seq, sim_version, ruleset, protocol, run_token_id)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, 0, 2, ?, ?, ?, ?)`,
       )
-      .run(id, mode, model, harness, hv?.trim() || null, at, at, budget);
+      .run(
+        publicId,
+        sha256Hex(secret),
+        sessionMode,
+        model,
+        harness,
+        harnessVersion ?? null,
+        at,
+        at,
+        budget,
+        p.simVersion,
+        p.ruleset.id,
+        PADDOCK_STANDARD_V1.id,
+        tokenId,
+      );
     result = {
-      session_id: id,
-      mode,
+      session_id: secret,
+      public_session_id: publicId,
+      mode: sessionMode,
+      benchmark_run: tokenId !== null,
       test_budget: budget,
       ruleset: p.ruleset.id,
       protocol: PADDOCK_STANDARD_V1.id,
       sim_version: p.simVersion,
       message:
-        mode === 'benchmark'
-          ? `Benchmark session started with ${budget} test runs. Next: get_rules, list_tracks, then validate_design and run_test. Finish with submit_entry.`
-          : 'Free play session started: unlimited test runs, and races are allowed. Next: get_rules and list_tracks.',
+        sessionMode === 'benchmark'
+          ? `Benchmark session started with ${budget} test runs. Pass session_id to every tool and keep it private. ` +
+            `Next: get_rules, list_tracks, then validate_design and run_test. Finish with submit_entry.`
+          : 'Free play session started: unlimited test runs, and races are allowed. Pass session_id to every tool ' +
+            'and keep it private. Next: get_rules and list_tracks.',
     };
   } catch (err) {
     return logOrphan(p, at, 'begin_session', args, toToolError(err));
   }
-  const session = getSessionRow(p, result.session_id) as SessionRow;
+  const session = getSessionRow(p, publicId) as SessionRow;
   const item: BuildHistoryItem = { seq: 1, at, tool: 'begin_session', ok: true };
   const outcome: ToolOutcome = { ok: true, result };
-  insertCall(p, session.id, item, args, outcome);
+  insertCall(p, session.id, item, redactArgs(args, session.id), outcome);
   p.events.emit({ type: 'session_started', session: sessionSummary(p, session) });
   p.events.emit({
     type: 'session_call',
@@ -481,7 +615,7 @@ function closedMessage(session: SessionRow): string {
   return `This session already submitted entry ${session.entry_id ?? '(unknown)'}; testing and submitting are closed. One entry per session.`;
 }
 
-const runTest: Handler = (p, ctx, args): RunTestResult => {
+const runTest: Handler = async (p, ctx, args): Promise<RunTestResult> => {
   const session = ctx.session;
   rejectUnknownKeys(args, ['session_id', 'design', 'track_id', 'laps'], 'run_test');
   const design = requireDesign(args, 'run_test');
@@ -504,7 +638,7 @@ const runTest: Handler = (p, ctx, args): RunTestResult => {
     .run(session.id);
   if (Number(reserved.changes) !== 1) {
     const now = getSessionRow(p, session.id) as SessionRow;
-    if (now.status === 'submitted') throw new ToolFailure('session_closed', closedMessage(now));
+    if (now.status !== 'active') throw new ToolFailure('session_closed', closedMessage(now));
     throw new ToolFailure(
       'budget_exhausted',
       `The test budget is used up: ${now.test_runs_used} of ${now.test_budget} runs. ` +
@@ -515,30 +649,25 @@ const runTest: Handler = (p, ctx, args): RunTestResult => {
 
   const seed = hashU32(`paddock-test-seed-1:${session.id}:${ctx.seq}`);
   ctx.item.seed = seed;
+  const runId = newId('run');
   let telemetry: Telemetry;
-  let replay;
   try {
-    const out = p.sim.runTimeTrial({
-      design: design as Design,
-      ruleset: p.ruleset,
-      track: lt.track,
-      laps,
-      seed,
-      record_replay: true,
-    });
+    const out = await p.pool.runTimeTrial(
+      { design: design as Design, ruleset: p.ruleset, track: lt.track, laps, seed },
+      { replayPath: p.testRunReplayPath(runId) },
+    );
     telemetry = out.telemetry;
-    replay = out.replay;
   } catch (err) {
     // Nothing was simulated, so the reservation is returned.
-    p.db
-      .prepare('UPDATE sessions SET test_runs_used = test_runs_used - 1 WHERE id = ?')
-      .run(session.id);
+    if (!p.isClosed) {
+      p.db
+        .prepare('UPDATE sessions SET test_runs_used = test_runs_used - 1 WHERE id = ?')
+        .run(session.id);
+    }
     throw err;
   }
-  telemetry = p.addReference(telemetry, lt, laps);
-  const runId = newId('run');
-  writeJsonGz(p.telemetryPath(runId), telemetry);
-  if (replay) writeJsonGz(p.testRunReplayPath(runId), replay);
+  telemetry = await p.addReference(telemetry, lt, laps);
+  writeFileAtomic(p.telemetryPath(runId), await gzipAsync(JSON.stringify(telemetry)));
   const lapTimes = telemetry.laps.map((l) => l.time_s);
   p.db
     .prepare(
@@ -641,6 +770,8 @@ const submitEntry: Handler = (p, ctx, args): SubmitEntryResult => {
   }
   checkDesign(p, design);
 
+  // Calls of this session are serialized, so every earlier call (including any
+  // charged test run) is already in the log when the history is frozen.
   const entryId = newId('ent');
   ctx.item.ok = true;
   const history = [...sessionLog(p, session.id), { ...ctx.item }];
@@ -665,18 +796,21 @@ const submitEntry: Handler = (p, ctx, args): SubmitEntryResult => {
     ...(session.test_budget !== null ? { test_budget: session.test_budget } : {}),
     build_history: history,
   };
-  transaction(p.db, () => {
-    const closed = p.db
-      .prepare(
-        "UPDATE sessions SET status = 'submitted', entry_id = ? WHERE id = ? AND status = 'active'",
-      )
-      .run(entryId, session.id);
-    if (Number(closed.changes) !== 1)
-      throw new ToolFailure('session_closed', closedMessage(current));
-    p.writeEntry(entry, sha256Hex(canonicalJson(entry)));
+  p.createEntry(entry, {
+    benchmarkRun: session.run_token_id !== null,
+    inTransaction: () => {
+      const closed = p.db
+        .prepare(
+          "UPDATE sessions SET status = 'submitted', entry_id = ? WHERE id = ? AND status = 'active'",
+        )
+        .run(entryId, session.id);
+      if (Number(closed.changes) !== 1)
+        throw new ToolFailure('session_closed', closedMessage(current));
+    },
   });
-  p.events.emit({ type: 'entry_submitted', entry: p.summarize(entry, false) });
+  p.events.emit({ type: 'entry_submitted', entry: p.summarize(entry) });
   p.events.emit({ type: 'standings_changed' });
+  p.queueMissingTimeTrials();
   return {
     entry,
     message:
@@ -706,14 +840,14 @@ const startRace: Handler = (p, ctx, args) => {
     ['session_id', 'entry_ids', 'track_id', 'laps', 'seed', 'contact'],
     'start_race',
   );
-  requireFreePlay(ctx.session, 'start_race');
+  requireFreePlay(p, ctx.session, 'start_race');
   if (typeof args.track_id === 'string') ctx.item.track_id = args.track_id;
-  return p.startRace(args, { source: 'agent', heldOutVisible: heldOutVisible(ctx.session) });
+  return p.startRace(args, { source: 'agent', heldOutVisible: heldOutVisible(p, ctx.session) });
 };
 
 const getResults: Handler = (p, ctx, args) => {
   rejectUnknownKeys(args, ['session_id', 'race_id'], 'get_results');
-  requireFreePlay(ctx.session, 'get_results');
+  requireFreePlay(p, ctx.session, 'get_results');
   if (args.race_id === undefined) return { races: p.listRaces(RESULTS_LIST_LIMIT) };
   const id = requireString(args, 'race_id', 'get_results');
   return p.getRace(id);
@@ -740,4 +874,4 @@ const HANDLERS: Record<Exclude<ToolName, 'begin_session'>, Handler> = {
   get_standings: getStandings,
 };
 
-const TOOL_HANDLER_NAMES = ['begin_session', ...Object.keys(HANDLERS)];
+const TOOL_LIST = ['begin_session', ...Object.keys(HANDLERS)].join(', ');

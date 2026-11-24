@@ -3,8 +3,18 @@
  * tools, garage storage, races, gauntlet, ratings, standings, and the HTTP,
  * WebSocket, and MCP front ends.
  */
-export { simBackendFromEnv, createSim, resolveSim, SIM_BACKEND_ENV } from './sim.js';
-export type { SimBackend, ResolvedSim } from './sim.js';
+export {
+  simBackendFromEnv,
+  createSim,
+  resolveSim,
+  resolveSimSpec,
+  SIM_BACKEND_ENV,
+} from './sim.js';
+export type { SimBackend, ResolvedSim, ResolvedSimSpec } from './sim.js';
+export { loadEngine } from './sim-spec.js';
+export type { SimSpec } from './sim-spec.js';
+export { InlineSimPool, WorkerSimPool, defaultPoolSize } from './sim-pool.js';
+export type { SimPool } from './sim-pool.js';
 export { resolvePaths, repoRoot, DEFAULT_PORT, DEFAULT_HOST } from './config.js';
 export type { PathsConfig, PathOverrides } from './config.js';
 export { Paddock, PADDOCK_VERSION, scoredTime } from './paddock.js';
@@ -19,8 +29,23 @@ export type { GauntletParams, ScheduledRace } from './gauntlet.js';
 export { listSessions, getSessionDetail, getTestRunDetail, getTestRunReplay } from './sessions.js';
 export { EventBus } from './events.js';
 export { TrackCatalog } from './tracks.js';
-export type { LoadedTrack, Logger } from './tracks.js';
+export type { LoadedTrack, Logger, ProtocolTrackStatus } from './tracks.js';
 export { startServer } from './http.js';
 export type { RunningServer, StartServerOptions } from './http.js';
 export { createMcpServer, runStdioMcp, httpToolCaller, inProcessToolCaller } from './mcp.js';
 export type { ToolCaller } from './mcp.js';
+export {
+  DataDirLock,
+  DataDirLocked,
+  LOCK_FILE,
+  OPERATOR_TOKEN_FILE,
+  liveOwner,
+  readLock,
+  readOperatorToken,
+  pidAlive,
+} from './lock.js';
+export type { LockInfo } from './lock.js';
+export { startOwner } from './owner.js';
+export type { Owner, OwnerOptions } from './owner.js';
+export { findOwner, OwnerUnavailable } from './client.js';
+export type { OwnerRef } from './client.js';

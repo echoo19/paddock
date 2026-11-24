@@ -30,8 +30,11 @@ export const minimalDesign = readJson<Design>(
   join(repoRoot, 'schemas', 'examples', 'design.minimal.json'),
 );
 
-export function openPaddock(dataDir: string, overrides: Partial<PaddockOptions> = {}): Paddock {
-  return Paddock.open({
+export function paddockOptions(
+  dataDir: string,
+  overrides: Partial<PaddockOptions> = {},
+): PaddockOptions {
+  return {
     dataDir,
     tracksDir,
     rulesetPath,
@@ -41,19 +44,30 @@ export function openPaddock(dataDir: string, overrides: Partial<PaddockOptions> 
     log: () => {},
     gauntlet: { seeds_per_track: 2 },
     ...overrides,
-  });
+  };
+}
+
+export function openPaddock(
+  dataDir: string,
+  overrides: Partial<PaddockOptions> = {},
+): Promise<Paddock> {
+  return Paddock.open(paddockOptions(dataDir, overrides));
 }
 
 /** Calls a tool and returns the result, failing the test with the error if it was refused. */
-export function ok<K extends ToolName>(p: Paddock, name: K, args: unknown): ToolResultMap[K] {
-  const out = callTool(p, name, args);
+export async function ok<K extends ToolName>(
+  p: Paddock,
+  name: K,
+  args: unknown,
+): Promise<ToolResultMap[K]> {
+  const out = await callTool(p, name, args);
   if (!out.ok) throw new Error(`${name} failed: ${out.error.code}: ${out.error.message}`);
   return out.result as ToolResultMap[K];
 }
 
 /** Calls a tool that must be refused and returns the error. */
-export function refused(p: Paddock, name: string, args: unknown): ToolError {
-  const out = callTool(p, name, args);
+export async function refused(p: Paddock, name: string, args: unknown): Promise<ToolError> {
+  const out = await callTool(p, name, args);
   if (out.ok) throw new Error(`${name} was expected to fail but succeeded`);
   return out.error;
 }

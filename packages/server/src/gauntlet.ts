@@ -35,6 +35,13 @@ function byKey(keys: Map<string, string>) {
   };
 }
 
+/**
+ * Opponents rotate through the garage in a hash-derived order: race r takes
+ * the next `field - 1` of them, wrapping around. The schedule has one race per
+ * public track per seed index; when that is not enough to meet every other
+ * active entry at least once, extra races are appended (cycling the tracks,
+ * with further seed indexes) until the union of opponents is the whole garage.
+ */
 export function gauntletSchedule(
   entryId: string,
   activeIds: readonly string[],
@@ -45,27 +52,43 @@ export function gauntletSchedule(
   if (!garage.includes(entryId)) {
     throw new Error(`entry ${entryId} is not in the active garage`);
   }
+  if (trackIds.length === 0) return [];
+  const prefix = `paddock-gauntlet-v${params.schedule_version}|${entryId}|${garage.join(',')}`;
   const others = garage.filter((id) => id !== entryId);
-  const fieldSize = Math.min(params.field_size, garage.length);
+  const orderKeys = new Map(others.map((id) => [id, sha256Hex(`${prefix}|order|${id}`)]));
+  const rotation = [...others].sort(byKey(orderKeys));
+  const perRace = Math.min(params.field_size, garage.length) - 1;
+  const base = trackIds.length * params.seeds_per_track;
+  const needed = perRace > 0 ? Math.ceil(rotation.length / perRace) : 0;
+  const total = Math.max(base, needed);
+
   const races: ScheduledRace[] = [];
-  for (const trackId of trackIds) {
-    for (let i = 0; i < params.seeds_per_track; i++) {
-      const h = sha256Hex(
-        `paddock-gauntlet-v${params.schedule_version}|${entryId}|${garage.join(',')}|${trackId}|${i}`,
-      );
-      const oppKeys = new Map(others.map((id) => [id, sha256Hex(`${h}|opp|${id}`)]));
-      const opponents = [...others].sort(byKey(oppKeys)).slice(0, fieldSize - 1);
-      const field = [entryId, ...opponents];
-      const gridKeys = new Map(field.map((id) => [id, sha256Hex(`${h}|grid|${id}`)]));
-      races.push({
-        track_id: trackId,
-        index: i,
-        entry_ids: field.sort(byKey(gridKeys)),
-        seed: hashU32(`${h}|seed`),
-        laps: params.laps,
-        contact: params.contact,
-      });
+  for (let r = 0; r < total; r++) {
+    let trackId: string;
+    let index: number;
+    if (r < base) {
+      trackId = trackIds[Math.floor(r / params.seeds_per_track)] as string;
+      index = r % params.seeds_per_track;
+    } else {
+      const extra = r - base;
+      trackId = trackIds[extra % trackIds.length] as string;
+      index = params.seeds_per_track + Math.floor(extra / trackIds.length);
     }
+    const opponents: string[] = [];
+    for (let j = 0; j < perRace; j++) {
+      opponents.push(rotation[(r * perRace + j) % rotation.length] as string);
+    }
+    const field = [entryId, ...new Set(opponents)];
+    const h = sha256Hex(`${prefix}|${trackId}|${index}`);
+    const gridKeys = new Map(field.map((id) => [id, sha256Hex(`${h}|grid|${id}`)]));
+    races.push({
+      track_id: trackId,
+      index,
+      entry_ids: field.sort(byKey(gridKeys)),
+      seed: hashU32(`${h}|seed`),
+      laps: params.laps,
+      contact: params.contact,
+    });
   }
   return races;
 }

@@ -21,7 +21,7 @@ import { errorMessage, isRecord } from './util.js';
 export type ToolCaller = (name: string, args: unknown) => Promise<ToolOutcome>;
 
 export function inProcessToolCaller(p: Paddock): ToolCaller {
-  return (name, args) => Promise.resolve(callTool(p, name, args));
+  return (name, args) => callTool(p, name, args);
 }
 
 /** Forwards tool calls to a running Paddock server's POST /api/tools/:tool. */

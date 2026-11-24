@@ -13,21 +13,28 @@ import type {
 import { existsSync } from 'node:fs';
 import { ToolFailure } from './errors.js';
 import type { Paddock } from './paddock.js';
-import { readJsonGz } from './util.js';
+import { readJsonGz, sha256Hex } from './util.js';
 
 export interface SessionRow {
+  /** Public id. */
   id: string;
+  secret_hash: string;
   mode: SessionMode;
   model: string;
   harness: string;
   harness_version: string | null;
   created_at: string;
   last_call_at: string;
-  status: 'active' | 'submitted';
+  status: 'active' | 'submitted' | 'expired';
+  closed_reason: string | null;
   test_budget: number | null;
   test_runs_used: number;
   next_seq: number;
   entry_id: string | null;
+  sim_version: string;
+  ruleset: string;
+  protocol: string;
+  run_token_id: string | null;
 }
 
 export interface TestRunRow {
@@ -47,8 +54,15 @@ export interface TestRunRow {
   summary_json: string;
 }
 
+/** By public id. */
 export function getSessionRow(p: Paddock, id: string): SessionRow | undefined {
   return p.db.prepare('SELECT * FROM sessions WHERE id = ?').get(id) as SessionRow | undefined;
+}
+
+/** By the secret begin_session returned. Only the hash is stored. */
+export function getSessionBySecret(p: Paddock, secret: string): SessionRow | undefined {
+  return p.db.prepare('SELECT * FROM sessions WHERE secret_hash = ?').get(sha256Hex(secret)) as
+    SessionRow | undefined;
 }
 
 export function sessionSummary(p: Paddock, row: SessionRow): SessionSummary {
@@ -57,11 +71,15 @@ export function sessionSummary(p: Paddock, row: SessionRow): SessionSummary {
     .get(row.id) as { n: number };
   const agent: SessionSummary['agent'] = { model: row.model, harness: row.harness };
   if (row.harness_version !== null) agent.harness_version = row.harness_version;
-  return {
+  const out: SessionSummary = {
     id: row.id,
     mode: row.mode,
     agent,
     status: row.status,
+    benchmark_run: row.run_token_id !== null,
+    sim_version: row.sim_version,
+    ruleset: row.ruleset,
+    protocol: row.protocol,
     created_at: row.created_at,
     last_call_at: row.last_call_at,
     calls: calls.n,
@@ -69,6 +87,8 @@ export function sessionSummary(p: Paddock, row: SessionRow): SessionSummary {
     test_runs_used: row.test_runs_used,
     entry_id: row.entry_id,
   };
+  if (row.closed_reason) out.closed_reason = row.closed_reason;
+  return out;
 }
 
 /** Build-history items for a session, in call order. */

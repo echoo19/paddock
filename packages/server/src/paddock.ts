@@ -2,6 +2,10 @@
  * The Paddock core: garage, races, gauntlet, scoring, and standings over one
  * data directory. The agent tools (tools.ts), the HTTP API, MCP, and the CLI
  * all go through this class. It is the only place results are computed.
+ *
+ * One process owns a data directory at a time: open() takes the directory
+ * lock. Expensive simulation runs in the SimPool (worker threads in the
+ * server), never inside a request on the event loop.
  */
 import {
   PADDOCK_STANDARD_V1,
@@ -9,6 +13,8 @@ import {
   validateAs,
   formatIssues,
   SimError,
+  type CreateRunTokenArgs,
+  type CreateRunTokenResult,
   type Entry,
   type EntryDetail,
   type EntryStats,
@@ -19,12 +25,14 @@ import {
   type RaceCar,
   type RaceCarSummary,
   type RaceDetail,
+  type RaceIdPage,
   type RaceRequest,
   type RaceResult,
   type RaceSource,
   type RaceSummary,
   type Replay,
   type Ruleset,
+  type RunTokenSummary,
   type SimEngine,
   type Standings,
   type StandingRow,
@@ -35,7 +43,7 @@ import {
   type TrackTime,
   type VerifyResult,
 } from '@paddock/shared';
-import { existsSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { getMeta, openDb, setMeta, transaction, type Db } from './db.js';
 import { ToolFailure } from './errors.js';
@@ -45,8 +53,12 @@ import {
   gauntletSchedule,
   seededGrid,
   type GauntletParams,
+  type ScheduledRace,
 } from './gauntlet.js';
+import { DataDirLock, ensureOperatorToken } from './lock.js';
 import { computeRatings, type EntryRating, type RatedRace } from './ratings.js';
+import { InlineSimPool, type SimPool } from './sim-pool.js';
+import type { RaceOutput } from './sim-tasks.js';
 import { TrackCatalog, type LoadedTrack, type Logger } from './tracks.js';
 import {
   canonicalJson,
@@ -56,8 +68,6 @@ import {
   randomU32,
   readJsonGz,
   sha256Hex,
-  writeFileAtomic,
-  writeJsonGz,
 } from './util.js';
 
 export interface PaddockOptions {
@@ -66,7 +76,10 @@ export interface PaddockOptions {
   rulesetPath: string;
   /** Directory of baseline entry files, or null for none. */
   baselinesDir: string | null;
+  /** Engine for cheap calls on this thread (validation, geometry, track generation). */
   sim: SimEngine;
+  /** Where races and time trials run. Defaults to an inline pool over `sim`. Closed with the Paddock. */
+  pool?: SimPool;
   /** Label for /api/health, e.g. "wasm" or "stub". */
   simBackend: string;
   log?: Logger;
@@ -76,10 +89,20 @@ export interface PaddockOptions {
   gauntlet?: Partial<GauntletParams>;
 }
 
+interface EntryRecord {
+  entry: Entry;
+  hash: string;
+  archived: boolean;
+  benchmarkRun: boolean;
+}
+
 interface EntryRow {
   id: string;
-  archived: number;
   content_hash: string;
+  entry_json: string;
+  archived: number;
+  removed_at: string | null;
+  benchmark_run: number;
 }
 
 interface RaceRow {
@@ -119,6 +142,17 @@ interface JobRow {
   summary_json: string | null;
 }
 
+interface RunTokenRow {
+  id: string;
+  created_at: string;
+  model: string | null;
+  harness: string | null;
+  harness_version: string | null;
+  note: string | null;
+  used_at: string | null;
+  session_id: string | null;
+}
+
 export interface TimeTrialOutcome {
   status: 'finished' | 'dnf';
   total_time_s: number;
@@ -126,19 +160,36 @@ export interface TimeTrialOutcome {
   corners: TelemetryCorner[];
 }
 
+/** A race ready to simulate: the normalized request and where it would be stored. */
+interface PreparedRace {
+  id: string;
+  lt: LoadedTrack;
+  request: RaceRequest;
+  requestHash: string;
+  cars: Omit<RaceCarSummary, 'in_garage'>[];
+  existing?: RaceRow;
+}
+
+export type RunTokenRecord = RunTokenSummary;
+
 const RACE_LAPS_MAX = 50;
 const DEFAULT_RACE_LAPS = 3;
 const ENTRIES_DIR = 'entries';
 
-export const PADDOCK_VERSION = '0.1.0';
+export const PADDOCK_VERSION = '0.2.0';
 
 function cmp(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0;
 }
 
+function entryText(entry: Entry): string {
+  return `${JSON.stringify(entry, null, 2)}\n`;
+}
+
 export class Paddock {
   readonly db: Db;
   readonly sim: SimEngine;
+  readonly pool: SimPool;
   readonly simVersion: string;
   readonly simBackend: string;
   readonly ruleset: Ruleset;
@@ -147,21 +198,47 @@ export class Paddock {
   readonly dataDir: string;
   readonly log: Logger;
   readonly gauntletParams: GauntletParams;
+  readonly lock: DataDirLock;
+  /** Secret for the operator REST API and /ws; also in `<data>/operator-token`. */
+  readonly operatorToken: string;
 
-  private readonly entries = new Map<string, Entry>();
+  private readonly entries = new Map<string, EntryRecord>();
   private ratingsCache: Map<string, EntryRating> | undefined;
   private readonly jobs = new Map<string, Promise<GauntletJob>>();
+  private readonly timeTrialsInFlight = new Map<string, Promise<TimeTrialOutcome>>();
+  /** Time trials that failed in this process, by key; not retried until restart. */
+  private readonly failedTimeTrials = new Map<string, string>();
+  private readonly queues = new Map<string, Promise<unknown>>();
+  private readonly background = new Set<Promise<unknown>>();
   private closed = false;
-  private warming = false;
 
-  static open(options: PaddockOptions): Paddock {
-    return new Paddock(options);
+  /** Takes the data directory lock and opens it. Throws DataDirLocked if another process owns it. */
+  static async open(options: PaddockOptions): Promise<Paddock> {
+    const lock = DataDirLock.acquire(options.dataDir);
+    let p: Paddock | undefined;
+    try {
+      p = new Paddock(options, lock);
+      if (options.firstRun !== false) {
+        p.loadBaselines(options.baselinesDir);
+        await p.ensureSampleRace();
+      }
+      return p;
+    } catch (err) {
+      if (p) await p.close();
+      else {
+        await options.pool?.close();
+        lock.release();
+      }
+      throw err;
+    }
   }
 
-  private constructor(options: PaddockOptions) {
+  private constructor(options: PaddockOptions, lock: DataDirLock) {
+    this.lock = lock;
     this.log = options.log ?? ((m) => process.stderr.write(`[paddock] ${m}\n`));
     this.dataDir = options.dataDir;
     this.sim = options.sim;
+    this.pool = options.pool ?? new InlineSimPool(options.sim);
     this.simVersion = options.sim.version();
     this.simBackend = options.simBackend;
     this.gauntletParams = { ...DEFAULT_GAUNTLET_PARAMS, ...options.gauntlet };
@@ -171,11 +248,11 @@ export class Paddock {
         `Ruleset ${this.ruleset.id} is not the protocol ruleset ${PADDOCK_STANDARD_V1.ruleset}.`,
       );
     }
-    ensureDir(this.dataDir);
     ensureDir(join(this.dataDir, ENTRIES_DIR));
     ensureDir(join(this.dataDir, 'replays', 'races'));
     ensureDir(join(this.dataDir, 'replays', 'test-runs'));
     ensureDir(join(this.dataDir, 'telemetry'));
+    this.operatorToken = ensureOperatorToken(this.dataDir);
     this.db = openDb(join(this.dataDir, 'paddock.db'));
     this.tracks = new TrackCatalog(
       this.sim,
@@ -183,26 +260,64 @@ export class Paddock {
       PADDOCK_STANDARD_V1.held_out_seeds,
       this.log,
     );
-    this.reconcileEntries();
+    this.loadEntries();
+    this.reconcileEntryFiles();
+    // Only the owner gets here, so any job still marked running was abandoned.
     this.db
       .prepare(
         "UPDATE gauntlet_jobs SET status = 'failed', error = 'The server stopped before the job finished.' WHERE status IN ('queued', 'running')",
       )
       .run();
-    if (options.firstRun !== false) {
-      this.loadBaselines(options.baselinesDir);
-      this.ensureSampleRace();
-    }
   }
 
-  close(): void {
+  /** Stops background work, waits for in-flight simulations, closes the pool and database, releases the lock. */
+  async close(): Promise<void> {
     if (this.closed) return;
     this.closed = true;
+    await Promise.allSettled([...this.jobs.values(), ...this.background]);
+    await this.pool.close();
     this.db.close();
+    this.lock.release();
   }
 
   get isClosed(): boolean {
     return this.closed;
+  }
+
+  private track<T>(promise: Promise<T>): Promise<T> {
+    this.background.add(promise);
+    void promise.then(
+      () => this.background.delete(promise),
+      () => this.background.delete(promise),
+    );
+    return promise;
+  }
+
+  /**
+   * Runs fn after every earlier fn with the same key has finished. Tool calls
+   * of one session go through here, so they never interleave.
+   */
+  serial<T>(key: string, fn: () => Promise<T>): Promise<T> {
+    const previous = this.queues.get(key) ?? Promise.resolve();
+    const next = previous.then(fn, fn);
+    const tail = next.then(
+      () => undefined,
+      () => undefined,
+    );
+    this.queues.set(key, tail);
+    void tail.then(() => {
+      if (this.queues.get(key) === tail) this.queues.delete(key);
+    });
+    return next;
+  }
+
+  /** Resolves when no background work, gauntlet, or session call is in flight. */
+  async settle(): Promise<void> {
+    for (;;) {
+      const pending = [...this.jobs.values(), ...this.background, ...this.queues.values()];
+      if (pending.length === 0) return;
+      await Promise.allSettled(pending);
+    }
   }
 
   // -------------------------------------------------------------------------
@@ -226,64 +341,154 @@ export class Paddock {
   }
 
   // -------------------------------------------------------------------------
+  // Benchmark lock and run tokens
+  // -------------------------------------------------------------------------
+
+  benchmarkLocked(): boolean {
+    return getMeta(this.db, 'benchmark_lock') === '1';
+  }
+
+  setBenchmarkLock(locked: boolean): void {
+    setMeta(this.db, 'benchmark_lock', locked ? '1' : '0');
+  }
+
+  createRunToken(args: CreateRunTokenArgs = {}): CreateRunTokenResult {
+    const clean = (v: unknown, name: string): string | null => {
+      if (v === undefined || v === null) return null;
+      if (typeof v !== 'string' || v.trim() === '' || v.length > 200) {
+        throw new ToolFailure(
+          'invalid_arguments',
+          `${name} must be a non-empty string of at most 200 characters.`,
+        );
+      }
+      return v.trim();
+    };
+    const model = clean(args.model, 'model');
+    const harness = clean(args.harness, 'harness');
+    const harnessVersion = clean(args.harness_version, 'harness_version');
+    const note = clean(args.note, 'note');
+    const token = newId('prt', 40);
+    const id = newId('tok');
+    this.db
+      .prepare(
+        `INSERT INTO run_tokens (id, token_hash, created_at, model, harness, harness_version, note)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(id, sha256Hex(token), new Date().toISOString(), model, harness, harnessVersion, note);
+    return { run_token: token, token: this.runTokenSummary(id) };
+  }
+
+  private runTokenSummary(id: string): RunTokenSummary {
+    const row = this.db
+      .prepare('SELECT * FROM run_tokens WHERE id = ?')
+      .get(id) as unknown as RunTokenRow;
+    return toRunTokenSummary(row);
+  }
+
+  listRunTokens(): RunTokenSummary[] {
+    const rows = this.db
+      .prepare('SELECT * FROM run_tokens ORDER BY created_at, id')
+      .all() as unknown as RunTokenRow[];
+    return rows.map(toRunTokenSummary);
+  }
+
+  /**
+   * Marks an unused run token as used by a session, atomically. Returns the
+   * token's fixed labels, or undefined if the token is unknown or used.
+   */
+  consumeRunToken(
+    token: string,
+    sessionId: string,
+  ):
+    | { id: string; model: string | null; harness: string | null; harness_version: string | null }
+    | undefined {
+    const row = this.db
+      .prepare(
+        `UPDATE run_tokens SET used_at = ?, session_id = ? WHERE token_hash = ? AND used_at IS NULL
+         RETURNING id, model, harness, harness_version`,
+      )
+      .get(new Date().toISOString(), sessionId, sha256Hex(token)) as
+      | { id: string; model: string | null; harness: string | null; harness_version: string | null }
+      | undefined;
+    return row;
+  }
+
+  // -------------------------------------------------------------------------
   // Garage
   // -------------------------------------------------------------------------
 
-  private reconcileEntries(): void {
+  private loadEntries(): void {
+    const rows = this.db
+      .prepare(
+        'SELECT id, content_hash, entry_json, archived, removed_at, benchmark_run FROM entries WHERE removed_at IS NULL',
+      )
+      .all() as unknown as EntryRow[];
+    for (const row of rows) {
+      this.entries.set(row.id, {
+        entry: JSON.parse(row.entry_json) as Entry,
+        hash: row.content_hash,
+        archived: row.archived === 1,
+        benchmarkRun: row.benchmark_run === 1,
+      });
+    }
+  }
+
+  /**
+   * The database is the source of truth. Missing entry files are rewritten from
+   * it; a file that no longer matches is moved aside and rewritten; files that
+   * are not entries in the database are left alone and never adopted.
+   */
+  private reconcileEntryFiles(): void {
+    for (const [id, rec] of this.entries) {
+      const path = this.entryPath(id);
+      const text = entryText(rec.entry);
+      if (!existsSync(path)) {
+        this.log(`Restoring the missing entry file for ${id}.`);
+        this.writeEntryFile(rec.entry);
+      } else if (readFileSync(path, 'utf8') !== text) {
+        let same = false;
+        try {
+          same = sha256Hex(canonicalJson(JSON.parse(readFileSync(path, 'utf8')))) === rec.hash;
+        } catch {
+          same = false;
+        }
+        if (!same) {
+          const aside = `${path}.modified-${Date.now()}`;
+          this.log(
+            `Entry file ${path} was changed on disk; frozen entries do not change. Moved it to ${aside}.`,
+          );
+          renameSync(path, aside);
+        }
+        writeFileSync(path, text);
+      }
+    }
     const dir = join(this.dataDir, ENTRIES_DIR);
-    const onDisk = new Set<string>();
     for (const file of readdirSync(dir)
       .filter((f) => f.endsWith('.json'))
       .sort()) {
-      const path = join(dir, file);
-      try {
-        const entry = parse('entry', JSON.parse(readFileSync(path, 'utf8')));
-        if (`${entry.id}.json` !== file) {
-          throw new Error(`file name does not match entry id "${entry.id}"`);
-        }
-        const hash = sha256Hex(canonicalJson(entry));
-        const row = this.db
-          .prepare('SELECT id, content_hash FROM entries WHERE id = ?')
-          .get(entry.id) as EntryRow | undefined;
-        if (!row) {
-          this.insertEntryRow(entry, hash);
-        } else if (row.content_hash !== hash) {
-          this.log(`Entry file ${path} changed on disk; reindexing it.`);
-          this.db
-            .prepare('UPDATE entries SET content_hash = ?, name = ? WHERE id = ?')
-            .run(hash, entry.name, entry.id);
-        }
-        this.entries.set(entry.id, entry);
-        onDisk.add(entry.id);
-      } catch (err) {
-        this.log(`Ignoring entry file ${path}: ${errorMessage(err)}`);
-      }
-    }
-    const rows = this.db.prepare('SELECT id FROM entries').all() as unknown as { id: string }[];
-    for (const { id } of rows) {
-      if (!onDisk.has(id)) {
-        this.log(`Entry ${id} has no file any more; removing it from the index.`);
-        this.db.prepare('DELETE FROM entries WHERE id = ?').run(id);
+      const id = file.slice(0, -'.json'.length);
+      if (!this.entries.has(id)) {
+        this.log(
+          `Ignoring ${join(dir, file)}: it is not an entry in this garage. Use \`paddock entry import\` to add it.`,
+        );
       }
     }
   }
 
-  private insertEntryRow(entry: Entry, hash: string): void {
-    this.db
-      .prepare(
-        `INSERT INTO entries (id, name, kind, baseline, mode, submitted_at, content_hash, archived, added_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?)`,
-      )
-      .run(
-        entry.id,
-        entry.name,
-        entry.kind,
-        entry.baseline ?? null,
-        entry.mode,
-        entry.submitted_at,
-        hash,
-        new Date().toISOString(),
-      );
+  /** Writes the entry file with an exclusive create. An existing different file is moved aside first. */
+  private writeEntryFile(entry: Entry): void {
+    const path = this.entryPath(entry.id);
+    const text = entryText(entry);
+    try {
+      writeFileSync(path, text, { flag: 'wx' });
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err;
+      if (readFileSync(path, 'utf8') === text) return;
+      const aside = `${path}.stray-${Date.now()}`;
+      this.log(`Moved an unrelated file at ${path} to ${aside}.`);
+      renameSync(path, aside);
+      writeFileSync(path, text, { flag: 'wx' });
+    }
   }
 
   private loadBaselines(dir: string | null): void {
@@ -298,11 +503,20 @@ export class Paddock {
       const path = join(dir, file);
       try {
         const raw = JSON.parse(readFileSync(path, 'utf8')) as Record<string, unknown>;
-        const id = typeof raw.id === 'string' ? raw.id : undefined;
-        if (id && loaded.has(id)) continue;
-        const marked = { ...raw, kind: 'baseline' };
-        const { entry } = this.importEntry(marked, { quiet: true });
-        loaded.add(entry.id);
+        const parsed = validateAs('entry', { ...raw, kind: 'baseline' });
+        if (!parsed.ok) throw new Error(`not a valid entry:\n${formatIssues(parsed.errors)}`);
+        const entry = parsed.value;
+        if (!entry.baseline) throw new Error('a baseline file needs a "baseline" role');
+        const hash = sha256Hex(canonicalJson(entry));
+        this.db
+          .prepare(
+            'INSERT OR IGNORE INTO trusted_baselines (id, content_hash, role, loaded_at) VALUES (?, ?, ?, ?)',
+          )
+          .run(entry.id, hash, entry.baseline, new Date().toISOString());
+        const key = `${entry.id}:${hash}`;
+        if (loaded.has(key)) continue;
+        this.importEntry(entry, { quiet: true });
+        loaded.add(key);
         changed = true;
       } catch (err) {
         this.log(`Skipping baseline ${path}: ${errorMessage(err)}`);
@@ -311,17 +525,17 @@ export class Paddock {
     if (changed) setMeta(this.db, 'baselines_loaded', JSON.stringify([...loaded].sort()));
   }
 
-  private ensureSampleRace(): void {
+  private async ensureSampleRace(): Promise<void> {
     if (getMeta(this.db, 'sample_race_id')) return;
     const active = this.activeEntryIds();
     const track = this.tracks.publicTracks()[0];
     if (active.length < 2 || !track) return;
-    const baselines = active.filter((id) => this.entries.get(id)?.kind === 'baseline');
+    const baselines = active.filter((id) => this.trustedRole(id) !== undefined);
     const pool = baselines.length >= 2 ? baselines : active;
     const field = pool.slice(0, 8);
     try {
       const seed = PADDOCK_STANDARD_V1.time_trial.seed;
-      const detail = this.runRace(seededGrid(field, seed), track, {
+      const detail = await this.runRace(seededGrid(field, seed), track, {
         laps: DEFAULT_RACE_LAPS,
         seed,
         contact: true,
@@ -343,45 +557,56 @@ export class Paddock {
   }
 
   getEntryFile(id: string): Entry {
-    const entry = this.entries.get(id);
-    if (!entry) throw new ToolFailure('not_found', `No entry "${id}" in the garage.`);
-    return entry;
+    const rec = this.entries.get(id);
+    if (!rec) throw new ToolFailure('not_found', `No entry "${id}" in the garage.`);
+    return rec.entry;
   }
 
   isArchived(id: string): boolean {
-    const row = this.db.prepare('SELECT archived FROM entries WHERE id = ?').get(id) as
-      { archived: number } | undefined;
-    return row?.archived === 1;
+    return this.entries.get(id)?.archived ?? false;
   }
 
-  /** Ids of entries that are in the garage and not archived, sorted. */
+  /** The trusted baseline role of an entry: its id and content match a file from the baselines directory. */
+  trustedRole(id: string): NonNullable<Entry['baseline']> | undefined {
+    const rec = this.entries.get(id);
+    if (!rec || rec.entry.kind !== 'baseline') return undefined;
+    const row = this.db
+      .prepare('SELECT role FROM trusted_baselines WHERE id = ? AND content_hash = ?')
+      .get(id, rec.hash) as { role: NonNullable<Entry['baseline']> } | undefined;
+    return row?.role;
+  }
+
+  /** Ids of entries in the garage and not archived, sorted. */
   activeEntryIds(): string[] {
-    const rows = this.db
-      .prepare('SELECT id FROM entries WHERE archived = 0 ORDER BY id')
-      .all() as unknown as { id: string }[];
-    return rows.map((r) => r.id).filter((id) => this.entries.has(id));
+    return [...this.entries]
+      .filter(([, r]) => !r.archived)
+      .map(([id]) => id)
+      .sort();
   }
 
   listEntries(opts: { includeArchived?: boolean } = {}): EntrySummary[] {
-    const rows = this.db
-      .prepare('SELECT id, archived FROM entries ORDER BY submitted_at, id')
-      .all() as unknown as EntryRow[];
-    const out: EntrySummary[] = [];
-    for (const row of rows) {
-      if (row.archived && !opts.includeArchived) continue;
-      const entry = this.entries.get(row.id);
-      if (entry) out.push(this.summarize(entry, row.archived === 1));
-    }
-    return out;
+    return [...this.entries.values()]
+      .filter((r) => opts.includeArchived || !r.archived)
+      .sort(
+        (a, b) => cmp(a.entry.submitted_at, b.entry.submitted_at) || cmp(a.entry.id, b.entry.id),
+      )
+      .map((r) => this.summarize(r.entry));
   }
 
   getEntry(id: string): EntryDetail {
     const entry = this.getEntryFile(id);
-    const archived = this.isArchived(id);
-    return { entry, stats: this.entryStats(entry), archived };
+    const rec = this.entries.get(id) as EntryRecord;
+    return {
+      entry,
+      stats: this.entryStats(entry),
+      archived: rec.archived,
+      benchmark_run: rec.benchmarkRun,
+      trusted_baseline: this.trustedRole(id) !== undefined,
+    };
   }
 
-  summarize(entry: Entry, archived = this.isArchived(entry.id)): EntrySummary {
+  summarize(entry: Entry): EntrySummary {
+    const rec = this.entries.get(entry.id);
     const summary: EntrySummary = {
       id: entry.id,
       name: entry.name,
@@ -390,27 +615,29 @@ export class Paddock {
       mode: entry.mode,
       design: entry.design,
       submitted_at: entry.submitted_at,
-      archived,
+      archived: rec?.archived ?? false,
+      benchmark_run: rec?.benchmarkRun ?? false,
+      trusted_baseline: this.trustedRole(entry.id) !== undefined,
       stats: this.entryStats(entry),
     };
     if (entry.baseline) summary.baseline = entry.baseline;
     return summary;
   }
 
-  entryStats(entry: Entry, opts: { compute?: boolean } = {}): EntryStats {
+  /** Headline stats from cached results only; never simulates. */
+  entryStats(entry: Entry): EntryStats {
     const hash = this.contentHash(entry);
     const tt = PADDOCK_STANDARD_V1.time_trial;
-    const compute = opts.compute ?? false;
     const best_laps: TrackBest[] = [];
     for (const lt of this.tracks.publicTracks()) {
-      const r = this.timeTrial(entry, hash, lt, tt.laps, tt.seed, compute);
+      const r = this.cachedTimeTrial(entry.id, hash, lt, tt.laps, tt.seed);
       if (r) best_laps.push({ track_id: lt.track.id, status: r.status, best_lap_s: r.best_lap_s });
     }
-    const score = this.timeTrialScore(entry, compute);
+    const score = this.timeTrialScore(entry);
     const rating = this.ratings().get(entry.id);
     return {
       best_laps,
-      time_trial_score_s: score ? score.total : null,
+      time_trial_score_s: score.total,
       race_rating: rating ? rating.rating : null,
       rated_races: rating ? rating.rated_races : 0,
       test_runs_used: entry.test_runs_used ?? null,
@@ -418,15 +645,15 @@ export class Paddock {
   }
 
   contentHash(entry: Entry): string {
-    const row = this.db.prepare('SELECT content_hash FROM entries WHERE id = ?').get(entry.id) as
-      { content_hash: string } | undefined;
-    return row?.content_hash ?? sha256Hex(canonicalJson(entry));
+    return this.entries.get(entry.id)?.hash ?? sha256Hex(canonicalJson(entry));
   }
 
   /**
    * Adds an entry file to the garage. Refuses schema-invalid files, other
-   * rulesets, designs the simulator rejects, and an existing id with different
-   * content. An identical file is a no-op.
+   * rulesets, designs the simulator rejects, baseline claims that do not match
+   * the configured baselines, and an id that exists or existed with different
+   * content. An identical active entry is a no-op; an identical removed one is
+   * restored.
    */
   importEntry(value: unknown, opts: { quiet?: boolean } = {}): ImportEntryResult {
     const parsed = validateAs('entry', value);
@@ -444,19 +671,40 @@ export class Paddock {
         `Entry ${entry.id} was built for ruleset ${entry.ruleset}; this garage runs ${this.ruleset.id}.`,
       );
     }
+    if (entry.kind === 'agent' && entry.baseline !== undefined) {
+      throw new ToolFailure(
+        'invalid_arguments',
+        `Entry ${entry.id} is an agent entry but names a baseline role; only baseline entries carry one.`,
+      );
+    }
     const hash = sha256Hex(canonicalJson(entry));
-    const existing = this.db
-      .prepare('SELECT id, content_hash, archived FROM entries WHERE id = ?')
-      .get(entry.id) as EntryRow | undefined;
-    if (existing) {
-      if (existing.content_hash === hash) {
-        return { entry: this.getEntryFile(entry.id), created: false };
+    if (entry.kind === 'baseline') {
+      const trusted = this.db
+        .prepare('SELECT role FROM trusted_baselines WHERE id = ? AND content_hash = ?')
+        .get(entry.id, hash);
+      if (!trusted) {
+        throw new ToolFailure(
+          'forbidden',
+          `Entry ${entry.id} claims to be a baseline, but it does not match any baseline from the configured ` +
+            `baselines directory. Baselines come only from that directory.`,
+        );
       }
+    }
+    const existing = this.db
+      .prepare('SELECT id, content_hash, removed_at FROM entries WHERE id = ?')
+      .get(entry.id) as Pick<EntryRow, 'id' | 'content_hash' | 'removed_at'> | undefined;
+    if (existing && existing.content_hash !== hash) {
       throw new ToolFailure(
         'conflict',
-        `An entry with id "${entry.id}" already exists with different content. Entries are frozen; ` +
-          `a changed design is a new entry with a new id.`,
+        existing.removed_at
+          ? `Entry id "${entry.id}" belonged to an entry that was removed, with different content. Entry ids are ` +
+              `permanent: only the identical file can be restored under it.`
+          : `An entry with id "${entry.id}" already exists with different content. Entries are frozen; a changed ` +
+              `design is a new entry with a new id.`,
       );
+    }
+    if (existing && !existing.removed_at) {
+      return { entry: this.getEntryFile(entry.id), created: false };
     }
     const validation = this.sim.validateDesign(entry.design, this.ruleset);
     if (!validation.valid) {
@@ -466,34 +714,86 @@ export class Paddock {
         validation,
       );
     }
-    this.writeEntry(entry, hash);
+    if (existing) {
+      transaction(this.db, () => {
+        this.db
+          .prepare(
+            'UPDATE entries SET removed_at = NULL, archived = 0 WHERE id = ? AND content_hash = ?',
+          )
+          .run(entry.id, hash);
+      });
+      const row = this.db
+        .prepare('SELECT benchmark_run FROM entries WHERE id = ?')
+        .get(entry.id) as {
+        benchmark_run: number;
+      };
+      this.entries.set(entry.id, {
+        entry,
+        hash,
+        archived: false,
+        benchmarkRun: row.benchmark_run === 1,
+      });
+      this.writeEntryFile(entry);
+    } else {
+      this.createEntry(entry, { benchmarkRun: false });
+    }
+    this.invalidateRatings();
     if (!opts.quiet) {
-      this.events.emit({ type: 'entry_imported', entry: this.summarize(entry, false) });
+      this.events.emit({ type: 'entry_imported', entry: this.summarize(entry) });
       this.events.emit({ type: 'standings_changed' });
+      this.queueMissingTimeTrials();
     }
     return { entry, created: true };
   }
 
-  /** Writes a new entry file and indexes it. Never overwrites. */
-  writeEntry(entry: Entry, hash = sha256Hex(canonicalJson(entry))): void {
-    if (this.entries.has(entry.id) || existsSync(this.entryPath(entry.id))) {
-      throw new ToolFailure('conflict', `Entry "${entry.id}" already exists.`);
-    }
+  /**
+   * Commits a new entry: the database row first (its primary key makes the id
+   * unique), together with `inTransaction` (used to close the submitting
+   * session), then the file with an exclusive create. A crash between the two
+   * is repaired on the next open, which rewrites missing files from the database.
+   */
+  createEntry(entry: Entry, opts: { benchmarkRun: boolean; inTransaction?: () => void }): void {
     parse('entry', entry);
-    writeFileAtomic(this.entryPath(entry.id), `${JSON.stringify(entry, null, 2)}\n`);
-    this.insertEntryRow(entry, hash);
-    this.entries.set(entry.id, entry);
+    const hash = sha256Hex(canonicalJson(entry));
+    transaction(this.db, () => {
+      const taken = this.db.prepare('SELECT id FROM entries WHERE id = ?').get(entry.id);
+      if (taken) throw new ToolFailure('conflict', `Entry id "${entry.id}" is already used.`);
+      this.db
+        .prepare(
+          `INSERT INTO entries (id, name, kind, baseline, mode, submitted_at, content_hash, entry_json, archived,
+             removed_at, benchmark_run, added_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, NULL, ?, ?)`,
+        )
+        .run(
+          entry.id,
+          entry.name,
+          entry.kind,
+          entry.baseline ?? null,
+          entry.mode,
+          entry.submitted_at,
+          hash,
+          JSON.stringify(entry),
+          opts.benchmarkRun ? 1 : 0,
+          new Date().toISOString(),
+        );
+      opts.inTransaction?.();
+    });
+    this.entries.set(entry.id, { entry, hash, archived: false, benchmarkRun: opts.benchmarkRun });
     this.invalidateRatings();
+    this.writeEntryFile(entry);
   }
 
+  /** Deletes the entry file and leaves a permanent tombstone of its id and content hash. */
   removeEntry(id: string): void {
     this.getEntryFile(id);
-    rmSync(this.entryPath(id), { force: true });
     transaction(this.db, () => {
-      this.db.prepare('DELETE FROM entries WHERE id = ?').run(id);
+      this.db
+        .prepare('UPDATE entries SET removed_at = ?, archived = 0 WHERE id = ?')
+        .run(new Date().toISOString(), id);
       this.db.prepare('DELETE FROM time_trials WHERE entry_id = ?').run(id);
       this.db.prepare('DELETE FROM ratings WHERE entry_id = ?').run(id);
     });
+    rmSync(this.entryPath(id), { force: true });
     this.entries.delete(id);
     this.invalidateRatings();
     this.events.emit({ type: 'entry_removed', entry_id: id });
@@ -501,11 +801,14 @@ export class Paddock {
   }
 
   archiveEntry(id: string, archived: boolean): { entry_id: string; archived: boolean } {
-    this.getEntryFile(id);
+    const rec = this.entries.get(id);
+    if (!rec) throw new ToolFailure('not_found', `No entry "${id}" in the garage.`);
     this.db.prepare('UPDATE entries SET archived = ? WHERE id = ?').run(archived ? 1 : 0, id);
+    rec.archived = archived;
     this.invalidateRatings();
     this.events.emit({ type: 'entry_archived', entry_id: id, archived });
     this.events.emit({ type: 'standings_changed' });
+    if (!archived) this.queueMissingTimeTrials();
     return { entry_id: id, archived };
   }
 
@@ -513,86 +816,104 @@ export class Paddock {
   // Time trials and standings
   // -------------------------------------------------------------------------
 
-  /** A cached single-car run. Computes and stores it when `compute` is set. */
-  timeTrial(
-    entry: Entry,
+  cachedTimeTrial(
+    entryId: string,
     hash: string,
     lt: LoadedTrack,
     laps: number,
     seed: number,
-    compute: boolean,
   ): TimeTrialOutcome | undefined {
-    const key = [entry.id, hash, lt.track.id, lt.hash, laps, seed, this.simVersion] as const;
+    if (this.closed) return undefined;
     const row = this.db
       .prepare(
         `SELECT status, total_time_s, best_lap_s, corners_json FROM time_trials
          WHERE entry_id = ? AND content_hash = ? AND track_id = ? AND track_hash = ? AND laps = ? AND seed = ? AND sim_version = ?`,
       )
-      .get(...key) as TimeTrialRow | undefined;
-    if (row) {
-      return {
-        status: row.status as 'finished' | 'dnf',
-        total_time_s: row.total_time_s,
-        best_lap_s: row.best_lap_s,
-        corners: JSON.parse(row.corners_json) as TelemetryCorner[],
-      };
-    }
-    if (!compute) return undefined;
-    const { telemetry } = this.sim.runTimeTrial({
-      design: entry.design,
-      ruleset: this.ruleset,
-      track: lt.track,
-      laps,
-      seed,
-      record_replay: false,
-      car_id: entry.id,
-      name: entry.name,
-    });
-    const outcome: TimeTrialOutcome = {
-      status: telemetry.status,
-      total_time_s: telemetry.total_time_s,
-      best_lap_s: telemetry.best_lap_s ?? null,
-      corners: telemetry.corners,
+      .get(entryId, hash, lt.track.id, lt.hash, laps, seed, this.simVersion) as
+      TimeTrialRow | undefined;
+    if (!row) return undefined;
+    return {
+      status: row.status as 'finished' | 'dnf',
+      total_time_s: row.total_time_s,
+      best_lap_s: row.best_lap_s,
+      corners: JSON.parse(row.corners_json) as TelemetryCorner[],
     };
-    if (!this.closed) {
-      this.db
-        .prepare(
-          `INSERT OR REPLACE INTO time_trials
-           (entry_id, content_hash, track_id, track_hash, laps, seed, sim_version, status, total_time_s, best_lap_s, corners_json)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        )
-        .run(
-          ...key,
-          outcome.status,
-          outcome.total_time_s,
-          outcome.best_lap_s,
-          JSON.stringify(outcome.corners),
-        );
-    }
-    return outcome;
   }
 
-  /** Per-track protocol times and their sum; undefined if anything is missing. */
-  timeTrialScore(
-    entry: Entry,
-    compute: boolean,
-  ): { total: number; tracks: TrackTime[] } | undefined {
-    const tt = PADDOCK_STANDARD_V1.time_trial;
-    const tracks = this.tracks.protocolTracks();
-    if (tracks.length === 0) return undefined;
+  /** A single-car run through the pool, cached. Concurrent requests for the same run share one simulation. */
+  timeTrial(entry: Entry, lt: LoadedTrack, laps: number, seed: number): Promise<TimeTrialOutcome> {
     const hash = this.contentHash(entry);
-    const out: TrackTime[] = [];
-    for (const lt of tracks) {
-      let r: TimeTrialOutcome | undefined;
-      try {
-        r = this.timeTrial(entry, hash, lt, tt.laps, tt.seed, compute);
-      } catch (err) {
-        if (compute)
-          this.log(`Time trial for ${entry.id} on ${lt.track.id} failed: ${errorMessage(err)}`);
-        return undefined;
+    const cached = this.cachedTimeTrial(entry.id, hash, lt, laps, seed);
+    if (cached) return Promise.resolve(cached);
+    const key = timeTrialKey(entry.id, hash, lt, laps, seed);
+    const inFlight = this.timeTrialsInFlight.get(key);
+    if (inFlight) return inFlight;
+    const run = (async () => {
+      const { telemetry } = await this.pool.runTimeTrial({
+        design: entry.design,
+        ruleset: this.ruleset,
+        track: lt.track,
+        laps,
+        seed,
+        car_id: entry.id,
+        name: entry.name,
+      });
+      const outcome: TimeTrialOutcome = {
+        status: telemetry.status,
+        total_time_s: telemetry.total_time_s,
+        best_lap_s: telemetry.best_lap_s ?? null,
+        corners: telemetry.corners,
+      };
+      if (!this.closed) {
+        this.db
+          .prepare(
+            `INSERT OR REPLACE INTO time_trials
+             (entry_id, content_hash, track_id, track_hash, laps, seed, sim_version, status, total_time_s, best_lap_s, corners_json)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          )
+          .run(
+            entry.id,
+            hash,
+            lt.track.id,
+            lt.hash,
+            laps,
+            seed,
+            this.simVersion,
+            outcome.status,
+            outcome.total_time_s,
+            outcome.best_lap_s,
+            JSON.stringify(outcome.corners),
+          );
       }
-      if (!r) return undefined;
-      out.push({
+      return outcome;
+    })();
+    this.timeTrialsInFlight.set(key, run);
+    void run.then(
+      () => this.timeTrialsInFlight.delete(key),
+      (err: unknown) => {
+        this.timeTrialsInFlight.delete(key);
+        this.failedTimeTrials.set(key, errorMessage(err));
+      },
+    );
+    return this.track(run);
+  }
+
+  /**
+   * Per-track protocol times from the cache. `total` is published only when
+   * the protocol track set is complete and every track has a result.
+   */
+  timeTrialScore(entry: Entry): { total: number | null; tracks: TrackTime[]; missing: number } {
+    const tt = PADDOCK_STANDARD_V1.time_trial;
+    const hash = this.contentHash(entry);
+    const tracks: TrackTime[] = [];
+    let missing = 0;
+    for (const lt of this.tracks.protocolTracks()) {
+      const r = this.cachedTimeTrial(entry.id, hash, lt, tt.laps, tt.seed);
+      if (!r) {
+        missing++;
+        continue;
+      }
+      tracks.push({
         track_id: lt.track.id,
         held_out: lt.heldOut,
         status: r.status,
@@ -601,8 +922,43 @@ export class Paddock {
         best_lap_s: r.best_lap_s,
       });
     }
-    const total = Math.round(out.reduce((s, t) => s + t.scored_time_s, 0) * 1000) / 1000;
-    return { total, tracks: out };
+    const complete = this.tracks.protocolStatus().complete;
+    const total =
+      complete && missing === 0 && tracks.length > 0
+        ? Math.round(tracks.reduce((s, t) => s + t.scored_time_s, 0) * 1000) / 1000
+        : null;
+    return { total, tracks, missing };
+  }
+
+  /**
+   * Queues every missing protocol time trial for active entries. Returns how
+   * many are pending. Emits standings_changed once the batch lands.
+   */
+  queueMissingTimeTrials(): number {
+    if (this.closed) return 0;
+    const tt = PADDOCK_STANDARD_V1.time_trial;
+    const work: Promise<TimeTrialOutcome>[] = [];
+    for (const id of this.activeEntryIds()) {
+      const rec = this.entries.get(id) as EntryRecord;
+      for (const lt of this.tracks.protocolTracks()) {
+        if (this.cachedTimeTrial(id, rec.hash, lt, tt.laps, tt.seed)) continue;
+        if (this.failedTimeTrials.has(timeTrialKey(id, rec.hash, lt, tt.laps, tt.seed))) continue;
+        const p = this.timeTrial(rec.entry, lt, tt.laps, tt.seed);
+        p.catch((err: unknown) => {
+          if (!this.closed)
+            this.log(`Time trial for ${id} on ${lt.track.id} failed: ${errorMessage(err)}`);
+        });
+        work.push(p);
+      }
+    }
+    if (work.length > 0) {
+      void this.track(
+        Promise.allSettled(work).then(() => {
+          if (!this.closed) this.events.emit({ type: 'standings_changed' });
+        }),
+      );
+    }
+    return this.timeTrialsInFlight.size;
   }
 
   private invalidateRatings(): void {
@@ -612,49 +968,60 @@ export class Paddock {
   /** Current race ratings among active entries (cached until races or entries change). */
   ratings(): Map<string, EntryRating> {
     if (this.ratingsCache) return this.ratingsCache;
+    if (this.closed) return new Map();
     const rows = this.db
       .prepare('SELECT result_json FROM races WHERE sim_version = ? AND ruleset = ?')
       .all(this.simVersion, this.ruleset.id) as unknown as { result_json: string }[];
     const races: RatedRace[] = rows.map((r) => {
       const result = JSON.parse(r.result_json) as RaceResult;
-      return {
-        result_hash: result.result_hash,
-        order: result.classification.map((c) => c.car_id),
-      };
+      return { result_hash: result.result_hash, order: result.classification.map((c) => c.car_id) };
     });
     const ratings = computeRatings(races, new Set(this.activeEntryIds()));
-    if (!this.closed) {
-      const now = new Date().toISOString();
-      transaction(this.db, () => {
-        this.db.prepare('DELETE FROM ratings').run();
-        const insert = this.db.prepare(
-          'INSERT INTO ratings (entry_id, rating, rated_races, sim_version, computed_at) VALUES (?, ?, ?, ?, ?)',
-        );
-        for (const [id, r] of [...ratings].sort((a, b) => cmp(a[0], b[0]))) {
-          insert.run(id, r.rating, r.rated_races, this.simVersion, now);
-        }
-      });
-    }
+    const now = new Date().toISOString();
+    transaction(this.db, () => {
+      this.db.prepare('DELETE FROM ratings').run();
+      const insert = this.db.prepare(
+        'INSERT INTO ratings (entry_id, rating, rated_races, sim_version, computed_at) VALUES (?, ?, ?, ?, ?)',
+      );
+      for (const [id, r] of [...ratings].sort((a, b) => cmp(a[0], b[0]))) {
+        insert.run(id, r.rating, r.rated_races, this.simVersion, now);
+      }
+    });
     this.ratingsCache = ratings;
     return ratings;
   }
 
+  /** Active trusted baselines by role (lowest id wins a role). */
+  trustedBaselines(): Map<NonNullable<Entry['baseline']>, Entry> {
+    const out = new Map<NonNullable<Entry['baseline']>, Entry>();
+    for (const id of this.activeEntryIds()) {
+      const role = this.trustedRole(id);
+      if (role && !out.has(role)) out.set(role, this.getEntryFile(id));
+    }
+    return out;
+  }
+
+  /**
+   * The leaderboard from cached results. It never simulates: missing time
+   * trials are queued and counted in `pending`, and a standings_changed event
+   * follows when they land.
+   */
   standings(): Standings {
+    const pending = this.queueMissingTimeTrials();
+    const status = this.tracks.protocolStatus();
     const ratings = this.ratings();
-    const active = this.activeEntryIds()
-      .map((id) => this.entries.get(id))
-      .filter((e): e is Entry => e !== undefined);
-    const scored = active.map((entry) => ({ entry, score: this.timeTrialScore(entry, true) }));
+    const active = this.activeEntryIds().map((id) => this.getEntryFile(id));
+    const scored = active.map((entry) => ({ entry, score: this.timeTrialScore(entry) }));
+    const scoreOf = new Map(scored.map((s) => [s.entry.id, s.score.total]));
 
     const baselines: Standings['baselines'] = {};
-    for (const { entry, score } of scored) {
-      if (entry.kind !== 'baseline' || !entry.baseline || baselines[entry.baseline]) continue;
+    for (const [role, entry] of this.trustedBaselines()) {
       const b: StandingsBaseline = {
         entry_id: entry.id,
         name: entry.name,
-        time_trial_score_s: score ? score.total : null,
+        time_trial_score_s: scoreOf.get(entry.id) ?? null,
       };
-      baselines[entry.baseline] = b;
+      baselines[role] = b;
     }
     const zero = baselines[PADDOCK_STANDARD_V1.gap_closed.zero]?.time_trial_score_s ?? null;
     const hundred = baselines[PADDOCK_STANDARD_V1.gap_closed.hundred]?.time_trial_score_s ?? null;
@@ -662,14 +1029,14 @@ export class Paddock {
     const rows: StandingRow[] = scored.map(({ entry, score }) => {
       const rating = ratings.get(entry.id);
       let gap: number | null = null;
-      if (score && zero !== null && hundred !== null && zero !== hundred) {
+      if (score.total !== null && zero !== null && hundred !== null && zero !== hundred) {
         gap = Math.round(((zero - score.total) / (zero - hundred)) * 100 * 100) / 100;
       }
       return {
         rank: 0,
-        entry: this.summarize(entry, false),
-        time_trial_score_s: score ? score.total : null,
-        tracks: score ? score.tracks : [],
+        entry: this.summarize(entry),
+        time_trial_score_s: score.total,
+        tracks: score.tracks,
         race_rating: rating ? rating.rating : null,
         rated_races: rating ? rating.rated_races : 0,
         gap_closed_pct: gap,
@@ -686,95 +1053,55 @@ export class Paddock {
       return cmp(a.entry.id, b.entry.id);
     });
     rows.forEach((r, i) => (r.rank = i + 1));
-    return {
-      protocol: {
-        id: PADDOCK_STANDARD_V1.id,
-        ruleset: this.ruleset.id,
-        sim_version: this.simVersion,
-        tracks: this.tracks.protocolTracks().map((lt) => ({
-          id: lt.track.id,
-          name: lt.track.name,
-          held_out: lt.heldOut,
-        })),
-      },
-      rows,
-      baselines,
+    const protocol: Standings['protocol'] = {
+      id: PADDOCK_STANDARD_V1.id,
+      ruleset: this.ruleset.id,
+      sim_version: this.simVersion,
+      status: status.complete ? 'complete' : 'incomplete',
+      tracks: this.tracks.protocolTracks().map((lt) => ({
+        id: lt.track.id,
+        name: lt.track.name,
+        held_out: lt.heldOut,
+      })),
     };
-  }
-
-  /**
-   * Computes missing protocol time trials in the background, one per tick, then
-   * announces new standings. Safe to call repeatedly.
-   */
-  warmCaches(): void {
-    if (this.warming || this.closed) return;
-    this.warming = true;
-    const tt = PADDOCK_STANDARD_V1.time_trial;
-    const work: (() => boolean)[] = [];
-    for (const id of this.activeEntryIds()) {
-      const entry = this.entries.get(id);
-      if (!entry) continue;
-      const hash = this.contentHash(entry);
-      for (const lt of this.tracks.protocolTracks()) {
-        work.push(() => {
-          if (this.closed || !this.entries.has(id)) return false;
-          if (this.timeTrial(entry, hash, lt, tt.laps, tt.seed, false)) return false;
-          try {
-            this.timeTrial(entry, hash, lt, tt.laps, tt.seed, true);
-            return true;
-          } catch (err) {
-            this.log(`Time trial for ${id} on ${lt.track.id} failed: ${errorMessage(err)}`);
-            return false;
-          }
-        });
-      }
+    if (!status.complete) {
+      protocol.error =
+        `No protocol score is published because the configured track set is incomplete: ` +
+        status.problems.join('; ');
     }
-    let computed = false;
-    const step = (): void => {
-      const job = work.shift();
-      if (!job || this.closed) {
-        this.warming = false;
-        if (computed && !this.closed) this.events.emit({ type: 'standings_changed' });
-        return;
-      }
-      if (job()) computed = true;
-      setImmediate(step);
-    };
-    setImmediate(step);
+    return { protocol, pending, rows, baselines };
   }
 
-  /** The reference baseline entry, if the garage has an active one. */
+  /** Standings after every queued time trial has landed (CLI and tests). */
+  async settledStandings(): Promise<Standings> {
+    for (;;) {
+      const s = this.standings();
+      if (s.pending === 0) return s;
+      await Promise.allSettled([...this.timeTrialsInFlight.values()]);
+    }
+  }
+
+  /** The trusted reference baseline, if the garage has an active one. */
   referenceEntry(): Entry | undefined {
-    for (const id of this.activeEntryIds()) {
-      const e = this.entries.get(id);
-      if (e?.kind === 'baseline' && e.baseline === 'reference') return e;
-    }
-    return undefined;
+    return this.trustedBaselines().get('reference');
   }
 
   /**
    * Fills time_lost_s per corner and `reference` from the reference baseline's
    * cached run on the same track with the same laps. Leaves them out when there
-   * is no reference entry or it set no lap.
+   * is no trusted reference entry or it set no lap.
    */
-  addReference(telemetry: Telemetry, lt: LoadedTrack, laps: number): Telemetry {
+  async addReference(telemetry: Telemetry, lt: LoadedTrack, laps: number): Promise<Telemetry> {
     const ref = this.referenceEntry();
     if (!ref) return telemetry;
-    let run: TimeTrialOutcome | undefined;
+    let run: TimeTrialOutcome;
     try {
-      run = this.timeTrial(
-        ref,
-        this.contentHash(ref),
-        lt,
-        laps,
-        PADDOCK_STANDARD_V1.time_trial.seed,
-        true,
-      );
+      run = await this.timeTrial(ref, lt, laps, PADDOCK_STANDARD_V1.time_trial.seed);
     } catch (err) {
       this.log(`Reference run on ${lt.track.id} failed: ${errorMessage(err)}`);
       return telemetry;
     }
-    if (!run || run.best_lap_s === null) return telemetry;
+    if (run.best_lap_s === null) return telemetry;
     const refCorners = new Map(run.corners.map((c) => [c.corner_id, c.time_s]));
     return {
       ...telemetry,
@@ -793,10 +1120,10 @@ export class Paddock {
   // -------------------------------------------------------------------------
 
   /** Checks a race request from a user or agent and runs it with a seeded grid. */
-  startRace(
+  async startRace(
     args: Record<string, unknown>,
     opts: { source: RaceSource; heldOutVisible: boolean },
-  ): RaceDetail {
+  ): Promise<RaceDetail> {
     const ids = args.entry_ids;
     if (!Array.isArray(ids) || !ids.every((x): x is string => typeof x === 'string')) {
       throw new ToolFailure('invalid_arguments', 'entry_ids must be an array of entry id strings.');
@@ -843,12 +1170,7 @@ export class Paddock {
     if (typeof contact !== 'boolean') {
       throw new ToolFailure('invalid_arguments', 'contact must be a boolean.');
     }
-    return this.runRace(seededGrid(ids, seed), lt, {
-      laps,
-      seed,
-      contact,
-      source: opts.source,
-    });
+    return this.runRace(seededGrid(ids, seed), lt, { laps, seed, contact, source: opts.source });
   }
 
   unknownTrack(id: string, heldOutVisible: boolean): ToolFailure {
@@ -862,21 +1184,11 @@ export class Paddock {
     );
   }
 
-  /** Runs and stores a race with the grid exactly as given. */
-  runRace(
+  private prepareRace(
     grid: readonly string[],
     lt: LoadedTrack,
-    opts: {
-      laps: number;
-      seed: number;
-      contact: boolean;
-      source: RaceSource;
-      jobId?: string;
-      /** Return an existing race with the identical request instead of re-running. */
-      reuse?: boolean;
-      quiet?: boolean;
-    },
-  ): RaceDetail {
+    opts: { laps: number; seed: number; contact: boolean; reuse?: boolean },
+  ): PreparedRace {
     const cars: RaceCar[] = grid.map((id) => {
       const entry = this.getEntryFile(id);
       return {
@@ -896,25 +1208,38 @@ export class Paddock {
       contact: opts.contact,
     };
     const requestHash = sha256Hex(canonicalJson({ request, sim_version: this.simVersion }));
+    const prepared: PreparedRace = {
+      id: newId('race'),
+      lt,
+      request,
+      requestHash,
+      cars: cars.map((c) => ({
+        car_id: c.car_id,
+        entry_id: c.car_id,
+        name: c.name,
+        ...(c.model !== undefined ? { model: c.model } : {}),
+        ...(c.harness !== undefined ? { harness: c.harness } : {}),
+      })),
+    };
     if (opts.reuse) {
       const existing = this.db
         .prepare(
-          'SELECT * FROM races WHERE request_hash = ? AND sim_version = ? ORDER BY created_at, id LIMIT 1',
+          'SELECT * FROM races WHERE request_hash = ? AND sim_version = ? ORDER BY rowid LIMIT 1',
         )
         .get(requestHash, this.simVersion) as RaceRow | undefined;
-      if (existing) return this.raceDetailFromRow(existing);
+      if (existing) prepared.existing = existing;
     }
-    const { result, replay } = this.sim.runRace({ ...request, record_replay: true });
-    const id = newId('race');
-    if (replay) writeJsonGz(this.raceReplayPath(id), replay);
-    const carSummaries: Omit<RaceCarSummary, 'in_garage'>[] = cars.map((c) => ({
-      car_id: c.car_id,
-      entry_id: c.car_id,
-      name: c.name,
-      ...(c.model !== undefined ? { model: c.model } : {}),
-      ...(c.harness !== undefined ? { harness: c.harness } : {}),
-    }));
+    return prepared;
+  }
+
+  private recordRace(
+    prepared: PreparedRace,
+    output: RaceOutput,
+    opts: { source: RaceSource; jobId?: string },
+  ): RaceDetail {
+    const { result } = output;
     const createdAt = new Date().toISOString();
+    const { id, lt, request } = prepared;
     transaction(this.db, () => {
       this.db
         .prepare(
@@ -929,13 +1254,13 @@ export class Paddock {
           opts.jobId ?? null,
           lt.track.id,
           lt.track.name,
-          opts.laps,
-          opts.seed,
-          opts.contact ? 1 : 0,
+          request.laps,
+          request.seed,
+          request.contact ? 1 : 0,
           this.simVersion,
           this.ruleset.id,
-          JSON.stringify(carSummaries),
-          requestHash,
+          JSON.stringify(prepared.cars),
+          prepared.requestHash,
           JSON.stringify(request),
           JSON.stringify(result),
           result.result_hash,
@@ -947,7 +1272,31 @@ export class Paddock {
     });
     this.invalidateRatings();
     const row = this.db.prepare('SELECT * FROM races WHERE id = ?').get(id) as unknown as RaceRow;
-    const detail = this.raceDetailFromRow(row);
+    return this.raceDetailFromRow(row);
+  }
+
+  /** Runs and stores a race with the grid exactly as given. */
+  async runRace(
+    grid: readonly string[],
+    lt: LoadedTrack,
+    opts: {
+      laps: number;
+      seed: number;
+      contact: boolean;
+      source: RaceSource;
+      jobId?: string;
+      /** Return an existing race with the identical request instead of re-running. */
+      reuse?: boolean;
+      quiet?: boolean;
+    },
+  ): Promise<RaceDetail> {
+    const prepared = this.prepareRace(grid, lt, opts);
+    if (prepared.existing) return this.raceDetailFromRow(prepared.existing);
+    const output = await this.track(
+      this.pool.runRace(prepared.request, { replayPath: this.raceReplayPath(prepared.id) }),
+    );
+    if (this.closed) throw new ToolFailure('internal', 'The server is shutting down.');
+    const detail = this.recordRace(prepared, output, opts);
     if (!opts.quiet) {
       this.events.emit({ type: 'race_finished', race: detail.race });
       this.events.emit({ type: 'standings_changed' });
@@ -989,15 +1338,36 @@ export class Paddock {
 
   listRaces(limit = 100): RaceSummary[] {
     const rows = this.db
-      .prepare('SELECT * FROM races ORDER BY created_at DESC, id DESC LIMIT ?')
+      .prepare('SELECT * FROM races ORDER BY rowid DESC LIMIT ?')
       .all(limit) as unknown as RaceRow[];
     return rows.map((r) => this.raceDetailFromRow(r).race);
   }
 
-  allRaceIds(): string[] {
+  /** Race ids in storage order, one page at a time. `after` is the previous page's `next`. */
+  raceIdPage(after: string | null, limit: number): RaceIdPage {
+    const from = after === null ? 0 : Number(after);
+    if (!Number.isInteger(from) || from < 0) {
+      throw new ToolFailure(
+        'invalid_arguments',
+        'after must be a cursor returned by a previous page.',
+      );
+    }
+    const size = Math.max(1, Math.min(10000, Math.floor(limit)));
     const rows = this.db
-      .prepare('SELECT id FROM races ORDER BY created_at, id')
-      .all() as unknown as { id: string }[];
+      .prepare('SELECT rowid AS r, id FROM races WHERE rowid > ? ORDER BY rowid LIMIT ?')
+      .all(from, size + 1) as unknown as { r: number; id: string }[];
+    const page = rows.slice(0, size);
+    const last = page[page.length - 1];
+    return {
+      ids: page.map((r) => r.id),
+      next: rows.length > size && last ? String(last.r) : null,
+    };
+  }
+
+  allRaceIds(): string[] {
+    const rows = this.db.prepare('SELECT id FROM races ORDER BY rowid').all() as unknown as {
+      id: string;
+    }[];
     return rows.map((r) => r.id);
   }
 
@@ -1023,7 +1393,7 @@ export class Paddock {
   }
 
   /** Re-simulates a stored race from its stored request and compares result hashes. */
-  verifyRace(id: string): VerifyResult {
+  async verifyRace(id: string): Promise<VerifyResult> {
     const row = this.db
       .prepare('SELECT request_json, result_hash, sim_version FROM races WHERE id = ?')
       .get(id) as { request_json: string; result_hash: string; sim_version: string } | undefined;
@@ -1031,7 +1401,7 @@ export class Paddock {
     const request = JSON.parse(row.request_json) as RaceRequest;
     let recomputed: string;
     try {
-      recomputed = this.sim.runRace({ ...request, record_replay: false }).result.result_hash;
+      recomputed = (await this.track(this.pool.runRace(request))).result.result_hash;
     } catch (err) {
       if (err instanceof SimError) {
         throw new ToolFailure(
@@ -1055,6 +1425,12 @@ export class Paddock {
   // Gauntlet
   // -------------------------------------------------------------------------
 
+  /** The gauntlet schedule for an entry against the current active garage and public tracks. */
+  gauntletPlan(entryId: string): ScheduledRace[] {
+    const trackIds = this.tracks.publicTracks().map((t) => t.track.id);
+    return gauntletSchedule(entryId, this.activeEntryIds(), trackIds, this.gauntletParams);
+  }
+
   /** Starts a gauntlet job in the background and returns it (status queued). */
   startGauntlet(entryId: unknown): GauntletJob {
     if (typeof entryId !== 'string') {
@@ -1064,18 +1440,16 @@ export class Paddock {
     if (this.isArchived(entryId)) {
       throw new ToolFailure('forbidden', `Entry "${entryId}" is archived; unarchive it first.`);
     }
-    const active = this.activeEntryIds();
-    if (active.length < 2) {
+    if (this.activeEntryIds().length < 2) {
       throw new ToolFailure(
         'forbidden',
         'The gauntlet needs at least one other active entry in the garage.',
       );
     }
-    const trackIds = this.tracks.publicTracks().map((t) => t.track.id);
-    if (trackIds.length === 0) {
+    if (this.tracks.publicTracks().length === 0) {
       throw new ToolFailure('forbidden', 'The gauntlet needs at least one public track.');
     }
-    const schedule = gauntletSchedule(entryId, active, trackIds, this.gauntletParams);
+    const schedule = this.gauntletPlan(entryId);
     const id = newId('job');
     this.db
       .prepare(
@@ -1083,94 +1457,116 @@ export class Paddock {
          VALUES (?, ?, ?, 'queued', 0, ?, '[]')`,
       )
       .run(id, entryId, new Date().toISOString(), schedule.length);
-
-    const raceIds: string[] = [];
-    const promise = new Promise<GauntletJob>((resolve) => {
-      let i = 0;
-      const fail = (message: string): void => {
-        if (!this.closed) {
-          this.db
-            .prepare("UPDATE gauntlet_jobs SET status = 'failed', error = ? WHERE id = ?")
-            .run(message, id);
-        }
-        const job = this.closed
-          ? this.closedJob(id, entryId, schedule.length, raceIds, message)
-          : this.getGauntlet(id);
-        if (!this.closed) this.events.emit({ type: 'gauntlet_finished', job });
-        resolve(job);
-      };
-      const step = (): void => {
-        if (this.closed) return fail('The server stopped before the job finished.');
-        const race = schedule[i];
-        if (!race) {
-          const summary = this.gauntletSummary(entryId, raceIds);
-          this.db
-            .prepare("UPDATE gauntlet_jobs SET status = 'done', summary_json = ? WHERE id = ?")
-            .run(JSON.stringify(summary), id);
-          const job = this.getGauntlet(id);
-          this.events.emit({ type: 'gauntlet_finished', job });
-          this.events.emit({ type: 'standings_changed' });
-          return resolve(job);
-        }
-        try {
-          for (const rid of race.entry_ids) {
-            if (!this.entries.has(rid) || this.isArchived(rid)) {
-              throw new Error(`entry ${rid} left the garage during the gauntlet`);
-            }
-          }
-          const lt = this.tracks.get(race.track_id, { heldOut: false });
-          if (!lt) throw new Error(`track ${race.track_id} is gone`);
-          const detail = this.runRace(race.entry_ids, lt, {
-            laps: race.laps,
-            seed: race.seed,
-            contact: race.contact,
-            source: 'gauntlet',
-            jobId: id,
-            reuse: true,
-            quiet: true,
-          });
-          raceIds.push(detail.race.id);
-          i++;
-          this.db
-            .prepare(
-              "UPDATE gauntlet_jobs SET status = 'running', done = ?, race_ids_json = ? WHERE id = ?",
-            )
-            .run(i, JSON.stringify(raceIds), id);
-          this.events.emit({
-            type: 'gauntlet_progress',
-            job_id: id,
-            entry_id: entryId,
-            done: i,
-            total: schedule.length,
-          });
-          setImmediate(step);
-        } catch (err) {
-          fail(errorMessage(err));
-        }
-      };
-      setImmediate(step);
-    });
+    const promise = this.runGauntlet(id, entryId, schedule);
     this.jobs.set(id, promise);
     void promise.finally(() => this.jobs.delete(id));
     return this.getGauntlet(id);
   }
 
-  private closedJob(
+  /**
+   * Simulates every scheduled race through the pool at once and records them
+   * strictly in schedule order, so storage order and progress never depend on
+   * which race finished first.
+   */
+  private async runGauntlet(
+    id: string,
+    entryId: string,
+    schedule: ScheduledRace[],
+  ): Promise<GauntletJob> {
+    const raceIds: string[] = [];
+    let prepared: PreparedRace[];
+    try {
+      prepared = schedule.map((race) => {
+        const lt = this.tracks.get(race.track_id, { heldOut: false });
+        if (!lt) throw new Error(`track ${race.track_id} is gone`);
+        return this.prepareRace(race.entry_ids, lt, { ...race, reuse: true });
+      });
+    } catch (err) {
+      return this.failGauntlet(id, entryId, schedule.length, raceIds, errorMessage(err));
+    }
+    const outputs = prepared.map((pr) =>
+      pr.existing
+        ? Promise.resolve(undefined)
+        : this.pool.runRace(pr.request, { replayPath: this.raceReplayPath(pr.id) }),
+    );
+    // Results that are never recorded must not leave replay files or unhandled rejections behind.
+    const discard = (from: number): void => {
+      prepared.slice(from).forEach((pr, k) => {
+        void (outputs[from + k] as Promise<unknown>).then(
+          () => {
+            if (!pr.existing) rmSync(this.raceReplayPath(pr.id), { force: true });
+          },
+          () => undefined,
+        );
+      });
+    };
+    for (let i = 0; i < prepared.length; i++) {
+      const pr = prepared[i] as PreparedRace;
+      let output: RaceOutput | undefined;
+      try {
+        output = await outputs[i];
+        if (this.closed) throw new Error('The server stopped before the job finished.');
+        for (const car of pr.request.cars) {
+          if (!this.entries.has(car.car_id) || this.isArchived(car.car_id)) {
+            throw new Error(`entry ${car.car_id} left the garage during the gauntlet`);
+          }
+        }
+      } catch (err) {
+        if (!pr.existing) rmSync(this.raceReplayPath(pr.id), { force: true });
+        discard(i + 1);
+        return this.failGauntlet(id, entryId, schedule.length, raceIds, errorMessage(err));
+      }
+      const detail = pr.existing
+        ? this.raceDetailFromRow(pr.existing)
+        : this.recordRace(pr, output as RaceOutput, { source: 'gauntlet', jobId: id });
+      raceIds.push(detail.race.id);
+      this.db
+        .prepare(
+          "UPDATE gauntlet_jobs SET status = 'running', done = ?, race_ids_json = ? WHERE id = ?",
+        )
+        .run(raceIds.length, JSON.stringify(raceIds), id);
+      this.events.emit({
+        type: 'gauntlet_progress',
+        job_id: id,
+        entry_id: entryId,
+        done: raceIds.length,
+        total: schedule.length,
+      });
+    }
+    const summary = this.gauntletSummary(entryId, raceIds);
+    this.db
+      .prepare("UPDATE gauntlet_jobs SET status = 'done', summary_json = ? WHERE id = ?")
+      .run(JSON.stringify(summary), id);
+    const job = this.getGauntlet(id);
+    this.events.emit({ type: 'gauntlet_finished', job });
+    this.events.emit({ type: 'standings_changed' });
+    return job;
+  }
+
+  private failGauntlet(
     id: string,
     entryId: string,
     total: number,
     raceIds: string[],
-    error: string,
+    message: string,
   ): GauntletJob {
-    return {
-      job_id: id,
-      entry_id: entryId,
-      status: 'failed',
-      done: raceIds.length,
-      total,
-      race_ids: raceIds,
-      error,
-    };
+    if (this.closed) {
+      return {
+        job_id: id,
+        entry_id: entryId,
+        status: 'failed',
+        done: raceIds.length,
+        total,
+        race_ids: raceIds,
+        error: message,
+      };
+    }
+    this.db
+      .prepare("UPDATE gauntlet_jobs SET status = 'failed', error = ? WHERE id = ?")
+      .run(message, id);
+    const job = this.getGauntlet(id);
+    this.events.emit({ type: 'gauntlet_finished', job });
+    return job;
   }
 
   /** Resolves when the job finishes (immediately if it already has). */
@@ -1182,7 +1578,7 @@ export class Paddock {
 
   /** Resolves when every running gauntlet job has finished. */
   async idle(): Promise<void> {
-    await Promise.all([...this.jobs.values()]);
+    await Promise.allSettled([...this.jobs.values()]);
   }
 
   getGauntlet(id: string): GauntletJob {
@@ -1214,7 +1610,7 @@ export class Paddock {
     }
     const ratings = this.ratings();
     const ranked = [...ratings].sort((a, b) => b[1].rating - a[1].rating || cmp(a[0], b[0]));
-    const rank = ranked.findIndex(([id]) => id === entryId);
+    const rank = ranked.findIndex(([rid]) => rid === entryId);
     return {
       entry_id: entryId,
       races: raceIds.length,
@@ -1224,6 +1620,30 @@ export class Paddock {
       rating_rank: rank >= 0 ? rank + 1 : null,
     };
   }
+}
+
+function timeTrialKey(
+  id: string,
+  hash: string,
+  lt: LoadedTrack,
+  laps: number,
+  seed: number,
+): string {
+  return [id, hash, lt.track.id, lt.hash, laps, seed].join('|');
+}
+
+function toRunTokenSummary(row: RunTokenRow): RunTokenSummary {
+  const out: RunTokenSummary = {
+    id: row.id,
+    created_at: row.created_at,
+    used_at: row.used_at,
+    session_id: row.session_id,
+  };
+  if (row.model !== null) out.model = row.model;
+  if (row.harness !== null) out.harness = row.harness;
+  if (row.harness_version !== null) out.harness_version = row.harness_version;
+  if (row.note !== null) out.note = row.note;
+  return out;
 }
 
 /** A track's protocol score: total time if finished, otherwise the full time limit. */

@@ -41,9 +41,17 @@ function summarize(track: Track, geometry: TrackGeometry, heldOut: boolean): Tra
  * id. Held-out tracks are generateTrack(seed) for the protocol's seeds, built
  * on first use.
  */
+export interface ProtocolTrackStatus {
+  complete: boolean;
+  /** Every reason the configured track set is incomplete. */
+  problems: string[];
+}
+
 export class TrackCatalog {
   private publicList: LoadedTrack[] = [];
+  private publicProblems: string[] = [];
   private heldOutList: LoadedTrack[] | undefined;
+  private heldOutProblems: string[] = [];
 
   constructor(
     private readonly sim: SimEngine,
@@ -56,6 +64,7 @@ export class TrackCatalog {
 
   reload(): void {
     const loaded: LoadedTrack[] = [];
+    const problems: string[] = [];
     const seen = new Set<string>();
     const files = existsSync(this.tracksDir)
       ? readdirSync(this.tracksDir)
@@ -74,12 +83,16 @@ export class TrackCatalog {
         seen.add(track.id);
         loaded.push(this.load(track, false));
       } catch (err) {
+        problems.push(`track file ${file}: ${errorMessage(err)}`);
         this.log(`Skipping track file ${path}: ${errorMessage(err)}`);
       }
     }
+    if (files.length === 0) problems.push(`no public track files in ${this.tracksDir}`);
     loaded.sort((a, b) => (a.track.id < b.track.id ? -1 : a.track.id > b.track.id ? 1 : 0));
     this.publicList = loaded;
+    this.publicProblems = problems;
     this.heldOutList = undefined;
+    this.heldOutProblems = [];
   }
 
   private load(track: Track, heldOut: boolean): LoadedTrack {
@@ -100,20 +113,39 @@ export class TrackCatalog {
   heldOutTracks(): LoadedTrack[] {
     if (!this.heldOutList) {
       const list: LoadedTrack[] = [];
+      const problems: string[] = [];
       for (const seed of this.heldOutSeeds) {
         try {
           const track = this.sim.generateTrack(seed);
-          if (this.publicList.some((t) => t.track.id === track.id)) {
-            throw new Error(`generated id "${track.id}" collides with a public track`);
+          const all = [...this.publicList, ...list];
+          if (all.some((t) => t.track.id === track.id)) {
+            throw new Error(`generated track id "${track.id}" is already used by another track`);
           }
-          list.push(this.load(track, true));
+          const loaded = this.load(track, true);
+          if (all.some((t) => t.hash === loaded.hash)) {
+            throw new Error(`generated track "${track.id}" is identical to another track`);
+          }
+          list.push(loaded);
         } catch (err) {
+          problems.push(`held-out seed ${seed}: ${errorMessage(err)}`);
           this.log(`Could not build held-out track for seed ${seed}: ${errorMessage(err)}`);
         }
       }
       this.heldOutList = list;
+      this.heldOutProblems = problems;
     }
     return this.heldOutList;
+  }
+
+  /**
+   * Whether every configured track (each public file and each held-out seed)
+   * produced a distinct usable track. A protocol score is only published when
+   * this is complete.
+   */
+  protocolStatus(): ProtocolTrackStatus {
+    this.heldOutTracks();
+    const problems = [...this.publicProblems, ...this.heldOutProblems];
+    return { complete: problems.length === 0, problems };
   }
 
   /** Public tracks then held-out tracks: the protocol's scoring order. */
