@@ -615,7 +615,11 @@ fn race(
     // tire profiles by how much grip the tires have lost.
     let wear = input.car.mean_wear();
     let grip_loss = input.spec.tire_grip_loss_at_full_wear * wear;
-    let worn_share = (grip_loss / super::WORN_GRIP_STEP).clamp(0.0, 2.0);
+    let worn_share = if plan.worn_loss > 0.0 {
+        (grip_loss / plan.worn_loss).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
     let mut scale = 1.0;
     let wheels_off = input
         .position

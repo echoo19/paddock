@@ -131,9 +131,6 @@ pub struct Driver {
 /// out. [`theoretical_lap_s`] plans with the full limit.
 const PLAN_GRIP: f64 = 0.98;
 
-/// The grip loss of the second, worn-tire profile.
-pub(crate) const WORN_GRIP_STEP: f64 = 0.1;
-
 /// Everything precomputed for one car on one track.
 #[derive(Debug, Clone)]
 pub(crate) struct Plan {
@@ -141,9 +138,12 @@ pub(crate) struct Plan {
     pub line: Arc<line::Line>,
     /// Target speed at each line sample, m/s, on fresh tires.
     pub speed: Vec<f64>,
-    /// The same on tires with [`WORN_GRIP_STEP`] less grip: wear changes the grip-limited parts
+    /// The same on fully worn tires (the compound's whole grip loss at full wear, `worn_loss`):
+    /// the controller interpolates by the grip actually lost. Wear changes the grip-limited parts
     /// of the lap (cornering, braking, traction) and nothing that power or the limiter sets.
     pub speed_worn: Vec<f64>,
+    /// Grip loss of the worn profile (the compound's loss at full wear), 0-1.
+    pub worn_loss: f64,
     /// The car's limits at the planning grip.
     pub limits: profile::Limits,
 }
@@ -242,7 +242,8 @@ impl Driver {
         let line = line.for_use(spec, track);
         let limits = profile::Limits::new(&model, PLAN_GRIP);
         let speed = profile::Profile::build(&model, &limits, &line).v;
-        let worn = profile::Limits::new(&model, PLAN_GRIP * (1.0 - WORN_GRIP_STEP));
+        let worn_loss = spec.tire_grip_loss_at_full_wear.clamp(0.0, 0.9);
+        let worn = profile::Limits::new(&model, PLAN_GRIP * (1.0 - worn_loss));
         let speed_worn = profile::Profile::build(&model, &worn, &line).v;
         Driver {
             plan: Plan {
@@ -250,6 +251,7 @@ impl Driver {
                 line,
                 speed,
                 speed_worn,
+                worn_loss,
                 limits,
             },
             state: control::State::default(),

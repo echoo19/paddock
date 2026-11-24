@@ -1362,3 +1362,22 @@ fn the_brake_input_delivers_the_planned_straight_line_deceleration() {
         "old command {old} vs planned {planned}"
     );
 }
+
+#[test]
+fn the_worn_tire_profile_covers_the_compounds_whole_grip_loss() {
+    // Re-review finding 10: the worn profile was 10% less grip, extrapolated at most to 20%,
+    // while a soft compound loses 25% at full wear.
+    let soft = spec_of(&variant(json!({ "tires": { "compound": "soft" } })));
+    assert!(soft.tire_grip_loss_at_full_wear > 0.2);
+    let track = TrackModel::new(&public_tracks()[0]).unwrap();
+    let driver = Driver::new(&soft, &track, 1);
+    assert_eq!(driver.plan.worn_loss, soft.tire_grip_loss_at_full_wear);
+    // The worn profile is the car at that loss: slowest corner well below the fresh one.
+    let low = |v: &[f64]| v.iter().cloned().fold(f64::INFINITY, f64::min);
+    let (fresh, worn) = (low(&driver.plan.speed), low(&driver.plan.speed_worn));
+    let expected = (1.0 - soft.tire_grip_loss_at_full_wear).sqrt();
+    assert!(
+        (worn / fresh - expected).abs() < 0.05,
+        "slowest corner {worn} worn vs {fresh} fresh (about {expected} expected)"
+    );
+}
