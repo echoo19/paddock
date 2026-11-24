@@ -156,9 +156,15 @@ pub struct CarRecorder {
     lap_flagged: bool,
     /// Completed laps (1-based) that exceeded track limits.
     flagged_laps: Vec<u32>,
-    /// Track-limit breaches not yet taken by the caller: (time, gate index, gate distance,
-    /// lap in progress).
+    /// Track-limits excursions started and not yet taken by the caller: (time, gate index,
+    /// gate distance, lap in progress).
     breaches: Vec<(f64, usize, f64, u32)>,
+    /// The lap in which the open track-limits excursion started, if one is open.
+    excursion: Option<u32>,
+    /// Time added for each excursion, s.
+    penalty_each_s: f64,
+    /// Penalties charged so far, s.
+    penalty_total_s: f64,
     sector_start_t: f64,
     lap_start_t: f64,
     best_lap_s: Option<f64>,
@@ -184,6 +190,9 @@ impl CarRecorder {
             lap_flagged: false,
             flagged_laps: Vec::new(),
             breaches: Vec::new(),
+            excursion: None,
+            penalty_each_s: 0.0,
+            penalty_total_s: 0.0,
             sector_start_t: 0.0,
             lap_start_t: 0.0,
             best_lap_s: None,
@@ -192,6 +201,43 @@ impl CarRecorder {
             off_track: false,
             spinning: false,
             frames: Vec::new(),
+        }
+    }
+
+    /// Charge `penalty_s` for each track-limits excursion (the ruleset's
+    /// `components.environment.track_limits_penalty_s`; 0, the default, emits no `penalty`
+    /// events).
+    pub fn with_track_limits_penalty_s(mut self, penalty_s: f64) -> Self {
+        self.penalty_each_s = penalty_s;
+        self
+    }
+
+    /// Whether a track-limits excursion is open: the car last passed a gate beyond the
+    /// tolerance.
+    pub fn in_excursion(&self) -> bool {
+        self.excursion.is_some()
+    }
+
+    /// Penalties charged so far, s.
+    pub fn penalty_s(&self) -> f64 {
+        self.penalty_total_s
+    }
+
+    /// Charges an excursion still open at time `t` (the end of the run), as if it ended then.
+    pub fn close_excursion(&mut self, t: f64, events: &mut Vec<ReplayEvent>) {
+        if let Some(lap) = self.excursion.take() {
+            self.charge(t, lap, events);
+        }
+    }
+
+    fn charge(&mut self, t: f64, lap: u32, events: &mut Vec<ReplayEvent>) {
+        if self.penalty_each_s > 0.0 {
+            self.penalty_total_s += self.penalty_each_s;
+            let penalty = self.penalty_each_s;
+            events.push(self.event(t, ReplayEventType::Penalty, |e| {
+                e.lap = Some(lap);
+                e.time_s = Some(penalty);
+            }));
         }
     }
 
@@ -218,8 +264,8 @@ impl CarRecorder {
         &self.flagged_laps
     }
 
-    /// Track-limit breaches since the last call: (time, gate index, gate distance along the
-    /// lap, lap in progress).
+    /// Track-limits excursions started since the last call: (time, gate index, gate distance
+    /// along the lap, lap in progress).
     pub fn take_breaches(&mut self) -> Vec<(f64, usize, f64, u32)> {
         std::mem::take(&mut self.breaches)
     }
@@ -334,9 +380,17 @@ impl CarRecorder {
             let tc = t0 + (t1 - t0) * u;
             let lap_in_progress = self.laps_completed + 1;
             if lateral.abs() > limits {
+                // Beyond the tolerance: the lap is flagged, and an excursion starts unless one
+                // is already open.
                 self.lap_flagged = true;
-                self.breaches
-                    .push((tc, self.next_gate, gate.s_m, lap_in_progress));
+                if self.excursion.is_none() {
+                    self.excursion = Some(lap_in_progress);
+                    self.breaches
+                        .push((tc, self.next_gate, gate.s_m, lap_in_progress));
+                }
+            } else if let Some(started) = self.excursion.take() {
+                // Back within limits: the excursion ends and is charged to the lap it started in.
+                self.charge(tc, started, events);
             }
             let sector_done = match gate.kind {
                 GateKind::Sector(next) => Some(next - 1),

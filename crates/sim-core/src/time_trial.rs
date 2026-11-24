@@ -277,6 +277,7 @@ impl Gather {
                     self.laps.push(LapTelemetry {
                         lap,
                         time_s: round_to(event.time_s.unwrap_or(0.0), 3),
+                        penalty_s: None,
                         sectors_s: sectors,
                         top_speed_kph: round_to(self.current.top.max(speed) * 3.6, 2),
                         min_speed_kph: round_to(self.current.min.min(speed) * 3.6, 2),
@@ -526,7 +527,8 @@ pub fn run_with_controller<'c>(
     let laps = request.laps;
     let start = track.start();
     let mut car = CarState::new(&spec, start.x, start.y, start.heading, 0.0);
-    let mut recorder = CarRecorder::on_start_line(0);
+    let mut recorder =
+        CarRecorder::on_start_line(0).with_track_limits_penalty_s(spec.track_limits_penalty_s);
     let mut events = vec![ReplayEvent {
         t_s: 0.0,
         kind: ReplayEventType::Start,
@@ -598,10 +600,12 @@ pub fn run_with_controller<'c>(
                     t,
                     lap,
                     gate_s,
-                    IncidentType::OffTrack,
+                    IncidentType::TrackLimits,
                     format!(
-                        "track limits exceeded at timing gate {gate} ({gate_s:.1} m): passed it \
-                         more than 2 m beyond the track edge, so lap {lap} cannot be the best lap"
+                        "passed timing gate {gate} ({gate_s:.1} m) more than 2 m beyond the track \
+                         edge: a {:.1} s penalty when the excursion ends, and lap {lap} cannot be \
+                         the best lap",
+                        spec.track_limits_penalty_s
                     ),
                 );
             }
@@ -633,6 +637,8 @@ pub fn run_with_controller<'c>(
                     .rev()
                     .find(|e| e.kind == ReplayEventType::Lap)
                     .map_or(t1, |e| e.t_s);
+                // An excursion still open at the line is charged at the line.
+                recorder.close_excursion(finish_t, &mut events);
                 events.push(ReplayEvent {
                     t_s: finish_t,
                     kind: ReplayEventType::Finish,
@@ -640,7 +646,7 @@ pub fn run_with_controller<'c>(
                     other_car: None,
                     lap: Some(laps),
                     sector: None,
-                    time_s: Some(finish_t),
+                    time_s: Some(finish_t + recorder.penalty_s()),
                     x: None,
                     y: None,
                     intensity: None,
@@ -656,6 +662,7 @@ pub fn run_with_controller<'c>(
                 }
                 let stuck = k as usize + 1 >= window && p1 - before < NO_PROGRESS_MIN_M;
                 if stuck || t1 >= time_limit {
+                    recorder.close_excursion(t1, &mut events);
                     events.push(ReplayEvent {
                         t_s: t1,
                         kind: ReplayEventType::Retire,
@@ -701,7 +708,9 @@ pub fn run_with_controller<'c>(
 
     let status = status.unwrap_or(RunStatus::Dnf);
     let laps_completed = recorder.laps_completed().min(laps);
-    let total_time = if laps_completed == 0 {
+    // Time on track, plus every penalty charged (on the official events, so nothing from the
+    // coast past the line).
+    let on_track = if laps_completed == 0 {
         0.0
     } else if status == RunStatus::Finished {
         finish_t
@@ -712,6 +721,12 @@ pub fn run_with_controller<'c>(
             .find(|e| e.kind == ReplayEventType::Lap)
             .map_or(0.0, |e| e.t_s)
     };
+    let penalties: Vec<(u32, f64)> = events
+        .iter()
+        .filter(|e| e.kind == ReplayEventType::Penalty)
+        .map(|e| (e.lap.unwrap_or(0), e.time_s.unwrap_or(0.0)))
+        .collect();
+    let total_time = on_track + penalties.iter().map(|p| p.1).sum::<f64>();
 
     let car_id = request.car_id.as_str();
     let name = request.car_name();
@@ -730,7 +745,7 @@ pub fn run_with_controller<'c>(
     let telemetry = assemble(
         &telemetry,
         &track,
-        recorder.flagged_laps(),
+        (recorder.flagged_laps(), &penalties),
         request,
         status,
         laps_completed,
@@ -771,7 +786,7 @@ pub fn run_with_controller<'c>(
 fn assemble(
     t: &Gather,
     track: &TrackModel,
-    flagged: &[u32],
+    (flagged, penalties): (&[u32], &[(u32, f64)]),
     request: &TimeTrialRequest,
     status: RunStatus,
     laps_completed: u32,
@@ -795,6 +810,24 @@ fn assemble(
         None => (Vec::new(), None),
     };
 
+    // Penalties, each charged to the lap its excursion started in; absent when none.
+    let positive = |v: f64| (v > 0.0).then(|| round_to(v, 3));
+    let laps: Vec<LapTelemetry> = t
+        .laps
+        .iter()
+        .map(|lap| LapTelemetry {
+            penalty_s: positive(
+                penalties
+                    .iter()
+                    .filter(|p| p.0 == lap.lap)
+                    .map(|p| p.1)
+                    .sum(),
+            ),
+            ..lap.clone()
+        })
+        .collect();
+    let penalty_s = positive(penalties.iter().map(|p| p.1).sum());
+
     let mut incidents = t.incidents.clone();
     incidents.sort_by(|a, b| a.t_s.total_cmp(&b.t_s));
 
@@ -807,11 +840,12 @@ fn assemble(
         laps_completed,
         status,
         total_time_s: round_to(total_time, 3),
+        penalty_s,
         best_lap_s: best.map(|(_, time)| time),
         theoretical_lap_s: theoretical
             .filter(|v| v.is_finite() && *v > 0.0)
             .map(|v| round_to(v, 3)),
-        laps: t.laps.clone(),
+        laps,
         top_speed_kph: round_to(t.top_speed * 3.6, 2),
         peak: PeakG {
             lateral_g: round_to(t.peak.lateral_g, 3),

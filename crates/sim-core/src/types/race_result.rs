@@ -41,8 +41,16 @@ pub struct Classification {
     pub status: RunStatus,
     pub grid_position: u32,
     pub laps_completed: u32,
-    /// Race time for finishers. Time of the last completed lap for others.
+    /// Race time for finishers, or the time of the last completed lap for others, plus
+    /// `penalty_s`.
     pub total_time_s: f64,
+    /// Track-limits penalty time included in `total_time_s`. Absent means none.
+    #[serde(
+        default,
+        deserialize_with = "super::non_null",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub penalty_s: Option<f64>,
     /// Time behind the winner. Absent for the winner and for cars not on the lead lap.
     #[serde(
         default,
