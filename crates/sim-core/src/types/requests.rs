@@ -19,6 +19,8 @@ pub const DEFAULT_CAR_ID: &str = "car";
 pub const DEFAULT_CAR_NAME: &str = "Car";
 /// Longest scripted run, in simulated seconds. `duration_s` must be in `(0, MAX]`.
 pub const SCRIPTED_MAX_DURATION_S: f64 = 600.0;
+/// Fastest allowed scripted starting speed, m/s. `initial_speed_ms` must be in `[0, MAX]`.
+pub const SCRIPTED_MAX_INITIAL_SPEED_MS: f64 = 150.0;
 
 fn default_true() -> bool {
     true
@@ -67,7 +69,9 @@ pub struct TimeTrialRequest {
     pub ruleset: Ruleset,
     pub track: Track,
     /// 1..=50
+    #[serde(deserialize_with = "super::integral")]
     pub laps: u32,
+    #[serde(deserialize_with = "super::integral")]
     pub seed: u32,
     #[serde(default = "default_true")]
     pub record_replay: bool,
@@ -121,7 +125,9 @@ pub struct RaceRequest {
     pub ruleset: Ruleset,
     pub track: Track,
     /// 1..=50
+    #[serde(deserialize_with = "super::integral")]
     pub laps: u32,
+    #[serde(deserialize_with = "super::integral")]
     pub seed: u32,
     /// False means ghost cars.
     #[serde(default = "default_true")]
@@ -180,6 +186,7 @@ pub struct ScriptedRequest {
     pub ruleset: Ruleset,
     /// The car starts on the start line, on the centerline, facing along it.
     pub track: Track,
+    #[serde(deserialize_with = "super::integral")]
     pub seed: u32,
     /// `0 < duration_s <= 600`
     pub duration_s: f64,
@@ -193,8 +200,8 @@ pub struct ScriptedRequest {
 
 impl ScriptedRequest {
     /// Request-level checks from SIM_API.md: `0 < duration_s <= 600`, inputs sorted by `t_s`,
-    /// throttle and brake in `0..=1`, steer in `-1..=1`, every number finite. Also requires a
-    /// finite, non-negative `initial_speed_ms`. Designs are validated separately.
+    /// throttle and brake in `0..=1`, steer in `-1..=1`, every number finite, and
+    /// `0 <= initial_speed_ms <= 150`. Designs are validated separately.
     pub fn check(&self) -> Result<(), String> {
         let d = self.duration_s;
         if !(d.is_finite() && d > 0.0 && d <= SCRIPTED_MAX_DURATION_S) {
@@ -203,9 +210,9 @@ impl ScriptedRequest {
             ));
         }
         let v = self.initial_speed_ms;
-        if !(v.is_finite() && v >= 0.0) {
+        if !(v.is_finite() && (0.0..=SCRIPTED_MAX_INITIAL_SPEED_MS).contains(&v)) {
             return Err(format!(
-                "initial_speed_ms must be a finite number >= 0, got {v}"
+                "initial_speed_ms must be between 0 and {SCRIPTED_MAX_INITIAL_SPEED_MS} m/s, got {v}"
             ));
         }
         let mut previous_t: Option<f64> = None;

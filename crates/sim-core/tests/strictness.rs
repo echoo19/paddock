@@ -84,7 +84,7 @@ fn design_with_wrong_types_is_rejected() {
 
     let mut design = reference_design();
     design["powertrain"]["engine_tier"] = json!(2.5);
-    assert_design_rejected(design, "invalid type: floating point `2.5`, expected u8");
+    assert_design_rejected(design, "invalid value: floating point `2.5`, expected a non-negative integer");
 
     let mut design = reference_design();
     design["powertrain"]["gear_ratios"] = json!(3.1);
@@ -143,7 +143,7 @@ fn optional_fields_reject_explicit_null() {
 
     let mut design = reference_design();
     design["cosmetic"]["number"] = Value::Null;
-    assert_design_rejected(design, "invalid type: null, expected u8");
+    assert_design_rejected(design, "invalid type: null, expected a non-negative integer");
 
     let mut telemetry = read_repo_json("schemas/examples/telemetry.example.json");
     telemetry["best_lap_s"] = Value::Null;
