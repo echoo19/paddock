@@ -5,6 +5,7 @@ import {
   PADDOCK_STANDARD_V1,
   validate,
   type Entry,
+  type EntrySummary,
   type RaceRequest,
   type SimEngine,
 } from '@paddock/shared';
@@ -14,7 +15,17 @@ import { gauntletSchedule, seededGrid } from '../src/gauntlet.js';
 import type { Paddock } from '../src/paddock.js';
 import { scoredTime } from '../src/paddock.js';
 import { ToolFailure } from '../src/errors.js';
-import { ok, openPaddock, readJson, referenceDesign, tempDir, baselinesDir } from './helpers.js';
+import {
+  ok,
+  openPaddock,
+  readJson,
+  referenceDesign,
+  refused,
+  rulesetPath,
+  tempDir,
+  baselinesDir,
+} from './helpers.js';
+import { canonicalJson, sha256Hex } from '../src/util.js';
 
 const cleanups: (() => void | Promise<void>)[] = [];
 afterEach(async () => {
@@ -736,5 +747,120 @@ describe('integrity of stored data', () => {
     expect(p2.importEntry(exported).created).toBe(true);
     expect(p2.getEntryFile(entry.id)).toEqual(exported);
     expect(p2.integrityReport().ok).toBe(true);
+  });
+});
+
+// Ruleset identity: the same id with different contents is a different ruleset.
+describe('ruleset content hash', () => {
+  it('is exposed and pinned, and a changed rules file under the same id is reported and not mixed', async () => {
+    const t = tempDir('ruleset-hash');
+    cleanups.push(t.cleanup);
+    const p1 = await openPaddock(t.dir);
+    const original = readJson<Record<string, unknown>>(rulesetPath);
+    expect(p1.rulesetHash).toBe(sha256Hex(canonicalJson(original)));
+    // Key order in the file does not matter.
+    const reordered = join(t.dir, 'reordered.json');
+    writeFileSync(
+      reordered,
+      JSON.stringify(Object.fromEntries(Object.entries(original).reverse())),
+    );
+    const begun = await ok(p1, 'begin_session', { model: 'm', harness: 'h', mode: 'free_play' });
+    expect(begun.ruleset_hash).toBe(p1.rulesetHash);
+    expect((await ok(p1, 'get_rules', { session_id: begun.session_id })).ruleset_hash).toBe(
+      p1.rulesetHash,
+    );
+    const before = await p1.settledStandings();
+    expect(before.rows.every((r) => r.time_trial_score_s !== null)).toBe(true);
+    expect(before.rows.some((r) => r.race_rating !== null)).toBe(true);
+    await p1.close();
+
+    const same = await openPaddock(t.dir, { rulesetPath: reordered });
+    expect(same.integrityReport().ok).toBe(true);
+    expect(same.standings().pending).toBe(0);
+    await same.close();
+
+    const changed = join(t.dir, 'changed.json');
+    writeFileSync(changed, JSON.stringify({ ...original, description: 'Edited after the fact.' }));
+    const logs: string[] = [];
+    const p2 = await openPaddock(t.dir, { rulesetPath: changed, log: (m) => logs.push(m) });
+    cleanups.push(() => p2.close());
+    expect(p2.rulesetHash).not.toBe(p1.rulesetHash);
+    expect(p2.integrityReport()).toMatchObject({
+      ok: false,
+      problems: [{ kind: 'ruleset', id: 'formula-a-v1' }],
+    });
+    expect(logs.join('\n')).toMatch(
+      /INTEGRITY: The ruleset file .* is not the ruleset this data directory was created with/,
+    );
+    // Nothing made under the old contents counts.
+    const s = p2.standings();
+    expect(s.pending).toBeGreaterThan(0);
+    expect(s.rows.every((r) => r.time_trial_score_s === null && r.race_rating === null)).toBe(true);
+    const old = await p2.verifyTimeTrials(null, 1000);
+    expect(old.results.length).toBeGreaterThan(0);
+    expect(
+      old.results.every(
+        (r) => !r.match && /different contents of ruleset/.test(r.differences.join()),
+      ),
+    ).toBe(true);
+    // A session pinned to the old contents is closed.
+    const err = await refused(p2, 'get_rules', { session_id: begun.session_id });
+    expect(err.code).toBe('session_closed');
+    expect(err.message).toMatch(/ruleset_hash/);
+    const after = await p2.settledStandings();
+    expect(after.rows.every((r) => r.time_trial_score_s !== null)).toBe(true);
+  });
+});
+
+describe('entry_updated events', () => {
+  const tick = () => new Promise<void>((r) => setImmediate(r));
+
+  it('announces each entry whose summary changed, with the fresh summary, and nothing else', async () => {
+    const p = await fresh('entry-updated');
+    const updates: EntrySummary[] = [];
+    p.events.on((e) => {
+      if (e.type === 'entry_updated') updates.push(e.entry);
+    });
+    await p.settledStandings();
+    await tick();
+    await tick();
+    // Time trials landed: every baseline's headline score changed, once each.
+    expect(updates.map((u) => u.id).sort()).toEqual([
+      'baseline-optimizer-20',
+      'baseline-optimizer-unlimited',
+      'baseline-random',
+      'baseline-reference',
+    ]);
+    expect(updates.every((u) => u.stats.time_trial_score_s !== null)).toBe(true);
+
+    updates.length = 0;
+    p.standings();
+    await tick();
+    await tick();
+    expect(updates).toEqual([]);
+
+    await p.startRace(
+      {
+        entry_ids: ['baseline-random', 'baseline-reference'],
+        track_id: 'alpha-ring',
+        laps: 1,
+        seed: 8,
+      },
+      { source: 'manual', heldOutVisible: true },
+    );
+    await tick();
+    const raced = updates.filter(
+      (u) => u.id === 'baseline-random' || u.id === 'baseline-reference',
+    );
+    expect(raced).toHaveLength(2);
+    for (const u of raced) expect(u.stats.rated_races).toBe(2);
+    expect(updates.find((u) => u.id === 'baseline-random')).toEqual(
+      p.summarize(p.getEntryFile('baseline-random')),
+    );
+
+    updates.length = 0;
+    p.archiveEntry('baseline-random', true);
+    await tick();
+    expect(updates.find((u) => u.id === 'baseline-random')?.archived).toBe(true);
   });
 });

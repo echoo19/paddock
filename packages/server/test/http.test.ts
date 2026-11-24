@@ -1,5 +1,5 @@
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { request as httpRequest } from 'node:http';
 import { connect } from 'node:net';
 import { join } from 'node:path';
@@ -9,6 +9,7 @@ import {
   OPERATOR_COOKIE,
   validate,
   type BenchmarkLockState,
+  type ConnectInfo,
   type CreateRunTokenResult,
   type Entry,
   type EntryDetail,
@@ -119,7 +120,7 @@ function raw(text: string): Promise<string> {
     socket.on('data', (d) => (out += d.toString()));
     socket.on('close', () => resolve(out));
     socket.on('error', () => resolve(out));
-    socket.setTimeout(5000, () => socket.destroy());
+    socket.setTimeout(30000, () => socket.destroy());
   });
 }
 
@@ -154,6 +155,27 @@ describe('REST', () => {
     expect(missing.status).toBe(404);
     expect(((await missing.json()) as { error: { code: string } }).error.code).toBe('not_found');
     expect((await api('GET', '/api/nothing')).status).toBe(404);
+  });
+
+  it('serves the connect lines: HTTP to anyone, stdio to the operator only', async () => {
+    const anonymous = await anon<ConnectInfo>('GET', '/api/connect');
+    expect(anonymous.status).toBe(200);
+    expect(anonymous.body).toEqual({
+      mcp_url: `${server.url}/mcp`,
+      claude_code: { http: `claude mcp add --transport http paddock ${server.url}/mcp` },
+      codex: { http: `codex mcp add paddock --url ${server.url}/mcp` },
+      stdio_note: expect.stringContaining('operator'),
+    });
+    const operator = (await api<ConnectInfo>('GET', '/api/connect')).body;
+    expect(operator.stdio_note).toBeUndefined();
+    const tail = `mcp --data-dir ${dataDir} --port ${server.port}`;
+    expect(operator.claude_code.stdio).toMatch(
+      new RegExp(`^claude mcp add paddock -- \\S+ \\S+bin\\.js ${tail}$`),
+    );
+    expect(operator.codex.stdio).toMatch(
+      new RegExp(`^codex mcp add paddock -- \\S+ \\S+bin\\.js ${tail}$`),
+    );
+    expect(server.connectInfo()).toEqual(operator);
   });
 
   // Exploit finding 1: only a one-time link signs a browser in.
@@ -644,19 +666,49 @@ describe('WebSocket', () => {
 });
 
 // Finding 11: simulation runs in workers, so the server answers while races run.
+// The races are held in the workers by a gate file, so this does not depend on timing.
 describe('event loop', () => {
   it('answers health and standings while a gauntlet is simulating', async () => {
-    const { job_id } = (
-      await api<{ job_id: string }>('POST', '/api/gauntlet', { entry_id: 'baseline-random' })
-    ).body;
-    const health = await anon<HealthResponse>('GET', '/api/health');
-    expect(health.body.ok).toBe(true);
-    const standings = await api<Standings>('GET', '/api/standings');
-    expect(standings.status).toBe(200);
-    expect(standings.body.pending).toBeGreaterThan(0);
-    const job = await api<GauntletJob>('GET', `/api/gauntlet/${job_id}`);
-    expect(['queued', 'running']).toContain(job.body.status);
-    await p.waitForGauntlet(job_id);
+    const t = tempDir('http-gated');
+    const gate = join(t.dir, 'gate');
+    process.env.PADDOCK_TEST_GATE = gate;
+    const url = new URL('./fixtures/gated-sim.ts', import.meta.url).href;
+    const gp = await openPaddock(join(t.dir, 'data'), {
+      pool: new WorkerSimPool({ kind: 'module', url }, 2),
+    });
+    const gs = await startServer({ paddock: gp, port: 0, webDistDir: null, warm: false });
+    try {
+      writeFileSync(gate, 'closed');
+      const auth = { authorization: `Bearer ${gp.operatorToken}` };
+      const started = await fetch(`${gs.url}/api/gauntlet`, {
+        method: 'POST',
+        headers: { ...auth, 'content-type': 'application/json' },
+        body: JSON.stringify({ entry_id: 'baseline-random' }),
+      });
+      const { job_id } = (await started.json()) as { job_id: string };
+      const health = (await (await fetch(`${gs.url}/api/health`)).json()) as HealthResponse;
+      expect(health.ok).toBe(true);
+      const standings = (await (
+        await fetch(`${gs.url}/api/standings`, { headers: auth })
+      ).json()) as Standings;
+      expect(standings.pending).toBeGreaterThan(0);
+      const job = (await (
+        await fetch(`${gs.url}/api/gauntlet/${job_id}`, { headers: auth })
+      ).json()) as GauntletJob;
+      expect(['queued', 'running']).toContain(job.status);
+      expect(job.done).toBe(0);
+      // The gate really holds the races: nothing finishes while it is closed.
+      await new Promise((r) => setTimeout(r, 1000));
+      expect(gp.getGauntlet(job_id).done).toBe(0);
+      rmSync(gate);
+      expect((await gp.waitForGauntlet(job_id)).status).toBe('done');
+    } finally {
+      rmSync(gate, { force: true });
+      delete process.env.PADDOCK_TEST_GATE;
+      await gs.close();
+      await gp.close();
+      t.cleanup();
+    }
   });
 });
 
