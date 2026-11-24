@@ -43,14 +43,26 @@ export function luminance(hex: string): number {
   return 0.2126 * (ch[0] ?? 0) + 0.7152 * (ch[1] ?? 0) + 0.0722 * (ch[2] ?? 0);
 }
 
+/** Relative luminance at or under which a livery is too dark to stand off the asphalt. */
+export const DARK_LIVERY = 0.08;
+
 /** A version of a car color bright enough to glow on the dark track. */
 export function glowColor(hex: string): number {
   const n = hexToNumber(hex);
-  if (luminance(hex) > 0.08) return n;
+  if (luminance(hex) > DARK_LIVERY) return n;
   // Very dark liveries glow in a lifted tint of themselves.
   const r = (n >> 16) & 255;
   const g = (n >> 8) & 255;
   const b = n & 255;
   const lift = (v: number) => Math.min(255, Math.round(v + (255 - v) * 0.55));
   return (lift(r) << 16) | (lift(g) << 8) | lift(b);
+}
+
+/**
+ * The rim a livery too dark for the asphalt gets, in the lifted tint of itself
+ * the canvas uses (car-art.ts), as a CSS color; null for any other livery.
+ */
+export function liveryRim(hex: string): string | null {
+  if (luminance(hex) > DARK_LIVERY) return null;
+  return `#${glowColor(hex).toString(16).padStart(6, '0')}`;
 }

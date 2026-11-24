@@ -2,6 +2,7 @@ import { escapeUnsafe } from '@paddock/shared';
 import { FlagCheckered, Timer, WarningDiamond } from '@phosphor-icons/react';
 import { useLayoutEffect, useRef } from 'react';
 import { formatPenalty, shortCode } from '../lib/format';
+import { liveryBar } from '../lib/livery';
 import type { ReplayIndex } from './replay-index';
 import { towerGapText, type LapCounter, type TowerRow } from './tower';
 
@@ -144,7 +145,7 @@ export function TimingTower({
                 <span className="tower-row__pos">{r.position}</span>
                 <span
                   className="tower-row__swatch"
-                  style={{ background: car.primary }}
+                  style={liveryBar(car.primary)}
                   aria-hidden="true"
                 />
                 <span className="tower-row__code" title={car.name}>

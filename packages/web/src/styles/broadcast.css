@@ -313,6 +313,8 @@
 .tower-row__swatch {
   width: 3px;
   height: 16px;
+  /* A livery too dark for the row carries a rim in a lifted tint of itself. */
+  border: 1px solid var(--car-rim, transparent);
   border-radius: var(--r-1);
 }
 

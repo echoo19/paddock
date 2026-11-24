@@ -148,6 +148,8 @@ code {
   flex: none;
   width: 3px;
   height: 14px;
+  /* A livery too dark for the panel carries a rim in a lifted tint of itself. */
+  border: 1px solid var(--car-rim, transparent);
   border-radius: var(--r-1);
   background: var(--car, var(--ink-3));
 }

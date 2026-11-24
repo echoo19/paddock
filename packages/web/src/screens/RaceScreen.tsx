@@ -7,6 +7,7 @@ import { useResource } from '../data/hooks';
 import type { RaceSummary } from '../data/types';
 import { formatLapTime, formatPenalty } from '../lib/format';
 import { resultGapText } from '../race/tower';
+import { liveryBar } from '../lib/livery';
 import { Link } from '../lib/router';
 import { NEUTRAL_LIVERY } from '../lib/palette';
 import { RaceStage } from '../race/RaceStage';
@@ -127,7 +128,7 @@ export function RaceScreen({ id }: { id: string }) {
                 <span className="results__pos num">{row.position}</span>
                 <span
                   className="livery"
-                  style={{ background: colorOf(row.car_id) }}
+                  style={liveryBar(colorOf(row.car_id))}
                   aria-hidden="true"
                 />
                 <Link to={{ name: 'entry', id: row.car_id }} className="results__name">
