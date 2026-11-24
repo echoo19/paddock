@@ -158,6 +158,14 @@ fn finding_2_track_limits_flag_the_lap() {
     assert!((sum - t.total_time_s).abs() < 2e-3);
     assert_eq!(t.best_lap_s, Some(t.laps[2].time_s));
     assert_eq!(t.trace.as_ref().unwrap().lap, 3);
+    let fastest_events: Vec<u32> = of(
+        &out.replay.as_ref().unwrap().events,
+        ReplayEventType::FastestLap,
+    )
+    .iter()
+    .map(|e| e.lap.unwrap())
+    .collect();
+    assert!(!fastest_events.contains(&2), "{fastest_events:?}");
     assert!(!t.corners.is_empty());
 }
 

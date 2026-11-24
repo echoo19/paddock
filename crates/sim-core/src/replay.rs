@@ -354,14 +354,16 @@ impl CarRecorder {
             if gate.kind == GateKind::Start {
                 let lap_time = tc - self.lap_start_t;
                 self.laps_completed = lap_in_progress;
-                if std::mem::take(&mut self.lap_flagged) {
+                let flagged = std::mem::take(&mut self.lap_flagged);
+                if flagged {
                     self.flagged_laps.push(lap_in_progress);
                 }
                 events.push(self.event(tc, ReplayEventType::Lap, |e| {
                     e.lap = Some(lap_in_progress);
                     e.time_s = Some(lap_time);
                 }));
-                if self.best_lap_s.is_none_or(|best| lap_time < best) {
+                // A lap that broke track limits is never the fastest.
+                if !flagged && self.best_lap_s.is_none_or(|best| lap_time < best) {
                     self.best_lap_s = Some(lap_time);
                     events.push(self.event(tc, ReplayEventType::FastestLap, |e| {
                         e.lap = Some(lap_in_progress);
