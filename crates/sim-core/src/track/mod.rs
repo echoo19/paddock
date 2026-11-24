@@ -332,7 +332,8 @@ impl TrackModel {
     }
 
     /// The nearest point over the segments starting at `indices`, with the position of the
-    /// winner in the iteration. Ties keep the earliest, so results are deterministic.
+    /// winner in the iteration. Ties go to the lowest segment index, so the local and global
+    /// searches agree exactly.
     fn best_of(
         &self,
         x: f64,
@@ -354,7 +355,7 @@ impl TrackModel {
             };
             let (qx, qy) = (a.x + dx * t, a.y + dy * t);
             let d2 = (x - qx) * (x - qx) + (y - qy) * (y - qy);
-            if best.is_none_or(|(bd, ..)| d2 < bd) {
+            if best.is_none_or(|(bd, _, _, bi, _)| d2 < bd || (d2 == bd && i < bi)) {
                 let len = len2.sqrt();
                 // Signed distance along the right-hand normal (-dy, dx) / len.
                 let side = if len > 0.0 {
