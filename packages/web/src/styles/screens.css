@@ -1154,6 +1154,10 @@ a.races__row:focus-visible {
   color: var(--caution);
 }
 
+.run-summary .facts {
+  display: flex;
+}
+
 .run-summary__total {
   margin-top: var(--sp-1);
 }

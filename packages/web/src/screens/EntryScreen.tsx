@@ -25,7 +25,7 @@ import {
 import { useData, useLiveEvents, useResource, type Resource } from '../data/hooks';
 import { RunSummary } from '../components/RunSummary';
 import { bestLapOn, known, type EntryStats, type TestRunDetail } from '../data/types';
-import { bestLapDelta, bestLapOf, runLabel, runTrend } from '../lib/runs';
+import { bestLapDelta, bestLapOf, comparableRuns, runLabel, runTrend } from '../lib/runs';
 import { costBreakdown, designDiff, designGroups } from '../lib/design';
 import {
   formatClock,
@@ -334,11 +334,17 @@ function BuildHistory({ entry, run }: { entry: Entry; run: string | undefined })
   const changes = designDiff(prev?.design, current.design!);
   const trend = runTrend(runs.map((r) => r.result));
   const bestSoFar = Math.min(
-    ...runs.slice(0, index + 1).map((r) => bestLapOf(r.result) ?? Infinity),
+    ...runs
+      .slice(0, index + 1)
+      .filter((r) => comparableRuns(r, current))
+      .map((r) => bestLapOf(r.result) ?? Infinity),
   );
   const currentBest = bestLapOf(current.result);
   const isPersonalBest = currentBest !== null && currentBest <= bestSoFar;
-  const delta = bestLapDelta(prev?.result, current.result);
+  // Only a run on the same track and distance compares.
+  const delta = comparableRuns(prev, current)
+    ? bestLapDelta(prev?.result, current.result)
+    : undefined;
 
   return (
     <section className="section history" data-testid="build-history" aria-labelledby="history-h">
