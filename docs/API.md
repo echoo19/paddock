@@ -31,6 +31,13 @@ For the Vite dev server: start Paddock with `--allow-origin http://localhost:517
 
 For the web UI and anyone who integrated against the first version of this document:
 
+- **What the agent is scored on.** `get_rules.scoring` (`ScoringInfo`) gives the objective, the time trial (3 laps, standing start, alone, no contact), the track counts (public, held out, total; never their ids), the DNF rule (300 s per lap), the track-limits penalty and that it is included, and the test budget (unused runs earn nothing, nothing carries over). `begin_session`'s message says the same in two sentences.
+- **`run_test`** adds `result` (total with penalties, per-lap times and penalties, best lap) and `design` (cost total, cap, points remaining, mass). Test runs now use the protocol time-trial seed, so a 3-lap public test equals that track's scored time exactly.
+- **`get_telemetry`** takes `sections` and `trace_step_m` and by default resamples the trace every 25 m, which is about 5 KB instead of about 25 KB. `trace_step_m: 0` gives full resolution.
+- **`reference_note`** on `run_test` and `get_telemetry` when there is no reference lap (no trusted reference baseline), instead of silently leaving out `time_lost_s`.
+- **`verification`** (`"self_declared"` or `"operator_locked"`) replaces `benchmark_run`. It is on `begin_session` and on `EntrySummary`, `EntryDetail` and `SessionSummary`. `begin_session` only carries `benchmark_run: true` for run tokens, never `false`. The REST types keep `benchmark_run` (deprecated) until the UI switches.
+- **Lockout.** During a failed-login lockout, the UI document and assets still load, and a sign-in link answers with its normal redirect but no cookie (and is not used up).
+
 - **Self-hosting** (see [SELF_HOSTING.md](SELF_HOSTING.md)). `paddock start --host <addr> --public-url <url> [--trust-proxy]`. The public URL is the origin in sign-in links and connect lines, and the one host accepted next to the loopback names. Cookies get `Secure` over https.
 - **Agent keys.** When the server listens beyond loopback or has a public URL, `/mcp`, `/api/tools`, and `/api/tools/:tool` need `Authorization: Bearer <agent key>` (or the operator token). Otherwise they answer `401 unauthorized`, with a message saying how to get a key. Operator endpoints: `GET /api/operator/agent-keys`, `POST /api/operator/agent-keys { label? }` -> `CreateAgentKeyResult { agent_key, key }` (key shown once), `DELETE /api/operator/agent-keys/:id` (revoke). `HealthResponse.agent_key_required` says whether keys are on. `ConnectInfo.agent_key { env_var, setup }` is present when they are, and the HTTP lines then carry the key: Claude Code via `--header "Authorization: Bearer $PADDOCK_AGENT_KEY"`, Codex via `--bearer-token-env-var PADDOCK_AGENT_KEY`.
 - **Failed-auth limit.** Wrong operator tokens, agent keys, and sign-in codes are counted per client address. Past the limit (20 per minute), that address gets `429 { "error": { "code": "rate_limited" } }` with `Retry-After` for five minutes. Requests without credentials do not count.
@@ -95,21 +102,21 @@ interface ToolError {
 
 Every tool except `begin_session` takes `session_id`: the secret that `begin_session` returned.
 
-| Tool              | Arguments                                                                                  | Result                                                                                                                                                                                     |
-| ----------------- | ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `begin_session`   | `model`, `harness`, `harness_version?`, `mode: "benchmark" \| "free_play"`, `run_token?`   | `{ session_id (secret), public_session_id, mode, benchmark_run, test_budget (20 or null), ruleset, protocol, sim_version, message }`                                                       |
-| `get_rules`       |                                                                                            | `{ ruleset: Ruleset, design_schema, cost_table: { budget_cap, min_mass_kg, costs }, benchmark: { protocol, mode, test_budget, test_runs_used, test_runs_remaining, test_laps, rules[] } }` |
-| `list_tracks`     |                                                                                            | `{ tracks: TrackSummary[] }`                                                                                                                                                               |
-| `get_track`       | `track_id`, `include_geometry?` (default false)                                            | `{ track: TrackSummary, sector_starts_m, corners, geometry?: TrackGeometry }`                                                                                                              |
-| `validate_design` | `design`                                                                                   | `ValidationResult`. Always free                                                                                                                                                            |
-| `run_test`        | `design`, `track_id`, `laps?` (1 to 10, default 3)                                         | `{ test_run_id, telemetry: Telemetry without trace, budget: { limit, used, remaining } }`                                                                                                  |
-| `get_telemetry`   | `test_run_id`                                                                              | `{ test_run_id, track_id, laps, design, telemetry: Telemetry }` (with trace). Own runs only                                                                                                |
-| `submit_entry`    | `design`, `name` (1 to 60 chars), `notes`                                                  | `{ entry: Entry, message }`                                                                                                                                                                |
-| `list_entries`    |                                                                                            | `{ entries: EntrySummary[] }` (active entries)                                                                                                                                             |
-| `get_entry`       | `entry_id`                                                                                 | `EntryDetail`                                                                                                                                                                              |
-| `start_race`      | `entry_ids` (2 to 12), `track_id`, `laps?` (default 3), `seed?`, `contact?` (default true) | `{ race: RaceSummary, result: RaceResult }`                                                                                                                                                |
-| `get_results`     | `race_id?`                                                                                 | `{ race, result }`, or `{ races: RaceSummary[] }` (newest 50) without `race_id`                                                                                                            |
-| `get_standings`   |                                                                                            | `Standings`                                                                                                                                                                                |
+| Tool              | Arguments                                                                                                                                     | Result                                                                                                                                                                                                                                                                                                 |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `begin_session`   | `model`, `harness`, `harness_version?`, `mode: "benchmark" \| "free_play"`, `run_token?`                                                      | `{ session_id (secret), public_session_id, mode, verification: "self_declared" \| "operator_locked", benchmark_run? (only ever true, deprecated), test_budget (20 or null), ruleset, ruleset_hash, protocol, sim_version, message }`. The message says what the score is and what `verification` means |
+| `get_rules`       |                                                                                                                                               | `{ scoring: ScoringInfo, ruleset: Ruleset, ruleset_hash, design_schema, cost_table: { budget_cap, min_mass_kg, costs }, benchmark: { protocol, mode, test_budget, test_runs_used, test_runs_remaining, test_laps, rules[] } }`                                                                         |
+| `list_tracks`     |                                                                                                                                               | `{ tracks: TrackSummary[] }`                                                                                                                                                                                                                                                                           |
+| `get_track`       | `track_id`, `include_geometry?` (default false)                                                                                               | `{ track: TrackSummary, sector_starts_m, corners, geometry?: TrackGeometry }`                                                                                                                                                                                                                          |
+| `validate_design` | `design`                                                                                                                                      | `ValidationResult`. Always free                                                                                                                                                                                                                                                                        |
+| `run_test`        | `design`, `track_id`, `laps?` (1 to 10, default 3, the scored lap count)                                                                      | `{ test_run_id, result: { status, total_time_s, penalty_s, lap_times_s, lap_penalties_s, best_lap_s }, design: { cost_total, cost_cap, points_remaining, mass_kg }, telemetry: Telemetry without trace, budget: { limit, used, remaining }, reference_note? }`                                         |
+| `get_telemetry`   | `test_run_id`, `sections?` (any of `laps`, `corners`, `incidents`, `trace`; default all), `trace_step_m?` (default 25, 0 for full resolution) | `{ test_run_id, track_id, laps, design, sections, trace_step_m?, telemetry (headline numbers plus the chosen sections), reference_note? }`. Own runs only                                                                                                                                              |
+| `submit_entry`    | `design`, `name` (1 to 60 chars), `notes`                                                                                                     | `{ entry: Entry, message }`                                                                                                                                                                                                                                                                            |
+| `list_entries`    |                                                                                                                                               | `{ entries: EntrySummary[] }` (active entries)                                                                                                                                                                                                                                                         |
+| `get_entry`       | `entry_id`                                                                                                                                    | `EntryDetail`                                                                                                                                                                                                                                                                                          |
+| `start_race`      | `entry_ids` (2 to 12), `track_id`, `laps?` (default 3), `seed?`, `contact?` (default true)                                                    | `{ race: RaceSummary, result: RaceResult }`                                                                                                                                                                                                                                                            |
+| `get_results`     | `race_id?`                                                                                                                                    | `{ race, result }`, or `{ races: RaceSummary[] }` (newest 50) without `race_id`                                                                                                                                                                                                                        |
+| `get_standings`   |                                                                                                                                               | `Standings`                                                                                                                                                                                                                                                                                            |
 
 `TrackSummary`: `{ id, name, kind, held_out, description?, length_m, width_m, corner_count, default_laps? }`.
 
@@ -120,7 +127,7 @@ With a `run_token`, `mode` may be omitted (it is always `benchmark`), and `model
 - **Sessions.** `session_id` is a high-entropy secret, stored only as a hash. It never appears in logs, events, files, or REST responses. Each session also has a public id for display. A session pins the simulator version, ruleset, and protocol it started on; if the server no longer matches, the session is closed as `expired` and every call gets `session_closed` with the reason.
 - **One call at a time per session.** Calls of one session run in arrival order, never interleaved, whatever the transport. So a `submit_entry` can never freeze a history that omits a test run still in flight.
 - **Budget.** Benchmark sessions have 20 test runs; free play is unlimited. A `run_test` that is rejected before simulating (bad arguments, invalid design, unknown or hidden track, bad laps, closed session) costs nothing. A run that simulates costs one unit, DNF included. The reservation is a single conditional SQLite update. `validate_design` is always free.
-- **Seeds.** The server picks test-run seeds: the first four bytes, as a big-endian u32, of `sha256("paddock-test-seed-1:" + public_session_id + ":" + seq)`, where `seq` is the call's sequence number in the session.
+- **Seeds.** Test runs use the protocol's time-trial seed (`PADDOCK_STANDARD_V1.time_trial.seed`), so a 3-lap `run_test` on a public track is exactly the run that track contributes to the score.
 - **Telemetry reference.** `time_lost_s` per corner and `reference` are filled by comparing with the trusted reference baseline's run on the same track with the same number of laps (protocol time-trial seed), cached per simulator version. Without a trusted reference baseline they are left out.
 - **Visibility.** In benchmark mode, held-out tracks are invisible until the session has submitted: in `list_tracks`, in `get_track` by id, in `run_test`, and in races. A hidden id gets the same `unknown_track` answer as one that does not exist. `list_entries`, `get_entry`, and `get_standings` are `forbidden` until submission; `start_race` / `get_results` are always `forbidden`. Free play has no limits: every track is visible and races are allowed. These rules apply identically over MCP and `/api/tools`.
 - **Benchmark lock.** The operator can lock the server (`paddock start --benchmark`, `paddock benchmark lock`, or `POST /api/operator/benchmark`). The lock persists in the data directory until unlocked. While locked:
@@ -236,6 +243,43 @@ Codex, stdio:       codex mcp add paddock -- <node> <repo>/packages/cli/dist/bin
 ```
 
 `--port <n>` is added to the stdio lines when the server is not on 4700, and paths with spaces are quoted for a POSIX shell. The stdio form runs `paddock mcp`, which proxies to the running server or starts one. The syntax follows `claude mcp add --help` (`[options] <name> <commandOrUrl> [args...]`, `--transport http` for a URL) and `codex mcp add --help` (`<NAME> (--url <URL> | -- <COMMAND>...)`).
+
+### Headless runs (verified with Codex CLI 0.171.0 and Claude Code 2.1.331)
+
+These are the command lines used in the first real-agent trials (`artifacts/agent-trials/wave-1.md`), for a server at `http://127.0.0.1:4700`. They run unattended in an empty directory and limit the agent to the Paddock tools.
+
+Codex CLI 0.171.0:
+
+```sh
+codex exec --ignore-user-config --skip-git-repo-check --ephemeral -s read-only \
+  -m <model> -C <empty dir> \
+  --disable shell_tool --disable image_generation --disable browser_use --disable in_app_browser \
+  --disable computer_use --disable apps --disable plugins --disable multi_agent \
+  -c 'web_search="disabled"' \
+  -c 'mcp_servers.paddock.url="http://127.0.0.1:4700/mcp"' \
+  -c 'mcp_servers.paddock.default_tools_approval_mode="approve"' \
+  --json -o last-message.txt "<prompt>" < /dev/null > transcript.jsonl
+```
+
+- `codex exec` needs `mcp_servers.paddock.default_tools_approval_mode="approve"` to call MCP tools unattended. Without it every call is cancelled ("interactive approval is unavailable in exec mode").
+- With `codex mcp add`, put `default_tools_approval_mode = "approve"` under `[mcp_servers.paddock]` instead.
+- `--disable shell_tool` is what actually limits the agent to MCP.
+- `< /dev/null` stops it waiting on stdin.
+
+Claude Code 2.1.331:
+
+```sh
+echo '{"mcpServers":{"paddock":{"type":"http","url":"http://127.0.0.1:4700/mcp"}}}' > paddock-mcp.json
+claude -p --setting-sources "" --disable-slash-commands \
+  --strict-mcp-config --mcp-config paddock-mcp.json \
+  --tools "" --allowedTools "mcp__paddock__*" --permission-prompts none \
+  --no-session-persistence --model <model> \
+  --output-format stream-json --verbose "<prompt>" < /dev/null > transcript.jsonl
+```
+
+- `--bare` and `--safe-mode` do not work with a subscription login plus `--mcp-config`. `--bare` reads only `ANTHROPIC_API_KEY`, never the subscription sign-in. `--safe-mode` drops `--mcp-config` servers (its init event lists no MCP servers).
+
+When agent keys are on (see above), add the key the way each CLI accepts it: `"headers":{"Authorization":"Bearer <key>"}` in the Claude Code MCP config, and `-c 'mcp_servers.paddock.bearer_token_env_var="PADDOCK_AGENT_KEY"'` for Codex. Those two key forms come from each CLI's help (`--header` and `--bearer-token-env-var`) and were not run in the trials.
 
 ## What the operator boundary does and does not protect
 
