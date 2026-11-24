@@ -156,7 +156,7 @@ assert.equal(trial.replay.hash, telemetry.replay_hash);
 assert.ok(trial.replay.events.some((e) => e.type === 'finish'));
 // Pinned in crates/sim-wasm/tests/envelope.rs as well: native and WASM must agree. The hash
 // changes whenever the driver does; update both together.
-assert.equal(telemetry.replay_hash, '8d3e75a65c111fb74296924ef261aded34e5e4dc54aac648aa118414d4a670e9');
+assert.equal(telemetry.replay_hash, '8f2d2b2a5e0e610ce2013337e80210e134506e303a7a0208d69a9e4fe9c9cc01');
 
 // theoretical_lap: the same number the time trial reports.
 const theoretical = valueOf(sim.theoretical_lap(JSON.stringify({ design: reference, ruleset, track })));

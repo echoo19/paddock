@@ -423,7 +423,7 @@ fn native_time_trial_hash_matches_the_wasm_smoke_test() {
     let out = ok_value(&run_time_trial_json(&request.to_string()));
     assert_eq!(
         out["telemetry"]["replay_hash"],
-        json!("8d3e75a65c111fb74296924ef261aded34e5e4dc54aac648aa118414d4a670e9")
+        json!("8f2d2b2a5e0e610ce2013337e80210e134506e303a7a0208d69a9e4fe9c9cc01")
     );
 }
 
