@@ -907,3 +907,63 @@ fn a_bend_tighter_than_full_lock_is_driven_on_a_wider_line() {
         "best {best} vs theoretical {theory}"
     );
 }
+
+#[test]
+fn straight_line_traction_uses_each_tires_full_capacity() {
+    // Review finding 3: no flat reserve on rear traction or braking when nothing turns.
+    let model = CarModel::new(&spec_of(&reference()));
+    let lim = model.long_limit(10.0, 0.0, Mode::Drive, 1.0);
+    let q = 0.5 * model.spec().air_density_kgm3 * 100.0;
+    let loads = wheel_loads(
+        &model,
+        q * model.spec().lift_area_front_m2,
+        q * model.spec().lift_area_rear_m2,
+        lim.fx_n,
+        0.0,
+    );
+    let rear_capacity = model.capacity(loads[2], 1.0) + model.capacity(loads[3], 1.0);
+    assert!(
+        (lim.effort - rear_capacity).abs() < 0.01 * rear_capacity,
+        "drive limit {} vs rear tire capacity {rear_capacity}",
+        lim.effort
+    );
+}
+
+#[test]
+fn straight_braking_goes_past_first_lock_when_that_stops_harder() {
+    // Review finding 5: tier 3 brakes with 75% front bias at 30 m/s give about 13.85 m/s^2
+    // at the front's first lock and 15.66 m/s^2 at full pedal on the documented curve.
+    let model = CarModel::new(&spec_of(&variant(json!({
+        "brakes": { "size_tier": 3, "bias_front_pct": 75 }
+    }))));
+    let lim = model.long_limit(30.0, 0.0, Mode::Brake, 1.0);
+    let decel = -model.path_accel(30.0, lim.fx_n, 0.0, 0.0);
+    assert!(decel > 15.0, "straight-line deceleration {decel} m/s^2");
+    // A smaller brake on the same car stops less hard: the hardware tiers matter.
+    let weak = CarModel::new(&spec_of(&variant(json!({
+        "brakes": { "size_tier": 1, "bias_front_pct": 75 }
+    }))));
+    let lim = weak.long_limit(30.0, 0.0, Mode::Brake, 1.0);
+    assert!(-weak.path_accel(30.0, lim.fx_n, 0.0, 0.0) < decel - 1.0);
+}
+
+#[test]
+fn path_acceleration_includes_the_lateral_force_along_a_sliding_path() {
+    // Review finding 6: with sideslip beta the speed changes by a_x cos(beta) + a_y sin(beta);
+    // the review measured -0.037 rad at 15.5 m/s^2 on Copper Quay, about -0.57 m/s^2.
+    let model = CarModel::new(&spec_of(&reference()));
+    let base = model.path_accel(30.0, model.drag(30.0), 15.5, 0.0);
+    let slid = model.path_accel(30.0, model.drag(30.0), 15.5, -0.037);
+    assert!(base.abs() < 1e-9);
+    assert!((slid + 0.57).abs() < 0.03, "{slid}");
+}
+
+#[test]
+fn a_steered_driven_axle_can_need_drive_to_hold_its_line() {
+    // Review finding 7: two 3000 N tires steered 0.2 rad with 5950 N of body-lateral demand
+    // cannot hold it with no drive (5880 N) but can with about 600 N of drive per wheel.
+    let (s, c) = (crate::math::sin(0.2), crate::math::cos(0.2));
+    let need = |x: f64| (5950.0 - 2.0 * x * s) / c;
+    let (lo, hi) = CarModel::axle_x_interval(3000.0, 3000.0, need).expect("feasible with drive");
+    assert!(lo > 0.0 && lo < 596.0 && hi > 596.0, "{lo}..{hi}");
+}
