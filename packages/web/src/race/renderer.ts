@@ -617,6 +617,7 @@ class MarkLayer {
       antialias: false,
     });
     this.sprite = new Sprite(this.rt);
+    this.sprite.alpha = 0.72;
     this.sprite.position.set(this.originX, this.originY);
     this.sprite.scale.set(1 / this.scale);
     this.data = buildMarkData(index);
@@ -650,13 +651,12 @@ class MarkLayer {
       const to = Math.min(frame, this.bakedFrame + MARK_BATCH_FRAMES);
       this.quads.reset();
       this.bakedStrips += writeMarkQuads(this.index, this.data, this.bakedFrame, to, this.quads);
-      this.drawQuads(this.quads.light, this.quads.lightCount, 0.78);
-      this.drawQuads(this.quads.heavy, this.quads.heavyCount, 0.95);
+      this.drawQuads(this.quads.data, this.quads.count);
       this.bakedFrame = to;
     }
   }
 
-  private drawQuads(src: Float32Array, count: number, alpha: number): void {
+  private drawQuads(src: Float32Array, count: number): void {
     if (count === 0) return;
     const positions = new Float32Array(count * 8);
     const s = this.scale;
@@ -671,8 +671,10 @@ class MarkLayer {
     }
     const geometry = new MeshGeometry({ positions, uvs: new Float32Array(count * 8), indices });
     const mesh = new Mesh({ geometry, texture: Texture.WHITE });
+    // Opaque into the texture; the layer's alpha does the blending. Overlaps
+    // and batch boundaries then cannot change a pixel, so a re-bake after a
+    // seek is identical to baking the same stretch during playback.
     mesh.tint = PALETTE.rubber;
-    mesh.alpha = alpha;
     this.app.renderer.render({ container: mesh, target: this.rt, clear: false });
     mesh.destroy();
     geometry.destroy();

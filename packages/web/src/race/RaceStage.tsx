@@ -144,7 +144,8 @@ export function RaceStage({
           const p = poseAt(index, car, t);
           const [sx, sy] = worldToScreen(view, vp, p.x, p.y);
           const offscreen = sx < -40 || sy < -40 || sx > vp.width + 40 || sy > vp.height + 40;
-          el.style.transform = `translate3d(${sx.toFixed(1)}px, ${(sy - 14 - view.zoom * 1.6).toFixed(1)}px, 0) translate(-50%, -100%)`;
+          // Whole pixels: a label's raster must not depend on where it was before.
+          el.style.transform = `translate(${Math.round(sx)}px, ${Math.round(sy - 14 - view.zoom * 1.6)}px) translate(-50%, -100%)`;
           el.style.opacity = offscreen ? '0' : '1';
         }
       }

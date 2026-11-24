@@ -674,7 +674,6 @@ textarea {
   letter-spacing: 0.03em;
   line-height: 18px;
   white-space: nowrap;
-  will-change: transform;
 }
 
 .car-label__pos {

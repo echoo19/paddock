@@ -3,12 +3,7 @@ import { CH, FLAG } from '@paddock/shared';
 import { blendViews, cameraAt, trackFitView, worldToScreen } from '../src/race/camera';
 import { PlaybackClock } from '../src/race/clock';
 import { ParticleBuffer, ParticleKind, particlesAt } from '../src/race/effects';
-import {
-  buildReplayIndex,
-  frameChannel,
-  poseAt,
-  wheelPositions,
-} from '../src/race/replay-index';
+import { buildReplayIndex, frameChannel, poseAt, wheelPositions } from '../src/race/replay-index';
 import { buildMarkData, markCountAt, QuadBuffer, writeMarkQuads } from '../src/race/tire-marks';
 import { stressRace } from '../scripts/synthetic-replay';
 import { leaderAt } from '../src/race/tower';
@@ -58,8 +53,8 @@ describe('tire marks', () => {
       f,
       buf,
     );
-    expect(buf.lightCount + buf.heavyCount).toBe(1);
-    const q = buf.lightCount ? buf.light : buf.heavy;
+    expect(buf.count).toBe(1);
+    const q = buf.data;
     const car = index.cars[0]!;
     const at = (frame: number) =>
       wheelPositions(
@@ -74,7 +69,10 @@ describe('tire marks', () => {
     expect((q[0]! + q[6]!) / 2).toBeCloseTo(a[0], 3);
     expect((q[1]! + q[7]!) / 2).toBeCloseTo(a[1], 3);
     expect((q[2]! + q[4]!) / 2).toBeCloseTo(b[0], 3);
-    expect(Math.hypot(q[0]! - q[6]!, q[1]! - q[7]!)).toBeCloseTo(car.tireWidth * 1.15, 3);
+    expect(Math.hypot(q[0]! - q[6]!, q[1]! - q[7]!)).toBeCloseTo(
+      car.tireWidth * (data.masks[0]![f]! & 16 ? 1.4 : 1.15),
+      3,
+    );
   });
 
   it('rebuild identically after seeking back and forth, in any batching', () => {
@@ -88,10 +86,9 @@ describe('tire marks', () => {
       [401, 1200],
     ] as const)
       writeMarkQuads(index, data, a, b, pieces);
-    expect(pieces.lightCount).toBe(oneShot.lightCount);
-    expect(pieces.heavyCount).toBe(oneShot.heavyCount);
-    expect(Array.from(pieces.light.slice(0, pieces.lightCount * 8))).toEqual(
-      Array.from(oneShot.light.slice(0, oneShot.lightCount * 8)),
+    expect(pieces.count).toBe(oneShot.count);
+    expect(Array.from(pieces.data.slice(0, pieces.count * 8))).toEqual(
+      Array.from(oneShot.data.slice(0, oneShot.count * 8)),
     );
     // What is on screen at a frame only grows with time.
     expect(markCountAt(index, data, 600)).toBeLessThanOrEqual(markCountAt(index, data, 1200));

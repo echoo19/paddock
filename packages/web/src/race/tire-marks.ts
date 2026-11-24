@@ -46,41 +46,36 @@ export function buildMarkData(index: ReplayIndex): MarkData {
   return { frames: replay.frame_count, masks, total };
 }
 
-/** Growable quad buffers in world meters: 4 corners (8 floats) per strip, split by weight. */
+/**
+ * Growable quad buffer in world meters: 4 corners (8 floats) per strip. Every
+ * strip is drawn opaque in one color, so overlaps and batching cannot change
+ * a pixel: baking a stretch in one go or frame by frame gives the same image.
+ */
 export class QuadBuffer {
-  light: Float32Array;
-  heavy: Float32Array;
-  lightCount = 0;
-  heavyCount = 0;
+  data: Float32Array;
+  count = 0;
 
   constructor(capacity = 1024) {
-    this.light = new Float32Array(capacity * 8);
-    this.heavy = new Float32Array(capacity * 8);
+    this.data = new Float32Array(capacity * 8);
   }
 
   reset(): void {
-    this.lightCount = 0;
-    this.heavyCount = 0;
+    this.count = 0;
   }
 
-  private grow(heavy: boolean): void {
-    const old = heavy ? this.heavy : this.light;
-    const next = new Float32Array(old.length * 2);
-    next.set(old);
-    if (heavy) this.heavy = next;
-    else this.light = next;
-  }
-
-  push(heavy: boolean, ax: number, ay: number, bx: number, by: number, width: number): void {
-    const count = heavy ? this.heavyCount : this.lightCount;
-    if ((count + 1) * 8 > (heavy ? this.heavy : this.light).length) this.grow(heavy);
-    const arr = heavy ? this.heavy : this.light;
+  push(ax: number, ay: number, bx: number, by: number, width: number): void {
+    if ((this.count + 1) * 8 > this.data.length) {
+      const next = new Float32Array(this.data.length * 2);
+      next.set(this.data);
+      this.data = next;
+    }
+    const arr = this.data;
     const dx = bx - ax;
     const dy = by - ay;
     const len = Math.hypot(dx, dy) || 1;
     const nx = (-dy / len) * (width / 2);
     const ny = (dx / len) * (width / 2);
-    const o = count * 8;
+    const o = this.count * 8;
     arr[o] = ax + nx;
     arr[o + 1] = ay + ny;
     arr[o + 2] = bx + nx;
@@ -89,8 +84,7 @@ export class QuadBuffer {
     arr[o + 5] = by - ny;
     arr[o + 6] = ax - nx;
     arr[o + 7] = ay - ny;
-    if (heavy) this.heavyCount++;
-    else this.lightCount++;
+    this.count++;
   }
 }
 
@@ -129,7 +123,8 @@ export function writeMarkQuads(
         const pb = b[w];
         if (!pa || !pb) continue;
         if (Math.hypot(pb[0] - pa[0], pb[1] - pa[1]) > MAX_STRIP_M) continue;
-        out.push(heavy, pa[0], pa[1], pb[0], pb[1], info.tireWidth * 1.15);
+        // Lockups lay a wider strip.
+        out.push(pa[0], pa[1], pb[0], pb[1], info.tireWidth * (heavy ? 1.4 : 1.15));
         n++;
       }
     }
