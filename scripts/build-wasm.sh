@@ -16,10 +16,10 @@ if [ -z "$expected" ] || [ "$expected" != "$actual" ]; then
   exit 1
 fi
 
-cargo build --release --target wasm32-unknown-unknown -p sim-wasm
+cargo build --profile wasm --target wasm32-unknown-unknown -p sim-wasm
 
 target_dir="${CARGO_TARGET_DIR:-$ROOT/target}"
-wasm="$target_dir/wasm32-unknown-unknown/release/sim_wasm.wasm"
+wasm="$target_dir/wasm32-unknown-unknown/wasm/sim_wasm.wasm"
 out="$ROOT/crates/sim-wasm/pkg"
 
 rm -rf "$out"

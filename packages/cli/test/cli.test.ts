@@ -1,24 +1,370 @@
-import { describe, expect, it } from 'vitest';
-import { schemaNames } from '@paddock/shared';
-import { runCli, USAGE } from '../src/index.js';
+import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:net';
+import { join } from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import { schemaNames, type Entry, type EntrySummary, type Standings } from '@paddock/shared';
+import { DataDirLocked, readLock, startOwner, type Owner } from '@paddock/server';
+import { listAllRaceIds, runCli, USAGE, type CliIo } from '../src/index.js';
+import {
+  baselinesDir,
+  referenceDesign,
+  rulesetPath,
+  tempDir,
+  tracksDir,
+} from '../../server/test/helpers.js';
+import { MockAgent, runFullLoop } from '../../server/test/mock-agent.js';
 
-describe('paddock cli', () => {
-  it('prints usage by default and for --help', () => {
-    expect(runCli([])).toEqual({ code: 0, stdout: `${USAGE}\n`, stderr: '' });
-    expect(runCli(['--help']).stdout).toContain('Usage: paddock');
+const cliDir = join(import.meta.dirname, '..');
+const cleanups: (() => void | Promise<void>)[] = [];
+afterEach(async () => {
+  while (cleanups.length) await cleanups.pop()?.();
+});
+
+function freePort(): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const s = createServer();
+    s.once('error', reject);
+    s.listen(0, '127.0.0.1', () => {
+      const { port } = s.address() as { port: number };
+      s.close(() => resolve(port));
+    });
+  });
+}
+
+interface Run {
+  code: number;
+  stdout: string;
+  stderr: string;
+}
+
+async function cli(argv: string[], extra: Partial<CliIo> = {}): Promise<Run> {
+  let stdout = '';
+  let stderr = '';
+  const code = await runCli(argv, {
+    stdout: (t) => (stdout += t),
+    stderr: (t) => (stderr += t),
+    ...extra,
+  });
+  return { code, stdout, stderr };
+}
+
+async function setup(label: string): Promise<{ dir: string; common: string[]; port: number }> {
+  const t = tempDir(`cli-${label}`);
+  cleanups.push(t.cleanup);
+  const port = await freePort();
+  return {
+    dir: t.dir,
+    port,
+    common: [
+      '--data-dir',
+      t.dir,
+      '--tracks-dir',
+      tracksDir,
+      '--baselines-dir',
+      baselinesDir,
+      '--sim',
+      'stub',
+      '--port',
+      String(port),
+    ],
+  };
+}
+
+async function ownerFor(dir: string): Promise<Owner> {
+  const owner = await startOwner({
+    paths: { dataDir: dir, tracksDir, rulesetPath, baselinesDir, webDistDir: null },
+    sim: { kind: 'stub' },
+    simBackend: 'stub',
+    port: 0,
+    poolSize: 1,
+    log: () => {},
+    gauntlet: { seeds_per_track: 1 },
+  });
+  cleanups.push(() => owner.close());
+  return owner;
+}
+
+describe('basics', () => {
+  it('prints usage, version, and schemas', async () => {
+    expect(await cli(['help'])).toEqual({ code: 0, stdout: `${USAGE}\n`, stderr: '' });
+    expect((await cli(['--help'])).stdout).toContain('Usage: paddock');
+    expect((await cli(['version'])).stdout).toMatch(/^\d+\.\d+\.\d+\n$/);
+    expect((await cli(['schemas'])).stdout.trim().split('\n')).toEqual([...schemaNames]);
   });
 
-  it('lists every schema', () => {
-    const out = runCli(['schemas']);
-    expect(out.code).toBe(0);
-    expect(out.stdout.trim().split('\n')).toEqual([...schemaNames]);
-  });
-
-  it('fails on an unknown command or stray arguments', () => {
-    expect(runCli(['launch'])).toMatchObject({
+  it('fails on unknown commands, options, and stray arguments', async () => {
+    expect(await cli(['launch'])).toMatchObject({
       code: 1,
       stderr: expect.stringContaining('unknown command "launch"'),
     });
-    expect(runCli(['version', 'extra']).code).toBe(1);
+    expect((await cli(['version', 'extra'])).code).toBe(1);
+    expect((await cli(['standings', '--frobnicate'])).code).toBe(1);
+    expect((await cli(['race', 'a', 'b'])).stderr).toContain('--track');
   });
+
+  it('keeps a clear seam for bench', async () => {
+    const out = await cli(['bench']);
+    expect(out.code).toBe(2);
+    expect(out.stderr).toMatch(/not built yet/);
+  });
+});
+
+describe('garage commands with no running server', () => {
+  it('take the lock for the command, and cover the whole garage workflow', async () => {
+    const { dir, common } = await setup('local');
+    const list = await cli(['entry', 'list', ...common]);
+    expect(list.code).toBe(0);
+    expect(list.stdout).toContain('baseline-reference');
+    expect(readLock(dir)).toBeUndefined();
+
+    const listed = JSON.parse(
+      (await cli(['entry', 'list', '--json', ...common])).stdout,
+    ) as EntrySummary[];
+    expect(listed).toHaveLength(4);
+    expect(listed.every((e) => e.stats.time_trial_score_s !== null)).toBe(true);
+
+    const race = await cli([
+      'race',
+      'baseline-reference',
+      'baseline-random',
+      '--track',
+      'alpha-ring',
+      '--laps',
+      '1',
+      '--seed',
+      '3',
+      ...common,
+    ]);
+    expect(race.code).toBe(0);
+    expect(race.stdout).toMatch(/Race race_\w+ on Alpha Ring, 1 laps, seed 3/);
+
+    const gauntlet = await cli(['gauntlet', 'baseline-random', ...common]);
+    expect(gauntlet.code).toBe(0);
+    expect(gauntlet.stdout).toMatch(/Gauntlet for baseline-random: 15 races/);
+    expect(gauntlet.stderr).toContain('15/15');
+
+    const standings = JSON.parse(
+      (await cli(['standings', '--json', ...common])).stdout,
+    ) as Standings;
+    expect(standings.pending).toBe(0);
+    const before = Object.fromEntries(standings.rows.map((r) => [r.entry.id, r.race_rating]));
+    expect(before['baseline-random']).not.toBeNull();
+
+    const verify = await cli(['verify', '--all', ...common]);
+    expect(verify.code).toBe(0);
+    expect(verify.stdout).toMatch(/17 of 17 races reproduce/);
+
+    const file = join(dir, 'export.json');
+    expect((await cli(['entry', 'export', 'baseline-random', file, ...common])).code).toBe(0);
+    const exported = JSON.parse(readFileSync(file, 'utf8')) as Entry;
+    expect(exported.id).toBe('baseline-random');
+
+    expect((await cli(['entry', 'remove', 'baseline-random', ...common])).code).toBe(0);
+    const after = JSON.parse((await cli(['standings', '--json', ...common])).stdout) as Standings;
+    expect(after.rows.map((r) => r.entry.id)).not.toContain('baseline-random');
+
+    expect((await cli(['entry', 'import', file, ...common])).stdout).toMatch(/Imported/);
+    expect((await cli(['entry', 'import', file, ...common])).stdout).toMatch(/already/);
+    writeFileSync(file, JSON.stringify({ ...exported, notes: 'changed' }));
+    const conflict = await cli(['entry', 'import', file, ...common]);
+    expect(conflict.code).toBe(1);
+    expect(conflict.stderr).toMatch(/different content/);
+
+    expect((await cli(['gauntlet', 'baseline-random', ...common])).code).toBe(0);
+    const restored = JSON.parse(
+      (await cli(['standings', '--json', ...common])).stdout,
+    ) as Standings;
+    expect(Object.fromEntries(restored.rows.map((r) => [r.entry.id, r.race_rating]))).toEqual(
+      before,
+    );
+
+    expect((await cli(['entry', 'archive', 'baseline-random', ...common])).stdout).toMatch(
+      /Archived/,
+    );
+    expect((await cli(['entry', 'list', '--archived', ...common])).stdout).toMatch(
+      /baseline-random.*archived/,
+    );
+    expect((await cli(['entry', 'remove', 'nobody', ...common])).code).toBe(1);
+    expect(readLock(dir)).toBeUndefined();
+  }, 300_000);
+});
+
+describe('against the owner of the data directory', () => {
+  it('sends garage commands to the owner and never opens the directory alongside it', async () => {
+    const { dir, common } = await setup('remote');
+    const owner = await ownerFor(dir);
+    const events: string[] = [];
+    owner.paddock.events.on((e) => events.push(e.type));
+    // A second owner is refused.
+    await expect(ownerFor(dir)).rejects.toBeInstanceOf(DataDirLocked);
+
+    expect((await cli(['entry', 'remove', 'baseline-optimizer-20', ...common])).code).toBe(0);
+    expect(owner.paddock.hasEntry('baseline-optimizer-20')).toBe(false);
+    expect(events).toContain('entry_removed');
+    const gauntlet = await cli(['gauntlet', 'baseline-reference', ...common]);
+    expect(gauntlet.code).toBe(0);
+    expect(gauntlet.stdout).toMatch(/3 races/);
+    expect(readLock(dir)?.pid).toBe(process.pid);
+
+    const token = await cli(['token', '--model', 'pinned', ...common]);
+    expect(token.stdout).toMatch(/^prt_/);
+    expect((await cli(['benchmark', 'lock', ...common])).stdout).toMatch(
+      /lock is on.*1 run tokens, 1 unused/,
+    );
+    expect(owner.paddock.benchmarkLocked()).toBe(true);
+    expect((await cli(['benchmark', 'unlock', ...common])).stdout).toMatch(/lock is off/);
+  });
+
+  // Finding 15: remote verify --all pages through every race id.
+  it('verifies every stored race over HTTP, page by page', async () => {
+    const { dir, common } = await setup('verify-pages');
+    const owner = await ownerFor(dir);
+    for (let seed = 1; seed <= 4; seed++) {
+      await owner.paddock.startRace(
+        {
+          entry_ids: ['baseline-random', 'baseline-reference'],
+          track_id: 'alpha-ring',
+          laps: 1,
+          seed,
+        },
+        { source: 'manual', heldOutVisible: true },
+      );
+    }
+    const all = owner.paddock.allRaceIds();
+    expect(all).toHaveLength(5);
+    const authed = <T>(method: string, path: string): Promise<T> =>
+      fetch(`${owner.url}${path}`, {
+        method,
+        headers: { authorization: `Bearer ${owner.paddock.operatorToken}` },
+      }).then((r) => r.json() as Promise<T>);
+    expect(await listAllRaceIds(authed, 2)).toEqual(all);
+    const verify = await cli(['verify', '--all', ...common]);
+    expect(verify.code).toBe(0);
+    expect(verify.stdout).toMatch(/5 of 5 races reproduce/);
+    for (const id of all) expect(verify.stdout).toContain(id);
+  });
+
+  it('start prints the running owner and exits instead of starting a second one', async () => {
+    const { dir, common } = await setup('start-existing');
+    const owner = await ownerFor(dir);
+    const out = await cli(['start', ...common], { waitForStop: () => new Promise(() => {}) });
+    expect(out.code).toBe(0);
+    expect(out.stdout).toContain(`already running at ${owner.url}`);
+  });
+
+  it('start serves the API, holds the lock, and releases it when stopped', async () => {
+    const { dir, common } = await setup('start');
+    let stop: () => void = () => {};
+    let url = '';
+    const stopped = new Promise<void>((r) => (stop = r));
+    const running = cli(['start', '--benchmark', ...common], {
+      waitForStop: () => stopped,
+      onListening: (u) => (url = u),
+    });
+    const start = Date.now();
+    while (!url && Date.now() - start < 60_000) await new Promise((r) => setTimeout(r, 20));
+    const health = (await (await fetch(`${url}/api/health`)).json()) as {
+      app: string;
+      benchmark_locked: boolean;
+    };
+    expect(health).toMatchObject({ app: 'paddock', benchmark_locked: true });
+    expect(readLock(dir)?.port).toBe(Number(new URL(url).port));
+    stop();
+    const out = await running;
+    expect(out.code).toBe(0);
+    expect(out.stdout).toContain('claude mcp add --transport http paddock');
+    expect(out.stdout).toContain('codex mcp add paddock');
+    expect(out.stdout).toContain('benchmark lock: on');
+    expect(readLock(dir)).toBeUndefined();
+    await expect(fetch(`${url}/api/health`)).rejects.toThrow();
+  });
+
+  it('start reports a port taken by another program', async () => {
+    const { common, port } = await setup('busy');
+    const blocker = createServer();
+    await new Promise<void>((r) => blocker.listen(port, '127.0.0.1', () => r()));
+    cleanups.push(() => new Promise<void>((r) => blocker.close(() => r())));
+    const out = await cli(['start', ...common], { waitForStop: () => Promise.resolve() });
+    expect(out.code).toBe(1);
+    expect(out.stderr).toMatch(/in use/);
+  });
+});
+
+function stdioTransport(common: string[]): {
+  transport: StdioClientTransport;
+  stderr: () => string;
+} {
+  const transport = new StdioClientTransport({
+    command: process.execPath,
+    args: [
+      '--conditions=@paddock/source',
+      '--import',
+      'tsx',
+      join(cliDir, 'src', 'bin.ts'),
+      'mcp',
+      ...common,
+    ],
+    cwd: cliDir,
+    stderr: 'pipe',
+    env: { PATH: process.env.PATH ?? '' },
+  });
+  let text = '';
+  transport.stderr?.on('data', (c: Buffer) => (text += c.toString()));
+  return { transport, stderr: () => text };
+}
+
+describe('paddock mcp over stdio', () => {
+  it('becomes the owner and serves the UI when nothing is running, and the full loop completes', async () => {
+    const { dir, common } = await setup('stdio-owner');
+    const { transport, stderr } = stdioTransport(common);
+    const agent = new MockAgent();
+    await agent.connect(transport);
+    try {
+      const result = await runFullLoop(agent, referenceDesign, 'free_play');
+      expect(result.raceId).toMatch(/^race_/);
+      const bench = await runFullLoop(agent, referenceDesign, 'benchmark');
+      expect(existsSync(join(dir, 'entries', `${bench.entryId}.json`))).toBe(true);
+      expect(stderr()).toMatch(/serving it here\. Web UI: http:\/\/127\.0\.0\.1:\d+/);
+      // It runs the full server: other commands reach it over HTTP.
+      const lock = readLock(dir);
+      expect(lock?.port).toBeGreaterThan(0);
+      const listed = await cli(['entry', 'list', '--json', ...common]);
+      expect((JSON.parse(listed.stdout) as EntrySummary[]).map((e) => e.id)).toContain(
+        bench.entryId,
+      );
+    } finally {
+      await agent.close();
+    }
+    const start = Date.now();
+    while (readLock(dir) && Date.now() - start < 30_000)
+      await new Promise((r) => setTimeout(r, 50));
+    expect(readLock(dir)).toBeUndefined();
+  }, 180_000);
+
+  it('proxies to the owner so the server sees the session live', async () => {
+    const { dir, common } = await setup('stdio-proxy');
+    const owner = await ownerFor(dir);
+    const seen: string[] = [];
+    owner.paddock.events.on((e) => seen.push(e.type));
+    const { transport, stderr } = stdioTransport(common);
+    const agent = new MockAgent();
+    await agent.connect(transport);
+    try {
+      const result = await runFullLoop(agent, referenceDesign, 'benchmark');
+      expect(owner.paddock.hasEntry(result.entryId)).toBe(true);
+      expect(seen).toEqual(
+        expect.arrayContaining(['session_started', 'test_run', 'entry_submitted']),
+      );
+      const err = await agent.fail('run_test', {
+        session_id: result.sessionId,
+        design: referenceDesign,
+        track_id: 'alpha-ring',
+      });
+      expect(err.code).toBe('session_closed');
+    } finally {
+      await agent.close();
+    }
+    expect(stderr()).toMatch(/proxying to the Paddock server/);
+  }, 180_000);
 });

@@ -1,11 +1,11 @@
 # Progress
 
-**Current phase:** 1 (physics core), 5 (server), and 6 (web UI) running in parallel worktrees
+**Current phase:** fix rounds on all three tracks after outside review: physics (Phase 1 follow-up), server (Phase 5), web UI (Phase 6)
 
 | Gate | Status | Tag |
 | --- | --- | --- |
 | 0 Scaffold and contracts | passed (qa-verifier, clean clone, 15 check steps green) | `gate-0` |
-| 1 Physics core | in progress on `track/sim` (`.worktrees/sim`) | |
+| 1 Physics core | passed on sim 0.2.0 (qa-verifier: top speed 0.000% error on 7 cases, braking within 1.1%, cornering within 3.1% of the simple bound except one front-drive case explained by drive force, WASM hashes identical, 10,000 designs finite). A physics fix round from the Codex review is in progress on `track/sim` (sim 0.3.0) and the gate will be re-run on it before Phase 2 starts. | `gate-1` |
 | 2 Standard driver and tracks | not started | |
 | 3 Rules and balance | not started | |
 | 4 Multi-car racing | not started | |

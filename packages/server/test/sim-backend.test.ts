@@ -2,7 +2,9 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { Ruleset } from '@paddock/shared';
-import { createSim, simBackendFromEnv } from '../src/index.js';
+import { existsSync } from 'node:fs';
+import { resolveSimPkgDir } from '@paddock/shared/wasm-sim';
+import { createSim, resolveSim, simBackendFromEnv } from '../src/index.js';
 
 const repoRoot = join(import.meta.dirname, '..', '..', '..');
 const ruleset = JSON.parse(
@@ -28,5 +30,19 @@ describe('simulator backend selection', () => {
       '/tires',
       '/brakes',
     ]);
+  });
+
+  it('resolveSim obeys an explicit choice and otherwise falls back to the stub only when WASM is not built', () => {
+    expect(resolveSim('stub').backend).toBe('stub');
+    expect(resolveSim(undefined, { PADDOCK_SIM: 'stub' }).backend).toBe('stub');
+    expect(() => resolveSim(undefined, { PADDOCK_SIM: 'native' })).toThrow(/wasm/);
+    const auto = resolveSim(undefined, {});
+    if (existsSync(resolveSimPkgDir())) {
+      expect(auto.backend).toBe('wasm');
+      expect(auto.warning).toBeUndefined();
+    } else {
+      expect(auto.backend).toBe('stub');
+      expect(auto.warning).toMatch(/not built/);
+    }
   });
 });

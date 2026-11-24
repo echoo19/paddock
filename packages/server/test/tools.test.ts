@@ -1,0 +1,658 @@
+import { readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { createHash } from 'node:crypto';
+import {
+  PADDOCK_STANDARD_V1,
+  validate,
+  type Design,
+  type Entry,
+  type SimEngine,
+  type WsEvent,
+} from '@paddock/shared';
+import { createStubSim } from '@paddock/shared/stub-sim';
+import { DataDirLocked } from '../src/lock.js';
+import type { Paddock } from '../src/paddock.js';
+import { getSessionDetail, listSessions } from '../src/sessions.js';
+import { callTool } from '../src/tools.js';
+import { gunzipSync } from 'node:zlib';
+import { minimalDesign, ok, openPaddock, referenceDesign, refused, tempDir } from './helpers.js';
+
+let p: Paddock;
+let cleanup: () => void;
+
+beforeEach(async () => {
+  const t = tempDir('tools');
+  cleanup = t.cleanup;
+  p = await openPaddock(t.dir);
+});
+
+afterEach(async () => {
+  await p.close();
+  cleanup();
+});
+
+async function begin(mode: 'benchmark' | 'free_play' = 'benchmark'): Promise<string> {
+  return (await ok(p, 'begin_session', { model: 'mock-model', harness: 'mock-harness', mode }))
+    .session_id;
+}
+
+const overBudget: Design = {
+  ...referenceDesign,
+  powertrain: { ...referenceDesign.powertrain, engine_tier: 5, drivetrain: 'AWD' },
+  tires: { compound: 'soft', width: 'wide' },
+};
+
+describe('sessions and budget', () => {
+  it('begin_session returns the budget, ruleset, and protocol', async () => {
+    const bench = await ok(p, 'begin_session', {
+      model: 'm',
+      harness: 'h',
+      harness_version: '1.2',
+      mode: 'benchmark',
+    });
+    expect(bench).toMatchObject({
+      mode: 'benchmark',
+      benchmark_run: false,
+      test_budget: 20,
+      ruleset: 'formula-a-v1',
+      protocol: PADDOCK_STANDARD_V1.id,
+      sim_version: '0.0.0-stub',
+    });
+    const free = await ok(p, 'begin_session', { model: 'm', harness: 'h', mode: 'free_play' });
+    expect(free.test_budget).toBeNull();
+    expect(
+      await refused(p, 'begin_session', { model: 'm', harness: 'h', mode: 'ranked' }),
+    ).toMatchObject({ code: 'invalid_arguments', message: expect.stringContaining('mode') });
+    expect(
+      (await refused(p, 'begin_session', { harness: 'h', mode: 'free_play' })).message,
+    ).toMatch(/model/);
+  });
+
+  it('every other tool needs a known session_id', async () => {
+    expect((await refused(p, 'get_rules', {})).code).toBe('invalid_arguments');
+    expect((await refused(p, 'get_rules', { session_id: 'ses_nope' })).code).toBe(
+      'unknown_session',
+    );
+    expect((await refused(p, 'fly_car', { session_id: 'ses_nope' })).code).toBe('unknown_tool');
+    const orphans = p.db
+      .prepare('SELECT COUNT(*) AS n FROM calls WHERE session_id IS NULL')
+      .get() as { n: number };
+    expect(orphans.n).toBe(3);
+  });
+
+  it('get_rules returns the ruleset, design schema, cost table, and session rules', async () => {
+    const sid = await begin();
+    const rules = await ok(p, 'get_rules', { session_id: sid });
+    expect(rules.ruleset.id).toBe('formula-a-v1');
+    expect(rules.design_schema.$id).toMatch(/design\.schema\.json$/);
+    expect(rules.cost_table.budget_cap).toBe(100);
+    expect(rules.benchmark).toMatchObject({
+      mode: 'benchmark',
+      test_budget: 20,
+      test_runs_used: 0,
+      test_runs_remaining: 20,
+    });
+  });
+
+  it('validate_design is free and returns the cost breakdown', async () => {
+    const sid = await begin();
+    expect(
+      (await ok(p, 'validate_design', { session_id: sid, design: referenceDesign })).valid,
+    ).toBe(true);
+    const bad = await ok(p, 'validate_design', { session_id: sid, design: overBudget });
+    expect(bad.valid).toBe(false);
+    expect(bad.errors.some((e) => e.code === 'over_budget')).toBe(true);
+    expect(bad.cost.breakdown.length).toBeGreaterThan(0);
+    expect((await ok(p, 'get_rules', { session_id: sid })).benchmark.test_runs_used).toBe(0);
+  });
+
+  it('rejected run_test calls cost nothing and the 21st simulated run is refused', async () => {
+    const sid = await begin();
+    const invalid = await refused(p, 'run_test', {
+      session_id: sid,
+      design: overBudget,
+      track_id: 'alpha-ring',
+    });
+    expect(invalid.code).toBe('invalid_design');
+    expect(invalid.details).toMatchObject({ valid: false, cost: { cap: 100 } });
+    expect(
+      (
+        await refused(p, 'run_test', {
+          session_id: sid,
+          design: { nope: 1 },
+          track_id: 'alpha-ring',
+        })
+      ).code,
+    ).toBe('invalid_design');
+    expect(
+      await refused(p, 'run_test', {
+        session_id: sid,
+        design: referenceDesign,
+        track_id: 'nowhere',
+      }),
+    ).toMatchObject({ code: 'unknown_track', message: expect.stringContaining('alpha-ring') });
+    for (const laps of [0, 11, 2.5, '3']) {
+      expect(
+        (
+          await refused(p, 'run_test', {
+            session_id: sid,
+            design: referenceDesign,
+            track_id: 'alpha-ring',
+            laps,
+          })
+        ).code,
+      ).toBe('invalid_arguments');
+    }
+    expect((await refused(p, 'run_test', { session_id: sid, track_id: 'alpha-ring' })).code).toBe(
+      'invalid_arguments',
+    );
+    expect((await ok(p, 'get_rules', { session_id: sid })).benchmark.test_runs_used).toBe(0);
+
+    for (let i = 1; i <= 20; i++) {
+      const run = await ok(p, 'run_test', {
+        session_id: sid,
+        design: referenceDesign,
+        track_id: i % 2 ? 'alpha-ring' : 'bravo-oval',
+        laps: 1,
+      });
+      expect(run.budget).toEqual({ limit: 20, used: i, remaining: 20 - i });
+    }
+    const err = await refused(p, 'run_test', {
+      session_id: sid,
+      design: referenceDesign,
+      track_id: 'alpha-ring',
+      laps: 1,
+    });
+    expect(err.code).toBe('budget_exhausted');
+    expect(err.message).toMatch(/20 of 20/);
+    expect(
+      (await ok(p, 'validate_design', { session_id: sid, design: referenceDesign })).valid,
+    ).toBe(true);
+  });
+
+  it('free play has no budget', async () => {
+    const sid = await begin('free_play');
+    for (let i = 0; i < 22; i++) {
+      const run = await ok(p, 'run_test', {
+        session_id: sid,
+        design: minimalDesign,
+        track_id: 'alpha-ring',
+        laps: 1,
+      });
+      expect(run.budget).toEqual({ limit: null, used: i + 1, remaining: null });
+    }
+  });
+
+  it('assigns test seeds from the public session id and call sequence', async () => {
+    const begun = await ok(p, 'begin_session', { model: 'm', harness: 'h', mode: 'benchmark' });
+    await ok(p, 'get_rules', { session_id: begun.session_id }); // seq 2
+    const run = await ok(p, 'run_test', {
+      session_id: begun.session_id,
+      design: referenceDesign,
+      track_id: 'alpha-ring',
+      laps: 1,
+    }); // seq 3
+    const expected = createHash('sha256')
+      .update(`paddock-test-seed-1:${begun.public_session_id}:3`)
+      .digest()
+      .readUInt32BE(0);
+    expect(run.telemetry.seed).toBe(expected);
+  });
+
+  it('run_test returns a summary without trace, with time lost against the reference', async () => {
+    const sid = await begin();
+    const run = await ok(p, 'run_test', {
+      session_id: sid,
+      design: minimalDesign,
+      track_id: 'charlie-loop',
+      laps: 2,
+    });
+    expect(run.telemetry).not.toHaveProperty('trace');
+    expect(validate.telemetry(run.telemetry).ok).toBe(true);
+    expect(run.telemetry.reference?.label).toMatch(/Reference/);
+    expect(run.telemetry.corners.length).toBeGreaterThan(0);
+    for (const c of run.telemetry.corners) expect(typeof c.time_lost_s).toBe('number');
+
+    const full = await ok(p, 'get_telemetry', { session_id: sid, test_run_id: run.test_run_id });
+    expect(full.telemetry.trace).toBeDefined();
+    expect(full.telemetry.reference).toEqual(run.telemetry.reference);
+    expect(full.design).toEqual(minimalDesign);
+
+    const other = await begin();
+    expect(
+      (await refused(p, 'get_telemetry', { session_id: other, test_run_id: run.test_run_id })).code,
+    ).toBe('not_found');
+  });
+
+  it('leaves time_lost_s and reference out when there is no reference baseline', async () => {
+    p.removeEntry('baseline-reference');
+    const sid = await begin();
+    const run = await ok(p, 'run_test', {
+      session_id: sid,
+      design: minimalDesign,
+      track_id: 'charlie-loop',
+      laps: 1,
+    });
+    expect(run.telemetry.reference).toBeUndefined();
+    for (const c of run.telemetry.corners) expect(c.time_lost_s).toBeUndefined();
+  });
+});
+
+describe('visibility', () => {
+  it('benchmark mode hides held-out tracks and the garage until submission', async () => {
+    const sid = await begin();
+    const tracks = (await ok(p, 'list_tracks', { session_id: sid })).tracks;
+    expect(tracks.map((t) => t.id)).toEqual(['alpha-ring', 'bravo-oval', 'charlie-loop']);
+
+    const heldOutId = p.tracks.heldOutTracks()[0]?.track.id as string;
+    expect(heldOutId).toBeTruthy();
+    const hidden = await refused(p, 'get_track', { session_id: sid, track_id: heldOutId });
+    const missing = await refused(p, 'get_track', { session_id: sid, track_id: 'gen-999' });
+    expect(hidden.code).toBe('unknown_track');
+    expect(hidden.message.replace(heldOutId, 'X')).toBe(missing.message.replace('gen-999', 'X'));
+    expect(
+      (
+        await refused(p, 'run_test', {
+          session_id: sid,
+          design: referenceDesign,
+          track_id: heldOutId,
+        })
+      ).code,
+    ).toBe('unknown_track');
+
+    for (const tool of ['list_entries', 'get_standings']) {
+      expect(await refused(p, tool, { session_id: sid })).toMatchObject({
+        code: 'forbidden',
+        message: expect.stringContaining('submit'),
+      });
+    }
+    expect(
+      (await refused(p, 'get_entry', { session_id: sid, entry_id: 'baseline-reference' })).code,
+    ).toBe('forbidden');
+    expect(
+      (
+        await refused(p, 'start_race', {
+          session_id: sid,
+          entry_ids: ['baseline-reference', 'baseline-random'],
+          track_id: 'alpha-ring',
+        })
+      ).code,
+    ).toBe('forbidden');
+    expect((await refused(p, 'get_results', { session_id: sid })).code).toBe('forbidden');
+
+    await ok(p, 'submit_entry', {
+      session_id: sid,
+      design: referenceDesign,
+      name: 'Mock',
+      notes: 'Reference copy.',
+    });
+    const after = (await ok(p, 'list_tracks', { session_id: sid })).tracks;
+    expect(after.filter((t) => t.held_out)).toHaveLength(5);
+    expect(
+      (await ok(p, 'get_track', { session_id: sid, track_id: heldOutId })).track.held_out,
+    ).toBe(true);
+    expect((await ok(p, 'list_entries', { session_id: sid })).entries.length).toBe(5);
+    expect((await ok(p, 'get_standings', { session_id: sid })).rows.length).toBe(5);
+    expect((await refused(p, 'get_results', { session_id: sid })).code).toBe('forbidden');
+  });
+
+  it('free play sees every track and can race', async () => {
+    const sid = await begin('free_play');
+    expect((await ok(p, 'list_tracks', { session_id: sid })).tracks).toHaveLength(8);
+    const track = await ok(p, 'get_track', { session_id: sid, track_id: 'alpha-ring' });
+    expect(track.geometry).toBeUndefined();
+    expect(track.corners.length).toBe(track.track.corner_count);
+    const race = await ok(p, 'start_race', {
+      session_id: sid,
+      entry_ids: ['baseline-reference', 'baseline-random', 'baseline-optimizer-20'],
+      track_id: 'bravo-oval',
+      laps: 2,
+      seed: 42,
+    });
+    expect(race.result.classification).toHaveLength(3);
+    expect(race.race.source).toBe('agent');
+    expect(await ok(p, 'get_results', { session_id: sid, race_id: race.race.id })).toEqual(race);
+  });
+});
+
+describe('submission and the build history', () => {
+  it('freezes the entry, writes the file, and closes the session', async () => {
+    const begun = await ok(p, 'begin_session', {
+      model: 'mock-model',
+      harness: 'mock-harness',
+      mode: 'benchmark',
+    });
+    const sid = begun.session_id;
+    await ok(p, 'get_rules', { session_id: sid });
+    await refused(p, 'validate_design', { session_id: sid });
+    await ok(p, 'validate_design', { session_id: sid, design: { engine: 'big' } });
+    await ok(p, 'validate_design', { session_id: sid, design: overBudget });
+    const run = await ok(p, 'run_test', {
+      session_id: sid,
+      design: referenceDesign,
+      track_id: 'alpha-ring',
+      laps: 2,
+    });
+    await refused(p, 'run_test', { session_id: sid, design: 'fast car', track_id: 'alpha-ring' });
+    await refused(p, 'submit_entry', {
+      session_id: sid,
+      design: referenceDesign,
+      name: '',
+      notes: 'x',
+    });
+    const { entry } = await ok(p, 'submit_entry', {
+      session_id: sid,
+      design: referenceDesign,
+      name: 'Mock Car',
+      notes: 'Started from the reference.',
+    });
+
+    const file = JSON.parse(readFileSync(p.entryPath(entry.id), 'utf8')) as Entry;
+    expect(file).toEqual(entry);
+    expect(validate.entry(file).ok).toBe(true);
+    expect(file).toMatchObject({
+      kind: 'agent',
+      mode: 'benchmark',
+      agent: { model: 'mock-model', harness: 'mock-harness', verified: false },
+      session_id: begun.public_session_id,
+      test_runs_used: 1,
+      test_budget: 20,
+    });
+    expect(file.build_history.map((i) => [i.seq, i.tool, i.ok])).toEqual([
+      [1, 'begin_session', true],
+      [2, 'get_rules', true],
+      [3, 'validate_design', false],
+      [4, 'validate_design', true],
+      [5, 'validate_design', true],
+      [6, 'run_test', true],
+      [7, 'run_test', false],
+      [8, 'submit_entry', false],
+      [9, 'submit_entry', true],
+    ]);
+    const h = file.build_history;
+    expect(h[3]).toMatchObject({ rejected_design: { engine: 'big' }, valid: false });
+    expect(h[4]).toMatchObject({ design: overBudget, valid: false });
+    expect(h[5]).toMatchObject({
+      design: referenceDesign,
+      track_id: 'alpha-ring',
+      laps: 2,
+      test_run_id: run.test_run_id,
+      seed: run.telemetry.seed,
+      result: {
+        status: run.telemetry.status,
+        lap_times_s: run.telemetry.laps.map((l) => l.time_s),
+      },
+    });
+    expect(h[6]).toMatchObject({ rejected_design: 'fast car', ok: false });
+
+    expect(
+      (
+        await refused(p, 'run_test', {
+          session_id: sid,
+          design: referenceDesign,
+          track_id: 'alpha-ring',
+        })
+      ).code,
+    ).toBe('session_closed');
+    expect(
+      (
+        await refused(p, 'submit_entry', {
+          session_id: sid,
+          design: minimalDesign,
+          name: 'Second',
+          notes: 'Another one.',
+        })
+      ).code,
+    ).toBe('session_closed');
+    const detail = getSessionDetail(p, begun.public_session_id);
+    expect(detail.session).toMatchObject({ status: 'submitted', entry_id: entry.id });
+    expect(detail.log.length).toBe(11);
+  });
+
+  it('refuses an invalid final design with the validation details', async () => {
+    const sid = await begin();
+    const err = await refused(p, 'submit_entry', {
+      session_id: sid,
+      design: overBudget,
+      name: 'Too much',
+      notes: 'Everything maxed.',
+    });
+    expect(err.code).toBe('invalid_design');
+    expect(err.details).toMatchObject({ valid: false });
+  });
+
+  it('rejects unknown arguments with the list of accepted ones', async () => {
+    const sid = await begin();
+    const err = await refused(p, 'run_test', {
+      session_id: sid,
+      design: referenceDesign,
+      track_id: 'alpha-ring',
+      seed: 7,
+    });
+    expect(err.code).toBe('invalid_arguments');
+    expect(err.message).toMatch(/"seed"/);
+  });
+
+  // Finding 7: a submit racing a charged run of the same session must not freeze
+  // a history that omits that run.
+  it('serializes calls of one session so a submit never freezes a partial history', async () => {
+    const sid = await begin();
+    const calls = [
+      callTool(p, 'run_test', {
+        session_id: sid,
+        design: referenceDesign,
+        track_id: 'alpha-ring',
+        laps: 1,
+      }),
+      callTool(p, 'run_test', {
+        session_id: sid,
+        design: minimalDesign,
+        track_id: 'bravo-oval',
+        laps: 2,
+      }),
+      callTool(p, 'submit_entry', {
+        session_id: sid,
+        design: referenceDesign,
+        name: 'Race',
+        notes: 'n',
+      }),
+      callTool(p, 'run_test', {
+        session_id: sid,
+        design: referenceDesign,
+        track_id: 'alpha-ring',
+        laps: 1,
+      }),
+    ];
+    const outcomes = await Promise.all(calls);
+    expect(outcomes.map((o) => o.ok)).toEqual([true, true, true, false]);
+    const entry = (outcomes[2] as { ok: true; result: { entry: Entry } }).result.entry;
+    const runs = entry.build_history.filter((i) => i.tool === 'run_test' && i.ok);
+    expect(runs).toHaveLength(2);
+    expect(entry.test_runs_used).toBe(2);
+    for (const r of runs) expect(r.test_run_id).toBeTruthy();
+    expect(entry.build_history.map((i) => i.seq)).toEqual([1, 2, 3, 4]);
+  });
+});
+
+// Finding 2: the id that authorizes a session is a secret, separate from the public id.
+describe('session secret and public id', () => {
+  it('keeps the secret out of every public surface', async () => {
+    const events: WsEvent[] = [];
+    p.events.on((e) => events.push(e));
+    const begun = await ok(p, 'begin_session', { model: 'm', harness: 'h', mode: 'free_play' });
+    const secret = begun.session_id;
+    const publicId = begun.public_session_id;
+    expect(secret).not.toBe(publicId);
+    expect(secret.length).toBeGreaterThanOrEqual(40);
+    await ok(p, 'run_test', {
+      session_id: secret,
+      design: referenceDesign,
+      track_id: 'alpha-ring',
+      laps: 1,
+    });
+    const { entry } = await ok(p, 'submit_entry', {
+      session_id: secret,
+      design: referenceDesign,
+      name: 'S',
+      notes: 'n',
+    });
+
+    // The public id does not authorize anything.
+    expect((await refused(p, 'get_rules', { session_id: publicId })).code).toBe('unknown_session');
+
+    expect(listSessions(p).map((s) => s.id)).toContain(publicId);
+    expect(entry.session_id).toBe(publicId);
+    const surfaces = [
+      JSON.stringify(events),
+      JSON.stringify(listSessions(p)),
+      JSON.stringify(getSessionDetail(p, publicId)),
+      readFileSync(p.entryPath(entry.id), 'utf8'),
+      JSON.stringify(p.db.prepare('SELECT * FROM calls').all()),
+      JSON.stringify(p.db.prepare('SELECT * FROM sessions').all()),
+      ...readdirSync(join(p.dataDir, 'telemetry')).map((f) =>
+        gunzipSync(readFileSync(join(p.dataDir, 'telemetry', f))).toString('utf8'),
+      ),
+    ];
+    for (const text of surfaces) expect(text).not.toContain(secret);
+  });
+});
+
+// Finding 3: a client cannot grant itself free play while a benchmark is locked.
+describe('benchmark lock and run tokens', () => {
+  it('requires an unused operator run token and forces benchmark mode', async () => {
+    const earlier = await begin('free_play');
+    p.setBenchmarkLock(true);
+
+    expect(
+      await refused(p, 'begin_session', { model: 'm', harness: 'h', mode: 'free_play' }),
+    ).toMatchObject({
+      code: 'forbidden',
+      message: expect.stringContaining('run_token'),
+    });
+    expect(
+      (await refused(p, 'begin_session', { model: 'm', harness: 'h', mode: 'benchmark' })).code,
+    ).toBe('forbidden');
+    // A session opened before the lock is shut out.
+    expect(
+      (
+        await refused(p, 'run_test', {
+          session_id: earlier,
+          design: referenceDesign,
+          track_id: 'alpha-ring',
+        })
+      ).code,
+    ).toBe('forbidden');
+
+    const { run_token, token } = p.createRunToken({
+      model: 'fixed-model',
+      harness: 'fixed-harness',
+    });
+    expect(
+      (
+        await refused(p, 'begin_session', {
+          run_token,
+          mode: 'free_play',
+          model: 'x',
+          harness: 'y',
+        })
+      ).code,
+    ).toBe('forbidden');
+    const begun = await ok(p, 'begin_session', { run_token, model: 'claimed', harness: 'claimed' });
+    expect(begun).toMatchObject({ mode: 'benchmark', benchmark_run: true, test_budget: 20 });
+    expect((await refused(p, 'begin_session', { run_token })).code).toBe('forbidden');
+    expect(p.listRunTokens()).toEqual([
+      expect.objectContaining({ id: token.id, session_id: begun.public_session_id }),
+    ]);
+
+    const sid = begun.session_id;
+    expect((await ok(p, 'list_tracks', { session_id: sid })).tracks.every((t) => !t.held_out)).toBe(
+      true,
+    );
+    expect(
+      (
+        await refused(p, 'start_race', {
+          session_id: sid,
+          entry_ids: ['baseline-random', 'baseline-reference'],
+          track_id: 'alpha-ring',
+        })
+      ).code,
+    ).toBe('forbidden');
+    const { entry } = await ok(p, 'submit_entry', {
+      session_id: sid,
+      design: referenceDesign,
+      name: 'Locked',
+      notes: 'n',
+    });
+    expect(entry.agent).toMatchObject({ model: 'fixed-model', harness: 'fixed-harness' });
+    expect(p.getEntry(entry.id).benchmark_run).toBe(true);
+    expect(p.summarize(entry).benchmark_run).toBe(true);
+
+    p.setBenchmarkLock(false);
+    expect(
+      (await ok(p, 'begin_session', { model: 'm', harness: 'h', mode: 'free_play' })).mode,
+    ).toBe('free_play');
+  });
+
+  it('hides held-out tracks from free play sessions while locked', async () => {
+    const free = await begin('free_play');
+    expect((await ok(p, 'list_tracks', { session_id: free })).tracks).toHaveLength(8);
+    p.setBenchmarkLock(true);
+    const { run_token } = p.createRunToken();
+    const sid = (await ok(p, 'begin_session', { run_token, model: 'm', harness: 'h' })).session_id;
+    const heldOut = p.tracks.heldOutTracks()[0]?.track.id as string;
+    expect((await refused(p, 'get_track', { session_id: sid, track_id: heldOut })).code).toBe(
+      'unknown_track',
+    );
+  });
+});
+
+// Finding 12: a session never spans two simulator, ruleset, or protocol versions.
+describe('session version pins', () => {
+  it('expires a session when the server simulator changes', async () => {
+    const begun = await ok(p, 'begin_session', { model: 'm', harness: 'h', mode: 'benchmark' });
+    const dir = p.dataDir;
+    await p.close();
+    const stub = createStubSim();
+    const newer: SimEngine = { ...stub, version: () => '9.9.9' };
+    p = await openPaddock(dir, { sim: newer });
+    const err = await refused(p, 'run_test', {
+      session_id: begun.session_id,
+      design: referenceDesign,
+      track_id: 'alpha-ring',
+    });
+    expect(err.code).toBe('session_closed');
+    expect(err.message).toMatch(/sim_version 0\.0\.0-stub.*sim_version 9\.9\.9/);
+    expect(getSessionDetail(p, begun.public_session_id).session).toMatchObject({
+      status: 'expired',
+      sim_version: '0.0.0-stub',
+    });
+    expect(
+      (
+        await refused(p, 'submit_entry', {
+          session_id: begun.session_id,
+          design: referenceDesign,
+          name: 'x',
+          notes: 'n',
+        })
+      ).code,
+    ).toBe('session_closed');
+  });
+});
+
+// Finding 6: one process owns a data directory.
+describe('data directory ownership', () => {
+  it('refuses a second owner and clears a stale lock', async () => {
+    await expect(openPaddock(p.dataDir)).rejects.toBeInstanceOf(DataDirLocked);
+    const dir = p.dataDir;
+    await p.close();
+    // A lock left by a process that no longer exists.
+    const { writeFileSync } = await import('node:fs');
+    writeFileSync(
+      join(dir, 'paddock.lock'),
+      JSON.stringify({ pid: 2147483646, port: 1, started_at: '', nonce: 'x' }),
+    );
+    p = await openPaddock(dir);
+    expect(p.lock.port).toBeNull();
+  });
+});
