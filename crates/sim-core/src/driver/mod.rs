@@ -131,9 +131,6 @@ pub struct Driver {
 /// out. [`theoretical_lap_s`] plans with the full limit.
 const PLAN_GRIP: f64 = 0.98;
 
-/// The grip loss of the second, worn-tire profile.
-pub(crate) const WORN_GRIP_STEP: f64 = 0.1;
-
 /// Everything precomputed for one car on one track.
 #[derive(Debug, Clone)]
 pub(crate) struct Plan {
@@ -141,9 +138,12 @@ pub(crate) struct Plan {
     pub line: Arc<line::Line>,
     /// Target speed at each line sample, m/s, on fresh tires.
     pub speed: Vec<f64>,
-    /// The same on tires with [`WORN_GRIP_STEP`] less grip: wear changes the grip-limited parts
+    /// The same on fully worn tires (the compound's whole grip loss at full wear, `worn_loss`):
+    /// the controller interpolates by the grip actually lost. Wear changes the grip-limited parts
     /// of the lap (cornering, braking, traction) and nothing that power or the limiter sets.
     pub speed_worn: Vec<f64>,
+    /// Grip loss of the worn profile (the compound's loss at full wear), 0-1.
+    pub worn_loss: f64,
     /// The car's limits at the planning grip.
     pub limits: profile::Limits,
 }
@@ -152,11 +152,40 @@ pub(crate) struct Plan {
 /// largest part of planning, so a run can build it once and pass it to both
 /// [`Driver::with_line`] and [`theoretical_lap_with_line`], and a race can share it between
 /// cars whose geometry is equal. Cheap to clone.
+///
+/// A line is bound to what it was built from: the car geometry, compared exactly, and a
+/// fingerprint of the track's sampled centerline (every sample's position, the width, and the
+/// spacing), not only its id, so a different circuit under the same id never reuses it. Handed
+/// a line that does not fit, [`Driver::with_line`] and [`theoretical_lap_with_line`] build the
+/// right one instead (they cannot fail or panic), with the same result as [`Driver::new`].
 #[derive(Debug, Clone)]
 pub struct RacingLine {
     geometry: LineGeometry,
-    track_id: String,
+    track: u64,
     line: Arc<line::Line>,
+}
+
+/// A fingerprint of the track geometry a racing line depends on: FNV-1a over the bits of the
+/// width, the sample spacing, and every centerline sample's position and heading.
+fn track_fingerprint(track: &TrackModel) -> u64 {
+    const PRIME: u64 = 0x0000_0100_0000_01b3;
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    let mut eat = |v: u64| {
+        for byte in v.to_le_bytes() {
+            h ^= u64::from(byte);
+            h = h.wrapping_mul(PRIME);
+        }
+    };
+    eat(track.sample_count() as u64);
+    eat(track.width_m().to_bits());
+    eat(track.ds_m().to_bits());
+    for i in 0..track.sample_count() {
+        let p = track.sample(i);
+        eat(p.x.to_bits());
+        eat(p.y.to_bits());
+        eat(p.heading.to_bits());
+    }
+    h
 }
 
 impl RacingLine {
@@ -164,7 +193,7 @@ impl RacingLine {
     pub fn new(track: &TrackModel, geometry: LineGeometry) -> RacingLine {
         RacingLine {
             geometry,
-            track_id: track.geometry().track_id.clone(),
+            track: track_fingerprint(track),
             line: Arc::new(line::Line::build(track, &geometry)),
         }
     }
@@ -179,10 +208,11 @@ impl RacingLine {
         self.geometry
     }
 
-    /// Whether this line fits the car `spec` on `track`.
+    /// Whether this line fits the car `spec` on `track`: built for this car geometry on this
+    /// exact track geometry.
     pub fn fits(&self, spec: &CarSpec, track: &TrackModel) -> bool {
         self.geometry == LineGeometry::of(spec)
-            && self.track_id == track.geometry().track_id
+            && self.track == track_fingerprint(track)
             && self.line.len() == track.sample_count()
     }
 
@@ -212,7 +242,8 @@ impl Driver {
         let line = line.for_use(spec, track);
         let limits = profile::Limits::new(&model, PLAN_GRIP);
         let speed = profile::Profile::build(&model, &limits, &line).v;
-        let worn = profile::Limits::new(&model, PLAN_GRIP * (1.0 - WORN_GRIP_STEP));
+        let worn_loss = spec.tire_grip_loss_at_full_wear.clamp(0.0, 0.9);
+        let worn = profile::Limits::new(&model, PLAN_GRIP * (1.0 - worn_loss));
         let speed_worn = profile::Profile::build(&model, &worn, &line).v;
         Driver {
             plan: Plan {
@@ -220,6 +251,7 @@ impl Driver {
                 line,
                 speed,
                 speed_worn,
+                worn_loss,
                 limits,
             },
             state: control::State::default(),

@@ -104,8 +104,12 @@ pub fn generate_track(seed: u32) -> Result<Track, SimError>;
   the wrap-around, primal-dual active set). It is independent of where the start line is.
   Bounds keep every wheel on the track: half the width less the wheel's real reach across the
   track at the line's angle to it (half track and the farther axle's distance from the CG),
-  less a 0.45 m tracking allowance. Bends tighter than 80% of the car's full lock push the
-  line outward until it can be steered.
+  the body slipping either way of the line (so mirror-image bends get the same margin), less
+  a tracking allowance of 0.25 m plus 0.04 s^2 times the lateral acceleration the car will
+  pull there, never less than 0.45 m (from the centerline's curvature, tent-weighted over
+  30 m, the car's grip and top speed: the car strays further from its line the harder it
+  corners). Bends tighter than 80% of the
+  car's full lock push the line outward until it can be steered.
 - **Speed profile** (`profile.rs`): cornering limit per speed (tabulated), a backward braking
   pass and a forward pass. Path acceleration includes the projection of the lateral force on
   the path through the body's sideslip angle. Straight-line braking may go past the front's
@@ -113,28 +117,34 @@ pub fn generate_track(seed: u32) -> Result<Track, SimError>;
   the gearbox: segments split at each shift's start and end, no drive while shifting, shift
   points on road speed. Two passes add the transient: the yaw moment `I_z d(v kappa)/dt` and
   the lag of lateral load transfer, both taken from the grip budget. `theoretical_lap_s` is
-  this profile at full grip; the controller plans at 98%. Tire wear lowers the grip limits
-  only: a second profile at 90% grip, interpolated by the car's grip loss, so a
-  power-limited straight is not slowed by worn tires.
+  this profile at full grip; the controller plans at 98%. The rev limiter is an event of the
+  forward pass: the profile holds the speed the simulator's limiter settles at. Tire wear
+  lowers the grip limits only: a second profile at the compound's full-wear grip loss,
+  interpolated by the grip the tires have lost, so a power-limited straight is not slowed by
+  worn tires.
 - **Controller** (`control.rs`): second-order path tracking onto the line with curvature
   feedforward, steering from the kinematic angle plus a linear slip estimate, a lateral
   integral, yaw-rate damping, countersteer when the rear passes 80% of its peak slip angle,
   a front slip limiter that lifts when the front is at its limit, and a commanded curvature
-  capped at what the car can hold. Speed follows the profile a short way ahead. Throttle and
+  capped at what the car can hold. Slip and yaw-rate feedback fade in from 3 m/s to full at
+  12 m/s: at a crawl the car turns almost kinematically within one step and that loop would
+  alternate the steer every step. Speed follows the profile a short way ahead. Throttle and
   brake stay inside each wheel's remaining grip at the loads the last step reported, using
   the measured body velocity, with symmetric trims that back off on lockup, wheelspin, or a
-  sliding axle.
+  sliding axle. The brake input inverts the simulator's brake-force law at the measured
+  capacities, so it delivers the deceleration asked; past the front's first lock only when
+  the line is straight and the steering is not correcting.
 - **Recovery** (`control.rs`, `rejoin.rs`): when spun, beyond the track limits, stopped, or
-  past its next gate, the car plans the shortest forward path of bounded curvature
-  (arc-straight-arc) to a pose on the road past the next gate, pointing along the track, at
-  several distances past it and three lanes across. If it went round the gate's end it plans
-  to a pose before the gate instead, so it comes back through. Paths are planned at 1.3 times
-  the full-lock radius, tightening toward full lock when the car is late into a turn. The car
-  first brakes in a straight line if it is too fast to follow the path, turns at the speed its
-  grip allows (grass grip when off), brakes ahead of each turn, and steers by the path's mean
-  curvature just ahead. It re-plans every step and keeps its choice unless another is clearly
-  shorter. It returns to the line once it is through the gate, all wheels on, and heading
-  along the track.
+  past its next gate, the car picks a forward path of bounded curvature (arc-straight-arc)
+  through the next gate: goals before the gate (with a straight run through it) and past it,
+  in lanes across the road and on the racing line. Each candidate is walked over its whole
+  length against the road edges and checked to cross the gate forwards between its ends by
+  the recorder's own rule; paths that keep the car inside the track limits win over shorter
+  ones that do not. The car holds one chosen path, re-solving only its turns each step, and
+  searches again only when it drifts well off it, the path becomes infeasible, a check every
+  0.25 s finds it no longer crosses the gate or now breaks the limits, or it is driven to
+  its end (at most every 0.1 s). It stays in recovery until the gate index advances.
+  `Context::traffic_allows` is where Phase 4 adds traffic checks (it accepts every path).
 - **Generator** (`generator.rs`): see its module docs. Version 1, ids `gen-1-<seed>`.
 
 Any change to the driver changes time-trial replay hashes, including the pinned one in

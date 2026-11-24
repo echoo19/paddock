@@ -46,6 +46,10 @@ pub struct LineGeometry {
     /// drive is `tan(lock) / wheelbase`.
     pub wheelbase_m: f64,
     pub max_steer_rad: f64,
+    /// The car's plain grip (`mu g`, m/s^2) and top speed (m/s): how much lateral acceleration
+    /// it will pull in a bend of a given curvature, which sets the tracking allowance.
+    pub grip_ms2: f64,
+    pub top_speed_ms: f64,
 }
 
 impl LineGeometry {
@@ -55,6 +59,8 @@ impl LineGeometry {
             axle_reach_m: spec.cg_to_front_m.max(spec.cg_to_rear_m),
             wheelbase_m: spec.wheelbase_m,
             max_steer_rad: spec.max_steer_rad,
+            grip_ms2: spec.tire_mu * spec.gravity_ms2,
+            top_speed_ms: spec.top_speed_ms(),
         }
     }
 
@@ -67,14 +73,28 @@ impl LineGeometry {
     /// How far from the CG, across the track, the outermost wheel sits when the car points
     /// `angle` (rad) away from the track direction: the simulator's on-track test measures each
     /// wheel's displacement along the track normal at the CG's projection.
+    /// [`LineGeometry::wheel_reach`] with the body slipping by [`BODY_SLIP_ALLOWANCE_RAD`]
+    /// either way of the line's direction: the worse of the two, the same for a left and a
+    /// right bend.
+    pub(crate) fn wheel_reach_slipping(&self, angle: f64) -> f64 {
+        self.wheel_reach(angle.abs() + BODY_SLIP_ALLOWANCE_RAD)
+    }
+
     fn wheel_reach(&self, angle: f64) -> f64 {
         let a = angle.abs().min(std::f64::consts::FRAC_PI_2);
         self.half_track_m * cos(a) + self.axle_reach_m * sin(a)
     }
 }
 
-/// Allowance for tracking error between the line and the car, m.
-const TRACKING_ALLOWANCE_M: f64 = 0.45;
+/// Allowance for tracking error between the line and the car: this much, m, plus
+/// [`TRACKING_PER_ACCEL_S2`] times the lateral acceleration there (the error grows with it),
+/// judged over [`ALLOWANCE_WINDOW_M`] either side.
+const TRACKING_ALLOWANCE_M: f64 = 0.25;
+/// The allowance is never below this, m: on a straight or a gentle exit the car still holds
+/// a steady error of up to this much.
+const TRACKING_ALLOWANCE_MIN_M: f64 = 0.45;
+const TRACKING_PER_ACCEL_S2: f64 = 0.04;
+const ALLOWANCE_WINDOW_M: f64 = 30.0;
 /// Allowance for the car pointing off its path (body slip), rad.
 const BODY_SLIP_ALLOWANCE_RAD: f64 = 0.06;
 /// Passes between the line and the edge bounds its own angles imply.
@@ -105,9 +125,38 @@ impl Line {
         let frame = Frame::of(track);
         let n = frame.len();
         let half = track.width_m() / 2.0;
-        let bound_at = |angle: f64| {
-            (half - geometry.wheel_reach(angle + BODY_SLIP_ALLOWANCE_RAD) - TRACKING_ALLOWANCE_M)
-                .max(0.0)
+        // Tracking allowance per sample: the car strays further from its line the harder it
+        // corners, so the allowance grows with the lateral acceleration it will pull there,
+        // estimated from the centerline's curvature (not the line's own, which would feed back)
+        // over a window either side, capped by its grip and top speed.
+        let allowance: Vec<f64> = {
+            let curv: Vec<f64> = (0..n).map(|i| track.sample(i).curvature.abs()).collect();
+            let ds = track.ds_m().max(1e-6);
+            let reach = (ALLOWANCE_WINDOW_M / ds).ceil() as isize;
+            let v_top = geometry.top_speed_ms;
+            let a_raw: Vec<f64> = curv
+                .iter()
+                .map(|k| geometry.grip_ms2.min(v_top * v_top * k))
+                .collect();
+            // A tent-weighted maximum: the allowance ramps in and out over the window instead
+            // of stepping, so the bounds (and a line riding them) have no kinks.
+            (0..n as isize)
+                .map(|i| {
+                    let a_lat = (-reach..=reach)
+                        .map(|d| {
+                            let w = 1.0 - (d.unsigned_abs() as f64 * ds) / ALLOWANCE_WINDOW_M;
+                            get(&a_raw, (i + d).rem_euclid(n as isize) as usize) * w.max(0.0)
+                        })
+                        .fold(0.0, f64::max);
+                    TRACKING_ALLOWANCE_MIN_M
+                        .max(TRACKING_ALLOWANCE_M + TRACKING_PER_ACCEL_S2 * a_lat)
+                })
+                .collect()
+        };
+        let bound_at = |angle: f64, i: usize| {
+            // The body slips either way of the line's direction: the worse of the two, so
+            // mirror-image bends get the same margin.
+            (half - geometry.wheel_reach_slipping(angle) - get(&allowance, i)).max(0.0)
         };
         let solve_line = |bounds: &[f64], push: &[f64]| {
             Line::from_offsets(
@@ -117,7 +166,8 @@ impl Line {
                 bounds.to_vec(),
             )
         };
-        let mut line = solve_line(&vec![bound_at(0.0); n], &[]);
+        let first: Vec<f64> = (0..n).map(|i| bound_at(0.0, i)).collect();
+        let mut line = solve_line(&first, &[]);
         let k_lock = geometry.max_curvature();
         // An outward push on the line where it needs more lock than the car has; none until
         // then.
@@ -154,7 +204,7 @@ impl Line {
                 .map(|i| {
                     let across =
                         crate::math::wrap_angle(get(&line.heading, i) - track.sample(i).heading);
-                    bound_at(across)
+                    bound_at(across, i)
                 })
                 .collect();
             line = solve_line(&bounds, &push);

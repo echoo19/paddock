@@ -71,33 +71,14 @@ const MIN_BRAKE_ROOM: f64 = 0.15;
 const RECOVER_HEADING_RAD: f64 = 1.0;
 /// Leave recovery when the heading is within this of the line, rad.
 const REJOIN_HEADING_RAD: f64 = 0.3;
-/// The rejoin path ends this far beyond the next gate, so it crosses the gate on the way, m.
-const GOAL_BEYOND_M: f64 = 3.0;
-/// Rejoin goals sit this far inside the road edges, m (beyond half the car's width), in this
-/// many lanes across the road, at this many distances past the gate (one turning radius
-/// apart).
-const GOAL_EDGE_M: f64 = 1.0;
-const GOAL_LANES: usize = 3;
-const GOAL_STEPS: usize = 6;
-/// Rejoin turns use this multiple of the car's full-lock radius, at the speed that uses
-/// [`TURN_GRIP`] of its grip there (less on grass).
-const TURN_RADIUS_FACTOR: f64 = 1.3;
-/// The tightest rejoin turn, as a multiple of the full-lock radius, and how much longer than
-/// the tightest path a wider one may be before the car tightens its turn instead (a share
-/// and meters).
-const TIGHT_RADIUS_FACTOR: f64 = 1.05;
-const LATE_LENGTH_SHARE: f64 = 1.1;
-const LATE_LENGTH_M: f64 = 3.0;
+/// Rejoin turns (radii in `rejoin.rs`) are driven at the speed that uses this share of the
+/// tires' grip (less on grass).
 const TURN_GRIP: f64 = 0.85;
 /// Rejoin speeds, m/s, and the deceleration planned ahead of a turn, m/s^2 (per unit grip).
 const RECOVER_MIN_MS: f64 = 4.0;
 const RECOVER_TURN_MAX_MS: f64 = 12.0;
 const RECOVER_CRUISE_MS: f64 = 20.0;
 const RECOVER_DECEL: f64 = 6.0;
-/// A new rejoin path replaces the one being followed only when shorter than this share of
-/// it, less this many meters.
-const REJOIN_HYSTERESIS: f64 = 1.15;
-const REJOIN_HYSTERESIS_M: f64 = 2.0;
 /// Above the turning speed by more than this, recovery slows down before following a path,
 /// m/s.
 const PATH_SPEED_MARGIN_MS: f64 = 4.0;
@@ -141,9 +122,11 @@ pub(crate) struct State {
     abs_trim: f64,
     /// Integral of the lateral error from the line while racing, m s.
     lateral_integral: f64,
-    /// The rejoin path last chosen: the gate it was for, the crossing point, and its first
-    /// turn (hysteresis, so near-equal paths do not alternate).
-    rejoin_choice: Option<(usize, usize, f64)>,
+    /// The gate that was next when recovery started: recovery lasts at least until the
+    /// recorder has moved past it.
+    rejoin_gate: usize,
+    /// The rejoin route being followed.
+    recovery: super::rejoin::Recovery,
     /// Internals of the last step, for diagnostics: wanted acceleration, lateral
     /// acceleration, largest brake input allowed, largest drive force allowed.
     pub debug: [f64; 4],
@@ -160,7 +143,8 @@ impl Default for State {
             tc_trim: 1.0,
             abs_trim: 1.0,
             lateral_integral: 0.0,
-            rejoin_choice: None,
+            rejoin_gate: 0,
+            recovery: super::rejoin::Recovery::default(),
             debug: [0.0; 4],
             debug_steer: [0.0; 4],
         }
@@ -254,10 +238,98 @@ fn countersteer(model: &CarModel, input: &DriverInput<'_>) -> f64 {
         * (w.get(2).map_or(0.0, |w| w.slip_angle_rad) + w.get(3).map_or(0.0, |w| w.slip_angle_rad));
     let onset = SLIDE_ONSET * model.alpha_peak;
     if rear.abs() > onset {
-        COUNTERSTEER_GAIN * (rear - onset * rear.signum())
+        COUNTERSTEER_GAIN * (rear - onset * rear.signum()) * slip_trust(input)
     } else {
         0.0
     }
+}
+
+/// How far slip angles can be trusted as feedback, 0..1: at a crawl a slip angle is a small
+/// lateral velocity over a small forward one, it swings across its whole range from one step
+/// to the next, and steering on it makes the loop unstable (the steer alternates sign every
+/// step). Off below [`LOW_SPEED_MS`] (as the front slip limiter), full from
+/// [`TRUST_FULL_MS`].
+fn slip_trust(input: &DriverInput<'_>) -> f64 {
+    let (vx, _) = input.car.body_velocity();
+    ((vx - LOW_SPEED_MS) / (TRUST_FULL_MS - LOW_SPEED_MS)).clamp(0.0, 1.0)
+}
+
+/// Speed from which slip and yaw-rate feedback act at full gain, m/s.
+const TRUST_FULL_MS: f64 = 12.0;
+
+/// The brake force (magnitude, N) of a wheel with capacity `cap` and slip angle `slip` asked
+/// for `demand` (N): the simulator's force law. Up to the capacity it delivers the demand; past
+/// it the force falls toward sliding friction across the slide onset band.
+fn wheel_brake_force(spec: &crate::CarSpec, cap: f64, slip: f64, demand: f64) -> f64 {
+    if cap <= 0.0 {
+        return 0.0;
+    }
+    let u = demand / cap;
+    if u <= 1.0 {
+        return demand;
+    }
+    let slide = ((u - 1.0) / spec.tire_slide_onset_band.max(1e-9)).min(1.0);
+    (1.0 - slide) * cap + slide * spec.tire_sliding_ratio * cap * cos(slip)
+}
+
+/// The brake input up to `p_max` whose total brake force along the car's axis (fronts tilted
+/// by the steer `delta`) is closest to `wanted` from below: the inverse of the simulator's
+/// piecewise-linear brake-force law at the measured capacities. If `wanted` is more than any
+/// input up to `p_max` gives, the input that gives the most.
+pub(super) fn invert_brake(
+    spec: &crate::CarSpec,
+    caps: [f64; 4],
+    slips: [f64; 4],
+    delta: f64,
+    wanted: f64,
+    p_max: f64,
+) -> f64 {
+    let bf = spec.brake_max_force_n * spec.brake_front / 2.0;
+    let br = spec.brake_max_force_n * (1.0 - spec.brake_front) / 2.0;
+    let shares = [bf, bf, br, br];
+    let tilt = [cos(delta), cos(delta), 1.0, 1.0];
+    let total = |p: f64| -> f64 {
+        (0..4)
+            .map(|k| {
+                get(&tilt, k)
+                    * wheel_brake_force(spec, get(&caps, k), get(&slips, k), p * get(&shares, k))
+            })
+            .sum()
+    };
+    // Breakpoints of the piecewise-linear law: each wheel's first lock and full slide.
+    let band = 1.0 + spec.tire_slide_onset_band;
+    let mut points: Vec<f64> = vec![0.0, p_max];
+    for k in 0..4 {
+        let share = get(&shares, k);
+        if share > 0.0 {
+            for f in [1.0, band] {
+                let p = f * get(&caps, k) / share;
+                if p > 0.0 && p < p_max {
+                    points.push(p);
+                }
+            }
+        }
+    }
+    points.sort_by(f64::total_cmp);
+    let mut best = (0.0, 0.0);
+    let mut prev = (0.0, 0.0);
+    for &p in &points {
+        let t = total(p);
+        if t >= wanted && prev.1 < wanted {
+            // On this linear piece: the input that gives exactly `wanted`.
+            let span = t - prev.1;
+            return if span > 1e-9 {
+                prev.0 + (p - prev.0) * (wanted - prev.1) / span
+            } else {
+                p
+            };
+        }
+        if t > best.1 {
+            best = (p, t);
+        }
+        prev = (p, t);
+    }
+    best.0
 }
 
 /// Throttle and brake for a wanted acceleration `accel` (m/s^2) along the path, within each
@@ -317,7 +389,20 @@ fn pedals(
     // Straight-line braking may take the front past its first lock where the plan found that
     // stops harder; there a front lockup is intended and only a rear one backs off.
     let a_max = plan.limits.a_lat(v).max(1e-6);
-    let straightness = (1.0 - a_lat_brake.abs() / (STRAIGHT_BRAKE_SHARE * a_max)).max(0.0);
+    // Truly straight only if the line does not turn AND the steering is not correcting: the
+    // front tires' measured lateral force is a small share of their grip. Past the front's
+    // first lock is never allowed while the car is steering to correct.
+    let line_straight = (1.0 - a_lat_brake.abs() / (STRAIGHT_BRAKE_SHARE * a_max)).max(0.0);
+    let front_grip: f64 = caps.iter().take(2).sum::<f64>().max(1.0);
+    let front_lateral: f64 = last
+        .wheels
+        .iter()
+        .take(2)
+        .map(|w| w.fy_n)
+        .sum::<f64>()
+        .abs();
+    let steer_straight = (1.0 - front_lateral / (STRAIGHT_BRAKE_SHARE * front_grip)).max(0.0);
+    let straightness = line_straight.min(steer_straight);
     let rear_locked = last.wheels.get(2).is_some_and(|w| w.locked)
         || last.wheels.get(3).is_some_and(|w| w.locked);
     let unwanted_lock = if straightness > 0.0 {
@@ -387,7 +472,12 @@ fn pedals(
             let (_, planned, _) = plan.limits.brake(v, 0.0);
             beta_max = beta_max.max(beta_max + (planned - beta_max) * straightness);
         }
-        let beta = (wanted / model.brake_max).min(beta_max * state.abs_trim);
+        // The input that delivers the wanted brake force under the simulator's force law at
+        // the measured capacities (past a wheel's first lock the force falls toward sliding
+        // friction, so force over maximum force is not the input).
+        let slips = last.wheels.map(|w| w.slip_angle_rad);
+        let p_max = (beta_max * state.abs_trim).clamp(0.0, 1.0);
+        let beta = invert_brake(spec, caps, slips, delta, wanted, p_max);
         state.debug = [accel, a_lat_brake, beta_max, 0.0];
         (0.0, clamp(beta, 0.0, 1.0))
     }
@@ -433,10 +523,16 @@ pub(crate) fn control(plan: &Plan, state: &mut State, input: &DriverInput<'_>) -
                 || state.slow_s > STUCK_S;
             if lost {
                 state.mode = Mode::Rejoin;
+                state.rejoin_gate = gate.index;
+                state.recovery = super::rejoin::Recovery::default();
             }
         }
         Mode::Rejoin => {
-            let back = gate.side != GateSide::Past
+            // Never before the recorder has advanced past the gate that was next when the
+            // car got lost: back on the road is not through the gate (the road may be another
+            // part of the track, or the car may be past the gate's line beside it).
+            let back = gate.index != state.rejoin_gate
+                && gate.side != GateSide::Past
                 && wheels_off == 0
                 && heading_err.abs() < REJOIN_HEADING_RAD
                 && lateral.abs() < sample_at(&line.bounds, ds, pos.s_m).max(1.0);
@@ -449,7 +545,7 @@ pub(crate) fn control(plan: &Plan, state: &mut State, input: &DriverInput<'_>) -
     if state.mode != Mode::Race {
         state.lateral_integral = 0.0;
     } else {
-        state.rejoin_choice = None;
+        state.recovery.clear();
     }
     let caps = capacities(input, model);
     match state.mode {
@@ -497,7 +593,11 @@ fn race(
     let mut delta = steer_for(model, caps, v, kappa_cmd);
     // Yaw damping toward the yaw rate the path asks for.
     let yaw_target = v * kappa_cmd;
-    let yaw_fb = YAW_GAIN * model.wb / v.max(5.0) * (yaw_target - input.car.yaw_rate);
+    // At a crawl the tires turn the car almost kinematically within one step (yaw rate about
+    // `v delta / L`), so this loop's gain per step would exceed one and the steer would
+    // alternate sign every step; it fades in with speed like the slip feedback.
+    let yaw_fb =
+        YAW_GAIN * model.wb / v.max(5.0) * (yaw_target - input.car.yaw_rate) * slip_trust(input);
     state.debug_steer = [kappa_want, kappa_cmd, delta, yaw_fb];
     delta += yaw_fb;
     // Catch a sliding rear: countersteer by the rear slip angle beyond most of its peak, so
@@ -515,7 +615,11 @@ fn race(
     // tire profiles by how much grip the tires have lost.
     let wear = input.car.mean_wear();
     let grip_loss = input.spec.tire_grip_loss_at_full_wear * wear;
-    let worn_share = (grip_loss / super::WORN_GRIP_STEP).clamp(0.0, 2.0);
+    let worn_share = if plan.worn_loss > 0.0 {
+        (grip_loss / plan.worn_loss).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
     let mut scale = 1.0;
     let wheels_off = input
         .position
@@ -568,9 +672,10 @@ fn race(
     }
 }
 
-/// Recovery: follow the shortest path of bounded curvature that crosses the next timing gate
-/// forwards (re-planned every step from where the car is), turning at the speed the car's grip
-/// allows on that radius and braking for each turn ahead of it.
+/// Recovery: follow a path of bounded curvature that crosses the next timing gate forwards
+/// and keeps the car inside track limits where it can (planned and held by
+/// [`super::rejoin::Recovery`]), turning at the speed the car's grip allows on that radius
+/// and braking for each turn ahead of it.
 fn rejoin(
     plan: &Plan,
     state: &mut State,
@@ -580,8 +685,6 @@ fn rejoin(
 ) -> Controls {
     let model = &plan.model;
     let car = input.car;
-    let track = input.track;
-    let gate = &input.position.next_gate;
     let off = input.position.wheels_on_track.iter().any(|on| !*on);
     let surface = if off {
         input.spec.off_track_grip_scale
@@ -592,79 +695,35 @@ fn rejoin(
     // Static grip (the tires' friction on this surface), not the speed table, which carries
     // the full-lock limit of high-speed corners.
     let grip = TURN_GRIP * surface * input.spec.tire_mu * input.spec.gravity_ms2;
-    // Paths are planned with a margin over full lock, so the steering has authority left to
-    // correct with; a car that is late into a turn tightens it (down to full lock) rather than
-    // give up on that goal.
-    let comfortable = TURN_RADIUS_FACTOR * full_lock;
-    let tightest = TIGHT_RADIUS_FACTOR * full_lock;
-    let radii = [comfortable, 0.5 * (comfortable + tightest), tightest];
-
-    // Goals: poses on the road past the next gate, pointing along the track, at several
-    // distances past it and across the road (inside its edges by half the car's width and a
-    // margin). Any forward path to one crosses the gate forwards. A car late for the nearest
-    // goal takes a farther one: the choice slides downstream, the way the car merges anyway.
-    // A car already past the gate's line (it went around the gate's end) first comes back to
-    // the road before the gate, then goes through.
-    let past = gate.side == GateSide::Past;
-    let half_road = 0.5 * track.width_m() - 0.5 * input.spec.track_width_m - GOAL_EDGE_M;
-    let from = rejoin_pose(car);
-    let paths: Vec<Option<super::rejoin::Path>> = (0..GOAL_STEPS * GOAL_LANES)
-        .map(|k| {
-            let step = GOAL_BEYOND_M + comfortable * (k / GOAL_LANES) as f64;
-            let ahead = if past { -step } else { step };
-            let lane = (k % GOAL_LANES) as f64 / (GOAL_LANES - 1) as f64 * 2.0 - 1.0;
-            let c = track.point_at(gate.s_m + ahead);
-            let offset = lane * half_road.max(0.0);
-            let to = super::rejoin::Pose {
-                x: c.x - offset * sin(c.heading),
-                y: c.y + offset * cos(c.heading),
-                heading: c.heading,
-            };
-            let tight = super::rejoin::shortest(from, to, tightest)?;
-            radii
-                .iter()
-                .filter_map(|&r| super::rejoin::shortest(from, to, r))
-                .find(|p| p.length() <= LATE_LENGTH_SHARE * tight.length() + LATE_LENGTH_M)
-        })
-        .collect();
-    let shortest = paths
-        .iter()
-        .enumerate()
-        .filter_map(|(k, p)| p.map(|p| (k, p)))
-        .min_by(|a, b| a.1.length().total_cmp(&b.1.length()));
-    // Keep the previous choice (same gate, crossing point, and first turn) unless another is
-    // clearly shorter: replanning every step must not alternate between near-equal paths.
-    let kept = state.rejoin_choice.and_then(|(g, k, side)| {
-        let p = paths.get(k).copied().flatten()?;
-        let first = if p.first_angle > PATH_STRAIGHT_RAD {
-            p.first_side
-        } else {
-            0.0
-        };
-        let short = shortest.map_or(f64::INFINITY, |(_, b)| b.length());
-        (g == gate.index
-            && (first == side || side == 0.0 || first == 0.0)
-            && p.length() <= REJOIN_HYSTERESIS * short + REJOIN_HYSTERESIS_M)
-            .then_some((k, p))
-    });
-    let chosen = kept.or(shortest);
-    state.rejoin_choice = chosen.map(|(k, p)| {
-        let side = if p.first_angle > PATH_STRAIGHT_RAD {
-            p.first_side
-        } else {
-            0.0
-        };
-        (gate.index, k, side)
-    });
-    let best = chosen.map(|(_, p)| p);
+    let ctx = super::rejoin::Context::new(
+        input.track,
+        input.position.next_gate,
+        input.position.s_m,
+        0.5 * input.spec.track_width_m,
+        model.a.max(model.b),
+        full_lock,
+        (&plan.line.offset, plan.line.ds_c),
+        input.nearby,
+    );
+    let turn_speed = |radius: f64| {
+        (grip * radius)
+            .sqrt()
+            .clamp(RECOVER_MIN_MS, RECOVER_TURN_MAX_MS)
+    };
+    // Too fast to follow a rejoin path: stop first, braking in a straight line with all the
+    // grip (much more effective than braking while turning, above all on grass); a path is
+    // planned once the car can follow it.
+    let comfortable = ctx.map_or(full_lock, |c| c.radius());
+    let fast = v > turn_speed(comfortable) + PATH_SPEED_MARGIN_MS;
+    let best = match ctx {
+        Some(ctx) if !fast => state.recovery.path(&ctx, rejoin_pose(car), input.t_s),
+        _ => {
+            state.recovery.clear();
+            None
+        }
+    };
     let radius = best.map_or(comfortable, |p| p.radius);
-    let v_turn = (grip * radius)
-        .sqrt()
-        .clamp(RECOVER_MIN_MS, RECOVER_TURN_MAX_MS);
-    // Too fast to follow a path of that radius: stop first, braking in a straight line with
-    // all the grip (much more effective than braking while turning, above all on grass);
-    // the path takes over once the car can follow it.
-    let fast = v > v_turn + PATH_SPEED_MARGIN_MS;
+    let v_turn = turn_speed(radius);
     let (delta, v_target, kappa) = if fast {
         let (vxb, vyb) = car.body_velocity();
         // Wheels pointed along the direction of travel, so they roll rather than scrub.
@@ -672,9 +731,9 @@ fn rejoin(
         (slip.clamp(-model.max_steer, model.max_steer), 0.0, 0.0)
     } else if let Some(p) = best {
         // The path's mean curvature over a short window ahead: the turn starts as the window
-        // reaches it (covering the steering's lag), and a sliver of arc left by re-planning
-        // asks for only a sliver of steering. Re-planning from the car's pose every step is
-        // the feedback.
+        // reaches it (covering the steering's lag), and a sliver of arc left by re-solving
+        // asks for only a sliver of steering. Re-solving the held path from the car's pose
+        // every step is the feedback.
         let window = (v * PATH_WINDOW_S).clamp(PATH_WINDOW_MIN_M, radius);
         let kappa = p.mean_curvature(window);
         let delta = crate::math::atan(model.wb * kappa).clamp(-model.max_steer, model.max_steer);

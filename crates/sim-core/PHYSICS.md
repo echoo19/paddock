@@ -283,9 +283,14 @@ F_gear(V)(V) = 0.5 * rho * CdA * V^2       gear(V) = gear_for_speed(V)
 ```
 
 For the formula-a-v1 torque curves this gear is also the gear with the largest `F_g(V)`, so
-`V_top` is the first root of `max_g F_g(V) = 0.5 rho CdA V^2`. If the top gear reaches the
-redline before that, `V_top` is where the top gear's faded force (section 6) meets drag, just
-below the redline speed (rev-limited). There is no rolling resistance. `theoretical_top_speed_kph` in `validate_design` is `3.6 * V_top`.
+`V_top` is the first root of `max_g F_g(V) = 0.5 rho CdA V^2`. The rev limiter is a hard cut
+(section 6): a gear's force is 0 above its redline speed `V_red,g`, and the shift policy
+leaves a gear at `0.999 * V_red,g` when its redline comes before the next gear's crossover.
+So if the top gear reaches its redline before drag balances it, `V_top = V_red,top`
+(rev-limited; on track the impulse bound holds the car a hair below it). There is no rolling
+resistance. `CarSpec::top_speed_ms` finds `V_top` by scanning the policy-gear drive force
+minus drag in 0.05 m/s steps to the first speed where it is not positive, then 60 bisection
+steps; `theoretical_top_speed_kph` in `validate_design` is `3.6 * V_top`.
 
 ### 8.2 Straight-line braking
 
@@ -485,10 +490,16 @@ lap completes only when every gate of the lap has been passed in order. A `start
 t = 0 opens the list.
 
 **Timing progress** `P` (replay `lap`/`s_cm`, ordering, the no-progress rule):
-`laps * L + s(last gate passed) + beyond`, where `beyond` is the car's projected distance
-past that gate clamped to `[0, s(next gate) - s(last gate)]` (0 if the projection is behind
-the last gate), capped at `(laps + 1) * L - 0.005 m` (`LAP_EDGE_M`) so the lap number only
-changes when gate 0 is actually crossed, and `P` never decreases. Replay `lap` and every
+`laps * L + s(last gate passed) + beyond`, capped at `(laps + 1) * L - 0.005 m` (`LAP_EDGE_M`)
+so the lap number only changes when gate 0 is actually crossed, and `P` never decreases
+(after each step `P = max(P, candidate)`). With `span = s(next gate) - s(last gate)` and
+`ahead = (s - s(last gate)) mod L` for the CG's centerline projection `s`: `beyond = ahead`
+when `ahead <= span`; `span` when the projection is past the next gate by less than half of
+the rest of the lap (credit stops at the uncrossed gate); otherwise 0 (the projection is
+behind the last gate). `beyond` follows the projection, not the way the car faces or moves:
+while a car turns round, reverses, or slides, any forward movement of its projection up to
+the next gate counts (QA measured 1.85 m while a car drove backwards), but `P` never passes a gate the
+car has not crossed and never goes back. Replay `lap` and every
 incident's lap come from the laps actually completed.
 
 **Next gate for the driver** (`CarRecorder::next_gate`, `gate_side`): the gate's index,
