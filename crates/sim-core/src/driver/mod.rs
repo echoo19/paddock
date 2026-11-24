@@ -152,11 +152,40 @@ pub(crate) struct Plan {
 /// largest part of planning, so a run can build it once and pass it to both
 /// [`Driver::with_line`] and [`theoretical_lap_with_line`], and a race can share it between
 /// cars whose geometry is equal. Cheap to clone.
+///
+/// A line is bound to what it was built from: the car geometry, compared exactly, and a
+/// fingerprint of the track's sampled centerline (every sample's position, the width, and the
+/// spacing), not only its id, so a different circuit under the same id never reuses it. Handed
+/// a line that does not fit, [`Driver::with_line`] and [`theoretical_lap_with_line`] build the
+/// right one instead (they cannot fail or panic), with the same result as [`Driver::new`].
 #[derive(Debug, Clone)]
 pub struct RacingLine {
     geometry: LineGeometry,
-    track_id: String,
+    track: u64,
     line: Arc<line::Line>,
+}
+
+/// A fingerprint of the track geometry a racing line depends on: FNV-1a over the bits of the
+/// width, the sample spacing, and every centerline sample's position and heading.
+fn track_fingerprint(track: &TrackModel) -> u64 {
+    const PRIME: u64 = 0x0000_0100_0000_01b3;
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    let mut eat = |v: u64| {
+        for byte in v.to_le_bytes() {
+            h ^= u64::from(byte);
+            h = h.wrapping_mul(PRIME);
+        }
+    };
+    eat(track.sample_count() as u64);
+    eat(track.width_m().to_bits());
+    eat(track.ds_m().to_bits());
+    for i in 0..track.sample_count() {
+        let p = track.sample(i);
+        eat(p.x.to_bits());
+        eat(p.y.to_bits());
+        eat(p.heading.to_bits());
+    }
+    h
 }
 
 impl RacingLine {
@@ -164,7 +193,7 @@ impl RacingLine {
     pub fn new(track: &TrackModel, geometry: LineGeometry) -> RacingLine {
         RacingLine {
             geometry,
-            track_id: track.geometry().track_id.clone(),
+            track: track_fingerprint(track),
             line: Arc::new(line::Line::build(track, &geometry)),
         }
     }
@@ -179,10 +208,11 @@ impl RacingLine {
         self.geometry
     }
 
-    /// Whether this line fits the car `spec` on `track`.
+    /// Whether this line fits the car `spec` on `track`: built for this car geometry on this
+    /// exact track geometry.
     pub fn fits(&self, spec: &CarSpec, track: &TrackModel) -> bool {
         self.geometry == LineGeometry::of(spec)
-            && self.track_id == track.geometry().track_id
+            && self.track == track_fingerprint(track)
             && self.line.len() == track.sample_count()
     }
 
