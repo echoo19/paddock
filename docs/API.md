@@ -2,31 +2,49 @@
 
 One local process on one port (default `4700`, bound to `127.0.0.1`) serves:
 
-| Path                             | Who          | What                                                                        |
-| -------------------------------- | ------------ | --------------------------------------------------------------------------- |
-| `/api/health`                    | anyone local | liveness and versions                                                       |
-| `/api/tools`, `/api/tools/:tool` | agents       | the agent tools as plain HTTP                                               |
-| `/mcp`                           | agents       | MCP over Streamable HTTP                                                    |
-| `/api/...` (everything else)     | operator     | REST for the web UI and the CLI                                             |
-| `/ws`                            | operator     | WebSocket events, server to client                                          |
-| `/`                              | anyone local | the built web UI (`packages/web/dist`), which also sets the operator cookie |
+| Path                             | Who          | What                                                                    |
+| -------------------------------- | ------------ | ----------------------------------------------------------------------- |
+| `/api/health`                    | anyone local | liveness and versions                                                   |
+| `/api/tools`, `/api/tools/:tool` | agents       | the agent tools as plain HTTP                                           |
+| `/mcp`                           | agents       | MCP over Streamable HTTP                                                |
+| `/api/...` (everything else)     | operator     | REST for the web UI and the CLI                                         |
+| `/ws`                            | operator     | WebSocket events, server to client                                      |
+| `/`                              | anyone local | the built web UI (`packages/web/dist`); `/?k=<code>` signs a browser in |
 
 `paddock mcp` serves the same tools over MCP stdio.
 
 Every type named here is exported from `@paddock/shared` (`packages/shared/src/api.ts`). Schema types (`Design`, `Entry`, `Telemetry`, `TrackGeometry`, `RaceResult`, `Replay`, `Ruleset`, `ValidationResult`) are the files in `schemas/`.
 
+## Web UI sign-in
+
+The UI document and its static assets are public: they carry no data. Every operator API call needs the operator cookie, and only a one-time sign-in link sets it.
+
+1. `paddock start` prints, right after its URL, `Sign in to the web UI: http://127.0.0.1:<port>/?k=<code>`. `paddock start --open` also opens it in the default browser. `paddock open` asks the running server for a fresh link and prints it; `paddock open --open` opens it. The operator API for this is `POST /api/operator/sign-in-link` -> `SignInLink { url, expires_at }`.
+2. A code is single-use and expires after 10 minutes. Codes live only in the server's memory, so a restart invalidates them.
+3. `GET <any UI path>?k=<code>` answers `303 See Other` with `Location` set to the same path and query minus `k` (so `/?k=…` goes to `/`, `/garage?k=…&tab=2` goes to `/garage?tab=2`). If the code is valid it also sets `paddock_operator=<operator token>; HttpOnly; SameSite=Strict; Path=/`. A used, expired, or unknown code gets the same redirect with no cookie.
+4. Without the cookie, every operator call answers `401 { "error": { "code": "unauthorized", ... } }`. The UI should treat that as "signed out" and show: sign in with the link `paddock start` printed, or run `paddock open`. `GET /api/health` (public) tells the UI which state it is in: `operator: true` when the request carried the cookie or bearer token.
+5. The cookie is set for the host in the link (`127.0.0.1`). Open the UI on that host; `localhost` is a different cookie jar.
+
+For the Vite dev server: start Paddock with `--allow-origin http://localhost:5173` and have the Vite proxy add `Authorization: Bearer <token>` (read from `<data>/operator-token`) to `/api` and `/ws`, as before.
+
 ## Changes since first version
 
 For the web UI and anyone who integrated against the first version of this document:
 
-- **Operator token on REST and `/ws`.** Every `/api` route except `/api/health`, `/api/tools`, and `/api/tools/:tool` now needs the operator token, and so does the `/ws` upgrade. When the server serves the UI document (`/`, `index.html`, or any SPA fallback path) it sets the cookie `paddock_operator` (`OPERATOR_COOKIE`), `HttpOnly; SameSite=Strict; Path=/`. A UI loaded from the server sends it automatically on same-origin `fetch` and on the WebSocket upgrade. Other clients send `Authorization: Bearer <token>`, with the token read from `<data>/operator-token`. Without it: `401 { "error": { "code": "unauthorized", ... } }`.
+- **Sign-in (exploit fix).** The UI document no longer sets the operator cookie: anyone could fetch `/` and take it. Only a one-time link from `paddock start` or `paddock open` signs a browser in (see "Web UI sign-in"). Plain `GET /` and every static file carry no `Set-Cookie`.
+- **Health.** `data_dir` is only included for a caller with the operator token. New fields: `operator` (whether the request was authenticated) and `integrity_problems` (count; details at `GET /api/integrity`).
+- **Verify.** `VerifyResult.differences` lists what does not match. Verify now compares the whole stored result (classification, fastest lap, incidents, grid, replay hash, and both hashes) with the re-simulation, not only the hashes. Stored time trials are verified too: `POST /api/time-trials/verify`.
+- **Integrity.** `GET /api/integrity` -> `IntegrityReport { ok, problems: { kind: "entry", id, message, detected_at }[] }`. An entry row that fails its content hash on startup is restored from a matching entry file, or quarantined (not served, raced, or scored) and reported here.
+- **Input rules.** Model, harness, harness version, entry names (tool and import), run-token labels, and notes refuse control characters (U+0000 to U+001F, except newline and tab in notes), DEL, U+0080 to U+009F, and the bidi marks and overrides, with `invalid_arguments` naming the field. Request bodies and tool arguments nested more than 32 levels deep get `invalid_arguments` (400). A body over 16 MiB gets a 413 JSON error before the connection closes.
+
+- **Operator token on REST and `/ws`.** Every `/api` route except `/api/health`, `/api/tools`, and `/api/tools/:tool` now needs the operator token, and so does the `/ws` upgrade. A browser gets it as the cookie `paddock_operator` (`OPERATOR_COOKIE`), `HttpOnly; SameSite=Strict; Path=/`, from a one-time sign-in link; it is then sent automatically on same-origin `fetch` and on the WebSocket upgrade. Other clients send `Authorization: Bearer <token>`, with the token read from `<data>/operator-token`. Without it: `401 { "error": { "code": "unauthorized", ... } }`.
 - **Origins.** A request that carries an `Origin` header must come from the server's own origin (`http://127.0.0.1:<port>`, `http://localhost:<port>`, or `http://[::1]:<port>`) or one passed with `paddock start --allow-origin <url>`. A page on another loopback port is refused with 403. For the Vite dev server, start Paddock with `--allow-origin http://localhost:5173` and have the Vite proxy add `Authorization: Bearer <token>` (read from `<data>/operator-token`) to `/api` and `/ws` requests, since the dev UI document does not come from Paddock and so gets no cookie.
 - **Public session id vs session secret.** `begin_session` returns `session_id`, now a secret that authorizes tool calls, plus `public_session_id`. Everything shown to people uses the public id: `SessionSummary.id`, `/api/sessions/:id`, every WebSocket event's `session_id`, `TestRunSummary.session_id`, and `Entry.session_id` in entry files. The secret never appears in any of them.
 - **`session_call` carries the call record.** The event now has `call: BuildHistoryItem`, the same object that appears in the session log and the entry's `build_history`, so the UI does not need to re-fetch the session.
 - **Standings.** `Standings.pending` counts time trials still being computed; scores that depend on them are `null` until a `standings_changed` event announces them. `Standings.protocol.status` is `complete` or `incomplete`, with `protocol.error` saying why. When incomplete, no protocol score or gap closed is published (they are `null`).
 - **Entries.** `EntrySummary` and `EntryDetail` gain `benchmark_run` (submitted under an operator run token) and `trusted_baseline` (a baseline loaded from the configured baselines directory; only these count as baselines).
 - **Sessions.** `SessionSummary.status` can be `expired` (the server's simulator, ruleset, or protocol changed since the session began; `closed_reason` says which). New fields: `benchmark_run`, `sim_version`, `ruleset`, `protocol`.
-- **Health.** `HealthResponse.benchmark_locked`.
+- **Health.** `HealthResponse.benchmark_locked`, `operator`, `integrity_problems`; `data_dir` for the operator only.
 - **New endpoints.** `GET /api/race-ids` (paged ids), the operator benchmark lock and run tokens (`/api/operator/...`).
 - **New error code.** `unauthorized` (401).
 - **Gauntlet.** Schedule version 2: opponents rotate so that every active entry is met; a big garage gets extra races, so `GauntletJob.total` can exceed tracks times seeds.
@@ -112,7 +130,7 @@ With a `run_token`, `mode` may be omitted (it is always `benchmark`), and `model
 All JSON. Errors everywhere are `{ "error": { "code", "message", "details"? } }` with the status from the table above. Auth: the operator cookie or `Authorization: Bearer <token>`, except where marked public.
 
 ```
-GET    /api/health                  public. HealthResponse { ok, app, version, sim_version, sim_backend, ruleset, protocol, data_dir, benchmark_locked }
+GET    /api/health                  public. HealthResponse { ok, app, version, sim_version, sim_backend, ruleset, protocol, benchmark_locked, operator, integrity_problems, data_dir (operator only) }
 GET    /api/tools                   public. The tool definitions (names, descriptions, input schemas)
 POST   /api/tools/:tool             public. The agent tools (see above)
 
@@ -132,7 +150,10 @@ GET    /api/races                   RaceSummary[]  newest first; ?limit=N (defau
 GET    /api/race-ids                RaceIdPage { ids, next }  storage order, oldest first; ?limit=N (default 1000), ?after=<next>
 GET    /api/races/:id               RaceDetail { race, result }
 GET    /api/races/:id/replay        Replay (gzip-encoded when the client accepts it)
-POST   /api/races/:id/verify        VerifyResult { race_id, match, stored_hash, recomputed_hash, sim_version, stored_sim_version }
+POST   /api/races/:id/verify        VerifyResult { race_id, match, stored_hash, recomputed_hash, sim_version, stored_sim_version, differences }
+POST   /api/time-trials/verify      body: { after?, limit? (default 100, max 1000) } -> TimeTrialVerifyPage { results: TimeTrialVerifyResult[], next }
+                                    TimeTrialVerifyResult { id, entry_id, track_id, laps, seed, match, differences }
+GET    /api/integrity               IntegrityReport { ok, problems: { kind, id, message, detected_at }[] }
 GET    /api/sample-race             { race_id }  404 until a sample race exists
 
 POST   /api/gauntlet                body: { entry_id } -> 202 { job_id }
@@ -145,6 +166,7 @@ GET    /api/sessions/:id            SessionDetail { session, log, test_runs }   
 GET    /api/test-runs/:id           TestRunDetail { run, telemetry }
 GET    /api/test-runs/:id/replay    Replay
 
+POST   /api/operator/sign-in-link   SignInLink { url, expires_at }   a fresh one-time web UI sign-in link
 GET    /api/operator/benchmark      BenchmarkLockState { locked, run_tokens: RunTokenSummary[] }
 POST   /api/operator/benchmark      body: { locked: boolean } -> BenchmarkLockState
 GET    /api/operator/run-tokens     RunTokenSummary[]
@@ -153,7 +175,7 @@ POST   /api/operator/run-tokens     body: { model?, harness?, harness_version?, 
 
 `run_token` is shown once, at creation; only its hash is stored. `RunTokenSummary`: `{ id, created_at, model?, harness?, harness_version?, note?, used_at, session_id (public) }`.
 
-Static files: any other `GET` is served from `packages/web/dist` when it is built; paths without a file extension fall back to `index.html` (client-side routing). Unknown files get a JSON 404.
+Static files: any other `GET` is served from `packages/web/dist` when it is built; paths without a file extension fall back to `index.html` (client-side routing). Unknown files get a JSON 404. Static responses never set cookies; a `?k=` sign-in code on any UI path is handled as described in "Web UI sign-in".
 
 ### Shapes
 
@@ -190,7 +212,7 @@ standings_changed {}
 
 ## What the operator boundary does and does not protect
 
-It stops an agent that is only given the MCP endpoint or `/api/tools` from wandering into operator data: other entries' designs, held-out track geometry, other sessions' test runs and telemetry, the live event stream, and the garage and lock controls. It also stops other web pages in the user's browser from using the API (Origin check, SameSite cookie, Host check against DNS rebinding).
+It stops an agent that is only given the MCP endpoint or `/api/tools` (or plain HTTP access to the port) from wandering into operator data: other entries' designs, held-out track geometry, other sessions' test runs and telemetry, the live event stream, and the garage and lock controls. Fetching the UI page gives it nothing: the cookie only comes from a one-time link that the operator's own terminal prints. It also stops other web pages in the user's browser from using the API (Origin check, SameSite cookie, Host check against DNS rebinding).
 
 It does not stop a local process that deliberately reads `<data>/operator-token` or the data folder itself, which holds every entry file and the database. An agent with shell access to the machine can do that. Paddock is a local tool: for a benchmark run that must be trustworthy, run the agent where it cannot read the data directory, and use the benchmark lock and run tokens so that its session, mode, and labels are fixed by the operator.
 
@@ -200,6 +222,7 @@ One process owns a data directory at a time. The owner holds `<data>/paddock.loc
 
 - `paddock start` becomes the owner, or prints the running owner's URL and exits 0.
 - `paddock mcp` proxies tool calls to the owner's `/api/tools`. With no owner, it becomes the owner itself and runs the full server (HTTP, WebSocket, MCP, UI) on the port, or on a free port if that one is taken, logging the URL to stderr. Stdout is the MCP channel.
+- `paddock open` asks the owner for a fresh sign-in link (`--open` opens it).
 - Garage CLI commands (`entry`, `race`, `gauntlet`, `standings`, `verify`, `benchmark`, `token`) go to the owner over HTTP with the operator token. With no owner they take the lock themselves for the length of the command, with no HTTP server, and release it when done.
 - Only the owner recovers gauntlet jobs left unfinished by a previous owner (they are marked failed).
 
@@ -263,4 +286,6 @@ data/
 
 The database is the source of truth for entries. An entry is committed to SQLite first and then its file is written with an exclusive create. On open, a missing entry file is rewritten from the database; a file that no longer matches is moved aside (`<id>.json.modified-<time>`) and rewritten; a file that is not an entry in the database is never adopted (use `paddock entry import`).
 
-Every race row keeps the full normalized `RaceRequest` (designs, track source, ruleset, laps, seed, contact, grid order) next to its result, so it can be re-run after its entries are removed. `paddock verify` and `POST /api/races/:id/verify` re-simulate from it and compare `result_hash`; `paddock verify --all` pages through `/api/race-ids` until the listing is exhausted.
+Every race row keeps the full normalized `RaceRequest` (designs, track source, ruleset, laps, seed, contact, grid order) next to its result, so it can be re-run after its entries are removed. `paddock verify` and `POST /api/races/:id/verify` re-simulate from it and compare the whole result with what is stored. Each stored time trial keeps the entry content hash, the track source, the ruleset id, laps, seed, car name, and its replay hash, so `paddock verify --all` (which pages through `/api/race-ids` and `POST /api/time-trials/verify` until both are exhausted) re-runs every race and every time trial, prints one summary line for each, and exits non-zero on any mismatch.
+
+On open, each entry row's JSON is checked against its content hash. A row that fails is restored from its entry file when that file matches the hash; otherwise it is quarantined (never served, raced, or scored), its file is left alone, a line starting `INTEGRITY:` is logged, and it is listed by `GET /api/integrity`. Re-importing the entry's original exported file repairs it.

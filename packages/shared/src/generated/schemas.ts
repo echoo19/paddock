@@ -712,10 +712,27 @@ export const rulesetSchema: JsonSchemaDocument = {
         environment: {
           type: 'object',
           additionalProperties: false,
-          required: ['gravity_ms2', 'air_density_kgm3'],
+          required: [
+            'gravity_ms2',
+            'air_density_kgm3',
+            'off_track_grip_scale',
+            'off_track_drag_n_per_ms',
+          ],
           properties: {
             gravity_ms2: { type: 'number', exclusiveMinimum: 0 },
             air_density_kgm3: { type: 'number', exclusiveMinimum: 0 },
+            off_track_grip_scale: {
+              description: 'Multiplier on the friction of a tire that is outside the track edges.',
+              type: 'number',
+              exclusiveMinimum: 0,
+              maximum: 1,
+            },
+            off_track_drag_n_per_ms: {
+              description:
+                'Rolling drag of a tire outside the track edges, newtons per m/s of its contact patch speed.',
+              type: 'number',
+              minimum: 0,
+            },
           },
         },
         chassis: {
@@ -729,6 +746,7 @@ export const rulesetSchema: JsonSchemaDocument = {
             'wheel_radius_m',
             'yaw_inertia_factor',
             'max_steer_rad',
+            'load_transfer_time_s',
           ],
           properties: {
             base_mass_kg: {
@@ -750,6 +768,13 @@ export const rulesetSchema: JsonSchemaDocument = {
               description: 'Front wheel steer angle at full lock (steer input 1).',
               type: 'number',
               exclusiveMinimum: 0,
+              maximum: 1,
+            },
+            load_transfer_time_s: {
+              description:
+                'Time constant of the suspension: load transfer follows the tire forces through a first-order lag of this length.',
+              type: 'number',
+              minimum: 0,
               maximum: 1,
             },
           },
@@ -836,6 +861,7 @@ export const rulesetSchema: JsonSchemaDocument = {
             'sliding_mu_ratio',
             'peak_slip_ratio',
             'load_factor_floor',
+            'slide_onset_band',
           ],
           properties: {
             peak_slip_angle_rad: {
@@ -861,6 +887,13 @@ export const rulesetSchema: JsonSchemaDocument = {
             load_factor_floor: {
               description:
                 "Lower bound on the load-sensitivity factor that multiplies a tire's friction coefficient.",
+              type: 'number',
+              exclusiveMinimum: 0,
+              maximum: 1,
+            },
+            slide_onset_band: {
+              description:
+                "Longitudinal demand above a tire's grip, as a fraction of that grip, over which the tire goes from peak force to fully sliding.",
               type: 'number',
               exclusiveMinimum: 0,
               maximum: 1,
@@ -1343,10 +1376,16 @@ export const trackSchema: JsonSchemaDocument = {
     width_m: { description: 'Track width, edge to edge.', type: 'number', minimum: 8, maximum: 20 },
     control_points: {
       description:
-        '[x, y] in meters. At least 4 points. x is right, y is down (screen coordinates).',
+        '[x, y] in meters. 4 to 500 points, each coordinate within 20,000 m of the origin. x is right, y is down (screen coordinates). Put the first point on a straight, with its neighbors in line with it, so cars launch along the track. The simulator also rejects a lap longer than 20 km, a centerline that touches or crosses itself, and any bend tighter than half the width plus 1 m.',
       type: 'array',
       minItems: 4,
-      items: { type: 'array', minItems: 2, maxItems: 2, items: { type: 'number' } },
+      maxItems: 500,
+      items: {
+        type: 'array',
+        minItems: 2,
+        maxItems: 2,
+        items: { type: 'number', minimum: -20000, maximum: 20000 },
+      },
     },
     default_laps: { type: 'integer', minimum: 1 },
     generator: {

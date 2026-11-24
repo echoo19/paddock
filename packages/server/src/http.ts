@@ -21,6 +21,8 @@ import {
   type BenchmarkLockState,
   type HealthResponse,
   type RulesResponse,
+  type SignInLink,
+  SIGN_IN_PARAM,
   type ToolError,
   type WsEvent,
 } from '@paddock/shared';
@@ -38,7 +40,7 @@ import { createMcpServer, inProcessToolCaller } from './mcp.js';
 import { PADDOCK_VERSION, type Paddock } from './paddock.js';
 import { getSessionDetail, getTestRunDetail, getTestRunRow, listSessions } from './sessions.js';
 import { callTool } from './tools.js';
-import { errorMessage, isRecord } from './util.js';
+import { MAX_JSON_DEPTH, errorMessage, isRecord, jsonDepth } from './util.js';
 
 export interface StartServerOptions {
   paddock: Paddock;
@@ -58,6 +60,8 @@ export interface RunningServer {
   port: number;
   host: string;
   server: Server;
+  /** A fresh one-time link that signs a browser in to the web UI. */
+  signInLink(): SignInLink;
   close(): Promise<void>;
 }
 
@@ -126,33 +130,47 @@ function readBody(req: IncomingMessage): Promise<unknown> {
   return new Promise((resolveBody, reject) => {
     const chunks: Buffer[] = [];
     let size = 0;
+    let over = false;
     req.on('data', (chunk: Buffer) => {
+      if (over) return; // keep draining so the 413 reaches the client
       size += chunk.length;
       if (size > MAX_BODY_BYTES) {
+        over = true;
+        chunks.length = 0;
         reject(
           new HttpError(413, {
             code: 'invalid_arguments',
             message: `Request body is over ${MAX_BODY_BYTES} bytes.`,
           }),
         );
-        req.destroy();
         return;
       }
       chunks.push(chunk);
     });
     req.on('end', () => {
+      if (over) return;
       const text = Buffer.concat(chunks).toString('utf8');
       if (text.trim() === '') return resolveBody(undefined);
+      let value: unknown;
       try {
-        resolveBody(JSON.parse(text));
+        value = JSON.parse(text);
       } catch {
-        reject(
+        return reject(
           new HttpError(400, {
             code: 'invalid_arguments',
             message: 'The request body is not valid JSON.',
           }),
         );
       }
+      if (jsonDepth(value, MAX_JSON_DEPTH) > MAX_JSON_DEPTH) {
+        return reject(
+          new HttpError(400, {
+            code: 'invalid_arguments',
+            message: `The request body is nested more than ${MAX_JSON_DEPTH} levels deep.`,
+          }),
+        );
+      }
+      resolveBody(value);
     });
     req.on('error', reject);
   });
@@ -200,7 +218,8 @@ function operatorCookie(token: string): string {
   return `${OPERATOR_COOKIE}=${token}; HttpOnly; SameSite=Strict; Path=/`;
 }
 
-function serveStatic(webDir: string, url: URL, res: ServerResponse, token: string): boolean {
+/** Static files are public: the UI and its assets carry no data. */
+function serveStatic(webDir: string, url: URL, res: ServerResponse): boolean {
   const root = resolve(webDir);
   let pathname: string;
   try {
@@ -223,11 +242,7 @@ function serveStatic(webDir: string, url: URL, res: ServerResponse, token: strin
     'content-type': MIME[extname(file)] ?? 'application/octet-stream',
     'content-length': statSync(file).size,
   };
-  // The UI document carries the operator cookie; its scripts then call the API same-origin.
-  if (extname(file) === '.html') {
-    headers['set-cookie'] = operatorCookie(token);
-    headers['cache-control'] = 'no-store';
-  }
+  if (extname(file) === '.html') headers['cache-control'] = 'no-store';
   res.writeHead(200, headers);
   createReadStream(file).pipe(res);
   return true;
@@ -275,7 +290,7 @@ function parseTarget(target: string | undefined): URL | undefined {
   }
 }
 
-function buildRoutes(p: Paddock): Route[] {
+function buildRoutes(p: Paddock, signInLink: () => SignInLink): Route[] {
   const routes: Route[] = [];
   const add = (method: string, path: string, handler: RouteHandler, operator = true): void => {
     routes.push({ method, ...compile(path), operator, handler });
@@ -285,7 +300,8 @@ function buildRoutes(p: Paddock): Route[] {
   add(
     'GET',
     '/api/health',
-    ({ res }) => {
+    ({ req, res }) => {
+      const operator = hasOperatorToken(req, p.operatorToken);
       const body: HealthResponse = {
         ok: true,
         app: 'paddock',
@@ -294,9 +310,11 @@ function buildRoutes(p: Paddock): Route[] {
         sim_backend: p.simBackend,
         ruleset: p.ruleset.id,
         protocol: PADDOCK_STANDARD_V1.id,
-        data_dir: p.dataDir,
         benchmark_locked: p.benchmarkLocked(),
+        operator,
+        integrity_problems: p.integrityReport().problems.length,
       };
+      if (operator) body.data_dir = p.dataDir;
       sendJson(res, 200, body);
     },
     false,
@@ -461,6 +479,17 @@ function buildRoutes(p: Paddock): Route[] {
     sendJsonGzFile(ctx.req, ctx.res, path);
   });
 
+  add('POST', '/api/time-trials/verify', async (ctx) => {
+    const body = await ctx.body();
+    const after = isRecord(body) && typeof body.after === 'string' ? body.after : null;
+    const limit = isRecord(body) && typeof body.limit === 'number' ? body.limit : 100;
+    sendJson(ctx.res, 200, await p.verifyTimeTrials(after, limit));
+  });
+
+  add('GET', '/api/integrity', ({ res }) => sendJson(res, 200, p.integrityReport()));
+
+  add('POST', '/api/operator/sign-in-link', ({ res }) => sendJson(res, 200, signInLink()));
+
   const lockState = (): BenchmarkLockState => ({
     locked: p.benchmarkLocked(),
     run_tokens: p.listRunTokens(),
@@ -536,7 +565,15 @@ export async function startServer(options: StartServerOptions): Promise<RunningS
     options.webDistDir && existsSync(join(options.webDistDir, 'index.html'))
       ? options.webDistDir
       : null;
-  const routes = buildRoutes(p);
+  let baseUrl = '';
+  const signInLink = (): SignInLink => {
+    const { code, expiresAt } = p.createSignInCode();
+    return {
+      url: `${baseUrl}/?${SIGN_IN_PARAM}=${encodeURIComponent(code)}`,
+      expires_at: expiresAt.toISOString(),
+    };
+  };
+  const routes = buildRoutes(p, signInLink);
   const extraOrigins = new Set<string>();
   for (const o of options.allowOrigins ?? []) {
     try {
@@ -571,6 +608,24 @@ export async function startServer(options: StartServerOptions): Promise<RunningS
       return;
     }
     try {
+      const code = url.searchParams.get(SIGN_IN_PARAM);
+      if (
+        code !== null &&
+        req.method === 'GET' &&
+        !url.pathname.startsWith('/api/') &&
+        url.pathname !== '/mcp'
+      ) {
+        // One-time sign-in: a valid code sets the operator cookie. Either way the
+        // code is stripped from the address bar.
+        url.searchParams.delete(SIGN_IN_PARAM);
+        const location = `${url.pathname}${url.search}`;
+        const headers: Record<string, string> = { location, 'cache-control': 'no-store' };
+        if (p.consumeSignInCode(code)) headers['set-cookie'] = operatorCookie(p.operatorToken);
+        else p.log('A sign-in link was used that is unknown, already used, or expired.');
+        res.writeHead(303, headers);
+        res.end();
+        return;
+      }
       if (url.pathname === '/mcp' || url.pathname === '/mcp/') {
         await handleMcp(p, req, res);
         return;
@@ -625,7 +680,7 @@ export async function startServer(options: StartServerOptions): Promise<RunningS
       if (
         (req.method === 'GET' || req.method === 'HEAD') &&
         webDir &&
-        serveStatic(webDir, url, res, p.operatorToken)
+        serveStatic(webDir, url, res)
       ) {
         return;
       }
@@ -643,8 +698,14 @@ export async function startServer(options: StartServerOptions): Promise<RunningS
         res.destroy();
         return;
       }
-      if (err instanceof HttpError) sendError(res, err.error, err.status);
-      else {
+      if (err instanceof HttpError) {
+        if (err.status === 413) {
+          // Answer first, then drop the connection rather than read the rest.
+          res.setHeader('connection', 'close');
+          res.on('finish', () => setTimeout(() => req.socket.destroy(), 1000).unref());
+        }
+        sendError(res, err.error, err.status);
+      } else {
         const error = toToolError(err);
         if (error.code === 'internal') p.log(`${req.method} ${url.pathname}: ${error.message}`);
         sendError(res, error);
@@ -718,8 +779,10 @@ export async function startServer(options: StartServerOptions): Promise<RunningS
   if (options.warm !== false) p.queueMissingTimeTrials();
 
   let closing: Promise<void> | undefined;
+  baseUrl = `http://${urlHost}:${port}`;
   return {
-    url: `http://${urlHost}:${port}`,
+    url: baseUrl,
+    signInLink,
     port,
     host,
     server,

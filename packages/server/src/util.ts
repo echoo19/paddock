@@ -77,3 +77,22 @@ export function readJsonGz<T>(path: string): T | undefined {
 export function errorMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
+
+export { unsafeCharacter } from '@paddock/shared';
+
+/** Nesting depth of a JSON value, computed without recursion. Stops counting past `limit`. */
+export function jsonDepth(value: unknown, limit: number): number {
+  let max = 0;
+  const stack: [unknown, number][] = [[value, 1]];
+  while (stack.length > 0) {
+    const [v, d] = stack.pop() as [unknown, number];
+    if (v === null || typeof v !== 'object') continue;
+    if (d > max) max = d;
+    if (max > limit) return max;
+    for (const child of Array.isArray(v) ? v : Object.values(v)) stack.push([child, d + 1]);
+  }
+  return max;
+}
+
+/** Deepest JSON nesting any request or tool argument may have. Real designs are 3 deep. */
+export const MAX_JSON_DEPTH = 32;

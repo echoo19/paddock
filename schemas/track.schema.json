@@ -17,10 +17,11 @@
     "description": { "type": "string" },
     "width_m": { "description": "Track width, edge to edge.", "type": "number", "minimum": 8, "maximum": 20 },
     "control_points": {
-      "description": "[x, y] in meters. At least 4 points. x is right, y is down (screen coordinates).",
+      "description": "[x, y] in meters. 4 to 500 points, each coordinate within 20,000 m of the origin. x is right, y is down (screen coordinates). Put the first point on a straight, with its neighbors in line with it, so cars launch along the track. The simulator also rejects a lap longer than 20 km, a centerline that touches or crosses itself, and any bend tighter than half the width plus 1 m.",
       "type": "array",
       "minItems": 4,
-      "items": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "number" } }
+      "maxItems": 500,
+      "items": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "number", "minimum": -20000, "maximum": 20000 } }
     },
     "default_laps": { "type": "integer", "minimum": 1 },
     "generator": {

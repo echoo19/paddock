@@ -78,7 +78,7 @@ fn replay_matches_schema_and_documented_hash() {
     let json = serde_json::to_value(replay).unwrap();
     SchemaSet::load().validate("replay", &json).unwrap();
 
-    assert_eq!(replay.sim_version, "0.2.0");
+    assert_eq!(replay.sim_version, "0.3.0");
     assert_eq!(replay.laps, 1);
     assert_eq!(replay.seed, 7);
     assert_eq!(replay.dt_s, 0.05);
@@ -206,7 +206,31 @@ fn driving_off_the_track_is_flagged_and_reported() {
             .chunks(12)
             .any(|f| f[11] & replay_flags::OFF_TRACK != 0)
     );
-    assert!(out.distance_m > 300.0);
+    assert!(out.distance_m > 150.0);
+
+    // The off-track surface costs speed: the same 15 s on the open plane (all wheels on the
+    // track surface) ends faster.
+    let request = request(json!({}));
+    let spec = sim_core::CarSpec::new(&request.design, &request.ruleset).unwrap();
+    let mut car = CarState::new(&spec, 0.0, 0.0, 0.0, 0.0);
+    for _ in 0..(15 * 240) {
+        car.step(
+            &spec,
+            sim_core::Controls {
+                throttle: 1.0,
+                brake: 0.0,
+                steer: 0.0,
+            },
+        );
+    }
+    assert!(
+        out.final_state.speed_ms < car.speed_ms() - 5.0,
+        "off track {} m/s, on the plane {} m/s",
+        out.final_state.speed_ms,
+        car.speed_ms()
+    );
+    let flags = replay.frames[0].chunks(12).map(|f| f[11]);
+    assert!(flags.clone().any(|f| f & replay_flags::OFF_TRACK != 0));
 }
 
 #[test]

@@ -47,8 +47,8 @@ const COMPOUNDS: &[&str] = &["soft", "medium", "hard"];
 const WIDTHS: &[&str] = &["narrow", "standard", "wide"];
 const BODY_STYLES: &[&str] = &["open_wheel", "prototype", "wedge", "roadster"];
 
-/// Costs and masses are compared with this tolerance, so a design exactly at the cap or the
-/// minimum mass is not rejected by floating-point rounding in the sum.
+/// Costs and masses are compared unrounded with this tolerance, which only absorbs
+/// floating-point noise in the sums (a design exactly at the cap or minimum mass passes).
 const COMPARE_EPS: f64 = 1e-9;
 
 /// Checks a design against a ruleset. Any JSON value is accepted as the design; problems with
@@ -64,10 +64,11 @@ pub(crate) fn validate_checked(design: &Value, ruleset: &Ruleset) -> ValidationR
     let parsed = check_structure(design, ruleset, &mut c);
     let structural_ok = c.errors.is_empty();
 
-    let breakdown = cost_lines(&parsed, ruleset);
-    let total = round_to(breakdown.iter().map(|l| l.points).sum::<f64>(), 6);
+    let (breakdown, exact_total) = cost_lines(&parsed, ruleset);
+    let total = round_to(exact_total, 6);
     let cap = ruleset.budget_cap;
-    if total > cap + COMPARE_EPS {
+    // Compare the unrounded sum; the tolerance only absorbs floating-point noise.
+    if exact_total > cap + COMPARE_EPS {
         let mut largest: Vec<&CostLine> = breakdown.iter().collect();
         largest.sort_by(|a, b| b.points.total_cmp(&a.points));
         let named: Vec<String> = largest
@@ -79,8 +80,9 @@ pub(crate) fn validate_checked(design: &Value, ruleset: &Ruleset) -> ValidationR
             "",
             ValidationErrorCode::OverBudget,
             format!(
-                "Design costs {total} points, {} over the {cap} point cap. Largest lines: {}.",
-                round_to(total - cap, 6),
+                "Design costs {} points, {} over the {cap} point cap. Largest lines: {}.",
+                round_to(exact_total, 9),
+                round_to(exact_total - cap, 9),
                 named.join(", ")
             ),
         );
@@ -241,18 +243,15 @@ impl Checker {
     ) -> Option<f64> {
         let field = format!("{base}/{key}");
         let value = self.present(obj, key, &field)?;
-        let integral = match value {
-            Value::Number(n) if n.is_i64() || n.is_u64() => n.as_f64(),
-            _ => None,
-        };
+        // JSON Schema integers: 3 and 3.0 are the same value; 2.5 is not an integer.
+        let integral = value
+            .as_f64()
+            .filter(|v| value.is_number() && v.is_finite() && v.fract() == 0.0);
         let Some(v) = integral else {
             self.add(
                 &field,
                 ValidationErrorCode::WrongType,
-                format!(
-                    "{key} must be a whole number written without a decimal point, got {}.",
-                    describe(value)
-                ),
+                format!("{key} must be a whole number, got {}.", describe(value)),
             );
             return None;
         };
@@ -647,11 +646,14 @@ fn width_name(w: TireWidth) -> &'static str {
     }
 }
 
-fn cost_lines(p: &Parsed, ruleset: &Ruleset) -> Vec<CostLine> {
+/// The cost lines (points rounded to 1e-6 for reporting) and the unrounded total.
+fn cost_lines(p: &Parsed, ruleset: &Ruleset) -> (Vec<CostLine>, f64) {
     let k = &ruleset.costs;
     let mut lines = Vec::new();
+    let mut exact = 0.0;
     let mut add = |item: &str, choice: String, points: Option<f64>| {
         if let Some(points) = points {
+            exact += points;
             lines.push(CostLine {
                 item: item.to_owned(),
                 choice,
@@ -704,7 +706,7 @@ fn cost_lines(p: &Parsed, ruleset: &Ruleset) -> Vec<CostLine> {
     if let Some(rw) = p.rear_wing {
         add("rear_wing", rw.to_string(), Some(rw * k.rear_wing_per_pct));
     }
-    lines
+    (lines, exact)
 }
 
 fn mass_of(p: &Parsed, ruleset: &Ruleset) -> Option<f64> {
@@ -894,6 +896,34 @@ pub fn check_ruleset(ruleset: &Ruleset) -> Result<(), SimError> {
     num(
         "components.chassis.max_steer_rad",
         ch.max_steer_rad,
+        0.0,
+        false,
+        1.0,
+    );
+    num(
+        "components.chassis.load_transfer_time_s",
+        ch.load_transfer_time_s,
+        0.0,
+        true,
+        1.0,
+    );
+    num(
+        "components.environment.off_track_grip_scale",
+        c.environment.off_track_grip_scale,
+        0.0,
+        false,
+        1.0,
+    );
+    num(
+        "components.environment.off_track_drag_n_per_ms",
+        c.environment.off_track_drag_n_per_ms,
+        0.0,
+        true,
+        1e5,
+    );
+    num(
+        "components.tire_model.slide_onset_band",
+        c.tire_model.slide_onset_band,
         0.0,
         false,
         1.0,

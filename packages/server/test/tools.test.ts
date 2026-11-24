@@ -656,3 +656,79 @@ describe('data directory ownership', () => {
     expect(p.lock.port).toBeNull();
   });
 });
+
+// Exploit findings 5, 6, and 8: argument checks at the tool boundary.
+describe('tool boundary checks', () => {
+  it('rejects control and direction characters in labels, names, and notes, naming the field', async () => {
+    for (const [field, value] of [
+      ['model', 'm\u001b[2J'],
+      ['harness', 'h\u0007'],
+      ['harness_version', '1‮0'],
+      ['model', 'm\u0085'],
+      ['harness', 'line\nbreak'],
+    ] as const) {
+      const err = await refused(p, 'begin_session', {
+        model: 'm',
+        harness: 'h',
+        mode: 'free_play',
+        [field]: value,
+      });
+      expect(err.code).toBe('invalid_arguments');
+      expect(err.message).toContain(field);
+    }
+    const sid = await begin('free_play');
+    const badName = await refused(p, 'submit_entry', {
+      session_id: sid,
+      design: referenceDesign,
+      name: 'Evil\u001b[31m\nFAKE ROW',
+      notes: 'n',
+    });
+    expect(badName).toMatchObject({
+      code: 'invalid_arguments',
+      message: expect.stringContaining('name'),
+    });
+    const badNotes = await refused(p, 'submit_entry', {
+      session_id: sid,
+      design: referenceDesign,
+      name: 'Fine',
+      notes: 'ok\u001b[2J',
+    });
+    expect(badNotes.message).toContain('notes');
+    // Newlines and tabs are fine in notes.
+    const { entry } = await ok(p, 'submit_entry', {
+      session_id: sid,
+      design: referenceDesign,
+      name: 'Fine',
+      notes: 'Line one.\n\tLine two.',
+    });
+    expect(entry.notes).toBe('Line one.\n\tLine two.');
+    expect(() => p.importEntry({ ...entry, id: 'ctrl-import', name: 'X\u001b' })).toThrow(/name/);
+    expect(() => p.createRunToken({ model: 'a\u0007' })).toThrow(/model/);
+  });
+
+  it('answers deeply nested arguments with invalid_arguments, not an internal error', async () => {
+    const sid = await begin('free_play');
+    let deep: unknown = [];
+    for (let i = 0; i < 100000; i++) deep = [deep];
+    for (const [tool, args] of [
+      ['validate_design', { session_id: sid, design: deep }],
+      ['run_test', { session_id: sid, design: deep, track_id: 'alpha-ring' }],
+      ['get_track', { session_id: sid, track_id: deep }],
+    ] as const) {
+      expect((await refused(p, tool, args)).code).toBe('invalid_arguments');
+    }
+    expect((await ok(p, 'get_rules', { session_id: sid })).benchmark.test_runs_used).toBe(0);
+  });
+
+  it('does not use up a run token when begin_session fails', async () => {
+    p.setBenchmarkLock(true);
+    const { run_token } = p.createRunToken();
+    expect((await refused(p, 'begin_session', { run_token })).code).toBe('invalid_arguments');
+    expect(p.listRunTokens()[0]?.used_at).toBeNull();
+    const begun = await ok(p, 'begin_session', { run_token, model: 'm', harness: 'h' });
+    expect(p.listRunTokens()[0]?.session_id).toBe(begun.public_session_id);
+    expect((await refused(p, 'begin_session', { run_token, model: 'm', harness: 'h' })).code).toBe(
+      'forbidden',
+    );
+  });
+});

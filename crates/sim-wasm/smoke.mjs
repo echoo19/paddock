@@ -23,7 +23,7 @@ for (const name of EXPORTS) {
   assert.equal(typeof sim[name], 'function', `missing export ${name}`);
 }
 
-assert.equal(sim.sim_version(), '0.2.0');
+assert.equal(sim.sim_version(), '0.3.0');
 
 function valueOf(envelopeJson) {
   const envelope = JSON.parse(envelopeJson);
@@ -113,7 +113,7 @@ assert.equal(first, second);
 const scripted = valueOf(first);
 // Pinned in crates/sim-wasm/tests/envelope.rs as well: the native build must produce the same
 // hash. A deliberate physics change updates both and bumps SIM_VERSION.
-assert.equal(scripted.replay_hash, '08a9bf2d70b6c3a92d3f558f74b5fcfc1cef7cd429fd7d09c8685b1e881ed339');
+assert.equal(scripted.replay_hash, '6dccc5f674977d413d03dbaf1e04aa3eb3bebe8ef30b7e999c09ccc84c2c514c');
 assert.equal(scripted.replay.hash, scripted.replay_hash);
 assert.equal(scripted.replay.frame_count, 401);
 assert.equal(scripted.final_state.t_s, 20);

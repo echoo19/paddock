@@ -89,7 +89,9 @@
   "components": {
     "environment": {
       "gravity_ms2": 9.81,
-      "air_density_kgm3": 1.225
+      "air_density_kgm3": 1.225,
+      "off_track_grip_scale": 0.6,
+      "off_track_drag_n_per_ms": 30
     },
     "chassis": {
       "base_mass_kg": 300,
@@ -98,7 +100,8 @@
       "cg_height_m": 0.3,
       "wheel_radius_m": 0.33,
       "yaw_inertia_factor": 1.5,
-      "max_steer_rad": 0.4
+      "max_steer_rad": 0.4,
+      "load_transfer_time_s": 0.05
     },
     "engines": [
       {
@@ -330,7 +333,8 @@
       "peak_slip_angle_rad": 0.1,
       "sliding_mu_ratio": 0.85,
       "peak_slip_ratio": 0.1,
-      "load_factor_floor": 0.5
+      "load_factor_floor": 0.5,
+      "slide_onset_band": 0.1
     },
     "brakes": [
       {

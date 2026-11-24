@@ -3,7 +3,8 @@
 
 use serde::Serialize;
 
-use crate::math::{atan2, round_i32, wrap_angle};
+use crate::car::CarSpec;
+use crate::math::{atan2, cos, hypot, round_i32, sin, wrap_angle};
 use crate::track::TrackModel;
 use crate::vehicle::{CarState, Controls, StepOutput};
 use crate::{
@@ -58,14 +59,37 @@ pub fn replay_hash<R: Serialize>(
     Ok(sha256_hex(&bytes))
 }
 
-/// Tracks one car along the track: unwrapped progress, line and sector crossings (with
-/// times interpolated inside the step), sticky flags between frames, and its frames.
+/// How far beyond the track edge (m) the CG may be while timing progress still advances.
+pub const TIMING_TOLERANCE_M: f64 = 2.0;
+/// Gaps between timing progress and the car's projected position below this (m) close at
+/// once; they come from projection noise, not from skipped track.
+pub const TIMING_SNAP_M: f64 = 0.5;
+/// Lower bound on `1 - kappa * offset` in the progress-per-path limit, so the inside of a
+/// hairpin can earn at most four times the path driven.
+const TIMING_RATIO_FLOOR: f64 = 0.25;
+
+/// Tracks one car along the track: timing progress (which only credits track the car
+/// drove, PHYSICS.md section 10), line and sector crossings with times interpolated inside the
+/// step, sticky flags between frames, and its frames.
 #[derive(Debug, Clone)]
 pub struct CarRecorder {
     car_index: u32,
-    /// Unwrapped progress, meters: laps times length plus distance into the lap.
+    /// Timing progress, meters: laps times length plus distance into the lap. Never
+    /// decreases. Lap and sector events and the replay `lap` and `s_cm` channels come from it.
     progress_m: f64,
+    /// The car's own unwrapped centerline position while it is within the timing tolerance.
+    position_m: f64,
+    /// Last projection, used as the search hint.
     s_m: f64,
+    /// CG position after the previous step (`None` before the first: the start line).
+    last_xy: Option<(f64, f64)>,
+    /// Path length driven outside the timing tolerance, not yet used to catch up, m.
+    bank_m: f64,
+    /// Whether the CG was within the timing tolerance after the previous step.
+    in_bounds: bool,
+    /// Start time of the off-track excursion whose path is in the bank. Crossings credited
+    /// from the bank are timed across that excursion, not at the moment of rejoining.
+    bank_since_t: Option<f64>,
     /// Index of the next sector boundary to reach (boundary k is at
     /// `(k / 3) * length + sector_starts[k % 3]`).
     next_boundary: u64,
@@ -86,7 +110,12 @@ impl CarRecorder {
         CarRecorder {
             car_index,
             progress_m: 0.0,
+            position_m: 0.0,
             s_m: 0.0,
+            last_xy: None,
+            bank_m: 0.0,
+            in_bounds: true,
+            bank_since_t: None,
             next_boundary: 1,
             sector_start_t: 0.0,
             lap_start_t: 0.0,
@@ -99,8 +128,15 @@ impl CarRecorder {
         }
     }
 
+    /// Timing progress, meters (laps times length plus distance into the lap).
     pub fn progress_m(&self) -> f64 {
         self.progress_m
+    }
+
+    /// How far the car's position on the centerline is ahead of its timing progress: track
+    /// it skipped and has not been credited for, m. 0 when timing has caught up.
+    pub fn uncredited_m(&self) -> f64 {
+        (self.position_m - self.progress_m).max(0.0)
     }
 
     pub fn laps_completed(&self) -> u32 {
@@ -111,7 +147,20 @@ impl CarRecorder {
         self.best_lap_s
     }
 
-    /// Updates progress after a step that ran from `t0` to `t1`, emitting sector, lap,
+    /// Which wheels of `car` are on the track surface, judged from the CG's projection (near
+    /// the last one) and each wheel's offset across the track's local normal.
+    pub fn wheels_on_track(&self, track: &TrackModel, spec: &CarSpec, car: &CarState) -> [bool; 4] {
+        let proj = track.project_near(car.x, car.y, self.s_m);
+        let center = track.point_at(proj.s_m);
+        let (nx, ny) = (-sin(center.heading), cos(center.heading));
+        let half = track.width_m() / 2.0;
+        car.wheel_world_positions(spec).map(|(wx, wy)| {
+            let offset = proj.offset_m + (wx - car.x) * nx + (wy - car.y) * ny;
+            offset.abs() <= half
+        })
+    }
+
+    /// Updates timing after a step that ran from `t0` to `t1`, emitting sector, lap,
     /// fastest-lap, off-track, and spin events in time order, and gathering sticky flags.
     pub fn after_step(
         &mut self,
@@ -123,17 +172,70 @@ impl CarRecorder {
         events: &mut Vec<ReplayEvent>,
     ) {
         let length = track.length_m();
+        let wrap = |d: f64| {
+            if d > length / 2.0 {
+                d - length
+            } else if d <= -length / 2.0 {
+                d + length
+            } else {
+                d
+            }
+        };
         let proj = track.project_near(car.x, car.y, self.s_m);
-        let mut delta = proj.s_m - self.s_m;
-        if delta > length / 2.0 {
-            delta -= length;
-        } else if delta <= -length / 2.0 {
-            delta += length;
-        }
+        let (x0, y0) = self.last_xy.unwrap_or_else(|| {
+            let start = track.start();
+            (start.x, start.y)
+        });
+        let path = hypot(car.x - x0, car.y - y0);
+        self.last_xy = Some((car.x, car.y));
+
+        let limit = track.width_m() / 2.0 + TIMING_TOLERANCE_M;
+        let in_bounds = proj.distance_m <= limit;
         let p0 = self.progress_m;
-        let p1 = p0 + delta;
-        self.progress_m = p1;
+        let mut credit_from_t = t0;
+        if in_bounds {
+            if self.in_bounds {
+                self.position_m += wrap(proj.s_m - self.s_m);
+            } else {
+                // Rejoining: place the car relative to its timing progress.
+                self.position_m = p0 + wrap(proj.s_m - track.wrap_s(p0));
+            }
+            // Centerline progress per meter driven at this offset (PHYSICS.md section 10).
+            let kappa = track.point_at(proj.s_m).curvature;
+            let offset = proj.offset_m.clamp(-limit, limit);
+            let ratio = 1.0 / (1.0 - kappa * offset).max(TIMING_RATIO_FLOOR);
+            let earned = path * ratio;
+            let gap = self.position_m - p0;
+            if gap > 0.0 {
+                let advance = if gap <= earned + self.bank_m + TIMING_SNAP_M {
+                    gap
+                } else {
+                    earned + self.bank_m
+                };
+                if advance > earned
+                    && let Some(since) = self.bank_since_t
+                {
+                    // Part of this advance is distance driven off track: spread its crossings
+                    // over the whole excursion.
+                    credit_from_t = since;
+                }
+                self.bank_m = (self.bank_m - (advance - earned).max(0.0)).max(0.0);
+                self.progress_m = p0 + advance;
+            }
+            if self.position_m <= self.progress_m || self.bank_m <= 0.0 {
+                self.bank_m = 0.0;
+                self.bank_since_t = None;
+            }
+        } else {
+            // Off track beyond the tolerance: timing is frozen; the path driven is banked.
+            if self.bank_since_t.is_none() {
+                self.bank_since_t = Some(t0);
+            }
+            self.bank_m += path;
+        }
+        self.in_bounds = in_bounds;
         self.s_m = proj.s_m;
+        let p1 = self.progress_m;
 
         // Line and sector crossings, first time each boundary is reached.
         let sectors = track.sector_starts_m();
@@ -145,7 +247,7 @@ impl CarRecorder {
                 break;
             }
             let frac = ((boundary - p0) / (p1 - p0)).clamp(0.0, 1.0);
-            let tc = t0 + (t1 - t0) * frac;
+            let tc = credit_from_t + (t1 - credit_from_t) * frac;
             let lap_in_progress = u32::try_from((k - 1) / 3 + 1).unwrap_or(u32::MAX);
             let sector = u8::try_from((k - 1) % 3 + 1).unwrap_or(3);
             events.push(self.event(tc, ReplayEventType::Sector, |e| {

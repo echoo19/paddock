@@ -94,6 +94,44 @@ impl Segment {
         hypot(dx, dy)
     }
 
+    /// Largest `|curvature|` on the segment and the arc length where it occurs. Evaluated at
+    /// every arc-length table node (both ends included, at most 0.5 m apart), then refined by
+    /// ternary search around the largest node.
+    pub(crate) fn max_curvature(&self) -> (f64, f64) {
+        let steps = self.table.len().saturating_sub(1).max(1);
+        let kappa = |t: f64| self.sample(t).curvature.abs();
+        let mut best = (0usize, kappa(0.0));
+        for k in 1..=steps {
+            let value = kappa(k as f64 / steps as f64);
+            if value > best.1 {
+                best = (k, value);
+            }
+        }
+        let (k, mut peak) = best;
+        let mut lo = k.saturating_sub(1) as f64 / steps as f64;
+        let mut hi = (k + 1).min(steps) as f64 / steps as f64;
+        let mut at = k as f64 / steps as f64;
+        for _ in 0..60 {
+            let m1 = lo + (hi - lo) / 3.0;
+            let m2 = hi - (hi - lo) / 3.0;
+            let (k1, k2) = (kappa(m1), kappa(m2));
+            if k1 < k2 {
+                lo = m1;
+            } else {
+                hi = m2;
+            }
+            for (t, value) in [(m1, k1), (m2, k2)] {
+                if value > peak {
+                    peak = value;
+                    at = t;
+                }
+            }
+        }
+        let index = (at * steps as f64).floor() as usize;
+        let arc = self.table.get(index.min(steps)).copied().unwrap_or(0.0);
+        (peak, arc)
+    }
+
     pub(crate) fn length(&self) -> f64 {
         self.table.last().copied().unwrap_or(0.0)
     }
@@ -168,7 +206,10 @@ pub(crate) fn build_segments(points: &[Point]) -> Vec<Segment> {
 /// `n` samples spaced `length / n` apart along the closed spline, starting at the first point.
 pub(crate) fn resample(segments: &[Segment], n: usize, total: f64) -> Vec<SplineSample> {
     let ds = total / n as f64;
-    let mut out = Vec::with_capacity(n);
+    let mut out = Vec::new();
+    if out.try_reserve_exact(n).is_err() {
+        return out;
+    }
     let mut index = 0usize;
     let mut start = 0.0;
     for i in 0..n {

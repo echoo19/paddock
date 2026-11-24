@@ -101,6 +101,54 @@ fn non_null<'de, D: Deserializer<'de>, T: Deserialize<'de>>(
     T::deserialize(deserializer).map(Some)
 }
 
+/// `deserialize_with` for schema `integer` fields: accepts a JSON integer, or a number with no
+/// fractional part such as `3.0` (the same value in JSON Schema), if it fits the target type.
+/// Fractions and out-of-range values are rejected.
+fn integral<'de, D: Deserializer<'de>, T: TryFrom<u64>>(deserializer: D) -> Result<T, D::Error> {
+    struct IntegralVisitor;
+
+    impl serde::de::Visitor<'_> for IntegralVisitor {
+        type Value = u64;
+
+        fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            f.write_str("a non-negative integer")
+        }
+
+        fn visit_u64<E: serde::de::Error>(self, v: u64) -> Result<u64, E> {
+            Ok(v)
+        }
+
+        fn visit_i64<E: serde::de::Error>(self, v: i64) -> Result<u64, E> {
+            u64::try_from(v).map_err(|_| E::invalid_value(serde::de::Unexpected::Signed(v), &self))
+        }
+
+        fn visit_f64<E: serde::de::Error>(self, v: f64) -> Result<u64, E> {
+            // 2^64 is exactly representable; anything below it with no fraction converts exactly.
+            if v.is_finite() && v.fract() == 0.0 && (0.0..18_446_744_073_709_551_616.0).contains(&v)
+            {
+                Ok(v as u64)
+            } else {
+                Err(E::invalid_value(serde::de::Unexpected::Float(v), &self))
+            }
+        }
+    }
+
+    let value = deserializer.deserialize_any(IntegralVisitor)?;
+    T::try_from(value).map_err(|_| {
+        serde::de::Error::invalid_value(
+            serde::de::Unexpected::Unsigned(value),
+            &"an integer in range for this field",
+        )
+    })
+}
+
+/// [`integral`] for an optional field (absent means `None`; `null` is rejected).
+fn integral_opt<'de, D: Deserializer<'de>, T: TryFrom<u64>>(
+    deserializer: D,
+) -> Result<Option<T>, D::Error> {
+    integral(deserializer).map(Some)
+}
+
 mod design;
 mod entry;
 mod envelope;

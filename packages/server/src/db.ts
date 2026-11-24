@@ -39,7 +39,7 @@ function loadSqlite(): typeof DatabaseSyncType {
   return DatabaseSyncCtor;
 }
 
-const SCHEMA_VERSION = 2;
+const SCHEMA_VERSION = 3;
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS meta (
@@ -168,11 +168,18 @@ CREATE TABLE IF NOT EXISTS ratings (
   sim_version TEXT NOT NULL,
   computed_at TEXT NOT NULL
 );
+-- One single-car run. Keeps everything needed to re-run it (entry content hash,
+-- track source, ruleset id, laps, seed, car name) and its replay hash, so
+-- verify can re-simulate it and compare.
 CREATE TABLE IF NOT EXISTS time_trials (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
   entry_id TEXT NOT NULL,
   content_hash TEXT NOT NULL,
   track_id TEXT NOT NULL,
   track_hash TEXT NOT NULL,
+  track_json TEXT NOT NULL,
+  ruleset TEXT NOT NULL,
+  car_name TEXT NOT NULL,
   laps INTEGER NOT NULL,
   seed INTEGER NOT NULL,
   sim_version TEXT NOT NULL,
@@ -180,7 +187,8 @@ CREATE TABLE IF NOT EXISTS time_trials (
   total_time_s REAL NOT NULL,
   best_lap_s REAL,
   corners_json TEXT NOT NULL,
-  PRIMARY KEY (entry_id, content_hash, track_id, track_hash, laps, seed, sim_version)
+  replay_hash TEXT NOT NULL,
+  UNIQUE (entry_id, content_hash, track_id, track_hash, laps, seed, sim_version)
 );
 CREATE TABLE IF NOT EXISTS gauntlet_jobs (
   id TEXT PRIMARY KEY,
