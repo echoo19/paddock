@@ -475,7 +475,7 @@ export const historyItems: Check<SessionDetail['log']> = (v, p) => {
   if (!Array.isArray(v)) fail(p, 'should be a list');
   const probe = {
     format: 'paddock-entry-1',
-    id: 'x',
+    id: 'history-probe',
     name: 'x',
     kind: 'agent',
     agent: { model: 'x', harness: 'x', verified: false },
@@ -496,8 +496,8 @@ export const historyItems: Check<SessionDetail['log']> = (v, p) => {
     notes: '',
     ruleset: 'formula-a-v1',
     sim_version: 'x',
-    created_at: 'x',
-    submitted_at: 'x',
+    created_at: '2000-01-01T00:00:00Z',
+    submitted_at: '2000-01-01T00:00:00Z',
     build_history: v,
   };
   return schema('entry')(probe, p).build_history;

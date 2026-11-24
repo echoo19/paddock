@@ -472,3 +472,59 @@ describe('design helpers', () => {
     expect(designDiff(undefined, next)).toEqual([]);
   });
 });
+
+describe('validation of real server shapes', () => {
+  it('accepts a session detail with a real build history, and the live call and test-run events', async () => {
+    const { sessionDetail, liveEvent } = await import('../src/data/schema');
+    const entry = entries.find((e) => e.id === 'ent_grip_monster')!;
+    const session = {
+      id: 'ses_9idg6rq910op',
+      mode: 'benchmark',
+      agent: { model: 'm', harness: 'h', harness_version: '1.0' },
+      status: 'submitted',
+      benchmark_run: false,
+      sim_version: '0.0.0-stub',
+      ruleset: 'formula-a-v1',
+      protocol: 'paddock-standard-v1',
+      created_at: '2026-11-24T06:36:23.279Z',
+      last_call_at: '2026-11-24T06:36:56.026Z',
+      calls: entry.build_history.length,
+      test_budget: 20,
+      test_runs_used: 5,
+      entry_id: entry.id,
+    };
+    const detail = sessionDetail({ session, log: entry.build_history, test_runs: [] }, '');
+    expect(detail.log).toHaveLength(entry.build_history.length);
+    const call = entry.build_history.find((h) => h.tool === 'run_test')!;
+    expect(
+      liveEvent({
+        type: 'session_call',
+        session_id: session.id,
+        seq: call.seq,
+        tool: call.tool,
+        ok: true,
+        call,
+      }),
+    ).not.toBeNull();
+    const telemetry = fixture('time-trial.telemetry.json') as Record<string, unknown>;
+    const { trace: _trace, ...summary } = telemetry;
+    const run = {
+      id: call.test_run_id,
+      session_id: session.id,
+      seq: call.seq,
+      created_at: call.at,
+      track_id: call.track_id,
+      laps: call.laps,
+      seed: call.seed,
+      design: call.design,
+      status: 'finished',
+      total_time_s: call.result!.total_time_s,
+      best_lap_s: call.result!.best_lap_s,
+      lap_times_s: call.result!.lap_times_s,
+      replay_available: true,
+    };
+    expect(
+      liveEvent({ type: 'test_run', session_id: session.id, run, design: call.design, summary }),
+    ).toMatchObject({ type: 'test_run' });
+  });
+});
