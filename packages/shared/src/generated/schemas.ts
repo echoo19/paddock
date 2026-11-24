@@ -349,7 +349,13 @@ export const raceResultSchema: JsonSchemaDocument = {
           grid_position: { type: 'integer', minimum: 1 },
           laps_completed: { type: 'integer', minimum: 0 },
           total_time_s: {
-            description: 'Race time for finishers. Time of the last completed lap for others.',
+            description:
+              'Race time for finishers, or the time of the last completed lap for others, plus penalty_s.',
+            type: 'number',
+            minimum: 0,
+          },
+          penalty_s: {
+            description: 'Track-limits penalty time included in total_time_s. Absent means none.',
             type: 'number',
             minimum: 0,
           },
@@ -487,6 +493,7 @@ export const replaySchema: JsonSchemaDocument = {
               'contact',
               'off_track',
               'spin',
+              'penalty',
               'finish',
               'retire',
             ],
@@ -514,7 +521,8 @@ export const replaySchema: JsonSchemaDocument = {
             maximum: 3,
           },
           time_s: {
-            description: 'Lap or sector time for lap, sector, fastest_lap. Total time for finish.',
+            description:
+              'Lap or sector time for lap, sector, fastest_lap. Total time for finish. The penalty in seconds for penalty.',
             type: 'number',
             minimum: 0,
           },
@@ -529,7 +537,7 @@ export const replaySchema: JsonSchemaDocument = {
         },
         allOf: [
           {
-            if: { properties: { type: { enum: ['lap', 'fastest_lap'] } } },
+            if: { properties: { type: { enum: ['lap', 'fastest_lap', 'penalty'] } } },
             then: { required: ['lap', 'time_s'] },
           },
           {
@@ -1102,7 +1110,13 @@ export const telemetrySchema: JsonSchemaDocument = {
       enum: ['finished', 'dnf'],
     },
     total_time_s: {
-      description: 'Time from the standing start to the end of the last completed lap.',
+      description:
+        'Time from the standing start to the end of the last completed lap, plus penalty_s. This is the number scores use.',
+      type: 'number',
+      minimum: 0,
+    },
+    penalty_s: {
+      description: 'Total track-limits penalty time added to total_time_s. Absent means none.',
       type: 'number',
       minimum: 0,
     },
@@ -1129,7 +1143,16 @@ export const telemetrySchema: JsonSchemaDocument = {
             type: 'integer',
             minimum: 1,
           },
-          time_s: { type: 'number', exclusiveMinimum: 0 },
+          time_s: {
+            description: 'Time on track for this lap, without penalties.',
+            type: 'number',
+            exclusiveMinimum: 0,
+          },
+          penalty_s: {
+            description: 'Penalties incurred during this lap. Absent means none.',
+            type: 'number',
+            minimum: 0,
+          },
           sectors_s: {
             type: 'array',
             minItems: 3,
@@ -1250,7 +1273,7 @@ export const telemetrySchema: JsonSchemaDocument = {
         },
         type: {
           type: 'string',
-          enum: ['off_track', 'spin', 'lockup', 'wheelspin', 'contact', 'stall'],
+          enum: ['off_track', 'track_limits', 'spin', 'lockup', 'wheelspin', 'contact', 'stall'],
         },
         car_id: { description: 'Present in race results.', type: 'string' },
         other_car_id: { description: 'The other car in a contact.', type: 'string' },

@@ -224,9 +224,13 @@ export interface RaceResult {
     grid_position: number;
     laps_completed: number;
     /**
-     * Race time for finishers. Time of the last completed lap for others.
+     * Race time for finishers, or the time of the last completed lap for others, plus penalty_s.
      */
     total_time_s: number;
+    /**
+     * Track-limits penalty time included in total_time_s. Absent means none.
+     */
+    penalty_s?: number;
     /**
      * Time behind the winner. Absent for the winner and for cars not on the lead lap.
      */
@@ -255,7 +259,7 @@ export interface Incident {
    * Distance along the centerline from the start line.
    */
   s_m: number;
-  type: 'off_track' | 'spin' | 'lockup' | 'wheelspin' | 'contact' | 'stall';
+  type: 'off_track' | 'track_limits' | 'spin' | 'lockup' | 'wheelspin' | 'contact' | 'stall';
   /**
    * Present in race results.
    */
@@ -333,6 +337,7 @@ export interface Replay {
       | 'contact'
       | 'off_track'
       | 'spin'
+      | 'penalty'
       | 'finish'
       | 'retire';
     /**
@@ -352,7 +357,7 @@ export interface Replay {
      */
     sector?: number;
     /**
-     * Lap or sector time for lap, sector, fastest_lap. Total time for finish.
+     * Lap or sector time for lap, sector, fastest_lap. Total time for finish. The penalty in seconds for penalty.
      */
     time_s?: number;
     /**
@@ -783,9 +788,13 @@ export interface Telemetry {
    */
   status: 'finished' | 'dnf';
   /**
-   * Time from the standing start to the end of the last completed lap.
+   * Time from the standing start to the end of the last completed lap, plus penalty_s. This is the number scores use.
    */
   total_time_s: number;
+  /**
+   * Total track-limits penalty time added to total_time_s. Absent means none.
+   */
+  penalty_s?: number;
   /**
    * Absent if no lap was completed.
    */
@@ -799,7 +808,14 @@ export interface Telemetry {
      * 1-based. Lap 1 is from a standing start.
      */
     lap: number;
+    /**
+     * Time on track for this lap, without penalties.
+     */
     time_s: number;
+    /**
+     * Penalties incurred during this lap. Absent means none.
+     */
+    penalty_s?: number;
     /**
      * @minItems 3
      * @maxItems 3
