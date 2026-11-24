@@ -7,6 +7,8 @@
 
 #![allow(dead_code)]
 
+pub mod timing;
+
 use serde_json::{Value, json};
 use sim_core::{CarSpec, Design, Ruleset};
 use sim_gates::read_json;
