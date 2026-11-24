@@ -289,7 +289,19 @@ A strict 20px safe margin (12 in compact stages). Everything sits on that grid:
   fastest lap a purple dot, contact a caution dot, a track-limits penalty a caution square.
 - **Results**: the penalty column exists only when a car in the race was given one; its values
   read "+5 s" in caution. Totals and gaps already include penalties.
-- **Car labels** on the canvas: position in an ink box, the code, a 2px underline in livery. 12px.
+- **Car labels** on the canvas: position in an ink box, the code, a 2px underline in livery.
+  12px, fixed size (16px position box, 32px code box, 18px tall). Labels never overlap each
+  other or sit under a broadcast panel (`src/race/label-layout.ts`):
+  - placed in priority order: the followed car, the leader, then race order (which changes only
+    at an overtake, so neighbours never trade places frame to frame);
+  - each takes the first free slot: above its car (home), raised one step, raised two, beside,
+    below. A label away from home gets a 1px ink-3 leader line back to its car;
+  - slots are decided every 0.25 s of replay time against each label's box swept over that
+    step and the 0.15 s before it, then drawn at the cars' positions in between: a label holds
+    its slot for at least a quarter second (no flicking), and a seek to the same time draws the
+    same layout;
+  - a label that fits nowhere is left off, so a dense pack keeps the followed car, the leader,
+    and the cars nearest them in the race.
 
 **Inside the canvas**, effects are content and are art-directed, not sprinkled: the track edge
 glow is one cyan at three widths; kerbs are red and white blocks at apex and exit; trails take the

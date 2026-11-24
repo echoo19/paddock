@@ -17,7 +17,15 @@
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { CH, type Entry, type Replay, type Ruleset, type Telemetry, type Track, type TrackGeometry } from '@paddock/shared';
+import {
+  CH,
+  type Entry,
+  type Replay,
+  type Ruleset,
+  type Telemetry,
+  type Track,
+  type TrackGeometry,
+} from '@paddock/shared';
 import { createStubSim } from '@paddock/shared/stub-sim';
 import { penaltyRace, stressRace } from './synthetic-replay';
 

@@ -229,7 +229,7 @@ describe('penalties on screen', () => {
     }
   });
 
-  it('the run summary shows total time as time on track plus the penalty', async () => {
+  it('the run summary shows total time as time on track plus the penalty', () => {
     const telemetry = {
       total_time_s: 114.988,
       penalty_s: 5,

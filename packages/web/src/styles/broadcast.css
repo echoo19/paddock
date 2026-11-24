@@ -78,14 +78,32 @@
 }
 
 .car-label__pos {
-  padding: 0 5px;
+  width: 16px;
+  text-align: center;
   border-radius: var(--r-1) 0 0 var(--r-1);
   background: var(--ink);
   color: var(--sunk);
 }
 
 .car-label__code {
-  padding: 0 5px;
+  width: 32px;
+  text-align: center;
+}
+
+/* Leader lines from a displaced label back to its car. */
+.stage__leashes {
+  position: absolute;
+  inset: 0;
+  z-index: var(--z-stage-labels);
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.stage__leashes line {
+  stroke: var(--ink-3);
+  stroke-width: 1;
 }
 
 .car-label.is-focus {
