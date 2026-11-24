@@ -1,6 +1,7 @@
 //! Gate 1 (BUILD.md, Phase 1), item 5: no NaN or infinite value for 10,000 random valid
 //! designs, each driven with random scripted inputs. Also checks that outputs stay physically
-//! bounded, that every wheel respects its friction circle, and that the validator's verdict,
+//! bounded, that every wheel respects its friction circle, that the four wheel loads sum to
+//! weight plus downforce on every step, and that the validator's verdict,
 //! cost, and mass agree with an independent calculation from the ruleset (SPEC.md
 //! "Regulations": budget cap and minimum mass), and with the car model's mass.
 
@@ -86,6 +87,8 @@ fn random_controls(rng: &mut Rng) -> Controls {
 struct DriveStats {
     max_speed: f64,
     max_yaw: f64,
+    /// Steps with at least one wheel off the track surface.
+    off_track_steps: usize,
 }
 
 fn drive(spec: &CarSpec, model: &Model, rng: &mut Rng, label: &str) -> DriveStats {
@@ -106,18 +109,42 @@ fn drive(spec: &CarSpec, model: &Model, rng: &mut Rng, label: &str) -> DriveStat
     let speed_cap = v0.max(model.top_speed_power_bound()) * 1.02 + 1.0;
     let steps = (DURATION_S / DT).round() as usize;
     let mut controls = random_controls(rng);
+    // Which wheels are on the track surface (sim 0.3.0: off it a tire has less grip and
+    // rolling drag). Often all four, otherwise a random pattern.
+    let mut surface = [true; 4];
     let mut next_change = 0usize;
     let mut stats = DriveStats {
         max_speed: 0.0,
         max_yaw: 0.0,
+        off_track_steps: 0,
     };
     for k in 0..steps {
         if k >= next_change {
             controls = random_controls(rng);
+            surface = if rng.chance(0.6) {
+                [true; 4]
+            } else {
+                [
+                    rng.chance(0.5),
+                    rng.chance(0.5),
+                    rng.chance(0.5),
+                    rng.chance(0.5),
+                ]
+            };
             next_change = k + (rng.range(0.05, 2.0) / DT).round().max(1.0) as usize;
         }
-        let out = car.step(spec, controls);
+        let v_start = car.speed_ms();
+        let out = car.step_on(spec, controls, surface);
         let t = (k + 1) as f64 * DT;
+        // Load is conserved: the four loads sum to weight plus downforce (PHYSICS.md section
+        // 4, computed here from the ruleset), whatever the inputs.
+        let (df, dr) = model.downforce(v_start);
+        let weight = model.m * model.g + df + dr;
+        let total: f64 = out.wheels.iter().map(|w| w.load_n).sum();
+        assert!(
+            (total - weight).abs() <= 1e-9 * weight,
+            "{label}: loads sum to {total} N, weight plus downforce {weight} N at step {k}"
+        );
         assert!(
             finite_output(&out),
             "{label}: non-finite step output at step {k}: {out:?}"
@@ -149,7 +176,11 @@ fn drive(spec: &CarSpec, model: &Model, rng: &mut Rng, label: &str) -> DriveStat
             "{label}: wear out of range"
         );
         assert!((1..=spec.gear_ratios.len()).contains(&usize::from(out.gear)));
-        for w in &out.wheels {
+        if out.wheels.iter().any(|w| !w.on_track) {
+            stats.off_track_steps += 1;
+        }
+        for (w, on) in out.wheels.iter().zip(surface) {
+            assert_eq!(w.on_track, on, "{label}: surface pattern not applied");
             assert!(
                 w.load_n >= 0.0 && w.capacity_n >= 0.0 && w.mu >= 0.0,
                 "{label}: {w:?}"
@@ -184,6 +215,8 @@ fn item5_ten_thousand_random_valid_designs_stay_finite_and_bounded() {
     let mut all_corner = 0usize;
     let mut max_speed_seen: f64 = 0.0;
     let mut max_yaw_seen: f64 = 0.0;
+    let mut off_track_steps = 0usize;
+    let mut total_steps = 0usize;
 
     while valid < DESIGNS {
         let design = random_design(&mut rng, &rules);
@@ -238,6 +271,8 @@ fn item5_ten_thousand_random_valid_designs_stay_finite_and_bounded() {
         let stats = drive(&spec, &model, &mut rng, &label);
         max_speed_seen = max_speed_seen.max(stats.max_speed);
         max_yaw_seen = max_yaw_seen.max(stats.max_yaw);
+        off_track_steps += stats.off_track_steps;
+        total_steps += (DURATION_S / DT).round() as usize;
 
         let tier = design["powertrain"]["engine_tier"].as_u64().expect("tier");
         tiers[usize::try_from(tier).expect("tier fits") - 1] += 1;
@@ -272,6 +307,11 @@ fn item5_ten_thousand_random_valid_designs_stay_finite_and_bounded() {
     println!("  engine tiers {tiers:?}, gear counts {gear_counts:?}, drivetrains {drivetrains:?}");
     println!("  designs with all four chassis values at a bound: {all_corner}");
     println!("  max speed seen {max_speed_seen:.2} m/s, max |yaw rate| {max_yaw_seen:.2} rad/s");
+    println!("  steps with a wheel off the track surface: {off_track_steps} of {total_steps}");
+    assert!(
+        off_track_steps * 10 > total_steps,
+        "off-track surface barely exercised"
+    );
 
     // The generator covered the space, including its corners.
     assert!(tiers.iter().all(|&n| n > 200), "engine tiers {tiers:?}");

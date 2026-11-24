@@ -18,6 +18,16 @@ export function readJson<T = Json>(relative: string): T {
 
 export const RULESET_PATH = 'rules/formula-a-v1.json';
 export const TRACK_PATH = 'schemas/examples/track.example.json';
+/**
+ * QA's own gate track: the first control point sits on an 8 km straight with its neighbours
+ * at (-500, 0) and (500, 0), so the start heading is exactly 0 and a car driven straight from
+ * the line stays on the track for the whole straight. The example ring's start is not on a
+ * straight (its neighbours are (-80, 30) and (200, 0)), so since sim 0.3.0 a long straight run
+ * there leaves the track and meets the off-track surface.
+ */
+export const STRAIGHT_TRACK_PATH = 'tests/gates/phase1/track-long-straight.json';
+/** Distance from the start line to the end of the straight, m. */
+export const STRAIGHT_LENGTH_M = 8000;
 export const REFERENCE_DESIGN_PATH = 'schemas/examples/design.reference.json';
 
 export interface ScriptedInputRow {
