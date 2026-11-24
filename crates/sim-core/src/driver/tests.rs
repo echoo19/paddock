@@ -799,3 +799,34 @@ fn the_widest_longest_car_keeps_every_wheel_on_the_track() {
         );
     }
 }
+
+#[test]
+fn a_shared_racing_line_gives_the_same_plan_and_driving() {
+    // Performance note: one line per run (and per car geometry in a race) must not change
+    // anything.
+    let track = &public_tracks()[2];
+    let model = TrackModel::new(track).unwrap();
+    let spec = spec_of(&reference());
+    let line = super::RacingLine::for_car(&spec, &model);
+    assert_eq!(
+        theoretical_lap_s(&spec, &model).unwrap(),
+        super::theoretical_lap_with_line(&spec, &model, &line).unwrap()
+    );
+    let own = api::run_time_trial(&request(&reference(), track, 1)).unwrap();
+    let shared = run_with_controller(
+        &request(&reference(), track, 1),
+        &mut |spec: &CarSpec, model: &TrackModel, seed: u32| {
+            let mut driver = Driver::with_line(spec, model, &line, seed);
+            Box::new(move |input: &DriverInput<'_>| driver.control(input))
+        },
+    )
+    .unwrap();
+    assert_eq!(own.telemetry.replay_hash, shared.telemetry.replay_hash);
+    // A line built for another car geometry is not used for this one.
+    let wide = spec_of(&variant(json!({ "chassis": { "track_width_m": 2.0 } })));
+    assert!(!line.fits(&wide, &model));
+    assert_eq!(
+        theoretical_lap_s(&wide, &model).unwrap(),
+        super::theoretical_lap_with_line(&wide, &model, &line).unwrap()
+    );
+}

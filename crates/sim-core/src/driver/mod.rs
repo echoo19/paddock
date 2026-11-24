@@ -25,6 +25,10 @@ mod profile;
 #[cfg(test)]
 mod tests;
 
+pub use line::LineGeometry;
+
+use std::sync::Arc;
+
 use crate::replay::GateSide;
 use crate::track::TrackModel;
 use crate::vehicle::{CarState, Controls, StepOutput};
@@ -130,15 +134,59 @@ const PLAN_GRIP: f64 = 0.98;
 #[derive(Debug, Clone)]
 pub(crate) struct Plan {
     pub model: model::CarModel,
-    pub line: line::Line,
+    pub line: Arc<line::Line>,
     /// Target speed at each line sample, m/s.
     pub speed: Vec<f64>,
     /// The car's limits at the planning grip.
     pub limits: profile::Limits,
 }
 
-fn racing_line(spec: &CarSpec, track: &TrackModel) -> line::Line {
-    line::Line::build(track, &line::LineGeometry::of(spec))
+/// A racing line for one track and one car geometry ([`LineGeometry`]). Building it is the
+/// largest part of planning, so a run can build it once and pass it to both
+/// [`Driver::with_line`] and [`theoretical_lap_with_line`], and a race can share it between
+/// cars whose geometry is equal. Cheap to clone.
+#[derive(Debug, Clone)]
+pub struct RacingLine {
+    geometry: LineGeometry,
+    track_id: String,
+    line: Arc<line::Line>,
+}
+
+impl RacingLine {
+    /// The line for cars of `geometry` on `track`.
+    pub fn new(track: &TrackModel, geometry: LineGeometry) -> RacingLine {
+        RacingLine {
+            geometry,
+            track_id: track.geometry().track_id.clone(),
+            line: Arc::new(line::Line::build(track, &geometry)),
+        }
+    }
+
+    /// The line for the car `spec` on `track`.
+    pub fn for_car(spec: &CarSpec, track: &TrackModel) -> RacingLine {
+        RacingLine::new(track, LineGeometry::of(spec))
+    }
+
+    /// The car geometry this line was built for.
+    pub fn geometry(&self) -> LineGeometry {
+        self.geometry
+    }
+
+    /// Whether this line fits the car `spec` on `track`.
+    pub fn fits(&self, spec: &CarSpec, track: &TrackModel) -> bool {
+        self.geometry == LineGeometry::of(spec)
+            && self.track_id == track.geometry().track_id
+            && self.line.len() == track.sample_count()
+    }
+
+    /// The line itself, rebuilt if it does not fit this car and track.
+    fn for_use(&self, spec: &CarSpec, track: &TrackModel) -> Arc<line::Line> {
+        if self.fits(spec, track) {
+            Arc::clone(&self.line)
+        } else {
+            Arc::new(line::Line::build(track, &LineGeometry::of(spec)))
+        }
+    }
 }
 
 impl Driver {
@@ -146,9 +194,15 @@ impl Driver {
     /// speed profile for its own capabilities. `seed` is accepted for interface stability;
     /// the standard driver drives the same way for every seed.
     pub fn new(spec: &CarSpec, track: &TrackModel, seed: u32) -> Driver {
+        Driver::with_line(spec, track, &RacingLine::for_car(spec, track), seed)
+    }
+
+    /// [`Driver::new`] with a racing line built beforehand (it is rebuilt if it was made for a
+    /// different car geometry or track).
+    pub fn with_line(spec: &CarSpec, track: &TrackModel, line: &RacingLine, seed: u32) -> Driver {
         let _ = seed;
         let model = model::CarModel::new(spec);
-        let line = racing_line(spec, track);
+        let line = line.for_use(spec, track);
         let limits = profile::Limits::new(&model, PLAN_GRIP);
         let speed = profile::Profile::build(&model, &limits, &line).v;
         Driver {
@@ -203,8 +257,17 @@ impl Driver {
 /// `model.rs`), and the shift policy's time without drive. The controller plans the same way
 /// at 98% of grip.
 pub fn theoretical_lap_s(spec: &CarSpec, track: &TrackModel) -> Result<f64, SimError> {
+    theoretical_lap_with_line(spec, track, &RacingLine::for_car(spec, track))
+}
+
+/// [`theoretical_lap_s`] on a racing line built beforehand (rebuilt if it does not fit).
+pub fn theoretical_lap_with_line(
+    spec: &CarSpec,
+    track: &TrackModel,
+    line: &RacingLine,
+) -> Result<f64, SimError> {
     let model = model::CarModel::new(spec);
-    let line = racing_line(spec, track);
+    let line = line.for_use(spec, track);
     let limits = profile::Limits::new(&model, 1.0);
     let lap = profile::Profile::build(&model, &limits, &line).lap_time_s;
     if lap.is_finite() && lap > 0.0 {
