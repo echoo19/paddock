@@ -6,7 +6,7 @@ import { App } from '../src/App';
 import { FixtureDataSource } from '../src/data/fixture-source';
 import { HttpDataSource } from '../src/data/http-source';
 import { DataError, type DataSource } from '../src/data/types';
-import { onLoopbackIp, wrongHost } from '../src/screens/SignedOutScreen';
+import { cameFromSignInLink, onLoopbackIp, wrongHost } from '../src/screens/SignedOutScreen';
 import { fileFetch } from './helpers';
 
 beforeAll(() => {
@@ -106,6 +106,19 @@ describe('signed-out screen', () => {
     expect(wrongHost('[::1]')).toBe(true);
     expect(wrongHost('127.0.0.1')).toBe(false);
     expect(onLoopbackIp('http://localhost:4700/#/garage')).toBe('http://127.0.0.1:4700/#/garage');
+  });
+});
+
+describe('a sign-in link that did not sign in', () => {
+  const nav = (type: string, redirectCount: number) =>
+    [{ type, redirectCount }] as unknown as PerformanceEntryList;
+  it('is told from a redirected arrival, never from a reload or a typed address', () => {
+    // The server answers every ?k= link with a redirect; signed out after one,
+    // the link was used, expired, or refused during a failed-auth pause.
+    expect(cameFromSignInLink(nav('navigate', 1))).toBe(true);
+    expect(cameFromSignInLink(nav('navigate', 0))).toBe(false);
+    expect(cameFromSignInLink(nav('reload', 1))).toBe(false);
+    expect(cameFromSignInLink([])).toBe(false);
   });
 });
 
