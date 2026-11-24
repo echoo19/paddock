@@ -270,12 +270,17 @@ export class Paddock {
       .run();
   }
 
-  /** Stops background work, waits for in-flight simulations, closes the pool and database, releases the lock. */
+  /**
+   * Stops the pool (queued and running simulations fail and are not recorded),
+   * lets gauntlets and background work wind down, closes the database, and
+   * releases the lock. Queued time trials are dropped; they are recomputed by
+   * the next owner.
+   */
   async close(): Promise<void> {
     if (this.closed) return;
     this.closed = true;
-    await Promise.allSettled([...this.jobs.values(), ...this.background]);
     await this.pool.close();
+    await Promise.allSettled([...this.jobs.values(), ...this.background]);
     this.db.close();
     this.lock.release();
   }
