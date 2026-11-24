@@ -39,13 +39,16 @@ function loadSqlite(): typeof DatabaseSyncType {
   return DatabaseSyncCtor;
 }
 
-const SCHEMA_VERSION = 1;
+const SCHEMA_VERSION = 2;
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS meta (
   key TEXT PRIMARY KEY,
   value TEXT NOT NULL
 );
+-- The database is the source of truth for entries; entries/<id>.json is
+-- materialized from entry_json. A removed entry keeps its row (removed_at set)
+-- as a permanent tombstone, so its id can only ever return with the same content.
 CREATE TABLE IF NOT EXISTS entries (
   id TEXT PRIMARY KEY,
   name TEXT NOT NULL,
@@ -54,11 +57,24 @@ CREATE TABLE IF NOT EXISTS entries (
   mode TEXT NOT NULL,
   submitted_at TEXT NOT NULL,
   content_hash TEXT NOT NULL,
+  entry_json TEXT NOT NULL,
   archived INTEGER NOT NULL DEFAULT 0,
+  removed_at TEXT,
+  benchmark_run INTEGER NOT NULL DEFAULT 0,
   added_at TEXT NOT NULL
 );
+-- Baseline identities read from the configured baselines directory.
+CREATE TABLE IF NOT EXISTS trusted_baselines (
+  id TEXT NOT NULL,
+  content_hash TEXT NOT NULL,
+  role TEXT NOT NULL,
+  loaded_at TEXT NOT NULL,
+  PRIMARY KEY (id, content_hash)
+);
+-- id is public. Tool calls are authorized by the secret, stored only as a hash.
 CREATE TABLE IF NOT EXISTS sessions (
   id TEXT PRIMARY KEY,
+  secret_hash TEXT NOT NULL UNIQUE,
   mode TEXT NOT NULL,
   model TEXT NOT NULL,
   harness TEXT NOT NULL,
@@ -66,10 +82,26 @@ CREATE TABLE IF NOT EXISTS sessions (
   created_at TEXT NOT NULL,
   last_call_at TEXT NOT NULL,
   status TEXT NOT NULL,
+  closed_reason TEXT,
   test_budget INTEGER,
   test_runs_used INTEGER NOT NULL DEFAULT 0,
   next_seq INTEGER NOT NULL DEFAULT 1,
-  entry_id TEXT
+  entry_id TEXT,
+  sim_version TEXT NOT NULL,
+  ruleset TEXT NOT NULL,
+  protocol TEXT NOT NULL,
+  run_token_id TEXT
+);
+CREATE TABLE IF NOT EXISTS run_tokens (
+  id TEXT PRIMARY KEY,
+  token_hash TEXT NOT NULL UNIQUE,
+  created_at TEXT NOT NULL,
+  model TEXT,
+  harness TEXT,
+  harness_version TEXT,
+  note TEXT,
+  used_at TEXT,
+  session_id TEXT
 );
 CREATE TABLE IF NOT EXISTS calls (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -101,6 +133,7 @@ CREATE TABLE IF NOT EXISTS test_runs (
   summary_json TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS test_runs_session ON test_runs(session_id, seq);
+-- rowid gives the stable storage order used by /api/race-ids.
 CREATE TABLE IF NOT EXISTS races (
   id TEXT PRIMARY KEY,
   created_at TEXT NOT NULL,
@@ -166,6 +199,20 @@ export function openDb(path: string): Db {
   const DatabaseSync = loadSqlite();
   const db = new DatabaseSync(path);
   db.exec('PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000; PRAGMA foreign_keys = ON;');
+  const existing = db
+    .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'meta'")
+    .get();
+  if (existing) {
+    const v = db.prepare("SELECT value FROM meta WHERE key = 'schema_version'").get() as
+      { value: string } | undefined;
+    if (v && Number(v.value) !== SCHEMA_VERSION) {
+      db.close();
+      throw new Error(
+        `Database ${path} has schema version ${v.value}; this Paddock expects ${SCHEMA_VERSION}. ` +
+          'Move that data directory aside to start fresh (entry files can be re-imported).',
+      );
+    }
+  }
   db.exec(SCHEMA);
   const row = db.prepare("SELECT value FROM meta WHERE key = 'schema_version'").get() as
     { value: string } | undefined;
