@@ -112,7 +112,7 @@ function Shell({ health }: { health: Resource<HealthResponse> }) {
         ? {
             state: 'ok',
             text: `Local server · sim ${health.data.sim_version}`,
-            title: `${health.data.ruleset}, ${health.data.sim_backend}`,
+            title: `${health.data.ruleset}${health.data.ruleset_hash ? ` (${health.data.ruleset_hash.slice(0, 12)})` : ''}, ${health.data.sim_backend}`,
           }
         : health.status === 'error'
           ? { state: 'error', text: 'Server offline', title: health.error.message }

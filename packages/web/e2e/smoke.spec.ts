@@ -40,9 +40,11 @@ test('the full user path: home, garage, start a race, watch, build history', asy
   test.slow();
   await page.goto('?fixtures=1#/');
   await expect(page.getByTestId('screen-home')).toBeVisible();
-  await expect(page.getByTestId('connect-command')).toContainText('claude mcp add');
+  await expect(page.getByTestId('connect-http')).toContainText('claude mcp add --transport http');
+  await expect(page.getByTestId('connect-stdio')).toContainText('claude mcp add paddock --');
   await page.getByTestId('connect-tab-codex').click();
-  await expect(page.getByTestId('connect-command')).toContainText('codex mcp add');
+  await expect(page.getByTestId('connect-http')).toContainText('codex mcp add paddock --url');
+  await expect(page.getByTestId('connect-stdio')).toContainText('codex mcp add paddock --');
   await page.screenshot({ path: join(shots, 'home.png') });
 
   await page.getByTestId('nav-garage').click();

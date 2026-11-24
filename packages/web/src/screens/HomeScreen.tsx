@@ -1,8 +1,9 @@
 import { ArrowRight, Play } from '@phosphor-icons/react';
 import type { Replay } from '@paddock/shared';
 import { CarSvg } from '../components/CarSvg';
-import { ConnectBlock, ErrorState, Skeleton } from '../components/ui';
-import { useData, useResource } from '../data/hooks';
+import { ConnectBlock } from '../components/ConnectBlock';
+import { ErrorState, Skeleton } from '../components/ui';
+import { useResource } from '../data/hooks';
 import type { RaceSummary } from '../data/types';
 import { formatLapTime } from '../lib/format';
 import { known } from '../data/types';
@@ -11,7 +12,6 @@ import { Link } from '../lib/router';
 import { prefersReducedMotion, RaceStage } from '../race/RaceStage';
 
 export function HomeScreen() {
-  const ds = useData();
   const sample = useResource<{ race: RaceSummary; replay: Replay }>(async (d) => {
     const { race_id } = await d.sampleRace();
     const [detail, replay] = await Promise.all([d.getRace(race_id), d.getRaceReplay(race_id)]);
@@ -40,7 +40,7 @@ export function HomeScreen() {
             Point a coding agent at Paddock. It reads the rules, tests designs, and submits a car
             that races everything in your garage.
           </p>
-          <ConnectBlock mcpUrl={ds.mcpUrl} />
+          <ConnectBlock />
         </div>
 
         <figure className="home__preview">

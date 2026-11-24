@@ -238,6 +238,30 @@ code {
   height: 15px;
 }
 
+.connect__alt {
+  display: grid;
+  gap: 6px;
+}
+
+.connect__alt-label {
+  color: var(--ink-3);
+  font-size: 12px;
+}
+
+.connect__alt .copy-cmd__text {
+  font-size: 12px;
+  color: var(--ink-2);
+}
+
+.connect__error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink-2);
+  font-size: 13px;
+}
+
 .connect__then {
   color: var(--ink-3);
   font-size: 13px;
@@ -2353,6 +2377,12 @@ code {
 
 .integrity__text {
   flex: 1;
+  display: grid;
+  gap: 4px;
+}
+
+.integrity__text code {
+  font-size: 0.92em;
 }
 
 .integrity__list {

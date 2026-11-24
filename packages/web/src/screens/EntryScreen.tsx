@@ -20,7 +20,7 @@ import {
   LoadingBlock,
   Skeleton,
 } from '../components/ui';
-import { useData, useResource } from '../data/hooks';
+import { useData, useLiveEvents, useResource } from '../data/hooks';
 import { bestLapOn, known, type EntryStats, type TestRunDetail } from '../data/types';
 import { bestLapDelta, bestLapOf, runLabel, runTrend } from '../lib/runs';
 import { costBreakdown, designDiff, designGroups } from '../lib/design';
@@ -38,6 +38,17 @@ export function testRuns(entry: Entry): (BuildHistoryItem & { test_run_id: strin
 
 export function EntryScreen({ id, run }: { id: string; run?: string | undefined }) {
   const detail = useResource((d) => d.getEntry(id), [id]);
+  useLiveEvents((e) => {
+    if (e.type !== 'entry_updated' || e.entry.id !== id) return;
+    const s = e.entry;
+    detail.mutate((d) => ({
+      ...d,
+      stats: s.stats,
+      archived: s.archived,
+      benchmark_run: s.benchmark_run,
+      trusted_baseline: s.trusted_baseline,
+    }));
+  });
   const rules = useResource((d) => d.rules(), []);
 
   if (detail.status === 'loading') {

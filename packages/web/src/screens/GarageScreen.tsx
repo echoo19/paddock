@@ -15,11 +15,11 @@ import {
   AgentBadge,
   BaselineTag,
   BenchmarkMark,
-  ConnectBlock,
   EmptyState,
   ErrorState,
   LoadingBlock,
 } from '../components/ui';
+import { ConnectBlock } from '../components/ConnectBlock';
 import { useData, useLiveEvents, useResource } from '../data/hooks';
 import {
   bestLapOn,
@@ -45,15 +45,22 @@ export function GarageScreen() {
   const fileRef = useRef<HTMLInputElement>(null);
 
   useLiveEvents((e) => {
-    // Stats change with every race, gauntlet, and time trial the server finishes.
+    // A changed summary (stats after a race, gauntlet, or time trial) updates its one card.
+    if (e.type === 'entry_updated') {
+      const next = e.entry;
+      entries.mutate((list) =>
+        list.flatMap((s) =>
+          s.id !== next.id ? [s] : next.archived && !showArchived ? [] : [next],
+        ),
+      );
+      return;
+    }
+    // Cards arriving or leaving change the list itself.
     if (
       e.type === 'entry_submitted' ||
       e.type === 'entry_imported' ||
       e.type === 'entry_removed' ||
-      e.type === 'entry_archived' ||
-      e.type === 'race_finished' ||
-      e.type === 'gauntlet_finished' ||
-      e.type === 'standings_changed'
+      e.type === 'entry_archived'
     )
       entries.reload();
   });
@@ -165,7 +172,7 @@ export function GarageScreen() {
               laps, and submits a design with notes. The car lands here when it is submitted.
             </p>
           </div>
-          <ConnectBlock mcpUrl={ds.mcpUrl} />
+          <ConnectBlock />
           <button
             type="button"
             className="icon-btn add-panel__close"

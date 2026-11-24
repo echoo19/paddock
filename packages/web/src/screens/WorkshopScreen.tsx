@@ -7,13 +7,13 @@ import { LineChart } from '../components/charts';
 import {
   AgentBadge,
   BenchmarkMark,
-  ConnectBlock,
   EmptyState,
   ErrorState,
   LoadingBlock,
   Skeleton,
 } from '../components/ui';
-import { useData, useLiveEvents, useResource } from '../data/hooks';
+import { ConnectBlock } from '../components/ConnectBlock';
+import { useLiveEvents, useResource } from '../data/hooks';
 import type { SessionDetail, SessionSummary } from '../data/types';
 import { LIVE_SESSION_ID } from '../data/fixture-source';
 import { bestLapDelta, bestLapOf, runLabel, runTrend } from '../lib/runs';
@@ -34,7 +34,6 @@ function runsOf(log: BuildHistoryItem[]): RunItem[] {
 }
 
 export function WorkshopScreen({ session }: { session?: string | undefined }) {
-  const ds = useData();
   const sessions = useResource((d) => d.listSessions(), []);
   useLiveEvents((e) => {
     if (e.type === 'session_started' || e.type === 'entry_submitted' || e.type === 'test_run')
@@ -67,7 +66,7 @@ export function WorkshopScreen({ session }: { session?: string | undefined }) {
       {sessions.status === 'ok' && list.length === 0 ? (
         <EmptyState title="No agent sessions yet">
           <p>When an agent connects and starts testing, its laps appear here live.</p>
-          <ConnectBlock mcpUrl={ds.mcpUrl} compact />
+          <ConnectBlock compact />
         </EmptyState>
       ) : null}
       {sessions.status === 'ok' && list.length > 0 ? (
@@ -204,7 +203,20 @@ function SessionBody({
           <h2>{sessionTitle(session)}</h2>
           <p className="muted session__pins" data-testid="session-pins">
             Session {session.id}. Pinned to simulator {session.sim_version || 'unknown'},{' '}
-            {session.ruleset || 'unknown ruleset'}, {session.protocol || 'unknown protocol'}.
+            {session.ruleset || 'unknown ruleset'}
+            {session.ruleset_hash ? (
+              <>
+                {' '}
+                <code
+                  className="mono session__hash"
+                  title={`Ruleset content hash ${session.ruleset_hash}`}
+                  data-testid="session-ruleset-hash"
+                >
+                  {shortHash(session.ruleset_hash)}
+                </code>
+              </>
+            ) : null}
+            , {session.protocol || 'unknown protocol'}.
           </p>
           <div className="session__tags">
             <SessionStatus session={session} />
@@ -443,4 +455,9 @@ function SessionStatus({ session }: { session: SessionSummary }) {
     );
   }
   return <span className="tag">Submitted</span>;
+}
+
+/** The first 12 hex digits of a content hash, enough to tell two apart at a glance. */
+function shortHash(hash: string): string {
+  return hash.slice(0, 12);
 }

@@ -178,7 +178,15 @@ export function LoadingBlock({
   );
 }
 
-export function CopyCommand({ command, label }: { command: string; label: string }) {
+export function CopyCommand({
+  command,
+  label,
+  testId = 'connect-command',
+}: {
+  command: string;
+  label: string;
+  testId?: string;
+}) {
   const [copied, setCopied] = useState(false);
   const copy = () => {
     const done = () => {
@@ -192,12 +200,12 @@ export function CopyCommand({ command, label }: { command: string; label: string
     }
   };
   return (
-    <div className="copy-cmd" data-testid="connect-command">
+    <div className="copy-cmd" data-testid={testId} data-command={command}>
       <code className="copy-cmd__text mono" aria-label={label}>
         <span className="copy-cmd__prompt" aria-hidden="true">
           $
         </span>
-        {command}
+        {escapeUnsafe(command)}
       </code>
       <button
         type="button"
@@ -226,48 +234,4 @@ function fallbackCopy(text: string, done: () => void) {
   } finally {
     ta.remove();
   }
-}
-
-export type Harness = 'claude-code' | 'codex';
-
-export function connectCommand(harness: Harness, mcpUrl: string): string {
-  return harness === 'claude-code'
-    ? `claude mcp add --transport http paddock ${mcpUrl}`
-    : `codex mcp add paddock --url ${mcpUrl}`;
-}
-
-export function ConnectBlock({ mcpUrl, compact = false }: { mcpUrl: string; compact?: boolean }) {
-  const [harness, setHarness] = useState<Harness>('claude-code');
-  return (
-    <div className={`connect${compact ? ' connect--compact' : ''}`} data-testid="connect-block">
-      <div className="connect__tabs" role="tablist" aria-label="Agent harness">
-        {(
-          [
-            ['claude-code', 'Claude Code'],
-            ['codex', 'Codex'],
-          ] as const
-        ).map(([id, label]) => (
-          <button
-            key={id}
-            type="button"
-            role="tab"
-            aria-selected={harness === id}
-            className="connect__tab"
-            data-testid={`connect-tab-${id}`}
-            onClick={() => setHarness(id)}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
-      <CopyCommand
-        command={connectCommand(harness, mcpUrl)}
-        label={`Add Paddock to ${harness === 'codex' ? 'Codex' : 'Claude Code'}`}
-      />
-      <p className="connect__then">
-        Then tell the agent: <q>Enter a car in Paddock.</q> Its test laps show up in the workshop as
-        it works.
-      </p>
-    </div>
-  );
 }
