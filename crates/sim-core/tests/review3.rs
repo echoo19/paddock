@@ -288,40 +288,46 @@ fn finding_4_touch_from_the_exit_side_does_not_count() {
 
 #[test]
 fn finding_5_surface_drag_never_adds_energy() {
-    let mut spec = CarSpec::new(&design(|_| {}), &rules()).unwrap();
-    // The most any accepted ruleset allows: lift areas up to 10 each, surface drag 1000.
-    spec.lift_area_front_m2 = 10.0;
-    spec.lift_area_rear_m2 = 10.0;
-    spec.off_track_drag_n_per_ms = 1000.0;
-    for surface in [
-        [false, true, false, true],
-        [false; 4],
-        [true, true, false, false],
-    ] {
-        for v0 in [150.0, 60.0, 10.0] {
-            let mut car = CarState::new(&spec, 0.0, 0.0, 0.0, v0);
-            car.yaw_rate = 0.5;
-            let energy = |c: &CarState| {
-                0.5 * spec.mass_kg * c.speed_ms().powi(2)
-                    + 0.5 * spec.yaw_inertia_kgm2 * c.yaw_rate.powi(2)
-            };
-            let mut before = energy(&car);
-            let ceiling = (2.0 * before / spec.mass_kg).sqrt();
-            for _ in 0..240 {
-                // Drag on one side may spin the car (that is physical), but it can never speed
-                // it up beyond its energy or add energy.
-                car.step_on(&spec, Controls::default(), surface);
-                assert!(
-                    car.speed_ms() <= ceiling * (1.0 + 1e-12),
-                    "{surface:?} {v0}: sped up to {}",
-                    car.speed_ms()
-                );
-                let after = energy(&car);
-                assert!(
-                    after <= before * (1.0 + 1e-9) + 1e-9,
-                    "{surface:?} {v0}: energy {before} -> {after}"
-                );
-                before = after;
+    // Lift areas up to 10 each are the most an accepted ruleset allows; 100 (the review's
+    // reproduction) and an unlimited drag cap show the bound holds for any coefficients.
+    for lift in [10.0, 100.0] {
+        let mut spec = CarSpec::new(&design(|_| {}), &rules()).unwrap();
+        spec.lift_area_front_m2 = lift;
+        spec.lift_area_rear_m2 = lift;
+        spec.off_track_drag_n_per_ms = 1000.0;
+        spec.off_track_drag_max_g = 1e9;
+        // All four wheels off, no yaw: a straight-line coast that must slow, never reverse.
+        let mut car = CarState::new(&spec, 0.0, 0.0, 0.0, 150.0);
+        for _ in 0..240 {
+            let v0 = car.body_velocity().0;
+            car.step_on(&spec, Controls::default(), [false; 4]);
+            let v1 = car.body_velocity().0;
+            assert!(v1 >= 0.0 && v1 <= v0, "lift {lift}: {v0} -> {v1} m/s");
+        }
+        for surface in [
+            [false, true, false, true],
+            [false; 4],
+            [true, true, false, false],
+        ] {
+            for v0 in [150.0, 60.0, 10.0] {
+                let mut car = CarState::new(&spec, 0.0, 0.0, 0.0, v0);
+                car.yaw_rate = 0.5;
+                let energy = |c: &CarState| {
+                    0.5 * spec.mass_kg * c.speed_ms().powi(2)
+                        + 0.5 * spec.yaw_inertia_kgm2 * c.yaw_rate.powi(2)
+                };
+                let mut before = energy(&car);
+                for _ in 0..240 {
+                    // Drag on one side may spin the car (that is physical), but it can never
+                    // add energy.
+                    car.step_on(&spec, Controls::default(), surface);
+                    let after = energy(&car);
+                    assert!(
+                        after <= before * (1.0 + 1e-9) + 1e-9,
+                        "lift {lift}, {surface:?}, {v0} m/s: energy {before} -> {after}"
+                    );
+                    before = after;
+                }
             }
         }
     }
