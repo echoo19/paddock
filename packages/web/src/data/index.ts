@@ -13,10 +13,14 @@ export { HttpDataSource } from './http-source';
  *   server origin to develop against a running server), and a production
  *   build served by the Paddock server talks to its own origin
  */
-export function chooseDataSource(search: string, env: { DEV: boolean; VITE_PADDOCK_API?: string }): DataSource {
+export function chooseDataSource(
+  search: string,
+  env: { DEV: boolean; VITE_PADDOCK_API?: string },
+): DataSource {
   const param = new URLSearchParams(search).get('fixtures');
   if (param === '1' || param === 'true') return new FixtureDataSource();
-  if (param === '0' || param === 'false') return new HttpDataSource(env.VITE_PADDOCK_API ? { baseUrl: env.VITE_PADDOCK_API } : {});
+  if (param === '0' || param === 'false')
+    return new HttpDataSource(env.VITE_PADDOCK_API ? { baseUrl: env.VITE_PADDOCK_API } : {});
   if (env.VITE_PADDOCK_API) return new HttpDataSource({ baseUrl: env.VITE_PADDOCK_API });
   if (env.DEV) return new FixtureDataSource();
   return new HttpDataSource();

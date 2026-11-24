@@ -29,10 +29,17 @@ export type Resource<T> =
   | { status: 'error'; data?: undefined; error: Error; reload: () => void };
 
 /** Load something from the data source; reloads when deps change or reload() is called. */
-export function useResource<T>(load: (ds: DataSource) => Promise<T>, deps: DependencyList): Resource<T> {
+export function useResource<T>(
+  load: (ds: DataSource) => Promise<T>,
+  deps: DependencyList,
+): Resource<T> {
   const ds = useData();
   const [tick, setTick] = useState(0);
-  const [state, setState] = useState<{ status: 'loading' | 'ok' | 'error'; data?: T; error?: Error }>({
+  const [state, setState] = useState<{
+    status: 'loading' | 'ok' | 'error';
+    data?: T;
+    error?: Error;
+  }>({
     status: 'loading',
   });
   const loadRef = useLatest(load);
@@ -50,7 +57,11 @@ export function useResource<T>(load: (ds: DataSource) => Promise<T>, deps: Depen
     loadRef.current(ds).then(
       (data) => alive && setState({ status: 'ok', data }),
       (error: unknown) =>
-        alive && setState({ status: 'error', error: error instanceof Error ? error : new Error(String(error)) }),
+        alive &&
+        setState({
+          status: 'error',
+          error: error instanceof Error ? error : new Error(String(error)),
+        }),
     );
     return () => {
       alive = false;
@@ -58,7 +69,8 @@ export function useResource<T>(load: (ds: DataSource) => Promise<T>, deps: Depen
   }, [ds, tick, depsKey, loadRef]);
 
   if (state.status === 'ok') return { status: 'ok', data: state.data as T, reload };
-  if (state.status === 'error') return { status: 'error', error: state.error ?? new Error('Unknown error'), reload };
+  if (state.status === 'error')
+    return { status: 'error', error: state.error ?? new Error('Unknown error'), reload };
   return { status: 'loading', reload };
 }
 

@@ -23,7 +23,8 @@ export interface Series {
   id: string;
   label: string;
   color: string;
-  points: [number, number][];
+  /** y is null where there is no value (e.g. a run with no completed lap): the line breaks there. */
+  points: [number, number | null][];
   /** Draw as steps (gear). */
   step?: boolean;
   dashed?: boolean;
@@ -97,11 +98,12 @@ export function LineChart({
   };
 
   const all = series.flatMap((s) => s.points);
+  const ys = all.map((p) => p[1]).filter((y): y is number => y !== null && Number.isFinite(y));
   const [x0, x1] = xDomain ?? [
     Math.min(...all.map((p) => p[0])),
     Math.max(...all.map((p) => p[0])),
   ];
-  let [y0, y1] = yDomain ?? [Math.min(...all.map((p) => p[1])), Math.max(...all.map((p) => p[1]))];
+  let [y0, y1] = yDomain ?? (ys.length ? [Math.min(...ys), Math.max(...ys)] : [0, 1]);
   if (!yDomain) {
     const pad = (y1 - y0) * 0.08 || Math.abs(y1) * 0.05 || 1;
     y0 -= pad;
@@ -123,21 +125,27 @@ export function LineChart({
     () =>
       series.map((s) => {
         let d = '';
-        s.points.forEach(([x, y], i) => {
+        let pen = false;
+        for (const [x, y] of s.points) {
+          if (y === null || !Number.isFinite(y)) {
+            pen = false;
+            continue;
+          }
           const px = sx(x).toFixed(1);
           const py = sy(y).toFixed(1);
-          if (i === 0) d += `M${px} ${py}`;
+          if (!pen) d += `M${px} ${py}`;
           else if (s.step) d += `H${px}V${py}`;
           else d += `L${px} ${py}`;
-        });
+          pen = true;
+        }
         return d;
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [series, width, height, x0, x1, y0, y1],
   );
 
-  const nearest = (s: Series, x: number): [number, number] | undefined => {
-    let best: [number, number] | undefined;
+  const nearest = (s: Series, x: number): [number, number | null] | undefined => {
+    let best: [number, number | null] | undefined;
     let bd = Infinity;
     for (const p of s.points) {
       const d = Math.abs(p[0] - x);
@@ -161,7 +169,7 @@ export function LineChart({
     hx !== null && hx !== undefined
       ? series
           .map((s) => ({ s, p: nearest(s, hx) }))
-          .filter((t): t is { s: Series; p: [number, number] } => !!t.p)
+          .filter((t): t is { s: Series; p: [number, number | null] } => !!t.p)
       : [];
   const tipX = tip[0]?.p[0] ?? hx ?? 0;
 
@@ -242,17 +250,23 @@ export function LineChart({
           ))}
           {series.map((s) =>
             s.dots
-              ? s.points.map(([x, y]) => (
-                  <circle
-                    key={`${s.id}${x}`}
-                    cx={sx(x)}
-                    cy={sy(y)}
-                    r={selectedX === x ? 6 : 4}
-                    fill={selectedX === x ? s.color : 'var(--bg)'}
-                    stroke={s.color}
-                    strokeWidth={2}
-                  />
-                ))
+              ? s.points.map(([x, y]) =>
+                  y === null ? (
+                    <g key={`${s.id}${x}`} className="chart__gap" data-testid="chart-gap">
+                      <line x1={sx(x)} x2={sx(x)} y1={M.top + ih - 10} y2={M.top + ih} />
+                    </g>
+                  ) : (
+                    <circle
+                      key={`${s.id}${x}`}
+                      cx={sx(x)}
+                      cy={sy(y)}
+                      r={selectedX === x ? 6 : 4}
+                      fill={selectedX === x ? s.color : 'var(--bg)'}
+                      stroke={s.color}
+                      strokeWidth={2}
+                    />
+                  ),
+                )
               : null,
           )}
           {tip.length > 0 ? (
@@ -264,17 +278,19 @@ export function LineChart({
                 y2={M.top + ih}
                 className="chart__cross"
               />
-              {tip.map(({ s, p }) => (
-                <circle
-                  key={s.id}
-                  cx={sx(p[0])}
-                  cy={sy(p[1])}
-                  r={4}
-                  fill={s.color}
-                  stroke="var(--bg)"
-                  strokeWidth={2}
-                />
-              ))}
+              {tip.map(({ s, p }) =>
+                p[1] === null ? null : (
+                  <circle
+                    key={s.id}
+                    cx={sx(p[0])}
+                    cy={sy(p[1])}
+                    r={4}
+                    fill={s.color}
+                    stroke="var(--bg)"
+                    strokeWidth={2}
+                  />
+                ),
+              )}
             </g>
           ) : null}
           {yLabel ? (
@@ -317,7 +333,7 @@ export function LineChart({
             <div key={s.id} className="chart__tip-row">
               <span className="chart__key" style={{ background: s.color }} aria-hidden="true" />
               <span>{s.label}</span>
-              <strong>{yFormat(p[1])}</strong>
+              <strong>{p[1] === null ? 'No value' : yFormat(p[1])}</strong>
             </div>
           ))}
         </div>

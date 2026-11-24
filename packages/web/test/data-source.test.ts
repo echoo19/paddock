@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { Entry, Ruleset } from '@paddock/shared';
+import type { Entry, RaceResult, Ruleset } from '@paddock/shared';
 import {
   chooseDataSource,
   DataError,
@@ -9,7 +9,7 @@ import {
 } from '../src/data';
 import { FIXTURE_RACE_ID, LIVE_SESSION_ID } from '../src/data/fixture-source';
 import { costBreakdown, designDiff } from '../src/lib/design';
-import { fileFetch, fixture } from './helpers';
+import { fileFetch, fixture, raceReplay } from './helpers';
 
 const entries = fixture('entries.json') as Entry[];
 
@@ -26,7 +26,11 @@ describe('FixtureDataSource', () => {
     expect(grip.agent).toEqual(entries.find((e) => e.id === 'ent_grip_monster')!.agent);
     expect(grip.stats.time_trial_score_s).toBeGreaterThan(20);
     expect(grip.stats.race_rating).toBeGreaterThan(1000);
-    expect(grip.stats.best_laps?.['example-ring']).toBe(grip.stats.time_trial_score_s);
+    expect(grip.stats.best_laps).toEqual([
+      { track_id: 'example-ring', status: 'finished', best_lap_s: grip.stats.time_trial_score_s },
+    ]);
+    expect(grip.benchmark_run).toBe(false);
+    expect(list.find((e) => e.kind === 'baseline')?.trusted_baseline).toBe(true);
   });
 
   it('archives, unarchives, and removes entries, and announces each change', async () => {
@@ -61,7 +65,7 @@ describe('FixtureDataSource', () => {
     await expect(ds.importEntry(exported)).rejects.toThrow(/already in the garage/);
     await ds.removeEntry('ent_awd_tank');
     const back = await ds.importEntry(exported);
-    expect(back.id).toBe('ent_awd_tank');
+    expect(back).toMatchObject({ entry: { id: 'ent_awd_tank' }, created: true });
     await expect(ds.importEntry({ hello: 'world' })).rejects.toBeInstanceOf(DataError);
   });
 
@@ -72,7 +76,8 @@ describe('FixtureDataSource', () => {
       ...recorded,
       entry_ids: [...recorded.entry_ids].reverse(),
     });
-    expect(started.race_id).toBe(FIXTURE_RACE_ID);
+    expect(started.race.id).toBe(FIXTURE_RACE_ID);
+    expect(started.race.winner?.entry_id).toBe(started.result.classification[0]?.car_id);
     await expect(
       ds.startRace({ ...recorded, entry_ids: recorded.entry_ids.slice(0, 2) }),
     ).rejects.toThrow(/one recorded race/);
@@ -99,15 +104,16 @@ describe('FixtureDataSource', () => {
   it('builds standings with all four baselines and gap closed between random and the unlimited optimizer', async () => {
     const ds = fixtures();
     const s = await ds.standings();
-    expect(s.sample).toBe(true);
-    expect(s.baselines.map((b) => b.kind)).toEqual([
-      'reference',
-      'random',
+    expect(Object.keys(s.baselines).sort()).toEqual([
       'optimizer_20',
       'optimizer_unlimited',
+      'random',
+      'reference',
     ]);
-    const random = s.baselines[1]!.time_trial_score_s!;
-    const best = s.baselines[3]!.time_trial_score_s!;
+    expect(s.pending).toBe(0);
+    expect(s.rows.map((r) => r.rank)).toEqual(s.rows.map((_, i) => i + 1));
+    const random = s.baselines.random!.time_trial_score_s!;
+    const best = s.baselines.optimizer_unlimited!.time_trial_score_s!;
     for (const row of s.rows) {
       expect(row.gap_closed_pct).toBeCloseTo(
         ((random - row.time_trial_score_s!) / (random - best)) * 100,
@@ -147,7 +153,7 @@ describe('HttpDataSource', () => {
   const calls: { url: string; method: string; body?: string }[] = [];
   const respond = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
   const fakeFetch =
-    (routes: Record<string, Response>): typeof fetch =>
+    (routes: Record<string, () => Response>): typeof fetch =>
     (input: RequestInfo | URL, init?: RequestInit) => {
       const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
       calls.push({
@@ -158,55 +164,104 @@ describe('HttpDataSource', () => {
       const key = `${init?.method ?? 'GET'} ${url.replace('http://paddock.test', '')}`;
       const r = routes[key];
       return Promise.resolve(
-        r ?? respond(404, { error: { code: 'not_found', message: `no route ${key}` } }),
+        r ? r() : respond(404, { error: { code: 'not_found', message: `no route ${key}` } }),
       );
     };
+  const server = (routes: Record<string, () => Response>) =>
+    new HttpDataSource({ baseUrl: 'http://paddock.test', fetch: fakeFetch(routes) });
 
-  it('calls the endpoints in the API sketch', async () => {
+  const entry = entries[1]!;
+  const stats = {
+    best_laps: [{ track_id: 't', status: 'finished', best_lap_s: 31.2 }],
+    time_trial_score_s: null,
+    race_rating: 1512.3,
+    rated_races: 2,
+    test_runs_used: 3,
+  };
+  const summary = (over: Record<string, unknown> = {}) => ({
+    id: entry.id,
+    name: entry.name,
+    kind: entry.kind,
+    agent: entry.agent,
+    mode: entry.mode,
+    design: entry.design,
+    submitted_at: entry.submitted_at,
+    archived: false,
+    benchmark_run: true,
+    trusted_baseline: false,
+    stats,
+    ...over,
+  });
+  const result = fixture('race-8.result.json') as RaceResult;
+  const race = {
+    id: 'r1',
+    created_at: '2026-11-23T10:00:00Z',
+    source: 'manual',
+    track_id: 'example-ring',
+    track_name: 'Example Ring',
+    laps: 3,
+    seed: 7,
+    contact: true,
+    sim_version: '0.0.0-stub',
+    ruleset: 'formula-a-v1',
+    cars: [{ car_id: 'a', entry_id: 'a', name: 'A', in_garage: true }],
+    winner: { entry_id: 'a', name: 'A' },
+    result_hash: 'x',
+    replay_available: true,
+  };
+
+  it('calls the REST endpoints in docs/API.md and returns the server shapes', async () => {
     calls.length = 0;
-    const ds = new HttpDataSource({
-      baseUrl: 'http://paddock.test',
-      fetch: fakeFetch({
-        'GET /api/entries?archived=1': respond(200, []),
-        'POST /api/races': respond(200, { race_id: 'r1', result: {} }),
-        'POST /api/entries/e1/archive': respond(200, { archived: true }),
-        'DELETE /api/entries/e1': new Response(null, { status: 204 }),
-        'POST /api/gauntlet': respond(200, { job_id: 'j1' }),
-        'GET /api/standings': respond(200, { rows: [], baselines: [], protocol: 'p' }),
-      }),
+    const ds = server({
+      'GET /api/entries?archived=1': () => respond(200, [summary()]),
+      'POST /api/races': () => respond(200, { race, result }),
+      'POST /api/entries/e1/archive': () => respond(200, { entry_id: 'e1', archived: true }),
+      'DELETE /api/entries/e1': () => respond(200, { entry_id: 'e1', removed: true }),
+      'POST /api/gauntlet': () => respond(202, { job_id: 'j1' }),
+      'GET /api/gauntlet/j1': () =>
+        respond(200, {
+          job_id: 'j1',
+          entry_id: 'e1',
+          status: 'running',
+          done: 3,
+          total: 41,
+          race_ids: [],
+        }),
     });
-    await ds.listEntries({ archived: true });
-    await ds.startRace({ entry_ids: ['a', 'b'], track_id: 't', laps: 3 });
-    await ds.archiveEntry('e1', true);
+    const list = await ds.listEntries({ archived: true });
+    expect(list[0]?.benchmark_run).toBe(true);
+    expect(list[0]?.stats.time_trial_score_s).toBeNull();
+    const started = await ds.startRace({ entry_ids: ['a', 'b'], track_id: 't', laps: 3 });
+    expect(started.race.id).toBe('r1');
+    expect(await ds.archiveEntry('e1', true)).toEqual({ entry_id: 'e1', archived: true });
     await ds.removeEntry('e1');
-    await ds.startGauntlet('e1');
-    await ds.standings();
+    expect(await ds.startGauntlet('e1')).toEqual({ job_id: 'j1' });
+    expect((await ds.gauntletStatus('j1')).total).toBe(41);
     expect(calls.map((c) => `${c.method} ${c.url}`)).toEqual([
       'GET http://paddock.test/api/entries?archived=1',
       'POST http://paddock.test/api/races',
       'POST http://paddock.test/api/entries/e1/archive',
       'DELETE http://paddock.test/api/entries/e1',
       'POST http://paddock.test/api/gauntlet',
-      'GET http://paddock.test/api/standings',
+      'GET http://paddock.test/api/gauntlet/j1',
     ]);
     expect(JSON.parse(calls[1]!.body!)).toEqual({ entry_ids: ['a', 'b'], track_id: 't', laps: 3 });
     expect(ds.mcpUrl).toBe('http://paddock.test/mcp');
   });
 
-  it('turns error bodies and network failures into readable errors', async () => {
-    const ds = new HttpDataSource({
-      baseUrl: 'http://paddock.test',
-      fetch: fakeFetch({
-        'POST /api/entries/import': respond(409, {
-          error: { code: 'conflict', message: 'Entry exists.' },
-        }),
-      }),
+  it('turns error bodies, 401, and network failures into readable errors', async () => {
+    const ds = server({
+      'POST /api/entries/import': () =>
+        respond(409, { error: { code: 'conflict', message: 'Entry exists.' } }),
+      'GET /api/standings': () =>
+        respond(401, { error: { code: 'unauthorized', message: 'no token' } }),
     });
-    await expect(ds.importEntry({})).rejects.toMatchObject({
+    await expect(ds.importEntry(entry)).rejects.toMatchObject({
       message: 'Entry exists.',
       status: 409,
       code: 'conflict',
     });
+    await expect(ds.standings()).rejects.toMatchObject({ status: 401, code: 'unauthorized' });
     const down = new HttpDataSource({
       baseUrl: 'http://paddock.test',
       fetch: () => Promise.reject(new TypeError('fetch failed')),
@@ -214,48 +269,166 @@ describe('HttpDataSource', () => {
     await expect(down.health()).rejects.toThrow(/Cannot reach the Paddock server/);
   });
 
-  it('schema-checks replays before handing them to the renderer', async () => {
-    const ds = new HttpDataSource({
-      baseUrl: 'http://paddock.test',
-      fetch: fakeFetch({ 'GET /api/races/r1/replay': respond(200, { format: 'nope' }) }),
+  it('validates an import with the shared entry validator before sending anything', async () => {
+    calls.length = 0;
+    const ds = server({});
+    await expect(ds.importEntry({ format: 'paddock-entry-1', id: 'x' })).rejects.toMatchObject({
+      code: 'invalid_entry',
     });
-    await expect(ds.getRaceReplay('r1')).rejects.toThrow(/must/);
+    expect(calls).toHaveLength(0);
   });
 
-  it('streams WebSocket events to subscribers and reconnects', async () => {
-    vi.useFakeTimers();
-    const sockets: FakeSocket[] = [];
-    class FakeSocket {
-      onopen: (() => void) | null = null;
-      onmessage: ((m: { data: string }) => void) | null = null;
-      onclose: (() => void) | null = null;
-      onerror: (() => void) | null = null;
-      constructor(readonly url: string) {
-        sockets.push(this);
-      }
-      close() {
-        this.onclose?.();
-      }
+  it('rejects malformed bodies at the boundary instead of passing them to screens', async () => {
+    const ds = server({
+      'GET /api/entries': () => respond(200, [{ id: 'x' }]),
+      'GET /api/sessions': () => respond(200, { not: 'a list' }),
+      'GET /api/races/r1': () => respond(200, { race: { id: 'r1' }, result }),
+      'GET /api/races/r2/replay': () => respond(200, { format: 'nope' }),
+    });
+    await expect(ds.listEntries()).rejects.toMatchObject({ code: 'bad_response' });
+    await expect(ds.listSessions()).rejects.toMatchObject({ code: 'bad_response' });
+    await expect(ds.getRace('r1')).rejects.toMatchObject({ code: 'bad_response' });
+    await expect(ds.getRaceReplay('r2')).rejects.toMatchObject({ code: 'bad_response' });
+  });
+
+  it('turns a zero-frame replay into an empty-recording error, never a playable replay', async () => {
+    const empty = { ...raceReplay(), frame_count: 0, frames: raceReplay().cars.map(() => []) };
+    const short = { ...raceReplay(), frames: raceReplay().frames.map((f) => f.slice(0, 24)) };
+    const ds = server({
+      'GET /api/races/r1/replay': () => respond(200, empty),
+      'GET /api/races/r2/replay': () => respond(200, short),
+    });
+    await expect(ds.getRaceReplay('r1')).rejects.toMatchObject({ code: 'empty_replay' });
+    await expect(ds.getRaceReplay('r2')).rejects.toMatchObject({ code: 'bad_response' });
+  });
+
+  it('keeps pending standings metrics as null instead of zero', async () => {
+    const ds = server({
+      'GET /api/standings': () =>
+        respond(200, {
+          protocol: { id: 'p', ruleset: 'r', sim_version: 's', status: 'complete', tracks: [] },
+          pending: 2,
+          rows: [
+            {
+              rank: 1,
+              entry: summary(),
+              time_trial_score_s: 100.5,
+              tracks: [],
+              race_rating: null,
+              rated_races: 0,
+              gap_closed_pct: 40,
+            },
+            {
+              rank: 2,
+              entry: summary({ id: 'p2' }),
+              time_trial_score_s: null,
+              tracks: [],
+              race_rating: null,
+              rated_races: 0,
+              gap_closed_pct: null,
+            },
+          ],
+          baselines: { random: { entry_id: 'b', name: 'Random', time_trial_score_s: null } },
+        }),
+    });
+    const s = await ds.standings();
+    expect(s.pending).toBe(2);
+    expect(s.rows[1]).toMatchObject({ time_trial_score_s: null, gap_closed_pct: null });
+    expect(s.baselines.random?.time_trial_score_s).toBeNull();
+  });
+
+  class FakeSocket {
+    static all: FakeSocket[] = [];
+    onopen: (() => void) | null = null;
+    onmessage: ((m: { data: string }) => void) | null = null;
+    onclose: (() => void) | null = null;
+    onerror: (() => void) | null = null;
+    closed = false;
+    constructor(readonly url: string) {
+      FakeSocket.all.push(this);
     }
-    const ds = new HttpDataSource({
+    close() {
+      // Like a browser: the close event is delivered later, not inside close().
+      this.closed = true;
+    }
+    /** Deliver the (delayed) close event, if a handler is still attached. */
+    fireClose() {
+      this.onclose?.();
+    }
+    send(event: unknown) {
+      this.onmessage?.({ data: typeof event === 'string' ? event : JSON.stringify(event) });
+    }
+  }
+  const sockets = () => FakeSocket.all;
+  const ws = (over: Partial<ConstructorParameters<typeof HttpDataSource>[0]> = {}) => {
+    FakeSocket.all = [];
+    return new HttpDataSource({
       baseUrl: 'http://paddock.test',
       WebSocket: FakeSocket as unknown as typeof WebSocket,
       reconnectMinMs: 10,
+      ...over,
     });
+  };
+
+  it('streams valid WebSocket events, drops malformed ones, and reconnects after a drop', async () => {
+    vi.useFakeTimers();
+    const ds = ws();
     const got: LiveEvent[] = [];
     const off = ds.subscribe((e) => got.push(e));
-    expect(sockets[0]!.url).toBe('ws://paddock.test/ws');
-    sockets[0]!.onopen?.();
+    expect(sockets()[0]!.url).toBe('ws://paddock.test/ws');
+    sockets()[0]!.onopen?.();
     expect(ds.connection()).toBe('open');
-    sockets[0]!.onmessage?.({ data: JSON.stringify({ type: 'standings_changed' }) });
-    sockets[0]!.onmessage?.({ data: 'not json' });
+    sockets()[0]!.send({ type: 'standings_changed' });
+    sockets()[0]!.send('not json');
+    sockets()[0]!.send({ type: 'session_started' });
+    sockets()[0]!.send({ type: 'session_call', session_id: 's', seq: 1, tool: 'x', ok: true });
+    sockets()[0]!.send({ type: 'entry_removed', entry_id: 7 });
+    sockets()[0]!.send({ type: 'something_new' });
     expect(got).toEqual([{ type: 'standings_changed' }]);
-    sockets[0]!.close();
+    sockets()[0]!.fireClose();
     expect(ds.connection()).toBe('closed');
     await vi.advanceTimersByTimeAsync(20);
-    expect(sockets).toHaveLength(2);
+    expect(sockets()).toHaveLength(2);
     off();
-    vi.useRealTimers();
+  });
+
+  it('ignores the delayed close of a socket it already replaced', async () => {
+    vi.useFakeTimers();
+    const ds = ws();
+    const got: LiveEvent[] = [];
+    const off1 = ds.subscribe((e) => got.push(e));
+    const first = sockets()[0]!;
+    off1();
+    const off2 = ds.subscribe((e) => got.push(e));
+    const second = sockets()[1]!;
+    second.onopen?.();
+    // The first socket's close arrives late, after the replacement is live.
+    first.fireClose();
+    first.send({ type: 'standings_changed' });
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(sockets()).toHaveLength(2);
+    expect(ds.connection()).toBe('open');
+    second.send({ type: 'standings_changed' });
+    expect(got).toEqual([{ type: 'standings_changed' }]);
+    off2();
+  });
+
+  it('survives the Strict Mode mount, unmount, mount cycle with one live socket', async () => {
+    vi.useFakeTimers();
+    const ds = ws();
+    const got: LiveEvent[] = [];
+    // React Strict Mode runs effects twice: subscribe, unsubscribe, subscribe.
+    ds.subscribe((e) => got.push(e))();
+    const off = ds.subscribe((e) => got.push(e));
+    expect(sockets()).toHaveLength(2);
+    expect(sockets()[0]!.closed).toBe(true);
+    sockets()[0]!.fireClose();
+    sockets()[1]!.onopen?.();
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(sockets()).toHaveLength(2);
+    for (const s of sockets()) s.send({ type: 'standings_changed' });
+    expect(got).toHaveLength(1);
+    off();
   });
 });
 

@@ -5,6 +5,7 @@ import { CarSvg } from '../components/CarSvg';
 import { LineChart } from '../components/charts';
 import {
   AgentBadge,
+  BenchmarkMark,
   ConnectBlock,
   EmptyState,
   ErrorState,
@@ -13,6 +14,8 @@ import {
 } from '../components/ui';
 import { useData, useLiveEvents, useResource } from '../data/hooks';
 import type { SessionDetail, SessionSummary } from '../data/types';
+import { LIVE_SESSION_ID } from '../data/fixture-source';
+import { bestLapDelta, bestLapOf, runLabel, runTrend } from '../lib/runs';
 import { designDiff, designGroups } from '../lib/design';
 import { formatDelta, formatLapTime, formatTimeOfDay } from '../lib/format';
 import { Link, navigate } from '../lib/router';
@@ -79,19 +82,15 @@ export function WorkshopScreen({ session }: { session?: string | undefined }) {
                 data-testid="session-item"
               >
                 <span className="session-item__top">
-                  <span className="session-item__name">{s.name ?? s.id}</span>
-                  {s.status === 'active' ? (
-                    <span className="live-tag">Live</span>
-                  ) : (
-                    <span className="tag">{s.status === 'submitted' ? 'Submitted' : 'Ended'}</span>
-                  )}
+                  <span className="session-item__name">{sessionTitle(s)}</span>
+                  <SessionStatus session={s} />
                 </span>
                 <span className="session-item__meta">
-                  {s.agent.model} in {s.agent.harness}
+                  {s.id === LIVE_SESSION_ID ? 'Replayed fixture session' : `Session ${s.id}`}
                 </span>
                 <span className="session-item__meta muted">
                   {s.test_runs_used}
-                  {s.test_budget !== undefined ? ` of ${s.test_budget}` : ''} test runs
+                  {s.test_budget !== null ? ` of ${s.test_budget}` : ''} test runs
                 </span>
               </button>
             ))}
@@ -107,15 +106,37 @@ function SessionView({ id }: { id: string }) {
   const detail = useResource<SessionDetail>((d) => d.getSession(id), [id]);
   const [pinned, setPinned] = useState<string | null>(null);
   const [arrival, setArrival] = useState<string | null>(null);
+  // Calls that arrived over the WebSocket since the session was loaded. The
+  // session_call event carries the call record, so nothing is re-fetched.
+  const [calls, setCalls] = useState<BuildHistoryItem[]>([]);
   useLiveEvents((e) => {
-    if ((e.type === 'session_call' || e.type === 'test_run') && e.session_id === id)
-      detail.reload();
+    if (e.type === 'session_call' && e.session_id === id) setCalls((c) => [...c, e.call]);
     if (e.type === 'session_started' && e.session.id === id) {
       setPinned(null);
+      setCalls([]);
       detail.reload();
     }
     if (e.type === 'test_run' && e.session_id === id) setArrival(e.run.id);
   });
+  const log = useMemo(
+    () => (detail.status === 'ok' ? mergeCalls(detail.data.log, calls) : []),
+    [detail.status, detail.data, calls],
+  );
+  // A session summary only changes with calls; keep its counters in step.
+  const session = useMemo((): SessionSummary | null => {
+    if (detail.status !== 'ok') return null;
+    const base = detail.data.session;
+    if (calls.length === 0) return base;
+    const runs = log.filter((h) => h.tool === 'run_test' && h.ok && h.test_run_id).length;
+    const last = log.at(-1);
+    return {
+      ...base,
+      calls: log.length,
+      test_runs_used: Math.max(base.test_runs_used, runs),
+      last_call_at: last?.at ?? base.last_call_at,
+      status: last?.tool === 'submit_entry' && last.ok ? 'submitted' : base.status,
+    };
+  }, [calls.length, detail.status, detail.data, log]);
   useEffect(() => {
     if (!arrival) return;
     const t = setTimeout(() => setArrival(null), 2600);
@@ -134,8 +155,8 @@ function SessionView({ id }: { id: string }) {
     );
   return (
     <SessionBody
-      session={detail.data.session}
-      log={detail.data.log}
+      session={session ?? detail.data.session}
+      log={log}
       pinned={pinned}
       setPinned={setPinned}
       arrival={arrival}
@@ -163,10 +184,9 @@ function SessionBody({
   const latestDesign = [...log].reverse().find((h) => h.design)?.design;
   const changes = current ? designDiff(prev?.design, current.design) : [];
   const color = latestDesign?.cosmetic?.primary_color ?? '#94a3b8';
-  const trend = runs.map(
-    (r, i) => [i + 1, r.result?.best_lap_s ?? r.result?.total_time_s ?? 0] as [number, number],
-  );
-  const best = Math.min(...runs.map((r) => r.result?.best_lap_s ?? Infinity));
+  const trend = runTrend(runs.map((r) => r.result));
+  const best = Math.min(...runs.map((r) => bestLapOf(r.result) ?? Infinity));
+  const delta = current ? bestLapDelta(prev?.result, current.result) : undefined;
   const used = session.test_runs_used;
   const budget = session.test_budget;
   const feedRef = useRef<HTMLOListElement>(null);
@@ -180,11 +200,15 @@ function SessionBody({
     >
       <header className="session__head">
         <div className="session__title">
-          <h2>{session.name ?? session.id}</h2>
+          <h2>{sessionTitle(session)}</h2>
+          <p className="muted session__pins" data-testid="session-pins">
+            Session {session.id}. Pinned to simulator {session.sim_version || 'unknown'},{' '}
+            {session.ruleset || 'unknown ruleset'}, {session.protocol || 'unknown protocol'}.
+          </p>
           <div className="session__tags">
-            {session.status === 'active' ? <span className="live-tag">Live</span> : null}
-            <AgentBadge agent={session.agent} />
-            <span className="tag">{session.mode === 'benchmark' ? 'Benchmark' : 'Free play'}</span>
+            <SessionStatus session={session} />
+            <AgentBadge agent={{ ...session.agent, verified: false }} />
+            <BenchmarkMark entry={session} />
             {session.entry_id ? (
               <Link to={{ name: 'entry', id: session.entry_id }} className="btn btn--sm btn--ghost">
                 Open entry <ArrowRight weight="bold" />
@@ -197,11 +221,11 @@ function SessionBody({
             Test budget{' '}
             <strong>
               {used}
-              {budget !== undefined ? ` of ${budget}` : ''}
+              {budget !== null ? ` of ${budget}` : ''}
             </strong>
-            {budget === undefined ? <span className="muted"> (free play, unlimited)</span> : null}
+            {budget === null ? <span className="muted"> (free play, unlimited)</span> : null}
           </span>
-          {budget !== undefined ? (
+          {budget !== null ? (
             <span className="budget__cells" aria-hidden="true">
               {Array.from({ length: budget }, (_, i) => (
                 <span key={i} className={i < used ? 'is-used' : ''} />
@@ -222,8 +246,7 @@ function SessionBody({
               />
               {arrival && arrival === current.test_run_id ? (
                 <div className="arrival" role="status" data-testid="run-arrival">
-                  New test lap: run {currentIndex + 1}, best{' '}
-                  {formatLapTime(current.result?.best_lap_s)}
+                  New test lap: run {currentIndex + 1}, best {runLabel(current.result)}
                 </div>
               ) : null}
             </>
@@ -238,12 +261,12 @@ function SessionBody({
               <li key={r.test_run_id}>
                 <button
                   type="button"
-                  className={`run-chip${i === currentIndex ? ' is-current' : ''}${r.result?.best_lap_s === best ? ' is-best' : ''}`}
+                  className={`run-chip${i === currentIndex ? ' is-current' : ''}${bestLapOf(r.result) === best ? ' is-best' : ''}${bestLapOf(r.result) === null ? ' is-nolap' : ''}`}
                   onClick={() => setPinned(i === runs.length - 1 ? null : r.test_run_id)}
                   aria-current={i === currentIndex ? 'step' : undefined}
                 >
                   <span className="run-chip__n">{i + 1}</span>
-                  <span className="run-chip__time">{formatLapTime(r.result?.best_lap_s)}</span>
+                  <span className="run-chip__time">{runLabel(r.result)}</span>
                 </button>
               </li>
             ))}
@@ -301,13 +324,9 @@ function SessionBody({
                 ))}
               </ul>
             )}
-            {current &&
-            prev?.result?.best_lap_s !== undefined &&
-            current.result?.best_lap_s !== undefined ? (
-              <p
-                className={`delta ${current.result.best_lap_s < prev.result.best_lap_s ? 'delta--gain' : 'delta--loss'}`}
-              >
-                {formatDelta(current.result.best_lap_s - prev.result.best_lap_s)} s best lap
+            {delta !== undefined ? (
+              <p className={`delta ${delta < 0 ? 'delta--gain' : 'delta--loss'}`}>
+                {formatDelta(delta)} s best lap
               </p>
             ) : null}
           </div>
@@ -351,7 +370,9 @@ function SessionBody({
                 <span className="mono feed__tool">{h.tool}</span>
                 <span className="feed__what">
                   {h.result
-                    ? `best lap ${formatLapTime(h.result.best_lap_s)}`
+                    ? h.result.best_lap_s !== undefined
+                      ? `best lap ${formatLapTime(h.result.best_lap_s)}`
+                      : `${h.result.status}, no completed lap`
                     : h.valid === false
                       ? 'design rejected'
                       : h.valid
@@ -388,4 +409,37 @@ function LiveReplay({ runId, title }: { runId: string; title: string }) {
       title={title}
     />
   );
+}
+
+/** Calls from the WebSocket appended to a loaded log, skipping any the log already has. */
+export function mergeCalls(log: BuildHistoryItem[], calls: BuildHistoryItem[]): BuildHistoryItem[] {
+  const last = log.at(-1)?.seq ?? 0;
+  const seen = new Set(log.map((h) => h.seq));
+  const extra: BuildHistoryItem[] = [];
+  for (const c of calls) {
+    if (c.seq > last && !seen.has(c.seq)) {
+      seen.add(c.seq);
+      extra.push(c);
+    }
+  }
+  return extra.length ? [...log, ...extra.sort((a, b) => a.seq - b.seq)] : log;
+}
+
+export function sessionTitle(s: Pick<SessionSummary, 'agent'>): string {
+  return `${s.agent.model} in ${s.agent.harness}`;
+}
+
+function SessionStatus({ session }: { session: SessionSummary }) {
+  if (session.status === 'active') return <span className="live-tag">Live</span>;
+  if (session.status === 'expired') {
+    return (
+      <span
+        className="tag tag--warn"
+        title={session.closed_reason ?? 'The server changed since this session began.'}
+      >
+        Expired{session.closed_reason ? `: ${session.closed_reason}` : ''}
+      </span>
+    );
+  }
+  return <span className="tag">Submitted</span>;
 }

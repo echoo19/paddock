@@ -47,5 +47,11 @@ export function makeRace(
   laps: number,
   extra: { markRate?: number; kind?: ReplayT['kind'] } = {},
 ): { replay: ReplayT; result: RaceResult } {
-  return syntheticRace({ track: fixtureTrack(), cars, laps, defaultDesign: fixtureDesigns()[0]!, ...extra });
+  return syntheticRace({
+    track: fixtureTrack(),
+    cars,
+    laps,
+    defaultDesign: fixtureDesigns()[0]!,
+    ...extra,
+  });
 }

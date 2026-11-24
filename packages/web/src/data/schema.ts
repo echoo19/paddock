@@ -11,57 +11,72 @@
  * types, only the shapes in this file change.
  *
  * Nullable metrics (scores and gap closed while time trials are still
- * computing, or when baselines are missing) are normalized to `undefined`
- * here, so screens have one "pending" case to handle.
+ * computing, or when the protocol track set is incomplete) arrive as null and
+ * stay null; anything non-finite is treated as null too, so screens have one
+ * "pending" case to handle.
  */
 import { CH, parse, type Replay, type SchemaName, type SchemaTypeMap } from '@paddock/shared';
-import { DataError } from './types';
 import type {
-  BaselineMark,
   EntryDetail,
   EntryStats,
   EntrySummary,
-  GauntletStatus,
-  Health,
-  LiveEvent,
+  GauntletJob,
+  HealthResponse,
+  RaceCarSummary,
   RaceDetail,
   RaceSummary,
   SessionDetail,
   SessionSummary,
   StandingRow,
   Standings,
+  StandingsBaseline,
   TestRunDetail,
-  TestRunInfo,
+  TestRunSummary,
   TrackSummary,
-} from './types';
+  TrackTime,
+} from '@paddock/shared';
+import { DataError, type LiveEvent } from './types';
 
 type Check<T> = (v: unknown, path: string) => T;
 
 function fail(path: string, what: string): never {
-  throw new DataError(`Unexpected data from the server: ${path || 'the response'} ${what}.`, undefined, 'bad_response');
+  throw new DataError(
+    `Unexpected data from the server: ${path || 'the response'} ${what}.`,
+    undefined,
+    'bad_response',
+  );
 }
 
-const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+const isObj = (v: unknown): v is Record<string, unknown> =>
+  typeof v === 'object' && v !== null && !Array.isArray(v);
 
-export const str: Check<string> = (v, p) => (typeof v === 'string' ? v : fail(p, 'should be a string'));
+export const str: Check<string> = (v, p) =>
+  typeof v === 'string' ? v : fail(p, 'should be a string');
 export const num: Check<number> = (v, p) =>
   typeof v === 'number' && Number.isFinite(v) ? v : fail(p, 'should be a finite number');
-export const bool: Check<boolean> = (v, p) => (typeof v === 'boolean' ? v : fail(p, 'should be true or false'));
+export const bool: Check<boolean> = (v, p) =>
+  typeof v === 'boolean' ? v : fail(p, 'should be true or false');
 
-/** A metric that may be null or missing while it is pending. Non-finite values count as pending. */
-export const metric: Check<number | undefined> = (v) =>
-  typeof v === 'number' && Number.isFinite(v) ? v : undefined;
+/** A metric that is null while pending. Missing or non-finite values count as pending too. */
+export const metric: Check<number | null> = (v) =>
+  typeof v === 'number' && Number.isFinite(v) ? v : null;
+
+/** A string or null. */
+export const strOrNull: Check<string | null> = (v, p) =>
+  v === null || v === undefined ? null : str(v, p);
 
 export function opt<T>(c: Check<T>): Check<T | undefined> {
   return (v, p) => (v === undefined || v === null ? undefined : c(v, p));
 }
 
 export function arr<T>(c: Check<T>): Check<T[]> {
-  return (v, p) => (Array.isArray(v) ? v.map((x, i) => c(x, `${p}[${i}]`)) : fail(p, 'should be a list'));
+  return (v, p) =>
+    Array.isArray(v) ? v.map((x, i) => c(x, `${p}[${i}]`)) : fail(p, 'should be a list');
 }
 
 export function oneOf<T extends string>(...values: T[]): Check<T> {
-  return (v, p) => ((values as unknown[]).includes(v) ? (v as T) : fail(p, `should be one of ${values.join(', ')}`));
+  return (v, p) =>
+    (values as unknown[]).includes(v) ? (v as T) : fail(p, `should be one of ${values.join(', ')}`);
 }
 
 export function record<T>(c: Check<T>): Check<Record<string, T>> {
@@ -116,14 +131,20 @@ export function checkReplay(v: unknown, path = 'replay'): Replay {
     throw new DataError('This recording has no frames to play.', undefined, 'empty_replay');
   }
   if (replay.frames.length !== replay.cars.length) {
-    fail(`${path}.frames`, `should have one entry per car (${replay.cars.length}), has ${replay.frames.length}`);
+    fail(
+      `${path}.frames`,
+      `should have one entry per car (${replay.cars.length}), has ${replay.frames.length}`,
+    );
   }
   const want = replay.frame_count * replay.channels.length;
   replay.frames.forEach((f, i) => {
-    if (f.length !== want) fail(`${path}.frames[${i}]`, `should hold ${want} values, holds ${f.length}`);
+    if (f.length !== want)
+      fail(`${path}.frames[${i}]`, `should hold ${want} values, holds ${f.length}`);
   });
-  if (!(replay.dt_s > 0) || !(replay.track.length_m > 0)) fail(path, 'has a zero frame interval or track length');
-  if (replay.channels[CH.flags] !== 'flags') fail(`${path}.channels`, 'are not in paddock-replay-1 order');
+  if (!(replay.dt_s > 0) || !(replay.track.length_m > 0))
+    fail(path, 'has a zero frame interval or track length');
+  if (replay.channels[CH.flags] !== 'flags')
+    fail(`${path}.channels`, 'are not in paddock-replay-1 order');
   return replay;
 }
 
@@ -134,133 +155,305 @@ const agent = obj({
   verified: (v, p) => (v === false ? (false as const) : fail(p, 'must be false in v1')),
 });
 
+const trackBest = obj({
+  track_id: str,
+  status: oneOf('finished', 'dnf'),
+  best_lap_s: metric,
+});
+
 const stats: Check<EntryStats> = (v, p) => {
-  if (v === undefined || v === null) return {};
-  return obj({
-    best_laps: opt((x, q) => {
-      const r = record((y) => metric(y, q))(x, q);
-      return Object.fromEntries(Object.entries(r).filter((e): e is [string, number] => e[1] !== undefined));
-    }),
+  if (v === undefined || v === null) {
+    return {
+      best_laps: [],
+      time_trial_score_s: null,
+      race_rating: null,
+      rated_races: 0,
+      test_runs_used: null,
+    };
+  }
+  const s = obj({
+    best_laps: opt(arr(trackBest)),
     time_trial_score_s: metric,
     race_rating: metric,
-    races: opt(num),
-    test_runs_used: opt(num),
+    rated_races: opt(num),
+    test_runs_used: metric,
   })(v, p);
+  return {
+    best_laps: s.best_laps ?? [],
+    time_trial_score_s: s.time_trial_score_s ?? null,
+    race_rating: s.race_rating ?? null,
+    rated_races: s.rated_races ?? 0,
+    test_runs_used: s.test_runs_used ?? null,
+  };
 };
+
+const baselineKind = oneOf('reference', 'random', 'optimizer_20', 'optimizer_unlimited');
 
 export const entrySummary: Check<EntrySummary> = (v, p) => {
   const e = obj({
     id: str,
     name: str,
     kind: oneOf('agent', 'baseline'),
-    baseline: opt(oneOf('reference', 'random', 'optimizer_20', 'optimizer_unlimited')),
+    baseline: opt(baselineKind),
     agent,
     mode: oneOf('benchmark', 'free_play'),
     design: schema('design'),
     submitted_at: str,
     archived: opt(bool),
+    benchmark_run: opt(bool),
+    trusted_baseline: opt(bool),
     stats,
   })(v, p);
-  return { ...e, archived: e.archived ?? false, stats: e.stats };
+  return {
+    ...e,
+    archived: e.archived ?? false,
+    benchmark_run: e.benchmark_run ?? false,
+    trusted_baseline: e.trusted_baseline ?? false,
+    stats: e.stats,
+  };
 };
 
 export const entryDetail: Check<EntryDetail> = (v, p) => {
-  const d = obj({ entry: schema('entry'), stats, archived: opt(bool) })(v, p);
-  return { entry: d.entry, stats: d.stats, archived: d.archived ?? false };
+  const d = obj({
+    entry: schema('entry'),
+    stats,
+    archived: opt(bool),
+    benchmark_run: opt(bool),
+    trusted_baseline: opt(bool),
+  })(v, p);
+  return {
+    entry: d.entry,
+    stats: d.stats,
+    archived: d.archived ?? false,
+    benchmark_run: d.benchmark_run ?? false,
+    trusted_baseline: d.trusted_baseline ?? false,
+  };
 };
 
-export const health = obj({
-  ok: bool,
-  sim_version: str,
-  sim_backend: str,
-  ruleset: str,
-  protocol: str,
-}) satisfies Check<Health>;
+export const health: Check<HealthResponse> = (v, p) => {
+  const h = obj({
+    ok: bool,
+    app: opt(str),
+    version: opt(str),
+    sim_version: str,
+    sim_backend: str,
+    ruleset: str,
+    protocol: str,
+    data_dir: opt(str),
+    benchmark_locked: opt(bool),
+  })(v, p);
+  return {
+    ok: true,
+    app: 'paddock',
+    version: h.version ?? '',
+    sim_version: h.sim_version,
+    sim_backend: h.sim_backend,
+    ruleset: h.ruleset,
+    protocol: h.protocol,
+    data_dir: h.data_dir ?? '',
+    benchmark_locked: h.benchmark_locked ?? false,
+  };
+};
 
 export const trackSummary: Check<TrackSummary> = obj({
   id: str,
   name: str,
   kind: oneOf('tight', 'fast', 'mixed', 'generated'),
+  held_out: (v) => v === true,
+  description: opt(str),
   length_m: num,
-  corners: num,
+  width_m: num,
+  corner_count: num,
   default_laps: opt(num),
 });
 
-export const raceSummary: Check<RaceSummary> = obj({
-  race_id: str,
-  track_id: str,
-  track_name: opt(str),
-  laps: num,
-  seed: num,
-  entry_ids: arr(str),
-  created_at: opt(str),
-  winner_id: opt(str),
+const raceCar: Check<RaceCarSummary> = obj({
+  car_id: str,
+  entry_id: str,
+  name: str,
+  model: opt(str),
+  harness: opt(str),
+  in_garage: (v) => v !== false,
 });
 
-export const raceDetail: Check<RaceDetail> = obj({ race: raceSummary, result: schema('raceResult') });
+export const raceSummary: Check<RaceSummary> = (v, p) => {
+  const r = obj({
+    id: str,
+    created_at: str,
+    source: oneOf('manual', 'agent', 'gauntlet', 'sample'),
+    gauntlet_job_id: opt(str),
+    track_id: str,
+    track_name: opt(str),
+    laps: num,
+    seed: num,
+    contact: opt(bool),
+    sim_version: opt(str),
+    ruleset: opt(str),
+    cars: arr(raceCar),
+    winner: opt(obj({ entry_id: str, name: str })),
+    result_hash: opt(str),
+    replay_available: opt(bool),
+  })(v, p);
+  return {
+    ...r,
+    track_name: r.track_name ?? r.track_id,
+    contact: r.contact ?? true,
+    sim_version: r.sim_version ?? '',
+    ruleset: r.ruleset ?? '',
+    winner: r.winner ?? null,
+    result_hash: r.result_hash ?? '',
+    replay_available: r.replay_available ?? true,
+  };
+};
 
-export const gauntletStatus: Check<GauntletStatus> = obj({
-  status: oneOf('queued', 'running', 'done', 'error'),
-  done: num,
-  total: num,
-  summary: opt(str),
-  error: opt(str),
+export const raceDetail: Check<RaceDetail> = obj({
+  race: raceSummary,
+  result: schema('raceResult'),
 });
+
+export const gauntletJob: Check<GauntletJob> = (v, p) => {
+  const g = obj({
+    job_id: str,
+    entry_id: str,
+    status: oneOf('queued', 'running', 'done', 'failed'),
+    done: num,
+    total: num,
+    race_ids: opt(arr(str)),
+    error: opt(str),
+    summary: opt(
+      obj({
+        entry_id: str,
+        races: num,
+        wins: num,
+        average_position: num,
+        race_rating: metric,
+        rating_rank: metric,
+      }),
+    ),
+  })(v, p);
+  const { summary, ...rest } = g;
+  return {
+    ...rest,
+    race_ids: g.race_ids ?? [],
+    ...(summary
+      ? {
+          summary: {
+            ...summary,
+            race_rating: summary.race_rating ?? null,
+            rating_rank: summary.rating_rank ?? null,
+          },
+        }
+      : {}),
+  };
+};
+
+const trackTime: Check<TrackTime> = (v, p) => {
+  const t = obj({
+    track_id: str,
+    held_out: opt(bool),
+    status: oneOf('finished', 'dnf'),
+    total_time_s: num,
+    scored_time_s: num,
+    best_lap_s: metric,
+  })(v, p);
+  return { ...t, held_out: t.held_out ?? false, best_lap_s: t.best_lap_s ?? null };
+};
 
 const standingRow: Check<StandingRow> = (v, p) => {
   const r = obj({
+    rank: opt(num),
     entry: entrySummary,
     time_trial_score_s: metric,
-    track_times: opt(record((x) => metric(x, ''))),
-    tracks_scored: opt(num),
+    tracks: opt(arr(trackTime)),
     race_rating: metric,
-    races: opt(num),
+    rated_races: opt(num),
     gap_closed_pct: metric,
   })(v, p);
-  const trackTimes = r.track_times
-    ? Object.fromEntries(Object.entries(r.track_times).filter((e): e is [string, number] => e[1] !== undefined))
-    : undefined;
-  const { track_times: _raw, ...rest } = r;
-  return { ...rest, races: r.races ?? 0, ...(trackTimes ? { track_times: trackTimes } : {}) };
+  return {
+    rank: r.rank ?? 0,
+    entry: r.entry,
+    time_trial_score_s: r.time_trial_score_s ?? null,
+    tracks: r.tracks ?? [],
+    race_rating: r.race_rating ?? null,
+    rated_races: r.rated_races ?? 0,
+    gap_closed_pct: r.gap_closed_pct ?? null,
+  };
 };
 
-const baselineMark: Check<BaselineMark> = obj({
-  kind: oneOf('reference', 'random', 'optimizer_20', 'optimizer_unlimited'),
-  label: str,
-  entry_id: opt(str),
-  time_trial_score_s: metric,
-  gap_closed_pct: metric,
-});
+const standingsBaseline: Check<StandingsBaseline> = (v, p) => {
+  const b = obj({ entry_id: str, name: str, time_trial_score_s: metric })(v, p);
+  return { ...b, time_trial_score_s: b.time_trial_score_s ?? null };
+};
 
 export const standings: Check<Standings> = (v, p) => {
   const s = obj({
-    rows: arr(standingRow),
-    baselines: opt(arr(baselineMark)),
-    protocol: opt(str),
+    protocol: obj({
+      id: str,
+      ruleset: opt(str),
+      sim_version: opt(str),
+      status: oneOf('complete', 'incomplete'),
+      error: opt(str),
+      tracks: opt(arr(obj({ id: str, name: str, held_out: (x) => x === true }))),
+    }),
     pending: opt(num),
-    sample: opt(bool),
-    note: opt(str),
+    rows: arr(standingRow),
+    baselines: opt(
+      obj({
+        reference: opt(standingsBaseline),
+        random: opt(standingsBaseline),
+        optimizer_20: opt(standingsBaseline),
+        optimizer_unlimited: opt(standingsBaseline),
+      }),
+    ),
   })(v, p);
-  return { ...s, baselines: s.baselines ?? [], protocol: s.protocol ?? '' };
+  return {
+    protocol: {
+      ...s.protocol,
+      ruleset: s.protocol.ruleset ?? '',
+      sim_version: s.protocol.sim_version ?? '',
+      tracks: s.protocol.tracks ?? [],
+    },
+    pending: s.pending ?? 0,
+    rows: s.rows,
+    baselines: s.baselines ?? {},
+  };
 };
 
-const sessionSummary: Check<SessionSummary> = obj({
-  id: str,
-  status: oneOf('active', 'submitted', 'ended'),
-  agent,
-  mode: oneOf('benchmark', 'free_play'),
-  started_at: str,
-  test_runs_used: num,
-  test_budget: opt(num),
-  entry_id: opt(str),
-  name: opt(str),
-  last_call_at: opt(str),
-});
+export const sessionSummary: Check<SessionSummary> = (v, p) => {
+  const s = obj({
+    id: str,
+    mode: oneOf('benchmark', 'free_play'),
+    agent: obj({ model: str, harness: str, harness_version: opt(str) }),
+    status: oneOf('active', 'submitted', 'expired'),
+    closed_reason: opt(str),
+    benchmark_run: opt(bool),
+    sim_version: opt(str),
+    ruleset: opt(str),
+    protocol: opt(str),
+    created_at: str,
+    last_call_at: opt(str),
+    calls: opt(num),
+    test_budget: metric,
+    test_runs_used: num,
+    entry_id: strOrNull,
+  })(v, p);
+  return {
+    ...s,
+    benchmark_run: s.benchmark_run ?? false,
+    sim_version: s.sim_version ?? '',
+    ruleset: s.ruleset ?? '',
+    protocol: s.protocol ?? '',
+    last_call_at: s.last_call_at ?? s.created_at,
+    calls: s.calls ?? 0,
+    test_budget: s.test_budget ?? null,
+    entry_id: s.entry_id ?? null,
+  };
+};
 
 export const sessionList: Check<SessionSummary[]> = arr(sessionSummary);
 
 /** Build-history items are the Entry schema's build_history items; check them through a minimal Entry. */
-const historyItems: Check<SessionDetail['log']> = (v, p) => {
+export const historyItems: Check<SessionDetail['log']> = (v, p) => {
   if (!Array.isArray(v)) fail(p, 'should be a list');
   const probe = {
     format: 'paddock-entry-1',
@@ -271,7 +464,12 @@ const historyItems: Check<SessionDetail['log']> = (v, p) => {
     mode: 'free_play',
     design: {
       ruleset: 'formula-a-v1',
-      chassis: { wheelbase_m: 2.7, track_width_m: 1.75, weight_dist_front_pct: 47, roll_stiffness_front_pct: 52 },
+      chassis: {
+        wheelbase_m: 2.7,
+        track_width_m: 1.75,
+        weight_dist_front_pct: 47,
+        roll_stiffness_front_pct: 52,
+      },
       powertrain: { engine_tier: 3, drivetrain: 'RWD', gear_ratios: [3], final_drive: 3.7 },
       aero: { front_wing_pct: 50, rear_wing_pct: 55 },
       tires: { compound: 'medium', width: 'standard' },
@@ -287,59 +485,105 @@ const historyItems: Check<SessionDetail['log']> = (v, p) => {
   return schema('entry')(probe, p).build_history;
 };
 
-export const sessionDetail: Check<SessionDetail> = obj({ session: sessionSummary, log: historyItems });
+export const testRunSummary: Check<TestRunSummary> = (v, p) => {
+  const r = obj({
+    id: str,
+    session_id: str,
+    seq: num,
+    created_at: str,
+    track_id: str,
+    laps: num,
+    seed: num,
+    design: schema('design'),
+    status: oneOf('finished', 'dnf'),
+    total_time_s: num,
+    best_lap_s: metric,
+    lap_times_s: arr(num),
+    replay_available: opt(bool),
+  })(v, p);
+  return { ...r, best_lap_s: r.best_lap_s ?? null, replay_available: r.replay_available ?? true };
+};
 
-const testRunInfo: Check<TestRunInfo> = obj({
-  id: str,
-  session_id: opt(str),
-  design: schema('design'),
-  track_id: str,
-  laps: num,
-  seed: num,
-  result: opt((x, p) => historyItems([{ seq: 1, at: 'x', tool: 'run_test', ok: true, result: x }], p)[0]?.result),
+export const sessionDetail: Check<SessionDetail> = (v, p) => {
+  const d = obj({
+    session: sessionSummary,
+    log: historyItems,
+    test_runs: opt(arr(testRunSummary)),
+  })(v, p);
+  return { ...d, test_runs: d.test_runs ?? [] };
+};
+
+export const testRunDetail: Check<TestRunDetail> = obj({
+  run: testRunSummary,
+  telemetry: schema('telemetry'),
 });
 
-export const testRunDetail: Check<TestRunDetail> = obj({ run: testRunInfo, telemetry: schema('telemetry') });
+const telemetrySummary = (v: unknown, p: string) => {
+  if (!isObj(v)) fail(p, 'should be an object');
+  // The summary is Telemetry without its trace; check it as one.
+  return schema('telemetry')({ ...v, trace: undefined }, p);
+};
 
 /** Parses one WebSocket message; anything malformed is dropped (null) rather than dispatched. */
 export function liveEvent(raw: unknown): LiveEvent | null {
   try {
     if (!isObj(raw)) return null;
     switch (raw.type) {
+      case 'hello':
+        return {
+          type: 'hello',
+          sim_version: str(raw.sim_version, 'sim_version'),
+          protocol: str(raw.protocol, 'protocol'),
+        };
       case 'session_started':
         return { type: 'session_started', session: sessionSummary(raw.session, 'session') };
-      case 'session_call':
-        return obj({
-          type: (x) => x as 'session_call',
-          session_id: str,
-          seq: num,
-          tool: str,
-          ok: bool,
-          item: opt((x, p) => historyItems([x], p)[0]),
-        })(raw, '');
-      case 'test_run':
-        return obj({
-          type: (x) => x as 'test_run',
-          session_id: str,
-          run: testRunInfo,
-          design: schema('design'),
-          summary: opt((x, p) => historyItems([{ seq: 1, at: 'x', tool: 'run_test', ok: true, result: x }], p)[0]?.result),
-        })(raw, '');
+      case 'session_call': {
+        const call = historyItems([raw.call], 'call')[0];
+        if (!call) return null;
+        return {
+          type: 'session_call',
+          session_id: str(raw.session_id, 'session_id'),
+          seq: num(raw.seq, 'seq'),
+          tool: str(raw.tool, 'tool'),
+          ok: bool(raw.ok, 'ok'),
+          call,
+        };
+      }
+      case 'test_run': {
+        const summary = telemetrySummary(raw.summary, 'summary');
+        const { trace: _t, ...withoutTrace } = summary;
+        return {
+          type: 'test_run',
+          session_id: str(raw.session_id, 'session_id'),
+          run: testRunSummary(raw.run, 'run'),
+          design: schema('design')(raw.design, 'design'),
+          summary: withoutTrace,
+        };
+      }
       case 'entry_submitted':
         return { type: 'entry_submitted', entry: entrySummary(raw.entry, 'entry') };
+      case 'entry_imported':
+        return { type: 'entry_imported', entry: entrySummary(raw.entry, 'entry') };
       case 'entry_removed':
         return { type: 'entry_removed', entry_id: str(raw.entry_id, 'entry_id') };
       case 'entry_archived':
-        return { type: 'entry_archived', entry_id: str(raw.entry_id, 'entry_id'), archived: bool(raw.archived, 'archived') };
+        return {
+          type: 'entry_archived',
+          entry_id: str(raw.entry_id, 'entry_id'),
+          archived: bool(raw.archived, 'archived'),
+        };
       case 'race_finished':
         return { type: 'race_finished', race: raceSummary(raw.race, 'race') };
       case 'gauntlet_progress':
         return {
           type: 'gauntlet_progress',
           job_id: str(raw.job_id, 'job_id'),
+          entry_id: str(raw.entry_id, 'entry_id'),
           done: num(raw.done, 'done'),
           total: num(raw.total, 'total'),
         };
+      case 'gauntlet_finished':
+        return { type: 'gauntlet_finished', job: gauntletJob(raw.job, 'job') };
       case 'standings_changed':
         return { type: 'standings_changed' };
       default:

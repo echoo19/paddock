@@ -1,7 +1,7 @@
-import { Check, Copy, SealWarning, WarningCircle } from '@phosphor-icons/react';
+import { Check, Copy, LockSimple, SealWarning, WarningCircle } from '@phosphor-icons/react';
 import { useState, type ReactNode } from 'react';
 import type { EntryAgent } from '@paddock/shared';
-import type { BaselineKind } from '../data/types';
+import type { BaselineKind, EntrySummary } from '../data/types';
 
 export function AgentBadge({ agent, compact = false }: { agent: EntryAgent; compact?: boolean }) {
   return (
@@ -40,6 +40,40 @@ export function BaselineTag({ kind }: { kind: BaselineKind }) {
   );
 }
 
+/**
+ * How an entry's benchmark claim was made: a run under the operator's
+ * benchmark lock (run token) versus a mode the agent only declared.
+ */
+export function BenchmarkMark({ entry }: { entry: Pick<EntrySummary, 'mode' | 'benchmark_run'> }) {
+  if (entry.benchmark_run) {
+    return (
+      <span
+        className="tag tag--locked"
+        data-testid="benchmark-run"
+        title="Submitted under the operator's benchmark lock with a run token."
+      >
+        <LockSimple weight="fill" aria-hidden="true" /> Benchmark run
+      </span>
+    );
+  }
+  if (entry.mode === 'benchmark') {
+    return (
+      <span
+        className="tag"
+        data-testid="benchmark-declared"
+        title="The agent chose benchmark mode itself; it did not run under the operator's benchmark lock."
+      >
+        Benchmark, self-declared
+      </span>
+    );
+  }
+  return (
+    <span className="tag" data-testid="free-play">
+      Free play
+    </span>
+  );
+}
+
 export function ErrorState({
   error,
   onRetry,
@@ -49,6 +83,30 @@ export function ErrorState({
   onRetry?: () => void;
   title?: string;
 }) {
+  const code = (error as { code?: string }).code;
+  if (code === 'unauthorized') {
+    return (
+      <div
+        className="state state--error"
+        role="alert"
+        data-testid="error-state"
+        data-code="unauthorized"
+      >
+        <WarningCircle size={22} weight="fill" color="var(--danger)" aria-hidden="true" />
+        <h2>Not authorized</h2>
+        <p>
+          This page is not signed in as the Paddock operator. Open the UI from Paddock itself, at
+          the address <code className="mono">paddock start</code> prints; Paddock signs the browser
+          in when it serves the page.
+        </p>
+        {onRetry ? (
+          <button type="button" className="btn btn--sm" onClick={onRetry}>
+            Try again
+          </button>
+        ) : null}
+      </div>
+    );
+  }
   const unreachable = /reach the Paddock server/.test(error.message);
   return (
     <div className="state state--error" role="alert" data-testid="error-state">

@@ -17,8 +17,9 @@
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { Entry, Ruleset, Telemetry, Track } from '@paddock/shared';
+import type { Entry, Ruleset, Telemetry, Track, TrackGeometry } from '@paddock/shared';
 import { createStubSim } from '@paddock/shared/stub-sim';
+import { stressRace } from './synthetic-replay';
 
 const webRoot = join(import.meta.dirname, '..');
 const repoRoot = join(webRoot, '..', '..');
@@ -49,6 +50,7 @@ export function generateFixtureData(): FixtureDataResult {
     .update(readFileSync(rulesetPath))
     .update(readFileSync(trackPath))
     .update(readFileSync(import.meta.filename))
+    .update(readFileSync(join(import.meta.dirname, 'synthetic-replay.ts')))
     .digest('hex');
 
   const stampPath = join(dataDir, 'stamp.txt');
@@ -239,48 +241,67 @@ export function generateFixtureData(): FixtureDataResult {
       ? undefined
       : Math.round(((randomScore - score) / (randomScore - optUnlimitedScore)) * 1000) / 10;
 
-  const rows = entries.map((entry) => {
+  // Shaped like the server's Standings (packages/shared/src/api.ts), with
+  // entry ids in place of the EntrySummary objects the data source fills in.
+  const scored = entries.map((entry) => {
     const score = bestLap(entry.design);
     const rating = elo.get(entry.id);
+    const gap = gapClosed(score);
     return {
       entry_id: entry.id,
-      ...(score !== undefined
-        ? { time_trial_score_s: score, track_times: { [track.id]: score }, tracks_scored: 1 }
-        : {}),
-      ...(rating !== undefined ? { race_rating: Math.round(rating) } : {}),
-      races: rating !== undefined ? 1 : 0,
-      ...(gapClosed(score) !== undefined ? { gap_closed_pct: gapClosed(score) } : {}),
+      time_trial_score_s: score ?? null,
+      tracks:
+        score !== undefined
+          ? [{ track_id: track.id, held_out: false, status: 'finished', total_time_s: score, scored_time_s: score, best_lap_s: score }]
+          : [],
+      race_rating: rating !== undefined ? Math.round(rating * 10) / 10 : null,
+      rated_races: rating !== undefined ? 1 : 0,
+      gap_closed_pct: gap ?? null,
     };
   });
+  const rows = scored
+    .slice()
+    .sort((a, b) => (a.time_trial_score_s ?? Infinity) - (b.time_trial_score_s ?? Infinity) || a.entry_id.localeCompare(b.entry_id))
+    .map((r, i) => ({ rank: i + 1, ...r }));
   const referenceRow = rows.find((r) => r.entry_id === 'baseline-reference');
   const standings = {
-    protocol: 'paddock-standard-v1 (fixture: 1 track, 1 race)',
-    sample: true,
-    note: 'Fixture standings: one track and one race, scored with the stub simulator. Start the Paddock server for real standings.',
+    protocol: {
+      id: 'paddock-standard-v1',
+      ruleset: ruleset.id,
+      sim_version: sim.version(),
+      // Fixture stand-ins on the one fixture track; the screen labels fixture data as such.
+      status: 'complete',
+      tracks: [{ id: track.id, name: track.name, held_out: false }],
+    },
+    pending: 0,
     rows,
-    baselines: [
-      {
-        kind: 'reference',
-        label: 'Reference car',
+    baselines: {
+      reference: {
         entry_id: 'baseline-reference',
-        ...(referenceRow?.time_trial_score_s !== undefined
-          ? { time_trial_score_s: referenceRow.time_trial_score_s }
-          : {}),
+        name: 'Reference',
+        time_trial_score_s: referenceRow?.time_trial_score_s ?? null,
       },
-      { kind: 'random', label: 'Random car', time_trial_score_s: randomScore },
-      {
-        kind: 'optimizer_20',
-        label: 'Optimizer, 20 runs',
-        ...(opt20Score !== undefined ? { time_trial_score_s: opt20Score } : {}),
+      random: { entry_id: 'fixture-random', name: 'Random car (fixture stand-in)', time_trial_score_s: randomScore },
+      optimizer_20: {
+        entry_id: 'fixture-optimizer-20',
+        name: 'Optimizer, 20 runs (fixture stand-in)',
+        time_trial_score_s: opt20Score ?? null,
       },
-      {
-        kind: 'optimizer_unlimited',
-        label: 'Optimizer, unlimited',
-        ...(optUnlimitedScore !== undefined ? { time_trial_score_s: optUnlimitedScore } : {}),
+      optimizer_unlimited: {
+        entry_id: 'fixture-optimizer-unlimited',
+        name: 'Optimizer, unlimited (fixture stand-in)',
+        time_trial_score_s: optUnlimitedScore ?? null,
       },
-    ],
+    },
   };
   writeFileSync(join(outDir, '..', 'standings.json'), JSON.stringify(standings));
+
+  // A mark-heavy 8-car, 10-lap synthetic race for the tire-mark stress check
+  // (route #/race/stress in fixture mode). Synthetic positions, not physics.
+  const geometry = readJson<TrackGeometry>(join(webRoot, 'fixtures', 'track.geometry.json'));
+  const stress = stressRace(geometry, entries.map((e) => e.design));
+  writeFileSync(join(dataDir, 'stress.replay.json'), JSON.stringify(stress.replay));
+  writeFileSync(join(dataDir, 'stress.result.json'), JSON.stringify(stress.result));
 
   writeFileSync(stampPath, stamp);
   return { written: true, runs: count, dir: dataDir, ms: Math.round(performance.now() - t0) };

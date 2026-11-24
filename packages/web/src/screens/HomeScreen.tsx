@@ -5,6 +5,8 @@ import { ConnectBlock, ErrorState, Skeleton } from '../components/ui';
 import { useData, useResource } from '../data/hooks';
 import type { RaceSummary } from '../data/types';
 import { formatLapTime } from '../lib/format';
+import { known } from '../data/types';
+import { sortStandings } from './StandingsScreen';
 import { Link } from '../lib/router';
 import { RaceStage } from '../race/RaceStage';
 
@@ -19,11 +21,10 @@ export function HomeScreen() {
   const standings = useResource((d) => d.standings(), []);
   const races = useResource((d) => d.listRaces(), []);
 
+  // Only a known score can lead; pending entries are never ranked.
   const leader =
     standings.status === 'ok'
-      ? [...standings.data.rows]
-          .filter((r) => r.time_trial_score_s !== undefined)
-          .sort((a, b) => (a.time_trial_score_s ?? 0) - (b.time_trial_score_s ?? 0))[0]
+      ? sortStandings(standings.data.rows, 'score', 'asc').find((r) => known(r.time_trial_score_s))
       : undefined;
 
   return (
@@ -73,7 +74,7 @@ export function HomeScreen() {
             <Link
               to={{
                 name: 'race',
-                id: sample.status === 'ok' ? sample.data.race.race_id : 'sample',
+                id: sample.status === 'ok' ? sample.data.race.id : 'sample',
               }}
               className="btn btn--primary"
               data-testid="watch-sample"
@@ -116,7 +117,7 @@ export function HomeScreen() {
             <h2>Standings</h2>
             <p>
               {leader
-                ? `${leader.entry.name} leads the time trial at ${formatLapTime(leader.time_trial_score_s)}`
+                ? `${leader.entry.name} leads the time trial at ${formatLapTime(leader.time_trial_score_s ?? null)}`
                 : 'Time-trial scores, race ratings, and the baselines'}
             </p>
           </div>
@@ -137,30 +138,32 @@ export function HomeScreen() {
           </h2>
           <ul className="recent__list">
             {races.data.slice(0, 6).map((r) => {
-              const winner =
-                entries.status === 'ok'
-                  ? entries.data.find((e) => e.id === r.winner_id)
+              const winnerEntry =
+                entries.status === 'ok' && r.winner
+                  ? entries.data.find((e) => e.id === r.winner?.entry_id)
                   : undefined;
               return (
-                <li key={r.race_id}>
+                <li key={r.id}>
                   <Link
-                    to={{ name: 'race', id: r.race_id }}
+                    to={{ name: 'race', id: r.id }}
                     className="recent__row"
                     data-testid="recent-race"
                   >
-                    <span className="recent__track">{r.track_name ?? r.track_id}</span>
+                    <span className="recent__track">{r.track_name}</span>
                     <span className="muted">
-                      {r.entry_ids.length} cars, {r.laps} laps, seed {r.seed}
+                      {r.cars.length} cars, {r.laps} laps, seed {r.seed}
                     </span>
                     <span className="recent__winner">
-                      {winner ? (
+                      {r.winner ? (
                         <>
                           <span
                             className="recent__swatch"
-                            style={{ background: winner.design.cosmetic?.primary_color ?? '#888' }}
+                            style={{
+                              background: winnerEntry?.design.cosmetic?.primary_color ?? '#888',
+                            }}
                             aria-hidden="true"
                           />
-                          Won by {winner.name}
+                          Won by {r.winner.name}
                         </>
                       ) : null}
                     </span>

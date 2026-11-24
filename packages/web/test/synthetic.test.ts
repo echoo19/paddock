@@ -21,7 +21,8 @@ describe('synthetic replays used by the awkward-data and stress tests', () => {
     expect(replay.cars).toHaveLength(8);
     expect(replay.laps).toBe(10);
     let marked = 0;
-    for (const f of replay.frames) for (let i = 11; i < f.length; i += 12) if ((f[i] ?? 0) & 0xf00) marked++;
+    for (const f of replay.frames)
+      for (let i = 11; i < f.length; i += 12) if ((f[i] ?? 0) & 0xf00) marked++;
     expect(marked).toBeGreaterThan(replay.frame_count * 8 * 0.6);
   });
 });

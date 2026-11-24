@@ -521,6 +521,11 @@ textarea {
   color: oklch(0.8 0.15 305);
 }
 
+.tag--locked {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
 .tag--warn {
   background: oklch(0.83 0.15 80 / 0.14);
   color: var(--warn);

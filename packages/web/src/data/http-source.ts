@@ -4,27 +4,29 @@
  * WS /ws). Responses are passed through as the sketch describes them; replays
  * and telemetry are schema-checked before the UI draws them.
  */
-import { parse, type Entry, type RaceResult, type Replay, type TrackGeometry } from '@paddock/shared';
+import { parse, type Entry, type Replay, type TrackGeometry } from '@paddock/shared';
 import * as v from './schema';
 import { liveEvent as parseLiveEvent } from './schema';
+import type {
+  EntryDetail,
+  EntrySummary,
+  GauntletJob,
+  HealthResponse,
+  RaceDetail,
+  RaceSummary,
+  SessionDetail,
+  SessionSummary,
+  Standings,
+  TestRunDetail,
+  TrackSummary,
+} from '@paddock/shared';
 import {
   DataError,
   type ConnectionState,
   type DataSource,
-  type EntryDetail,
-  type EntrySummary,
-  type GauntletStatus,
-  type Health,
   type LiveEvent,
-  type RaceDetail,
-  type RaceSummary,
   type RulesInfo,
-  type SessionDetail,
-  type SessionSummary,
-  type Standings,
   type StartRaceRequest,
-  type TestRunDetail,
-  type TrackSummary,
 } from './types';
 
 export interface HttpOptions {
@@ -100,18 +102,27 @@ export class HttpDataSource implements DataSource {
           ? b.error
           : (b.error?.message ?? b.message ?? `${method} ${path} failed with HTTP ${res.status}.`);
       const code = typeof b.error === 'object' ? b.error?.code : undefined;
+      if (res.status === 401) {
+        throw new DataError(
+          'Not authorized. Open the UI from Paddock itself (the URL `paddock start` prints), which signs this browser in as the operator.',
+          401,
+          'unauthorized',
+        );
+      }
       throw new DataError(message, res.status, code);
     }
     return json as T;
   }
 
-  async health(): Promise<Health> {
+  async health(): Promise<HealthResponse> {
     return v.health(await this.request('GET', '/api/health'), '');
   }
 
   async rules(): Promise<RulesInfo> {
     const body = await this.request<unknown>('GET', '/api/rules');
-    return { ruleset: v.schema('ruleset')((body as { ruleset?: unknown } | null)?.ruleset, 'ruleset') };
+    return {
+      ruleset: v.schema('ruleset')((body as { ruleset?: unknown } | null)?.ruleset, 'ruleset'),
+    };
   }
 
   async listTracks(): Promise<TrackSummary[]> {
@@ -119,7 +130,10 @@ export class HttpDataSource implements DataSource {
   }
 
   async getTrack(id: string): Promise<TrackGeometry> {
-    return v.schema('trackGeometry')(await this.request('GET', `/api/tracks/${encodeURIComponent(id)}`), 'track');
+    return v.schema('trackGeometry')(
+      await this.request('GET', `/api/tracks/${encodeURIComponent(id)}`),
+      'track',
+    );
   }
 
   async listEntries(opts?: { archived?: boolean }): Promise<EntrySummary[]> {
@@ -134,10 +148,13 @@ export class HttpDataSource implements DataSource {
   }
 
   async exportEntry(id: string): Promise<Entry> {
-    return v.schema('entry')(await this.request('GET', `/api/entries/${encodeURIComponent(id)}/export`), 'entry');
+    return v.schema('entry')(
+      await this.request('GET', `/api/entries/${encodeURIComponent(id)}/export`),
+      'entry',
+    );
   }
 
-  async importEntry(entry: unknown): Promise<EntrySummary> {
+  async importEntry(entry: unknown): Promise<{ entry: Entry; created: boolean }> {
     // The same check fixture mode applies, before anything is sent.
     let checked: Entry;
     try {
@@ -150,11 +167,14 @@ export class HttpDataSource implements DataSource {
       );
     }
     const r = await this.request<unknown>('POST', '/api/entries/import', checked);
-    return v.obj({ entry: v.entrySummary })(r, '').entry;
+    return v.obj({ entry: v.schema('entry'), created: v.bool })(r, '');
   }
 
-  async archiveEntry(id: string, archived: boolean): Promise<{ archived: boolean }> {
-    return v.obj({ archived: v.bool })(
+  async archiveEntry(
+    id: string,
+    archived: boolean,
+  ): Promise<{ entry_id: string; archived: boolean }> {
+    return v.obj({ entry_id: v.str, archived: v.bool })(
       await this.request('POST', `/api/entries/${encodeURIComponent(id)}/archive`, { archived }),
       '',
     );
@@ -164,11 +184,8 @@ export class HttpDataSource implements DataSource {
     await this.request('DELETE', `/api/entries/${encodeURIComponent(id)}`);
   }
 
-  async startRace(req: StartRaceRequest): Promise<{ race_id: string; result: RaceResult }> {
-    return v.obj({ race_id: v.str, result: v.schema('raceResult') })(
-      await this.request('POST', '/api/races', req),
-      '',
-    );
+  async startRace(req: StartRaceRequest): Promise<RaceDetail> {
+    return v.raceDetail(await this.request('POST', '/api/races', req), '');
   }
 
   async listRaces(): Promise<RaceSummary[]> {
@@ -188,11 +205,17 @@ export class HttpDataSource implements DataSource {
   }
 
   async startGauntlet(entryId: string): Promise<{ job_id: string }> {
-    return v.obj({ job_id: v.str })(await this.request('POST', '/api/gauntlet', { entry_id: entryId }), '');
+    return v.obj({ job_id: v.str })(
+      await this.request('POST', '/api/gauntlet', { entry_id: entryId }),
+      '',
+    );
   }
 
-  async gauntletStatus(jobId: string): Promise<GauntletStatus> {
-    return v.gauntletStatus(await this.request('GET', `/api/gauntlet/${encodeURIComponent(jobId)}`), '');
+  async gauntletStatus(jobId: string): Promise<GauntletJob> {
+    return v.gauntletJob(
+      await this.request('GET', `/api/gauntlet/${encodeURIComponent(jobId)}`),
+      '',
+    );
   }
 
   async standings(): Promise<Standings> {
@@ -204,15 +227,23 @@ export class HttpDataSource implements DataSource {
   }
 
   async getSession(id: string): Promise<SessionDetail> {
-    return v.sessionDetail(await this.request('GET', `/api/sessions/${encodeURIComponent(id)}`), '');
+    return v.sessionDetail(
+      await this.request('GET', `/api/sessions/${encodeURIComponent(id)}`),
+      '',
+    );
   }
 
   async getTestRun(id: string): Promise<TestRunDetail> {
-    return v.testRunDetail(await this.request('GET', `/api/test-runs/${encodeURIComponent(id)}`), '');
+    return v.testRunDetail(
+      await this.request('GET', `/api/test-runs/${encodeURIComponent(id)}`),
+      '',
+    );
   }
 
   async getTestRunReplay(id: string): Promise<Replay> {
-    return v.checkReplay(await this.request('GET', `/api/test-runs/${encodeURIComponent(id)}/replay`));
+    return v.checkReplay(
+      await this.request('GET', `/api/test-runs/${encodeURIComponent(id)}/replay`),
+    );
   }
 
   subscribe(listener: (e: LiveEvent) => void): () => void {

@@ -80,6 +80,36 @@ code {
   color: var(--ink);
 }
 
+.notice--warn {
+  border-color: oklch(0.83 0.15 80 / 0.45);
+  background: oklch(0.83 0.15 80 / 0.08);
+  color: var(--ink);
+}
+
+.notice--warn svg {
+  color: var(--warn);
+}
+
+.pending {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--ink-3);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.pending svg {
+  width: 13px;
+  height: 13px;
+}
+
+.standings-car__tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
 .notice--info svg {
   color: var(--edge-glow);
 }
@@ -2120,4 +2150,20 @@ code {
   .minimap {
     display: none;
   }
+}
+
+.chart__gap line {
+  stroke: var(--ink-3);
+  stroke-width: 2;
+  stroke-dasharray: 2 2;
+}
+
+.session__pins {
+  margin: -2px 0 10px;
+  font-size: 12px;
+}
+
+.run-chip.is-nolap .run-chip__time {
+  color: var(--ink-3);
+  font-size: 12px;
 }

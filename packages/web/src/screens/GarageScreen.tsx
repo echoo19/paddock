@@ -13,6 +13,7 @@ import { CarSvg } from '../components/CarSvg';
 import {
   AgentBadge,
   BaselineTag,
+  BenchmarkMark,
   ConnectBlock,
   EmptyState,
   ErrorState,
@@ -20,11 +21,14 @@ import {
 } from '../components/ui';
 import { useData, useLiveEvents, useResource } from '../data/hooks';
 import {
+  bestLapOn,
   DataError,
+  known,
   type EntrySummary,
-  type GauntletStatus,
+  type GauntletJob,
   type TrackSummary,
 } from '../data/types';
+import { pollUntil, shouldStillNavigate, useLifetime } from '../lib/lifetime';
 import { designHeadline } from '../lib/design';
 import { formatLapTime } from '../lib/format';
 import { Link, navigate } from '../lib/router';
@@ -64,7 +68,12 @@ export function GarageScreen() {
         throw new DataError(`${file.name} is not valid JSON.`);
       }
       const added = await ds.importEntry(json);
-      setNotice({ kind: 'ok', text: `Imported ${added.name}.` });
+      setNotice({
+        kind: 'ok',
+        text: added.created
+          ? `Imported ${added.entry.name}.`
+          : `${added.entry.name} was already in the garage.`,
+      });
       entries.reload();
     } catch (e) {
       setNotice({ kind: 'error', text: e instanceof Error ? e.message : String(e) });
@@ -252,21 +261,29 @@ function GarageCard({
   const ds = useData();
   const [confirmRemove, setConfirmRemove] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [gauntlet, setGauntlet] = useState<GauntletStatus | null>(null);
+  const [gauntlet, setGauntlet] = useState<Pick<
+    GauntletJob,
+    'status' | 'done' | 'total' | 'error' | 'summary'
+  > | null>(null);
+  const lifetime = useLifetime();
   const color = entry.design.cosmetic?.primary_color ?? '#94a3b8';
-  const bestLaps = Object.entries(entry.stats.best_laps ?? {});
+  const best = bestLapOn(entry.stats);
 
+  // The job keeps running on the server if this card goes away; only the
+  // polling stops (and no state is set on an unmounted card).
   const runGauntlet = async () => {
     try {
       setGauntlet({ status: 'queued', done: 0, total: 0 });
       const { job_id } = await ds.startGauntlet(entry.id);
-      for (;;) {
-        const s = await ds.gauntletStatus(job_id);
-        setGauntlet(s);
-        if (s.status === 'done' || s.status === 'error') break;
-        await new Promise((r) => setTimeout(r, 400));
-      }
+      if (lifetime.aborted) return;
+      await pollUntil(
+        () => ds.gauntletStatus(job_id),
+        (s) => s.status === 'done' || s.status === 'failed',
+        setGauntlet,
+        { signal: lifetime, intervalMs: 400 },
+      );
     } catch (e) {
+      if (lifetime.aborted) return;
       setGauntlet(null);
       onError(e instanceof Error ? e.message : String(e));
     }
@@ -316,7 +333,6 @@ function GarageCard({
           >
             {entry.name}
           </Link>
-          <span className="tag">{entry.mode === 'benchmark' ? 'Benchmark' : 'Free play'}</span>
         </div>
         <div className="car-card__who">
           {entry.kind === 'baseline' && entry.baseline ? (
@@ -324,19 +340,18 @@ function GarageCard({
           ) : (
             <AgentBadge agent={entry.agent} compact />
           )}
+          <BenchmarkMark entry={entry} />
           {entry.archived ? <span className="tag tag--warn">Archived</span> : null}
         </div>
         <dl className="car-card__stats">
           <div>
             <dt>Best lap</dt>
-            <dd>{bestLaps[0] ? formatLapTime(bestLaps[0][1]) : 'None yet'}</dd>
+            <dd>{best ? formatLapTime(best.best_lap_s) : 'None yet'}</dd>
           </div>
           <div>
             <dt>Rating</dt>
             <dd>
-              {entry.stats.race_rating !== undefined
-                ? Math.round(entry.stats.race_rating)
-                : 'Unrated'}
+              {known(entry.stats.race_rating) ? Math.round(entry.stats.race_rating) : 'Unrated'}
             </dd>
           </div>
           <div>
@@ -360,11 +375,23 @@ function GarageCard({
             <span className="gauntlet__text">
               {gauntlet.status === 'done'
                 ? `Gauntlet done, ${gauntlet.total} races`
-                : gauntlet.total
-                  ? `Gauntlet ${gauntlet.done} of ${gauntlet.total} races`
-                  : 'Starting the gauntlet'}
+                : gauntlet.status === 'failed'
+                  ? 'Gauntlet failed'
+                  : gauntlet.total
+                    ? `Gauntlet ${gauntlet.done} of ${gauntlet.total} races`
+                    : 'Starting the gauntlet'}
             </span>
-            {gauntlet.summary ? <p className="gauntlet__summary">{gauntlet.summary}</p> : null}
+            {gauntlet.summary ? (
+              <p className="gauntlet__summary">
+                {gauntlet.summary.wins} wins in {gauntlet.summary.races} races, average position{' '}
+                {gauntlet.summary.average_position.toFixed(1)}
+                {known(gauntlet.summary.race_rating)
+                  ? `, rating ${Math.round(gauntlet.summary.race_rating)}`
+                  : ''}
+                .
+              </p>
+            ) : null}
+            {gauntlet.error ? <p className="gauntlet__summary">{gauntlet.error}</p> : null}
           </div>
         ) : null}
       </div>
@@ -465,6 +492,7 @@ function RaceBuilder({
   const [laps, setLaps] = useState(3);
   const [error, setError] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
+  const lifetime = useLifetime();
   const track = tracks.find((t) => t.id === trackId) ?? tracks[0];
   const active = entries.filter((e) => !e.archived);
   const canStart = selected.length >= 2 && !!track && laps >= 1 && laps <= 50 && !starting;
@@ -473,13 +501,16 @@ function RaceBuilder({
     if (!track) return;
     setStarting(true);
     setError(null);
+    const startedAt = window.location.hash;
     try {
-      const { race_id } = await ds.startRace({ entry_ids: selected, track_id: track.id, laps });
-      navigate({ name: 'race', id: race_id });
+      const { race } = await ds.startRace({ entry_ids: selected, track_id: track.id, laps });
+      // A slow race must not pull the user back here if they have moved on.
+      if (shouldStillNavigate(lifetime, startedAt, window.location.hash))
+        navigate({ name: 'race', id: race.id });
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      if (!lifetime.aborted) setError(e instanceof Error ? e.message : String(e));
     } finally {
-      setStarting(false);
+      if (!lifetime.aborted) setStarting(false);
     }
   };
 

@@ -13,13 +13,15 @@ import { DivergingBars, LineChart } from '../components/charts';
 import {
   AgentBadge,
   BaselineTag,
+  BenchmarkMark,
   EmptyState,
   ErrorState,
   LoadingBlock,
   Skeleton,
 } from '../components/ui';
 import { useData, useResource } from '../data/hooks';
-import type { TestRunDetail } from '../data/types';
+import { bestLapOn, known, type EntryStats, type TestRunDetail } from '../data/types';
+import { bestLapDelta, bestLapOf, runLabel, runTrend } from '../lib/runs';
 import { costBreakdown, designDiff, designGroups } from '../lib/design';
 import { formatDate, formatDateTime, formatDelta, formatLapTime, titleCase } from '../lib/format';
 import { Link, navigate } from '../lib/router';
@@ -55,7 +57,7 @@ export function EntryScreen({ id, run }: { id: string; run?: string | undefined 
       </div>
     );
   }
-  const { entry, stats, archived } = detail.data;
+  const { entry, stats, archived, benchmark_run: benchmarkRun } = detail.data;
   return (
     <div
       className="page entry"
@@ -63,7 +65,7 @@ export function EntryScreen({ id, run }: { id: string; run?: string | undefined 
       data-state="ready"
       style={{ ['--car' as string]: entry.design.cosmetic?.primary_color ?? '#94a3b8' }}
     >
-      <EntryHeader entry={entry} archived={archived} stats={stats} />
+      <EntryHeader entry={entry} archived={archived} stats={stats} benchmarkRun={benchmarkRun} />
       <div className="entry__top">
         <DesignPanel
           entry={entry}
@@ -118,10 +120,12 @@ function EntryHeader({
   entry,
   archived,
   stats,
+  benchmarkRun,
 }: {
   entry: Entry;
   archived: boolean;
-  stats: { race_rating?: number; time_trial_score_s?: number; best_laps?: Record<string, number> };
+  stats: EntryStats;
+  benchmarkRun: boolean;
 }) {
   const ds = useData();
   const exportIt = async () => {
@@ -135,7 +139,7 @@ function EntryHeader({
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
-  const best = Object.entries(stats.best_laps ?? {})[0];
+  const best = bestLapOn(stats);
   return (
     <header className="entry-head">
       <Link to={{ name: 'garage' }} className="back-link">
@@ -157,17 +161,18 @@ function EntryHeader({
               <BaselineTag kind={entry.baseline} />
             ) : null}
             <AgentBadge agent={entry.agent} />
+            <BenchmarkMark entry={{ mode: entry.mode, benchmark_run: benchmarkRun }} />
             {archived ? <span className="tag tag--warn">Archived</span> : null}
             <span className="muted">Submitted {formatDate(entry.submitted_at)}</span>
           </div>
           <dl className="entry-head__stats">
             <div>
-              <dt>Best lap{best ? `, ${best[0]}` : ''}</dt>
-              <dd>{best ? formatLapTime(best[1]) : 'None yet'}</dd>
+              <dt>Best lap{best ? `, ${best.track_id}` : ''}</dt>
+              <dd>{best ? formatLapTime(best.best_lap_s) : 'None yet'}</dd>
             </div>
             <div>
               <dt>Race rating</dt>
-              <dd>{stats.race_rating !== undefined ? Math.round(stats.race_rating) : 'Unrated'}</dd>
+              <dd>{known(stats.race_rating) ? Math.round(stats.race_rating) : 'Unrated'}</dd>
             </div>
             <div>
               <dt>Body</dt>
@@ -288,19 +293,14 @@ function BuildHistory({ entry, run }: { entry: Entry; run: string | undefined })
 
   const prev = runs[index - 1];
   const changes = designDiff(prev?.design, current.design!);
-  const trend = runs.map(
-    (r, i) => [i + 1, r.result?.best_lap_s ?? r.result?.total_time_s ?? 0] as [number, number],
-  );
+  const trend = runTrend(runs.map((r) => r.result));
   const bestSoFar = Math.min(
-    ...runs.slice(0, index + 1).map((r) => r.result?.best_lap_s ?? Infinity),
+    ...runs.slice(0, index + 1).map((r) => bestLapOf(r.result) ?? Infinity),
   );
-  const isPersonalBest =
-    current.result?.best_lap_s !== undefined && current.result.best_lap_s <= bestSoFar;
+  const currentBest = bestLapOf(current.result);
+  const isPersonalBest = currentBest !== null && currentBest <= bestSoFar;
   const color = entry.design.cosmetic?.primary_color ?? '#94a3b8';
-  const delta =
-    prev?.result?.best_lap_s !== undefined && current.result?.best_lap_s !== undefined
-      ? current.result.best_lap_s - prev.result.best_lap_s
-      : undefined;
+  const delta = bestLapDelta(prev?.result, current.result);
 
   return (
     <section className="history" data-testid="build-history" aria-labelledby="history-h">
@@ -348,13 +348,13 @@ function BuildHistory({ entry, run }: { entry: Entry; run: string | undefined })
           <li key={r.test_run_id}>
             <button
               type="button"
-              className={`run-chip${i === index ? ' is-current' : ''}`}
+              className={`run-chip${i === index ? ' is-current' : ''}${bestLapOf(r.result) === null ? ' is-nolap' : ''}`}
               onClick={() => select(i)}
               aria-current={i === index ? 'step' : undefined}
               data-testid="history-step"
             >
               <span className="run-chip__n">{i + 1}</span>
-              <span className="run-chip__time">{formatLapTime(r.result?.best_lap_s)}</span>
+              <span className="run-chip__time">{runLabel(r.result)}</span>
             </button>
           </li>
         ))}
@@ -368,8 +368,8 @@ function BuildHistory({ entry, run }: { entry: Entry; run: string | undefined })
           <div className="run-summary">
             <div className="run-summary__time">
               <span className="muted">Best lap</span>
-              <strong className={isPersonalBest ? 'is-best' : ''}>
-                {formatLapTime(current.result?.best_lap_s)}
+              <strong className={isPersonalBest ? 'is-best' : ''} data-testid="run-best">
+                {runLabel(current.result)}
               </strong>
               {delta !== undefined ? (
                 <span
@@ -377,9 +377,9 @@ function BuildHistory({ entry, run }: { entry: Entry; run: string | undefined })
                 >
                   {formatDelta(delta)} vs run {index}
                 </span>
-              ) : (
+              ) : index === 0 ? (
                 <span className="muted">First run</span>
-              )}
+              ) : null}
             </div>
             <p className="run-summary__meta muted">
               {current.track_id}, {current.laps ?? 3} laps, seed {current.seed ?? 0}. Laps:{' '}
