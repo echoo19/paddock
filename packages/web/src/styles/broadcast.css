@@ -254,7 +254,8 @@
   padding: 0 var(--sp-3) 0 var(--sp-2);
   border: 0;
   border-top: var(--hairline) solid var(--rule);
-  background: transparent;
+  /* Opaque, so two rows crossing never show both rows' text at once. */
+  background: var(--sunk);
   color: var(--ink);
   text-align: left;
   cursor: pointer;
@@ -384,7 +385,11 @@
   transition: none;
 }
 
-/* The gaining row passes over the car it overtakes, on an opaque fill. */
+/*
+ * The gaining row passes over the car it overtakes, on the raised fill. Every
+ * row is opaque, so any two rows that cross (a gain, a retarget mid-travel,
+ * two swaps at once) cover each other cleanly; the gainer is always in front.
+ */
 .tower-row.gained {
   z-index: 1;
 }
