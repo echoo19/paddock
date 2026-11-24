@@ -52,6 +52,13 @@ function workerUrl(): URL {
   return built;
 }
 
+function stripConditions(opts: string | undefined): string {
+  return (opts ?? '')
+    .split(/\s+/)
+    .filter((o) => o && !o.startsWith('--conditions') && !o.startsWith('-C'))
+    .join(' ');
+}
+
 interface PoolWorker {
   worker: Worker;
   busy: boolean;
@@ -122,7 +129,12 @@ export class Evaluator {
     for (const [h, t] of this.tracksByHash) tracks[h] = t.track;
     const starts: Promise<void>[] = [];
     for (let i = 0; i < this.workerCount; i++) {
-      const worker = new Worker(url, { workerData: { ruleset: this.ruleset, tracks } });
+      // The compiled worker resolves @paddock/shared to its build, whatever conditions this process runs with.
+      const worker = new Worker(url, {
+        workerData: { ruleset: this.ruleset, tracks },
+        execArgv: [],
+        env: { ...process.env, NODE_OPTIONS: stripConditions(process.env.NODE_OPTIONS) },
+      });
       const pw: PoolWorker = { worker, busy: true };
       starts.push(
         new Promise<void>((resolve, reject) => {
