@@ -10,7 +10,9 @@ import { StandingsScreen } from './screens/StandingsScreen';
 import { WorkshopScreen } from './screens/WorkshopScreen';
 import { EmptyState } from './components/ui';
 import { IntegrityBanner } from './components/IntegrityBanner';
+import { Wordmark } from './components/Wordmark';
 import { SignedOutScreen } from './screens/SignedOutScreen';
+import { RateLimitedScreen } from './screens/RateLimitedScreen';
 import { FileX, IconContext, LockSimple } from '@phosphor-icons/react';
 import type { HealthResponse } from '@paddock/shared';
 import type { Resource } from './data/hooks';
@@ -46,13 +48,38 @@ function Gate() {
   const ds = useData();
   const health = useResource((d) => d.health(), []);
   const [refused, setRefused] = useState(false);
+  const [limitedUntil, setLimitedUntil] = useState<number | null>(null);
   useEffect(() => ds.onUnauthorized(() => setRefused(true)), [ds]);
+  useEffect(() => ds.onRateLimited((until) => setLimitedUntil(until)), [ds]);
+  if (ds.kind === 'server' && limitedUntil !== null) {
+    return (
+      <div className="app app--signin">
+        <header className="nav" data-testid="nav">
+          <span className="wordmark">
+            <Wordmark />
+          </span>
+        </header>
+        <main id="main" className="app__main">
+          <RateLimitedScreen
+            until={limitedUntil}
+            onRetry={() => {
+              setLimitedUntil(null);
+              setRefused(false);
+              health.reload();
+            }}
+          />
+        </main>
+      </div>
+    );
+  }
   const healthSaysOut = ds.kind === 'server' && health.status === 'ok' && !health.data.operator;
   if (ds.kind === 'server' && (healthSaysOut || refused)) {
     return (
       <div className="app app--signin">
         <header className="nav" data-testid="nav">
-          <span className="wordmark">Paddock</span>
+          <span className="wordmark">
+            <Wordmark />
+          </span>
         </header>
         <main id="main" className="app__main">
           <SignedOutScreen
@@ -129,7 +156,7 @@ function Shell({ health }: { health: Resource<HealthResponse> }) {
           data-testid="nav-home"
           aria-label="Paddock home"
         >
-          Paddock
+          <Wordmark />
         </Link>
         <nav className="nav__links" aria-label="Main">
           {NAV.map((item) => {
