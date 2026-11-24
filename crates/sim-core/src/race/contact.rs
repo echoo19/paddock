@@ -13,7 +13,7 @@ use crate::vehicle::CarState;
 
 /// Overlap left after a positional correction, m: the correction pushes this far past touching
 /// so rounding never leaves two cars welded together.
-pub const SEPARATION_SLOP_M: f64 = 1e-3;
+pub const SEPARATION_SLOP_M: f64 = 5e-3;
 
 /// A car's body for contact: a rectangle around its CG, plus its mass properties.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -317,7 +317,7 @@ pub fn separate(a: &mut Body, b: &mut Body, m: &Manifold) {
 /// Velocity passes of the contact solver per step (a pile-up needs several).
 pub const VELOCITY_ITERATIONS: usize = 4;
 /// Position passes of the contact solver per step.
-pub const POSITION_ITERATIONS: usize = 8;
+pub const POSITION_ITERATIONS: usize = 32;
 
 /// A pair of bodies in contact in one call of [`solve`].
 #[derive(Debug, Clone, Copy, PartialEq)]

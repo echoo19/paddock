@@ -65,7 +65,7 @@ fn main() {
         laps,
         seed,
         contact: std::env::var("GHOST").is_err(),
-        record_replay: std::env::var("REPLAY").is_ok(),
+        record_replay: std::env::var("REPLAY").is_ok() || std::env::var("LAUNCH").is_ok(),
     };
     let started = Instant::now();
     let response = match api::run_race(&request) {
@@ -126,6 +126,22 @@ fn main() {
                 inc.detail.as_deref().unwrap_or("")
             );
         }
+    }
+    if let Some(replay) = response
+        .replay
+        .as_ref()
+        .filter(|_| std::env::var("LAUNCH").is_ok())
+    {
+        // Launch: when each car first passes 5 m/s.
+        let launch: Vec<String> = replay
+            .frames
+            .iter()
+            .map(|f| {
+                let k = f.chunks(12).position(|fr| fr[3] > 500).unwrap_or(9999);
+                format!("{:.2}", k as f64 * replay.dt_s)
+            })
+            .collect();
+        println!("launch (5 m/s) s: {}", launch.join(" "));
     }
     let n = result.classification.len() as f64;
     println!(

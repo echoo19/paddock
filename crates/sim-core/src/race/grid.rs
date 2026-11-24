@@ -3,9 +3,15 @@
 //! Grid position `k` (0 is pole) has its front line `FIRST_ROW_M + k * pitch` behind the start
 //! line along the centerline, where `pitch` is the longest body the ruleset allows (maximum
 //! wheelbase plus both overhangs) plus [`SLOT_GAP_M`]. Each car's nose sits on its slot's front
-//! line, so its CG is `body_front_m` further back. Even positions (pole, 3rd, 5th, ...) are on
-//! the pole side, odd ones on the other, each `width / 4` from the centerline. The pole side is
-//! the side of the racing line at the start line. Every car faces along the centerline.
+//! line, so its CG is `body_front_m` further back.
+//!
+//! The two columns are [`COLUMN_SEPARATION_M`] apart and centered on the racing line at each
+//! slot, so every car launches close to the line it will drive (a car launched far off its line
+//! has to turn harder than it can at walking pace). Even positions (pole, 3rd, 5th, ...) are in
+//! the column on the pole side, odd ones in the other. The pole side is the side of the
+//! centerline the racing line is on at the start line (right when it is on the centerline).
+//! Where a column would put a car's body within [`EDGE_ROOM_M`] of a track edge, both columns
+//! shift toward the middle. Every car faces along the centerline.
 
 use crate::car::CarSpec;
 use crate::math::{cos, sin};
@@ -16,6 +22,10 @@ use crate::{Ruleset, SimError};
 pub const FIRST_ROW_M: f64 = 1.0;
 /// Room between the longest possible body and the next slot's front line, m.
 pub const SLOT_GAP_M: f64 = 2.0;
+/// Lateral distance between the two grid columns, m.
+pub const COLUMN_SEPARATION_M: f64 = 3.0;
+/// Least room between a grid car's body and the track edge, m.
+pub const EDGE_ROOM_M: f64 = 0.5;
 
 /// A car's place on the grid.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -37,18 +47,24 @@ pub fn pitch_m(ruleset: &Ruleset) -> f64 {
     ruleset.limits.wheelbase_m[1] + racing.front_overhang_m + racing.rear_overhang_m + SLOT_GAP_M
 }
 
-/// The slots for `cars` in grid order. `pole_side` is +1 for the right of the track, -1 for the
-/// left.
+/// The slots for `cars` in grid order. `line(s)` is the racing line's lateral offset at `s`
+/// along the centerline (positive right).
 pub fn slots(
     track: &TrackModel,
     ruleset: &Ruleset,
     cars: &[&CarSpec],
-    pole_side: f64,
+    line: &dyn Fn(f64) -> f64,
 ) -> Result<Vec<Slot>, SimError> {
     let pitch = pitch_m(ruleset);
     let length = track.length_m();
-    let lane = track.width_m() / 4.0;
-    let side = if pole_side < 0.0 { -1.0 } else { 1.0 };
+    let half = track.width_m() / 2.0;
+    let side = if line(0.0) < -0.05 { -1.0 } else { 1.0 };
+    let widest = cars
+        .iter()
+        .map(|spec| spec.body_width_m)
+        .fold(0.0, f64::max);
+    let reach = (half - widest / 2.0 - EDGE_ROOM_M).max(0.0);
+    let spread = (COLUMN_SEPARATION_M / 2.0).min(reach);
     let mut out = Vec::with_capacity(cars.len());
     for (k, spec) in cars.iter().enumerate() {
         let distance = FIRST_ROW_M + k as f64 * pitch + spec.body_front_m;
@@ -58,12 +74,14 @@ pub fn slots(
                 cars.len()
             )));
         }
+        let s = length - distance;
+        let center = line(s).clamp(-(reach - spread), reach - spread);
         let offset = if k % 2 == 0 {
-            side * lane
+            center + side * spread
         } else {
-            -side * lane
+            center - side * spread
         };
-        let c = track.point_at(length - distance);
+        let c = track.point_at(s);
         let (nx, ny) = (-sin(c.heading), cos(c.heading));
         out.push(Slot {
             x: c.x + offset * nx,

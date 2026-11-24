@@ -15,7 +15,7 @@ use std::time::Instant;
 use serde_json::{Value, json};
 use sim_core::driver::Driver;
 use sim_core::race::{RaceDriver, run_race_with, standin::StandIn};
-use sim_core::{CarSpec, Design, RaceCar, RaceRequest, RunStatus, Ruleset, Track, TrackModel};
+use sim_core::{CarSpec, Design, RaceCar, RaceRequest, Ruleset, RunStatus, Track, TrackModel};
 
 fn read<T: serde::de::DeserializeOwned>(path: &str) -> T {
     let text =

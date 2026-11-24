@@ -238,13 +238,13 @@ pub fn run_race_with(
         drivers.push(make(i, spec, &track, seed, &line));
     }
 
-    // The grid: the pole side is the racing line's side at the start line.
-    let pole_line = drivers
-        .first()
-        .map_or(0.0, |d| d.line_offset_m(&track, 0.0));
-    let pole_side = if pole_line < -0.05 { -1.0 } else { 1.0 };
+    // The grid, around the pole car's racing line.
     let spec_refs: Vec<&CarSpec> = specs.iter().collect();
-    let slots = grid::slots(&track, &request.ruleset, &spec_refs, pole_side)?;
+    let slots = {
+        let pole = drivers.first();
+        let line = |s: f64| pole.map_or(0.0, |d| d.line_offset_m(&track, s));
+        grid::slots(&track, &request.ruleset, &spec_refs, &line)?
+    };
 
     let window = (NO_PROGRESS_WINDOW_S * STEP_HZ).round() as usize;
     let mut racers: Vec<Racer<'_>> = Vec::with_capacity(n);
