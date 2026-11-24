@@ -2,7 +2,7 @@ import { Flag, Timer } from '@phosphor-icons/react';
 import { useLayoutEffect, useRef } from 'react';
 import { shortCode } from '../lib/format';
 import type { ReplayIndex } from './replay-index';
-import { gapLabel, type LapCounter, type TowerRow } from './tower';
+import { towerGapText, type LapCounter, type TowerRow } from './tower';
 
 interface Props {
   index: ReplayIndex;
@@ -58,7 +58,9 @@ export function TimingTower({ index, rows, lap, compact, focusCar, onSelectCar, 
           </span>
         ) : (
           <span className="tower__lap">
-            <span className="tower__lap-label">{lap.finalLap && !single ? 'Final lap' : 'Lap'}</span>
+            <span className="tower__lap-label">
+              {lap.finalLap && !single ? 'Final lap' : 'Lap'}
+            </span>
             <span className="tower__lap-num">
               {lap.lap}
               <span className="tower__lap-of">/{lap.laps}</span>
@@ -70,7 +72,7 @@ export function TimingTower({ index, rows, lap, compact, focusCar, onSelectCar, 
         {index.cars.map((car) => {
           const r = byCar.get(car.index);
           if (!r) return null;
-          const gap = gapLabel(r.gap, single ? '' : 'Leader');
+          const gap = towerGapText(r, single);
           return (
             <li
               key={car.index}
@@ -90,7 +92,11 @@ export function TimingTower({ index, rows, lap, compact, focusCar, onSelectCar, 
                 aria-label={`P${r.position} ${car.name}${gap ? `, ${gap}` : ''}. Follow with the camera`}
               >
                 <span className="tower-row__pos">{r.position}</span>
-                <span className="tower-row__swatch" style={{ background: car.primary }} aria-hidden="true" />
+                <span
+                  className="tower-row__swatch"
+                  style={{ background: car.primary }}
+                  aria-hidden="true"
+                />
                 <span className="tower-row__who">
                   <span className="tower-row__code">{shortCode(car.name)}</span>
                   {!compact ? <span className="tower-row__name">{car.name}</span> : null}
@@ -102,7 +108,9 @@ export function TimingTower({ index, rows, lap, compact, focusCar, onSelectCar, 
                   </span>
                 ) : null}
                 <span className="tower-row__gap">
-                  {r.hasFastestLap ? <Timer weight="fill" className="tower-row__fl" aria-label="Fastest lap" /> : null}
+                  {r.hasFastestLap ? (
+                    <Timer weight="fill" className="tower-row__fl" aria-label="Fastest lap" />
+                  ) : null}
                   {r.status === 'finished' && r.position === 1 ? (
                     <Flag weight="fill" className="tower-row__flag" aria-label="Finished" />
                   ) : null}

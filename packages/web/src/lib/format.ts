@@ -71,7 +71,10 @@ export function shortCode(name: string): string {
   const letters = name.replace(/[^A-Za-z0-9 ]/g, '').trim();
   const words = letters.split(/\s+/).filter(Boolean);
   const first = words[0] ?? 'CAR';
-  return first.slice(0, 3).toUpperCase().padEnd(3, first.slice(-1).toUpperCase() || 'X');
+  return first
+    .slice(0, 3)
+    .toUpperCase()
+    .padEnd(3, first.slice(-1).toUpperCase() || 'X');
 }
 
 export function titleCase(s: string): string {

@@ -12,13 +12,8 @@
  * total race time to the winner, exactly as the result does.
  */
 import { gapSeconds } from '@paddock/shared';
-import {
-  finishedBy,
-  isRetired,
-  poseAt,
-  type FinishInfo,
-  type ReplayIndex,
-} from './replay-index';
+import { formatLapTime } from '../lib/format';
+import { finishedBy, isRetired, poseAt, type FinishInfo, type ReplayIndex } from './replay-index';
 
 export type GapDisplay =
   | { kind: 'leader' }
@@ -41,6 +36,8 @@ export interface TowerRow {
   lap: number;
   progressCm: number;
   hasFastestLap: boolean;
+  /** Total race time once the car has taken the flag. */
+  finishTime?: number;
 }
 
 interface Standing {
@@ -90,7 +87,15 @@ function gapBetween(index: ReplayIndex, behind: Standing, ahead: Standing, t: nu
   if (behind.finish && ahead.finish) {
     const laps = ahead.finish.lap - behind.finish.lap;
     if (laps > 0) return { kind: 'laps', laps };
-    return { kind: 'seconds', seconds: Math.max(0, behind.finish.totalTime - ahead.finish.totalTime) };
+    // The result's gaps come from unrounded times, so prefer them when known.
+    const gb = index.officialGap[behind.car];
+    const ga = index.officialGap[ahead.car] ?? (gb !== undefined ? 0 : undefined);
+    if (gb !== undefined && ga !== undefined)
+      return { kind: 'seconds', seconds: Math.max(0, gb - ga) };
+    return {
+      kind: 'seconds',
+      seconds: Math.max(0, behind.finish.totalTime - ahead.finish.totalTime),
+    };
   }
   if (behind.finish) return { kind: 'none' };
   const g = gapSeconds(index.replay, behind.car, ahead.car, t);
@@ -127,7 +132,11 @@ export function computeTower(index: ReplayIndex, t: number): TowerRow[] {
           : 'running';
     const lap = Math.min(
       index.laps,
-      Math.max(1, Math.floor((s.finish ? s.finish.lap * index.lengthCm - 1 : s.progress) / index.lengthCm) + 1),
+      Math.max(
+        1,
+        Math.floor((s.finish ? s.finish.lap * index.lengthCm - 1 : s.progress) / index.lengthCm) +
+          1,
+      ),
     );
     return {
       car: s.car,
@@ -138,6 +147,7 @@ export function computeTower(index: ReplayIndex, t: number): TowerRow[] {
       lap,
       progressCm: s.progress,
       hasFastestLap: fastest?.car === s.car,
+      ...(s.finish ? { finishTime: s.finish.totalTime } : {}),
     };
   });
 }
@@ -157,6 +167,13 @@ export function lapCounterAt(index: ReplayIndex, t: number): LapCounter {
   const raw = lead ? Math.floor(lead.progress / index.lengthCm) + 1 : 1;
   const lap = Math.min(index.laps, Math.max(1, raw));
   return { lap, laps: index.laps, finished, finalLap: !finished && lap === index.laps };
+}
+
+/** The exact text in a tower row's gap column. */
+export function towerGapText(row: TowerRow, singleCar: boolean): string {
+  if (row.position === 1 && row.finishTime !== undefined && !singleCar)
+    return formatLapTime(row.finishTime);
+  return gapLabel(row.gap, singleCar ? '' : 'Leader');
 }
 
 /** The text the tower shows for a gap. */

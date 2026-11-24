@@ -170,8 +170,8 @@ code {
   font-size: 13px;
   line-height: 1.4;
   color: var(--ink);
-  overflow-x: auto;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .copy-cmd__prompt {
@@ -547,7 +547,11 @@ code {
   display: grid;
   place-items: center;
   background:
-    radial-gradient(ellipse 60% 55% at 50% 55%, color-mix(in oklch, var(--car) 22%, transparent), transparent 70%),
+    radial-gradient(
+      ellipse 60% 55% at 50% 55%,
+      color-mix(in oklch, var(--car) 22%, transparent),
+      transparent 70%
+    ),
     repeating-linear-gradient(90deg, oklch(0.2 0.013 262) 0 1px, transparent 1px 28px),
     oklch(0.155 0.012 262);
   border-bottom: 1px solid var(--line-soft);
@@ -672,9 +676,18 @@ code {
 }
 
 .car-card__traits {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
   color: var(--ink-3);
   font-size: 12px;
-  white-space: pre-wrap;
+}
+
+.car-card__traits li {
+  white-space: nowrap;
 }
 
 .car-card__actions {
@@ -736,7 +749,7 @@ code {
   padding: 14px 16px;
   border-radius: var(--r-panel);
   border: 1px solid var(--line);
-  background: oklch(0.17 0.013 262 / 0.97);
+  background: oklch(0.17 0.013 262);
   box-shadow: 0 20px 50px oklch(0.05 0.01 262 / 0.55);
 }
 
@@ -812,7 +825,11 @@ code {
   border-radius: var(--r-panel);
   border: 1px solid var(--line-soft);
   background:
-    radial-gradient(ellipse 60% 55% at 50% 55%, color-mix(in oklch, var(--car) 25%, transparent), transparent 70%),
+    radial-gradient(
+      ellipse 60% 55% at 50% 55%,
+      color-mix(in oklch, var(--car) 25%, transparent),
+      transparent 70%
+    ),
     oklch(0.155 0.012 262);
 }
 
@@ -1464,7 +1481,7 @@ code {
 
 .gapscale__axis {
   position: relative;
-  height: 150px;
+  height: 190px;
   border-bottom: 1px solid var(--line);
 }
 
@@ -1518,7 +1535,7 @@ code {
 
 .gapscale__dot {
   position: absolute;
-  bottom: calc(14px + var(--lane) * 24px);
+  bottom: calc(14px + var(--lane) * 30px);
   width: 14px;
   height: 14px;
   margin-left: -7px;
@@ -1538,13 +1555,12 @@ code {
   font-weight: 650;
   white-space: nowrap;
   color: var(--ink-2);
-  opacity: 0;
-  transition: opacity 140ms linear;
+  transition: color 140ms linear;
 }
 
 .gapscale__dot:hover .gapscale__dot-label,
 .gapscale__dot:focus-visible .gapscale__dot-label {
-  opacity: 1;
+  color: var(--ink);
 }
 
 .gapscale__ticks {

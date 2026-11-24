@@ -10,14 +10,11 @@ import { RaceStage } from '../race/RaceStage';
 
 export function HomeScreen() {
   const ds = useData();
-  const sample = useResource<{ race: RaceSummary; replay: Replay }>(
-    async (d) => {
-      const { race_id } = await d.sampleRace();
-      const [detail, replay] = await Promise.all([d.getRace(race_id), d.getRaceReplay(race_id)]);
-      return { race: detail.race, replay };
-    },
-    [],
-  );
+  const sample = useResource<{ race: RaceSummary; replay: Replay }>(async (d) => {
+    const { race_id } = await d.sampleRace();
+    const [detail, replay] = await Promise.all([d.getRace(race_id), d.getRaceReplay(race_id)]);
+    return { race: detail.race, replay };
+  }, []);
   const entries = useResource((d) => d.listEntries(), []);
   const standings = useResource((d) => d.standings(), []);
 
@@ -38,17 +35,28 @@ export function HomeScreen() {
             One driver races them all.
           </h1>
           <p className="home__lede">
-            Point a coding agent at Paddock. It reads the rules, tests designs, and submits a car that races
-            everything in your garage.
+            Point a coding agent at Paddock. It reads the rules, tests designs, and submits a car
+            that races everything in your garage.
           </p>
           <ConnectBlock mcpUrl={ds.mcpUrl} />
         </div>
 
         <figure className="home__preview">
           {sample.status === 'ok' ? (
-            <RaceStage replay={sample.data.replay} variant="preview" loop autoplay initialSpeed={1} testHooks />
+            <RaceStage
+              replay={sample.data.replay}
+              variant="preview"
+              loop
+              autoplay
+              initialSpeed={1}
+              testHooks
+            />
           ) : sample.status === 'error' ? (
-            <ErrorState error={sample.error} onRetry={sample.reload} title="The sample race could not be loaded" />
+            <ErrorState
+              error={sample.error}
+              onRetry={sample.reload}
+              title="The sample race could not be loaded"
+            />
           ) : (
             <Skeleton height="100%" className="home__preview-skeleton" />
           )}
@@ -62,7 +70,10 @@ export function HomeScreen() {
               </span>
             </div>
             <Link
-              to={{ name: 'race', id: sample.status === 'ok' ? sample.data.race.race_id : 'sample' }}
+              to={{
+                name: 'race',
+                id: sample.status === 'ok' ? sample.data.race.race_id : 'sample',
+              }}
               className="btn btn--primary"
               data-testid="watch-sample"
             >
@@ -84,7 +95,17 @@ export function HomeScreen() {
           </div>
           <div className="home-link__cars" aria-hidden="true">
             {entries.status === 'ok'
-              ? entries.data.slice(0, 6).map((e) => <CarSvg key={e.id} design={e.design} rotate={-90} span={5.6} className="home-link__car" />)
+              ? entries.data
+                  .slice(0, 6)
+                  .map((e) => (
+                    <CarSvg
+                      key={e.id}
+                      design={e.design}
+                      rotate={-90}
+                      span={5.6}
+                      className="home-link__car"
+                    />
+                  ))
               : null}
           </div>
           <ArrowRight className="home-link__arrow" weight="bold" />

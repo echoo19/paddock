@@ -18,7 +18,7 @@ export function AgentBadge({ agent, compact = false }: { agent: EntryAgent; comp
       {!agent.verified ? (
         <span className="agent-badge__unverified" aria-label="Unverified">
           <SealWarning weight="fill" />
-          {!compact ? <span className="agent-badge__unverified-text">Unverified</span> : null}
+          <span className="agent-badge__unverified-text">Unverified</span>
         </span>
       ) : null}
     </span>
@@ -40,7 +40,15 @@ export function BaselineTag({ kind }: { kind: BaselineKind }) {
   );
 }
 
-export function ErrorState({ error, onRetry, title = 'Something went wrong' }: { error: Error; onRetry?: () => void; title?: string }) {
+export function ErrorState({
+  error,
+  onRetry,
+  title = 'Something went wrong',
+}: {
+  error: Error;
+  onRetry?: () => void;
+  title?: string;
+}) {
   const unreachable = /reach the Paddock server/.test(error.message);
   return (
     <div className="state state--error" role="alert" data-testid="error-state">
@@ -49,8 +57,8 @@ export function ErrorState({ error, onRetry, title = 'Something went wrong' }: {
       <p>{error.message}</p>
       {unreachable ? (
         <p>
-          Start it with <code className="mono">npx paddock</code>, or browse the sample data by opening this page
-          with <a href="?fixtures=1#/">?fixtures=1</a>.
+          Start it with <code className="mono">npx paddock</code>, or browse the sample data by
+          opening this page with <a href="?fixtures=1#/">?fixtures=1</a>.
         </p>
       ) : null}
       {onRetry ? (
@@ -62,7 +70,15 @@ export function ErrorState({ error, onRetry, title = 'Something went wrong' }: {
   );
 }
 
-export function EmptyState({ title, children, action }: { title: string; children?: ReactNode; action?: ReactNode }) {
+export function EmptyState({
+  title,
+  children,
+  action,
+}: {
+  title: string;
+  children?: ReactNode;
+  action?: ReactNode;
+}) {
   return (
     <div className="state" data-testid="empty-state">
       <h2>{title}</h2>
@@ -72,11 +88,27 @@ export function EmptyState({ title, children, action }: { title: string; childre
   );
 }
 
-export function Skeleton({ height, width = '100%', className = '' }: { height: number | string; width?: number | string; className?: string }) {
+export function Skeleton({
+  height,
+  width = '100%',
+  className = '',
+}: {
+  height: number | string;
+  width?: number | string;
+  className?: string;
+}) {
   return <div className={`skeleton ${className}`} style={{ height, width }} aria-hidden="true" />;
 }
 
-export function LoadingBlock({ label, rows = 3, height = 120 }: { label: string; rows?: number; height?: number }) {
+export function LoadingBlock({
+  label,
+  rows = 3,
+  height = 120,
+}: {
+  label: string;
+  rows?: number;
+  height?: number;
+}) {
   return (
     <div className="loading-block" role="status" aria-live="polite" data-testid="loading-state">
       <span className="visually-hidden">{label}</span>
@@ -108,7 +140,13 @@ export function CopyCommand({ command, label }: { command: string; label: string
         </span>
         {command}
       </code>
-      <button type="button" className="copy-cmd__btn" onClick={copy} aria-label={`Copy: ${label}`} data-copied={copied}>
+      <button
+        type="button"
+        className="copy-cmd__btn"
+        onClick={copy}
+        aria-label={`Copy: ${label}`}
+        data-copied={copied}
+      >
         {copied ? <Check weight="bold" /> : <Copy weight="bold" />}
         <span>{copied ? 'Copied' : 'Copy'}</span>
       </button>
@@ -163,9 +201,13 @@ export function ConnectBlock({ mcpUrl, compact = false }: { mcpUrl: string; comp
           </button>
         ))}
       </div>
-      <CopyCommand command={connectCommand(harness, mcpUrl)} label={`Add Paddock to ${harness === 'codex' ? 'Codex' : 'Claude Code'}`} />
+      <CopyCommand
+        command={connectCommand(harness, mcpUrl)}
+        label={`Add Paddock to ${harness === 'codex' ? 'Codex' : 'Claude Code'}`}
+      />
       <p className="connect__then">
-        Then tell the agent: <q>Enter a car in Paddock.</q> Its test laps show up in the workshop as it works.
+        Then tell the agent: <q>Enter a car in Paddock.</q> Its test laps show up in the workshop as
+        it works.
       </p>
     </div>
   );

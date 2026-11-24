@@ -3,7 +3,14 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { BuildHistoryItem, Replay } from '@paddock/shared';
 import { CarSvg } from '../components/CarSvg';
 import { LineChart } from '../components/charts';
-import { AgentBadge, ConnectBlock, EmptyState, ErrorState, LoadingBlock, Skeleton } from '../components/ui';
+import {
+  AgentBadge,
+  ConnectBlock,
+  EmptyState,
+  ErrorState,
+  LoadingBlock,
+  Skeleton,
+} from '../components/ui';
 import { useData, useLiveEvents, useResource } from '../data/hooks';
 import type { SessionDetail, SessionSummary } from '../data/types';
 import { designDiff, designGroups } from '../lib/design';
@@ -11,17 +18,23 @@ import { formatDelta, formatLapTime, formatTimeOfDay } from '../lib/format';
 import { Link, navigate } from '../lib/router';
 import { RaceStage } from '../race/RaceStage';
 
-type RunItem = BuildHistoryItem & { test_run_id: string; design: NonNullable<BuildHistoryItem['design']> };
+type RunItem = BuildHistoryItem & {
+  test_run_id: string;
+  design: NonNullable<BuildHistoryItem['design']>;
+};
 
 function runsOf(log: BuildHistoryItem[]): RunItem[] {
-  return log.filter((h): h is RunItem => h.tool === 'run_test' && h.ok && !!h.test_run_id && !!h.design);
+  return log.filter(
+    (h): h is RunItem => h.tool === 'run_test' && h.ok && !!h.test_run_id && !!h.design,
+  );
 }
 
 export function WorkshopScreen({ session }: { session?: string | undefined }) {
   const ds = useData();
   const sessions = useResource((d) => d.listSessions(), []);
   useLiveEvents((e) => {
-    if (e.type === 'session_started' || e.type === 'entry_submitted') sessions.reload();
+    if (e.type === 'session_started' || e.type === 'entry_submitted' || e.type === 'test_run')
+      sessions.reload();
   });
   const list = sessions.status === 'ok' ? sessions.data : [];
   const selectedId = session ?? list.find((s) => s.status === 'active')?.id ?? list[0]?.id;
@@ -31,11 +44,22 @@ export function WorkshopScreen({ session }: { session?: string | undefined }) {
       <header className="page-head">
         <div>
           <h1>Live workshop</h1>
-          <p>Each test lap plays as soon as the agent runs it, next to the design it tried and how its lap times are trending.</p>
+          <p>
+            Each test lap plays as soon as the agent runs it, next to the design it tried and how
+            its lap times are trending.
+          </p>
         </div>
       </header>
-      {sessions.status === 'loading' ? <LoadingBlock label="Loading sessions" rows={1} height={420} /> : null}
-      {sessions.status === 'error' ? <ErrorState error={sessions.error} onRetry={sessions.reload} title="Sessions could not be loaded" /> : null}
+      {sessions.status === 'loading' ? (
+        <LoadingBlock label="Loading sessions" rows={1} height={420} />
+      ) : null}
+      {sessions.status === 'error' ? (
+        <ErrorState
+          error={sessions.error}
+          onRetry={sessions.reload}
+          title="Sessions could not be loaded"
+        />
+      ) : null}
       {sessions.status === 'ok' && list.length === 0 ? (
         <EmptyState title="No agent sessions yet">
           <p>When an agent connects and starts testing, its laps appear here live.</p>
@@ -56,7 +80,11 @@ export function WorkshopScreen({ session }: { session?: string | undefined }) {
               >
                 <span className="session-item__top">
                   <span className="session-item__name">{s.name ?? s.id}</span>
-                  {s.status === 'active' ? <span className="live-tag">Live</span> : <span className="tag">{s.status === 'submitted' ? 'Submitted' : 'Ended'}</span>}
+                  {s.status === 'active' ? (
+                    <span className="live-tag">Live</span>
+                  ) : (
+                    <span className="tag">{s.status === 'submitted' ? 'Submitted' : 'Ended'}</span>
+                  )}
                 </span>
                 <span className="session-item__meta">
                   {s.agent.model} in {s.agent.harness}
@@ -80,7 +108,8 @@ function SessionView({ id }: { id: string }) {
   const [pinned, setPinned] = useState<string | null>(null);
   const [arrival, setArrival] = useState<string | null>(null);
   useLiveEvents((e) => {
-    if ((e.type === 'session_call' || e.type === 'test_run') && e.session_id === id) detail.reload();
+    if ((e.type === 'session_call' || e.type === 'test_run') && e.session_id === id)
+      detail.reload();
     if (e.type === 'session_started' && e.session.id === id) {
       setPinned(null);
       detail.reload();
@@ -93,9 +122,25 @@ function SessionView({ id }: { id: string }) {
     return () => clearTimeout(t);
   }, [arrival]);
 
-  if (detail.status === 'loading') return <LoadingBlock label="Loading the session" rows={1} height={420} />;
-  if (detail.status === 'error') return <ErrorState error={detail.error} onRetry={detail.reload} title="This session could not be loaded" />;
-  return <SessionBody session={detail.data.session} log={detail.data.log} pinned={pinned} setPinned={setPinned} arrival={arrival} />;
+  if (detail.status === 'loading')
+    return <LoadingBlock label="Loading the session" rows={1} height={420} />;
+  if (detail.status === 'error')
+    return (
+      <ErrorState
+        error={detail.error}
+        onRetry={detail.reload}
+        title="This session could not be loaded"
+      />
+    );
+  return (
+    <SessionBody
+      session={detail.data.session}
+      log={detail.data.log}
+      pinned={pinned}
+      setPinned={setPinned}
+      arrival={arrival}
+    />
+  );
 }
 
 function SessionBody({
@@ -118,14 +163,21 @@ function SessionBody({
   const latestDesign = [...log].reverse().find((h) => h.design)?.design;
   const changes = current ? designDiff(prev?.design, current.design) : [];
   const color = latestDesign?.cosmetic?.primary_color ?? '#94a3b8';
-  const trend = runs.map((r, i) => [i + 1, r.result?.best_lap_s ?? r.result?.total_time_s ?? 0] as [number, number]);
+  const trend = runs.map(
+    (r, i) => [i + 1, r.result?.best_lap_s ?? r.result?.total_time_s ?? 0] as [number, number],
+  );
   const best = Math.min(...runs.map((r) => r.result?.best_lap_s ?? Infinity));
   const used = session.test_runs_used;
   const budget = session.test_budget;
   const feedRef = useRef<HTMLOListElement>(null);
 
   return (
-    <section className="session" data-testid="session-view" data-session-id={session.id} style={{ ['--car' as string]: color }}>
+    <section
+      className="session"
+      data-testid="session-view"
+      data-session-id={session.id}
+      style={{ ['--car' as string]: color }}
+    >
       <header className="session__head">
         <div className="session__title">
           <h2>{session.name ?? session.id}</h2>
@@ -163,10 +215,15 @@ function SessionBody({
         <div className="session__replay">
           {current ? (
             <>
-              <LiveReplay runId={current.test_run_id} key={current.test_run_id} title={`Run ${currentIndex + 1}`} />
+              <LiveReplay
+                runId={current.test_run_id}
+                key={current.test_run_id}
+                title={`Run ${currentIndex + 1}`}
+              />
               {arrival && arrival === current.test_run_id ? (
                 <div className="arrival" role="status" data-testid="run-arrival">
-                  New test lap: run {currentIndex + 1}, best {formatLapTime(current.result?.best_lap_s)}
+                  New test lap: run {currentIndex + 1}, best{' '}
+                  {formatLapTime(current.result?.best_lap_s)}
                 </div>
               ) : null}
             </>
@@ -223,7 +280,11 @@ function SessionBody({
             )}
           </div>
           <div className="changes" data-testid="workshop-changes">
-            <h3>{current && currentIndex > 0 ? `What changed for run ${currentIndex + 1}` : 'What changed'}</h3>
+            <h3>
+              {current && currentIndex > 0
+                ? `What changed for run ${currentIndex + 1}`
+                : 'What changed'}
+            </h3>
             {!current || currentIndex === 0 ? (
               <p className="muted">Nothing to compare yet.</p>
             ) : changes.length === 0 ? (
@@ -240,8 +301,12 @@ function SessionBody({
                 ))}
               </ul>
             )}
-            {current && prev?.result?.best_lap_s !== undefined && current.result?.best_lap_s !== undefined ? (
-              <p className={`delta ${current.result.best_lap_s < prev.result.best_lap_s ? 'delta--gain' : 'delta--loss'}`}>
+            {current &&
+            prev?.result?.best_lap_s !== undefined &&
+            current.result?.best_lap_s !== undefined ? (
+              <p
+                className={`delta ${current.result.best_lap_s < prev.result.best_lap_s ? 'delta--gain' : 'delta--loss'}`}
+              >
                 {formatDelta(current.result.best_lap_s - prev.result.best_lap_s)} s best lap
               </p>
             ) : null}
@@ -254,7 +319,9 @@ function SessionBody({
                 height={160}
                 discreteX
                 selectedX={currentIndex + 1}
-                onSelectX={(x) => setPinned(x === runs.length ? null : (runs[x - 1]?.test_run_id ?? null))}
+                onSelectX={(x) =>
+                  setPinned(x === runs.length ? null : (runs[x - 1]?.test_run_id ?? null))
+                }
                 xFormat={(x) => `${x}`}
                 yFormat={(y) => y.toFixed(1)}
                 ariaLabel="Best lap time for each test run so far"
@@ -276,7 +343,11 @@ function SessionBody({
             .slice(0, 12)
             .map((h) => (
               <li key={h.seq} className={!h.ok || h.valid === false ? 'is-bad' : ''}>
-                {!h.ok || h.valid === false ? <XCircle weight="fill" aria-label="Rejected" /> : <CheckCircle weight="fill" aria-label="OK" />}
+                {!h.ok || h.valid === false ? (
+                  <XCircle weight="fill" aria-label="Rejected" />
+                ) : (
+                  <CheckCircle weight="fill" aria-label="OK" />
+                )}
                 <span className="mono feed__tool">{h.tool}</span>
                 <span className="feed__what">
                   {h.result
@@ -299,6 +370,22 @@ function SessionBody({
 function LiveReplay({ runId, title }: { runId: string; title: string }) {
   const replay = useResource<Replay>((d) => d.getTestRunReplay(runId), [runId]);
   if (replay.status === 'loading') return <Skeleton height="100%" className="replay-skeleton" />;
-  if (replay.status === 'error') return <ErrorState error={replay.error} onRetry={replay.reload} title="This test lap could not be loaded" />;
-  return <RaceStage replay={replay.data} variant="compact" testHooks keyboard initialSpeed={4} title={title} />;
+  if (replay.status === 'error')
+    return (
+      <ErrorState
+        error={replay.error}
+        onRetry={replay.reload}
+        title="This test lap could not be loaded"
+      />
+    );
+  return (
+    <RaceStage
+      replay={replay.data}
+      variant="compact"
+      testHooks
+      keyboard
+      initialSpeed={4}
+      title={title}
+    />
+  );
 }

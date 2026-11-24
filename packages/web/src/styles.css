@@ -38,7 +38,8 @@
   --overlay-line: oklch(0.36 0.02 262 / 0.6);
 
   --font-sans: 'Archivo Variable', 'Archivo', ui-sans-serif, system-ui, -apple-system, sans-serif;
-  --font-mono: 'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, monospace;
+  --font-mono:
+    'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, monospace;
 
   --r-control: 6px;
   --r-panel: 10px;
@@ -174,8 +175,8 @@ textarea {
   width: 22px;
   height: 22px;
   border-radius: 5px;
-  background:
-    conic-gradient(var(--ink) 0 25%, var(--bg) 0 50%, var(--ink) 0 75%, var(--bg) 0) 0 0 / 11px 11px;
+  background: conic-gradient(var(--ink) 0 25%, var(--bg) 0 50%, var(--ink) 0 75%, var(--bg) 0) 0 0 /
+    11px 11px;
   box-shadow: 0 0 0 1px var(--line);
 }
 
@@ -549,9 +550,10 @@ textarea {
 }
 
 .agent-badge__unverified {
-  display: inline-grid;
-  place-items: center;
-  padding: 0 5px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 6px;
   color: var(--warn);
   border-left: 1px solid var(--line);
 }
@@ -590,7 +592,8 @@ textarea {
 
 .skeleton {
   border-radius: var(--r-panel);
-  background: linear-gradient(90deg, var(--surface) 0%, var(--surface-2) 50%, var(--surface) 100%) 0 0 / 200% 100%;
+  background: linear-gradient(90deg, var(--surface) 0%, var(--surface-2) 50%, var(--surface) 100%) 0
+    0 / 200% 100%;
   animation: shimmer 1.4s linear infinite;
 }
 

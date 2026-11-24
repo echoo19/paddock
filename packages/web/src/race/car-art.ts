@@ -16,7 +16,16 @@ import { TIRE_WIDTH_M } from './replay-index';
 
 export type CarShape =
   | { type: 'poly'; points: number[]; fill: string; alpha?: number }
-  | { type: 'rect'; x: number; y: number; w: number; h: number; r?: number; fill: string; alpha?: number }
+  | {
+      type: 'rect';
+      x: number;
+      y: number;
+      w: number;
+      h: number;
+      r?: number;
+      fill: string;
+      alpha?: number;
+    }
   | { type: 'ellipse'; x: number; y: number; rx: number; ry: number; fill: string; alpha?: number }
   | { type: 'number'; x: number; y: number; r: number; text: string; fill: string; ink: string };
 
@@ -33,8 +42,25 @@ const TIRE = '#262a33';
 const TIRE_HUB = '#4b5263';
 const GLASS = '#0a0d14';
 
-function rect(cx: number, cy: number, w: number, h: number, fill: string, r = 0, alpha?: number): CarShape {
-  return { type: 'rect', x: cx - w / 2, y: cy - h / 2, w, h, r, fill, ...(alpha !== undefined ? { alpha } : {}) };
+function rect(
+  cx: number,
+  cy: number,
+  w: number,
+  h: number,
+  fill: string,
+  r = 0,
+  alpha?: number,
+): CarShape {
+  return {
+    type: 'rect',
+    x: cx - w / 2,
+    y: cy - h / 2,
+    w,
+    h,
+    r,
+    fill,
+    ...(alpha !== undefined ? { alpha } : {}),
+  };
 }
 
 /** Mirror a list of [x, y] points from the right side to make a symmetric polygon. */
@@ -59,7 +85,13 @@ function wheels(xF: number, xR: number, tw: number, tireW: number): CarShape[] {
   return out;
 }
 
-function frontWing(x: number, span: number, pct: number, accent: string, secondary: string): CarShape[] {
+function frontWing(
+  x: number,
+  span: number,
+  pct: number,
+  accent: string,
+  secondary: string,
+): CarShape[] {
   if (pct <= 0) return [];
   const chord = 0.1 + 0.62 * (pct / 100);
   const out: CarShape[] = [rect(x + chord / 2, 0, chord, span, accent, 0.04)];
@@ -74,7 +106,13 @@ function frontWing(x: number, span: number, pct: number, accent: string, seconda
   return out;
 }
 
-function rearWing(x: number, span: number, pct: number, accent: string, secondary: string): CarShape[] {
+function rearWing(
+  x: number,
+  span: number,
+  pct: number,
+  accent: string,
+  secondary: string,
+): CarShape[] {
   if (pct <= 0) return [];
   const chord = 0.1 + 0.68 * (pct / 100);
   const out: CarShape[] = [rect(x - chord / 2, 0, chord, span, accent, 0.04)];
@@ -104,8 +142,8 @@ export function buildCarArt(design: Design): CarArt {
   const fwChord = 0.1 + 0.62 * (fw / 100);
   const rwChord = 0.1 + 0.68 * (rw / 100);
   const shapes: CarShape[] = [];
-  let minX = xR - 0.6;
-  let maxX = xF + 0.6;
+  let minX: number;
+  let maxX: number;
   let halfWidth = tw / 2 + tireW / 2;
 
   if (style === 'open_wheel') {
@@ -146,7 +184,16 @@ export function buildCarArt(design: Design): CarArt {
     shapes.push({ type: 'ellipse', x: xF - 0.9, y: 0, rx: 0.14, ry: 0.12, fill: accent });
     shapes.push(...frontWing(noseTip - 0.05, tw + tireW * 0.7, fw, accent, secondary));
     shapes.push(...rearWing(xR - 0.3, Math.min(1.05, tw * 0.62), rw, accent, secondary));
-    if (number) shapes.push({ type: 'number', x: xF - 0.15, y: 0, r: 0.17, text: number, fill: '#f8fafc', ink: '#0b0d12' });
+    if (number)
+      shapes.push({
+        type: 'number',
+        x: xF - 0.15,
+        y: 0,
+        r: 0.17,
+        text: number,
+        fill: '#f8fafc',
+        ink: '#0b0d12',
+      });
     maxX = Math.max(noseTip + (fw > 0 ? fwChord : 0), xF + TIRE_LENGTH / 2);
     minX = xR - 0.3 - (rw > 0 ? rwChord : 0.1);
   } else if (style === 'prototype') {
@@ -171,7 +218,15 @@ export function buildCarArt(design: Design): CarArt {
     // Fender bulges in the secondary color, and a full-length accent stripe.
     for (const x of [xF, xR]) {
       for (const side of [-1, 1]) {
-        shapes.push({ type: 'ellipse', x, y: side * (half - 0.2), rx: 0.46, ry: 0.16, fill: secondary, alpha: 0.55 });
+        shapes.push({
+          type: 'ellipse',
+          x,
+          y: side * (half - 0.2),
+          rx: 0.46,
+          ry: 0.16,
+          fill: secondary,
+          alpha: 0.55,
+        });
       }
     }
     shapes.push(rect((front + rear) / 2, 0, front - rear - 0.3, 0.16, accent));
@@ -190,7 +245,16 @@ export function buildCarArt(design: Design): CarArt {
       shapes.push(rect(front + lip / 2 - 0.04, 0, lip, half * 1.5, accent, 0.05));
     }
     shapes.push(...rearWing(rear + 0.05, half * 1.8, rw, accent, secondary));
-    if (number) shapes.push({ type: 'number', x: xR + 0.45, y: 0, r: 0.24, text: number, fill: '#f8fafc', ink: '#0b0d12' });
+    if (number)
+      shapes.push({
+        type: 'number',
+        x: xR + 0.45,
+        y: 0,
+        r: 0.24,
+        text: number,
+        fill: '#f8fafc',
+        ink: '#0b0d12',
+      });
     halfWidth = Math.max(halfWidth, half);
     maxX = front + (fw > 0 ? 0.06 + 0.4 * (fw / 100) : 0);
     minX = rear + 0.05 - (rw > 0 ? rwChord : 0);
@@ -236,7 +300,16 @@ export function buildCarArt(design: Design): CarArt {
     });
     shapes.push(...frontWing(nose - 0.4, tw * 0.75, fw, accent, secondary));
     shapes.push(...rearWing(xR - 0.4, rearHalf * 1.7, rw, accent, secondary));
-    if (number) shapes.push({ type: 'number', x: xR + 0.2, y: 0, r: 0.22, text: number, fill: '#f8fafc', ink: '#0b0d12' });
+    if (number)
+      shapes.push({
+        type: 'number',
+        x: xR + 0.2,
+        y: 0,
+        r: 0.22,
+        text: number,
+        fill: '#f8fafc',
+        ink: '#0b0d12',
+      });
     halfWidth = Math.max(halfWidth, rearHalf);
     maxX = nose - 0.4 + (fw > 0 ? Math.max(fwChord, 0.4) : 0.4);
     minX = xR - 0.45 - (rw > 0 ? rwChord : 0);
@@ -268,7 +341,16 @@ export function buildCarArt(design: Design): CarArt {
     shapes.push({ type: 'ellipse', x: -0.25, y: -half * 0.28, rx: 0.3, ry: 0.2, fill: GLASS });
     shapes.push(...frontWing(front - 0.05, half * 1.6, fw, accent, secondary));
     shapes.push(...rearWing(rear + 0.1, half * 1.5, rw, accent, secondary));
-    if (number) shapes.push({ type: 'number', x: xF - 0.3, y: 0, r: 0.22, text: number, fill: '#f8fafc', ink: '#0b0d12' });
+    if (number)
+      shapes.push({
+        type: 'number',
+        x: xF - 0.3,
+        y: 0,
+        r: 0.22,
+        text: number,
+        fill: '#f8fafc',
+        ink: '#0b0d12',
+      });
     maxX = front - 0.05 + (fw > 0 ? fwChord : 0.05);
     minX = rear + 0.1 - (rw > 0 ? rwChord : 0);
   }

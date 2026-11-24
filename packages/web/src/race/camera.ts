@@ -10,10 +10,7 @@ import { isRetired, poseAt, type ReplayIndex } from './replay-index';
 import { leaderAt } from './tower';
 
 export type CameraMode =
-  | { kind: 'leader' }
-  | { kind: 'car'; car: number }
-  | { kind: 'pack' }
-  | { kind: 'track' };
+  { kind: 'leader' } | { kind: 'car'; car: number } | { kind: 'pack' } | { kind: 'track' };
 
 export interface View {
   /** World point at the viewport center, meters. */
@@ -59,17 +56,29 @@ export function trackFitView(index: ReplayIndex, vp: Viewport, padding = 0.08): 
 }
 
 function followZoom(vp: Viewport): number {
-  return Math.max(2, Math.min(vp.width, vp.height) / FOLLOW_SPAN_M);
+  const short = Math.min(vp.width, vp.height);
+  // Small stages (workshop, entry replays) frame tighter so the car stays readable.
+  const span = Math.min(FOLLOW_SPAN_M, Math.max(34, short / 9));
+  return Math.max(2, short / span);
 }
 
 /** Center on one car at time t, with a short look-ahead along its motion. */
-function followCar(index: ReplayIndex, car: number, t: number): { x: number; y: number; speed: number } {
+function followCar(
+  index: ReplayIndex,
+  car: number,
+  t: number,
+): { x: number; y: number; speed: number } {
   const p = poseAt(index, car, t);
   const ahead = poseAt(index, car, Math.min(index.duration, t + LOOK_AHEAD_S));
   return { x: p.x + (ahead.x - p.x) * 0.6, y: p.y + (ahead.y - p.y) * 0.6, speed: p.speed };
 }
 
-function chaseView(index: ReplayIndex, cars: { car: number; w: number }[], t: number, vp: Viewport): View {
+function chaseView(
+  index: ReplayIndex,
+  cars: { car: number; w: number }[],
+  t: number,
+  vp: Viewport,
+): View {
   let cx = 0;
   let cy = 0;
   let speed = 0;

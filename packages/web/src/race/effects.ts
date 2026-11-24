@@ -114,7 +114,7 @@ export function particlesAt(index: ReplayIndex, t: number, out: ParticleBuffer):
       };
       if (flags & FLAG.lockup) emit(FRONT, ParticleKind.Smoke, 0.5, 11);
       if (flags & FLAG.wheelspin) emit(driven, ParticleKind.Smoke, 0.45, 23);
-      if (flags & FLAG.sliding) emit(REAR, ParticleKind.Smoke, 0.22, 37);
+      if (flags & FLAG.sliding) emit(REAR, ParticleKind.Smoke, 0.09, 37);
       if (flags & FLAG.offTrack) emit(ALL, ParticleKind.Dust, 0.4, 51);
     }
   }

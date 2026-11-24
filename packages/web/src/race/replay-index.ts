@@ -4,7 +4,14 @@
  * sampler. Built once per replay. Everything here reads recorded data; nothing
  * is simulated.
  */
-import { CH, FLAG, interpolateCar, type Replay, type ReplayEvent } from '@paddock/shared';
+import {
+  CH,
+  FLAG,
+  interpolateCar,
+  type RaceResult,
+  type Replay,
+  type ReplayEvent,
+} from '@paddock/shared';
 
 export interface CarInfo {
   index: number;
@@ -39,6 +46,8 @@ export interface ReplayIndex {
   fastestLaps: ReplayEvent[];
   laps: number;
   isRace: boolean;
+  /** Official gap to the winner from the race result, by car index, when the result is known. */
+  officialGap: (number | undefined)[];
 }
 
 export const TIRE_WIDTH_M = { narrow: 0.25, standard: 0.31, wide: 0.39 } as const;
@@ -68,7 +77,7 @@ function carInfo(car: Replay['cars'][number], index: number): CarInfo {
   };
 }
 
-export function buildReplayIndex(replay: Replay): ReplayIndex {
+export function buildReplayIndex(replay: Replay, result?: RaceResult): ReplayIndex {
   const n = replay.cars.length;
   const finish: (FinishInfo | undefined)[] = new Array<FinishInfo | undefined>(n).fill(undefined);
   const retiredAt: (number | undefined)[] = new Array<number | undefined>(n).fill(undefined);
@@ -103,6 +112,9 @@ export function buildReplayIndex(replay: Replay): ReplayIndex {
     fastestLaps,
     laps: replay.laps,
     isRace: replay.kind === 'race',
+    officialGap: replay.cars.map(
+      (c) => result?.classification.find((r) => r.car_id === c.car_id)?.gap_s,
+    ),
   };
 }
 

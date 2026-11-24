@@ -13,7 +13,12 @@ import { ensureTestApi } from './race/test-api';
 
 export function App({ source }: { source?: DataSource }) {
   const ds = useMemo(
-    () => source ?? chooseDataSource(window.location.search, import.meta.env as { DEV: boolean; VITE_PADDOCK_API?: string }),
+    () =>
+      source ??
+      chooseDataSource(
+        window.location.search,
+        import.meta.env as { DEV: boolean; VITE_PADDOCK_API?: string },
+      ),
     [source],
   );
   useEffect(() => ensureTestApi(), []);
@@ -36,13 +41,14 @@ function Shell() {
   const ds = useData();
   const health = useResource((d) => d.health(), []);
   const sessions = useResource((d) => d.listSessions(), []);
-  const [liveCount, setLiveCount] = useState(0);
-  useEffect(() => {
-    if (sessions.status === 'ok') setLiveCount(sessions.data.filter((s) => s.status === 'active').length);
-  }, [sessions.status, sessions.data]);
+  const [sawLive, setSawLive] = useState(false);
   useLiveEvents((e) => {
-    if (e.type === 'session_started') setLiveCount((n) => Math.max(1, n));
+    if (e.type === 'session_started') setSawLive(true);
   });
+  const liveCount = Math.max(
+    sessions.status === 'ok' ? sessions.data.filter((s) => s.status === 'active').length : 0,
+    sawLive ? 1 : 0,
+  );
 
   useEffect(() => {
     const titles: Record<Route['name'], string> = {
@@ -60,9 +66,17 @@ function Shell() {
 
   const chip =
     ds.kind === 'fixtures'
-      ? { state: 'fixtures', text: 'Fixture data', title: 'Running on recorded sample data. No server needed.' }
+      ? {
+          state: 'fixtures',
+          text: 'Fixture data',
+          title: 'Running on recorded sample data. No server needed.',
+        }
       : health.status === 'ok'
-        ? { state: 'ok', text: `Local server · sim ${health.data.sim_version}`, title: `${health.data.ruleset}, ${health.data.sim_backend}` }
+        ? {
+            state: 'ok',
+            text: `Local server · sim ${health.data.sim_version}`,
+            title: `${health.data.ruleset}, ${health.data.sim_backend}`,
+          }
         : health.status === 'error'
           ? { state: 'error', text: 'Server offline', title: health.error.message }
           : { state: 'connecting', text: 'Connecting', title: 'Connecting to the Paddock server' };
@@ -70,7 +84,12 @@ function Shell() {
   return (
     <div className="app">
       <header className="nav" data-testid="nav">
-        <Link to={{ name: 'home' }} className="wordmark" data-testid="nav-home" aria-label="Paddock home">
+        <Link
+          to={{ name: 'home' }}
+          className="wordmark"
+          data-testid="nav-home"
+          aria-label="Paddock home"
+        >
           <span className="wordmark__mark" aria-hidden="true" />
           Paddock
         </Link>
@@ -95,7 +114,12 @@ function Shell() {
           })}
         </nav>
         <span className="nav__spacer" />
-        <span className="source-chip" data-state={chip.state} title={chip.title} data-testid="source-chip">
+        <span
+          className="source-chip"
+          data-state={chip.state}
+          title={chip.title}
+          data-testid="source-chip"
+        >
           <span className="source-chip__dot" aria-hidden="true" />
           {chip.text}
         </span>
@@ -104,12 +128,21 @@ function Shell() {
         {route.name === 'home' ? <HomeScreen /> : null}
         {route.name === 'race' ? <RaceScreen id={route.id} key={route.id} /> : null}
         {route.name === 'garage' ? <GarageScreen /> : null}
-        {route.name === 'entry' ? <EntryScreen id={route.id} run={route.run} key={route.id} /> : null}
+        {route.name === 'entry' ? (
+          <EntryScreen id={route.id} run={route.run} key={route.id} />
+        ) : null}
         {route.name === 'standings' ? <StandingsScreen /> : null}
         {route.name === 'workshop' ? <WorkshopScreen session={route.session} /> : null}
         {route.name === 'not-found' ? (
           <div className="page" data-testid="screen-not-found">
-            <EmptyState title="Nothing here" action={<Link to={{ name: 'home' }} className="btn">Back to the paddock</Link>}>
+            <EmptyState
+              title="Nothing here"
+              action={
+                <Link to={{ name: 'home' }} className="btn">
+                  Back to the paddock
+                </Link>
+              }
+            >
               <p>There is no page at {route.path}.</p>
             </EmptyState>
           </div>

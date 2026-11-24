@@ -38,7 +38,8 @@ function niceTicks(min: number, max: number, count = 4): number[] {
   const mag = 10 ** Math.floor(Math.log10(raw));
   const step = [1, 2, 2.5, 5, 10].map((m) => m * mag).find((s) => span / s <= count) ?? raw;
   const out: number[] = [];
-  for (let v = Math.ceil(min / step) * step; v <= max + step * 1e-9; v += step) out.push(Number(v.toFixed(10)));
+  for (let v = Math.ceil(min / step) * step; v <= max + step * 1e-9; v += step)
+    out.push(Number(v.toFixed(10)));
   return out;
 }
 
@@ -96,7 +97,10 @@ export function LineChart({
   };
 
   const all = series.flatMap((s) => s.points);
-  const [x0, x1] = xDomain ?? [Math.min(...all.map((p) => p[0])), Math.max(...all.map((p) => p[0]))];
+  const [x0, x1] = xDomain ?? [
+    Math.min(...all.map((p) => p[0])),
+    Math.max(...all.map((p) => p[0])),
+  ];
   let [y0, y1] = yDomain ?? [Math.min(...all.map((p) => p[1])), Math.max(...all.map((p) => p[1]))];
   if (!yDomain) {
     const pad = (y1 - y0) * 0.08 || Math.abs(y1) * 0.05 || 1;
@@ -109,7 +113,10 @@ export function LineChart({
   const sy = (y: number) => M.top + ih - (y1 === y0 ? ih / 2 : ((y - y0) / (y1 - y0)) * ih);
   const yt = niceTicks(y0, y1, 4).filter((v) => v >= y0 && v <= y1);
   const xt = discreteX
-    ? Array.from({ length: Math.max(0, Math.round(x1) - Math.round(x0) + 1) }, (_, i) => Math.round(x0) + i)
+    ? Array.from(
+        { length: Math.max(0, Math.round(x1) - Math.round(x0) + 1) },
+        (_, i) => Math.round(x0) + i,
+      )
     : niceTicks(x0, x1, Math.max(3, Math.floor(iw / 90)));
 
   const paths = useMemo(
@@ -152,7 +159,9 @@ export function LineChart({
 
   const tip =
     hx !== null && hx !== undefined
-      ? series.map((s) => ({ s, p: nearest(s, hx) })).filter((t): t is { s: Series; p: [number, number] } => !!t.p)
+      ? series
+          .map((s) => ({ s, p: nearest(s, hx) }))
+          .filter((t): t is { s: Series; p: [number, number] } => !!t.p)
       : [];
   const tipX = tip[0]?.p[0] ?? hx ?? 0;
 
@@ -173,26 +182,51 @@ export function LineChart({
           {yt.map((v) => (
             <g key={`y${v}`}>
               <line x1={M.left} x2={M.left + iw} y1={sy(v)} y2={sy(v)} className="chart__grid" />
-              <text x={M.left - 8} y={sy(v)} className="chart__tick" textAnchor="end" dominantBaseline="middle">
+              <text
+                x={M.left - 8}
+                y={sy(v)}
+                className="chart__tick"
+                textAnchor="end"
+                dominantBaseline="middle"
+              >
                 {yFormat(v)}
               </text>
             </g>
           ))}
           {xt.map((v) => (
-            <text key={`x${v}`} x={sx(v)} y={M.top + ih + 17} className="chart__tick" textAnchor="middle">
+            <text
+              key={`x${v}`}
+              x={sx(v)}
+              y={M.top + ih + 17}
+              className="chart__tick"
+              textAnchor="middle"
+            >
               {xFormat(v)}
             </text>
           ))}
           {markers?.map((m) => (
             <g key={`m${m.x}${m.label}`}>
-              <line x1={sx(m.x)} x2={sx(m.x)} y1={M.top} y2={M.top + ih} className="chart__marker" />
+              <line
+                x1={sx(m.x)}
+                x2={sx(m.x)}
+                y1={M.top}
+                y2={M.top + ih}
+                className="chart__marker"
+              />
               <text x={sx(m.x) + 3} y={M.top + 9} className="chart__marker-label">
                 {m.label}
               </text>
             </g>
           ))}
           {selectedX !== undefined ? (
-            <rect x={sx(selectedX) - 14} y={M.top} width={28} height={ih} className="chart__selected" rx={4} />
+            <rect
+              x={sx(selectedX) - 14}
+              y={M.top}
+              width={28}
+              height={ih}
+              className="chart__selected"
+              rx={4}
+            />
           ) : null}
           {series.map((s, i) => (
             <path
@@ -223,9 +257,23 @@ export function LineChart({
           )}
           {tip.length > 0 ? (
             <g pointerEvents="none">
-              <line x1={sx(tipX)} x2={sx(tipX)} y1={M.top} y2={M.top + ih} className="chart__cross" />
+              <line
+                x1={sx(tipX)}
+                x2={sx(tipX)}
+                y1={M.top}
+                y2={M.top + ih}
+                className="chart__cross"
+              />
               {tip.map(({ s, p }) => (
-                <circle key={s.id} cx={sx(p[0])} cy={sy(p[1])} r={4} fill={s.color} stroke="var(--bg)" strokeWidth={2} />
+                <circle
+                  key={s.id}
+                  cx={sx(p[0])}
+                  cy={sy(p[1])}
+                  r={4}
+                  fill={s.color}
+                  stroke="var(--bg)"
+                  strokeWidth={2}
+                />
               ))}
             </g>
           ) : null}
@@ -329,8 +377,20 @@ export function DivergingBars({
         <svg width={width} height={height} role="img" aria-label={ariaLabel} className="chart__svg">
           {[max, max / 2, 0, -max / 2, -max].map((v) => (
             <g key={v}>
-              <line x1={m.left} x2={m.left + iw} y1={zero - v * scale} y2={zero - v * scale} className={v === 0 ? 'chart__zero' : 'chart__grid'} />
-              <text x={m.left - 8} y={zero - v * scale} className="chart__tick" textAnchor="end" dominantBaseline="middle">
+              <line
+                x1={m.left}
+                x2={m.left + iw}
+                y1={zero - v * scale}
+                y2={zero - v * scale}
+                className={v === 0 ? 'chart__zero' : 'chart__grid'}
+              />
+              <text
+                x={m.left - 8}
+                y={zero - v * scale}
+                className="chart__tick"
+                textAnchor="end"
+                dominantBaseline="middle"
+              >
                 {format(v)}
               </text>
             </g>
@@ -340,7 +400,11 @@ export function DivergingBars({
             const h = Math.abs(b.value) * scale;
             const y = b.value >= 0 ? zero - h : zero;
             return (
-              <g key={b.id} onPointerEnter={() => setHover(b.id)} onPointerLeave={() => setHover(null)}>
+              <g
+                key={b.id}
+                onPointerEnter={() => setHover(b.id)}
+                onPointerLeave={() => setHover(null)}
+              >
                 <rect x={cx - band / 2} y={m.top} width={band} height={ih} fill="transparent" />
                 <rect
                   x={cx - bw / 2}
@@ -355,7 +419,12 @@ export function DivergingBars({
                   {b.label}
                 </text>
                 {hover === b.id ? (
-                  <text x={cx} y={b.value >= 0 ? y - 6 : y + h + 13} className="chart__value" textAnchor="middle">
+                  <text
+                    x={cx}
+                    y={b.value >= 0 ? y - 6 : y + h + 13}
+                    className="chart__value"
+                    textAnchor="middle"
+                  >
                     {format(b.value)}
                   </text>
                 ) : null}

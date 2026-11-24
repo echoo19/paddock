@@ -13,17 +13,28 @@ interface Props {
 }
 
 /** Whole-track map with a dot per car and the camera's frame. Dots move by direct DOM writes. */
-export const Minimap = forwardRef<MinimapHandle, Props>(function Minimap({ index, leader, focus }, ref) {
+export const Minimap = forwardRef<MinimapHandle, Props>(function Minimap(
+  { index, leader, focus },
+  ref,
+) {
   const track = index.replay.track;
   const dotRefs = useRef<(SVGGElement | null)[]>([]);
   const frameRef = useRef<SVGRectElement>(null);
   const pad = track.width_m * 2;
   const b = track.bounds;
-  const vb = { x: b.min_x - pad, y: b.min_y - pad, w: b.max_x - b.min_x + pad * 2, h: b.max_y - b.min_y + pad * 2 };
+  const vb = {
+    x: b.min_x - pad,
+    y: b.min_y - pad,
+    w: b.max_x - b.min_x + pad * 2,
+    h: b.max_y - b.min_y + pad * 2,
+  };
   const unit = Math.max(vb.w, vb.h) / 100;
   const path = useMemo(() => {
     const pts = track.centerline;
-    return pts.map(([x, y], i) => `${i === 0 ? 'M' : 'L'}${x.toFixed(1)} ${y.toFixed(1)}`).join(' ') + ' Z';
+    return (
+      pts.map(([x, y], i) => `${i === 0 ? 'M' : 'L'}${x.toFixed(1)} ${y.toFixed(1)}`).join(' ') +
+      ' Z'
+    );
   }, [track]);
   const start = track.start;
 
@@ -54,11 +65,18 @@ export const Minimap = forwardRef<MinimapHandle, Props>(function Minimap({ index
   // Draw the leader and the followed car last so they sit on top.
   const order = index.cars
     .map((c) => c.index)
-    .sort((a, z) => (a === focus ? 1 : a === leader ? 0.5 : 0) - (z === focus ? 1 : z === leader ? 0.5 : 0));
+    .sort(
+      (a, z) =>
+        (a === focus ? 1 : a === leader ? 0.5 : 0) - (z === focus ? 1 : z === leader ? 0.5 : 0),
+    );
 
   return (
     <figure className="minimap" data-testid="minimap" aria-label="Track map">
-      <svg viewBox={`${vb.x} ${vb.y} ${vb.w} ${vb.h}`} preserveAspectRatio="xMidYMid meet" role="img">
+      <svg
+        viewBox={`${vb.x} ${vb.y} ${vb.w} ${vb.h}`}
+        preserveAspectRatio="xMidYMid meet"
+        role="img"
+      >
         <title>{track.name}</title>
         <defs>
           <clipPath id="minimap-clip">
@@ -75,7 +93,12 @@ export const Minimap = forwardRef<MinimapHandle, Props>(function Minimap({ index
           y2={start.y - Math.cos(start.heading_rad) * unit * 3}
           strokeWidth={unit * 0.8}
         />
-        <rect ref={frameRef} className="minimap__frame" strokeWidth={unit * 0.5} clipPath="url(#minimap-clip)" />
+        <rect
+          ref={frameRef}
+          className="minimap__frame"
+          strokeWidth={unit * 0.5}
+          clipPath="url(#minimap-clip)"
+        />
         {order.map((car) => {
           const info = index.cars[car];
           if (!info) return null;
@@ -88,8 +111,20 @@ export const Minimap = forwardRef<MinimapHandle, Props>(function Minimap({ index
               }}
               data-testid="minimap-car"
             >
-              {big ? <circle r={unit * 3.6} className="minimap__halo" stroke={info.primary} strokeWidth={unit * 0.6} /> : null}
-              <circle r={unit * (big ? 2.4 : 1.9)} fill={info.primary} stroke="#05070b" strokeWidth={unit * 0.5} />
+              {big ? (
+                <circle
+                  r={unit * 3.6}
+                  className="minimap__halo"
+                  stroke={info.primary}
+                  strokeWidth={unit * 0.6}
+                />
+              ) : null}
+              <circle
+                r={unit * (big ? 2.4 : 1.9)}
+                fill={info.primary}
+                stroke="#05070b"
+                strokeWidth={unit * 0.5}
+              />
             </g>
           );
         })}

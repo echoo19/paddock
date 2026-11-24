@@ -1,9 +1,23 @@
-import { ArrowLeft, ArrowRight, CaretLeft, CaretRight, DownloadSimple, XCircle } from '@phosphor-icons/react';
+import {
+  ArrowLeft,
+  ArrowRight,
+  CaretLeft,
+  CaretRight,
+  DownloadSimple,
+  XCircle,
+} from '@phosphor-icons/react';
 import { useMemo, useState } from 'react';
 import type { BuildHistoryItem, Entry, Replay, Ruleset } from '@paddock/shared';
 import { CarSvg } from '../components/CarSvg';
 import { DivergingBars, LineChart } from '../components/charts';
-import { AgentBadge, BaselineTag, EmptyState, ErrorState, LoadingBlock, Skeleton } from '../components/ui';
+import {
+  AgentBadge,
+  BaselineTag,
+  EmptyState,
+  ErrorState,
+  LoadingBlock,
+  Skeleton,
+} from '../components/ui';
 import { useData, useResource } from '../data/hooks';
 import type { TestRunDetail } from '../data/types';
 import { costBreakdown, designDiff, designGroups } from '../lib/design';
@@ -14,7 +28,8 @@ import { RaceStage } from '../race/RaceStage';
 /** Test runs that produced a result, in the order the agent tried them. */
 export function testRuns(entry: Entry): (BuildHistoryItem & { test_run_id: string })[] {
   return entry.build_history.filter(
-    (h): h is BuildHistoryItem & { test_run_id: string } => h.tool === 'run_test' && h.ok && !!h.test_run_id && !!h.design,
+    (h): h is BuildHistoryItem & { test_run_id: string } =>
+      h.tool === 'run_test' && h.ok && !!h.test_run_id && !!h.design,
   );
 }
 
@@ -32,21 +47,37 @@ export function EntryScreen({ id, run }: { id: string; run?: string | undefined 
   if (detail.status === 'error') {
     return (
       <div className="page" data-testid="screen-entry" data-state="error">
-        <ErrorState error={detail.error} onRetry={detail.reload} title="This entry could not be loaded" />
+        <ErrorState
+          error={detail.error}
+          onRetry={detail.reload}
+          title="This entry could not be loaded"
+        />
       </div>
     );
   }
   const { entry, stats, archived } = detail.data;
   return (
-    <div className="page entry" data-testid="screen-entry" data-state="ready" style={{ ['--car' as string]: entry.design.cosmetic?.primary_color ?? '#94a3b8' }}>
+    <div
+      className="page entry"
+      data-testid="screen-entry"
+      data-state="ready"
+      style={{ ['--car' as string]: entry.design.cosmetic?.primary_color ?? '#94a3b8' }}
+    >
       <EntryHeader entry={entry} archived={archived} stats={stats} />
       <div className="entry__top">
-        <DesignPanel entry={entry} ruleset={rules.status === 'ok' ? rules.data.ruleset : undefined} />
+        <DesignPanel
+          entry={entry}
+          ruleset={rules.status === 'ok' ? rules.data.ruleset : undefined}
+        />
         <section className="panel notes" aria-labelledby="notes-h">
           <h2 id="notes-h" className="section-title">
             Design notes
           </h2>
-          {entry.notes ? <blockquote className="notes__text">{entry.notes}</blockquote> : <p className="muted">The agent left no notes.</p>}
+          {entry.notes ? (
+            <blockquote className="notes__text">{entry.notes}</blockquote>
+          ) : (
+            <p className="muted">The agent left no notes.</p>
+          )}
           <dl className="notes__meta">
             <div>
               <dt>Mode</dt>
@@ -83,11 +114,21 @@ export function EntryScreen({ id, run }: { id: string; run?: string | undefined 
   );
 }
 
-function EntryHeader({ entry, archived, stats }: { entry: Entry; archived: boolean; stats: { race_rating?: number; time_trial_score_s?: number; best_laps?: Record<string, number> } }) {
+function EntryHeader({
+  entry,
+  archived,
+  stats,
+}: {
+  entry: Entry;
+  archived: boolean;
+  stats: { race_rating?: number; time_trial_score_s?: number; best_laps?: Record<string, number> };
+}) {
   const ds = useData();
   const exportIt = async () => {
     const data = await ds.exportEntry(entry.id);
-    const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
+    const url = URL.createObjectURL(
+      new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }),
+    );
     const a = document.createElement('a');
     a.href = url;
     a.download = `${entry.id}.paddock-entry.json`;
@@ -106,11 +147,15 @@ function EntryHeader({ entry, archived, stats }: { entry: Entry; archived: boole
         </div>
         <div className="entry-head__text">
           <div className="entry-head__title">
-            {entry.design.cosmetic?.number !== undefined ? <span className="entry-head__number">{entry.design.cosmetic.number}</span> : null}
+            {entry.design.cosmetic?.number !== undefined ? (
+              <span className="entry-head__number">{entry.design.cosmetic.number}</span>
+            ) : null}
             <h1>{entry.name}</h1>
           </div>
           <div className="entry-head__tags">
-            {entry.kind === 'baseline' && entry.baseline ? <BaselineTag kind={entry.baseline} /> : null}
+            {entry.kind === 'baseline' && entry.baseline ? (
+              <BaselineTag kind={entry.baseline} />
+            ) : null}
             <AgentBadge agent={entry.agent} />
             {archived ? <span className="tag tag--warn">Archived</span> : null}
             <span className="muted">Submitted {formatDate(entry.submitted_at)}</span>
@@ -131,7 +176,12 @@ function EntryHeader({ entry, archived, stats }: { entry: Entry; archived: boole
           </dl>
         </div>
         <div className="entry-head__actions">
-          <button type="button" className="btn" onClick={() => void exportIt()} data-testid="entry-export">
+          <button
+            type="button"
+            className="btn"
+            onClick={() => void exportIt()}
+            data-testid="entry-export"
+          >
             <DownloadSimple weight="bold" /> Export
           </button>
         </div>
@@ -181,7 +231,11 @@ function DesignPanel({ entry, ruleset }: { entry: Entry; ruleset: Ruleset | unde
               {cost.lines
                 .filter((l) => l.points > 0)
                 .map((l) => (
-                  <span key={l.item} style={{ width: `${(l.points / cost.cap) * 100}%` }} title={`${l.label}: ${l.points}`} />
+                  <span
+                    key={l.item}
+                    style={{ width: `${(l.points / cost.cap) * 100}%` }}
+                    title={`${l.label}: ${l.points}`}
+                  />
                 ))}
             </div>
             <ul className="cost__lines">
@@ -224,7 +278,9 @@ function BuildHistory({ entry, run }: { entry: Entry; run: string | undefined })
       <section className="history" data-testid="build-history">
         <h2 className="section-title">Build history</h2>
         <EmptyState title="No test runs">
-          <p>This entry was submitted without any recorded test laps, so there is no build to replay.</p>
+          <p>
+            This entry was submitted without any recorded test laps, so there is no build to replay.
+          </p>
         </EmptyState>
       </section>
     );
@@ -232,12 +288,19 @@ function BuildHistory({ entry, run }: { entry: Entry; run: string | undefined })
 
   const prev = runs[index - 1];
   const changes = designDiff(prev?.design, current.design!);
-  const trend = runs.map((r, i) => [i + 1, r.result?.best_lap_s ?? r.result?.total_time_s ?? 0] as [number, number]);
-  const bestSoFar = Math.min(...runs.slice(0, index + 1).map((r) => r.result?.best_lap_s ?? Infinity));
-  const isPersonalBest = current.result?.best_lap_s !== undefined && current.result.best_lap_s <= bestSoFar;
+  const trend = runs.map(
+    (r, i) => [i + 1, r.result?.best_lap_s ?? r.result?.total_time_s ?? 0] as [number, number],
+  );
+  const bestSoFar = Math.min(
+    ...runs.slice(0, index + 1).map((r) => r.result?.best_lap_s ?? Infinity),
+  );
+  const isPersonalBest =
+    current.result?.best_lap_s !== undefined && current.result.best_lap_s <= bestSoFar;
   const color = entry.design.cosmetic?.primary_color ?? '#94a3b8';
   const delta =
-    prev?.result?.best_lap_s !== undefined && current.result?.best_lap_s !== undefined ? current.result.best_lap_s - prev.result.best_lap_s : undefined;
+    prev?.result?.best_lap_s !== undefined && current.result?.best_lap_s !== undefined
+      ? current.result.best_lap_s - prev.result.best_lap_s
+      : undefined;
 
   return (
     <section className="history" data-testid="build-history" aria-labelledby="history-h">
@@ -247,17 +310,34 @@ function BuildHistory({ entry, run }: { entry: Entry; run: string | undefined })
             Build history
           </h2>
           <p className="muted">
-            Every design the agent tested, in order. {rejected.length > 0 ? `${rejected.length} rejected ${rejected.length === 1 ? 'call' : 'calls'} along the way.` : ''}
+            Every design the agent tested, in order.{' '}
+            {rejected.length > 0
+              ? `${rejected.length} rejected ${rejected.length === 1 ? 'call' : 'calls'} along the way.`
+              : ''}
           </p>
         </div>
         <div className="stepper" data-testid="history-stepper">
-          <button type="button" className="icon-btn" onClick={() => select(index - 1)} disabled={index === 0} aria-label="Previous test run" data-testid="history-prev">
+          <button
+            type="button"
+            className="icon-btn"
+            onClick={() => select(index - 1)}
+            disabled={index === 0}
+            aria-label="Previous test run"
+            data-testid="history-prev"
+          >
             <CaretLeft weight="bold" />
           </button>
           <span className="stepper__label" data-testid="history-position">
             Run <strong>{index + 1}</strong> of {runs.length}
           </span>
-          <button type="button" className="icon-btn" onClick={() => select(index + 1)} disabled={index === runs.length - 1} aria-label="Next test run" data-testid="history-next">
+          <button
+            type="button"
+            className="icon-btn"
+            onClick={() => select(index + 1)}
+            disabled={index === runs.length - 1}
+            aria-label="Next test run"
+            data-testid="history-next"
+          >
             <CaretRight weight="bold" />
           </button>
         </div>
@@ -288,9 +368,15 @@ function BuildHistory({ entry, run }: { entry: Entry; run: string | undefined })
           <div className="run-summary">
             <div className="run-summary__time">
               <span className="muted">Best lap</span>
-              <strong className={isPersonalBest ? 'is-best' : ''}>{formatLapTime(current.result?.best_lap_s)}</strong>
+              <strong className={isPersonalBest ? 'is-best' : ''}>
+                {formatLapTime(current.result?.best_lap_s)}
+              </strong>
               {delta !== undefined ? (
-                <span className={`delta ${delta < 0 ? 'delta--gain' : delta > 0 ? 'delta--loss' : ''}`}>{formatDelta(delta)} vs run {index}</span>
+                <span
+                  className={`delta ${delta < 0 ? 'delta--gain' : delta > 0 ? 'delta--loss' : ''}`}
+                >
+                  {formatDelta(delta)} vs run {index}
+                </span>
               ) : (
                 <span className="muted">First run</span>
               )}
@@ -347,19 +433,40 @@ function BuildHistory({ entry, run }: { entry: Entry; run: string | undefined })
 function RunReplay({ runId }: { runId: string }) {
   const replay = useResource<Replay>((d) => d.getTestRunReplay(runId), [runId]);
   if (replay.status === 'loading') return <Skeleton height="100%" className="replay-skeleton" />;
-  if (replay.status === 'error') return <ErrorState error={replay.error} onRetry={replay.reload} title="The replay for this run could not be loaded" />;
-  return <RaceStage replay={replay.data} variant="compact" testHooks keyboard initialSpeed={4} title="Test run" />;
+  if (replay.status === 'error')
+    return (
+      <ErrorState
+        error={replay.error}
+        onRetry={replay.reload}
+        title="The replay for this run could not be loaded"
+      />
+    );
+  return (
+    <RaceStage
+      replay={replay.data}
+      variant="compact"
+      testHooks
+      keyboard
+      initialSpeed={4}
+      title="Test run"
+    />
+  );
 }
 
 function RunTelemetry({ runId, color }: { runId: string; color: string }) {
   const res = useResource<TestRunDetail>((d) => d.getTestRun(runId), [runId]);
   const [hover, setHover] = useState<number | null>(null);
-  if (res.status === 'loading') return <LoadingBlock label="Loading telemetry" rows={1} height={260} />;
-  if (res.status === 'error') return <ErrorState error={res.error} onRetry={res.reload} title="Telemetry could not be loaded" />;
+  if (res.status === 'loading')
+    return <LoadingBlock label="Loading telemetry" rows={1} height={260} />;
+  if (res.status === 'error')
+    return (
+      <ErrorState error={res.error} onRetry={res.reload} title="Telemetry could not be loaded" />
+    );
   const tel = res.data.telemetry;
   const trace = tel.trace;
   const dist = (i: number) => i * (trace?.ds_m ?? 1);
-  const series = (arr: number[] | undefined) => (arr ?? []).map((v, i) => [dist(i), v] as [number, number]);
+  const series = (arr: number[] | undefined) =>
+    (arr ?? []).map((v, i) => [dist(i), v] as [number, number]);
   const corners = tel.corners;
   const sync = { hoverX: hover, onHoverX: setHover };
   return (
@@ -381,7 +488,13 @@ function RunTelemetry({ runId, color }: { runId: string; color: string }) {
           </div>
           <div>
             <dt>Tire wear</dt>
-            <dd>{Math.round(((tel.tire_wear.fl + tel.tire_wear.fr + tel.tire_wear.rl + tel.tire_wear.rr) / 4) * 100)}%</dd>
+            <dd>
+              {Math.round(
+                ((tel.tire_wear.fl + tel.tire_wear.fr + tel.tire_wear.rl + tel.tire_wear.rr) / 4) *
+                  100,
+              )}
+              %
+            </dd>
           </div>
           {tel.theoretical_lap_s !== undefined ? (
             <div>
@@ -405,8 +518,18 @@ function RunTelemetry({ runId, color }: { runId: string; color: string }) {
           />
           <LineChart
             series={[
-              { id: 'throttle', label: 'Throttle', color: 'var(--quick)', points: series(trace.throttle_pct) },
-              { id: 'brake', label: 'Brake', color: 'var(--slow)', points: series(trace.brake_pct) },
+              {
+                id: 'throttle',
+                label: 'Throttle',
+                color: 'var(--quick)',
+                points: series(trace.throttle_pct),
+              },
+              {
+                id: 'brake',
+                label: 'Brake',
+                color: 'var(--slow)',
+                points: series(trace.brake_pct),
+              },
             ]}
             height={130}
             yDomain={[0, 100]}
@@ -418,7 +541,15 @@ function RunTelemetry({ runId, color }: { runId: string; color: string }) {
             {...sync}
           />
           <LineChart
-            series={[{ id: 'gear', label: 'Gear', color: 'var(--ink-2)', points: series(trace.gear), step: true }]}
+            series={[
+              {
+                id: 'gear',
+                label: 'Gear',
+                color: 'var(--ink-2)',
+                points: series(trace.gear),
+                step: true,
+              },
+            ]}
             height={100}
             yLabel="gear"
             xFormat={(x) => `${Math.round(x)} m`}
@@ -429,8 +560,19 @@ function RunTelemetry({ runId, color }: { runId: string; color: string }) {
           />
           <LineChart
             series={[
-              { id: 'lat', label: 'Lateral', color: 'var(--edge-glow)', points: series(trace.lateral_g) },
-              { id: 'lon', label: 'Longitudinal', color: 'var(--warn)', points: series(trace.longitudinal_g), dashed: true },
+              {
+                id: 'lat',
+                label: 'Lateral',
+                color: 'var(--edge-glow)',
+                points: series(trace.lateral_g),
+              },
+              {
+                id: 'lon',
+                label: 'Longitudinal',
+                color: 'var(--warn)',
+                points: series(trace.longitudinal_g),
+                dashed: true,
+              },
             ]}
             height={140}
             yLabel="g"
@@ -447,13 +589,20 @@ function RunTelemetry({ runId, color }: { runId: string; color: string }) {
       )}
       <div className="telemetry__corners" data-testid="corner-loss">
         <h3>
-          Time per corner{tel.reference ? ` vs ${tel.reference.label} (${formatLapTime(tel.reference.best_lap_s)})` : ''}
+          Time per corner
+          {tel.reference
+            ? ` vs ${tel.reference.label} (${formatLapTime(tel.reference.best_lap_s)})`
+            : ''}
         </h3>
         {corners.length === 0 ? (
           <p className="muted">No complete corner traversals on the best lap.</p>
         ) : corners.some((c) => c.time_lost_s !== undefined) ? (
           <DivergingBars
-            bars={corners.map((c) => ({ id: String(c.corner_id), label: `T${c.corner_id}`, value: c.time_lost_s ?? 0 }))}
+            bars={corners.map((c) => ({
+              id: String(c.corner_id),
+              label: `T${c.corner_id}`,
+              value: c.time_lost_s ?? 0,
+            }))}
             format={(v) => formatDelta(v, 2)}
             ariaLabel="Time lost or gained in each corner against the reference lap"
             posLabel="Slower than reference"
@@ -482,7 +631,11 @@ function RunTelemetry({ runId, color }: { runId: string; color: string }) {
                 <td>{Math.round(c.min_speed_kph)}</td>
                 <td>{Math.round(c.exit_speed_kph)}</td>
                 <td>{c.time_s.toFixed(3)}</td>
-                <td className={c.time_lost_s !== undefined ? (c.time_lost_s > 0 ? 'is-loss' : 'is-gain') : ''}>
+                <td
+                  className={
+                    c.time_lost_s !== undefined ? (c.time_lost_s > 0 ? 'is-loss' : 'is-gain') : ''
+                  }
+                >
                   {c.time_lost_s !== undefined ? formatDelta(c.time_lost_s) : 'n/a'}
                 </td>
               </tr>
@@ -497,11 +650,19 @@ function RunTelemetry({ runId, color }: { runId: string; color: string }) {
 function CallLog({ history, currentRun }: { history: BuildHistoryItem[]; currentRun: string }) {
   const [open, setOpen] = useState(false);
   return (
-    <details className="calllog" open={open} onToggle={(e) => setOpen(e.currentTarget.open)} data-testid="call-log">
+    <details
+      className="calllog"
+      open={open}
+      onToggle={(e) => setOpen(e.currentTarget.open)}
+      data-testid="call-log"
+    >
       <summary>Full session log, {history.length} calls</summary>
       <ol>
         {history.map((h) => (
-          <li key={h.seq} className={`${h.test_run_id === currentRun ? 'is-current' : ''}${!h.ok || h.valid === false ? ' is-bad' : ''}`}>
+          <li
+            key={h.seq}
+            className={`${h.test_run_id === currentRun ? 'is-current' : ''}${!h.ok || h.valid === false ? ' is-bad' : ''}`}
+          >
             <span className="calllog__seq">{h.seq}</span>
             <span className="calllog__tool mono">{h.tool}</span>
             <span className="calllog__what">

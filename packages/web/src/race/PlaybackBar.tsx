@@ -23,18 +23,33 @@ const MODES: { kind: 'leader' | 'pack' | 'track'; label: string }[] = [
   { kind: 'track', label: 'Track' },
 ];
 
-export function PlaybackBar({ clock, state, index, mode, compact, onMode, onSeek, onToggle, onRestart }: Props) {
+export function PlaybackBar({
+  clock,
+  state,
+  index,
+  mode,
+  compact,
+  onMode,
+  onSeek,
+  onToggle,
+  onRestart,
+}: Props) {
   const duration = Math.max(0.001, state.duration);
   // Lap markers on the scrubber: when the eventual winner crossed the line.
   const markers = useMemo(() => {
     const winner = index.finish.reduce<number | undefined>(
-      (best, f, car) => (f && (best === undefined || f.t < (index.finish[best]?.t ?? Infinity)) ? car : best),
+      (best, f, car) =>
+        f && (best === undefined || f.t < (index.finish[best]?.t ?? Infinity)) ? car : best,
       undefined,
     );
     const laps = index.replay.events
       .filter((e) => e.type === 'lap' && e.car === (winner ?? 0))
       .map((e) => ({ t: e.t_s, kind: 'lap' as const, label: `Lap ${(e.lap ?? 0) + 1}` }));
-    const fastest = index.fastestLaps.map((e) => ({ t: e.t_s, kind: 'fastest' as const, label: 'Fastest lap' }));
+    const fastest = index.fastestLaps.map((e) => ({
+      t: e.t_s,
+      kind: 'fastest' as const,
+      label: 'Fastest lap',
+    }));
     const contacts = index.replay.events
       .filter((e) => e.type === 'contact')
       .map((e) => ({ t: e.t_s, kind: 'contact' as const, label: 'Contact' }));
@@ -43,7 +58,10 @@ export function PlaybackBar({ clock, state, index, mode, compact, onMode, onSeek
   const pct = (state.time / duration) * 100;
 
   return (
-    <div className={`playback${compact ? ' playback--compact' : ''}`} data-testid="playback-controls">
+    <div
+      className={`playback${compact ? ' playback--compact' : ''}`}
+      data-testid="playback-controls"
+    >
       <div className="playback__buttons">
         <button
           type="button"
@@ -129,7 +147,13 @@ export function PlaybackBar({ clock, state, index, mode, compact, onMode, onSeek
             </button>
           ))}
           {mode.kind === 'car' ? (
-            <button type="button" className="seg__btn" aria-pressed="true" data-testid="camera-car" onClick={() => onMode({ kind: 'leader' })}>
+            <button
+              type="button"
+              className="seg__btn"
+              aria-pressed="true"
+              data-testid="camera-car"
+              onClick={() => onMode({ kind: 'leader' })}
+            >
               {index.cars[mode.car]?.name ?? 'Car'}
             </button>
           ) : null}
@@ -137,5 +161,4 @@ export function PlaybackBar({ clock, state, index, mode, compact, onMode, onSeek
       ) : null}
     </div>
   );
-
 }

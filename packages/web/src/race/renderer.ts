@@ -6,22 +6,20 @@
  * short wall-clock ease when the user switches camera modes, which snap()
  * cancels).
  */
-import {
-  Application,
-  Container,
-  Graphics,
-  Sprite,
-  Text,
-  Texture,
-  TilingSprite,
-} from 'pixi.js';
+import { Application, Container, Graphics, Sprite, Text, Texture, TilingSprite } from 'pixi.js';
 import type { TrackGeometry } from '@paddock/shared';
 import { glowColor, hexToNumber, PALETTE } from '../lib/palette';
 import { buildCarArt, type CarShape } from './car-art';
 import { blendViews, cameraAt, type CameraMode, type View, type Viewport } from './camera';
 import { ParticleBuffer, ParticleKind, particlesAt } from './effects';
 import { frameAt, poseAt, type ReplayIndex } from './replay-index';
-import { buildMarkSegments, chunkMarks, markCountAt, type MarkChunk, type MarkSegment } from './tire-marks';
+import {
+  buildMarkSegments,
+  chunkMarks,
+  markCountAt,
+  type MarkChunk,
+  type MarkSegment,
+} from './tire-marks';
 
 const MODE_EASE_MS = 750;
 
@@ -113,9 +111,18 @@ function drawTrack(track: TrackGeometry): Container {
 
   const surface = new Graphics();
   // Run-off shoulder, then the asphalt ribbon.
-  surface.poly(center, true).stroke({ width: track.width_m + 9, color: PALETTE.runoff, join: 'round' });
-  surface.poly(center, true).stroke({ width: track.width_m, color: PALETTE.asphalt, join: 'round' });
-  surface.poly(center, true).stroke({ width: track.width_m * 0.55, color: PALETTE.asphaltLine, alpha: 0.35, join: 'round' });
+  surface
+    .poly(center, true)
+    .stroke({ width: track.width_m + 9, color: PALETTE.runoff, join: 'round' });
+  surface
+    .poly(center, true)
+    .stroke({ width: track.width_m, color: PALETTE.asphalt, join: 'round' });
+  surface.poly(center, true).stroke({
+    width: track.width_m * 0.55,
+    color: PALETTE.asphaltLine,
+    alpha: 0.35,
+    join: 'round',
+  });
   layer.addChild(surface);
 
   // Kerbs: alternating red and white blocks on the inside at the apex and on
@@ -163,14 +170,20 @@ function drawTrack(track: TrackGeometry): Container {
   glow.blendMode = 'add';
   for (const edge of [track.left_edge, track.right_edge]) {
     const pts = flat(edge);
-    glow.poly(pts, true).stroke({ width: 3.2, color: PALETTE.edgeGlow, alpha: 0.07, join: 'round' });
-    glow.poly(pts, true).stroke({ width: 1.6, color: PALETTE.edgeGlow, alpha: 0.16, join: 'round' });
+    glow
+      .poly(pts, true)
+      .stroke({ width: 3.2, color: PALETTE.edgeGlow, alpha: 0.07, join: 'round' });
+    glow
+      .poly(pts, true)
+      .stroke({ width: 1.6, color: PALETTE.edgeGlow, alpha: 0.16, join: 'round' });
     glow.poly(pts, true).stroke({ width: 0.7, color: PALETTE.edgeGlow, alpha: 0.4, join: 'round' });
   }
   layer.addChild(glow);
   const core = new Graphics();
   for (const edge of [track.left_edge, track.right_edge]) {
-    core.poly(flat(edge), true).stroke({ width: 0.26, color: PALETTE.edge, alpha: 0.95, join: 'round' });
+    core
+      .poly(flat(edge), true)
+      .stroke({ width: 0.26, color: PALETTE.edge, alpha: 0.95, join: 'round' });
   }
   layer.addChild(core);
 
@@ -180,7 +193,10 @@ function drawTrack(track: TrackGeometry): Container {
     const i = Math.round(s / ds);
     const l = at(track.left_edge, i);
     const r = at(track.right_edge, i);
-    ticks.moveTo(l[0], l[1]).lineTo(r[0], r[1]).stroke({ width: 0.3, color: PALETTE.edge, alpha: 0.25 });
+    ticks
+      .moveTo(l[0], l[1])
+      .lineTo(r[0], r[1])
+      .stroke({ width: 0.3, color: PALETTE.edge, alpha: 0.25 });
   }
   layer.addChild(ticks);
 
@@ -266,7 +282,11 @@ export class RaceRenderer {
     this.chunks = chunkMarks(this.segments, index.replay.frame_count);
   }
 
-  static async create(host: HTMLElement, index: ReplayIndex, opts: RendererOptions = {}): Promise<RaceRenderer> {
+  static async create(
+    host: HTMLElement,
+    index: ReplayIndex,
+    opts: RendererOptions = {},
+  ): Promise<RaceRenderer> {
     const app = new Application();
     const rect = host.getBoundingClientRect();
     await app.init({
@@ -363,6 +383,11 @@ export class RaceRenderer {
     this.mode = mode;
   }
 
+  /** True while a camera mode switch is still easing. */
+  get blending(): boolean {
+    return this.blendFrom !== null;
+  }
+
   /** Cancel any wall-clock camera ease so the next frame depends only on t. */
   snap(): void {
     this.blendFrom = null;
@@ -412,7 +437,12 @@ export class RaceRenderer {
       if (!s) continue;
       g.moveTo(s.ax, s.ay)
         .lineTo(s.bx, s.by)
-        .stroke({ width: s.width, color: PALETTE.rubber, alpha: s.heavy ? 0.85 : 0.6, cap: 'round' });
+        .stroke({
+          width: s.width,
+          color: PALETTE.rubber,
+          alpha: s.heavy ? 0.85 : 0.6,
+          cap: 'round',
+        });
     }
   }
 
@@ -429,7 +459,7 @@ export class RaceRenderer {
       const color = glowColor(info.primary);
       const accent = glowColor(info.accent);
       let prev: [number, number, number, number] | null = null;
-      let prevC: [number, number] | null = null;
+      let prevC: [number, number, number, number] | null = null;
       for (let k = 0; k <= steps; k++) {
         const ts = Math.max(0, t - (window * k) / steps);
         const p = k === 0 ? now : poseAt(this.index, car, ts);
@@ -446,18 +476,42 @@ export class RaceRenderer {
         if (prev && prevC) {
           const u = k / steps;
           const fade = (1 - u) ** 1.6;
-          g.moveTo(prevC[0], prevC[1])
-            .lineTo(cx, cy)
-            .stroke({ width: info.trackWidth * 0.95 * (1 - u * 0.6), color, alpha: 0.13 * fade, cap: 'round' });
+          // The wide glow is a strip of quads that share edges, so segments
+          // never overlap and the fade stays smooth.
+          const w0 = (info.trackWidth * 0.95 * (1 - ((k - 1) / steps) * 0.6)) / 2;
+          const w1 = (info.trackWidth * 0.95 * (1 - u * 0.6)) / 2;
+          g.poly(
+            [
+              prevC[0] + prevC[2] * w0,
+              prevC[1] + prevC[3] * w0,
+              cx + fy * w1,
+              cy - fx * w1,
+              cx - fy * w1,
+              cy + fx * w1,
+              prevC[0] - prevC[2] * w0,
+              prevC[1] - prevC[3] * w0,
+            ],
+            true,
+          ).fill({ color, alpha: 0.13 * fade });
           g.moveTo(prev[0], prev[1])
             .lineTo(rlx, rly)
-            .stroke({ width: 0.28 * (1 - u * 0.7), color: accent, alpha: 0.85 * fade, cap: 'round' });
+            .stroke({
+              width: 0.28 * (1 - u * 0.7),
+              color: accent,
+              alpha: 0.85 * fade,
+              cap: 'butt',
+            });
           g.moveTo(prev[2], prev[3])
             .lineTo(rrx, rry)
-            .stroke({ width: 0.28 * (1 - u * 0.7), color: accent, alpha: 0.85 * fade, cap: 'round' });
+            .stroke({
+              width: 0.28 * (1 - u * 0.7),
+              color: accent,
+              alpha: 0.85 * fade,
+              cap: 'butt',
+            });
         }
         prev = [rlx, rly, rrx, rry];
-        prevC = [cx, cy];
+        prevC = [cx, cy, fy, -fx];
       }
     });
   }
@@ -476,7 +530,12 @@ export class RaceRenderer {
         this.sparks
           .moveTo(p.x[i] ?? 0, p.y[i] ?? 0)
           .lineTo(p.a[i] ?? 0, p.b[i] ?? 0)
-          .stroke({ width: 0.16, color: age < 0.35 ? PALETTE.sparkHot : PALETTE.sparkWarm, alpha, cap: 'round' });
+          .stroke({
+            width: 0.16,
+            color: age < 0.35 ? PALETTE.sparkHot : PALETTE.sparkWarm,
+            alpha,
+            cap: 'round',
+          });
       } else {
         this.smoke
           .circle(p.x[i] ?? 0, p.y[i] ?? 0, p.a[i] ?? 0)
@@ -487,7 +546,8 @@ export class RaceRenderer {
 
   /** Draw the full frame for replay time t. */
   render(t: number): FrameSnapshot {
-    if (this.destroyed) return { t, view: this.lastView ?? { cx: 0, cy: 0, zoom: 1 }, viewport: this.vp };
+    if (this.destroyed)
+      return { t, view: this.lastView ?? { cx: 0, cy: 0, zoom: 1 }, viewport: this.vp };
     this.resize();
     const target = cameraAt(this.index, this.mode, t, this.vp);
     let view = target;
@@ -498,7 +558,10 @@ export class RaceRenderer {
     }
     this.lastView = view;
     this.world.scale.set(view.zoom);
-    this.world.position.set(this.vp.width / 2 - view.cx * view.zoom, this.vp.height / 2 - view.cy * view.zoom);
+    this.world.position.set(
+      this.vp.width / 2 - view.cx * view.zoom,
+      this.vp.height / 2 - view.cy * view.zoom,
+    );
 
     this.updateMarks(frameAt(this.index, t));
     this.drawTrails(t);

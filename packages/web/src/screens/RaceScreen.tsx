@@ -43,20 +43,27 @@ export function RaceScreen({ id }: { id: string }) {
   }
   const { race, result, replay } = res.data;
   const nameOf = (carId: string) => replay.cars.find((c) => c.car_id === carId)?.name ?? carId;
-  const colorOf = (carId: string) => replay.cars.find((c) => c.car_id === carId)?.design.cosmetic?.primary_color ?? '#888';
+  const colorOf = (carId: string) =>
+    replay.cars.find((c) => c.car_id === carId)?.design.cosmetic?.primary_color ?? '#888';
   const winnerLaps = result.classification[0]?.laps_completed ?? 0;
 
   return (
     <div className="race-screen" data-testid="screen-race" data-state="ready">
       <RaceStage
         replay={replay}
+        result={result}
         variant="full"
         testHooks
         keyboard
         title={`${race.track_name ?? replay.track.name} · ${replay.laps} laps`}
         onEnded={() => setShowResults(true)}
       />
-      <button type="button" className="btn btn--sm results-toggle" onClick={() => setShowResults((v) => !v)} data-testid="results-toggle">
+      <button
+        type="button"
+        className="btn btn--sm results-toggle"
+        onClick={() => setShowResults((v) => !v)}
+        data-testid="results-toggle"
+      >
         <Flag weight="fill" /> {showResults ? 'Hide results' : 'Results'}
       </button>
       {showResults ? (
@@ -69,7 +76,12 @@ export function RaceScreen({ id }: { id: string }) {
                 {result.contact ? '' : ', ghost cars'}
               </p>
             </div>
-            <button type="button" className="icon-btn" onClick={() => setShowResults(false)} aria-label="Close results">
+            <button
+              type="button"
+              className="icon-btn"
+              onClick={() => setShowResults(false)}
+              aria-label="Close results"
+            >
               <X weight="bold" />
             </button>
           </header>
@@ -77,7 +89,11 @@ export function RaceScreen({ id }: { id: string }) {
             {result.classification.map((row) => (
               <li key={row.car_id} className="results__row">
                 <span className="results__pos">{row.position}</span>
-                <span className="results__swatch" style={{ background: colorOf(row.car_id) }} aria-hidden="true" />
+                <span
+                  className="results__swatch"
+                  style={{ background: colorOf(row.car_id) }}
+                  aria-hidden="true"
+                />
                 <Link to={{ name: 'entry', id: row.car_id }} className="results__name">
                   {nameOf(row.car_id)}
                 </Link>
@@ -90,17 +106,24 @@ export function RaceScreen({ id }: { id: string }) {
                         ? formatGapSeconds(row.gap_s)
                         : formatLaps(winnerLaps - row.laps_completed)}
                 </span>
-                <span className={`results__best${result.fastest_lap?.car_id === row.car_id ? ' is-fastest' : ''}`}>
+                <span
+                  className={`results__best${result.fastest_lap?.car_id === row.car_id ? ' is-fastest' : ''}`}
+                >
                   {formatLapTime(row.best_lap_s)}
                 </span>
                 <span className="results__grid muted">
-                  {row.grid_position - row.position > 0 ? `+${row.grid_position - row.position}` : row.grid_position - row.position === 0 ? '=' : row.grid_position - row.position}
+                  {row.grid_position - row.position > 0
+                    ? `+${row.grid_position - row.position}`
+                    : row.grid_position - row.position === 0
+                      ? '='
+                      : row.grid_position - row.position}
                 </span>
               </li>
             ))}
           </ol>
           <p className="results__foot muted">
-            Result hash <code className="mono">{result.result_hash.slice(0, 12)}</code>, sim {result.sim_version}
+            Result hash <code className="mono">{result.result_hash.slice(0, 12)}</code>, sim{' '}
+            {result.sim_version}
           </p>
         </section>
       ) : null}

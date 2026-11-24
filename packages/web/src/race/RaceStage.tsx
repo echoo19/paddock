@@ -9,7 +9,8 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import type { Replay } from '@paddock/shared';
+import { useLatest } from '../data/hooks';
+import type { RaceResult, Replay } from '@paddock/shared';
 import { formatLapTime, shortCode } from '../lib/format';
 import type { CameraMode, View, Viewport } from './camera';
 import { worldToScreen } from './camera';
@@ -18,7 +19,15 @@ import { PlaybackBar } from './PlaybackBar';
 import { buildReplayIndex, poseAt, type ReplayIndex } from './replay-index';
 import type { RaceRenderer } from './renderer';
 import { FrameTimes, registerStage, type PaddockState, type StageHandle } from './test-api';
-import { computeTower, fastestLapAt, gapLabel, lapCounterAt, type LapCounter, type TowerRow } from './tower';
+import {
+  computeTower,
+  fastestLapAt,
+  gapLabel,
+  towerGapText,
+  lapCounterAt,
+  type LapCounter,
+  type TowerRow,
+} from './tower';
 import { TimingTower } from './TimingTower';
 import { Minimap, type MinimapHandle } from './Minimap';
 
@@ -26,6 +35,8 @@ export type StageVariant = 'full' | 'compact' | 'preview';
 
 export interface RaceStageProps {
   replay: Replay;
+  /** The official result, so finished gaps match it exactly. */
+  result?: RaceResult;
   variant?: StageVariant;
   autoplay?: boolean;
   initialSpeed?: number;
@@ -56,6 +67,7 @@ function modeLabel(mode: CameraMode, index: ReplayIndex): string {
 
 export function RaceStage({
   replay,
+  result,
   variant = 'full',
   autoplay = true,
   initialSpeed = 1,
@@ -66,7 +78,7 @@ export function RaceStage({
   title,
   onEnded,
 }: RaceStageProps) {
-  const index = useMemo(() => buildReplayIndex(replay), [replay]);
+  const index = useMemo(() => buildReplayIndex(replay, result), [replay, result]);
   const clock = useMemo(() => new PlaybackClock(index.duration), [index]);
   const hostRef = useRef<HTMLDivElement>(null);
   const labelsRef = useRef<HTMLDivElement>(null);
@@ -88,8 +100,8 @@ export function RaceStage({
     t: 0,
   }));
   const lastOverlayWall = useRef(0);
-  const onEndedRef = useRef(onEnded);
-  onEndedRef.current = onEnded;
+  const dirtyRef = useRef(true);
+  const onEndedRef = useLatest(onEnded);
 
   const computeOverlay = useCallback(
     (t: number): OverlayState => ({
@@ -192,12 +204,26 @@ export function RaceStage({
           onEndedRef.current?.();
         }
       }
-      if (document.visibilityState === 'visible') drawNow(!clock.isPlaying && wasPlaying);
+      // Draw while playing, while the camera eases, and once after anything changes.
+      const r = rendererRef.current;
+      const needed = clock.isPlaying || wasPlaying || dirtyRef.current || (r?.blending ?? false);
+      if (needed && document.visibilityState === 'visible') {
+        dirtyRef.current = false;
+        drawNow(!clock.isPlaying && wasPlaying);
+      }
       raf = requestAnimationFrame(loopFn);
     };
     raf = requestAnimationFrame(loopFn);
-    return () => cancelAnimationFrame(raf);
-  }, [clock, drawNow, loop]);
+    const host = hostRef.current;
+    const ro = new ResizeObserver(() => {
+      dirtyRef.current = true;
+    });
+    if (host) ro.observe(host);
+    return () => {
+      cancelAnimationFrame(raf);
+      ro.disconnect();
+    };
+  }, [clock, drawNow, loop, onEndedRef]);
 
   // Mirror clock state into React for the controls (throttled by change).
   useEffect(() => {
@@ -215,6 +241,7 @@ export function RaceStage({
     setModeState(m);
     rendererRef.current?.setMode(m, true);
     rendererRef.current?.setFocus(m.kind === 'car' ? m.car : null);
+    dirtyRef.current = true;
   }, []);
 
   const seek = useCallback(
@@ -245,7 +272,7 @@ export function RaceStage({
         name: index.cars[r.car]?.name ?? '',
         status: r.status,
         lap: r.lap,
-        gap: gapLabel(r.gap),
+        gap: towerGapText(r, index.cars.length === 1),
         interval: gapLabel(r.interval),
       })),
     };
@@ -277,7 +304,10 @@ export function RaceStage({
     if (!keyboard) return;
     const onKey = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
-      if (target && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) {
+      if (
+        target &&
+        (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))
+      ) {
         if (!(target instanceof HTMLInputElement && target.type === 'range')) return;
         if (e.key !== ' ') return;
       }
@@ -359,7 +389,9 @@ export function RaceStage({
               className={`car-label${mode.kind === 'car' && mode.car === car.index ? ' is-focus' : ''}`}
               style={{ ['--car' as string]: car.primary }}
             >
-              {index.cars.length > 1 && row ? <span className="car-label__pos">{row.position}</span> : null}
+              {index.cars.length > 1 && row ? (
+                <span className="car-label__pos">{row.position}</span>
+              ) : null}
               <span className="car-label__code">{shortCode(car.name)}</span>
             </div>
           );
@@ -375,18 +407,30 @@ export function RaceStage({
           compact={variant !== 'full'}
           focusCar={mode.kind === 'car' ? mode.car : null}
           onSelectCar={(car) =>
-            setMode(mode.kind === 'car' && mode.car === car ? { kind: 'leader' } : { kind: 'car', car })
+            setMode(
+              mode.kind === 'car' && mode.car === car ? { kind: 'leader' } : { kind: 'car', car },
+            )
           }
           {...(title !== undefined ? { title } : {})}
         />
       ) : null}
 
       {variant !== 'preview' ? (
-        <Minimap ref={minimapRef} index={index} leader={leaderCar} focus={mode.kind === 'car' ? mode.car : null} />
+        <Minimap
+          ref={minimapRef}
+          index={index}
+          leader={leaderCar}
+          focus={mode.kind === 'car' ? mode.car : null}
+        />
       ) : null}
 
       {fastestFlash ? (
-        <div className="fastest-flash" data-testid="fastest-lap-flash" key={`${fastestFlash.car}-${fastestFlash.at}`} role="status">
+        <div
+          className="fastest-flash"
+          data-testid="fastest-lap-flash"
+          key={`${fastestFlash.car}-${fastestFlash.at}`}
+          role="status"
+        >
           <span className="fastest-flash__tag">Fastest lap</span>
           <span className="fastest-flash__name">{index.cars[fastestFlash.car]?.name}</span>
           <span className="fastest-flash__time">{formatLapTime(fastestFlash.time)}</span>

@@ -8,5 +8,8 @@ export default defineConfig({
   ssr: { resolve: { conditions } },
   test: {
     include: ['test/**/*.test.ts'],
+    // Generates the per-test-run fixture data the fixture data source reads.
+    globalSetup: ['test/global-setup.ts'],
+    testTimeout: 20000,
   },
 });
