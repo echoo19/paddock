@@ -435,7 +435,7 @@ const topLevelKeys = {
       'incidents',
       'replay_hash',
     ],
-    optional: ['best_lap_s', 'theoretical_lap_s', 'reference', 'trace'],
+    optional: ['penalty_s', 'best_lap_s', 'theoretical_lap_s', 'reference', 'trace'],
   },
   trackGeometry: {
     required: [

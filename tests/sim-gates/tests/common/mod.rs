@@ -341,6 +341,78 @@ impl Model {
             .fold(0.0, f64::max)
     }
 
+    /// Upshift speeds of the documented shift policy (PHYSICS.md section 6, sim 0.5.0): for
+    /// gear `g` (0-based) the lowest speed at which gear `g+1` gives at least as much
+    /// full-throttle force as gear `g` while gear `g` still gives some, or 0.999 of gear `g`'s
+    /// redline speed if that comes first; forced non-decreasing. Found here by a fine scan
+    /// and bisection (the forces are piecewise linear in speed), not by the simulator's knot
+    /// walk.
+    pub fn upshift_speeds(&self) -> Vec<f64> {
+        let mut out: Vec<f64> = Vec::new();
+        for g in 0..self.ratios.len().saturating_sub(1) {
+            let cap = 0.999 * self.redline_speed(g);
+            let better = |v: f64| {
+                let fg = self.gear_force(g, v);
+                fg > 0.0 && self.gear_force(g + 1, v) >= fg
+            };
+            let step = 1e-3;
+            let mut v = 0.0;
+            let mut crossover = f64::INFINITY;
+            while v < cap {
+                if better(v) {
+                    let (mut lo, mut hi) = ((v - step).max(0.0), v);
+                    for _ in 0..80 {
+                        let mid = 0.5 * (lo + hi);
+                        if better(mid) {
+                            hi = mid;
+                        } else {
+                            lo = mid;
+                        }
+                    }
+                    crossover = hi;
+                    break;
+                }
+                v += step;
+            }
+            let u = crossover.min(cap);
+            let floor = out.last().copied().unwrap_or(0.0);
+            out.push(u.max(floor));
+        }
+        out
+    }
+
+    /// The gear (0-based) the documented policy selects at road speed `v` when accelerating:
+    /// the number of upshift speeds at or below `v`.
+    pub fn policy_gear(&self, upshifts: &[f64], v: f64) -> usize {
+        upshifts.iter().filter(|&&u| u <= v).count()
+    }
+
+    /// Drag-limited top speed under the documented shift policy and the hard rev limiter
+    /// (PHYSICS.md sections 6 and 8.1, sim 0.5.0): the first speed at which the full-throttle
+    /// force in the policy's gear no longer exceeds drag. Drive is cut at the redline (no
+    /// fade), and the box upshifts at 0.999 of a gear's redline speed if no crossover comes
+    /// first, so the answer can sit exactly on an upshift point or on the top gear's redline.
+    pub fn top_speed_policy(&self) -> f64 {
+        let upshifts = self.upshift_speeds();
+        let excess = |v: f64| self.gear_force(self.policy_gear(&upshifts, v), v) - self.drag(v);
+        let step = 1e-3;
+        let mut v = step;
+        while excess(v) > 0.0 {
+            v += step;
+            assert!(v < 400.0, "no top speed found");
+        }
+        let (mut lo, mut hi) = (v - step, v);
+        for _ in 0..80 {
+            let mid = 0.5 * (lo + hi);
+            if excess(mid) > 0.0 {
+                lo = mid;
+            } else {
+                hi = mid;
+            }
+        }
+        0.5 * (lo + hi)
+    }
+
     /// Drag-limited top speed through the gears: the first speed where the best gear's
     /// tractive force no longer exceeds drag (rev limit in top gear included).
     pub fn top_speed_geared(&self) -> f64 {

@@ -406,14 +406,21 @@ fn derived_numbers_match_an_independent_calculation() {
             (get("aero_balance_front_pct") - 100.0 * model.cla_f / cla).abs() <= 0.006,
             "{label}: aero balance"
         );
-        let top = model.top_speed_geared() * 3.6;
+        // PHYSICS.md 8.1 (sim 0.5.0): the first speed where the force in the shift policy's
+        // gear meets drag, with drive cut at the redline and upshifts at 0.999 of a gear's
+        // redline speed. The old "best gear with a faded limiter" model no longer applies.
+        let top = model.top_speed_policy() * 3.6;
         let diff = (get("theoretical_top_speed_kph") - top).abs();
         worst_top_speed = worst_top_speed.max(diff);
         assert!(
             diff <= 0.02,
-            "{label}: theoretical_top_speed_kph {} vs my geared value {top}",
+            "{label}: theoretical_top_speed_kph {} vs my policy value {top}",
             get("theoretical_top_speed_kph")
         );
+        // The policy can only lose to the best gear at each speed, and never beats the
+        // power bound.
+        assert!(top <= model.top_speed_geared() * 3.6 + 0.02, "{label}");
+        assert!(top <= model.top_speed_power_bound() * 3.6 + 0.02, "{label}");
         checked += 1;
     }
     println!("derived checks: {checked} designs, worst top speed diff {worst_top_speed:.4} km/h");

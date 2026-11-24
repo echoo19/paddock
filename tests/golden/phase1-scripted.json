@@ -1,6 +1,6 @@
 {
   "description": "Gate 1 golden scripted runs. Hashes recorded from the WASM simulator; see golden-replays.test.ts.",
-  "sim_version": "0.3.0",
+  "sim_version": "0.5.0",
   "ruleset": "rules/formula-a-v1.json",
   "cases": [
     {
@@ -54,8 +54,8 @@
           "steer": 0.05
         }
       ],
-      "replay_hash": "66ef7cc1dd9f61bd576fd40eead9375fa9d0f45e43132f504cf958a255c16c77",
-      "final_speed_ms": 8.942984870593436
+      "replay_hash": "f28b7471258a7b525643e06648b0ef6bc92103f48023ce2e3f4e6978d37161ee",
+      "final_speed_ms": 8.897250440992263
     },
     {
       "name": "minimal FWD one-gear car, rolling start, lockup under steer",
@@ -90,8 +90,8 @@
           "steer": 0
         }
       ],
-      "replay_hash": "cace59603ba7e369138167d99f858d07b1b9c27b1b58d3e814f4150f7e55eaf1",
-      "final_speed_ms": 6.717582764376816
+      "replay_hash": "e119fcc619e312cbd5375df933a19eabe138107564e4c7ad2c6918f2508c50a2",
+      "final_speed_ms": 6.673836583585324
     },
     {
       "name": "reference full throttle from the example ring start, runs off the track",
@@ -108,8 +108,8 @@
           "steer": 0
         }
       ],
-      "replay_hash": "96d6a273f0baf46b553f39ebb0cef2e00c05d87ec79dc4bf3e98629e38ee74b9",
-      "final_speed_ms": 6.755461503812164
+      "replay_hash": "dcaa16630f478934097f428f468a7d8e6a51260298db998f4e74a9f8f08c6d33",
+      "final_speed_ms": 10.774232560229029
     },
     {
       "name": "reference open-loop steering on the example ring, leaves the track",
@@ -144,8 +144,8 @@
           "steer": 0.15
         }
       ],
-      "replay_hash": "03d7cd310bb3ce85c7d62926730fac73cb706c379ab759fec9bfba7f2e72cdb6",
-      "final_speed_ms": 0.5380344053176832
+      "replay_hash": "cede15622155fe78a8fa3472f82c0a1a22f621ec3b1457b8e6829c4eaee30a4e",
+      "final_speed_ms": 5.065799047543762
     },
     {
       "name": "reference full-throttle straight to top speed on the long straight",
@@ -162,8 +162,8 @@
           "steer": 0
         }
       ],
-      "replay_hash": "bcd1691447d44643fadd8e3a0dae2aa3365215461c73bdbf7e2c90dec9af9d56",
-      "final_speed_ms": 63.200816489179886
+      "replay_hash": "5367f7053c9ac5f2830f1dd49ed234a1061fd2f5bad7065e14eaeec68f79e4af",
+      "final_speed_ms": 63.20081648881959
     },
     {
       "name": "reference stop from 200 km/h on the long straight, partial brake",
@@ -180,8 +180,8 @@
           "steer": 0
         }
       ],
-      "replay_hash": "9d997dc7c5cf642524ae9bfb284e8bb23e11bea17f620fc3fe5ce7bc790e3cf9",
-      "final_speed_ms": 1.2440920796006885e-115
+      "replay_hash": "f157170415ed6ca307da2aabb08618f00f41cb61c71f00e7f734556a099e7513",
+      "final_speed_ms": 1.2440902272258486e-115
     }
   ]
 }

@@ -1,0 +1,79 @@
+{
+  "description": "Gate 2 golden time trials with the standard driver. Hashes recorded from the WASM simulator; see golden-replays.test.ts and tests/sim-gates/tests/golden_native.rs.",
+  "sim_version": "0.5.0",
+  "ruleset": "rules/formula-a-v1.json",
+  "cases": [
+    {
+      "name": "reference car, Copper Quay, 2 laps",
+      "design": "schemas/examples/design.reference.json",
+      "track": "tracks/copper-quay.json",
+      "laps": 2,
+      "seed": 1,
+      "replay_hash": "23dba4de25bb655a6600bfee8a2b84684b7a8552944bc871e3f36a575c672516",
+      "status": "finished",
+      "laps_completed": 2,
+      "total_time_s": 126.533,
+      "theoretical_lap_s": 61.1
+    },
+    {
+      "name": "reference car, Hollow Ridge, 2 laps",
+      "design": "schemas/examples/design.reference.json",
+      "track": "tracks/hollow-ridge.json",
+      "laps": 2,
+      "seed": 2,
+      "replay_hash": "732c957e8cfae6f0f12f5dc0253e396bb018416227751080080eb77dd7796001",
+      "status": "finished",
+      "laps_completed": 2,
+      "total_time_s": 133.649,
+      "theoretical_lap_s": 64.183
+    },
+    {
+      "name": "reference car, Long Reach, 2 laps",
+      "design": "schemas/examples/design.reference.json",
+      "track": "tracks/long-reach.json",
+      "laps": 2,
+      "seed": 4294967295,
+      "replay_hash": "5a5b8cbc231c879a34d4aa5cc95103f0cc59d64c611bcaaefea9bb4854fa34cf",
+      "status": "finished",
+      "laps_completed": 2,
+      "total_time_s": 114.151,
+      "theoretical_lap_s": 54.416
+    },
+    {
+      "name": "minimal FWD one-gear car, Copper Quay, 1 lap",
+      "design": "schemas/examples/design.minimal.json",
+      "track": "tracks/copper-quay.json",
+      "laps": 1,
+      "seed": 0,
+      "replay_hash": "458b613b81a2d8f179a49c21a4fbce425959cf0d19bd7b7ef75bfd87ede54b5b",
+      "status": "finished",
+      "laps_completed": 1,
+      "total_time_s": 75.424,
+      "theoretical_lap_s": 72.082
+    },
+    {
+      "name": "reference car, generated track seed 7, 1 lap",
+      "design": "schemas/examples/design.reference.json",
+      "track": "generated:7",
+      "laps": 1,
+      "seed": 7,
+      "replay_hash": "06a0652851d413126ae3d4c1780bec46b56e6983b71446156569e9074118685d",
+      "status": "finished",
+      "laps_completed": 1,
+      "total_time_s": 63.955,
+      "theoretical_lap_s": 59.845
+    },
+    {
+      "name": "reference car, generated track seed 4294967295, 1 lap",
+      "design": "schemas/examples/design.reference.json",
+      "track": "generated:4294967295",
+      "laps": 1,
+      "seed": 3,
+      "replay_hash": "dce99bb71969ca65fa413921e87bb8d32878ce0c937442a306692366f2d10967",
+      "status": "finished",
+      "laps_completed": 1,
+      "total_time_s": 40.352,
+      "theoretical_lap_s": 37.662
+    }
+  ]
+}
