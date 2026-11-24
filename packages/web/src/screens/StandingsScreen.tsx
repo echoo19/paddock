@@ -226,7 +226,7 @@ export function StandingsBody({ data }: { data: Standings }) {
                     <td className="num">
                       <GapCell pct={r.gap_closed_pct} />
                     </td>
-                    <td className="num">
+                    <td className="num" data-testid="standings-rating">
                       {known(r.race_rating) ? Math.round(r.race_rating) : 'Unrated'}
                     </td>
                     <td className="num">{r.rated_races}</td>
