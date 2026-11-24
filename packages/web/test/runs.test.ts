@@ -4,7 +4,7 @@
  * lap "slower" or a shorter track's lap a personal best.
  */
 import { describe, expect, it } from 'vitest';
-import { comparableRuns, comparableTrend } from '../src/lib/runs';
+import { comparableBest, comparableRuns, comparableTrend, isPersonalBestAt } from '../src/lib/runs';
 
 describe('comparable runs', () => {
   it('same track and laps compare; another track or distance does not', () => {
@@ -31,5 +31,35 @@ describe('comparableTrend', () => {
       [2, null],
       [3, 59],
     ]);
+  });
+});
+
+describe('timing colors are scoped to one track and distance', () => {
+  const run = (track_id: string, best: number | null) => ({
+    track_id,
+    laps: 3,
+    result:
+      best === null
+        ? { status: 'dnf' as const, laps: [] }
+        : { status: 'finished' as const, laps: [best], best_lap_s: best, total_s: best * 3 },
+  });
+  it('the first lap on a circuit is not a personal best', () => {
+    const runs = [run('a', 60), run('b', 58), run('a', 59), run('b', 58.5), run('a', 61)];
+    expect(runs.map((_, i) => isPersonalBestAt(runs as never, i))).toEqual([
+      false, // first on a
+      false, // first on b, even though faster than a
+      true, // beats run 1 on a
+      false, // slower than run 2 on b
+      false,
+    ]);
+  });
+  it('a run without a lap is never a personal best, and does not count as one to beat', () => {
+    const runs = [run('a', null), run('a', 60)];
+    expect(isPersonalBestAt(runs as never, 1)).toBe(false);
+  });
+  it('the fastest needs two laps on the same track and distance', () => {
+    const runs = [run('a', 60), run('b', 58), run('a', 59)];
+    expect(comparableBest(runs as never, runs[1] as never)).toBeNull();
+    expect(comparableBest(runs as never, runs[0] as never)).toBe(59);
   });
 });

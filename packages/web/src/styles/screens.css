@@ -1922,6 +1922,10 @@ a.races__row:focus-visible {
   align-items: start;
 }
 
+.workshop__layout--single {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 .sessions {
   position: sticky;
   top: calc(var(--h-nav) + var(--sp-4));
@@ -2079,6 +2083,12 @@ a.races__row:focus-visible {
 }
 
 .arrival b {
+  color: var(--ink);
+  font-weight: var(--fw-medium);
+}
+
+.arrival__time {
+  margin-left: var(--sp-1);
   color: var(--ink);
 }
 

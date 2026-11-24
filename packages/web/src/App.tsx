@@ -171,7 +171,8 @@ function Shell({ health }: { health: Resource<HealthResponse> }) {
                 aria-current={active ? 'page' : undefined}
               >
                 {item.label}
-                {item.to.name === 'workshop' && liveCount > 0 ? (
+                {/* On the workshop itself the session header carries the live state. */}
+                {item.to.name === 'workshop' && liveCount > 0 && !active ? (
                   <span
                     className="nav__live"
                     role="img"

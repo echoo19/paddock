@@ -32,7 +32,14 @@ import {
 import { useData, useLiveEvents, useResource, type Resource } from '../data/hooks';
 import { RunSummary } from '../components/RunSummary';
 import { bestLapOn, known, type EntryStats, type TestRunDetail } from '../data/types';
-import { bestLapDelta, bestLapOf, comparableRuns, runLabel, comparableTrend } from '../lib/runs';
+import {
+  bestLapDelta,
+  bestLapOf,
+  comparableRuns,
+  comparableTrend,
+  isPersonalBestAt,
+  runLabel,
+} from '../lib/runs';
 import { costBreakdown, designDiff, designGroups } from '../lib/design';
 import {
   formatClock,
@@ -346,14 +353,7 @@ function BuildHistory({ entry, run }: { entry: Entry; run: string | undefined })
   const prev = runs[index - 1];
   const changes = designDiff(prev?.design, current.design!);
   const trend = comparableTrend(runs, current);
-  const bestSoFar = Math.min(
-    ...runs
-      .slice(0, index + 1)
-      .filter((r) => comparableRuns(r, current))
-      .map((r) => bestLapOf(r.result) ?? Infinity),
-  );
-  const currentBest = bestLapOf(current.result);
-  const isPersonalBest = currentBest !== null && currentBest <= bestSoFar;
+  const isPersonalBest = isPersonalBestAt(runs, index);
   // Only a run on the same track and distance compares.
   const delta = comparableRuns(prev, current)
     ? bestLapDelta(prev?.result, current.result)
@@ -458,7 +458,14 @@ function BuildHistory({ entry, run }: { entry: Entry; run: string | undefined })
             )}
           </section>
           <section className="side__section">
-            <h3 className="subhead">Best lap by run</h3>
+            <h3 className="subhead">
+              Best lap by run
+              {current ? (
+                <span className="subhead__fact" data-testid="trend-scope">
+                  {current.track_id}, {current.laps ?? 3} laps
+                </span>
+              ) : null}
+            </h3>
             <LineChart
               series={[
                 {
