@@ -9,9 +9,11 @@
 | 2 Standard driver and tracks | not started | |
 | 3 Rules and balance | not started | |
 | 4 Multi-car racing | not started | |
-| 5 Server, storage, MCP | in progress on `track/server` (`.worktrees/server`), against the stub simulator | |
-| 6 Web UI | in progress on `track/web` (`.worktrees/web`), against fixture replays | |
+| 5 Server, storage, MCP | built and merged, running on the stub simulator: 71 server and 11 CLI tests pass, all 15 Codex review findings fixed. Exploit hunt on the API in progress. Gate waits for the real simulator (Phases 2 to 4). | |
+| 6 Web UI | built on `track/web`, not merged yet: fix round for 15 Codex review findings plus integration with the real server API in progress. | |
 | 7 Benchmark mode and hardening | not started | |
+
+**Machine note (2026-11-23 evening):** the Mac was on battery with the lid closed, so macOS kept sleeping it. One agent was killed mid-task and resumed; test runs took far longer than their real cost. Plug in and leave the lid open for unattended runs.
 
 ## How to run what exists
 
@@ -19,6 +21,7 @@
 scripts/bootstrap.sh        # once: installs Rust, wasm-bindgen, pnpm into .toolchain/
 source scripts/env.sh
 ./check.sh
+pnpm start -- --sim stub    # server, UI shell, and MCP on http://localhost:4700 (stub simulator for now)
 ```
 
 What exists at `gate-0`: the contracts (`schemas/`, `schemas/SIM_API.md`), Rust and TS types that round-trip every example, a WASM build that exposes the full API surface (not implemented yet), a deterministic stub simulator in `@paddock/shared`, and fixture replays for the web UI. No physics, server, or UI yet.
