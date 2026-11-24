@@ -45,7 +45,16 @@ export function GarageScreen() {
   const fileRef = useRef<HTMLInputElement>(null);
 
   useLiveEvents((e) => {
-    if (e.type === 'entry_submitted' || e.type === 'entry_removed' || e.type === 'entry_archived')
+    // Stats change with every race, gauntlet, and time trial the server finishes.
+    if (
+      e.type === 'entry_submitted' ||
+      e.type === 'entry_imported' ||
+      e.type === 'entry_removed' ||
+      e.type === 'entry_archived' ||
+      e.type === 'race_finished' ||
+      e.type === 'gauntlet_finished' ||
+      e.type === 'standings_changed'
+    )
       entries.reload();
   });
 

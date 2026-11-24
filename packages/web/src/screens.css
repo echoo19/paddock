@@ -1850,12 +1850,15 @@ code {
 .sessions {
   display: grid;
   gap: 6px;
+  min-width: 0;
+  align-content: start;
   position: sticky;
   top: calc(var(--nav-h) + 16px);
 }
 
 .session-item {
   display: grid;
+  min-width: 0;
   gap: 3px;
   padding: 12px 14px;
   border: 1px solid var(--line-soft);
@@ -1883,6 +1886,7 @@ code {
 }
 
 .session-item__name {
+  min-width: 0;
   font-weight: 700;
   overflow: hidden;
   text-overflow: ellipsis;
