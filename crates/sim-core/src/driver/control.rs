@@ -238,11 +238,24 @@ fn countersteer(model: &CarModel, input: &DriverInput<'_>) -> f64 {
         * (w.get(2).map_or(0.0, |w| w.slip_angle_rad) + w.get(3).map_or(0.0, |w| w.slip_angle_rad));
     let onset = SLIDE_ONSET * model.alpha_peak;
     if rear.abs() > onset {
-        COUNTERSTEER_GAIN * (rear - onset * rear.signum())
+        COUNTERSTEER_GAIN * (rear - onset * rear.signum()) * slip_trust(input)
     } else {
         0.0
     }
 }
+
+/// How far slip angles can be trusted as feedback, 0..1: at a crawl a slip angle is a small
+/// lateral velocity over a small forward one, it swings across its whole range from one step
+/// to the next, and steering on it makes the loop unstable (the steer alternates sign every
+/// step). Off below [`LOW_SPEED_MS`] (as the front slip limiter), full from
+/// [`TRUST_FULL_MS`].
+fn slip_trust(input: &DriverInput<'_>) -> f64 {
+    let (vx, _) = input.car.body_velocity();
+    ((vx - LOW_SPEED_MS) / (TRUST_FULL_MS - LOW_SPEED_MS)).clamp(0.0, 1.0)
+}
+
+/// Speed from which slip and yaw-rate feedback act at full gain, m/s.
+const TRUST_FULL_MS: f64 = 12.0;
 
 /// Throttle and brake for a wanted acceleration `accel` (m/s^2) along the path, within each
 /// wheel's remaining grip. Drive leaves room for the lateral acceleration `a_lat_drive`
@@ -487,7 +500,11 @@ fn race(
     let mut delta = steer_for(model, caps, v, kappa_cmd);
     // Yaw damping toward the yaw rate the path asks for.
     let yaw_target = v * kappa_cmd;
-    let yaw_fb = YAW_GAIN * model.wb / v.max(5.0) * (yaw_target - input.car.yaw_rate);
+    // At a crawl the tires turn the car almost kinematically within one step (yaw rate about
+    // `v delta / L`), so this loop's gain per step would exceed one and the steer would
+    // alternate sign every step; it fades in with speed like the slip feedback.
+    let yaw_fb =
+        YAW_GAIN * model.wb / v.max(5.0) * (yaw_target - input.car.yaw_rate) * slip_trust(input);
     state.debug_steer = [kappa_want, kappa_cmd, delta, yaw_fb];
     delta += yaw_fb;
     // Catch a sliding rear: countersteer by the rear slip angle beyond most of its peak, so

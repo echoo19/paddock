@@ -1153,3 +1153,54 @@ fn a_rejoin_path_keeps_inside_track_limits_when_one_can() {
          {shortest:.2} m reaches {shortest_m:.2} m"
     );
 }
+
+#[test]
+fn a_crawling_car_does_not_flip_its_steering_every_step() {
+    // QA (cohort design 298: one tall gear, tier 2, AWD): near 2 m/s the yaw-rate and slip
+    // feedback had a per-step loop gain above one, the steer alternated sign every step, and
+    // the scrub cancelled all the drive; the car crawled at 7-9 km/h and timed out.
+    let design: Design = serde_json::from_value(json!({
+        "ruleset": "formula-a-v1",
+        "chassis": { "wheelbase_m": 3.2, "track_width_m": 1.719,
+                     "weight_dist_front_pct": 45.588, "roll_stiffness_front_pct": 46.861 },
+        "powertrain": { "engine_tier": 2, "drivetrain": "AWD", "gear_ratios": [0.5],
+                        "final_drive": 2.0 },
+        "aero": { "front_wing_pct": 0, "rear_wing_pct": 78.119 },
+        "tires": { "compound": "soft", "width": "wide" },
+        "brakes": { "size_tier": 1, "bias_front_pct": 71.201 }
+    }))
+    .unwrap();
+    let track = public_tracks()[0].clone();
+    let log = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    let sink = log.clone();
+    let t = run_with_controller(&request(&design, &track, 2), &mut |spec, model, seed| {
+        let mut driver = Driver::new(spec, model, seed);
+        let sink = sink.clone();
+        Box::new(move |input: &DriverInput<'_>| {
+            let c = driver.control(input);
+            sink.borrow_mut().push((input.car.speed_ms(), c.steer));
+            c
+        })
+    })
+    .unwrap()
+    .telemetry;
+    assert_eq!(t.status, RunStatus::Finished);
+    let theory = t.theoretical_lap_s.unwrap();
+    let flying = t.laps[1].time_s;
+    assert!(
+        flying < 1.03 * theory,
+        "flying lap {flying} s, theoretical {theory} s"
+    );
+    // Below 6 m/s, consecutive steps whose steer jumps by more than 0.05 and changes sign.
+    let log = log.borrow();
+    let slow: Vec<&(f64, f64)> = log.iter().filter(|(v, _)| *v < 6.0).collect();
+    let flips = slow
+        .windows(2)
+        .filter(|w| w[0].1 * w[1].1 < 0.0 && (w[0].1 - w[1].1).abs() > 0.05)
+        .count();
+    assert!(
+        flips * 100 <= slow.len().max(1),
+        "{flips} steering flips in {} slow steps",
+        slow.len()
+    );
+}
