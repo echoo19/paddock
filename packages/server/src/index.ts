@@ -57,5 +57,11 @@ export {
 export type { AuthLimitOptions } from './network.js';
 export type { ConnectOptions } from './connect.js';
 export type { Owner, OwnerOptions } from './owner.js';
-export { findOwner, OwnerUnavailable } from './client.js';
+export {
+  findOwner,
+  formatWait,
+  OwnerUnavailable,
+  retryAfterSeconds,
+  SignInPaused,
+} from './client.js';
 export type { OwnerRef } from './client.js';
