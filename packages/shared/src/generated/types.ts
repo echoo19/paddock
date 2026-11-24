@@ -529,9 +529,13 @@ export interface Ruleset {
        */
       off_track_drag_n_per_ms: number;
       /**
-       * Most rolling drag of a tire outside the track edges, as a multiple of the load it carries.
+       * Most rolling drag of a tire outside the track edges, as a multiple of its share of the car's weight (its load without the downforce part). A safety bound.
        */
       off_track_drag_max_g: number;
+      /**
+       * Time added to a car's total for each track-limits excursion (from passing a timing gate with its center more than 2 m beyond a track edge to next passing a gate within that), seconds.
+       */
+      track_limits_penalty_s: number;
     };
     chassis: {
       /**

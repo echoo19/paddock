@@ -726,6 +726,7 @@ export const rulesetSchema: JsonSchemaDocument = {
             'off_track_grip_scale',
             'off_track_drag_n_per_ms',
             'off_track_drag_max_g',
+            'track_limits_penalty_s',
           ],
           properties: {
             gravity_ms2: { type: 'number', exclusiveMinimum: 0 },
@@ -745,10 +746,17 @@ export const rulesetSchema: JsonSchemaDocument = {
             },
             off_track_drag_max_g: {
               description:
-                'Most rolling drag of a tire outside the track edges, as a multiple of the load it carries.',
+                "Most rolling drag of a tire outside the track edges, as a multiple of its share of the car's weight (its load without the downforce part). A safety bound.",
               type: 'number',
               exclusiveMinimum: 0,
               maximum: 10,
+            },
+            track_limits_penalty_s: {
+              description:
+                "Time added to a car's total for each track-limits excursion (from passing a timing gate with its center more than 2 m beyond a track edge to next passing a gate within that), seconds.",
+              type: 'number',
+              minimum: 0,
+              maximum: 60,
             },
           },
         },

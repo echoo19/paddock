@@ -56,6 +56,8 @@ pub struct CarSpec {
     pub off_track_drag_n_per_ms: f64,
     /// Most rolling drag of a tire outside the track edges, as a multiple of its load.
     pub off_track_drag_max_g: f64,
+    /// Time added for each track-limits excursion, s.
+    pub track_limits_penalty_s: f64,
     /// Static weight on the front axle, fraction 0-1.
     pub weight_front: f64,
     /// Share of lateral load transfer taken by the front axle, fraction 0-1.
@@ -203,6 +205,7 @@ impl CarSpec {
             off_track_grip_scale: comp.environment.off_track_grip_scale,
             off_track_drag_n_per_ms: comp.environment.off_track_drag_n_per_ms,
             off_track_drag_max_g: comp.environment.off_track_drag_max_g,
+            track_limits_penalty_s: comp.environment.track_limits_penalty_s,
             weight_front,
             roll_front: ch.roll_stiffness_front_pct / 100.0,
             drag_area_m2,

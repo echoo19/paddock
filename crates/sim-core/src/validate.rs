@@ -932,6 +932,13 @@ pub fn check_ruleset(ruleset: &Ruleset) -> Result<(), SimError> {
         10.0,
     );
     num(
+        "components.environment.track_limits_penalty_s",
+        c.environment.track_limits_penalty_s,
+        0.0,
+        true,
+        60.0,
+    );
+    num(
         "components.tire_model.slide_onset_band",
         c.tire_model.slide_onset_band,
         0.05,

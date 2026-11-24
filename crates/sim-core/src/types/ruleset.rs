@@ -160,6 +160,8 @@ pub struct Environment {
     pub off_track_drag_n_per_ms: f64,
     /// Most rolling drag of a tire outside the track edges, as a multiple of its load.
     pub off_track_drag_max_g: f64,
+    /// Time added for each track-limits excursion, s.
+    pub track_limits_penalty_s: f64,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
