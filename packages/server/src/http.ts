@@ -793,11 +793,7 @@ export async function startServer(options: StartServerOptions): Promise<RunningS
       // the address paused while the guessing goes on. The UI document and
       // assets carry no data, so they always load. Sign-in links are handled
       // below and work during a pause too (192-bit, single use, 10 minutes).
-      if (
-        limiter.retryAfter(addr) > 0 &&
-        !pageRequest &&
-        offersInvalidCredential(req)
-      ) {
+      if (limiter.retryAfter(addr) > 0 && !pageRequest && offersInvalidCredential(req)) {
         limiter.fail(addr);
         tooMany(res, limiter.retryAfter(addr));
         return;
