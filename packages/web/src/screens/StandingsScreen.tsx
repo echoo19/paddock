@@ -72,10 +72,12 @@ export function StandingsScreen() {
   return (
     <div className="page standings" data-testid="screen-standings">
       <header className="page-head">
-        <h1>Standings</h1>
-        {rules.status === 'ok' && rules.data.scoring ? (
-          <ScoringLine rule={rules.data.scoring} />
-        ) : null}
+        <div className="page-head__title">
+          <h1>Standings</h1>
+          {rules.status === 'ok' && rules.data.scoring ? (
+            <ScoringLine rule={rules.data.scoring} />
+          ) : null}
+        </div>
       </header>
       {res.status === 'loading' ? (
         <LoadingBlock label="Loading standings" rows={2} height={240} />

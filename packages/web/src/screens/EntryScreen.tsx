@@ -32,7 +32,7 @@ import {
 import { useData, useLiveEvents, useResource, type Resource } from '../data/hooks';
 import { RunSummary } from '../components/RunSummary';
 import { bestLapOn, known, type EntryStats, type TestRunDetail } from '../data/types';
-import { bestLapDelta, bestLapOf, comparableRuns, runLabel, runTrend } from '../lib/runs';
+import { bestLapDelta, bestLapOf, comparableRuns, runLabel, comparableTrend } from '../lib/runs';
 import { costBreakdown, designDiff, designGroups } from '../lib/design';
 import {
   formatClock,
@@ -345,7 +345,7 @@ function BuildHistory({ entry, run }: { entry: Entry; run: string | undefined })
 
   const prev = runs[index - 1];
   const changes = designDiff(prev?.design, current.design!);
-  const trend = runTrend(runs.map((r) => r.result));
+  const trend = comparableTrend(runs, current);
   const bestSoFar = Math.min(
     ...runs
       .slice(0, index + 1)

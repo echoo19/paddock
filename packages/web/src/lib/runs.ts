@@ -13,9 +13,15 @@ export function bestLapOf(result: RunResult | undefined): number | null {
   return typeof b === 'number' && Number.isFinite(b) ? b : null;
 }
 
-/** Lap-time series for a chart: x is the run number, y is null where no lap was completed. */
-export function runTrend(results: (RunResult | undefined)[]): [number, number | null][] {
-  return results.map((r, i) => [i + 1, bestLapOf(r)]);
+/**
+ * The lap trend for the selected run: every run keeps its number, and only
+ * runs on the same track and distance get a point. Others leave a gap, so a
+ * track change never draws as an improvement or a regression.
+ */
+export function comparableTrend<
+  R extends Pick<BuildHistoryItem, 'track_id' | 'laps'> & { result?: RunResult },
+>(runs: R[], current: R | undefined): [number, number | null][] {
+  return runs.map((r, i) => [i + 1, comparableRuns(r, current) ? bestLapOf(r.result) : null]);
 }
 
 /** Short label for a run chip: its best lap, or why it has none. */
