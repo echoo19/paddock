@@ -7,7 +7,7 @@ dist/
 crates/sim-wasm/pkg/
 *.log
 .DS_Store
-data/
+/data/
 playwright-report/
 test-results/
 *.tsbuildinfo
