@@ -1971,7 +1971,17 @@ a.races__row:focus-visible {
   font-size: var(--fs-small);
   white-space: nowrap;
   transform: translateX(-50%);
-  animation: arrival-in var(--dur-2) var(--ease) both;
+  transition:
+    opacity var(--dur-2) var(--ease),
+    transform var(--dur-2) var(--ease);
+  animation: arrival-in var(--dur-2) var(--ease) backwards;
+}
+
+.arrival[data-leaving] {
+  opacity: 0;
+  transform: translate(-50%, calc(var(--shift-exit) * -1));
+  transition-duration: var(--dur-exit);
+  transition-timing-function: var(--ease-exit);
 }
 
 .arrival b {
@@ -1981,7 +1991,7 @@ a.races__row:focus-visible {
 @keyframes arrival-in {
   from {
     opacity: 0;
-    transform: translate(-50%, -4px);
+    transform: translate(-50%, calc(var(--shift) * -1));
   }
 }
 

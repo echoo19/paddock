@@ -1,6 +1,7 @@
 import { escapeUnsafe } from '@paddock/shared';
 import { ArrowRight, Check, Timer, Wrench, XCircle } from '@phosphor-icons/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { usePresence } from '../lib/presence';
 import type { BuildHistoryItem, Replay } from '@paddock/shared';
 import { CarSvg } from '../components/CarSvg';
 import { LineChart } from '../components/charts';
@@ -175,6 +176,7 @@ function SessionBody({
   const runs = useMemo(() => runsOf(log), [log]);
   const currentIndex = pinned ? runs.findIndex((r) => r.test_run_id === pinned) : runs.length - 1;
   const current = runs[currentIndex];
+  const toast = usePresence(!!arrival && arrival === current?.test_run_id);
   const prev = runs[currentIndex - 1];
   const latestDesign = [...log].reverse().find((h) => h.design)?.design;
   const changes = current ? designDiff(prev?.design, current.design) : [];
@@ -275,8 +277,13 @@ function SessionBody({
                 key={current.test_run_id}
                 title={`Run ${currentIndex + 1}`}
               />
-              {arrival && arrival === current.test_run_id ? (
-                <div className="arrival" role="status" data-testid="run-arrival">
+              {toast.mounted ? (
+                <div
+                  className="arrival"
+                  role="status"
+                  data-testid="run-arrival"
+                  data-leaving={toast.leaving || undefined}
+                >
                   <span className="status__dot" aria-hidden="true" />
                   New lap <b>Run {currentIndex + 1}</b> <b>{runLabel(current.result)}</b>
                 </div>

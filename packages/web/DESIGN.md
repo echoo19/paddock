@@ -177,23 +177,58 @@ heading, never in a colored circle, never as a bullet.
 
 ### 2.7 Motion
 
-One curve, `--ease` `cubic-bezier(0.2, 0, 0, 1)`. Durations `--dur-1` 150ms (color, fills),
-`--dur-2` 200ms (things that arrive: a panel opening, the results dialog, a notice). Only
-`transform`, `opacity` and `clip-path` move. Motion happens once, on a state change, and ends at
-rest. Nothing loops, pulses, breathes or shimmers. No motion on hover beyond a color change.
+Motion in Paddock reports a change; it never decorates one. Each token has one job.
 
-The broadcast has its own two motions, both driven by the race:
+| Token                      | Value                        | Job                                                          |
+| -------------------------- | ---------------------------- | ------------------------------------------------------------ |
+| `--ease`                   | `cubic-bezier(0.2, 0, 0, 1)` | Enter and travel: quick start, long settle                   |
+| `--ease-exit`              | `cubic-bezier(0.4, 0, 1, 1)` | Leave: accelerate away                                       |
+| `--dur-1`                  | 150ms                        | State: hover, press, color, select, a screen's data arriving |
+| `--dur-2`                  | 200ms                        | Enter: the results dialog, the add panel, a toast            |
+| `--dur-exit`               | 120ms                        | Leave: always shorter than the enter                         |
+| `--dur-move`               | 240ms                        | Travel: a tower row moving one place                         |
+| `--dur-move-step`          | 40ms                         | Travel: each further place, up to four (400ms max)           |
+| `--dur-hold`               | 400ms                        | A change that must be seen once: the place-gained fill       |
+| `--shift` / `--shift-exit` | 6px / 3px                    | Enter and leave distance                                     |
 
-- **Tower reorder**, `--dur-broadcast` 300ms: rows slide to their new position when the order
-  changes during playback; a row that gained a place holds a raised fill for 400ms. Seeks and
-  scrubs jump.
-- **Fastest-lap banner**: a `clip-path` wipe over 0.45s of _replay_ time, so a seek redraws it
-  exactly.
+**Rules**
 
-The camera's 750ms ease on a mode switch is canvas content, and it snaps while paused.
+- Only `transform`, `opacity`, `clip-path` and colors move. Never width, height, top, left or
+  margin. An in-flow panel (the add panel, the remove confirm) appears with a short fade and
+  disappears at once; it does not fade out and then let the page jump.
+- **Enter and leave are asymmetric.** Enters use `--ease` over `--dur-2` and travel `--shift`;
+  leaves use `--ease-exit` over `--dur-exit` and travel half as far. Overlays keep their element
+  mounted for the leave (`usePresence`) with `pointer-events: none`, so the control that closed
+  them is already in its new state.
+- **Distance scales time.** A tower row that moves one place takes 240ms; each further place adds
+  40ms, capped at four places (400ms). A big jump reads as a big jump without dragging.
+- **Interruptible.** Overlays enter with a keyframe that does not hold its end state and leave
+  with a transition, so reopening mid-leave reverses from where it is. Tower rows retarget mid-
+  travel. Nothing queues.
+- **Nothing waits on motion.** A click is handled before any animation starts; screens fade in
+  over 150ms when their data is ready and never fade out.
+- **Choreography.** One thing moves at a time per region. No stagger on lists, tables or cards;
+  rows arrive together. The broadcast's moments (lower third, results) never overlap: the
+  results dialog sits over the stage, the lower third under it.
+- **Numbers do not jitter.** Every changing number (lap counter, gaps, budget, timer) is set in
+  tabular figures and changes in place without animation.
+- **Nothing loops**, pulses, breathes or shimmers. No motion on hover beyond a color change.
 
-`prefers-reduced-motion: reduce` makes every transition and animation instant and starts the home
-preview paused.
+**Replay-time motion.** The broadcast moves on the replay clock, not the wall clock, so a seek
+redraws any frame exactly:
+
+- Fastest-lap and penalty lower thirds wipe in with `clip-path` over 0.45s of replay time, hold,
+  and are gone at 4.5s. A seek inside the window shows the wipe at that point.
+- The start lights, trails, sparks and smoke are pure functions of replay time.
+- Car labels decide their slot on a 0.25s grid and snap between slots; a gliding label would lag
+  the car it names.
+- The tower slides rows only while playing; seeks, scrubs and pauses jump.
+- The camera's mode change eases over 750ms of wall time while playing and snaps while paused or
+  under reduced motion; it is the one wall-clock motion on the stage.
+
+**Reduced motion.** `prefers-reduced-motion: reduce` sets `--shift` and `--shift-exit` to zero
+and makes tower travel and meter fills snap. Fades and color changes stay, since they carry the
+same news without movement. The home preview starts paused and the camera snaps.
 
 ## 3. Components
 

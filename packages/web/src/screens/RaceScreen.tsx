@@ -1,5 +1,6 @@
 import { Flag, X } from '@phosphor-icons/react';
 import { useState } from 'react';
+import { usePresence } from '../lib/presence';
 import type { RaceResult, Replay } from '@paddock/shared';
 import { ErrorState } from '../components/ui';
 import { useResource } from '../data/hooks';
@@ -26,6 +27,7 @@ export function RaceScreen({ id }: { id: string }) {
     [id],
   );
   const [showResults, setShowResults] = useState(false);
+  const results = usePresence(showResults);
 
   if (res.status === 'loading') {
     return (
@@ -71,10 +73,12 @@ export function RaceScreen({ id }: { id: string }) {
       >
         <Flag aria-hidden="true" /> {showResults ? 'Hide results' : 'Results'}
       </button>
-      {showResults ? (
+      {results.mounted ? (
         <section
           className={`results${penalties ? ' results--penalties' : ''}`}
           data-testid="race-results"
+          data-leaving={results.leaving || undefined}
+          aria-hidden={results.leaving || undefined}
           aria-label="Race results"
         >
           <header className="results__head">

@@ -49,6 +49,9 @@ export function TimingTower({
     for (const r of rows) {
       const before = prevPos.current.get(r.car);
       const el = list.querySelector<HTMLElement>(`[data-car="${r.car}"]`);
+      // Travel time grows with the places moved (DESIGN.md 2.7), up to four.
+      if (el && before !== undefined && before !== r.position)
+        el.style.setProperty('--travel', String(Math.min(4, Math.abs(r.position - before))));
       if (animate && el && before !== undefined && r.position < before) {
         el.classList.remove('gained');
         void el.offsetWidth;

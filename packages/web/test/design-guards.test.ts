@@ -65,6 +65,7 @@ const tokens = new Map(
 
 /** Variables a component sets for itself (a livery, a percentage, a lane). */
 const LOCAL_VARS = new Set([
+  '--travel',
   '--car',
   '--pct',
   '--lane',
@@ -200,19 +201,73 @@ describe('motion', () => {
   });
 
   it('durations come from tokens: 150 to 200ms in chrome, at most 400ms in the broadcast', () => {
+    const ms = (name: string) => Number((tokens.get(name) ?? '').replace('ms', ''));
     for (const name of ['--dur-1', '--dur-2']) {
-      const ms = Number((tokens.get(name) ?? '').replace('ms', ''));
-      expect(ms, name).toBeGreaterThanOrEqual(150);
-      expect(ms, name).toBeLessThanOrEqual(200);
+      expect(ms(name), name).toBeGreaterThanOrEqual(150);
+      expect(ms(name), name).toBeLessThanOrEqual(200);
     }
-    for (const name of ['--dur-broadcast', '--dur-hold'])
-      expect(Number((tokens.get(name) ?? '').replace('ms', '')), name).toBeLessThanOrEqual(400);
+    for (const name of ['--dur-move', '--dur-hold'])
+      expect(ms(name), name).toBeLessThanOrEqual(400);
+    // The longest tower travel (four places) stays inside the broadcast cap.
+    expect(ms('--dur-move') + 3 * ms('--dur-move-step')).toBeLessThanOrEqual(400);
+    // Leaving is always quicker than arriving.
+    expect(ms('--dur-exit')).toBeLessThan(ms('--dur-2'));
     const bad = decls
       .filter((d) => /^(transition|animation)(-duration|-delay)?$/.test(d.prop))
       .filter((d) => /\d(ms|s)\b/.test(d.value))
-      .filter((d) => !(d.selector.includes('*') && d.value.includes('!important'))) // reduced motion
       .map((d) => `${d.file} ${d.selector}: ${d.value}`);
     expect(bad).toEqual([]);
+  });
+
+  it('easing comes from the two curve tokens', () => {
+    const bad = decls
+      .filter((d) => /^(transition|animation)(-timing-function)?$/.test(d.prop))
+      .filter((d) =>
+        /\b(ease|ease-in|ease-out|ease-in-out|linear)\b|cubic-bezier|steps\(/.test(
+          d.value.replace(/var\([^)]*\)/g, ''),
+        ),
+      )
+      .map((d) => `${d.file} ${d.selector}: ${d.value}`);
+    expect(bad).toEqual([]);
+    for (const f of code)
+      expect(/cubic-bezier|transition:|animation:/.test(f.text), f.path).toBe(false);
+  });
+
+  it('keyframes move only transform and opacity, never layout', () => {
+    const bad: string[] = [];
+    for (const f of styleSheets) {
+      for (const m of stripComments(f.text).matchAll(
+        /@keyframes\s+([\w-]+)\s*\{([\s\S]*?\})\s*\}/g,
+      ))
+        for (const p of (m[2] ?? '').matchAll(/([a-z-]+)\s*:/g))
+          if (
+            !['opacity', 'transform', 'background', 'background-color', 'color'].includes(
+              p[1] ?? '',
+            )
+          )
+            bad.push(`${f.path} @keyframes ${m[1]}: ${p[1]}`);
+    }
+    expect(bad).toEqual([]);
+  });
+
+  it('reduced motion removes every travel and keeps fades', () => {
+    const all = styleSheets.map((f) => f.text).join('\n');
+    const media = all.slice(all.indexOf('@media (prefers-reduced-motion: reduce)'));
+    // Enter and leave distances go to zero.
+    expect(media).toMatch(/--shift:\s*0px/);
+    expect(media).toMatch(/--shift-exit:\s*0px/);
+    // Every transform transition outside hover and press states snaps.
+    const travelling = decls
+      .filter((d) => d.prop === 'transition' && /\b(transform|clip-path)\b/.test(d.value))
+      .filter((d) => !/\[data-leaving\]|^\.results$|^\.arrival$/.test(d.selector))
+      .map((d) => d.selector);
+    for (const sel of travelling) expect(media.includes(sel), sel).toBe(true);
+    // Keyframe enters move only by the --shift token.
+    for (const f of styleSheets)
+      for (const m of stripComments(f.text).matchAll(/@keyframes[\s\S]*?\}\s*\}/g))
+        expect(/translate[XY]?\([^)]*\d+px/.test(m[0]), `${f.path}: ${m[0].slice(0, 40)}`).toBe(
+          false,
+        );
   });
 
   it('only transform, opacity, clip-path and colors transition', () => {

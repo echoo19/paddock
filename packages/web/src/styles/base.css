@@ -887,19 +887,31 @@ input[type='checkbox'] {
 @keyframes arrive {
   from {
     opacity: 0;
-    transform: translateY(-4px);
+    transform: translateY(calc(var(--shift) * -1));
   }
 }
 
 /* ---------- Reduced motion ---------- */
 
+/* Screens fade in when their data is ready; they never fade out, so the
+   next screen is never held back by the last. */
+.page[data-state='ready'],
+.race-screen[data-state='ready'] {
+  animation: skeleton-in var(--dur-1) var(--ease) backwards;
+}
+
+/* ---------- Reduced motion ----------
+   Nothing travels: distances go to zero and travel snaps. Fades and color
+   changes stay, since they carry the same news without movement. */
+
 @media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation-duration: 1ms !important;
-    animation-delay: 0ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 1ms !important;
+  :root {
+    --shift: 0px;
+    --shift-exit: 0px;
+  }
+
+  .tower-row,
+  .meter__fill {
+    transition: none;
   }
 }
