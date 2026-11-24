@@ -1,27 +1,30 @@
 /**
- * Colors the canvas uses. They mirror the CSS tokens in styles.css (which are
- * written in OKLCH); PixiJS wants numbers.
+ * Colors the canvas uses. The canvas is content (DESIGN.md section 4): its
+ * neutrals mirror the asphalt-graphite tokens in styles/tokens.css, and its
+ * effects (edge glow, kerbs, rubber, smoke, dust, sparks) are art-directed
+ * here, in one place. PixiJS wants numbers.
  */
 export const PALETTE = {
-  void: 0x07090e,
-  ground: 0x0b0e15,
-  groundDot: 0x1a2130,
-  runoff: 0x10141d,
-  asphalt: 0x1e2430,
-  asphaltLine: 0x232937,
-  edge: 0xd9f1ff,
+  void: 0x060807,
+  ground: 0x0a0c0b,
+  groundDot: 0x1b1f1d,
+  runoff: 0x111413,
+  asphalt: 0x1f2322,
+  asphaltLine: 0x272c2a,
+  edge: 0xdff6ff,
   edgeGlow: 0x4cc9ff,
-  kerbRed: 0xff3b4f,
-  kerbWhite: 0xf3f5f8,
-  rubber: 0x040507,
-  smoke: 0xc9d2e0,
+  kerbRed: 0xf0373f,
+  kerbWhite: 0xf1f4f2,
+  rubber: 0x040505,
+  smoke: 0xc8cfcc,
   dust: 0xb59a74,
   sparkHot: 0xfff3b0,
   sparkWarm: 0xffa53a,
-  startLine: 0xf8fafc,
-  fastest: 0xb45cff,
-  accent: 0xc6f432,
+  startLine: 0xf6f8f7,
 } as const;
+
+/** The livery shown for an entry whose design names no color. */
+export const NEUTRAL_LIVERY = '#9aa09d';
 
 export function hexToNumber(hex: string): number {
   const h = hex.replace('#', '');

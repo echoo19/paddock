@@ -7,6 +7,7 @@ import type { RaceSummary } from '../data/types';
 import { formatLapTime } from '../lib/format';
 import { resultGapText } from '../race/tower';
 import { Link } from '../lib/router';
+import { NEUTRAL_LIVERY } from '../lib/palette';
 import { RaceStage } from '../race/RaceStage';
 
 interface Loaded {
@@ -30,7 +31,7 @@ export function RaceScreen({ id }: { id: string }) {
     return (
       <div className="race-screen" data-testid="screen-race" data-state="loading">
         <div className="stage stage--full stage--placeholder" role="status" aria-live="polite">
-          <div className="stage__loading">Loading the race replay</div>
+          <div className="stage__loading visually-hidden">Loading the race replay</div>
         </div>
       </div>
     );
@@ -38,14 +39,14 @@ export function RaceScreen({ id }: { id: string }) {
   if (res.status === 'error') {
     return (
       <div className="page" data-testid="screen-race" data-state="error">
-        <ErrorState error={res.error} onRetry={res.reload} title="This race could not be loaded" />
+        <ErrorState error={res.error} onRetry={res.reload} title="Race did not load" />
       </div>
     );
   }
   const { race, result, replay } = res.data;
   const nameOf = (carId: string) => replay.cars.find((c) => c.car_id === carId)?.name ?? carId;
   const colorOf = (carId: string) =>
-    replay.cars.find((c) => c.car_id === carId)?.design.cosmetic?.primary_color ?? '#888';
+    replay.cars.find((c) => c.car_id === carId)?.design.cosmetic?.primary_color ?? NEUTRAL_LIVERY;
   const winnerLaps = result.classification[0]?.laps_completed ?? 0;
 
   return (
@@ -61,31 +62,45 @@ export function RaceScreen({ id }: { id: string }) {
       />
       <button
         type="button"
-        className="btn btn--sm results-toggle"
+        className="btn results-toggle"
         onClick={() => setShowResults((v) => !v)}
+        aria-expanded={showResults}
         data-testid="results-toggle"
       >
-        <Flag weight="fill" /> {showResults ? 'Hide results' : 'Results'}
+        <Flag aria-hidden="true" /> {showResults ? 'Hide results' : 'Results'}
       </button>
       {showResults ? (
         <section className="results" data-testid="race-results" aria-label="Race results">
           <header className="results__head">
-            <div>
-              <h2>Classification</h2>
-              <p className="muted">
-                {race.track_name ?? replay.track.name}, {result.laps} laps, seed {result.seed}
-                {result.contact ? '' : ', ghost cars'}
-              </p>
-            </div>
+            <h2 className="results__title">Classification</h2>
+            <p className="facts">
+              <span>{race.track_name ?? replay.track.name}</span>
+              <span>
+                <b>{result.laps}</b> laps
+              </span>
+              <span>
+                Seed <b>{result.seed}</b>
+              </span>
+              {result.contact ? null : <span>Ghost cars</span>}
+            </p>
             <button
               type="button"
-              className="icon-btn"
+              className="icon-btn icon-btn--ghost"
               onClick={() => setShowResults(false)}
               aria-label="Close results"
+              title="Close"
             >
-              <X weight="bold" />
+              <X aria-hidden="true" />
             </button>
           </header>
+          <div className="results__row results__row--head" aria-hidden="true">
+            <span className="num">Pos</span>
+            <span />
+            <span>Car</span>
+            <span className="num">Gap</span>
+            <span className="num">Best lap</span>
+            <span className="num">Grid</span>
+          </div>
           <ol className="results__rows">
             {result.classification.map((row) => (
               <li
@@ -94,24 +109,24 @@ export function RaceScreen({ id }: { id: string }) {
                 data-testid="result-row"
                 data-car-id={row.car_id}
               >
-                <span className="results__pos">{row.position}</span>
+                <span className="results__pos num">{row.position}</span>
                 <span
-                  className="results__swatch"
+                  className="livery"
                   style={{ background: colorOf(row.car_id) }}
                   aria-hidden="true"
                 />
                 <Link to={{ name: 'entry', id: row.car_id }} className="results__name">
                   {nameOf(row.car_id)}
                 </Link>
-                <span className="results__time" data-testid="result-gap">
+                <span className="results__time num" data-testid="result-gap">
                   {resultGapText(row, winnerLaps)}
                 </span>
                 <span
-                  className={`results__best${result.fastest_lap?.car_id === row.car_id ? ' is-fastest' : ''}`}
+                  className={`results__best num${result.fastest_lap?.car_id === row.car_id ? ' is-fastest' : ''}`}
                 >
                   {formatLapTime(row.best_lap_s)}
                 </span>
-                <span className="results__grid muted">
+                <span className="results__grid num">
                   {row.grid_position - row.position > 0
                     ? `+${row.grid_position - row.position}`
                     : row.grid_position - row.position === 0
@@ -121,9 +136,13 @@ export function RaceScreen({ id }: { id: string }) {
               </li>
             ))}
           </ol>
-          <p className="results__foot muted">
-            Result hash <code className="mono">{result.result_hash.slice(0, 12)}</code>, sim{' '}
-            {result.sim_version}
+          <p className="facts results__foot">
+            <span>
+              Result <code className="mono">{result.result_hash.slice(0, 12)}</code>
+            </span>
+            <span>
+              Sim <b>{result.sim_version}</b>
+            </span>
           </p>
         </section>
       ) : null}

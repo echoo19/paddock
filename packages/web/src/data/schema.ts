@@ -17,6 +17,7 @@
  */
 import { CH, parse, type Replay, type SchemaName, type SchemaTypeMap } from '@paddock/shared';
 import type {
+  ConnectInfo,
   EntryDetail,
   EntryStats,
   EntrySummary,
@@ -65,6 +66,10 @@ export const metric: Check<number | null> = (v) =>
 /** A string or null. */
 export const strOrNull: Check<string | null> = (v, p) =>
   v === null || v === undefined ? null : str(v, p);
+
+/** sha256 of the canonical ruleset document, as lowercase hex. */
+export const rulesetHash: Check<string> = (v, p) =>
+  typeof v === 'string' && /^[0-9a-f]{64}$/.test(v) ? v : fail(p, 'should be a sha256 hex digest');
 
 export function opt<T>(c: Check<T>): Check<T | undefined> {
   return (v, p) => (v === undefined || v === null ? undefined : c(v, p));
@@ -239,6 +244,7 @@ export const health: Check<HealthResponse> = (v, p) => {
     sim_version: str,
     sim_backend: str,
     ruleset: str,
+    ruleset_hash: rulesetHash,
     protocol: str,
     data_dir: opt(str),
     benchmark_locked: opt(bool),
@@ -252,6 +258,7 @@ export const health: Check<HealthResponse> = (v, p) => {
     sim_version: h.sim_version,
     sim_backend: h.sim_backend,
     ruleset: h.ruleset,
+    ruleset_hash: h.ruleset_hash,
     protocol: h.protocol,
     ...(h.data_dir !== undefined ? { data_dir: h.data_dir } : {}),
     benchmark_locked: h.benchmark_locked ?? false,
@@ -265,7 +272,7 @@ export const integrity: Check<IntegrityReport> = obj({
   ok: bool,
   problems: arr(
     obj({
-      kind: (v) => (v === 'entry' ? ('entry' as const) : fail('kind', 'should be entry')),
+      kind: oneOf('entry', 'ruleset'),
       id: str,
       message: str,
       detected_at: str,
@@ -447,6 +454,7 @@ export const sessionSummary: Check<SessionSummary> = (v, p) => {
     benchmark_run: opt(bool),
     sim_version: opt(str),
     ruleset: opt(str),
+    ruleset_hash: rulesetHash,
     protocol: opt(str),
     created_at: str,
     last_call_at: opt(str),
@@ -469,6 +477,27 @@ export const sessionSummary: Check<SessionSummary> = (v, p) => {
 };
 
 export const sessionList: Check<SessionSummary[]> = arr(sessionSummary);
+
+const connectLines = obj({ http: str, stdio: opt(str) });
+
+export const connectInfo: Check<ConnectInfo> = (v, p) => {
+  const c = obj({
+    mcp_url: str,
+    claude_code: connectLines,
+    codex: connectLines,
+    stdio_note: opt(str),
+  })(v, p);
+  const lines = (l: { http: string; stdio?: string }) => ({
+    http: l.http,
+    ...(l.stdio !== undefined ? { stdio: l.stdio } : {}),
+  });
+  return {
+    mcp_url: c.mcp_url,
+    claude_code: lines(c.claude_code),
+    codex: lines(c.codex),
+    ...(c.stdio_note !== undefined ? { stdio_note: c.stdio_note } : {}),
+  };
+};
 
 /** Build-history items are the Entry schema's build_history items; check them through a minimal Entry. */
 export const historyItems: Check<SessionDetail['log']> = (v, p) => {
@@ -582,6 +611,8 @@ export function liveEvent(raw: unknown): LiveEvent | null {
         return { type: 'entry_submitted', entry: entrySummary(raw.entry, 'entry') };
       case 'entry_imported':
         return { type: 'entry_imported', entry: entrySummary(raw.entry, 'entry') };
+      case 'entry_updated':
+        return { type: 'entry_updated', entry: entrySummary(raw.entry, 'entry') };
       case 'entry_removed':
         return { type: 'entry_removed', entry_id: str(raw.entry_id, 'entry_id') };
       case 'entry_archived':

@@ -9,6 +9,7 @@
  * protocol track set); screens show them as pending, never as zero.
  */
 import type {
+  ConnectInfo,
   Entry,
   EntryDetail,
   EntryStats,
@@ -30,6 +31,8 @@ import type {
 } from '@paddock/shared';
 
 export type {
+  ConnectInfo,
+  ConnectLines,
   EntryDetail,
   EntryStats,
   EntrySummary,
@@ -72,11 +75,11 @@ export type ConnectionState = 'connecting' | 'open' | 'closed';
 
 export interface DataSource {
   readonly kind: 'fixtures' | 'server';
-  /** Base URL agents connect to, for the connect instructions. */
-  readonly mcpUrl: string;
 
   health(): Promise<HealthResponse>;
   integrity(): Promise<IntegrityReport>;
+  /** The copy-paste lines that connect an agent harness (GET /api/connect, public). */
+  connect(): Promise<ConnectInfo>;
   rules(): Promise<RulesInfo>;
 
   listTracks(): Promise<TrackSummary[]>;

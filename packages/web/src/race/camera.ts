@@ -1,10 +1,20 @@
 /**
  * Broadcast camera. The view at time t is a pure function of t, the mode, and
  * the viewport, so seeking to the same time always frames the same shot.
- * Smoothness comes from looking back over a short window of replay time:
- * when the leader changes, the camera eases from the old leader to the new one
- * over that window instead of cutting. Positions are always taken at the
- * current time, so the camera never lags behind the car it follows.
+ *
+ * Leader and pack modes change what they frame at discrete moments: the
+ * leader changes, or a car retires and leaves the pack. Each such moment
+ * starts an eased transition from the view as it was to the new one, and the
+ * transition's length grows with the distance it has to cover, so the camera
+ * never pans faster than about one screen of track per second of replay,
+ * however far apart the old and new subjects are (a leader retiring into the
+ * run-off, a car half a lap behind taking over). Positions are always read at
+ * the current time, so the camera does not lag behind the car it follows.
+ *
+ * The leader timeline is worked out once per replay at frame resolution, with
+ * the exact change times found by bisection, and a lead shorter than a quarter
+ * of a second that reverts is ignored, so a momentary tie at the line does not
+ * swing the camera.
  */
 import { isRetired, poseAt, type ReplayIndex } from './replay-index';
 import { leaderAt } from './tower';
@@ -25,24 +35,18 @@ export interface Viewport {
   height: number;
 }
 
-export const CAMERA_WINDOW_S = 1.4;
-const SAMPLES = 10;
 /** Meters of track visible across the short side of the screen when following a car. */
 const FOLLOW_SPAN_M = 56;
 const LOOK_AHEAD_S = 0.3;
-
-function sampleTimes(t: number): { t: number; w: number }[] {
-  const out: { t: number; w: number }[] = [];
-  let total = 0;
-  for (let k = 0; k < SAMPLES; k++) {
-    const ts = Math.max(0, t - (CAMERA_WINDOW_S * k) / (SAMPLES - 1));
-    // Later samples weigh more, so a switch eases in quickly then settles.
-    const w = 1 - k / SAMPLES;
-    out.push({ t: ts, w });
-    total += w;
-  }
-  return out.map((s) => ({ t: s.t, w: s.w / total }));
-}
+/** Transition speed: meters of world per replay second, about one screen of track. */
+export const PAN_SPEED_M_S = 60;
+/** Shortest and longest transition, replay seconds. */
+export const TRANSITION_MIN_S = 0.8;
+export const TRANSITION_MAX_S = 8;
+/** A lead shorter than this that reverts to the previous leader is ignored. */
+const MIN_LEAD_S = 0.25;
+/** Transitions further back than this many are treated as finished. */
+const MAX_CHAIN = 32;
 
 export function trackFitView(index: ReplayIndex, vp: Viewport, padding = 0.08): View {
   const b = index.replay.track.bounds;
@@ -62,44 +66,22 @@ function followZoom(vp: Viewport): number {
   return Math.max(2, short / span);
 }
 
-/** Center on one car at time t, with a short look-ahead along its motion. */
-function followCar(
-  index: ReplayIndex,
-  car: number,
-  t: number,
-): { x: number; y: number; speed: number } {
+/** Follow one car at time t, with a short look-ahead along its motion. */
+function chaseView(index: ReplayIndex, car: number, t: number, vp: Viewport): View {
   const p = poseAt(index, car, t);
   const ahead = poseAt(index, car, Math.min(index.duration, t + LOOK_AHEAD_S));
-  return { x: p.x + (ahead.x - p.x) * 0.6, y: p.y + (ahead.y - p.y) * 0.6, speed: p.speed };
-}
-
-function chaseView(
-  index: ReplayIndex,
-  cars: { car: number; w: number }[],
-  t: number,
-  vp: Viewport,
-): View {
-  let cx = 0;
-  let cy = 0;
-  let speed = 0;
-  for (const { car, w } of cars) {
-    const f = followCar(index, car, t);
-    cx += f.x * w;
-    cy += f.y * w;
-    speed += f.speed * w;
-  }
   // Pull back a little at speed, like a broadcast chase camera.
-  const zoom = followZoom(vp) / (1 + Math.max(0, speed - 25) / 200);
-  return { cx, cy, zoom };
+  const zoom = followZoom(vp) / (1 + Math.max(0, p.speed - 25) / 200);
+  return { cx: p.x + (ahead.x - p.x) * 0.6, cy: p.y + (ahead.y - p.y) * 0.6, zoom };
 }
 
-function packBox(index: ReplayIndex, t: number): { cx: number; cy: number; w: number; h: number } {
+function packView(index: ReplayIndex, members: boolean[], t: number, vp: Viewport): View {
   let minX = Infinity;
   let minY = Infinity;
   let maxX = -Infinity;
   let maxY = -Infinity;
-  index.cars.forEach((_, car) => {
-    if (isRetired(index, car, t) && index.cars.length > 1) return;
+  members.forEach((inPack, car) => {
+    if (!inPack) return;
     const p = poseAt(index, car, t);
     minX = Math.min(minX, p.x);
     minY = Math.min(minY, p.y);
@@ -111,39 +93,10 @@ function packBox(index: ReplayIndex, t: number): { cx: number; cy: number; w: nu
     minX = maxX = p.x;
     minY = maxY = p.y;
   }
-  return { cx: (minX + maxX) / 2, cy: (minY + maxY) / 2, w: maxX - minX, h: maxY - minY };
-}
-
-export function cameraAt(index: ReplayIndex, mode: CameraMode, t: number, vp: Viewport): View {
-  if (mode.kind === 'track') return trackFitView(index, vp);
-  if (mode.kind === 'car') return chaseView(index, [{ car: mode.car, w: 1 }], t, vp);
-  const samples = sampleTimes(t);
-  if (mode.kind === 'leader') {
-    const weights = new Map<number, number>();
-    for (const s of samples) {
-      const lead = leaderAt(index, s.t);
-      weights.set(lead, (weights.get(lead) ?? 0) + s.w);
-    }
-    return chaseView(
-      index,
-      [...weights].map(([car, w]) => ({ car, w })),
-      t,
-      vp,
-    );
-  }
-  // Pack: center on the current spread of cars; zoom from the spread over the
-  // window, averaged in log space so it breathes rather than jumps.
-  const now = packBox(index, t);
   const margin = 46;
-  const maxZoom = followZoom(vp);
-  const minZoom = trackFitView(index, vp).zoom;
-  let logZoom = 0;
-  for (const s of samples) {
-    const b = s.t === t ? now : packBox(index, s.t);
-    const z = Math.min(vp.width / (b.w + margin * 2), vp.height / (b.h + margin * 2));
-    logZoom += Math.log(Math.min(maxZoom, Math.max(minZoom, z))) * s.w;
-  }
-  return { cx: now.cx, cy: now.cy, zoom: Math.exp(logZoom) };
+  const z = Math.min(vp.width / (maxX - minX + margin * 2), vp.height / (maxY - minY + margin * 2));
+  const zoom = Math.min(followZoom(vp), Math.max(trackFitView(index, vp).zoom, z));
+  return { cx: (minX + maxX) / 2, cy: (minY + maxY) / 2, zoom };
 }
 
 /** Blend two views; zoom blends in log space. */
@@ -154,6 +107,156 @@ export function blendViews(a: View, b: View, u: number): View {
     cy: a.cy + (b.cy - a.cy) * k,
     zoom: Math.exp(Math.log(a.zoom) + (Math.log(b.zoom) - Math.log(a.zoom)) * k),
   };
+}
+
+/** Smoothstep: zero velocity at both ends, peak slope 1.5. */
+function ease(u: number): number {
+  const k = Math.min(1, Math.max(0, u));
+  return k * k * (3 - 2 * k);
+}
+
+/**
+ * A sequence of regimes, each starting at `starts[i]` and framed by
+ * `steady(i, t)`. The view eases from the previous regime's view into the new
+ * one over a time proportional to the distance between them when it starts.
+ */
+interface Regimes {
+  starts: number[];
+  steady: (i: number, t: number) => View;
+  durations: Map<number, number>;
+}
+
+function regimeAt(starts: number[], t: number): number {
+  let lo = 0;
+  let hi = starts.length - 1;
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1;
+    if ((starts[mid] ?? Infinity) <= t) lo = mid;
+    else hi = mid - 1;
+  }
+  return lo;
+}
+
+/** Transition length for regime i: its distance at the start over the pan speed, clamped. */
+export function transitionSeconds(distanceM: number): number {
+  return Math.min(TRANSITION_MAX_S, Math.max(TRANSITION_MIN_S, distanceM / PAN_SPEED_M_S));
+}
+
+function chained(r: Regimes, i: number, t: number, depth = 0): View {
+  const target = r.steady(i, t);
+  if (i === 0 || depth >= MAX_CHAIN) return target;
+  const start = r.starts[i] ?? 0;
+  let T = r.durations.get(i);
+  if (T === undefined) {
+    const from = chained(r, i - 1, start, depth + 1);
+    const to = r.steady(i, start);
+    T = transitionSeconds(Math.hypot(to.cx - from.cx, to.cy - from.cy));
+    r.durations.set(i, T);
+  }
+  const u = (t - start) / T;
+  if (u >= 1) return target;
+  return blendViews(chained(r, i - 1, t, depth + 1), target, ease(u));
+}
+
+/** Who leads from when, worked out once per replay. */
+export interface LeaderTimeline {
+  starts: number[];
+  cars: number[];
+}
+
+const timelines = new WeakMap<ReplayIndex, LeaderTimeline>();
+
+export function leaderTimeline(index: ReplayIndex): LeaderTimeline {
+  const cached = timelines.get(index);
+  if (cached) return cached;
+  const dt = index.replay.dt_s;
+  const first = leaderAt(index, 0);
+  const raw: { start: number; car: number }[] = [{ start: 0, car: first }];
+  let prev = first;
+  for (let f = 1; f < index.replay.frame_count; f++) {
+    const t = f * dt;
+    const lead = leaderAt(index, t);
+    if (lead === prev) continue;
+    // Bisect between the frames for the change time.
+    let lo = t - dt;
+    let hi = t;
+    for (let k = 0; k < 24; k++) {
+      const mid = (lo + hi) / 2;
+      if (leaderAt(index, mid) === prev) lo = mid;
+      else hi = mid;
+    }
+    raw.push({ start: hi, car: lead });
+    prev = lead;
+  }
+  // Drop leads that are too short and revert (A, then B briefly, then A again).
+  const merged: { start: number; car: number }[] = [];
+  for (let i = 0; i < raw.length; i++) {
+    const seg = raw[i]!;
+    const next = raw[i + 1];
+    const before = merged[merged.length - 1];
+    if (before && next && next.start - seg.start < MIN_LEAD_S && next.car === before.car) {
+      i++;
+      continue;
+    }
+    if (before && before.car === seg.car) continue;
+    merged.push(seg);
+  }
+  const timeline = { starts: merged.map((s) => s.start), cars: merged.map((s) => s.car) };
+  timelines.set(index, timeline);
+  return timeline;
+}
+
+/** The pack changes membership only when a car retires. */
+function packRegimes(index: ReplayIndex): { starts: number[]; members: boolean[][] } {
+  const times = [
+    ...new Set(index.retiredAt.filter((t): t is number => t !== undefined && t > 0)),
+  ].sort((a, b) => a - b);
+  const starts = [0, ...times];
+  const members = starts.map((s) => {
+    const m = index.cars.map((_, car) => !isRetired(index, car, s));
+    return m.some(Boolean) ? m : index.cars.map(() => true);
+  });
+  return { starts, members };
+}
+
+const regimeCache = new WeakMap<ReplayIndex, Map<string, Regimes>>();
+
+function regimes(index: ReplayIndex, kind: 'leader' | 'pack', vp: Viewport): Regimes {
+  let byKey = regimeCache.get(index);
+  if (!byKey) {
+    byKey = new Map();
+    regimeCache.set(index, byKey);
+  }
+  const key = `${kind}:${vp.width}x${vp.height}`;
+  let r = byKey.get(key);
+  if (!r) {
+    if (kind === 'leader') {
+      const tl = leaderTimeline(index);
+      r = {
+        starts: tl.starts,
+        steady: (i, t) => chaseView(index, tl.cars[i] ?? 0, t, vp),
+        durations: new Map(),
+      };
+    } else {
+      const pr = packRegimes(index);
+      r = {
+        starts: pr.starts,
+        steady: (i, t) => packView(index, pr.members[i] ?? [], t, vp),
+        durations: new Map(),
+      };
+    }
+    // Viewports change on resize; keep the cache small.
+    if (byKey.size > 8) byKey.clear();
+    byKey.set(key, r);
+  }
+  return r;
+}
+
+export function cameraAt(index: ReplayIndex, mode: CameraMode, t: number, vp: Viewport): View {
+  if (mode.kind === 'track') return trackFitView(index, vp);
+  if (mode.kind === 'car') return chaseView(index, mode.car, t, vp);
+  const r = regimes(index, mode.kind, vp);
+  return chained(r, regimeAt(r.starts, t), t);
 }
 
 export function worldToScreen(view: View, vp: Viewport, x: number, y: number): [number, number] {

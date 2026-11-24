@@ -120,14 +120,13 @@ export const Minimap = memo(
                 <circle
                   r={unit * (big ? 2.4 : 1.9)}
                   fill={info.primary}
-                  stroke="#05070b"
+                  className="minimap__car"
                   strokeWidth={unit * 0.5}
                 />
               </g>
             );
           })}
         </svg>
-        <figcaption className="minimap__caption">{track.name}</figcaption>
       </figure>
     );
   }),

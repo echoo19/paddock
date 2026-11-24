@@ -448,8 +448,9 @@ describe('screens with awkward data', () => {
       baselines: {},
     };
     await show(<HomeScreen />, source({ standings: () => Promise.resolve(data) }));
+    // The leader is shown as facts (label, name, time), not a sentence.
     expect(screen.getByTestId('home-standings-link').textContent).toMatch(
-      /One Gear leads the time trial at 3:30.400/,
+      /Leader\s*One Gear\s*3:30\.400/,
     );
   });
 

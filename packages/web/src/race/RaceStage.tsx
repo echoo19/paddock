@@ -16,7 +16,7 @@ import type { CameraMode, View, Viewport } from './camera';
 import { worldToScreen } from './camera';
 import { FrameLoop, PlaybackClock } from './clock';
 import { isInteractiveTarget } from './keys';
-import { Pause, Play } from '@phosphor-icons/react';
+import { FilmSlate, Pause, Play, WarningOctagon } from '@phosphor-icons/react';
 import { PlaybackBar } from './PlaybackBar';
 import { buildReplayIndex, poseAt, type ReplayIndex } from './replay-index';
 import type { RaceRenderer } from './renderer';
@@ -101,8 +101,9 @@ export function RaceStage(props: RaceStageProps) {
         data-testid="race-stage"
         data-ready="false"
       >
-        <div className="stage__loading" role="status" data-testid="empty-replay">
-          This recording has no frames to play.
+        <div className="stage__empty" role="status" data-testid="empty-replay">
+          <FilmSlate className="state__glyph" aria-hidden="true" />
+          <span className="state__title">Recording has no frames</span>
         </div>
       </div>
     );
@@ -476,7 +477,6 @@ function PlayableStage({
           );
         })}
       </div>
-      <div className="stage__vignette" aria-hidden="true" />
 
       {showTower ? (
         <TimingTower
@@ -516,6 +516,9 @@ function PlayableStage({
           role="status"
         >
           <span className="fastest-flash__tag">Fastest lap</span>
+          <span className="fastest-flash__code">
+            {shortCode(index.cars[fastestFlash.car]?.name ?? '')}
+          </span>
           <span className="fastest-flash__name">{index.cars[fastestFlash.car]?.name}</span>
           <span className="fastest-flash__time">{formatLapTime(fastestFlash.time)}</span>
           <span className="fastest-flash__lap">Lap {fastestFlash.lap}</span>
@@ -542,18 +545,25 @@ function PlayableStage({
           data-state={playing ? 'playing' : 'paused'}
           aria-label={playing ? 'Pause the preview' : 'Play the preview'}
         >
-          {playing ? <Pause weight="fill" /> : <Play weight="fill" />}
+          {playing ? (
+            <Pause weight="fill" aria-hidden="true" />
+          ) : (
+            <Play weight="fill" aria-hidden="true" />
+          )}
         </button>
       )}
 
       {error ? (
         <div className="stage__error" role="alert">
-          <strong>The race view could not start.</strong>
-          <span>{error}</span>
-          <span>This needs WebGL. Try a current Chrome, Edge, Firefox, or Safari.</span>
+          <WarningOctagon className="state__glyph" aria-hidden="true" />
+          <strong className="state__title">Race view did not start</strong>
+          <span className="state__detail">{error}</span>
+          <span className="state__detail">
+            Needs WebGL: a current Chrome, Edge, Firefox or Safari
+          </span>
         </div>
       ) : !ready ? (
-        <div className="stage__loading" aria-live="polite">
+        <div className="stage__loading visually-hidden" aria-live="polite">
           Warming up the track
         </div>
       ) : null}

@@ -1,0 +1,340 @@
+# Paddock design language
+
+Read this before you touch anything a person sees in `packages/web`. It says what Paddock looks
+like, why, and how to check your work. The tokens live in `src/styles/tokens.css`; the guard
+tests in `test/design-guards.test.ts` and `test/design-contrast.test.ts` fail when a change breaks
+a rule below. If a rule is wrong, change the rule here and the guard with it, in the same commit.
+
+The bar: a careful product designer would sign every screen. Nothing on a screen is there because
+dashboards usually have it. Every element is a label, a datum, a control, or the race itself.
+
+## 1. What Paddock is, visually
+
+Paddock is a racing broadcast with a garage behind it. Two surfaces, one language:
+
+| Surface       | What it is                                                                                                                             | Register                                                                                                                                             |
+| ------------- | -------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Chrome**    | Home, garage, entry detail, standings, workshop, sign-in, navigation, notices, dialogs                                                 | Quiet and exact. Neutrals carry it. Dense where the data is dense.                                                                                   |
+| **Broadcast** | The race canvas and everything laid over it: timing tower, lap counter, minimap, car labels, fastest-lap banner, playback bar, results | A designed graphics package. Condensed figures on a strict grid, timing colors used exactly as timing uses them, motion only when the order changes. |
+
+The cars are the color in the product. Each entry's livery (primary, secondary, accent) is drawn
+from its design and appears on the canvas, on renders, and as a 3px livery bar beside its name.
+Chrome never competes with them: it is graphite and ink, with one orange spent on the action.
+
+## 2. Identity
+
+### 2.1 Palette
+
+Designed in OKLCH. Every value is a CSS custom property with a role name in
+`src/styles/tokens.css`; no component writes a raw color. The canvas reads the same values as
+numbers from `src/lib/palette.ts`, which mirrors the tokens.
+
+**Neutrals: asphalt graphite.** Hue 165, chroma at most 0.007: near-black with the faint green-grey
+cast of tarmac and tire rubber under floodlights. Not the default blue-black of developer tools and
+not Lectern's warm hue; the cast is felt more than seen.
+
+| Role    | Token       | OKLCH           | Use                                                                                             |
+| ------- | ----------- | --------------- | ----------------------------------------------------------------------------------------------- |
+| Ground  | `--ground`  | 0.172 0.004 165 | The page                                                                                        |
+| Sunk    | `--sunk`    | 0.142 0.004 165 | Wells below the ground: inputs, command lines, the car bay behind a render, the canvas surround |
+| Panel   | `--panel`   | 0.205 0.005 165 | Panels, the nav-less floating layers, table bodies                                              |
+| Raised  | `--raised`  | 0.245 0.006 165 | Hover fill, the selected segment, the current row                                               |
+| Rule    | `--rule`    | 0.27 0.005 165  | Hairlines between rows inside a panel                                                           |
+| Edge    | `--edge`    | 0.315 0.006 165 | Panel and shell edges                                                                           |
+| Control | `--control` | 0.545 0.006 165 | Edges of inputs, checkboxes and outline buttons (3:1 on ground)                                 |
+| Ink     | `--ink`     | 0.96 0.004 165  | Primary text, figures                                                                           |
+| Ink 2   | `--ink-2`   | 0.82 0.006 165  | Secondary text, labels that are read                                                            |
+| Ink 3   | `--ink-3`   | 0.69 0.007 165  | Meta, units, idle glyphs. The minimum-contrast text token                                       |
+
+**Accent: signal orange**, `--accent` 0.77 0.16 58, with `--on-accent` ink. The color of pit-lane
+signage, tow straps and marshal posts: a working color, not a decoration, and nothing like the neon
+lime and purple-blue gradients that mark generated UI. It is spent, about once per view, on:
+
+- the primary action (one per view: Start race, Watch race, Play),
+- live state (the dot beside a live session, the live dot in the nav),
+- the focus ring,
+- checked boxes and the gauntlet's progress fill.
+
+Never on headings, borders at rest, backgrounds, idle icons, the current nav item, a selected run
+or chart point (those are ink), or a count of used test runs (ink 2).
+
+**Semantic colors**, used only for their meaning:
+
+| Token                                                           | Meaning                                                                                                                                                                                  |
+| --------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--danger` (text, glyphs), `--danger-fill` (destructive button) | Destructive actions and failure: remove, a rejected call, an error, DNF, an integrity problem                                                                                            |
+| `--caution`                                                     | Attention and caution, the yellow of a yellow flag: contact on the scrubber, an expired session, an incomplete protocol, time lost against a reference, a run slower than the one before |
+
+**Timing colors**, reserved for timing meaning on broadcast and telemetry surfaces:
+
+| Token                                                                      | Meaning                                                                             |
+| -------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| `--timing-fastest` (text, marks), `--timing-fastest-fill` (the banner tag) | Purple: fastest lap of the race, best run of a session                              |
+| `--timing-personal`                                                        | Green: a personal best (a run at least as fast as every run before it), time gained |
+| `--caution`                                                                | Yellow: slower than before or than the reference                                    |
+
+Green never means "ok" or "connected" in chrome; a working server is not news. Purple is never a
+brand color.
+
+**Charts** have `--series-1` (ink 2) for a single series and `--series-2` (a cool cyan) only when a
+second series carries different meaning (brake against throttle, longitudinal against lateral g).
+
+### 2.2 Type
+
+**One family: Archivo** (variable, with a width axis; bundled from `@fontsource-variable/archivo`,
+nothing fetched at runtime). Archivo is a grotesque built for both text and figures; its width axis
+gives the broadcast its condensed figures without a second family. Chrome sets it at normal width.
+The broadcast sets codes, positions and gaps at `--wdth-condensed` (75%).
+
+**One mono, for characters that are copied or must align:** JetBrains Mono, only in the connect
+commands, the sign-in sample line, content hashes, and entry ids in the integrity list. Everything
+else, tool names included, is Archivo.
+
+**Numerals are tabular everywhere** (`font-variant-numeric: tabular-nums` on the root).
+
+| Token          | Size / line | Weight   | Job                                                                                    |
+| -------------- | ----------- | -------- | -------------------------------------------------------------------------------------- |
+| `--fs-micro`   | 12 / 16     | 500      | Table heads, chart ticks, units, the label over a figure. Never a sentence. The floor. |
+| `--fs-small`   | 13 / 18     | 400, 500 | Meta, field labels, secondary rows, notices                                            |
+| `--fs-body`    | 14 / 20     | 400, 500 | Rows, cells, buttons, body                                                             |
+| `--fs-title`   | 16 / 22     | 600      | Panel titles, an entry name on a card, a dialog title                                  |
+| `--fs-heading` | 20 / 26     | 600      | The page title. One per page                                                           |
+| `--fs-display` | 30 / 36     | 600      | The home line and the entry name. Two uses only                                        |
+| `--fs-figure`  | 24 / 28     | 500      | The one focal number in a panel (a best lap)                                           |
+
+Broadcast sizes (`--fs-tower-*`, `--fs-label`) are on the same 12px floor.
+
+Weights: 400, 500, 600 in chrome (`--fw-regular`, `--fw-medium`, `--fw-semibold`). The broadcast
+adds `--fw-strong` (680) for positions and three-letter codes only, because a timing tower read at
+a glance needs a heavier figure. No 800, no 900.
+
+Hierarchy comes from size, weight and the three inks, never from uppercase or opened tracking.
+Uppercase appears only in content that is a code (SOF, GRI, AWD). `letter-spacing` is never
+positive.
+
+### 2.3 Radius
+
+**Ceiling 6px.** Paddock's shapes come from timing screens, pit boards and scrutineering stickers:
+hard rectangles. Lectern caps at 10 for calm business software; a broadcast package is sharper.
+
+| Token       | px  | Use                                                                                                            |
+| ----------- | --- | -------------------------------------------------------------------------------------------------------------- |
+| `--r-1`     | 2   | Marks, tags, livery bars, the broadcast panels (tower, minimap, banner, playback bar), segments inside a group |
+| `--r-2`     | 4   | Controls: buttons, inputs, selects, segmented groups, command wells                                            |
+| `--r-3`     | 6   | Panels, cards, the results dialog. The largest radius in the product                                           |
+| `--r-round` | 50% | True circles only: the live dot, minimap cars, chart points, the scrubber thumb                                |
+
+A rectangle is never a pill. A child inside padding never has a larger radius than its parent.
+
+### 2.4 Spacing and size
+
+4px base. Steps: `--sp-1` 4, `--sp-2` 8, `--sp-3` 12, `--sp-4` 16, `--sp-5` 20, `--sp-6` 24,
+`--sp-8` 32, `--sp-10` 40, `--sp-12` 48. Space inside a group is smaller than space between groups.
+
+| Where                 | Value                                                                               |
+| --------------------- | ----------------------------------------------------------------------------------- |
+| Page gutter           | 32 (16 under 760px)                                                                 |
+| Page measure          | 1280 max; the home and the sign-in screen are narrower on purpose                   |
+| Nav height            | 52                                                                                  |
+| Page title to content | 24                                                                                  |
+| Panel inset           | 16 (20 on the wide entry panels)                                                    |
+| Between panels        | 16                                                                                  |
+| Controls              | `sm` 28 (in cards and rows), default 32, `lg` 40 (one per page at most: Start race) |
+| Rows                  | 40 for one line, 52 for two (tables, sessions, calls)                               |
+| Running text          | 68ch at most                                                                        |
+
+### 2.5 Elevation
+
+A surface rests on a fill step or a hairline, never both plus a shadow.
+
+| Level | What                                                 | Surface    | Edge         | Shadow             |
+| ----- | ---------------------------------------------------- | ---------- | ------------ | ------------------ |
+| 0     | Page                                                 | `--ground` | none         | none               |
+| 1     | Panel, card, table                                   | `--panel`  | 1px `--edge` | none               |
+| 2     | Floating: the sticky race builder, the chart tooltip | `--panel`  | 1px `--edge` | `--shadow-float`   |
+| 3     | Dialog: race results                                 | `--panel`  | 1px `--edge` | `--shadow-overlay` |
+
+The broadcast panels sit on the canvas at `--overlay` (sunk at 92%), with no shadow: they are
+graphics, not windows.
+
+### 2.6 Icons
+
+**Phosphor**, one weight: `regular`, set once through `IconContext` in `App.tsx` (16px). The one
+exception is the transport glyphs, Play and Pause, drawn `fill`: a media control is a solid shape
+by convention, and an outlined triangle reads as disabled. Sizes follow the text beside them: 14
+next to `--fs-small`, 16 next to `--fs-body`, 24 for an empty or error state.
+
+Icons go only where they carry meaning faster than a word: icon-only buttons (with an
+`aria-label` and a `title`), status marks, the empty-state glyph, the nav lock. Never before a
+heading, never in a colored circle, never as a bullet.
+
+### 2.7 Motion
+
+One curve, `--ease` `cubic-bezier(0.2, 0, 0, 1)`. Durations `--dur-1` 150ms (color, fills),
+`--dur-2` 200ms (things that arrive: a panel opening, the results dialog, a notice). Only
+`transform`, `opacity` and `clip-path` move. Motion happens once, on a state change, and ends at
+rest. Nothing loops, pulses, breathes or shimmers. No motion on hover beyond a color change.
+
+The broadcast has its own two motions, both driven by the race:
+
+- **Tower reorder**, `--dur-broadcast` 300ms: rows slide to their new position when the order
+  changes during playback; a row that gained a place holds a raised fill for 400ms. Seeks and
+  scrubs jump.
+- **Fastest-lap banner**: a `clip-path` wipe over 0.45s of _replay_ time, so a seek redraws it
+  exactly.
+
+The camera's 750ms ease on a mode switch is canvas content, and it snaps while paused.
+
+`prefers-reduced-motion: reduce` makes every transition and animation instant and starts the home
+preview paused.
+
+## 3. Components
+
+All primitives are in `src/styles/base.css` and `src/components/ui.tsx`.
+
+**Buttons** (`.btn`): 32px, radius 4, Archivo 500 at 14. Kinds:
+
+- primary: accent fill, on-accent ink. One per view.
+- secondary (default): panel fill, control edge.
+- ghost: no fill until hover.
+- danger: danger fill, white ink. Only inside a destructive confirm.
+  Every button has hover (one fill step), `:focus-visible` (2px accent ring, 2px offset), pressed
+  (one more step) and disabled (raised fill, ink-3 text, no pointer). A disabled primary is not a
+  dim orange. Labels are a verb and a noun, sentence case. Icon-only buttons are `.icon-btn`, 32px
+  square, with an `aria-label` and a `title`.
+
+**Inputs and selects**: 32px, radius 4, sunk fill, control edge, focus turns the edge accent and
+draws the ring. The label sits above, 12px medium ink-3, no colon, no hint.
+
+**Checkboxes**: native, `accent-color: var(--accent)`, 16px, with their label beside them.
+
+**Segmented controls** (`.seg`): a group of 28px segments in one edged group; the selected segment
+is ink on raised. Used for playback speed, camera, and the harness tabs.
+
+**Panels** (`.panel`): panel fill, edge, radius 6, 16px inset, a title row (16/600) and an
+optional count or fact in ink-3 beside it. No panel inside a panel: inside one, sections are parted
+by a hairline or by space.
+
+**Tables and rows**: header row 12px medium ink-3, rows 40 or 52px, `--rule` hairlines between
+rows only, numbers right-aligned and tabular, text left-aligned. A row that opens something is one
+link across its width.
+
+**Identity line** (`AgentBadge`, `BaselineTag`, `BenchmarkMark`): where a model and harness, a
+baseline kind, or a benchmark mode is shown, it is quiet typography in one consistent place, under
+the entry's name: the model in ink-2, the harness in ink-3, then the unverified mark (a
+`SealQuestion` glyph in ink-3 whose name, "Unverified", is its accessible name and tooltip). A
+baseline reads "Baseline" in ink-3 and its kind in ink-2. The mode follows at the end in ink-3:
+"Free play", "Benchmark, declared", or a lock glyph and "Benchmark run". No boxes, no fills.
+
+**Status marks**: one shape per state, its word as the accessible name and tooltip. Live is a solid
+8px accent dot (static); submitted a check; expired a warning triangle in caution; rejected an
+x-circle in danger. Live always carries its word beside the dot; the other words show only where
+the state is why you are looking (the session header).
+
+**Notices** (`.notice`): a 40px bar on a panel fill: glyph, one line, an optional dismiss. Error
+notices use the danger glyph; caution notices the caution glyph. No tinted backgrounds except the
+integrity banner, which is a failure that blocks trust in every number on the page.
+
+**Dialogs**: the race results dialog is the only one. Title is a noun, a close button, the table.
+Escape is not a dialog key here because the stage owns the keyboard; the close button and the
+Results toggle close it.
+
+**Destructive confirm**: one way. The card footer turns into a question ("Remove for good?"), a
+danger button naming the action ("Remove") and a ghost "Keep".
+
+**Empty, loading, error**: one anatomy each, everywhere (`EmptyState`, `LoadingBlock`,
+`ErrorState`):
+
+- empty: a 24px glyph in ink-3, a title of at most five words, at most one action;
+- loading: static skeleton blocks shaped like what is coming (garage cards, table rows, panels),
+  fading in after 120ms, with the label for assistive tech only. No spinner, no shimmer;
+- error: the danger glyph, at most five words naming what failed, the error message as data, and
+  "Retry".
+
+**Charts**: one y axis, labeled; ticks 12px ink-3; gridlines `--rule`; one series in
+`--series-1` unless a second carries different meaning; the selected point in ink; no legend
+for one series; no fills under lines; bars with a 1px radius.
+
+## 4. The broadcast package
+
+A strict 20px safe margin (12 in compact stages). Everything sits on that grid:
+
+- **Timing tower**, top left, 288px. Header: the race title and the lap counter, "Lap" in ink-3
+  and the figure "2/3" at 20px condensed. Rows 32px: position (right-aligned, condensed 680),
+  the livery bar, the three-letter code (condensed 680, uppercase because it is a code), model
+  and harness stacked at 12px, then the gap (tabular, right-aligned). Leader reads "Leader" in
+  ink-3. The fastest-lap holder carries a purple timer glyph; a retired car's gap is "DNF" in
+  danger. The followed car's row is raised.
+- **Minimap**, top right, 232px: the track in ink-2, the start line in ink, car dots in their
+  livery, the camera frame as a thin ink rectangle.
+- **Lower third**, bottom left above the playback bar: the fastest-lap banner (a purple tag, the
+  driver, the time in purple, the lap). Bottom right on the same line: the Results button.
+- **Playback bar**, bottom, full width: restart, play (accent), time "1:13.8" over "1:59.4",
+  scrubber (lap ticks in ink-3, fastest laps as purple dots, contact as caution dots), speed,
+  camera.
+- **Car labels** on the canvas: position in an ink box, the code, a 2px underline in livery. 12px.
+
+**Inside the canvas**, effects are content and are art-directed, not sprinkled: the track edge
+glow is one cyan at three widths; kerbs are red and white blocks at apex and exit; trails take the
+car's own livery and lengthen with speed; tire marks are near-black rubber; smoke is grey, dust is
+sand, sparks run from white-hot to orange. A sparse dot field on the ground gives the eye a
+reference for speed when the camera follows a car down a straight. No vignette, no bloom.
+
+## 5. Copy
+
+Every word is a label or data. The test for any line: delete it; if no data and no action was
+lost, it stays deleted.
+
+| Text        | Budget                                                                                                |
+| ----------- | ----------------------------------------------------------------------------------------------------- |
+| Page title  | 1 to 3 words, a noun. No subtitle                                                                     |
+| Panel title | At most 4 words, a noun. At most 3 facts beside it                                                    |
+| Button      | At most 3 words, verb and noun                                                                        |
+| Field label | At most 3 words, no colon                                                                             |
+| Empty state | A glyph and at most 5 words, at most one action                                                       |
+| Error       | At most 5 words naming what failed, the message, "Retry"                                              |
+| Notice      | One line                                                                                              |
+| Tooltip     | The name of an icon-only control or a mark, or the full value of a truncated one. Never documentation |
+
+Running sentences appear only where a person wrote them (an agent's design notes) or where the
+product must say something in words: the one line on the home screen that says what Paddock is,
+the connect commands and the prompt to give the agent, and the sign-in instructions.
+
+Never: eyebrows, captions under headings, card descriptions, helper paragraphs, tutorial voice,
+"Label: value" where the value labels itself, "·" chains, em dashes, emoji, a trailing period on a
+one-line label.
+
+## 6. Don'ts
+
+- A raw color, radius, font size, font weight, shadow or duration outside `tokens.css`.
+- A radius above 6px, or a pill on a rectangle (button, tag, input, tab, toast, card).
+- Gradients, glass, glows, drop shadows on resting surfaces, decorative grids or dots,
+  side-stripe borders, an icon in a colored circle. (The canvas is the exception and is content.)
+- A second UI typeface; mono outside the copy-and-align list; weight 800 or 900; uppercase labels;
+  opened tracking; text under 12px.
+- A loop: pulse, shimmer, breathe, spin. A transition on width, height, top or left.
+- A row of word pills for model, harness, mode, status or baseline.
+- Accent on anything that is not the primary action, live state, focus, a check, a progress fill or
+  the chart highlight. Green for "ok". Purple for anything but the fastest time.
+- A second way to show an empty, loading or error state, or to confirm a destructive action.
+- A behavior change hidden in a restyle: routes, data flow, playback, keyboard, `window.__paddock`
+  and every `data-testid` are fixed by `README.md`.
+
+## 7. Not done until
+
+- [ ] Shot at 1440x900 and 1280x720, every screen and state (`.tmp/design-shots.mjs`), and you
+      looked at every picture.
+- [ ] Every text pair is at least 4.5:1 and every control edge and focus ring at least 3:1
+      (`test/design-contrast.test.ts`).
+- [ ] The guards pass (`test/design-guards.test.ts`): tokens only, radius ladder, no gradients or
+      loose shadows, no loops, no emoji, the 12px floor, one family.
+- [ ] Measured, not eyeballed: the left edges of the title, panels and table columns line up; row
+      heights are the token heights; no text overflows its box at 1280.
+- [ ] Each view spends the accent once, on its primary action or its live state.
+- [ ] Every word is within the budget in section 5.
+- [ ] Every control has hover, focus-visible, pressed and disabled states; icon-only controls have
+      names.
+- [ ] Reduced motion: nothing moves, the preview starts paused.
+- [ ] Render time p95 under 16ms with 8 cars and on the 10-lap stress race (the e2e suite).
+- [ ] `pnpm format:check`, `pnpm lint`, `pnpm typecheck`, `pnpm build`, `pnpm test` and the
+      Playwright suite pass.

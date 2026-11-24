@@ -76,7 +76,7 @@ export const PlaybackBar = memo(function PlaybackBar({
           aria-label="Restart"
           title="Restart (R)"
         >
-          <ArrowCounterClockwise weight="bold" />
+          <ArrowCounterClockwise aria-hidden="true" />
         </button>
         <button
           type="button"
@@ -87,7 +87,11 @@ export const PlaybackBar = memo(function PlaybackBar({
           aria-label={state.playing ? 'Pause' : 'Play'}
           title={state.playing ? 'Pause (Space)' : 'Play (Space)'}
         >
-          {state.playing ? <Pause weight="fill" /> : <Play weight="fill" />}
+          {state.playing ? (
+            <Pause weight="fill" aria-hidden="true" />
+          ) : (
+            <Play weight="fill" aria-hidden="true" />
+          )}
         </button>
       </div>
       <div className="playback__time" aria-live="off">

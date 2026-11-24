@@ -1,10 +1,12 @@
 import { escapeUnsafe } from '@paddock/shared';
-import { CaretDown, CaretUp, Hourglass, Info, WarningCircle } from '@phosphor-icons/react';
+import { CaretDown, CaretUp, Hourglass, Info, Trophy, Warning } from '@phosphor-icons/react';
 import { useMemo, useState } from 'react';
 import { CarSvg } from '../components/CarSvg';
+import { useWidth } from '../components/charts';
 import {
   AgentBadge,
   BASELINE_LABEL,
+  BaselineTag,
   BenchmarkMark,
   EmptyState,
   ErrorState,
@@ -14,6 +16,7 @@ import { useData, useLiveEvents, useResource } from '../data/hooks';
 import { known, type StandingRow, type Standings } from '../data/types';
 import { formatLapTime } from '../lib/format';
 import { Link } from '../lib/router';
+import { NEUTRAL_LIVERY } from '../lib/palette';
 
 export type SortKey = 'score' | 'gap' | 'rating' | 'races' | 'name';
 export type SortDir = 'asc' | 'desc';
@@ -68,20 +71,13 @@ export function StandingsScreen() {
   return (
     <div className="page standings" data-testid="screen-standings">
       <header className="page-head">
-        <div>
-          <h1>Standings</h1>
-          <p>
-            The time-trial score is the primary ranking: total time across the protocol's tracks
-            with no other cars on track. Gap closed places a score between the random car (0%) and
-            the unlimited optimizer (100%).
-          </p>
-        </div>
+        <h1>Standings</h1>
       </header>
       {res.status === 'loading' ? (
-        <LoadingBlock label="Loading standings" rows={2} height={160} />
+        <LoadingBlock label="Loading standings" rows={2} height={240} />
       ) : null}
       {res.status === 'error' ? (
-        <ErrorState error={res.error} onRetry={res.reload} title="Standings could not be loaded" />
+        <ErrorState error={res.error} onRetry={res.reload} title="Standings did not load" />
       ) : null}
       {res.status === 'ok' ? <StandingsBody data={res.data} /> : null}
     </div>
@@ -117,9 +113,9 @@ export function StandingsBody({ data }: { data: Standings }) {
           {label}
           {active ? (
             sort.dir === 'asc' ? (
-              <CaretUp weight="bold" />
+              <CaretUp aria-hidden="true" />
             ) : (
-              <CaretDown weight="bold" />
+              <CaretDown aria-hidden="true" />
             )
           ) : null}
         </button>
@@ -130,49 +126,49 @@ export function StandingsBody({ data }: { data: Standings }) {
   return (
     <>
       {ds.kind === 'fixtures' ? (
-        <p className="notice notice--info" data-testid="standings-note">
-          <Info weight="fill" aria-hidden="true" /> Fixture data: one track and one race, scored
-          with the stub simulator; the random and optimizer baselines are fixture stand-ins. Start
-          the Paddock server for real standings.
+        <p className="notice" data-testid="standings-note">
+          <Info className="notice__glyph" aria-hidden="true" />
+          <span className="notice__text">
+            Fixture data: one track, the stub simulator, stand-in baselines
+          </span>
         </p>
       ) : null}
       {incomplete ? (
-        <p className="notice notice--warn" role="status" data-testid="standings-incomplete">
-          <WarningCircle weight="fill" aria-hidden="true" /> The protocol track set is incomplete,
-          so no time-trial score or gap closed is published.
-          {data.protocol.error ? ` ${data.protocol.error}` : ''}
+        <p className="notice" role="status" data-testid="standings-incomplete">
+          <Warning className="notice__glyph notice__glyph--caution" aria-hidden="true" />
+          <span className="notice__text">
+            Protocol track set incomplete: no scores published.
+            {data.protocol.error ? ` ${data.protocol.error}` : ''}
+          </span>
         </p>
       ) : null}
       {data.pending > 0 ? (
-        <p className="notice notice--info" role="status" data-testid="standings-pending">
-          <Hourglass weight="fill" aria-hidden="true" /> {data.pending}{' '}
-          {data.pending === 1 ? 'time trial is' : 'time trials are'} still running. Scores fill in
-          when they finish.
+        <p className="notice" role="status" data-testid="standings-pending">
+          <Hourglass className="notice__glyph" aria-hidden="true" />
+          <span className="notice__text">
+            {data.pending} {data.pending === 1 ? 'time trial is' : 'time trials are'} still running
+          </span>
         </p>
       ) : null}
       {data.rows.length === 0 ? (
         <EmptyState
+          icon={Trophy}
           title="No entries yet"
           action={
             <Link to={{ name: 'garage' }} className="btn">
               Open the garage
             </Link>
           }
-        >
-          <p>
-            Entries get a time-trial score when they are submitted, and a race rating once they have
-            raced.
-          </p>
-        </EmptyState>
+        />
       ) : (
         <>
           <GapScale rows={data.rows} data={data} />
-          <div className="table-wrap">
+          <div className="panel panel--flush">
             <table className="standings-table" data-testid="standings-table">
               <thead>
                 <tr>
                   <th scope="col" className="num">
-                    #
+                    Pos
                   </th>
                   {header('name', 'Car', false)}
                   {header('score', 'Time-trial score')}
@@ -188,7 +184,6 @@ export function StandingsBody({ data }: { data: Standings }) {
                     data-testid="standings-row"
                     data-entry-id={r.entry.id}
                     data-pending={known(r.time_trial_score_s) ? 'false' : 'true'}
-                    className={r.entry.kind === 'baseline' ? 'is-baseline' : ''}
                   >
                     <td className="num rank" data-testid="standings-rank">
                       {ranks.get(r.entry.id) ?? ''}
@@ -198,11 +193,9 @@ export function StandingsBody({ data }: { data: Standings }) {
                         <CarSvg design={r.entry.design} span={5.6} className="standings-car__svg" />
                         <span className="standings-car__text">
                           <span className="standings-car__name">{escapeUnsafe(r.entry.name)}</span>
-                          <span className="standings-car__tags">
+                          <span className="ident-line">
                             {r.entry.kind === 'baseline' && r.entry.baseline ? (
-                              <span className="tag tag--baseline">
-                                Baseline: {BASELINE_LABEL[r.entry.baseline]}
-                              </span>
+                              <BaselineTag kind={r.entry.baseline} />
                             ) : (
                               <AgentBadge agent={r.entry.agent} compact />
                             )}
@@ -213,12 +206,12 @@ export function StandingsBody({ data }: { data: Standings }) {
                     </td>
                     <td className="num score">
                       {known(r.time_trial_score_s) ? (
-                        formatLapTime(r.time_trial_score_s)
+                        <span className="score__time">{formatLapTime(r.time_trial_score_s)}</span>
                       ) : (
                         <Pending what={incomplete ? 'Not published' : 'Pending'} />
                       )}
                       {r.tracks.length > 0 ? (
-                        <span className="muted score__tracks">
+                        <span className="score__tracks">
                           {r.tracks.length} {r.tracks.length === 1 ? 'track' : 'tracks'}
                         </span>
                       ) : null}
@@ -226,7 +219,10 @@ export function StandingsBody({ data }: { data: Standings }) {
                     <td className="num">
                       <GapCell pct={r.gap_closed_pct} />
                     </td>
-                    <td className="num">
+                    <td
+                      className={`num${known(r.race_rating) ? '' : ' is-none'}`}
+                      data-testid="standings-rating"
+                    >
                       {known(r.race_rating) ? Math.round(r.race_rating) : 'Unrated'}
                     </td>
                     <td className="num">{r.rated_races}</td>
@@ -245,7 +241,7 @@ export function StandingsBody({ data }: { data: Standings }) {
 function Pending({ what = 'Pending' }: { what?: string }) {
   return (
     <span className="pending" data-testid="pending">
-      <Hourglass weight="bold" aria-hidden="true" />
+      <Hourglass aria-hidden="true" />
       {what}
     </span>
   );
@@ -258,10 +254,40 @@ export function GapCell({ pct }: { pct: number | null | undefined }) {
     <span className="gapcell">
       <span className={`gapcell__num${pct < 0 ? ' is-neg' : ''}`}>{pct.toFixed(1)}%</span>
       <span className="gapcell__bar" aria-hidden="true">
-        <span style={{ width: `${clamped}%` }} />
+        <span style={{ clipPath: `inset(0 ${100 - clamped}% 0 0)` }} />
       </span>
     </span>
   );
+}
+
+/** Approximate label width at 13px: enough to keep labels from colliding. */
+const LABEL_CH_PX = 7.2;
+const DOT_PX = 12;
+
+/**
+ * Lanes for the gap scale's labels: each label goes in the lowest lane where
+ * it does not overlap a label already placed, and a label near the right end
+ * sits to the left of its dot. Pure layout; positions come from the server.
+ */
+export function gapLanes(
+  items: { id: string; x: number; label: string }[],
+  width: number,
+): Map<string, { lane: number; flip: boolean }> {
+  const out = new Map<string, { lane: number; flip: boolean }>();
+  const ends: number[] = [];
+  for (const it of [...items].sort((a, b) => a.x - b.x || a.id.localeCompare(b.id))) {
+    const w = it.label.length * LABEL_CH_PX + DOT_PX;
+    const flip = it.x + w > width;
+    const from = flip ? it.x - w : it.x - DOT_PX / 2;
+    const to = flip ? it.x + DOT_PX / 2 : it.x + w;
+    let lane = ends.findIndex((end) => end + 12 <= from);
+    if (lane === -1) {
+      lane = ends.length;
+      ends.push(to);
+    } else ends[lane] = to;
+    out.set(it.id, { lane, flip });
+  }
+  return out;
 }
 
 /**
@@ -270,30 +296,46 @@ export function GapCell({ pct }: { pct: number | null | undefined }) {
  * benchmark metric. Entries whose gap is pending are left off.
  */
 export function GapScale({ rows, data }: { rows: StandingRow[]; data: Standings }) {
+  const [ref, width] = useWidth<HTMLDivElement>();
   const placed = rows.filter((r) => known(r.gap_closed_pct));
   if (placed.length === 0) {
     return (
-      <p className="notice notice--info" data-testid="gap-scale-empty">
-        <Info weight="fill" aria-hidden="true" /> Gap closed appears once the random car and the
-        unlimited optimizer baselines have scores.
+      <p className="notice" data-testid="gap-scale-empty">
+        <Info className="notice__glyph" aria-hidden="true" />
+        <span className="notice__text">
+          Gap closed needs scores for the random car and the unlimited optimizer
+        </span>
       </p>
     );
   }
   const pcts = placed.map((r) => r.gap_closed_pct as number);
   const lo = Math.min(-10, ...pcts);
   const hi = Math.max(105, ...pcts);
-  const pos = (p: number) => `${((p - lo) / (hi - lo)) * 100}%`;
+  const frac = (p: number) => (p - lo) / (hi - lo);
+  const pos = (p: number) => `${frac(p) * 100}%`;
+  const lanes = gapLanes(
+    placed.map((r) => ({
+      id: r.entry.id,
+      x: frac(r.gap_closed_pct as number) * width,
+      label: r.entry.name,
+    })),
+    width,
+  );
+  const laneCount = Math.max(1, ...[...lanes.values()].map((l) => l.lane + 1));
   const ends: { kind: 'random' | 'optimizer_unlimited'; at: number }[] = [
     { kind: 'random', at: 0 },
     { kind: 'optimizer_unlimited', at: 100 },
   ];
   return (
-    <section className="gapscale" data-testid="gap-scale" aria-label="Gap closed scale">
-      <div className="gapscale__axis">
-        <div
-          className="gapscale__band"
-          style={{ left: pos(0), width: `calc(${pos(100)} - ${pos(0)})` }}
-        />
+    <section className="panel gapscale" data-testid="gap-scale" aria-label="Gap closed scale">
+      <header className="panel__head">
+        <h2 className="panel__title">Gap closed</h2>
+      </header>
+      <div
+        className="gapscale__axis"
+        ref={ref}
+        style={{ ['--lanes' as string]: String(laneCount) }}
+      >
         {ends.map((b) => {
           const mark = data.baselines[b.kind];
           return (
@@ -303,33 +345,36 @@ export function GapScale({ rows, data }: { rows: StandingRow[]; data: Standings 
               style={{ left: pos(b.at) }}
             >
               <span className="gapscale__base-label">
-                {BASELINE_LABEL[b.kind]}
-                <small>
+                <span>{BASELINE_LABEL[b.kind]}</span>
+                <b>
                   {mark && known(mark.time_trial_score_s)
                     ? formatLapTime(mark.time_trial_score_s)
                     : 'Pending'}
-                </small>
+                </b>
               </span>
             </div>
           );
         })}
-        {placed.map((r, i) => (
-          <Link
-            key={r.entry.id}
-            to={{ name: 'entry', id: r.entry.id }}
-            className="gapscale__dot"
-            data-testid="gap-dot"
-            data-entry-id={r.entry.id}
-            style={{
-              left: pos(r.gap_closed_pct as number),
-              ['--car' as string]: r.entry.design.cosmetic?.primary_color ?? '#aaa',
-              ['--lane' as string]: String(i % 4),
-            }}
-            title={`${r.entry.name}: ${(r.gap_closed_pct as number).toFixed(1)}% gap closed`}
-          >
-            <span className="gapscale__dot-label">{escapeUnsafe(r.entry.name)}</span>
-          </Link>
-        ))}
+        {placed.map((r) => {
+          const lane = lanes.get(r.entry.id) ?? { lane: 0, flip: false };
+          return (
+            <Link
+              key={r.entry.id}
+              to={{ name: 'entry', id: r.entry.id }}
+              className={`gapscale__dot${lane.flip ? ' is-flipped' : ''}`}
+              data-testid="gap-dot"
+              data-entry-id={r.entry.id}
+              style={{
+                left: pos(r.gap_closed_pct as number),
+                ['--car' as string]: r.entry.design.cosmetic?.primary_color ?? NEUTRAL_LIVERY,
+                ['--lane' as string]: String(lane.lane),
+              }}
+              title={`${r.entry.name}: ${(r.gap_closed_pct as number).toFixed(1)}% gap closed`}
+            >
+              <span className="gapscale__dot-label">{escapeUnsafe(r.entry.name)}</span>
+            </Link>
+          );
+        })}
       </div>
       <div className="gapscale__ticks" aria-hidden="true">
         <span style={{ left: pos(0) }}>0%</span>
@@ -342,11 +387,11 @@ export function GapScale({ rows, data }: { rows: StandingRow[]; data: Standings 
 
 function BaselineList({ data }: { data: Standings }) {
   return (
-    <section className="baselines" aria-labelledby="baselines-h" data-testid="baselines">
+    <section className="section baselines" aria-labelledby="baselines-h" data-testid="baselines">
       <h2 id="baselines-h" className="section-title">
         Baselines
       </h2>
-      <ul>
+      <ul className="panel panel--flush baselines__strip">
         {(['reference', 'random', 'optimizer_20', 'optimizer_unlimited'] as const).map((kind) => {
           const b = data.baselines[kind];
           return (
@@ -357,22 +402,26 @@ function BaselineList({ data }: { data: Standings }) {
               data-missing={b ? 'false' : 'true'}
             >
               <span className="baselines__name">{BASELINE_LABEL[kind]}</span>
-              <span className="baselines__score">
+              <span
+                className={`baselines__score${b && known(b.time_trial_score_s) ? '' : ' is-none'}`}
+              >
                 {!b
                   ? 'Not loaded'
                   : known(b.time_trial_score_s)
                     ? formatLapTime(b.time_trial_score_s)
                     : 'Pending'}
               </span>
-              {b ? <span className="baselines__entry muted">{b.name}</span> : null}
-              <span className="baselines__what muted">
-                {kind === 'reference'
-                  ? 'A sensible hand-tuned design.'
-                  : kind === 'random'
-                    ? 'The average of random valid designs. 0% gap closed.'
-                    : kind === 'optimizer_20'
-                      ? 'Evolutionary search limited to the same 20 test runs an agent gets.'
-                      : 'The same search run to convergence. 100% gap closed.'}
+              <span className="facts">
+                {b ? <span>{escapeUnsafe(b.name)}</span> : null}
+                {kind === 'random' ? (
+                  <span>
+                    <b>0%</b> gap
+                  </span>
+                ) : kind === 'optimizer_unlimited' ? (
+                  <span>
+                    <b>100%</b> gap
+                  </span>
+                ) : null}
               </span>
             </li>
           );

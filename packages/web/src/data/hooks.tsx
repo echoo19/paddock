@@ -23,10 +23,16 @@ export function useData(): DataSource {
   return ds;
 }
 
+interface ResourceActions<T> {
+  reload: () => void;
+  /** Change the loaded data in place (from a push event); does nothing until it has loaded. */
+  mutate: (fn: (data: T) => T) => void;
+}
+
 export type Resource<T> =
-  | { status: 'loading'; data?: undefined; error?: undefined; reload: () => void }
-  | { status: 'ok'; data: T; error?: undefined; reload: () => void }
-  | { status: 'error'; data?: undefined; error: Error; reload: () => void };
+  | ({ status: 'loading'; data?: undefined; error?: undefined } & ResourceActions<T>)
+  | ({ status: 'ok'; data: T; error?: undefined } & ResourceActions<T>)
+  | ({ status: 'error'; data?: undefined; error: Error } & ResourceActions<T>);
 
 /** Load something from the data source; reloads when deps change or reload() is called. */
 export function useResource<T>(
@@ -44,6 +50,11 @@ export function useResource<T>(
   });
   const loadRef = useLatest(load);
   const reload = useCallback(() => setTick((n) => n + 1), []);
+  const mutate = useCallback(
+    (fn: (data: T) => T) =>
+      setState((s) => (s.status === 'ok' ? { status: 'ok', data: fn(s.data as T) } : s)),
+    [],
+  );
 
   const depsKey = JSON.stringify(deps);
   const lastKey = useRef(depsKey);
@@ -68,10 +79,10 @@ export function useResource<T>(
     };
   }, [ds, tick, depsKey, loadRef]);
 
-  if (state.status === 'ok') return { status: 'ok', data: state.data as T, reload };
+  if (state.status === 'ok') return { status: 'ok', data: state.data as T, reload, mutate };
   if (state.status === 'error')
-    return { status: 'error', error: state.error ?? new Error('Unknown error'), reload };
-  return { status: 'loading', reload };
+    return { status: 'error', error: state.error ?? new Error('Unknown error'), reload, mutate };
+  return { status: 'loading', reload, mutate };
 }
 
 /** Subscribe to server push events while mounted. */

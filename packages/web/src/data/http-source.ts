@@ -8,6 +8,7 @@ import { parse, type Entry, type Replay, type TrackGeometry } from '@paddock/sha
 import * as v from './schema';
 import { liveEvent as parseLiveEvent } from './schema';
 import type {
+  ConnectInfo,
   EntryDetail,
   EntrySummary,
   GauntletJob,
@@ -47,7 +48,6 @@ interface ErrorBody {
 
 export class HttpDataSource implements DataSource {
   readonly kind = 'server' as const;
-  readonly mcpUrl: string;
   private base: string;
   private fetchFn: typeof fetch;
   private WS: typeof WebSocket | undefined;
@@ -64,7 +64,6 @@ export class HttpDataSource implements DataSource {
     const origin =
       opts.baseUrl ?? (typeof location !== 'undefined' ? location.origin : 'http://localhost:4700');
     this.base = origin.replace(/\/$/, '');
-    this.mcpUrl = `${this.base}/mcp`;
     this.fetchFn = opts.fetch ?? ((...args) => fetch(...args));
     this.WS = opts.WebSocket ?? (typeof WebSocket !== 'undefined' ? WebSocket : undefined);
   }
@@ -117,7 +116,8 @@ export class HttpDataSource implements DataSource {
       }
       throw new DataError(message, res.status, code);
     }
-    if (path !== '/api/health') this.refused = false;
+    // Only an accepted operator call proves this browser is signed in.
+    if (path !== '/api/health' && path !== '/api/connect') this.refused = false;
     return json as T;
   }
 
@@ -127,6 +127,10 @@ export class HttpDataSource implements DataSource {
 
   async integrity(): Promise<IntegrityReport> {
     return v.integrity(await this.request('GET', '/api/integrity'), '');
+  }
+
+  async connect(): Promise<ConnectInfo> {
+    return v.connectInfo(await this.request('GET', '/api/connect'), '');
   }
 
   onUnauthorized(listener: () => void): () => void {
@@ -266,7 +270,7 @@ export class HttpDataSource implements DataSource {
 
   subscribe(listener: (e: LiveEvent) => void): () => void {
     this.listeners.add(listener);
-    if (this.listeners.size === 1) this.connect();
+    if (this.listeners.size === 1) this.openSocket();
     return () => {
       this.listeners.delete(listener);
       if (this.listeners.size === 0) this.disconnect();
@@ -277,7 +281,7 @@ export class HttpDataSource implements DataSource {
     return this.state;
   }
 
-  private connect(): void {
+  private openSocket(): void {
     if (!this.WS || this.socket) return;
     const url = `${this.base.replace(/^http/, 'ws')}/ws`;
     this.state = 'connecting';
@@ -329,7 +333,7 @@ export class HttpDataSource implements DataSource {
     this.retry++;
     this.retryTimer = setTimeout(() => {
       this.retryTimer = null;
-      if (this.listeners.size > 0) this.connect();
+      if (this.listeners.size > 0) this.openSocket();
     }, wait);
   }
 

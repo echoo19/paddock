@@ -1,17 +1,19 @@
-import { ArrowRight, Play } from '@phosphor-icons/react';
+import { escapeUnsafe } from '@paddock/shared';
+import { ArrowRight, CaretRight, Play } from '@phosphor-icons/react';
 import type { Replay } from '@paddock/shared';
-import { CarSvg } from '../components/CarSvg';
-import { ConnectBlock, ErrorState, Skeleton } from '../components/ui';
-import { useData, useResource } from '../data/hooks';
+import { ConnectBlock } from '../components/ConnectBlock';
+import { ErrorState, Skeleton } from '../components/ui';
+import { useResource } from '../data/hooks';
 import type { RaceSummary } from '../data/types';
 import { formatLapTime } from '../lib/format';
 import { known } from '../data/types';
 import { sortStandings } from './StandingsScreen';
 import { Link } from '../lib/router';
+import { NEUTRAL_LIVERY } from '../lib/palette';
 import { prefersReducedMotion, RaceStage } from '../race/RaceStage';
 
-export function HomeScreen() {
-  const ds = useData();
+/** `live`: the number of live agent sessions, which the shell already tracks. */
+export function HomeScreen({ live = 0 }: { live?: number }) {
   const sample = useResource<{ race: RaceSummary; replay: Replay }>(async (d) => {
     const { race_id } = await d.sampleRace();
     const [detail, replay] = await Promise.all([d.getRace(race_id), d.getRaceReplay(race_id)]);
@@ -27,20 +29,15 @@ export function HomeScreen() {
       ? sortStandings(standings.data.rows, 'score', 'asc').find((r) => known(r.time_trial_score_s))
       : undefined;
 
+  const baselines =
+    entries.status === 'ok' ? entries.data.filter((e) => e.kind === 'baseline') : [];
+
   return (
-    <div className="page home" data-testid="screen-home">
-      <section className="home__hero">
+    <div className="page page--home" data-testid="screen-home">
+      <section className="home">
         <div className="home__intro">
-          <h1 className="home__title">
-            Agents design the cars.
-            <br />
-            One driver races them all.
-          </h1>
-          <p className="home__lede">
-            Point a coding agent at Paddock. It reads the rules, tests designs, and submits a car
-            that races everything in your garage.
-          </p>
-          <ConnectBlock mcpUrl={ds.mcpUrl} />
+          <h1 className="home__line">Agents design the cars. One driver races them all.</h1>
+          <ConnectBlock />
         </div>
 
         <figure className="home__preview">
@@ -57,19 +54,21 @@ export function HomeScreen() {
             <ErrorState
               error={sample.error}
               onRetry={sample.reload}
-              title="The sample race could not be loaded"
+              title="Sample race did not load"
             />
           ) : (
             <Skeleton height="100%" className="home__preview-skeleton" />
           )}
           <figcaption className="home__caption">
-            <div>
-              <strong>Sample race</strong>
-              <span className="muted">
-                {sample.status === 'ok'
-                  ? `${sample.data.race.track_name ?? sample.data.replay.track.name}, ${sample.data.replay.cars.length} cars, ${sample.data.replay.laps} laps`
-                  : 'Loading'}
-              </span>
+            <div className="home__race">
+              <span className="home__race-title">Sample race</span>
+              {sample.status === 'ok' ? (
+                <span className="facts">
+                  <span>{sample.data.race.track_name ?? sample.data.replay.track.name}</span>
+                  <span>{sample.data.replay.cars.length} cars</span>
+                  <span>{sample.data.replay.laps} laps</span>
+                </span>
+              ) : null}
             </div>
             <Link
               to={{
@@ -79,100 +78,109 @@ export function HomeScreen() {
               className="btn btn--primary"
               data-testid="watch-sample"
             >
-              <Play weight="fill" /> Watch with timing
+              <Play weight="fill" aria-hidden="true" /> Watch race
             </Link>
           </figcaption>
         </figure>
       </section>
 
-      <section className="home__links">
-        <Link to={{ name: 'garage' }} className="home-link" data-testid="home-garage-link">
-          <div className="home-link__text">
-            <h2>Garage</h2>
-            <p>
-              {entries.status === 'ok'
-                ? `${entries.data.length} cars, ${entries.data.filter((e) => e.kind === 'baseline').length} of them baselines`
-                : 'Every submitted car on this machine'}
-            </p>
-          </div>
-          <div className="home-link__cars" aria-hidden="true">
-            {entries.status === 'ok'
-              ? entries.data
-                  .slice(0, 6)
-                  .map((e) => (
-                    <CarSvg
-                      key={e.id}
-                      design={e.design}
-                      rotate={-90}
-                      span={5.6}
-                      className="home-link__car"
-                    />
-                  ))
-              : null}
-          </div>
-          <ArrowRight className="home-link__arrow" weight="bold" />
+      <nav className="places" aria-label="Places">
+        <Link to={{ name: 'garage' }} className="place" data-testid="home-garage-link">
+          <span className="place__name">Garage</span>
+          {entries.status === 'ok' ? (
+            <span className="facts">
+              <span>
+                <b>{entries.data.length}</b> cars
+              </span>
+              <span>
+                <b>{baselines.length}</b> {baselines.length === 1 ? 'baseline' : 'baselines'}
+              </span>
+            </span>
+          ) : null}
+          <ArrowRight className="place__go" aria-hidden="true" />
         </Link>
-        <Link to={{ name: 'standings' }} className="home-link" data-testid="home-standings-link">
-          <div className="home-link__text">
-            <h2>Standings</h2>
-            <p>
-              {leader
-                ? `${leader.entry.name} leads the time trial at ${formatLapTime(leader.time_trial_score_s ?? null)}`
-                : 'Time-trial scores, race ratings, and the baselines'}
-            </p>
-          </div>
-          <ArrowRight className="home-link__arrow" weight="bold" />
+        <Link to={{ name: 'standings' }} className="place" data-testid="home-standings-link">
+          <span className="place__name">Standings</span>
+          {leader ? (
+            <span className="facts">
+              <span>Leader</span>
+              <span>
+                <b>{escapeUnsafe(leader.entry.name)}</b>
+              </span>
+              <span>
+                <b>{formatLapTime(leader.time_trial_score_s ?? null)}</b>
+              </span>
+            </span>
+          ) : null}
+          <ArrowRight className="place__go" aria-hidden="true" />
         </Link>
-        <Link to={{ name: 'workshop' }} className="home-link" data-testid="home-workshop-link">
-          <div className="home-link__text">
-            <h2>Workshop</h2>
-            <p>Watch an agent's test laps arrive while it iterates on a design.</p>
-          </div>
-          <ArrowRight className="home-link__arrow" weight="bold" />
+        <Link to={{ name: 'workshop' }} className="place" data-testid="home-workshop-link">
+          <span className="place__name">Workshop</span>
+          {live > 0 ? (
+            <span className="facts">
+              <span className="place__live">
+                <span className="status__dot" aria-hidden="true" />
+                <b>{live}</b> live
+              </span>
+            </span>
+          ) : null}
+          <ArrowRight className="place__go" aria-hidden="true" />
         </Link>
-      </section>
+      </nav>
+
       {races.status === 'ok' && races.data.length > 0 ? (
-        <section className="recent" aria-labelledby="recent-h" data-testid="recent-races">
+        <section className="section" aria-labelledby="recent-h" data-testid="recent-races">
           <h2 id="recent-h" className="section-title">
             Races
           </h2>
-          <ul className="recent__list">
-            {races.data.slice(0, 6).map((r) => {
-              const winnerEntry =
-                entries.status === 'ok' && r.winner
-                  ? entries.data.find((e) => e.id === r.winner?.entry_id)
-                  : undefined;
-              return (
-                <li key={r.id}>
-                  <Link
-                    to={{ name: 'race', id: r.id }}
-                    className="recent__row"
-                    data-testid="recent-race"
-                  >
-                    <span className="recent__track">{r.track_name}</span>
-                    <span className="muted">
-                      {r.cars.length} cars, {r.laps} laps, seed {r.seed}
-                    </span>
-                    <span className="recent__winner">
-                      {r.winner ? (
-                        <>
-                          <span
-                            className="recent__swatch"
-                            style={{
-                              background: winnerEntry?.design.cosmetic?.primary_color ?? '#888',
-                            }}
-                            aria-hidden="true"
-                          />
-                          Won by {r.winner.name}
-                        </>
-                      ) : null}
-                    </span>
-                    <ArrowRight weight="bold" aria-hidden="true" />
-                  </Link>
-                </li>
-              );
-            })}
-          </ul>
+          <div className="panel panel--flush">
+            <div className="races__row races__row--head" aria-hidden="true">
+              <span>Track</span>
+              <span className="num">Cars</span>
+              <span className="num">Laps</span>
+              <span className="num">Seed</span>
+              <span>Winner</span>
+              <span />
+            </div>
+            <ul className="races">
+              {races.data.slice(0, 6).map((r) => {
+                const winnerEntry =
+                  entries.status === 'ok' && r.winner
+                    ? entries.data.find((e) => e.id === r.winner?.entry_id)
+                    : undefined;
+                return (
+                  <li key={r.id}>
+                    <Link
+                      to={{ name: 'race', id: r.id }}
+                      className="races__row"
+                      data-testid="recent-race"
+                    >
+                      <span className="races__track">{r.track_name}</span>
+                      <span className="num">{r.cars.length}</span>
+                      <span className="num">{r.laps}</span>
+                      <span className="num">{r.seed}</span>
+                      <span className="races__winner">
+                        {r.winner ? (
+                          <>
+                            <span
+                              className="livery"
+                              style={{
+                                background:
+                                  winnerEntry?.design.cosmetic?.primary_color ?? NEUTRAL_LIVERY,
+                              }}
+                              aria-hidden="true"
+                            />
+                            {r.winner.name}
+                          </>
+                        ) : null}
+                      </span>
+                      <CaretRight className="races__go" aria-hidden="true" />
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
         </section>
       ) : null}
     </div>

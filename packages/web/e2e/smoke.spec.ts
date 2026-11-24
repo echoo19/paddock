@@ -1,4 +1,4 @@
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 
@@ -40,9 +40,11 @@ test('the full user path: home, garage, start a race, watch, build history', asy
   test.slow();
   await page.goto('?fixtures=1#/');
   await expect(page.getByTestId('screen-home')).toBeVisible();
-  await expect(page.getByTestId('connect-command')).toContainText('claude mcp add');
+  await expect(page.getByTestId('connect-http')).toContainText('claude mcp add --transport http');
+  await expect(page.getByTestId('connect-stdio')).toContainText('claude mcp add paddock --');
   await page.getByTestId('connect-tab-codex').click();
-  await expect(page.getByTestId('connect-command')).toContainText('codex mcp add');
+  await expect(page.getByTestId('connect-http')).toContainText('codex mcp add paddock --url');
+  await expect(page.getByTestId('connect-stdio')).toContainText('codex mcp add paddock --');
   await page.screenshot({ path: join(shots, 'home.png') });
 
   await page.getByTestId('nav-garage').click();
@@ -166,8 +168,14 @@ test('a seek always draws the same whole-stage frame, banner and camera switch i
   await page.goto('?fixtures=1#/race/sample');
   await waitReady(page);
   await page.evaluate(() => window.__paddock?.pause());
-  // 69.5 s sits inside the second fastest-lap banner's window.
-  await page.evaluate(() => window.__paddock?.seek(69.5));
+  // A moment inside the last fastest-lap banner's window, read from the replay.
+  const replay = JSON.parse(
+    readFileSync(join(import.meta.dirname, '..', 'fixtures', 'race-8.replay.json'), 'utf8'),
+  ) as { events: { type: string; t_s: number }[]; frame_count: number; dt_s: number };
+  const flashes = replay.events.filter((e) => e.type === 'fastest_lap');
+  const at = flashes[flashes.length - 1]!.t_s + 1.5;
+  const elsewhere = [(replay.frame_count - 1) * replay.dt_s - 1, 3];
+  await page.evaluate((t) => window.__paddock?.seek(t), at);
   await expect(page.getByTestId('fastest-lap-flash')).toBeVisible();
   const stage = page.getByTestId('race-stage');
   const shotA = await stage.screenshot({ animations: 'disabled' });
@@ -176,9 +184,8 @@ test('a seek always draws the same whole-stage frame, banner and camera switch i
   const tower = await page.evaluate(() =>
     window.__paddock?.state()?.order.map((r) => `${r.car_id} ${r.gap}`),
   );
-  await page.evaluate(() => window.__paddock?.seek(90));
-  await page.evaluate(() => window.__paddock?.seek(3));
-  await page.evaluate(() => window.__paddock?.seek(69.5));
+  for (const t of elsewhere) await page.evaluate((t) => window.__paddock?.seek(t), t);
+  await page.evaluate((t) => window.__paddock?.seek(t), at);
   // The frame the renderer drew and every overlay element are identical.
   expect(await canvasHash(page)).toBe(canvasA);
   expect(await stageMarkup(page)).toBe(markupA);
@@ -318,6 +325,9 @@ test('every screen renders', async ({ page }) => {
   await page.goto('?fixtures=1#/standings');
   await expect(page.getByTestId('standings-row')).toHaveCount(8);
   await page.getByTestId('sort-rating').click();
-  const first = await page.getByTestId('standings-row').first().getAttribute('data-entry-id');
-  expect(first).toBe('ent_soft_sprinter');
+  // Highest rating first, and the ratings are not all the same, so the order means something.
+  const ratings = (await page.getByTestId('standings-rating').allTextContents()).map(Number);
+  expect(ratings.every(Number.isFinite)).toBe(true);
+  expect(new Set(ratings).size).toBeGreaterThan(1);
+  expect(ratings).toEqual([...ratings].sort((a, b) => b - a));
 });

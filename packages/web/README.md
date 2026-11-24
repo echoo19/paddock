@@ -13,6 +13,10 @@ pnpm --filter @paddock/web test       # unit tests (vitest)
 pnpm --filter @paddock/web e2e        # Playwright smoke run against the built app
 ```
 
+Before changing anything a person sees, read `DESIGN.md`: the design language, its tokens
+(`src/styles/tokens.css`), and the guard tests that hold it (`test/design-guards.test.ts`,
+`test/design-contrast.test.ts`).
+
 ## Data sources
 
 All data goes through the `DataSource` interface in `src/data/types.ts`.
