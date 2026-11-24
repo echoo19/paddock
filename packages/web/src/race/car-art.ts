@@ -389,7 +389,10 @@ export function buildCarArt(design: Design): CarArt {
   const rim = liveryRim(primary);
   if (rim) {
     const body = shapes.find((sh) => sh.type === 'poly' && sh.fill === primary);
-    if (body && body.type === 'poly') body.stroke = { color: rim, width: 0.12 };
+    if (body && body.type === 'poly') body.stroke = { color: rim, width: RIM_WIDTH };
   }
   return { shapes, minX, maxX, halfWidth };
 }
+
+/** The dark-livery rim, in meters. */
+const RIM_WIDTH = 0.12;

@@ -419,11 +419,18 @@ A strict 20px safe margin (12 in compact stages). Everything sits on that grid:
     and the cars nearest them in the race.
 
 **Inside the canvas**, effects are content and are art-directed, not sprinkled: the track edge
-glows as one faint cyan halo around a narrow bright core, the core the only bright pass, so the
-edge reads as a line and the car is always the brightest thing on the stage; a car's own halo is
-a dim tint just past its body, so the outline and wheels stay a clean silhouette, and a livery
-too dark for the asphalt gets a 0.12 m rim (about one CSS pixel on the compact stage) in a lifted tint of itself (in the shared artwork, so
-renders agree). The cars are drawn from their spec in one shared artwork (`src/race/car-art.ts`)
+glows like a neon tube, a narrow bright core (0.22 m at 50%) over two soft gaussian ribbons in
+the edge cyan (3.6 m at 30% and 1.2 m at 35%, added), so a single frame shows a colored bloom
+about a metre into the run-off on every edge, kerbs included, with no stepped bands. The car stays
+the easiest thing to follow in its neighbourhood: its halo is a tint just past its body, so the
+outline and wheels stay a clean silhouette, and a livery too dark for the asphalt gets a 0.12 m
+rim (about one CSS pixel on the compact stage) in a lifted tint of itself (in the shared artwork,
+so renders agree) and, on the stage only, a soft glow along that outline in the same tint and a
+larger, brighter halo, because it has no bright body to carry it past the glowing edge. Both
+were set by measurement (the core, the bloom 0.3 to 1.2 m out, and the car's body and halo, on
+the full and compact stages, light, dark and all-dark liveries): the bloom lifts the run-off by
+about 0.03 in luminance, 1.5 times its own, while every car's halo lifts the asphalt by 0.06 to
+0.18. The cars are drawn from their spec in one shared artwork (`src/race/car-art.ts`)
 for garage, entry, standings and replay; every body style shows its front (the prototype: a
 tapered nose, fenders in the outline with a waist between them, a canopy pointed forward and
 square behind, the number on the nose); kerbs are red and white blocks at apex and exit; trails take the
@@ -431,7 +438,8 @@ car's own livery and lengthen with speed, tuned on real replays to about three c
 100 km/h and six at 230 km/h, the two wheel lines at 60% so the trail reads as speed and not as
 a streak across the frame; tire marks are near-black rubber; smoke is grey, dust is
 sand, sparks run from white-hot to orange. A sparse dot field on the ground gives the eye a
-reference for speed when the camera follows a car down a straight. No vignette, no bloom.
+reference for speed when the camera follows a car down a straight. No vignette, and no
+screen-wide bloom: only the edge and the cars glow.
 
 ## 5. Copy
 
