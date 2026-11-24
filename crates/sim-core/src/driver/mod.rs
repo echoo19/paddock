@@ -132,6 +132,8 @@ pub(crate) struct Plan {
     pub line: line::Line,
     /// Target speed at each line sample, m/s.
     pub speed: Vec<f64>,
+    /// The car's limits at the planning grip.
+    pub limits: profile::Limits,
 }
 
 fn racing_line(spec: &CarSpec, track: &TrackModel) -> line::Line {
@@ -149,7 +151,12 @@ impl Driver {
         let limits = profile::Limits::new(&model, PLAN_GRIP);
         let speed = profile::Profile::build(&model, &limits, &line).v;
         Driver {
-            plan: Plan { model, line, speed },
+            plan: Plan {
+                model,
+                line,
+                speed,
+                limits,
+            },
             state: control::State::default(),
         }
     }

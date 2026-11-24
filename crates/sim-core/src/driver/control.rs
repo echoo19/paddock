@@ -20,6 +20,8 @@ const PREVIEW_MIN_M: f64 = 7.0;
 const ZETA: f64 = 0.9;
 /// The reference curvature is averaged over this much time ahead of the car, s.
 const CURVATURE_LEAD_S: f64 = 0.12;
+/// The steering may ask for this much more lateral acceleration than the plan's limit.
+const LATERAL_HEADROOM: f64 = 1.04;
 /// Yaw-rate feedback gain (dimensionless, scaled by wheelbase over speed).
 const YAW_GAIN: f64 = 4.0;
 /// The speed loop looks this far ahead on the profile, s, and never less than this many m.
@@ -37,8 +39,13 @@ const RECOVER_HEADING_RAD: f64 = 1.0;
 const REJOIN_HEADING_RAD: f64 = 0.3;
 /// Recovery aims this far ahead along the line, m.
 const REJOIN_AHEAD_M: f64 = 18.0;
-/// After going around a gate, back up along the track this far behind it before turning, m.
-const BACKTRACK_M: f64 = 22.0;
+/// After going around a gate, drive back toward the centerline this far behind it, m, and
+/// turn round once more than [`BACKTRACK_TURN_M`] behind it (a U-turn takes about 15 m).
+const BACKTRACK_M: f64 = 45.0;
+const BACKTRACK_TURN_M: f64 = 28.0;
+/// Recovering within this distance of the next gate, aim this far beyond its middle, m.
+const GATE_AIM_M: f64 = 40.0;
+const GATE_BEYOND_M: f64 = 8.0;
 /// Recovery speeds, m/s.
 const RECOVER_FAST_MS: f64 = 11.0;
 const RECOVER_SLOW_MS: f64 = 4.0;
@@ -209,7 +216,8 @@ fn pedals(
     } else {
         state.tc_trim = (state.tc_trim + 0.01).min(1.0);
     }
-    if last.lockup {
+    let rear_sliding = axle_slip(2) > model.alpha_peak;
+    if last.lockup || rear_sliding {
         state.abs_trim = (state.abs_trim * 0.9).max(0.3);
     } else {
         state.abs_trim = (state.abs_trim + 0.01).min(1.0);
@@ -288,7 +296,7 @@ pub(crate) fn control(plan: &Plan, state: &mut State, input: &DriverInput<'_>) -
 
     // Mode changes.
     let gate = &pos.next_gate;
-    let mut gate_ahead = wrap_s_signed(gate.s_m - pos.s_m, length);
+    let gate_ahead = wrap_s_signed(gate.s_m - pos.s_m, length);
     if gate.side == GateSide::Past {
         state.mode = Mode::Backtrack;
     }
@@ -310,28 +318,40 @@ pub(crate) fn control(plan: &Plan, state: &mut State, input: &DriverInput<'_>) -
             }
         }
         Mode::Backtrack => {
-            // Back far enough behind the gate: turn round and go through it.
-            if gate.side != GateSide::Past && gate_ahead > BACKTRACK_M * 0.6 {
+            // Far enough behind the gate to turn round with room to line up on it.
+            if gate.side != GateSide::Past && gate_ahead > BACKTRACK_TURN_M {
                 state.mode = Mode::Recover;
             }
         }
-    }
-    if gate_ahead < -length / 2.0 {
-        gate_ahead += length;
-        let _ = gate_ahead;
     }
 
     let caps = capacities(input, model);
     match state.mode {
         Mode::Race => race(plan, state, input, caps, lateral, course_err, v),
         Mode::Recover => {
-            let target = line_at(line, pos.s_m + REJOIN_AHEAD_M);
-            seek(plan, state, input, caps, (target.x, target.y), v)
+            // Close to the next gate: aim through its middle, so a car that rejoins at an
+            // angle cannot slip round its end. Otherwise aim along the line ahead.
+            let target = if gate_ahead < GATE_AIM_M {
+                let (cx, cy) = (
+                    0.5 * (gate.left[0] + gate.right[0]),
+                    0.5 * (gate.left[1] + gate.right[1]),
+                );
+                // Unit direction of travel at the gate: its left-to-right vector turned
+                // 90 degrees counterclockwise on screen.
+                let (ex, ey) = (gate.right[0] - gate.left[0], gate.right[1] - gate.left[1]);
+                let len = hypot(ex, ey).max(1e-9);
+                let (tx, ty) = (ey / len, -ex / len);
+                (cx + tx * GATE_BEYOND_M, cy + ty * GATE_BEYOND_M)
+            } else {
+                let p = line_at(line, pos.s_m + REJOIN_AHEAD_M);
+                (p.x, p.y)
+            };
+            seek(plan, state, input, caps, target, v)
         }
         Mode::Backtrack => {
-            let target = line_at(line, gate.s_m - BACKTRACK_M);
+            let p = input.track.point_at(gate.s_m - BACKTRACK_M);
             let _ = ds;
-            seek(plan, state, input, caps, (target.x, target.y), v)
+            seek(plan, state, input, caps, (p.x, p.y), v)
         }
     }
 }
@@ -364,8 +384,13 @@ fn race(
     let preview = (v * PREVIEW_S).max(PREVIEW_MIN_M);
     let lead = (v * CURVATURE_LEAD_S).max(ds);
     let kappa_ref = 0.5 * (sample_at(&line.curvature, ds, s) + sample_at(&line.curvature, ds, s + lead));
-    let kappa_cmd =
+    let kappa_want =
         kappa_ref - lateral / (preview * preview) - 2.0 * ZETA * course_err / preview;
+    // No more lateral acceleration than the car can hold at this speed: beyond it, more
+    // steering only slides the tires, and the yaw reference would fight the countersteer a
+    // sliding car needs. The speed loop deals with being too fast for the line.
+    let kappa_cap = LATERAL_HEADROOM * plan.limits.a_lat(v) / (v * v).max(1.0);
+    let kappa_cmd = kappa_want.clamp(-kappa_cap, kappa_cap);
     let mut delta = steer_for(model, caps, v, kappa_cmd);
     // Yaw damping toward the yaw rate the path asks for.
     let yaw_target = v * kappa_cmd;
