@@ -1,0 +1,151 @@
+{
+  "description": "Gate 1 golden scripted runs. Hashes recorded from the WASM simulator; see golden-replays.test.ts.",
+  "sim_version": "0.2.0",
+  "ruleset": "rules/formula-a-v1.json",
+  "cases": [
+    {
+      "name": "reference launch, corner, brake, spin",
+      "design": "schemas/examples/design.reference.json",
+      "track": "schemas/examples/track.example.json",
+      "seed": 1,
+      "duration_s": 45,
+      "initial_speed_ms": 0,
+      "inputs": [
+        {
+          "t_s": 0,
+          "throttle": 1,
+          "brake": 0,
+          "steer": 0
+        },
+        {
+          "t_s": 7.5,
+          "throttle": 0.6,
+          "brake": 0,
+          "steer": 0.25
+        },
+        {
+          "t_s": 12,
+          "throttle": 0,
+          "brake": 1,
+          "steer": -0.15
+        },
+        {
+          "t_s": 14,
+          "throttle": 1,
+          "brake": 0,
+          "steer": 0
+        },
+        {
+          "t_s": 24,
+          "throttle": 1,
+          "brake": 0,
+          "steer": 1
+        },
+        {
+          "t_s": 30,
+          "throttle": 0,
+          "brake": 0.6,
+          "steer": -1
+        },
+        {
+          "t_s": 36,
+          "throttle": 0.5,
+          "brake": 0,
+          "steer": 0.05
+        }
+      ],
+      "replay_hash": "7af6b94e1505c34389b786aa80880ff5bb39b762c29c068fd30cede1e366631f",
+      "final_speed_ms": 34.16385145968983
+    },
+    {
+      "name": "minimal FWD one-gear car, rolling start, lockup under steer",
+      "design": "schemas/examples/design.minimal.json",
+      "track": "schemas/examples/track.example.json",
+      "seed": 4294967295,
+      "duration_s": 30,
+      "initial_speed_ms": 45,
+      "inputs": [
+        {
+          "t_s": 0,
+          "throttle": 0,
+          "brake": 1,
+          "steer": 0.4
+        },
+        {
+          "t_s": 3,
+          "throttle": 1,
+          "brake": 0,
+          "steer": -0.3
+        },
+        {
+          "t_s": 10,
+          "throttle": 1,
+          "brake": 1,
+          "steer": 1
+        },
+        {
+          "t_s": 15,
+          "throttle": 0.3,
+          "brake": 0,
+          "steer": 0
+        }
+      ],
+      "replay_hash": "565fbb5588148ab8481a0bde2e57f8d5d752901246b8497356a9386c42e3758d",
+      "final_speed_ms": 22.425794126267675
+    },
+    {
+      "name": "reference full-throttle straight to top speed",
+      "design": "schemas/examples/design.reference.json",
+      "track": "schemas/examples/track.example.json",
+      "seed": 0,
+      "duration_s": 120,
+      "initial_speed_ms": 0,
+      "inputs": [
+        {
+          "t_s": 0,
+          "throttle": 1,
+          "brake": 0,
+          "steer": 0
+        }
+      ],
+      "replay_hash": "5271e75b5cdd1ea606b93ef2624ec3f138a3b5ffd6c94fd30062a7fba5314447",
+      "final_speed_ms": 63.20081648721123
+    },
+    {
+      "name": "reference lap of the example ring by open-loop steering",
+      "design": "schemas/examples/design.reference.json",
+      "track": "schemas/examples/track.example.json",
+      "seed": 12345,
+      "duration_s": 60,
+      "initial_speed_ms": 20,
+      "inputs": [
+        {
+          "t_s": 0,
+          "throttle": 0.35,
+          "brake": 0,
+          "steer": 0
+        },
+        {
+          "t_s": 5,
+          "throttle": 0.3,
+          "brake": 0,
+          "steer": 0.12
+        },
+        {
+          "t_s": 20,
+          "throttle": 0.3,
+          "brake": 0,
+          "steer": 0.05
+        },
+        {
+          "t_s": 40,
+          "throttle": 0.3,
+          "brake": 0,
+          "steer": 0.15
+        }
+      ],
+      "replay_hash": "0dd641a629d429bd5d7882527f6874f99d22b21b78b0bd3e8aaadcebce573b15",
+      "final_speed_ms": 32.986278663342205
+    }
+  ]
+}
