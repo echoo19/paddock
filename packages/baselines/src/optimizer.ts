@@ -1,8 +1,9 @@
 /**
  * Seeded evolutionary search over the design space.
  *
- * Unlimited mode: a (mu + lambda) genetic algorithm. The starting population
- * is drawn by the random sampler; each generation breeds offspring by
+ * Unlimited mode: a (mu + lambda) genetic algorithm, restarted from several
+ * independent random populations (drawn by the random sampler) whose final
+ * populations are then merged and evolved together. Each generation breeds offspring by
  * tournament selection, uniform crossover by parameter group, and mutation
  * with a step size drawn log-uniformly per child, then repairs them to the
  * budget and minimum mass. Converged when the best score has not improved by
@@ -47,6 +48,7 @@ import {
 } from './space.js';
 
 export const GA = {
+  restarts: 3,
   initial: 48,
   mu: 12,
   lambda: 24,
@@ -66,6 +68,7 @@ export const CONVERGENCE = {
 } as const;
 
 export interface SearchConfig {
+  restarts: number;
   initial: number;
   mu: number;
   lambda: number;
@@ -94,7 +97,9 @@ export interface UnlimitedResult {
   generations: number;
   designsEvaluated: number;
   polishPasses: number;
-  /** Best total after each generation, then after each polish pass. */
+  /** Best total reached by each independent restart before merging. */
+  restartBests: number[];
+  /** Best total so far after each generation, then after each polish pass. */
   trace: number[];
 }
 
@@ -186,47 +191,72 @@ export async function optimizeUnlimited(opts: OptimizeOptions): Promise<Unlimite
     return designs.map((design, i) => ({ design, total_s: totals[i] as number }));
   };
 
-  const init: Design[] = [];
-  for (let guard = 0; init.length < cfg.initial && guard < cfg.initial * 100; guard++) {
-    const d = repair(randomDesign(rng, rs), rng, rs, fixed);
-    if (!d) continue;
-    const k = keyOf(d);
-    if (seen.has(k)) continue;
-    seen.add(k);
-    init.push(d);
-  }
-  let pop = sortScored(await evalNew(init)).slice(0, cfg.mu);
   const trace: number[] = [];
-  let best = (pop[0] as Scored).total_s;
-  let stall = 0;
-  let gen = 1;
-  for (; gen <= cfg.maxGenerations; gen++) {
-    const kids: Design[] = [];
-    let guard = 0;
-    while (kids.length < cfg.lambda && guard++ < cfg.lambda * 50) {
-      const child = breed(pop, rng, rs, fixed, cfg);
-      if (!child) continue;
-      const k = keyOf(child);
-      if (seen.has(k)) continue;
-      seen.add(k);
-      kids.push(child);
+  let bestSoFar = Infinity;
+  const note = (t: number): void => {
+    bestSoFar = Math.min(bestSoFar, t);
+    trace.push(bestSoFar);
+  };
+  let generations = 0;
+
+  // Evolves a population until it stalls; returns the final population.
+  const evolve = async (start: Scored[], r: Rng, label: string): Promise<Scored[]> => {
+    let pop = sortScored(start).slice(0, cfg.mu);
+    let best = (pop[0] as Scored).total_s;
+    let stall = 0;
+    for (let gen = 1; gen <= cfg.maxGenerations; gen++) {
+      const kids: Design[] = [];
+      let guard = 0;
+      while (kids.length < cfg.lambda && guard++ < cfg.lambda * 50) {
+        const child = breed(pop, r, rs, fixed, cfg);
+        if (!child) continue;
+        const k = keyOf(child);
+        if (seen.has(k)) continue;
+        seen.add(k);
+        kids.push(child);
+      }
+      pop = sortScored([...pop, ...(await evalNew(kids))]).slice(0, cfg.mu);
+      const now = (pop[0] as Scored).total_s;
+      note(now);
+      generations++;
+      if (now < best * (1 - cfg.minGain)) stall = 0;
+      else stall++;
+      best = Math.min(best, now);
+      if (gen % 10 === 0) log(`${label} gen ${gen}: best ${now.toFixed(3)} s, stall ${stall}`);
+      if (gen >= cfg.minGenerations && stall >= cfg.stallGenerations) break;
     }
-    pop = sortScored([...pop, ...(await evalNew(kids))]).slice(0, cfg.mu);
-    const now = (pop[0] as Scored).total_s;
-    trace.push(now);
-    if (now < best * (1 - cfg.minGain)) stall = 0;
-    else stall++;
-    best = Math.min(best, now);
-    if (gen % 10 === 0) log(`gen ${gen}: best ${now.toFixed(3)} s, stall ${stall}`);
-    if (gen >= cfg.minGenerations && stall >= cfg.stallGenerations) break;
+    return pop;
+  };
+
+  // Independent restarts, each from its own random population.
+  const finals: Scored[][] = [];
+  const restartBests: number[] = [];
+  for (let k = 0; k < cfg.restarts; k++) {
+    const r = rng.fork();
+    const init: Design[] = [];
+    for (let guard = 0; init.length < cfg.initial && guard < cfg.initial * 100; guard++) {
+      const d = repair(randomDesign(r, rs), r, rs, fixed);
+      if (!d) continue;
+      const key = keyOf(d);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      init.push(d);
+    }
+    const pop = await evolve(await evalNew(init), r, `restart ${k + 1}`);
+    finals.push(pop);
+    restartBests.push((pop[0] as Scored).total_s);
+    log(`restart ${k + 1}: ${(pop[0] as Scored).total_s.toFixed(3)} s`);
   }
-  const generations = Math.min(gen, cfg.maxGenerations);
+  // Merge: the restarts' populations breed together until they stall again.
+  let pop = finals.flat();
+  if (cfg.restarts > 1) pop = await evolve(pop, rng.fork(), 'merged');
+  pop = sortScored(pop);
 
   // Polish: steepest-descent coordinate search over every parameter.
   const polished = await polish(pop[0] as Scored, rs, fixed, seen, evalNew, cfg.polishSteps);
   const cur = polished.best;
   const passes = polished.passes;
-  trace.push(...polished.trace);
+  for (const t of polished.trace) note(t);
   log(
     `converged after ${generations} generations and ${passes} polish passes: ${cur.total_s.toFixed(3)} s`,
   );
@@ -239,6 +269,7 @@ export async function optimizeUnlimited(opts: OptimizeOptions): Promise<Unlimite
     generations,
     designsEvaluated: evaluated,
     polishPasses: passes,
+    restartBests,
     trace,
   };
 }

@@ -83,7 +83,17 @@ async function main(): Promise<void> {
     });
     try {
       const fixed = parseFixed(arg('fix'));
-      const r = await optimizeUnlimited({ evaluator: ev, ruleset, tracks, seed, log, fixed });
+      const restarts = arg('restarts');
+      const config = restarts ? { restarts: Number(restarts) } : {};
+      const r = await optimizeUnlimited({
+        evaluator: ev,
+        ruleset,
+        tracks,
+        seed,
+        log,
+        fixed,
+        config,
+      });
       const out = { objective, seed, fixed, ...r, runs: ev.runs, hits: ev.hits };
       const path = arg('out');
       if (path) writeFileSync(path, JSON.stringify(out, null, 2) + '\n');

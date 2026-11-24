@@ -78,6 +78,7 @@ describe('limited optimizer', () => {
 describe('unlimited optimizer', () => {
   it('is deterministic for a seed and returns a valid design no worse than its start', async () => {
     const config = {
+      restarts: 2,
       initial: 8,
       mu: 4,
       lambda: 6,
