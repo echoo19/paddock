@@ -444,30 +444,38 @@ its next gate (cuts inside beyond the gate's end or runs wider than the run-off)
 timing progress until it comes back and crosses that gate forwards; there is no other
 credit and no time penalty.
 
-**Track limits.** A crossing whose point is more than `width/2 + 2` m from the gate's center
-(more than 2 m beyond either track edge, `TRACK_LIMITS_TOLERANCE_M`) breaks track limits and
-flags the lap in progress. A flagged lap still completes, counts toward laps completed, and
-gets its `lap` event, but it cannot be the best lap (telemetry `best_lap_s`, `fastest_lap`
-events) and the trace and corners never come from it.
+**Track limits** are the real-racing criterion: a car is beyond them when all four wheels are
+beyond the track edge, measured as its center being more than half the car's own track width
+(`chassis.track_width_m / 2`) beyond the edge, that is more than
+`width/2 + track_width_m/2` from the centerline. It is judged at every gate crossing (at the
+crossing point) and after every step (the CG's distance from its centerline projection), so
+a cut that leaves and rejoins between two gates is caught too. Being beyond the limits flags
+the lap in progress: it still completes, counts toward laps completed, and gets its `lap`
+event, but it cannot be the best lap (telemetry `best_lap_s`, `fastest_lap` events) and the
+trace and corners never come from it.
 
-An **excursion** starts at the first such crossing and ends at the next crossing within the
-limits. Each excursion costs `components.environment.track_limits_penalty_s` (5 s in
-formula-a-v1), charged to the lap it started in: a `penalty` replay event at the time the
-excursion ended, with that lap and `time_s` the penalty. An excursion still open when the
-run ends (across the finish line, or at retirement) is charged then. Time trials and races
-charge penalties; `run_scripted` is not scored and charges none
-(`CarRecorder::with_track_limits_penalty_s`, default 0). Each excursion gives one
-`track_limits` incident at the gate where it started.
+An **excursion** starts the first time the car is beyond the limits and ends at the next
+gate the car passes within them (center no more than half its track width beyond the edge).
+Each excursion costs `components.environment.track_limits_penalty_s` (5 s in formula-a-v1),
+charged to the lap it started in: a `penalty` replay event at the time the excursion ended,
+with that lap and `time_s` the penalty. An excursion still open when the run ends (across the
+finish line, or at retirement) is charged then. Each excursion gives one `track_limits`
+incident where it started. Gates still reach 2 m past the inside edge and 10 m into the
+outside run-off for crossing: between "all four wheels off" and a gate's end a car is
+credited but penalized; beyond a gate's end it has gone around the gate and earns no
+progress until it comes back. Time trials and races apply the rule
+(`CarRecorder::with_track_limits`); `run_scripted` is not scored and applies none (no flagged
+laps, no penalties).
 
 `tests/run_off.rs` drives four stretches where lines across the run-off are shorter than any
 on the pavement (the review's chicane, an S, a bulge and a kink) with the reference car and
-the most powerful, the least draggy and an AWD car, from three entry speeds, on a pavement
-line, a line using the 2 m tolerance, and five cutting lines (elastic bands allowed 2.5 m past
-the edge or out to the gates' ends, the pavement line pulled half and three quarters of the
-way to the straight, and the straight flat out). Every cutting line either goes around a gate
-(and earns nothing for the stretch) or, with its penalty, takes at least as long as the best
-line within limits: the largest gain before the penalty is 2.17 s, the smallest margin after
-it 2.83 s.
+the most powerful, the least draggy and an AWD car, from three entry speeds. Lines within
+limits: the pavement line (all four wheels on), one with the center on the edge (two wheels on
+the grass), and one using the whole allowance. Cutting lines: elastic bands allowed 0.5 m past
+the allowance or out to the gates' ends, the pavement line pulled half and three quarters of
+the way to the straight, and the straight flat out. Every cutting line either goes around a
+gate (and earns nothing for the stretch) or, with its penalty, takes at least as long as the
+best line within limits; the smallest margin is 2.18 s.
 
 **Laps and sectors.** Crossing a sector gate ends a sector, and crossing gate 0 ends sector 3
 and the lap: each emits a `sector` event (lap in progress, sector, sector time) and gate 0 a
@@ -671,7 +679,7 @@ How each telemetry number is measured:
     detail gives the most wheels off at once. A missed gate adds an `off_track` incident (once
     per gate per lap) when the car's projection gets more than 0.5 m beyond its next gate without
     crossing it; the detail names the gate and says timing waits for the car to come back.
-  - `track_limits`: one per excursion (section 10), at the gate where it started.
+  - `track_limits`: one per excursion (section 10), where it started.
   - `spin`: one per spin event (section 10).
   - `stall`: speed below 1 m/s for 3 s; one per stall, timed at its start.
   Incidents are sorted by time.

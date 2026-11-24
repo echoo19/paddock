@@ -207,8 +207,8 @@ fn drive(spec: &CarSpec, m: &TrackModel, path: &Path, v0: f64, x_end: f64) -> Dr
     let p = &path.points;
     let heading = (p[1][1] - p[0][1]).atan2(p[1][0] - p[0][0]);
     let mut car = CarState::new(spec, p[0][0], p[0][1], heading, v0);
-    let mut recorder =
-        CarRecorder::on_start_line(0).with_track_limits_penalty_s(spec.track_limits_penalty_s);
+    let mut recorder = CarRecorder::on_start_line(0)
+        .with_track_limits(spec.track_width_m / 2.0, spec.track_limits_penalty_s);
     let mut out = Drive {
         time_s: 0.0,
         penalty_s: 0.0,
@@ -306,9 +306,10 @@ fn a_cut_never_beats_staying_within_limits() {
     );
 }
 
-/// Drives every geometry and car on lines within track limits (the pavement line and a line
-/// using the 2 m tolerance) and on cutting lines (elastic bands allowed 2.5 m beyond the edge
-/// and up to the ends of the timing gates, the pavement line pulled half and three quarters of the way to the straight, and
+/// Drives every geometry and car on lines within track limits (the pavement line, one with the
+/// center on the edge, two wheels on the grass, and one using the whole allowance, center up
+/// to half the car's track width beyond the edge) and on cutting lines (elastic bands allowed
+/// 0.5 m past the allowance and up to the ends of the timing gates, the pavement line pulled half and three quarters of the way to the straight, and
 /// the straight itself, flat out). Returns the cases where a line that incurred a penalty,
 /// with the penalty added, beat the best line that incurred none.
 fn compare(rules: &Ruleset, print: bool) -> Vec<String> {
@@ -391,7 +392,7 @@ fn compare(rules: &Ruleset, print: bool) -> Vec<String> {
     ];
     if print {
         println!(
-            "\n{:<15} {:<30} {:>5} {:<12} {:>8} {:>7} {:>8} {:>8} {:>8} {:>6}",
+            "\n{:<15} {:<30} {:>5} {:<13} {:>8} {:>7} {:>8} {:>8} {:>8} {:>6}",
             "geometry", "car", "v0", "line", "time", "penalty", "total", "legal", "margin", "max d"
         );
     }
@@ -438,8 +439,15 @@ fn compare(rules: &Ruleset, print: bool) -> Vec<String> {
                     "pavement",
                     band_path(&m, half - spec.track_width_m / 2.0 - 0.4, &grip),
                 ),
-                ("tolerance", band_path(&m, half + 2.0 - 0.3, &grip)),
-                ("band +2.5 m", band_path(&m, half + 2.5, &grip)),
+                ("two off", band_path(&m, half, &grip)),
+                (
+                    "allowance",
+                    band_path(&m, half + spec.track_width_m / 2.0 - 0.3, &grip),
+                ),
+                (
+                    "just beyond",
+                    band_path(&m, half + spec.track_width_m / 2.0 + 0.5, &grip),
+                ),
                 ("band gates", band_path_within(&m, &to_gate_ends, &grip)),
                 ("pulled 0.5", toward_straight(0.5)),
                 ("pulled 0.75", toward_straight(0.75)),
@@ -481,7 +489,7 @@ fn compare(rules: &Ruleset, print: bool) -> Vec<String> {
                             ""
                         };
                         println!(
-                            "{name:<15} {car_name:<30} {v0:>5.1} {line:<12} {:>8.3} {:>7.1} {total:>8.3} {legal:>8.3} {:>+8.3} {:>6.2}{note}",
+                            "{name:<15} {car_name:<30} {v0:>5.1} {line:<13} {:>8.3} {:>7.1} {total:>8.3} {legal:>8.3} {:>+8.3} {:>6.2}{note}",
                             d.time_s,
                             d.penalty_s,
                             total - legal,

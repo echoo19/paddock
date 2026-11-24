@@ -215,6 +215,59 @@ fn an_excursion_still_open_at_the_line_is_charged_at_the_finish() {
     assert!(t.trace.is_none());
 }
 
+/// Track limits are all four wheels off (center more than half the car's track width beyond
+/// the edge), judged after every step, so a cut that leaves and rejoins between two gates is
+/// still an excursion; it ends at the next gate passed within the limit.
+#[test]
+fn track_limits_are_four_wheels_off_judged_between_gates_too() {
+    let m = model(&ring(160.0, 32, 12.0));
+    let half_track = 0.875;
+    let limit = 6.0 + half_track;
+    // Along the ring 1 m at a time from just after gate 1 to just before gate 2, stepping out
+    // to `offset` (positive outward) for the middle 2 m.
+    let path = |offset: f64| {
+        let (g1, g2) = (m.gates()[1].s_m, m.gates()[2].s_m);
+        let mut pts = vec![];
+        let mut s = 0.5;
+        while s < g2 + 3.0 {
+            let mid = (g1 + g2) / 2.0;
+            let off = if (s - mid).abs() <= 1.0 { offset } else { 0.0 };
+            let c = m.point_at(s);
+            // Positive offset is to the right of travel, the outside of this left-hand ring.
+            pts.push((c.x - c.heading.sin() * -off, c.y + c.heading.cos() * -off));
+            s += 0.5;
+        }
+        pts
+    };
+    let run = |offset: f64| {
+        let spec = CarSpec::new(&design(|_| {}), &rules()).unwrap();
+        let start = m.start();
+        let mut car = CarState::new(&spec, start.x, start.y, start.heading, 0.0);
+        let mut recorder = CarRecorder::on_start_line(0).with_track_limits(half_track, 5.0);
+        let mut events = Vec::new();
+        for (k, &(x, y)) in path(offset).iter().enumerate() {
+            car.x = x;
+            car.y = y;
+            recorder.after_step(
+                &m,
+                &car,
+                &StepOutput::default(),
+                k as f64 * STEP,
+                (k + 1) as f64 * STEP,
+                &mut events,
+            );
+        }
+        (
+            recorder.take_breaches().len(),
+            of(&events, ReplayEventType::Penalty).len(),
+        )
+    };
+    // Two wheels on the grass: no breach. All four wheels off for 2 m between two gates: one
+    // excursion, charged at the next gate, which the car passes on the road.
+    assert_eq!(run(limit - 0.05), (0, 0));
+    assert_eq!(run(limit + 0.05), (1, 1));
+}
+
 // ---------------------------------------------------------------------------------------------
 // Finding 3: the ruleset cannot ask for unbounded preparation work.
 // ---------------------------------------------------------------------------------------------
