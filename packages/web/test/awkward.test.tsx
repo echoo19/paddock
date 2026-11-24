@@ -6,19 +6,10 @@
  */
 import { act, cleanup, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
-import type {
-  BuildHistoryItem,
-  Design,
-  Entry,
-  EntrySummary,
-  RaceResult,
-  Replay,
-  SessionDetail,
-  Standings,
-} from '@paddock/shared';
+import type { BuildHistoryItem, Design, Entry, RaceResult, Replay } from '@paddock/shared';
 import { DataProvider } from '../src/data/hooks';
 import { FixtureDataSource } from '../src/data/fixture-source';
-import type { DataSource } from '../src/data/types';
+import type { DataSource, EntrySummary, SessionDetail, Standings } from '../src/data/types';
 import { buildReplayIndex } from '../src/race/replay-index';
 import { cameraAt } from '../src/race/camera';
 import { ParticleBuffer, particlesAt } from '../src/race/effects';
@@ -87,7 +78,6 @@ function summaryOf(e: Entry, over: Partial<EntrySummary> = {}): EntrySummary {
     submitted_at: e.submitted_at,
     archived: false,
     verification: 'self_declared',
-    benchmark_run: false,
     trusted_baseline: false,
     stats: {
       best_laps: [],
@@ -289,7 +279,6 @@ describe('screens with awkward data', () => {
             stats: summaryOf(e).stats,
             archived: false,
             verification: 'self_declared',
-            benchmark_run: false,
             trusted_baseline: false,
           }),
       }),
@@ -320,7 +309,6 @@ describe('screens with awkward data', () => {
             stats: summaryOf(e).stats,
             archived: false,
             verification: 'operator_locked',
-            benchmark_run: true,
             trusted_baseline: false,
           }),
       }),
@@ -467,7 +455,6 @@ describe('screens with awkward data', () => {
         status: 'expired',
         closed_reason: 'ruleset changed',
         verification: 'self_declared',
-        benchmark_run: false,
         sim_version: '0.1.0',
         ruleset: 'formula-a-v1',
         ruleset_hash: 'a'.repeat(64),

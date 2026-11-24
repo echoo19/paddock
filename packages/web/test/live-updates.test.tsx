@@ -7,7 +7,8 @@
  */
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import type { ConnectInfo, EntrySummary } from '@paddock/shared';
+import type { ConnectInfo } from '@paddock/shared';
+import type { EntrySummary } from '../src/data/types';
 import { DataProvider } from '../src/data/hooks';
 import { FIXTURE_RULESET_HASH, FixtureDataSource } from '../src/data/fixture-source';
 import type { DataSource, LiveEvent } from '../src/data/types';

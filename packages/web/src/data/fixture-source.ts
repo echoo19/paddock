@@ -19,9 +19,7 @@ import {
   parse,
   type BuildHistoryItem,
   type Entry,
-  type EntryDetail,
   type EntryStats,
-  type EntrySummary,
   type GauntletJob,
   type HealthResponse,
   type ConnectInfo,
@@ -31,16 +29,20 @@ import {
   type RaceSummary,
   type Replay,
   type Ruleset,
-  type SessionDetail,
-  type SessionSummary,
-  type StandingRow,
-  type Standings,
   type Telemetry,
   type TestRunDetail,
   type TestRunSummary,
   type TrackGeometry,
   type TrackSummary,
 } from '@paddock/shared';
+import type {
+  EntryDetail,
+  EntrySummary,
+  SessionDetail,
+  SessionSummary,
+  StandingRow,
+  Standings,
+} from './types';
 import entriesJson from '../../fixtures/entries.json';
 import raceResultJson from '../../fixtures/race-8.result.json';
 import trackJson from '../../fixtures/track.geometry.json';
@@ -218,7 +220,6 @@ export class FixtureDataSource implements DataSource {
       submitted_at: entry.submitted_at,
       archived,
       verification: 'self_declared',
-      benchmark_run: false,
       trusted_baseline: entry.kind === 'baseline',
       stats,
     };
@@ -376,7 +377,6 @@ export class FixtureDataSource implements DataSource {
       archived: e.archived,
       stats: this.statsFor(e.entry, standings),
       verification: 'self_declared',
-      benchmark_run: false,
       trusted_baseline: e.entry.kind === 'baseline',
     };
   }
@@ -648,7 +648,6 @@ export class FixtureDataSource implements DataSource {
       agent: entry.agent,
       status: 'submitted',
       verification: 'self_declared',
-      benchmark_run: false,
       sim_version: entry.sim_version,
       ruleset: entry.ruleset,
       ruleset_hash: FIXTURE_RULESET_HASH,
@@ -835,7 +834,6 @@ class LiveSession {
       agent: this.source.agent,
       status: submitted ? 'submitted' : 'active',
       verification: 'self_declared',
-      benchmark_run: false,
       sim_version: this.source.sim_version,
       ruleset: this.source.ruleset,
       ruleset_hash: FIXTURE_RULESET_HASH,
