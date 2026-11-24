@@ -88,6 +88,8 @@ pub struct CarRecorder {
     last_xy: Option<(f64, f64)>,
     /// Index of the one gate the car must cross next.
     next_gate: usize,
+    /// See [`CarRecorder::uncredited_m`].
+    uncredited_m: f64,
     sector_start_t: f64,
     lap_start_t: f64,
     best_lap_s: Option<f64>,
@@ -108,6 +110,7 @@ impl CarRecorder {
             s_m: 0.0,
             last_xy: None,
             next_gate: 1,
+            uncredited_m: 0.0,
             sector_start_t: 0.0,
             lap_start_t: 0.0,
             best_lap_s: None,
@@ -122,6 +125,14 @@ impl CarRecorder {
     /// Timing progress, meters (laps times length plus distance into the lap).
     pub fn progress_m(&self) -> f64 {
         self.progress_m
+    }
+
+    /// How far the car's centerline projection was ahead of its timing progress after the
+    /// last step because it went around its next gate (gate side `Past`), m; 0 otherwise. This
+    /// is track the car skipped: it earns nothing until the car comes back and crosses that
+    /// gate.
+    pub fn uncredited_m(&self) -> f64 {
+        self.uncredited_m
     }
 
     pub fn laps_completed(&self) -> u32 {
@@ -279,6 +290,18 @@ impl CarRecorder {
         };
         let candidate = f64::from(self.laps_completed) * length + s_last + beyond;
         self.progress_m = self.progress_m.max(candidate);
+        // Skipped track: the projection is beyond the next gate, which was not crossed.
+        let mut past_gate = (proj.s_m - s_next).rem_euclid(length);
+        if past_gate > length / 2.0 {
+            past_gate -= length;
+        }
+        self.uncredited_m = if past_gate > 0.5 {
+            let within = self.progress_m - (self.progress_m / length).floor() * length;
+            let gap = (proj.s_m - within).rem_euclid(length);
+            if gap > length / 2.0 { 0.0 } else { gap }
+        } else {
+            0.0
+        };
 
         // Off track: the CG is outside the track edges.
         let off = proj.distance_m > track.width_m() / 2.0;
