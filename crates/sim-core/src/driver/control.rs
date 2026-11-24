@@ -1,0 +1,451 @@
+//! The per-step controller: follows the racing line and the speed profile, keeps every wheel
+//! inside its friction circle (threshold braking and traction control), damps yaw, and
+//! recovers when the car is off line, off track, spun, stopped, or has gone around a timing
+//! gate.
+//!
+//! Everything heavy is precomputed in [`super::Plan`]; a step is a few table lookups, a handful
+//! of transcendental functions, and arithmetic.
+
+use super::line::Line;
+use super::model::CarModel;
+use super::{DriverInput, Plan};
+use crate::math::{atan2, clamp, cos, hypot, sin, wrap_angle};
+use crate::replay::GateSide;
+use crate::vehicle::Controls;
+
+/// Path tracking: the preview time and the shortest preview distance of the lateral loop.
+const PREVIEW_S: f64 = 0.55;
+const PREVIEW_MIN_M: f64 = 7.0;
+/// Damping ratio of the lateral loop.
+const ZETA: f64 = 0.9;
+/// The reference curvature is averaged over this much time ahead of the car, s.
+const CURVATURE_LEAD_S: f64 = 0.12;
+/// Yaw-rate feedback gain (dimensionless, scaled by wheelbase over speed).
+const YAW_GAIN: f64 = 4.0;
+/// The speed loop looks this far ahead on the profile, s, and never less than this many m.
+const SPEED_LEAD_S: f64 = 0.25;
+const SPEED_LEAD_MIN_M: f64 = 2.0;
+/// Fraction of each wheel's remaining friction the drive and brake may use.
+const LONG_USE: f64 = 0.97;
+/// Lower bound on the brake input allowed when the lateral load leaves no room, so an
+/// over-fast car can still slow down.
+const MIN_BRAKE_ROOM: f64 = 0.15;
+
+/// Recovery: enter when the heading is this far off the line, rad.
+const RECOVER_HEADING_RAD: f64 = 1.0;
+/// Leave recovery when the heading is within this of the line, rad.
+const REJOIN_HEADING_RAD: f64 = 0.3;
+/// Recovery aims this far ahead along the line, m.
+const REJOIN_AHEAD_M: f64 = 18.0;
+/// After going around a gate, back up along the track this far behind it before turning, m.
+const BACKTRACK_M: f64 = 22.0;
+/// Recovery speeds, m/s.
+const RECOVER_FAST_MS: f64 = 11.0;
+const RECOVER_SLOW_MS: f64 = 4.0;
+/// Throttle limit during recovery, and the share of grip it may use.
+const RECOVER_THROTTLE: f64 = 0.5;
+const RECOVER_LONG_USE: f64 = 0.7;
+/// A car slower than this for [`STUCK_S`] after the start counts as stuck, m/s.
+const STUCK_MS: f64 = 1.0;
+const STUCK_S: f64 = 2.0;
+
+fn get(v: &[f64], i: usize) -> f64 {
+    v.get(i).copied().unwrap_or(0.0)
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Mode {
+    /// Following the line at the profile speed.
+    Race,
+    /// Getting back to the line (and to the next gate) at low speed.
+    Recover,
+    /// Went around the next gate: driving back to before it.
+    Backtrack,
+}
+
+/// Controller state carried between steps.
+#[derive(Debug, Clone)]
+pub(crate) struct State {
+    pub mode: Mode,
+    /// Time the car has been slower than [`STUCK_MS`], s.
+    slow_s: f64,
+    /// Feedback trims on top of the model-based traction and brake limits (0..1).
+    tc_trim: f64,
+    abs_trim: f64,
+    /// Internals of the last step, for diagnostics: wanted acceleration, lateral
+    /// acceleration, largest brake input allowed, largest drive force allowed.
+    pub debug: [f64; 4],
+}
+
+impl Default for State {
+    fn default() -> Self {
+        State {
+            mode: Mode::Race,
+            slow_s: 0.0,
+            tc_trim: 1.0,
+            abs_trim: 1.0,
+            debug: [0.0; 4],
+        }
+    }
+}
+
+/// Values of the line interpolated at a distance along the centerline.
+struct LinePoint {
+    offset: f64,
+    heading: f64,
+    x: f64,
+    y: f64,
+}
+
+fn line_at(line: &Line, s: f64) -> LinePoint {
+    let n = line.len().max(1);
+    let f = (s / line.ds_c).max(0.0);
+    let i = (f.floor() as usize) % n;
+    let j = (i + 1) % n;
+    let u = f - f.floor();
+    let h0 = get(&line.heading, i);
+    LinePoint {
+        offset: get(&line.offset, i) + (get(&line.offset, j) - get(&line.offset, i)) * u,
+        heading: wrap_angle(h0 + wrap_angle(get(&line.heading, j) - h0) * u),
+        x: get(&line.x, i) + (get(&line.x, j) - get(&line.x, i)) * u,
+        y: get(&line.y, i) + (get(&line.y, j) - get(&line.y, i)) * u,
+    }
+}
+
+/// A per-sample array at a centerline distance, linearly interpolated.
+fn sample_at(values: &[f64], ds: f64, s: f64) -> f64 {
+    let n = values.len().max(1);
+    let f = (s / ds).max(0.0);
+    let i = (f.floor() as usize) % n;
+    let j = (i + 1) % n;
+    let u = f - f.floor();
+    get(values, i) + (get(values, j) - get(values, i)) * u
+}
+
+/// Friction capacities of the four wheels as of the last step, or static estimates before
+/// the first.
+fn capacities(input: &DriverInput<'_>, model: &CarModel) -> [f64; 4] {
+    let caps = input.last.wheels.map(|w| w.capacity_n);
+    if caps.iter().any(|c| *c > 0.0) {
+        return caps;
+    }
+    let front = model.m * model.g * model.wd / 2.0;
+    let rear = model.m * model.g * (1.0 - model.wd) / 2.0;
+    [front, front, rear, rear].map(|z| model.capacity(z, 1.0))
+}
+
+/// Longitudinal room per wheel (N) given the lateral force each axle must carry, shared in
+/// proportion to capacity: `sqrt(C^2 - Y^2)` times `use_frac`.
+fn long_room(caps: [f64; 4], y_front: f64, y_rear: f64, use_frac: f64) -> [f64; 4] {
+    let [fl, fr, rl, rr] = caps;
+    let share = |c: f64, total: f64, y: f64| {
+        let yi = if total > 0.0 { y * c / total } else { 0.0 };
+        use_frac * (c * c - yi * yi).max(0.0).sqrt()
+    };
+    [
+        share(fl, fl + fr, y_front),
+        share(fr, fl + fr, y_front),
+        share(rl, rl + rr, y_rear),
+        share(rr, rl + rr, y_rear),
+    ]
+}
+
+/// Steering for a path of curvature `kappa` at speed `v`: kinematic angle plus the front slip
+/// minus the rear slip the lateral force needs at the current loads.
+fn steer_for(model: &CarModel, caps: [f64; 4], v: f64, kappa: f64) -> f64 {
+    let a_lat = v * v * kappa;
+    let y_front = (model.m * a_lat * model.b / model.wb).abs();
+    let y_rear = (model.m * a_lat * model.a / model.wb).abs();
+    let [fl, fr, rl, rr] = caps;
+    let u_f = if fl + fr > 0.0 { y_front / (fl + fr) } else { 1.0 };
+    let u_r = if rl + rr > 0.0 { y_rear / (rl + rr) } else { 1.0 };
+    let slip = model.slip_for(u_f) - model.slip_for(u_r);
+    model.wb * kappa + slip * kappa.signum()
+}
+
+/// Throttle and brake for a wanted acceleration `accel` (m/s^2) along the path, within each
+/// wheel's remaining grip. Drive leaves room for the lateral acceleration `a_lat_drive`
+/// (what the steering asks for); braking leaves room only for `a_lat_brake` (what the line
+/// asks for), so a car that is over speed still slows down and runs a little wide rather than
+/// keeping its speed.
+#[allow(clippy::too_many_arguments)]
+fn pedals(
+    input: &DriverInput<'_>,
+    model: &CarModel,
+    caps: [f64; 4],
+    accel: f64,
+    (a_lat_drive, a_lat_brake): (f64, f64),
+    delta: f64,
+    use_frac: f64,
+    state: &mut State,
+) -> (f64, f64) {
+    let spec = input.spec;
+    let v = input.car.speed_ms();
+    let axle = |a_lat: f64| {
+        (
+            (model.m * a_lat * model.b / model.wb).abs(),
+            (model.m * a_lat * model.a / model.wb).abs(),
+        )
+    };
+    let (y_front, _) = axle(a_lat_drive);
+    let cos_d = cos(delta).max(0.3);
+    let scrub = y_front * (sin(delta) / cos_d).abs();
+    let need = model.m * accel + model.drag(v) + scrub;
+
+    // Feedback trims: back off when a wheel spun or locked last step, or a driven axle is
+    // past its peak slip angle (it is sliding sideways and drive makes it worse); recover
+    // slowly.
+    let last = input.last;
+    let axle_slip = |k: usize| {
+        let w = &last.wheels;
+        let a = w.get(k).map_or(0.0, |w| w.slip_angle_rad.abs());
+        let b = w.get(k + 1).map_or(0.0, |w| w.slip_angle_rad.abs());
+        0.5 * (a + b)
+    };
+    let sliding = (model.drive_front > 0.0 && axle_slip(0) > model.alpha_peak)
+        || (model.drive_front < 1.0 && axle_slip(2) > model.alpha_peak);
+    if last.wheelspin || sliding {
+        state.tc_trim = (state.tc_trim * 0.9).max(0.2);
+    } else {
+        state.tc_trim = (state.tc_trim + 0.01).min(1.0);
+    }
+    if last.lockup {
+        state.abs_trim = (state.abs_trim * 0.9).max(0.3);
+    } else {
+        state.abs_trim = (state.abs_trim + 0.01).min(1.0);
+    }
+
+    if need >= 0.0 {
+        let (y_front, y_rear) = axle(a_lat_drive);
+        let room = long_room(caps, y_front, y_rear, use_frac);
+        let sf = model.drive_front;
+        let [rfl, rfr, rrl, rrr] = room;
+        let mut f_max = f64::INFINITY;
+        if sf > 0.0 {
+            f_max = f_max.min(rfl.min(rfr) / (sf / 2.0));
+        }
+        if sf < 1.0 {
+            f_max = f_max.min(rrl.min(rrr) / ((1.0 - sf) / 2.0));
+        }
+        let c1 = sf / cos_d + (1.0 - sf);
+        let gear = input.car.gear;
+        let road = input.car.body_velocity().0.abs();
+        let full = spec.full_throttle_force_n(gear, road);
+        let wanted = need / c1;
+        let force = wanted.min(f_max * state.tc_trim);
+        state.debug = [accel, a_lat_drive, 0.0, f_max];
+        let throttle = if full > 1.0 { force / full } else { 1.0 };
+        (clamp(throttle, 0.0, 1.0), 0.0)
+    } else {
+        // Braking: the contact force is minus the brake force minus the scrub.
+        let wanted = -need;
+        let (y_front, y_rear) = axle(a_lat_brake);
+        let room = long_room(caps, y_front, y_rear, use_frac);
+        let bf = model.brake_max * model.brake_front / 2.0;
+        let br = model.brake_max * (1.0 - model.brake_front) / 2.0;
+        let mut beta_max: f64 = 1.0;
+        for (k, r) in room.iter().enumerate() {
+            let share = if k < 2 { bf } else { br };
+            let floor = MIN_BRAKE_ROOM * get(&caps, k);
+            if share > 0.0 {
+                beta_max = beta_max.min(r.max(floor) / share);
+            }
+        }
+        let beta = (wanted / model.brake_max).min(beta_max * state.abs_trim);
+        state.debug = [accel, a_lat_brake, beta_max, 0.0];
+        (0.0, clamp(beta, 0.0, 1.0))
+    }
+}
+
+/// The controls for one step.
+pub(crate) fn control(plan: &Plan, state: &mut State, input: &DriverInput<'_>) -> Controls {
+    let model = &plan.model;
+    let line = &plan.line;
+    let pos = &input.position;
+    let car = input.car;
+    let v = car.speed_ms();
+    let ds = line.ds_c;
+    let length = input.track.length_m();
+    let half_width = input.track.width_m() / 2.0;
+
+    let here = line_at(line, pos.s_m);
+    let lateral = pos.offset_m - here.offset;
+    let heading_err = wrap_angle(car.heading - here.heading);
+    let (vxb, vyb) = car.body_velocity();
+    let slip = if v > 2.0 {
+        atan2(vyb, vxb.abs().max(0.1))
+    } else {
+        0.0
+    };
+    let course_err = wrap_angle(heading_err + slip);
+
+    // Stuck detection.
+    if v < STUCK_MS && input.t_s > 1.0 {
+        state.slow_s += crate::DT;
+    } else {
+        state.slow_s = 0.0;
+    }
+
+    // Mode changes.
+    let gate = &pos.next_gate;
+    let mut gate_ahead = wrap_s_signed(gate.s_m - pos.s_m, length);
+    if gate.side == GateSide::Past {
+        state.mode = Mode::Backtrack;
+    }
+    match state.mode {
+        Mode::Race => {
+            let lost = heading_err.abs() > RECOVER_HEADING_RAD
+                || pos.offset_m.abs() > half_width + 1.5
+                || state.slow_s > STUCK_S;
+            if lost {
+                state.mode = Mode::Recover;
+            }
+        }
+        Mode::Recover => {
+            let back = heading_err.abs() < REJOIN_HEADING_RAD
+                && lateral.abs() < line.bound.max(1.0)
+                && pos.offset_m.abs() < half_width - 0.5;
+            if back {
+                state.mode = Mode::Race;
+            }
+        }
+        Mode::Backtrack => {
+            // Back far enough behind the gate: turn round and go through it.
+            if gate.side != GateSide::Past && gate_ahead > BACKTRACK_M * 0.6 {
+                state.mode = Mode::Recover;
+            }
+        }
+    }
+    if gate_ahead < -length / 2.0 {
+        gate_ahead += length;
+        let _ = gate_ahead;
+    }
+
+    let caps = capacities(input, model);
+    match state.mode {
+        Mode::Race => race(plan, state, input, caps, lateral, course_err, v),
+        Mode::Recover => {
+            let target = line_at(line, pos.s_m + REJOIN_AHEAD_M);
+            seek(plan, state, input, caps, (target.x, target.y), v)
+        }
+        Mode::Backtrack => {
+            let target = line_at(line, gate.s_m - BACKTRACK_M);
+            let _ = ds;
+            seek(plan, state, input, caps, (target.x, target.y), v)
+        }
+    }
+}
+
+/// `d` wrapped into `(-length/2, length/2]`.
+fn wrap_s_signed(d: f64, length: f64) -> f64 {
+    let mut w = d - length * (d / length).floor();
+    if w > length / 2.0 {
+        w -= length;
+    }
+    w
+}
+
+/// Racing: follow the line at the profile speed.
+fn race(
+    plan: &Plan,
+    state: &mut State,
+    input: &DriverInput<'_>,
+    caps: [f64; 4],
+    lateral: f64,
+    course_err: f64,
+    v: f64,
+) -> Controls {
+    let model = &plan.model;
+    let line = &plan.line;
+    let ds = line.ds_c;
+    let s = input.position.s_m;
+
+    // Lateral loop: second-order convergence onto the line over the preview distance.
+    let preview = (v * PREVIEW_S).max(PREVIEW_MIN_M);
+    let lead = (v * CURVATURE_LEAD_S).max(ds);
+    let kappa_ref = 0.5 * (sample_at(&line.curvature, ds, s) + sample_at(&line.curvature, ds, s + lead));
+    let kappa_cmd =
+        kappa_ref - lateral / (preview * preview) - 2.0 * ZETA * course_err / preview;
+    let mut delta = steer_for(model, caps, v, kappa_cmd);
+    // Yaw damping toward the yaw rate the path asks for.
+    let yaw_target = v * kappa_cmd;
+    delta += YAW_GAIN * model.wb / v.max(5.0) * (yaw_target - input.car.yaw_rate);
+    let steer = clamp(delta / model.max_steer, -1.0, 1.0);
+
+    // Speed loop: reach the profile speed a short way ahead.
+    let wear = input.car.mean_wear();
+    let grip_now = 1.0 - input.spec.tire_grip_loss_at_full_wear * wear;
+    let mut scale = grip_now.max(0.5).sqrt();
+    let wheels_off = input.position.wheels_on_track.iter().filter(|on| !**on).count();
+    if wheels_off > 0 {
+        scale *= 0.9;
+    }
+    let reach = (v * SPEED_LEAD_S).max(SPEED_LEAD_MIN_M);
+    let v_target = sample_at(&plan.speed, ds, s + reach) * scale;
+    let accel = (v_target * v_target - v * v) / (2.0 * reach);
+    let a_lat_line = v * v * sample_at(&line.curvature, ds, s);
+    let a_lat_cmd = v * v * kappa_cmd;
+    let (throttle, brake) = pedals(
+        input,
+        model,
+        caps,
+        accel,
+        (a_lat_cmd.abs().max(a_lat_line.abs()), a_lat_line),
+        steer * model.max_steer,
+        LONG_USE,
+        state,
+    );
+    Controls {
+        throttle,
+        brake,
+        steer,
+    }
+}
+
+/// Recovery: drive gently toward a world point, slowing for sharp turns.
+fn seek(
+    plan: &Plan,
+    state: &mut State,
+    input: &DriverInput<'_>,
+    caps: [f64; 4],
+    target: (f64, f64),
+    v: f64,
+) -> Controls {
+    let model = &plan.model;
+    let car = input.car;
+    let (dx, dy) = (target.0 - car.x, target.1 - car.y);
+    let distance = hypot(dx, dy).max(1.0);
+    let alpha = wrap_angle(atan2(dy, dx) - car.heading);
+    // Pure pursuit, full lock for targets behind.
+    let delta = if alpha.abs() > 1.2 {
+        model.max_steer * alpha.signum()
+    } else {
+        crate::math::atan(2.0 * model.wb * sin(alpha) / distance)
+    };
+    let steer = clamp(delta / model.max_steer, -1.0, 1.0);
+    let turn = (alpha.abs() / std::f64::consts::PI).min(1.0);
+    let v_target = RECOVER_FAST_MS + (RECOVER_SLOW_MS - RECOVER_FAST_MS) * turn.sqrt();
+    // Moving against the heading (spun): stop first.
+    let (vxb, _) = car.body_velocity();
+    let accel = if vxb < -0.5 {
+        -5.0
+    } else {
+        2.0 * (v_target - v)
+    };
+    let kappa = 2.0 * sin(alpha) / distance;
+    let (throttle, brake) = pedals(
+        input,
+        model,
+        caps,
+        accel,
+        (v * v * kappa, v * v * kappa),
+        delta,
+        RECOVER_LONG_USE,
+        state,
+    );
+    Controls {
+        throttle: throttle.min(RECOVER_THROTTLE),
+        brake,
+        steer,
+    }
+}

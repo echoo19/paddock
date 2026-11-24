@@ -13,8 +13,14 @@
 //! Everything a driver may use arrives through these arguments. There is no wall clock and no
 //! global state, so a run is a pure function of its request.
 //!
-//! **The bodies below are placeholders** written by the sim engineer so the time-trial runner
-//! can be tested end to end. They are marked `PLACEHOLDER` and are not the standard driver.
+//! The parts: [`model`] (what a car can do at the limit), [`line`] (the racing line),
+//! [`profile`] (the speed profile), [`control`] (the per-step controller), and [`generator`]
+//! (held-out tracks).
+
+mod control;
+mod line;
+mod model;
+mod profile;
 
 use crate::replay::GateSide;
 use crate::track::TrackModel;
@@ -108,63 +114,90 @@ pub struct DriverInput<'a> {
 /// The standard driver for one car on one track.
 #[derive(Debug, Clone)]
 pub struct Driver {
-    /// PLACEHOLDER state: integral of the speed error.
-    speed_integral: f64,
+    plan: Plan,
+    state: control::State,
 }
 
-/// PLACEHOLDER target speed, m/s: slow enough that any valid car holds the centerline.
-const PLACEHOLDER_SPEED_MS: f64 = 10.0;
-/// PLACEHOLDER look-ahead distance for pure pursuit, m.
-const PLACEHOLDER_LOOKAHEAD_M: f64 = 8.0;
+/// Grip the controller plans with, as a fraction of the model's limit: headroom for tracking
+/// corrections, gusts of load transfer, and the yaw dynamics the quasi-steady model leaves
+/// out. [`theoretical_lap_s`] plans with the full limit.
+const PLAN_GRIP: f64 = 0.96;
+/// Distance the racing line keeps from each track edge beyond half the car's track width, m.
+const EDGE_MARGIN_M: f64 = 0.6;
+
+/// Everything precomputed for one car on one track.
+#[derive(Debug, Clone)]
+pub(crate) struct Plan {
+    pub model: model::CarModel,
+    pub line: line::Line,
+    /// Target speed at each line sample, m/s.
+    pub speed: Vec<f64>,
+}
+
+fn racing_line(spec: &CarSpec, track: &TrackModel) -> line::Line {
+    line::Line::build(track, spec.track_width_m / 2.0 + EDGE_MARGIN_M)
+}
 
 impl Driver {
-    /// Builds the driver for `spec` on `track`. `seed` is the run's seed, for any deliberate
-    /// variation the driver wants (the same seed must give the same driving).
-    ///
-    /// PLACEHOLDER: precomputes nothing.
+    /// Builds the driver for `spec` on `track`: the racing line for this car's width and the
+    /// speed profile for its own capabilities. `seed` is accepted for interface stability;
+    /// the standard driver drives the same way for every seed.
     pub fn new(spec: &CarSpec, track: &TrackModel, seed: u32) -> Driver {
-        let _ = (spec, track, seed);
+        let _ = seed;
+        let model = model::CarModel::new(spec);
+        let line = racing_line(spec, track);
+        let limits = profile::Limits::new(&model, PLAN_GRIP);
+        let speed = profile::Profile::build(&model, &limits, &line).v;
         Driver {
-            speed_integral: 0.0,
+            plan: Plan { model, line, speed },
+            state: control::State::default(),
         }
     }
 
     /// The controls for the next step.
-    ///
-    /// PLACEHOLDER: pure pursuit of the centerline 8 m ahead at a steady 10 m/s.
     pub fn control(&mut self, input: &DriverInput<'_>) -> Controls {
-        let car = input.car;
-        let target = input
-            .track
-            .point_at(input.position.s_m + PLACEHOLDER_LOOKAHEAD_M);
-        let (dx, dy) = (target.x - car.x, target.y - car.y);
-        let bearing = crate::math::atan2(dy, dx);
-        let alpha = crate::math::wrap_angle(bearing - car.heading);
-        let distance = crate::math::hypot(dx, dy).max(1.0);
-        let wheel_angle =
-            crate::math::atan(2.0 * input.spec.wheelbase_m * crate::math::sin(alpha) / distance);
-        let steer = wheel_angle / input.spec.max_steer_rad;
+        control::control(&self.plan, &mut self.state, input)
+    }
 
-        let error = PLACEHOLDER_SPEED_MS - car.speed_ms();
-        self.speed_integral = (self.speed_integral + error * crate::DT).clamp(-5.0, 5.0);
-        let push = 0.3 * error + 0.2 * self.speed_integral;
-        Controls {
-            throttle: push.clamp(0.0, 1.0),
-            brake: (-push).clamp(0.0, 1.0),
-            steer: steer.clamp(-1.0, 1.0),
-        }
+    /// The plan at centerline sample `i` (wrapped): line offset (m, positive right), line
+    /// curvature (1/m), and target speed (m/s). For diagnostics and tests.
+    pub fn plan_at(&self, i: usize) -> (f64, f64, f64) {
+        let n = self.plan.line.len().max(1);
+        let i = i % n;
+        let at = |v: &[f64]| v.get(i).copied().unwrap_or(0.0);
+        (
+            at(&self.plan.line.offset),
+            at(&self.plan.line.curvature),
+            at(&self.plan.speed),
+        )
+    }
+
+    /// Controller internals of the last step. For diagnostics.
+    pub fn debug(&self) -> [f64; 4] {
+        self.state.debug
+    }
+
+    /// Whether the controller is racing (not recovering). For diagnostics and tests.
+    pub fn is_racing(&self) -> bool {
+        self.state.mode == control::Mode::Race
     }
 }
 
 /// Lap time of the driver's own grip-limited speed profile for `spec` on `track`, flying lap,
-/// fresh tires, s.
-///
-/// PLACEHOLDER: always an error, so nobody mistakes it for a real number.
+/// fresh tires, s: the racing line this car's driver uses, the full cornering, braking, and
+/// traction limits of the car model, and the shift policy's time without drive.
 pub fn theoretical_lap_s(spec: &CarSpec, track: &TrackModel) -> Result<f64, SimError> {
-    let _ = (spec, track);
-    Err(SimError::not_implemented(
-        "theoretical_lap (the standard driver is still a placeholder)",
-    ))
+    let model = model::CarModel::new(spec);
+    let line = racing_line(spec, track);
+    let limits = profile::Limits::new(&model, 1.0);
+    let lap = profile::Profile::build(&model, &limits, &line).lap_time_s;
+    if lap.is_finite() && lap > 0.0 {
+        Ok(lap)
+    } else {
+        Err(SimError::internal(format!(
+            "the speed profile gave a lap time of {lap} s"
+        )))
+    }
 }
 
 /// A held-out track with `kind: "generated"` and its `generator` block, from `seed`.
