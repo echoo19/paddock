@@ -43,7 +43,6 @@ import {
 import { costBreakdown, designDiff, designGroups } from '../lib/design';
 import {
   formatClock,
-  formatDate,
   formatDateTime,
   formatDelta,
   formatLapTime,
@@ -192,13 +191,18 @@ function EntryHeader({
             /
           </span>
         </nav>
-        <h1 className="entry-head__title">
-          {entry.design.cosmetic?.number !== undefined ? (
-            <span className="entry-head__number">{entry.design.cosmetic.number}</span>
-          ) : null}
-          <span className="livery livery--lg" aria-hidden="true" />
-          <span>{escapeUnsafe(entry.name)}</span>
-        </h1>
+        <div className="entry-head__identity">
+          <h1 className="entry-head__title">
+            {entry.design.cosmetic?.number !== undefined ? (
+              <span className="entry-head__number">{entry.design.cosmetic.number}</span>
+            ) : null}
+            <span className="livery livery--lg" aria-hidden="true" />
+            <span className="entry-head__name">{escapeUnsafe(entry.name)}</span>
+          </h1>
+          <span className="entry-head__body" data-testid="entry-body-style">
+            {titleCase(entry.design.cosmetic?.body_style ?? 'open_wheel')}
+          </span>
+        </div>
         <div className="ident-line">
           {entry.kind === 'baseline' && entry.baseline ? (
             <BaselineTag kind={entry.baseline} />
@@ -206,25 +210,20 @@ function EntryHeader({
           <AgentBadge agent={entry.agent} />
           <BenchmarkMark entry={{ mode: entry.mode, verification }} />
           {archived ? <ArchivedMark /> : null}
-          <span className="ident__mode">Submitted {formatDate(entry.submitted_at)}</span>
         </div>
       </div>
-      <dl className="figures figures--head">
-        <div>
+      <dl className="entry-head__figures">
+        <div className="entry-head__lap">
           <dt>Best lap{best ? `, ${best.track_id}` : ''}</dt>
           <dd className={best ? undefined : 'is-none'}>
-            {best ? formatLapTime(best.best_lap_s) : 'None yet'}
+            {best ? formatLapTime(best.best_lap_s) : 'No lap yet'}
           </dd>
         </div>
-        <div>
+        <div className="entry-head__rating">
           <dt>Race rating</dt>
           <dd className={known(stats.race_rating) ? undefined : 'is-none'}>
             {known(stats.race_rating) ? Math.round(stats.race_rating) : 'Unrated'}
           </dd>
-        </div>
-        <div>
-          <dt>Body</dt>
-          <dd>{titleCase(entry.design.cosmetic?.body_style ?? 'open_wheel')}</dd>
         </div>
       </dl>
       <div className="entry-head__actions">

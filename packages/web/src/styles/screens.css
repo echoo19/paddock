@@ -988,12 +988,13 @@ a.races__row:focus-visible {
 /* One focal figure, the lap; the rating a step down, on the same baseline. */
 .entry-head__figures {
   display: flex;
-  align-items: flex-end;
   gap: var(--sp-8);
 }
 
+/* Labels on one line, figures on one baseline: the rating sits at the foot of the lap's line. */
 .entry-head__figures > div {
   display: grid;
+  grid-template-rows: auto var(--lh-figure);
   gap: 2px;
 }
 
@@ -1016,12 +1017,13 @@ a.races__row:focus-visible {
 }
 
 .entry-head__rating dd {
-  padding-bottom: 2px;
+  align-self: end;
   font-size: var(--fs-title);
   line-height: var(--lh-title);
 }
 
 .entry-head__figures dd.is-none {
+  align-self: end;
   color: var(--ink-3);
   font-size: var(--fs-body);
   font-weight: var(--fw-regular);
