@@ -674,9 +674,8 @@ function RaceBuilder({
   const enough = fixed ? selected.length === active : selected.length >= 2;
   const canStart = enough && !!track && laps >= 1 && laps <= 50 && !starting;
 
-  useEffect(() => {
-    if (selected.length === 0) setError(null);
-  }, [selected.length]);
+  // Putting every car back clears a failed start's message.
+  if (selected.length === 0 && error) setError(null);
 
   const start = async () => {
     if (!track) return;

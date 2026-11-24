@@ -57,7 +57,7 @@ describe('a score says what it measures', () => {
     const summary = await screen.findByTestId('scoring-summary');
     expect(summary.textContent).toBe('Best lap on Example Ring, fastest of 3 laps');
     // One short line: the protocol is behind the disclosure, not in it.
-    expect(summary.textContent!.length).toBeLessThanOrEqual(80);
+    expect(summary.textContent.length).toBeLessThanOrEqual(80);
     expect(screen.getByTestId('sort-score').textContent).toBe('Best lap');
     expect(screen.queryByText(/standing-start/)).toBeNull();
     fireEvent.click(screen.getByTestId('scoring-toggle'));
@@ -93,12 +93,12 @@ describe('garage race builder', () => {
     const dock = screen.getByTestId('race-builder');
     expect(dock.textContent).toMatch(/1\s*car/);
     // Fixture data holds one race: Start stays off until every car is picked.
-    expect((screen.getByTestId('start-race') as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByTestId<HTMLButtonElement>('start-race').disabled).toBe(true);
     await act(async () => {
       fireEvent.click(screen.getByTestId('select-all'));
       await Promise.resolve();
     });
-    expect((screen.getByTestId('start-race') as HTMLButtonElement).disabled).toBe(false);
+    expect(screen.getByTestId<HTMLButtonElement>('start-race').disabled).toBe(false);
   });
 
   it('every card shows its lap on the race track, the one large figure', async () => {
