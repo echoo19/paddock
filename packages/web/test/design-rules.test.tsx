@@ -153,7 +153,7 @@ describe('every tower row has a visible identity mark', () => {
     darkCar.design = {
       ...darkCar.design,
       cosmetic: { ...darkCar.design.cosmetic, primary_color: dark },
-    } as typeof darkCar.design;
+    };
     const index = buildReplayIndex(replay);
     await act(async () => {
       render(
