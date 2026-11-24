@@ -52,6 +52,8 @@ const BACKTRACK_TURN_M: f64 = 28.0;
 /// Recovering within this distance of the next gate, aim this far beyond its middle, m.
 const GATE_AIM_M: f64 = 40.0;
 const GATE_BEYOND_M: f64 = 8.0;
+/// Recovery steers toward its target as if it were at most this far away, m.
+const PURSUIT_MAX_M: f64 = 10.0;
 /// Recovery speeds, m/s.
 const RECOVER_FAST_MS: f64 = 11.0;
 const RECOVER_SLOW_MS: f64 = 4.0;
@@ -472,7 +474,9 @@ fn seek(
     let model = &plan.model;
     let car = input.car;
     let (dx, dy) = (target.0 - car.x, target.1 - car.y);
-    let distance = hypot(dx, dy).max(1.0);
+    // Pursue a point no further than PURSUIT_MAX_M along the bearing: a distant target with
+    // a large bearing error would otherwise be reached by a huge circle off the track.
+    let distance = hypot(dx, dy).clamp(1.0, PURSUIT_MAX_M);
     let alpha = wrap_angle(atan2(dy, dx) - car.heading);
     // Pure pursuit, full lock for targets behind.
     let delta = if alpha.abs() > 1.2 {
