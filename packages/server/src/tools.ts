@@ -46,7 +46,18 @@ import {
   type SessionRow,
 } from './sessions.js';
 import type { LoadedTrack } from './tracks.js';
-import { hashU32, isRecord, newId, readJsonGz, sha256Hex, writeFileAtomic } from './util.js';
+import { transaction } from './db.js';
+import {
+  MAX_JSON_DEPTH,
+  hashU32,
+  isRecord,
+  jsonDepth,
+  newId,
+  readJsonGz,
+  sha256Hex,
+  unsafeCharacter,
+  writeFileAtomic,
+} from './util.js';
 
 export type ToolOutcome = { ok: true; result: unknown } | { ok: false; error: ToolError };
 
@@ -77,6 +88,12 @@ export async function callTool(p: Paddock, name: string, rawArgs: unknown): Prom
       return logOrphan(p, at, name, args, {
         code: 'invalid_arguments',
         message: 'Tool arguments must be a JSON object.',
+      });
+    }
+    if (jsonDepth(args, MAX_JSON_DEPTH) > MAX_JSON_DEPTH) {
+      return logOrphan(p, at, name, '(arguments nested too deeply to log)', {
+        code: 'invalid_arguments',
+        message: `Tool arguments are nested more than ${MAX_JSON_DEPTH} levels deep. A design is a few levels deep; check the argument you built.`,
       });
     }
     if (name === 'begin_session') return beginSession(p, at, args);
@@ -428,7 +445,22 @@ function optionalLabel(args: Record<string, unknown>, key: string): string | und
       `begin_session: ${key} must be a non-empty string of at most ${MAX_IDENTITY_LENGTH} characters.`,
     );
   }
+  rejectUnsafeText('begin_session', key, v, false);
   return v.trim();
+}
+
+/** Refuses control characters, DEL, C1, and bidi overrides, naming the field. */
+function rejectUnsafeText(tool: string, field: string, text: string, allowNewlines: boolean): void {
+  const bad = unsafeCharacter(text, allowNewlines);
+  if (bad) {
+    throw new ToolFailure(
+      'invalid_arguments',
+      `${tool}: ${field} contains the control or direction character ${bad}. ` +
+        (allowNewlines
+          ? 'Only printable text, newlines, and tabs are allowed.'
+          : 'Only printable text is allowed.'),
+    );
+  }
 }
 
 function beginSession(p: Paddock, at: string, args: Record<string, unknown>): ToolOutcome {
@@ -471,16 +503,18 @@ function beginSession(p: Paddock, at: string, args: Record<string, unknown>): To
     }
     publicId = newId('ses');
     const secret = newId('pds', 40);
-    let tokenId: string | null = null;
-    if (runToken !== undefined) {
-      const token = p.consumeRunToken(runToken, publicId);
-      if (!token) {
-        throw new ToolFailure(
-          'forbidden',
-          'That run_token is unknown or has already been used. Each token starts one session.',
-        );
-      }
-      tokenId = token.id;
+    const sessionId = publicId;
+    // Everything is checked before the token is touched; the token is then
+    // consumed in the same transaction that creates the session, so a failed
+    // begin_session never burns it.
+    const token = runToken === undefined ? undefined : p.findUnusedRunToken(runToken);
+    if (runToken !== undefined && !token) {
+      throw new ToolFailure(
+        'forbidden',
+        'That run_token is unknown or has already been used. Each token starts one session.',
+      );
+    }
+    if (token) {
       model = token.model ?? model;
       harness = token.harness ?? harness;
       harnessVersion = token.harness_version ?? harnessVersion;
@@ -488,32 +522,44 @@ function beginSession(p: Paddock, at: string, args: Record<string, unknown>): To
     if (!model || !harness) {
       throw new ToolFailure(
         'invalid_arguments',
-        'begin_session needs model and harness as non-empty strings.',
+        'begin_session needs model and harness as non-empty strings' +
+          (token
+            ? ' (this run token does not fix them). The token was not used; call again with them.'
+            : '.'),
       );
     }
+    const tokenId = token ? token.id : null;
     const sessionMode = mode as SessionMode;
     const budget = sessionMode === 'benchmark' ? PADDOCK_STANDARD_V1.test_budget : null;
-    p.db
-      .prepare(
-        `INSERT INTO sessions (id, secret_hash, mode, model, harness, harness_version, created_at, last_call_at, status,
+    transaction(p.db, () => {
+      if (token && !p.consumeRunToken(runToken as string, sessionId)) {
+        throw new ToolFailure(
+          'forbidden',
+          'That run_token is unknown or has already been used. Each token starts one session.',
+        );
+      }
+      p.db
+        .prepare(
+          `INSERT INTO sessions (id, secret_hash, mode, model, harness, harness_version, created_at, last_call_at, status,
            test_budget, test_runs_used, next_seq, sim_version, ruleset, protocol, run_token_id)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, 0, 2, ?, ?, ?, ?)`,
-      )
-      .run(
-        publicId,
-        sha256Hex(secret),
-        sessionMode,
-        model,
-        harness,
-        harnessVersion ?? null,
-        at,
-        at,
-        budget,
-        p.simVersion,
-        p.ruleset.id,
-        PADDOCK_STANDARD_V1.id,
-        tokenId,
-      );
+        )
+        .run(
+          publicId,
+          sha256Hex(secret),
+          sessionMode,
+          model,
+          harness,
+          harnessVersion ?? null,
+          at,
+          at,
+          budget,
+          p.simVersion,
+          p.ruleset.id,
+          PADDOCK_STANDARD_V1.id,
+          tokenId,
+        );
+    });
     result = {
       session_id: secret,
       public_session_id: publicId,
@@ -757,6 +803,7 @@ const submitEntry: Handler = (p, ctx, args): SubmitEntryResult => {
   if (session.status === 'submitted')
     throw new ToolFailure('session_closed', closedMessage(session));
   const name = requireString(args, 'name', 'submit_entry').trim();
+  rejectUnsafeText('submit_entry', 'name', name, false);
   if (name.length > 60) {
     throw new ToolFailure(
       'invalid_arguments',
@@ -770,6 +817,7 @@ const submitEntry: Handler = (p, ctx, args): SubmitEntryResult => {
       'submit_entry needs notes: your written design notes, as a non-empty string.',
     );
   }
+  rejectUnsafeText('submit_entry', 'notes', notes, true);
   if (notes.length > MAX_NOTES_LENGTH) {
     throw new ToolFailure(
       'invalid_arguments',
