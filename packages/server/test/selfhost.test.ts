@@ -1,5 +1,6 @@
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { request as httpRequest } from 'node:http';
+import WebSocket from 'ws';
 import { afterEach, describe, expect, it } from 'vitest';
 import type {
   AgentKeySummary,
@@ -267,46 +268,188 @@ describe('self-hosting', () => {
       ).status,
     ).toBe(401);
     expect((await raw(s, 'GET', '/?k=guess', from('10.0.0.2'))).status).toBe(303);
-    const blocked = await raw(s, 'GET', '/api/entries', { ...from('10.0.0.2'), ...good });
+    // Paused: another guess is refused...
+    const blocked = await raw(s, 'GET', '/api/entries', {
+      ...from('10.0.0.2'),
+      authorization: 'Bearer nope',
+    });
     expect(blocked.status).toBe(429);
     expect(blocked.headers['retry-after']).toBeDefined();
     expect(JSON.parse(blocked.body)).toMatchObject({ error: { code: 'rate_limited' } });
-    const { code } = p.createSignInCode();
-    const lockedLink = await raw(s, 'GET', `/?k=${code}`, from('10.0.0.2'));
-    expect(lockedLink.status).toBe(303);
-    expect(lockedLink.headers['set-cookie']).toBeUndefined();
+    // ...but the owner's token is not refused because of someone else's guesses.
+    expect((await raw(s, 'GET', '/api/entries', { ...from('10.0.0.2'), ...good })).status).toBe(
+      200,
+    );
     // Another address is unaffected.
     expect((await raw(s, 'GET', '/api/entries', { ...from('10.0.0.3'), ...good })).status).toBe(
       200,
     );
   });
 
-  it('during a lockout the UI still loads and a sign-in link redirects without a cookie, unused', async () => {
+  it('during a pause a valid credential still works and every guess is still refused and counted', async () => {
     const { p, s } = await serve({
       trustProxy: true,
-      authLimits: { maxFailures: 2, windowMs: 60_000, blockMs: 1500 },
+      authLimits: { maxFailures: 2, windowMs: 60_000, blockMs: 60_000 },
     });
     const from = { 'x-forwarded-for': '10.0.0.9' };
+    const goodCookie = { ...from, cookie: `paddock_operator=${p.operatorToken}` };
+    const badCookie = { ...from, cookie: 'paddock_operator=whatever' };
+    for (let i = 0; i < 2; i++) {
+      expect((await raw(s, 'GET', '/api/entries', badCookie)).status).toBe(401);
+    }
+    // Locked out, yet the signed-in operator's cookie still opens operator routes.
+    expect((await raw(s, 'GET', '/api/entries', goodCookie)).status).toBe(200);
+    const signedIn = await raw(s, 'GET', '/api/health', goodCookie);
+    expect(signedIn.status).toBe(200);
+    expect(JSON.parse(signedIn.body)).toMatchObject({ operator: true });
+    expect(
+      (await raw(s, 'POST', '/api/operator/sign-in-link', { ...from, ...json }, '{}')).status,
+    ).toBe(401);
+    expect(
+      (
+        await raw(
+          s,
+          'POST',
+          '/api/operator/sign-in-link',
+          { ...from, authorization: `Bearer ${p.operatorToken}` },
+          '{}',
+        )
+      ).status,
+    ).toBe(200);
+    // Guesses during the pause are refused with 429, whether cookie, bearer, or on health.
+    for (const headers of [
+      badCookie,
+      { ...from, authorization: 'Bearer nope' },
+      { ...from, authorization: `Bearer ${p.operatorToken.slice(0, -1)}x` },
+    ]) {
+      for (const path of ['/api/entries', '/api/health']) {
+        const r = await raw(s, 'GET', path, headers);
+        expect(r.status, `${path} ${JSON.stringify(headers)}`).toBe(429);
+        expect(Number(r.headers['retry-after'])).toBeGreaterThan(0);
+      }
+    }
+    // The UI document is not part of the pause, even with a wrong cookie.
+    expect((await raw(s, 'GET', '/', badCookie)).status).toBe(200);
+    // A wrong sign-in link counts and sets no cookie; a valid one still signs in.
+    const wrongLink = await raw(s, 'GET', '/garage?k=guess&tab=1', from);
+    expect(wrongLink.status).toBe(303);
+    expect(wrongLink.headers.location).toBe('/garage?tab=1');
+    expect(wrongLink.headers['set-cookie']).toBeUndefined();
+    expect(Number(wrongLink.headers['retry-after'])).toBeGreaterThan(0);
+    const { code } = p.createSignInCode();
+    const link = await raw(s, 'GET', `/garage?k=${code}&tab=1`, from);
+    expect(link.status).toBe(303);
+    expect(link.headers.location).toBe('/garage?tab=1');
+    expect(String(link.headers['set-cookie'])).toMatch(/^paddock_operator=/);
+    // Used up as usual.
+    expect((await raw(s, 'GET', `/?k=${code}`, from)).headers['set-cookie']).toBeUndefined();
+  });
+
+  it('keeps an address paused while guesses go on during the pause', async () => {
+    let now = 1_000_000;
+    const l = new AuthLimiter({ maxFailures: 3, windowMs: 60_000, blockMs: 10_000 }, () => now);
+    for (let i = 0; i < 3; i++) l.fail('a');
+    expect(l.retryAfter('a')).toBe(10);
+    now += 9_000;
+    for (let i = 0; i < 3; i++) l.fail('a');
+    expect(l.retryAfter('a')).toBe(10);
+    now += 9_000;
+    expect(l.retryAfter('a')).toBe(1);
+    now += 1_000;
+    expect(l.retryAfter('a')).toBe(0);
+  });
+
+  it('tells a caller without a cookie that sign-in is paused, and only for its own address', async () => {
+    const { p, s } = await serve({
+      trustProxy: true,
+      authLimits: { maxFailures: 2, windowMs: 60_000, blockMs: 60_000 },
+    });
+    const health = async (headers: Record<string, string>): Promise<HealthResponse> => {
+      const r = await raw(s, 'GET', '/api/health', headers);
+      expect(r.status).toBe(200);
+      return JSON.parse(r.body) as HealthResponse;
+    };
+    const a = { 'x-forwarded-for': '10.0.1.1' };
+    const b = { 'x-forwarded-for': '10.0.1.2' };
+    expect((await health(a)).sign_in_paused_s).toBe(0);
+    // A wrong credential on health is a guess too: it answers `operator: false`.
+    expect((await health({ ...a, authorization: 'Bearer nope' })).operator).toBe(false);
+    expect((await raw(s, 'GET', '/?k=guess', a)).status).toBe(303);
+    const paused = await health(a);
+    expect(paused.operator).toBe(false);
+    expect(paused.sign_in_paused_s).toBeGreaterThan(55);
+    expect(paused.sign_in_paused_s).toBeLessThanOrEqual(60);
+    // The same number a 429 carries, and nothing about the guesses themselves.
+    const refused = await raw(s, 'GET', '/api/entries', { ...a, authorization: 'Bearer nope' });
+    expect(
+      Math.abs(Number(refused.headers['retry-after']) - (paused.sign_in_paused_s ?? 0)),
+    ).toBeLessThanOrEqual(1);
+    expect(Object.keys(paused).sort()).toEqual(Object.keys(await health(b)).sort());
+    expect((await health(b)).sign_in_paused_s).toBe(0);
+    // The operator sees it too.
+    const op = await health({ ...a, authorization: `Bearer ${p.operatorToken}` });
+    expect(op.operator).toBe(true);
+    expect(op.sign_in_paused_s).toBeGreaterThan(0);
+  });
+
+  it('lets agent keys and the operator WebSocket through a pause, but not guesses', async () => {
+    const { p, s } = await serve({
+      publicUrl: PUBLIC,
+      trustProxy: true,
+      authLimits: { maxFailures: 2, windowMs: 60_000, blockMs: 60_000 },
+    });
+    const from = { 'x-forwarded-for': '10.0.2.1', 'x-forwarded-host': 'paddock.example.test' };
+    const { agent_key } = p.createAgentKey('pause');
     for (let i = 0; i < 2; i++) {
       expect(
-        (await raw(s, 'GET', '/api/entries', { ...from, authorization: 'Bearer nope' })).status,
+        (
+          await raw(
+            s,
+            'POST',
+            '/api/tools/begin_session',
+            { ...from, ...json, authorization: 'Bearer pak_guess' },
+            begin,
+          )
+        ).status,
       ).toBe(401);
     }
-    const good = { authorization: `Bearer ${p.operatorToken}` };
-    expect((await raw(s, 'GET', '/api/entries', { ...from, ...good })).status).toBe(429);
-    // The UI document is not part of the lockout, even with a cookie.
-    const page = await raw(s, 'GET', '/', { ...from, cookie: 'paddock_operator=whatever' });
-    expect(page.status).toBe(200);
-    const { code } = p.createSignInCode();
-    const locked = await raw(s, 'GET', `/garage?k=${code}&tab=1`, from);
-    expect(locked.status).toBe(303);
-    expect(locked.headers.location).toBe('/garage?tab=1');
-    expect(locked.headers['set-cookie']).toBeUndefined();
-    expect(locked.headers['retry-after']).toBeDefined();
-    await new Promise((r) => setTimeout(r, 1600));
-    // The code was not used up: after the block it signs in.
-    const after = await raw(s, 'GET', `/?k=${code}`, from);
-    expect(String(after.headers['set-cookie'])).toMatch(/^paddock_operator=/);
+    expect(
+      (
+        await raw(
+          s,
+          'POST',
+          '/api/tools/begin_session',
+          { ...from, ...json, authorization: 'Bearer pak_guess' },
+          begin,
+        )
+      ).status,
+    ).toBe(429);
+    expect(
+      (
+        await raw(
+          s,
+          'POST',
+          '/api/tools/begin_session',
+          { ...from, ...json, authorization: `Bearer ${agent_key}` },
+          begin,
+        )
+      ).status,
+    ).toBe(200);
+    const upgrade = (headers: Record<string, string>): Promise<number> =>
+      new Promise((resolve, reject) => {
+        const ws = new WebSocket(`ws://127.0.0.1:${s.port}/ws`, {
+          headers: { ...from, origin: PUBLIC, ...headers },
+        });
+        ws.on('open', () => {
+          ws.close();
+          resolve(101);
+        });
+        ws.on('unexpected-response', (_req, res) => resolve(res.statusCode ?? 0));
+        ws.on('error', reject);
+      });
+    expect(await upgrade({ cookie: `paddock_operator=${p.operatorToken}` })).toBe(101);
+    expect(await upgrade({ cookie: 'paddock_operator=nope' })).toBe(429);
+    expect(await upgrade({})).toBe(401);
   });
 
   it('AuthLimiter blocks after too many failures in the window and forgets after the block', () => {

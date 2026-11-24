@@ -245,6 +245,7 @@ export class Paddock {
   private readonly integrity: IntegrityProblem[] = [];
   private readonly quarantined = new Set<string>();
   /** One-time sign-in codes for the web UI, by code, with their expiry (ms since epoch). */
+  /** Unused sign-in codes by their sha256, so a lookup's timing says nothing about a code. */
   private readonly signInCodes = new Map<string, number>();
   /** Last EntrySummary sent per entry (canonical JSON), to announce only real changes. */
   private readonly sentSummaries = new Map<string, string>();
@@ -696,19 +697,21 @@ export class Paddock {
   /** A fresh one-time sign-in code, valid for `ttlMs`. */
   createSignInCode(ttlMs = 10 * 60 * 1000): { code: string; expiresAt: Date } {
     const now = Date.now();
-    for (const [code, expires] of this.signInCodes)
-      if (expires <= now) this.signInCodes.delete(code);
+    for (const [hash, expires] of this.signInCodes)
+      if (expires <= now) this.signInCodes.delete(hash);
+    // 24 random bytes: 192 bits.
     const code = randomBytes(24).toString('base64url');
     const expiresAt = new Date(now + ttlMs);
-    this.signInCodes.set(code, expiresAt.getTime());
+    this.signInCodes.set(sha256Hex(code), expiresAt.getTime());
     return { code, expiresAt };
   }
 
   /** Uses up a sign-in code. True if it was valid and unexpired. */
   consumeSignInCode(code: string): boolean {
-    const expires = this.signInCodes.get(code);
+    const hash = sha256Hex(code);
+    const expires = this.signInCodes.get(hash);
     if (expires === undefined) return false;
-    this.signInCodes.delete(code);
+    this.signInCodes.delete(hash);
     return expires > Date.now();
   }
 
