@@ -345,7 +345,7 @@ describe('self-hosting', () => {
     expect((await raw(s, 'GET', `/?k=${code}`, from)).headers['set-cookie']).toBeUndefined();
   });
 
-  it('keeps an address paused while guesses go on during the pause', async () => {
+  it('keeps an address paused while guesses go on during the pause', () => {
     let now = 1_000_000;
     const l = new AuthLimiter({ maxFailures: 3, windowMs: 60_000, blockMs: 10_000 }, () => now);
     for (let i = 0; i < 3; i++) l.fail('a');
