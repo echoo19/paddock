@@ -967,3 +967,17 @@ fn a_steered_driven_axle_can_need_drive_to_hold_its_line() {
     let (lo, hi) = CarModel::axle_x_interval(3000.0, 3000.0, need).expect("feasible with drive");
     assert!(lo > 0.0 && lo < 596.0 && hi > 596.0, "{lo}..{hi}");
 }
+
+#[test]
+fn worn_tires_do_not_slow_a_car_on_a_power_limited_straight() {
+    // Review finding 11: wear lowers grip, not the speed power and the limiter give. The
+    // review saw 166.03 km/h on lap 2 and 164.92 on lap 50 for this car.
+    let car = variant(json!({
+        "tires": { "compound": "soft" },
+        "powertrain": { "gear_ratios": [1.6] }
+    }));
+    let t = run(&car, &public_tracks()[1], 50);
+    assert_eq!(t.status, RunStatus::Finished);
+    let (early, late) = (t.laps[1].top_speed_kph, t.laps[49].top_speed_kph);
+    assert!(late > early - 0.2, "lap 2 {early} km/h, lap 50 {late} km/h");
+}

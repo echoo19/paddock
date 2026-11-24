@@ -30,6 +30,8 @@ const CURVATURE_LEAD_S: f64 = 0.12;
 const LATERAL_HEADROOM: f64 = 1.04;
 /// Running wide, the speed target allows this much more lateral acceleration than the plan.
 const TURN_HEADROOM: f64 = 1.15;
+/// The speed target never goes below this, m/s.
+const MIN_TARGET_MS: f64 = 3.0;
 /// Below this speed the running-wide limit uses the curvature search, m/s.
 const TURN_TABLE_MIN_MS: f64 = 5.0;
 /// Countersteer starts when the rear slip angle passes this fraction of its peak, and adds
@@ -540,10 +542,12 @@ fn race(
     let understeer = (wanted - delta).abs() > UNDERSTEER_CUT_RAD && wanted.abs() > delta.abs();
     let steer = clamp(delta / model.max_steer, -1.0, 1.0);
 
-    // Speed loop: reach the profile speed a short way ahead.
+    // Speed loop: reach the profile speed a short way ahead, between the fresh and the worn
+    // tire profiles by how much grip the tires have lost.
     let wear = input.car.mean_wear();
-    let grip_now = 1.0 - input.spec.tire_grip_loss_at_full_wear * wear;
-    let mut scale = grip_now.max(0.5).sqrt();
+    let grip_loss = input.spec.tire_grip_loss_at_full_wear * wear;
+    let worn_share = (grip_loss / super::WORN_GRIP_STEP).clamp(0.0, 2.0);
+    let mut scale = 1.0;
     let wheels_off = input
         .position
         .wheels_on_track
@@ -563,7 +567,10 @@ fn race(
     } else {
         plan.limits.corner_speed(kappa_want / TURN_HEADROOM)
     };
-    let mut v_target = (sample_at(&plan.speed, ds, s + reach) * scale).min(v_turn);
+    let fresh = sample_at(&plan.speed, ds, s + reach);
+    let worn = sample_at(&plan.speed_worn, ds, s + reach);
+    let planned = (fresh + (worn - fresh) * worn_share).max(MIN_TARGET_MS);
+    let mut v_target = (planned * scale).min(v_turn);
     if understeer {
         v_target = v_target.min(UNDERSTEER_SLOW * v);
     }
