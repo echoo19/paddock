@@ -880,7 +880,7 @@ export interface Track {
    */
   width_m: number;
   /**
-   * [x, y] in meters. At least 4 points. x is right, y is down (screen coordinates).
+   * [x, y] in meters. 4 to 500 points, each coordinate within 20,000 m of the origin. x is right, y is down (screen coordinates). Put the first point on a straight, with its neighbors in line with it, so cars launch along the track. The simulator also rejects a lap longer than 20 km, a centerline that touches or crosses itself, and any bend tighter than half the width plus 1 m.
    */
   control_points: [number, number][];
   default_laps?: number;

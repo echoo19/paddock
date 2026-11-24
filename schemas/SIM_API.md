@@ -28,6 +28,8 @@ Every JSON-returning export returns one of:
 { "ok": false, "error": { "code": "invalid_request", "message": "..." } }
 ```
 
+Limits: a track has at most 500 control points, coordinates within 20,000 m, and a lap of at most 20 km; anything else is `invalid_track`.
+
 Error codes: `invalid_request` (any argument that fails to parse into its type, including a ruleset or track nested in a request; the message names the argument and the field path), `invalid_design` (the design fails validation; the message is the first validation error), `invalid_track` and `invalid_ruleset` (the document parses but is wrong in meaning, such as a self-intersecting track), `not_implemented`, `internal`. Exports never throw and never panic across the boundary.
 
 `validate_design` is the exception to `invalid_design`: an invalid design is a successful call that returns a `ValidationResult` with `valid: false`. It accepts any JSON value as the design and reports structural problems as errors with a JSON pointer in `field`.
@@ -68,7 +70,7 @@ interface ScriptedRequest {
   track: Track;              // the car starts on the start line, on the centerline, facing along it
   seed: number;              // u32
   duration_s: number;        // 0 < duration_s <= 600
-  initial_speed_ms?: number; // default 0, finite, >= 0
+  initial_speed_ms?: number; // default 0, 0..=150
   inputs: ScriptedInput[];   // t_s non-decreasing; each holds until the next one (on a tie the later one wins). Before the first, all inputs are 0
   record_replay?: boolean;   // default true
 }
@@ -130,6 +132,8 @@ interface RaceCar {
 **Timing and corners**
 
 - **Lap timing.** Line and sector crossings are interpolated inside the timestep, so times do not snap to the step size.
+- **Only driven track counts.** Lap and sector timing only credits track the car actually drove. Timing progress advances only while the car's center is within the track edges plus 2 m, and by no more than the distance the car travelled allows at its offset from the centerline. Off track it is frozen, and on rejoining it can catch up only by the distance travelled off track. It never decreases, so reverse crossings never count. The replay's `lap` and `s_cm` channels are this timing progress, which can trail the car's drawn position after a cut.
+- **Off track.** A wheel outside the track edge has less grip and extra drag (`components.environment` in the ruleset).
 - **Lap channel.** In a replay, `lap` counts full laps completed since the car first crossed the start line. A grid car that has not reached the line yet has `lap` -1. Time-trial and scripted cars start on the line with `lap` 0.
 - **Corner ids** in `TrackGeometry.corners` are 1-based in driving order by apex and are the ids used in `Telemetry.corners`.
 - **Corner ownership.** A corner traversal belongs to the lap that contains its apex. `Telemetry.corners` lists the complete traversals that belong to the best lap. A traversal is complete when the car drove the whole stretch from `start_m` to `end_m` in one go, which for a corner spanning the start line means the entry came from the previous lap. Incomplete traversals (the launch, the end of the run) are left out rather than reported with partial numbers.
