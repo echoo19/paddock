@@ -78,20 +78,7 @@ export function errorMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
-/**
- * Characters that can drive a terminal or reorder text: C0 controls, DEL, the
- * C1 range, and the bidi marks, embeddings, overrides, and isolates. Newline and
- * tab are allowed only where `allowNewlines` is set (design notes).
- */
-const UNSAFE_TEXT = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f؜‎‏‪-‮⁦-⁩]/u;
-const UNSAFE_LABEL = /[\u0000-\u001f\u007f-\u009f؜‎‏‪-‮⁦-⁩]/u;
-
-/** The first unsafe character in `text` as U+XXXX, or undefined if it is clean. */
-export function unsafeCharacter(text: string, allowNewlines = false): string | undefined {
-  const m = (allowNewlines ? UNSAFE_TEXT : UNSAFE_LABEL).exec(text);
-  if (!m) return undefined;
-  return `U+${(m[0].codePointAt(0) ?? 0).toString(16).toUpperCase().padStart(4, '0')}`;
-}
+export { unsafeCharacter } from '@paddock/shared';
 
 /** Nesting depth of a JSON value, computed without recursion. Stops counting past `limit`. */
 export function jsonDepth(value: unknown, limit: number): number {

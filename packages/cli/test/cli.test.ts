@@ -311,7 +311,7 @@ describe('against the owner of the data directory', () => {
     expect(out.stdout).toContain('benchmark lock: on');
     // The sign-in link comes right after the URL.
     expect(out.stdout).toMatch(
-      /^Paddock is running at \S+\n\n  Sign in to the web UI: http:\/\/\S+\/\?k=/,
+      /^Paddock is running at \S+\n\n {2}Sign in to the web UI: http:\/\/\S+\/\?k=/,
     );
     expect(readLock(dir)).toBeUndefined();
     await expect(fetch(`${url}/api/health`)).rejects.toThrow();

@@ -33,6 +33,7 @@ import {
   type SimBackend,
 } from '@paddock/server';
 import {
+  escapeUnsafe,
   schemaNames,
   type BenchmarkLockState,
   type CreateRunTokenArgs,
@@ -410,22 +411,14 @@ async function openGarage(parsed: Parsed, io: CliIo): Promise<Garage> {
 // Formatting
 // ---------------------------------------------------------------------------
 
-const UNSAFE_IN_CELL = /[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/gu;
-const UNSAFE_IN_OUTPUT =
-  /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/gu;
-
-function escapeChar(c: string): string {
-  return `\\u${(c.codePointAt(0) ?? 0).toString(16).padStart(4, '0')}`;
-}
-
 /** One table cell or inline value: every control, C1, and bidi character, newlines included, is escaped. */
 export function clean(text: string): string {
-  return text.replace(UNSAFE_IN_CELL, escapeChar);
+  return escapeUnsafe(text, false);
 }
 
 /** Last line of defense on everything printed: control characters other than newline and tab are escaped. */
 export function safeOutput(text: string): string {
-  return text.replace(UNSAFE_IN_OUTPUT, escapeChar);
+  return escapeUnsafe(text, true);
 }
 
 function table(rows: string[][]): string {
@@ -833,7 +826,7 @@ function openBrowser(url: string, io: CliIo): void {
         ? ['cmd', ['/c', 'start', '""', url]]
         : ['xdg-open', [url]];
   try {
-    const child = spawn(cmd, args as string[], { detached: true, stdio: 'ignore' });
+    const child = spawn(cmd, args, { detached: true, stdio: 'ignore' });
     child.on('error', () =>
       io.stderr(`paddock: could not open a browser; open ${url} yourself.\n`),
     );
