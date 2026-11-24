@@ -11,7 +11,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { useLatest } from '../data/hooks';
 import type { RaceResult, Replay } from '@paddock/shared';
-import { formatLapTime, shortCode } from '../lib/format';
+import { formatLapTime, formatPenalty, shortCode } from '../lib/format';
 import type { CameraMode, View, Viewport } from './camera';
 import { worldToScreen } from './camera';
 import { FrameLoop, PlaybackClock } from './clock';
@@ -25,6 +25,7 @@ import {
   computeTower,
   fastestLapAt,
   gapLabel,
+  penaltyAt,
   towerGapText,
   lapCounterAt,
   type LapCounter,
@@ -57,6 +58,7 @@ interface OverlayState {
   tower: TowerRow[];
   lap: LapCounter;
   fastest: ReturnType<typeof fastestLapAt>;
+  penalty: ReturnType<typeof penaltyAt>;
   t: number;
 }
 
@@ -136,6 +138,7 @@ function PlayableStage({
   const [error, setError] = useState<string | null>(null);
   const [playing, setPlaying] = useState(false);
   const flashRef = useRef<HTMLDivElement>(null);
+  const penaltyRef = useRef<HTMLDivElement>(null);
   const intervals = useMemo(() => new FrameTimes(), []);
   const defaultMode: CameraMode =
     initialMode ?? (index.cars.length > 1 ? { kind: 'leader' } : { kind: 'car', car: 0 });
@@ -145,6 +148,7 @@ function PlayableStage({
     tower: computeTower(index, 0),
     lap: lapCounterAt(index, 0),
     fastest: undefined,
+    penalty: undefined,
     t: 0,
   }));
   const lastOverlayWall = useRef(0);
@@ -156,6 +160,7 @@ function PlayableStage({
       tower: computeTower(index, t),
       lap: lapCounterAt(index, t),
       fastest: fastestLapAt(index, t),
+      penalty: penaltyAt(index, t),
       t,
     }),
     [index],
@@ -178,9 +183,10 @@ function PlayableStage({
         }
       }
       minimapRef.current?.update(t, view, vp);
-      const flash = flashRef.current;
-      const at = Number(flash?.dataset.at);
-      if (flash && Number.isFinite(at)) Object.assign(flash.style, flashStyle(t, at));
+      for (const flash of [flashRef.current, penaltyRef.current]) {
+        const at = Number(flash?.dataset.at);
+        if (flash && Number.isFinite(at)) Object.assign(flash.style, flashStyle(t, at));
+      }
     },
     [index],
   );
@@ -349,6 +355,7 @@ function PlayableStage({
         lap: r.lap,
         gap: towerGapText(r, index.cars.length === 1, index.winnerLaps),
         interval: gapLabel(r.interval),
+        penalty: r.penaltyS,
       })),
     };
   }, [clock, index]);
@@ -449,6 +456,10 @@ function PlayableStage({
     overlay.fastest && overlay.t - overlay.fastest.at < FLASH_S && overlay.t >= overlay.fastest.at
       ? overlay.fastest
       : undefined;
+  const penaltyFlash =
+    overlay.penalty && overlay.t - overlay.penalty.at < FLASH_S && overlay.t >= overlay.penalty.at
+      ? overlay.penalty
+      : undefined;
   const showTower = variant !== 'preview' || index.cars.length > 1;
   const leaderCar = overlay.tower[0]?.car;
 
@@ -505,25 +516,48 @@ function PlayableStage({
         />
       ) : null}
 
-      {fastestFlash ? (
-        <div
-          className="fastest-flash"
-          data-testid="fastest-lap-flash"
-          key={`${fastestFlash.car}-${fastestFlash.at}`}
-          ref={flashRef}
-          data-at={fastestFlash.at}
-          style={flashStyle(overlay.t, fastestFlash.at)}
-          role="status"
-        >
-          <span className="fastest-flash__tag">Fastest lap</span>
-          <span className="fastest-flash__code">
-            {shortCode(index.cars[fastestFlash.car]?.name ?? '')}
-          </span>
-          <span className="fastest-flash__name">{index.cars[fastestFlash.car]?.name}</span>
-          <span className="fastest-flash__time">{formatLapTime(fastestFlash.time)}</span>
-          <span className="fastest-flash__lap">Lap {fastestFlash.lap}</span>
-        </div>
-      ) : null}
+      <div className="lower-third">
+        {fastestFlash ? (
+          <div
+            className="fastest-flash"
+            data-testid="fastest-lap-flash"
+            key={`${fastestFlash.car}-${fastestFlash.at}`}
+            ref={flashRef}
+            data-at={fastestFlash.at}
+            style={flashStyle(overlay.t, fastestFlash.at)}
+            role="status"
+          >
+            <span className="fastest-flash__tag">Fastest lap</span>
+            <span className="fastest-flash__code">
+              {shortCode(index.cars[fastestFlash.car]?.name ?? '')}
+            </span>
+            <span className="fastest-flash__name">{index.cars[fastestFlash.car]?.name}</span>
+            <span className="fastest-flash__time">{formatLapTime(fastestFlash.time)}</span>
+            <span className="fastest-flash__lap">Lap {fastestFlash.lap}</span>
+          </div>
+        ) : null}
+        {penaltyFlash ? (
+          <div
+            className="fastest-flash penalty-flash"
+            data-testid="penalty-flash"
+            key={`${penaltyFlash.car}-${penaltyFlash.at}`}
+            ref={penaltyRef}
+            data-at={penaltyFlash.at}
+            style={flashStyle(overlay.t, penaltyFlash.at)}
+            role="status"
+          >
+            <span className="fastest-flash__tag penalty-flash__tag">Track limits</span>
+            <span className="fastest-flash__code">
+              {shortCode(index.cars[penaltyFlash.car]?.name ?? '')}
+            </span>
+            <span className="fastest-flash__name">{index.cars[penaltyFlash.car]?.name}</span>
+            <span className="fastest-flash__time penalty-flash__time">
+              {formatPenalty(penaltyFlash.time)}
+            </span>
+            <span className="fastest-flash__lap">Lap {penaltyFlash.lap}</span>
+          </div>
+        ) : null}
+      </div>
 
       {variant !== 'preview' ? (
         <PlaybackBar

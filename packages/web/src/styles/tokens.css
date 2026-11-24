@@ -37,6 +37,7 @@
   --danger-soft: oklch(0.55 0.2 24 / 0.12);
   --on-danger: oklch(0.99 0 0);
   --caution: oklch(0.87 0.16 95);
+  --on-caution: oklch(0.2 0.03 95);
 
   /* Timing: purple fastest, green personal best. Caution yellow is shared. */
   --timing-fastest: oklch(0.68 0.2 305);

@@ -17,9 +17,56 @@
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { Entry, Ruleset, Telemetry, Track, TrackGeometry } from '@paddock/shared';
+import { CH, type Entry, type Replay, type Ruleset, type Telemetry, type Track, type TrackGeometry } from '@paddock/shared';
 import { createStubSim } from '@paddock/shared/stub-sim';
-import { stressRace } from './synthetic-replay';
+import { penaltyRace, stressRace } from './synthetic-replay';
+
+/**
+ * The stub simulator applies no track-limits rule, so one fixture test run
+ * carries a synthetic excursion: on its launch lap (never a best lap, so the
+ * recorded lap times and best laps stay true) all four wheels leave the track
+ * and come back, for the ruleset's 5 s. Fixture mode then shows penalties in
+ * the entry detail and the live workshop without a server.
+ */
+export const PENALTY_RUN = 'run_grip_monster_2';
+const PENALTY_S = 5;
+
+function withTrackLimitsPenalty(
+  telemetry: Telemetry,
+  replay: Replay,
+  lengthM: number,
+): { telemetry: Telemetry; replay: Replay } {
+  const stride = replay.channels.length;
+  const frames = replay.frames[0] ?? [];
+  const atS = lengthM * 0.6;
+  let t = 0;
+  for (let f = 0; f < replay.frame_count; f++) {
+    if (frames[f * stride + CH.lap] === 0 && (frames[f * stride + CH.s_cm] ?? 0) >= atS * 100) {
+      t = Math.round(f * replay.dt_s * 1000) / 1000;
+      break;
+    }
+  }
+  const round = (x: number) => Math.round(x * 1000) / 1000;
+  return {
+    telemetry: {
+      ...telemetry,
+      total_time_s: round(telemetry.total_time_s + PENALTY_S),
+      penalty_s: PENALTY_S,
+      laps: telemetry.laps.map((l) => (l.lap === 1 ? { ...l, penalty_s: PENALTY_S } : l)),
+      incidents: [
+        ...telemetry.incidents,
+        { t_s: t, lap: 1, s_m: round(atS), type: 'track_limits' as const },
+      ].sort((a, b) => a.t_s - b.t_s),
+    },
+    replay: {
+      ...replay,
+      events: [
+        ...replay.events,
+        { t_s: t, type: 'penalty' as const, car: 0, lap: 1, time_s: PENALTY_S },
+      ].sort((a, b) => a.t_s - b.t_s),
+    },
+  };
+}
 
 const webRoot = join(import.meta.dirname, '..');
 const repoRoot = join(webRoot, '..', '..');
@@ -109,8 +156,15 @@ export function generateFixtureData(): FixtureDataResult {
           ? { reference: { label: 'Reference baseline', best_lap_s: reference.best_lap_s } }
           : {}),
       };
-      writeFileSync(join(outDir, `${item.test_run_id}.replay.json`), JSON.stringify(replay));
-      writeFileSync(join(outDir, `${item.test_run_id}.telemetry.json`), JSON.stringify(filled));
+      const out =
+        item.test_run_id === PENALTY_RUN
+          ? withTrackLimitsPenalty(filled, replay, replay.track.length_m)
+          : { telemetry: filled, replay };
+      writeFileSync(join(outDir, `${item.test_run_id}.replay.json`), JSON.stringify(out.replay));
+      writeFileSync(
+        join(outDir, `${item.test_run_id}.telemetry.json`),
+        JSON.stringify(out.telemetry),
+      );
       count++;
     }
   }
@@ -322,6 +376,14 @@ export function generateFixtureData(): FixtureDataResult {
   );
   writeFileSync(join(dataDir, 'stress.replay.json'), JSON.stringify(stress.replay));
   writeFileSync(join(dataDir, 'stress.result.json'), JSON.stringify(stress.result));
+
+  // Track-limits penalties in a race (route #/race/penalties in fixture mode).
+  const penalties = penaltyRace(
+    geometry,
+    entries.map((e) => e.design),
+  );
+  writeFileSync(join(dataDir, 'penalties.replay.json'), JSON.stringify(penalties.replay));
+  writeFileSync(join(dataDir, 'penalties.result.json'), JSON.stringify(penalties.result));
 
   writeFileSync(stampPath, stamp);
   return { written: true, runs: count, dir: dataDir, ms: Math.round(performance.now() - t0) };

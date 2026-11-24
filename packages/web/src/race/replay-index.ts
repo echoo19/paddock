@@ -45,6 +45,8 @@ export interface ReplayIndex {
   /** First time each car's retired flag is set, from frames or retire events. */
   retiredAt: (number | undefined)[];
   fastestLaps: ReplayEvent[];
+  /** Track-limits penalty events, in time order. */
+  penalties: ReplayEvent[];
   laps: number;
   isRace: boolean;
   /** The official classification row for each car, when the race result is known. */
@@ -91,7 +93,12 @@ export function buildReplayIndex(replay: Replay, result?: RaceResult): ReplayInd
   const finish: (FinishInfo | undefined)[] = new Array<FinishInfo | undefined>(n).fill(undefined);
   const retiredAt: (number | undefined)[] = new Array<number | undefined>(n).fill(undefined);
   const fastestLaps: ReplayEvent[] = [];
+  const penalties: ReplayEvent[] = [];
   for (const e of replay.events) {
+    if (e.type === 'penalty') {
+      penalties.push(e);
+      continue;
+    }
     if (e.type === 'finish' && finish[e.car] === undefined) {
       finish[e.car] = { t: e.t_s, lap: e.lap ?? replay.laps, totalTime: e.time_s ?? e.t_s };
     } else if (e.type === 'retire' && retiredAt[e.car] === undefined) {
@@ -118,6 +125,7 @@ export function buildReplayIndex(replay: Replay, result?: RaceResult): ReplayInd
     lengthCm: replay.track.length_m * 100,
     duration: Math.max(0, (replay.frame_count - 1) * replay.dt_s),
     finish,
+    penalties,
     retiredAt,
     fastestLaps,
     laps: replay.laps,

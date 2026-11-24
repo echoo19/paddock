@@ -57,6 +57,10 @@ import {
 
 export const FIXTURE_RACE_ID = 'race-8';
 export const STRESS_RACE_ID = 'stress';
+/** A synthetic race with track-limits penalties (scripts/synthetic-replay.ts). */
+export const PENALTY_RACE_ID = 'penalties';
+/** Synthetic races served by route only; they are not in the race list. */
+const SYNTHETIC_RACES = new Set([STRESS_RACE_ID, PENALTY_RACE_ID]);
 export const LIVE_SESSION_ID = 'ses_live_fixture';
 /** What a server running the bundled rules file reports as ruleset_hash. */
 export const FIXTURE_RULESET_HASH = sha256Hex(canonicalJson(rulesetJson));
@@ -440,12 +444,12 @@ export class FixtureDataSource implements DataSource {
 
   async getRace(id: string): Promise<RaceDetail> {
     if (id === FIXTURE_RACE_ID) return delay({ race: this.raceSummary(), result: this.result });
-    if (id === STRESS_RACE_ID) {
-      const result = parse('raceResult', await this.data('stress.result.json'));
+    if (SYNTHETIC_RACES.has(id)) {
+      const result = parse('raceResult', await this.data(`${id}.result.json`));
       return {
         race: {
           ...this.raceSummary(),
-          id: STRESS_RACE_ID,
+          id,
           source: 'manual',
           laps: result.laps,
           seed: result.seed,
@@ -463,8 +467,8 @@ export class FixtureDataSource implements DataSource {
     const url =
       id === FIXTURE_RACE_ID
         ? raceReplayUrl
-        : id === STRESS_RACE_ID
-          ? `${this.dataUrl}stress.replay.json`
+        : SYNTHETIC_RACES.has(id)
+          ? `${this.dataUrl}${id}.replay.json`
           : null;
     if (!url) return rejectWith(new DataError(`No race ${id}.`, 404, 'not_found'));
     let p = this.replayCache.get(id);

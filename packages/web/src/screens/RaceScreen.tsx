@@ -4,7 +4,7 @@ import type { RaceResult, Replay } from '@paddock/shared';
 import { ErrorState } from '../components/ui';
 import { useResource } from '../data/hooks';
 import type { RaceSummary } from '../data/types';
-import { formatLapTime } from '../lib/format';
+import { formatLapTime, formatPenalty } from '../lib/format';
 import { resultGapText } from '../race/tower';
 import { Link } from '../lib/router';
 import { NEUTRAL_LIVERY } from '../lib/palette';
@@ -48,6 +48,8 @@ export function RaceScreen({ id }: { id: string }) {
   const colorOf = (carId: string) =>
     replay.cars.find((c) => c.car_id === carId)?.design.cosmetic?.primary_color ?? NEUTRAL_LIVERY;
   const winnerLaps = result.classification[0]?.laps_completed ?? 0;
+  // The penalty column appears only when a car was given one.
+  const penalties = result.classification.some((r) => (r.penalty_s ?? 0) > 0);
 
   return (
     <div className="race-screen" data-testid="screen-race" data-state="ready">
@@ -70,7 +72,11 @@ export function RaceScreen({ id }: { id: string }) {
         <Flag aria-hidden="true" /> {showResults ? 'Hide results' : 'Results'}
       </button>
       {showResults ? (
-        <section className="results" data-testid="race-results" aria-label="Race results">
+        <section
+          className={`results${penalties ? ' results--penalties' : ''}`}
+          data-testid="race-results"
+          aria-label="Race results"
+        >
           <header className="results__head">
             <h2 className="results__title">Classification</h2>
             <p className="facts">
@@ -99,6 +105,7 @@ export function RaceScreen({ id }: { id: string }) {
             <span>Car</span>
             <span className="num">Gap</span>
             <span className="num">Best lap</span>
+            {penalties ? <span className="num">Penalty</span> : null}
             <span className="num">Grid</span>
           </div>
           <ol className="results__rows">
@@ -126,6 +133,11 @@ export function RaceScreen({ id }: { id: string }) {
                 >
                   {formatLapTime(row.best_lap_s)}
                 </span>
+                {penalties ? (
+                  <span className="results__pen num" data-testid="result-penalty">
+                    {(row.penalty_s ?? 0) > 0 ? formatPenalty(row.penalty_s ?? 0) : ''}
+                  </span>
+                ) : null}
                 <span className="results__grid num">
                   {row.grid_position - row.position > 0
                     ? `+${row.grid_position - row.position}`

@@ -29,6 +29,12 @@ export function formatLaps(n: number): string {
   return `+${n} ${n === 1 ? 'LAP' : 'LAPS'}`;
 }
 
+/** A track-limits penalty: "+5 s", or "+2.500 s" for a fraction. */
+export function formatPenalty(s: number): string {
+  const r = Math.round(s * 1000) / 1000;
+  return `+${Number.isInteger(r) ? r : r.toFixed(3)} s`;
+}
+
 /** "-0.412" faster, "+0.231" slower. */
 export function formatDelta(s: number, digits = 3): string {
   if (!Number.isFinite(s)) return 'n/a';

@@ -339,6 +339,17 @@
   color: var(--timing-fastest);
 }
 
+.tower-row__pen {
+  display: inline-grid;
+  place-items: center;
+  color: var(--caution);
+}
+
+.tower-row__pen svg {
+  width: 14px;
+  height: 14px;
+}
+
 .tower-row__flag {
   width: 14px;
   height: 14px;
@@ -363,13 +374,23 @@
   }
 }
 
-/* ---------- Fastest-lap banner: the lower third ---------- */
+/* ---------- The lower third: fastest lap and penalty moments ---------- */
 
-.fastest-flash {
+.lower-third {
   position: absolute;
   left: var(--safe);
   bottom: calc(var(--safe) + 56px + var(--panel-gap));
   z-index: var(--z-stage-overlay);
+  display: flex;
+  gap: var(--panel-gap);
+  pointer-events: none;
+}
+
+.stage--compact .lower-third {
+  bottom: calc(var(--safe) + 44px + var(--panel-gap));
+}
+
+.fastest-flash {
   display: flex;
   align-items: stretch;
   height: 40px;
@@ -378,7 +399,6 @@
 }
 
 .stage--compact .fastest-flash {
-  bottom: calc(var(--safe) + 44px + var(--panel-gap));
   height: 32px;
 }
 
@@ -417,6 +437,15 @@
   font-size: var(--fs-banner);
   font-weight: var(--fw-strong);
   padding-left: 0 !important;
+}
+
+.penalty-flash__tag {
+  background: var(--caution);
+  color: var(--on-caution);
+}
+
+.penalty-flash__time {
+  color: var(--caution);
 }
 
 .fastest-flash__lap {
@@ -592,6 +621,14 @@
   background: var(--timing-fastest);
 }
 
+.scrub__mark--penalty {
+  width: 6px;
+  height: 6px;
+  margin: -3px 0 0 -3px;
+  border-radius: 0;
+  background: var(--caution);
+}
+
 .scrub__mark--contact {
   width: 5px;
   height: 5px;
@@ -707,6 +744,18 @@
   align-items: center;
   height: 36px;
   border-top: var(--hairline) solid var(--rule);
+}
+
+.results--penalties .results__row {
+  grid-template-columns: 28px 3px minmax(0, 1fr) 84px 76px 64px 40px;
+}
+
+.results--penalties {
+  width: min(664px, calc(100% - 48px));
+}
+
+.results__pen {
+  color: var(--caution);
 }
 
 .results__row--head {

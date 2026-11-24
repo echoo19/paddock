@@ -15,12 +15,13 @@ import {
   StatusMark,
 } from '../components/ui';
 import { ConnectBlock } from '../components/ConnectBlock';
+import { RunSummary } from '../components/RunSummary';
 import { useLiveEvents, useResource } from '../data/hooks';
-import type { SessionDetail, SessionSummary } from '../data/types';
+import type { SessionDetail, SessionSummary, TestRunDetail } from '../data/types';
 import { LIVE_SESSION_ID } from '../data/fixture-source';
 import { bestLapDelta, bestLapOf, runLabel, runTrend } from '../lib/runs';
 import { designDiff, designGroups } from '../lib/design';
-import { formatDelta, formatLapTime, formatTimeOfDay } from '../lib/format';
+import { formatLapTime, formatTimeOfDay } from '../lib/format';
 import { Link, navigate } from '../lib/router';
 import { NEUTRAL_LIVERY } from '../lib/palette';
 import { RaceStage } from '../race/RaceStage';
@@ -184,6 +185,17 @@ function SessionBody({
   const used = session.test_runs_used;
   const budget = session.test_budget;
   const feedRef = useRef<HTMLOListElement>(null);
+  const currentRunId = current?.test_run_id ?? '';
+  // The run's telemetry: its total time and any track-limits penalty.
+  const runDetail = useResource<TestRunDetail>(
+    (d) =>
+      currentRunId ? d.getTestRun(currentRunId) : Promise.reject(new Error('No test run yet.')),
+    [currentRunId],
+  );
+  const currentBest = current ? bestLapOf(current.result) : null;
+  const bestSoFar = Math.min(
+    ...runs.slice(0, currentIndex + 1).map((r) => bestLapOf(r.result) ?? Infinity),
+  );
 
   return (
     <section
@@ -331,6 +343,18 @@ function SessionBody({
         </div>
 
         <aside className="panel side">
+          {current ? (
+            <RunSummary
+              result={current.result}
+              telemetry={runDetail.status === 'ok' ? runDetail.data.telemetry : undefined}
+              isPersonalBest={currentBest !== null && currentBest <= bestSoFar}
+              delta={delta}
+              prevRun={currentIndex}
+              trackId={current.track_id}
+              laps={current.laps}
+              seed={current.seed}
+            />
+          ) : null}
           <section className="side__section latest">
             <h3 className="subhead">Latest design</h3>
             {latestDesign ? (
@@ -374,11 +398,6 @@ function SessionBody({
                 ))}
               </ul>
             )}
-            {delta !== undefined ? (
-              <p className={`delta ${delta < 0 ? 'is-gain' : 'is-loss'}`}>
-                {formatDelta(delta)} s best lap
-              </p>
-            ) : null}
           </section>
           <section className="side__section">
             <h3 className="subhead">Best lap by run</h3>
