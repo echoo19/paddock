@@ -1,0 +1,387 @@
+/**
+ * Guards for the design language (DESIGN.md). They read the stylesheets and
+ * the sources as text and fail on anything the language rules out, so a
+ * later change cannot quietly bring back a raw color, a pill, a glow, a loop,
+ * an emoji, text under 12px, a second typeface, or drop a test hook.
+ */
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { join, relative } from 'node:path';
+import { describe, expect, it } from 'vitest';
+
+const pkg = join(import.meta.dirname, '..');
+const src = join(pkg, 'src');
+
+function walk(dir: string): string[] {
+  return readdirSync(dir).flatMap((name) => {
+    const p = join(dir, name);
+    return statSync(p).isDirectory() ? walk(p) : [p];
+  });
+}
+
+const files = walk(src).map((p) => ({
+  path: relative(src, p).split('\\').join('/'),
+  text: readFileSync(p, 'utf8'),
+}));
+const css = files.filter((f) => f.path.endsWith('.css'));
+const code = files.filter((f) => /\.(ts|tsx)$/.test(f.path));
+const TOKENS = 'styles/tokens.css';
+const tokensCss = css.find((f) => f.path === TOKENS)?.text ?? '';
+const styleSheets = css.filter((f) => f.path !== TOKENS);
+
+/** CSS without comments, as [selector, body] rules (flat; @media bodies are scanned as text too). */
+function stripComments(text: string): string {
+  return text.replace(/\/\*[\s\S]*?\*\//g, '');
+}
+
+function declarations(text: string): { selector: string; prop: string; value: string }[] {
+  const out: { selector: string; prop: string; value: string }[] = [];
+  const clean = stripComments(text);
+  const rule = /([^{}]+)\{([^{}]*)\}/g;
+  let m: RegExpExecArray | null;
+  while ((m = rule.exec(clean))) {
+    const selector = (m[1] ?? '').trim();
+    for (const decl of (m[2] ?? '').split(';')) {
+      const i = decl.indexOf(':');
+      if (i < 0) continue;
+      out.push({
+        selector,
+        prop: decl.slice(0, i).trim().toLowerCase(),
+        value: decl.slice(i + 1).trim(),
+      });
+    }
+  }
+  return out;
+}
+
+const decls = styleSheets.flatMap((f) => declarations(f.text).map((d) => ({ ...d, file: f.path })));
+
+/** Custom properties declared in tokens.css, with their raw values. */
+const tokens = new Map(
+  [...stripComments(tokensCss).matchAll(/(--[a-z0-9-]+)\s*:\s*([^;]+);/g)].map((m) => [
+    m[1] ?? '',
+    (m[2] ?? '').trim(),
+  ]),
+);
+
+/** Variables a component sets for itself (a livery, a percentage, a lane). */
+const LOCAL_VARS = new Set([
+  '--car',
+  '--pct',
+  '--lane',
+  '--lanes',
+  '--cols',
+  '--safe',
+  '--panel-gap',
+]);
+
+const px = (v: string) => Number(v.replace('px', ''));
+
+describe('tokens', () => {
+  it('every var() used in a stylesheet or a component is a token or a known local', () => {
+    const unknown: string[] = [];
+    for (const f of [...styleSheets, ...code]) {
+      for (const m of f.text.matchAll(/var\((--[a-z0-9-]+)/g)) {
+        const name = m[1] ?? '';
+        if (!tokens.has(name) && !LOCAL_VARS.has(name)) unknown.push(`${f.path}: ${name}`);
+      }
+    }
+    expect(unknown).toEqual([]);
+  });
+
+  it('colors are OKLCH custom properties with role names', () => {
+    const colorTokens = [...tokens].filter(([, v]) => /oklch\(/.test(v));
+    expect(colorTokens.length).toBeGreaterThan(20);
+    for (const [name, v] of tokens) {
+      expect(/#[0-9a-f]{3,8}\b|\brgba?\(|\bhsla?\(/i.test(v), `${name}: ${v}`).toBe(false);
+    }
+  });
+});
+
+describe('color', () => {
+  it('no raw color in a stylesheet outside tokens.css', () => {
+    const raw = /#[0-9a-f]{3,8}\b|\b(rgba?|hsla?|oklch|oklab|lab|lch|color-mix)\(/i;
+    const named = /^(white|black|red|green|blue|yellow|orange|purple|gray|grey)$/i;
+    const bad = decls.filter(
+      (d) => raw.test(d.value) || d.value.split(/\s+/).some((w) => named.test(w)),
+    );
+    expect(bad.map((d) => `${d.file} ${d.selector} { ${d.prop}: ${d.value} }`)).toEqual([]);
+  });
+
+  it('no raw color in a component; liveries and the canvas palette live in their own files', () => {
+    // The canvas is content and keeps its numbers in lib/palette.ts; car art
+    // and replay defaults are the cars' own liveries; the renderer draws a
+    // glow texture with a canvas gradient.
+    const allowed = new Set([
+      'lib/palette.ts',
+      'race/car-art.ts',
+      'race/replay-index.ts',
+      'race/renderer.ts',
+    ]);
+    const raw = /['"`]#[0-9a-f]{3,8}['"`]|\b(rgba?|hsla?|oklch)\(/i;
+    const bad = code.filter((f) => !allowed.has(f.path) && raw.test(f.text)).map((f) => f.path);
+    expect(bad).toEqual([]);
+  });
+});
+
+describe('shape', () => {
+  it('the radius ladder tops out at 6px', () => {
+    const ladder = [...tokens].filter(([n]) => /^--r-\d$/.test(n));
+    expect(ladder.length).toBeGreaterThanOrEqual(3);
+    for (const [name, v] of ladder) expect(px(v), name).toBeLessThanOrEqual(6);
+    expect(tokens.get('--r-round')).toBe('50%');
+  });
+
+  it('every border-radius is a token, and only true circles are round', () => {
+    // Circles: the live dot, status dots, chart and minimap points, the
+    // scrubber thumb and its marks, the gap-scale dots.
+    const circle = /dot|thumb|scrub__mark|nav__live|gapscale__dot/;
+    const bad: string[] = [];
+    for (const d of decls.filter((d) => d.prop.startsWith('border') && d.prop.endsWith('radius'))) {
+      const parts = d.value.split(/\s+/);
+      const ok = parts.every((p) => p === '0' || /^var\(--r-(1|2|3|round)\)$/.test(p));
+      if (!ok) bad.push(`${d.file} ${d.selector}: ${d.value}`);
+      if (d.value.includes('--r-round') && !circle.test(d.selector))
+        bad.push(`pill on a rectangle: ${d.selector}`);
+    }
+    expect(bad).toEqual([]);
+  });
+
+  it('components set no radius of their own beyond the smallest step', () => {
+    const bad: string[] = [];
+    for (const f of code) {
+      if (f.path === 'components/CarSvg.tsx') continue; // car art: the design's own shapes
+      if (/borderRadius/.test(f.text)) bad.push(`${f.path}: borderRadius`);
+      for (const m of f.text.matchAll(/\brx=\{(\d+(?:\.\d+)?)\}/g))
+        if (Number(m[1]) > 2) bad.push(`${f.path}: rx=${m[1]}`);
+    }
+    expect(bad).toEqual([]);
+  });
+});
+
+describe('no decoration on chrome', () => {
+  it('no gradients, glass, glows or text shadows', () => {
+    const bad = [...styleSheets, ...code]
+      .filter((f) =>
+        /(linear|radial|conic)-gradient\(|backdrop-filter|text-shadow|drop-shadow\(/.test(
+          stripComments(f.text),
+        ),
+      )
+      .map((f) => f.path);
+    expect(bad).toEqual([]);
+  });
+
+  it('shadows only on floating layers, and only the shadow tokens', () => {
+    const floating = /^\.(race-builder|results|chart__tip)$/;
+    const bad = decls
+      .filter((d) => d.prop === 'box-shadow')
+      .filter(
+        (d) => !floating.test(d.selector) || !/^var\(--shadow-(float|overlay)\)$/.test(d.value),
+      )
+      .map((d) => `${d.file} ${d.selector}: ${d.value}`);
+    expect(bad).toEqual([]);
+    for (const f of code) expect(/boxShadow/.test(f.text), f.path).toBe(false);
+  });
+});
+
+describe('motion', () => {
+  it('nothing loops, pulses, shimmers or spins', () => {
+    const bad: string[] = [];
+    for (const f of [...css, ...code]) {
+      const t = stripComments(f.text);
+      if (/\binfinite\b/.test(t)) bad.push(`${f.path}: infinite`);
+      for (const m of t.matchAll(/@keyframes\s+([\w-]+)/g))
+        if (/pulse|shimmer|glow|breath|blink|spin|bounce/i.test(m[1] ?? ''))
+          bad.push(`${f.path}: @keyframes ${m[1]}`);
+    }
+    for (const d of decls.filter((d) => d.prop === 'animation-iteration-count'))
+      if (d.value.replace('!important', '').trim() !== '1')
+        bad.push(`${d.file} ${d.selector}: ${d.value}`);
+    expect(bad).toEqual([]);
+  });
+
+  it('durations come from tokens: 150 to 200ms in chrome, at most 400ms in the broadcast', () => {
+    for (const name of ['--dur-1', '--dur-2']) {
+      const ms = Number((tokens.get(name) ?? '').replace('ms', ''));
+      expect(ms, name).toBeGreaterThanOrEqual(150);
+      expect(ms, name).toBeLessThanOrEqual(200);
+    }
+    for (const name of ['--dur-broadcast', '--dur-hold'])
+      expect(Number((tokens.get(name) ?? '').replace('ms', '')), name).toBeLessThanOrEqual(400);
+    const bad = decls
+      .filter((d) => /^(transition|animation)(-duration|-delay)?$/.test(d.prop))
+      .filter((d) => /\d(ms|s)\b/.test(d.value))
+      .filter((d) => !(d.selector.includes('*') && d.value.includes('!important'))) // reduced motion
+      .map((d) => `${d.file} ${d.selector}: ${d.value}`);
+    expect(bad).toEqual([]);
+  });
+
+  it('only transform, opacity, clip-path and colors transition', () => {
+    const allowed = new Set([
+      'transform',
+      'opacity',
+      'clip-path',
+      'color',
+      'background-color',
+      'border-color',
+      'fill',
+      'stroke',
+    ]);
+    const bad: string[] = [];
+    for (const d of decls.filter(
+      (d) => d.prop === 'transition' || d.prop === 'transition-property',
+    )) {
+      for (const part of d.value.split(',')) {
+        const prop = part.trim().split(/\s+/)[0] ?? '';
+        if (prop !== 'none' && !allowed.has(prop)) bad.push(`${d.file} ${d.selector}: ${prop}`);
+      }
+    }
+    expect(bad).toEqual([]);
+  });
+
+  it('reduced motion is honored', () => {
+    expect(styleSheets.some((f) => /@media \(prefers-reduced-motion: reduce\)/.test(f.text))).toBe(
+      true,
+    );
+  });
+});
+
+describe('type', () => {
+  it('every font size is a token, and no token is under 12px', () => {
+    const sizes = [...tokens].filter(([n]) => n.startsWith('--fs-'));
+    expect(sizes.length).toBeGreaterThanOrEqual(6);
+    for (const [name, v] of sizes) expect(px(v), name).toBeGreaterThanOrEqual(12);
+    const bad = decls
+      .filter((d) => d.prop === 'font-size' && !/^var\(--fs-[a-z-]+\)$/.test(d.value))
+      .map((d) => `${d.file} ${d.selector}: ${d.value}`);
+    expect(bad).toEqual([]);
+    const font = decls.filter((d) => d.prop === 'font' && d.value !== 'inherit');
+    expect(font.map((d) => `${d.file} ${d.selector}`)).toEqual([]);
+  });
+
+  it('components set no font size or weight of their own (car numbers are livery)', () => {
+    const bad = code
+      .filter((f) => !['components/CarSvg.tsx', 'race/renderer.ts'].includes(f.path))
+      .filter((f) => /fontSize|fontWeight/.test(f.text))
+      .map((f) => f.path);
+    expect(bad).toEqual([]);
+  });
+
+  it('weights are tokens, 700 at most', () => {
+    for (const [name, v] of [...tokens].filter(([n]) => n.startsWith('--fw-')))
+      expect(Number(v), name).toBeLessThanOrEqual(700);
+    const bad = decls
+      .filter((d) => d.prop === 'font-weight' && !/^var\(--fw-[a-z]+\)$/.test(d.value))
+      .map((d) => `${d.file} ${d.selector}: ${d.value}`);
+    expect(bad).toEqual([]);
+  });
+
+  it('one UI family and one mono, declared once, bundled from npm', () => {
+    expect(tokens.get('--font-sans')).toMatch(/^'Archivo Variable'/);
+    expect(tokens.get('--font-mono')).toMatch(/^'JetBrains Mono Variable'/);
+    const imports = [...tokensCss.matchAll(/@import\s+'([^']+)'/g)].map((m) => m[1]);
+    expect(imports).toEqual([
+      '@fontsource-variable/archivo/wdth.css',
+      '@fontsource-variable/jetbrains-mono/wght.css',
+    ]);
+    const families = decls.filter((d) => d.prop === 'font-family');
+    expect(families.every((d) => /^var\(--font-(sans|mono)\)$/.test(d.value))).toBe(true);
+    for (const f of styleSheets) expect(/@import|@font-face/.test(f.text), f.path).toBe(false);
+    // The canvas sets car numbers in the same family.
+    const renderer = code.find((f) => f.path === 'race/renderer.ts')?.text ?? '';
+    for (const m of renderer.matchAll(/fontFamily:\s*'([^']+)'/g)) expect(m[1]).toMatch(/^Archivo/);
+  });
+
+  it('mono only where characters are copied or must align', () => {
+    // Connect and sign-in commands, content hashes, entry ids in the integrity list.
+    const allowed = new Set([
+      'components/ui.tsx',
+      'components/IntegrityBanner.tsx',
+      'screens/RaceScreen.tsx',
+      'screens/WorkshopScreen.tsx',
+      'screens/SignedOutScreen.tsx',
+    ]);
+    const bad = code
+      .filter((f) => /className=["'`{][^>]*\bmono\b/.test(f.text) && !allowed.has(f.path))
+      .map((f) => f.path);
+    expect(bad).toEqual([]);
+  });
+
+  it('no uppercase labels and no opened tracking', () => {
+    const bad = decls
+      .filter(
+        (d) =>
+          (d.prop === 'text-transform' && d.value.includes('uppercase')) ||
+          (d.prop === 'letter-spacing' && !/^(0|normal|-)/.test(d.value)),
+      )
+      .map((d) => `${d.file} ${d.selector}: ${d.prop} ${d.value}`);
+    expect(bad).toEqual([]);
+  });
+});
+
+describe('copy and icons', () => {
+  it('no emoji and no em dashes anywhere in the UI sources', () => {
+    const emoji = /\p{Extended_Pictographic}/u;
+    const bad: string[] = [];
+    for (const f of [...code, ...css]) {
+      if (emoji.test(f.text)) bad.push(`${f.path}: emoji`);
+      if (/\u2014/.test(f.text)) bad.push(`${f.path}: em dash`);
+    }
+    expect(bad).toEqual([]);
+  });
+
+  it('one icon set at one weight; only transport glyphs are filled', () => {
+    const bad: string[] = [];
+    for (const f of code) {
+      for (const m of f.text.matchAll(/from '([^']+)'/g)) {
+        const mod = m[1] ?? '';
+        if (
+          /icon|lucide|heroicons|feather|tabler|radix-ui\/react-icons/i.test(mod) &&
+          mod !== '@phosphor-icons/react'
+        )
+          bad.push(`${f.path}: ${mod}`);
+      }
+      for (const m of f.text.matchAll(/<(\w+)[^>]*\bweight=["{]'?(\w+)/g)) {
+        if (!(['Play', 'Pause'].includes(m[1] ?? '') && m[2] === 'fill'))
+          bad.push(`${f.path}: <${m[1]} weight=${m[2]}>`);
+      }
+    }
+    expect(bad).toEqual([]);
+    const app = code.find((f) => f.path === 'App.tsx')?.text ?? '';
+    expect(app).toMatch(/IconContext\.Provider/);
+    expect(app).toMatch(/weight: 'regular'/);
+  });
+});
+
+describe('test hooks survive the restyle', () => {
+  it('every data-testid README.md lists as stable is still in the source', () => {
+    const readme = readFileSync(join(pkg, 'README.md'), 'utf8');
+    const block = readme.slice(
+      readme.indexOf('Stable `data-testid`s'),
+      readme.indexOf('Keyboard on race'),
+    );
+    const ids = [...block.matchAll(/`([a-z0-9{},-]+)`/g)].map((m) => m[1] ?? '');
+    expect(ids.length).toBeGreaterThan(50);
+    const all = code.map((f) => f.text).join('\n');
+    const missing: string[] = [];
+    for (const id of ids) {
+      // Attributes the rows carry (`data-position` and the like).
+      if (id.startsWith('data-')) {
+        if (!all.includes(`${id}=`)) missing.push(id);
+        continue;
+      }
+      const brace = id.match(/^([a-z0-9-]*)\{([^}]+)\}$/);
+      if (brace) {
+        const prefix = brace[1] ?? '';
+        // Generated from a list (`playback-speed-${s}`) or written out.
+        const generated = all.includes(`\`${prefix}\${`);
+        const literal = (brace[2] ?? '')
+          .split(',')
+          .every((v) => all.includes(`'${prefix}${v}'`) || all.includes(`"${prefix}${v}"`));
+        if (!generated && !literal) missing.push(id);
+      } else if (!all.includes(`"${id}"`) && !all.includes(`'${id}'`)) {
+        missing.push(id);
+      }
+    }
+    expect(missing).toEqual([]);
+  });
+});

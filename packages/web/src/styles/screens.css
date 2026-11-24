@@ -209,7 +209,7 @@
 }
 
 .home__line {
-  max-width: 15ch;
+  max-width: 24ch;
   font-size: var(--fs-display);
   line-height: var(--lh-display);
   font-weight: var(--fw-semibold);
@@ -688,7 +688,7 @@ a.races__row:focus-visible {
   display: grid;
   grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr);
   gap: var(--sp-4);
-  align-items: start;
+  align-items: stretch;
 }
 
 .design,
@@ -1269,8 +1269,8 @@ a.races__row:focus-visible {
 }
 
 .chart__point.is-selected {
-  fill: var(--accent);
-  stroke: var(--accent);
+  fill: var(--ink);
+  stroke: var(--ink);
 }
 
 .chart__hover-point {
@@ -1373,15 +1373,21 @@ a.races__row:focus-visible {
   width: 12px;
   height: 12px;
   margin-left: -6px;
+  text-decoration: none;
+}
+
+.gapscale__dot::before {
+  content: '';
+  position: absolute;
+  inset: 0;
   border: 2px solid var(--panel);
   border-radius: var(--r-round);
   background: var(--car);
-  text-decoration: none;
 }
 
 .gapscale__dot-label {
   position: absolute;
-  top: -4px;
+  top: -3px;
   left: 16px;
   color: var(--ink-2);
   font-size: var(--fs-small);
@@ -1713,7 +1719,7 @@ a.races__row:focus-visible {
 }
 
 .budget__cells span.is-used {
-  background: var(--accent);
+  background: var(--ink-2);
 }
 
 .arrival {

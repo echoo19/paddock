@@ -654,7 +654,7 @@ input[type='checkbox'] {
 }
 
 .status--live {
-  color: var(--accent);
+  color: var(--ink);
   font-weight: var(--fw-medium);
 }
 
@@ -851,6 +851,20 @@ input[type='checkbox'] {
   grid-template-columns: repeat(var(--cols, 1), minmax(0, 1fr));
   gap: var(--sp-4);
   margin-bottom: var(--sp-4);
+}
+
+.loading-block--cards .skeleton {
+  position: relative;
+  overflow: hidden;
+}
+
+.loading-block--cards .skeleton::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: 136px;
+  border-bottom: var(--hairline) solid var(--edge);
+  background: var(--sunk);
 }
 
 .loading-block--split {

@@ -1,7 +1,7 @@
 /**
  * Small SVG charts: line (with crosshair and tooltip), and diverging bars.
  * One labeled y axis per chart, hairline grid, 1.5px marks, one series color
- * unless a second carries different meaning, the selected point in accent
+ * unless a second carries different meaning, the selected point in ink
  * (DESIGN.md section 3, "Charts").
  */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';

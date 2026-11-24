@@ -19,23 +19,22 @@
   --pressed: oklch(0.285 0.006 165);
   --rule: oklch(0.27 0.005 165);
   --edge: oklch(0.315 0.006 165);
-  --control: oklch(0.52 0.006 165);
+  --control: oklch(0.545 0.006 165);
   --ink: oklch(0.96 0.004 165);
   --ink-2: oklch(0.82 0.006 165);
   --ink-3: oklch(0.69 0.007 165);
   /* The broadcast panels: sunk at 92% over the canvas. */
   --overlay: oklch(0.142 0.004 165 / 0.92);
-  --scrim: oklch(0.1 0.004 165 / 0.5);
 
   /* Accent: signal orange. The primary action, live state, focus, checks, fills. */
   --accent: oklch(0.77 0.16 58);
-  --accent-hover: oklch(0.82 0.14 62);
+  --accent-hover: oklch(0.82 0.12 64);
   --on-accent: oklch(0.2 0.03 58);
 
   /* Semantic. */
   --danger: oklch(0.68 0.2 22);
   --danger-fill: oklch(0.55 0.2 24);
-  --danger-soft: oklch(0.55 0.2 24 / 0.16);
+  --danger-soft: oklch(0.55 0.2 24 / 0.12);
   --on-danger: oklch(0.99 0 0);
   --caution: oklch(0.87 0.16 95);
 

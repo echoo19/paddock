@@ -155,7 +155,7 @@ export function GarageScreen() {
           />
           <button
             type="button"
-            className="btn btn--primary"
+            className="btn"
             onClick={() => setShowConnect((v) => !v)}
             aria-expanded={showConnect}
             data-testid="add-entry"
@@ -208,7 +208,7 @@ export function GarageScreen() {
       ) : null}
 
       {entries.status === 'loading' ? (
-        <LoadingBlock label="Loading the garage" rows={2} columns={4} height={392} />
+        <LoadingBlock label="Loading the garage" rows={2} columns={4} height={392} shape="cards" />
       ) : null}
       {entries.status === 'error' ? (
         <ErrorState error={entries.error} onRetry={entries.reload} title="Garage did not load" />

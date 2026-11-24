@@ -249,15 +249,18 @@ export function LoadingBlock({
   rows = 3,
   height = 120,
   columns = 1,
+  shape,
 }: {
   label: string;
   rows?: number;
   height?: number;
   columns?: number;
+  /** Draw each block as a garage card: the bay, then the body. */
+  shape?: 'cards';
 }) {
   return (
     <div
-      className="loading-block"
+      className={`loading-block${shape ? ` loading-block--${shape}` : ''}`}
       role="status"
       aria-live="polite"
       data-testid="loading-state"

@@ -41,7 +41,7 @@ not Lectern's warm hue; the cast is felt more than seen.
 | Raised  | `--raised`  | 0.245 0.006 165 | Hover fill, the selected segment, the current row                                               |
 | Rule    | `--rule`    | 0.27 0.005 165  | Hairlines between rows inside a panel                                                           |
 | Edge    | `--edge`    | 0.315 0.006 165 | Panel and shell edges                                                                           |
-| Control | `--control` | 0.52 0.006 165  | Edges of inputs, checkboxes and outline buttons (3:1 on ground)                                 |
+| Control | `--control` | 0.545 0.006 165 | Edges of inputs, checkboxes and outline buttons (3:1 on ground)                                 |
 | Ink     | `--ink`     | 0.96 0.004 165  | Primary text, figures                                                                           |
 | Ink 2   | `--ink-2`   | 0.82 0.006 165  | Secondary text, labels that are read                                                            |
 | Ink 3   | `--ink-3`   | 0.69 0.007 165  | Meta, units, idle glyphs. The minimum-contrast text token                                       |
@@ -51,12 +51,12 @@ signage, tow straps and marshal posts: a working color, not a decoration, and no
 lime and purple-blue gradients that mark generated UI. It is spent, about once per view, on:
 
 - the primary action (one per view: Start race, Watch race, Play),
-- live state (a live session, the live dot in the nav),
+- live state (the dot beside a live session, the live dot in the nav),
 - the focus ring,
-- checked boxes and progress fills (the test budget used, the gauntlet bar),
-- the one highlighted point in a chart.
+- checked boxes and the gauntlet's progress fill.
 
-Never on headings, borders at rest, backgrounds, idle icons, or the current nav item (that is ink).
+Never on headings, borders at rest, backgrounds, idle icons, the current nav item, a selected run
+or chart point (those are ink), or a count of used test runs (ink 2).
 
 **Semantic colors**, used only for their meaning:
 
@@ -228,8 +228,8 @@ baseline reads "Baseline" in ink-3 and its kind in ink-2. The mode follows at th
 
 **Status marks**: one shape per state, its word as the accessible name and tooltip. Live is a solid
 8px accent dot (static); submitted a check; expired a warning triangle in caution; rejected an
-x-circle in danger. The word is shown only where the state is why you are looking (the session
-header).
+x-circle in danger. Live always carries its word beside the dot; the other words show only where
+the state is why you are looking (the session header).
 
 **Notices** (`.notice`): a 40px bar on a panel fill: glyph, one line, an optional dismiss. Error
 notices use the danger glyph; caution notices the caution glyph. No tinted backgrounds except the
@@ -252,7 +252,7 @@ danger button naming the action ("Remove") and a ghost "Keep".
   "Retry".
 
 **Charts**: one y axis, labeled; ticks 12px ink-3; gridlines `--rule`; one series in
-`--series-1` unless a second carries different meaning; the selected point in accent; no legend
+`--series-1` unless a second carries different meaning; the selected point in ink; no legend
 for one series; no fills under lines; bars with a 1px radius.
 
 ## 4. The broadcast package
