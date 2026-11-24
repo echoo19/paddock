@@ -100,13 +100,32 @@ export function liveOwner(dataDir: string): LockInfo | undefined {
   return info && pidAlive(info.pid) ? info : undefined;
 }
 
+/**
+ * Locks this process holds. If the process exits without closing (process.exit,
+ * an uncaught error), the 'exit' hook still removes their files. A kill by a
+ * signal with no listener skips the hook; that lock is stale and the next owner
+ * clears it.
+ */
+const held = new Set<DataDirLock>();
+let exitHookInstalled = false;
+
+function releaseAllOnExit(): void {
+  for (const lock of [...held]) lock.release();
+}
+
 export class DataDirLock {
   private released = false;
 
   private constructor(
     readonly dataDir: string,
     private info: LockInfo,
-  ) {}
+  ) {
+    held.add(this);
+    if (!exitHookInstalled) {
+      exitHookInstalled = true;
+      process.on('exit', releaseAllOnExit);
+    }
+  }
 
   /** Takes the lock or throws DataDirLocked. Clears a stale lock left by a dead process. */
   static acquire(dataDir: string): DataDirLock {
@@ -155,9 +174,11 @@ export class DataDirLock {
     renameSync(tmp, path);
   }
 
+  /** Removes the lock file (only if it is still ours). Synchronous: done when this returns. */
   release(): void {
     if (this.released) return;
     this.released = true;
+    held.delete(this);
     const current = readLock(this.dataDir);
     if (current && current.nonce === this.info.nonce) {
       rmSync(join(this.dataDir, LOCK_FILE), { force: true });

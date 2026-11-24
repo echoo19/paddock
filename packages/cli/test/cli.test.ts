@@ -1,4 +1,5 @@
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
+import { spawn } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { join } from 'node:path';
@@ -329,6 +330,51 @@ describe('against the owner of the data directory', () => {
     );
     expect(readLock(dir)).toBeUndefined();
     await expect(fetch(`${url}/api/health`)).rejects.toThrow();
+  });
+
+  it('start asked to stop while starting shuts down cleanly without announcing itself', async () => {
+    const { dir, common } = await setup('stop-early');
+    const out = await cli(['start', ...common], { waitForStop: () => Promise.resolve() });
+    expect(out.code).toBe(0);
+    expect(out.stdout).not.toContain('Paddock is running');
+    expect(existsSync(join(dir, 'paddock.lock'))).toBe(false);
+  });
+
+  // A SIGTERM that lands before the "running" line (here: as soon as the lock file
+  // appears, early in startup) must still go through the clean stop. Before the
+  // listeners were installed up front, Node's default action killed the process
+  // and left the lock behind.
+  it('a SIGTERM during startup still removes the lock', async () => {
+    const { dir, common } = await setup('sigterm-early');
+    const lock = join(dir, 'paddock.lock');
+    const child = spawn(
+      process.execPath,
+      [
+        '--conditions=@paddock/source',
+        '--import',
+        'tsx',
+        join(cliDir, 'src', 'bin.ts'),
+        'start',
+        ...common,
+      ],
+      { cwd: cliDir, stdio: ['ignore', 'pipe', 'pipe'], env: { PATH: process.env.PATH ?? '' } },
+    );
+    cleanups.push(() => {
+      if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL');
+    });
+    child.stdout.resume();
+    child.stderr.resume();
+    const exited = new Promise<{ code: number | null; signal: NodeJS.Signals | null }>((r) =>
+      child.once('exit', (code, signal) => r({ code, signal })),
+    );
+    const start = Date.now();
+    while (!existsSync(lock) && child.exitCode === null && Date.now() - start < 60_000) {
+      await new Promise((r) => setTimeout(r, 2));
+    }
+    expect(existsSync(lock)).toBe(true);
+    child.kill('SIGTERM');
+    expect(await exited).toEqual({ code: 0, signal: null });
+    expect(existsSync(lock)).toBe(false);
   });
 
   it('start reports a port taken by another program', async () => {

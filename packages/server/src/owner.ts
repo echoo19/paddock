@@ -91,9 +91,13 @@ export async function startOwner(options: OwnerOptions): Promise<Owner> {
     url: server.url,
     close() {
       closing ??= (async () => {
-        paddock.lock.setPort(null);
-        await server.close();
-        await paddock.close();
+        try {
+          paddock.lock.setPort(null);
+          await server.close();
+        } finally {
+          // Releases the lock even if the HTTP side failed to close.
+          await paddock.close();
+        }
       })();
       return closing;
     },

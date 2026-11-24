@@ -321,10 +321,17 @@ export class Paddock {
   async close(): Promise<void> {
     if (this.closed) return;
     this.closed = true;
-    await this.pool.close();
-    await Promise.allSettled([...this.jobs.values(), ...this.background]);
-    this.db.close();
-    this.lock.release();
+    try {
+      await this.pool.close();
+      await Promise.allSettled([...this.jobs.values(), ...this.background]);
+    } finally {
+      try {
+        this.db.close();
+      } finally {
+        // Last, and whatever failed above: once close() settles the lock file is gone.
+        this.lock.release();
+      }
+    }
   }
 
   get isClosed(): boolean {
