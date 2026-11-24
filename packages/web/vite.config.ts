@@ -51,6 +51,8 @@ function fixtureData(): Plugin {
 }
 
 export default defineConfig({
+  // Relative asset paths, so dist/ works from whatever path serves it.
+  base: './',
   plugins: [react(), fixtureData()],
   // Build @paddock/shared from its TypeScript source, so the app needs no prior build step.
   resolve: { conditions: ['@paddock/source', ...defaultClientConditions] },

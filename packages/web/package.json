@@ -10,7 +10,8 @@
     "build": "pnpm run fixtures:data && vite build",
     "preview": "vite preview",
     "typecheck": "tsc -p tsconfig.json",
-    "test": "vitest run"
+    "test": "vitest run",
+    "e2e": "pnpm run build && playwright test"
   },
   "dependencies": {
     "@fontsource-variable/archivo": "^5.3.0",

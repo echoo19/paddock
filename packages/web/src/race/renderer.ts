@@ -27,6 +27,28 @@ function easeOutQuint(u: number): number {
   return 1 - (1 - u) ** 5;
 }
 
+let softwareRenderer: boolean | undefined;
+
+/** True when WebGL runs on a CPU rasterizer such as SwiftShader or llvmpipe. */
+export function isSoftwareRenderer(): boolean {
+  if (softwareRenderer !== undefined) return softwareRenderer;
+  softwareRenderer = false;
+  try {
+    const gl =
+      document.createElement('canvas').getContext('webgl2') ??
+      document.createElement('canvas').getContext('webgl');
+    if (gl) {
+      const info = gl.getExtension('WEBGL_debug_renderer_info');
+      const name = String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
+      softwareRenderer = /swiftshader|llvmpipe|softpipe|software/i.test(name);
+      gl.getExtension('WEBGL_lose_context')?.loseContext();
+    }
+  } catch {
+    softwareRenderer = false;
+  }
+  return softwareRenderer;
+}
+
 /** A soft round glow, drawn once and tinted per car. */
 function makeGlowTexture(): Texture {
   const size = 128;
@@ -289,12 +311,15 @@ export class RaceRenderer {
   ): Promise<RaceRenderer> {
     const app = new Application();
     const rect = host.getBoundingClientRect();
+    // On a software rasterizer (no GPU, e.g. headless CI) multisampling costs
+    // more than the whole scene, so drop it there. GPUs get full quality.
+    const software = isSoftwareRenderer();
     await app.init({
       width: Math.max(1, Math.round(rect.width)),
       height: Math.max(1, Math.round(rect.height)),
       background: opts.background ?? PALETTE.ground,
-      antialias: true,
-      resolution: Math.min(2, window.devicePixelRatio || 1),
+      antialias: !software,
+      resolution: software ? 1 : Math.min(2, window.devicePixelRatio || 1),
       autoDensity: true,
       autoStart: false,
       sharedTicker: false,
