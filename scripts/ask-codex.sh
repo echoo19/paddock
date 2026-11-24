@@ -6,6 +6,7 @@
 #   scripts/ask-codex.sh "question or review request"
 #   scripts/ask-codex.sh < prompt.txt
 #   CODEX_EFFORT=medium scripts/ask-codex.sh "quick question"
+#   CODEX_IMAGES="a.png b.png" scripts/ask-codex.sh "review these screens"
 #
 # This is an out-of-band advisor for the people and agents building Paddock.
 # Nothing in the product, its tests, or check.sh may call it.
@@ -31,12 +32,21 @@ PREAMBLE="You are an independent reviewer for the Paddock project in this direct
 
 "
 
-codex exec \
+# CODEX_IMAGES: space-separated image paths to attach (screenshots, filmstrips).
+IMAGE_ARGS=()
+for img in ${CODEX_IMAGES:-}; do
+  [ -f "$img" ] || { echo "image not found: $img" >&2; exit 2; }
+  IMAGE_ARGS+=(-i "$img")
+done
+
+# The prompt goes in on stdin: -i takes several files and would otherwise
+# swallow a prompt argument that follows it.
+printf '%s' "${PREAMBLE}${PROMPT}" | codex exec \
   -m "${CODEX_MODEL:-gpt-6.2-astra}" \
   -c model_reasoning_effort="\"${CODEX_EFFORT:-high}\"" \
   -s read-only --ephemeral --color never \
   -C "$ROOT" -o "$OUT" \
-  "${PREAMBLE}${PROMPT}" >"$OUT.log" 2>&1 || {
+  ${IMAGE_ARGS[@]+"${IMAGE_ARGS[@]}"} >"$OUT.log" 2>&1 || {
   echo "codex failed, see $OUT.log" >&2
   tail -20 "$OUT.log" >&2
   exit 1
