@@ -327,7 +327,10 @@ front axle limit uses Cap_f * cos(delta)
 ```
 
 Measured steady-state lateral acceleration matches the refined prediction within a few
-percent (see the tests for the numbers).
+percent (see the tests for the numbers). The refined prediction still leaves out two effects
+the simulator includes: the sideways component of the drive force on steered front-drive
+wheels (it points into the turn), and the drag component from the body's slip angle. On
+front-drive cases the simulator therefore beats the refined prediction by a few percent.
 
 ## 9. Tracks (`track/`)
 

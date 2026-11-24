@@ -376,7 +376,7 @@ fn native_hash_matches_the_wasm_smoke_test() {
     let out = ok_value(&run_scripted_json(&request.to_string()));
     assert_eq!(
         out["replay_hash"],
-        json!("0189f44dc4db583e52934a777520bfa4ba332f77c074c31465f46c78ef6f709b")
+        json!("508db00705237de70c52f18dab5cdc64197b9860790d8671b877e2f5cafb062c")
     );
 }
 
@@ -389,7 +389,7 @@ fn native_time_trial_hash_matches_the_wasm_smoke_test() {
     let out = ok_value(&run_time_trial_json(&request.to_string()));
     assert_eq!(
         out["telemetry"]["replay_hash"],
-        json!("c65b41a293c8df4a794875a3725fa9aa5ca7a4e446c26e1e3efbb90c681c12d6")
+        json!("dcd9d4a7c511510bd9e94816f7d70dd8061d07983d3584d7f6d262c13c1e5468")
     );
 }
 
