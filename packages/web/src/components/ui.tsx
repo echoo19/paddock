@@ -58,8 +58,8 @@ export function BaselineTag({ kind }: { kind: BaselineKind }) {
  * How an entry's benchmark claim was made: a run under the operator's
  * benchmark lock (run token) versus a mode the agent only declared.
  */
-export function BenchmarkMark({ entry }: { entry: Pick<EntrySummary, 'mode' | 'benchmark_run'> }) {
-  if (entry.benchmark_run) {
+export function BenchmarkMark({ entry }: { entry: Pick<EntrySummary, 'mode' | 'verification'> }) {
+  if (entry.verification === 'operator_locked') {
     return (
       <span
         className="ident__mode"

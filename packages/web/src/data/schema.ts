@@ -17,6 +17,7 @@
  */
 import { CH, parse, type Replay, type SchemaName, type SchemaTypeMap } from '@paddock/shared';
 import type {
+  Verification,
   AgentKeySummary,
   ConnectInfo,
   CreateAgentKeyResult,
@@ -39,7 +40,7 @@ import type {
   TrackSummary,
   TrackTime,
 } from '@paddock/shared';
-import { DataError, type LiveEvent } from './types';
+import { DataError, type LiveEvent, type ScoringRule } from './types';
 
 type Check<T> = (v: unknown, path: string) => T;
 
@@ -197,6 +198,15 @@ const stats: Check<EntryStats> = (v, p) => {
 
 const baselineKind = oneOf('reference', 'random', 'optimizer_20', 'optimizer_unlimited');
 
+/** How a benchmark claim was made. Older servers sent only `benchmark_run`. */
+const verificationKind = oneOf('self_declared', 'operator_locked');
+function verificationOf(
+  v: Verification | undefined,
+  benchmarkRun: boolean | undefined,
+): Verification {
+  return v ?? (benchmarkRun ? 'operator_locked' : 'self_declared');
+}
+
 export const entrySummary: Check<EntrySummary> = (v, p) => {
   const e = obj({
     id: str,
@@ -208,6 +218,7 @@ export const entrySummary: Check<EntrySummary> = (v, p) => {
     design: schema('design'),
     submitted_at: str,
     archived: opt(bool),
+    verification: opt(verificationKind),
     benchmark_run: opt(bool),
     trusted_baseline: opt(bool),
     stats,
@@ -215,7 +226,9 @@ export const entrySummary: Check<EntrySummary> = (v, p) => {
   return {
     ...e,
     archived: e.archived ?? false,
-    benchmark_run: e.benchmark_run ?? false,
+    verification: verificationOf(e.verification, e.benchmark_run),
+    // Deprecated in the API; kept only because the shared type still requires it.
+    benchmark_run: verificationOf(e.verification, e.benchmark_run) === 'operator_locked',
     trusted_baseline: e.trusted_baseline ?? false,
     stats: e.stats,
   };
@@ -226,6 +239,7 @@ export const entryDetail: Check<EntryDetail> = (v, p) => {
     entry: schema('entry'),
     stats,
     archived: opt(bool),
+    verification: opt(verificationKind),
     benchmark_run: opt(bool),
     trusted_baseline: opt(bool),
   })(v, p);
@@ -233,7 +247,9 @@ export const entryDetail: Check<EntryDetail> = (v, p) => {
     entry: d.entry,
     stats: d.stats,
     archived: d.archived ?? false,
-    benchmark_run: d.benchmark_run ?? false,
+    verification: verificationOf(d.verification, d.benchmark_run),
+    // Deprecated in the API; kept only because the shared type still requires it.
+    benchmark_run: verificationOf(d.verification, d.benchmark_run) === 'operator_locked',
     trusted_baseline: d.trusted_baseline ?? false,
   };
 };
@@ -455,6 +471,7 @@ export const sessionSummary: Check<SessionSummary> = (v, p) => {
     agent: obj({ model: str, harness: str, harness_version: opt(str) }),
     status: oneOf('active', 'submitted', 'expired'),
     closed_reason: opt(str),
+    verification: opt(verificationKind),
     benchmark_run: opt(bool),
     sim_version: opt(str),
     ruleset: opt(str),
@@ -469,7 +486,9 @@ export const sessionSummary: Check<SessionSummary> = (v, p) => {
   })(v, p);
   return {
     ...s,
-    benchmark_run: s.benchmark_run ?? false,
+    verification: verificationOf(s.verification, s.benchmark_run),
+    // Deprecated in the API; kept only because the shared type still requires it.
+    benchmark_run: verificationOf(s.verification, s.benchmark_run) === 'operator_locked',
     sim_version: s.sim_version ?? '',
     ruleset: s.ruleset ?? '',
     protocol: s.protocol ?? '',
@@ -670,3 +689,20 @@ export function liveEvent(raw: unknown): LiveEvent | null {
     return null;
   }
 }
+
+/** `ScoringInfo` from the rules, reduced to what a person reads on Standings. */
+export const scoringRule: Check<ScoringRule> = (v, p) => {
+  const s = obj({
+    time_trial: obj({ laps: num }),
+    tracks: obj({ public: num, held_out: num }),
+    dnf_seconds_per_lap: num,
+    track_limits: obj({ penalty_s_per_excursion: num }),
+  })(v, p);
+  return {
+    laps: s.time_trial.laps,
+    public_tracks: s.tracks.public,
+    held_out_tracks: s.tracks.held_out,
+    dnf_seconds_per_lap: s.dnf_seconds_per_lap,
+    penalty_s_per_excursion: s.track_limits.penalty_s_per_excursion,
+  };
+};

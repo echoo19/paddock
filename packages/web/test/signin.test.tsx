@@ -38,8 +38,10 @@ const health = (operator: boolean): HealthResponse => ({
   sim_version: '0.1.0',
   sim_backend: 'wasm',
   ruleset: 'formula-a-v1',
+  ruleset_hash: 'a'.repeat(64),
   protocol: 'paddock-standard-v1',
   benchmark_locked: false,
+  agent_key_required: false,
   operator,
   integrity_problems: 0,
 });

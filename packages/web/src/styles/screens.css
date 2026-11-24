@@ -154,6 +154,13 @@
   line-height: var(--lh-heading);
 }
 
+.page-head__lede {
+  max-width: 72ch;
+  color: var(--ink-3);
+  font-size: var(--fs-small);
+  text-align: right;
+}
+
 .page-head__actions {
   display: flex;
   align-items: center;

@@ -13,7 +13,7 @@ import {
   LoadingBlock,
 } from '../components/ui';
 import { useData, useLiveEvents, useResource } from '../data/hooks';
-import { known, type StandingRow, type Standings } from '../data/types';
+import { known, type ScoringRule, type StandingRow, type Standings } from '../data/types';
 import { formatLapTime } from '../lib/format';
 import { Link } from '../lib/router';
 import { NEUTRAL_LIVERY } from '../lib/palette';
@@ -65,6 +65,7 @@ export function scoreRanks(rows: StandingRow[]): Map<string, number> {
 
 export function StandingsScreen() {
   const res = useResource((d) => d.standings(), []);
+  const rules = useResource((d) => d.rules(), []);
   useLiveEvents((e) => {
     if (e.type === 'standings_changed') res.reload();
   });
@@ -72,6 +73,9 @@ export function StandingsScreen() {
     <div className="page standings" data-testid="screen-standings">
       <header className="page-head">
         <h1>Standings</h1>
+        {rules.status === 'ok' && rules.data.scoring ? (
+          <ScoringLine rule={rules.data.scoring} />
+        ) : null}
       </header>
       {res.status === 'loading' ? (
         <LoadingBlock label="Loading standings" rows={2} height={240} />
@@ -81,6 +85,19 @@ export function StandingsScreen() {
       ) : null}
       {res.status === 'ok' ? <StandingsBody data={res.data} /> : null}
     </div>
+  );
+}
+
+/** The scoring rule in one line, from the server's numbers. */
+function ScoringLine({ rule }: { rule: ScoringRule }) {
+  const tracks = rule.public_tracks + rule.held_out_tracks;
+  return (
+    <p className="page-head__lede" data-testid="scoring-rule">
+      Score: total time over {rule.laps}-lap standing-start time trials on {tracks} tracks (
+      {rule.public_tracks} public, {rule.held_out_tracks} held out). A DNF counts{' '}
+      {rule.dnf_seconds_per_lap} s a lap; each track-limits excursion adds{' '}
+      {rule.penalty_s_per_excursion} s. Lower is better.
+    </p>
   );
 }
 
