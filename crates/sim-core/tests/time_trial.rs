@@ -62,19 +62,6 @@ fn pursuit(speed: f64, lookahead: impl Fn(f64) -> f64 + 'static) -> Controller<'
     })
 }
 
-/// [`pursuit`] at `speed`, but steering fixed at `steer` while `window` holds: a tight turn
-/// into the infield, then back to the track.
-fn cutter(speed: f64, window: std::ops::Range<f64>, steer: f64) -> Controller<'static> {
-    let mut follow = pursuit(speed, |_| 8.0);
-    Box::new(move |input: &DriverInput<'_>| {
-        let mut c = follow(input);
-        if window.contains(&input.t_s) {
-            c.steer = steer;
-        }
-        c
-    })
-}
-
 fn run(
     request: &TimeTrialRequest,
     controller: impl Fn() -> Controller<'static>,
