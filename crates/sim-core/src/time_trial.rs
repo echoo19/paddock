@@ -3,7 +3,7 @@
 
 use serde::Serialize;
 
-use crate::driver::{self, Driver, DriverInput, NextGate, TrackPosition};
+use crate::driver::{self, Driver, DriverInput, NextGate, RacingLine, TrackPosition};
 use crate::math::{round_to, wrap_angle};
 use crate::replay::{CarRecorder, FRAME_HZ, GateSide, replay_hash};
 use crate::track::TrackModel;
@@ -500,8 +500,9 @@ fn per_wheel(wear: [f64; 4]) -> PerWheel {
 /// Runs a single-car time trial with the standard driver. See SIM_API.md and PHYSICS.md
 /// section 14.
 pub fn run_time_trial(request: &TimeTrialRequest) -> Result<TimeTrialResponse, SimError> {
-    run_with_controller(request, &mut |spec, track, seed| {
-        let mut driver = Driver::new(spec, track, seed);
+    // One racing line serves both the driver and the theoretical lap.
+    run_with_line(request, &mut |spec, track, seed, line| {
+        let mut driver = Driver::with_line(spec, track, line, seed);
         Box::new(move |input: &DriverInput<'_>| driver.control(input))
     })
 }
@@ -517,12 +518,21 @@ pub fn run_with_controller<'c>(
     request: &TimeTrialRequest,
     make: &mut dyn FnMut(&CarSpec, &TrackModel, u32) -> Controller<'c>,
 ) -> Result<TimeTrialResponse, SimError> {
+    run_with_line(request, &mut |spec, track, seed, _| make(spec, track, seed))
+}
+
+/// The run itself: builds the car's racing line once, for the theoretical lap and for `make`.
+fn run_with_line<'c>(
+    request: &TimeTrialRequest,
+    make: &mut dyn FnMut(&CarSpec, &TrackModel, u32, &RacingLine) -> Controller<'c>,
+) -> Result<TimeTrialResponse, SimError> {
     request.check().map_err(SimError::invalid_request)?;
     check_ruleset(&request.ruleset)?;
     let spec = CarSpec::new(&request.design, &request.ruleset)?;
     let track = TrackModel::new(&request.track)?;
-    let theoretical = driver::theoretical_lap_s(&spec, &track).ok();
-    let mut driver = make(&spec, &track, request.seed);
+    let line = RacingLine::for_car(&spec, &track);
+    let theoretical = driver::theoretical_lap_with_line(&spec, &track, &line).ok();
+    let mut driver = make(&spec, &track, request.seed, &line);
 
     let laps = request.laps;
     let start = track.start();
