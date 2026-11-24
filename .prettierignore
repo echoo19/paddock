@@ -30,3 +30,4 @@ tracks/
 # Generated, minified replay fixtures
 packages/web/fixtures/
 /docs/briefs/
+/docs/reviews/
