@@ -14,7 +14,7 @@ export const PALETTE = {
   edge: 0xdff6ff,
   edgeGlow: 0x4cc9ff,
   kerbRed: 0xf0373f,
-  kerbWhite: 0xf1f4f2,
+  kerbWhite: 0xc8cecb,
   rubber: 0x040505,
   smoke: 0xc8cfcc,
   dust: 0xb59a74,

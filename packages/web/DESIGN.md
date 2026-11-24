@@ -433,7 +433,7 @@ about 0.03 in luminance, 1.5 times its own, while every car's halo lifts the asp
 0.18. The cars are drawn from their spec in one shared artwork (`src/race/car-art.ts`)
 for garage, entry, standings and replay; every body style shows its front (the prototype: a
 tapered nose, fenders in the outline with a waist between them, a canopy pointed forward and
-square behind, the number on the nose); kerbs are red and white blocks at apex and exit; trails take the
+square behind, the number on the nose); kerbs are red and white blocks at apex and exit, the white held to a soft white (0.6 luminance) so a kerb never outshines a dark car beside it; trails take the
 car's own livery and lengthen with speed, tuned on real replays to about three car lengths at
 100 km/h and six at 230 km/h, the two wheel lines at 60% so the trail reads as speed and not as
 a streak across the frame; tire marks are near-black rubber; smoke is grey, dust is
