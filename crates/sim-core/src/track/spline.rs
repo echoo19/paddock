@@ -94,42 +94,78 @@ impl Segment {
         hypot(dx, dy)
     }
 
-    /// Largest `|curvature|` on the segment and the arc length where it occurs. Evaluated at
-    /// every arc-length table node (both ends included, at most 0.5 m apart), then refined by
-    /// ternary search around the largest node.
+    /// An upper bound on the largest `|curvature|` anywhere on the segment, within a relative
+    /// 1e-6 of the true maximum, and the arc length where the maximum was found.
+    ///
+    /// Branch and bound over the parameter: on an interval, the curvature numerator
+    /// `N(t) = p'(t) x p''(t)` is a quadratic (bounded exactly by its ends and vertex) and the
+    /// speed `|p'(t)|` is at least `|p'(mid)| - max|p''| * width / 2` (`p''` is linear, so its
+    /// maximum is at an end). Their ratio bounds `|curvature|` on the whole interval, so no
+    /// tighter spot can hide between samples.
     pub(crate) fn max_curvature(&self) -> (f64, f64) {
+        let curvature = |t: f64| self.sample(t).curvature.abs();
+        let mut best = (0.0_f64, 0.0_f64); // (curvature, t)
+        let mut stack: Vec<(f64, f64)> = (0..64)
+            .map(|k| (f64::from(k) / 64.0, f64::from(k + 1) / 64.0))
+            .collect();
+        for &t in &[0.0, 1.0] {
+            let k = curvature(t);
+            if k > best.0 {
+                best = (k, t);
+            }
+        }
+        let mut unresolved: f64 = 0.0;
+        let mut budget = 200_000usize;
+        while let Some((t0, t1)) = stack.pop() {
+            let mid = 0.5 * (t0 + t1);
+            let k = curvature(mid);
+            if k > best.0 {
+                best = (k, mid);
+            }
+            let bound = self.curvature_bound(t0, t1);
+            if bound <= best.0 * (1.0 + 1e-6) {
+                continue;
+            }
+            if budget == 0 || t1 - t0 < 1e-12 {
+                unresolved = unresolved.max(bound);
+                continue;
+            }
+            budget -= 1;
+            stack.push((t0, mid));
+            stack.push((mid, t1));
+        }
         let steps = self.table.len().saturating_sub(1).max(1);
-        let kappa = |t: f64| self.sample(t).curvature.abs();
-        let mut best = (0usize, kappa(0.0));
-        for k in 1..=steps {
-            let value = kappa(k as f64 / steps as f64);
-            if value > best.1 {
-                best = (k, value);
-            }
-        }
-        let (k, mut peak) = best;
-        let mut lo = k.saturating_sub(1) as f64 / steps as f64;
-        let mut hi = (k + 1).min(steps) as f64 / steps as f64;
-        let mut at = k as f64 / steps as f64;
-        for _ in 0..60 {
-            let m1 = lo + (hi - lo) / 3.0;
-            let m2 = hi - (hi - lo) / 3.0;
-            let (k1, k2) = (kappa(m1), kappa(m2));
-            if k1 < k2 {
-                lo = m1;
-            } else {
-                hi = m2;
-            }
-            for (t, value) in [(m1, k1), (m2, k2)] {
-                if value > peak {
-                    peak = value;
-                    at = t;
-                }
-            }
-        }
-        let index = (at * steps as f64).floor() as usize;
+        let index = (best.1 * steps as f64).floor() as usize;
         let arc = self.table.get(index.min(steps)).copied().unwrap_or(0.0);
-        (peak, arc)
+        (best.0.max(unresolved), arc)
+    }
+
+    /// An upper bound on `|curvature|` over `[t0, t1]` (infinite if the speed bound reaches 0).
+    fn curvature_bound(&self, t0: f64, t1: f64) -> f64 {
+        let cross = |u: [f64; 2], w: [f64; 2]| u[0] * w[1] - u[1] * w[0];
+        let get = |v: &[f64; 2]| [v[0], v[1]];
+        let (a, b, c) = (get(&self.a), get(&self.b), get(&self.c));
+        // N(t) = -6 (a x b) t^2 + 6 (c x a) t + 2 (c x b)
+        let (q2, q1, q0) = (-6.0 * cross(a, b), 6.0 * cross(c, a), 2.0 * cross(c, b));
+        let n_at = |t: f64| ((q2 * t + q1) * t + q0).abs();
+        let mut max_n = n_at(t0).max(n_at(t1));
+        if q2 != 0.0 {
+            let vertex = -q1 / (2.0 * q2);
+            if vertex > t0 && vertex < t1 {
+                max_n = max_n.max(n_at(vertex));
+            }
+        }
+        let second = |t: f64| {
+            let [dx, dy] = [6.0 * a[0] * t + 2.0 * b[0], 6.0 * a[1] * t + 2.0 * b[1]];
+            hypot(dx, dy)
+        };
+        let max_second = second(t0).max(second(t1));
+        let mid = 0.5 * (t0 + t1);
+        let speed = self.speed(mid) - max_second * (t1 - t0) / 2.0;
+        if speed <= 0.0 {
+            return f64::INFINITY;
+        }
+        max_n / (speed * speed * speed)
     }
 
     pub(crate) fn length(&self) -> f64 {

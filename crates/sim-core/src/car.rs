@@ -13,6 +13,9 @@ use crate::{Design, Ruleset, SimError};
 /// Matches the tire-mark bits 8-11 of the replay `flags` channel.
 pub const WHEEL_NAMES: [&str; 4] = ["front_left", "front_right", "rear_left", "rear_right"];
 
+/// The rev limiter fades engine torque to zero over this many rpm below the redline.
+pub const LIMITER_FADE_RPM: f64 = 250.0;
+
 /// Revolutions per minute per radian per second.
 const RPM_PER_RAD_S: f64 = 60.0 / (2.0 * PI);
 
@@ -265,14 +268,17 @@ impl CarSpec {
 
     /// Total drive force at the wheels (N) at full throttle in `gear` (0-based) at `speed_ms`.
     ///
-    /// `T(max(rpm, idle)) * ratio * final_drive * efficiency / wheel_radius`, and 0 when the rpm
-    /// is above the redline (the rev limiter cuts drive).
+    /// `L(rpm) * T(max(rpm, idle)) * ratio * final_drive * efficiency / wheel_radius`, where
+    /// the limiter factor `L = min(1, (redline - rpm) / 250)` fades drive to 0 at the redline.
     pub fn full_throttle_force_n(&self, gear: usize, speed_ms: f64) -> f64 {
         let rpm = self.rpm_at(gear, speed_ms);
-        if rpm > self.redline_rpm {
+        if rpm >= self.redline_rpm {
             return 0.0;
         }
-        self.curve_torque_nm(rpm.max(self.idle_rpm))
+        // The rev limiter fades torque out over the last LIMITER_FADE_RPM before the redline.
+        let limiter = ((self.redline_rpm - rpm) / LIMITER_FADE_RPM).min(1.0);
+        limiter
+            * self.curve_torque_nm(rpm.max(self.idle_rpm))
             * self.overall_ratio(gear)
             * self.drivetrain_efficiency
             / self.wheel_radius_m

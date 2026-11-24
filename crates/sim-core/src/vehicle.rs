@@ -34,7 +34,7 @@ pub const DT: f64 = 1.0 / STEP_HZ;
 pub const LOW_SPEED_MS: f64 = 3.0;
 
 /// Width (m/s of wheel speed) of the band around zero over which a brake goes from holding
-/// against drive to opposing motion at its full force. See PHYSICS.md section 7.
+/// against drive to opposing the wheel's motion at its full force. See PHYSICS.md section 5.
 pub const BRAKE_FADE_MS: f64 = 0.5;
 
 /// A downshift waits until the speed is this fraction below the upshift speed into the current
@@ -134,8 +134,10 @@ pub struct WheelOutput {
 /// What the car did during a step. Accelerations are those applied during the step.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct StepOutput {
-    /// Acceleration of the CG in the body frame, m/s^2 (x forward, y right): all forces,
-    /// including drag, divided by mass.
+    /// Acceleration of the CG in the body frame, m/s^2 (x forward, y right): contact-patch
+    /// forces plus drag at the start-of-step speed, divided by mass, before integration. The
+    /// velocity update applies drag as a scale factor (PHYSICS.md section 1), so the actual
+    /// change in velocity over the step differs from this by O(dt).
     pub ax_body_ms2: f64,
     pub ay_body_ms2: f64,
     /// Yaw acceleration, rad/s^2.
@@ -215,10 +217,20 @@ fn wheel_loads(spec: &CarSpec, down_f: f64, down_r: f64, fx_t: f64, fy_t: f64) -
     let shift = clamp(fx_t * spec.cg_height_m / spec.wheelbase_m, -rear0, front0);
     let front = front0 - shift;
     let rear = rear0 + shift;
-    // Lateral transfer per axle, bounded by half that axle's load.
+    // Lateral transfer split by roll stiffness, each axle bounded by half its load. What one
+    // axle cannot carry (its inside wheel has lifted) goes to the other up to its own bound,
+    // so the roll moment is conserved while either axle can take it.
     let lateral = fy_t * spec.cg_height_m / spec.track_width_m;
-    let lat_f = clamp(lateral * spec.roll_front, -front / 2.0, front / 2.0);
-    let lat_r = clamp(lateral * (1.0 - spec.roll_front), -rear / 2.0, rear / 2.0);
+    let (lim_f, lim_r) = (front / 2.0, rear / 2.0);
+    let mut lat_f = clamp(lateral * spec.roll_front, -lim_f, lim_f);
+    let mut lat_r = clamp(lateral * (1.0 - spec.roll_front), -lim_r, lim_r);
+    let residual = lateral - lat_f - lat_r;
+    if residual != 0.0 {
+        let new_r = clamp(lat_r + residual, -lim_r, lim_r);
+        let residual = residual - (new_r - lat_r);
+        lat_r = new_r;
+        lat_f = clamp(lat_f + residual, -lim_f, lim_f);
+    }
     // Positive lateral force (to the right) moves load onto the left wheels.
     [
         (front / 2.0 + lat_f).max(0.0),
@@ -402,9 +414,18 @@ impl CarState {
             let cap = mu * load;
             let d_i = drive.get(i).copied().unwrap_or(0.0);
             let b_i = brake.get(i).copied().unwrap_or(0.0);
-            // The brake opposes motion at full force once the wheel rolls faster than the fade
-            // band, and at rest cancels drive up to its capacity (it holds the car).
-            let brake_force = -clamp(d_i + b_i * u / BRAKE_FADE_MS, -b_i, b_i);
+            // At rest the brake cancels drive up to its capacity (it holds the car); rolling,
+            // it opposes the wheel's motion at full force. Across the fade band the two blend.
+            let rolling = clamp(u.abs() / BRAKE_FADE_MS, 0.0, 1.0);
+            let hold = -d_i.min(b_i);
+            let oppose = if u > 0.0 {
+                -b_i
+            } else if u < 0.0 {
+                b_i
+            } else {
+                0.0
+            };
+            let brake_force = (1.0 - rolling) * hold + rolling * oppose;
             let demand = d_i + brake_force;
             let lateral_demand = -cap * spec.tire_lateral_curve(slip);
 
@@ -431,19 +452,14 @@ impl CarState {
                 fy = -slide * sliding * sin(slip);
                 locked = brake_force != 0.0 && demand * brake_force > 0.0;
                 spinning = !locked;
+                // At the onset the tire dissipates what a gripping tire does at its limit.
                 let at_limit = cap * spec.tire_peak_slip_ratio * u.abs();
-                let slid = if locked {
+                power = if locked {
                     // A locked tire slides at its road speed.
-                    hypot(fx, fy) * hypot(u, v)
+                    (1.0 - slide) * at_limit + slide * hypot(fx, fy) * hypot(u, v)
                 } else {
-                    // A spinning tire burns the drive power that does not move the car.
-                    (d_i * u.abs() - fx * u).max(0.0) + (fy * v).abs()
-                };
-                let blended = (1.0 - slide) * at_limit + slide * slid;
-                power = if spinning {
-                    blended.min((d_i * u.abs() - fx * u).max(0.0) + (fy * v).abs())
-                } else {
-                    blended
+                    // A spinning tire adds the drive power that does not move the car.
+                    at_limit + (d_i * u.abs() - fx * u).max(0.0) + (fy * v).abs()
                 };
             }
             let past_peak = slip.abs() > spec.tire_peak_slip_angle_rad;
@@ -457,9 +473,17 @@ impl CarState {
 
             // Back to the body frame (rotate by +steer), plus surface drag when off track.
             let (mut bx, mut by) = (fx * cos_s - fy * sin_s, fx * sin_s + fy * cos_s);
-            if !on {
-                bx -= spec.off_track_drag_n_per_ms * cvx;
-                by -= spec.off_track_drag_n_per_ms * cvy;
+            if !on && load > 0.0 {
+                // Surface drag scales with the wheel's load (relative to a quarter of the
+                // car's weight) and can at most stop the wheel's share of mass in one step.
+                let share = load / (m * spec.gravity_ms2 / 4.0);
+                let patch_speed = hypot(cvx, cvy);
+                let force = (spec.off_track_drag_n_per_ms * share * patch_speed)
+                    .min(load / spec.gravity_ms2 * patch_speed / dt);
+                if patch_speed > 0.0 {
+                    bx -= force * cvx / patch_speed;
+                    by -= force * cvy / patch_speed;
+                }
             }
             fx_contact += bx;
             fy_contact += by;
