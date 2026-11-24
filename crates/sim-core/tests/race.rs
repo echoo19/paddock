@@ -937,3 +937,25 @@ fn every_driver_gets_a_line_that_fits_its_car() {
     .unwrap();
     assert_eq!(fits, vec![true; 3]);
 }
+
+/// Every grid slot launches promptly: no car starts so far off its racing line that its driver
+/// cannot pull away (each passes 5 m/s within its reaction plus about a second).
+#[test]
+fn every_grid_slot_launches_promptly() {
+    for name in ["copper-quay", "hollow-ridge", "long-reach"] {
+        let r = run_race(&request(12, public_track(name), 1, 3, false)).unwrap();
+        let replay = r.replay.as_ref().unwrap();
+        for (c, frames) in replay.frames.iter().enumerate() {
+            let k = frames
+                .chunks(12)
+                .position(|f| f[3] > 500)
+                .expect("the car moves");
+            let t = k as f64 * replay.dt_s;
+            assert!(
+                t <= 1.6,
+                "{name}: grid position {} reached 5 m/s at {t} s",
+                c + 1
+            );
+        }
+    }
+}

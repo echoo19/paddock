@@ -50,21 +50,44 @@ const garbage = errorOf(sim.validate_design('{this is not json', JSON.stringify(
 assert.equal(garbage.code, 'invalid_request');
 assert.match(garbage.message, /design_json is not valid JSON/);
 
-const race = errorOf(
-  sim.run_race(
-    JSON.stringify({
-      cars: [
-        { car_id: 'reference', name: 'Reference', design: reference },
-        { car_id: 'minimal', name: 'Minimal', design: minimal },
-      ],
-      ruleset,
-      track,
-      laps: 3,
-      seed: 7,
-    }),
-  ),
+// run_race: a small race finishes, byte-identical on repeat, schema-shaped, with both hashes
+// pinned in crates/sim-wasm/tests/envelope.rs as well (native and WASM must agree). The hashes
+// change whenever the driver or the race rules do; update both together.
+const raceRequest = JSON.stringify({
+  cars: [
+    { car_id: 'reference', name: 'Reference', design: reference },
+    { car_id: 'minimal', name: 'Minimal', design: minimal },
+    { car_id: 'third', name: 'Third', design: reference },
+  ],
+  ruleset,
+  track,
+  laps: 2,
+  seed: 7,
+});
+const raceA = sim.run_race(raceRequest);
+assert.equal(raceA, sim.run_race(raceRequest));
+const race = valueOf(raceA);
+assert.deepEqual(race.result.grid, ['reference', 'minimal', 'third']);
+assert.equal(race.result.classification.length, 3);
+assert.deepEqual(
+  race.result.classification.map((c) => c.position),
+  [1, 2, 3],
 );
-assert.equal(race.code, 'not_implemented');
+assert.equal(race.result.classification[0].laps_completed, 2);
+assert.equal(race.replay.kind, 'race');
+assert.equal(race.replay.hash, race.result.replay_hash);
+assert.equal(race.replay.frames.length, 3);
+assert.equal(race.replay.events[0].type, 'start');
+assert.ok(race.replay.events.some((e) => e.type === 'finish'));
+// Grid cars start behind the line: lap -1 in the first frame.
+for (const frames of race.replay.frames) assert.equal(frames[8], -1);
+assert.equal(race.result.result_hash, '56eaf2318ebd3946d525e28c5b380062e85a1bc65fbe8f7f125faebb6dc86698');
+assert.equal(race.result.replay_hash, 'afd88d4b42902b7c11c50d5ac917b65dd75d34785cc921e0606ff75cb44a4be9');
+const quietRace = valueOf(sim.run_race(JSON.stringify({ ...JSON.parse(raceRequest), record_replay: false })));
+assert.equal(quietRace.replay, undefined);
+assert.deepEqual(quietRace.result, race.result);
+const badRace = errorOf(sim.run_race(JSON.stringify({ ...JSON.parse(raceRequest), cars: [] })));
+assert.equal(badRace.code, 'invalid_request');
 
 const scriptedRequest = {
   design: reference,
