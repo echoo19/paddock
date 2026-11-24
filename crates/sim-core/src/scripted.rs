@@ -7,7 +7,7 @@ use crate::math::hypot;
 use crate::replay::{CarRecorder, FRAME_DT_S, FRAME_HZ, replay_hash};
 use crate::track::TrackModel;
 use crate::validate::check_ruleset;
-use crate::vehicle::{CarState, Controls, STEP_HZ};
+use crate::vehicle::{CarState, Controls, STEP_HZ, StepOutput};
 use crate::{
     DEFAULT_CAR_ID, DEFAULT_CAR_NAME, Design, RaceCar, Replay, ReplayChannels, ReplayEvent,
     ReplayEventType, ReplayFormat, ReplayKind, Ruleset, SIM_VERSION, ScriptedFinalState,
@@ -93,18 +93,26 @@ pub fn run_scripted(request: &ScriptedRequest) -> Result<ScriptedResponse, SimEr
     let step = |k_dt: (f64, f64),
                 car: &mut CarState,
                 recorder: &mut CarRecorder,
-                events: &mut Vec<ReplayEvent>| {
+                events: &mut Vec<ReplayEvent>|
+     -> Result<(StepOutput, f64), SimError> {
         let (t0, dt) = k_dt;
         let controls = input_at(&request.inputs, t0);
         let (x0, y0) = (car.x, car.y);
-        let out = car.step_by(&spec, controls, dt);
+        let on_track = recorder.wheels_on_track(&track, &spec, car);
+        let out = car.step_by(&spec, controls, on_track, dt);
+        if !car.is_finite() {
+            return Err(SimError::internal(format!(
+                "the car state became non-finite at t = {:.4} s",
+                t0 + dt
+            )));
+        }
         recorder.after_step(&track, car, &out, t0, t0 + dt, events);
-        (out, hypot(car.x - x0, car.y - y0))
+        Ok((out, hypot(car.x - x0, car.y - y0)))
     };
 
     for k in 0..full_steps {
         let t0 = k as f64 / STEP_HZ;
-        let (out, moved) = step((t0, 1.0 / STEP_HZ), &mut car, &mut recorder, &mut events);
+        let (out, moved) = step((t0, 1.0 / STEP_HZ), &mut car, &mut recorder, &mut events)?;
         distance += moved;
         max_speed = max_speed.max(out.speed_ms);
         t = (k + 1) as f64 / STEP_HZ;
@@ -114,10 +122,15 @@ pub fn run_scripted(request: &ScriptedRequest) -> Result<ScriptedResponse, SimEr
     }
     if remainder > 1e-9 {
         let t0 = full_steps as f64 / STEP_HZ;
-        let (out, moved) = step((t0, remainder), &mut car, &mut recorder, &mut events);
+        let (out, moved) = step((t0, remainder), &mut car, &mut recorder, &mut events)?;
         distance += moved;
         max_speed = max_speed.max(out.speed_ms);
         t = t0 + remainder;
+    }
+    if !(distance.is_finite() && max_speed.is_finite()) {
+        return Err(SimError::internal(
+            "the run produced a non-finite distance or speed",
+        ));
     }
 
     let frames = vec![recorder.frames];

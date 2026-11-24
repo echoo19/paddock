@@ -45,6 +45,12 @@ pub struct CarSpec {
     pub wheel_radius_m: f64,
     /// Front wheel angle at full steer input, rad.
     pub max_steer_rad: f64,
+    /// Time constant of the lag between tire forces and load transfer, s.
+    pub load_transfer_time_s: f64,
+    /// Friction multiplier for a tire outside the track edges.
+    pub off_track_grip_scale: f64,
+    /// Rolling drag of a tire outside the track edges, N per m/s of contact patch speed.
+    pub off_track_drag_n_per_ms: f64,
     /// Static weight on the front axle, fraction 0-1.
     pub weight_front: f64,
     /// Share of lateral load transfer taken by the front axle, fraction 0-1.
@@ -101,6 +107,8 @@ pub struct CarSpec {
     pub tire_peak_slip_angle_rad: f64,
     /// Longitudinal slip ratio at peak force.
     pub tire_peak_slip_ratio: f64,
+    /// Demand above grip, as a fraction of grip, over which a tire goes from peak to sliding.
+    pub tire_slide_onset_band: f64,
     /// Lateral curve stiffness factor `B`.
     pub tire_curve_b: f64,
     /// Lateral curve shape factor `C`.
@@ -186,6 +194,9 @@ impl CarSpec {
             cg_height_m: comp.chassis.cg_height_m,
             wheel_radius_m: comp.chassis.wheel_radius_m,
             max_steer_rad: comp.chassis.max_steer_rad,
+            load_transfer_time_s: comp.chassis.load_transfer_time_s,
+            off_track_grip_scale: comp.environment.off_track_grip_scale,
+            off_track_drag_n_per_ms: comp.environment.off_track_drag_n_per_ms,
             weight_front,
             roll_front: ch.roll_stiffness_front_pct / 100.0,
             drag_area_m2,
@@ -210,6 +221,7 @@ impl CarSpec {
             tire_sliding_ratio: tm.sliding_mu_ratio,
             tire_peak_slip_angle_rad: tm.peak_slip_angle_rad,
             tire_peak_slip_ratio: tm.peak_slip_ratio,
+            tire_slide_onset_band: tm.slide_onset_band,
             tire_curve_b,
             tire_curve_c,
             tire_width_m: width.width_m,
