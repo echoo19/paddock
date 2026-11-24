@@ -164,8 +164,6 @@ const BOUND_SETTLED_M: f64 = 1e-4;
 const CURVATURE_TOLERANCE: f64 = 2e-3;
 /// ... and no curvature weight changes by more than this (relative).
 const WEIGHT_SETTLED: f64 = 1e-3;
-/// Weight of the steering barrier in the objective (see `Solver::settle`).
-const LOCK_BARRIER: f64 = 0.0;
 /// Where the car's own curvature limit cannot be met, the smallest that can is found by this
 /// many bisection steps between it and this multiple of it.
 const RELAX_STEPS: usize = 8;
@@ -372,20 +370,24 @@ impl Solver {
             .max(0.0)
     }
 
-    /// The tracking allowance along a line of curvature `kappa` per sample: the error expected
-    /// at each sample ([`LineGeometry::tracking_error`]), carried forward over the distance the
-    /// path loop takes to remove it, so it holds up to and through the place where the line
-    /// reaches the edge after a bend.
+    /// The tracking allowance along the circuit: the error expected where the centerline bends
+    /// ([`LineGeometry::tracking_error`], from the centerline's curvature so that it does not
+    /// feed back through the line being solved), held for the distance the path loop takes to
+    /// remove it and then tapered to nothing over as far again, so it covers the place where
+    /// the line reaches the edge after a bend and changes continuously with the distances.
     fn allowances(&self, kappa: &[f64]) -> Vec<f64> {
         let n = kappa.len();
+        let ds = self.ds.max(1e-9);
         let mut out = vec![0.0_f64; n];
         for (j, k) in kappa.iter().enumerate() {
             let error = self.geometry.tracking_error(*k);
-            let reach = (self.geometry.tracking_reach(*k) / self.ds.max(1e-9)).ceil();
-            let steps = (reach.max(0.0) as usize).min(n);
+            let reach = self.geometry.tracking_reach(*k).max(ds);
+            let steps = ((2.0 * reach / ds).ceil().max(0.0) as usize).min(n);
             for step in 0..=steps {
+                let d = step as f64 * ds;
+                let held = (2.0 - d / reach).clamp(0.0, 1.0);
                 if let Some(slot) = out.get_mut((j + step) % n.max(1)) {
-                    *slot = slot.max(error);
+                    *slot = slot.max(error * held);
                 }
             }
         }
@@ -440,13 +442,8 @@ impl Solver {
                     *c = sc;
                 }
             }
-            // Weights for true curvature from this line's spacing, and for the steering
-            // barrier: the objective is `sum kappa^2 + LOCK_BARRIER kappa^8 / k_lock^6`, whose
-            // reweighted form has weight `1 + 4 LOCK_BARRIER (kappa / k_lock)^6`. It is nothing
-            // in an ordinary bend and keeps a bend near this car's lock from being taken tighter
-            // than it must. Half way there each pass (geometrically), so the reweighting does
-            // not overshoot.
-            let k_lock = self.geometry.max_curvature().max(1e-9);
+            // Weights for true curvature from this line's spacing, half way there each pass
+            // (geometrically), so the reweighting does not overshoot.
             let mut reweighted = 0.0_f64;
             for i in 0..n as isize {
                 let (a, b, c) = (
@@ -456,21 +453,14 @@ impl Solver {
                 );
                 let spacing = 0.5 * (hypot(b.0 - a.0, b.1 - a.1) + hypot(c.0 - b.0, c.1 - b.1));
                 let r = self.ds / spacing.max(1e-3 * self.ds);
-                let near = menger(a.0, a.1, b.0, b.1, c.0, c.1) / k_lock;
-                let near6 = near * near * near * near * near * near;
-                let target = r * r * r * r * (1.0 + 4.0 * LOCK_BARRIER * near6);
+                let target = r * r * r * r;
                 if let Some(slot) = self.weights.get_mut(poly.wrap(i)) {
                     let w = (*slot * target).sqrt();
                     reweighted = reweighted.max((w / *slot - 1.0).abs());
                     *slot = w;
                 }
             }
-            // Edge bounds from the line's angle to the track and the tracking allowance its
-            // bends need.
-            let kappa: Vec<f64> = (0..n)
-                .map(|i| poly.second_difference(&self.e, i).1)
-                .collect();
-            self.allowance = self.allowances(&kappa);
+            // Edge bounds from the line's angle to the track.
             let next: Vec<f64> = (0..n as isize)
                 .map(|i| {
                     let (a, b) = (poly.point(&self.e, i - 1), poly.point(&self.e, i + 1));
