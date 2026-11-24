@@ -2,31 +2,46 @@
 //! actually follow.
 //!
 //! 1. **Cornering limit.** For each speed on a grid, the largest lateral acceleration the car
-//!    can hold ([`CarModel::max_lateral`]); at each line point the largest speed whose limit
-//!    covers the line's curvature. Capped at the car's drag-limited top speed.
+//!    can hold ([`CarModel::max_lateral`], a trim of the simulator); at each line point the
+//!    largest speed whose limit covers the line's curvature. Capped at the car's top speed.
 //! 2. **Braking (backward pass).** Walking backwards from the slowest point, the speed before
-//!    each point is limited by the deceleration the car can make there with the lateral
-//!    acceleration the line asks for: brake force by capacity and bias, each wheel within its
-//!    friction circle, plus drag and front scrub.
+//!    each point is limited by the path deceleration of the hardest brake trim there.
 //! 3. **Acceleration (forward pass).** Walking forwards, the speed after each point is limited
-//!    by the drive force in the gear the shift policy is in (including the time with no drive
-//!    while a shift is in progress), by traction on the driven wheels with the lateral load
-//!    they carry, and by drag and scrub.
+//!    by the drive force in the gear the shift policy is in (no drive while a shift is in
+//!    progress, the rev limiter held as the simulator holds it), by the drive interval of the
+//!    trims there (traction, and on a steered driven axle the drive steering needs), and by
+//!    drag, scrub, and sideslip, all inside the trims' path acceleration.
+//! 4. **Transients.** The simulator's load transfer lags the contact forces, and a changing
+//!    yaw rate needs a yaw moment. A sweep along the lap carries the lagged transfer exactly as
+//!    the simulator steps it and checks a trim at every point with the planned speed, path
+//!    acceleration, yaw acceleration, and that transfer. Where none is holdable the point's
+//!    grip scale drops and the passes run again.
 //!
 //! The longitudinal limits are tabulated per car over speed and lateral acceleration (as a
 //! fraction of the cornering limit at that speed) and interpolated bilinearly.
 
 use super::line::Line;
-use super::model::{CarModel, Mode};
+use super::model::{CarModel, Command, Transfer, Trim, Use};
 
 /// Speed grid spacing of the cornering limit, m/s.
-const CORNER_DV: f64 = 0.5;
+const CORNER_DV: f64 = 1.0;
 /// Speed grid spacing of the longitudinal tables, m/s.
 const TABLE_DV: f64 = 2.0;
 /// Lateral fractions in the longitudinal tables: 0, 1/(N-1), ..., 1.
-const TABLE_NR: usize = 11;
+const TABLE_NR: usize = 6;
 /// Lowest speed the profile ever plans, m/s.
 const MIN_SPEED: f64 = 3.0;
+/// Rounds of the transient check, and the factor a failing point's grip scale drops by.
+const TRANSIENT_ROUNDS: usize = 8;
+const TRANSIENT_STEP: f64 = 0.97;
+/// A failing point lowers the grip scale this far (in time at the planned speed) either side.
+const TRANSIENT_SPREAD_S: f64 = 0.1;
+/// The transient check judges with this much more grip than the plan: the steady profile sits
+/// on its interpolated limit, and only a transient excess beyond that tolerance counts.
+const TRANSIENT_TOLERANCE: f64 = 0.01;
+/// Rounds of the drive-interval correction (a point where the available drive is below what
+/// steering needs is planned slower).
+const SHORT_DRIVE_ROUNDS: usize = 3;
 
 fn get(v: &[f64], i: usize) -> f64 {
     v.get(i).copied().unwrap_or(0.0)
@@ -44,46 +59,147 @@ fn lerp_table(table: &[f64], dv: f64, v: f64) -> f64 {
     get(table, i) + (get(table, i + 1) - get(table, i)) * u
 }
 
+/// The drive limit at one speed and lateral acceleration: the drive forces that hold the path
+/// (`lo..hi`, N), the path acceleration at each end (m/s^2), and the sideslip (rad).
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub(crate) struct DriveCell {
+    pub lo: f64,
+    pub hi: f64,
+    pub at_lo: f64,
+    pub at_hi: f64,
+    pub beta: f64,
+}
+
+impl DriveCell {
+    /// Path acceleration at drive force `f` (linear between the ends; below the interval the
+    /// lower end's, which the caller treats as a shortfall).
+    pub fn accel(&self, f: f64) -> f64 {
+        let span = self.hi - self.lo;
+        if span <= 1e-9 {
+            return self.at_hi;
+        }
+        let u = ((f - self.lo) / span).clamp(0.0, 1.0);
+        self.at_lo + (self.at_hi - self.at_lo) * u
+    }
+
+    fn mix(self, o: DriveCell, t: f64) -> DriveCell {
+        let m = |a: f64, b: f64| a + (b - a) * t;
+        DriveCell {
+            lo: m(self.lo, o.lo),
+            hi: m(self.hi, o.hi),
+            at_lo: m(self.at_lo, o.at_lo),
+            at_hi: m(self.at_hi, o.at_hi),
+            beta: m(self.beta, o.beta),
+        }
+    }
+}
+
+/// The brake limit at one speed and lateral acceleration: path acceleration (negative,
+/// m/s^2), brake input, and sideslip (rad).
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub(crate) struct BrakeCell {
+    pub a_t: f64,
+    pub pedal: f64,
+    pub beta: f64,
+}
+
+impl BrakeCell {
+    fn mix(self, o: BrakeCell, t: f64) -> BrakeCell {
+        let m = |a: f64, b: f64| a + (b - a) * t;
+        BrakeCell {
+            a_t: m(self.a_t, o.a_t),
+            pedal: m(self.pedal, o.pedal),
+            beta: m(self.beta, o.beta),
+        }
+    }
+}
+
 /// Longitudinal capability of one car, tabulated.
 #[derive(Debug, Clone)]
 pub(crate) struct Limits {
+    /// The car the limits are of (grip and wear included).
+    pub model: CarModel,
     /// Lateral acceleration the car can hold at `k * CORNER_DV`, m/s^2.
     pub a_lat_max: Vec<f64>,
-    /// Drive: `[speed][fraction]` of (largest drive force, c1, c0, sideslip).
-    drive: Vec<[(f64, f64, f64, f64); TABLE_NR]>,
-    /// Brake: `[speed][fraction]` of (net contact force, brake input, sideslip).
-    brake: Vec<[(f64, f64, f64); TABLE_NR]>,
+    drive: Vec<[DriveCell; TABLE_NR]>,
+    brake: Vec<[BrakeCell; TABLE_NR]>,
     pub v_top: f64,
 }
 
 impl Limits {
+    /// The limits of `model` with every tire's grip scaled by `grip`.
     pub fn new(model: &CarModel, grip: f64) -> Limits {
+        let model = model.with_grip(grip);
         let spec = model.spec();
         let v_top = spec.top_speed_ms().max(MIN_SPEED + 1.0);
         let v_max = v_top + 2.0 * TABLE_DV;
         let corner_count = (v_max / CORNER_DV).ceil() as usize + 2;
-        let a_lat_max: Vec<f64> = (0..corner_count)
-            .map(|k| model.max_lateral(k as f64 * CORNER_DV, grip))
-            .collect();
+        // Each speed's climb starts from the previous speed's limit.
+        let mut a_lat_max = Vec::with_capacity(corner_count);
+        let mut prev: Option<(f64, Trim)> = None;
+        for k in 0..corner_count {
+            let (a, t) =
+                model.max_lateral_from(k as f64 * CORNER_DV, prev.as_ref().map(|(a, t)| (*a, t)));
+            a_lat_max.push(a);
+            prev = t.map(|t| (a, t));
+        }
         let table_count = (v_max / TABLE_DV).ceil() as usize + 2;
         let mut drive = Vec::with_capacity(table_count);
         let mut brake = Vec::with_capacity(table_count);
         for k in 0..table_count {
-            let v = k as f64 * TABLE_DV;
+            let v = (k as f64 * TABLE_DV).max(1.0);
             let amax = lerp_table(&a_lat_max, CORNER_DV, v);
-            let mut d = [(0.0, 1.0, 0.0, 0.0); TABLE_NR];
-            let mut b = [(0.0, 0.0, 0.0); TABLE_NR];
-            for (r, (dslot, bslot)) in d.iter_mut().zip(b.iter_mut()).enumerate() {
-                let a_lat = amax * r as f64 / (TABLE_NR - 1) as f64;
-                let lim = model.long_limit(v, a_lat, Mode::Drive, grip);
-                *dslot = (lim.effort, lim.c1, lim.c0, lim.beta);
-                let lim = model.long_limit(v, a_lat, Mode::Brake, grip);
-                *bslot = (lim.fx_n, lim.effort, lim.beta);
+            let mut d = [DriveCell::default(); TABLE_NR];
+            let mut b = [BrakeCell::default(); TABLE_NR];
+            // The hold trim carried across the row, from one lateral fraction to the next.
+            let mut held: Option<(f64, Trim)> = None;
+            for r in 0..TABLE_NR {
+                // Just inside the limit at the last fraction, so the bisection's tolerance
+                // leaves a holdable state.
+                let frac = r as f64 / (TABLE_NR - 1) as f64;
+                let a_lat = amax * frac * (1.0 - 1e-3);
+                let hold = model.hold_trim_from(v, a_lat, held.as_ref().map(|(a, t)| (*a, t)));
+                if let Some(t) = hold {
+                    held = Some((a_lat, t));
+                }
+                let cell = if let Some((lo, hi)) = model.drive_interval_with(v, a_lat, hold) {
+                    DriveCell {
+                        lo: lo.command,
+                        hi: hi.command,
+                        at_lo: lo.a_t,
+                        at_hi: hi.a_t,
+                        beta: hi.beta,
+                    }
+                } else {
+                    d_prev(&d, r)
+                };
+                if let Some(slot) = d.get_mut(r) {
+                    *slot = cell;
+                }
+
+                let bcell = if let Some(t) = model.brake_limit_with(v, a_lat, hold) {
+                    BrakeCell {
+                        a_t: t.a_t,
+                        pedal: (-t.command / model.brake_max.max(1e-9)).clamp(0.0, 1.0),
+                        beta: t.beta,
+                    }
+                } else {
+                    // No brake trim: coasting at most (drag only).
+                    BrakeCell {
+                        a_t: -model.drag(v) / model.m,
+                        pedal: 0.0,
+                        beta: 0.0,
+                    }
+                };
+                if let Some(slot) = b.get_mut(r) {
+                    *slot = bcell;
+                }
             }
             drive.push(d);
             brake.push(b);
         }
         Limits {
+            model,
             a_lat_max,
             drive,
             brake,
@@ -117,32 +233,23 @@ impl Limits {
         (i, u, j, w)
     }
 
-    /// Drive limit at `v` and `a_lat`: (largest drive force, c1, c0, sideslip) with body
-    /// contact force `c1 * F + c0`.
-    pub fn drive(&self, v: f64, a_lat: f64) -> (f64, f64, f64, f64) {
+    /// Drive limit at `v` and lateral acceleration `a_lat`.
+    pub fn drive(&self, v: f64, a_lat: f64) -> DriveCell {
         let (i, u, j, w) = self.cell(v, a_lat);
         let at = |i: usize, j: usize| {
             self.drive
                 .get(i)
                 .and_then(|row| row.get(j))
                 .copied()
-                .unwrap_or((0.0, 1.0, 0.0, 0.0))
+                .unwrap_or_default()
         };
-        let mix = |p: (f64, f64, f64, f64), q: (f64, f64, f64, f64), t: f64| {
-            (
-                p.0 + (q.0 - p.0) * t,
-                p.1 + (q.1 - p.1) * t,
-                p.2 + (q.2 - p.2) * t,
-                p.3 + (q.3 - p.3) * t,
-            )
-        };
-        let lo = mix(at(i, j), at(i, j + 1), w);
-        let hi = mix(at(i + 1, j), at(i + 1, j + 1), w);
-        mix(lo, hi, u)
+        let lo = at(i, j).mix(at(i, j + 1), w);
+        let hi = at(i + 1, j).mix(at(i + 1, j + 1), w);
+        lo.mix(hi, u)
     }
 
-    /// Brake limit at `v` and `a_lat`: (net body contact force, negative; brake input;
-    /// sideslip).
+    /// Brake limit at `v` and lateral acceleration `a_lat`: (path acceleration, negative;
+    /// brake input; sideslip).
     pub fn brake(&self, v: f64, a_lat: f64) -> (f64, f64, f64) {
         let (i, u, j, w) = self.cell(v, a_lat);
         let at = |i: usize, j: usize| {
@@ -150,18 +257,12 @@ impl Limits {
                 .get(i)
                 .and_then(|row| row.get(j))
                 .copied()
-                .unwrap_or((0.0, 0.0, 0.0))
+                .unwrap_or_default()
         };
-        let mix = |p: (f64, f64, f64), q: (f64, f64, f64), t: f64| {
-            (
-                p.0 + (q.0 - p.0) * t,
-                p.1 + (q.1 - p.1) * t,
-                p.2 + (q.2 - p.2) * t,
-            )
-        };
-        let lo = mix(at(i, j), at(i, j + 1), w);
-        let hi = mix(at(i + 1, j), at(i + 1, j + 1), w);
-        mix(lo, hi, u)
+        let lo = at(i, j).mix(at(i, j + 1), w);
+        let hi = at(i + 1, j).mix(at(i + 1, j + 1), w);
+        let c = lo.mix(hi, u);
+        (c.a_t, c.pedal, c.beta)
     }
 
     /// The highest speed at which the car can hold a path of curvature `kappa`, m/s.
@@ -198,6 +299,12 @@ impl Limits {
     }
 }
 
+/// The last filled drive cell before `r` (a row's cells past the cornering limit's numerical
+/// edge reuse the previous one).
+fn d_prev(d: &[DriveCell; TABLE_NR], r: usize) -> DriveCell {
+    d.get(r.saturating_sub(1)).copied().unwrap_or_default()
+}
+
 /// A speed profile along a line.
 #[derive(Debug, Clone)]
 pub(crate) struct Profile {
@@ -205,33 +312,81 @@ pub(crate) struct Profile {
     pub v: Vec<f64>,
     /// Flying lap time, s.
     pub lap_time_s: f64,
+    /// Grip scale at each sample the transient check left (1 where the steady limits hold).
+    pub scale: Vec<f64>,
 }
 
 impl Profile {
-    pub fn build(model: &CarModel, limits: &Limits, line: &Line) -> Profile {
-        // Effective curvature per sample (yaw transients and the lag of the load transfer,
-        // see `transient_curvature`): the line's own on the first pass.
-        let mut kappa: Vec<f64> = line.curvature.iter().map(|k| k.abs()).collect();
-        let mut out = Profile::passes(model, limits, line, &kappa);
-        for _ in 0..TRANSIENT_PASSES {
-            kappa = transient_curvature(model, line, &out);
-            out = Profile::passes(model, limits, line, &kappa);
+    /// The profile, with the transient check.
+    pub fn build(limits: &Limits, line: &Line) -> Profile {
+        let n = line.len();
+        let mut scale = vec![1.0; n];
+        let mut out = Profile::with_scale(limits, line, &scale);
+        for _ in 0..TRANSIENT_ROUNDS {
+            let bad = transient_failures(limits, line, &out);
+            if bad.is_empty() {
+                break;
+            }
+            // Lower the grip scale around each failing point over about TRANSIENT_SPREAD_S
+            // of travel, so the correction is a smooth slower stretch, not a dip (a dip
+            // would itself need more yaw acceleration).
+            let mut lowered = vec![false; n];
+            for i in bad {
+                let v = get(&out.v, i).max(MIN_SPEED);
+                let reach = (v * TRANSIENT_SPREAD_S / line.ds_c.max(1e-6)).ceil() as isize;
+                for k in -reach..=reach {
+                    let j = (i as isize + k).rem_euclid(n as isize) as usize;
+                    if let Some(flag) = lowered.get_mut(j) {
+                        *flag = true;
+                    }
+                }
+            }
+            for (s, low) in scale.iter_mut().zip(&lowered) {
+                if *low {
+                    *s *= TRANSIENT_STEP;
+                }
+            }
+            out = Profile::with_scale(limits, line, &scale);
         }
         out
     }
 
-    /// The cornering limit and the braking and acceleration passes, with the effective
-    /// curvature `kappa` (magnitude) at each sample.
-    fn passes(model: &CarModel, limits: &Limits, line: &Line, kappa: &[f64]) -> Profile {
+    /// The profile with a given grip scale per sample (no transient check): the passes, and
+    /// the drive-interval correction.
+    pub fn with_scale(limits: &Limits, line: &Line, scale: &[f64]) -> Profile {
+        let mut scale = scale.to_vec();
+        let mut out = Profile::passes(limits, line, &scale);
+        for _ in 0..SHORT_DRIVE_ROUNDS {
+            if out.1.is_empty() {
+                break;
+            }
+            for &i in &out.1 {
+                if let Some(s) = scale.get_mut(i) {
+                    *s *= TRANSIENT_STEP;
+                }
+            }
+            out = Profile::passes(limits, line, &scale);
+        }
+        let mut p = out.0;
+        p.scale = scale;
+        p
+    }
+
+    /// The cornering limit and the braking and acceleration passes with grip scale `scale`
+    /// per sample. Also returns the samples where the drive available (engine, or none in a
+    /// shift) fell below what holding the path needs.
+    fn passes(limits: &Limits, line: &Line, scale: &[f64]) -> (Profile, Vec<usize>) {
         let n = line.len();
+        let model = &limits.model;
         let spec = model.spec();
         let next = |i: usize| (i + 1) % n;
         let prev = |i: usize| (i + n - 1) % n;
-        let kappa_eff = |i: usize| get(kappa, i);
+        let kappa_at = |i: usize| get(&line.curvature, i).abs();
+        let sc = |i: usize| get(scale, i).max(1e-3);
 
-        // 1. Cornering limit.
+        // 1. Cornering limit, at each sample's grip scale.
         let corner: Vec<f64> = (0..n)
-            .map(|i| limits.corner_speed(kappa_eff(i)).max(MIN_SPEED))
+            .map(|i| limits.corner_speed(kappa_at(i) / sc(i)).max(MIN_SPEED))
             .collect();
 
         // 2. Backward pass from the slowest point, twice around so the wrap settles.
@@ -241,9 +396,9 @@ impl Profile {
         for _ in 0..2 * n {
             let p = prev(i);
             let v = get(&back, i);
-            let a_lat = v * v * kappa_eff(p);
-            let (fx, _, beta) = limits.brake(v, a_lat);
-            let decel = (-model.path_accel(v, fx, a_lat, beta)).max(0.0);
+            let a_lat = v * v * kappa_at(p) / sc(p);
+            let (a_t, _, _) = limits.brake(v, a_lat);
+            let decel = (-a_t * sc(p)).max(0.0);
             let reach = (v * v + 2.0 * decel * get(&line.seg, p)).sqrt();
             if let Some(slot) = back.get_mut(p) {
                 *slot = slot.min(reach);
@@ -259,6 +414,7 @@ impl Profile {
             timer: 0.0,
         };
         let mut out = back.clone();
+        let mut short = Vec::new();
         let mut i = start;
         for lap in 0..2 {
             for _ in 0..n {
@@ -268,14 +424,17 @@ impl Profile {
                     *slot = v;
                 }
                 let j = next(i);
-                let reach = drive_segment(
-                    model,
+                let (reach, lacking) = drive_segment(
                     limits,
                     &mut gearbox,
                     v,
                     get(&line.seg, i),
-                    kappa_eff(i),
+                    kappa_at(i),
+                    sc(i),
                 );
+                if lap == 1 && lacking {
+                    short.push(i);
+                }
                 v = reach.min(get(&back, j));
                 i = j;
             }
@@ -284,12 +443,17 @@ impl Profile {
         let lap_time_s = (0..n)
             .map(|i| 2.0 * get(&line.seg, i) / (get(&out, i) + get(&out, next(i))).max(1e-6))
             .sum();
-        Profile { v: out, lap_time_s }
+        (
+            Profile {
+                v: out,
+                lap_time_s,
+                scale: Vec::new(),
+            },
+            short,
+        )
     }
 }
 
-/// Passes of the transient correction over the profile.
-const TRANSIENT_PASSES: usize = 2;
 /// Sub-steps a segment may be split into at shift events.
 const SEGMENT_EVENTS: usize = 8;
 
@@ -301,32 +465,61 @@ struct Gearbox {
     timer: f64,
 }
 
-/// The path speed at which the rev limiter holds the car in `gear` with sideslip `beta`, and the
-/// drive force there, or `None` if the car cannot reach its redline. The simulator caps drive at
-/// what brings the road speed to the redline within one step (`m (v_red - road) / DT`), so a car
-/// whose drive exceeds the force that holds speed settles where that cap equals it: just below
-/// the redline by `F_hold DT / m`.
-fn limiter_hold(model: &CarModel, limits: &Limits, gear: usize, v: f64, kappa: f64) -> Option<f64> {
-    let spec = model.spec();
+/// Path acceleration at speed `u` on curvature `kappa` with grip scale `scale` and the gearbox
+/// as it is: the drive the engine gives (none in a shift) up to the drive interval's top, and
+/// whether that drive is below the interval's bottom (the car cannot hold the path there).
+fn drive_accel(limits: &Limits, gb: &Gearbox, u: f64, kappa: f64, scale: f64) -> (f64, bool) {
+    let spec = limits.model.spec();
+    let a_lat = u * u * kappa / scale;
+    let cell = limits.drive(u, a_lat);
+    let road = u * crate::math::cos(cell.beta);
+    let engine = if gb.timer > 0.0 {
+        0.0
+    } else {
+        spec.full_throttle_force_n(gb.gear, road)
+    };
+    let top = cell.hi * scale;
+    let force = engine.min(top);
+    // Below the interval's bottom the steering needs more drive than there is.
+    let lacking = force + 1e-6 < cell.lo;
+    let a = cell.accel(force.max(cell.lo.min(top)));
+    // The grip scale shrinks the part of the acceleration the tires give, not drag.
+    let drag = -limits.model.drag(u) / limits.model.m;
+    let a = if a > drag {
+        drag + (a - drag) * scale
+    } else {
+        a
+    };
+    (a, lacking)
+}
+
+/// The path speed at which the rev limiter holds the car in `gear`, or `None` if the car cannot
+/// reach its redline. The simulator caps drive at what brings the road speed to the redline
+/// within one step (`m (v_red - road) / DT`), so a car whose drive exceeds the force that holds
+/// speed settles where that cap equals it: just below the redline by `F_hold DT / m`.
+fn limiter_hold(limits: &Limits, gear: usize, v: f64, kappa: f64, scale: f64) -> Option<f64> {
+    let spec = limits.model.spec();
     let v_red = spec.redline_speed_ms(gear);
     if !v_red.is_finite() {
         return None;
     }
-    // Iterate on the path speed (sideslip depends on it weakly).
     let mut u = v.max(v_red);
     for _ in 0..3 {
-        let a_lat = u * u * kappa;
-        let (traction, c1, c0, beta) = limits.drive(u, a_lat);
-        let cb = crate::math::cos(beta).max(0.5);
-        // Path acceleration is linear in the drive force: the force that holds speed.
-        let a0 = model.path_accel(u, c0, a_lat, beta);
-        let slope = model.path_accel(u, c1 + c0, a_lat, beta) - a0;
+        let cell = limits.drive(u, u * u * kappa / scale);
+        let cb = crate::math::cos(cell.beta).max(0.5);
+        // The drive force that holds speed: path acceleration is linear in it.
+        let span = cell.hi - cell.lo;
+        let slope = if span > 1e-9 {
+            (cell.at_hi - cell.at_lo) / span
+        } else {
+            1.0 / limits.model.m
+        };
         if slope <= 0.0 {
             return None;
         }
-        let hold = (-a0 / slope).max(0.0);
+        let hold = (cell.lo - cell.at_lo / slope).max(0.0);
         let below = v_red * (1.0 - 1e-9);
-        if spec.full_throttle_force_n(gear, below).min(traction) < hold {
+        if spec.full_throttle_force_n(gear, below).min(cell.hi * scale) < hold {
             return None;
         }
         let road = v_red - hold * crate::DT / spec.mass_kg;
@@ -337,26 +530,26 @@ fn limiter_hold(model: &CarModel, limits: &Limits, gear: usize, v: f64, kappa: f
 
 /// Full-throttle (or traction-limited) acceleration over one line segment of length `ds` and
 /// curvature `kappa` from speed `v`, running the gearbox: the segment is split where a shift
-/// starts and where it ends, so a shift costs exactly its time, not a whole segment. The shift
-/// policy uses road speed (along the car's axis), as the physics does. Returns the speed at the
-/// end.
+/// starts and ends and where the rev limiter is reached, so each costs exactly its time. The
+/// shift policy uses road speed (along the car's axis), as the physics does. Returns the speed
+/// at the end and whether the available drive fell short of what holding the path needs.
 fn drive_segment(
-    model: &CarModel,
     limits: &Limits,
     gb: &mut Gearbox,
     v0: f64,
     ds: f64,
     kappa: f64,
-) -> f64 {
-    let spec = model.spec();
+    scale: f64,
+) -> (f64, bool) {
+    let spec = limits.model.spec();
     let mut v = v0;
     let mut left = ds;
+    let mut lacking = false;
     for _ in 0..SEGMENT_EVENTS {
         if left <= 1e-9 {
             break;
         }
-        let a_lat = v * v * kappa;
-        let (traction, c1, c0, beta) = limits.drive(v, a_lat);
+        let beta = limits.drive(v, v * v * kappa / scale).beta;
         let road = v * crate::math::cos(beta);
         if gb.timer <= 0.0 {
             let target = spec.gear_for_speed(road);
@@ -378,19 +571,14 @@ fn drive_segment(
                 gb.timer = spec.shift_time_s;
             }
         }
-        let engine = if gb.timer > 0.0 {
-            0.0
-        } else {
-            spec.full_throttle_force_n(gb.gear, road)
-        };
-        let force = engine.min(traction);
-        let accel = model.path_accel(v, c1 * force + c0, a_lat, beta);
-        // The rev limiter: the speed it holds the car at in this gear, if the car can get
-        // there. Already there: hold it through the rest of the segment.
+        let (accel, short) = drive_accel(limits, gb, v, kappa, scale);
+        lacking |= short;
+        // The rev limiter: the speed it holds the car at in this gear. Already there: hold it
+        // through the rest of the segment.
         let hold = if gb.timer > 0.0 {
             None
         } else {
-            limiter_hold(model, limits, gb.gear, v, kappa)
+            limiter_hold(limits, gb.gear, v, kappa, scale)
         };
         if let Some(v_hold) = hold
             && v >= v_hold * (1.0 - 1e-9)
@@ -399,7 +587,8 @@ fn drive_segment(
             left = 0.0;
             break;
         }
-        // The next event: the end of a shift in progress, or the next upshift point.
+        // The next event: the end of a shift in progress, the next upshift point, or the
+        // limiter.
         let event = if gb.timer > 0.0 {
             (v * gb.timer + 0.5 * accel * gb.timer * gb.timer).max(1e-3)
         } else {
@@ -415,30 +604,19 @@ fn drive_segment(
                 _ => f64::INFINITY,
             }
         };
-        // Reaching the limiter is an event too: split the segment there.
         let to_hold = match hold {
             Some(v_hold) if accel > 0.0 => ((v_hold * v_hold - v * v) / (2.0 * accel)).max(1e-3),
             _ => f64::INFINITY,
         };
         let step = left.min(event).min(to_hold);
         let cap = hold.unwrap_or(f64::INFINITY);
-        // Midpoint (second-order) step: the acceleration falls with speed (drag rises, the
-        // gear's force changes), so the start-of-step value would overstate the gain.
-        let accel_at = |u: f64| {
-            // Never evaluated past the limiter's speed: the engine gives no force above the
-            // redline, but the limiter keeps the car below it.
-            let u = u.min(cap);
-            let a_lat = u * u * kappa;
-            let (traction, c1, c0, beta) = limits.drive(u, a_lat);
-            let engine = if gb.timer > 0.0 {
-                0.0
-            } else {
-                spec.full_throttle_force_n(gb.gear, u * crate::math::cos(beta))
-            };
-            model.path_accel(u, c1 * engine.min(traction) + c0, a_lat, beta)
-        };
-        let v_mid = (v * v + accel * step).max(MIN_SPEED * MIN_SPEED).sqrt();
-        let accel = accel_at(v_mid);
+        // Midpoint (second-order) step, never evaluated past the limiter's speed.
+        let v_mid = (v * v + accel * step)
+            .max(MIN_SPEED * MIN_SPEED)
+            .sqrt()
+            .min(cap.max(v));
+        let (accel, short) = drive_accel(limits, gb, v_mid, kappa, scale);
+        lacking |= short;
         let v_next = (v * v + 2.0 * accel * step)
             .max(MIN_SPEED * MIN_SPEED)
             .sqrt()
@@ -459,85 +637,154 @@ fn drive_segment(
         let cap = if gb.timer > 0.0 {
             None
         } else {
-            limiter_hold(model, limits, gb.gear, v, kappa)
+            limiter_hold(limits, gb.gear, v, kappa, scale)
         }
         .unwrap_or(f64::INFINITY);
-        let a_lat = v * v * kappa;
-        let (traction, c1, c0, beta) = limits.drive(v, a_lat);
-        let engine = if gb.timer > 0.0 {
-            0.0
-        } else {
-            spec.full_throttle_force_n(gb.gear, v * crate::math::cos(beta))
-        };
-        let accel = model.path_accel(v, c1 * engine.min(traction) + c0, a_lat, beta);
+        let (accel, short) = drive_accel(limits, gb, v, kappa, scale);
+        lacking |= short;
         v = (v * v + 2.0 * accel * left)
             .max(MIN_SPEED * MIN_SPEED)
             .sqrt()
             .min(cap.max(v));
     }
-    v
+    (v, lacking)
 }
 
-/// Per sample, how much more lateral grip the planned speed needs than the steady corner: the
-/// yaw moment that changes the yaw rate (`I_z d(v kappa)/dt = I_z v (kappa dv/ds + v dkappa/ds)`)
-/// loads one axle more than the steady split, so the more loaded axle sets an equivalent
-/// steady lateral acceleration; and the lateral load transfer follows a first-order lag
-/// (`load_transfer_time_s`), so through turn-in and direction changes the tires work at the
-/// transfer of a moment ago, which changes their total grip (load sensitivity). Returns the
-/// effective curvature magnitude: the steady curvature that asks as much of the more loaded
-/// axle at this speed.
-fn transient_curvature(model: &CarModel, line: &Line, profile: &Profile) -> Vec<f64> {
-    let n = line.len();
-    let at = |v: &[f64], i: isize| get(v, i.rem_euclid(n as isize) as usize);
+/// The samples of `profile` where the car cannot hold the plan once transients are counted:
+/// the load transfer carried along the lap with the simulator's own first-order lag (exactly
+/// as it steps it, `DT / (tau + DT)` per step), and the yaw moment `I_z d(v kappa)/dt` the
+/// changing yaw rate needs. At each sample a trim with the planned speed, path acceleration,
+/// yaw acceleration, and the lagged transfer must exist and be holdable.
+fn transient_failures(limits: &Limits, line: &Line, profile: &Profile) -> Vec<usize> {
+    let model = &limits.model.with_grip(1.0 + TRANSIENT_TOLERANCE);
     let spec = model.spec();
-    let tau = spec.load_transfer_time_s.max(1e-6);
-    // Lagged lateral acceleration along the lap (twice around so the wrap settles).
-    let a_lat: Vec<f64> = (0..n)
-        .map(|i| get(&profile.v, i) * get(&profile.v, i) * get(&line.curvature, i))
-        .collect();
-    let mut lagged = vec![0.0; n];
-    let mut state = get(&a_lat, n.saturating_sub(1));
+    let n = line.len();
+    if n < 3 {
+        return Vec::new();
+    }
+    let at = |v: &[f64], i: usize| get(v, i % n);
+    let tau = spec.load_transfer_time_s.max(0.0);
+    let keep = if tau > 0.0 {
+        tau / (tau + crate::DT)
+    } else {
+        0.0
+    };
+    // Planned path acceleration, curvature, and yaw acceleration at each sample.
+    let plan = |i: usize| {
+        let v = at(&profile.v, i).max(MIN_SPEED);
+        let v1 = at(&profile.v, i + 1).max(MIN_SPEED);
+        let v0 = at(&profile.v, i + n - 1).max(MIN_SPEED);
+        let seg = at(&line.seg, i).max(1e-6);
+        let seg0 = at(&line.seg, i + n - 1).max(1e-6);
+        let a_t = (v1 * v1 - v * v) / (2.0 * seg);
+        let k = at(&line.curvature, i);
+        let k1 = at(&line.curvature, i + 1);
+        let k0 = at(&line.curvature, i + n - 1);
+        let d_r = (v1 * k1 - v0 * k0) / (seg + seg0);
+        (v, k, a_t, v * d_r, seg)
+    };
+    // Start where the car is slowest, with the transfer settled there.
+    let start = argmin(&profile.v);
+    let (v, k, a_t, _, _) = plan(start);
+    let mut tr = (model.m * a_t + model.drag(v), model.m * v * v * k);
+    let mut guess: Option<Trim> = model.hold_trim(v, v * v * k);
+    let mut bad = Vec::new();
     for lap in 0..2 {
-        for i in 0..n {
-            let v = get(&profile.v, i).max(MIN_SPEED);
-            let dt = get(&line.seg, i) / v;
-            state += (dt / (tau + dt)) * (get(&a_lat, i) - state);
-            if lap == 1
-                && let Some(slot) = lagged.get_mut(i)
-            {
-                *slot = state;
-            }
+        for step in 0..n {
+            let i = (start + step) % n;
+            let (v, k, a_t, yaw_acc, seg) = plan(i);
+            let contact = if lap == 0 {
+                (model.m * a_t + model.drag(v), model.m * v * v * k)
+            } else {
+                // The same tolerance longitudinally: where the plan is at full throttle or at the
+                // brake limit, the trim is asked for a hair less.
+                let a_want = a_t - a_t.signum() * (TRANSIENT_TOLERANCE * a_t.abs() + 0.05);
+                let a_want = if a_t.abs() < 0.05 { 0.0 } else { a_want };
+                let want = Transfer::Lagged(tr.0, tr.1);
+                let t = model
+                    .trim(v, k, yaw_acc, Command::Accel(a_want), want, guess.as_ref())
+                    .or_else(|| continued(model, v, k, yaw_acc, a_want, tr));
+                let straight_brake = a_t < 0.0 && k.abs() * v * v < 1e-3 * model.g;
+                let use_ = if straight_brake {
+                    Use::StraightBrake
+                } else {
+                    Use::Transient
+                };
+                match t {
+                    Some(t) if model.holdable(v, k, &t, use_) => {
+                        guess = Some(t);
+                        t.out.tire_force_body_n()
+                    }
+                    other => {
+                        bad.push(i);
+                        if let Some(t) = other {
+                            guess = Some(t);
+                        }
+                        (model.m * a_t + model.drag(v), model.m * v * v * k)
+                    }
+                }
+            };
+            // The simulator's lag over the time to the next sample.
+            let steps = seg / v / crate::DT;
+            let decay = lag_decay(keep, steps);
+            tr = (
+                contact.0 + (tr.0 - contact.0) * decay,
+                contact.1 + (tr.1 - contact.1) * decay,
+            );
         }
     }
-    (0..n as isize)
-        .map(|i| {
-            let k = at(&line.curvature, i);
-            let v = at(&profile.v, i).max(MIN_SPEED);
-            let ds_back = at(&line.seg, i - 1);
-            let ds_fwd = at(&line.seg, i);
-            let span = (ds_back + ds_fwd).max(1e-6);
-            let dk = (at(&line.curvature, i + 1) - at(&line.curvature, i - 1)) / span;
-            let dv = (at(&profile.v, i + 1) - at(&profile.v, i - 1)) / span;
-            let a = v * v * k;
-            // Yaw moment for the change of yaw rate, signed like the turn.
-            let moment = model.yaw_inertia * v * (k * dv + v * dk);
-            let front = (model.m * a * model.b + moment) / model.wb;
-            let rear = (model.m * a * model.a - moment) / model.wb;
-            let a_eq = (front.abs() * model.wb / (model.m * model.b))
-                .max(rear.abs() * model.wb / (model.m * model.a));
-            // Total grip at the lagged transfer against the steady one.
-            let grip = |a_t: f64| -> f64 {
-                model
-                    .loads_at(v, a_t)
-                    .iter()
-                    .map(|z| model.capacity(*z, 1.0))
-                    .sum()
-            };
-            let lag_gain = grip(a.abs()) / grip(at(&lagged, i).abs()).max(1e-6);
-            a_eq * lag_gain / (v * v)
-        })
-        .collect()
+    bad
 }
+
+/// `keep` to the power `steps` (`steps >= 0`): the share of a transfer error left after
+/// `steps` simulator steps. Whole steps by repeated squaring (multiplication only, so every
+/// build computes the same bits); a fractional last step linearly.
+fn lag_decay(keep: f64, steps: f64) -> f64 {
+    let steps = steps.max(0.0);
+    let whole = steps.floor();
+    let mut n = whole as u64;
+    let (mut base, mut out) = (keep, 1.0);
+    while n > 0 {
+        if n & 1 == 1 {
+            out *= base;
+        }
+        base *= base;
+        n >>= 1;
+    }
+    out * (1.0 - (steps - whole) * (1.0 - keep))
+}
+
+/// The trim at a transient state by continuation from the settled corner at the same speed
+/// and curvature: path acceleration, yaw acceleration, and transfer blended in over a few
+/// steps (Newton from a distant state can miss a trim that exists).
+fn continued(
+    model: &CarModel,
+    v: f64,
+    k: f64,
+    yaw_acc: f64,
+    a_t: f64,
+    tr: (f64, f64),
+) -> Option<Trim> {
+    let base = model.hold_trim(v, v * v * k.abs())?;
+    let mut t = model.trim(
+        v,
+        k,
+        0.0,
+        Command::Accel(0.0),
+        Transfer::Settled,
+        Some(&base),
+    )?;
+    let from = t.transfer;
+    for step in 1..=CONTINUATION_STEPS {
+        let f = step as f64 / CONTINUATION_STEPS as f64;
+        let blend = Transfer::Lagged(from.0 + (tr.0 - from.0) * f, from.1 + (tr.1 - from.1) * f);
+        t = model.trim(v, k, yaw_acc * f, Command::Accel(a_t * f), blend, Some(&t))?;
+    }
+    Some(t)
+}
+
+/// Steps of [`continued`].
+const CONTINUATION_STEPS: usize = 6;
 
 fn argmin(v: &[f64]) -> usize {
     v.iter()
@@ -610,7 +857,7 @@ mod tests {
         };
         let (mut v, mut s, mut tp) = (20.0, 0.0, 0.0);
         while s < distance {
-            let next = drive_segment(&model, &limits, &mut gb, v, 2.0, 0.0);
+            let next = drive_segment(&limits, &mut gb, v, 2.0, 0.0, 1.0).0;
             tp += 4.0 / (v + next);
             v = next;
             s += 2.0;
@@ -699,7 +946,7 @@ mod tests {
             };
             let (mut v, mut s, mut tp) = (3.0, 0.0, 0.0);
             while s < distance {
-                let next = drive_segment(&model, &limits, &mut gb, v, 2.0, 0.0);
+                let next = drive_segment(&limits, &mut gb, v, 2.0, 0.0, 1.0).0;
                 tp += 4.0 / (v + next);
                 v = next;
                 s += 2.0;
@@ -736,53 +983,6 @@ mod tests {
                     "{drivetrain}: {share} of the torque laps in {lap} s, full torque {full} s"
                 );
             }
-        }
-    }
-
-    #[test]
-    fn a_higher_inertia_car_needs_more_grip_through_a_direction_change() {
-        // Review finding 4: the yaw moment that changes the yaw rate loads one axle, so through
-        // an inflection the effective curvature exceeds the line's, and more so for a car with
-        // more yaw inertia.
-        let ruleset: Ruleset =
-            serde_json::from_str(include_str!("../../../../rules/formula-a-v1.json")).unwrap();
-        let track: crate::Track =
-            serde_json::from_str(include_str!("../../../../tracks/hollow-ridge.json")).unwrap();
-        let track = crate::TrackModel::new(&track).unwrap();
-        let mut design: serde_json::Value = serde_json::from_str(include_str!(
-            "../../../../schemas/examples/design.reference.json"
-        ))
-        .unwrap();
-        let model_of = |design: &serde_json::Value| {
-            let design: Design = serde_json::from_value(design.clone()).unwrap();
-            CarModel::new(&CarSpec::new(&design, &ruleset).unwrap())
-        };
-        // Both cars on the same line and the same speed profile: only the car differs.
-        let short_model = model_of(&design);
-        let line = Line::build(
-            &track,
-            &super::super::line::LineGeometry::of(short_model.spec()),
-        );
-        let limits = Limits::new(&short_model, 1.0);
-        let plain: Vec<f64> = line.curvature.iter().map(|k| k.abs()).collect();
-        let profile = Profile::passes(&short_model, &limits, &line, &plain);
-        let short = transient_curvature(&short_model, &line, &profile);
-        design["chassis"]["wheelbase_m"] = serde_json::json!(3.2);
-        let long = transient_curvature(&model_of(&design), &line, &profile);
-        // Inflections: the line's curvature changes sign.
-        let n = line.len();
-        let inflections: Vec<usize> = (0..n)
-            .filter(|&i| line.curvature[i] * line.curvature[(i + 1) % n] < 0.0)
-            .collect();
-        assert!(!inflections.is_empty());
-        for i in inflections {
-            assert!(short[i] > line.curvature[i].abs(), "sample {i}");
-            assert!(
-                long[i] > short[i],
-                "sample {i}: long {} short {}",
-                long[i],
-                short[i]
-            );
         }
     }
 }

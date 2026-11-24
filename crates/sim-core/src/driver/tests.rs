@@ -5,7 +5,7 @@
 use serde_json::{Value, json};
 
 use super::line::{Line, LineGeometry};
-use super::model::{CarModel, Mode, axle_long_room, wheel_loads};
+use super::model::CarModel;
 use super::profile::{Limits, Profile};
 use super::{Driver, DriverInput, generate_track, theoretical_lap_s};
 use crate::rng::Rng;
@@ -150,61 +150,33 @@ fn merge(target: &mut Value, patch: &Value) {
 // ---------------------------------------------------------------------------------------------
 
 #[test]
-fn axle_room_solves_the_friction_circles() {
-    for &(c1, c2) in &[(4000.0, 4000.0), (5200.0, 2100.0), (900.0, 6000.0)] {
-        for k in 0..20 {
-            let y = (c1 + c2) * f64::from(k) / 19.0;
-            let x = axle_long_room(c1, c2, y).unwrap();
-            let lateral = (c1 * c1 - x * x).max(0.0).sqrt() + (c2 * c2 - x * x).max(0.0).sqrt();
-            assert!(x <= c1.min(c2) + 1e-9);
-            if x < c1.min(c2) - 1e-6 {
-                assert!(
-                    (lateral - y).abs() < 1e-6 * (c1 + c2),
-                    "{c1} {c2} {y}: {lateral}"
-                );
-            } else {
-                assert!(lateral >= y - 1e-6);
-            }
-        }
-        assert!(axle_long_room(c1, c2, (c1 + c2) * 1.01).is_none());
-    }
-}
-
-#[test]
-fn wheel_loads_conserve_weight_and_downforce() {
-    let model = CarModel::new(&spec_of(&reference()));
-    let weight = model.m * model.g;
-    for &(fx, fy) in &[
-        (0.0, 0.0),
-        (8000.0, 0.0),
-        (-12000.0, 9000.0),
-        (3000.0, -20000.0),
-    ] {
-        let loads = wheel_loads(&model, 1500.0, 2000.0, fx, fy);
-        let total: f64 = loads.iter().sum();
-        assert!((total - weight - 3500.0).abs() < 1e-6, "{loads:?}");
-        assert!(loads.iter().all(|z| *z >= 0.0));
-    }
-}
-
-#[test]
 fn limits_follow_the_physics() {
     let model = CarModel::new(&spec_of(&reference()));
     // More downforce at speed: more lateral grip.
-    assert!(model.max_lateral(60.0, 1.0) > model.max_lateral(15.0, 1.0));
+    assert!(model.max_lateral(60.0) > model.max_lateral(15.0));
     // Cornering uses up grip that braking and traction would have.
-    let straight = model.long_limit(30.0, 0.0, Mode::Brake, 1.0);
-    let cornering = model.long_limit(30.0, 0.8 * model.max_lateral(30.0, 1.0), Mode::Brake, 1.0);
+    let straight = model.brake_limit(30.0, 0.0).unwrap();
+    let a_max = model.max_lateral(30.0);
+    let cornering = model.brake_limit(30.0, 0.8 * a_max).unwrap();
     assert!(
-        cornering.fx_n > straight.fx_n,
+        cornering.a_t > straight.a_t,
         "braking in a corner is weaker"
     );
-    // The plain friction bound: braking in a straight line is at most mu times the load.
-    let total = model.m * model.g + (model.q_front + model.q_rear) * 900.0;
-    assert!(-straight.fx_n <= 1.6 * total, "{}", straight.fx_n);
-    let traction = model.long_limit(10.0, 0.0, Mode::Drive, 1.0);
-    let turning = model.long_limit(10.0, 0.9 * model.max_lateral(10.0, 1.0), Mode::Drive, 1.0);
-    assert!(turning.effort < traction.effort);
+    // The plain friction bound: braking in a straight line is at most mu times the load
+    // (plus drag).
+    let (down_f, down_r) = model.spec().downforce_n(30.0);
+    let total = model.m * model.g + down_f + down_r;
+    assert!(
+        -straight.a_t * model.m <= 1.6 * total + model.drag(30.0),
+        "{}",
+        straight.a_t
+    );
+    let traction = model.drive_interval(10.0, 0.0).unwrap().1;
+    let turning = model
+        .drive_interval(10.0, 0.9 * model.max_lateral(10.0))
+        .unwrap()
+        .1;
+    assert!(turning.command < traction.command);
 }
 
 #[test]
@@ -214,14 +186,11 @@ fn front_drive_and_high_drag_cars_get_a_lower_cornering_limit_than_the_plain_bou
         "powertrain": { "drivetrain": "FWD" },
         "aero": { "front_wing_pct": 100, "rear_wing_pct": 100 }
     })));
-    let model = CarModel::new(&fwd);
     let v = 55.0;
-    let held = model.max_lateral(v, 1.0);
-    // Plain bound: both axles at mu(Fz) Fz with the lateral load split by moment balance
-    // and no longitudinal force: what can_hold allows for a car with no drag.
-    let mut no_drag = model.clone();
-    no_drag.k_drag = 0.0;
-    let plain = no_drag.max_lateral(v, 1.0);
+    let held = CarModel::new(&fwd).max_lateral(v);
+    let mut no_drag = fwd.clone();
+    no_drag.drag_area_m2 = 0.0;
+    let plain = CarModel::new(&no_drag).max_lateral(v);
     assert!(held < plain * 0.99, "{held} vs {plain}");
 }
 
@@ -294,7 +263,7 @@ fn profile_respects_top_speed_and_is_slowest_in_the_tightest_corner() {
         let tm = TrackModel::new(&track).unwrap();
         let line = Line::build(&tm, &LineGeometry::of(&spec));
         let limits = Limits::new(&model, 1.0);
-        let profile = Profile::build(&model, &limits, &line);
+        let profile = Profile::build(&limits, &line);
         let v_top = spec.top_speed_ms();
         assert!(profile.v.iter().all(|v| *v <= v_top + 1e-9 && *v > 0.0));
         // Slowest point within a few samples of the tightest point of the line.
@@ -945,21 +914,16 @@ fn a_bend_tighter_than_full_lock_is_driven_on_a_wider_line() {
 fn straight_line_traction_uses_each_tires_full_capacity() {
     // Review finding 3: no flat reserve on rear traction or braking when nothing turns.
     let model = CarModel::new(&spec_of(&reference()));
-    let lim = model.long_limit(10.0, 0.0, Mode::Drive, 1.0);
-    let q = 0.5 * model.spec().air_density_kgm3 * 100.0;
-    let loads = wheel_loads(
-        &model,
-        q * model.spec().lift_area_front_m2,
-        q * model.spec().lift_area_rear_m2,
-        lim.fx_n,
-        0.0,
-    );
-    let rear_capacity = model.capacity(loads[2], 1.0) + model.capacity(loads[3], 1.0);
-    assert!(
-        (lim.effort - rear_capacity).abs() < 0.01 * rear_capacity,
-        "drive limit {} vs rear tire capacity {rear_capacity}",
-        lim.effort
-    );
+    let (_, hi) = model.drive_interval(10.0, 0.0).unwrap();
+    let full = model.spec().policy_drive_force_n(10.0);
+    for w in &hi.out.wheels[2..] {
+        assert!(
+            w.utilization > 0.99 || hi.command >= full * 0.999,
+            "rear tire at {} of its capacity with drive {} of {full} N",
+            w.utilization,
+            hi.command
+        );
+    }
 }
 
 #[test]
@@ -969,26 +933,49 @@ fn straight_braking_goes_past_first_lock_when_that_stops_harder() {
     let model = CarModel::new(&spec_of(&variant(json!({
         "brakes": { "size_tier": 3, "bias_front_pct": 75 }
     }))));
-    let lim = model.long_limit(30.0, 0.0, Mode::Brake, 1.0);
-    let decel = -model.path_accel(30.0, lim.fx_n, 0.0, 0.0);
+    let decel = -model.straight_brake(30.0).unwrap().a_t;
     assert!(decel > 15.0, "straight-line deceleration {decel} m/s^2");
     // A smaller brake on the same car stops less hard: the hardware tiers matter.
     let weak = CarModel::new(&spec_of(&variant(json!({
         "brakes": { "size_tier": 1, "bias_front_pct": 75 }
     }))));
-    let lim = weak.long_limit(30.0, 0.0, Mode::Brake, 1.0);
-    assert!(-weak.path_accel(30.0, lim.fx_n, 0.0, 0.0) < decel - 1.0);
+    assert!(-weak.straight_brake(30.0).unwrap().a_t < decel - 1.0);
 }
 
 #[test]
-fn path_acceleration_includes_the_lateral_force_along_a_sliding_path() {
-    // Review finding 6: with sideslip beta the speed changes by a_x cos(beta) + a_y sin(beta);
-    // the review measured -0.037 rad at 15.5 m/s^2 on Copper Quay, about -0.57 m/s^2.
+fn a_trims_path_acceleration_is_what_the_simulator_does() {
+    // Re-review finding 9: the planner's path acceleration comes from the simulator's own
+    // body-frame forces, projected onto the velocity; stepping the car from the trim state
+    // changes its speed by exactly that (to first order in the step).
     let model = CarModel::new(&spec_of(&reference()));
-    let base = model.path_accel(30.0, model.drag(30.0), 15.5, 0.0);
-    let slid = model.path_accel(30.0, model.drag(30.0), 15.5, -0.037);
-    assert!(base.abs() < 1e-9);
-    assert!((slid + 0.57).abs() < 0.03, "{slid}");
+    for (v, frac) in [(20.0, 0.0), (30.0, 0.6), (45.0, 0.9)] {
+        let a_lat = frac * model.max_lateral(v);
+        let (_, hi) = model.drive_interval(v, a_lat).unwrap();
+        let mut car = crate::CarState::new(model.spec(), 0.0, 0.0, 0.0, v);
+        car.vx = v * crate::math::cos(hi.beta);
+        car.vy = v * crate::math::sin(hi.beta);
+        car.yaw_rate = a_lat / v;
+        car.transfer_fx_n = hi.transfer.0;
+        car.transfer_fy_n = hi.transfer.1;
+        let full = model.spec().policy_drive_force_n(car.body_velocity().0);
+        car.step(
+            model.spec(),
+            crate::Controls {
+                throttle: hi.command / full,
+                brake: 0.0,
+                steer: hi.delta / model.max_steer,
+            },
+        );
+        let dv = (car.speed_ms() - v) / crate::DT;
+        assert!(
+            (dv - hi.a_t).abs() < 0.02 + 0.01 * hi.a_t.abs(),
+            "{v} m/s: {dv} vs {}",
+            hi.a_t
+        );
+    }
+    // No invented sideslip on a straight, even with every driven tire at its grip.
+    let (_, hi) = model.drive_interval(30.0, 0.0).unwrap();
+    assert!(hi.beta.abs() < 1e-9, "sideslip {} on a straight", hi.beta);
 }
 
 #[test]

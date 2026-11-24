@@ -131,9 +131,6 @@ pub struct Driver {
 /// out. [`theoretical_lap_s`] plans with the full limit.
 const PLAN_GRIP: f64 = 0.98;
 
-/// The grip loss of the second, worn-tire profile.
-pub(crate) const WORN_GRIP_STEP: f64 = 0.1;
-
 /// Everything precomputed for one car on one track.
 #[derive(Debug, Clone)]
 pub(crate) struct Plan {
@@ -141,9 +138,12 @@ pub(crate) struct Plan {
     pub line: Arc<line::Line>,
     /// Target speed at each line sample, m/s, on fresh tires.
     pub speed: Vec<f64>,
-    /// The same on tires with [`WORN_GRIP_STEP`] less grip: wear changes the grip-limited parts
-    /// of the lap (cornering, braking, traction) and nothing that power or the limiter sets.
-    pub speed_worn: Vec<f64>,
+    /// The same with the front tires, and with the rear tires, fully worn (the compound's
+    /// whole grip loss on that axle): the controller interpolates by each axle's own wear.
+    /// Wear changes the grip-limited parts of the lap (cornering, braking, traction) and
+    /// nothing that power or the limiter sets.
+    pub speed_front_worn: Vec<f64>,
+    pub speed_rear_worn: Vec<f64>,
     /// The car's limits at the planning grip.
     pub limits: profile::Limits,
 }
@@ -241,15 +241,22 @@ impl Driver {
         let model = model::CarModel::new(spec);
         let line = line.for_use(spec, track);
         let limits = profile::Limits::new(&model, PLAN_GRIP);
-        let speed = profile::Profile::build(&model, &limits, &line).v;
-        let worn = profile::Limits::new(&model, PLAN_GRIP * (1.0 - WORN_GRIP_STEP));
-        let speed_worn = profile::Profile::build(&model, &worn, &line).v;
+        let fresh = profile::Profile::build(&limits, &line);
+        // Worn axles: the same transient grip scales as fresh (the transients barely change
+        // with grip), so only the steady passes run again.
+        let worn = |wear: [f64; 4]| {
+            let limits = profile::Limits::new(&model.with_wear(wear), PLAN_GRIP);
+            profile::Profile::with_scale(&limits, &line, &fresh.scale).v
+        };
+        let speed_front_worn = worn([1.0, 1.0, 0.0, 0.0]);
+        let speed_rear_worn = worn([0.0, 0.0, 1.0, 1.0]);
         Driver {
             plan: Plan {
                 model,
                 line,
-                speed,
-                speed_worn,
+                speed: fresh.v,
+                speed_front_worn,
+                speed_rear_worn,
                 limits,
             },
             state: control::State::default(),
@@ -316,7 +323,7 @@ pub fn theoretical_lap_with_line(
     let model = model::CarModel::new(spec);
     let line = line.for_use(spec, track);
     let limits = profile::Limits::new(&model, 1.0);
-    let lap = profile::Profile::build(&model, &limits, &line).lap_time_s;
+    let lap = profile::Profile::build(&limits, &line).lap_time_s;
     if lap.is_finite() && lap > 0.0 {
         Ok(lap)
     } else {

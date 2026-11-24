@@ -7,7 +7,7 @@
 //! of transcendental functions, and arithmetic.
 
 use super::line::Line;
-use super::model::{CarModel, axle_long_room};
+use super::model::CarModel;
 use super::{DriverInput, Plan};
 use crate::math::{atan2, clamp, cos, sin, tan, wrap_angle};
 use crate::replay::GateSide;
@@ -244,13 +244,96 @@ fn countersteer(model: &CarModel, input: &DriverInput<'_>) -> f64 {
     }
 }
 
+/// The brake force (magnitude, N) of a wheel with capacity `cap` and slip angle `slip` asked
+/// for `demand` (N): the simulator's force law. Up to the capacity it delivers the demand; past
+/// it the force falls toward sliding friction across the slide onset band.
+fn wheel_brake_force(spec: &crate::CarSpec, cap: f64, slip: f64, demand: f64) -> f64 {
+    if cap <= 0.0 {
+        return 0.0;
+    }
+    let u = demand / cap;
+    if u <= 1.0 {
+        return demand;
+    }
+    let slide = ((u - 1.0) / spec.tire_slide_onset_band.max(1e-9)).min(1.0);
+    (1.0 - slide) * cap + slide * spec.tire_sliding_ratio * cap * cos(slip)
+}
+
+/// The brake input up to `p_max` whose total brake force along the car's axis (fronts tilted
+/// by the steer `delta`) is closest to `wanted` from below: the inverse of the simulator's
+/// piecewise-linear brake-force law at the measured capacities. If `wanted` is more than any
+/// input up to `p_max` gives, the input that gives the most.
+fn invert_brake(
+    spec: &crate::CarSpec,
+    caps: [f64; 4],
+    slips: [f64; 4],
+    delta: f64,
+    wanted: f64,
+    p_max: f64,
+) -> f64 {
+    let bf = spec.brake_max_force_n * spec.brake_front / 2.0;
+    let br = spec.brake_max_force_n * (1.0 - spec.brake_front) / 2.0;
+    let shares = [bf, bf, br, br];
+    let tilt = [cos(delta), cos(delta), 1.0, 1.0];
+    let total = |p: f64| -> f64 {
+        (0..4)
+            .map(|k| {
+                get(&tilt, k)
+                    * wheel_brake_force(spec, get(&caps, k), get(&slips, k), p * get(&shares, k))
+            })
+            .sum()
+    };
+    // Breakpoints of the piecewise-linear law: each wheel's first lock and full slide.
+    let band = 1.0 + spec.tire_slide_onset_band;
+    let mut points: Vec<f64> = vec![0.0, p_max];
+    for k in 0..4 {
+        let share = get(&shares, k);
+        if share > 0.0 {
+            for f in [1.0, band] {
+                let p = f * get(&caps, k) / share;
+                if p > 0.0 && p < p_max {
+                    points.push(p);
+                }
+            }
+        }
+    }
+    points.sort_by(f64::total_cmp);
+    let mut best = (0.0, 0.0);
+    let mut prev = (0.0, 0.0);
+    for &p in &points {
+        let t = total(p);
+        if t >= wanted && prev.1 < wanted {
+            // On this linear piece: the input that gives exactly `wanted`.
+            let span = t - prev.1;
+            return if span > 1e-9 {
+                prev.0 + (p - prev.0) * (wanted - prev.1) / span
+            } else {
+                p
+            };
+        }
+        if t > best.1 {
+            best = (p, t);
+        }
+        prev = (p, t);
+    }
+    best.0
+}
+
 /// Throttle and brake for a wanted acceleration `accel` (m/s^2) along the path, within each
-/// wheel's remaining grip. Drive leaves room for the lateral acceleration `a_lat_drive`
-/// (what the steering asks for); braking leaves room only for `a_lat_brake` (what the line
-/// asks for), so a car that is over speed still slows down and runs a little wide rather than
-/// keeping its speed. Each axle's lateral share is the plan's (`CarModel::axle_lateral`), and
-/// the front room is found with the steer angle `delta` (braking a steered wheel needs more
-/// lateral force, driving it less), as the plan does.
+/// wheel's remaining grip at the loads, wear, and surface the last step measured.
+///
+/// The force along the car's axis comes from the body-frame balance: the path acceleration is
+/// `a_x cos(beta) + a_y sin(beta)` with the measured body-frame `a_y` (drag included) and the
+/// measured sideslip `beta`, and drag acts along the velocity. The front tires' lateral force
+/// tilted by the signed steer `delta` is part of that balance (it scrubs or, countersteering,
+/// pushes). Each axle must also give its lateral force: the larger of what it gives now and
+/// what the path asks (`a_lat_drive` when driving, `a_lat_brake` when braking: a car that is
+/// over speed still slows and runs a little wide), plus room for the yaw correction the
+/// steering is making. On a steered driven axle that leaves an interval of drive force, both of
+/// whose ends are honoured. The brake input inverts the simulator's brake-force law, so it
+/// delivers the deceleration asked; past a front wheel's first lock only when the car is truly
+/// going straight (no steering correction and no lateral demand) and the plan found that
+/// stops harder.
 #[allow(clippy::too_many_arguments)]
 fn pedals(
     input: &DriverInput<'_>,
@@ -264,33 +347,56 @@ fn pedals(
 ) -> (f64, f64) {
     let model = &plan.model;
     let spec = input.spec;
+    let last = input.last;
     let v = input.car.speed_ms();
-    let (sin_d, cos_d) = (sin(delta.abs()), cos(delta).max(0.3));
-    let (y_front, _) = model.axle_lateral(v, a_lat_drive);
-    let scrub = y_front * sin_d / cos_d;
-    // The force along the car's axis that gives `accel` along the path: the velocity points
-    // `slip` off the axis, so the lateral force has a component along it (measured).
     let (vxb, vyb) = input.car.body_velocity();
-    let slip = if vxb > LOW_SPEED_MS {
+    let beta = if vxb > LOW_SPEED_MS {
         atan2(vyb, vxb)
     } else {
         0.0
     };
-    let (sb, cb) = (sin(slip), cos(slip));
-    let lateral_force = model.m * input.last.ay_body_ms2;
-    let need = (model.m * accel + model.drag(v)) * cb - lateral_force * sb + scrub;
+    let (sb, cb) = (sin(beta), cos(beta).max(0.3));
+    let (sd, cd) = (sin(delta), cos(delta).max(0.3));
+    let wheel = |k: usize| last.wheels.get(k).copied().unwrap_or_default();
+    // Contact force along the car's axis that gives `accel` along the path (body frame).
+    let ax_need = (accel - input.last.ay_body_ms2 * sb) / cb;
+    let fx_contact = model.m * ax_need + model.drag(v) * cos(beta);
+    // The fronts' lateral force tilted by the steer adds `-fy sin(delta)` along the axis.
+    let fy_front_now = wheel(0).fy_n + wheel(1).fy_n;
+    let fy_rear_now = wheel(2).fy_n + wheel(3).fy_n;
+    let from_wheels = fx_contact + fy_front_now * sd;
+
+    // Lateral force each axle must give (body frame, signed like the measured force): the
+    // larger of now and the path's steady split, plus half the yaw-correction moment.
+    let r = input.car.yaw_rate;
+    let correction = model.yaw_inertia
+        * (input.last.yaw_accel_rads2.abs() * super::model::YAW_RESPONSE_S + 0.1 * r.abs())
+        / super::model::YAW_RESPONSE_S;
+    let axle_need = |a_lat: f64| {
+        let pick = |now: f64, planned: f64, lever: f64| {
+            let sign = if now.abs() > 1.0 {
+                now.signum()
+            } else {
+                planned.signum()
+            };
+            sign * (now.abs().max(planned.abs()) + 0.5 * correction / lever.max(0.1))
+        };
+        (
+            pick(
+                fy_front_now * cd + 0.0,
+                model.m * a_lat * model.b / model.wb,
+                model.a,
+            ),
+            pick(fy_rear_now, model.m * a_lat * model.a / model.wb, model.b),
+        )
+    };
     let [cfl, cfr, crl, crr] = caps;
 
     // Feedback trims: back off when a wheel spun or locked last step, or a driven axle is
     // past its peak slip angle (it is sliding sideways and drive makes it worse; the same rule
     // for driven fronts and driven rears); recover slowly.
-    let last = input.last;
-    let axle_slip = |k: usize| {
-        let w = &last.wheels;
-        let a = w.get(k).map_or(0.0, |w| w.slip_angle_rad.abs());
-        let b = w.get(k + 1).map_or(0.0, |w| w.slip_angle_rad.abs());
-        0.5 * (a + b)
-    };
+    let axle_slip =
+        |k: usize| 0.5 * (wheel(k).slip_angle_rad.abs() + wheel(k + 1).slip_angle_rad.abs());
     let sliding = (model.drive_front > 0.0 && axle_slip(0) > model.alpha_peak)
         || (model.drive_front < 1.0 && axle_slip(2) > model.alpha_peak);
     if last.wheelspin || sliding {
@@ -298,59 +404,45 @@ fn pedals(
     } else {
         state.tc_trim = (state.tc_trim + TRIM_RECOVER).min(1.0);
     }
-    // Straight-line braking may take the front past its first lock where the plan found that
-    // stops harder; there a front lockup is intended and only a rear one backs off.
-    let a_max = plan.limits.a_lat(v).max(1e-6);
-    let straightness = (1.0 - a_lat_brake.abs() / (STRAIGHT_BRAKE_SHARE * a_max)).max(0.0);
-    let rear_locked = last.wheels.get(2).is_some_and(|w| w.locked)
-        || last.wheels.get(3).is_some_and(|w| w.locked);
-    let unwanted_lock = if straightness > 0.0 {
-        rear_locked
-    } else {
-        last.lockup
-    };
-    // At the cornering limit the rear sits at its peak slip angle; only well past it is it
-    // sliding, and only then does the brake back off.
-    let rear_sliding = axle_slip(2) > BRAKE_SLIDE * model.alpha_peak;
-    if unwanted_lock || rear_sliding {
-        state.abs_trim = (state.abs_trim * TRIM_DECAY).max(TRIM_FLOOR);
-    } else {
-        state.abs_trim = (state.abs_trim + TRIM_RECOVER).min(1.0);
-    }
 
-    if need >= 0.0 {
-        let (y_front, y_rear) = model.axle_lateral(v, a_lat_drive);
+    if from_wheels >= 0.0 {
+        let (y_front, y_rear) = axle_need(a_lat_drive);
         let sf = model.drive_front;
-        let front_need = |x: f64| ((y_front - 2.0 * x * sin_d) / cos_d).max(0.0);
-        let front_room = CarModel::axle_x_interval(cfl, cfr, front_need).map_or(0.0, |i| i.1);
-        let rear_room = axle_long_room(crl, crr, y_rear).unwrap_or(0.0);
-        let mut f_max = f64::INFINITY;
-        if sf > 0.0 {
-            f_max = f_max.min(use_frac * front_room / (sf / 2.0));
+        // Front wheel-frame lateral need for a per-wheel drive force x (signed steer and
+        // force: countersteer is handled by the signs).
+        let front_need = |x: f64| ((y_front - 2.0 * x * sd) / cd).abs();
+        let rear_need = |_x: f64| y_rear.abs();
+        let front = CarModel::axle_x_interval(cfl, cfr, front_need);
+        let rear = CarModel::axle_x_interval(crl, crr, rear_need);
+        let (mut f_lo, mut f_hi): (f64, f64) = (0.0, f64::INFINITY);
+        for (share, interval) in [(sf / 2.0, front), ((1.0 - sf) / 2.0, rear)] {
+            if share > 0.0 {
+                let (lo, hi) = interval.unwrap_or((0.0, 0.0));
+                f_lo = f_lo.max(lo / share);
+                f_hi = f_hi.min(use_frac * hi / share);
+            }
         }
-        if sf < 1.0 {
-            f_max = f_max.min(use_frac * rear_room / ((1.0 - sf) / 2.0));
-        }
-        let c1 = sf / cos_d + (1.0 - sf);
-        let gear = input.car.gear;
-        let road = vxb.abs();
-        let full = spec.full_throttle_force_n(gear, road);
-        let wanted = need / c1;
-        let force = wanted.min(f_max * state.tc_trim);
-        state.debug = [accel, a_lat_drive, 0.0, f_max];
+        let c1 = sf * cd + (1.0 - sf);
+        let wanted = from_wheels / c1.max(0.3);
+        // Below the interval the steering needs more drive than the wanted acceleration:
+        // hold the path (the speed target, not the pedal, deals with the speed).
+        let force = wanted.max(f_lo.min(f_hi)).min(f_hi * state.tc_trim);
+        state.debug = [accel, a_lat_drive, f_lo, f_hi];
+        let full = spec.full_throttle_force_n(input.car.gear, vxb.abs());
         let throttle = if full > 1.0 { force / full } else { 1.0 };
         (clamp(throttle, 0.0, 1.0), 0.0)
     } else {
-        // Braking: the contact force is minus the brake force minus the scrub.
-        let wanted = -need;
-        let (y_front, y_rear) = model.axle_lateral(v, a_lat_brake);
-        let front_need = |x: f64| ((y_front + 2.0 * x * sin_d) / cos_d).max(0.0);
+        let wanted = -from_wheels;
+        let (y_front, y_rear) = axle_need(a_lat_brake);
+        let front_need = |x: f64| ((y_front + 2.0 * x * sd) / cd).abs();
+        let rear_need = |_x: f64| y_rear.abs();
         let front_room =
             use_frac * CarModel::axle_x_interval(cfl, cfr, front_need).map_or(0.0, |i| i.1);
-        let rear_room = use_frac * axle_long_room(crl, crr, y_rear).unwrap_or(0.0);
+        let rear_room =
+            use_frac * CarModel::axle_x_interval(crl, crr, rear_need).map_or(0.0, |i| i.1);
         let bf = model.brake_max * model.brake_front / 2.0;
         let br = model.brake_max * (1.0 - model.brake_front) / 2.0;
-        let mut beta_max: f64 = 1.0;
+        let mut p_max: f64 = 1.0;
         for (k, (room, share)) in [
             (front_room, bf),
             (front_room, bf),
@@ -362,18 +454,47 @@ fn pedals(
         {
             let floor = MIN_BRAKE_ROOM * get(&caps, k);
             if share > 0.0 {
-                beta_max = beta_max.min(room.max(floor) / share);
+                p_max = p_max.min(room.max(floor) / share);
             }
         }
+        // Truly straight: no lateral demand on either axle beyond a small share of its grip
+        // (the steering is not correcting). Then the plan's straight-line input applies, past
+        // first lock where the plan found that stops harder and the car stays stable.
+        let lateral_use =
+            (y_front.abs() / (cfl + cfr).max(1.0)).max(y_rear.abs() / (crl + crr).max(1.0));
+        let straightness = (1.0 - lateral_use / STRAIGHT_BRAKE_SHARE).max(0.0);
+        let (_, planned, _) = plan.limits.brake(v, 0.0);
         if straightness > 0.0 {
-            // The plan's straight-line pedal (past the front's first lock where that stops
-            // harder), blended out as the line starts to turn.
-            let (_, planned, _) = plan.limits.brake(v, 0.0);
-            beta_max = beta_max.max(beta_max + (planned - beta_max) * straightness);
+            p_max = p_max.max(p_max + (planned - p_max) * straightness);
         }
-        let beta = (wanted / model.brake_max).min(beta_max * state.abs_trim);
-        state.debug = [accel, a_lat_brake, beta_max, 0.0];
-        (0.0, clamp(beta, 0.0, 1.0))
+        // Lock feedback: a lock the plan did not intend backs the brake off. Past first lock
+        // is intended only going straight, and only up to the plan's input.
+        let front_locked = wheel(0).locked || wheel(1).locked;
+        let rear_locked = wheel(2).locked || wheel(3).locked;
+        let intended =
+            straightness > 0.0 && last.brake_force_n <= planned * model.brake_max * 1.001;
+        let unwanted_lock = if intended {
+            let rear_planned = {
+                let rear_cap = crl.min(crr);
+                br > 0.0 && planned * br > rear_cap
+            };
+            rear_locked && !rear_planned
+        } else {
+            front_locked || rear_locked
+        };
+        // At the cornering limit the rear sits at its peak slip angle; only well past it is it
+        // sliding, and only then does the brake back off.
+        let rear_sliding = axle_slip(2) > BRAKE_SLIDE * model.alpha_peak;
+        if unwanted_lock || rear_sliding {
+            state.abs_trim = (state.abs_trim * TRIM_DECAY).max(TRIM_FLOOR);
+        } else {
+            state.abs_trim = (state.abs_trim + TRIM_RECOVER).min(1.0);
+        }
+        let p_max = (p_max * state.abs_trim).clamp(0.0, 1.0);
+        let slips = last.wheels.map(|w| w.slip_angle_rad);
+        let pedal = invert_brake(spec, caps, slips, delta, wanted, p_max);
+        state.debug = [accel, a_lat_brake, p_max, 0.0];
+        (0.0, clamp(pedal, 0.0, 1.0))
     }
 }
 
@@ -501,11 +622,11 @@ fn race(
     let understeer = (wanted - delta).abs() > UNDERSTEER_CUT_RAD && wanted.abs() > delta.abs();
     let steer = clamp(delta / model.max_steer, -1.0, 1.0);
 
-    // Speed loop: reach the profile speed a short way ahead, between the fresh and the worn
-    // tire profiles by how much grip the tires have lost.
-    let wear = input.car.mean_wear();
-    let grip_loss = input.spec.tire_grip_loss_at_full_wear * wear;
-    let worn_share = (grip_loss / super::WORN_GRIP_STEP).clamp(0.0, 2.0);
+    // Speed loop: reach the profile speed a short way ahead, interpolated by each axle's own
+    // wear between the fresh profile and the profiles with that axle fully worn.
+    let w = &input.car.wear;
+    let wear_front = 0.5 * (get(w, 0) + get(w, 1));
+    let wear_rear = 0.5 * (get(w, 2) + get(w, 3));
     let mut scale = 1.0;
     let wheels_off = input
         .position
@@ -527,8 +648,10 @@ fn race(
         plan.limits.corner_speed(kappa_want / TURN_HEADROOM)
     };
     let fresh = sample_at(&plan.speed, ds, s + reach);
-    let worn = sample_at(&plan.speed_worn, ds, s + reach);
-    let planned = (fresh + (worn - fresh) * worn_share).max(MIN_TARGET_MS);
+    let front_worn = sample_at(&plan.speed_front_worn, ds, s + reach);
+    let rear_worn = sample_at(&plan.speed_rear_worn, ds, s + reach);
+    let planned = (fresh + (front_worn - fresh) * wear_front + (rear_worn - fresh) * wear_rear)
+        .max(MIN_TARGET_MS);
     let mut v_target = (planned * scale).min(v_turn);
     if understeer {
         v_target = v_target.min(UNDERSTEER_SLOW * v);
