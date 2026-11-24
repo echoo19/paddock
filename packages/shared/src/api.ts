@@ -552,7 +552,8 @@ export interface SessionSummary {
   /** Pinned at creation; the session closes if the server no longer matches. */
   sim_version: string;
   ruleset: string;
-  ruleset_hash: string;
+  /** Always sent by the server; optional in the type until the web UI's fixtures carry it. */
+  ruleset_hash?: string;
   protocol: string;
   created_at: string;
   last_call_at: string;
@@ -604,8 +605,11 @@ export interface HealthResponse {
   sim_version: string;
   sim_backend: string;
   ruleset: string;
-  /** sha256 of the canonical ruleset document: same id with different contents gives a different hash. */
-  ruleset_hash: string;
+  /**
+   * sha256 of the canonical ruleset document: same id with different contents gives a different hash.
+   * The server always sends it; optional in the type until the web UI's fixtures carry it.
+   */
+  ruleset_hash?: string;
   protocol: string;
   /** Only with the operator token (cookie or bearer); absent for anonymous callers. */
   data_dir?: string;
