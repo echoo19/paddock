@@ -27,7 +27,8 @@ export const PADDOCK_STANDARD_V1 = {
     dnf_seconds_per_lap: 300,
   },
   gauntlet: {
-    schedule_version: 1,
+    /** 2: opponents rotate so the union covers the whole active garage. */
+    schedule_version: 2,
     seeds_per_track: 5,
     /** Cars per race, or the whole active garage if it is smaller. */
     field_size: 8,

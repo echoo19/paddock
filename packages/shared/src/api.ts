@@ -51,15 +51,28 @@ export interface SessionArgs {
 }
 
 export interface BeginSessionArgs {
-  model: string;
-  harness: string;
+  /** Required unless the run token fixes it. */
+  model?: string;
+  /** Required unless the run token fixes it. */
+  harness?: string;
   harness_version?: string;
-  mode: SessionMode;
+  /** Required without a run token. With one, the mode is always benchmark. */
+  mode?: SessionMode;
+  /** An operator-issued run token. Required while the server is in benchmark lock. */
+  run_token?: string;
 }
 
 export interface BeginSessionResult {
+  /**
+   * The session secret. It is the only thing that authorizes this session's
+   * tool calls: keep it to yourself. It never appears in logs, events, or files.
+   */
   session_id: string;
+  /** The session's public id, as shown in the UI, events, and the entry file. */
+  public_session_id: string;
   mode: SessionMode;
+  /** True when the session was started with an operator run token. */
+  benchmark_run: boolean;
   /** 20 in benchmark mode, null for unlimited (free play). */
   test_budget: number | null;
   ruleset: string;
@@ -262,6 +275,8 @@ export interface ToolResultMap {
 export const TOOL_ERROR_CODES = [
   /** An argument is missing or has the wrong type or range. */
   'invalid_arguments',
+  /** An operator endpoint was called without the operator token. */
+  'unauthorized',
   /** The design failed validation. details is the ValidationResult. */
   'invalid_design',
   'unknown_session',
@@ -299,6 +314,7 @@ export interface ApiErrorBody {
 /** HTTP status for each error code (HTTP tool endpoints and REST). */
 export const TOOL_ERROR_STATUS: Record<ToolErrorCode, number> = {
   invalid_arguments: 400,
+  unauthorized: 401,
   invalid_design: 422,
   unknown_session: 404,
   unknown_tool: 404,
@@ -325,7 +341,10 @@ export interface TrackBest {
 export interface EntryStats {
   /** Best lap on each public track in the protocol time trial. */
   best_laps: TrackBest[];
-  /** Total protocol time-trial time, null until computed or if no tracks exist. */
+  /**
+   * Total protocol time-trial time. Null until every protocol track is computed,
+   * and null whenever the protocol track set is incomplete (see Standings.protocol.status).
+   */
   time_trial_score_s: number | null;
   race_rating: number | null;
   /** Races that count toward the rating. */
@@ -343,6 +362,10 @@ export interface EntrySummary {
   design: Design;
   submitted_at: string;
   archived: boolean;
+  /** Submitted in a session started with an operator run token (a locked benchmark run). */
+  benchmark_run: boolean;
+  /** A baseline loaded from the configured baselines directory. Only these count as baselines. */
+  trusted_baseline: boolean;
   stats: EntryStats;
 }
 
@@ -350,6 +373,8 @@ export interface EntryDetail {
   entry: Entry;
   stats: EntryStats;
   archived: boolean;
+  benchmark_run: boolean;
+  trusted_baseline: boolean;
 }
 
 export type RaceSource = 'manual' | 'agent' | 'gauntlet' | 'sample';
@@ -432,8 +457,20 @@ export interface Standings {
     id: string;
     ruleset: string;
     sim_version: string;
+    /**
+     * complete: every configured public and held-out track loaded and is distinct.
+     * incomplete: at least one did not, so no protocol score is published (all null).
+     */
+    status: 'complete' | 'incomplete';
+    /** Why the track set is incomplete. */
+    error?: string;
     tracks: { id: string; name: string; held_out: boolean }[];
   };
+  /**
+   * Time trials still being computed in the background. Scores that depend on
+   * them are null until they land; a standings_changed event follows.
+   */
+  pending: number;
   rows: StandingRow[];
   baselines: Partial<Record<NonNullable<Entry['baseline']>, StandingsBaseline>>;
 }
@@ -458,7 +495,16 @@ export interface SessionSummary {
   id: string;
   mode: SessionMode;
   agent: { model: string; harness: string; harness_version?: string };
-  status: 'active' | 'submitted';
+  /** expired: the server's simulator, ruleset, or protocol changed since the session began. */
+  status: 'active' | 'submitted' | 'expired';
+  /** Why the session was closed, when it is expired. */
+  closed_reason?: string;
+  /** Started with an operator run token. */
+  benchmark_run: boolean;
+  /** Pinned at creation; the session closes if the server no longer matches. */
+  sim_version: string;
+  ruleset: string;
+  protocol: string;
   created_at: string;
   last_call_at: string;
   calls: number;
@@ -511,6 +557,51 @@ export interface HealthResponse {
   ruleset: string;
   protocol: string;
   data_dir: string;
+  /** In benchmark lock, begin_session needs an operator run token. */
+  benchmark_locked: boolean;
+}
+
+/** Cookie the server sets when it serves the web UI document. Operator REST and /ws accept it. */
+export const OPERATOR_COOKIE = 'paddock_operator';
+
+/** One page of race ids in storage order (oldest first). */
+export interface RaceIdPage {
+  ids: string[];
+  /** Pass as ?after= for the next page; null when there are no more. */
+  next: string | null;
+}
+
+export interface RunTokenSummary {
+  /** Public id of the token (not the token itself). */
+  id: string;
+  created_at: string;
+  model?: string;
+  harness?: string;
+  harness_version?: string;
+  note?: string;
+  used_at: string | null;
+  /** Public id of the session that used it. */
+  session_id: string | null;
+}
+
+export interface CreateRunTokenArgs {
+  /** Fix the model label for the session that uses the token. */
+  model?: string;
+  /** Fix the harness label for the session that uses the token. */
+  harness?: string;
+  harness_version?: string;
+  note?: string;
+}
+
+export interface CreateRunTokenResult {
+  /** The token to hand to the agent. Shown once; only its hash is stored. */
+  run_token: string;
+  token: RunTokenSummary;
+}
+
+export interface BenchmarkLockState {
+  locked: boolean;
+  run_tokens: RunTokenSummary[];
 }
 
 export interface RulesResponse {
@@ -586,7 +677,8 @@ export const TOOL_DEFINITIONS: readonly ToolDefinition[] = [
     description:
       'Start a Paddock session. Declare your model, your harness, and the mode. Benchmark mode gives 20 test runs, ' +
       'hides other entries and held-out tracks until you submit, and does not allow races. Free play is unlimited. ' +
-      'Returns the session_id that every other tool takes.',
+      'If the operator gave you a run_token, pass it: the session is then a benchmark run (required while the ' +
+      'server is in benchmark lock). Returns the secret session_id that every other tool takes.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -594,8 +686,12 @@ export const TOOL_DEFINITIONS: readonly ToolDefinition[] = [
         harness: { type: 'string', description: 'Agent harness, e.g. Claude Code or Codex.' },
         harness_version: { type: 'string' },
         mode: { type: 'string', enum: ['benchmark', 'free_play'] },
+        run_token: {
+          type: 'string',
+          description: 'Operator-issued benchmark run token, if you were given one.',
+        },
       },
-      required: ['model', 'harness', 'mode'],
+      required: [],
       additionalProperties: false,
     },
   },
