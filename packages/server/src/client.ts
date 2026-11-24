@@ -5,6 +5,7 @@
 import type { HealthResponse } from '@paddock/shared';
 import { resolve } from 'node:path';
 import { liveOwner, readOperatorToken } from './lock.js';
+import { urlHostPart } from './network.js';
 
 export interface OwnerRef {
   url: string;
@@ -42,7 +43,7 @@ export async function findOwner(dataDir: string, waitMs = 15000): Promise<OwnerR
         `Paddock process ${info.pid} is using ${dir} without a server (a one-shot command, or a server still ` +
         `starting).`;
     } else {
-      const url = `http://127.0.0.1:${info.port}`;
+      const url = `http://${info.host ? urlHostPart(info.host) : '127.0.0.1'}:${info.port}`;
       const token = readOperatorToken(dir);
       if (!token) throw new OwnerUnavailable(`The operator token file in ${dir} is missing.`);
       try {

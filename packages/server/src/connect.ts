@@ -13,7 +13,12 @@ export interface ConnectOptions {
   dataDir: string;
   /** argv that runs the paddock CLI, e.g. [node, /abs/packages/cli/dist/bin.js]. */
   cliCommand: string[];
+  /** Agents need a key: the HTTP lines carry it from PADDOCK_AGENT_KEY. */
+  agentKey?: boolean;
 }
+
+/** The environment variable the connect lines read the agent key from. */
+export const AGENT_KEY_ENV = 'PADDOCK_AGENT_KEY';
 
 /** POSIX shell quoting for one argument. */
 export function shellQuote(arg: string): string {
@@ -22,11 +27,22 @@ export function shellQuote(arg: string): string {
 
 export function connectInfo(o: ConnectOptions, includeStdio: boolean): ConnectInfo {
   const mcpUrl = `${o.origin}/mcp`;
+  // Claude Code: `-H, --header <header...>` sets an HTTP header; the shell expands
+  // the variable when the line is run. Codex has no raw header flag; it reads a
+  // bearer token from the environment variable named by --bearer-token-env-var.
+  const claudeKey = o.agentKey ? ` --header "Authorization: Bearer $${AGENT_KEY_ENV}"` : '';
+  const codexKey = o.agentKey ? ` --bearer-token-env-var ${AGENT_KEY_ENV}` : '';
   const info: ConnectInfo = {
     mcp_url: mcpUrl,
-    claude_code: { http: `claude mcp add --transport http paddock ${mcpUrl}` },
-    codex: { http: `codex mcp add paddock --url ${mcpUrl}` },
+    claude_code: { http: `claude mcp add --transport http paddock ${mcpUrl}${claudeKey}` },
+    codex: { http: `codex mcp add paddock --url ${mcpUrl}${codexKey}` },
   };
+  if (o.agentKey) {
+    info.agent_key = {
+      env_var: AGENT_KEY_ENV,
+      setup: `export ${AGENT_KEY_ENV}=<key from paddock agent-key create>`,
+    };
+  }
   if (includeStdio) {
     const args = [...o.cliCommand, 'mcp', '--data-dir', o.dataDir];
     if (o.port !== DEFAULT_PORT) args.push('--port', String(o.port));
@@ -42,7 +58,11 @@ export function connectInfo(o: ConnectOptions, includeStdio: boolean): ConnectIn
 
 /** The connect lines as `paddock start` prints them. */
 export function formatConnect(info: ConnectInfo): string {
-  let out =
+  let out = info.agent_key
+    ? `Agents need a key here. Create one with \`paddock agent-key create\`, then:\n` +
+      `  ${info.agent_key.setup}\n`
+    : '';
+  out +=
     `Connect an agent over HTTP:\n` +
     `  Claude Code:  ${info.claude_code.http}\n` +
     `  Codex:        ${info.codex.http}\n`;

@@ -38,6 +38,14 @@ import { DEFAULT_HOST, DEFAULT_PORT, repoRoot } from './config.js';
 import { connectInfo } from './connect.js';
 import { ToolFailure, toToolError } from './errors.js';
 import { tokensEqual } from './lock.js';
+import {
+  AuthLimiter,
+  clientAddress,
+  isLoopbackHost,
+  isWildcardHost,
+  urlHostPart,
+  type AuthLimitOptions,
+} from './network.js';
 import { createMcpServer, inProcessToolCaller } from './mcp.js';
 import { PADDOCK_VERSION, type Paddock } from './paddock.js';
 import { getSessionDetail, getTestRunDetail, getTestRunRow, listSessions } from './sessions.js';
@@ -57,6 +65,21 @@ export interface StartServerOptions {
   allowOrigins?: string[];
   /** argv that runs the paddock CLI, for the stdio connect lines. Defaults to the built CLI in the repo. */
   cliCommand?: string[];
+  /**
+   * The origin people and agents use to reach this server (reverse proxy, LAN
+   * name). Used in sign-in links and connect lines, and accepted in Host and
+   * Origin checks next to the loopback names.
+   */
+  publicUrl?: string;
+  /** Honor X-Forwarded-Host, X-Forwarded-Proto, and X-Forwarded-For from a reverse proxy. */
+  trustProxy?: boolean;
+  /**
+   * Require an agent key on /mcp and /api/tools. Defaults to true whenever the
+   * server is bound beyond loopback or has a public URL.
+   */
+  requireAgentKeys?: boolean;
+  /** Failed-authentication limits per client address. */
+  authLimits?: AuthLimitOptions;
 }
 
 export interface RunningServer {
@@ -68,6 +91,10 @@ export interface RunningServer {
   signInLink(): SignInLink;
   /** The connect lines for this server, stdio included. */
   connectInfo(): ConnectInfo;
+  /** True when agents need a key for /mcp and /api/tools. */
+  agentKeysRequired: boolean;
+  /** Address on this machine where clients reach the server (for the lock file). */
+  connectHost: string;
   close(): Promise<void>;
 }
 
@@ -254,13 +281,6 @@ function serveStatic(webDir: string, url: URL, res: ServerResponse): boolean {
   return true;
 }
 
-function hostAllowed(req: IncomingMessage): boolean {
-  const host = req.headers.host;
-  if (!host) return false;
-  const hostname = host.startsWith('[') ? host.slice(0, host.indexOf(']') + 1) : host.split(':')[0];
-  return LOCAL_HOSTNAMES.has((hostname ?? '').toLowerCase());
-}
-
 function cookieValue(req: IncomingMessage, name: string): string | undefined {
   const header = req.headers.cookie;
   if (!header) return undefined;
@@ -300,6 +320,7 @@ function buildRoutes(
   p: Paddock,
   signInLink: () => SignInLink,
   connect: (includeStdio: boolean) => ConnectInfo,
+  agentKeysRequired: boolean,
 ): Route[] {
   const routes: Route[] = [];
   const add = (method: string, path: string, handler: RouteHandler, operator = true): void => {
@@ -324,6 +345,7 @@ function buildRoutes(
         benchmark_locked: p.benchmarkLocked(),
         operator,
         integrity_problems: p.integrityReport().problems.length,
+        agent_key_required: agentKeysRequired,
       };
       if (operator) body.data_dir = p.dataDir;
       sendJson(res, 200, body);
@@ -527,6 +549,20 @@ function buildRoutes(
 
   add('GET', '/api/operator/run-tokens', ({ res }) => sendJson(res, 200, p.listRunTokens()));
 
+  add('GET', '/api/operator/agent-keys', ({ res }) => sendJson(res, 200, p.listAgentKeys()));
+
+  add('POST', '/api/operator/agent-keys', async (ctx) => {
+    const body = await ctx.body();
+    if (body !== undefined && !isRecord(body)) {
+      throw new ToolFailure('invalid_arguments', 'Send a JSON object with an optional label.');
+    }
+    sendJson(ctx.res, 200, p.createAgentKey(isRecord(body) ? body.label : undefined));
+  });
+
+  add('DELETE', '/api/operator/agent-keys/:id', (ctx) => {
+    sendJson(ctx.res, 200, p.revokeAgentKey(param(ctx, 'id')));
+  });
+
   add('POST', '/api/operator/run-tokens', async (ctx) => {
     const body = await ctx.body();
     if (body !== undefined && !isRecord(body)) {
@@ -593,6 +629,23 @@ export async function startServer(options: StartServerOptions): Promise<RunningS
     options.webDistDir && existsSync(join(options.webDistDir, 'index.html'))
       ? options.webDistDir
       : null;
+  let publicOrigin: string | undefined;
+  if (options.publicUrl) {
+    try {
+      const u = new URL(options.publicUrl);
+      if (u.protocol !== 'http:' && u.protocol !== 'https:') throw new Error('not http');
+      publicOrigin = u.origin;
+    } catch {
+      throw new Error(
+        `--public-url ${options.publicUrl} is not an http(s) URL like https://paddock.example.com`,
+      );
+    }
+  }
+  const publicHost = publicOrigin ? new URL(publicOrigin).host.toLowerCase() : undefined;
+  const publicHostname = publicOrigin ? new URL(publicOrigin).hostname.toLowerCase() : undefined;
+  const bindHostname =
+    !isLoopbackHost(host) && !isWildcardHost(host) ? urlHostPart(host).toLowerCase() : undefined;
+  const secureCookies = publicOrigin?.startsWith('https:') === true;
   let baseUrl = '';
   const signInLink = (): SignInLink => {
     const { code, expiresAt } = p.createSignInCode();
@@ -603,9 +656,16 @@ export async function startServer(options: StartServerOptions): Promise<RunningS
   };
   let port = 0;
   const cliCommand = options.cliCommand ?? defaultCliCommand();
+  const loopbackOnly = isLoopbackHost(host) && !publicOrigin;
+  const agentKeysRequired = options.requireAgentKeys ?? !loopbackOnly;
+  const trustProxy = options.trustProxy === true;
+  const limiter = new AuthLimiter(options.authLimits);
   const connect = (includeStdio: boolean): ConnectInfo =>
-    connectInfo({ origin: baseUrl, port, dataDir: p.dataDir, cliCommand }, includeStdio);
-  const routes = buildRoutes(p, signInLink, connect);
+    connectInfo(
+      { origin: baseUrl, port, dataDir: p.dataDir, cliCommand, agentKey: agentKeysRequired },
+      includeStdio,
+    );
+  const routes = buildRoutes(p, signInLink, connect, agentKeysRequired);
   const extraOrigins = new Set<string>();
   for (const o of options.allowOrigins ?? []) {
     try {
@@ -620,6 +680,56 @@ export async function startServer(options: StartServerOptions): Promise<RunningS
     const origin = req.headers.origin;
     if (origin === undefined) return true;
     return ownOrigins.has(origin) || extraOrigins.has(origin);
+  };
+
+  /** Loopback names, the public host, and a specific bind address; nothing else (DNS rebinding guard). */
+  const hostAllowed = (req: IncomingMessage): boolean => {
+    let hostHeader = req.headers.host;
+    if (trustProxy) {
+      const fwd = req.headers['x-forwarded-host'];
+      const first = (Array.isArray(fwd) ? fwd[0] : fwd)?.split(',')[0]?.trim();
+      if (first) hostHeader = first;
+    }
+    if (!hostHeader) return false;
+    const lower = hostHeader.toLowerCase();
+    if (publicHost && lower === publicHost) return true;
+    const hostname = lower.startsWith('[')
+      ? lower.slice(0, lower.indexOf(']') + 1)
+      : lower.split(':')[0];
+    if (!hostname) return false;
+    return (
+      LOCAL_HOSTNAMES.has(hostname) || hostname === bindHostname || hostname === publicHostname
+    );
+  };
+
+  const cookieFor = (req: IncomingMessage): string => {
+    const fwdProto = trustProxy
+      ? (String(req.headers['x-forwarded-proto'] ?? '')
+          .split(',')[0]
+          ?.trim() ?? '')
+      : '';
+    const secure = secureCookies || fwdProto === 'https';
+    return operatorCookie(p.operatorToken) + (secure ? '; Secure' : '');
+  };
+
+  /** A credential was offered, so a wrong one counts as a failed attempt. */
+  const offersCredential = (req: IncomingMessage): boolean =>
+    req.headers.authorization !== undefined || cookieValue(req, OPERATOR_COOKIE) !== undefined;
+
+  /** Agent endpoints accept a live agent key, or the operator token (the local stdio proxy uses it). */
+  const hasAgentAccess = (req: IncomingMessage): boolean => {
+    const auth = req.headers.authorization;
+    if (typeof auth !== 'string' || !auth.startsWith('Bearer ')) return false;
+    const key = auth.slice('Bearer '.length).trim();
+    return tokensEqual(key, p.operatorToken) || p.checkAgentKey(key);
+  };
+
+  const tooMany = (res: ServerResponse, retry: number): void => {
+    res.setHeader('retry-after', String(retry));
+    sendError(res, {
+      code: 'rate_limited',
+      message: `Too many failed authentication attempts from this address. Try again in ${retry} s.`,
+    });
   };
 
   const handle = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
@@ -639,8 +749,14 @@ export async function startServer(options: StartServerOptions): Promise<RunningS
       );
       return;
     }
+    const addr = clientAddress(req, trustProxy);
     try {
       const code = url.searchParams.get(SIGN_IN_PARAM);
+      const retry = limiter.retryAfter(addr);
+      if (retry > 0 && (code !== null || offersCredential(req))) {
+        tooMany(res, retry);
+        return;
+      }
       if (
         code !== null &&
         req.method === 'GET' &&
@@ -652,10 +768,29 @@ export async function startServer(options: StartServerOptions): Promise<RunningS
         url.searchParams.delete(SIGN_IN_PARAM);
         const location = `${url.pathname}${url.search}`;
         const headers: Record<string, string> = { location, 'cache-control': 'no-store' };
-        if (p.consumeSignInCode(code)) headers['set-cookie'] = operatorCookie(p.operatorToken);
-        else p.log('A sign-in link was used that is unknown, already used, or expired.');
+        if (p.consumeSignInCode(code)) headers['set-cookie'] = cookieFor(req);
+        else {
+          limiter.fail(addr);
+          p.log('A sign-in link was used that is unknown, already used, or expired.');
+        }
         res.writeHead(303, headers);
         res.end();
+        return;
+      }
+      const agentEndpoint =
+        url.pathname === '/mcp' ||
+        url.pathname === '/mcp/' ||
+        url.pathname === '/api/tools' ||
+        url.pathname.startsWith('/api/tools/');
+      if (agentKeysRequired && agentEndpoint && !hasAgentAccess(req)) {
+        if (offersCredential(req)) limiter.fail(addr);
+        sendError(res, {
+          code: 'unauthorized',
+          message:
+            'This Paddock is reachable beyond its own machine, so agents need an agent key. Ask the operator to ' +
+            'run `paddock agent-key create`, then send the key as `Authorization: Bearer <key>` ' +
+            '(GET /api/connect shows the exact setup for Claude Code and Codex).',
+        });
         return;
       }
       if (url.pathname === '/mcp' || url.pathname === '/mcp/') {
@@ -672,6 +807,7 @@ export async function startServer(options: StartServerOptions): Promise<RunningS
             continue;
           }
           if (route.operator && !hasOperatorToken(req, p.operatorToken)) {
+            if (offersCredential(req)) limiter.fail(addr);
             sendError(res, {
               code: 'unauthorized',
               message:
@@ -771,7 +907,12 @@ export async function startServer(options: StartServerOptions): Promise<RunningS
       };
       if (!url || url.pathname !== '/ws') return reject('404 Not Found');
       if (!hostAllowed(req) || !originAllowed(req)) return reject('403 Forbidden');
-      if (!hasOperatorToken(req, p.operatorToken)) return reject('401 Unauthorized');
+      const addr = clientAddress(req, trustProxy);
+      if (limiter.retryAfter(addr) > 0) return reject('429 Too Many Requests');
+      if (!hasOperatorToken(req, p.operatorToken)) {
+        if (offersCredential(req)) limiter.fail(addr);
+        return reject('401 Unauthorized');
+      }
       wss.handleUpgrade(req, socket, head, (ws) => {
         clients.add(ws);
         ws.on('close', () => clients.delete(ws));
@@ -809,15 +950,20 @@ export async function startServer(options: StartServerOptions): Promise<RunningS
     `http://localhost:${port}`,
     `http://[::1]:${port}`,
   ]);
-  const urlHost = host.includes(':') ? `[${host}]` : host;
+  if (publicOrigin) ownOrigins.add(publicOrigin);
+  if (bindHostname) ownOrigins.add(`http://${bindHostname}:${port}`);
+  // Where clients on this machine reach the server: loopback unless bound to one specific address.
+  const connectHost = isWildcardHost(host) ? '127.0.0.1' : host;
   if (options.warm !== false) p.queueMissingTimeTrials();
 
   let closing: Promise<void> | undefined;
-  baseUrl = `http://${urlHost}:${port}`;
+  baseUrl = publicOrigin ?? `http://${urlHostPart(connectHost)}:${port}`;
   return {
     url: baseUrl,
     signInLink,
     connectInfo: () => connect(true),
+    agentKeysRequired,
+    connectHost,
     port,
     host,
     server,

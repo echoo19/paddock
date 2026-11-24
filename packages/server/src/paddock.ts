@@ -13,6 +13,8 @@ import {
   validateAs,
   formatIssues,
   SimError,
+  type AgentKeySummary,
+  type CreateAgentKeyResult,
   type CreateRunTokenArgs,
   type CreateRunTokenResult,
   type Entry,
@@ -442,6 +444,71 @@ export class Paddock {
       .prepare('SELECT * FROM run_tokens ORDER BY created_at, id')
       .all() as unknown as RunTokenRow[];
     return rows.map(toRunTokenSummary);
+  }
+
+  // -------------------------------------------------------------------------
+  // Agent keys (for /mcp and /api/tools when the server is not loopback-only)
+  // -------------------------------------------------------------------------
+
+  createAgentKey(label?: unknown): CreateAgentKeyResult {
+    let clean: string | null = null;
+    if (label !== undefined && label !== null) {
+      if (typeof label !== 'string' || label.trim() === '' || label.length > 200) {
+        throw new ToolFailure(
+          'invalid_arguments',
+          'label must be a non-empty string of at most 200 characters.',
+        );
+      }
+      const bad = unsafeCharacter(label);
+      if (bad)
+        throw new ToolFailure(
+          'invalid_arguments',
+          `label contains the control or direction character ${bad}.`,
+        );
+      clean = label.trim();
+    }
+    const key = newId('pak', 40);
+    const id = newId('akey');
+    this.db
+      .prepare('INSERT INTO agent_keys (id, key_hash, label, created_at) VALUES (?, ?, ?, ?)')
+      .run(id, sha256Hex(key), clean, new Date().toISOString());
+    return { agent_key: key, key: this.agentKeySummary(id) };
+  }
+
+  private agentKeySummary(id: string): AgentKeySummary {
+    const row = this.db
+      .prepare('SELECT * FROM agent_keys WHERE id = ?')
+      .get(id) as unknown as AgentKeyRow;
+    return toAgentKeySummary(row);
+  }
+
+  listAgentKeys(): AgentKeySummary[] {
+    const rows = this.db
+      .prepare('SELECT * FROM agent_keys ORDER BY created_at, id')
+      .all() as unknown as AgentKeyRow[];
+    return rows.map(toAgentKeySummary);
+  }
+
+  revokeAgentKey(id: string): AgentKeySummary {
+    const changed = this.db
+      .prepare('UPDATE agent_keys SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL')
+      .run(new Date().toISOString(), id);
+    const row = this.db.prepare('SELECT id FROM agent_keys WHERE id = ?').get(id);
+    if (!row) throw new ToolFailure('not_found', `No agent key "${id}".`);
+    if (Number(changed.changes) === 0) this.log(`Agent key ${id} was already revoked.`);
+    return this.agentKeySummary(id);
+  }
+
+  /** True if `key` is a live agent key; records its use. */
+  checkAgentKey(key: string): boolean {
+    const row = this.db
+      .prepare('SELECT id FROM agent_keys WHERE key_hash = ? AND revoked_at IS NULL')
+      .get(sha256Hex(key)) as { id: string } | undefined;
+    if (!row) return false;
+    this.db
+      .prepare('UPDATE agent_keys SET last_used_at = ? WHERE id = ?')
+      .run(new Date().toISOString(), row.id);
+    return true;
   }
 
   /** An unused run token's id and fixed labels, without using it. */
@@ -2013,6 +2080,25 @@ export class Paddock {
       rating_rank: rank >= 0 ? rank + 1 : null,
     };
   }
+}
+
+interface AgentKeyRow {
+  id: string;
+  label: string | null;
+  created_at: string;
+  last_used_at: string | null;
+  revoked_at: string | null;
+}
+
+function toAgentKeySummary(row: AgentKeyRow): AgentKeySummary {
+  const out: AgentKeySummary = {
+    id: row.id,
+    created_at: row.created_at,
+    last_used_at: row.last_used_at,
+    revoked_at: row.revoked_at,
+  };
+  if (row.label !== null) out.label = row.label;
+  return out;
 }
 
 function timeTrialKey(

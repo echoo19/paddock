@@ -278,8 +278,10 @@ export interface ToolResultMap {
 export const TOOL_ERROR_CODES = [
   /** An argument is missing or has the wrong type or range. */
   'invalid_arguments',
-  /** An operator endpoint was called without the operator token. */
+  /** An operator endpoint was called without the operator token, or an agent endpoint without an agent key. */
   'unauthorized',
+  /** Too many failed authentication attempts from this address; retry after the Retry-After seconds. */
+  'rate_limited',
   /** The design failed validation. details is the ValidationResult. */
   'invalid_design',
   'unknown_session',
@@ -318,6 +320,7 @@ export interface ApiErrorBody {
 export const TOOL_ERROR_STATUS: Record<ToolErrorCode, number> = {
   invalid_arguments: 400,
   unauthorized: 401,
+  rate_limited: 429,
   invalid_design: 422,
   unknown_session: 404,
   unknown_tool: 404,
@@ -619,6 +622,11 @@ export interface HealthResponse {
   operator: boolean;
   /** Stored-data integrity problems found at startup (details at /api/integrity). */
   integrity_problems: number;
+  /**
+   * True when /mcp and /api/tools need an agent key (the server is reachable beyond loopback).
+   * The server always sends it; optional in the type until the web UI's fixtures carry it.
+   */
+  agent_key_required?: boolean;
 }
 
 /** GET /api/connect: the copy-paste lines that connect an agent harness to this server. */
@@ -629,6 +637,12 @@ export interface ConnectInfo {
   codex: ConnectLines;
   /** Why the stdio lines are missing (they name local paths, so only the operator gets them). */
   stdio_note?: string;
+  /** Present when agents need a key: the HTTP lines read it from this environment variable. */
+  agent_key?: {
+    env_var: string;
+    /** The line to run first, with the key from `paddock agent-key create`. */
+    setup: string;
+  };
 }
 
 export interface ConnectLines {
@@ -677,6 +691,21 @@ export interface CreateRunTokenResult {
   /** The token to hand to the agent. Shown once; only its hash is stored. */
   run_token: string;
   token: RunTokenSummary;
+}
+
+export interface AgentKeySummary {
+  /** Public id of the key (not the key itself). */
+  id: string;
+  label?: string;
+  created_at: string;
+  last_used_at: string | null;
+  revoked_at: string | null;
+}
+
+export interface CreateAgentKeyResult {
+  /** The key to give an agent harness. Shown once; only its hash is stored. */
+  agent_key: string;
+  key: AgentKeySummary;
 }
 
 export interface BenchmarkLockState {

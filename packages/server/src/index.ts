@@ -46,7 +46,15 @@ export {
 } from './lock.js';
 export type { LockInfo } from './lock.js';
 export { startOwner } from './owner.js';
-export { connectInfo, formatConnect, shellQuote } from './connect.js';
+export { connectInfo, formatConnect, shellQuote, AGENT_KEY_ENV } from './connect.js';
+export {
+  AuthLimiter,
+  DEFAULT_AUTH_LIMITS,
+  clientAddress,
+  isLoopbackHost,
+  isWildcardHost,
+} from './network.js';
+export type { AuthLimitOptions } from './network.js';
 export type { ConnectOptions } from './connect.js';
 export type { Owner, OwnerOptions } from './owner.js';
 export { findOwner, OwnerUnavailable } from './client.js';
