@@ -119,12 +119,12 @@ function Shell({ health }: { health: Resource<HealthResponse> }) {
   useEffect(() => {
     const titles: Record<Route['name'], string> = {
       home: 'Paddock',
-      race: 'Race · Paddock',
-      garage: 'Garage · Paddock',
-      entry: 'Entry · Paddock',
-      standings: 'Standings · Paddock',
-      workshop: 'Workshop · Paddock',
-      'not-found': 'Not found · Paddock',
+      race: 'Race – Paddock',
+      garage: 'Garage – Paddock',
+      entry: 'Entry – Paddock',
+      standings: 'Standings – Paddock',
+      workshop: 'Workshop – Paddock',
+      'not-found': 'Not found – Paddock',
     };
     document.title = titles[route.name];
     window.scrollTo(0, 0);

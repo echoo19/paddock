@@ -407,12 +407,14 @@ describe('type', () => {
 });
 
 describe('copy and icons', () => {
-  it('no emoji and no em dashes anywhere in the UI sources', () => {
+  it('no emoji, em dashes or dot chains anywhere in the UI sources', () => {
     const emoji = /\p{Extended_Pictographic}/u;
     const bad: string[] = [];
     for (const f of [...code, ...css]) {
       if (emoji.test(f.text)) bad.push(`${f.path}: emoji`);
       if (/\u2014/.test(f.text)) bad.push(`${f.path}: em dash`);
+      // "Example Ring · 3 laps": a paired fact is set in its own span in ink-3, not chained by a dot.
+      if (/[\u00b7\u2022\u22c5]/.test(f.text)) bad.push(`${f.path}: dot chain`);
     }
     expect(bad).toEqual([]);
   });

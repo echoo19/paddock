@@ -61,7 +61,8 @@ export function RaceScreen({ id }: { id: string }) {
         variant="full"
         testHooks
         keyboard
-        title={`${race.track_name ?? replay.track.name} · ${replay.laps} laps`}
+        title={race.track_name ?? replay.track.name}
+        titleDetail={`${replay.laps} ${replay.laps === 1 ? 'lap' : 'laps'}`}
         onEnded={() => setShowResults(true)}
       />
       <button

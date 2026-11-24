@@ -13,6 +13,8 @@ interface Props {
   focusCar: number | null;
   onSelectCar: (car: number) => void;
   title?: string;
+  /** A fact paired with the title, set beside it in ink-3 ("3 laps"). */
+  titleDetail?: string;
   /** Show only the top N rows (home preview). */
   maxRows?: number;
   /** Slide rows and flash gains only during playback; seeks and scrubs jump. */
@@ -36,6 +38,7 @@ export function TimingTower({
   focusCar,
   onSelectCar,
   title,
+  titleDetail,
   maxRows,
   animate = true,
   snapKey = 0,
@@ -88,7 +91,12 @@ export function TimingTower({
       aria-label="Timing tower"
     >
       <header className="tower__head" data-testid="lap-counter" aria-live="off">
-        {title ? <span className="tower__title">{title}</span> : null}
+        {title ? (
+          <span className="tower__title">
+            <span className="tower__title-name">{title}</span>
+            {titleDetail ? <span className="tower__title-detail">{titleDetail}</span> : null}
+          </span>
+        ) : null}
         {lap.finished && !single ? (
           <span className="tower__lap tower__lap--finish">
             <FlagCheckered aria-hidden="true" /> Finish

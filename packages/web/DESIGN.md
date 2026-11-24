@@ -375,8 +375,9 @@ gears and roll stiffness included). Lap-trend ticks carry as many decimals as th
 
 A strict 20px safe margin (12 in compact stages). Everything sits on that grid:
 
-- **Timing tower**, top left, 288px. Header: the race title and the lap counter, "Lap" in ink-3
-  and the figure "2/3" at 20px condensed. Rows 32px: position (right-aligned, condensed 680),
+- **Timing tower**, top left, 288px. Header: the race title, the track in ink-2 with its
+  distance beside it in ink-3 ("Example Ring" "3 laps", no separator glyph), and the lap
+  counter, "Lap" in ink-3 and the figure "2/3" at 20px condensed. Rows 32px: position (right-aligned, condensed 680),
   the livery bar, the three-letter code (condensed 680, uppercase because it is a code), model
   and harness stacked at 12px, then the gap (tabular, right-aligned). Leader reads "Leader" in
   ink-3. The fastest-lap holder carries a purple timer glyph; a retired car's gap is "DNF" in

@@ -51,6 +51,8 @@ export interface RaceStageProps {
   /** Loop back to the start when the replay ends (home preview). */
   loop?: boolean;
   title?: string;
+  /** Paired with the title in the tower header, in ink-3 ("3 laps"). */
+  titleDetail?: string;
   onEnded?: () => void;
 }
 
@@ -122,6 +124,7 @@ function PlayableStage({
   keyboard = false,
   loop = false,
   title,
+  titleDetail,
   onEnded,
 }: RaceStageProps) {
   const index = useMemo(() => buildReplayIndex(replay, result), [replay, result]);
@@ -552,6 +555,7 @@ function PlayableStage({
             )
           }
           {...(title !== undefined ? { title } : {})}
+          {...(titleDetail !== undefined ? { titleDetail } : {})}
           {...(variant === 'preview' ? { maxRows: 4 } : {})}
           animate={playing}
           snapKey={seekTick}
