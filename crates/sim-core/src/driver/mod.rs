@@ -180,8 +180,10 @@ impl Driver {
     }
 
     /// Controller internals of the last step. For diagnostics.
-    pub fn debug(&self) -> [f64; 4] {
-        self.state.debug
+    pub fn debug(&self) -> [f64; 8] {
+        let [a, b, c, d] = self.state.debug;
+        let [e, f, g, h] = self.state.debug_steer;
+        [a, b, c, d, e, f, g, h]
     }
 
     /// Whether the controller is racing (not recovering). For diagnostics and tests.

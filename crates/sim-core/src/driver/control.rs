@@ -22,6 +22,12 @@ const ZETA: f64 = 0.9;
 const CURVATURE_LEAD_S: f64 = 0.12;
 /// The steering may ask for this much more lateral acceleration than the plan's limit.
 const LATERAL_HEADROOM: f64 = 1.04;
+/// Running wide, the speed target allows this much more lateral acceleration than the plan.
+const TURN_HEADROOM: f64 = 1.15;
+/// Countersteer starts when the rear slip angle passes this fraction of its peak, and adds
+/// this many radians of steer per radian beyond it.
+const SLIDE_ONSET: f64 = 0.8;
+const COUNTERSTEER_GAIN: f64 = 2.0;
 /// Yaw-rate feedback gain (dimensionless, scaled by wheelbase over speed).
 const YAW_GAIN: f64 = 4.0;
 /// The speed loop looks this far ahead on the profile, s, and never less than this many m.
@@ -82,6 +88,9 @@ pub(crate) struct State {
     /// Internals of the last step, for diagnostics: wanted acceleration, lateral
     /// acceleration, largest brake input allowed, largest drive force allowed.
     pub debug: [f64; 4],
+    /// Steering internals of the last step, for diagnostics: wanted and commanded curvature,
+    /// feedforward and yaw-feedback steer.
+    pub debug_steer: [f64; 4],
 }
 
 impl Default for State {
@@ -92,6 +101,7 @@ impl Default for State {
             tc_trim: 1.0,
             abs_trim: 1.0,
             debug: [0.0; 4],
+            debug_steer: [0.0; 4],
         }
     }
 }
@@ -153,7 +163,10 @@ fn long_room(caps: [f64; 4], y_front: f64, y_rear: f64, use_frac: f64) -> [f64; 
 }
 
 /// Steering for a path of curvature `kappa` at speed `v`: kinematic angle plus the front slip
-/// minus the rear slip the lateral force needs at the current loads.
+/// minus the rear slip the lateral force needs at the current loads. Slip is taken from the
+/// tire curve's initial slope (`u / (B C)`), not its inverse: near the peak the inverse is
+/// so steep that a small error in the estimated load share becomes a large steering error,
+/// and the yaw and path loops correct what the linear estimate leaves out.
 fn steer_for(model: &CarModel, caps: [f64; 4], v: f64, kappa: f64) -> f64 {
     let a_lat = v * v * kappa;
     let y_front = (model.m * a_lat * model.b / model.wb).abs();
@@ -161,8 +174,22 @@ fn steer_for(model: &CarModel, caps: [f64; 4], v: f64, kappa: f64) -> f64 {
     let [fl, fr, rl, rr] = caps;
     let u_f = if fl + fr > 0.0 { y_front / (fl + fr) } else { 1.0 };
     let u_r = if rl + rr > 0.0 { y_rear / (rl + rr) } else { 1.0 };
-    let slip = model.slip_for(u_f) - model.slip_for(u_r);
+    let per_u = 1.0 / (model.curve_b * model.curve_c);
+    let slip = (u_f.min(1.0) - u_r.min(1.0)) * per_u;
     model.wb * kappa + slip * kappa.signum()
+}
+
+/// Countersteer (rad) for a rear axle past [`SLIDE_ONSET`] of its peak slip angle.
+fn countersteer(model: &CarModel, input: &DriverInput<'_>) -> f64 {
+    let w = &input.last.wheels;
+    let rear = 0.5
+        * (w.get(2).map_or(0.0, |w| w.slip_angle_rad) + w.get(3).map_or(0.0, |w| w.slip_angle_rad));
+    let onset = SLIDE_ONSET * model.alpha_peak;
+    if rear.abs() > onset {
+        COUNTERSTEER_GAIN * (rear - onset * rear.signum())
+    } else {
+        0.0
+    }
 }
 
 /// Throttle and brake for a wanted acceleration `accel` (m/s^2) along the path, within each
@@ -204,8 +231,9 @@ fn pedals(
         let b = w.get(k + 1).map_or(0.0, |w| w.slip_angle_rad.abs());
         0.5 * (a + b)
     };
+    let onset = SLIDE_ONSET * model.alpha_peak;
     let sliding = (model.drive_front > 0.0 && axle_slip(0) > model.alpha_peak)
-        || (model.drive_front < 1.0 && axle_slip(2) > model.alpha_peak);
+        || (model.drive_front < 1.0 && axle_slip(2) > onset);
     if last.wheelspin || sliding {
         state.tc_trim = (state.tc_trim * 0.9).max(0.2);
     } else {
@@ -389,7 +417,12 @@ fn race(
     let mut delta = steer_for(model, caps, v, kappa_cmd);
     // Yaw damping toward the yaw rate the path asks for.
     let yaw_target = v * kappa_cmd;
-    delta += YAW_GAIN * model.wb / v.max(5.0) * (yaw_target - input.car.yaw_rate);
+    let yaw_fb = YAW_GAIN * model.wb / v.max(5.0) * (yaw_target - input.car.yaw_rate);
+    state.debug_steer = [kappa_want, kappa_cmd, delta, yaw_fb];
+    delta += yaw_fb;
+    // Catch a sliding rear: countersteer by the rear slip angle beyond most of its peak, so
+    // the front stops adding rotation the rear cannot hold.
+    delta += countersteer(model, input);
     let steer = clamp(delta / model.max_steer, -1.0, 1.0);
 
     // Speed loop: reach the profile speed a short way ahead.
@@ -401,7 +434,10 @@ fn race(
         scale *= 0.9;
     }
     let reach = (v * SPEED_LEAD_S).max(SPEED_LEAD_MIN_M);
-    let v_target = sample_at(&plan.speed, ds, s + reach) * scale;
+    // Running wide (the path loop wants more curvature than the line has): no faster than
+    // the car can take that curvature.
+    let v_turn = (TURN_HEADROOM * plan.limits.a_lat(v) / kappa_want.abs().max(1e-6)).sqrt();
+    let v_target = (sample_at(&plan.speed, ds, s + reach) * scale).min(v_turn);
     let accel = (v_target * v_target - v * v) / (2.0 * reach);
     // The brake keeps room only for the lateral acceleration the plan needs here: at the
     // planned speed, not at an excess speed it is trying to shed.
@@ -412,7 +448,7 @@ fn race(
         model,
         caps,
         accel,
-        (a_lat_line, a_lat_line),
+        (a_lat_line.abs().max(input.last.ay_body_ms2.abs()), a_lat_line),
         steer * model.max_steer,
         LONG_USE,
         state,
