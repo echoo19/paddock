@@ -297,6 +297,12 @@
   grid-column: 1;
 }
 
+.place__live {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
 .place__go {
   grid-column: 2;
   grid-row: 1 / span 2;
@@ -306,7 +312,13 @@
   color: var(--ink-3);
 }
 
-.place:hover .place__go {
+.place:hover .place__live {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.place__go {
   color: var(--ink);
 }
 
@@ -473,15 +485,17 @@ a.races__row:focus-visible {
 }
 
 .car-card__traits {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--sp-1) var(--sp-3);
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2px var(--sp-3);
   color: var(--ink-3);
   font-size: var(--fs-small);
   line-height: var(--lh-small);
 }
 
 .car-card__traits li {
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
@@ -694,6 +708,15 @@ a.races__row:focus-visible {
 .design,
 .notes {
   padding: var(--sp-5);
+}
+
+.notes {
+  display: flex;
+  flex-direction: column;
+}
+
+.notes .facts-grid {
+  margin-top: auto;
 }
 
 .design__grid {

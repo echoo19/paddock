@@ -180,7 +180,7 @@ function Shell({ health }: { health: Resource<HealthResponse> }) {
         <IntegrityBanner count={health.data.integrity_problems} />
       ) : null}
       <main id="main" className="app__main">
-        {route.name === 'home' ? <HomeScreen /> : null}
+        {route.name === 'home' ? <HomeScreen live={liveCount} /> : null}
         {route.name === 'race' ? <RaceScreen id={route.id} key={route.id} /> : null}
         {route.name === 'garage' ? <GarageScreen /> : null}
         {route.name === 'entry' ? (

@@ -12,7 +12,8 @@ import { Link } from '../lib/router';
 import { NEUTRAL_LIVERY } from '../lib/palette';
 import { prefersReducedMotion, RaceStage } from '../race/RaceStage';
 
-export function HomeScreen() {
+/** `live`: the number of live agent sessions, which the shell already tracks. */
+export function HomeScreen({ live = 0 }: { live?: number }) {
   const sample = useResource<{ race: RaceSummary; replay: Replay }>(async (d) => {
     const { race_id } = await d.sampleRace();
     const [detail, replay] = await Promise.all([d.getRace(race_id), d.getRaceReplay(race_id)]);
@@ -115,6 +116,14 @@ export function HomeScreen() {
         </Link>
         <Link to={{ name: 'workshop' }} className="place" data-testid="home-workshop-link">
           <span className="place__name">Workshop</span>
+          {live > 0 ? (
+            <span className="facts">
+              <span className="place__live">
+                <span className="status__dot" aria-hidden="true" />
+                <b>{live}</b> live
+              </span>
+            </span>
+          ) : null}
           <ArrowRight className="place__go" aria-hidden="true" />
         </Link>
       </nav>
