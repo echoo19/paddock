@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { schemaNames, type Entry, type EntrySummary, type Standings } from '@paddock/shared';
 import { DataDirLocked, readLock, startOwner, type Owner } from '@paddock/server';
-import { listAllRaceIds, runCli, USAGE, type CliIo } from '../src/index.js';
+import { clean, listAllRaceIds, runCli, safeOutput, USAGE, type CliIo } from '../src/index.js';
 import {
   baselinesDir,
   referenceDesign,
@@ -103,6 +103,16 @@ describe('basics', () => {
     expect((await cli(['race', 'a', 'b'])).stderr).toContain('--track');
   });
 
+  // Exploit finding 8, defense in depth: nothing printed can drive the terminal.
+  it('escapes control and direction characters in everything it prints', () => {
+    expect(clean('Evil\u001b[31m\nFAKE ROW')).toBe('Evil\\u001b[31m\\u000aFAKE ROW');
+    expect(clean('a\u202eb\u0085c\u007f')).toBe('a\\u202eb\\u0085c\\u007f');
+    expect(safeOutput('row one\n\tx\u0007y\u001b\n')).toBe('row one\n\tx\\u0007y\\u001b\n');
+    expect(JSON.parse(safeOutput(JSON.stringify({ n: 'a\u202eb\u0085' })))).toEqual({
+      n: 'a\u202eb\u0085',
+    });
+  });
+
   it('keeps a clear seam for bench', async () => {
     const out = await cli(['bench']);
     expect(out.code).toBe(2);
@@ -154,6 +164,13 @@ describe('garage commands with no running server', () => {
     const verify = await cli(['verify', '--all', ...common]);
     expect(verify.code).toBe(0);
     expect(verify.stdout).toMatch(/17 of 17 races reproduce/);
+    expect(verify.stdout).toMatch(/(\d+) of \1 time trials reproduce/);
+    const verifyJson = JSON.parse((await cli(['verify', '--all', '--json', ...common])).stdout) as {
+      races: unknown[];
+      time_trials: { match: boolean }[];
+    };
+    expect(verifyJson.races).toHaveLength(17);
+    expect(verifyJson.time_trials.length).toBeGreaterThanOrEqual(32);
 
     const file = join(dir, 'export.json');
     expect((await cli(['entry', 'export', 'baseline-random', file, ...common])).code).toBe(0);
@@ -214,6 +231,15 @@ describe('against the owner of the data directory', () => {
     );
     expect(owner.paddock.benchmarkLocked()).toBe(true);
     expect((await cli(['benchmark', 'unlock', ...common])).stdout).toMatch(/lock is off/);
+
+    // paddock open asks the owner for a fresh one-time sign-in link.
+    const open = await cli(['open', ...common]);
+    expect(open.code).toBe(0);
+    const link = /Sign in to the web UI: (\S+)/.exec(open.stdout)?.[1] as string;
+    expect(link.startsWith(`${owner.url}/?k=`)).toBe(true);
+    const signed = await fetch(link, { redirect: 'manual' });
+    expect(signed.status).toBe(303);
+    expect(signed.headers.getSetCookie()[0]).toMatch(/^paddock_operator=/);
   });
 
   // Finding 15: remote verify --all pages through every race id.
@@ -243,6 +269,13 @@ describe('against the owner of the data directory', () => {
     expect(verify.code).toBe(0);
     expect(verify.stdout).toMatch(/5 of 5 races reproduce/);
     for (const id of all) expect(verify.stdout).toContain(id);
+  });
+
+  it('open fails clearly when nothing is running', async () => {
+    const { common } = await setup('open-none');
+    const out = await cli(['open', ...common]);
+    expect(out.code).toBe(1);
+    expect(out.stderr).toMatch(/not running/);
   });
 
   it('start prints the running owner and exits instead of starting a second one', async () => {
@@ -276,6 +309,10 @@ describe('against the owner of the data directory', () => {
     expect(out.stdout).toContain('claude mcp add --transport http paddock');
     expect(out.stdout).toContain('codex mcp add paddock');
     expect(out.stdout).toContain('benchmark lock: on');
+    // The sign-in link comes right after the URL.
+    expect(out.stdout).toMatch(
+      /^Paddock is running at \S+\n\n  Sign in to the web UI: http:\/\/\S+\/\?k=/,
+    );
     expect(readLock(dir)).toBeUndefined();
     await expect(fetch(`${url}/api/health`)).rejects.toThrow();
   });

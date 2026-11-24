@@ -10,6 +10,7 @@
  *   garage commands   go to the owner over HTTP with the operator token; with
  *                     no owner they take the lock for the length of the command
  */
+import { spawn } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import {
@@ -42,6 +43,9 @@ import {
   type ImportEntryResult,
   type RaceDetail,
   type RaceIdPage,
+  type SignInLink,
+  type TimeTrialVerifyPage,
+  type TimeTrialVerifyResult,
   type Standings,
   type VerifyResult,
 } from '@paddock/shared';
@@ -52,7 +56,9 @@ export const USAGE = `Usage: paddock <command> [options]
 
 Commands:
   start                       Start the server, web UI, and MCP endpoint (default)
-                              (--benchmark turns the benchmark lock on; --allow-origin <url> for a dev UI)
+                              (--open opens the UI signed in; --benchmark turns the benchmark lock on;
+                              --allow-origin <url> for a dev UI)
+  open                        Print a one-time link that signs a browser in to the UI (--open opens it)
   mcp                         Serve MCP over stdio (proxies to the running server, or starts one)
   entry list                  List garage entries (--archived to include archived)
   entry export <id> [file]    Write an entry file (to stdout without a file)
@@ -62,7 +68,7 @@ Commands:
   race <ids...> --track <id>  Race 2 to 12 entries (--laps N, --seed S, --no-contact)
   gauntlet <id>               Race an entry against the garage on every public track
   standings                   Print the leaderboard
-  verify <race id> | --all    Re-simulate stored races and compare result hashes
+  verify <race id> | --all    Re-simulate stored races (and, with --all, time trials) and compare
   benchmark [lock|unlock]     Show or change the benchmark lock
   token                       Create a benchmark run token (--model M, --harness H, --note N)
   bench                       Run the Paddock Standard v1 protocol (not yet available)
@@ -115,6 +121,7 @@ const BOOL_FLAGS = new Set([
   'all',
   'help',
   'benchmark',
+  'open',
 ]);
 
 class UsageError extends Error {}
@@ -240,6 +247,8 @@ interface Garage {
   standings(): Promise<Standings>;
   verify(id: string): Promise<VerifyResult>;
   raceIds(): Promise<string[]>;
+  verifyTimeTrials(after: string | null): Promise<TimeTrialVerifyPage>;
+  signInLink(): Promise<SignInLink>;
   benchmark(locked?: boolean): Promise<BenchmarkLockState>;
   createToken(args: CreateRunTokenArgs): Promise<CreateRunTokenResult>;
   close(): Promise<void>;
@@ -284,6 +293,13 @@ function localGarage(p: Paddock): Garage {
         return { locked: p.benchmarkLocked(), run_tokens: p.listRunTokens() };
       }),
     createToken: (args) => wrap(() => p.createRunToken(args)),
+    verifyTimeTrials: (after) => wrap(() => p.verifyTimeTrials(after, 100)),
+    signInLink: () =>
+      Promise.reject(
+        new CliFailure(
+          'Paddock is not running for this data directory. Start it with `paddock start`.',
+        ),
+      ),
     close: () => p.close(),
   };
 }
@@ -364,6 +380,13 @@ function remoteGarage(ref: OwnerRef): Garage {
         ? call('GET', '/api/operator/benchmark')
         : call('POST', '/api/operator/benchmark', { locked }),
     createToken: (args) => call('POST', '/api/operator/run-tokens', args),
+    verifyTimeTrials: (after) =>
+      call(
+        'POST',
+        '/api/time-trials/verify',
+        after === null ? { limit: 100 } : { after, limit: 100 },
+      ),
+    signInLink: () => call('POST', '/api/operator/sign-in-link'),
     close: () => Promise.resolve(),
   };
 }
@@ -387,7 +410,26 @@ async function openGarage(parsed: Parsed, io: CliIo): Promise<Garage> {
 // Formatting
 // ---------------------------------------------------------------------------
 
+const UNSAFE_IN_CELL = /[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/gu;
+const UNSAFE_IN_OUTPUT =
+  /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/gu;
+
+function escapeChar(c: string): string {
+  return `\\u${(c.codePointAt(0) ?? 0).toString(16).padStart(4, '0')}`;
+}
+
+/** One table cell or inline value: every control, C1, and bidi character, newlines included, is escaped. */
+export function clean(text: string): string {
+  return text.replace(UNSAFE_IN_CELL, escapeChar);
+}
+
+/** Last line of defense on everything printed: control characters other than newline and tab are escaped. */
+export function safeOutput(text: string): string {
+  return text.replace(UNSAFE_IN_OUTPUT, escapeChar);
+}
+
 function table(rows: string[][]): string {
+  rows = rows.map((row) => row.map(clean));
   const widths: number[] = [];
   for (const row of rows) {
     row.forEach((cell, i) => (widths[i] = Math.max(widths[i] ?? 0, cell.length)));
@@ -467,8 +509,11 @@ async function cmdStart(parsed: Parsed, io: CliIo): Promise<number> {
     throw err;
   }
   const p = own.paddock;
+  const link = own.server.signInLink();
   io.stdout(
-    `Paddock is running at ${own.url}\n` +
+    `Paddock is running at ${own.url}\n\n` +
+      `  Sign in to the web UI: ${link.url}\n` +
+      `  (one use, expires ${link.expires_at}; run \`paddock open\` for a fresh link)\n\n` +
       `  data: ${p.dataDir}\n` +
       `  simulator: ${p.simBackend} ${p.simVersion}\n` +
       `  benchmark lock: ${p.benchmarkLocked() ? 'on (agents need a run token: paddock token)' : 'off'}\n\n` +
@@ -476,6 +521,7 @@ async function cmdStart(parsed: Parsed, io: CliIo): Promise<number> {
       `\nPress Ctrl+C to stop.\n`,
   );
   io.onListening?.(own.url);
+  if (parsed.flags.has('open')) openBrowser(link.url, io);
   const stop =
     io.waitForStop ??
     (() =>
@@ -517,7 +563,8 @@ async function cmdMcp(parsed: Parsed, io: CliIo): Promise<number> {
     return proxy(late);
   }
   io.stderr(
-    `paddock mcp: no server was running for ${cfg.dataDir}; serving it here. Web UI: ${own.url}\n`,
+    `paddock mcp: no server was running for ${cfg.dataDir}; serving it here. Web UI: ${own.url}\n` +
+      `paddock mcp: sign in to the web UI with ${own.server.signInLink().url} (one use)\n`,
   );
   try {
     await runStdioMcp(inProcessToolCaller(own.paddock));
@@ -732,26 +779,81 @@ async function cmdVerify(parsed: Parsed, io: CliIo): Promise<number> {
   const all = parsed.flags.has('all');
   const id = parsed.positionals[1];
   if (!all && !id) throw new UsageError('verify needs a race id or --all');
+  const asJson = parsed.flags.has('json');
   return withGarage(parsed, io, async (g) => {
     const ids = all ? await g.raceIds() : [id as string];
-    const results: VerifyResult[] = [];
-    for (const r of ids) results.push(await g.verify(r));
-    const bad = results.filter((r) => !r.match);
-    if (parsed.flags.has('json')) io.stdout(json(results));
+    const races: VerifyResult[] = [];
+    for (const r of ids) races.push(await g.verify(r));
+    const trials: TimeTrialVerifyResult[] = [];
+    if (all) {
+      let after: string | null = null;
+      for (;;) {
+        const page: TimeTrialVerifyPage = await g.verifyTimeTrials(after);
+        trials.push(...page.results);
+        if (page.next === null) break;
+        after = page.next;
+      }
+    }
+    const badRaces = races.filter((r) => !r.match);
+    const badTrials = trials.filter((r) => !r.match);
+    if (asJson) io.stdout(json(all ? { races, time_trials: trials } : races));
     else {
-      for (const r of results) {
+      for (const r of races) {
         io.stdout(
           r.match
-            ? `ok        ${r.race_id}  ${r.stored_hash}\n`
-            : `MISMATCH  ${r.race_id}  stored ${r.stored_hash} (sim ${r.stored_sim_version}), recomputed ${r.recomputed_hash} (sim ${r.sim_version})\n`,
+            ? `ok        race ${r.race_id}  ${r.stored_hash}\n`
+            : `MISMATCH  race ${r.race_id}: ${r.differences.map(clean).join('; ')}\n`,
+        );
+      }
+      for (const t of badTrials) {
+        io.stdout(
+          `MISMATCH  time trial ${clean(t.entry_id)} on ${clean(t.track_id)} (${t.laps} laps, seed ${t.seed}): ` +
+            `${t.differences.map(clean).join('; ')}\n`,
         );
       }
       io.stdout(
-        `${results.length - bad.length} of ${results.length} races reproduce their result hash.\n`,
+        `${races.length - badRaces.length} of ${races.length} races reproduce their stored result.\n`,
       );
+      if (all) {
+        io.stdout(
+          `${trials.length - badTrials.length} of ${trials.length} time trials reproduce their stored result.\n`,
+        );
+      }
     }
-    return bad.length === 0 ? 0 : 1;
+    return badRaces.length === 0 && badTrials.length === 0 ? 0 : 1;
   });
+}
+
+/** Opens a URL in the default browser without waiting for it. */
+function openBrowser(url: string, io: CliIo): void {
+  const [cmd, args] =
+    process.platform === 'darwin'
+      ? ['open', [url]]
+      : process.platform === 'win32'
+        ? ['cmd', ['/c', 'start', '""', url]]
+        : ['xdg-open', [url]];
+  try {
+    const child = spawn(cmd, args as string[], { detached: true, stdio: 'ignore' });
+    child.on('error', () =>
+      io.stderr(`paddock: could not open a browser; open ${url} yourself.\n`),
+    );
+    child.unref();
+  } catch {
+    io.stderr(`paddock: could not open a browser; open ${url} yourself.\n`);
+  }
+}
+
+async function cmdOpen(parsed: Parsed, io: CliIo): Promise<number> {
+  const ref = await owner(parsed);
+  if (!ref) {
+    throw new CliFailure(
+      `Paddock is not running for ${paths(parsed).dataDir}. Start it with \`paddock start --open\`.`,
+    );
+  }
+  const link = await remoteGarage(ref).signInLink();
+  io.stdout(`Sign in to the web UI: ${link.url}\n(one use, expires ${link.expires_at})\n`);
+  if (parsed.flags.has('open')) openBrowser(link.url, io);
+  return 0;
 }
 
 async function cmdBenchmark(parsed: Parsed, io: CliIo): Promise<number> {
@@ -797,7 +899,12 @@ async function cmdToken(parsed: Parsed, io: CliIo): Promise<number> {
 }
 
 /** Runs the CLI and resolves with the exit code. */
-export async function runCli(argv: readonly string[], io: CliIo): Promise<number> {
+export async function runCli(argv: readonly string[], rawIo: CliIo): Promise<number> {
+  const io: CliIo = {
+    ...rawIo,
+    stdout: (t) => rawIo.stdout(safeOutput(t)),
+    stderr: (t) => rawIo.stderr(safeOutput(t)),
+  };
   let parsed: Parsed;
   try {
     parsed = parseArgs(argv);
@@ -848,6 +955,9 @@ export async function runCli(argv: readonly string[], io: CliIo): Promise<number
       case 'benchmark':
         extra(2);
         return await cmdBenchmark(parsed, io);
+      case 'open':
+        extra(1);
+        return await cmdOpen(parsed, io);
       case 'token':
         extra(1);
         return await cmdToken(parsed, io);
