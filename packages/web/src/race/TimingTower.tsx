@@ -1,7 +1,7 @@
 import { escapeUnsafe } from '@paddock/shared';
-import { FlagCheckered, Timer } from '@phosphor-icons/react';
+import { FlagCheckered, Timer, WarningDiamond } from '@phosphor-icons/react';
 import { useLayoutEffect, useRef } from 'react';
-import { shortCode } from '../lib/format';
+import { formatPenalty, shortCode } from '../lib/format';
 import type { ReplayIndex } from './replay-index';
 import { towerGapText, type LapCounter, type TowerRow } from './tower';
 
@@ -100,6 +100,7 @@ export function TimingTower({
               data-position={r.position}
               data-car-id={car.carId}
               data-status={r.status}
+              data-penalty={r.penaltyS > 0 ? r.penaltyS : undefined}
               className={`tower-row${focusCar === car.index ? ' is-focus' : ''}${r.hasFastestLap ? ' has-fastest' : ''} is-${r.status}`}
               style={{ transform: `translateY(${(r.position - 1) * rowH}px)`, height: rowH }}
             >
@@ -108,7 +109,7 @@ export function TimingTower({
                 className="tower-row__btn"
                 onClick={() => onSelectCar(car.index)}
                 aria-pressed={focusCar === car.index}
-                aria-label={`P${r.position} ${car.name}${gap ? `, ${gap}` : ''}. Follow with the camera`}
+                aria-label={`P${r.position} ${car.name}${gap ? `, ${gap}` : ''}${r.penaltyS > 0 ? `, penalty ${formatPenalty(r.penaltyS)}` : ''}. Follow with the camera`}
               >
                 <span className="tower-row__pos">{r.position}</span>
                 <span
@@ -131,6 +132,17 @@ export function TimingTower({
                   <span />
                 )}
                 <span className="tower-row__gap">
+                  {r.penaltyS > 0 ? (
+                    <span
+                      className="tower-row__pen"
+                      role="img"
+                      aria-label={`Track-limits penalty ${formatPenalty(r.penaltyS)}`}
+                      title={`Track-limits penalty ${formatPenalty(r.penaltyS)}`}
+                      data-testid="tower-penalty"
+                    >
+                      <WarningDiamond aria-hidden="true" />
+                    </span>
+                  ) : null}
                   {r.hasFastestLap ? (
                     <Timer className="tower-row__fl" role="img" aria-label="Fastest lap" />
                   ) : null}

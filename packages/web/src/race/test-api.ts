@@ -14,6 +14,8 @@ export interface TowerStateRow {
   /** The gap text exactly as the tower shows it. */
   gap: string;
   interval: string;
+  /** Track-limits penalty seconds the tower shows for this car (0 for none). */
+  penalty: number;
 }
 
 export interface PaddockState {

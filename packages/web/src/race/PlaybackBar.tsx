@@ -58,7 +58,12 @@ export const PlaybackBar = memo(function PlaybackBar({
     const contacts = index.replay.events
       .filter((e) => e.type === 'contact')
       .map((e) => ({ t: e.t_s, kind: 'contact' as const, label: 'Contact' }));
-    return [...laps, ...contacts, ...fastest];
+    const penalties = index.penalties.map((e) => ({
+      t: e.t_s,
+      kind: 'penalty' as const,
+      label: `Track-limits penalty, ${index.cars[e.car]?.name ?? 'car'}, lap ${e.lap ?? '?'}`,
+    }));
+    return [...laps, ...contacts, ...penalties, ...fastest];
   }, [index]);
   const pct = (state.time / duration) * 100;
 

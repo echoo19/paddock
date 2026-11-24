@@ -11,26 +11,27 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { useLatest } from '../data/hooks';
 import type { RaceResult, Replay } from '@paddock/shared';
-import { formatLapTime, shortCode } from '../lib/format';
+import { formatLapTime, formatPenalty, shortCode } from '../lib/format';
 import type { CameraMode, View, Viewport } from './camera';
-import { worldToScreen } from './camera';
 import { FrameLoop, PlaybackClock } from './clock';
 import { isInteractiveTarget } from './keys';
 import { FilmSlate, Pause, Play, WarningOctagon } from '@phosphor-icons/react';
 import { PlaybackBar } from './PlaybackBar';
-import { buildReplayIndex, poseAt, type ReplayIndex } from './replay-index';
+import { buildReplayIndex, type ReplayIndex } from './replay-index';
 import type { RaceRenderer } from './renderer';
 import { FrameTimes, registerStage, type PaddockState, type StageHandle } from './test-api';
 import {
   computeTower,
   fastestLapAt,
   gapLabel,
+  penaltyAt,
   towerGapText,
   lapCounterAt,
   type LapCounter,
   type TowerRow,
 } from './tower';
 import { TimingTower } from './TimingTower';
+import { stageLabelLayout, type Box } from './label-layout';
 import { Minimap, type MinimapHandle } from './Minimap';
 
 export type StageVariant = 'full' | 'compact' | 'preview';
@@ -57,10 +58,13 @@ interface OverlayState {
   tower: TowerRow[];
   lap: LapCounter;
   fastest: ReturnType<typeof fastestLapAt>;
+  penalty: ReturnType<typeof penaltyAt>;
   t: number;
 }
 
 const FLASH_S = 4.5;
+/** Broadcast panels car labels must not hide under. */
+const PANEL_SELECTOR = '.tower, .minimap, .playback, .lower-third > *, .stage__preview-toggle';
 /** The fastest-lap banner slides in over this much replay time. */
 const FLASH_ENTER_S = 0.45;
 
@@ -128,6 +132,7 @@ function PlayableStage({
   const clock = useMemo(() => new PlaybackClock(index.duration), [index]);
   const hostRef = useRef<HTMLDivElement>(null);
   const labelsRef = useRef<HTMLDivElement>(null);
+  const leashRef = useRef<SVGSVGElement>(null);
   const minimapRef = useRef<MinimapHandle>(null);
   const rendererRef = useRef<RaceRenderer | null>(null);
   const frameTimes = useMemo(() => new FrameTimes(), []);
@@ -136,6 +141,7 @@ function PlayableStage({
   const [error, setError] = useState<string | null>(null);
   const [playing, setPlaying] = useState(false);
   const flashRef = useRef<HTMLDivElement>(null);
+  const penaltyRef = useRef<HTMLDivElement>(null);
   const intervals = useMemo(() => new FrameTimes(), []);
   const defaultMode: CameraMode =
     initialMode ?? (index.cars.length > 1 ? { kind: 'leader' } : { kind: 'car', car: 0 });
@@ -145,6 +151,7 @@ function PlayableStage({
     tower: computeTower(index, 0),
     lap: lapCounterAt(index, 0),
     fastest: undefined,
+    penalty: undefined,
     t: 0,
   }));
   const lastOverlayWall = useRef(0);
@@ -156,6 +163,7 @@ function PlayableStage({
       tower: computeTower(index, t),
       lap: lapCounterAt(index, t),
       fastest: fastestLapAt(index, t),
+      penalty: penaltyAt(index, t),
       t,
     }),
     [index],
@@ -165,22 +173,59 @@ function PlayableStage({
     (t: number, view: View, vp: Viewport) => {
       const labels = labelsRef.current;
       if (labels) {
+        // Read the panels' boxes first, then write: labels stay out from under them.
+        const blocked: Box[] = [];
+        const stage = labels.parentElement;
+        if (stage) {
+          for (const el of stage.querySelectorAll<HTMLElement>(PANEL_SELECTOR)) {
+            blocked.push({
+              x: el.offsetLeft,
+              y: el.offsetTop,
+              w: el.offsetWidth,
+              h: el.offsetHeight,
+            });
+          }
+        }
+        const layout = stageLabelLayout(
+          index,
+          t,
+          view,
+          vp,
+          modeRef.current.kind === 'car' ? modeRef.current.car : null,
+          blocked,
+          modeRef.current,
+        );
         const children = labels.children;
+        const leashes = leashRef.current?.children;
         for (let car = 0; car < index.cars.length; car++) {
           const el = children[car] as HTMLElement | undefined;
-          if (!el) continue;
-          const p = poseAt(index, car, t);
-          const [sx, sy] = worldToScreen(view, vp, p.x, p.y);
-          const offscreen = sx < -40 || sy < -40 || sx > vp.width + 40 || sy > vp.height + 40;
+          const place = layout[car];
+          if (!el || !place) continue;
           // Whole pixels: a label's raster must not depend on where it was before.
-          el.style.transform = `translate(${Math.round(sx)}px, ${Math.round(sy - 14 - view.zoom * 1.6)}px) translate(-50%, -100%)`;
-          el.style.opacity = offscreen ? '0' : '1';
+          el.style.transform = `translate(${place.x}px, ${place.y}px)`;
+          el.style.opacity = place.visible ? '1' : '0';
+          el.dataset.slot = String(place.slot);
+          const line = leashes?.[car] as SVGLineElement | undefined;
+          if (line) {
+            if (place.visible && place.leash) {
+              line.setAttribute('x1', String(place.leash.x1));
+              line.setAttribute('y1', String(place.leash.y1));
+              line.setAttribute('x2', String(place.leash.x2));
+              line.setAttribute('y2', String(place.leash.y2));
+              line.setAttribute('visibility', 'visible');
+            } else {
+              // No leftover coordinates: the markup depends only on this frame.
+              for (const k of ['x1', 'y1', 'x2', 'y2']) line.removeAttribute(k);
+              line.setAttribute('visibility', 'hidden');
+            }
+          }
         }
       }
       minimapRef.current?.update(t, view, vp);
-      const flash = flashRef.current;
-      const at = Number(flash?.dataset.at);
-      if (flash && Number.isFinite(at)) Object.assign(flash.style, flashStyle(t, at));
+      for (const flash of [flashRef.current, penaltyRef.current]) {
+        const at = Number(flash?.dataset.at);
+        if (flash && Number.isFinite(at)) Object.assign(flash.style, flashStyle(t, at));
+      }
     },
     [index],
   );
@@ -349,6 +394,7 @@ function PlayableStage({
         lap: r.lap,
         gap: towerGapText(r, index.cars.length === 1, index.winnerLaps),
         interval: gapLabel(r.interval),
+        penalty: r.penaltyS,
       })),
     };
   }, [clock, index]);
@@ -449,6 +495,10 @@ function PlayableStage({
     overlay.fastest && overlay.t - overlay.fastest.at < FLASH_S && overlay.t >= overlay.fastest.at
       ? overlay.fastest
       : undefined;
+  const penaltyFlash =
+    overlay.penalty && overlay.t - overlay.penalty.at < FLASH_S && overlay.t >= overlay.penalty.at
+      ? overlay.penalty
+      : undefined;
   const showTower = variant !== 'preview' || index.cars.length > 1;
   const leaderCar = overlay.tower[0]?.car;
 
@@ -460,6 +510,11 @@ function PlayableStage({
       data-kind={replay.kind}
     >
       <div className="stage__canvas" ref={hostRef} />
+      <svg className="stage__leashes" ref={leashRef} aria-hidden="true">
+        {index.cars.map((car) => (
+          <line key={car.carId + car.index} visibility="hidden" />
+        ))}
+      </svg>
       <div className="stage__labels" ref={labelsRef} aria-hidden="true">
         {index.cars.map((car) => {
           const row = overlay.tower.find((r) => r.car === car.index);
@@ -505,25 +560,48 @@ function PlayableStage({
         />
       ) : null}
 
-      {fastestFlash ? (
-        <div
-          className="fastest-flash"
-          data-testid="fastest-lap-flash"
-          key={`${fastestFlash.car}-${fastestFlash.at}`}
-          ref={flashRef}
-          data-at={fastestFlash.at}
-          style={flashStyle(overlay.t, fastestFlash.at)}
-          role="status"
-        >
-          <span className="fastest-flash__tag">Fastest lap</span>
-          <span className="fastest-flash__code">
-            {shortCode(index.cars[fastestFlash.car]?.name ?? '')}
-          </span>
-          <span className="fastest-flash__name">{index.cars[fastestFlash.car]?.name}</span>
-          <span className="fastest-flash__time">{formatLapTime(fastestFlash.time)}</span>
-          <span className="fastest-flash__lap">Lap {fastestFlash.lap}</span>
-        </div>
-      ) : null}
+      <div className="lower-third">
+        {fastestFlash ? (
+          <div
+            className="fastest-flash"
+            data-testid="fastest-lap-flash"
+            key={`${fastestFlash.car}-${fastestFlash.at}`}
+            ref={flashRef}
+            data-at={fastestFlash.at}
+            style={flashStyle(overlay.t, fastestFlash.at)}
+            role="status"
+          >
+            <span className="fastest-flash__tag">Fastest lap</span>
+            <span className="fastest-flash__code">
+              {shortCode(index.cars[fastestFlash.car]?.name ?? '')}
+            </span>
+            <span className="fastest-flash__name">{index.cars[fastestFlash.car]?.name}</span>
+            <span className="fastest-flash__time">{formatLapTime(fastestFlash.time)}</span>
+            <span className="fastest-flash__lap">Lap {fastestFlash.lap}</span>
+          </div>
+        ) : null}
+        {penaltyFlash ? (
+          <div
+            className="fastest-flash penalty-flash"
+            data-testid="penalty-flash"
+            key={`${penaltyFlash.car}-${penaltyFlash.at}`}
+            ref={penaltyRef}
+            data-at={penaltyFlash.at}
+            style={flashStyle(overlay.t, penaltyFlash.at)}
+            role="status"
+          >
+            <span className="fastest-flash__tag penalty-flash__tag">Track limits</span>
+            <span className="fastest-flash__code">
+              {shortCode(index.cars[penaltyFlash.car]?.name ?? '')}
+            </span>
+            <span className="fastest-flash__name">{index.cars[penaltyFlash.car]?.name}</span>
+            <span className="fastest-flash__time penalty-flash__time">
+              {formatPenalty(penaltyFlash.time)}
+            </span>
+            <span className="fastest-flash__lap">Lap {penaltyFlash.lap}</span>
+          </div>
+        ) : null}
+      </div>
 
       {variant !== 'preview' ? (
         <PlaybackBar

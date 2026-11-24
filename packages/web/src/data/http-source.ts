@@ -8,7 +8,9 @@ import { parse, type Entry, type Replay, type TrackGeometry } from '@paddock/sha
 import * as v from './schema';
 import { liveEvent as parseLiveEvent } from './schema';
 import type {
+  AgentKeySummary,
   ConnectInfo,
+  CreateAgentKeyResult,
   EntryDetail,
   EntrySummary,
   GauntletJob,
@@ -53,6 +55,9 @@ export class HttpDataSource implements DataSource {
   private WS: typeof WebSocket | undefined;
   private listeners = new Set<(e: LiveEvent) => void>();
   private authListeners = new Set<() => void>();
+  private rateListeners = new Set<(retryAt: number) => void>();
+  /** Set by a 429: when this address may try again (ms since the epoch). */
+  private limitedUntil = 0;
   /** Set by a 401, cleared by the next accepted operator call. */
   private refused = false;
   private socket: WebSocket | null = null;
@@ -105,6 +110,17 @@ export class HttpDataSource implements DataSource {
           ? b.error
           : (b.error?.message ?? b.message ?? `${method} ${path} failed with HTTP ${res.status}.`);
       const code = typeof b.error === 'object' ? b.error?.code : undefined;
+      if (res.status === 429) {
+        const retryAfterS = retryAfterSeconds(res.headers.get('retry-after'));
+        this.limitedUntil = Date.now() + retryAfterS * 1000;
+        for (const fn of [...this.rateListeners]) fn(this.limitedUntil);
+        throw new DataError(
+          'Too many failed sign-in attempts from this address.',
+          429,
+          'rate_limited',
+          retryAfterS,
+        );
+      }
       if (res.status === 401) {
         this.refused = true;
         for (const fn of [...this.authListeners]) fn();
@@ -131,6 +147,37 @@ export class HttpDataSource implements DataSource {
 
   async connect(): Promise<ConnectInfo> {
     return v.connectInfo(await this.request('GET', '/api/connect'), '');
+  }
+
+  onRateLimited(listener: (retryAt: number) => void): () => void {
+    this.rateListeners.add(listener);
+    // A refusal that happened before this subscription still counts.
+    if (this.limitedUntil > Date.now()) {
+      const until = this.limitedUntil;
+      queueMicrotask(() => this.rateListeners.has(listener) && listener(until));
+    }
+    return () => this.rateListeners.delete(listener);
+  }
+
+  async listAgentKeys(): Promise<AgentKeySummary[]> {
+    return v.arr(v.agentKeySummary)(
+      await this.request('GET', '/api/operator/agent-keys'),
+      'agent keys',
+    );
+  }
+
+  async createAgentKey(label?: string): Promise<CreateAgentKeyResult> {
+    return v.createAgentKeyResult(
+      await this.request('POST', '/api/operator/agent-keys', label ? { label } : {}),
+      '',
+    );
+  }
+
+  async revokeAgentKey(id: string): Promise<AgentKeySummary> {
+    return v.agentKeySummary(
+      await this.request('DELETE', `/api/operator/agent-keys/${encodeURIComponent(id)}`),
+      '',
+    );
   }
 
   onUnauthorized(listener: () => void): () => void {
@@ -353,4 +400,15 @@ export class HttpDataSource implements DataSource {
       ws.close();
     }
   }
+}
+
+/** Seconds from a Retry-After header: a number of seconds or an HTTP date. Five minutes if absent. */
+export function retryAfterSeconds(header: string | null, now = Date.now()): number {
+  if (header) {
+    const n = Number(header);
+    if (Number.isFinite(n) && n >= 0) return Math.ceil(n);
+    const at = Date.parse(header);
+    if (Number.isFinite(at)) return Math.max(0, Math.ceil((at - now) / 1000));
+  }
+  return 300;
 }

@@ -60,10 +60,10 @@ or chart point (those are ink), or a count of used test runs (ink 2).
 
 **Semantic colors**, used only for their meaning:
 
-| Token                                                           | Meaning                                                                                                                                                                                  |
-| --------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--danger` (text, glyphs), `--danger-fill` (destructive button) | Destructive actions and failure: remove, a rejected call, an error, DNF, an integrity problem                                                                                            |
-| `--caution`                                                     | Attention and caution, the yellow of a yellow flag: contact on the scrubber, an expired session, an incomplete protocol, time lost against a reference, a run slower than the one before |
+| Token                                                                                         | Meaning                                                                                                                                                                                                          |
+| --------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--danger` (text, glyphs), `--danger-fill` (destructive button)                               | Destructive actions and failure: remove, a rejected call, an error, DNF, an integrity problem                                                                                                                    |
+| `--caution` (text, marks); the track-limits tag is a `--caution` fill with `--on-caution` ink | Attention and caution, the yellow of a yellow flag: a track-limits penalty, contact on the scrubber, an expired session, an incomplete protocol, time lost against a reference, a run slower than the one before |
 
 **Timing colors**, reserved for timing meaning on broadcast and telemetry surfaces:
 
@@ -111,6 +111,13 @@ a glance needs a heavier figure. No 800, no 900.
 Hierarchy comes from size, weight and the three inks, never from uppercase or opened tracking.
 Uppercase appears only in content that is a code (SOF, GRI, AWD). `letter-spacing` is never
 positive.
+
+### 2.2a Wordmark
+
+The P of Paddock sits in the position plate the broadcast puts on every car (an ink box, 2px
+radius, the letter knocked out in the ground color), then "addock" in the same condensed 680 cut.
+The identity is built from the product's own geometry: no gradient, no icon in a tile, no second
+mark. It is the only place the plate appears outside the canvas.
 
 ### 2.3 Radius
 
@@ -242,6 +249,27 @@ Results toggle close it.
 **Destructive confirm**: one way. The card footer turns into a question ("Remove for good?"), a
 danger button naming the action ("Remove") and a ghost "Keep".
 
+**Agent keys** live in the connect block, because on a server reachable beyond loopback a key is
+the first step of connecting an agent; there is no settings area for one thing. When the server
+needs keys, the block shows the line that sets the key first ("Agent key, set first"), then the
+HTTP line that reads it, then one row: the key glyph, "Agent keys", the count active, and a
+Manage toggle. Opened, it has a label field and Create key; a new key appears once, as the line
+that sets it (`export PADDOCK_AGENT_KEY=...`) with a copy control, and is gone when the block
+closes. Each key is a two-line row (label, then created and last used or revoked) with Revoke,
+which confirms inline exactly as Remove does in the garage. A revoked key stays listed, muted.
+
+**Sign-in and the failed-auth limit**: the signed-out screen takes the sign-in host from the
+server's public connect info, so a page opened on any other host (localhost, a LAN address, a
+proxy's name) says which host signs in and links to the same page there. When the server refuses
+this address with 429, the whole app shows one calm state in place of the screens: "Sign-in
+paused", the time left as a figure counting down once a second, one fact line, and Check again,
+which stays disabled until the wait is over and then asks the server once. Nothing retries on
+its own.
+
+**Race-start errors** sit in the race builder: the danger glyph, a title of at most five words,
+and the server's message. A simulator that cannot race yet reads "Races are not available yet",
+never as a failure of the race the person set up.
+
 **Empty, loading, error**: one anatomy each, everywhere (`EmptyState`, `LoadingBlock`,
 `ErrorState`):
 
@@ -250,6 +278,12 @@ danger button naming the action ("Remove") and a ghost "Keep".
   fading in after 120ms, with the label for assistive tech only. No spinner, no shimmer;
 - error: the danger glyph, at most five words naming what failed, the error message as data, and
   "Retry".
+
+**Penalties outside the broadcast**: total time is always shown as the total, then time on
+track and the penalty beside it ("Total 1:54.988, 1:49.988 on track, +5 s track limits", the
+penalty in caution). A lap table gets a penalty column only when a lap has one; a penalised lap
+carries the same caution mark as the tower. Incidents list in the order they happened, each by
+its kind's word; `track_limits` reads "Track limits" with the caution mark.
 
 **Charts**: one y axis, labeled; ticks 12px ink-3; gridlines `--rule`; one series in
 `--series-1` unless a second carries different meaning; the selected point in ink; no legend
@@ -267,16 +301,41 @@ A strict 20px safe margin (12 in compact stages). Everything sits on that grid:
   danger. The followed car's row is raised.
 - **Minimap**, top right, 232px: the track in ink-2, the start line in ink, car dots in their
   livery, the camera frame as a thin ink rectangle.
-- **Lower third**, bottom left above the playback bar: the fastest-lap banner (a purple tag, the
-  driver, the time in purple, the lap). Bottom right on the same line: the Results button.
+- **Lower third**, bottom left above the playback bar, one line for the race's moments: the
+  fastest-lap banner (a purple tag, the code, the driver, the time in purple, the lap) and the
+  penalty banner (a caution tag reading "Track limits", the code, the driver, the penalty in
+  caution, the lap charged). Both enter by the same replay-time wipe and leave after 4.5 s of
+  replay time; when both are up they sit side by side, fastest lap first. Bottom right on the
+  same line: the Results button.
+- **Penalties in the tower**: a car with a track-limits penalty carries one mark in its gap
+  cell, a caution `WarningDiamond`, whose accessible name and tooltip give the total
+  ("Track-limits penalty +10 s"). Gaps while racing are gaps on the road; once a row is official
+  its order and gap include the penalty, as the result does. No word, no pill, no change to the
+  row's color.
 - **Playback bar**, bottom, full width: restart, play (accent), time "1:13.8" over "1:59.4",
-  scrubber (lap ticks in ink-3, fastest laps as purple dots, contact as caution dots), speed,
-  camera.
-- **Car labels** on the canvas: position in an ink box, the code, a 2px underline in livery. 12px.
+  scrubber, speed, camera. Scrubber marks, one shape per kind: a lap is a 1px ink-3 tick, a
+  fastest lap a purple dot, contact a caution dot, a track-limits penalty a caution square.
+- **Results**: the penalty column exists only when a car in the race was given one; its values
+  read "+5 s" in caution. Totals and gaps already include penalties.
+- **Car labels** on the canvas: position in an ink box, the code, a 2px underline in livery.
+  12px, fixed size (16px position box, 32px code box, 18px tall). Labels never overlap each
+  other or sit under a broadcast panel (`src/race/label-layout.ts`):
+  - placed in priority order: the followed car, the leader, then race order (which changes only
+    at an overtake, so neighbours never trade places frame to frame);
+  - each takes the first free slot: above its car (home), raised one step, raised two, beside,
+    below. A label away from home gets a 1px ink-3 leader line back to its car;
+  - slots are decided every 0.25 s of replay time against each label's box swept over that
+    step and the 0.15 s before it, then drawn at the cars' positions in between: a label holds
+    its slot for at least a quarter second (no flicking), and a seek to the same time draws the
+    same layout;
+  - a label that fits nowhere is left off, so a dense pack keeps the followed car, the leader,
+    and the cars nearest them in the race.
 
 **Inside the canvas**, effects are content and are art-directed, not sprinkled: the track edge
 glow is one cyan at three widths; kerbs are red and white blocks at apex and exit; trails take the
-car's own livery and lengthen with speed; tire marks are near-black rubber; smoke is grey, dust is
+car's own livery and lengthen with speed, tuned on real replays to about three car lengths at
+100 km/h and six at 230 km/h, the two wheel lines at 60% so the trail reads as speed and not as
+a streak across the frame; tire marks are near-black rubber; smoke is grey, dust is
 sand, sparks run from white-hot to orange. A sparse dot field on the ground gives the eye a
 reference for speed when the camera follows a car down a straight. No vignette, no bloom.
 
