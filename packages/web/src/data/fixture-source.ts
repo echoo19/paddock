@@ -217,6 +217,7 @@ export class FixtureDataSource implements DataSource {
       design: entry.design,
       submitted_at: entry.submitted_at,
       archived,
+      verification: 'self_declared',
       benchmark_run: false,
       trusted_baseline: entry.kind === 'baseline',
       stats,
@@ -327,7 +328,18 @@ export class FixtureDataSource implements DataSource {
   }
 
   rules(): Promise<RulesInfo> {
-    return delay({ ruleset: rulesetJson as unknown as Ruleset });
+    const ruleset = rulesetJson as unknown as Ruleset;
+    // What paddock-standard-v1 publishes: 3 public tracks, 5 held out.
+    return delay({
+      ruleset,
+      scoring: {
+        laps: 3,
+        public_tracks: 3,
+        held_out_tracks: 5,
+        dnf_seconds_per_lap: 300,
+        penalty_s_per_excursion: ruleset.components.environment.track_limits_penalty_s,
+      },
+    });
   }
 
   listTracks(): Promise<TrackSummary[]> {
@@ -363,6 +375,7 @@ export class FixtureDataSource implements DataSource {
       entry: e.entry,
       archived: e.archived,
       stats: this.statsFor(e.entry, standings),
+      verification: 'self_declared',
       benchmark_run: false,
       trusted_baseline: e.entry.kind === 'baseline',
     };
@@ -634,6 +647,7 @@ export class FixtureDataSource implements DataSource {
       mode: entry.mode,
       agent: entry.agent,
       status: 'submitted',
+      verification: 'self_declared',
       benchmark_run: false,
       sim_version: entry.sim_version,
       ruleset: entry.ruleset,
@@ -820,6 +834,7 @@ class LiveSession {
       mode: this.source.mode,
       agent: this.source.agent,
       status: submitted ? 'submitted' : 'active',
+      verification: 'self_declared',
       benchmark_run: false,
       sim_version: this.source.sim_version,
       ruleset: this.source.ruleset,

@@ -63,8 +63,19 @@ export type LiveEvent = WsEvent;
 
 export type BaselineKind = NonNullable<Entry['baseline']>;
 
+/** The scoring rule, as numbers from the server (`ScoringInfo` in the API). */
+export interface ScoringRule {
+  laps: number;
+  public_tracks: number;
+  held_out_tracks: number;
+  dnf_seconds_per_lap: number;
+  penalty_s_per_excursion: number;
+}
+
 export interface RulesInfo {
   ruleset: Ruleset;
+  /** Absent from servers that do not publish it on `GET /api/rules`. */
+  scoring?: ScoringRule;
 }
 
 export interface StartRaceRequest {

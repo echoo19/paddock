@@ -9,7 +9,14 @@ import {
   XCircle,
 } from '@phosphor-icons/react';
 import { useMemo, useState } from 'react';
-import type { BuildHistoryItem, Entry, Replay, Ruleset, Telemetry } from '@paddock/shared';
+import type {
+  BuildHistoryItem,
+  Entry,
+  Replay,
+  Ruleset,
+  Telemetry,
+  Verification,
+} from '@paddock/shared';
 import { CarSvg } from '../components/CarSvg';
 import { DivergingBars, LineChart } from '../components/charts';
 import {
@@ -25,7 +32,7 @@ import {
 import { useData, useLiveEvents, useResource, type Resource } from '../data/hooks';
 import { RunSummary } from '../components/RunSummary';
 import { bestLapOn, known, type EntryStats, type TestRunDetail } from '../data/types';
-import { bestLapDelta, bestLapOf, comparableRuns, runLabel, runTrend } from '../lib/runs';
+import { bestLapDelta, bestLapOf, comparableRuns, runLabel, comparableTrend } from '../lib/runs';
 import { costBreakdown, designDiff, designGroups } from '../lib/design';
 import {
   formatClock,
@@ -57,7 +64,7 @@ export function EntryScreen({ id, run }: { id: string; run?: string | undefined 
       ...d,
       stats: s.stats,
       archived: s.archived,
-      benchmark_run: s.benchmark_run,
+      verification: s.verification,
       trusted_baseline: s.trusted_baseline,
     }));
   });
@@ -81,7 +88,7 @@ export function EntryScreen({ id, run }: { id: string; run?: string | undefined 
       </div>
     );
   }
-  const { entry, stats, archived, benchmark_run: benchmarkRun } = detail.data;
+  const { entry, stats, archived, verification = 'self_declared' } = detail.data;
   return (
     <div
       className="page entry"
@@ -89,7 +96,7 @@ export function EntryScreen({ id, run }: { id: string; run?: string | undefined 
       data-state="ready"
       style={{ ['--car' as string]: entry.design.cosmetic?.primary_color ?? NEUTRAL_LIVERY }}
     >
-      <EntryHeader entry={entry} archived={archived} stats={stats} benchmarkRun={benchmarkRun} />
+      <EntryHeader entry={entry} archived={archived} stats={stats} verification={verification} />
       <div className="entry__top">
         <DesignPanel entry={entry} />
         <section className="panel notes" aria-labelledby="notes-h">
@@ -144,12 +151,12 @@ function EntryHeader({
   entry,
   archived,
   stats,
-  benchmarkRun,
+  verification,
 }: {
   entry: Entry;
   archived: boolean;
   stats: EntryStats;
-  benchmarkRun: boolean;
+  verification: Verification;
 }) {
   const ds = useData();
   const exportIt = async () => {
@@ -190,7 +197,7 @@ function EntryHeader({
             <BaselineTag kind={entry.baseline} />
           ) : null}
           <AgentBadge agent={entry.agent} />
-          <BenchmarkMark entry={{ mode: entry.mode, benchmark_run: benchmarkRun }} />
+          <BenchmarkMark entry={{ mode: entry.mode, verification }} />
           {archived ? <ArchivedMark /> : null}
           <span className="ident__mode">Submitted {formatDate(entry.submitted_at)}</span>
         </div>
@@ -338,7 +345,7 @@ function BuildHistory({ entry, run }: { entry: Entry; run: string | undefined })
 
   const prev = runs[index - 1];
   const changes = designDiff(prev?.design, current.design!);
-  const trend = runTrend(runs.map((r) => r.result));
+  const trend = comparableTrend(runs, current);
   const bestSoFar = Math.min(
     ...runs
       .slice(0, index + 1)

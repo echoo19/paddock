@@ -65,17 +65,13 @@ interface OverlayState {
 const FLASH_S = 4.5;
 /** Broadcast panels car labels must not hide under. */
 const PANEL_SELECTOR = '.tower, .minimap, .playback, .lower-third > *, .stage__preview-toggle';
-/** The fastest-lap banner slides in over this much replay time. */
-const FLASH_ENTER_S = 0.45;
+/** The banner fades in over this much replay time, code and time together. */
+const FLASH_ENTER_S = 0.15;
 
 /** Banner entrance as a function of replay time, so a seek redraws it exactly. */
-function flashStyle(t: number, at: number): { clipPath: string; transform: string } {
+function flashStyle(t: number, at: number): { opacity: string } {
   const u = Math.min(1, Math.max(0, (t - at) / FLASH_ENTER_S));
-  const e = 1 - (1 - u) ** 4;
-  return {
-    clipPath: `inset(0 ${((1 - e) * 100).toFixed(2)}% 0 0)`,
-    transform: `translateX(${(-12 * (1 - e)).toFixed(2)}px)`,
-  };
+  return { opacity: u.toFixed(3) };
 }
 
 export function prefersReducedMotion(): boolean {
@@ -140,6 +136,7 @@ function PlayableStage({
   const [ready, setReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [playing, setPlaying] = useState(false);
+  const [seekTick, setSeekTick] = useState(0);
   const flashRef = useRef<HTMLDivElement>(null);
   const penaltyRef = useRef<HTMLDivElement>(null);
   const intervals = useMemo(() => new FrameTimes(), []);
@@ -346,9 +343,18 @@ function PlayableStage({
   useEffect(
     () =>
       clock.subscribe((s, reason) => {
-        if (reason !== 'tick') setPlaying(s.playing);
+        if (reason === 'tick') return;
+        setPlaying(s.playing);
+        // A pause freezes the picture, camera included (DESIGN.md 2.7).
+        if (!s.playing) {
+          rendererRef.current?.snap();
+          drawNow(true);
+        }
+        // A seek is a cut, not an overtake: the tower snaps on it.
+        // Play at the finish restarts from zero: also a cut.
+        if (reason === 'seek' || (reason === 'play' && s.time === 0)) setSeekTick((n) => n + 1);
       }),
-    [clock],
+    [clock, drawNow],
   );
 
   const setMode = useCallback(
@@ -548,6 +554,7 @@ function PlayableStage({
           {...(title !== undefined ? { title } : {})}
           {...(variant === 'preview' ? { maxRows: 4 } : {})}
           animate={playing}
+          snapKey={seekTick}
         />
       ) : null}
 

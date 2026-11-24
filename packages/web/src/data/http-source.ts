@@ -189,8 +189,10 @@ export class HttpDataSource implements DataSource {
 
   async rules(): Promise<RulesInfo> {
     const body = await this.request<unknown>('GET', '/api/rules');
+    const b = body as { ruleset?: unknown; scoring?: unknown } | null;
     return {
-      ruleset: v.schema('ruleset')((body as { ruleset?: unknown } | null)?.ruleset, 'ruleset'),
+      ruleset: v.schema('ruleset')(b?.ruleset, 'ruleset'),
+      scoring: v.opt(v.scoringRule)(b?.scoring, 'scoring'),
     };
   }
 

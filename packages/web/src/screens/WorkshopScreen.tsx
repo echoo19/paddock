@@ -1,6 +1,7 @@
 import { escapeUnsafe } from '@paddock/shared';
 import { ArrowRight, Check, Timer, Wrench, XCircle } from '@phosphor-icons/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { usePresence } from '../lib/presence';
 import type { BuildHistoryItem, Replay } from '@paddock/shared';
 import { CarSvg } from '../components/CarSvg';
 import { LineChart } from '../components/charts';
@@ -19,7 +20,7 @@ import { RunSummary } from '../components/RunSummary';
 import { useLiveEvents, useResource } from '../data/hooks';
 import type { SessionDetail, SessionSummary, TestRunDetail } from '../data/types';
 import { LIVE_SESSION_ID } from '../data/fixture-source';
-import { bestLapDelta, bestLapOf, comparableRuns, runLabel, runTrend } from '../lib/runs';
+import { bestLapDelta, bestLapOf, comparableRuns, runLabel, comparableTrend } from '../lib/runs';
 import { designDiff, designGroups } from '../lib/design';
 import { formatLapTime, formatTimeOfDay } from '../lib/format';
 import { Link, navigate } from '../lib/router';
@@ -175,12 +176,15 @@ function SessionBody({
   const runs = useMemo(() => runsOf(log), [log]);
   const currentIndex = pinned ? runs.findIndex((r) => r.test_run_id === pinned) : runs.length - 1;
   const current = runs[currentIndex];
+  const toast = usePresence<HTMLDivElement>(!!arrival && arrival === current?.test_run_id);
   const prev = runs[currentIndex - 1];
   const latestDesign = [...log].reverse().find((h) => h.design)?.design;
   const changes = current ? designDiff(prev?.design, current.design) : [];
   const color = latestDesign?.cosmetic?.primary_color ?? NEUTRAL_LIVERY;
-  const trend = runTrend(runs.map((r) => r.result));
-  const best = Math.min(...runs.map((r) => bestLapOf(r.result) ?? Infinity));
+  const trend = comparableTrend(runs, current);
+  const best = Math.min(
+    ...runs.filter((r) => comparableRuns(r, current)).map((r) => bestLapOf(r.result) ?? Infinity),
+  );
   // Only a run on the same track and distance compares.
   const delta =
     current && comparableRuns(prev, current)
@@ -275,8 +279,8 @@ function SessionBody({
                 key={current.test_run_id}
                 title={`Run ${currentIndex + 1}`}
               />
-              {arrival && arrival === current.test_run_id ? (
-                <div className="arrival" role="status" data-testid="run-arrival">
+              {toast.mounted ? (
+                <div className="arrival" role="status" data-testid="run-arrival" {...toast.props}>
                   <span className="status__dot" aria-hidden="true" />
                   New lap <b>Run {currentIndex + 1}</b> <b>{runLabel(current.result)}</b>
                 </div>

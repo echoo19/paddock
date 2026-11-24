@@ -239,7 +239,9 @@
   top: 0;
   right: 0;
   left: 0;
-  transition: transform var(--dur-broadcast) var(--ease);
+  --travel: 1; /* places moved, set by the tower */
+  transition: transform calc(var(--dur-move) + (var(--travel) - 1) * var(--dur-move-step))
+    var(--ease);
 }
 
 .tower-row__btn {
@@ -382,12 +384,19 @@
   transition: none;
 }
 
+/* The gaining row passes over the car it overtakes, on an opaque fill. */
+.tower-row.gained {
+  z-index: 1;
+}
+
 .tower-row.gained .tower-row__btn {
   animation: gained var(--dur-hold) var(--ease);
 }
 
+/* Opaque through the crossing (travel is at most 360ms), then it lets go. */
 @keyframes gained {
-  from {
+  0%,
+  85% {
     background: var(--pressed);
   }
 }
@@ -729,13 +738,24 @@
   background: var(--panel);
   box-shadow: var(--shadow-overlay);
   transform: translate(-50%, -50%);
-  animation: results-in var(--dur-2) var(--ease) both;
+  transition:
+    opacity var(--dur-2) var(--ease),
+    transform var(--dur-2) var(--ease);
 }
 
-@keyframes results-in {
-  from {
+.results[data-leaving] {
+  pointer-events: none;
+  opacity: 0;
+  transform: translate(-50%, calc(-50% + var(--shift-exit)));
+  transition-duration: var(--dur-exit);
+  transition-timing-function: var(--ease-exit);
+}
+
+/* Enter as a transition from these values, so a close mid-enter reverses. */
+@starting-style {
+  .results {
     opacity: 0;
-    transform: translate(-50%, calc(-50% + 6px));
+    transform: translate(-50%, calc(-50% + var(--shift)));
   }
 }
 

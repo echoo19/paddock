@@ -1,5 +1,6 @@
 import { Flag, X } from '@phosphor-icons/react';
 import { useState } from 'react';
+import { usePresence } from '../lib/presence';
 import type { RaceResult, Replay } from '@paddock/shared';
 import { ErrorState } from '../components/ui';
 import { useResource } from '../data/hooks';
@@ -26,6 +27,7 @@ export function RaceScreen({ id }: { id: string }) {
     [id],
   );
   const [showResults, setShowResults] = useState(false);
+  const results = usePresence<HTMLElement>(showResults);
 
   if (res.status === 'loading') {
     return (
@@ -71,10 +73,11 @@ export function RaceScreen({ id }: { id: string }) {
       >
         <Flag aria-hidden="true" /> {showResults ? 'Hide results' : 'Results'}
       </button>
-      {showResults ? (
+      {results.mounted ? (
         <section
           className={`results${penalties ? ' results--penalties' : ''}`}
           data-testid="race-results"
+          {...results.props}
           aria-label="Race results"
         >
           <header className="results__head">
@@ -92,7 +95,11 @@ export function RaceScreen({ id }: { id: string }) {
             <button
               type="button"
               className="icon-btn icon-btn--ghost"
-              onClick={() => setShowResults(false)}
+              onClick={() => {
+                setShowResults(false);
+                // The dialog goes inert as it leaves; focus returns to its opener.
+                document.querySelector<HTMLElement>('[data-testid="results-toggle"]')?.focus();
+              }}
               aria-label="Close results"
               title="Close"
             >

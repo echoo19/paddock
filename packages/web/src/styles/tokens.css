@@ -109,11 +109,17 @@
   --shadow-overlay: 0 24px 56px oklch(0.08 0.004 165 / 0.6);
 
   /* Motion. */
-  --ease: cubic-bezier(0.2, 0, 0, 1);
-  --dur-1: 150ms;
-  --dur-2: 200ms;
-  --dur-broadcast: 300ms;
-  --dur-hold: 400ms;
+  /* Motion: each token has one job. DESIGN.md 2.7 has the rules. */
+  --ease: cubic-bezier(0.2, 0, 0, 1); /* enter and travel: quick start, long settle */
+  --ease-exit: cubic-bezier(0.4, 0, 1, 1); /* leave: accelerate away */
+  --dur-1: 150ms; /* state: hover, press, color, select */
+  --dur-2: 200ms; /* enter: overlays, panels, toasts, screens */
+  --dur-exit: 120ms; /* leave: always shorter than the enter */
+  --dur-move: 240ms; /* travel: a tower row moving one place */
+  --dur-move-step: 40ms; /* travel: each further place, up to four */
+  --dur-hold: 400ms; /* a change that must be seen once: place gained */
+  --shift: 6px; /* enter distance */
+  --shift-exit: 3px; /* leave distance, half the enter */
   --delay-skeleton: 120ms;
 
   /* Layers. */
