@@ -9,6 +9,8 @@
 //! - [`validate`]: `validate_design` and the ruleset sanity checks.
 //! - [`replay`], [`scripted`], [`time_trial`]: replay recording, the scripted run, and the
 //!   time-trial runner with its telemetry.
+//! - [`race`]: the race runner (`run_race`): grid, contact, slipstream, the finish rule,
+//!   classification, and the race replay.
 //! - [`driver`]: the standard driver's interface (owned by the driver engineer).
 //!
 //! The crate is deterministic and builds for `wasm32-unknown-unknown`: no system time, no
@@ -31,6 +33,7 @@ pub mod car;
 pub mod driver;
 pub mod hash;
 pub mod math;
+pub mod race;
 pub mod replay;
 pub mod rng;
 pub mod scripted;
@@ -43,7 +46,7 @@ pub mod vehicle;
 pub use car::{CarSpec, WHEEL_NAMES};
 pub use track::{CenterlinePoint, Projection, TrackModel};
 pub use types::*;
-pub use vehicle::{CarState, Controls, DT, STEP_HZ, StepOutput, WheelOutput};
+pub use vehicle::{AirScale, CarState, Controls, DT, STEP_HZ, StepOutput, WheelOutput};
 
 /// Simulator version. Recorded in every telemetry, replay, and race result.
 pub const SIM_VERSION: &str = "0.5.1";

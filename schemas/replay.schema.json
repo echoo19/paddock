@@ -43,6 +43,17 @@
           "car_id": { "description": "Entry id, or any label for test runs.", "type": "string" },
           "name": { "type": "string" },
           "design": { "$ref": "design.schema.json" },
+          "body": {
+            "description": "The rectangle the simulator uses for contact, measured from the center of gravity. Present in race replays.",
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["front_m", "rear_m", "width_m"],
+            "properties": {
+              "front_m": { "description": "Center of gravity to the nose.", "type": "number", "exclusiveMinimum": 0 },
+              "rear_m": { "description": "Center of gravity to the tail.", "type": "number", "exclusiveMinimum": 0 },
+              "width_m": { "type": "number", "exclusiveMinimum": 0 }
+            }
+          },
           "model": { "type": "string" },
           "harness": { "type": "string" }
         }

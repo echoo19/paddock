@@ -700,3 +700,229 @@ How each telemetry number is measured:
   Incidents are sorted by time.
 - Rounding (output only): times 1 ms, speeds 0.01 km/h (trace 0.1), g 0.001, wear 1e-4,
   `s_m` 1 cm.
+
+## 15. Races (`race/`)
+
+`run_race` (the standard driver in every car) and `race::run_race_with` (any driver per car,
+for tests and driver development) run 2 to 12 cars. Everything not described here (the car,
+the tires, timing gates, track limits, the DNF rules, incidents) is exactly as in a time trial.
+
+**Car order.** Cars are indexed in grid order, the request's `cars` order, pole first. Every
+loop over cars runs in that order and every loop over pairs visits `(i, j)` with `i < j` in
+that order. Nothing iterates a hash map.
+
+**Numbers.** The race numbers come from the ruleset's `components.racing` block
+(`RacingComponent`). The block is optional: a ruleset without it (formula-a-v1 today) uses
+`RacingComponent::DEFAULT`, which is exactly:
+
+| Field | Default | Meaning |
+| --- | --- | --- |
+| `front_overhang_m` | 0.9 | body ahead of the front axle |
+| `rear_overhang_m` | 0.6 | body behind the rear axle |
+| `contact_restitution` | 0.2 | coefficient of restitution of car-to-car contact |
+| `contact_friction` | 0.3 | Coulomb friction between two bodies |
+| `slipstream_drag_reduction` | 0.3 | drag removed at full wake strength |
+| `slipstream_downforce_loss` | 0.1 | downforce lost at full wake strength |
+| `slipstream_range_m` | 40 | gap behind a car's tail where its wake has faded to nothing |
+| `slipstream_half_width` | 0.6 | wake half-width at the tail, in leader body widths |
+| `start_reaction_min_s` | 0.2 | shortest start reaction |
+| `start_reaction_spread_s` | 0.25 | spread of the start reaction above the minimum |
+
+### 15.1 The grid (`race/grid.rs`)
+
+- Pitch between grid positions: `limits.wheelbase_m[1] + front_overhang_m + rear_overhang_m +
+  2` m (the longest body the ruleset allows plus 2 m, 6.7 m in formula-a-v1).
+- Position `k` (0 is pole) has its front line `1 + k * pitch` m behind the start line along the
+  centerline; the car's nose is on it, so its CG is `body_front_m` further back, at distance
+  `d_k` behind the line. Consecutive positions never overlap lengthwise.
+- Two columns 3 m apart, centered on the pole car's racing line at each slot's distance
+  (`RaceDriver::line_offset_m`), so no car launches far off the line it will drive. Even
+  positions (pole, 3rd, ...) are in the column on the pole side, odd ones in the other. The pole
+  side is the side of the centerline the racing line is on at the start line (right when it is
+  within 5 cm of the centerline). When a column would bring the widest body in the race within
+  0.5 m of a track edge, both columns shift toward the middle (and close up if the track is too
+  narrow for 3 m).
+- Each car sits at the centerline point `L - d_k` plus its column offset along the track normal,
+  facing along the centerline, at rest, fresh tires. The race is `invalid_track` if the last
+  car would reach back half a lap.
+- Before its first crossing a grid car's timing progress is `-d` (lap -1 in the replay), its
+  next gate is the first gate ahead of it, and track limits apply (to lap 1). The first crossing
+  of the start line completes no lap and emits no sector or lap event: lap 1 and sector 1 are
+  timed from the start signal (t = 0).
+
+### 15.2 Bodies and contact (`race/contact.rs`)
+
+**Footprint** (`CarSpec`, also what the replay viewer should draw): a rectangle aligned with
+the car's heading, from `body_front_m = cg_to_front_m + front_overhang_m` ahead of the CG to
+`body_rear_m = cg_to_rear_m + rear_overhang_m` behind it, `body_width_m = track_width_m +
+tire_width_m` wide (to the outer edges of the tires), centered laterally on the CG. With
+`cg_to_front_m = wheelbase (1 - wd)` and `cg_to_rear_m = wheelbase wd`, the length is
+`wheelbase + front_overhang_m + rear_overhang_m`. Mass and yaw inertia are the car's (section 2).
+
+**Contact** applies between running cars only: a finished or retired car is removed from contact
+(and from other drivers' view and from slipstream). With `contact: false` nothing below happens
+at all (ghost cars); slipstream still applies. After every car has stepped:
+
+1. Broad phase: each running car's bounding circle (radius `hypot(max(body_front_m,
+   body_rear_m), body_width_m / 2)`) plus 0.5 m, swept and pruned along x; pairs whose circles
+   overlap go on, sorted by `(i, j)`.
+2. Narrow phase, the separating-axis test of the two rectangles on their four edge normals.
+   Touching is not overlapping. The contact normal `n` (from the first car to the second) is the
+   axis of least overlap, the depth that overlap. The contact point is the mean of the corners
+   of each body inside the other; with none (two rectangles crossed like a plus sign), the
+   midpoint of each body's deepest corner along the normal.
+3. Velocity: four passes over the pairs (Gauss-Seidel, so a pile-up passes impulses down the
+   line). For an overlapping pair whose contact points close at `v_n < 0` along `n`, the normal
+   impulse is `j = -(1 + e) v_n / (1/m_a + 1/m_b + (r_a x n)^2 / I_a + (r_b x n)^2 / I_b)`
+   with `e = contact_restitution` and `r` from each CG to the contact point; then friction along
+   the tangent of the new relative velocity, `j_t = min(|v_t| / k_t, contact_friction j)`
+   against the sliding, `k_t` the same effective inverse mass along the tangent. Each impulse is
+   applied equally and oppositely, so linear and angular momentum are conserved exactly. The
+   normal impulse turns the closing speed into a separating speed of at most `e` times it and
+   the friction impulse at most stops the sliding; each changes the kinetic energy by
+   `j (v_before + v_after) / 2 <= 0` along its direction, so contact never adds energy and never
+   launches a car. Heading is never changed directly; yaw rate is.
+4. Position: up to 32 passes (stopping at the first pass with no overlap) moving each
+   overlapping pair apart along `n` by the depth plus 5 mm, shared inverse to mass. Velocities are untouched, so no energy is added, and no pair is
+   left interpenetrating or welded together.
+
+**Episodes.** A pair's contact episode starts at its first overlapping step and continues while
+the pair touches again within 0.5 s (`INCIDENT_MERGE_S`). Each episode gives one `contact`
+replay event (at the first step: `car` the striking car, `other_car` the other, `x`, `y` the
+contact point in meters, `intensity` = relative velocity change from the normal impulses / 10
+m/s, clamped to 0-1, raised to the largest step of the episode) and one `contact` incident
+(`car_id` the striking car, `other_car_id` the other, lap and `s_m` of the striking car, detail
+such as `front of car2 into the rear of car5, closing at 3.3 m/s`). The striking car is the one
+whose contact point moved faster toward the other along the normal; "front", "rear", and "side"
+are the 30% of the body length at each end and the middle. Both cars' frames get the contact
+flag for every step in contact. An `off_track`, `spin`, or `track_limits` incident that starts
+within 3 s of a car's last contact says so in its detail, naming the other car, so a result
+shows who pushed whom off. Penalties still apply to a car pushed beyond track limits.
+
+### 15.3 Slipstream (`race/slipstream.rs`)
+
+The wake strength `w` of a running leader on a running follower, from start-of-step states, in
+the leader's frame (`behind` along its heading, `y` across it):
+
+- gap `g = behind - body_rear_m(leader) - body_front_m(follower)` (tail to nose);
+- longitudinal factor `(1 - g / range)^2` for `0 <= g <= range`, rising linearly from 0 at
+  `g = -1` m to 1 at `g = 0`, and 0 beyond `range` or further alongside;
+- lateral factor `max(0, 1 - (y / h)^2)`, `h = slipstream_half_width * body_width_m(leader) *
+  (1 + max(g, 0) / range)`;
+- alignment `max(0, cos(heading difference))`;
+- speed `clamp(v_leader / max(v_follower, 1), 0, 1)`, so a slow or stopped car gives no tow.
+
+`w` is the product, clamped to 0-1, and a follower takes the largest `w` of all leaders (wakes
+do not add). The step then runs in disturbed air (`CarState::step_in_air`): drag (the force and
+the integrator's drag factor) times `1 - slipstream_drag_reduction w`, downforce on both axles
+times `1 - slipstream_downforce_loss w`. Both are implemented. The leader is never helped. A
+follower gains on a straight, but the wake vanishes as it pulls alongside, so the tow alone can
+bring a car level and never past an identical car; in corners the follower pays with lost
+downforce. The frame's slipstream flag is set when `w > 0.05`. In clean air the scale is
+exactly 1 and the step is bit for bit the time-trial step.
+
+### 15.4 The seed
+
+`Rng::new(seed)` draws, in grid order, one start reaction per car, `start_reaction_min_s +
+start_reaction_spread_s * u` with `u` uniform in `[0, 1)`, then one driver seed per car (the
+top 32 bits of the next draw) passed to `make`/`Driver::with_line`. Until its reaction time a
+car is held with full brake and no throttle (its driver is still called every step). The seed
+affects nothing else: no car's physical capability, grid slot, or numbers. The standard driver
+currently ignores its seed.
+
+### 15.5 What a driver sees of other cars
+
+Each step, before anything moves, every running car's driver gets `DriverInput.nearby`: the
+other running cars whose centerline projection is between 60 m behind and 150 m ahead of its
+own along the track (`NEARBY_BEHIND_M`, `NEARBY_AHEAD_M`, distances wrapped to half a lap
+either way, so across the start line too, and a lapped car counts by where it is, not by its
+lap), sorted by the absolute distance along the track, ties by grid order. Finished and retired
+cars are never listed (they are out of contact). Each `NearbyCar` carries its CG position and
+velocity, heading, wheelbase, track width, and timing progress (`progress_m`, comparable with
+the driver's own `timing_progress_m`; it differs by whole laps for a lapped car). Every
+driver sees the same start-of-step snapshot, so the order drivers are called in does not
+matter.
+
+### 15.6 The step
+
+At `t0 = k / 240` each step: (1) snapshot; (2) every running car's driver; finished cars get
+their cool-down controls; (3) slipstream for every running car; (4) every car that is not
+retired or parked steps; (5) contact; (6) timing for each car (`CarRecorder::after_step`, then
+incidents); (7) the start-line crossings of the step in time order (ties by grid order) decide
+the race's fastest lap and the flag; (8) retirements; (9) every 12 steps, overtakes and a frame
+for every car.
+
+### 15.7 The finish, retirement, and parking
+
+- **The flag.** The first crossing (in time) that completes the race distance wins and shows
+  the flag. From then on every running car finishes at its own next crossing of the start
+  line, whatever lap it is on (a grid car that has not reached the line finishes at its first
+  crossing with 0 laps and no `finish` event). A finishing car's open track-limits excursion is
+  charged at its crossing; its `finish` event carries its laps and total time (crossing time
+  plus penalties).
+- **Retirement** as in a time trial: less than 1 m of timing progress over the last 20 s
+  (judged from 20 s on), or the time limit of 300 s per lap from the start signal, which
+  retires every car still running. A retired car stops where it is (velocities zeroed), is
+  removed from contact, slipstream and other drivers' view, and its frames repeat its last pose
+  with the retired flag. A `retire` event carries the lap it was on.
+- **Parking.** After its crossing a finished car is a ghost (out of contact and others' view)
+  and cools down: no throttle; brake at least `4 m/s^2 * mass / max brake force` (more if its
+  driver brakes harder, and full brake within 200 m of the start line); its driver still
+  steers, shown an offset shifted so that its racing line lands on a parking line `half width -
+  body_width_m / 2 - 0.5` m from the centerline, on the side away from the racing line where it
+  crossed, eased in over 3 s. Below 0.3 m/s it is parked: held at rest for the rest of the run.
+  Every track is far longer than the stopping distance, so a finished car never reaches the
+  start gate again; its result is fixed at its crossing anyway, and its frames carry the
+  finished flag.
+- The run ends when no car is running, at the next frame boundary.
+
+### 15.8 Classification and the result
+
+- Sort by laps completed (at the finish or retirement) descending, then `total_time_s`
+  ascending, then furthest timing progress (at the finish or retirement) descending, then grid
+  position ascending. Status does not enter the sort.
+- `total_time_s`: for a finished car its crossing time, for a retired car the time of its last
+  lap-completing crossing, 0 for a car with no completed lap; plus `penalty_s` (every penalty
+  charged, absent when 0).
+- `gap_s`: `total_time_s` minus the first-classified car's, for every other car with the same
+  lap count; absent otherwise.
+- `best_lap_s`: the car's fastest lap not beyond track limits (unrounded comparison).
+  `top_speed_kph`: its highest end-of-step speed while running. `incident_count`: incidents
+  naming it as `car_id` or `other_car_id`. `overtakes`: its overtakes (15.9), always present.
+- `fastest_lap`: the fastest lap of the race not beyond track limits (ties to the earlier car
+  in grid order), absent when no such lap was completed.
+- `incidents`: every car's incidents (each with `car_id`) and the contact incidents, sorted by
+  time (stable).
+- Rounding as in telemetry: times 1 ms, speeds 0.01 km/h, `s_m` 1 cm.
+
+### 15.9 Replay events
+
+`start` (one, t = 0, car 0); `sector` and `lap` as in a time trial (none at a grid car's first
+crossing); `fastest_lap` only when a lap beats the race's fastest so far (not each car's own
+best); `overtake`; `contact`; `off_track`; `spin`; `penalty`; `finish`; `retire`. Every 0.05 s
+(each frame) the running order of every pair of running cars is compared by timing progress;
+when it differs from the pair's recorded order continuously for 2 s (`OVERTAKE_HOLD_S`) the new
+order is recorded and an `overtake` event is written at the moment the order first changed
+(`car` the passing car, `other_car` the car passed). Lapping a car is not an overtake (race
+progress already has the leader ahead), and pairs with a finished or retired car are frozen.
+Events are put in time order with a stable sort before hashing.
+
+### 15.10 Hashes
+
+Both hashes use the request normalized as `{cars, ruleset, track, laps, seed, contact}` (struct
+order, `contact` filled in, `record_replay` removed; each car as `car_id, name, design` plus
+`model` and `harness` when given). `replay_hash` is computed as in section 10 over every car's
+frames in grid order and the sorted events; `result_hash` per SIM_API.md over the
+classification array and the fastest lap (`null` when absent).
+
+### 15.11 Tools
+
+- `race::run_race_with(request, make)` runs a race with any `RaceDriver` per car (the standard
+  `Driver` implements it). `race::standin::StandIn` wraps the standard driver with a crude
+  stand-in for traffic behaviour (move beside a car close ahead, lift when about to hit it); it
+  exists only so the simulator can measure passing before the driver's racecraft lands, and
+  `run_race` never uses it.
+- Examples (native, for development; WASM is canonical): `race` (one race, classification,
+  incidents, speed), `race_gate` (many seeds: finishes, retirements, the gains of a car about 2%
+  faster starting last, hash repeatability), `profile_step` (where a time-trial step's time
+  goes).

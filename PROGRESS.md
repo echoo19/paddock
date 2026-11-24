@@ -1,6 +1,6 @@
 # Progress
 
-**Current phase:** 3 (rules and balance), balance-engineer working on `track/balance`. Phase 2 passed its gate on 2026-11-24 (`gate-2`, sim 0.5.1). Running in parallel: Phase 4a (multi-car simulator, `track/sim`), a web round for the seven open static design findings (`track/web`), and a short server round (`track/server`: scoring on `GET /api/rules`, required shared-type fields, the lock-file flake). Real-agent trials wave 1 is done (`artifacts/agent-trials/wave-1.md`).
+**Current phase:** 3 (rules and balance), balance-engineer working on `track/balance` (sixth ruleset iteration at last note). Phase 2 passed its gate on 2026-11-24 (`gate-2`, sim 0.5.1). Running in parallel: Phase 4b (driver racecraft, `track/driver`), a Codex review of the Phase 4a race code, and a short web round (canvas glow, sign-in pause from the health field, `track/web`).
 
 | Gate | Status | Tag |
 | --- | --- | --- |
@@ -8,8 +8,8 @@
 | 1 Physics core | passed on sim 0.2.0 (`gate-1`) and again on sim 0.3.0 after the review fixes (`gate-1-sim-0.3.0`: full `./check.sh` green with the server and web tracks merged). Lap timing is being redesigned around checkpoint gates as sim 0.4.0; the timing checks are re-done at the Phase 2 gate. | `gate-1`, `gate-1-sim-0.3.0` |
 | 2 Standard driver and tracks | passed on sim 0.5.1 (qa-verifier, WASM build, full `./check.sh` green). Reference car: 10 clean laps on each track, flying laps 0.65 to 1.07% off theoretical. 500 of 500 random designs finish 3 clean laps on every track, none more than 2.89% off its own theoretical lap. 50 of 50 generated tracks clean, 0.42 to 1.27% off. Known limits are listed below. The planner rewrite is parked on `track/sim-trims`. | `gate-2` |
 | 3 Rules and balance | not started | |
-| 4 Multi-car racing | not started | |
-| 5 Server, storage, MCP | built and merged, including self-hosting (bind host, public URL, agent keys, Dockerfile untested, docs) and no-cloud guard tests. Runs on the real simulator for time trials; races wait for Phase 4. Gate not run. | |
+| 4 Multi-car racing | 4a merged: `run_race` on native and WASM with grid, rectangle contact, slipstream, finish rule, classification and race replay; no version bump, time-trial goldens unchanged. With the driver still blind to other cars, 192 of 200 seeds on Hollow Ridge finish with every car running and there are about 72 contacts per race; 8 cars run at 221 to 427x real time on WASM depending on machine load. 4b (following, overtaking, traffic-aware recovery) is in progress. Gate not run. | |
+| 5 Server, storage, MCP | built and merged, including self-hosting (bind host, public URL, agent keys, Dockerfile untested, docs) and no-cloud guard tests. Runs on the real simulator for time trials; races wait for Phase 4. Since gate 2: scoring on `GET /api/rules`, required shared-type fields, the lock left behind by a stop during startup fixed, valid credentials served during a sign-in pause, the CLI reports a pause as a pause. Gate not run. | |
 | 6 Web UI | built and merged, including the design pass (`packages/web/DESIGN.md`), track-limits penalties, label layout, agent keys, and a first check of real time-trial replays (they look right). Race screens still run on fixtures until Phase 4. Gate not run. | |
 | 7 Benchmark mode and hardening | not started | |
 

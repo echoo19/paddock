@@ -698,9 +698,15 @@ export interface HealthResponse {
   integrity_problems: number;
   /** True when /mcp and /api/tools need an agent key (the server is reachable beyond loopback). */
   agent_key_required: boolean;
+  /**
+   * Seconds until sign-in is accepted again from the caller's own address after
+   * too many failed attempts; 0 when it is not paused. The same number a 429
+   * carries in Retry-After. Absent from servers that predate it.
+   */
+  sign_in_paused_s?: number;
 }
 
-/** GET /api/connect: the copy-paste lines that connect an agent harness to this server. */
+/** GET /api/connect:the copy-paste lines that connect an agent harness to this server. */
 export interface ConnectInfo {
   /** The MCP Streamable HTTP endpoint. */
   mcp_url: string;

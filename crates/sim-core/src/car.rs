@@ -122,6 +122,16 @@ pub struct CarSpec {
     pub tire_curve_c: f64,
     /// Tire width, m (for drawing).
     pub tire_width_m: f64,
+
+    // Body (PHYSICS.md section 15): the rectangle used for car-to-car contact and drawn by the
+    // replay viewer. Length is the wheelbase plus `components.racing` front and rear overhangs;
+    // width is the track width plus one tire width (the outer edges of the tires).
+    /// CG to the front of the body, m: `cg_to_front_m + front_overhang_m`.
+    pub body_front_m: f64,
+    /// CG to the back of the body, m: `cg_to_rear_m + rear_overhang_m`.
+    pub body_rear_m: f64,
+    /// Body width, m: `track_width_m + tire_width_m`.
+    pub body_width_m: f64,
 }
 
 impl CarSpec {
@@ -155,6 +165,7 @@ impl CarSpec {
         let width = comp.tire_widths.get(design.tires.width);
         let aero = &comp.aero;
         let tm = &comp.tire_model;
+        let racing = comp.racing();
 
         let mass_kg = comp.chassis.base_mass_kg
             + ch.wheelbase_m * comp.chassis.mass_per_m_wheelbase_kg
@@ -234,6 +245,9 @@ impl CarSpec {
             tire_curve_b,
             tire_curve_c,
             tire_width_m: width.width_m,
+            body_front_m: ch.wheelbase_m * (1.0 - weight_front) + racing.front_overhang_m,
+            body_rear_m: ch.wheelbase_m * weight_front + racing.rear_overhang_m,
+            body_width_m: ch.track_width_m + width.width_m,
             upshift_speeds_ms: Vec::new(),
         };
         spec.upshift_speeds_ms = spec.compute_upshift_speeds();

@@ -316,6 +316,20 @@ export interface Replay {
     car_id: string;
     name: string;
     design: Design;
+    /**
+     * The rectangle the simulator uses for contact, measured from the center of gravity. Present in race replays.
+     */
+    body?: {
+      /**
+       * Center of gravity to the nose.
+       */
+      front_m: number;
+      /**
+       * Center of gravity to the tail.
+       */
+      rear_m: number;
+      width_m: number;
+    };
     model?: string;
     harness?: string;
   }[];
@@ -699,6 +713,51 @@ export interface Ruleset {
         max_force_n: number;
       },
     ];
+    /**
+     * Numbers used only when cars share the track: body overhangs, contact, slipstream, start reaction. Optional. When absent, the defaults in crates/sim-core/PHYSICS.md section 15 apply; a ruleset that wants different numbers ships under a new id.
+     */
+    racing?: {
+      /**
+       * Body length ahead of the front axle, the same for every car.
+       */
+      front_overhang_m: number;
+      /**
+       * Body length behind the rear axle, the same for every car.
+       */
+      rear_overhang_m: number;
+      /**
+       * Fraction of closing speed returned along the contact direction.
+       */
+      contact_restitution: number;
+      /**
+       * Friction coefficient between two car bodies in contact.
+       */
+      contact_friction: number;
+      /**
+       * Largest fraction of drag removed directly behind another car.
+       */
+      slipstream_drag_reduction: number;
+      /**
+       * Largest fraction of downforce lost directly behind another car.
+       */
+      slipstream_downforce_loss: number;
+      /**
+       * Distance behind the leading car's tail at which the tow has faded to nothing.
+       */
+      slipstream_range_m: number;
+      /**
+       * Wake half-width at the leading car's tail, in leading-car body widths. It widens with distance behind.
+       */
+      slipstream_half_width: number;
+      /**
+       * Shortest delay between the start signal and a car's first throttle. The seed picks each car's delay.
+       */
+      start_reaction_min_s: number;
+      /**
+       * Width of the range of start delays above the minimum.
+       */
+      start_reaction_spread_s: number;
+    };
     aero: {
       /**
        * Drag area (m^2) of the body at the minimum track width, no wings.

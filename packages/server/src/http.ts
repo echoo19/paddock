@@ -112,6 +112,16 @@ interface RequestContext {
   body: () => Promise<unknown>;
 }
 
+/** The failed-authentication limit, as the routes see it. */
+interface RouteAuth {
+  /** Seconds until the caller's address may sign in again; 0 when not paused. */
+  pausedFor(req: IncomingMessage): number;
+  /** Records a failed attempt from the caller's address. */
+  fail(req: IncomingMessage): void;
+  /** The request carries a credential and none of it is valid. */
+  offersInvalidCredential(req: IncomingMessage): boolean;
+}
+
 interface Route {
   method: string;
   pattern: RegExp;
@@ -321,6 +331,7 @@ function buildRoutes(
   signInLink: () => SignInLink,
   connect: (includeStdio: boolean) => ConnectInfo,
   agentKeysRequired: boolean,
+  auth: RouteAuth,
 ): Route[] {
   const routes: Route[] = [];
   const add = (method: string, path: string, handler: RouteHandler, operator = true): void => {
@@ -333,6 +344,8 @@ function buildRoutes(
     '/api/health',
     ({ req, res }) => {
       const operator = hasOperatorToken(req, p.operatorToken);
+      // `operator` answers whether a credential is valid, so a wrong one is a guess like anywhere else.
+      if (!operator && auth.offersInvalidCredential(req)) auth.fail(req);
       const body: HealthResponse = {
         ok: true,
         app: 'paddock',
@@ -346,6 +359,8 @@ function buildRoutes(
         operator,
         integrity_problems: p.integrityReport().problems.length,
         agent_key_required: agentKeysRequired,
+        // Only the caller's own address, and only what a 429's Retry-After would say.
+        sign_in_paused_s: auth.pausedFor(req),
       };
       if (operator) body.data_dir = p.dataDir;
       sendJson(res, 200, body);
@@ -666,7 +681,6 @@ export async function startServer(options: StartServerOptions): Promise<RunningS
       { origin: baseUrl, port, dataDir: p.dataDir, cliCommand, agentKey: agentKeysRequired },
       includeStdio,
     );
-  const routes = buildRoutes(p, signInLink, connect, agentKeysRequired);
   const extraOrigins = new Set<string>();
   for (const o of options.allowOrigins ?? []) {
     try {
@@ -725,6 +739,20 @@ export async function startServer(options: StartServerOptions): Promise<RunningS
     return tokensEqual(key, p.operatorToken) || p.checkAgentKey(key);
   };
 
+  /**
+   * The request carries a credential and none of it is valid: a guess. The
+   * operator token is compared in constant time; agent keys are looked up by
+   * their sha256, so timing says nothing about a key.
+   */
+  const offersInvalidCredential = (req: IncomingMessage): boolean =>
+    offersCredential(req) && !hasOperatorToken(req, p.operatorToken) && !hasAgentAccess(req);
+
+  const routes = buildRoutes(p, signInLink, connect, agentKeysRequired, {
+    pausedFor: (req) => limiter.retryAfter(clientAddress(req, trustProxy)),
+    fail: (req) => limiter.fail(clientAddress(req, trustProxy)),
+    offersInvalidCredential,
+  });
+
   const tooMany = (res: ServerResponse, retry: number): void => {
     res.setHeader('retry-after', String(retry));
     sendError(res, {
@@ -753,28 +781,21 @@ export async function startServer(options: StartServerOptions): Promise<RunningS
     const addr = clientAddress(req, trustProxy);
     try {
       const code = url.searchParams.get(SIGN_IN_PARAM);
-      const retry = limiter.retryAfter(addr);
       const pageRequest =
         (req.method === 'GET' || req.method === 'HEAD') &&
         !url.pathname.startsWith('/api/') &&
         url.pathname !== '/api' &&
         url.pathname !== '/mcp' &&
         url.pathname !== '/mcp/';
-      if (retry > 0 && code !== null && req.method === 'GET' && pageRequest) {
-        // Locked out: the link redirects as usual but sets no cookie and is not used up,
-        // so the UI can show its paused state and the link still works afterwards.
-        url.searchParams.delete(SIGN_IN_PARAM);
-        res.writeHead(303, {
-          location: `${url.pathname}${url.search}`,
-          'cache-control': 'no-store',
-          'retry-after': String(retry),
-        });
-        res.end();
-        return;
-      }
-      // The UI document and assets carry no data, so they load during a lockout.
-      if (retry > 0 && !pageRequest && offersCredential(req)) {
-        tooMany(res, retry);
+      // A pause stops guessing, not the owner. A request whose credential is
+      // valid (the operator token as bearer or cookie, or a live agent key) is
+      // served as usual; a wrong one is refused and still counts, which keeps
+      // the address paused while the guessing goes on. The UI document and
+      // assets carry no data, so they always load. Sign-in links are handled
+      // below and work during a pause too (192-bit, single use, 10 minutes).
+      if (limiter.retryAfter(addr) > 0 && !pageRequest && offersInvalidCredential(req)) {
+        limiter.fail(addr);
+        tooMany(res, limiter.retryAfter(addr));
         return;
       }
       if (
@@ -792,6 +813,8 @@ export async function startServer(options: StartServerOptions): Promise<RunningS
         else {
           limiter.fail(addr);
           p.log('A sign-in link was used that is unknown, already used, or expired.');
+          const retry = limiter.retryAfter(addr);
+          if (retry > 0) headers['retry-after'] = String(retry);
         }
         res.writeHead(303, headers);
         res.end();
@@ -928,10 +951,12 @@ export async function startServer(options: StartServerOptions): Promise<RunningS
       if (!url || url.pathname !== '/ws') return reject('404 Not Found');
       if (!hostAllowed(req) || !originAllowed(req)) return reject('403 Forbidden');
       const addr = clientAddress(req, trustProxy);
-      if (limiter.retryAfter(addr) > 0) return reject('429 Too Many Requests');
+      // As over HTTP: a valid operator token is let in during a pause; a wrong one counts.
       if (!hasOperatorToken(req, p.operatorToken)) {
-        if (offersCredential(req)) limiter.fail(addr);
-        return reject('401 Unauthorized');
+        const paused = limiter.retryAfter(addr) > 0;
+        const offered = offersCredential(req);
+        if (offered) limiter.fail(addr);
+        return reject(paused && offered ? '429 Too Many Requests' : '401 Unauthorized');
       }
       wss.handleUpgrade(req, socket, head, (ws) => {
         clients.add(ws);

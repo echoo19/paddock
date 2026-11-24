@@ -111,7 +111,17 @@ codex mcp add paddock --url https://paddock.example.com/mcp --bearer-token-env-v
 
 The web UI and its files are public; they contain no data. Every operator API call needs the operator cookie, which a browser gets only by opening a one-time sign-in link. That link is printed to the terminal that started Paddock (or by `paddock open`) and is never sent to anyone else. CLI commands on the server machine use the token in the data directory.
 
-Wrong operator tokens, agent keys, and sign-in codes are counted per client address. After 20 failures in a minute, that address gets `429` for five minutes.
+### Sign-in pauses
+
+Paddock counts failed sign-in attempts per client address (behind `--trust-proxy`, the first `X-Forwarded-For` entry). After 20 wrong tokens, agent keys, or sign-in links within a minute, that address is paused for 5 minutes, and any further wrong attempt during the pause is refused and extends it.
+
+A pause never locks out someone who holds a valid credential. A browser that is already signed in keeps working, the `paddock` CLI keeps working (it uses the operator token), agents with a valid key keep working, and a fresh link from `paddock open` still signs a browser in. On a single machine every local process shares 127.0.0.1, so this matters: a program that guesses badly cannot lock you out of your own UI.
+
+A browser with no cookie sees "Sign-in paused" with the time left; the UI reads it from `sign_in_paused_s` in `/api/health`. If a CLI command itself is refused (for example because `<data>/operator-token` no longer matches the running server), it prints `sign-in paused` with the time to wait and exits with status 75.
+
+The pause is a speed bump, not what keeps Paddock safe. What keeps it safe is the length of the secrets: the operator token is 256 random bits, agent keys at least 200, and sign-in links 192 bits, used once, for 10 minutes. At 100,000 guesses a second for a year, the chance of hitting the operator token is about 1 in 10⁶⁴.
+
+Behind a proxy, have the proxy overwrite `X-Forwarded-For` instead of appending to it. If it appends, a client can put a made-up address first and never reach the limit.
 
 ## Threat model
 

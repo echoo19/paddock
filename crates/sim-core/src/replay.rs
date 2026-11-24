@@ -116,6 +116,24 @@ pub fn gate_crossing(
     (lateral >= -left - 1e-9 && lateral <= right + 1e-9).then_some((u, lateral))
 }
 
+/// Which wheels of `car` are on the track surface, given the projection `proj` of its CG: a
+/// wheel is on it when the CG's signed offset plus the wheel's displacement along the track
+/// normal at that projection is at most half the track width.
+pub fn wheels_on_track_at(
+    track: &TrackModel,
+    spec: &CarSpec,
+    car: &CarState,
+    proj: &Projection,
+) -> [bool; 4] {
+    let center = track.point_at(proj.s_m);
+    let (nx, ny) = (-sin(center.heading), cos(center.heading));
+    let half = track.width_m() / 2.0;
+    car.wheel_world_positions(spec).map(|(wx, wy)| {
+        let offset = proj.offset_m + (wx - car.x) * nx + (wy - car.y) * ny;
+        offset.abs() <= half
+    })
+}
+
 /// Where the car is relative to its next timing gate, along the track (by centerline
 /// projection).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -140,6 +158,13 @@ pub struct CarRecorder {
     progress_m: f64,
     /// Last projection, used as the search hint.
     s_m: f64,
+    /// The full projection computed by the last [`CarRecorder::after_step`].
+    last_projection: Option<Projection>,
+    /// A race car that starts on the grid behind the start line and has not crossed it yet
+    /// (lap -1 in the replay; crossing the line starts lap 1 without completing a lap).
+    before_line: bool,
+    /// When a grid car crossed the start line for the first time, until taken.
+    first_crossing: Option<f64>,
     /// CG position after the previous step (`None` before the first: the start line).
     last_xy: Option<(f64, f64)>,
     /// Index of the one gate the car must cross next.
@@ -183,6 +208,9 @@ impl CarRecorder {
             car_index,
             progress_m: 0.0,
             s_m: 0.0,
+            last_projection: None,
+            before_line: false,
+            first_crossing: None,
             last_xy: None,
             next_gate: 1,
             uncredited_m: 0.0,
@@ -202,6 +230,55 @@ impl CarRecorder {
             spinning: false,
             frames: Vec::new(),
         }
+    }
+
+    /// A recorder for a race car on the grid with its center at `(x, y)`, `distance_m` behind
+    /// the start line along the centerline (`0 < distance_m < length`). Its timing progress
+    /// starts at `-distance_m`, its next gate is the first one ahead of it, and the replay shows
+    /// lap -1 until it crosses the start line. That first crossing completes no lap and times
+    /// nothing: lap 1 and sector 1 are timed from the start signal.
+    pub fn on_grid(car_index: u32, track: &TrackModel, x: f64, y: f64, distance_m: f64) -> Self {
+        let length = track.length_m();
+        let s = track.wrap_s(length - distance_m);
+        let gates = track.gates();
+        let next_gate = gates
+            .iter()
+            .enumerate()
+            .skip(1)
+            .find(|(_, g)| g.s_m > s)
+            .map_or(0, |(i, _)| i);
+        let gate_side_sign = gates
+            .get(next_gate)
+            .map_or(-1.0, |g| match side_sign(g, [x, y]) {
+                v if v > 0.0 => 1.0,
+                _ => -1.0,
+            });
+        CarRecorder {
+            progress_m: -distance_m,
+            s_m: s,
+            before_line: true,
+            last_xy: Some((x, y)),
+            next_gate,
+            gate_side_sign,
+            ..CarRecorder::on_start_line(car_index)
+        }
+    }
+
+    /// Whether the car is still on its way from the grid to its first crossing of the start
+    /// line.
+    pub fn before_line(&self) -> bool {
+        self.before_line
+    }
+
+    /// The time of a grid car's first crossing of the start line, once, if it happened since
+    /// the last call.
+    pub fn take_first_crossing(&mut self) -> Option<f64> {
+        self.first_crossing.take()
+    }
+
+    /// The projection computed by the last [`CarRecorder::after_step`], if any.
+    pub fn last_projection(&self) -> Option<Projection> {
+        self.last_projection
     }
 
     /// Apply the track-limits rule (PHYSICS.md section 10): passing a gate with the center
@@ -323,14 +400,7 @@ impl CarRecorder {
         car: &CarState,
     ) -> (Projection, [bool; 4]) {
         let proj = track.project_near(car.x, car.y, self.s_m);
-        let center = track.point_at(proj.s_m);
-        let (nx, ny) = (-sin(center.heading), cos(center.heading));
-        let half = track.width_m() / 2.0;
-        let on = car.wheel_world_positions(spec).map(|(wx, wy)| {
-            let offset = proj.offset_m + (wx - car.x) * nx + (wy - car.y) * ny;
-            offset.abs() <= half
-        });
-        (proj, on)
+        (proj, wheels_on_track_at(track, spec, car, &proj))
     }
 
     /// Which wheels of `car` are on the track surface (see [`CarRecorder::track_view`]).
@@ -359,6 +429,7 @@ impl CarRecorder {
         let count = gates.len().max(1);
         let proj = track.project_near(car.x, car.y, self.s_m);
         self.s_m = proj.s_m;
+        self.last_projection = Some(proj);
         let (x0, y0) = self.last_xy.unwrap_or_else(|| {
             let start = track.start();
             (start.x, start.y)
@@ -399,7 +470,15 @@ impl CarRecorder {
                 // Back within limits: the excursion ends and is charged to the lap it started in.
                 self.charge(tc, started, events);
             }
+            // A grid car's first crossing of the start line starts lap 1: nothing is
+            // completed or timed (lap 1 runs from the start signal).
+            let first_crossing = self.before_line && gate.kind == GateKind::Start;
+            if first_crossing {
+                self.before_line = false;
+                self.first_crossing = Some(tc);
+            }
             let sector_done = match gate.kind {
+                _ if first_crossing => None,
                 GateKind::Sector(next) => Some(next - 1),
                 GateKind::Start => Some(3),
                 GateKind::Checkpoint => None,
@@ -412,7 +491,7 @@ impl CarRecorder {
                 }));
                 self.sector_start_t = tc;
             }
-            if gate.kind == GateKind::Start {
+            if gate.kind == GateKind::Start && !first_crossing {
                 let lap_time = tc - self.lap_start_t;
                 self.laps_completed = lap_in_progress;
                 let flagged = std::mem::take(&mut self.lap_flagged);
@@ -486,8 +565,14 @@ impl CarRecorder {
         } else {
             0.0
         };
-        // Until the start gate is crossed, progress stays just short of the next lap.
-        let lap_base = f64::from(self.laps_completed) * length;
+        // Until the start gate is crossed, progress stays just short of the next lap. A grid
+        // car before its first crossing is on lap -1.
+        let laps_base = if self.before_line {
+            -1.0
+        } else {
+            f64::from(self.laps_completed)
+        };
+        let lap_base = laps_base * length;
         let candidate = (lap_base + s_last + beyond).min(lap_base + length - LAP_EDGE_M);
         self.progress_m = self.progress_m.max(candidate);
         // Skipped track: the projection is beyond the next gate, which was not crossed.

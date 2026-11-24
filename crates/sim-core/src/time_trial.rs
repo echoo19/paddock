@@ -58,14 +58,14 @@ struct Sample {
 
 /// A run of steps where a condition held, with gaps shorter than [`INCIDENT_MERGE_S`] merged.
 #[derive(Debug, Clone, Default)]
-struct Episode {
-    open: Option<usize>,
+pub(crate) struct Episode {
+    pub(crate) open: Option<usize>,
     last_true_t: f64,
 }
 
 impl Episode {
     /// Feeds the condition at time `t`. Returns true when a new episode starts.
-    fn update(&mut self, condition: bool, t: f64) -> bool {
+    pub(crate) fn update(&mut self, condition: bool, t: f64) -> bool {
         if condition {
             let starts = self.open.is_none() || t - self.last_true_t > INCIDENT_MERGE_S;
             self.last_true_t = t;
@@ -84,7 +84,7 @@ impl Episode {
 
 const WHEEL_LABELS: [&str; 4] = ["front left", "front right", "rear left", "rear right"];
 
-fn wheel_list(mask: [bool; 4]) -> String {
+pub(crate) fn wheel_list(mask: [bool; 4]) -> String {
     let names: Vec<&str> = mask
         .iter()
         .zip(WHEEL_LABELS)

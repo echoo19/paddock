@@ -23,6 +23,44 @@ export class OwnerUnavailable extends Error {
   }
 }
 
+/**
+ * The server answered, but refused this address with 429 because of too many
+ * failed authentication attempts from it. Waiting is the fix, not a restart.
+ */
+export class SignInPaused extends Error {
+  constructor(
+    readonly url: string,
+    /** Seconds until the server accepts this address again. */
+    readonly retryAfterS: number,
+  ) {
+    super(
+      `The Paddock server at ${url} answered, but sign-in from this address is paused after too many ` +
+        `failed attempts. Try again in ${formatWait(retryAfterS)}.`,
+    );
+    this.name = 'SignInPaused';
+  }
+}
+
+/** `45 s`, `4 min 12 s`, `5 min`. */
+export function formatWait(seconds: number): string {
+  const s = Math.max(1, Math.ceil(seconds));
+  if (s < 60) return `${s} s`;
+  const m = Math.floor(s / 60);
+  const rest = s % 60;
+  return rest === 0 ? `${m} min` : `${m} min ${rest} s`;
+}
+
+/** Seconds from a Retry-After header (delta-seconds or an HTTP date); 60 when it is missing or unreadable. */
+export function retryAfterSeconds(header: string | null, now = Date.now()): number {
+  if (header !== null) {
+    const trimmed = header.trim();
+    if (/^\d+$/.test(trimmed)) return Number(trimmed);
+    const at = Date.parse(trimmed);
+    if (!Number.isNaN(at)) return Math.max(0, Math.ceil((at - now) / 1000));
+  }
+  return 60;
+}
+
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 
 /**
@@ -52,12 +90,35 @@ export async function findOwner(dataDir: string, waitMs = 15000): Promise<OwnerR
           headers: { authorization: `Bearer ${token}` },
           signal: AbortSignal.timeout(3000),
         });
-        const health = (await res.json()) as Partial<HealthResponse>;
+        if (res.status === 429) {
+          throw new SignInPaused(url, retryAfterSeconds(res.headers.get('retry-after')));
+        }
+        const health = (await res.json()) as Partial<HealthResponse> & {
+          error?: { message?: unknown };
+        };
         if (health.app === 'paddock' && health.data_dir && resolve(health.data_dir) === dir) {
           return { url, pid: info.pid, port: info.port, token };
         }
-        lastProblem = `Port ${info.port} does not answer as the Paddock server for ${dir}.`;
-      } catch {
+        // A server that answered will not change its mind by asking again, and
+        // asking again with a wrong token would count as failed attempts.
+        if (health.app === 'paddock' && !health.data_dir) {
+          throw new OwnerUnavailable(
+            `The Paddock server at ${url} answered but did not accept the operator token in ${dir} ` +
+              `(the token file may have changed since it started).`,
+          );
+        }
+        if (health.app === 'paddock') {
+          throw new OwnerUnavailable(
+            `The Paddock server at ${url} serves a different data directory, not ${dir}.`,
+          );
+        }
+        if (!res.ok && typeof health.error?.message === 'string') {
+          lastProblem = `The server at ${url} refused the request (HTTP ${res.status}): ${health.error.message}`;
+        } else {
+          lastProblem = `Port ${info.port} does not answer as the Paddock server for ${dir}.`;
+        }
+      } catch (err) {
+        if (err instanceof SignInPaused || err instanceof OwnerUnavailable) throw err;
         lastProblem = `Paddock process ${info.pid} owns ${dir} but does not answer at ${url}.`;
       }
     }
