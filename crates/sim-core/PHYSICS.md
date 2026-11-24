@@ -327,3 +327,52 @@ design these stay well below `2/DT = 480 1/s`, so semi-implicit Euler is stable 
 including a standstill. The brake fade gives a longitudinal stiffness of `F_Bmax / (0.5 m/s)`,
 also far below the limit. The property test in `tests/physics.rs` drives 10,000 random valid
 designs with random inputs and checks every state stays finite and bounded.
+
+## 12. Native stepping API (`sim_core`, see rustdoc for details)
+
+```rust
+use sim_core::{CarSpec, CarState, Controls, DT};
+
+let spec = CarSpec::new(&design, &ruleset)?;          // validates; invalid_design / invalid_ruleset
+let mut car = CarState::new(&spec, x, y, heading, speed_ms);   // straight ahead, policy gear
+let out = car.step(&spec, Controls { throttle, brake, steer }); // advances DT = 1/240 s
+```
+
+- `CarSpec` exposes every derived number as a public field (`mass_kg`, `yaw_inertia_kgm2`,
+  `cg_to_front_m`, `drag_area_m2`, `lift_area_front_m2`, `upshift_speeds_ms`, ...) and helpers
+  that implement the formulas above: `full_throttle_force_n(gear, v)`, `gear_for_speed(v)`,
+  `drag_n(v)`, `downforce_n(v)`, `tire_mu_at(load, wear)`, `tire_lateral_curve(alpha)`,
+  `top_speed_ms()`, `peak_power_w()`.
+- `CarState` holds `x, y, heading, vx, vy, yaw_rate, gear` (0-based), `shift_timer_s`, `wear`,
+  the previous step's body acceleration `ax_body, ay_body`, and `sliding_energy_j`. Helpers:
+  `speed_ms()`, `body_velocity()`, `mean_wear()`.
+- `StepOutput` (one per step): `ax_body_ms2, ay_body_ms2, yaw_accel_rads2` (applied during the
+  step), `speed_ms` (after it), `gear` (1-based), `rpm`, `shifting`, `steer_rad`,
+  `drive_force_n`, `brake_force_n`, `drag_n`, `downforce_front_n, downforce_rear_n`,
+  `lockup, wheelspin, sliding`, and `wheels[4]` (FL, FR, RL, RR) with `load_n, mu, capacity_n,
+  fx_n, fy_n` (wheel frame), `slip_angle_rad, locked, spinning, sliding, sliding_power_w, wear`.
+  `tire_force_body_n()` sums the tire forces in the body frame.
+- `Controls` are clamped to their ranges; NaN counts as 0.
+- `TrackModel::new(&track)` gives `geometry()`, `length_m()`, `point_at(s)`, `project(x, y)`,
+  and `project_near(x, y, s_hint)`.
+
+## 13. Validator (`validate.rs`)
+
+- Any JSON value is accepted as the design. Problems are errors with a JSON pointer `field`
+  and a code from `validation-result.schema.json`, in document order: unknown keys of an
+  object first, then its fields in schema order.
+- Ranges come from `ruleset.limits` (inclusive); `engine_tier`, `size_tier`, and cosmetic
+  `number` must be JSON integers (`3`, not `3.0`). `gear_ratios` must have a count inside
+  `limits.gear_count`, each ratio inside `limits.gear_ratio`, strictly descending
+  (`gear_order` at the first gear that is not lower than the one before).
+- Cost lines (`engine_tier, drivetrain, tire_compound, tire_width, brake_tier, front_wing,
+  rear_wing`) from `ruleset.costs`, each rounded to 1e-6; the total is rounded to 1e-6.
+  `over_budget` when total > cap + 1e-9. `under_min_mass` when mass < min - 1e-9. Both have an
+  empty `field`. `wrong_ruleset` when `/ruleset` names another id.
+- `mass_kg` (rounded to 1 g) appears when every mass input parsed. `derived` appears when
+  there are no structural errors (budget, mass, and ruleset-id errors still allow it): peak
+  power and power-to-weight to 0.01, areas to 1e-4, balance to 0.01 percent, top speed to
+  0.01 km/h.
+- A ruleset that parses but fails its sanity checks (unordered limits, tier numbering, idle
+  above redline, unsorted torque curve, non-physical constants, any number above 1e6) makes
+  every export that takes it return `invalid_ruleset`.
