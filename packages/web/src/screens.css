@@ -1849,6 +1849,7 @@ code {
 
 .sessions {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 6px;
   min-width: 0;
   align-content: start;
@@ -1858,6 +1859,7 @@ code {
 
 .session-item {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   min-width: 0;
   gap: 3px;
   padding: 12px 14px;
@@ -1886,6 +1888,7 @@ code {
 }
 
 .session-item__name {
+  flex: 1;
   min-width: 0;
   font-weight: 700;
   overflow: hidden;
@@ -2371,4 +2374,8 @@ code {
   .signin__track {
     display: none;
   }
+}
+
+.session-item__top > :last-child {
+  flex: none;
 }
