@@ -106,8 +106,9 @@ pub fn generate_track(seed: u32) -> Result<Track, SimError>;
   track at the line's angle to it (half track and the farther axle's distance from the CG),
   the body slipping either way of the line (so mirror-image bends get the same margin), less
   a tracking allowance of 0.25 m plus 0.04 s^2 times the lateral acceleration the car will
-  pull there (from the centerline's curvature within 10 m, the car's grip and top speed: the
-  car strays further from its line the harder it corners). Bends tighter than 80% of the
+  pull there, never less than 0.45 m (from the centerline's curvature, tent-weighted over
+  30 m, the car's grip and top speed: the car strays further from its line the harder it
+  corners). Bends tighter than 80% of the
   car's full lock push the line outward until it can be steered.
 - **Speed profile** (`profile.rs`): cornering limit per speed (tabulated), a backward braking
   pass and a forward pass. Path acceleration includes the projection of the lateral force on
