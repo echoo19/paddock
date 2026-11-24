@@ -1,7 +1,6 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { createHash } from 'node:crypto';
 import {
   PADDOCK_STANDARD_V1,
   validate,
@@ -53,7 +52,7 @@ describe('sessions and budget', () => {
     });
     expect(bench).toMatchObject({
       mode: 'benchmark',
-      benchmark_run: false,
+      verification: 'self_declared',
       test_budget: 20,
       ruleset: 'formula-a-v1',
       protocol: PADDOCK_STANDARD_V1.id,
@@ -193,11 +192,8 @@ describe('sessions and budget', () => {
       track_id: 'alpha-ring',
       laps: 1,
     }); // seq 3
-    const expected = createHash('sha256')
-      .update(`paddock-test-seed-1:${begun.public_session_id}:3`)
-      .digest()
-      .readUInt32BE(0);
-    expect(run.telemetry.seed).toBe(expected);
+    // Test runs use the protocol time-trial seed, so a 3-lap public test is exactly the scored run.
+    expect(run.telemetry.seed).toBe(PADDOCK_STANDARD_V1.time_trial.seed);
   });
 
   it('run_test returns a summary without trace, with time lost against the reference', async () => {
@@ -218,6 +214,8 @@ describe('sessions and budget', () => {
     expect(full.telemetry.trace).toBeDefined();
     expect(full.telemetry.reference).toEqual(run.telemetry.reference);
     expect(full.design).toEqual(minimalDesign);
+    expect(run.reference_note).toBeUndefined();
+    expect(full.reference_note).toBeUndefined();
 
     const other = await begin();
     expect(
@@ -236,6 +234,123 @@ describe('sessions and budget', () => {
     });
     expect(run.telemetry.reference).toBeUndefined();
     for (const c of run.telemetry.corners) expect(c.time_lost_s).toBeUndefined();
+    expect(run.reference_note).toMatch(/No reference lap is available yet/);
+    const tel = await ok(p, 'get_telemetry', { session_id: sid, test_run_id: run.test_run_id });
+    expect(tel.reference_note).toBe(run.reference_note);
+  });
+
+  it('get_rules says what the score is, without naming held-out tracks', async () => {
+    const begun = await ok(p, 'begin_session', { model: 'm', harness: 'h', mode: 'benchmark' });
+    const rules = await ok(p, 'get_rules', { session_id: begun.session_id });
+    expect(rules.scoring).toMatchObject({
+      time_trial: { laps: 3, standing_start: true, alone_on_track: true, contact: false },
+      tracks: { public: 3, held_out: 5, total: 8, held_out_visible_before_submission: false },
+      dnf_seconds_per_lap: 300,
+      track_limits: {
+        penalty_s_per_excursion: p.ruleset.components.environment.track_limits_penalty_s,
+        included_in_score: true,
+      },
+      public_test_reproduces_score: true,
+      test_runs: { budget: 20, unused_runs_earn_nothing: true, carry_over: false },
+    });
+    expect(rules.scoring.summary.join(' ')).toMatch(/3-lap time trial from a standing start/);
+    expect(begun.message).toMatch(
+      /Your score is the total of 3-lap standing-start time trials on 8 tracks/,
+    );
+    expect(begun.message).toMatch(/verification is self_declared/);
+    expect(begun).not.toHaveProperty('benchmark_run');
+    // Nothing an agent sees before submitting names a held-out track or its seed.
+    const run = await ok(p, 'run_test', {
+      session_id: begun.session_id,
+      design: referenceDesign,
+      track_id: 'alpha-ring',
+    });
+    const tel = await ok(p, 'get_telemetry', {
+      session_id: begun.session_id,
+      test_run_id: run.test_run_id,
+    });
+    const seen = JSON.stringify([begun, rules, run, tel]);
+    for (const lt of p.tracks.heldOutTracks()) expect(seen).not.toContain(lt.track.id);
+    for (const seed of PADDOCK_STANDARD_V1.held_out_seeds) expect(seen).not.toContain(String(seed));
+  });
+
+  it('a 3-lap public run_test is exactly the time the entry scores on that track', async () => {
+    const sid = await begin();
+    const runs = new Map<string, number>();
+    for (const track of ['alpha-ring', 'bravo-oval', 'charlie-loop']) {
+      const r = await ok(p, 'run_test', {
+        session_id: sid,
+        design: referenceDesign,
+        track_id: track,
+      });
+      expect(r.result.lap_times_s).toHaveLength(3);
+      expect(r.result.total_time_s).toBe(r.telemetry.total_time_s);
+      expect(r.result.lap_penalties_s).toHaveLength(3);
+      runs.set(track, r.result.total_time_s);
+      const v = await ok(p, 'validate_design', { session_id: sid, design: referenceDesign });
+      expect(r.design).toEqual({
+        cost_total: v.cost.total,
+        cost_cap: v.cost.cap,
+        points_remaining: v.cost.remaining,
+        mass_kg: v.mass_kg ?? null,
+      });
+    }
+    const { entry } = await ok(p, 'submit_entry', {
+      session_id: sid,
+      design: referenceDesign,
+      name: 'Same',
+      notes: 'n',
+    });
+    const row = (await p.settledStandings()).rows.find((x) => x.entry.id === entry.id);
+    for (const [track, total] of runs) {
+      expect(row?.tracks.find((t) => t.track_id === track)?.scored_time_s).toBe(total);
+    }
+  });
+
+  it('get_telemetry returns a compact view by default and selects sections on request', async () => {
+    const sid = await begin('free_play');
+    const run = await ok(p, 'run_test', {
+      session_id: sid,
+      design: referenceDesign,
+      track_id: 'bravo-oval',
+    });
+    const compact = await ok(p, 'get_telemetry', { session_id: sid, test_run_id: run.test_run_id });
+    const full = await ok(p, 'get_telemetry', {
+      session_id: sid,
+      test_run_id: run.test_run_id,
+      trace_step_m: 0,
+    });
+    const size = (x: unknown) => JSON.stringify(x).length;
+    expect(compact.sections).toEqual(['laps', 'corners', 'incidents', 'trace']);
+    expect(compact.trace_step_m).toBeGreaterThanOrEqual(20);
+    expect(full.trace_step_m).toBeLessThan(compact.trace_step_m as number);
+    expect(size(compact)).toBeLessThan(size(full) / 2);
+    expect(size(compact)).toBeLessThan(12_000);
+    expect(compact.telemetry.trace?.speed_kph.length).toBeLessThan(
+      full.telemetry.trace?.speed_kph.length ?? 0,
+    );
+    // Deterministic: the same request gives the same bytes.
+    expect(await ok(p, 'get_telemetry', { session_id: sid, test_run_id: run.test_run_id })).toEqual(
+      compact,
+    );
+    const lapsOnly = await ok(p, 'get_telemetry', {
+      session_id: sid,
+      test_run_id: run.test_run_id,
+      sections: ['laps'],
+    });
+    expect(lapsOnly.telemetry.laps).toBeDefined();
+    expect(lapsOnly.telemetry).not.toHaveProperty('trace');
+    expect(lapsOnly.telemetry).not.toHaveProperty('corners');
+    expect(lapsOnly.telemetry.total_time_s).toBe(run.telemetry.total_time_s);
+    expect(
+      (
+        await refused(p, 'get_telemetry', {
+          session_id: sid,
+          test_run_id: run.test_run_id,
+          sections: ['x'],
+        })
+      ).code,
+    ).toBe('invalid_arguments');
   });
 });
 
@@ -559,7 +674,12 @@ describe('benchmark lock and run tokens', () => {
       ).code,
     ).toBe('forbidden');
     const begun = await ok(p, 'begin_session', { run_token, model: 'claimed', harness: 'claimed' });
-    expect(begun).toMatchObject({ mode: 'benchmark', benchmark_run: true, test_budget: 20 });
+    expect(begun).toMatchObject({
+      mode: 'benchmark',
+      verification: 'operator_locked',
+      benchmark_run: true,
+      test_budget: 20,
+    });
     expect((await refused(p, 'begin_session', { run_token })).code).toBe('forbidden');
     expect(p.listRunTokens()).toEqual([
       expect.objectContaining({ id: token.id, session_id: begun.public_session_id }),

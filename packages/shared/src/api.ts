@@ -71,8 +71,14 @@ export interface BeginSessionResult {
   /** The session's public id, as shown in the UI, events, and the entry file. */
   public_session_id: string;
   mode: SessionMode;
-  /** True when the session was started with an operator run token. */
-  benchmark_run: boolean;
+  /**
+   * How this session's identity and conditions are established. self_declared: you
+   * declared your model and harness; operator_locked: the operator issued a run token
+   * and locked the server. Rules and scoring are identical either way.
+   */
+  verification: Verification;
+  /** @deprecated Present, as true, only for operator run tokens. Use verification. */
+  benchmark_run?: true;
   /** 20 in benchmark mode, null for unlimited (free play). */
   test_budget: number | null;
   ruleset: string;
@@ -83,7 +89,29 @@ export interface BeginSessionResult {
   message: string;
 }
 
+/** self_declared: the agent declared its identity. operator_locked: started with an operator run token under the benchmark lock. */
+export type Verification = 'self_declared' | 'operator_locked';
+
 export type GetRulesArgs = SessionArgs;
+
+/** What an entry is scored on, from PADDOCK_STANDARD_V1. Never names held-out tracks. */
+export interface ScoringInfo {
+  objective: string;
+  time_trial: { laps: number; standing_start: true; alone_on_track: true; contact: false };
+  tracks: {
+    public: number;
+    held_out: number;
+    total: number;
+    held_out_visible_before_submission: false;
+  };
+  dnf_seconds_per_lap: number;
+  track_limits: { penalty_s_per_excursion: number; included_in_score: true };
+  /** A 3-lap run_test on a public track gives exactly that track's scored time. */
+  public_test_reproduces_score: boolean;
+  test_runs: { budget: number | null; unused_runs_earn_nothing: true; carry_over: false };
+  /** The same, as sentences. */
+  summary: string[];
+}
 
 export interface CostTable {
   budget_cap: number;
@@ -92,6 +120,8 @@ export interface CostTable {
 }
 
 export interface GetRulesResult {
+  /** What your entry is scored on. */
+  scoring: ScoringInfo;
   ruleset: Ruleset;
   /** sha256 of the canonical ruleset document. Results are only compared under the same hash. */
   ruleset_hash: string;
@@ -169,20 +199,54 @@ export interface BudgetStatus {
 
 export interface RunTestResult {
   test_run_id: string;
+  /** The headline numbers: enough to iterate on without get_telemetry. */
+  result: {
+    status: 'finished' | 'dnf';
+    /** Time on track plus penalties: for a 3-lap public test, exactly that track's scored time. */
+    total_time_s: number;
+    penalty_s: number;
+    lap_times_s: number[];
+    lap_penalties_s: number[];
+    best_lap_s: number | null;
+  };
+  /** The tested design's budget and mass, as validate_design reports them. */
+  design: {
+    cost_total: number;
+    cost_cap: number;
+    points_remaining: number;
+    mass_kg: number | null;
+  };
   telemetry: TelemetrySummary;
   budget: BudgetStatus;
+  /** Present when there is no reference lap, explaining why time_lost_s is absent. */
+  reference_note?: string;
 }
+
+export const TELEMETRY_SECTIONS = ['laps', 'corners', 'incidents', 'trace'] as const;
+export type TelemetrySection = (typeof TELEMETRY_SECTIONS)[number];
 
 export interface GetTelemetryArgs extends SessionArgs {
   test_run_id: string;
+  /** Default all four. The headline numbers are always included. */
+  sections?: TelemetrySection[];
+  /** Trace sample spacing in metres (default 25, 0 for full resolution). */
+  trace_step_m?: number;
 }
+
+/** Telemetry with only the requested sections. */
+export type TelemetryView = Omit<Telemetry, TelemetrySection> &
+  Partial<Pick<Telemetry, TelemetrySection>>;
 
 export interface GetTelemetryResult {
   test_run_id: string;
   track_id: string;
   laps: number;
   design: Design;
-  telemetry: Telemetry;
+  sections: TelemetrySection[];
+  /** Spacing of the returned trace, when it is included. */
+  trace_step_m?: number;
+  telemetry: TelemetryView;
+  reference_note?: string;
 }
 
 export interface SubmitEntryArgs extends SessionArgs {
@@ -368,7 +432,9 @@ export interface EntrySummary {
   design: Design;
   submitted_at: string;
   archived: boolean;
-  /** Submitted in a session started with an operator run token (a locked benchmark run). */
+  /** Always sent by the server; optional in the type until the web UI's fixtures carry it. */
+  verification?: Verification;
+  /** @deprecated Use verification; true when verification is operator_locked. Removed once the web UI switches. */
   benchmark_run: boolean;
   /** A baseline loaded from the configured baselines directory. Only these count as baselines. */
   trusted_baseline: boolean;
@@ -379,6 +445,9 @@ export interface EntryDetail {
   entry: Entry;
   stats: EntryStats;
   archived: boolean;
+  /** Always sent by the server; optional in the type until the web UI's fixtures carry it. */
+  verification?: Verification;
+  /** @deprecated Use verification. */
   benchmark_run: boolean;
   trusted_baseline: boolean;
 }
@@ -550,12 +619,14 @@ export interface SessionSummary {
   status: 'active' | 'submitted' | 'expired';
   /** Why the session was closed, when it is expired. */
   closed_reason?: string;
-  /** Started with an operator run token. */
+  /** Always sent by the server; optional in the type until the web UI's fixtures carry it. */
+  verification?: Verification;
+  /** @deprecated Use verification. */
   benchmark_run: boolean;
   /** Pinned at creation; the session closes if the server no longer matches. */
   sim_version: string;
   ruleset: string;
-  /** Always sent by the server; optional in the type until the web UI's fixtures carry it. */
+  /** Always sent; optional in the type until web/test/awkward.test.tsx builds it. */
   ruleset_hash?: string;
   protocol: string;
   created_at: string;
@@ -610,7 +681,7 @@ export interface HealthResponse {
   ruleset: string;
   /**
    * sha256 of the canonical ruleset document: same id with different contents gives a different hash.
-   * The server always sends it; optional in the type until the web UI's fixtures carry it.
+   * Always sent; optional in the type until web/test/signin.test.tsx builds it.
    */
   ruleset_hash?: string;
   protocol: string;
@@ -624,7 +695,7 @@ export interface HealthResponse {
   integrity_problems: number;
   /**
    * True when /mcp and /api/tools need an agent key (the server is reachable beyond loopback).
-   * The server always sends it; optional in the type until the web UI's fixtures carry it.
+   * Always sent; optional in the type until web/test/signin.test.tsx builds it.
    */
   agent_key_required?: boolean;
 }
@@ -788,7 +859,8 @@ const sessionId = {
 const designArg = {
   type: 'object',
   description:
-    'A car design document. get_rules returns its JSON Schema (design_schema), the cost table, and the limits.',
+    'A car design document. get_rules returns its JSON Schema (design_schema), the cost table, and the limits. ' +
+    'Numeric fields take any number in range, not only whole numbers: percents like 87.5 are fine.',
 };
 
 export const TOOL_DEFINITIONS: readonly ToolDefinition[] = [
@@ -875,10 +947,13 @@ export const TOOL_DEFINITIONS: readonly ToolDefinition[] = [
     title: 'Run test',
     description:
       'Drive a design for N laps (default 3, at most 10) on a track with the standard driver, alone on track ' +
-      '(benchmark sessions see only the public tracks). ' +
-      'Returns a telemetry summary: lap and sector times, top speed, peak forces, tire wear, per-corner speeds and time ' +
-      'lost against the reference car, and incidents. Uses one unit of test budget if it simulates; a rejected request ' +
-      '(invalid design, unknown track, bad laps) is free. The server picks the seed.',
+      '(benchmark sessions see only the public tracks). The score is a 3-lap standing-start time trial per track, so ' +
+      'a 3-lap run on a public track gives exactly the time that track adds to your score (see get_rules scoring). ' +
+      'Returns the total time with penalties, per-lap times and penalties, the design\u2019s cost, remaining budget ' +
+      'points, and mass, and a telemetry summary: sector times, top speed, peak forces, tire wear, per-corner speeds ' +
+      '(and, when a reference entry exists, time lost per corner against it), and incidents. Uses one unit of test ' +
+      'budget if it simulates; a rejected request (invalid design, unknown track, bad laps) is free. The server picks ' +
+      'the seed.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -895,11 +970,29 @@ export const TOOL_DEFINITIONS: readonly ToolDefinition[] = [
     name: 'get_telemetry',
     title: 'Get telemetry',
     description:
-      'Full telemetry for one of this session’s earlier test runs, including the best-lap trace (speed, ' +
-      'throttle, brake, gear, and g-forces sampled along the centerline). Free.',
+      'Telemetry for one of this session\u2019s earlier test runs: laps, corners (with time lost against the ' +
+      'reference when a reference entry exists), incidents, and the best-lap trace (speed, throttle, brake, gear, ' +
+      'and g-forces along the centerline). By default the trace is resampled every 25 m to keep the response ' +
+      'compact; pass trace_step_m: 0 for full resolution, or sections to pick parts. Free.',
     inputSchema: {
       type: 'object',
-      properties: { session_id: sessionId, test_run_id: { type: 'string' } },
+      properties: {
+        session_id: sessionId,
+        test_run_id: { type: 'string' },
+        sections: {
+          type: 'array',
+          items: { type: 'string', enum: ['laps', 'corners', 'incidents', 'trace'] },
+          description:
+            'Which parts to include (default all). Headline numbers are always included.',
+        },
+        trace_step_m: {
+          type: 'number',
+          minimum: 0,
+          maximum: 500,
+          default: 25,
+          description: 'Trace sample spacing in metres; 0 means full resolution.',
+        },
+      },
       required: ['session_id', 'test_run_id'],
       additionalProperties: false,
     },

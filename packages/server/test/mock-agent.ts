@@ -91,6 +91,12 @@ export async function runFullLoop(
   const sid = begin.session_id;
   const rules = await agent.call('get_rules', { session_id: sid });
   if (rules.ruleset.id !== begin.ruleset) throw new Error('ruleset mismatch');
+  const sc = rules.scoring;
+  if (sc.time_trial.laps !== 3 || !sc.time_trial.standing_start || sc.tracks.held_out !== 5) {
+    throw new Error(`unexpected scoring block: ${JSON.stringify(sc)}`);
+  }
+  if (sc.summary.length === 0 || !begin.message.includes('Your score is'))
+    throw new Error('no scoring guidance');
   const { tracks } = await agent.call('list_tracks', { session_id: sid });
   const publicTracks = tracks.filter((t) => !t.held_out);
   if (publicTracks.length === 0) throw new Error('no public tracks');
@@ -107,6 +113,13 @@ export async function runFullLoop(
       laps: 1,
     });
     lastRun = run.test_run_id;
+    // Time lost against a reference is either there, or the response says why not.
+    if ((run.telemetry.reference === undefined) !== (run.reference_note !== undefined)) {
+      throw new Error('reference_note must be present exactly when there is no reference lap');
+    }
+    if (run.result.total_time_s !== run.telemetry.total_time_s || run.design.cost_cap <= 0) {
+      throw new Error('run_test result or design block is wrong');
+    }
   }
   const tel = await agent.call('get_telemetry', { session_id: sid, test_run_id: lastRun });
   if (!tel.telemetry.trace) throw new Error('no trace');

@@ -365,7 +365,7 @@ describe('REST', () => {
     expect(one.body).toMatchObject({
       entry: { id: 'baseline-reference' },
       trusted_baseline: true,
-      benchmark_run: false,
+      verification: 'self_declared',
     });
     expect((await api('GET', '/api/entries/nobody')).status).toBe(404);
 
@@ -516,11 +516,15 @@ describe('operator benchmark lock', () => {
       note: 'run 1',
     });
     expect(created.body.token).toMatchObject({ model: 'pinned', note: 'run 1', used_at: null });
-    const begun = await tool<{ session_id: string; benchmark_run: boolean }>('begin_session', {
-      run_token: created.body.run_token,
-    });
+    const begun = await tool<{ session_id: string; benchmark_run: boolean; verification: string }>(
+      'begin_session',
+      {
+        run_token: created.body.run_token,
+      },
+    );
     expect(begun.status).toBe(200);
     expect(begun.body.benchmark_run).toBe(true);
+    expect(begun.body.verification).toBe('operator_locked');
     expect((await tool('begin_session', { run_token: created.body.run_token })).status).toBe(403);
     const state = await api<BenchmarkLockState>('GET', '/api/operator/benchmark');
     expect(state.body.run_tokens[0]?.used_at).not.toBeNull();

@@ -272,11 +272,41 @@ describe('self-hosting', () => {
     expect(blocked.headers['retry-after']).toBeDefined();
     expect(JSON.parse(blocked.body)).toMatchObject({ error: { code: 'rate_limited' } });
     const { code } = p.createSignInCode();
-    expect((await raw(s, 'GET', `/?k=${code}`, from('10.0.0.2'))).status).toBe(429);
+    const lockedLink = await raw(s, 'GET', `/?k=${code}`, from('10.0.0.2'));
+    expect(lockedLink.status).toBe(303);
+    expect(lockedLink.headers['set-cookie']).toBeUndefined();
     // Another address is unaffected.
     expect((await raw(s, 'GET', '/api/entries', { ...from('10.0.0.3'), ...good })).status).toBe(
       200,
     );
+  });
+
+  it('during a lockout the UI still loads and a sign-in link redirects without a cookie, unused', async () => {
+    const { p, s } = await serve({
+      trustProxy: true,
+      authLimits: { maxFailures: 2, windowMs: 60_000, blockMs: 1500 },
+    });
+    const from = { 'x-forwarded-for': '10.0.0.9' };
+    for (let i = 0; i < 2; i++) {
+      expect(
+        (await raw(s, 'GET', '/api/entries', { ...from, authorization: 'Bearer nope' })).status,
+      ).toBe(401);
+    }
+    const good = { authorization: `Bearer ${p.operatorToken}` };
+    expect((await raw(s, 'GET', '/api/entries', { ...from, ...good })).status).toBe(429);
+    // The UI document is not part of the lockout, even with a cookie.
+    const page = await raw(s, 'GET', '/', { ...from, cookie: 'paddock_operator=whatever' });
+    expect(page.status).toBe(200);
+    const { code } = p.createSignInCode();
+    const locked = await raw(s, 'GET', `/garage?k=${code}&tab=1`, from);
+    expect(locked.status).toBe(303);
+    expect(locked.headers.location).toBe('/garage?tab=1');
+    expect(locked.headers['set-cookie']).toBeUndefined();
+    expect(locked.headers['retry-after']).toBeDefined();
+    await new Promise((r) => setTimeout(r, 1600));
+    // The code was not used up: after the block it signs in.
+    const after = await raw(s, 'GET', `/?k=${code}`, from);
+    expect(String(after.headers['set-cookie'])).toMatch(/^paddock_operator=/);
   });
 
   it('AuthLimiter blocks after too many failures in the window and forgets after the block', () => {
