@@ -5,7 +5,6 @@ import { PlaybackClock } from '../src/race/clock';
 import { ParticleBuffer, ParticleKind, particlesAt } from '../src/race/effects';
 import {
   buildReplayIndex,
-  frameAt,
   frameChannel,
   poseAt,
   wheelPositions,
