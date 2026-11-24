@@ -732,8 +732,10 @@ export async function startServer(options: StartServerOptions): Promise<RunningS
       }
       if (err instanceof HttpError) {
         if (err.status === 413) {
-          // Answer first, then drop the connection rather than read the rest.
-          res.setHeader('connection', 'close');
+          // Answer first and keep discarding the body; close a second after the
+          // answer is out. Closing at once (Connection: close) would reset the
+          // socket while the client is still sending, and a reset can discard
+          // the 413 before the client reads it.
           res.on('finish', () => setTimeout(() => req.socket.destroy(), 1000).unref());
         }
         sendError(res, err.error, err.status);
