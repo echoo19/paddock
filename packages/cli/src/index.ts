@@ -1,53 +1,59 @@
 /**
  * @paddock/cli: the `paddock` command.
  *
- *   paddock [start]                      server + web UI + MCP on one port
- *   paddock mcp                          MCP over stdio (proxies to a running server)
- *   paddock entry list|export|import|remove|archive
- *   paddock race <entry ids...> --track <id> [--laps N] [--seed S] [--no-contact]
- *   paddock gauntlet <entry id>
- *   paddock standings
- *   paddock verify <race id> | --all
- *   paddock bench                        Phase 7
+ * One process owns a data directory at a time (it holds `<data>/paddock.lock`
+ * and runs the server). Every other invocation is a client of that owner:
  *
- * Commands that read or change the garage talk to a running server on the
- * port when it serves the same data directory (so the UI sees the change), and
- * otherwise open the data directory in this process.
+ *   paddock [start]   becomes the owner, or prints the running owner's URL
+ *   paddock mcp       proxies to the owner, or becomes the owner itself and
+ *                     serves the UI too (logging its URL to stderr)
+ *   garage commands   go to the owner over HTTP with the operator token; with
+ *                     no owner they take the lock for the length of the command
  */
 import { readFileSync, writeFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   DEFAULT_PORT,
+  DataDirLocked,
+  OwnerUnavailable,
   Paddock,
+  WorkerSimPool,
+  defaultPoolSize,
+  findOwner,
   httpToolCaller,
   inProcessToolCaller,
+  loadEngine,
   resolvePaths,
-  resolveSim,
+  resolveSimSpec,
   runStdioMcp,
-  startServer,
+  startOwner,
+  type OwnerRef,
   type PathsConfig,
   type SimBackend,
 } from '@paddock/server';
 import {
   schemaNames,
+  type BenchmarkLockState,
+  type CreateRunTokenArgs,
+  type CreateRunTokenResult,
   type Entry,
   type EntrySummary,
   type GauntletJob,
-  type HealthResponse,
   type ImportEntryResult,
   type RaceDetail,
+  type RaceIdPage,
   type Standings,
   type VerifyResult,
 } from '@paddock/shared';
 
-export const CLI_VERSION = '0.1.0';
+export const CLI_VERSION = '0.2.0';
 
 export const USAGE = `Usage: paddock <command> [options]
 
 Commands:
   start                       Start the server, web UI, and MCP endpoint (default)
-  mcp                         Serve MCP over stdio (proxies to a running server)
+                              (--benchmark turns the benchmark lock on; --allow-origin <url> for a dev UI)
+  mcp                         Serve MCP over stdio (proxies to the running server, or starts one)
   entry list                  List garage entries (--archived to include archived)
   entry export <id> [file]    Write an entry file (to stdout without a file)
   entry import <file>         Add an entry file to the garage
@@ -57,13 +63,15 @@ Commands:
   gauntlet <id>               Race an entry against the garage on every public track
   standings                   Print the leaderboard
   verify <race id> | --all    Re-simulate stored races and compare result hashes
+  benchmark [lock|unlock]     Show or change the benchmark lock
+  token                       Create a benchmark run token (--model M, --harness H, --note N)
   bench                       Run the Paddock Standard v1 protocol (not yet available)
   schemas                     List the JSON schemas Paddock validates against
   version                     Print the CLI version
   help                        Show this message
 
 Options:
-  --port <n>            Server port (default ${DEFAULT_PORT})
+  --port <n>            Server port when this command starts the server (default ${DEFAULT_PORT})
   --data-dir <dir>      Data directory (default ./data, or PADDOCK_DATA_DIR)
   --tracks-dir <dir>    Public tracks directory (default tracks/ in the repo)
   --baselines-dir <dir> Baseline entries directory (default packages/baselines/entries)
@@ -93,10 +101,24 @@ const VALUE_FLAGS = new Set([
   'track',
   'laps',
   'seed',
+  'allow-origin',
+  'model',
+  'harness',
+  'harness-version',
+  'note',
 ]);
-const BOOL_FLAGS = new Set(['json', 'archived', 'unarchive', 'no-contact', 'all', 'help']);
+const BOOL_FLAGS = new Set([
+  'json',
+  'archived',
+  'unarchive',
+  'no-contact',
+  'all',
+  'help',
+  'benchmark',
+]);
 
 class UsageError extends Error {}
+class CliFailure extends Error {}
 
 function parseArgs(argv: readonly string[]): Parsed {
   const positionals: string[] = [];
@@ -161,45 +183,52 @@ function simChoice(parsed: Parsed): SimBackend | undefined {
   return v;
 }
 
-function openLocal(parsed: Parsed, io: CliIo): Paddock {
+function allowOrigins(parsed: Parsed): string[] {
+  const v = flag(parsed, 'allow-origin');
+  return v
+    ? v
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean)
+    : [];
+}
+
+function logTo(io: CliIo): (m: string) => void {
+  return (m) => io.stderr(`[paddock] ${m}\n`);
+}
+
+/** The owner of the data directory, as a CliFailure if it exists but cannot be reached. */
+async function owner(parsed: Parsed): Promise<OwnerRef | undefined> {
+  try {
+    return await findOwner(paths(parsed).dataDir);
+  } catch (err) {
+    if (err instanceof OwnerUnavailable) throw new CliFailure(err.message);
+    throw err;
+  }
+}
+
+/** Opens the data directory in this process, holding its lock for the length of the command. */
+async function openLocal(parsed: Parsed, io: CliIo): Promise<Paddock> {
   const cfg = paths(parsed);
-  const { sim, backend, warning } = resolveSim(simChoice(parsed));
+  const { spec, backend, warning } = resolveSimSpec(simChoice(parsed));
   if (warning) io.stderr(`paddock: ${warning}\n`);
   return Paddock.open({
     dataDir: cfg.dataDir,
     tracksDir: cfg.tracksDir,
     rulesetPath: cfg.rulesetPath,
     baselinesDir: cfg.baselinesDir,
-    sim,
+    sim: await loadEngine(spec),
+    pool: new WorkerSimPool(spec, defaultPoolSize()),
     simBackend: backend,
-    log: (m) => io.stderr(`[paddock] ${m}\n`),
+    log: logTo(io),
   });
 }
 
-/** The Paddock server running on the port, if any (and if it serves the requested data directory). */
-async function findServer(parsed: Parsed): Promise<string | undefined> {
-  const base = `http://127.0.0.1:${port(parsed)}`;
-  try {
-    const res = await fetch(`${base}/api/health`, { signal: AbortSignal.timeout(1500) });
-    if (!res.ok) return undefined;
-    const health = (await res.json()) as Partial<HealthResponse>;
-    if (health.app !== 'paddock') return undefined;
-    // With an explicit data directory, only a server on that directory will do.
-    // Without one, any Paddock on the port is the one the user means.
-    const explicit = flag(parsed, 'data-dir') ?? (process.env.PADDOCK_DATA_DIR || undefined);
-    if (explicit && resolve(health.data_dir ?? '') !== paths(parsed).dataDir) return undefined;
-    return base;
-  } catch {
-    return undefined;
-  }
-}
-
 // ---------------------------------------------------------------------------
-// Garage backends: a running server over HTTP, or the data directory in process
+// Garage backends: the owner over HTTP, or the directory in this process
 // ---------------------------------------------------------------------------
 
 interface Garage {
-  where: string;
   listEntries(includeArchived: boolean): Promise<EntrySummary[]>;
   exportEntry(id: string): Promise<Entry>;
   importEntry(entry: unknown): Promise<ImportEntryResult>;
@@ -207,27 +236,27 @@ interface Garage {
   archiveEntry(id: string, archived: boolean): Promise<void>;
   race(args: Record<string, unknown>): Promise<RaceDetail>;
   gauntlet(id: string, progress: (done: number, total: number) => void): Promise<GauntletJob>;
+  /** Waits until no time trials are pending. */
   standings(): Promise<Standings>;
   verify(id: string): Promise<VerifyResult>;
   raceIds(): Promise<string[]>;
-  close(): void;
+  benchmark(locked?: boolean): Promise<BenchmarkLockState>;
+  createToken(args: CreateRunTokenArgs): Promise<CreateRunTokenResult>;
+  close(): Promise<void>;
 }
 
-class CliFailure extends Error {}
-
 function localGarage(p: Paddock): Garage {
-  const wrap = async <T>(fn: () => T): Promise<T> => {
+  const wrap = async <T>(fn: () => T | Promise<T>): Promise<T> => {
     try {
-      return await Promise.resolve(fn());
+      return await fn();
     } catch (err) {
       throw new CliFailure(err instanceof Error ? err.message : String(err));
     }
   };
   return {
-    where: `data directory ${p.dataDir}`,
     listEntries: (all) =>
-      wrap(() => {
-        p.standings(); // computes any missing time trials so the list shows scores
+      wrap(async () => {
+        await p.settledStandings(); // fills in any missing time-trial scores
         return p.listEntries({ includeArchived: all });
       }),
     exportEntry: (id) => wrap(() => p.getEntryFile(id)),
@@ -246,18 +275,29 @@ function localGarage(p: Paddock): Garage {
         off();
       }
     },
-    standings: () => wrap(() => p.standings()),
+    standings: () => wrap(() => p.settledStandings()),
     verify: (id) => wrap(() => p.verifyRace(id)),
     raceIds: () => wrap(() => p.allRaceIds()),
+    benchmark: (locked) =>
+      wrap(() => {
+        if (locked !== undefined) p.setBenchmarkLock(locked);
+        return { locked: p.benchmarkLocked(), run_tokens: p.listRunTokens() };
+      }),
+    createToken: (args) => wrap(() => p.createRunToken(args)),
     close: () => p.close(),
   };
 }
 
-function remoteGarage(base: string): Garage {
-  const call = async <T>(method: string, path: string, body?: unknown): Promise<T> => {
-    const res = await fetch(`${base}${path}`, {
+type Call = <T>(method: string, path: string, body?: unknown) => Promise<T>;
+
+function remoteCall(ref: OwnerRef): Call {
+  return async <T>(method: string, path: string, body?: unknown): Promise<T> => {
+    const res = await fetch(`${ref.url}${path}`, {
       method,
-      headers: body === undefined ? {} : { 'content-type': 'application/json' },
+      headers: {
+        authorization: `Bearer ${ref.token}`,
+        ...(body === undefined ? {} : { 'content-type': 'application/json' }),
+      },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
     const parsed: unknown = await res.json().catch(() => undefined);
@@ -267,10 +307,30 @@ function remoteGarage(base: string): Garage {
     }
     return parsed as T;
   };
+}
+
+/** Every race id in storage order, one page at a time until the listing is exhausted. */
+export async function listAllRaceIds(call: Call, pageSize = 1000): Promise<string[]> {
+  const ids: string[] = [];
+  let after: string | null = null;
+  for (;;) {
+    const query = `?limit=${pageSize}${after === null ? '' : `&after=${encodeURIComponent(after)}`}`;
+    const page: RaceIdPage = await call<RaceIdPage>('GET', `/api/race-ids${query}`);
+    ids.push(...page.ids);
+    if (page.next === null) return ids;
+    after = page.next;
+  }
+}
+
+function remoteGarage(ref: OwnerRef): Garage {
+  const call = remoteCall(ref);
   const id = encodeURIComponent;
+  const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
   return {
-    where: `the server at ${base}`,
-    listEntries: (all) => call('GET', `/api/entries${all ? '?archived=1' : ''}`),
+    listEntries: async (all) => {
+      await remoteGarage(ref).standings();
+      return call('GET', `/api/entries${all ? '?archived=1' : ''}`);
+    },
     exportEntry: (e) => call('GET', `/api/entries/${id(e)}/export`),
     importEntry: (entry) => call('POST', '/api/entries/import', entry),
     removeEntry: async (e) => void (await call('DELETE', `/api/entries/${id(e)}`)),
@@ -287,23 +347,40 @@ function remoteGarage(base: string): Garage {
           progress(job.done, job.total);
         }
         if (job.status === 'done' || job.status === 'failed') return job;
-        await new Promise((r) => setTimeout(r, 200));
+        await sleep(200);
       }
     },
-    standings: () => call('GET', '/api/standings'),
+    standings: async () => {
+      for (;;) {
+        const s = await call<Standings>('GET', '/api/standings');
+        if (s.pending === 0) return s;
+        await sleep(250);
+      }
+    },
     verify: (r) => call('POST', `/api/races/${id(r)}/verify`),
-    raceIds: async () =>
-      (await call<{ id: string; created_at: string }[]>('GET', '/api/races?limit=100000'))
-        .map((r) => r.id)
-        .reverse(),
-    close: () => {},
+    raceIds: () => listAllRaceIds(call),
+    benchmark: (locked) =>
+      locked === undefined
+        ? call('GET', '/api/operator/benchmark')
+        : call('POST', '/api/operator/benchmark', { locked }),
+    createToken: (args) => call('POST', '/api/operator/run-tokens', args),
+    close: () => Promise.resolve(),
   };
 }
 
+/** The owner over HTTP if there is one; otherwise this process takes the lock. */
 async function openGarage(parsed: Parsed, io: CliIo): Promise<Garage> {
-  const base = await findServer(parsed);
-  if (base) return remoteGarage(base);
-  return localGarage(openLocal(parsed, io));
+  const ref = await owner(parsed);
+  if (ref) return remoteGarage(ref);
+  try {
+    return localGarage(await openLocal(parsed, io));
+  } catch (err) {
+    if (!(err instanceof DataDirLocked)) throw err;
+    // Someone else took the directory a moment ago: use them.
+    const late = await owner(parsed);
+    if (!late) throw new CliFailure(err.message);
+    return remoteGarage(late);
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -337,35 +414,68 @@ function json(value: unknown): string {
 // Commands
 // ---------------------------------------------------------------------------
 
+function connectHelp(url: string, dataDir: string, portNumber: number): string {
+  const bin = fileURLToPath(new URL('./bin.js', import.meta.url));
+  const portArg = portNumber === DEFAULT_PORT ? '' : ` --port ${portNumber}`;
+  return (
+    `Connect an agent:\n` +
+    `  Claude Code:  claude mcp add --transport http paddock ${url}/mcp\n` +
+    `  Codex:        codex mcp add paddock -- node ${bin} mcp${portArg} --data-dir ${dataDir}\n`
+  );
+}
+
 async function cmdStart(parsed: Parsed, io: CliIo): Promise<number> {
   const cfg = paths(parsed);
-  const p = openLocal(parsed, io);
-  let server;
+  const running = await owner(parsed);
+  if (running) {
+    io.stdout(
+      `Paddock is already running at ${running.url} (pid ${running.pid}) for ${cfg.dataDir}.\n\n` +
+        connectHelp(running.url, cfg.dataDir, running.port),
+    );
+    return 0;
+  }
+  const { spec, backend, warning } = resolveSimSpec(simChoice(parsed));
+  if (warning) io.stderr(`paddock: ${warning}\n`);
+  let own;
   try {
-    server = await startServer({ paddock: p, port: port(parsed), webDistDir: cfg.webDistDir });
+    own = await startOwner({
+      paths: cfg,
+      sim: spec,
+      simBackend: backend,
+      port: port(parsed),
+      allowOrigins: allowOrigins(parsed),
+      benchmarkLock: parsed.flags.has('benchmark'),
+      log: logTo(io),
+    });
   } catch (err) {
-    p.close();
-    const code = (err as { code?: string }).code;
-    if (code === 'EADDRINUSE') {
+    if (err instanceof DataDirLocked) {
+      const late = await owner(parsed);
+      if (late) {
+        io.stdout(
+          `Paddock is already running at ${late.url} (pid ${late.pid}) for ${cfg.dataDir}.\n`,
+        );
+        return 0;
+      }
+      throw new CliFailure(err.message);
+    }
+    if ((err as NodeJS.ErrnoException).code === 'EADDRINUSE') {
       io.stderr(
-        `paddock: port ${port(parsed)} is in use. Is Paddock already running? Pick another with --port.\n`,
+        `paddock: port ${port(parsed)} is in use by another program. Pick another with --port.\n`,
       );
       return 1;
     }
     throw err;
   }
-  const bin = fileURLToPath(new URL('./bin.js', import.meta.url));
-  const portArg = server.port === DEFAULT_PORT ? '' : ` --port ${server.port}`;
+  const p = own.paddock;
   io.stdout(
-    `Paddock is running at ${server.url}\n` +
+    `Paddock is running at ${own.url}\n` +
       `  data: ${p.dataDir}\n` +
-      `  simulator: ${p.simBackend} ${p.simVersion}\n\n` +
-      `Connect an agent:\n` +
-      `  Claude Code:  claude mcp add --transport http paddock ${server.url}/mcp\n` +
-      `  Codex:        codex mcp add paddock -- node ${bin} mcp${portArg} --data-dir ${p.dataDir}\n\n` +
-      `Press Ctrl+C to stop.\n`,
+      `  simulator: ${p.simBackend} ${p.simVersion}\n` +
+      `  benchmark lock: ${p.benchmarkLocked() ? 'on (agents need a run token: paddock token)' : 'off'}\n\n` +
+      connectHelp(own.url, p.dataDir, own.server.port) +
+      `\nPress Ctrl+C to stop.\n`,
   );
-  io.onListening?.(server.url);
+  io.onListening?.(own.url);
   const stop =
     io.waitForStop ??
     (() =>
@@ -374,25 +484,45 @@ async function cmdStart(parsed: Parsed, io: CliIo): Promise<number> {
         process.once('SIGTERM', () => resolveStop());
       }));
   await stop();
-  await server.close();
-  p.close();
+  await own.close();
   return 0;
 }
 
 async function cmdMcp(parsed: Parsed, io: CliIo): Promise<number> {
-  const base = await findServer(parsed);
-  if (base) {
-    io.stderr(`paddock mcp: proxying to the running server at ${base}\n`);
-    await runStdioMcp(httpToolCaller(base));
+  const cfg = paths(parsed);
+  const proxy = async (ref: OwnerRef): Promise<number> => {
+    io.stderr(`paddock mcp: proxying to the Paddock server at ${ref.url} (pid ${ref.pid})\n`);
+    await runStdioMcp(httpToolCaller(ref.url));
     return 0;
-  }
-  const p = openLocal(parsed, io);
-  io.stderr(`paddock mcp: no server on port ${port(parsed)}; running in-process on ${p.dataDir}\n`);
+  };
+  const running = await owner(parsed);
+  if (running) return proxy(running);
+  const { spec, backend, warning } = resolveSimSpec(simChoice(parsed));
+  if (warning) io.stderr(`paddock: ${warning}\n`);
+  let own;
   try {
-    await runStdioMcp(inProcessToolCaller(p));
+    own = await startOwner({
+      paths: cfg,
+      sim: spec,
+      simBackend: backend,
+      port: port(parsed),
+      portFallback: true,
+      allowOrigins: allowOrigins(parsed),
+      log: logTo(io),
+    });
+  } catch (err) {
+    if (!(err instanceof DataDirLocked)) throw err;
+    const late = await owner(parsed);
+    if (!late) throw new CliFailure(err.message);
+    return proxy(late);
+  }
+  io.stderr(
+    `paddock mcp: no server was running for ${cfg.dataDir}; serving it here. Web UI: ${own.url}\n`,
+  );
+  try {
+    await runStdioMcp(inProcessToolCaller(own.paddock));
   } finally {
-    await p.idle();
-    p.close();
+    await own.close();
   }
   return 0;
 }
@@ -406,7 +536,7 @@ async function withGarage(
   try {
     return await fn(g);
   } finally {
-    g.close();
+    await g.close();
   }
 }
 
@@ -431,9 +561,9 @@ async function cmdEntry(parsed: Parsed, io: CliIo): Promise<number> {
               ...entries.map((e) => [
                 e.id,
                 e.name,
-                e.baseline ? `baseline:${e.baseline}` : e.kind,
+                e.trusted_baseline ? `baseline:${e.baseline ?? ''}` : e.kind,
                 `${e.agent.model} / ${e.agent.harness}`,
-                e.mode,
+                e.benchmark_run ? `${e.mode} (run token)` : e.mode,
                 num(e.stats.time_trial_score_s),
                 num(e.stats.race_rating, 1),
                 e.archived ? 'archived' : '',
@@ -566,6 +696,9 @@ async function cmdStandings(parsed: Parsed, io: CliIo): Promise<number> {
     io.stdout(
       `${s.protocol.id} (${s.protocol.ruleset}, simulator ${s.protocol.sim_version}), ` +
         `${s.protocol.tracks.length} tracks\n` +
+        (s.protocol.status === 'incomplete'
+          ? `No protocol scores: ${s.protocol.error ?? ''}\n`
+          : '') +
         `${table([
           [
             '#',
@@ -581,8 +714,8 @@ async function cmdStandings(parsed: Parsed, io: CliIo): Promise<number> {
             String(r.rank),
             r.entry.id,
             r.entry.name,
-            r.entry.baseline
-              ? `baseline:${r.entry.baseline}`
+            r.entry.trusted_baseline
+              ? `baseline:${r.entry.baseline ?? ''}`
               : `${r.entry.agent.model} / ${r.entry.agent.harness}`,
             num(r.time_trial_score_s),
             r.gap_closed_pct === null ? '-' : `${r.gap_closed_pct.toFixed(1)}%`,
@@ -618,6 +751,48 @@ async function cmdVerify(parsed: Parsed, io: CliIo): Promise<number> {
       );
     }
     return bad.length === 0 ? 0 : 1;
+  });
+}
+
+async function cmdBenchmark(parsed: Parsed, io: CliIo): Promise<number> {
+  const sub = parsed.positionals[1];
+  if (sub !== undefined && sub !== 'lock' && sub !== 'unlock') {
+    throw new UsageError('benchmark takes lock, unlock, or nothing');
+  }
+  return withGarage(parsed, io, async (g) => {
+    const state = await g.benchmark(sub === undefined ? undefined : sub === 'lock');
+    if (parsed.flags.has('json')) io.stdout(json(state));
+    else {
+      const unused = state.run_tokens.filter((t) => t.used_at === null).length;
+      io.stdout(
+        `Benchmark lock is ${state.locked ? 'on' : 'off'}. ${state.run_tokens.length} run tokens, ${unused} unused.\n`,
+      );
+    }
+    return 0;
+  });
+}
+
+async function cmdToken(parsed: Parsed, io: CliIo): Promise<number> {
+  const args: CreateRunTokenArgs = {};
+  const model = flag(parsed, 'model');
+  const harness = flag(parsed, 'harness');
+  const hv = flag(parsed, 'harness-version');
+  const note = flag(parsed, 'note');
+  if (model) args.model = model;
+  if (harness) args.harness = harness;
+  if (hv) args.harness_version = hv;
+  if (note) args.note = note;
+  return withGarage(parsed, io, async (g) => {
+    const res = await g.createToken(args);
+    if (parsed.flags.has('json')) io.stdout(json(res));
+    else {
+      io.stdout(
+        `${res.run_token}\n` +
+          `Give this run token to one agent: begin_session { run_token } starts its benchmark session. ` +
+          `It works once and is not shown again.\n`,
+      );
+    }
+    return 0;
   });
 }
 
@@ -670,9 +845,16 @@ export async function runCli(argv: readonly string[], io: CliIo): Promise<number
       case 'verify':
         extra(2);
         return await cmdVerify(parsed, io);
+      case 'benchmark':
+        extra(2);
+        return await cmdBenchmark(parsed, io);
+      case 'token':
+        extra(1);
+        return await cmdToken(parsed, io);
       case 'bench':
-        // Phase 7 wires the protocol runner here, on top of Paddock.timeTrialScore,
-        // the gauntlet, and PADDOCK_STANDARD_V1.
+        // Phase 7 wires the protocol runner here: run tokens and the benchmark
+        // lock (operator endpoints), Paddock time-trial scoring, the gauntlet,
+        // and PADDOCK_STANDARD_V1.
         io.stderr(
           'paddock bench: the Paddock Standard v1 runner is not built yet. ' +
             'Use `paddock standings` for time-trial scores, ratings, and gap closed.\n',
