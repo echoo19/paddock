@@ -279,7 +279,7 @@ claude -p --setting-sources "" --disable-slash-commands \
 
 - `--bare` and `--safe-mode` do not work with a subscription login plus `--mcp-config`. `--bare` reads only `ANTHROPIC_API_KEY`, never the subscription sign-in. `--safe-mode` drops `--mcp-config` servers (its init event lists no MCP servers).
 
-When agent keys are on (see above), add the key the way each CLI accepts it: `"headers":{"Authorization":"Bearer <key>"}` in the Claude Code MCP config, and `-c 'mcp_servers.paddock.bearer_token_env_var="PADDOCK_AGENT_KEY"'` for Codex. Those two key forms come from each CLI's help (`--header` and `--bearer-token-env-var`) and were not run in the trials.
+When agent keys are on (see above), give each CLI the key in the form its help documents. For Claude Code, add `"headers":{"Authorization":"Bearer <key>"}` to the server entry in the MCP config, or use `claude mcp add ... --header "Authorization: Bearer <key>"`. For Codex, register the server with `codex mcp add paddock --url <url>/mcp --bearer-token-env-var PADDOCK_AGENT_KEY`, with `PADDOCK_AGENT_KEY` exported. These key forms come from `claude mcp add --help` and `codex mcp add --help`; the headless trials above ran on loopback without keys.
 
 ## What the operator boundary does and does not protect
 
