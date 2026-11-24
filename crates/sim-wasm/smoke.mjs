@@ -23,7 +23,7 @@ for (const name of EXPORTS) {
   assert.equal(typeof sim[name], 'function', `missing export ${name}`);
 }
 
-assert.equal(sim.sim_version(), '0.5.0');
+assert.equal(sim.sim_version(), '0.5.1');
 
 function valueOf(envelopeJson) {
   const envelope = JSON.parse(envelopeJson);
@@ -113,7 +113,7 @@ assert.equal(first, second);
 const scripted = valueOf(first);
 // Pinned in crates/sim-wasm/tests/envelope.rs as well: the native build must produce the same
 // hash. A deliberate physics change updates both and bumps SIM_VERSION.
-assert.equal(scripted.replay_hash, 'f210068c03b881ffcbc383ee1ae0d7bb7f85cf2a0d4677e04feeb45414adaf56');
+assert.equal(scripted.replay_hash, 'a3294e37478e987f3d30836cd80b1af3002d1fa59e7cc8b97869e2cb0d4fbbfe');
 assert.equal(scripted.replay.hash, scripted.replay_hash);
 assert.equal(scripted.replay.frame_count, 401);
 assert.equal(scripted.final_state.t_s, 20);
@@ -156,7 +156,7 @@ assert.equal(trial.replay.hash, telemetry.replay_hash);
 assert.ok(trial.replay.events.some((e) => e.type === 'finish'));
 // Pinned in crates/sim-wasm/tests/envelope.rs as well: native and WASM must agree. The hash
 // changes whenever the driver does; update both together.
-assert.equal(telemetry.replay_hash, '8f2d2b2a5e0e610ce2013337e80210e134506e303a7a0208d69a9e4fe9c9cc01');
+assert.equal(telemetry.replay_hash, '271ea3b276ca076d70bc52a91cea60cad67c96ef5cc0ffdc40277b87c77a548f');
 
 // theoretical_lap: the same number the time trial reports.
 const theoretical = valueOf(sim.theoretical_lap(JSON.stringify({ design: reference, ruleset, track })));

@@ -1,4 +1,4 @@
-# Paddock physics model (sim 0.5.0)
+# Paddock physics model (sim 0.5.1)
 
 This file is the specification of what `sim-core` computes. Every formula names the ruleset
 field it reads (`components.*` unless written otherwise) and the code that implements it. If
@@ -519,7 +519,7 @@ distance, and ends, and whether the car's centerline projection is more than 0.5
   previous frame and cleared at each frame.
 - `distance_m` sums the straight-line movement of the CG per step; `max_speed_ms` is the
   largest speed at the end of any step (or the initial speed).
-- `replay_hash`: SHA-256 of `paddock-replay-1\n`, `0.5.0\n`, the request serialized with
+- `replay_hash`: SHA-256 of `paddock-replay-1\n`, `0.5.1\n`, the request serialized with
   fields `design, ruleset, track, seed, duration_s, initial_speed_ms, inputs` (serde output,
   `record_replay` removed), `\n`, every frame integer as little-endian i32, then the events
   array as serde JSON.
