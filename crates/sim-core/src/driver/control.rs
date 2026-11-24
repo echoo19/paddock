@@ -7,7 +7,7 @@
 //! of transcendental functions, and arithmetic.
 
 use super::line::Line;
-use super::model::CarModel;
+use super::model::{CarModel, axle_long_room};
 use super::{DriverInput, Plan};
 use crate::math::{atan2, clamp, cos, hypot, sin, wrap_angle};
 use crate::replay::GateSide;
@@ -141,20 +141,15 @@ fn capacities(input: &DriverInput<'_>, model: &CarModel) -> [f64; 4] {
     [front, front, rear, rear].map(|z| model.capacity(z, 1.0))
 }
 
-/// Longitudinal room per wheel (N) given the lateral force each axle must carry, shared in
-/// proportion to capacity: `sqrt(C^2 - Y^2)` times `use_frac`.
+/// Longitudinal room per wheel (N), the same on both wheels of an axle, given the lateral
+/// force each axle must carry: the exact equal-force axle solve the plan uses
+/// ([`super::model::axle_long_room`]), times `use_frac`. An axle whose lateral load alone
+/// exceeds its grip gets no room.
 fn long_room(caps: [f64; 4], y_front: f64, y_rear: f64, use_frac: f64) -> [f64; 4] {
     let [fl, fr, rl, rr] = caps;
-    let share = |c: f64, total: f64, y: f64| {
-        let yi = if total > 0.0 { y * c / total } else { 0.0 };
-        use_frac * (c * c - yi * yi).max(0.0).sqrt()
-    };
-    [
-        share(fl, fl + fr, y_front),
-        share(fr, fl + fr, y_front),
-        share(rl, rl + rr, y_rear),
-        share(rr, rl + rr, y_rear),
-    ]
+    let front = use_frac * axle_long_room(fl, fr, y_front).unwrap_or(0.0);
+    let rear = use_frac * axle_long_room(rl, rr, y_rear).unwrap_or(0.0);
+    [front, front, rear, rear]
 }
 
 /// Steering for a path of curvature `kappa` at speed `v`: kinematic angle plus the front slip
@@ -408,14 +403,16 @@ fn race(
     let reach = (v * SPEED_LEAD_S).max(SPEED_LEAD_MIN_M);
     let v_target = sample_at(&plan.speed, ds, s + reach) * scale;
     let accel = (v_target * v_target - v * v) / (2.0 * reach);
-    let a_lat_line = v * v * sample_at(&line.curvature, ds, s);
-    let a_lat_cmd = v * v * kappa_cmd;
+    // The brake keeps room only for the lateral acceleration the plan needs here: at the
+    // planned speed, not at an excess speed it is trying to shed.
+    let v_plan = sample_at(&plan.speed, ds, s).min(v);
+    let a_lat_line = v_plan * v_plan * sample_at(&line.curvature, ds, s);
     let (throttle, brake) = pedals(
         input,
         model,
         caps,
         accel,
-        (a_lat_cmd.abs().max(a_lat_line.abs()), a_lat_line),
+        (a_lat_line, a_lat_line),
         steer * model.max_steer,
         LONG_USE,
         state,

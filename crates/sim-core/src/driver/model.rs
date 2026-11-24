@@ -112,6 +112,23 @@ pub(crate) fn wheel_loads(
     ]
 }
 
+/// The largest longitudinal force magnitude each of two wheels (capacities `c1`, `c2`, equal
+/// longitudinal force on both) can carry while together still giving lateral force `y`:
+/// solves `sqrt(c1^2 - x^2) + sqrt(c2^2 - x^2) = y`. `None` when `y` alone exceeds them.
+pub(crate) fn axle_long_room(c1: f64, c2: f64, y: f64) -> Option<f64> {
+    let (big, small) = if c1 >= c2 { (c1, c2) } else { (c2, c1) };
+    let y = y.abs();
+    if y > big + small {
+        return None;
+    }
+    // With the weaker wheel fully used longitudinally, the stronger still gives this much.
+    if y <= (big * big - small * small).max(0.0).sqrt() {
+        return Some(small.max(0.0));
+    }
+    let root = (y * y + small * small - big * big) / (2.0 * y);
+    Some((small * small - root * root).max(0.0).sqrt())
+}
+
 /// Lateral force two wheels with capacities `c1`, `c2` can still give while each carries a
 /// longitudinal force of magnitude `x`. Negative when `x` exceeds either capacity.
 fn axle_lateral_room(c1: f64, c2: f64, x: f64) -> f64 {

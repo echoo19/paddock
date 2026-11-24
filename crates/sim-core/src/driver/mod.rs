@@ -121,7 +121,7 @@ pub struct Driver {
 /// Grip the controller plans with, as a fraction of the model's limit: headroom for tracking
 /// corrections, gusts of load transfer, and the yaw dynamics the quasi-steady model leaves
 /// out. [`theoretical_lap_s`] plans with the full limit.
-const PLAN_GRIP: f64 = 0.96;
+const PLAN_GRIP: f64 = 1.0;
 /// Distance the racing line keeps from each track edge beyond half the car's track width, m.
 const EDGE_MARGIN_M: f64 = 0.6;
 
