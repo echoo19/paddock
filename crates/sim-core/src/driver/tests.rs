@@ -1019,3 +1019,115 @@ fn recovers_from_the_reviews_long_reach_upsets_within_the_no_progress_rule() {
         );
     }
 }
+
+#[test]
+fn recovers_a_long_wide_car_through_the_gate_it_missed_on_seed_23() {
+    // Re-review finding 3: a 3.2 m wheelbase, 2.0 m track, 40% front car on generated seed 23,
+    // held at full throttle and full left lock from 20 to 23 s, missed gate 84 (841.3 m),
+    // circled it switching between goals before and after it, and retired with no lap.
+    // Unforced it finishes in 38.7 s.
+    let track = generate_track(23).unwrap();
+    let car = variant(json!({
+        "chassis": { "wheelbase_m": 3.2, "track_width_m": 2.0, "weight_dist_front_pct": 40 }
+    }));
+    let t = run_with_upset(
+        &car,
+        &track,
+        1,
+        (20.0, 23.0),
+        Controls {
+            throttle: 1.0,
+            brake: 0.0,
+            steer: -1.0,
+        },
+    );
+    assert_eq!(t.status, RunStatus::Finished, "{:?}", t.incidents);
+    assert_eq!(t.laps_completed, 1);
+    // The upset really did put the car off the track.
+    assert!(unclean(&t) > 0, "{:?}", t.incidents);
+}
+
+#[test]
+fn a_rejoin_path_keeps_inside_track_limits_when_one_can() {
+    // Re-review finding 3: on an 8 m straight, a 2.0 m track car 12 m before a gate, 3.5 m
+    // right of center, heading 1.5 rad left of the road. The shortest path back through the
+    // gate took its center 5.64 m from the centerline, beyond the 5.0 m track-limits line (a
+    // 5 s penalty), while a path 0.7 m longer stays within 4.77 m.
+    use super::rejoin::{Context, Path, Pose, Recovery};
+    use crate::math::{cos, sin, tan};
+    let track = TrackModel::new(&oval(8.0, 60.0, 300.0)).unwrap();
+    let car = spec_of(&variant(json!({
+        "chassis": { "wheelbase_m": 3.2, "track_width_m": 2.0, "weight_dist_front_pct": 40 }
+    })));
+    let model = CarModel::new(&car);
+    let (index, gate) = track
+        .gates()
+        .iter()
+        .enumerate()
+        .find(|(_, g)| g.s_m > 40.0)
+        .unwrap();
+    let next = super::NextGate {
+        index,
+        s_m: gate.s_m,
+        left: gate.left,
+        right: gate.right,
+        side: crate::replay::GateSide::Behind,
+    };
+    let c = track.point_at(gate.s_m - 12.0);
+    let from = Pose {
+        x: c.x - 3.5 * sin(c.heading),
+        y: c.y + 3.5 * cos(c.heading),
+        heading: c.heading - 1.5,
+    };
+    let limit = 0.5 * track.width_m() + 0.5 * car.track_width_m;
+    assert!((limit - 5.0).abs() < 1e-9);
+    let line = Line::build(&track, &LineGeometry::of(&car));
+    let ctx = Context::new(
+        &track,
+        next,
+        gate.s_m - 12.0,
+        0.5 * car.track_width_m,
+        model.a.max(model.b),
+        model.wb / tan(model.max_steer),
+        (&line.offset, line.ds_c),
+        &[],
+    )
+    .unwrap();
+    // Walks a path (and the straight after it) finely: the farthest its center gets from the
+    // centerline, and whether it passes the gate by the recorder's own rule.
+    let walk = |path: &Path, extension: f64| {
+        let total = path.length() + extension;
+        let (mut farthest, mut crosses) = (0.0_f64, false);
+        let mut prev = from;
+        for k in 0..=(total / 0.05).ceil() as usize {
+            let p = path.pose_at(from, (k as f64 * 0.05).min(total));
+            farthest = farthest.max(track.project(p.x, p.y).distance_m);
+            crosses |=
+                crate::replay::gate_crossing(gate, [prev.x, prev.y], [p.x, p.y], -1.0).is_some();
+            prev = p;
+        }
+        (farthest, crosses)
+    };
+    // The trade-off is real here: the shortest path through the gate breaks track limits.
+    let (shortest, shortest_m) = Recovery::candidates(&ctx, from)
+        .into_iter()
+        .filter_map(|(_, goal, path)| {
+            let (farthest, crosses) = walk(&path, goal.extension);
+            crosses.then_some((path.length() + goal.extension, farthest))
+        })
+        .min_by(|a, b| a.0.total_cmp(&b.0))
+        .unwrap();
+    assert!(
+        shortest_m > limit,
+        "shortest {shortest:.2} m reaches {shortest_m:.2} m"
+    );
+    // The chosen path goes through the gate and keeps the car's center inside the line.
+    let chosen = Recovery::search(&ctx, from, 0.0).unwrap();
+    let (farthest, crosses) = walk(&chosen.path, chosen.extension);
+    let length = chosen.path.length() + chosen.extension;
+    assert!(
+        crosses && farthest <= limit,
+        "chosen {length:.2} m reaches {farthest:.2} m (crosses {crosses}); shortest \
+         {shortest:.2} m reaches {shortest_m:.2} m"
+    );
+}
