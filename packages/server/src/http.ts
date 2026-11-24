@@ -2,14 +2,24 @@
  * One process, one port: REST under /api, the tools at /api/tools/:tool,
  * WebSocket events at /ws, MCP Streamable HTTP at /mcp, and the built web UI
  * at /. Bound to localhost only.
+ *
+ * Access: /api/health, /api/tools, /api/tools/:tool, and /mcp are open to any
+ * local client (agents). Every other /api route and /ws are the operator's and
+ * need the operator token, as the HttpOnly cookie set when the UI document is
+ * served or as `Authorization: Bearer <token>`. Requests that carry an Origin
+ * must come from the server's own origin or an origin allowed with
+ * --allow-origin.
  */
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import {
+  OPERATOR_COOKIE,
   PADDOCK_STANDARD_V1,
   TOOL_DEFINITIONS,
   TOOL_ERROR_STATUS,
   schemas,
   type ApiErrorBody,
+  type BenchmarkLockState,
+  type CreateRunTokenArgs,
   type HealthResponse,
   type RulesResponse,
   type ToolError,
@@ -17,11 +27,14 @@ import {
 } from '@paddock/shared';
 import { createReadStream, existsSync, statSync } from 'node:fs';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
-import type { AddressInfo } from 'node:net';
+import type { AddressInfo, Socket } from 'node:net';
 import { extname, join, normalize, resolve, sep } from 'node:path';
+import type { Duplex } from 'node:stream';
+import { createGunzip } from 'node:zlib';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { DEFAULT_HOST, DEFAULT_PORT } from './config.js';
 import { ToolFailure, toToolError } from './errors.js';
+import { tokensEqual } from './lock.js';
 import { createMcpServer, inProcessToolCaller } from './mcp.js';
 import { PADDOCK_VERSION, type Paddock } from './paddock.js';
 import { getSessionDetail, getTestRunDetail, getTestRunRow, listSessions } from './sessions.js';
@@ -35,8 +48,10 @@ export interface StartServerOptions {
   host?: string;
   /** Directory of the built web UI, or null to serve none. */
   webDistDir?: string | null;
-  /** Compute missing time trials in the background after start and after new entries. Default true. */
+  /** Compute missing time trials in the background after start. Default true. */
   warm?: boolean;
+  /** Extra origins allowed to call the server from a browser, e.g. the Vite dev server. */
+  allowOrigins?: string[];
 }
 
 export interface RunningServer {
@@ -48,7 +63,7 @@ export interface RunningServer {
 }
 
 const MAX_BODY_BYTES = 16 * 1024 * 1024;
-const ALLOWED_HOSTNAMES = new Set(['localhost', '127.0.0.1', '[::1]', '::1']);
+const LOCAL_HOSTNAMES = new Set(['localhost', '127.0.0.1', '[::1]', '::1']);
 
 type Params = Record<string, string>;
 type RouteHandler = (ctx: RequestContext) => Promise<void> | void;
@@ -65,6 +80,7 @@ interface Route {
   method: string;
   pattern: RegExp;
   keys: string[];
+  operator: boolean;
   handler: RouteHandler;
 }
 
@@ -146,26 +162,22 @@ function readBody(req: IncomingMessage): Promise<unknown> {
 /** Sends a stored .json.gz file, compressed if the client accepts gzip. */
 function sendJsonGzFile(req: IncomingMessage, res: ServerResponse, path: string): void {
   const acceptsGzip = /\bgzip\b/.test(String(req.headers['accept-encoding'] ?? ''));
+  const headers: Record<string, string | number> = {
+    'content-type': 'application/json; charset=utf-8',
+    'cache-control': 'no-store',
+    vary: 'accept-encoding',
+  };
   if (acceptsGzip) {
     res.writeHead(200, {
-      'content-type': 'application/json; charset=utf-8',
+      ...headers,
       'content-encoding': 'gzip',
       'content-length': statSync(path).size,
-      'cache-control': 'no-store',
-      vary: 'accept-encoding',
     });
     createReadStream(path).pipe(res);
     return;
   }
-  // Decompress for clients that do not accept gzip.
-  void import('node:zlib').then(({ createGunzip }) => {
-    res.writeHead(200, {
-      'content-type': 'application/json; charset=utf-8',
-      'cache-control': 'no-store',
-      vary: 'accept-encoding',
-    });
-    createReadStream(path).pipe(createGunzip()).pipe(res);
-  });
+  res.writeHead(200, headers);
+  createReadStream(path).pipe(createGunzip()).pipe(res);
 }
 
 const MIME: Record<string, string> = {
@@ -185,7 +197,11 @@ const MIME: Record<string, string> = {
   '.txt': 'text/plain; charset=utf-8',
 };
 
-function serveStatic(webDir: string, url: URL, res: ServerResponse): boolean {
+function operatorCookie(token: string): string {
+  return `${OPERATOR_COOKIE}=${token}; HttpOnly; SameSite=Strict; Path=/`;
+}
+
+function serveStatic(webDir: string, url: URL, res: ServerResponse, token: string): boolean {
   const root = resolve(webDir);
   let pathname: string;
   try {
@@ -204,10 +220,16 @@ function serveStatic(webDir: string, url: URL, res: ServerResponse): boolean {
     else return false;
   }
   if (!existsSync(file)) return false;
-  res.writeHead(200, {
+  const headers: Record<string, string | number> = {
     'content-type': MIME[extname(file)] ?? 'application/octet-stream',
     'content-length': statSync(file).size,
-  });
+  };
+  // The UI document carries the operator cookie; its scripts then call the API same-origin.
+  if (extname(file) === '.html') {
+    headers['set-cookie'] = operatorCookie(token);
+    headers['cache-control'] = 'no-store';
+  }
+  res.writeHead(200, headers);
   createReadStream(file).pipe(res);
   return true;
 }
@@ -216,22 +238,27 @@ function hostAllowed(req: IncomingMessage): boolean {
   const host = req.headers.host;
   if (!host) return false;
   const hostname = host.startsWith('[') ? host.slice(0, host.indexOf(']') + 1) : host.split(':')[0];
-  return ALLOWED_HOSTNAMES.has((hostname ?? '').toLowerCase());
+  return LOCAL_HOSTNAMES.has((hostname ?? '').toLowerCase());
 }
 
-/**
- * Browsers send Origin on cross-site requests. Only pages served from
- * localhost may call Paddock, so a web page elsewhere cannot drive the API
- * (CSRF) or the MCP endpoint. Requests without Origin (CLIs, agents) pass.
- */
-function originAllowed(req: IncomingMessage): boolean {
-  const origin = req.headers.origin;
-  if (origin === undefined) return true;
-  try {
-    return ALLOWED_HOSTNAMES.has(new URL(origin).hostname.toLowerCase());
-  } catch {
-    return false;
+function cookieValue(req: IncomingMessage, name: string): string | undefined {
+  const header = req.headers.cookie;
+  if (!header) return undefined;
+  for (const part of header.split(';')) {
+    const eq = part.indexOf('=');
+    if (eq === -1) continue;
+    if (part.slice(0, eq).trim() === name) return part.slice(eq + 1).trim();
   }
+  return undefined;
+}
+
+function hasOperatorToken(req: IncomingMessage, token: string): boolean {
+  const auth = req.headers.authorization;
+  if (typeof auth === 'string' && auth.startsWith('Bearer ')) {
+    return tokensEqual(auth.slice('Bearer '.length).trim(), token);
+  }
+  const cookie = cookieValue(req, OPERATOR_COOKIE);
+  return cookie !== undefined && tokensEqual(cookie, token);
 }
 
 function queryFlag(url: URL, name: string): boolean {
@@ -239,26 +266,56 @@ function queryFlag(url: URL, name: string): boolean {
   return v === '1' || v === 'true';
 }
 
+/** Parses a request target, or undefined if it is not a usable path. */
+function parseTarget(target: string | undefined): URL | undefined {
+  try {
+    const url = new URL(target ?? '/', 'http://localhost');
+    return url.origin === 'http://localhost' ? url : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 function buildRoutes(p: Paddock): Route[] {
   const routes: Route[] = [];
-  const add = (method: string, path: string, handler: RouteHandler): void => {
-    routes.push({ method, ...compile(path), handler });
+  const add = (method: string, path: string, handler: RouteHandler, operator = true): void => {
+    routes.push({ method, ...compile(path), operator, handler });
   };
   const param = (ctx: RequestContext, key: string): string => ctx.params[key] ?? '';
 
-  add('GET', '/api/health', ({ res }) => {
-    const body: HealthResponse = {
-      ok: true,
-      app: 'paddock',
-      version: PADDOCK_VERSION,
-      sim_version: p.simVersion,
-      sim_backend: p.simBackend,
-      ruleset: p.ruleset.id,
-      protocol: PADDOCK_STANDARD_V1.id,
-      data_dir: p.dataDir,
-    };
-    sendJson(res, 200, body);
-  });
+  add(
+    'GET',
+    '/api/health',
+    ({ res }) => {
+      const body: HealthResponse = {
+        ok: true,
+        app: 'paddock',
+        version: PADDOCK_VERSION,
+        sim_version: p.simVersion,
+        sim_backend: p.simBackend,
+        ruleset: p.ruleset.id,
+        protocol: PADDOCK_STANDARD_V1.id,
+        data_dir: p.dataDir,
+        benchmark_locked: p.benchmarkLocked(),
+      };
+      sendJson(res, 200, body);
+    },
+    false,
+  );
+
+  add('GET', '/api/tools', ({ res }) => sendJson(res, 200, TOOL_DEFINITIONS), false);
+
+  add(
+    'POST',
+    '/api/tools/:tool',
+    async (ctx) => {
+      const args = await ctx.body();
+      const outcome = await callTool(p, param(ctx, 'tool'), args);
+      if (outcome.ok) sendJson(ctx.res, 200, outcome.result);
+      else sendError(ctx.res, outcome.error);
+    },
+    false,
+  );
 
   add('GET', '/api/rules', ({ res }) => {
     const body: RulesResponse = {
@@ -331,12 +388,21 @@ function buildRoutes(p: Paddock): Route[] {
   add('POST', '/api/races', async (ctx) => {
     const body = await ctx.body();
     if (!isRecord(body)) throw new ToolFailure('invalid_arguments', 'Send a JSON object.');
-    sendJson(ctx.res, 200, p.startRace(body, { source: 'manual', heldOutVisible: true }));
+    sendJson(ctx.res, 200, await p.startRace(body, { source: 'manual', heldOutVisible: true }));
   });
 
   add('GET', '/api/races', ({ res, url }) => {
     const limit = Number(url.searchParams.get('limit') ?? '100');
     sendJson(res, 200, p.listRaces(Number.isInteger(limit) && limit > 0 ? limit : 100));
+  });
+
+  add('GET', '/api/race-ids', ({ res, url }) => {
+    const limit = Number(url.searchParams.get('limit') ?? '1000');
+    sendJson(
+      res,
+      200,
+      p.raceIdPage(url.searchParams.get('after'), Number.isFinite(limit) ? limit : 1000),
+    );
   });
 
   add('GET', '/api/races/:id', (ctx) => {
@@ -351,8 +417,8 @@ function buildRoutes(p: Paddock): Route[] {
     sendJsonGzFile(ctx.req, ctx.res, path);
   });
 
-  add('POST', '/api/races/:id/verify', (ctx) => {
-    sendJson(ctx.res, 200, p.verifyRace(param(ctx, 'id')));
+  add('POST', '/api/races/:id/verify', async (ctx) => {
+    sendJson(ctx.res, 200, await p.verifyRace(param(ctx, 'id')));
   });
 
   add('GET', '/api/sample-race', ({ res }) => {
@@ -396,21 +462,38 @@ function buildRoutes(p: Paddock): Route[] {
     sendJsonGzFile(ctx.req, ctx.res, path);
   });
 
-  add('GET', '/api/tools', ({ res }) => {
-    sendJson(res, 200, TOOL_DEFINITIONS);
+  const lockState = (): BenchmarkLockState => ({
+    locked: p.benchmarkLocked(),
+    run_tokens: p.listRunTokens(),
   });
 
-  add('POST', '/api/tools/:tool', async (ctx) => {
-    let args: unknown;
-    try {
-      args = await ctx.body();
-    } catch (err) {
-      if (err instanceof HttpError) throw err;
-      throw new ToolFailure('invalid_arguments', errorMessage(err));
+  add('GET', '/api/operator/benchmark', ({ res }) => sendJson(res, 200, lockState()));
+
+  add('POST', '/api/operator/benchmark', async (ctx) => {
+    const body = await ctx.body();
+    if (!isRecord(body) || typeof body.locked !== 'boolean') {
+      throw new ToolFailure('invalid_arguments', 'Send { "locked": true } or { "locked": false }.');
     }
-    const outcome = callTool(p, param(ctx, 'tool'), args);
-    if (outcome.ok) sendJson(ctx.res, 200, outcome.result);
-    else sendError(ctx.res, outcome.error);
+    p.setBenchmarkLock(body.locked);
+    sendJson(ctx.res, 200, lockState());
+  });
+
+  add('GET', '/api/operator/run-tokens', ({ res }) => sendJson(res, 200, p.listRunTokens()));
+
+  add('POST', '/api/operator/run-tokens', async (ctx) => {
+    const body = await ctx.body();
+    if (body !== undefined && !isRecord(body)) {
+      throw new ToolFailure(
+        'invalid_arguments',
+        'Send a JSON object with optional model, harness, harness_version, note.',
+      );
+    }
+    const extra = Object.keys(body ?? {}).filter(
+      (k) => !['model', 'harness', 'harness_version', 'note'].includes(k),
+    );
+    if (extra.length)
+      throw new ToolFailure('invalid_arguments', `Unknown fields: ${extra.join(', ')}.`);
+    sendJson(ctx.res, 200, p.createRunToken((body ?? {}) as CreateRunTokenArgs));
   });
 
   return routes;
@@ -455,127 +538,167 @@ export async function startServer(options: StartServerOptions): Promise<RunningS
       ? options.webDistDir
       : null;
   const routes = buildRoutes(p);
+  const extraOrigins = new Set<string>();
+  for (const o of options.allowOrigins ?? []) {
+    try {
+      extraOrigins.add(new URL(o).origin);
+    } catch {
+      throw new Error(`--allow-origin ${o} is not an origin like http://localhost:5173`);
+    }
+  }
+  let ownOrigins = new Set<string>();
 
-  const server = createServer((req, res) => {
-    void (async () => {
-      const url = new URL(req.url ?? '/', 'http://localhost');
-      try {
-        if (!hostAllowed(req) || !originAllowed(req)) {
-          sendError(
-            res,
-            {
-              code: 'forbidden',
-              message: 'Paddock only answers requests addressed to localhost from localhost pages.',
-            },
-            403,
-          );
-          return;
-        }
-        if (url.pathname === '/mcp' || url.pathname === '/mcp/') {
-          await handleMcp(p, req, res);
-          return;
-        }
-        if (url.pathname.startsWith('/api/') || url.pathname === '/api') {
-          let methodMismatch = false;
-          for (const route of routes) {
-            const m = route.pattern.exec(url.pathname);
-            if (!m) continue;
-            if (route.method !== req.method) {
-              methodMismatch = true;
-              continue;
-            }
-            const params: Params = {};
-            route.keys.forEach((k, i) => {
-              params[k] = decodeURIComponent(m[i + 1] ?? '');
-            });
-            let cached: Promise<unknown> | undefined;
-            await route.handler({
-              req,
-              res,
-              url,
-              params,
-              body: () => (cached ??= readBody(req)),
+  const originAllowed = (req: IncomingMessage): boolean => {
+    const origin = req.headers.origin;
+    if (origin === undefined) return true;
+    return ownOrigins.has(origin) || extraOrigins.has(origin);
+  };
+
+  const handle = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
+    const url = parseTarget(req.url);
+    if (!url) {
+      sendError(res, { code: 'invalid_arguments', message: 'Malformed request target.' }, 400);
+      return;
+    }
+    if (!hostAllowed(req) || !originAllowed(req)) {
+      sendError(
+        res,
+        {
+          code: 'forbidden',
+          message: 'Paddock only answers requests to localhost from its own pages.',
+        },
+        403,
+      );
+      return;
+    }
+    try {
+      if (url.pathname === '/mcp' || url.pathname === '/mcp/') {
+        await handleMcp(p, req, res);
+        return;
+      }
+      if (url.pathname.startsWith('/api/') || url.pathname === '/api') {
+        let methodMismatch = false;
+        for (const route of routes) {
+          const m = route.pattern.exec(url.pathname);
+          if (!m) continue;
+          if (route.method !== req.method) {
+            methodMismatch = true;
+            continue;
+          }
+          if (route.operator && !hasOperatorToken(req, p.operatorToken)) {
+            sendError(res, {
+              code: 'unauthorized',
+              message:
+                'This endpoint is for the Paddock operator: send the operator token (the web UI cookie, or ' +
+                '`Authorization: Bearer` with the token from <data>/operator-token). Agents use /api/tools or /mcp.',
             });
             return;
           }
-          if (methodMismatch) {
-            sendError(
-              res,
-              {
-                code: 'invalid_arguments',
-                message: `${req.method} is not allowed on ${url.pathname}.`,
-              },
-              405,
-            );
-          } else {
-            sendError(res, {
-              code: 'not_found',
-              message: `No API endpoint ${req.method} ${url.pathname}.`,
-            });
-          }
+          const params: Params = {};
+          route.keys.forEach((k, i) => {
+            try {
+              params[k] = decodeURIComponent(m[i + 1] ?? '');
+            } catch {
+              throw new ToolFailure('invalid_arguments', 'Malformed path parameter.');
+            }
+          });
+          let cached: Promise<unknown> | undefined;
+          await route.handler({ req, res, url, params, body: () => (cached ??= readBody(req)) });
           return;
         }
-        if (
-          (req.method === 'GET' || req.method === 'HEAD') &&
-          webDir &&
-          serveStatic(webDir, url, res)
-        ) {
-          return;
-        }
-        if (url.pathname === '/' && req.method === 'GET') {
-          res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' });
-          res.end(
-            `Paddock ${PADDOCK_VERSION} is running. The web UI is not built (packages/web/dist).\n` +
-              `MCP: ${'/mcp'}  API: /api/health\n`,
+        if (methodMismatch) {
+          sendError(
+            res,
+            {
+              code: 'invalid_arguments',
+              message: `${req.method} is not allowed on ${url.pathname}.`,
+            },
+            405,
           );
-          return;
+        } else {
+          sendError(res, {
+            code: 'not_found',
+            message: `No API endpoint ${req.method} ${url.pathname}.`,
+          });
         }
-        sendError(res, { code: 'not_found', message: `Nothing at ${url.pathname}.` });
-      } catch (err) {
-        if (res.headersSent) {
-          res.destroy();
-          return;
-        }
-        if (err instanceof HttpError) sendError(res, err.error, err.status);
-        else {
-          const error = toToolError(err);
-          if (error.code === 'internal') p.log(`${req.method} ${url.pathname}: ${error.message}`);
-          sendError(res, error);
-        }
+        return;
       }
-    })();
+      if (
+        (req.method === 'GET' || req.method === 'HEAD') &&
+        webDir &&
+        serveStatic(webDir, url, res, p.operatorToken)
+      ) {
+        return;
+      }
+      if (url.pathname === '/' && req.method === 'GET') {
+        res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' });
+        res.end(
+          `Paddock ${PADDOCK_VERSION} is running. The web UI is not built (packages/web/dist).\n` +
+            `MCP: /mcp  API: /api/health\n`,
+        );
+        return;
+      }
+      sendError(res, { code: 'not_found', message: `Nothing at ${url.pathname}.` });
+    } catch (err) {
+      if (res.headersSent) {
+        res.destroy();
+        return;
+      }
+      if (err instanceof HttpError) sendError(res, err.error, err.status);
+      else {
+        const error = toToolError(err);
+        if (error.code === 'internal') p.log(`${req.method} ${url.pathname}: ${error.message}`);
+        sendError(res, error);
+      }
+    }
+  };
+
+  const server = createServer((req, res) => {
+    handle(req, res).catch((err: unknown) => {
+      p.log(`Request failed: ${errorMessage(err)}`);
+      if (!res.headersSent) sendError(res, { code: 'internal', message: 'Internal error.' });
+      else res.destroy();
+    });
+  });
+  server.on('clientError', (_err, socket: Duplex) => {
+    if ((socket as Socket).writable)
+      socket.end('HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n');
+    else socket.destroy();
   });
 
   const wss = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 });
   const clients = new Set<WebSocket>();
-  server.on('upgrade', (req, socket, head) => {
-    const url = new URL(req.url ?? '/', 'http://localhost');
-    if (url.pathname !== '/ws' || !hostAllowed(req) || !originAllowed(req)) {
-      socket.write('HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n');
-      socket.destroy();
-      return;
-    }
-    wss.handleUpgrade(req, socket, head, (ws) => {
-      clients.add(ws);
-      ws.on('close', () => clients.delete(ws));
-      ws.on('error', () => clients.delete(ws));
-      const hello: WsEvent = {
-        type: 'hello',
-        sim_version: p.simVersion,
-        protocol: PADDOCK_STANDARD_V1.id,
+  server.on('upgrade', (req: IncomingMessage, socket: Duplex, head: Buffer) => {
+    try {
+      const url = parseTarget(req.url);
+      const reject = (status: string): void => {
+        socket.write(`HTTP/1.1 ${status}\r\nConnection: close\r\n\r\n`);
+        socket.destroy();
       };
-      ws.send(JSON.stringify(hello));
-    });
+      if (!url || url.pathname !== '/ws') return reject('404 Not Found');
+      if (!hostAllowed(req) || !originAllowed(req)) return reject('403 Forbidden');
+      if (!hasOperatorToken(req, p.operatorToken)) return reject('401 Unauthorized');
+      wss.handleUpgrade(req, socket, head, (ws) => {
+        clients.add(ws);
+        ws.on('close', () => clients.delete(ws));
+        ws.on('error', () => clients.delete(ws));
+        const hello: WsEvent = {
+          type: 'hello',
+          sim_version: p.simVersion,
+          protocol: PADDOCK_STANDARD_V1.id,
+        };
+        ws.send(JSON.stringify(hello));
+      });
+    } catch (err) {
+      p.log(`WebSocket upgrade failed: ${errorMessage(err)}`);
+      socket.destroy();
+    }
   });
 
-  const warm = options.warm !== false;
   const unsubscribe = p.events.on((event) => {
     const text = JSON.stringify(event);
     for (const ws of clients) {
       if (ws.readyState === ws.OPEN) ws.send(text);
-    }
-    if (warm && (event.type === 'entry_submitted' || event.type === 'entry_imported')) {
-      p.warmCaches();
     }
   });
 
@@ -587,8 +710,13 @@ export async function startServer(options: StartServerOptions): Promise<RunningS
     });
   });
   const port = (server.address() as AddressInfo).port;
+  ownOrigins = new Set([
+    `http://127.0.0.1:${port}`,
+    `http://localhost:${port}`,
+    `http://[::1]:${port}`,
+  ]);
   const urlHost = host.includes(':') ? `[${host}]` : host;
-  if (warm) p.warmCaches();
+  if (options.warm !== false) p.queueMissingTimeTrials();
 
   let closing: Promise<void> | undefined;
   return {
