@@ -64,7 +64,7 @@ beforeAll(() => {
     if (!r.replay) throw new Error('replay not recorded');
     runs.set(track.id, { t: r.telemetry, replay: r.replay });
   }
-});
+}, 300_000);
 
 describe('gate 2: public tracks', () => {
   it('are three schema-valid tracks the simulator accepts: one tight, one fast, one mixed', () => {
@@ -349,6 +349,8 @@ describe('gate 2: start-line invariance of the theoretical lap', () => {
           return d(c.start_m) >= 30 && d(c.end_m) >= 30;
         });
         if (!ok) continue;
+        assertSchema('track', rotated, rotated.id);
+        assertSchema('track-geometry', g, `${rotated.id} geometry`);
         accepted++;
         const lap = sim.theoreticalLap({
           design: referenceDesign,

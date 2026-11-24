@@ -4,11 +4,11 @@
  * not this one). From the reference car, each parameter is swept across its full legal range
  * one at a time on the canonical WASM build, 2 laps per public track, and the best lap is
  * compared. Asserted here: every one-parameter variant of the reference car is valid and
- * finishes on every public track with a clean best lap. Reported: the largest best-lap change
+ * finishes on every public track with a clean last lap and consistent telemetry. Reported: the largest best-lap change
  * per parameter and track, and which setting was quickest.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { Design, Telemetry } from '@paddock/shared';
+import type { Design, Telemetry, TrackGeometry } from '@paddock/shared';
 import { loadWasmSim } from '@paddock/shared/wasm-sim';
 import {
   SimPool,
@@ -16,6 +16,7 @@ import {
   publicTracks,
   referenceDesign,
   ruleset,
+  telemetryProblems,
   timeTrial,
   uncleanReasons,
 } from './support.js';
@@ -143,6 +144,7 @@ const sweeps: { param: string; values: { label: string; edit: Edit }[] }[] = [
 const tracks = publicTracks();
 const sim = loadWasmSim();
 let pool: SimPool;
+const geometry = new Map<string, TrackGeometry>();
 interface Cell {
   param: string;
   label: string;
@@ -153,6 +155,7 @@ const cells: Cell[] = [];
 
 beforeAll(async () => {
   pool = new SimPool();
+  for (const track of tracks) geometry.set(track.id, sim.trackGeometry(track));
   for (const s of sweeps) {
     for (const v of s.values) {
       const design = structuredClone(referenceDesign);
@@ -185,6 +188,9 @@ describe('gate 2 findings: one-at-a-time parameter sweeps from the reference car
       if (!v.valid) problems.push(`${c.param}=${c.label}: invalid ${JSON.stringify(v.errors)}`);
       for (const track of tracks) {
         const t = c.byTrack.get(track.id)!;
+        for (const p of telemetryProblems(t, geometry.get(track.id)!, { laps: LAPS, seed: 1 })) {
+          problems.push(`${c.param}=${c.label} on ${track.id}: ${p}`);
+        }
         if (t.status !== 'finished')
           problems.push(`${c.param}=${c.label} on ${track.id}: ${t.status}`);
         else if (uncleanReasons(t, LAPS).length)
