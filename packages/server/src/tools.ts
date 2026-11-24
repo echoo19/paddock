@@ -25,6 +25,10 @@ import {
   type ListEntriesResult,
   type ListTracksResult,
   type RunTestResult,
+  type ScoringInfo,
+  type TelemetrySection,
+  type TelemetryView,
+  TELEMETRY_SECTIONS,
   type SessionMode,
   type SubmitEntryResult,
   type Telemetry,
@@ -49,7 +53,6 @@ import type { LoadedTrack } from './tracks.js';
 import { transaction } from './db.js';
 import {
   MAX_JSON_DEPTH,
-  hashU32,
   isRecord,
   jsonDepth,
   newId,
@@ -566,7 +569,9 @@ function beginSession(p: Paddock, at: string, args: Record<string, unknown>): To
       session_id: secret,
       public_session_id: publicId,
       mode: sessionMode,
-      benchmark_run: tokenId !== null,
+      verification: tokenId !== null ? 'operator_locked' : 'self_declared',
+      // Only ever true: a "false" here read to agents as "this run does not count".
+      ...(tokenId !== null ? { benchmark_run: true as const } : {}),
       test_budget: budget,
       ruleset: p.ruleset.id,
       ruleset_hash: p.rulesetHash,
@@ -575,9 +580,10 @@ function beginSession(p: Paddock, at: string, args: Record<string, unknown>): To
       message:
         sessionMode === 'benchmark'
           ? `Benchmark session started with ${budget} test runs. Pass session_id to every tool and keep it private. ` +
+            `${scoringSentences(p)} ${verificationSentence(tokenId !== null)} ` +
             `Next: get_rules, list_tracks, then validate_design and run_test. Finish with submit_entry.`
           : 'Free play session started: unlimited test runs, and races are allowed. Pass session_id to every tool ' +
-            'and keep it private. Next: get_rules and list_tracks.',
+            `and keep it private. ${scoringSentences(p)} ${verificationSentence(false)} Next: get_rules and list_tracks.`,
     };
   } catch (err) {
     return logOrphan(p, at, 'begin_session', args, toToolError(err));
@@ -598,11 +604,109 @@ function beginSession(p: Paddock, at: string, args: Record<string, unknown>): To
   return outcome;
 }
 
+const NO_REFERENCE_NOTE =
+  'No reference lap is available yet on this server (it has no reference baseline entry), so corners carry no ' +
+  'time_lost_s. Compare runs with each other instead.';
+const DEFAULT_TRACE_STEP_M = 25;
+
+function scoringInfo(p: Paddock, session: SessionRow): ScoringInfo {
+  const tt = PADDOCK_STANDARD_V1.time_trial;
+  const pub = p.tracks.publicTracks().length;
+  const held = PADDOCK_STANDARD_V1.held_out_seeds.length;
+  const penalty = p.ruleset.components.environment.track_limits_penalty_s;
+  return {
+    objective: 'Lowest total time-trial time over every protocol track, summed. Lower is better.',
+    time_trial: { laps: tt.laps, standing_start: true, alone_on_track: true, contact: false },
+    tracks: {
+      public: pub,
+      held_out: held,
+      total: pub + held,
+      held_out_visible_before_submission: false,
+    },
+    dnf_seconds_per_lap: tt.dnf_seconds_per_lap,
+    track_limits: { penalty_s_per_excursion: penalty, included_in_score: true },
+    public_test_reproduces_score: true,
+    test_runs: { budget: session.test_budget, unused_runs_earn_nothing: true, carry_over: false },
+    summary: [
+      `Your score is the sum, over ${pub + held} tracks (${pub} public, ${held} held out until you submit), of a ` +
+        `${tt.laps}-lap time trial from a standing start, alone on track, no contact. Lower is better.`,
+      `A car that does not finish a track scores ${tt.dnf_seconds_per_lap} s per lap there ` +
+        `(${tt.laps * tt.dnf_seconds_per_lap} s for the track).`,
+      `Each track-limits excursion adds ${penalty} s to the total time, and penalties are part of the score.`,
+      `On a public track, a ${tt.laps}-lap run_test gives exactly the time your entry will score there.`,
+      session.test_budget === null
+        ? 'Free play has no test budget.'
+        : `You have ${session.test_budget} test runs; unused runs earn nothing and do not carry over.`,
+    ],
+  };
+}
+
+/** Two sentences for begin_session: what the score is, and how tests relate to it. */
+function scoringSentences(p: Paddock): string {
+  const tt = PADDOCK_STANDARD_V1.time_trial;
+  const pub = p.tracks.publicTracks().length;
+  const held = PADDOCK_STANDARD_V1.held_out_seeds.length;
+  return (
+    `Your score is the total of ${tt.laps}-lap standing-start time trials on ${pub + held} tracks ` +
+    `(${pub} public, ${held} held out until you submit), with penalties included; lower is better. ` +
+    `A ${tt.laps}-lap run_test on a public track gives exactly that track's scored time, and unused test runs ` +
+    `earn nothing (get_rules has the details under scoring).`
+  );
+}
+
+function verificationSentence(locked: boolean): string {
+  return locked
+    ? 'verification is operator_locked: the operator issued your run token; rules and scoring are the same as always.'
+    : 'verification is self_declared because you declared your own model and harness; that changes nothing about ' +
+        'your rules or how you are scored.';
+}
+
+function parseSections(value: unknown): TelemetrySection[] {
+  if (value === undefined) return [...TELEMETRY_SECTIONS];
+  if (
+    !Array.isArray(value) ||
+    !value.every((v): v is TelemetrySection =>
+      (TELEMETRY_SECTIONS as readonly unknown[]).includes(v),
+    )
+  ) {
+    throw new ToolFailure(
+      'invalid_arguments',
+      `get_telemetry: sections must be an array of ${TELEMETRY_SECTIONS.join(', ')}; got ${describe(value)}.`,
+    );
+  }
+  return TELEMETRY_SECTIONS.filter((s) => value.includes(s));
+}
+
+/** The requested sections, with the trace resampled to about `stepM` metres (0 keeps every sample). */
+function telemetryView(t: Telemetry, sections: TelemetrySection[], stepM: number): TelemetryView {
+  const { laps, corners, incidents, trace, ...headline } = t;
+  const view: TelemetryView = { ...headline };
+  if (sections.includes('laps')) view.laps = laps;
+  if (sections.includes('corners')) view.corners = corners;
+  if (sections.includes('incidents')) view.incidents = incidents;
+  if (sections.includes('trace') && trace) {
+    const k = stepM === 0 ? 1 : Math.max(1, Math.round(stepM / trace.ds_m));
+    const pick = <T>(a: T[]): T[] => a.filter((_, i) => i % k === 0);
+    view.trace = {
+      lap: trace.lap,
+      ds_m: Math.round(trace.ds_m * k * 1e6) / 1e6,
+      speed_kph: pick(trace.speed_kph),
+      throttle_pct: pick(trace.throttle_pct),
+      brake_pct: pick(trace.brake_pct),
+      gear: pick(trace.gear),
+      lateral_g: pick(trace.lateral_g),
+      longitudinal_g: pick(trace.longitudinal_g),
+    };
+  }
+  return view;
+}
+
 const getRules: Handler = (p, ctx, args): GetRulesResult => {
   rejectUnknownKeys(args, ['session_id'], 'get_rules');
   const s = ctx.session;
   const t = PADDOCK_STANDARD_V1.test_run;
   return {
+    scoring: scoringInfo(p, s),
     ruleset: p.ruleset,
     ruleset_hash: p.rulesetHash,
     design_schema: schemas.design,
@@ -685,7 +789,7 @@ const runTest: Handler = async (p, ctx, args): Promise<RunTestResult> => {
   const laps = parseLaps(args);
   ctx.item.laps = laps;
   const lt = findVisibleTrack(p, session, trackId);
-  checkDesign(p, design);
+  const checked = checkDesign(p, design);
 
   // Reserve one unit of budget atomically. Everything above is free.
   const reserved = p.db
@@ -705,7 +809,8 @@ const runTest: Handler = async (p, ctx, args): Promise<RunTestResult> => {
     );
   }
 
-  const seed = hashU32(`paddock-test-seed-1:${session.id}:${ctx.seq}`);
+  // The protocol time-trial seed, so a 3-lap test on a public track is exactly the scored run.
+  const seed = PADDOCK_STANDARD_V1.time_trial.seed;
   ctx.item.seed = seed;
   const runId = newId('run');
   let telemetry: Telemetry;
@@ -769,7 +874,27 @@ const runTest: Handler = async (p, ctx, args): Promise<RunTestResult> => {
       summary,
     });
   }
-  return { test_run_id: runId, telemetry: summary, budget: budgetStatus(after) };
+  const out: RunTestResult = {
+    test_run_id: runId,
+    result: {
+      status: telemetry.status,
+      total_time_s: telemetry.total_time_s,
+      penalty_s: telemetry.penalty_s ?? 0,
+      lap_times_s: lapTimes,
+      lap_penalties_s: telemetry.laps.map((l) => l.penalty_s ?? 0),
+      best_lap_s: telemetry.best_lap_s ?? null,
+    },
+    design: {
+      cost_total: checked.cost.total,
+      cost_cap: checked.cost.cap,
+      points_remaining: checked.cost.remaining,
+      mass_kg: checked.mass_kg ?? null,
+    },
+    telemetry: summary,
+    budget: budgetStatus(after),
+  };
+  if (!telemetry.reference) out.reference_note = NO_REFERENCE_NOTE;
+  return out;
 };
 
 function summaryOf(telemetry: Telemetry): TelemetrySummary {
@@ -778,7 +903,19 @@ function summaryOf(telemetry: Telemetry): TelemetrySummary {
 }
 
 const getTelemetry: Handler = (p, ctx, args): GetTelemetryResult => {
-  rejectUnknownKeys(args, ['session_id', 'test_run_id'], 'get_telemetry');
+  rejectUnknownKeys(
+    args,
+    ['session_id', 'test_run_id', 'sections', 'trace_step_m'],
+    'get_telemetry',
+  );
+  const sections = parseSections(args.sections);
+  const step = args.trace_step_m === undefined ? DEFAULT_TRACE_STEP_M : args.trace_step_m;
+  if (typeof step !== 'number' || !Number.isFinite(step) || step < 0 || step > 500) {
+    throw new ToolFailure(
+      'invalid_arguments',
+      `get_telemetry: trace_step_m must be a number from 0 (full resolution) to 500; got ${describe(step)}.`,
+    );
+  }
   const id = requireString(args, 'test_run_id', 'get_telemetry');
   ctx.item.test_run_id = id;
   const row = getTestRunRow(p, id);
@@ -790,13 +927,18 @@ const getTelemetry: Handler = (p, ctx, args): GetTelemetryResult => {
   }
   const telemetry = readJsonGz<Telemetry>(p.telemetryPath(id));
   if (!telemetry) throw new ToolFailure('not_found', `Test run "${id}" has no stored telemetry.`);
-  return {
+  const view = telemetryView(telemetry, sections, step);
+  const result: GetTelemetryResult = {
     test_run_id: id,
     track_id: row.track_id,
     laps: row.laps,
     design: JSON.parse(row.design_json) as Design,
-    telemetry,
+    sections,
+    telemetry: view,
   };
+  if (view.trace) result.trace_step_m = view.trace.ds_m;
+  if (!telemetry.reference) result.reference_note = NO_REFERENCE_NOTE;
+  return result;
 };
 
 const submitEntry: Handler = (p, ctx, args): SubmitEntryResult => {
