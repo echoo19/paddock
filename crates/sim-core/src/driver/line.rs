@@ -90,8 +90,11 @@ impl LineGeometry {
 /// [`TRACKING_PER_ACCEL_S2`] times the lateral acceleration there (the error grows with it),
 /// judged over [`ALLOWANCE_WINDOW_M`] either side.
 const TRACKING_ALLOWANCE_M: f64 = 0.25;
+/// The allowance is never below this, m: on a straight or a gentle exit the car still holds
+/// a steady error of up to this much.
+const TRACKING_ALLOWANCE_MIN_M: f64 = 0.45;
 const TRACKING_PER_ACCEL_S2: f64 = 0.04;
-const ALLOWANCE_WINDOW_M: f64 = 10.0;
+const ALLOWANCE_WINDOW_M: f64 = 30.0;
 /// Allowance for the car pointing off its path (body slip), rad.
 const BODY_SLIP_ALLOWANCE_RAD: f64 = 0.06;
 /// Passes between the line and the edge bounds its own angles imply.
@@ -128,15 +131,25 @@ impl Line {
         // over a window either side, capped by its grip and top speed.
         let allowance: Vec<f64> = {
             let curv: Vec<f64> = (0..n).map(|i| track.sample(i).curvature.abs()).collect();
-            let reach = (ALLOWANCE_WINDOW_M / track.ds_m().max(1e-6)).ceil() as isize;
+            let ds = track.ds_m().max(1e-6);
+            let reach = (ALLOWANCE_WINDOW_M / ds).ceil() as isize;
+            let v_top = geometry.top_speed_ms;
+            let a_raw: Vec<f64> = curv
+                .iter()
+                .map(|k| geometry.grip_ms2.min(v_top * v_top * k))
+                .collect();
+            // A tent-weighted maximum: the allowance ramps in and out over the window instead
+            // of stepping, so the bounds (and a line riding them) have no kinks.
             (0..n as isize)
                 .map(|i| {
-                    let k = (-reach..=reach)
-                        .map(|d| get(&curv, (i + d).rem_euclid(n as isize) as usize))
+                    let a_lat = (-reach..=reach)
+                        .map(|d| {
+                            let w = 1.0 - (d.unsigned_abs() as f64 * ds) / ALLOWANCE_WINDOW_M;
+                            get(&a_raw, (i + d).rem_euclid(n as isize) as usize) * w.max(0.0)
+                        })
                         .fold(0.0, f64::max);
-                    let v_top = geometry.top_speed_ms;
-                    let a_lat = geometry.grip_ms2.min(v_top * v_top * k);
-                    TRACKING_ALLOWANCE_M + TRACKING_PER_ACCEL_S2 * a_lat
+                    TRACKING_ALLOWANCE_MIN_M
+                        .max(TRACKING_ALLOWANCE_M + TRACKING_PER_ACCEL_S2 * a_lat)
                 })
                 .collect()
         };
