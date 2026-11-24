@@ -17,7 +17,7 @@ import { FrameLoop, PlaybackClock } from './clock';
 import { isInteractiveTarget } from './keys';
 import { FilmSlate, Pause, Play, WarningOctagon } from '@phosphor-icons/react';
 import { PlaybackBar } from './PlaybackBar';
-import { buildReplayIndex, type ReplayIndex } from './replay-index';
+import { buildReplayIndex, poseAt, type ReplayIndex } from './replay-index';
 import type { RaceRenderer } from './renderer';
 import { FrameTimes, registerStage, type PaddockState, type StageHandle } from './test-api';
 import {
@@ -405,6 +405,15 @@ function PlayableStage({
         interval: gapLabel(r.interval),
         penalty: r.penaltyS,
       })),
+      view: (() => {
+        const r = rendererRef.current;
+        const v = r?.view;
+        return r && v ? { ...v, ...r.viewport } : null;
+      })(),
+      cars: index.cars.map((_, car) => {
+        const p = poseAt(index, car, t);
+        return { x: p.x, y: p.y, heading: p.heading };
+      }),
     };
   }, [clock, index]);
 
