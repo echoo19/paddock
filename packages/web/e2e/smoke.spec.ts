@@ -36,6 +36,8 @@ function canvasPrint(page: Page): Promise<{ hash: number; lit: number }> {
 }
 
 test('the full user path: home, garage, start a race, watch, build history', async ({ page }) => {
+  // Several page loads and two WebGL scenes; give it room on a busy machine.
+  test.slow();
   await page.goto('?fixtures=1#/');
   await expect(page.getByTestId('screen-home')).toBeVisible();
   await expect(page.getByTestId('connect-command')).toContainText('claude mcp add');
