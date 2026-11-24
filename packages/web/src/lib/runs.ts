@@ -26,6 +26,17 @@ export function runLabel(result: RunResult | undefined): string {
   return result.status === 'dnf' ? 'DNF, no lap' : 'No lap';
 }
 
+/**
+ * Runs whose best laps compare: the same track and the same number of laps.
+ * A best lap on one track says nothing about one on another.
+ */
+export function comparableRuns(
+  a: Pick<BuildHistoryItem, 'track_id' | 'laps'> | undefined,
+  b: Pick<BuildHistoryItem, 'track_id' | 'laps'> | undefined,
+): boolean {
+  return !!a && !!b && a.track_id === b.track_id && (a.laps ?? 3) === (b.laps ?? 3);
+}
+
 /** Best-lap change between two runs, when both completed a lap. */
 export function bestLapDelta(
   prev: RunResult | undefined,

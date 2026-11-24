@@ -35,7 +35,9 @@ All data goes through the `DataSource` interface in `src/data/types.ts`.
   field by field, pending metrics stay `null` (shown as pending, never as zero or ranked), and a
   replay with no frames becomes an "empty recording" state. Malformed events are dropped.
 
-Which one is used: `?fixtures=1` forces fixtures, `?fixtures=0` forces the server. Otherwise the
+Which one is used: `?fixtures=1` forces fixtures, `?fixtures=0` forces the server. With
+`?fixtures=1&keys=1` the fixture server behaves like one reachable beyond loopback: agents need a
+key, the connect lines carry it, and the connect block offers the agent-key panel. Otherwise the
 Vite dev server uses fixtures and a production build talks to the origin that served it.
 
 ## Signing in (server mode)
@@ -64,7 +66,7 @@ Vite process.
 
 Hash routes, so `dist/` works from any static path: `#/`, `#/race/:id` (`sample` for the sample
 race; in fixture mode `stress` is a synthetic mark-heavy 8-car, 10-lap race for performance
-checks), `#/garage`, `#/entries/:id?run=:testRunId`, `#/standings`, `#/workshop/:sessionId?`.
+checks, and `penalties` a synthetic 6-car race with three track-limits penalties), `#/garage`, `#/entries/:id?run=:testRunId`, `#/standings`, `#/workshop/:sessionId?`.
 
 ## Test hooks
 
@@ -72,27 +74,33 @@ checks), `#/garage`, `#/entries/:id?run=:testRunId`, `#/standings`, `#/workshop/
 the home preview, or a test-run replay in the entry or workshop screens; the most recently mounted
 one wins).
 
-| Member         | What it does                                                                                                                                                                                        |
-| -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ready`        | `true` once the first race frame has been drawn                                                                                                                                                     |
-| `seek(t_s)`    | Jump to replay time `t_s` (clamped) and draw that frame immediately. The frame depends only on `t_s`, the camera mode, and the viewport, so the same seek always gives the same picture             |
-| `play()`       | Start playback (from 0 if at the end)                                                                                                                                                               |
-| `pause()`      | Pause and redraw                                                                                                                                                                                    |
-| `setSpeed(n)`  | Playback speed, 1 to 16                                                                                                                                                                             |
-| `time()`       | Current replay time in seconds                                                                                                                                                                      |
-| `frameTimes()` | Render durations in ms for the last 1200 frames, measured around the scene update and `app.render()` plus the per-frame DOM overlay writes                                                          |
-| `state()`      | `{ t, duration, playing, speed, lap, laps, camera, order[] }`; `order` is the timing tower top to bottom: `{ position, car, car_id, name, status, lap, gap, interval }`, `gap` exactly as displayed |
+| Member         | What it does                                                                                                                                                                                                                                                     |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ready`        | `true` once the first race frame has been drawn                                                                                                                                                                                                                  |
+| `seek(t_s)`    | Jump to replay time `t_s` (clamped) and draw that frame immediately. The frame depends only on `t_s`, the camera mode, and the viewport, so the same seek always gives the same picture                                                                          |
+| `play()`       | Start playback (from 0 if at the end)                                                                                                                                                                                                                            |
+| `pause()`      | Pause and redraw                                                                                                                                                                                                                                                 |
+| `setSpeed(n)`  | Playback speed, 1 to 16                                                                                                                                                                                                                                          |
+| `time()`       | Current replay time in seconds                                                                                                                                                                                                                                   |
+| `frameTimes()` | Render durations in ms for the last 1200 frames, measured around the scene update and `app.render()` plus the per-frame DOM overlay writes                                                                                                                       |
+| `state()`      | `{ t, duration, playing, speed, lap, laps, camera, order[] }`; `order` is the timing tower top to bottom: `{ position, car, car_id, name, status, lap, gap, interval, penalty }`, `gap` exactly as displayed, `penalty` the track-limits seconds the tower shows |
 
 Stable `data-testid`s: `nav`, `nav-home`, `nav-garage`, `nav-workshop`, `nav-standings`,
 `nav-race`; screen roots `screen-home`, `screen-race`, `screen-garage`, `screen-entry`,
 `screen-standings`, `screen-workshop`; `race-stage`, `race-canvas`, `timing-tower`, `tower-row`
-(with `data-position`, `data-car-id`, `data-status`), `lap-counter`, `minimap`, `minimap-car`,
-`fastest-lap-flash`, `playback-controls`, `playback-toggle`, `playback-restart`,
+(with `data-position`, `data-car-id`, `data-status`, and `data-penalty` when it has one),
+`tower-penalty`, `lap-counter`, `minimap`, `minimap-car`, `fastest-lap-flash`, `penalty-flash`, `playback-controls`, `playback-toggle`, `playback-restart`,
 `playback-scrubber`, `playback-speed-{1,2,4,8,16}`, `playback-time`, `camera-{leader,pack,track,car}`;
 garage `garage-card` (with `data-entry-id`), `garage-card-select`, `garage-card-link`,
 `select-all`, `race-track`, `race-laps`, `start-race`, `race-error`, `add-entry`, `import-entry`,
 `gauntlet-button`, `gauntlet-progress`; entry `build-history`, `history-step`, `history-prev`,
-`history-next`, `history-changes`, `lap-trend`, `run-telemetry`, `trace-speed`, `corner-loss`;
+`history-next`, `history-changes`, `lap-trend`, `run-telemetry`, `trace-speed`, `corner-loss`,
+`run-summary`, `run-total`, `run-penalty`, `lap-table`, `incident-list`; race results
+`result-row`, `result-gap`, `result-penalty` (only when a car has a penalty);
+connect `connect-key-setup` (when keys are required), `agent-keys`, `agent-keys-toggle`,
+`agent-key-label`, `agent-key-create`, `agent-key-new`, `agent-key-secret`, `agent-key-list`,
+`agent-key-row` (with `data-key-id`, `data-revoked`), `agent-key-revoke`,
+`agent-key-confirm-revoke`; `screen-rate-limited`, `rate-limited-wait`, `rate-limited-retry`;
 standings `standings-table`, `standings-row`, `sort-{score,gap,rating,races,name}`, `gap-scale`,
 `baselines`; workshop `session-list`, `session-item`, `session-view`, `budget-meter`,
 `workshop-trend`, `call-feed`.

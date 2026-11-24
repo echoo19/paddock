@@ -5,10 +5,11 @@ import {
   CaretRight,
   DownloadSimple,
   Flag,
+  WarningDiamond,
   XCircle,
 } from '@phosphor-icons/react';
 import { useMemo, useState } from 'react';
-import type { BuildHistoryItem, Entry, Replay, Ruleset } from '@paddock/shared';
+import type { BuildHistoryItem, Entry, Replay, Ruleset, Telemetry } from '@paddock/shared';
 import { CarSvg } from '../components/CarSvg';
 import { DivergingBars, LineChart } from '../components/charts';
 import {
@@ -21,11 +22,20 @@ import {
   LoadingBlock,
   Skeleton,
 } from '../components/ui';
-import { useData, useLiveEvents, useResource } from '../data/hooks';
+import { useData, useLiveEvents, useResource, type Resource } from '../data/hooks';
+import { RunSummary } from '../components/RunSummary';
 import { bestLapOn, known, type EntryStats, type TestRunDetail } from '../data/types';
-import { bestLapDelta, bestLapOf, runLabel, runTrend } from '../lib/runs';
+import { bestLapDelta, bestLapOf, comparableRuns, runLabel, runTrend } from '../lib/runs';
 import { costBreakdown, designDiff, designGroups } from '../lib/design';
-import { formatDate, formatDateTime, formatDelta, formatLapTime, titleCase } from '../lib/format';
+import {
+  formatClock,
+  formatDate,
+  formatDateTime,
+  formatDelta,
+  formatLapTime,
+  formatPenalty,
+  titleCase,
+} from '../lib/format';
 import { Link, navigate } from '../lib/router';
 import { NEUTRAL_LIVERY } from '../lib/palette';
 import { RaceStage } from '../race/RaceStage';
@@ -81,10 +91,7 @@ export function EntryScreen({ id, run }: { id: string; run?: string | undefined 
     >
       <EntryHeader entry={entry} archived={archived} stats={stats} benchmarkRun={benchmarkRun} />
       <div className="entry__top">
-        <DesignPanel
-          entry={entry}
-          ruleset={rules.status === 'ok' ? rules.data.ruleset : undefined}
-        />
+        <DesignPanel entry={entry} />
         <section className="panel notes" aria-labelledby="notes-h">
           <header className="panel__head">
             <h2 id="notes-h" className="panel__title">
@@ -127,6 +134,7 @@ export function EntryScreen({ id, run }: { id: string; run?: string | undefined 
           </dl>
         </section>
       </div>
+      <BudgetPanel entry={entry} ruleset={rules.status === 'ok' ? rules.data.ruleset : undefined} />
       <BuildHistory entry={entry} run={run} />
     </div>
   );
@@ -219,10 +227,8 @@ function EntryHeader({
   );
 }
 
-function DesignPanel({ entry, ruleset }: { entry: Entry; ruleset: Ruleset | undefined }) {
+function DesignPanel({ entry }: { entry: Entry }) {
   const groups = designGroups(entry.design);
-  const cost = ruleset ? costBreakdown(entry.design, ruleset) : null;
-  const maxLine = cost ? Math.max(...cost.lines.map((l) => l.points), 1) : 1;
   return (
     <section className="panel design" aria-labelledby="design-h" data-testid="entry-design">
       <header className="panel__head">
@@ -245,45 +251,55 @@ function DesignPanel({ entry, ruleset }: { entry: Entry; ruleset: Ruleset | unde
           </div>
         ))}
       </div>
-      <div className="cost" data-testid="entry-cost">
-        <div className="cost__head">
-          <h3 className="subhead">Budget</h3>
-          {cost ? (
-            <span className="cost__total">
-              <b>{cost.total}</b> / {cost.cap} points
-            </span>
-          ) : null}
-        </div>
+    </section>
+  );
+}
+
+/** What the design spends of the budget, by item, from the ruleset's cost table. */
+function BudgetPanel({ entry, ruleset }: { entry: Entry; ruleset: Ruleset | undefined }) {
+  const cost = ruleset ? costBreakdown(entry.design, ruleset) : null;
+  const maxLine = cost ? Math.max(...cost.lines.map((l) => l.points), 1) : 1;
+  return (
+    <section className="panel cost" data-testid="entry-cost" aria-labelledby="cost-h">
+      <header className="panel__head cost__head">
+        <h2 id="cost-h" className="panel__title">
+          Budget
+        </h2>
         {cost ? (
-          <>
-            <div className="cost__stack" aria-hidden="true">
-              {cost.lines
-                .filter((l) => l.points > 0)
-                .map((l) => (
-                  <span
-                    key={l.item}
-                    style={{ width: `${(l.points / cost.cap) * 100}%` }}
-                    title={`${l.label}: ${l.points}`}
-                  />
-                ))}
-            </div>
-            <ul className="cost__lines">
-              {cost.lines.map((l) => (
-                <li key={l.item}>
-                  <span className="cost__label">{l.label}</span>
-                  <span className="cost__choice">{l.choice}</span>
-                  <span className="cost__bar" aria-hidden="true">
-                    <span style={{ width: `${(l.points / maxLine) * 100}%` }} />
-                  </span>
-                  <span className="cost__pts">{l.points}</span>
-                </li>
+          <span className="cost__total">
+            <b>{cost.total}</b> / {cost.cap} points
+          </span>
+        ) : null}
+      </header>
+      {cost ? (
+        <>
+          <div className="cost__stack" aria-hidden="true">
+            {cost.lines
+              .filter((l) => l.points > 0)
+              .map((l) => (
+                <span
+                  key={l.item}
+                  style={{ width: `${(l.points / cost.cap) * 100}%` }}
+                  title={`${l.label}: ${l.points}`}
+                />
               ))}
-            </ul>
-          </>
-        ) : (
-          <Skeleton height={140} />
-        )}
-      </div>
+          </div>
+          <ul className="cost__lines">
+            {cost.lines.map((l) => (
+              <li key={l.item}>
+                <span className="cost__label">{l.label}</span>
+                <span className="cost__choice">{l.choice}</span>
+                <span className="cost__bar" aria-hidden="true">
+                  <span style={{ width: `${(l.points / maxLine) * 100}%` }} />
+                </span>
+                <span className="cost__pts">{l.points}</span>
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : (
+        <Skeleton height={140} />
+      )}
     </section>
   );
 }
@@ -294,6 +310,15 @@ function BuildHistory({ entry, run }: { entry: Entry; run: string | undefined })
   const initial = Math.max(0, run ? runs.findIndex((r) => r.test_run_id === run) : runs.length - 1);
   const [index, setIndex] = useState(initial);
   const current = runs[index];
+  // One fetch serves the run summary's totals and the telemetry panel.
+  const currentRunId = current?.test_run_id ?? '';
+  const runDetail = useResource<TestRunDetail>(
+    (d) =>
+      currentRunId
+        ? d.getTestRun(currentRunId)
+        : Promise.reject(new Error('No test run selected.')),
+    [currentRunId],
+  );
 
   const select = (i: number) => {
     const next = Math.max(0, Math.min(runs.length - 1, i));
@@ -315,11 +340,17 @@ function BuildHistory({ entry, run }: { entry: Entry; run: string | undefined })
   const changes = designDiff(prev?.design, current.design!);
   const trend = runTrend(runs.map((r) => r.result));
   const bestSoFar = Math.min(
-    ...runs.slice(0, index + 1).map((r) => bestLapOf(r.result) ?? Infinity),
+    ...runs
+      .slice(0, index + 1)
+      .filter((r) => comparableRuns(r, current))
+      .map((r) => bestLapOf(r.result) ?? Infinity),
   );
   const currentBest = bestLapOf(current.result);
   const isPersonalBest = currentBest !== null && currentBest <= bestSoFar;
-  const delta = bestLapDelta(prev?.result, current.result);
+  // Only a run on the same track and distance compares.
+  const delta = comparableRuns(prev, current)
+    ? bestLapDelta(prev?.result, current.result)
+    : undefined;
 
   return (
     <section className="section history" data-testid="build-history" aria-labelledby="history-h">
@@ -388,38 +419,16 @@ function BuildHistory({ entry, run }: { entry: Entry; run: string | undefined })
           <RunReplay runId={current.test_run_id} key={current.test_run_id} />
         </div>
         <aside className="panel side">
-          <section className="side__section run-summary">
-            <h3 className="subhead">Best lap</h3>
-            <div className="run-summary__time">
-              <strong
-                className={`figure${isPersonalBest ? ' is-personal' : ''}`}
-                data-testid="run-best"
-              >
-                {runLabel(current.result)}
-              </strong>
-              {delta !== undefined ? (
-                <span className={`delta ${delta < 0 ? 'is-gain' : delta > 0 ? 'is-loss' : ''}`}>
-                  {formatDelta(delta)} vs run {index}
-                </span>
-              ) : null}
-            </div>
-            <p className="facts run-summary__facts">
-              <span>{current.track_id}</span>
-              <span>
-                <b>{current.laps ?? 3}</b> laps
-              </span>
-              <span>
-                Seed <b>{current.seed ?? 0}</b>
-              </span>
-            </p>
-            <ol className="laps" aria-label="Lap times">
-              {(current.result?.lap_times_s ?? []).map((t, i) => (
-                <li key={i}>
-                  <span className="laps__n">L{i + 1}</span> {formatLapTime(t)}
-                </li>
-              ))}
-            </ol>
-          </section>
+          <RunSummary
+            result={current.result}
+            telemetry={runDetail.status === 'ok' ? runDetail.data.telemetry : undefined}
+            isPersonalBest={isPersonalBest}
+            delta={delta}
+            prevRun={index}
+            trackId={current.track_id}
+            laps={current.laps}
+            seed={current.seed}
+          />
           <section className="side__section changes" data-testid="history-changes">
             <h3 className="subhead">
               {index === 0 ? 'Starting design' : `Changed from run ${index}`}
@@ -468,7 +477,7 @@ function BuildHistory({ entry, run }: { entry: Entry; run: string | undefined })
         </aside>
       </div>
 
-      <RunTelemetry runId={current.test_run_id} />
+      <RunTelemetry res={runDetail} />
 
       <CallLog history={entry.build_history} currentRun={current.test_run_id} />
     </section>
@@ -492,8 +501,7 @@ function RunReplay({ runId }: { runId: string }) {
   );
 }
 
-function RunTelemetry({ runId }: { runId: string }) {
-  const res = useResource<TestRunDetail>((d) => d.getTestRun(runId), [runId]);
+function RunTelemetry({ res }: { res: Resource<TestRunDetail> }) {
   const [hover, setHover] = useState<number | null>(null);
   if (res.status === 'loading')
     return <LoadingBlock label="Loading telemetry" rows={1} height={560} />;
@@ -636,6 +644,7 @@ function RunTelemetry({ runId }: { runId: string }) {
       ) : (
         <p className="side__none">No detailed trace</p>
       )}
+      <LapsAndIncidents telemetry={tel} />
       <div className="telemetry__corners" data-testid="corner-loss">
         <h3 className="subhead telemetry__corners-head">
           Time per corner
@@ -694,6 +703,87 @@ function RunTelemetry({ runId }: { runId: string }) {
         </table>
       </div>
     </section>
+  );
+}
+
+const INCIDENT_LABEL: Record<Telemetry['incidents'][number]['type'], string> = {
+  off_track: 'Off track',
+  track_limits: 'Track limits',
+  spin: 'Spin',
+  lockup: 'Lockup',
+  wheelspin: 'Wheelspin',
+  contact: 'Contact',
+  stall: 'Stall',
+};
+
+/**
+ * Every lap with its sectors and any track-limits penalty (time on track and
+ * penalty kept apart, as the simulator reports them), and every incident.
+ */
+function LapsAndIncidents({ telemetry: tel }: { telemetry: Telemetry }) {
+  const penalties = tel.laps.some((l) => (l.penalty_s ?? 0) > 0);
+  return (
+    <div className="telemetry__laps">
+      <div>
+        <h3 className="subhead">Laps</h3>
+        <table className="corner-table" data-testid="lap-table">
+          <thead>
+            <tr>
+              <th scope="col">Lap</th>
+              <th scope="col">S1</th>
+              <th scope="col">S2</th>
+              <th scope="col">S3</th>
+              <th scope="col">Time</th>
+              {penalties ? <th scope="col">Penalty</th> : null}
+              <th scope="col">Top</th>
+            </tr>
+          </thead>
+          <tbody>
+            {tel.laps.map((l) => (
+              <tr key={l.lap}>
+                <th scope="row">L{l.lap}</th>
+                {l.sectors_s.map((x, i) => (
+                  <td key={i}>{x.toFixed(3)}</td>
+                ))}
+                <td>
+                  <b className="corner-table__strong">{formatLapTime(l.time_s)}</b>
+                </td>
+                {penalties ? (
+                  <td className={(l.penalty_s ?? 0) > 0 ? 'is-loss' : ''}>
+                    {(l.penalty_s ?? 0) > 0 ? formatPenalty(l.penalty_s ?? 0) : ''}
+                  </td>
+                ) : null}
+                <td>{Math.round(l.top_speed_kph)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <div>
+        <h3 className="subhead">Incidents</h3>
+        {tel.incidents.length === 0 ? (
+          <p className="side__none">None</p>
+        ) : (
+          <ul className="incidents" data-testid="incident-list">
+            {tel.incidents.map((x, i) => (
+              <li key={i} data-type={x.type}>
+                <span
+                  className={`incidents__type${x.type === 'track_limits' ? ' is-caution' : ''}`}
+                >
+                  {x.type === 'track_limits' ? <WarningDiamond aria-hidden="true" /> : null}
+                  {INCIDENT_LABEL[x.type] ?? x.type}
+                </span>
+                <span className="incidents__where">
+                  L{x.lap} <b>{Math.round(x.s_m)} m</b>
+                </span>
+                <span className="incidents__at">{formatClock(x.t_s)}</span>
+                {x.detail ? <span className="incidents__detail">{x.detail}</span> : null}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </div>
   );
 }
 

@@ -444,8 +444,10 @@ export class RaceRenderer {
       const now = poseAt(this.index, car, t);
       if (now.speed < 1.5) return;
       // Longer at higher speed: the time window grows with speed, so the
-      // length grows faster than linearly.
-      const window = 0.12 + Math.min(0.75, now.speed * 0.0095);
+      // length grows faster than linearly. Tuned on real replays: about 3 car
+      // lengths at 100 km/h and 6 at 230 km/h, so a trail reads as speed
+      // rather than as a streak across the frame.
+      const window = 0.1 + Math.min(0.36, now.speed * 0.0055);
       const color = glowColor(info.primary);
       const accent = glowColor(info.accent);
       let prev: [number, number, number, number] | null = null;
@@ -482,21 +484,21 @@ export class RaceRenderer {
               prevC[1] - prevC[3] * w0,
             ],
             true,
-          ).fill({ color, alpha: 0.13 * fade });
+          ).fill({ color, alpha: 0.11 * fade });
           g.moveTo(prev[0], prev[1])
             .lineTo(rlx, rly)
             .stroke({
-              width: 0.28 * (1 - u * 0.7),
+              width: 0.22 * (1 - u * 0.7),
               color: accent,
-              alpha: 0.85 * fade,
+              alpha: 0.6 * fade,
               cap: 'butt',
             });
           g.moveTo(prev[2], prev[3])
             .lineTo(rrx, rry)
             .stroke({
-              width: 0.28 * (1 - u * 0.7),
+              width: 0.22 * (1 - u * 0.7),
               color: accent,
-              alpha: 0.85 * fade,
+              alpha: 0.6 * fade,
               cap: 'butt',
             });
         }

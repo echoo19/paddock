@@ -17,6 +17,12 @@ export interface SyntheticCar {
   gridBehind?: number;
   /** Stop and retire once this much race progress (m) is reached. */
   retireAtProgress?: number;
+  /**
+   * Track-limits excursions: each ends when the car's race progress (m) passes
+   * `atProgress` and adds `seconds` to its total time, charged to the lap it is
+   * on (schemas/SIM_API.md, "Track limits").
+   */
+  penalties?: { atProgress: number; seconds: number }[];
   name?: string;
   design?: Design;
   model?: string;
@@ -73,6 +79,7 @@ interface CarRun {
   lastCrossT: number;
   laps: number[];
   finishEvent: boolean;
+  penalty: number;
 }
 
 export function syntheticRace(opts: SyntheticOptions): { replay: Replay; result: RaceResult } {
@@ -88,7 +95,9 @@ export function syntheticRace(opts: SyntheticOptions): { replay: Replay; result:
     lastCrossT: 0,
     laps: [],
     finishEvent: false,
+    penalty: 0,
   }));
+  const incidents: RaceResult['incidents'] = [];
   const progressAt = (car: number, t: number): number => {
     const c = opts.cars[car]!;
     const raw = c.speed * t - (c.gridBehind ?? 0);
@@ -116,6 +125,21 @@ export function syntheticRace(opts: SyntheticOptions): { replay: Replay; result:
         r.stopT = t + (c.retireAtProgress - p0) / c.speed;
         events.push({ t_s: round(r.stopT), type: 'retire', car });
         return;
+      }
+      for (const pen of c.penalties ?? []) {
+        if (p0 < pen.atProgress && p1 >= pen.atProgress) {
+          const at = t + (pen.atProgress - p0) / c.speed;
+          const lap = Math.floor(pen.atProgress / len) + 1;
+          r.penalty += pen.seconds;
+          events.push({ t_s: round(at), type: 'penalty', car, lap, time_s: pen.seconds });
+          incidents.push({
+            t_s: round(at),
+            lap,
+            s_m: round(pen.atProgress - (lap - 1) * len),
+            type: 'track_limits',
+            car_id: `car_${car}`,
+          });
+        }
       }
       const k0 = Math.floor(p0 / len);
       const k1 = Math.floor(p1 / len);
@@ -240,8 +264,9 @@ export function syntheticRace(opts: SyntheticOptions): { replay: Replay; result:
       const ra = runs[a]!;
       const rb = runs[b]!;
       if (ra.lapsCompleted !== rb.lapsCompleted) return rb.lapsCompleted - ra.lapsCompleted;
-      const ta = ra.lapsCompleted > 0 ? ra.lastCrossT : 0;
-      const tb = rb.lapsCompleted > 0 ? rb.lastCrossT : 0;
+      // Total time includes penalties (SIM_API classification order).
+      const ta = ra.lapsCompleted > 0 ? ra.lastCrossT + ra.penalty : 0;
+      const tb = rb.lapsCompleted > 0 ? rb.lastCrossT + rb.penalty : 0;
       if (ta !== tb) return ta - tb;
       const pa = progressAt(a, end);
       const pb = progressAt(b, end);
@@ -260,7 +285,7 @@ export function syntheticRace(opts: SyntheticOptions): { replay: Replay; result:
     grid: replay.cars.map((c) => c.car_id),
     classification: order.map((car, i) => {
       const r = runs[car]!;
-      const total = r.lapsCompleted > 0 ? round(r.lastCrossT) : 0;
+      const total = r.lapsCompleted > 0 ? round(r.lastCrossT + r.penalty) : 0;
       const best = r.laps.length ? round(Math.min(...r.laps)) : undefined;
       return {
         position: i + 1,
@@ -270,11 +295,12 @@ export function syntheticRace(opts: SyntheticOptions): { replay: Replay; result:
         laps_completed: r.lapsCompleted,
         total_time_s: total,
         ...(i > 0 && r.lapsCompleted === winner.lapsCompleted
-          ? { gap_s: round(r.lastCrossT - winner.lastCrossT) }
+          ? { gap_s: round(r.lastCrossT + r.penalty - (winner.lastCrossT + winner.penalty)) }
           : {}),
+        ...(r.penalty > 0 ? { penalty_s: round(r.penalty) } : {}),
         ...(best !== undefined ? { best_lap_s: best } : {}),
         top_speed_kph: round(opts.cars[car]!.speed * 3.6),
-        incident_count: 0,
+        incident_count: incidents.filter((x) => x.car_id === `car_${car}`).length,
       };
     }),
     ...(fastestCar
@@ -286,7 +312,7 @@ export function syntheticRace(opts: SyntheticOptions): { replay: Replay; result:
           },
         }
       : {}),
-    incidents: [],
+    incidents,
     replay_hash: replay.hash,
     result_hash: '1'.repeat(64),
   };
@@ -314,6 +340,42 @@ export function stressRace(
       design: designs[i % designs.length]!,
       model: 'synthetic',
       harness: 'stress',
+    })),
+  });
+}
+
+/**
+ * Track-limits penalties in a race (route #/race/penalties in fixture mode):
+ * six cars, three laps, three excursions. The second car on the road takes two
+ * and drops places in the classification once its penalty time counts.
+ */
+export function penaltyRace(
+  track: TrackGeometry,
+  designs: Design[],
+): { replay: Replay; result: RaceResult } {
+  const len = track.length_m;
+  return syntheticRace({
+    track,
+    laps: 3,
+    markRate: 0.04,
+    defaultDesign: designs[0]!,
+    cars: Array.from({ length: 6 }, (_, i) => ({
+      speed: 38 - i * 0.35,
+      gridBehind: 6 + i * 8,
+      name: designs[i % designs.length]?.cosmetic?.name ?? `Car ${i + 1}`,
+      design: designs[i % designs.length]!,
+      model: 'synthetic',
+      harness: 'penalties',
+      ...(i === 1
+        ? {
+            penalties: [
+              { atProgress: len * 0.62, seconds: 5 },
+              { atProgress: len * 2.3, seconds: 5 },
+            ],
+          }
+        : i === 4
+          ? { penalties: [{ atProgress: len * 1.45, seconds: 5 }] }
+          : {}),
     })),
   });
 }

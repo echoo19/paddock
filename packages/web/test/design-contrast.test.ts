@@ -108,6 +108,7 @@ describe('design contrast', () => {
       ['--on-accent', '--accent-hover'],
       ['--on-danger', '--danger-fill'],
       ['--on-timing-fastest', '--timing-fastest-fill'],
+      ['--on-caution', '--caution'], // the track-limits tag
       ['--sunk', '--ink'], // the car-label position box
     ];
     for (const [fg, bg] of pairs) {

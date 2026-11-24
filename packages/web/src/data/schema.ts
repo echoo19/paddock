@@ -17,7 +17,9 @@
  */
 import { CH, parse, type Replay, type SchemaName, type SchemaTypeMap } from '@paddock/shared';
 import type {
+  AgentKeySummary,
   ConnectInfo,
+  CreateAgentKeyResult,
   EntryDetail,
   EntryStats,
   EntrySummary,
@@ -250,6 +252,7 @@ export const health: Check<HealthResponse> = (v, p) => {
     benchmark_locked: opt(bool),
     operator: opt(bool),
     integrity_problems: opt(num),
+    agent_key_required: opt(bool),
   })(v, p);
   return {
     ok: true,
@@ -265,6 +268,7 @@ export const health: Check<HealthResponse> = (v, p) => {
     // A server that does not say is treated as signed out only when a call is refused.
     operator: h.operator ?? true,
     integrity_problems: h.integrity_problems ?? 0,
+    agent_key_required: h.agent_key_required ?? false,
   };
 };
 
@@ -486,6 +490,7 @@ export const connectInfo: Check<ConnectInfo> = (v, p) => {
     claude_code: connectLines,
     codex: connectLines,
     stdio_note: opt(str),
+    agent_key: opt(obj({ env_var: str, setup: str })),
   })(v, p);
   const lines = (l: { http: string; stdio?: string }) => ({
     http: l.http,
@@ -496,7 +501,30 @@ export const connectInfo: Check<ConnectInfo> = (v, p) => {
     claude_code: lines(c.claude_code),
     codex: lines(c.codex),
     ...(c.stdio_note !== undefined ? { stdio_note: c.stdio_note } : {}),
+    ...(c.agent_key !== undefined ? { agent_key: c.agent_key } : {}),
   };
+};
+
+export const agentKeySummary: Check<AgentKeySummary> = (v, p) => {
+  const k = obj({
+    id: str,
+    label: opt(str),
+    created_at: str,
+    last_used_at: strOrNull,
+    revoked_at: strOrNull,
+  })(v, p);
+  return {
+    id: k.id,
+    ...(k.label !== undefined ? { label: k.label } : {}),
+    created_at: k.created_at,
+    last_used_at: k.last_used_at,
+    revoked_at: k.revoked_at,
+  };
+};
+
+export const createAgentKeyResult: Check<CreateAgentKeyResult> = (v, p) => {
+  const r = obj({ agent_key: str, key: agentKeySummary })(v, p);
+  return { agent_key: r.agent_key, key: r.key };
 };
 
 /** Build-history items are the Entry schema's build_history items; check them through a minimal Entry. */
