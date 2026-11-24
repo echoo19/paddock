@@ -41,6 +41,11 @@ export interface TowerRow {
   lap: number;
   progressCm: number;
   hasFastestLap: boolean;
+  /**
+   * Track-limits penalty seconds given so far: the sum of the car's penalty
+   * events up to t, or the official total once the row is settled. 0 for none.
+   */
+  penaltyS: number;
   /** Total race time once the car has taken the flag. */
   finishTime?: number;
   /** The official classification row, once this row is settled by it. */
@@ -203,6 +208,29 @@ function gapBetween(index: ReplayIndex, behind: Standing, ahead: Standing, t: nu
   return { kind: 'seconds', seconds: Math.max(0, g.seconds) };
 }
 
+/** Penalty seconds each car has been given by time t, from penalty events. */
+export function penaltiesAt(index: ReplayIndex, t: number): number[] {
+  const out = new Array<number>(index.cars.length).fill(0);
+  for (const e of index.penalties) {
+    if (e.t_s > t) break;
+    out[e.car] = (out[e.car] ?? 0) + (e.time_s ?? 0);
+  }
+  return out;
+}
+
+/** The latest penalty given by time t, for the broadcast moment. */
+export function penaltyAt(
+  index: ReplayIndex,
+  t: number,
+): { car: number; lap: number; time: number; at: number } | undefined {
+  let last: { car: number; lap: number; time: number; at: number } | undefined;
+  for (const e of index.penalties) {
+    if (e.t_s > t) break;
+    last = { car: e.car, lap: e.lap ?? 0, time: e.time_s ?? 0, at: e.t_s };
+  }
+  return last;
+}
+
 /** Which car holds the fastest lap at time t, from fastest_lap events. */
 export function fastestLapAt(
   index: ReplayIndex,
@@ -220,6 +248,7 @@ export function computeTower(index: ReplayIndex, t: number): TowerRow[] {
   const sorted = standingsAt(index, t).sort(compareStanding);
   const leader = sorted[0];
   const fastest = fastestLapAt(index, t);
+  const penalties = penaltiesAt(index, t);
   return sorted.map((s, i) => {
     const ahead = sorted[i - 1];
     const status: CarStatus = s.official
@@ -253,6 +282,9 @@ export function computeTower(index: ReplayIndex, t: number): TowerRow[] {
       lap,
       progressCm: s.progress,
       hasFastestLap: fastest?.car === s.car,
+      penaltyS:
+        Math.round((s.official ? (s.official.penalty_s ?? 0) : (penalties[s.car] ?? 0)) * 1000) /
+        1000,
       ...(finishTime !== undefined && status === 'finished' ? { finishTime } : {}),
       ...(s.official ? { official: s.official } : {}),
     };

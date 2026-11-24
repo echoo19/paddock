@@ -331,3 +331,31 @@ test('every screen renders', async ({ page }) => {
   expect(new Set(ratings).size).toBeGreaterThan(1);
   expect(ratings).toEqual([...ratings].sort((a, b) => b - a));
 });
+
+test('a track-limits penalty shows in the tower, the lower third, the scrubber, and the results', async ({
+  page,
+}) => {
+  await page.goto('?fixtures=1#/race/penalties');
+  await waitReady(page);
+  await page.evaluate(() => window.__paddock?.pause());
+  const replay = (await page.evaluate(() =>
+    fetch('fixture-data/penalties.replay.json').then((r) => r.json()),
+  )) as { events: { type: string; t_s: number; car: number }[] } | null;
+  const first = replay?.events.find((e) => e.type === 'penalty');
+  expect(first).toBeTruthy();
+  await page.evaluate((t) => window.__paddock?.seek(t), first!.t_s + 0.5);
+  await expect(page.getByTestId('penalty-flash')).toBeVisible();
+  await expect(page.getByTestId('penalty-flash')).toContainText('+5 s');
+  await expect(page.getByTestId('tower-penalty')).toHaveCount(1);
+  const order = await page.evaluate(() => window.__paddock?.state()?.order ?? []);
+  expect(order.filter((r) => r.penalty > 0).map((r) => r.penalty)).toEqual([5]);
+  await expect(page.locator('.scrub__mark--penalty')).toHaveCount(3);
+  // Long after the moment, the banner has gone and the mark stays.
+  await page.evaluate((t) => window.__paddock?.seek(t), first!.t_s + 8);
+  await expect(page.getByTestId('penalty-flash')).toHaveCount(0);
+  await expect(page.getByTestId('tower-penalty')).toHaveCount(1);
+  await page.evaluate(() => window.__paddock?.seek(window.__paddock.state()!.duration));
+  await page.getByTestId('results-toggle').click();
+  await expect(page.getByTestId('result-penalty')).toHaveCount(6);
+  await page.screenshot({ path: join(shots, 'race-penalties.png') });
+});

@@ -524,7 +524,7 @@ function RaceBuilder({
   const ds = useData();
   const [trackId, setTrackId] = useState('');
   const [laps, setLaps] = useState(3);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{ title: string; detail: string } | null>(null);
   const [starting, setStarting] = useState(false);
   const lifetime = useLifetime();
   const track = tracks.find((t) => t.id === trackId) ?? tracks[0];
@@ -542,7 +542,7 @@ function RaceBuilder({
       if (shouldStillNavigate(lifetime, startedAt, window.location.hash))
         navigate({ name: 'race', id: race.id });
     } catch (e) {
-      if (!lifetime.aborted) setError(e instanceof Error ? e.message : String(e));
+      if (!lifetime.aborted) setError(raceErrorText(e));
     } finally {
       if (!lifetime.aborted) setStarting(false);
     }
@@ -624,9 +624,11 @@ function RaceBuilder({
         <FlagCheckered aria-hidden="true" /> {starting ? 'Starting' : 'Start race'}
       </button>
       {error ? (
-        <p className="race-builder__error" role="alert" data-testid="race-error">
-          {error}
-        </p>
+        <div className="race-builder__error" role="alert" data-testid="race-error">
+          <WarningOctagon className="race-builder__error-glyph" aria-hidden="true" />
+          <strong>{error.title}</strong>
+          <span>{error.detail}</span>
+        </div>
       ) : selected.length === 1 ? (
         <p className="race-builder__hint">Pick one more car</p>
       ) : ds.kind === 'fixtures' && selected.length > 0 && selected.length < active.length ? (
@@ -634,4 +636,18 @@ function RaceBuilder({
       ) : null}
     </section>
   );
+}
+
+/**
+ * What the race builder says when a race does not start. A simulator without
+ * races yet (`not_implemented`, which the server may pass on as `sim_error`)
+ * is not a failure of this race, so it says so plainly.
+ */
+export function raceErrorText(e: unknown): { title: string; detail: string } {
+  const message = e instanceof Error ? e.message : String(e);
+  const code = e instanceof DataError ? e.code : undefined;
+  if (code === 'not_implemented' || /not implemented/i.test(message)) {
+    return { title: 'Races are not available yet', detail: message };
+  }
+  return { title: 'Race did not start', detail: message };
 }

@@ -5,7 +5,7 @@
 use serde_json::{Value, json};
 
 use super::line::{Line, LineGeometry};
-use super::model::{CarModel, Mode, axle_long_room, wheel_loads};
+use super::model::CarModel;
 use super::profile::{Limits, Profile};
 use super::{Driver, DriverInput, generate_track, theoretical_lap_s};
 use crate::rng::Rng;
@@ -150,61 +150,33 @@ fn merge(target: &mut Value, patch: &Value) {
 // ---------------------------------------------------------------------------------------------
 
 #[test]
-fn axle_room_solves_the_friction_circles() {
-    for &(c1, c2) in &[(4000.0, 4000.0), (5200.0, 2100.0), (900.0, 6000.0)] {
-        for k in 0..20 {
-            let y = (c1 + c2) * f64::from(k) / 19.0;
-            let x = axle_long_room(c1, c2, y).unwrap();
-            let lateral = (c1 * c1 - x * x).max(0.0).sqrt() + (c2 * c2 - x * x).max(0.0).sqrt();
-            assert!(x <= c1.min(c2) + 1e-9);
-            if x < c1.min(c2) - 1e-6 {
-                assert!(
-                    (lateral - y).abs() < 1e-6 * (c1 + c2),
-                    "{c1} {c2} {y}: {lateral}"
-                );
-            } else {
-                assert!(lateral >= y - 1e-6);
-            }
-        }
-        assert!(axle_long_room(c1, c2, (c1 + c2) * 1.01).is_none());
-    }
-}
-
-#[test]
-fn wheel_loads_conserve_weight_and_downforce() {
-    let model = CarModel::new(&spec_of(&reference()));
-    let weight = model.m * model.g;
-    for &(fx, fy) in &[
-        (0.0, 0.0),
-        (8000.0, 0.0),
-        (-12000.0, 9000.0),
-        (3000.0, -20000.0),
-    ] {
-        let loads = wheel_loads(&model, 1500.0, 2000.0, fx, fy);
-        let total: f64 = loads.iter().sum();
-        assert!((total - weight - 3500.0).abs() < 1e-6, "{loads:?}");
-        assert!(loads.iter().all(|z| *z >= 0.0));
-    }
-}
-
-#[test]
 fn limits_follow_the_physics() {
     let model = CarModel::new(&spec_of(&reference()));
     // More downforce at speed: more lateral grip.
-    assert!(model.max_lateral(60.0, 1.0) > model.max_lateral(15.0, 1.0));
+    assert!(model.max_lateral(60.0) > model.max_lateral(15.0));
     // Cornering uses up grip that braking and traction would have.
-    let straight = model.long_limit(30.0, 0.0, Mode::Brake, 1.0);
-    let cornering = model.long_limit(30.0, 0.8 * model.max_lateral(30.0, 1.0), Mode::Brake, 1.0);
+    let straight = model.brake_limit(30.0, 0.0).unwrap();
+    let a_max = model.max_lateral(30.0);
+    let cornering = model.brake_limit(30.0, 0.8 * a_max).unwrap();
     assert!(
-        cornering.fx_n > straight.fx_n,
+        cornering.a_t > straight.a_t,
         "braking in a corner is weaker"
     );
-    // The plain friction bound: braking in a straight line is at most mu times the load.
-    let total = model.m * model.g + (model.q_front + model.q_rear) * 900.0;
-    assert!(-straight.fx_n <= 1.6 * total, "{}", straight.fx_n);
-    let traction = model.long_limit(10.0, 0.0, Mode::Drive, 1.0);
-    let turning = model.long_limit(10.0, 0.9 * model.max_lateral(10.0, 1.0), Mode::Drive, 1.0);
-    assert!(turning.effort < traction.effort);
+    // The plain friction bound: braking in a straight line is at most mu times the load
+    // (plus drag).
+    let (down_f, down_r) = model.spec().downforce_n(30.0);
+    let total = model.m * model.g + down_f + down_r;
+    assert!(
+        -straight.a_t * model.m <= 1.6 * total + model.drag(30.0),
+        "{}",
+        straight.a_t
+    );
+    let traction = model.drive_interval(10.0, 0.0).unwrap().1;
+    let turning = model
+        .drive_interval(10.0, 0.9 * model.max_lateral(10.0))
+        .unwrap()
+        .1;
+    assert!(turning.command < traction.command);
 }
 
 #[test]
@@ -214,14 +186,11 @@ fn front_drive_and_high_drag_cars_get_a_lower_cornering_limit_than_the_plain_bou
         "powertrain": { "drivetrain": "FWD" },
         "aero": { "front_wing_pct": 100, "rear_wing_pct": 100 }
     })));
-    let model = CarModel::new(&fwd);
     let v = 55.0;
-    let held = model.max_lateral(v, 1.0);
-    // Plain bound: both axles at mu(Fz) Fz with the lateral load split by moment balance
-    // and no longitudinal force: what can_hold allows for a car with no drag.
-    let mut no_drag = model.clone();
-    no_drag.k_drag = 0.0;
-    let plain = no_drag.max_lateral(v, 1.0);
+    let held = CarModel::new(&fwd).max_lateral(v);
+    let mut no_drag = fwd.clone();
+    no_drag.drag_area_m2 = 0.0;
+    let plain = CarModel::new(&no_drag).max_lateral(v);
     assert!(held < plain * 0.99, "{held} vs {plain}");
 }
 
@@ -297,7 +266,7 @@ fn profile_respects_top_speed_and_is_slowest_in_the_tightest_corner() {
         let tm = TrackModel::new(&track).unwrap();
         let line = Line::build(&tm, &LineGeometry::of(&spec));
         let limits = Limits::new(&model, 1.0);
-        let profile = Profile::build(&model, &limits, &line);
+        let profile = Profile::build(&limits, &line);
         let v_top = spec.top_speed_ms();
         assert!(profile.v.iter().all(|v| *v <= v_top + 1e-9 && *v > 0.0));
         // Slowest point within a few samples of the tightest point of the line.
@@ -948,21 +917,16 @@ fn a_bend_tighter_than_full_lock_is_driven_on_a_wider_line() {
 fn straight_line_traction_uses_each_tires_full_capacity() {
     // Review finding 3: no flat reserve on rear traction or braking when nothing turns.
     let model = CarModel::new(&spec_of(&reference()));
-    let lim = model.long_limit(10.0, 0.0, Mode::Drive, 1.0);
-    let q = 0.5 * model.spec().air_density_kgm3 * 100.0;
-    let loads = wheel_loads(
-        &model,
-        q * model.spec().lift_area_front_m2,
-        q * model.spec().lift_area_rear_m2,
-        lim.fx_n,
-        0.0,
-    );
-    let rear_capacity = model.capacity(loads[2], 1.0) + model.capacity(loads[3], 1.0);
-    assert!(
-        (lim.effort - rear_capacity).abs() < 0.01 * rear_capacity,
-        "drive limit {} vs rear tire capacity {rear_capacity}",
-        lim.effort
-    );
+    let (_, hi) = model.drive_interval(10.0, 0.0).unwrap();
+    let full = model.spec().policy_drive_force_n(10.0);
+    for w in &hi.out.wheels[2..] {
+        assert!(
+            w.utilization > 0.99 || hi.command >= full * 0.999,
+            "rear tire at {} of its capacity with drive {} of {full} N",
+            w.utilization,
+            hi.command
+        );
+    }
 }
 
 #[test]
@@ -972,26 +936,49 @@ fn straight_braking_goes_past_first_lock_when_that_stops_harder() {
     let model = CarModel::new(&spec_of(&variant(json!({
         "brakes": { "size_tier": 3, "bias_front_pct": 75 }
     }))));
-    let lim = model.long_limit(30.0, 0.0, Mode::Brake, 1.0);
-    let decel = -model.path_accel(30.0, lim.fx_n, 0.0, 0.0);
+    let decel = -model.straight_brake(30.0).unwrap().a_t;
     assert!(decel > 15.0, "straight-line deceleration {decel} m/s^2");
     // A smaller brake on the same car stops less hard: the hardware tiers matter.
     let weak = CarModel::new(&spec_of(&variant(json!({
         "brakes": { "size_tier": 1, "bias_front_pct": 75 }
     }))));
-    let lim = weak.long_limit(30.0, 0.0, Mode::Brake, 1.0);
-    assert!(-weak.path_accel(30.0, lim.fx_n, 0.0, 0.0) < decel - 1.0);
+    assert!(-weak.straight_brake(30.0).unwrap().a_t < decel - 1.0);
 }
 
 #[test]
-fn path_acceleration_includes_the_lateral_force_along_a_sliding_path() {
-    // Review finding 6: with sideslip beta the speed changes by a_x cos(beta) + a_y sin(beta);
-    // the review measured -0.037 rad at 15.5 m/s^2 on Copper Quay, about -0.57 m/s^2.
+fn a_trims_path_acceleration_is_what_the_simulator_does() {
+    // Re-review finding 9: the planner's path acceleration comes from the simulator's own
+    // body-frame forces, projected onto the velocity; stepping the car from the trim state
+    // changes its speed by exactly that (to first order in the step).
     let model = CarModel::new(&spec_of(&reference()));
-    let base = model.path_accel(30.0, model.drag(30.0), 15.5, 0.0);
-    let slid = model.path_accel(30.0, model.drag(30.0), 15.5, -0.037);
-    assert!(base.abs() < 1e-9);
-    assert!((slid + 0.57).abs() < 0.03, "{slid}");
+    for (v, frac) in [(20.0, 0.0), (30.0, 0.6), (45.0, 0.9)] {
+        let a_lat = frac * model.max_lateral(v);
+        let (_, hi) = model.drive_interval(v, a_lat).unwrap();
+        let mut car = crate::CarState::new(model.spec(), 0.0, 0.0, 0.0, v);
+        car.vx = v * crate::math::cos(hi.beta);
+        car.vy = v * crate::math::sin(hi.beta);
+        car.yaw_rate = a_lat / v;
+        car.transfer_fx_n = hi.transfer.0;
+        car.transfer_fy_n = hi.transfer.1;
+        let full = model.spec().policy_drive_force_n(car.body_velocity().0);
+        car.step(
+            model.spec(),
+            crate::Controls {
+                throttle: hi.command / full,
+                brake: 0.0,
+                steer: hi.delta / model.max_steer,
+            },
+        );
+        let dv = (car.speed_ms() - v) / crate::DT;
+        assert!(
+            (dv - hi.a_t).abs() < 0.02 + 0.01 * hi.a_t.abs(),
+            "{v} m/s: {dv} vs {}",
+            hi.a_t
+        );
+    }
+    // No invented sideslip on a straight, even with every driven tire at its grip.
+    let (_, hi) = model.drive_interval(30.0, 0.0).unwrap();
+    assert!(hi.beta.abs() < 1e-9, "sideslip {} on a straight", hi.beta);
 }
 
 #[test]
@@ -1043,4 +1030,116 @@ fn recovers_from_the_reviews_long_reach_upsets_within_the_no_progress_rule() {
             t.incidents
         );
     }
+}
+
+#[test]
+fn recovers_a_long_wide_car_through_the_gate_it_missed_on_seed_23() {
+    // Re-review finding 3: a 3.2 m wheelbase, 2.0 m track, 40% front car on generated seed 23,
+    // held at full throttle and full left lock from 20 to 23 s, missed gate 84 (841.3 m),
+    // circled it switching between goals before and after it, and retired with no lap.
+    // Unforced it finishes in 38.7 s.
+    let track = generate_track(23).unwrap();
+    let car = variant(json!({
+        "chassis": { "wheelbase_m": 3.2, "track_width_m": 2.0, "weight_dist_front_pct": 40 }
+    }));
+    let t = run_with_upset(
+        &car,
+        &track,
+        1,
+        (20.0, 23.0),
+        Controls {
+            throttle: 1.0,
+            brake: 0.0,
+            steer: -1.0,
+        },
+    );
+    assert_eq!(t.status, RunStatus::Finished, "{:?}", t.incidents);
+    assert_eq!(t.laps_completed, 1);
+    // The upset really did put the car off the track.
+    assert!(unclean(&t) > 0, "{:?}", t.incidents);
+}
+
+#[test]
+fn a_rejoin_path_keeps_inside_track_limits_when_one_can() {
+    // Re-review finding 3: on an 8 m straight, a 2.0 m track car 12 m before a gate, 3.5 m
+    // right of center, heading 1.5 rad left of the road. The shortest path back through the
+    // gate took its center 5.64 m from the centerline, beyond the 5.0 m track-limits line (a
+    // 5 s penalty), while a path 0.7 m longer stays within 4.77 m.
+    use super::rejoin::{Context, Path, Pose, Recovery};
+    use crate::math::{cos, sin, tan};
+    let track = TrackModel::new(&oval(8.0, 60.0, 300.0)).unwrap();
+    let car = spec_of(&variant(json!({
+        "chassis": { "wheelbase_m": 3.2, "track_width_m": 2.0, "weight_dist_front_pct": 40 }
+    })));
+    let model = CarModel::new(&car);
+    let (index, gate) = track
+        .gates()
+        .iter()
+        .enumerate()
+        .find(|(_, g)| g.s_m > 40.0)
+        .unwrap();
+    let next = super::NextGate {
+        index,
+        s_m: gate.s_m,
+        left: gate.left,
+        right: gate.right,
+        side: crate::replay::GateSide::Behind,
+    };
+    let c = track.point_at(gate.s_m - 12.0);
+    let from = Pose {
+        x: c.x - 3.5 * sin(c.heading),
+        y: c.y + 3.5 * cos(c.heading),
+        heading: c.heading - 1.5,
+    };
+    let limit = 0.5 * track.width_m() + 0.5 * car.track_width_m;
+    assert!((limit - 5.0).abs() < 1e-9);
+    let line = Line::build(&track, &LineGeometry::of(&car));
+    let ctx = Context::new(
+        &track,
+        next,
+        gate.s_m - 12.0,
+        0.5 * car.track_width_m,
+        model.a.max(model.b),
+        model.wb / tan(model.max_steer),
+        (&line.offset, line.ds_c),
+        &[],
+    )
+    .unwrap();
+    // Walks a path (and the straight after it) finely: the farthest its center gets from the
+    // centerline, and whether it passes the gate by the recorder's own rule.
+    let walk = |path: &Path, extension: f64| {
+        let total = path.length() + extension;
+        let (mut farthest, mut crosses) = (0.0_f64, false);
+        let mut prev = from;
+        for k in 0..=(total / 0.05).ceil() as usize {
+            let p = path.pose_at(from, (k as f64 * 0.05).min(total));
+            farthest = farthest.max(track.project(p.x, p.y).distance_m);
+            crosses |=
+                crate::replay::gate_crossing(gate, [prev.x, prev.y], [p.x, p.y], -1.0).is_some();
+            prev = p;
+        }
+        (farthest, crosses)
+    };
+    // The trade-off is real here: the shortest path through the gate breaks track limits.
+    let (shortest, shortest_m) = Recovery::candidates(&ctx, from)
+        .into_iter()
+        .filter_map(|(_, goal, path)| {
+            let (farthest, crosses) = walk(&path, goal.extension);
+            crosses.then_some((path.length() + goal.extension, farthest))
+        })
+        .min_by(|a, b| a.0.total_cmp(&b.0))
+        .unwrap();
+    assert!(
+        shortest_m > limit,
+        "shortest {shortest:.2} m reaches {shortest_m:.2} m"
+    );
+    // The chosen path goes through the gate and keeps the car's center inside the line.
+    let chosen = Recovery::search(&ctx, from, 0.0).unwrap();
+    let (farthest, crosses) = walk(&chosen.path, chosen.extension);
+    let length = chosen.path.length() + chosen.extension;
+    assert!(
+        crosses && farthest <= limit,
+        "chosen {length:.2} m reaches {farthest:.2} m (crosses {crosses}); shortest \
+         {shortest:.2} m reaches {shortest_m:.2} m"
+    );
 }

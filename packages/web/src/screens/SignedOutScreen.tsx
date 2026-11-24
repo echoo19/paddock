@@ -1,5 +1,6 @@
 import { ArrowClockwise, ArrowSquareOut, Warning } from '@phosphor-icons/react';
 import { CopyCommand } from '../components/ui';
+import { useResource } from '../data/hooks';
 
 /** True when the page was opened on a host whose cookie jar is not 127.0.0.1's. */
 export function wrongHost(hostname: string): boolean {
@@ -14,26 +15,73 @@ export function onLoopbackIp(href: string): string {
 }
 
 /**
+ * The origin whose cookie jar holds the sign-in: the server's public URL, read
+ * from the public connect info (its MCP URL lives on that origin).
+ */
+export function signInOrigin(mcpUrl: string | undefined): string | undefined {
+  if (!mcpUrl) return undefined;
+  try {
+    return new URL(mcpUrl).origin;
+  } catch {
+    return undefined;
+  }
+}
+
+/** The same page on another origin. */
+export function onOrigin(href: string, origin: string): string {
+  const u = new URL(href);
+  const o = new URL(origin);
+  u.protocol = o.protocol;
+  u.hostname = o.hostname;
+  // Setting the host alone keeps the old port; take the target's (or none).
+  u.port = o.port;
+  return u.toString();
+}
+
+/**
+ * Where to send a visitor whose page is not on the sign-in host, or nothing
+ * when it is. With the server's public URL known, any other host is wrong
+ * (a LAN address, a reverse proxy's name, localhost). Without it, the loopback
+ * rule: the link Paddock prints is on 127.0.0.1, so localhost is wrong.
+ */
+export function hostHint(
+  href: string,
+  origin: string | undefined,
+): { here: string; there: string; link: string } | null {
+  const here = new URL(href);
+  if (origin) {
+    const there = new URL(origin);
+    if (here.host === there.host) return null;
+    return { here: here.hostname, there: there.host, link: onOrigin(href, origin) };
+  }
+  if (!wrongHost(here.hostname)) return null;
+  return { here: here.hostname, there: '127.0.0.1', link: onLoopbackIp(href) };
+}
+
+/**
  * Shown when the server says this browser is not the operator: on load
  * (health says operator: false) or when any operator call answers 401.
  * Paddock signs a browser in only through a one-time link.
  */
 export function SignedOutScreen({ onRetry, checking }: { onRetry: () => void; checking: boolean }) {
-  const host = window.location.host;
-  const misplaced = wrongHost(window.location.hostname);
+  // Public: tells us the server's public URL, and so which host signs in.
+  const connect = useResource((d) => d.connect(), []);
+  const origin = signInOrigin(connect.status === 'ok' ? connect.data.mcp_url : undefined);
+  const hint = hostHint(window.location.href, origin);
+  const sampleOrigin = origin ?? `http://127.0.0.1:${window.location.port || '4700'}`;
 
   return (
     <div className="page page--signin" data-testid="screen-signed-out">
       <h1 className="signin__title">Sign in to this Paddock</h1>
 
-      {misplaced ? (
+      {hint ? (
         <div className="notice notice--block" role="alert" data-testid="signin-wrong-host">
           <Warning className="notice__glyph notice__glyph--caution" aria-hidden="true" />
           <p className="notice__text">
-            This page is on <strong>{window.location.hostname}</strong>. Paddock signs in on{' '}
-            <strong>127.0.0.1</strong>, a different site to the browser.{' '}
-            <a href={onLoopbackIp(window.location.href)} data-testid="signin-loopback-link">
-              Open on 127.0.0.1 <ArrowSquareOut aria-hidden="true" />
+            This page is on <strong>{hint.here}</strong>. Paddock signs in on{' '}
+            <strong>{hint.there}</strong>, a different site to the browser.{' '}
+            <a href={hint.link} data-testid="signin-loopback-link">
+              Open on {hint.there} <ArrowSquareOut aria-hidden="true" />
             </a>
           </p>
         </div>
@@ -42,14 +90,14 @@ export function SignedOutScreen({ onRetry, checking }: { onRetry: () => void; ch
       <section className="panel signin__ways">
         <div className="signin__way">
           <h2 className="panel__title">Open the link Paddock printed</h2>
-          <code className="signin__sample mono">
-            Sign in to the web UI: http://127.0.0.1:{host.split(':')[1] ?? '4700'}/?k=…
+          <code className="signin__sample mono" data-testid="signin-sample">
+            Sign in to the web UI: {sampleOrigin}/?k=…
           </code>
           <p className="signin__fact">One use, expires after 10 minutes</p>
         </div>
         <div className="signin__way">
           <h2 className="panel__title">Or print a fresh link</h2>
-          <p className="signin__fact">In a terminal, in the folder Paddock started from</p>
+          <p className="signin__fact">On the Paddock machine, in the folder it started from</p>
           <CopyCommand command="paddock open" label="Print a new sign-in link" />
           <CopyCommand
             command="paddock open --open"
