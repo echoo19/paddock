@@ -67,6 +67,7 @@ const tokens = new Map(
 const LOCAL_VARS = new Set([
   '--travel',
   '--car',
+  '--car-rim',
   '--pct',
   '--lane',
   '--lanes',
