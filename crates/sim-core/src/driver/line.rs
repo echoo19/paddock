@@ -4,20 +4,17 @@
 //! the driver can look it up by the simulator's projection (`position.s_m`). The offsets
 //! minimize the sum of squared second differences of the line's points (a discrete
 //! minimum-curvature line) subject to `|e_i| <= half_width - margin`, where the margin keeps
-//! all four wheels of this car on the track. The problem is a convex quadratic program; it is
-//! solved by projected Gauss-Seidel on a hierarchy of coarser sample spacings (every 2^k-th
-//! sample, coarse to fine, interpolating between levels), which converges quickly at every
-//! wavelength.
+//! all four wheels of this car on the track. The objective is exactly quadratic in the offsets
+//! (`H e = -g` with `H` cyclic pentadiagonal), so the problem is solved exactly: a primal-dual
+//! active-set loop fixes the offsets that sit on their bounds, and each pass solves the cyclic
+//! system directly (a banded `L D L^T` factorization plus a 2x2 Schur complement for the
+//! wrap-around). An iterative smoother stops far from the optimum on this ill-conditioned
+//! fourth-order problem, and where it stopped depended on where sample 0 (the start line)
+//! sat; the exact optimum does not. The offsets are solved along the normals of the sampled
+//! polyline (see [`solve_on_polyline`]) for the same reason.
 
 use crate::math::{atan2, cos, hypot, sin};
 use crate::track::TrackModel;
-
-/// Sweeps per level of the hierarchy, at most.
-const MAX_SWEEPS: usize = 400;
-/// A level is done when no offset moved more than this in a sweep, m.
-const SWEEP_TOLERANCE_M: f64 = 1e-4;
-/// The coarsest level keeps at least this many points.
-const COARSEST_POINTS: usize = 12;
 
 /// The racing line, sampled at the centerline samples.
 #[derive(Debug, Clone)]
@@ -47,45 +44,23 @@ impl Line {
         self.offset.len()
     }
 
-    /// Builds the line on `track` keeping the line at least `margin` from either edge.
+    /// Builds the line on `track` keeping it at least `margin` from either edge.
     pub fn build(track: &TrackModel, margin: f64) -> Line {
-        let n = track.sample_count();
+        let frame = Frame::of(track);
         let bound = (track.width_m() / 2.0 - margin).max(0.0);
-        let mut cx = Vec::with_capacity(n);
-        let mut cy = Vec::with_capacity(n);
-        let mut nx = Vec::with_capacity(n);
-        let mut ny = Vec::with_capacity(n);
-        for i in 0..n {
-            let p = track.sample(i);
-            cx.push(p.x);
-            cy.push(p.y);
-            nx.push(-sin(p.heading));
-            ny.push(cos(p.heading));
-        }
-        let mut e = vec![0.0; n];
+        let bounds = vec![bound; frame.len()];
+        let e = solve_on_polyline(&frame, &bounds);
+        Line::from_offsets(track, &frame, e, bound)
+    }
 
-        // Levels: step 2^k down to 1.
-        let mut step = 1usize;
-        while n / (step * 2) >= COARSEST_POINTS {
-            step *= 2;
-        }
-        loop {
-            let idx: Vec<usize> = (0..n).step_by(step).collect();
-            relax(&idx, &cx, &cy, &nx, &ny, &mut e, bound);
-            if step > 1 {
-                interpolate(&idx, n, &mut e);
-            }
-            if step == 1 {
-                break;
-            }
-            step /= 2;
-        }
-
+    /// The line with offsets `e` on `frame`: positions, headings, curvature, segment lengths.
+    fn from_offsets(track: &TrackModel, frame: &Frame, e: Vec<f64>, bound: f64) -> Line {
+        let n = frame.len();
         let x: Vec<f64> = (0..n)
-            .map(|i| get(&cx, i) + get(&e, i) * get(&nx, i))
+            .map(|i| get(&frame.cx, i) + get(&e, i) * get(&frame.nx, i))
             .collect();
         let y: Vec<f64> = (0..n)
-            .map(|i| get(&cy, i) + get(&e, i) * get(&ny, i))
+            .map(|i| get(&frame.cy, i) + get(&e, i) * get(&frame.ny, i))
             .collect();
         let at = |v: &[f64], i: isize| get(v, i.rem_euclid(n as isize) as usize);
         let seg: Vec<f64> = (0..n as isize)
@@ -120,6 +95,339 @@ impl Line {
     }
 }
 
+/// The centerline samples and their right-hand normals.
+struct Frame {
+    cx: Vec<f64>,
+    cy: Vec<f64>,
+    nx: Vec<f64>,
+    ny: Vec<f64>,
+}
+
+impl Frame {
+    fn of(track: &TrackModel) -> Frame {
+        let n = track.sample_count();
+        let mut f = Frame {
+            cx: Vec::with_capacity(n),
+            cy: Vec::with_capacity(n),
+            nx: Vec::with_capacity(n),
+            ny: Vec::with_capacity(n),
+        };
+        for i in 0..n {
+            let p = track.sample(i);
+            f.cx.push(p.x);
+            f.cy.push(p.y);
+            f.nx.push(-sin(p.heading));
+            f.ny.push(cos(p.heading));
+        }
+        f
+    }
+
+    fn len(&self) -> usize {
+        self.cx.len()
+    }
+
+    /// The same points with normals from the polyline's own direction (central differences).
+    fn polyline_normals(&self) -> Frame {
+        let n = self.len();
+        let mut nx = Vec::with_capacity(n);
+        let mut ny = Vec::with_capacity(n);
+        for i in 0..n as isize {
+            let (a, b) = (self.wrap(i - 1), self.wrap(i + 1));
+            let (tx, ty) = (
+                get(&self.cx, b) - get(&self.cx, a),
+                get(&self.cy, b) - get(&self.cy, a),
+            );
+            let l = hypot(tx, ty).max(1e-12);
+            // Right-hand normal of the direction (tx, ty), on screen (y down).
+            nx.push(-ty / l);
+            ny.push(tx / l);
+        }
+        Frame {
+            cx: self.cx.clone(),
+            cy: self.cy.clone(),
+            nx,
+            ny,
+        }
+    }
+
+    fn wrap(&self, i: isize) -> usize {
+        i.rem_euclid(self.len().max(1) as isize) as usize
+    }
+
+    /// Dot product of the normals at samples `i` and `j` (wrapped).
+    fn dot(&self, i: isize, j: isize) -> f64 {
+        let (i, j) = (self.wrap(i), self.wrap(j));
+        get(&self.nx, i) * get(&self.nx, j) + get(&self.ny, i) * get(&self.ny, j)
+    }
+}
+
+/// The quadratic `J(e) = sum_k |p_(k-1) - 2 p_k + p_(k+1)|^2` with `p_i = c_i + e_i n_i`:
+/// `J = e^T H e / 2 + g^T e + const` up to a factor of two, `H` cyclic pentadiagonal.
+struct Quadratic {
+    /// `H[i][i]`, `H[i][i+1]`, `H[i][i+2]` (indices wrapped).
+    d: Vec<f64>,
+    o1: Vec<f64>,
+    o2: Vec<f64>,
+    g: Vec<f64>,
+}
+
+/// Weight of the path-length term against the curvature term, per squared sample spacing.
+const LENGTH_WEIGHT: f64 = 0.0;
+/// A tiny ridge on the diagonal so `H` stays safely positive definite on long straights.
+const RIDGE: f64 = 1e-9;
+
+impl Quadratic {
+    fn of(frame: &Frame) -> Quadratic {
+        let n = frame.len();
+        let c = |i: isize| {
+            let i = frame.wrap(i);
+            (get(&frame.cx, i), get(&frame.cy, i))
+        };
+        let d0 = |k: isize| {
+            let (a, b, q) = (c(k - 1), c(k), c(k + 1));
+            (a.0 - 2.0 * b.0 + q.0, a.1 - 2.0 * b.1 + q.1)
+        };
+        // The path-length term, scaled by the sample spacing so its weight does not depend
+        // on the resolution.
+        let ds2 = {
+            let (a, b) = (c(0), c(1));
+            (a.0 - b.0) * (a.0 - b.0) + (a.1 - b.1) * (a.1 - b.1)
+        };
+        let lam = LENGTH_WEIGHT * ds2;
+        let mut out = Quadratic {
+            d: vec![6.0 + 2.0 * lam + RIDGE; n],
+            o1: Vec::with_capacity(n),
+            o2: Vec::with_capacity(n),
+            g: Vec::with_capacity(n),
+        };
+        for i in 0..n as isize {
+            out.o1.push((-4.0 - lam) * frame.dot(i, i + 1));
+            out.o2.push(frame.dot(i, i + 2));
+            let (a, b, q) = (d0(i - 1), d0(i), d0(i + 1));
+            let w = frame.wrap(i);
+            let (ux, uy) = (get(&frame.nx, w), get(&frame.ny, w));
+            out.g.push(
+                (a.0 - 2.0 * b.0 + q.0) * ux + (a.1 - 2.0 * b.1 + q.1) * uy
+                    - lam * (b.0 * ux + b.1 * uy),
+            );
+        }
+        out
+    }
+
+    fn len(&self) -> usize {
+        self.d.len()
+    }
+
+    /// `H[i][j]` for `|i - j| <= 2` around the loop, else 0.
+    fn entry(&self, i: usize, j: usize) -> f64 {
+        let n = self.len();
+        if i == j {
+            return get(&self.d, i);
+        }
+        let fwd = (j + n - i) % n;
+        let back = (i + n - j) % n;
+        match (fwd, back) {
+            (1, _) => get(&self.o1, i),
+            (_, 1) => get(&self.o1, j),
+            (2, _) => get(&self.o2, i),
+            (_, 2) => get(&self.o2, j),
+            _ => 0.0,
+        }
+    }
+
+    /// `(H e)_i`.
+    fn times(&self, e: &[f64], i: usize) -> f64 {
+        let n = self.len();
+        (0..5)
+            .map(|k| {
+                let j = (i + n + k - 2) % n;
+                self.entry(i, j) * get(e, j)
+            })
+            .sum()
+    }
+}
+
+/// Minimum-curvature offsets within `|e_i| <= bounds_i`: the exact optimum of the quadratic,
+/// by a primal-dual active-set loop over direct solves.
+fn solve(frame: &Frame, bounds: &[f64]) -> Vec<f64> {
+    let n = frame.len();
+    if n < 6 {
+        return vec![0.0; n];
+    }
+    let q = Quadratic::of(frame);
+    // fixed[i]: 0 free, +1 at its upper bound, -1 at its lower bound.
+    let mut fixed = vec![0i8; n];
+    let mut e = solve_fixed(&q, bounds, &fixed);
+    for _ in 0..ACTIVE_SET_PASSES {
+        let next: Vec<i8> = (0..n)
+            .map(|i| {
+                let b = get(bounds, i);
+                let ei = get(&e, i);
+                // Gradient of J at e; a variable held at a bound stays there while the
+                // objective still pushes it outward.
+                let grad = q.times(&e, i) + get(&q.g, i);
+                match fixed.get(i).copied().unwrap_or(0) {
+                    1 if grad <= 0.0 => 1,
+                    -1 if grad >= 0.0 => -1,
+                    _ if ei > b => 1,
+                    _ if ei < -b => -1,
+                    _ => 0,
+                }
+            })
+            .collect();
+        if next == fixed {
+            break;
+        }
+        fixed = next;
+        e = solve_fixed(&q, bounds, &fixed);
+    }
+    // Numerical safety: never outside the bounds.
+    for (o, b) in e.iter_mut().zip(bounds) {
+        *o = o.clamp(-b, *b);
+    }
+    e
+}
+
+/// Solves for the line with the normals of the sampled centerline polyline itself (central
+/// differences), then measures the offsets back along the spline normals the simulator uses.
+/// The spline's analytic heading and the polyline through its 2 m samples disagree slightly
+/// where the spline's curvature jumps (where its cubic pieces meet), and how the samples fall
+/// on those jumps depends on where sample 0, the start line, sits; offsetting along the
+/// analytic normals carried that phase-dependent noise into the line.
+fn solve_on_polyline(frame: &Frame, bounds: &[f64]) -> Vec<f64> {
+    let n = frame.len();
+    let poly = frame.polyline_normals();
+    let e = solve(&poly, bounds);
+    (0..n)
+        .map(|i| {
+            let px = get(&poly.cx, i) + get(&e, i) * get(&poly.nx, i);
+            let py = get(&poly.cy, i) + get(&e, i) * get(&poly.ny, i);
+            let o = (px - get(&frame.cx, i)) * get(&frame.nx, i)
+                + (py - get(&frame.cy, i)) * get(&frame.ny, i);
+            o.clamp(-get(bounds, i), get(bounds, i))
+        })
+        .collect()
+}
+
+/// Passes of the active-set loop, at most (it settles in a handful on real tracks).
+const ACTIVE_SET_PASSES: usize = 100;
+
+/// Solves `H e = -g` with the variables in `fixed` held at their bounds.
+fn solve_fixed(q: &Quadratic, bounds: &[f64], fixed: &[i8]) -> Vec<f64> {
+    let n = q.len();
+    let held = |i: usize| -> Option<f64> {
+        match fixed.get(i).copied().unwrap_or(0) {
+            1 => Some(get(bounds, i)),
+            -1 => Some(-get(bounds, i)),
+            _ => None,
+        }
+    };
+    // The system with held variables replaced by identity rows (and their columns moved to
+    // the right-hand side), which keeps it symmetric and cyclic pentadiagonal.
+    let m = |i: usize, j: usize| -> f64 {
+        match (held(i), held(j)) {
+            (Some(_), _) | (_, Some(_)) => {
+                if i == j {
+                    1.0
+                } else {
+                    0.0
+                }
+            }
+            _ => q.entry(i, j),
+        }
+    };
+    let rhs: Vec<f64> = (0..n)
+        .map(|i| match held(i) {
+            Some(v) => v,
+            None => {
+                let mut r = -get(&q.g, i);
+                for k in 0..5 {
+                    let j = (i + n + k - 2) % n;
+                    if j != i
+                        && let Some(v) = held(j)
+                    {
+                        r -= q.entry(i, j) * v;
+                    }
+                }
+                r
+            }
+        })
+        .collect();
+    solve_cyclic(n, &m, &rhs)
+}
+
+/// Solves a symmetric positive definite cyclic pentadiagonal system `M x = r` given by its
+/// entries `m(i, j)`: the leading `(n-2)` block is banded (factored as `L D L^T`), and the last
+/// two unknowns, which the wrap-around couples to the first two, come from a 2x2 Schur
+/// complement.
+fn solve_cyclic(n: usize, m: &dyn Fn(usize, usize) -> f64, r: &[f64]) -> Vec<f64> {
+    let k = n - 2;
+    let (p, q) = (n - 2, n - 1);
+    // Banded factorization of the leading block: D (diagonal), L1 and L2 (first and second
+    // subdiagonals of the unit lower factor).
+    let mut dd: Vec<f64> = Vec::with_capacity(k);
+    let mut l1: Vec<f64> = Vec::with_capacity(k);
+    let mut l2: Vec<f64> = Vec::with_capacity(k);
+    let back =
+        |v: &[f64], i: usize, by: usize| -> f64 { i.checked_sub(by).map_or(0.0, |j| get(v, j)) };
+    for i in 0..k {
+        let di = m(i, i)
+            - back(&l1, i, 1) * back(&l1, i, 1) * back(&dd, i, 1)
+            - back(&l2, i, 2) * back(&l2, i, 2) * back(&dd, i, 2);
+        let di = if di.abs() > 1e-300 { di } else { 1e-300 };
+        dd.push(di);
+        l1.push(if i + 1 < k {
+            (m(i + 1, i) - back(&l2, i, 1) * back(&l1, i, 1) * back(&dd, i, 1)) / di
+        } else {
+            0.0
+        });
+        l2.push(if i + 2 < k { m(i + 2, i) / di } else { 0.0 });
+    }
+    let band_solve = |rhs: &[f64]| -> Vec<f64> {
+        let mut y: Vec<f64> = Vec::with_capacity(k);
+        for i in 0..k {
+            let v =
+                get(rhs, i) - back(&l1, i, 1) * back(&y, i, 1) - back(&l2, i, 2) * back(&y, i, 2);
+            y.push(v);
+        }
+        let mut x = vec![0.0; k];
+        for i in (0..k).rev() {
+            let v = get(&y, i) / get(&dd, i)
+                - get(&l1, i) * get(&x, i + 1)
+                - get(&l2, i) * get(&x, i + 2);
+            if let Some(slot) = x.get_mut(i) {
+                *slot = v;
+            }
+        }
+        x
+    };
+    // Coupling columns of the last two unknowns into the leading block.
+    let col = |c: usize| -> Vec<f64> { (0..k).map(|i| m(i, c)).collect() };
+    let (bp, bq) = (col(p), col(q));
+    let ry: Vec<f64> = (0..k).map(|i| get(r, i)).collect();
+    let (ay, ap, aq) = (band_solve(&ry), band_solve(&bp), band_solve(&bq));
+    let dotk = |a: &[f64], b: &[f64]| -> f64 { a.iter().zip(b).map(|(x, y)| x * y).sum() };
+    // Schur complement S = C - B^T A^-1 B, right-hand side t = r_z - B^T A^-1 r_y.
+    let s11 = m(p, p) - dotk(&bp, &ap);
+    let s12 = m(p, q) - dotk(&bp, &aq);
+    let s21 = m(q, p) - dotk(&bq, &ap);
+    let s22 = m(q, q) - dotk(&bq, &aq);
+    let t1 = get(r, p) - dotk(&bp, &ay);
+    let t2 = get(r, q) - dotk(&bq, &ay);
+    let det = s11 * s22 - s12 * s21;
+    let (zp, zq) = if det.abs() > 1e-300 {
+        ((t1 * s22 - s12 * t2) / det, (s11 * t2 - s21 * t1) / det)
+    } else {
+        (0.0, 0.0)
+    };
+    let mut x: Vec<f64> = (0..k)
+        .map(|i| get(&ay, i) - get(&ap, i) * zp - get(&aq, i) * zq)
+        .collect();
+    x.push(zp);
+    x.push(zq);
+    x
+}
+
 /// Signed curvature of the circle through three points, positive turning right on screen
 /// (x right, y down), matching the centerline's convention.
 fn menger(ax: f64, ay: f64, bx: f64, by: f64, cx: f64, cy: f64) -> f64 {
@@ -134,78 +442,5 @@ fn menger(ax: f64, ay: f64, bx: f64, by: f64, cx: f64, cy: f64) -> f64 {
         2.0 * cross / denom
     } else {
         0.0
-    }
-}
-
-/// Projected Gauss-Seidel on the points `idx` (a sub-sampling of the line, closed): minimizes
-/// the sum of squared second differences of the points over their offsets in `[-bound, bound]`.
-fn relax(idx: &[usize], cx: &[f64], cy: &[f64], nx: &[f64], ny: &[f64], e: &mut [f64], bound: f64) {
-    let m = idx.len();
-    if m < 5 {
-        return;
-    }
-    let sample = |k: isize| {
-        idx.get(k.rem_euclid(m as isize) as usize)
-            .copied()
-            .unwrap_or(0)
-    };
-    for _ in 0..MAX_SWEEPS {
-        let mut moved: f64 = 0.0;
-        for k in 0..m as isize {
-            let point = |j: isize, e: &[f64]| {
-                let i = sample(j);
-                let o = get(e, i);
-                (get(cx, i) + o * get(nx, i), get(cy, i) + o * get(ny, i))
-            };
-            let p = [
-                point(k - 2, e),
-                point(k - 1, e),
-                point(k, e),
-                point(k + 1, e),
-                point(k + 2, e),
-            ];
-            let second = |a: (f64, f64), b: (f64, f64), c: (f64, f64)| {
-                (a.0 - 2.0 * b.0 + c.0, a.1 - 2.0 * b.1 + c.1)
-            };
-            let [p0, p1, p2, p3, p4] = p;
-            let d_prev = second(p0, p1, p2);
-            let d_here = second(p1, p2, p3);
-            let d_next = second(p2, p3, p4);
-            let i = sample(k);
-            let (ux, uy) = (get(nx, i), get(ny, i));
-            let dot = |d: (f64, f64)| d.0 * ux + d.1 * uy;
-            let grad = dot(d_prev) - 2.0 * dot(d_here) + dot(d_next);
-            let old = get(e, i);
-            let new = (old - grad / 6.0).clamp(-bound, bound);
-            if let Some(slot) = e.get_mut(i) {
-                *slot = new;
-            }
-            moved = moved.max((new - old).abs());
-        }
-        if moved < SWEEP_TOLERANCE_M {
-            break;
-        }
-    }
-}
-
-/// Fills the samples between the points of `idx` by linear interpolation of the offsets.
-fn interpolate(idx: &[usize], n: usize, e: &mut [f64]) {
-    let m = idx.len();
-    for k in 0..m {
-        let i0 = idx.get(k).copied().unwrap_or(0);
-        let i1 = if k + 1 < m {
-            idx.get(k + 1).copied().unwrap_or(0)
-        } else {
-            n
-        };
-        let e0 = get(e, i0);
-        let e1 = get(e, i1 % n);
-        let span = (i1 - i0) as f64;
-        for i in i0 + 1..i1 {
-            let u = (i - i0) as f64 / span;
-            if let Some(slot) = e.get_mut(i) {
-                *slot = e0 + (e1 - e0) * u;
-            }
-        }
     }
 }

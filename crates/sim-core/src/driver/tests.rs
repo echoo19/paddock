@@ -711,3 +711,36 @@ fn gate_reference_car_finishes_generated_tracks() {
         assert_eq!(unclean(&t), 0, "seed {seed}: {:?}", t.incidents);
     }
 }
+
+// ---------------------------------------------------------------------------------------------
+// Review regressions
+// ---------------------------------------------------------------------------------------------
+
+/// The same circuit with its control points rotated so point `k` comes first.
+fn rotated(track: &Track, k: usize) -> Track {
+    let mut t = track.clone();
+    let n = t.control_points.len();
+    t.control_points = (0..n).map(|i| t.control_points[(i + k) % n]).collect();
+    t
+}
+
+#[test]
+fn moving_the_start_line_does_not_change_the_theoretical_lap() {
+    // Review finding 9: the line must not depend on where the start sits on the circuit.
+    let spec = spec_of(&reference());
+    for track in public_tracks() {
+        let base = theoretical_lap_s(&spec, &TrackModel::new(&track).unwrap()).unwrap();
+        let n = track.control_points.len();
+        for k in [1, 2, n / 3, n / 2, n - 2] {
+            let moved =
+                theoretical_lap_s(&spec, &TrackModel::new(&rotated(&track, k)).unwrap()).unwrap();
+            let diff = (moved - base).abs() / base;
+            assert!(
+                diff < 0.0005,
+                "{} rotated by {k}: {moved} vs {base} ({:.3}%)",
+                track.id,
+                100.0 * diff
+            );
+        }
+    }
+}
