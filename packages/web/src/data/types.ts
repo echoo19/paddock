@@ -9,7 +9,9 @@
  * protocol track set); screens show them as pending, never as zero.
  */
 import type {
+  AgentKeySummary,
   ConnectInfo,
+  CreateAgentKeyResult,
   Entry,
   EntryDetail,
   EntryStats,
@@ -31,7 +33,9 @@ import type {
 } from '@paddock/shared';
 
 export type {
+  AgentKeySummary,
   ConnectInfo,
+  CreateAgentKeyResult,
   ConnectLines,
   EntryDetail,
   EntryStats,
@@ -116,6 +120,18 @@ export interface DataSource {
    * signed in (or its sign-in ended). Returns an unsubscribe function.
    */
   onUnauthorized(listener: () => void): () => void;
+  /**
+   * Called when the server refuses this address with 429 after too many
+   * failed authentication attempts, with the time (ms since the epoch) it
+   * may try again. Returns an unsubscribe function.
+   */
+  onRateLimited(listener: (retryAt: number) => void): () => void;
+
+  /** Agent keys (operator): needed by agents when the server is reachable beyond loopback. */
+  listAgentKeys(): Promise<AgentKeySummary[]>;
+  /** The result carries the key itself, shown once. */
+  createAgentKey(label?: string): Promise<CreateAgentKeyResult>;
+  revokeAgentKey(id: string): Promise<AgentKeySummary>;
 }
 
 /**
@@ -128,6 +144,8 @@ export class DataError extends Error {
     message: string,
     readonly status?: number,
     readonly code?: string,
+    /** For `rate_limited`: seconds until the server accepts this address again. */
+    readonly retryAfterS?: number,
   ) {
     super(message);
     this.name = 'DataError';

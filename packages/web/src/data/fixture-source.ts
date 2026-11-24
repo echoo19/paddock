@@ -14,6 +14,8 @@
  * entry's recorded build history on a timer as if it were happening now.
  */
 import {
+  type AgentKeySummary,
+  type CreateAgentKeyResult,
   parse,
   type BuildHistoryItem,
   type Entry,
@@ -66,6 +68,8 @@ export const LIVE_SESSION_ID = 'ses_live_fixture';
 export const FIXTURE_RULESET_HASH = sha256Hex(canonicalJson(rulesetJson));
 /** Where fixture mode says the server is, for the connect lines. */
 const FIXTURE_ORIGIN = 'http://127.0.0.1:4700';
+/** The public URL of a fixture server that needs agent keys (`?keys=1`). */
+const FIXTURE_PUBLIC_ORIGIN = 'https://paddock.example.test';
 
 type FixtureStandingsFile = Omit<Standings, 'rows'> & {
   rows: (Omit<StandingRow, 'entry'> & { entry_id: string })[];
@@ -79,6 +83,11 @@ export interface FixtureOptions {
   /** Extra wait after a test run arrives, so it can play. */
   liveRunHoldMs?: number;
   fetch?: typeof fetch;
+  /**
+   * Behave like a server reachable beyond loopback: agents need a key, the
+   * connect lines carry it, and health says so. `?fixtures=1&keys=1`.
+   */
+  agentKeys?: boolean;
 }
 
 function delay<T>(value: T): Promise<T> {
@@ -126,6 +135,8 @@ export class FixtureDataSource implements DataSource {
     { started: number; total: number; entryId: string; finished: boolean }
   >();
   private live: LiveSession | null = null;
+  private keys: AgentKeySummary[] = [];
+  private keySeq = 0;
   private dataUrl: string;
   private fetchFn: typeof fetch;
 
@@ -238,6 +249,7 @@ export class FixtureDataSource implements DataSource {
       benchmark_locked: false,
       operator: true,
       integrity_problems: 0,
+      agent_key_required: this.opts.agentKeys === true,
     });
   }
 
@@ -247,20 +259,66 @@ export class FixtureDataSource implements DataSource {
 
   /** The lines a signed-in operator gets from a server on the default port. */
   connect(): Promise<ConnectInfo> {
-    const mcpUrl = `${FIXTURE_ORIGIN}/mcp`;
+    const keys = this.opts.agentKeys === true;
+    const origin = keys ? FIXTURE_PUBLIC_ORIGIN : FIXTURE_ORIGIN;
+    const mcpUrl = `${origin}/mcp`;
     const stdio =
       'node /path/to/paddock/packages/cli/dist/bin.js mcp --data-dir /path/to/paddock-data';
+    // The same lines the server builds (packages/server/src/connect.ts).
+    const claudeKey = keys ? ' --header "Authorization: Bearer $PADDOCK_AGENT_KEY"' : '';
+    const codexKey = keys ? ' --bearer-token-env-var PADDOCK_AGENT_KEY' : '';
     return delay({
       mcp_url: mcpUrl,
       claude_code: {
-        http: `claude mcp add --transport http paddock ${mcpUrl}`,
+        http: `claude mcp add --transport http paddock ${mcpUrl}${claudeKey}`,
         stdio: `claude mcp add paddock -- ${stdio}`,
       },
       codex: {
-        http: `codex mcp add paddock --url ${mcpUrl}`,
+        http: `codex mcp add paddock --url ${mcpUrl}${codexKey}`,
         stdio: `codex mcp add paddock -- ${stdio}`,
       },
+      ...(keys
+        ? {
+            agent_key: {
+              env_var: 'PADDOCK_AGENT_KEY',
+              setup: 'export PADDOCK_AGENT_KEY=<key from paddock agent-key create>',
+            },
+          }
+        : {}),
     });
+  }
+
+  onRateLimited(): () => void {
+    // Fixture mode is never rate limited.
+    return () => undefined;
+  }
+
+  listAgentKeys(): Promise<AgentKeySummary[]> {
+    return delay(this.keys.map((k) => ({ ...k })));
+  }
+
+  createAgentKey(label?: string): Promise<CreateAgentKeyResult> {
+    this.keySeq++;
+    const key: AgentKeySummary = {
+      id: `akey_fixture_${this.keySeq}`,
+      ...(label ? { label } : {}),
+      created_at: new Date().toISOString(),
+      last_used_at: null,
+      revoked_at: null,
+    };
+    this.keys.unshift(key);
+    // Not a real key: fixture mode has no server to accept one.
+    return delay({
+      agent_key: `pak_fixture_${String(this.keySeq).padStart(4, '0')}`,
+      key: { ...key },
+    });
+  }
+
+  revokeAgentKey(id: string): Promise<AgentKeySummary> {
+    const k = this.keys.find((x) => x.id === id);
+    if (!k) return rejectWith(new DataError(`No agent key ${id}.`, 404, 'not_found'));
+    k.revoked_at = new Date().toISOString();
+    return delay({ ...k });
   }
 
   onUnauthorized(): () => void {

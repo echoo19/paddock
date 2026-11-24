@@ -193,6 +193,109 @@
   text-align: left;
 }
 
+/* Agent keys, inside the connect block. */
+.keys {
+  margin-top: var(--sp-2);
+  border-top: var(--hairline) solid var(--rule);
+  padding-top: var(--sp-3);
+}
+
+.keys__head {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-height: var(--h-control-sm);
+}
+
+.keys__glyph {
+  width: 16px;
+  height: 16px;
+  color: var(--ink-3);
+}
+
+.keys__title {
+  font-weight: var(--fw-semibold);
+}
+
+.keys__toggle {
+  margin-left: auto;
+}
+
+.keys__body {
+  display: grid;
+  gap: var(--sp-3);
+  margin-top: var(--sp-3);
+}
+
+.keys__create {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--sp-3);
+}
+
+.keys__create .field {
+  flex: 1;
+}
+
+.keys__error {
+  color: var(--danger);
+  font-size: var(--fs-small);
+}
+
+.keys__new {
+  display: grid;
+  gap: 6px;
+}
+
+.keys__list {
+  border-top: var(--hairline) solid var(--rule);
+}
+
+.keys__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: var(--sp-3);
+  row-gap: 2px;
+  min-height: var(--h-row-2);
+  padding: var(--sp-2) 0;
+  border-bottom: var(--hairline) solid var(--rule);
+}
+
+.keys__name {
+  overflow: hidden;
+  font-weight: var(--fw-medium);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.keys__facts {
+  grid-column: 1;
+}
+
+.keys__actions {
+  display: flex;
+  align-items: center;
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  gap: var(--sp-1);
+}
+
+.keys__confirm {
+  margin-right: var(--sp-1);
+  font-size: var(--fs-small);
+  font-weight: var(--fw-medium);
+}
+
+.keys__row.is-revoked .keys__name {
+  color: var(--ink-3);
+}
+
+.keys .state {
+  min-height: 0;
+  padding: var(--sp-6);
+}
+
 /* ---------- Home ---------- */
 
 .home {
@@ -615,6 +718,20 @@ a.races__row:focus-visible {
 }
 
 .race-builder__error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-1) var(--sp-2);
+  color: var(--ink-2);
+}
+
+.race-builder__error strong {
+  color: var(--ink);
+}
+
+.race-builder__error-glyph {
+  width: 16px;
+  height: 16px;
   color: var(--danger);
 }
 
@@ -1962,6 +2079,26 @@ a.races__row:focus-visible {
   background: var(--sunk);
   color: var(--ink-2);
   overflow-wrap: anywhere;
+}
+
+.limited {
+  display: grid;
+  gap: var(--sp-1);
+  width: 100%;
+  padding: var(--sp-5);
+}
+
+.limited__label {
+  color: var(--ink-3);
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+  font-weight: var(--fw-medium);
+}
+
+.limited__wait {
+  font-size: var(--fs-display);
+  line-height: var(--lh-display);
+  font-weight: var(--fw-medium);
 }
 
 /* ---------- Integrity banner ---------- */

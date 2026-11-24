@@ -18,7 +18,11 @@ export function chooseDataSource(
   env: { DEV: boolean; VITE_PADDOCK_API?: string; VITE_PADDOCK_PROXY?: string },
 ): DataSource {
   const param = new URLSearchParams(search).get('fixtures');
-  if (param === '1' || param === 'true') return new FixtureDataSource();
+  if (param === '1' || param === 'true') {
+    // `keys=1`: a fixture server that needs agent keys, as one reachable beyond loopback.
+    const keys = new URLSearchParams(search).get('keys') === '1';
+    return new FixtureDataSource(keys ? { agentKeys: true } : {});
+  }
   if (param === '0' || param === 'false')
     return new HttpDataSource(env.VITE_PADDOCK_API ? { baseUrl: env.VITE_PADDOCK_API } : {});
   if (env.VITE_PADDOCK_API) return new HttpDataSource({ baseUrl: env.VITE_PADDOCK_API });

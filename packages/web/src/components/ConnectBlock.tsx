@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useResource } from '../data/hooks';
 import type { ConnectLines } from '../data/types';
+import { AgentKeys } from './AgentKeys';
 import { CopyCommand, Skeleton } from './ui';
 
 type Harness = 'claude_code' | 'codex';
@@ -21,6 +22,8 @@ export function ConnectBlock({ compact = false }: { compact?: boolean }) {
   const info = useResource((d) => d.connect(), []);
   const label = HARNESSES.find((h) => h.id === harness)?.label ?? '';
   const lines: ConnectLines | undefined = info.status === 'ok' ? info.data[harness] : undefined;
+  // Present when the server needs agent keys (reachable beyond loopback).
+  const keyInfo = info.status === 'ok' ? info.data.agent_key : undefined;
   return (
     <div className={`connect${compact ? ' connect--compact' : ''}`} data-testid="connect-block">
       <div className="seg connect__tabs" role="tablist" aria-label="Agent harness">
@@ -49,8 +52,18 @@ export function ConnectBlock({ compact = false }: { compact?: boolean }) {
       ) : null}
       {lines ? (
         <>
+          {keyInfo ? (
+            <div className="connect__line">
+              <span className="connect__label">Agent key, set first</span>
+              <CopyCommand
+                command={keyInfo.setup}
+                label={`Set ${keyInfo.env_var} to an agent key`}
+                testId="connect-key-setup"
+              />
+            </div>
+          ) : null}
           <div className="connect__line">
-            <span className="connect__label">HTTP</span>
+            <span className="connect__label">{keyInfo ? 'HTTP, with the key' : 'HTTP'}</span>
             <CopyCommand
               command={lines.http}
               label={`Add Paddock to ${label} over HTTP`}
@@ -72,6 +85,7 @@ export function ConnectBlock({ compact = false }: { compact?: boolean }) {
       <p className="connect__then">
         Then tell the agent <q>Enter a car in Paddock.</q>
       </p>
+      {keyInfo ? <AgentKeys envVar={keyInfo.env_var} /> : null}
     </div>
   );
 }

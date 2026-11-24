@@ -35,7 +35,9 @@ All data goes through the `DataSource` interface in `src/data/types.ts`.
   field by field, pending metrics stay `null` (shown as pending, never as zero or ranked), and a
   replay with no frames becomes an "empty recording" state. Malformed events are dropped.
 
-Which one is used: `?fixtures=1` forces fixtures, `?fixtures=0` forces the server. Otherwise the
+Which one is used: `?fixtures=1` forces fixtures, `?fixtures=0` forces the server. With
+`?fixtures=1&keys=1` the fixture server behaves like one reachable beyond loopback: agents need a
+key, the connect lines carry it, and the connect block offers the agent-key panel. Otherwise the
 Vite dev server uses fixtures and a production build talks to the origin that served it.
 
 ## Signing in (server mode)
@@ -95,6 +97,10 @@ garage `garage-card` (with `data-entry-id`), `garage-card-select`, `garage-card-
 `history-next`, `history-changes`, `lap-trend`, `run-telemetry`, `trace-speed`, `corner-loss`,
 `run-summary`, `run-total`, `run-penalty`, `lap-table`, `incident-list`; race results
 `result-row`, `result-gap`, `result-penalty` (only when a car has a penalty);
+connect `connect-key-setup` (when keys are required), `agent-keys`, `agent-keys-toggle`,
+`agent-key-label`, `agent-key-create`, `agent-key-new`, `agent-key-secret`, `agent-key-list`,
+`agent-key-row` (with `data-key-id`, `data-revoked`), `agent-key-revoke`,
+`agent-key-confirm-revoke`; `screen-rate-limited`, `rate-limited-wait`, `rate-limited-retry`;
 standings `standings-table`, `standings-row`, `sort-{score,gap,rating,races,name}`, `gap-scale`,
 `baselines`; workshop `session-list`, `session-item`, `session-view`, `budget-meter`,
 `workshop-trend`, `call-feed`.

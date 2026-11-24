@@ -242,6 +242,27 @@ Results toggle close it.
 **Destructive confirm**: one way. The card footer turns into a question ("Remove for good?"), a
 danger button naming the action ("Remove") and a ghost "Keep".
 
+**Agent keys** live in the connect block, because on a server reachable beyond loopback a key is
+the first step of connecting an agent; there is no settings area for one thing. When the server
+needs keys, the block shows the line that sets the key first ("Agent key, set first"), then the
+HTTP line that reads it, then one row: the key glyph, "Agent keys", the count active, and a
+Manage toggle. Opened, it has a label field and Create key; a new key appears once, as the line
+that sets it (`export PADDOCK_AGENT_KEY=...`) with a copy control, and is gone when the block
+closes. Each key is a two-line row (label, then created and last used or revoked) with Revoke,
+which confirms inline exactly as Remove does in the garage. A revoked key stays listed, muted.
+
+**Sign-in and the failed-auth limit**: the signed-out screen takes the sign-in host from the
+server's public connect info, so a page opened on any other host (localhost, a LAN address, a
+proxy's name) says which host signs in and links to the same page there. When the server refuses
+this address with 429, the whole app shows one calm state in place of the screens: "Sign-in
+paused", the time left as a figure counting down once a second, one fact line, and Check again,
+which stays disabled until the wait is over and then asks the server once. Nothing retries on
+its own.
+
+**Race-start errors** sit in the race builder: the danger glyph, a title of at most five words,
+and the server's message. A simulator that cannot race yet reads "Races are not available yet",
+never as a failure of the race the person set up.
+
 **Empty, loading, error**: one anatomy each, everywhere (`EmptyState`, `LoadingBlock`,
 `ErrorState`):
 
