@@ -675,7 +675,6 @@ textarea {
   line-height: 18px;
   white-space: nowrap;
   will-change: transform;
-  transition: opacity 160ms linear;
 }
 
 .car-label__pos {
@@ -699,6 +698,18 @@ textarea {
   font-size: 10px;
   height: 16px;
   line-height: 16px;
+}
+
+.stage__preview-toggle {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  z-index: var(--z-stage-overlay);
+}
+
+.icon-btn--overlay {
+  background: var(--overlay);
+  border-color: var(--overlay-line);
 }
 
 .stage__loading,
@@ -1005,7 +1016,6 @@ textarea {
   box-shadow: 0 0 40px oklch(0.66 0.24 305 / 0.35);
   font-stretch: 75%;
   text-transform: uppercase;
-  animation: flash-in 420ms var(--ease-out-quint) both;
 }
 
 .stage--compact .fastest-flash {
@@ -1047,17 +1057,6 @@ textarea {
   font-size: 13px;
   letter-spacing: 0.08em;
   padding-left: 0 !important;
-}
-
-@keyframes flash-in {
-  from {
-    clip-path: inset(0 100% 0 0);
-    transform: translateX(-12px);
-  }
-  to {
-    clip-path: inset(0 0 0 0);
-    transform: none;
-  }
 }
 
 .minimap {

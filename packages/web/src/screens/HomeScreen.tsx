@@ -8,7 +8,7 @@ import { formatLapTime } from '../lib/format';
 import { known } from '../data/types';
 import { sortStandings } from './StandingsScreen';
 import { Link } from '../lib/router';
-import { RaceStage } from '../race/RaceStage';
+import { prefersReducedMotion, RaceStage } from '../race/RaceStage';
 
 export function HomeScreen() {
   const ds = useData();
@@ -49,7 +49,7 @@ export function HomeScreen() {
               replay={sample.data.replay}
               variant="preview"
               loop
-              autoplay
+              autoplay={!prefersReducedMotion()}
               initialSpeed={1}
               testHooks
             />

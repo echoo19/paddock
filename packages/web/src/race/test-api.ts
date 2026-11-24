@@ -35,6 +35,8 @@ export interface PaddockTestApi {
   setSpeed(n: number): void;
   time(): number;
   frameTimes(): number[];
+  /** Wall-clock intervals in ms between delivered animation frames during playback (last 1200). */
+  frameIntervals(): number[];
   state(): PaddockState | null;
 }
 
@@ -45,6 +47,7 @@ export interface StageHandle {
   setSpeed(n: number): void;
   time(): number;
   frameTimes(): number[];
+  frameIntervals(): number[];
   state(): PaddockState;
   ready(): boolean;
 }
@@ -75,6 +78,7 @@ function install(): PaddockTestApi {
     setSpeed: (n) => top()?.setSpeed(n),
     time: () => top()?.time() ?? 0,
     frameTimes: () => top()?.frameTimes() ?? [],
+    frameIntervals: () => top()?.frameIntervals() ?? [],
     state: () => top()?.state() ?? null,
   };
   return api;

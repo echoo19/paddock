@@ -1,13 +1,12 @@
 import { ArrowCounterClockwise, Pause, Play } from '@phosphor-icons/react';
-import { useMemo } from 'react';
+import { memo, useEffect, useMemo, useState } from 'react';
 import { formatClock } from '../lib/format';
 import type { CameraMode } from './camera';
-import { SPEEDS, type ClockState, type PlaybackClock } from './clock';
+import { SPEEDS, throttleTicks, type ClockState, type PlaybackClock } from './clock';
 import type { ReplayIndex } from './replay-index';
 
 interface Props {
   clock: PlaybackClock;
-  state: ClockState;
   index: ReplayIndex;
   mode: CameraMode;
   compact: boolean;
@@ -23,9 +22,8 @@ const MODES: { kind: 'leader' | 'pack' | 'track'; label: string }[] = [
   { kind: 'track', label: 'Track' },
 ];
 
-export function PlaybackBar({
+export const PlaybackBar = memo(function PlaybackBar({
   clock,
-  state,
   index,
   mode,
   compact,
@@ -34,6 +32,13 @@ export function PlaybackBar({
   onToggle,
   onRestart,
 }: Props) {
+  // The time display updates at most every 125 ms of wall time during
+  // playback; seeks, play, pause, and speed changes show at once.
+  const [state, setState] = useState<ClockState>(() => clock.state());
+  useEffect(() => {
+    setState(clock.state());
+    return clock.subscribe(throttleTicks(setState, 125));
+  }, [clock]);
   const duration = Math.max(0.001, state.duration);
   // Lap markers on the scrubber: when the eventual winner crossed the line.
   const markers = useMemo(() => {
@@ -161,4 +166,4 @@ export function PlaybackBar({
       ) : null}
     </div>
   );
-}
+});
