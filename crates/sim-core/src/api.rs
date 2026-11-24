@@ -1,8 +1,7 @@
 //! Typed simulator API, one function per WASM export in `schemas/SIM_API.md`.
 //!
 //! `sim-wasm` parses JSON into these argument types, calls these functions, and wraps the
-//! result in an [`Envelope`](crate::Envelope). `run_race` belongs to a later phase: it checks
-//! its request and reports `not_implemented`.
+//! result in an [`Envelope`](crate::Envelope).
 
 use serde_json::Value;
 
@@ -59,8 +58,7 @@ pub fn run_time_trial(request: &TimeTrialRequest) -> Result<TimeTrialResponse, S
 
 /// Runs a multi-car race.
 pub fn run_race(request: &RaceRequest) -> Result<RaceResponse, SimError> {
-    request.check().map_err(SimError::invalid_request)?;
-    Err(SimError::not_implemented("run_race"))
+    crate::race::run_race(request)
 }
 
 /// Runs one car with no driver, playing inputs from a script. Test and debugging only.

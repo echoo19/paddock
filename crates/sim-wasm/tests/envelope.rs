@@ -322,15 +322,30 @@ fn run_time_trial_envelopes() {
 
 #[test]
 fn run_race_envelopes() {
-    assert_code(
-        &run_race_json(&race_request().to_string()),
-        "not_implemented",
-    );
+    let out = ok_value(&run_race_json(&race_request().to_string()));
+    assert_eq!(out["replay"]["hash"], out["result"]["replay_hash"]);
+    assert_eq!(out["result"]["grid"], json!(["a", "b"]));
+    assert_eq!(out["replay"]["cars"][0]["model"], json!("m"));
+
+    // Neither hash depends on record_replay.
+    let mut request = race_request();
+    request["record_replay"] = json!(false);
+    let quiet = ok_value(&run_race_json(&request.to_string()));
+    assert!(quiet.get("replay").is_none());
+    assert_eq!(quiet["result"], out["result"]);
 
     let mut request = race_request();
     request["contact"] = json!(false);
-    request["record_replay"] = json!(false);
-    assert_code(&run_race_json(&request.to_string()), "not_implemented");
+    let ghosts = ok_value(&run_race_json(&request.to_string()));
+    assert_eq!(ghosts["result"]["contact"], json!(false));
+
+    let mut request = race_request();
+    request["cars"][1]["design"]["aero"]["front_wing_pct"] = json!(150);
+    let msg = assert_code(&run_race_json(&request.to_string()), "invalid_design");
+    assert!(
+        msg.contains("cars[1]") && msg.contains("/aero/front_wing_pct"),
+        "{msg}"
+    );
 
     let mut request = race_request();
     request["cars"][1]["design"]["tires"]["width"] = json!("huge");
@@ -424,6 +439,28 @@ fn native_time_trial_hash_matches_the_wasm_smoke_test() {
     assert_eq!(
         out["telemetry"]["replay_hash"],
         json!("271ea3b276ca076d70bc52a91cea60cad67c96ef5cc0ffdc40277b87c77a548f")
+    );
+}
+
+/// The race `smoke.mjs` runs through the WASM build. Native and WASM must agree on both
+/// hashes; they change whenever the driver or the race rules do.
+#[test]
+fn native_race_hashes_match_the_wasm_smoke_test() {
+    let request = json!({
+        "cars": [
+            { "car_id": "reference", "name": "Reference", "design": design() },
+            { "car_id": "minimal", "name": "Minimal", "design": example("design.minimal.json") },
+            { "car_id": "third", "name": "Third", "design": design() }
+        ],
+        "ruleset": rules(), "track": track(), "laps": 2, "seed": 7
+    });
+    let out = ok_value(&run_race_json(&request.to_string()));
+    assert_eq!(
+        (&out["result"]["result_hash"], &out["result"]["replay_hash"]),
+        (
+            &json!("56eaf2318ebd3946d525e28c5b380062e85a1bc65fbe8f7f125faebb6dc86698"),
+            &json!("afd88d4b42902b7c11c50d5ac917b65dd75d34785cc921e0606ff75cb44a4be9")
+        )
     );
 }
 

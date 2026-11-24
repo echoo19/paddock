@@ -1115,6 +1115,38 @@ pub fn check_ruleset(ruleset: &Ruleset) -> Result<(), SimError> {
         100.0,
     );
 
+    if let Some(r) = &c.racing {
+        for (name, v, lo, hi) in [
+            ("front_overhang_m", r.front_overhang_m, 0.0, 3.0),
+            ("rear_overhang_m", r.rear_overhang_m, 0.0, 3.0),
+            ("contact_restitution", r.contact_restitution, 0.0, 1.0),
+            ("contact_friction", r.contact_friction, 0.0, 2.0),
+            (
+                "slipstream_drag_reduction",
+                r.slipstream_drag_reduction,
+                0.0,
+                0.9,
+            ),
+            (
+                "slipstream_downforce_loss",
+                r.slipstream_downforce_loss,
+                0.0,
+                0.9,
+            ),
+            ("slipstream_range_m", r.slipstream_range_m, 0.0, 200.0),
+            ("slipstream_half_width", r.slipstream_half_width, 0.0, 5.0),
+            ("start_reaction_min_s", r.start_reaction_min_s, 0.0, 2.0),
+            (
+                "start_reaction_spread_s",
+                r.start_reaction_spread_s,
+                0.0,
+                2.0,
+            ),
+        ] {
+            num(&format!("components.racing.{name}"), v, lo, true, hi);
+        }
+    }
+
     structural.extend(problems);
     if structural.is_empty() {
         Ok(())

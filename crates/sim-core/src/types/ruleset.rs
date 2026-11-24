@@ -146,6 +146,65 @@ pub struct Components {
     /// One per tier, index 0 is tier 1.
     pub brakes: [BrakeComponent; 3],
     pub aero: AeroComponent,
+    /// Car-to-car contact, slipstream, body shape, and the start. Not yet in
+    /// `ruleset.schema.json` (a proposed, additive change); when absent the simulator uses
+    /// [`RacingComponent::DEFAULT`], so a ruleset without it means exactly those numbers.
+    #[serde(
+        default,
+        deserialize_with = "super::non_null",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub racing: Option<RacingComponent>,
+}
+
+impl Components {
+    /// The racing numbers in force: `racing`, or [`RacingComponent::DEFAULT`] when absent.
+    pub fn racing(&self) -> RacingComponent {
+        self.racing.clone().unwrap_or(RacingComponent::DEFAULT)
+    }
+}
+
+/// Numbers for multi-car races (PHYSICS.md section 15).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(remote = "Self")]
+#[serde(deny_unknown_fields)]
+pub struct RacingComponent {
+    /// Body ahead of the front axle, m. Body length is the wheelbase plus both overhangs.
+    pub front_overhang_m: f64,
+    /// Body behind the rear axle, m.
+    pub rear_overhang_m: f64,
+    /// Coefficient of restitution of car-to-car contact, 0-1.
+    pub contact_restitution: f64,
+    /// Coulomb friction coefficient between two car bodies in contact.
+    pub contact_friction: f64,
+    /// Fraction of a follower's drag removed directly behind another car, 0-1.
+    pub slipstream_drag_reduction: f64,
+    /// Fraction of a follower's downforce lost directly behind another car, 0-1.
+    pub slipstream_downforce_loss: f64,
+    /// Gap behind the leading car's tail at which the wake has faded to nothing, m.
+    pub slipstream_range_m: f64,
+    /// Half-width of the wake at the leading car's tail, as a multiple of its body width.
+    pub slipstream_half_width: f64,
+    /// Shortest start reaction time, s.
+    pub start_reaction_min_s: f64,
+    /// Spread of the start reaction time above the minimum, s (uniform, from the seed).
+    pub start_reaction_spread_s: f64,
+}
+
+impl RacingComponent {
+    /// The numbers used when a ruleset has no `components.racing` block.
+    pub const DEFAULT: RacingComponent = RacingComponent {
+        front_overhang_m: 0.9,
+        rear_overhang_m: 0.6,
+        contact_restitution: 0.2,
+        contact_friction: 0.3,
+        slipstream_drag_reduction: 0.3,
+        slipstream_downforce_loss: 0.1,
+        slipstream_range_m: 40.0,
+        slipstream_half_width: 0.6,
+        start_reaction_min_s: 0.2,
+        start_reaction_spread_s: 0.25,
+    };
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -303,4 +362,5 @@ json_object!(
     TireModel,
     BrakeComponent,
     AeroComponent,
+    RacingComponent,
 );
