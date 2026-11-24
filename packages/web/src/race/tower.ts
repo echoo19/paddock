@@ -61,8 +61,16 @@ interface Standing {
   grid: boolean;
 }
 
+/** The line a car is flagged at once the race is decided at time `decided`: its next crossing. */
+function nextLine(index: ReplayIndex, car: number, decided: number): number {
+  const p = poseAt(index, car, decided).progressCm;
+  return (Math.floor(p / index.lengthCm) + 1) * index.lengthCm;
+}
+
 function standingsAt(index: ReplayIndex, t: number): Standing[] {
   const atEnd = t >= index.duration;
+  const firstFinish = Math.min(...index.finish.map((f) => f?.t ?? Infinity));
+  const decided = Number.isFinite(firstFinish) && firstFinish <= t ? firstFinish : undefined;
   return index.cars.map((_, car) => {
     const finish = finishedBy(index, car, t);
     const retired = !finish && isRetired(index, car, t);
@@ -74,11 +82,23 @@ function standingsAt(index: ReplayIndex, t: number): Standing[] {
     const raw = poseAt(index, car, rawT).progressCm;
     let key = raw;
     let crossT: number | undefined;
+    // A running car cannot be ahead of the line it is about to be flagged at:
+    // the race distance, or once the race is decided, its next crossing. Event
+    // times are rounded, so without this a car can look past the line for an
+    // instant before its finish registers and briefly outrank cars that have
+    // already finished.
+    const flagLine = Math.min(
+      index.laps * index.lengthCm,
+      decided === undefined ? Infinity : nextLine(index, car, decided),
+    );
     if (official) {
       key = official.laps_completed * index.lengthCm;
     } else if (finish) {
       key = finish.lap * index.lengthCm;
       crossT = finish.t;
+    } else if (!retired && !stopped && raw >= flagLine) {
+      key = flagLine;
+      crossT = crossingTime(index, car, flagLine);
     } else if (stopped || retired) {
       // SIM_API classification: laps completed, then the time of the last counted crossing.
       const laps = Math.max(0, Math.floor(raw / index.lengthCm));
