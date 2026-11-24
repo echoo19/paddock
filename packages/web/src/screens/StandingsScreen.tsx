@@ -1,3 +1,4 @@
+import { escapeUnsafe } from '@paddock/shared';
 import { CaretDown, CaretUp, Hourglass, Info, WarningCircle } from '@phosphor-icons/react';
 import { useMemo, useState } from 'react';
 import { CarSvg } from '../components/CarSvg';
@@ -196,7 +197,7 @@ export function StandingsBody({ data }: { data: Standings }) {
                       <Link to={{ name: 'entry', id: r.entry.id }} className="standings-car">
                         <CarSvg design={r.entry.design} span={5.6} className="standings-car__svg" />
                         <span className="standings-car__text">
-                          <span className="standings-car__name">{r.entry.name}</span>
+                          <span className="standings-car__name">{escapeUnsafe(r.entry.name)}</span>
                           <span className="standings-car__tags">
                             {r.entry.kind === 'baseline' && r.entry.baseline ? (
                               <span className="tag tag--baseline">
@@ -326,7 +327,7 @@ export function GapScale({ rows, data }: { rows: StandingRow[]; data: Standings 
             }}
             title={`${r.entry.name}: ${(r.gap_closed_pct as number).toFixed(1)}% gap closed`}
           >
-            <span className="gapscale__dot-label">{r.entry.name}</span>
+            <span className="gapscale__dot-label">{escapeUnsafe(r.entry.name)}</span>
           </Link>
         ))}
       </div>

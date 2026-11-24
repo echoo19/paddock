@@ -9,6 +9,11 @@ import { RaceScreen } from './screens/RaceScreen';
 import { StandingsScreen } from './screens/StandingsScreen';
 import { WorkshopScreen } from './screens/WorkshopScreen';
 import { EmptyState } from './components/ui';
+import { IntegrityBanner } from './components/IntegrityBanner';
+import { SignedOutScreen } from './screens/SignedOutScreen';
+import { LockSimple } from '@phosphor-icons/react';
+import type { HealthResponse } from '@paddock/shared';
+import type { Resource } from './data/hooks';
 
 export function App({ source }: { source?: DataSource }) {
   const ds = useMemo(
@@ -16,15 +21,50 @@ export function App({ source }: { source?: DataSource }) {
       source ??
       chooseDataSource(
         window.location.search,
-        import.meta.env as { DEV: boolean; VITE_PADDOCK_API?: string },
+        import.meta.env as { DEV: boolean; VITE_PADDOCK_API?: string; VITE_PADDOCK_PROXY?: string },
       ),
     [source],
   );
   return (
     <DataProvider source={ds}>
-      <Shell />
+      <Gate />
     </DataProvider>
   );
+}
+
+/**
+ * Against a server, decide between the app and the signed-out screen: health
+ * (public) says whether this browser is the operator, and any operator call
+ * answering 401 means the sign-in ended. Fixture mode is always signed in.
+ */
+function Gate() {
+  const ds = useData();
+  const health = useResource((d) => d.health(), []);
+  const [refused, setRefused] = useState(false);
+  useEffect(() => ds.onUnauthorized(() => setRefused(true)), [ds]);
+  const healthSaysOut = ds.kind === 'server' && health.status === 'ok' && !health.data.operator;
+  if (ds.kind === 'server' && (healthSaysOut || refused)) {
+    return (
+      <div className="app app--signin">
+        <header className="nav" data-testid="nav">
+          <span className="wordmark">
+            <span className="wordmark__mark" aria-hidden="true" />
+            Paddock
+          </span>
+        </header>
+        <main id="main" className="app__main">
+          <SignedOutScreen
+            checking={health.status === 'loading'}
+            onRetry={() => {
+              setRefused(false);
+              health.reload();
+            }}
+          />
+        </main>
+      </div>
+    );
+  }
+  return <Shell health={health} />;
 }
 
 const NAV: { to: Route; label: string; match: Route['name'][]; testId: string }[] = [
@@ -34,10 +74,9 @@ const NAV: { to: Route; label: string; match: Route['name'][]; testId: string }[
   { to: { name: 'race', id: '' }, label: 'Races', match: ['race'], testId: 'nav-race' },
 ];
 
-function Shell() {
+function Shell({ health }: { health: Resource<HealthResponse> }) {
   const route = useRoute();
   const ds = useData();
-  const health = useResource((d) => d.health(), []);
   const sessions = useResource((d) => d.listSessions(), []);
   const [sawLive, setSawLive] = useState(false);
   useLiveEvents((e) => {
@@ -112,6 +151,15 @@ function Shell() {
           })}
         </nav>
         <span className="nav__spacer" />
+        {health.status === 'ok' && health.data.benchmark_locked ? (
+          <span
+            className="tag tag--locked nav__lock"
+            data-testid="benchmark-lock"
+            title="The server is in benchmark lock: sessions need an operator run token, and free play and races are refused."
+          >
+            <LockSimple weight="fill" aria-hidden="true" /> Benchmark lock
+          </span>
+        ) : null}
         <span
           className="source-chip"
           data-state={chip.state}
@@ -122,6 +170,9 @@ function Shell() {
           {chip.text}
         </span>
       </header>
+      {health.status === 'ok' && health.data.integrity_problems > 0 ? (
+        <IntegrityBanner count={health.data.integrity_problems} />
+      ) : null}
       <main id="main" className="app__main">
         {route.name === 'home' ? <HomeScreen /> : null}
         {route.name === 'race' ? <RaceScreen id={route.id} key={route.id} /> : null}

@@ -1,3 +1,4 @@
+import { escapeUnsafe } from '@paddock/shared';
 import { Flag, Timer } from '@phosphor-icons/react';
 import { useLayoutEffect, useRef } from 'react';
 import { shortCode } from '../lib/format';
@@ -117,12 +118,14 @@ export function TimingTower({
                 />
                 <span className="tower-row__who">
                   <span className="tower-row__code">{shortCode(car.name)}</span>
-                  {!compact ? <span className="tower-row__name">{car.name}</span> : null}
+                  {!compact ? (
+                    <span className="tower-row__name">{escapeUnsafe(car.name)}</span>
+                  ) : null}
                 </span>
                 {!compact && (car.model || car.harness) ? (
                   <span className="tower-row__badge" title="Self-declared, unverified">
-                    <span>{car.model ?? '?'}</span>
-                    <span className="tower-row__harness">{car.harness ?? '?'}</span>
+                    <span>{escapeUnsafe(car.model ?? '?')}</span>
+                    <span className="tower-row__harness">{escapeUnsafe(car.harness ?? '?')}</span>
                   </span>
                 ) : null}
                 <span className="tower-row__gap">

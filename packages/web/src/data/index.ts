@@ -15,13 +15,15 @@ export { HttpDataSource } from './http-source';
  */
 export function chooseDataSource(
   search: string,
-  env: { DEV: boolean; VITE_PADDOCK_API?: string },
+  env: { DEV: boolean; VITE_PADDOCK_API?: string; VITE_PADDOCK_PROXY?: string },
 ): DataSource {
   const param = new URLSearchParams(search).get('fixtures');
   if (param === '1' || param === 'true') return new FixtureDataSource();
   if (param === '0' || param === 'false')
     return new HttpDataSource(env.VITE_PADDOCK_API ? { baseUrl: env.VITE_PADDOCK_API } : {});
   if (env.VITE_PADDOCK_API) return new HttpDataSource({ baseUrl: env.VITE_PADDOCK_API });
+  // The dev server proxies /api and /ws to a running Paddock (see vite.config.ts).
+  if (env.VITE_PADDOCK_PROXY) return new HttpDataSource();
   if (env.DEV) return new FixtureDataSource();
   return new HttpDataSource();
 }

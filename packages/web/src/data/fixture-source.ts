@@ -22,6 +22,7 @@ import {
   type EntrySummary,
   type GauntletJob,
   type HealthResponse,
+  type IntegrityReport,
   type RaceDetail,
   type RaceResult,
   type RaceSummary,
@@ -224,9 +225,19 @@ export class FixtureDataSource implements DataSource {
       sim_backend: 'fixtures',
       ruleset: this.result.ruleset,
       protocol: 'paddock-standard-v1',
-      data_dir: '',
       benchmark_locked: false,
+      operator: true,
+      integrity_problems: 0,
     });
+  }
+
+  integrity(): Promise<IntegrityReport> {
+    return delay({ ok: true, problems: [] });
+  }
+
+  onUnauthorized(): () => void {
+    // Fixture mode is never signed out.
+    return () => undefined;
   }
 
   rules(): Promise<RulesInfo> {

@@ -1,3 +1,4 @@
+import { escapeUnsafe } from '@paddock/shared';
 import {
   Archive,
   ArrowCounterClockwise,
@@ -331,7 +332,7 @@ function GarageCard({
             className="car-card__name"
             data-testid="garage-card-link"
           >
-            {entry.name}
+            {escapeUnsafe(entry.name)}
           </Link>
         </div>
         <div className="car-card__who">

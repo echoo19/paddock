@@ -1,3 +1,4 @@
+import { escapeUnsafe } from '@paddock/shared';
 import { Check, Copy, LockSimple, SealWarning, WarningCircle } from '@phosphor-icons/react';
 import { useState, type ReactNode } from 'react';
 import type { EntryAgent } from '@paddock/shared';
@@ -10,10 +11,10 @@ export function AgentBadge({ agent, compact = false }: { agent: EntryAgent; comp
       data-testid="agent-badge"
       title={`${agent.model} in ${agent.harness}${agent.harness_version ? ` ${agent.harness_version}` : ''}. Self-declared, not verified.`}
     >
-      <span className="agent-badge__model">{agent.model}</span>
+      <span className="agent-badge__model">{escapeUnsafe(agent.model)}</span>
       <span className="agent-badge__harness">
-        {agent.harness}
-        {!compact && agent.harness_version ? ` ${agent.harness_version}` : ''}
+        {escapeUnsafe(agent.harness)}
+        {!compact && agent.harness_version ? ` ${escapeUnsafe(agent.harness_version)}` : ''}
       </span>
       {!agent.verified ? (
         <span className="agent-badge__unverified" aria-label="Unverified">

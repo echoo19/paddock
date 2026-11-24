@@ -1,3 +1,4 @@
+import { escapeUnsafe } from '@paddock/shared';
 import { ArrowRight, CheckCircle, XCircle } from '@phosphor-icons/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { BuildHistoryItem, Replay } from '@paddock/shared';
@@ -426,7 +427,7 @@ export function mergeCalls(log: BuildHistoryItem[], calls: BuildHistoryItem[]): 
 }
 
 export function sessionTitle(s: Pick<SessionSummary, 'agent'>): string {
-  return `${s.agent.model} in ${s.agent.harness}`;
+  return `${escapeUnsafe(s.agent.model)} in ${escapeUnsafe(s.agent.harness)}`;
 }
 
 function SessionStatus({ session }: { session: SessionSummary }) {

@@ -12,6 +12,7 @@ import type {
   EntrySummary,
   GauntletJob,
   HealthResponse,
+  IntegrityReport,
   RaceDetail,
   RaceSummary,
   SessionDetail,
@@ -51,6 +52,9 @@ export class HttpDataSource implements DataSource {
   private fetchFn: typeof fetch;
   private WS: typeof WebSocket | undefined;
   private listeners = new Set<(e: LiveEvent) => void>();
+  private authListeners = new Set<() => void>();
+  /** Set by a 401, cleared by the next accepted operator call. */
+  private refused = false;
   private socket: WebSocket | null = null;
   private state: ConnectionState = 'closed';
   private retry = 0;
@@ -103,19 +107,33 @@ export class HttpDataSource implements DataSource {
           : (b.error?.message ?? b.message ?? `${method} ${path} failed with HTTP ${res.status}.`);
       const code = typeof b.error === 'object' ? b.error?.code : undefined;
       if (res.status === 401) {
+        this.refused = true;
+        for (const fn of [...this.authListeners]) fn();
         throw new DataError(
-          'Not authorized. Open the UI from Paddock itself (the URL `paddock start` prints), which signs this browser in as the operator.',
+          'This browser is not signed in to Paddock. Use the sign-in link `paddock start` printed, or run `paddock open` for a new one.',
           401,
           'unauthorized',
         );
       }
       throw new DataError(message, res.status, code);
     }
+    if (path !== '/api/health') this.refused = false;
     return json as T;
   }
 
   async health(): Promise<HealthResponse> {
     return v.health(await this.request('GET', '/api/health'), '');
+  }
+
+  async integrity(): Promise<IntegrityReport> {
+    return v.integrity(await this.request('GET', '/api/integrity'), '');
+  }
+
+  onUnauthorized(listener: () => void): () => void {
+    this.authListeners.add(listener);
+    // A refusal that happened before this subscription still counts.
+    if (this.refused) queueMicrotask(() => this.authListeners.has(listener) && listener());
+    return () => this.authListeners.delete(listener);
   }
 
   async rules(): Promise<RulesInfo> {

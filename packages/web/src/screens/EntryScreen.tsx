@@ -1,3 +1,4 @@
+import { escapeUnsafe } from '@paddock/shared';
 import {
   ArrowLeft,
   ArrowRight,
@@ -76,7 +77,7 @@ export function EntryScreen({ id, run }: { id: string; run?: string | undefined 
             Design notes
           </h2>
           {entry.notes ? (
-            <blockquote className="notes__text">{entry.notes}</blockquote>
+            <blockquote className="notes__text">{escapeUnsafe(entry.notes, true)}</blockquote>
           ) : (
             <p className="muted">The agent left no notes.</p>
           )}
@@ -154,7 +155,7 @@ function EntryHeader({
             {entry.design.cosmetic?.number !== undefined ? (
               <span className="entry-head__number">{entry.design.cosmetic.number}</span>
             ) : null}
-            <h1>{entry.name}</h1>
+            <h1>{escapeUnsafe(entry.name)}</h1>
           </div>
           <div className="entry-head__tags">
             {entry.kind === 'baseline' && entry.baseline ? (

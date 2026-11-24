@@ -22,6 +22,7 @@ import type {
   EntrySummary,
   GauntletJob,
   HealthResponse,
+  IntegrityReport,
   RaceCarSummary,
   RaceDetail,
   RaceSummary,
@@ -241,6 +242,8 @@ export const health: Check<HealthResponse> = (v, p) => {
     protocol: str,
     data_dir: opt(str),
     benchmark_locked: opt(bool),
+    operator: opt(bool),
+    integrity_problems: opt(num),
   })(v, p);
   return {
     ok: true,
@@ -250,10 +253,25 @@ export const health: Check<HealthResponse> = (v, p) => {
     sim_backend: h.sim_backend,
     ruleset: h.ruleset,
     protocol: h.protocol,
-    data_dir: h.data_dir ?? '',
+    ...(h.data_dir !== undefined ? { data_dir: h.data_dir } : {}),
     benchmark_locked: h.benchmark_locked ?? false,
+    // A server that does not say is treated as signed out only when a call is refused.
+    operator: h.operator ?? true,
+    integrity_problems: h.integrity_problems ?? 0,
   };
 };
+
+export const integrity: Check<IntegrityReport> = obj({
+  ok: bool,
+  problems: arr(
+    obj({
+      kind: (v) => (v === 'entry' ? ('entry' as const) : fail('kind', 'should be entry')),
+      id: str,
+      message: str,
+      detected_at: str,
+    }),
+  ),
+});
 
 export const trackSummary: Check<TrackSummary> = obj({
   id: str,

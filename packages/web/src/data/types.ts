@@ -15,6 +15,7 @@ import type {
   EntrySummary,
   GauntletJob,
   HealthResponse,
+  IntegrityReport,
   RaceDetail,
   RaceSummary,
   Replay,
@@ -34,6 +35,7 @@ export type {
   EntrySummary,
   GauntletJob,
   HealthResponse,
+  IntegrityReport,
   RaceCarSummary,
   RaceDetail,
   RaceSummary,
@@ -74,6 +76,7 @@ export interface DataSource {
   readonly mcpUrl: string;
 
   health(): Promise<HealthResponse>;
+  integrity(): Promise<IntegrityReport>;
   rules(): Promise<RulesInfo>;
 
   listTracks(): Promise<TrackSummary[]>;
@@ -105,6 +108,11 @@ export interface DataSource {
   /** Server push events. Returns an unsubscribe function. */
   subscribe(listener: (e: LiveEvent) => void): () => void;
   connection(): ConnectionState;
+  /**
+   * Called whenever an operator call is refused with 401: the browser is not
+   * signed in (or its sign-in ended). Returns an unsubscribe function.
+   */
+  onUnauthorized(listener: () => void): () => void;
 }
 
 /**
