@@ -35,7 +35,11 @@ For the web UI and anyone who integrated against the first version of this docum
 - **`run_test`** adds `result` (total with penalties, per-lap times and penalties, best lap) and `design` (cost total, cap, points remaining, mass). Test runs now use the protocol time-trial seed, so a 3-lap public test equals that track's scored time exactly.
 - **`get_telemetry`** takes `sections` and `trace_step_m` and by default resamples the trace every 25 m, which is about 5 KB instead of about 25 KB. `trace_step_m: 0` gives full resolution.
 - **`reference_note`** on `run_test` and `get_telemetry` when there is no reference lap (no trusted reference baseline), instead of silently leaving out `time_lost_s`.
-- **`verification`** (`"self_declared"` or `"operator_locked"`) replaces `benchmark_run`. It is on `begin_session` and on `EntrySummary`, `EntryDetail` and `SessionSummary`. `begin_session` only carries `benchmark_run: true` for run tokens, never `false`. The REST types keep `benchmark_run` (deprecated) until the UI switches.
+- **`verification`** (`"self_declared"` or `"operator_locked"`) replaces `benchmark_run`. It is on `begin_session` and on `EntrySummary`, `EntryDetail` and `SessionSummary`. Only `begin_session` still carries `benchmark_run: true` (run tokens only, deprecated).
+- **Scoring on `GET /api/rules`.** `RulesResponse.scoring` is the same `ScoringInfo` as `get_rules.scoring`, so the Standings page can show how scores are computed without an agent session. Without a session, `test_runs.budget` is the benchmark budget (20) and the last `summary` line describes benchmark sessions and free play.
+- **`benchmark_run` is no longer sent** on `EntrySummary`, `EntryDetail`, `SessionSummary`, or the `entry_updated` event; read `verification` (`"operator_locked"` for run-token entries and sessions). The field stays in the TypeScript types as optional and deprecated until the UI stops assigning it. `begin_session` still carries `benchmark_run: true` for run tokens, for now.
+- **Required fields.** `verification`, `SessionSummary.ruleset_hash`, `HealthResponse.ruleset_hash`, and `HealthResponse.agent_key_required` are always sent and are now required in the shared types.
+- **Clean stop.** `paddock start` listens for SIGINT and SIGTERM from the moment it begins, so a stop that arrives during startup still removes the lock file.
 - **Lockout.** During a failed-login lockout, the UI document and assets still load, and a sign-in link answers with its normal redirect but no cookie (and is not used up).
 
 - **Self-hosting** (see [SELF_HOSTING.md](SELF_HOSTING.md)). `paddock start --host <addr> --public-url <url> [--trust-proxy]`. The public URL is the origin in sign-in links and connect lines, and the one host accepted next to the loopback names. Cookies get `Secure` over https.
@@ -146,17 +150,17 @@ With a `run_token`, `mode` may be omitted (it is always `benchmark`), and `model
 All JSON. Errors everywhere are `{ "error": { "code", "message", "details"? } }` with the status from the table above. Auth: the operator cookie or `Authorization: Bearer <token>`, except where marked public.
 
 ```
-GET    /api/health                  public. HealthResponse { ok, app, version, sim_version, sim_backend, ruleset, ruleset_hash, protocol, benchmark_locked, operator, integrity_problems, data_dir (operator only) }
+GET    /api/health                  public. HealthResponse { ok, app, version, sim_version, sim_backend, ruleset, ruleset_hash, protocol, benchmark_locked, operator, integrity_problems, agent_key_required, data_dir (operator only) }
 GET    /api/connect                 public. ConnectInfo { mcp_url, claude_code: { http, stdio? }, codex: { http, stdio? }, stdio_note? }  (stdio lines for the operator only)
 GET    /api/tools                   public. The tool definitions (names, descriptions, input schemas)
 POST   /api/tools/:tool             public. The agent tools (see above)
 
-GET    /api/rules                   RulesResponse { ruleset, ruleset_hash, design_schema, cost_table, benchmark: PADDOCK_STANDARD_V1 }
+GET    /api/rules                   RulesResponse { scoring: ScoringInfo, ruleset, ruleset_hash, design_schema, cost_table, benchmark: PADDOCK_STANDARD_V1 }
 GET    /api/tracks                  TrackSummary[]   public tracks; ?held_out=1 adds the held-out tracks
 GET    /api/tracks/:id              TrackGeometry    public or held-out
 
 GET    /api/entries                 EntrySummary[]   active entries, each with headline stats; ?archived=1 includes archived ones
-GET    /api/entries/:id             EntryDetail { entry, stats, archived, benchmark_run, trusted_baseline }
+GET    /api/entries/:id             EntryDetail { entry, stats, archived, verification, trusted_baseline }
 GET    /api/entries/:id/export      the Entry file (Content-Disposition: attachment)
 POST   /api/entries/import          body: Entry -> ImportEntryResult { entry, created }
 POST   /api/entries/:id/archive     body: { archived: boolean } -> { entry_id, archived }
@@ -199,13 +203,13 @@ Static files: any other `GET` is served from `packages/web/dist` when it is buil
 
 ### Shapes
 
-- `EntrySummary`: `{ id, name, kind, baseline?, agent, mode, design, submitted_at, archived, benchmark_run, trusted_baseline, stats }`.
+- `EntrySummary`: `{ id, name, kind, baseline?, agent, mode, design, submitted_at, archived, verification, trusted_baseline, stats }`.
 - `EntryStats`: `{ best_laps: { track_id, status, best_lap_s }[] (public tracks), time_trial_score_s, race_rating, rated_races, test_runs_used }`. Stats come from cached results only; a missing score is `null` while it is computed.
 - `RaceSummary`: `{ id, created_at, source: "manual" | "agent" | "gauntlet" | "sample", gauntlet_job_id?, track_id, track_name, laps, seed, contact, sim_version, ruleset, cars: { car_id, entry_id, name, model?, harness?, in_garage }[] (grid order), winner, result_hash, replay_available }`. In races, a car's `car_id` is its entry id.
 - `StandingRow`: `{ rank, entry: EntrySummary, time_trial_score_s, tracks: TrackTime[], race_rating, rated_races, gap_closed_pct }`, sorted by time-trial score (missing scores last), ties by entry id.
 - `TrackTime`: `{ track_id, held_out, status, total_time_s, scored_time_s, best_lap_s }`.
 - `Standings.baselines`: `{ reference?, random?, optimizer_20?, optimizer_unlimited? }`, each `{ entry_id, name, time_trial_score_s }`, trusted baselines only.
-- `SessionSummary`: `{ id (public), mode, agent, status: "active" | "submitted" | "expired", closed_reason?, benchmark_run, sim_version, ruleset, protocol, created_at, last_call_at, calls, test_budget, test_runs_used, entry_id }`.
+- `SessionSummary`: `{ id (public), mode, agent, status: "active" | "submitted" | "expired", closed_reason?, verification, sim_version, ruleset, ruleset_hash, protocol, created_at, last_call_at, calls, test_budget, test_runs_used, entry_id }`.
 - `TestRunSummary`: `{ id, session_id (public), seq, created_at, track_id, laps, seed, design, status, total_time_s, best_lap_s, lap_times_s, replay_available }`.
 
 ## WebSocket `/ws`
