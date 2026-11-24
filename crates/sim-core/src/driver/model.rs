@@ -142,6 +142,18 @@ pub(crate) fn axle_long_room(c1: f64, c2: f64, y: f64) -> Option<f64> {
     Some((small * small - root * root).max(0.0).sqrt())
 }
 
+/// Share of lateral room `room` that a lateral force `need` uses: zero lateral demand uses none
+/// (and gives no slip angle), even when the longitudinal force has used all the room.
+fn use_of(need: f64, room: f64) -> f64 {
+    if need <= 0.0 {
+        0.0
+    } else if room > 0.0 {
+        need / room
+    } else {
+        1.0
+    }
+}
+
 /// Lateral force two wheels with capacities `c1`, `c2` can still give while each carries a
 /// longitudinal force of magnitude `x`. Negative when `x` exceeds either capacity.
 fn axle_lateral_room(c1: f64, c2: f64, x: f64) -> f64 {
@@ -499,8 +511,8 @@ impl CarModel {
                     let (xf, xr) = (x_front * scale, x_rear * scale);
                     let rf = axle_lateral_room(cfl, cfr, xf.min(cfl.min(cfr)));
                     let rr = axle_lateral_room(crl, crr, xr.min(crl.min(crr)));
-                    let uf = if rf > 0.0 { front_need(xf) / rf } else { 1.0 };
-                    let ur = if rr > 0.0 { fy_rear / rr } else { 1.0 };
+                    let uf = use_of(front_need(xf), rf);
+                    let ur = use_of(fy_rear, rr);
                     rf > 0.0 && rr > 0.0 && self.yaw_stable(v, rf, uf, rr, ur)
                 };
                 if !state(1.0) {
@@ -525,12 +537,8 @@ impl CarModel {
             // Steer angle and sideslip from how much of each axle's lateral room the path uses.
             let room_f = axle_lateral_room(cfl, cfr, x_front.min(cfl.min(cfr)));
             let room_r = axle_lateral_room(crl, crr, x_rear.min(crl.min(crr)));
-            let u_f = if room_f > 0.0 {
-                front_need(x_front) / room_f
-            } else {
-                1.0
-            };
-            let u_r = if room_r > 0.0 { fy_rear / room_r } else { 1.0 };
+            let u_f = use_of(front_need(x_front), room_f);
+            let u_r = use_of(fy_rear, room_r);
             delta = self.steer_angle(v, a_lat, u_f, u_r);
             beta = self.sideslip(v, a_lat, u_r);
             out.effort = effort;

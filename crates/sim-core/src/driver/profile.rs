@@ -301,6 +301,40 @@ struct Gearbox {
     timer: f64,
 }
 
+/// The path speed at which the rev limiter holds the car in `gear` with sideslip `beta`, and the
+/// drive force there, or `None` if the car cannot reach its redline. The simulator caps drive at
+/// what brings the road speed to the redline within one step (`m (v_red - road) / DT`), so a car
+/// whose drive exceeds the force that holds speed settles where that cap equals it: just below
+/// the redline by `F_hold DT / m`.
+fn limiter_hold(model: &CarModel, limits: &Limits, gear: usize, v: f64, kappa: f64) -> Option<f64> {
+    let spec = model.spec();
+    let v_red = spec.redline_speed_ms(gear);
+    if !v_red.is_finite() {
+        return None;
+    }
+    // Iterate on the path speed (sideslip depends on it weakly).
+    let mut u = v.max(v_red);
+    for _ in 0..3 {
+        let a_lat = u * u * kappa;
+        let (traction, c1, c0, beta) = limits.drive(u, a_lat);
+        let cb = crate::math::cos(beta).max(0.5);
+        // Path acceleration is linear in the drive force: the force that holds speed.
+        let a0 = model.path_accel(u, c0, a_lat, beta);
+        let slope = model.path_accel(u, c1 + c0, a_lat, beta) - a0;
+        if slope <= 0.0 {
+            return None;
+        }
+        let hold = (-a0 / slope).max(0.0);
+        let below = v_red * (1.0 - 1e-9);
+        if spec.full_throttle_force_n(gear, below).min(traction) < hold {
+            return None;
+        }
+        let road = v_red - hold * crate::DT / spec.mass_kg;
+        u = road / cb;
+    }
+    Some(u)
+}
+
 /// Full-throttle (or traction-limited) acceleration over one line segment of length `ds` and
 /// curvature `kappa` from speed `v`, running the gearbox: the segment is split where a shift
 /// starts and where it ends, so a shift costs exactly its time, not a whole segment. The shift
@@ -351,6 +385,20 @@ fn drive_segment(
         };
         let force = engine.min(traction);
         let accel = model.path_accel(v, c1 * force + c0, a_lat, beta);
+        // The rev limiter: the speed it holds the car at in this gear, if the car can get
+        // there. Already there: hold it through the rest of the segment.
+        let hold = if gb.timer > 0.0 {
+            None
+        } else {
+            limiter_hold(model, limits, gb.gear, v, kappa)
+        };
+        if let Some(v_hold) = hold
+            && v >= v_hold * (1.0 - 1e-9)
+        {
+            v = v_hold;
+            left = 0.0;
+            break;
+        }
         // The next event: the end of a shift in progress, or the next upshift point.
         let event = if gb.timer > 0.0 {
             (v * gb.timer + 0.5 * accel * gb.timer * gb.timer).max(1e-3)
@@ -367,10 +415,19 @@ fn drive_segment(
                 _ => f64::INFINITY,
             }
         };
-        let step = left.min(event);
+        // Reaching the limiter is an event too: split the segment there.
+        let to_hold = match hold {
+            Some(v_hold) if accel > 0.0 => ((v_hold * v_hold - v * v) / (2.0 * accel)).max(1e-3),
+            _ => f64::INFINITY,
+        };
+        let step = left.min(event).min(to_hold);
+        let cap = hold.unwrap_or(f64::INFINITY);
         // Midpoint (second-order) step: the acceleration falls with speed (drag rises, the
         // gear's force changes), so the start-of-step value would overstate the gain.
         let accel_at = |u: f64| {
+            // Never evaluated past the limiter's speed: the engine gives no force above the
+            // redline, but the limiter keeps the car below it.
+            let u = u.min(cap);
             let a_lat = u * u * kappa;
             let (traction, c1, c0, beta) = limits.drive(u, a_lat);
             let engine = if gb.timer > 0.0 {
@@ -384,7 +441,8 @@ fn drive_segment(
         let accel = accel_at(v_mid);
         let v_next = (v * v + 2.0 * accel * step)
             .max(MIN_SPEED * MIN_SPEED)
-            .sqrt();
+            .sqrt()
+            .min(cap.max(v));
         let dt = 2.0 * step / (v + v_next).max(1e-6);
         if gb.timer > 0.0 {
             gb.timer = (gb.timer - dt).max(0.0);
@@ -395,8 +453,15 @@ fn drive_segment(
         v = v_next;
         left -= step;
     }
-    // Any remainder after the event budget is driven at the last acceleration.
+    // Any remainder after the event budget is driven at the last acceleration, no faster than
+    // the limiter holds.
     if left > 1e-9 {
+        let cap = if gb.timer > 0.0 {
+            None
+        } else {
+            limiter_hold(model, limits, gb.gear, v, kappa)
+        }
+        .unwrap_or(f64::INFINITY);
         let a_lat = v * v * kappa;
         let (traction, c1, c0, beta) = limits.drive(v, a_lat);
         let engine = if gb.timer > 0.0 {
@@ -407,7 +472,8 @@ fn drive_segment(
         let accel = model.path_accel(v, c1 * engine.min(traction) + c0, a_lat, beta);
         v = (v * v + 2.0 * accel * left)
             .max(MIN_SPEED * MIN_SPEED)
-            .sqrt();
+            .sqrt()
+            .min(cap.max(v));
     }
     v
 }
@@ -556,6 +622,121 @@ mod tests {
             (tp - t).abs() < 0.005 * t,
             "profile {tp} s vs simulator {t} s"
         );
+    }
+
+    /// The reference design with one `[5.0]` gear, a 6.0 final drive, and `drivetrain`: a car
+    /// that spends most of a lap on its rev limiter (re-review finding 1).
+    fn limiter_car(drivetrain: &str) -> CarSpec {
+        let ruleset: Ruleset =
+            serde_json::from_str(include_str!("../../../../rules/formula-a-v1.json")).unwrap();
+        let mut design: serde_json::Value = serde_json::from_str(include_str!(
+            "../../../../schemas/examples/design.reference.json"
+        ))
+        .unwrap();
+        design["powertrain"]["gear_ratios"] = serde_json::json!([5.0]);
+        design["powertrain"]["final_drive"] = serde_json::json!(6.0);
+        design["powertrain"]["drivetrain"] = serde_json::json!(drivetrain);
+        let design: Design = serde_json::from_value(design).unwrap();
+        CarSpec::new(&design, &ruleset).unwrap()
+    }
+
+    #[test]
+    fn the_profile_holds_the_rev_limiter_like_the_simulator() {
+        // Re-review finding 1: the midpoint step predicted a speed above the redline, found no
+        // engine force there, and coasted the whole segment. The simulator's limiter only caps
+        // drive at what reaches the redline within the step, so the car holds the redline.
+        for drivetrain in ["RWD", "FWD", "AWD"] {
+            let spec = limiter_car(drivetrain);
+            let model = CarModel::new(&spec);
+            let limits = Limits::new(&model, 1.0);
+            let distance = 300.0;
+            let mut car = CarState::new(&spec, 0.0, 0.0, 0.0, 3.0);
+            let mut last = car.step(
+                &spec,
+                Controls {
+                    throttle: 0.0,
+                    brake: 0.0,
+                    steer: 0.0,
+                },
+            );
+            let mut t = crate::DT;
+            while car.x < distance {
+                // Traction control as the driver has it: the driven wheels just inside grip.
+                let driven: f64 = (0..4)
+                    .map(|i| {
+                        let share = if i < 2 {
+                            spec.drive_front / 2.0
+                        } else {
+                            0.5 - spec.drive_front / 2.0
+                        };
+                        if share > 0.0 {
+                            last.wheels[i].capacity_n / share
+                        } else {
+                            f64::INFINITY
+                        }
+                    })
+                    .fold(f64::INFINITY, f64::min);
+                let full = spec.full_throttle_force_n(car.gear, car.body_velocity().0);
+                let throttle = if full > 0.0 {
+                    (0.999 * driven / full).min(1.0)
+                } else {
+                    1.0
+                };
+                last = car.step(
+                    &spec,
+                    Controls {
+                        throttle,
+                        brake: 0.0,
+                        steer: 0.0,
+                    },
+                );
+                t += crate::DT;
+            }
+            let held = car.speed_ms();
+            let mut gb = Gearbox {
+                gear: spec.gear_for_speed(3.0),
+                timer: 0.0,
+            };
+            let (mut v, mut s, mut tp) = (3.0, 0.0, 0.0);
+            while s < distance {
+                let next = drive_segment(&model, &limits, &mut gb, v, 2.0, 0.0);
+                tp += 4.0 / (v + next);
+                v = next;
+                s += 2.0;
+            }
+            assert!(
+                (v - held).abs() < 0.005 * held,
+                "{drivetrain}: profile ends at {v} m/s, the simulator holds {held} m/s"
+            );
+            assert!(
+                (tp - t).abs() < 0.01 * t,
+                "{drivetrain}: profile {tp} s vs simulator {t} s"
+            );
+        }
+    }
+
+    #[test]
+    fn less_torque_never_makes_a_limiter_car_faster() {
+        // Re-review finding 1: cutting design 137's torque to 20% made it faster, because the
+        // profile coasted wherever its step overshot the redline.
+        let track: crate::Track =
+            serde_json::from_str(include_str!("../../../../tracks/long-reach.json")).unwrap();
+        let track = crate::TrackModel::new(&track).unwrap();
+        for drivetrain in ["RWD", "FWD", "AWD"] {
+            let spec = limiter_car(drivetrain);
+            let full = crate::driver::theoretical_lap_s(&spec, &track).unwrap();
+            for share in [0.8, 0.5, 0.2] {
+                let mut weak = spec.clone();
+                for point in &mut weak.torque_curve {
+                    point[1] *= share;
+                }
+                let lap = crate::driver::theoretical_lap_s(&weak, &track).unwrap();
+                assert!(
+                    lap >= full - 1e-9,
+                    "{drivetrain}: {share} of the torque laps in {lap} s, full torque {full} s"
+                );
+            }
+        }
     }
 
     #[test]
