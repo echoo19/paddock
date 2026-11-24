@@ -16,6 +16,12 @@ use crate::vehicle::Controls;
 /// Path tracking: the preview time and the shortest preview distance of the lateral loop.
 const PREVIEW_S: f64 = 0.55;
 const PREVIEW_MIN_M: f64 = 7.0;
+/// Integral time of the lateral loop, s, and the most error it may integrate, m.
+const LATERAL_INTEGRAL_S: f64 = 1.5;
+const LATERAL_INTEGRAL_MAX: f64 = 0.5;
+/// The integral only accumulates errors smaller than this, m, above this speed, m/s.
+const LATERAL_INTEGRAL_BAND_M: f64 = 0.75;
+const LATERAL_INTEGRAL_MIN_MS: f64 = 10.0;
 /// Damping ratio of the lateral loop.
 const ZETA: f64 = 0.9;
 /// The reference curvature is averaged over this much time ahead of the car, s.
@@ -101,6 +107,8 @@ pub(crate) struct State {
     /// Feedback trims on top of the model-based traction and brake limits (0..1).
     tc_trim: f64,
     abs_trim: f64,
+    /// Integral of the lateral error from the line while racing, m s.
+    lateral_integral: f64,
     /// Internals of the last step, for diagnostics: wanted acceleration, lateral
     /// acceleration, largest brake input allowed, largest drive force allowed.
     pub debug: [f64; 4],
@@ -116,6 +124,7 @@ impl Default for State {
             slow_s: 0.0,
             tc_trim: 1.0,
             abs_trim: 1.0,
+            lateral_integral: 0.0,
             debug: [0.0; 4],
             debug_steer: [0.0; 4],
         }
@@ -360,7 +369,7 @@ pub(crate) fn control(plan: &Plan, state: &mut State, input: &DriverInput<'_>) -
         }
         Mode::Recover => {
             let back = heading_err.abs() < REJOIN_HEADING_RAD
-                && lateral.abs() < line.bound.max(1.0)
+                && lateral.abs() < sample_at(&line.bounds, ds, pos.s_m).max(1.0)
                 && pos.offset_m.abs() < half_width - 0.5;
             if back {
                 state.mode = Mode::Race;
@@ -374,6 +383,9 @@ pub(crate) fn control(plan: &Plan, state: &mut State, input: &DriverInput<'_>) -
         }
     }
 
+    if state.mode != Mode::Race {
+        state.lateral_integral = 0.0;
+    }
     let caps = capacities(input, model);
     match state.mode {
         Mode::Race => race(plan, state, input, caps, lateral, course_err, v),
@@ -439,7 +451,17 @@ fn race(
     let lead = (v * CURVATURE_LEAD_S).max(ds);
     let kappa_ref =
         0.5 * (sample_at(&line.curvature, ds, s) + sample_at(&line.curvature, ds, s + lead));
-    let kappa_want = kappa_ref - lateral / (preview * preview) - 2.0 * ZETA * course_err / preview;
+    // Integral action removes the steady offset a curvature feedforward error leaves in a long
+    // corner (the proportional loop alone would hold half a meter of error at speed).
+    // Only small errors at speed are integrated: large ones (the launch from the centerline,
+    // a rejoin) are the proportional loop's job and would wind the integral up.
+    if lateral.abs() < LATERAL_INTEGRAL_BAND_M && v > LATERAL_INTEGRAL_MIN_MS {
+        let cap = LATERAL_INTEGRAL_MAX * LATERAL_INTEGRAL_S;
+        state.lateral_integral = (state.lateral_integral + lateral * crate::DT).clamp(-cap, cap);
+    }
+    let kappa_want = kappa_ref
+        - (lateral + state.lateral_integral / LATERAL_INTEGRAL_S) / (preview * preview)
+        - 2.0 * ZETA * course_err / preview;
     // No more lateral acceleration than the car can hold at this speed: beyond it, more
     // steering only slides the tires, and the yaw reference would fight the countersteer a
     // sliding car needs. The speed loop deals with being too fast for the line.

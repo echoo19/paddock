@@ -31,9 +31,44 @@ pub(crate) struct Line {
     pub curvature: Vec<f64>,
     /// Distance along the line from sample `i` to sample `i + 1`, m.
     pub seg: Vec<f64>,
-    /// Largest allowed `|offset|`, m.
-    pub bound: f64,
+    /// Largest allowed `|offset|` at each sample, m.
+    pub bounds: Vec<f64>,
 }
+
+/// What of a car its racing line depends on. Cars with equal geometry drive the same line, so
+/// a race can build it once for all of them.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct LineGeometry {
+    /// Half the car's track width, m.
+    pub half_track_m: f64,
+    /// Distance from the CG to the farther axle, m: how far a wheel swings sideways when the
+    /// car points across the track.
+    pub axle_reach_m: f64,
+}
+
+impl LineGeometry {
+    pub fn of(spec: &crate::CarSpec) -> LineGeometry {
+        LineGeometry {
+            half_track_m: spec.track_width_m / 2.0,
+            axle_reach_m: spec.cg_to_front_m.max(spec.cg_to_rear_m),
+        }
+    }
+
+    /// How far from the CG, across the track, the outermost wheel sits when the car points
+    /// `angle` (rad) away from the track direction: the simulator's on-track test measures each
+    /// wheel's displacement along the track normal at the CG's projection.
+    fn wheel_reach(&self, angle: f64) -> f64 {
+        let a = angle.abs().min(std::f64::consts::FRAC_PI_2);
+        self.half_track_m * cos(a) + self.axle_reach_m * sin(a)
+    }
+}
+
+/// Allowance for tracking error between the line and the car, m.
+const TRACKING_ALLOWANCE_M: f64 = 0.45;
+/// Allowance for the car pointing off its path (body slip), rad.
+const BODY_SLIP_ALLOWANCE_RAD: f64 = 0.06;
+/// Passes between the line and the edge bounds its own angles imply.
+const CLEARANCE_PASSES: usize = 3;
 
 fn get(v: &[f64], i: usize) -> f64 {
     v.get(i).copied().unwrap_or(0.0)
@@ -44,17 +79,44 @@ impl Line {
         self.offset.len()
     }
 
-    /// Builds the line on `track` keeping it at least `margin` from either edge.
-    pub fn build(track: &TrackModel, margin: f64) -> Line {
+    /// Builds the line on `track` for a car of `geometry`: every wheel stays on the track with
+    /// an allowance for tracking error, where the wheels' reach across the track depends on how
+    /// far the line (and the car on it) points away from the track direction.
+    pub fn build(track: &TrackModel, geometry: &LineGeometry) -> Line {
         let frame = Frame::of(track);
-        let bound = (track.width_m() / 2.0 - margin).max(0.0);
-        let bounds = vec![bound; frame.len()];
-        let e = solve_on_polyline(&frame, &bounds);
-        Line::from_offsets(track, &frame, e, bound)
+        let n = frame.len();
+        let half = track.width_m() / 2.0;
+        let bound_at = |angle: f64| {
+            (half - geometry.wheel_reach(angle + BODY_SLIP_ALLOWANCE_RAD) - TRACKING_ALLOWANCE_M)
+                .max(0.0)
+        };
+        let mut bounds = vec![bound_at(0.0); n];
+        let mut line = Line::from_offsets(
+            track,
+            &frame,
+            solve_on_polyline(&frame, &bounds),
+            bounds.clone(),
+        );
+        for _ in 0..CLEARANCE_PASSES {
+            bounds = (0..n)
+                .map(|i| {
+                    let across =
+                        crate::math::wrap_angle(get(&line.heading, i) - track.sample(i).heading);
+                    bound_at(across)
+                })
+                .collect();
+            line = Line::from_offsets(
+                track,
+                &frame,
+                solve_on_polyline(&frame, &bounds),
+                bounds.clone(),
+            );
+        }
+        line
     }
 
     /// The line with offsets `e` on `frame`: positions, headings, curvature, segment lengths.
-    fn from_offsets(track: &TrackModel, frame: &Frame, e: Vec<f64>, bound: f64) -> Line {
+    fn from_offsets(track: &TrackModel, frame: &Frame, e: Vec<f64>, bounds: Vec<f64>) -> Line {
         let n = frame.len();
         let x: Vec<f64> = (0..n)
             .map(|i| get(&frame.cx, i) + get(&e, i) * get(&frame.nx, i))
@@ -90,7 +152,7 @@ impl Line {
             heading,
             curvature,
             seg,
-            bound,
+            bounds,
         }
     }
 }

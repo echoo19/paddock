@@ -4,7 +4,7 @@
 
 use serde_json::{Value, json};
 
-use super::line::Line;
+use super::line::{Line, LineGeometry};
 use super::model::{CarModel, Mode, axle_long_room, wheel_loads};
 use super::profile::{Limits, Profile};
 use super::{Driver, DriverInput, generate_track, theoretical_lap_s};
@@ -234,14 +234,20 @@ fn racing_line_stays_inside_the_edges_and_straightens_the_corners() {
     let spec = spec_of(&reference());
     for track in public_tracks() {
         let model = TrackModel::new(&track).unwrap();
-        let margin = spec.track_width_m / 2.0 + 0.6;
-        let line = Line::build(&model, margin);
+        let line = Line::build(&model, &LineGeometry::of(&spec));
         let half = model.width_m() / 2.0;
-        assert!(line.offset.iter().all(|e| e.abs() <= half - margin + 1e-9));
-        // Uses the width: somewhere it touches each edge's margin.
-        let max = line.offset.iter().fold(f64::MIN, |a, b| a.max(*b));
-        let min = line.offset.iter().fold(f64::MAX, |a, b| a.min(*b));
-        assert!(max > half - margin - 0.1 && min < -(half - margin) + 0.1);
+        // Inside the per-sample bounds, which leave at least half the car's width.
+        for (e, b) in line.offset.iter().zip(&line.bounds) {
+            assert!(e.abs() <= b + 1e-9 && *b <= half - spec.track_width_m / 2.0);
+        }
+        // Uses the width: somewhere it touches each side's bound.
+        let touches = |side: f64| {
+            line.offset
+                .iter()
+                .zip(&line.bounds)
+                .any(|(e, b)| (side * e - b).abs() < 0.05)
+        };
+        assert!(touches(1.0) && touches(-1.0), "{}", track.id);
         // Less total squared curvature than the centerline.
         let center: f64 = (0..model.sample_count())
             .map(|i| {
@@ -263,9 +269,13 @@ fn racing_line_stays_inside_the_edges_and_straightens_the_corners() {
 #[test]
 fn wider_cars_keep_further_from_the_edge() {
     let model = TrackModel::new(&public_tracks()[0]).unwrap();
-    let narrow = Line::build(&model, 1.5 / 2.0 + 0.6);
-    let wide = Line::build(&model, 2.0 / 2.0 + 0.6);
-    assert!(wide.bound < narrow.bound);
+    let geometry = |half: f64| LineGeometry {
+        half_track_m: half,
+        axle_reach_m: 1.4,
+    };
+    let narrow = Line::build(&model, &geometry(0.75));
+    let wide = Line::build(&model, &geometry(1.0));
+    assert!(wide.bounds.iter().zip(&narrow.bounds).all(|(w, n)| w < n));
     let reach = |l: &Line| l.offset.iter().fold(0.0_f64, |a, e| a.max(e.abs()));
     assert!(reach(&wide) < reach(&narrow));
 }
@@ -280,7 +290,7 @@ fn profile_respects_top_speed_and_is_slowest_in_the_tightest_corner() {
     let model = CarModel::new(&spec);
     for track in public_tracks() {
         let tm = TrackModel::new(&track).unwrap();
-        let line = Line::build(&tm, spec.track_width_m / 2.0 + 0.6);
+        let line = Line::build(&tm, &LineGeometry::of(&spec));
         let limits = Limits::new(&model, 1.0);
         let profile = Profile::build(&model, &limits, &line);
         let v_top = spec.top_speed_ms();
@@ -742,5 +752,50 @@ fn moving_the_start_line_does_not_change_the_theoretical_lap() {
                 100.0 * diff
             );
         }
+    }
+}
+
+/// Runs the standard driver and counts the steps on which any wheel was off the track.
+fn wheel_off_steps(design: &Design, track: &Track, laps: u32) -> (Telemetry, usize, Option<f64>) {
+    let off = std::cell::Cell::new(0usize);
+    let first = std::cell::Cell::new(None);
+    let t = run_with_controller(
+        &request(design, track, laps),
+        &mut |spec: &CarSpec, model: &TrackModel, seed: u32| {
+            let mut driver = Driver::new(spec, model, seed);
+            let (off, first) = (&off, &first);
+            Box::new(move |input: &DriverInput<'_>| {
+                if input.position.wheels_on_track.iter().any(|on| !on) {
+                    off.set(off.get() + 1);
+                    if first.get().is_none() {
+                        first.set(Some(input.position.s_m));
+                    }
+                }
+                driver.control(input)
+            })
+        },
+    )
+    .unwrap()
+    .telemetry;
+    (t, off.get(), first.get())
+}
+
+#[test]
+fn the_widest_longest_car_keeps_every_wheel_on_the_track() {
+    // Review finding 10: clearance must use the real wheel positions, not only half the
+    // track width.
+    let big = variant(json!({
+        "chassis": { "wheelbase_m": 3.2, "track_width_m": 2.0, "weight_dist_front_pct": 40 }
+    }));
+    let mut tracks = public_tracks();
+    tracks.push(generate_track(8).unwrap());
+    for track in tracks {
+        let (t, off, first) = wheel_off_steps(&big, &track, 3);
+        assert_eq!(t.status, RunStatus::Finished, "{}", track.id);
+        assert_eq!(
+            off, 0,
+            "{}: a wheel was off on {off} steps, first at {first:?} m",
+            track.id
+        );
     }
 }

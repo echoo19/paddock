@@ -125,8 +125,6 @@ pub struct Driver {
 /// corrections, gusts of load transfer, and the yaw dynamics the quasi-steady model leaves
 /// out. [`theoretical_lap_s`] plans with the full limit.
 const PLAN_GRIP: f64 = 0.98;
-/// Distance the racing line keeps from each track edge beyond half the car's track width, m.
-const EDGE_MARGIN_M: f64 = 0.6;
 
 /// Everything precomputed for one car on one track.
 #[derive(Debug, Clone)]
@@ -140,7 +138,7 @@ pub(crate) struct Plan {
 }
 
 fn racing_line(spec: &CarSpec, track: &TrackModel) -> line::Line {
-    line::Line::build(track, spec.track_width_m / 2.0 + EDGE_MARGIN_M)
+    line::Line::build(track, &line::LineGeometry::of(spec))
 }
 
 impl Driver {
