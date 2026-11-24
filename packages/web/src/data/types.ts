@@ -102,6 +102,11 @@ export interface GauntletStatus {
 
 export type BaselineKind = NonNullable<Entry['baseline']>;
 
+/**
+ * A standings row. Metrics are undefined while pending (time trials still
+ * computing, or baselines missing); the boundary turns server nulls into
+ * undefined, and screens show them as pending, never as zero.
+ */
 export interface StandingRow {
   entry: EntrySummary;
   time_trial_score_s?: number;
@@ -118,13 +123,18 @@ export interface BaselineMark {
   kind: BaselineKind;
   label: string;
   entry_id?: string;
+  /** Undefined while pending or when the baseline is missing. */
   time_trial_score_s?: number;
+  /** Where the server places this baseline on the gap-closed scale, when it does. */
+  gap_closed_pct?: number;
 }
 
 export interface Standings {
   rows: StandingRow[];
   baselines: BaselineMark[];
   protocol: string;
+  /** Entries whose time trials are still being computed. */
+  pending?: number;
   /** True when the numbers are sample data rather than computed by a server. */
   sample?: boolean;
   note?: string;

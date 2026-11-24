@@ -5,6 +5,8 @@
  * and telemetry are schema-checked before the UI draws them.
  */
 import { parse, type Entry, type RaceResult, type Replay, type TrackGeometry } from '@paddock/shared';
+import * as v from './schema';
+import { liveEvent as parseLiveEvent } from './schema';
 import {
   DataError,
   type ConnectionState,
@@ -103,94 +105,114 @@ export class HttpDataSource implements DataSource {
     return json as T;
   }
 
-  health(): Promise<Health> {
-    return this.request('GET', '/api/health');
+  async health(): Promise<Health> {
+    return v.health(await this.request('GET', '/api/health'), '');
   }
 
-  rules(): Promise<RulesInfo> {
-    return this.request('GET', '/api/rules');
+  async rules(): Promise<RulesInfo> {
+    const body = await this.request<unknown>('GET', '/api/rules');
+    return { ruleset: v.schema('ruleset')((body as { ruleset?: unknown } | null)?.ruleset, 'ruleset') };
   }
 
-  listTracks(): Promise<TrackSummary[]> {
-    return this.request('GET', '/api/tracks');
+  async listTracks(): Promise<TrackSummary[]> {
+    return v.arr(v.trackSummary)(await this.request('GET', '/api/tracks'), 'tracks');
   }
 
   async getTrack(id: string): Promise<TrackGeometry> {
-    return parse('trackGeometry', await this.request('GET', `/api/tracks/${encodeURIComponent(id)}`));
+    return v.schema('trackGeometry')(await this.request('GET', `/api/tracks/${encodeURIComponent(id)}`), 'track');
   }
 
-  listEntries(opts?: { archived?: boolean }): Promise<EntrySummary[]> {
-    return this.request('GET', `/api/entries${opts?.archived ? '?archived=1' : ''}`);
+  async listEntries(opts?: { archived?: boolean }): Promise<EntrySummary[]> {
+    return v.arr(v.entrySummary)(
+      await this.request('GET', `/api/entries${opts?.archived ? '?archived=1' : ''}`),
+      'entries',
+    );
   }
 
-  getEntry(id: string): Promise<EntryDetail> {
-    return this.request('GET', `/api/entries/${encodeURIComponent(id)}`);
+  async getEntry(id: string): Promise<EntryDetail> {
+    return v.entryDetail(await this.request('GET', `/api/entries/${encodeURIComponent(id)}`), '');
   }
 
-  exportEntry(id: string): Promise<Entry> {
-    return this.request('GET', `/api/entries/${encodeURIComponent(id)}/export`);
+  async exportEntry(id: string): Promise<Entry> {
+    return v.schema('entry')(await this.request('GET', `/api/entries/${encodeURIComponent(id)}/export`), 'entry');
   }
 
   async importEntry(entry: unknown): Promise<EntrySummary> {
-    const r = await this.request<{ entry: EntrySummary }>('POST', '/api/entries/import', entry);
-    return r.entry;
+    // The same check fixture mode applies, before anything is sent.
+    let checked: Entry;
+    try {
+      checked = parse('entry', entry);
+    } catch (e) {
+      throw new DataError(
+        `That file is not a Paddock entry. ${e instanceof Error ? e.message : String(e)}`,
+        400,
+        'invalid_entry',
+      );
+    }
+    const r = await this.request<unknown>('POST', '/api/entries/import', checked);
+    return v.obj({ entry: v.entrySummary })(r, '').entry;
   }
 
-  archiveEntry(id: string, archived: boolean): Promise<{ archived: boolean }> {
-    return this.request('POST', `/api/entries/${encodeURIComponent(id)}/archive`, { archived });
+  async archiveEntry(id: string, archived: boolean): Promise<{ archived: boolean }> {
+    return v.obj({ archived: v.bool })(
+      await this.request('POST', `/api/entries/${encodeURIComponent(id)}/archive`, { archived }),
+      '',
+    );
   }
 
   async removeEntry(id: string): Promise<void> {
     await this.request('DELETE', `/api/entries/${encodeURIComponent(id)}`);
   }
 
-  startRace(req: StartRaceRequest): Promise<{ race_id: string; result: RaceResult }> {
-    return this.request('POST', '/api/races', req);
+  async startRace(req: StartRaceRequest): Promise<{ race_id: string; result: RaceResult }> {
+    return v.obj({ race_id: v.str, result: v.schema('raceResult') })(
+      await this.request('POST', '/api/races', req),
+      '',
+    );
   }
 
-  listRaces(): Promise<RaceSummary[]> {
-    return this.request('GET', '/api/races');
+  async listRaces(): Promise<RaceSummary[]> {
+    return v.arr(v.raceSummary)(await this.request('GET', '/api/races'), 'races');
   }
 
-  getRace(id: string): Promise<RaceDetail> {
-    return this.request('GET', `/api/races/${encodeURIComponent(id)}`);
+  async getRace(id: string): Promise<RaceDetail> {
+    return v.raceDetail(await this.request('GET', `/api/races/${encodeURIComponent(id)}`), '');
   }
 
   async getRaceReplay(id: string): Promise<Replay> {
-    return parse('replay', await this.request('GET', `/api/races/${encodeURIComponent(id)}/replay`));
+    return v.checkReplay(await this.request('GET', `/api/races/${encodeURIComponent(id)}/replay`));
   }
 
-  sampleRace(): Promise<{ race_id: string }> {
-    return this.request('GET', '/api/sample-race');
+  async sampleRace(): Promise<{ race_id: string }> {
+    return v.obj({ race_id: v.str })(await this.request('GET', '/api/sample-race'), '');
   }
 
-  startGauntlet(entryId: string): Promise<{ job_id: string }> {
-    return this.request('POST', '/api/gauntlet', { entry_id: entryId });
+  async startGauntlet(entryId: string): Promise<{ job_id: string }> {
+    return v.obj({ job_id: v.str })(await this.request('POST', '/api/gauntlet', { entry_id: entryId }), '');
   }
 
-  gauntletStatus(jobId: string): Promise<GauntletStatus> {
-    return this.request('GET', `/api/gauntlet/${encodeURIComponent(jobId)}`);
+  async gauntletStatus(jobId: string): Promise<GauntletStatus> {
+    return v.gauntletStatus(await this.request('GET', `/api/gauntlet/${encodeURIComponent(jobId)}`), '');
   }
 
-  standings(): Promise<Standings> {
-    return this.request('GET', '/api/standings');
+  async standings(): Promise<Standings> {
+    return v.standings(await this.request('GET', '/api/standings'), '');
   }
 
-  listSessions(): Promise<SessionSummary[]> {
-    return this.request('GET', '/api/sessions');
+  async listSessions(): Promise<SessionSummary[]> {
+    return v.sessionList(await this.request('GET', '/api/sessions'), 'sessions');
   }
 
-  getSession(id: string): Promise<SessionDetail> {
-    return this.request('GET', `/api/sessions/${encodeURIComponent(id)}`);
+  async getSession(id: string): Promise<SessionDetail> {
+    return v.sessionDetail(await this.request('GET', `/api/sessions/${encodeURIComponent(id)}`), '');
   }
 
   async getTestRun(id: string): Promise<TestRunDetail> {
-    const r = await this.request<TestRunDetail>('GET', `/api/test-runs/${encodeURIComponent(id)}`);
-    return { ...r, telemetry: parse('telemetry', r.telemetry) };
+    return v.testRunDetail(await this.request('GET', `/api/test-runs/${encodeURIComponent(id)}`), '');
   }
 
   async getTestRunReplay(id: string): Promise<Replay> {
-    return parse('replay', await this.request('GET', `/api/test-runs/${encodeURIComponent(id)}/replay`));
+    return v.checkReplay(await this.request('GET', `/api/test-runs/${encodeURIComponent(id)}/replay`));
   }
 
   subscribe(listener: (e: LiveEvent) => void): () => void {
@@ -218,27 +240,35 @@ export class HttpDataSource implements DataSource {
       return;
     }
     this.socket = ws;
+    // Every callback first checks that this socket is still the current one,
+    // so a late event from a socket we already replaced can never clear the
+    // new one, schedule a second connection, or deliver an event twice.
+    const current = () => this.socket === ws;
     ws.onopen = () => {
+      if (!current()) return;
       this.state = 'open';
       this.retry = 0;
     };
     ws.onmessage = (msg: MessageEvent) => {
-      let event: LiveEvent;
+      if (!current()) return;
+      let raw: unknown;
       try {
-        event = JSON.parse(String(msg.data)) as LiveEvent;
+        raw = JSON.parse(String(msg.data));
       } catch {
         return;
       }
-      if (!event || typeof event !== 'object' || typeof event.type !== 'string') return;
-      for (const fn of this.listeners) fn(event);
+      const event = parseLiveEvent(raw);
+      if (!event) return;
+      for (const fn of [...this.listeners]) fn(event);
     };
     ws.onclose = () => {
+      if (!current()) return;
       this.socket = null;
       this.state = 'closed';
       if (this.listeners.size > 0) this.scheduleReconnect();
     };
     ws.onerror = () => {
-      ws.close();
+      if (current()) ws.close();
     };
   }
 
@@ -257,8 +287,17 @@ export class HttpDataSource implements DataSource {
   private disconnect(): void {
     if (this.retryTimer) clearTimeout(this.retryTimer);
     this.retryTimer = null;
-    this.socket?.close();
+    const ws = this.socket;
     this.socket = null;
     this.state = 'closed';
+    if (ws) {
+      // Detach before closing: the close event of an intentionally closed
+      // socket must not reach the handlers.
+      ws.onopen = null;
+      ws.onmessage = null;
+      ws.onclose = null;
+      ws.onerror = null;
+      ws.close();
+    }
   }
 }

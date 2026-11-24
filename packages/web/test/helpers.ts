@@ -34,3 +34,18 @@ export const fileFetch: typeof fetch = (input) => {
     return Promise.resolve(new Response('not found', { status: 404 }));
   }
 };
+
+import type { Design, RaceResult, Replay as ReplayT, TrackGeometry } from '@paddock/shared';
+import { syntheticRace, type SyntheticCar } from '../scripts/synthetic-replay';
+
+export const fixtureTrack = (): TrackGeometry => raceReplay().track;
+export const fixtureDesigns = (): Design[] => raceReplay().cars.map((c) => c.design);
+
+/** A synthetic race on the fixture track. */
+export function makeRace(
+  cars: SyntheticCar[],
+  laps: number,
+  extra: { markRate?: number; kind?: ReplayT['kind'] } = {},
+): { replay: ReplayT; result: RaceResult } {
+  return syntheticRace({ track: fixtureTrack(), cars, laps, defaultDesign: fixtureDesigns()[0]!, ...extra });
+}
