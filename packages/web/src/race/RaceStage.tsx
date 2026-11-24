@@ -83,7 +83,34 @@ function modeLabel(mode: CameraMode, index: ReplayIndex): string {
   return mode.kind;
 }
 
-export function RaceStage({
+/** A replay the stage can play; anything else gets an empty state instead of a crash. */
+function playable(replay: Replay): boolean {
+  return (
+    replay.frame_count > 0 &&
+    replay.cars.length > 0 &&
+    replay.frames.length === replay.cars.length &&
+    replay.frames.every((f) => f.length === replay.frame_count * replay.channels.length)
+  );
+}
+
+export function RaceStage(props: RaceStageProps) {
+  if (!playable(props.replay)) {
+    return (
+      <div
+        className={`stage stage--${props.variant ?? 'full'}`}
+        data-testid="race-stage"
+        data-ready="false"
+      >
+        <div className="stage__loading" role="status" data-testid="empty-replay">
+          This recording has no frames to play.
+        </div>
+      </div>
+    );
+  }
+  return <PlayableStage {...props} />;
+}
+
+function PlayableStage({
   replay,
   result,
   variant = 'full',

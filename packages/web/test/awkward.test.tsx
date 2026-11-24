@@ -33,7 +33,7 @@ import { GarageScreen } from '../src/screens/GarageScreen';
 import { HomeScreen } from '../src/screens/HomeScreen';
 import { StandingsScreen } from '../src/screens/StandingsScreen';
 import { WorkshopScreen } from '../src/screens/WorkshopScreen';
-import { fileFetch, fixture, fixtureDesigns, makeRace } from './helpers';
+import { fileFetch, fixture, fixtureDesigns, makeRace, raceReplay } from './helpers';
 import type { SyntheticCar } from '../scripts/synthetic-replay';
 
 beforeAll(() => {
@@ -202,6 +202,22 @@ describe('race logic with awkward replays', () => {
       );
     },
   );
+
+  it('a zero-frame or truncated replay shows an empty state instead of throwing', async () => {
+    const base = raceReplay();
+    for (const bad of [
+      { ...base, frame_count: 0, frames: base.cars.map(() => []) },
+      { ...base, frames: base.frames.map((f) => f.slice(0, 24)) },
+      { ...base, cars: [], frames: [] },
+    ]) {
+      await act(async () => {
+        render(<RaceStage replay={bad} variant="compact" autoplay={false} />);
+        await Promise.resolve();
+      });
+      expect(screen.getByTestId('empty-replay').textContent).toMatch(/no frames/);
+      cleanup();
+    }
+  });
 
   it('a replay where every car is behind the line (lap -1) at frame 0', () => {
     const { replay, result } = makeRace(cars(6, {}), 2);
