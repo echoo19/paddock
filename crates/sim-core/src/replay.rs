@@ -59,8 +59,6 @@ pub fn replay_hash<R: Serialize>(
     Ok(sha256_hex(&bytes))
 }
 
-/// A car passing a gate more than this beyond the track edge exceeds track limits, m.
-pub const TRACK_LIMITS_TOLERANCE_M: f64 = 2.0;
 /// Timing progress stays this far short of the next lap until the start gate is crossed, m.
 const LAP_EDGE_M: f64 = 0.005;
 
@@ -161,8 +159,10 @@ pub struct CarRecorder {
     breaches: Vec<(f64, usize, f64, u32)>,
     /// The lap in which the open track-limits excursion started, if one is open.
     excursion: Option<u32>,
-    /// Time added for each excursion, s.
-    penalty_each_s: f64,
+    /// The track-limits rule, if this run applies one: how far the car's center may be beyond
+    /// the track edge at a gate (half the car's track width: all four wheels off beyond it),
+    /// m, and the time added for each excursion, s.
+    limits: Option<(f64, f64)>,
     /// Penalties charged so far, s.
     penalty_total_s: f64,
     sector_start_t: f64,
@@ -191,7 +191,7 @@ impl CarRecorder {
             flagged_laps: Vec::new(),
             breaches: Vec::new(),
             excursion: None,
-            penalty_each_s: 0.0,
+            limits: None,
             penalty_total_s: 0.0,
             sector_start_t: 0.0,
             lap_start_t: 0.0,
@@ -204,11 +204,13 @@ impl CarRecorder {
         }
     }
 
-    /// Charge `penalty_s` for each track-limits excursion (the ruleset's
-    /// `components.environment.track_limits_penalty_s`; 0, the default, emits no `penalty`
-    /// events).
-    pub fn with_track_limits_penalty_s(mut self, penalty_s: f64) -> Self {
-        self.penalty_each_s = penalty_s;
+    /// Apply the track-limits rule (PHYSICS.md section 10): passing a gate with the center
+    /// more than `half_track_m` (half the car's track width: all four wheels off) beyond the
+    /// track edge starts an excursion and flags the lap; each excursion costs `penalty_s` (the
+    /// ruleset's `components.environment.track_limits_penalty_s`). Without this call no lap is
+    /// flagged and nothing is charged.
+    pub fn with_track_limits(mut self, half_track_m: f64, penalty_s: f64) -> Self {
+        self.limits = Some((half_track_m, penalty_s));
         self
     }
 
@@ -231,9 +233,9 @@ impl CarRecorder {
     }
 
     fn charge(&mut self, t: f64, lap: u32, events: &mut Vec<ReplayEvent>) {
-        if self.penalty_each_s > 0.0 {
-            self.penalty_total_s += self.penalty_each_s;
-            let penalty = self.penalty_each_s;
+        let penalty = self.limits.map_or(0.0, |(_, p)| p);
+        if penalty > 0.0 {
+            self.penalty_total_s += penalty;
             events.push(self.event(t, ReplayEventType::Penalty, |e| {
                 e.lap = Some(lap);
                 e.time_s = Some(penalty);
@@ -258,8 +260,8 @@ impl CarRecorder {
         self.laps_completed
     }
 
-    /// Completed laps (1-based) during which the car passed a gate from the run-off, beyond
-    /// the track edge plus [`TRACK_LIMITS_TOLERANCE_M`].
+    /// Completed laps (1-based) during which the car passed a gate with all four wheels beyond
+    /// the track edge (see [`CarRecorder::with_track_limits`]).
     pub fn flagged_laps(&self) -> &[u32] {
         &self.flagged_laps
     }
@@ -366,7 +368,9 @@ impl CarRecorder {
 
         // Gate crossings, in order: only the next gate counts, passed from its entry side to
         // its exit side through its finite segment. Several gates can fall in one step.
-        let limits = track.width_m() / 2.0 + TRACK_LIMITS_TOLERANCE_M;
+        let limits = self
+            .limits
+            .map(|(half_track, _)| track.width_m() / 2.0 + half_track);
         let gate_before = self.next_gate;
         let mut from = from;
         let mut earliest = 0.0;
@@ -379,8 +383,9 @@ impl CarRecorder {
             from = [x0 + (car.x - x0) * u, y0 + (car.y - y0) * u];
             let tc = t0 + (t1 - t0) * u;
             let lap_in_progress = self.laps_completed + 1;
-            if lateral.abs() > limits {
-                // Beyond the tolerance: the lap is flagged, and an excursion starts unless one
+            let beyond = limits.map(|limit| lateral.abs() > limit);
+            if beyond == Some(true) {
+                // All four wheels off: the lap is flagged, and an excursion starts unless one
                 // is already open.
                 self.lap_flagged = true;
                 if self.excursion.is_none() {
@@ -388,7 +393,9 @@ impl CarRecorder {
                     self.breaches
                         .push((tc, self.next_gate, gate.s_m, lap_in_progress));
                 }
-            } else if let Some(started) = self.excursion.take() {
+            } else if beyond == Some(false)
+                && let Some(started) = self.excursion.take()
+            {
                 // Back within limits: the excursion ends and is charged to the lap it started in.
                 self.charge(tc, started, events);
             }
@@ -442,6 +449,22 @@ impl CarRecorder {
                 self.gate_side_sign = side;
             } else if self.next_gate != gate_before {
                 self.gate_side_sign = -1.0;
+            }
+        }
+
+        // Track limits are judged all the time, not only at gates: ending the step with all
+        // four wheels beyond the edge (center more than half the car's track width beyond it)
+        // starts an excursion and flags the lap, so a cut between two gates is caught too. The
+        // excursion still ends only at a gate passed within the limit.
+        if let Some(limit) = limits
+            && proj.distance_m > limit
+        {
+            let lap_in_progress = self.laps_completed + 1;
+            self.lap_flagged = true;
+            if self.excursion.is_none() {
+                self.excursion = Some(lap_in_progress);
+                self.breaches
+                    .push((t1, self.next_gate, proj.s_m, lap_in_progress));
             }
         }
 

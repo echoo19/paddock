@@ -59,7 +59,7 @@ pub fn run_scripted(request: &ScriptedRequest) -> Result<ScriptedResponse, SimEr
         start.heading,
         request.initial_speed_ms,
     );
-    // Scripted runs are not scored: no track-limits penalties (no `penalty` events).
+    // Scripted runs are not scored: no track-limits rule (no flagged laps, no penalties).
     let mut recorder = CarRecorder::on_start_line(0);
     let mut events = vec![ReplayEvent {
         t_s: 0.0,

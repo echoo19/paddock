@@ -527,8 +527,8 @@ pub fn run_with_controller<'c>(
     let laps = request.laps;
     let start = track.start();
     let mut car = CarState::new(&spec, start.x, start.y, start.heading, 0.0);
-    let mut recorder =
-        CarRecorder::on_start_line(0).with_track_limits_penalty_s(spec.track_limits_penalty_s);
+    let mut recorder = CarRecorder::on_start_line(0)
+        .with_track_limits(spec.track_width_m / 2.0, spec.track_limits_penalty_s);
     let mut events = vec![ReplayEvent {
         t_s: 0.0,
         kind: ReplayEventType::Start,
@@ -595,16 +595,15 @@ pub fn run_with_controller<'c>(
                 out.speed_ms,
                 recorder.laps_completed() + 1,
             );
-            for (t, gate, gate_s, lap) in recorder.take_breaches() {
+            for (t, _, gate_s, lap) in recorder.take_breaches() {
                 telemetry.incident_at(
                     t,
                     lap,
                     gate_s,
                     IncidentType::TrackLimits,
                     format!(
-                        "passed timing gate {gate} ({gate_s:.1} m) more than 2 m beyond the track \
-                         edge: a {:.1} s penalty when the excursion ends, and lap {lap} cannot be \
-                         the best lap",
+                        "all four wheels beyond the track edge at {gate_s:.1} m: a {:.1} s \
+                         penalty when the excursion ends, and lap {lap} cannot be the best lap",
                         spec.track_limits_penalty_s
                     ),
                 );
