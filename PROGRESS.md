@@ -5,7 +5,7 @@
 | Gate | Status | Tag |
 | --- | --- | --- |
 | 0 Scaffold and contracts | passed (qa-verifier, clean clone, 15 check steps green) | `gate-0` |
-| 1 Physics core | passed on sim 0.2.0 (`gate-1`). The 15 physics defects from the Codex review are fixed and merged as sim 0.3.0; qa-verifier is re-running the gate on 0.3.0 and Codex is re-reviewing the fixes. | `gate-1` |
+| 1 Physics core | passed on sim 0.2.0 (`gate-1`) and again on sim 0.3.0 after the review fixes (`gate-1-sim-0.3.0`: full `./check.sh` green with the server and web tracks merged). Lap timing is being redesigned around checkpoint gates as sim 0.4.0; the timing checks are re-done at the Phase 2 gate. | `gate-1`, `gate-1-sim-0.3.0` |
 | 2 Standard driver and tracks | started: the sim engineer is building the time-trial runner, telemetry, and driver interface on `track/sim`; the driver engineer follows (briefs in `docs/briefs/phase2*.md`) | |
 | 3 Rules and balance | not started | |
 | 4 Multi-car racing | not started | |
