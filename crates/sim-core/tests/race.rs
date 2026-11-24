@@ -674,6 +674,10 @@ fn slipstream_draws_a_follower_up_but_never_past() {
     racing.slipstream_downforce_loss = 0.0;
     none.components.racing = Some(racing);
     let without = tow(none);
+    eprintln!(
+        "follower's closest approach to an identical leader: {:.2} m with slipstream, {:.2} m without",
+        with.0, without.0
+    );
     // With the tow the identical follower closes right up to the leader's gearbox; without
     // it, it stays where the grid put it.
     assert!(

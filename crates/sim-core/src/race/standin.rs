@@ -23,7 +23,7 @@ const PASS_CLEARANCE_M: f64 = 2.6;
 /// Fastest change of the lane offset, m/s.
 const SHIFT_RATE_MS: f64 = 2.5;
 /// Brake when closing on a car in the lane within this gap, s of closing time.
-const BRAKE_TTC_S: f64 = 0.6;
+const BRAKE_TTC_S: f64 = 0.35;
 
 /// The standard driver with stand-in traffic behaviour.
 #[derive(Debug, Clone)]
@@ -83,7 +83,7 @@ impl RaceDriver for StandIn {
                 p.offset_m + PASS_CLEARANCE_M
             };
             target.get_or_insert(aim);
-            if closing > 0.0 && (ds - 5.0) / closing < BRAKE_TTC_S {
+            if closing > 0.0 && lateral.abs() < 2.3 && (ds - 5.0) / closing < BRAKE_TTC_S {
                 brake = true;
             }
         }
@@ -101,7 +101,7 @@ impl RaceDriver for StandIn {
         let mut c = self.driver.control(&shifted);
         if brake && (self.shift - wanted).abs() > 0.5 {
             c.throttle = 0.0;
-            c.brake = c.brake.max(0.4);
+            c.brake = c.brake.max(0.3);
         }
         c
     }

@@ -54,7 +54,11 @@ fn main() {
     let reference: Value = read(&format!("{root}/schemas/examples/design.reference.json"));
     let model = TrackModel::new(&track).expect("track");
 
-    let field: Vec<Value> = (0..7).map(|i| variant(&reference, i)).collect();
+    let field_size: usize = std::env::var("FIELD")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(7);
+    let field: Vec<Value> = (0..field_size).map(|i| variant(&reference, i)).collect();
     let laps_field: Vec<f64> = field
         .iter()
         .map(|d| theoretical(d, &ruleset, &model).expect("field design"))
@@ -163,7 +167,7 @@ fn main() {
             .iter()
             .find(|c| c.car_id == "fast")
             .map_or(0, |c| c.position);
-        if pos < 8 {
+        if (pos as usize) < field.len() + 1 {
             gained += 1;
         }
         sim_s += r
