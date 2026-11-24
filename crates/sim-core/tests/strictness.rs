@@ -5,8 +5,8 @@ mod common;
 
 use serde_json::{Value, json};
 use sim_core::{
-    Design, Drivetrain, Entry, RaceRequest, Replay, SimError, TheoreticalLapRequest,
-    TimeTrialRequest, TimeTrialResponse, api,
+    Design, Drivetrain, Entry, RaceRequest, Replay, TheoreticalLapRequest, TimeTrialRequest,
+    TimeTrialResponse, api,
 };
 
 use common::{SchemaSet, read_repo_json};
@@ -267,10 +267,10 @@ fn race_request_defaults_and_checks() {
     assert!(request.contact);
     assert!(request.record_replay);
     assert_eq!(request.check(), Ok(()));
-    assert_eq!(
-        api::run_race(&request),
-        Err(SimError::not_implemented("run_race"))
-    );
+    let response = api::run_race(&request).unwrap();
+    assert_eq!(response.result.grid, vec!["a".to_owned(), "b".to_owned()]);
+    assert!(response.result.contact);
+    assert!(response.replay.is_some());
 
     let cases = [
         (vec![race_car("a")], "between 2 and 12"),

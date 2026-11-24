@@ -50,6 +50,15 @@ pub fn wake(leader: &WakeCar, follower: &WakeCar, racing: &RacingComponent) -> f
         return 0.0;
     }
     let (dx, dy) = (follower.x - leader.x, follower.y - leader.y);
+    // Too far apart to matter, a cheap test before any projection: the wake reaches at most
+    // `range` past the tail and twice its half-width at the tail to either side.
+    let reach = range
+        + leader.rear
+        + follower.front
+        + 2.0 * racing.slipstream_half_width.abs() * leader.body_width_m;
+    if dx * dx + dy * dy > reach * reach {
+        return 0.0;
+    }
     // Leader frame: `behind` positive behind the leader, `lateral` to its right.
     let behind = -(dx * leader.ux + dy * leader.uy);
     let lateral = -dx * leader.uy + dy * leader.ux;
