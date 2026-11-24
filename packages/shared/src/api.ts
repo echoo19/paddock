@@ -617,6 +617,23 @@ export interface HealthResponse {
   integrity_problems: number;
 }
 
+/** GET /api/connect: the copy-paste lines that connect an agent harness to this server. */
+export interface ConnectInfo {
+  /** The MCP Streamable HTTP endpoint. */
+  mcp_url: string;
+  claude_code: ConnectLines;
+  codex: ConnectLines;
+  /** Why the stdio lines are missing (they name local paths, so only the operator gets them). */
+  stdio_note?: string;
+}
+
+export interface ConnectLines {
+  /** Connects to this running server over HTTP. */
+  http: string;
+  /** Launches `paddock mcp` over stdio: it proxies to the running server, or starts one. Operator only. */
+  stdio?: string;
+}
+
 /** Query parameter of the one-time sign-in link (`/?k=<code>`). */
 export const SIGN_IN_PARAM = 'k';
 

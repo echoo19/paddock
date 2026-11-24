@@ -21,6 +21,7 @@ import {
   WorkerSimPool,
   defaultPoolSize,
   findOwner,
+  formatConnect,
   httpToolCaller,
   inProcessToolCaller,
   loadEngine,
@@ -36,6 +37,7 @@ import {
   escapeUnsafe,
   schemaNames,
   type BenchmarkLockState,
+  type ConnectInfo,
   type CreateRunTokenArgs,
   type CreateRunTokenResult,
   type Entry,
@@ -449,14 +451,15 @@ function json(value: unknown): string {
 // Commands
 // ---------------------------------------------------------------------------
 
-function connectHelp(url: string, dataDir: string, portNumber: number): string {
-  const bin = fileURLToPath(new URL('./bin.js', import.meta.url));
-  const portArg = portNumber === DEFAULT_PORT ? '' : ` --port ${portNumber}`;
-  return (
-    `Connect an agent:\n` +
-    `  Claude Code:  claude mcp add --transport http paddock ${url}/mcp\n` +
-    `  Codex:        codex mcp add paddock -- node ${bin} mcp${portArg} --data-dir ${dataDir}\n`
-  );
+/** argv that runs this CLI, for the stdio connect lines. */
+function cliCommand(): string[] {
+  return [process.execPath, fileURLToPath(new URL('./bin.js', import.meta.url))];
+}
+
+/** The running owner's connect lines, from the same function the server uses for GET /api/connect. */
+async function ownerConnectHelp(ref: OwnerRef): Promise<string> {
+  const info = await remoteCall(ref)<ConnectInfo>('GET', '/api/connect');
+  return formatConnect(info);
 }
 
 async function cmdStart(parsed: Parsed, io: CliIo): Promise<number> {
@@ -465,7 +468,7 @@ async function cmdStart(parsed: Parsed, io: CliIo): Promise<number> {
   if (running) {
     io.stdout(
       `Paddock is already running at ${running.url} (pid ${running.pid}) for ${cfg.dataDir}.\n\n` +
-        connectHelp(running.url, cfg.dataDir, running.port),
+        (await ownerConnectHelp(running)),
     );
     return 0;
   }
@@ -480,6 +483,7 @@ async function cmdStart(parsed: Parsed, io: CliIo): Promise<number> {
       port: port(parsed),
       allowOrigins: allowOrigins(parsed),
       benchmarkLock: parsed.flags.has('benchmark'),
+      cliCommand: cliCommand(),
       log: logTo(io),
     });
   } catch (err) {
@@ -510,7 +514,7 @@ async function cmdStart(parsed: Parsed, io: CliIo): Promise<number> {
       `  data: ${p.dataDir}\n` +
       `  simulator: ${p.simBackend} ${p.simVersion}\n` +
       `  benchmark lock: ${p.benchmarkLocked() ? 'on (agents need a run token: paddock token)' : 'off'}\n\n` +
-      connectHelp(own.url, p.dataDir, own.server.port) +
+      formatConnect(own.server.connectInfo()) +
       `\nPress Ctrl+C to stop.\n`,
   );
   io.onListening?.(own.url);
@@ -547,6 +551,7 @@ async function cmdMcp(parsed: Parsed, io: CliIo): Promise<number> {
       port: port(parsed),
       portFallback: true,
       allowOrigins: allowOrigins(parsed),
+      cliCommand: cliCommand(),
       log: logTo(io),
     });
   } catch (err) {

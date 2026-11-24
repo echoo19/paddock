@@ -46,6 +46,8 @@ export {
 } from './lock.js';
 export type { LockInfo } from './lock.js';
 export { startOwner } from './owner.js';
+export { connectInfo, formatConnect, shellQuote } from './connect.js';
+export type { ConnectOptions } from './connect.js';
 export type { Owner, OwnerOptions } from './owner.js';
 export { findOwner, OwnerUnavailable } from './client.js';
 export type { OwnerRef } from './client.js';

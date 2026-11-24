@@ -20,6 +20,7 @@ import {
   type ApiErrorBody,
   type BenchmarkLockState,
   type HealthResponse,
+  type ConnectInfo,
   type RulesResponse,
   type SignInLink,
   SIGN_IN_PARAM,
@@ -33,7 +34,8 @@ import { extname, join, normalize, resolve, sep } from 'node:path';
 import type { Duplex } from 'node:stream';
 import { createGunzip } from 'node:zlib';
 import { WebSocketServer, type WebSocket } from 'ws';
-import { DEFAULT_HOST, DEFAULT_PORT } from './config.js';
+import { DEFAULT_HOST, DEFAULT_PORT, repoRoot } from './config.js';
+import { connectInfo } from './connect.js';
 import { ToolFailure, toToolError } from './errors.js';
 import { tokensEqual } from './lock.js';
 import { createMcpServer, inProcessToolCaller } from './mcp.js';
@@ -53,6 +55,8 @@ export interface StartServerOptions {
   warm?: boolean;
   /** Extra origins allowed to call the server from a browser, e.g. the Vite dev server. */
   allowOrigins?: string[];
+  /** argv that runs the paddock CLI, for the stdio connect lines. Defaults to the built CLI in the repo. */
+  cliCommand?: string[];
 }
 
 export interface RunningServer {
@@ -62,6 +66,8 @@ export interface RunningServer {
   server: Server;
   /** A fresh one-time link that signs a browser in to the web UI. */
   signInLink(): SignInLink;
+  /** The connect lines for this server, stdio included. */
+  connectInfo(): ConnectInfo;
   close(): Promise<void>;
 }
 
@@ -290,7 +296,11 @@ function parseTarget(target: string | undefined): URL | undefined {
   }
 }
 
-function buildRoutes(p: Paddock, signInLink: () => SignInLink): Route[] {
+function buildRoutes(
+  p: Paddock,
+  signInLink: () => SignInLink,
+  connect: (includeStdio: boolean) => ConnectInfo,
+): Route[] {
   const routes: Route[] = [];
   const add = (method: string, path: string, handler: RouteHandler, operator = true): void => {
     routes.push({ method, ...compile(path), operator, handler });
@@ -322,6 +332,13 @@ function buildRoutes(p: Paddock, signInLink: () => SignInLink): Route[] {
   );
 
   add('GET', '/api/tools', ({ res }) => sendJson(res, 200, TOOL_DEFINITIONS), false);
+
+  add(
+    'GET',
+    '/api/connect',
+    ({ req, res }) => sendJson(res, 200, connect(hasOperatorToken(req, p.operatorToken))),
+    false,
+  );
 
   add(
     'POST',
@@ -529,6 +546,15 @@ function buildRoutes(p: Paddock, signInLink: () => SignInLink): Route[] {
   return routes;
 }
 
+/** The built CLI in this repo, run with this Node. */
+function defaultCliCommand(): string[] {
+  try {
+    return [process.execPath, join(repoRoot(), 'packages', 'cli', 'dist', 'bin.js')];
+  } catch {
+    return ['paddock'];
+  }
+}
+
 async function handleMcp(p: Paddock, req: IncomingMessage, res: ServerResponse): Promise<void> {
   if (req.method !== 'POST') {
     // Stateless server: no standalone SSE stream and no MCP sessions to delete.
@@ -575,7 +601,11 @@ export async function startServer(options: StartServerOptions): Promise<RunningS
       expires_at: expiresAt.toISOString(),
     };
   };
-  const routes = buildRoutes(p, signInLink);
+  let port = 0;
+  const cliCommand = options.cliCommand ?? defaultCliCommand();
+  const connect = (includeStdio: boolean): ConnectInfo =>
+    connectInfo({ origin: baseUrl, port, dataDir: p.dataDir, cliCommand }, includeStdio);
+  const routes = buildRoutes(p, signInLink, connect);
   const extraOrigins = new Set<string>();
   for (const o of options.allowOrigins ?? []) {
     try {
@@ -771,7 +801,7 @@ export async function startServer(options: StartServerOptions): Promise<RunningS
       resolveListen();
     });
   });
-  const port = (server.address() as AddressInfo).port;
+  port = (server.address() as AddressInfo).port;
   ownOrigins = new Set([
     `http://127.0.0.1:${port}`,
     `http://localhost:${port}`,
@@ -785,6 +815,7 @@ export async function startServer(options: StartServerOptions): Promise<RunningS
   return {
     url: baseUrl,
     signInLink,
+    connectInfo: () => connect(true),
     port,
     host,
     server,

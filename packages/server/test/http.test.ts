@@ -9,6 +9,7 @@ import {
   OPERATOR_COOKIE,
   validate,
   type BenchmarkLockState,
+  type ConnectInfo,
   type CreateRunTokenResult,
   type Entry,
   type EntryDetail,
@@ -154,6 +155,27 @@ describe('REST', () => {
     expect(missing.status).toBe(404);
     expect(((await missing.json()) as { error: { code: string } }).error.code).toBe('not_found');
     expect((await api('GET', '/api/nothing')).status).toBe(404);
+  });
+
+  it('serves the connect lines: HTTP to anyone, stdio to the operator only', async () => {
+    const anonymous = await anon<ConnectInfo>('GET', '/api/connect');
+    expect(anonymous.status).toBe(200);
+    expect(anonymous.body).toEqual({
+      mcp_url: `${server.url}/mcp`,
+      claude_code: { http: `claude mcp add --transport http paddock ${server.url}/mcp` },
+      codex: { http: `codex mcp add paddock --url ${server.url}/mcp` },
+      stdio_note: expect.stringContaining('operator'),
+    });
+    const operator = (await api<ConnectInfo>('GET', '/api/connect')).body;
+    expect(operator.stdio_note).toBeUndefined();
+    const tail = `mcp --data-dir ${dataDir} --port ${server.port}`;
+    expect(operator.claude_code.stdio).toMatch(
+      new RegExp(`^claude mcp add paddock -- \\S+ \\S+bin\\.js ${tail}$`),
+    );
+    expect(operator.codex.stdio).toMatch(
+      new RegExp(`^codex mcp add paddock -- \\S+ \\S+bin\\.js ${tail}$`),
+    );
+    expect(server.connectInfo()).toEqual(operator);
   });
 
   // Exploit finding 1: only a one-time link signs a browser in.
