@@ -844,6 +844,36 @@ fn a_shared_racing_line_gives_the_same_plan_and_driving() {
     );
 }
 
+#[test]
+fn a_shared_racing_line_is_not_used_on_a_different_track_with_the_same_id() {
+    // Re-review finding 12: Long Reach reflected across the x-axis keeps its id and its sample
+    // count, but its bends turn the other way. The original line must not be reused there.
+    let track = public_tracks()[1].clone();
+    let mut mirrored = track.clone();
+    for p in &mut mirrored.control_points {
+        p[1] = -p[1];
+    }
+    let (model, mirror_model) = (
+        TrackModel::new(&track).unwrap(),
+        TrackModel::new(&mirrored).unwrap(),
+    );
+    assert_eq!(model.sample_count(), mirror_model.sample_count());
+    let spec = spec_of(&reference());
+    let line = super::RacingLine::for_car(&spec, &model);
+    assert!(line.fits(&spec, &model));
+    assert!(!line.fits(&spec, &mirror_model));
+    // Handed the wrong line, the driver builds the right one: the same plan as its own.
+    let own = Driver::new(&spec, &mirror_model, 1);
+    let shared = Driver::with_line(&spec, &mirror_model, &line, 1);
+    for i in 0..mirror_model.sample_count() {
+        assert_eq!(own.plan_at(i), shared.plan_at(i), "sample {i}");
+    }
+    assert_eq!(
+        theoretical_lap_s(&spec, &mirror_model).unwrap(),
+        super::theoretical_lap_with_line(&spec, &mirror_model, &line).unwrap()
+    );
+}
+
 /// An oval of `width` with semicircular ends of centerline radius `radius` joined by straights
 /// of `straight` m, started in the middle of a straight.
 fn oval(width: f64, radius: f64, straight: f64) -> Track {
@@ -882,14 +912,6 @@ fn a_bend_tighter_than_full_lock_is_driven_on_a_wider_line() {
     // Review finding 8: the 3.2 m wheelbase car's full-lock radius is about 7.6 m; the oval's
     // ends are 7 m on the centerline. The line must use the width to make them drivable.
     let track = oval(8.0, 7.0, 80.0);
-    std::fs::write(
-        concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../.tmp/oval-from-test.json"
-        ),
-        serde_json::to_string(&track).unwrap(),
-    )
-    .unwrap();
     let model = TrackModel::new(&track).unwrap();
     let long = variant(json!({ "chassis": { "wheelbase_m": 3.2 } }));
     let spec = spec_of(&long);
