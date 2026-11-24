@@ -48,7 +48,6 @@ struct NormalizedTimeTrial<'a> {
 /// track's sample spacing.
 #[derive(Debug, Clone, Copy)]
 struct Sample {
-    t: f64,
     speed: f64,
     throttle: f64,
     brake: f64,
@@ -119,7 +118,10 @@ struct Gather {
     ds: f64,
     samples: Vec<Sample>,
     laps: Vec<LapTelemetry>,
+    /// Unrounded lap times, parallel to `laps`, for ranking.
+    lap_times: Vec<f64>,
     current: LapState,
+    corners: CornerTracker,
     incidents: Vec<Incident>,
     lockup: Episode,
     lockup_wheels: [bool; 4],
@@ -127,7 +129,7 @@ struct Gather {
     wheelspin: Episode,
     off_track: Episode,
     off_wheels: usize,
-    missed_gate: Option<usize>,
+    missed_gate: Option<(u32, usize)>,
     stall_since: Option<f64>,
     stall_reported: bool,
     filtered_ax: f64,
@@ -142,7 +144,6 @@ impl Gather {
             length: track.length_m(),
             ds: track.ds_m(),
             samples: vec![Sample {
-                t: 0.0,
                 speed: 0.0,
                 throttle: 0.0,
                 brake: 0.0,
@@ -151,7 +152,9 @@ impl Gather {
                 longitudinal_g: 0.0,
             }],
             laps: Vec::new(),
+            lap_times: Vec::new(),
             current: LapState::new(0.0),
+            corners: CornerTracker::new(track),
             incidents: Vec::new(),
             lockup: Episode::default(),
             lockup_wheels: [false; 4],
@@ -197,6 +200,19 @@ impl Gather {
         self.incidents.len() - 1
     }
 
+    /// An incident at an explicit lap and distance into it.
+    fn incident_at(&mut self, t: f64, lap: u32, s: f64, kind: IncidentType, detail: String) {
+        self.incidents.push(Incident {
+            t_s: round_to(t, 3),
+            lap,
+            s_m: round_to(s.max(0.0), 2),
+            kind,
+            car_id: None,
+            other_car_id: None,
+            detail: Some(detail),
+        });
+    }
+
     fn set_detail(&mut self, index: Option<usize>, detail: String) {
         if let Some(incident) = index.and_then(|i| self.incidents.get_mut(i)) {
             incident.detail = Some(detail);
@@ -234,10 +250,7 @@ impl Gather {
         // Distance samples, one per sample spacing of timing progress passed.
         let mut next = self.samples.len();
         while next as f64 * self.ds <= p1 && p1 > p0 {
-            let at = next as f64 * self.ds;
-            let frac = ((at - p0) / (p1 - p0)).clamp(0.0, 1.0);
             self.samples.push(Sample {
-                t: t0 + dt * frac,
                 speed,
                 throttle: controls.throttle,
                 brake: controls.brake,
@@ -260,6 +273,7 @@ impl Gather {
                     for (slot, value) in sectors.iter_mut().zip(&self.current.sectors) {
                         *slot = round_to(*value, 3);
                     }
+                    self.lap_times.push(event.time_s.unwrap_or(0.0));
                     self.laps.push(LapTelemetry {
                         lap,
                         time_s: round_to(event.time_s.unwrap_or(0.0), 3),
@@ -313,11 +327,12 @@ impl Gather {
             self.set_detail(self.off_track.open, detail);
         }
         // A missed timing gate: the car is beyond its next gate's line without having
-        // crossed it. One incident per gate.
+        // crossed it. One incident per gate per lap.
+        let lap_now = self.lap_in_progress(p1);
         if let Some((gate, gate_s)) = missed
-            && self.missed_gate != Some(gate)
+            && self.missed_gate != Some((lap_now, gate))
         {
-            self.missed_gate = Some(gate);
+            self.missed_gate = Some((lap_now, gate));
             self.incident(
                 t1,
                 p1,
@@ -348,6 +363,116 @@ impl Gather {
         } else {
             self.stall_since = None;
             self.stall_reported = false;
+        }
+    }
+}
+
+/// One corner's place on the lap, relative to its start.
+#[derive(Debug, Clone, Copy)]
+struct CornerSpan {
+    id: u32,
+    start: f64,
+    apex: f64,
+    length: f64,
+}
+
+/// A traversal in progress.
+#[derive(Debug, Clone, Copy)]
+struct Attempt {
+    entry_t: f64,
+    entry_v: f64,
+    min_v: f64,
+    apex_lap: Option<u32>,
+}
+
+/// A completed traversal: entry to exit in one go.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct Traversal {
+    pub corner_id: u32,
+    pub apex_lap: u32,
+    pub entry_v: f64,
+    pub min_v: f64,
+    pub exit_v: f64,
+    pub time_s: f64,
+}
+
+/// Tracks corner traversals from the car's centerline projection, step by step. An attempt
+/// starts when the projection passes a corner's start forwards, takes the lap in progress
+/// when it passes the apex, and completes when it passes the end. Leaving through the start
+/// backwards abandons it, so an entry is never joined to a later exit.
+#[derive(Debug, Clone)]
+pub(crate) struct CornerTracker {
+    length: f64,
+    spans: Vec<CornerSpan>,
+    active: Vec<Option<Attempt>>,
+    pub(crate) done: Vec<Traversal>,
+}
+
+impl CornerTracker {
+    pub(crate) fn new(track: &TrackModel) -> Self {
+        let length = track.length_m();
+        let spans: Vec<CornerSpan> = track
+            .corners()
+            .iter()
+            .map(|c| CornerSpan {
+                id: c.id,
+                start: c.start_m,
+                apex: (c.apex_m - c.start_m).rem_euclid(length),
+                length: (c.end_m - c.start_m).rem_euclid(length),
+            })
+            .collect();
+        CornerTracker {
+            length,
+            active: vec![None; spans.len()],
+            spans,
+            done: Vec::new(),
+        }
+    }
+
+    /// The projection moved from `s0` to `s1` (m into the lap) between `t0` and `t1`; `speed`
+    /// is the car's speed at `t1` and `lap` the lap in progress.
+    pub(crate) fn step(&mut self, s0: f64, s1: f64, (t0, t1): (f64, f64), speed: f64, lap: u32) {
+        let half = self.length / 2.0;
+        let rel = |s: f64, origin: f64| {
+            let d = (s - origin).rem_euclid(self.length);
+            if d > half { d - self.length } else { d }
+        };
+        for (span, active) in self.spans.iter().zip(self.active.iter_mut()) {
+            let (d0, d1) = (rel(s0, span.start), rel(s1, span.start));
+            if (d1 - d0).abs() > half {
+                *active = None; // the projection jumped
+                continue;
+            }
+            if let Some(attempt) = active.as_mut() {
+                attempt.min_v = attempt.min_v.min(speed);
+                if attempt.apex_lap.is_none() && d0 < span.apex && d1 >= span.apex {
+                    attempt.apex_lap = Some(lap);
+                }
+                if d1 < 0.0 {
+                    // Backwards out through the start: abandoned.
+                    *active = None;
+                } else if d0 < span.length && d1 >= span.length {
+                    let f = (span.length - d0) / (d1 - d0);
+                    self.done.push(Traversal {
+                        corner_id: span.id,
+                        apex_lap: attempt.apex_lap.unwrap_or(lap),
+                        entry_v: attempt.entry_v,
+                        min_v: attempt.min_v,
+                        exit_v: speed,
+                        time_s: t0 + (t1 - t0) * f - attempt.entry_t,
+                    });
+                    *active = None;
+                }
+            }
+            if active.is_none() && d0 < 0.0 && d1 >= 0.0 {
+                let f = -d0 / (d1 - d0);
+                *active = Some(Attempt {
+                    entry_t: t0 + (t1 - t0) * f,
+                    entry_v: speed,
+                    min_v: speed,
+                    apex_lap: (span.apex <= d1).then_some(lap),
+                });
+            }
         }
     }
 }
@@ -420,8 +545,9 @@ pub fn run_with_controller<'c>(
     recorder.record_frame(&track, &car, controls, 0.0, 1);
 
     let time_limit = SECONDS_PER_LAP_LIMIT * f64::from(laps);
-    let mut best_progress = 0.0;
-    let mut best_progress_t = 0.0;
+    // Timing progress at each of the last NO_PROGRESS_WINDOW_S of steps, as a ring.
+    let window = (NO_PROGRESS_WINDOW_S * STEP_HZ).round() as usize;
+    let mut history = vec![0.0_f64; window.max(1)];
     let mut status: Option<RunStatus> = None;
     let mut finish_t = 0.0;
     let mut k: u64 = 0;
@@ -456,9 +582,29 @@ pub fn run_with_controller<'c>(
                 )));
             }
             let p0 = recorder.progress_m();
+            let s0 = recorder.projection_s_m();
             let first_new = events.len();
             recorder.after_step(&track, &car, &out, t0, t1, &mut events);
             let p1 = recorder.progress_m();
+            telemetry.corners.step(
+                s0,
+                recorder.projection_s_m(),
+                (t0, t1),
+                out.speed_ms,
+                recorder.laps_completed() + 1,
+            );
+            for (t, gate, gate_s, lap) in recorder.take_breaches() {
+                telemetry.incident_at(
+                    t,
+                    lap,
+                    gate_s,
+                    IncidentType::OffTrack,
+                    format!(
+                        "track limits exceeded at timing gate {gate} ({gate_s:.1} m): passed it \
+                         more than 2 m beyond the track edge, so lap {lap} cannot be the best lap"
+                    ),
+                );
+            }
             let (proj_after, _) = recorder.track_view(&track, &spec, &car);
             let cg_off = proj_after.distance_m > track.width_m() / 2.0;
             let missed = (recorder.gate_side(&track, &car) == GateSide::Past)
@@ -502,11 +648,13 @@ pub fn run_with_controller<'c>(
                 status = Some(RunStatus::Finished);
                 recorder.add_flags(replay_flags::FINISHED);
             } else {
-                if p1 >= best_progress + NO_PROGRESS_MIN_M {
-                    best_progress = p1;
-                    best_progress_t = t1;
+                // Progress now against progress exactly NO_PROGRESS_WINDOW_S earlier.
+                let slot = (k as usize) % history.len();
+                let before = history.get(slot).copied().unwrap_or(0.0);
+                if let Some(entry) = history.get_mut(slot) {
+                    *entry = p1;
                 }
-                let stuck = t1 - best_progress_t > NO_PROGRESS_WINDOW_S;
+                let stuck = k as usize + 1 >= window && p1 - before < NO_PROGRESS_MIN_M;
                 if stuck || t1 >= time_limit {
                     events.push(ReplayEvent {
                         t_s: t1,
@@ -525,10 +673,13 @@ pub fn run_with_controller<'c>(
                 }
             }
         } else if status == Some(RunStatus::Finished) {
-            // Roll on to the next frame after the line, so the replay shows the finish.
+            // Roll on to the next frame after the line, so the replay shows the finish. The
+            // replay's progress and flags keep up with the car; the result stays fixed.
             let (_, on_track) = recorder.track_view(&track, &spec, &car);
             controls = Controls::default();
             last = car.step_on(&spec, controls, on_track);
+            let mut ignored = Vec::new();
+            recorder.after_step(&track, &car, &last, t0, t1, &mut ignored);
             recorder.add_flags(replay_flags::FINISHED);
         } else {
             // A retired car stops where it is.
@@ -579,6 +730,7 @@ pub fn run_with_controller<'c>(
     let telemetry = assemble(
         &telemetry,
         &track,
+        recorder.flagged_laps(),
         request,
         status,
         laps_completed,
@@ -619,6 +771,7 @@ pub fn run_with_controller<'c>(
 fn assemble(
     t: &Gather,
     track: &TrackModel,
+    flagged: &[u32],
     request: &TimeTrialRequest,
     status: RunStatus,
     laps_completed: u32,
@@ -627,13 +780,14 @@ fn assemble(
     wear: [f64; 4],
     hash: &str,
 ) -> Telemetry {
-    // Best lap: the fastest completed lap (every lap passed all its gates).
+    // Best lap: the fastest completed lap within track limits, ranked by its unrounded time.
     let best = t
         .laps
         .iter()
-        .filter(|lap| lap.time_s > 0.0)
-        .min_by(|a, b| a.time_s.total_cmp(&b.time_s))
-        .map(|lap| (lap.lap, lap.time_s));
+        .zip(&t.lap_times)
+        .filter(|(lap, time)| **time > 0.0 && !flagged.contains(&lap.lap))
+        .min_by(|a, b| a.1.total_cmp(b.1))
+        .map(|(lap, _)| (lap.lap, lap.time_s));
 
     let n = track.sample_count();
     let (corners, trace) = match best {
@@ -673,35 +827,24 @@ fn assemble(
     }
 }
 
-/// Corner traversals that belong to `lap` (by apex) and were driven completely.
+/// The complete traversals that belong to `lap` by apex, first per corner, in corner order.
 fn corners_of(t: &Gather, track: &TrackModel, lap: u32) -> Vec<CornerTelemetry> {
-    let length = track.length_m();
-    let ds = track.ds_m();
-    let lap_start = f64::from(lap.saturating_sub(1)) * length;
-    let mut out = Vec::new();
+    let mut out: Vec<CornerTelemetry> = Vec::new();
     for corner in track.corners() {
-        let apex = lap_start + corner.apex_m;
-        let start = apex - (corner.apex_m - corner.start_m).rem_euclid(length);
-        let end = apex + (corner.end_m - corner.apex_m).rem_euclid(length);
-        let (ks, ke) = ((start / ds).round(), (end / ds).round());
-        // The launch and the end of the run are incomplete traversals.
-        if ks < 1.0 || ke < ks {
-            continue;
-        }
-        let (ks, ke) = (ks as usize, ke as usize);
-        let Some(window) = t.samples.get(ks..=ke) else {
+        let Some(found) = t
+            .corners
+            .done
+            .iter()
+            .find(|d| d.corner_id == corner.id && d.apex_lap == lap)
+        else {
             continue;
         };
-        let (Some(first), Some(last)) = (window.first(), window.last()) else {
-            continue;
-        };
-        let min = window.iter().map(|s| s.speed).fold(f64::INFINITY, f64::min);
         out.push(CornerTelemetry {
             corner_id: corner.id,
-            entry_speed_kph: round_to(first.speed * 3.6, 2),
-            min_speed_kph: round_to(min * 3.6, 2),
-            exit_speed_kph: round_to(last.speed * 3.6, 2),
-            time_s: round_to((last.t - first.t).max(0.0), 3),
+            entry_speed_kph: round_to(found.entry_v * 3.6, 2),
+            min_speed_kph: round_to(found.min_v * 3.6, 2),
+            exit_speed_kph: round_to(found.exit_v * 3.6, 2),
+            time_s: round_to(found.time_s.max(0.0), 3),
             time_lost_s: None,
         });
     }
@@ -731,4 +874,97 @@ fn trace_of(t: &Gather, track: &TrackModel, lap: u32, n: usize) -> Option<Trace>
             .map(|s| round_to(s.longitudinal_g, 3))
             .collect(),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn ring_track() -> TrackModel {
+        let points: Vec<[f64; 2]> = (0..32)
+            .map(|i| {
+                let a = 2.0 * std::f64::consts::PI * f64::from(i) / 32.0;
+                [160.0 * crate::math::cos(a), 160.0 * crate::math::sin(a)]
+            })
+            .collect();
+        let track: Track = serde_json::from_value(serde_json::json!({
+            "id": "ring", "name": "Ring", "kind": "mixed", "width_m": 12, "control_points": points
+        }))
+        .unwrap();
+        TrackModel::new(&track).unwrap()
+    }
+
+    fn drive(tracker: &mut CornerTracker, path: &[(f64, f64)]) {
+        for pair in path.windows(2) {
+            let ((t0, s0), (t1, s1)) = (pair[0], pair[1]);
+            tracker.step(s0, s1, (t0, t1), 10.0, 1);
+        }
+    }
+
+    /// Finding 11: an abandoned entry is never joined to a later exit.
+    #[test]
+    fn a_reversed_entry_is_not_joined_to_a_later_exit() {
+        let track = ring_track();
+        let mut tracker = CornerTracker::new(&track);
+        tracker.spans = vec![CornerSpan {
+            id: 1,
+            start: 100.0,
+            apex: 20.0,
+            length: 40.0,
+        }];
+        tracker.active = vec![None];
+        // In at 1 m per step to 120 m, back to 90 m, wait 30 steps, then through to 150 m.
+        let mut path = Vec::new();
+        let mut t = 0.0;
+        let mut s = 90.0;
+        let push = |s: f64, t: &mut f64, path: &mut Vec<(f64, f64)>| {
+            path.push((*t, s));
+            *t += 0.1;
+        };
+        while s < 120.0 {
+            push(s, &mut t, &mut path);
+            s += 1.0;
+        }
+        while s > 90.0 {
+            push(s, &mut t, &mut path);
+            s -= 1.0;
+        }
+        for _ in 0..30 {
+            push(s, &mut t, &mut path);
+        }
+        while s <= 150.0 {
+            push(s, &mut t, &mut path);
+            s += 1.0;
+        }
+        drive(&mut tracker, &path);
+        assert_eq!(tracker.done.len(), 1, "{:?}", tracker.done);
+        let traversal = tracker.done[0];
+        // 40 m at 1 m per 0.1 s: 4 s, entered on the second pass.
+        assert!(
+            (traversal.time_s - 4.0).abs() < 1e-9,
+            "{}",
+            traversal.time_s
+        );
+        assert_eq!(traversal.apex_lap, 1);
+    }
+
+    /// A clean traversal is timed from start to end.
+    #[test]
+    fn a_clean_traversal_is_timed_start_to_end() {
+        let track = ring_track();
+        let mut tracker = CornerTracker::new(&track);
+        tracker.spans = vec![CornerSpan {
+            id: 1,
+            start: 100.0,
+            apex: 20.0,
+            length: 40.0,
+        }];
+        tracker.active = vec![None];
+        let path: Vec<(f64, f64)> = (0..80)
+            .map(|k| (f64::from(k) * 0.1, 80.5 + f64::from(k)))
+            .collect();
+        drive(&mut tracker, &path);
+        assert_eq!(tracker.done.len(), 1);
+        assert!((tracker.done[0].time_s - 4.0).abs() < 1e-9);
+    }
 }
