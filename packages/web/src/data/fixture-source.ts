@@ -22,6 +22,7 @@ import {
   type EntrySummary,
   type GauntletJob,
   type HealthResponse,
+  type ConnectInfo,
   type IntegrityReport,
   type RaceDetail,
   type RaceResult,
@@ -44,6 +45,7 @@ import trackJson from '../../fixtures/track.geometry.json';
 import raceReplayUrl from '../../fixtures/race-8.replay.json?url';
 import rulesetJson from '../../../../rules/formula-a-v1.json';
 import { checkReplay } from './schema';
+import { canonicalJson, sha256Hex } from '../lib/sha256';
 import {
   DataError,
   type ConnectionState,
@@ -56,6 +58,10 @@ import {
 export const FIXTURE_RACE_ID = 'race-8';
 export const STRESS_RACE_ID = 'stress';
 export const LIVE_SESSION_ID = 'ses_live_fixture';
+/** What a server running the bundled rules file reports as ruleset_hash. */
+export const FIXTURE_RULESET_HASH = sha256Hex(canonicalJson(rulesetJson));
+/** Where fixture mode says the server is, for the connect lines. */
+const FIXTURE_ORIGIN = 'http://127.0.0.1:4700';
 
 type FixtureStandingsFile = Omit<Standings, 'rows'> & {
   rows: (Omit<StandingRow, 'entry'> & { entry_id: string })[];
@@ -104,7 +110,6 @@ export function testRunsFromLog(log: BuildHistoryItem[], sessionId: string): Tes
 
 export class FixtureDataSource implements DataSource {
   readonly kind = 'fixtures' as const;
-  readonly mcpUrl = 'http://localhost:4700/mcp';
 
   private entries = new Map<string, { entry: Entry; archived: boolean }>();
   private track: TrackGeometry;
@@ -224,6 +229,7 @@ export class FixtureDataSource implements DataSource {
       sim_version: this.result.sim_version,
       sim_backend: 'fixtures',
       ruleset: this.result.ruleset,
+      ruleset_hash: FIXTURE_RULESET_HASH,
       protocol: 'paddock-standard-v1',
       benchmark_locked: false,
       operator: true,
@@ -233,6 +239,24 @@ export class FixtureDataSource implements DataSource {
 
   integrity(): Promise<IntegrityReport> {
     return delay({ ok: true, problems: [] });
+  }
+
+  /** The lines a signed-in operator gets from a server on the default port. */
+  connect(): Promise<ConnectInfo> {
+    const mcpUrl = `${FIXTURE_ORIGIN}/mcp`;
+    const stdio =
+      'node /path/to/paddock/packages/cli/dist/bin.js mcp --data-dir /path/to/paddock-data';
+    return delay({
+      mcp_url: mcpUrl,
+      claude_code: {
+        http: `claude mcp add --transport http paddock ${mcpUrl}`,
+        stdio: `claude mcp add paddock -- ${stdio}`,
+      },
+      codex: {
+        http: `codex mcp add paddock --url ${mcpUrl}`,
+        stdio: `codex mcp add paddock -- ${stdio}`,
+      },
+    });
   }
 
   onUnauthorized(): () => void {
@@ -319,10 +343,20 @@ export class FixtureDataSource implements DataSource {
 
   archiveEntry(id: string, archived: boolean): Promise<{ entry_id: string; archived: boolean }> {
     try {
-      this.requireEntry(id).archived = archived;
+      const rec = this.requireEntry(id);
+      rec.archived = archived;
       this.emit({ type: 'entry_archived', entry_id: id, archived });
       this.emit({ type: 'standings_changed' });
-      return delay({ entry_id: id, archived });
+      // Like the server, announce the changed summary after the standings.
+      return this.loadStandings()
+        .catch(() => null)
+        .then((standings) => {
+          this.emit({
+            type: 'entry_updated',
+            entry: this.summarize(rec.entry, archived, this.statsFor(rec.entry, standings)),
+          });
+          return delay({ entry_id: id, archived });
+        });
     } catch (e) {
       return rejectWith(e);
     }
@@ -541,6 +575,7 @@ export class FixtureDataSource implements DataSource {
       benchmark_run: false,
       sim_version: entry.sim_version,
       ruleset: entry.ruleset,
+      ruleset_hash: FIXTURE_RULESET_HASH,
       protocol: 'paddock-standard-v1',
       created_at: entry.created_at,
       last_call_at: entry.build_history.at(-1)?.at ?? entry.submitted_at,
@@ -726,6 +761,7 @@ class LiveSession {
       benchmark_run: false,
       sim_version: this.source.sim_version,
       ruleset: this.source.ruleset,
+      ruleset_hash: FIXTURE_RULESET_HASH,
       protocol: 'paddock-standard-v1',
       created_at: this.startedAt,
       last_call_at: this.items.at(-1)?.at ?? this.startedAt,

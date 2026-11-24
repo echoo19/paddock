@@ -51,8 +51,10 @@ describe('FixtureDataSource', () => {
     expect(events).toEqual([
       'entry_archived',
       'standings_changed',
+      'entry_updated',
       'entry_archived',
       'standings_changed',
+      'entry_updated',
       'entry_removed',
       'standings_changed',
     ]);
@@ -246,7 +248,59 @@ describe('HttpDataSource', () => {
       'GET http://paddock.test/api/gauntlet/j1',
     ]);
     expect(JSON.parse(calls[1]!.body!)).toEqual({ entry_ids: ['a', 'b'], track_id: 't', laps: 3 });
-    expect(ds.mcpUrl).toBe('http://paddock.test/mcp');
+  });
+
+  it('reads the connect lines from GET /api/connect, as the server builds them', async () => {
+    const operator = {
+      mcp_url: 'http://127.0.0.1:4711/mcp',
+      claude_code: {
+        http: 'claude mcp add --transport http paddock http://127.0.0.1:4711/mcp',
+        stdio:
+          "claude mcp add paddock -- /usr/bin/node '/Users/a b/paddock/packages/cli/dist/bin.js' mcp --data-dir /d --port 4711",
+      },
+      codex: {
+        http: 'codex mcp add paddock --url http://127.0.0.1:4711/mcp',
+        stdio:
+          "codex mcp add paddock -- /usr/bin/node '/Users/a b/paddock/packages/cli/dist/bin.js' mcp --data-dir /d --port 4711",
+      },
+    };
+    expect(await server({ 'GET /api/connect': () => respond(200, operator) }).connect()).toEqual(
+      operator,
+    );
+    const anonymous = {
+      mcp_url: operator.mcp_url,
+      claude_code: { http: operator.claude_code.http },
+      codex: { http: operator.codex.http },
+      stdio_note: 'The stdio lines name local paths and are shown to the signed-in operator only.',
+    };
+    expect(await server({ 'GET /api/connect': () => respond(200, anonymous) }).connect()).toEqual(
+      anonymous,
+    );
+    await expect(
+      server({ 'GET /api/connect': () => respond(200, { mcp_url: 'x', codex: {} }) }).connect(),
+    ).rejects.toThrow(/claude_code/);
+  });
+
+  it('a public call after a refusal does not count as signed in again', async () => {
+    const ds = server({
+      'GET /api/entries': () => respond(401, { error: { code: 'unauthorized', message: 'no' } }),
+      'GET /api/connect': () =>
+        respond(200, { mcp_url: 'u', claude_code: { http: 'a' }, codex: { http: 'b' } }),
+    });
+    await expect(ds.listEntries()).rejects.toMatchObject({ status: 401 });
+    await ds.connect();
+    let fired = 0;
+    ds.onUnauthorized(() => fired++);
+    await Promise.resolve();
+    expect(fired).toBe(1);
+  });
+
+  it('parses entry_updated with its summary', async () => {
+    const { liveEvent } = await import('../src/data/schema');
+    const e = liveEvent({ type: 'entry_updated', entry: summary() });
+    expect(e?.type).toBe('entry_updated');
+    expect(e?.type === 'entry_updated' && e.entry.stats.race_rating).toBe(1512.3);
+    expect(liveEvent({ type: 'entry_updated', entry: { id: 1 } })).toBeNull();
   });
 
   it('turns error bodies, 401, and network failures into readable errors', async () => {
@@ -485,6 +539,7 @@ describe('validation of real server shapes', () => {
       benchmark_run: false,
       sim_version: '0.0.0-stub',
       ruleset: 'formula-a-v1',
+      ruleset_hash: 'c9c13a68facdfd1328fa45dc6f52076af70d21c567d88e8ec535bf68a720037d',
       protocol: 'paddock-standard-v1',
       created_at: '2026-11-24T06:36:23.279Z',
       last_call_at: '2026-11-24T06:36:56.026Z',
