@@ -257,6 +257,81 @@ fn slip_trust(input: &DriverInput<'_>) -> f64 {
 /// Speed from which slip and yaw-rate feedback act at full gain, m/s.
 const TRUST_FULL_MS: f64 = 12.0;
 
+/// The brake force (magnitude, N) of a wheel with capacity `cap` and slip angle `slip` asked
+/// for `demand` (N): the simulator's force law. Up to the capacity it delivers the demand; past
+/// it the force falls toward sliding friction across the slide onset band.
+fn wheel_brake_force(spec: &crate::CarSpec, cap: f64, slip: f64, demand: f64) -> f64 {
+    if cap <= 0.0 {
+        return 0.0;
+    }
+    let u = demand / cap;
+    if u <= 1.0 {
+        return demand;
+    }
+    let slide = ((u - 1.0) / spec.tire_slide_onset_band.max(1e-9)).min(1.0);
+    (1.0 - slide) * cap + slide * spec.tire_sliding_ratio * cap * cos(slip)
+}
+
+/// The brake input up to `p_max` whose total brake force along the car's axis (fronts tilted
+/// by the steer `delta`) is closest to `wanted` from below: the inverse of the simulator's
+/// piecewise-linear brake-force law at the measured capacities. If `wanted` is more than any
+/// input up to `p_max` gives, the input that gives the most.
+pub(super) fn invert_brake(
+    spec: &crate::CarSpec,
+    caps: [f64; 4],
+    slips: [f64; 4],
+    delta: f64,
+    wanted: f64,
+    p_max: f64,
+) -> f64 {
+    let bf = spec.brake_max_force_n * spec.brake_front / 2.0;
+    let br = spec.brake_max_force_n * (1.0 - spec.brake_front) / 2.0;
+    let shares = [bf, bf, br, br];
+    let tilt = [cos(delta), cos(delta), 1.0, 1.0];
+    let total = |p: f64| -> f64 {
+        (0..4)
+            .map(|k| {
+                get(&tilt, k)
+                    * wheel_brake_force(spec, get(&caps, k), get(&slips, k), p * get(&shares, k))
+            })
+            .sum()
+    };
+    // Breakpoints of the piecewise-linear law: each wheel's first lock and full slide.
+    let band = 1.0 + spec.tire_slide_onset_band;
+    let mut points: Vec<f64> = vec![0.0, p_max];
+    for k in 0..4 {
+        let share = get(&shares, k);
+        if share > 0.0 {
+            for f in [1.0, band] {
+                let p = f * get(&caps, k) / share;
+                if p > 0.0 && p < p_max {
+                    points.push(p);
+                }
+            }
+        }
+    }
+    points.sort_by(f64::total_cmp);
+    let mut best = (0.0, 0.0);
+    let mut prev = (0.0, 0.0);
+    for &p in &points {
+        let t = total(p);
+        if t >= wanted && prev.1 < wanted {
+            // On this linear piece: the input that gives exactly `wanted`.
+            let span = t - prev.1;
+            return if span > 1e-9 {
+                prev.0 + (p - prev.0) * (wanted - prev.1) / span
+            } else {
+                p
+            };
+        }
+        if t > best.1 {
+            best = (p, t);
+        }
+        prev = (p, t);
+    }
+    best.0
+}
+
 /// Throttle and brake for a wanted acceleration `accel` (m/s^2) along the path, within each
 /// wheel's remaining grip. Drive leaves room for the lateral acceleration `a_lat_drive`
 /// (what the steering asks for); braking leaves room only for `a_lat_brake` (what the line
@@ -314,7 +389,20 @@ fn pedals(
     // Straight-line braking may take the front past its first lock where the plan found that
     // stops harder; there a front lockup is intended and only a rear one backs off.
     let a_max = plan.limits.a_lat(v).max(1e-6);
-    let straightness = (1.0 - a_lat_brake.abs() / (STRAIGHT_BRAKE_SHARE * a_max)).max(0.0);
+    // Truly straight only if the line does not turn AND the steering is not correcting: the
+    // front tires' measured lateral force is a small share of their grip. Past the front's
+    // first lock is never allowed while the car is steering to correct.
+    let line_straight = (1.0 - a_lat_brake.abs() / (STRAIGHT_BRAKE_SHARE * a_max)).max(0.0);
+    let front_grip: f64 = caps.iter().take(2).sum::<f64>().max(1.0);
+    let front_lateral: f64 = last
+        .wheels
+        .iter()
+        .take(2)
+        .map(|w| w.fy_n)
+        .sum::<f64>()
+        .abs();
+    let steer_straight = (1.0 - front_lateral / (STRAIGHT_BRAKE_SHARE * front_grip)).max(0.0);
+    let straightness = line_straight.min(steer_straight);
     let rear_locked = last.wheels.get(2).is_some_and(|w| w.locked)
         || last.wheels.get(3).is_some_and(|w| w.locked);
     let unwanted_lock = if straightness > 0.0 {
@@ -384,7 +472,12 @@ fn pedals(
             let (_, planned, _) = plan.limits.brake(v, 0.0);
             beta_max = beta_max.max(beta_max + (planned - beta_max) * straightness);
         }
-        let beta = (wanted / model.brake_max).min(beta_max * state.abs_trim);
+        // The input that delivers the wanted brake force under the simulator's force law at
+        // the measured capacities (past a wheel's first lock the force falls toward sliding
+        // friction, so force over maximum force is not the input).
+        let slips = last.wheels.map(|w| w.slip_angle_rad);
+        let p_max = (beta_max * state.abs_trim).clamp(0.0, 1.0);
+        let beta = invert_brake(spec, caps, slips, delta, wanted, p_max);
         state.debug = [accel, a_lat_brake, beta_max, 0.0];
         (0.0, clamp(beta, 0.0, 1.0))
     }

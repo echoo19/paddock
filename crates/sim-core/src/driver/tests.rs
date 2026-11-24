@@ -1318,3 +1318,47 @@ fn scored(design: &Design, track: &Track, laps: u32) -> (f64, f64, f64) {
         penalty,
     )
 }
+
+#[test]
+fn the_brake_input_delivers_the_planned_straight_line_deceleration() {
+    // Re-review finding 5: tier 3 brakes, 75% front, 30 m/s. The plan brakes past the front's
+    // first lock (about 15.7 m/s^2); commanding force over maximum force gave about 59% and
+    // delivered about 12.7 m/s^2. The input now inverts the simulator's brake-force law.
+    let spec = spec_of(&variant(
+        json!({ "brakes": { "size_tier": 3, "bias_front_pct": 75 } }),
+    ));
+    let model = CarModel::new(&spec);
+    let lim = model.long_limit(30.0, 0.0, Mode::Brake, 1.0);
+    let planned = -model.path_accel(30.0, lim.fx_n, 0.0, 0.0);
+    let mut car = crate::CarState::new(&spec, 0.0, 0.0, 0.0, 30.0);
+    car.transfer_fx_n = lim.fx_n;
+    let decel = |pedal: f64| {
+        let out = car.clone().step(
+            &spec,
+            crate::Controls {
+                throttle: 0.0,
+                brake: pedal,
+                steer: 0.0,
+            },
+        );
+        -out.ax_body_ms2
+    };
+    let caps = car
+        .clone()
+        .step(&spec, crate::Controls::default())
+        .wheels
+        .map(|w| w.capacity_n);
+    let wanted = -lim.fx_n;
+    let pedal = super::control::invert_brake(&spec, caps, [0.0; 4], 0.0, wanted, 1.0);
+    let got = decel(pedal);
+    assert!(
+        (got - planned).abs() < 0.02 * planned,
+        "pedal {pedal}: {got} m/s^2 for a planned {planned}"
+    );
+    // What the old command (force over maximum force) delivered: well short.
+    let old = decel(wanted / spec.brake_max_force_n);
+    assert!(
+        old < planned - 1.0,
+        "old command {old} vs planned {planned}"
+    );
+}
