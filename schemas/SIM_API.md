@@ -120,6 +120,15 @@ interface RaceCar {
 
 - Standing start from a staggered two-wide grid behind the start line, in `cars` order.
 - Race lap 1 is timed from the start signal to the car's first full-lap crossing, so it includes the run from the grid slot.
+- **Grid.** Slots are spaced by the longest body the ruleset allows plus 2 m, in two columns 3 m apart, centered on the racing line (not the centerline) so every car can pull away along its own line.
+- **Seed.** In a race the seed sets each car's start reaction (0.2 to 0.45 s by default) and a per-car driver seed. Nothing else is random.
+- **Body.** For contact a car is a rectangle: from the front axle forward by the ruleset's front overhang (0.9 m by default), from the rear axle back by the rear overhang (0.6 m), and as wide as its track width plus its tire width. Race replays carry it as `cars[].body`.
+- **Contact.** Overlapping bodies get one equal and opposite push along the contact direction (restitution 0.2, friction 0.3 by default), which conserves momentum and never adds energy, and are then moved apart. Each contact episode records one `contact` event and one `contact` incident. `car` is the car that did the hitting and `other_car_id` the car it hit. An off-track, spin, or track-limits incident within 3 s of a contact says which car it followed contact with. A car pushed beyond track limits is still penalised.
+- **Slipstream.** A car directly behind another loses up to 30% of its drag and 10% of its downforce, fading to nothing 40 m behind the leader's tail and with sideways offset, and to nothing once it is alongside. In clean air the step is bit for bit the time-trial step.
+- **What a driver sees.** Each step every driver gets the same snapshot of the other running cars from 60 m behind to 150 m ahead along the track, nearest first, ties by grid order. Finished and retired cars are not in it.
+- **After the flag.** A finished car stops interacting with running cars (no contact, no slipstream, not visible to drivers), brakes, and parks off the racing line. A retired car freezes in place with the retired flag.
+- **Overtakes.** An `overtake` event is recorded when a change of order has held for 2 s, stamped at the moment the order first changed.
+- Replay frames show lap -1 until a car first crosses the start line.
 - **Finish rule.** The race distance is `laps` laps. When the first car completes it, that car has won. Every other car still running is flagged at its own next crossing of the start line, whatever lap it is on. Lapped cars are therefore classified with fewer laps and are not made to drive the full distance. A car that has not yet reached the line for the first time when the winner finishes is stopped at that first crossing with 0 laps and no `finish` event.
 - **Classification order.** Sort by `laps_completed` descending, then `total_time_s` ascending (the time of the car's last counted crossing; 0 if it never completed a lap), then furthest progress reached descending, then grid position ascending. Status does not enter the sort. `gap_s` is present only for cars with the winner's lap count.
 

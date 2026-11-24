@@ -463,6 +463,26 @@ export const replaySchema: JsonSchemaDocument = {
           car_id: { description: 'Entry id, or any label for test runs.', type: 'string' },
           name: { type: 'string' },
           design: { $ref: 'design.schema.json' },
+          body: {
+            description:
+              'The rectangle the simulator uses for contact, measured from the center of gravity. Present in race replays.',
+            type: 'object',
+            additionalProperties: false,
+            required: ['front_m', 'rear_m', 'width_m'],
+            properties: {
+              front_m: {
+                description: 'Center of gravity to the nose.',
+                type: 'number',
+                exclusiveMinimum: 0,
+              },
+              rear_m: {
+                description: 'Center of gravity to the tail.',
+                type: 'number',
+                exclusiveMinimum: 0,
+              },
+              width_m: { type: 'number', exclusiveMinimum: 0 },
+            },
+          },
           model: { type: 'string' },
           harness: { type: 'string' },
         },
@@ -944,6 +964,89 @@ export const rulesetSchema: JsonSchemaDocument = {
                 type: 'number',
                 exclusiveMinimum: 0,
               },
+            },
+          },
+        },
+        racing: {
+          description:
+            'Numbers used only when cars share the track: body overhangs, contact, slipstream, start reaction. Optional. When absent, the defaults in crates/sim-core/PHYSICS.md section 15 apply; a ruleset that wants different numbers ships under a new id.',
+          type: 'object',
+          additionalProperties: false,
+          required: [
+            'front_overhang_m',
+            'rear_overhang_m',
+            'contact_restitution',
+            'contact_friction',
+            'slipstream_drag_reduction',
+            'slipstream_downforce_loss',
+            'slipstream_range_m',
+            'slipstream_half_width',
+            'start_reaction_min_s',
+            'start_reaction_spread_s',
+          ],
+          properties: {
+            front_overhang_m: {
+              description: 'Body length ahead of the front axle, the same for every car.',
+              type: 'number',
+              minimum: 0,
+              maximum: 3,
+            },
+            rear_overhang_m: {
+              description: 'Body length behind the rear axle, the same for every car.',
+              type: 'number',
+              minimum: 0,
+              maximum: 3,
+            },
+            contact_restitution: {
+              description: 'Fraction of closing speed returned along the contact direction.',
+              type: 'number',
+              minimum: 0,
+              maximum: 1,
+            },
+            contact_friction: {
+              description: 'Friction coefficient between two car bodies in contact.',
+              type: 'number',
+              minimum: 0,
+              maximum: 2,
+            },
+            slipstream_drag_reduction: {
+              description: 'Largest fraction of drag removed directly behind another car.',
+              type: 'number',
+              minimum: 0,
+              maximum: 0.9,
+            },
+            slipstream_downforce_loss: {
+              description: 'Largest fraction of downforce lost directly behind another car.',
+              type: 'number',
+              minimum: 0,
+              maximum: 0.9,
+            },
+            slipstream_range_m: {
+              description:
+                "Distance behind the leading car's tail at which the tow has faded to nothing.",
+              type: 'number',
+              minimum: 0,
+              maximum: 200,
+            },
+            slipstream_half_width: {
+              description:
+                "Wake half-width at the leading car's tail, in leading-car body widths. It widens with distance behind.",
+              type: 'number',
+              minimum: 0,
+              maximum: 5,
+            },
+            start_reaction_min_s: {
+              description:
+                "Shortest delay between the start signal and a car's first throttle. The seed picks each car's delay.",
+              type: 'number',
+              minimum: 0,
+              maximum: 2,
+            },
+            start_reaction_spread_s: {
+              description: 'Width of the range of start delays above the minimum.',
+              type: 'number',
+              minimum: 0,
+              maximum: 2,
             },
           },
         },
