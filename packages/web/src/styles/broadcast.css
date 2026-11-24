@@ -120,8 +120,9 @@
   z-index: var(--z-stage-overlay);
 }
 
+/* Controls on the stage keep the 3:1 control edge; the panels keep the quiet one. */
 .icon-btn--overlay {
-  border-color: var(--edge);
+  border-color: var(--control);
   background: var(--overlay);
 }
 
@@ -254,7 +255,8 @@
   padding: 0 var(--sp-3) 0 var(--sp-2);
   border: 0;
   border-top: var(--hairline) solid var(--rule);
-  background: transparent;
+  /* Opaque, so two rows crossing never show both rows' text at once. */
+  background: var(--sunk);
   color: var(--ink);
   text-align: left;
   cursor: pointer;
@@ -384,7 +386,11 @@
   transition: none;
 }
 
-/* The gaining row passes over the car it overtakes, on an opaque fill. */
+/*
+ * The gaining row passes over the car it overtakes, on the raised fill. Every
+ * row is opaque, so any two rows that cross (a gain, a retarget mid-travel,
+ * two swaps at once) cover each other cleanly; the gainer is always in front.
+ */
 .tower-row.gained {
   z-index: 1;
 }
@@ -555,7 +561,7 @@
 }
 
 .playback .icon-btn {
-  border-color: var(--edge);
+  border-color: var(--control);
   background: transparent;
 }
 
@@ -722,7 +728,7 @@
   right: var(--sp-5);
   bottom: calc(var(--sp-5) + 56px + var(--sp-3));
   z-index: var(--z-stage-overlay);
-  border-color: var(--edge);
+  border-color: var(--control);
   background: var(--overlay);
 }
 

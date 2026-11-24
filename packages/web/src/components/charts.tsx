@@ -4,20 +4,34 @@
  * unless a second carries different meaning, the selected point in ink
  * (DESIGN.md section 3, "Charts").
  */
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
-export function useWidth<T extends HTMLElement>(): [React.RefObject<T | null>, number] {
-  const ref = useRef<T>(null);
+/**
+ * The width of an element, kept current. A callback ref, so an element that
+ * mounts later than its component (a chart that appears once data arrives)
+ * is measured when it appears, not left at zero.
+ */
+export function useWidth<T extends HTMLElement>(): [(el: T | null) => void, number] {
   const [w, setW] = useState(0);
-  useEffect(() => {
-    const el = ref.current;
+  const observer = useRef<ResizeObserver | null>(null);
+  const ref = useCallback((el: T | null) => {
+    observer.current?.disconnect();
+    observer.current = null;
     if (!el) return;
     const ro = new ResizeObserver(([e]) => setW(Math.round(e?.contentRect.width ?? 0)));
     ro.observe(el);
+    observer.current = ro;
     setW(Math.round(el.getBoundingClientRect().width));
-    return () => ro.disconnect();
   }, []);
+  useEffect(() => () => observer.current?.disconnect(), []);
   return [ref, w];
+}
+
+/** Decimals that tell apart ticks this far apart: 0.05 needs two, 0.5 one, 5 none. */
+export function tickDecimals(ticks: number[]): number {
+  if (ticks.length < 2) return 1;
+  const step = Math.abs((ticks[1] ?? 0) - (ticks[0] ?? 0));
+  return step > 0 ? Math.max(0, Math.ceil(-Math.log10(step) - 1e-9)) : 1;
 }
 
 export interface Series {
@@ -69,9 +83,15 @@ interface LineChartProps {
   discreteX?: boolean;
   /** Draw the x tick labels (off for all but the last of stacked small multiples). */
   xTicks?: boolean;
+  /**
+   * Label y ticks with as many decimals as their spacing needs, so a tick
+   * never reads as a value it is not (35.75 shown as 35.8). yFormat still
+   * formats the tooltip.
+   */
+  exactYTicks?: boolean;
 }
 
-const M0 = { top: 20, right: 12, bottom: 28, left: 44 };
+const M0 = { top: 26, right: 12, bottom: 28, left: 44 };
 
 export function LineChart({
   series,
@@ -92,6 +112,7 @@ export function LineChart({
   legend = series.length > 1,
   discreteX = false,
   xTicks = true,
+  exactYTicks = false,
 }: LineChartProps) {
   const M = { ...M0, bottom: !xTicks ? 8 : xLabel ? 40 : 28 };
   const [ref, width] = useWidth<HTMLDivElement>();
@@ -119,6 +140,8 @@ export function LineChart({
   const sx = (x: number) => M.left + (x1 === x0 ? iw / 2 : ((x - x0) / (x1 - x0)) * iw);
   const sy = (y: number) => M.top + ih - (y1 === y0 ? ih / 2 : ((y - y0) / (y1 - y0)) * ih);
   const yt = niceTicks(y0, y1, 4).filter((v) => v >= y0 && v <= y1);
+  const yDec = tickDecimals(yt);
+  const yTick = exactYTicks ? (v: number) => v.toFixed(yDec) : yFormat;
   const xt = discreteX
     ? Array.from(
         { length: Math.max(0, Math.round(x1) - Math.round(x0) + 1) },
@@ -202,7 +225,7 @@ export function LineChart({
                 textAnchor="end"
                 dominantBaseline="middle"
               >
-                {yFormat(v)}
+                {yTick(v)}
               </text>
             </g>
           ))}
@@ -296,7 +319,7 @@ export function LineChart({
             </g>
           ) : null}
           {yLabel ? (
-            <text x={M.left - 8} y={M.top - 8} className="chart__axis-label" textAnchor="end">
+            <text x={M.left - 8} y={M.top - 12} className="chart__axis-label" textAnchor="end">
               {yLabel}
             </text>
           ) : null}

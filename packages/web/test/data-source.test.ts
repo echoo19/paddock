@@ -29,7 +29,9 @@ describe('FixtureDataSource', () => {
     expect(grip.stats.best_laps).toEqual([
       { track_id: 'example-ring', status: 'finished', best_lap_s: grip.stats.time_trial_score_s },
     ]);
-    expect(grip.benchmark_run).toBe(false);
+    expect(grip.verification).toBe('self_declared');
+    // The deprecated benchmark_run is never written.
+    expect('benchmark_run' in grip).toBe(false);
     expect(list.find((e) => e.kind === 'baseline')?.trusted_baseline).toBe(true);
   });
 
@@ -231,7 +233,9 @@ describe('HttpDataSource', () => {
         }),
     });
     const list = await ds.listEntries({ archived: true });
-    expect(list[0]?.benchmark_run).toBe(true);
+    // An older server sent only benchmark_run: it becomes verification and goes no further.
+    expect(list[0]?.verification).toBe('operator_locked');
+    expect(list[0] && 'benchmark_run' in list[0]).toBe(false);
     expect(list[0]?.stats.time_trial_score_s).toBeNull();
     const started = await ds.startRace({ entry_ids: ['a', 'b'], track_id: 't', laps: 3 });
     expect(started.race.id).toBe('r1');

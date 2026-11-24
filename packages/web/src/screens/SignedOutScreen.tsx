@@ -1,4 +1,5 @@
 import { ArrowClockwise, ArrowSquareOut, Warning } from '@phosphor-icons/react';
+import { useState } from 'react';
 import { CopyCommand } from '../components/ui';
 import { useResource } from '../data/hooks';
 
@@ -59,6 +60,22 @@ export function hostHint(
 }
 
 /**
+ * True when this page load came through a redirect, which on a signed-out
+ * page means a sign-in link was followed and did not sign in: the server
+ * answers every `?k=` link with a redirect that strips the code, setting the
+ * cookie only for a good code outside a failed-auth pause. A reload or a
+ * typed address has no redirect.
+ */
+export function cameFromSignInLink(
+  entries: PerformanceEntryList = typeof performance !== 'undefined'
+    ? performance.getEntriesByType('navigation')
+    : [],
+): boolean {
+  const nav = entries[0] as PerformanceNavigationTiming | undefined;
+  return !!nav && nav.type === 'navigate' && nav.redirectCount > 0;
+}
+
+/**
  * Shown when the server says this browser is not the operator: on load
  * (health says operator: false) or when any operator call answers 401.
  * Paddock signs a browser in only through a one-time link.
@@ -69,6 +86,8 @@ export function SignedOutScreen({ onRetry, checking }: { onRetry: () => void; ch
   const origin = signInOrigin(connect.status === 'ok' ? connect.data.mcp_url : undefined);
   const hint = hostHint(window.location.href, origin);
   const sampleOrigin = origin ?? `http://127.0.0.1:${window.location.port || '4700'}`;
+  // Read once: a later Check again is not a new arrival from a link.
+  const [linkFailed] = useState(() => cameFromSignInLink());
 
   return (
     <div className="page page--signin" data-testid="screen-signed-out">
@@ -83,6 +102,17 @@ export function SignedOutScreen({ onRetry, checking }: { onRetry: () => void; ch
             <a href={hint.link} data-testid="signin-loopback-link">
               Open on {hint.there} <ArrowSquareOut aria-hidden="true" />
             </a>
+          </p>
+        </div>
+      ) : null}
+
+      {linkFailed && !hint ? (
+        <div className="notice notice--block" role="alert" data-testid="signin-link-failed">
+          <Warning className="notice__glyph notice__glyph--caution" aria-hidden="true" />
+          <p className="notice__text">
+            That link did not sign you in. It may be used or expired, or sign-in may be paused after
+            repeated failed attempts from this address. After a pause, an unused link under 10
+            minutes old works again; otherwise print a fresh one.
           </p>
         </div>
       ) : null}

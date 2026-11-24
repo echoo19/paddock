@@ -330,7 +330,7 @@ code {
   display: inline-flex;
   gap: 2px;
   padding: 2px;
-  border: var(--hairline) solid var(--edge);
+  border: var(--hairline) solid var(--control);
   border-radius: var(--r-2);
   background: var(--sunk);
 }
@@ -458,6 +458,13 @@ input[type='checkbox'] {
   font-size: var(--fs-small);
   line-height: var(--lh-small);
   font-weight: var(--fw-medium);
+}
+
+/* The scope of a subhead's data, beside it: a track and distance. */
+.subhead__fact {
+  margin-left: var(--sp-2);
+  color: var(--ink-3);
+  font-weight: var(--fw-regular);
 }
 
 .section {

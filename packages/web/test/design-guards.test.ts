@@ -124,6 +124,39 @@ describe('color', () => {
   });
 });
 
+describe('accent', () => {
+  it('filled orange is the primary control; elsewhere it is a dot, a check or a progress fill', () => {
+    // DESIGN.md 2.1: one persistent live indicator per session (a dot), and a
+    // filled orange surface only for the primary action.
+    const allowed =
+      /btn--primary|icon-btn--primary|status__dot|nav__live|meter__fill|budget__cells|::selection/;
+    const bad = decls
+      .filter((d) => /^background(-color)?$/.test(d.prop) && d.value.includes('var(--accent)'))
+      .filter((d) => !allowed.test(d.selector))
+      .map((d) => `${d.file} ${d.selector}`);
+    expect(bad).toEqual([]);
+  });
+});
+
+describe('timing colors', () => {
+  it('personal-best green and fastest purple come only from the track-and-distance helpers', () => {
+    // DESIGN.md 2.1: a time is compared only with runs on the same track over
+    // the same laps, and the first lap on a circuit is neutral.
+    const bad: string[] = [];
+    for (const f of code.filter((c) => c.path.startsWith('screens/'))) {
+      const sets = /isPersonalBest=|' is-best'|is-personal/.test(f.text);
+      if (!sets) continue;
+      if (/isPersonalBest=/.test(f.text) && !/isPersonalBestAt\(/.test(f.text))
+        bad.push(`${f.path}: personal best not from isPersonalBestAt`);
+      if (/' is-best'/.test(f.text) && !/comparableBest\(/.test(f.text))
+        bad.push(`${f.path}: fastest not from comparableBest`);
+      if (/<=\s*bestSoFar|Math\.min\(\s*\.\.\.runs/.test(f.text))
+        bad.push(`${f.path}: compares laps across tracks by hand`);
+    }
+    expect(bad).toEqual([]);
+  });
+});
+
 describe('shape', () => {
   it('the radius ladder tops out at 6px', () => {
     const ladder = [...tokens].filter(([n]) => /^--r-\d$/.test(n));

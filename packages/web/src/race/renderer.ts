@@ -63,8 +63,8 @@ function makeGlowTexture(): Texture {
   const ctx = canvas.getContext('2d');
   if (ctx) {
     const g = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
-    g.addColorStop(0, 'rgba(255,255,255,0.9)');
-    g.addColorStop(0.35, 'rgba(255,255,255,0.35)');
+    g.addColorStop(0, 'rgba(255,255,255,0.7)');
+    g.addColorStop(0.35, 'rgba(255,255,255,0.22)');
     g.addColorStop(1, 'rgba(255,255,255,0)');
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, size, size);
@@ -92,6 +92,13 @@ function drawShapes(g: Graphics, shapes: CarShape[], numbers: Container): void {
     switch (s.type) {
       case 'poly':
         g.poly(s.points, true).fill({ color: hexToNumber(s.fill), alpha: s.alpha ?? 1 });
+        if (s.stroke)
+          g.poly(s.points, true).stroke({
+            width: s.stroke.width,
+            color: hexToNumber(s.stroke.color),
+            alpha: 0.9,
+            join: 'round',
+          });
         break;
       case 'rect':
         if (s.r) g.roundRect(s.x, s.y, s.w, s.h, s.r);
@@ -192,25 +199,21 @@ function drawTrack(track: TrackGeometry): Container {
   }
   layer.addChild(kerbs);
 
-  // Glowing edges: wide soft passes added together, then a bright core.
+  // Glowing edges: one faint halo and a narrow bright core. The core is the
+  // only bright pass, so the edge reads as a line and never outshines a car.
   const glow = new Graphics();
   glow.blendMode = 'add';
   for (const edge of [track.left_edge, track.right_edge]) {
-    const pts = flat(edge);
     glow
-      .poly(pts, true)
-      .stroke({ width: 3.2, color: PALETTE.edgeGlow, alpha: 0.07, join: 'round' });
-    glow
-      .poly(pts, true)
-      .stroke({ width: 1.6, color: PALETTE.edgeGlow, alpha: 0.16, join: 'round' });
-    glow.poly(pts, true).stroke({ width: 0.7, color: PALETTE.edgeGlow, alpha: 0.4, join: 'round' });
+      .poly(flat(edge), true)
+      .stroke({ width: 0.9, color: PALETTE.edgeGlow, alpha: 0.12, join: 'round' });
   }
   layer.addChild(glow);
   const core = new Graphics();
   for (const edge of [track.left_edge, track.right_edge]) {
     core
       .poly(flat(edge), true)
-      .stroke({ width: 0.26, color: PALETTE.edge, alpha: 0.95, join: 'round' });
+      .stroke({ width: 0.22, color: PALETTE.edge, alpha: 0.7, join: 'round' });
   }
   layer.addChild(core);
 
@@ -364,10 +367,11 @@ export class RaceRenderer {
       glow.anchor.set(0.5);
       glow.tint = glowColor(car.design.cosmetic?.primary_color ?? '#e2e8f0');
       glow.blendMode = 'add';
-      glow.alpha = 0.55;
+      glow.alpha = 0.3;
+      // A halo just past the body, so the outline and wheels stay clean.
       const len = art.maxX - art.minX;
-      glow.width = len * 2.1;
-      glow.height = art.halfWidth * 2 * 2.6;
+      glow.width = len * 1.55;
+      glow.height = art.halfWidth * 2 * 1.9;
       glow.position.set((art.maxX + art.minX) / 2, 0);
       root.addChild(glow);
       const body = new Graphics();
@@ -564,7 +568,7 @@ export class RaceRenderer {
       node.root.rotation = p.heading;
       const focused = this.focusCar === null || this.focusCar === car;
       node.root.alpha = focused ? 1 : 0.55;
-      node.glow.alpha = focused ? 0.55 + Math.min(0.3, p.speed / 250) : 0.25;
+      node.glow.alpha = focused ? 0.22 + Math.min(0.14, p.speed / 500) : 0.1;
     });
     this.app.render();
     return { t, view, viewport: this.vp };

@@ -64,8 +64,16 @@ export function scoreRanks(rows: StandingRow[]): Map<string, number> {
 }
 
 export function StandingsScreen() {
+  const ds = useData();
   const res = useResource((d) => d.standings(), []);
   const rules = useResource((d) => d.rules(), []);
+  // Fixture standings rank one track's best laps; the line under the title says which.
+  const tracks = useResource(
+    (d) => (d.kind === 'fixtures' ? d.listTracks() : Promise.resolve([])),
+    [],
+  );
+  const fixtureTrack =
+    ds.kind === 'fixtures' && tracks.status === 'ok' ? tracks.data[0]?.name : undefined;
   useLiveEvents((e) => {
     if (e.type === 'standings_changed') res.reload();
   });
@@ -75,7 +83,7 @@ export function StandingsScreen() {
         <div className="page-head__title">
           <h1>Standings</h1>
           {rules.status === 'ok' && rules.data.scoring ? (
-            <ScoringLine rule={rules.data.scoring} />
+            <ScoringLine rule={rules.data.scoring} fixtureTrack={fixtureTrack} />
           ) : null}
         </div>
       </header>
@@ -90,16 +98,42 @@ export function StandingsScreen() {
   );
 }
 
-/** The scoring rule in one line, from the server's numbers. */
-function ScoringLine({ rule }: { rule: ScoringRule }) {
+/**
+ * What the score column measures, in one short line under the title, and
+ * the protocol's details behind a disclosure. Fixture data ranks best laps on
+ * its one track, so there the line says that and the protocol is only the
+ * disclosure.
+ */
+function ScoringLine({ rule, fixtureTrack }: { rule: ScoringRule; fixtureTrack?: string }) {
   const tracks = rule.public_tracks + rule.held_out_tracks;
+  const [open, setOpen] = useState(false);
   return (
-    <p className="page-head__lede" data-testid="scoring-rule">
-      Score: total time over {rule.laps}-lap standing-start time trials on {tracks} tracks (
-      {rule.public_tracks} public, {rule.held_out_tracks} held out). A DNF counts{' '}
-      {rule.dnf_seconds_per_lap} s a lap; each track-limits excursion adds{' '}
-      {rule.penalty_s_per_excursion} s. Lower is better.
-    </p>
+    <div className="scoring" data-testid="scoring-rule">
+      <p className="scoring__line" data-testid="scoring-summary">
+        {fixtureTrack
+          ? `Best lap on ${fixtureTrack}, fastest of ${rule.laps} laps`
+          : `Total time over ${tracks} tracks, ${rule.laps} laps each. Lower is better`}
+      </p>
+      <button
+        type="button"
+        className="disclosure__toggle"
+        aria-expanded={open}
+        aria-controls="scoring-rules"
+        onClick={() => setOpen((o) => !o)}
+        data-testid="scoring-toggle"
+      >
+        Scoring rules
+        <CaretDown className="disclosure__caret" aria-hidden="true" />
+      </button>
+      {open ? (
+        <p className="disclosure__body" id="scoring-rules">
+          The time-trial score is the total time over {rule.laps}-lap standing-start time trials on{' '}
+          {tracks} tracks: {rule.public_tracks} public and {rule.held_out_tracks} held out. A DNF
+          counts {rule.dnf_seconds_per_lap} s a lap; each track-limits excursion adds{' '}
+          {rule.penalty_s_per_excursion} s.
+        </p>
+      ) : null}
+    </div>
   );
 }
 
@@ -190,7 +224,7 @@ export function StandingsBody({ data }: { data: Standings }) {
                     Pos
                   </th>
                   {header('name', 'Car', false)}
-                  {header('score', 'Time-trial score')}
+                  {header('score', ds.kind === 'fixtures' ? 'Best lap' : 'Time-trial score')}
                   {header('gap', 'Gap closed')}
                   {header('rating', 'Race rating')}
                   {header('races', 'Races')}
@@ -229,7 +263,7 @@ export function StandingsBody({ data }: { data: Standings }) {
                       ) : (
                         <Pending what={incomplete ? 'Not published' : 'Pending'} />
                       )}
-                      {r.tracks.length > 0 ? (
+                      {r.tracks.length > 0 && ds.kind !== 'fixtures' ? (
                         <span className="score__tracks">
                           {r.tracks.length} {r.tracks.length === 1 ? 'track' : 'tracks'}
                         </span>
@@ -281,38 +315,83 @@ export function GapCell({ pct }: { pct: number | null | undefined }) {
 
 /** Approximate label width at 13px: enough to keep labels from colliding. */
 const LABEL_CH_PX = 7.2;
-const DOT_PX = 12;
+/** Space a label keeps from the next one in its lane. */
+const LABEL_GAP_PX = 12;
 
 /**
- * Lanes for the gap scale's labels: each label goes in the lowest lane where
- * it does not overlap a label already placed, and a label near the right end
- * sits to the left of its dot. Pure layout; positions come from the server.
+ * Lanes for the gap scale's labels. Every dot sits on the axis; only its label
+ * moves up, joined to its dot by a stem at the label's near edge. Each label
+ * takes the lowest lane where it overlaps no label in that lane, its stem
+ * crosses no label below it, and it covers no stem that rises past it. Placed
+ * from the right, so a cluster reads as a staircase. A label that would run
+ * past the right end hangs to the left of its stem. Pure layout; positions
+ * come from the server.
  */
 export function gapLanes(
   items: { id: string; x: number; label: string }[],
   width: number,
 ): Map<string, { lane: number; flip: boolean }> {
   const out = new Map<string, { lane: number; flip: boolean }>();
-  const ends: number[] = [];
-  for (const it of [...items].sort((a, b) => a.x - b.x || a.id.localeCompare(b.id))) {
-    const w = it.label.length * LABEL_CH_PX + DOT_PX;
-    const flip = it.x + w > width;
-    const from = flip ? it.x - w : it.x - DOT_PX / 2;
-    const to = flip ? it.x + DOT_PX / 2 : it.x + w;
-    let lane = ends.findIndex((end) => end + 12 <= from);
-    if (lane === -1) {
-      lane = ends.length;
-      ends.push(to);
-    } else ends[lane] = to;
+  const placed: { x: number; from: number; to: number; lane: number }[] = [];
+  const sized = items.map((it) => {
+    const w = it.label.length * LABEL_CH_PX + 8;
+    return { ...it, w, flip: it.x + w > width };
+  });
+  // Labels reading right go from the right end down; labels hanging left
+  // (only near the right end) go last, from the left, above the stems they cover.
+  const order = [
+    ...sized.filter((s) => !s.flip).sort((a, b) => b.x - a.x || a.id.localeCompare(b.id)),
+    ...sized.filter((s) => s.flip).sort((a, b) => a.x - b.x || a.id.localeCompare(b.id)),
+  ];
+  for (const it of order) {
+    const { w, flip } = it;
+    const from = (flip ? it.x - w : it.x) - LABEL_GAP_PX / 2;
+    const to = (flip ? it.x : it.x + w) + LABEL_GAP_PX / 2;
+    // Conflicts in a lane; the first lane with none wins. If no lane is
+    // clean, a stem through a label is the lesser fault: labels never overlap.
+    const conflicts = (lane: number) =>
+      placed.reduce(
+        (n, p) =>
+          n +
+          (p.lane === lane && p.from < to && from < p.to ? 100 : 0) +
+          (p.lane < lane && p.from < it.x && it.x < p.to ? 1 : 0) +
+          (p.lane > lane && from < p.x && p.x < to ? 1 : 0),
+        0,
+      );
+    let lane = 0;
+    let fewest = Infinity;
+    for (let l = 0; l <= placed.length; l++) {
+      const c = conflicts(l);
+      if (c < fewest) {
+        fewest = c;
+        lane = l;
+      }
+      if (c === 0) break;
+    }
+    placed.push({ x: it.x, from, to, lane });
     out.set(it.id, { lane, flip });
   }
   return out;
 }
 
 /**
+ * The scale's domain: always 0 to 100 and a little beyond, extended to whole
+ * tens below zero so the negative end carries a tick of its own.
+ */
+export function gapDomain(pcts: number[]): { lo: number; hi: number } {
+  const min = Math.min(0, ...pcts);
+  const max = Math.max(100, ...pcts);
+  return {
+    lo: Math.min(-10, Math.floor((min - 2) / 10) * 10),
+    hi: Math.max(105, Math.ceil((max + 2) / 5) * 5),
+  };
+}
+
+/**
  * Entries placed between the random car (0%) and the unlimited optimizer
  * (100%), from the server's gap_closed_pct only; the browser computes no
- * benchmark metric. Entries whose gap is pending are left off.
+ * benchmark metric. Entries whose gap is pending are left off. Height means
+ * nothing here: every dot is on the one axis.
  */
 export function GapScale({ rows, data }: { rows: StandingRow[]; data: Standings }) {
   const [ref, width] = useWidth<HTMLDivElement>();
@@ -328,8 +407,7 @@ export function GapScale({ rows, data }: { rows: StandingRow[]; data: Standings 
     );
   }
   const pcts = placed.map((r) => r.gap_closed_pct as number);
-  const lo = Math.min(-10, ...pcts);
-  const hi = Math.max(105, ...pcts);
+  const { lo, hi } = gapDomain(pcts);
   const frac = (p: number) => (p - lo) / (hi - lo);
   const pos = (p: number) => `${frac(p) * 100}%`;
   const lanes = gapLanes(
@@ -345,6 +423,7 @@ export function GapScale({ rows, data }: { rows: StandingRow[]; data: Standings 
     { kind: 'random', at: 0 },
     { kind: 'optimizer_unlimited', at: 100 },
   ];
+  const ticks = [lo, 0, 50, 100];
   return (
     <section className="panel gapscale" data-testid="gap-scale" aria-label="Gap closed scale">
       <header className="panel__head">
@@ -380,9 +459,10 @@ export function GapScale({ rows, data }: { rows: StandingRow[]; data: Standings 
             <Link
               key={r.entry.id}
               to={{ name: 'entry', id: r.entry.id }}
-              className={`gapscale__dot${lane.flip ? ' is-flipped' : ''}`}
+              className={`gapscale__mark${lane.flip ? ' is-flipped' : ''}`}
               data-testid="gap-dot"
               data-entry-id={r.entry.id}
+              data-lane={lane.lane}
               style={{
                 left: pos(r.gap_closed_pct as number),
                 ['--car' as string]: r.entry.design.cosmetic?.primary_color ?? NEUTRAL_LIVERY,
@@ -390,15 +470,19 @@ export function GapScale({ rows, data }: { rows: StandingRow[]; data: Standings 
               }}
               title={`${r.entry.name}: ${(r.gap_closed_pct as number).toFixed(1)}% gap closed`}
             >
+              <span className="gapscale__dot" aria-hidden="true" />
+              <span className="gapscale__stem" aria-hidden="true" />
               <span className="gapscale__dot-label">{escapeUnsafe(r.entry.name)}</span>
             </Link>
           );
         })}
       </div>
       <div className="gapscale__ticks" aria-hidden="true">
-        <span style={{ left: pos(0) }}>0%</span>
-        <span style={{ left: pos(50) }}>50%</span>
-        <span style={{ left: pos(100) }}>100%</span>
+        {ticks.map((t) => (
+          <span key={t} style={{ left: pos(t) }}>
+            {t}%
+          </span>
+        ))}
       </div>
     </section>
   );

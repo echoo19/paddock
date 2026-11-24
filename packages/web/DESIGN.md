@@ -48,12 +48,20 @@ not Lectern's warm hue; the cast is felt more than seen.
 
 **Accent: signal orange**, `--accent` 0.77 0.16 58, with `--on-accent` ink. The color of pit-lane
 signage, tow straps and marshal posts: a working color, not a decoration, and nothing like the neon
-lime and purple-blue gradients that mark generated UI. It is spent, about once per view, on:
+lime and purple-blue gradients that mark generated UI. It goes on:
 
-- the primary action (one per view: Start race, Watch race, Play),
-- live state (the dot beside a live session, the live dot in the nav),
+- the primary action, the only **filled** orange surface (one per view: Start race, Watch race,
+  Play),
+- live state: **one persistent live indicator per visible session**. The open session's header
+  carries it; the session rail does not repeat it for the open session, the nav's workshop dot
+  stands down while the workshop is open, and an arrival notice says "Run 3 received" in ink with
+  no dot,
 - the focus ring,
 - checked boxes and the gauntlet's progress fill.
+
+A live broadcast legitimately shows live state and a transport control at once; the test is not a
+count of orange things but that the same fact is never announced twice and only the primary
+control is a filled orange shape (`test/design-guards.test.ts`, `test/design-rules.test.tsx`).
 
 Never on headings, borders at rest, backgrounds, idle icons, the current nav item, a selected run
 or chart point (those are ink), or a count of used test runs (ink 2).
@@ -67,11 +75,18 @@ or chart point (those are ink), or a count of used test runs (ink 2).
 
 **Timing colors**, reserved for timing meaning on broadcast and telemetry surfaces:
 
-| Token                                                                      | Meaning                                                                             |
-| -------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
-| `--timing-fastest` (text, marks), `--timing-fastest-fill` (the banner tag) | Purple: fastest lap of the race, best run of a session                              |
-| `--timing-personal`                                                        | Green: a personal best (a run at least as fast as every run before it), time gained |
-| `--caution`                                                                | Yellow: slower than before or than the reference                                    |
+| Token                                                                      | Meaning                                                                                                    |
+| -------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `--timing-fastest` (text, marks), `--timing-fastest-fill` (the banner tag) | Purple: fastest lap of the race; the fastest of a session's runs on the selected run's track and distance  |
+| `--timing-personal`                                                        | Green: a personal best (at least as fast as every earlier run on the same track and distance), time gained |
+| `--caution`                                                                | Yellow: slower than the run before on the same track and distance, or than the reference                   |
+
+**Comparison scope.** A lap time compares only with laps on the same track over the same number
+of laps. Every chart, chip, delta and color applies that one rule (`src/lib/runs.ts`:
+`comparableRuns`, `comparableTrend`, `isPersonalBestAt`, `comparableBest`). The first run on a
+circuit has nothing to beat: it is neutral ink, never green, and a single run is never purple.
+A trend chart names its scope beside its title ("example-ring, 3 laps"), keeps every run's number
+on the x axis, and leaves a gap for runs on another track.
 
 Green never means "ok" or "connected" in chrome; a working server is not news. Purple is never a
 brand color.
@@ -303,7 +318,11 @@ proxy's name) says which host signs in and links to the same page there. When th
 this address with 429, the whole app shows one calm state in place of the screens: "Sign-in
 paused", the time left as a figure counting down once a second, one fact line, and Check again,
 which stays disabled until the wait is over and then asks the server once. Nothing retries on
-its own.
+its own. A browser with no cookie cannot be told it is paused (the server answers
+its health check normally), so a signed-out page reached through a sign-in link's redirect says
+that the link did not sign in and why it may not have: used, expired, or a pause. An unused
+link works again after a pause only while it is under 10 minutes old (expiry keeps running), so
+the notice says that and points to a fresh link otherwise.
 
 **Race-start errors** sit in the race builder: the danger glyph, a title of at most five words,
 and the server's message. A simulator that cannot race yet reads "Races are not available yet",
@@ -328,6 +347,30 @@ its kind's word; `track_limits` reads "Track limits" with the caution mark.
 `--series-1` unless a second carries different meaning; the selected point in ink; no legend
 for one series; no fills under lines; bars with a 1px radius.
 
+**The gap scale** (standings) is a one-dimensional chart: every dot sits on the one axis, so
+height means nothing. Only labels climb, into lanes, each on a 1px ink-3 stem from its dot to the
+label's near edge; a label never covers another's stem and no stem runs through a label below it
+(`gapLanes`). The domain runs to whole tens below zero and the negative end carries a tick.
+
+**Garage**: the race settings (track and laps, or in fixture mode the recorded track and distance
+as fixed values and what can be played) sit in the page above the grid, and the track named there
+is the one every card's lap is on ("No lap" where a car has none). The race builder is a sticky
+dock only while at least one car is picked: it enters by the overlay enter and leaves by the
+overlay leave, and because it sits in the page's flow the last row scrolls clear of it. A card
+has one large figure, the lap; rating and test runs are body-size facts. The pick box sits beside
+the entry name, never over the livery.
+
+**Entry header**: the name with its number and livery bar, the body style as a quiet word beside
+it, the identity line under it. One figure (the best lap, with its track); the race rating a step
+down on the same baseline. The submission date lives in the facts, once. Design group headings
+(Chassis, Powertrain, Aero, Tires, Brakes) are 14/600 in ink 2 over field labels in ink 3.
+
+**Workshop**: a session rail only when there is more than one session to choose from; one session
+gives the replay the width. Beside the replay, in this order: the selected run's result, what
+changed from the previous run, the comparable lap trend, then the run's full setup (every field,
+gears and roll stiffness included). Lap-trend ticks carry as many decimals as their spacing needs
+(35.75, never 35.8 for it); tooltips give the lap to the millisecond.
+
 ## 4. The broadcast package
 
 A strict 20px safe margin (12 in compact stages). Everything sits on that grid:
@@ -337,7 +380,9 @@ A strict 20px safe margin (12 in compact stages). Everything sits on that grid:
   the livery bar, the three-letter code (condensed 680, uppercase because it is a code), model
   and harness stacked at 12px, then the gap (tabular, right-aligned). Leader reads "Leader" in
   ink-3. The fastest-lap holder carries a purple timer glyph; a retired car's gap is "DNF" in
-  danger. The followed car's row is raised.
+  danger. The followed car's row is raised. Rows are opaque (`--sunk`), so two rows crossing
+  never show both rows' text, whether one car passes another, a move retargets mid-travel, or
+  two swaps start at once; the gaining row is in front on the pressed fill.
 - **Minimap**, top right, 232px: the track in ink-2, the start line in ink, car dots in their
   livery, the camera frame as a thin ink rectangle.
 - **Lower third**, bottom left above the playback bar, one line for the race's moments: the
@@ -371,7 +416,14 @@ A strict 20px safe margin (12 in compact stages). Everything sits on that grid:
     and the cars nearest them in the race.
 
 **Inside the canvas**, effects are content and are art-directed, not sprinkled: the track edge
-glow is one cyan at three widths; kerbs are red and white blocks at apex and exit; trails take the
+glows as one faint cyan halo around a narrow bright core, the core the only bright pass, so the
+edge reads as a line and the car is always the brightest thing on the stage; a car's own halo is
+a dim tint just past its body, so the outline and wheels stay a clean silhouette, and a livery
+too dark for the asphalt gets a 0.12 m rim (about one CSS pixel on the compact stage) in a lifted tint of itself (in the shared artwork, so
+renders agree). The cars are drawn from their spec in one shared artwork (`src/race/car-art.ts`)
+for garage, entry, standings and replay; every body style shows its front (the prototype: a
+tapered nose, fenders in the outline with a waist between them, a canopy pointed forward and
+square behind, the number on the nose); kerbs are red and white blocks at apex and exit; trails take the
 car's own livery and lengthen with speed, tuned on real replays to about three car lengths at
 100 km/h and six at 230 km/h, the two wheel lines at 60% so the trail reads as speed and not as
 a streak across the frame; tire marks are near-black rubber; smoke is grey, dust is
@@ -385,7 +437,7 @@ lost, it stays deleted.
 
 | Text        | Budget                                                                                                |
 | ----------- | ----------------------------------------------------------------------------------------------------- |
-| Page title  | 1 to 3 words, a noun. No subtitle                                                                     |
+| Page title  | 1 to 3 words, a noun. No subtitle, except a score's one-line definition                               |
 | Panel title | At most 4 words, a noun. At most 3 facts beside it                                                    |
 | Button      | At most 3 words, verb and noun                                                                        |
 | Field label | At most 3 words, no colon                                                                             |
@@ -398,7 +450,14 @@ Running sentences appear only where a person wrote them (an agent's design notes
 product must say something in words: the one line on the home screen that says what Paddock is,
 the connect commands and the prompt to give the agent, and the sign-in instructions.
 
-Never: eyebrows, captions under headings, card descriptions, helper paragraphs, tutorial voice,
+**A score defines itself.** A benchmark number needs its unit, how it is aggregated and what it
+is compared against. So a score may carry one short, left-aligned definition directly under its
+title ("Total time over 8 tracks, 3 laps each. Lower is better"), with the protocol's details
+(penalties, DNF rules, track split) behind a disclosure ("Scoring rules"). The test is that the
+definition matches the data shown: a column of best laps is called "Best lap" and its line says
+on which track, never "Time-trial score".
+
+Never: eyebrows, captions under headings (a score's definition is data, not a caption), card descriptions, helper paragraphs, tutorial voice,
 "Label: value" where the value labels itself, "·" chains, em dashes, emoji, a trailing period on a
 one-line label.
 
@@ -428,7 +487,8 @@ one-line label.
       loose shadows, no loops, no emoji, the 12px floor, one family.
 - [ ] Measured, not eyeballed: the left edges of the title, panels and table columns line up; row
       heights are the token heights; no text overflows its box at 1280.
-- [ ] Each view spends the accent once, on its primary action or its live state.
+- [ ] Filled orange only on the primary control; one live indicator per visible session.
+- [ ] Every timing color and trend is scoped to one track and distance; first runs are neutral.
 - [ ] Every word is within the budget in section 5.
 - [ ] Every control has hover, focus-visible, pressed and disabled states; icon-only controls have
       names.

@@ -165,6 +165,61 @@
   font-size: var(--fs-small);
 }
 
+/* What a score measures: one short line, the protocol behind a disclosure. */
+.scoring {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--sp-3);
+  max-width: var(--measure-text);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+}
+
+.scoring__line {
+  color: var(--ink-2);
+}
+
+.disclosure__toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink-3);
+  font: inherit;
+  cursor: pointer;
+  transition: color var(--dur-1) var(--ease);
+}
+
+.disclosure__toggle:hover,
+.disclosure__toggle[aria-expanded='true'] {
+  color: var(--ink);
+}
+
+.disclosure__toggle:focus-visible {
+  border-radius: var(--r-1);
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.disclosure__caret {
+  width: 12px;
+  height: 12px;
+  transition: transform var(--dur-1) var(--ease);
+}
+
+.disclosure__toggle[aria-expanded='true'] .disclosure__caret {
+  transform: rotate(180deg);
+}
+
+.disclosure__body {
+  flex-basis: 100%;
+  margin-top: var(--sp-1);
+  color: var(--ink-3);
+}
+
 .page-head__actions {
   display: flex;
   align-items: center;
@@ -547,36 +602,6 @@ a.races__row:focus-visible {
   height: 100%;
 }
 
-.car-card__pick {
-  position: absolute;
-  top: var(--sp-2);
-  left: var(--sp-2);
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: var(--h-control-sm);
-  padding: 0 var(--sp-2);
-  border: var(--hairline) solid var(--edge);
-  border-radius: var(--r-2);
-  background: var(--overlay);
-  color: var(--ink-2);
-  font-size: var(--fs-small);
-  font-weight: var(--fw-medium);
-  cursor: pointer;
-  transition:
-    background-color var(--dur-1) var(--ease),
-    color var(--dur-1) var(--ease);
-}
-
-.car-card__pick:hover {
-  background: var(--raised);
-  color: var(--ink);
-}
-
-.car-card.is-selected .car-card__pick {
-  color: var(--ink);
-}
-
 .car-card__body {
   display: grid;
   align-content: start;
@@ -602,13 +627,70 @@ a.races__row:focus-visible {
   text-underline-offset: 3px;
 }
 
-.car-card .figures {
+.car-card__head {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--sp-3);
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.car-card__pick {
+  margin: 0;
+}
+
+.car-card__figures {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--sp-4);
   margin-top: var(--sp-2);
   padding-top: var(--sp-3);
   border-top: var(--hairline) solid var(--rule);
+}
+
+.car-card__lap {
+  display: grid;
+  gap: 2px;
+}
+
+.car-card__lap dt {
+  color: var(--ink-3);
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+  font-weight: var(--fw-medium);
+}
+
+.car-card__lap dd {
+  font-size: var(--fs-figure);
+  line-height: var(--lh-figure);
+  font-weight: var(--fw-medium);
+  white-space: nowrap;
+}
+
+.car-card__lap dd.is-none {
+  font-size: var(--fs-body);
+}
+
+/* Rating and test runs: body-size facts, label then value, values aligned. */
+.car-card__facts {
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 0 var(--sp-3);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+}
+
+.car-card__facts > div {
+  display: contents;
+}
+
+.car-card__facts dt {
+  color: var(--ink-3);
+}
+
+.car-card__facts dd {
+  font-weight: var(--fw-medium);
+  text-align: right;
 }
 
 .car-card__traits {
@@ -684,37 +766,89 @@ a.races__row:focus-visible {
   transition: clip-path var(--dur-2) var(--ease);
 }
 
+/* Race settings: in the page, above the grid. */
+.race-setup {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--sp-4);
+  margin-bottom: var(--sp-4);
+}
+
+.race-setup .select {
+  min-width: 220px;
+}
+
+.field__fixed {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  height: var(--h-control);
+  color: var(--ink);
+  font-weight: var(--fw-medium);
+  white-space: nowrap;
+}
+
+.field__unit {
+  color: var(--ink-3);
+  font-weight: var(--fw-regular);
+}
+
+.race-setup__spacer {
+  flex: 1;
+}
+
+.race-setup__prompt {
+  display: flex;
+  align-items: center;
+  height: var(--h-control);
+  color: var(--ink-2);
+}
+
+.race-setup .btn--sm {
+  margin-bottom: 2px;
+}
+
+.field--laps .input {
+  width: 72px;
+}
+
+/*
+ * The dock: only while cars are picked. Sticky in the page's flow, so at the
+ * end of the page it rests below the last row of cards instead of over it.
+ */
 .race-builder {
   position: sticky;
   bottom: var(--sp-4);
   z-index: var(--z-sticky);
   display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: var(--sp-4);
+  align-items: center;
+  gap: var(--sp-3) var(--sp-4);
   margin-top: var(--sp-6);
-  padding: var(--sp-3) var(--sp-4);
+  padding: var(--sp-3) var(--sp-3) var(--sp-3) var(--sp-4);
   border: var(--hairline) solid var(--edge);
   border-radius: var(--r-3);
   background: var(--panel);
   box-shadow: var(--shadow-float);
+  transition:
+    opacity var(--dur-2) var(--ease),
+    transform var(--dur-2) var(--ease);
 }
 
-.race-builder__picked {
-  display: flex;
-  flex: 1;
-  align-items: center;
-  align-self: center;
-  gap: var(--sp-3);
-  min-width: 260px;
+.race-builder[data-leaving] {
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(var(--shift-exit));
+  transition-duration: var(--dur-exit);
+  transition-timing-function: var(--ease-exit);
 }
 
-.race-builder__count {
-  color: var(--ink-2);
-}
-
-.race-builder__count b {
-  color: var(--ink);
+/* Enter as a transition from these values, so a pick mid-leave reverses. */
+@starting-style {
+  .race-builder {
+    opacity: 0;
+    transform: translateY(var(--shift));
+  }
 }
 
 .race-builder__swatches {
@@ -726,27 +860,40 @@ a.races__row:focus-visible {
   height: 18px;
 }
 
-.field--laps .input {
-  width: 72px;
+.race-builder__count {
+  color: var(--ink-2);
+  white-space: nowrap;
 }
 
-.race-builder .btn--lg {
-  align-self: flex-end;
+.race-builder__count b {
+  color: var(--ink);
+  font-weight: var(--fw-medium);
 }
 
-.race-builder__error,
-.race-builder__hint {
-  flex-basis: 100%;
-  margin-top: calc(-1 * var(--sp-2));
+.race-builder__note {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--sp-3);
+  min-width: 0;
+  color: var(--ink-3);
   font-size: var(--fs-small);
+}
+
+.race-builder__race {
+  color: var(--ink-2);
+  white-space: nowrap;
 }
 
 .race-builder__error {
   display: flex;
+  flex: 1;
   flex-wrap: wrap;
   align-items: center;
+  min-width: 0;
   gap: var(--sp-1) var(--sp-2);
   color: var(--ink-2);
+  font-size: var(--fs-small);
 }
 
 .race-builder__error strong {
@@ -757,10 +904,6 @@ a.races__row:focus-visible {
   width: 16px;
   height: 16px;
   color: var(--danger);
-}
-
-.race-builder__hint {
-  color: var(--ink-3);
 }
 
 /* ---------- Entry ---------- */
@@ -815,6 +958,13 @@ a.races__row:focus-visible {
   color: var(--ink-3);
 }
 
+.entry-head__identity {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-4);
+  min-width: 0;
+}
+
 .entry-head__title {
   display: flex;
   align-items: center;
@@ -824,19 +974,68 @@ a.races__row:focus-visible {
   line-height: var(--lh-display);
 }
 
+.entry-head__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The body style is part of what the car is: a quiet word beside its name. */
+.entry-head__body {
+  flex: none;
+  color: var(--ink-3);
+  font-size: var(--fs-title);
+  line-height: var(--lh-title);
+}
+
+/* One focal figure, the lap; the rating a step down, on the same baseline. */
+.entry-head__figures {
+  display: flex;
+  gap: var(--sp-8);
+}
+
+/* Labels on one line, figures on one baseline: the rating sits at the foot of the lap's line. */
+.entry-head__figures > div {
+  display: grid;
+  grid-template-rows: auto var(--lh-figure);
+  gap: 2px;
+}
+
+.entry-head__figures dt {
+  color: var(--ink-3);
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+  font-weight: var(--fw-medium);
+  white-space: nowrap;
+}
+
+.entry-head__figures dd {
+  font-weight: var(--fw-medium);
+  white-space: nowrap;
+}
+
+.entry-head__lap dd {
+  font-size: var(--fs-figure);
+  line-height: var(--lh-figure);
+}
+
+.entry-head__rating dd {
+  align-self: end;
+  font-size: var(--fs-title);
+  line-height: var(--lh-title);
+}
+
+.entry-head__figures dd.is-none {
+  align-self: end;
+  color: var(--ink-3);
+  font-size: var(--fs-body);
+  font-weight: var(--fw-regular);
+}
+
 .entry-head__number {
   color: var(--ink-3);
   font-weight: var(--fw-strong);
   font-stretch: var(--wdth-condensed);
-}
-
-.figures--head {
-  gap: var(--sp-8);
-}
-
-.figures--head dd {
-  font-size: var(--fs-figure);
-  line-height: var(--lh-figure);
 }
 
 .entry__top {
@@ -866,7 +1065,15 @@ a.races__row:focus-visible {
   gap: var(--sp-5) var(--sp-6);
 }
 
-.design__group h3,
+/* A group heading outranks the field labels under it. */
+.design__group h3 {
+  margin-bottom: var(--sp-1);
+  color: var(--ink-2);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  font-weight: var(--fw-semibold);
+}
+
 .telemetry__chart-label {
   margin-bottom: 6px;
   color: var(--ink-3);
@@ -889,7 +1096,7 @@ a.races__row:focus-visible {
 }
 
 .design__group dt {
-  color: var(--ink-2);
+  color: var(--ink-3);
 }
 
 .design__group dd {
@@ -1404,7 +1611,7 @@ a.races__row:focus-visible {
   grid-template-columns: 32px 128px minmax(0, 1fr) auto;
   gap: var(--sp-3);
   align-items: center;
-  min-height: 32px;
+  min-height: var(--h-row);
   padding: 0 var(--sp-4);
   font-size: var(--fs-small);
 }
@@ -1571,9 +1778,13 @@ a.races__row:focus-visible {
   padding: var(--sp-4) var(--sp-5) var(--sp-3);
 }
 
+/*
+ * One axis: every dot sits on it. Labels stand in lanes above, each on a
+ * stem from its dot, so height only keeps names apart and means nothing.
+ */
 .gapscale__axis {
   position: relative;
-  height: calc(56px + var(--lanes, 1) * 28px);
+  height: calc(40px + var(--lanes, 1) * 24px);
   border-bottom: var(--hairline) solid var(--control);
 }
 
@@ -1607,29 +1818,41 @@ a.races__row:focus-visible {
   text-align: right;
 }
 
-.gapscale__dot {
+/* A zero-width anchor at the value; its parts hang from it. */
+.gapscale__mark {
   position: absolute;
-  bottom: calc(10px + var(--lane) * 28px);
-  width: 12px;
-  height: 12px;
-  margin-left: -6px;
+  bottom: 0;
+  width: 0;
+  height: 0;
   text-decoration: none;
 }
 
-.gapscale__dot::before {
-  content: '';
+.gapscale__dot {
   position: absolute;
-  inset: 0;
+  bottom: -6px;
+  left: -6px;
+  width: 12px;
+  height: 12px;
   border: 2px solid var(--panel);
   border-radius: var(--r-round);
   background: var(--car);
 }
 
+.gapscale__stem {
+  position: absolute;
+  bottom: 6px;
+  left: 0;
+  width: var(--hairline);
+  height: calc(6px + var(--lane) * 24px);
+  background: var(--ink-3);
+}
+
 .gapscale__dot-label {
   position: absolute;
-  top: -3px;
-  left: 14px;
-  padding: 0 var(--sp-1);
+  bottom: calc(12px + var(--lane) * 24px);
+  left: 0;
+  padding: 0 var(--sp-1) 0 6px;
+  border-left: var(--hairline) solid var(--ink-3);
   background: var(--panel);
   color: var(--ink-2);
   font-size: var(--fs-small);
@@ -1638,13 +1861,16 @@ a.races__row:focus-visible {
   transition: color var(--dur-1) var(--ease);
 }
 
-.gapscale__dot.is-flipped .gapscale__dot-label {
-  right: 14px;
+.gapscale__mark.is-flipped .gapscale__dot-label {
+  right: 0;
   left: auto;
+  padding: 0 6px 0 var(--sp-1);
+  border-right: var(--hairline) solid var(--ink-3);
+  border-left: 0;
 }
 
-.gapscale__dot:hover .gapscale__dot-label,
-.gapscale__dot:focus-visible .gapscale__dot-label {
+.gapscale__mark:hover .gapscale__dot-label,
+.gapscale__mark:focus-visible .gapscale__dot-label {
   color: var(--ink);
 }
 
@@ -1661,6 +1887,11 @@ a.races__row:focus-visible {
   transform: translateX(-50%);
 }
 
+/* The negative end sits at the axis's start: its label reads from there. */
+.gapscale__ticks span:first-child {
+  transform: none;
+}
+
 .standings-table {
   width: 100%;
   border-collapse: collapse;
@@ -1673,7 +1904,7 @@ a.races__row:focus-visible {
 }
 
 .standings-table td {
-  height: 60px;
+  height: var(--h-row-2);
   border-top: var(--hairline) solid var(--rule);
 }
 
@@ -1730,6 +1961,26 @@ a.races__row:focus-visible {
   align-items: center;
   gap: var(--sp-4);
   text-decoration: none;
+}
+
+/* One link per row, as wide as the row it highlights. */
+.standings-table tbody tr {
+  position: relative;
+}
+
+.standings-car::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+
+.standings-car:focus-visible {
+  outline: none;
+}
+
+.standings-table tbody tr:has(.standings-car:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
 }
 
 .standings-car__svg {
@@ -1837,6 +2088,10 @@ a.races__row:focus-visible {
   align-items: start;
 }
 
+.workshop__layout--single {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 .sessions {
   position: sticky;
   top: calc(var(--h-nav) + var(--sp-4));
@@ -1851,7 +2106,8 @@ a.races__row:focus-visible {
   column-gap: var(--sp-2);
   row-gap: 2px;
   min-width: 0;
-  padding: var(--sp-3) var(--sp-3) var(--sp-3) var(--sp-4);
+  min-height: var(--h-row-2);
+  padding: var(--sp-2) var(--sp-3) var(--sp-2) var(--sp-4);
   border: 0;
   background: transparent;
   color: var(--ink-2);
@@ -1995,6 +2251,12 @@ a.races__row:focus-visible {
 
 .arrival b {
   color: var(--ink);
+  font-weight: var(--fw-medium);
+}
+
+.arrival__time {
+  margin-left: var(--sp-1);
+  color: var(--ink);
 }
 
 /* Enter as a transition from these values, so a close mid-enter reverses. */
@@ -2046,7 +2308,7 @@ a.races__row:focus-visible {
   grid-template-columns: 16px 136px minmax(0, 1fr) auto;
   gap: var(--sp-3);
   align-items: center;
-  min-height: 32px;
+  min-height: var(--h-row);
   padding: 0 var(--sp-4);
   font-size: var(--fs-small);
 }
@@ -2079,8 +2341,8 @@ a.races__row:focus-visible {
 }
 
 .signin__title {
-  font-size: var(--fs-display);
-  line-height: var(--lh-display);
+  font-size: var(--fs-heading);
+  line-height: var(--lh-heading);
 }
 
 .page--signin .notice {
@@ -2214,7 +2476,7 @@ a.races__row:focus-visible {
   .entry-head {
     grid-template-columns: 200px minmax(0, 1fr);
   }
-  .figures--head,
+  .entry-head__figures,
   .entry-head__actions {
     grid-column: 1 / -1;
   }
@@ -2253,5 +2515,11 @@ a.races__row:focus-visible {
   }
   .entry-head {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .race-builder {
+    flex-wrap: wrap;
+  }
+  .race-builder .btn--lg {
+    margin-left: auto;
   }
 }

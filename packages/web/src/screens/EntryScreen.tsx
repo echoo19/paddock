@@ -32,11 +32,17 @@ import {
 import { useData, useLiveEvents, useResource, type Resource } from '../data/hooks';
 import { RunSummary } from '../components/RunSummary';
 import { bestLapOn, known, type EntryStats, type TestRunDetail } from '../data/types';
-import { bestLapDelta, bestLapOf, comparableRuns, runLabel, comparableTrend } from '../lib/runs';
+import {
+  bestLapDelta,
+  bestLapOf,
+  comparableRuns,
+  comparableTrend,
+  isPersonalBestAt,
+  runLabel,
+} from '../lib/runs';
 import { costBreakdown, designDiff, designGroups } from '../lib/design';
 import {
   formatClock,
-  formatDate,
   formatDateTime,
   formatDelta,
   formatLapTime,
@@ -185,13 +191,18 @@ function EntryHeader({
             /
           </span>
         </nav>
-        <h1 className="entry-head__title">
-          {entry.design.cosmetic?.number !== undefined ? (
-            <span className="entry-head__number">{entry.design.cosmetic.number}</span>
-          ) : null}
-          <span className="livery livery--lg" aria-hidden="true" />
-          <span>{escapeUnsafe(entry.name)}</span>
-        </h1>
+        <div className="entry-head__identity">
+          <h1 className="entry-head__title">
+            {entry.design.cosmetic?.number !== undefined ? (
+              <span className="entry-head__number">{entry.design.cosmetic.number}</span>
+            ) : null}
+            <span className="livery livery--lg" aria-hidden="true" />
+            <span className="entry-head__name">{escapeUnsafe(entry.name)}</span>
+          </h1>
+          <span className="entry-head__body" data-testid="entry-body-style">
+            {titleCase(entry.design.cosmetic?.body_style ?? 'open_wheel')}
+          </span>
+        </div>
         <div className="ident-line">
           {entry.kind === 'baseline' && entry.baseline ? (
             <BaselineTag kind={entry.baseline} />
@@ -199,25 +210,20 @@ function EntryHeader({
           <AgentBadge agent={entry.agent} />
           <BenchmarkMark entry={{ mode: entry.mode, verification }} />
           {archived ? <ArchivedMark /> : null}
-          <span className="ident__mode">Submitted {formatDate(entry.submitted_at)}</span>
         </div>
       </div>
-      <dl className="figures figures--head">
-        <div>
+      <dl className="entry-head__figures">
+        <div className="entry-head__lap">
           <dt>Best lap{best ? `, ${best.track_id}` : ''}</dt>
           <dd className={best ? undefined : 'is-none'}>
-            {best ? formatLapTime(best.best_lap_s) : 'None yet'}
+            {best ? formatLapTime(best.best_lap_s) : 'No lap yet'}
           </dd>
         </div>
-        <div>
+        <div className="entry-head__rating">
           <dt>Race rating</dt>
           <dd className={known(stats.race_rating) ? undefined : 'is-none'}>
             {known(stats.race_rating) ? Math.round(stats.race_rating) : 'Unrated'}
           </dd>
-        </div>
-        <div>
-          <dt>Body</dt>
-          <dd>{titleCase(entry.design.cosmetic?.body_style ?? 'open_wheel')}</dd>
         </div>
       </dl>
       <div className="entry-head__actions">
@@ -346,14 +352,7 @@ function BuildHistory({ entry, run }: { entry: Entry; run: string | undefined })
   const prev = runs[index - 1];
   const changes = designDiff(prev?.design, current.design!);
   const trend = comparableTrend(runs, current);
-  const bestSoFar = Math.min(
-    ...runs
-      .slice(0, index + 1)
-      .filter((r) => comparableRuns(r, current))
-      .map((r) => bestLapOf(r.result) ?? Infinity),
-  );
-  const currentBest = bestLapOf(current.result);
-  const isPersonalBest = currentBest !== null && currentBest <= bestSoFar;
+  const isPersonalBest = isPersonalBestAt(runs, index);
   // Only a run on the same track and distance compares.
   const delta = comparableRuns(prev, current)
     ? bestLapDelta(prev?.result, current.result)
@@ -458,7 +457,14 @@ function BuildHistory({ entry, run }: { entry: Entry; run: string | undefined })
             )}
           </section>
           <section className="side__section">
-            <h3 className="subhead">Best lap by run</h3>
+            <h3 className="subhead">
+              Best lap by run
+              {current ? (
+                <span className="subhead__fact" data-testid="trend-scope">
+                  {current.track_id}, {current.laps ?? 3} laps
+                </span>
+              ) : null}
+            </h3>
             <LineChart
               series={[
                 {
@@ -474,7 +480,8 @@ function BuildHistory({ entry, run }: { entry: Entry; run: string | undefined })
               selectedX={index + 1}
               onSelectX={(x) => select(x - 1)}
               xFormat={(x) => `${x}`}
-              yFormat={(y) => y.toFixed(1)}
+              yFormat={(y) => y.toFixed(3)}
+              exactYTicks
               ariaLabel="Best lap time for each test run"
               testId="lap-trend"
               xLabel="Run"
@@ -641,7 +648,8 @@ function RunTelemetry({ res }: { res: Resource<TestRunDetail> }) {
             height={160}
             yLabel="g"
             xFormat={(x) => `${Math.round(x)} m`}
-            yFormat={(y) => y.toFixed(1)}
+            yFormat={(y) => y.toFixed(2)}
+            exactYTicks
             ariaLabel="Lateral and longitudinal g by distance"
             testId="trace-g"
             xLabel="Distance"

@@ -52,3 +52,37 @@ export function bestLapDelta(
   const b = bestLapOf(next);
   return a !== null && b !== null ? b - a : undefined;
 }
+
+type Comparable = Pick<BuildHistoryItem, 'track_id' | 'laps'> & { result?: RunResult };
+
+/**
+ * A personal best: the run at `index` completed a lap at least as fast as
+ * every earlier run on the same track and distance, and there was at least
+ * one such earlier lap to beat. The first lap on a circuit is just a lap.
+ */
+export function isPersonalBestAt<R extends Comparable>(runs: R[], index: number): boolean {
+  const run = runs[index];
+  const lap = bestLapOf(run?.result);
+  if (!run || lap === null) return false;
+  const earlier = runs
+    .slice(0, index)
+    .filter((r) => comparableRuns(r, run))
+    .map((r) => bestLapOf(r.result))
+    .filter((l): l is number => l !== null);
+  return earlier.length > 0 && lap <= Math.min(...earlier);
+}
+
+/**
+ * The fastest lap among the runs that compare with `current`, when at least
+ * two of them completed a lap. One lap on a circuit is not the best of anything.
+ */
+export function comparableBest<R extends Comparable>(
+  runs: R[],
+  current: R | undefined,
+): number | null {
+  const laps = runs
+    .filter((r) => comparableRuns(r, current))
+    .map((r) => bestLapOf(r.result))
+    .filter((l): l is number => l !== null);
+  return laps.length >= 2 ? Math.min(...laps) : null;
+}

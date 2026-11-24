@@ -12,10 +12,18 @@
  * - primary, secondary, and accent colors, and the race number
  */
 import type { Design } from '@paddock/shared';
+import { glowColor, luminance } from '../lib/palette';
 import { TIRE_WIDTH_M } from './replay-index';
 
 export type CarShape =
-  | { type: 'poly'; points: number[]; fill: string; alpha?: number }
+  | {
+      type: 'poly';
+      points: number[];
+      fill: string;
+      alpha?: number;
+      /** An outline, in meters: a rim on a livery too dark to stand off the asphalt. */
+      stroke?: { color: string; width: number };
+    }
   | {
       type: 'rect';
       x: number;
@@ -197,47 +205,69 @@ export function buildCarArt(design: Design): CarArt {
     maxX = Math.max(noseTip + (fw > 0 ? fwChord : 0), xF + TIRE_LENGTH / 2);
     minX = xR - 0.3 - (rw > 0 ? rwChord : 0.1);
   } else if (style === 'prototype') {
+    // A closed-cockpit prototype: a tapered nose, the four fenders shaped
+    // into the outline with a waist between them, a canopy that comes to a
+    // point forward and ends square, and a squarer tail. The front reads as
+    // the front at any size.
     const half = tw / 2 + tireW / 2 + 0.06;
     const front = xF + 0.8;
     const rear = xR - 0.6;
+    const waist = half * 0.76;
     shapes.push(...wheels(xF, xR, tw, tireW));
     shapes.push({
       type: 'poly',
       fill: primary,
       points: symmetric([
-        [front, half * 0.45],
-        [front - 0.15, half * 0.82],
-        [xF - 0.05, half],
-        [xF - TIRE_LENGTH, half * 0.9],
-        [xR + TIRE_LENGTH, half * 0.9],
-        [xR, half],
-        [rear + 0.1, half * 0.92],
-        [rear, half * 0.7],
+        [front, half * 0.3],
+        [front - 0.22, half * 0.52],
+        [xF + 0.42, half * 0.8],
+        [xF + 0.18, half],
+        [xF - 0.32, half],
+        [xF - 0.62, waist],
+        [xR + 0.62, waist],
+        [xR + 0.36, half],
+        [xR - 0.3, half],
+        [rear + 0.08, half * 0.9],
+        [rear, half * 0.84],
       ]),
     });
-    // Fender bulges in the secondary color, and a full-length accent stripe.
-    for (const x of [xF, xR]) {
-      for (const side of [-1, 1]) {
-        shapes.push({
-          type: 'ellipse',
-          x,
-          y: side * (half - 0.2),
-          rx: 0.46,
-          ry: 0.16,
-          fill: secondary,
-          alpha: 0.55,
-        });
-      }
+    // The fender tops in the secondary color, following the outline.
+    for (const [x0, x1] of [
+      [xF - 0.3, xF + 0.2],
+      [xR - 0.28, xR + 0.34],
+    ] as const) {
+      shapes.push({
+        type: 'poly',
+        fill: secondary,
+        alpha: 0.7,
+        points: [x1, half * 0.97, x0, half * 0.97, x0, half * 0.82, x1, half * 0.82],
+      });
+      shapes.push({
+        type: 'poly',
+        fill: secondary,
+        alpha: 0.7,
+        points: [x1, -half * 0.97, x0, -half * 0.97, x0, -half * 0.82, x1, -half * 0.82],
+      });
     }
-    shapes.push(rect((front + rear) / 2, 0, front - rear - 0.3, 0.16, accent));
+    // An accent stripe that narrows toward the nose.
+    shapes.push({
+      type: 'poly',
+      fill: accent,
+      points: symmetric([
+        [front - 0.04, 0.035],
+        [rear + 0.1, 0.09],
+      ]),
+    });
+    // Canopy: pointed forward, square at the back.
     shapes.push({
       type: 'poly',
       fill: GLASS,
       points: symmetric([
-        [xF - 0.15, 0.2],
-        [xF - 0.45, 0.5],
-        [-0.25, 0.48],
-        [-0.55, 0.3],
+        [xF - 0.2, 0.07],
+        [xF - 0.48, 0.3],
+        [xF - 0.8, 0.42],
+        [-0.3, 0.42],
+        [-0.36, 0.36],
       ]),
     });
     if (fw > 0) {
@@ -248,9 +278,9 @@ export function buildCarArt(design: Design): CarArt {
     if (number)
       shapes.push({
         type: 'number',
-        x: xR + 0.45,
+        x: xF + 0.12,
         y: 0,
-        r: 0.24,
+        r: 0.26,
         text: number,
         fill: '#f8fafc',
         ink: '#0b0d12',
@@ -354,5 +384,15 @@ export function buildCarArt(design: Design): CarArt {
     maxX = front - 0.05 + (fw > 0 ? fwChord : 0.05);
     minX = rear + 0.1 - (rw > 0 ? rwChord : 0);
   }
+  // A dark livery disappears into the asphalt: give its body a rim in a
+  // lifted tint of itself, so the silhouette holds without a bigger halo.
+  if (luminance(primary) <= DARK_LIVERY) {
+    const body = shapes.find((sh) => sh.type === 'poly' && sh.fill === primary);
+    if (body && body.type === 'poly')
+      body.stroke = { color: `#${glowColor(primary).toString(16).padStart(6, '0')}`, width: 0.12 };
+  }
   return { shapes, minX, maxX, halfWidth };
 }
+
+/** Relative luminance at or under which a livery gets a rim. */
+const DARK_LIVERY = 0.08;

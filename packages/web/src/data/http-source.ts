@@ -5,27 +5,28 @@
  * and telemetry are schema-checked before the UI draws them.
  */
 import { parse, type Entry, type Replay, type TrackGeometry } from '@paddock/shared';
+import type {} from './types';
 import * as v from './schema';
 import { liveEvent as parseLiveEvent } from './schema';
 import type {
   AgentKeySummary,
   ConnectInfo,
   CreateAgentKeyResult,
-  EntryDetail,
-  EntrySummary,
   GauntletJob,
   HealthResponse,
   IntegrityReport,
   RaceDetail,
   RaceSummary,
-  SessionDetail,
-  SessionSummary,
-  Standings,
   TestRunDetail,
   TrackSummary,
 } from '@paddock/shared';
 import {
   DataError,
+  type EntryDetail,
+  type EntrySummary,
+  type SessionDetail,
+  type SessionSummary,
+  type Standings,
   type ConnectionState,
   type DataSource,
   type LiveEvent,

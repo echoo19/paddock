@@ -36,7 +36,18 @@ export function CarSvg({ design, rotate = 0, className, span, title }: Props) {
               const pts: string[] = [];
               for (let k = 0; k < s.points.length; k += 2)
                 pts.push(`${s.points[k]},${s.points[k + 1]}`);
-              return <polygon key={i} points={pts.join(' ')} fill={s.fill} opacity={s.alpha} />;
+              return (
+                <polygon
+                  key={i}
+                  points={pts.join(' ')}
+                  fill={s.fill}
+                  opacity={s.alpha}
+                  stroke={s.stroke?.color}
+                  strokeWidth={s.stroke?.width}
+                  strokeOpacity={s.stroke ? 0.9 : undefined}
+                  strokeLinejoin={s.stroke ? 'round' : undefined}
+                />
+              );
             }
             case 'rect':
               return (

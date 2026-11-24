@@ -21,26 +21,30 @@ import type {
   AgentKeySummary,
   ConnectInfo,
   CreateAgentKeyResult,
-  EntryDetail,
   EntryStats,
-  EntrySummary,
   GauntletJob,
   HealthResponse,
   IntegrityReport,
   RaceCarSummary,
   RaceDetail,
   RaceSummary,
-  SessionDetail,
-  SessionSummary,
-  StandingRow,
-  Standings,
   StandingsBaseline,
   TestRunDetail,
   TestRunSummary,
   TrackSummary,
   TrackTime,
 } from '@paddock/shared';
-import { DataError, type LiveEvent, type ScoringRule } from './types';
+import {
+  DataError,
+  type EntryDetail,
+  type EntrySummary,
+  type SessionDetail,
+  type SessionSummary,
+  type StandingRow,
+  type Standings,
+  type LiveEvent,
+  type ScoringRule,
+} from './types';
 
 type Check<T> = (v: unknown, path: string) => T;
 
@@ -223,12 +227,12 @@ export const entrySummary: Check<EntrySummary> = (v, p) => {
     trusted_baseline: opt(bool),
     stats,
   })(v, p);
+  // benchmark_run is read only as the fallback for verification, never passed on.
+  const { benchmark_run, ...rest } = e;
   return {
-    ...e,
+    ...rest,
     archived: e.archived ?? false,
-    verification: verificationOf(e.verification, e.benchmark_run),
-    // Deprecated in the API; kept only because the shared type still requires it.
-    benchmark_run: verificationOf(e.verification, e.benchmark_run) === 'operator_locked',
+    verification: verificationOf(e.verification, benchmark_run),
     trusted_baseline: e.trusted_baseline ?? false,
     stats: e.stats,
   };
@@ -248,8 +252,6 @@ export const entryDetail: Check<EntryDetail> = (v, p) => {
     stats: d.stats,
     archived: d.archived ?? false,
     verification: verificationOf(d.verification, d.benchmark_run),
-    // Deprecated in the API; kept only because the shared type still requires it.
-    benchmark_run: verificationOf(d.verification, d.benchmark_run) === 'operator_locked',
     trusted_baseline: d.trusted_baseline ?? false,
   };
 };
@@ -484,11 +486,11 @@ export const sessionSummary: Check<SessionSummary> = (v, p) => {
     test_runs_used: num,
     entry_id: strOrNull,
   })(v, p);
+  // benchmark_run is read only as the fallback for verification, never passed on.
+  const { benchmark_run, ...rest } = s;
   return {
-    ...s,
-    verification: verificationOf(s.verification, s.benchmark_run),
-    // Deprecated in the API; kept only because the shared type still requires it.
-    benchmark_run: verificationOf(s.verification, s.benchmark_run) === 'operator_locked',
+    ...rest,
+    verification: verificationOf(s.verification, benchmark_run),
     sim_version: s.sim_version ?? '',
     ruleset: s.ruleset ?? '',
     protocol: s.protocol ?? '',

@@ -20,7 +20,15 @@ import { RunSummary } from '../components/RunSummary';
 import { useLiveEvents, useResource } from '../data/hooks';
 import type { SessionDetail, SessionSummary, TestRunDetail } from '../data/types';
 import { LIVE_SESSION_ID } from '../data/fixture-source';
-import { bestLapDelta, bestLapOf, comparableRuns, runLabel, comparableTrend } from '../lib/runs';
+import {
+  bestLapDelta,
+  bestLapOf,
+  comparableBest,
+  comparableRuns,
+  comparableTrend,
+  isPersonalBestAt,
+  runLabel,
+} from '../lib/runs';
 import { designDiff, designGroups } from '../lib/design';
 import { formatLapTime, formatTimeOfDay } from '../lib/format';
 import { Link, navigate } from '../lib/router';
@@ -68,43 +76,53 @@ export function WorkshopScreen({ session }: { session?: string | undefined }) {
         </EmptyState>
       ) : null}
       {sessions.status === 'ok' && list.length > 0 ? (
-        <div className="workshop__layout">
-          <nav
-            className="panel panel--flush sessions"
-            aria-label="Sessions"
-            data-testid="session-list"
-          >
-            {list.map((s) => (
-              <button
-                key={s.id}
-                type="button"
-                className={`session-item${s.id === selectedId ? ' is-current' : ''}`}
-                onClick={() => navigate({ name: 'workshop', session: s.id })}
-                aria-current={s.id === selectedId ? 'true' : undefined}
-                data-testid="session-item"
-              >
-                <span className="session-item__name">{sessionTitle(s)}</span>
-                <SessionStatus session={s} />
-                <span className="session-item__meta">
-                  <span>
-                    <b>{s.test_runs_used}</b>
-                    {s.test_budget !== null ? `/${s.test_budget}` : ''} runs
+        <div className={`workshop__layout${list.length > 1 ? '' : ' workshop__layout--single'}`}>
+          {/* A rail only when there is a choice; one session takes the width. */}
+          {list.length > 1 ? (
+            <nav
+              className="panel panel--flush sessions"
+              aria-label="Sessions"
+              data-testid="session-list"
+            >
+              {list.map((s) => (
+                <button
+                  key={s.id}
+                  type="button"
+                  className={`session-item${s.id === selectedId ? ' is-current' : ''}`}
+                  onClick={() => navigate({ name: 'workshop', session: s.id })}
+                  aria-current={s.id === selectedId ? 'true' : undefined}
+                  data-testid="session-item"
+                >
+                  <span className="session-item__name">{sessionTitle(s)}</span>
+                  {/* The open session's state is in its header, once. */}
+                  {s.id === selectedId ? <span /> : <SessionStatus session={s} />}
+                  <span className="session-item__meta">
+                    <span>
+                      <b>{s.test_runs_used}</b>
+                      {s.test_budget !== null ? `/${s.test_budget}` : ''} runs
+                    </span>
+                    <span className="session-item__id">
+                      {s.id === LIVE_SESSION_ID ? 'Replayed fixture' : s.id}
+                    </span>
                   </span>
-                  <span className="session-item__id">
-                    {s.id === LIVE_SESSION_ID ? 'Replayed fixture' : s.id}
-                  </span>
-                </span>
-              </button>
-            ))}
-          </nav>
-          {selectedId ? <SessionView id={selectedId} key={selectedId} /> : null}
+                </button>
+              ))}
+            </nav>
+          ) : null}
+          {selectedId ? (
+            <SessionView
+              id={selectedId}
+              key={selectedId}
+              listed={list.find((s) => s.id === selectedId)}
+            />
+          ) : null}
         </div>
       ) : null}
     </div>
   );
 }
 
-function SessionView({ id }: { id: string }) {
+function SessionView({ id, listed }: { id: string; listed: SessionSummary | undefined }) {
   const detail = useResource<SessionDetail>((d) => d.getSession(id), [id]);
   const [pinned, setPinned] = useState<string | null>(null);
   const [arrival, setArrival] = useState<string | null>(null);
@@ -127,7 +145,12 @@ function SessionView({ id }: { id: string }) {
   // A session summary only changes with calls; keep its counters in step.
   const session = useMemo((): SessionSummary | null => {
     if (detail.status !== 'ok') return null;
-    const base = detail.data.session;
+    // The session list refreshes when an entry is submitted; its entry_id is
+    // the one fact the open detail cannot work out from the calls.
+    const base = {
+      ...detail.data.session,
+      entry_id: detail.data.session.entry_id ?? listed?.entry_id ?? null,
+    };
     if (calls.length === 0) return base;
     const runs = log.filter((h) => h.tool === 'run_test' && h.ok && h.test_run_id).length;
     const last = log.at(-1);
@@ -138,7 +161,7 @@ function SessionView({ id }: { id: string }) {
       last_call_at: last?.at ?? base.last_call_at,
       status: last?.tool === 'submit_entry' && last.ok ? 'submitted' : base.status,
     };
-  }, [calls.length, detail.status, detail.data, log]);
+  }, [calls.length, detail.status, detail.data, log, listed?.entry_id]);
   useEffect(() => {
     if (!arrival) return;
     const t = setTimeout(() => setArrival(null), 2600);
@@ -180,11 +203,12 @@ function SessionBody({
   const prev = runs[currentIndex - 1];
   const latestDesign = [...log].reverse().find((h) => h.design)?.design;
   const changes = current ? designDiff(prev?.design, current.design) : [];
-  const color = latestDesign?.cosmetic?.primary_color ?? NEUTRAL_LIVERY;
+  // The column is about the selected run; before the first run, the latest design tried.
+  const shownDesign = current?.design ?? latestDesign;
+  const color = shownDesign?.cosmetic?.primary_color ?? NEUTRAL_LIVERY;
   const trend = comparableTrend(runs, current);
-  const best = Math.min(
-    ...runs.filter((r) => comparableRuns(r, current)).map((r) => bestLapOf(r.result) ?? Infinity),
-  );
+  // Purple marks the fastest of the runs that compare with the selected one.
+  const best = comparableBest(runs, current);
   // Only a run on the same track and distance compares.
   const delta =
     current && comparableRuns(prev, current)
@@ -200,14 +224,6 @@ function SessionBody({
       currentRunId ? d.getTestRun(currentRunId) : Promise.reject(new Error('No test run yet.')),
     [currentRunId],
   );
-  const currentBest = current ? bestLapOf(current.result) : null;
-  const bestSoFar = Math.min(
-    ...runs
-      .slice(0, currentIndex + 1)
-      .filter((r) => comparableRuns(r, current))
-      .map((r) => bestLapOf(r.result) ?? Infinity),
-  );
-
   return (
     <section
       className="session"
@@ -281,8 +297,8 @@ function SessionBody({
               />
               {toast.mounted ? (
                 <div className="arrival" role="status" data-testid="run-arrival" {...toast.props}>
-                  <span className="status__dot" aria-hidden="true" />
-                  New lap <b>Run {currentIndex + 1}</b> <b>{runLabel(current.result)}</b>
+                  <b>Run {currentIndex + 1}</b> received
+                  <span className="arrival__time">{runLabel(current.result)}</span>
                 </div>
               ) : null}
             </>
@@ -297,7 +313,7 @@ function SessionBody({
               <li key={r.test_run_id}>
                 <button
                   type="button"
-                  className={`run${i === currentIndex ? ' is-current' : ''}${bestLapOf(r.result) === best ? ' is-best' : ''}${bestLapOf(r.result) === null ? ' is-nolap' : ''}`}
+                  className={`run${i === currentIndex ? ' is-current' : ''}${best !== null && comparableRuns(r, current) && bestLapOf(r.result) === best ? ' is-best' : ''}${bestLapOf(r.result) === null ? ' is-nolap' : ''}`}
                   onClick={() => setPinned(i === runs.length - 1 ? null : r.test_run_id)}
                   aria-current={i === currentIndex ? 'step' : undefined}
                 >
@@ -358,7 +374,7 @@ function SessionBody({
             <RunSummary
               result={current.result}
               telemetry={runDetail.status === 'ok' ? runDetail.data.telemetry : undefined}
-              isPersonalBest={currentBest !== null && currentBest <= bestSoFar}
+              isPersonalBest={isPersonalBestAt(runs, currentIndex)}
               delta={delta}
               prevRun={currentIndex}
               trackId={current.track_id}
@@ -366,29 +382,6 @@ function SessionBody({
               seed={current.seed}
             />
           ) : null}
-          <section className="side__section latest">
-            <h3 className="subhead">Latest design</h3>
-            {latestDesign ? (
-              <>
-                <div className="latest__bay" style={{ ['--car' as string]: color }}>
-                  <CarSvg design={latestDesign} span={5.6} className="latest__car" />
-                </div>
-                <dl className="kv">
-                  {designGroups(latestDesign)
-                    .flatMap((g) => g.rows)
-                    .filter((r) => !r.path.includes('roll') && !r.path.includes('gear_ratios'))
-                    .map((r) => (
-                      <div key={r.path}>
-                        <dt>{r.label}</dt>
-                        <dd>{r.value}</dd>
-                      </div>
-                    ))}
-                </dl>
-              </>
-            ) : (
-              <Skeleton height={120} />
-            )}
-          </section>
           <section className="side__section changes" data-testid="workshop-changes">
             <h3 className="subhead">
               {current && currentIndex > 0 ? `Changed for run ${currentIndex + 1}` : 'Changes'}
@@ -411,7 +404,14 @@ function SessionBody({
             )}
           </section>
           <section className="side__section">
-            <h3 className="subhead">Best lap by run</h3>
+            <h3 className="subhead">
+              Best lap by run
+              {current ? (
+                <span className="subhead__fact" data-testid="trend-scope">
+                  {current.track_id}, {current.laps ?? 3} laps
+                </span>
+              ) : null}
+            </h3>
             {runs.length > 0 ? (
               <LineChart
                 series={[
@@ -430,7 +430,8 @@ function SessionBody({
                   setPinned(x === runs.length ? null : (runs[x - 1]?.test_run_id ?? null))
                 }
                 xFormat={(x) => `${x}`}
-                yFormat={(y) => y.toFixed(1)}
+                yFormat={(y) => y.toFixed(3)}
+                exactYTicks
                 ariaLabel="Best lap time for each test run so far"
                 testId="workshop-trend"
                 xLabel="Run"
@@ -438,6 +439,30 @@ function SessionBody({
               />
             ) : (
               <p className="side__none">No runs yet</p>
+            )}
+          </section>
+          <section className="side__section latest">
+            <h3 className="subhead">
+              {current ? `Setup for run ${currentIndex + 1}` : 'Latest design'}
+            </h3>
+            {shownDesign ? (
+              <>
+                <div className="latest__bay" style={{ ['--car' as string]: color }}>
+                  <CarSvg design={shownDesign} span={5.6} className="latest__car" />
+                </div>
+                <dl className="kv">
+                  {designGroups(shownDesign)
+                    .flatMap((g) => g.rows)
+                    .map((r) => (
+                      <div key={r.path}>
+                        <dt>{r.label}</dt>
+                        <dd>{r.value}</dd>
+                      </div>
+                    ))}
+                </dl>
+              </>
+            ) : (
+              <Skeleton height={120} />
             )}
           </section>
         </aside>
