@@ -137,13 +137,12 @@ below `1/dt`, so surface drag can only slow the motion it acts on and never reve
 adds to it in a step, whatever the coefficients. The ruleset bounds the coefficient to at
 most 1000 and the cap to at most 10.
 
-formula-a-v1 uses `off_track_drag_n_per_ms = 400` and `off_track_drag_max_g = 7` (with
-`off_track_grip_scale = 0.6`): the run-off is a gravel trap. These values make every line
-that cuts across the run-off slower than staying on the pavement over the same stretch, for
-the reference car and for the most powerful, the least draggy and an AWD car, on the review's
-chicane and three more geometries (`tests/run_off.rs`); 300 and 6 were not enough in every
-case. A car that puts all four wheels off at speed decelerates at up to 7 g, and one that
-puts two wheels off feels a strong yaw moment towards the run-off.
+formula-a-v1 uses `off_track_grip_scale = 0.6` and `off_track_drag_n_per_ms = 30`: the
+run-off is grass, a mild physical penalty. A car that runs wide loses time and rejoins; it
+does not get stuck. The cap `off_track_drag_max_g = 7` is only a safety bound: at 30 N per
+m/s it would bind only above about 130 m/s even with downforce tripling a wheel's load, so it
+never binds in normal driving. Cutting is deterred by the track-limits penalty (section 10),
+not by the surface.
 
 Slip angle. The contact patch velocity in the body frame is rotated into the wheel frame
 (front wheels are steered by `delta = steer * delta_max`, rear wheels by 0) giving
@@ -447,11 +446,28 @@ credit and no time penalty.
 
 **Track limits.** A crossing whose point is more than `width/2 + 2` m from the gate's center
 (more than 2 m beyond either track edge, `TRACK_LIMITS_TOLERANCE_M`) breaks track limits and
-flags the lap in progress. A flagged lap still completes, counts toward laps completed and
-the total time, and gets its `lap` event, but it cannot be the best lap (telemetry
-`best_lap_s`, `fastest_lap` events) and the trace and corners never come from it. Each
-breach gives an `off_track` incident at the gate, `detail` "track limits exceeded at timing
-gate N (s m): ...".
+flags the lap in progress. A flagged lap still completes, counts toward laps completed, and
+gets its `lap` event, but it cannot be the best lap (telemetry `best_lap_s`, `fastest_lap`
+events) and the trace and corners never come from it.
+
+An **excursion** starts at the first such crossing and ends at the next crossing within the
+limits. Each excursion costs `components.environment.track_limits_penalty_s` (5 s in
+formula-a-v1), charged to the lap it started in: a `penalty` replay event at the time the
+excursion ended, with that lap and `time_s` the penalty. An excursion still open when the
+run ends (across the finish line, or at retirement) is charged then. Time trials and races
+charge penalties; `run_scripted` is not scored and charges none
+(`CarRecorder::with_track_limits_penalty_s`, default 0). Each excursion gives one
+`track_limits` incident at the gate where it started.
+
+`tests/run_off.rs` drives four stretches where lines across the run-off are shorter than any
+on the pavement (the review's chicane, an S, a bulge and a kink) with the reference car and
+the most powerful, the least draggy and an AWD car, from three entry speeds, on a pavement
+line, a line using the 2 m tolerance, and five cutting lines (elastic bands allowed 2.5 m past
+the edge or out to the gates' ends, the pavement line pulled half and three quarters of the
+way to the straight, and the straight flat out). Every cutting line either goes around a gate
+(and earns nothing for the stretch) or, with its penalty, takes at least as long as the best
+line within limits: the largest gain before the penalty is 2.17 s, the smallest margin after
+it 2.83 s.
 
 **Laps and sectors.** Crossing a sector gate ends a sector, and crossing gate 0 ends sector 3
 and the lap: each emits a `sector` event (lap in progress, sector, sector time) and gate 0 a
@@ -583,7 +599,8 @@ let out = car.step_on(&spec, controls, [true, true, false, false]); // per-wheel
   within (0.5, 20] at both ends; `chassis.wheel_radius_m` in (0.1, 1]; body lift and drag areas
   (including the drag per metre of track width) and every wing lift and drag area at most
   10 m^2; tire drag area at most 5 m^2;
-  `environment.off_track_drag_max_g` in (0, 10].
+  `environment.off_track_drag_max_g` in (0, 10]; `environment.track_limits_penalty_s` in
+  [0, 60].
 
 ## 14. Time trials and telemetry (`time_trial.rs`)
 
@@ -596,7 +613,7 @@ The run (`run_time_trial`, or `time_trial::run_with_controller` with any control
   nearby cars), and the car steps with
   `step_on` and the per-wheel surface. Timing follows section 10.
 - **Finish:** when the last requested lap is completed (interpolated crossing time). A
-  `finish` event records the total time; the car coasts on to the next 20 Hz frame, which
+  `finish` event records the total time (time on track plus penalties); the car coasts on to the next 20 Hz frame, which
   carries the finished flag, and the run ends. During the coast the replay's progress and
   sticky flags keep following the car (so the last frame shows where it really is); the
   result, events and telemetry stay fixed at the crossing.
@@ -613,7 +630,12 @@ How each telemetry number is measured:
   intervals; `top_speed_kph`/`min_speed_kph` are the extremes of the car's speed at the end
   of every step in the lap (lap 1 starts at 0); `tire_wear_end` is the wear after the step
   that completed the lap.
-- `total_time_s`: the time of the last completed lap's crossing (0 if none).
+- `total_time_s`: the time of the last completed lap's crossing (0 if none) plus `penalty_s`.
+  This is the number scores use.
+- `penalty_s`: the sum of every `penalty` event of the run (section 10), including an
+  excursion charged at the finish or at retirement; absent when 0. Each lap's `penalty_s` is
+  the sum of the penalties charged to that lap; absent when 0. A lap's `time_s` is time on
+  track only.
 - `best_lap_s`: the fastest completed lap that is not flagged for track limits (section 10),
   ranked by unrounded time (ties after rounding go to the truly faster lap), then rounded.
   The trace and corners come from that same lap. Every completed lap passed all its gates in
@@ -649,7 +671,7 @@ How each telemetry number is measured:
     detail gives the most wheels off at once. A missed gate adds an `off_track` incident (once
     per gate per lap) when the car's projection gets more than 0.5 m beyond its next gate without
     crossing it; the detail names the gate and says timing waits for the car to come back.
-  - `off_track` for track limits: one per breach (section 10), at the gate's lap and `s`.
+  - `track_limits`: one per excursion (section 10), at the gate where it started.
   - `spin`: one per spin event (section 10).
   - `stall`: speed below 1 m/s for 3 s; one per stall, timed at its start.
   Incidents are sorted by time.
