@@ -9,8 +9,8 @@
 | 2 Standard driver and tracks | started: the sim engineer is building the time-trial runner, telemetry, and driver interface on `track/sim`; the driver engineer follows (briefs in `docs/briefs/phase2*.md`) | |
 | 3 Rules and balance | not started | |
 | 4 Multi-car racing | not started | |
-| 5 Server, storage, MCP | built and merged on the stub simulator. First exploit hunt filed 8 findings as failing tests in `tests/exploits/`; the server engineer is fixing them on `track/server`, so the full `./check.sh` is red on exactly those 8 until that merges. Gate waits for the real simulator. | |
-| 6 Web UI | built on `track/web`, not merged yet: fix round for 15 Codex review findings plus integration with the real server API in progress. | |
+| 5 Server, storage, MCP | built and merged on the stub simulator. All 15 Codex findings and all 8 exploit-hunt findings are fixed; 26 exploit tests pass. A small follow-up round (ruleset content hash, shared connect instructions, a flaky test hunt) is in progress. Gate waits for the real simulator. | |
+| 6 Web UI | built and merged: every screen runs from fixtures and against the live server (stub simulator), all 15 Codex findings fixed, 90 web tests and 6 Playwright tests pass. Gate waits for real replays from the simulator. | |
 | 7 Benchmark mode and hardening | not started | |
 
 **Machine note (2026-11-23 evening):** the Mac was on battery with the lid closed, so macOS kept sleeping it. One agent was killed mid-task and resumed; test runs took far longer than their real cost. Plug in and leave the lid open for unattended runs.
