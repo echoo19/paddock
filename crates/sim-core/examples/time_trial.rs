@@ -4,8 +4,8 @@
 //! cargo run --release -p sim-core --example time_trial -- <design.json> <track.json> <laps> [seed]
 //! ```
 //!
-//! Uses `rules/formula-a-v1.json`. Prints lap and sector times, the best and theoretical lap,
-//! incidents, and simulation speed.
+//! Uses `rules/formula-a-v1.json`. Prints lap and sector times, track-limits penalties, the
+//! best and theoretical lap, incidents, and simulation speed.
 
 use std::time::Instant;
 
@@ -65,14 +65,17 @@ fn main() {
     );
     for lap in &t.laps {
         println!(
-            "  lap {:>2}  {:>8.3} s  sectors {:>7.3} {:>7.3} {:>7.3}  top {:>6.1} min {:>6.1} km/h",
+            "  lap {:>2}  {:>8.3} s  sectors {:>7.3} {:>7.3} {:>7.3}  top {:>6.1} min {:>6.1} km/h{}",
             lap.lap,
             lap.time_s,
             lap.sectors_s[0],
             lap.sectors_s[1],
             lap.sectors_s[2],
             lap.top_speed_kph,
-            lap.min_speed_kph
+            lap.min_speed_kph,
+            lap.penalty_s
+                .map(|p| format!("  +{p:.1} s track limits"))
+                .unwrap_or_default()
         );
     }
     match t.best_lap_s {
@@ -83,7 +86,13 @@ fn main() {
         Some(theory) => println!("theoretical   {theory:.3} s"),
         None => println!("theoretical   unavailable (driver::theoretical_lap_s returned an error)"),
     }
-    println!("total time    {:.3} s", t.total_time_s);
+    match t.penalty_s {
+        Some(penalty) => println!(
+            "total time    {:.3} s (including {penalty:.1} s of track-limits penalties)",
+            t.total_time_s
+        ),
+        None => println!("total time    {:.3} s", t.total_time_s),
+    }
     println!(
         "peaks         lateral {:.2} g, braking {:.2} g, accel {:.2} g, top speed {:.1} km/h",
         t.peak.lateral_g, t.peak.braking_g, t.peak.accel_g, t.top_speed_kph
@@ -100,7 +109,7 @@ fn main() {
         );
     }
     let simulated = if t.status == sim_core::RunStatus::Finished {
-        t.total_time_s
+        t.total_time_s - t.penalty_s.unwrap_or(0.0)
     } else {
         sim_core::time_trial::SECONDS_PER_LAP_LIMIT * f64::from(t.laps_requested)
     };

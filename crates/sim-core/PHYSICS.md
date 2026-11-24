@@ -612,8 +612,11 @@ let out = car.step_on(&spec, controls, [true, true, false, false]); // per-wheel
 
 ## 14. Time trials and telemetry (`time_trial.rs`)
 
-The run (`run_time_trial`, or `time_trial::run_with_controller` with any controller):
+The run (`run_time_trial` with the standard driver, or `time_trial::run_with_controller` with
+any controller):
 
+- The car's racing line is built once (`RacingLine::for_car`) and serves both the standard
+  driver (`Driver::with_line`) and the theoretical lap.
 - The car starts at rest at the start sample (section 10), lap 0. Before every step the CG is
   projected (`CarRecorder::track_view`), the driver gets a `DriverInput` (the car, the
   previous `StepOutput`, the projection, heading error, curvature, per-wheel surface, timing
@@ -651,8 +654,9 @@ How each telemetry number is measured:
   until it comes back to the gate it missed, and otherwise retires by the no-progress rule.
   Absent when no unflagged lap completed (flagged laps still count in `laps[]`,
   `laps_completed` and `total_time_s`).
-- `theoretical_lap_s`: `driver::theoretical_lap_s(spec, track)`; absent when it returns an
-  error (the placeholder driver always does).
+- `theoretical_lap_s`: the driver's own grip-limited lap,
+  `driver::theoretical_lap_with_line(spec, track, line)` on the same racing line the driver
+  drives (built once per run with `RacingLine::for_car`); absent only if it returns an error.
 - `top_speed_kph`: the highest end-of-step speed before the finish.
 - `peak`: accelerations from `StepOutput.ax_body_ms2`/`ay_body_ms2` (all forces over mass)
   passed through a first-order filter with a 0.1 s time constant (`ACCEL_FILTER_S`), then

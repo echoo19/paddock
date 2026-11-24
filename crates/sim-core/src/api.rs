@@ -1,8 +1,8 @@
 //! Typed simulator API, one function per WASM export in `schemas/SIM_API.md`.
 //!
 //! `sim-wasm` parses JSON into these argument types, calls these functions, and wraps the
-//! result in an [`Envelope`](crate::Envelope). Exports that a later phase owns (the driver,
-//! the track generator, races) check their request and report `not_implemented`.
+//! result in an [`Envelope`](crate::Envelope). `run_race` belongs to a later phase: it checks
+//! its request and reports `not_implemented`.
 
 use serde_json::Value;
 
