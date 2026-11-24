@@ -1,5 +1,5 @@
 //! The time-trial runner: timing, DNF rules, corner ownership, incidents, telemetry schema,
-//! and determinism. Driven by the placeholder driver and by injected controllers.
+//! and determinism. Driven by the standard driver and by injected controllers.
 
 #![allow(clippy::disallowed_methods)] // Test-side geometry need not match WASM bit for bit.
 
@@ -86,7 +86,7 @@ fn check_schemas(response: &TimeTrialResponse) {
 }
 
 #[test]
-fn placeholder_driver_finishes_with_complete_valid_telemetry() {
+fn the_standard_driver_finishes_with_complete_valid_telemetry() {
     let req = request(example_track(), 2);
     let out = api::run_time_trial(&req).unwrap();
     check_schemas(&out);
@@ -96,8 +96,13 @@ fn placeholder_driver_finishes_with_complete_valid_telemetry() {
     assert_eq!(t.laps.len(), 2);
     assert_eq!(t.sim_version, sim_core::SIM_VERSION);
     assert_eq!(t.track_id, "example-ring");
-    // The placeholder driver has no theoretical lap.
-    assert!(t.theoretical_lap_s.is_none());
+    // The driver's own grip-limited lap: positive, and a little below the lap it drives.
+    let theoretical = t.theoretical_lap_s.expect("a theoretical lap");
+    let best = t.best_lap_s.expect("a best lap");
+    assert!(
+        theoretical > 0.0 && theoretical < best && best < theoretical * 1.03,
+        "theoretical {theoretical} s, best {best} s"
+    );
     // Lap times add up, sectors add up to laps, best is the fastest.
     let sum: f64 = t.laps.iter().map(|l| l.time_s).sum();
     assert!(
@@ -134,9 +139,25 @@ fn placeholder_driver_finishes_with_complete_valid_telemetry() {
     assert_eq!(trace.ds_m, geometry.ds_m);
     assert_eq!(trace.speed_kph.len(), geometry.centerline.len());
     assert_eq!(trace.gear.len(), geometry.centerline.len());
-    // Speeds are about the placeholder's 10 m/s; peaks are sane.
-    assert!(t.top_speed_kph > 30.0 && t.top_speed_kph < 60.0);
-    assert!(t.peak.lateral_g > 0.05 && t.peak.lateral_g < 1.0);
+    // The driver races: well over 100 km/h, never above the car's drag-limited top speed, and
+    // using real grip in the bends; peaks are sane.
+    let spec = CarSpec::new(&req.design, &req.ruleset).unwrap();
+    let v_max = spec.top_speed_ms() * 3.6;
+    assert!(
+        t.top_speed_kph > 100.0 && t.top_speed_kph <= v_max + 0.01,
+        "top {} km/h, limit {v_max}",
+        t.top_speed_kph
+    );
+    assert!(
+        t.peak.lateral_g > 1.0 && t.peak.lateral_g < 4.0,
+        "{:?}",
+        t.peak
+    );
+    assert!(
+        t.peak.braking_g > 0.3 && t.peak.braking_g < 4.0,
+        "{:?}",
+        t.peak
+    );
     // The replay ends just after the finish, flagged finished, with a finish event.
     let replay = out.replay.as_ref().unwrap();
     assert_eq!(replay.hash, t.replay_hash);

@@ -133,7 +133,7 @@ const tooWide = errorOf(
 assert.equal(tooWide.code, 'invalid_design');
 assert.match(tooWide.message, /\/aero\/front_wing_pct/);
 
-// run_time_trial with the placeholder driver: finishes, full telemetry, byte-identical repeats.
+// run_time_trial with the standard driver: finishes, full telemetry, byte-identical repeats.
 const trialRequest = JSON.stringify({ design: reference, ruleset, track, laps: 2, seed: 3 });
 const trialA = sim.run_time_trial(trialRequest);
 assert.equal(trialA, sim.run_time_trial(trialRequest));
@@ -143,21 +143,36 @@ assert.equal(telemetry.status, 'finished');
 assert.equal(telemetry.laps_completed, 2);
 assert.equal(telemetry.laps.length, 2);
 assert.equal(telemetry.best_lap_s, Math.min(...telemetry.laps.map((l) => l.time_s)));
-assert.equal(telemetry.theoretical_lap_s, undefined, 'the placeholder driver has no theoretical lap');
+// The driver's own grip-limited lap: positive, and a little below the lap it drives.
+assert.ok(
+  telemetry.theoretical_lap_s > 0 &&
+    telemetry.theoretical_lap_s < telemetry.best_lap_s &&
+    telemetry.best_lap_s < telemetry.theoretical_lap_s * 1.03,
+  `theoretical ${telemetry.theoretical_lap_s} s, best ${telemetry.best_lap_s} s`,
+);
 assert.equal(telemetry.trace.speed_kph.length, geometry.centerline.length);
 assert.ok(telemetry.corners.length > 0);
 assert.equal(trial.replay.hash, telemetry.replay_hash);
 assert.ok(trial.replay.events.some((e) => e.type === 'finish'));
 // Pinned in crates/sim-wasm/tests/envelope.rs as well: native and WASM must agree. The hash
 // changes whenever the driver does; update both together.
-assert.equal(telemetry.replay_hash, '1e6f496a8cf07fba0f507411691ddc56b8ef82122583993092c46b1cffb75fb3');
+assert.equal(telemetry.replay_hash, '8d3e75a65c111fb74296924ef261aded34e5e4dc54aac648aa118414d4a670e9');
 
-// Still owned by the driver engineer: the placeholder answers not_implemented.
-assert.equal(errorOf(sim.generate_track(1)).code, 'not_implemented');
-assert.equal(
-  errorOf(sim.theoretical_lap(JSON.stringify({ design: reference, ruleset, track }))).code,
-  'not_implemented',
-);
+// theoretical_lap: the same number the time trial reports.
+const theoretical = valueOf(sim.theoretical_lap(JSON.stringify({ design: reference, ruleset, track })));
+assert.equal(Math.round(theoretical.lap_time_s * 1000) / 1000, telemetry.theoretical_lap_s);
+
+// generate_track: a generated track that track validation accepts, the same for the same seed
+// and different for another.
+const generatedOne = sim.generate_track(1);
+assert.equal(generatedOne, sim.generate_track(1));
+const generated = valueOf(generatedOne);
+assert.equal(generated.kind, 'generated');
+assert.equal(generated.generator.seed, 1);
+const generatedGeometry = valueOf(sim.track_geometry(JSON.stringify(generated)));
+assert.ok(generatedGeometry.centerline.length > 0);
+const generatedOther = valueOf(sim.generate_track(2));
+assert.notDeepEqual(generatedOther.control_points, generated.control_points);
 
 const badScript = errorOf(
   sim.run_scripted(
