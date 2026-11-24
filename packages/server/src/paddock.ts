@@ -881,7 +881,6 @@ export class Paddock {
       stats: this.entryStats(entry),
       archived: rec.archived,
       verification: rec.benchmarkRun ? 'operator_locked' : 'self_declared',
-      benchmark_run: rec.benchmarkRun,
       trusted_baseline: this.trustedRole(id) !== undefined,
     };
   }
@@ -898,7 +897,6 @@ export class Paddock {
       submitted_at: entry.submitted_at,
       archived: rec?.archived ?? false,
       verification: rec?.benchmarkRun ? 'operator_locked' : 'self_declared',
-      benchmark_run: rec?.benchmarkRun ?? false,
       trusted_baseline: this.trustedRole(entry.id) !== undefined,
       stats: this.entryStats(entry),
     };

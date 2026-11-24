@@ -726,7 +726,7 @@ async function cmdEntry(parsed: Parsed, io: CliIo): Promise<number> {
                 e.name,
                 e.trusted_baseline ? `baseline:${e.baseline ?? ''}` : e.kind,
                 `${e.agent.model} / ${e.agent.harness}`,
-                e.benchmark_run ? `${e.mode} (run token)` : e.mode,
+                e.verification === 'operator_locked' ? `${e.mode} (run token)` : e.mode,
                 num(e.stats.time_trial_score_s),
                 num(e.stats.race_rating, 1),
                 e.archived ? 'archived' : '',

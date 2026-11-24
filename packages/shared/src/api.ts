@@ -432,10 +432,12 @@ export interface EntrySummary {
   design: Design;
   submitted_at: string;
   archived: boolean;
-  /** Always sent by the server; optional in the type until the web UI's fixtures carry it. */
-  verification?: Verification;
-  /** @deprecated Use verification; true when verification is operator_locked. Removed once the web UI switches. */
-  benchmark_run: boolean;
+  verification: Verification;
+  /**
+   * @deprecated The server no longer sends this; use verification. Kept in the type only
+   * until the web UI stops assigning it, then removed.
+   */
+  benchmark_run?: boolean;
   /** A baseline loaded from the configured baselines directory. Only these count as baselines. */
   trusted_baseline: boolean;
   stats: EntryStats;
@@ -445,10 +447,12 @@ export interface EntryDetail {
   entry: Entry;
   stats: EntryStats;
   archived: boolean;
-  /** Always sent by the server; optional in the type until the web UI's fixtures carry it. */
-  verification?: Verification;
-  /** @deprecated Use verification. */
-  benchmark_run: boolean;
+  verification: Verification;
+  /**
+   * @deprecated The server no longer sends this; use verification. Kept in the type only
+   * until the web UI stops assigning it, then removed.
+   */
+  benchmark_run?: boolean;
   trusted_baseline: boolean;
 }
 
@@ -619,15 +623,17 @@ export interface SessionSummary {
   status: 'active' | 'submitted' | 'expired';
   /** Why the session was closed, when it is expired. */
   closed_reason?: string;
-  /** Always sent by the server; optional in the type until the web UI's fixtures carry it. */
-  verification?: Verification;
-  /** @deprecated Use verification. */
-  benchmark_run: boolean;
+  verification: Verification;
+  /**
+   * @deprecated The server no longer sends this; use verification. Kept in the type only
+   * until the web UI stops assigning it, then removed.
+   */
+  benchmark_run?: boolean;
   /** Pinned at creation; the session closes if the server no longer matches. */
   sim_version: string;
   ruleset: string;
-  /** Always sent; optional in the type until web/test/awkward.test.tsx builds it. */
-  ruleset_hash?: string;
+  /** sha256 of the canonical ruleset document the session was pinned to. */
+  ruleset_hash: string;
   protocol: string;
   created_at: string;
   last_call_at: string;
@@ -679,11 +685,8 @@ export interface HealthResponse {
   sim_version: string;
   sim_backend: string;
   ruleset: string;
-  /**
-   * sha256 of the canonical ruleset document: same id with different contents gives a different hash.
-   * Always sent; optional in the type until web/test/signin.test.tsx builds it.
-   */
-  ruleset_hash?: string;
+  /** sha256 of the canonical ruleset document: same id with different contents gives a different hash. */
+  ruleset_hash: string;
   protocol: string;
   /** Only with the operator token (cookie or bearer); absent for anonymous callers. */
   data_dir?: string;
@@ -693,11 +696,8 @@ export interface HealthResponse {
   operator: boolean;
   /** Stored-data integrity problems found at startup (details at /api/integrity). */
   integrity_problems: number;
-  /**
-   * True when /mcp and /api/tools need an agent key (the server is reachable beyond loopback).
-   * Always sent; optional in the type until web/test/signin.test.tsx builds it.
-   */
-  agent_key_required?: boolean;
+  /** True when /mcp and /api/tools need an agent key (the server is reachable beyond loopback). */
+  agent_key_required: boolean;
 }
 
 /** GET /api/connect: the copy-paste lines that connect an agent harness to this server. */

@@ -388,6 +388,12 @@ describe('REST', () => {
       trusted_baseline: true,
       verification: 'self_declared',
     });
+    // benchmark_run is deprecated and no longer sent; verification replaces it.
+    expect(one.body).not.toHaveProperty('benchmark_run');
+    for (const e of (await api<EntrySummary[]>('GET', '/api/entries')).body) {
+      expect(e.verification).toBe('self_declared');
+      expect(e).not.toHaveProperty('benchmark_run');
+    }
     expect((await api('GET', '/api/entries/nobody')).status).toBe(404);
 
     const sample = await api<{ race_id: string }>('GET', '/api/sample-race');
@@ -616,6 +622,8 @@ describe('tool endpoints', () => {
       `/api/sessions/${begun.body.public_session_id}`,
     );
     expect(session.body.session.test_runs_used).toBe(20);
+    expect(session.body.session.verification).toBe('self_declared');
+    expect(session.body.session).not.toHaveProperty('benchmark_run');
     expect(session.body.test_runs).toHaveLength(20);
     expect(session.body.log).toHaveLength(27);
   });
