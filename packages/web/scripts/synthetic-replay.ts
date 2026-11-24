@@ -48,7 +48,11 @@ function pointAt(track: TrackGeometry, s: number): { x: number; y: number; h: nu
   const f = u - Math.floor(u);
   const a = track.centerline[i] ?? [0, 0];
   const b = track.centerline[j] ?? [0, 0];
-  return { x: a[0] + (b[0] - a[0]) * f, y: a[1] + (b[1] - a[1]) * f, h: Math.atan2(b[1] - a[1], b[0] - a[0]) };
+  return {
+    x: a[0] + (b[0] - a[0]) * f,
+    y: a[1] + (b[1] - a[1]) * f,
+    h: Math.atan2(b[1] - a[1], b[0] - a[0]),
+  };
 }
 
 function rand(seed: number): () => number {
@@ -136,7 +140,13 @@ export function syntheticRace(opts: SyntheticOptions): { replay: Replay; result:
           r.stopT = crossT;
           r.finishEvent = !firstCrossing;
           if (!firstCrossing) {
-            events.push({ t_s: round(crossT), type: 'finish', car, lap: k1, time_s: round(crossT) });
+            events.push({
+              t_s: round(crossT),
+              type: 'finish',
+              car,
+              lap: k1,
+              time_s: round(crossT),
+            });
           }
         }
       }
@@ -199,7 +209,20 @@ export function syntheticRace(opts: SyntheticOptions): { replay: Replay; result:
     track,
     dt_s: dt,
     frame_count: frameCount,
-    channels: ['x_cm', 'y_cm', 'heading_mrad', 'speed_cms', 'steer_mrad', 'throttle_pct', 'brake_pct', 'gear', 'lap', 's_cm', 'wear_permille', 'flags'],
+    channels: [
+      'x_cm',
+      'y_cm',
+      'heading_mrad',
+      'speed_cms',
+      'steer_mrad',
+      'throttle_pct',
+      'brake_pct',
+      'gear',
+      'lap',
+      's_cm',
+      'wear_permille',
+      'flags',
+    ],
     cars: opts.cars.map((c, i) => ({
       car_id: `car_${i}`,
       name: c.name ?? `Car ${i + 1}`,
@@ -246,13 +269,23 @@ export function syntheticRace(opts: SyntheticOptions): { replay: Replay; result:
         grid_position: car + 1,
         laps_completed: r.lapsCompleted,
         total_time_s: total,
-        ...(i > 0 && r.lapsCompleted === winner.lapsCompleted ? { gap_s: round(r.lastCrossT - winner.lastCrossT) } : {}),
+        ...(i > 0 && r.lapsCompleted === winner.lapsCompleted
+          ? { gap_s: round(r.lastCrossT - winner.lastCrossT) }
+          : {}),
         ...(best !== undefined ? { best_lap_s: best } : {}),
         top_speed_kph: round(opts.cars[car]!.speed * 3.6),
         incident_count: 0,
       };
     }),
-    ...(fastestCar ? { fastest_lap: { car_id: `car_${fastestCar.car}`, lap: fastestCar.lap ?? 1, time_s: fastestCar.time_s ?? 0 } } : {}),
+    ...(fastestCar
+      ? {
+          fastest_lap: {
+            car_id: `car_${fastestCar.car}`,
+            lap: fastestCar.lap ?? 1,
+            time_s: fastestCar.time_s ?? 0,
+          },
+        }
+      : {}),
     incidents: [],
     replay_hash: replay.hash,
     result_hash: '1'.repeat(64),
@@ -265,7 +298,10 @@ function round(x: number): number {
 }
 
 /** The mark-heavy stress case: 8 cars, 10 laps, all four tire-mark bits on most frames. */
-export function stressRace(track: TrackGeometry, designs: Design[]): { replay: Replay; result: RaceResult } {
+export function stressRace(
+  track: TrackGeometry,
+  designs: Design[],
+): { replay: Replay; result: RaceResult } {
   return syntheticRace({
     track,
     laps: 10,

@@ -272,7 +272,7 @@ export function RaceStage({
         name: index.cars[r.car]?.name ?? '',
         status: r.status,
         lap: r.lap,
-        gap: towerGapText(r, index.cars.length === 1),
+        gap: towerGapText(r, index.cars.length === 1, index.winnerLaps),
         interval: gapLabel(r.interval),
       })),
     };

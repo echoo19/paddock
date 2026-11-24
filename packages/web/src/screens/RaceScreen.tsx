@@ -4,7 +4,8 @@ import type { RaceResult, Replay } from '@paddock/shared';
 import { ErrorState } from '../components/ui';
 import { useResource } from '../data/hooks';
 import type { RaceSummary } from '../data/types';
-import { formatGapSeconds, formatLapTime, formatLaps } from '../lib/format';
+import { formatLapTime } from '../lib/format';
+import { resultGapText } from '../race/tower';
 import { Link } from '../lib/router';
 import { RaceStage } from '../race/RaceStage';
 
@@ -87,7 +88,12 @@ export function RaceScreen({ id }: { id: string }) {
           </header>
           <ol className="results__rows">
             {result.classification.map((row) => (
-              <li key={row.car_id} className="results__row">
+              <li
+                key={row.car_id}
+                className="results__row"
+                data-testid="result-row"
+                data-car-id={row.car_id}
+              >
                 <span className="results__pos">{row.position}</span>
                 <span
                   className="results__swatch"
@@ -97,14 +103,8 @@ export function RaceScreen({ id }: { id: string }) {
                 <Link to={{ name: 'entry', id: row.car_id }} className="results__name">
                   {nameOf(row.car_id)}
                 </Link>
-                <span className="results__time">
-                  {row.status === 'dnf'
-                    ? 'DNF'
-                    : row.position === 1
-                      ? formatLapTime(row.total_time_s)
-                      : row.gap_s !== undefined
-                        ? formatGapSeconds(row.gap_s)
-                        : formatLaps(winnerLaps - row.laps_completed)}
+                <span className="results__time" data-testid="result-gap">
+                  {resultGapText(row, winnerLaps)}
                 </span>
                 <span
                   className={`results__best${result.fastest_lap?.car_id === row.car_id ? ' is-fastest' : ''}`}

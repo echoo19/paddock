@@ -252,7 +252,16 @@ export function generateFixtureData(): FixtureDataResult {
       time_trial_score_s: score ?? null,
       tracks:
         score !== undefined
-          ? [{ track_id: track.id, held_out: false, status: 'finished', total_time_s: score, scored_time_s: score, best_lap_s: score }]
+          ? [
+              {
+                track_id: track.id,
+                held_out: false,
+                status: 'finished',
+                total_time_s: score,
+                scored_time_s: score,
+                best_lap_s: score,
+              },
+            ]
           : [],
       race_rating: rating !== undefined ? Math.round(rating * 10) / 10 : null,
       rated_races: rating !== undefined ? 1 : 0,
@@ -261,7 +270,11 @@ export function generateFixtureData(): FixtureDataResult {
   });
   const rows = scored
     .slice()
-    .sort((a, b) => (a.time_trial_score_s ?? Infinity) - (b.time_trial_score_s ?? Infinity) || a.entry_id.localeCompare(b.entry_id))
+    .sort(
+      (a, b) =>
+        (a.time_trial_score_s ?? Infinity) - (b.time_trial_score_s ?? Infinity) ||
+        a.entry_id.localeCompare(b.entry_id),
+    )
     .map((r, i) => ({ rank: i + 1, ...r }));
   const referenceRow = rows.find((r) => r.entry_id === 'baseline-reference');
   const standings = {
@@ -281,7 +294,11 @@ export function generateFixtureData(): FixtureDataResult {
         name: 'Reference',
         time_trial_score_s: referenceRow?.time_trial_score_s ?? null,
       },
-      random: { entry_id: 'fixture-random', name: 'Random car (fixture stand-in)', time_trial_score_s: randomScore },
+      random: {
+        entry_id: 'fixture-random',
+        name: 'Random car (fixture stand-in)',
+        time_trial_score_s: randomScore,
+      },
       optimizer_20: {
         entry_id: 'fixture-optimizer-20',
         name: 'Optimizer, 20 runs (fixture stand-in)',
@@ -299,7 +316,10 @@ export function generateFixtureData(): FixtureDataResult {
   // A mark-heavy 8-car, 10-lap synthetic race for the tire-mark stress check
   // (route #/race/stress in fixture mode). Synthetic positions, not physics.
   const geometry = readJson<TrackGeometry>(join(webRoot, 'fixtures', 'track.geometry.json'));
-  const stress = stressRace(geometry, entries.map((e) => e.design));
+  const stress = stressRace(
+    geometry,
+    entries.map((e) => e.design),
+  );
   writeFileSync(join(dataDir, 'stress.replay.json'), JSON.stringify(stress.replay));
   writeFileSync(join(dataDir, 'stress.result.json'), JSON.stringify(stress.result));
 

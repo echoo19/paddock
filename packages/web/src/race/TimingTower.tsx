@@ -90,7 +90,7 @@ export function TimingTower({
         {index.cars.map((car) => {
           const r = byCar.get(car.index);
           if (!r || (maxRows !== undefined && r.position > maxRows)) return null;
-          const gap = towerGapText(r, single);
+          const gap = towerGapText(r, single, index.winnerLaps);
           return (
             <li
               key={car.index}

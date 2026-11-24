@@ -170,7 +170,7 @@ describe('timing tower gaps by the SIM_API definition', () => {
     expect(out.status).toBe('retired');
     expect(out.gap).toEqual({ kind: 'out' });
     expect(out.progressCm).toBeCloseTo(2000 * 10, -1);
-    expect(gapLabel(out.gap)).toBe('Out');
+    expect(gapLabel(out.gap)).toBe('DNF');
   });
 });
 
