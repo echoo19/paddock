@@ -272,6 +272,8 @@ fn wider_cars_keep_further_from_the_edge() {
     let geometry = |half: f64| LineGeometry {
         half_track_m: half,
         axle_reach_m: 1.4,
+        wheelbase_m: 2.7,
+        max_steer_rad: 0.4,
     };
     let narrow = Line::build(&model, &geometry(0.75));
     let wide = Line::build(&model, &geometry(1.0));
@@ -828,5 +830,80 @@ fn a_shared_racing_line_gives_the_same_plan_and_driving() {
     assert_eq!(
         theoretical_lap_s(&wide, &model).unwrap(),
         super::theoretical_lap_with_line(&wide, &model, &line).unwrap()
+    );
+}
+
+/// An oval of `width` with semicircular ends of centerline radius `radius` joined by straights
+/// of `straight` m, started in the middle of a straight.
+fn oval(width: f64, radius: f64, straight: f64) -> Track {
+    let mut points: Vec<[f64; 2]> = Vec::new();
+    let half = straight / 2.0;
+    // Bottom straight left to right (y = radius), right end, top straight, left end.
+    for x in [0.0, half / 2.0, half - 6.0] {
+        points.push([x, radius]);
+    }
+    let arc = |cx: f64, from: f64, points: &mut Vec<[f64; 2]>| {
+        for k in 0..=12 {
+            let a = from - std::f64::consts::PI * f64::from(k) / 12.0;
+            points.push([
+                cx + radius * crate::math::cos(a),
+                radius * crate::math::sin(a),
+            ]);
+        }
+    };
+    arc(half, std::f64::consts::FRAC_PI_2, &mut points);
+    for x in [half - 6.0, 0.0, -half + 6.0] {
+        points.push([x, -radius]);
+    }
+    arc(-half, -std::f64::consts::FRAC_PI_2, &mut points);
+    for x in [-half + 6.0, -half / 2.0] {
+        points.push([x, radius]);
+    }
+    serde_json::from_value(json!({
+        "id": "tight-oval", "name": "Tight Oval", "kind": "mixed",
+        "width_m": width, "control_points": points
+    }))
+    .unwrap()
+}
+
+#[test]
+fn a_bend_tighter_than_full_lock_is_driven_on_a_wider_line() {
+    // Review finding 8: the 3.2 m wheelbase car's full-lock radius is about 7.6 m; the oval's
+    // ends are 7 m on the centerline. The line must use the width to make them drivable.
+    let track = oval(8.0, 7.0, 80.0);
+    std::fs::write(
+        concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../.tmp/oval-from-test.json"
+        ),
+        serde_json::to_string(&track).unwrap(),
+    )
+    .unwrap();
+    let model = TrackModel::new(&track).unwrap();
+    let long = variant(json!({ "chassis": { "wheelbase_m": 3.2 } }));
+    let spec = spec_of(&long);
+    let full_lock = crate::math::tan(spec.max_steer_rad) / spec.wheelbase_m;
+    assert!(
+        1.0 / model.min_radius_m() > full_lock,
+        "the case needs a bend past full lock"
+    );
+    // The line itself stays within the car's lock (85% of it, leaving room for slip).
+    let line = Line::build(&model, &LineGeometry::of(&spec));
+    let lock = crate::math::tan(0.85 * spec.max_steer_rad) / spec.wheelbase_m;
+    let peak = line.curvature.iter().fold(0.0_f64, |a, k| a.max(k.abs()));
+    assert!(
+        peak <= lock * 1.01,
+        "line curvature {peak} vs lock limit {lock}"
+    );
+    let t = run(&long, &track, 3);
+    assert_eq!(t.status, RunStatus::Finished);
+    assert_eq!(unclean(&t), 0, "{:?}", t.incidents);
+    // The review measured 18.096 s driven against 15.118 s planned (19.7%) with an off-track
+    // incident. The car now stays on the track and follows its plan within 12% on this
+    // extreme bend (hairpin entry at full lock is the remaining gap).
+    let (best, theory) = (t.best_lap_s.unwrap(), t.theoretical_lap_s.unwrap());
+    assert!(
+        (best - theory) / theory < 0.12,
+        "best {best} vs theoretical {theory}"
     );
 }

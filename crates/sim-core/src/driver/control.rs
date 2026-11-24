@@ -30,12 +30,22 @@ const CURVATURE_LEAD_S: f64 = 0.12;
 const LATERAL_HEADROOM: f64 = 1.04;
 /// Running wide, the speed target allows this much more lateral acceleration than the plan.
 const TURN_HEADROOM: f64 = 1.15;
+/// Below this speed the running-wide limit uses the curvature search, m/s.
+const TURN_TABLE_MIN_MS: f64 = 5.0;
 /// Countersteer starts when the rear slip angle passes this fraction of its peak, and adds
 /// this many radians of steer per radian beyond it.
 const SLIDE_ONSET: f64 = 0.8;
 const COUNTERSTEER_GAIN: f64 = 2.0;
 /// The brake backs off when the rear slip angle passes this multiple of its peak.
 const BRAKE_SLIDE: f64 = 1.25;
+/// The steering keeps the front slip angle within this many peak slip angles.
+const FRONT_SLIP_LIMIT: f64 = 1.1;
+/// When the slip limiter cuts more than this much steering (rad), the car is understeering
+/// and the speed target drops to this share of the current speed.
+const UNDERSTEER_CUT_RAD: f64 = 0.02;
+const UNDERSTEER_SLOW: f64 = 0.95;
+/// Below this forward speed the slip limiter is off, m/s (slip angles are not meaningful).
+const LOW_SPEED_MS: f64 = 3.0;
 /// Yaw-rate feedback gain (dimensionless, scaled by wheelbase over speed).
 const YAW_GAIN: f64 = 4.0;
 /// The speed loop looks this far ahead on the profile, s, and never less than this many m.
@@ -210,6 +220,20 @@ fn steer_for(model: &CarModel, caps: [f64; 4], v: f64, kappa: f64) -> f64 {
     let per_u = 1.0 / (model.curve_b * model.curve_c);
     let slip = (u_f.min(1.0) - u_r.min(1.0)) * per_u;
     model.wb * kappa + slip * kappa.signum()
+}
+
+/// Keeps the front tires at or near their peak slip angle: past it they slide, give less
+/// force, and the car washes wide however much more lock it is given. The front contact
+/// patch moves at angle `atan((v_y + a r) / v_x)` to the car's axis; the wheel angle stays
+/// within [`FRONT_SLIP_LIMIT`] peak slip angles of it.
+fn limit_front_slip(model: &CarModel, input: &DriverInput<'_>, delta: f64) -> f64 {
+    let (vx, vy) = input.car.body_velocity();
+    if vx < LOW_SPEED_MS {
+        return delta;
+    }
+    let patch = crate::math::atan((vy + model.a * input.car.yaw_rate) / vx);
+    let reach = FRONT_SLIP_LIMIT * model.alpha_peak;
+    delta.clamp(patch - reach, patch + reach)
 }
 
 /// Countersteer (rad) for a rear axle past [`SLIDE_ONSET`] of its peak slip angle.
@@ -476,6 +500,12 @@ fn race(
     // Catch a sliding rear: countersteer by the rear slip angle beyond most of its peak, so
     // the front stops adding rotation the rear cannot hold.
     delta += countersteer(model, input);
+    let wanted = delta;
+    let delta = limit_front_slip(model, input, delta);
+    // Understeering: the front tires are at their limit and the car cannot turn as much as
+    // the path needs. Lifting is the only cure, so the speed target drops below the current
+    // speed while the limiter is cutting the steering.
+    let understeer = (wanted - delta).abs() > UNDERSTEER_CUT_RAD && wanted.abs() > delta.abs();
     let steer = clamp(delta / model.max_steer, -1.0, 1.0);
 
     // Speed loop: reach the profile speed a short way ahead.
@@ -494,8 +524,17 @@ fn race(
     let reach = (v * SPEED_LEAD_S).max(SPEED_LEAD_MIN_M);
     // Running wide (the path loop wants more curvature than the line has): no faster than
     // the car can take that curvature.
-    let v_turn = (TURN_HEADROOM * plan.limits.a_lat(v) / kappa_want.abs().max(1e-6)).sqrt();
-    let v_target = (sample_at(&plan.speed, ds, s + reach) * scale).min(v_turn);
+    // Near a standstill lateral acceleration says nothing about steering, so the
+    // curvature-based search answers there.
+    let v_turn = if v > TURN_TABLE_MIN_MS {
+        (TURN_HEADROOM * plan.limits.a_lat(v) / kappa_want.abs().max(1e-6)).sqrt()
+    } else {
+        plan.limits.corner_speed(kappa_want / TURN_HEADROOM)
+    };
+    let mut v_target = (sample_at(&plan.speed, ds, s + reach) * scale).min(v_turn);
+    if understeer {
+        v_target = v_target.min(UNDERSTEER_SLOW * v);
+    }
     let accel = (v_target * v_target - v * v) / (2.0 * reach);
     // The brake keeps room only for the lateral acceleration the plan needs here: at the
     // planned speed, not at an excess speed it is trying to shed.

@@ -234,6 +234,13 @@ impl Driver {
         )
     }
 
+    /// The racing line's bound on `|offset|` at centerline sample `i` (wrapped), m. For
+    /// diagnostics and tests.
+    pub fn line_bound_at(&self, i: usize) -> f64 {
+        let b = &self.plan.line.bounds;
+        b.get(i % b.len().max(1)).copied().unwrap_or(0.0)
+    }
+
     /// Controller internals of the last step, for diagnostics: wanted acceleration (m/s^2),
     /// the lateral acceleration the pedals budgeted for (m/s^2), the largest brake input and
     /// the largest drive force (N) the grip allowed (0 when not in that mode), the curvature

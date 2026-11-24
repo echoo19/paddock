@@ -13,7 +13,7 @@
 //! sat; the exact optimum does not. The offsets are solved along the normals of the sampled
 //! polyline (see [`solve_on_polyline`]) for the same reason.
 
-use crate::math::{atan2, cos, hypot, sin};
+use crate::math::{atan2, cos, hypot, sin, tan};
 use crate::track::TrackModel;
 
 /// The racing line, sampled at the centerline samples.
@@ -44,6 +44,10 @@ pub struct LineGeometry {
     /// Distance from the CG to the farther axle, m: how far a wheel swings sideways when the
     /// car points across the track.
     pub axle_reach_m: f64,
+    /// Wheelbase, m, and front wheel angle at full lock, rad: the tightest bend the car can
+    /// drive is `tan(lock) / wheelbase`.
+    pub wheelbase_m: f64,
+    pub max_steer_rad: f64,
 }
 
 impl LineGeometry {
@@ -51,7 +55,15 @@ impl LineGeometry {
         LineGeometry {
             half_track_m: spec.track_width_m / 2.0,
             axle_reach_m: spec.cg_to_front_m.max(spec.cg_to_rear_m),
+            wheelbase_m: spec.wheelbase_m,
+            max_steer_rad: spec.max_steer_rad,
         }
+    }
+
+    /// The tightest curvature the line may ask of this car, 1/m: [`LOCK_USE`] of full lock,
+    /// leaving the rest for slip angles and corrections.
+    fn max_curvature(&self) -> f64 {
+        tan(LOCK_USE * self.max_steer_rad) / self.wheelbase_m.max(1e-6)
     }
 
     /// How far from the CG, across the track, the outermost wheel sits when the car points
@@ -69,6 +81,15 @@ const TRACKING_ALLOWANCE_M: f64 = 0.45;
 const BODY_SLIP_ALLOWANCE_RAD: f64 = 0.06;
 /// Passes between the line and the edge bounds its own angles imply.
 const CLEARANCE_PASSES: usize = 3;
+/// Share of full lock a planned line may need geometrically.
+const LOCK_USE: f64 = 0.8;
+/// Passes of widening for full lock. Each pushes the line outward (a linear term in the
+/// objective, starting at [`LOCK_PUSH_START_M`] and growing by [`LOCK_PUSH_STEP`]) within
+/// [`LOCK_PUSH_SPREAD`] samples of every sample that needs too much lock.
+const LOCK_PASSES: usize = 12;
+const LOCK_PUSH_START_M: f64 = 0.002;
+const LOCK_PUSH_STEP: f64 = 2.0;
+const LOCK_PUSH_SPREAD: isize = 6;
 
 fn get(v: &[f64], i: usize) -> f64 {
     v.get(i).copied().unwrap_or(0.0)
@@ -90,27 +111,55 @@ impl Line {
             (half - geometry.wheel_reach(angle + BODY_SLIP_ALLOWANCE_RAD) - TRACKING_ALLOWANCE_M)
                 .max(0.0)
         };
-        let mut bounds = vec![bound_at(0.0); n];
-        let mut line = Line::from_offsets(
-            track,
-            &frame,
-            solve_on_polyline(&frame, &bounds),
-            bounds.clone(),
-        );
-        for _ in 0..CLEARANCE_PASSES {
-            bounds = (0..n)
+        let solve_line = |bounds: &[f64], push: &[f64]| {
+            Line::from_offsets(
+                track,
+                &frame,
+                solve_on_polyline(&frame, bounds, push),
+                bounds.to_vec(),
+            )
+        };
+        let mut line = solve_line(&vec![bound_at(0.0); n], &[]);
+        let k_lock = geometry.max_curvature();
+        // An outward push on the line where it needs more lock than the car has; none until
+        // then.
+        let mut push: Vec<f64> = Vec::new();
+        let mut strength = LOCK_PUSH_START_M;
+        for pass in 0..CLEARANCE_PASSES + LOCK_PASSES {
+            // A bend tighter than the car can steer cannot be cured by speed. The plain
+            // minimum-curvature objective favours the inside of a very tight bend (offset
+            // points bunch up there and look straighter than they are), so push that stretch
+            // of line outward, harder each pass.
+            if pass >= CLEARANCE_PASSES {
+                let tight: Vec<usize> = (0..n)
+                    .filter(|&i| get(&line.curvature, i).abs() > k_lock)
+                    .collect();
+                if tight.is_empty() {
+                    break;
+                }
+                if push.is_empty() {
+                    push = vec![0.0; n];
+                }
+                for &i in &tight {
+                    // Outward is away from the turn: a negative offset in a right-hand bend.
+                    let outward = -get(&line.curvature, i).signum();
+                    for k in -LOCK_PUSH_SPREAD..=LOCK_PUSH_SPREAD {
+                        let j = (i as isize + k).rem_euclid(n as isize) as usize;
+                        if let Some(p) = push.get_mut(j) {
+                            *p = outward * strength.max(p.abs());
+                        }
+                    }
+                }
+                strength *= LOCK_PUSH_STEP;
+            }
+            let bounds: Vec<f64> = (0..n)
                 .map(|i| {
                     let across =
                         crate::math::wrap_angle(get(&line.heading, i) - track.sample(i).heading);
                     bound_at(across)
                 })
                 .collect();
-            line = Line::from_offsets(
-                track,
-                &frame,
-                solve_on_polyline(&frame, &bounds),
-                bounds.clone(),
-            );
+            line = solve_line(&bounds, &push);
         }
         line
     }
@@ -233,13 +282,12 @@ struct Quadratic {
     g: Vec<f64>,
 }
 
-/// Weight of the path-length term against the curvature term, per squared sample spacing.
-const LENGTH_WEIGHT: f64 = 0.0;
 /// A tiny ridge on the diagonal so `H` stays safely positive definite on long straights.
 const RIDGE: f64 = 1e-9;
 
 impl Quadratic {
-    fn of(frame: &Frame) -> Quadratic {
+    /// The quadratic, plus a linear term `-push . e` (a push toward positive `push`).
+    fn of(frame: &Frame, push: &[f64]) -> Quadratic {
         let n = frame.len();
         let c = |i: isize| {
             let i = frame.wrap(i);
@@ -249,29 +297,20 @@ impl Quadratic {
             let (a, b, q) = (c(k - 1), c(k), c(k + 1));
             (a.0 - 2.0 * b.0 + q.0, a.1 - 2.0 * b.1 + q.1)
         };
-        // The path-length term, scaled by the sample spacing so its weight does not depend
-        // on the resolution.
-        let ds2 = {
-            let (a, b) = (c(0), c(1));
-            (a.0 - b.0) * (a.0 - b.0) + (a.1 - b.1) * (a.1 - b.1)
-        };
-        let lam = LENGTH_WEIGHT * ds2;
         let mut out = Quadratic {
-            d: vec![6.0 + 2.0 * lam + RIDGE; n],
+            d: vec![6.0 + RIDGE; n],
             o1: Vec::with_capacity(n),
             o2: Vec::with_capacity(n),
             g: Vec::with_capacity(n),
         };
         for i in 0..n as isize {
-            out.o1.push((-4.0 - lam) * frame.dot(i, i + 1));
+            out.o1.push(-4.0 * frame.dot(i, i + 1));
             out.o2.push(frame.dot(i, i + 2));
             let (a, b, q) = (d0(i - 1), d0(i), d0(i + 1));
             let w = frame.wrap(i);
             let (ux, uy) = (get(&frame.nx, w), get(&frame.ny, w));
-            out.g.push(
-                (a.0 - 2.0 * b.0 + q.0) * ux + (a.1 - 2.0 * b.1 + q.1) * uy
-                    - lam * (b.0 * ux + b.1 * uy),
-            );
+            out.g
+                .push((a.0 - 2.0 * b.0 + q.0) * ux + (a.1 - 2.0 * b.1 + q.1) * uy - get(push, w));
         }
         out
     }
@@ -311,12 +350,12 @@ impl Quadratic {
 
 /// Minimum-curvature offsets within `|e_i| <= bounds_i`: the exact optimum of the quadratic,
 /// by a primal-dual active-set loop over direct solves.
-fn solve(frame: &Frame, bounds: &[f64]) -> Vec<f64> {
+fn solve(frame: &Frame, bounds: &[f64], push: &[f64]) -> Vec<f64> {
     let n = frame.len();
     if n < 6 {
         return vec![0.0; n];
     }
-    let q = Quadratic::of(frame);
+    let q = Quadratic::of(frame, push);
     // fixed[i]: 0 free, +1 at its upper bound, -1 at its lower bound.
     let mut fixed = vec![0i8; n];
     let mut e = solve_fixed(&q, bounds, &fixed);
@@ -356,10 +395,10 @@ fn solve(frame: &Frame, bounds: &[f64]) -> Vec<f64> {
 /// where the spline's curvature jumps (where its cubic pieces meet), and how the samples fall
 /// on those jumps depends on where sample 0, the start line, sits; offsetting along the
 /// analytic normals carried that phase-dependent noise into the line.
-fn solve_on_polyline(frame: &Frame, bounds: &[f64]) -> Vec<f64> {
+fn solve_on_polyline(frame: &Frame, bounds: &[f64], push: &[f64]) -> Vec<f64> {
     let n = frame.len();
     let poly = frame.polyline_normals();
-    let e = solve(&poly, bounds);
+    let e = solve(&poly, bounds, push);
     (0..n)
         .map(|i| {
             let px = get(&poly.cx, i) + get(&e, i) * get(&poly.nx, i);

@@ -21,6 +21,9 @@
 use crate::CarSpec;
 use crate::math::{asin, tan};
 
+/// Share of full lock a planned corner may need, slip included: the rest is for the
+/// controller's corrections.
+const STEER_RESERVE: f64 = 0.85;
 /// Fixed-point passes on the steer angle in [`CarModel::can_hold`].
 const STEER_ITERATIONS: usize = 3;
 /// Share of the rear axle's grip the plan may use (the rest is the yaw stability reserve).
@@ -231,9 +234,16 @@ impl CarModel {
     /// The front wheel angle for a path of lateral acceleration `a_lat` at speed `v` whose
     /// axles use `u_f`, `u_r` of their lateral room: kinematic plus front minus rear slip.
     fn steer_angle(&self, v: f64, a_lat: f64, u_f: f64, u_r: f64) -> f64 {
+        self.steer_needed(v, a_lat, u_f, u_r)
+            .clamp(0.0, self.max_steer)
+    }
+
+    /// [`CarModel::steer_angle`] before clipping to full lock: the kinematic angle
+    /// `atan(L kappa)` plus front minus rear slip.
+    fn steer_needed(&self, v: f64, a_lat: f64, u_f: f64, u_r: f64) -> f64 {
         let v2 = (v * v).max(1.0);
-        let kin = self.wb * a_lat.abs() / v2;
-        (kin + self.slip_for(u_f) - self.slip_for(u_r)).clamp(0.0, self.max_steer)
+        let kin = crate::math::atan(self.wb * a_lat.abs() / v2);
+        kin + self.slip_for(u_f) - self.slip_for(u_r)
     }
 
     /// The longitudinal limit at speed `v` and lateral acceleration `a_lat` (sign ignored), with
@@ -347,6 +357,15 @@ impl CarModel {
         let room_r0 = axle_lateral_room(crl, crr, 0.0);
         if room_f0 <= 0.0 || room_r0 <= 0.0 {
             return a_lat == 0.0;
+        }
+        // The path must be drivable at all: the unclipped steer it needs within full lock. For
+        // this check the rear slip gets no credit (it varies with the car's balance and the
+        // inside and outside fronts differ at large lock), so a bend near full lock is taken
+        // slowly enough to keep some turning authority in hand.
+        let v2 = (v * v).max(1.0);
+        let worst = crate::math::atan(self.wb * a_lat / v2) + self.slip_for(fy_front / room_f0);
+        if worst > STEER_RESERVE * self.max_steer {
+            return false;
         }
         let mut delta = self.steer_angle(v, a_lat, fy_front / room_f0, fy_rear / room_r0);
         for _ in 0..STEER_ITERATIONS {
