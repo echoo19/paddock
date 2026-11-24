@@ -351,7 +351,8 @@ function PlayableStage({
           drawNow(true);
         }
         // A seek is a cut, not an overtake: the tower snaps on it.
-        if (reason === 'seek') setSeekTick((n) => n + 1);
+        // Play at the finish restarts from zero: also a cut.
+        if (reason === 'seek' || (reason === 'play' && s.time === 0)) setSeekTick((n) => n + 1);
       }),
     [clock, drawNow],
   );

@@ -72,6 +72,8 @@ export function TimingTower({
         el.classList.remove('gained');
         void el.offsetWidth;
         el.classList.add('gained');
+        // Clear the stacking with the fill, so an earlier gainer never shares it.
+        el.addEventListener('animationend', () => el.classList.remove('gained'), { once: true });
       }
       prevPos.current.set(r.car, r.position);
     }

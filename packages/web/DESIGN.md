@@ -203,8 +203,8 @@ Motion in Paddock reports a change; it never decorates one. Each token has one j
 - **Distance scales time.** A tower row that moves one place takes 240ms; each further place adds
   40ms, capped at four places (360ms). The gaining row passes over the car it overtakes on an
   opaque fill. A big jump reads as a big jump without dragging.
-- **Interruptible.** Overlays enter with a keyframe that does not hold its end state and leave
-  with a transition, so reopening mid-leave reverses from where it is. Tower rows retarget mid-
+- **Interruptible.** Overlays enter and leave by transition (the enter starts from
+  `@starting-style`), so closing mid-enter or reopening mid-leave reverses from where it is. Tower rows retarget mid-
   travel. Nothing queues.
 - **Nothing waits on motion.** A click is handled before any animation starts; screens fade in
   over 150ms when their data is ready and never fade out.
@@ -219,12 +219,14 @@ Motion in Paddock reports a change; it never decorates one. Each token has one j
 redraws any frame exactly:
 
 - Fastest-lap and penalty lower thirds fade in over 0.15s of replay time with the code and the
-  time together, hold, and are gone at 4.5s. A seek inside the window shows that exact frame.
+  time together, hold, and are gone at 4.5s. A seek inside the window shows that exact frame. At
+  2x and faster the fade can fall between overlay updates and the banner simply appears; that is
+  the intended degradation.
 - The start lights, trails, sparks and smoke are pure functions of replay time.
 - Car labels decide their slot on a 0.25s grid and snap between slots; a gliding label would lag
   the car it names.
-- The tower slides rows only while playing. A seek is a cut, even mid-playback: rows jump and no
-  place-gained fill shows.
+- The tower slides rows only while playing. A seek, or Play from the finish, is a cut: rows jump
+  and no place-gained fill shows.
 - The camera's mode change eases over 750ms of wall time while playing; pausing, seeking or
   reduced motion snaps it. It is the one wall-clock motion on the stage.
 

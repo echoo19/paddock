@@ -1980,7 +1980,6 @@ a.races__row:focus-visible {
   transition:
     opacity var(--dur-2) var(--ease),
     transform var(--dur-2) var(--ease);
-  animation: arrival-in var(--dur-2) var(--ease) backwards;
 }
 
 .arrival[data-leaving] {
@@ -1994,8 +1993,9 @@ a.races__row:focus-visible {
   color: var(--ink);
 }
 
-@keyframes arrival-in {
-  from {
+/* Enter as a transition from these values, so a close mid-enter reverses. */
+@starting-style {
+  .arrival {
     opacity: 0;
     transform: translate(-50%, calc(var(--shift) * -1));
   }
