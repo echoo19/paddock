@@ -5,24 +5,8 @@ import { expect, test, type Page } from '@playwright/test';
 const shots = join(import.meta.dirname, '..', '..', '..', '.tmp', 'web-screens', 'e2e');
 mkdirSync(shots, { recursive: true });
 
-declare global {
-  interface Window {
-    __paddock?: {
-      ready: boolean;
-      seek(t: number): void;
-      play(): void;
-      pause(): void;
-      setSpeed(n: number): void;
-      time(): number;
-      frameTimes(): number[];
-      state(): {
-        order: { car_id: string; gap: string; position: number }[];
-        lap: number;
-        speed: number;
-      } | null;
-    };
-  }
-}
+// window.__paddock is typed by src/race/test-api.ts.
+import type {} from '../src/race/test-api';
 
 async function waitReady(page: Page) {
   await page.waitForFunction(() => window.__paddock?.ready === true, null, { timeout: 30_000 });

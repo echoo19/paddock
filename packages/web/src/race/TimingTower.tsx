@@ -12,6 +12,8 @@ interface Props {
   focusCar: number | null;
   onSelectCar: (car: number) => void;
   title?: string;
+  /** Show only the top N rows (home preview). */
+  maxRows?: number;
 }
 
 const ROW_H = 34;
@@ -21,7 +23,16 @@ const ROW_H_COMPACT = 28;
  * Rows are absolutely positioned by running order and slide when positions
  * change, so an overtake reads as movement in the tower too.
  */
-export function TimingTower({ index, rows, lap, compact, focusCar, onSelectCar, title }: Props) {
+export function TimingTower({
+  index,
+  rows,
+  lap,
+  compact,
+  focusCar,
+  onSelectCar,
+  title,
+  maxRows,
+}: Props) {
   const rowH = compact ? ROW_H_COMPACT : ROW_H;
   const byCar = new Map(rows.map((r) => [r.car, r]));
   const listRef = useRef<HTMLOListElement>(null);
@@ -68,10 +79,14 @@ export function TimingTower({ index, rows, lap, compact, focusCar, onSelectCar, 
           </span>
         )}
       </header>
-      <ol className="tower__rows" ref={listRef} style={{ height: rows.length * rowH }}>
+      <ol
+        className="tower__rows"
+        ref={listRef}
+        style={{ height: Math.min(rows.length, maxRows ?? rows.length) * rowH }}
+      >
         {index.cars.map((car) => {
           const r = byCar.get(car.index);
-          if (!r) return null;
+          if (!r || (maxRows !== undefined && r.position > maxRows)) return null;
           const gap = towerGapText(r, single);
           return (
             <li

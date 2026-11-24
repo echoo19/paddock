@@ -412,6 +412,7 @@ export function RaceStage({
             )
           }
           {...(title !== undefined ? { title } : {})}
+          {...(variant === 'preview' ? { maxRows: 4 } : {})}
         />
       ) : null}
 
