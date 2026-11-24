@@ -66,15 +66,23 @@ export function formatTimeOfDay(iso: string): string {
   });
 }
 
-/** Three-letter broadcast code from a car name: "Volt Arrow" -> "VOL". */
+/**
+ * Three-letter broadcast code from a car name: "Volt Arrow" -> "VOL". A short
+ * first word borrows initials from the next ones ("An Extra Long" -> "ANE").
+ */
 export function shortCode(name: string): string {
-  const letters = name.replace(/[^A-Za-z0-9 ]/g, '').trim();
-  const words = letters.split(/\s+/).filter(Boolean);
-  const first = words[0] ?? 'CAR';
-  return first
-    .slice(0, 3)
-    .toUpperCase()
-    .padEnd(3, first.slice(-1).toUpperCase() || 'X');
+  const words = name
+    .replace(/[^A-Za-z0-9 ]/g, '')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  let code = (words[0] ?? '').slice(0, 3);
+  for (const w of words.slice(1)) {
+    if (code.length >= 3) break;
+    code += w[0] ?? '';
+  }
+  if (code.length === 0) return 'CAR';
+  return code.toUpperCase().padEnd(3, code.slice(-1).toUpperCase());
 }
 
 export function titleCase(s: string): string {
