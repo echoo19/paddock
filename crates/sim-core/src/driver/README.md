@@ -57,14 +57,38 @@ pub fn generate_track(seed: u32) -> Result<Track, SimError>;
   0.6 us per car-step on WASM today, so `control` has roughly 1.5 to 2 us. Do the heavy work
   in `new`; in `control`, look things up by `position.s_m`.
 
-## The placeholder
+## How the standard driver works
 
-The bodies in `mod.rs` marked `PLACEHOLDER` exist only so the runner could be tested end to
-end: pure pursuit of the centerline 8 m ahead at a steady 10 m/s, `theoretical_lap_s`
-returning `not_implemented`, and `generate_track` returning `not_implemented`. Replace all of
-them. When the driver changes, the pinned time-trial hash in `crates/sim-wasm/smoke.mjs` and
-`crates/sim-wasm/tests/envelope.rs` changes too; update both together (the sim engineer owns
-those files, so ask the orchestrator).
+- **Car model** (`model.rs`): what this car can do at the limit, from its `CarSpec` alone:
+  per-wheel loads with longitudinal and lateral transfer (the simulator's clamps), load
+  sensitivity, a friction circle per wheel with drive and brake split equally across an axle,
+  the steer angle (front force tilt, scrub, braking and driving on steered wheels), and the
+  drive force that holds speed against drag (PHYSICS.md 8.3). The rear axle keeps 5% of its
+  grip in reserve: a car at its rear limit is unstable in yaw and cannot be held there.
+- **Racing line** (`line.rs`): a minimum-curvature line, an offset from the centerline at
+  every centerline sample, kept `track_width/2 + 0.6 m` from each edge, solved by projected
+  Gauss-Seidel over a coarse-to-fine hierarchy.
+- **Speed profile** (`profile.rs`): cornering limit per speed (tabulated), then a backward
+  braking pass and a forward pass that runs the shift policy (no drive while shifting), with
+  braking and traction tabulated over speed and lateral load. `theoretical_lap_s` is this
+  profile at full grip; the controller plans at 98%.
+- **Controller** (`control.rs`): second-order path tracking onto the line with curvature
+  feedforward, steering from the kinematic angle plus a linear slip estimate, yaw-rate
+  damping, countersteer when the rear passes 80% of its peak slip angle, and a commanded
+  curvature capped at what the car can hold. Speed follows the profile a short way ahead
+  (and slows when the path loop wants more curvature than the car has). Throttle and brake
+  stay inside each wheel's remaining grip at the loads the last step reported (threshold
+  braking and traction control), with trims that back off on lockup, wheelspin, or a sliding
+  rear.
+- **Recovery**: when spun, far off track, stopped, or past its next timing gate, the car
+  brakes first, turns at a speed its grip allows on its tightest circle, regains the track
+  surface, goes back behind a gate it went round, and aims through the middle of the next
+  gate before rejoining the line.
+- **Generator** (`generator.rs`): see its module docs. Version 1, ids `gen-1-<seed>`.
+
+Any change to the driver changes time-trial replay hashes, including the pinned one in
+`crates/sim-wasm/smoke.mjs` and `crates/sim-wasm/tests/envelope.rs` (the sim engineer owns
+those files, so ask the orchestrator to re-pin them).
 
 ## Iterating natively
 

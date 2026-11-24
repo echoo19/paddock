@@ -182,7 +182,11 @@ impl Driver {
         )
     }
 
-    /// Controller internals of the last step. For diagnostics.
+    /// Controller internals of the last step, for diagnostics: wanted acceleration (m/s^2),
+    /// the lateral acceleration the pedals budgeted for (m/s^2), the largest brake input and
+    /// the largest drive force (N) the grip allowed (0 when not in that mode), the curvature
+    /// the path loop wanted and the one commanded (1/m), and the feedforward and yaw-feedback
+    /// steer (rad).
     pub fn debug(&self) -> [f64; 8] {
         let [a, b, c, d] = self.state.debug;
         let [e, f, g, h] = self.state.debug_steer;
@@ -197,7 +201,9 @@ impl Driver {
 
 /// Lap time of the driver's own grip-limited speed profile for `spec` on `track`, flying lap,
 /// fresh tires, s: the racing line this car's driver uses, the full cornering, braking, and
-/// traction limits of the car model, and the shift policy's time without drive.
+/// traction limits of the car model (which keeps the rear axle's yaw stability reserve, see
+/// `model.rs`), and the shift policy's time without drive. The controller plans the same way
+/// at 98% of grip.
 pub fn theoretical_lap_s(spec: &CarSpec, track: &TrackModel) -> Result<f64, SimError> {
     let model = model::CarModel::new(spec);
     let line = racing_line(spec, track);
