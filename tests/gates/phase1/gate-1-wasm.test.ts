@@ -18,7 +18,7 @@ import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
-import type { ScriptedResponse, SimEngine } from '@paddock/shared';
+import { SimError, type ScriptedResponse, type SimEngine } from '@paddock/shared';
 import { loadWasmSim } from '@paddock/shared/wasm-sim';
 import {
   REFERENCE_DESIGN_PATH,
@@ -462,5 +462,67 @@ describe('gate 1 item 5 on WASM: random valid designs stay finite', () => {
       checked++;
     }
     console.log(`WASM random sweep: ${checked} valid designs run, ${rejected} invalid skipped`);
+  });
+});
+
+describe('gate 1 supporting: request limits from the review fixes (SIM_API.md)', () => {
+  function codeOf(run: () => unknown): string {
+    try {
+      run();
+    } catch (err) {
+      if (err instanceof SimError) return err.code;
+      throw err;
+    }
+    return 'ok';
+  }
+  const straight = (extra: Record<string, unknown>) =>
+    scriptedRequest({
+      design: referenceDesign,
+      track: straightTrack,
+      seed: 1,
+      duration_s: 1,
+      inputs: [{ t_s: 0, throttle: 0, brake: 0, steer: 0 }],
+      record_replay: false,
+      ...extra,
+    });
+
+  it('accepts an initial speed of 150 m/s and rejects anything above it', () => {
+    expect(codeOf(() => sim.runScripted(straight({ initial_speed_ms: 150 })))).toBe('ok');
+    expect(codeOf(() => sim.runScripted(straight({ initial_speed_ms: 150.001 })))).toBe(
+      'invalid_request',
+    );
+    expect(codeOf(() => sim.runScripted(straight({ initial_speed_ms: 1e6 })))).toBe(
+      'invalid_request',
+    );
+  });
+
+  it('rejects tracks over the size limits with invalid_track', () => {
+    const points = straightTrack.control_points as [number, number][];
+    // The 19.5 km gate track scaled up by 5%: a lap over 20 km.
+    const long = { ...straightTrack, control_points: points.map(([x, y]) => [x * 1.05, y * 1.05]) };
+    expect(codeOf(() => sim.trackGeometry(long as never))).toBe('invalid_track');
+    // A coordinate beyond 20,000 m.
+    const far = {
+      ...straightTrack,
+      control_points: [
+        [0, 0],
+        [100, 0],
+        [20_001, 50],
+        [100, 100],
+      ],
+    };
+    expect(codeOf(() => sim.trackGeometry(far as never))).toBe('invalid_track');
+    // More than 500 control points (a circle of radius 1000 m).
+    const many = {
+      ...straightTrack,
+      control_points: Array.from({ length: 501 }, (_, i) => {
+        const a = (2 * Math.PI * i) / 501;
+        return [1000 * Math.cos(a), 1000 * Math.sin(a)];
+      }),
+    };
+    expect(codeOf(() => sim.trackGeometry(many as never))).toBe('invalid_track');
+    // The same circle with 500 points is fine.
+    const ok = { ...many, control_points: many.control_points.slice(0, 500) };
+    expect(codeOf(() => sim.trackGeometry(ok as never))).toBe('ok');
   });
 });
