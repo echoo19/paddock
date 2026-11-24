@@ -1,6 +1,6 @@
 {
   "description": "Gate 1 golden scripted runs. Hashes recorded from the WASM simulator; see golden-replays.test.ts.",
-  "sim_version": "0.2.0",
+  "sim_version": "0.3.0",
   "ruleset": "rules/formula-a-v1.json",
   "cases": [
     {
@@ -54,8 +54,8 @@
           "steer": 0.05
         }
       ],
-      "replay_hash": "7af6b94e1505c34389b786aa80880ff5bb39b762c29c068fd30cede1e366631f",
-      "final_speed_ms": 34.16385145968983
+      "replay_hash": "66ef7cc1dd9f61bd576fd40eead9375fa9d0f45e43132f504cf958a255c16c77",
+      "final_speed_ms": 8.942984870593436
     },
     {
       "name": "minimal FWD one-gear car, rolling start, lockup under steer",
@@ -90,11 +90,11 @@
           "steer": 0
         }
       ],
-      "replay_hash": "565fbb5588148ab8481a0bde2e57f8d5d752901246b8497356a9386c42e3758d",
-      "final_speed_ms": 22.425794126267675
+      "replay_hash": "cace59603ba7e369138167d99f858d07b1b9c27b1b58d3e814f4150f7e55eaf1",
+      "final_speed_ms": 6.717582764376816
     },
     {
-      "name": "reference full-throttle straight to top speed",
+      "name": "reference full throttle from the example ring start, runs off the track",
       "design": "schemas/examples/design.reference.json",
       "track": "schemas/examples/track.example.json",
       "seed": 0,
@@ -108,11 +108,11 @@
           "steer": 0
         }
       ],
-      "replay_hash": "5271e75b5cdd1ea606b93ef2624ec3f138a3b5ffd6c94fd30062a7fba5314447",
-      "final_speed_ms": 63.20081648721123
+      "replay_hash": "96d6a273f0baf46b553f39ebb0cef2e00c05d87ec79dc4bf3e98629e38ee74b9",
+      "final_speed_ms": 6.755461503812164
     },
     {
-      "name": "reference lap of the example ring by open-loop steering",
+      "name": "reference open-loop steering on the example ring, leaves the track",
       "design": "schemas/examples/design.reference.json",
       "track": "schemas/examples/track.example.json",
       "seed": 12345,
@@ -144,8 +144,44 @@
           "steer": 0.15
         }
       ],
-      "replay_hash": "0dd641a629d429bd5d7882527f6874f99d22b21b78b0bd3e8aaadcebce573b15",
-      "final_speed_ms": 32.986278663342205
+      "replay_hash": "03d7cd310bb3ce85c7d62926730fac73cb706c379ab759fec9bfba7f2e72cdb6",
+      "final_speed_ms": 0.5380344053176832
+    },
+    {
+      "name": "reference full-throttle straight to top speed on the long straight",
+      "design": "schemas/examples/design.reference.json",
+      "track": "tests/gates/phase1/track-long-straight.json",
+      "seed": 0,
+      "duration_s": 120,
+      "initial_speed_ms": 0,
+      "inputs": [
+        {
+          "t_s": 0,
+          "throttle": 1,
+          "brake": 0,
+          "steer": 0
+        }
+      ],
+      "replay_hash": "bcd1691447d44643fadd8e3a0dae2aa3365215461c73bdbf7e2c90dec9af9d56",
+      "final_speed_ms": 63.200816489179886
+    },
+    {
+      "name": "reference stop from 200 km/h on the long straight, partial brake",
+      "design": "schemas/examples/design.reference.json",
+      "track": "tests/gates/phase1/track-long-straight.json",
+      "seed": 7,
+      "duration_s": 12,
+      "initial_speed_ms": 55.55555555555556,
+      "inputs": [
+        {
+          "t_s": 0,
+          "throttle": 0,
+          "brake": 0.8,
+          "steer": 0
+        }
+      ],
+      "replay_hash": "9d997dc7c5cf642524ae9bfb284e8bb23e11bea17f620fc3fe5ce7bc790e3cf9",
+      "final_speed_ms": 1.2440920796006885e-115
     }
   ]
 }

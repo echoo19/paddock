@@ -1,0 +1,147 @@
+import { escapeUnsafe } from '@paddock/shared';
+import { Flag, Timer } from '@phosphor-icons/react';
+import { useLayoutEffect, useRef } from 'react';
+import { shortCode } from '../lib/format';
+import type { ReplayIndex } from './replay-index';
+import { towerGapText, type LapCounter, type TowerRow } from './tower';
+
+interface Props {
+  index: ReplayIndex;
+  rows: TowerRow[];
+  lap: LapCounter;
+  compact: boolean;
+  focusCar: number | null;
+  onSelectCar: (car: number) => void;
+  title?: string;
+  /** Show only the top N rows (home preview). */
+  maxRows?: number;
+  /** Slide rows and flash gains only during playback; seeks and scrubs jump. */
+  animate?: boolean;
+}
+
+const ROW_H = 34;
+const ROW_H_COMPACT = 28;
+
+/**
+ * Rows are absolutely positioned by running order and slide when positions
+ * change, so an overtake reads as movement in the tower too.
+ */
+export function TimingTower({
+  index,
+  rows,
+  lap,
+  compact,
+  focusCar,
+  onSelectCar,
+  title,
+  maxRows,
+  animate = true,
+}: Props) {
+  const rowH = compact ? ROW_H_COMPACT : ROW_H;
+  const byCar = new Map(rows.map((r) => [r.car, r]));
+  const listRef = useRef<HTMLOListElement>(null);
+  const prevPos = useRef(new Map<number, number>());
+
+  // Mark rows that just gained a place for a brief highlight.
+  useLayoutEffect(() => {
+    const list = listRef.current;
+    if (!list) return;
+    for (const r of rows) {
+      const before = prevPos.current.get(r.car);
+      const el = list.querySelector<HTMLElement>(`[data-car="${r.car}"]`);
+      if (animate && el && before !== undefined && r.position < before) {
+        el.classList.remove('gained');
+        void el.offsetWidth;
+        el.classList.add('gained');
+      }
+      prevPos.current.set(r.car, r.position);
+    }
+  }, [rows, animate]);
+
+  const single = index.cars.length === 1;
+  return (
+    <section
+      className={`tower${compact ? ' tower--compact' : ''}${animate ? '' : ' tower--instant'}`}
+      data-testid="timing-tower"
+      aria-label="Timing tower"
+    >
+      <header className="tower__head" data-testid="lap-counter" aria-live="off">
+        {title ? <span className="tower__title">{title}</span> : null}
+        {lap.finished && !single ? (
+          <span className="tower__lap tower__lap--finish">
+            <Flag weight="fill" aria-hidden="true" /> Finish
+          </span>
+        ) : (
+          <span className="tower__lap">
+            <span className="tower__lap-label">
+              {lap.finalLap && !single ? 'Final lap' : 'Lap'}
+            </span>
+            <span className="tower__lap-num">
+              {lap.lap}
+              <span className="tower__lap-of">/{lap.laps}</span>
+            </span>
+          </span>
+        )}
+      </header>
+      <ol
+        className="tower__rows"
+        ref={listRef}
+        style={{ height: Math.min(rows.length, maxRows ?? rows.length) * rowH }}
+      >
+        {index.cars.map((car) => {
+          const r = byCar.get(car.index);
+          if (!r || (maxRows !== undefined && r.position > maxRows)) return null;
+          const gap = towerGapText(r, single, index.winnerLaps);
+          return (
+            <li
+              key={car.index}
+              data-car={car.index}
+              data-testid="tower-row"
+              data-position={r.position}
+              data-car-id={car.carId}
+              data-status={r.status}
+              className={`tower-row${focusCar === car.index ? ' is-focus' : ''}${r.hasFastestLap ? ' has-fastest' : ''} is-${r.status}`}
+              style={{ transform: `translateY(${(r.position - 1) * rowH}px)`, height: rowH }}
+            >
+              <button
+                type="button"
+                className="tower-row__btn"
+                onClick={() => onSelectCar(car.index)}
+                aria-pressed={focusCar === car.index}
+                aria-label={`P${r.position} ${car.name}${gap ? `, ${gap}` : ''}. Follow with the camera`}
+              >
+                <span className="tower-row__pos">{r.position}</span>
+                <span
+                  className="tower-row__swatch"
+                  style={{ background: car.primary }}
+                  aria-hidden="true"
+                />
+                <span className="tower-row__who">
+                  <span className="tower-row__code">{shortCode(car.name)}</span>
+                  {!compact ? (
+                    <span className="tower-row__name">{escapeUnsafe(car.name)}</span>
+                  ) : null}
+                </span>
+                {!compact && (car.model || car.harness) ? (
+                  <span className="tower-row__badge" title="Self-declared, unverified">
+                    <span>{escapeUnsafe(car.model ?? '?')}</span>
+                    <span className="tower-row__harness">{escapeUnsafe(car.harness ?? '?')}</span>
+                  </span>
+                ) : null}
+                <span className="tower-row__gap">
+                  {r.hasFastestLap ? (
+                    <Timer weight="fill" className="tower-row__fl" aria-label="Fastest lap" />
+                  ) : null}
+                  {r.status === 'finished' && r.position === 1 ? (
+                    <Flag weight="fill" className="tower-row__flag" aria-label="Finished" />
+                  ) : null}
+                  {gap}
+                </span>
+              </button>
+            </li>
+          );
+        })}
+      </ol>
+    </section>
+  );
+}

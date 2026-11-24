@@ -423,6 +423,50 @@ export interface VerifyResult {
   sim_version: string;
   /** The simulator that ran it originally. */
   stored_sim_version: string;
+  /**
+   * What differs between the stored race and its re-simulation: the stored
+   * hash, the recomputed hash, the stored result (classification, fastest lap,
+   * incidents, replay hash) and the recomputed one. Empty when match is true.
+   */
+  differences: string[];
+}
+
+export interface TimeTrialVerifyResult {
+  /** Storage id of the time trial (a page cursor, not meaningful otherwise). */
+  id: string;
+  entry_id: string;
+  track_id: string;
+  laps: number;
+  seed: number;
+  match: boolean;
+  /** Empty when match is true. */
+  differences: string[];
+}
+
+export interface TimeTrialVerifyPage {
+  results: TimeTrialVerifyResult[];
+  /** Pass as `after` for the next page; null when every stored time trial has been checked. */
+  next: string | null;
+}
+
+export interface IntegrityProblem {
+  kind: 'entry';
+  /** The entry id. */
+  id: string;
+  message: string;
+  detected_at: string;
+}
+
+/** Problems found in the stored data when this server opened its data directory. */
+export interface IntegrityReport {
+  ok: boolean;
+  problems: IntegrityProblem[];
+}
+
+export interface SignInLink {
+  /** Open this in a browser on this machine to sign in to the web UI. One use only. */
+  url: string;
+  expires_at: string;
 }
 
 export interface TrackTime {
@@ -556,10 +600,18 @@ export interface HealthResponse {
   sim_backend: string;
   ruleset: string;
   protocol: string;
-  data_dir: string;
+  /** Only with the operator token (cookie or bearer); absent for anonymous callers. */
+  data_dir?: string;
   /** In benchmark lock, begin_session needs an operator run token. */
   benchmark_locked: boolean;
+  /** True when the request carried the operator token. The UI shows its sign-in screen when false. */
+  operator: boolean;
+  /** Stored-data integrity problems found at startup (details at /api/integrity). */
+  integrity_problems: number;
 }
+
+/** Query parameter of the one-time sign-in link (`/?k=<code>`). */
+export const SIGN_IN_PARAM = 'k';
 
 /** Cookie the server sets when it serves the web UI document. Operator REST and /ws accept it. */
 export const OPERATOR_COOKIE = 'paddock_operator';

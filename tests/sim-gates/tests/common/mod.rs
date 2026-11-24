@@ -68,6 +68,35 @@ pub fn car_spec(design: &Value) -> CarSpec {
         .unwrap_or_else(|err| panic!("CarSpec::new rejected the design: {err:?}\n{design}"))
 }
 
+/// Id of the test-only zero-lift variant of the ruleset.
+pub const ZERO_LIFT: &str = "formula-a-v1-zero-lift";
+
+/// A test-only variant of formula-a-v1 with no body lift (`aero.body_cl_a = 0`) under its own
+/// id (SIM_API.md: a changed ruleset ships under a new id). With both wings at 0 a car on it
+/// has no downforce at all, which is the "without downforce" cornering case.
+pub fn rules_json_zero_lift() -> Value {
+    let mut rules = rules_json();
+    rules["id"] = json!(ZERO_LIFT);
+    rules["name"] = json!("Formula A v1, zero lift (test variant)");
+    rules["components"]["aero"]["body_cl_a"] = json!(0.0);
+    rules
+}
+
+/// `CarSpec` for a design under an arbitrary ruleset document.
+pub fn car_spec_with(design: &Value, rules: &Value) -> CarSpec {
+    let typed: Ruleset = serde_json::from_value(rules.clone()).expect("ruleset parses");
+    CarSpec::new(&typed_design(design), &typed)
+        .unwrap_or_else(|err| panic!("CarSpec::new rejected the design: {err:?}\n{design}"))
+}
+
+/// Runs the simulator's own validator under an arbitrary ruleset document.
+pub fn validate_with(design: &Value, rules: &Value) -> Value {
+    let typed: Ruleset = serde_json::from_value(rules.clone()).expect("ruleset parses");
+    let result = sim_core::api::validate_design(design, &typed)
+        .unwrap_or_else(|err| panic!("validate_design failed: {err:?}"));
+    serde_json::to_value(result).expect("serialize ValidationResult")
+}
+
 /// Runs the simulator's own validator and returns its result as JSON.
 pub fn validate(design: &Value) -> Value {
     let result = sim_core::api::validate_design(design, &rules_typed())
@@ -114,6 +143,11 @@ pub struct Model {
     pub brake_max: f64,
     pub bias: f64,
     pub max_steer: f64,
+    /// Onset band over which a wheel past its grip goes from peak force to sliding friction
+    /// (`tire_model.slide_onset_band`, sim 0.3.0).
+    pub slide_band: f64,
+    /// Load-transfer lag (`chassis.load_transfer_time_s`, sim 0.3.0).
+    pub transfer_time: f64,
 }
 
 fn idx(design: &Value, pointer: &str) -> usize {
@@ -215,6 +249,8 @@ impl Model {
             brake_max: c(&format!("/brakes/{brake_tier}/max_force_n")),
             bias: d("/brakes/bias_front_pct") / 100.0,
             max_steer: c("/chassis/max_steer_rad"),
+            slide_band: c("/tire_model/slide_onset_band"),
+            transfer_time: c("/chassis/load_transfer_time_s"),
         }
     }
 
@@ -341,40 +377,60 @@ impl Model {
 
     // ---- braking -----------------------------------------------------------------------
 
-    /// Per-wheel braking force given its brake demand and load: the demand while it grips,
-    /// the sliding friction once it locks.
-    fn brake_wheel_force(&self, demand: f64, fz: f64) -> f64 {
+    /// Static axle loads plus downforce at speed `v`: (front axle, rear axle).
+    pub fn axle_loads_static(&self, v: f64) -> (f64, f64) {
+        let (df, dr) = self.downforce(v);
+        (
+            self.m * self.g * self.wd + df,
+            self.m * self.g * (1.0 - self.wd) + dr,
+        )
+    }
+
+    /// Axle loads (front, rear) when the tires push the car with a total longitudinal force
+    /// `fx_tire` (forward positive, body frame), in a steady state.
+    ///
+    /// First principles: the tire forces act at the ground, a height `h` below the CG; drag
+    /// acts at the CG (PHYSICS.md section 3), so it has no pitch moment. Moment balance about
+    /// the CG moves `fx_tire * h / L` from the front axle to the rear (rearward when driving,
+    /// forward when braking). Clamped so neither axle goes negative, which conserves the total.
+    pub fn axle_loads(&self, v: f64, fx_tire: f64) -> (f64, f64) {
+        let (front0, rear0) = self.axle_loads_static(v);
+        let shift = (fx_tire * self.h / self.wheelbase).clamp(-rear0, front0);
+        (front0 - shift, rear0 + shift)
+    }
+
+    /// Per-wheel braking force for brake demand `demand` at load `fz`, sim 0.3.0
+    /// (PHYSICS.md sections 5 and 8.2): the demand while it grips (`U <= 1`); past grip the
+    /// force goes from the peak `C` to sliding friction `mu_s C` over the onset band
+    /// (`s = min(1, (U - 1) / w)`, wheels straight so `cos(alpha) = 1`).
+    pub fn brake_wheel_force(&self, demand: f64, fz: f64) -> f64 {
         let c = self.cap(fz);
-        if demand <= c {
+        if c <= 0.0 {
+            return 0.0;
+        }
+        let u = demand / c;
+        if u <= 1.0 {
             demand
         } else {
-            self.mu_slide_ratio * c
+            let s = ((u - 1.0) / self.slide_band).min(1.0);
+            c * ((1.0 - s) + s * self.mu_slide_ratio)
         }
     }
 
-    /// Wheel loads (front each, rear each) while decelerating at `decel` with no lateral load.
+    /// Wheel loads (front each, rear each) while braking at deceleration `decel` with no
+    /// lateral load, sim 0.3.0: the tire force is `-(m A - D)`, drag moves no load.
     pub fn straight_loads(&self, v: f64, decel: f64) -> (f64, f64) {
-        let (df, dr) = self.downforce(v);
-        let transfer = self.m * decel * self.h / (2.0 * self.wheelbase);
-        let front = self.m * self.g * self.wd / 2.0 + df / 2.0 + transfer;
-        let rear = self.m * self.g * (1.0 - self.wd) / 2.0 + dr / 2.0 - transfer;
-        (front.max(0.0), rear.max(0.0))
+        let tire = -(self.m * decel - self.drag(v));
+        let (front, rear) = self.axle_loads(v, tire);
+        (front / 2.0, rear / 2.0)
     }
 
-    /// Deceleration at speed `v` under full brake `beta`: the fixed point of brake force,
-    /// load transfer, per-wheel grip, and drag. Solved by bisection on `m A - F(A)`.
-    pub fn brake_decel(&self, v: f64, beta: f64) -> f64 {
-        let bf = beta * self.brake_max * self.bias / 2.0;
-        let br = beta * self.brake_max * (1.0 - self.bias) / 2.0;
-        let residual = |a: f64| {
-            let (fz_f, fz_r) = self.straight_loads(v, a);
-            let force = 2.0 * self.brake_wheel_force(bf, fz_f)
-                + 2.0 * self.brake_wheel_force(br, fz_r)
-                + self.drag(v);
-            force - self.m * a
-        };
+    fn solve_decel(&self, residual: impl Fn(f64) -> f64) -> f64 {
         let (mut lo, mut hi) = (0.0, 200.0);
-        assert!(residual(lo) > 0.0 && residual(hi) < 0.0);
+        assert!(
+            residual(lo) > 0.0 && residual(hi) < 0.0,
+            "braking residual has no sign change"
+        );
         for _ in 0..80 {
             let mid = 0.5 * (lo + hi);
             if residual(mid) > 0.0 {
@@ -384,6 +440,57 @@ impl Model {
             }
         }
         0.5 * (lo + hi)
+    }
+
+    /// Brake demand per wheel (front each, rear each) at brake input `beta`.
+    pub fn brake_demands(&self, beta: f64) -> (f64, f64) {
+        (
+            beta * self.brake_max * self.bias / 2.0,
+            beta * self.brake_max * (1.0 - self.bias) / 2.0,
+        )
+    }
+
+    /// Deceleration at speed `v` under brake `beta`, sim 0.3.0 (PHYSICS.md 8.2): the fixed
+    /// point of brake force, load transfer, per-wheel grip with the onset band, and drag.
+    pub fn brake_decel(&self, v: f64, beta: f64) -> f64 {
+        let (bf, br) = self.brake_demands(beta);
+        self.solve_decel(|a: f64| {
+            let (fz_f, fz_r) = self.straight_loads(v, a);
+            2.0 * self.brake_wheel_force(bf, fz_f)
+                + 2.0 * self.brake_wheel_force(br, fz_r)
+                + self.drag(v)
+                - self.m * a
+        })
+    }
+
+    /// The same under the sim 0.2.0 rules the first gate-1 tests encoded: load transfer from
+    /// the whole deceleration `m A h / L` (drag included), and a locked wheel dropping at once
+    /// to sliding friction. Kept only to report old-model numbers next to the new ones.
+    pub fn brake_decel_v020(&self, v: f64, beta: f64) -> f64 {
+        let (bf, br) = self.brake_demands(beta);
+        let (df, dr) = self.downforce(v);
+        let step_force = |demand: f64, fz: f64| {
+            let c = self.cap(fz);
+            if demand <= c {
+                demand
+            } else {
+                self.mu_slide_ratio * c
+            }
+        };
+        self.solve_decel(|a: f64| {
+            let transfer = self.m * a * self.h / (2.0 * self.wheelbase);
+            let fz_f = (self.m * self.g * self.wd / 2.0 + df / 2.0 + transfer).max(0.0);
+            let fz_r = (self.m * self.g * (1.0 - self.wd) / 2.0 + dr / 2.0 - transfer).max(0.0);
+            2.0 * step_force(bf, fz_f) + 2.0 * step_force(br, fz_r) + self.drag(v) - self.m * a
+        })
+    }
+
+    /// Brake utilization (front, rear) at speed `v` in the steady state under brake `beta`.
+    pub fn brake_utilization(&self, v: f64, beta: f64) -> (f64, f64) {
+        let (bf, br) = self.brake_demands(beta);
+        let a = self.brake_decel(v, beta);
+        let (fz_f, fz_r) = self.straight_loads(v, a);
+        (bf / self.cap(fz_f), br / self.cap(fz_r))
     }
 
     /// The best any car with these tires could do: every wheel at its peak grip.
@@ -419,67 +526,96 @@ impl Model {
 
     /// Whether any wheel locks anywhere in a stop from `v0` under full brake.
     pub fn locks_during_stop(&self, v0: f64, beta: f64) -> bool {
-        let bf = beta * self.brake_max * self.bias / 2.0;
-        let br = beta * self.brake_max * (1.0 - self.bias) / 2.0;
         (0..=400).any(|i| {
             let v = v0 * f64::from(i) / 400.0;
-            let a = self.brake_decel(v, beta);
-            let (fz_f, fz_r) = self.straight_loads(v, a);
-            bf > self.cap(fz_f) || br > self.cap(fz_r)
+            let (uf, ur) = self.brake_utilization(v, beta);
+            uf > 1.0 || ur > 1.0
         })
     }
 
     // ---- cornering ---------------------------------------------------------------------
 
-    /// Wheel loads FL, FR, RL, RR in a steady right turn with lateral acceleration `lat`.
-    pub fn corner_loads(&self, v: f64, lat: f64) -> [f64; 4] {
-        let (df, dr) = self.downforce(v);
-        let ff = self.m * self.g * self.wd / 2.0 + df / 2.0;
-        let fr = self.m * self.g * (1.0 - self.wd) / 2.0 + dr / 2.0;
-        let dff = self.phi_f * self.m * lat * self.h / self.track;
-        let dfr = (1.0 - self.phi_f) * self.m * lat * self.h / self.track;
+    /// Wheel loads FL, FR, RL, RR in a steady right turn with lateral acceleration `lat` and
+    /// total longitudinal tire force `fx_tire`, sim 0.3.0 (PHYSICS.md section 4): lateral
+    /// transfer `m A h / T` split by roll stiffness and bounded by half each axle's load, so
+    /// a lifted wheel carries 0 and its partner exactly the axle load.
+    pub fn corner_loads_with(&self, v: f64, lat: f64, fx_tire: f64) -> [f64; 4] {
+        let (front, rear) = self.axle_loads(v, fx_tire);
+        let lateral = self.m * lat * self.h / self.track;
+        let dff = (self.phi_f * lateral).clamp(-front / 2.0, front / 2.0);
+        let dfr = ((1.0 - self.phi_f) * lateral).clamp(-rear / 2.0, rear / 2.0);
         [
-            (ff + dff).max(0.0),
-            (ff - dff).max(0.0),
-            (fr + dfr).max(0.0),
-            (fr - dfr).max(0.0),
+            front / 2.0 + dff,
+            front / 2.0 - dff,
+            rear / 2.0 + dfr,
+            rear / 2.0 - dfr,
         ]
+    }
+
+    /// Wheel loads with no longitudinal tire force (the plain bound's assumption).
+    pub fn corner_loads(&self, v: f64, lat: f64) -> [f64; 4] {
+        self.corner_loads_with(v, lat, 0.0)
     }
 
     /// Simple grip-and-load bound: the largest lateral acceleration at which each axle can
     /// carry its share of the lateral force (front `b/L`, rear `a/L`).
     /// Returns (A, limiting axle: "front" or "rear").
     pub fn corner_limit_simple(&self, v: f64) -> (f64, &'static str) {
-        self.corner_limit_with(v, |_, _, cap_f, cap_r| (cap_f, cap_r))
+        self.corner_limit_with(v, |_| 0.0, |_, _, cap_f, cap_r| (cap_f, cap_r))
     }
 
-    /// Refined bound: front force tilted by the steer angle and the driven wheels spending
-    /// part of their friction circle on the drive force that holds speed (drag plus the
-    /// rearward component of the steered front tire force).
+    /// Steer angle at the limit and the drive force that holds speed there
+    /// (PHYSICS.md 8.3): `delta = L A / V^2 + alpha_peak`,
+    /// `F_need = 0.5 rho CdA V^2 + (m A b / L) tan(delta)`.
+    pub fn corner_need(&self, v: f64, lat: f64) -> (f64, f64) {
+        let delta = self.wheelbase * lat / (v * v) + self.alpha_peak;
+        let front_lat = self.m * lat * self.b / self.wheelbase;
+        (delta, self.drag(v) + front_lat * delta.tan())
+    }
+
+    fn refined_caps(&self, v: f64, lat: f64, loads: [f64; 4]) -> (f64, f64) {
+        let (delta, need) = self.corner_need(v, lat);
+        let per_front = need * self.drive_front / 2.0;
+        let per_rear = need * (1.0 - self.drive_front) / 2.0;
+        let lat_cap = |fz: f64, x: f64| {
+            let c = self.cap(fz);
+            if x >= c { 0.0 } else { (c * c - x * x).sqrt() }
+        };
+        let cap_f = (lat_cap(loads[0], per_front) + lat_cap(loads[1], per_front)) * delta.cos();
+        let cap_r = lat_cap(loads[2], per_rear) + lat_cap(loads[3], per_rear);
+        (cap_f, cap_r)
+    }
+
+    /// Refined prediction, sim 0.3.0 (PHYSICS.md 8.3): front force tilted by the steer
+    /// angle, the driven wheels spending part of their friction circle on the drive force
+    /// `F_need` that holds speed, and that drive force moving `F_need h / L` of load from the
+    /// front axle to the rear.
     pub fn corner_limit_refined(&self, v: f64) -> (f64, &'static str) {
-        self.corner_limit_with(v, |lat, loads, _, _| {
-            let delta = self.wheelbase * lat / (v * v) + self.alpha_peak;
-            let front_lat = self.m * lat * self.b / self.wheelbase;
-            let need = self.drag(v) + front_lat * delta.tan();
-            let per_front = need * self.drive_front / 2.0;
-            let per_rear = need * (1.0 - self.drive_front) / 2.0;
-            let lat_cap = |fz: f64, x: f64| {
-                let c = self.cap(fz);
-                if x >= c { 0.0 } else { (c * c - x * x).sqrt() }
-            };
-            let cap_f = (lat_cap(loads[0], per_front) + lat_cap(loads[1], per_front)) * delta.cos();
-            let cap_r = lat_cap(loads[2], per_rear) + lat_cap(loads[3], per_rear);
-            (cap_f, cap_r)
-        })
+        self.corner_limit_with(
+            v,
+            |lat| self.corner_need(v, lat).1,
+            |lat, loads, _, _| self.refined_caps(v, lat, loads),
+        )
+    }
+
+    /// The refined prediction as the sim 0.2.0 tests built it: no longitudinal load transfer
+    /// from the drive force. Kept only to report old-model numbers next to the new ones.
+    pub fn corner_limit_refined_v020(&self, v: f64) -> (f64, &'static str) {
+        self.corner_limit_with(
+            v,
+            |_| 0.0,
+            |lat, loads, _, _| self.refined_caps(v, lat, loads),
+        )
     }
 
     fn corner_limit_with(
         &self,
         v: f64,
+        fx_tire: impl Fn(f64) -> f64,
         caps: impl Fn(f64, [f64; 4], f64, f64) -> (f64, f64),
     ) -> (f64, &'static str) {
         let check = |lat: f64| {
-            let loads = self.corner_loads(v, lat);
+            let loads = self.corner_loads_with(v, lat, fx_tire(lat));
             let cap_f = self.cap(loads[0]) + self.cap(loads[1]);
             let cap_r = self.cap(loads[2]) + self.cap(loads[3]);
             let (cf, cr) = caps(lat, loads, cap_f, cap_r);

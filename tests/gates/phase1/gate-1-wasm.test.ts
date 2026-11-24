@@ -8,6 +8,8 @@
  * - Supporting: responses and replays match their schemas, validate_design results match
  *   validation-result.schema.json, a braking and a top-speed run on WASM agree with closed-form
  *   values computed here from the ruleset, and a random-design sweep stays finite on WASM.
+ *   The closed-form runs use QA's long-straight track (support.ts), so the car stays on the
+ *   track surface; they check that it did.
  *
  * The analytic numbers are computed in this file from rules/formula-a-v1.json and the design
  * (SPEC.md, crates/sim-core/PHYSICS.md), not from the simulator.
@@ -16,12 +18,14 @@ import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
-import type { ScriptedResponse, SimEngine } from '@paddock/shared';
+import { SimError, type ScriptedResponse, type SimEngine } from '@paddock/shared';
 import { loadWasmSim } from '@paddock/shared/wasm-sim';
 import {
   REFERENCE_DESIGN_PATH,
   RULESET_PATH,
   Rng,
+  STRAIGHT_LENGTH_M,
+  STRAIGHT_TRACK_PATH,
   assertSchema,
   randomDesign,
   randomInputs,
@@ -254,6 +258,39 @@ function gearedTopSpeed(d: DesignLike): number {
   return v;
 }
 
+const straightTrack = readJson<JsonObject>(STRAIGHT_TRACK_PATH);
+
+/** The run stayed on the straight: no off_track event, no off-track flag, |y| well inside. */
+function expectStayedOnStraight(response: ScriptedResponse): void {
+  const replay = component(response.replay, 'replay');
+  expect(replay.events.filter((e) => e.type === 'off_track')).toEqual([]);
+  const frames = component(replay.frames[0], 'frames');
+  for (let i = 0; i < replay.frame_count; i++) {
+    expect(Math.abs(component(frames[i * 12 + 1], 'y_cm')) / 100).toBeLessThan(1);
+    expect(component(frames[i * 12 + 11], 'flags') & 4).toBe(0);
+  }
+  expect(response.final_state.x).toBeLessThan(STRAIGHT_LENGTH_M);
+}
+
+describe('gate 1 supporting: the long-straight track', () => {
+  it('starts on a straight heading along +x and is accepted by the simulator', () => {
+    const points = straightTrack.control_points as [number, number][];
+    const first = component(points[0], 'p0');
+    const next = component(points[1], 'p1');
+    const prev = component(points[points.length - 1], 'p-1');
+    expect(first).toEqual([0, 0]);
+    expect(next[1]).toBe(0);
+    expect(prev[1]).toBe(0);
+    expect(prev[0]).toBeLessThan(0);
+    expect(next[0]).toBeGreaterThan(0);
+    assertSchema('track', straightTrack, 'long-straight track');
+    const geometry = sim.trackGeometry(straightTrack as never);
+    assertSchema('track-geometry', geometry, 'long-straight geometry');
+    expect(geometry.start.heading_rad).toBe(0);
+    expect(geometry.length_m).toBeLessThanOrEqual(20_000);
+  });
+});
+
 describe('gate 1 supporting: WASM agrees with closed-form physics', () => {
   it('stops from 200 km/h within 5% of the no-lock closed form', () => {
     // Brake force low enough, and weight far enough back, that no wheel locks.
@@ -284,12 +321,14 @@ describe('gate 1 supporting: WASM agrees with closed-form physics', () => {
     const response = sim.runScripted(
       scriptedRequest({
         design,
+        track: straightTrack,
         seed: 1,
         duration_s: 15,
         initial_speed_ms: v0,
         inputs: [{ t_s: 0, throttle: 0, brake: 1, steer: 0 }],
       }),
     );
+    expectStayedOnStraight(response);
     const err = (response.distance_m - closed) / closed;
     console.log(
       `WASM braking: sim ${response.distance_m.toFixed(2)} m, closed form ${closed.toFixed(2)} m, ` +
@@ -309,12 +348,13 @@ describe('gate 1 supporting: WASM agrees with closed-form physics', () => {
     const response = sim.runScripted(
       scriptedRequest({
         design: referenceDesign,
+        track: straightTrack,
         seed: 1,
-        duration_s: 180,
+        duration_s: 120,
         inputs: [{ t_s: 0, throttle: 1, brake: 0, steer: 0 }],
-        record_replay: false,
       }),
     );
+    expectStayedOnStraight(response);
     const err = (response.final_state.speed_ms - analytic) / analytic;
     console.log(
       `WASM top speed (reference design): sim ${(response.final_state.speed_ms * 3.6).toFixed(2)} ` +
@@ -422,5 +462,67 @@ describe('gate 1 item 5 on WASM: random valid designs stay finite', () => {
       checked++;
     }
     console.log(`WASM random sweep: ${checked} valid designs run, ${rejected} invalid skipped`);
+  });
+});
+
+describe('gate 1 supporting: request limits from the review fixes (SIM_API.md)', () => {
+  function codeOf(run: () => unknown): string {
+    try {
+      run();
+    } catch (err) {
+      if (err instanceof SimError) return err.code;
+      throw err;
+    }
+    return 'ok';
+  }
+  const straight = (extra: Record<string, unknown>) =>
+    scriptedRequest({
+      design: referenceDesign,
+      track: straightTrack,
+      seed: 1,
+      duration_s: 1,
+      inputs: [{ t_s: 0, throttle: 0, brake: 0, steer: 0 }],
+      record_replay: false,
+      ...extra,
+    });
+
+  it('accepts an initial speed of 150 m/s and rejects anything above it', () => {
+    expect(codeOf(() => sim.runScripted(straight({ initial_speed_ms: 150 })))).toBe('ok');
+    expect(codeOf(() => sim.runScripted(straight({ initial_speed_ms: 150.001 })))).toBe(
+      'invalid_request',
+    );
+    expect(codeOf(() => sim.runScripted(straight({ initial_speed_ms: 1e6 })))).toBe(
+      'invalid_request',
+    );
+  });
+
+  it('rejects tracks over the size limits with invalid_track', () => {
+    const points = straightTrack.control_points as [number, number][];
+    // The 19.5 km gate track scaled up by 5%: a lap over 20 km.
+    const long = { ...straightTrack, control_points: points.map(([x, y]) => [x * 1.05, y * 1.05]) };
+    expect(codeOf(() => sim.trackGeometry(long as never))).toBe('invalid_track');
+    // A coordinate beyond 20,000 m.
+    const far = {
+      ...straightTrack,
+      control_points: [
+        [0, 0],
+        [100, 0],
+        [20_001, 50],
+        [100, 100],
+      ],
+    };
+    expect(codeOf(() => sim.trackGeometry(far as never))).toBe('invalid_track');
+    // More than 500 control points (a circle of radius 1000 m).
+    const many = {
+      ...straightTrack,
+      control_points: Array.from({ length: 501 }, (_, i) => {
+        const a = (2 * Math.PI * i) / 501;
+        return [1000 * Math.cos(a), 1000 * Math.sin(a)];
+      }),
+    };
+    expect(codeOf(() => sim.trackGeometry(many as never))).toBe('invalid_track');
+    // The same circle with 500 points is fine.
+    const ok = { ...many, control_points: many.control_points.slice(0, 500) };
+    expect(codeOf(() => sim.trackGeometry(ok as never))).toBe('ok');
   });
 });

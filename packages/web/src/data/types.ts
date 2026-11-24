@@ -1,0 +1,150 @@
+/**
+ * Everything the UI reads goes through DataSource. Two implementations:
+ * FixtureDataSource (packages/web/fixtures, no server) and HttpDataSource (the
+ * local Paddock server, docs/API.md).
+ *
+ * The REST and WebSocket shapes are the server's, exported from
+ * @paddock/shared (packages/shared/src/api.ts). Metrics the server has not
+ * computed yet are `null` there (time trials still running, or an incomplete
+ * protocol track set); screens show them as pending, never as zero.
+ */
+import type {
+  Entry,
+  EntryDetail,
+  EntryStats,
+  EntrySummary,
+  GauntletJob,
+  HealthResponse,
+  IntegrityReport,
+  RaceDetail,
+  RaceSummary,
+  Replay,
+  Ruleset,
+  SessionDetail,
+  SessionSummary,
+  Standings,
+  TestRunDetail,
+  TrackGeometry,
+  TrackSummary,
+  WsEvent,
+} from '@paddock/shared';
+
+export type {
+  EntryDetail,
+  EntryStats,
+  EntrySummary,
+  GauntletJob,
+  HealthResponse,
+  IntegrityReport,
+  RaceCarSummary,
+  RaceDetail,
+  RaceSummary,
+  SessionDetail,
+  SessionSummary,
+  StandingRow,
+  Standings,
+  StandingsBaseline,
+  TestRunDetail,
+  TestRunSummary,
+  TrackBest,
+  TrackSummary,
+  TrackTime,
+} from '@paddock/shared';
+
+/** Server push events. `hello` arrives on connect; the rest are documented in docs/API.md. */
+export type LiveEvent = WsEvent;
+
+export type BaselineKind = NonNullable<Entry['baseline']>;
+
+export interface RulesInfo {
+  ruleset: Ruleset;
+}
+
+export interface StartRaceRequest {
+  entry_ids: string[];
+  track_id: string;
+  laps: number;
+  seed?: number;
+  contact?: boolean;
+}
+
+export type ConnectionState = 'connecting' | 'open' | 'closed';
+
+export interface DataSource {
+  readonly kind: 'fixtures' | 'server';
+  /** Base URL agents connect to, for the connect instructions. */
+  readonly mcpUrl: string;
+
+  health(): Promise<HealthResponse>;
+  integrity(): Promise<IntegrityReport>;
+  rules(): Promise<RulesInfo>;
+
+  listTracks(): Promise<TrackSummary[]>;
+  getTrack(id: string): Promise<TrackGeometry>;
+
+  listEntries(opts?: { archived?: boolean }): Promise<EntrySummary[]>;
+  getEntry(id: string): Promise<EntryDetail>;
+  exportEntry(id: string): Promise<Entry>;
+  importEntry(entry: unknown): Promise<{ entry: Entry; created: boolean }>;
+  archiveEntry(id: string, archived: boolean): Promise<{ entry_id: string; archived: boolean }>;
+  removeEntry(id: string): Promise<void>;
+
+  startRace(req: StartRaceRequest): Promise<RaceDetail>;
+  listRaces(): Promise<RaceSummary[]>;
+  getRace(id: string): Promise<RaceDetail>;
+  getRaceReplay(id: string): Promise<Replay>;
+  sampleRace(): Promise<{ race_id: string }>;
+
+  startGauntlet(entryId: string): Promise<{ job_id: string }>;
+  gauntletStatus(jobId: string): Promise<GauntletJob>;
+
+  standings(): Promise<Standings>;
+
+  listSessions(): Promise<SessionSummary[]>;
+  getSession(id: string): Promise<SessionDetail>;
+  getTestRun(id: string): Promise<TestRunDetail>;
+  getTestRunReplay(id: string): Promise<Replay>;
+
+  /** Server push events. Returns an unsubscribe function. */
+  subscribe(listener: (e: LiveEvent) => void): () => void;
+  connection(): ConnectionState;
+  /**
+   * Called whenever an operator call is refused with 401: the browser is not
+   * signed in (or its sign-in ended). Returns an unsubscribe function.
+   */
+  onUnauthorized(listener: () => void): () => void;
+}
+
+/**
+ * An error with a message meant for people, and the HTTP status and the
+ * server's error code when there was one. Codes the UI adds itself:
+ * `unreachable`, `no_api`, `bad_response`, `empty_replay`, `fixture_only`.
+ */
+export class DataError extends Error {
+  constructor(
+    message: string,
+    readonly status?: number,
+    readonly code?: string,
+  ) {
+    super(message);
+    this.name = 'DataError';
+  }
+}
+
+/** True for a metric the server has computed: a finite number, not null. */
+export function known(v: number | null | undefined): v is number {
+  return typeof v === 'number' && Number.isFinite(v);
+}
+
+/** The best lap on one track from entry stats, if known. */
+export function bestLapOn(
+  stats: EntryStats,
+  trackId?: string,
+): { track_id: string; best_lap_s: number } | undefined {
+  const hit = stats.best_laps.find(
+    (b) => (trackId === undefined || b.track_id === trackId) && known(b.best_lap_s),
+  );
+  return hit && known(hit.best_lap_s)
+    ? { track_id: hit.track_id, best_lap_s: hit.best_lap_s }
+    : undefined;
+}

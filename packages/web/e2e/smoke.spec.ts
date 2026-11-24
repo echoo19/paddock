@@ -1,0 +1,323 @@
+import { mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { expect, test, type Page } from '@playwright/test';
+
+const shots = join(import.meta.dirname, '..', '..', '..', '.tmp', 'web-screens', 'e2e');
+mkdirSync(shots, { recursive: true });
+
+// window.__paddock is typed by src/race/test-api.ts.
+import type {} from '../src/race/test-api';
+
+async function waitReady(page: Page) {
+  await page.waitForFunction(() => window.__paddock?.ready === true, null, { timeout: 30_000 });
+}
+
+/** A cheap fingerprint of the canvas pixels. */
+function canvasPrint(page: Page): Promise<{ hash: number; lit: number }> {
+  return page.evaluate(() => {
+    const src = document.querySelector<HTMLCanvasElement>('[data-testid=race-canvas]');
+    if (!src) throw new Error('no canvas');
+    const c = document.createElement('canvas');
+    c.width = 320;
+    c.height = 180;
+    const ctx = c.getContext('2d');
+    if (!ctx) throw new Error('no 2d');
+    ctx.drawImage(src, 0, 0, c.width, c.height);
+    const d = ctx.getImageData(0, 0, c.width, c.height).data;
+    let hash = 0;
+    let lit = 0;
+    for (let i = 0; i < d.length; i += 4) {
+      const v = (d[i] ?? 0) + (d[i + 1] ?? 0) + (d[i + 2] ?? 0);
+      if (v > 150) lit++;
+      hash = (Math.imul(hash, 31) + v) | 0;
+    }
+    return { hash, lit };
+  });
+}
+
+test('the full user path: home, garage, start a race, watch, build history', async ({ page }) => {
+  // Several page loads and two WebGL scenes; give it room on a busy machine.
+  test.slow();
+  await page.goto('?fixtures=1#/');
+  await expect(page.getByTestId('screen-home')).toBeVisible();
+  await expect(page.getByTestId('connect-command')).toContainText('claude mcp add');
+  await page.getByTestId('connect-tab-codex').click();
+  await expect(page.getByTestId('connect-command')).toContainText('codex mcp add');
+  await page.screenshot({ path: join(shots, 'home.png') });
+
+  await page.getByTestId('nav-garage').click();
+  await expect(page.getByTestId('screen-garage')).toBeVisible();
+  await expect(page.getByTestId('garage-card')).toHaveCount(8);
+  await page.screenshot({ path: join(shots, 'garage.png') });
+
+  await page.getByTestId('select-all').click();
+  await page.getByTestId('start-race').click();
+  await expect(page.getByTestId('screen-race')).toHaveAttribute('data-state', 'ready');
+  await waitReady(page);
+  await expect(page.getByTestId('tower-row')).toHaveCount(8);
+  await expect(page.getByTestId('minimap')).toBeVisible();
+  await expect(page.getByTestId('lap-counter')).toContainText('1');
+
+  await page.evaluate(() => {
+    window.__paddock?.setSpeed(4);
+    window.__paddock?.play();
+  });
+  const a = await canvasPrint(page);
+  await page.waitForTimeout(1500);
+  const b = await canvasPrint(page);
+  expect(a.lit).toBeGreaterThan(200);
+  expect(b.lit).toBeGreaterThan(200);
+  expect(b.hash).not.toBe(a.hash);
+  expect(await page.evaluate(() => window.__paddock?.time() ?? 0)).toBeGreaterThan(1);
+  await page.screenshot({ path: join(shots, 'race.png') });
+
+  await page.getByTestId('nav-garage').click();
+  await expect(page.getByTestId('screen-garage')).toBeVisible();
+  await page
+    .locator(
+      '[data-testid=garage-card][data-entry-id=ent_grip_monster] [data-testid=garage-card-link]',
+    )
+    .click();
+  await expect(page.getByTestId('screen-entry')).toHaveAttribute('data-state', 'ready');
+  await expect(page.getByTestId('build-history')).toBeVisible();
+  await page.getByTestId('history-step').first().click();
+  await expect(page.getByTestId('history-position')).toContainText('Run 1');
+  await page.getByTestId('history-next').click();
+  await expect(page.getByTestId('history-changes')).toContainText('Changed from run 1');
+  await expect(page.getByTestId('run-telemetry')).toBeVisible();
+  await waitReady(page);
+  await page.screenshot({ path: join(shots, 'entry.png'), fullPage: true });
+});
+
+/** Full-resolution pixels of the race canvas, hashed. */
+async function canvasHash(page: Page): Promise<number> {
+  return page.evaluate(() => {
+    const c = document.querySelector<HTMLCanvasElement>('[data-testid=race-canvas]')!;
+    const o = document.createElement('canvas');
+    o.width = c.width;
+    o.height = c.height;
+    const x = o.getContext('2d')!;
+    x.drawImage(c, 0, 0);
+    const d = x.getImageData(0, 0, o.width, o.height).data;
+    let h = 0;
+    for (let i = 0; i < d.length; i++) h = (Math.imul(h, 31) + d[i]!) | 0;
+    return h;
+  });
+}
+
+/** The stage's DOM overlay as markup (the canvas element itself excluded). */
+function stageMarkup(page: Page): Promise<string> {
+  return page.evaluate(() =>
+    document
+      .querySelector('[data-testid=race-stage]')!
+      .outerHTML.replace(/<canvas[^>]*>/, '')
+      .replace(/ style=""/g, ''),
+  );
+}
+
+/** Pixels that differ between two screenshots of the stage, and the largest channel difference. */
+async function screenshotDiff(
+  page: Page,
+  a: Buffer,
+  b: Buffer,
+): Promise<{ pixels: number; max: number }> {
+  const decoder = await page.context().newPage();
+  const r = await decoder.evaluate(
+    async ([a64, b64]) => {
+      const load = (src: string) =>
+        new Promise<HTMLImageElement>((res) => {
+          const img = new Image();
+          img.onload = () => res(img);
+          img.src = `data:image/png;base64,${src}`;
+        });
+      const [ia, ib] = await Promise.all([load(a64!), load(b64!)]);
+      const c = document.createElement('canvas');
+      c.width = ia.width;
+      c.height = ia.height;
+      const x = c.getContext('2d')!;
+      x.drawImage(ia, 0, 0);
+      const da = x.getImageData(0, 0, c.width, c.height).data;
+      x.clearRect(0, 0, c.width, c.height);
+      x.drawImage(ib, 0, 0);
+      const db = x.getImageData(0, 0, c.width, c.height).data;
+      let pixels = 0;
+      let max = 0;
+      for (let i = 0; i < da.length; i += 4) {
+        const d = Math.max(
+          Math.abs(da[i]! - db[i]!),
+          Math.abs(da[i + 1]! - db[i + 1]!),
+          Math.abs(da[i + 2]! - db[i + 2]!),
+        );
+        if (d > 0) pixels++;
+        max = Math.max(max, d);
+      }
+      return { pixels, max };
+    },
+    [a.toString('base64'), b.toString('base64')],
+  );
+  await decoder.close();
+  return r;
+}
+
+test('a seek always draws the same whole-stage frame, banner and camera switch included', async ({
+  page,
+}) => {
+  test.slow();
+  await page.goto('?fixtures=1#/race/sample');
+  await waitReady(page);
+  await page.evaluate(() => window.__paddock?.pause());
+  // 69.5 s sits inside the second fastest-lap banner's window.
+  await page.evaluate(() => window.__paddock?.seek(69.5));
+  await expect(page.getByTestId('fastest-lap-flash')).toBeVisible();
+  const stage = page.getByTestId('race-stage');
+  const shotA = await stage.screenshot({ animations: 'disabled' });
+  const canvasA = await canvasHash(page);
+  const markupA = await stageMarkup(page);
+  const tower = await page.evaluate(() =>
+    window.__paddock?.state()?.order.map((r) => `${r.car_id} ${r.gap}`),
+  );
+  await page.evaluate(() => window.__paddock?.seek(90));
+  await page.evaluate(() => window.__paddock?.seek(3));
+  await page.evaluate(() => window.__paddock?.seek(69.5));
+  // The frame the renderer drew and every overlay element are identical.
+  expect(await canvasHash(page)).toBe(canvasA);
+  expect(await stageMarkup(page)).toBe(markupA);
+  expect(
+    await page.evaluate(() => window.__paddock?.state()?.order.map((r) => `${r.car_id} ${r.gap}`)),
+  ).toEqual(tower);
+  // On screen, Chrome's compositor may anti-alias a rounded panel corner or a
+  // scrubber dot a few pixels differently depending on what it drew before;
+  // allow that much and no more (the stage is 1.35 million pixels).
+  const diff = await screenshotDiff(
+    page,
+    shotA,
+    await stage.screenshot({ animations: 'disabled' }),
+  );
+  expect(diff.pixels).toBeLessThanOrEqual(64);
+  // A camera switch while paused shows the settled view at once.
+  await page.getByTestId('camera-pack').click();
+  // Let the next two animation frames draw the switch, then nothing may move.
+  await page.evaluate(
+    () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(null)))),
+  );
+  const packNow = await canvasHash(page);
+  await page.waitForTimeout(900);
+  expect(await canvasHash(page)).toBe(packNow);
+});
+
+test('keyboard controls playback, and Space on a focused button presses the button', async ({
+  page,
+}) => {
+  await page.goto('?fixtures=1#/race/sample');
+  await waitReady(page);
+  await page.evaluate(() => window.__paddock?.pause());
+  await page.locator('body').press('4');
+  expect(await page.evaluate(() => window.__paddock?.state()?.speed)).toBe(8);
+  await page.locator('body').press(' ');
+  await expect(page.getByTestId('playback-toggle')).toHaveAttribute('data-state', 'playing');
+  await page.locator('body').press(' ');
+  await expect(page.getByTestId('playback-toggle')).toHaveAttribute('data-state', 'paused');
+  const t = await page.evaluate(() => window.__paddock?.time() ?? 0);
+  await page.locator('body').press('ArrowRight');
+  expect(await page.evaluate(() => window.__paddock?.time() ?? 0)).toBeCloseTo(t + 5, 5);
+  // Focus a camera button and press Space: the button acts, playback does not toggle.
+  await page.getByTestId('camera-pack').focus();
+  await page.keyboard.press(' ');
+  await expect(page.getByTestId('camera-pack')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('playback-toggle')).toHaveAttribute('data-state', 'paused');
+});
+
+function p95(xs: number[]): number {
+  const s = [...xs].sort((a, b) => a - b);
+  return s[Math.floor(0.95 * (s.length - 1))] ?? Infinity;
+}
+
+test('render time p95 is under 16 ms late in a mark-heavy 8-car, 10-lap race', async ({ page }) => {
+  test.slow();
+  await page.goto('?fixtures=1#/race/stress');
+  await waitReady(page);
+  const r = await page.evaluate(async () => {
+    const p = window.__paddock!;
+    p.pause();
+    const d = p.state()!.duration;
+    // A direct seek to the finish bakes every mark laid in the race.
+    let t0 = performance.now();
+    p.seek(d);
+    const seekEndMs = performance.now() - t0;
+    t0 = performance.now();
+    p.seek(d * 0.1);
+    const seekBackMs = performance.now() - t0;
+    p.seek(d * 0.8);
+    p.setSpeed(2);
+    const n0 = p.frameTimes().length;
+    const i0 = p.frameIntervals().length;
+    p.play();
+    await new Promise((res) => setTimeout(res, 10_000));
+    p.pause();
+    const times = p.frameTimes().slice(n0 - p.frameTimes().length || undefined);
+    const intervals = p.frameIntervals().slice(i0 - p.frameIntervals().length || undefined);
+    return {
+      seekEndMs,
+      seekBackMs,
+      times,
+      intervals,
+      t: p.time(),
+      d,
+      cars: p.state()!.order.length,
+    };
+  });
+  const renderP95 = p95(r.times);
+  const intervalP95 = p95(r.intervals);
+  const fps = r.intervals.length / (r.intervals.reduce((a, b) => a + b, 0) / 1000);
+  console.log(
+    `stress race (${r.cars} cars): seek to end ${r.seekEndMs.toFixed(0)} ms, seek back ${r.seekBackMs.toFixed(0)} ms; ` +
+      `late-race render p95 ${renderP95.toFixed(2)} ms over ${r.times.length} frames; ` +
+      `delivered frame interval p95 ${intervalP95.toFixed(1)} ms, ${fps.toFixed(1)} fps`,
+  );
+  expect(r.cars).toBe(8);
+  expect(r.t).toBeGreaterThan(r.d * 0.8);
+  expect(r.times.length).toBeGreaterThan(60);
+  expect(renderP95).toBeLessThan(16);
+});
+
+test('the home preview has a pause control and starts paused under reduced motion', async ({
+  browser,
+}) => {
+  const context = await browser.newContext({
+    reducedMotion: 'reduce',
+    viewport: { width: 1440, height: 900 },
+  });
+  const page = await context.newPage();
+  await page.goto('?fixtures=1#/');
+  await waitReady(page);
+  const toggle = page.getByTestId('preview-toggle');
+  await expect(toggle).toHaveAttribute('data-state', 'paused');
+  await page.waitForTimeout(500);
+  expect(await page.evaluate(() => window.__paddock?.time())).toBe(0);
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('data-state', 'playing');
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('data-state', 'paused');
+  await context.close();
+});
+
+test('every screen renders', async ({ page }) => {
+  for (const [route, id] of [
+    ['#/standings', 'screen-standings'],
+    ['#/workshop', 'screen-workshop'],
+  ] as const) {
+    await page.goto(`?fixtures=1${route}`);
+    await expect(page.getByTestId(id)).toBeVisible();
+    await page.waitForTimeout(1200);
+    await page.screenshot({
+      path: join(shots, `${id.replace('screen-', '')}.png`),
+      fullPage: true,
+    });
+  }
+  await expect(page.getByTestId('session-view')).toBeVisible();
+  await page.goto('?fixtures=1#/standings');
+  await expect(page.getByTestId('standings-row')).toHaveCount(8);
+  await page.getByTestId('sort-rating').click();
+  const first = await page.getByTestId('standings-row').first().getAttribute('data-entry-id');
+  expect(first).toBe('ent_soft_sprinter');
+});
