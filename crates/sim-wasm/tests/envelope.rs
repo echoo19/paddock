@@ -322,15 +322,27 @@ fn run_time_trial_envelopes() {
 
 #[test]
 fn run_race_envelopes() {
-    assert_code(
-        &run_race_json(&race_request().to_string()),
-        "not_implemented",
-    );
+    let out = ok_value(&run_race_json(&race_request().to_string()));
+    assert_eq!(out["replay"]["hash"], out["result"]["replay_hash"]);
+    assert_eq!(out["result"]["grid"], json!(["a", "b"]));
+    assert_eq!(out["replay"]["cars"][0]["model"], json!("m"));
+
+    // Neither hash depends on record_replay.
+    let mut request = race_request();
+    request["record_replay"] = json!(false);
+    let quiet = ok_value(&run_race_json(&request.to_string()));
+    assert!(quiet.get("replay").is_none());
+    assert_eq!(quiet["result"], out["result"]);
 
     let mut request = race_request();
     request["contact"] = json!(false);
-    request["record_replay"] = json!(false);
-    assert_code(&run_race_json(&request.to_string()), "not_implemented");
+    let ghosts = ok_value(&run_race_json(&request.to_string()));
+    assert_eq!(ghosts["result"]["contact"], json!(false));
+
+    let mut request = race_request();
+    request["cars"][1]["design"]["aero"]["front_wing_pct"] = json!(150);
+    let msg = assert_code(&run_race_json(&request.to_string()), "invalid_design");
+    assert!(msg.contains("cars[1]") && msg.contains("/aero/front_wing_pct"), "{msg}");
 
     let mut request = race_request();
     request["cars"][1]["design"]["tires"]["width"] = json!("huge");

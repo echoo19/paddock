@@ -31,6 +31,7 @@ pub mod car;
 pub mod driver;
 pub mod hash;
 pub mod math;
+pub mod race;
 pub mod replay;
 pub mod rng;
 pub mod scripted;
@@ -43,7 +44,7 @@ pub mod vehicle;
 pub use car::{CarSpec, WHEEL_NAMES};
 pub use track::{CenterlinePoint, Projection, TrackModel};
 pub use types::*;
-pub use vehicle::{CarState, Controls, DT, STEP_HZ, StepOutput, WheelOutput};
+pub use vehicle::{AirScale, CarState, Controls, DT, STEP_HZ, StepOutput, WheelOutput};
 
 /// Simulator version. Recorded in every telemetry, replay, and race result.
 pub const SIM_VERSION: &str = "0.5.1";

@@ -63,6 +63,28 @@ impl Controls {
     }
 }
 
+/// Multipliers on a car's aerodynamic drag and downforce for one step: 1 in clean air, less
+/// in another car's wake.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct AirScale {
+    pub drag: f64,
+    pub downforce: f64,
+}
+
+impl AirScale {
+    /// Undisturbed air.
+    pub const CLEAN: AirScale = AirScale {
+        drag: 1.0,
+        downforce: 1.0,
+    };
+}
+
+impl Default for AirScale {
+    fn default() -> Self {
+        AirScale::CLEAN
+    }
+}
+
 /// The dynamic state of one car. Construct with [`CarState::new`] and advance with
 /// [`CarState::step`] or [`CarState::step_on`].
 #[derive(Debug, Clone, PartialEq)]
@@ -323,6 +345,19 @@ impl CarState {
         self.step_by(spec, controls, on_track, DT)
     }
 
+    /// [`CarState::step_on`] in disturbed air: drag and downforce scaled by `air` (a car in
+    /// another's slipstream, PHYSICS.md section 15). [`AirScale::CLEAN`] gives exactly
+    /// [`CarState::step_on`].
+    pub fn step_in_air(
+        &mut self,
+        spec: &CarSpec,
+        controls: Controls,
+        on_track: [bool; 4],
+        air: AirScale,
+    ) -> StepOutput {
+        self.step_scaled(spec, controls, on_track, DT, air)
+    }
+
     /// Advances by `dt` seconds. Only the final, shorter step of a run uses anything but [`DT`].
     pub(crate) fn step_by(
         &mut self,
@@ -330,6 +365,19 @@ impl CarState {
         controls: Controls,
         on_track: [bool; 4],
         dt: f64,
+    ) -> StepOutput {
+        self.step_scaled(spec, controls, on_track, dt, AirScale::CLEAN)
+    }
+
+    /// The step itself. Multiplying by the clean scale (exactly 1.0) changes no bits, so clean
+    /// air is identical to the time-trial step.
+    fn step_scaled(
+        &mut self,
+        spec: &CarSpec,
+        controls: Controls,
+        on_track: [bool; 4],
+        dt: f64,
+        air: AirScale,
     ) -> StepOutput {
         let controls = controls.sanitized();
         let m = spec.mass_kg;
@@ -342,7 +390,8 @@ impl CarState {
 
         // Aero.
         let (down_f, down_r) = spec.downforce_n(speed);
-        let drag = spec.drag_n(speed);
+        let (down_f, down_r) = (down_f * air.downforce, down_r * air.downforce);
+        let drag = spec.drag_n(speed) * air.drag;
 
         // Vertical loads from the filtered contact-patch forces.
         let loads = wheel_loads(spec, down_f, down_r, self.transfer_fx_n, self.transfer_fy_n);
@@ -561,7 +610,7 @@ impl CarState {
             (fx_contact * cos_h - fy_contact * sin_h) / m,
             (fx_contact * sin_h + fy_contact * cos_h) / m,
         );
-        let k = 0.5 * spec.air_density_kgm3 * spec.drag_area_m2;
+        let k = 0.5 * spec.air_density_kgm3 * spec.drag_area_m2 * air.drag;
         let drag_scale = 1.0 / (1.0 + k * speed * dt / m);
         self.vx = (self.vx + ax_w * dt) * drag_scale;
         self.vy = (self.vy + ay_w * dt) * drag_scale;
