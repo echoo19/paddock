@@ -46,6 +46,9 @@ export interface Winner {
   generations: number;
   designs_evaluated: number;
   polish_passes: number;
+  restart_bests: number[];
+  /** Designs injected into the merged population (other objectives' winners). */
+  injected: Objective[];
   /** Scored times of this design on all eight protocol tracks. */
   protocol: TrackScore[];
 }
@@ -136,12 +139,19 @@ export async function runBalance(
   for (const objective of Object.keys(objectives) as Objective[]) {
     const seed = SEEDS.optimizer[objective];
     log(`optimizer: ${objective} (seed ${seed})`);
+    // Multi-track searches also start from the winners found so far.
+    const injectFrom =
+      objective === 'public' || objective === 'protocol'
+        ? (Object.keys(winners) as Objective[])
+        : [];
+    const inject = injectFrom.map((o) => winners[o].design);
     const r: UnlimitedResult = await optimizeUnlimited({
       evaluator: ev,
       ruleset: rs,
       tracks: objectives[objective],
       seed,
       log,
+      inject,
     });
     winners[objective] = {
       objective,
@@ -153,6 +163,8 @@ export async function runBalance(
       generations: r.generations,
       designs_evaluated: r.designsEvaluated,
       polish_passes: r.polishPasses,
+      restart_bests: r.restartBests,
+      injected: injectFrom,
       protocol: await scoreProtocol(r.best),
     };
   }

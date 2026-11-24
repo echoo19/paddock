@@ -9,7 +9,54 @@ import { describeValue } from './analysis.js';
 import { PARAMETERS } from './space.js';
 
 /** Why each changed number changed. Keyed by dotted path prefix; the longest match wins. */
-export const CHANGE_REASONS: Record<string, string> = {};
+export const CHANGE_REASONS: Record<string, string> = {
+  'costs.engine_tier':
+    'Every tier dearer and the top step dearest (16 points), so tier 5 must be paid for with grip, ' +
+    'aero, or brakes. It still wins where power pays (the fast track), not everywhere.',
+  'costs.drivetrain':
+    'AWD 7 points over RWD instead of 9: with its new mass AWD wins where traction and braking ' +
+    'stability pay, RWD where they do not.',
+  'costs.tire_compound':
+    'Soft dearer than before but less of a premium over medium than the grip gap was worth; ' +
+    'compounds now cost about what they buy over three laps.',
+  'costs.tire_width':
+    'Wide dearer, so on a power track the drag and points of wide tires are a real price.',
+  'costs.brake_tier':
+    'Cheaper top tier: the bigger brakes are worth buying only for grippy, heavy cars.',
+  'costs.front_wing_per_pct':
+    'Wings dearer (33 points for both at full size against 22): full wings plus a big engine no longer fit.',
+  'costs.rear_wing_per_pct':
+    'Wings dearer (33 points for both at full size against 22): full wings plus a big engine no longer fit.',
+  'components.chassis.mass_per_m_wheelbase_kg':
+    'Wheelbase was nearly dead (0.35-0.47%). More mass per metre gives short cars a real advantage, ' +
+    'traded against the stability and braking of a long one.',
+  'components.chassis.mass_per_m_track_width_kg':
+    'A wider track is less of a penalty, so the grip it gives in corners can pay on the tight track.',
+  'components.aero.body_cd_a_per_m_track_width':
+    'Same reason: track width trades cornering grip against drag instead of always losing.',
+  'components.aero.front_wing_cd_a_max':
+    'Worse lift-to-drag for wings: full wings were best even on the fast track. Now the fast track ' +
+    'wants small wings and the tight track large ones.',
+  'components.aero.rear_wing_cd_a_max':
+    'Worse lift-to-drag for wings: full wings were best even on the fast track. Now the fast track ' +
+    'wants small wings and the tight track large ones.',
+  'components.drivetrains.AWD':
+    'AWD was slower everywhere: 30 kg over RWD and the worst efficiency. 15 kg and 0.90 make its ' +
+    'traction worth something.',
+  'components.tire_compounds.soft':
+    'Wear about 18 times faster with a larger grip loss at full wear, and a smaller grip edge: soft ' +
+    'wins a 3-lap run and loses at 10 laps. Before, wear was 0.5% after 3 laps and soft was free.',
+  'components.tire_compounds.medium':
+    'Wear about 14 times faster, so a run of 10 or more laps costs grip.',
+  'components.tire_compounds.hard':
+    'Slightly more grip and about 11 times the wear: the cheap, durable choice for long runs.',
+  'components.tire_widths.wide': 'More drag and mass: wide was best on every track.',
+  'components.tire_widths.narrow': 'Less drag, so narrow tires have a use on a power track.',
+  'components.brakes':
+    'Brakes were nearly dead (0.14-0.22%, smallest fastest): even tier 1 out-braked the tires. ' +
+    'Lower forces make tier 1 limit braking for most cars (and bias matter for tiers 2-3); lighter ' +
+    'brakes keep the mass trade.',
+};
 
 const f1 = (x: number): string => x.toFixed(1);
 const f2 = (x: number): string => x.toFixed(2);
@@ -143,7 +190,11 @@ export function writeReport(
   };
   out.push(
     'Each winner is the unlimited search on that objective, run to convergence (seeds below). ' +
-      'The all-track winner is the public-track one; the protocol winner is the `optimizer_unlimited` baseline.',
+      'The all-track winner is the public-track one; the protocol winner is the `optimizer_unlimited` baseline. ' +
+      'Each search runs three independent restarts from random populations, merges their populations and ' +
+      'evolves them until they stall, then polishes the best by coordinate search. The multi-track searches ' +
+      'also put the winners found before them into the merged population, so they are never worse than ' +
+      'one of those on their own objective.',
   );
   out.push('');
   out.push(
@@ -160,6 +211,14 @@ export function writeReport(
           ...order.map((o) => `${w[o].generations} + ${w[o].polish_passes}`),
         ],
         ['designs evaluated', ...order.map((o) => String(w[o].designs_evaluated))],
+        [
+          'restart bests before merging (s)',
+          ...order.map((o) => w[o].restart_bests.map((x) => f3(x)).join(', ')),
+        ],
+        [
+          'other winners injected',
+          ...order.map((o) => (w[o].injected.length ? w[o].injected.join(', ') : 'none')),
+        ],
       ],
     ),
   );

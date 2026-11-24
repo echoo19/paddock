@@ -114,6 +114,12 @@ export interface OptimizeOptions {
   config?: Partial<SearchConfig>;
   /** Choices held fixed (a constrained search). */
   fixed?: Fixed;
+  /**
+   * Known good designs (for example other objectives' winners) added to the
+   * merged population, so a multi-track search is never worse than one of
+   * them on its own objective.
+   */
+  inject?: readonly Design[];
   /** Progress callback, for the command line. */
   log?: (msg: string) => void;
 }
@@ -247,9 +253,16 @@ export async function optimizeUnlimited(opts: OptimizeOptions): Promise<Unlimite
     restartBests.push((pop[0] as Scored).total_s);
     log(`restart ${k + 1}: ${(pop[0] as Scored).total_s.toFixed(3)} s`);
   }
-  // Merge: the restarts' populations breed together until they stall again.
-  let pop = finals.flat();
-  if (cfg.restarts > 1) pop = await evolve(pop, rng.fork(), 'merged');
+  // Merge: the restarts' populations, plus any injected designs, breed together until they stall again.
+  const injected: Design[] = [];
+  for (const d of opts.inject ?? []) {
+    const key = keyOf(d);
+    if (seen.has(key) || !satisfies(d, fixed)) continue;
+    seen.add(key);
+    injected.push(d);
+  }
+  let pop = [...finals.flat(), ...(injected.length ? await evalNew(injected) : [])];
+  if (cfg.restarts > 1 || injected.length) pop = await evolve(pop, rng.fork(), 'merged');
   pop = sortScored(pop);
 
   // Polish: steepest-descent coordinate search over every parameter.
