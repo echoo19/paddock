@@ -11,4 +11,7 @@ Reviews by GPT 6.2 Astra through the Codex CLI (`scripts/ask-codex.sh`, read-onl
 | `05-sim-0.3.0.md` | Physics fixes and first timing rule | Timing redesigned as checkpoint gates, sim 0.4.0 |
 | `06-sim-0.4.0.md` | Gate timing and time-trial runner | Fixed as sim 0.5.0, plus the track-limits penalty |
 | `07-driver.md` | Standard driver, tracks, generator | First driver fix round |
-| `08-driver-after-fixes.md` | Driver after the first fix round | Second driver fix round, in progress at the pause |
+| `08-driver-after-fixes.md` | Driver after the first fix round | Scoped second fix round merged; passed gate 2 on sim 0.5.1 |
+| `09-web-static-design.md` | Web UI screens after the motion pass (with screenshots) | Findings 1 and 2 fixed; 3 to 9 in the next web round |
+| `10-web-motion-1.md` | Web motion, first pass (with filmstrips) | Fixed, except the two lower-third slots, kept on purpose |
+| `11-web-motion-2.md` | Web motion, second pass | Fixed, except the lower-third fade at 2x and faster, kept on purpose |
