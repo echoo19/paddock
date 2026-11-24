@@ -520,7 +520,7 @@ export interface Ruleset {
        */
       off_track_grip_scale: number;
       /**
-       * Rolling drag of a tire outside the track edges, newtons per m/s of its contact patch speed.
+       * Rolling drag of a tire outside the track edges, newtons per m/s of its contact patch speed, for a tire carrying a quarter of the car's weight; it scales with the tire's load.
        */
       off_track_drag_n_per_ms: number;
     };

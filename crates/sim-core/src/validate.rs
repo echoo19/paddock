@@ -903,7 +903,7 @@ pub fn check_ruleset(ruleset: &Ruleset) -> Result<(), SimError> {
     num(
         "components.chassis.load_transfer_time_s",
         ch.load_transfer_time_s,
-        0.0,
+        0.02,
         true,
         1.0,
     );
@@ -919,13 +919,13 @@ pub fn check_ruleset(ruleset: &Ruleset) -> Result<(), SimError> {
         c.environment.off_track_drag_n_per_ms,
         0.0,
         true,
-        1e5,
+        1000.0,
     );
     num(
         "components.tire_model.slide_onset_band",
         c.tire_model.slide_onset_band,
-        0.0,
-        false,
+        0.05,
+        true,
         1.0,
     );
 

@@ -729,9 +729,10 @@ export const rulesetSchema: JsonSchemaDocument = {
             },
             off_track_drag_n_per_ms: {
               description:
-                'Rolling drag of a tire outside the track edges, newtons per m/s of its contact patch speed.',
+                "Rolling drag of a tire outside the track edges, newtons per m/s of its contact patch speed, for a tire carrying a quarter of the car's weight; it scales with the tire's load.",
               type: 'number',
               minimum: 0,
+              maximum: 1000,
             },
           },
         },
@@ -774,7 +775,7 @@ export const rulesetSchema: JsonSchemaDocument = {
               description:
                 'Time constant of the suspension: load transfer follows the tire forces through a first-order lag of this length.',
               type: 'number',
-              minimum: 0,
+              minimum: 0.02,
               maximum: 1,
             },
           },
@@ -895,7 +896,7 @@ export const rulesetSchema: JsonSchemaDocument = {
               description:
                 "Longitudinal demand above a tire's grip, as a fraction of that grip, over which the tire goes from peak force to fully sliding.",
               type: 'number',
-              exclusiveMinimum: 0,
+              minimum: 0.05,
               maximum: 1,
             },
           },
