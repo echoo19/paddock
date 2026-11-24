@@ -3,9 +3,9 @@
 
 use serde::Serialize;
 
-use crate::driver::{self, Driver, DriverInput, TrackPosition};
+use crate::driver::{self, Driver, DriverInput, NextGate, TrackPosition};
 use crate::math::{round_to, wrap_angle};
-use crate::replay::{CarRecorder, FRAME_HZ, replay_hash};
+use crate::replay::{CarRecorder, FRAME_HZ, GateSide, replay_hash};
 use crate::track::TrackModel;
 use crate::validate::check_ruleset;
 use crate::vehicle::{CarState, Controls, STEP_HZ, StepOutput};
@@ -23,16 +23,11 @@ pub const NO_PROGRESS_WINDOW_S: f64 = 20.0;
 pub const NO_PROGRESS_MIN_M: f64 = 1.0;
 /// Time constant of the filter on accelerations for peak g and the trace, s.
 pub const ACCEL_FILTER_S: f64 = 0.1;
-/// Lockup, wheelspin, off-track, and cut episodes separated by less than this are one
-/// incident, s.
+/// Lockup, wheelspin, and off-track episodes separated by less than this are one incident, s.
 pub const INCIDENT_MERGE_S: f64 = 0.5;
 /// A car slower than this for [`STALL_TIME_S`] has stalled.
 pub const STALL_SPEED_MS: f64 = 1.0;
 pub const STALL_TIME_S: f64 = 3.0;
-/// Uncredited distance must grow this far above its lowest recent value to count as cutting
-/// the track, m. Smaller wobbles come from projecting onto the 2 m centerline polyline on the
-/// inside of bends and even out within a sample.
-pub const CUT_MIN_M: f64 = 2.0;
 
 const STEPS_PER_FRAME: u64 = (STEP_HZ as u64) / (FRAME_HZ as u64);
 
@@ -106,7 +101,6 @@ struct LapState {
     sectors: Vec<f64>,
     top: f64,
     min: f64,
-    cut_m: f64,
 }
 
 impl LapState {
@@ -115,7 +109,6 @@ impl LapState {
             sectors: Vec::new(),
             top: speed,
             min: speed,
-            cut_m: 0.0,
         }
     }
 }
@@ -125,7 +118,7 @@ struct Gather {
     length: f64,
     ds: f64,
     samples: Vec<Sample>,
-    laps: Vec<(LapTelemetry, bool)>,
+    laps: Vec<LapTelemetry>,
     current: LapState,
     incidents: Vec<Incident>,
     lockup: Episode,
@@ -134,14 +127,13 @@ struct Gather {
     wheelspin: Episode,
     off_track: Episode,
     off_wheels: usize,
-    cut: Episode,
+    missed_gate: Option<usize>,
     stall_since: Option<f64>,
     stall_reported: bool,
     filtered_ax: f64,
     filtered_ay: f64,
     peak: PeakG,
     top_speed: f64,
-    uncredited_floor: f64,
 }
 
 impl Gather {
@@ -167,7 +159,7 @@ impl Gather {
             wheelspin: Episode::default(),
             off_track: Episode::default(),
             off_wheels: 0,
-            cut: Episode::default(),
+            missed_gate: None,
             stall_since: None,
             stall_reported: false,
             filtered_ax: 0.0,
@@ -178,7 +170,6 @@ impl Gather {
                 accel_g: 0.0,
             },
             top_speed: 0.0,
-            uncredited_floor: 0.0,
         }
     }
 
@@ -223,7 +214,7 @@ impl Gather {
         controls: Controls,
         (t0, t1): (f64, f64),
         (p0, p1): (f64, f64),
-        uncredited: f64,
+        missed: Option<(usize, f64)>,
         cg_off_track: bool,
         new_events: &[ReplayEvent],
     ) {
@@ -269,18 +260,14 @@ impl Gather {
                     for (slot, value) in sectors.iter_mut().zip(&self.current.sectors) {
                         *slot = round_to(*value, 3);
                     }
-                    let cut = self.current.cut_m > 0.0;
-                    self.laps.push((
-                        LapTelemetry {
-                            lap,
-                            time_s: round_to(event.time_s.unwrap_or(0.0), 3),
-                            sectors_s: sectors,
-                            top_speed_kph: round_to(self.current.top.max(speed) * 3.6, 2),
-                            min_speed_kph: round_to(self.current.min.min(speed) * 3.6, 2),
-                            tire_wear_end: per_wheel(car.wear),
-                        },
-                        cut,
-                    ));
+                    self.laps.push(LapTelemetry {
+                        lap,
+                        time_s: round_to(event.time_s.unwrap_or(0.0), 3),
+                        sectors_s: sectors,
+                        top_speed_kph: round_to(self.current.top.max(speed) * 3.6, 2),
+                        min_speed_kph: round_to(self.current.min.min(speed) * 3.6, 2),
+                        tire_wear_end: per_wheel(car.wear),
+                    });
                     self.current = LapState::new(speed);
                 }
                 _ => {}
@@ -325,24 +312,20 @@ impl Gather {
             let detail = format!("{} wheels off the track", self.off_wheels);
             self.set_detail(self.off_track.open, detail);
         }
-        // Cutting the track: the car's position got ahead of its timing progress by more than
-        // CUT_MIN_M beyond the lowest value since the last cut.
-        self.uncredited_floor = self.uncredited_floor.min(uncredited);
-        let growth = uncredited - self.uncredited_floor;
-        let cutting = growth > CUT_MIN_M;
-        if self.cut.update(cutting, t1) {
-            let index = self.incident(t1, p1, IncidentType::OffTrack, None);
-            self.cut.open = Some(index);
-        }
-        if cutting {
-            self.uncredited_floor = uncredited;
-            self.current.cut_m += growth;
-            let cut = self.current.cut_m;
-            self.set_detail(
-                self.cut.open,
-                format!(
-                    "cut the track: {cut:.1} m of centerline not driven, lap not eligible for best"
-                ),
+        // A missed timing gate: the car is beyond its next gate's line without having
+        // crossed it. One incident per gate.
+        if let Some((gate, gate_s)) = missed
+            && self.missed_gate != Some(gate)
+        {
+            self.missed_gate = Some(gate);
+            self.incident(
+                t1,
+                p1,
+                IncidentType::OffTrack,
+                Some(format!(
+                    "missed timing gate {gate} at {gate_s:.1} m: no timing progress until the car \
+                     comes back and crosses it"
+                )),
             );
         }
         for event in new_events {
@@ -366,6 +349,20 @@ impl Gather {
             self.stall_since = None;
             self.stall_reported = false;
         }
+    }
+}
+
+/// The next gate as the driver sees it.
+pub fn next_gate_view(recorder: &CarRecorder, track: &TrackModel, car: &CarState) -> NextGate {
+    match recorder.next_gate(track) {
+        Some(gate) => NextGate {
+            index: recorder.next_gate_index(),
+            s_m: gate.s_m,
+            left: gate.left,
+            right: gate.right,
+            side: recorder.gate_side(track, car),
+        },
+        None => NextGate::default(),
     }
 }
 
@@ -447,6 +444,7 @@ pub fn run_with_controller<'c>(
                     curvature: center.curvature,
                     wheels_on_track: on_track,
                     timing_progress_m: recorder.progress_m(),
+                    next_gate: next_gate_view(&recorder, &track, &car),
                 },
                 nearby: &[],
             };
@@ -461,8 +459,15 @@ pub fn run_with_controller<'c>(
             let first_new = events.len();
             recorder.after_step(&track, &car, &out, t0, t1, &mut events);
             let p1 = recorder.progress_m();
-            let cg_off =
-                recorder.track_view(&track, &spec, &car).0.distance_m > track.width_m() / 2.0;
+            let (proj_after, _) = recorder.track_view(&track, &spec, &car);
+            let cg_off = proj_after.distance_m > track.width_m() / 2.0;
+            let missed = (recorder.gate_side(&track, &car) == GateSide::Past)
+                .then(|| {
+                    recorder
+                        .next_gate(&track)
+                        .map(|g| (recorder.next_gate_index(), g.s_m))
+                })
+                .flatten();
             telemetry.after_step(
                 &spec,
                 &car,
@@ -470,7 +475,7 @@ pub fn run_with_controller<'c>(
                 controls,
                 (t0, t1),
                 (p0, p1),
-                recorder.uncredited_m(),
+                missed,
                 cg_off,
                 events.get(first_new..).unwrap_or(&[]),
             );
@@ -622,13 +627,13 @@ fn assemble(
     wear: [f64; 4],
     hash: &str,
 ) -> Telemetry {
-    // Best lap: fastest completed lap that did not cut the track.
+    // Best lap: the fastest completed lap (every lap passed all its gates).
     let best = t
         .laps
         .iter()
-        .filter(|(lap, cut)| !cut && lap.time_s > 0.0)
-        .min_by(|a, b| a.0.time_s.total_cmp(&b.0.time_s))
-        .map(|(lap, _)| (lap.lap, lap.time_s));
+        .filter(|lap| lap.time_s > 0.0)
+        .min_by(|a, b| a.time_s.total_cmp(&b.time_s))
+        .map(|lap| (lap.lap, lap.time_s));
 
     let n = track.sample_count();
     let (corners, trace) = match best {
@@ -652,7 +657,7 @@ fn assemble(
         theoretical_lap_s: theoretical
             .filter(|v| v.is_finite() && *v > 0.0)
             .map(|v| round_to(v, 3)),
-        laps: t.laps.iter().map(|(lap, _)| lap.clone()).collect(),
+        laps: t.laps.clone(),
         top_speed_kph: round_to(t.top_speed * 3.6, 2),
         peak: PeakG {
             lateral_g: round_to(t.peak.lateral_g, 3),

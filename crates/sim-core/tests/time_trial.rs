@@ -381,54 +381,47 @@ fn hairpin_cutter(cut_lap: u32) -> Controller<'static> {
 }
 
 #[test]
-fn a_lap_that_cuts_the_track_is_not_a_best_lap() {
+fn a_cut_misses_a_gate_and_timing_stops_there() {
+    // Lap 1 is clean; on lap 2 the car cuts across the hairpin's infield and carries on.
     let req = request(hairpin_track(), 3);
     let out = run(&req, || hairpin_cutter(2));
     check_schemas(&out);
     let t = &out.telemetry;
-    assert_eq!(t.status, RunStatus::Finished, "{:?}", t.incidents);
-    let cuts: Vec<_> = t
+    // The cut skipped gates, so lap 2 never completes and the car retires for lack of progress.
+    assert_eq!(t.status, RunStatus::Dnf, "{:?}", t.incidents);
+    assert_eq!(t.laps_completed, 1);
+    assert_eq!(t.laps.len(), 1);
+    assert_eq!(t.best_lap_s, Some(t.laps[0].time_s));
+    let missed: Vec<_> = t
         .incidents
         .iter()
         .filter(|i| {
             i.kind == IncidentType::OffTrack
                 && i.detail
                     .as_deref()
-                    .is_some_and(|d| d.contains("cut the track"))
+                    .is_some_and(|d| d.contains("missed timing gate"))
         })
         .collect();
-    assert_eq!(cuts.len(), 1, "{:?}", t.incidents);
-    assert_eq!(cuts[0].lap, 2);
-    let best_lap = t
-        .laps
+    assert!(!missed.is_empty(), "{:?}", t.incidents);
+    assert!(missed.iter().all(|i| i.lap == 2));
+    let replay = out.replay.unwrap();
+    let retire = replay
+        .events
         .iter()
-        .find(|l| Some(l.time_s) == t.best_lap_s)
+        .find(|e| e.kind == ReplayEventType::Retire)
         .unwrap();
-    assert_ne!(best_lap.lap, 2, "the cut lap cannot be the best lap");
-    // The cut lap still counts toward the total, and timing charged the skipped track: the
-    // cut lap is no faster than the honest flying lap.
-    let sum: f64 = t.laps.iter().map(|l| l.time_s).sum();
-    assert!((sum - t.total_time_s).abs() < 2e-3);
-    let lap2 = t.laps.iter().find(|l| l.lap == 2).unwrap().time_s;
-    let lap3 = t.laps.iter().find(|l| l.lap == 3).unwrap().time_s;
-    assert!(lap2 >= lap3 * 0.98, "cut lap {lap2} vs honest lap {lap3}");
+    assert!(retire.t_s > missed[0].t_s, "retires after the miss");
 }
 
 #[test]
-fn a_single_cut_lap_leaves_no_best_lap() {
+fn a_cut_first_lap_leaves_no_lap_at_all() {
     let out = run(&request(hairpin_track(), 1), || hairpin_cutter(1));
     check_schemas(&out);
     let t = &out.telemetry;
-    assert_eq!(t.status, RunStatus::Finished, "{:?}", t.incidents);
-    assert_eq!(t.laps_completed, 1);
-    assert!(t.best_lap_s.is_none(), "{:?}", t.best_lap_s);
-    assert!(t.trace.is_none() && t.corners.is_empty());
-    assert!(t.total_time_s > 0.0);
-    assert!(t.incidents.iter().any(|i| {
-        i.detail
-            .as_deref()
-            .is_some_and(|d| d.contains("cut the track"))
-    }));
+    assert_eq!(t.status, RunStatus::Dnf);
+    assert_eq!(t.laps_completed, 0);
+    assert!(t.best_lap_s.is_none() && t.trace.is_none() && t.corners.is_empty());
+    assert_eq!(t.total_time_s, 0.0);
 }
 
 #[test]

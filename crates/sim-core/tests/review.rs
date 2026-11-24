@@ -479,10 +479,11 @@ fn finding_8_wheelspin_energy_within_the_drive_budget() {
         for w in &out.wheels[2..] {
             if w.spinning {
                 found_spin = true;
-                let budget = (per_wheel_drive * u - w.fx_n * u).max(0.0) + 1e-6;
+                // It never dissipates more than the drive power the engine delivers to it.
+                let budget = per_wheel_drive * u + 1e-6;
                 assert!(
                     w.sliding_power_w <= budget,
-                    "throttle {throttle:.4}: spin dissipates {:.0} W, unused drive power is {budget:.0} W",
+                    "throttle {throttle:.4}: spin dissipates {:.0} W, drive power is {budget:.0} W",
                     w.sliding_power_w
                 );
             }

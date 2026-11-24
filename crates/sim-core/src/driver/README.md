@@ -27,7 +27,11 @@ pub fn generate_track(seed: u32) -> Result<Track, SimError>;
     locks or spins), `slide_fraction`, `locked`, `spinning`, `on_track`. Also accelerations,
     gear, rpm, and `shifting`;
   - `track` and `position`: `s_m`, `offset_m` (positive right), `heading_error_rad`,
-    `curvature`, `wheels_on_track`, and `timing_progress_m`;
+    `curvature`, `wheels_on_track`, `timing_progress_m`, and `next_gate` (index, distance,
+    ends, and `side`: `Behind`, `At`, or `Past`). Laps are timed by ordered gates about every
+    10 m (PHYSICS.md section 10). A car that goes around a gate (`side == Past`) makes no
+    timing progress until it comes back and crosses that gate forwards, so recovery after an
+    excursion should steer back to `next_gate` before rejoining the line;
   - `nearby`: other cars (position, velocity, heading, wheelbase, track width, progress). It
     is empty in time trials; Phase 4 races fill it in.
 - `theoretical_lap_s` is the lap time of the driver's own grip-limited speed profile: a flying

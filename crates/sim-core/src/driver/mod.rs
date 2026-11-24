@@ -16,6 +16,7 @@
 //! **The bodies below are placeholders** written by the sim engineer so the time-trial runner
 //! can be tested end to end. They are marked `PLACEHOLDER` and are not the standard driver.
 
+use crate::replay::GateSide;
 use crate::track::TrackModel;
 use crate::vehicle::{CarState, Controls, StepOutput};
 use crate::{CarSpec, SimError, Track};
@@ -35,8 +36,37 @@ pub struct TrackPosition {
     /// Whether each wheel (FL, FR, RL, RR) is on the track surface.
     pub wheels_on_track: [bool; 4],
     /// Timing progress (laps times length plus distance into the lap) per SIM_API.md, m. It
-    /// never decreases and can trail the car's own position after it cut the track.
+    /// never decreases, and stops at the next gate until the car crosses it.
     pub timing_progress_m: f64,
+    /// The timing gate the car must cross next. A car that went around it (`side` is
+    /// `Past`) makes no timing progress until it comes back and crosses it forwards.
+    pub next_gate: NextGate,
+}
+
+/// The next timing gate (PHYSICS.md section 10).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct NextGate {
+    /// Index into `TrackModel::gates`.
+    pub index: usize,
+    /// Distance of the gate along the centerline, m.
+    pub s_m: f64,
+    /// The gate's ends, world m: left and right of the direction of travel.
+    pub left: [f64; 2],
+    pub right: [f64; 2],
+    /// Whether the car is before, at, or past the gate's line.
+    pub side: GateSide,
+}
+
+impl Default for NextGate {
+    fn default() -> Self {
+        NextGate {
+            index: 0,
+            s_m: 0.0,
+            left: [0.0, 0.0],
+            right: [0.0, 0.0],
+            side: GateSide::Behind,
+        }
+    }
 }
 
 /// Another car near this one, as the driver sees it. Empty in time trials; Phase 4 races

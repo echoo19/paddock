@@ -4,8 +4,9 @@
 use serde::Serialize;
 
 use crate::car::CarSpec;
-use crate::math::{atan2, cos, hypot, round_i32, sin, wrap_angle};
-use crate::track::{Projection, TrackModel};
+use crate::math::{atan2, cos, round_i32, sin, wrap_angle};
+use crate::track::gates::forward_crossing;
+use crate::track::{Gate, GateKind, Projection, TrackModel};
 use crate::vehicle::{CarState, Controls, StepOutput};
 use crate::{
     REPLAY_CHANNEL_COUNT, ReplayEvent, ReplayEventType, SimError, hash::sha256_hex, replay_flags,
@@ -59,44 +60,34 @@ pub fn replay_hash<R: Serialize>(
     Ok(sha256_hex(&bytes))
 }
 
-/// How far beyond the track edge (m) the CG may be while timing progress still advances.
-pub const TIMING_TOLERANCE_M: f64 = 2.0;
-/// Gaps between timing progress and the car's projected position below this (m) close at
-/// once; they come from projection noise, not from skipped track.
-pub const TIMING_SNAP_M: f64 = 0.5;
-/// Lower bound on `1 - kappa * offset` in the progress-per-path limit, so the inside of a
-/// hairpin can earn at most four times the path driven.
-const TIMING_RATIO_FLOOR: f64 = 0.25;
-/// Relative slack on the progress-per-path limit. It absorbs the sampled centerline's tiny
-/// systematic excess (chords are shorter than arcs), so a car trailing its own position after
-/// a cut does not drift further behind; it recovers a cut at no more than 1 m per km driven.
-pub const TIMING_RATIO_SLACK: f64 = 1e-3;
+/// Where the car is relative to its next timing gate, along the track (by centerline
+/// projection).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GateSide {
+    /// Its projection is more than 0.5 m before the gate.
+    Behind,
+    /// Its projection is within 0.5 m of the gate.
+    At,
+    /// Its projection is more than 0.5 m beyond the gate, which it has not crossed: the car
+    /// went around it and must come back to cross it forwards.
+    Past,
+}
 
-/// Tracks one car along the track: timing progress (which only credits track the car
-/// drove, PHYSICS.md section 10), line and sector crossings with times interpolated inside the
-/// step, sticky flags between frames, and its frames.
+/// Tracks one car along the track: ordered gate crossings (PHYSICS.md section 10), timing
+/// progress, line and sector events timed at the actual crossing inside the step, sticky
+/// flags between frames, and its frames.
 #[derive(Debug, Clone)]
 pub struct CarRecorder {
     car_index: u32,
-    /// Timing progress, meters: laps times length plus distance into the lap. Never
-    /// decreases. Lap and sector events and the replay `lap` and `s_cm` channels come from it.
+    /// Timing progress, meters: laps times length plus the distance of the last gate passed
+    /// plus the projection beyond it, clamped to the next gate. Never decreases.
     progress_m: f64,
-    /// The car's own unwrapped centerline position while it is within the timing tolerance.
-    position_m: f64,
     /// Last projection, used as the search hint.
     s_m: f64,
     /// CG position after the previous step (`None` before the first: the start line).
     last_xy: Option<(f64, f64)>,
-    /// Path length driven outside the timing tolerance, not yet used to catch up, m.
-    bank_m: f64,
-    /// Whether the CG was within the timing tolerance after the previous step.
-    in_bounds: bool,
-    /// Start time of the off-track excursion whose path is in the bank. Crossings credited
-    /// from the bank are timed across that excursion, not at the moment of rejoining.
-    bank_since_t: Option<f64>,
-    /// Index of the next sector boundary to reach (boundary k is at
-    /// `(k / 3) * length + sector_starts[k % 3]`).
-    next_boundary: u64,
+    /// Index of the one gate the car must cross next.
+    next_gate: usize,
     sector_start_t: f64,
     lap_start_t: f64,
     best_lap_s: Option<f64>,
@@ -109,18 +100,14 @@ pub struct CarRecorder {
 }
 
 impl CarRecorder {
-    /// A recorder for a car that starts on the start line (progress 0, lap 0).
+    /// A recorder for a car that starts on the start line (gate 0 passed, progress 0, lap 0).
     pub fn on_start_line(car_index: u32) -> Self {
         CarRecorder {
             car_index,
             progress_m: 0.0,
-            position_m: 0.0,
             s_m: 0.0,
             last_xy: None,
-            bank_m: 0.0,
-            in_bounds: true,
-            bank_since_t: None,
-            next_boundary: 1,
+            next_gate: 1,
             sector_start_t: 0.0,
             lap_start_t: 0.0,
             best_lap_s: None,
@@ -137,18 +124,43 @@ impl CarRecorder {
         self.progress_m
     }
 
-    /// How far the car's position on the centerline is ahead of its timing progress: track
-    /// it skipped and has not been credited for, m. 0 when timing has caught up.
-    pub fn uncredited_m(&self) -> f64 {
-        (self.position_m - self.progress_m).max(0.0)
-    }
-
     pub fn laps_completed(&self) -> u32 {
         self.laps_completed
     }
 
     pub fn best_lap_s(&self) -> Option<f64> {
         self.best_lap_s
+    }
+
+    /// Index of the gate the car must cross next (into `TrackModel::gates`).
+    pub fn next_gate_index(&self) -> usize {
+        self.next_gate
+    }
+
+    /// The gate the car must cross next.
+    pub fn next_gate<'t>(&self, track: &'t TrackModel) -> Option<&'t Gate> {
+        track.gates().get(self.next_gate)
+    }
+
+    /// Where the car is relative to its next gate, measured along the track: its latest
+    /// centerline projection against the gate's distance, wrapped to half a lap either way.
+    pub fn gate_side(&self, track: &TrackModel, car: &CarState) -> GateSide {
+        let Some(gate) = self.next_gate(track) else {
+            return GateSide::Behind;
+        };
+        let _ = car;
+        let length = track.length_m();
+        let mut ahead = (self.s_m - gate.s_m).rem_euclid(length);
+        if ahead > length / 2.0 {
+            ahead -= length;
+        }
+        if ahead < -0.5 {
+            GateSide::Behind
+        } else if ahead > 0.5 {
+            GateSide::Past
+        } else {
+            GateSide::At
+        }
     }
 
     /// The CG's projection onto the centerline (searched near the last one) and which wheels
@@ -194,91 +206,41 @@ impl CarRecorder {
         events: &mut Vec<ReplayEvent>,
     ) {
         let length = track.length_m();
-        let wrap = |d: f64| {
-            if d > length / 2.0 {
-                d - length
-            } else if d <= -length / 2.0 {
-                d + length
-            } else {
-                d
-            }
-        };
+        let gates = track.gates();
+        let count = gates.len().max(1);
         let proj = track.project_near(car.x, car.y, self.s_m);
+        self.s_m = proj.s_m;
         let (x0, y0) = self.last_xy.unwrap_or_else(|| {
             let start = track.start();
             (start.x, start.y)
         });
-        let path = hypot(car.x - x0, car.y - y0);
+        let (from, to) = ([x0, y0], [car.x, car.y]);
         self.last_xy = Some((car.x, car.y));
 
-        let limit = track.width_m() / 2.0 + TIMING_TOLERANCE_M;
-        let in_bounds = proj.distance_m <= limit;
-        let p0 = self.progress_m;
-        let mut credit_from_t = t0;
-        if in_bounds {
-            if self.in_bounds {
-                self.position_m += wrap(proj.s_m - self.s_m);
-            } else {
-                // Rejoining: place the car relative to its timing progress.
-                self.position_m = p0 + wrap(proj.s_m - track.wrap_s(p0));
-            }
-            // Centerline progress per meter driven at this offset (PHYSICS.md section 10).
-            let kappa = track.point_at(proj.s_m).curvature;
-            let offset = proj.offset_m.clamp(-limit, limit);
-            let ratio = 1.0 / (1.0 - kappa * offset).max(TIMING_RATIO_FLOOR);
-            let earned = path * ratio * (1.0 + TIMING_RATIO_SLACK);
-            let gap = self.position_m - p0;
-            if gap > 0.0 {
-                let advance = if gap <= earned + self.bank_m + TIMING_SNAP_M {
-                    gap
-                } else {
-                    earned + self.bank_m
-                };
-                if advance > earned
-                    && let Some(since) = self.bank_since_t
-                {
-                    // Part of this advance is distance driven off track: spread its crossings
-                    // over the whole excursion.
-                    credit_from_t = since;
-                }
-                self.bank_m = (self.bank_m - (advance - earned).max(0.0)).max(0.0);
-                self.progress_m = p0 + advance;
-            }
-            if self.position_m <= self.progress_m || self.bank_m <= 0.0 {
-                self.bank_m = 0.0;
-                self.bank_since_t = None;
-            }
-        } else {
-            // Off track beyond the tolerance: timing is frozen; the path driven is banked.
-            if self.bank_since_t.is_none() {
-                self.bank_since_t = Some(t0);
-            }
-            self.bank_m += path;
-        }
-        self.in_bounds = in_bounds;
-        self.s_m = proj.s_m;
-        let p1 = self.progress_m;
-
-        // Line and sector crossings, first time each boundary is reached.
-        let sectors = track.sector_starts_m();
-        loop {
-            let k = self.next_boundary;
-            let lap_part = (k / 3) as f64 * length;
-            let boundary = lap_part + sectors.get((k % 3) as usize).copied().unwrap_or(0.0);
-            if !(p1 >= boundary && p1 > p0) {
+        // Gate crossings, in order: only the next gate counts, crossed forwards within its
+        // finite segment. Several gates can fall in one step.
+        let mut earliest = 0.0;
+        while let Some(gate) = gates.get(self.next_gate) {
+            let Some(u) = forward_crossing(gate, from, to).filter(|u| *u >= earliest) else {
                 break;
+            };
+            earliest = u;
+            let tc = t0 + (t1 - t0) * u;
+            let lap_in_progress = self.laps_completed + 1;
+            let sector_done = match gate.kind {
+                GateKind::Sector(next) => Some(next - 1),
+                GateKind::Start => Some(3),
+                GateKind::Checkpoint => None,
+            };
+            if let Some(sector) = sector_done {
+                events.push(self.event(tc, ReplayEventType::Sector, |e| {
+                    e.lap = Some(lap_in_progress);
+                    e.sector = Some(sector);
+                    e.time_s = Some(tc - self.sector_start_t);
+                }));
+                self.sector_start_t = tc;
             }
-            let frac = ((boundary - p0) / (p1 - p0)).clamp(0.0, 1.0);
-            let tc = credit_from_t + (t1 - credit_from_t) * frac;
-            let lap_in_progress = u32::try_from((k - 1) / 3 + 1).unwrap_or(u32::MAX);
-            let sector = u8::try_from((k - 1) % 3 + 1).unwrap_or(3);
-            events.push(self.event(tc, ReplayEventType::Sector, |e| {
-                e.lap = Some(lap_in_progress);
-                e.sector = Some(sector);
-                e.time_s = Some(tc - self.sector_start_t);
-            }));
-            self.sector_start_t = tc;
-            if sector == 3 {
+            if gate.kind == GateKind::Start {
                 let lap_time = tc - self.lap_start_t;
                 self.laps_completed = lap_in_progress;
                 events.push(self.event(tc, ReplayEventType::Lap, |e| {
@@ -294,8 +256,29 @@ impl CarRecorder {
                 }
                 self.lap_start_t = tc;
             }
-            self.next_boundary += 1;
+            self.next_gate = (self.next_gate + 1) % count;
         }
+
+        // Timing progress: the last gate passed plus the projection beyond it, clamped to
+        // the next gate, never decreasing.
+        let last_index = (self.next_gate + count - 1) % count;
+        let s_last = gates.get(last_index).map_or(0.0, |g| g.s_m);
+        let s_next = if self.next_gate == 0 {
+            length
+        } else {
+            gates.get(self.next_gate).map_or(length, |g| g.s_m)
+        };
+        let span = s_next - s_last;
+        let ahead = (proj.s_m - s_last).rem_euclid(length);
+        let beyond = if ahead <= span {
+            ahead
+        } else if ahead - span < (length - span) / 2.0 {
+            span
+        } else {
+            0.0
+        };
+        let candidate = f64::from(self.laps_completed) * length + s_last + beyond;
+        self.progress_m = self.progress_m.max(candidate);
 
         // Off track: the CG is outside the track edges.
         let off = proj.distance_m > track.width_m() / 2.0;
