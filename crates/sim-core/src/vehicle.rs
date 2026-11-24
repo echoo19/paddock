@@ -20,6 +20,8 @@
 //! ordered front-left, front-right, rear-left, rear-right ([`crate::car::WHEEL_NAMES`]).
 //! Every formula is in `PHYSICS.md`.
 
+use std::cell::Cell;
+
 use crate::car::CarSpec;
 use crate::math::{atan2, clamp, cos, hypot, sin, wrap_angle};
 
@@ -87,7 +89,7 @@ impl Default for AirScale {
 
 /// The dynamic state of one car. Construct with [`CarState::new`] and advance with
 /// [`CarState::step`] or [`CarState::step_on`].
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone)]
 pub struct CarState {
     /// Position of the CG, world meters.
     pub x: f64,
@@ -114,6 +116,30 @@ pub struct CarState {
     pub transfer_fy_n: f64,
     /// Sliding energy dissipated by each tire so far, J.
     pub sliding_energy_j: [f64; 4],
+    /// `(heading bits, sin, cos)` of the last heading whose sine and cosine were computed. A
+    /// pure cache: [`CarState::heading_sin_cos`] recomputes whenever `heading` changed, so the
+    /// values are always exactly `sin(heading)` and `cos(heading)`.
+    trig: Cell<(u64, f64, f64)>,
+}
+
+impl PartialEq for CarState {
+    /// Compares the state, not the trig cache.
+    fn eq(&self, other: &Self) -> bool {
+        self.x == other.x
+            && self.y == other.y
+            && self.heading == other.heading
+            && self.vx == other.vx
+            && self.vy == other.vy
+            && self.yaw_rate == other.yaw_rate
+            && self.gear == other.gear
+            && self.shift_timer_s == other.shift_timer_s
+            && self.wear == other.wear
+            && self.ax_body == other.ax_body
+            && self.ay_body == other.ay_body
+            && self.transfer_fx_n == other.transfer_fx_n
+            && self.transfer_fy_n == other.transfer_fy_n
+            && self.sliding_energy_j == other.sliding_energy_j
+    }
 }
 
 /// What one wheel did during a step.
@@ -283,6 +309,21 @@ impl CarState {
             transfer_fx_n: 0.0,
             transfer_fy_n: 0.0,
             sliding_energy_j: [0.0; 4],
+            trig: Cell::new((heading.to_bits(), sin(heading), cos(heading))),
+        }
+    }
+
+    /// `(sin(heading), cos(heading))`, computed once per heading. The physics step, the body
+    /// velocity, the wheel positions, and the driver all need them every step.
+    pub fn heading_sin_cos(&self) -> (f64, f64) {
+        let bits = self.heading.to_bits();
+        let (cached, s, c) = self.trig.get();
+        if cached == bits {
+            (s, c)
+        } else {
+            let (s, c) = (sin(self.heading), cos(self.heading));
+            self.trig.set((bits, s, c));
+            (s, c)
         }
     }
 
@@ -293,7 +334,7 @@ impl CarState {
 
     /// Velocity in the body frame `(forward, right)`, m/s.
     pub fn body_velocity(&self) -> (f64, f64) {
-        let (s, c) = (sin(self.heading), cos(self.heading));
+        let (s, c) = self.heading_sin_cos();
         (self.vx * c + self.vy * s, -self.vx * s + self.vy * c)
     }
 
@@ -325,7 +366,7 @@ impl CarState {
 
     /// World positions of the four wheels, in wheel order.
     pub fn wheel_world_positions(&self, spec: &CarSpec) -> [(f64, f64); 4] {
-        let (s, c) = (sin(self.heading), cos(self.heading));
+        let (s, c) = self.heading_sin_cos();
         wheel_positions(spec).map(|(px, py)| (self.x + px * c - py * s, self.y + px * s + py * c))
     }
 
@@ -381,7 +422,7 @@ impl CarState {
     ) -> StepOutput {
         let controls = controls.sanitized();
         let m = spec.mass_kg;
-        let (sin_h, cos_h) = (sin(self.heading), cos(self.heading));
+        let (sin_h, cos_h) = self.heading_sin_cos();
         let (vxb, vyb) = (
             self.vx * cos_h + self.vy * sin_h,
             -self.vx * sin_h + self.vy * cos_h,

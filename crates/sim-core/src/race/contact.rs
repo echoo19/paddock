@@ -9,7 +9,6 @@
 //! velocities.
 
 use crate::car::CarSpec;
-use crate::math::{cos, sin};
 use crate::vehicle::CarState;
 
 /// Overlap left after a positional correction, m: the correction pushes this far past touching
@@ -43,11 +42,12 @@ pub struct Body {
 impl Body {
     /// The body of `car` with the footprint of `spec`.
     pub fn of(spec: &CarSpec, car: &CarState) -> Body {
+        let (s, c) = car.heading_sin_cos();
         Body {
             x: car.x,
             y: car.y,
-            ux: cos(car.heading),
-            uy: sin(car.heading),
+            ux: c,
+            uy: s,
             front: spec.body_front_m,
             rear: spec.body_rear_m,
             half_width: spec.body_width_m / 2.0,
@@ -406,6 +406,7 @@ pub fn solve(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::math::{cos, sin};
 
     fn body(x: f64, y: f64, heading: f64, vx: f64, vy: f64) -> Body {
         Body {

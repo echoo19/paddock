@@ -20,7 +20,7 @@ use serde::Serialize;
 
 use crate::driver::{Driver, DriverInput, NearbyCar, RacingLine, TrackPosition};
 use crate::hash::sha256_hex;
-use crate::math::{cos, round_to, sin, wrap_angle};
+use crate::math::{round_to, wrap_angle};
 use crate::replay::{CarRecorder, FRAME_HZ, GateSide, replay_hash, wheels_on_track_at};
 use crate::rng::Rng;
 use crate::time_trial::{
@@ -329,7 +329,7 @@ pub fn run_race_with(
         // 1. The start-of-step snapshot.
         views.clear();
         for r in &racers {
-            let (ux, uy) = (cos(r.car.heading), sin(r.car.heading));
+            let (uy, ux) = r.car.heading_sin_cos();
             views.push(View {
                 running: r.status == Status::Running,
                 s: r.proj.s_m,
