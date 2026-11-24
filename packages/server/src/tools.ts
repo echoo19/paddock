@@ -199,6 +199,7 @@ function checkPins(p: Paddock, session: SessionRow): SessionRow {
   const now = {
     sim_version: p.simVersion,
     ruleset: p.ruleset.id,
+    ruleset_hash: p.rulesetHash,
     protocol: PADDOCK_STANDARD_V1.id,
   };
   const changed = (Object.keys(now) as (keyof typeof now)[]).filter((k) => session[k] !== now[k]);
@@ -541,8 +542,8 @@ function beginSession(p: Paddock, at: string, args: Record<string, unknown>): To
       p.db
         .prepare(
           `INSERT INTO sessions (id, secret_hash, mode, model, harness, harness_version, created_at, last_call_at, status,
-           test_budget, test_runs_used, next_seq, sim_version, ruleset, protocol, run_token_id)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, 0, 2, ?, ?, ?, ?)`,
+           test_budget, test_runs_used, next_seq, sim_version, ruleset, ruleset_hash, protocol, run_token_id)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, 0, 2, ?, ?, ?, ?, ?)`,
         )
         .run(
           publicId,
@@ -556,6 +557,7 @@ function beginSession(p: Paddock, at: string, args: Record<string, unknown>): To
           budget,
           p.simVersion,
           p.ruleset.id,
+          p.rulesetHash,
           PADDOCK_STANDARD_V1.id,
           tokenId,
         );
@@ -567,6 +569,7 @@ function beginSession(p: Paddock, at: string, args: Record<string, unknown>): To
       benchmark_run: tokenId !== null,
       test_budget: budget,
       ruleset: p.ruleset.id,
+      ruleset_hash: p.rulesetHash,
       protocol: PADDOCK_STANDARD_V1.id,
       sim_version: p.simVersion,
       message:
@@ -601,6 +604,7 @@ const getRules: Handler = (p, ctx, args): GetRulesResult => {
   const t = PADDOCK_STANDARD_V1.test_run;
   return {
     ruleset: p.ruleset,
+    ruleset_hash: p.rulesetHash,
     design_schema: schemas.design,
     cost_table: {
       budget_cap: p.ruleset.budget_cap,
@@ -865,7 +869,7 @@ const submitEntry: Handler = (p, ctx, args): SubmitEntryResult => {
     },
   });
   p.events.emit({ type: 'entry_submitted', entry: p.summarize(entry) });
-  p.events.emit({ type: 'standings_changed' });
+  p.standingsChanged();
   p.queueMissingTimeTrials();
   return {
     entry,

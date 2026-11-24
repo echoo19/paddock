@@ -33,6 +33,7 @@ export interface SessionRow {
   entry_id: string | null;
   sim_version: string;
   ruleset: string;
+  ruleset_hash: string;
   protocol: string;
   run_token_id: string | null;
 }
@@ -79,6 +80,7 @@ export function sessionSummary(p: Paddock, row: SessionRow): SessionSummary {
     benchmark_run: row.run_token_id !== null,
     sim_version: row.sim_version,
     ruleset: row.ruleset,
+    ruleset_hash: row.ruleset_hash,
     protocol: row.protocol,
     created_at: row.created_at,
     last_call_at: row.last_call_at,

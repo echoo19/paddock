@@ -31,6 +31,10 @@ For the Vite dev server: start Paddock with `--allow-origin http://localhost:517
 
 For the web UI and anyone who integrated against the first version of this document:
 
+- **Connect lines (`GET /api/connect`, public).** One function builds the copy-paste lines that `paddock start` prints and that the UI should show. Anyone gets the HTTP lines; the operator also gets the stdio lines (they name local paths). See "Connecting an agent".
+- **`entry_updated` event.** Sent with the fresh `EntrySummary` whenever an entry's summary changes (time trials landing, races and gauntlets changing ratings, archiving). The garage can update one card instead of reloading on `standings_changed`.
+- **Ruleset content hash.** `ruleset_hash` (sha256 of the canonical ruleset document, keys sorted) is in `/api/health`, `/api/rules`, `get_rules`, `begin_session`, and `SessionSummary`. Sessions pin it next to the ruleset id; if it changes they expire like a simulator change. Time trials, races, ratings, and standings only count results made under the current hash. A rules file that differs from the one the data directory was created with is logged with `INTEGRITY:` and listed in `/api/integrity` with `kind: "ruleset"`.
+
 - **Sign-in (exploit fix).** The UI document no longer sets the operator cookie: anyone could fetch `/` and take it. Only a one-time link from `paddock start` or `paddock open` signs a browser in (see "Web UI sign-in"). Plain `GET /` and every static file carry no `Set-Cookie`.
 - **Health.** `data_dir` is only included for a caller with the operator token. New fields: `operator` (whether the request was authenticated) and `integrity_problems` (count; details at `GET /api/integrity`).
 - **Verify.** `VerifyResult.differences` lists what does not match. Verify now compares the whole stored result (classification, fastest lap, incidents, grid, replay hash, and both hashes) with the re-simulation, not only the hashes. Stored time trials are verified too: `POST /api/time-trials/verify`.
@@ -130,11 +134,12 @@ With a `run_token`, `mode` may be omitted (it is always `benchmark`), and `model
 All JSON. Errors everywhere are `{ "error": { "code", "message", "details"? } }` with the status from the table above. Auth: the operator cookie or `Authorization: Bearer <token>`, except where marked public.
 
 ```
-GET    /api/health                  public. HealthResponse { ok, app, version, sim_version, sim_backend, ruleset, protocol, benchmark_locked, operator, integrity_problems, data_dir (operator only) }
+GET    /api/health                  public. HealthResponse { ok, app, version, sim_version, sim_backend, ruleset, ruleset_hash, protocol, benchmark_locked, operator, integrity_problems, data_dir (operator only) }
+GET    /api/connect                 public. ConnectInfo { mcp_url, claude_code: { http, stdio? }, codex: { http, stdio? }, stdio_note? }  (stdio lines for the operator only)
 GET    /api/tools                   public. The tool definitions (names, descriptions, input schemas)
 POST   /api/tools/:tool             public. The agent tools (see above)
 
-GET    /api/rules                   RulesResponse { ruleset, design_schema, cost_table, benchmark: PADDOCK_STANDARD_V1 }
+GET    /api/rules                   RulesResponse { ruleset, ruleset_hash, design_schema, cost_table, benchmark: PADDOCK_STANDARD_V1 }
 GET    /api/tracks                  TrackSummary[]   public tracks; ?held_out=1 adds the held-out tracks
 GET    /api/tracks/:id              TrackGeometry    public or held-out
 
@@ -200,6 +205,7 @@ test_run          { session_id, run: TestRunSummary, design, summary: Telemetry 
                   then fetch /api/test-runs/:id/replay to play it
 entry_submitted   { entry: EntrySummary }
 entry_imported    { entry: EntrySummary }
+entry_updated     { entry: EntrySummary }                          an entry's summary changed (stats, archived)
 entry_removed     { entry_id }
 entry_archived    { entry_id, archived }
 race_finished     { race: RaceSummary }
@@ -209,6 +215,19 @@ standings_changed {}
 ```
 
 `session_id` in events is always the public id. Test laps are computed first, then announced: the replay is available when the event arrives.
+
+## Connecting an agent
+
+`GET /api/connect` returns the lines to paste; `paddock start` prints the same, from the same function (`connectInfo` in `packages/server/src/connect.ts`). For a server at `http://127.0.0.1:4700`:
+
+```
+Claude Code, HTTP:  claude mcp add --transport http paddock http://127.0.0.1:4700/mcp
+Codex, HTTP:        codex mcp add paddock --url http://127.0.0.1:4700/mcp
+Claude Code, stdio: claude mcp add paddock -- <node> <repo>/packages/cli/dist/bin.js mcp --data-dir <data dir>
+Codex, stdio:       codex mcp add paddock -- <node> <repo>/packages/cli/dist/bin.js mcp --data-dir <data dir>
+```
+
+`--port <n>` is added to the stdio lines when the server is not on 4700, and paths with spaces are quoted for a POSIX shell. The stdio form runs `paddock mcp`, which proxies to the running server or starts one. The syntax follows `claude mcp add --help` (`[options] <name> <commandOrUrl> [args...]`, `--transport http` for a URL) and `codex mcp add --help` (`<NAME> (--url <URL> | -- <COMMAND>...)`).
 
 ## What the operator boundary does and does not protect
 
@@ -286,6 +305,6 @@ data/
 
 The database is the source of truth for entries. An entry is committed to SQLite first and then its file is written with an exclusive create. On open, a missing entry file is rewritten from the database; a file that no longer matches is moved aside (`<id>.json.modified-<time>`) and rewritten; a file that is not an entry in the database is never adopted (use `paddock entry import`).
 
-Every race row keeps the full normalized `RaceRequest` (designs, track source, ruleset, laps, seed, contact, grid order) next to its result, so it can be re-run after its entries are removed. `paddock verify` and `POST /api/races/:id/verify` re-simulate from it and compare the whole result with what is stored. Each stored time trial keeps the entry content hash, the track source, the ruleset id, laps, seed, car name, and its replay hash, so `paddock verify --all` (which pages through `/api/race-ids` and `POST /api/time-trials/verify` until both are exhausted) re-runs every race and every time trial, prints one summary line for each, and exits non-zero on any mismatch.
+Every race and time-trial row records the simulator version and the ruleset id and content hash it ran under. Every race row keeps the full normalized `RaceRequest` (designs, track source, ruleset, laps, seed, contact, grid order) next to its result, so it can be re-run after its entries are removed. `paddock verify` and `POST /api/races/:id/verify` re-simulate from it and compare the whole result with what is stored. Each stored time trial keeps the entry content hash, the track source, the ruleset id, laps, seed, car name, and its replay hash, so `paddock verify --all` (which pages through `/api/race-ids` and `POST /api/time-trials/verify` until both are exhausted) re-runs every race and every time trial, prints one summary line for each, and exits non-zero on any mismatch.
 
 On open, each entry row's JSON is checked against its content hash. A row that fails is restored from its entry file when that file matches the hash; otherwise it is quarantined (never served, raced, or scored), its file is left alone, a line starting `INTEGRITY:` is logged, and it is listed by `GET /api/integrity`. Re-importing the entry's original exported file repairs it.

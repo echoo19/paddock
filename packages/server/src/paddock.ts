@@ -139,6 +139,7 @@ interface StoredTimeTrialRow {
   track_hash: string;
   track_json: string;
   ruleset: string;
+  ruleset_hash: string;
   car_name: string;
   laps: number;
   seed: number;
@@ -219,6 +220,8 @@ export class Paddock {
   readonly simVersion: string;
   readonly simBackend: string;
   readonly ruleset: Ruleset;
+  /** sha256 of the canonical ruleset document: two rulesets with the same id but different contents differ here. */
+  readonly rulesetHash: string;
   readonly tracks: TrackCatalog;
   readonly events = new EventBus();
   readonly dataDir: string;
@@ -241,6 +244,9 @@ export class Paddock {
   private readonly quarantined = new Set<string>();
   /** One-time sign-in codes for the web UI, by code, with their expiry (ms since epoch). */
   private readonly signInCodes = new Map<string, number>();
+  /** Last EntrySummary sent per entry (canonical JSON), to announce only real changes. */
+  private readonly sentSummaries = new Map<string, string>();
+  private entryUpdatesScheduled = false;
   private closed = false;
 
   /** Takes the data directory lock and opens it. Throws DataDirLocked if another process owns it. */
@@ -253,6 +259,7 @@ export class Paddock {
         p.loadBaselines(options.baselinesDir);
         await p.ensureSampleRace();
       }
+      p.diffSummaries(false);
       return p;
     } catch (err) {
       if (p) await p.close();
@@ -274,6 +281,7 @@ export class Paddock {
     this.simBackend = options.simBackend;
     this.gauntletParams = { ...DEFAULT_GAUNTLET_PARAMS, ...options.gauntlet };
     this.ruleset = parse('ruleset', JSON.parse(readFileSync(options.rulesetPath, 'utf8')));
+    this.rulesetHash = sha256Hex(canonicalJson(this.ruleset));
     if (this.ruleset.id !== PADDOCK_STANDARD_V1.ruleset) {
       this.log(
         `Ruleset ${this.ruleset.id} is not the protocol ruleset ${PADDOCK_STANDARD_V1.ruleset}.`,
@@ -291,6 +299,7 @@ export class Paddock {
       PADDOCK_STANDARD_V1.held_out_seeds,
       this.log,
     );
+    this.checkRulesetHash(options.rulesetPath);
     this.loadEntries();
     this.reconcileEntryFiles();
     // Only the owner gets here, so any job still marked running was abandoned.
@@ -537,8 +546,73 @@ export class Paddock {
     return undefined;
   }
 
+  /**
+   * The data directory remembers the ruleset contents it was created with. A
+   * different file under the same id is reported loudly: results made under the
+   * old contents no longer count, and the two must not be compared.
+   */
+  private checkRulesetHash(path: string): void {
+    const created = getMeta(this.db, 'ruleset_hash_created');
+    if (created === undefined) {
+      setMeta(this.db, 'ruleset_hash_created', this.rulesetHash);
+      setMeta(this.db, 'ruleset_id_created', this.ruleset.id);
+      return;
+    }
+    if (created === this.rulesetHash) return;
+    const createdId = getMeta(this.db, 'ruleset_id_created') ?? '(unknown)';
+    const message =
+      `The ruleset file ${path} (${this.ruleset.id}, content hash ${this.rulesetHash.slice(0, 12)}) is not the ` +
+      `ruleset this data directory was created with (${createdId}, content hash ${created.slice(0, 12)}). ` +
+      `Races, ratings, and time trials made under the other contents are not counted, and sessions started ` +
+      `under it are closed. Use the original rules file, or a fresh data directory for the new ruleset.`;
+    this.log(`INTEGRITY: ${message}`);
+    this.integrity.push({
+      kind: 'ruleset',
+      id: this.ruleset.id,
+      message,
+      detected_at: new Date().toISOString(),
+    });
+  }
+
   integrityReport(): IntegrityReport {
     return { ok: this.integrity.length === 0, problems: [...this.integrity] };
+  }
+
+  // -------------------------------------------------------------------------
+  // Change announcements
+  // -------------------------------------------------------------------------
+
+  /**
+   * Announces new standings, then (once per tick, however many changes land)
+   * an entry_updated event for every entry whose summary actually changed.
+   */
+  standingsChanged(): void {
+    if (this.closed) return;
+    this.events.emit({ type: 'standings_changed' });
+    if (this.entryUpdatesScheduled) return;
+    this.entryUpdatesScheduled = true;
+    setImmediate(() => {
+      this.entryUpdatesScheduled = false;
+      if (!this.closed) this.diffSummaries(true);
+    });
+  }
+
+  /** Compares every entry's summary with the last one sent; emits entry_updated for changes when `emit`. */
+  private diffSummaries(emit: boolean): void {
+    const seen = new Set<string>();
+    for (const rec of this.entries.values()) {
+      const summary = this.summarize(rec.entry);
+      const text = canonicalJson(summary);
+      const before = this.sentSummaries.get(summary.id);
+      // New entries announce themselves (entry_submitted / entry_imported); only changes go out here.
+      if (emit && before !== undefined && before !== text) {
+        this.events.emit({ type: 'entry_updated', entry: summary });
+      }
+      this.sentSummaries.set(summary.id, text);
+      seen.add(summary.id);
+    }
+    for (const id of [...this.sentSummaries.keys()])
+      if (!seen.has(id)) this.sentSummaries.delete(id);
   }
 
   // -------------------------------------------------------------------------
@@ -913,7 +987,7 @@ export class Paddock {
     this.invalidateRatings();
     if (!opts.quiet) {
       this.events.emit({ type: 'entry_imported', entry: this.summarize(entry) });
-      this.events.emit({ type: 'standings_changed' });
+      this.standingsChanged();
       this.queueMissingTimeTrials();
     }
     return { entry, created: true };
@@ -970,7 +1044,7 @@ export class Paddock {
     this.entries.delete(id);
     this.invalidateRatings();
     this.events.emit({ type: 'entry_removed', entry_id: id });
-    this.events.emit({ type: 'standings_changed' });
+    this.standingsChanged();
   }
 
   archiveEntry(id: string, archived: boolean): { entry_id: string; archived: boolean } {
@@ -980,7 +1054,7 @@ export class Paddock {
     rec.archived = archived;
     this.invalidateRatings();
     this.events.emit({ type: 'entry_archived', entry_id: id, archived });
-    this.events.emit({ type: 'standings_changed' });
+    this.standingsChanged();
     if (!archived) this.queueMissingTimeTrials();
     return { entry_id: id, archived };
   }
@@ -1000,9 +1074,10 @@ export class Paddock {
     const row = this.db
       .prepare(
         `SELECT status, total_time_s, best_lap_s, corners_json FROM time_trials
-         WHERE entry_id = ? AND content_hash = ? AND track_id = ? AND track_hash = ? AND laps = ? AND seed = ? AND sim_version = ?`,
+         WHERE entry_id = ? AND content_hash = ? AND track_id = ? AND track_hash = ? AND ruleset_hash = ?
+           AND laps = ? AND seed = ? AND sim_version = ?`,
       )
-      .get(entryId, hash, lt.track.id, lt.hash, laps, seed, this.simVersion) as
+      .get(entryId, hash, lt.track.id, lt.hash, this.rulesetHash, laps, seed, this.simVersion) as
       TimeTrialRow | undefined;
     if (!row) return undefined;
     return {
@@ -1042,9 +1117,9 @@ export class Paddock {
         this.db
           .prepare(
             `INSERT OR REPLACE INTO time_trials
-             (entry_id, content_hash, track_id, track_hash, track_json, ruleset, car_name, laps, seed, sim_version,
-              status, total_time_s, best_lap_s, corners_json, replay_hash)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+             (entry_id, content_hash, track_id, track_hash, track_json, ruleset, ruleset_hash, car_name, laps, seed,
+              sim_version, status, total_time_s, best_lap_s, corners_json, replay_hash)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           )
           .run(
             entry.id,
@@ -1053,6 +1128,7 @@ export class Paddock {
             lt.hash,
             trackJson,
             this.ruleset.id,
+            this.rulesetHash,
             entry.name,
             laps,
             seed,
@@ -1133,7 +1209,7 @@ export class Paddock {
     if (work.length > 0) {
       void this.track(
         Promise.allSettled(work).then(() => {
-          if (!this.closed) this.events.emit({ type: 'standings_changed' });
+          if (!this.closed) this.standingsChanged();
         }),
       );
     }
@@ -1149,8 +1225,12 @@ export class Paddock {
     if (this.ratingsCache) return this.ratingsCache;
     if (this.closed) return new Map();
     const rows = this.db
-      .prepare('SELECT result_json FROM races WHERE sim_version = ? AND ruleset = ?')
-      .all(this.simVersion, this.ruleset.id) as unknown as { result_json: string }[];
+      .prepare(
+        'SELECT result_json FROM races WHERE sim_version = ? AND ruleset = ? AND ruleset_hash = ?',
+      )
+      .all(this.simVersion, this.ruleset.id, this.rulesetHash) as unknown as {
+      result_json: string;
+    }[];
     const races: RatedRace[] = rows.map((r) => {
       const result = JSON.parse(r.result_json) as RaceResult;
       return { result_hash: result.result_hash, order: result.classification.map((c) => c.car_id) };
@@ -1403,9 +1483,9 @@ export class Paddock {
     if (opts.reuse) {
       const existing = this.db
         .prepare(
-          'SELECT * FROM races WHERE request_hash = ? AND sim_version = ? ORDER BY rowid LIMIT 1',
+          'SELECT * FROM races WHERE request_hash = ? AND sim_version = ? AND ruleset_hash = ? ORDER BY rowid LIMIT 1',
         )
-        .get(requestHash, this.simVersion) as RaceRow | undefined;
+        .get(requestHash, this.simVersion, this.rulesetHash) as RaceRow | undefined;
       if (existing) prepared.existing = existing;
     }
     return prepared;
@@ -1423,8 +1503,8 @@ export class Paddock {
       this.db
         .prepare(
           `INSERT INTO races (id, created_at, source, job_id, track_id, track_name, laps, seed, contact, sim_version,
-             ruleset, cars_json, request_hash, request_json, result_json, result_hash)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+             ruleset, ruleset_hash, cars_json, request_hash, request_json, result_json, result_hash)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         )
         .run(
           id,
@@ -1438,6 +1518,7 @@ export class Paddock {
           request.contact ? 1 : 0,
           this.simVersion,
           this.ruleset.id,
+          this.rulesetHash,
           JSON.stringify(prepared.cars),
           prepared.requestHash,
           JSON.stringify(request),
@@ -1478,7 +1559,7 @@ export class Paddock {
     const detail = this.recordRace(prepared, output, opts);
     if (!opts.quiet) {
       this.events.emit({ type: 'race_finished', race: detail.race });
-      this.events.emit({ type: 'standings_changed' });
+      this.standingsChanged();
     }
     return detail;
   }
@@ -1688,6 +1769,9 @@ export class Paddock {
       diff.push('the stored track is not valid JSON');
     }
     if (row.ruleset !== this.ruleset.id) diff.push(`it was run under ruleset ${row.ruleset}`);
+    else if (row.ruleset_hash !== this.rulesetHash) {
+      diff.push(`it was run under different contents of ruleset ${row.ruleset}`);
+    }
     if (row.sim_version !== this.simVersion)
       diff.push(`it was run on simulator ${row.sim_version}`);
     if (diff.length > 0 || !rec || !track) return out;
@@ -1848,7 +1932,7 @@ export class Paddock {
       .run(JSON.stringify(summary), id);
     const job = this.getGauntlet(id);
     this.events.emit({ type: 'gauntlet_finished', job });
-    this.events.emit({ type: 'standings_changed' });
+    this.standingsChanged();
     return job;
   }
 

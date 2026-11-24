@@ -3,7 +3,13 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { schemaNames, type Entry, type EntrySummary, type Standings } from '@paddock/shared';
+import {
+  schemaNames,
+  type ConnectInfo,
+  type Entry,
+  type EntrySummary,
+  type Standings,
+} from '@paddock/shared';
 import { DataDirLocked, readLock, startOwner, type Owner } from '@paddock/server';
 import { clean, listAllRaceIds, runCli, safeOutput, USAGE, type CliIo } from '../src/index.js';
 import {
@@ -303,11 +309,18 @@ describe('against the owner of the data directory', () => {
     };
     expect(health).toMatchObject({ app: 'paddock', benchmark_locked: true });
     expect(readLock(dir)?.port).toBe(Number(new URL(url).port));
+    const token = readFileSync(join(dir, 'operator-token'), 'utf8').trim();
+    const connectLines = (await (
+      await fetch(`${url}/api/connect`, { headers: { authorization: `Bearer ${token}` } })
+    ).json()) as ConnectInfo;
     stop();
     const out = await running;
     expect(out.code).toBe(0);
-    expect(out.stdout).toContain('claude mcp add --transport http paddock');
-    expect(out.stdout).toContain('codex mcp add paddock');
+    // The printed lines are exactly what GET /api/connect serves.
+    expect(out.stdout).toContain(connectLines.claude_code.http);
+    expect(out.stdout).toContain(connectLines.codex.http);
+    expect(out.stdout).toContain(connectLines.claude_code.stdio as string);
+    expect(out.stdout).toContain(connectLines.codex.stdio as string);
     expect(out.stdout).toContain('benchmark lock: on');
     // The sign-in link comes right after the URL.
     expect(out.stdout).toMatch(

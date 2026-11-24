@@ -22,6 +22,8 @@ export interface OwnerOptions {
   /** If the port is taken, listen on a free one instead (paddock mcp). */
   portFallback?: boolean;
   allowOrigins?: string[];
+  /** argv that runs the paddock CLI, for the stdio connect lines. */
+  cliCommand?: string[];
   /** Turn the benchmark lock on at start. */
   benchmarkLock?: boolean;
   poolSize?: number;
@@ -63,6 +65,7 @@ export async function startOwner(options: OwnerOptions): Promise<Owner> {
       host: options.host,
       webDistDir: options.paths.webDistDir,
       allowOrigins: options.allowOrigins ?? [],
+      ...(options.cliCommand ? { cliCommand: options.cliCommand } : {}),
     };
     try {
       server = await startServer({ ...common, port: options.port ?? DEFAULT_PORT });
