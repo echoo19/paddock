@@ -30,6 +30,16 @@ const MIN_POINT_SPACING_M: f64 = 1.0;
 const MIN_SAMPLES: usize = 8;
 /// Track width limits from `track.schema.json`.
 const WIDTH_RANGE: [f64; 2] = [8.0, 20.0];
+/// Most control points a track may have.
+pub const MAX_CONTROL_POINTS: usize = 500;
+/// Largest control point coordinate magnitude, meters.
+pub const MAX_COORDINATE_M: f64 = 20_000.0;
+/// Longest lap, meters.
+pub const MAX_LENGTH_M: f64 = 20_000.0;
+/// The centerline radius must exceed half the track width by this much, meters.
+pub const RADIUS_MARGIN_M: f64 = 1.0;
+/// Non-adjacent edge segments closer than this (m) touch: the track overlaps itself.
+const EDGE_CONTACT_M: f64 = 0.05;
 /// [`TrackModel::project_near`] searches this many samples either side of the hint.
 const LOCAL_WINDOW: usize = 6;
 
@@ -82,13 +92,45 @@ impl TrackModel {
     ///
     /// Errors: `invalid_request` for problems the track schema already rules out (fewer than
     /// four control points, width outside 8..=20 m, a non-finite coordinate, a malformed id);
-    /// `invalid_track` for a track that is well formed but unusable: control points closer
-    /// than 1 m, a corner tighter than half the track width, or edges that cross (the track
-    /// overlaps itself).
+    /// `invalid_track` for a track that is well formed but unusable: more than 500 control
+    /// points, a coordinate beyond 20,000 m, a lap longer than 20 km, control points closer
+    /// than 1 m, a centerline radius under half the width plus 1 m, or edges that cross or
+    /// touch (the track overlaps or retraces itself).
     pub fn new(track: &Track) -> Result<TrackModel, SimError> {
         check_schema_rules(track)?;
         let points = &track.control_points;
         let count = points.len();
+        // Size limits, checked before anything is allocated.
+        if count > MAX_CONTROL_POINTS {
+            return Err(SimError::invalid_track(format!(
+                "Invalid track {}: {count} control points, more than {MAX_CONTROL_POINTS}.",
+                track.id
+            )));
+        }
+        if let Some(i) = points
+            .iter()
+            .position(|p| p[0].abs() > MAX_COORDINATE_M || p[1].abs() > MAX_COORDINATE_M)
+        {
+            return Err(SimError::invalid_track(format!(
+                "Invalid track {}: control_points[{i}] is more than {MAX_COORDINATE_M} m from the \
+                 origin on an axis.",
+                track.id
+            )));
+        }
+        // A spline through the points is at least as long as the polygon through them.
+        let polygon: f64 = (0..count)
+            .map(|i| {
+                let p = points.get(i).copied().unwrap_or([0.0, 0.0]);
+                let q = points.get((i + 1) % count).copied().unwrap_or([0.0, 0.0]);
+                crate::math::hypot(q[0] - p[0], q[1] - p[1])
+            })
+            .sum();
+        if polygon > MAX_LENGTH_M {
+            return Err(SimError::invalid_track(format!(
+                "Invalid track {}: the lap is at least {:.0} m, longer than {MAX_LENGTH_M} m.",
+                track.id, polygon
+            )));
+        }
         for i in 0..count {
             let p = points.get(i).copied().unwrap_or([0.0, 0.0]);
             let q = points.get((i + 1) % count).copied().unwrap_or([0.0, 0.0]);
@@ -111,6 +153,30 @@ impl TrackModel {
                 track.id
             )));
         }
+        if spline_length > MAX_LENGTH_M {
+            return Err(SimError::invalid_track(format!(
+                "Invalid track {}: the lap is {spline_length:.0} m, longer than {MAX_LENGTH_M} m.",
+                track.id
+            )));
+        }
+        // The inside edge must not fold: check the radius on the cubics themselves, densely and
+        // at both ends of every segment, not only at the 2 m samples.
+        let min_radius = track.width_m / 2.0 + RADIUS_MARGIN_M;
+        let mut start_of_segment = 0.0;
+        for seg in &segments {
+            let (kappa, at) = seg.max_curvature();
+            if kappa * min_radius >= 1.0 {
+                return Err(SimError::invalid_track(format!(
+                    "Invalid track {}: at {:.1} m the centerline turns with radius {:.2} m; it \
+                     must be at least half the track width plus {RADIUS_MARGIN_M} m ({min_radius} \
+                     m) or the inside edge folds over itself.",
+                    track.id,
+                    start_of_segment + at,
+                    1.0 / kappa
+                )));
+            }
+            start_of_segment += seg.length();
+        }
         let n = ((spline_length / TARGET_DS_M).round() as usize).max(MIN_SAMPLES);
         let ds_m = spline_length / n as f64;
         let length_m = ds_m * n as f64;
@@ -124,20 +190,6 @@ impl TrackModel {
         let ys: Vec<f64> = samples.iter().map(|s| s.y).collect();
         let headings: Vec<f64> = samples.iter().map(|s| s.heading).collect();
         let curvature: Vec<f64> = samples.iter().map(|s| s.curvature).collect();
-
-        if let Some((i, k)) = curvature
-            .iter()
-            .enumerate()
-            .find(|(_, k)| k.abs() * half >= 1.0)
-        {
-            return Err(SimError::invalid_track(format!(
-                "Invalid track {}: at {:.1} m the centerline turns with radius {:.2} m, tighter \
-                 than half the track width ({half} m), so the inside edge folds over itself.",
-                track.id,
-                i as f64 * ds_m,
-                1.0 / k.abs()
-            )));
-        }
 
         let edge = |sign: f64| -> Vec<Point> {
             samples
@@ -608,7 +660,9 @@ fn edges_cross(left: &[Point], right: &[Point]) -> Option<usize> {
     }
     // Cells a few segments wide, and never more than about a million of them.
     let extent = (max_x - min_x).max(max_y - min_y).max(1.0);
-    let cell = (4.0 * longest).max(extent / 1000.0).max(1e-3);
+    let cell = (4.0 * longest + EDGE_CONTACT_M)
+        .max(extent / 1000.0)
+        .max(1e-3);
     let nx = ((max_x - min_x) / cell).floor() as usize + 1;
     let ny = ((max_y - min_y) / cell).floor() as usize + 1;
     let mut grid: Vec<Vec<usize>> = vec![Vec::new(); nx * ny];
@@ -616,13 +670,14 @@ fn edges_cross(left: &[Point], right: &[Point]) -> Option<usize> {
         |v: f64, lo: f64, count: usize| (((v - lo) / cell).floor() as usize).min(count - 1);
     for id in 0..2 * n {
         let (a, b) = seg(id);
+        let e = EDGE_CONTACT_M;
         let (x0, x1) = (
-            cell_of(a[0].min(b[0]), min_x, nx),
-            cell_of(a[0].max(b[0]), min_x, nx),
+            cell_of((a[0].min(b[0]) - e).max(min_x), min_x, nx),
+            cell_of(a[0].max(b[0]) + e, min_x, nx),
         );
         let (y0, y1) = (
-            cell_of(a[1].min(b[1]), min_y, ny),
-            cell_of(a[1].max(b[1]), min_y, ny),
+            cell_of((a[1].min(b[1]) - e).max(min_y), min_y, ny),
+            cell_of(a[1].max(b[1]) + e, min_y, ny),
         );
         for cy in y0..=y1 {
             for cx in x0..=x1 {
@@ -647,7 +702,7 @@ fn edges_cross(left: &[Point], right: &[Point]) -> Option<usize> {
                 }
                 let (a, b) = seg(p);
                 let (c, d) = seg(q);
-                if segments_cross(a, b, c, d) {
+                if segments_touch(a, b, c, d) {
                     return Some(p % n);
                 }
             }
@@ -660,12 +715,29 @@ fn orient(a: Point, b: Point, c: Point) -> f64 {
     (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
 }
 
-/// Proper crossing: each segment's endpoints lie strictly on opposite sides of the other.
-fn segments_cross(a: Point, b: Point, c: Point, d: Point) -> bool {
+/// Two segments cross, or come within [`EDGE_CONTACT_M`] of each other (touching, collinear
+/// overlap, or a retraced edge).
+fn segments_touch(a: Point, b: Point, c: Point, d: Point) -> bool {
     let d1 = orient(c, d, a);
     let d2 = orient(c, d, b);
     let d3 = orient(a, b, c);
     let d4 = orient(a, b, d);
-    ((d1 > 0.0 && d2 < 0.0) || (d1 < 0.0 && d2 > 0.0))
-        && ((d3 > 0.0 && d4 < 0.0) || (d3 < 0.0 && d4 > 0.0))
+    let crosses = ((d1 > 0.0 && d2 < 0.0) || (d1 < 0.0 && d2 > 0.0))
+        && ((d3 > 0.0 && d4 < 0.0) || (d3 < 0.0 && d4 > 0.0));
+    crosses
+        || point_segment_distance(a, c, d) <= EDGE_CONTACT_M
+        || point_segment_distance(b, c, d) <= EDGE_CONTACT_M
+        || point_segment_distance(c, a, b) <= EDGE_CONTACT_M
+        || point_segment_distance(d, a, b) <= EDGE_CONTACT_M
+}
+
+fn point_segment_distance(p: Point, a: Point, b: Point) -> f64 {
+    let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+    let len2 = dx * dx + dy * dy;
+    let t = if len2 > 0.0 {
+        (((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / len2).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    crate::math::hypot(p[0] - (a[0] + dx * t), p[1] - (a[1] + dy * t))
 }
