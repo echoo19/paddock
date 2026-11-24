@@ -315,6 +315,19 @@ fn scripted(
     api::run_scripted(&request).unwrap()
 }
 
+/// The base design of QA's gate-1 tests (`tests/sim-gates/tests/common`), edited.
+fn qa_base(edit: impl FnOnce(&mut Design)) -> Design {
+    let mut d = reference();
+    d.chassis.roll_stiffness_front_pct = 50.0;
+    d.powertrain.gear_ratios = vec![3.2, 2.3, 1.75, 1.4, 1.15, 0.95];
+    d.powertrain.final_drive = 3.8;
+    d.aero.front_wing_pct = 0.0;
+    d.aero.rear_wing_pct = 0.0;
+    d.cosmetic = None;
+    edit(&mut d);
+    d
+}
+
 fn with(edit: impl FnOnce(&mut Design)) -> Design {
     let mut d = reference();
     edit(&mut d);
@@ -394,6 +407,16 @@ fn braking_distance_from_200_kph() {
             false,
         ),
         ("reference, tier 2 (front lockup)", reference(), true),
+        (
+            "QA case B1: hard narrow, tier 1, 60% (locks)",
+            qa_base(|d| {
+                d.brakes.size_tier = 1;
+                d.tires.compound = sim_core::TireCompound::Hard;
+                d.tires.width = sim_core::TireWidth::Narrow;
+                d.powertrain.engine_tier = 2;
+            }),
+            true,
+        ),
         (
             "tier 3, 75% front",
             with(|d| {
@@ -513,6 +536,17 @@ fn steady_state_cornering_matches_grip_and_load() {
             }),
             ruleset(),
             45.0,
+        ),
+        (
+            "QA case K2: RWD tier 4, full wings, 50 m/s",
+            qa_base(|d| {
+                d.aero.front_wing_pct = 100.0;
+                d.aero.rear_wing_pct = 100.0;
+                d.powertrain.engine_tier = 4;
+                d.brakes.size_tier = 1;
+            }),
+            ruleset(),
+            50.0,
         ),
         (
             "full wings FWD, 40 m/s",
