@@ -64,3 +64,7 @@ Also required: unit tests for the sampler (always valid, covers the space), the 
 4. Decisions the brief did not settle
 5. Anything you need from the physics, driver, tracks, or schema, with evidence
 6. Known gaps
+
+## Evidence from real agents (added 2026-11-24)
+
+Six real model sessions (see `artifacts/agent-trials/wave-1.md`) all converged on the same car with the starting ruleset: tier 5 engine, rear-wheel drive, soft tires, big rear wing, and five of six on wide tires. AWD and the largest brakes lost every time an agent tried them, and tire wear was negligible (about 4.5% after 10 laps), so soft was a free choice. The four agents that used their budget well finished within 0.7% of each other. That is the dominance the balance gate exists to remove: after tuning, the same kind of trial should show agents making different, defensible choices, with the budget forcing real sacrifices. Treat "would six competent agents still all build the same car?" as a check alongside the optimizer.
