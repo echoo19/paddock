@@ -19,7 +19,7 @@
 //! All functions are pure and deterministic.
 
 use crate::CarSpec;
-use crate::math::{atan, cos, sin, tan};
+use crate::math::{atan, cos, sin};
 use crate::vehicle::{CarState, Controls, StepOutput};
 
 /// Share of full lock a planned state may need, slip included: the rest is for the
@@ -70,28 +70,15 @@ const ESTIMATE_DONE: f64 = 1e-3;
 const STRAIGHT_BRAKE_GRID: usize = 12;
 const GOLDEN_STEPS: usize = 8;
 
-/// Whether the car is driving or braking along the path.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Mode {
-    Drive,
-    Brake,
-}
-
 /// The car model: derived numbers from the spec, and the limit solvers.
 #[derive(Debug, Clone)]
 pub(crate) struct CarModel {
     pub m: f64,
     pub g: f64,
     pub wb: f64,
-    pub tw: f64,
     pub a: f64,
     pub b: f64,
-    pub h: f64,
     pub wd: f64,
-    pub roll_f: f64,
-    pub k_drag: f64,
-    pub q_front: f64,
-    pub q_rear: f64,
     pub brake_max: f64,
     pub brake_front: f64,
     pub drive_front: f64,
@@ -101,56 +88,9 @@ pub(crate) struct CarModel {
     pub curve_c: f64,
     /// Yaw moment of inertia, kg m^2.
     pub yaw_inertia: f64,
-    /// Sliding friction share and slide onset band of the tire curve (PHYSICS.md section 5).
-    pub sliding: f64,
-    pub onset_band: f64,
     spec: CarSpec,
     /// Tire wear the limits are found at, per wheel (0-1).
     wear: [f64; 4],
-}
-
-/// The four wheel loads (FL, FR, RL, RR) of PHYSICS.md section 4 for settled contact forces
-/// `fx` (body x) and `fy` (body y, positive to the right), with downforce `down_f`, `down_r`.
-pub(crate) fn wheel_loads(m: &CarModel, down_f: f64, down_r: f64, fx: f64, fy: f64) -> [f64; 4] {
-    let front0 = m.m * m.g * m.wd + down_f;
-    let rear0 = m.m * m.g * (1.0 - m.wd) + down_r;
-    let shift = crate::math::clamp(fx * m.h / m.wb, -rear0, front0);
-    let front = front0 - shift;
-    let rear = rear0 + shift;
-    let lateral = fy * m.h / m.tw;
-    let (lim_f, lim_r) = (front / 2.0, rear / 2.0);
-    let mut lat_f = crate::math::clamp(lateral * m.roll_f, -lim_f, lim_f);
-    let mut lat_r = crate::math::clamp(lateral * (1.0 - m.roll_f), -lim_r, lim_r);
-    let residual = lateral - lat_f - lat_r;
-    if residual != 0.0 {
-        let new_r = crate::math::clamp(lat_r + residual, -lim_r, lim_r);
-        let residual = residual - (new_r - lat_r);
-        lat_r = new_r;
-        lat_f = crate::math::clamp(lat_f + residual, -lim_f, lim_f);
-    }
-    [
-        (front / 2.0 + lat_f).max(0.0),
-        (front / 2.0 - lat_f).max(0.0),
-        (rear / 2.0 + lat_r).max(0.0),
-        (rear / 2.0 - lat_r).max(0.0),
-    ]
-}
-
-/// The largest longitudinal force magnitude each of two wheels (capacities `c1`, `c2`, equal
-/// longitudinal force on both) can carry while together still giving lateral force `y`:
-/// solves `sqrt(c1^2 - x^2) + sqrt(c2^2 - x^2) = y`. `None` when `y` alone exceeds them.
-pub(crate) fn axle_long_room(c1: f64, c2: f64, y: f64) -> Option<f64> {
-    let (big, small) = if c1 >= c2 { (c1, c2) } else { (c2, c1) };
-    let y = y.abs();
-    if y > big + small {
-        return None;
-    }
-    // With the weaker wheel fully used longitudinally, the stronger still gives this much.
-    if y <= (big * big - small * small).max(0.0).sqrt() {
-        return Some(small.max(0.0));
-    }
-    let root = (y * y + small * small - big * big) / (2.0 * y);
-    Some((small * small - root * root).max(0.0).sqrt())
 }
 
 /// Lateral force two wheels with capacities `c1`, `c2` can still give while each carries a
@@ -218,20 +158,13 @@ pub(crate) enum Use {
 
 impl CarModel {
     pub fn new(spec: &CarSpec) -> CarModel {
-        let half_rho = 0.5 * spec.air_density_kgm3;
         CarModel {
             m: spec.mass_kg,
             g: spec.gravity_ms2,
             wb: spec.wheelbase_m,
-            tw: spec.track_width_m,
             a: spec.cg_to_front_m,
             b: spec.cg_to_rear_m,
-            h: spec.cg_height_m,
             wd: spec.weight_front,
-            roll_f: spec.roll_front,
-            k_drag: half_rho * spec.drag_area_m2,
-            q_front: half_rho * spec.lift_area_front_m2,
-            q_rear: half_rho * spec.lift_area_rear_m2,
             brake_max: spec.brake_max_force_n,
             brake_front: spec.brake_front,
             drive_front: spec.drive_front,
@@ -240,8 +173,6 @@ impl CarModel {
             curve_b: spec.tire_curve_b,
             curve_c: spec.tire_curve_c,
             yaw_inertia: spec.yaw_inertia_kgm2,
-            sliding: spec.tire_sliding_ratio,
-            onset_band: spec.tire_slide_onset_band,
             spec: spec.clone(),
             wear: [0.0; 4],
         }
@@ -331,13 +262,6 @@ impl CarModel {
     /// Friction capacity of a fresh tire at `load`, scaled by `grip`.
     pub fn capacity(&self, load: f64, grip: f64) -> f64 {
         grip * self.spec.tire_mu_at(load, 0.0) * load
-    }
-
-    /// Settled loads at speed `v` holding speed with lateral acceleration `a_lat` (no
-    /// sideslip): for checks and for the controller's first step.
-    pub fn loads_at(&self, v: f64, a_lat: f64) -> [f64; 4] {
-        let (down_f, down_r) = self.spec.downforce_n(v);
-        wheel_loads(self, down_f, down_r, self.drag(v), self.m * a_lat.abs())
     }
 
     /// One evaluation of the simulator's forces: the car at speed `v` with sideslip `beta`,
@@ -533,8 +457,7 @@ impl CarModel {
             let step = if free_x {
                 // Toward full throttle or brake the difference must stay inside the command's
                 // range: step the other way near the top.
-                let jx = d(0.0, 0.0, FD_FORCE)
-                    .or_else(|| d(0.0, 0.0, -FD_FORCE).map(|(a, b, c)| (a, b, c)))?;
+                let jx = d(0.0, 0.0, FD_FORCE).or_else(|| d(0.0, 0.0, -FD_FORCE))?;
                 solve3(
                     [[jd.0, jb.0, jx.0], [jd.1, jb.1, jx.1], [jd.2, jb.2, jx.2]],
                     [-e1, -e2, -e3],
@@ -768,6 +691,7 @@ impl CarModel {
         Some(t)
     }
 
+    #[cfg(test)]
     /// The largest lateral acceleration the car can hold at speed `v`, m/s^2: up from a
     /// straight in steps of [`CONTINUATION_STEP`] while the trim is holdable, then bisection.
     pub fn max_lateral(&self, v: f64) -> f64 {
@@ -821,6 +745,7 @@ impl CarModel {
         (lo, guess)
     }
 
+    #[cfg(test)]
     /// The drive forces (N) with which the car holds a path of lateral acceleration `a_lat` at
     /// speed `v`: the interval `[lo, hi]` (on a steered driven axle the lower end can be above
     /// zero: steering can need drive), up to full throttle in the policy's gear, and the trims
@@ -884,6 +809,7 @@ impl CarModel {
         Some((lo, hi))
     }
 
+    #[cfg(test)]
     /// The hardest braking on a path of lateral acceleration `a_lat` at speed `v`: the trim at
     /// the largest brake input that keeps every wheel inside its grip (on a straight, the input
     /// that stops hardest, past first lock where that is more and the car stays stable).
@@ -1059,10 +985,4 @@ fn solve3(m: [[f64; 3]; 3], b: [f64; 3]) -> Option<[f64; 3]> {
         *slot = det3(mk) / det;
     }
     Some(out)
-}
-
-/// Tan for tests and the controller's kinematic steer.
-#[allow(dead_code)]
-fn tan_of(x: f64) -> f64 {
-    tan(x)
 }
