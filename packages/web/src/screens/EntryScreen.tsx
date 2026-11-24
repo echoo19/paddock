@@ -91,10 +91,7 @@ export function EntryScreen({ id, run }: { id: string; run?: string | undefined 
     >
       <EntryHeader entry={entry} archived={archived} stats={stats} benchmarkRun={benchmarkRun} />
       <div className="entry__top">
-        <DesignPanel
-          entry={entry}
-          ruleset={rules.status === 'ok' ? rules.data.ruleset : undefined}
-        />
+        <DesignPanel entry={entry} />
         <section className="panel notes" aria-labelledby="notes-h">
           <header className="panel__head">
             <h2 id="notes-h" className="panel__title">
@@ -137,6 +134,7 @@ export function EntryScreen({ id, run }: { id: string; run?: string | undefined 
           </dl>
         </section>
       </div>
+      <BudgetPanel entry={entry} ruleset={rules.status === 'ok' ? rules.data.ruleset : undefined} />
       <BuildHistory entry={entry} run={run} />
     </div>
   );
@@ -229,10 +227,8 @@ function EntryHeader({
   );
 }
 
-function DesignPanel({ entry, ruleset }: { entry: Entry; ruleset: Ruleset | undefined }) {
+function DesignPanel({ entry }: { entry: Entry }) {
   const groups = designGroups(entry.design);
-  const cost = ruleset ? costBreakdown(entry.design, ruleset) : null;
-  const maxLine = cost ? Math.max(...cost.lines.map((l) => l.points), 1) : 1;
   return (
     <section className="panel design" aria-labelledby="design-h" data-testid="entry-design">
       <header className="panel__head">
@@ -255,45 +251,55 @@ function DesignPanel({ entry, ruleset }: { entry: Entry; ruleset: Ruleset | unde
           </div>
         ))}
       </div>
-      <div className="cost" data-testid="entry-cost">
-        <div className="cost__head">
-          <h3 className="subhead">Budget</h3>
-          {cost ? (
-            <span className="cost__total">
-              <b>{cost.total}</b> / {cost.cap} points
-            </span>
-          ) : null}
-        </div>
+    </section>
+  );
+}
+
+/** What the design spends of the budget, by item, from the ruleset's cost table. */
+function BudgetPanel({ entry, ruleset }: { entry: Entry; ruleset: Ruleset | undefined }) {
+  const cost = ruleset ? costBreakdown(entry.design, ruleset) : null;
+  const maxLine = cost ? Math.max(...cost.lines.map((l) => l.points), 1) : 1;
+  return (
+    <section className="panel cost" data-testid="entry-cost" aria-labelledby="cost-h">
+      <header className="panel__head cost__head">
+        <h2 id="cost-h" className="panel__title">
+          Budget
+        </h2>
         {cost ? (
-          <>
-            <div className="cost__stack" aria-hidden="true">
-              {cost.lines
-                .filter((l) => l.points > 0)
-                .map((l) => (
-                  <span
-                    key={l.item}
-                    style={{ width: `${(l.points / cost.cap) * 100}%` }}
-                    title={`${l.label}: ${l.points}`}
-                  />
-                ))}
-            </div>
-            <ul className="cost__lines">
-              {cost.lines.map((l) => (
-                <li key={l.item}>
-                  <span className="cost__label">{l.label}</span>
-                  <span className="cost__choice">{l.choice}</span>
-                  <span className="cost__bar" aria-hidden="true">
-                    <span style={{ width: `${(l.points / maxLine) * 100}%` }} />
-                  </span>
-                  <span className="cost__pts">{l.points}</span>
-                </li>
+          <span className="cost__total">
+            <b>{cost.total}</b> / {cost.cap} points
+          </span>
+        ) : null}
+      </header>
+      {cost ? (
+        <>
+          <div className="cost__stack" aria-hidden="true">
+            {cost.lines
+              .filter((l) => l.points > 0)
+              .map((l) => (
+                <span
+                  key={l.item}
+                  style={{ width: `${(l.points / cost.cap) * 100}%` }}
+                  title={`${l.label}: ${l.points}`}
+                />
               ))}
-            </ul>
-          </>
-        ) : (
-          <Skeleton height={140} />
-        )}
-      </div>
+          </div>
+          <ul className="cost__lines">
+            {cost.lines.map((l) => (
+              <li key={l.item}>
+                <span className="cost__label">{l.label}</span>
+                <span className="cost__choice">{l.choice}</span>
+                <span className="cost__bar" aria-hidden="true">
+                  <span style={{ width: `${(l.points / maxLine) * 100}%` }} />
+                </span>
+                <span className="cost__pts">{l.points}</span>
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : (
+        <Skeleton height={140} />
+      )}
     </section>
   );
 }

@@ -112,6 +112,13 @@ Hierarchy comes from size, weight and the three inks, never from uppercase or op
 Uppercase appears only in content that is a code (SOF, GRI, AWD). `letter-spacing` is never
 positive.
 
+### 2.2a Wordmark
+
+The P of Paddock sits in the position plate the broadcast puts on every car (an ink box, 2px
+radius, the letter knocked out in the ground color), then "addock" in the same condensed 680 cut.
+The identity is built from the product's own geometry: no gradient, no icon in a tile, no second
+mark. It is the only place the plate appears outside the canvas.
+
 ### 2.3 Radius
 
 **Ceiling 6px.** Paddock's shapes come from timing screens, pit boards and scrutineering stickers:
@@ -326,7 +333,9 @@ A strict 20px safe margin (12 in compact stages). Everything sits on that grid:
 
 **Inside the canvas**, effects are content and are art-directed, not sprinkled: the track edge
 glow is one cyan at three widths; kerbs are red and white blocks at apex and exit; trails take the
-car's own livery and lengthen with speed; tire marks are near-black rubber; smoke is grey, dust is
+car's own livery and lengthen with speed, tuned on real replays to about three car lengths at
+100 km/h and six at 230 km/h, the two wheel lines at 60% so the trail reads as speed and not as
+a streak across the frame; tire marks are near-black rubber; smoke is grey, dust is
 sand, sparks run from white-hot to orange. A sparse dot field on the ground gives the eye a
 reference for speed when the camera follows a car down a straight. No vignette, no bloom.
 

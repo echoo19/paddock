@@ -10,6 +10,7 @@ import { StandingsScreen } from './screens/StandingsScreen';
 import { WorkshopScreen } from './screens/WorkshopScreen';
 import { EmptyState } from './components/ui';
 import { IntegrityBanner } from './components/IntegrityBanner';
+import { Wordmark } from './components/Wordmark';
 import { SignedOutScreen } from './screens/SignedOutScreen';
 import { RateLimitedScreen } from './screens/RateLimitedScreen';
 import { FileX, IconContext, LockSimple } from '@phosphor-icons/react';
@@ -54,7 +55,9 @@ function Gate() {
     return (
       <div className="app app--signin">
         <header className="nav" data-testid="nav">
-          <span className="wordmark">Paddock</span>
+          <span className="wordmark">
+            <Wordmark />
+          </span>
         </header>
         <main id="main" className="app__main">
           <RateLimitedScreen
@@ -74,7 +77,9 @@ function Gate() {
     return (
       <div className="app app--signin">
         <header className="nav" data-testid="nav">
-          <span className="wordmark">Paddock</span>
+          <span className="wordmark">
+            <Wordmark />
+          </span>
         </header>
         <main id="main" className="app__main">
           <SignedOutScreen
@@ -151,7 +156,7 @@ function Shell({ health }: { health: Resource<HealthResponse> }) {
           data-testid="nav-home"
           aria-label="Paddock home"
         >
-          Paddock
+          <Wordmark />
         </Link>
         <nav className="nav__links" aria-label="Main">
           {NAV.map((item) => {
