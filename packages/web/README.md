@@ -24,17 +24,43 @@ All data goes through the `DataSource` interface in `src/data/types.ts`.
   checked against the recorded ones) and fixture standings. It can only "start" the one recorded
   race (all eight entries, Example Ring, 3 laps) and says so for any other line-up. The live
   workshop replays one benchmark entry's build history on a timer.
-- `HttpDataSource` talks to the local server per `docs/briefs/api-sketch.md`: HTTP under `/api`,
-  events on `WS /ws`.
+- `HttpDataSource` talks to the local server per `docs/API.md`, with the server's types from
+  `@paddock/shared`: HTTP under `/api`, events on `WS /ws`. Every response body and every event goes
+  through one validation layer (`src/data/schema.ts`) before a screen sees it: schema documents
+  (entries, replays, results, telemetry) use the shared validators, the API envelopes are checked
+  field by field, pending metrics stay `null` (shown as pending, never as zero or ranked), and a
+  replay with no frames becomes an "empty recording" state. Malformed events are dropped.
 
 Which one is used: `?fixtures=1` forces fixtures, `?fixtures=0` forces the server. Otherwise the
-Vite dev server uses fixtures (set `VITE_PADDOCK_API=http://localhost:4700` to develop against a
-running server) and a production build talks to the origin that served it.
+Vite dev server uses fixtures and a production build talks to the origin that served it.
+
+## Signing in (server mode)
+
+The server signs a browser in only through a one-time link: `paddock start` prints
+`Sign in to the web UI: http://127.0.0.1:<port>/?k=<code>`, and `paddock open` prints a fresh one.
+On load the app asks `GET /api/health`; if `operator` is false, or any operator call answers 401,
+it shows the signed-out screen (`screen-signed-out`) with both ways in. The cookie belongs to
+`127.0.0.1`; a page opened on `localhost` says so and links to the same path on `127.0.0.1`.
+Fixture mode never shows this screen. A server reporting `integrity_problems` gets a warning banner
+with the details from `GET /api/integrity`; benchmark lock shows a chip in the nav.
+
+## Developing against a running Paddock
+
+```sh
+node packages/cli/dist/bin.js start --allow-origin http://localhost:5173 --data-dir .tmp/dev-data
+PADDOCK_URL=http://127.0.0.1:4700 PADDOCK_DATA_DIR=.tmp/dev-data pnpm --filter @paddock/web dev
+```
+
+With `PADDOCK_URL` set, the Vite dev server proxies `/api` and `/ws` to Paddock and adds
+`Authorization: Bearer <token>` from `<PADDOCK_DATA_DIR>/operator-token` (or
+`PADDOCK_OPERATOR_TOKEN`); the app then uses the server instead of fixtures. The token stays in the
+Vite process.
 
 ## Routes
 
 Hash routes, so `dist/` works from any static path: `#/`, `#/race/:id` (`sample` for the sample
-race), `#/garage`, `#/entries/:id?run=:testRunId`, `#/standings`, `#/workshop/:sessionId?`.
+race; in fixture mode `stress` is a synthetic mark-heavy 8-car, 10-lap race for performance
+checks), `#/garage`, `#/entries/:id?run=:testRunId`, `#/standings`, `#/workshop/:sessionId?`.
 
 ## Test hooks
 
@@ -68,12 +94,22 @@ standings `standings-table`, `standings-row`, `sort-{score,gap,rating,races,name
 `workshop-trend`, `call-feed`.
 
 Keyboard on race stages: Space or K play/pause, Left/Right (J/L) 5 s (Shift for 1 s), Home/End,
-R restart, 1 to 5 for 1x to 16x, C cycles the camera.
+R restart, 1 to 5 for 1x to 16x, C cycles the camera. A focused control (button, link, input,
+tab, slider) keeps its own keys, so Space presses a focused button. The home preview has its own
+pause button (`preview-toggle`) and starts paused under `prefers-reduced-motion`.
 
 ## Rendering notes
 
-- Everything drawn for time `t` is a pure function of `t`: tire marks are the recorded mark segments
-  up to the current frame (cached in fixed chunks), smoke and sparks are seeded per frame and aged
-  by `t`, trails sample past poses, and the camera averages over a short look-back window.
+- Everything drawn for time `t` is a pure function of `t`: smoke and sparks are seeded per frame
+  and aged by `t`, trails sample past poses, the camera averages over a short look-back window, the
+  fastest-lap banner's entrance runs on replay time, and a camera switch while paused snaps.
+- Tire marks are kept as one byte per car per frame and baked into one track-space render texture
+  as playback passes them; a backward seek clears and re-bakes. Scene geometry stays fixed however
+  long the race.
+- Playback consumes the full wall time between frames and pauses while the page is hidden. The
+  time display subscribes to the clock on its own, throttled to 8 updates a second, so 8x and 16x
+  do not re-render React every frame.
+- Once a car stops, and for every car at the last frame, the tower takes order, status, and gaps
+  from the official race result; the results panel and tower share one gap text.
 - On a software WebGL rasterizer (SwiftShader, llvmpipe) the canvas drops MSAA and renders at 1x,
   since multisampling costs more than the scene there.
