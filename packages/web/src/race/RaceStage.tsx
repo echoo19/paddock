@@ -413,6 +413,7 @@ export function RaceStage({
           }
           {...(title !== undefined ? { title } : {})}
           {...(variant === 'preview' ? { maxRows: 4 } : {})}
+          animate={clockState.playing}
         />
       ) : null}
 

@@ -7,7 +7,7 @@ export const PALETTE = {
   ground: 0x0b0e15,
   groundDot: 0x1a2130,
   runoff: 0x10141d,
-  asphalt: 0x1a1f2a,
+  asphalt: 0x1e2430,
   asphaltLine: 0x232937,
   edge: 0xd9f1ff,
   edgeGlow: 0x4cc9ff,

@@ -9,7 +9,6 @@ import { RaceScreen } from './screens/RaceScreen';
 import { StandingsScreen } from './screens/StandingsScreen';
 import { WorkshopScreen } from './screens/WorkshopScreen';
 import { EmptyState } from './components/ui';
-import { ensureTestApi } from './race/test-api';
 
 export function App({ source }: { source?: DataSource }) {
   const ds = useMemo(
@@ -21,7 +20,6 @@ export function App({ source }: { source?: DataSource }) {
       ),
     [source],
   );
-  useEffect(() => ensureTestApi(), []);
   return (
     <DataProvider source={ds}>
       <Shell />

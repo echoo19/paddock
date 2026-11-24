@@ -399,7 +399,9 @@ export class RaceRenderer {
   }
 
   setMode(mode: CameraMode, animate = true): void {
-    if (animate && this.lastView) {
+    const reduceMotion =
+      typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (animate && !reduceMotion && this.lastView) {
       this.blendFrom = { ...this.lastView };
       this.blendStart = performance.now();
     } else {
@@ -463,9 +465,9 @@ export class RaceRenderer {
       g.moveTo(s.ax, s.ay)
         .lineTo(s.bx, s.by)
         .stroke({
-          width: s.width,
+          width: s.width * 1.15,
           color: PALETTE.rubber,
-          alpha: s.heavy ? 0.85 : 0.6,
+          alpha: s.heavy ? 0.95 : 0.78,
           cap: 'round',
         });
     }

@@ -351,6 +351,61 @@ code {
   color: var(--accent);
 }
 
+.recent {
+  margin-top: 40px;
+}
+
+.recent__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--line-soft);
+  border-radius: var(--r-panel);
+  overflow: hidden;
+}
+
+.recent__row {
+  display: grid;
+  grid-template-columns: 200px 1fr 1fr 18px;
+  gap: 16px;
+  align-items: center;
+  padding: 14px 18px;
+  text-decoration: none;
+  background: var(--surface);
+  transition: background 140ms var(--ease-out);
+}
+
+.recent li + li .recent__row {
+  border-top: 1px solid var(--line-soft);
+}
+
+.recent__row:hover {
+  background: var(--surface-2);
+}
+
+.recent__track {
+  font-weight: 700;
+}
+
+.recent__winner {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink-2);
+}
+
+.recent__swatch {
+  width: 4px;
+  height: 16px;
+  border-radius: 2px;
+}
+
+.recent__row svg {
+  width: 16px;
+  height: 16px;
+  color: var(--ink-3);
+}
+
 /* ---------- Race screen ---------- */
 
 .race-screen {

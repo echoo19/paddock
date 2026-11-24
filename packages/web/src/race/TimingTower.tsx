@@ -14,6 +14,8 @@ interface Props {
   title?: string;
   /** Show only the top N rows (home preview). */
   maxRows?: number;
+  /** Slide rows and flash gains only during playback; seeks and scrubs jump. */
+  animate?: boolean;
 }
 
 const ROW_H = 34;
@@ -32,6 +34,7 @@ export function TimingTower({
   onSelectCar,
   title,
   maxRows,
+  animate = true,
 }: Props) {
   const rowH = compact ? ROW_H_COMPACT : ROW_H;
   const byCar = new Map(rows.map((r) => [r.car, r]));
@@ -45,19 +48,19 @@ export function TimingTower({
     for (const r of rows) {
       const before = prevPos.current.get(r.car);
       const el = list.querySelector<HTMLElement>(`[data-car="${r.car}"]`);
-      if (el && before !== undefined && r.position < before) {
+      if (animate && el && before !== undefined && r.position < before) {
         el.classList.remove('gained');
         void el.offsetWidth;
         el.classList.add('gained');
       }
       prevPos.current.set(r.car, r.position);
     }
-  }, [rows]);
+  }, [rows, animate]);
 
   const single = index.cars.length === 1;
   return (
     <section
-      className={`tower${compact ? ' tower--compact' : ''}`}
+      className={`tower${compact ? ' tower--compact' : ''}${animate ? '' : ' tower--instant'}`}
       data-testid="timing-tower"
       aria-label="Timing tower"
     >

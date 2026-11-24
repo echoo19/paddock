@@ -17,6 +17,7 @@ export function HomeScreen() {
   }, []);
   const entries = useResource((d) => d.listEntries(), []);
   const standings = useResource((d) => d.standings(), []);
+  const races = useResource((d) => d.listRaces(), []);
 
   const leader =
     standings.status === 'ok'
@@ -129,6 +130,48 @@ export function HomeScreen() {
           <ArrowRight className="home-link__arrow" weight="bold" />
         </Link>
       </section>
+      {races.status === 'ok' && races.data.length > 0 ? (
+        <section className="recent" aria-labelledby="recent-h" data-testid="recent-races">
+          <h2 id="recent-h" className="section-title">
+            Races
+          </h2>
+          <ul className="recent__list">
+            {races.data.slice(0, 6).map((r) => {
+              const winner =
+                entries.status === 'ok'
+                  ? entries.data.find((e) => e.id === r.winner_id)
+                  : undefined;
+              return (
+                <li key={r.race_id}>
+                  <Link
+                    to={{ name: 'race', id: r.race_id }}
+                    className="recent__row"
+                    data-testid="recent-race"
+                  >
+                    <span className="recent__track">{r.track_name ?? r.track_id}</span>
+                    <span className="muted">
+                      {r.entry_ids.length} cars, {r.laps} laps, seed {r.seed}
+                    </span>
+                    <span className="recent__winner">
+                      {winner ? (
+                        <>
+                          <span
+                            className="recent__swatch"
+                            style={{ background: winner.design.cosmetic?.primary_color ?? '#888' }}
+                            aria-hidden="true"
+                          />
+                          Won by {winner.name}
+                        </>
+                      ) : null}
+                    </span>
+                    <ArrowRight weight="bold" aria-hidden="true" />
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      ) : null}
     </div>
   );
 }

@@ -966,6 +966,10 @@ textarea {
   color: var(--accent);
 }
 
+.tower--instant .tower-row {
+  transition: none;
+}
+
 .tower-row.gained .tower-row__btn {
   animation: gained 1.1s var(--ease-out);
 }
