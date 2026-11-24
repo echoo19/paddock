@@ -120,8 +120,9 @@
   z-index: var(--z-stage-overlay);
 }
 
+/* Controls on the stage keep the 3:1 control edge; the panels keep the quiet one. */
 .icon-btn--overlay {
-  border-color: var(--edge);
+  border-color: var(--control);
   background: var(--overlay);
 }
 
@@ -560,7 +561,7 @@
 }
 
 .playback .icon-btn {
-  border-color: var(--edge);
+  border-color: var(--control);
   background: transparent;
 }
 
@@ -727,7 +728,7 @@
   right: var(--sp-5);
   bottom: calc(var(--sp-5) + 56px + var(--sp-3));
   z-index: var(--z-stage-overlay);
-  border-color: var(--edge);
+  border-color: var(--control);
   background: var(--overlay);
 }
 

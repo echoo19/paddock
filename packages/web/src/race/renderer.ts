@@ -213,7 +213,7 @@ function drawTrack(track: TrackGeometry): Container {
   for (const edge of [track.left_edge, track.right_edge]) {
     core
       .poly(flat(edge), true)
-      .stroke({ width: 0.22, color: PALETTE.edge, alpha: 0.85, join: 'round' });
+      .stroke({ width: 0.22, color: PALETTE.edge, alpha: 0.7, join: 'round' });
   }
   layer.addChild(core);
 

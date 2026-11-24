@@ -4,6 +4,7 @@
  * through a label below it, or a name reads as belonging to the wrong dot.
  */
 import { describe, expect, it } from 'vitest';
+import { tickDecimals } from '../src/components/charts';
 import { gapDomain, gapLanes } from '../src/screens/StandingsScreen';
 
 const W = 7.2; // LABEL_CH_PX in StandingsScreen
@@ -81,5 +82,14 @@ describe('gapLanes always finishes', () => {
     expect(lanes.size).toBe(2);
     // The stem of 'under' rises through no label: it sits below the hanging one.
     expect(lanes.get('under')!.lane).toBeLessThan(lanes.get('right')!.lane);
+  });
+});
+
+describe('chart ticks', () => {
+  it('carry the decimals their spacing needs, so 35.75 never reads as 35.8', () => {
+    expect(tickDecimals([35.65, 35.7, 35.75])).toBe(2);
+    expect(tickDecimals([35.5, 36, 36.5])).toBe(1);
+    expect(tickDecimals([0, 5, 10])).toBe(0);
+    expect(tickDecimals([28.6, 28.8, 29])).toBe(1);
   });
 });

@@ -85,20 +85,48 @@ describe('garage race builder', () => {
     // The settings sit in the page and say what fixture data can play.
     const setup = screen.getByTestId('race-setup');
     expect(within(setup).getByTestId('race-track-fixed').textContent).toMatch(/Example Ring/);
-    expect(setup.textContent).toMatch(/The recorded race has all 8 cars/);
+    expect(setup.textContent).toMatch(/The recorded race has 8 cars/);
     await act(async () => {
       fireEvent.click(within(cards[0]!).getByTestId('garage-card-select'));
       await Promise.resolve();
     });
     const dock = screen.getByTestId('race-builder');
     expect(dock.textContent).toMatch(/1\s*car/);
-    // Fixture data holds one race: Start stays off until every car is picked.
+    // Fixture data holds one race: Start stays off until its cars are picked,
+    // and the dock offers to pick the rest without scrolling back up.
     expect(screen.getByTestId<HTMLButtonElement>('start-race').disabled).toBe(true);
+    expect(screen.getByTestId('pick-lineup').textContent).toBe('Pick the other 7');
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('pick-lineup'));
+      await Promise.resolve();
+    });
+    expect(screen.getByTestId<HTMLButtonElement>('start-race').disabled).toBe(false);
+  });
+
+  it('in fixture mode plays the recorded line-up, not every car in the garage', async () => {
+    const base = new FixtureDataSource({ dataUrl: '/fixture-data/', fetch: fileFetch });
+    const list = await base.listEntries();
+    const extra = { ...list[0]!, id: 'ent_imported', name: 'Imported Car' };
+    const ds = Object.assign(Object.create(Object.getPrototypeOf(base) as object), base, {
+      listEntries: () => Promise.resolve([...list, extra]),
+    }) as FixtureDataSource;
+    await act(async () => {
+      render(
+        <DataProvider source={ds}>
+          <GarageScreen />
+        </DataProvider>,
+      );
+      await new Promise((r) => setTimeout(r, 60));
+    });
+    await screen.findAllByTestId('garage-card');
+    expect(screen.getByTestId('race-setup').textContent).toMatch(/The recorded race has 8 cars/);
+    expect(screen.getByTestId('select-all').textContent).toBe('Pick its 8');
     await act(async () => {
       fireEvent.click(screen.getByTestId('select-all'));
       await Promise.resolve();
     });
     expect(screen.getByTestId<HTMLButtonElement>('start-race').disabled).toBe(false);
+    expect(screen.getByTestId('race-builder').textContent).toMatch(/8\s*cars/);
   });
 
   it('every card shows its lap on the race track, the one large figure', async () => {

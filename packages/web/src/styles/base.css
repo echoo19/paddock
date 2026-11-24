@@ -330,7 +330,7 @@ code {
   display: inline-flex;
   gap: 2px;
   padding: 2px;
-  border: var(--hairline) solid var(--edge);
+  border: var(--hairline) solid var(--control);
   border-radius: var(--r-2);
   background: var(--sunk);
 }

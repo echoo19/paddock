@@ -480,7 +480,8 @@ function BuildHistory({ entry, run }: { entry: Entry; run: string | undefined })
               selectedX={index + 1}
               onSelectX={(x) => select(x - 1)}
               xFormat={(x) => `${x}`}
-              yFormat={(y) => y.toFixed(1)}
+              yFormat={(y) => y.toFixed(3)}
+              exactYTicks
               ariaLabel="Best lap time for each test run"
               testId="lap-trend"
               xLabel="Run"
@@ -647,7 +648,8 @@ function RunTelemetry({ res }: { res: Resource<TestRunDetail> }) {
             height={160}
             yLabel="g"
             xFormat={(x) => `${Math.round(x)} m`}
-            yFormat={(y) => y.toFixed(1)}
+            yFormat={(y) => y.toFixed(2)}
+            exactYTicks
             ariaLabel="Lateral and longitudinal g by distance"
             testId="trace-g"
             xLabel="Distance"

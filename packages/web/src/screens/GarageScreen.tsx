@@ -80,12 +80,22 @@ export function GarageScreen() {
   const list = entries.status === 'ok' ? entries.data : [];
   const active = list.filter((e) => !e.archived);
   const trackList = tracks.status === 'ok' ? tracks.data : [];
+  // Fixture data holds one recorded race: its cars, track and distance are
+  // the only race it can play, so they come from the recording itself.
+  const races = useResource(
+    (d) => (d.kind === 'fixtures' ? d.listRaces() : Promise.resolve([])),
+    [],
+  );
+  const recorded = ds.kind === 'fixtures' && races.status === 'ok' ? races.data[0] : undefined;
+  const lineup = recorded ? recorded.cars.map((c) => c.entry_id) : undefined;
   // The race's track is also the one every card's lap is on.
   const [trackId, setTrackId] = useState('');
-  const track = trackList.find((t) => t.id === trackId) ?? trackList[0];
-  // Fixture data holds one recorded race, so its distance is fixed.
+  const track = trackList.find((t) => t.id === (recorded?.track_id ?? trackId)) ?? trackList[0];
   const [lapsChosen, setLaps] = useState(3);
-  const laps = ds.kind === 'fixtures' ? (track?.default_laps ?? 3) : lapsChosen;
+  const laps = recorded ? recorded.laps : lapsChosen;
+  const pickable = lineup ?? active.map((e) => e.id);
+  const allPicked =
+    selected.length === pickable.length && pickable.every((id) => selected.includes(id));
   const toggle = (id: string) =>
     setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
 
@@ -243,10 +253,10 @@ export function GarageScreen() {
           laps={laps}
           setLaps={setLaps}
           picked={selected.length}
-          active={active.length}
-          onPickAll={() =>
-            setSelected(selected.length === active.length ? [] : active.map((e) => e.id))
-          }
+          playable={pickable.length}
+          allPicked={allPicked}
+          everyCar={pickable.length === active.length}
+          onPickAll={() => setSelected(allPicked ? [] : pickable)}
         />
       ) : null}
 
@@ -275,10 +285,10 @@ export function GarageScreen() {
         <RaceBuilder
           entries={list}
           selected={selected}
-          active={active.length}
+          lineup={lineup}
+          onPickLineup={() => lineup && setSelected(lineup)}
           track={track}
           laps={laps}
-          fixed={ds.kind === 'fixtures'}
         />
       ) : null}
     </div>
@@ -402,7 +412,9 @@ function GarageCard({
             </div>
             <div>
               <dt>Test runs</dt>
-              <dd>{entry.stats.test_runs_used ?? 0}</dd>
+              <dd className={known(entry.stats.test_runs_used) ? undefined : 'is-none'}>
+                {known(entry.stats.test_runs_used) ? entry.stats.test_runs_used : 'Unknown'}
+              </dd>
             </div>
           </dl>
         </div>
@@ -557,7 +569,9 @@ function RaceSetup({
   laps,
   setLaps,
   picked,
-  active,
+  playable,
+  allPicked,
+  everyCar,
   onPickAll,
 }: {
   fixed: boolean;
@@ -567,7 +581,10 @@ function RaceSetup({
   laps: number;
   setLaps: (laps: number) => void;
   picked: number;
-  active: number;
+  /** Cars that can race: every active car, or in fixture mode the recorded race's. */
+  playable: number;
+  allPicked: boolean;
+  everyCar: boolean;
   onPickAll: () => void;
 }) {
   return (
@@ -627,17 +644,17 @@ function RaceSetup({
       <span className="race-setup__spacer" />
       {picked === 0 ? (
         <span className="race-setup__prompt">
-          {fixed ? `The recorded race has all ${active} cars` : 'Pick 2 or more cars'}
+          {fixed ? `The recorded race has ${playable} cars` : 'Pick 2 or more cars'}
         </span>
       ) : null}
       <button
         type="button"
         className="btn btn--sm"
         onClick={onPickAll}
-        disabled={active === 0}
+        disabled={playable === 0}
         data-testid="select-all"
       >
-        {picked > 0 && picked === active ? 'Clear' : 'Pick all'}
+        {allPicked ? 'Clear' : everyCar ? 'Pick all' : `Pick its ${playable}`}
       </button>
     </section>
   );
@@ -651,17 +668,18 @@ function RaceSetup({
 function RaceBuilder({
   entries,
   selected,
-  active,
+  lineup,
+  onPickLineup,
   track,
   laps,
-  fixed,
 }: {
   entries: EntrySummary[];
   selected: string[];
-  active: number;
+  /** Fixture mode: the recorded race's cars, the one line-up it can play. */
+  lineup: string[] | undefined;
+  onPickLineup: () => void;
   track: TrackSummary | undefined;
   laps: number;
-  fixed: boolean;
 }) {
   const ds = useData();
   const [error, setError] = useState<{ title: string; detail: string } | null>(null);
@@ -669,9 +687,12 @@ function RaceBuilder({
   const lifetime = useLifetime();
   const presence = usePresence<HTMLElement>(selected.length > 0);
   // While it leaves, it keeps showing the line-up it had.
-  const [lineup, setLineup] = useState(selected);
-  if (selected.length > 0 && selected !== lineup) setLineup(selected);
-  const enough = fixed ? selected.length === active : selected.length >= 2;
+  const [shown, setShown] = useState(selected);
+  if (selected.length > 0 && selected !== shown) setShown(selected);
+  const fixed = lineup !== undefined;
+  const missing = lineup ? lineup.filter((id) => !selected.includes(id)).length : 0;
+  const extra = lineup ? selected.some((id) => !lineup.includes(id)) : false;
+  const enough = lineup ? missing === 0 && !extra : selected.length >= 2;
   const canStart = enough && !!track && laps >= 1 && laps <= 50 && !starting;
 
   // Putting every car back clears a failed start's message.
@@ -703,7 +724,7 @@ function RaceBuilder({
       {...presence.props}
     >
       <span className="race-builder__swatches" aria-hidden="true">
-        {lineup.map((id) => {
+        {shown.map((id) => {
           const e = entries.find((x) => x.id === id);
           return (
             <span
@@ -715,7 +736,7 @@ function RaceBuilder({
         })}
       </span>
       <span className="race-builder__count" data-testid="race-builder-count">
-        <b>{lineup.length}</b> {lineup.length === 1 ? 'car' : 'cars'}
+        <b>{shown.length}</b> {shown.length === 1 ? 'car' : 'cars'}
       </span>
       {error ? (
         <div className="race-builder__error" role="alert" data-testid="race-error">
@@ -725,11 +746,22 @@ function RaceBuilder({
         </div>
       ) : (
         <span className="race-builder__note">
-          {selected.length === 1 && !fixed
-            ? 'Pick one more car'
-            : fixed && !enough
-              ? `The recorded race has all ${active} cars`
-              : null}
+          {selected.length === 1 && !fixed ? 'Pick one more car' : null}
+          {lineup && !enough ? (
+            <>
+              {extra
+                ? 'The recorded race has only its own cars'
+                : `The recorded race has ${lineup.length} cars`}
+              <button
+                type="button"
+                className="btn btn--sm btn--ghost"
+                onClick={onPickLineup}
+                data-testid="pick-lineup"
+              >
+                {extra ? `Pick its ${lineup.length}` : `Pick the other ${missing}`}
+              </button>
+            </>
+          ) : null}
         </span>
       )}
       {track ? (

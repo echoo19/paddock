@@ -110,9 +110,9 @@ export function SignedOutScreen({ onRetry, checking }: { onRetry: () => void; ch
         <div className="notice notice--block" role="alert" data-testid="signin-link-failed">
           <Warning className="notice__glyph notice__glyph--caution" aria-hidden="true" />
           <p className="notice__text">
-            That link did not sign you in. It was used or has expired, or sign-in is paused for a
-            few minutes after repeated failed attempts from this address; a paused link still works
-            once the pause ends.
+            That link did not sign you in. It may be used or expired, or sign-in may be paused after
+            repeated failed attempts from this address. After a pause, an unused link under 10
+            minutes old works again; otherwise print a fresh one.
           </p>
         </div>
       ) : null}

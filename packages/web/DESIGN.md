@@ -320,8 +320,9 @@ paused", the time left as a figure counting down once a second, one fact line, a
 which stays disabled until the wait is over and then asks the server once. Nothing retries on
 its own. A browser with no cookie cannot be told it is paused (the server answers
 its health check normally), so a signed-out page reached through a sign-in link's redirect says
-that the link did not sign in and why it may not have: used, expired, or a pause, after which the
-link still works.
+that the link did not sign in and why it may not have: used, expired, or a pause. An unused
+link works again after a pause only while it is under 10 minutes old (expiry keeps running), so
+the notice says that and points to a fresh link otherwise.
 
 **Race-start errors** sit in the race builder: the danger glyph, a title of at most five words,
 and the server's message. A simulator that cannot race yet reads "Races are not available yet",
@@ -366,7 +367,9 @@ down on the same baseline. The submission date lives in the facts, once. Design 
 
 **Workshop**: a session rail only when there is more than one session to choose from; one session
 gives the replay the width. Beside the replay, in this order: the selected run's result, what
-changed from the previous run, the comparable lap trend, then the run's full setup.
+changed from the previous run, the comparable lap trend, then the run's full setup (every field,
+gears and roll stiffness included). Lap-trend ticks carry as many decimals as their spacing needs
+(35.75, never 35.8 for it); tooltips give the lap to the millisecond.
 
 ## 4. The broadcast package
 
@@ -416,7 +419,7 @@ A strict 20px safe margin (12 in compact stages). Everything sits on that grid:
 glows as one faint cyan halo around a narrow bright core, the core the only bright pass, so the
 edge reads as a line and the car is always the brightest thing on the stage; a car's own halo is
 a dim tint just past its body, so the outline and wheels stay a clean silhouette, and a livery
-too dark for the asphalt gets a 0.08 m rim in a lifted tint of itself (in the shared artwork, so
+too dark for the asphalt gets a 0.12 m rim (about one CSS pixel on the compact stage) in a lifted tint of itself (in the shared artwork, so
 renders agree). The cars are drawn from their spec in one shared artwork (`src/race/car-art.ts`)
 for garage, entry, standings and replay; every body style shows its front (the prototype: a
 tapered nose, fenders in the outline with a waist between them, a canopy pointed forward and

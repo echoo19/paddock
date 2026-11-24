@@ -194,7 +194,10 @@ export class FixtureDataSource implements DataSource {
   private statsFor(entry: Entry, standings: FixtureStandingsFile | null): EntryStats {
     const row = standings?.rows.find((r) => r.entry_id === entry.id);
     const runs = entry.build_history.filter((h) => h.tool === 'run_test' && h.ok && h.result);
-    const finalRun = [...runs].reverse().find((h) => deepEqual(h.design, entry.design));
+    // Only a run on the fixture track can stand as a lap there.
+    const finalRun = [...runs]
+      .reverse()
+      .find((h) => h.track_id === this.track.track_id && deepEqual(h.design, entry.design));
     const best = row?.time_trial_score_s ?? finalRun?.result?.best_lap_s ?? null;
     return {
       best_laps:

@@ -109,14 +109,20 @@ export function WorkshopScreen({ session }: { session?: string | undefined }) {
               ))}
             </nav>
           ) : null}
-          {selectedId ? <SessionView id={selectedId} key={selectedId} /> : null}
+          {selectedId ? (
+            <SessionView
+              id={selectedId}
+              key={selectedId}
+              listed={list.find((s) => s.id === selectedId)}
+            />
+          ) : null}
         </div>
       ) : null}
     </div>
   );
 }
 
-function SessionView({ id }: { id: string }) {
+function SessionView({ id, listed }: { id: string; listed: SessionSummary | undefined }) {
   const detail = useResource<SessionDetail>((d) => d.getSession(id), [id]);
   const [pinned, setPinned] = useState<string | null>(null);
   const [arrival, setArrival] = useState<string | null>(null);
@@ -139,7 +145,12 @@ function SessionView({ id }: { id: string }) {
   // A session summary only changes with calls; keep its counters in step.
   const session = useMemo((): SessionSummary | null => {
     if (detail.status !== 'ok') return null;
-    const base = detail.data.session;
+    // The session list refreshes when an entry is submitted; its entry_id is
+    // the one fact the open detail cannot work out from the calls.
+    const base = {
+      ...detail.data.session,
+      entry_id: detail.data.session.entry_id ?? listed?.entry_id ?? null,
+    };
     if (calls.length === 0) return base;
     const runs = log.filter((h) => h.tool === 'run_test' && h.ok && h.test_run_id).length;
     const last = log.at(-1);
@@ -150,7 +161,7 @@ function SessionView({ id }: { id: string }) {
       last_call_at: last?.at ?? base.last_call_at,
       status: last?.tool === 'submit_entry' && last.ok ? 'submitted' : base.status,
     };
-  }, [calls.length, detail.status, detail.data, log]);
+  }, [calls.length, detail.status, detail.data, log, listed?.entry_id]);
   useEffect(() => {
     if (!arrival) return;
     const t = setTimeout(() => setArrival(null), 2600);
@@ -419,7 +430,8 @@ function SessionBody({
                   setPinned(x === runs.length ? null : (runs[x - 1]?.test_run_id ?? null))
                 }
                 xFormat={(x) => `${x}`}
-                yFormat={(y) => y.toFixed(1)}
+                yFormat={(y) => y.toFixed(3)}
+                exactYTicks
                 ariaLabel="Best lap time for each test run so far"
                 testId="workshop-trend"
                 xLabel="Run"
@@ -441,7 +453,6 @@ function SessionBody({
                 <dl className="kv">
                   {designGroups(shownDesign)
                     .flatMap((g) => g.rows)
-                    .filter((r) => !r.path.includes('roll') && !r.path.includes('gear_ratios'))
                     .map((r) => (
                       <div key={r.path}>
                         <dt>{r.label}</dt>

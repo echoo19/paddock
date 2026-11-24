@@ -871,7 +871,10 @@ a.races__row:focus-visible {
 }
 
 .race-builder__note {
+  display: flex;
   flex: 1;
+  align-items: center;
+  gap: var(--sp-3);
   min-width: 0;
   color: var(--ink-3);
   font-size: var(--fs-small);
@@ -1608,7 +1611,7 @@ a.races__row:focus-visible {
   grid-template-columns: 32px 128px minmax(0, 1fr) auto;
   gap: var(--sp-3);
   align-items: center;
-  min-height: 32px;
+  min-height: var(--h-row);
   padding: 0 var(--sp-4);
   font-size: var(--fs-small);
 }
@@ -1960,6 +1963,26 @@ a.races__row:focus-visible {
   text-decoration: none;
 }
 
+/* One link per row, as wide as the row it highlights. */
+.standings-table tbody tr {
+  position: relative;
+}
+
+.standings-car::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+
+.standings-car:focus-visible {
+  outline: none;
+}
+
+.standings-table tbody tr:has(.standings-car:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
 .standings-car__svg {
   flex: none;
   width: 64px;
@@ -2083,7 +2106,8 @@ a.races__row:focus-visible {
   column-gap: var(--sp-2);
   row-gap: 2px;
   min-width: 0;
-  padding: var(--sp-3) var(--sp-3) var(--sp-3) var(--sp-4);
+  min-height: var(--h-row-2);
+  padding: var(--sp-2) var(--sp-3) var(--sp-2) var(--sp-4);
   border: 0;
   background: transparent;
   color: var(--ink-2);
@@ -2284,7 +2308,7 @@ a.races__row:focus-visible {
   grid-template-columns: 16px 136px minmax(0, 1fr) auto;
   gap: var(--sp-3);
   align-items: center;
-  min-height: 32px;
+  min-height: var(--h-row);
   padding: 0 var(--sp-4);
   font-size: var(--fs-small);
 }
@@ -2317,8 +2341,8 @@ a.races__row:focus-visible {
 }
 
 .signin__title {
-  font-size: var(--fs-display);
-  line-height: var(--lh-display);
+  font-size: var(--fs-heading);
+  line-height: var(--lh-heading);
 }
 
 .page--signin .notice {

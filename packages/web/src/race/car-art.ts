@@ -389,7 +389,7 @@ export function buildCarArt(design: Design): CarArt {
   if (luminance(primary) <= DARK_LIVERY) {
     const body = shapes.find((sh) => sh.type === 'poly' && sh.fill === primary);
     if (body && body.type === 'poly')
-      body.stroke = { color: `#${glowColor(primary).toString(16).padStart(6, '0')}`, width: 0.08 };
+      body.stroke = { color: `#${glowColor(primary).toString(16).padStart(6, '0')}`, width: 0.12 };
   }
   return { shapes, minX, maxX, halfWidth };
 }
