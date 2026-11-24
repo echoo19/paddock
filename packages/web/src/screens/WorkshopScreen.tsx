@@ -176,7 +176,7 @@ function SessionBody({
   const runs = useMemo(() => runsOf(log), [log]);
   const currentIndex = pinned ? runs.findIndex((r) => r.test_run_id === pinned) : runs.length - 1;
   const current = runs[currentIndex];
-  const toast = usePresence(!!arrival && arrival === current?.test_run_id);
+  const toast = usePresence<HTMLDivElement>(!!arrival && arrival === current?.test_run_id);
   const prev = runs[currentIndex - 1];
   const latestDesign = [...log].reverse().find((h) => h.design)?.design;
   const changes = current ? designDiff(prev?.design, current.design) : [];
@@ -278,12 +278,7 @@ function SessionBody({
                 title={`Run ${currentIndex + 1}`}
               />
               {toast.mounted ? (
-                <div
-                  className="arrival"
-                  role="status"
-                  data-testid="run-arrival"
-                  data-leaving={toast.leaving || undefined}
-                >
+                <div className="arrival" role="status" data-testid="run-arrival" {...toast.props}>
                   <span className="status__dot" aria-hidden="true" />
                   New lap <b>Run {currentIndex + 1}</b> <b>{runLabel(current.result)}</b>
                 </div>

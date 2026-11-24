@@ -17,6 +17,8 @@ interface Props {
   maxRows?: number;
   /** Slide rows and flash gains only during playback; seeks and scrubs jump. */
   animate?: boolean;
+  /** Changes on every seek: that commit jumps instead of travelling. */
+  snapKey?: number;
 }
 
 const ROW_H = 32;
@@ -36,30 +38,45 @@ export function TimingTower({
   title,
   maxRows,
   animate = true,
+  snapKey = 0,
 }: Props) {
   const rowH = compact ? ROW_H_COMPACT : ROW_H;
   const byCar = new Map(rows.map((r) => [r.car, r]));
   const listRef = useRef<HTMLOListElement>(null);
   const prevPos = useRef(new Map<number, number>());
+  const lastSnap = useRef(snapKey);
 
   // Mark rows that just gained a place for a brief highlight.
   useLayoutEffect(() => {
     const list = listRef.current;
     if (!list) return;
+    // A seek is a cut: rows jump and nobody is shown gaining a place. The
+    // travel the browser starts on this commit is finished at once on the next
+    // frame, which leaves the DOM exactly as a paused seek would.
+    const cut = snapKey !== lastSnap.current;
+    const travel = animate && !cut;
+    if (cut) {
+      for (const el of list.querySelectorAll('.gained')) el.classList.remove('gained');
+      requestAnimationFrame(() => {
+        if (typeof list.getAnimations !== 'function') return;
+        for (const a of list.getAnimations({ subtree: true })) a.finish();
+      });
+    }
     for (const r of rows) {
       const before = prevPos.current.get(r.car);
       const el = list.querySelector<HTMLElement>(`[data-car="${r.car}"]`);
       // Travel time grows with the places moved (DESIGN.md 2.7), up to four.
-      if (el && before !== undefined && before !== r.position)
+      if (travel && el && before !== undefined && before !== r.position)
         el.style.setProperty('--travel', String(Math.min(4, Math.abs(r.position - before))));
-      if (animate && el && before !== undefined && r.position < before) {
+      if (travel && el && before !== undefined && r.position < before) {
         el.classList.remove('gained');
         void el.offsetWidth;
         el.classList.add('gained');
       }
       prevPos.current.set(r.car, r.position);
     }
-  }, [rows, animate]);
+    lastSnap.current = snapKey;
+  }, [rows, animate, snapKey]);
 
   const single = index.cars.length === 1;
   return (

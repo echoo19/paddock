@@ -884,13 +884,6 @@ input[type='checkbox'] {
   }
 }
 
-@keyframes arrive {
-  from {
-    opacity: 0;
-    transform: translateY(calc(var(--shift) * -1));
-  }
-}
-
 /* ---------- Reduced motion ---------- */
 
 /* Screens fade in when their data is ready; they never fade out, so the
@@ -910,8 +903,9 @@ input[type='checkbox'] {
     --shift-exit: 0px;
   }
 
-  .tower-row,
-  .meter__fill {
+  /* :root raises these above the component rules that load later. */
+  :root .tower-row,
+  :root .meter__fill {
     transition: none;
   }
 }

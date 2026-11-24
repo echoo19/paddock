@@ -498,7 +498,6 @@ a.races__row:focus-visible {
 
 .add-panel {
   margin-bottom: var(--sp-4);
-  animation: arrive var(--dur-2) var(--ease);
 }
 
 .add-panel .connect {

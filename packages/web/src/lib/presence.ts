@@ -1,25 +1,45 @@
-import { useEffect, useState } from 'react';
-
-/** Mirrors --dur-exit in tokens.css: how long a leaving overlay stays mounted. */
-export const EXIT_MS = 120;
-
-function reducedMotion(): boolean {
-  return typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-}
+import { useEffect, useRef, useState, type TransitionEvent } from 'react';
 
 /**
  * Keeps an overlay mounted for its exit. `leaving` is true while it fades
- * out; reopening mid-exit just reverses the transition (no restart, no jump).
- * The trigger never waits on this: whatever opened or closed it has already
- * changed state.
+ * out (CSS sets the leave on `[data-leaving]`); the element unmounts when its
+ * opacity transition ends, or at once when it has none. Reopening mid-exit
+ * reverses the transition from where it is. Whatever opened or closed it has
+ * already changed state, so nothing waits on this.
  */
-export function usePresence(open: boolean): { mounted: boolean; leaving: boolean } {
+export function usePresence<T extends HTMLElement>(open: boolean) {
+  const ref = useRef<T>(null);
   const [mounted, setMounted] = useState(open);
   if (open && !mounted) setMounted(true);
+  const leaving = !open && mounted;
+
   useEffect(() => {
-    if (open || !mounted) return;
-    const id = setTimeout(() => setMounted(false), reducedMotion() ? 0 : EXIT_MS);
+    if (!leaving) return;
+    const el = ref.current;
+    const seconds = el ? parseFloat(getComputedStyle(el).transitionDuration) || 0 : 0;
+    if (seconds === 0) {
+      setMounted(false);
+      return;
+    }
+    // Closed before its enter got anywhere, the opacity does not change, so no
+    // transitionend comes. Unmount anyway, well after any real fade would end.
+    const id = setTimeout(() => setMounted(false), seconds * 1000 + 1000);
     return () => clearTimeout(id);
-  }, [open, mounted]);
-  return { mounted: open || mounted, leaving: !open && mounted };
+  }, [leaving]);
+
+  const onTransitionEnd = (e: TransitionEvent<T>) => {
+    if (leaving && e.target === e.currentTarget && e.propertyName === 'opacity') setMounted(false);
+  };
+
+  return {
+    mounted: open || mounted,
+    leaving,
+    /** Spread onto the overlay's root element. */
+    props: {
+      ref,
+      onTransitionEnd,
+      'data-leaving': leaving || undefined,
+      inert: leaving || undefined,
+    },
+  };
 }

@@ -384,6 +384,11 @@
   transition: none;
 }
 
+/* The gaining row passes over the car it overtakes, on an opaque fill. */
+.tower-row.gained {
+  z-index: 1;
+}
+
 .tower-row.gained .tower-row__btn {
   animation: gained var(--dur-hold) var(--ease);
 }

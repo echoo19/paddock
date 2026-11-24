@@ -308,6 +308,35 @@ test('the home preview has a pause control and starts paused under reduced motio
   await context.close();
 });
 
+test('reduced motion: tower rows snap while playing, overlays fade without travel', async ({
+  browser,
+}) => {
+  const context = await browser.newContext({
+    reducedMotion: 'reduce',
+    viewport: { width: 1440, height: 900 },
+  });
+  const page = await context.newPage();
+  await page.goto('?fixtures=1#/race/sample');
+  await waitReady(page);
+  await page.evaluate(() => window.__paddock?.play());
+  const row = page.locator('.tower-row').first();
+  await expect(row).toBeVisible();
+  expect(await row.evaluate((el) => getComputedStyle(el).transitionDuration)).toBe('0s');
+  await page.evaluate(() => window.__paddock?.pause());
+  await page.getByTestId('results-toggle').click();
+  const results = page.getByTestId('race-results');
+  await expect(results).toBeVisible();
+  // The fade stays; the travel distance is zero.
+  expect(
+    await page.evaluate(() =>
+      getComputedStyle(document.documentElement).getPropertyValue('--shift').trim(),
+    ),
+  ).toBe('0px');
+  await page.getByTestId('results-toggle').click();
+  await expect(results).toHaveCount(0);
+  await context.close();
+});
+
 test('every screen renders', async ({ page }) => {
   for (const [route, id] of [
     ['#/standings', 'screen-standings'],
