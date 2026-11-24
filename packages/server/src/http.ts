@@ -49,7 +49,7 @@ import {
 import { createMcpServer, inProcessToolCaller } from './mcp.js';
 import { PADDOCK_VERSION, type Paddock } from './paddock.js';
 import { getSessionDetail, getTestRunDetail, getTestRunRow, listSessions } from './sessions.js';
-import { callTool } from './tools.js';
+import { callTool, scoringInfo } from './tools.js';
 import { MAX_JSON_DEPTH, errorMessage, isRecord, jsonDepth } from './util.js';
 
 export interface StartServerOptions {
@@ -376,6 +376,7 @@ function buildRoutes(
 
   add('GET', '/api/rules', ({ res }) => {
     const body: RulesResponse = {
+      scoring: scoringInfo(p),
       ruleset: p.ruleset,
       ruleset_hash: p.rulesetHash,
       design_schema: schemas.design,

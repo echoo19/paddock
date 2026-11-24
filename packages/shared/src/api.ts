@@ -785,6 +785,8 @@ export interface BenchmarkLockState {
 }
 
 export interface RulesResponse {
+  /** What an entry is scored on; test_runs describes benchmark sessions. Same shape as get_rules. */
+  scoring: ScoringInfo;
   ruleset: Ruleset;
   ruleset_hash: string;
   design_schema: JsonSchemaDocument;

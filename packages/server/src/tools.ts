@@ -609,7 +609,12 @@ const NO_REFERENCE_NOTE =
   'time_lost_s. Compare runs with each other instead.';
 const DEFAULT_TRACE_STEP_M = 25;
 
-function scoringInfo(p: Paddock, session: SessionRow): ScoringInfo {
+/**
+ * What an entry is scored on. With a session, the test-run line is that
+ * session's budget; without one (GET /api/rules) it describes benchmark sessions.
+ */
+export function scoringInfo(p: Paddock, session?: Pick<SessionRow, 'test_budget'>): ScoringInfo {
+  const budget = session ? session.test_budget : PADDOCK_STANDARD_V1.test_budget;
   const tt = PADDOCK_STANDARD_V1.time_trial;
   const pub = p.tracks.publicTracks().length;
   const held = PADDOCK_STANDARD_V1.held_out_seeds.length;
@@ -626,7 +631,7 @@ function scoringInfo(p: Paddock, session: SessionRow): ScoringInfo {
     dnf_seconds_per_lap: tt.dnf_seconds_per_lap,
     track_limits: { penalty_s_per_excursion: penalty, included_in_score: true },
     public_test_reproduces_score: true,
-    test_runs: { budget: session.test_budget, unused_runs_earn_nothing: true, carry_over: false },
+    test_runs: { budget, unused_runs_earn_nothing: true, carry_over: false },
     summary: [
       `Your score is the sum, over ${pub + held} tracks (${pub} public, ${held} held out until you submit), of a ` +
         `${tt.laps}-lap time trial from a standing start, alone on track, no contact. Lower is better.`,
@@ -634,9 +639,12 @@ function scoringInfo(p: Paddock, session: SessionRow): ScoringInfo {
         `(${tt.laps * tt.dnf_seconds_per_lap} s for the track).`,
       `Each track-limits excursion adds ${penalty} s to the total time, and penalties are part of the score.`,
       `On a public track, a ${tt.laps}-lap run_test gives exactly the time your entry will score there.`,
-      session.test_budget === null
-        ? 'Free play has no test budget.'
-        : `You have ${session.test_budget} test runs; unused runs earn nothing and do not carry over.`,
+      !session
+        ? `A benchmark session has ${budget} test runs; unused runs earn nothing and do not carry over. ` +
+          'Free play has no test budget.'
+        : budget === null
+          ? 'Free play has no test budget.'
+          : `You have ${budget} test runs; unused runs earn nothing and do not carry over.`,
     ],
   };
 }
