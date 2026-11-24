@@ -52,3 +52,5 @@ export {
   type ReplayChannel,
 } from './replay-format.js';
 export { progressCm, interpolateCar, gapSeconds, type CarSample, type Gap } from './playback.js';
+export { PADDOCK_STANDARD_V1, type PaddockProtocol } from './protocol.js';
+export * from './api.js';

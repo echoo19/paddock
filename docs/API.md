@@ -1,0 +1,266 @@
+# Paddock API
+
+One local process on one port (default `4700`, bound to `127.0.0.1`) serves:
+
+| Path                             | Who          | What                                                                        |
+| -------------------------------- | ------------ | --------------------------------------------------------------------------- |
+| `/api/health`                    | anyone local | liveness and versions                                                       |
+| `/api/tools`, `/api/tools/:tool` | agents       | the agent tools as plain HTTP                                               |
+| `/mcp`                           | agents       | MCP over Streamable HTTP                                                    |
+| `/api/...` (everything else)     | operator     | REST for the web UI and the CLI                                             |
+| `/ws`                            | operator     | WebSocket events, server to client                                          |
+| `/`                              | anyone local | the built web UI (`packages/web/dist`), which also sets the operator cookie |
+
+`paddock mcp` serves the same tools over MCP stdio.
+
+Every type named here is exported from `@paddock/shared` (`packages/shared/src/api.ts`). Schema types (`Design`, `Entry`, `Telemetry`, `TrackGeometry`, `RaceResult`, `Replay`, `Ruleset`, `ValidationResult`) are the files in `schemas/`.
+
+## Changes since first version
+
+For the web UI and anyone who integrated against the first version of this document:
+
+- **Operator token on REST and `/ws`.** Every `/api` route except `/api/health`, `/api/tools`, and `/api/tools/:tool` now needs the operator token, and so does the `/ws` upgrade. When the server serves the UI document (`/`, `index.html`, or any SPA fallback path) it sets the cookie `paddock_operator` (`OPERATOR_COOKIE`), `HttpOnly; SameSite=Strict; Path=/`. A UI loaded from the server sends it automatically on same-origin `fetch` and on the WebSocket upgrade. Other clients send `Authorization: Bearer <token>`, with the token read from `<data>/operator-token`. Without it: `401 { "error": { "code": "unauthorized", ... } }`.
+- **Origins.** A request that carries an `Origin` header must come from the server's own origin (`http://127.0.0.1:<port>`, `http://localhost:<port>`, or `http://[::1]:<port>`) or one passed with `paddock start --allow-origin <url>`. A page on another loopback port is refused with 403. For the Vite dev server, start Paddock with `--allow-origin http://localhost:5173` and have the Vite proxy add `Authorization: Bearer <token>` (read from `<data>/operator-token`) to `/api` and `/ws` requests, since the dev UI document does not come from Paddock and so gets no cookie.
+- **Public session id vs session secret.** `begin_session` returns `session_id`, now a secret that authorizes tool calls, plus `public_session_id`. Everything shown to people uses the public id: `SessionSummary.id`, `/api/sessions/:id`, every WebSocket event's `session_id`, `TestRunSummary.session_id`, and `Entry.session_id` in entry files. The secret never appears in any of them.
+- **`session_call` carries the call record.** The event now has `call: BuildHistoryItem`, the same object that appears in the session log and the entry's `build_history`, so the UI does not need to re-fetch the session.
+- **Standings.** `Standings.pending` counts time trials still being computed; scores that depend on them are `null` until a `standings_changed` event announces them. `Standings.protocol.status` is `complete` or `incomplete`, with `protocol.error` saying why. When incomplete, no protocol score or gap closed is published (they are `null`).
+- **Entries.** `EntrySummary` and `EntryDetail` gain `benchmark_run` (submitted under an operator run token) and `trusted_baseline` (a baseline loaded from the configured baselines directory; only these count as baselines).
+- **Sessions.** `SessionSummary.status` can be `expired` (the server's simulator, ruleset, or protocol changed since the session began; `closed_reason` says which). New fields: `benchmark_run`, `sim_version`, `ruleset`, `protocol`.
+- **Health.** `HealthResponse.benchmark_locked`.
+- **New endpoints.** `GET /api/race-ids` (paged ids), the operator benchmark lock and run tokens (`/api/operator/...`).
+- **New error code.** `unauthorized` (401).
+- **Gauntlet.** Schedule version 2: opponents rotate so that every active entry is met; a big garage gets extra races, so `GauntletJob.total` can exceed tracks times seeds.
+- **Ownership.** Only one Paddock process serves a data directory at a time (see "Processes" below).
+
+## Agent tools
+
+The same tools, with the same arguments and results, over MCP (stdio and Streamable HTTP) and `POST /api/tools/:tool`.
+
+Over MCP, a successful call returns the result object as JSON text in `content[0].text` and as `structuredContent`. A failed call returns `isError: true` with `{ "error": ToolError }` as JSON text and `structuredContent`.
+
+Over HTTP, `POST /api/tools/:tool` with the arguments as the JSON body returns `200` and the result object, or a non-2xx status and `{ "error": ToolError }`.
+
+```ts
+interface ToolError {
+  code: ToolErrorCode;
+  message: string;
+  details?: unknown;
+}
+```
+
+| code                | HTTP | meaning                                                                                               |
+| ------------------- | ---- | ----------------------------------------------------------------------------------------------------- |
+| `invalid_arguments` | 400  | an argument is missing or has the wrong type or range; the message names it                           |
+| `unauthorized`      | 401  | an operator endpoint without the operator token                                                       |
+| `invalid_design`    | 422  | the design failed validation; `details` is the simulator's `ValidationResult` with the cost breakdown |
+| `unknown_session`   | 404  | no session matches that `session_id` (the secret)                                                     |
+| `unknown_tool`      | 404  | no such tool                                                                                          |
+| `unknown_track`     | 404  | no such track, or not visible to this session; the message lists the visible ones                     |
+| `not_found`         | 404  | no such entry, race, test run, or job visible to this session                                         |
+| `budget_exhausted`  | 403  | the benchmark test budget is used up                                                                  |
+| `session_closed`    | 409  | the session has submitted its entry, or expired                                                       |
+| `forbidden`         | 403  | not allowed in this mode, before submission, or under the benchmark lock                              |
+| `conflict`          | 409  | conflicts with stored state (an entry id taken by different content)                                  |
+| `sim_error`         | 422  | the simulator rejected the request                                                                    |
+| `internal`          | 500  | a bug, or a simulator worker that stopped                                                             |
+
+### Tools
+
+Every tool except `begin_session` takes `session_id`: the secret that `begin_session` returned.
+
+| Tool              | Arguments                                                                                  | Result                                                                                                                                                                                     |
+| ----------------- | ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `begin_session`   | `model`, `harness`, `harness_version?`, `mode: "benchmark" \| "free_play"`, `run_token?`   | `{ session_id (secret), public_session_id, mode, benchmark_run, test_budget (20 or null), ruleset, protocol, sim_version, message }`                                                       |
+| `get_rules`       |                                                                                            | `{ ruleset: Ruleset, design_schema, cost_table: { budget_cap, min_mass_kg, costs }, benchmark: { protocol, mode, test_budget, test_runs_used, test_runs_remaining, test_laps, rules[] } }` |
+| `list_tracks`     |                                                                                            | `{ tracks: TrackSummary[] }`                                                                                                                                                               |
+| `get_track`       | `track_id`, `include_geometry?` (default false)                                            | `{ track: TrackSummary, sector_starts_m, corners, geometry?: TrackGeometry }`                                                                                                              |
+| `validate_design` | `design`                                                                                   | `ValidationResult`. Always free                                                                                                                                                            |
+| `run_test`        | `design`, `track_id`, `laps?` (1 to 10, default 3)                                         | `{ test_run_id, telemetry: Telemetry without trace, budget: { limit, used, remaining } }`                                                                                                  |
+| `get_telemetry`   | `test_run_id`                                                                              | `{ test_run_id, track_id, laps, design, telemetry: Telemetry }` (with trace). Own runs only                                                                                                |
+| `submit_entry`    | `design`, `name` (1 to 60 chars), `notes`                                                  | `{ entry: Entry, message }`                                                                                                                                                                |
+| `list_entries`    |                                                                                            | `{ entries: EntrySummary[] }` (active entries)                                                                                                                                             |
+| `get_entry`       | `entry_id`                                                                                 | `EntryDetail`                                                                                                                                                                              |
+| `start_race`      | `entry_ids` (2 to 12), `track_id`, `laps?` (default 3), `seed?`, `contact?` (default true) | `{ race: RaceSummary, result: RaceResult }`                                                                                                                                                |
+| `get_results`     | `race_id?`                                                                                 | `{ race, result }`, or `{ races: RaceSummary[] }` (newest 50) without `race_id`                                                                                                            |
+| `get_standings`   |                                                                                            | `Standings`                                                                                                                                                                                |
+
+`TrackSummary`: `{ id, name, kind, held_out, description?, length_m, width_m, corner_count, default_laps? }`.
+
+With a `run_token`, `mode` may be omitted (it is always `benchmark`), and `model` / `harness` / `harness_version` are taken from the token when the operator fixed them.
+
+### Rules the server enforces
+
+- **Sessions.** `session_id` is a high-entropy secret, stored only as a hash. It never appears in logs, events, files, or REST responses. Each session also has a public id for display. A session pins the simulator version, ruleset, and protocol it started on; if the server no longer matches, the session is closed as `expired` and every call gets `session_closed` with the reason.
+- **One call at a time per session.** Calls of one session run in arrival order, never interleaved, whatever the transport. So a `submit_entry` can never freeze a history that omits a test run still in flight.
+- **Budget.** Benchmark sessions have 20 test runs; free play is unlimited. A `run_test` that is rejected before simulating (bad arguments, invalid design, unknown or hidden track, bad laps, closed session) costs nothing. A run that simulates costs one unit, DNF included. The reservation is a single conditional SQLite update. `validate_design` is always free.
+- **Seeds.** The server picks test-run seeds: the first four bytes, as a big-endian u32, of `sha256("paddock-test-seed-1:" + public_session_id + ":" + seq)`, where `seq` is the call's sequence number in the session.
+- **Telemetry reference.** `time_lost_s` per corner and `reference` are filled by comparing with the trusted reference baseline's run on the same track with the same number of laps (protocol time-trial seed), cached per simulator version. Without a trusted reference baseline they are left out.
+- **Visibility.** In benchmark mode, held-out tracks are invisible until the session has submitted: in `list_tracks`, in `get_track` by id, in `run_test`, and in races. A hidden id gets the same `unknown_track` answer as one that does not exist. `list_entries`, `get_entry`, and `get_standings` are `forbidden` until submission; `start_race` / `get_results` are always `forbidden`. Free play has no limits: every track is visible and races are allowed. These rules apply identically over MCP and `/api/tools`.
+- **Benchmark lock.** The operator can lock the server (`paddock start --benchmark`, `paddock benchmark lock`, or `POST /api/operator/benchmark`). The lock persists in the data directory until unlocked. While locked:
+  - `begin_session` needs an unused `run_token`. Each token starts exactly one session; the session is a benchmark session, with the token's fixed labels.
+  - Free play is refused, and so is every call from a session that was not started with a run token, including sessions opened before the lock.
+  - `start_race` and `get_results` are refused.
+  - Held-out tracks are hidden from every session until it submits.
+  - Entries submitted under a run token record `benchmark_run: true` (in SQLite; see `EntrySummary.benchmark_run`).
+- **One entry per session.** `submit_entry` validates the design, commits the entry and closes the session in one SQLite transaction, then writes `entries/<id>.json`. Later `run_test` and `submit_entry` calls get `session_closed`. Reads stay open.
+- **Frozen entries.** Nothing changes an entry's design, notes, or agent after it is written. A changed design is a new entry. An entry id is permanent: removing an entry keeps a tombstone (id and content hash), and the id can only ever return with identical content. Import refuses an existing or removed id with different content (`conflict`).
+- **Baselines.** Baseline identity comes only from the configured baselines directory: the server records each file's id, content hash, and role when it loads it. An imported file that claims `kind: "baseline"` is accepted only if it matches a trusted id and hash (`forbidden` otherwise). Scoring, gap closed, and reference telemetry use trusted baselines only.
+- **Logging.** Every call, refused ones included, is logged with sequence number, time, tool, arguments (session secret and run token redacted), and outcome. The log becomes the entry's `build_history` (`entry.schema.json`): designs that are structurally a Design go in `design`, anything else in `rejected_design` as received, test runs carry `seed`, `test_run_id`, and `result.lap_times_s`. Calls naming an unknown session are logged without a session.
+
+## REST (operator)
+
+All JSON. Errors everywhere are `{ "error": { "code", "message", "details"? } }` with the status from the table above. Auth: the operator cookie or `Authorization: Bearer <token>`, except where marked public.
+
+```
+GET    /api/health                  public. HealthResponse { ok, app, version, sim_version, sim_backend, ruleset, protocol, data_dir, benchmark_locked }
+GET    /api/tools                   public. The tool definitions (names, descriptions, input schemas)
+POST   /api/tools/:tool             public. The agent tools (see above)
+
+GET    /api/rules                   RulesResponse { ruleset, design_schema, cost_table, benchmark: PADDOCK_STANDARD_V1 }
+GET    /api/tracks                  TrackSummary[]   public tracks; ?held_out=1 adds the held-out tracks
+GET    /api/tracks/:id              TrackGeometry    public or held-out
+
+GET    /api/entries                 EntrySummary[]   active entries, each with headline stats; ?archived=1 includes archived ones
+GET    /api/entries/:id             EntryDetail { entry, stats, archived, benchmark_run, trusted_baseline }
+GET    /api/entries/:id/export      the Entry file (Content-Disposition: attachment)
+POST   /api/entries/import          body: Entry -> ImportEntryResult { entry, created }
+POST   /api/entries/:id/archive     body: { archived: boolean } -> { entry_id, archived }
+DELETE /api/entries/:id             -> { entry_id, removed: true }  (leaves a tombstone)
+
+POST   /api/races                   body: { entry_ids, track_id, laps?, seed?, contact? } -> RaceDetail { race, result }
+GET    /api/races                   RaceSummary[]  newest first; ?limit=N (default 100)
+GET    /api/race-ids                RaceIdPage { ids, next }  storage order, oldest first; ?limit=N (default 1000), ?after=<next>
+GET    /api/races/:id               RaceDetail { race, result }
+GET    /api/races/:id/replay        Replay (gzip-encoded when the client accepts it)
+POST   /api/races/:id/verify        VerifyResult { race_id, match, stored_hash, recomputed_hash, sim_version, stored_sim_version }
+GET    /api/sample-race             { race_id }  404 until a sample race exists
+
+POST   /api/gauntlet                body: { entry_id } -> 202 { job_id }
+GET    /api/gauntlet/:job_id        GauntletJob { job_id, entry_id, status, done, total, race_ids, error?, summary? }
+
+GET    /api/standings               Standings { protocol: { id, ruleset, sim_version, status, error?, tracks }, pending, rows, baselines }
+
+GET    /api/sessions                SessionSummary[]  active first, then newest first
+GET    /api/sessions/:id            SessionDetail { session, log, test_runs }   (:id is the public session id)
+GET    /api/test-runs/:id           TestRunDetail { run, telemetry }
+GET    /api/test-runs/:id/replay    Replay
+
+GET    /api/operator/benchmark      BenchmarkLockState { locked, run_tokens: RunTokenSummary[] }
+POST   /api/operator/benchmark      body: { locked: boolean } -> BenchmarkLockState
+GET    /api/operator/run-tokens     RunTokenSummary[]
+POST   /api/operator/run-tokens     body: { model?, harness?, harness_version?, note? } -> CreateRunTokenResult { run_token, token }
+```
+
+`run_token` is shown once, at creation; only its hash is stored. `RunTokenSummary`: `{ id, created_at, model?, harness?, harness_version?, note?, used_at, session_id (public) }`.
+
+Static files: any other `GET` is served from `packages/web/dist` when it is built; paths without a file extension fall back to `index.html` (client-side routing). Unknown files get a JSON 404.
+
+### Shapes
+
+- `EntrySummary`: `{ id, name, kind, baseline?, agent, mode, design, submitted_at, archived, benchmark_run, trusted_baseline, stats }`.
+- `EntryStats`: `{ best_laps: { track_id, status, best_lap_s }[] (public tracks), time_trial_score_s, race_rating, rated_races, test_runs_used }`. Stats come from cached results only; a missing score is `null` while it is computed.
+- `RaceSummary`: `{ id, created_at, source: "manual" | "agent" | "gauntlet" | "sample", gauntlet_job_id?, track_id, track_name, laps, seed, contact, sim_version, ruleset, cars: { car_id, entry_id, name, model?, harness?, in_garage }[] (grid order), winner, result_hash, replay_available }`. In races, a car's `car_id` is its entry id.
+- `StandingRow`: `{ rank, entry: EntrySummary, time_trial_score_s, tracks: TrackTime[], race_rating, rated_races, gap_closed_pct }`, sorted by time-trial score (missing scores last), ties by entry id.
+- `TrackTime`: `{ track_id, held_out, status, total_time_s, scored_time_s, best_lap_s }`.
+- `Standings.baselines`: `{ reference?, random?, optimizer_20?, optimizer_unlimited? }`, each `{ entry_id, name, time_trial_score_s }`, trusted baselines only.
+- `SessionSummary`: `{ id (public), mode, agent, status: "active" | "submitted" | "expired", closed_reason?, benchmark_run, sim_version, ruleset, protocol, created_at, last_call_at, calls, test_budget, test_runs_used, entry_id }`.
+- `TestRunSummary`: `{ id, session_id (public), seq, created_at, track_id, laps, seed, design, status, total_time_s, best_lap_s, lap_times_s, replay_available }`.
+
+## WebSocket `/ws`
+
+Operator only (cookie or bearer token on the upgrade, and an allowed Origin if one is sent). Server to client only. Each message is one JSON object with a `type`:
+
+```
+hello             { sim_version, protocol }                       sent on connect
+session_started   { session: SessionSummary }
+session_call      { session_id, seq, tool, ok, call: BuildHistoryItem }   every logged call
+test_run          { session_id, run: TestRunSummary, design, summary: Telemetry without trace }
+                  then fetch /api/test-runs/:id/replay to play it
+entry_submitted   { entry: EntrySummary }
+entry_imported    { entry: EntrySummary }
+entry_removed     { entry_id }
+entry_archived    { entry_id, archived }
+race_finished     { race: RaceSummary }
+gauntlet_progress { job_id, entry_id, done, total }
+gauntlet_finished { job: GauntletJob }
+standings_changed {}
+```
+
+`session_id` in events is always the public id. Test laps are computed first, then announced: the replay is available when the event arrives.
+
+## What the operator boundary does and does not protect
+
+It stops an agent that is only given the MCP endpoint or `/api/tools` from wandering into operator data: other entries' designs, held-out track geometry, other sessions' test runs and telemetry, the live event stream, and the garage and lock controls. It also stops other web pages in the user's browser from using the API (Origin check, SameSite cookie, Host check against DNS rebinding).
+
+It does not stop a local process that deliberately reads `<data>/operator-token` or the data folder itself, which holds every entry file and the database. An agent with shell access to the machine can do that. Paddock is a local tool: for a benchmark run that must be trustworthy, run the agent where it cannot read the data directory, and use the benchmark lock and run tokens so that its session, mode, and labels are fixed by the operator.
+
+## Processes
+
+One process owns a data directory at a time. The owner holds `<data>/paddock.lock` (pid and port; a lock whose pid is dead is stale and is cleared) and runs the full server. Every other invocation is a client of the owner:
+
+- `paddock start` becomes the owner, or prints the running owner's URL and exits 0.
+- `paddock mcp` proxies tool calls to the owner's `/api/tools`. With no owner, it becomes the owner itself and runs the full server (HTTP, WebSocket, MCP, UI) on the port, or on a free port if that one is taken, logging the URL to stderr. Stdout is the MCP channel.
+- Garage CLI commands (`entry`, `race`, `gauntlet`, `standings`, `verify`, `benchmark`, `token`) go to the owner over HTTP with the operator token. With no owner they take the lock themselves for the length of the command, with no HTTP server, and release it when done.
+- Only the owner recovers gauntlet jobs left unfinished by a previous owner (they are marked failed).
+
+Simulation (time trials, races, and replay compression) runs in a pool of worker threads, one less than the CPU count, at least 1 and at most 4. Each worker loads its own simulator; results do not depend on the pool size or on which worker ran a task. If a worker crashes, that call fails with `internal` and the pool starts a new worker. Standings never simulate inside a request: missing time trials are queued, counted in `pending`, and announced with `standings_changed`.
+
+## Scoring
+
+### Protocol
+
+`PADDOCK_STANDARD_V1` in `@paddock/shared` holds every constant: ruleset `formula-a-v1`, test budget 20, 5 sessions per pair, five held-out generator seeds, time-trial laps and seed, gauntlet schedule version, seeds per track, field size, and the rating parameters. Public tracks are every file in `tracks/`, sorted by id.
+
+### Time-trial score (primary)
+
+For each protocol track (public tracks by id, then the held-out tracks in seed order): one car, no contact, protocol laps and seed. The track scores `total_time_s` if the car finished, otherwise `laps * 300` seconds, never the short DNF time. The score is the sum.
+
+A score is published only when the protocol track set is complete: every public track file loaded, every held-out seed produced a track, and all of them are distinct. Otherwise `Standings.protocol.status` is `incomplete`, `protocol.error` lists the problems, and every score and gap closed is `null`. A shorter total is never published under the protocol id. Results are cached per entry content, track content, laps, seed, and simulator version.
+
+### Gap closed
+
+`(random - entry) / (random - optimizer_unlimited) * 100`, using the time-trial scores of the trusted `random` and `optimizer_unlimited` baselines. Linear, not clamped; null if either is missing or unscored.
+
+### Race rating
+
+A Bradley-Terry fit on the Elo scale, computed in one shot from all results so the order races were run in does not matter:
+
+1. Take every stored race run on the current simulator version and ruleset whose entries are all still active (not removed, not archived). Races with identical `result_hash` count once.
+2. Split each race into pairwise games: every car beats every car classified behind it. Each game weighs `1 / (cars - 1)`, so every car plays a total weight of 1 per race.
+3. Add a prior for each entry: one win and one loss against a fixed anchor rated 1500.
+4. Solve for strengths with the minorization-maximization iteration (Hunter 2004) for a fixed 500 iterations, entries in id order, so the arithmetic is identical every time.
+5. Rating = `1500 + 400 * log10(strength / anchor)`, rounded to 0.1.
+
+Removing an entry drops its races and recomputes everyone's rating without them; re-adding it (same id and content, the only way it can come back) brings back the same races and the same ratings, to the last digit. Simulating the same garage and schedule into a fresh data directory produces the same requests, result hashes, and ratings.
+
+### Gauntlet
+
+`POST /api/gauntlet { entry_id }` races the entry against the active garage on every public track with several seeds, as a background job. The schedule (version 2) is a pure function of the entry, the set of active entry ids, the public track ids, and the protocol's gauntlet parameters:
+
+- `prefix = "paddock-gauntlet-v2|" + entry + "|" + sorted active ids joined by ","`.
+- The other active entries are put in a fixed order by `sha256(prefix + "|order|" + id)`.
+- Each race has `min(field_size, garage size) - 1` opponents. Race `r` takes the next opponents in that order, wrapping around, starting at position `r * (opponents per race)`.
+- There is one race per public track per seed index (`tracks x seeds_per_track` races, track-major). If that is not enough to meet every other active entry at least once, races are added (cycling the tracks, with further seed indexes) until it is. The union of opponents is always the whole active garage.
+- For each race, `h = sha256(prefix + "|" + track + "|" + index)`. Grid: the field sorted by `sha256(h + "|grid|" + id)`. Seed: the first four bytes of `sha256(h + "|seed")`, big-endian. Laps and contact come from the protocol.
+
+Races run in parallel on the worker pool and are recorded strictly in schedule order. A race whose identical request is already stored is reused, not re-run.
+
+## Storage
+
+Data directory: `./data` under the working directory, or `--data-dir`, or `PADDOCK_DATA_DIR`.
+
+```
+data/
+  paddock.lock                     owner pid and port (present while a process owns the directory)
+  operator-token                   operator secret, mode 0600
+  paddock.db                       SQLite (node:sqlite): entries (canonical JSON, tombstones), trusted baselines,
+                                   sessions (secret hashes, pins), run tokens, calls, test runs, races, ratings, jobs
+  entries/<id>.json                one Entry per file, exactly entry.schema.json; also the export/import format
+  replays/races/<race_id>.json.gz  gzip Replay
+  replays/test-runs/<id>.json.gz   gzip Replay
+  telemetry/<test_run_id>.json.gz  gzip full Telemetry
+```
+
+The database is the source of truth for entries. An entry is committed to SQLite first and then its file is written with an exclusive create. On open, a missing entry file is rewritten from the database; a file that no longer matches is moved aside (`<id>.json.modified-<time>`) and rewritten; a file that is not an entry in the database is never adopted (use `paddock entry import`).
+
+Every race row keeps the full normalized `RaceRequest` (designs, track source, ruleset, laps, seed, contact, grid order) next to its result, so it can be re-run after its entries are removed. `paddock verify` and `POST /api/races/:id/verify` re-simulate from it and compare `result_hash`; `paddock verify --all` pages through `/api/race-ids` until the listing is exhausted.

@@ -1,0 +1,882 @@
+/**
+ * The Paddock agent tools and HTTP/WebSocket API shapes. One definition shared
+ * by the server (MCP and HTTP), the CLI, the web UI, and test agents.
+ * docs/API.md documents the same thing in prose. Browser-safe: types and
+ * plain data only.
+ */
+import type {
+  Design,
+  Entry,
+  RaceResult,
+  Ruleset,
+  Telemetry,
+  TrackGeometry,
+  ValidationResult,
+} from './generated/types.js';
+import type { JsonSchemaDocument } from './generated/schemas.js';
+import type { PaddockProtocol } from './protocol.js';
+import type { BuildHistoryItem, TrackCorner } from './types.js';
+
+// ---------------------------------------------------------------------------
+// Tools
+// ---------------------------------------------------------------------------
+
+export const TOOL_NAMES = [
+  'begin_session',
+  'get_rules',
+  'list_tracks',
+  'get_track',
+  'validate_design',
+  'run_test',
+  'get_telemetry',
+  'submit_entry',
+  'list_entries',
+  'get_entry',
+  'start_race',
+  'get_results',
+  'get_standings',
+] as const;
+
+export type ToolName = (typeof TOOL_NAMES)[number];
+
+export function isToolName(value: unknown): value is ToolName {
+  return typeof value === 'string' && (TOOL_NAMES as readonly string[]).includes(value);
+}
+
+export type SessionMode = 'benchmark' | 'free_play';
+
+/** Every tool except begin_session takes the session id. */
+export interface SessionArgs {
+  session_id: string;
+}
+
+export interface BeginSessionArgs {
+  /** Required unless the run token fixes it. */
+  model?: string;
+  /** Required unless the run token fixes it. */
+  harness?: string;
+  harness_version?: string;
+  /** Required without a run token. With one, the mode is always benchmark. */
+  mode?: SessionMode;
+  /** An operator-issued run token. Required while the server is in benchmark lock. */
+  run_token?: string;
+}
+
+export interface BeginSessionResult {
+  /**
+   * The session secret. It is the only thing that authorizes this session's
+   * tool calls: keep it to yourself. It never appears in logs, events, or files.
+   */
+  session_id: string;
+  /** The session's public id, as shown in the UI, events, and the entry file. */
+  public_session_id: string;
+  mode: SessionMode;
+  /** True when the session was started with an operator run token. */
+  benchmark_run: boolean;
+  /** 20 in benchmark mode, null for unlimited (free play). */
+  test_budget: number | null;
+  ruleset: string;
+  protocol: string;
+  sim_version: string;
+  /** Plain-language summary of what this session may do. */
+  message: string;
+}
+
+export type GetRulesArgs = SessionArgs;
+
+export interface CostTable {
+  budget_cap: number;
+  min_mass_kg: number;
+  costs: Ruleset['costs'];
+}
+
+export interface GetRulesResult {
+  ruleset: Ruleset;
+  design_schema: JsonSchemaDocument;
+  cost_table: CostTable;
+  benchmark: SessionRulesInfo;
+}
+
+export interface SessionRulesInfo {
+  protocol: string;
+  mode: SessionMode;
+  test_budget: number | null;
+  test_runs_used: number;
+  test_runs_remaining: number | null;
+  test_laps: { min: number; max: number; default: number };
+  /** The rules the server enforces for this session, as sentences. */
+  rules: string[];
+}
+
+export type ListTracksArgs = SessionArgs;
+
+export interface TrackSummary {
+  id: string;
+  name: string;
+  kind: 'tight' | 'fast' | 'mixed' | 'generated';
+  /** True for the protocol's generated held-out tracks. */
+  held_out: boolean;
+  description?: string;
+  length_m: number;
+  width_m: number;
+  corner_count: number;
+  default_laps?: number;
+}
+
+export interface ListTracksResult {
+  tracks: TrackSummary[];
+}
+
+export interface GetTrackArgs extends SessionArgs {
+  track_id: string;
+  /** Include the full sampled TrackGeometry (large). Default false. */
+  include_geometry?: boolean;
+}
+
+export interface GetTrackResult {
+  track: TrackSummary;
+  sector_starts_m: number[];
+  corners: TrackCorner[];
+  /** Present when include_geometry is true. */
+  geometry?: TrackGeometry;
+}
+
+export interface ValidateDesignArgs extends SessionArgs {
+  design: unknown;
+}
+
+export type ValidateDesignResult = ValidationResult;
+
+export interface RunTestArgs extends SessionArgs {
+  design: unknown;
+  track_id: string;
+  /** Default 3, at most 10. */
+  laps?: number;
+}
+
+/** Telemetry without the per-sample trace. */
+export type TelemetrySummary = Omit<Telemetry, 'trace'>;
+
+export interface BudgetStatus {
+  /** null for unlimited. */
+  limit: number | null;
+  used: number;
+  remaining: number | null;
+}
+
+export interface RunTestResult {
+  test_run_id: string;
+  telemetry: TelemetrySummary;
+  budget: BudgetStatus;
+}
+
+export interface GetTelemetryArgs extends SessionArgs {
+  test_run_id: string;
+}
+
+export interface GetTelemetryResult {
+  test_run_id: string;
+  track_id: string;
+  laps: number;
+  design: Design;
+  telemetry: Telemetry;
+}
+
+export interface SubmitEntryArgs extends SessionArgs {
+  design: unknown;
+  name: string;
+  notes: string;
+}
+
+export interface SubmitEntryResult {
+  entry: Entry;
+  message: string;
+}
+
+export type ListEntriesArgs = SessionArgs;
+
+export interface ListEntriesResult {
+  entries: EntrySummary[];
+}
+
+export interface GetEntryArgs extends SessionArgs {
+  entry_id: string;
+}
+
+export interface GetEntryResult {
+  entry: Entry;
+  stats: EntryStats;
+  archived: boolean;
+}
+
+export interface StartRaceArgs extends SessionArgs {
+  entry_ids: string[];
+  track_id: string;
+  /** Default 3. */
+  laps?: number;
+  /** Default: a random u32. */
+  seed?: number;
+  /** Default true. */
+  contact?: boolean;
+}
+
+export interface StartRaceResult {
+  race: RaceSummary;
+  result: RaceResult;
+}
+
+export interface GetResultsArgs extends SessionArgs {
+  /** Omit to list recent races. */
+  race_id?: string;
+}
+
+export type GetResultsResult = { race: RaceSummary; result: RaceResult } | { races: RaceSummary[] };
+
+export type GetStandingsArgs = SessionArgs;
+
+export type GetStandingsResult = Standings;
+
+export interface ToolArgsMap {
+  begin_session: BeginSessionArgs;
+  get_rules: GetRulesArgs;
+  list_tracks: ListTracksArgs;
+  get_track: GetTrackArgs;
+  validate_design: ValidateDesignArgs;
+  run_test: RunTestArgs;
+  get_telemetry: GetTelemetryArgs;
+  submit_entry: SubmitEntryArgs;
+  list_entries: ListEntriesArgs;
+  get_entry: GetEntryArgs;
+  start_race: StartRaceArgs;
+  get_results: GetResultsArgs;
+  get_standings: GetStandingsArgs;
+}
+
+export interface ToolResultMap {
+  begin_session: BeginSessionResult;
+  get_rules: GetRulesResult;
+  list_tracks: ListTracksResult;
+  get_track: GetTrackResult;
+  validate_design: ValidateDesignResult;
+  run_test: RunTestResult;
+  get_telemetry: GetTelemetryResult;
+  submit_entry: SubmitEntryResult;
+  list_entries: ListEntriesResult;
+  get_entry: GetEntryResult;
+  start_race: StartRaceResult;
+  get_results: GetResultsResult;
+  get_standings: GetStandingsResult;
+}
+
+// ---------------------------------------------------------------------------
+// Errors
+// ---------------------------------------------------------------------------
+
+export const TOOL_ERROR_CODES = [
+  /** An argument is missing or has the wrong type or range. */
+  'invalid_arguments',
+  /** An operator endpoint was called without the operator token. */
+  'unauthorized',
+  /** The design failed validation. details is the ValidationResult. */
+  'invalid_design',
+  'unknown_session',
+  'unknown_tool',
+  /** The track does not exist or is not visible to this session. */
+  'unknown_track',
+  /** An entry, race, test run, or job id that does not exist or is not visible. */
+  'not_found',
+  /** The session's test budget is used up. */
+  'budget_exhausted',
+  /** The session has submitted its entry; testing and submitting are closed. */
+  'session_closed',
+  /** Not allowed in this mode or before submission. */
+  'forbidden',
+  /** Conflicts with stored state, e.g. importing a different entry under an existing id. */
+  'conflict',
+  /** The simulator rejected the request. */
+  'sim_error',
+  'internal',
+] as const;
+
+export type ToolErrorCode = (typeof TOOL_ERROR_CODES)[number];
+
+export interface ToolError {
+  code: ToolErrorCode;
+  message: string;
+  details?: unknown;
+}
+
+/** Body of every non-2xx response from the HTTP API. */
+export interface ApiErrorBody {
+  error: ToolError;
+}
+
+/** HTTP status for each error code (HTTP tool endpoints and REST). */
+export const TOOL_ERROR_STATUS: Record<ToolErrorCode, number> = {
+  invalid_arguments: 400,
+  unauthorized: 401,
+  invalid_design: 422,
+  unknown_session: 404,
+  unknown_tool: 404,
+  unknown_track: 404,
+  not_found: 404,
+  budget_exhausted: 403,
+  session_closed: 409,
+  forbidden: 403,
+  conflict: 409,
+  sim_error: 422,
+  internal: 500,
+};
+
+// ---------------------------------------------------------------------------
+// Garage, races, standings, sessions (REST)
+// ---------------------------------------------------------------------------
+
+export interface TrackBest {
+  track_id: string;
+  status: 'finished' | 'dnf';
+  best_lap_s: number | null;
+}
+
+export interface EntryStats {
+  /** Best lap on each public track in the protocol time trial. */
+  best_laps: TrackBest[];
+  /**
+   * Total protocol time-trial time. Null until every protocol track is computed,
+   * and null whenever the protocol track set is incomplete (see Standings.protocol.status).
+   */
+  time_trial_score_s: number | null;
+  race_rating: number | null;
+  /** Races that count toward the rating. */
+  rated_races: number;
+  test_runs_used: number | null;
+}
+
+export interface EntrySummary {
+  id: string;
+  name: string;
+  kind: Entry['kind'];
+  baseline?: Entry['baseline'];
+  agent: Entry['agent'];
+  mode: Entry['mode'];
+  design: Design;
+  submitted_at: string;
+  archived: boolean;
+  /** Submitted in a session started with an operator run token (a locked benchmark run). */
+  benchmark_run: boolean;
+  /** A baseline loaded from the configured baselines directory. Only these count as baselines. */
+  trusted_baseline: boolean;
+  stats: EntryStats;
+}
+
+export interface EntryDetail {
+  entry: Entry;
+  stats: EntryStats;
+  archived: boolean;
+  benchmark_run: boolean;
+  trusted_baseline: boolean;
+}
+
+export type RaceSource = 'manual' | 'agent' | 'gauntlet' | 'sample';
+
+export interface RaceCarSummary {
+  car_id: string;
+  /** Same as car_id. Entries race under their own id. */
+  entry_id: string;
+  name: string;
+  model?: string;
+  harness?: string;
+  /** False if the entry has since been removed from the garage. */
+  in_garage: boolean;
+}
+
+export interface RaceSummary {
+  id: string;
+  created_at: string;
+  source: RaceSource;
+  gauntlet_job_id?: string;
+  track_id: string;
+  track_name: string;
+  laps: number;
+  seed: number;
+  contact: boolean;
+  sim_version: string;
+  ruleset: string;
+  /** Grid order, pole first. */
+  cars: RaceCarSummary[];
+  winner: { entry_id: string; name: string } | null;
+  result_hash: string;
+  replay_available: boolean;
+}
+
+export interface RaceDetail {
+  race: RaceSummary;
+  result: RaceResult;
+}
+
+export interface VerifyResult {
+  race_id: string;
+  match: boolean;
+  stored_hash: string;
+  recomputed_hash: string;
+  /** The simulator that re-ran it. */
+  sim_version: string;
+  /** The simulator that ran it originally. */
+  stored_sim_version: string;
+}
+
+export interface TrackTime {
+  track_id: string;
+  held_out: boolean;
+  status: 'finished' | 'dnf';
+  total_time_s: number;
+  /** total_time_s if finished, otherwise laps times the DNF limit. */
+  scored_time_s: number;
+  best_lap_s: number | null;
+}
+
+export interface StandingRow {
+  rank: number;
+  entry: EntrySummary;
+  time_trial_score_s: number | null;
+  tracks: TrackTime[];
+  race_rating: number | null;
+  rated_races: number;
+  /** 0 at the random baseline, 100 at the unlimited optimizer, linear, not clamped. */
+  gap_closed_pct: number | null;
+}
+
+export interface StandingsBaseline {
+  entry_id: string;
+  name: string;
+  time_trial_score_s: number | null;
+}
+
+export interface Standings {
+  protocol: {
+    id: string;
+    ruleset: string;
+    sim_version: string;
+    /**
+     * complete: every configured public and held-out track loaded and is distinct.
+     * incomplete: at least one did not, so no protocol score is published (all null).
+     */
+    status: 'complete' | 'incomplete';
+    /** Why the track set is incomplete. */
+    error?: string;
+    tracks: { id: string; name: string; held_out: boolean }[];
+  };
+  /**
+   * Time trials still being computed in the background. Scores that depend on
+   * them are null until they land; a standings_changed event follows.
+   */
+  pending: number;
+  rows: StandingRow[];
+  baselines: Partial<Record<NonNullable<Entry['baseline']>, StandingsBaseline>>;
+}
+
+export interface TestRunSummary {
+  id: string;
+  session_id: string;
+  seq: number;
+  created_at: string;
+  track_id: string;
+  laps: number;
+  seed: number;
+  design: Design;
+  status: 'finished' | 'dnf';
+  total_time_s: number;
+  best_lap_s: number | null;
+  lap_times_s: number[];
+  replay_available: boolean;
+}
+
+export interface SessionSummary {
+  id: string;
+  mode: SessionMode;
+  agent: { model: string; harness: string; harness_version?: string };
+  /** expired: the server's simulator, ruleset, or protocol changed since the session began. */
+  status: 'active' | 'submitted' | 'expired';
+  /** Why the session was closed, when it is expired. */
+  closed_reason?: string;
+  /** Started with an operator run token. */
+  benchmark_run: boolean;
+  /** Pinned at creation; the session closes if the server no longer matches. */
+  sim_version: string;
+  ruleset: string;
+  protocol: string;
+  created_at: string;
+  last_call_at: string;
+  calls: number;
+  test_budget: number | null;
+  test_runs_used: number;
+  entry_id: string | null;
+}
+
+export interface SessionDetail {
+  session: SessionSummary;
+  /** The build history so far, in the entry.schema.json build_history format. */
+  log: BuildHistoryItem[];
+  test_runs: TestRunSummary[];
+}
+
+export interface TestRunDetail {
+  run: TestRunSummary;
+  telemetry: Telemetry;
+}
+
+export type GauntletStatus = 'queued' | 'running' | 'done' | 'failed';
+
+export interface GauntletSummary {
+  entry_id: string;
+  races: number;
+  wins: number;
+  average_position: number;
+  race_rating: number | null;
+  /** Rank in the standings by race rating, 1-based, among rated entries. */
+  rating_rank: number | null;
+}
+
+export interface GauntletJob {
+  job_id: string;
+  entry_id: string;
+  status: GauntletStatus;
+  done: number;
+  total: number;
+  race_ids: string[];
+  error?: string;
+  summary?: GauntletSummary;
+}
+
+export interface HealthResponse {
+  ok: true;
+  app: 'paddock';
+  version: string;
+  sim_version: string;
+  sim_backend: string;
+  ruleset: string;
+  protocol: string;
+  data_dir: string;
+  /** In benchmark lock, begin_session needs an operator run token. */
+  benchmark_locked: boolean;
+}
+
+/** Cookie the server sets when it serves the web UI document. Operator REST and /ws accept it. */
+export const OPERATOR_COOKIE = 'paddock_operator';
+
+/** One page of race ids in storage order (oldest first). */
+export interface RaceIdPage {
+  ids: string[];
+  /** Pass as ?after= for the next page; null when there are no more. */
+  next: string | null;
+}
+
+export interface RunTokenSummary {
+  /** Public id of the token (not the token itself). */
+  id: string;
+  created_at: string;
+  model?: string;
+  harness?: string;
+  harness_version?: string;
+  note?: string;
+  used_at: string | null;
+  /** Public id of the session that used it. */
+  session_id: string | null;
+}
+
+export interface CreateRunTokenArgs {
+  /** Fix the model label for the session that uses the token. */
+  model?: string;
+  /** Fix the harness label for the session that uses the token. */
+  harness?: string;
+  harness_version?: string;
+  note?: string;
+}
+
+export interface CreateRunTokenResult {
+  /** The token to hand to the agent. Shown once; only its hash is stored. */
+  run_token: string;
+  token: RunTokenSummary;
+}
+
+export interface BenchmarkLockState {
+  locked: boolean;
+  run_tokens: RunTokenSummary[];
+}
+
+export interface RulesResponse {
+  ruleset: Ruleset;
+  design_schema: JsonSchemaDocument;
+  cost_table: CostTable;
+  benchmark: PaddockProtocol;
+}
+
+export interface ImportEntryResult {
+  entry: Entry;
+  /** False when an identical entry already existed. */
+  created: boolean;
+}
+
+// ---------------------------------------------------------------------------
+// WebSocket events (server to client, JSON, one object per message)
+// ---------------------------------------------------------------------------
+
+export type WsEvent =
+  | { type: 'hello'; sim_version: string; protocol: string }
+  | { type: 'session_started'; session: SessionSummary }
+  | {
+      type: 'session_call';
+      /** Public session id. */
+      session_id: string;
+      seq: number;
+      tool: string;
+      ok: boolean;
+      /** The logged call, exactly as it appears in the session log and the entry's build_history. */
+      call: BuildHistoryItem;
+    }
+  | {
+      type: 'test_run';
+      session_id: string;
+      run: TestRunSummary;
+      design: Design;
+      summary: TelemetrySummary;
+    }
+  | { type: 'entry_submitted'; entry: EntrySummary }
+  | { type: 'entry_imported'; entry: EntrySummary }
+  | { type: 'entry_removed'; entry_id: string }
+  | { type: 'entry_archived'; entry_id: string; archived: boolean }
+  | { type: 'race_finished'; race: RaceSummary }
+  | { type: 'gauntlet_progress'; job_id: string; entry_id: string; done: number; total: number }
+  | { type: 'gauntlet_finished'; job: GauntletJob }
+  | { type: 'standings_changed' };
+
+export type WsEventType = WsEvent['type'];
+
+// ---------------------------------------------------------------------------
+// Tool descriptions and input schemas (advertised over MCP)
+// ---------------------------------------------------------------------------
+
+export interface ToolDefinition {
+  name: ToolName;
+  title: string;
+  description: string;
+  inputSchema: {
+    type: 'object';
+    properties: Record<string, unknown>;
+    required: string[];
+    additionalProperties: boolean;
+  };
+}
+
+const sessionId = {
+  type: 'string',
+  description: 'The session_id returned by begin_session.',
+};
+
+const designArg = {
+  type: 'object',
+  description:
+    'A car design document. get_rules returns its JSON Schema (design_schema), the cost table, and the limits.',
+};
+
+export const TOOL_DEFINITIONS: readonly ToolDefinition[] = [
+  {
+    name: 'begin_session',
+    title: 'Begin session',
+    description:
+      'Start a Paddock session. Declare your model, your harness, and the mode. Benchmark mode gives 20 test runs, ' +
+      'hides other entries and held-out tracks until you submit, and does not allow races. Free play is unlimited. ' +
+      'If the operator gave you a run_token, pass it: the session is then a benchmark run (required while the ' +
+      'server is in benchmark lock). Returns the secret session_id that every other tool takes.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        model: { type: 'string', description: 'Model name, e.g. the LLM you are.' },
+        harness: { type: 'string', description: 'Agent harness, e.g. Claude Code or Codex.' },
+        harness_version: { type: 'string' },
+        mode: { type: 'string', enum: ['benchmark', 'free_play'] },
+        run_token: {
+          type: 'string',
+          description: 'Operator-issued benchmark run token, if you were given one.',
+        },
+      },
+      required: [],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'get_rules',
+    title: 'Get rules',
+    description:
+      'The ruleset (limits, budget cost table, and the physical properties of every component), the design JSON ' +
+      'Schema, and the rules this session runs under, including the remaining test budget.',
+    inputSchema: {
+      type: 'object',
+      properties: { session_id: sessionId },
+      required: ['session_id'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'list_tracks',
+    title: 'List tracks',
+    description: 'The tracks this session can see, with length, width, and corner count.',
+    inputSchema: {
+      type: 'object',
+      properties: { session_id: sessionId },
+      required: ['session_id'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'get_track',
+    title: 'Get track',
+    description:
+      'One track: summary, sector starts, and a corner-by-corner list (direction, start, apex, end, minimum radius, ' +
+      'angle). Pass include_geometry: true for the full sampled centerline, edges, and curvature (large).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        session_id: sessionId,
+        track_id: { type: 'string' },
+        include_geometry: { type: 'boolean', default: false },
+      },
+      required: ['session_id', 'track_id'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'validate_design',
+    title: 'Validate design',
+    description:
+      'Check a design against the ruleset. Returns valid, every error with the field it is about, the budget cost ' +
+      'breakdown, the mass, and derived numbers. Free: it never uses test budget.',
+    inputSchema: {
+      type: 'object',
+      properties: { session_id: sessionId, design: designArg },
+      required: ['session_id', 'design'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'run_test',
+    title: 'Run test',
+    description:
+      'Drive a design for N laps (default 3, at most 10) on a track with the standard driver, alone on track ' +
+      '(benchmark sessions see only the public tracks). ' +
+      'Returns a telemetry summary: lap and sector times, top speed, peak forces, tire wear, per-corner speeds and time ' +
+      'lost against the reference car, and incidents. Uses one unit of test budget if it simulates; a rejected request ' +
+      '(invalid design, unknown track, bad laps) is free. The server picks the seed.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        session_id: sessionId,
+        design: designArg,
+        track_id: { type: 'string' },
+        laps: { type: 'integer', minimum: 1, maximum: 10, default: 3 },
+      },
+      required: ['session_id', 'design', 'track_id'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'get_telemetry',
+    title: 'Get telemetry',
+    description:
+      'Full telemetry for one of this session’s earlier test runs, including the best-lap trace (speed, ' +
+      'throttle, brake, gear, and g-forces sampled along the centerline). Free.',
+    inputSchema: {
+      type: 'object',
+      properties: { session_id: sessionId, test_run_id: { type: 'string' } },
+      required: ['session_id', 'test_run_id'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'submit_entry',
+    title: 'Submit entry',
+    description:
+      'Freeze your final design with a name and your design notes and save it to the garage. One entry per session; ' +
+      'after this the session can no longer run tests. A frozen entry can never be changed.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        session_id: sessionId,
+        design: designArg,
+        name: { type: 'string', minLength: 1, maxLength: 60 },
+        notes: { type: 'string', description: 'Your design notes: what you tried and why.' },
+      },
+      required: ['session_id', 'design', 'name', 'notes'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'list_entries',
+    title: 'List entries',
+    description:
+      'The cars in the garage. In benchmark mode this is refused until you have submitted your entry.',
+    inputSchema: {
+      type: 'object',
+      properties: { session_id: sessionId },
+      required: ['session_id'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'get_entry',
+    title: 'Get entry',
+    description:
+      'One garage entry with its design, notes, and build history. In benchmark mode this is refused until you have ' +
+      'submitted.',
+    inputSchema: {
+      type: 'object',
+      properties: { session_id: sessionId, entry_id: { type: 'string' } },
+      required: ['session_id', 'entry_id'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'start_race',
+    title: 'Start race',
+    description:
+      'Race 2 to 12 garage entries on a track. The grid is a seeded shuffle. Returns the classification. Free play only.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        session_id: sessionId,
+        entry_ids: { type: 'array', items: { type: 'string' }, minItems: 2, maxItems: 12 },
+        track_id: { type: 'string' },
+        laps: { type: 'integer', minimum: 1, maximum: 50, default: 3 },
+        seed: { type: 'integer', minimum: 0, maximum: 4294967295 },
+        contact: { type: 'boolean', default: true },
+      },
+      required: ['session_id', 'entry_ids', 'track_id'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'get_results',
+    title: 'Get results',
+    description:
+      'The result of a race by race_id, or the most recent races when race_id is omitted. Free play only.',
+    inputSchema: {
+      type: 'object',
+      properties: { session_id: sessionId, race_id: { type: 'string' } },
+      required: ['session_id'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'get_standings',
+    title: 'Get standings',
+    description:
+      'The leaderboard: time-trial score over the protocol tracks, race rating, baselines, and gap closed. In ' +
+      'benchmark mode this is refused until you have submitted your entry.',
+    inputSchema: {
+      type: 'object',
+      properties: { session_id: sessionId },
+      required: ['session_id'],
+      additionalProperties: false,
+    },
+  },
+];
