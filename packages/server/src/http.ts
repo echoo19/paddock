@@ -753,7 +753,26 @@ export async function startServer(options: StartServerOptions): Promise<RunningS
     try {
       const code = url.searchParams.get(SIGN_IN_PARAM);
       const retry = limiter.retryAfter(addr);
-      if (retry > 0 && (code !== null || offersCredential(req))) {
+      const pageRequest =
+        (req.method === 'GET' || req.method === 'HEAD') &&
+        !url.pathname.startsWith('/api/') &&
+        url.pathname !== '/api' &&
+        url.pathname !== '/mcp' &&
+        url.pathname !== '/mcp/';
+      if (retry > 0 && code !== null && req.method === 'GET' && pageRequest) {
+        // Locked out: the link redirects as usual but sets no cookie and is not used up,
+        // so the UI can show its paused state and the link still works afterwards.
+        url.searchParams.delete(SIGN_IN_PARAM);
+        res.writeHead(303, {
+          location: `${url.pathname}${url.search}`,
+          'cache-control': 'no-store',
+          'retry-after': String(retry),
+        });
+        res.end();
+        return;
+      }
+      // The UI document and assets carry no data, so they load during a lockout.
+      if (retry > 0 && !pageRequest && offersCredential(req)) {
         tooMany(res, retry);
         return;
       }

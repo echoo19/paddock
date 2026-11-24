@@ -77,6 +77,7 @@ export function sessionSummary(p: Paddock, row: SessionRow): SessionSummary {
     mode: row.mode,
     agent,
     status: row.status,
+    verification: row.run_token_id !== null ? 'operator_locked' : 'self_declared',
     benchmark_run: row.run_token_id !== null,
     sim_version: row.sim_version,
     ruleset: row.ruleset,
