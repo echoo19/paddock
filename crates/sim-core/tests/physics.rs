@@ -1,0 +1,534 @@
+#![allow(clippy::disallowed_methods)] // Test-side analytics need not match WASM bit for bit.
+//! Physics checks against closed-form predictions written from PHYSICS.md.
+//!
+//! The analytic side here is computed from the ruleset and design directly, not from `CarSpec`
+//! methods, so a bug in the car model cannot cancel out in the comparison.
+
+mod common;
+
+use serde_json::{Value, json};
+use sim_core::{
+    CarSpec, CarState, Controls, DT, Design, Drivetrain, Ruleset, ScriptedRequest, Track, api,
+};
+
+use common::read_repo_json;
+
+fn ruleset() -> Ruleset {
+    serde_json::from_value(read_repo_json("rules/formula-a-v1.json")).unwrap()
+}
+
+fn reference() -> Design {
+    serde_json::from_value(read_repo_json("schemas/examples/design.reference.json")).unwrap()
+}
+
+fn track() -> Track {
+    serde_json::from_value(read_repo_json("schemas/examples/track.example.json")).unwrap()
+}
+
+/// Independent model numbers from PHYSICS.md sections 2-7.
+struct Analytic {
+    m: f64,
+    g: f64,
+    rho: f64,
+    cda: f64,
+    cla_f: f64,
+    cla_r: f64,
+    l: f64,
+    t: f64,
+    h: f64,
+    wd: f64,
+    phi_f: f64,
+    mu0: f64,
+    nominal: f64,
+    ls: f64,
+    floor: f64,
+    mu_s: f64,
+    alpha_peak: f64,
+    brake_max: f64,
+    bias: f64,
+    drive_front: f64,
+    curve: Vec<[f64; 2]>,
+    idle: f64,
+    redline: f64,
+    ratios: Vec<f64>,
+    eta: f64,
+    radius: f64,
+}
+
+impl Analytic {
+    fn new(d: &Design, r: &Ruleset) -> Analytic {
+        let c = &r.components;
+        let engine = &c.engines[usize::from(d.powertrain.engine_tier) - 1];
+        let brake = &c.brakes[usize::from(d.brakes.size_tier) - 1];
+        let dt = c.drivetrains.get(d.powertrain.drivetrain);
+        let width = c.tire_widths.get(d.tires.width);
+        let compound = c.tire_compounds.get(d.tires.compound);
+        let ch = &d.chassis;
+        let m = c.chassis.base_mass_kg
+            + ch.wheelbase_m * c.chassis.mass_per_m_wheelbase_kg
+            + ch.track_width_m * c.chassis.mass_per_m_track_width_kg
+            + engine.mass_kg
+            + dt.mass_kg
+            + width.mass_kg
+            + brake.mass_kg
+            + d.powertrain.gear_ratios.len() as f64 * c.gearbox.mass_per_gear_kg;
+        let fw = d.aero.front_wing_pct / 100.0;
+        let rw = d.aero.rear_wing_pct / 100.0;
+        let a = &c.aero;
+        let cop = a.body_cop_front_pct / 100.0;
+        Analytic {
+            m,
+            g: c.environment.gravity_ms2,
+            rho: c.environment.air_density_kgm3,
+            cda: a.body_cd_a
+                + (ch.track_width_m - r.limits.track_width_m[0]).max(0.0)
+                    * a.body_cd_a_per_m_track_width
+                + width.cd_a
+                + fw * a.front_wing_cd_a_max
+                + rw * a.rear_wing_cd_a_max,
+            cla_f: a.body_cl_a * cop + fw * a.front_wing_cl_a_max,
+            cla_r: a.body_cl_a * (1.0 - cop) + rw * a.rear_wing_cl_a_max,
+            l: ch.wheelbase_m,
+            t: ch.track_width_m,
+            h: c.chassis.cg_height_m,
+            wd: ch.weight_dist_front_pct / 100.0,
+            phi_f: ch.roll_stiffness_front_pct / 100.0,
+            mu0: compound.mu_peak * width.mu_scale,
+            nominal: width.nominal_load_n,
+            ls: width.load_sensitivity / 1000.0,
+            floor: c.tire_model.load_factor_floor,
+            mu_s: c.tire_model.sliding_mu_ratio,
+            alpha_peak: c.tire_model.peak_slip_angle_rad,
+            brake_max: brake.max_force_n,
+            bias: d.brakes.bias_front_pct / 100.0,
+            drive_front: dt.front_torque_pct / 100.0,
+            curve: engine.torque_curve.clone(),
+            idle: engine.idle_rpm,
+            redline: engine.redline_rpm,
+            ratios: d
+                .powertrain
+                .gear_ratios
+                .iter()
+                .map(|g| g * d.powertrain.final_drive)
+                .collect(),
+            eta: dt.efficiency,
+            radius: c.chassis.wheel_radius_m,
+        }
+    }
+
+    fn q(&self, v: f64) -> f64 {
+        0.5 * self.rho * v * v
+    }
+
+    fn torque(&self, rpm: f64) -> f64 {
+        let first = self.curve[0];
+        if rpm <= first[0] {
+            return first[1];
+        }
+        for w in self.curve.windows(2) {
+            let ([r0, t0], [r1, t1]) = (w[0], w[1]);
+            if rpm <= r1 {
+                return t0 + (t1 - t0) * (rpm - r0) / (r1 - r0);
+            }
+        }
+        self.curve[self.curve.len() - 1][1]
+    }
+
+    /// Best full-throttle force over all gears, with the rev limiter.
+    fn max_force(&self, v: f64) -> f64 {
+        self.ratios
+            .iter()
+            .map(|g| {
+                let rpm = v / self.radius * g * 60.0 / (2.0 * std::f64::consts::PI);
+                if rpm > self.redline {
+                    0.0
+                } else {
+                    self.torque(rpm.max(self.idle)) * g * self.eta / self.radius
+                }
+            })
+            .fold(0.0, f64::max)
+    }
+
+    /// PHYSICS.md 8.1: first speed where the best gear's force no longer beats drag.
+    fn top_speed(&self) -> f64 {
+        let net = |v: f64| self.max_force(v) - self.q(v) * self.cda;
+        let mut v = 0.01;
+        while net(v) > 0.0 {
+            v += 0.01;
+        }
+        let (mut lo, mut hi) = (v - 0.01, v);
+        for _ in 0..60 {
+            let mid = 0.5 * (lo + hi);
+            if net(mid) > 0.0 { lo = mid } else { hi = mid }
+        }
+        lo
+    }
+
+    fn mu(&self, fz: f64) -> f64 {
+        self.mu0 * (1.0 - self.ls * (fz - self.nominal)).max(self.floor)
+    }
+
+    /// PHYSICS.md 8.2: deceleration at speed v with brake input beta, by fixed point.
+    /// Returns (decel, any wheel locked).
+    fn braking_decel(&self, v: f64, beta: f64) -> (f64, bool) {
+        let bf = beta * self.brake_max * self.bias / 2.0;
+        let br = beta * self.brake_max * (1.0 - self.bias) / 2.0;
+        let mut a = 0.0;
+        let mut locked = false;
+        for _ in 0..200 {
+            let shift = self.m * a * self.h / (2.0 * self.l);
+            let fz_f =
+                (self.m * self.g * self.wd / 2.0 + self.q(v) * self.cla_f / 2.0 + shift).max(0.0);
+            let fz_r = (self.m * self.g * (1.0 - self.wd) / 2.0 + self.q(v) * self.cla_r / 2.0
+                - shift)
+                .max(0.0);
+            let force = |b: f64, fz: f64| {
+                let cap = self.mu(fz) * fz;
+                if b <= cap {
+                    (b, false)
+                } else {
+                    (self.mu_s * cap, true)
+                }
+            };
+            let (ff, lf) = force(bf, fz_f);
+            let (fr, lr) = force(br, fz_r);
+            locked = lf || lr;
+            a = (2.0 * ff + 2.0 * fr + self.q(v) * self.cda) / self.m;
+        }
+        (a, locked)
+    }
+
+    /// Stopping distance from v0 by integrating v / A(v) dv.
+    fn braking_distance(&self, v0: f64, beta: f64) -> (f64, bool) {
+        let n = 20_000;
+        let dv = v0 / n as f64;
+        let mut d = 0.0;
+        let mut any_lock = false;
+        for k in 0..n {
+            let v = (k as f64 + 0.5) * dv;
+            let (a, locked) = self.braking_decel(v, beta);
+            any_lock |= locked;
+            d += v / a * dv;
+        }
+        (d, any_lock)
+    }
+
+    /// Axle loads at lateral acceleration `ay` and speed `v`, (FL, FR, RL, RR).
+    fn cornering_loads(&self, v: f64, ay: f64) -> [f64; 4] {
+        let f = self.m * self.g * self.wd / 2.0 + self.q(v) * self.cla_f / 2.0;
+        let r = self.m * self.g * (1.0 - self.wd) / 2.0 + self.q(v) * self.cla_r / 2.0;
+        let d = self.m * ay * self.h / self.t;
+        let (df, dr) = (d * self.phi_f, d * (1.0 - self.phi_f));
+        [f + df, f - df, r + dr, r - dr].map(|x| x.max(0.0))
+    }
+
+    /// PHYSICS.md 8.3, the plain grip-and-load bound.
+    fn cornering_limit_simple(&self, v: f64) -> f64 {
+        self.cornering_limit(v, false)
+    }
+
+    /// PHYSICS.md 8.3, refined with the steer tilt and the drive force that holds speed.
+    fn cornering_limit_refined(&self, v: f64) -> f64 {
+        self.cornering_limit(v, true)
+    }
+
+    fn cornering_limit(&self, v: f64, refined: bool) -> f64 {
+        let a_dist = self.l * (1.0 - self.wd);
+        let b_dist = self.l * self.wd;
+        let ok = |ay: f64| {
+            let z = self.cornering_loads(v, ay);
+            let cap: Vec<f64> = z.iter().map(|fz| self.mu(*fz) * fz).collect();
+            let need_f = self.m * ay * b_dist / self.l;
+            let need_r = self.m * ay * a_dist / self.l;
+            if !refined {
+                return need_f <= cap[0] + cap[1] && need_r <= cap[2] + cap[3];
+            }
+            let delta = self.l * ay / (v * v) + self.alpha_peak;
+            let f_need = self.q(v) * self.cda + need_f * delta.tan();
+            let share = [
+                self.drive_front,
+                self.drive_front,
+                1.0 - self.drive_front,
+                1.0 - self.drive_front,
+            ];
+            let lat: Vec<f64> = cap
+                .iter()
+                .zip(share)
+                .map(|(c, s)| {
+                    let x = f_need * s / 2.0;
+                    (c * c - x * x).max(0.0).sqrt()
+                })
+                .collect();
+            need_f <= (lat[0] + lat[1]) * delta.cos() && need_r <= lat[2] + lat[3]
+        };
+        let (mut lo, mut hi) = (0.0, 200.0);
+        for _ in 0..80 {
+            let mid = 0.5 * (lo + hi);
+            if ok(mid) { lo = mid } else { hi = mid }
+        }
+        lo
+    }
+}
+
+fn scripted(
+    design: &Design,
+    duration: f64,
+    initial: f64,
+    inputs: Value,
+) -> sim_core::ScriptedResponse {
+    let request: ScriptedRequest = serde_json::from_value(json!({
+        "design": design, "ruleset": ruleset(), "track": track(), "seed": 1,
+        "duration_s": duration, "initial_speed_ms": initial, "inputs": inputs,
+        "record_replay": false,
+    }))
+    .unwrap();
+    api::run_scripted(&request).unwrap()
+}
+
+fn with(edit: impl FnOnce(&mut Design)) -> Design {
+    let mut d = reference();
+    edit(&mut d);
+    d
+}
+
+#[test]
+fn top_speed_matches_drag_limit() {
+    let cases = [
+        (
+            "tier 1, no wings",
+            with(|d| {
+                d.powertrain.engine_tier = 1;
+                d.aero.front_wing_pct = 0.0;
+                d.aero.rear_wing_pct = 0.0;
+            }),
+        ),
+        ("tier 3, reference wings", reference()),
+        (
+            "tier 5, full wings",
+            with(|d| {
+                d.powertrain.engine_tier = 5;
+                d.powertrain.drivetrain = Drivetrain::Fwd;
+                d.aero.front_wing_pct = 100.0;
+                d.aero.rear_wing_pct = 100.0;
+                d.tires.compound = sim_core::TireCompound::Hard;
+                d.tires.width = sim_core::TireWidth::Narrow;
+                d.brakes.size_tier = 1;
+            }),
+        ),
+    ];
+    for (name, design) in cases {
+        let analytic = Analytic::new(&design, &ruleset()).top_speed();
+        let out = scripted(
+            &design,
+            150.0,
+            0.0,
+            json!([{ "t_s": 0, "throttle": 1, "brake": 0, "steer": 0 }]),
+        );
+        let err = (out.max_speed_ms - analytic) / analytic;
+        println!(
+            "top speed {name}: sim {:.3} m/s, analytic {analytic:.3} m/s, error {:+.3}%",
+            out.max_speed_ms,
+            100.0 * err
+        );
+        assert!(err.abs() < 0.02, "{name}: {err}");
+        // The car model's own number agrees with the independent one.
+        let spec = CarSpec::new(&design, &ruleset()).unwrap();
+        assert!(
+            (spec.top_speed_ms() - analytic).abs() < 1e-3 * analytic,
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn braking_distance_from_200_kph() {
+    let v0 = 200.0 / 3.6;
+    let cases = [
+        (
+            "tier 1 brakes (no lockup)",
+            with(|d| d.brakes.size_tier = 1),
+            false,
+        ),
+        ("reference, tier 2 (front lockup)", reference(), true),
+        (
+            "tier 3, 75% front",
+            with(|d| {
+                d.brakes.size_tier = 3;
+                d.brakes.bias_front_pct = 75.0;
+                d.powertrain.engine_tier = 2;
+            }),
+            true,
+        ),
+    ];
+    for (name, design, expect_lock) in cases {
+        let a = Analytic::new(&design, &ruleset());
+        let (analytic, locks) = a.braking_distance(v0, 1.0);
+        assert_eq!(locks, expect_lock, "{name}: lockup prediction");
+        let out = scripted(
+            &design,
+            12.0,
+            v0,
+            json!([{ "t_s": 0, "throttle": 0, "brake": 1, "steer": 0 }]),
+        );
+        assert!(out.final_state.speed_ms < 0.05, "{name}: still moving");
+        let err = (out.distance_m - analytic) / analytic;
+        println!(
+            "braking {name}: sim {:.3} m, analytic {analytic:.3} m, error {:+.3}%",
+            out.distance_m,
+            100.0 * err
+        );
+        assert!(err.abs() < 0.05, "{name}: {err}");
+        if !expect_lock {
+            let k = 0.5 * a.rho * a.cda;
+            let closed = a.m / (2.0 * k) * (1.0 + k * v0 * v0 / a.brake_max).ln();
+            assert!(
+                (closed - analytic).abs() < 1e-3 * closed,
+                "{name}: closed form"
+            );
+        }
+    }
+}
+
+/// Holds `v` with a PI throttle controller while slowly winding on steer, and returns the
+/// highest lateral acceleration held steady (1 s windows within 2% of the target speed).
+fn skidpad(design: &Design, v: f64) -> f64 {
+    let spec = CarSpec::new(design, &ruleset()).unwrap();
+    let mut car = CarState::new(&spec, 0.0, 0.0, 0.0, v);
+    let duration = 80.0;
+    let steps = (duration / DT) as usize;
+    let (mut integral, mut best, mut sum, mut count) = (0.0, 0.0_f64, 0.0, 0usize);
+    let mut spun = false;
+    for k in 0..steps {
+        let t = k as f64 * DT;
+        let steer = (t / duration) * 0.5;
+        let err = v - car.speed_ms();
+        integral += err * DT;
+        let throttle = (0.3 * err + 0.5 * integral).clamp(0.0, 1.0);
+        let out = car.step(
+            &spec,
+            Controls {
+                throttle,
+                brake: 0.0,
+                steer,
+            },
+        );
+        let (vx, vy) = car.body_velocity();
+        spun |= vy.abs() > 0.5 * vx.abs();
+        if !spun && (car.speed_ms() - v).abs() < 0.02 * v {
+            sum += out.ay_body_ms2;
+            count += 1;
+        }
+        if k % 240 == 239 {
+            if count > 200 {
+                best = best.max(sum / count as f64);
+            }
+            sum = 0.0;
+            count = 0;
+        }
+    }
+    best
+}
+
+#[test]
+fn steady_state_cornering_matches_grip_and_load() {
+    let cases = [
+        (
+            "no downforce, 20 m/s",
+            with(|d| {
+                d.aero.front_wing_pct = 0.0;
+                d.aero.rear_wing_pct = 0.0;
+            }),
+            20.0,
+        ),
+        (
+            "no downforce, 30 m/s",
+            with(|d| {
+                d.aero.front_wing_pct = 0.0;
+                d.aero.rear_wing_pct = 0.0;
+            }),
+            30.0,
+        ),
+        (
+            "full wings, 45 m/s",
+            with(|d| {
+                d.aero.front_wing_pct = 100.0;
+                d.aero.rear_wing_pct = 100.0;
+                d.powertrain.engine_tier = 2;
+            }),
+            45.0,
+        ),
+        (
+            "full wings FWD, 40 m/s",
+            with(|d| {
+                d.aero.front_wing_pct = 100.0;
+                d.aero.rear_wing_pct = 100.0;
+                d.powertrain.engine_tier = 2;
+                d.powertrain.drivetrain = Drivetrain::Fwd;
+                d.chassis.weight_dist_front_pct = 40.0;
+            }),
+            40.0,
+        ),
+    ];
+    for (name, design, v) in cases {
+        let a = Analytic::new(&design, &ruleset());
+        let simple = a.cornering_limit_simple(v);
+        let refined = a.cornering_limit_refined(v);
+        let measured = skidpad(&design, v);
+        let err = (measured - refined) / refined;
+        println!(
+            "cornering {name}: sim {measured:.3} m/s^2, prediction {refined:.3} (plain bound \
+             {simple:.3}), error {:+.2}% (vs plain {:+.2}%)",
+            100.0 * err,
+            100.0 * (measured - simple) / simple
+        );
+        assert!(err.abs() < 0.05, "{name}: {err}");
+        assert!(measured <= simple * 1.001, "{name}: above the grip bound");
+    }
+}
+
+#[test]
+fn every_wheel_force_respects_its_friction_circle() {
+    // A messy run with locks, spins, and slides: no wheel ever exceeds mu * Fz.
+    let spec = CarSpec::new(&reference(), &ruleset()).unwrap();
+    let mut car = CarState::new(&spec, 0.0, 0.0, 0.0, 40.0);
+    for k in 0..(240 * 20) {
+        let t = k as f64 * DT;
+        let controls = Controls {
+            throttle: if (t as i64) % 3 == 0 { 1.0 } else { 0.0 },
+            brake: if (t as i64) % 3 == 1 { 1.0 } else { 0.0 },
+            steer: (t * 1.3).sin(),
+        };
+        let out = car.step(&spec, controls);
+        for w in out.wheels {
+            let f = (w.fx_n * w.fx_n + w.fy_n * w.fy_n).sqrt();
+            assert!(
+                f <= w.capacity_n * (1.0 + 1e-9) + 1e-9,
+                "{f} > {}",
+                w.capacity_n
+            );
+            assert!((w.capacity_n - w.mu * w.load_n).abs() < 1e-6);
+        }
+    }
+}
+
+#[test]
+fn levers_move_the_car() {
+    // A few sanity directions every Phase 3 lever relies on.
+    let r = ruleset();
+    let top = |d: &Design| CarSpec::new(d, &r).unwrap().top_speed_ms();
+    assert!(top(&with(|d| d.aero.rear_wing_pct = 100.0)) < top(&reference()));
+    assert!(top(&with(|d| d.powertrain.engine_tier = 4)) > top(&reference()));
+    assert!(top(&with(|d| d.chassis.track_width_m = 2.0)) < top(&reference()));
+    assert!(top(&with(|d| d.tires.width = sim_core::TireWidth::Wide)) < top(&reference()));
+
+    let corner = |d: &Design| Analytic::new(d, &r).cornering_limit_simple(30.0);
+    assert!(
+        corner(&with(|d| d.tires.compound = sim_core::TireCompound::Soft)) > corner(&reference())
+    );
+    assert!(corner(&with(|d| d.chassis.track_width_m = 2.0)) > corner(&reference()));
+    // Roll stiffness moves grip between axles: the limiting axle changes the limit.
+    assert_ne!(
+        corner(&with(|d| d.chassis.roll_stiffness_front_pct = 30.0)),
+        corner(&with(|d| d.chassis.roll_stiffness_front_pct = 70.0))
+    );
+}

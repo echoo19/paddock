@@ -3,7 +3,7 @@
 mod common;
 
 use serde_json::{Value, json};
-use sim_core::{ErrorCode, ScriptedInput, ScriptedRequest, ScriptedResponse, SimError, api};
+use sim_core::{ErrorCode, ScriptedInput, ScriptedRequest, ScriptedResponse, api};
 
 use common::{SchemaSet, read_repo_json};
 
@@ -32,10 +32,9 @@ fn defaults_apply() {
     assert_eq!(req.initial_speed_ms, 0.0);
     assert!(req.record_replay);
     assert_eq!(req.check(), Ok(()));
-    assert_eq!(
-        api::run_scripted(&req),
-        Err(SimError::not_implemented("run_scripted"))
-    );
+    let out = api::run_scripted(&req).unwrap();
+    assert_eq!(out.final_state.t_s, 10.0);
+    assert!(out.replay.is_some());
 
     let mut value = request(10.0, vec![]);
     value["initial_speed_ms"] = json!(25.0);
