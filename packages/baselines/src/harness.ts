@@ -92,10 +92,7 @@ export class Evaluator {
     const dir = opts.cacheDir ?? null;
     if (dir) {
       mkdirSync(dir, { recursive: true });
-      this.cacheFile = join(
-        dir,
-        `${this.simVersion}-${this.rulesetHash.slice(0, 16)}.jsonl`,
-      );
+      this.cacheFile = join(dir, `${this.simVersion}-${this.rulesetHash.slice(0, 16)}.jsonl`);
       if (existsSync(this.cacheFile)) {
         for (const line of readFileSync(this.cacheFile, 'utf8').split('\n')) {
           if (!line) continue;
@@ -257,12 +254,17 @@ export class Evaluator {
     seed: number = TT.seed,
   ): Promise<DesignScore[]> {
     const tasks: EvalTask[] = [];
-    for (const design of designs) for (const track of tracks) tasks.push({ design, track, laps, seed });
+    for (const design of designs)
+      for (const track of tracks) tasks.push({ design, track, laps, seed });
     const res = await this.run(tasks);
     return designs.map((_, i) => {
       const per = tracks.map((track, j) => {
         const r = res[i * tracks.length + j] as RunResult;
-        return { track_id: track.id, scored_s: scoredTime(r, laps, TT.dnf_seconds_per_lap), run: r };
+        return {
+          track_id: track.id,
+          scored_s: scoredTime(r, laps, TT.dnf_seconds_per_lap),
+          run: r,
+        };
       });
       return { total_s: round3(per.reduce((s, p) => s + p.scored_s, 0)), tracks: per };
     });

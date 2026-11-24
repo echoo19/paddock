@@ -82,7 +82,7 @@ export function setOverall(d: Design, overall: number[], rs: Ruleset): void {
   let hi = Math.min(fhi, minG / rlo);
   if (lo > hi) {
     // Unrepresentable span: compress toward the nearer feasible end.
-    lo = hi = clamp(Math.sqrt(maxG / rhi * (minG / rlo)), flo, fhi);
+    lo = hi = clamp(Math.sqrt((maxG / rhi) * (minG / rlo)), flo, fhi);
   }
   const fd = Math.sqrt(lo * hi);
   d.powertrain.final_drive = fd;
@@ -242,12 +242,7 @@ function cheaper<T extends string>(table: Record<T, number>, current: T): T | nu
  * under the minimum mass, it lengthens the wheelbase, then widens the track,
  * then adds gears. Returns null if it cannot.
  */
-export function repair(
-  design: Design,
-  rng: Rng,
-  rs: Ruleset,
-  fixed: Fixed = {},
-): Design | null {
+export function repair(design: Design, rng: Rng, rs: Ruleset, fixed: Fixed = {}): Design | null {
   const d = applyFixed(structuredClone(design), fixed);
   const c = rs.costs;
   for (let guard = 0; guard < 64 && !withinBudget(d, rs); guard++) {
@@ -266,11 +261,19 @@ export function repair(
       });
     }
     const et = d.powertrain.engine_tier;
-    if (fixed.engine_tier === undefined && et > 1 && (c.engine_tier[et - 2] ?? 0) < (c.engine_tier[et - 1] ?? 0)) {
+    if (
+      fixed.engine_tier === undefined &&
+      et > 1 &&
+      (c.engine_tier[et - 2] ?? 0) < (c.engine_tier[et - 1] ?? 0)
+    ) {
       options.push(() => (d.powertrain.engine_tier = et - 1));
     }
     const bt = d.brakes.size_tier;
-    if (fixed.brake_tier === undefined && bt > 1 && (c.brake_tier[bt - 2] ?? 0) < (c.brake_tier[bt - 1] ?? 0)) {
+    if (
+      fixed.brake_tier === undefined &&
+      bt > 1 &&
+      (c.brake_tier[bt - 2] ?? 0) < (c.brake_tier[bt - 1] ?? 0)
+    ) {
       options.push(() => (d.brakes.size_tier = bt - 1));
     }
     const dt = cheaper(c.drivetrain, d.powertrain.drivetrain);

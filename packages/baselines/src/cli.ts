@@ -8,12 +8,25 @@
  *
  * Options: --workers N (default 5), --ruleset PATH, --out PATH, --seed N.
  */
-import { writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import type { Design } from '@paddock/shared';
 import { loadWasmSim } from '@paddock/shared/wasm-sim';
 import { defaultCacheDir, Evaluator } from './harness.js';
 import type { Fixed } from './operators.js';
 import { optimizeUnlimited } from './optimizer.js';
-import { loadProtocolTracks, loadPublicTracks, loadRuleset, type TrackRef } from './protocol.js';
+import { sensitivity } from './sensitivity.js';
+import { archetypeStudy, plainCar } from './study.js';
+import {
+  loadProtocolTracks,
+  loadPublicTracks,
+  loadRuleset,
+  repoRoot,
+  type TrackRef,
+} from './protocol.js';
+import { runBalance } from './balance.js';
+import { DATA_PATH, pkgDir, readData, REPRODUCE, writeEntries } from './files.js';
+import { writeReport } from './report.js';
 
 function arg(name: string, fallback?: string): string | undefined {
   const i = process.argv.indexOf(`--${name}`);
@@ -62,17 +75,129 @@ async function main(): Promise<void> {
     const objective = arg('objective', 'public') as string;
     const seed = Number(arg('seed', '1'));
     const tracks = objectiveTracks(objective, all);
-    const ev = await Evaluator.create({ ruleset, tracks: all, workers, cacheDir: defaultCacheDir() });
+    const ev = await Evaluator.create({
+      ruleset,
+      tracks: all,
+      workers,
+      cacheDir: defaultCacheDir(),
+    });
     try {
       const fixed = parseFixed(arg('fix'));
       const r = await optimizeUnlimited({ evaluator: ev, ruleset, tracks, seed, log, fixed });
       const out = { objective, seed, fixed, ...r, runs: ev.runs, hits: ev.hits };
       const path = arg('out');
       if (path) writeFileSync(path, JSON.stringify(out, null, 2) + '\n');
-      console.log(JSON.stringify({ objective, fixed, total_s: r.total_s, best: r.best, evaluated: r.designsEvaluated, generations: r.generations }));
+      console.log(
+        JSON.stringify({
+          objective,
+          fixed,
+          total_s: r.total_s,
+          best: r.best,
+          evaluated: r.designsEvaluated,
+          generations: r.generations,
+        }),
+      );
     } finally {
       await ev.close();
     }
+    return;
+  }
+  if (cmd === 'study') {
+    const ev = await Evaluator.create({
+      ruleset,
+      tracks: all,
+      workers,
+      cacheDir: defaultCacheDir(),
+    });
+    try {
+      const objectives = (arg('objectives', 'tight,fast') as string)
+        .split(',')
+        .map((name) => ({ name, tracks: objectiveTracks(name, all) }));
+      const archetypes = (arg('archetypes', '3RWD,4RWD,5RWD,3AWD,4AWD,5AWD') as string)
+        .split(',')
+        .map((a) => ({
+          engine_tier: Number(a[0]),
+          drivetrain: a.slice(1) as Fixed['drivetrain'],
+        }));
+      const rows = await archetypeStudy(ev, ruleset, objectives, archetypes, undefined, log);
+      for (const r of rows) {
+        const d = r.design;
+        console.log(
+          [
+            r.objective.padEnd(7),
+            `${r.fixed.engine_tier}${r.fixed.drivetrain}`,
+            r.total_s.toFixed(3),
+            d.tires.compound,
+            d.tires.width,
+            `b${d.brakes.size_tier}/${d.brakes.bias_front_pct}`,
+            `w${d.aero.front_wing_pct}/${d.aero.rear_wing_pct}`,
+            `wb${d.chassis.wheelbase_m} tw${d.chassis.track_width_m} wd${d.chassis.weight_dist_front_pct} rs${d.chassis.roll_stiffness_front_pct}`,
+            `g${d.powertrain.gear_ratios.length}:${d.powertrain.gear_ratios.map((g) => (g * d.powertrain.final_drive).toFixed(2)).join('/')}`,
+          ].join('  '),
+        );
+      }
+    } finally {
+      await ev.close();
+    }
+    return;
+  }
+  if (cmd === 'sweep') {
+    const pub = all.filter((t) => !t.heldOut);
+    const ev = await Evaluator.create({
+      ruleset,
+      tracks: all,
+      workers,
+      cacheDir: defaultCacheDir(),
+    });
+    try {
+      const basePath = arg('base');
+      const base = basePath
+        ? (JSON.parse(readFileSync(basePath, 'utf8')) as Design)
+        : plainCar(ruleset);
+      const rows = await sensitivity(ev, base, ruleset, pub);
+      for (const r of rows) {
+        console.log(
+          r.name.padEnd(21),
+          r.change.map((c) => c.pct.toFixed(2).padStart(6)).join(' '),
+          ' | ',
+          r.times
+            .map((t) => t.scored_s.map((x) => (x === null ? '-' : x.toFixed(1))).join(','))
+            .join(' | '),
+          r.illegal.length ? ` illegal ${r.illegal.join(',')}` : '',
+        );
+      }
+    } finally {
+      await ev.close();
+    }
+    return;
+  }
+  if (cmd === 'balance') {
+    const ev = await Evaluator.create({
+      ruleset,
+      tracks: all,
+      workers,
+      cacheDir: defaultCacheDir(),
+    });
+    try {
+      const data = await runBalance(ev, ruleset, sim, all, log);
+      mkdirSync(dirname(DATA_PATH()), { recursive: true });
+      writeFileSync(DATA_PATH(), JSON.stringify(data, null, 1) + '\n');
+      log(`wrote ${DATA_PATH()} (${ev.runs} simulator runs, ${ev.hits} cache hits)`);
+    } finally {
+      await ev.close();
+    }
+    return;
+  }
+  if (cmd === 'entries') {
+    writeEntries(readData());
+    return;
+  }
+  if (cmd === 'report') {
+    const start = loadRuleset(join(pkgDir(), 'data', 'formula-a-v1.start.json'));
+    const text = writeReport(readData(), ruleset, start, REPRODUCE);
+    const path = join(repoRoot(), 'artifacts', 'balance-report.md');
+    writeFileSync(path, text);
+    log(`wrote ${path}`);
     return;
   }
   void loadPublicTracks;

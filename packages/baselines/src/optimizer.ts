@@ -36,7 +36,15 @@ import {
   repair,
   setOverall,
 } from './operators.js';
-import { COMPOUNDS, DRIVETRAINS, isLegal, performanceOnly, range, TIRE_WIDTHS, tidy } from './space.js';
+import {
+  COMPOUNDS,
+  DRIVETRAINS,
+  isLegal,
+  performanceOnly,
+  range,
+  TIRE_WIDTHS,
+  tidy,
+} from './space.js';
 
 export const GA = {
   initial: 48,
@@ -56,6 +64,23 @@ export const CONVERGENCE = {
   /** Coordinate-search steps, as fractions of each range, largest first. */
   polishSteps: [0.08, 0.04, 0.02, 0.01, 0.005] as readonly number[],
 } as const;
+
+export interface SearchConfig {
+  initial: number;
+  mu: number;
+  lambda: number;
+  tournament: number;
+  crossoverRate: number;
+  sigmaMin: number;
+  sigmaMax: number;
+  minGain: number;
+  stallGenerations: number;
+  minGenerations: number;
+  maxGenerations: number;
+  polishSteps: readonly number[];
+}
+
+export const DEFAULT_CONFIG: SearchConfig = { ...GA, ...CONVERGENCE };
 
 export interface Scored {
   design: Design;
@@ -80,6 +105,8 @@ export interface OptimizeOptions {
   seed: number;
   laps?: number;
   runSeed?: number;
+  /** Overrides of GA and CONVERGENCE, for small test runs. Defaults are the published search. */
+  config?: Partial<SearchConfig>;
   /** Choices held fixed (a constrained search). */
   fixed?: Fixed;
   /** Progress callback, for the command line. */
@@ -116,14 +143,20 @@ function tournament(pop: readonly Scored[], rng: Rng, k: number): Scored {
 }
 
 /** One child: select, cross, mutate, repair. Null if repair fails. */
-function breed(pop: readonly Scored[], rng: Rng, rs: Ruleset, fixed: Fixed): Design | null {
-  const a = tournament(pop, rng, GA.tournament);
+function breed(
+  pop: readonly Scored[],
+  rng: Rng,
+  rs: Ruleset,
+  fixed: Fixed,
+  cfg: SearchConfig,
+): Design | null {
+  const a = tournament(pop, rng, cfg.tournament);
   let child = a.design;
-  if (rng.next() < GA.crossoverRate) {
-    const b = tournament(pop, rng, GA.tournament);
+  if (rng.next() < cfg.crossoverRate) {
+    const b = tournament(pop, rng, cfg.tournament);
     child = crossover(a.design, b.design, rng, rs);
   }
-  const sigma = logUniform(rng, GA.sigmaMin, GA.sigmaMax);
+  const sigma = logUniform(rng, cfg.sigmaMin, cfg.sigmaMax);
   return repair(mutate(child, rng, sigma, rs), rng, rs, fixed);
 }
 
@@ -143,6 +176,7 @@ export async function optimizeUnlimited(opts: OptimizeOptions): Promise<Unlimite
   const log = opts.log ?? (() => {});
   const rng = new Rng(opts.seed);
   const fixed = opts.fixed ?? {};
+  const cfg: SearchConfig = { ...DEFAULT_CONFIG, ...opts.config };
   const seen = new Set<string>();
   let evaluated = 0;
 
@@ -153,7 +187,7 @@ export async function optimizeUnlimited(opts: OptimizeOptions): Promise<Unlimite
   };
 
   const init: Design[] = [];
-  for (let guard = 0; init.length < GA.initial && guard < GA.initial * 100; guard++) {
+  for (let guard = 0; init.length < cfg.initial && guard < cfg.initial * 100; guard++) {
     const d = repair(randomDesign(rng, rs), rng, rs, fixed);
     if (!d) continue;
     const k = keyOf(d);
@@ -161,37 +195,71 @@ export async function optimizeUnlimited(opts: OptimizeOptions): Promise<Unlimite
     seen.add(k);
     init.push(d);
   }
-  let pop = sortScored(await evalNew(init)).slice(0, GA.mu);
+  let pop = sortScored(await evalNew(init)).slice(0, cfg.mu);
   const trace: number[] = [];
   let best = (pop[0] as Scored).total_s;
   let stall = 0;
-  let gen = 0;
-  for (gen = 1; gen <= CONVERGENCE.maxGenerations; gen++) {
+  let gen = 1;
+  for (; gen <= cfg.maxGenerations; gen++) {
     const kids: Design[] = [];
     let guard = 0;
-    while (kids.length < GA.lambda && guard++ < GA.lambda * 50) {
-      const child = breed(pop, rng, rs, fixed);
+    while (kids.length < cfg.lambda && guard++ < cfg.lambda * 50) {
+      const child = breed(pop, rng, rs, fixed, cfg);
       if (!child) continue;
       const k = keyOf(child);
       if (seen.has(k)) continue;
       seen.add(k);
       kids.push(child);
     }
-    pop = sortScored([...pop, ...(await evalNew(kids))]).slice(0, GA.mu);
+    pop = sortScored([...pop, ...(await evalNew(kids))]).slice(0, cfg.mu);
     const now = (pop[0] as Scored).total_s;
     trace.push(now);
-    if (now < best * (1 - CONVERGENCE.minGain)) stall = 0;
+    if (now < best * (1 - cfg.minGain)) stall = 0;
     else stall++;
     best = Math.min(best, now);
     if (gen % 10 === 0) log(`gen ${gen}: best ${now.toFixed(3)} s, stall ${stall}`);
-    if (gen >= CONVERGENCE.minGenerations && stall >= CONVERGENCE.stallGenerations) break;
+    if (gen >= cfg.minGenerations && stall >= cfg.stallGenerations) break;
   }
-  const generations = Math.min(gen, CONVERGENCE.maxGenerations);
+  const generations = Math.min(gen, cfg.maxGenerations);
 
   // Polish: steepest-descent coordinate search over every parameter.
-  let cur = pop[0] as Scored;
+  const polished = await polish(pop[0] as Scored, rs, fixed, seen, evalNew, cfg.polishSteps);
+  const cur = polished.best;
+  const passes = polished.passes;
+  trace.push(...polished.trace);
+  log(
+    `converged after ${generations} generations and ${passes} polish passes: ${cur.total_s.toFixed(3)} s`,
+  );
+  const final = (await ev.score([cur.design], tracks, laps, runSeed))[0];
+  if (!final) throw new Error('no final score');
+  return {
+    best: cur.design,
+    total_s: final.total_s,
+    perTrack: final.tracks,
+    generations,
+    designsEvaluated: evaluated,
+    polishPasses: passes,
+    trace,
+  };
+}
+
+/**
+ * Steepest-descent coordinate search from `start`: every neighbour at the
+ * largest step, move to the best if it improves, repeat; at no improvement
+ * halve to the next step. Ends when the smallest step finds nothing better.
+ */
+export async function polish(
+  start: Scored,
+  rs: Ruleset,
+  fixed: Fixed,
+  seen: Set<string>,
+  evalNew: (ds: Design[]) => Promise<Scored[]>,
+  steps: readonly number[] = CONVERGENCE.polishSteps,
+): Promise<{ best: Scored; passes: number; trace: number[] }> {
+  let cur = start;
   let passes = 0;
-  for (const step of CONVERGENCE.polishSteps) {
+  const trace: number[] = [];
+  for (const step of steps) {
     for (;;) {
       const moves = neighbours(cur.design, step, rs).filter((d) => {
         if (!satisfies(d, fixed)) return false;
@@ -209,18 +277,46 @@ export async function optimizeUnlimited(opts: OptimizeOptions): Promise<Unlimite
       else break;
     }
   }
-  log(`converged after ${generations} generations and ${passes} polish passes: ${cur.total_s.toFixed(3)} s`);
-  const final = (await ev.score([cur.design], tracks, laps, runSeed))[0];
-  if (!final) throw new Error('no final score');
-  return {
-    best: cur.design,
-    total_s: final.total_s,
-    perTrack: final.tracks,
-    generations,
-    designsEvaluated: evaluated,
-    polishPasses: passes,
-    trace,
-  };
+  return { best: cur, passes, trace };
+}
+
+/**
+ * Wings resized, in their current proportion, to spend exactly the budget
+ * left by everything else (cut if over, grown if under, each capped at its
+ * range). Null if the rest alone is over budget.
+ */
+export function fitWings(d: Design, rs: Ruleset): Design | null {
+  const x = structuredClone(d);
+  const c = rs.costs;
+  const rest =
+    (c.engine_tier[x.powertrain.engine_tier - 1] ?? 0) +
+    c.drivetrain[x.powertrain.drivetrain] +
+    c.tire_compound[x.tires.compound] +
+    c.tire_width[x.tires.width] +
+    (c.brake_tier[x.brakes.size_tier - 1] ?? 0);
+  const avail = rs.budget_cap - rest - 1e-6;
+  if (avail < 0) return null;
+  const [, fmax] = range(rs, 'front_wing_pct');
+  const [, rmax] = range(rs, 'rear_wing_pct');
+  let f = x.aero.front_wing_pct;
+  let r = x.aero.rear_wing_pct;
+  if (f + r <= 0) {
+    f = 1;
+    r = 1;
+  }
+  const cost = (k: number): number =>
+    Math.min(fmax, f * k) * c.front_wing_per_pct + Math.min(rmax, r * k) * c.rear_wing_per_pct;
+  // Largest k with cost(k) <= avail (cost is monotone in k).
+  let lo = 0;
+  let hi = 1e4;
+  for (let i = 0; i < 80; i++) {
+    const mid = (lo + hi) / 2;
+    if (cost(mid) <= avail) lo = mid;
+    else hi = mid;
+  }
+  x.aero.front_wing_pct = Math.floor(Math.min(fmax, f * lo) * 10) / 10;
+  x.aero.rear_wing_pct = Math.floor(Math.min(rmax, r * lo) * 10) / 10;
+  return x;
 }
 
 /**
@@ -234,6 +330,12 @@ export function neighbours(d: Design, step: number, rs: Ruleset): Design[] {
   const push = (x: Design): void => {
     const t = tidy(x, rs);
     if (isLegal(t, rs)) out.push(t);
+  };
+  // A discrete change, plain and with the wings resized to spend the budget it frees or needs.
+  const pushTrade = (x: Design): void => {
+    push(x);
+    const w = fitWings(x, rs);
+    if (w) push(w);
   };
   for (const p of CONTINUOUS_PARAMS) {
     for (const dir of [-1, 1]) {
@@ -250,32 +352,32 @@ export function neighbours(d: Design, step: number, rs: Ruleset): Design[] {
     if (t === d.powertrain.engine_tier) continue;
     const x = structuredClone(d);
     x.powertrain.engine_tier = t;
-    push(x);
+    pushTrade(x);
   }
   const [blo, bhi] = range(rs, 'brake_tier');
   for (let t = blo; t <= bhi; t++) {
     if (t === d.brakes.size_tier) continue;
     const x = structuredClone(d);
     x.brakes.size_tier = t;
-    push(x);
+    pushTrade(x);
   }
   for (const v of DRIVETRAINS) {
     if (v === d.powertrain.drivetrain) continue;
     const x = structuredClone(d);
     x.powertrain.drivetrain = v;
-    push(x);
+    pushTrade(x);
   }
   for (const v of COMPOUNDS) {
     if (v === d.tires.compound) continue;
     const x = structuredClone(d);
     x.tires.compound = v;
-    push(x);
+    pushTrade(x);
   }
   for (const v of TIRE_WIDTHS) {
     if (v === d.tires.width) continue;
     const x = structuredClone(d);
     x.tires.width = v;
-    push(x);
+    pushTrade(x);
   }
   // Gearing, on overall ratios. A step of 1 is the whole log range of an overall ratio.
   const overall = d.powertrain.gear_ratios.map((r) => r * d.powertrain.final_drive);
@@ -323,6 +425,7 @@ export async function optimizeLimited(
   const laps = opts.laps ?? TT.laps;
   const runSeed = opts.runSeed ?? TT.seed;
   const screen = opts.screen ?? 4;
+  const cfg: SearchConfig = { ...DEFAULT_CONFIG, ...opts.config };
   const rng = new Rng(opts.seed);
   const runs: LimitedRun[] = [];
   const seen = new Set<string>();
@@ -360,7 +463,7 @@ export async function optimizeLimited(
   while (runs.length < budget && incumbent.per.length === tracks.length) {
     let child: Design | null = null;
     for (let guard = 0; guard < 100 && !child; guard++) {
-      const sigma = logUniform(rng, GA.sigmaMin, GA.sigmaMax);
+      const sigma = logUniform(rng, cfg.sigmaMin, cfg.sigmaMax);
       const c = repair(mutate(incumbent.design, rng, sigma, rs), rng, rs);
       if (c && !seen.has(keyOf(c))) child = c;
     }
