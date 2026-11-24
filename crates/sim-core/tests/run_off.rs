@@ -1,6 +1,7 @@
-//! Leaving the track must not pay: over a stretch where a straight line across the run-off is
-//! shorter than any line on the pavement, the run-off line is slower in time, for ordinary
-//! and extreme cars alike.
+//! Cutting the track never pays: over a stretch where lines across the run-off are shorter
+//! than any line on the pavement, every line that breaks track limits takes at least as long,
+//! once its track-limits penalty is added, as the best line that stays within limits, for
+//! ordinary and extreme cars alike.
 
 #![allow(clippy::disallowed_methods)] // Test-side geometry need not match WASM bit for bit.
 
@@ -63,11 +64,16 @@ struct Path {
     speed: Vec<f64>,
 }
 
-/// A smooth line on the pavement from x = -60 m to well past the stretch: an elastic band
-/// pulled straight, kept within `room` of the centerline (so every wheel stays on), with a
-/// grip-limited speed profile: lateral acceleration at most `a_lat`, braking at most
-/// `a_brake` ahead of tighter parts.
-fn pavement_path(m: &TrackModel, room: f64, a_lat: f64, a_brake: f64) -> Path {
+/// A smooth line from x = -60 m to well past the stretch: an elastic band pulled straight and
+/// kept within `room` of the centerline, with a grip-limited speed profile (section
+/// [`with_profile`]).
+fn band_path(m: &TrackModel, room: f64, grip: &Grip) -> Path {
+    band_path_within(m, &|_, _| room, grip)
+}
+
+/// As [`band_path`], with the room on each side given by `room(s, offset)` (offset positive to
+/// the right).
+fn band_path_within(m: &TrackModel, room: &dyn Fn(f64, f64) -> f64, grip: &Grip) -> Path {
     let length = m.length_m();
     let ds = 0.5;
     let count = (220.0 / ds) as usize;
@@ -79,6 +85,7 @@ fn pavement_path(m: &TrackModel, room: f64, a_lat: f64, a_brake: f64) -> Path {
         .collect();
     let keep_inside = |p: [f64; 2]| {
         let proj = m.project(p[0], p[1]);
+        let room = room(proj.s_m, proj.offset_m);
         if proj.distance_m <= room {
             return p;
         }
@@ -95,13 +102,34 @@ fn pavement_path(m: &TrackModel, room: f64, a_lat: f64, a_brake: f64) -> Path {
             points[i] = keep_inside(mid);
         }
     }
-    with_profile(points, a_lat, a_brake)
+    with_profile(m, points, grip)
+}
+
+/// The planning limits of a line: lateral acceleration and braking on the pavement, scaled
+/// by the off-track grip where a wheel would be off.
+struct Grip {
+    a_lat: f64,
+    a_brake: f64,
+    /// Points farther than this from the centerline have a wheel off, m.
+    on_room: f64,
+    off_scale: f64,
 }
 
 /// `points` (0.5 m apart) with a grip-limited speed profile: lateral acceleration at most
-/// `a_lat`, braking at most `a_brake` ahead of tighter parts.
-fn with_profile(points: Vec<[f64; 2]>, a_lat: f64, a_brake: f64) -> Path {
+/// `a_lat`, braking at most `a_brake` ahead of tighter parts, both scaled by the off-track
+/// grip where the line has a wheel off.
+fn with_profile(m: &TrackModel, points: Vec<[f64; 2]>, grip: &Grip) -> Path {
     let count = points.len();
+    let scale: Vec<f64> = points
+        .iter()
+        .map(|p| {
+            if m.project(p[0], p[1]).distance_m > grip.on_room {
+                grip.off_scale
+            } else {
+                1.0
+            }
+        })
+        .collect();
     // Curvature from the circle through points 4 apart (2 m), the largest within 3 m.
     let kappa = |i: usize| {
         let (a, b, c) = (
@@ -125,17 +153,18 @@ fn with_profile(points: Vec<[f64; 2]>, a_lat: f64, a_brake: f64) -> Path {
                 .map(kappa)
                 .fold(0.0, f64::max);
             if k > 1e-9 {
-                (a_lat / k).sqrt().min(V_CAP)
+                (grip.a_lat * scale[i] / k).sqrt().min(V_CAP)
             } else {
                 V_CAP
             }
         })
         .collect();
     for i in (0..count - 1).rev() {
-        speed[i] = speed[i].min((speed[i + 1] * speed[i + 1] + 2.0 * a_brake * 0.5).sqrt());
+        let brake = grip.a_brake * scale[i];
+        speed[i] = speed[i].min((speed[i + 1] * speed[i + 1] + 2.0 * brake * 0.5).sqrt());
     }
     Path {
-        brake: a_brake,
+        brake: grip.a_brake * scale.iter().copied().fold(1.0, f64::min),
         points,
         speed,
     }
@@ -163,6 +192,11 @@ const BRAKE_FRACTION: f64 = 0.6;
 /// What one drive measured.
 struct Drive {
     time_s: f64,
+    /// Track-limits penalties incurred, including an excursion still open at the end.
+    penalty_s: f64,
+    /// The car went around a timing gate (beyond its end) and was not credited with the
+    /// stretch: it would have to come back.
+    missed_gate: bool,
     most_wheels_off: usize,
     largest_offset_m: f64,
 }
@@ -173,9 +207,12 @@ fn drive(spec: &CarSpec, m: &TrackModel, path: &Path, v0: f64, x_end: f64) -> Dr
     let p = &path.points;
     let heading = (p[1][1] - p[0][1]).atan2(p[1][0] - p[0][0]);
     let mut car = CarState::new(spec, p[0][0], p[0][1], heading, v0);
-    let mut recorder = CarRecorder::on_start_line(0);
+    let mut recorder =
+        CarRecorder::on_start_line(0).with_track_limits_penalty_s(spec.track_limits_penalty_s);
     let mut out = Drive {
         time_s: 0.0,
+        penalty_s: 0.0,
+        missed_gate: false,
         most_wheels_off: 0,
         largest_offset_m: 0.0,
     };
@@ -231,6 +268,7 @@ fn drive(spec: &CarSpec, m: &TrackModel, path: &Path, v0: f64, x_end: f64) -> Dr
             on,
         );
         let mut events = Vec::new();
+        out.missed_gate |= recorder.uncredited_m() > 0.0;
         recorder.after_step(
             m,
             &car,
@@ -242,6 +280,14 @@ fn drive(spec: &CarSpec, m: &TrackModel, path: &Path, v0: f64, x_end: f64) -> Dr
         if car.x >= x_end {
             let f = (x_end - x_before) / (car.x - x_before);
             out.time_s = t_before + f / 240.0;
+            let open = if recorder.in_excursion() {
+                spec.track_limits_penalty_s
+            } else {
+                0.0
+            };
+            out.penalty_s = recorder.penalty_s() + open;
+            out.missed_gate |= recorder.uncredited_m() > 0.0
+                || recorder.gate_side(m, &car) == sim_core::replay::GateSide::Past;
             return out;
         }
     }
@@ -251,17 +297,20 @@ fn drive(spec: &CarSpec, m: &TrackModel, path: &Path, v0: f64, x_end: f64) -> Dr
 }
 
 #[test]
-fn the_run_off_line_is_always_slower() {
+fn a_cut_never_beats_staying_within_limits() {
     let failures = compare(&rules(), true);
     assert!(
         failures.is_empty(),
-        "the run-off line was not slower:\n{}",
+        "a cut paid off:\n{}",
         failures.join("\n")
     );
 }
 
-/// Drives every geometry and car on the pavement line and the cutting lines under `rules`;
-/// returns the cases where a line that left the pavement was not slower.
+/// Drives every geometry and car on lines within track limits (the pavement line and a line
+/// using the 2 m tolerance) and on cutting lines (elastic bands allowed 2.5 m beyond the edge
+/// and up to the ends of the timing gates, the pavement line pulled half and three quarters of the way to the straight, and
+/// the straight itself, flat out). Returns the cases where a line that incurred a penalty,
+/// with the penalty added, beat the best line that incurred none.
 fn compare(rules: &Ruleset, print: bool) -> Vec<String> {
     let geometries: Vec<(&str, f64, Vec<[f64; 2]>)> = vec![
         (
@@ -342,8 +391,8 @@ fn compare(rules: &Ruleset, print: bool) -> Vec<String> {
     ];
     if print {
         println!(
-            "\n{:<15} {:<30} {:>5} {:>4} {:>9} {:>9} {:>8} {:>4} {:>6}",
-            "geometry", "car", "v0", "cut", "pavement", "cutting", "delta", "off", "max d"
+            "\n{:<15} {:<30} {:>5} {:<12} {:>8} {:>7} {:>8} {:>8} {:>8} {:>6}",
+            "geometry", "car", "v0", "line", "time", "penalty", "total", "legal", "margin", "max d"
         );
     }
     let mut failures = Vec::new();
@@ -351,60 +400,102 @@ fn compare(rules: &Ruleset, print: bool) -> Vec<String> {
         let m = circuit(*width, feature);
         for (car_name, d) in &cars {
             let spec = CarSpec::new(d, rules).unwrap();
-            // Cautious grip limits for the pavement car: it must stay on.
-            let a_brake = BRAKE_FRACTION * spec.tire_mu * spec.gravity_ms2;
-            let room = width / 2.0 - spec.track_width_m / 2.0 - 0.4;
-            let a_lat = 0.75 * spec.tire_mu * spec.gravity_ms2;
-            let pave = pavement_path(&m, room, a_lat, a_brake);
-            // Cutting lines: the pavement line pulled towards the straight y = 0 by a fraction
-            // (1 is the straight itself, flat out).
-            let cuts: Vec<(f64, Path)> = [0.5, 0.75]
-                .iter()
-                .map(|&f| {
-                    let points = pave
-                        .points
-                        .iter()
-                        .map(|p| [p[0], p[1] * (1.0 - f)])
-                        .collect();
-                    (f, with_profile(points, a_lat, a_brake))
-                })
-                .chain(std::iter::once((1.0, straight_path())))
-                .collect();
-            // Both start at the same speed, one the pavement car can carry into the stretch.
+            let half = width / 2.0;
+            // Cautious planning limits: the lines must be driven as planned.
+            let grip = Grip {
+                a_lat: 0.75 * spec.tire_mu * spec.gravity_ms2,
+                a_brake: BRAKE_FRACTION * spec.tire_mu * spec.gravity_ms2,
+                on_room: half - spec.track_width_m / 2.0,
+                off_scale: spec.off_track_grip_scale,
+            };
+            let pave = band_path(&m, half - spec.track_width_m / 2.0 - 0.4, &grip);
+            // The most a credited line can use: up to 0.3 m short of the ends of the nearest
+            // gates (2 m or less past the inside edge of a bend, 10 m into the run-off on the
+            // outside and on straights).
+            let gates = m.gates();
+            let to_gate_ends = |s: f64, offset: f64| {
+                let i = gates.partition_point(|g| g.s_m < s);
+                [i.saturating_sub(1), i.min(gates.len() - 1)]
+                    .iter()
+                    .map(|&k| {
+                        let g = &gates[k];
+                        let end = if offset >= 0.0 { g.right } else { g.left };
+                        (end[0] - g.center[0]).hypot(end[1] - g.center[1])
+                    })
+                    .fold(f64::INFINITY, f64::min)
+                    - 0.3
+            };
+            let toward_straight = |f: f64| {
+                let points = pave
+                    .points
+                    .iter()
+                    .map(|p| [p[0], p[1] * (1.0 - f)])
+                    .collect();
+                with_profile(&m, points, &grip)
+            };
+            let lines: Vec<(&str, Path)> = vec![
+                (
+                    "pavement",
+                    band_path(&m, half - spec.track_width_m / 2.0 - 0.4, &grip),
+                ),
+                ("tolerance", band_path(&m, half + 2.0 - 0.3, &grip)),
+                ("band +2.5 m", band_path(&m, half + 2.5, &grip)),
+                ("band gates", band_path_within(&m, &to_gate_ends, &grip)),
+                ("pulled 0.5", toward_straight(0.5)),
+                ("pulled 0.75", toward_straight(0.75)),
+                ("straight", straight_path()),
+            ];
+            // All start at the same speed, one the pavement car can carry into the stretch.
             for v0 in [20.0, 35.0, 50.0].map(|v: f64| v.min(pave.speed[0])) {
-                let on = drive(&spec, &m, &pave, v0, 118.0);
-                assert!(
-                    on.time_s.is_finite(),
-                    "{name} {car_name} {v0}: the pavement car never finished"
+                let drives: Vec<(&str, Drive)> = lines
+                    .iter()
+                    .map(|(line, path)| (*line, drive(&spec, &m, path, v0, 118.0)))
+                    .collect();
+                let pavement = &drives[0].1;
+                assert_eq!(
+                    pavement.most_wheels_off, 0,
+                    "{name} {car_name} {v0}: the pavement car left the pavement"
                 );
-                for (f, cut) in &cuts {
-                    let off = drive(&spec, &m, cut, v0, 118.0);
+                assert!(
+                    pavement.time_s.is_finite()
+                        && pavement.penalty_s == 0.0
+                        && !pavement.missed_gate
+                );
+                let straight = &drives[drives.len() - 1].1;
+                assert!(
+                    straight.largest_offset_m > half + 2.0,
+                    "{name} {car_name} {v0}: the straight line never broke track limits"
+                );
+                // The best time of any line that incurred no penalty.
+                let legal = drives
+                    .iter()
+                    .filter(|(_, d)| d.penalty_s == 0.0 && !d.missed_gate)
+                    .map(|(_, d)| d.time_s)
+                    .fold(f64::INFINITY, f64::min);
+                for (line, d) in &drives {
+                    let total = d.time_s + d.penalty_s;
                     if print {
+                        let note = if d.missed_gate {
+                            " missed a gate: no credit"
+                        } else {
+                            ""
+                        };
                         println!(
-                            "{name:<15} {car_name:<30} {v0:>5.1} {f:>4.2} {:>9.3} {:>9.3} {:>+8.3} {:>4} {:>6.2}",
-                            on.time_s,
-                            off.time_s,
-                            off.time_s - on.time_s,
-                            off.most_wheels_off,
-                            off.largest_offset_m
+                            "{name:<15} {car_name:<30} {v0:>5.1} {line:<12} {:>8.3} {:>7.1} {total:>8.3} {legal:>8.3} {:>+8.3} {:>6.2}{note}",
+                            d.time_s,
+                            d.penalty_s,
+                            total - legal,
+                            d.largest_offset_m
                         );
                     }
-                    assert_eq!(
-                        on.most_wheels_off, 0,
-                        "{name} {car_name} {v0}: the pavement car left the pavement"
-                    );
-                    if *f == 1.0 {
-                        assert!(
-                            off.largest_offset_m > width / 2.0 + 2.0,
-                            "{name} {car_name} {v0}: the straight line never left the track by 2 m"
-                        );
-                    }
-                    if off.most_wheels_off > 0 && off.time_s <= on.time_s {
+                    // A line that went around a gate earns nothing for the stretch, so only the
+                    // credited ones can pay.
+                    if !d.missed_gate && d.penalty_s > 0.0 && total < legal {
                         failures.push(format!(
-                        "{name}, {car_name}, {v0:.1} m/s, cut {f}: cutting {:.3} s ({} wheels off, \
-                         {:.2} m from center), pavement {:.3} s",
-                        off.time_s, off.most_wheels_off, off.largest_offset_m, on.time_s
-                    ));
+                            "{name}, {car_name}, {v0:.1} m/s, {line}: {:.3} s + {:.1} s penalty \
+                             beats {legal:.3} s within limits",
+                            d.time_s, d.penalty_s
+                        ));
                     }
                 }
             }

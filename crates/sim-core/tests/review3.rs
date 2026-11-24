@@ -122,11 +122,12 @@ fn finding_2_track_limits_flag_the_lap() {
         Box::new(move |input: &DriverInput<'_>| {
             let s = input.position.s_m;
             let lap = (input.position.timing_progress_m / length).floor() as u32 + 1;
-            let offset = if lap == 2 && (85.0..115.0).contains(&s) {
-                7.5
-            } else {
-                0.0
-            };
+            // Out to 7.5 m over 15 m, hold 15 m, back over 25 m.
+            let ramp = ((s - 75.0) / 15.0)
+                .min(1.0)
+                .min((130.0 - s) / 25.0)
+                .clamp(0.0, 1.0);
+            let offset = if lap == 2 { 7.5 * ramp } else { 0.0 };
             let speed = if lap == 2 { 14.0 } else { 9.0 };
             aim(input, (10.0, offset), speed, &mut integral)
         })
@@ -134,39 +135,84 @@ fn finding_2_track_limits_flag_the_lap() {
 
     let t = &out.telemetry;
     assert_eq!(t.laps_completed, 3, "{:?}", t.incidents);
+    // One excursion: one track_limits incident, one 5 s penalty charged to lap 2.
     let limits: Vec<_> = t
         .incidents
         .iter()
-        .filter(|i| {
-            i.kind == IncidentType::OffTrack
-                && i.detail
-                    .as_deref()
-                    .is_some_and(|d| d.contains("track limits exceeded at timing gate"))
-        })
+        .filter(|i| i.kind == IncidentType::TrackLimits)
         .collect();
-    assert!(!limits.is_empty(), "{:?}", t.incidents);
-    assert!(limits.iter().all(|i| i.lap == 2), "{limits:?}");
-    // Lap 2 is the quickest and counts toward the total, but it cannot be the best lap, and
-    // the trace and corners come from lap 3.
+    assert_eq!(limits.len(), 1, "{:?}", t.incidents);
+    assert_eq!(limits[0].lap, 2);
+    let events = &out.replay.as_ref().unwrap().events;
+    let penalties = of(events, ReplayEventType::Penalty);
+    assert_eq!(penalties.len(), 1, "{penalties:?}");
+    assert_eq!(
+        (penalties[0].lap, penalties[0].time_s),
+        (Some(2), Some(5.0))
+    );
+    assert!(penalties[0].t_s > limits[0].t_s);
+    assert_eq!(t.penalty_s, Some(5.0));
+    let lap_penalties: Vec<Option<f64>> = t.laps.iter().map(|l| l.penalty_s).collect();
+    assert_eq!(lap_penalties, [None, Some(5.0), None]);
+    // Lap 2 is the quickest on track and counts, but it cannot be the best lap, and the trace
+    // and corners come from lap 3. The total is time on track plus the penalty.
     let fastest = t
         .laps
         .iter()
         .min_by(|a, b| a.time_s.total_cmp(&b.time_s))
         .unwrap();
     assert_eq!(fastest.lap, 2, "{:?}", t.laps);
-    let sum: f64 = t.laps.iter().map(|l| l.time_s).sum();
-    assert!((sum - t.total_time_s).abs() < 2e-3);
+    let on_track: f64 = t.laps.iter().map(|l| l.time_s).sum();
+    assert!(
+        (on_track + 5.0 - t.total_time_s).abs() < 2e-3,
+        "{on_track} + 5 vs {}",
+        t.total_time_s
+    );
+    let finish = of(events, ReplayEventType::Finish)[0];
+    assert!((finish.time_s.unwrap() - t.total_time_s).abs() < 1e-3);
     assert_eq!(t.best_lap_s, Some(t.laps[2].time_s));
     assert_eq!(t.trace.as_ref().unwrap().lap, 3);
-    let fastest_events: Vec<u32> = of(
-        &out.replay.as_ref().unwrap().events,
-        ReplayEventType::FastestLap,
-    )
-    .iter()
-    .map(|e| e.lap.unwrap())
-    .collect();
-    assert!(!fastest_events.contains(&2), "{fastest_events:?}");
     assert!(!t.corners.is_empty());
+    let fastest_events: Vec<u32> = of(events, ReplayEventType::FastestLap)
+        .iter()
+        .map(|e| e.lap.unwrap())
+        .collect();
+    assert!(!fastest_events.contains(&2), "{fastest_events:?}");
+}
+
+#[test]
+fn an_excursion_still_open_at_the_line_is_charged_at_the_finish() {
+    // One lap; out onto the run-off on the outside of the last bend (7.5 m right of the
+    // centerline) and across the line from there.
+    let track = chicane_track();
+    let length = model(&track).length_m();
+    let out = run(&trial(track, 1, 1), move || {
+        let mut integral = 0.0;
+        Box::new(move |input: &DriverInput<'_>| {
+            let s = input.position.s_m;
+            let ramp = ((s - (length - 45.0)) / 15.0).clamp(0.0, 1.0);
+            let offset = if input.position.timing_progress_m > 100.0 {
+                -7.5 * ramp
+            } else {
+                0.0
+            };
+            aim(input, (10.0, offset), 10.0, &mut integral)
+        })
+    });
+    let t = &out.telemetry;
+    let events = &out.replay.as_ref().unwrap().events;
+    assert_eq!(t.laps_completed, 1, "{:?}", t.incidents);
+    let finish = of(events, ReplayEventType::Finish)[0];
+    let penalties = of(events, ReplayEventType::Penalty);
+    assert_eq!(penalties.len(), 1, "{:?}", t.incidents);
+    assert_eq!(penalties[0].t_s, finish.t_s);
+    assert_eq!(t.penalty_s, Some(5.0));
+    assert_eq!(t.laps[0].penalty_s, Some(5.0));
+    assert!((t.total_time_s - (t.laps[0].time_s + 5.0)).abs() < 2e-3);
+    assert!((finish.time_s.unwrap() - t.total_time_s).abs() < 1e-3);
+    // The only lap broke track limits: there is no best lap.
+    assert_eq!(t.best_lap_s, None);
+    assert!(t.trace.is_none());
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -514,8 +560,8 @@ fn finding_9_final_frame_progress_matches_the_car() {
 
 #[test]
 fn finding_10_best_lap_is_ranked_unrounded() {
-    // On this ring laps 4 and 5 both round to 5.046 s; lap 5 is faster unrounded.
-    let out = api::run_time_trial(&trial(ring(8.5, 24, 10.0), 8, 1)).unwrap();
+    // On this ring laps 2 and 3 round to the same time; lap 3 is faster unrounded.
+    let out = api::run_time_trial(&trial(ring(33.0, 32, 10.0), 6, 1)).unwrap();
     let replay = out.replay.unwrap();
     let laps: Vec<(u32, f64)> = of(&replay.events, ReplayEventType::Lap)
         .iter()
