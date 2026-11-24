@@ -6,7 +6,7 @@
 | --- | --- | --- |
 | 0 Scaffold and contracts | passed (qa-verifier, clean clone, 15 check steps green) | `gate-0` |
 | 1 Physics core | passed on sim 0.2.0 (`gate-1`) and again on sim 0.3.0 after the review fixes (`gate-1-sim-0.3.0`: full `./check.sh` green with the server and web tracks merged). Lap timing is being redesigned around checkpoint gates as sim 0.4.0; the timing checks are re-done at the Phase 2 gate. | `gate-1`, `gate-1-sim-0.3.0` |
-| 2 Standard driver and tracks | in progress on `track/sim` (not yet merged, so `build/v1` stays green): sim 0.4.0 with checkpoint-gate lap timing, the time-trial runner, full telemetry, and the driver interface are done; the driver engineer is building the driver, three public tracks, and the generator. Codex is reviewing the gate timing and runner. | |
+| 2 Standard driver and tracks | built on `track/sim`, not merged or gated yet. Engineer's own numbers: reference car 10 clean laps per track at 1.1 to 1.5% off theoretical; 500 of 500 random designs finish 3 laps on every track; 50 of 50 generated tracks finished. Waiting on the simulator fix round (track limits, replay and telemetry fixes) and a Codex review of the driver, then integration and the qa-verifier gate. Known risk for Phase 3: wheelbase, brake tier, and front wing barely move lap time. | |
 | 3 Rules and balance | not started | |
 | 4 Multi-car racing | not started | |
 | 5 Server, storage, MCP | built and merged on the stub simulator. All 15 Codex findings and all 8 exploit-hunt findings are fixed; 26 exploit tests pass. A small follow-up round (ruleset content hash, shared connect instructions, a flaky test hunt) is in progress. Gate waits for the real simulator. | |
