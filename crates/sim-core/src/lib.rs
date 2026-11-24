@@ -9,6 +9,8 @@
 //! - [`validate`]: `validate_design` and the ruleset sanity checks.
 //! - [`replay`], [`scripted`], [`time_trial`]: replay recording, the scripted run, and the
 //!   time-trial runner with its telemetry.
+//! - [`race`]: the race runner (`run_race`): grid, contact, slipstream, the finish rule,
+//!   classification, and the race replay.
 //! - [`driver`]: the standard driver's interface (owned by the driver engineer).
 //!
 //! The crate is deterministic and builds for `wasm32-unknown-unknown`: no system time, no

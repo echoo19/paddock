@@ -914,3 +914,15 @@ order, `contact` filled in, `record_replay` removed; each car as `car_id, name, 
 `model` and `harness` when given). `replay_hash` is computed as in section 10 over every car's
 frames in grid order and the sorted events; `result_hash` per SIM_API.md over the
 classification array and the fastest lap (`null` when absent).
+
+### 15.11 Tools
+
+- `race::run_race_with(request, make)` runs a race with any `RaceDriver` per car (the standard
+  `Driver` implements it). `race::standin::StandIn` wraps the standard driver with a crude
+  stand-in for traffic behaviour (move beside a car close ahead, lift when about to hit it); it
+  exists only so the simulator can measure passing before the driver's racecraft lands, and
+  `run_race` never uses it.
+- Examples (native, for development; WASM is canonical): `race` (one race, classification,
+  incidents, speed), `race_gate` (many seeds: finishes, retirements, the gains of a car about 2%
+  faster starting last, hash repeatability), `profile_step` (where a time-trial step's time
+  goes).
