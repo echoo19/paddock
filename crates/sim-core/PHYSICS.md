@@ -283,7 +283,7 @@ percent (see the tests for the numbers).
   would fold), or any two non-adjacent edge segments crossing (the track overlaps itself).
 - Projection (`TrackModel::project`, `project_near`): nearest point on the sampled centerline
   polyline, `s = (i + t) * ds_m`, signed offset positive to the right. `project_near`
-  searches 24 samples either side of a hint and falls back to the global search when the
+  searches 6 samples (about 12 m) either side of a hint and falls back to the global search when the
   nearest point is at the edge of that window or more than two track widths away.
 
 ## 10. Scripted runs and replays (`scripted.rs`, `replay.rs`)

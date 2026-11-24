@@ -3,7 +3,7 @@
 mod common;
 
 use serde_json::{Value, json};
-use sim_core::{ErrorCode, ScriptedInput, ScriptedRequest, ScriptedResponse, SimError, api};
+use sim_core::{ErrorCode, ScriptedInput, ScriptedRequest, ScriptedResponse, api};
 
 use common::{SchemaSet, read_repo_json};
 

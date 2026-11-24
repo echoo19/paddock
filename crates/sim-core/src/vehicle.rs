@@ -227,7 +227,11 @@ impl CarState {
         let controls = controls.sanitized();
         let m = spec.mass_kg;
         let g = spec.gravity_ms2;
-        let (vxb, vyb) = self.body_velocity();
+        let (sin_h, cos_h) = (sin(self.heading), cos(self.heading));
+        let (vxb, vyb) = (
+            self.vx * cos_h + self.vy * sin_h,
+            -self.vx * sin_h + self.vy * cos_h,
+        );
         let speed = self.speed_ms();
 
         // Aero.
@@ -302,6 +306,7 @@ impl CarState {
         );
         let pos = [(a, -half), (a, half), (-b, -half), (-b, half)];
         let delta = controls.steer * spec.max_steer_rad;
+        let (sin_d, cos_d) = (sin(delta), cos(delta));
 
         let mut wheels = [WheelOutput::default(); 4];
         let mut fx_body = 0.0;
@@ -315,8 +320,13 @@ impl CarState {
             let wear = self.wear.get(i).copied().unwrap_or(0.0);
             // Contact patch velocity in the body frame, then in the wheel frame.
             let (cvx, cvy) = (vxb - r * py, vyb + r * px);
-            let steer = if front_wheel { delta } else { 0.0 };
-            let (wvx, wvy) = rotate(cvx, cvy, -steer);
+            let (sin_s, cos_s) = if front_wheel {
+                (sin_d, cos_d)
+            } else {
+                (0.0, 1.0)
+            };
+            // Into the wheel frame (rotate by -steer).
+            let (wvx, wvy) = (cvx * cos_s + cvy * sin_s, -cvx * sin_s + cvy * cos_s);
             let slip = atan2(wvy, wvx.abs().max(LOW_SPEED_MS));
 
             let mu = spec.tire_mu_at(load, wear);
@@ -357,7 +367,8 @@ impl CarState {
                 *e += power * dt;
             }
 
-            let (bx, by) = rotate(fx, fy, steer);
+            // Back to the body frame (rotate by +steer).
+            let (bx, by) = (fx * cos_s - fy * sin_s, fx * sin_s + fy * cos_s);
             fx_body += bx;
             fy_body += by;
             yaw_moment += px * by - py * bx;
@@ -387,7 +398,7 @@ impl CarState {
         let yaw_accel = yaw_moment / spec.yaw_inertia_kgm2;
 
         // Semi-implicit Euler in the world frame.
-        let (ax_w, ay_w) = rotate(ax_b, ay_b, self.heading);
+        let (ax_w, ay_w) = (ax_b * cos_h - ay_b * sin_h, ax_b * sin_h + ay_b * cos_h);
         self.vx += ax_w * dt;
         self.vy += ay_w * dt;
         self.yaw_rate += yaw_accel * dt;

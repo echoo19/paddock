@@ -8,6 +8,9 @@ use sim_core::{ErrorCode, Ruleset, ValidationErrorCode, ValidationResult, api};
 
 use common::{SchemaSet, read_repo_json};
 
+/// An edit applied to a JSON document.
+type Edit = Box<dyn Fn(&mut Value)>;
+
 fn rules_value() -> Value {
     read_repo_json("rules/formula-a-v1.json")
 }
@@ -76,7 +79,7 @@ fn examples_are_valid_with_costs_mass_and_derived_numbers() {
 
 #[test]
 fn every_kind_of_error_names_its_field() {
-    let cases: Vec<(Box<dyn Fn(&mut Value)>, &str, ValidationErrorCode)> = vec![
+    let cases: Vec<(Edit, &str, ValidationErrorCode)> = vec![
         (
             Box::new(|d| d["chassis"]["wheelbase_m"] = json!(3.5)),
             "/chassis/wheelbase_m",
@@ -349,7 +352,7 @@ fn limits_come_from_the_ruleset() {
 
 #[test]
 fn nonsense_rulesets_are_invalid_ruleset() {
-    let edits: Vec<(Box<dyn Fn(&mut Value)>, &str)> = vec![
+    let edits: Vec<(Edit, &str)> = vec![
         (
             Box::new(|r| r["limits"]["track_width_m"] = json!([2.0, 1.5])),
             "limits.track_width_m",

@@ -31,7 +31,7 @@ const MIN_SAMPLES: usize = 8;
 /// Track width limits from `track.schema.json`.
 const WIDTH_RANGE: [f64; 2] = [8.0, 20.0];
 /// [`TrackModel::project_near`] searches this many samples either side of the hint.
-const LOCAL_WINDOW: usize = 24;
+const LOCAL_WINDOW: usize = 6;
 
 /// A point on the centerline.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -68,8 +68,14 @@ pub struct TrackModel {
     headings: Vec<f64>,
     curvature: Vec<f64>,
     sector_starts_m: [f64; 3],
+    /// Bounding circles `(cx, cy, r)` of runs of [`BLOCK`] consecutive segments, for the
+    /// global projection search.
+    blocks: Vec<(f64, f64, f64)>,
     geometry: TrackGeometry,
 }
+
+/// Segments per bounding circle in the projection search.
+const BLOCK: usize = 16;
 
 impl TrackModel {
     /// Derives the geometry of `track`.
@@ -202,6 +208,7 @@ impl TrackModel {
             bounds,
         };
 
+        let blocks = bounding_blocks(&xs, &ys);
         Ok(TrackModel {
             width_m: track.width_m,
             length_m,
@@ -211,6 +218,7 @@ impl TrackModel {
             headings,
             curvature,
             sector_starts_m,
+            blocks,
             geometry,
         })
     }
@@ -297,10 +305,34 @@ impl TrackModel {
         if w >= l || w < 0.0 { 0.0 } else { w }
     }
 
-    /// Projects a world position onto the centerline, searching every segment. O(samples).
+    /// Projects a world position onto the centerline: the nearest point of the sampled
+    /// centerline polyline, ties to the lowest segment. Exact, and fast: whole blocks of
+    /// segments are skipped when their bounding circle is farther than the best point so far.
     pub fn project(&self, x: f64, y: f64) -> Projection {
         let n = self.xs.len();
-        self.best_of(x, y, (0..n).map(|i| i as isize)).map_or(
+        let lower_bounds: Vec<f64> = self
+            .blocks
+            .iter()
+            .map(|&(cx, cy, r)| (crate::math::hypot(x - cx, y - cy) - r).max(0.0))
+            .collect();
+        let block_segments = |b: usize| (b * BLOCK..((b + 1) * BLOCK).min(n)).map(|i| i as isize);
+        let nearest_block = lower_bounds
+            .iter()
+            .enumerate()
+            .fold(
+                (0, f64::INFINITY),
+                |acc, (b, lb)| if *lb < acc.1 { (b, *lb) } else { acc },
+            )
+            .0;
+        let bound = self
+            .best_of(x, y, block_segments(nearest_block))
+            .map_or(f64::INFINITY, |(p, _)| p.distance_m);
+        let candidates = lower_bounds
+            .iter()
+            .enumerate()
+            .filter(|(_, lb)| **lb <= bound)
+            .flat_map(|(b, _)| block_segments(b));
+        self.best_of(x, y, candidates).map_or(
             Projection {
                 s_m: 0.0,
                 offset_m: 0.0,
@@ -377,6 +409,35 @@ impl TrackModel {
             )
         })
     }
+}
+
+/// Bounding circle of each run of [`BLOCK`] segments (its points, including the endpoint
+/// shared with the next run).
+fn bounding_blocks(xs: &[f64], ys: &[f64]) -> Vec<(f64, f64, f64)> {
+    let n = xs.len();
+    let point = |i: usize| {
+        (
+            xs.get(i % n.max(1)).copied().unwrap_or(0.0),
+            ys.get(i % n.max(1)).copied().unwrap_or(0.0),
+        )
+    };
+    (0..n.div_ceil(BLOCK))
+        .map(|b| {
+            let range = b * BLOCK..=((b + 1) * BLOCK).min(n);
+            let count = (range.end() - range.start() + 1) as f64;
+            let (sx, sy) = range
+                .clone()
+                .map(point)
+                .fold((0.0, 0.0), |(ax, ay), (px, py)| (ax + px, ay + py));
+            let (cx, cy) = (sx / count, sy / count);
+            let r = range
+                .map(point)
+                .map(|(px, py)| crate::math::hypot(px - cx, py - cy))
+                .fold(0.0, f64::max);
+            // A hair of slack so rounding can never exclude the true nearest segment.
+            (cx, cy, r * (1.0 + 1e-9) + 1e-9)
+        })
+        .collect()
 }
 
 fn check_schema_rules(track: &Track) -> Result<(), SimError> {

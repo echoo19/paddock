@@ -359,6 +359,23 @@ fn scripted_request() -> Value {
     })
 }
 
+/// The request `smoke.mjs` runs through the WASM build. Native and WASM must agree on its hash.
+#[test]
+fn native_hash_matches_the_wasm_smoke_test() {
+    let request = json!({
+        "design": design(), "ruleset": rules(), "track": track(), "seed": 11, "duration_s": 20,
+        "inputs": [
+            { "t_s": 0, "throttle": 1, "brake": 0, "steer": 0 },
+            { "t_s": 8, "throttle": 0, "brake": 1, "steer": 0.5 }
+        ]
+    });
+    let out = ok_value(&run_scripted_json(&request.to_string()));
+    assert_eq!(
+        out["replay_hash"],
+        json!("08a9bf2d70b6c3a92d3f558f74b5fcfc1cef7cd429fd7d09c8685b1e881ed339")
+    );
+}
+
 #[test]
 fn run_scripted_envelopes() {
     let out = ok_value(&run_scripted_json(&scripted_request().to_string()));
