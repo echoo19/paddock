@@ -24,6 +24,10 @@ export interface OwnerOptions {
   allowOrigins?: string[];
   /** argv that runs the paddock CLI, for the stdio connect lines. */
   cliCommand?: string[];
+  /** The origin people and agents use (reverse proxy or LAN name). */
+  publicUrl?: string;
+  /** Honor X-Forwarded-* headers from a reverse proxy. */
+  trustProxy?: boolean;
   /** Turn the benchmark lock on at start. */
   benchmarkLock?: boolean;
   poolSize?: number;
@@ -66,6 +70,8 @@ export async function startOwner(options: OwnerOptions): Promise<Owner> {
       webDistDir: options.paths.webDistDir,
       allowOrigins: options.allowOrigins ?? [],
       ...(options.cliCommand ? { cliCommand: options.cliCommand } : {}),
+      ...(options.publicUrl ? { publicUrl: options.publicUrl } : {}),
+      trustProxy: options.trustProxy === true,
     };
     try {
       server = await startServer({ ...common, port: options.port ?? DEFAULT_PORT });
@@ -73,7 +79,7 @@ export async function startOwner(options: OwnerOptions): Promise<Owner> {
       if (!options.portFallback || (err as NodeJS.ErrnoException).code !== 'EADDRINUSE') throw err;
       server = await startServer({ ...common, port: 0 });
     }
-    paddock.lock.setPort(server.port);
+    paddock.lock.setPort(server.port, server.connectHost);
   } catch (err) {
     await paddock.close();
     throw err;

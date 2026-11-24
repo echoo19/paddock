@@ -25,6 +25,8 @@ export interface LockInfo {
   pid: number;
   /** null while the owner has no HTTP server (starting up, or a one-shot CLI command). */
   port: number | null;
+  /** Address on this machine where the owner's server answers (default 127.0.0.1). */
+  host?: string;
   started_at: string;
   nonce: string;
 }
@@ -64,6 +66,7 @@ function parseLock(text: string): LockInfo | undefined {
     return {
       pid: v.pid,
       port: typeof v.port === 'number' ? v.port : null,
+      ...(typeof v.host === 'string' ? { host: v.host } : {}),
       started_at: String(v.started_at ?? ''),
       nonce: v.nonce,
     };
@@ -141,10 +144,11 @@ export class DataDirLock {
     return this.info.port;
   }
 
-  /** Records the HTTP port so clients can find this owner. */
-  setPort(port: number | null): void {
+  /** Records the HTTP port (and the address it answers on) so clients can find this owner. */
+  setPort(port: number | null, host?: string): void {
     if (this.released) return;
-    this.info = { ...this.info, port };
+    const { host: _old, ...rest } = this.info;
+    this.info = host ? { ...rest, port, host } : { ...rest, port };
     const path = join(this.dataDir, LOCK_FILE);
     const tmp = `${path}.${process.pid}.tmp`;
     writeFileSync(tmp, JSON.stringify(this.info));

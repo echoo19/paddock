@@ -24,14 +24,21 @@ export function inProcessToolCaller(p: Paddock): ToolCaller {
   return (name, args) => callTool(p, name, args);
 }
 
-/** Forwards tool calls to a running Paddock server's POST /api/tools/:tool. */
-export function httpToolCaller(baseUrl: string): ToolCaller {
+/**
+ * Forwards tool calls to a running Paddock server's POST /api/tools/:tool. The
+ * local stdio proxy passes the operator token, which the server accepts in
+ * place of an agent key.
+ */
+export function httpToolCaller(baseUrl: string, token?: string): ToolCaller {
   return async (name, args) => {
     let res: Response;
     try {
       res = await fetch(`${baseUrl}/api/tools/${encodeURIComponent(name)}`, {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
+        headers: {
+          'content-type': 'application/json',
+          ...(token ? { authorization: `Bearer ${token}` } : {}),
+        },
         body: JSON.stringify(args ?? {}),
       });
     } catch (err) {

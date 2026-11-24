@@ -22,6 +22,8 @@ import {
   defaultPoolSize,
   findOwner,
   formatConnect,
+  AGENT_KEY_ENV,
+  isWildcardHost,
   httpToolCaller,
   inProcessToolCaller,
   loadEngine,
@@ -36,7 +38,9 @@ import {
 import {
   escapeUnsafe,
   schemaNames,
+  type AgentKeySummary,
   type BenchmarkLockState,
+  type CreateAgentKeyResult,
   type ConnectInfo,
   type CreateRunTokenArgs,
   type CreateRunTokenResult,
@@ -74,6 +78,8 @@ Commands:
   verify <race id> | --all    Re-simulate stored races (and, with --all, time trials) and compare
   benchmark [lock|unlock]     Show or change the benchmark lock
   token                       Create a benchmark run token (--model M, --harness H, --note N)
+  agent-key create|list|revoke  Keys that let agents connect when Paddock is reachable beyond
+                              this machine (create takes --label L; revoke takes the key id)
   bench                       Run the Paddock Standard v1 protocol (not yet available)
   schemas                     List the JSON schemas Paddock validates against
   version                     Print the CLI version
@@ -84,6 +90,10 @@ Options:
   --data-dir <dir>      Data directory (default ./data, or PADDOCK_DATA_DIR)
   --tracks-dir <dir>    Public tracks directory (default tracks/ in the repo)
   --baselines-dir <dir> Baseline entries directory (default packages/baselines/entries)
+  --host <addr>         Address to listen on (default 127.0.0.1, or PADDOCK_HOST). Beyond loopback,
+                        agents need an agent key
+  --public-url <url>    The URL people and agents use (reverse proxy, LAN name; or PADDOCK_PUBLIC_URL)
+  --trust-proxy         Honor X-Forwarded-Host/-Proto/-For from a reverse proxy in front of Paddock
   --sim <wasm|stub>     Simulator backend (default: wasm if built, else stub; or PADDOCK_SIM)
   --json                Machine-readable output`;
 
@@ -111,6 +121,9 @@ const VALUE_FLAGS = new Set([
   'laps',
   'seed',
   'allow-origin',
+  'host',
+  'public-url',
+  'label',
   'model',
   'harness',
   'harness-version',
@@ -125,6 +138,7 @@ const BOOL_FLAGS = new Set([
   'help',
   'benchmark',
   'open',
+  'trust-proxy',
 ]);
 
 class UsageError extends Error {}
@@ -193,6 +207,24 @@ function simChoice(parsed: Parsed): SimBackend | undefined {
   return v;
 }
 
+interface NetworkFlags {
+  host?: string;
+  publicUrl?: string;
+  trustProxy: boolean;
+}
+
+/** --host, --public-url, --trust-proxy, or PADDOCK_HOST, PADDOCK_PUBLIC_URL, PADDOCK_TRUST_PROXY. */
+function networkFlags(parsed: Parsed): NetworkFlags {
+  const host = flag(parsed, 'host') ?? (process.env.PADDOCK_HOST || undefined);
+  const publicUrl = flag(parsed, 'public-url') ?? (process.env.PADDOCK_PUBLIC_URL || undefined);
+  const envTrust = process.env.PADDOCK_TRUST_PROXY;
+  return {
+    ...(host ? { host } : {}),
+    ...(publicUrl ? { publicUrl } : {}),
+    trustProxy: parsed.flags.has('trust-proxy') || envTrust === '1' || envTrust === 'true',
+  };
+}
+
 function allowOrigins(parsed: Parsed): string[] {
   const v = flag(parsed, 'allow-origin');
   return v
@@ -254,6 +286,11 @@ interface Garage {
   signInLink(): Promise<SignInLink>;
   benchmark(locked?: boolean): Promise<BenchmarkLockState>;
   createToken(args: CreateRunTokenArgs): Promise<CreateRunTokenResult>;
+  createAgentKey(label?: string): Promise<CreateAgentKeyResult>;
+  listAgentKeys(): Promise<AgentKeySummary[]>;
+  revokeAgentKey(id: string): Promise<AgentKeySummary>;
+  /** The owner's connect lines, or undefined when no server is running. */
+  connectInfo(): Promise<ConnectInfo | undefined>;
   close(): Promise<void>;
 }
 
@@ -296,6 +333,10 @@ function localGarage(p: Paddock): Garage {
         return { locked: p.benchmarkLocked(), run_tokens: p.listRunTokens() };
       }),
     createToken: (args) => wrap(() => p.createRunToken(args)),
+    createAgentKey: (label) => wrap(() => p.createAgentKey(label)),
+    listAgentKeys: () => wrap(() => p.listAgentKeys()),
+    revokeAgentKey: (id) => wrap(() => p.revokeAgentKey(id)),
+    connectInfo: () => Promise.resolve(undefined),
     verifyTimeTrials: (after) => wrap(() => p.verifyTimeTrials(after, 100)),
     signInLink: () =>
       Promise.reject(
@@ -383,6 +424,11 @@ function remoteGarage(ref: OwnerRef): Garage {
         ? call('GET', '/api/operator/benchmark')
         : call('POST', '/api/operator/benchmark', { locked }),
     createToken: (args) => call('POST', '/api/operator/run-tokens', args),
+    createAgentKey: (label) =>
+      call('POST', '/api/operator/agent-keys', label === undefined ? {} : { label }),
+    listAgentKeys: () => call('GET', '/api/operator/agent-keys'),
+    revokeAgentKey: (keyId) => call('DELETE', `/api/operator/agent-keys/${id(keyId)}`),
+    connectInfo: () => call('GET', '/api/connect'),
     verifyTimeTrials: (after) =>
       call(
         'POST',
@@ -462,6 +508,28 @@ async function ownerConnectHelp(ref: OwnerRef): Promise<string> {
   return formatConnect(info);
 }
 
+/** Warnings printed when the server is reachable beyond this machine. */
+function exposureWarnings(
+  server: { agentKeysRequired: boolean; url: string; port: number },
+  p: Paddock,
+  net: NetworkFlags,
+): string {
+  let out = '';
+  if (net.host && isWildcardHost(net.host) && !net.publicUrl) {
+    out +=
+      `\nWARNING: Paddock listens on every interface but has no public URL, so it only answers requests\n` +
+      `addressed to localhost. Set --public-url to the address people and agents use, for example\n` +
+      `--public-url http://<this machine's LAN address>:${server.port}.\n`;
+  }
+  if (server.agentKeysRequired && !p.listAgentKeys().some((k) => k.revoked_at === null)) {
+    out +=
+      `\nWARNING: Paddock is reachable beyond this machine and no agent key exists yet, so no agent can\n` +
+      `connect over HTTP. Create one with:\n` +
+      `  paddock agent-key create --label <name> --data-dir ${p.dataDir}\n`;
+  }
+  return out;
+}
+
 async function cmdStart(parsed: Parsed, io: CliIo): Promise<number> {
   const cfg = paths(parsed);
   const running = await owner(parsed);
@@ -481,6 +549,7 @@ async function cmdStart(parsed: Parsed, io: CliIo): Promise<number> {
       sim: spec,
       simBackend: backend,
       port: port(parsed),
+      ...networkFlags(parsed),
       allowOrigins: allowOrigins(parsed),
       benchmarkLock: parsed.flags.has('benchmark'),
       cliCommand: cliCommand(),
@@ -515,6 +584,7 @@ async function cmdStart(parsed: Parsed, io: CliIo): Promise<number> {
       `  simulator: ${p.simBackend} ${p.simVersion}\n` +
       `  benchmark lock: ${p.benchmarkLocked() ? 'on (agents need a run token: paddock token)' : 'off'}\n\n` +
       formatConnect(own.server.connectInfo()) +
+      exposureWarnings(own.server, p, networkFlags(parsed)) +
       `\nPress Ctrl+C to stop.\n`,
   );
   io.onListening?.(own.url);
@@ -535,7 +605,7 @@ async function cmdMcp(parsed: Parsed, io: CliIo): Promise<number> {
   const cfg = paths(parsed);
   const proxy = async (ref: OwnerRef): Promise<number> => {
     io.stderr(`paddock mcp: proxying to the Paddock server at ${ref.url} (pid ${ref.pid})\n`);
-    await runStdioMcp(httpToolCaller(ref.url));
+    await runStdioMcp(httpToolCaller(ref.url, ref.token));
     return 0;
   };
   const running = await owner(parsed);
@@ -550,6 +620,7 @@ async function cmdMcp(parsed: Parsed, io: CliIo): Promise<number> {
       simBackend: backend,
       port: port(parsed),
       portFallback: true,
+      ...networkFlags(parsed),
       allowOrigins: allowOrigins(parsed),
       cliCommand: cliCommand(),
       log: logTo(io),
@@ -872,6 +943,61 @@ async function cmdBenchmark(parsed: Parsed, io: CliIo): Promise<number> {
   });
 }
 
+async function cmdAgentKey(parsed: Parsed, io: CliIo): Promise<number> {
+  const [, sub, keyId] = parsed.positionals;
+  const asJson = parsed.flags.has('json');
+  return withGarage(parsed, io, async (g) => {
+    switch (sub) {
+      case 'create': {
+        const res = await g.createAgentKey(flag(parsed, 'label'));
+        if (asJson) {
+          io.stdout(json(res));
+          return 0;
+        }
+        const info = await g.connectInfo();
+        io.stdout(
+          `${res.agent_key}\n\n` +
+            `This agent key is shown once; Paddock keeps only its hash. Give it to one agent harness:\n` +
+            `  export ${AGENT_KEY_ENV}=${res.agent_key}\n` +
+            (info
+              ? `  ${info.claude_code.http}\n  ${info.codex.http}\n`
+              : `Then use the HTTP lines from \`paddock start\` or GET /api/connect.\n`) +
+            `Revoke it with: paddock agent-key revoke ${res.key.id}\n`,
+        );
+        return 0;
+      }
+      case 'list': {
+        const keys = await g.listAgentKeys();
+        if (asJson) io.stdout(json(keys));
+        else if (keys.length === 0)
+          io.stdout('No agent keys. Create one with `paddock agent-key create`.\n');
+        else {
+          io.stdout(
+            `${table([
+              ['ID', 'LABEL', 'CREATED', 'LAST USED', 'STATUS'],
+              ...keys.map((k) => [
+                k.id,
+                k.label ?? '',
+                k.created_at,
+                k.last_used_at ?? '-',
+                k.revoked_at ? `revoked ${k.revoked_at}` : 'live',
+              ]),
+            ])}\n`,
+          );
+        }
+        return 0;
+      }
+      case 'revoke': {
+        const revoked = await g.revokeAgentKey(need(keyId, 'agent key id'));
+        io.stdout(asJson ? json(revoked) : `Revoked ${revoked.id}.\n`);
+        return 0;
+      }
+      default:
+        throw new UsageError('agent-key needs a subcommand: create, list, revoke');
+    }
+  });
+}
+
 async function cmdToken(parsed: Parsed, io: CliIo): Promise<number> {
   const args: CreateRunTokenArgs = {};
   const model = flag(parsed, 'model');
@@ -956,6 +1082,9 @@ export async function runCli(argv: readonly string[], rawIo: CliIo): Promise<num
       case 'open':
         extra(1);
         return await cmdOpen(parsed, io);
+      case 'agent-key':
+        extra(3);
+        return await cmdAgentKey(parsed, io);
       case 'token':
         extra(1);
         return await cmdToken(parsed, io);

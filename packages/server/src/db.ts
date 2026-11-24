@@ -39,7 +39,7 @@ function loadSqlite(): typeof DatabaseSyncType {
   return DatabaseSyncCtor;
 }
 
-const SCHEMA_VERSION = 4;
+const SCHEMA_VERSION = 5;
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS meta (
@@ -103,6 +103,16 @@ CREATE TABLE IF NOT EXISTS run_tokens (
   note TEXT,
   used_at TEXT,
   session_id TEXT
+);
+-- Keys that let agents reach /mcp and /api/tools when the server is not
+-- loopback-only. Only the hash is stored; the key is shown once.
+CREATE TABLE IF NOT EXISTS agent_keys (
+  id TEXT PRIMARY KEY,
+  key_hash TEXT NOT NULL UNIQUE,
+  label TEXT,
+  created_at TEXT NOT NULL,
+  last_used_at TEXT,
+  revoked_at TEXT
 );
 CREATE TABLE IF NOT EXISTS calls (
   id INTEGER PRIMARY KEY AUTOINCREMENT,

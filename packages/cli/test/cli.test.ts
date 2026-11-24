@@ -77,8 +77,9 @@ async function setup(label: string): Promise<{ dir: string; common: string[]; po
   };
 }
 
-async function ownerFor(dir: string): Promise<Owner> {
+async function ownerFor(dir: string, extra: { publicUrl?: string } = {}): Promise<Owner> {
   const owner = await startOwner({
+    ...extra,
     paths: { dataDir: dir, tracksDir, rulesetPath, baselinesDir, webDistDir: null },
     sim: { kind: 'stub' },
     simBackend: 'stub',
@@ -363,6 +364,71 @@ function stdioTransport(common: string[]): {
   transport.stderr?.on('data', (c: Buffer) => (text += c.toString()));
   return { transport, stderr: () => text };
 }
+
+describe('self-hosting from the CLI', () => {
+  it('start beyond loopback warns about the missing public URL and agent key', async () => {
+    const { dir, common } = await setup('start-exposed');
+    let stop: () => void = () => {};
+    let url = '';
+    const stopped = new Promise<void>((r) => (stop = r));
+    const running = cli(['start', '--host', '0.0.0.0', ...common], {
+      waitForStop: () => stopped,
+      onListening: (u) => (url = u),
+    });
+    const start = Date.now();
+    while (!url && Date.now() - start < 60_000) await new Promise((r) => setTimeout(r, 20));
+    stop();
+    const out = await running;
+    expect(out.code).toBe(0);
+    expect(out.stdout).toMatch(/WARNING: Paddock listens on every interface but has no public URL/);
+    expect(out.stdout).toContain(`paddock agent-key create --label <name> --data-dir ${dir}`);
+    expect(out.stdout).toContain('--bearer-token-env-var PADDOCK_AGENT_KEY');
+  });
+
+  it('creates, lists, and revokes agent keys through the owner, and prints the connect lines with the key', async () => {
+    const { dir, common } = await setup('agent-keys');
+    const owner = await ownerFor(dir, { publicUrl: 'https://paddock.example.test' });
+    const created = await cli(['agent-key', 'create', '--label', 'laptop', ...common]);
+    expect(created.code).toBe(0);
+    const key = created.stdout.split('\n')[0] as string;
+    expect(key).toMatch(/^pak_/);
+    expect(created.stdout).toContain(`export PADDOCK_AGENT_KEY=${key}`);
+    expect(created.stdout).toContain(
+      'claude mcp add --transport http paddock https://paddock.example.test/mcp --header "Authorization: Bearer $PADDOCK_AGENT_KEY"',
+    );
+    expect(created.stdout).toContain(
+      'codex mcp add paddock --url https://paddock.example.test/mcp --bearer-token-env-var PADDOCK_AGENT_KEY',
+    );
+    const call = (k: string) =>
+      fetch(`http://127.0.0.1:${owner.server.port}/api/tools/begin_session`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', authorization: `Bearer ${k}` },
+        body: JSON.stringify({ model: 'm', harness: 'h', mode: 'free_play' }),
+      }).then((r) => r.status);
+    expect(await call(key)).toBe(200);
+    const list = await cli(['agent-key', 'list', ...common]);
+    expect(list.stdout).toMatch(/laptop.*live/);
+    expect(list.stdout).not.toContain(key);
+    const id = /akey_\w+/.exec(list.stdout)?.[0] as string;
+    expect((await cli(['agent-key', 'revoke', id, ...common])).stdout).toContain(`Revoked ${id}`);
+    expect(await call(key)).toBe(401);
+    expect((await cli(['agent-key', 'list', ...common])).stdout).toMatch(/revoked/);
+  });
+
+  it('the stdio proxy still works when the owner requires agent keys', async () => {
+    const { dir, common } = await setup('stdio-keyed');
+    await ownerFor(dir, { publicUrl: 'https://paddock.example.test' });
+    const { transport } = stdioTransport(common);
+    const agent = new MockAgent();
+    await agent.connect(transport);
+    try {
+      const result = await runFullLoop(agent, referenceDesign, 'benchmark');
+      expect(result.entryId).toMatch(/^ent_/);
+    } finally {
+      await agent.close();
+    }
+  }, 180_000);
+});
 
 describe('paddock mcp over stdio', () => {
   it('becomes the owner and serves the UI when nothing is running, and the full loop completes', async () => {
