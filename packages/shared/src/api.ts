@@ -720,6 +720,8 @@ export type WsEvent =
     }
   | { type: 'entry_submitted'; entry: EntrySummary }
   | { type: 'entry_imported'; entry: EntrySummary }
+  /** An entry's summary changed (stats after races, a gauntlet, or time trials; archived flag). */
+  | { type: 'entry_updated'; entry: EntrySummary }
   | { type: 'entry_removed'; entry_id: string }
   | { type: 'entry_archived'; entry_id: string; archived: boolean }
   | { type: 'race_finished'; race: RaceSummary }

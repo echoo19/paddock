@@ -869,7 +869,7 @@ const submitEntry: Handler = (p, ctx, args): SubmitEntryResult => {
     },
   });
   p.events.emit({ type: 'entry_submitted', entry: p.summarize(entry) });
-  p.events.emit({ type: 'standings_changed' });
+  p.standingsChanged();
   p.queueMissingTimeTrials();
   return {
     entry,

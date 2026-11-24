@@ -5,6 +5,7 @@ import {
   PADDOCK_STANDARD_V1,
   validate,
   type Entry,
+  type EntrySummary,
   type RaceRequest,
   type SimEngine,
 } from '@paddock/shared';
@@ -808,5 +809,58 @@ describe('ruleset content hash', () => {
     expect(err.message).toMatch(/ruleset_hash/);
     const after = await p2.settledStandings();
     expect(after.rows.every((r) => r.time_trial_score_s !== null)).toBe(true);
+  });
+});
+
+describe('entry_updated events', () => {
+  const tick = () => new Promise<void>((r) => setImmediate(r));
+
+  it('announces each entry whose summary changed, with the fresh summary, and nothing else', async () => {
+    const p = await fresh('entry-updated');
+    const updates: EntrySummary[] = [];
+    p.events.on((e) => {
+      if (e.type === 'entry_updated') updates.push(e.entry);
+    });
+    await p.settledStandings();
+    await tick();
+    await tick();
+    // Time trials landed: every baseline's headline score changed, once each.
+    expect(updates.map((u) => u.id).sort()).toEqual([
+      'baseline-optimizer-20',
+      'baseline-optimizer-unlimited',
+      'baseline-random',
+      'baseline-reference',
+    ]);
+    expect(updates.every((u) => u.stats.time_trial_score_s !== null)).toBe(true);
+
+    updates.length = 0;
+    p.standings();
+    await tick();
+    await tick();
+    expect(updates).toEqual([]);
+
+    await p.startRace(
+      {
+        entry_ids: ['baseline-random', 'baseline-reference'],
+        track_id: 'alpha-ring',
+        laps: 1,
+        seed: 8,
+      },
+      { source: 'manual', heldOutVisible: true },
+    );
+    await tick();
+    const raced = updates.filter(
+      (u) => u.id === 'baseline-random' || u.id === 'baseline-reference',
+    );
+    expect(raced).toHaveLength(2);
+    for (const u of raced) expect(u.stats.rated_races).toBe(2);
+    expect(updates.find((u) => u.id === 'baseline-random')).toEqual(
+      p.summarize(p.getEntryFile('baseline-random')),
+    );
+
+    updates.length = 0;
+    p.archiveEntry('baseline-random', true);
+    await tick();
+    expect(updates.find((u) => u.id === 'baseline-random')?.archived).toBe(true);
   });
 });

@@ -244,6 +244,9 @@ export class Paddock {
   private readonly quarantined = new Set<string>();
   /** One-time sign-in codes for the web UI, by code, with their expiry (ms since epoch). */
   private readonly signInCodes = new Map<string, number>();
+  /** Last EntrySummary sent per entry (canonical JSON), to announce only real changes. */
+  private readonly sentSummaries = new Map<string, string>();
+  private entryUpdatesScheduled = false;
   private closed = false;
 
   /** Takes the data directory lock and opens it. Throws DataDirLocked if another process owns it. */
@@ -256,6 +259,7 @@ export class Paddock {
         p.loadBaselines(options.baselinesDir);
         await p.ensureSampleRace();
       }
+      p.diffSummaries(false);
       return p;
     } catch (err) {
       if (p) await p.close();
@@ -572,6 +576,43 @@ export class Paddock {
 
   integrityReport(): IntegrityReport {
     return { ok: this.integrity.length === 0, problems: [...this.integrity] };
+  }
+
+  // -------------------------------------------------------------------------
+  // Change announcements
+  // -------------------------------------------------------------------------
+
+  /**
+   * Announces new standings, then (once per tick, however many changes land)
+   * an entry_updated event for every entry whose summary actually changed.
+   */
+  standingsChanged(): void {
+    if (this.closed) return;
+    this.events.emit({ type: 'standings_changed' });
+    if (this.entryUpdatesScheduled) return;
+    this.entryUpdatesScheduled = true;
+    setImmediate(() => {
+      this.entryUpdatesScheduled = false;
+      if (!this.closed) this.diffSummaries(true);
+    });
+  }
+
+  /** Compares every entry's summary with the last one sent; emits entry_updated for changes when `emit`. */
+  private diffSummaries(emit: boolean): void {
+    const seen = new Set<string>();
+    for (const rec of this.entries.values()) {
+      const summary = this.summarize(rec.entry);
+      const text = canonicalJson(summary);
+      const before = this.sentSummaries.get(summary.id);
+      // New entries announce themselves (entry_submitted / entry_imported); only changes go out here.
+      if (emit && before !== undefined && before !== text) {
+        this.events.emit({ type: 'entry_updated', entry: summary });
+      }
+      this.sentSummaries.set(summary.id, text);
+      seen.add(summary.id);
+    }
+    for (const id of [...this.sentSummaries.keys()])
+      if (!seen.has(id)) this.sentSummaries.delete(id);
   }
 
   // -------------------------------------------------------------------------
@@ -946,7 +987,7 @@ export class Paddock {
     this.invalidateRatings();
     if (!opts.quiet) {
       this.events.emit({ type: 'entry_imported', entry: this.summarize(entry) });
-      this.events.emit({ type: 'standings_changed' });
+      this.standingsChanged();
       this.queueMissingTimeTrials();
     }
     return { entry, created: true };
@@ -1003,7 +1044,7 @@ export class Paddock {
     this.entries.delete(id);
     this.invalidateRatings();
     this.events.emit({ type: 'entry_removed', entry_id: id });
-    this.events.emit({ type: 'standings_changed' });
+    this.standingsChanged();
   }
 
   archiveEntry(id: string, archived: boolean): { entry_id: string; archived: boolean } {
@@ -1013,7 +1054,7 @@ export class Paddock {
     rec.archived = archived;
     this.invalidateRatings();
     this.events.emit({ type: 'entry_archived', entry_id: id, archived });
-    this.events.emit({ type: 'standings_changed' });
+    this.standingsChanged();
     if (!archived) this.queueMissingTimeTrials();
     return { entry_id: id, archived };
   }
@@ -1168,7 +1209,7 @@ export class Paddock {
     if (work.length > 0) {
       void this.track(
         Promise.allSettled(work).then(() => {
-          if (!this.closed) this.events.emit({ type: 'standings_changed' });
+          if (!this.closed) this.standingsChanged();
         }),
       );
     }
@@ -1518,7 +1559,7 @@ export class Paddock {
     const detail = this.recordRace(prepared, output, opts);
     if (!opts.quiet) {
       this.events.emit({ type: 'race_finished', race: detail.race });
-      this.events.emit({ type: 'standings_changed' });
+      this.standingsChanged();
     }
     return detail;
   }
@@ -1891,7 +1932,7 @@ export class Paddock {
       .run(JSON.stringify(summary), id);
     const job = this.getGauntlet(id);
     this.events.emit({ type: 'gauntlet_finished', job });
-    this.events.emit({ type: 'standings_changed' });
+    this.standingsChanged();
     return job;
   }
 
