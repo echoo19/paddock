@@ -9,7 +9,7 @@ use sim_wasm::{
 };
 
 /// Parses an envelope and checks its shape strictly. Returns `(code, message)` for errors, or
-/// panics for a successful envelope (nothing succeeds in Phase 0).
+/// panics for a successful envelope.
 fn error_of(envelope: &str) -> (String, String) {
     let value: Value = serde_json::from_str(envelope)
         .unwrap_or_else(|err| panic!("envelope is not JSON ({err}): {envelope}"));
@@ -33,6 +33,20 @@ fn error_of(envelope: &str) -> (String, String) {
         .to_owned();
     assert!(!message.is_empty(), "message is empty: {envelope}");
     (code, message)
+}
+
+/// Parses a successful envelope strictly and returns its value.
+fn ok_value(envelope: &str) -> Value {
+    let value: Value = serde_json::from_str(envelope)
+        .unwrap_or_else(|err| panic!("envelope is not JSON ({err}): {envelope}"));
+    let object = value.as_object().expect("envelope is an object");
+    assert_eq!(object.get("ok"), Some(&json!(true)), "{envelope}");
+    assert_eq!(
+        object.len(),
+        2,
+        "ok envelope has only ok and value: {envelope}"
+    );
+    object["value"].clone()
 }
 
 fn assert_code(envelope: &str, code: &str) -> String {
@@ -69,9 +83,9 @@ fn race_request() -> Value {
 
 #[test]
 fn sim_version_matches_core() {
-    assert_eq!(sim_version_string(), "0.1.0");
+    assert_eq!(sim_version_string(), "0.2.0");
     assert_eq!(sim_version_string(), sim_core::SIM_VERSION);
-    assert_eq!(sim_wasm::sim_version(), "0.1.0");
+    assert_eq!(sim_wasm::sim_version(), "0.2.0");
 }
 
 #[test]
@@ -105,16 +119,21 @@ fn validate_design_envelopes() {
     assert!(msg.contains("unknown field `XWD`"), "{msg}");
 
     // Any JSON value is accepted as a design; structural problems are the validator's job.
-    for any in [
-        "42",
-        "null",
-        "\"car\"",
-        "{}",
-        "{\"turbo\":true}",
-        &design().to_string(),
-    ] {
-        assert_code(&validate_design_json(any, &rules), "not_implemented");
+    for any in ["42", "null", "\"car\"", "{}", "{\"turbo\":true}"] {
+        let result = ok_value(&validate_design_json(any, &rules));
+        assert_eq!(result["valid"], json!(false), "{any}");
+        assert!(!result["errors"].as_array().unwrap().is_empty(), "{any}");
     }
+    let result = ok_value(&validate_design_json(&design().to_string(), &rules));
+    assert_eq!(result["valid"], json!(true), "{result}");
+
+    // A ruleset that parses but makes no sense is invalid_ruleset.
+    let nonsense = rules_value_with(|r| r["limits"]["wheelbase_m"] = json!([3.2, 2.2]));
+    let msg = assert_code(
+        &validate_design_json(&design().to_string(), &nonsense),
+        "invalid_ruleset",
+    );
+    assert!(msg.contains("limits.wheelbase_m"), "{msg}");
 }
 
 fn rules_value_with(edit: impl FnOnce(&mut Value)) -> String {
@@ -125,14 +144,35 @@ fn rules_value_with(edit: impl FnOnce(&mut Value)) -> String {
 
 #[test]
 fn track_geometry_envelopes() {
-    assert_code(
-        &track_geometry_json(&track().to_string()),
-        "not_implemented",
+    let geometry = ok_value(&track_geometry_json(&track().to_string()));
+    assert_eq!(geometry["track_id"], json!("example-ring"));
+    let geometry = ok_value(&track_geometry_json(
+        &example("track.generated.json").to_string(),
+    ));
+    assert_eq!(geometry["kind"], json!("generated"));
+
+    // A figure eight crosses itself.
+    let mut eight = track();
+    eight["control_points"] = json!([
+        [0, 0],
+        [200, 200],
+        [400, 0],
+        [200, -200],
+        [0, 0.5],
+        [-200, 200],
+        [-400, 0],
+        [-200, -200]
+    ]);
+    let msg = assert_code(&track_geometry_json(&eight.to_string()), "invalid_track");
+    assert!(
+        msg.contains("overlaps itself") || msg.contains("closer than"),
+        "{msg}"
     );
-    assert_code(
-        &track_geometry_json(&example("track.generated.json").to_string()),
-        "not_implemented",
-    );
+
+    let mut few = track();
+    few["control_points"] = json!([[0, 0], [100, 0], [100, 100]]);
+    let msg = assert_code(&track_geometry_json(&few.to_string()), "invalid_request");
+    assert!(msg.contains("at least 4"), "{msg}");
 
     let mut no_points = track();
     no_points.as_object_mut().unwrap().remove("control_points");
@@ -319,17 +359,45 @@ fn scripted_request() -> Value {
     })
 }
 
+/// The request `smoke.mjs` runs through the WASM build. Native and WASM must agree on its hash.
+#[test]
+fn native_hash_matches_the_wasm_smoke_test() {
+    let request = json!({
+        "design": design(), "ruleset": rules(), "track": track(), "seed": 11, "duration_s": 20,
+        "inputs": [
+            { "t_s": 0, "throttle": 1, "brake": 0, "steer": 0 },
+            { "t_s": 8, "throttle": 0, "brake": 1, "steer": 0.5 }
+        ]
+    });
+    let out = ok_value(&run_scripted_json(&request.to_string()));
+    assert_eq!(
+        out["replay_hash"],
+        json!("08a9bf2d70b6c3a92d3f558f74b5fcfc1cef7cd429fd7d09c8685b1e881ed339")
+    );
+}
+
 #[test]
 fn run_scripted_envelopes() {
-    assert_code(
-        &run_scripted_json(&scripted_request().to_string()),
-        "not_implemented",
-    );
+    let out = ok_value(&run_scripted_json(&scripted_request().to_string()));
+    assert_eq!(out["final_state"]["t_s"], json!(12.5));
+    assert_eq!(out["replay"]["hash"], out["replay_hash"]);
 
     let mut request = scripted_request();
     request["initial_speed_ms"] = json!(30.0);
     request["record_replay"] = json!(false);
-    assert_code(&run_scripted_json(&request.to_string()), "not_implemented");
+    let quiet = ok_value(&run_scripted_json(&request.to_string()));
+    assert!(quiet.get("replay").is_none());
+
+    // The hash does not depend on record_replay.
+    let mut request = scripted_request();
+    request["record_replay"] = json!(false);
+    let without = ok_value(&run_scripted_json(&request.to_string()));
+    assert_eq!(without["replay_hash"], out["replay_hash"]);
+
+    let mut request = scripted_request();
+    request["design"]["chassis"]["wheelbase_m"] = json!(9.0);
+    let msg = assert_code(&run_scripted_json(&request.to_string()), "invalid_design");
+    assert!(msg.contains("/chassis/wheelbase_m"), "{msg}");
 
     let mut request = scripted_request();
     request["inputs"][1]["throttle"] = json!("full");

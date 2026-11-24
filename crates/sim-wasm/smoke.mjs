@@ -23,7 +23,14 @@ for (const name of EXPORTS) {
   assert.equal(typeof sim[name], 'function', `missing export ${name}`);
 }
 
-assert.equal(sim.sim_version(), '0.1.0');
+assert.equal(sim.sim_version(), '0.2.0');
+
+function valueOf(envelopeJson) {
+  const envelope = JSON.parse(envelopeJson);
+  assert.equal(envelope.ok, true, envelopeJson.slice(0, 500));
+  assert.deepEqual(Object.keys(envelope).sort(), ['ok', 'value']);
+  return envelope.value;
+}
 
 function errorOf(envelopeJson) {
   const envelope = JSON.parse(envelopeJson);
@@ -70,8 +77,72 @@ const scriptedRequest = {
     { t_s: 8, throttle: 0, brake: 1, steer: 0.5 },
   ],
 };
-const scripted = errorOf(sim.run_scripted(JSON.stringify(scriptedRequest)));
-assert.equal(scripted.code, 'not_implemented');
+// validate_design: the examples are valid, broken designs name the field.
+const validation = valueOf(sim.validate_design(JSON.stringify(reference), JSON.stringify(ruleset)));
+assert.equal(validation.valid, true);
+assert.equal(validation.cost.total, 52.6);
+assert.equal(validation.mass_kg, 708);
+assert.ok(validation.derived.theoretical_top_speed_kph > 200);
+assert.equal(valueOf(sim.validate_design(JSON.stringify(minimal), JSON.stringify(ruleset))).valid, true);
+const broken = valueOf(
+  sim.validate_design(
+    JSON.stringify({ ...reference, chassis: { ...reference.chassis, wheelbase_m: 9 } }),
+    JSON.stringify(ruleset),
+  ),
+);
+assert.equal(broken.valid, false);
+assert.equal(broken.errors[0].field, '/chassis/wheelbase_m');
+assert.equal(broken.errors[0].code, 'out_of_range');
+
+// track_geometry: length is exactly ds times the sample count.
+const geometry = valueOf(sim.track_geometry(JSON.stringify(track)));
+assert.equal(geometry.track_id, 'example-ring');
+assert.equal(geometry.length_m, geometry.ds_m * geometry.centerline.length);
+assert.equal(geometry.sector_starts_m.length, 3);
+assert.ok(geometry.corners.length > 0);
+const eight = {
+  ...track,
+  control_points: [[0, 0], [200, 200], [400, 0], [200, -200], [0, 1], [-200, 200], [-400, 0], [-200, -200]],
+};
+assert.equal(errorOf(sim.track_geometry(JSON.stringify(eight))).code, 'invalid_track');
+
+// run_scripted: the same request twice gives byte-identical output and the same hash.
+const first = sim.run_scripted(JSON.stringify(scriptedRequest));
+const second = sim.run_scripted(JSON.stringify(scriptedRequest));
+assert.equal(first, second);
+const scripted = valueOf(first);
+// Pinned in crates/sim-wasm/tests/envelope.rs as well: the native build must produce the same
+// hash. A deliberate physics change updates both and bumps SIM_VERSION.
+assert.equal(scripted.replay_hash, '08a9bf2d70b6c3a92d3f558f74b5fcfc1cef7cd429fd7d09c8685b1e881ed339');
+assert.equal(scripted.replay.hash, scripted.replay_hash);
+assert.equal(scripted.replay.frame_count, 401);
+assert.equal(scripted.final_state.t_s, 20);
+assert.ok(scripted.max_speed_ms > 30);
+const quiet = valueOf(sim.run_scripted(JSON.stringify({ ...scriptedRequest, record_replay: false })));
+assert.equal(quiet.replay, undefined);
+assert.equal(quiet.replay_hash, scripted.replay_hash);
+assert.notEqual(
+  valueOf(sim.run_scripted(JSON.stringify({ ...scriptedRequest, seed: 12 }))).replay_hash,
+  scripted.replay_hash,
+);
+const tooWide = errorOf(
+  sim.run_scripted(
+    JSON.stringify({ ...scriptedRequest, design: { ...reference, aero: { front_wing_pct: 150, rear_wing_pct: 0 } } }),
+  ),
+);
+assert.equal(tooWide.code, 'invalid_design');
+assert.match(tooWide.message, /\/aero\/front_wing_pct/);
+
+// Still owned by later phases.
+assert.equal(errorOf(sim.generate_track(1)).code, 'not_implemented');
+assert.equal(
+  errorOf(sim.theoretical_lap(JSON.stringify({ design: reference, ruleset, track }))).code,
+  'not_implemented',
+);
+assert.equal(
+  errorOf(sim.run_time_trial(JSON.stringify({ design: reference, ruleset, track, laps: 1, seed: 1 }))).code,
+  'not_implemented',
+);
 
 const badScript = errorOf(
   sim.run_scripted(

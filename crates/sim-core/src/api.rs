@@ -1,8 +1,8 @@
 //! Typed simulator API, one function per WASM export in `schemas/SIM_API.md`.
 //!
 //! `sim-wasm` parses JSON into these argument types, calls these functions, and wraps the
-//! result in an [`Envelope`](crate::Envelope). Phase 0 checks the request and then reports
-//! `not_implemented`; the physics phases replace the bodies.
+//! result in an [`Envelope`](crate::Envelope). Exports that a later phase owns (the driver,
+//! the track generator, races) check their request and report `not_implemented`.
 
 use serde_json::Value;
 
@@ -14,13 +14,13 @@ use crate::{
 
 /// Checks a design against a ruleset. Any JSON value is accepted as the design: structural
 /// problems are reported inside the [`ValidationResult`], not as an error.
-pub fn validate_design(_design: &Value, _ruleset: &Ruleset) -> Result<ValidationResult, SimError> {
-    Err(SimError::not_implemented("validate_design"))
+pub fn validate_design(design: &Value, ruleset: &Ruleset) -> Result<ValidationResult, SimError> {
+    crate::validate::validate_design(design, ruleset)
 }
 
 /// Derives the geometry of a track.
-pub fn track_geometry(_track: &Track) -> Result<TrackGeometry, SimError> {
-    Err(SimError::not_implemented("track_geometry"))
+pub fn track_geometry(track: &Track) -> Result<TrackGeometry, SimError> {
+    crate::track::TrackModel::new(track).map(|model| model.geometry().clone())
 }
 
 /// Generates a track with `kind: "generated"` from a seed.
@@ -49,6 +49,5 @@ pub fn run_race(request: &RaceRequest) -> Result<RaceResponse, SimError> {
 
 /// Runs one car with no driver, playing inputs from a script. Test and debugging only.
 pub fn run_scripted(request: &ScriptedRequest) -> Result<ScriptedResponse, SimError> {
-    request.check().map_err(SimError::invalid_request)?;
-    Err(SimError::not_implemented("run_scripted"))
+    crate::scripted::run_scripted(request)
 }

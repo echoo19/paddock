@@ -525,6 +525,14 @@ export interface Ruleset {
       mass_per_m_track_width_kg: number;
       cg_height_m: number;
       wheel_radius_m: number;
+      /**
+       * Yaw moment of inertia is this factor times mass times (wheelbase^2 + track_width^2) / 12.
+       */
+      yaw_inertia_factor: number;
+      /**
+       * Front wheel steer angle at full lock (steer input 1).
+       */
+      max_steer_rad: number;
     };
     /**
      * One per tier, index 0 is tier 1.
@@ -608,6 +616,27 @@ export interface Ruleset {
       narrow: TireWidth;
       standard: TireWidth;
       wide: TireWidth;
+    };
+    /**
+     * Shape of the tire force curves, shared by every compound and width.
+     */
+    tire_model: {
+      /**
+       * Slip angle at which lateral force peaks.
+       */
+      peak_slip_angle_rad: number;
+      /**
+       * Friction of a fully sliding tire (locked, spinning, or far past the peak slip angle) as a fraction of its peak friction.
+       */
+      sliding_mu_ratio: number;
+      /**
+       * Longitudinal slip ratio at peak force. Sets the sliding speed of a gripping tire under drive or braking, for wear.
+       */
+      peak_slip_ratio: number;
+      /**
+       * Lower bound on the load-sensitivity factor that multiplies a tire's friction coefficient.
+       */
+      load_factor_floor: number;
     };
     /**
      * One per tier, index 0 is tier 1.

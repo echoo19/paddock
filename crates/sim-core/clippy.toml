@@ -1,0 +1,20 @@
+# The platform libm behind these std methods can differ between native and WASM builds.
+# Use crate::math (pure-Rust libm) instead, so every build computes the same bits.
+disallowed-methods = [
+  { path = "f64::sin", reason = "use crate::math::sin" },
+  { path = "f64::cos", reason = "use crate::math::cos" },
+  { path = "f64::tan", reason = "use crate::math::tan" },
+  { path = "f64::sin_cos", reason = "use crate::math::sin and cos" },
+  { path = "f64::asin", reason = "use crate::math::asin" },
+  { path = "f64::acos", reason = "use libm through crate::math" },
+  { path = "f64::atan", reason = "use crate::math::atan" },
+  { path = "f64::atan2", reason = "use crate::math::atan2" },
+  { path = "f64::hypot", reason = "use crate::math::hypot" },
+  { path = "f64::exp", reason = "use libm through crate::math" },
+  { path = "f64::ln", reason = "use libm through crate::math" },
+  { path = "f64::powf", reason = "use libm through crate::math" },
+  { path = "f64::powi", reason = "multiply explicitly" },
+  { path = "f64::tanh", reason = "use libm through crate::math" },
+  { path = "f64::mul_add", reason = "fused multiply-add rounds differently from a * b + c" },
+  { path = "f64::cbrt", reason = "use libm through crate::math" },
+]
