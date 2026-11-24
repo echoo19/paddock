@@ -271,6 +271,7 @@ export const health: Check<HealthResponse> = (v, p) => {
     operator: opt(bool),
     integrity_problems: opt(num),
     agent_key_required: opt(bool),
+    sign_in_paused_s: opt(num),
   })(v, p);
   return {
     ok: true,
@@ -287,6 +288,10 @@ export const health: Check<HealthResponse> = (v, p) => {
     operator: h.operator ?? true,
     integrity_problems: h.integrity_problems ?? 0,
     agent_key_required: h.agent_key_required ?? false,
+    // Seconds left on a failed-auth pause for this address; 0 when not paused.
+    ...(h.sign_in_paused_s !== undefined
+      ? { sign_in_paused_s: Math.max(0, h.sign_in_paused_s) }
+      : {}),
   };
 };
 

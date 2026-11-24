@@ -84,6 +84,7 @@ function Gate() {
         <main id="main" className="app__main">
           <SignedOutScreen
             checking={health.status === 'loading'}
+            pausedS={health.status === 'ok' ? (health.data.sign_in_paused_s ?? 0) : 0}
             onRetry={() => {
               setRefused(false);
               health.reload();

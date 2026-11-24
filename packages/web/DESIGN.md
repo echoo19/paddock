@@ -320,11 +320,12 @@ proxy's name) says which host signs in and links to the same page there. When th
 this address with 429, the whole app shows one calm state in place of the screens: "Sign-in
 paused", the time left as a figure counting down once a second, one fact line, and Check again,
 which stays disabled until the wait is over and then asks the server once. Nothing retries on
-its own. A browser with no cookie cannot be told it is paused (the server answers
-its health check normally), so a signed-out page reached through a sign-in link's redirect says
-that the link did not sign in and why it may not have: used, expired, or a pause. An unused
-link works again after a pause only while it is under 10 minutes old (expiry keeps running), so
-the notice says that and points to a fresh link otherwise.
+its own. A browser with no cookie learns of a pause from health (`sign_in_paused_s`): while it is
+above zero the signed-out screen carries the same panel, titled "Sign-in paused", with the time
+left as "Ends in" and the one fact line, above the ways to sign in, which stay because a valid
+link still signs in during a pause; the panel goes when the wait is over. A signed-out page
+reached through a sign-in link's redirect says only that the link did not sign in, that it may be
+used or expired, and to print a fresh one.
 
 **Race-start errors** sit in the race builder: the danger glyph, a title of at most five words,
 and the server's message. A simulator that cannot race yet reads "Races are not available yet",
