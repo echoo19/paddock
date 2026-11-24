@@ -91,7 +91,7 @@ interface LineChartProps {
   exactYTicks?: boolean;
 }
 
-const M0 = { top: 20, right: 12, bottom: 28, left: 44 };
+const M0 = { top: 26, right: 12, bottom: 28, left: 44 };
 
 export function LineChart({
   series,
@@ -319,7 +319,7 @@ export function LineChart({
             </g>
           ) : null}
           {yLabel ? (
-            <text x={M.left - 8} y={M.top - 8} className="chart__axis-label" textAnchor="end">
+            <text x={M.left - 8} y={M.top - 12} className="chart__axis-label" textAnchor="end">
               {yLabel}
             </text>
           ) : null}
