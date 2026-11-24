@@ -2,17 +2,21 @@ import { escapeUnsafe } from '@paddock/shared';
 import {
   Archive,
   ArrowCounterClockwise,
+  CheckCircle,
   DownloadSimple,
   FlagCheckered,
+  Garage,
   Plus,
   Trash,
   UploadSimple,
+  WarningOctagon,
   X,
 } from '@phosphor-icons/react';
 import { useEffect, useRef, useState } from 'react';
 import { CarSvg } from '../components/CarSvg';
 import {
   AgentBadge,
+  ArchivedMark,
   BaselineTag,
   BenchmarkMark,
   EmptyState,
@@ -33,6 +37,7 @@ import { pollUntil, shouldStillNavigate, useLifetime } from '../lib/lifetime';
 import { designHeadline } from '../lib/design';
 import { formatLapTime } from '../lib/format';
 import { Link, navigate } from '../lib/router';
+import { NEUTRAL_LIVERY } from '../lib/palette';
 
 export function GarageScreen() {
   const ds = useData();
@@ -117,10 +122,7 @@ export function GarageScreen() {
   return (
     <div className="page garage" data-testid="screen-garage">
       <header className="page-head">
-        <div>
-          <h1>Garage</h1>
-          <p>Every car submitted on this machine. Pick two or more and a track to race them.</p>
-        </div>
+        <h1>Garage</h1>
         <div className="page-head__actions">
           <label className="switch">
             <input
@@ -137,7 +139,7 @@ export function GarageScreen() {
             onClick={() => fileRef.current?.click()}
             data-testid="import-entry"
           >
-            <UploadSimple weight="bold" /> Import
+            <UploadSimple aria-hidden="true" /> Import
           </button>
           <input
             ref={fileRef}
@@ -158,29 +160,26 @@ export function GarageScreen() {
             aria-expanded={showConnect}
             data-testid="add-entry"
           >
-            <Plus weight="bold" /> Add a car
+            <Plus aria-hidden="true" /> Add a car
           </button>
         </div>
       </header>
 
       {showConnect ? (
-        <section className="add-panel" data-testid="add-panel" aria-label="Add a car">
-          <div className="add-panel__text">
-            <h2>Cars come from agents</h2>
-            <p>
-              Add Paddock to your agent, then ask it to enter a car. It reads the rules, runs test
-              laps, and submits a design with notes. The car lands here when it is submitted.
-            </p>
-          </div>
+        <section className="panel add-panel" data-testid="add-panel" aria-label="Add a car">
+          <header className="panel__head">
+            <h2 className="panel__title">Connect an agent</h2>
+            <button
+              type="button"
+              className="icon-btn icon-btn--ghost"
+              onClick={() => setShowConnect(false)}
+              aria-label="Close"
+              title="Close"
+            >
+              <X aria-hidden="true" />
+            </button>
+          </header>
           <ConnectBlock />
-          <button
-            type="button"
-            className="icon-btn add-panel__close"
-            onClick={() => setShowConnect(false)}
-            aria-label="Close"
-          >
-            <X weight="bold" />
-          </button>
         </section>
       ) : null}
 
@@ -190,42 +189,40 @@ export function GarageScreen() {
           role={notice.kind === 'error' ? 'alert' : 'status'}
           data-testid="garage-notice"
         >
-          {notice.text}
+          {notice.kind === 'error' ? (
+            <WarningOctagon className="notice__glyph notice__glyph--danger" aria-hidden="true" />
+          ) : (
+            <CheckCircle className="notice__glyph" aria-hidden="true" />
+          )}
+          <span className="notice__text">{notice.text}</span>
           <button
             type="button"
-            className="notice__close"
+            className="icon-btn icon-btn--ghost icon-btn--sm"
             onClick={() => setNotice(null)}
             aria-label="Dismiss"
+            title="Dismiss"
           >
-            <X weight="bold" />
+            <X aria-hidden="true" />
           </button>
         </div>
       ) : null}
 
       {entries.status === 'loading' ? (
-        <LoadingBlock label="Loading the garage" rows={1} height={340} />
+        <LoadingBlock label="Loading the garage" rows={2} columns={4} height={392} />
       ) : null}
       {entries.status === 'error' ? (
-        <ErrorState
-          error={entries.error}
-          onRetry={entries.reload}
-          title="The garage could not be loaded"
-        />
+        <ErrorState error={entries.error} onRetry={entries.reload} title="Garage did not load" />
       ) : null}
       {entries.status === 'ok' && list.length === 0 ? (
         <EmptyState
+          icon={Garage}
           title="The garage is empty"
           action={
             <button type="button" className="btn btn--primary" onClick={() => setShowConnect(true)}>
-              <Plus weight="bold" /> Add a car
+              <Plus aria-hidden="true" /> Add a car
             </button>
           }
-        >
-          <p>
-            Connect an agent and ask it to enter a car, or import an entry file someone shared with
-            you.
-          </p>
-        </EmptyState>
+        />
       ) : null}
 
       {entries.status === 'ok' && list.length > 0 ? (
@@ -283,7 +280,7 @@ function GarageCard({
     'status' | 'done' | 'total' | 'error' | 'summary'
   > | null>(null);
   const lifetime = useLifetime();
-  const color = entry.design.cosmetic?.primary_color ?? '#94a3b8';
+  const color = entry.design.cosmetic?.primary_color ?? NEUTRAL_LIVERY;
   const best = bestLapOn(entry.stats);
 
   // The job keeps running on the server if this card goes away; only the
@@ -325,7 +322,7 @@ function GarageCard({
       data-entry-id={entry.id}
       style={{ ['--car' as string]: color }}
     >
-      <div className="car-card__stage">
+      <div className="car-card__bay">
         <CarSvg design={entry.design} span={5.4} className="car-card__car" />
         <label className="car-card__pick">
           <input
@@ -335,39 +332,38 @@ function GarageCard({
             data-testid="garage-card-select"
             aria-label={`Pick ${entry.name} for a race`}
           />
-          <span>{selected ? 'In the race' : 'Pick'}</span>
+          <span>{selected ? 'Picked' : 'Pick'}</span>
         </label>
-        {entry.design.cosmetic?.number !== undefined ? (
-          <span className="car-card__number">{entry.design.cosmetic.number}</span>
-        ) : null}
       </div>
       <div className="car-card__body">
-        <div className="car-card__title">
-          <Link
-            to={{ name: 'entry', id: entry.id }}
-            className="car-card__name"
-            data-testid="garage-card-link"
-          >
-            {escapeUnsafe(entry.name)}
-          </Link>
-        </div>
-        <div className="car-card__who">
+        <Link
+          to={{ name: 'entry', id: entry.id }}
+          className="car-card__name"
+          data-testid="garage-card-link"
+        >
+          {escapeUnsafe(entry.name)}
+        </Link>
+        <div className="ident-line">
           {entry.kind === 'baseline' && entry.baseline ? (
             <BaselineTag kind={entry.baseline} />
           ) : (
             <AgentBadge agent={entry.agent} compact />
           )}
-          <BenchmarkMark entry={entry} />
-          {entry.archived ? <span className="tag tag--warn">Archived</span> : null}
         </div>
-        <dl className="car-card__stats">
+        <div className="ident-line">
+          <BenchmarkMark entry={entry} />
+          {entry.archived ? <ArchivedMark /> : null}
+        </div>
+        <dl className="figures">
           <div>
             <dt>Best lap</dt>
-            <dd>{best ? formatLapTime(best.best_lap_s) : 'None yet'}</dd>
+            <dd className={best ? undefined : 'is-none'}>
+              {best ? formatLapTime(best.best_lap_s) : 'None yet'}
+            </dd>
           </div>
           <div>
             <dt>Rating</dt>
-            <dd>
+            <dd className={known(entry.stats.race_rating) ? undefined : 'is-none'}>
               {known(entry.stats.race_rating) ? Math.round(entry.stats.race_rating) : 'Unrated'}
             </dd>
           </div>
@@ -383,39 +379,56 @@ function GarageCard({
         </ul>
         {gauntlet ? (
           <div className="gauntlet" data-testid="gauntlet-progress" role="status">
-            <div className="gauntlet__bar">
+            <div className="gauntlet__head">
+              <span className="gauntlet__text">
+                {gauntlet.status === 'done'
+                  ? 'Gauntlet done'
+                  : gauntlet.status === 'failed'
+                    ? 'Gauntlet failed'
+                    : gauntlet.total
+                      ? 'Gauntlet'
+                      : 'Starting gauntlet'}
+              </span>
+              {gauntlet.total ? (
+                <span className="gauntlet__count">
+                  {gauntlet.done}/{gauntlet.total} races
+                </span>
+              ) : null}
+            </div>
+            <div className="meter" aria-hidden="true">
               <div
-                className="gauntlet__fill"
-                style={{ width: `${gauntlet.total ? (gauntlet.done / gauntlet.total) * 100 : 0}%` }}
+                className="meter__fill"
+                style={{
+                  clipPath: `inset(0 ${100 - (gauntlet.total ? (gauntlet.done / gauntlet.total) * 100 : 0)}% 0 0)`,
+                }}
               />
             </div>
-            <span className="gauntlet__text">
-              {gauntlet.status === 'done'
-                ? `Gauntlet done, ${gauntlet.total} races`
-                : gauntlet.status === 'failed'
-                  ? 'Gauntlet failed'
-                  : gauntlet.total
-                    ? `Gauntlet ${gauntlet.done} of ${gauntlet.total} races`
-                    : 'Starting the gauntlet'}
-            </span>
             {gauntlet.summary ? (
-              <p className="gauntlet__summary">
-                {gauntlet.summary.wins} wins in {gauntlet.summary.races} races, average position{' '}
-                {gauntlet.summary.average_position.toFixed(1)}
-                {known(gauntlet.summary.race_rating)
-                  ? `, rating ${Math.round(gauntlet.summary.race_rating)}`
-                  : ''}
-                .
+              <p className="facts gauntlet__summary">
+                <span>
+                  <b>{gauntlet.summary.wins}</b> wins
+                </span>
+                <span>
+                  <b>{gauntlet.summary.races}</b> races
+                </span>
+                <span>
+                  Average <b>P{gauntlet.summary.average_position.toFixed(1)}</b>
+                </span>
+                {known(gauntlet.summary.race_rating) ? (
+                  <span>
+                    Rating <b>{Math.round(gauntlet.summary.race_rating)}</b>
+                  </span>
+                ) : null}
               </p>
             ) : null}
-            {gauntlet.error ? <p className="gauntlet__summary">{gauntlet.error}</p> : null}
+            {gauntlet.error ? <p className="gauntlet__error">{gauntlet.error}</p> : null}
           </div>
         ) : null}
       </div>
       <footer className="car-card__actions">
         {confirmRemove ? (
           <>
-            <span className="car-card__confirm">Remove {entry.name} for good?</span>
+            <span className="car-card__confirm">Remove for good?</span>
             <button
               type="button"
               className="btn btn--sm btn--danger"
@@ -445,22 +458,22 @@ function GarageCard({
               data-testid="gauntlet-button"
               title="Race this car against the whole garage on every track"
             >
-              <FlagCheckered weight="bold" /> Gauntlet
+              <FlagCheckered aria-hidden="true" /> Gauntlet
             </button>
             <span className="car-card__spacer" />
             <button
               type="button"
-              className="btn btn--sm btn--ghost"
+              className="icon-btn icon-btn--ghost icon-btn--sm"
               onClick={onExport}
               aria-label={`Export ${entry.name}`}
-              title="Export as a file"
+              title="Export"
               data-testid="export-entry"
             >
-              <DownloadSimple weight="bold" />
+              <DownloadSimple aria-hidden="true" />
             </button>
             <button
               type="button"
-              className="btn btn--sm btn--ghost"
+              className="icon-btn icon-btn--ghost icon-btn--sm"
               disabled={busy}
               onClick={() =>
                 void act(
@@ -474,17 +487,21 @@ function GarageCard({
               title={entry.archived ? 'Unarchive' : 'Archive'}
               data-testid="archive-entry"
             >
-              {entry.archived ? <ArrowCounterClockwise weight="bold" /> : <Archive weight="bold" />}
+              {entry.archived ? (
+                <ArrowCounterClockwise aria-hidden="true" />
+              ) : (
+                <Archive aria-hidden="true" />
+              )}
             </button>
             <button
               type="button"
-              className="btn btn--sm btn--ghost btn--danger"
+              className="icon-btn icon-btn--ghost icon-btn--sm icon-btn--danger"
               onClick={() => setConfirmRemove(true)}
               aria-label={`Remove ${entry.name}`}
               title="Remove"
               data-testid="remove-entry"
             >
-              <Trash weight="bold" />
+              <Trash aria-hidden="true" />
             </button>
           </>
         )}
@@ -538,16 +555,24 @@ function RaceBuilder({
       aria-label="Start a race"
     >
       <div className="race-builder__picked">
-        <strong>
-          {selected.length === 0
-            ? 'Pick cars to race'
-            : `${selected.length} ${selected.length === 1 ? 'car' : 'cars'} picked`}
-        </strong>
+        <span className="race-builder__count">
+          {selected.length === 0 ? (
+            'Pick 2 or more cars'
+          ) : (
+            <>
+              <b>{selected.length}</b> {selected.length === 1 ? 'car' : 'cars'} picked
+            </>
+          )}
+        </span>
         <span className="race-builder__swatches" aria-hidden="true">
           {selected.map((id) => {
             const e = entries.find((x) => x.id === id);
             return (
-              <span key={id} style={{ background: e?.design.cosmetic?.primary_color ?? '#888' }} />
+              <span
+                key={id}
+                className="livery"
+                style={{ background: e?.design.cosmetic?.primary_color ?? NEUTRAL_LIVERY }}
+              />
             );
           })}
         </span>
@@ -562,8 +587,8 @@ function RaceBuilder({
           {selected.length === active.length ? 'Clear' : 'Pick all'}
         </button>
       </div>
-      <label className="race-builder__field">
-        <span>Track</span>
+      <label className="field">
+        <span className="field__label">Track</span>
         <select
           className="select"
           value={track?.id ?? ''}
@@ -577,8 +602,8 @@ function RaceBuilder({
           ))}
         </select>
       </label>
-      <label className="race-builder__field race-builder__field--laps">
-        <span>Laps</span>
+      <label className="field field--laps">
+        <span className="field__label">Laps</span>
         <input
           className="input"
           type="number"
@@ -596,18 +621,16 @@ function RaceBuilder({
         onClick={() => void start()}
         data-testid="start-race"
       >
-        <FlagCheckered weight="fill" /> {starting ? 'Starting' : 'Start race'}
+        <FlagCheckered aria-hidden="true" /> {starting ? 'Starting' : 'Start race'}
       </button>
       {error ? (
         <p className="race-builder__error" role="alert" data-testid="race-error">
           {error}
         </p>
       ) : selected.length === 1 ? (
-        <p className="race-builder__hint">Pick at least one more car.</p>
+        <p className="race-builder__hint">Pick one more car</p>
       ) : ds.kind === 'fixtures' && selected.length > 0 && selected.length < active.length ? (
-        <p className="race-builder__hint">
-          Fixture data has one recorded race with every sample car. Pick all to watch it.
-        </p>
+        <p className="race-builder__hint">Fixture data holds one race, with every car: pick all</p>
       ) : null}
     </section>
   );

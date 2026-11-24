@@ -1,7 +1,8 @@
 /**
  * Small SVG charts: line (with crosshair and tooltip), and diverging bars.
- * One y-axis per chart, recessive grid, thin marks, values in ink colors and
- * identity in the mark color.
+ * One labeled y axis per chart, hairline grid, 1.5px marks, one series color
+ * unless a second carries different meaning, the selected point in accent
+ * (DESIGN.md section 3, "Charts").
  */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
@@ -68,7 +69,7 @@ interface LineChartProps {
   discreteX?: boolean;
 }
 
-const M = { top: 12, right: 14, bottom: 26, left: 48 };
+const M = { top: 20, right: 12, bottom: 28, left: 44 };
 
 export function LineChart({
   series,
@@ -205,7 +206,7 @@ export function LineChart({
             <text
               key={`x${v}`}
               x={sx(v)}
-              y={M.top + ih + 17}
+              y={M.top + ih + 18}
               className="chart__tick"
               textAnchor="middle"
             >
@@ -227,13 +228,12 @@ export function LineChart({
             </g>
           ))}
           {selectedX !== undefined ? (
-            <rect
-              x={sx(selectedX) - 14}
-              y={M.top}
-              width={28}
-              height={ih}
+            <line
+              x1={sx(selectedX)}
+              x2={sx(selectedX)}
+              y1={M.top}
+              y2={M.top + ih}
               className="chart__selected"
-              rx={4}
             />
           ) : null}
           {series.map((s, i) => (
@@ -242,8 +242,8 @@ export function LineChart({
               d={paths[i]}
               fill="none"
               stroke={s.color}
-              strokeWidth={2}
-              strokeDasharray={s.dashed ? '4 4' : undefined}
+              strokeWidth={1.5}
+              strokeDasharray={s.dashed ? '4 3' : undefined}
               strokeLinejoin="round"
               strokeLinecap="round"
             />
@@ -260,10 +260,9 @@ export function LineChart({
                       key={`${s.id}${x}`}
                       cx={sx(x)}
                       cy={sy(y)}
-                      r={selectedX === x ? 6 : 4}
-                      fill={selectedX === x ? s.color : 'var(--bg)'}
-                      stroke={s.color}
-                      strokeWidth={2}
+                      r={selectedX === x ? 5 : 3.5}
+                      className={selectedX === x ? 'chart__point is-selected' : 'chart__point'}
+                      stroke={selectedX === x ? undefined : s.color}
                     />
                   ),
                 )
@@ -284,22 +283,21 @@ export function LineChart({
                     key={s.id}
                     cx={sx(p[0])}
                     cy={sy(p[1])}
-                    r={4}
+                    r={3.5}
                     fill={s.color}
-                    stroke="var(--bg)"
-                    strokeWidth={2}
+                    className="chart__hover-point"
                   />
                 ),
               )}
             </g>
           ) : null}
           {yLabel ? (
-            <text x={6} y={M.top - 2} className="chart__axis-label">
+            <text x={M.left - 8} y={M.top - 8} className="chart__axis-label" textAnchor="end">
               {yLabel}
             </text>
           ) : null}
           {xLabel ? (
-            <text x={M.left + iw} y={height - 1} className="chart__axis-label" textAnchor="end">
+            <text x={M.left + iw} y={height - 2} className="chart__axis-label" textAnchor="end">
               {xLabel}
             </text>
           ) : null}
@@ -324,8 +322,8 @@ export function LineChart({
         <div
           className="chart__tip"
           style={{
-            left: Math.min(width - 150, Math.max(0, sx(tipX) + 10)),
-            top: (legend ? 26 : 0) + M.top,
+            left: Math.min(width - 150, Math.max(0, sx(tipX) + 12)),
+            top: (legend ? 28 : 0) + M.top,
           }}
         >
           <div className="chart__tip-x">{xFormat(tipX)}</div>
@@ -349,7 +347,7 @@ export interface Bar {
   detail?: ReactNode;
 }
 
-/** Diverging bars around zero: positive (slower) warm, negative (faster) cool. */
+/** Diverging bars around zero: positive (time lost) in caution, negative (gained) in ink. */
 export function DivergingBars({
   bars,
   height = 180,
@@ -370,7 +368,7 @@ export function DivergingBars({
   const [ref, width] = useWidth<HTMLDivElement>();
   const [hover, setHover] = useState<string | null>(null);
   const max = Math.max(0.001, ...bars.map((b) => Math.abs(b.value)));
-  const m = { top: 14, bottom: 26, left: 48, right: 10 };
+  const m = { top: 14, bottom: 26, left: 44, right: 12 };
   const iw = Math.max(10, width - m.left - m.right);
   const ih = height - m.top - m.bottom;
   const zero = m.top + ih / 2;
@@ -381,11 +379,19 @@ export function DivergingBars({
     <div className="chart" ref={ref} data-testid={testId}>
       <ul className="chart__legend">
         <li>
-          <span className="chart__key" style={{ background: 'var(--slow)' }} aria-hidden="true" />
+          <span
+            className="chart__key"
+            style={{ background: 'var(--caution)' }}
+            aria-hidden="true"
+          />
           {posLabel}
         </li>
         <li>
-          <span className="chart__key" style={{ background: 'var(--quick)' }} aria-hidden="true" />
+          <span
+            className="chart__key"
+            style={{ background: 'var(--series-1)' }}
+            aria-hidden="true"
+          />
           {negLabel}
         </li>
       </ul>
@@ -427,8 +433,8 @@ export function DivergingBars({
                   y={y}
                   width={bw}
                   height={Math.max(1, h)}
-                  rx={3}
-                  fill={b.value >= 0 ? 'var(--slow)' : 'var(--quick)'}
+                  rx={1}
+                  fill={b.value >= 0 ? 'var(--caution)' : 'var(--series-1)'}
                   opacity={hover && hover !== b.id ? 0.45 : 1}
                 />
                 <text x={cx} y={height - 8} className="chart__tick" textAnchor="middle">

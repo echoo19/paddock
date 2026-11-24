@@ -11,7 +11,7 @@ import { WorkshopScreen } from './screens/WorkshopScreen';
 import { EmptyState } from './components/ui';
 import { IntegrityBanner } from './components/IntegrityBanner';
 import { SignedOutScreen } from './screens/SignedOutScreen';
-import { LockSimple } from '@phosphor-icons/react';
+import { FileX, IconContext, LockSimple } from '@phosphor-icons/react';
 import type { HealthResponse } from '@paddock/shared';
 import type { Resource } from './data/hooks';
 
@@ -26,11 +26,16 @@ export function App({ source }: { source?: DataSource }) {
     [source],
   );
   return (
-    <DataProvider source={ds}>
-      <Gate />
-    </DataProvider>
+    <IconContext.Provider value={ICONS}>
+      <DataProvider source={ds}>
+        <Gate />
+      </DataProvider>
+    </IconContext.Provider>
   );
 }
+
+/** One icon set at one weight (DESIGN.md 2.6). */
+const ICONS = { weight: 'regular', size: 16 } as const;
 
 /**
  * Against a server, decide between the app and the signed-out screen: health
@@ -47,10 +52,7 @@ function Gate() {
     return (
       <div className="app app--signin">
         <header className="nav" data-testid="nav">
-          <span className="wordmark">
-            <span className="wordmark__mark" aria-hidden="true" />
-            Paddock
-          </span>
+          <span className="wordmark">Paddock</span>
         </header>
         <main id="main" className="app__main">
           <SignedOutScreen
@@ -106,17 +108,17 @@ function Shell({ health }: { health: Resource<HealthResponse> }) {
       ? {
           state: 'fixtures',
           text: 'Fixture data',
-          title: 'Running on recorded sample data. No server needed.',
+          title: 'Recorded sample data, no server',
         }
       : health.status === 'ok'
         ? {
             state: 'ok',
-            text: `Local server · sim ${health.data.sim_version}`,
+            text: `Sim ${health.data.sim_version}`,
             title: `${health.data.ruleset}${health.data.ruleset_hash ? ` (${health.data.ruleset_hash.slice(0, 12)})` : ''}, ${health.data.sim_backend}`,
           }
         : health.status === 'error'
           ? { state: 'error', text: 'Server offline', title: health.error.message }
-          : { state: 'connecting', text: 'Connecting', title: 'Connecting to the Paddock server' };
+          : { state: 'connecting', text: 'Connecting', title: 'Connecting to Paddock' };
 
   return (
     <div className="app">
@@ -127,7 +129,6 @@ function Shell({ health }: { health: Resource<HealthResponse> }) {
           data-testid="nav-home"
           aria-label="Paddock home"
         >
-          <span className="wordmark__mark" aria-hidden="true" />
           Paddock
         </Link>
         <nav className="nav__links" aria-label="Main">
@@ -144,7 +145,12 @@ function Shell({ health }: { health: Resource<HealthResponse> }) {
               >
                 {item.label}
                 {item.to.name === 'workshop' && liveCount > 0 ? (
-                  <span className="nav__live" aria-label={`${liveCount} live session`} />
+                  <span
+                    className="nav__live"
+                    role="img"
+                    aria-label={`${liveCount} live session`}
+                    title={`${liveCount} live`}
+                  />
                 ) : null}
               </Link>
             );
@@ -153,11 +159,11 @@ function Shell({ health }: { health: Resource<HealthResponse> }) {
         <span className="nav__spacer" />
         {health.status === 'ok' && health.data.benchmark_locked ? (
           <span
-            className="tag tag--locked nav__lock"
+            className="nav__lock"
             data-testid="benchmark-lock"
-            title="The server is in benchmark lock: sessions need an operator run token, and free play and races are refused."
+            title="Benchmark lock: sessions need an operator run token; free play and races are refused."
           >
-            <LockSimple weight="fill" aria-hidden="true" /> Benchmark lock
+            <LockSimple aria-hidden="true" /> Benchmark lock
           </span>
         ) : null}
         <span
@@ -166,7 +172,7 @@ function Shell({ health }: { health: Resource<HealthResponse> }) {
           title={chip.title}
           data-testid="source-chip"
         >
-          <span className="source-chip__dot" aria-hidden="true" />
+          <span className="source-chip__mark" aria-hidden="true" />
           {chip.text}
         </span>
       </header>
@@ -185,15 +191,14 @@ function Shell({ health }: { health: Resource<HealthResponse> }) {
         {route.name === 'not-found' ? (
           <div className="page" data-testid="screen-not-found">
             <EmptyState
-              title="Nothing here"
+              icon={FileX}
+              title={`No page at ${route.path}`}
               action={
                 <Link to={{ name: 'home' }} className="btn">
-                  Back to the paddock
+                  Go home
                 </Link>
               }
-            >
-              <p>There is no page at {route.path}.</p>
-            </EmptyState>
+            />
           </div>
         ) : null}
       </main>

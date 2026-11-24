@@ -23,14 +23,14 @@ export function ConnectBlock({ compact = false }: { compact?: boolean }) {
   const lines: ConnectLines | undefined = info.status === 'ok' ? info.data[harness] : undefined;
   return (
     <div className={`connect${compact ? ' connect--compact' : ''}`} data-testid="connect-block">
-      <div className="connect__tabs" role="tablist" aria-label="Agent harness">
+      <div className="seg connect__tabs" role="tablist" aria-label="Agent harness">
         {HARNESSES.map((h) => (
           <button
             key={h.id}
             type="button"
             role="tab"
             aria-selected={harness === h.id}
-            className="connect__tab"
+            className="seg__btn"
             data-testid={`connect-tab-${h.testId}`}
             onClick={() => setHarness(h.id)}
           >
@@ -38,27 +38,28 @@ export function ConnectBlock({ compact = false }: { compact?: boolean }) {
           </button>
         ))}
       </div>
-      {info.status === 'loading' ? <Skeleton height={46} /> : null}
+      {info.status === 'loading' ? <Skeleton height={44} /> : null}
       {info.status === 'error' ? (
         <p className="connect__error" role="status" data-testid="connect-error">
-          Could not load the connect lines: {info.error.message}{' '}
+          <span>Connect lines did not load: {info.error.message}</span>
           <button type="button" className="btn btn--sm" onClick={info.reload}>
-            Try again
+            Retry
           </button>
         </p>
       ) : null}
       {lines ? (
         <>
-          <CopyCommand
-            command={lines.http}
-            label={`Add Paddock to ${label} over HTTP`}
-            testId="connect-http"
-          />
+          <div className="connect__line">
+            <span className="connect__label">HTTP</span>
+            <CopyCommand
+              command={lines.http}
+              label={`Add Paddock to ${label} over HTTP`}
+              testId="connect-http"
+            />
+          </div>
           {lines.stdio && !compact ? (
-            <div className="connect__alt">
-              <p className="connect__alt-label">
-                Or over stdio. It starts Paddock if it is not running.
-              </p>
+            <div className="connect__line">
+              <span className="connect__label">Stdio, starts Paddock if needed</span>
               <CopyCommand
                 command={lines.stdio}
                 label={`Add Paddock to ${label} over stdio`}
@@ -69,8 +70,7 @@ export function ConnectBlock({ compact = false }: { compact?: boolean }) {
         </>
       ) : null}
       <p className="connect__then">
-        Then tell the agent: <q>Enter a car in Paddock.</q> Its test laps show up in the workshop as
-        it works.
+        Then tell the agent <q>Enter a car in Paddock.</q>
       </p>
     </div>
   );

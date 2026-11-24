@@ -21,13 +21,12 @@ export function IntegrityBanner({ count }: { count: number }) {
   const known = report.status === 'ok';
   return (
     <div className="integrity" role="alert" data-testid="integrity-banner">
-      <WarningOctagon weight="fill" aria-hidden="true" />
+      <WarningOctagon className="integrity__glyph" aria-hidden="true" />
       <div className="integrity__text">
         {!known ? (
           <p>
             <strong>
-              Paddock found {count} integrity {count === 1 ? 'problem' : 'problems'} in its stored
-              data.
+              {count} integrity {count === 1 ? 'problem' : 'problems'} in stored data.
             </strong>
             {report.status === 'error' ? ` ${report.error.message}` : null}
           </p>
@@ -35,11 +34,10 @@ export function IntegrityBanner({ count }: { count: number }) {
         {ruleset.map((p) => (
           <p key={`ruleset-${p.id}`} data-testid="integrity-ruleset">
             <strong>
-              The rules file <code className="mono">{escapeUnsafe(p.id)}</code> changed since this
-              data directory was created.
+              Rules file <code className="mono">{escapeUnsafe(p.id)}</code> changed since this data
+              directory was created.
             </strong>{' '}
-            {escapeUnsafe(p.message)} Only results made under the current rules count toward times,
-            ratings, and standings.
+            {escapeUnsafe(p.message)} Only results under the current rules count.
           </p>
         ))}
         {entries.length > 0 ? (
@@ -48,15 +46,14 @@ export function IntegrityBanner({ count }: { count: number }) {
               {entries.length} stored {entries.length === 1 ? 'entry failed' : 'entries failed'} an
               integrity check.
             </strong>{' '}
-            Paddock quarantined {entries.length === 1 ? 'it' : 'them'}: not served, raced, or scored
-            until fixed.
+            Quarantined: not served, raced, or scored.
           </p>
         ) : null}
         {open && entries.length > 0 ? <ProblemList problems={entries} /> : null}
       </div>
       {report.status === 'error' ? (
         <button type="button" className="btn btn--sm" onClick={report.reload}>
-          Try again
+          Retry
         </button>
       ) : entries.length > 0 ? (
         <button
@@ -77,8 +74,9 @@ function ProblemList({ problems }: { problems: Problem[] }) {
     <ul className="integrity__list">
       {problems.map((p) => (
         <li key={`${p.kind}-${p.id}`}>
-          <code className="mono">{escapeUnsafe(p.id)}</code> {escapeUnsafe(p.message)}{' '}
-          <span className="muted">{formatDateTime(p.detected_at)}</span>
+          <code className="mono">{escapeUnsafe(p.id)}</code>
+          <span>{escapeUnsafe(p.message)}</span>
+          <span className="integrity__at">{formatDateTime(p.detected_at)}</span>
         </li>
       ))}
     </ul>

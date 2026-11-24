@@ -1,5 +1,5 @@
 import { escapeUnsafe } from '@paddock/shared';
-import { Flag, Timer } from '@phosphor-icons/react';
+import { FlagCheckered, Timer } from '@phosphor-icons/react';
 import { useLayoutEffect, useRef } from 'react';
 import { shortCode } from '../lib/format';
 import type { ReplayIndex } from './replay-index';
@@ -19,7 +19,7 @@ interface Props {
   animate?: boolean;
 }
 
-const ROW_H = 34;
+const ROW_H = 32;
 const ROW_H_COMPACT = 28;
 
 /**
@@ -69,7 +69,7 @@ export function TimingTower({
         {title ? <span className="tower__title">{title}</span> : null}
         {lap.finished && !single ? (
           <span className="tower__lap tower__lap--finish">
-            <Flag weight="fill" aria-hidden="true" /> Finish
+            <FlagCheckered aria-hidden="true" /> Finish
           </span>
         ) : (
           <span className="tower__lap">
@@ -116,24 +116,26 @@ export function TimingTower({
                   style={{ background: car.primary }}
                   aria-hidden="true"
                 />
-                <span className="tower-row__who">
-                  <span className="tower-row__code">{shortCode(car.name)}</span>
-                  {!compact ? (
-                    <span className="tower-row__name">{escapeUnsafe(car.name)}</span>
-                  ) : null}
+                <span className="tower-row__code" title={car.name}>
+                  {shortCode(car.name)}
                 </span>
                 {!compact && (car.model || car.harness) ? (
-                  <span className="tower-row__badge" title="Self-declared, unverified">
+                  <span
+                    className="tower-row__badge"
+                    title={`${car.model ?? '?'} in ${car.harness ?? '?'}. Self-declared, not verified.`}
+                  >
                     <span>{escapeUnsafe(car.model ?? '?')}</span>
                     <span className="tower-row__harness">{escapeUnsafe(car.harness ?? '?')}</span>
                   </span>
-                ) : null}
+                ) : (
+                  <span />
+                )}
                 <span className="tower-row__gap">
                   {r.hasFastestLap ? (
-                    <Timer weight="fill" className="tower-row__fl" aria-label="Fastest lap" />
+                    <Timer className="tower-row__fl" role="img" aria-label="Fastest lap" />
                   ) : null}
                   {r.status === 'finished' && r.position === 1 ? (
-                    <Flag weight="fill" className="tower-row__flag" aria-label="Finished" />
+                    <FlagCheckered className="tower-row__flag" role="img" aria-label="Finished" />
                   ) : null}
                   {gap}
                 </span>
