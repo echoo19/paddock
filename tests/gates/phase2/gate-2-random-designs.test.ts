@@ -24,6 +24,7 @@ import {
   describeDesign,
   fmt,
   generateDesigns,
+  mean,
   missedGates,
   pctOff,
   publicTracks,
@@ -217,7 +218,9 @@ describe('gate 2 item 3 findings: lap time against each design own theoretical l
           `min ${fmt(Math.min(...pcts))}%, median ${fmt(quantile(pcts, 0.5))}%, p90 ${fmt(quantile(pcts, 0.9))}%, ` +
           `p99 ${fmt(quantile(pcts, 0.99))}%, max ${fmt(Math.max(...pcts))}%; over 3%: ${pcts.filter((p) => p > 3).length}`,
       );
-      const worst = [...rows].sort((a, b) => b.pct - a.pct).slice(0, 5);
+      // Every design more than 3% off its own theoretical lap, and at least the five worst.
+      const sorted = [...rows].sort((a, b) => b.pct - a.pct);
+      const worst = sorted.slice(0, Math.max(5, sorted.filter((r) => r.pct > 3).length));
       for (const w of worst) {
         report.push(
           `  ${fmt(w.pct)}% #${w.d.index} ${w.d.label}: best ${w.t.best_lap_s} vs ${w.t.theoretical_lap_s}; ` +
@@ -254,7 +257,7 @@ describe('gate 2 item 3 findings: lap time against each design own theoretical l
         .sort(([a], [b]) => a.localeCompare(b))
         .map(
           ([k, g]) =>
-            `${k}: ${g.fin}/${g.runs} finished, median ${fmt(quantile(g.pcts, 0.5))}%, p90 ${fmt(quantile(g.pcts, 0.9))}%, max ${fmt(Math.max(...g.pcts))}%`,
+            `${k}: ${g.fin}/${g.runs} finished, mean ${fmt(mean(g.pcts))}%, median ${fmt(quantile(g.pcts, 0.5))}%, p90 ${fmt(quantile(g.pcts, 0.9))}%, max ${fmt(Math.max(...g.pcts))}%`,
         );
       report.push(`by ${name}:\n  ${parts.join('\n  ')}`);
     }
