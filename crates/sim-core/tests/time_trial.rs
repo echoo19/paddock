@@ -421,7 +421,10 @@ fn a_cut_first_lap_leaves_no_lap_at_all() {
     assert_eq!(t.status, RunStatus::Dnf);
     assert_eq!(t.laps_completed, 0);
     assert!(t.best_lap_s.is_none() && t.trace.is_none() && t.corners.is_empty());
-    assert_eq!(t.total_time_s, 0.0);
+    // No time on track, but the cut (all four wheels off across the infield) is a track-limits
+    // excursion, charged when the car retires.
+    assert_eq!(t.penalty_s, Some(5.0), "{:?}", t.incidents);
+    assert_eq!(t.total_time_s, 5.0);
 }
 
 #[test]

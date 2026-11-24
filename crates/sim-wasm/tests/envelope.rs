@@ -83,9 +83,9 @@ fn race_request() -> Value {
 
 #[test]
 fn sim_version_matches_core() {
-    assert_eq!(sim_version_string(), "0.4.0");
+    assert_eq!(sim_version_string(), "0.5.0");
     assert_eq!(sim_version_string(), sim_core::SIM_VERSION);
-    assert_eq!(sim_wasm::sim_version(), "0.4.0");
+    assert_eq!(sim_wasm::sim_version(), "0.5.0");
 }
 
 #[test]
@@ -376,7 +376,7 @@ fn native_hash_matches_the_wasm_smoke_test() {
     let out = ok_value(&run_scripted_json(&request.to_string()));
     assert_eq!(
         out["replay_hash"],
-        json!("508db00705237de70c52f18dab5cdc64197b9860790d8671b877e2f5cafb062c")
+        json!("f210068c03b881ffcbc383ee1ae0d7bb7f85cf2a0d4677e04feeb45414adaf56")
     );
 }
 
@@ -389,7 +389,7 @@ fn native_time_trial_hash_matches_the_wasm_smoke_test() {
     let out = ok_value(&run_time_trial_json(&request.to_string()));
     assert_eq!(
         out["telemetry"]["replay_hash"],
-        json!("dcd9d4a7c511510bd9e94816f7d70dd8061d07983d3584d7f6d262c13c1e5468")
+        json!("1e6f496a8cf07fba0f507411691ddc56b8ef82122583993092c46b1cffb75fb3")
     );
 }
 

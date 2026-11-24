@@ -5,7 +5,6 @@ use serde::Serialize;
 
 use crate::car::CarSpec;
 use crate::math::{atan2, cos, round_i32, sin, wrap_angle};
-use crate::track::gates::forward_crossing;
 use crate::track::{Gate, GateKind, Projection, TrackModel};
 use crate::vehicle::{CarState, Controls, StepOutput};
 use crate::{
@@ -60,6 +59,63 @@ pub fn replay_hash<R: Serialize>(
     Ok(sha256_hex(&bytes))
 }
 
+/// Timing progress stays this far short of the next lap until the start gate is crossed, m.
+const LAP_EDGE_M: f64 = 0.005;
+
+/// Points within this distance of a gate's line are on it, m (absorbs rounding).
+const GATE_LINE_EPS_M: f64 = 1e-9;
+
+/// Signed distance of `p` along `gate`'s direction from its line, snapped to 0 within
+/// [`GATE_LINE_EPS_M`].
+fn along_gate(gate: &Gate, p: [f64; 2]) -> f64 {
+    let along =
+        (p[0] - gate.center[0]) * gate.tangent[0] + (p[1] - gate.center[1]) * gate.tangent[1];
+    if along.abs() < GATE_LINE_EPS_M {
+        0.0
+    } else {
+        along
+    }
+}
+
+/// -1, 0, or +1: which side of `gate`'s line `p` is on (entry side negative).
+fn side_sign(gate: &Gate, p: [f64; 2]) -> f64 {
+    let along = along_gate(gate, p);
+    if along > 0.0 {
+        1.0
+    } else if along < 0.0 {
+        -1.0
+    } else {
+        0.0
+    }
+}
+
+/// A pass of the moving point `from -> to` through `gate`: from its entry side (or from on
+/// the line, having last been on the entry side, `prev_side < 0`) to strictly its exit side,
+/// through the finite segment (ends included). Returns the fraction of the move and the
+/// crossing point's signed offset from the gate's center (positive to the right).
+pub fn gate_crossing(
+    gate: &Gate,
+    from: [f64; 2],
+    to: [f64; 2],
+    prev_side: f64,
+) -> Option<(f64, f64)> {
+    let (a0, a1) = (along_gate(gate, from), along_gate(gate, to));
+    let entry = if a0 != 0.0 { a0 < 0.0 } else { prev_side < 0.0 };
+    if !(entry && a1 > 0.0) {
+        return None;
+    }
+    let u = if a0 == 0.0 { 0.0 } else { -a0 / (a1 - a0) };
+    let q = [
+        from[0] + (to[0] - from[0]) * u,
+        from[1] + (to[1] - from[1]) * u,
+    ];
+    let n = [-gate.tangent[1], gate.tangent[0]];
+    let lateral = (q[0] - gate.center[0]) * n[0] + (q[1] - gate.center[1]) * n[1];
+    let left = -((gate.left[0] - gate.center[0]) * n[0] + (gate.left[1] - gate.center[1]) * n[1]);
+    let right = (gate.right[0] - gate.center[0]) * n[0] + (gate.right[1] - gate.center[1]) * n[1];
+    (lateral >= -left - 1e-9 && lateral <= right + 1e-9).then_some((u, lateral))
+}
+
 /// Where the car is relative to its next timing gate, along the track (by centerline
 /// projection).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -90,6 +146,25 @@ pub struct CarRecorder {
     next_gate: usize,
     /// See [`CarRecorder::uncredited_m`].
     uncredited_m: f64,
+    /// Which side of the next gate the car was last on: -1 entry, +1 exit, 0 unknown. Used
+    /// when a step starts exactly on the gate's line.
+    gate_side_sign: f64,
+    /// The lap in progress has passed a gate from the run-off (beyond the track-limits
+    /// tolerance).
+    lap_flagged: bool,
+    /// Completed laps (1-based) that exceeded track limits.
+    flagged_laps: Vec<u32>,
+    /// Track-limits excursions started and not yet taken by the caller: (time, gate index,
+    /// gate distance, lap in progress).
+    breaches: Vec<(f64, usize, f64, u32)>,
+    /// The lap in which the open track-limits excursion started, if one is open.
+    excursion: Option<u32>,
+    /// The track-limits rule, if this run applies one: how far the car's center may be beyond
+    /// the track edge at a gate (half the car's track width: all four wheels off beyond it),
+    /// m, and the time added for each excursion, s.
+    limits: Option<(f64, f64)>,
+    /// Penalties charged so far, s.
+    penalty_total_s: f64,
     sector_start_t: f64,
     lap_start_t: f64,
     best_lap_s: Option<f64>,
@@ -111,6 +186,13 @@ impl CarRecorder {
             last_xy: None,
             next_gate: 1,
             uncredited_m: 0.0,
+            gate_side_sign: 0.0,
+            lap_flagged: false,
+            flagged_laps: Vec::new(),
+            breaches: Vec::new(),
+            excursion: None,
+            limits: None,
+            penalty_total_s: 0.0,
             sector_start_t: 0.0,
             lap_start_t: 0.0,
             best_lap_s: None,
@@ -119,6 +201,45 @@ impl CarRecorder {
             off_track: false,
             spinning: false,
             frames: Vec::new(),
+        }
+    }
+
+    /// Apply the track-limits rule (PHYSICS.md section 10): passing a gate with the center
+    /// more than `half_track_m` (half the car's track width: all four wheels off) beyond the
+    /// track edge starts an excursion and flags the lap; each excursion costs `penalty_s` (the
+    /// ruleset's `components.environment.track_limits_penalty_s`). Without this call no lap is
+    /// flagged and nothing is charged.
+    pub fn with_track_limits(mut self, half_track_m: f64, penalty_s: f64) -> Self {
+        self.limits = Some((half_track_m, penalty_s));
+        self
+    }
+
+    /// Whether a track-limits excursion is open: the car last passed a gate beyond the
+    /// tolerance.
+    pub fn in_excursion(&self) -> bool {
+        self.excursion.is_some()
+    }
+
+    /// Penalties charged so far, s.
+    pub fn penalty_s(&self) -> f64 {
+        self.penalty_total_s
+    }
+
+    /// Charges an excursion still open at time `t` (the end of the run), as if it ended then.
+    pub fn close_excursion(&mut self, t: f64, events: &mut Vec<ReplayEvent>) {
+        if let Some(lap) = self.excursion.take() {
+            self.charge(t, lap, events);
+        }
+    }
+
+    fn charge(&mut self, t: f64, lap: u32, events: &mut Vec<ReplayEvent>) {
+        let penalty = self.limits.map_or(0.0, |(_, p)| p);
+        if penalty > 0.0 {
+            self.penalty_total_s += penalty;
+            events.push(self.event(t, ReplayEventType::Penalty, |e| {
+                e.lap = Some(lap);
+                e.time_s = Some(penalty);
+            }));
         }
     }
 
@@ -137,6 +258,23 @@ impl CarRecorder {
 
     pub fn laps_completed(&self) -> u32 {
         self.laps_completed
+    }
+
+    /// Completed laps (1-based) during which the car passed a gate with all four wheels beyond
+    /// the track edge (see [`CarRecorder::with_track_limits`]).
+    pub fn flagged_laps(&self) -> &[u32] {
+        &self.flagged_laps
+    }
+
+    /// Track-limits excursions started since the last call: (time, gate index, gate distance
+    /// along the lap, lap in progress).
+    pub fn take_breaches(&mut self) -> Vec<(f64, usize, f64, u32)> {
+        std::mem::take(&mut self.breaches)
+    }
+
+    /// The car's latest centerline projection, m into the lap.
+    pub fn projection_s_m(&self) -> f64 {
+        self.s_m
     }
 
     pub fn best_lap_s(&self) -> Option<f64> {
@@ -228,16 +366,39 @@ impl CarRecorder {
         let (from, to) = ([x0, y0], [car.x, car.y]);
         self.last_xy = Some((car.x, car.y));
 
-        // Gate crossings, in order: only the next gate counts, crossed forwards within its
-        // finite segment. Several gates can fall in one step.
+        // Gate crossings, in order: only the next gate counts, passed from its entry side to
+        // its exit side through its finite segment. Several gates can fall in one step.
+        let limits = self
+            .limits
+            .map(|(half_track, _)| track.width_m() / 2.0 + half_track);
+        let gate_before = self.next_gate;
+        let mut from = from;
         let mut earliest = 0.0;
         while let Some(gate) = gates.get(self.next_gate) {
-            let Some(u) = forward_crossing(gate, from, to).filter(|u| *u >= earliest) else {
+            let Some((u, lateral)) = gate_crossing(gate, from, to, self.gate_side_sign) else {
                 break;
             };
+            let u = earliest + (1.0 - earliest) * u;
             earliest = u;
+            from = [x0 + (car.x - x0) * u, y0 + (car.y - y0) * u];
             let tc = t0 + (t1 - t0) * u;
             let lap_in_progress = self.laps_completed + 1;
+            let beyond = limits.map(|limit| lateral.abs() > limit);
+            if beyond == Some(true) {
+                // All four wheels off: the lap is flagged, and an excursion starts unless one
+                // is already open.
+                self.lap_flagged = true;
+                if self.excursion.is_none() {
+                    self.excursion = Some(lap_in_progress);
+                    self.breaches
+                        .push((tc, self.next_gate, gate.s_m, lap_in_progress));
+                }
+            } else if beyond == Some(false)
+                && let Some(started) = self.excursion.take()
+            {
+                // Back within limits: the excursion ends and is charged to the lap it started in.
+                self.charge(tc, started, events);
+            }
             let sector_done = match gate.kind {
                 GateKind::Sector(next) => Some(next - 1),
                 GateKind::Start => Some(3),
@@ -254,11 +415,16 @@ impl CarRecorder {
             if gate.kind == GateKind::Start {
                 let lap_time = tc - self.lap_start_t;
                 self.laps_completed = lap_in_progress;
+                let flagged = std::mem::take(&mut self.lap_flagged);
+                if flagged {
+                    self.flagged_laps.push(lap_in_progress);
+                }
                 events.push(self.event(tc, ReplayEventType::Lap, |e| {
                     e.lap = Some(lap_in_progress);
                     e.time_s = Some(lap_time);
                 }));
-                if self.best_lap_s.is_none_or(|best| lap_time < best) {
+                // A lap that broke track limits is never the fastest.
+                if !flagged && self.best_lap_s.is_none_or(|best| lap_time < best) {
                     self.best_lap_s = Some(lap_time);
                     events.push(self.event(tc, ReplayEventType::FastestLap, |e| {
                         e.lap = Some(lap_in_progress);
@@ -268,6 +434,38 @@ impl CarRecorder {
                 self.lap_start_t = tc;
             }
             self.next_gate = (self.next_gate + 1) % count;
+            // The crossing point is on the entry side of the new next gate (or unknown).
+            self.gate_side_sign = gates
+                .get(self.next_gate)
+                .map_or(0.0, |g| side_sign(g, from));
+            if self.gate_side_sign == 0.0 {
+                self.gate_side_sign = -1.0;
+            }
+        }
+        // Remember which side of the next gate the car ended on.
+        if let Some(gate) = gates.get(self.next_gate) {
+            let side = side_sign(gate, to);
+            if side != 0.0 {
+                self.gate_side_sign = side;
+            } else if self.next_gate != gate_before {
+                self.gate_side_sign = -1.0;
+            }
+        }
+
+        // Track limits are judged all the time, not only at gates: ending the step with all
+        // four wheels beyond the edge (center more than half the car's track width beyond it)
+        // starts an excursion and flags the lap, so a cut between two gates is caught too. The
+        // excursion still ends only at a gate passed within the limit.
+        if let Some(limit) = limits
+            && proj.distance_m > limit
+        {
+            let lap_in_progress = self.laps_completed + 1;
+            self.lap_flagged = true;
+            if self.excursion.is_none() {
+                self.excursion = Some(lap_in_progress);
+                self.breaches
+                    .push((t1, self.next_gate, proj.s_m, lap_in_progress));
+            }
         }
 
         // Timing progress: the last gate passed plus the projection beyond it, clamped to
@@ -288,7 +486,9 @@ impl CarRecorder {
         } else {
             0.0
         };
-        let candidate = f64::from(self.laps_completed) * length + s_last + beyond;
+        // Until the start gate is crossed, progress stays just short of the next lap.
+        let lap_base = f64::from(self.laps_completed) * length;
+        let candidate = (lap_base + s_last + beyond).min(lap_base + length - LAP_EDGE_M);
         self.progress_m = self.progress_m.max(candidate);
         // Skipped track: the projection is beyond the next gate, which was not crossed.
         let mut past_gate = (proj.s_m - s_next).rem_euclid(length);

@@ -224,6 +224,7 @@ pub enum ReplayEventType {
     Contact,
     OffTrack,
     Spin,
+    Penalty,
     Finish,
     Retire,
 }
@@ -233,9 +234,10 @@ impl ReplayEventType {
     /// `replay.schema.json`.
     pub fn required_payload(self) -> &'static [&'static str] {
         match self {
-            ReplayEventType::Lap | ReplayEventType::FastestLap | ReplayEventType::Finish => {
-                &["lap", "time_s"]
-            }
+            ReplayEventType::Lap
+            | ReplayEventType::FastestLap
+            | ReplayEventType::Penalty
+            | ReplayEventType::Finish => &["lap", "time_s"],
             ReplayEventType::Sector => &["lap", "sector", "time_s"],
             ReplayEventType::Overtake => &["other_car"],
             ReplayEventType::Contact => &["other_car", "x", "y", "intensity"],

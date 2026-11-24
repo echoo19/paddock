@@ -224,9 +224,13 @@ export interface RaceResult {
     grid_position: number;
     laps_completed: number;
     /**
-     * Race time for finishers. Time of the last completed lap for others.
+     * Race time for finishers, or the time of the last completed lap for others, plus penalty_s.
      */
     total_time_s: number;
+    /**
+     * Track-limits penalty time included in total_time_s. Absent means none.
+     */
+    penalty_s?: number;
     /**
      * Time behind the winner. Absent for the winner and for cars not on the lead lap.
      */
@@ -255,7 +259,7 @@ export interface Incident {
    * Distance along the centerline from the start line.
    */
   s_m: number;
-  type: 'off_track' | 'spin' | 'lockup' | 'wheelspin' | 'contact' | 'stall';
+  type: 'off_track' | 'track_limits' | 'spin' | 'lockup' | 'wheelspin' | 'contact' | 'stall';
   /**
    * Present in race results.
    */
@@ -333,6 +337,7 @@ export interface Replay {
       | 'contact'
       | 'off_track'
       | 'spin'
+      | 'penalty'
       | 'finish'
       | 'retire';
     /**
@@ -352,7 +357,7 @@ export interface Replay {
      */
     sector?: number;
     /**
-     * Lap or sector time for lap, sector, fastest_lap. Total time for finish.
+     * Lap or sector time for lap, sector, fastest_lap. Total time for finish. The penalty in seconds for penalty.
      */
     time_s?: number;
     /**
@@ -523,6 +528,14 @@ export interface Ruleset {
        * Rolling drag of a tire outside the track edges, newtons per m/s of its contact patch speed, for a tire carrying a quarter of the car's weight; it scales with the tire's load.
        */
       off_track_drag_n_per_ms: number;
+      /**
+       * Most rolling drag of a tire outside the track edges, as a multiple of its share of the car's weight (its load without the downforce part). A safety bound.
+       */
+      off_track_drag_max_g: number;
+      /**
+       * Time added to a car's total for each track-limits excursion (from passing a timing gate with its center more than 2 m beyond a track edge to next passing a gate within that), seconds.
+       */
+      track_limits_penalty_s: number;
     };
     chassis: {
       /**
@@ -559,7 +572,7 @@ export interface Ruleset {
         idle_rpm: number;
         redline_rpm: number;
         /**
-         * [rpm, torque_nm] points, ascending rpm, linearly interpolated.
+         * [rpm, torque_nm] points, ascending rpm, linearly interpolated. At most 64 points.
          */
         torque_curve: [number, number][];
       },
@@ -569,7 +582,7 @@ export interface Ruleset {
         idle_rpm: number;
         redline_rpm: number;
         /**
-         * [rpm, torque_nm] points, ascending rpm, linearly interpolated.
+         * [rpm, torque_nm] points, ascending rpm, linearly interpolated. At most 64 points.
          */
         torque_curve: [number, number][];
       },
@@ -579,7 +592,7 @@ export interface Ruleset {
         idle_rpm: number;
         redline_rpm: number;
         /**
-         * [rpm, torque_nm] points, ascending rpm, linearly interpolated.
+         * [rpm, torque_nm] points, ascending rpm, linearly interpolated. At most 64 points.
          */
         torque_curve: [number, number][];
       },
@@ -589,7 +602,7 @@ export interface Ruleset {
         idle_rpm: number;
         redline_rpm: number;
         /**
-         * [rpm, torque_nm] points, ascending rpm, linearly interpolated.
+         * [rpm, torque_nm] points, ascending rpm, linearly interpolated. At most 64 points.
          */
         torque_curve: [number, number][];
       },
@@ -599,7 +612,7 @@ export interface Ruleset {
         idle_rpm: number;
         redline_rpm: number;
         /**
-         * [rpm, torque_nm] points, ascending rpm, linearly interpolated.
+         * [rpm, torque_nm] points, ascending rpm, linearly interpolated. At most 64 points.
          */
         torque_curve: [number, number][];
       },
@@ -779,9 +792,13 @@ export interface Telemetry {
    */
   status: 'finished' | 'dnf';
   /**
-   * Time from the standing start to the end of the last completed lap.
+   * Time from the standing start to the end of the last completed lap, plus penalty_s. This is the number scores use.
    */
   total_time_s: number;
+  /**
+   * Total track-limits penalty time added to total_time_s. Absent means none.
+   */
+  penalty_s?: number;
   /**
    * Absent if no lap was completed.
    */
@@ -795,7 +812,14 @@ export interface Telemetry {
      * 1-based. Lap 1 is from a standing start.
      */
     lap: number;
+    /**
+     * Time on track for this lap, without penalties.
+     */
     time_s: number;
+    /**
+     * Penalties incurred during this lap. Absent means none.
+     */
+    penalty_s?: number;
     /**
      * @minItems 3
      * @maxItems 3

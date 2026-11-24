@@ -89,12 +89,14 @@
       "required": ["environment", "chassis", "engines", "gearbox", "drivetrains", "tire_compounds", "tire_widths", "tire_model", "brakes", "aero"],
       "properties": {
         "environment": {
-          "type": "object", "additionalProperties": false, "required": ["gravity_ms2", "air_density_kgm3", "off_track_grip_scale", "off_track_drag_n_per_ms"],
+          "type": "object", "additionalProperties": false, "required": ["gravity_ms2", "air_density_kgm3", "off_track_grip_scale", "off_track_drag_n_per_ms", "off_track_drag_max_g", "track_limits_penalty_s"],
           "properties": {
             "gravity_ms2": { "type": "number", "exclusiveMinimum": 0 },
             "air_density_kgm3": { "type": "number", "exclusiveMinimum": 0 },
             "off_track_grip_scale": { "description": "Multiplier on the friction of a tire that is outside the track edges.", "type": "number", "exclusiveMinimum": 0, "maximum": 1 },
-            "off_track_drag_n_per_ms": { "description": "Rolling drag of a tire outside the track edges, newtons per m/s of its contact patch speed, for a tire carrying a quarter of the car's weight; it scales with the tire's load.", "type": "number", "minimum": 0, "maximum": 1000 }
+            "off_track_drag_n_per_ms": { "description": "Rolling drag of a tire outside the track edges, newtons per m/s of its contact patch speed, for a tire carrying a quarter of the car's weight; it scales with the tire's load.", "type": "number", "minimum": 0, "maximum": 1000 },
+            "off_track_drag_max_g": { "description": "Most rolling drag of a tire outside the track edges, as a multiple of its share of the car's weight (its load without the downforce part). A safety bound.", "type": "number", "exclusiveMinimum": 0, "maximum": 10 },
+            "track_limits_penalty_s": { "description": "Time added to a car's total for each track-limits excursion (from passing a timing gate with its center more than 2 m beyond a track edge to next passing a gate within that), seconds.", "type": "number", "minimum": 0, "maximum": 60 }
           }
         },
         "chassis": {
@@ -123,8 +125,8 @@
               "idle_rpm": { "type": "number", "exclusiveMinimum": 0 },
               "redline_rpm": { "type": "number", "exclusiveMinimum": 0 },
               "torque_curve": {
-                "description": "[rpm, torque_nm] points, ascending rpm, linearly interpolated.",
-                "type": "array", "minItems": 2,
+                "description": "[rpm, torque_nm] points, ascending rpm, linearly interpolated. At most 64 points.",
+                "type": "array", "minItems": 2, "maxItems": 64,
                 "items": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "number", "minimum": 0 } }
               }
             }

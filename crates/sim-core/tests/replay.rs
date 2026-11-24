@@ -78,7 +78,7 @@ fn replay_matches_schema_and_documented_hash() {
     let json = serde_json::to_value(replay).unwrap();
     SchemaSet::load().validate("replay", &json).unwrap();
 
-    assert_eq!(replay.sim_version, "0.4.0");
+    assert_eq!(replay.sim_version, "0.5.0");
     assert_eq!(replay.laps, 1);
     assert_eq!(replay.seed, 7);
     assert_eq!(replay.dt_s, 0.05);

@@ -23,7 +23,7 @@ for (const name of EXPORTS) {
   assert.equal(typeof sim[name], 'function', `missing export ${name}`);
 }
 
-assert.equal(sim.sim_version(), '0.4.0');
+assert.equal(sim.sim_version(), '0.5.0');
 
 function valueOf(envelopeJson) {
   const envelope = JSON.parse(envelopeJson);
@@ -113,7 +113,7 @@ assert.equal(first, second);
 const scripted = valueOf(first);
 // Pinned in crates/sim-wasm/tests/envelope.rs as well: the native build must produce the same
 // hash. A deliberate physics change updates both and bumps SIM_VERSION.
-assert.equal(scripted.replay_hash, '508db00705237de70c52f18dab5cdc64197b9860790d8671b877e2f5cafb062c');
+assert.equal(scripted.replay_hash, 'f210068c03b881ffcbc383ee1ae0d7bb7f85cf2a0d4677e04feeb45414adaf56');
 assert.equal(scripted.replay.hash, scripted.replay_hash);
 assert.equal(scripted.replay.frame_count, 401);
 assert.equal(scripted.final_state.t_s, 20);
@@ -150,7 +150,7 @@ assert.equal(trial.replay.hash, telemetry.replay_hash);
 assert.ok(trial.replay.events.some((e) => e.type === 'finish'));
 // Pinned in crates/sim-wasm/tests/envelope.rs as well: native and WASM must agree. The hash
 // changes whenever the driver does; update both together.
-assert.equal(telemetry.replay_hash, 'dcd9d4a7c511510bd9e94816f7d70dd8061d07983d3584d7f6d262c13c1e5468');
+assert.equal(telemetry.replay_hash, '1e6f496a8cf07fba0f507411691ddc56b8ef82122583993092c46b1cffb75fb3');
 
 // Still owned by the driver engineer: the placeholder answers not_implemented.
 assert.equal(errorOf(sim.generate_track(1)).code, 'not_implemented');

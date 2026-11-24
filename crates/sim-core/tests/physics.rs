@@ -138,12 +138,10 @@ impl Analytic {
             .iter()
             .map(|g| {
                 let rpm = v / self.radius * g * 60.0 / (2.0 * std::f64::consts::PI);
-                if rpm >= self.redline {
+                if rpm > self.redline {
                     0.0
                 } else {
-                    // The rev limiter fades torque over the last 250 rpm (PHYSICS.md 6).
-                    let limiter = ((self.redline - rpm) / 250.0).min(1.0);
-                    limiter * self.torque(rpm.max(self.idle)) * g * self.eta / self.radius
+                    self.torque(rpm.max(self.idle)) * g * self.eta / self.radius
                 }
             })
             .fold(0.0, f64::max)

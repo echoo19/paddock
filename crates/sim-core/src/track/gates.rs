@@ -11,6 +11,10 @@ pub const GATE_SPACING_M: f64 = 10.0;
 pub const GATE_INSIDE_TOLERANCE_M: f64 = 2.0;
 /// A gate reaches this far past the outside edge, m.
 pub const GATE_RUN_OFF_M: f64 = 10.0;
+/// Curvature at or below this (radius 500 m or more) counts as a straight for gate extents, 1/m.
+/// Cutting the inside of so gentle a bend gains almost nothing, and the centripetal spline
+/// leaves a little curvature on most straights between bends.
+pub const STRAIGHT_KAPPA: f64 = 2e-3;
 /// Gates stop this far short of another part of the track's surface, m.
 const GATE_CLEARANCE_M: f64 = 0.25;
 /// Gates stop this far short of another gate they would otherwise cross, m.
@@ -40,25 +44,6 @@ pub struct Gate {
     /// Unit direction of travel at the gate.
     pub tangent: Point,
     pub kind: GateKind,
-}
-
-/// Where a moving point crosses a gate: the fraction along the step, if it crosses the finite
-/// segment in the forward direction.
-pub fn forward_crossing(gate: &Gate, from: Point, to: Point) -> Option<f64> {
-    let (dx, dy) = (to[0] - from[0], to[1] - from[1]);
-    if dx * gate.tangent[0] + dy * gate.tangent[1] <= 0.0 {
-        return None;
-    }
-    let (ex, ey) = (gate.right[0] - gate.left[0], gate.right[1] - gate.left[1]);
-    let denom = dx * ey - dy * ex;
-    if denom == 0.0 {
-        return None;
-    }
-    let (wx, wy) = (gate.left[0] - from[0], gate.left[1] - from[1]);
-    // from + u (to - from) = left + v (right - left)
-    let u = (wx * ey - wy * ex) / denom;
-    let v = (wx * dy - wy * dx) / denom;
-    ((0.0..=1.0).contains(&u) && (0.0..=1.0).contains(&v)).then_some(u)
 }
 
 /// Builds the gates of a track: about every 10 m, always at 0 and the two sector starts.
@@ -104,20 +89,25 @@ pub(crate) fn build(model: &TrackModel) -> Vec<Gate> {
         .map(|&(s, kind)| {
             let p = model.point_at(s);
             let (sin_h, cos_h) = (crate::math::sin(p.heading), crate::math::cos(p.heading));
-            let radius = if p.curvature.abs() > 1e-12 {
-                1.0 / p.curvature.abs()
-            } else {
+            // One straightness test decides both the radius and the sides, so a rotated copy of
+            // a track (whose straight curvature is a different rounding of zero) gets the same
+            // gates.
+            let straight = p.curvature.abs() <= STRAIGHT_KAPPA;
+            let radius = if straight {
                 f64::INFINITY
+            } else {
+                1.0 / p.curvature.abs()
             };
             let inside = half + GATE_INSIDE_TOLERANCE_M.min(0.5 * (radius - half).max(0.0));
             let outside = half + GATE_RUN_OFF_M;
-            // Right is the inside of a right-hand (positive curvature) bend.
-            let (right_ext, left_ext) = if p.curvature > 0.0 {
+            // Right is the inside of a right-hand (positive curvature) bend. A straight has run-off
+            // on both sides.
+            let (right_ext, left_ext) = if straight {
+                (outside, outside)
+            } else if p.curvature > 0.0 {
                 (inside, outside)
-            } else if p.curvature < 0.0 {
-                (outside, inside)
             } else {
-                (inside, inside)
+                (outside, inside)
             };
             let gate = Gate {
                 s_m: s,

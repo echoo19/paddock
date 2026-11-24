@@ -371,10 +371,14 @@ impl CarState {
         }
         let shifting = self.shift_timer_s > 0.0;
         let raw_rpm = spec.rpm_at(self.gear, road_speed);
+        // The rev limiter: drive can at most bring the car up to the gear's redline speed in
+        // this step, so no step overshoots the redline.
+        let to_redline = (spec.redline_speed_ms(self.gear) - road_speed).max(0.0);
         let drive_total = if shifting {
             0.0
         } else {
-            controls.throttle * spec.full_throttle_force_n(self.gear, road_speed)
+            (controls.throttle * spec.full_throttle_force_n(self.gear, road_speed))
+                .min(m * to_redline / dt)
         };
         let brake_total = controls.brake * spec.brake_max_force_n;
         let df = spec.drive_front / 2.0;
@@ -389,6 +393,8 @@ impl CarState {
         let band = spec.tire_slide_onset_band;
 
         let mut wheels = [WheelOutput::default(); 4];
+        // Off-track surface damping per wheel: (coefficient, patch velocity, position).
+        let mut surface_damping = [(0.0, 0.0, 0.0, 0.0, 0.0); 4];
         let mut fx_contact = 0.0;
         let mut fy_contact = 0.0;
         let mut yaw_moment = 0.0;
@@ -452,14 +458,15 @@ impl CarState {
                 fy = -slide * sliding * sin(slip);
                 locked = brake_force != 0.0 && demand * brake_force > 0.0;
                 spinning = !locked;
-                // At the onset the tire dissipates what a gripping tire does at its limit.
-                let at_limit = cap * spec.tire_peak_slip_ratio * u.abs();
+                // One wheel-power balance across the onset: the slip loss of the force the tire
+                // delivers (as when gripping at its limit), plus, when spinning, the net demand
+                // it does not deliver.
+                let slip_loss = fx.abs() * spec.tire_peak_slip_ratio * u.abs();
                 power = if locked {
                     // A locked tire slides at its road speed.
-                    (1.0 - slide) * at_limit + slide * hypot(fx, fy) * hypot(u, v)
+                    (1.0 - slide) * slip_loss + slide * hypot(fx, fy) * hypot(u, v)
                 } else {
-                    // A spinning tire adds the drive power that does not move the car.
-                    at_limit + (d_i * u.abs() - fx * u).max(0.0) + (fy * v).abs()
+                    slip_loss + (demand.abs() - fx.abs()).max(0.0) * u.abs() + (fy * v).abs()
                 };
             }
             let past_peak = slip.abs() > spec.tire_peak_slip_angle_rad;
@@ -472,17 +479,26 @@ impl CarState {
             }
 
             // Back to the body frame (rotate by +steer), plus surface drag when off track.
-            let (mut bx, mut by) = (fx * cos_s - fy * sin_s, fx * sin_s + fy * cos_s);
+            let (bx, by) = (fx * cos_s - fy * sin_s, fx * sin_s + fy * cos_s);
             if !on && load > 0.0 {
-                // Surface drag scales with the wheel's load (relative to a quarter of the
-                // car's weight) and can at most stop the wheel's share of mass in one step.
-                let share = load / (m * spec.gravity_ms2 / 4.0);
-                let patch_speed = hypot(cvx, cvy);
-                let force = (spec.off_track_drag_n_per_ms * share * patch_speed)
-                    .min(load / spec.gravity_ms2 * patch_speed / dt);
-                if patch_speed > 0.0 {
-                    bx -= force * cvx / patch_speed;
-                    by -= force * cvy / patch_speed;
+                // Surface drag: a viscous force against the patch velocity, scaled by the
+                // wheel's load relative to a quarter of the car's weight. Applied after the loop,
+                // once the combined damping is known.
+                // At most `off_track_drag_max_g` times the wheel's share of the car's weight
+                // (its load without the downforce part): the coefficient is reduced so c * V_p
+                // never exceeds that.
+                let weight = m * spec.gravity_ms2;
+                let share = load / (weight / 4.0);
+                let viscous = spec.off_track_drag_n_per_ms * share;
+                let patch_speed = crate::math::hypot(cvx, cvy);
+                let limit = spec.off_track_drag_max_g * load * weight / (weight + down_f + down_r);
+                let c = if viscous * patch_speed > limit {
+                    limit / patch_speed
+                } else {
+                    viscous
+                };
+                if let Some(slot) = surface_damping.get_mut(i) {
+                    *slot = (c, cvx, cvy, px, py);
                 }
             }
             fx_contact += bx;
@@ -506,6 +522,27 @@ impl CarState {
                 sliding_power_w: power,
                 wear: new_wear,
             };
+        }
+
+        // Surface drag, scaled so the combined damping cannot reverse any motion in one step:
+        // each wheel's damping c acts on the chassis with rate at most c (1/m + r^2/I), and the
+        // sum of those rates times dt is held to at most 1.
+        let rate: f64 = surface_damping
+            .iter()
+            .map(|(c, _, _, px, py)| c * (1.0 / m + (px * px + py * py) / spec.yaw_inertia_kgm2))
+            .sum();
+        let scale = if rate * dt > 1.0 {
+            1.0 / (rate * dt)
+        } else {
+            1.0
+        };
+        for &(c, cvx, cvy, px, py) in &surface_damping {
+            if c > 0.0 {
+                let (bx, by) = (-c * scale * cvx, -c * scale * cvy);
+                fx_contact += bx;
+                fy_contact += by;
+                yaw_moment += px * by - py * bx;
+            }
         }
 
         // Drag acts at the CG against the velocity (reported explicitly, integrated below).
