@@ -47,7 +47,7 @@ export const CHANGE_REASONS: Record<string, string> = {
     'Wear about 18 times faster with a larger grip loss at full wear, and a smaller grip edge: soft ' +
     'wins a 3-lap run and loses at 10 laps. Before, wear was 0.5% after 3 laps and soft was free.',
   'components.tire_compounds.medium':
-    'Wear about 14 times faster, so a run of 10 or more laps costs grip.',
+    'Wear 10 times faster, so a long run costs grip; kept below soft so the reference car still laps within 3% of its fresh-tire theoretical lap over 10 laps (worst 2.3%).',
   'components.tire_compounds.hard':
     'Slightly more grip and about 11 times the wear: the cheap, durable choice for long runs.',
   'components.tire_widths.wide': 'More drag and mass: wide was best on every track.',

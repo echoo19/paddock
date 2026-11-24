@@ -296,7 +296,7 @@
       },
       "medium": {
         "mu_peak": 1.5,
-        "wear_rate": 0.1,
+        "wear_rate": 0.07,
         "grip_loss_at_full_wear": 0.25
       },
       "hard": {
