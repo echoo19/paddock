@@ -774,6 +774,8 @@ fn the_widest_longest_car_keeps_every_wheel_on_the_track() {
     }));
     let mut tracks = public_tracks();
     tracks.push(generate_track(8).unwrap());
+    // Re-review finding 6: two wheels on the grass at 746 m on seed 38.
+    tracks.push(generate_track(38).unwrap());
     for track in tracks {
         let (t, off, first) = wheel_off_steps(&big, &track, 3);
         assert_eq!(t.status, RunStatus::Finished, "{}", track.id);
@@ -1142,4 +1144,105 @@ fn a_rejoin_path_keeps_inside_track_limits_when_one_can() {
         "chosen {length:.2} m reaches {farthest:.2} m (crosses {crosses}); shortest \
          {shortest:.2} m reaches {shortest_m:.2} m"
     );
+}
+
+/// The best lap, the theoretical lap, and the penalty seconds of a run of `design` on `track`.
+fn scored(design: &Design, track: &Track, laps: u32) -> (f64, f64, f64) {
+    let t = run(design, track, laps);
+    assert_eq!(t.status, RunStatus::Finished, "{}", track.id);
+    let penalty: f64 = t.laps.iter().map(|l| l.penalty_s.unwrap_or(0.0)).sum();
+    (
+        t.best_lap_s.unwrap_or(f64::INFINITY),
+        t.theoretical_lap_s.unwrap_or(f64::INFINITY),
+        penalty,
+    )
+}
+
+#[test]
+fn moving_the_start_line_keeps_the_scored_laps_and_the_penalties() {
+    // Re-review finding 2: on the tight oval, moving the start from control point 33 to 1
+    // changed the 3.2 m car's theory from 19.2 to 21.5 s and design 23's penalties from 15 s
+    // to none. Both cars, on the public tracks and the oval, from several starts: the line and
+    // the plan must be the same circuit-wise, so the theoretical laps agree within 0.5% and the
+    // flying laps (scored, after a lap of driving) within 1.5% (the spread of the controller's
+    // own small transients near full lock; the reported failure was 9 to 12%), with the same
+    // penalties.
+    let long = variant(json!({ "chassis": { "wheelbase_m": 3.2 } }));
+    let cohort = random_designs(2026, 24).swap_remove(23);
+    let oval = oval(8.0, 7.0, 146.0);
+    let mut cases: Vec<(Track, Vec<usize>, f64)> = public_tracks()
+        .into_iter()
+        .map(|t| {
+            let n = t.control_points.len();
+            (t, vec![0, 3, n / 3, n / 2, n - 2], 0.005)
+        })
+        .collect();
+    let n = oval.control_points.len();
+    cases.push((oval, (0..n).step_by(3).chain([1, 18, 33]).collect(), 0.015));
+    for design in [&long, &cohort] {
+        for (track, starts, tolerance) in &cases {
+            let runs: Vec<(usize, (f64, f64, f64))> = starts
+                .iter()
+                .map(|&k| (k, scored(design, &rotated(track, k), 2)))
+                .collect();
+            let spread = |f: &dyn Fn(&(f64, f64, f64)) -> f64| {
+                let (lo, hi) = runs.iter().fold((f64::INFINITY, 0.0_f64), |(lo, hi), r| {
+                    (lo.min(f(&r.1)), hi.max(f(&r.1)))
+                });
+                (hi - lo) / lo
+            };
+            let wb = design.chassis.wheelbase_m;
+            assert!(
+                spread(&|r| r.1) < 0.005,
+                "{} wb {wb}: theoretical laps by start {runs:?}",
+                track.id
+            );
+            assert!(
+                spread(&|r| r.0) < *tolerance,
+                "{} wb {wb}: flying laps by start {runs:?}",
+                track.id
+            );
+            assert!(
+                runs.iter().all(|r| r.1.2 == 0.0),
+                "{} wb {wb}: penalties by start {runs:?}",
+                track.id
+            );
+        }
+    }
+}
+
+#[test]
+fn edge_bounds_are_the_same_for_mirror_image_bends() {
+    // Re-review finding 6: the slip allowance was added to the signed heading difference, so
+    // a left and a right bend got different margins.
+    let spec = spec_of(&variant(json!({
+        "chassis": { "wheelbase_m": 3.2, "track_width_m": 2.0, "weight_dist_front_pct": 40 }
+    })));
+    let geometry = LineGeometry::of(&spec);
+    for i in 0..40 {
+        let angle = 0.01 * f64::from(i);
+        let (left, right) = (
+            geometry.wheel_reach_slipping(angle),
+            geometry.wheel_reach_slipping(-angle),
+        );
+        assert!((left - right).abs() < 1e-12, "{angle}: {left} vs {right}");
+    }
+    // The same on a whole circuit and its mirror image (reflected across the x-axis, same
+    // direction of travel): every bound at the same place along the lap.
+    let track = generate_track(38).unwrap();
+    let mut mirror = track.clone();
+    for p in &mut mirror.control_points {
+        p[1] = -p[1];
+    }
+    let (a, b) = (
+        TrackModel::new(&track).unwrap(),
+        TrackModel::new(&mirror).unwrap(),
+    );
+    let (la, lb) = (Line::build(&a, &geometry), Line::build(&b, &geometry));
+    let mut worst = 0.0_f64;
+    for i in 0..a.sample_count() {
+        let s = i as f64 * a.ds_m();
+        worst = worst.max((la.at(&la.bounds, s) - lb.at(&lb.bounds, s)).abs());
+    }
+    assert!(worst < 0.01, "bounds differ by up to {worst} m");
 }

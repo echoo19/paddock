@@ -135,7 +135,7 @@ impl LineGeometry {
     /// The farthest wheel reach for a car whose body points `angle` from the track direction
     /// give or take the body-slip allowance, either way: a mirror-image bend gets the same
     /// margin.
-    fn wheel_reach_slipping(&self, angle: f64) -> f64 {
+    pub(crate) fn wheel_reach_slipping(&self, angle: f64) -> f64 {
         self.wheel_reach(angle + BODY_SLIP_ALLOWANCE_RAD)
             .max(self.wheel_reach(angle - BODY_SLIP_ALLOWANCE_RAD))
     }
