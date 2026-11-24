@@ -623,6 +623,7 @@ fn generated_tracks_are_valid_deterministic_and_varied() {
     let mut lengths = Vec::new();
     let mut corners = Vec::new();
     let mut widths = Vec::new();
+    let mut shapes = Vec::new();
     for seed in (0..60).chain([1_000, 65_535, 123_456_789, u32::MAX]) {
         let track = generate_track(seed).unwrap();
         assert_eq!(track, generate_track(seed).unwrap(), "seed {seed}");
@@ -645,6 +646,7 @@ fn generated_tracks_are_valid_deterministic_and_varied() {
         lengths.push(length);
         corners.push(model.corners().len());
         widths.push(model.width_m());
+        shapes.push(track.control_points.clone());
     }
     let spread = |v: &[f64]| {
         v.iter().fold(f64::MIN, |a, b| a.max(*b)) - v.iter().fold(f64::MAX, |a, b| a.min(*b))
@@ -653,8 +655,17 @@ fn generated_tracks_are_valid_deterministic_and_varied() {
     assert!(spread(&widths) >= 3.0);
     let (lo, hi) = (corners.iter().min().unwrap(), corners.iter().max().unwrap());
     assert!(hi - lo >= 5, "{corners:?}");
-    // Different seeds, different tracks.
-    assert_ne!(generate_track(1).unwrap(), generate_track(2).unwrap());
+    // Different seeds, different shapes: the geometry differs, not only the seed in the id
+    // and name, and the lap lengths are nearly all distinct.
+    for (i, a) in shapes.iter().enumerate() {
+        for b in shapes.iter().skip(i + 1) {
+            assert_ne!(a, b);
+        }
+    }
+    let mut distinct: Vec<i64> = lengths.iter().map(|l| l.round() as i64).collect();
+    distinct.sort_unstable();
+    distinct.dedup();
+    assert!(distinct.len() * 10 >= lengths.len() * 9, "{lengths:?}");
 }
 
 // ---------------------------------------------------------------------------------------------
