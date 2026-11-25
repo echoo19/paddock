@@ -1,4 +1,4 @@
-import { escapeUnsafe } from '@paddock/shared';
+import { escapeUnsafe, sessionModeOf } from '@paddock/shared';
 import {
   ArrowRight,
   CaretLeft,
@@ -135,7 +135,7 @@ export function EntryScreen({
 
 const TABS: { tab: EntryTab; label: string }[] = [
   { tab: 'build', label: 'Build' },
-  { tab: 'audit', label: 'Rationale audit' },
+  { tab: 'audit', label: 'Inspection' },
 ];
 
 /** Entry detail's two views. The selected tab is in the address, so it survives a reload. */
@@ -194,7 +194,7 @@ function BuildTab({
           <dl className="facts-grid">
             <div>
               <dt>Mode</dt>
-              <dd>{entry.mode === 'benchmark' ? 'Benchmark' : 'Free play'}</dd>
+              <dd>{sessionModeOf(entry.mode) === 'study' ? 'Study' : 'Free play'}</dd>
             </div>
             <div>
               <dt>Test runs</dt>
@@ -283,7 +283,7 @@ function EntryHeader({
             <BaselineTag kind={entry.baseline} />
           ) : null}
           <AgentBadge agent={entry.agent} />
-          <BenchmarkMark entry={{ mode: entry.mode, verification }} />
+          <BenchmarkMark entry={{ mode: sessionModeOf(entry.mode), verification }} />
           {archived ? <ArchivedMark /> : null}
         </div>
       </div>

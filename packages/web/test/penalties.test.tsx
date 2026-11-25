@@ -195,6 +195,8 @@ describe('penalties on screen', () => {
             entry_id: c.car_id,
             name: c.name,
             in_garage: false,
+            penalty_s: 0,
+            inspection_status: null,
           })),
           winner: null,
           result_hash: result.result_hash,

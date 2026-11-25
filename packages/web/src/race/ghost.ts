@@ -20,7 +20,7 @@ import {
   type Replay,
   type TrackGeometry,
 } from '@paddock/shared';
-import type { Claim } from '../data/audit-types';
+import type { Claim } from '../data/inspection-types';
 
 /** Car indices in the merged replay. */
 export const DESIGN_CAR = 0;

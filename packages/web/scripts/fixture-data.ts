@@ -27,9 +27,8 @@ import {
   type TrackGeometry,
 } from '@paddock/shared';
 import { createStubSim } from '@paddock/shared/stub-sim';
-import { buildFixtureAudits } from './fixture-audit';
+import { buildFixtureInspections } from './fixture-inspection';
 import { penaltyRace, stressRace } from './synthetic-replay';
-import { canonicalJson, sha256Hex } from '../src/lib/sha256';
 
 /**
  * The stub simulator applies no track-limits rule, so one fixture test run
@@ -108,7 +107,7 @@ export function generateFixtureData(): FixtureDataResult {
     .update(readFileSync(trackPath))
     .update(readFileSync(import.meta.filename))
     .update(readFileSync(join(import.meta.dirname, 'synthetic-replay.ts')))
-    .update(readFileSync(join(import.meta.dirname, 'fixture-audit.ts')))
+    .update(readFileSync(join(import.meta.dirname, 'fixture-inspection.ts')))
     .digest('hex');
 
   const stampPath = join(dataDir, 'stamp.txt');
@@ -306,48 +305,23 @@ export function generateFixtureData(): FixtureDataResult {
       ? undefined
       : Math.round(((randomScore - score) / (randomScore - optUnlimitedScore)) * 1000) / 10;
 
-  // Rationale audits (fixture-audit.ts): one per agent entry, the audit time
-  // trials they ran, and the per-pair aggregates standings shows.
-  const geometryForAudit = readJson<TrackGeometry>(
-    join(webRoot, 'fixtures', 'track.geometry.json'),
-  );
-  const audit = buildFixtureAudits(
-    sim,
-    ruleset,
-    track,
-    geometryForAudit,
-    entries,
-    sha256Hex(canonicalJson(ruleset)),
-  );
-  mkdirSync(join(dataDir, 'audits'), { recursive: true });
-  mkdirSync(join(dataDir, 'audit-runs'), { recursive: true });
-  for (const [id, a] of audit.audits) {
-    writeFileSync(join(dataDir, 'audits', `${id}.json`), JSON.stringify(a));
+  // Inspections (fixture-inspection.ts): the entries with build logs, every
+  // run they made with its replay, and the standings column and pair rows.
+  const inspection = buildFixtureInspections(sim, ruleset, track, entries);
+  mkdirSync(join(dataDir, 'inspections'), { recursive: true });
+  mkdirSync(join(dataDir, 'inspection-runs'), { recursive: true });
+  for (const [id, a] of inspection.inspections) {
+    writeFileSync(join(dataDir, 'inspections', `${id}.json`), JSON.stringify(a));
   }
-  for (const [id, a] of audit.completions) {
-    writeFileSync(join(dataDir, 'audits', `${id}.complete.json`), JSON.stringify(a));
+  for (const [id, a] of inspection.completions) {
+    writeFileSync(join(dataDir, 'inspections', `${id}.complete.json`), JSON.stringify(a));
   }
-  for (const r of audit.runs.values()) {
-    const t = r.telemetry;
-    const summary = {
-      id: r.id,
-      entry_id: r.entry_id,
-      role: r.role,
-      track_id: t.track_id,
-      laps: t.laps_requested,
-      seed: t.seed,
-      design: r.replay.cars[0]?.design,
-      status: t.status,
-      total_time_s: t.total_time_s,
-      best_lap_s: t.best_lap_s ?? null,
-      lap_times_s: t.laps.map((l) => l.time_s),
-      replay_available: true,
-    };
+  for (const r of inspection.runs.values()) {
+    writeFileSync(join(dataDir, 'inspection-runs', `${r.id}.json`), JSON.stringify(r.detail));
     writeFileSync(
-      join(dataDir, 'audit-runs', `${r.id}.json`),
-      JSON.stringify({ run: summary, telemetry: t }),
+      join(dataDir, 'inspection-runs', `${r.id}.replay.json`),
+      JSON.stringify(r.replay),
     );
-    writeFileSync(join(dataDir, 'audit-runs', `${r.id}.replay.json`), JSON.stringify(r.replay));
   }
 
   // Shaped like the server's Standings (packages/shared/src/api.ts), with
@@ -375,10 +349,7 @@ export function generateFixtureData(): FixtureDataResult {
       race_rating: rating !== undefined ? Math.round(rating * 10) / 10 : null,
       rated_races: rating !== undefined ? 1 : 0,
       gap_closed_pct: gap ?? null,
-      audit: (() => {
-        const a = audit.audits.get(entry.id);
-        return a?.status === 'complete' ? (a.scores ?? null) : null;
-      })(),
+      inspection: inspection.summaries.get(entry.id) ?? null,
     };
   });
   const rows = scored
@@ -401,7 +372,7 @@ export function generateFixtureData(): FixtureDataResult {
     },
     pending: 0,
     rows,
-    pairs: audit.pairs,
+    pairs: inspection.pairs,
     baselines: {
       reference: {
         entry_id: 'baseline-reference',

@@ -457,7 +457,7 @@ test('a track-limits penalty shows in the tower, the lower third, the scrubber, 
   await page.screenshot({ path: join(shots, 'race-penalties.png') });
 });
 
-test('the rationale audit tab: verdicts, a claim, and the ghost laps on the deterministic clock', async ({
+test('the inspection tab: verdicts, a claim, and the ghost laps on the deterministic clock', async ({
   page,
 }) => {
   test.slow();
@@ -467,7 +467,7 @@ test('the rationale audit tab: verdicts, a claim, and the ghost laps on the dete
   await expect(page.getByTestId('claim-row')).toHaveCount(9);
   await expect(page.getByTestId('score-accuracy')).toContainText('29%');
   // Every verdict appears, each with its own mark.
-  for (const v of ['supported', 'contradicted', 'no_effect', 'untestable', 'mismatched'])
+  for (const v of ['supported', 'contradicted', 'no_effect', 'untestable'])
     await expect(page.locator(`[data-testid=claim-row][data-verdict=${v}]`).first()).toBeVisible();
 
   // Claim 7 is a sector-time claim: the laps start before sector 1 and are level at its entry.
@@ -505,27 +505,29 @@ test('the rationale audit tab: verdicts, a claim, and the ghost laps on the dete
   expect((await canvasPrint(page)).hash).not.toBe(a.hash);
 
   // Claim 3, a supported lap-time claim: as the reverted car ends its best lap
-  // the design is ahead by the measured effect, 2.350 s (best laps 38.288 s and
-  // 40.638 s, both started level).
+  // the design is ahead by the measured effect, 2.346 s (best laps 38.284 s and
+  // 40.630 s, both started level).
   await page.locator('[data-testid=claim-row]').nth(2).click();
   await expect(page.getByTestId('claim-detail')).toHaveAttribute('data-verdict', 'supported');
   await expect(page).toHaveURL(/tab=audit&claim=3/);
   await waitReady(page);
   await page.evaluate(() => window.__paddock!.pause());
   const lapStart = await page.evaluate(() => window.__paddock!.time());
-  await page.evaluate((t) => window.__paddock!.seek(t), lapStart + 2.5 + 40.638);
+  await page.evaluate((t) => window.__paddock!.seek(t), lapStart + 2.5 + 40.63);
   const lapGap = await page.evaluate(() => window.__paddock!.state()!.ghost);
   expect(lapGap!.ahead).toBe(0);
-  expect(Math.abs(lapGap!.gap_s! - 2.35)).toBeLessThan(0.02);
+  expect(Math.abs(lapGap!.gap_s! - 2.346)).toBeLessThan(0.02);
   await expect(page.getByTestId('ghost-gap-s')).toHaveText(`${lapGap!.gap_s!.toFixed(3)} s`);
 
-  // Another claim, by the strip: the mismatched one has nothing to replay.
-  await page.locator('[data-testid=claim-row][data-verdict=mismatched]').click();
-  await expect(page.getByTestId('claim-detail')).toHaveAttribute('data-verdict', 'mismatched');
+  // Another claim: one naming a parameter that did not change is untestable,
+  // with nothing to replay.
+  await page.locator('[data-testid=claim-row]').nth(7).click();
+  await expect(page.getByTestId('claim-detail')).toHaveAttribute('data-verdict', 'untestable');
+  await expect(page.getByTestId('claim-measured')).toContainText('Nothing was run');
   await expect(page.getByTestId('ghost-laps')).toHaveCount(0);
   await expect(page).toHaveURL(/tab=audit&claim=8/);
 
-  // Standings: the audit per pair, in its own section.
+  // Standings: the inspection per pair, in its own section.
   await page.getByTestId('nav-standings').click();
   await expect(page.getByTestId('audit-pairs')).toBeVisible();
   await expect(page.getByTestId('audit-pair-row')).toHaveCount(4);

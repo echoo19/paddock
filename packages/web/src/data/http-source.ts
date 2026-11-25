@@ -5,7 +5,7 @@
  * and telemetry are schema-checked before the UI draws them.
  */
 import { parse, type Entry, type Replay, type TrackGeometry } from '@paddock/shared';
-import type { Audit, AuditRunDetail } from './audit-types';
+import type { Inspection, InspectionRunDetail } from './inspection-types';
 import * as v from './schema';
 import { liveEvent as parseLiveEvent } from './schema';
 import type {
@@ -294,30 +294,34 @@ export class HttpDataSource implements DataSource {
     return v.standings(await this.request('GET', '/api/standings'), '');
   }
 
-  async getAudit(entryId: string): Promise<Audit> {
-    return v.audit(
-      await this.request('GET', `/api/entries/${encodeURIComponent(entryId)}/audit`),
+  async getInspection(entryId: string): Promise<Inspection> {
+    return v.inspection(
+      await this.request('GET', `/api/entries/${encodeURIComponent(entryId)}/inspection`),
       '',
     );
   }
 
-  async rerunAudit(entryId: string): Promise<Audit> {
-    return v.audit(
-      await this.request('POST', `/api/entries/${encodeURIComponent(entryId)}/audit/rerun`, {}),
+  async rerunInspection(entryId: string): Promise<Inspection> {
+    return v.inspection(
+      await this.request(
+        'POST',
+        `/api/entries/${encodeURIComponent(entryId)}/inspection/rerun`,
+        {},
+      ),
       '',
     );
   }
 
-  async getAuditRun(id: string): Promise<AuditRunDetail> {
-    return v.auditRunDetail(
-      await this.request('GET', `/api/audit-runs/${encodeURIComponent(id)}`),
+  async getInspectionRun(id: string): Promise<InspectionRunDetail> {
+    return v.inspectionRunDetail(
+      await this.request('GET', `/api/inspection-runs/${encodeURIComponent(id)}`),
       '',
     );
   }
 
-  async getAuditRunReplay(id: string): Promise<Replay> {
+  async getInspectionRunReplay(id: string): Promise<Replay> {
     return v.checkReplay(
-      await this.request('GET', `/api/audit-runs/${encodeURIComponent(id)}/replay`),
+      await this.request('GET', `/api/inspection-runs/${encodeURIComponent(id)}/replay`),
     );
   }
 

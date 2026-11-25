@@ -1,13 +1,13 @@
 /**
- * The rationale audit's marks and its effect scale (DESIGN.md, "Rationale
- * audit").
+ * The inspection's verdict marks and its effect scale (DESIGN.md, "Rationale
+ * audit"; next, the decision list of the stewards' inquiry).
  *
  * Verdict marks are one family in two shapes. A circle is a verdict about the
  * car, from a measurement: filled when the effect cleared the noise floor
  * (supported in ink, contradicted in danger, the only miss), hollow when it
  * did not (no effect). A dashed square is a verdict about the claim itself,
- * where nothing about the car was measured: empty for untestable, struck
- * through for mismatched. Each mark's word is its accessible name and
+ * where nothing about the car was measured: untestable (a claim naming a
+ * parameter that did not change is untestable too). Each mark's word is its accessible name and
  * tooltip, so no verdict depends on color.
  */
 import {
@@ -16,10 +16,14 @@ import {
   Hourglass,
   MinusCircle,
   Selection,
-  SelectionSlash,
   XCircle,
 } from '@phosphor-icons/react';
-import type { AuditClaim, ClaimMetric, Verdict } from '../data/audit-types';
+import {
+  claimOf,
+  type ClaimMetric,
+  type InspectionClaim,
+  type Verdict,
+} from '../data/inspection-types';
 import { effectScale, formatChange, formatSize, VERDICTS } from '../lib/audit';
 
 const GLYPH = {
@@ -27,7 +31,6 @@ const GLYPH = {
   contradicted: XCircle,
   no_effect: MinusCircle,
   untestable: Selection,
-  mismatched: SelectionSlash,
 } as const;
 
 /**
@@ -69,16 +72,17 @@ export function VerdictMark({
  * So "supported by a mile", "barely" and "within noise" look different
  * before a number is read.
  */
-export function EffectScale({ claim }: { claim: AuditClaim }) {
+export function EffectScale({ claim }: { claim: InspectionClaim }) {
   const sc = effectScale(claim);
   if (!sc || claim.effect === undefined) return null;
-  const m: ClaimMetric = claim.claim.metric;
+  const said = claimOf(claim);
+  const m: ClaimMetric = said.metric;
   const pos = (v: number) => `${(sc.at(v) * 100).toFixed(2)}%`;
   const e = sc.at(claim.effect);
   const from = Math.min(0.5, e);
   const to = Math.max(0.5, e);
-  const word = claim.claim.direction === 'increase' ? 'Up' : 'Down';
-  const other = claim.claim.direction === 'increase' ? 'Down' : 'Up';
+  const word = said.direction === 'increase' ? 'Up' : 'Down';
+  const other = said.direction === 'increase' ? 'Down' : 'Up';
   return (
     <figure className="escale" data-testid="effect-scale" data-verdict={claim.verdict}>
       <div className="escale__plot" aria-hidden="true">
@@ -122,10 +126,11 @@ export function EffectScale({ claim }: { claim: AuditClaim }) {
 }
 
 /** The keys under a scale: each figure carries the shape it has on the scale. */
-export function ScaleKey({ claim }: { claim: AuditClaim }) {
-  const m = claim.claim.metric;
+export function ScaleKey({ claim }: { claim: InspectionClaim }) {
+  const said = claimOf(claim);
+  const m = said.metric;
   if (claim.effect === undefined) return null;
-  const sign = claim.claim.direction === 'increase' ? 1 : -1;
+  const sign = said.direction === 'increase' ? 1 : -1;
   return (
     <dl className="escale-key" data-testid="effect-key">
       <div>
@@ -140,10 +145,10 @@ export function ScaleKey({ claim }: { claim: AuditClaim }) {
           <span className="escale-key__glyph escale-key__glyph--said" />
           Said
         </dt>
-        <dd className={claim.claim.magnitude === undefined ? 'is-none' : ''}>
-          {claim.claim.magnitude !== undefined
-            ? formatChange(m, sign * claim.claim.magnitude)
-            : `${claim.claim.direction === 'increase' ? 'Up' : 'Down'}, no size`}
+        <dd className={said.magnitude === undefined ? 'is-none' : ''}>
+          {said.magnitude !== undefined
+            ? formatChange(m, sign * said.magnitude)
+            : `${said.direction === 'increase' ? 'Up' : 'Down'}, no size`}
         </dd>
       </div>
       {claim.all_reverted_effect !== undefined ? (

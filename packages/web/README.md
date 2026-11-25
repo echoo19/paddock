@@ -21,11 +21,11 @@ Before changing anything a person sees, read `DESIGN.md`: the design language, i
 
 All data goes through the `DataSource` interface in `src/data/types.ts`.
 
-- Rationale audits in fixture mode come from `scripts/fixture-audit.ts`: the claims recorded in
-  the fixture entries' build histories, tested against the stub simulator the way SPEC.md says the
-  server tests them (counterfactual, noise floor, verdicts, scores, seeded bootstrap intervals),
-  with their audit time trials. One entry's audit stays pending (`auditPendingMs` finishes it) and
-  one has failed.
+- Inspections in fixture mode come from `scripts/fixture-inspection.ts`: the server's own
+  inspection code from `@paddock/shared` (plan, judge, complete, pair scores) run over the fixture
+  entries' build logs with the stub simulator, every inspection run kept with its replay for the
+  ghost overlay. One entry's inspection stays pending (`inspectionPendingMs` finishes it) and one
+  has failed.
 - `FixtureDataSource` reads `fixtures/` (stub-simulator recordings: 8 entries, one track, one 8-car
   race, one time trial) plus data that `scripts/fixture-data.ts` generates into
   `node_modules/.paddock-fixtures/` at dev, build, and test time: a replay and telemetry for every
@@ -80,7 +80,7 @@ binds the dev server to `127.0.0.1` and prints a warning; leave it off (`dev-pro
 Hash routes, so `dist/` works from any static path: `#/`, `#/race/:id` (`sample` for the sample
 race; in fixture mode `stress` is a synthetic mark-heavy 8-car, 10-lap race for performance
 checks, and `penalties` a synthetic 6-car race with three track-limits penalties), `#/garage`, `#/entries/:id?run=:testRunId`, `#/entries/:id?tab=audit&claim=:index` (the
-rationale audit tab, a claim by its 1-based index), `#/standings`, `#/workshop/:sessionId?`.
+inspection tab, a claim by its 1-based index; `tab=audit` is kept so links stay valid), `#/standings`, `#/workshop/:sessionId?`.
 
 ## Test hooks
 
@@ -117,7 +117,7 @@ connect `connect-key-setup` (when keys are required), `agent-keys`, `agent-keys-
 `agent-key-confirm-revoke`; `screen-rate-limited`, `rate-limited-wait`, `rate-limited-retry`;
 standings `standings-table`, `standings-row`, `sort-{score,gap,rating,races,name}`, `gap-scale`,
 `baselines`, `audit-pairs`, `audit-pair-row` (with `data-model`, `data-harness`), `pair-accuracy`,
-`pair-coverage`; entry tabs `entry-tabs`, `entry-tab-{build,audit}`; rationale audit `audit`
+`pair-coverage`; entry tabs `entry-tabs`, `entry-tab-{build,audit}`; inspection `audit`
 (with `data-status` loading, pending, complete, failed, none, error), `audit-summary`,
 `score-{accuracy,contradiction,coverage,magnitude}`, `claim-strip-mark`, `verdict-counts`,
 `audit-pending`, `audit-failed`, `audit-error`, `audit-rerun`, `audit-no-claims`, `audit-step`,

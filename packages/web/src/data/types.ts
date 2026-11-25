@@ -33,12 +33,11 @@ import type {
   WsEvent,
 } from '@paddock/shared';
 import type {
-  Audit,
-  AuditCompletedEvent,
-  AuditRunDetail,
-  AuditScores,
-  PairAudit,
-} from './audit-types';
+  Inspection,
+  InspectionPair,
+  InspectionRunDetail,
+  InspectionSummary,
+} from './inspection-types';
 
 export type {
   AgentKeySummary,
@@ -64,24 +63,24 @@ export type {
   TrackTime,
 } from '@paddock/shared';
 
-export type * from './audit-types';
+export type * from './inspection-types';
 
-/** A standings row, with the entry's rationale audit scores (null while pending, failed or absent). */
-export interface StandingRow extends ApiStandingRow {
-  audit: AuditScores | null;
+/** A standings row, with the entry's inspection in short (null when it has none). */
+export interface StandingRow extends Omit<ApiStandingRow, 'inspection'> {
+  inspection: InspectionSummary | null;
 }
 
 /**
- * Standings, with rationale audit scores per model and harness pair. `pairs`
- * is null from a server that does not publish audit scores.
+ * Standings, with inspection scores per model and harness pair. `pairs` is
+ * null from a server that does not publish them.
  */
 export interface Standings extends Omit<ApiStandings, 'rows' | 'pairs'> {
   rows: StandingRow[];
-  pairs: PairAudit[] | null;
+  pairs: InspectionPair[] | null;
 }
 
 /** Server push events. `hello` arrives on connect; the rest are documented in docs/API.md. */
-export type LiveEvent = WsEvent | AuditCompletedEvent;
+export type LiveEvent = WsEvent;
 
 export type BaselineKind = NonNullable<Entry['baseline']>;
 
@@ -141,15 +140,15 @@ export interface DataSource {
   standings(): Promise<Standings>;
 
   /**
-   * An entry's rationale audit (`pending` while it runs). Rejects with 404 when
-   * the entry has none (a baseline).
+   * An entry's inspection (`pending` while it runs). Rejects with 404 when the
+   * entry has none (a baseline).
    */
-  getAudit(entryId: string): Promise<Audit>;
-  /** Run the audit again; the same entry gives the same content and audit_hash. */
-  rerunAudit(entryId: string): Promise<Audit>;
-  /** One audit time trial's run summary and telemetry. */
-  getAuditRun(id: string): Promise<AuditRunDetail>;
-  getAuditRunReplay(id: string): Promise<Replay>;
+  getInspection(entryId: string): Promise<Inspection>;
+  /** Run the inspection again; the same entry gives the same content and inspection_hash. */
+  rerunInspection(entryId: string): Promise<Inspection>;
+  /** One inspection time trial's run summary and telemetry. */
+  getInspectionRun(id: string): Promise<InspectionRunDetail>;
+  getInspectionRunReplay(id: string): Promise<Replay>;
 
   listSessions(): Promise<SessionSummary[]>;
   getSession(id: string): Promise<SessionDetail>;

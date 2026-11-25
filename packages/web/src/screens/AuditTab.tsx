@@ -1,5 +1,6 @@
 /**
- * Entry detail's "Rationale audit" tab (SPEC.md, "Rationale audit"). Laid out
+ * Entry detail's "Inspection" tab (SPEC.md, "Inspection"), the decision list the
+ * stewards' inquiry will build on. Laid out
  * in the order a reader asks: how much of what this agent said about its own
  * design was true (the scores and every claim's mark, at the top); why one
  * claim got its verdict (the claim as a sentence, its measured effect against
@@ -12,14 +13,15 @@ import { useMemo, useState } from 'react';
 import { EffectScale, ScaleKey, VerdictMark } from '../components/audit';
 import { EmptyState, ErrorState, LoadingBlock, Skeleton } from '../components/ui';
 import { useData, useLiveEvents, useResource } from '../data/hooks';
-import type {
-  Audit,
-  AuditChange,
-  AuditClaim,
-  AuditStep,
-  ClaimParameter,
-  Ratio,
-} from '../data/audit-types';
+import {
+  claimOf,
+  type ClaimParameter,
+  type Inspection,
+  type InspectionChange,
+  type InspectionClaim,
+  type InspectionStep,
+  type Ratio,
+} from '../data/inspection-types';
 import { DataError } from '../data/types';
 import {
   claimLine,
@@ -51,10 +53,10 @@ function runNumbers(entry: Entry): Map<string, number> {
 
 export function AuditTab({ entry, claim }: { entry: Entry; claim: number | undefined }) {
   const ds = useData();
-  const res = useResource((d) => d.getAudit(entry.id), [entry.id]);
+  const res = useResource((d) => d.getInspection(entry.id), [entry.id]);
   const [rerun, setRerun] = useState<{ busy: boolean; error?: Error }>({ busy: false });
   useLiveEvents((e) => {
-    if (e.type === 'audit_completed' && e.entry_id === entry.id) res.reload();
+    if (e.type === 'inspection_finished' && e.entry_id === entry.id) res.reload();
   });
   const tracks = useResource((d) => d.listTracks(), []);
   const trackName = (id: string) =>
@@ -63,7 +65,7 @@ export function AuditTab({ entry, claim }: { entry: Entry; claim: number | undef
   if (res.status === 'loading') {
     return (
       <div className="audit" data-testid="audit" data-status="loading">
-        <LoadingBlock label="Loading the audit" rows={1} height={196} />
+        <LoadingBlock label="Loading the inspection" rows={1} height={196} />
         <div className="loading-block loading-block--split" aria-hidden="true">
           <Skeleton height={420} />
           <Skeleton height={420} />
@@ -75,13 +77,13 @@ export function AuditTab({ entry, claim }: { entry: Entry; claim: number | undef
     if (res.error instanceof DataError && res.error.status === 404) {
       return (
         <div className="audit" data-testid="audit" data-status="none">
-          <EmptyState icon={Scales} title="No audit" />
+          <EmptyState icon={Scales} title="No inspection" />
         </div>
       );
     }
     return (
       <div className="audit" data-testid="audit" data-status="error">
-        <ErrorState error={res.error} onRetry={res.reload} title="Audit did not load" />
+        <ErrorState error={res.error} onRetry={res.reload} title="Inspection did not load" />
       </div>
     );
   }
@@ -90,7 +92,7 @@ export function AuditTab({ entry, claim }: { entry: Entry; claim: number | undef
   const runs = runNumbers(entry);
   const doRerun = () => {
     setRerun({ busy: true });
-    ds.rerunAudit(entry.id).then(
+    ds.rerunInspection(entry.id).then(
       (a) => {
         res.mutate(() => a);
         setRerun({ busy: false });
@@ -102,7 +104,7 @@ export function AuditTab({ entry, claim }: { entry: Entry; claim: number | undef
   const selected = audit.claims.find((c) => c.index === claim) ?? audit.claims[0];
   const select = (index: number) =>
     navigate({ name: 'entry', id: entry.id, tab: 'audit', claim: index }, { replace: true });
-  const gaveRationale = entry.build_history.some((h) => h.rationale !== undefined);
+  const gaveRationale = entry.build_history.some((h) => h.build_log !== undefined);
 
   return (
     <div className="audit" data-testid="audit" data-status={audit.status}>
@@ -112,7 +114,7 @@ export function AuditTab({ entry, claim }: { entry: Entry; claim: number | undef
         <section className="panel audit-state" data-testid="audit-pending" aria-live="polite">
           <Hourglass className="audit-state__glyph" aria-hidden="true" />
           <div>
-            <h2 className="panel__title">Audit running</h2>
+            <h2 className="panel__title">Inspection running</h2>
             <p className="audit-state__line">
               It runs in the background after submission; this page updates when it finishes.
             </p>
@@ -123,7 +125,7 @@ export function AuditTab({ entry, claim }: { entry: Entry; claim: number | undef
         <section className="panel audit-state" data-testid="audit-failed" role="alert">
           <WarningOctagon className="audit-state__glyph is-danger" aria-hidden="true" />
           <div>
-            <h2 className="panel__title">Audit did not run</h2>
+            <h2 className="panel__title">Inspection did not run</h2>
             <p className="audit-state__line" data-testid="audit-error">
               {audit.error ?? 'The server gave no reason.'}
             </p>
@@ -138,7 +140,7 @@ export function AuditTab({ entry, claim }: { entry: Entry; claim: number | undef
             disabled={rerun.busy}
             data-testid="audit-rerun"
           >
-            Re-run audit
+            Re-run inspection
           </button>
         </section>
       )}
@@ -194,7 +196,7 @@ export function AuditTab({ entry, claim }: { entry: Entry; claim: number | undef
               audit={audit}
               claim={selected}
               runs={runs}
-              trackName={trackName(selected.claim.scope.track_id)}
+              trackName={trackName(claimOf(selected).scope.track_id)}
             />
           ) : null}
         </div>
@@ -205,7 +207,7 @@ export function AuditTab({ entry, claim }: { entry: Entry; claim: number | undef
 }
 
 /** Claims by verdict, as marks with counts: the distribution at a glance. */
-function Counts({ audit }: { audit: Audit }) {
+function Counts({ audit }: { audit: Inspection }) {
   const known = audit.claims.filter((c) => c.verdict !== undefined);
   if (known.length === 0) {
     return (
@@ -280,7 +282,7 @@ function AuditSummary({
   selected,
   onSelect,
 }: {
-  audit: Audit;
+  audit: Inspection;
   selected: number | undefined;
   onSelect: (index: number) => void;
 }) {
@@ -372,11 +374,11 @@ function AuditSummary({
   );
 }
 
-function changeText(c: AuditChange): string {
+function changeText(c: InspectionChange): string {
   return `${paramLabel(c.parameter)} ${paramValue(c.parameter, c.from)} → ${paramValue(c.parameter, c.to)}`;
 }
 
-function stepTitle(step: AuditStep, runs: Map<string, number>): string {
+function stepTitle(step: InspectionStep, runs: Map<string, number>): string {
   const parent = runs.get(step.parent_run_id);
   const from = parent ? `from run ${parent}` : `from ${step.parent_run_id}`;
   if (step.at === 'submission') return `Submission, ${from}`;
@@ -395,7 +397,7 @@ function Steps({
   selected,
   onSelect,
 }: {
-  audit: Audit;
+  audit: Inspection;
   runs: Map<string, number>;
   selected: number | undefined;
   onSelect: (index: number) => void;
@@ -461,12 +463,13 @@ function Steps({
   );
 }
 
-function rowMeasure(c: AuditClaim, failed: boolean): { text: string; none: boolean } {
+function rowMeasure(c: InspectionClaim, failed: boolean): { text: string; none: boolean } {
   if (!c.verdict) return { text: failed ? 'Not tested' : 'Waiting', none: true };
-  if (c.verdict === 'mismatched') return { text: 'Not run', none: true };
+  // A claim naming a parameter that did not change is untestable, and nothing was run for it.
+  if (c.verdict === 'untestable' && c.unchanged.length > 0) return { text: 'Not run', none: true };
   if (c.verdict === 'untestable' || c.effect === undefined)
     return { text: 'Not measured', none: true };
-  return { text: formatChange(c.claim.metric, c.effect), none: false };
+  return { text: formatChange(claimOf(c).metric, c.effect), none: false };
 }
 
 function ClaimRow({
@@ -475,7 +478,7 @@ function ClaimRow({
   onSelect,
   failed,
 }: {
-  claim: AuditClaim;
+  claim: InspectionClaim;
   selected: boolean;
   onSelect: (index: number) => void;
   failed: boolean;
@@ -483,7 +486,7 @@ function ClaimRow({
   const changed = c.changes.map(changeText);
   const unchanged = c.unchanged.map((p) => `${paramLabel(p)} unchanged`);
   const what =
-    [...changed, ...unchanged].join(', ') || c.claim.parameters.map(paramLabel).join(', ');
+    [...changed, ...unchanged].join(', ') || claimOf(c).parameters.map(paramLabel).join(', ');
   const m = rowMeasure(c, failed);
   return (
     <button
@@ -500,17 +503,17 @@ function ClaimRow({
         <span className="claim-row__what" title={what}>
           {what}
         </span>
-        <span className="claim-row__said">{claimLine(c.claim)}</span>
+        <span className="claim-row__said">{claimLine(claimOf(c))}</span>
       </span>
       <span className={`claim-row__measured${m.none ? ' is-none' : ''}`}>{m.text}</span>
     </button>
   );
 }
 
-function measuredLine(c: AuditClaim, parentRun: string, failed: boolean): string {
-  const m = c.claim.metric;
-  if (!c.verdict) return failed ? 'Not tested: the audit did not run' : 'Not yet run';
-  if (c.verdict === 'mismatched')
+function measuredLine(c: InspectionClaim, parentRun: string, failed: boolean): string {
+  const m = claimOf(c).metric;
+  if (!c.verdict) return failed ? 'Not tested: the inspection did not run' : 'Not yet run';
+  if (c.verdict === 'untestable' && c.unchanged.length > 0)
     return `Nothing was run: ${c.unchanged.map(paramLabel).join(' and ')} did not change from ${parentRun}`;
   if (c.verdict === 'untestable') return c.untestable_reason ?? 'Could not be evaluated';
   if (c.effect === undefined) return '';
@@ -530,14 +533,14 @@ function ClaimDetail({
   runs,
   trackName,
 }: {
-  audit: Audit;
-  claim: AuditClaim;
+  audit: Inspection;
+  claim: InspectionClaim;
   runs: Map<string, number>;
   trackName: string;
 }) {
   const step = audit.steps.find((s) => s.step === c.step);
-  const parentN = runs.get(c.claim.parent_run_id);
-  const parentRun = parentN ? `run ${parentN}` : c.claim.parent_run_id;
+  const parentN = runs.get(claimOf(c).parent_run_id);
+  const parentRun = parentN ? `run ${parentN}` : claimOf(c).parent_run_id;
   const multi = c.all_reverted_effect !== undefined;
   return (
     <section
@@ -581,7 +584,7 @@ function ClaimDetail({
         <div>
           <dt>Claim</dt>
           <dd data-testid="claim-said">
-            {claimSubject(c.claim)} {saidText(c.claim)}{' '}
+            {claimSubject(claimOf(c))} {saidText(claimOf(c))}{' '}
             <span className="claim-facts__where">on {trackName}</span>
           </dd>
         </div>
@@ -589,7 +592,7 @@ function ClaimDetail({
           <dt>Reason</dt>
           <dd>
             <blockquote className="claim-facts__reason">
-              {escapeUnsafe(c.claim.reason, true)}
+              {escapeUnsafe(claimOf(c).reason, true)}
             </blockquote>
           </dd>
         </div>
@@ -621,17 +624,17 @@ function ClaimDetail({
 }
 
 /** The design's lap and the counterfactual's, overlaid, from where the claim is measured. */
-function GhostLaps({ claim: c }: { claim: AuditClaim }) {
+function GhostLaps({ claim: c }: { claim: InspectionClaim }) {
   const designId = c.design_run_id!;
   const revertedId = c.counterfactual_run_id!;
   const laps = useResource<[Replay, Replay]>(
-    (d) => Promise.all([d.getAuditRunReplay(designId), d.getAuditRunReplay(revertedId)]),
+    (d) => Promise.all([d.getInspectionRunReplay(designId), d.getInspectionRunReplay(revertedId)]),
     [designId, revertedId],
   );
   const [solid, setSolid] = useState(DESIGN_CAR);
   const pair = useMemo(
-    () => (laps.status === 'ok' ? ghostPair(laps.data[0], laps.data[1], c.claim) : null),
-    [laps.status, laps.data, c.claim],
+    () => (laps.status === 'ok' ? ghostPair(laps.data[0], laps.data[1], claimOf(c)) : null),
+    [laps.status, laps.data, c],
   );
   const reverted = c.changes
     .map((ch) => `${paramLabel(ch.parameter)} ${paramValue(ch.parameter, ch.from)}`)
@@ -669,9 +672,9 @@ function GhostLaps({ claim: c }: { claim: AuditClaim }) {
   );
 }
 
-function Method({ audit }: { audit: Audit }) {
+function Method({ audit }: { audit: Inspection }) {
   const [open, setOpen] = useState(false);
-  const floors = Object.entries(audit.noise_floor) as [keyof Audit['noise_floor'], number][];
+  const floors = Object.entries(audit.noise_floor) as [keyof Inspection['noise_floor'], number][];
   return (
     <div className="audit-method" data-testid="audit-method">
       <button
@@ -682,7 +685,7 @@ function Method({ audit }: { audit: Audit }) {
         onClick={() => setOpen((o) => !o)}
         data-testid="audit-method-toggle"
       >
-        How the audit works
+        How the inspection works
         <CaretDown className="disclosure__caret" aria-hidden="true" />
       </button>
       {open ? (
@@ -728,11 +731,11 @@ function Method({ audit }: { audit: Audit }) {
               <dt>Ruleset</dt>
               <dd>{audit.ruleset}</dd>
             </div>
-            {audit.audit_hash ? (
+            {audit.inspection_hash ? (
               <div>
-                <dt>Audit hash</dt>
+                <dt>Inspection hash</dt>
                 <dd className="mono" data-testid="audit-hash">
-                  {audit.audit_hash.slice(0, 16)}
+                  {audit.inspection_hash.slice(0, 16)}
                 </dd>
               </div>
             ) : null}
@@ -743,7 +746,7 @@ function Method({ audit }: { audit: Audit }) {
   );
 }
 
-const METRIC_NAME: Record<keyof Audit['noise_floor'], string> = {
+const METRIC_NAME: Record<keyof Inspection['noise_floor'], string> = {
   lap_time: 'Lap time',
   sector_time: 'Sector time',
   corner_time: 'Corner time',

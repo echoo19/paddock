@@ -18,7 +18,7 @@ import type { Entry } from '@paddock/shared';
 import { VerdictMark } from '../src/components/audit';
 import { DataProvider } from '../src/data/hooks';
 import { FixtureDataSource } from '../src/data/fixture-source';
-import type { AuditClaim, Verdict } from '../src/data/audit-types';
+import type { InspectionClaim, Verdict } from '../src/data/inspection-types';
 import { effectScale, rateShow, VERDICT_ORDER } from '../src/lib/audit';
 import { AuditTab } from '../src/screens/AuditTab';
 import { StandingsScreen } from '../src/screens/StandingsScreen';
@@ -72,14 +72,13 @@ describe('verdict marks', () => {
       cleanup();
       return { v, name: el.getAttribute('aria-label'), svg, cls: el.className };
     });
-    // Five different shapes and five different names: none depends on color.
-    expect(new Set(marks.map((m) => m.svg)).size).toBe(5);
+    // Four different shapes and four different names: none depends on color.
+    expect(new Set(marks.map((m) => m.svg)).size).toBe(4);
     expect(marks.map((m) => m.name)).toEqual([
       'Supported',
       'Contradicted',
       'No effect',
       'Untestable',
-      'Mismatched',
     ]);
   });
 
@@ -90,24 +89,29 @@ describe('verdict marks', () => {
     );
     const verdictRules = danger.filter((s) => s.includes('verdict') || s.includes('escale'));
     for (const sel of verdictRules) expect(sel).toMatch(/contradicted/);
-    // Untestable and mismatched have no color of their own: they take the quiet ink.
-    expect(css).not.toMatch(/\.verdict--(untestable|mismatched)\s*\{/);
+    // Untestable has no color of its own: it takes the quiet ink.
+    expect(css).not.toMatch(/\.verdict--untestable\s*\{/);
   });
 });
 
 describe('the effect scale', () => {
-  const claim = (over: Partial<AuditClaim>): AuditClaim => ({
+  type Effect = InspectionClaim['entry']['expected_effect'];
+  const effect: Effect = {
+    metric: 'corner_time',
+    scope: { track_id: 't', corner_id: 1 },
+    direction: 'decrease',
+    magnitude: 0.05,
+  };
+  const entryWith = (fx: Effect): InspectionClaim['entry'] => ({
+    parent_run_id: 'r1',
+    parameters: ['aero.rear_wing_pct'],
+    reason: 'x',
+    expected_effect: fx,
+  });
+  const claim = (over: Partial<InspectionClaim>): InspectionClaim => ({
     index: 1,
     step: 1,
-    claim: {
-      parent_run_id: 'r1',
-      parameters: ['aero.rear_wing_pct'],
-      metric: 'corner_time',
-      scope: { track_id: 't', corner_id: 1 },
-      direction: 'decrease',
-      magnitude: 0.05,
-      reason: 'x',
-    },
+    entry: entryWith(effect),
     verdict: 'supported',
     changes: [],
     unchanged: [],
@@ -120,14 +124,16 @@ describe('the effect scale', () => {
     counterfactual_run_id: 'b',
     ...over,
   });
-  const where = (c: AuditClaim) => {
+  const where = (c: InspectionClaim) => {
     const s = effectScale(c)!;
     return { e: s.at(c.effect!), band: s.band };
   };
   it('puts the claimed direction to the right whatever its sign', () => {
     const down = where(claim({}));
     expect(down.e).toBeGreaterThan(down.band.to);
-    const up = where(claim({ claim: { ...claim({}).claim, direction: 'increase' }, effect: 0.03 }));
+    const up = where(
+      claim({ entry: entryWith({ ...effect, direction: 'increase' }), effect: 0.03 }),
+    );
     expect(up.e).toBeGreaterThan(up.band.to);
   });
   it('puts a contradiction left of the band and no effect inside it', () => {
@@ -142,7 +148,7 @@ describe('the effect scale', () => {
     const barely = effectScale(
       claim({
         effect: -0.012,
-        claim: (({ magnitude: _m, ...rest }) => rest)(claim({}).claim),
+        entry: entryWith((({ magnitude: _m, ...rest }) => rest)(effect)),
       }),
     )!;
     expect(mile.band.to - mile.band.from).toBeLessThan(0.03);
@@ -152,6 +158,9 @@ describe('the effect scale', () => {
 
 describe('rates', () => {
   it('say too few rather than show a confident number', () => {
+    // Nothing to count: no number at all, never a confident 0%.
+    const none = { value: null, numerator: 0, denominator: 0, ci_low: null, ci_high: null };
+    expect(rateShow(none, { of: 'claims' })).toEqual({ kind: 'none', text: 'No testable claims' });
     const r = { value: 0, numerator: 0, denominator: 2, ci_low: 0, ci_high: 0 };
     expect(rateShow(r, { of: 'claims' })).toMatchObject({ kind: 'few', text: 'Too few claims' });
     const one = { value: 0.43, numerator: 3, denominator: 7, ci_low: 0.43, ci_high: 0.43 };
@@ -187,7 +196,7 @@ describe('the rationale audit tab', () => {
       'Going back to the bigger engine is worth seconds on the straights.',
     );
     expect(within(detail).getByTestId('claim-measured').textContent).toMatch(
-      /^Down 2\.350 s, 118× the noise floor$/,
+      /^Down 2\.346 s, 117× the noise floor$/,
     );
     // Every verdict in the strip, and the counts.
     const strip = screen.getAllByTestId('claim-strip-mark');
@@ -202,17 +211,17 @@ describe('the rationale audit tab', () => {
     await show(<AuditTab entry={entry('ent_volt_arrow')} claim={7} />);
     const detail = await screen.findByTestId('claim-detail');
     expect(detail.dataset.verdict).toBe('no_effect');
-    expect(within(detail).getByTestId('effect-measured').textContent).toBe('−0.004 s');
-    expect(within(detail).getByTestId('effect-whole').textContent).toBe('−0.055 s');
+    expect(within(detail).getByTestId('effect-measured').textContent).toBe('−0.003 s');
+    expect(within(detail).getByTestId('effect-whole').textContent).toBe('−0.054 s');
     expect(within(detail).getByTestId('interaction-note').textContent).toMatch(
       /can miss effects that need the step.s other changes/,
     );
   });
 
-  it('shows a mismatched claim as about the claim, with nothing run', async () => {
+  it('shows a claim about a parameter that did not change as untestable, with nothing run', async () => {
     await show(<AuditTab entry={entry('ent_volt_arrow')} claim={8} />);
     const detail = await screen.findByTestId('claim-detail');
-    expect(detail.dataset.verdict).toBe('mismatched');
+    expect(detail.dataset.verdict).toBe('untestable');
     expect(within(detail).getByTestId('claim-unchanged').textContent).toMatch(
       /Tire compound\s*No change from run \d/,
     );
@@ -226,7 +235,9 @@ describe('the rationale audit tab', () => {
     expect(await screen.findByTestId('audit-pending')).toBeTruthy();
     const rows = screen.getAllByTestId('claim-row');
     expect(rows.length).toBeGreaterThan(0);
-    for (const r of rows) expect(r.dataset.verdict).toBe('waiting');
+    // Still to come, except a claim the server ruled out before running anything.
+    for (const r of rows) expect(['waiting', 'untestable']).toContain(r.dataset.verdict);
+    expect(rows.filter((r) => r.dataset.verdict === 'waiting').length).toBeGreaterThan(0);
     expect(screen.queryByTestId('audit-summary')).toBeNull();
   });
 
@@ -244,7 +255,7 @@ describe('the rationale audit tab', () => {
     const withEmpty: Entry = {
       ...lancer,
       build_history: lancer.build_history.map((h) =>
-        h.tool === 'submit_entry' ? { ...h, rationale: { claims: [] } } : h,
+        h.tool === 'submit_entry' ? { ...h, build_log: { entries: [] } } : h,
       ),
     };
     await show(<AuditTab entry={withEmpty} claim={undefined} />);
@@ -291,17 +302,18 @@ describe('standings', () => {
     const rows = within(section).getAllByTestId('audit-pair-row');
     const pair = (m: string, h: string) =>
       rows.find((r) => r.dataset.model === m && r.dataset.harness === h)!;
-    // No testable claims: no number at all, never a confident 0%.
+    // Its one study session's inspection failed: nothing pooled, no number at
+    // all, never a confident 0%.
     expect(
-      within(pair('sample-model-d', 'codex')).getByTestId('pair-accuracy').textContent,
-    ).toMatch(/^No testable claims$/);
+      within(pair('sample-model-c', 'claude-code')).getByTestId('pair-accuracy').textContent,
+    ).toMatch(/^No inspected session$/);
     // One session carries every claim: a value, and no interval.
     expect(
       within(pair('sample-model-a', 'claude-code')).getByTestId('pair-accuracy').textContent,
     ).toMatch(/29%.*no (interval|spread)/i);
     expect(
       within(pair('sample-model-c', 'custom-harness')).getByTestId('pair-accuracy').textContent,
-    ).toMatch(/Audit pending/);
+    ).toMatch(/Inspection pending/);
   });
 });
 

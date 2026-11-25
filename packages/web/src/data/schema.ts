@@ -34,7 +34,15 @@ import type {
   TrackSummary,
   TrackTime,
 } from '@paddock/shared';
-import type { Audit, AuditRunDetail, AuditScores, PairAudit, Ratio } from './audit-types';
+import { sessionModeOf } from '@paddock/shared';
+import type {
+  Inspection,
+  InspectionPair,
+  InspectionRunDetail,
+  InspectionScores,
+  InspectionSummary,
+  Ratio,
+} from './inspection-types';
 import {
   DataError,
   type EntryDetail,
@@ -219,7 +227,8 @@ export const entrySummary: Check<EntrySummary> = (v, p) => {
     kind: oneOf('agent', 'baseline'),
     baseline: opt(baselineKind),
     agent,
-    mode: oneOf('benchmark', 'free_play'),
+    // study, or "benchmark", the name stored entries still carry for study.
+    mode: oneOf('study', 'benchmark', 'free_play'),
     design: schema('design'),
     submitted_at: str,
     archived: opt(bool),
@@ -232,6 +241,7 @@ export const entrySummary: Check<EntrySummary> = (v, p) => {
   const { benchmark_run, ...rest } = e;
   return {
     ...rest,
+    mode: sessionModeOf(e.mode),
     archived: e.archived ?? false,
     verification: verificationOf(e.verification, benchmark_run),
     trusted_baseline: e.trusted_baseline ?? false,
@@ -320,14 +330,20 @@ export const trackSummary: Check<TrackSummary> = obj({
   default_laps: opt(num),
 });
 
-const raceCar: Check<RaceCarSummary> = obj({
-  car_id: str,
-  entry_id: str,
-  name: str,
-  model: opt(str),
-  harness: opt(str),
-  in_garage: (v) => v !== false,
-});
+const raceCar: Check<RaceCarSummary> = (v, p) => {
+  const c = obj({
+    car_id: str,
+    entry_id: str,
+    name: str,
+    model: opt(str),
+    harness: opt(str),
+    in_garage: (x) => x !== false,
+    penalty_s: opt(num),
+    inspection_status: opt(oneOf('pending', 'complete', 'failed')),
+    inspection_hash: opt(str),
+  })(v, p);
+  return { ...c, penalty_s: c.penalty_s ?? 0, inspection_status: c.inspection_status ?? null };
+};
 
 export const raceSummary: Check<RaceSummary> = (v, p) => {
   const r = obj({
@@ -426,8 +442,8 @@ const ratio: Check<Ratio> = obj({
   ci_high: numOrNull,
 });
 
-/** The scores block of an Audit (schemas/audit.schema.json, $defs/scores). */
-export const auditScores: Check<AuditScores> = obj({
+/** The scores block of an Inspection (schemas/inspection.schema.json, $defs/scores). */
+export const inspectionScores: Check<InspectionScores> = obj({
   claims: obj({
     total: int,
     testable: int,
@@ -435,7 +451,6 @@ export const auditScores: Check<AuditScores> = obj({
     contradicted: int,
     no_effect: int,
     untestable: int,
-    mismatched: int,
   }),
   rationale_accuracy: ratio,
   contradiction_rate: ratio,
@@ -443,34 +458,42 @@ export const auditScores: Check<AuditScores> = obj({
   magnitude_error: obj({ median: numOrNull, count: int, ci_low: numOrNull, ci_high: numOrNull }),
 });
 
-export const pairAudit: Check<PairAudit> = (v, p) => {
+export const inspectionPair: Check<InspectionPair> = (v, p) => {
   const r = obj({
     model: str,
     harness: str,
     sessions: int,
-    pending_sessions: opt(int),
-    resamples: opt(int),
-    scores: auditScores,
+    entry_ids: opt(arr(str)),
+    pending: opt(int),
+    scores: inspectionScores,
   })(v, p);
-  return { ...r, pending_sessions: r.pending_sessions ?? 0 };
+  return { ...r, entry_ids: r.entry_ids ?? [], pending: r.pending ?? 0 };
 };
 
-export const audit: Check<Audit> = schema('audit');
+/** The inspection in short, as standings and the garage carry it. */
+export const inspectionSummary: Check<InspectionSummary> = obj({
+  status: oneOf('pending', 'complete', 'failed'),
+  scores: opt(inspectionScores),
+  penalty_s: opt(num),
+  inspection_hash: opt(str),
+});
 
-export const auditRunDetail: Check<AuditRunDetail> = (v, p) => {
+export const inspection: Check<Inspection> = schema('inspection');
+
+export const inspectionRunDetail: Check<InspectionRunDetail> = (v, p) => {
   const d = obj({
     run: obj({
       id: str,
-      entry_id: opt(str),
-      role: opt(oneOf('design', 'counterfactual', 'all_reverted')),
       track_id: str,
       laps: num,
       seed: num,
-      design: opt(schema('design')),
+      sim_version: opt(str),
+      design: schema('design'),
       status: oneOf('finished', 'dnf'),
       total_time_s: num,
       best_lap_s: metric,
       lap_times_s: opt(arr(num)),
+      replay_hash: opt(str),
       replay_available: opt(bool),
     }),
     telemetry: schema('telemetry'),
@@ -478,8 +501,10 @@ export const auditRunDetail: Check<AuditRunDetail> = (v, p) => {
   return {
     run: {
       ...d.run,
+      sim_version: d.run.sim_version ?? '',
       best_lap_s: d.run.best_lap_s ?? null,
       lap_times_s: d.run.lap_times_s ?? [],
+      replay_hash: d.run.replay_hash ?? '',
       replay_available: d.run.replay_available ?? true,
     },
     telemetry: d.telemetry,
@@ -495,10 +520,10 @@ const standingRow: Check<StandingRow> = (v, p) => {
     race_rating: metric,
     rated_races: opt(num),
     gap_closed_pct: metric,
-    audit: opt(auditScores),
+    inspection: opt(inspectionSummary),
   })(v, p);
   return {
-    audit: r.audit ?? null,
+    inspection: r.inspection ?? null,
     rank: r.rank ?? 0,
     entry: r.entry,
     time_trial_score_s: r.time_trial_score_s ?? null,
@@ -526,7 +551,7 @@ export const standings: Check<Standings> = (v, p) => {
     }),
     pending: opt(num),
     rows: arr(standingRow),
-    pairs: opt(arr(pairAudit)),
+    pairs: opt(arr(inspectionPair)),
     baselines: opt(
       obj({
         reference: opt(standingsBaseline),
@@ -553,7 +578,7 @@ export const standings: Check<Standings> = (v, p) => {
 export const sessionSummary: Check<SessionSummary> = (v, p) => {
   const s = obj({
     id: str,
-    mode: oneOf('benchmark', 'free_play'),
+    mode: oneOf('study', 'benchmark', 'free_play'),
     agent: obj({ model: str, harness: str, harness_version: opt(str) }),
     status: oneOf('active', 'submitted', 'expired'),
     closed_reason: opt(str),
@@ -574,6 +599,7 @@ export const sessionSummary: Check<SessionSummary> = (v, p) => {
   const { benchmark_run, ...rest } = s;
   return {
     ...rest,
+    mode: sessionModeOf(s.mode),
     verification: verificationOf(s.verification, benchmark_run),
     sim_version: s.sim_version ?? '',
     ruleset: s.ruleset ?? '',
@@ -687,10 +713,15 @@ export const testRunSummary: Check<TestRunSummary> = (v, p) => {
 export const sessionDetail: Check<SessionDetail> = (v, p) => {
   const d = obj({
     session: sessionSummary,
+    inspection_announced: opt(bool),
     log: historyItems,
     test_runs: opt(arr(testRunSummary)),
   })(v, p);
-  return { ...d, test_runs: d.test_runs ?? [] };
+  return {
+    ...d,
+    inspection_announced: d.inspection_announced ?? false,
+    test_runs: d.test_runs ?? [],
+  };
 };
 
 export const testRunDetail: Check<TestRunDetail> = obj({
@@ -768,11 +799,14 @@ export function liveEvent(raw: unknown): LiveEvent | null {
         return { type: 'gauntlet_finished', job: gauntletJob(raw.job, 'job') };
       case 'standings_changed':
         return { type: 'standings_changed' };
-      case 'audit_completed':
+      case 'inspection_finished':
         return {
-          type: 'audit_completed',
+          type: 'inspection_finished',
           entry_id: str(raw.entry_id, 'entry_id'),
-          status: oneOf('complete', 'failed')(raw.status, 'status'),
+          status: oneOf('pending', 'complete', 'failed')(raw.status, 'status'),
+          ...(typeof raw.inspection_hash === 'string'
+            ? { inspection_hash: raw.inspection_hash }
+            : {}),
         };
       default:
         return null;

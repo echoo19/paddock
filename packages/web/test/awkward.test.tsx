@@ -6,7 +6,14 @@
  */
 import { act, cleanup, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
-import type { BuildHistoryItem, Design, Entry, RaceResult, Replay } from '@paddock/shared';
+import {
+  sessionModeOf,
+  type BuildHistoryItem,
+  type Design,
+  type Entry,
+  type RaceResult,
+  type Replay,
+} from '@paddock/shared';
 import { DataProvider } from '../src/data/hooks';
 import { FixtureDataSource } from '../src/data/fixture-source';
 import type { DataSource, EntrySummary, SessionDetail, Standings } from '../src/data/types';
@@ -74,7 +81,7 @@ function summaryOf(e: Entry, over: Partial<EntrySummary> = {}): EntrySummary {
     kind: e.kind,
     ...(e.baseline ? { baseline: e.baseline } : {}),
     agent: e.agent,
-    mode: e.mode,
+    mode: sessionModeOf(e.mode),
     design: e.design,
     submitted_at: e.submitted_at,
     archived: false,
@@ -339,7 +346,7 @@ describe('screens with awkward data', () => {
           race_rating: null,
           rated_races: 0,
           gap_closed_pct: null,
-          audit: null,
+          inspection: null,
         },
         {
           rank: 2,
@@ -349,7 +356,7 @@ describe('screens with awkward data', () => {
           race_rating: 1503.2,
           rated_races: 3,
           gap_closed_pct: 12.5,
-          audit: null,
+          inspection: null,
         },
       ],
       baselines: {},
@@ -404,7 +411,7 @@ describe('screens with awkward data', () => {
           race_rating: null,
           rated_races: 0,
           gap_closed_pct: null,
-          audit: null,
+          inspection: null,
         },
       ],
       baselines: {},
@@ -431,7 +438,7 @@ describe('screens with awkward data', () => {
           race_rating: null,
           rated_races: 0,
           gap_closed_pct: null,
-          audit: null,
+          inspection: null,
         },
         {
           rank: 2,
@@ -441,7 +448,7 @@ describe('screens with awkward data', () => {
           race_rating: null,
           rated_races: 0,
           gap_closed_pct: null,
-          audit: null,
+          inspection: null,
         },
       ],
       baselines: {},
@@ -475,6 +482,7 @@ describe('screens with awkward data', () => {
         test_runs_used: 0,
         entry_id: null,
       },
+      inspection_announced: false,
       log: [{ seq: 1, at: e.created_at, tool: 'begin_session', ok: true }],
       test_runs: [],
     };

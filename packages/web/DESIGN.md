@@ -303,7 +303,8 @@ baseline kind, or a benchmark mode is shown, it is quiet typography in one consi
 the entry's name: the model in ink-2, the harness in ink-3, then the unverified mark (a
 `SealQuestion` glyph in ink-3 whose name, "Unverified", is its accessible name and tooltip). A
 baseline reads "Baseline" in ink-3 and its kind in ink-2. The mode follows at the end in ink-3:
-"Free play", "Benchmark, declared", or a lock glyph and "Benchmark run". No boxes, no fills.
+"Free play", "Study, declared", or a lock glyph and "Study run" (study is the mode earlier drafts
+called benchmark). No boxes, no fills.
 
 **Status marks**: one shape per state, its word as the accessible name and tooltip. Live is a solid
 8px accent dot (static); submitted a check; expired a warning triangle in caution; rejected an
@@ -389,7 +390,11 @@ changed from the previous run, the comparable lap trend, then the run's full set
 gears and roll stiffness included). Lap-trend ticks carry as many decimals as their spacing needs
 (35.75, never 35.8 for it); tooltips give the lap to the millisecond.
 
-**Rationale audit** (entry detail, the "Rationale audit" tab; `src/screens/AuditTab.tsx`). Laid out
+**Rationale audit**, now the stewards' **Inspection** (entry detail, the "Inspection" tab;
+`src/screens/AuditTab.tsx`). The contract renamed the audit to the inspection and the rationale to
+the build log, and dropped the mismatched verdict: a claim naming a parameter that did not change is
+untestable, and still reads "Nothing was run". The screens keep the rules below and become the
+decision list of the stewards' inquiry. Laid out
 in the order a reader asks: how much of what the agent said about its own design was true, why one
 claim got its verdict, then the two laps.
 

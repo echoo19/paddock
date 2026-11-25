@@ -1,18 +1,19 @@
 /**
- * Reading a rationale audit for people: parameter names and values as the
- * design panel writes them, a claim as a sentence (what it is about, what the
- * agent said, what was measured), the shared effect scale, and when a rate has
- * too few claims behind it to show as a number. Pure functions; every number
- * comes from the server's Audit document.
+ * Reading the stewards' inspection for people: parameter names and values as
+ * the design panel writes them, a claim as a sentence (what it is about, what
+ * the agent said, what was measured), the shared effect scale, and when a rate
+ * has too few claims behind it to show as a number. Pure functions; every
+ * number comes from the server's Inspection document.
  */
-import type {
-  AuditClaim,
-  Claim,
-  ClaimMetric,
-  ClaimParameter,
-  Ratio,
-  Verdict,
-} from '../data/audit-types';
+import {
+  claimOf,
+  type Claim,
+  type ClaimMetric,
+  type ClaimParameter,
+  type InspectionClaim,
+  type Ratio,
+  type Verdict,
+} from '../data/inspection-types';
 import { titleCase } from './format';
 
 const PARAM_LABEL: Record<ClaimParameter, string> = {
@@ -149,9 +150,9 @@ export function floorMultiple(effect: number, floor: number): number | null {
 }
 
 /** What was measured, as a phrase ("down 0.026 s", "within noise"). */
-export function measuredText(a: AuditClaim): string {
+export function measuredText(a: InspectionClaim): string {
   if (a.effect === undefined) return '';
-  const m = a.claim.metric;
+  const m = claimOf(a).metric;
   if (a.verdict === 'no_effect') return `within noise, ${formatChange(m, a.effect)}`;
   return `${a.effect > 0 ? 'up' : 'down'} ${formatSize(m, a.effect)}`;
 }
@@ -171,16 +172,9 @@ export const VERDICTS: Record<Verdict, VerdictInfo> = {
   contradicted: { label: 'Contradicted', about: 'effect', miss: true },
   no_effect: { label: 'No effect', about: 'effect', miss: false },
   untestable: { label: 'Untestable', about: 'claim', miss: false },
-  mismatched: { label: 'Mismatched', about: 'claim', miss: false },
 };
 
-export const VERDICT_ORDER: Verdict[] = [
-  'supported',
-  'contradicted',
-  'no_effect',
-  'untestable',
-  'mismatched',
-];
+export const VERDICT_ORDER: Verdict[] = ['supported', 'contradicted', 'no_effect', 'untestable'];
 
 // ---- The effect scale ----
 
@@ -209,10 +203,11 @@ const SCALE_MIN_FLOORS = 2.5;
  * a sliver ("by a mile"); one just past the band reads as barely; an effect
  * inside it is within noise.
  */
-export function effectScale(a: AuditClaim): EffectScale | null {
+export function effectScale(a: InspectionClaim): EffectScale | null {
   if (a.effect === undefined || a.noise_floor === undefined) return null;
-  const sign = a.claim.direction === 'increase' ? 1 : -1;
-  const said = a.claim.magnitude !== undefined ? sign * a.claim.magnitude : undefined;
+  const c = claimOf(a);
+  const sign = c.direction === 'increase' ? 1 : -1;
+  const said = c.magnitude !== undefined ? sign * c.magnitude : undefined;
   const largest = Math.max(
     Math.abs(a.effect),
     Math.abs(said ?? 0),

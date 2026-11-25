@@ -22,7 +22,8 @@ import {
 } from '../components/ui';
 import { useData, useLiveEvents, useResource } from '../data/hooks';
 import { known, type ScoringRule, type StandingRow, type Standings } from '../data/types';
-import type { PairAudit, Ratio } from '../data/audit-types';
+import { BOOTSTRAP_RESAMPLES } from '@paddock/shared';
+import type { InspectionPair, Ratio } from '../data/inspection-types';
 import { MIN_CLAIMS_FOR_RATE, rateShow } from '../lib/audit';
 import { formatLapTime } from '../lib/format';
 import { Link } from '../lib/router';
@@ -308,13 +309,13 @@ export function StandingsBody({ data }: { data: Standings }) {
 }
 
 /**
- * Rationale audit scores per model and harness pair, in their own section
+ * Inspection scores per model and harness pair, in their own section
  * and table: never a column of the entries table, so they cannot be read as
  * part of the time-trial score or the race rating.
  */
-function AuditPairs({ pairs }: { pairs: PairAudit[] }) {
+function AuditPairs({ pairs }: { pairs: InspectionPair[] }) {
   const [open, setOpen] = useState(false);
-  const resamples = pairs.find((p) => p.resamples)?.resamples;
+  const resamples = BOOTSTRAP_RESAMPLES;
   return (
     <section
       className="section audit-pairs"
@@ -322,7 +323,7 @@ function AuditPairs({ pairs }: { pairs: PairAudit[] }) {
       data-testid="audit-pairs"
     >
       <h2 id="audit-pairs-h" className="section-title">
-        Rationale audit
+        Inspection
       </h2>
       <div className="scoring audit-pairs__def">
         <p className="scoring__line" data-testid="audit-pairs-definition">
@@ -354,17 +355,16 @@ function AuditPairs({ pairs }: { pairs: PairAudit[] }) {
               claim. It guards against an agent looking accurate by making only a few safe claims.
             </p>
             <p>
-              Intervals are 95% bootstrap intervals that resample sessions
-              {resamples ? `, ${resamples} times` : ''}, so one long session cannot narrow them.
-              Under {MIN_CLAIMS_FOR_RATE} claims or changes a rate is not shown, and one session
-              gives no interval. These scores are never part of the time-trial score, gap closed or
-              the race rating.
+              Intervals are 95% bootstrap intervals that resample sessions , {resamples} times, so
+              one long session cannot narrow them. Under {MIN_CLAIMS_FOR_RATE} claims or changes a
+              rate is not shown, and one session gives no interval. These scores are never part of
+              the time-trial score, gap closed or the race rating.
             </p>
           </div>
         ) : null}
       </div>
       {pairs.length === 0 ? (
-        <EmptyState icon={Scales} title="No audited sessions" />
+        <EmptyState icon={Scales} title="No inspected sessions" />
       ) : (
         <div className="panel panel--flush">
           <table className="standings-table audit-pairs__table" data-testid="audit-pairs-table">
@@ -401,10 +401,10 @@ function AuditPairs({ pairs }: { pairs: PairAudit[] }) {
                   </td>
                   <td className="num">
                     {p.sessions}
-                    {p.pending_sessions > 0 ? (
+                    {p.pending > 0 ? (
                       <span className="audit-pairs__pending" title="Audits still running">
                         {' '}
-                        +{p.pending_sessions} pending
+                        +{p.pending} pending
                       </span>
                     ) : null}
                   </td>
@@ -414,7 +414,7 @@ function AuditPairs({ pairs }: { pairs: PairAudit[] }) {
                       ratio={p.scores.rationale_accuracy}
                       of="claims"
                       sessions={p.sessions}
-                      pending={p.sessions === 0 && p.pending_sessions > 0}
+                      pending={p.sessions === 0 && p.pending > 0}
                     />
                   </td>
                   <td className="num" data-testid="pair-coverage">
@@ -422,7 +422,7 @@ function AuditPairs({ pairs }: { pairs: PairAudit[] }) {
                       ratio={p.scores.coverage}
                       of="changes"
                       sessions={p.sessions}
-                      pending={p.sessions === 0 && p.pending_sessions > 0}
+                      pending={p.sessions === 0 && p.pending > 0}
                     />
                   </td>
                 </tr>
@@ -447,11 +447,11 @@ function PairRate({
   sessions: number;
   pending: boolean;
 }) {
-  if (pending) return <Pending what="Audit pending" />;
+  if (pending) return <Pending what="Inspection pending" />;
   if (sessions === 0)
     return (
       <span className="pair-rate is-none" data-kind="none">
-        No audited session
+        No inspected session
       </span>
     );
   const r = rateShow(ratio, { of, sessions });
