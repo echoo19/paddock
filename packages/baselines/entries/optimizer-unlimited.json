@@ -13,28 +13,28 @@
   "design": {
     "ruleset": "formula-a-v1",
     "chassis": {
-      "wheelbase_m": 2.203,
-      "track_width_m": 1.518,
-      "weight_dist_front_pct": 40.4,
-      "roll_stiffness_front_pct": 62.4
+      "wheelbase_m": 3.2,
+      "track_width_m": 1.941,
+      "weight_dist_front_pct": 56.2,
+      "roll_stiffness_front_pct": 40.7
     },
     "powertrain": {
       "engine_tier": 4,
-      "drivetrain": "RWD",
-      "gear_ratios": [3.409, 1.984, 1.452, 1.167],
-      "final_drive": 4.091
+      "drivetrain": "FWD",
+      "gear_ratios": [1.896, 1.512, 1.298],
+      "final_drive": 3.464
     },
     "aero": {
-      "front_wing_pct": 79,
-      "rear_wing_pct": 89.6
+      "front_wing_pct": 100,
+      "rear_wing_pct": 44.4
     },
     "tires": {
-      "compound": "medium",
+      "compound": "soft",
       "width": "wide"
     },
     "brakes": {
       "size_tier": 2,
-      "bias_front_pct": 56.7
+      "bias_front_pct": 75
     },
     "cosmetic": {
       "name": "Optimizer Unlimited",
@@ -45,7 +45,7 @@
       "number": 99
     }
   },
-  "notes": "The evolutionary search run to convergence on the full protocol score (3 public + 5 held-out tracks), the near-optimal ceiling that defines 100% gap closed. Seed 105; 185 generations and 10 coordinate-search passes, 4881 designs evaluated. Protocol score 1237.409 s. Under ruleset formula-a-v1 (content ca5b743e140a), simulator 0.5.1.",
+  "notes": "The evolutionary search run to convergence on the full protocol score (3 public + 5 held-out tracks), the near-optimal ceiling that defines 100% gap closed. The protocol search (seed 105; 228 generations, 6087 designs) and the searches on every other objective, the archetypes and the constrained choice searches were pooled and cross-scored on all eight tracks; this car is the best in the pool for the protocol score after a coordinate-search polish (from protocol search, 7 passes). Protocol score 1255.204 s. Under ruleset formula-a-v1 (content ad6f508295aa), simulator 0.5.1.",
   "ruleset": "formula-a-v1",
   "sim_version": "0.5.1",
   "created_at": "2026-11-24T00:00:00Z",

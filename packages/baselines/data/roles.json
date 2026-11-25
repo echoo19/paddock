@@ -1,0 +1,356 @@
+{
+  "base": {
+    "ruleset": "formula-a-v1",
+    "chassis": {
+      "wheelbase_m": 3.2,
+      "track_width_m": 1.87,
+      "weight_dist_front_pct": 53.8,
+      "roll_stiffness_front_pct": 45.6
+    },
+    "powertrain": {
+      "engine_tier": 5,
+      "drivetrain": "AWD",
+      "gear_ratios": [3.908, 1.806, 1.376, 1.08, 0.935, 0.64],
+      "final_drive": 4.209
+    },
+    "aero": {
+      "front_wing_pct": 41.2,
+      "rear_wing_pct": 21.1
+    },
+    "tires": {
+      "compound": "hard",
+      "width": "wide"
+    },
+    "brakes": {
+      "size_tier": 2,
+      "bias_front_pct": 70.4
+    }
+  },
+  "ranges": [
+    {
+      "role": "aero",
+      "scope": "copper-quay",
+      "base_s": 181.833,
+      "top_parameter": "front_wing",
+      "top_parameter_pct": 1.07,
+      "best_s": 181.833,
+      "worst_s": 183.985,
+      "range_s": 2.152,
+      "range_pct": 1.18,
+      "joint_best": false,
+      "joint_worst": false,
+      "repolished": {
+        "source": "pinned endpoints (front_wing)",
+        "spread_s": 1.992,
+        "spread_pct": 1.1
+      }
+    },
+    {
+      "role": "aero",
+      "scope": "hollow-ridge",
+      "base_s": 192.622,
+      "top_parameter": "front_wing",
+      "top_parameter_pct": 1.76,
+      "best_s": 192.622,
+      "worst_s": 196.181,
+      "range_s": 3.559,
+      "range_pct": 1.85,
+      "joint_best": false,
+      "joint_worst": false,
+      "repolished": {
+        "source": "pinned endpoints (front_wing, rear_wing)",
+        "spread_s": 4.384,
+        "spread_pct": 2.28
+      }
+    },
+    {
+      "role": "aero",
+      "scope": "long-reach",
+      "base_s": 160.108,
+      "top_parameter": "front_wing",
+      "top_parameter_pct": 3.5,
+      "best_s": 160.108,
+      "worst_s": 165.83,
+      "range_s": 5.722,
+      "range_pct": 3.57,
+      "joint_best": false,
+      "joint_worst": false,
+      "repolished": {
+        "source": "pinned endpoints (rear_wing)",
+        "spread_s": 3.947,
+        "spread_pct": 2.51
+      }
+    },
+    {
+      "role": "aero",
+      "scope": "public",
+      "base_s": 534.5630000000001,
+      "top_parameter": "front_wing",
+      "top_parameter_pct": 2.05,
+      "best_s": 534.563,
+      "worst_s": 545.996,
+      "range_s": 11.433,
+      "range_pct": 2.14,
+      "joint_best": false,
+      "joint_worst": false
+    },
+    {
+      "role": "powertrain",
+      "scope": "copper-quay",
+      "base_s": 181.833,
+      "top_parameter": "gearing: count",
+      "top_parameter_pct": 20.24,
+      "best_s": 181.833,
+      "worst_s": 250.696,
+      "range_s": 68.863,
+      "range_pct": 37.87,
+      "joint_best": false,
+      "joint_worst": true,
+      "repolished": {
+        "source": "drivetrain choice searches",
+        "spread_s": 1.764,
+        "spread_pct": 0.97
+      }
+    },
+    {
+      "role": "powertrain",
+      "scope": "hollow-ridge",
+      "base_s": 192.622,
+      "top_parameter": "gearing: count",
+      "top_parameter_pct": 21.9,
+      "best_s": 192.622,
+      "worst_s": 286.566,
+      "range_s": 93.944,
+      "range_pct": 48.77,
+      "joint_best": false,
+      "joint_worst": true,
+      "repolished": {
+        "source": "drivetrain choice searches",
+        "spread_s": 0.343,
+        "spread_pct": 0.18
+      }
+    },
+    {
+      "role": "powertrain",
+      "scope": "long-reach",
+      "base_s": 160.108,
+      "top_parameter": "gearing: count",
+      "top_parameter_pct": 20.61,
+      "best_s": 159.997,
+      "worst_s": 252.445,
+      "range_s": 92.448,
+      "range_pct": 57.78,
+      "joint_best": true,
+      "joint_worst": true,
+      "repolished": {
+        "source": "drivetrain choice searches",
+        "spread_s": 1.803,
+        "spread_pct": 1.14
+      }
+    },
+    {
+      "role": "powertrain",
+      "scope": "public",
+      "base_s": 534.5630000000001,
+      "top_parameter": "gearing: count",
+      "top_parameter_pct": 20.89,
+      "best_s": 534.563,
+      "worst_s": 789.707,
+      "range_s": 255.144,
+      "range_pct": 47.73,
+      "joint_best": false,
+      "joint_worst": true,
+      "repolished": {
+        "source": "engine x drivetrain archetypes",
+        "spread_s": 65.2,
+        "spread_pct": 12.19
+      }
+    },
+    {
+      "role": "chassis",
+      "scope": "copper-quay",
+      "base_s": 181.833,
+      "top_parameter": "weight_distribution",
+      "top_parameter_pct": 4.26,
+      "best_s": 181.833,
+      "worst_s": 194.244,
+      "range_s": 12.411,
+      "range_pct": 6.83,
+      "joint_best": false,
+      "joint_worst": true,
+      "repolished": {
+        "source": "brake_tier choice searches, pinned endpoints (wheelbase, track_width, weight_distribution, roll_stiffness, brake_bias)",
+        "spread_s": 1.504,
+        "spread_pct": 0.83
+      }
+    },
+    {
+      "role": "chassis",
+      "scope": "hollow-ridge",
+      "base_s": 192.622,
+      "top_parameter": "weight_distribution",
+      "top_parameter_pct": 2.97,
+      "best_s": 192.434,
+      "worst_s": 203.776,
+      "range_s": 11.342,
+      "range_pct": 5.89,
+      "joint_best": false,
+      "joint_worst": true,
+      "repolished": {
+        "source": "brake_tier choice searches, pinned endpoints (weight_distribution, brake_bias)",
+        "spread_s": 2.103,
+        "spread_pct": 1.09
+      }
+    },
+    {
+      "role": "chassis",
+      "scope": "long-reach",
+      "base_s": 160.108,
+      "top_parameter": "weight_distribution",
+      "top_parameter_pct": 1.96,
+      "best_s": 159.944,
+      "worst_s": 167.523,
+      "range_s": 7.579,
+      "range_pct": 4.74,
+      "joint_best": false,
+      "joint_worst": true,
+      "repolished": {
+        "source": "brake_tier choice searches, pinned endpoints (wheelbase, track_width, roll_stiffness)",
+        "spread_s": 1.57,
+        "spread_pct": 1
+      }
+    },
+    {
+      "role": "chassis",
+      "scope": "public",
+      "base_s": 534.5630000000001,
+      "top_parameter": "weight_distribution",
+      "top_parameter_pct": 3.1,
+      "best_s": 534.563,
+      "worst_s": 564.21,
+      "range_s": 29.647,
+      "range_pct": 5.55,
+      "joint_best": false,
+      "joint_worst": true
+    },
+    {
+      "role": "race_engineer",
+      "scope": "copper-quay",
+      "base_s": 181.833,
+      "top_parameter": "tire_width",
+      "top_parameter_pct": 5.21,
+      "best_s": 181.833,
+      "worst_s": 191.301,
+      "range_s": 9.468,
+      "range_pct": 5.21,
+      "joint_best": true,
+      "joint_worst": true,
+      "repolished": {
+        "source": "compound choice searches, width choice searches",
+        "spread_s": 5.194,
+        "spread_pct": 2.87
+      }
+    },
+    {
+      "role": "race_engineer",
+      "scope": "hollow-ridge",
+      "base_s": 192.622,
+      "top_parameter": "tire_width",
+      "top_parameter_pct": 4.21,
+      "best_s": 192.622,
+      "worst_s": 200.739,
+      "range_s": 8.117,
+      "range_pct": 4.21,
+      "joint_best": true,
+      "joint_worst": true,
+      "repolished": {
+        "source": "compound choice searches, width choice searches",
+        "spread_s": 4.905,
+        "spread_pct": 2.55
+      }
+    },
+    {
+      "role": "race_engineer",
+      "scope": "long-reach",
+      "base_s": 160.108,
+      "top_parameter": "tire_width",
+      "top_parameter_pct": 3.17,
+      "best_s": 160.108,
+      "worst_s": 165.185,
+      "range_s": 5.077,
+      "range_pct": 3.17,
+      "joint_best": true,
+      "joint_worst": true,
+      "repolished": {
+        "source": "compound choice searches, width choice searches",
+        "spread_s": 3.979,
+        "spread_pct": 2.53
+      }
+    },
+    {
+      "role": "race_engineer",
+      "scope": "public",
+      "base_s": 534.5630000000001,
+      "top_parameter": "tire_width",
+      "top_parameter_pct": 4.24,
+      "best_s": 534.563,
+      "worst_s": 557.225,
+      "range_s": 22.662,
+      "range_pct": 4.24,
+      "joint_best": true,
+      "joint_worst": true
+    }
+  ],
+  "spend": [
+    {
+      "car": "tight winner",
+      "spend": {
+        "aero": 8.97,
+        "powertrain": 58,
+        "chassis": 4,
+        "race_engineer": 29
+      },
+      "total": 99.97
+    },
+    {
+      "car": "mixed winner",
+      "spend": {
+        "aero": 22.99,
+        "powertrain": 44,
+        "chassis": 4,
+        "race_engineer": 29
+      },
+      "total": 99.99
+    },
+    {
+      "car": "fast winner",
+      "spend": {
+        "aero": 15.95,
+        "powertrain": 60,
+        "chassis": 4,
+        "race_engineer": 20
+      },
+      "total": 99.95
+    },
+    {
+      "car": "public winner",
+      "spend": {
+        "aero": 9.98,
+        "powertrain": 74,
+        "chassis": 4,
+        "race_engineer": 12
+      },
+      "total": 99.98
+    },
+    {
+      "car": "protocol winner",
+      "spend": {
+        "aero": 22.99,
+        "powertrain": 44,
+        "chassis": 4,
+        "race_engineer": 29
+      },
+      "total": 99.99
+    }
+  ]
+}

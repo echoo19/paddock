@@ -13,28 +13,28 @@
   "design": {
     "ruleset": "formula-a-v1",
     "chassis": {
-      "wheelbase_m": 2.781,
-      "track_width_m": 1.587,
-      "weight_dist_front_pct": 41.1,
-      "roll_stiffness_front_pct": 58.5
+      "wheelbase_m": 2.952,
+      "track_width_m": 1.527,
+      "weight_dist_front_pct": 44.2,
+      "roll_stiffness_front_pct": 67.5
     },
     "powertrain": {
-      "engine_tier": 4,
-      "drivetrain": "RWD",
-      "gear_ratios": [1.901, 1.655],
-      "final_drive": 5.463
+      "engine_tier": 1,
+      "drivetrain": "FWD",
+      "gear_ratios": [3.687, 1.735, 1.108],
+      "final_drive": 4.635
     },
     "aero": {
-      "front_wing_pct": 84.5,
-      "rear_wing_pct": 35.8
+      "front_wing_pct": 8.9,
+      "rear_wing_pct": 50.6
     },
     "tires": {
-      "compound": "medium",
-      "width": "narrow"
+      "compound": "soft",
+      "width": "wide"
     },
     "brakes": {
-      "size_tier": 3,
-      "bias_front_pct": 51.1
+      "size_tier": 2,
+      "bias_front_pct": 51.4
     },
     "cosmetic": {
       "name": "Random",
@@ -45,7 +45,7 @@
       "number": 0
     }
   },
-  "notes": "The average of random valid designs. 1000 designs were drawn uniformly over the legal space (seed 301; every parameter uniform in its range, gear count uniform, ratios uniform and sorted, over-budget or underweight designs redrawn) and scored on the protocol time trial. Their mean score is 1743.884 s. This entry is sample #844, the sampled design whose score (1744.116 s) is closest to that mean. Under ruleset formula-a-v1 (content ca5b743e140a), simulator 0.5.1.",
+  "notes": "The average of random valid designs. 1000 designs were drawn from the documented prior over the legal space (seed 301): every chassis, aero and brake number uniform in its range, every discrete choice uniform, gear count uniform, and the gearing drawn as overall ratios (top gear log-uniform in 3-7 with probability 0.85, otherwise anywhere in the legal range; first gear 1.6-5 times the top; gears between spaced geometrically with jitter), over-budget or underweight designs redrawn, and scored on the protocol time trial. Their mean score is 1533.011 s. This entry is sample #268, the sampled design whose score (1532.395 s) is closest to that mean. Under ruleset formula-a-v1 (content ad6f508295aa), simulator 0.5.1.",
   "ruleset": "formula-a-v1",
   "sim_version": "0.5.1",
   "created_at": "2026-11-24T00:00:00Z",

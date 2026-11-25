@@ -272,12 +272,11 @@ function repolished(
         sources.push(`${g} choice searches`);
       }
     }
-    if (role === 'chassis') {
-      const e = data.endpoint.filter((r) => r.objective === kind);
-      if (e.length) {
-        xs.push(...e.flatMap((r) => [r.winner_s, r.pinned_s]));
-        sources.push('pinned wheelbase/width endpoints');
-      }
+    const own = ROLES[role] as readonly Parameter[];
+    const e = data.endpoint.filter((r) => r.objective === kind && own.includes(r.parameter));
+    if (e.length) {
+      xs.push(...e.flatMap((r) => [r.winner_s, r.pinned_s]));
+      sources.push(`pinned endpoints (${[...new Set(e.map((r) => r.parameter))].join(', ')})`);
     }
   } else if (role === 'powertrain' && data.archetypes.length) {
     xs.push(...data.archetypes.filter((a) => a.objective === 'public').map((a) => a.total_s));
