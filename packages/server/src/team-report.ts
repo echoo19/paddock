@@ -40,8 +40,11 @@ function rate(hits: number, of: number): TeamReportRate {
   return { hits, of, rate: of === 0 ? null : hits / of };
 }
 
+/** The mean, to the microsecond (times are compared in whole microseconds everywhere). */
 function mean(xs: number[]): number | null {
-  return xs.length === 0 ? null : xs.reduce((a, b) => a + b, 0) / xs.length;
+  if (xs.length === 0) return null;
+  const us = xs.reduce((a, b) => a + Math.round(b * 1e6), 0) / xs.length;
+  return Math.round(us) / 1e6;
 }
 
 function finalTime(s: TeamSession): number | undefined {

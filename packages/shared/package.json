@@ -30,6 +30,7 @@
     "codegen": "tsx scripts/codegen.ts",
     "codegen:check": "tsx scripts/codegen.ts --check",
     "fixtures": "tsx scripts/fixtures.ts",
+    "fixtures:teams": "tsx --conditions=@paddock/source scripts/fixture-teams.ts",
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run"
