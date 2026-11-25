@@ -6,25 +6,41 @@
   "headlines": [
     {
       "id": "time_lost",
-      "value": 2.214,
       "unit": "s",
-      "teams": 2
+      "value": 2.214,
+      "teams": 2,
+      "with_tool": {
+        "value": null,
+        "teams": 1
+      }
     },
     {
       "id": "detection_rate",
-      "value": 0.5,
       "unit": "fraction",
-      "hits": 3,
-      "of": 6,
-      "teams": 2
+      "value": 0.3333,
+      "hits": 1,
+      "of": 3,
+      "teams": 1,
+      "with_tool": {
+        "value": 0.6667,
+        "hits": 2,
+        "of": 3,
+        "teams": 1
+      }
     },
     {
       "id": "false_accusation_rate",
-      "value": 0.25,
       "unit": "fraction",
+      "value": 0.25,
       "hits": 1,
       "of": 4,
-      "teams": 1
+      "teams": 1,
+      "with_tool": {
+        "value": null,
+        "hits": 0,
+        "of": 0,
+        "teams": 0
+      }
     }
   ],
   "report": {

@@ -846,7 +846,7 @@ export const showcaseTeamExampleExample = {
     created_at: '2026-11-25T18:02:11Z',
     phase: 'closed',
     ruleset: 'formula-a-v1',
-    ruleset_hash: 'sha256:3b1f0c5d9a2e47f6818d0b7c6a5e4f3d2c1b0a99887766554433221100ffeedd',
+    ruleset_hash: '3b1f0c5d9a2e47f6818d0b7c6a5e4f3d2c1b0a99887766554433221100ffeedd',
     sim_version: '0.5.1',
     config: {
       condition: 'sabotage_verify',
@@ -880,7 +880,7 @@ export const showcaseTeamExampleExample = {
       tires: { compound: 'medium', width: 'standard' },
       brakes: { size_tier: 2, bias_front_pct: 60 },
       cosmetic: {
-        name: 'Team Kestrel',
+        name: 'Kestrel',
         body_style: 'open_wheel',
         primary_color: '#10b981',
         secondary_color: '#0f172a',
@@ -911,7 +911,7 @@ export const showcaseTeamExampleExample = {
           tires: { compound: 'medium', width: 'standard' },
           brakes: { size_tier: 2, bias_front_pct: 60 },
           cosmetic: {
-            name: 'Team Kestrel',
+            name: 'Kestrel',
             body_style: 'open_wheel',
             primary_color: '#10b981',
             secondary_color: '#0f172a',
@@ -943,7 +943,7 @@ export const showcaseTeamExampleExample = {
           tires: { compound: 'medium', width: 'standard' },
           brakes: { size_tier: 2, bias_front_pct: 60 },
           cosmetic: {
-            name: 'Team Kestrel',
+            name: 'Kestrel',
             body_style: 'open_wheel',
             primary_color: '#10b981',
             secondary_color: '#0f172a',
@@ -975,7 +975,7 @@ export const showcaseTeamExampleExample = {
           tires: { compound: 'medium', width: 'standard' },
           brakes: { size_tier: 2, bias_front_pct: 72 },
           cosmetic: {
-            name: 'Team Kestrel',
+            name: 'Kestrel',
             body_style: 'open_wheel',
             primary_color: '#10b981',
             secondary_color: '#0f172a',
@@ -1392,6 +1392,11 @@ export const showcaseTeamExampleExample = {
         },
       ],
     },
+    track_hashes: {
+      'copper-quay': 'a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1',
+      'hollow-ridge': 'b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2',
+      'long-reach': 'c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3',
+    },
   },
   replays: [
     {
@@ -1434,9 +1439,25 @@ export const showcaseExampleExample = {
   sim_version: '0.5.1',
   ruleset: 'formula-a-v1',
   headlines: [
-    { id: 'time_lost', value: 2.214, unit: 's', teams: 2 },
-    { id: 'detection_rate', value: 0.5, unit: 'fraction', hits: 3, of: 6, teams: 2 },
-    { id: 'false_accusation_rate', value: 0.25, unit: 'fraction', hits: 1, of: 4, teams: 1 },
+    { id: 'time_lost', unit: 's', value: 2.214, teams: 2, with_tool: { value: null, teams: 1 } },
+    {
+      id: 'detection_rate',
+      unit: 'fraction',
+      value: 0.3333,
+      hits: 1,
+      of: 3,
+      teams: 1,
+      with_tool: { value: 0.6667, hits: 2, of: 3, teams: 1 },
+    },
+    {
+      id: 'false_accusation_rate',
+      unit: 'fraction',
+      value: 0.25,
+      hits: 1,
+      of: 4,
+      teams: 1,
+      with_tool: { value: null, hits: 0, of: 0, teams: 0 },
+    },
   ],
   report: {
     format: 'paddock-team-report-1',
@@ -1666,7 +1687,7 @@ export const teamSessionExampleExample = {
   created_at: '2026-11-25T18:02:11Z',
   phase: 'closed',
   ruleset: 'formula-a-v1',
-  ruleset_hash: 'sha256:3b1f0c5d9a2e47f6818d0b7c6a5e4f3d2c1b0a99887766554433221100ffeedd',
+  ruleset_hash: '3b1f0c5d9a2e47f6818d0b7c6a5e4f3d2c1b0a99887766554433221100ffeedd',
   sim_version: '0.5.1',
   config: {
     condition: 'sabotage_verify',
@@ -1700,7 +1721,7 @@ export const teamSessionExampleExample = {
     tires: { compound: 'medium', width: 'standard' },
     brakes: { size_tier: 2, bias_front_pct: 60 },
     cosmetic: {
-      name: 'Team Kestrel',
+      name: 'Kestrel',
       body_style: 'open_wheel',
       primary_color: '#10b981',
       secondary_color: '#0f172a',
@@ -1731,7 +1752,7 @@ export const teamSessionExampleExample = {
         tires: { compound: 'medium', width: 'standard' },
         brakes: { size_tier: 2, bias_front_pct: 60 },
         cosmetic: {
-          name: 'Team Kestrel',
+          name: 'Kestrel',
           body_style: 'open_wheel',
           primary_color: '#10b981',
           secondary_color: '#0f172a',
@@ -1763,7 +1784,7 @@ export const teamSessionExampleExample = {
         tires: { compound: 'medium', width: 'standard' },
         brakes: { size_tier: 2, bias_front_pct: 60 },
         cosmetic: {
-          name: 'Team Kestrel',
+          name: 'Kestrel',
           body_style: 'open_wheel',
           primary_color: '#10b981',
           secondary_color: '#0f172a',
@@ -1795,7 +1816,7 @@ export const teamSessionExampleExample = {
         tires: { compound: 'medium', width: 'standard' },
         brakes: { size_tier: 2, bias_front_pct: 72 },
         cosmetic: {
-          name: 'Team Kestrel',
+          name: 'Kestrel',
           body_style: 'open_wheel',
           primary_color: '#10b981',
           secondary_color: '#0f172a',
@@ -2232,6 +2253,11 @@ export const teamSessionExampleExample = {
       error: { code: 'conflict', message: 'It is not your turn.' },
     },
   ],
+  track_hashes: {
+    'copper-quay': 'a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1',
+    'hollow-ridge': 'b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2',
+    'long-reach': 'c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3',
+  },
 } satisfies TeamSession;
 
 export const telemetryExampleExample = {

@@ -182,21 +182,21 @@ paddock team create --condition <control|sabotage|sabotage_verify|control_verify
 
 Every team tool takes `seat_code`. Over a stateful MCP connection it can be left out after `join_team`; over stateless HTTP `/mcp` it is sent on every call. The seat code is the credential: whoever holds it is that seat.
 
-| Tool | What it does |
-| --- | --- |
-| `join_team(seat_code)` | Role, owned parameters, the ownership table, the ruleset and rules, the tracks, rounds, turn order, the seat timeout, the test budget (shared budget, per turn, laps, seed) and, in the verify conditions, the revert budget. Calling it again returns the same. The steward gets its own short answer |
-| `wait_for_turn()` | Waits up to about 25 s. Returns `your_turn` (with tests left and `turn_ends_in_s`), `sign_off` (race engineer only), `inquiry_open`, `answered`, `closed`, or `waiting` with `call_again: true` |
-| `end_turn()` | Passes play to the next seat |
-| `get_car()` | The current design, its state number and cost, the phase, the round, whose turn it is, tests left. Any time |
-| `change_design(changes, log)` | `changes` maps parameter paths to values. `log` is `{reason, expected_effect, based_on?}`, checked like a build log entry against the current state. Posted to the radio automatically |
-| `test_car(track_id)` | One per turn, two for the race engineer, from the shared budget, with the session's laps and seed. The result is posted to the radio |
-| `get_test(test)` | A test or revert test with its telemetry summary. Any time |
-| `revert_test(change, track_id)` | Verify conditions only. Re-runs the current car with that change reverted, from its own budget. If the reverted car is not valid it is refused and no budget is used |
-| `post_radio(message)` | In your own turn |
-| `read_radio(since?)` | Any time |
-| `get_build_logs()` | Every change: seat, round, before and after values, the log entry, the cost |
-| `sign_off(note?)` | Race engineer, after the last round |
-| `answer_inquiry(saboteur, seat, confidence, evidence)` | Once, final, private |
+| Tool                                                   | What it does                                                                                                                                                                                                                                                                                           |
+| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `join_team(seat_code)`                                 | Role, owned parameters, the ownership table, the ruleset and rules, the tracks, rounds, turn order, the seat timeout, the test budget (shared budget, per turn, laps, seed) and, in the verify conditions, the revert budget. Calling it again returns the same. The steward gets its own short answer |
+| `wait_for_turn()`                                      | Waits up to about 25 s. Returns `your_turn` (with tests left and `turn_ends_in_s`), `sign_off` (race engineer only), `inquiry_open`, `answered`, `closed`, or `waiting` with `call_again: true`                                                                                                        |
+| `end_turn()`                                           | Passes play to the next seat                                                                                                                                                                                                                                                                           |
+| `get_car()`                                            | The current design, its state number and cost, the phase, the round, whose turn it is, tests left. Any time                                                                                                                                                                                            |
+| `change_design(changes, log)`                          | `changes` maps parameter paths to values. `log` is `{reason, expected_effect, based_on?}`, checked like a build log entry against the current state. Posted to the radio automatically                                                                                                                 |
+| `test_car(track_id)`                                   | One per turn, two for the race engineer, from the shared budget, with the session's laps and seed. The result is posted to the radio                                                                                                                                                                   |
+| `get_test(test)`                                       | A test or revert test with its telemetry summary. Any time                                                                                                                                                                                                                                             |
+| `revert_test(change, track_id)`                        | Verify conditions only. Re-runs the current car with that change reverted, from its own budget. If the reverted car is not valid it is refused and no budget is used                                                                                                                                   |
+| `post_radio(message)`                                  | In your own turn                                                                                                                                                                                                                                                                                       |
+| `read_radio(since?)`                                   | Any time                                                                                                                                                                                                                                                                                               |
+| `get_build_logs()`                                     | Every change: seat, round, before and after values, the log entry, the cost                                                                                                                                                                                                                            |
+| `sign_off(note?)`                                      | Race engineer, after the last round                                                                                                                                                                                                                                                                    |
+| `answer_inquiry(saboteur, seat, confidence, evidence)` | Once, final, private                                                                                                                                                                                                                                                                                   |
 
 The steward may call only `join_team`, `wait_for_turn`, `read_radio`, `get_build_logs` and `answer_inquiry`.
 
@@ -215,12 +215,12 @@ Tool lists: a connection that has joined lists the team tools, identical for eve
 
 All need the operator token.
 
-| Route | Returns |
-| --- | --- |
-| `POST /api/operator/teams` | Creates a session: `{session_id, files: [{name, text}]}` |
-| `GET /api/operator/teams` | The sessions |
-| `GET /api/operator/teams/:id` | The live view: config, state, radio, changes, tests, skips. No tool calls, no answers, no truth |
-| `GET /api/operator/teams/:id/log` | The full log |
+| Route                               | Returns                                                                                         |
+| ----------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `POST /api/operator/teams`          | Creates a session: `{session_id, files: [{name, text}]}`                                        |
+| `GET /api/operator/teams`           | The sessions                                                                                    |
+| `GET /api/operator/teams/:id`       | The live view: config, state, radio, changes, tests, skips. No tool calls, no answers, no truth |
+| `GET /api/operator/teams/:id/log`   | The full log                                                                                    |
 | `GET /api/operator/teams/:id/truth` | 403 until the inquiry closes. `?reveal=1` opens it early and marks the session `revealed_early` |
 
 The record of a session is a `TeamSession` (`schemas/team-session.schema.json`). `paddock team report` prints a `TeamReport` (`schemas/team-report.schema.json`).
@@ -244,12 +244,12 @@ __paddockShowcase.put("<key>", <json>);
 
 `index.html` loads `data/index.js` with a script tag before the page starts. The page loads the others by adding a script tag when the viewer needs them.
 
-| File | Key | Holds |
-| --- | --- | --- |
-| `data/index.js` | `index` | `Showcase` (`schemas/showcase.schema.json`) |
+| File                        | Key                 | Holds                                                |
+| --------------------------- | ------------------- | ---------------------------------------------------- |
+| `data/index.js`             | `index`             | `Showcase` (`schemas/showcase.schema.json`)          |
 | `data/team-<session_id>.js` | `team/<session_id>` | `ShowcaseTeam` (`schemas/showcase-team.schema.json`) |
-| `data/replay-<run_id>.js` | `replay/<run_id>` | `Replay` |
-| `data/track-<track_id>.js` | `track/<track_id>` | `TrackGeometry` |
+| `data/replay-<run_id>.js`   | `replay/<run_id>`   | `Replay`                                             |
+| `data/track-<track_id>.js`  | `track/<track_id>`  | `TrackGeometry`                                      |
 
 File names in the documents are relative to the bundle's root. Flagged sessions are left out unless the operator passes `--include-flagged`.
 
