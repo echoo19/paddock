@@ -1,3 +1,4 @@
+import { CarChangeLab } from './screens/CarChangeLab';
 import { useEffect, useMemo, useState } from 'react';
 import { chooseDataSource, type DataSource } from './data';
 import { DataProvider, useData, useLiveEvents, useResource } from './data/hooks';
@@ -125,6 +126,7 @@ function Shell({ health }: { health: Resource<HealthResponse> }) {
       entry: 'Entry – Paddock',
       standings: 'Standings – Paddock',
       workshop: 'Workshop – Paddock',
+      'lab-car-change': 'Car change – Paddock',
       'not-found': 'Not found – Paddock',
     };
     document.title = titles[route.name];
@@ -223,6 +225,7 @@ function Shell({ health }: { health: Resource<HealthResponse> }) {
         ) : null}
         {route.name === 'standings' ? <StandingsScreen /> : null}
         {route.name === 'workshop' ? <WorkshopScreen session={route.session} /> : null}
+        {route.name === 'lab-car-change' ? <CarChangeLab /> : null}
         {route.name === 'not-found' ? (
           <div className="page" data-testid="screen-not-found">
             <EmptyState

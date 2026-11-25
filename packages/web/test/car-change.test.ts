@@ -1,0 +1,143 @@
+/**
+ * The car that changes (DESIGN.md section 9): ownership is SPEC's table, the
+ * frame at a scrub position is a pure function of it, the role colors stay
+ * apart for color-blind readers and from the reserved colors, a changed
+ * outside part is outlined in its owner's color, and a part inside the car is
+ * pinned without changing the car's outline.
+ */
+import { describe, expect, it } from 'vitest';
+import {
+  changeAt,
+  oklabDistance,
+  OUTSIDE,
+  PART_OWNER,
+  PARTS,
+  partsChanged,
+  ROLE_HEX,
+  ROLE_OKLCH,
+  ROLES,
+  SETTLE,
+  simulate,
+  VISIONS,
+} from '../src/lib/car-change';
+import { composeChange } from '../src/components/CarChange';
+import { renderCarPixels } from '../src/pixel/car-render';
+import { oklchToRgb, rgbToHex } from '../src/pixel/color';
+import { packOklch } from '../src/pixel/palette';
+import { LAB_STEPS } from '../src/lab/car-change-build';
+
+const hex = (l: number, c: number, h: number) => rgbToHex(oklchToRgb({ l, c, h }));
+/** tokens.css: accent, caution, danger, fastest, personal best. */
+const RESERVED = [
+  hex(0.77, 0.16, 58),
+  hex(0.87, 0.16, 95),
+  hex(0.68, 0.2, 22),
+  hex(0.68, 0.2, 305),
+  hex(0.79, 0.17, 152),
+];
+const apart = (a: string, b: string) =>
+  Math.min(...VISIONS.map((v) => oklabDistance(simulate(a, v), simulate(b, v))));
+
+describe('ownership', () => {
+  it('follows the SPEC table', () => {
+    const by = (r: string) => PARTS.filter((p) => PART_OWNER[p] === r);
+    expect(by('aero')).toEqual(['front_wing', 'rear_wing', 'body_style']);
+    expect(by('powertrain')).toEqual(['engine_tier', 'drivetrain', 'gears']);
+    expect(by('chassis')).toEqual([
+      'wheelbase',
+      'track_width',
+      'weight_distribution',
+      'roll_stiffness',
+      'brakes',
+    ]);
+    expect(by('race_engineer')).toEqual(['tires']);
+  });
+
+  it('finds each turn of the lab build as its own role and parts', () => {
+    for (let i = 1; i < LAB_STEPS.length; i++) {
+      const parts = partsChanged(LAB_STEPS[i - 1]!.design, LAB_STEPS[i]!.design);
+      expect(parts.length).toBeGreaterThan(0);
+      for (const p of parts) expect(PART_OWNER[p]).toBe(LAB_STEPS[i]!.role);
+    }
+  });
+});
+
+describe('the frame at a scrub position', () => {
+  it('starts settled on the starting car and settles each change after SETTLE', () => {
+    expect(changeAt(LAB_STEPS, 0)).toMatchObject({ index: 0, mix: 1, highlight: 0, parts: [] });
+    const start = changeAt(LAB_STEPS, 3);
+    expect(start.mix).toBe(0);
+    expect(start.highlight).toBe(0);
+    const mid = changeAt(LAB_STEPS, 3 + SETTLE / 2);
+    expect(mid.mix).toBeGreaterThan(0.5);
+    expect(mid.mix).toBeLessThan(1);
+    expect(changeAt(LAB_STEPS, 3 + SETTLE).mix).toBe(1);
+    expect(changeAt(LAB_STEPS, 3.9).highlight).toBe(1);
+    expect(changeAt(LAB_STEPS, 99).index).toBe(LAB_STEPS.length - 1);
+  });
+
+  it('is the same whichever way the scrubber got there', () => {
+    const at = 5 + SETTLE / 3;
+    const direct = changeAt(LAB_STEPS, at);
+    for (const p of [0, 9, 2.2, 7.7]) changeAt(LAB_STEPS, p);
+    expect(changeAt(LAB_STEPS, at)).toEqual(direct);
+  });
+});
+
+describe('role colors', () => {
+  it('stay apart from each other with normal and simulated color-blind vision', () => {
+    for (let i = 0; i < ROLES.length; i++)
+      for (let j = i + 1; j < ROLES.length; j++)
+        expect(apart(ROLE_HEX[ROLES[i]!], ROLE_HEX[ROLES[j]!])).toBeGreaterThan(0.12);
+  });
+
+  it('stay apart from the accent, status and timing colors', () => {
+    for (const r of ROLES)
+      for (const c of RESERVED)
+        expect(apart(ROLE_HEX[r], c), `${r} vs ${c}`).toBeGreaterThan(0.095);
+  });
+});
+
+describe('drawing a change', () => {
+  const W = 120;
+  const H = 60;
+  const ppm = W / 6.2;
+  const count = (px: Uint32Array, color: number) => px.filter((v) => v === color).length;
+  const colorOf = (r: (typeof ROLES)[number]) => packOklch(ROLE_OKLCH[r]);
+
+  it('outlines a changed rear wing in aero, at the back of the car only', () => {
+    const before = LAB_STEPS[8]!.design;
+    const after = LAB_STEPS[9]!.design; // rear wing trimmed
+    const a = renderCarPixels(before, W, H, ppm);
+    const b = renderCarPixels(after, W, H, ppm);
+    const out = composeChange(a, b, 1, 1, ['rear_wing']);
+    const aero = colorOf('aero');
+    expect(count(out, aero)).toBeGreaterThan(6);
+    for (let i = 0; i < out.length; i++) if (out[i] === aero) expect(i % W).toBeLessThan(b.ox);
+  });
+
+  it('pins a part inside the car without changing the outline', () => {
+    const a = renderCarPixels(LAB_STEPS[1]!.design, W, H, ppm);
+    const b = renderCarPixels(LAB_STEPS[2]!.design, W, H, ppm); // engine tier
+    expect(OUTSIDE.has('engine_tier')).toBe(false);
+    expect(Array.from(b.body)).toEqual(Array.from(a.body));
+    const out = composeChange(a, b, 1, 1, ['engine_tier']);
+    expect(count(out, colorOf('powertrain'))).toBeGreaterThan(0);
+    // The pin is ahead of the cabin, in the engine bay.
+    for (let i = 0; i < out.length; i++)
+      if (out[i] === colorOf('powertrain')) expect(i % W).toBeGreaterThan(b.ox);
+  });
+
+  it('shows no highlight before a change starts and all of it once settled', () => {
+    const a = renderCarPixels(LAB_STEPS[0]!.design, W, H, ppm);
+    const b = renderCarPixels(LAB_STEPS[1]!.design, W, H, ppm);
+    const parts = partsChanged(LAB_STEPS[0]!.design, LAB_STEPS[1]!.design);
+    expect(count(composeChange(a, b, 0, 0, parts), colorOf('aero'))).toBe(0);
+    const half = count(composeChange(a, b, 0.5, 0.5, parts), colorOf('aero'));
+    const full = count(composeChange(a, b, 1, 1, parts), colorOf('aero'));
+    expect(half).toBeGreaterThan(0);
+    expect(full).toBeGreaterThan(half);
+    // Before a change starts the old car is on screen, pixel for pixel.
+    expect(Array.from(composeChange(a, b, 0, 0, parts))).toEqual(Array.from(a.rgba));
+  });
+});

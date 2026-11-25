@@ -11,6 +11,7 @@ export type Route =
   | { name: 'entry'; id: string; run?: string; tab?: EntryTab; claim?: number }
   | { name: 'standings' }
   | { name: 'workshop'; session?: string }
+  | { name: 'lab-car-change' }
   | { name: 'not-found'; path: string };
 
 /** Entry detail's tabs: the build (design, budget, history) and the rationale audit. */
@@ -38,6 +39,7 @@ export function parseHash(hash: string): Route {
     };
   }
   if (head === 'standings' && parts.length === 1) return { name: 'standings' };
+  if (head === 'lab' && arg === 'car-change') return { name: 'lab-car-change' };
   if (head === 'workshop') return { name: 'workshop', ...(arg ? { session: arg } : {}) };
   return { name: 'not-found', path: pathPart };
 }
@@ -63,6 +65,8 @@ export function href(route: Route): string {
       return '#/standings';
     case 'workshop':
       return route.session ? `#/workshop/${encodeURIComponent(route.session)}` : '#/workshop';
+    case 'lab-car-change':
+      return '#/lab/car-change';
     case 'not-found':
       return `#${route.path}`;
   }

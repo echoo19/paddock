@@ -66,6 +66,7 @@ const tokens = new Map(
 /** Variables a component sets for itself (a livery, a percentage, a lane). */
 const LOCAL_VARS = new Set([
   '--travel',
+  '--role',
   '--car',
   '--car-rim',
   '--pct',
@@ -112,7 +113,12 @@ describe('color', () => {
   it('no raw color in a component; liveries and the canvas palette live in their own files', () => {
     // The stage's colors are OKLCH ramps in pixel/palette.ts (no hex there
     // either); car art and replay defaults are the cars' own liveries.
-    const allowed = new Set(['lib/palette.ts', 'race/car-art.ts', 'race/replay-index.ts']);
+    const allowed = new Set([
+      'lib/palette.ts',
+      'race/car-art.ts',
+      'race/replay-index.ts',
+      'lab/car-change-build.ts',
+    ]);
     const raw = /['"`]#[0-9a-f]{3,8}['"`]|\b(rgba?|hsla?|oklch)\(/i;
     const bad = code.filter((f) => !allowed.has(f.path) && raw.test(f.text)).map((f) => f.path);
     expect(bad).toEqual([]);
@@ -497,7 +503,7 @@ describe('test hooks survive the restyle', () => {
 });
 
 describe('pixel art', () => {
-  const stage = ['race/renderer.ts', 'components/CarPixel.tsx'];
+  const stage = ['race/renderer.ts', 'components/CarPixel.tsx', 'components/CarChange.tsx'];
 
   it('every pixel surface takes its pixel size from the one rule, a whole number of device pixels', () => {
     // DESIGN.md, "Pixel grid": one art pixel is devicePerArt(dpr) device
@@ -523,7 +529,7 @@ describe('pixel art', () => {
     }
     // A car render is shown pixelated, and no stylesheet filters anything.
     const pixelated = decls.filter((d) => d.prop === 'image-rendering').map((d) => d.selector);
-    expect(pixelated).toEqual(['.car-pixel__canvas']);
+    expect(pixelated).toEqual(['.car-pixel__canvas', '.car-change__canvas']);
     expect(decls.filter((d) => d.prop === 'filter').map((d) => d.selector)).toEqual([]);
   });
 

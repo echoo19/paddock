@@ -199,3 +199,11 @@ export function liveryRamp(hex: string): [number, number, number][] {
     step(light ? 0.03 : 0.085, 0.88, 95, 9),
   ];
 }
+
+/** One OKLCH color as a packed pixel, for marks drawn over a car render (the changing car's role colors). */
+export function packOklch(c: Oklch): number {
+  return packRgba(oklchToRgb(c));
+}
+
+/** The outline ink as a packed pixel. */
+export const INK_PIXEL = packOklch(STAGE_RAMPS.ink[0]);

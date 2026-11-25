@@ -783,17 +783,21 @@ The team view will show the car drawn from its current design, changing as parts
 changed part highlighted in its owner's color (`src/components/CarChange.tsx`, test page
 `#/lab/car-change`).
 
-- **Role colors.** Aero cyan (`oklch(0.78 0.11 215)`), powertrain amber (`oklch(0.80 0.13 80)`),
-  chassis violet (`oklch(0.72 0.12 300)`), race engineer lime (`oklch(0.82 0.15 135)`). Chosen to
-  sit apart in hue and in lightness on the night palette, to stay apart under protanopia,
-  deuteranopia and tritanopia simulation (a test checks it), and to avoid the product orange and
-  the timing colors (purple fastest, green personal best, caution yellow, danger red). Chassis
-  violet is bluer and paler than the fastest-lap purple, and is never used beside a timing figure.
-  Each role is also named in text wherever its color appears; color is never the only signal.
-- **Parts you can see** change on the car: wings, body variant, wheelbase, track width, tires and
-  brakes (brake discs drawn inside the wheels, sized by the brake setting). The changed region is
-  outlined in the owner's color.
-- **Parts inside the car** (engine tier, drivetrain, gears, weight distribution, roll stiffness)
+- **Role colors.** Aero pale aqua (`oklch(0.90 0.11 200)`), powertrain raspberry
+  (`oklch(0.60 0.17 340)`), chassis periwinkle (`oklch(0.78 0.08 280)`), race engineer pale lime
+  (`oklch(0.95 0.11 120)`). Found by a search over OKLCH for the set whose closest pair is
+  furthest apart in OKLab with normal vision and simulated protanopia, deuteranopia and
+  tritanopia (Machado 2009), while staying at least 0.095 from the product orange, caution
+  yellow, danger red, the fastest-lap purple and the personal-best green under all four
+  (`test/car-change.test.ts` holds both). Hues 285 to 330 were left out so nothing reads as
+  "fastest". Lightness does part of the work (0.60 to 0.95), so the roles stay apart in
+  grayscale too. Each role is named in text wherever its color appears; color is never the only
+  signal.
+- **Parts you can see** change on the car: wings, body variant, wheelbase, track width and tires.
+  The changed region (the splitter, the wing and its stalks, the whole body, the wheels) is
+  outlined in the owner's color, one art pixel outside the car.
+- **Parts inside the car** (engine tier, drivetrain, gears, weight distribution, roll stiffness,
+  and the brakes, which sit inside the wheels and cannot be seen from above)
   are not drawn as if they were visible. They are shown as a callout row under the car: the part
   name, the old value and the new one, the row marked in the owner's color, with a pin on the car
   at the part's location (engine bay, axle, centre of mass). The car's outline does not change for

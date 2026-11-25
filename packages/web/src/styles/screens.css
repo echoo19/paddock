@@ -2547,3 +2547,161 @@ a.races__row:focus-visible {
     margin-left: auto;
   }
 }
+
+/* The changing car (DESIGN.md section 9) and its test page. */
+.car-change {
+  display: grid;
+  gap: var(--sp-4);
+  margin: 0;
+}
+.car-change__stage {
+  height: 240px;
+  background: var(--sunk);
+  border-radius: var(--r-2);
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+}
+.car-change__canvas {
+  display: block;
+  image-rendering: pixelated;
+}
+.car-change__callouts {
+  min-height: calc(var(--h-row) * 3);
+}
+.car-change__none {
+  margin: 0;
+  color: var(--ink-3);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+}
+.car-change__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+}
+.car-change__row {
+  display: grid;
+  grid-template-columns: var(--sp-3) 9rem 1fr 1fr 13rem;
+  align-items: center;
+  gap: var(--sp-3);
+  min-height: var(--h-row);
+  border-top: var(--hairline) solid var(--rule);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+}
+.car-change__swatch {
+  width: var(--sp-3);
+  height: var(--sp-3);
+  background: var(--role);
+}
+.car-change__part {
+  color: var(--ink);
+  font-weight: var(--fw-medium);
+}
+.car-change__from {
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+.car-change__to {
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.car-change__role {
+  color: var(--ink-2);
+  text-align: right;
+}
+.car-change-lab {
+  display: grid;
+  gap: var(--sp-5);
+  max-width: 960px;
+}
+.car-change-lab__title {
+  margin: 0;
+  font-size: var(--fs-heading);
+  line-height: var(--lh-heading);
+}
+.car-change-lab__sub {
+  margin: var(--sp-2) 0 0;
+  color: var(--ink-2);
+}
+.car-change-lab__now {
+  display: flex;
+  gap: var(--sp-3);
+  align-items: baseline;
+  min-height: var(--h-row);
+}
+.car-change-lab__role {
+  color: var(--ink);
+  font-weight: var(--fw-semibold);
+  border-bottom: 2px solid var(--role);
+}
+.car-change-lab__note {
+  color: var(--ink-2);
+}
+.car-change-lab__controls {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-4);
+}
+.car-change-lab__scrub {
+  flex: 1;
+  accent-color: var(--ink-2);
+}
+.car-change-lab__turn {
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--fs-small);
+}
+.car-change-lab__turns {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+  gap: var(--sp-1) var(--sp-4);
+}
+.car-change-lab__jump {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  width: 100%;
+  min-height: var(--h-control-sm);
+  padding: 0 var(--sp-2);
+  background: none;
+  border: 0;
+  border-radius: var(--r-1);
+  color: var(--ink-3);
+  font: inherit;
+  font-size: var(--fs-small);
+  text-align: left;
+  cursor: pointer;
+}
+.car-change-lab__jump:hover {
+  color: var(--ink-2);
+  background: var(--raised);
+}
+.car-change-lab__jump:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 1px;
+}
+.is-current > .car-change-lab__jump {
+  color: var(--ink);
+  background: var(--pressed);
+}
+.car-change-lab__dot {
+  width: var(--sp-2);
+  height: var(--sp-2);
+  background: var(--role);
+  flex: none;
+}
+@media (max-width: 640px) {
+  .car-change__row {
+    grid-template-columns: var(--sp-3) 1fr 1fr;
+  }
+  .car-change__from,
+  .car-change__role {
+    display: none;
+  }
+}
