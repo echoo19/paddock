@@ -12,6 +12,7 @@ import { flushSync } from 'react-dom';
 import { useLatest } from '../data/hooks';
 import type { RaceResult, Replay } from '@paddock/shared';
 import { formatLapTime, formatPenalty, shortCode } from '../lib/format';
+import { liveryVars } from '../lib/livery';
 import type { CameraMode, View, Viewport } from './camera';
 import { FrameLoop, PlaybackClock } from './clock';
 import { isInteractiveTarget } from './keys';
@@ -540,7 +541,7 @@ function PlayableStage({
             <div
               key={car.carId + car.index}
               className={`car-label${mode.kind === 'car' && mode.car === car.index ? ' is-focus' : ''}`}
-              style={{ ['--car' as string]: car.primary }}
+              style={liveryVars(car.primary)}
             >
               {index.cars.length > 1 && row ? (
                 <span className="car-label__pos">{row.position}</span>

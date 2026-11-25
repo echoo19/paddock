@@ -16,6 +16,7 @@ import { useData, useLiveEvents, useResource } from '../data/hooks';
 import { known, type ScoringRule, type StandingRow, type Standings } from '../data/types';
 import { formatLapTime } from '../lib/format';
 import { Link } from '../lib/router';
+import { liveryVars } from '../lib/livery';
 import { NEUTRAL_LIVERY } from '../lib/palette';
 
 export type SortKey = 'score' | 'gap' | 'rating' | 'races' | 'name';
@@ -465,7 +466,7 @@ export function GapScale({ rows, data }: { rows: StandingRow[]; data: Standings 
               data-lane={lane.lane}
               style={{
                 left: pos(r.gap_closed_pct as number),
-                ['--car' as string]: r.entry.design.cosmetic?.primary_color ?? NEUTRAL_LIVERY,
+                ...liveryVars(r.entry.design.cosmetic?.primary_color ?? NEUTRAL_LIVERY),
                 ['--lane' as string]: String(lane.lane),
               }}
               title={`${r.entry.name}: ${(r.gap_closed_pct as number).toFixed(1)}% gap closed`}

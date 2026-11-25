@@ -1840,6 +1840,9 @@ a.races__row:focus-visible {
   border: 2px solid var(--panel);
   border-radius: var(--r-round);
   background: var(--car);
+  /* A livery too dark for the panel: a 1px rim in its lifted tint at the fill's edge. */
+  outline: 1px solid var(--car-rim, transparent);
+  outline-offset: -3px;
 }
 
 .gapscale__stem {

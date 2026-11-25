@@ -38,6 +38,7 @@ import { usePresence } from '../lib/presence';
 import { designHeadline } from '../lib/design';
 import { formatLapTime } from '../lib/format';
 import { Link, navigate } from '../lib/router';
+import { liveryBar, liveryVars } from '../lib/livery';
 import { NEUTRAL_LIVERY } from '../lib/palette';
 
 export function GarageScreen() {
@@ -361,7 +362,7 @@ function GarageCard({
       className={`car-card${selected ? ' is-selected' : ''}${entry.archived ? ' is-archived' : ''}`}
       data-testid="garage-card"
       data-entry-id={entry.id}
-      style={{ ['--car' as string]: color }}
+      style={liveryVars(color)}
     >
       <div className="car-card__bay">
         <CarSvg design={entry.design} span={5.4} className="car-card__car" />
@@ -730,7 +731,7 @@ function RaceBuilder({
             <span
               key={id}
               className="livery"
-              style={{ background: e?.design.cosmetic?.primary_color ?? NEUTRAL_LIVERY }}
+              style={liveryBar(e?.design.cosmetic?.primary_color ?? NEUTRAL_LIVERY)}
             />
           );
         })}

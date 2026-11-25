@@ -50,6 +50,7 @@ import {
   titleCase,
 } from '../lib/format';
 import { Link, navigate } from '../lib/router';
+import { liveryVars } from '../lib/livery';
 import { NEUTRAL_LIVERY } from '../lib/palette';
 import { RaceStage } from '../race/RaceStage';
 
@@ -100,7 +101,7 @@ export function EntryScreen({ id, run }: { id: string; run?: string | undefined 
       className="page entry"
       data-testid="screen-entry"
       data-state="ready"
-      style={{ ['--car' as string]: entry.design.cosmetic?.primary_color ?? NEUTRAL_LIVERY }}
+      style={liveryVars(entry.design.cosmetic?.primary_color ?? NEUTRAL_LIVERY)}
     >
       <EntryHeader entry={entry} archived={archived} stats={stats} verification={verification} />
       <div className="entry__top">

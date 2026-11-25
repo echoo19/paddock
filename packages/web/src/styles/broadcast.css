@@ -77,6 +77,17 @@
   white-space: nowrap;
 }
 
+/* A livery too dark for the asphalt: a 1px rim in its lifted tint under the underline. */
+.car-label::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -3px;
+  height: 1px;
+  background: var(--car-rim, transparent);
+}
+
 .car-label__pos {
   width: 16px;
   text-align: center;

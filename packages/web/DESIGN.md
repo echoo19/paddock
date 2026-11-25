@@ -20,7 +20,11 @@ Paddock is a racing broadcast with a garage behind it. Two surfaces, one languag
 The cars are the color in the product. Each entry's livery (primary, secondary, accent) is drawn
 from its design and appears on the canvas, on renders, and as a 3px livery bar beside its name.
 A livery too dark to see on the asphalt or a panel keeps its color and gains a 1px rim in a lifted
-tint of itself (`liveryRim` in `src/lib/palette.ts`), on the car and on its bar alike.
+tint of itself (`liveryRim` in `src/lib/palette.ts`), on the car and on every mark that paints its
+color: the bars (tower, results, race builder, entry header, home), the gap-scale dot (a 1px
+ring at the fill's edge) and the car label's underline (a 1px line under it). Components set a
+car color only through `liveryBar` and `liveryVars` (`src/lib/livery.ts`), which add the rim;
+a guard fails on any other way.
 Chrome never competes with them: it is graphite and ink, with one orange spent on the action.
 
 ## 2. Identity
