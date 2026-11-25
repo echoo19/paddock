@@ -29,6 +29,10 @@
 //!
 //! With no other car in sight and the lane back on the line the module returns `None` and the
 //! controller runs exactly as in a time trial, bit for bit.
+//!
+//! **Courtesy** (off unless the driver is built with [`Courtesy`]): a car lets a car by whose
+//! planned lap is clearly quicker, once it has been close behind for a while
+//! (`Racecraft::courtesy_step`, `Racecraft::owed`). With the rule off nothing here changes.
 
 use super::{DriverInput, Plan};
 use crate::math::{cos, sin, wrap_angle};
@@ -180,7 +184,8 @@ pub struct Courtesy {
 }
 
 impl Courtesy {
-    /// The rule at `share` with the standard closeness ([`YIELD_CLOSE_S`]).
+    /// The rule at `share` with the standard closeness (0.5 s) and the lift after the cars are
+    /// apart.
     pub fn at(share: f64) -> Courtesy {
         Courtesy {
             share,

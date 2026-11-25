@@ -191,6 +191,18 @@ pub fn generate_track(seed: u32) -> Result<Track, SimError>;
   between cars ahead goes by position on the road, not grid order. With no car in sight and
   the lane back on the line racecraft returns nothing and the controller is exactly the
   time-trial controller.
+- **Courtesy** (`traffic.rs`, off by default, `Driver::with_courtesy`; the race runner does not
+  turn it on): a car lets a clearly quicker car by. Each car sees the others' planned laps
+  (`NearbyCar::pace_s`, the lap of their own speed profile at the planning grip). A car that has
+  been within the rule's time gap behind for 3 s (a leaky count, with a corner exit in that
+  time), from the second lap on, with a planned lap at least the rule's share quicker, is owed a
+  yield. The quicker car, running the same rule, pulls out for it on a straight with road
+  enough to get by before the next braking zone; the yielding car holds its line (stepping 1 m
+  the other way once the quicker car is out, if there is room) and lifts to 8 m/s under the
+  quicker car's speed (never below 75% of its plan) once the bodies are apart across the road,
+  or, with `lift_early`, as soon as the yield is on; it ends at the next braking zone, when the
+  quicker car is clear, or when that car drops back past 1 s before the lift. One car at a time;
+  never to a car this car passed within its own lap time; lapping cars keep their own rule.
 - **Generator** (`generator.rs`): see its module docs. Version 1, ids `gen-1-<seed>`.
 
 Any change to the driver changes time-trial replay hashes, including the pinned one in
