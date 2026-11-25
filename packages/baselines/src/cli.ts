@@ -6,6 +6,7 @@
  *                                                          --fresh ignores saved stages)
  *   node packages/baselines/dist/cli.js entries           (the four baseline entry files)
  *   node packages/baselines/dist/cli.js report            (artifacts/balance-report.md)
+ *   node packages/baselines/dist/cli.js tips              (data/tip-basis.json, from data/balance.json)
  *
  * Options: --workers N (default 5), --ruleset PATH, --out PATH, --seed N.
  */
@@ -28,6 +29,7 @@ import {
 import { runBalance } from './balance.js';
 import { DATA_PATH, pkgDir, readData, REPRODUCE, writeEntries } from './files.js';
 import { writeReport } from './report.js';
+import { tipBasis, type TipParameter } from './tips.js';
 
 function arg(name: string, fallback?: string): string | undefined {
   const i = process.argv.indexOf(`--${name}`);
@@ -237,6 +239,42 @@ async function main(): Promise<void> {
   }
   if (cmd === 'entries') {
     await writeEntries(readData());
+    return;
+  }
+  if (cmd === 'tips') {
+    const ev = await Evaluator.create({
+      ruleset,
+      tracks: all,
+      workers,
+      cacheDir: defaultCacheDir(),
+    });
+    try {
+      const from = arg('data');
+      const only = arg('track');
+      const tracks = only ? all.filter((t) => t.id === only || t.kind === only) : all;
+      const params = arg('params');
+      const basis = await tipBasis(
+        ev,
+        ruleset,
+        from ? readData(from) : readData(),
+        tracks,
+        log,
+        params ? (params.split(',') as TipParameter[]) : undefined,
+      );
+      const path = arg('out') ?? join(pkgDir(), 'data', 'tip-basis.json');
+      const prettier = (await import('prettier')) as {
+        format(text: string, opts: Record<string, unknown>): Promise<string>;
+        resolveConfig(path: string): Promise<Record<string, unknown> | null>;
+      };
+      const config = (await prettier.resolveConfig(path)) ?? {};
+      writeFileSync(
+        path,
+        await prettier.format(JSON.stringify(basis), { ...config, filepath: path }),
+      );
+      log(`wrote ${path} (${ev.runs} simulator runs, ${ev.hits} cache hits)`);
+    } finally {
+      await ev.close();
+    }
     return;
   }
   if (cmd === 'report') {

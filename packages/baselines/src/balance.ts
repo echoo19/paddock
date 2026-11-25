@@ -309,7 +309,7 @@ const keyOf = (d: Design): string => canonicalJson(performanceOnly(d));
  */
 function codeHash(): string {
   const dir = dirname(fileURLToPath(import.meta.url));
-  const skip = /^(balance|report|entries|files|cli)\./;
+  const skip = /^(balance|report|entries|files|cli|tips)\./;
   const files = readdirSync(dir)
     .filter((f) => /\.(js|ts)$/.test(f) && !f.endsWith('.d.ts') && !skip.test(f))
     .sort();
