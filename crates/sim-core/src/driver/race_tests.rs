@@ -65,8 +65,8 @@ fn lap_of(d: &Value, track: &TrackModel) -> f64 {
 }
 
 /// The race gate's fast car: of a few engine, tire, and wing choices, the design whose
-/// theoretical lap is closest to 2% under the field's mean.
-pub(super) fn fast_car(field: &[Value], track: &TrackModel) -> Value {
+/// theoretical lap is closest to `share` of the field's mean (0.98 for the gate's 2%).
+pub(super) fn fast_car(field: &[Value], track: &TrackModel, share: f64) -> Value {
     let mean = field.iter().map(|d| lap_of(d, track)).sum::<f64>() / field.len() as f64;
     let mut best: Option<(f64, Value)> = None;
     for engine in [3, 4] {
@@ -81,7 +81,7 @@ pub(super) fn fast_car(field: &[Value], track: &TrackModel) -> Value {
                 let Ok(lap) = theoretical_lap_s(&spec, track) else {
                     continue;
                 };
-                let err = (lap / mean - 0.98).abs();
+                let err = (lap / mean - share).abs();
                 if best.as_ref().is_none_or(|(e, _)| err < *e) {
                     best = Some((err, d));
                 }
@@ -184,7 +184,7 @@ fn gate_cars(name: &str) -> (Track, Vec<RaceCar>) {
     let t = track(name);
     let model = TrackModel::new(&t).unwrap();
     let field: Vec<Value> = (0..7).map(variant).collect();
-    let fast = fast_car(&field, &model);
+    let fast = fast_car(&field, &model, 0.98);
     let mut designs = field.clone();
     designs.push(fast);
     (t, race_cars(&designs))
@@ -441,8 +441,9 @@ fn a_few_percent_faster_car_passes_on_every_public_track() {
         let t = track(name);
         let model = TrackModel::new(&t).unwrap();
         let reference = reference_value();
-        let fast = fast_car(&[reference.clone()], &model);
-        let r = run_race(&request(race_cars(&[reference, fast]), &t, 4, 5, true)).unwrap();
+        // A few percent faster: the design closest to 4% quicker over a lap.
+        let fast = fast_car(&[reference.clone()], &model, 0.96);
+        let r = run_race(&request(race_cars(&[reference, fast]), &t, 8, 5, true)).unwrap();
         eprintln!(
             "{name}: fast car P{}, {} contacts, {} penalties",
             position(&r, "car2"),

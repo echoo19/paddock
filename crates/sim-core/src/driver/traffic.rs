@@ -53,13 +53,20 @@ const GAP_TIME_STRAIGHT_S: f64 = 0.06;
 const GAP_OMEGA: f64 = 2.0;
 const PACE_BAND_MS: f64 = 3.0;
 /// Share of this car's straight-line braking that following and lane caps plan with.
-const FOLLOW_BRAKE_SHARE: f64 = 0.8;
+const FOLLOW_BRAKE_SHARE: f64 = 0.95;
 /// Cars further ahead than this many seconds of closing, or meters, are not followed yet.
 const FOLLOW_HORIZON_M: f64 = 150.0;
 /// The other car's speed ahead is sampled this often along the track, m.
 const FOLLOW_STRIDE_M: f64 = 6.0;
 /// A car ahead is assumed to drive at most this share of this car's own profile.
 const MAX_PACE_SHARE: f64 = 1.3;
+/// A car decelerating less than this is steady (m/s^2); its usual pace share is smoothed by
+/// this much per step, and trusted to this share while it brakes for a corner.
+const STEADY_DECEL_MS2: f64 = 2.0;
+const SHARE_SMOOTHING: f64 = 0.01;
+const STEADY_SHARE_TRUST: f64 = 0.97;
+/// Braking by a car this far before the plan's next braking zone is taken as unplanned, m.
+const UNPLANNED_BRAKE_M: f64 = 10.0;
 /// Smoothing of another car's measured deceleration per step (about 20 ms).
 const DECEL_SMOOTHING: f64 = 0.2;
 
@@ -126,6 +133,8 @@ const PASS_DIVE_M: f64 = 5.0;
 /// A pass starts only if, at the current closing speed, the car's nose gets this far past the
 /// other car's tail before the braking zone (or within [`PASS_DIVE_M`] of it on the inside), m.
 const PASS_REACH_MARGIN_M: f64 = 1.0;
+/// Share of the closing speed in the tow a pass counts on keeping once pulled out.
+const PASS_CLOSING_KEPT: f64 = 0.6;
 /// It pulls out once the gain in hand at the braking zone is down to this many meters plus
 /// this many seconds of the closing speed.
 const PASS_SLACK_M: f64 = 3.0;
@@ -174,6 +183,9 @@ pub(crate) struct Seen {
     /// Its deceleration along the track, m/s^2 (positive braking), measured from step to step
     /// when the runner says which car it is, else 0.
     pub decel: f64,
+    /// Its usual pace against this car's profile, measured where it is neither braking nor
+    /// in a braking zone (0 until measured).
+    pub steady_share: f64,
 }
 
 impl Seen {
@@ -243,6 +255,8 @@ pub(crate) struct Racecraft {
     seen_decel: [f64; MAX_SEEN],
     /// When each car was last seen, s.
     seen_t: [f64; MAX_SEEN],
+    /// Each car's usual pace share (see [`Seen::steady_share`]).
+    seen_share: [f64; MAX_SEEN],
     /// Share of the planned grip the car has (less in a wake), 0-1; 0 until first measured.
     grip: f64,
     /// Whether traffic is holding the car back this step (stuck detection ignores that).
@@ -342,6 +356,7 @@ pub(crate) fn perceive(input: &DriverInput<'_>, out: &mut [Seen; MAX_SEEN]) -> u
             vy: o.vy,
             progress: o.progress_m,
             decel: 0.0,
+            steady_share: 0.0,
         };
         count += 1;
     }
@@ -460,6 +475,21 @@ impl Racecraft {
                 *v = c.v_along;
                 c.decel = *d;
             }
+            if let Some(share) = self.seen_share.get_mut(k) {
+                let s_c = me.s + c.ds;
+                let steady = c.decel.abs() < STEADY_DECEL_MS2
+                    && sample(&plan.brake_dist, ds_c, s_c) > UNPLANNED_BRAKE_M;
+                let p = sample(&plan.speed, ds_c, s_c);
+                if steady && p > 1.0 {
+                    let now = (c.v_along / p).clamp(0.0, MAX_PACE_SHARE);
+                    *share = if *share > 0.0 {
+                        *share + SHARE_SMOOTHING * (now - *share)
+                    } else {
+                        now
+                    };
+                }
+                c.steady_share = *share;
+            }
         }
         let cars = seen.get(..count).unwrap_or(&[]);
         // The room across the road here and a little ahead (where the road narrows for the line
@@ -566,6 +596,10 @@ impl Racecraft {
             } else if abort {
                 self.pass = None;
                 self.gave_up_t = Some(t);
+                // Abort cleanly: keep the lane the car is in and ease back to the line over
+                // the next stretch, rather than swing straight back across.
+                self.hold = self.shift;
+                desired = line_here + self.hold;
             } else {
                 desired = lane;
                 self.pass = Some(Pass {
@@ -740,7 +774,8 @@ impl Racecraft {
             // enough behind to stay on the inside into it; a slow car ahead is passed whenever
             // there is room.
             let reaches = |side: f64| {
-                let closing = (me.v_along - c.v_along).max(0.0);
+                // Only part of the closing speed now lasts once out of the tow.
+                let closing = PASS_CLOSING_KEPT * (me.v_along - c.v_along).max(0.0);
                 // The same deadline a pass in progress is judged at.
                 let time_left = (brake_in - commit_m).max(0.0) / me.v.max(1.0);
                 let needed = if side == corner.0 {
@@ -759,7 +794,11 @@ impl Racecraft {
             // Not from inside a corner or where the line itself still swings across the road
             // (a corner exit): moving over there costs more than it gains.
             let ahead = sample(&line.offset, ds_c, me.s + PASS_SETTLED_M);
-            let straight = sample(&line.curvature, ds_c, me.s).abs() < 1.0 / CORNER_RADIUS_M
+            let straight = [0.0, 0.5 * PASS_SETTLED_M, PASS_SETTLED_M]
+                .iter()
+                .all(|&ahead| {
+                    sample(&line.curvature, ds_c, me.s + ahead).abs() < 1.0 / CORNER_RADIUS_M
+                })
                 && (ahead - line_here).abs() < PASS_LINE_SWING_M;
             let side = side.filter(|&s| slow || (straight && reaches(s)) || dives(s));
             if let Some(side) = side {
@@ -776,7 +815,22 @@ impl Racecraft {
             }
         }
 
-        // Move the lane toward its target.
+        // Move the lane toward its target, starting to slow its sideways motion early enough
+        // not to overshoot the road's edge.
+        let margin_lo = if self.shift_v < 0.0 {
+            self.shift_v * self.shift_v / (2.0 * LANE_ACCEL)
+        } else {
+            0.0
+        };
+        let margin_hi = if self.shift_v > 0.0 {
+            self.shift_v * self.shift_v / (2.0 * LANE_ACCEL)
+        } else {
+            0.0
+        };
+        let lane = lane.clamp(
+            (lane_lo + margin_lo).min(lane_hi),
+            (lane_hi - margin_hi).max(lane_lo),
+        );
         let target_shift = lane - line_here;
         let v_max = (LANE_SPEED_PER_MS * me.v).min(LANE_SPEED);
         let w = LANE_OMEGA;
@@ -873,7 +927,12 @@ fn follow(plan: &Plan, me: &Me, c: &Seen, gap: f64, brake: f64, gap_s: f64) -> (
     let room = gap - keep;
     let s_lead = me.s + c.ds;
     let p_lead = sample(&plan.speed, ds, s_lead).max(1.0);
-    let share = (v_lead / p_lead).clamp(0.0, MAX_PACE_SHARE);
+    let mut share = (v_lead / p_lead).clamp(0.0, MAX_PACE_SHARE);
+    // Braking for a corner earlier than this car would, the car ahead is below its usual share
+    // of this car's profile now but gets back to it at the apex.
+    if c.decel > STEADY_DECEL_MS2 && c.steady_share > 0.0 {
+        share = share.max(STEADY_SHARE_TRUST * c.steady_share);
+    }
     let pace_here = share * sample(&plan.speed, ds, me.s);
     // The other car's pace carried here, never far from its speed now (cars accelerate and
     // brake differently from this car's profile).
@@ -889,9 +948,12 @@ fn follow(plan: &Plan, me: &Me, c: &Seen, gap: f64, brake: f64, gap_s: f64) -> (
     let b = FOLLOW_BRAKE_SHARE * brake;
     let horizon = v * v / (2.0 * b) + 2.0 * ds;
     let mut cap = (v_lead * v_lead + 2.0 * b * room).max(0.0).sqrt();
-    // A car braking harder than this car plans to: stop within its stopping distance plus the
-    // room (both braking to a stop is the worst case).
-    if c.decel > b {
+    // A car braking harder than this car plans to where the plan does not brake (not slowing
+    // for a corner but stopping: a mistake, contact, a stopped car ahead of it): stop within its
+    // stopping distance plus the room (both braking to a stop is the worst case). Braking for
+    // a corner is covered by its pace above.
+    let unplanned = sample(&plan.brake_dist, ds, s_lead) > UNPLANNED_BRAKE_M;
+    if unplanned && c.decel > b {
         let stop = v_lead * v_lead / (2.0 * c.decel);
         cap = cap.min((2.0 * b * (room + stop)).max(0.0).sqrt());
     }
@@ -1002,7 +1064,7 @@ fn lane_speed_cap(
     // Curvature of a path at offset `w(i)` from the centerline: the centerline's curvature at
     // that offset plus the offset's own bending, over a chord of `2 h` samples.
     let h = LANE_CHORD_SAMPLES;
-    let span = (h as f64 * ds).powi(2);
+    let span = (h as f64 * ds) * (h as f64 * ds);
     let curvature = |i: usize, k: isize, w: &dyn Fn(usize) -> f64| {
         let kc = track.sample(i).curvature;
         let bend = (w(at(k + h)) - 2.0 * w(i) + w(at(k - h))) / span;
