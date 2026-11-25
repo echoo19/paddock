@@ -15,8 +15,12 @@
  * - truth_check: the change's expected effect judged by the inspection's own
  *   method (planInspection and judgeClaims) and noise floors, on the same runs.
  *
- * A car that is not valid (over the cap because of a later change, say) or
- * does not finish makes that cost not_evaluable, with the reason. Every run is
+ * A run that does not finish counts as laps x 300 s on that track, the rule
+ * the car totals use, so a change that makes the car retire is evaluated (and
+ * costs a great deal), and the when-made costs still add up exactly to the
+ * final car's total minus the starting car's; compute checks that they do. A
+ * car that is not valid (over the cap because of a later change, say) makes
+ * that cost not_evaluable, with the reason. Every run is
  * stored with its replay, content-derived, so `paddock team costs` re-simulates
  * the same runs and must reproduce the stored numbers exactly.
  */
@@ -100,7 +104,7 @@ export class TeamCosts {
     const config = this.p.teams.config(id);
     return sha256Hex(
       canonicalJson({
-        format: 'paddock-team-costs-2',
+        format: 'paddock-team-costs-3',
         sim_version: this.p.simVersion,
         ruleset_hash: this.p.rulesetHash,
         floors_hash: this.p.inspector.floors.hash,
@@ -280,14 +284,13 @@ export class TeamCosts {
     const dnfUs = micros(
       teams.config(id).laps * PADDOCK_STANDARD_V1.time_trial.dnf_seconds_per_lap,
     );
+    const finished = (r: Run): boolean => r.telemetry.status === 'finished';
+    /** A run's time in whole microseconds: its total, or laps x 300 s if it did not finish. */
+    const timeUs = (r: Run): number => (finished(r) ? micros(r.telemetry.total_time_s) : dnfUs);
     const carTimes = async (n: number): Promise<TeamCarTimes> => {
       const d = design(n);
       const runs = await Promise.all(tracks.map((lt) => run(d, lt)));
-      const total = runs.reduce(
-        (sum, r) =>
-          sum + (r.telemetry.status === 'finished' ? micros(r.telemetry.total_time_s) : dnfUs),
-        0,
-      );
+      const total = runs.reduce((sum, r) => sum + timeUs(r), 0);
       return {
         design_state: n,
         tracks: runs.map((r, i) => ({
@@ -317,31 +320,22 @@ export class TeamCosts {
         Promise.all(tracks.map((lt) => run(withDesign, lt))),
         Promise.all(tracks.map((lt) => run(withoutDesign, lt))),
       ]);
-      for (let i = 0; i < tracks.length; i++) {
-        const track = (tracks[i] as LoadedTrack).track.id;
-        for (const [r, name] of [
-          [withRuns[i] as Run, names.with],
-          [withoutRuns[i] as Run, names.without],
-        ] as const)
-          if (r.telemetry.status !== 'finished')
-            return {
-              status: 'not_evaluable',
-              reason: `${name} did not finish on ${track} (${r.telemetry.status}).`,
-            };
-      }
+      // A run that did not finish counts as laps x 300 s, like the car totals, and says how it ended.
       let sum = 0;
       const perTrack = tracks.map((lt, i) => {
-        const w = (withRuns[i] as Run).telemetry.total_time_s;
-        const wo = (withoutRuns[i] as Run).telemetry.total_time_s;
-        const d = micros(w) - micros(wo);
+        const w = withRuns[i] as Run;
+        const wo = withoutRuns[i] as Run;
+        const d = timeUs(w) - timeUs(wo);
         sum += d;
         return {
           track_id: lt.track.id,
-          with_s: w,
-          without_s: wo,
+          with_s: finished(w) ? w.telemetry.total_time_s : seconds(dnfUs),
+          without_s: finished(wo) ? wo.telemetry.total_time_s : seconds(dnfUs),
           delta_s: seconds(d),
-          with_run_id: (withRuns[i] as Run).run_id,
-          without_run_id: (withoutRuns[i] as Run).run_id,
+          with_run_id: w.run_id,
+          without_run_id: wo.run_id,
+          ...(finished(w) ? {} : { with_status: w.telemetry.status }),
+          ...(finished(wo) ? {} : { without_status: wo.telemetry.status }),
         };
       });
       return { status: 'evaluated', delta_s: seconds(sum), tracks: perTrack };
@@ -369,6 +363,19 @@ export class TeamCosts {
       ),
       this.truthChecks(id, designs, changes, finalState, tracks, run),
     ]);
+    // The when-made costs telescope: each is the car after a change against the car before it, and the
+    // changes chain from the starting car to the signed-off one, so they sum exactly to final minus
+    // baseline, retirements included.
+    if (whenMade.every((c) => c.status === 'evaluated')) {
+      const summed = whenMade.reduce((a, c) => a + micros(c.delta_s ?? 0), 0);
+      const total = micros(final.total_time_s) - micros(baseline.total_time_s);
+      if (summed !== total)
+        throw new ToolFailure(
+          'internal',
+          `Team session ${id}: the costs when made sum to ${seconds(summed)} s, not the ${seconds(total)} s ` +
+            'between the signed-off car and the starting car.',
+        );
+    }
     return {
       baseline,
       final,

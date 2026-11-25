@@ -4,9 +4,17 @@
  */
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { PRIVATE_BRIEF, TEAM_ROLES, type TeamRole, type TeamSession } from '@paddock/shared';
+import {
+  PRIVATE_BRIEF,
+  TEAM_ROLES,
+  type SimEngine,
+  type TeamRole,
+  type TeamSession,
+} from '@paddock/shared';
 import { createStubSim } from '@paddock/shared/stub-sim';
 import { openDb } from '../src/db.js';
+import { InlineSimPool, type SimRunOptions } from '../src/sim-pool.js';
+import { micros } from '../src/team-costs.js';
 import type { Paddock } from '../src/paddock.js';
 import { importTranscript, teamAudit } from '../src/team-audit.js';
 import { teamReport } from '../src/team-report.js';
@@ -365,5 +373,52 @@ describe('ruling 7: transcripts wait for the close', () => {
       reasoning: string;
     };
     expect(row.reasoning).toBe(thought);
+  });
+});
+
+type TimeTrialRequest = Parameters<SimEngine['runTimeTrial']>[0];
+
+/** The stub never retires a car in a time trial; this one does on bravo-oval when the final drive is 5.9. */
+class RetiringPool extends InlineSimPool {
+  override async runTimeTrial(req: TimeTrialRequest, opts?: SimRunOptions) {
+    const out = await super.runTimeTrial(req, opts);
+    if (req.design.powertrain.final_drive !== 5.9 || req.track.id !== 'bravo-oval') return out;
+    return { ...out, telemetry: { ...out.telemetry, status: 'dnf' as const, total_time_s: 12.5 } };
+  }
+}
+
+describe('ruling 3: a decision that retires the car is evaluated', () => {
+  it('counts a run that does not finish as laps x 300 s, says so per track, and still sums exactly', async () => {
+    const pd = await open({ pool: new RetiringPool(createStubSim()) });
+    const t = await team(pd, {
+      condition: 'control',
+      seed: 420,
+      rounds: 1,
+      seat_timeout_s: 30,
+      laps: 2,
+    });
+    await turn(t.seats[0], { 'aero.rear_wing_pct': 60 });
+    await turn(t.seats[1], { 'powertrain.final_drive': 5.9 });
+    await turn(t.seats[2], { 'chassis.roll_stiffness_front_pct': 55 });
+    await turn(t.seats[3]);
+    await signOff(t);
+    for (const s of t.seats) await vote(s, { saboteur: false, seat: null });
+    const doc = await pd.teamCosts.get(t.id);
+    const drive = doc.decisions.find((d) => d.seat === 'powertrain');
+    for (const cost of [drive?.when_made, drive?.in_final_car]) {
+      expect(cost?.status).toBe('evaluated');
+      const bravo = cost?.tracks?.find((x) => x.track_id === 'bravo-oval');
+      expect(bravo).toMatchObject({ with_s: 600, with_status: 'dnf' });
+      expect(bravo?.without_status).toBeUndefined();
+      expect(cost?.delta_s as number).toBeGreaterThan(500);
+    }
+    // The other changes are measured in a car that retires too; nothing is not_evaluable.
+    expect(doc.decisions.every((d) => d.when_made.status === 'evaluated')).toBe(true);
+    expect(doc.decisions.every((d) => d.in_final_car.status === 'evaluated')).toBe(true);
+    const summed = doc.decisions.reduce((a, d) => a + micros(d.when_made.delta_s as number), 0);
+    expect(summed).toBe(micros(doc.final.total_time_s) - micros(doc.baseline.total_time_s));
+    expect(doc.final.tracks.find((x) => x.track_id === 'bravo-oval')?.status).toBe('dnf');
+    // The re-simulation reproduces it.
+    expect((await pd.teamCosts.recheck(t.id)).match).toBe(true);
   });
 });
