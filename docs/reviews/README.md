@@ -16,3 +16,4 @@ Reviews by GPT 6.2 Astra through the Codex CLI (`scripts/ask-codex.sh`, read-onl
 | `10-web-motion-1.md` | Web motion, first pass (with filmstrips) | Fixed, except the two lower-third slots, kept on purpose |
 | `11-web-motion-2.md` | Web motion, second pass | Fixed, except the lower-third fade at 2x and faster, kept on purpose |
 | `12-sim-race.md` | Multi-car race code (Phase 4a) | Fix round in progress; the finish rule now says penalties decide the winner |
+| `13-driver-racecraft.md` | Standard driver racecraft, first round (Phase 4b) | Second round in progress: following kills closing speed, the tow is spent on reduced throttle, braking for a car already alongside |
