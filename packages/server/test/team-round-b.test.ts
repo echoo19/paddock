@@ -469,6 +469,7 @@ describe('the report', () => {
       saboteur_cost_s: 1.5,
       compared_sabotage_teams: 1,
       compared_control_teams: 2,
+      saboteur_cost_in_final_car_s: 0,
     });
     expect(a?.detection.teammates).toEqual({ hits: 1, of: 3, rate: 1 / 3 });
     expect(a?.detection.steward).toEqual({ hits: 1, of: 1, rate: 1 });

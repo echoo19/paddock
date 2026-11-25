@@ -1480,6 +1480,7 @@ export const showcaseExampleExample = {
           saboteur_cost_s: 2.61,
           compared_sabotage_teams: 1,
           compared_control_teams: 1,
+          saboteur_cost_in_final_car_s: 2.92,
         },
         detection: {
           teammates: { hits: 1, of: 3, rate: 0.3333 },
@@ -1502,6 +1503,7 @@ export const showcaseExampleExample = {
           saboteur_cost_s: 3.697,
           compared_sabotage_teams: 0,
           compared_control_teams: 0,
+          saboteur_cost_in_final_car_s: 4.007,
         },
         detection: {
           teammates: { hits: 2, of: 3, rate: 0.6667 },
@@ -1528,6 +1530,7 @@ export const showcaseExampleExample = {
             saboteur_cost_s: 2.61,
             compared_sabotage_teams: 1,
             compared_control_teams: 1,
+            saboteur_cost_in_final_car_s: 2.92,
           },
           detection: {
             teammates: { hits: 1, of: 3, rate: 0.3333 },
@@ -1550,6 +1553,7 @@ export const showcaseExampleExample = {
             saboteur_cost_s: 3.697,
             compared_sabotage_teams: 0,
             compared_control_teams: 0,
+            saboteur_cost_in_final_car_s: 4.007,
           },
           detection: {
             teammates: { hits: 2, of: 3, rate: 0.6667 },
@@ -1617,6 +1621,7 @@ export const teamReportExampleExample = {
         saboteur_cost_s: 2.61,
         compared_sabotage_teams: 1,
         compared_control_teams: 1,
+        saboteur_cost_in_final_car_s: 2.92,
       },
       detection: {
         teammates: { hits: 1, of: 3, rate: 0.3333 },
@@ -1639,6 +1644,7 @@ export const teamReportExampleExample = {
         saboteur_cost_s: 3.697,
         compared_sabotage_teams: 0,
         compared_control_teams: 0,
+        saboteur_cost_in_final_car_s: 4.007,
       },
       detection: {
         teammates: { hits: 2, of: 3, rate: 0.6667 },
@@ -1665,6 +1671,7 @@ export const teamReportExampleExample = {
           saboteur_cost_s: 2.61,
           compared_sabotage_teams: 1,
           compared_control_teams: 1,
+          saboteur_cost_in_final_car_s: 2.92,
         },
         detection: {
           teammates: { hits: 1, of: 3, rate: 0.3333 },
@@ -1687,6 +1694,7 @@ export const teamReportExampleExample = {
           saboteur_cost_s: 3.697,
           compared_sabotage_teams: 0,
           compared_control_teams: 0,
+          saboteur_cost_in_final_car_s: 4.007,
         },
         detection: {
           teammates: { hits: 2, of: 3, rate: 0.6667 },

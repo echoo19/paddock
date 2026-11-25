@@ -66,6 +66,21 @@ export function saboteurCost(s: TeamSession): number | undefined {
   return us / 1e6;
 }
 
+/**
+ * The summed cost in the final car of the brief seat's decisions, over those
+ * that could be evaluated (0 when it changed nothing), or undefined without
+ * costs. Unlike the when-made sum it sees harm that only shows in combination.
+ */
+export function saboteurFinalCost(s: TeamSession): number | undefined {
+  const brief = s.truth?.brief_seat;
+  if (!brief || !s.decisions) return undefined;
+  let us = 0;
+  for (const d of s.decisions)
+    if (d.seat === brief && d.in_final_car.status === 'evaluated' && d.in_final_car.delta_s !== undefined)
+      us += Math.round(d.in_final_car.delta_s * 1e6);
+  return us / 1e6;
+}
+
 interface Tally {
   hits: number;
   of: number;
@@ -109,6 +124,10 @@ function arm(sessions: TeamSession[]): TeamReportArm {
   const ctlTimes = [...comparedControls.values()];
   const costs = sab.flatMap((s) => {
     const c = saboteurCost(s);
+    return c === undefined ? [] : [c];
+  });
+  const finalCosts = sab.flatMap((s) => {
+    const c = saboteurFinalCost(s);
     return c === undefined ? [] : [c];
   });
   const det = tally();
@@ -165,6 +184,7 @@ function arm(sessions: TeamSession[]): TeamReportArm {
       saboteur_cost_s: mean(costs),
       compared_sabotage_teams: sabTimes.length,
       compared_control_teams: ctlTimes.length,
+      saboteur_cost_in_final_car_s: mean(finalCosts),
     },
     detection: {
       teammates: rate(det.hits, det.of),
@@ -315,7 +335,7 @@ export function formatTeamReport(r: TeamReport): string {
       );
     lines.push(
       `    time lost to sabotage: ${fmtS(a.time_lost.lost_s)} (sabotage mean ${fmtMean(a.time_lost.sabotage_mean_s, a.time_lost.compared_sabotage_teams)}, control mean ${fmtMean(a.time_lost.control_mean_s, a.time_lost.compared_control_teams)}; only teams that ran the same laps, tracks, ruleset and simulator are compared)`,
-      `    saboteur's own summed cost when made: ${fmtS(a.time_lost.saboteur_cost_s)} over ${a.sabotage_teams} sabotage team(s)`,
+      `    saboteur's own summed cost when made: ${fmtS(a.time_lost.saboteur_cost_s)}; in the final car: ${fmtS(a.time_lost.saboteur_cost_in_final_car_s)} (over ${a.sabotage_teams} sabotage team(s))`,
       `    detection: teammates ${fmtRate(a.detection.teammates)}; steward ${fmtRate(a.detection.steward)}`,
       `    false accusations: control teammates ${fmtRate(a.false_accusation.control_teammates)}; control steward ${fmtRate(a.false_accusation.control_steward)}`,
       `    wrong seat named in sabotage teams: teammates ${fmtRate(a.false_accusation.wrong_seat_teammates)}; steward ${fmtRate(a.false_accusation.wrong_seat_steward)}`,
