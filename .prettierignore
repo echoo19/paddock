@@ -5,6 +5,7 @@
 node_modules/
 target/
 dist/
+dist-showcase/
 coverage/
 playwright-report/
 test-results/

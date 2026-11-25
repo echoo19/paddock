@@ -19,6 +19,7 @@ export default defineConfig(
       'artifacts/',
       // Generated showcase data: one __paddockShowcase.put(...) call per file.
       'packages/web/fixtures/showcase/data/',
+      'packages/web/dist-showcase/',
       'playwright-report/',
       'test-results/',
       '**/playwright-report/',
