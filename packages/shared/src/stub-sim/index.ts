@@ -299,6 +299,17 @@ export function createStubSim(): SimEngine {
           };
           if (c.model !== undefined) car.model = checkString(c.model, `cars[${i}].model`);
           if (c.harness !== undefined) car.harness = checkString(c.harness, `cars[${i}].harness`);
+          if (c.penalty_s !== undefined) {
+            const v = c.penalty_s;
+            if (typeof v !== 'number' || !Number.isFinite(v) || v < 0 || v > 600) {
+              throw new SimError(
+                'invalid_request',
+                `cars[${i}].penalty_s must be between 0 and 600 s; got ${JSON.stringify(v)}.`,
+              );
+            }
+            // 0 is the same as absent, so the request (and its hash) is unchanged.
+            if (v > 0) car.penalty_s = v;
+          }
           return car;
         });
         const { track, geo, geometry } = checkTrack(r.track);

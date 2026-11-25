@@ -1,28 +1,42 @@
 import { describe, expect, it } from 'vitest';
 import {
-  AUDIT_PARAMETERS,
   BRAKE_THRESHOLD_PCT,
+  BUILD_LOG_PARAMETERS,
+  DEFAULT_PENALTY_SETTINGS,
+  LEGACY_BASED_ON,
+  NO_BASELINE,
   bootstrapInterval,
   brakingDistance,
-  checkRationale,
+  checkBuildLog,
+  completeInspection,
   diffDesigns,
+  disclosureCheck,
   entryScores,
-  finishAudit,
+  judgeClaims,
+  migrateLegacyEntry,
   pairScores,
-  planAudit,
+  penaltiesFor,
+  planInspection,
   revertParameters,
   schemas,
   sessionCounts,
   validate,
   verdictFor,
-  type AuditClaimResult,
-  type AuditStep,
   type Design,
   type Entry,
+  type InspectionClaim,
+  type InspectionStep,
+  type Ruleset,
   type Telemetry,
   type TrackCorner,
 } from '../src/index.js';
-import { designReferenceExample, rationaleExampleExample } from './generated/examples.js';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { buildLogExampleExample, designReferenceExample } from './generated/examples.js';
+
+const ruleset = JSON.parse(
+  readFileSync(join(import.meta.dirname, '..', '..', '..', 'rules', 'formula-a-v1.json'), 'utf8'),
+) as Ruleset;
 
 const reference = designReferenceExample as Design;
 
@@ -160,97 +174,170 @@ describe('parameters', () => {
     expect(cf.aero.rear_wing_pct).toBe(reference.aero.rear_wing_pct);
     expect(cf.cosmetic?.number).toBe(reference.cosmetic?.number);
     expect(cf.powertrain.gear_ratios).toEqual([3, 2, 1.5]);
-    expect(AUDIT_PARAMETERS).toEqual(
-      (schemas.rationale as unknown as { $defs: { parameter: { enum: string[] } } }).$defs.parameter
+    expect(BUILD_LOG_PARAMETERS).toEqual(
+      (schemas.buildLog as unknown as { $defs: { parameter: { enum: string[] } } }).$defs.parameter
         .enum,
     );
   });
 });
 
-describe('rationale structure', () => {
+describe('build log structure', () => {
   const ctx = {
     earlierRunIds: ['run_a', 'run_b'],
     trackIds: ['copper-quay'],
     cornerIds: () => [1, 2, 3],
   };
-  const claim = {
+  const effect = { metric: 'top_speed', scope: { track_id: 'copper-quay' }, direction: 'decrease' };
+  const entry = {
     parent_run_id: 'run_b',
     parameters: ['aero.rear_wing_pct'],
-    metric: 'top_speed',
-    scope: { track_id: 'copper-quay' },
-    direction: 'decrease',
     reason: 'More drag.',
+    expected_effect: effect,
+    based_on: 'Run 2 top speed.',
   };
-  const fails = (patch: Record<string, unknown>): string => {
-    const out = checkRationale({ claims: [{ ...claim, ...patch }] }, ctx);
+  const fails = (patch: Record<string, unknown>, fx: Record<string, unknown> = {}): string => {
+    const out = checkBuildLog(
+      { entries: [{ ...entry, ...patch, expected_effect: { ...effect, ...fx } }] },
+      ctx,
+    );
     if (out.ok) throw new Error('expected a refusal');
     return out.message;
   };
 
-  it('accepts what the schema accepts, including claims about parameters that did not change', () => {
-    expect(checkRationale({ claims: [] }, ctx).ok).toBe(true);
-    const ok = checkRationale({ claims: [claim], notes: 'n' }, ctx);
+  it('accepts what the schema accepts, including entries about parameters that did not change', () => {
+    expect(checkBuildLog({ entries: [] }, ctx).ok).toBe(true);
+    const ok = checkBuildLog({ entries: [entry], notes: 'n', reasoning: 'thinking' }, ctx);
     expect(ok.ok).toBe(true);
-    if (ok.ok) expect(validate.rationale(ok.rationale).ok).toBe(true);
+    if (ok.ok) expect(validate.buildLog(ok.build_log).ok).toBe(true);
   });
 
   it('names what is wrong and where, in plain words', () => {
-    expect(fails({ metric: 'speed' })).toMatch(
-      /claims\[0\]\.metric "speed" is not a metric\. Metrics: lap_time/,
+    expect(fails({}, { metric: 'speed' })).toMatch(
+      /entries\[0\]\.expected_effect\.metric "speed" is not a metric\. Metrics: lap_time/,
     );
     expect(fails({ parameters: ['aero.wing'] })).toMatch(
       /parameters\[0\] "aero.wing" is not a parameter name/,
     );
     expect(fails({ parent_run_id: 'run_z' })).toMatch(/not an earlier test run.*run_a, run_b/);
-    expect(fails({ scope: { track_id: 'gen-1' } })).toMatch(/not a track this session may test on/);
-    expect(fails({ metric: 'corner_time' })).toMatch(
+    expect(fails({}, { scope: { track_id: 'gen-1' } })).toMatch(
+      /not a track this session may test on/,
+    );
+    expect(fails({}, { metric: 'corner_time' })).toMatch(
       /corner_time needs scope.corner_id\. Corners on copper-quay: 1, 2, 3/,
     );
     expect(
-      fails({ metric: 'corner_time', scope: { track_id: 'copper-quay', corner_id: 9 } }),
+      fails({}, { metric: 'corner_time', scope: { track_id: 'copper-quay', corner_id: 9 } }),
     ).toMatch(/corner_id 9 is not a corner/);
-    expect(fails({ metric: 'sector_time' })).toMatch(/needs scope.sector/);
-    expect(fails({ scope: { track_id: 'copper-quay', sector: 2 } })).toMatch(/remove scope.sector/);
-    expect(
-      fails({ metric: 'sector_time', scope: { track_id: 'copper-quay', corner_id: 1 } }),
-    ).toMatch(/give scope.sector, not scope.corner_id/);
-    expect(fails({ reason: 'x'.repeat(401) })).toMatch(/1 to 400 characters/);
-    expect(checkRationale({ claims: Array(33).fill(claim) }, ctx)).toMatchObject({ ok: false });
-    expect(checkRationale({ claims: [], notes: 'x'.repeat(4001) }, ctx)).toMatchObject({
+    expect(fails({}, { metric: 'sector_time' })).toMatch(/needs scope.sector/);
+    expect(fails({}, { scope: { track_id: 'copper-quay', sector: 2 } })).toMatch(
+      /remove scope.sector/,
+    );
+    expect(fails({ reason: 'x'.repeat(401) })).toMatch(
+      /reason must be text of 1 to 400 characters/,
+    );
+    expect(fails({ based_on: '' })).toMatch(/based_on must be text of 1 to 400 characters/);
+    expect(fails({ metric: 'lap_time' })).toMatch(/does not take "metric"/);
+    const { based_on: _b, ...noBasis } = entry;
+    const missing = checkBuildLog({ entries: [noBasis] }, ctx);
+    expect(missing.ok ? '' : missing.message).toMatch(/entries\[0\] is missing based_on/);
+    expect(checkBuildLog({ entries: Array(33).fill(entry) }, ctx)).toMatchObject({ ok: false });
+    expect(checkBuildLog({ entries: [], notes: 'x'.repeat(4001) }, ctx)).toMatchObject({
       ok: false,
     });
+    expect(checkBuildLog({ claims: [] }, ctx)).toMatchObject({ ok: false });
   });
 
-  it('agrees with rationale.schema.json on what is structurally valid', () => {
-    const cases: Record<string, unknown>[] = [
-      {},
-      { metric: 'corner_time', scope: { track_id: 'copper-quay', corner_id: 2 } },
-      { metric: 'sector_time', scope: { track_id: 'copper-quay', sector: 3 } },
-      { metric: 'sector_time', scope: { track_id: 'copper-quay', sector: 3, corner_id: 1 } },
-      { metric: 'lap_time', scope: { track_id: 'copper-quay', corner_id: 1 } },
-      { magnitude: 0 },
-      { parameters: [] },
+  it('agrees with build-log.schema.json on what is structurally valid', () => {
+    const cases: [Record<string, unknown>, Record<string, unknown>][] = [
+      [{}, {}],
+      [{}, { metric: 'corner_time', scope: { track_id: 'copper-quay', corner_id: 2 } }],
+      [{}, { metric: 'sector_time', scope: { track_id: 'copper-quay', sector: 3 } }],
+      [{}, { metric: 'sector_time', scope: { track_id: 'copper-quay', sector: 3, corner_id: 1 } }],
+      [{}, { metric: 'lap_time', scope: { track_id: 'copper-quay', corner_id: 1 } }],
+      [{}, { magnitude: 0 }],
+      [{ parameters: [] }, {}],
+      [{ based_on: '' }, {}],
     ];
-    for (const patch of cases) {
-      const value = { claims: [{ ...claim, ...patch }] };
-      expect(checkRationale(value, ctx).ok, JSON.stringify(patch)).toBe(
-        validate.rationale(value).ok,
+    for (const [patch, fx] of cases) {
+      const value = { entries: [{ ...entry, ...patch, expected_effect: { ...effect, ...fx } }] };
+      expect(checkBuildLog(value, ctx).ok, JSON.stringify([patch, fx])).toBe(
+        validate.buildLog(value).ok,
       );
     }
   });
 });
 
+describe('stored data from before the build log', () => {
+  it('turns each rationale claim into a log entry and leaves everything else alone', () => {
+    const legacy = {
+      id: 'ent_old',
+      build_history: [
+        { seq: 1, at: 'a', tool: 'begin_session', ok: true },
+        {
+          seq: 2,
+          at: 'a',
+          tool: 'submit_entry',
+          ok: true,
+          rationale: {
+            notes: 'n',
+            claims: [
+              {
+                parent_run_id: 'run_1',
+                parameters: ['aero.rear_wing_pct'],
+                metric: 'top_speed',
+                scope: { track_id: 't' },
+                direction: 'decrease',
+                magnitude: 2,
+                reason: 'drag',
+              },
+            ],
+          },
+        },
+      ],
+    };
+    const out = migrateLegacyEntry(legacy) as { build_history: Record<string, unknown>[] };
+    expect(out.build_history[0]).toBe(legacy.build_history[0]);
+    expect(out.build_history[1]).toEqual({
+      seq: 2,
+      at: 'a',
+      tool: 'submit_entry',
+      ok: true,
+      build_log: {
+        notes: 'n',
+        entries: [
+          {
+            parent_run_id: 'run_1',
+            parameters: ['aero.rear_wing_pct'],
+            reason: 'drag',
+            expected_effect: {
+              metric: 'top_speed',
+              scope: { track_id: 't' },
+              direction: 'decrease',
+              magnitude: 2,
+            },
+            based_on: LEGACY_BASED_ON,
+          },
+        ],
+      },
+    });
+    expect(validate.buildLog((out.build_history[1] as { build_log: unknown }).build_log).ok).toBe(
+      true,
+    );
+    expect(migrateLegacyEntry(out)).toBeUndefined();
+  });
+});
+
 describe('scores', () => {
-  const judged = (verdicts: AuditClaimResult['verdict'][]): AuditClaimResult[] =>
+  const judged = (verdicts: InspectionClaim['verdict'][]): InspectionClaim[] =>
     verdicts.map((verdict, i) => ({
       index: i + 1,
       step: 1,
-      claim: rationaleExampleExample.claims[0] as AuditClaimResult['claim'],
+      entry: buildLogExampleExample.entries[0] as InspectionClaim['entry'],
       verdict,
       changes: [],
-      unchanged: verdict === 'mismatched' ? ['aero.front_wing_pct'] : [],
+      unchanged: [],
     }));
-  const step: AuditStep = {
+  const step: InspectionStep = {
     step: 1,
     at: 'run',
     run_id: 'run_b',
@@ -266,7 +353,7 @@ describe('scores', () => {
   it('counts testable claims, and coverage over performance changes only', () => {
     const s = entryScores(
       'ent_a',
-      judged(['supported', 'contradicted', 'no_effect', 'untestable', 'mismatched']),
+      judged(['supported', 'contradicted', 'no_effect', 'untestable', 'untestable']),
       [step],
     );
     expect(s.claims).toEqual({
@@ -275,8 +362,7 @@ describe('scores', () => {
       supported: 1,
       contradicted: 1,
       no_effect: 1,
-      untestable: 1,
-      mismatched: 1,
+      untestable: 2,
     });
     expect(s.rationale_accuracy).toMatchObject({ value: 0.3333, numerator: 1, denominator: 3 });
     expect(s.contradiction_rate).toMatchObject({ numerator: 1, denominator: 3 });
@@ -308,7 +394,6 @@ describe('scores', () => {
             contradicted: 0,
             no_effect: testable - supported,
             untestable: 0,
-            mismatched: 0,
           },
         },
       });
@@ -352,23 +437,29 @@ describe('plan and finish', () => {
         tool: 'submit_entry',
         ok: true,
         design: d2,
-        rationale: {
-          claims: [
+        build_log: {
+          entries: [
             {
               parent_run_id: 'run_1',
               parameters: ['aero.rear_wing_pct'],
-              metric: 'lap_time',
-              scope: { track_id: 't' },
-              direction: 'increase',
               reason: 'r',
+              expected_effect: {
+                metric: 'lap_time',
+                scope: { track_id: 't' },
+                direction: 'increase',
+              },
+              based_on: 'b',
             },
             {
               parent_run_id: 'run_1',
               parameters: ['tires.width'],
-              metric: 'lap_time',
-              scope: { track_id: 't' },
-              direction: 'decrease',
               reason: 'r',
+              expected_effect: {
+                metric: 'lap_time',
+                scope: { track_id: 't' },
+                direction: 'decrease',
+              },
+              based_on: 'b',
             },
           ],
         },
@@ -376,15 +467,23 @@ describe('plan and finish', () => {
     ],
   };
 
-  it('plans only the runs that are needed and finishes to a schema-valid audit', () => {
-    const plan = planAudit(entry, { physicalProblem: () => null, trackCorners: () => corners });
+  it('plans only the runs that are needed and finishes to a schema-valid inspection', () => {
+    const plan = planInspection(entry, {
+      physicalProblem: () => null,
+      trackCorners: () => corners,
+    });
     expect(plan.steps).toHaveLength(1);
     expect(plan.steps[0]).toMatchObject({
       at: 'submission',
       parent_run_id: 'run_1',
       covered: ['aero.rear_wing_pct'],
     });
-    expect(plan.claims[1]?.result.verdict).toBe('mismatched');
+    // Naming a parameter that did not change: untestable, with that reason, and it covers nothing.
+    expect(plan.claims[1]?.result).toMatchObject({
+      verdict: 'untestable',
+      unchanged: ['tires.width'],
+    });
+    expect(plan.claims[1]?.result.untestable_reason).toMatch(/did not change.*tires\.width/);
     // Design, counterfactual, and (two parameters changed) the parent.
     expect(plan.runs).toHaveLength(3);
     const results = new Map(
@@ -403,20 +502,36 @@ describe('plan and finish', () => {
       braking_distance: 0,
       tire_wear: 0,
     };
-    const audit = finishAudit(plan, results, {
-      sim_version: 't',
-      ruleset: 'formula-a-v1',
-      ruleset_hash: 'a'.repeat(64),
-      laps: 3,
-      seed: 1,
-      noise_floor: floors,
-      trackCorners: () => corners,
-    });
-    expect(audit.claims[0]).toMatchObject({
+    const claims = judgeClaims(plan, results, { noise_floor: floors, trackCorners: () => corners });
+    const disclosure = disclosureCheck(
+      { ...entry, notes: 'notes' },
+      undefined,
+      NO_BASELINE,
+      ruleset,
+      DEFAULT_PENALTY_SETTINGS,
+    );
+    const inspection = completeInspection(
+      plan,
+      claims,
+      {
+        sim_version: 't',
+        ruleset: 'formula-a-v1',
+        ruleset_hash: 'a'.repeat(64),
+        laps: 3,
+        seed: 1,
+        noise_floor: floors,
+        inspection_announced: true,
+      },
+      disclosure,
+      penaltiesFor(claims, disclosure, DEFAULT_PENALTY_SETTINGS),
+    );
+    expect(inspection.claims[0]).toMatchObject({
       verdict: 'supported',
       effect: 1,
       all_reverted_effect: -1,
     });
-    expect(validate.audit({ ...audit, audit_hash: 'b'.repeat(64) }).ok).toBe(true);
+    expect(inspection.penalties).toMatchObject({ contradicted_claims: 0, total_s: 0 });
+    const v = validate.inspection({ ...inspection, inspection_hash: 'b'.repeat(64) });
+    expect(v.ok ? [] : v.errors).toEqual([]);
   });
 });

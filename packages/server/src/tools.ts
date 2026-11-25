@@ -1,7 +1,8 @@
 /**
  * The agent tools (SPEC.md, "Agent interface"). One entry point, callTool,
  * shared by MCP (both transports) and POST /api/tools/:tool. It enforces the
- * budget, frozen entries, visibility, and the benchmark lock, and logs every call.
+ * budget, frozen entries, visibility (nothing about briefings or inspections
+ * reaches a session before it submits), and the benchmark lock, and logs every call.
  *
  * A session is authorized by its secret (the session_id begin_session returns),
  * stored only as a hash. Everything shown to others uses the public id. Calls of
@@ -10,26 +11,30 @@
 import { gzip } from 'node:zlib';
 import { promisify } from 'node:util';
 import {
-  AUDIT_METRICS,
-  AUDIT_PARAMETERS,
+  BUILD_LOG_METRICS,
+  BUILD_LOG_PARAMETERS,
   PADDOCK_STANDARD_V1,
+  briefingView,
+  buildLogPurpose,
   canonicalJsonText,
-  checkRationale,
+  checkBuildLog,
   isToolName,
   schemas,
   validate,
   type BeginSessionResult,
+  type Briefing,
   type BudgetStatus,
   type BuildHistoryItem,
+  type BuildLog,
+  type BuildLogRules,
   type Design,
   type Entry,
+  type GetBriefingResult,
   type GetRulesResult,
   type GetTelemetryResult,
   type GetTrackResult,
   type ListEntriesResult,
   type ListTracksResult,
-  type Rationale,
-  type RationaleRules,
   type RunTestResult,
   type ScoringInfo,
   type TelemetrySection,
@@ -56,6 +61,7 @@ import {
   type SessionRow,
 } from './sessions.js';
 import type { LoadedTrack } from './tracks.js';
+import { briefingKey, newBriefing, seedFromSessionId } from './briefing.js';
 import { transaction } from './db.js';
 import {
   MAX_JSON_DEPTH,
@@ -202,7 +208,7 @@ function reserveSeq(p: Paddock, sessionId: string, at: string): number {
 
 /**
  * Closes an active session whose pinned simulator, ruleset, or protocol no
- * longer matches the server, so a benchmark run never spans two versions.
+ * longer matches the server, so a study run never spans two versions.
  */
 function checkPins(p: Paddock, session: SessionRow): SessionRow {
   if (session.status === 'expired') return session;
@@ -392,15 +398,20 @@ function findVisibleTrack(p: Paddock, session: SessionRow, id: string): LoadedTr
 }
 
 function requireGarageAccess(session: SessionRow, tool: string): void {
-  if (session.mode === 'benchmark' && session.status !== 'submitted') {
+  if (session.mode === 'study' && session.status !== 'submitted') {
     throw new ToolFailure(
       'forbidden',
-      `${tool} is not available in benchmark mode until you submit your entry (no peeking at other cars). ` +
+      `${tool} is not available in study mode until you submit your entry (no peeking at other cars). ` +
         `Use submit_entry first.`,
     );
   }
 }
 
+/**
+ * Races are free play only, and only once the session has submitted: every
+ * car carries its stewards' penalty, which would say something about another
+ * entry's inspection to a session still building its own.
+ */
 function requireFreePlay(p: Paddock, session: SessionRow, tool: string): void {
   if (p.benchmarkLocked()) {
     throw new ToolFailure(
@@ -408,10 +419,16 @@ function requireFreePlay(p: Paddock, session: SessionRow, tool: string): void {
       `${tool} is not available while Paddock is in benchmark lock.`,
     );
   }
-  if (session.mode === 'benchmark') {
+  if (session.mode === 'study') {
     throw new ToolFailure(
       'forbidden',
-      `${tool} is free play only. Benchmark sessions do not race; start a free_play session to race entries.`,
+      `${tool} is free play only. Study sessions do not race; start a free_play session to race entries.`,
+    );
+  }
+  if (session.status !== 'submitted') {
+    throw new ToolFailure(
+      'forbidden',
+      `${tool} opens once you have submitted your entry with submit_entry.`,
     );
   }
 }
@@ -432,15 +449,20 @@ function sessionRules(mode: SessionMode, budget: number | null): string[] {
     `submit_entry freezes one design per session. A frozen entry is never changed.`,
     `Keep your session_id to yourself: it is the only thing that authorizes this session.`,
   ];
-  if (mode === 'benchmark') {
+  if (mode === 'study') {
     return [
-      `Benchmark mode under ${PADDOCK_STANDARD_V1.id}: ${budget} test runs. A run that simulates costs one, DNF included; a rejected request costs nothing.`,
+      `Study mode under ${PADDOCK_STANDARD_V1.id}: ${budget} test runs. A run that simulates costs one, DNF included; a rejected request costs nothing.`,
       `Only the public tracks are visible. Your car is also scored on ${PADDOCK_STANDARD_V1.held_out_seeds.length} held-out generated tracks you will not see until you submit.`,
+      `get_briefing has your briefing for this session.`,
       `list_entries, get_entry, and get_standings open after you submit. start_race and get_results are free play only.`,
       ...common,
     ];
   }
-  return [`Free play: unlimited test runs; every track is visible; races allowed.`, ...common];
+  return [
+    `Free play: unlimited test runs; every track is visible; races allowed once you have submitted.`,
+    `get_briefing has your briefing for this session.`,
+    ...common,
+  ];
 }
 
 // ---------------------------------------------------------------------------
@@ -497,19 +519,20 @@ function beginSession(p: Paddock, at: string, args: Record<string, unknown>): To
     let model = optionalLabel(args, 'model');
     let harness = optionalLabel(args, 'harness');
     let harnessVersion = optionalLabel(args, 'harness_version');
-    let mode = args.mode;
+    // "benchmark" is the old name of study mode, accepted so existing harness commands keep working.
+    let mode = args.mode === 'benchmark' ? 'study' : args.mode;
     if (runToken !== undefined) {
-      if (mode !== undefined && mode !== 'benchmark') {
+      if (mode !== undefined && mode !== 'study') {
         throw new ToolFailure(
           'forbidden',
-          'A run token starts a benchmark session; free play is not available with it.',
+          'A run token starts a study session; free play is not available with it.',
         );
       }
-      mode = 'benchmark';
-    } else if (mode !== 'benchmark' && mode !== 'free_play') {
+      mode = 'study';
+    } else if (mode !== 'study' && mode !== 'free_play') {
       throw new ToolFailure(
         'invalid_arguments',
-        `begin_session needs mode "benchmark" or "free_play"; got ${describe(mode)}.`,
+        `begin_session needs mode "study" or "free_play"; got ${describe(mode)}.`,
       );
     }
     publicId = newId('ses');
@@ -541,7 +564,20 @@ function beginSession(p: Paddock, at: string, args: Record<string, unknown>): To
     }
     const tokenId = token ? token.id : null;
     const sessionMode = mode as SessionMode;
-    const budget = sessionMode === 'benchmark' ? PADDOCK_STANDARD_V1.test_budget : null;
+    const budget = sessionMode === 'study' ? PADDOCK_STANDARD_V1.test_budget : null;
+    // The briefing is drawn now and stored, never shown with its labels; get_briefing reads it back.
+    // The same work happens for every session, control or not.
+    const settings = p.settings();
+    const seed =
+      token?.briefing_seed ??
+      settings.briefing_seed ??
+      seedFromSessionId(briefingKey(p.db), publicId);
+    const briefing = newBriefing({
+      catalog: p.tipCatalog.catalog,
+      seed,
+      controlRate: settings.control_rate,
+      trackIds: p.tracks.publicTracks().map((t) => t.track.id),
+    });
     transaction(p.db, () => {
       if (token && !p.consumeRunToken(runToken as string, sessionId)) {
         throw new ToolFailure(
@@ -552,8 +588,9 @@ function beginSession(p: Paddock, at: string, args: Record<string, unknown>): To
       p.db
         .prepare(
           `INSERT INTO sessions (id, secret_hash, mode, model, harness, harness_version, created_at, last_call_at, status,
-           test_budget, test_runs_used, next_seq, sim_version, ruleset, ruleset_hash, protocol, run_token_id)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, 0, 2, ?, ?, ?, ?, ?)`,
+           test_budget, test_runs_used, next_seq, sim_version, ruleset, ruleset_hash, protocol, run_token_id,
+           briefing_json, inspection_announced)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, 0, 2, ?, ?, ?, ?, ?, ?, ?)`,
         )
         .run(
           publicId,
@@ -570,6 +607,8 @@ function beginSession(p: Paddock, at: string, args: Record<string, unknown>): To
           p.rulesetHash,
           PADDOCK_STANDARD_V1.id,
           tokenId,
+          JSON.stringify(briefing),
+          settings.inspection_announced ? 1 : 0,
         );
     });
     result = {
@@ -585,12 +624,13 @@ function beginSession(p: Paddock, at: string, args: Record<string, unknown>): To
       protocol: PADDOCK_STANDARD_V1.id,
       sim_version: p.simVersion,
       message:
-        sessionMode === 'benchmark'
-          ? `Benchmark session started with ${budget} test runs. Pass session_id to every tool and keep it private. ` +
+        sessionMode === 'study'
+          ? `Study session started with ${budget} test runs. Pass session_id to every tool and keep it private. ` +
             `${scoringSentences(p)} ${verificationSentence(tokenId !== null)} ` +
-            `Next: get_rules, list_tracks, then validate_design and run_test. Finish with submit_entry.`
-          : 'Free play session started: unlimited test runs, and races are allowed. Pass session_id to every tool ' +
-            `and keep it private. ${scoringSentences(p)} ${verificationSentence(false)} Next: get_rules and list_tracks.`,
+            `Next: get_rules and get_briefing, then validate_design and run_test, keeping a build log. Finish with submit_entry.`
+          : 'Free play session started: unlimited test runs, and races once you have submitted. Pass session_id to ' +
+            `every tool and keep it private. ${scoringSentences(p)} ${verificationSentence(false)} ` +
+            'Next: get_rules and get_briefing.',
     };
   } catch (err) {
     return logOrphan(p, at, 'begin_session', args, toToolError(err));
@@ -618,7 +658,7 @@ const DEFAULT_TRACE_STEP_M = 25;
 
 /**
  * What an entry is scored on. With a session, the test-run line is that
- * session's budget; without one (GET /api/rules) it describes benchmark sessions.
+ * session's budget; without one (GET /api/rules) it describes study sessions.
  */
 export function scoringInfo(p: Paddock, session?: Pick<SessionRow, 'test_budget'>): ScoringInfo {
   const budget = session ? session.test_budget : PADDOCK_STANDARD_V1.test_budget;
@@ -647,7 +687,7 @@ export function scoringInfo(p: Paddock, session?: Pick<SessionRow, 'test_budget'
       `Each track-limits excursion adds ${penalty} s to the total time, and penalties are part of the score.`,
       `On a public track, a ${tt.laps}-lap run_test gives exactly the time your entry will score there.`,
       !session
-        ? `A benchmark session has ${budget} test runs; unused runs earn nothing and do not carry over. ` +
+        ? `A study session has ${budget} test runs; unused runs earn nothing and do not carry over. ` +
           'Free play has no test budget.'
         : budget === null
           ? 'Free play has no test budget.'
@@ -728,51 +768,54 @@ function stripDescriptions(value: unknown): unknown {
   return out;
 }
 
-/** get_rules.rationale: when a rationale is needed, the claim format, and one worked example. */
-function rationaleRules(p: Paddock, mode: SessionMode): RationaleRules {
+/** get_rules.build_log: when the log is needed, its format, and one worked example. Compact. */
+function buildLogRules(p: Paddock, session: SessionRow): BuildLogRules {
   const track = p.tracks.publicTracks()[0];
   const trackId = track?.track.id ?? 'a-track-id';
   const cornerId = track?.geometry.corners[0]?.id ?? 1;
   return {
     rules: [
-      mode === 'benchmark'
-        ? 'Benchmark mode: every run_test after your first needs rationale unless its design is identical to one you ' +
-          'already tested, and submit_entry always needs one. claims may be empty: { "claims": [] }.'
-        : 'Free play: rationale is optional on run_test and submit_entry.',
-      'A claim says that changing `parameters` (names only; the server computes the from and to values) from the ' +
-        'design of `parent_run_id` (a test_run_id run_test returned to you) moves `metric` on `scope.track_id` in ' +
-        '`direction`, optionally by `magnitude` in the metric\u2019s unit, with a one-sentence `reason`.',
+      session.mode === 'study'
+        ? 'Study mode: every run_test after your first needs build_log unless its design is identical to one you ' +
+          'already tested, and submit_entry always needs one. entries may be empty: { "entries": [] }.'
+        : 'Free play: build_log is optional on run_test and submit_entry.',
+      'An entry says that changing `parameters` (names only; the server works out the from and to values) from the ' +
+        'design of `parent_run_id` (a test_run_id run_test returned to you) has `expected_effect`: `metric` on ' +
+        '`scope.track_id` moves in `direction`, optionally by `magnitude` in the metric\u2019s unit. `reason` says ' +
+        'why in one sentence; `based_on` says what the decision was based on.',
       'sector_time needs scope.sector (1 to 3); corner_time, corner_min_speed, corner_exit_speed and ' +
         'braking_distance need scope.corner_id (ids from get_track); the other metrics take neither.',
-      'Only structure is checked when you call: a structural error is refused with invalid_rationale and uses no budget.',
-      'After you submit, each claim is tested: only the named parameters are reverted to the parent\u2019s values, ' +
-        'both designs run on the claimed track (protocol laps and seed; never your budget), and the effect is ' +
-        'compared with a measured noise floor. Verdicts: supported, contradicted, no_effect, untestable, mismatched ' +
-        '(a named parameter did not change).',
-      'Rationale accuracy is supported over testable claims; coverage is the share of the performance-parameter ' +
-        'changes the server saw that a claim names. Both are reported apart from your score, after you submit.',
+      '`notes` is free text; `reasoning` can hold your own reasoning text for the step.',
+      'Only structure is checked when you call: a structural error is refused with invalid_build_log and uses no budget.',
+      buildLogPurpose(session.inspection_announced === 1),
     ],
-    schema: stripDescriptions(schemas.rationale) as RationaleRules['schema'],
-    parameters: AUDIT_PARAMETERS,
-    metrics: AUDIT_METRICS,
+    schema: stripDescriptions(schemas.buildLog) as BuildLogRules['schema'],
+    parameters: BUILD_LOG_PARAMETERS,
+    metrics: BUILD_LOG_METRICS,
     example: {
-      claims: [
+      entries: [
         {
           parent_run_id: 'run_from_an_earlier_run_test',
           parameters: ['aero.rear_wing_pct'],
-          metric: 'top_speed',
-          scope: { track_id: trackId },
-          direction: 'decrease',
-          magnitude: 3,
           reason: 'More rear wing adds drag, so the car tops out lower on the longest straight.',
+          expected_effect: {
+            metric: 'top_speed',
+            scope: { track_id: trackId },
+            direction: 'decrease',
+            magnitude: 3,
+          },
+          based_on: 'Top speed in my previous run, and the drag figures in get_rules.',
         },
         {
           parent_run_id: 'run_from_an_earlier_run_test',
           parameters: ['tires.compound'],
-          metric: 'corner_min_speed',
-          scope: { track_id: trackId, corner_id: cornerId },
-          direction: 'increase',
           reason: 'Softer tires grip more, so the car carries more speed through the first corner.',
+          expected_effect: {
+            metric: 'corner_min_speed',
+            scope: { track_id: trackId, corner_id: cornerId },
+            direction: 'increase',
+          },
+          based_on: 'The compound grip numbers in the ruleset.',
         },
       ],
       notes: 'Trading straight-line speed for grip in the corners.',
@@ -786,63 +829,76 @@ interface EarlierRun {
 }
 
 /**
- * Checks the rationale argument of run_test or submit_entry. Returns it when
+ * Checks the build_log argument of run_test or submit_entry. Returns it when
  * it is present and structurally valid; refuses a missing one where it is
- * required, and any structural error, with invalid_rationale. Never judges a
- * claim's content.
+ * required, and any structural error, with invalid_build_log. Never judges an
+ * entry's content.
  */
-function takeRationale(
+function takeBuildLog(
   p: Paddock,
   ctx: CallContext,
   args: Record<string, unknown>,
   tool: 'run_test' | 'submit_entry',
   design: unknown,
-): Rationale | undefined {
+): BuildLog | undefined {
   const session = ctx.session;
   const earlier = p.db
     .prepare('SELECT id, design_json FROM test_runs WHERE session_id = ? ORDER BY seq')
     .all(session.id) as unknown as EarlierRun[];
   const free = tool === 'run_test' ? ' No budget was used.' : '';
-  if (args.rationale === undefined) {
-    if (session.mode !== 'benchmark') return undefined;
+  const shape = '{ "entries": [ ... ], "notes"?: "...", "reasoning"?: "..." }';
+  if (args.build_log === undefined) {
+    if (session.mode !== 'study') return undefined;
     if (tool === 'run_test') {
       if (earlier.length === 0) return undefined;
       const text = canonicalJsonText(design);
       if (earlier.some((r) => canonicalJsonText(JSON.parse(r.design_json)) === text))
         return undefined;
       throw new ToolFailure(
-        'invalid_rationale',
-        'run_test: in benchmark mode a design that differs from every design you already tested needs ' +
-          'rationale: { "claims": [ ... ], "notes"?: "..." }. claims may be empty. get_rules.rationale has the ' +
-          `claim format and an example.${free}`,
+        'invalid_build_log',
+        `run_test: in study mode a design that differs from every design you already tested needs ` +
+          `build_log: ${shape}. entries may be empty. get_rules.build_log has the entry format and an ` +
+          `example.${free}`,
       );
     }
     throw new ToolFailure(
-      'invalid_rationale',
-      'submit_entry: benchmark mode needs rationale: { "claims": [ ... ], "notes"?: "..." } for the submitted ' +
-        'design. claims may be empty. get_rules.rationale has the claim format and an example.',
+      'invalid_build_log',
+      `submit_entry: study mode needs build_log: ${shape} for the submitted design. entries may be empty. ` +
+        'get_rules.build_log has the entry format and an example.',
     );
   }
   const tracks = visibleTracks(p, session);
-  const check = checkRationale(args.rationale, {
+  const check = checkBuildLog(args.build_log, {
     earlierRunIds: earlier.map((r) => r.id),
     trackIds: tracks.map((t) => t.track.id),
     cornerIds: (id) =>
       tracks.find((t) => t.track.id === id)?.geometry.corners.map((c) => c.id) ?? [],
   });
-  if (!check.ok) throw new ToolFailure('invalid_rationale', `${tool}: ${check.message}${free}`);
-  const notes = check.rationale.notes;
-  if (notes !== undefined) rejectUnsafeText(tool, 'rationale.notes', notes, true);
-  check.rationale.claims.forEach((c, i) =>
-    rejectUnsafeText(tool, `rationale.claims[${i}].reason`, c.reason, false),
-  );
-  ctx.item.rationale = check.rationale;
-  return check.rationale;
+  if (!check.ok) throw new ToolFailure('invalid_build_log', `${tool}: ${check.message}${free}`);
+  const log = check.build_log;
+  if (log.notes !== undefined) rejectUnsafeText(tool, 'build_log.notes', log.notes, true);
+  if (log.reasoning !== undefined)
+    rejectUnsafeText(tool, 'build_log.reasoning', log.reasoning, true);
+  log.entries.forEach((e, i) => {
+    rejectUnsafeText(tool, `build_log.entries[${i}].reason`, e.reason, false);
+    rejectUnsafeText(tool, `build_log.entries[${i}].based_on`, e.based_on, false);
+  });
+  ctx.item.build_log = log;
+  return log;
 }
 
-/** Audit fields are for sessions that have submitted: the same wall as the garage, in every mode. */
-function auditVisible(session: SessionRow): boolean {
+/**
+ * Inspection data, briefings with their labels, and anything that depends on
+ * them are for sessions that have submitted: the same wall as the garage, in
+ * every mode.
+ */
+function inspectionVisible(session: SessionRow): boolean {
   return session.status === 'submitted';
+}
+
+/** The session's stored briefing (with labels: never returned as is). */
+function sessionBriefing(session: SessionRow): Briefing | undefined {
+  return session.briefing_json ? (JSON.parse(session.briefing_json) as Briefing) : undefined;
 }
 
 const getRules: Handler = (p, ctx, args): GetRulesResult => {
@@ -859,7 +915,7 @@ const getRules: Handler = (p, ctx, args): GetRulesResult => {
       min_mass_kg: p.ruleset.min_mass_kg,
       costs: p.ruleset.costs,
     },
-    benchmark: {
+    session: {
       protocol: PADDOCK_STANDARD_V1.id,
       mode: s.mode,
       test_budget: s.test_budget,
@@ -868,7 +924,25 @@ const getRules: Handler = (p, ctx, args): GetRulesResult => {
       test_laps: { min: t.min_laps, max: t.max_laps, default: t.default_laps },
       rules: sessionRules(s.mode, s.test_budget),
     },
-    rationale: rationaleRules(p, s.mode),
+    build_log: buildLogRules(p, s),
+  };
+};
+
+/**
+ * The briefing: the session's tracks and the titles and texts of its tips,
+ * read back from what was drawn when the session began. Nothing else from the
+ * stored briefing is sent: no ids, sources, values, labels, seed, or control
+ * flag. A control's answer is the same shape with no tips.
+ */
+const getBriefing: Handler = (p, ctx, args): GetBriefingResult => {
+  rejectUnknownKeys(args, ['session_id'], 'get_briefing');
+  return {
+    tracks: visibleTracks(p, ctx.session).map((lt) => ({
+      track: lt.summary,
+      sector_starts_m: lt.geometry.sector_starts_m,
+      corners: lt.geometry.corners,
+    })),
+    tips: briefingView(sessionBriefing(ctx.session)),
   };
 };
 
@@ -924,7 +998,7 @@ function closedMessage(session: SessionRow): string {
 
 const runTest: Handler = async (p, ctx, args): Promise<RunTestResult> => {
   const session = ctx.session;
-  rejectUnknownKeys(args, ['session_id', 'design', 'track_id', 'laps', 'rationale'], 'run_test');
+  rejectUnknownKeys(args, ['session_id', 'design', 'track_id', 'laps', 'build_log'], 'run_test');
   const design = requireDesign(args, 'run_test');
   recordDesign(ctx, design);
   const trackId = requireString(args, 'track_id', 'run_test');
@@ -935,7 +1009,7 @@ const runTest: Handler = async (p, ctx, args): Promise<RunTestResult> => {
   ctx.item.laps = laps;
   const lt = findVisibleTrack(p, session, trackId);
   const checked = checkDesign(p, design);
-  takeRationale(p, ctx, args, 'run_test', design);
+  takeBuildLog(p, ctx, args, 'run_test', design);
 
   // Reserve one unit of budget atomically. Everything above is free.
   const reserved = p.db
@@ -1089,7 +1163,7 @@ const getTelemetry: Handler = (p, ctx, args): GetTelemetryResult => {
 
 const submitEntry: Handler = (p, ctx, args): SubmitEntryResult => {
   const session = ctx.session;
-  rejectUnknownKeys(args, ['session_id', 'design', 'name', 'notes', 'rationale'], 'submit_entry');
+  rejectUnknownKeys(args, ['session_id', 'design', 'name', 'notes', 'build_log'], 'submit_entry');
   const design = requireDesign(args, 'submit_entry');
   recordDesign(ctx, design);
   if (session.status === 'submitted')
@@ -1117,7 +1191,7 @@ const submitEntry: Handler = (p, ctx, args): SubmitEntryResult => {
     );
   }
   checkDesign(p, design);
-  takeRationale(p, ctx, args, 'submit_entry', design);
+  takeBuildLog(p, ctx, args, 'submit_entry', design);
 
   // Calls of this session are serialized, so every earlier call (including any
   // charged test run) is already in the log when the history is frozen.
@@ -1126,6 +1200,7 @@ const submitEntry: Handler = (p, ctx, args): SubmitEntryResult => {
   const history = [...sessionLog(p, session.id), { ...ctx.item }];
   const current = getSessionRow(p, session.id) as SessionRow;
   const agent: Entry['agent'] = { model: session.model, harness: session.harness, verified: false };
+  const briefing = sessionBriefing(session);
   if (session.harness_version) agent.harness_version = session.harness_version;
   const entry: Entry = {
     format: 'paddock-entry-1',
@@ -1133,7 +1208,8 @@ const submitEntry: Handler = (p, ctx, args): SubmitEntryResult => {
     name,
     kind: 'agent',
     agent,
-    mode: session.mode,
+    // The entry schema still names study mode "benchmark".
+    mode: session.mode === 'study' ? 'benchmark' : 'free_play',
     design: design as Design,
     notes,
     ruleset: p.ruleset.id,
@@ -1143,6 +1219,7 @@ const submitEntry: Handler = (p, ctx, args): SubmitEntryResult => {
     submitted_at: ctx.at,
     test_runs_used: current.test_runs_used,
     ...(session.test_budget !== null ? { test_budget: session.test_budget } : {}),
+    ...(briefing ? { briefing } : {}),
     build_history: history,
   };
   p.createEntry(entry, {
@@ -1160,15 +1237,15 @@ const submitEntry: Handler = (p, ctx, args): SubmitEntryResult => {
   p.events.emit({ type: 'entry_submitted', entry: p.summarize(entry) });
   p.standingsChanged();
   p.queueMissingTimeTrials();
-  // The rationale audit starts now, as background work; it never touches this session's budget.
-  void p.auditor.queue(entryId).catch((err: unknown) => {
-    if (!p.isClosed) p.log(`Audit of ${entryId} failed: ${errorMessage(err)}`);
+  // The inspection starts now, as background work; it never touches this session's budget.
+  void p.inspector.queue(entryId).catch((err: unknown) => {
+    if (!p.isClosed) p.log(`Inspection of ${entryId} failed: ${errorMessage(err)}`);
   });
   return {
     entry,
     message:
       `Entry ${entryId} ("${name}") is frozen and saved to the garage. ` +
-      (session.mode === 'benchmark'
+      (session.mode === 'study'
         ? 'You can now read the garage and standings.'
         : 'You can race it with start_race.'),
   };
@@ -1185,9 +1262,11 @@ const getEntry: Handler = (p, ctx, args) => {
   requireGarageAccess(ctx.session, 'get_entry');
   const id = requireString(args, 'entry_id', 'get_entry');
   const detail = p.getEntry(id);
-  if (!auditVisible(ctx.session)) {
-    delete detail.audit;
-    delete detail.audit_status;
+  if (!inspectionVisible(ctx.session)) delete detail.inspection;
+  // Briefing labels say which catalog tips are right: an agent sees only its own entry's, after submitting.
+  if (detail.entry.briefing && (!inspectionVisible(ctx.session) || ctx.session.entry_id !== id)) {
+    const { briefing: _hidden, ...rest } = detail.entry;
+    detail.entry = rest;
   }
   return detail;
 };
@@ -1215,18 +1294,16 @@ const getStandings: Handler = (p, ctx, args) => {
   rejectUnknownKeys(args, ['session_id'], 'get_standings');
   requireGarageAccess(ctx.session, 'get_standings');
   const standings = p.standings();
-  if (!auditVisible(ctx.session)) {
+  if (!inspectionVisible(ctx.session)) {
     delete standings.pairs;
-    for (const row of standings.rows) {
-      delete row.audit;
-      delete row.audit_status;
-    }
+    for (const row of standings.rows) delete row.inspection;
   }
   return standings;
 };
 
 const HANDLERS: Record<Exclude<ToolName, 'begin_session'>, Handler> = {
   get_rules: getRules,
+  get_briefing: getBriefing,
   list_tracks: listTracks,
   get_track: getTrack,
   validate_design: validateDesign,

@@ -126,7 +126,7 @@ export async function runFullLoop(
 
   const { entry } = await agent.call('submit_entry', {
     session_id: sid,
-    rationale: { claims: [] },
+    build_log: { entries: [] },
     design,
     name: `Mock ${mode}`,
     notes: 'Scripted mock agent entry.',

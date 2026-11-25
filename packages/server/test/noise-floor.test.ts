@@ -24,6 +24,7 @@ import {
   loadNoiseFloors,
   measureNoiseFloors,
   noiseFloorReport,
+  reportingSteps,
   type NoiseFloorFile,
 } from '../src/noise-floor.js';
 import { TrackCatalog } from '../src/tracks.js';
@@ -98,10 +99,18 @@ describe('measuring noise floors', () => {
       ...NOISE_FLOOR_PERTURBATIONS.map((o) => o.back_m + Math.abs(o.lateral_m)),
     );
     // The flying-lap wobble is the only lap-time noise; lap 1's 25 ms per metre is not in it.
-    expect(file.floors.lap_time).toBeCloseTo(0.001 * biggest, 6);
-    expect(file.floors.top_speed).toBeCloseTo(0.01 * biggest, 6);
+    expect(file.spread.lap_time).toBeCloseTo(0.001 * biggest, 6);
+    expect(file.spread.top_speed).toBeCloseTo(0.01 * biggest, 6);
     // Tire wear uses only the sideways perturbations, so the double's back_m wear bias is left out.
-    expect(file.floors.tire_wear).toBe(0);
+    expect(file.spread.tire_wear).toBe(0);
+    // A floor is never smaller than the reporting step: max(spread, step), metric by metric.
+    for (const m of Object.keys(file.floors) as (keyof typeof file.floors)[]) {
+      expect(file.floors[m], m).toBe(Math.max(file.spread[m], file.reporting_step[m]));
+      expect(file.reporting_step[m], m).toBeGreaterThan(0);
+    }
+    expect(file.floors.tire_wear).toBe(file.reporting_step.tire_wear);
+    expect(file.tracks[0]?.reporting_step_source.braking_distance).toBe('trace_spacing');
+    expect(noiseFloorReport(file)).toMatch(/max\(measured spread, reporting step\)/);
     expect(
       file.metric_perturbations.tire_wear.every((i) => NOISE_FLOOR_PERTURBATIONS[i]?.back_m === 0),
     ).toBe(true);
@@ -115,6 +124,36 @@ describe('measuring noise floors', () => {
     expect(report).toContain(NOISE_FLOOR_COMMAND);
     expect(report).toMatch(/back_m.*bias, not noise/s);
     expect(report).toContain('| `tire_wear` |');
+  });
+
+  it('reads each reporting step from what the simulator emits, and proposes one for full precision', () => {
+    const t = (lap: number, kph: number, wear: number): Telemetry =>
+      ({
+        best_lap_s: lap,
+        top_speed_kph: kph,
+        laps: [{ lap: 2, time_s: lap, sectors_s: [lap / 3], top_speed_kph: kph }],
+        corners: [{ time_s: 1.5, min_speed_kph: 80.25, exit_speed_kph: 90.5 }],
+        tire_wear: { fl: wear, fr: wear, rl: wear, rr: wear },
+        trace: { ds_m: 2.5 },
+      }) as unknown as Telemetry;
+    const rounded = reportingSteps('x', [t(61.234, 210.55, 0.1234), t(61.2, 210.5, 0.12)]);
+    expect(rounded.step).toMatchObject({
+      lap_time: 0.001,
+      top_speed: 0.01,
+      tire_wear: 0.0001,
+      corner_min_speed: 0.01,
+      braking_distance: 2.5,
+    });
+    expect(rounded.source.lap_time).toBe('emitted');
+    const coarse = reportingSteps('x', [t(61.2, 210.5, 0.1), t(61.1, 210, 0.2)]);
+    expect(coarse.step).toMatchObject({ lap_time: 0.1, top_speed: 0.1, tire_wear: 0.1 });
+    const full = reportingSteps('x', [t(61.234567891, 210.123456789, 0.123456789)]);
+    expect(full.step).toMatchObject({ lap_time: 0.001, top_speed: 0.01, tire_wear: 0.0001 });
+    expect(full.source).toMatchObject({
+      lap_time: 'proposed',
+      top_speed: 'proposed',
+      tire_wear: 'proposed',
+    });
   });
 
   it('gives the same file every time', () => {

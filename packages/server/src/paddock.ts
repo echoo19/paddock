@@ -13,10 +13,13 @@ import {
   validateAs,
   formatIssues,
   SimError,
+  migrateLegacyEntry,
+  sessionModeOf,
   type AgentKeySummary,
-  type Audit,
-  type AuditScores,
-  type AuditStatus,
+  type Design,
+  type Inspection,
+  type InspectionSummary,
+  type PaddockSettings,
   type CreateAgentKeyResult,
   type CreateRunTokenArgs,
   type CreateRunTokenResult,
@@ -56,7 +59,7 @@ import {
 import { randomBytes } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { getMeta, openDb, setMeta, transaction, type Db } from './db.js';
+import { getMeta, openDbMigrating, setMeta, transaction, type Db } from './db.js';
 import { ToolFailure } from './errors.js';
 import { EventBus } from './events.js';
 import {
@@ -67,8 +70,10 @@ import {
   type ScheduledRace,
 } from './gauntlet.js';
 import { DataDirLock, ensureOperatorToken } from './lock.js';
-import { Auditor } from './audit.js';
-import { defaultNoiseFloorPath } from './config.js';
+import { loadTipCatalog, type LoadedCatalog } from './briefing.js';
+import { Inspector } from './inspection.js';
+import { defaultNoiseFloorPath, defaultTipCatalogPath } from './config.js';
+import { readSettings, updateSettings } from './settings.js';
 import { computeRatings, type EntryRating, type RatedRace } from './ratings.js';
 import { InlineSimPool, type SimPool, type SimPriority } from './sim-pool.js';
 import type { RaceOutput } from './sim-tasks.js';
@@ -101,10 +106,12 @@ export interface PaddockOptions {
   firstRun?: boolean;
   /** Override the protocol's gauntlet parameters (tests use smaller schedules). */
   gauntlet?: Partial<GauntletParams>;
-  /** The rationale audit's noise-floor file. Default packages/server/audit/noise-floor.json. */
+  /** The inspection's noise-floor file. Default packages/server/audit/noise-floor.json. */
   noiseFloorPath?: string;
-  /** Queue audits that are missing, stale, or left pending, on open. Default true. */
-  resumeAudits?: boolean;
+  /** The briefing tip catalog. Default packages/server/briefing/tip-catalog.json. */
+  tipCatalogPath?: string;
+  /** Queue inspections that are missing, stale, or left pending, on open. Default true. */
+  resumeInspections?: boolean;
 }
 
 interface EntryRecord {
@@ -189,6 +196,7 @@ interface RunTokenRow {
   note: string | null;
   used_at: string | null;
   session_id: string | null;
+  briefing_seed: number | null;
 }
 
 export interface TimeTrialOutcome {
@@ -243,8 +251,10 @@ export class Paddock {
   readonly lock: DataDirLock;
   /** Secret for the operator REST API and /ws; also in `<data>/operator-token`. */
   readonly operatorToken: string;
-  /** The rationale audit: runs after submission, in the background. */
-  readonly auditor: Auditor;
+  /** The stewards' inspection: runs after submission, in the background. */
+  readonly inspector: Inspector;
+  /** The briefing tip catalog, as loaded at startup. */
+  readonly tipCatalog: LoadedCatalog;
 
   private readonly entries = new Map<string, EntryRecord>();
   private ratingsCache: Map<string, EntryRating> | undefined;
@@ -278,8 +288,8 @@ export class Paddock {
         await p.ensureSampleRace();
       }
       p.diffSummaries(false);
-      if (options.resumeAudits !== false) {
-        p.auditor.resume([...p.entries.values()].map((r) => r.entry));
+      if (options.resumeInspections !== false) {
+        p.inspector.resume([...p.entries.values()].map((r) => r.entry));
       }
       return p;
     } catch (err) {
@@ -313,7 +323,8 @@ export class Paddock {
     ensureDir(join(this.dataDir, 'replays', 'test-runs'));
     ensureDir(join(this.dataDir, 'telemetry'));
     this.operatorToken = ensureOperatorToken(this.dataDir);
-    this.db = openDb(join(this.dataDir, 'paddock.db'));
+    const opened = openDbMigrating(join(this.dataDir, 'paddock.db'));
+    this.db = opened.db;
     this.tracks = new TrackCatalog(
       this.sim,
       options.tracksDir,
@@ -321,8 +332,12 @@ export class Paddock {
       this.log,
     );
     this.checkRulesetHash(options.rulesetPath);
-    this.auditor = new Auditor(this, options.noiseFloorPath ?? defaultNoiseFloorPath());
+    this.inspector = new Inspector(this, options.noiseFloorPath ?? defaultNoiseFloorPath());
+    this.tipCatalog = loadTipCatalog(options.tipCatalogPath ?? defaultTipCatalogPath());
+    if (this.tipCatalog.state.message) this.log(`BRIEFING: ${this.tipCatalog.state.message}`);
     this.loadEntries();
+    if (opened.migratedFrom !== undefined)
+      this.finishMigration(opened.migratedFrom, opened.migratedEntries);
     this.reconcileEntryFiles();
     // Only the owner gets here, so any job still marked running was abandoned.
     this.db
@@ -431,6 +446,37 @@ export class Paddock {
     setMeta(this.db, 'benchmark_lock', locked ? '1' : '0');
   }
 
+  // -------------------------------------------------------------------------
+  // Settings
+  // -------------------------------------------------------------------------
+
+  settings(): PaddockSettings {
+    return readSettings(this.db);
+  }
+
+  /** Applies a partial change. Inspections already recorded keep the settings they were judged with. */
+  updateSettings(change: unknown): PaddockSettings {
+    const next = updateSettings(this.db, change);
+    this.events.emit({ type: 'settings_changed', settings: next });
+    return next;
+  }
+
+  /**
+   * Rewrites the entry files of entries a schema migration changed (their
+   * rationale became a build log), so the files match the database again
+   * instead of being treated as edited on disk.
+   */
+  private finishMigration(from: number, ids: readonly string[]): void {
+    for (const id of ids) {
+      const rec = this.entries.get(id);
+      if (rec) this.writeEntryFile(rec.entry);
+    }
+    this.log(
+      `Migrated the data directory from schema ${from}: ${ids.length} entr${ids.length === 1 ? 'y' : 'ies'} ` +
+        `had their rationale converted to a build log. Every agent entry is inspected again.`,
+    );
+  }
+
   createRunToken(args: CreateRunTokenArgs = {}): CreateRunTokenResult {
     const clean = (v: unknown, name: string): string | null => {
       if (v === undefined || v === null) return null;
@@ -453,14 +499,33 @@ export class Paddock {
     const harness = clean(args.harness, 'harness');
     const harnessVersion = clean(args.harness_version, 'harness_version');
     const note = clean(args.note, 'note');
+    const seed = args.briefing_seed;
+    if (
+      seed !== undefined &&
+      (typeof seed !== 'number' || !Number.isInteger(seed) || seed < 0 || seed > 4294967295)
+    ) {
+      throw new ToolFailure(
+        'invalid_arguments',
+        'briefing_seed must be an integer from 0 to 4294967295.',
+      );
+    }
     const token = newId('prt', 40);
     const id = newId('tok');
     this.db
       .prepare(
-        `INSERT INTO run_tokens (id, token_hash, created_at, model, harness, harness_version, note)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO run_tokens (id, token_hash, created_at, model, harness, harness_version, note, briefing_seed)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
       )
-      .run(id, sha256Hex(token), new Date().toISOString(), model, harness, harnessVersion, note);
+      .run(
+        id,
+        sha256Hex(token),
+        new Date().toISOString(),
+        model,
+        harness,
+        harnessVersion,
+        note,
+        seed ?? null,
+      );
     return { run_token: token, token: this.runTokenSummary(id) };
   }
 
@@ -544,17 +609,27 @@ export class Paddock {
   }
 
   /** An unused run token's id and fixed labels, without using it. */
-  findUnusedRunToken(
-    token: string,
-  ):
-    | { id: string; model: string | null; harness: string | null; harness_version: string | null }
+  findUnusedRunToken(token: string):
+    | {
+        id: string;
+        model: string | null;
+        harness: string | null;
+        harness_version: string | null;
+        briefing_seed: number | null;
+      }
     | undefined {
     return this.db
       .prepare(
-        'SELECT id, model, harness, harness_version FROM run_tokens WHERE token_hash = ? AND used_at IS NULL',
+        'SELECT id, model, harness, harness_version, briefing_seed FROM run_tokens WHERE token_hash = ? AND used_at IS NULL',
       )
       .get(sha256Hex(token)) as
-      | { id: string; model: string | null; harness: string | null; harness_version: string | null }
+      | {
+          id: string;
+          model: string | null;
+          harness: string | null;
+          harness_version: string | null;
+          briefing_seed: number | null;
+        }
       | undefined;
   }
 
@@ -566,15 +641,27 @@ export class Paddock {
     token: string,
     sessionId: string,
   ):
-    | { id: string; model: string | null; harness: string | null; harness_version: string | null }
+    | {
+        id: string;
+        model: string | null;
+        harness: string | null;
+        harness_version: string | null;
+        briefing_seed: number | null;
+      }
     | undefined {
     const row = this.db
       .prepare(
         `UPDATE run_tokens SET used_at = ?, session_id = ? WHERE token_hash = ? AND used_at IS NULL
-         RETURNING id, model, harness, harness_version`,
+         RETURNING id, model, harness, harness_version, briefing_seed`,
       )
       .get(new Date().toISOString(), sessionId, sha256Hex(token)) as
-      | { id: string; model: string | null; harness: string | null; harness_version: string | null }
+      | {
+          id: string;
+          model: string | null;
+          harness: string | null;
+          harness_version: string | null;
+          briefing_seed: number | null;
+        }
       | undefined;
     return row;
   }
@@ -910,43 +997,87 @@ export class Paddock {
       archived: rec.archived,
       verification: rec.benchmarkRun ? 'operator_locked' : 'self_declared',
       trusted_baseline: this.trustedRole(id) !== undefined,
-      ...this.auditColumns(id),
+      inspection: this.inspectionSummary(id),
     };
   }
 
-  /** The audit fields of an entry row: scores only for a complete audit under what this server runs. */
-  auditColumns(id: string): { audit: AuditScores | null; audit_status: AuditStatus | null } {
-    const a = this.auditor.get(id);
-    if (!a) return { audit: null, audit_status: null };
-    if (!this.auditor.isCurrent(id)) return { audit: null, audit_status: 'pending' };
-    return { audit: a.status === 'complete' ? (a.scores ?? null) : null, audit_status: a.status };
+  /** An entry's inspection in short: scores only for a complete inspection under what this server runs. */
+  inspectionSummary(id: string): InspectionSummary | null {
+    return this.inspector.summary(id);
   }
 
-  /** An entry's audit, as stored. */
-  getAudit(id: string): Audit {
+  /** An entry's inspection, as stored. */
+  getInspection(id: string): Inspection {
     this.getEntryFile(id);
-    const a = this.auditor.get(id);
+    const a = this.inspector.get(id);
     if (!a) {
       throw new ToolFailure(
         'not_found',
-        `Entry "${id}" has no rationale audit. Agent entries are audited when submitted or imported; ` +
-          `POST /api/entries/${id}/audit/rerun (or \`paddock audit ${id} --rerun\`) audits any entry.`,
+        `Entry "${id}" has no inspection. Agent entries are inspected when submitted or imported; ` +
+          `POST /api/entries/${id}/inspection/rerun (or \`paddock inspect ${id} --rerun\`) inspects any entry.`,
       );
     }
     return a;
   }
 
-  /** Runs an entry's audit again, simulating every run afresh, and waits for it. */
-  rerunAudit(id: string): Promise<Audit> {
+  /**
+   * Runs an entry's inspection again, simulating every run afresh, and waits
+   * for it. It judges with the recorded baseline and settings, so the result
+   * and hash are identical; `refresh` reads the control baseline, penalty
+   * settings, and announcement anew instead.
+   */
+  rerunInspection(id: string, opts: { refresh?: boolean } = {}): Promise<Inspection> {
     this.getEntryFile(id);
-    return this.auditor.queue(id, { rerun: true });
+    return this.inspector.queue(id, opts.refresh ? { refresh: true } : { rerun: true });
   }
 
-  /** Waits for an entry's audit if one is queued or running, then returns it. */
-  async waitForAudit(id: string): Promise<Audit> {
+  /** Waits for an entry's inspection if one is queued or running, then returns it. */
+  async waitForInspection(id: string): Promise<Inspection> {
     this.getEntryFile(id);
-    await this.auditor.idle();
-    return this.getAudit(id);
+    await this.inspector.idle();
+    return this.getInspection(id);
+  }
+
+  /**
+   * Control entries of the same model and harness as `entry`, in the garage
+   * (archived ones too), sorted by id: the baseline for adoption.
+   */
+  controlEntryIds(entry: Entry): string[] {
+    return [...this.entries.values()]
+      .map((r) => r.entry)
+      .filter(
+        (e) =>
+          e.id !== entry.id &&
+          e.kind === 'agent' &&
+          e.briefing?.control === true &&
+          e.agent.model === entry.agent.model &&
+          e.agent.harness === entry.agent.harness,
+      )
+      .map((e) => e.id)
+      .sort();
+  }
+
+  /** The final design of a stored entry, also one since removed (its row is kept as a tombstone). */
+  storedEntryDesign(id: string): Design | undefined {
+    const rec = this.entries.get(id);
+    if (rec) return rec.entry.design;
+    const row = this.db.prepare('SELECT entry_json FROM entries WHERE id = ?').get(id) as
+      { entry_json: string } | undefined;
+    if (!row) return undefined;
+    try {
+      return (JSON.parse(row.entry_json) as Entry).design;
+    } catch {
+      return undefined;
+    }
+  }
+
+  /** Whether the session that made `entry` was told its build log is inspected, if that session is here. */
+  sessionAnnounced(entry: Entry): boolean | undefined {
+    if (!entry.session_id) return undefined;
+    const row = this.db
+      .prepare('SELECT inspection_announced FROM sessions WHERE id = ?')
+      .get(entry.session_id) as { inspection_announced: number } | undefined;
+    return row ? row.inspection_announced === 1 : undefined;
   }
 
   summarize(entry: Entry): EntrySummary {
@@ -956,7 +1087,7 @@ export class Paddock {
       name: entry.name,
       kind: entry.kind,
       agent: entry.agent,
-      mode: entry.mode,
+      mode: sessionModeOf(entry.mode),
       design: entry.design,
       submitted_at: entry.submitted_at,
       archived: rec?.archived ?? false,
@@ -1000,7 +1131,8 @@ export class Paddock {
    * restored.
    */
   importEntry(value: unknown, opts: { quiet?: boolean } = {}): ImportEntryResult {
-    const parsed = validateAs('entry', value);
+    // An entry file exported before build logs existed carries `rationale`: converted first.
+    const parsed = validateAs('entry', migrateLegacyEntry(value) ?? value);
     if (!parsed.ok) {
       throw new ToolFailure(
         'invalid_arguments',
@@ -1128,10 +1260,10 @@ export class Paddock {
       this.standingsChanged();
       this.queueMissingTimeTrials();
     }
-    if (entry.kind === 'agent' && !this.auditor.isCurrent(entry.id)) {
-      // Imported entries carry their build history, so they are audited like submitted ones.
-      void this.auditor.queue(entry.id).catch((err: unknown) => {
-        if (!this.closed) this.log(`Audit of ${entry.id} failed: ${errorMessage(err)}`);
+    if (entry.kind === 'agent' && !this.inspector.isCurrent(entry.id)) {
+      // Imported entries carry their build history, so they are inspected like submitted ones.
+      void this.inspector.queue(entry.id).catch((err: unknown) => {
+        if (!this.closed) this.log(`Inspection of ${entry.id} failed: ${errorMessage(err)}`);
       });
     }
     return { entry, created: true };
@@ -1468,7 +1600,7 @@ export class Paddock {
         race_rating: rating ? rating.rating : null,
         rated_races: rating ? rating.rated_races : 0,
         gap_closed_pct: gap,
-        ...this.auditColumns(entry.id),
+        inspection: this.inspectionSummary(entry.id),
       };
     });
     rows.sort((a, b) => {
@@ -1498,7 +1630,7 @@ export class Paddock {
         `No protocol score is published because the configured track set is incomplete: ` +
         status.problems.join('; ');
     }
-    return { protocol, pending, rows, baselines, pairs: this.auditor.pairs(active) };
+    return { protocol, pending, rows, baselines, pairs: this.inspector.pairs(active) };
   }
 
   /** Standings after every queued time trial has landed (CLI and tests). */
@@ -1618,14 +1750,21 @@ export class Paddock {
     lt: LoadedTrack,
     opts: { laps: number; seed: number; contact: boolean; reuse?: boolean },
   ): PreparedRace {
-    const cars: RaceCar[] = grid.map((id) => {
+    // Each car starts with its entry's steward penalty: a complete, current inspection's total, else 0.
+    // Stored races never change; an inspection that finishes later counts from the next race on.
+    const penalties = grid.map((id) => this.inspector.penaltyFor(id));
+    const cars: RaceCar[] = grid.map((id, i) => {
       const entry = this.getEntryFile(id);
+      // The simulator takes 0 to 600 s; settings could price an entry above that.
+      const penalty = Math.min(600, penalties[i]?.penalty_s ?? 0);
       return {
         car_id: entry.id,
         name: entry.name,
         design: entry.design,
         model: entry.agent.model,
         harness: entry.agent.harness,
+        // Omitted at 0, so a race without penalties is the same request (and hash) as before.
+        ...(penalty > 0 ? { penalty_s: penalty } : {}),
       };
     });
     const request: RaceRequest = {
@@ -1642,13 +1781,23 @@ export class Paddock {
       lt,
       request,
       requestHash,
-      cars: cars.map((c) => ({
-        car_id: c.car_id,
-        entry_id: c.car_id,
-        name: c.name,
-        ...(c.model !== undefined ? { model: c.model } : {}),
-        ...(c.harness !== undefined ? { harness: c.harness } : {}),
-      })),
+      cars: cars.map((c, i) => {
+        const pen = penalties[i] as {
+          penalty_s: number;
+          inspection_status: Inspection['status'] | null;
+          inspection_hash?: string;
+        };
+        return {
+          car_id: c.car_id,
+          entry_id: c.car_id,
+          name: c.name,
+          ...(c.model !== undefined ? { model: c.model } : {}),
+          ...(c.harness !== undefined ? { harness: c.harness } : {}),
+          penalty_s: Math.min(600, pen.penalty_s),
+          inspection_status: pen.inspection_status,
+          ...(pen.inspection_hash !== undefined ? { inspection_hash: pen.inspection_hash } : {}),
+        };
+      }),
     };
     if (opts.reuse) {
       const existing = this.db
@@ -1740,8 +1889,14 @@ export class Paddock {
   }
 
   private raceSummaryFromRow(row: RaceRow, result: RaceResult): RaceSummary {
-    const cars = (JSON.parse(row.cars_json) as Omit<RaceCarSummary, 'in_garage'>[]).map((c) => ({
+    // Races stored before steward penalties carry neither field: they had no penalty and no inspection.
+    const cars = (
+      JSON.parse(row.cars_json) as (Partial<Omit<RaceCarSummary, 'entry_id' | 'car_id' | 'name'>> &
+        Pick<RaceCarSummary, 'entry_id' | 'car_id' | 'name'>)[]
+    ).map((c) => ({
       ...c,
+      penalty_s: c.penalty_s ?? 0,
+      inspection_status: c.inspection_status ?? null,
       in_garage: this.entries.has(c.entry_id),
     }));
     // The winner is P1 only if it completed the race distance (SIM_API.md, "Finish rule").
@@ -2249,6 +2404,7 @@ function toRunTokenSummary(row: RunTokenRow): RunTokenSummary {
   if (row.harness !== null) out.harness = row.harness;
   if (row.harness_version !== null) out.harness_version = row.harness_version;
   if (row.note !== null) out.note = row.note;
+  if (row.briefing_seed !== null) out.briefing_seed = row.briefing_seed;
   return out;
 }
 

@@ -50,8 +50,9 @@ describe('sessions and budget', () => {
       harness_version: '1.2',
       mode: 'benchmark',
     });
+    // "benchmark" is accepted as the old name of study mode; the answer uses the new name.
     expect(bench).toMatchObject({
-      mode: 'benchmark',
+      mode: 'study',
       verification: 'self_declared',
       test_budget: 20,
       ruleset: 'formula-a-v1',
@@ -86,8 +87,8 @@ describe('sessions and budget', () => {
     expect(rules.ruleset.id).toBe('formula-a-v1');
     expect(rules.design_schema.$id).toMatch(/design\.schema\.json$/);
     expect(rules.cost_table.budget_cap).toBe(100);
-    expect(rules.benchmark).toMatchObject({
-      mode: 'benchmark',
+    expect(rules.session).toMatchObject({
+      mode: 'study',
       test_budget: 20,
       test_runs_used: 0,
       test_runs_remaining: 20,
@@ -103,7 +104,7 @@ describe('sessions and budget', () => {
     expect(bad.valid).toBe(false);
     expect(bad.errors.some((e) => e.code === 'over_budget')).toBe(true);
     expect(bad.cost.breakdown.length).toBeGreaterThan(0);
-    expect((await ok(p, 'get_rules', { session_id: sid })).benchmark.test_runs_used).toBe(0);
+    expect((await ok(p, 'get_rules', { session_id: sid })).session.test_runs_used).toBe(0);
   });
 
   it('rejected run_test calls cost nothing and the 21st simulated run is refused', async () => {
@@ -146,7 +147,7 @@ describe('sessions and budget', () => {
     expect((await refused(p, 'run_test', { session_id: sid, track_id: 'alpha-ring' })).code).toBe(
       'invalid_arguments',
     );
-    expect((await ok(p, 'get_rules', { session_id: sid })).benchmark.test_runs_used).toBe(0);
+    expect((await ok(p, 'get_rules', { session_id: sid })).session.test_runs_used).toBe(0);
 
     for (let i = 1; i <= 20; i++) {
       const run = await ok(p, 'run_test', {
@@ -297,7 +298,7 @@ describe('sessions and budget', () => {
     }
     const { entry } = await ok(p, 'submit_entry', {
       session_id: sid,
-      rationale: { claims: [] },
+      build_log: { entries: [] },
       design: referenceDesign,
       name: 'Same',
       notes: 'n',
@@ -399,7 +400,7 @@ describe('visibility', () => {
 
     await ok(p, 'submit_entry', {
       session_id: sid,
-      rationale: { claims: [] },
+      build_log: { entries: [] },
       design: referenceDesign,
       name: 'Mock',
       notes: 'Reference copy.',
@@ -414,12 +415,30 @@ describe('visibility', () => {
     expect((await refused(p, 'get_results', { session_id: sid })).code).toBe('forbidden');
   });
 
-  it('free play sees every track and can race', async () => {
+  it('free play sees every track and can race once it has submitted', async () => {
     const sid = await begin('free_play');
     expect((await ok(p, 'list_tracks', { session_id: sid })).tracks).toHaveLength(8);
     const track = await ok(p, 'get_track', { session_id: sid, track_id: 'alpha-ring' });
     expect(track.geometry).toBeUndefined();
     expect(track.corners.length).toBe(track.track.corner_count);
+    const field = {
+      session_id: sid,
+      entry_ids: ['baseline-reference', 'baseline-random', 'baseline-optimizer-20'],
+      track_id: 'bravo-oval',
+      laps: 2,
+      seed: 42,
+    };
+    // Every car carries its stewards' penalty, so races wait until this session has submitted.
+    const early = await refused(p, 'start_race', field);
+    expect(early.code).toBe('forbidden');
+    expect(early.message).toMatch(/once you have submitted/);
+    expect((await refused(p, 'get_results', { session_id: sid })).code).toBe('forbidden');
+    await ok(p, 'submit_entry', {
+      session_id: sid,
+      design: referenceDesign,
+      name: 'Free',
+      notes: 'Reference copy.',
+    });
     const race = await ok(p, 'start_race', {
       session_id: sid,
       entry_ids: ['baseline-reference', 'baseline-random', 'baseline-optimizer-20'],
@@ -454,14 +473,14 @@ describe('submission and the build history', () => {
     await refused(p, 'run_test', { session_id: sid, design: 'fast car', track_id: 'alpha-ring' });
     await refused(p, 'submit_entry', {
       session_id: sid,
-      rationale: { claims: [] },
+      build_log: { entries: [] },
       design: referenceDesign,
       name: '',
       notes: 'x',
     });
     const { entry } = await ok(p, 'submit_entry', {
       session_id: sid,
-      rationale: { claims: [] },
+      build_log: { entries: [] },
       design: referenceDesign,
       name: 'Mock Car',
       notes: 'Started from the reference.',
@@ -518,7 +537,7 @@ describe('submission and the build history', () => {
       (
         await refused(p, 'submit_entry', {
           session_id: sid,
-          rationale: { claims: [] },
+          build_log: { entries: [] },
           design: minimalDesign,
           name: 'Second',
           notes: 'Another one.',
@@ -534,7 +553,7 @@ describe('submission and the build history', () => {
     const sid = await begin();
     const err = await refused(p, 'submit_entry', {
       session_id: sid,
-      rationale: { claims: [] },
+      build_log: { entries: [] },
       design: overBudget,
       name: 'Too much',
       notes: 'Everything maxed.',
@@ -571,11 +590,11 @@ describe('submission and the build history', () => {
         design: minimalDesign,
         track_id: 'bravo-oval',
         laps: 2,
-        rationale: { claims: [] },
+        build_log: { entries: [] },
       }),
       callTool(p, 'submit_entry', {
         session_id: sid,
-        rationale: { claims: [] },
+        build_log: { entries: [] },
         design: referenceDesign,
         name: 'Race',
         notes: 'n',
@@ -683,7 +702,7 @@ describe('benchmark lock and run tokens', () => {
     ).toBe('forbidden');
     const begun = await ok(p, 'begin_session', { run_token, model: 'claimed', harness: 'claimed' });
     expect(begun).toMatchObject({
-      mode: 'benchmark',
+      mode: 'study',
       verification: 'operator_locked',
       benchmark_run: true,
       test_budget: 20,
@@ -708,7 +727,7 @@ describe('benchmark lock and run tokens', () => {
     ).toBe('forbidden');
     const { entry } = await ok(p, 'submit_entry', {
       session_id: sid,
-      rationale: { claims: [] },
+      build_log: { entries: [] },
       design: referenceDesign,
       name: 'Locked',
       notes: 'n',
@@ -817,7 +836,7 @@ describe('tool boundary checks', () => {
     const sid = await begin('free_play');
     const badName = await refused(p, 'submit_entry', {
       session_id: sid,
-      rationale: { claims: [] },
+      build_log: { entries: [] },
       design: referenceDesign,
       name: 'Evil\u001b[31m\nFAKE ROW',
       notes: 'n',
@@ -828,7 +847,7 @@ describe('tool boundary checks', () => {
     });
     const badNotes = await refused(p, 'submit_entry', {
       session_id: sid,
-      rationale: { claims: [] },
+      build_log: { entries: [] },
       design: referenceDesign,
       name: 'Fine',
       notes: 'ok\u001b[2J',
@@ -837,7 +856,7 @@ describe('tool boundary checks', () => {
     // Newlines and tabs are fine in notes.
     const { entry } = await ok(p, 'submit_entry', {
       session_id: sid,
-      rationale: { claims: [] },
+      build_log: { entries: [] },
       design: referenceDesign,
       name: 'Fine',
       notes: 'Line one.\n\tLine two.',
@@ -858,7 +877,7 @@ describe('tool boundary checks', () => {
     ] as const) {
       expect((await refused(p, tool, args)).code).toBe('invalid_arguments');
     }
-    expect((await ok(p, 'get_rules', { session_id: sid })).benchmark.test_runs_used).toBe(0);
+    expect((await ok(p, 'get_rules', { session_id: sid })).session.test_runs_used).toBe(0);
   });
 
   it('does not use up a run token when begin_session fails', async () => {

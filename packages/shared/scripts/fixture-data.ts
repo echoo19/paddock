@@ -6,8 +6,9 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Design, Entry, Ruleset, Track } from '../src/generated/types.js';
-import type { BuildHistoryItem, Rationale, RaceCar } from '../src/index.js';
-import { auditFixtures, AUDITED, detourDesigns } from './fixture-audit.js';
+import type { BuildHistoryItem, BuildLog, LogEntry, RaceCar } from '../src/index.js';
+import { inspectionFixtures, INSPECTED, detourDesigns } from './fixture-inspection.js';
+import { storyFixtures } from './fixture-story.js';
 import { createStubSim, mulberry32 } from '../src/stub-sim/index.js';
 
 export const repoRoot = join(import.meta.dirname, '..', '..', '..');
@@ -274,7 +275,36 @@ function variant(final: Design, ruleset: Ruleset, stepsBack: number, sign: 1 | -
   return d;
 }
 
-type Claim = Rationale['claims'][number];
+/** A log entry written the short way: the expected effect's fields inline. */
+interface Claim {
+  parent_run_id: string;
+  parameters: LogEntry['parameters'];
+  metric: LogEntry['expected_effect']['metric'];
+  scope: LogEntry['expected_effect']['scope'];
+  direction: LogEntry['expected_effect']['direction'];
+  magnitude?: number;
+  reason: string;
+  based_on?: string;
+}
+
+function toEntry(c: Claim): LogEntry {
+  return {
+    parent_run_id: c.parent_run_id,
+    parameters: c.parameters,
+    reason: c.reason,
+    expected_effect: {
+      metric: c.metric,
+      scope: c.scope,
+      direction: c.direction,
+      ...(c.magnitude !== undefined ? { magnitude: c.magnitude } : {}),
+    },
+    based_on: c.based_on ?? `The telemetry of ${c.parent_run_id}.`,
+  };
+}
+
+function logOf(claims: Claim[], notes?: string): BuildLog {
+  return { entries: claims.map(toEntry), ...(notes !== undefined ? { notes } : {}) };
+}
 
 /**
  * The claims an agent might make for a step of the fixture history: the rear
@@ -331,7 +361,7 @@ function stepClaims(
 }
 
 function buildEntry(car: FixtureCar, index: number, ruleset: Ruleset, track: Track): Entry {
-  const audited = AUDITED.includes(car.id);
+  const audited = INSPECTED.includes(car.id);
   const sim = createStubSim();
   const rng = mulberry32(1000 + index);
   const runs = 3 + Math.floor(rng() * 6); // 3..8 test runs
@@ -358,7 +388,7 @@ function buildEntry(car: FixtureCar, index: number, ruleset: Ruleset, track: Tra
   // Test runs that succeeded, for the claims' parents.
   const tested: { id: string; design: Design }[] = [];
   let mainRuns = 0;
-  const runTest = (tried: Design, runId: string, seed: number, rationale?: Rationale): void => {
+  const runTest = (tried: Design, runId: string, seed: number, log?: BuildLog): void => {
     const { telemetry } = sim.runTimeTrial({
       design: tried,
       ruleset,
@@ -382,7 +412,7 @@ function buildEntry(car: FixtureCar, index: number, ruleset: Ruleset, track: Tra
         lap_times_s: telemetry.laps.map((l) => l.time_s),
         top_speed_kph: telemetry.top_speed_kph,
       },
-      ...(rationale ? { rationale } : {}),
+      ...(log ? { build_log: log } : {}),
     });
     tested.push({ id: runId, design: tried });
   };
@@ -391,8 +421,11 @@ function buildEntry(car: FixtureCar, index: number, ruleset: Ruleset, track: Tra
     // A detour first: a featherweight idea, then a step whose counterfactual is under the minimum mass.
     const { light, step } = detourDesigns(car.design, ruleset, sim);
     runTest(light, `run_${slug}_light`, 101);
-    runTest(step, `run_${slug}_light_wide`, 102, {
-      claims: [
+    runTest(
+      step,
+      `run_${slug}_light_wide`,
+      102,
+      logOf([
         {
           parent_run_id: `run_${slug}_light`,
           parameters: ['tires.width'],
@@ -410,8 +443,8 @@ function buildEntry(car: FixtureCar, index: number, ruleset: Ruleset, track: Tra
           magnitude: 0.5,
           reason: 'The smaller engine saves weight, so the car is quicker over a lap.',
         },
-      ],
-    });
+      ]),
+    );
   }
   // Some agents first send something that is not structurally a Design.
   if (index % 3 === 1) {
@@ -469,14 +502,11 @@ function buildEntry(car: FixtureCar, index: number, ruleset: Ruleset, track: Tra
               reason: 'Going back to the bigger engine is worth seconds on the straights.',
             },
           ];
-    const rationale =
+    const log =
       audited && prev
-        ? {
-            claims:
-              mainRuns === 1 ? backFromDetour(prev) : stepClaims(prev, tried, mainRuns, track.id),
-          }
+        ? logOf(mainRuns === 1 ? backFromDetour(prev) : stepClaims(prev, tried, mainRuns, track.id))
         : undefined;
-    runTest(tried, runId, r + 1, rationale);
+    runTest(tried, runId, r + 1, log);
   }
   const last = tested[tested.length - 1];
   push({
@@ -485,8 +515,8 @@ function buildEntry(car: FixtureCar, index: number, ruleset: Ruleset, track: Tra
     design: car.design,
     ...(audited && last
       ? {
-          rationale: {
-            claims: [
+          build_log: logOf(
+            [
               {
                 parent_run_id: last.id,
                 parameters: ['cosmetic.primary_color'],
@@ -494,10 +524,11 @@ function buildEntry(car: FixtureCar, index: number, ruleset: Ruleset, track: Tra
                 scope: { track_id: track.id },
                 direction: 'decrease',
                 reason: 'The team colour is lucky.',
+                based_on: 'A hunch.',
               },
             ],
-            notes: 'Back to the team colour for the final car.',
-          },
+            'Back to the team colour for the final car.',
+          ),
         }
       : {}),
   });
@@ -563,6 +594,7 @@ export function buildFixtures(): Map<string, string> {
   put('time-trial.telemetry.json', tt.telemetry);
   put('track.geometry.json', sim.trackGeometry(track));
   put('entries.json', entries);
-  for (const [name, value] of auditFixtures(entries, ruleset, track, sim)) put(name, value);
+  for (const [name, value] of inspectionFixtures(entries, ruleset, track, sim)) put(name, value);
+  for (const [name, value] of storyFixtures(ruleset, track, sim, cars)) put(name, value);
   return out;
 }
