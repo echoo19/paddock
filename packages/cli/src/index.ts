@@ -442,7 +442,9 @@ interface Garage {
   ): Promise<ReturnType<typeof importTranscript>>;
   teamReport(includeFlagged: boolean): Promise<TeamReport>;
   teamRace(args: TeamRaceArgs): Promise<RaceDetail>;
-  showcase(opts: TeamRaceArgs & { includeFlagged: boolean; teams?: string[] }): Promise<ShowcaseBundle>;
+  showcase(
+    opts: TeamRaceArgs & { includeFlagged: boolean; teams?: string[] },
+  ): Promise<ShowcaseBundle>;
   createAgentKey(label?: string): Promise<CreateAgentKeyResult>;
   listAgentKeys(): Promise<AgentKeySummary[]>;
   revokeAgentKey(id: string): Promise<AgentKeySummary>;
@@ -516,11 +518,8 @@ function localGarage(p: Paddock): Garage {
       }),
     teamAudit: (id, reveal) => wrap(() => readTeamAudit(p, id, reveal)),
     teamTranscript: (id, seat, text, fileName, mcpServer) =>
-      wrap(() =>
-        importTranscript(p, id, seat, text, fileName, mcpServer ? { mcpServer } : {}),
-      ),
-    teamReport: (includeFlagged) =>
-      wrap(() => readTeamReport(p, { includeFlagged })),
+      wrap(() => importTranscript(p, id, seat, text, fileName, mcpServer ? { mcpServer } : {})),
+    teamReport: (includeFlagged) => wrap(() => readTeamReport(p, { includeFlagged })),
     teamRace: (args) => wrap(() => teamRace(p, args)),
     showcase: (opts) => wrap(() => buildShowcase(p, opts)),
     createAgentKey: (label) => wrap(() => p.createAgentKey(label)),
@@ -1591,7 +1590,8 @@ export function formatTeamCosts(check: TeamCostsCheck): string {
       ? `; the costs when made add up to ${(made / 1e6).toFixed(6)} s, the difference.\n`
       : '; some costs when made are not evaluable, so they do not add up to the difference.\n');
   if (!check.stored)
-    out += 'No decision costs are stored for this session, so there is nothing to check them against.\n';
+    out +=
+      'No decision costs are stored for this session, so there is nothing to check them against.\n';
   else if (check.match)
     out +=
       'Re-simulated every run into temporary files: costs, telemetry and replays identical to the stored ones.\n';
@@ -1779,7 +1779,8 @@ async function cmdExportShowcase(parsed: Parsed, io: CliIo): Promise<number> {
       .split(',')
       .map((t) => t.trim())
       .filter(Boolean);
-    if (opts.teams.length === 0) throw new UsageError('--teams needs session ids, separated by commas');
+    if (opts.teams.length === 0)
+      throw new UsageError('--teams needs session ids, separated by commas');
   }
   // Checked before anything is built: an export never mixes with files it did not write.
   showcaseDestination(out);
@@ -1821,7 +1822,8 @@ export function showcaseDestination(out: string): 'new' | 'previous' {
 
 /** Writes a bundle's files under `out`, after clearing a previous export's data/; returns the bytes written. */
 export function writeShowcase(out: string, bundle: ShowcaseBundle): number {
-  if (showcaseDestination(out) === 'previous') rmSync(join(out, 'data'), { recursive: true, force: true });
+  if (showcaseDestination(out) === 'previous')
+    rmSync(join(out, 'data'), { recursive: true, force: true });
   let bytes = 0;
   mkdirSync(join(out, 'data'), { recursive: true });
   for (const f of bundle.files) {

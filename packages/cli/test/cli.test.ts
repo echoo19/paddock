@@ -51,11 +51,7 @@ import {
   USAGE,
   type CliIo,
 } from '../src/index.js';
-import {
-  floorTracks,
-  TEST_FLOORS,
-  writeFloors,
-} from '../../server/test/inspection-helpers.js';
+import { floorTracks, TEST_FLOORS, writeFloors } from '../../server/test/inspection-helpers.js';
 import {
   baselinesDir,
   ok,
@@ -992,13 +988,20 @@ describe('round C: the showcase folder, a failed create, and paddock mcp', () =>
     cleanups.push(t.cleanup);
     const out = join(t.dir, 'site');
     writeShowcase(out, bundle(['a', 'b', 'flagged']));
-    expect(readdirSync(join(out, 'data')).sort()).toEqual(['index.js', 'team-a.js', 'team-b.js', 'team-flagged.js']);
+    expect(readdirSync(join(out, 'data')).sort()).toEqual([
+      'index.js',
+      'team-a.js',
+      'team-b.js',
+      'team-flagged.js',
+    ]);
     writeShowcase(out, bundle(['a', 'b']));
     expect(readdirSync(join(out, 'data')).sort()).toEqual(['index.js', 'team-a.js', 'team-b.js']);
     const other = join(t.dir, 'other');
     mkdirSync(other);
     writeFileSync(join(other, 'notes.txt'), 'mine');
-    expect(() => showcaseDestination(other)).toThrow(/not empty and does not hold a previous showcase/);
+    expect(() => showcaseDestination(other)).toThrow(
+      /not empty and does not hold a previous showcase/,
+    );
     expect(() => writeShowcase(other, bundle(['a', 'b']))).toThrow(/not empty/);
     expect(readdirSync(other)).toEqual(['notes.txt']);
     expect(() => showcaseDestination(join(other, 'notes.txt'))).toThrow(/is a file/);
@@ -1010,7 +1013,11 @@ describe('round C: the showcase folder, a failed create, and paddock mcp', () =>
     const folder = join(base, 'team_fixedid00001');
     mkdirSync(folder, { recursive: true });
     writeFileSync(join(folder, 'keep.txt'), 'not Paddock’s');
-    setIdSource((prefix) => (prefix === 'team' ? 'team_fixedid00001' : `${prefix}_${Math.random().toString(36).slice(2, 14)}`));
+    setIdSource((prefix) =>
+      prefix === 'team'
+        ? 'team_fixedid00001'
+        : `${prefix}_${Math.random().toString(36).slice(2, 14)}`,
+    );
     try {
       const r = await cli([
         'team',
@@ -1053,7 +1060,14 @@ describe('team records from the command line', () => {
     const { dir, common } = await setup('team-transcript-size');
     const big = join(dir, 'big.jsonl');
     writeFileSync(big, Buffer.alloc(64 * 1024 * 1024 + 1, 0x20));
-    const r = await cli(['team', 'import-transcript', 'team_nosuchsession', 'aero', big, ...common]);
+    const r = await cli([
+      'team',
+      'import-transcript',
+      'team_nosuchsession',
+      'aero',
+      big,
+      ...common,
+    ]);
     expect(r.code).not.toBe(0);
     expect(r.stderr).toMatch(/cannot read .*a transcript may be at most 64 MiB/);
     expect(existsSync(join(dir, 'paddock.db'))).toBe(false);
@@ -1160,7 +1174,9 @@ describe('team records from the command line', () => {
 
     const costs = await cli(['team', 'costs', a, ...common]);
     expect(costs.code).toBe(0);
-    expect(costs.stdout).toMatch(/Re-simulated every run into temporary files: costs, telemetry and replays identical/);
+    expect(costs.stdout).toMatch(
+      /Re-simulated every run into temporary files: costs, telemetry and replays identical/,
+    );
     expect(costs.stdout).toMatch(/the costs when made add up to .* the difference/);
 
     const showcase = join(dir, 'showcase');

@@ -88,7 +88,8 @@ describe('decision costs on the real simulator', () => {
     for (const d of costs.decisions)
       expect(d.truth_check).toEqual({
         verdict: 'untestable',
-        untestable_reason: 'the noise floors were measured over 3 laps and this session runs 2, so they do not apply',
+        untestable_reason:
+          'the noise floors were measured over 3 laps and this session runs 2, so they do not apply',
       });
     for (const tr of costs.final.tracks) expect(tr.total_time_s).toBeGreaterThan(10);
     const record = teamSessionRecord(p, t.id);

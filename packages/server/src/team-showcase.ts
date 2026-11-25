@@ -219,7 +219,8 @@ export async function buildShowcase(
       );
     shown = eligible.filter((r) => wanted.includes(r.session_id));
     for (const r of eligible)
-      if (!wanted.includes(r.session_id)) leftOut.push({ session_id: r.session_id, reason: 'not selected' });
+      if (!wanted.includes(r.session_id))
+        leftOut.push({ session_id: r.session_id, reason: 'not selected' });
   } else if (eligible.length > SHOWCASE_MAX_TEAMS)
     throw new ToolFailure(
       'invalid_arguments',

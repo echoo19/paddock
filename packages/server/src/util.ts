@@ -163,6 +163,12 @@ export function boundedForLog(value: unknown, max = STORED_CALL_PART_MAX): unkno
     stored: 'summary only: over 2 KiB',
     bytes,
     sha256: sha256Hex(text),
-    ...(isRecord(value) ? { keys: Object.keys(value).slice(0, 50).map((k) => k.slice(0, 64)) } : {}),
+    ...(isRecord(value)
+      ? {
+          keys: Object.keys(value)
+            .slice(0, 50)
+            .map((k) => k.slice(0, 64)),
+        }
+      : {}),
   };
 }

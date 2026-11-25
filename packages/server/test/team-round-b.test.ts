@@ -158,7 +158,10 @@ describe('the session record and the decision costs', () => {
       override async runTimeTrial(req: TimeTrialRequest, opts?: SimRunOptions) {
         const out = await super.runTimeTrial(req, opts);
         if (req.track.id === 'alpha-ring' && req.design.tires.compound === 'hard')
-          return { ...out, telemetry: { ...out.telemetry, status: 'dnf' as const, total_time_s: 5 } };
+          return {
+            ...out,
+            telemetry: { ...out.telemetry, status: 'dnf' as const, total_time_s: 5 },
+          };
         return out;
       }
     }

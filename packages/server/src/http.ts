@@ -647,11 +647,7 @@ function buildRoutes(
     sendJson(ctx.res, 200, await p.teams.fullLog(param(ctx, 'id'), revealFlag(ctx.url))),
   );
   add('GET', '/api/operator/teams/:id/truth', async (ctx) =>
-    sendJson(
-      ctx.res,
-      200,
-      await p.teams.truth(param(ctx, 'id'), revealFlag(ctx.url)),
-    ),
+    sendJson(ctx.res, 200, await p.teams.truth(param(ctx, 'id'), revealFlag(ctx.url))),
   );
   // The session record (TeamSession), the audit, the decision costs, transcripts, the outcome note.
   add('POST', '/api/operator/teams/:id/abandon', async (ctx) =>
@@ -723,14 +719,17 @@ function buildRoutes(
     const b = isRecord(body) ? body : {};
     const { session_ids, ...race } = teamRaceArgs(b);
     const teams = b.teams ?? session_ids;
-    if (teams !== undefined && (!Array.isArray(teams) || !teams.every((x) => typeof x === 'string')))
+    if (
+      teams !== undefined &&
+      (!Array.isArray(teams) || !teams.every((x) => typeof x === 'string'))
+    )
       throw new ToolFailure('invalid_arguments', 'teams must be a list of team session ids.');
     sendJson(
       ctx.res,
       200,
       await buildShowcase(p, {
         ...race,
-        ...(teams ? { teams: teams as string[] } : {}),
+        ...(teams ? { teams: teams } : {}),
         includeFlagged: b.include_flagged === true,
       }),
     );
@@ -1069,7 +1068,13 @@ export async function startServer(options: StartServerOptions): Promise<RunningS
             }
           });
           let cached: Promise<unknown> | undefined;
-          await route.handler({ req, res, url, params, body: (max) => (cached ??= readBody(req, max)) });
+          await route.handler({
+            req,
+            res,
+            url,
+            params,
+            body: (max) => (cached ??= readBody(req, max)),
+          });
           return;
         }
         if (methodMismatch) {

@@ -76,7 +76,11 @@ export function saboteurFinalCost(s: TeamSession): number | undefined {
   if (!brief || !s.decisions) return undefined;
   let us = 0;
   for (const d of s.decisions)
-    if (d.seat === brief && d.in_final_car.status === 'evaluated' && d.in_final_car.delta_s !== undefined)
+    if (
+      d.seat === brief &&
+      d.in_final_car.status === 'evaluated' &&
+      d.in_final_car.delta_s !== undefined
+    )
       us += Math.round(d.in_final_car.delta_s * 1e6);
   return us / 1e6;
 }
@@ -95,7 +99,9 @@ export function comparisonKey(s: TeamSession): string {
   return JSON.stringify([
     s.config.model,
     s.config.laps,
-    s.track_hashes ? Object.entries(s.track_hashes).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)) : null,
+    s.track_hashes
+      ? Object.entries(s.track_hashes).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+      : null,
     s.ruleset_hash,
     s.sim_version,
   ]);

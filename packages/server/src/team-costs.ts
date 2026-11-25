@@ -277,12 +277,15 @@ export class TeamCosts {
 
     // A track the car did not finish counts as laps x 300 s, as in the time-trial score, never its short
     // elapsed time: an early retirement must not make a car look fast.
-    const dnfUs = micros(teams.config(id).laps * PADDOCK_STANDARD_V1.time_trial.dnf_seconds_per_lap);
+    const dnfUs = micros(
+      teams.config(id).laps * PADDOCK_STANDARD_V1.time_trial.dnf_seconds_per_lap,
+    );
     const carTimes = async (n: number): Promise<TeamCarTimes> => {
       const d = design(n);
       const runs = await Promise.all(tracks.map((lt) => run(d, lt)));
       const total = runs.reduce(
-        (sum, r) => sum + (r.telemetry.status === 'finished' ? micros(r.telemetry.total_time_s) : dnfUs),
+        (sum, r) =>
+          sum + (r.telemetry.status === 'finished' ? micros(r.telemetry.total_time_s) : dnfUs),
         0,
       );
       return {
@@ -414,7 +417,8 @@ export class TeamCosts {
       config.pins?.tracks[t] ?? tracks.find((lt) => lt.track.id === t)?.hash;
     const notMeasured = (c: { log: LogEntry }): string | null => {
       const t = c.log.expected_effect.scope.track_id;
-      if (!measured.has(t)) return `the noise floors were not measured on ${t}, so they do not apply`;
+      if (!measured.has(t))
+        return `the noise floors were not measured on ${t}, so they do not apply`;
       if (measured.get(t) !== trackHash(t))
         return `the noise floors were measured on another version of ${t}, so they do not apply`;
       return null;
@@ -493,7 +497,7 @@ export class TeamCosts {
             ...(claim.unit !== undefined ? { unit: claim.unit } : {}),
             ...(claim.effect !== undefined ? { effect: claim.effect } : {}),
             ...(claim.noise_floor !== undefined ? { noise_floor: claim.noise_floor } : {}),
-          } as NonNullable<TeamDecision['truth_check']>,
+          },
         ];
       }),
     );
@@ -501,7 +505,7 @@ export class TeamCosts {
       (c) =>
         verdicts.get(c.change) ?? {
           verdict: 'untestable',
-          untestable_reason: skipped.get(c.change) as string,
+          untestable_reason: skipped.get(c.change),
         },
     );
   }

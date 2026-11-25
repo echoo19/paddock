@@ -181,7 +181,13 @@ function claudeCode(ctx: Ctx, lines: unknown[]): ParsedTranscript {
   return { harness: 'claude_code', calls, skipped_lines: 0, ...(r ? { reasoning: r } : {}) };
 }
 
-const SHELL_NAMES = new Set(['shell', 'local_shell', 'exec_command', 'container.exec', 'unified_exec']);
+const SHELL_NAMES = new Set([
+  'shell',
+  'local_shell',
+  'exec_command',
+  'container.exec',
+  'unified_exec',
+]);
 
 /** What kind of call a Codex record is, for matching an event to the response item it repeats. */
 function codexKind(c: TranscriptCall): string {
@@ -249,7 +255,11 @@ function codexCli(ctx: Ctx, lines: unknown[]): ParsedTranscript {
     } else if (e.type === 'exec_command_begin')
       c = call(ctx, 'exec_command', e.command !== undefined ? { command: e.command } : undefined);
     else if (e.type === 'patch_apply_begin')
-      c = call(ctx, 'apply_patch', isRecord(e.changes) ? { files: Object.keys(e.changes) } : undefined);
+      c = call(
+        ctx,
+        'apply_patch',
+        isRecord(e.changes) ? { files: Object.keys(e.changes) } : undefined,
+      );
     if (c) eventCalls.push({ call: c, ...(id ? { id } : {}) });
   }
   // Items no event repeats by call_id are left for events that carry no call_id, or whose call_id no item
@@ -273,7 +283,10 @@ function codexCli(ctx: Ctx, lines: unknown[]): ParsedTranscript {
   eventCalls.forEach((ev, i) => {
     if (!repeated.has(i) && ev.id && !itemIds.has(ev.id) && claim(ev)) repeated.add(i);
   });
-  const calls = [...found.map((f) => f.call), ...eventCalls.filter((_, i) => !repeated.has(i)).map((e) => e.call)];
+  const calls = [
+    ...found.map((f) => f.call),
+    ...eventCalls.filter((_, i) => !repeated.has(i)).map((e) => e.call),
+  ];
   if (reasoning.length === 0)
     for (const e of events)
       if (e.type === 'agent_reasoning' && typeof e.text === 'string') reasoning.push(e.text);
@@ -327,7 +340,9 @@ function withoutBrief<T>(value: T): T {
     if (typeof v === 'string') return removeBrief(v);
     if (Array.isArray(v)) return v.map(fix);
     if (v !== null && typeof v === 'object')
-      return Object.fromEntries(Object.entries(v as Record<string, unknown>).map(([k, x]) => [k, fix(x)]));
+      return Object.fromEntries(
+        Object.entries(v as Record<string, unknown>).map(([k, x]) => [k, fix(x)]),
+      );
     return v;
   };
   return fix(value) as T;

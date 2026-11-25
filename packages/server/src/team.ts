@@ -931,7 +931,12 @@ export class TeamEngine {
   }
 
   /** Logs a refused call against a seat (its code redacted, its arguments bounded). */
-  async logRefused(seat: TeamSeatRef, name: string, args: unknown, error: ToolError): Promise<void> {
+  async logRefused(
+    seat: TeamSeatRef,
+    name: string,
+    args: unknown,
+    error: ToolError,
+  ): Promise<void> {
     const logged = boundedForLog(isRecord(args) ? { ...args, seat_code: '(redacted)' } : args);
     const at = new Date(this.now()).toISOString();
     await this.p.serial(this.key(seat.session_id), () => {
@@ -1532,27 +1537,39 @@ export class TeamEngine {
       seed: config.test_seed,
     };
     if (opts.resimulate && !opts.runId) {
-      const tmp = join(this.p.dataDir, 'tmp', `recheck-${id}-${randomBytes(6).toString('hex')}.json.gz`);
+      const tmp = join(
+        this.p.dataDir,
+        'tmp',
+        `recheck-${id}-${randomBytes(6).toString('hex')}.json.gz`,
+      );
       try {
-        const out = await this.p.pool.runTimeTrial(req, { replayPath: tmp, priority: opts.priority });
+        const out = await this.p.pool.runTimeTrial(req, {
+          replayPath: tmp,
+          priority: opts.priority,
+        });
         const fresh = out.telemetry;
         const row = this.runRow(id);
         const stored = readJsonGz<Telemetry>(this.p.telemetryPath(id));
         const storedReplay = readJsonGz<unknown>(this.p.testRunReplayPath(id));
         const freshReplay = readJsonGz<unknown>(tmp);
         const differences: string[] = [];
-        if (!row || !stored) differences.push(`run ${id} on ${lt.track.id}: nothing stored to compare with`);
+        if (!row || !stored)
+          differences.push(`run ${id} on ${lt.track.id}: nothing stored to compare with`);
         else {
           if (row.replay_hash !== fresh.replay_hash)
             differences.push(
               `run ${id} on ${lt.track.id}: replay hash stored ${row.replay_hash}, re-simulated ${fresh.replay_hash}`,
             );
           if (canonicalJson(stored) !== canonicalJson(fresh))
-            differences.push(`run ${id} on ${lt.track.id}: the telemetry differs from the stored telemetry`);
+            differences.push(
+              `run ${id} on ${lt.track.id}: the telemetry differs from the stored telemetry`,
+            );
           if (storedReplay === undefined)
             differences.push(`run ${id} on ${lt.track.id}: the stored replay is missing`);
           else if (canonicalJson(storedReplay) !== canonicalJson(freshReplay))
-            differences.push(`run ${id} on ${lt.track.id}: the replay differs from the stored replay`);
+            differences.push(
+              `run ${id} on ${lt.track.id}: the replay differs from the stored replay`,
+            );
         }
         return { run_id: id, telemetry: fresh, reused: false, differences };
       } finally {
@@ -1833,7 +1850,13 @@ export class TeamEngine {
         state.phase = 'closed';
         state.abandoned = true;
         state.closed_at = iso(at);
-        this.append(id, 'abandoned', null, { phase_was: 'joining', round: state.round, reason: 'nobody joined within 24 hours' }, iso(at));
+        this.append(
+          id,
+          'abandoned',
+          null,
+          { phase_was: 'joining', round: state.round, reason: 'nobody joined within 24 hours' },
+          iso(at),
+        );
         changed = true;
         break;
       }

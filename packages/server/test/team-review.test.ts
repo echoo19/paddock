@@ -497,9 +497,7 @@ describe('the team lock and calls outside the team tools', () => {
     const after = await aero.call('list_entries', { session_id: sid });
     expect(after.isError).toBe(true);
     // Both refusals are in the team log against their seats.
-    const calls = pd.teams
-      .log(created.session_id)
-      .filter((r) => r.kind === 'call' && !r.data.ok);
+    const calls = pd.teams.log(created.session_id).filter((r) => r.kind === 'call' && !r.data.ok);
     expect(calls.map((c) => [c.seat, c.data.tool])).toEqual(
       expect.arrayContaining([
         ['aero', 'begin_session'],
