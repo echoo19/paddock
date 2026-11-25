@@ -794,7 +794,7 @@ export const rationaleSchema: JsonSchemaDocument = {
     },
     metric: {
       description:
-        "lap_time: best lap, s. sector_time: the best lap's time through the scoped sector, s. corner_time, corner_min_speed, corner_exit_speed: the best lap's numbers for the scoped corner, s and km/h. top_speed: top speed over the run, km/h. braking_distance: length of the braking zone leading into the scoped corner on the best lap, m, read from the best lap's trace: walking back from the corner's apex toward the previous corner's apex, the first run of consecutive samples with the brake applied, times the sample spacing. No braked sample in that stretch means there is no braking zone. tire_wear: mean wear of the four tires at the end of the run, 0 to 1.",
+        "lap_time: best lap, s. sector_time: the best lap's time through the scoped sector, s. corner_time, corner_min_speed, corner_exit_speed: the best lap's numbers for the scoped corner, s and km/h. top_speed: top speed over the run, km/h. braking_distance: length of the braking zone leading into the scoped corner on the best lap, m, read from the best lap's trace, where the brake counts as applied at 5% or more: between the previous corner's apex and this corner's apex take the last braking sample; the zone is the unbroken run of braking samples around it, back as far as it goes and forward no further than the end of the corner; its length is the sample count times the sample spacing. No braking sample in that stretch means no zone and 0 m. tire_wear: mean wear of the four tires at the end of the run, 0 to 1.",
       type: 'string',
       enum: [
         'lap_time',
