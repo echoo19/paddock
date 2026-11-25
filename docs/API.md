@@ -40,6 +40,10 @@ For the web UI and anyone who integrated against the first version of this docum
 - **`benchmark_run` is no longer sent** on `EntrySummary`, `EntryDetail`, `SessionSummary`, or the `entry_updated` event; read `verification` (`"operator_locked"` for run-token entries and sessions). The field stays in the TypeScript types as optional and deprecated until the UI stops assigning it. `begin_session` still carries `benchmark_run: true` for run tokens, for now.
 - **Required fields.** `verification`, `SessionSummary.ruleset_hash`, `HealthResponse.ruleset_hash`, and `HealthResponse.agent_key_required` are always sent and are now required in the shared types.
 - **Clean stop.** `paddock start` listens for SIGINT and SIGTERM from the moment it begins, so a stop that arrives during startup still removes the lock file.
+- **Races on the real simulator.** Races, the gauntlet, race ratings, standings, and verify run on the WASM simulator through the worker pool. An 8-car 5-lap race takes about 1 s of simulator time on a busy machine; a 12-car 50-lap race about 13 s.
+- **Race outcomes.** A classification row can be `status: "dnf"` (retired), can have `laps_completed: 0` with `total_time_s: 0` and no `best_lap_s` (flagged at its first crossing), and can carry `penalty_s` (track-limits penalties, already included in `total_time_s`). The winner is the car classified first, which counts penalties, not necessarily the first across the line. `gap_s` is present only for cars on the winner's lap count. Ratings use classification order whatever the status.
+- **Replay bodies.** Race replays carry `cars[].body` (the contact rectangle from the center of gravity) when the simulator provides it. The server passes it through unchanged and never computes one.
+- **Long calls.** `start_race` and `POST /api/races` answer when the race is stored. The stdio proxy and the CLI wait as long as that takes. MCP clients with a short request timeout (the MCP SDK default is 60 s) may need more for long races. A client that disconnects does not cancel the race: it is still run and stored.
 - **Lockout.** During a failed-login lockout, the UI document and assets still load, and a sign-in link answers with its normal redirect but no cookie (and is not used up).
 
 - **Self-hosting** (see [SELF_HOSTING.md](SELF_HOSTING.md)). `paddock start --host <addr> --public-url <url> [--trust-proxy]`. The public URL is the origin in sign-in links and connect lines, and the one host accepted next to the loopback names. Cookies get `Secure` over https.
@@ -302,7 +306,7 @@ One process owns a data directory at a time. The owner holds `<data>/paddock.loc
 - Garage CLI commands (`entry`, `race`, `gauntlet`, `standings`, `verify`, `benchmark`, `token`) go to the owner over HTTP with the operator token. With no owner they take the lock themselves for the length of the command, with no HTTP server, and release it when done.
 - Only the owner recovers gauntlet jobs left unfinished by a previous owner (they are marked failed).
 
-Simulation (time trials, races, and replay compression) runs in a pool of worker threads, one less than the CPU count, at least 1 and at most 4. Each worker loads its own simulator; results do not depend on the pool size or on which worker ran a task. If a worker crashes, that call fails with `internal` and the pool starts a new worker. Standings never simulate inside a request: missing time trials are queued, counted in `pending`, and announced with `standings_changed`.
+Simulation (time trials, races, and replay compression) runs in a pool of worker threads, one less than the CPU count, at least 1 and at most 4. Work has two priorities. Interactive work (test runs and races someone is waiting on) always starts before queued background work (gauntlet races, standings time trials, the sample race, verification), and background work never occupies every worker of a pool with more than one, so a gauntlet never delays an agent's test run. A running simulation is never interrupted; the simulator ends every run by its simulated time limit. Each worker loads its own simulator; results do not depend on the pool size, priorities, or which worker ran a task. If a worker crashes, that call fails with `internal` and the pool starts a new worker. Standings never simulate inside a request: missing time trials are queued, counted in `pending`, and announced with `standings_changed`.
 
 ## Scoring
 
@@ -342,7 +346,7 @@ Removing an entry drops its races and recomputes everyone's rating without them;
 - There is one race per public track per seed index (`tracks x seeds_per_track` races, track-major). If that is not enough to meet every other active entry at least once, races are added (cycling the tracks, with further seed indexes) until it is. The union of opponents is always the whole active garage.
 - For each race, `h = sha256(prefix + "|" + track + "|" + index)`. Grid: the field sorted by `sha256(h + "|grid|" + id)`. Seed: the first four bytes of `sha256(h + "|seed")`, big-endian. Laps and contact come from the protocol.
 
-Races run in parallel on the worker pool and are recorded strictly in schedule order. A race whose identical request is already stored is reused, not re-run.
+Races run on the worker pool as background work, at most four ahead of the one being recorded, and are recorded strictly in schedule order. A race whose identical request is already stored is reused, not re-run.
 
 ## Storage
 

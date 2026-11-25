@@ -19,7 +19,7 @@ import {
   TilingSprite,
 } from 'pixi.js';
 import type { TrackGeometry } from '@paddock/shared';
-import { glowColor, hexToNumber, PALETTE } from '../lib/palette';
+import { glowColor, hexToNumber, liveryRim, PALETTE } from '../lib/palette';
 import { buildCarArt, type CarShape } from './car-art';
 import { blendViews, cameraAt, type CameraMode, type View, type Viewport } from './camera';
 import { ParticleBuffer, ParticleKind, particlesAt } from './effects';
@@ -27,6 +27,26 @@ import { frameAt, poseAt, type ReplayIndex } from './replay-index';
 import { buildMarkData, QuadBuffer, writeMarkQuads, type MarkData } from './tire-marks';
 
 const MODE_EASE_MS = 750;
+
+/**
+ * A car's halo alpha at rest; speed adds up to CAR_HALO_SPEED. A livery too
+ * dark for the asphalt has no bright body to carry it past the glowing edge,
+ * so its halo (in its lifted tint) starts brighter.
+ */
+const CAR_HALO = 0.22;
+const CAR_HALO_DARK = 0.5;
+/** How much larger a dark livery's halo is than the body-hugging one. */
+const CAR_HALO_DARK_SCALE = 1.25;
+/**
+ * A dark livery's rimmed body also glows along its outline, in the same lifted
+ * tint, drawn added under the body: widths in meters across the outline.
+ */
+const DARK_OUTLINE: readonly { width: number; alpha: number }[] = [
+  { width: 1.2, alpha: 0.18 },
+  { width: 0.7, alpha: 0.24 },
+  { width: 0.35, alpha: 0.4 },
+];
+const CAR_HALO_SPEED = 0.14;
 
 function easeOutQuint(u: number): number {
   return 1 - (1 - u) ** 5;
@@ -132,6 +152,67 @@ function drawShapes(g: Graphics, shapes: CarShape[], numbers: Container): void {
   }
 }
 
+/**
+ * The track edge's bloom: soft ribbons in the edge hue, drawn added, each a
+ * gaussian across its width (meters) peaking at alpha in the middle. A narrow
+ * one hugs the line, a wide one carries the glow into the run-off.
+ */
+const EDGE_BLOOM: readonly { width: number; alpha: number }[] = [
+  { width: 3.6, alpha: 0.3 },
+  { width: 1.2, alpha: 0.35 },
+];
+/** The edge's narrow bright core, drawn over the bloom. */
+const EDGE_CORE = { width: 0.22, alpha: 0.5 };
+
+/** A gaussian falloff across a ribbon (v = 0 to 1), drawn once and tinted. */
+function makeBloomTexture(): Texture {
+  const h = 64;
+  const canvas = document.createElement('canvas');
+  canvas.width = 1;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    // Three sigmas each side, so the ribbon's own edge is invisible.
+    for (let y = 0; y < h; y++) {
+      const d = ((y + 0.5) / h - 0.5) * 6;
+      ctx.fillStyle = `rgba(255,255,255,${Math.exp(-(d * d) / 2).toFixed(4)})`;
+      ctx.fillRect(0, y, 1, 1);
+    }
+  }
+  return Texture.from(canvas);
+}
+
+/**
+ * A closed ribbon of the given width centered on a polyline, as a mesh whose
+ * v coordinate runs across it, for a soft bloom with no stroke banding.
+ */
+function ribbon(poly: [number, number][], width: number, texture: Texture): Mesh<MeshGeometry> {
+  const n = poly.length;
+  const positions = new Float32Array(n * 4);
+  const uvs = new Float32Array(n * 4);
+  const half = width / 2;
+  for (let i = 0; i < n; i++) {
+    const [px, py] = at(poly, i - 1);
+    const [x, y] = at(poly, i);
+    const [nx, ny] = at(poly, i + 1);
+    // The normal of the chord through the neighbours.
+    let tx = nx - px;
+    let ty = ny - py;
+    const len = Math.hypot(tx, ty) || 1;
+    tx /= len;
+    ty /= len;
+    positions.set([x - ty * half, y + tx * half, x + ty * half, y - tx * half], i * 4);
+    uvs.set([0.5, 0, 0.5, 1], i * 4);
+  }
+  const indices = new Uint32Array(n * 6);
+  for (let i = 0; i < n; i++) {
+    const a = i * 2;
+    const b = ((i + 1) % n) * 2;
+    indices.set([a, a + 1, b, a + 1, b + 1, b], i * 6);
+  }
+  return new Mesh({ geometry: new MeshGeometry({ positions, uvs, indices }), texture });
+}
+
 /** Point i on a closed polyline, wrapping. */
 function at(poly: [number, number][], i: number): [number, number] {
   const n = poly.length;
@@ -199,21 +280,26 @@ function drawTrack(track: TrackGeometry): Container {
   }
   layer.addChild(kerbs);
 
-  // Glowing edges: one faint halo and a narrow bright core. The core is the
-  // only bright pass, so the edge reads as a line and never outshines a car.
-  const glow = new Graphics();
-  glow.blendMode = 'add';
+  // Glowing edges: soft bloom ribbons in the edge hue, added together, then
+  // one narrow bright core on top (DESIGN.md 4).
+  const bloomTexture = makeBloomTexture();
   for (const edge of [track.left_edge, track.right_edge]) {
-    glow
-      .poly(flat(edge), true)
-      .stroke({ width: 0.9, color: PALETTE.edgeGlow, alpha: 0.12, join: 'round' });
+    for (const pass of EDGE_BLOOM) {
+      const bloom = ribbon(edge, pass.width, bloomTexture);
+      bloom.tint = PALETTE.edgeGlow;
+      bloom.alpha = pass.alpha;
+      bloom.blendMode = 'add';
+      layer.addChild(bloom);
+    }
   }
-  layer.addChild(glow);
   const core = new Graphics();
   for (const edge of [track.left_edge, track.right_edge]) {
-    core
-      .poly(flat(edge), true)
-      .stroke({ width: 0.22, color: PALETTE.edge, alpha: 0.7, join: 'round' });
+    core.poly(flat(edge), true).stroke({
+      width: EDGE_CORE.width,
+      color: PALETTE.edge,
+      alpha: EDGE_CORE.alpha,
+      join: 'round',
+    });
   }
   layer.addChild(core);
 
@@ -285,7 +371,7 @@ export class RaceRenderer {
   private trails = new Graphics();
   private smoke = new Graphics();
   private sparks = new Graphics();
-  private carNodes: { root: Container; glow: Sprite }[] = [];
+  private carNodes: { root: Container; glow: Sprite; halo: number }[] = [];
   private particles = new ParticleBuffer();
   private mode: CameraMode;
   private blendFrom: View | null = null;
@@ -365,22 +451,40 @@ export class RaceRenderer {
       const root = new Container();
       const glow = new Sprite(glowTex);
       glow.anchor.set(0.5);
-      glow.tint = glowColor(car.design.cosmetic?.primary_color ?? '#e2e8f0');
+      const primary = car.design.cosmetic?.primary_color ?? '#e2e8f0';
+      glow.tint = glowColor(primary);
       glow.blendMode = 'add';
       glow.alpha = 0.3;
       // A halo just past the body, so the outline and wheels stay clean.
       const len = art.maxX - art.minX;
-      glow.width = len * 1.55;
-      glow.height = art.halfWidth * 2 * 1.9;
+      const dark = liveryRim(primary) !== null;
+      const scale = dark ? CAR_HALO_DARK_SCALE : 1;
+      glow.width = len * 1.55 * scale;
+      glow.height = art.halfWidth * 2 * 1.9 * scale;
       glow.position.set((art.maxX + art.minX) / 2, 0);
       root.addChild(glow);
+      if (dark && DARK_OUTLINE.length) {
+        const outline = new Graphics();
+        outline.blendMode = 'add';
+        for (const sh of art.shapes) {
+          if (sh.type !== 'poly' || !sh.stroke) continue;
+          for (const pass of DARK_OUTLINE)
+            outline.poly(sh.points, true).stroke({
+              width: pass.width,
+              color: hexToNumber(sh.stroke.color),
+              alpha: pass.alpha,
+              join: 'round',
+            });
+        }
+        root.addChild(outline);
+      }
       const body = new Graphics();
       const numbers = new Container();
       drawShapes(body, art.shapes, numbers);
       root.addChild(body);
       root.addChild(numbers);
       cars.addChild(root);
-      this.carNodes.push({ root, glow });
+      this.carNodes.push({ root, glow, halo: dark ? CAR_HALO_DARK : CAR_HALO });
     }
     this.world.addChild(cars);
     this.sparks.blendMode = 'add';
@@ -568,7 +672,7 @@ export class RaceRenderer {
       node.root.rotation = p.heading;
       const focused = this.focusCar === null || this.focusCar === car;
       node.root.alpha = focused ? 1 : 0.55;
-      node.glow.alpha = focused ? 0.22 + Math.min(0.14, p.speed / 500) : 0.1;
+      node.glow.alpha = focused ? node.halo + Math.min(CAR_HALO_SPEED, p.speed / 500) : 0.1;
     });
     this.app.render();
     return { t, view, viewport: this.vp };

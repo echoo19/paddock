@@ -103,22 +103,18 @@ pub struct NearbyCar {
     pub track_width_m: f64,
     /// Its timing progress, m (comparable with [`TrackPosition::timing_progress_m`]).
     pub progress_m: f64,
-    /// The fields below are optional: a runner that fills them sets `body_width_m` above
-    /// zero, and the driver then uses them instead of working them out from the position,
-    /// velocity, and its own car's proportions.
-    ///
-    /// Its index in grid order.
+    /// Its grid index (the request's `cars` order).
     pub car_index: usize,
-    /// Its body (PHYSICS.md 15.2): ahead of and behind the CG, and width, m.
+    /// Its contact body from its CG: to the nose, to the tail, and the width, m. The race fills
+    /// these and the fields below together; `body_width_m > 0` marks them as filled.
     pub body_front_m: f64,
     pub body_rear_m: f64,
     pub body_width_m: f64,
-    /// Its centerline projection: distance along the centerline and lateral offset (positive
-    /// right), m.
+    /// Its centerline projection: distance along the centerline and lateral offset, m.
     pub s_m: f64,
     pub offset_m: f64,
-    /// Its distance along the track from the driver's own projection, wrapped to half a lap,
-    /// positive ahead, m.
+    /// Its signed distance along the track from the viewing car, wrapped to half a lap, m,
+    /// positive ahead.
     pub ds_m: f64,
     /// Its speed, m/s.
     pub speed_ms: f64,

@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
 import { act, cleanup, render, screen } from '@testing-library/react';
-import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { HealthResponse } from '@paddock/shared';
 import { App } from '../src/App';
 import { FixtureDataSource } from '../src/data/fixture-source';
 import { HttpDataSource } from '../src/data/http-source';
 import { DataError, type DataSource } from '../src/data/types';
+import { health as healthCheck } from '../src/data/schema';
 import { cameFromSignInLink, onLoopbackIp, wrongHost } from '../src/screens/SignedOutScreen';
 import { fileFetch } from './helpers';
 
@@ -47,7 +48,11 @@ const health = (operator: boolean): HealthResponse => ({
 });
 
 /** A server-mode source built on the fixture data, with health and auth controlled by the test. */
-function serverLike(op: boolean, refuse: boolean): DataSource & { fire: () => void } {
+function serverLike(
+  op: boolean,
+  refuse: boolean,
+  pausedS?: number,
+): DataSource & { fire: () => void } {
   const base = new FixtureDataSource({ dataUrl: '/fixture-data/', fetch: fileFetch });
   const listeners = new Set<() => void>();
   let refusedOnce = false;
@@ -62,7 +67,11 @@ function serverLike(op: boolean, refuse: boolean): DataSource & { fire: () => vo
   return Object.assign(Object.create(Object.getPrototypeOf(base) as object) as DataSource, base, {
     kind: 'server' as const,
     fire,
-    health: () => Promise.resolve(health(op)),
+    health: () =>
+      Promise.resolve({
+        ...health(op),
+        ...(pausedS !== undefined ? { sign_in_paused_s: pausedS } : {}),
+      }),
     // Like HttpDataSource: a refusal before subscribing is still reported.
     onUnauthorized: (l: () => void) => {
       listeners.add(l);
@@ -114,7 +123,7 @@ describe('a sign-in link that did not sign in', () => {
     [{ type, redirectCount }] as unknown as PerformanceEntryList;
   it('is told from a redirected arrival, never from a reload or a typed address', () => {
     // The server answers every ?k= link with a redirect; signed out after one,
-    // the link was used, expired, or refused during a failed-auth pause.
+    // the link was used or expired (a pause no longer refuses a valid link).
     expect(cameFromSignInLink(nav('navigate', 1))).toBe(true);
     expect(cameFromSignInLink(nav('navigate', 0))).toBe(false);
     expect(cameFromSignInLink(nav('reload', 1))).toBe(false);
@@ -142,5 +151,49 @@ describe('HttpDataSource and 401', () => {
     ds.onUnauthorized(() => late++);
     await Promise.resolve();
     expect(late).toBe(1);
+  });
+});
+
+describe('a failed-auth pause seen from a browser with no cookie', () => {
+  it('health keeps the seconds left, and an older server without them still parses', () => {
+    const raw = { ...health(false), sign_in_paused_s: 125 };
+    expect(healthCheck(raw, 'health').sign_in_paused_s).toBe(125);
+    expect(healthCheck(health(false), 'health').sign_in_paused_s).toBeUndefined();
+  });
+
+  it('the signed-out screen shows the pause and its countdown, with the ways to sign in kept', async () => {
+    await mount(serverLike(false, false, 125));
+    expect(screen.getByTestId('screen-signed-out')).toBeTruthy();
+    const paused = screen.getByTestId('signin-paused');
+    expect(paused.textContent).toMatch(/Sign-in paused/);
+    expect(screen.getByTestId('rate-limited-wait').textContent).toMatch(/^2:0[45]$/);
+    // A valid link signs in during a pause, so the ways to sign in stay.
+    expect(screen.getAllByTestId('connect-command').length).toBeGreaterThan(0);
+  });
+
+  it('shows no pause when health reports none', async () => {
+    await mount(serverLike(false, false, 0));
+    expect(screen.getByTestId('screen-signed-out')).toBeTruthy();
+    expect(screen.queryByTestId('signin-paused')).toBeNull();
+  });
+
+  it('a link that did not sign in is used or expired, never blamed on a pause', async () => {
+    const spy = vi
+      .spyOn(performance, 'getEntriesByType')
+      .mockReturnValue([{ type: 'navigate', redirectCount: 1 }] as unknown as PerformanceEntryList);
+    try {
+      const ds = serverLike(false, false, 0);
+      // On the sign-in host itself, so no wrong-host hint takes the notice's place.
+      const connect = ds.connect.bind(ds);
+      ds.connect = async () => ({ ...(await connect()), mcp_url: `${location.origin}/mcp` });
+      await mount(ds);
+      const notice = screen.getByTestId('signin-link-failed');
+      expect(notice.textContent).toBe(
+        'That link did not sign you in. It may be used or expired; print a fresh one.',
+      );
+      expect(notice.textContent).not.toMatch(/pause/i);
+    } finally {
+      spy.mockRestore();
+    }
   });
 });

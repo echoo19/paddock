@@ -13,9 +13,9 @@ import type {
   ConnectInfo,
   CreateAgentKeyResult,
   Entry,
-  EntryDetail as SharedEntryDetail,
+  EntryDetail,
   EntryStats,
-  EntrySummary as SharedEntrySummary,
+  EntrySummary,
   GauntletJob,
   HealthResponse,
   IntegrityReport,
@@ -23,10 +23,9 @@ import type {
   RaceSummary,
   Replay,
   Ruleset,
-  SessionDetail as SharedSessionDetail,
-  SessionSummary as SharedSessionSummary,
-  StandingRow as SharedStandingRow,
-  Standings as SharedStandings,
+  SessionDetail,
+  SessionSummary,
+  Standings,
   TestRunDetail,
   TrackGeometry,
   TrackSummary,
@@ -38,13 +37,19 @@ export type {
   ConnectInfo,
   CreateAgentKeyResult,
   ConnectLines,
+  EntryDetail,
   EntryStats,
+  EntrySummary,
   GauntletJob,
   HealthResponse,
   IntegrityReport,
   RaceCarSummary,
   RaceDetail,
   RaceSummary,
+  SessionDetail,
+  SessionSummary,
+  StandingRow,
+  Standings,
   StandingsBaseline,
   TestRunDetail,
   TestRunSummary,
@@ -53,27 +58,8 @@ export type {
   TrackTime,
 } from '@paddock/shared';
 
-/**
- * `benchmark_run` is deprecated in the API in favour of `verification`. The
- * web reads it only as a fallback from an older server (src/data/schema.ts)
- * and never writes it, so here it is optional whatever the shared types say.
- */
-type NoRun<T> = Omit<T, 'benchmark_run'> & { benchmark_run?: boolean };
-export type EntrySummary = NoRun<SharedEntrySummary>;
-export type EntryDetail = NoRun<SharedEntryDetail>;
-export type SessionSummary = NoRun<SharedSessionSummary>;
-export type SessionDetail = Omit<SharedSessionDetail, 'session'> & { session: SessionSummary };
-export type StandingRow = Omit<SharedStandingRow, 'entry'> & { entry: EntrySummary };
-export type Standings = Omit<SharedStandings, 'rows'> & { rows: StandingRow[] };
-
 /** Server push events. `hello` arrives on connect; the rest are documented in docs/API.md. */
-export type LiveEvent = WsEvent extends infer E
-  ? E extends { entry: SharedEntrySummary }
-    ? Omit<E, 'entry'> & { entry: EntrySummary }
-    : E extends { session: SharedSessionSummary }
-      ? Omit<E, 'session'> & { session: SessionSummary }
-      : E
-  : never;
+export type LiveEvent = WsEvent;
 
 export type BaselineKind = NonNullable<Entry['baseline']>;
 

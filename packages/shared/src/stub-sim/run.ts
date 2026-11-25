@@ -12,8 +12,19 @@
  * `contact` events between cars that are close on track. None of these change
  * any car's speed, path, or timing.
  *
- * Race rules follow schemas/SIM_API.md: the finish rule, the classification
- * order, DNF by furthest progress, corner ownership, and the hash layouts.
+ * SEEDED TRACK-LIMITS PENALTIES (races only). So penalties reach the UI and the
+ * server, a race car has a seeded chance per lap of a short excursion beyond
+ * track limits. It does not change motion, but it is scored exactly as
+ * SIM_API.md says: a `track_limits` incident when it starts, a `penalty` event
+ * when it ends, the penalty added to the car's total time (and to its finish
+ * event's time), and the lap it started in can be neither the best lap nor a
+ * fastest lap.
+ *
+ * Race rules follow schemas/SIM_API.md: the grid, the finish rule (including a
+ * car stopped with 0 laps at its first crossing), the classification order,
+ * `gap_s` only on the winner's lap count, overtakes that must hold for 2 s,
+ * lap -1 before the first crossing, contact naming the striking car, DNF by
+ * furthest progress, corner ownership, and the hash layouts.
  */
 import { createHash } from 'node:crypto';
 import type {
@@ -56,6 +67,11 @@ const CONTACT_LANE_M = 2.2;
 const CONTACT_CHANCE = 0.25;
 const CONTACT_PAIR_COOLDOWN_S = 8;
 const CONTACT_MAX = 6;
+const PENALTY_LAP_CHANCE = 0.08;
+const PENALTY_EXCURSION_M = 30;
+
+/** SIM_API.md: a change of order counts as an overtake once it has held this long. */
+export const OVERTAKE_HOLD_S = 2;
 
 export interface RunCar {
   car_id: string;
@@ -199,6 +215,8 @@ interface Trace {
 interface LapRecord {
   lap: number;
   time: number;
+  /** The car was beyond track limits during this lap: never the best lap. */
+  flagged: boolean;
   sectors: [number, number, number];
   top: number;
   min: number;
@@ -253,6 +271,13 @@ interface CarState {
   progressT: number;
   overtakes: number;
   incidents: number;
+  /** Seeded track-limits excursion for the current lap (races only), as distances along the run. */
+  excursion: { from: number; to: number } | undefined;
+  /** Lap an open excursion is charged to. */
+  excursionLap: number | undefined;
+  /** Laps (1-based) with a track-limits excursion. */
+  flaggedLaps: Set<number>;
+  penaltyS: number;
   /** Sticky flag bits gathered since the previous frame. */
   flags: number;
   /** Next position and speed, computed before crossings are processed. */
@@ -285,6 +310,27 @@ function drivenMarks(car: CarModel): number {
   if (car.frontDriveFrac >= 0.999) return FLAG.markFL | FLAG.markFR;
   if (car.frontDriveFrac <= 0.001) return FLAG.markRL | FLAG.markRR;
   return FLAG.markFL | FLAG.markFR | FLAG.markRL | FLAG.markRR;
+}
+
+/** Body overhangs when the ruleset has no `components.racing` block (PHYSICS.md section 15). */
+const DEFAULT_FRONT_OVERHANG_M = 0.9;
+const DEFAULT_REAR_OVERHANG_M = 0.6;
+
+/**
+ * The contact rectangle a race replay carries (SIM_API.md "Body"), measured
+ * from the center of gravity: the wheelbase split by the weight distribution,
+ * plus the ruleset's overhangs, and as wide as the track width plus a tire.
+ */
+function bodyOf(design: Design, ruleset: Ruleset): NonNullable<Replay['cars'][number]['body']> {
+  const racing = ruleset.components.racing;
+  const wb = design.chassis.wheelbase_m;
+  const wd = design.chassis.weight_dist_front_pct / 100;
+  const tire = ruleset.components.tire_widths[design.tires.width];
+  return {
+    front_m: round(wb * (1 - wd) + (racing?.front_overhang_m ?? DEFAULT_FRONT_OVERHANG_M), 4),
+    rear_m: round(wb * wd + (racing?.rear_overhang_m ?? DEFAULT_REAR_OVERHANG_M), 4),
+    width_m: round(design.chassis.track_width_m + tire.width_m, 4),
+  };
 }
 
 /** Frame integers as little-endian i32, car after car (SIM_API.md hash layout). */
@@ -329,6 +375,8 @@ export function simulate(input: RunInput): RunOutput {
   const width = input.track.width_m;
   const lengthCmMax = Math.ceil(L * 100) - 1;
   const contactRng = mulberry32(subSeed(input.seed, 0xc0417ac7));
+  const penaltyRng = mulberry32(subSeed(input.seed, 0x7e11a175));
+  const penaltyS = input.ruleset.components.environment.track_limits_penalty_s;
   const lastContact = new Map<string, number>();
   let contactCount = 0;
 
@@ -340,6 +388,62 @@ export function simulate(input: RunInput): RunOutput {
 
   const pickLockup = (c: CarState): number | undefined =>
     c.fx() < LOCKUP_LAP_CHANCE ? hardestBrakingStart(c.profile, geo.ds) : undefined;
+
+  /** Races only: a seeded excursion beyond track limits somewhere in lap `lapsDone + 1`. */
+  function pickExcursion(c: CarState, lapsDone: number): void {
+    c.excursion = undefined;
+    if (!race) return;
+    const roll = penaltyRng();
+    const where = penaltyRng();
+    if (roll >= PENALTY_LAP_CHANCE) return;
+    // Clear of the start line and of the lap's end, so it opens and closes within the lap.
+    const from = lapsDone * L + 50 + where * Math.max(0, L - 100 - PENALTY_EXCURSION_M);
+    c.excursion = { from, to: from + PENALTY_EXCURSION_M };
+  }
+
+  /** Charges an open excursion: the penalty event, at `t` (its end, the flag, or retirement). */
+  const closeExcursion = (c: CarState, t: number): void => {
+    if (c.excursionLap === undefined) return;
+    c.penaltyS += penaltyS;
+    events.push({
+      t_s: round(t, 3),
+      type: 'penalty',
+      car: c.index,
+      lap: c.excursionLap,
+      time_s: penaltyS,
+    });
+    c.excursionLap = undefined;
+  };
+
+  /** Opens and closes the seeded excursion as the car passes it. */
+  const trackLimits = (c: CarState, t: number): void => {
+    const ex = c.excursion;
+    if (!running(c) || !ex) return;
+    if (c.excursionLap === undefined && c.s < ex.from && c.sNew >= ex.from) {
+      const tc = crossingTime(c, ex.from, t);
+      const lap = c.lapsDone + 1;
+      c.excursionLap = lap;
+      c.flaggedLaps.add(lap);
+      c.incidents++;
+      incidents.push({
+        t_s: round(tc, 3),
+        lap,
+        s_m: round(mod(ex.from, L), 2),
+        type: 'track_limits',
+        car_id: c.spec.car_id,
+        detail:
+          `all four wheels beyond the track edge (seeded by the stub simulator): ` +
+          `a ${penaltyS} s penalty when the excursion ends, and lap ${lap} cannot be the best lap`,
+      });
+    }
+    if (c.excursionLap !== undefined) {
+      c.flags |= FLAG.offTrack;
+      if (c.s < ex.to && c.sNew >= ex.to) {
+        closeExcursion(c, crossingTime(c, ex.to, t));
+        c.excursion = undefined;
+      }
+    }
+  };
 
   const states: CarState[] = cars.map((spec, index) => {
     const rng = mulberry32(subSeed(input.seed, 1000 + index));
@@ -396,6 +500,10 @@ export function simulate(input: RunInput): RunOutput {
       progressT: 0,
       overtakes: 0,
       incidents: 0,
+      excursion: undefined,
+      excursionLap: undefined,
+      flaggedLaps: new Set(),
+      penaltyS: 0,
       flags: 0,
       sNew: s0,
       vNew: 0,
@@ -403,15 +511,24 @@ export function simulate(input: RunInput): RunOutput {
     state.lockupAt = pickLockup(state);
     return state;
   });
+  states.forEach((c) => pickExcursion(c, 0));
 
   events.push({ t_s: 0, type: 'start', car: 0 });
   let leaderFinishT: number | undefined;
   let fastest: { car: number; lap: number; time: number } | undefined;
   const frames: number[][] = cars.map(() => []);
   let frameCount = 0;
-  let prevOrderS: (number | undefined)[] | undefined;
+  // Running order per pair (i < j): whether i is ahead, and since when the opposite has held.
+  const nCars = states.length;
+  const pairAhead: boolean[] = new Array<boolean>(nCars * nCars).fill(false);
+  const pairSince: (number | undefined)[] = new Array<number | undefined>(nCars * nCars);
 
   const running = (c: CarState): boolean => !c.finished && !c.dnf;
+  for (let i = 0; i < nCars; i++) {
+    for (let j = i + 1; j < nCars; j++) {
+      pairAhead[i * nCars + j] = (states[i]?.s ?? 0) >= (states[j]?.s ?? 0);
+    }
+  }
 
   const lane = (c: CarState): number => {
     if (!race) return 0;
@@ -581,42 +698,54 @@ export function simulate(input: RunInput): RunOutput {
       frames[c.index]?.push(...frame.map((v) => (Object.is(v, -0) ? 0 : v)));
     }
     frameCount++;
-    // Overtakes between cars still racing, checked at frame rate. other_car is the car passed.
-    const orderS = states.map((c) => (running(c) ? c.s : undefined));
-    if (prevOrderS) {
-      for (let i = 0; i < states.length; i++) {
-        for (let j = i + 1; j < states.length; j++) {
-          const pi = prevOrderS[i];
-          const pj = prevOrderS[j];
-          const ni = orderS[i];
-          const nj = orderS[j];
-          if (pi === undefined || pj === undefined || ni === undefined || nj === undefined)
-            continue;
-          if (pi < pj && ni > nj) {
-            events.push({ t_s: round(t, 3), type: 'overtake', car: i, other_car: j });
-            const ci = states[i];
-            if (ci) ci.overtakes++;
-          } else if (pi > pj && ni < nj) {
-            events.push({ t_s: round(t, 3), type: 'overtake', car: j, other_car: i });
-            const cj = states[j];
-            if (cj) cj.overtakes++;
-          }
+    // Overtakes between cars still racing, checked at frame rate: a change of order by
+    // progress that has held for OVERTAKE_HOLD_S, stamped when it first changed.
+    // `car` passed `other_car`.
+    for (let i = 0; i < nCars; i++) {
+      for (let j = i + 1; j < nCars; j++) {
+        const a = states[i] as CarState;
+        const b = states[j] as CarState;
+        const k = i * nCars + j;
+        if (!running(a) || !running(b)) {
+          pairSince[k] = undefined;
+          continue;
         }
+        if (a.s === b.s) continue;
+        const firstAhead = a.s > b.s;
+        if (firstAhead === pairAhead[k]) {
+          pairSince[k] = undefined;
+          continue;
+        }
+        const since = pairSince[k] ?? t;
+        pairSince[k] = since;
+        if (t - since < OVERTAKE_HOLD_S - 1e-9) continue;
+        pairAhead[k] = firstAhead;
+        pairSince[k] = undefined;
+        const [passer, passed] = firstAhead ? [a, b] : [b, a];
+        passer.overtakes++;
+        events.push({
+          t_s: round(since, 3),
+          type: 'overtake',
+          car: passer.index,
+          other_car: passed.index,
+        });
       }
     }
-    prevOrderS = orderS;
   };
 
   const flag = (c: CarState, tc: number): void => {
     c.finished = true;
     c.finishT = tc;
     c.finishS = c.s;
+    closeExcursion(c, tc);
+    // A car stopped at its first crossing (0 laps) gets no finish event.
+    if (c.lapsDone === 0) return;
     events.push({
       t_s: round(tc, 3),
       type: 'finish',
       car: c.index,
       lap: c.lapsDone,
-      time_s: round(tc, 3),
+      time_s: round(tc + c.penaltyS, 3),
     });
   };
 
@@ -624,9 +753,11 @@ export function simulate(input: RunInput): RunOutput {
     const lapNo = c.lapsDone + 1;
     const time = tc - c.lapStartT;
     const [s1 = 0, s2 = 0, s3 = 0] = c.sectorTimes;
+    const flagged = c.flaggedLaps.has(lapNo);
     c.laps.push({
       lap: lapNo,
       time,
+      flagged,
       sectors: [s1, s2, s3],
       top: c.lapTop,
       min: c.lapMin,
@@ -642,7 +773,7 @@ export function simulate(input: RunInput): RunOutput {
       lap: lapNo,
       time_s: round(time, 3),
     });
-    if (!fastest || time < fastest.time) {
+    if (!flagged && (!fastest || time < fastest.time)) {
       fastest = { car: c.index, lap: lapNo, time };
       events.push({
         t_s: round(tc, 3),
@@ -668,6 +799,7 @@ export function simulate(input: RunInput): RunOutput {
       c.pace = c.basePace * (1 - (race ? 0.002 : 0.001) * c.rng());
       c.profile = speedProfile(c.spec.car, geo, meanWear(c.wear), c.pace);
       c.lockupAt = pickLockup(c);
+      if (c.excursionLap === undefined) pickExcursion(c, c.lapsDone);
     }
   };
 
@@ -720,6 +852,15 @@ export function simulate(input: RunInput): RunOutput {
   /** Phase 2: trace samples, sector lines, and line crossings during this step, in order. */
   const cross = (c: CarState, t: number): void => {
     if (!running(c)) return;
+    // Finish rule: a grid car that first reaches the line after the winner has finished
+    // is stopped there with 0 laps.
+    if (race && c.s < 0 && c.sNew >= 0 && leaderFinishT !== undefined) {
+      const tc = crossingTime(c, 0, t);
+      if (tc >= leaderFinishT) {
+        flag(c, tc);
+        return;
+      }
+    }
     for (;;) {
       const sectorsDone = 3 * c.lapsDone + c.sectorIdx - 1;
       const sectorS = boundaryS(sectorsDone + 1);
@@ -775,6 +916,7 @@ export function simulate(input: RunInput): RunOutput {
       c.a = 0;
       c.throttle = 0;
       c.brake = 0;
+      closeExcursion(c, tNext);
       events.push({ t_s: round(tNext, 3), type: 'retire', car: c.index, lap: c.lapsDone + 1 });
     }
   };
@@ -801,6 +943,7 @@ export function simulate(input: RunInput): RunOutput {
         if (leaderFinishT === undefined || tc < leaderFinishT) leaderFinishT = tc;
       }
     }
+    for (const c of states) trackLimits(c, t);
     for (const c of states) cross(c, t);
     for (const c of states) {
       if (!c.dnf) {
@@ -835,6 +978,7 @@ export function simulate(input: RunInput): RunOutput {
     channels: [...REPLAY_CHANNELS],
     cars: cars.map((c) => {
       const car: Replay['cars'][number] = { car_id: c.car_id, name: c.name, design: c.design };
+      if (race) car.body = bodyOf(c.design, input.ruleset);
       if (c.model !== undefined) car.model = c.model;
       if (c.harness !== undefined) car.harness = c.harness;
       return car;
@@ -911,9 +1055,10 @@ function cornerStats(geo: Geometry, laps: LapRecord[], best: LapRecord): Telemet
   return out;
 }
 
+/** The fastest lap within track limits. */
 function bestLap(laps: LapRecord[]): LapRecord | undefined {
   let best: LapRecord | undefined;
-  for (const lap of laps) if (!best || lap.time < best.time) best = lap;
+  for (const lap of laps) if (!lap.flagged && (!best || lap.time < best.time)) best = lap;
   return best;
 }
 
@@ -977,9 +1122,10 @@ function buildRaceResult(
   request: string,
   replayHash: string,
 ): RaceResult {
-  // Time of the car's last counted crossing; 0 if it never completed a lap.
+  // Time of the car's last counted crossing (0 if it never completed a lap), plus penalties.
   const timeOf = (c: CarState): number =>
-    c.laps.length === 0 ? 0 : c.finished ? c.finishT : (c.laps[c.laps.length - 1]?.endT ?? 0);
+    (c.laps.length === 0 ? 0 : c.finished ? c.finishT : (c.laps[c.laps.length - 1]?.endT ?? 0)) +
+    c.penaltyS;
   const keyOf = (c: CarState): ClassificationKey => ({
     lapsCompleted: c.laps.length,
     totalTimeS: round(timeOf(c), 3),
@@ -998,7 +1144,8 @@ function buildRaceResult(
       grid_position: c.index + 1,
       laps_completed: c.laps.length,
       total_time_s: round(timeOf(c), 3),
-      ...(onLeadLap ? { gap_s: round(timeOf(c) - timeOf(winner), 3) } : {}),
+      ...(c.penaltyS > 0 ? { penalty_s: round(c.penaltyS, 3) } : {}),
+      ...(onLeadLap ? { gap_s: round(Math.max(0, timeOf(c) - timeOf(winner)), 3) } : {}),
       ...(best ? { best_lap_s: round(best.time, 3) } : {}),
       top_speed_kph: kph(c.top),
       incident_count: c.incidents,

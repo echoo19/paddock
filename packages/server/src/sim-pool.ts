@@ -3,6 +3,15 @@
  * the HTTP event loop, in a small pool of worker threads. Each worker loads its
  * own SimEngine from the same spec. The simulator is a pure function, so
  * results do not depend on the pool size or which worker ran a task.
+ *
+ * Two priorities keep a long gauntlet from holding up an agent's test run:
+ * interactive tasks (test runs, races someone is waiting on) always start
+ * before queued background tasks (gauntlet races, standings time trials,
+ * verification), and background tasks never occupy every worker of a pool
+ * that has more than one, so an interactive task never waits for a gauntlet
+ * race to finish. Within a priority, tasks start in arrival order. A running
+ * task is never interrupted: the simulator always ends a run on its own, at
+ * the latest at its simulated time limit.
  */
 import { availableParallelism } from 'node:os';
 import { Worker } from 'node:worker_threads';
@@ -23,12 +32,76 @@ import {
   type TimeTrialOutput,
 } from './sim-tasks.js';
 
+/** `interactive` (the default) for work someone is waiting on; `background` for batch work. */
+export type SimPriority = 'interactive' | 'background';
+
+export interface SimRunOptions {
+  /** Write the replay, gzip-compressed, to this path. */
+  replayPath?: string;
+  priority?: SimPriority;
+}
+
 export interface SimPool {
-  runTimeTrial(req: TimeTrialRequest, opts?: { replayPath?: string }): Promise<TimeTrialOutput>;
-  runRace(req: RaceRequest, opts?: { replayPath?: string }): Promise<RaceOutput>;
+  runTimeTrial(req: TimeTrialRequest, opts?: SimRunOptions): Promise<TimeTrialOutput>;
+  runRace(req: RaceRequest, opts?: SimRunOptions): Promise<RaceOutput>;
+  /**
+   * Moves a queued background task (by the promise its run returned) to the
+   * interactive queue. Does nothing once it has started or for any other promise.
+   */
+  promote(task: Promise<unknown>): void;
   /** Tasks queued or running. */
   readonly busy: number;
   close(): Promise<void>;
+}
+
+/** How many tasks of each priority are waiting to start. */
+export interface SimQueueDepth {
+  interactive: number;
+  background: number;
+}
+
+/** Workers background tasks may hold at once: all but one, when there is more than one. */
+export function backgroundSlots(size: number): number {
+  return size > 1 ? size - 1 : 1;
+}
+
+/** Two FIFO queues, interactive first, with promotion by task promise. */
+class TaskQueue<J extends { priority: SimPriority }> {
+  readonly interactive: J[] = [];
+  readonly background: J[] = [];
+  private readonly byPromise = new WeakMap<Promise<unknown>, J>();
+
+  push(job: J, promise: Promise<unknown>): void {
+    this.byPromise.set(promise, job);
+    (job.priority === 'interactive' ? this.interactive : this.background).push(job);
+  }
+
+  promote(promise: Promise<unknown>): void {
+    const job = this.byPromise.get(promise);
+    if (!job || job.priority === 'interactive') return;
+    const i = this.background.indexOf(job);
+    if (i < 0) return;
+    this.background.splice(i, 1);
+    job.priority = 'interactive';
+    this.interactive.push(job);
+  }
+
+  /** The next job to start, given how many background jobs are running and the cap. */
+  next(backgroundRunning: number, backgroundCap: number): J | undefined {
+    if (this.interactive.length > 0) return this.interactive.shift();
+    if (this.background.length > 0 && backgroundRunning < backgroundCap) {
+      return this.background.shift();
+    }
+    return undefined;
+  }
+
+  drain(): J[] {
+    return [...this.interactive.splice(0), ...this.background.splice(0)];
+  }
+
+  get depth(): SimQueueDepth {
+    return { interactive: this.interactive.length, background: this.background.length };
+  }
 }
 
 /** Pool size from the CPU count: one less than the cores, at least 1, at most 4. */
@@ -36,12 +109,22 @@ export function defaultPoolSize(): number {
   return Math.max(1, Math.min(4, availableParallelism() - 1));
 }
 
+interface InlineJob {
+  task: SimTask;
+  priority: SimPriority;
+  resolve: (value: SimTaskOutput) => void;
+  reject: (err: Error) => void;
+}
+
 /**
- * Runs tasks on the given engine in this thread, one per tick. For simulator
- * doubles in tests and for tools that never serve HTTP.
+ * Runs tasks on the given engine in this thread, one per event-loop turn, in
+ * priority order. For simulator doubles in tests and for tools that never
+ * serve HTTP.
  */
 export class InlineSimPool implements SimPool {
+  private readonly queue = new TaskQueue<InlineJob>();
   private pending = 0;
+  private scheduled = false;
   private closed = false;
 
   constructor(private readonly sim: SimEngine) {}
@@ -50,36 +133,62 @@ export class InlineSimPool implements SimPool {
     return this.pending;
   }
 
-  private run<T extends SimTaskOutput>(task: SimTask): Promise<T> {
-    if (this.closed)
-      return Promise.reject(new ToolFailure('internal', 'The simulator pool is closed.'));
-    this.pending++;
-    return new Promise<T>((resolve, reject) => {
-      setImmediate(() => {
-        try {
-          resolve(runTask(this.sim, task) as T);
-        } catch (err) {
-          reject(err instanceof Error ? err : new Error(String(err)));
-        } finally {
-          this.pending--;
-        }
-      });
+  get queued(): SimQueueDepth {
+    return this.queue.depth;
+  }
+
+  private schedule(): void {
+    if (this.scheduled || this.closed) return;
+    this.scheduled = true;
+    setImmediate(() => {
+      this.scheduled = false;
+      const job = this.queue.next(0, 1);
+      if (!job) return;
+      try {
+        job.resolve(runTask(this.sim, job.task));
+      } catch (err) {
+        job.reject(err instanceof Error ? err : new Error(String(err)));
+      } finally {
+        this.pending--;
+      }
+      const depth = this.queue.depth;
+      if (depth.interactive + depth.background > 0) this.schedule();
     });
   }
 
-  runTimeTrial(
-    req: TimeTrialRequest,
-    opts: { replayPath?: string } = {},
-  ): Promise<TimeTrialOutput> {
-    return this.run({ op: 'timeTrial', req, ...opts });
+  private run<T extends SimTaskOutput>(task: SimTask, priority: SimPriority): Promise<T> {
+    if (this.closed)
+      return Promise.reject(new ToolFailure('internal', 'The simulator pool is closed.'));
+    this.pending++;
+    let job: InlineJob | undefined;
+    const promise = new Promise<T>((resolve, reject) => {
+      job = { task, priority, resolve: resolve as (v: SimTaskOutput) => void, reject };
+    });
+    this.queue.push(job as unknown as InlineJob, promise);
+    this.schedule();
+    return promise;
   }
 
-  runRace(req: RaceRequest, opts: { replayPath?: string } = {}): Promise<RaceOutput> {
-    return this.run({ op: 'race', req, ...opts });
+  runTimeTrial(req: TimeTrialRequest, opts: SimRunOptions = {}): Promise<TimeTrialOutput> {
+    const { priority = 'interactive', ...rest } = opts;
+    return this.run({ op: 'timeTrial', req, ...rest }, priority);
+  }
+
+  runRace(req: RaceRequest, opts: SimRunOptions = {}): Promise<RaceOutput> {
+    const { priority = 'interactive', ...rest } = opts;
+    return this.run({ op: 'race', req, ...rest }, priority);
+  }
+
+  promote(task: Promise<unknown>): void {
+    this.queue.promote(task);
   }
 
   close(): Promise<void> {
     this.closed = true;
+    for (const job of this.queue.drain()) {
+      this.pending--;
+      job.reject(new ToolFailure('internal', 'The simulator pool is closed.'));
+    }
     return Promise.resolve();
   }
 }
@@ -87,6 +196,7 @@ export class InlineSimPool implements SimPool {
 interface Job {
   id: number;
   task: SimTask;
+  priority: SimPriority;
   resolve: (value: SimTaskOutput) => void;
   reject: (err: Error) => void;
 }
@@ -135,7 +245,7 @@ function workerLaunch(spec: SimSpec): {
 
 export class WorkerSimPool implements SimPool {
   private readonly slots: Slot[] = [];
-  private readonly queue: Job[] = [];
+  private readonly queue = new TaskQueue<Job>();
   private nextId = 1;
   private closed = false;
   private inFlight = 0;
@@ -150,6 +260,10 @@ export class WorkerSimPool implements SimPool {
 
   get busy(): number {
     return this.inFlight;
+  }
+
+  get queued(): SimQueueDepth {
+    return this.queue.depth;
   }
 
   private spawn(): Slot {
@@ -197,47 +311,57 @@ export class WorkerSimPool implements SimPool {
 
   private pump(): void {
     if (this.closed) return;
-    while (this.queue.length > 0) {
-      let slot = this.slots.find((s) => s.job === undefined);
-      if (!slot && this.slots.length < this.size) slot = this.spawn();
-      if (!slot) return;
-      const job = this.queue.shift() as Job;
+    for (;;) {
+      const free = this.slots.find((s) => s.job === undefined);
+      if (!free && this.slots.length >= this.size) return;
+      const backgroundRunning = this.slots.filter((s) => s.job?.priority === 'background').length;
+      const job = this.queue.next(backgroundRunning, backgroundSlots(this.size));
+      if (!job) return;
+      const slot = free ?? this.spawn();
       slot.job = job;
       slot.worker.ref();
       slot.worker.postMessage({ id: job.id, task: job.task });
     }
   }
 
-  private run<T extends SimTaskOutput>(task: SimTask): Promise<T> {
+  private run<T extends SimTaskOutput>(task: SimTask, priority: SimPriority): Promise<T> {
     if (this.closed)
       return Promise.reject(new ToolFailure('internal', 'The simulator pool is closed.'));
     this.inFlight++;
-    return new Promise<T>((resolve, reject) => {
-      this.queue.push({
+    let job: Job | undefined;
+    const promise = new Promise<T>((resolve, reject) => {
+      job = {
         id: this.nextId++,
         task,
+        priority,
         resolve: resolve as (v: SimTaskOutput) => void,
         reject,
-      });
-      this.pump();
+      };
     });
+    this.queue.push(job as unknown as Job, promise);
+    this.pump();
+    return promise;
   }
 
-  runTimeTrial(
-    req: TimeTrialRequest,
-    opts: { replayPath?: string } = {},
-  ): Promise<TimeTrialOutput> {
-    return this.run({ op: 'timeTrial', req, ...opts });
+  runTimeTrial(req: TimeTrialRequest, opts: SimRunOptions = {}): Promise<TimeTrialOutput> {
+    const { priority = 'interactive', ...rest } = opts;
+    return this.run({ op: 'timeTrial', req, ...rest }, priority);
   }
 
-  runRace(req: RaceRequest, opts: { replayPath?: string } = {}): Promise<RaceOutput> {
-    return this.run({ op: 'race', req, ...opts });
+  runRace(req: RaceRequest, opts: SimRunOptions = {}): Promise<RaceOutput> {
+    const { priority = 'interactive', ...rest } = opts;
+    return this.run({ op: 'race', req, ...rest }, priority);
+  }
+
+  promote(task: Promise<unknown>): void {
+    this.queue.promote(task);
+    this.pump();
   }
 
   async close(): Promise<void> {
     if (this.closed) return;
     this.closed = true;
-    for (const job of this.queue.splice(0)) {
+    for (const job of this.queue.drain()) {
       this.inFlight--;
       job.reject(new ToolFailure('internal', 'The simulator pool is closed.'));
     }

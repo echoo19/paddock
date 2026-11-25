@@ -17,7 +17,7 @@ import { FrameLoop, PlaybackClock } from './clock';
 import { isInteractiveTarget } from './keys';
 import { FilmSlate, Pause, Play, WarningOctagon } from '@phosphor-icons/react';
 import { PlaybackBar } from './PlaybackBar';
-import { buildReplayIndex, type ReplayIndex } from './replay-index';
+import { buildReplayIndex, poseAt, type ReplayIndex } from './replay-index';
 import type { RaceRenderer } from './renderer';
 import { FrameTimes, registerStage, type PaddockState, type StageHandle } from './test-api';
 import {
@@ -51,6 +51,8 @@ export interface RaceStageProps {
   /** Loop back to the start when the replay ends (home preview). */
   loop?: boolean;
   title?: string;
+  /** Paired with the title in the tower header, in ink-3 ("3 laps"). */
+  titleDetail?: string;
   onEnded?: () => void;
 }
 
@@ -122,6 +124,7 @@ function PlayableStage({
   keyboard = false,
   loop = false,
   title,
+  titleDetail,
   onEnded,
 }: RaceStageProps) {
   const index = useMemo(() => buildReplayIndex(replay, result), [replay, result]);
@@ -402,6 +405,15 @@ function PlayableStage({
         interval: gapLabel(r.interval),
         penalty: r.penaltyS,
       })),
+      view: (() => {
+        const r = rendererRef.current;
+        const v = r?.view;
+        return r && v ? { ...v, ...r.viewport } : null;
+      })(),
+      cars: index.cars.map((_, car) => {
+        const p = poseAt(index, car, t);
+        return { x: p.x, y: p.y, heading: p.heading };
+      }),
     };
   }, [clock, index]);
 
@@ -552,6 +564,7 @@ function PlayableStage({
             )
           }
           {...(title !== undefined ? { title } : {})}
+          {...(titleDetail !== undefined ? { titleDetail } : {})}
           {...(variant === 'preview' ? { maxRows: 4 } : {})}
           animate={playing}
           snapKey={seekTick}

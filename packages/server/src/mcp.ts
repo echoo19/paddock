@@ -14,6 +14,7 @@ import {
 import { TOOL_DEFINITIONS, type ToolError } from '@paddock/shared';
 import type { Paddock } from './paddock.js';
 import { PADDOCK_VERSION } from './paddock.js';
+import { longRequest, type LongResponse } from './client.js';
 import { callTool, type ToolOutcome } from './tools.js';
 import { errorMessage, isRecord } from './util.js';
 
@@ -31,9 +32,10 @@ export function inProcessToolCaller(p: Paddock): ToolCaller {
  */
 export function httpToolCaller(baseUrl: string, token?: string): ToolCaller {
   return async (name, args) => {
-    let res: Response;
+    let res: LongResponse;
     try {
-      res = await fetch(`${baseUrl}/api/tools/${encodeURIComponent(name)}`, {
+      // A tool call can wait on a long simulation; see longRequest.
+      res = await longRequest(`${baseUrl}/api/tools/${encodeURIComponent(name)}`, {
         method: 'POST',
         headers: {
           'content-type': 'application/json',
@@ -50,8 +52,8 @@ export function httpToolCaller(baseUrl: string, token?: string): ToolCaller {
         },
       };
     }
-    const body: unknown = await res.json().catch(() => undefined);
-    if (res.ok) return { ok: true, result: body };
+    const body = res.json;
+    if (res.status >= 200 && res.status < 300) return { ok: true, result: body };
     if (isRecord(body) && isRecord(body.error))
       return { ok: false, error: body.error as unknown as ToolError };
     return {

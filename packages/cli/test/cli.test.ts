@@ -1,4 +1,5 @@
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
+import { createStubSim } from '@paddock/shared/stub-sim';
 import { spawn } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
@@ -6,6 +7,9 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   schemaNames,
+  type RaceDetail,
+  type Ruleset,
+  type Track,
   type ConnectInfo,
   type Entry,
   type EntrySummary,
@@ -22,6 +26,7 @@ import {
 import {
   clean,
   EXIT_SIGN_IN_PAUSED,
+  formatRace,
   listAllRaceIds,
   runCli,
   safeOutput,
@@ -36,6 +41,7 @@ import {
   tracksDir,
 } from '../../server/test/helpers.js';
 import { MockAgent, runFullLoop } from '../../server/test/mock-agent.js';
+import { roughen } from '../../server/test/fixtures/rough-race-sim.js';
 
 const cliDir = join(import.meta.dirname, '..');
 const cleanups: (() => void | Promise<void>)[] = [];
@@ -625,4 +631,39 @@ describe('paddock mcp over stdio', () => {
     }
     expect(stderr()).toMatch(/proxying to the Paddock server/);
   }, 180_000);
+});
+
+describe('race output', () => {
+  it('shows retired, 0-lap, lapped, and penalised cars plainly', () => {
+    const ruleset = JSON.parse(readFileSync(rulesetPath, 'utf8')) as Ruleset;
+    const track = JSON.parse(readFileSync(join(tracksDir, 'alpha-ring.json'), 'utf8')) as Track;
+    const ids = ['a', 'b', 'c', 'd'];
+    const { result: raw } = createStubSim().runRace({
+      cars: ids.map((id) => ({ car_id: id, name: id.toUpperCase(), design: referenceDesign })),
+      ruleset,
+      track,
+      laps: 2,
+      seed: 3,
+    });
+    const result = roughen(raw);
+    const race = {
+      id: 'race_x',
+      track_name: 'Alpha Ring',
+      laps: 2,
+      seed: 3,
+      cars: ids.map((id) => ({
+        car_id: id,
+        entry_id: id,
+        name: id.toUpperCase(),
+        in_garage: true,
+      })),
+    } as unknown as RaceDetail['race'];
+    const lines = formatRace(race, result).split('\n');
+    const row = (id: string) => lines.find((l) => l.split(/\s+/)[1] === id) ?? '';
+    expect(lines[1]).toMatch(/^POS\s+ENTRY\s+NAME\s+STATUS\s+LAPS\s+TIME\s+PEN\s+GAP\s+GRID$/);
+    expect(row('d')).toMatch(/dnf\s+1\s+[\d.]+\s+\+1 lap\s+4$/);
+    expect(row('c')).toMatch(/finished\s+0\s+-\s+\+2 laps\s+3$/);
+    expect(row('a')).toMatch(/\+5\.0/);
+    expect(lines.at(-2)).toBe(`result hash ${result.result_hash}`);
+  });
 });

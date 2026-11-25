@@ -2,6 +2,7 @@ import { escapeUnsafe } from '@paddock/shared';
 import { FlagCheckered, Timer, WarningDiamond } from '@phosphor-icons/react';
 import { useLayoutEffect, useRef } from 'react';
 import { formatPenalty, shortCode } from '../lib/format';
+import { liveryBar } from '../lib/livery';
 import type { ReplayIndex } from './replay-index';
 import { towerGapText, type LapCounter, type TowerRow } from './tower';
 
@@ -13,6 +14,8 @@ interface Props {
   focusCar: number | null;
   onSelectCar: (car: number) => void;
   title?: string;
+  /** A fact paired with the title, set beside it in ink-3 ("3 laps"). */
+  titleDetail?: string;
   /** Show only the top N rows (home preview). */
   maxRows?: number;
   /** Slide rows and flash gains only during playback; seeks and scrubs jump. */
@@ -36,6 +39,7 @@ export function TimingTower({
   focusCar,
   onSelectCar,
   title,
+  titleDetail,
   maxRows,
   animate = true,
   snapKey = 0,
@@ -88,7 +92,12 @@ export function TimingTower({
       aria-label="Timing tower"
     >
       <header className="tower__head" data-testid="lap-counter" aria-live="off">
-        {title ? <span className="tower__title">{title}</span> : null}
+        {title ? (
+          <span className="tower__title">
+            <span className="tower__title-name">{title}</span>
+            {titleDetail ? <span className="tower__title-detail">{titleDetail}</span> : null}
+          </span>
+        ) : null}
         {lap.finished && !single ? (
           <span className="tower__lap tower__lap--finish">
             <FlagCheckered aria-hidden="true" /> Finish
@@ -136,7 +145,7 @@ export function TimingTower({
                 <span className="tower-row__pos">{r.position}</span>
                 <span
                   className="tower-row__swatch"
-                  style={{ background: car.primary }}
+                  style={liveryBar(car.primary)}
                   aria-hidden="true"
                 />
                 <span className="tower-row__code" title={car.name}>

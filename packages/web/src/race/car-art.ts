@@ -12,7 +12,7 @@
  * - primary, secondary, and accent colors, and the race number
  */
 import type { Design } from '@paddock/shared';
-import { glowColor, luminance } from '../lib/palette';
+import { liveryRim } from '../lib/palette';
 import { TIRE_WIDTH_M } from './replay-index';
 
 export type CarShape =
@@ -386,13 +386,13 @@ export function buildCarArt(design: Design): CarArt {
   }
   // A dark livery disappears into the asphalt: give its body a rim in a
   // lifted tint of itself, so the silhouette holds without a bigger halo.
-  if (luminance(primary) <= DARK_LIVERY) {
+  const rim = liveryRim(primary);
+  if (rim) {
     const body = shapes.find((sh) => sh.type === 'poly' && sh.fill === primary);
-    if (body && body.type === 'poly')
-      body.stroke = { color: `#${glowColor(primary).toString(16).padStart(6, '0')}`, width: 0.12 };
+    if (body && body.type === 'poly') body.stroke = { color: rim, width: RIM_WIDTH };
   }
   return { shapes, minX, maxX, halfWidth };
 }
 
-/** Relative luminance at or under which a livery gets a rim. */
-const DARK_LIVERY = 0.08;
+/** The dark-livery rim, in meters. */
+const RIM_WIDTH = 0.12;

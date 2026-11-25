@@ -424,8 +424,9 @@ describe('runRace', () => {
 
   it('agrees with the final replay frame', () => {
     const last = replay.frame_count - 1;
+    // Time on track: total_time_s less any penalty.
     expect((replay.frame_count - 1) * replay.dt_s).toBeGreaterThanOrEqual(
-      Math.max(...result.classification.map((r) => r.total_time_s)),
+      Math.max(...result.classification.map((r) => r.total_time_s - (r.penalty_s ?? 0))),
     );
     for (const row of result.classification) {
       const car = replay.cars.findIndex((c) => c.car_id === row.car_id);
@@ -434,10 +435,10 @@ describe('runRace', () => {
       expect(Boolean(flags & FLAG.finished)).toBe(row.status === 'finished');
       expect(row.grid_position).toBe(car + 1);
     }
-    // Finishers take the flag in classification order once lapped cars are sorted behind.
+    // Finishers are classified by laps, then by flag time plus penalties (the finish event's time_s).
     const finishOrder = replay.events
       .filter((e) => e.type === 'finish')
-      .sort((a, b) => (b.lap ?? 0) - (a.lap ?? 0) || a.t_s - b.t_s)
+      .sort((a, b) => (b.lap ?? 0) - (a.lap ?? 0) || (a.time_s ?? 0) - (b.time_s ?? 0))
       .map((e) => replay.cars[e.car]?.car_id);
     expect(finishOrder).toEqual(result.classification.map((r) => r.car_id));
     for (const e of replay.events.filter((ev) => ev.type === 'finish')) {
