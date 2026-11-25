@@ -6,10 +6,13 @@
 //! top-level field or with any top-level field the schema lists as required removed, so the
 //! Rust types are as strict as the schemas at the root.
 //!
-//! Schemas the simulator never consumes have TypeScript types only (DECISIONS.md, 2026-11-24:
-//! `audit` and `rationale`). They are listed by name in `TS_ONLY`; any other schema without a
-//! Rust type fails here rather than being skipped. Their examples are round-tripped through the
-//! TS types by `tests/gates/phase0`.
+//! Schemas the simulator never consumes have TypeScript types only (DECISIONS.md, 2026-11-24,
+//! ruled for `audit` and `rationale`; their successors `build-log`, `briefing` and `inspection`,
+//! and the Phase 8 team contracts, are documents the server and web read and the simulator never
+//! sees, so the same ruling applies). They are listed by name in `TS_ONLY`; any other schema
+//! without a Rust type fails here rather than being skipped. Their examples are round-tripped
+//! through the TS types by `tests/gates/phase0`. The Rust `Entry` carries an entry's build logs
+//! and briefing as opaque JSON, so entry examples that hold them still round-trip here.
 
 use std::path::{Path, PathBuf};
 
@@ -24,7 +27,15 @@ use sim_gates::{json_files, read_json};
 const SCHEMA_SUFFIX: &str = ".schema.json";
 
 /// Schemas with TypeScript types only, by the orchestrator's ruling. Not round-tripped in Rust.
-const TS_ONLY: &[&str] = &["audit", "rationale"];
+const TS_ONLY: &[&str] = &[
+    "briefing",
+    "build-log",
+    "inspection",
+    "showcase",
+    "showcase-team",
+    "team-report",
+    "team-session",
+];
 
 /// Schemas that have a Rust type in sim-core.
 const RUST_TYPED: &[&str] = &[
