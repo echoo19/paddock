@@ -700,7 +700,7 @@ export interface RaceResult {
      */
     total_time_s: number;
     /**
-     * Track-limits penalty time included in total_time_s. Absent means none.
+     * Track-limits and steward penalty time included in total_time_s. Absent means none.
      */
     penalty_s?: number;
     /**
@@ -858,6 +858,10 @@ export interface Replay {
      * 0-1 strength for contact effects.
      */
     intensity?: number;
+    /**
+     * For penalty events: who gave it. Absent means track_limits. A stewards penalty is the one the car started the race with, at t_s 0.
+     */
+    source?: 'track_limits' | 'stewards';
   }[];
   /**
    * SHA-256, hex, computed by the simulator over the simulation inputs and all frame data.

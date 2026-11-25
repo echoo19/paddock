@@ -1137,7 +1137,8 @@ export const raceResultSchema: JsonSchemaDocument = {
             minimum: 0,
           },
           penalty_s: {
-            description: 'Track-limits penalty time included in total_time_s. Absent means none.',
+            description:
+              'Track-limits and steward penalty time included in total_time_s. Absent means none.',
             type: 'number',
             minimum: 0,
           },
@@ -1335,6 +1336,12 @@ export const replaySchema: JsonSchemaDocument = {
             type: 'number',
             minimum: 0,
             maximum: 1,
+          },
+          source: {
+            description:
+              'For penalty events: who gave it. Absent means track_limits. A stewards penalty is the one the car started the race with, at t_s 0.',
+            type: 'string',
+            enum: ['track_limits', 'stewards'],
           },
         },
         allOf: [
