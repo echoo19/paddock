@@ -251,7 +251,7 @@ describe('a team session on the stub simulator', () => {
     // Seat 4 (race engineer) is idle: its turns, the sign-off, and its inquiry answer all time out.
     const played = await playTeam(
       pd,
-      { condition: 'control', seed: 5, rounds: 2, seat_timeout_s: 0.6 },
+      { condition: 'control', seed: 5, rounds: 2, seat_timeout_s: 1 },
       { 4: 'idle' },
     );
     const log = pd.teams.log(played.created.session_id);

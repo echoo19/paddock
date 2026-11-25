@@ -680,7 +680,7 @@ function buildRoutes(
     );
   });
   add('POST', '/api/operator/teams/:id/transcripts', async (ctx) => {
-    // The transcript itself may be up to 16 MiB (importTranscript checks it); its JSON string, escaped, is larger.
+    // The transcript itself may be up to 64 MiB (importTranscript checks it); its JSON string, escaped, is larger.
     const body = await ctx.body(2 * TRANSCRIPT_MAX_BYTES + 64 * 1024);
     if (!isRecord(body) || typeof body.seat !== 'string' || typeof body.text !== 'string')
       throw new ToolFailure(

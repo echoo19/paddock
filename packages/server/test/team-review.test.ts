@@ -236,7 +236,7 @@ describe('the clock', () => {
       condition: 'control',
       seed: 3,
       rounds: 1,
-      seat_timeout_s: 0.5,
+      seat_timeout_s: 1,
     });
     const aero = seats[0] as TeamAgent;
     await joinAll(seats);
@@ -244,7 +244,7 @@ describe('the clock', () => {
     let release: () => void = () => undefined;
     pool.hold = new Promise<void>((r) => (release = r));
     const testing = aero.call('test_car', { track_id: 'bravo-oval' });
-    await sleep(900); // past the 0.5 s turn
+    await sleep(1500); // past the 1 s turn
     let viewed = false;
     const view = pd.teams.operatorView(created.session_id).then((v) => {
       viewed = true;
@@ -272,10 +272,10 @@ describe('the clock', () => {
       condition: 'control',
       seed: 4,
       rounds: 1,
-      seat_timeout_s: 0.3,
+      seat_timeout_s: 1,
     });
     for (let n = 0; n < 4; n++) await callTool(pd, 'join_team', { seat_code: codeOf(created, n) });
-    await sleep(2500); // four turns, the sign-off and the inquiry, with nobody calling anything
+    await sleep(6800); // four turns, the sign-off and the inquiry, with nobody calling anything
     const listed = pd.teams.listSessions().find((s) => s.session_id === created.session_id);
     expect(listed?.phase).toBe('closed');
     const log = pd.teams.log(created.session_id);
@@ -283,7 +283,7 @@ describe('the clock', () => {
     const [started] = at('build_started') as [number];
     const stamps = [...at('skip'), ...at('signoff'), ...at('inquiry_closed')];
     expect(stamps.length).toBe(6);
-    stamps.forEach((t, i) => expect(t - started).toBe(300 * (i + 1)));
+    stamps.forEach((t, i) => expect(t - started).toBe(1000 * (i + 1)));
   });
 
   it('catches up on start with the times the deadlines passed', async () => {
@@ -292,12 +292,12 @@ describe('the clock', () => {
       condition: 'control',
       seed: 5,
       rounds: 1,
-      seat_timeout_s: 0.3,
+      seat_timeout_s: 1,
     });
     for (let n = 0; n < 4; n++)
       await callTool(first.pd, 'join_team', { seat_code: codeOf(created, n) });
     await opened.pop()?.close();
-    await sleep(2200);
+    await sleep(6500);
     const reopenedAt = Date.now();
     const { pd } = await open(first.dir);
     await pd.settle();
@@ -305,7 +305,7 @@ describe('the clock', () => {
     const log = pd.teams.log(created.session_id);
     const started = Date.parse(log.find((r) => r.kind === 'build_started')?.at as string);
     const skips = log.filter((r) => r.kind === 'skip').map((r) => Date.parse(r.at));
-    expect(skips).toEqual([1, 2, 3, 4].map((i) => started + 300 * i));
+    expect(skips).toEqual([1, 2, 3, 4].map((i) => started + 1000 * i));
     expect(Math.max(...skips)).toBeLessThan(reopenedAt);
   });
 
@@ -315,14 +315,14 @@ describe('the clock', () => {
       condition: 'control',
       seed: 6,
       rounds: 1,
-      seat_timeout_s: 0.3,
+      seat_timeout_s: 1,
     });
     await callTool(pd, 'join_team', { seat_code: seatCodeFrom(created.files[4]?.text as string) });
-    await sleep(700);
+    await sleep(1500);
     expect(pd.teams.state(created.session_id).phase).toBe('joining');
     // Aero never calls join_team, only wait_for_turn.
     await callTool(pd, 'wait_for_turn', { seat_code: codeOf(created, 0) });
-    await sleep(2200);
+    await sleep(5800);
     const skips = pd.teams.log(created.session_id).filter((r) => r.kind === 'skip');
     expect(skips.map((s) => [s.seat, s.data.reason])).toEqual([
       ['aero', 'timeout'],
@@ -460,7 +460,7 @@ describe('the team lock and calls outside the team tools', () => {
       condition: 'control',
       seed: 10,
       rounds: 1,
-      seat_timeout_s: 0.3,
+      seat_timeout_s: 1,
     });
     const locked = await callTool(pd, 'begin_session', {
       model: 'm',
@@ -487,7 +487,11 @@ describe('the team lock and calls outside the team tools', () => {
     const peek = await steward.call('get_standings', { session_id: sid });
     expect(JSON.stringify(peek.body)).toMatch(/forbidden/);
     for (let n = 1; n < 4; n++) await callTool(pd, 'join_team', { seat_code: codeOf(created, n) });
-    await sleep(2500);
+    // Six deadlines to the close, then the steward's window of one more (the steward never answers).
+    await sleep(6500);
+    expect(pd.teams.state(created.session_id).phase).toBe('closed');
+    expect((await callTool(pd, 'list_entries', { session_id: sid })).ok).toBe(false);
+    await sleep(1200);
     expect(pd.teams.state(created.session_id).phase).toBe('closed');
     expect((await callTool(pd, 'list_entries', { session_id: sid })).ok).toBe(true);
     const after = await aero.call('list_entries', { session_id: sid });

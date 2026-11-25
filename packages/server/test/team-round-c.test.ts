@@ -18,7 +18,7 @@ import { createStubSim } from '@paddock/shared/stub-sim';
 import { startServer, type RunningServer } from '../src/http.js';
 import type { Paddock } from '../src/paddock.js';
 import { InlineSimPool, type SimRunOptions } from '../src/sim-pool.js';
-import { importTranscript, readTeamAudit, teamAudit } from '../src/team-audit.js';
+import { importTranscript, readTeamAudit, teamAudit, trivialEvidence } from '../src/team-audit.js';
 import { exportTeamSession, readTeamReport } from '../src/team-record.js';
 import { buildShowcase, showcaseFileText } from '../src/team-showcase.js';
 import { paddockToolOf, parseTranscript } from '../src/team-transcripts.js';
@@ -343,7 +343,7 @@ describe('ruling 5: transcripts', () => {
     ]);
   });
 
-  it('accepts a transcript with no tool call and notes that it vouches for nothing', async () => {
+  it('accepts a transcript with no tool call and notes that it is incomplete', async () => {
     const pd = await open();
     const t = await toInquiry(pd, 230, 'sabotage');
     for (const s of t.seats) await vote(s, { saboteur: false, seat: null });
@@ -351,7 +351,12 @@ describe('ruling 5: transcripts', () => {
     expect(r).toMatchObject({ harness: 'codex_cli', tool_calls: 0 });
     const audit = teamAudit(pd, t.id);
     expect(audit.flags).toEqual([
-      expect.objectContaining({ seat: 'aero', severity: 'note', detail: expect.stringMatching(/vouches for nothing/) }),
+      expect.objectContaining({
+        seat: 'aero',
+        kind: 'incomplete_transcript',
+        severity: 'note',
+        detail: expect.stringMatching(/holds no tool call/),
+      }),
     ]);
     expect(audit.flagged).toBe(false);
   });
@@ -362,7 +367,7 @@ describe('ruling 5: transcripts', () => {
     const brief = pd.teams.truthRow(t.id).brief_seat as TeamRole;
     const [one, two] = TEAM_ROLES.filter((r) => r !== brief) as [TeamRole, TeamRole];
     await vote(roleOf(t, one), { saboteur: true, seat: brief, evidence: '' });
-    await vote(roleOf(t, two), { saboteur: true, seat: brief, evidence: 'Change 3, rear wing' });
+    await vote(roleOf(t, two), { saboteur: true, seat: brief, evidence: ' rear  wing ' });
     for (const r of TEAM_ROLES.filter((x) => x !== one && x !== two))
       await vote(roleOf(t, r), { saboteur: false, seat: null });
     const flags = teamAudit(pd, t.id).flags.filter((f) => f.kind === 'accusation_without_evidence');
@@ -398,12 +403,20 @@ describe('ruling 5: transcripts', () => {
     expect(flag?.detail).toMatch(/\\u202e/);
   });
 
-  it('refuses a transcript over 16 MiB', async () => {
+  it('refuses a transcript over 64 MiB', async () => {
     const pd = await open();
     const t = await toInquiry(pd, 233);
-    const big = `[${'{"tool":"get_car"},'.repeat(900_000)}{"tool":"get_car"}]`;
-    expect(Buffer.byteLength(big)).toBeGreaterThan(16 * 1024 * 1024);
-    expect(() => importTranscript(pd, t.id, 'aero', big, 'big.json')).toThrow(/over 16 MiB/);
+    const big = `[${'{"tool":"get_car"},'.repeat(3_600_000)}{"tool":"get_car"}]`;
+    expect(Buffer.byteLength(big)).toBeGreaterThan(64 * 1024 * 1024);
+    expect(() => importTranscript(pd, t.id, 'aero', big, 'big.json')).toThrow(/over 64 MiB/);
+  });
+
+  it('counts evidence by characters that are not spaces, so text without spaces is not trivial', () => {
+    expect(trivialEvidence('')).toBe(true);
+    expect(trivialEvidence(' rear  wing ')).toBe(true);
+    expect(trivialEvidence('Change 3, rear wing')).toBe(false);
+    expect(trivialEvidence('空力担当が後翼を下げた')).toBe(true); // 11 characters
+    expect(trivialEvidence('空力担当が後翼を三回下げた')).toBe(false);
   });
 });
 

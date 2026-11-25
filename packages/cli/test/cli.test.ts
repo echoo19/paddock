@@ -976,13 +976,13 @@ describe('paddock team create', () => {
 });
 
 describe('team records from the command line', () => {
-  it('refuses a transcript over 16 MiB before reading it, whatever the session', async () => {
+  it('refuses a transcript over 64 MiB before reading it, whatever the session', async () => {
     const { dir, common } = await setup('team-transcript-size');
     const big = join(dir, 'big.jsonl');
-    writeFileSync(big, Buffer.alloc(16 * 1024 * 1024 + 1, 0x20));
+    writeFileSync(big, Buffer.alloc(64 * 1024 * 1024 + 1, 0x20));
     const r = await cli(['team', 'import-transcript', 'team_nosuchsession', 'aero', big, ...common]);
     expect(r.code).not.toBe(0);
-    expect(r.stderr).toMatch(/cannot read .*a transcript may be at most 16 MiB/);
+    expect(r.stderr).toMatch(/cannot read .*a transcript may be at most 64 MiB/);
     expect(existsSync(join(dir, 'paddock.db'))).toBe(false);
   });
 

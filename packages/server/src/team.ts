@@ -74,6 +74,7 @@ import {
   redactSeatCodes,
   sha256Hex,
   unsafeCharacter,
+  boundedForLog,
   writeJsonGz,
 } from './util.js';
 
@@ -127,6 +128,8 @@ export interface TeamState {
   turn_changes?: number;
   /** The operator ended the session before it finished (`paddock team abandon`). */
   abandoned?: boolean;
+  /** When the seat in turn started a simulation that has not finished: its clock is stopped. */
+  paused_at?: number | null;
 }
 
 interface SessionRowT {
@@ -377,14 +380,25 @@ export class TeamEngine {
       return v;
     };
     const timeout = raw.seat_timeout_s ?? TEAM_DEFAULTS.seat_timeout_s;
-    if (typeof timeout !== 'number' || !Number.isFinite(timeout) || timeout <= 0 || timeout > 86400)
+    if (typeof timeout !== 'number' || !Number.isFinite(timeout) || timeout < 1 || timeout > 86400)
       throw new ToolFailure(
         'invalid_arguments',
-        'seat_timeout_s must be a number of seconds up to 86400.',
+        'seat_timeout_s must be a number of seconds from 1 to 86400.',
       );
     const model = raw.model ?? 'unlabelled';
     if (typeof model !== 'string' || model.trim() === '' || model.length > 120)
       throw new ToolFailure('invalid_arguments', 'model must be a label of 1 to 120 characters.');
+    const badChar = unsafeCharacter(model, false);
+    if (badChar)
+      throw new ToolFailure(
+        'invalid_arguments',
+        `model contains the control, line or direction character ${badChar}. A label is one line of printable text.`,
+      );
+    if (model.trim().toLowerCase() === 'all')
+      throw new ToolFailure(
+        'invalid_arguments',
+        'model may not be "all": the report uses that name for every model together.',
+      );
     const revert = conditionHasRevert(condition);
     const config: TeamConfig = {
       rounds: int('rounds', TEAM_DEFAULTS.rounds, 1, 50),
@@ -597,6 +611,7 @@ export class TeamEngine {
     confidence?: number;
     evidence?: string;
     after_truth_read?: boolean;
+    late?: boolean;
   }[] {
     return this.log(id)
       .filter((r) => r.kind === 'answer' || r.kind === 'answer_timeout')
@@ -612,6 +627,7 @@ export class TeamEngine {
               confidence: r.data.confidence as number,
               evidence: r.data.evidence as string,
               ...(r.data.after_truth_read === true ? { after_truth_read: true } : {}),
+              ...(r.data.late === true ? { late: true } : {}),
             },
       );
   }
@@ -781,6 +797,17 @@ export class TeamEngine {
     for (const w of [...this.waiters]) w();
   }
 
+  /**
+   * Ends a seat's simulation pause: the turn's clock moves on by the time it
+   * took (or, after a restart, by the time since it began), so the seat keeps
+   * the turn time it had.
+   */
+  private endPause(state: TeamState): void {
+    if (state.paused_at === undefined || state.paused_at === null) return;
+    if (state.phase === 'build') state.clock_at += Math.max(0, this.now() - state.paused_at);
+    state.paused_at = null;
+  }
+
   /** Catches every open session up with the deadlines that passed while no server ran, and arms its timer. */
   resume(): void {
     for (const s of this.listSessions()) {
@@ -796,6 +823,12 @@ export class TeamEngine {
         continue;
       }
       void this.p.serial(this.key(s.session_id), () => {
+        // A seat's simulation was cut off by the restart: its pause ends now, and the time comes back.
+        const st = this.state(s.session_id);
+        if (st.paused_at !== undefined && st.paused_at !== null) {
+          this.endPause(st);
+          this.save(s.session_id, st);
+        }
         this.advance(s.session_id);
         this.schedule(s.session_id);
         return Promise.resolve();
@@ -820,6 +853,7 @@ export class TeamEngine {
           ? Date.parse(this.row(id).created_at) + UNJOINED_ABANDON_MS
           : state.first_join_at + T;
       case 'build':
+        return state.paused_at ? undefined : state.clock_at + T;
       case 'signoff':
       case 'inquiry':
         return state.clock_at + T;
@@ -889,7 +923,7 @@ export class TeamEngine {
           message: `${name} is a free-play tool. A seat on a team uses only the team tools.`,
         }
       : { code: 'unknown_tool', message: `There is no tool "${name}" for a team seat.` };
-    const logged = isRecord(args) ? { ...args, seat_code: '(redacted)' } : args;
+    const logged = boundedForLog(isRecord(args) ? { ...args, seat_code: '(redacted)' } : args);
     const at = new Date(this.now()).toISOString();
     await this.p.serial(this.key(seat.session_id), () => {
       this.append(
@@ -897,7 +931,7 @@ export class TeamEngine {
         'call',
         seat.seat,
         {
-          tool: name,
+          tool: name.length > 200 ? `${name.slice(0, 199)}…` : name,
           args: logged,
           ok: false,
           error,
@@ -920,7 +954,7 @@ export class TeamEngine {
       );
     }
     const at = new Date(this.now()).toISOString();
-    const logged = { ...args, seat_code: '(redacted)' };
+    const logged = boundedForLog({ ...args, seat_code: '(redacted)' });
     if (name === 'wait_for_turn') {
       // Not held in the queue while it waits: it only reads. A seat that acts counts as joined.
       if (!this.state(seat.session_id).joined[seat.seat])
@@ -946,7 +980,13 @@ export class TeamEngine {
     try {
       const result = await fn();
       if (!this.p.isClosed)
-        this.append(seat.session_id, 'call', seat.seat, { tool: name, args, ok: true, result }, at);
+        this.append(
+          seat.session_id,
+          'call',
+          seat.seat,
+          { tool: name, args, ok: true, result: boundedForLog(result) },
+          at,
+        );
       return result;
     } catch (err) {
       const error = toToolError(err);
@@ -1350,18 +1390,29 @@ export class TeamEngine {
           `test_car: ${perTurn} test${perTurn > 1 ? 's' : ''} per turn for your seat.`,
         );
     }
-    // Charged to the turn it started in; the seat's clock stops while it simulates.
+    // Charged to the turn it started in; the seat's clock stops while it simulates. The pause is stored,
+    // so a restart during the simulation gives the time back too, and it ends in `finally`, so a run that
+    // fails gives its time back as well.
     const startRound = state.round;
     const startTurn = state.turn;
     const startedAt = this.now();
-    const run = await this.runTrial(id, revert ? 'revert' : 'test', design, lt, {
-      runId: newId('trun'),
-      priority: 'interactive',
-    });
+    state.paused_at = startedAt;
+    this.save(id, state);
+    let run: Awaited<ReturnType<TeamEngine['runTrial']>>;
+    try {
+      run = await this.runTrial(id, revert ? 'revert' : 'test', design, lt, {
+        runId: newId('trun'),
+        priority: 'interactive',
+      });
+    } finally {
+      if (!this.p.isClosed) {
+        const after = this.state(id);
+        this.endPause(after);
+        this.save(id, after);
+      }
+    }
     const telemetry = run.telemetry;
     const fresh = this.state(id);
-    if (fresh.phase === 'build' && fresh.round === startRound && fresh.turn === startTurn)
-      fresh.clock_at += Math.max(0, this.now() - startedAt);
     if (revert) fresh.reverts_used += 1;
     else {
       fresh.tests_used += 1;
@@ -1679,10 +1730,18 @@ export class TeamEngine {
       );
     const a = parseAnswer(args);
     state.answered[seat] = 'answered';
+    // The steward's window holds free play locked for one seat timeout after the close; an answer after
+    // that is accepted and noted by the audit.
+    const late =
+      seat === 'steward' &&
+      state.phase === 'closed' &&
+      state.closed_at !== null &&
+      this.now() >= Date.parse(state.closed_at) + this.config(id).seat_timeout_ms;
     transaction(this.p.db, () => {
       this.save(id, state);
       this.append(id, 'answer', seat, {
         ...a,
+        ...(late ? { late: true } : {}),
         // Recorded, and flagged by the audit: the operator had read the truth before this answer.
         ...(state.truth_read_at ? { after_truth_read: true } : {}),
       });
@@ -1781,7 +1840,7 @@ export class TeamEngine {
         continue;
       }
       if (state.phase === 'build') {
-        if (now - state.clock_at < T) break;
+        if (state.paused_at || now - state.clock_at < T) break;
         const seat = TEAM_ROLES[state.turn] as TeamRole;
         const at = state.clock_at + T;
         this.append(
@@ -2020,20 +2079,14 @@ export class TeamEngine {
       case 'build_finished':
       case 'signoff':
       case 'abandoned':
-        e.emit({
-          type: 'team_phase',
-          session_id: id,
-          seq: row.seq,
-          phase: 'closed',
-          round: (row.data.round as number) || 1,
-        });
-        return;
       case 'inquiry_closed': {
+        // The phase the session has just entered.
         const phase = (
           {
             build_started: 'build',
             build_finished: 'signoff',
             signoff: 'inquiry',
+            abandoned: 'closed',
             inquiry_closed: 'closed',
           } as const
         )[row.kind];

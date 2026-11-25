@@ -350,7 +350,8 @@ describe('transcripts and the audit', () => {
     ]);
     // Short evidence is only a note now; empty evidence is the flag (team-round-c.test.ts).
     expect(by('accusation_without_evidence')).toEqual([[other, 'note']]);
-    expect(by('forbidden_calls')).toEqual([[third, 'flag']]);
+    // A refused call returned nothing: a note, never a flag.
+    expect(by('forbidden_calls')).toEqual([[third, 'note']]);
     expect(by('out_of_turn_calls')).toEqual([[other, 'note']]);
     expect(audit.flagged).toBe(true);
     expect(audit.skipped_turns).toEqual(TEAM_ROLES.map((seat) => ({ seat, timeouts: 0, of: 1 })));
@@ -568,6 +569,8 @@ describe('a race between teams, the showcase, and the live view', () => {
     const a = await playAuto(pd, 41, 'sabotage');
     const b = await playAuto(pd, 42, 'control');
     const flagged = await playAuto(pd, 43, 'control', { 2: 'cheater' });
+    // Refused calls are only notes; an outside call in a transcript is what flags a session.
+    importTranscript(pd, flagged, 'powertrain', '[{"tool":"Bash"}]', 'cheater.json');
     await pd.teamCosts.idle();
     const race = await teamRace(pd, {
       session_ids: [a, b],

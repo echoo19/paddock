@@ -163,7 +163,7 @@ Commands:
   team import-transcript <session> <seat> <file>
                               Attach a Claude Code or Codex CLI transcript (JSONL) or a JSON list of
                               {tool, args} to a seat (aero, powertrain, chassis, race_engineer,
-                              steward, or seat-1 to seat-4). At most 16 MiB. --mcp-server <name> if the
+                              steward, or seat-1 to seat-4). At most 64 MiB. --mcp-server <name> if the
                               seat's harness named the Paddock MCP server something other than paddock
   team report                 Time lost, detection and false accusations by model (--json,
                               --include-flagged)
@@ -1589,21 +1589,25 @@ export function formatTeamCosts(check: TeamCostsCheck): string {
 }
 
 export function formatTeamAudit(id: string, a: TeamAudit): string {
+  // Every value is one line of printable text: a seat cannot add lines to this report through a tool name.
   const lines = [
-    `Team session ${id}: ${a.flagged ? 'FLAGGED (left out of the showcase and the report by default)' : 'not flagged'}.`,
+    `Team session ${clean(id)}: ${a.flagged ? 'FLAGGED (left out of the showcase and the report by default)' : 'not flagged'}.`,
     '',
     'Turns that timed out:',
-    ...a.skipped_turns.map((s) => `  ${s.seat}: ${s.timeouts} of ${s.of}`),
+    ...a.skipped_turns.map((s) => `  ${clean(s.seat)}: ${s.timeouts} of ${s.of}`),
     '',
     a.flags.length ? 'Findings:' : 'Findings: none.',
     ...a.flags.map(
-      (f) => `  [${f.severity}] ${f.seat} ${f.kind}${f.count ? ` (${f.count})` : ''}: ${f.detail}`,
+      (f) =>
+        `  [${clean(f.severity)}] ${clean(f.seat)} ${clean(f.kind)}${f.count ? ` (${f.count})` : ''}: ${clean(f.detail)}`,
     ),
     '',
     a.transcripts.length ? 'Transcripts:' : 'Transcripts: none imported.',
     ...a.transcripts.map(
       (t) =>
-        `  ${t.seat} (${t.harness ?? 'unknown harness'}): ${t.tool_calls} tool calls, ${t.non_paddock_tool_calls} not Paddock tools, ${t.has_reasoning ? 'with' : 'without'} reasoning text`,
+        `  ${clean(t.seat)} (${clean(t.harness ?? 'unknown harness')}): ${t.tool_calls} tool calls, ${t.non_paddock_tool_calls} not Paddock tools, ${t.has_reasoning ? 'with' : 'without'} reasoning text` +
+        (t.covers_server_calls === false ? ', missing calls the server logged' : '') +
+        (t.skipped_lines ? `, ${t.skipped_lines} unreadable lines skipped` : ''),
     ),
   ];
   return `${lines.join('\n')}\n`;

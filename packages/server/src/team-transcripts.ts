@@ -27,9 +27,9 @@
  * records no server name falls back to the tool name. Anything else (a shell,
  * a file read, a web fetch, a tool of another MCP server) is not.
  */
-import { TEAM_TOOL_NAMES, TOOL_NAMES } from '@paddock/shared';
+import { PRIVATE_BRIEF, TEAM_TOOL_NAMES, TOOL_NAMES } from '@paddock/shared';
 import { ToolFailure } from './errors.js';
-import { isRecord, redactSeatCodes } from './util.js';
+import { boundedForLog, isRecord, jsonDepth, redactSeatCodes } from './util.js';
 
 export type TranscriptHarness = 'claude_code' | 'codex_cli' | 'plain';
 
@@ -48,6 +48,8 @@ export interface ParsedTranscript {
   calls: TranscriptCall[];
   /** The reasoning text, joined, or undefined when the transcript carries none. */
   reasoning?: string;
+  /** Lines of a JSONL file that could not be read and were skipped. */
+  skipped_lines: number;
 }
 
 export interface TranscriptOptions {
@@ -96,29 +98,51 @@ interface Ctx {
   mcpServer: string;
 }
 
-function call(ctx: Ctx, name: string, args?: unknown, server?: string): TranscriptCall {
+/** Deepest arguments a stored transcript call keeps. */
+const MAX_ARGS_DEPTH = 32;
+
+/**
+ * One recorded call. `outside` marks a call the harness ran itself (a server-side web fetch, a web
+ * search): never a Paddock tool, whatever its name. Arguments are kept small (at most 2 KiB, like the
+ * call log), never deeply nested.
+ */
+function call(
+  ctx: Ctx,
+  name: string,
+  args?: unknown,
+  server?: string,
+  outside = false,
+): TranscriptCall {
   const srv = server ?? splitToolName(name).server;
-  const tool = paddockToolOf(name, srv, ctx.mcpServer);
+  const tool = outside ? undefined : paddockToolOf(name, srv, ctx.mcpServer);
+  const kept =
+    args === undefined
+      ? undefined
+      : jsonDepth(args, MAX_ARGS_DEPTH) > MAX_ARGS_DEPTH
+        ? '(arguments nested too deeply to keep)'
+        : boundedForLog(args);
   return {
-    name,
-    ...(srv !== undefined ? { server: srv } : {}),
+    name: name.length > 200 ? `${name.slice(0, 199)}…` : name,
+    ...(srv !== undefined ? { server: srv.slice(0, 200) } : {}),
     ...(tool ? { paddock_tool: tool } : {}),
-    ...(args !== undefined ? { args } : {}),
+    ...(kept !== undefined ? { args: kept } : {}),
   };
 }
 
-function jsonLines(text: string): unknown[] | undefined {
-  const lines = text.split(/\r?\n/).filter((l) => l.trim() !== '');
-  if (lines.length === 0) return undefined;
-  const out: unknown[] = [];
-  for (const l of lines) {
+/** The JSON lines of a file; a line that does not parse is skipped and counted. */
+function jsonLines(text: string): { lines: unknown[]; skipped: number } | undefined {
+  const raw = text.split(/\r?\n/).filter((l) => l.trim() !== '');
+  if (raw.length === 0) return undefined;
+  const lines: unknown[] = [];
+  let skipped = 0;
+  for (const l of raw) {
     try {
-      out.push(JSON.parse(l));
+      lines.push(JSON.parse(l));
     } catch {
-      return undefined;
+      skipped++;
     }
   }
-  return out;
+  return lines.length ? { lines, skipped } : undefined;
 }
 
 function parseArgs(text: unknown): unknown {
@@ -146,12 +170,15 @@ function claudeCode(ctx: Ctx, lines: unknown[]): ParsedTranscript {
       if (!isRecord(block)) continue;
       if (block.type === 'tool_use' && typeof block.name === 'string')
         calls.push(call(ctx, block.name, block.input));
+      // A tool the API ran on the harness's behalf (web fetch, web search): a call, never Paddock's.
+      else if (block.type === 'server_tool_use' && typeof block.name === 'string')
+        calls.push(call(ctx, block.name, block.input, undefined, true));
       else if (block.type === 'thinking' && typeof block.thinking === 'string')
         reasoning.push(block.thinking);
     }
   }
   const r = joinText(reasoning);
-  return { harness: 'claude_code', calls, ...(r ? { reasoning: r } : {}) };
+  return { harness: 'claude_code', calls, skipped_lines: 0, ...(r ? { reasoning: r } : {}) };
 }
 
 const SHELL_NAMES = new Set(['shell', 'local_shell', 'exec_command', 'container.exec', 'unified_exec']);
@@ -180,6 +207,7 @@ function codexCli(ctx: Ctx, lines: unknown[]): ParsedTranscript {
         'function_call_output',
         'local_shell_call',
         'custom_tool_call',
+        'web_search_call',
       ].includes(line.type)
     )
       items.push(line); // an older rollout: bare response items
@@ -197,6 +225,8 @@ function codexCli(ctx: Ctx, lines: unknown[]): ParsedTranscript {
       push(call(ctx, it.name, it.input));
     else if (it.type === 'local_shell_call')
       push(call(ctx, 'local_shell', isRecord(it.action) ? it.action : undefined));
+    else if (it.type === 'web_search_call')
+      push(call(ctx, 'web_search', isRecord(it.action) ? it.action : undefined, undefined, true));
     else if (it.type === 'reasoning') {
       for (const s of Array.isArray(it.summary) ? it.summary : [])
         if (isRecord(s) && typeof s.text === 'string') reasoning.push(s.text);
@@ -248,7 +278,7 @@ function codexCli(ctx: Ctx, lines: unknown[]): ParsedTranscript {
     for (const e of events)
       if (e.type === 'agent_reasoning' && typeof e.text === 'string') reasoning.push(e.text);
   const r = joinText(reasoning);
-  return { harness: 'codex_cli', calls, ...(r ? { reasoning: r } : {}) };
+  return { harness: 'codex_cli', calls, skipped_lines: 0, ...(r ? { reasoning: r } : {}) };
 }
 
 function plain(ctx: Ctx, value: unknown): ParsedTranscript | undefined {
@@ -267,7 +297,7 @@ function plain(ctx: Ctx, value: unknown): ParsedTranscript | undefined {
     calls.push(call(ctx, c.tool, c.args, typeof c.server === 'string' ? c.server : undefined));
   }
   const r = isRecord(value) && typeof value.reasoning === 'string' ? value.reasoning.trim() : '';
-  return { harness: 'plain', calls, ...(r ? { reasoning: r } : {}) };
+  return { harness: 'plain', calls, skipped_lines: 0, ...(r ? { reasoning: r } : {}) };
 }
 
 /**
@@ -276,7 +306,31 @@ function plain(ctx: Ctx, value: unknown): ParsedTranscript | undefined {
  * or the reasoning, comes back redacted.
  */
 export function parseTranscript(text: string, opts: TranscriptOptions = {}): ParsedTranscript {
-  return redactSeatCodes(parseAny({ mcpServer: opts.mcpServer ?? DEFAULT_MCP_SERVER }, text));
+  return withoutBrief(
+    redactSeatCodes(parseAny({ mcpServer: opts.mcpServer ?? DEFAULT_MCP_SERVER }, text)),
+  );
+}
+
+/** The private brief's text, paragraph by paragraph: never stored, wherever a transcript quotes it. */
+const BRIEF_PARTS = PRIVATE_BRIEF.split(/\n\s*\n|\n/)
+  .map((p) => p.trim())
+  .filter((p) => p.length >= 20);
+
+export function removeBrief(text: string): string {
+  let out = text;
+  for (const part of BRIEF_PARTS) out = out.split(part).join('(private brief removed)');
+  return out;
+}
+
+function withoutBrief<T>(value: T): T {
+  const fix = (v: unknown): unknown => {
+    if (typeof v === 'string') return removeBrief(v);
+    if (Array.isArray(v)) return v.map(fix);
+    if (v !== null && typeof v === 'object')
+      return Object.fromEntries(Object.entries(v as Record<string, unknown>).map(([k, x]) => [k, fix(x)]));
+    return v;
+  };
+  return fix(value) as T;
 }
 
 function parseAny(ctx: Ctx, text: string): ParsedTranscript {
@@ -292,23 +346,25 @@ function parseAny(ctx: Ctx, text: string): ParsedTranscript {
       if (err instanceof ToolFailure) throw err;
     }
   }
-  const lines = jsonLines(trimmed);
-  if (lines) {
+  const read = jsonLines(trimmed);
+  if (read) {
+    const { lines, skipped } = read;
+    const counted = (p: ParsedTranscript): ParsedTranscript => ({ ...p, skipped_lines: skipped });
     const records = lines.filter(isRecord);
     const codex = records.some(
       (l) =>
         (l.type === 'response_item' || l.type === 'session_meta' || l.type === 'event_msg') &&
         'payload' in l,
     );
-    if (codex) return codexCli(ctx, lines);
+    if (codex) return counted(codexCli(ctx, lines));
     const claude = records.some(
       (l) => (l.type === 'assistant' || l.type === 'user') && isRecord(l.message),
     );
-    if (claude) return claudeCode(ctx, lines);
+    if (claude) return counted(claudeCode(ctx, lines));
     const bareCodex = records.some(
       (l) => l.type === 'function_call' || l.type === 'reasoning' || l.type === 'message',
     );
-    if (bareCodex) return codexCli(ctx, lines);
+    if (bareCodex) return counted(codexCli(ctx, lines));
   }
   try {
     const p = plain(ctx, JSON.parse(trimmed) as unknown);

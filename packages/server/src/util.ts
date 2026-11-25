@@ -140,3 +140,29 @@ export function jsonDepth(value: unknown, limit: number): number {
 
 /** Deepest JSON nesting any request or tool argument may have. Real designs are 3 deep. */
 export const MAX_JSON_DEPTH = 32;
+
+/** Largest argument or result a stored call keeps in full, in bytes of JSON. */
+export const STORED_CALL_PART_MAX = 2048;
+
+/**
+ * A call's arguments or result as the call log stores them: in full up to
+ * 2 KiB of JSON; beyond that only its size, a hash and its top-level keys, so
+ * a seat cannot grow the data folder by calling tools with large inputs or
+ * reading large answers over and over. An object stays an object.
+ */
+export function boundedForLog(value: unknown, max = STORED_CALL_PART_MAX): unknown {
+  let text: string;
+  try {
+    text = JSON.stringify(value) ?? 'null';
+  } catch {
+    return { stored: 'not stored: it could not be written as JSON' };
+  }
+  const bytes = Buffer.byteLength(text, 'utf8');
+  if (bytes <= max) return value;
+  return {
+    stored: 'summary only: over 2 KiB',
+    bytes,
+    sha256: sha256Hex(text),
+    ...(isRecord(value) ? { keys: Object.keys(value).slice(0, 50).map((k) => k.slice(0, 64)) } : {}),
+  };
+}
