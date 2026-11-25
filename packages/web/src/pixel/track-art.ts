@@ -265,9 +265,9 @@ export class TrackArt {
       const w = this.wall[outside]![idx(apex)]!;
       this.objects[outside]!.push({
         kind: 'marshal',
-        s0: apex - 1.1,
-        s1: apex + 1.1,
-        a0: w + 2.4,
+        s0: apex - 1.6,
+        s1: apex + 1.6,
+        a0: w + 2.2,
         a1: w + 4.6,
         bars: 0,
       });
@@ -499,10 +499,31 @@ export class TrackArt {
       return true;
     }
     if (o.kind === 'marshal') {
+      // A marshal's hut from above: a steel platform with a rail along the
+      // side facing the track, under an orange pitched roof whose ridge runs
+      // along the track, one slope toward the light and one away.
+      const edge = Math.max(0.3, minM);
+      const ds = Math.min(s - o.s0, o.s1 - s);
+      if (ds < edge || a > o.a1 - edge) {
+        out.c = at.steel + 1;
+        out.h = 3;
+        return true;
+      }
+      if (a < o.a0 + edge) {
+        // The rail.
+        out.c = at.steel + 2;
+        out.h = 4;
+        return true;
+      }
       out.h = 6;
-      const inset = Math.max(0.3, minM);
-      const inner = s > o.s0 + inset && s < o.s1 - inset && a > o.a0 + inset && a < o.a1 - inset;
-      out.c = inner ? at.marshal + 2 : at.marshal + 1;
+      const ridge = (o.a0 + o.a1) / 2;
+      // Too few pixels for a ridge: one roof tone.
+      if (minM > 0.3) {
+        out.c = at.marshal + 1;
+        return true;
+      }
+      if (Math.abs(a - ridge) < minM * 0.5) out.c = at.marshal;
+      else out.c = a < ridge ? at.marshal + 2 : at.marshal + 1;
       return true;
     }
     // Grandstand: a rail, terraced seats with a crowd, a ribbed roof behind.

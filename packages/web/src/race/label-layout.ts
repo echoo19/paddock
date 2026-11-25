@@ -303,7 +303,7 @@ function decideStep(
   withMemory: boolean,
 ): StepDecision {
   let cache = decisions.get(index);
-  if (!cache) decisions.set(index, (cache = new Map()));
+  if (!cache) decisions.set(index, (cache = new Map<string, StepDecision>()));
   const key = [
     step.toFixed(3),
     JSON.stringify(mode),
@@ -356,7 +356,8 @@ function decideStep(
       : null;
   const anchors: LabelAnchor[] = index.cars.map((_, car) => {
     const [x, y] = screenAt(car, step, stepView);
-    const prefer = prev?.[car]?.visible ? prev[car]!.slot : undefined;
+    const before = prev?.[car];
+    const prefer = before?.visible ? before.slot : undefined;
     return {
       car,
       x,

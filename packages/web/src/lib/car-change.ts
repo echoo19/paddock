@@ -135,7 +135,8 @@ export function partsChanged(a: Design, b: Design): Part[] {
 /** Where a part is on the car, in car meters (u forward from the axle midpoint, y right). */
 export type PartPlace =
   | { kind: 'region'; contains: (u: number, y: number) => boolean }
-  | { kind: 'pins'; at: [number, number][] }
+  /** A part inside the car: one pin where it sits. */
+  | { kind: 'pin'; at: [number, number] }
   /** A dimension: a line with end ticks beside the car, from one point to another. */
   | { kind: 'span'; from: [number, number]; to: [number, number] };
 
@@ -166,40 +167,41 @@ export function partPlace(m: GtModel, p: Part): PartPlace {
     }
     case 'tires':
       return { kind: 'region', contains: wheel };
+    // One pin per part inside the car, each at its own place, so a turn that
+    // changes several shows several distinct pins, never a pattern of copies.
     case 'engine_tier':
-      return { kind: 'pins', at: [[(m.xF + m.ws) / 2, 0]] };
+      // The engine bay: ahead of the cabin, or behind it on the mid-engined fastback.
+      return {
+        kind: 'pin',
+        at: m.variant === 'fastback' ? [(m.bl + m.xR) / 2 + 0.15, 0] : [(m.xF + m.ws) / 2, 0],
+      };
     case 'drivetrain': {
+      // The driven axle's differential; an all-wheel-drive car's centre coupling.
       const dt = m.design.powertrain.drivetrain;
-      const at: [number, number][] = [];
-      if (dt !== 'RWD') at.push([m.xF, 0]);
-      if (dt !== 'FWD') at.push([m.xR, 0]);
-      return { kind: 'pins', at };
+      const u = dt === 'FWD' ? m.xF : dt === 'RWD' ? m.xR : (m.xF + m.xR) / 2;
+      return { kind: 'pin', at: [u, dt === 'AWD' ? -0.3 : 0] };
     }
     case 'gears':
-      return { kind: 'pins', at: [[m.xR + 0.45, 0]] };
+      // The transaxle, just behind the rear axle.
+      return { kind: 'pin', at: [m.xR - 0.32, 0] };
     case 'weight_distribution': {
+      // The centre of mass, where the split puts it along the wheelbase.
       const wd = m.design.chassis.weight_dist_front_pct / 100;
-      return { kind: 'pins', at: [[m.xR + (m.xF - m.xR) * wd, 0]] };
+      return { kind: 'pin', at: [m.xR + (m.xF - m.xR) * wd, 0.3] };
     }
     case 'roll_stiffness':
-      return {
-        kind: 'pins',
-        at: [
-          [m.xF, 0],
-          [m.xR, 0],
-        ],
-      };
+      // The front anti-roll bar, across the front axle.
+      return { kind: 'pin', at: [m.xF, 0] };
     case 'brakes':
-      return {
-        kind: 'pins',
-        at: [
-          [m.xF, m.half - 0.3],
-          [m.xF, -(m.half - 0.3)],
-          [m.xR, m.half - 0.3],
-          [m.xR, -(m.half - 0.3)],
-        ],
-      };
+      // The front brake disc, inside the front wheel on the left.
+      return { kind: 'pin', at: [m.xF, -(m.half - 0.32)] };
   }
+}
+
+/** How a part is marked on the car: a pin, an outline, or a dimension line. */
+export function partMark(p: Part): 'pin' | 'outline' | 'span' {
+  if (p === 'wheelbase' || p === 'track_width') return 'span';
+  return OUTSIDE.has(p) ? 'outline' : 'pin';
 }
 
 /** One step of a build: the design after it, and who made the change (none for the starting car). */

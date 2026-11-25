@@ -4,6 +4,7 @@ import {
   changeAt,
   OUTSIDE,
   PART_LABEL,
+  partMark,
   PART_OWNER,
   partPlace,
   partValue,
@@ -38,6 +39,8 @@ export function CarChange({ steps, pos, span = 6.2, className }: Props) {
   const wrap = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const [box, setBox] = useState<{ w: number; h: number } | null>(null);
+  // The row under the pointer or in focus: its mark stays, the others recede.
+  const [active, setActive] = useState<Part | null>(null);
   // Reduced motion: a change is a cut; the highlight still shows.
   const reduced =
     typeof window !== 'undefined' &&
@@ -76,7 +79,14 @@ export function CarChange({ steps, pos, span = 6.2, className }: Props) {
     if (!ctx) return;
     const a = pixelsOf(frame.from, W, H, ppm);
     const b = pixelsOf(frame.to, W, H, ppm);
-    const out = composeChange(a, b, frame.mix, frame.highlight, frame.parts);
+    const out = composeChange(
+      a,
+      b,
+      frame.mix,
+      frame.highlight,
+      frame.parts,
+      active && frame.parts.includes(active) ? active : null,
+    );
     c.width = W;
     c.height = H;
     const img = ctx.createImageData(W, H);
@@ -108,7 +118,15 @@ export function CarChange({ steps, pos, span = 6.2, className }: Props) {
                 key={p}
                 className="car-change__row"
                 data-part={p}
+                data-mark={partMark(p)}
+                data-active={frame.parts.length > 1 && active === p ? 'true' : undefined}
                 style={{ ['--role' as string]: ROLE_HEX[PART_OWNER[p]] }}
+                // Pointer or keyboard: the row and its mark on the car light together.
+                tabIndex={frame.parts.length > 1 ? 0 : undefined}
+                onMouseEnter={() => setActive(p)}
+                onMouseLeave={() => setActive((a) => (a === p ? null : a))}
+                onFocus={() => setActive(p)}
+                onBlur={() => setActive((a) => (a === p ? null : a))}
               >
                 <span className="car-change__swatch" aria-hidden="true" />
                 <span className="car-change__part">{PART_LABEL[p]}</span>
@@ -126,6 +144,9 @@ export function CarChange({ steps, pos, span = 6.2, className }: Props) {
     </figure>
   );
 }
+
+/** How strongly the marks not picked still show while one is picked: a quarter of their pixels. */
+const RECEDE = 0.25;
 
 /** The same step, past its settle: what reduced motion shows. */
 function settled(pos: number): number {
@@ -162,6 +183,8 @@ export function composeChange(
   mix: number,
   highlight: number,
   parts: readonly Part[],
+  /** One part picked out (its row hovered or focused): the other marks recede to a dither. */
+  active: Part | null = null,
 ): Uint32Array {
   const { w, h } = b;
   const out = new Uint32Array(w * h);
@@ -171,8 +194,11 @@ export function composeChange(
       out[i] = bayer(x, y) < mix ? b.rgba[i]! : a.rgba[i]!;
     }
   if (highlight <= 0) return out;
-  for (const part of parts) {
+  // The picked part draws last, over the others, at full strength.
+  const order = active ? [...parts.filter((p) => p !== active), active] : parts;
+  for (const part of order) {
     const color = packOklch(ROLE_OKLCH[PART_OWNER[part]]);
+    const strength = active && part !== active ? highlight * RECEDE : highlight;
     const place = partPlace(b.model, part);
     if (place.kind === 'region') {
       const prev = partPlace(a.model, part);
@@ -196,7 +222,7 @@ export function composeChange(
             (x < w - 1 && mask[i + 1]) ||
             (y > 0 && mask[i - w]) ||
             (y < h - 1 && mask[i + w]);
-          if (near && bayer(x, y) < highlight) out[i] = color;
+          if (near && bayer(x, y) < strength) out[i] = color;
         }
     } else if (place.kind === 'span') {
       // A dimension line with end ticks, one pixel wide.
@@ -209,7 +235,7 @@ export function composeChange(
       const along = Math.abs(x1 - x0) >= Math.abs(y1 - y0);
       const put = (x: number, y: number) => {
         if (x < 0 || y < 0 || x >= w || y >= h || b.body[y * w + x]) return;
-        if (bayer(x, y) < highlight) out[y * w + x] = color;
+        if (bayer(x, y) < strength) out[y * w + x] = color;
       };
       const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0));
       for (let k = 0; k <= n; k++)
@@ -225,22 +251,22 @@ export function composeChange(
         }
       }
     } else {
-      // A pin: a plus of the owner's color with an ink ring, where the part sits.
-      const r = Math.max(1, Math.round(b.ppm * 0.18));
-      for (const [u, v] of place.at) {
-        const px = Math.round(b.ox + u * b.ppm);
-        const py = Math.round(b.oy + v * b.ppm);
-        for (let dy = -r - 1; dy <= r + 1; dy++)
-          for (let dx = -r - 1; dx <= r + 1; dx++) {
-            const x = px + dx;
-            const y = py + dy;
-            if (x < 0 || y < 0 || x >= w || y >= h) continue;
-            if (bayer(x, y) >= highlight) continue;
-            const d = Math.abs(dx) + Math.abs(dy);
-            if (d <= r) out[y * w + x] = color;
-            else if (d === r + 1) out[y * w + x] = INK_PIXEL;
-          }
-      }
+      // A pin: a diamond of the owner's color in an ink ring, where the part
+      // sits; the picked one a pixel larger.
+      const r = Math.max(1, Math.round(b.ppm * 0.18)) + (part === active ? 1 : 0);
+      const [u, v] = place.at;
+      const px = Math.round(b.ox + u * b.ppm);
+      const py = Math.round(b.oy + v * b.ppm);
+      for (let dy = -r - 1; dy <= r + 1; dy++)
+        for (let dx = -r - 1; dx <= r + 1; dx++) {
+          const x = px + dx;
+          const y = py + dy;
+          if (x < 0 || y < 0 || x >= w || y >= h) continue;
+          if (bayer(x, y) >= strength) continue;
+          const d = Math.abs(dx) + Math.abs(dy);
+          if (d <= r) out[y * w + x] = color;
+          else if (d === r + 1) out[y * w + x] = INK_PIXEL;
+        }
     }
   }
   return out;

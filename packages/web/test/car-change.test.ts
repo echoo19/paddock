@@ -11,6 +11,8 @@ import {
   oklabDistance,
   OUTSIDE,
   PART_OWNER,
+  partMark,
+  partPlace,
   PARTS,
   partsChanged,
   ROLE_HEX,
@@ -139,6 +141,50 @@ describe('drawing a change', () => {
     expect(full).toBeGreaterThan(half);
     // Before a change starts the old car is on screen, pixel for pixel.
     expect(Array.from(composeChange(a, b, 0, 0, parts))).toEqual(Array.from(a.rgba));
+  });
+});
+
+describe('a turn that changes several parts', () => {
+  const W = 120;
+  const H = 60;
+  const ppm = W / 6.2;
+  // The lab's chassis turn: track width, roll split and brakes at once.
+  const from = LAB_STEPS[6]!.design;
+  const to = LAB_STEPS[7]!.design;
+  const parts = partsChanged(from, to);
+  const a = renderCarPixels(from, W, H, ppm);
+  const b = renderCarPixels(to, W, H, ppm);
+  const chassis = packOklch(ROLE_OKLCH.chassis);
+
+  it('pins each part inside the car once, each at its own place', () => {
+    const inside = parts.filter((p) => partMark(p) === 'pin');
+    expect(inside.length).toBeGreaterThanOrEqual(2);
+    const at = inside.map((p) => {
+      const place = partPlace(b.model, p);
+      if (place.kind !== 'pin') throw new Error(`${p} is not a pin`);
+      return [Math.round(b.ox + place.at[0] * ppm), Math.round(b.oy + place.at[1] * ppm)];
+    });
+    // No two pins closer than a pin's own size, so each reads as its own mark.
+    for (let i = 0; i < at.length; i++)
+      for (let j = i + 1; j < at.length; j++)
+        expect(Math.hypot(at[i]![0]! - at[j]![0]!, at[i]![1]! - at[j]![1]!)).toBeGreaterThan(5);
+    // Every part inside a car, in any body, has exactly one pin.
+    for (const p of PARTS.filter((q) => partMark(q) === 'pin'))
+      expect(partPlace(b.model, p).kind).toBe('pin');
+  });
+
+  it('picks out one part: its mark at full strength, the others receding', () => {
+    const all = composeChange(a, b, 1, 1, parts);
+    for (const p of parts) {
+      const picked = composeChange(a, b, 1, 1, parts, p);
+      const alone = composeChange(a, b, 1, 1, [p]);
+      // The picked part's own pixels are all there.
+      for (let i = 0; i < alone.length; i++)
+        if (alone[i] === chassis) expect(picked[i], `${p} at ${i}`).toBe(chassis);
+      // And the rest show less than they did with nothing picked.
+      const count = (px: Uint32Array) => px.filter((v) => v === chassis).length;
+      expect(count(picked)).toBeLessThan(count(all));
+    }
   });
 });
 
