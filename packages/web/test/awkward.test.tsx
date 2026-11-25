@@ -6,7 +6,14 @@
  */
 import { act, cleanup, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
-import type { BuildHistoryItem, Design, Entry, RaceResult, Replay } from '@paddock/shared';
+import {
+  sessionModeOf,
+  type BuildHistoryItem,
+  type Design,
+  type Entry,
+  type RaceResult,
+  type Replay,
+} from '@paddock/shared';
 import { DataProvider } from '../src/data/hooks';
 import { FixtureDataSource } from '../src/data/fixture-source';
 import type { DataSource, EntrySummary, SessionDetail, Standings } from '../src/data/types';
@@ -16,7 +23,8 @@ import { ParticleBuffer, particlesAt } from '../src/race/effects';
 import { RaceStage } from '../src/race/RaceStage';
 import { buildMarkData, QuadBuffer, writeMarkQuads } from '../src/race/tire-marks';
 import { computeTower, lapCounterAt, towerGapText } from '../src/race/tower';
-import { buildCarArt } from '../src/race/car-art';
+import { gtModel } from '../src/race/car-art';
+import { buildMaster } from '../src/pixel/car-sprite';
 import { costBreakdown, designDiff, designGroups, designHeadline } from '../src/lib/design';
 import { shortCode } from '../src/lib/format';
 import { EntryScreen } from '../src/screens/EntryScreen';
@@ -73,7 +81,7 @@ function summaryOf(e: Entry, over: Partial<EntrySummary> = {}): EntrySummary {
     kind: e.kind,
     ...(e.baseline ? { baseline: e.baseline } : {}),
     agent: e.agent,
-    mode: e.mode,
+    mode: sessionModeOf(e.mode),
     design: e.design,
     submitted_at: e.submitted_at,
     archived: false,
@@ -222,7 +230,7 @@ describe('race logic with awkward replays', () => {
 
   it('designs without cosmetics, with one gear, or a 60-character name still draw and read', () => {
     for (const d of designs.map(noCosmetic).concat(designs.map(oneGear))) {
-      expect(buildCarArt(d).shapes.length).toBeGreaterThan(5);
+      expect(buildMaster(gtModel(d), 8).mat.some((m) => m !== 0)).toBe(true);
       expect(designGroups(d).length).toBe(5);
       expect(designHeadline(d)).toHaveLength(4);
       expect(costBreakdown(d, ruleset as never).total).toBeGreaterThan(0);
@@ -338,6 +346,7 @@ describe('screens with awkward data', () => {
           race_rating: null,
           rated_races: 0,
           gap_closed_pct: null,
+          inspection: null,
         },
         {
           rank: 2,
@@ -347,9 +356,11 @@ describe('screens with awkward data', () => {
           race_rating: 1503.2,
           rated_races: 3,
           gap_closed_pct: 12.5,
+          inspection: null,
         },
       ],
       baselines: {},
+      pairs: null,
     };
     await show(<StandingsScreen />, source({ standings: () => Promise.resolve(data) }));
     const order = () =>
@@ -400,9 +411,11 @@ describe('screens with awkward data', () => {
           race_rating: null,
           rated_races: 0,
           gap_closed_pct: null,
+          inspection: null,
         },
       ],
       baselines: {},
+      pairs: null,
     };
     await show(<StandingsScreen />, source({ standings: () => Promise.resolve(data) }));
     expect(screen.getByTestId('standings-incomplete').textContent).toMatch(
@@ -425,6 +438,7 @@ describe('screens with awkward data', () => {
           race_rating: null,
           rated_races: 0,
           gap_closed_pct: null,
+          inspection: null,
         },
         {
           rank: 2,
@@ -434,9 +448,11 @@ describe('screens with awkward data', () => {
           race_rating: null,
           rated_races: 0,
           gap_closed_pct: null,
+          inspection: null,
         },
       ],
       baselines: {},
+      pairs: null,
     };
     await show(<HomeScreen />, source({ standings: () => Promise.resolve(data) }));
     // The leader is shown as facts (label, name, time), not a sentence.
@@ -466,6 +482,7 @@ describe('screens with awkward data', () => {
         test_runs_used: 0,
         entry_id: null,
       },
+      inspection_announced: false,
       log: [{ seq: 1, at: e.created_at, tool: 'begin_session', ok: true }],
       test_runs: [],
     };

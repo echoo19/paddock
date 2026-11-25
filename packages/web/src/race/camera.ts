@@ -23,20 +23,46 @@ export type CameraMode =
   { kind: 'leader' } | { kind: 'car'; car: number } | { kind: 'pack' } | { kind: 'track' };
 
 export interface View {
-  /** World point at the viewport center, meters. */
+  /** World point at the anchor (the viewport center unless `ax`, `ay` say otherwise), meters. */
   cx: number;
   cy: number;
   /** Pixels per meter. */
   zoom: number;
+  /**
+   * Where on screen (CSS px) the world point (cx, cy) sits, when not at the
+   * viewport center: the pack and grid framings put the pack in the middle of
+   * the clear stage, which is not the middle of the viewport.
+   */
+  ax?: number;
+  ay?: number;
+}
+
+/** A box on the stage, CSS px from its top-left. */
+export interface Rect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
 }
 
 export interface Viewport {
   width: number;
   height: number;
+  /**
+   * The broadcast panels laid over the stage that stay put (timing tower,
+   * minimap, playback bar, Results), in the stage's own CSS pixels. The pack
+   * and grid framings keep every car and its label in the clear area they
+   * leave (`clearRect`).
+   */
+  panels?: readonly Rect[];
+  /** CSS pixels per art pixel; the chase zoom is then exactly the ladder zoom drawn. Default 2. */
+  artPx?: number;
+  /** Device pixels per art pixel. Default 2. */
+  devPx?: number;
+  /** Reduced motion: the camera cuts between subjects instead of panning. */
+  reducedMotion?: boolean;
 }
 
-/** Meters of track visible across the short side of the screen when following a car. */
-const FOLLOW_SPAN_M = 56;
 const LOOK_AHEAD_S = 0.3;
 /** Transition speed: meters of world per replay second, about one screen of track. */
 export const PAN_SPEED_M_S = 60;
@@ -46,12 +72,26 @@ export const TRANSITION_MAX_S = 8;
 /** A lead shorter than this that reverts to the previous leader is ignored. */
 const MIN_LEAD_S = 0.25;
 /**
- * The timing tower (288 px) and the minimap (232 px) sit 20 px in from the
- * stage's sides; the pack camera keeps this much clear on each side of a
- * stage wide enough to carry them.
+ * On a stage this wide the tower and the minimap stand down its two sides and
+ * the framings keep the column between them clear; on a narrower stage they
+ * cover too much of it, and only the bottom controls are kept clear.
  */
-const SIDE_PANEL_PX = 320;
 const PANEL_STAGE_MIN_W = 960;
+/** Space kept between the clear area and the panels around it, CSS px. */
+const CLEAR_INSET_PX = 12;
+/** Half a GT car's length, and a little: how far a car reaches from its position, m. */
+const CAR_REACH_M = 2.7;
+/**
+ * Room a framing keeps round the cars for their labels, CSS px: a label sits
+ * above its car (18 px tall, 6 px off the body) and is 48 px wide, centered.
+ */
+const LABEL_ABOVE_PX = 28;
+const LABEL_BELOW_PX = 6;
+const LABEL_SIDE_PX = 26;
+/** The grid framing holds until the first car has moved this far off its slot, m. */
+const LAUNCH_M = 2.5;
+/** The ease from the grid framing into the chase takes at least this long, replay seconds. */
+const GRID_EASE_S = 1.6;
 /** Transitions further back than this many are treated as finished. */
 const MAX_CHAIN = 32;
 
@@ -66,62 +106,192 @@ export function trackFitView(index: ReplayIndex, vp: Viewport, padding = 0.08): 
   return { cx: (b.min_x + b.max_x) / 2, cy: (b.min_y + b.max_y) / 2, zoom };
 }
 
-function followZoom(vp: Viewport): number {
-  const short = Math.min(vp.width, vp.height);
-  // Small stages (workshop, entry replays) frame tighter so the car stays readable.
-  const span = Math.min(FOLLOW_SPAN_M, Math.max(34, short / 9));
-  return Math.max(2, short / span);
+/** Zoom ladder: the largest 2^(k/4) pixels per meter not above `ppm`. */
+export function ladderFloor(ppm: number): number {
+  const k = Math.floor(Math.log2(Math.max(0.25, ppm)) * 4 + 1e-9);
+  return 2 ** (k / 4);
 }
 
-/** Follow one car at time t, with a short look-ahead along its motion. */
+/**
+ * The chase cameras' zoom in art pixels per meter: about 46 m across the
+ * short side of a full stage (a GT car about 36 pixels long), never under
+ * 22 m on a small one, on the ladder.
+ */
+export function chasePpm(artShort: number): number {
+  const span = Math.min(46, Math.max(22, artShort / 8));
+  return ladderFloor(Math.min(9.6, Math.max(3, artShort / span)));
+}
+
+const artPxOf = (vp: Viewport) => vp.artPx ?? 2;
+
+/** The chase zoom in CSS pixels per meter: exactly the ladder zoom the stage draws. */
+function followZoom(vp: Viewport): number {
+  const a = artPxOf(vp);
+  return chasePpm(Math.min(vp.width, vp.height) / a) * a;
+}
+
+/**
+ * The part of the stage no broadcast panel covers, inset a little: between
+ * the tower and the minimap on a full stage, above the playback bar and the
+ * Results button. The pack and grid framings keep cars and labels inside it.
+ */
+export function clearRect(vp: Viewport): Rect {
+  let left = 0;
+  let right = vp.width;
+  let bottom = vp.height;
+  for (const p of vp.panels ?? []) {
+    if (p.w <= 0 || p.h <= 0) continue;
+    // A panel starting in the lower part of the stage is a bottom control.
+    if (p.y > vp.height * 0.5) {
+      bottom = Math.min(bottom, p.y);
+      continue;
+    }
+    if (vp.width < PANEL_STAGE_MIN_W) continue;
+    if (p.x + p.w / 2 < vp.width / 2) left = Math.max(left, p.x + p.w);
+    else right = Math.min(right, p.x);
+  }
+  const i = CLEAR_INSET_PX;
+  return {
+    x: left + i,
+    y: i,
+    w: Math.max(40, right - left - i * 2),
+    h: Math.max(40, bottom - i * 2),
+  };
+}
+
+/** Where a view puts the world on screen: the anchor, the viewport center by default. */
+function anchorOf(view: View, vp: Viewport): [number, number] {
+  return [view.ax ?? vp.width / 2, view.ay ?? vp.height / 2];
+}
+
+/** The world point a view shows at the viewport center. */
+export function viewCenter(view: View, vp: Viewport): [number, number] {
+  const [ax, ay] = anchorOf(view, vp);
+  return [view.cx - (ax - vp.width / 2) / view.zoom, view.cy - (ay - vp.height / 2) / view.zoom];
+}
+
+/** Follow one car at time t, with a short look-ahead along its motion, at the chase zoom. */
 function chaseView(index: ReplayIndex, car: number, t: number, vp: Viewport): View {
   const p = poseAt(index, car, t);
   const ahead = poseAt(index, car, Math.min(index.duration, t + LOOK_AHEAD_S));
-  // Pull back a little at speed, like a broadcast chase camera.
-  const zoom = followZoom(vp) / (1 + Math.max(0, p.speed - 25) / 200);
-  return { cx: p.x + (ahead.x - p.x) * 0.6, cy: p.y + (ahead.y - p.y) * 0.6, zoom };
+  return { cx: p.x + (ahead.x - p.x) * 0.6, cy: p.y + (ahead.y - p.y) * 0.6, zoom: followZoom(vp) };
 }
 
-function packView(index: ReplayIndex, members: boolean[], t: number, vp: Viewport): View {
-  let minX = Infinity;
-  let minY = Infinity;
-  let maxX = -Infinity;
-  let maxY = -Infinity;
+interface Bounds {
+  minX: number;
+  minY: number;
+  maxX: number;
+  maxY: number;
+}
+
+function carBounds(index: ReplayIndex, members: boolean[], t: number): Bounds {
+  const b = { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity };
   members.forEach((inPack, car) => {
     if (!inPack) return;
     const p = poseAt(index, car, t);
-    minX = Math.min(minX, p.x);
-    minY = Math.min(minY, p.y);
-    maxX = Math.max(maxX, p.x);
-    maxY = Math.max(maxY, p.y);
+    b.minX = Math.min(b.minX, p.x);
+    b.minY = Math.min(b.minY, p.y);
+    b.maxX = Math.max(b.maxX, p.x);
+    b.maxY = Math.max(b.maxY, p.y);
   });
-  if (!Number.isFinite(minX)) {
+  if (!Number.isFinite(b.minX)) {
     const p = poseAt(index, 0, t);
-    minX = maxX = p.x;
-    minY = maxY = p.y;
+    b.minX = b.maxX = p.x;
+    b.minY = b.maxY = p.y;
   }
-  const margin = 46;
-  // On the full stage the tower and the minimap stand down the two sides; the
-  // pack is framed in the clear middle between them, so no car runs under a
-  // panel, even when the field spreads round the whole track.
-  const side = vp.width >= PANEL_STAGE_MIN_W ? Math.min(SIDE_PANEL_PX, vp.width * 0.24) : 0;
-  const clear = { width: vp.width - side * 2, height: vp.height };
-  const z = Math.min(
-    clear.width / (maxX - minX + margin * 2),
-    clear.height / (maxY - minY + margin * 2),
-  );
-  const zoom = Math.min(followZoom(vp), Math.max(trackFitView(index, clear).zoom, z));
-  return { cx: (minX + maxX) / 2, cy: (minY + maxY) / 2, zoom };
+  return b;
 }
 
-/** Blend two views; zoom blends in log space. */
-export function blendViews(a: View, b: View, u: number): View {
-  const k = Math.min(1, Math.max(0, u));
+/** The largest zoom that fits the cars, their bodies and their labels into the clear area. */
+function fitZoom(b: Bounds, rect: Rect): number {
+  return Math.min(
+    (rect.w - LABEL_SIDE_PX * 2) / (b.maxX - b.minX + CAR_REACH_M * 2),
+    (rect.h - LABEL_ABOVE_PX - LABEL_BELOW_PX) / (b.maxY - b.minY + CAR_REACH_M * 2),
+  );
+}
+
+/**
+ * Frame the cars in the clear area at `zoom`: the middle of the box round
+ * them and their labels lands on the middle of the area, at any zoom the
+ * stage draws, because the anchor is in screen pixels.
+ */
+function framed(b: Bounds, rect: Rect, zoom: number): View {
   return {
+    cx: (b.minX + b.maxX) / 2,
+    cy: (b.minY + b.maxY) / 2,
+    zoom,
+    ax: rect.x + rect.w / 2,
+    ay: rect.y + rect.h / 2 + (LABEL_ABOVE_PX - LABEL_BELOW_PX) / 2,
+  };
+}
+
+function packView(index: ReplayIndex, members: boolean[], t: number, vp: Viewport): View {
+  // The pack is framed in the clear area between the panels, so no car runs
+  // under the tower, the minimap or the playback bar, even when the field
+  // has spread round the whole track.
+  const rect = clearRect(vp);
+  const b = carBounds(index, members, t);
+  const fit = trackFitView(index, { width: rect.w, height: rect.h }).zoom;
+  const zoom = Math.min(followZoom(vp), Math.max(fit, fitZoom(b, rect)));
+  return framed(b, rect, zoom);
+}
+
+/** When the grid framing gives way to the chase: the first car this far off its slot. */
+export function launchTime(index: ReplayIndex): number {
+  const cached = launches.get(index);
+  if (cached !== undefined) return cached;
+  const dt = index.replay.dt_s;
+  const grid = index.cars.map((_, car) => poseAt(index, car, 0));
+  let at = index.duration;
+  for (let f = 1; f < index.replay.frame_count && at === index.duration; f++) {
+    const t = f * dt;
+    for (let car = 0; car < grid.length; car++) {
+      const p = poseAt(index, car, t);
+      if (Math.hypot(p.x - grid[car]!.x, p.y - grid[car]!.y) >= LAUNCH_M) {
+        at = t;
+        break;
+      }
+    }
+  }
+  launches.set(index, at);
+  return at;
+}
+const launches = new WeakMap<ReplayIndex, number>();
+
+/**
+ * The opening grid: every car framed in the clear area at one zoom, held
+ * from the start until launch, so no starter sits under the tower.
+ */
+function gridView(index: ReplayIndex, t: number, vp: Viewport): View {
+  const rect = clearRect(vp);
+  const all = index.cars.map(() => true);
+  const z = Math.min(followZoom(vp), fitZoom(carBounds(index, all, 0), rect));
+  return framed(carBounds(index, all, t), rect, z);
+}
+
+/**
+ * Blend two views; zoom blends in log space. With the viewport given, views
+ * that put the world somewhere other than the center blend their anchors in
+ * screen pixels too.
+ */
+export function blendViews(a: View, b: View, u: number, vp?: Viewport): View {
+  const k = Math.min(1, Math.max(0, u));
+  const out: View = {
     cx: a.cx + (b.cx - a.cx) * k,
     cy: a.cy + (b.cy - a.cy) * k,
     zoom: Math.exp(Math.log(a.zoom) + (Math.log(b.zoom) - Math.log(a.zoom)) * k),
   };
+  const anchoredView = (v: View) => v.ax !== undefined || v.ay !== undefined;
+  if (!vp || (!anchoredView(a) && !anchoredView(b))) return out;
+  const [ax0, ay0] = anchorOf(a, vp);
+  const [ax1, ay1] = anchorOf(b, vp);
+  return { ...out, ax: ax0 + (ax1 - ax0) * k, ay: ay0 + (ay1 - ay0) * k };
+}
+
+/** The view with its anchor written out, the viewport center when it had none. */
+export function anchored(view: View, vp: Viewport): View {
+  const [ax, ay] = anchorOf(view, vp);
+  return { ...view, ax, ay };
 }
 
 /** Smoothstep: zero velocity at both ends, peak slope 1.5. */
@@ -139,6 +309,9 @@ interface Regimes {
   starts: number[];
   steady: (i: number, t: number) => View;
   durations: Map<number, number>;
+  vp: Viewport;
+  /** The shortest ease into regime i, replay seconds. */
+  minEase?: (i: number) => number;
 }
 
 function regimeAt(starts: number[], t: number): number {
@@ -160,17 +333,19 @@ export function transitionSeconds(distanceM: number): number {
 function chained(r: Regimes, i: number, t: number, depth = 0): View {
   const target = r.steady(i, t);
   if (i === 0 || depth >= MAX_CHAIN) return target;
+  // Reduced motion: a change of subject is a cut.
+  if (r.vp.reducedMotion) return target;
   const start = r.starts[i] ?? 0;
   let T = r.durations.get(i);
   if (T === undefined) {
-    const from = chained(r, i - 1, start, depth + 1);
-    const to = r.steady(i, start);
-    T = transitionSeconds(Math.hypot(to.cx - from.cx, to.cy - from.cy));
+    const [fx, fy] = viewCenter(chained(r, i - 1, start, depth + 1), r.vp);
+    const [tx, ty] = viewCenter(r.steady(i, start), r.vp);
+    T = Math.max(r.minEase?.(i) ?? 0, transitionSeconds(Math.hypot(tx - fx, ty - fy)));
     r.durations.set(i, T);
   }
   const u = (t - start) / T;
   if (u >= 1) return target;
-  return blendViews(chained(r, i - 1, t, depth + 1), target, ease(u));
+  return blendViews(chained(r, i - 1, t, depth + 1), target, ease(u), r.vp);
 }
 
 /** Whom the leader camera follows from when (`leadSubjectAt`), worked out once per replay. */
@@ -242,28 +417,57 @@ function packRegimes(index: ReplayIndex): { starts: number[]; members: boolean[]
 
 const regimeCache = new WeakMap<ReplayIndex, Map<string, Regimes>>();
 
+/** A key for everything about a viewport the camera depends on. */
+export function viewportKey(vp: Viewport): string {
+  const panels = (vp.panels ?? []).map((p) => `${p.x},${p.y},${p.w},${p.h}`).join(';');
+  return `${vp.width}x${vp.height}@${vp.artPx ?? 2}/${vp.devPx ?? 2}${vp.reducedMotion ? 'r' : ''}|${panels}`;
+}
+
+/** Whether the leader camera opens on the grid: a race with more than one car. */
+function opensOnGrid(index: ReplayIndex): boolean {
+  return index.isRace && index.cars.length > 1;
+}
+
 function regimes(index: ReplayIndex, kind: 'leader' | 'pack', vp: Viewport): Regimes {
   let byKey = regimeCache.get(index);
   if (!byKey) {
     byKey = new Map();
     regimeCache.set(index, byKey);
   }
-  const key = `${kind}:${vp.width}x${vp.height}`;
+  const key = `${kind}:${viewportKey(vp)}`;
   let r = byKey.get(key);
   if (!r) {
     if (kind === 'leader') {
       const tl = leaderTimeline(index);
-      r = {
-        starts: tl.starts,
-        steady: (i, t) => chaseView(index, tl.cars[i] ?? 0, t, vp),
-        durations: new Map(),
-      };
+      if (opensOnGrid(index)) {
+        // The grid first, until launch; then the leader timeline from there.
+        const launch = launchTime(index);
+        const later = tl.starts
+          .map((s, i) => ({ s, car: tl.cars[i]! }))
+          .filter((x) => x.s > launch);
+        const cars = [-1, leaderCameraCarAt(index, launch), ...later.map((x) => x.car)];
+        r = {
+          starts: [0, launch, ...later.map((x) => x.s)],
+          steady: (i, t) => (i === 0 ? gridView(index, t, vp) : chaseView(index, cars[i]!, t, vp)),
+          durations: new Map(),
+          vp,
+          minEase: (i) => (i === 1 ? GRID_EASE_S : 0),
+        };
+      } else {
+        r = {
+          starts: tl.starts,
+          steady: (i, t) => chaseView(index, tl.cars[i] ?? 0, t, vp),
+          durations: new Map(),
+          vp,
+        };
+      }
     } else {
       const pr = packRegimes(index);
       r = {
         starts: pr.starts,
         steady: (i, t) => packView(index, pr.members[i] ?? [], t, vp),
         durations: new Map(),
+        vp,
       };
     }
     // Viewports change on resize; keep the cache small.
@@ -281,5 +485,6 @@ export function cameraAt(index: ReplayIndex, mode: CameraMode, t: number, vp: Vi
 }
 
 export function worldToScreen(view: View, vp: Viewport, x: number, y: number): [number, number] {
-  return [(x - view.cx) * view.zoom + vp.width / 2, (y - view.cy) * view.zoom + vp.height / 2];
+  const [ax, ay] = anchorOf(view, vp);
+  return [(x - view.cx) * view.zoom + ax, (y - view.cy) * view.zoom + ay];
 }

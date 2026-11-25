@@ -3,6 +3,7 @@ import { CH, FLAG } from '@paddock/shared';
 import { blendViews, cameraAt, trackFitView, worldToScreen } from '../src/race/camera';
 import { PlaybackClock } from '../src/race/clock';
 import { ParticleBuffer, ParticleKind, particlesAt } from '../src/race/effects';
+import { puffCover, PUFF_MIN_COVER } from '../src/pixel/scene';
 import { buildReplayIndex, frameChannel, poseAt, wheelPositions } from '../src/race/replay-index';
 import { buildMarkData, markCountAt, QuadBuffer, writeMarkQuads } from '../src/race/tire-marks';
 import { stressRace } from '../scripts/synthetic-replay';
@@ -277,5 +278,19 @@ describe('effects', () => {
     expect(
       Array.from(buf.kind.slice(0, buf.count)).filter((k) => k === ParticleKind.Smoke).length,
     ).toBeGreaterThan(8);
+  });
+
+  it('keep the launch smoke short and tight to the driven wheels, so the grid reads as cars', () => {
+    const buf = new ParticleBuffer();
+    for (const t of [0.3, 0.6, 1, 1.5]) {
+      particlesAt(index, t, buf);
+      let biggest = 0;
+      for (let i = 0; i < buf.count; i++)
+        // What the stage draws: a puff under the coverage floor is left out.
+        if (buf.kind[i] === ParticleKind.Smoke && puffCover(buf.alpha[i]!) >= PUFF_MIN_COVER)
+          biggest = Math.max(biggest, buf.a[i]!);
+      // A puff never grows past 0.8 m across the radius: about a tire's length.
+      expect(biggest, `t=${t}`).toBeLessThan(0.8);
+    }
   });
 });

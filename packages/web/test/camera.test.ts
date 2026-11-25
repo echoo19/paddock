@@ -2,13 +2,19 @@ import { describe, expect, it } from 'vitest';
 import type { RaceResult } from '@paddock/shared';
 import {
   cameraAt,
+  clearRect,
+  launchTime,
+  leaderCameraCarAt,
   leaderTimeline,
+  viewCenter,
   PAN_SPEED_M_S,
   TRANSITION_MAX_S,
   worldToScreen,
   type CameraMode,
 } from '../src/race/camera';
 import { buildReplayIndex, poseAt, type ReplayIndex } from '../src/race/replay-index';
+import { renderedView } from '../src/pixel/pixel-camera';
+import { stageLabelLayout } from '../src/race/label-layout';
 import { leaderAt, leadSubjectAt, orderAt } from '../src/race/tower';
 import { stressRace } from '../scripts/synthetic-replay';
 import { fixture, fixtureDesigns, fixtureTrack, makeRace, raceReplay } from './helpers';
@@ -138,26 +144,157 @@ describe('camera pan speed', () => {
 });
 
 describe('the pack camera and the broadcast panels', () => {
-  it('keeps every car clear of the tower and minimap columns on the full stage', () => {
-    const stage = { width: 1440, height: 848 };
-    for (const [replay, result] of [
-      [raceReplay(), fixture('race-8.result.json') as RaceResult],
-      [
-        stressRace(fixtureTrack(), fixtureDesigns()).replay,
-        stressRace(fixtureTrack(), fixtureDesigns()).result,
-      ],
+  /** The full stage's panels as the race screen lays them out (tower, minimap, lower third, playback). */
+  const stagePanels = (width: number, height: number) => [
+    { x: 20, y: 20, w: 288, h: 297 },
+    { x: width - 252, y: 20, w: 232, h: 180 },
+    { x: 20, y: height - 136, w: width - 40, h: 40 },
+    { x: 20, y: height - 76, w: width - 40, h: 56 },
+  ];
+  const inside = (r: { x: number; y: number; w: number; h: number }, x: number, y: number) =>
+    x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
+
+  it('keeps every running car out from under every panel, on the camera the stage draws', () => {
+    for (const [width, height] of [
+      [1440, 848],
+      [1280, 668],
     ] as const) {
-      const index = buildReplayIndex(replay, result);
-      for (let t = 0; t <= index.duration; t += 1) {
-        const view = cameraAt(index, { kind: 'pack' }, t, stage);
-        for (let car = 0; car < index.cars.length; car++) {
-          const p = poseAt(index, car, t);
-          const [x] = worldToScreen(view, stage, p.x, p.y);
-          // The tower ends 308 px in, the minimap starts 252 px from the right.
-          expect(x, `t=${t} car ${car}`).toBeGreaterThan(308);
-          expect(x, `t=${t} car ${car}`).toBeLessThan(stage.width - 252);
+      const stage = { width, height, panels: stagePanels(width, height) };
+      for (const [replay, result] of [
+        [raceReplay(), fixture('race-8.result.json') as RaceResult],
+        [
+          stressRace(fixtureTrack(), fixtureDesigns()).replay,
+          stressRace(fixtureTrack(), fixtureDesigns()).result,
+        ],
+      ] as const) {
+        const index = buildReplayIndex(replay, result);
+        for (let t = 0; t <= index.duration; t += 0.5) {
+          const view = renderedView(index, { kind: 'pack' }, t, stage).view;
+          for (let car = 0; car < index.cars.length; car++) {
+            if (index.retiredAt[car] !== undefined && index.retiredAt[car]! <= t) continue;
+            const p = poseAt(index, car, t);
+            const [x, y] = worldToScreen(view, stage, p.x, p.y);
+            for (const panel of stage.panels)
+              expect(inside(panel, x, y), `${width} t=${t} car ${car}`).toBe(false);
+            expect(x).toBeGreaterThan(0);
+            expect(x).toBeLessThan(width);
+            expect(y).toBeGreaterThan(0);
+            expect(y).toBeLessThan(height);
+          }
         }
       }
     }
+  });
+
+  it('frames the pack in the clear area at the closest ladder zoom that fits, not from afar', () => {
+    // The acceptance moments: the 5.9 s straight and the 17 s corner of the fixture race.
+    const index = buildReplayIndex(raceReplay(), fixture('race-8.result.json') as RaceResult);
+    for (const [width, height] of [
+      [1440, 848],
+      [1280, 668],
+    ] as const) {
+      const stage = { width, height, panels: stagePanels(width, height) };
+      const rect = clearRect(stage);
+      for (const t of [5.9, 17]) {
+        const pv = renderedView(index, { kind: 'pack' }, t, stage);
+        const xs: number[] = [];
+        const ys: number[] = [];
+        for (let car = 0; car < index.cars.length; car++) {
+          const p = poseAt(index, car, t);
+          const [x, y] = worldToScreen(pv.view, stage, p.x, p.y);
+          xs.push(x);
+          ys.push(y);
+          expect(x).toBeGreaterThan(rect.x);
+          expect(x).toBeLessThan(rect.x + rect.w);
+          expect(y).toBeGreaterThan(rect.y);
+          expect(y).toBeLessThan(rect.y + rect.h);
+        }
+        // The pack spans a good share of the clear area: one ladder step further
+        // in would not fit, so it is never left a strip in the middle.
+        const spanX = (Math.max(...xs) - Math.min(...xs)) / rect.w;
+        const spanY = (Math.max(...ys) - Math.min(...ys)) / rect.h;
+        expect(Math.max(spanX, spanY), `${width} t=${t}`).toBeGreaterThan(0.3);
+        // And a GT car (about 4.5 m) is drawn at least 15 art pixels long; the
+        // old fit, 46 m of margin round the pack, drew it 9 to 11.
+        expect(pv.ppm * 4.5, `${width} t=${t}`).toBeGreaterThanOrEqual(15);
+      }
+    }
+  });
+});
+
+describe('the opening grid', () => {
+  const index = () => buildReplayIndex(raceReplay(), fixture('race-8.result.json') as RaceResult);
+  it('frames every starter, body and label, clear of the tower at 1280x720 until launch', () => {
+    const ix = index();
+    const width = 1280;
+    const height = 668;
+    const stage = {
+      width,
+      height,
+      panels: [
+        { x: 20, y: 20, w: 288, h: 297 },
+        { x: width - 252, y: 20, w: 232, h: 180 },
+        { x: 20, y: height - 136, w: width - 40, h: 40 },
+        { x: 20, y: height - 76, w: width - 40, h: 56 },
+      ],
+    };
+    const launch = launchTime(ix);
+    expect(launch).toBeGreaterThan(0.3);
+    for (let t = 0; t <= launch; t += 0.05) {
+      const view = renderedView(ix, { kind: 'leader' }, t, stage).view;
+      const labels = stageLabelLayout(ix, t, view, stage, null, stage.panels, { kind: 'leader' });
+      for (let car = 0; car < ix.cars.length; car++) {
+        const p = poseAt(ix, car, t);
+        const [x, y] = worldToScreen(view, stage, p.x, p.y);
+        const reach = 2.4 * view.zoom;
+        for (const panel of stage.panels) {
+          const hit =
+            x + reach > panel.x &&
+            x - reach < panel.x + panel.w &&
+            y + reach > panel.y &&
+            y - reach < panel.y + panel.h;
+          expect(hit, `t=${t.toFixed(2)} car ${car} body under a panel`).toBe(false);
+        }
+        const l = labels[car]!;
+        expect(l.visible, `t=${t.toFixed(2)} car ${car} label`).toBe(true);
+        for (const panel of stage.panels) {
+          const hit =
+            l.x + 48 > panel.x &&
+            l.x < panel.x + panel.w &&
+            l.y + 18 > panel.y &&
+            l.y < panel.y + panel.h;
+          expect(hit, `t=${t.toFixed(2)} car ${car} label under a panel`).toBe(false);
+        }
+      }
+    }
+  });
+
+  it('then eases into the chase without a jump', () => {
+    const ix = index();
+    const stage = { width: 1280, height: 668 };
+    const launch = launchTime(ix);
+    let prev = cameraAt(ix, { kind: 'leader' }, launch - 0.1, stage);
+    for (let t = launch - 0.1; t < launch + 3; t += 1 / 60) {
+      const v = cameraAt(ix, { kind: 'leader' }, t, stage);
+      const [a, b] = [viewCenter(prev, stage), viewCenter(v, stage)];
+      expect(Math.hypot(a[0] - b[0], a[1] - b[1]) * v.zoom).toBeLessThan(12);
+      prev = v;
+    }
+    // By then it is the chase: the leader camera's car at the center.
+    const t = launch + 3;
+    const v = cameraAt(ix, { kind: 'leader' }, t, stage);
+    const car = poseAt(ix, leaderCameraCarAt(ix, t), t);
+    const [cx, cy] = viewCenter(v, stage);
+    expect(Math.hypot(cx - car.x, cy - car.y)).toBeLessThan(10);
+  });
+
+  it('cuts instead of easing under reduced motion', () => {
+    const ix = index();
+    const stage = { width: 1280, height: 668, reducedMotion: true };
+    const launch = launchTime(ix);
+    const v = cameraAt(ix, { kind: 'leader' }, launch + 0.01, stage);
+    const car = poseAt(ix, leaderCameraCarAt(ix, launch + 0.01), launch + 0.01);
+    const [cx, cy] = viewCenter(v, stage);
+    expect(Math.hypot(cx - car.x, cy - car.y)).toBeLessThan(10);
   });
 });

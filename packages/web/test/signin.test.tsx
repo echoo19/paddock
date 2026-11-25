@@ -92,22 +92,22 @@ async function mount(source: DataSource) {
 describe('signed-out screen', () => {
   it('shows when health says this browser is not the operator', async () => {
     await mount(serverLike(false, false));
-    expect(screen.getByTestId('screen-signed-out')).toBeTruthy();
+    expect(await screen.findByTestId('screen-signed-out')).toBeTruthy();
     expect(screen.queryByTestId('nav-garage')).toBeNull();
-    const commands = screen.getAllByTestId('connect-command').map((c) => c.textContent);
+    const commands = (await screen.findAllByTestId('connect-command')).map((c) => c.textContent);
     expect(commands.join(' ')).toMatch(/paddock open/);
     expect(commands.join(' ')).toMatch(/paddock open --open/);
   });
 
   it('shows when an operator call answers 401, even if health looked fine', async () => {
     await mount(serverLike(true, true));
-    expect(screen.getByTestId('screen-signed-out')).toBeTruthy();
+    expect(await screen.findByTestId('screen-signed-out')).toBeTruthy();
   });
 
   it('never shows in fixture mode', async () => {
     await mount(new FixtureDataSource({ dataUrl: '/fixture-data/', fetch: fileFetch }));
+    expect(await screen.findByTestId('nav-garage')).toBeTruthy();
     expect(screen.queryByTestId('screen-signed-out')).toBeNull();
-    expect(screen.getByTestId('nav-garage')).toBeTruthy();
   });
 
   it('points a localhost visitor to the same page on 127.0.0.1', () => {
@@ -163,17 +163,17 @@ describe('a failed-auth pause seen from a browser with no cookie', () => {
 
   it('the signed-out screen shows the pause and its countdown, with the ways to sign in kept', async () => {
     await mount(serverLike(false, false, 125));
-    expect(screen.getByTestId('screen-signed-out')).toBeTruthy();
-    const paused = screen.getByTestId('signin-paused');
+    expect(await screen.findByTestId('screen-signed-out')).toBeTruthy();
+    const paused = await screen.findByTestId('signin-paused', undefined, { timeout: 5000 });
     expect(paused.textContent).toMatch(/Sign-in paused/);
-    expect(screen.getByTestId('rate-limited-wait').textContent).toMatch(/^2:0[45]$/);
+    expect((await screen.findByTestId('rate-limited-wait')).textContent).toMatch(/^2:0[45]$/);
     // A valid link signs in during a pause, so the ways to sign in stay.
-    expect(screen.getAllByTestId('connect-command').length).toBeGreaterThan(0);
+    expect((await screen.findAllByTestId('connect-command')).length).toBeGreaterThan(0);
   });
 
   it('shows no pause when health reports none', async () => {
     await mount(serverLike(false, false, 0));
-    expect(screen.getByTestId('screen-signed-out')).toBeTruthy();
+    expect(await screen.findByTestId('screen-signed-out')).toBeTruthy();
     expect(screen.queryByTestId('signin-paused')).toBeNull();
   });
 
@@ -187,7 +187,13 @@ describe('a failed-auth pause seen from a browser with no cookie', () => {
       const connect = ds.connect.bind(ds);
       ds.connect = async () => ({ ...(await connect()), mcp_url: `${location.origin}/mcp` });
       await mount(ds);
-      const notice = screen.getByTestId('signin-link-failed');
+      // The notice waits for connect to answer (until then the jsdom host,
+      // localhost, shows the wrong-host hint in its place), so wait for it
+      // rather than for the first render; a loaded machine can take a while.
+      const notice = await screen.findByTestId('signin-link-failed', undefined, {
+        timeout: 5000,
+      });
+      expect(screen.queryByTestId('signin-wrong-host')).toBeNull();
       expect(notice.textContent).toBe(
         'That link did not sign you in. It may be used or expired; print a fresh one.',
       );

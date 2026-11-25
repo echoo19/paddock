@@ -55,8 +55,9 @@ export function BaselineTag({ kind }: { kind: BaselineKind }) {
 }
 
 /**
- * How an entry's benchmark claim was made: a run under the operator's
- * benchmark lock (run token) versus a mode the agent only declared.
+ * How an entry's study claim was made: a run under the operator's benchmark
+ * lock (run token) versus a mode the agent only declared. Study is the mode
+ * earlier drafts called benchmark; stored entries still say "benchmark".
  */
 export function BenchmarkMark({ entry }: { entry: Pick<EntrySummary, 'mode' | 'verification'> }) {
   if (entry.verification === 'operator_locked') {
@@ -66,18 +67,18 @@ export function BenchmarkMark({ entry }: { entry: Pick<EntrySummary, 'mode' | 'v
         data-testid="benchmark-run"
         title="Submitted under the operator's benchmark lock with a run token."
       >
-        <LockSimple aria-hidden="true" /> Benchmark run
+        <LockSimple aria-hidden="true" /> Study run
       </span>
     );
   }
-  if (entry.mode === 'benchmark') {
+  if (entry.mode === 'study') {
     return (
       <span
         className="ident__mode"
         data-testid="benchmark-declared"
-        title="The agent chose benchmark mode itself; it did not run under the operator's benchmark lock."
+        title="The agent chose study mode itself; it did not run under the operator's benchmark lock."
       >
-        Benchmark, declared
+        Study, declared
       </span>
     );
   }

@@ -3,7 +3,7 @@ import { ArrowRight, Check, Timer, Wrench, XCircle } from '@phosphor-icons/react
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { usePresence } from '../lib/presence';
 import type { BuildHistoryItem, Replay } from '@paddock/shared';
-import { CarSvg } from '../components/CarSvg';
+import { CarPixel } from '../components/CarPixel';
 import { LineChart } from '../components/charts';
 import {
   AgentBadge,
@@ -449,7 +449,7 @@ function SessionBody({
             {shownDesign ? (
               <>
                 <div className="latest__bay" style={liveryVars(color)}>
-                  <CarSvg design={shownDesign} span={5.6} className="latest__car" />
+                  <CarPixel design={shownDesign} span={5.6} className="latest__car" />
                 </div>
                 <dl className="kv">
                   {designGroups(shownDesign)

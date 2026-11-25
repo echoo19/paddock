@@ -4,7 +4,7 @@ import { formatClock } from '../lib/format';
 import type { CameraMode } from './camera';
 import { SPEEDS, throttleTicks, type ClockState, type PlaybackClock } from './clock';
 import type { ReplayIndex } from './replay-index';
-import { scrubMarks } from './scrub-marks';
+import { scrubMarks, type ScrubMark } from './scrub-marks';
 
 interface Props {
   clock: PlaybackClock;
@@ -15,6 +15,8 @@ interface Props {
   onSeek: (t: number) => void;
   onToggle: () => void;
   onRestart: () => void;
+  /** Marks the stage adds to the replay's own (the ghost overlay's sync point). */
+  extraMarks?: ScrubMark[];
 }
 
 const MODES: { kind: 'leader' | 'pack' | 'track'; label: string }[] = [
@@ -32,6 +34,7 @@ export const PlaybackBar = memo(function PlaybackBar({
   onSeek,
   onToggle,
   onRestart,
+  extraMarks,
 }: Props) {
   // The time display updates at most every 125 ms of wall time during
   // playback; seeks, play, pause, and speed changes show at once.
@@ -41,7 +44,7 @@ export const PlaybackBar = memo(function PlaybackBar({
     return clock.subscribe(throttleTicks(setState, 125));
   }, [clock]);
   const duration = Math.max(0.001, state.duration);
-  const markers = useMemo(() => scrubMarks(index), [index]);
+  const markers = useMemo(() => [...scrubMarks(index), ...(extraMarks ?? [])], [index, extraMarks]);
   const pct = (state.time / duration) * 100;
 
   return (

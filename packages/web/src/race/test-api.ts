@@ -35,6 +35,11 @@ export interface PaddockState {
   view: { cx: number; cy: number; zoom: number; width: number; height: number } | null;
   /** Each car's pose at t in world meters and radians, in replay car order. */
   cars: { x: number; y: number; heading: number }[];
+  /**
+   * The ghost overlay only: which car is the ghost (0 design, 1 reverted),
+   * which is ahead on the road (null when level), and the gap the readout shows.
+   */
+  ghost?: { ghost_car: number; ahead: number | null; gap_s: number | null; gap_m: number };
 }
 
 export interface PaddockTestApi {

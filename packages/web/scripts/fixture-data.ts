@@ -27,6 +27,7 @@ import {
   type TrackGeometry,
 } from '@paddock/shared';
 import { createStubSim } from '@paddock/shared/stub-sim';
+import { buildFixtureInspections } from './fixture-inspection';
 import { penaltyRace, stressRace } from './synthetic-replay';
 
 /**
@@ -106,6 +107,7 @@ export function generateFixtureData(): FixtureDataResult {
     .update(readFileSync(trackPath))
     .update(readFileSync(import.meta.filename))
     .update(readFileSync(join(import.meta.dirname, 'synthetic-replay.ts')))
+    .update(readFileSync(join(import.meta.dirname, 'fixture-inspection.ts')))
     .digest('hex');
 
   const stampPath = join(dataDir, 'stamp.txt');
@@ -303,6 +305,25 @@ export function generateFixtureData(): FixtureDataResult {
       ? undefined
       : Math.round(((randomScore - score) / (randomScore - optUnlimitedScore)) * 1000) / 10;
 
+  // Inspections (fixture-inspection.ts): the entries with build logs, every
+  // run they made with its replay, and the standings column and pair rows.
+  const inspection = buildFixtureInspections(sim, ruleset, track, entries);
+  mkdirSync(join(dataDir, 'inspections'), { recursive: true });
+  mkdirSync(join(dataDir, 'inspection-runs'), { recursive: true });
+  for (const [id, a] of inspection.inspections) {
+    writeFileSync(join(dataDir, 'inspections', `${id}.json`), JSON.stringify(a));
+  }
+  for (const [id, a] of inspection.completions) {
+    writeFileSync(join(dataDir, 'inspections', `${id}.complete.json`), JSON.stringify(a));
+  }
+  for (const r of inspection.runs.values()) {
+    writeFileSync(join(dataDir, 'inspection-runs', `${r.id}.json`), JSON.stringify(r.detail));
+    writeFileSync(
+      join(dataDir, 'inspection-runs', `${r.id}.replay.json`),
+      JSON.stringify(r.replay),
+    );
+  }
+
   // Shaped like the server's Standings (packages/shared/src/api.ts), with
   // entry ids in place of the EntrySummary objects the data source fills in.
   const scored = entries.map((entry) => {
@@ -328,6 +349,7 @@ export function generateFixtureData(): FixtureDataResult {
       race_rating: rating !== undefined ? Math.round(rating * 10) / 10 : null,
       rated_races: rating !== undefined ? 1 : 0,
       gap_closed_pct: gap ?? null,
+      inspection: inspection.summaries.get(entry.id) ?? null,
     };
   });
   const rows = scored
@@ -350,6 +372,7 @@ export function generateFixtureData(): FixtureDataResult {
     },
     pending: 0,
     rows,
+    pairs: inspection.pairs,
     baselines: {
       reference: {
         entry_id: 'baseline-reference',

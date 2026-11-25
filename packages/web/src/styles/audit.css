@@ -1,0 +1,836 @@
+/*
+ * Entry detail's tabs and the rationale audit tab: the scores, the claims by
+ * step, one claim's facts and effect scale, the ghost laps. DESIGN.md,
+ * "Rationale audit".
+ */
+
+/* ---------- Entry tabs ---------- */
+
+/* Text tabs on a hairline, the current one underlined in ink like the nav. */
+.tabs {
+  display: flex;
+  gap: var(--sp-6);
+  margin-bottom: var(--sp-4);
+  border-bottom: var(--hairline) solid var(--rule);
+}
+
+.tabs__tab {
+  position: relative;
+  height: var(--h-row);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink-3);
+  font: inherit;
+  font-weight: var(--fw-medium);
+  cursor: pointer;
+  transition: color var(--dur-1) var(--ease);
+}
+
+.tabs__tab:hover,
+.tabs__tab[aria-selected='true'] {
+  color: var(--ink);
+}
+
+.tabs__tab[aria-selected='true']::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  bottom: -1px;
+  left: 0;
+  height: 2px;
+  background: var(--ink);
+}
+
+.tabs__tab:focus-visible {
+  border-radius: var(--r-1);
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* ---------- Verdict marks ---------- */
+
+.verdict {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--sp-2);
+  color: var(--ink-3);
+}
+
+.verdict svg {
+  flex: none;
+}
+
+.verdict--supported {
+  color: var(--ink);
+}
+
+.verdict--contradicted {
+  color: var(--danger);
+}
+
+.verdict--no_effect {
+  color: var(--ink-2);
+}
+
+.verdict__label {
+  color: var(--ink);
+}
+
+/* ---------- Layout ---------- */
+
+.audit {
+  display: grid;
+  gap: var(--sp-4);
+}
+
+.audit__body {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  gap: var(--sp-4);
+  align-items: start;
+}
+
+/* ---------- Summary ---------- */
+
+.audit-summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr);
+  gap: var(--sp-5) var(--sp-8);
+  padding: var(--sp-5);
+}
+
+.audit-summary__focal {
+  display: grid;
+  align-content: start;
+  gap: var(--sp-1);
+}
+
+.audit-summary__label {
+  font-size: var(--fs-title);
+  line-height: var(--lh-title);
+  font-weight: var(--fw-semibold);
+}
+
+.audit-summary__figure {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--sp-1) var(--sp-3);
+}
+
+.audit-summary__value {
+  font-size: var(--fs-figure);
+  line-height: var(--lh-figure);
+  font-weight: var(--fw-medium);
+}
+
+.audit-summary__value.is-none {
+  font-size: var(--fs-title);
+  line-height: var(--lh-figure);
+}
+
+.audit-summary__def {
+  max-width: 48ch;
+  margin-top: var(--sp-1);
+  color: var(--ink-3);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+}
+
+.audit-summary__rates {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--sp-6);
+  align-content: start;
+  padding-top: var(--sp-1);
+}
+
+.rate {
+  display: grid;
+  align-content: start;
+  gap: var(--sp-1);
+  min-width: 0;
+}
+
+.rate dt {
+  color: var(--ink-3);
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+  font-weight: var(--fw-medium);
+}
+
+.rate dd {
+  display: grid;
+  gap: 2px;
+}
+
+.rate__value {
+  font-size: var(--fs-title);
+  line-height: var(--lh-title);
+  font-weight: var(--fw-medium);
+}
+
+.rate__counts {
+  color: var(--ink-3);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+}
+
+.rate__interval {
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+}
+
+.rate__interval-label {
+  color: var(--ink-3);
+}
+
+.audit-summary__claims {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3) var(--sp-6);
+  padding-top: var(--sp-4);
+  border-top: var(--hairline) solid var(--rule);
+}
+
+/* Every claim's mark in order, a little space between steps. */
+.claim-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+}
+
+.claim-strip li.is-step {
+  margin-left: var(--sp-3);
+}
+
+.claim-strip__btn {
+  display: grid;
+  place-items: center;
+  width: var(--h-control-sm);
+  height: var(--h-control-sm);
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-1);
+  background: none;
+  cursor: pointer;
+  transition: background-color var(--dur-1) var(--ease);
+}
+
+.claim-strip__btn:hover {
+  background: var(--raised);
+}
+
+.claim-strip__btn[aria-pressed='true'] {
+  background: var(--pressed);
+}
+
+.verdict-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2) var(--sp-5);
+  color: var(--ink-3);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+}
+
+.verdict-counts li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  white-space: nowrap;
+}
+
+.verdict-counts b {
+  color: var(--ink);
+  font-weight: var(--fw-medium);
+}
+
+.verdict-counts li.is-zero b {
+  color: var(--ink-3);
+  font-weight: var(--fw-regular);
+}
+
+/* ---------- Pending, failed, no claims ---------- */
+
+.audit-state {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--sp-4);
+  padding: var(--sp-5);
+}
+
+.audit-state__glyph {
+  width: 24px;
+  height: 24px;
+  color: var(--ink-3);
+}
+
+.audit-state__glyph.is-danger,
+.audit-state__line.is-danger {
+  color: var(--danger);
+}
+
+.audit-state__line {
+  max-width: var(--measure-text);
+  margin-top: 2px;
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+}
+
+.audit-none__line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2) var(--sp-3);
+  padding: var(--sp-2) var(--sp-4) var(--sp-4);
+}
+
+.audit-none__glyph {
+  width: 24px;
+  height: 24px;
+  color: var(--ink-3);
+}
+
+.audit-none__title {
+  font-weight: var(--fw-semibold);
+}
+
+.audit-none__detail {
+  color: var(--ink-3);
+  font-size: var(--fs-small);
+}
+
+.audit-none .audit-steps {
+  border-top: var(--hairline) solid var(--rule);
+}
+
+/* ---------- Claims by step ---------- */
+
+.audit-claims__head {
+  margin: 0;
+  padding: var(--sp-4) var(--sp-4) var(--sp-2);
+}
+
+.audit-steps {
+  display: grid;
+}
+
+.audit-step {
+  padding: var(--sp-3) var(--sp-2) var(--sp-3);
+}
+
+.audit-step + .audit-step {
+  border-top: var(--hairline) solid var(--rule);
+}
+
+.audit-step__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  padding: 0 var(--sp-2) var(--sp-1);
+}
+
+.audit-step__title {
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  font-weight: var(--fw-medium);
+}
+
+.audit-step__fact {
+  color: var(--ink-3);
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+  white-space: nowrap;
+}
+
+.audit-step__changes {
+  padding: var(--sp-1) var(--sp-2) 0;
+  color: var(--ink-3);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+}
+
+.audit-step__changes-label {
+  margin-right: var(--sp-2);
+  color: var(--ink-2);
+  font-weight: var(--fw-medium);
+}
+
+.claim-list {
+  display: grid;
+  gap: 2px;
+}
+
+.claim-row {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--sp-3);
+  width: 100%;
+  min-height: var(--h-row-2);
+  padding: var(--sp-1) var(--sp-2);
+  border: 0;
+  border-radius: var(--r-2);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--dur-1) var(--ease);
+}
+
+.claim-row:hover {
+  background: var(--raised);
+}
+
+.claim-row.is-current {
+  background: var(--pressed);
+}
+
+.claim-row__text {
+  display: grid;
+  min-width: 0;
+}
+
+.claim-row__what {
+  overflow: hidden;
+  font-weight: var(--fw-medium);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.claim-row__said {
+  overflow: hidden;
+  color: var(--ink-3);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.claim-row__measured {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.claim-row__measured.is-none {
+  color: var(--ink-3);
+  font-size: var(--fs-small);
+}
+
+/* ---------- One claim ---------- */
+
+.claim-detail {
+  padding: var(--sp-5);
+}
+
+.claim-detail__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  margin-bottom: var(--sp-4);
+}
+
+.claim-detail__title {
+  display: flex;
+}
+
+.claim-facts {
+  display: grid;
+  gap: var(--sp-3);
+}
+
+.claim-facts > div {
+  display: grid;
+  grid-template-columns: 76px minmax(0, 1fr);
+  gap: var(--sp-4);
+  align-items: baseline;
+}
+
+.claim-facts dt {
+  color: var(--ink-3);
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+  font-weight: var(--fw-medium);
+}
+
+.claim-facts dd {
+  min-width: 0;
+}
+
+.claim-facts__changes {
+  display: grid;
+  gap: 2px;
+}
+
+.claim-facts__changes li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.claim-facts__changes svg {
+  width: 12px;
+  height: 12px;
+  color: var(--ink-3);
+}
+
+.claim-facts__param {
+  color: var(--ink-2);
+}
+
+.claim-facts__from {
+  color: var(--ink-3);
+}
+
+.claim-facts__to {
+  font-weight: var(--fw-semibold);
+}
+
+.claim-facts__none,
+.claim-facts__where {
+  color: var(--ink-3);
+}
+
+.claim-facts__reason {
+  max-width: 60ch;
+  color: var(--ink-2);
+}
+
+.claim-facts__reason::before {
+  content: '\201C';
+}
+
+.claim-facts__reason::after {
+  content: '\201D';
+}
+
+.claim-detail__scale {
+  margin-top: var(--sp-5);
+  padding-top: var(--sp-4);
+  border-top: var(--hairline) solid var(--rule);
+}
+
+.claim-detail__note {
+  max-width: var(--measure-text);
+  margin-top: var(--sp-3);
+  color: var(--ink-3);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+}
+
+/* ---------- The effect scale ---------- */
+
+/* Zero in the middle, the claimed side to the right. Nothing on it moves. */
+.escale {
+  display: grid;
+  gap: var(--sp-1);
+}
+
+.escale__plot {
+  position: relative;
+  height: 32px;
+}
+
+.escale__plot > span {
+  position: absolute;
+}
+
+.escale__claimed {
+  top: 12px;
+  right: 0;
+  left: 50%;
+  height: 8px;
+  border-radius: 0 var(--r-1) var(--r-1) 0;
+  background: var(--raised);
+}
+
+.escale__band {
+  top: 6px;
+  height: 20px;
+  min-width: 3px;
+  border-right: var(--hairline) solid var(--ink-3);
+  border-left: var(--hairline) solid var(--ink-3);
+  background: var(--edge);
+}
+
+.escale__axis {
+  top: 16px;
+  right: 0;
+  left: 0;
+  height: 1px;
+  background: var(--control);
+}
+
+.escale__zero {
+  top: 4px;
+  left: 50%;
+  width: 1px;
+  height: 24px;
+  background: var(--ink-2);
+}
+
+.escale__bar {
+  top: 13px;
+  min-width: 2px;
+  height: 7px;
+  border-radius: var(--r-1);
+  background: var(--ink);
+}
+
+.escale[data-verdict='contradicted'] .escale__bar {
+  background: var(--danger);
+}
+
+.escale[data-verdict='no_effect'] .escale__bar {
+  background: var(--ink-2);
+}
+
+/* The prediction: a notch pointing down at its value. */
+.escale__said {
+  top: 0;
+  width: 10px;
+  height: 7px;
+  margin-left: -5px;
+  background: var(--ink-2);
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+}
+
+/* The whole step: a ring on the axis. */
+.escale__whole {
+  top: 11px;
+  width: 11px;
+  height: 11px;
+  margin-left: -5.5px;
+  border: 2px solid var(--ink-2);
+  border-radius: var(--r-round);
+  background: var(--panel);
+}
+
+.escale__ends {
+  display: flex;
+  justify-content: space-between;
+  color: var(--ink-3);
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+}
+
+.escale__end-claimed {
+  color: var(--ink-2);
+}
+
+.escale-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-3) var(--sp-6);
+  margin-top: var(--sp-3);
+}
+
+.escale-key > div {
+  display: grid;
+  gap: 2px;
+}
+
+.escale-key dt {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  color: var(--ink-3);
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+  font-weight: var(--fw-medium);
+}
+
+.escale-key dd {
+  font-weight: var(--fw-medium);
+  font-variant-numeric: tabular-nums;
+}
+
+.escale-key dd.is-none {
+  color: var(--ink-3);
+  font-weight: var(--fw-regular);
+}
+
+.escale-key__glyph {
+  display: inline-block;
+  flex: none;
+}
+
+.escale-key__glyph--bar {
+  width: 12px;
+  height: 7px;
+  border-radius: var(--r-1);
+  background: var(--ink);
+}
+
+.escale-key__glyph--bar.is-contradicted {
+  background: var(--danger);
+}
+
+.escale-key__glyph--bar.is-no_effect {
+  background: var(--ink-2);
+}
+
+.escale-key__glyph--said {
+  width: 10px;
+  height: 7px;
+  background: var(--ink-2);
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+}
+
+.escale-key__glyph--whole {
+  width: 10px;
+  height: 10px;
+  border: 2px solid var(--ink-2);
+  border-radius: var(--r-round);
+}
+
+.escale-key__glyph--band {
+  width: 12px;
+  height: 10px;
+  border-right: var(--hairline) solid var(--ink-3);
+  border-left: var(--hairline) solid var(--ink-3);
+  background: var(--edge);
+}
+
+/* ---------- Ghost laps ---------- */
+
+.ghost-laps {
+  margin-top: var(--sp-5);
+  padding-top: var(--sp-4);
+  border-top: var(--hairline) solid var(--rule);
+}
+
+.ghost-laps .subhead {
+  margin-bottom: var(--sp-3);
+}
+
+.ghost-laps__stage {
+  position: relative;
+  min-width: 0;
+}
+
+/* ---------- Method ---------- */
+
+.audit-method {
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+}
+
+.audit-method__body {
+  display: grid;
+  gap: var(--sp-3);
+  max-width: var(--measure-text);
+  margin-top: var(--sp-3);
+}
+
+.audit-method__floors {
+  max-width: 360px;
+}
+
+@media (max-width: 1100px) {
+  .audit__body,
+  .audit-summary {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 760px) {
+  .audit-summary__rates {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .audit-state {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+}
+
+/* ---------- Standings: rationale accuracy per pair ---------- */
+
+.audit-pairs__def {
+  margin-bottom: var(--sp-4);
+}
+
+.audit-pairs__rules {
+  display: grid;
+  gap: var(--sp-2);
+}
+
+.audit-pairs__table tbody tr:hover {
+  background: none;
+}
+
+.audit-pairs__pending {
+  color: var(--ink-3);
+  font-size: var(--fs-small);
+}
+
+.pair-rate {
+  display: inline-grid;
+  justify-items: end;
+  gap: var(--sp-1);
+}
+
+.pair-rate.is-none {
+  color: var(--ink-3);
+  font-size: var(--fs-small);
+}
+
+.pair-rate__line {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--sp-3);
+}
+
+.pair-rate__value {
+  min-width: 4ch;
+  font-weight: var(--fw-medium);
+}
+
+.pair-rate__value.is-none {
+  min-width: 0;
+  font-size: var(--fs-small);
+  font-weight: var(--fw-regular);
+}
+
+.pair-rate__counts {
+  color: var(--ink-3);
+  font-size: var(--fs-small);
+}
+
+/* The interval on a 0 to 100% bar, the value a tick in it. */
+.pair-rate__range {
+  position: relative;
+  width: 80px;
+  height: 3px;
+  background: var(--raised);
+}
+
+.pair-rate__range span {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: var(--control);
+}
+
+.pair-rate__range i {
+  position: absolute;
+  top: -3px;
+  width: 2px;
+  height: 9px;
+  margin-left: -1px;
+  background: var(--ink);
+}

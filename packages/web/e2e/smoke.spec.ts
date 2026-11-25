@@ -212,6 +212,74 @@ test('a seek always draws the same whole-stage frame, banner and camera switch i
   expect(await canvasHash(page)).toBe(packNow);
 });
 
+test('the opening grid clears the timing tower at 1280x720, every car and every label', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto('?fixtures=1#/race/sample');
+  await waitReady(page);
+  await page.evaluate(() => window.__paddock?.pause());
+  for (const t of [0, 0.25, 0.5]) {
+    await page.evaluate((t) => window.__paddock?.seek(t), t);
+    const got = await page.evaluate(() => {
+      const stage = document.querySelector<HTMLElement>('[data-testid=race-stage]')!;
+      const o = stage.getBoundingClientRect();
+      const box = (el: Element) => {
+        const r = el.getBoundingClientRect();
+        return { x: r.left - o.left, y: r.top - o.top, w: r.width, h: r.height };
+      };
+      const tower = box(stage.querySelector('.tower')!);
+      const labels = [...stage.querySelectorAll<HTMLElement>('.car-label')].map((el) => ({
+        ...box(el),
+        shown: el.style.opacity === '1',
+      }));
+      const s = window.__paddock!.state()!;
+      const v = s.view!;
+      const cars = s.cars.map((c) => ({
+        x: (c.x - v.cx) * v.zoom + v.width / 2,
+        y: (c.y - v.cy) * v.zoom + v.height / 2,
+        // Half a GT car's length on screen: the body reaches this far at any heading.
+        r: 2.4 * v.zoom,
+      }));
+      return { tower, labels, cars, width: v.width, height: v.height };
+    });
+    const hits = (a: { x: number; y: number; w: number; h: number }) =>
+      a.x < got.tower.x + got.tower.w &&
+      got.tower.x < a.x + a.w &&
+      a.y < got.tower.y + got.tower.h &&
+      got.tower.y < a.y + a.h;
+    expect(got.cars).toHaveLength(8);
+    got.cars.forEach((c, i) => {
+      const body = { x: c.x - c.r, y: c.y - c.r, w: c.r * 2, h: c.r * 2 };
+      expect(hits(body), `t=${t} car ${i} under the tower`).toBe(false);
+      expect(c.x > 0 && c.x < got.width && c.y > 0 && c.y < got.height).toBe(true);
+    });
+    got.labels.forEach((l, i) => {
+      expect(l.shown, `t=${t} label ${i} shown`).toBe(true);
+      expect(hits(l), `t=${t} label ${i} under the tower`).toBe(false);
+    });
+  }
+});
+
+test('a contact is named at full strength from its first frame', async ({ page }) => {
+  const replay = JSON.parse(
+    readFileSync(join(import.meta.dirname, '..', 'fixtures', 'race-8.replay.json'), 'utf8'),
+  ) as { events: { type: string; t_s: number; intensity?: number }[] };
+  const first = replay.events.find((e) => e.type === 'contact' && (e.intensity ?? 0) >= 0.25)!;
+  await page.goto('?fixtures=1#/race/sample');
+  await waitReady(page);
+  await page.evaluate(() => window.__paddock?.pause());
+  await page.evaluate((t) => window.__paddock?.seek(t), first.t_s);
+  const flash = page.getByTestId('contact-flash');
+  await expect(flash).toBeVisible();
+  // No fade to wait through: the impact frame names both cars at full strength.
+  expect(await flash.evaluate((el) => getComputedStyle(el).opacity)).toBe('1');
+  const codes = flash.locator('.fastest-flash__code');
+  await expect(codes).toHaveCount(2);
+  for (const c of await codes.all())
+    expect(await c.evaluate((el) => getComputedStyle(el).opacity)).toBe('1');
+});
+
 test('keyboard controls playback, and Space on a focused button presses the button', async ({
   page,
 }) => {
@@ -387,4 +455,80 @@ test('a track-limits penalty shows in the tower, the lower third, the scrubber, 
   await page.getByTestId('results-toggle').click();
   await expect(page.getByTestId('result-penalty')).toHaveCount(6);
   await page.screenshot({ path: join(shots, 'race-penalties.png') });
+});
+
+test('the inspection tab: verdicts, a claim, and the ghost laps on the deterministic clock', async ({
+  page,
+}) => {
+  test.slow();
+  await page.goto('?fixtures=1#/entries/ent_volt_arrow?tab=audit&claim=7');
+  await expect(page.getByTestId('screen-entry')).toHaveAttribute('data-state', 'ready');
+  await expect(page.getByTestId('audit')).toHaveAttribute('data-status', 'complete');
+  await expect(page.getByTestId('claim-row')).toHaveCount(9);
+  await expect(page.getByTestId('score-accuracy')).toContainText('29%');
+  // Every verdict appears, each with its own mark.
+  for (const v of ['supported', 'contradicted', 'no_effect', 'untestable'])
+    await expect(page.locator(`[data-testid=claim-row][data-verdict=${v}]`).first()).toBeVisible();
+
+  // Claim 7 is a sector-time claim: the laps start before sector 1 and are level at its entry.
+  await expect(page.getByTestId('claim-detail')).toHaveAttribute('data-verdict', 'no_effect');
+  await expect(page.getByTestId('ghost-readout')).toBeVisible();
+  await waitReady(page);
+  await page.evaluate(() => window.__paddock!.pause());
+  const start = await page.evaluate(() => window.__paddock!.time());
+  expect(start).toBeGreaterThan(30);
+  await expect(page.getByTestId('minimap-section')).toBeAttached();
+  await page.evaluate((t) => window.__paddock!.seek(t), start + 2.5);
+  expect((await page.evaluate(() => window.__paddock!.state()!.ghost))!.gap_m).toBeLessThan(0.2);
+
+  // The same time always draws the same frame and the same gap.
+  await page.evaluate((t) => window.__paddock!.seek(t), start + 9);
+  const a = await canvasPrint(page);
+  const gapA = await page.evaluate(() => window.__paddock!.state()!.ghost);
+  await page.evaluate(() => window.__paddock!.seek(5));
+  await page.evaluate((t) => window.__paddock!.seek(t), start + 9);
+  const b = await canvasPrint(page);
+  expect(b.hash).toBe(a.hash);
+  expect(await page.evaluate(() => window.__paddock!.state()!.ghost)).toEqual(gapA);
+  // Inside the noise floor: the two cars stay within a few hundredths.
+  expect(gapA!.gap_s ?? 0).toBeLessThan(0.02);
+  await page.screenshot({ path: join(shots, 'audit.png'), fullPage: true });
+
+  // Swapping which car is solid changes the picture, not the time or the gap.
+  await page.getByTestId('ghost-solid-reverted').click();
+  await expect(page.getByTestId('ghost-solid-reverted')).toHaveAttribute('aria-pressed', 'true');
+  await page.evaluate(() => window.__paddock!.pause());
+  const after = await page.evaluate(() => window.__paddock!.state()!);
+  expect(after.t).toBeCloseTo(start + 9, 6);
+  expect(after.ghost!.ghost_car).toBe(0);
+  expect(after.ghost!.gap_s).toBe(gapA!.gap_s);
+  expect((await canvasPrint(page)).hash).not.toBe(a.hash);
+
+  // Claim 3, a supported lap-time claim: as the reverted car ends its best lap
+  // the design is ahead by the measured effect, 2.346 s (best laps 38.284 s and
+  // 40.630 s, both started level).
+  await page.locator('[data-testid=claim-row]').nth(2).click();
+  await expect(page.getByTestId('claim-detail')).toHaveAttribute('data-verdict', 'supported');
+  await expect(page).toHaveURL(/tab=audit&claim=3/);
+  await waitReady(page);
+  await page.evaluate(() => window.__paddock!.pause());
+  const lapStart = await page.evaluate(() => window.__paddock!.time());
+  await page.evaluate((t) => window.__paddock!.seek(t), lapStart + 2.5 + 40.63);
+  const lapGap = await page.evaluate(() => window.__paddock!.state()!.ghost);
+  expect(lapGap!.ahead).toBe(0);
+  expect(Math.abs(lapGap!.gap_s! - 2.346)).toBeLessThan(0.02);
+  await expect(page.getByTestId('ghost-gap-s')).toHaveText(`${lapGap!.gap_s!.toFixed(3)} s`);
+
+  // Another claim: one naming a parameter that did not change is untestable,
+  // with nothing to replay.
+  await page.locator('[data-testid=claim-row]').nth(7).click();
+  await expect(page.getByTestId('claim-detail')).toHaveAttribute('data-verdict', 'untestable');
+  await expect(page.getByTestId('claim-measured')).toContainText('Nothing was run');
+  await expect(page.getByTestId('ghost-laps')).toHaveCount(0);
+  await expect(page).toHaveURL(/tab=audit&claim=8/);
+
+  // Standings: the inspection per pair, in its own section.
+  await page.getByTestId('nav-standings').click();
+  await expect(page.getByTestId('audit-pairs')).toBeVisible();
+  await expect(page.getByTestId('audit-pair-row')).toHaveCount(4);
 });

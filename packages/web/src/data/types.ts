@@ -25,12 +25,19 @@ import type {
   Ruleset,
   SessionDetail,
   SessionSummary,
-  Standings,
+  StandingRow as ApiStandingRow,
+  Standings as ApiStandings,
   TestRunDetail,
   TrackGeometry,
   TrackSummary,
   WsEvent,
 } from '@paddock/shared';
+import type {
+  Inspection,
+  InspectionPair,
+  InspectionRunDetail,
+  InspectionSummary,
+} from './inspection-types';
 
 export type {
   AgentKeySummary,
@@ -48,8 +55,6 @@ export type {
   RaceSummary,
   SessionDetail,
   SessionSummary,
-  StandingRow,
-  Standings,
   StandingsBaseline,
   TestRunDetail,
   TestRunSummary,
@@ -57,6 +62,22 @@ export type {
   TrackSummary,
   TrackTime,
 } from '@paddock/shared';
+
+export type * from './inspection-types';
+
+/** A standings row, with the entry's inspection in short (null when it has none). */
+export interface StandingRow extends Omit<ApiStandingRow, 'inspection'> {
+  inspection: InspectionSummary | null;
+}
+
+/**
+ * Standings, with inspection scores per model and harness pair. `pairs` is
+ * null from a server that does not publish them.
+ */
+export interface Standings extends Omit<ApiStandings, 'rows' | 'pairs'> {
+  rows: StandingRow[];
+  pairs: InspectionPair[] | null;
+}
 
 /** Server push events. `hello` arrives on connect; the rest are documented in docs/API.md. */
 export type LiveEvent = WsEvent;
@@ -117,6 +138,17 @@ export interface DataSource {
   gauntletStatus(jobId: string): Promise<GauntletJob>;
 
   standings(): Promise<Standings>;
+
+  /**
+   * An entry's inspection (`pending` while it runs). Rejects with 404 when the
+   * entry has none (a baseline).
+   */
+  getInspection(entryId: string): Promise<Inspection>;
+  /** Run the inspection again; the same entry gives the same content and inspection_hash. */
+  rerunInspection(entryId: string): Promise<Inspection>;
+  /** One inspection time trial's run summary and telemetry. */
+  getInspectionRun(id: string): Promise<InspectionRunDetail>;
+  getInspectionRunReplay(id: string): Promise<Replay>;
 
   listSessions(): Promise<SessionSummary[]>;
   getSession(id: string): Promise<SessionDetail>;

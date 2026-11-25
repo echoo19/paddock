@@ -13,7 +13,7 @@ import {
   X,
 } from '@phosphor-icons/react';
 import { useEffect, useRef, useState } from 'react';
-import { CarSvg } from '../components/CarSvg';
+import { CarPixel } from '../components/CarPixel';
 import {
   AgentBadge,
   ArchivedMark,
@@ -365,7 +365,7 @@ function GarageCard({
       style={liveryVars(color)}
     >
       <div className="car-card__bay">
-        <CarSvg design={entry.design} span={5.4} className="car-card__car" />
+        <CarPixel design={entry.design} span={5.4} className="car-card__car" />
       </div>
       <div className="car-card__body">
         <div className="car-card__head">

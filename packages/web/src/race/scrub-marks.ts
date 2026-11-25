@@ -7,7 +7,8 @@
  */
 import type { ReplayIndex } from './replay-index';
 
-export type ScrubMarkKind = 'lap' | 'contact' | 'penalty' | 'fastest';
+/** `sync`: the ghost overlay's point where the two cars are level. */
+export type ScrubMarkKind = 'lap' | 'contact' | 'penalty' | 'fastest' | 'sync';
 
 export interface ScrubMark {
   t: number;

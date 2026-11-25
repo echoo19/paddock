@@ -1,5 +1,6 @@
 import { forwardRef, memo, useImperativeHandle, useMemo, useRef } from 'react';
 import type { View, Viewport } from './camera';
+import type { GhostSection } from './ghost';
 import { poseAt, type ReplayIndex } from './replay-index';
 
 export interface MinimapHandle {
@@ -10,11 +11,18 @@ interface Props {
   index: ReplayIndex;
   leader: number | undefined;
   focus: number | null;
+  /** The ghost overlay's scoped section, drawn over a muted track. */
+  section?: GhostSection | null;
+  /** The ghost overlay's ghost: a ring, not a dot. */
+  ghostCar?: number | null;
 }
 
 /** Whole-track map with a dot per car and the camera's frame. Dots move by direct DOM writes. */
 export const Minimap = memo(
-  forwardRef<MinimapHandle, Props>(function Minimap({ index, leader, focus }, ref) {
+  forwardRef<MinimapHandle, Props>(function Minimap(
+    { index, leader, focus, section = null, ghostCar = null },
+    ref,
+  ) {
     const track = index.replay.track;
     const dotRefs = useRef<(SVGGElement | null)[]>([]);
     const frameRef = useRef<SVGRectElement>(null);
@@ -35,6 +43,19 @@ export const Minimap = memo(
       );
     }, [track]);
     const start = track.start;
+    const sectionPath = useMemo(() => {
+      if (!section) return null;
+      const n = track.centerline.length;
+      const i0 = Math.round(section.fromM / track.ds_m);
+      let i1 = Math.round(section.toM / track.ds_m);
+      if (i1 <= i0) i1 += n;
+      const parts: string[] = [];
+      for (let i = i0; i <= i1; i++) {
+        const [x, y] = track.centerline[((i % n) + n) % n] ?? [0, 0];
+        parts.push(`${parts.length === 0 ? 'M' : 'L'}${x.toFixed(1)} ${y.toFixed(1)}`);
+      }
+      return parts.join(' ');
+    }, [section, track]);
 
     useImperativeHandle(
       ref,
@@ -82,7 +103,19 @@ export const Minimap = memo(
             </clipPath>
           </defs>
           <path d={path} className="minimap__track-outer" strokeWidth={unit * 3.2} />
-          <path d={path} className="minimap__track" strokeWidth={unit * 1.3} />
+          <path
+            d={path}
+            className={`minimap__track${sectionPath ? ' is-muted' : ''}`}
+            strokeWidth={unit * 1.3}
+          />
+          {sectionPath ? (
+            <path
+              d={sectionPath}
+              className="minimap__section"
+              strokeWidth={unit * 2.6}
+              data-testid="minimap-section"
+            />
+          ) : null}
           <line
             className="minimap__start"
             x1={start.x - Math.sin(start.heading_rad) * unit * 3}
@@ -117,12 +150,23 @@ export const Minimap = memo(
                     strokeWidth={unit * 0.6}
                   />
                 ) : null}
-                <circle
-                  r={unit * (big ? 2.4 : 1.9)}
-                  fill={info.primary}
-                  className="minimap__car"
-                  strokeWidth={unit * 0.5}
-                />
+                {car === ghostCar ? (
+                  <circle
+                    r={unit * 1.9}
+                    fill="none"
+                    stroke={info.primary}
+                    className="minimap__ghost"
+                    strokeWidth={unit * 0.7}
+                    data-ghost="true"
+                  />
+                ) : (
+                  <circle
+                    r={unit * (big ? 2.4 : 1.9)}
+                    fill={info.primary}
+                    className="minimap__car"
+                    strokeWidth={unit * 0.5}
+                  />
+                )}
               </g>
             );
           })}

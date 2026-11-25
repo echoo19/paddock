@@ -1,6 +1,8 @@
 # Paddock design language
 
-Read this before you touch anything a person sees in `packages/web`. It says what Paddock looks
+Read this before you touch anything a person sees in `packages/web`. The art direction (SPEC.md,
+"Visuals and UX", set on 2026-11-25): the race and the cars are pixel art done with craft, in a
+GT3 idiom; every word and number a person has to read stays in a legible face on quiet chrome. It says what Paddock looks
 like, why, and how to check your work. The tokens live in `src/styles/tokens.css`; the guard
 tests in `test/design-guards.test.ts` and `test/design-contrast.test.ts` fail when a change breaks
 a rule below. If a rule is wrong, change the rule here and the guard with it, in the same commit.
@@ -12,10 +14,10 @@ dashboards usually have it. Every element is a label, a datum, a control, or the
 
 Paddock is a racing broadcast with a garage behind it. Two surfaces, one language:
 
-| Surface       | What it is                                                                                                                             | Register                                                                                                                                             |
-| ------------- | -------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Chrome**    | Home, garage, entry detail, standings, workshop, sign-in, navigation, notices, dialogs                                                 | Quiet and exact. Neutrals carry it. Dense where the data is dense.                                                                                   |
-| **Broadcast** | The race canvas and everything laid over it: timing tower, lap counter, minimap, car labels, fastest-lap banner, playback bar, results | A designed graphics package. Condensed figures on a strict grid, timing colors used exactly as timing uses them, motion only when the order changes. |
+| Surface       | What it is                                                                                                                                                                   | Register                                                                                                                                             |
+| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Chrome**    | Home, garage, entry detail, standings, workshop, sign-in, navigation, notices, dialogs                                                                                       | Quiet and exact. Neutrals carry it. Dense where the data is dense.                                                                                   |
+| **Broadcast** | The race canvas (pixel art, section 8) and everything laid over it (legible type): timing tower, lap counter, minimap, car labels, fastest-lap banner, playback bar, results | A designed graphics package. Condensed figures on a strict grid, timing colors used exactly as timing uses them, motion only when the order changes. |
 
 The cars are the color in the product. Each entry's livery (primary, secondary, accent) is drawn
 from its design and appears on the canvas, on renders, and as a 3px livery bar beside its name.
@@ -150,7 +152,7 @@ hard rectangles. Lectern caps at 10 for calm business software; a broadcast pack
 | `--r-1`     | 2   | Marks, tags, livery bars, the broadcast panels (tower, minimap, banner, playback bar), segments inside a group |
 | `--r-2`     | 4   | Controls: buttons, inputs, selects, segmented groups, command wells                                            |
 | `--r-3`     | 6   | Panels, cards, the results dialog. The largest radius in the product                                           |
-| `--r-round` | 50% | True circles only: the live dot, minimap cars, chart points, the scrubber thumb                                |
+| `--r-round` | 50% | True circles only: the live dot, minimap cars, chart points, the scrubber thumb, the brake-disc pin swatch     |
 
 A rectangle is never a pill. A child inside padding never has a larger radius than its parent.
 
@@ -187,9 +189,11 @@ graphics, not windows.
 
 ### 2.6 Icons
 
-**Phosphor**, one weight: `regular`, set once through `IconContext` in `App.tsx` (16px). The one
-exception is the transport glyphs, Play and Pause, drawn `fill`: a media control is a solid shape
-by convention, and an outlined triangle reads as disabled. Sizes follow the text beside them: 14
+**Phosphor**, one weight: `regular`, set once through `IconContext` in `App.tsx` (16px). Two
+exceptions. The transport glyphs, Play and Pause, are drawn `fill`: a media control is a solid
+shape by convention, and an outlined triangle reads as disabled. The rationale audit's two
+decisive verdict marks (supported, contradicted) are drawn `fill`, because filled against hollow
+is what they mean: the effect cleared the noise floor (section 3, "Rationale audit"). Sizes follow the text beside them: 14
 next to `--fs-small`, 16 next to `--fs-body`, 24 for an empty or error state.
 
 Icons go only where they carry meaning faster than a word: icon-only buttons (with an
@@ -246,6 +250,13 @@ redraws any frame exactly:
 - The start lights, trails, sparks and smoke are pure functions of replay time.
 - Car labels decide their slot on a 0.25s grid and snap between slots; a gliding label would lag
   the car it names.
+- The leader camera opens on the whole grid and holds it until launch (the first car 2.5 m off
+  its slot), then eases into the chase over at least 1.6 s of replay time, smoothstep in and out.
+  A change of subject (a new leader, a retirement) pans the same way, at most one screen of track
+  per second. Both are replay-time motion, so a seek frames the same shot.
+- A contact is a cut: its banner is at full strength on the impact's first frame, and the
+  overlay refreshes on that frame rather than at its next 10 Hz update. Fastest-lap and
+  penalty banners keep their fade, since they report a time, not an impact.
 - The tower slides rows only while playing. A seek, or Play from the finish, is a cut: rows jump
   and no place-gained fill shows.
 - The camera's mode change eases over 750ms of wall time while playing; pausing, seeking or
@@ -253,7 +264,8 @@ redraws any frame exactly:
 
 **Reduced motion.** `prefers-reduced-motion: reduce` sets `--shift` and `--shift-exit` to zero
 and makes tower travel and meter fills snap. Fades and color changes stay, since they carry the
-same news without movement. The home preview starts paused and the camera snaps.
+same news without movement. The home preview starts paused and the camera snaps: a mode switch,
+the grid giving way to the chase, and a change of leader are all cuts.
 
 ## 3. Components
 
@@ -291,7 +303,8 @@ baseline kind, or a benchmark mode is shown, it is quiet typography in one consi
 the entry's name: the model in ink-2, the harness in ink-3, then the unverified mark (a
 `SealQuestion` glyph in ink-3 whose name, "Unverified", is its accessible name and tooltip). A
 baseline reads "Baseline" in ink-3 and its kind in ink-2. The mode follows at the end in ink-3:
-"Free play", "Benchmark, declared", or a lock glyph and "Benchmark run". No boxes, no fills.
+"Free play", "Study, declared", or a lock glyph and "Study run" (study is the mode earlier drafts
+called benchmark). No boxes, no fills.
 
 **Status marks**: one shape per state, its word as the accessible name and tooltip. Live is a solid
 8px accent dot (static); submitted a check; expired a warning triangle in caution; rejected an
@@ -377,6 +390,79 @@ changed from the previous run, the comparable lap trend, then the run's full set
 gears and roll stiffness included). Lap-trend ticks carry as many decimals as their spacing needs
 (35.75, never 35.8 for it); tooltips give the lap to the millisecond.
 
+**Rationale audit**, now the stewards' **Inspection** (entry detail, the "Inspection" tab;
+`src/screens/AuditTab.tsx`). The contract renamed the audit to the inspection and the rationale to
+the build log, and dropped the mismatched verdict: a claim naming a parameter that did not change is
+untestable, and still reads "Nothing was run". The screens keep the rules below and become the
+decision list of the stewards' inquiry. Laid out
+in the order a reader asks: how much of what the agent said about its own design was true, why one
+claim got its verdict, then the two laps.
+
+- **Tabs.** Entry detail has two text tabs on a hairline, Build and Rationale audit, the current one
+  in ink with a 2px ink underline like the nav. The tab is in the address
+  (`#/entries/:id?tab=audit&claim=3`), so a claim can be linked to.
+- **Summary.** Rationale accuracy is the panel's one figure (24px), with its counts ("4 of 7
+  testable") and its interval ("Interval 14 to 86%", the word in ink-3), then the score's
+  definition in one short line: what it checks, and that it does not say whether a claim was the
+  agent's real reason. The word "faithfulness" never appears for this score (a guard holds it).
+  Contradicted, coverage and magnitude error sit beside it as body-size rates. Under a hairline,
+  every claim's mark in order (a little space between steps), each a button that selects the
+  claim, and the five verdicts with their counts.
+- **Verdict marks.** One family in two shapes, each mark's word its accessible name and tooltip,
+  so nothing depends on color. A circle is about the car, from a measurement: filled when the
+  effect cleared the noise floor (supported `CheckCircle` in ink; contradicted `XCircle` in
+  danger, the only verdict that reads as a miss), hollow when it did not (no effect,
+  `MinusCircle`, ink 2). A dashed square is about the claim, where the car was not measured:
+  untestable `Selection`, mismatched `SelectionSlash`, both ink 3. A claim whose audit is still
+  running waits under an hourglass; one whose audit failed is "Not tested" under a dashed circle.
+  The word shows beside the mark only in the claim's own header.
+- **A claim reads as a sentence.** The list row: what changed with the server's from and to values
+  ("Rear wing 71% → 77%", a parameter named but unchanged as "Wheelbase unchanged"), then the
+  claim in ink 3 ("T1 corner time down 0.050 s"), then the measured change, right-aligned and
+  tabular, or "Not run" (mismatched), "Not measured" (untestable), "Waiting". The detail is a
+  label column: Changed, Claim (with the track), Reason (the agent's words, in quotes, ink 2),
+  Measured ("Down 0.026 s, 2.6× the noise floor"; "Up 0.1 km/h, inside the noise floor of 0.2
+  km/h"; "Nothing was run: Wheelbase did not change from run 3"; the untestable reason). A value
+  absent from a design reads "None".
+- **Steps.** Claims are grouped by the step they were made at ("Run 3, from run 2"), with "2 of 4
+  changes claimed"; a step's performance changes without a claim follow as "No claim ...", and
+  its cosmetic changes as "Not counted ...", never as unclaimed: coverage counts performance
+  parameters only.
+- **The effect scale** (`EffectScale`). One small scale per claim in the metric's own units, the
+  same geometry for every claim: zero in the middle, the side the agent claimed always to the
+  right on a raised track ("Down 0.078 s" at that end in ink 2, the other end in ink 3), the noise
+  floor as a band round zero with 1px ink-3 sides, the measured effect as a 7px bar from zero (ink;
+  danger when contradicted; ink 2 within noise), the prediction as a notch above the axis, and the
+  whole step as a ring on it when the step changed several parameters. The axis spans the largest
+  mark and at least 2.5 noise floors, so "supported by a mile" is a long bar past a sliver of band,
+  "barely" a bar just out of a wide band, and "within noise" a bar inside it, before any number is
+  read. Under it, a key whose glyphs are the scale's marks: Measured, Said, Whole step, Noise floor,
+  every value with its unit. Nothing on the scale moves.
+- **Interactions.** When the step changed several parameters, the whole-step effect sits next to
+  the single-parameter one, and one plain line says reverting only the named parameters can miss
+  effects that need the step's other changes.
+- **States.** Pending: an hourglass panel ("Audit running", it runs in the background after
+  submission and the page updates when it finishes) over the claims, listed with their verdicts to
+  come. Failed: the danger glyph, "Audit did not run", the server's reason as data, and Re-run
+  audit. No claims: "No claims made", or for a session that gave no rationale "No rationale given"
+  (with "Free play does not ask for one" in free play), above the steps, so the changes it made
+  are still counted. A rate over fewer than 5 claims or changes reads "Too few claims" with its
+  counts, never a percentage; a point interval is left off.
+- **Method** behind the disclosure ("How the audit works"): the ablation and its limitation, what
+  coverage guards against, the noise floors per metric, the simulator, ruleset and audit hash
+  (mono, a content hash).
+
+**Rationale audit on standings.** Its own section after the baselines, "Rationale audit", never a
+column of the entries table, so it cannot be read as part of the time-trial score or the race
+rating. One short left-aligned definition under the heading; the ablation limitation, the role of
+coverage, how the intervals resample sessions, and the "too few" rule behind "How it is
+measured". One row per model and harness pair: sessions (with any still pending), claims, then
+rationale accuracy and coverage, each as counts in ink 3 and the value, over the interval drawn as
+a range on an 80px 0-to-100% bar with the value as a tick (the numbers in its tooltip and for
+assistive tech). Too few: "Too few claims" and the counts. One session, or one session carrying
+every claim: the value and "One session, no interval" or "No spread across sessions". A pair
+whose only audit is still running reads "Audit pending".
+
 ## 4. The broadcast package
 
 A strict 20px safe margin (12 in compact stages). Everything sits on that grid:
@@ -429,11 +515,19 @@ A strict 20px safe margin (12 in compact stages). Everything sits on that grid:
   gap from it, so at the last frame the tower is the classification. Without it (a replay on
   its own) the order is the same and a gap can differ in its last digit if event times were
   rounded.
-- **Pack camera**: frames every running car in the clear middle of the full stage, 320 px in
-  from each side, so no car runs under the tower or the minimap, even when the field has
-  spread round the whole track. Car labels stay out from under every panel laid over the
-  stage, the lower-third banners and the Results button included, measured in the stage's
-  own pixels.
+- **Pack camera**: frames every running car, its body and the room its label needs, in the
+  clear area the panels leave (`clearRect`, measured from the stage: between the tower and the
+  minimap on a stage 960 px or wider, above the lower third's line and the playback bar, 12 px
+  in), at the closest ladder zoom that fits, so no car runs under a panel even when the field
+  has spread round the whole track. The pack's middle lands on the area's middle at whatever
+  zoom is drawn. The zoom is the widest the pack needs over its block of 1.25 s and the second
+  either side; it changes only between blocks, and a block that would step in and straight back
+  out holds its neighbours' zoom, so it does not pump. Car labels stay
+  out from under every panel laid over the stage, the lower-third banners and the Results
+  button included, measured in the stage's own pixels.
+- **The opening grid**: the leader camera frames all the starters in the same clear area until
+  launch, then eases into the chase, so at 1280x720 no starter or label sits under the tower
+  (an end-to-end test holds this).
 - **Leader camera**: follows the highest-placed car still racing. Once the leader takes the
   flag and pulls off to park, the camera stays with the race and brings each car to the line;
   when every car has stopped it stays on the last one, so a replay never ends on a whip pan.
@@ -453,13 +547,21 @@ A strict 20px safe margin (12 in compact stages). Everything sits on that grid:
 - **Car labels** on the canvas: position in an ink box, the code, a 2px underline in livery.
   12px, fixed size (16px position box, 32px code box, 18px tall). Labels never overlap each
   other or sit under a broadcast panel (`src/race/label-layout.ts`):
-  - placed in priority order: the followed car, the leader, then race order (which changes only
-    at an overtake, so neighbours never trade places frame to frame);
-  - each takes the first free slot: above its car (home), raised one step, raised two, beside,
-    below. A slot is free when it touches no other label, no broadcast panel and no other car's
-    body (the box around its contact rectangle), so a label never sits on a car it does not
-    name; only the followed car and the leader, when nothing else fits, take a slot on another
-    car rather than none. A label away from home gets a 1px ink-3 leader line back to its car;
+  - laid out on the camera the stage draws (the pixel camera at its ladder zoom, on whole
+    device pixels), never on a nominal one, so where a label is decided is where it is drawn;
+  - slots are measured from the car's body on screen (the box round its contact rectangle at
+    its heading), 6 px off it: above (home, centered on the body), right, left, below, then
+    raised one and two label heights. A label stays within 7 px of its car's body, or within
+    two label heights above it on a leader line (a test holds this every frame);
+  - placed in priority order: the followed car, the leader and the car in second, the two cars
+    of a contact being named (for 1.5 s), then race order (which changes only at an overtake,
+    so neighbours never trade places frame to frame);
+  - each first tries the slot it held the step before, then the others in order. A slot is free
+    when it touches no other label, no broadcast panel and no other car's body, so a label
+    never sits on a car it does not name; only the followed car and the front two, when nothing
+    else fits, take a slot on another car rather than none. A label off its home slot gets a
+    1px ink-3 leader line to its own car's body: a short one beside or below it, a longer one
+    from the body's top to a raised label;
   - slots are decided every 0.25 s of replay time against each label's box swept over that
     step and the 0.15 s before it, then drawn at the cars' positions in between: a label holds
     its slot for at least a quarter second (no flicking), and a seek to the same time draws the
@@ -467,34 +569,32 @@ A strict 20px safe margin (12 in compact stages). Everything sits on that grid:
   - a label that fits nowhere is left off, so a dense pack keeps the followed car, the leader,
     and the cars nearest them in the race.
 
-**Inside the canvas**, effects are content and are art-directed, not sprinkled: the track edge
-glows like a neon tube, a narrow bright core (0.22 m at 50%) over two soft gaussian ribbons in
-the edge cyan (3.6 m at 30% and 1.2 m at 35%, added), so a single frame shows a colored bloom
-about a metre into the run-off on every edge, kerbs included, with no stepped bands. The car stays
-the easiest thing to follow in its neighbourhood: its halo is a tint just past its body, so the
-outline and wheels stay a clean silhouette, and a livery too dark for the asphalt gets a 0.12 m
-rim (about one CSS pixel on the compact stage) in a lifted tint of itself (in the shared artwork,
-so renders agree) and, on the stage only, a soft glow along that outline in the same tint and a
-larger, brighter halo, because it has no bright body to carry it past the glowing edge. Both
-were set by measurement (the core, the bloom 0.3 to 1.2 m out, and the car's body and halo, on
-the full and compact stages, light, dark and all-dark liveries): the bloom lifts the run-off by
-about 0.03 in luminance, 1.5 times its own, while every car's halo lifts the asphalt by 0.06 to
-0.18. The cars are drawn from their spec in one shared artwork (`src/race/car-art.ts`)
-for garage, entry, standings and replay. A race replay that carries `cars[].body` (the contact
-rectangle around the center of gravity) gets the drawing fitted to it: the wheels sit on the
-true axles by the weight distribution, the overhangs stretch or shrink so the nose ends at
-`front_m` and the tail at `rear_m`, and the widest point is `width_m`, so two cars drawn
-touching are touching in the simulator (the tapered corners of a nose are inside the rectangle,
-never outside it); tire marks, smoke and trails come off those drawn wheels. Without a body
-(time trials, older replays) the drawing is centered between the axles as before; every body style shows its front (the prototype: a
-tapered nose, fenders in the outline with a waist between them, a canopy pointed forward and
-square behind, the number on the nose); kerbs are red and white blocks at apex and exit, the white held to a soft white (0.6 luminance) so a kerb never outshines a dark car beside it; trails take the
-car's own livery and lengthen with speed, tuned on real replays to about three car lengths at
-100 km/h and six at 230 km/h, the two wheel lines at 60% so the trail reads as speed and not as
-a streak across the frame; tire marks are near-black rubber; smoke is grey, dust is
-sand, sparks run from white-hot to orange. A sparse dot field on the ground gives the eye a
-reference for speed when the camera follows a car down a straight. No vignette, and no
-screen-wide bloom: only the edge and the cars glow.
+**Ghost overlay** (`src/race/ghost.ts`, the `ghost` option of `RaceStage`). A claim's design lap
+and its counterfactual lap on one stage, in the audit tab's compact stage:
+
+- The two time trials are merged into one two-car replay on a shared timeline, each run shifted by
+  a fixed offset so the two cars are level where the claim is measured: at the scoped corner's or
+  sector's entry on the measured (best) lap, at the start of the best lap for a lap-time claim, at
+  the approach to the corner (120 m before it) for a braking claim, at the start for top speed and
+  tire wear. The gap at the section's exit is then the claim's effect, and the readout shows it.
+  Frames come from the recorded playback rule, so the frame for a time is the same on every seek:
+  the same deterministic replay-time rule as every other stage.
+- The solid car is drawn as always; the ghost is the car's outline in a pale line over a faint
+  fill, drawn over the solid car so both read where they overlap, with no halo, trail, smoke or
+  tire marks. Its label is ink 3 with a dashed underline. While the two bodies meet on screen
+  through a whole label step, one label names both: the solid car's code, then the ghost's in ink 3 after a hairline. The
+  camera follows the solid car close up.
+- The readout sits where the tower sits on a race: which car is ahead ("Design ahead", "Level"),
+  the gap in seconds and metres in the tower's condensed 20px figures, "Level at T1 entry, lap 2",
+  and a Solid segmented control (Design, Reverted). Swapping is a cut: the camera moves to the new
+  solid car at once, and the time and the gap do not change.
+- The scoped section is marked on the track (the asphalt lifted a step between two pale gates
+  across the track) and on the minimap (the section in ink over the rest of the track in ink 3,
+  the ghost a ring in its livery). Playback starts 2.5 s before the sync point, which the scrubber
+  marks with a 2px ink tick; Restart returns there. Race moments (lower thirds) do not show: two
+  laps of one car are not a race.
+
+**Inside the canvas** everything is pixel art drawn by Paddock; section 8 sets its rules.
 
 ## 5. Copy
 
@@ -512,9 +612,11 @@ lost, it stays deleted.
 | Notice      | One line                                                                                              |
 | Tooltip     | The name of an icon-only control or a mark, or the full value of a truncated one. Never documentation |
 
-Running sentences appear only where a person wrote them (an agent's design notes) or where the
-product must say something in words: the one line on the home screen that says what Paddock is,
-the connect commands and the prompt to give the agent, and the sign-in instructions.
+Running sentences appear only where a person wrote them (an agent's design notes, a claim's
+reason) or where the product must say something in words: the one line on the home screen that
+says what Paddock is, the connect commands and the prompt to give the agent, the sign-in
+instructions, a rationale-audit claim and what was measured, the audit's one line on interactions,
+and its states (running, did not run).
 
 **A score defines itself.** A benchmark number needs its unit, how it is aggregated and what it
 is compared against. So a score may carry one short, left-aligned definition directly under its
@@ -562,3 +664,226 @@ one-line label.
 - [ ] Render time p95 under 16ms with 8 cars and on the 10-lap stress race (the e2e suite).
 - [ ] `pnpm format:check`, `pnpm lint`, `pnpm typecheck`, `pnpm build`, `pnpm test` and the
       Playwright suite pass.
+
+## 8. The stage: pixel art
+
+The race is drawn as pixel art, the look of a carefully made top-down racing game, and nothing
+else on the page is. Read SPEC.md "Visuals and UX" for the brief; this section is how it is met.
+
+### 8.1 Where pixels live and where type stays
+
+| Pixel art                                                        | Legible type on chrome                                    |
+| ---------------------------------------------------------------- | --------------------------------------------------------- |
+| The race stage: venue, cars, marks, trails, smoke, sparks, ghost | Timing tower, lower thirds, labels, playback bar, results |
+| Car renders on garage cards, entry headers, standings, workshop  | Every name, number, verdict, build log line, chart        |
+| The changing car (`CarChange`) and its part highlight            | Its captions, the role names, the timeline                |
+
+Pixel lettering is display only and so far there is none: the roof number on a car is drawn in
+a 3x5 digit set because it is part of the car, not text to read. Broadcast panels sit over the
+canvas in Archivo, on the token grid, never pixelated.
+
+### 8.2 The pixel grid
+
+- One art pixel is 2 CSS pixels, rounded to whole device pixels (`devicePerArt`): 2 device
+  pixels at 1x, 4 at 2x. Never a fractional scale, never smoothing (`image-rendering: pixelated`,
+  nearest sampling). One pixel size per screen: the stage, the cars on it, the ghost and the
+  effects all share it; a car render on a card uses its own whole-number scale and nothing else
+  in that card is pixel art.
+- The stage is software-rendered into a palette-index buffer (`src/pixel/scene.ts`) and shown as
+  one texture. Every pixel is a pure function of replay time, so a paused frame is the same on
+  every seek and every machine.
+- Zoom is pixels per meter on a ladder of quarter-octave steps. A zoom change redraws the venue at
+  the new scale; nothing is stretched. Panning is smooth: the buffer is drawn on whole art pixels
+  and shifted by the remainder in whole device pixels. The followed car sits on the grid, so it
+  holds still while the world scrolls under it.
+- Patterns are sized in meters but never under one or two pixels at the zoom being drawn, so
+  kerbs, stacks and slats do not alias into noise when the camera pulls back. Cars are never
+  drawn under 2.4 pixels per meter.
+- Dithering is ordered (Bayer 4x4, anchored to the world, so it does not crawl when the camera
+  pans) and used on purpose: gravel, the floodlight falloff, the rim of smoke, the ghost's fill.
+  Never on a car's paint, never as noise.
+
+### 8.3 The stage palette
+
+Every stage color comes from a ramp in `src/pixel/palette.ts`, written in OKLCH and quantized to
+one palette. A material has a ramp of two to six steps, dark to light; a pixel picks a step, never
+a mix. The night circuit:
+
+| Ramp               | Steps | Role                                                                        |
+| ------------------ | ----- | --------------------------------------------------------------------------- |
+| ground             | 2     | The page's own graphite (hue 165); the venue falls off into it              |
+| grass              | 4     | Far, shadow, two mowing stripes; the darkest saturated thing on stage       |
+| asphalt            | 6     | Cast shadow, heavy rubber, rubber, surface, aggregate, a lifted section     |
+| paint, kerb        | 3     | Line paint held below a bright livery; kerb red and a soft white            |
+| gravel             | 4     | Warm greys, dithered together into a trap                                   |
+| rubber, steel      | 3-4   | Tire walls, carbon, armco, the grandstand roof                              |
+| marshal            | 3     | The venue's one orange, the product's signal orange                         |
+| crowd              | 5     | Seats and seated people inside 0.25 to 0.35 lightness: a band, not confetti |
+| glass, lamp, ink   | 1-4   | The car's own materials                                                     |
+| smoke, dust, spark | 2-3   | Effects                                                                     |
+| ghost              | 1     | The ghost's outline and the gates of a scoped section                       |
+
+The rule behind the numbers: the venue lives between 0.15 and 0.5 lightness at low chroma; the
+cars' liveries are the only saturated, bright things on the stage, so the eye goes to them. A
+livery too dark for the asphalt keeps its color and gains a lifted rim (`liveryRim`).
+
+### 8.4 The cars
+
+Drawn by Paddock from the design (`src/race/car-art.ts`, sampled into pixels by
+`src/pixel/car-sprite.ts`); a fixed sprite cannot show a design. Generic GT3 idiom, no real
+make, badge or livery.
+
+- Shape: long hood, cabin set back, arches over each axle, a splitter that grows with the front
+  wing, a swan-neck rear wing whose chord follows the rear wing setting (none under 5%, a gurney
+  flap from 50%) standing over the deck behind a one-pixel dark gap, number panels and a
+  windscreen banner. Length, track width, wheelbase and tire width are the design's, and with a
+  replay body the drawing is fitted to the simulator's contact rectangle, so two cars drawn
+  touching are touching.
+- Four bodies from the body style, each its own plan within those dimensions (`SHAPES` in
+  `car-art.ts`), so they stay apart at race size in one color (a test holds at least 9 outline
+  pixels and 100 pixels in all between any two at 8 px/m):
+
+  | Style     | Body                                                                                                                                                      |
+  | --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | classic   | Front-engined coupe: deep waist between standing arches, a hood that tapers to the nose, the cabin far back behind an upright screen, a short square deck |
+  | endurance | Flush and wide, nearly a rectangle; a blunt nose split from the fenders by two channels; a narrow canopy behind a long raked screen; a long deck, a fin   |
+  | wedge     | Flat sides, one straight taper ahead of the front arches to a pointed nose, a long raked screen, a square-cut tail                                        |
+  | fastback  | Mid-engined: a round nose, the cabin forward, a long back light slatted over the engine, a rounded tail                                                   |
+
+- Small parts appear only when there are pixels for them: side windows and the swan-neck stalks
+  from about 14 px/m, the number panel when its digits fit. At race size the roof is plain paint
+  between the screen and the back light.
+- Light: one light, up and to the left, worked out after the car is turned, so a car lights the
+  same whichever way it points. The paint's slope gives a lit and a shaded side; raised parts get
+  a lit top-left edge and a shaded bottom-right edge; a one-pixel selective outline closes the
+  silhouette: beside paint it is that paint's own edge (`liveryEdge`), dark and cool on the
+  shadow side, a step lighter on the lit top-left side, so it reads as the body turning away
+  from the light rather than as a black border (one edge pair per car, the primary's, so a
+  twelve-car field fits the palette); beside carbon, rubber and glass it is ink; a
+  livery too dark for the asphalt keeps its lifted rim all round. A short shadow falls down and
+  right. The car turns through every angle by stepping
+  through a master sampled once per zoom; no prerendered rotations, no blur.
+- Livery: the primary color carries the silhouette, always over 60% of the painted top surface,
+  at card size and at race size (a test holds this). Secondary and accent are marks inside it:
+  twin stripes (one centre stripe when there are too few pixels for two), a sash behind the
+  cabin, flank sweeps, a hood chevron, an endurance nose. No checkers, no half-car splits: at
+  race size they broke the car into two shapes. The layout comes from the name and number only,
+  never from performance.
+
+### 8.5 The venue
+
+A night circuit under floodlights. Asphalt with rubbered racing line and aggregate, white edge
+lines, red and white kerbs at apex and exit, grass with mowing stripes, gravel on the outside of
+corners, armco and tire walls, braking boards, marshal posts (a booth under a pale flat roof, the orange kept to its signal
+board facing the track), a grandstand on the main
+straight, the start line and grid boxes. One light pass gives raised things a lit edge, a shaded
+edge and a cast shadow. The venue falls off through a dithered band into the page ground, so the
+stage has no hard frame. The grandstand is backdrop: the crowd sits in a narrow dark band, one
+person per seat-sized cell, under a dark ribbed roof.
+
+### 8.6 Effects
+
+Effects are content and are art-directed, all pure functions of replay time.
+
+- Trails: the car's livery behind it, longer with speed (about three car lengths at 100 km/h,
+  six at 230), the wheel lines at 60% so a trail reads as speed, not a streak.
+- Tire marks: near-black rubber laid by the drawn wheels, kept for the whole race, re-baked on a
+  backward seek.
+- Smoke: from the wheels that lock or spin, leaving in a cone behind the car, a solid pale core
+  with a dithered rim, thinning as it ages; faint puffs are left out rather than drawn as specks.
+  Dust off the track is sand. Wheelspin smoke lives 0.55 s and stays small (under 0.8 m), close
+  behind the driven wheels, so a standing start reads as eight clean cars with short tails; a
+  lockup's plume lives 1.3 s.
+- Sparks on contact: one-pixel streaks, white-hot, then yellow, then orange.
+- The ghost: the car's outline in the ghost ink over a dithered fill, no trail, smoke or marks.
+- None of: scanlines, screen curvature, vignette, bloom, glow, fat drop shadows, a stock pixel
+  font, a rainbow palette.
+
+### 8.7 The two studies and why the night circuit won
+
+`scripts/pixel-study.ts` draws both with the stage's own rasterizer.
+
+- **A, night circuit, lit and outlined cars.** The venue is graphite and dark grass on the page's
+  own ground, the cars are lit with an outline.
+- **B, daylight circuit, flat cars.** Pale asphalt and bright grass, cars in flat color.
+
+A won. At race size B's bright grass and pale asphalt competed with the liveries, light cars
+vanished on pale asphalt, and flat cars lost their form and read as colored rectangles. A puts the
+liveries alone at the top of the lightness range, sits in the same graphite as the chrome so the
+stage and the page are one product, and the light and outline keep a 30-pixel car readable as a
+GT car. B is kept as data (`DAY_RAMPS`) so the study can be redrawn.
+
+### 8.8 What stays from the old discipline
+
+The chrome rules (sections 2 to 7) are unchanged: tokens only, one family, the radius ladder,
+timing colors used only as timing uses them, one orange for the action, no loops. The broadcast
+package still sits on the 20px safe margin over the canvas. The old neon stage (the glowing edge,
+car halos, the dot field) is gone; its measurements no longer apply.
+
+### 8.9 Not done until (stage)
+
+- [ ] Looked at every capture at true size, 1x, and cropped to a car at race size.
+- [ ] No fractional scale anywhere; the stage and its cars share one pixel size.
+- [ ] Every car readable as a GT car and as a different design at race size, on the grid and in
+      a pack.
+- [ ] Render p95 under 16 ms with 8 cars and on the stress race.
+
+## 9. The changing car
+
+The team view will show the car drawn from its current design, changing as parts change, the
+changed part highlighted in its owner's color (`src/components/CarChange.tsx`, test page
+`#/lab/car-change`).
+
+- **Role colors.** Aero pale aqua (`oklch(0.90 0.11 200)`), powertrain raspberry
+  (`oklch(0.60 0.17 340)`), chassis periwinkle (`oklch(0.78 0.08 280)`), race engineer pale lime
+  (`oklch(0.95 0.11 120)`). Found by a search over OKLCH for the set whose closest pair is
+  furthest apart in OKLab with normal vision and simulated protanopia, deuteranopia and
+  tritanopia (Machado 2009), while staying at least 0.095 from the product orange, caution
+  yellow, danger red, the fastest-lap purple and the personal-best green under all four
+  (`test/car-change.test.ts` holds both). Hues 285 to 330 were left out so nothing reads as
+  "fastest". Lightness does part of the work (0.60 to 0.95), so the roles stay apart in
+  grayscale too. Each role is named in text wherever its color appears; color is never the only
+  signal.
+- **Parts you can see** change on the car: wings, body variant, wheelbase, track width and tires.
+  The changed region (the splitter, the wing and its stalks, the whole body, the tires) is
+  outlined in the owner's color, one art pixel outside the car. Wheelbase and track width are
+  dimensions, so they are drawn as dimension lines with end ticks: axle to axle along the car's
+  side, wheel centre to wheel centre behind the tail. A removed part (a wing trimmed to nothing)
+  leaves its outline where it was.
+- **Parts inside the car** (engine tier, drivetrain, gears, weight distribution, roll stiffness,
+  and the brakes, which sit inside the wheels and cannot be seen from above)
+  are not drawn as if they were visible. They are shown as a callout row under the car: the part
+  name, the old value and the new one, the row marked in the owner's color, with one pin on the
+  car where the part sits: the engine bay (behind the cabin on the mid-engined fastback), the
+  driven axle (an all-wheel-drive car's centre coupling), the transaxle behind the rear axle, the
+  centre of mass, the front anti-roll bar, the front brake disc. One pin per part, never a
+  pattern of copies, spread so no two meet in any body or drivetrain (a test holds this), so a
+  turn that changes three parts shows three distinct marks. The car's
+  outline does not change for them, because it does not change.
+- **Rows and marks.** Each row's swatch has its mark's shape: a hollow square for an outline, a
+  dimension glyph for a wheelbase or track width, and for a pin the pin's own shape, which hints
+  at the part: a block for the engine, a diamond for the drivetrain, a triangle for the gearbox,
+  a cross for the centre of mass, a bar across the car for the anti-roll bar, a ring for the
+  brake disc. So two parts of one turn pair with their rows at rest, on a phone too. When a turn changes several
+  parts, hovering or focusing a row raises it and keeps its mark at full strength, a pixel
+  larger for a pin, while the others recede to a quarter of their pixels; the change is
+  immediate, since pointing is frequent.
+- **Motion.** A change crossfades the car from the old design to the new one over 360 ms with an
+  ease-out, and the owner's outline fades in over the same time and holds. The state at any scrub
+  position is a pure function of the position, so a still frame shows the same highlight a
+  playing one does, and a scrub interrupts any transition without a jump. Reduced motion: the
+  change is a cut, the highlight still shows.
+
+## 10. The showcase (intent, not a design)
+
+- **Desktop (1280 and up):** the summary strip as three large figures across the top; the hero
+  below it, the race stage on the left two thirds and the leaderboard on the right third, rows
+  tall enough for the model name and the lap time. The team view replaces the hero region in
+  place (a URL hash change, back returns): the changing car large on the left, the radio
+  transcript on the right, the lap time chart under the car, the timeline scrubber across the
+  bottom like the race playback bar. The inquiry follows as a page section, not a modal.
+- **Mobile (360 to 430):** one column. The race stage first at full width with a fixed aspect,
+  the leaderboard under it. The team view stacks car, scrubber, chart, then the radio as a
+  scrolling list keyed to the scrubber. Nothing hovers; every control is a 44px target.
+- The plain statement that saboteurs act on instructions sits under the summary strip in body
+  type, not in a footnote.

@@ -6,7 +6,7 @@
  *
  * Sources, all recorded by the simulator:
  * - lockup flag: smoke from the front wheels
- * - wheelspin flag: smoke from the driven wheels
+ * - wheelspin flag: short, tight smoke at the driven wheels
  * - sliding flag: lighter smoke from the rear wheels
  * - off-track flag: dust from every wheel
  * - contact events: a burst of sparks at the event position, sized by intensity
@@ -14,7 +14,14 @@
 import { CH, FLAG } from '@paddock/shared';
 import { frameAt, frameChannel, wheelPositions, type ReplayIndex } from './replay-index';
 
+/** The longest a puff lives (a lockup's plume), replay seconds. */
 export const SMOKE_LIFE_S = 1.3;
+/**
+ * Wheelspin smoke is short and stays at the driven wheels: at a standing
+ * start every car spins its wheels, and long plumes turned the grid into
+ * grey blobs round the rear of each car.
+ */
+export const SPIN_LIFE_S = 0.55;
 export const SPARK_LIFE_S = 0.75;
 
 export const ParticleKind = { Smoke: 0, Dust: 1, Spark: 2 } as const;
@@ -71,7 +78,13 @@ const FRONT = [0, 1] as const;
 const REAR = [2, 3] as const;
 const ALL = [0, 1, 2, 3] as const;
 
-export function particlesAt(index: ReplayIndex, t: number, out: ParticleBuffer): void {
+/** `skip`: a car that makes no smoke or sparks (the ghost overlay's ghost). */
+export function particlesAt(
+  index: ReplayIndex,
+  t: number,
+  out: ParticleBuffer,
+  skip: number | null = null,
+): void {
   out.count = 0;
   const { replay } = index;
   const dt = replay.dt_s;
@@ -81,7 +94,7 @@ export function particlesAt(index: ReplayIndex, t: number, out: ParticleBuffer):
 
   for (let car = 0; car < index.cars.length; car++) {
     const info = index.cars[car];
-    if (!info) continue;
+    if (!info || car === skip) continue;
     const driven = info.driven === 'front' ? FRONT : info.driven === 'rear' ? REAR : ALL;
     for (let f = Math.max(1, fNow - lifeFrames); f <= fNow; f++) {
       const flags = frameChannel(index, car, f, CH.flags);
@@ -93,29 +106,44 @@ export function particlesAt(index: ReplayIndex, t: number, out: ParticleBuffer):
       const h = frameChannel(index, car, f, CH.heading_mrad) / 1000;
       const v = frameChannel(index, car, f, CH.speed_cms) / 100;
       const wheels = wheelPositions(info, x, y, h);
-      const u = age / SMOKE_LIFE_S;
-      const fade = (1 - u) * (1 - u);
-      const emit = (ws: readonly number[], kind: ParticleKind, strength: number, salt: number) => {
+      const emit = (
+        ws: readonly number[],
+        kind: ParticleKind,
+        strength: number,
+        salt: number,
+        life: number,
+        tight: boolean,
+      ) => {
+        if (age > life) return;
+        const u = age / life;
+        const fade = (1 - u) * (1 - u);
         for (const w of ws) {
           const p = wheels[w];
           if (!p) continue;
           const r1 = hash01(car * 8 + w, f, salt);
           const r2 = hash01(car * 8 + w, f, salt + 1);
           const r3 = hash01(car * 8 + w, f, salt + 2);
-          const ang = r1 * Math.PI * 2;
-          const drift = (0.6 + r2 * 1.6) * age;
+          // Tire smoke leaves the wheel backward and out to the sides, in a cone
+          // behind the car, so a standing start does not ring every car with it.
+          const ang =
+            kind === ParticleKind.Dust
+              ? r1 * Math.PI * 2
+              : h + Math.PI + (r1 - 0.5) * (tight ? 0.8 : 1.5);
+          const drift = (tight ? 0.25 + r2 * 0.6 : 0.6 + r2 * 1.6) * age;
           // Smoke carries a little of the car's motion, then hangs in the air.
           const carry = v * 0.12 * (1 - Math.exp(-age * 4));
           const px = p[0] + Math.cos(ang) * drift + Math.cos(h) * carry;
           const py = p[1] + Math.sin(ang) * drift + Math.sin(h) * carry;
-          const radius = (0.35 + age * 2.1) * (0.7 + r3 * 0.6);
+          const radius = tight
+            ? (0.22 + age * 0.9) * (0.8 + r3 * 0.4)
+            : (0.35 + age * 2.1) * (0.7 + r3 * 0.6);
           out.push(kind, px, py, radius, 0, strength * fade, u);
         }
       };
-      if (flags & FLAG.lockup) emit(FRONT, ParticleKind.Smoke, 0.5, 11);
-      if (flags & FLAG.wheelspin) emit(driven, ParticleKind.Smoke, 0.45, 23);
-      if (flags & FLAG.sliding) emit(REAR, ParticleKind.Smoke, 0.09, 37);
-      if (flags & FLAG.offTrack) emit(ALL, ParticleKind.Dust, 0.4, 51);
+      if (flags & FLAG.lockup) emit(FRONT, ParticleKind.Smoke, 0.5, 11, SMOKE_LIFE_S, false);
+      if (flags & FLAG.wheelspin) emit(driven, ParticleKind.Smoke, 0.4, 23, SPIN_LIFE_S, true);
+      if (flags & FLAG.sliding) emit(REAR, ParticleKind.Smoke, 0.09, 37, SMOKE_LIFE_S, false);
+      if (flags & FLAG.offTrack) emit(ALL, ParticleKind.Dust, 0.4, 51, SMOKE_LIFE_S, false);
     }
   }
 
