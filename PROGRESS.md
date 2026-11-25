@@ -12,6 +12,7 @@
 | 5 Server, storage, MCP | built and merged, including self-hosting (bind host, public URL, agent keys, Dockerfile untested, docs) and no-cloud guard tests. Runs on the real simulator for time trials; races wait for Phase 4. Since gate 2: scoring on `GET /api/rules`, required shared-type fields, the lock left behind by a stop during startup fixed, valid credentials served during a sign-in pause, the CLI reports a pause as a pause. Gate not run. | |
 | 6 Web UI | built and merged, including the design pass (`packages/web/DESIGN.md`), track-limits penalties, label layout, agent keys, and a first check of real time-trial replays (they look right). Race screens still run on fixtures until Phase 4. Since gate 2: motion design pass, seven static design findings, edge bloom, and the race views checked on real WASM races (penalties in the tower with a written provisional-order rule, DNF and lapped rows, car bodies from the replay, a contact banner naming who hit whom). Gate not run. | |
 | 7 Benchmark mode and hardening | not started | |
+| 8 Rationale audit and hint experiment | added 2026-11-24 at Jake's request. SPEC section, Phase 8 gate, `rationale` and `audit` schemas, and the brief (`docs/briefs/phase8-rationale-audit.md`) are written. In progress: gate 0 re-run for the new schemas (qa-verifier), `start_offset` in the simulator for noise floors (`track/sim`), Part A on the server (`track/server`), the audit tab, ghost overlay and standings columns on the web (`track/web`). Gate not run. | |
 
 ## Since the pause (2026-11-24)
 
