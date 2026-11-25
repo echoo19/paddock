@@ -13,7 +13,7 @@ import { useLatest } from '../data/hooks';
 import type { RaceResult, Replay } from '@paddock/shared';
 import { formatLapTime, formatPenalty, shortCode } from '../lib/format';
 import { liveryVars } from '../lib/livery';
-import type { CameraMode, View, Viewport } from './camera';
+import { leaderCameraCarAt, type CameraMode, type View, type Viewport } from './camera';
 import { FrameLoop, PlaybackClock } from './clock';
 import { isInteractiveTarget } from './keys';
 import { FilmSlate, Pause, Play, WarningOctagon } from '@phosphor-icons/react';
@@ -67,6 +67,8 @@ interface OverlayState {
   fastest: ReturnType<typeof fastestLapAt>;
   penalties: PenaltyMoment[];
   contact: ContactMoment | undefined;
+  /** The car the leader camera is on. */
+  subject: number;
   t: number;
 }
 
@@ -158,6 +160,7 @@ function PlayableStage({
     fastest: undefined,
     penalties: [],
     contact: undefined,
+    subject: leaderCameraCarAt(index, 0),
     t: 0,
   }));
   const lastOverlayWall = useRef(0);
@@ -175,6 +178,7 @@ function PlayableStage({
         t,
         modeRef.current.kind === 'car' ? modeRef.current.car : null,
       ),
+      subject: leaderCameraCarAt(index, t),
       t,
     }),
     [index],
@@ -570,6 +574,7 @@ function PlayableStage({
           lap={overlay.lap}
           compact={variant !== 'full'}
           focusCar={mode.kind === 'car' ? mode.car : null}
+          cameraCar={mode.kind === 'leader' && index.cars.length > 1 ? overlay.subject : null}
           onSelectCar={(car) =>
             setMode(
               mode.kind === 'car' && mode.car === car ? { kind: 'leader' } : { kind: 'car', car },

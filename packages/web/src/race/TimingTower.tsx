@@ -12,6 +12,8 @@ interface Props {
   lap: LapCounter;
   compact: boolean;
   focusCar: number | null;
+  /** The car the leader camera is on, when it is not a followed car: its row is raised too. */
+  cameraCar?: number | null;
   onSelectCar: (car: number) => void;
   title?: string;
   /** A fact paired with the title, set beside it in ink-3 ("3 laps"). */
@@ -37,6 +39,7 @@ export function TimingTower({
   lap,
   compact,
   focusCar,
+  cameraCar = null,
   onSelectCar,
   title,
   titleDetail,
@@ -132,7 +135,7 @@ export function TimingTower({
               data-car-id={car.carId}
               data-status={r.status}
               data-penalty={r.penaltyS > 0 ? r.penaltyS : undefined}
-              className={`tower-row${focusCar === car.index ? ' is-focus' : ''}${r.hasFastestLap ? ' has-fastest' : ''} is-${r.status}`}
+              className={`tower-row${focusCar === car.index ? ' is-focus' : ''}${focusCar === null && cameraCar === car.index ? ' is-camera' : ''}${r.hasFastestLap ? ' has-fastest' : ''} is-${r.status}`}
               style={{ transform: `translateY(${(r.position - 1) * rowH}px)`, height: rowH }}
             >
               <button
@@ -178,7 +181,7 @@ export function TimingTower({
                   {r.hasFastestLap ? (
                     <Timer className="tower-row__fl" role="img" aria-label="Fastest lap" />
                   ) : null}
-                  {r.status === 'finished' && r.position === 1 ? (
+                  {r.status === 'finished' && !single ? (
                     <FlagCheckered className="tower-row__flag" role="img" aria-label="Finished" />
                   ) : null}
                   {gap}

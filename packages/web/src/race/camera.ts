@@ -206,6 +206,12 @@ export function leaderTimeline(index: ReplayIndex): LeaderTimeline {
   return timeline;
 }
 
+/** The car the leader camera is on at time t (its timeline, short reverting leads dropped). */
+export function leaderCameraCarAt(index: ReplayIndex, t: number): number {
+  const tl = leaderTimeline(index);
+  return tl.cars[regimeAt(tl.starts, t)] ?? 0;
+}
+
 /** The pack changes membership only when a car retires. */
 function packRegimes(index: ReplayIndex): { starts: number[]; members: boolean[][] } {
   const times = [

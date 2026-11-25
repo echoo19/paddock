@@ -401,13 +401,19 @@
   height: 14px;
 }
 
+/* Every car that has taken the flag carries it; the winner's in ink, the rest quieter. */
 .tower-row__flag {
   width: 14px;
   height: 14px;
+  color: var(--ink-3);
+}
+
+.tower-row[data-position='1'] .tower-row__flag {
   color: var(--ink);
 }
 
-.tower-row.is-focus .tower-row__btn {
+.tower-row.is-focus .tower-row__btn,
+.tower-row.is-camera .tower-row__btn {
   background: var(--pressed);
 }
 

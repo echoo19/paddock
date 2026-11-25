@@ -347,3 +347,36 @@ describe('the results panel on untidy races', () => {
     expect(mark.getAttribute('aria-label')).toBe('Track-limits penalty +5 s');
   });
 });
+
+describe('the tower after the flag', () => {
+  it('flags every car that has finished, and raises the row the leader camera is on', async () => {
+    const { replay, result } = untidyRace();
+    const index = buildReplayIndex(replay, result);
+    const t = (finishT(replay, 0) + finishT(replay, 1)) / 2;
+    const rows = computeTower(index, t);
+    await act(async () => {
+      render(
+        <TimingTower
+          index={index}
+          rows={rows}
+          lap={lapCounterAt(index, t)}
+          compact={false}
+          focusCar={null}
+          cameraCar={1}
+          onSelectCar={() => undefined}
+          animate={false}
+        />,
+      );
+      await Promise.resolve();
+    });
+    const els = screen.getAllByTestId('tower-row');
+    const flagged = els
+      .filter((el) => within(el).queryByRole('img', { name: 'Finished' }))
+      .map((el) => el.getAttribute('data-car-id'));
+    expect(flagged).toEqual(rows.filter((r) => r.status === 'finished').map((r) => `car_${r.car}`));
+    expect(flagged).toContain('car_0');
+    expect(
+      els.filter((el) => el.classList.contains('is-camera')).map((el) => el.dataset.car),
+    ).toEqual(['1']);
+  });
+});

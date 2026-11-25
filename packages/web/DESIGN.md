@@ -387,7 +387,10 @@ A strict 20px safe margin (12 in compact stages). Everything sits on that grid:
   the livery bar, the three-letter code (condensed 680, uppercase because it is a code), model
   and harness stacked at 12px, then the gap (tabular, right-aligned). Leader reads "Leader" in
   ink-3. The fastest-lap holder carries a purple timer glyph; a retired car's gap is "DNF" in
-  danger. The followed car's row is raised. Rows are opaque (`--sunk`), so two rows crossing
+  danger. Every car that has taken the flag carries a checkered flag in its gap cell (the
+  leader's in ink, the rest in ink-3), so after the flag a row without one is still racing and
+  its place is projected. The row of the car on camera is raised: the followed car, or in the
+  leader camera the car it is on. Rows are opaque (`--sunk`), so two rows crossing
   never show both rows' text, whether one car passes another, a move retargets mid-travel, or
   two swaps start at once; the gaining row is in front on the pressed fill.
 - **Minimap**, top right, 232px: the track in ink-2, the start line in ink, car dots in their
