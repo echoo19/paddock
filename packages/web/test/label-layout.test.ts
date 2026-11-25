@@ -8,7 +8,7 @@
 import { describe, expect, it } from 'vitest';
 import { parse, type RaceResult } from '@paddock/shared';
 import { cameraAt, worldToScreen, type CameraMode, type View } from '../src/race/camera';
-import { stageLabelLayout, type LabelPlacement } from '../src/race/label-layout';
+import { layoutLabels, stageLabelLayout, type LabelPlacement } from '../src/race/label-layout';
 import { buildReplayIndex, poseAt, type ReplayIndex } from '../src/race/replay-index';
 import { leaderAt } from '../src/race/tower';
 import { stressRace } from '../scripts/synthetic-replay';
@@ -142,6 +142,62 @@ describe('car label layout', () => {
       }
     });
   }
+});
+
+describe('labels and other cars', () => {
+  // Car B sits just above car A, as in a train climbing the screen: A's home
+  // slot would lie on B's body and read as B's label.
+  const vp = { width: 800, height: 600 };
+  const a = { car: 0, x: 400, y: 300, reach: 12, w: 48, body: { x: 388, y: 290, w: 24, h: 20 } };
+  const b = { car: 1, x: 400, y: 262, reach: 12, w: 48, body: { x: 388, y: 252, w: 24, h: 20 } };
+  const hits = (p: LabelPlacement, body: { x: number; y: number; w: number; h: number }) =>
+    p.x < body.x + body.w && body.x < p.x + 48 && p.y < body.y + body.h && body.y < p.y + 18;
+
+  it('a label never sits on another car', () => {
+    const [pa, pb] = layoutLabels(
+      [
+        { ...a, priority: 5 },
+        { ...b, priority: 4 },
+      ],
+      vp,
+    );
+    expect(pa!.visible && pb!.visible).toBe(true);
+    expect(hits(pa!, b.body)).toBe(false);
+    expect(hits(pb!, a.body)).toBe(false);
+    expect(pa!.slot).not.toBe(0);
+  });
+
+  it('the followed car keeps its label even where every slot is on another car', () => {
+    // Cars all round A, so each of its slots lies on one of them.
+    const around = [
+      [400, 262],
+      [400, 230],
+      [400, 196],
+      [452, 252],
+      [348, 252],
+      [400, 336],
+      [440, 230],
+      [360, 230],
+    ].map(([x, y], i) => ({
+      car: i + 1,
+      x: x!,
+      y: y!,
+      reach: 12,
+      w: 48,
+      priority: 10 + i,
+      body: { x: x! - 30, y: y! - 20, w: 60, h: 40 },
+    }));
+    const out = layoutLabels(
+      [
+        { ...a, priority: 0 },
+        ...around.map((c) => ({ ...c, offscreen: false, priority: 10 + c.car })),
+      ],
+      vp,
+    );
+    expect(out[0]!.visible).toBe(true);
+    const plain = layoutLabels([{ ...a, priority: 6 }, ...around], vp);
+    expect(plain[0]!.visible).toBe(false);
+  });
 });
 
 function isNearEdge(

@@ -448,7 +448,10 @@ A strict 20px safe margin (12 in compact stages). Everything sits on that grid:
   - placed in priority order: the followed car, the leader, then race order (which changes only
     at an overtake, so neighbours never trade places frame to frame);
   - each takes the first free slot: above its car (home), raised one step, raised two, beside,
-    below. A label away from home gets a 1px ink-3 leader line back to its car;
+    below. A slot is free when it touches no other label, no broadcast panel and no other car's
+    body (the box around its contact rectangle), so a label never sits on a car it does not
+    name; only the followed car and the leader, when nothing else fits, take a slot on another
+    car rather than none. A label away from home gets a 1px ink-3 leader line back to its car;
   - slots are decided every 0.25 s of replay time against each label's box swept over that
     step and the 0.15 s before it, then drawn at the cars' positions in between: a label holds
     its slot for at least a quarter second (no flicking), and a seek to the same time draws the
