@@ -45,6 +45,10 @@
         "closed"
       ]
     },
+    "abandoned": {
+      "description": "True when the operator ended the session before it finished (`paddock team abandon`). Its phase is then closed. Abandoned sessions are left out of the report and the showcase.",
+      "type": "boolean"
+    },
     "ruleset": {
       "description": "Ruleset id.",
       "type": "string"
@@ -1606,6 +1610,26 @@
       "if": {
         "required": [
           "decisions"
+        ]
+      },
+      "then": {
+        "properties": {
+          "phase": {
+            "const": "closed"
+          }
+        }
+      }
+    },
+    {
+      "$comment": "An abandoned session is closed.",
+      "if": {
+        "properties": {
+          "abandoned": {
+            "const": true
+          }
+        },
+        "required": [
+          "abandoned"
         ]
       },
       "then": {

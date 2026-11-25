@@ -2476,6 +2476,11 @@ export const teamSessionSchema: JsonSchemaDocument = {
       type: 'string',
       enum: ['joining', 'build', 'signoff', 'inquiry', 'closed'],
     },
+    abandoned: {
+      description:
+        'True when the operator ended the session before it finished (`paddock team abandon`). Its phase is then closed. Abandoned sessions are left out of the report and the showcase.',
+      type: 'boolean',
+    },
     ruleset: { description: 'Ruleset id.', type: 'string' },
     ruleset_hash: {
       type: 'string',
@@ -3396,6 +3401,11 @@ export const teamSessionSchema: JsonSchemaDocument = {
     {
       $comment: 'Costs exist only for a closed session.',
       if: { required: ['decisions'] },
+      then: { properties: { phase: { const: 'closed' } } },
+    },
+    {
+      $comment: 'An abandoned session is closed.',
+      if: { properties: { abandoned: { const: true } }, required: ['abandoned'] },
       then: { properties: { phase: { const: 'closed' } } },
     },
   ],
