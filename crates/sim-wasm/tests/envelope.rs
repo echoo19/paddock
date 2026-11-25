@@ -509,8 +509,8 @@ fn native_race_hashes_match_the_wasm_smoke_test() {
     assert_eq!(
         (&out["result"]["result_hash"], &out["result"]["replay_hash"]),
         (
-            &json!("29c033abda9393be8d15fb577c130f4668f7ee5f066d78130b0e33b7a863b69e"),
-            &json!("39fb90cddc1ebf0ebdea586be296b34856d4e56bdddd910b04cd4ae162ae5eeb")
+            &json!("bb2425f0b1ce4b4a5ee17fa280955ae3db8d970c495a7f26a4765198936131bd"),
+            &json!("0888b47a6bc9bfa009db2be3c90bb1642699b8b73f4ba56fd3387b533cc783ec")
         )
     );
 }

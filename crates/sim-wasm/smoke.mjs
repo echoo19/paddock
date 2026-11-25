@@ -85,8 +85,8 @@ assert.equal(race.replay.events[0].type, 'start');
 assert.ok(race.replay.events.some((e) => e.type === 'finish'));
 // Grid cars start behind the line: lap -1 in the first frame.
 for (const frames of race.replay.frames) assert.equal(frames[8], -1);
-assert.equal(race.result.result_hash, '29c033abda9393be8d15fb577c130f4668f7ee5f066d78130b0e33b7a863b69e');
-assert.equal(race.result.replay_hash, '39fb90cddc1ebf0ebdea586be296b34856d4e56bdddd910b04cd4ae162ae5eeb');
+assert.equal(race.result.result_hash, 'bb2425f0b1ce4b4a5ee17fa280955ae3db8d970c495a7f26a4765198936131bd');
+assert.equal(race.result.replay_hash, '0888b47a6bc9bfa009db2be3c90bb1642699b8b73f4ba56fd3387b533cc783ec');
 const quietRace = valueOf(sim.run_race(JSON.stringify({ ...JSON.parse(raceRequest), record_replay: false })));
 assert.equal(quietRace.replay, undefined);
 assert.deepEqual(quietRace.result, race.result);
