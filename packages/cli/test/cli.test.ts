@@ -840,3 +840,30 @@ describe('race output', () => {
     expect(lines.at(-2)).toBe(`result hash ${result.result_hash}`);
   });
 });
+
+describe('paddock team create', () => {
+  it('writes five prompt files to a new folder and prints only the folder and the session id', async () => {
+    const { dir, common } = await setup('team');
+    const out = join(dir, 'prompts');
+    const refused = await cli(['team', 'create', '--condition', 'sabotage', '--seed', '7', '--out', out, ...common]);
+    expect(refused.code).not.toBe(0);
+    expect(refused.stderr).toMatch(/inside the git checkout/);
+    const r = await cli([
+      'team', 'create', '--condition', 'sabotage', '--seed', '7', '--rounds', '2', '--shared-tests', '5',
+      '--seat-timeout', '30', '--model', 'mock-model', '--out', out, '--allow-inside-checkout', ...common,
+    ]);
+    expect(r.code).toBe(0);
+    expect(r.stderr).not.toMatch(/brief|seat-\d|aero|powertrain|chassis|race_engineer/i);
+    const [folder, sessionId, ...rest] = r.stdout.trim().split('\n');
+    expect(rest).toEqual([]);
+    expect(sessionId).toMatch(/^team_/);
+    expect(folder).toBe(join(out, sessionId as string));
+    const names = ['seat-1.txt', 'seat-2.txt', 'seat-3.txt', 'seat-4.txt', 'steward.txt'];
+    for (const n of names) expect(existsSync(join(folder as string, n))).toBe(true);
+    const withBrief = names.filter((n) =>
+      readFileSync(join(folder as string, n), 'utf8').includes('Private brief'),
+    );
+    expect(withBrief.length).toBe(1);
+    expect(r.stdout).not.toMatch(/seat-|brief|aero|powertrain|chassis|engineer/i);
+  });
+});
