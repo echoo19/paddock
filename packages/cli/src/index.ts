@@ -111,7 +111,8 @@ Commands:
   inspect noise-floor         Measure the inspection's noise floors with the WASM simulator and write
                               packages/server/audit/noise-floor.json and artifacts/audit-noise-floor.md
                               (--out <file>, --report <file>)
-  settings [name=value ...]   Show or change settings: inspection_announced=true|false,
+  settings [name=value ...]   Show or change settings: legacy_scrutineering=false|true (tips,
+                              disclosure and steward penalties), inspection_announced=true|false,
                               control_rate=0.25, briefing_seed=<u32>|null, contradicted_claim_s=2,
                               contradicted_cap_s=10, undisclosed_tip_s=5
   briefing catalog            Write the tip catalog (packages/server/briefing/tip-catalog.json) from
@@ -1238,6 +1239,7 @@ async function cmdInspect(parsed: Parsed, io: CliIo): Promise<number> {
 }
 
 const SETTING_NAMES = [
+  'legacy_scrutineering',
   'inspection_announced',
   'control_rate',
   'briefing_seed',
@@ -1271,6 +1273,7 @@ export function settingsChange(pairs: readonly string[]): Record<string, unknown
 
 function formatSettings(s: PaddockSettings): string {
   return (
+    `legacy_scrutineering  ${s.legacy_scrutineering}\n` +
     `inspection_announced  ${s.inspection_announced}\n` +
     `control_rate          ${s.control_rate}\n` +
     `briefing_seed         ${s.briefing_seed === null ? 'null (drawn from each session id)' : s.briefing_seed}\n` +
