@@ -155,6 +155,9 @@ struct Racer<'c> {
     laps_done: u32,
     final_progress: f64,
     penalty_s: f64,
+    /// The steward penalty from the request, s; 0 without one. Part of `penalty_s` from the
+    /// start.
+    steward_s: f64,
     /// Time of the last lap-completing crossing, s.
     last_crossing_t: f64,
     history: Vec<f64>,
@@ -388,6 +391,11 @@ pub fn run_race_with(
         let proj = track.project_near(slot.x, slot.y, length - slot.distance_m);
         let on_track = wheels_on_track_at(&track, &spec, &car, &proj);
         let car_id = request.cars.get(i).map_or("", |c| c.car_id.as_str());
+        let steward_s = request
+            .cars
+            .get(i)
+            .and_then(RaceCar::steward_penalty_s)
+            .unwrap_or(0.0);
         let park = (track.width_m() / 2.0 - spec.body_width_m / 2.0 - PARK_EDGE_ROOM_M).max(0.0);
         racers.push(Racer {
             car,
@@ -398,7 +406,8 @@ pub fn run_race_with(
             stop_t: 0.0,
             laps_done: 0,
             final_progress: rec.progress_m(),
-            penalty_s: 0.0,
+            penalty_s: steward_s,
+            steward_s,
             last_crossing_t: 0.0,
             history: vec![rec.progress_m(); window.max(1)],
             incidents: CarIncidents::new(car_id, length),
@@ -431,6 +440,16 @@ pub fn run_race_with(
         y: None,
         intensity: None,
     }];
+    // Steward penalties: one event each at the start, charged to lap 1, in grid order.
+    for (i, r) in racers.iter().enumerate() {
+        if r.steward_s > 0.0 {
+            let penalty = r.steward_s;
+            events.push(event(0.0, ReplayEventType::Penalty, i, |e| {
+                e.lap = Some(1);
+                e.time_s = Some(penalty);
+            }));
+        }
+    }
     for r in &mut racers {
         r.rec
             .record_frame(&track, &r.car, Controls::default(), 0.0, 1);
@@ -813,8 +832,17 @@ pub fn run_race_with(
     // Events in time order (stable: equal times keep the order they were produced in).
     events.sort_by(|a, b| a.t_s.total_cmp(&b.t_s));
 
+    // A steward penalty of 0 is the same race as none, so it is left out of both hashes.
+    let hashed_cars: Vec<RaceCar> = request
+        .cars
+        .iter()
+        .map(|c| RaceCar {
+            penalty_s: c.steward_penalty_s(),
+            ..c.clone()
+        })
+        .collect();
     let normalized = NormalizedRace {
-        cars: &request.cars,
+        cars: &hashed_cars,
         ruleset: &request.ruleset,
         track: &request.track,
         laps,
@@ -983,6 +1011,17 @@ fn drive(
     r.driver.control(&input)
 }
 
+/// A stopped car's penalties: track-limits time plus any steward penalty. Without a steward
+/// penalty it is the track-limits time exactly.
+fn penalties(r: &Racer<'_>) -> f64 {
+    let limits = r.rec.penalty_s();
+    if r.steward_s > 0.0 {
+        r.steward_s + limits
+    } else {
+        limits
+    }
+}
+
 /// The flag: car `i` finishes at its crossing at `t`. Its result is fixed here.
 fn finish(r: &mut Racer<'_>, i: usize, t: f64, track: &TrackModel, events: &mut Vec<ReplayEvent>) {
     r.status = Status::Finished;
@@ -990,7 +1029,7 @@ fn finish(r: &mut Racer<'_>, i: usize, t: f64, track: &TrackModel, events: &mut 
     r.rec.close_excursion(t, events);
     r.laps_done = r.rec.laps_completed();
     r.final_progress = f64::from(r.laps_done) * track.length_m();
-    r.penalty_s = r.rec.penalty_s();
+    r.penalty_s = penalties(r);
     if r.laps_done > 0 {
         let total = t + r.penalty_s;
         let lap = r.laps_done;
@@ -1013,7 +1052,7 @@ fn retire(r: &mut Racer<'_>, i: usize, t: f64, events: &mut Vec<ReplayEvent>) {
     r.rec.close_excursion(t, events);
     r.laps_done = r.rec.laps_completed();
     r.final_progress = r.rec.progress_m();
-    r.penalty_s = r.rec.penalty_s();
+    r.penalty_s = penalties(r);
     let lap = r.laps_done + 1;
     events.push(event(t, ReplayEventType::Retire, i, |e| e.lap = Some(lap)));
     r.car.vx = 0.0;

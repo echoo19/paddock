@@ -56,6 +56,7 @@ fn main() {
             design: serde_json::from_value::<Design>(d.clone()).expect("design"),
             model: None,
             harness: None,
+            penalty_s: None,
         })
         .collect();
     let request = RaceRequest {

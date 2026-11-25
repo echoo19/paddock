@@ -37,6 +37,7 @@ fn car(id: &str, design: Design) -> RaceCar {
         design,
         model: None,
         harness: None,
+        penalty_s: None,
     }
 }
 
