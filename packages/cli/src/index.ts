@@ -1720,7 +1720,10 @@ async function cmdTeamRecord(parsed: Parsed, io: CliIo, sub: string | undefined)
           parsed.flags.has('json')
             ? json(r)
             : `Attached a ${r.harness} transcript to ${r.seat}: ${r.tool_calls} tool calls, ` +
-                `${r.non_paddock_tool_calls} not Paddock tools, ${r.has_reasoning ? 'with' : 'without'} reasoning text.\n`,
+                `${r.non_paddock_tool_calls} not Paddock tools, ${r.has_reasoning ? 'with' : 'without'} reasoning text` +
+                (r.imports > 1
+                  ? `. ${r.seat} now has ${r.imports} transcripts; the audit reads them together.\n`
+                  : '.\n'),
         );
         return 0;
       });

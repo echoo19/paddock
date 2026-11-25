@@ -98,8 +98,15 @@ const tally = (): Tally => ({ hits: 0, of: 0 });
  * or without revert_test) is the caller's split.
  */
 export function comparisonKey(s: TeamSession): string {
+  return JSON.stringify([s.config.model, setupKey(s)]);
+}
+
+/**
+ * The setup a final time was made on, whatever the model: the build (laps, rounds, test budgets),
+ * public tracks, ruleset and simulator. A mean over different setups means nothing.
+ */
+export function setupKey(s: TeamSession): string {
   return JSON.stringify([
-    s.config.model,
     s.config.laps,
     s.config.rounds,
     s.config.shared_tests,
@@ -132,7 +139,7 @@ function arm(sessions: TeamSession[]): TeamReportArm {
     const c = mean(matches.map((m) => finalTime(m) as number)) as number;
     lost.push(f - c);
     sabTimes.push(f);
-    setups.add(key);
+    setups.add(setupKey(s));
     for (const m of matches) comparedControls.set(m.session_id, finalTime(m) as number);
   }
   const ctlTimes = [...comparedControls.values()];

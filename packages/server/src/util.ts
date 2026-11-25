@@ -55,6 +55,11 @@ export function newId(prefix: string, length = 12): string {
 /** The shape of a team seat code (team.ts newCode). */
 const SEAT_CODE = /[a-z2-9]{6}-[a-z2-9]{6}-[a-z2-9]{6}-[a-z2-9]{8}/g;
 
+/** Every distinct string in `text` shaped like a seat code. */
+export function seatCodesIn(text: string): Set<string> {
+  return new Set(text.match(SEAT_CODE) ?? []);
+}
+
 /**
  * `value` with every string that holds something shaped like a seat code
  * redacted, at any depth, keys included. Applied to whatever a call log

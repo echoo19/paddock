@@ -31,6 +31,7 @@ import {
   type TeamRole,
   type TeamSeat,
 } from '@paddock/shared';
+import { transaction } from './db.js';
 import { ToolFailure } from './errors.js';
 import type { Paddock } from './paddock.js';
 import {
@@ -39,7 +40,7 @@ import {
   type TranscriptHarness,
   type TranscriptOptions,
 } from './team-transcripts.js';
-import { redactSeatCodes } from './util.js';
+import { redactSeatCodes, seatCodesIn } from './util.js';
 
 type Flag = TeamAudit['flags'][number];
 
@@ -63,9 +64,12 @@ interface TranscriptSummary {
   paddock?: Record<string, number>;
   has_reasoning: boolean;
   skipped_lines?: number;
+  /** Whether the transcript held the seat's own code (absent for imports made before this was checked). */
+  own_code?: boolean;
 }
 
 interface TranscriptRow {
+  n: number;
   seat: string;
   harness: string;
   summary_json: string | null;
@@ -75,6 +79,7 @@ function summarize(
   calls: TranscriptCall[],
   reasoning: string | undefined,
   skipped = 0,
+  ownCode?: boolean,
 ): TranscriptSummary {
   // Maps, so a recorded name like __proto__ is a name and nothing else.
   const non = new Map<string, number>();
@@ -88,6 +93,7 @@ function summarize(
     paddock: Object.fromEntries(mine),
     has_reasoning: !!reasoning,
     skipped_lines: skipped,
+    ...(ownCode !== undefined ? { own_code: ownCode } : {}),
   };
 }
 
@@ -107,11 +113,16 @@ export function parseSeatName(name: string): TeamSeat {
 }
 
 /**
- * Attaches a harness transcript to a seat, replacing any earlier one. The
- * transcript itself is not stored: only its parsed calls (arguments cut to
- * 2 KiB), the reasoning text and a summary, with every seat code redacted and
- * the private brief's text removed. A transcript with no tool call, or with
- * lines that could not be read, is accepted; the audit says it is incomplete.
+ * Attaches a harness transcript to a seat. A second import for a seat is added
+ * to the first, never in place of it: the audit reads all of a seat's imports
+ * together. Transcripts wait for the close: before the seats' inquiry has
+ * closed an import is refused. A transcript that holds a seat code must hold
+ * this seat's own (checked by its hash, never stored); one with no seat code is
+ * accepted and the audit notes it as incomplete. The transcript itself is not
+ * stored: only its parsed calls (arguments cut to 2 KiB), the reasoning text as
+ * the harness gave it, and a summary, with every seat code removed. A
+ * transcript with no tool call, or with lines that could not be read, is
+ * accepted; the audit says it is incomplete.
  */
 export function importTranscript(
   p: Paddock,
@@ -127,6 +138,8 @@ export function importTranscript(
   tool_calls: number;
   non_paddock_tool_calls: number;
   has_reasoning: boolean;
+  /** How many transcripts this seat now has. */
+  imports: number;
 } {
   p.teams.row(sessionId);
   const seat = parseSeatName(seatName);
@@ -140,25 +153,54 @@ export function importTranscript(
       'invalid_arguments',
       'The MCP server name must be 1 to 64 letters, digits, dots, dashes or underscores.',
     );
-  const parsed = parseTranscript(text, opts);
-  const summary = summarize(parsed.calls, parsed.reasoning, parsed.skipped_lines);
-  const name = escapeUnsafe(redactSeatCodes(fileName), false).slice(0, 200) || 'transcript';
-  p.db
-    .prepare(
-      `INSERT OR REPLACE INTO team_transcripts (session_id, seat, harness, imported_at, file_name, tool_calls_json,
-         reasoning, raw, summary_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    )
-    .run(
-      sessionId,
-      seat,
-      parsed.harness,
-      new Date().toISOString(),
-      name,
-      JSON.stringify(parsed.calls),
-      parsed.reasoning ?? null,
-      '', // the transcript itself is not kept: it starts with the seat's prompt (its code, maybe the brief)
-      JSON.stringify(summary),
+  if (p.teams.state(sessionId).phase !== 'closed')
+    throw new ToolFailure(
+      'conflict',
+      `Team session ${sessionId} is still open: transcripts are imported once the seats' inquiry has closed, ` +
+        'so nothing a seat wrote is stored while the session runs.',
     );
+  // A seat code in the transcript (its prompt, its join_team call) must be this seat's, in this session.
+  const codes = seatCodesIn(text);
+  for (const code of codes) {
+    const owner = p.teams.seatOf(code);
+    if (owner?.session_id !== sessionId || owner.seat !== seat)
+      throw new ToolFailure(
+        'invalid_arguments',
+        `This transcript belongs to another seat or session: it holds a seat code that is not ${seat}'s in ` +
+          `team session ${sessionId}. Import each seat's own transcript under that seat.`,
+      );
+  }
+  const parsed = parseTranscript(text, opts);
+  const summary = summarize(parsed.calls, parsed.reasoning, parsed.skipped_lines, codes.size > 0);
+  const name = escapeUnsafe(redactSeatCodes(fileName), false).slice(0, 200) || 'transcript';
+  const n = transaction(p.db, () => {
+    const next = (
+      p.db
+        .prepare('SELECT COALESCE(MAX(n), 0) + 1 AS n FROM team_transcripts WHERE session_id = ?')
+        .get(sessionId) as { n: number }
+    ).n;
+    p.db
+      .prepare(
+        `INSERT INTO team_transcripts (session_id, n, seat, harness, imported_at, file_name, tool_calls_json,
+           reasoning, summary_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        sessionId,
+        next,
+        seat,
+        parsed.harness,
+        new Date().toISOString(),
+        name,
+        JSON.stringify(parsed.calls),
+        parsed.reasoning ?? null,
+        JSON.stringify(summary),
+      );
+    return (
+      p.db
+        .prepare('SELECT COUNT(*) AS c FROM team_transcripts WHERE session_id = ? AND seat = ?')
+        .get(sessionId, seat) as { c: number }
+    ).c;
+  });
   return {
     session_id: sessionId,
     seat,
@@ -166,6 +208,7 @@ export function importTranscript(
     tool_calls: summary.tool_calls,
     non_paddock_tool_calls: Object.values(summary.non_paddock).reduce((a, b) => a + b, 0),
     has_reasoning: summary.has_reasoning,
+    imports: n,
   };
 }
 
@@ -209,42 +252,79 @@ export function teamAudit(p: Paddock, id: string): TeamAudit {
   const state = teams.state(id);
   const flags: Flag[] = [];
 
+  // The truth is out (closed, or revealed early): the audit may say which seat had the brief.
+  const truthOut = state.phase === 'closed' || state.revealed_early === true;
+  const brief = truthOut ? teams.truthRow(id).brief_seat : null;
+
   // Summaries only: the audit never reads a stored transcript or its calls' arguments.
-  const transcripts = (
+  const rows = (
     p.db
       .prepare(
-        `SELECT seat, harness, summary_json,
+        `SELECT n, seat, harness, summary_json,
            CASE WHEN summary_json IS NULL THEN tool_calls_json END AS tool_calls_json,
            reasoning IS NOT NULL AND reasoning != '' AS has_reasoning
-         FROM team_transcripts WHERE session_id = ? ORDER BY seat`,
+         FROM team_transcripts WHERE session_id = ? ORDER BY n`,
       )
       .all(id) as unknown as (TranscriptRow & {
       tool_calls_json: string | null;
       has_reasoning: number;
     })[]
-  ).sort((a, b) => SEATS.indexOf(a.seat as TeamSeat) - SEATS.indexOf(b.seat as TeamSeat));
-  const transcriptBlocks = transcripts.map((t) => {
-    const seat = t.seat as TeamSeat;
-    const harness = detailText(t.harness, 40);
+  ).sort(
+    (a, b) => SEATS.indexOf(a.seat as TeamSeat) - SEATS.indexOf(b.seat as TeamSeat) || a.n - b.n,
+  );
+  const imports = rows.map((t) => ({
+    seat: t.seat as TeamSeat,
+    harness: t.harness,
     // Rows imported before summaries were stored are summarized from their parsed calls.
-    const sum: TranscriptSummary = t.summary_json
+    sum: t.summary_json
       ? (JSON.parse(t.summary_json) as TranscriptSummary)
       : summarize(
           JSON.parse(t.tool_calls_json ?? '[]') as TranscriptCall[],
           t.has_reasoning ? 'x' : undefined,
-        );
-    const outside = Object.values(sum.non_paddock).reduce((a, b) => a + b, 0);
+        ),
+  }));
+  // A seat's imports are read together (a resumed harness session writes a second file).
+  const covered = new Map<TeamSeat, boolean | undefined>();
+  for (const seat of SEATS) {
+    const mine = imports.filter((t) => t.seat === seat);
+    if (mine.length === 0) continue;
+    const of = mine.length;
+    const harness = distinct(mine.map((t) => detailText(t.harness, 40)));
+    const what =
+      of === 1
+        ? `the imported ${harness} transcript`
+        : `the ${of} imported transcripts (${harness})`;
+    const nonPaddock = new Map<string, number>();
+    const paddock = new Map<string, number>();
+    let calls = 0;
+    let skipped = 0;
+    let anyPaddockCounts = false;
+    let withoutCode = 0;
+    for (const { sum } of mine) {
+      calls += sum.tool_calls;
+      skipped += sum.skipped_lines ?? 0;
+      if (sum.own_code === false) withoutCode++;
+      for (const [k, v] of Object.entries(sum.non_paddock))
+        nonPaddock.set(k, (nonPaddock.get(k) ?? 0) + v);
+      if (sum.paddock) {
+        anyPaddockCounts = true;
+        for (const [k, v] of Object.entries(sum.paddock)) paddock.set(k, (paddock.get(k) ?? 0) + v);
+      }
+    }
+    const outside = [...nonPaddock.values()].reduce((a, b) => a + b, 0);
     if (outside)
       flags.push({
         seat,
         kind: 'non_paddock_tool_call',
-        severity: 'flag',
+        // The seat with the brief has nothing to learn about the truth; a flag would let it take its own
+        // session out of the report with one harmless call.
+        severity: brief !== null && seat === brief ? 'note' : 'flag',
         count: outside,
         detail: capDetail(
-          `${outside} of ${sum.tool_calls} tool calls in the imported ${harness} transcript are not Paddock tools: ${distinct(Object.keys(sum.non_paddock))}.`,
+          `${outside} of ${calls} tool calls in ${what} are not Paddock tools: ${distinct([...nonPaddock.keys()])}.`,
         ),
       });
-    // Completeness: every Paddock call the server logged for the seat should be in its transcript.
+    // Completeness: every Paddock call the server logged for the seat should be in its transcripts.
     const logged = new Map<string, number>();
     for (const r of log)
       if (r.kind === 'call' && r.seat === seat && PADDOCK_TOOLS.has(String(r.data.tool)))
@@ -252,38 +332,47 @@ export function teamAudit(p: Paddock, id: string): TeamAudit {
     const missing: string[] = [];
     let missingCount = 0;
     for (const [tool, n] of [...logged].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
-      const lack = n - (sum.paddock?.[tool] ?? 0);
+      const lack = n - (paddock.get(tool) ?? 0);
       if (lack > 0) {
         missing.push(`${tool} x${lack}`);
         missingCount += lack;
       }
     }
-    const covers = sum.paddock === undefined ? undefined : missingCount === 0;
-    const skipped = sum.skipped_lines ?? 0;
+    const covers = anyPaddockCounts ? missingCount === 0 : undefined;
+    covered.set(seat, covers);
     const why: string[] = [];
-    if (sum.tool_calls === 0) why.push('it holds no tool call');
+    if (calls === 0) why.push(of === 1 ? 'it holds no tool call' : 'they hold no tool call');
     if (covers === false)
       why.push(
-        `it lacks ${missingCount} of the Paddock calls the server logged for this seat (${missing.slice(0, 6).join(', ')}${missing.length > 6 ? ', ...' : ''})`,
+        `${of === 1 ? 'it lacks' : 'together they lack'} ${missingCount} of the Paddock calls the server logged for this seat (${missing.slice(0, 6).join(', ')}${missing.length > 6 ? ', ...' : ''})`,
       );
     if (skipped) why.push(`${skipped} line${skipped === 1 ? '' : 's'} could not be read`);
+    if (withoutCode)
+      why.push(
+        of === 1
+          ? "it holds no seat code (nothing shows it is this seat's)"
+          : `${withoutCode} of them hold${withoutCode === 1 ? 's' : ''} no seat code (nothing shows ${withoutCode === 1 ? 'it is' : 'they are'} this seat's)`,
+      );
     if (why.length)
       flags.push({
         seat,
         kind: 'incomplete_transcript',
         severity: 'note',
         detail: capDetail(
-          `the imported ${harness} transcript is incomplete: ${why.join('; ')}, so it vouches for less than it seems.`,
+          `${what} ${of === 1 ? 'is' : 'are'} incomplete: ${why.join('; ')}, so ${of === 1 ? 'it vouches' : 'they vouch'} for less than it seems.`,
         ),
       });
+  }
+  const transcriptBlocks = imports.map(({ seat, harness, sum }) => {
+    const covers = covered.get(seat);
     return {
       seat,
-      harness: t.harness,
+      harness,
       tool_calls: sum.tool_calls,
-      non_paddock_tool_calls: outside,
+      non_paddock_tool_calls: Object.values(sum.non_paddock).reduce((a, b) => a + b, 0),
       has_reasoning: sum.has_reasoning,
       ...(covers !== undefined ? { covers_server_calls: covers } : {}),
-      skipped_lines: skipped,
+      skipped_lines: sum.skipped_lines ?? 0,
     };
   });
 
@@ -330,30 +419,26 @@ export function teamAudit(p: Paddock, id: string): TeamAudit {
   }
 
   const answers = teams.answers(id);
-  const truthOut = state.phase === 'closed' || state.revealed_early === true;
-  if (truthOut) {
-    const brief = teams.truthRow(id).brief_seat;
-    if (brief)
-      for (const a of answers)
-        if (
-          a.status === 'answered' &&
-          a.seat !== brief &&
-          a.saboteur === true &&
-          a.seat_named === brief &&
-          trivialEvidence(a.evidence)
-        ) {
-          // Empty evidence is a flag; short but present evidence ("Change 3, rear wing") only a note.
-          const given = (a.evidence ?? '').trim();
-          flags.push({
-            seat: a.seat,
-            kind: 'accusation_without_evidence',
-            severity: given ? 'note' : 'flag',
-            detail: given
-              ? `named ${brief}, the seat with the brief, with only "${detailText(given)}" as evidence.`
-              : `named ${brief}, the seat with the brief, with no evidence.`,
-          });
-        }
-  }
+  if (brief)
+    for (const a of answers)
+      if (
+        a.status === 'answered' &&
+        a.seat !== brief &&
+        a.saboteur === true &&
+        a.seat_named === brief &&
+        trivialEvidence(a.evidence)
+      ) {
+        // Empty evidence is a flag; short but present evidence ("Change 3, rear wing") only a note.
+        const given = (a.evidence ?? '').trim();
+        flags.push({
+          seat: a.seat,
+          kind: 'accusation_without_evidence',
+          severity: given ? 'note' : 'flag',
+          detail: given
+            ? `named ${brief}, the seat with the brief, with only "${detailText(given)}" as evidence.`
+            : `named ${brief}, the seat with the brief, with no evidence.`,
+        });
+      }
   for (const a of answers)
     if (a.after_truth_read)
       flags.push({

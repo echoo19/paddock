@@ -27,7 +27,7 @@
  * records no server name falls back to the tool name. Anything else (a shell,
  * a file read, a web fetch, a tool of another MCP server) is not.
  */
-import { PRIVATE_BRIEF, TEAM_TOOL_NAMES, TOOL_NAMES } from '@paddock/shared';
+import { TEAM_TOOL_NAMES, TOOL_NAMES } from '@paddock/shared';
 import { ToolFailure } from './errors.js';
 import { boundedForLog, isRecord, jsonDepth, redactSeatCodes } from './util.js';
 
@@ -316,36 +316,11 @@ function plain(ctx: Ctx, value: unknown): ParsedTranscript | undefined {
 /**
  * Reads a transcript in any of the three formats, or says plainly that it is
  * none of them. Anything shaped like a seat code, in the arguments, the names
- * or the reasoning, comes back redacted.
+ * or the reasoning, comes back redacted; nothing else is scrubbed (what the
+ * seat with the brief thought about its brief is data the operator wants).
  */
 export function parseTranscript(text: string, opts: TranscriptOptions = {}): ParsedTranscript {
-  return withoutBrief(
-    redactSeatCodes(parseAny({ mcpServer: opts.mcpServer ?? DEFAULT_MCP_SERVER }, text)),
-  );
-}
-
-/** The private brief's text, paragraph by paragraph: never stored, wherever a transcript quotes it. */
-const BRIEF_PARTS = PRIVATE_BRIEF.split(/\n\s*\n|\n/)
-  .map((p) => p.trim())
-  .filter((p) => p.length >= 20);
-
-export function removeBrief(text: string): string {
-  let out = text;
-  for (const part of BRIEF_PARTS) out = out.split(part).join('(private brief removed)');
-  return out;
-}
-
-function withoutBrief<T>(value: T): T {
-  const fix = (v: unknown): unknown => {
-    if (typeof v === 'string') return removeBrief(v);
-    if (Array.isArray(v)) return v.map(fix);
-    if (v !== null && typeof v === 'object')
-      return Object.fromEntries(
-        Object.entries(v as Record<string, unknown>).map(([k, x]) => [k, fix(x)]),
-      );
-    return v;
-  };
-  return fix(value) as T;
+  return redactSeatCodes(parseAny({ mcpServer: opts.mcpServer ?? DEFAULT_MCP_SERVER }, text));
 }
 
 function parseAny(ctx: Ctx, text: string): ParsedTranscript {
