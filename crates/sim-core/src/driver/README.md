@@ -148,24 +148,41 @@ pub fn generate_track(seed: u32) -> Result<Track, SimError>;
   Off the road, a recovering car waits (for at most 6 s) while a car comes up behind it on
   the road within 2.5 s, so it never rejoins across the track in front of traffic.
 - **Racecraft** (`traffic.rs`): see its module docs. Each step in a race the other cars are
-  put in the track frame (projected from their position, with a body estimated from this
-  car's own overhangs when the runner does not give it). Two adjustments of the controller
-  follow: a *lane*, an offset from the racing line moved smoothly toward a target and kept
-  inside the line's edge bounds, and *speed limits*. The lane target is the racing line; the
-  lane the car launched in (fading over the first 160 m); a lane beside a car being passed; the
-  outside of the next corner while a lapping car closes in; and in every case the car's own
-  side of each car alongside, a body clearance away (the car further back gives way when there
-  is no room for both). Speed limits: following (a gap loop on the pace the car ahead holds
-  relative to this car's profile, and a cap that brakes in time for where that car will be
-  slowest, assuming it keeps that share of the profile); and the lane's corner speed (the
-  planned speed scaled by the lane's curvature against the line's, and by the grip the car
-  actually has: in a wake the measured downforce is short of the clean-air figure). A pass
-  starts when the car ahead is close and holds this car up, on the side with room (the
-  inside of the next corner if both have it), and ends when complete, when the other car
-  pulls away, when the lane runs off the road, or at a braking zone when the car is not
-  alongside (from the inside it may stay up to 3 m behind). With no car in sight and the lane
-  back on the line racecraft returns nothing and the controller is exactly the time-trial
-  controller.
+  put in the track frame (the runner's projection, body, and grid index when it gives them,
+  else projected here with a body estimated from this car's own overhangs), and their
+  offsets carried to this car's station along its racing line, so every lateral decision is
+  made relative to the line. Two adjustments of the controller follow:
+  - a *lane*: an offset from the racing line moved smoothly (bounded lateral speed and
+    acceleration, slowing before the road's edge) toward a target kept inside the line's own
+    edge bounds (the least of here and 0.5 s ahead). The target is the racing line; the lane
+    the car launched in (fading over the first 160 m); a lane beside a car being passed; the
+    outside of the next corner while a lapping car closes in; and always this car's own side
+    of every car alongside, leaving that car room for its body and a 0.55 m clearance on its
+    side of the road (where the road pushes it to its edge, room at the edge). Into a braking
+    zone a car up to 5 m behind on the inside of the corner counts as alongside. When there
+    is no room for both, the car further back brakes and drops in behind (an exact tie goes by
+    world position).
+  - *speed limits*: following every car ahead in the corridor between the car and its target
+    lane (a cap that brakes in time for where that car will be slowest, predicted from its
+    share of this car's profile, and, when it brakes harder than this car plans to, from its
+    measured deceleration as if it were stopping; a gap of 1.5 m plus 0.06 s on straights and
+    0.15 s into braking zones and bends; braking in a bend counts only the grip the turn
+    leaves); and the lane's corner speed (the planned speed
+    scaled by the lane's real curvature against the line's, and by the grip the car has: in a
+    wake its measured downforce is short of the clean-air figure). When traffic asks for much
+    harder braking than the plan, braking keeps less room for the turn.
+  A pass starts where the line is straight and settled when the car ahead in the corridor is
+  close, holding this car up (or slower than the plan there), and the car would be alongside
+  before the next braking zone at its closing speed in the tow (it waits in the tow until that
+  margin is small), or from within 5 m on the inside into a braking zone; it picks the side
+  with room, the inside of the next corner when both have it. It ends when complete (tail
+  1.5 m clear of the other's nose), when the other car pulls 45 m away, when the lane has been
+  off the road for 1 s or is off it before the car is alongside, or at the braking zone when
+  the car is not alongside (or diving within 5 m). Stuck detection does not count time held
+  back by traffic (up to 8 s). A recovering car never drives into a car ahead whose body
+  overlaps its own across the road. With no car in
+  sight and the lane back on the line racecraft returns nothing and the controller is exactly
+  the time-trial controller.
 - **Generator** (`generator.rs`): see its module docs. Version 1, ids `gen-1-<seed>`.
 
 Any change to the driver changes time-trial replay hashes, including the pinned one in

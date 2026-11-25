@@ -839,6 +839,8 @@ fn rejoin(
     } else {
         v_target
     };
+    // Never into a car ahead on the way back.
+    let v_target = v_target.min(super::traffic::rejoin_cap(plan, input));
     // Moving against the heading (spun): stop first, with all the grip there is.
     let (vxb, _) = car.body_velocity();
     let backwards = vxb < -0.5;

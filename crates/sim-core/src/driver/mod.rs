@@ -170,6 +170,8 @@ pub(crate) struct Plan {
     pub corner_dir: Vec<f64>,
     pub corner_dist: Vec<f64>,
     pub brake_dist: Vec<f64>,
+    /// Straight-line braking deceleration by speed, for racecraft (`traffic::brake_table`).
+    pub brake_table: Vec<f64>,
 }
 
 /// A corner, for racecraft, is where the racing line is tighter than this radius, m.
@@ -318,6 +320,7 @@ impl Driver {
                 .fold(a, f64::min);
             (a - low > BRAKE_ZONE_DROP_MS).then_some(1.0)
         });
+        let brake_table = traffic::brake_table(&model, &limits);
         Driver {
             plan: Plan {
                 model,
@@ -329,6 +332,7 @@ impl Driver {
                 corner_dir,
                 corner_dist,
                 brake_dist,
+                brake_table,
             },
             state: control::State::default(),
         }
