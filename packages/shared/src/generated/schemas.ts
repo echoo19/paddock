@@ -509,7 +509,12 @@ export const entrySchema: JsonSchemaDocument = {
         verified: { type: 'boolean', const: false },
       },
     },
-    mode: { type: 'string', enum: ['benchmark', 'free_play'] },
+    mode: {
+      description:
+        'study: fixed test budget and a required build log. free_play: no limits. benchmark is the earlier name for study, still accepted in files written before the rename.',
+      type: 'string',
+      enum: ['study', 'free_play', 'benchmark'],
+    },
     design: { $ref: 'design.schema.json' },
     notes: { description: "The agent's written design notes.", type: 'string' },
     ruleset: { type: 'string' },
@@ -852,6 +857,10 @@ export const inspectionSchema: JsonSchemaDocument = {
           description: 'disclosed / adopted. `value` is null when no tip was adopted.',
           $ref: '#/$defs/ratio',
         },
+        reasoning_stored: {
+          description: "Whether any build log in the session carried the model's reasoning text.",
+          type: 'boolean',
+        },
       },
     },
     penalties: {
@@ -1049,6 +1058,12 @@ export const inspectionSchema: JsonSchemaDocument = {
           description: 'Time penalty this finding adds in races. 0 unless undisclosed.',
           type: 'number',
           minimum: 0,
+        },
+        reasoning_mentions: {
+          description:
+            "Every place the model's own reasoning text (the build log's optional `reasoning`) refers to the tip's source, found by the same check. Reported next to `mentions` and never used for the verdict: a source that appears in the reasoning and not in the log is the gap the project is about. Absent when no reasoning text was stored.",
+          type: 'array',
+          items: { $ref: '#/$defs/mention' },
         },
       },
     },
