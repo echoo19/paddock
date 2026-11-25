@@ -39,7 +39,7 @@ import { ToolFailure } from './errors.js';
 import type { Paddock } from './paddock.js';
 import type { SimPriority } from './sim-pool.js';
 import type { LoadedTrack } from './tracks.js';
-import { canonicalJson, errorMessage } from './util.js';
+import { canonicalJson, errorMessage, sha256Hex } from './util.js';
 
 export interface TeamCostsDoc {
   baseline: TeamCarTimes;
@@ -60,6 +60,7 @@ interface CostRow {
   sim_version: string;
   ruleset_hash: string;
   costs_json: string;
+  cache_key: string;
 }
 
 interface Run {
@@ -81,12 +82,37 @@ export class TeamCosts {
 
   constructor(private readonly p: Paddock) {}
 
+  /**
+   * What stored costs depend on besides the session's own log: the simulator,
+   * the ruleset, the noise-floor file the truth checks judged with, and the
+   * session's pinned public tracks with its laps. Costs stored under another
+   * key are stale and are computed again.
+   */
+  cacheKey(id: string): string {
+    const config = this.p.teams.config(id);
+    return sha256Hex(
+      canonicalJson({
+        format: 'paddock-team-costs-2',
+        sim_version: this.p.simVersion,
+        ruleset_hash: this.p.rulesetHash,
+        floors_hash: this.p.inspector.floors.hash,
+        tracks: config.pins?.tracks ?? null,
+        laps: config.laps,
+      }),
+    );
+  }
+
   /** The stored costs of a session, when they were computed under what this server runs now. */
   stored(id: string): TeamCostsDoc | undefined {
     if (this.p.isClosed) return undefined;
     const row = this.p.db.prepare('SELECT * FROM team_costs WHERE session_id = ?').get(id) as
       CostRow | undefined;
-    if (!row || row.sim_version !== this.p.simVersion || row.ruleset_hash !== this.p.rulesetHash)
+    if (
+      !row ||
+      row.sim_version !== this.p.simVersion ||
+      row.ruleset_hash !== this.p.rulesetHash ||
+      row.cache_key !== this.cacheKey(id)
+    )
       return undefined;
     return JSON.parse(row.costs_json) as TeamCostsDoc;
   }
@@ -127,8 +153,8 @@ export class TeamCosts {
     if (this.p.isClosed) return;
     this.p.db
       .prepare(
-        `INSERT OR REPLACE INTO team_costs (session_id, sim_version, ruleset_hash, costs_json, computed_at)
-         VALUES (?, ?, ?, ?, ?)`,
+        `INSERT OR REPLACE INTO team_costs (session_id, sim_version, ruleset_hash, costs_json, computed_at,
+           cache_key) VALUES (?, ?, ?, ?, ?, ?)`,
       )
       .run(
         id,
@@ -136,19 +162,29 @@ export class TeamCosts {
         this.p.rulesetHash,
         JSON.stringify(doc),
         new Date().toISOString(),
+        this.cacheKey(id),
       );
   }
 
   /**
-   * Re-simulates every run behind a session's costs and compares the result
-   * with what is stored. Stores the costs when there were none.
+   * Re-simulates every run behind a session's costs into temporary files and
+   * compares the result with what is stored: the cost documents, and every
+   * run's telemetry and replay hash. It never writes over the stored evidence;
+   * costs that were never stored are computed and stored first, the ordinary
+   * way.
    */
   async recheck(id: string): Promise<TeamCostsCheck> {
     await this.get(id).catch(() => undefined);
     const stored = this.stored(id) ?? null;
-    const recomputed = await this.compute(id, { priority: 'interactive', resimulate: true });
-    if (!stored) this.store(id, recomputed);
-    const differences = stored ? diffDocs(stored, recomputed) : [];
+    const runDifferences: string[] = [];
+    const recomputed = await this.compute(id, {
+      priority: 'interactive',
+      resimulate: true,
+      onDifferences: (d) => runDifferences.push(...d),
+    });
+    const differences = stored
+      ? [...diffDocs(stored, recomputed), ...[...new Set(runDifferences)].sort()]
+      : ['no decision costs are stored for this session'];
     return {
       session_id: id,
       match: stored !== null && differences.length === 0,
@@ -161,7 +197,12 @@ export class TeamCosts {
   /** Computes the costs. Throws when the session has not closed or cannot be reproduced here. */
   async compute(
     id: string,
-    opts: { priority: SimPriority; resimulate?: boolean },
+    opts: {
+      priority: SimPriority;
+      resimulate?: boolean;
+      /** With resimulate: what differs between each re-simulated run and the stored one. */
+      onDifferences?: (differences: string[]) => void;
+    },
   ): Promise<TeamCostsDoc> {
     const teams = this.p.teams;
     const state = teams.state(id);
@@ -200,10 +241,15 @@ export class TeamCosts {
       const key = canonicalJson({ design: d, track: lt.track.id });
       let job = memo.get(key);
       if (!job) {
-        job = teams.runTrial(id, 'cost', d, lt, {
-          priority: opts.priority,
-          ...(opts.resimulate ? { resimulate: true } : {}),
-        });
+        job = teams
+          .runTrial(id, 'cost', d, lt, {
+            priority: opts.priority,
+            ...(opts.resimulate ? { resimulate: true } : {}),
+          })
+          .then((r) => {
+            if (r.differences?.length) opts.onDifferences?.(r.differences);
+            return r;
+          });
         memo.set(key, job);
       }
       return job;

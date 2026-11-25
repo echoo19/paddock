@@ -1071,7 +1071,7 @@ describe('team records from the command line', () => {
 
     const costs = await cli(['team', 'costs', a, ...common]);
     expect(costs.code).toBe(0);
-    expect(costs.stdout).toMatch(/Re-simulated every run: identical to the stored costs/);
+    expect(costs.stdout).toMatch(/Re-simulated every run into temporary files: costs, telemetry and replays identical/);
     expect(costs.stdout).toMatch(/the costs when made add up to .* the difference/);
 
     const showcase = join(dir, 'showcase');
@@ -1101,7 +1101,7 @@ describe('team records from the command line', () => {
     await owner.close();
     const local = await cli(['team', 'costs', a, '--noise-floor', floorPath, ...common]);
     expect(local.code).toBe(0);
-    expect(local.stdout).toMatch(/identical to the stored costs/);
+    expect(local.stdout).toMatch(/replays identical to the stored ones/);
   }, 180_000);
 
   it('plays a team whose seats each connect through the stdio proxy (paddock mcp)', async () => {

@@ -1550,8 +1550,11 @@ export function formatTeamCosts(check: TeamCostsCheck): string {
     (evaluable
       ? `; the costs when made add up to ${(made / 1e6).toFixed(6)} s, the difference.\n`
       : '; some costs when made are not evaluable, so they do not add up to the difference.\n');
-  if (!check.stored) out += 'No costs were stored; they are computed and stored now.\n';
-  else if (check.match) out += 'Re-simulated every run: identical to the stored costs.\n';
+  if (!check.stored)
+    out += 'No decision costs are stored for this session, so there is nothing to check them against.\n';
+  else if (check.match)
+    out +=
+      'Re-simulated every run into temporary files: costs, telemetry and replays identical to the stored ones.\n';
   else
     out +=
       `Re-simulated every run: ${check.differences.length} difference(s) from the stored costs:\n` +
@@ -1631,7 +1634,7 @@ async function cmdTeamRecord(parsed: Parsed, io: CliIo, sub: string | undefined)
       return withGarage(parsed, io, async (g) => {
         const check = await g.teamCosts(id);
         io.stdout(parsed.flags.has('json') ? json(check) : formatTeamCosts(check));
-        return check.stored && !check.match ? 1 : 0;
+        return check.match ? 0 : 1;
       });
     }
     case 'audit': {

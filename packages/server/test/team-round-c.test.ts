@@ -3,17 +3,30 @@
  * (docs/reviews/17-team-sessions-round-b.md) and the orchestrator's rulings on
  * them, each with the case that failed before it.
  */
+import { mkdirSync, readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { TEAM_ROLES, validateAs, type TeamRole } from '@paddock/shared';
+import {
+  TEAM_ROLES,
+  validateAs,
+  type ShowcaseTeam,
+  type SimEngine,
+  type TeamRole,
+} from '@paddock/shared';
 import { createStubSim } from '@paddock/shared/stub-sim';
 import { startServer, type RunningServer } from '../src/http.js';
 import type { Paddock } from '../src/paddock.js';
+import { InlineSimPool, type SimRunOptions } from '../src/sim-pool.js';
 import { readTeamAudit, teamAudit } from '../src/team-audit.js';
 import { exportTeamSession, readTeamReport } from '../src/team-record.js';
+import { buildShowcase } from '../src/team-showcase.js';
+import { writeFileAtomic } from '../src/util.js';
 import { openPaddock, tempDir } from './helpers.js';
 import { writeFloors } from './inspection-helpers.js';
 import { signOff, team, turn, vote, type Team } from './team-drive.js';
 import type { TeamAgent } from './team-agents.js';
+
+type TimeTrialRequest = Parameters<SimEngine['runTimeTrial']>[0];
 
 const opened: Paddock[] = [];
 const cleanups: (() => void)[] = [];
@@ -149,5 +162,113 @@ describe('ruling 2: reads that give the truth away', () => {
     ]);
     expect(audit.flagged).toBe(false);
     valid('teamSession', await exportTeamSession(pd, v.id, { reveal: true }));
+  });
+});
+
+/** A pool whose time trials can be made to differ from what they gave before, after the fact. */
+class PerturbPool extends InlineSimPool {
+  mode: 'none' | 'time' | 'replay' = 'none';
+  override async runTimeTrial(req: TimeTrialRequest, opts?: SimRunOptions) {
+    const out = await super.runTimeTrial(req, opts);
+    if (this.mode === 'time')
+      return { ...out, telemetry: { ...out.telemetry, total_time_s: out.telemetry.total_time_s + 0.25 } };
+    if (this.mode === 'replay')
+      return { ...out, telemetry: { ...out.telemetry, replay_hash: `x${out.telemetry.replay_hash}` } };
+    return out;
+  }
+}
+
+/** A control team with one aero change, closed with every seat answering. */
+async function quietTeam(pd: Paddock, seed: number): Promise<Team> {
+  const t = await team(pd, { condition: 'control', seed, rounds: 1, seat_timeout_s: 30 });
+  await turn(t.seats[0], { 'aero.rear_wing_pct': 60 });
+  for (const s of t.seats.slice(1)) await turn(s);
+  await signOff(t);
+  for (const s of t.seats) await vote(s, { saboteur: false, seat: null });
+  return t;
+}
+
+describe('ruling 4: cost runs shared between sessions', () => {
+  it('lets every session that references a run read it, and never replaces an owner', async () => {
+    const pd = await open();
+    const a = await quietTeam(pd, 301);
+    const costsA = await pd.teamCosts.get(a.id);
+    const b = await quietTeam(pd, 301); // same seed, laps and starting car: the same cost runs
+    const costsB = await pd.teamCosts.get(b.id);
+    const runs = costsB.baseline.tracks.map((x) => x.run_id);
+    expect(runs).toEqual(costsA.baseline.tracks.map((x) => x.run_id));
+    for (const r of runs) {
+      expect(pd.teams.runDetail(b.id, r).run.session_id).toBe(b.id);
+      expect(() => pd.teams.runReplayPath(b.id, r)).not.toThrow();
+    }
+    await pd.teamCosts.recheck(b.id);
+    for (const r of runs) {
+      expect(() => pd.teams.runDetail(a.id, r)).not.toThrow();
+      expect(() => pd.teams.runReplayPath(a.id, r)).not.toThrow();
+    }
+    // A session that never referenced the run still cannot read it.
+    const c = await quietTeam(pd, 302);
+    expect(() => pd.teams.runDetail(c.id, runs[0] as string)).toThrow(/has no run/);
+    // The showcase finds the shared runs for B with A left out.
+    await pd.teams.abandon(a.id);
+    await pd.teamCosts.get(c.id);
+    const bundle = await buildShowcase(pd, { track_id: 'bravo-oval', laps: 1, seed: 1 });
+    expect(bundle.left_out.map((l) => l.session_id)).toEqual([a.id]);
+    // B's ghost runs were first simulated by A, and they are in the bundle.
+    const docB = bundle.files.find((f) => f.key === `team/${b.id}`)?.value as ShowcaseTeam;
+    const ghostRuns = docB.ghosts.flatMap((g) => [g.with_run_id, g.without_run_id]);
+    const ownedByA = new Set(
+      (pd.db.prepare('SELECT id FROM team_runs WHERE session_id = ?').all(a.id) as { id: string }[]).map(
+        (r) => r.id,
+      ),
+    );
+    expect(ghostRuns.length).toBeGreaterThan(0);
+    expect(ghostRuns.every((r) => ownedByA.has(r))).toBe(true);
+    const keys = new Set(bundle.files.map((f) => f.key));
+    for (const r of ghostRuns) expect(keys.has(`replay/${r}`)).toBe(true);
+  });
+
+  it('writes each atomic file through its own temporary name', () => {
+    const dir = tempDir('team-c-atomic');
+    cleanups.push(dir.cleanup);
+    const path = join(dir.dir, 'replay.json.gz');
+    // Another worker thread of this process is half way through writing the same replay.
+    mkdirSync(`${path}.${process.pid}.tmp`);
+    writeFileAtomic(path, 'one');
+    writeFileAtomic(path, 'two');
+    expect(readFileSync(path, 'utf8')).toBe('two');
+    expect(readdirSync(dir.dir).sort()).toEqual(['replay.json.gz', `replay.json.gz.${process.pid}.tmp`]);
+  });
+});
+
+describe('ruling 9: paddock team costs re-simulates without touching the evidence', () => {
+  it('compares telemetry and replay hashes from temporary files and leaves the stored ones as they were', async () => {
+    const pool = new PerturbPool(createStubSim());
+    const pd = await open({ pool });
+    const t = await team(pd, { condition: 'control', seed: 310, rounds: 1, seat_timeout_s: 30 });
+    await turn(t.seats[0], { 'aero.rear_wing_pct': 60 });
+    for (const s of t.seats.slice(1)) await turn(s);
+    await signOff(t);
+    for (const s of t.seats) await vote(s, { saboteur: false, seat: null });
+    const costs = await pd.teamCosts.get(t.id);
+    const runId = costs.final.tracks[0]?.run_id as string;
+    const snapshot = () => ({
+      telemetry: readFileSync(pd.telemetryPath(runId)).toString('base64'),
+      replay: readFileSync(pd.testRunReplayPath(runId)).toString('base64'),
+      row: JSON.stringify(pd.db.prepare('SELECT * FROM team_runs WHERE id = ?').get(runId)),
+      costs: JSON.stringify(pd.teamCosts.stored(t.id)),
+    });
+    const before = snapshot();
+    expect(await pd.teamCosts.recheck(t.id)).toMatchObject({ match: true, differences: [] });
+    pool.mode = 'replay';
+    const replayOnly = await pd.teamCosts.recheck(t.id);
+    expect(replayOnly.match).toBe(false);
+    expect(replayOnly.differences.join('\n')).toMatch(/replay hash stored/);
+    pool.mode = 'time';
+    const timed = await pd.teamCosts.recheck(t.id);
+    expect(timed.match).toBe(false);
+    expect(timed.differences.join('\n')).toMatch(/total_time_s: stored/);
+    expect(snapshot()).toEqual(before);
+    expect(readdirSync(join(pd.dataDir, 'tmp'))).toEqual([]);
   });
 });

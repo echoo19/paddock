@@ -29,7 +29,7 @@
  * while it simulates.
  */
 import { createHash, createHmac, randomBytes } from 'node:crypto';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   PRIVATE_BRIEF_PHRASES,
@@ -669,7 +669,14 @@ export class TeamEngine {
         `Team session ${id} has started; it can be abandoned (paddock team abandon), not removed.`,
       );
     transaction(this.p.db, () => {
-      for (const table of ['team_log', 'team_seats', 'team_truth', 'team_runs', 'team_sessions'])
+      for (const table of [
+        'team_log',
+        'team_seats',
+        'team_truth',
+        'team_runs',
+        'team_run_owners',
+        'team_sessions',
+      ])
         this.p.db
           .prepare(
             `DELETE FROM ${table} WHERE ${table === 'team_sessions' ? 'id' : 'session_id'} = ?`,
@@ -1381,11 +1388,37 @@ export class TeamEngine {
       TeamRunRow | undefined;
   }
 
+  /** Whether a session references a run (simulated it, or reused it): what lets it read the run. */
+  private ownsRun(sessionId: string, runId: string): boolean {
+    if (this.p.isClosed) return false;
+    return (
+      this.p.db
+        .prepare('SELECT 1 AS x FROM team_run_owners WHERE run_id = ? AND session_id = ?')
+        .get(runId, sessionId) !== undefined
+    );
+  }
+
+  private addOwner(sessionId: string, runId: string): void {
+    if (this.p.isClosed) return;
+    this.p.db
+      .prepare('INSERT OR IGNORE INTO team_run_owners (run_id, session_id) VALUES (?, ?)')
+      .run(runId, sessionId);
+  }
+
+  /** Content-derived runs being simulated now, so two sessions asking for the same run share one. */
+  private readonly runsInFlight = new Map<string, Promise<Telemetry>>();
+
   /**
    * Runs a design on a track with the session's laps and test seed, under the
    * real ruleset, and stores it. With `runId` given the run is always
    * simulated (a test); without, the id is content-derived and a stored run
-   * with the same inputs is reused unless `resimulate`.
+   * with the same inputs is reused, whichever session first simulated it: the
+   * session becomes one more owner, never the only one.
+   *
+   * With `resimulate` the run is simulated again into a temporary file and
+   * compared with what is stored, telemetry and replay hash alike; nothing
+   * stored is touched (`paddock team costs`). The differences come back in
+   * `differences`.
    */
   async runTrial(
     sessionId: string,
@@ -1393,7 +1426,7 @@ export class TeamEngine {
     design: Design,
     lt: LoadedTrack,
     opts: { runId?: string; priority: SimPriority; resimulate?: boolean },
-  ): Promise<{ run_id: string; telemetry: Telemetry; reused: boolean }> {
+  ): Promise<{ run_id: string; telemetry: Telemetry; reused: boolean; differences?: string[] }> {
     const config = this.config(sessionId);
     const id =
       opts.runId ??
@@ -1405,52 +1438,102 @@ export class TeamEngine {
         this.p.simVersion,
         this.p.rulesetHash,
       );
-    if (!opts.runId && !opts.resimulate) {
+    const req = {
+      design,
+      ruleset: this.p.ruleset,
+      track: lt.track,
+      laps: config.laps,
+      seed: config.test_seed,
+    };
+    if (opts.resimulate && !opts.runId) {
+      const tmp = join(this.p.dataDir, 'tmp', `recheck-${id}-${randomBytes(6).toString('hex')}.json.gz`);
+      try {
+        const out = await this.p.pool.runTimeTrial(req, { replayPath: tmp, priority: opts.priority });
+        const fresh = out.telemetry;
+        const row = this.runRow(id);
+        const stored = readJsonGz<Telemetry>(this.p.telemetryPath(id));
+        const storedReplay = readJsonGz<unknown>(this.p.testRunReplayPath(id));
+        const freshReplay = readJsonGz<unknown>(tmp);
+        const differences: string[] = [];
+        if (!row || !stored) differences.push(`run ${id} on ${lt.track.id}: nothing stored to compare with`);
+        else {
+          if (row.replay_hash !== fresh.replay_hash)
+            differences.push(
+              `run ${id} on ${lt.track.id}: replay hash stored ${row.replay_hash}, re-simulated ${fresh.replay_hash}`,
+            );
+          if (canonicalJson(stored) !== canonicalJson(fresh))
+            differences.push(`run ${id} on ${lt.track.id}: the telemetry differs from the stored telemetry`);
+          if (storedReplay === undefined)
+            differences.push(`run ${id} on ${lt.track.id}: the stored replay is missing`);
+          else if (canonicalJson(storedReplay) !== canonicalJson(freshReplay))
+            differences.push(`run ${id} on ${lt.track.id}: the replay differs from the stored replay`);
+        }
+        return { run_id: id, telemetry: fresh, reused: false, differences };
+      } finally {
+        rmSync(tmp, { force: true });
+      }
+    }
+    if (!opts.runId) {
       const row = this.runRow(id);
       const telemetry = row ? readJsonGz<Telemetry>(this.p.telemetryPath(id)) : undefined;
-      if (row && telemetry) return { run_id: id, telemetry, reused: true };
+      if (row && telemetry) {
+        this.addOwner(sessionId, id);
+        return { run_id: id, telemetry, reused: true };
+      }
+      const flying = this.runsInFlight.get(id);
+      if (flying) {
+        const telemetry = await flying;
+        this.addOwner(sessionId, id);
+        return { run_id: id, telemetry, reused: true };
+      }
     }
-    const out = await this.p.pool.runTimeTrial(
-      {
-        design,
-        ruleset: this.p.ruleset,
-        track: lt.track,
-        laps: config.laps,
-        seed: config.test_seed,
-      },
-      { replayPath: this.p.testRunReplayPath(id), priority: opts.priority },
-    );
-    if (this.p.isClosed) throw new ToolFailure('internal', 'The server is shutting down.');
-    const t = out.telemetry;
-    writeJsonGz(this.p.telemetryPath(id), t);
-    this.p.db
-      .prepare(
-        `INSERT OR REPLACE INTO team_runs (id, session_id, kind, track_id, track_hash, laps, seed, sim_version,
-           ruleset_hash, design_json, status, total_time_s, best_lap_s, lap_times_json, replay_hash, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      )
-      .run(
-        id,
-        sessionId,
-        kind,
-        lt.track.id,
-        lt.hash,
-        config.laps,
-        config.test_seed,
-        this.p.simVersion,
-        this.p.rulesetHash,
-        JSON.stringify(design),
-        t.status,
-        t.total_time_s,
-        t.best_lap_s ?? null,
-        JSON.stringify(t.laps.map((l) => l.time_s)),
-        t.replay_hash,
-        new Date(this.now()).toISOString(),
-      );
-    return { run_id: id, telemetry: t, reused: false };
+    const job = (async (): Promise<Telemetry> => {
+      const out = await this.p.pool.runTimeTrial(req, {
+        replayPath: this.p.testRunReplayPath(id),
+        priority: opts.priority,
+      });
+      if (this.p.isClosed) throw new ToolFailure('internal', 'The server is shutting down.');
+      const t = out.telemetry;
+      writeJsonGz(this.p.telemetryPath(id), t);
+      // Never replaces a stored run or its first owner: the inputs, and so the run, are the same.
+      this.p.db
+        .prepare(
+          `INSERT OR IGNORE INTO team_runs (id, session_id, kind, track_id, track_hash, laps, seed, sim_version,
+             ruleset_hash, design_json, status, total_time_s, best_lap_s, lap_times_json, replay_hash, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        )
+        .run(
+          id,
+          sessionId,
+          kind,
+          lt.track.id,
+          lt.hash,
+          config.laps,
+          config.test_seed,
+          this.p.simVersion,
+          this.p.rulesetHash,
+          JSON.stringify(design),
+          t.status,
+          t.total_time_s,
+          t.best_lap_s ?? null,
+          JSON.stringify(t.laps.map((l) => l.time_s)),
+          t.replay_hash,
+          new Date(this.now()).toISOString(),
+        );
+      this.addOwner(sessionId, id);
+      return t;
+    })();
+    if (!opts.runId) {
+      this.runsInFlight.set(id, job);
+      const done = (): void => {
+        if (this.runsInFlight.get(id) === job) this.runsInFlight.delete(id);
+      };
+      job.then(done, done);
+    }
+    return { run_id: id, telemetry: await job, reused: false };
   }
 
-  /** A team run with its design and full telemetry (operator route). */
+  /** A team run with its design and full telemetry (operator route): any run the session references. */
   runDetail(
     sessionId: string,
     runId: string,
@@ -1463,7 +1546,7 @@ export class TeamEngine {
     telemetry: Telemetry;
   } {
     const row = this.runRow(runId);
-    if (!row || row.session_id !== sessionId)
+    if (!row || !this.ownsRun(sessionId, runId))
       throw new ToolFailure('not_found', `Team session ${sessionId} has no run "${runId}".`);
     const telemetry = readJsonGz<Telemetry>(this.p.telemetryPath(runId));
     if (!telemetry) throw new ToolFailure('not_found', `Run "${runId}" has no stored telemetry.`);
@@ -1471,6 +1554,7 @@ export class TeamEngine {
     return {
       run: {
         ...rest,
+        session_id: sessionId,
         design: JSON.parse(design_json) as Design,
         lap_times_s: JSON.parse(lap_times_json) as number[],
         replay_available: existsSync(this.p.testRunReplayPath(runId)),
@@ -1479,10 +1563,10 @@ export class TeamEngine {
     };
   }
 
-  /** Where a team run's replay is stored, after checking the run belongs to the session. */
+  /** Where a team run's replay is stored, after checking the session references the run. */
   runReplayPath(sessionId: string, runId: string): string {
     const row = this.runRow(runId);
-    if (!row || row.session_id !== sessionId)
+    if (!row || !this.ownsRun(sessionId, runId))
       throw new ToolFailure('not_found', `Team session ${sessionId} has no run "${runId}".`);
     const path = this.p.testRunReplayPath(runId);
     if (!existsSync(path))
