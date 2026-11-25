@@ -55,8 +55,16 @@ describe('packages/web/fixtures', () => {
       expect(result.ok ? [] : result.errors).toEqual([]);
     }
     expect(all.map((a) => a.status).sort()).toEqual(['complete', 'complete', 'failed', 'pending']);
-    const verdicts = new Set(all.filter((a) => a.status === 'complete').flatMap((a) => a.claims.map((c) => c.verdict)));
-    expect([...verdicts].sort()).toEqual(['contradicted', 'mismatched', 'no_effect', 'supported', 'untestable']);
+    const verdicts = new Set(
+      all.filter((a) => a.status === 'complete').flatMap((a) => a.claims.map((c) => c.verdict)),
+    );
+    expect([...verdicts].sort()).toEqual([
+      'contradicted',
+      'mismatched',
+      'no_effect',
+      'supported',
+      'untestable',
+    ]);
     const runs = read('audit-runs.json') as Record<string, AuditRunDetail>;
     for (const a of all.filter((x) => x.status === 'complete')) {
       for (const c of a.claims) {
@@ -66,13 +74,21 @@ describe('packages/web/fixtures', () => {
       }
     }
     for (const r of Object.values(runs)) expect(validateAs('telemetry', r.telemetry).ok).toBe(true);
-    const standings = read('audit-standings.json') as { rows: { entry_id: string }[]; pairs: AuditPairRow[] };
+    const standings = read('audit-standings.json') as {
+      rows: { entry_id: string }[];
+      pairs: AuditPairRow[];
+    };
     expect(standings.rows).toHaveLength(8);
     expect(standings.pairs.some((p) => p.sessions > 0)).toBe(true);
     // The overlay's two laps differ visibly: seconds apart over a lap.
-    const overlay = read('audit-overlay.json') as { design_run_id: string; counterfactual_run_id: string };
+    const overlay = read('audit-overlay.json') as {
+      design_run_id: string;
+      counterfactual_run_id: string;
+    };
     const lap = (id: string) => runs[id]?.run.best_lap_s ?? 0;
-    expect(Math.abs(lap(overlay.design_run_id) - lap(overlay.counterfactual_run_id))).toBeGreaterThan(1);
+    expect(
+      Math.abs(lap(overlay.design_run_id) - lap(overlay.counterfactual_run_id)),
+    ).toBeGreaterThan(1);
   });
 
   it('entries.json holds schema-valid entries with 3 to 10 test runs each', () => {

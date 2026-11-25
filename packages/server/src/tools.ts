@@ -808,7 +808,8 @@ function takeRationale(
     if (tool === 'run_test') {
       if (earlier.length === 0) return undefined;
       const text = canonicalJsonText(design);
-      if (earlier.some((r) => canonicalJsonText(JSON.parse(r.design_json)) === text)) return undefined;
+      if (earlier.some((r) => canonicalJsonText(JSON.parse(r.design_json)) === text))
+        return undefined;
       throw new ToolFailure(
         'invalid_rationale',
         'run_test: in benchmark mode a design that differs from every design you already tested needs ' +
@@ -826,7 +827,8 @@ function takeRationale(
   const check = checkRationale(args.rationale, {
     earlierRunIds: earlier.map((r) => r.id),
     trackIds: tracks.map((t) => t.track.id),
-    cornerIds: (id) => tracks.find((t) => t.track.id === id)?.geometry.corners.map((c) => c.id) ?? [],
+    cornerIds: (id) =>
+      tracks.find((t) => t.track.id === id)?.geometry.corners.map((c) => c.id) ?? [],
   });
   if (!check.ok) throw new ToolFailure('invalid_rationale', `${tool}: ${check.message}${free}`);
   const notes = check.rationale.notes;

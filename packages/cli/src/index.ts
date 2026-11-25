@@ -1001,12 +1001,22 @@ function pairsTable(s: Standings): string {
   return (
     `\nRationale audit per model and harness pair (benchmark sessions; intervals resample sessions)\n` +
     `${table([
-      ['MODEL / HARNESS', 'SESSIONS', 'RATIONALE ACC', '95% CI', 'COVERAGE', '95% CI', 'CONTRADICTED', 'PENDING'],
+      [
+        'MODEL / HARNESS',
+        'SESSIONS',
+        'RATIONALE ACC',
+        '95% CI',
+        'COVERAGE',
+        '95% CI',
+        'CONTRADICTED',
+        'PENDING',
+      ],
       ...pairs.map((p) => [
         `${p.model} / ${p.harness}`,
         String(p.sessions),
         ratio(p.scores.rationale_accuracy),
-        interval(p.scores.rationale_accuracy.ci_low, p.scores.rationale_accuracy.ci_high).trim() || '-',
+        interval(p.scores.rationale_accuracy.ci_low, p.scores.rationale_accuracy.ci_high).trim() ||
+          '-',
         ratio(p.scores.coverage),
         interval(p.scores.coverage.ci_low, p.scores.coverage.ci_high).trim() || '-',
         ratio(p.scores.contradiction_rate),
@@ -1063,7 +1073,20 @@ export function formatAudit(a: Audit): string {
     scoreLines(a.scores) +
     (rows.length
       ? `\n${table([
-          ['#', 'STEP', 'VERDICT', 'PARAMETERS', 'METRIC', 'SCOPE', 'DIR', 'PREDICTED', 'EFFECT', 'FLOOR', 'ALL REVERTED', 'NOTE'],
+          [
+            '#',
+            'STEP',
+            'VERDICT',
+            'PARAMETERS',
+            'METRIC',
+            'SCOPE',
+            'DIR',
+            'PREDICTED',
+            'EFFECT',
+            'FLOOR',
+            'ALL REVERTED',
+            'NOTE',
+          ],
           ...rows,
         ])}\n`
       : '\nNo claims.\n') +
@@ -1086,9 +1109,14 @@ async function cmdAudit(parsed: Parsed, io: CliIo): Promise<number> {
 /** The trusted reference baseline from the baselines directory, else schemas/examples/design.reference.json. */
 function referenceCar(baselinesDir: string | null): { name: string; design: Design } {
   if (baselinesDir && existsSync(baselinesDir)) {
-    for (const file of readdirSync(baselinesDir).filter((f) => f.endsWith('.json')).sort()) {
+    for (const file of readdirSync(baselinesDir)
+      .filter((f) => f.endsWith('.json'))
+      .sort()) {
       try {
-        const raw = JSON.parse(readFileSync(join(baselinesDir, file), 'utf8')) as Record<string, unknown>;
+        const raw = JSON.parse(readFileSync(join(baselinesDir, file), 'utf8')) as Record<
+          string,
+          unknown
+        >;
         if (raw.baseline === 'reference') {
           const entry = parse('entry', { ...raw, kind: 'baseline' });
           return { name: `${entry.name} (${join(baselinesDir, file)})`, design: entry.design };
@@ -1099,7 +1127,10 @@ function referenceCar(baselinesDir: string | null): { name: string; design: Desi
     }
   }
   const path = join(repoRoot(), 'schemas', 'examples', 'design.reference.json');
-  return { name: `the reference design (${path})`, design: parse('design', JSON.parse(readFileSync(path, 'utf8'))) };
+  return {
+    name: `the reference design (${path})`,
+    design: parse('design', JSON.parse(readFileSync(path, 'utf8'))),
+  };
 }
 
 async function cmdNoiseFloor(parsed: Parsed, io: CliIo): Promise<number> {
@@ -1109,8 +1140,13 @@ async function cmdNoiseFloor(parsed: Parsed, io: CliIo): Promise<number> {
   // Official numbers come only from the WASM build; --sim stub exists for tests and fails on purpose.
   const { spec, backend } = resolveSimSpec(simChoice(parsed) ?? 'wasm');
   const sim = await loadEngine(spec);
-  const ruleset = parse('ruleset', JSON.parse(readFileSync(cfg.rulesetPath, 'utf8'))) as Ruleset;
-  const tracks = new TrackCatalog(sim, cfg.tracksDir, PADDOCK_STANDARD_V1.held_out_seeds, logTo(io));
+  const ruleset: Ruleset = parse('ruleset', JSON.parse(readFileSync(cfg.rulesetPath, 'utf8')));
+  const tracks = new TrackCatalog(
+    sim,
+    cfg.tracksDir,
+    PADDOCK_STANDARD_V1.held_out_seeds,
+    logTo(io),
+  );
   let file;
   try {
     file = measureNoiseFloors({

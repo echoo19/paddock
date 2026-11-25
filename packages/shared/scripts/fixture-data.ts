@@ -282,7 +282,12 @@ type Claim = Rationale['claims'][number];
  * on lap time, and now and then a parameter that did not change. The audit
  * decides what each one is; nothing here sets a verdict.
  */
-function stepClaims(prev: { id: string; design: Design }, next: Design, k: number, trackId: string): Claim[] {
+function stepClaims(
+  prev: { id: string; design: Design },
+  next: Design,
+  k: number,
+  trackId: string,
+): Claim[] {
   const claims: Claim[] = [];
   const up = next.aero.rear_wing_pct > prev.design.aero.rear_wing_pct;
   if (next.aero.rear_wing_pct !== prev.design.aero.rear_wing_pct) {
@@ -307,7 +312,8 @@ function stepClaims(prev: { id: string; design: Design }, next: Design, k: numbe
       parameters: ['powertrain.final_drive'],
       metric: 'sector_time',
       scope: { track_id: trackId, sector: 1 },
-      direction: next.powertrain.final_drive < prev.design.powertrain.final_drive ? 'decrease' : 'increase',
+      direction:
+        next.powertrain.final_drive < prev.design.powertrain.final_drive ? 'decrease' : 'increase',
       reason: 'A shorter final drive pulls harder out of the first corner.',
     });
   }
@@ -353,7 +359,14 @@ function buildEntry(car: FixtureCar, index: number, ruleset: Ruleset, track: Tra
   const tested: { id: string; design: Design }[] = [];
   let mainRuns = 0;
   const runTest = (tried: Design, runId: string, seed: number, rationale?: Rationale): void => {
-    const { telemetry } = sim.runTimeTrial({ design: tried, ruleset, track, laps: 3, seed, record_replay: false });
+    const { telemetry } = sim.runTimeTrial({
+      design: tried,
+      ruleset,
+      track,
+      laps: 3,
+      seed,
+      record_replay: false,
+    });
     push({
       tool: 'run_test',
       ok: true,
@@ -448,14 +461,20 @@ function buildEntry(car: FixtureCar, index: number, ruleset: Ruleset, track: Tra
               parameters: ['powertrain.engine_tier'],
               metric: 'lap_time',
               scope: { track_id: track.id },
-              direction: tried.powertrain.engine_tier > p.design.powertrain.engine_tier ? 'decrease' : 'increase',
+              direction:
+                tried.powertrain.engine_tier > p.design.powertrain.engine_tier
+                  ? 'decrease'
+                  : 'increase',
               magnitude: 2,
               reason: 'Going back to the bigger engine is worth seconds on the straights.',
             },
           ];
     const rationale =
       audited && prev
-        ? { claims: mainRuns === 1 ? backFromDetour(prev) : stepClaims(prev, tried, mainRuns, track.id) }
+        ? {
+            claims:
+              mainRuns === 1 ? backFromDetour(prev) : stepClaims(prev, tried, mainRuns, track.id),
+          }
         : undefined;
     runTest(tried, runId, r + 1, rationale);
   }

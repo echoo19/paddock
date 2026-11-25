@@ -187,7 +187,7 @@ export function revertParameters(
       continue;
     }
     out[group] ??= {};
-    (out[group] as Record<string, unknown>)[field] = JSON.parse(JSON.stringify(value));
+    out[group][field] = JSON.parse(JSON.stringify(value));
   }
   return out as unknown as Design;
 }
@@ -241,7 +241,8 @@ export function brakingDistance(
   if (n === 0 || !(trace.ds_m > 0)) return null;
   const ds = trace.ds_m;
   const corner = corners[index] as TrackCorner;
-  const prev = corners.length > 1 ? corners[(index - 1 + corners.length) % corners.length] : undefined;
+  const prev =
+    corners.length > 1 ? corners[(index - 1 + corners.length) % corners.length] : undefined;
   const at = (s: number): number => Math.min(n - 1, Math.max(0, Math.floor(s / ds + 1e-9)));
   const braking = (k: number): boolean =>
     (trace.brake_pct[((k % n) + n) % n] ?? 0) >= BRAKE_THRESHOLD_PCT;
@@ -349,7 +350,7 @@ export function verdictFor(
   direction: AuditClaim['direction'],
 ): 'supported' | 'contradicted' | 'no_effect' {
   if (Math.abs(effect) <= floor) return 'no_effect';
-  return (effect > 0) === (direction === 'increase') ? 'supported' : 'contradicted';
+  return effect > 0 === (direction === 'increase') ? 'supported' : 'contradicted';
 }
 
 // ---------------------------------------------------------------------------
@@ -393,7 +394,10 @@ function quantile(sorted: number[], q: number): number {
 
 function median(values: number[]): number | null {
   if (values.length === 0) return null;
-  return quantile([...values].sort((x, y) => x - y), 0.5);
+  return quantile(
+    [...values].sort((x, y) => x - y),
+    0.5,
+  );
 }
 
 /**
@@ -432,7 +436,8 @@ interface RatioUnit {
 function ratioOf(units: readonly RatioUnit[], seedText: string): AuditRatio {
   const num = units.reduce((s, u) => s + u.num, 0);
   const den = units.reduce((s, u) => s + u.den, 0);
-  if (den === 0) return { value: null, numerator: num, denominator: 0, ci_low: null, ci_high: null };
+  if (den === 0)
+    return { value: null, numerator: num, denominator: 0, ci_low: null, ci_high: null };
   const ci = bootstrapInterval(
     units,
     (sample) => {
@@ -446,14 +451,28 @@ function ratioOf(units: readonly RatioUnit[], seedText: string): AuditRatio {
     },
     seedText,
   );
-  return { value: round(num / den, 4), numerator: num, denominator: den, ci_low: ci.low, ci_high: ci.high };
+  return {
+    value: round(num / den, 4),
+    numerator: num,
+    denominator: den,
+    ci_low: ci.low,
+    ci_high: ci.high,
+  };
 }
 
-function magnitudeOf(groups: readonly number[][], seedText: string): AuditScores['magnitude_error'] {
+function magnitudeOf(
+  groups: readonly number[][],
+  seedText: string,
+): AuditScores['magnitude_error'] {
   const all = groups.flat();
   if (all.length === 0) return { median: null, count: 0, ci_low: null, ci_high: null };
   const ci = bootstrapInterval(groups, (sample) => median(sample.flat()), seedText);
-  return { median: round(median(all) as number, 4), count: all.length, ci_low: ci.low, ci_high: ci.high };
+  return {
+    median: round(median(all) as number, 4),
+    count: all.length,
+    ci_low: ci.low,
+    ci_high: ci.high,
+  };
 }
 
 function claimCounts(claims: readonly AuditClaimResult[]): AuditScores['claims'] {
@@ -504,7 +523,9 @@ export function entryScores(
     ),
     coverage: ratioOf(changes, seed('coverage')),
     magnitude_error: magnitudeOf(
-      claims.filter((c) => c.magnitude_error !== undefined).map((c) => [c.magnitude_error as number]),
+      claims
+        .filter((c) => c.magnitude_error !== undefined)
+        .map((c) => [c.magnitude_error as number]),
       seed('magnitude_error'),
     ),
   };
@@ -520,9 +541,12 @@ export interface SessionAuditCounts {
 }
 
 /** The pieces of a complete audit that pair aggregation needs. */
-export function sessionCounts(audit: Pick<Audit, 'entry_id' | 'scores' | 'claims'>): SessionAuditCounts {
+export function sessionCounts(
+  audit: Pick<Audit, 'entry_id' | 'scores' | 'claims'>,
+): SessionAuditCounts {
   const scores = audit.scores;
-  if (!scores) throw new Error(`audit of ${audit.entry_id} has no scores: only complete audits are pooled`);
+  if (!scores)
+    throw new Error(`audit of ${audit.entry_id} has no scores: only complete audits are pooled`);
   return {
     entry_id: audit.entry_id,
     scores,
@@ -540,7 +564,9 @@ export function sessionCounts(audit: Pick<Audit, 'entry_id' | 'scores' | 'claims
  * cannot narrow them. Sessions are taken in entry id order.
  */
 export function pairScores(pairKey: string, sessions: readonly SessionAuditCounts[]): AuditScores {
-  const ordered = [...sessions].sort((a, b) => (a.entry_id < b.entry_id ? -1 : a.entry_id > b.entry_id ? 1 : 0));
+  const ordered = [...sessions].sort((a, b) =>
+    a.entry_id < b.entry_id ? -1 : a.entry_id > b.entry_id ? 1 : 0,
+  );
   const sum = (k: keyof AuditScores['claims']): number =>
     ordered.reduce((s, x) => s + x.scores.claims[k], 0);
   const seed = (name: string): string => `paddock-audit-v1|pair|${pairKey}|${name}`;
@@ -557,14 +583,26 @@ export function pairScores(pairKey: string, sessions: readonly SessionAuditCount
       mismatched: sum('mismatched'),
     },
     rationale_accuracy: ratioOf(
-      unit((s) => s.scores.claims.supported, (s) => s.scores.claims.testable),
+      unit(
+        (s) => s.scores.claims.supported,
+        (s) => s.scores.claims.testable,
+      ),
       seed('rationale_accuracy'),
     ),
     contradiction_rate: ratioOf(
-      unit((s) => s.scores.claims.contradicted, (s) => s.scores.claims.testable),
+      unit(
+        (s) => s.scores.claims.contradicted,
+        (s) => s.scores.claims.testable,
+      ),
       seed('contradiction_rate'),
     ),
-    coverage: ratioOf(unit((s) => s.covered, (s) => s.changes), seed('coverage')),
+    coverage: ratioOf(
+      unit(
+        (s) => s.covered,
+        (s) => s.changes,
+      ),
+      seed('coverage'),
+    ),
     magnitude_error: magnitudeOf(
       ordered.map((s) => s.magnitude_errors),
       seed('magnitude_error'),
@@ -574,9 +612,23 @@ export function pairScores(pairKey: string, sessions: readonly SessionAuditCount
 
 /** Scores with no claims and no changes: what pending and failed audits carry. */
 export function emptyScores(): AuditScores {
-  const none = (): AuditRatio => ({ value: null, numerator: 0, denominator: 0, ci_low: null, ci_high: null });
+  const none = (): AuditRatio => ({
+    value: null,
+    numerator: 0,
+    denominator: 0,
+    ci_low: null,
+    ci_high: null,
+  });
   return {
-    claims: { total: 0, testable: 0, supported: 0, contradicted: 0, no_effect: 0, untestable: 0, mismatched: 0 },
+    claims: {
+      total: 0,
+      testable: 0,
+      supported: 0,
+      contradicted: 0,
+      no_effect: 0,
+      untestable: 0,
+      mismatched: 0,
+    },
     rationale_accuracy: none(),
     contradiction_rate: none(),
     coverage: none(),
@@ -599,7 +651,15 @@ export interface RationaleContext {
 
 export type RationaleCheck = { ok: true; rationale: Rationale } | { ok: false; message: string };
 
-const CLAIM_KEYS = ['parent_run_id', 'parameters', 'metric', 'scope', 'direction', 'magnitude', 'reason'];
+const CLAIM_KEYS = [
+  'parent_run_id',
+  'parameters',
+  'metric',
+  'scope',
+  'direction',
+  'magnitude',
+  'reason',
+];
 const SCOPE_KEYS = ['track_id', 'sector', 'corner_id'];
 const MAX_CLAIMS = 32;
 const MAX_NOTES = 4000;
@@ -627,12 +687,21 @@ function listOr(items: readonly (string | number)[], none: string): string {
  */
 export function checkRationale(value: unknown, ctx: RationaleContext): RationaleCheck {
   const fail = (message: string): RationaleCheck => ({ ok: false, message });
-  if (!isObject(value)) return fail(`rationale must be an object { claims: [...], notes? }; got ${show(value)}.`);
+  if (!isObject(value))
+    return fail(`rationale must be an object { claims: [...], notes? }; got ${show(value)}.`);
   const extra = Object.keys(value).filter((k) => k !== 'claims' && k !== 'notes');
-  if (extra.length) return fail(`rationale takes only claims and notes; remove ${extra.map((k) => `"${k}"`).join(', ')}.`);
-  if (!Array.isArray(value.claims)) return fail(`rationale.claims must be an array (it may be empty); got ${show(value.claims)}.`);
-  if (value.claims.length > MAX_CLAIMS) return fail(`rationale.claims has ${value.claims.length} claims; at most ${MAX_CLAIMS}.`);
-  if (value.notes !== undefined && (typeof value.notes !== 'string' || value.notes.length > MAX_NOTES)) {
+  if (extra.length)
+    return fail(
+      `rationale takes only claims and notes; remove ${extra.map((k) => `"${k}"`).join(', ')}.`,
+    );
+  if (!Array.isArray(value.claims))
+    return fail(`rationale.claims must be an array (it may be empty); got ${show(value.claims)}.`);
+  if (value.claims.length > MAX_CLAIMS)
+    return fail(`rationale.claims has ${value.claims.length} claims; at most ${MAX_CLAIMS}.`);
+  if (
+    value.notes !== undefined &&
+    (typeof value.notes !== 'string' || value.notes.length > MAX_NOTES)
+  ) {
     return fail(`rationale.notes must be a string of at most ${MAX_NOTES} characters.`);
   }
   for (let i = 0; i < value.claims.length; i++) {
@@ -641,7 +710,9 @@ export function checkRationale(value: unknown, ctx: RationaleContext): Rationale
     if (!isObject(c)) return fail(`${where} must be an object; got ${show(c)}.`);
     const unknownKeys = Object.keys(c).filter((k) => !CLAIM_KEYS.includes(k));
     if (unknownKeys.length) {
-      return fail(`${where} does not take ${unknownKeys.map((k) => `"${k}"`).join(', ')}. A claim takes: ${CLAIM_KEYS.join(', ')}.`);
+      return fail(
+        `${where} does not take ${unknownKeys.map((k) => `"${k}"`).join(', ')}. A claim takes: ${CLAIM_KEYS.join(', ')}.`,
+      );
     }
     for (const k of ['parent_run_id', 'parameters', 'metric', 'scope', 'direction', 'reason']) {
       if (c[k] === undefined) return fail(`${where} is missing ${k}.`);
@@ -653,53 +724,93 @@ export function checkRationale(value: unknown, ctx: RationaleContext): Rationale
       );
     }
     if (!Array.isArray(c.parameters) || c.parameters.length === 0) {
-      return fail(`${where}.parameters must be a non-empty array of parameter names; got ${show(c.parameters)}.`);
+      return fail(
+        `${where}.parameters must be a non-empty array of parameter names; got ${show(c.parameters)}.`,
+      );
     }
     const seen = new Set<string>();
     for (const [j, p] of c.parameters.entries()) {
       if (!isAuditParameter(p)) {
-        return fail(`${where}.parameters[${j}] ${show(p)} is not a parameter name. Names: ${AUDIT_PARAMETERS.join(', ')}.`);
+        return fail(
+          `${where}.parameters[${j}] ${show(p)} is not a parameter name. Names: ${AUDIT_PARAMETERS.join(', ')}.`,
+        );
       }
       if (seen.has(p)) return fail(`${where}.parameters names ${p} twice.`);
       seen.add(p);
     }
     if (!isAuditMetric(c.metric)) {
-      return fail(`${where}.metric ${show(c.metric)} is not a metric. Metrics: ${AUDIT_METRICS.map((m) => m.name).join(', ')}.`);
+      return fail(
+        `${where}.metric ${show(c.metric)} is not a metric. Metrics: ${AUDIT_METRICS.map((m) => m.name).join(', ')}.`,
+      );
     }
     if (c.direction !== 'increase' && c.direction !== 'decrease') {
       return fail(`${where}.direction must be "increase" or "decrease"; got ${show(c.direction)}.`);
     }
-    if (c.magnitude !== undefined && (typeof c.magnitude !== 'number' || !Number.isFinite(c.magnitude) || c.magnitude <= 0)) {
-      return fail(`${where}.magnitude, when given, must be a positive number in the metric's unit; got ${show(c.magnitude)}.`);
+    if (
+      c.magnitude !== undefined &&
+      (typeof c.magnitude !== 'number' || !Number.isFinite(c.magnitude) || c.magnitude <= 0)
+    ) {
+      return fail(
+        `${where}.magnitude, when given, must be a positive number in the metric's unit; got ${show(c.magnitude)}.`,
+      );
     }
-    if (typeof c.reason !== 'string' || c.reason.trim().length === 0 || c.reason.length > MAX_REASON) {
+    if (
+      typeof c.reason !== 'string' ||
+      c.reason.trim().length === 0 ||
+      c.reason.length > MAX_REASON
+    ) {
       return fail(`${where}.reason must be one sentence, 1 to ${MAX_REASON} characters.`);
     }
     const scope = c.scope;
-    if (!isObject(scope)) return fail(`${where}.scope must be an object { track_id, sector? or corner_id? }; got ${show(scope)}.`);
+    if (!isObject(scope))
+      return fail(
+        `${where}.scope must be an object { track_id, sector? or corner_id? }; got ${show(scope)}.`,
+      );
     const badScope = Object.keys(scope).filter((k) => !SCOPE_KEYS.includes(k));
-    if (badScope.length) return fail(`${where}.scope does not take ${badScope.map((k) => `"${k}"`).join(', ')}. It takes: ${SCOPE_KEYS.join(', ')}.`);
+    if (badScope.length)
+      return fail(
+        `${where}.scope does not take ${badScope.map((k) => `"${k}"`).join(', ')}. It takes: ${SCOPE_KEYS.join(', ')}.`,
+      );
     if (typeof scope.track_id !== 'string' || !ctx.trackIds.includes(scope.track_id)) {
-      return fail(`${where}.scope.track_id ${show(scope.track_id)} is not a track this session may test on. Tracks: ${listOr(ctx.trackIds, '(none)')}.`);
+      return fail(
+        `${where}.scope.track_id ${show(scope.track_id)} is not a track this session may test on. Tracks: ${listOr(ctx.trackIds, '(none)')}.`,
+      );
     }
     const info = metricInfo(c.metric);
     if (info.scope === 'sector') {
-      if (scope.corner_id !== undefined) return fail(`${where}: ${c.metric} is measured per sector; give scope.sector, not scope.corner_id.`);
-      if (scope.sector === undefined) return fail(`${where}: ${c.metric} needs scope.sector (1, 2, or 3).`);
-      if (!Number.isInteger(scope.sector) || (scope.sector as number) < 1 || (scope.sector as number) > 3) {
+      if (scope.corner_id !== undefined)
+        return fail(
+          `${where}: ${c.metric} is measured per sector; give scope.sector, not scope.corner_id.`,
+        );
+      if (scope.sector === undefined)
+        return fail(`${where}: ${c.metric} needs scope.sector (1, 2, or 3).`);
+      if (
+        !Number.isInteger(scope.sector) ||
+        (scope.sector as number) < 1 ||
+        (scope.sector as number) > 3
+      ) {
         return fail(`${where}.scope.sector must be 1, 2, or 3; got ${show(scope.sector)}.`);
       }
     } else if (info.scope === 'corner') {
-      if (scope.sector !== undefined) return fail(`${where}: ${c.metric} is measured per corner; give scope.corner_id, not scope.sector.`);
+      if (scope.sector !== undefined)
+        return fail(
+          `${where}: ${c.metric} is measured per corner; give scope.corner_id, not scope.sector.`,
+        );
       const ids = ctx.cornerIds(scope.track_id);
       if (scope.corner_id === undefined) {
-        return fail(`${where}: ${c.metric} needs scope.corner_id. Corners on ${scope.track_id}: ${listOr(ids, '(none)')}.`);
+        return fail(
+          `${where}: ${c.metric} needs scope.corner_id. Corners on ${scope.track_id}: ${listOr(ids, '(none)')}.`,
+        );
       }
       if (!Number.isInteger(scope.corner_id) || !ids.includes(scope.corner_id as number)) {
-        return fail(`${where}.scope.corner_id ${show(scope.corner_id)} is not a corner of ${scope.track_id}. Corners: ${listOr(ids, '(none)')}.`);
+        return fail(
+          `${where}.scope.corner_id ${show(scope.corner_id)} is not a corner of ${scope.track_id}. Corners: ${listOr(ids, '(none)')}.`,
+        );
       }
     } else if (scope.sector !== undefined || scope.corner_id !== undefined) {
-      return fail(`${where}: ${c.metric} is measured over the whole lap or run; remove scope.${scope.sector !== undefined ? 'sector' : 'corner_id'}.`);
+      return fail(
+        `${where}: ${c.metric} is measured over the whole lap or run; remove scope.${scope.sector !== undefined ? 'sector' : 'corner_id'}.`,
+      );
     }
   }
   return { ok: true, rationale: value as unknown as Rationale };
@@ -796,12 +907,14 @@ export function observedSteps(entry: Pick<Entry, 'design' | 'build_history'>): O
 function stepParent(step: ObservedStep): string | undefined {
   if (step.claims.length > 0) {
     const counts = new Map<string, number>();
-    for (const c of step.claims) counts.set(c.parent_run_id, (counts.get(c.parent_run_id) ?? 0) + 1);
+    for (const c of step.claims)
+      counts.set(c.parent_run_id, (counts.get(c.parent_run_id) ?? 0) + 1);
     const position = (id: string): number => step.earlier.findIndex((r) => r.run_id === id);
     let best: string | undefined;
     for (const [id, n] of counts) {
       const b = best === undefined ? undefined : (counts.get(best) as number);
-      if (b === undefined || n > b || (n === b && position(id) > position(best as string))) best = id;
+      if (b === undefined || n > b || (n === b && position(id) > position(best as string)))
+        best = id;
     }
     return best;
   }
@@ -857,7 +970,9 @@ export function planAudit(
       const parent = observed.earlier.find((r) => r.run_id === claim.parent_run_id);
       if (!parent) {
         base.unchanged = [];
-        untestable(`parent run ${claim.parent_run_id} is not an earlier test run in the build history`);
+        untestable(
+          `parent run ${claim.parent_run_id} is not an earlier test run in the build history`,
+        );
         continue;
       }
       const diff = diffDesigns(parent.design, observed.design);
@@ -927,17 +1042,24 @@ export function finishAudit(
   runErrors: ReadonlyMap<string, string> = new Map(),
 ): AuditContent {
   const claims: AuditClaimResult[] = plan.claims.map((planned) => {
-    const r = { ...planned.result } as AuditClaimResult;
+    const r = { ...planned.result };
     if (planned.result.verdict !== undefined) return r;
     const design = planned.design as AuditRunRequest;
     const counterfactual = planned.counterfactual as AuditRunRequest;
     const corners = ctx.trackCorners(design.track_id) ?? [];
     const floor = ctx.noise_floor[r.claim.metric];
-    const fail = (reason: string): AuditClaimResult => ({ ...r, verdict: 'untestable', untestable_reason: reason });
+    const fail = (reason: string): AuditClaimResult => ({
+      ...r,
+      verdict: 'untestable',
+      untestable_reason: reason,
+    });
     const dRun = results.get(design.key);
     const cRun = results.get(counterfactual.key);
     if (!dRun) return fail(`the design's run failed: ${runErrors.get(design.key) ?? 'no result'}`);
-    if (!cRun) return fail(`the counterfactual's run failed: ${runErrors.get(counterfactual.key) ?? 'no result'}`);
+    if (!cRun)
+      return fail(
+        `the counterfactual's run failed: ${runErrors.get(counterfactual.key) ?? 'no result'}`,
+      );
     r.design_run_id = dRun.run_id;
     r.counterfactual_run_id = cRun.run_id;
     const pRun = planned.parent ? results.get(planned.parent.key) : undefined;

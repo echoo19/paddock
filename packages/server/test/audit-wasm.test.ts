@@ -26,7 +26,8 @@ let audit: Audit;
 let runs: { r2top: number; sessionUsed: number; budgetLeft: number | null } | undefined;
 
 function ready(): void {
-  if (setupError !== undefined) throw setupError instanceof Error ? setupError : new Error(String(setupError));
+  if (setupError !== undefined)
+    throw setupError instanceof Error ? setupError : new Error(JSON.stringify(setupError));
 }
 
 function check(design: Design): { valid: boolean; codes: string[] } {
@@ -56,13 +57,17 @@ function massPair(): { m1: Design; m2: Design } {
     d.powertrain.gear_ratios = referenceDesign.powertrain.gear_ratios.slice(0, 2);
   });
   for (let tier = referenceDesign.powertrain.engine_tier; tier >= lim.engine_tier[0]; tier--) {
-    const m1 = clone(light, (d) => (d.powertrain.engine_tier = referenceDesign.powertrain.engine_tier));
+    const m1 = clone(
+      light,
+      (d) => (d.powertrain.engine_tier = referenceDesign.powertrain.engine_tier),
+    );
     const m2 = clone(m1, (d) => {
       d.powertrain.engine_tier = tier;
       d.tires.width = 'wide';
     });
     const cf = clone(m2, (d) => (d.tires.width = 'narrow'));
-    if (check(m1).valid && check(m2).valid && check(cf).codes.includes('under_min_mass')) return { m1, m2 };
+    if (check(m1).valid && check(m2).valid && check(cf).codes.includes('under_min_mass'))
+      return { m1, m2 };
   }
   throw new Error(
     'Precondition: no light design under this ruleset gives a counterfactual under the minimum mass; ' +
@@ -87,15 +92,25 @@ beforeAll(async () => {
 
     const lim = p.ruleset.limits;
     const a0 = referenceDesign;
-    const a1 = clone(a0, (d) => (d.aero.rear_wing_pct = Math.min(lim.rear_wing_pct[1], d.aero.rear_wing_pct + 40)));
+    const a1 = clone(
+      a0,
+      (d) => (d.aero.rear_wing_pct = Math.min(lim.rear_wing_pct[1], d.aero.rear_wing_pct + 40)),
+    );
     const a2 = clone(a1, (d) => {
       d.powertrain.engine_tier = Math.min(lim.engine_tier[1], d.powertrain.engine_tier + 1);
       d.cosmetic = { ...d.cosmetic, primary_color: '#ff0000' };
     });
-    for (const [name, d] of [['a1', a1], ['a2', a2]] as const) {
-      if (!check(d).valid) throw new Error(`Precondition: ${name} must be a valid design (${check(d).codes.join(', ')}).`);
+    for (const [name, d] of [
+      ['a1', a1],
+      ['a2', a2],
+    ] as const) {
+      if (!check(d).valid)
+        throw new Error(
+          `Precondition: ${name} must be a valid design (${check(d).codes.join(', ')}).`,
+        );
     }
-    if (a2.powertrain.engine_tier === a1.powertrain.engine_tier) throw new Error('Precondition: the engine tier must go up.');
+    if (a2.powertrain.engine_tier === a1.powertrain.engine_tier)
+      throw new Error('Precondition: the engine tier must go up.');
     const { m1, m2 } = massPair();
 
     const begin = await ok(p, 'begin_session', { model: 'm', harness: 'h', mode: 'benchmark' });
@@ -183,7 +198,9 @@ beforeAll(async () => {
       notes: 'A scripted session with one claim of each kind.',
       rationale: { claims: [] },
     });
-    const before = p.db.prepare('SELECT test_runs_used FROM sessions WHERE id = ?').get(begin.public_session_id) as {
+    const before = p.db
+      .prepare('SELECT test_runs_used FROM sessions WHERE id = ?')
+      .get(begin.public_session_id) as {
       test_runs_used: number;
     };
     audit = await p.waitForAudit(entry.id);
@@ -240,7 +257,9 @@ describe('audit verdicts on the real simulator', () => {
 
   it('computes coverage from the server-observed diffs, cosmetic changes left out', () => {
     ready();
-    const changed = audit.steps.flatMap((s) => s.changes.filter((c) => !c.parameter.startsWith('cosmetic.')));
+    const changed = audit.steps.flatMap((s) =>
+      s.changes.filter((c) => !c.parameter.startsWith('cosmetic.')),
+    );
     expect(audit.scores?.coverage.denominator).toBe(changed.length);
     // Covered: the rear wing (step 1), the engine (step 2), the tire width (step 4). The mismatched claim covers nothing.
     expect(audit.scores?.coverage.numerator).toBe(3);

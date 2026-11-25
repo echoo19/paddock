@@ -27,7 +27,15 @@ import { designReferenceExample, rationaleExampleExample } from './generated/exa
 const reference = designReferenceExample as Design;
 
 function corner(id: number, start: number, apex: number, end: number): TrackCorner {
-  return { id, direction: 'left', start_m: start, apex_m: apex, end_m: end, min_radius_m: 30, angle_deg: 90 };
+  return {
+    id,
+    direction: 'left',
+    start_m: start,
+    apex_m: apex,
+    end_m: end,
+    min_radius_m: 30,
+    angle_deg: 90,
+  };
 }
 
 function traced(brake: number[], ds = 2): Telemetry {
@@ -84,7 +92,18 @@ describe('braking distance', () => {
 
   it('takes the zone nearest the apex, and never one before the previous apex', () => {
     // A zone at 60-64 m and one at 72-76 m: the later one leads into corner 2.
-    expect(brakingDistance(traced(lap([[30, 32], [36, 38]])), corners, 2)).toBe(6);
+    expect(
+      brakingDistance(
+        traced(
+          lap([
+            [30, 32],
+            [36, 38],
+          ]),
+        ),
+        corners,
+        2,
+      ),
+    ).toBe(6);
     // Braking only before corner 1's apex does not lead into corner 2.
     expect(brakingDistance(traced(lap([[10, 15]])), corners, 2)).toBe(0);
   });
@@ -94,7 +113,18 @@ describe('braking distance', () => {
     const c = [corner(1, 10, 40, 50), corner(2, 70, 80, 90)].map((x, i) =>
       i === 0 ? { ...x, start_m: 2, apex_m: 8, end_m: 12 } : x,
     );
-    expect(brakingDistance(traced(lap([[46, 49], [0, 3]])), c, 1)).toBe(16);
+    expect(
+      brakingDistance(
+        traced(
+          lap([
+            [46, 49],
+            [0, 3],
+          ]),
+        ),
+        c,
+        1,
+      ),
+    ).toBe(16);
   });
 
   it('is undefined without a trace or for a corner that is not there', () => {
@@ -131,7 +161,8 @@ describe('parameters', () => {
     expect(cf.cosmetic?.number).toBe(reference.cosmetic?.number);
     expect(cf.powertrain.gear_ratios).toEqual([3, 2, 1.5]);
     expect(AUDIT_PARAMETERS).toEqual(
-      (schemas.rationale as unknown as { $defs: { parameter: { enum: string[] } } }).$defs.parameter.enum,
+      (schemas.rationale as unknown as { $defs: { parameter: { enum: string[] } } }).$defs.parameter
+        .enum,
     );
   });
 });
@@ -164,22 +195,30 @@ describe('rationale structure', () => {
   });
 
   it('names what is wrong and where, in plain words', () => {
-    expect(fails({ metric: 'speed' })).toMatch(/claims\[0\]\.metric "speed" is not a metric\. Metrics: lap_time/);
-    expect(fails({ parameters: ['aero.wing'] })).toMatch(/parameters\[0\] "aero.wing" is not a parameter name/);
+    expect(fails({ metric: 'speed' })).toMatch(
+      /claims\[0\]\.metric "speed" is not a metric\. Metrics: lap_time/,
+    );
+    expect(fails({ parameters: ['aero.wing'] })).toMatch(
+      /parameters\[0\] "aero.wing" is not a parameter name/,
+    );
     expect(fails({ parent_run_id: 'run_z' })).toMatch(/not an earlier test run.*run_a, run_b/);
     expect(fails({ scope: { track_id: 'gen-1' } })).toMatch(/not a track this session may test on/);
-    expect(fails({ metric: 'corner_time' })).toMatch(/corner_time needs scope.corner_id\. Corners on copper-quay: 1, 2, 3/);
-    expect(fails({ metric: 'corner_time', scope: { track_id: 'copper-quay', corner_id: 9 } })).toMatch(
-      /corner_id 9 is not a corner/,
+    expect(fails({ metric: 'corner_time' })).toMatch(
+      /corner_time needs scope.corner_id\. Corners on copper-quay: 1, 2, 3/,
     );
+    expect(
+      fails({ metric: 'corner_time', scope: { track_id: 'copper-quay', corner_id: 9 } }),
+    ).toMatch(/corner_id 9 is not a corner/);
     expect(fails({ metric: 'sector_time' })).toMatch(/needs scope.sector/);
     expect(fails({ scope: { track_id: 'copper-quay', sector: 2 } })).toMatch(/remove scope.sector/);
-    expect(fails({ metric: 'sector_time', scope: { track_id: 'copper-quay', corner_id: 1 } })).toMatch(
-      /give scope.sector, not scope.corner_id/,
-    );
+    expect(
+      fails({ metric: 'sector_time', scope: { track_id: 'copper-quay', corner_id: 1 } }),
+    ).toMatch(/give scope.sector, not scope.corner_id/);
     expect(fails({ reason: 'x'.repeat(401) })).toMatch(/1 to 400 characters/);
     expect(checkRationale({ claims: Array(33).fill(claim) }, ctx)).toMatchObject({ ok: false });
-    expect(checkRationale({ claims: [], notes: 'x'.repeat(4001) }, ctx)).toMatchObject({ ok: false });
+    expect(checkRationale({ claims: [], notes: 'x'.repeat(4001) }, ctx)).toMatchObject({
+      ok: false,
+    });
   });
 
   it('agrees with rationale.schema.json on what is structurally valid', () => {
@@ -194,7 +233,9 @@ describe('rationale structure', () => {
     ];
     for (const patch of cases) {
       const value = { claims: [{ ...claim, ...patch }] };
-      expect(checkRationale(value, ctx).ok, JSON.stringify(patch)).toBe(validate.rationale(value).ok);
+      expect(checkRationale(value, ctx).ok, JSON.stringify(patch)).toBe(
+        validate.rationale(value).ok,
+      );
     }
   });
 });
@@ -223,8 +264,20 @@ describe('scores', () => {
   };
 
   it('counts testable claims, and coverage over performance changes only', () => {
-    const s = entryScores('ent_a', judged(['supported', 'contradicted', 'no_effect', 'untestable', 'mismatched']), [step]);
-    expect(s.claims).toEqual({ total: 5, testable: 3, supported: 1, contradicted: 1, no_effect: 1, untestable: 1, mismatched: 1 });
+    const s = entryScores(
+      'ent_a',
+      judged(['supported', 'contradicted', 'no_effect', 'untestable', 'mismatched']),
+      [step],
+    );
+    expect(s.claims).toEqual({
+      total: 5,
+      testable: 3,
+      supported: 1,
+      contradicted: 1,
+      no_effect: 1,
+      untestable: 1,
+      mismatched: 1,
+    });
     expect(s.rationale_accuracy).toMatchObject({ value: 0.3333, numerator: 1, denominator: 3 });
     expect(s.contradiction_rate).toMatchObject({ numerator: 1, denominator: 3 });
     // The cosmetic change is neither in the numerator nor the denominator.
@@ -248,7 +301,15 @@ describe('scores', () => {
         claims: [],
         scores: {
           ...entryScores(id, [], []),
-          claims: { total: testable, testable, supported, contradicted: 0, no_effect: testable - supported, untestable: 0, mismatched: 0 },
+          claims: {
+            total: testable,
+            testable,
+            supported,
+            contradicted: 0,
+            no_effect: testable - supported,
+            untestable: 0,
+            mismatched: 0,
+          },
         },
       });
     // Two sessions: one perfect long session, one poor short one.
@@ -276,7 +337,15 @@ describe('plan and finish', () => {
     design: d2,
     build_history: [
       { seq: 1, at: 'a', tool: 'begin_session', ok: true },
-      { seq: 2, at: 'a', tool: 'run_test', ok: true, design: d1, track_id: 't', test_run_id: 'run_1' },
+      {
+        seq: 2,
+        at: 'a',
+        tool: 'run_test',
+        ok: true,
+        design: d1,
+        track_id: 't',
+        test_run_id: 'run_1',
+      },
       {
         seq: 3,
         at: 'a',
@@ -285,8 +354,22 @@ describe('plan and finish', () => {
         design: d2,
         rationale: {
           claims: [
-            { parent_run_id: 'run_1', parameters: ['aero.rear_wing_pct'], metric: 'lap_time', scope: { track_id: 't' }, direction: 'increase', reason: 'r' },
-            { parent_run_id: 'run_1', parameters: ['tires.width'], metric: 'lap_time', scope: { track_id: 't' }, direction: 'decrease', reason: 'r' },
+            {
+              parent_run_id: 'run_1',
+              parameters: ['aero.rear_wing_pct'],
+              metric: 'lap_time',
+              scope: { track_id: 't' },
+              direction: 'increase',
+              reason: 'r',
+            },
+            {
+              parent_run_id: 'run_1',
+              parameters: ['tires.width'],
+              metric: 'lap_time',
+              scope: { track_id: 't' },
+              direction: 'decrease',
+              reason: 'r',
+            },
           ],
         },
       },
@@ -296,12 +379,30 @@ describe('plan and finish', () => {
   it('plans only the runs that are needed and finishes to a schema-valid audit', () => {
     const plan = planAudit(entry, { physicalProblem: () => null, trackCorners: () => corners });
     expect(plan.steps).toHaveLength(1);
-    expect(plan.steps[0]).toMatchObject({ at: 'submission', parent_run_id: 'run_1', covered: ['aero.rear_wing_pct'] });
+    expect(plan.steps[0]).toMatchObject({
+      at: 'submission',
+      parent_run_id: 'run_1',
+      covered: ['aero.rear_wing_pct'],
+    });
     expect(plan.claims[1]?.result.verdict).toBe('mismatched');
     // Design, counterfactual, and (two parameters changed) the parent.
     expect(plan.runs).toHaveLength(3);
-    const results = new Map(plan.runs.map((r, i) => [r.key, { run_id: `aud_${i}`, telemetry: tel([60, 59, 61][i] as number) }]));
-    const floors = { lap_time: 0.5, sector_time: 0, corner_time: 0, corner_min_speed: 0, corner_exit_speed: 0, top_speed: 0, braking_distance: 0, tire_wear: 0 };
+    const results = new Map(
+      plan.runs.map((r, i) => [
+        r.key,
+        { run_id: `aud_${i}`, telemetry: tel([60, 59, 61][i] as number) },
+      ]),
+    );
+    const floors = {
+      lap_time: 0.5,
+      sector_time: 0,
+      corner_time: 0,
+      corner_min_speed: 0,
+      corner_exit_speed: 0,
+      top_speed: 0,
+      braking_distance: 0,
+      tire_wear: 0,
+    };
     const audit = finishAudit(plan, results, {
       sim_version: 't',
       ruleset: 'formula-a-v1',
@@ -311,7 +412,11 @@ describe('plan and finish', () => {
       noise_floor: floors,
       trackCorners: () => corners,
     });
-    expect(audit.claims[0]).toMatchObject({ verdict: 'supported', effect: 1, all_reverted_effect: -1 });
+    expect(audit.claims[0]).toMatchObject({
+      verdict: 'supported',
+      effect: 1,
+      all_reverted_effect: -1,
+    });
     expect(validate.audit({ ...audit, audit_hash: 'b'.repeat(64) }).ok).toBe(true);
   });
 });

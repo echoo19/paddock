@@ -15,7 +15,13 @@ export { loadEngine } from './sim-spec.js';
 export type { SimSpec } from './sim-spec.js';
 export { InlineSimPool, WorkerSimPool, backgroundSlots, defaultPoolSize } from './sim-pool.js';
 export type { SimPool, SimPriority, SimQueueDepth, SimRunOptions } from './sim-pool.js';
-export { resolvePaths, repoRoot, defaultNoiseFloorPath, DEFAULT_PORT, DEFAULT_HOST } from './config.js';
+export {
+  resolvePaths,
+  repoRoot,
+  defaultNoiseFloorPath,
+  DEFAULT_PORT,
+  DEFAULT_HOST,
+} from './config.js';
 export type { PathsConfig, PathOverrides } from './config.js';
 export { Paddock, PADDOCK_VERSION, scoredTime } from './paddock.js';
 export { Auditor, auditHash, auditRuleset } from './audit.js';
@@ -28,7 +34,13 @@ export {
   measureNoiseFloors,
   noiseFloorReport,
 } from './noise-floor.js';
-export type { FloorStatus, LoadedFloors, MeasureOptions, NoiseFloorFile, TrackFloors } from './noise-floor.js';
+export type {
+  FloorStatus,
+  LoadedFloors,
+  MeasureOptions,
+  NoiseFloorFile,
+  TrackFloors,
+} from './noise-floor.js';
 export type { PaddockOptions, TimeTrialOutcome } from './paddock.js';
 export { callTool, callToolTyped } from './tools.js';
 export type { ToolOutcome } from './tools.js';

@@ -455,7 +455,8 @@ function buildRoutes(
     const id = param(ctx, 'id');
     p.auditor.runDetail(id);
     const path = p.auditor.replayPath(id);
-    if (!existsSync(path)) throw new ToolFailure('not_found', `Audit run "${id}" has no stored replay.`);
+    if (!existsSync(path))
+      throw new ToolFailure('not_found', `Audit run "${id}" has no stored replay.`);
     sendJsonGzFile(ctx.req, ctx.res, path);
   });
 

@@ -9,7 +9,6 @@ import { describe, expect, it } from 'vitest';
 import {
   PADDOCK_STANDARD_V1,
   SimError,
-  type Design,
   type Ruleset,
   type SimEngine,
   type Telemetry,
@@ -54,12 +53,19 @@ function offsetDouble(): SimEngine {
       const wobble = 0.001 * (back + Math.abs(side));
       const t: Telemetry = structuredClone(out.telemetry);
       t.laps = t.laps.map((l) =>
-        l.lap === 1 ? { ...l, time_s: l.time_s + 0.025 * back } : { ...l, time_s: l.time_s + wobble },
+        l.lap === 1
+          ? { ...l, time_s: l.time_s + 0.025 * back }
+          : { ...l, time_s: l.time_s + wobble },
       );
       t.best_lap_s = Math.min(...t.laps.filter((l) => l.lap > 1).map((l) => l.time_s));
       t.total_time_s += 0.025 * back;
       t.top_speed_kph += 10 * wobble;
-      t.tire_wear = { fl: t.tire_wear.fl + 0.01 * back, fr: t.tire_wear.fr, rl: t.tire_wear.rl, rr: t.tire_wear.rr };
+      t.tire_wear = {
+        fl: t.tire_wear.fl + 0.01 * back,
+        fr: t.tire_wear.fr,
+        rl: t.tire_wear.rl,
+        rr: t.tire_wear.rr,
+      };
       t.replay_hash = sha256Hex(`${t.replay_hash}|${back}|${side}`);
       return { telemetry: t };
     },
@@ -76,23 +82,35 @@ function measure(sim: SimEngine): NoiseFloorFile {
     ruleset,
     rulesetHash,
     tracks: catalog(sim).publicTracks(),
-    reference: { name: 'reference', design: referenceDesign as Design },
+    reference: { name: 'reference', design: referenceDesign },
   });
 }
 
 describe('measuring noise floors', () => {
   it('takes the spread of each metric over the perturbations, without the start-distance bias', () => {
     const file = measure(offsetDouble());
-    expect(file).toMatchObject({ placeholder: false, sim_version: 'double-1', ruleset_hash: rulesetHash });
-    const biggest = Math.max(...NOISE_FLOOR_PERTURBATIONS.map((o) => o.back_m + Math.abs(o.lateral_m)));
+    expect(file).toMatchObject({
+      placeholder: false,
+      sim_version: 'double-1',
+      ruleset_hash: rulesetHash,
+    });
+    const biggest = Math.max(
+      ...NOISE_FLOOR_PERTURBATIONS.map((o) => o.back_m + Math.abs(o.lateral_m)),
+    );
     // The flying-lap wobble is the only lap-time noise; lap 1's 25 ms per metre is not in it.
     expect(file.floors.lap_time).toBeCloseTo(0.001 * biggest, 6);
     expect(file.floors.top_speed).toBeCloseTo(0.01 * biggest, 6);
     // Tire wear uses only the sideways perturbations, so the double's back_m wear bias is left out.
     expect(file.floors.tire_wear).toBe(0);
-    expect(file.metric_perturbations.tire_wear.every((i) => NOISE_FLOOR_PERTURBATIONS[i]?.back_m === 0)).toBe(true);
+    expect(
+      file.metric_perturbations.tire_wear.every((i) => NOISE_FLOOR_PERTURBATIONS[i]?.back_m === 0),
+    ).toBe(true);
     expect(file.metric_perturbations.lap_time).toHaveLength(NOISE_FLOOR_PERTURBATIONS.length);
-    expect(file.tracks.map((t) => t.track_id)).toEqual(catalog(offsetDouble()).publicTracks().map((t) => t.track.id));
+    expect(file.tracks.map((t) => t.track_id)).toEqual(
+      catalog(offsetDouble())
+        .publicTracks()
+        .map((t) => t.track.id),
+    );
     const report = noiseFloorReport(file);
     expect(report).toContain(NOISE_FLOOR_COMMAND);
     expect(report).toMatch(/back_m.*bias, not noise/s);
@@ -127,9 +145,16 @@ describe('measuring noise floors', () => {
     mkdirSync(dir, { recursive: true });
     writeFileSync(path, JSON.stringify(file));
     try {
-      expect(loadNoiseFloors(path, { simVersion: 'double-1', ruleset, rulesetHash }).status).toBe('ok');
-      expect(loadNoiseFloors(path, { simVersion: 'double-2', ruleset, rulesetHash }).status).toBe('mismatch');
-      expect(loadNoiseFloors(path, { simVersion: 'double-1', ruleset, rulesetHash: 'f'.repeat(64) }).status).toBe('mismatch');
+      expect(loadNoiseFloors(path, { simVersion: 'double-1', ruleset, rulesetHash }).status).toBe(
+        'ok',
+      );
+      expect(loadNoiseFloors(path, { simVersion: 'double-2', ruleset, rulesetHash }).status).toBe(
+        'mismatch',
+      );
+      expect(
+        loadNoiseFloors(path, { simVersion: 'double-1', ruleset, rulesetHash: 'f'.repeat(64) })
+          .status,
+      ).toBe('mismatch');
     } finally {
       rmSync(path, { force: true });
     }

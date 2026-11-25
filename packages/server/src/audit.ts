@@ -120,7 +120,8 @@ export class Auditor {
       ruleset_hash: this.p.rulesetHash,
       laps: tt.laps,
       seed: tt.seed,
-      noise_floor: this.floors.status === 'ok' && this.floors.file ? this.floors.file.floors : ZERO_FLOORS,
+      noise_floor:
+        this.floors.status === 'ok' && this.floors.file ? this.floors.file.floors : ZERO_FLOORS,
     };
   }
 
@@ -132,7 +133,8 @@ export class Auditor {
 
   private row(entryId: string): AuditRow | undefined {
     if (this.p.isClosed) return undefined;
-    return this.p.db.prepare('SELECT * FROM audits WHERE entry_id = ?').get(entryId) as AuditRow | undefined;
+    return this.p.db.prepare('SELECT * FROM audits WHERE entry_id = ?').get(entryId) as
+      AuditRow | undefined;
   }
 
   /** True when the stored audit was made under what this server runs now. */
@@ -220,7 +222,12 @@ export class Auditor {
     } catch (err) {
       if (this.p.isClosed) throw err;
       audit = withHash(
-        unjudgedAudit(entry.id, 'failed', this.context(), `The audit could not run: ${errorMessage(err)}`),
+        unjudgedAudit(
+          entry.id,
+          'failed',
+          this.context(),
+          `The audit could not run: ${errorMessage(err)}`,
+        ),
       );
     }
     if (this.p.isClosed) return audit;
@@ -241,7 +248,8 @@ export class Auditor {
     return this.p.tracks.get(id, { heldOut: true });
   }
 
-  private corners = (id: string): readonly TrackCorner[] | undefined => this.trackFor(id)?.geometry.corners;
+  private corners = (id: string): readonly TrackCorner[] | undefined =>
+    this.trackFor(id)?.geometry.corners;
 
   private async compute(entry: Entry, resimulate: boolean): Promise<AuditContent> {
     const ctx = this.context();
@@ -300,7 +308,10 @@ export class Auditor {
    */
   private auditRun(req: AuditRunRequest, resimulate: boolean): Promise<AuditRunResult> {
     const lt = this.trackFor(req.track_id);
-    if (!lt) return Promise.reject(new SimError('invalid_request', `track ${req.track_id} is not available`));
+    if (!lt)
+      return Promise.reject(
+        new SimError('invalid_request', `track ${req.track_id} is not available`),
+      );
     const id = this.runId(req.design, lt);
     const flightKey = `${id}|${resimulate ? 'fresh' : 'any'}`;
     const flying = this.runsInFlight.get(flightKey);
@@ -313,7 +324,13 @@ export class Auditor {
       const tt = PADDOCK_STANDARD_V1.time_trial;
       const before = this.runRow(id);
       const out = await this.p.pool.runTimeTrial(
-        { design: req.design, ruleset: this.ruleset, track: lt.track, laps: tt.laps, seed: tt.seed },
+        {
+          design: req.design,
+          ruleset: this.ruleset,
+          track: lt.track,
+          laps: tt.laps,
+          seed: tt.seed,
+        },
         { replayPath: this.replayPath(id), priority: 'background' },
       );
       const t = out.telemetry;
@@ -359,7 +376,8 @@ export class Auditor {
 
   private runRow(id: string): AuditRunRow | undefined {
     if (this.p.isClosed) return undefined;
-    return this.p.db.prepare('SELECT * FROM audit_runs WHERE id = ?').get(id) as AuditRunRow | undefined;
+    return this.p.db.prepare('SELECT * FROM audit_runs WHERE id = ?').get(id) as
+      AuditRunRow | undefined;
   }
 
   private storedTelemetry(id: string): Telemetry | undefined {
@@ -372,7 +390,8 @@ export class Auditor {
     const row = this.runRow(id);
     if (!row) throw new ToolFailure('not_found', `No audit run "${id}".`);
     const telemetry = readJsonGz<Telemetry>(this.telemetryPath(id));
-    if (!telemetry) throw new ToolFailure('not_found', `Audit run "${id}" has no stored telemetry.`);
+    if (!telemetry)
+      throw new ToolFailure('not_found', `Audit run "${id}" has no stored telemetry.`);
     const run: AuditRunSummary = {
       id: row.id,
       track_id: row.track_id,

@@ -458,7 +458,9 @@ export function simulate(input: RunInput): RunOutput {
     const row = Math.floor(index / 2);
     const col = index % 2;
     const s0 = race ? -(6 + row * 8 + col * 4) : 0;
-    const laneStart = race ? (col === 0 ? -1 : 1) * (width / 4) : (input.startOffset?.lateral_m ?? 0);
+    const laneStart = race
+      ? (col === 0 ? -1 : 1) * (width / 4)
+      : (input.startOffset?.lateral_m ?? 0);
     const laneTarget = race ? (rng() * 2 - 1) * (width / 6) : 0;
     const pace = basePace * (1 - (race ? 0.002 : 0.001) * rng());
     const state: CarState = {

@@ -55,7 +55,10 @@ export const NOISE_FLOOR_COMMAND =
  * perturbation. Tire wear is the end of the whole run, which a longer lap 1
  * would wear more, so it uses only the sideways perturbations (back_m 0).
  */
-export function perturbationsFor(metric: AuditMetric, all: readonly Required<StartOffset>[]): Required<StartOffset>[] {
+export function perturbationsFor(
+  metric: AuditMetric,
+  all: readonly Required<StartOffset>[],
+): Required<StartOffset>[] {
   return metric === 'tire_wear' ? all.filter((p) => p.back_m === 0) : [...all];
 }
 
@@ -107,7 +110,7 @@ const METRIC_NAMES = AUDIT_METRICS.map((m) => m.name);
 function isFloors(v: unknown): v is NoiseFloors {
   return (
     isRecord(v) &&
-    METRIC_NAMES.every((m) => typeof v[m] === 'number' && Number.isFinite(v[m]) && (v[m] as number) >= 0)
+    METRIC_NAMES.every((m) => typeof v[m] === 'number' && Number.isFinite(v[m]) && v[m] >= 0)
   );
 }
 
@@ -132,11 +135,26 @@ export function loadNoiseFloors(
   try {
     raw = JSON.parse(readFileSync(path, 'utf8'));
   } catch (err) {
-    return { status: 'invalid', path, hash: 'invalid', message: `The audit noise-floor file ${path} is not JSON: ${errorMessage(err)}. ${regen}` };
+    return {
+      status: 'invalid',
+      path,
+      hash: 'invalid',
+      message: `The audit noise-floor file ${path} is not JSON: ${errorMessage(err)}. ${regen}`,
+    };
   }
   const hash = sha256Hex(canonicalJson(raw));
-  if (!isRecord(raw) || raw.format !== NOISE_FLOOR_FORMAT || !isFloors(raw.floors) || typeof raw.placeholder !== 'boolean') {
-    return { status: 'invalid', path, hash, message: `The audit noise-floor file ${path} is not a ${NOISE_FLOOR_FORMAT} file. ${regen}` };
+  if (
+    !isRecord(raw) ||
+    raw.format !== NOISE_FLOOR_FORMAT ||
+    !isFloors(raw.floors) ||
+    typeof raw.placeholder !== 'boolean'
+  ) {
+    return {
+      status: 'invalid',
+      path,
+      hash,
+      message: `The audit noise-floor file ${path} is not a ${NOISE_FLOOR_FORMAT} file. ${regen}`,
+    };
   }
   const file = raw as unknown as NoiseFloorFile;
   if (file.placeholder) {
@@ -153,15 +171,19 @@ export function loadNoiseFloors(
   }
   const tt = PADDOCK_STANDARD_V1.time_trial;
   const wrong: string[] = [];
-  if (file.sim_version !== running.simVersion) wrong.push(`simulator ${file.sim_version} (running ${running.simVersion})`);
-  if (file.ruleset !== running.ruleset.id) wrong.push(`ruleset ${file.ruleset} (running ${running.ruleset.id})`);
+  if (file.sim_version !== running.simVersion)
+    wrong.push(`simulator ${file.sim_version} (running ${running.simVersion})`);
+  if (file.ruleset !== running.ruleset.id)
+    wrong.push(`ruleset ${file.ruleset} (running ${running.ruleset.id})`);
   else if (file.ruleset_hash !== running.rulesetHash) {
     wrong.push(
       `ruleset content ${String(file.ruleset_hash).slice(0, 12)} (running ${running.rulesetHash.slice(0, 12)})`,
     );
   }
   if (file.laps !== tt.laps || file.seed !== tt.seed) {
-    wrong.push(`${file.laps} laps with seed ${file.seed} (the protocol runs ${tt.laps} laps with seed ${tt.seed})`);
+    wrong.push(
+      `${file.laps} laps with seed ${file.seed} (the protocol runs ${tt.laps} laps with seed ${tt.seed})`,
+    );
   }
   if (wrong.length > 0) {
     return {
@@ -210,7 +232,8 @@ function ceil6(v: number): number {
 export function measureNoiseFloors(opts: MeasureOptions): NoiseFloorFile {
   const perturbations = [...(opts.perturbations ?? NOISE_FLOOR_PERTURBATIONS)];
   const tt = PADDOCK_STANDARD_V1.time_trial;
-  if (opts.tracks.length === 0) throw new NoiseFloorError('There are no public tracks to measure on.');
+  if (opts.tracks.length === 0)
+    throw new NoiseFloorError('There are no public tracks to measure on.');
   const tracks: TrackFloors[] = [];
   for (const lt of opts.tracks) {
     const runs: Telemetry[] = [];
@@ -260,15 +283,24 @@ export function measureNoiseFloors(opts: MeasureOptions): NoiseFloorFile {
       }
     }
     const corners = lt.geometry.corners;
-    const floors = { ...ZERO } as NoiseFloors;
+    const floors = { ...ZERO };
     const worst: TrackFloors['worst'] = {};
     for (const m of AUDIT_METRICS) {
-      const scopes: { label: string; scope: { track_id: string; sector?: number; corner_id?: number } }[] =
+      const scopes: {
+        label: string;
+        scope: { track_id: string; sector?: number; corner_id?: number };
+      }[] =
         m.scope === 'none'
           ? [{ label: '', scope: { track_id: lt.track.id } }]
           : m.scope === 'sector'
-            ? [1, 2, 3].map((s) => ({ label: `sector ${s}`, scope: { track_id: lt.track.id, sector: s } }))
-            : corners.map((c) => ({ label: `corner ${c.id}`, scope: { track_id: lt.track.id, corner_id: c.id } }));
+            ? [1, 2, 3].map((s) => ({
+                label: `sector ${s}`,
+                scope: { track_id: lt.track.id, sector: s },
+              }))
+            : corners.map((c) => ({
+                label: `corner ${c.id}`,
+                scope: { track_id: lt.track.id, corner_id: c.id },
+              }));
       for (const { label, scope } of scopes) {
         const values: number[] = [];
         const used = new Set(perturbationsFor(m.name, perturbations));
@@ -288,7 +320,7 @@ export function measureNoiseFloors(opts: MeasureOptions): NoiseFloorFile {
     }
     tracks.push({ track_id: lt.track.id, track_hash: lt.hash, floors, worst });
   }
-  const floors = { ...ZERO } as NoiseFloors;
+  const floors = { ...ZERO };
   for (const m of METRIC_NAMES) floors[m] = Math.max(...tracks.map((t) => t.floors[m]));
   return {
     format: NOISE_FLOOR_FORMAT,
@@ -353,7 +385,7 @@ export function noiseFloorReport(file: NoiseFloorFile): string {
       `runs every public track once per start-position perturbation below, using the simulator's \`start_offset\` ` +
       '(how far behind its normal start the car begins, and how far to the side). Nothing else changes. For each ' +
       'metric the spread is the largest value minus the smallest over the perturbed runs. For a metric measured per ' +
-      'sector or per corner, the spread is taken for every sector or corner and the largest is kept. A track\'s ' +
+      "sector or per corner, the spread is taken for every sector or corner and the largest is kept. A track's " +
       'floor is that spread, rounded up at the sixth decimal; the floor the audit applies is the largest over the ' +
       'tracks.',
     '',
@@ -379,7 +411,8 @@ export function noiseFloorReport(file: NoiseFloorFile): string {
     '| metric | perturbations used |',
     '| --- | --- |',
     ...AUDIT_METRICS.map(
-      (m) => `| \`${m.name}\` | ${(file.metric_perturbations[m.name] ?? []).join(', ') || '(none)'} |`,
+      (m) =>
+        `| \`${m.name}\` | ${(file.metric_perturbations[m.name] ?? []).join(', ') || '(none)'} |`,
     ),
     '',
     '## Floors',

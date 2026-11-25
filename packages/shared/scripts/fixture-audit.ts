@@ -38,7 +38,12 @@ import {
 } from '../src/index.js';
 
 /** Entries whose histories carry rationales. */
-export const AUDITED = ['ent_volt_arrow', 'ent_grip_monster', 'ent_balanced_bruiser', 'ent_awd_tank'];
+export const AUDITED = [
+  'ent_volt_arrow',
+  'ent_grip_monster',
+  'ent_balanced_bruiser',
+  'ent_awd_tank',
+];
 const COMPLETE = ['ent_volt_arrow', 'ent_grip_monster'];
 const PENDING = 'ent_balanced_bruiser';
 const FAILED = 'ent_awd_tank';
@@ -64,7 +69,11 @@ function sha256(text: string): string {
  * tires, chosen so that reverting only the tire width falls under the minimum
  * mass: the counterfactual is not physically valid, so the claim is untestable.
  */
-export function detourDesigns(final: Design, ruleset: Ruleset, sim: SimEngine): { light: Design; step: Design } {
+export function detourDesigns(
+  final: Design,
+  ruleset: Ruleset,
+  sim: SimEngine,
+): { light: Design; step: Design } {
   const lim = ruleset.limits;
   const base = structuredClone(final);
   base.chassis.wheelbase_m = lim.wheelbase_m[0];
@@ -84,7 +93,11 @@ export function detourDesigns(final: Design, ruleset: Ruleset, sim: SimEngine): 
       const cf = structuredClone(step);
       cf.tires.width = 'narrow';
       const v = (d: Design) => sim.validateDesign(d, ruleset);
-      if (v(light).valid && v(step).valid && v(cf).errors.some((e) => e.code === 'under_min_mass')) {
+      if (
+        v(light).valid &&
+        v(step).valid &&
+        v(cf).errors.some((e) => e.code === 'under_min_mass')
+      ) {
         return { light, step };
       }
     }
@@ -127,7 +140,13 @@ export function auditFixtures(
     ).slice(0, 24)}`;
     let detail = runs.get(id);
     if (!detail) {
-      const out = sim.runTimeTrial({ design, ruleset: auditRuleset, track, laps: tt.laps, seed: tt.seed });
+      const out = sim.runTimeTrial({
+        design,
+        ruleset: auditRuleset,
+        track,
+        laps: tt.laps,
+        seed: tt.seed,
+      });
       const t = out.telemetry;
       detail = {
         run: {
@@ -182,7 +201,8 @@ export function auditFixtures(
     }
   }
   const seen = new Set<AuditVerdict>();
-  for (const id of COMPLETE) for (const c of audits[id]?.claims ?? []) if (c.verdict) seen.add(c.verdict);
+  for (const id of COMPLETE)
+    for (const c of audits[id]?.claims ?? []) if (c.verdict) seen.add(c.verdict);
   for (const v of ['supported', 'contradicted', 'no_effect', 'untestable', 'mismatched'] as const) {
     if (!seen.has(v)) throw new Error(`fixture: no complete fixture audit has a ${v} claim`);
   }
@@ -203,7 +223,9 @@ export function auditFixtures(
   const pairs: AuditPairRow[] = [...groups]
     .sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))
     .map(([key, list]) => {
-      const done = list.map((e) => audits[e.id]).filter((a): a is Audit => a?.status === 'complete');
+      const done = list
+        .map((e) => audits[e.id])
+        .filter((a): a is Audit => a?.status === 'complete');
       const first = list[0] as Entry;
       return {
         model: first.agent.model,
@@ -236,7 +258,9 @@ export function auditFixtures(
   out.set(
     'audit-runs.json',
     Object.fromEntries(
-      [...runs].sort((a, b) => (a[0] < b[0] ? -1 : 1)).map(([id, d]) => [id, { run: d.run, telemetry: d.telemetry }]),
+      [...runs]
+        .sort((a, b) => (a[0] < b[0] ? -1 : 1))
+        .map(([id, d]) => [id, { run: d.run, telemetry: d.telemetry }]),
     ),
   );
   out.set('audit-overlay.json', {
