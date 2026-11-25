@@ -70,6 +70,11 @@ pub trait RaceDriver {
     fn control(&mut self, input: &DriverInput<'_>) -> Controls;
     /// The racing line's lateral offset at `s_m` along the centerline, m, positive right.
     fn line_offset_m(&self, track: &TrackModel, s_m: f64) -> f64;
+    /// The flying lap the driver plans in this car, s (0 when it has none), shown to the
+    /// other drivers as [`NearbyCar::pace_s`].
+    fn planned_lap_s(&self) -> f64 {
+        0.0
+    }
 }
 
 impl RaceDriver for Driver {
@@ -80,6 +85,10 @@ impl RaceDriver for Driver {
     fn line_offset_m(&self, track: &TrackModel, s_m: f64) -> f64 {
         let i = (track.wrap_s(s_m) / track.ds_m()).round();
         self.plan_at(if i > 0.0 { i as usize } else { 0 }).0
+    }
+
+    fn planned_lap_s(&self) -> f64 {
+        Driver::planned_lap_s(self)
     }
 }
 
@@ -913,6 +922,7 @@ fn nearby_view(r: &Racer<'_>, i: usize) -> NearbyCar {
         offset_m: r.proj.offset_m,
         ds_m: 0.0,
         speed_ms: r.car.speed_ms(),
+        pace_s: r.driver.planned_lap_s(),
     }
 }
 

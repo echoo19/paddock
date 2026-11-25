@@ -186,6 +186,26 @@ impl State {
     pub(crate) fn racecraft_gap(&self) -> f64 {
         self.racecraft.gap
     }
+
+    pub(crate) fn set_courtesy(&mut self, rule: Option<super::traffic::Courtesy>) {
+        self.racecraft.courtesy = rule;
+    }
+
+    pub(crate) fn courtesy_debug(&self) -> (u32, u32, Option<usize>) {
+        self.racecraft.courtesy_debug()
+    }
+
+    pub(crate) fn courtesy_close(&self, key: usize) -> (f64, bool, f64, bool) {
+        self.racecraft.courtesy_close(key)
+    }
+
+    pub(crate) fn courtesy_probe(&self) -> [f64; 4] {
+        self.racecraft.yield_probe
+    }
+
+    pub(crate) fn courtesy_diag(&self) -> [u32; 3] {
+        self.racecraft.yield_diag
+    }
 }
 
 /// Values of the line interpolated at a distance along the centerline.

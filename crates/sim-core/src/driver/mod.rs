@@ -30,6 +30,7 @@ mod tests;
 mod traffic;
 
 pub use line::LineGeometry;
+pub use traffic::Courtesy;
 
 use std::sync::Arc;
 
@@ -118,6 +119,9 @@ pub struct NearbyCar {
     pub ds_m: f64,
     /// Its speed, m/s.
     pub speed_ms: f64,
+    /// The flying lap its driver plans in it, s (its own speed profile, [`Driver::planned_lap_s`]),
+    /// or 0 when unknown.
+    pub pace_s: f64,
 }
 
 /// Everything the driver may look at in one step.
@@ -405,6 +409,40 @@ impl Driver {
     /// [`theoretical_lap_s`]).
     pub fn planned_lap_s(&self) -> f64 {
         self.plan.lap_s
+    }
+
+    /// This driver with the courtesy rule on or off (off by default): it lets a car through
+    /// whose planned lap is at least `rule.share` quicker than its own, once that car has been
+    /// close behind for a while (`traffic` module docs). Not used by the standard race runner.
+    #[must_use]
+    pub fn with_courtesy(mut self, rule: Option<Courtesy>) -> Driver {
+        self.state.set_courtesy(rule);
+        self
+    }
+
+    /// Courtesy so far, for diagnostics: yields started, yields completed (the other car went
+    /// by), and the grid index of the car the last completed yield let by.
+    pub fn courtesy_debug(&self) -> (u32, u32, Option<usize>) {
+        self.state.courtesy_debug()
+    }
+
+    /// The courtesy rule's record of the car with grid index `key`: seconds this car has been
+    /// close behind it and whether a corner exit fell in that time; the same for it close
+    /// behind this car. For diagnostics.
+    pub fn courtesy_close(&self, key: usize) -> (f64, bool, f64, bool) {
+        self.state.courtesy_close(key)
+    }
+
+    /// The last yield's separation across the road (m), road left before the braking zone (s),
+    /// time the other car needs to get by (s), and its grid index. For diagnostics.
+    pub fn courtesy_probe(&self) -> [f64; 4] {
+        self.state.courtesy_probe()
+    }
+
+    /// Passes this car started for a yield it was owed, lifts it started for a yield it gave,
+    /// and steps it was owed a yield. For diagnostics.
+    pub fn courtesy_diag(&self) -> [u32; 3] {
+        self.state.courtesy_diag()
     }
 
     /// Whether the controller is racing (not recovering). For diagnostics and tests.

@@ -161,6 +161,104 @@ const REJOIN_BRAKE_SHARE: f64 = 0.6;
 const LAPPED_LOOK_M: f64 = 50.0;
 const LAPPED_CORNER_M: f64 = 60.0;
 
+/// Courtesy (off unless the driver is built with it, [`super::Driver::with_courtesy`]): a car
+/// lets a car through that is clearly quicker (its planned lap at least the rule's share faster
+/// than this car's) once that car has been within this time behind for this long, with a corner
+/// exit in that time, from the second lap on, s.
+const YIELD_CLOSE_S: f64 = 0.5;
+
+/// The courtesy rule's settings ([`super::Driver::with_courtesy`]).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Courtesy {
+    /// A car is let by when its planned lap is at least this share (0-1) quicker.
+    pub share: f64,
+    /// Close means within this time gap, s.
+    pub close_s: f64,
+    /// Lift as soon as the yield is on (on a straight with road enough), before the quicker car
+    /// has pulled out beside this car (it follows until it has).
+    pub lift_early: bool,
+}
+
+impl Courtesy {
+    /// The rule at `share` with the standard closeness ([`YIELD_CLOSE_S`]).
+    pub fn at(share: f64) -> Courtesy {
+        Courtesy {
+            share,
+            close_s: YIELD_CLOSE_S,
+            lift_early: false,
+        }
+    }
+}
+const YIELD_PRESSURE_S: f64 = 3.0;
+/// A yield not yet lifting for is called off when the other car drops this far behind, s.
+const YIELD_CANCEL_S: f64 = 1.0;
+/// Lifting, the yielding car drives this much slower than the other car (m/s), never below
+/// this share of its own plan.
+const YIELD_CLOSING_MS: f64 = 8.0;
+const YIELD_MIN_SHARE: f64 = 0.75;
+/// The yielding car lifts once the bodies are this far apart across the road, m (the quicker
+/// car is then outside its following corridor).
+const YIELD_SEPARATION_M: f64 = CORRIDOR_MARGIN_M + 0.05;
+/// The quicker car has pulled out once it is this far to one side (m), and the yielding car then
+/// steps this far the other way off its line, m.
+const YIELD_PULLED_OUT_M: f64 = 0.5;
+const YIELD_STEP_M: f64 = 1.0;
+/// A yield is given up after this long, s.
+const YIELD_MAX_S: f64 = 15.0;
+/// Lane moves are planned to take this much longer than the lane limits allow at best.
+const YIELD_MOVE_FACTOR: f64 = 1.2;
+
+/// A yield in progress: the car let by, when it started, and whether this car has started
+/// lifting.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Yield {
+    key: usize,
+    since: f64,
+    lifting: bool,
+    /// The side this car has stepped to (-1 left, +1 right, 0 not yet).
+    side: f64,
+}
+
+/// The road ahead for the courtesy rule this step: time left to the braking zone (s), whether it
+/// is upon the car, the racing line's offset here and the lane's room across the road, m.
+struct Road {
+    left_s: f64,
+    late: bool,
+    line: f64,
+    lo: f64,
+    hi: f64,
+}
+
+/// How long a car has been close (within [`YIELD_CLOSE_S`]), whether a corner exit fell in that
+/// time, and when it was last close.
+#[derive(Debug, Clone, Copy, Default)]
+struct Close {
+    s: f64,
+    exit: bool,
+    t: f64,
+    /// Within [`YIELD_CANCEL_S`] this step.
+    within: bool,
+}
+
+impl Close {
+    /// Seen this step within the cancel gap, close long enough, with a corner exit in that time.
+    fn held(&self, now: f64) -> bool {
+        (now - self.t).abs() < 1e-9 && self.within && self.s >= YIELD_PRESSURE_S && self.exit
+    }
+}
+
+/// What the courtesy rule remembers of another car (by grid index): how long it has been close
+/// behind this car and this car close behind it; where it was along the track last step (and
+/// when), and when this car last passed it (0 never).
+#[derive(Debug, Clone, Copy, Default)]
+struct Behind {
+    behind: Close,
+    ahead: Close,
+    last_ds: f64,
+    last_ds_t: f64,
+    passed_t: f64,
+}
+
 /// What the driver knows of another car this step, in the track frame.
 #[derive(Debug, Clone, Copy, Default)]
 pub(crate) struct Seen {
@@ -186,6 +284,8 @@ pub(crate) struct Seen {
     /// Its deceleration along the track, m/s^2 (positive braking), measured from step to step
     /// when the runner says which car it is, else 0.
     pub decel: f64,
+    /// The lap its driver plans, s (0 unknown).
+    pub pace: f64,
 }
 
 impl Seen {
@@ -264,6 +364,22 @@ pub(crate) struct Racecraft {
     pub event: u8,
     /// Gap to the car ahead in the corridor (m, infinite for none), for diagnostics.
     pub gap: f64,
+    /// The courtesy rule's share (`None`: off).
+    pub courtesy: Option<Courtesy>,
+    yielding: Option<Yield>,
+    /// Per grid index: how long that car has been close behind (s), whether a corner exit fell
+    /// in that time, and when it was last close; where it was along the track last step (and
+    /// when), and when this car last passed it.
+    behind: [Behind; MAX_SEEN],
+    in_corner: bool,
+    /// Yields started and completed, and the car the last completed one let by (diagnostics).
+    yields: (u32, u32, Option<usize>),
+    /// Passes started for an owed yield, lifts started for one, and steps a yield was owed to
+    /// this car (diagnostics).
+    pub yield_diag: [u32; 3],
+    /// The last yield's separation across the road (m), road left (s), and time the other car
+    /// needs to get by (s), and its key (diagnostics).
+    pub yield_probe: [f64; 4],
 }
 
 /// What racecraft asks of the controller this step.
@@ -364,6 +480,7 @@ pub(crate) fn perceive(
             vy: o.vy,
             progress: o.progress_m,
             decel: 0.0,
+            pace: if known { o.pace_s } else { 0.0 },
         };
         count += 1;
     }
@@ -451,7 +568,24 @@ pub(crate) fn brake_table(
 impl Racecraft {
     /// Whether racecraft is idle: nothing to adjust.
     fn idle(&self) -> bool {
-        self.shift == 0.0 && self.shift_v == 0.0 && self.hold == 0.0 && self.pass.is_none()
+        self.shift == 0.0
+            && self.shift_v == 0.0
+            && self.hold == 0.0
+            && self.pass.is_none()
+            && self.yielding.is_none()
+    }
+
+    /// Yields started, completed, and the car the last completed one let by.
+    pub fn courtesy_debug(&self) -> (u32, u32, Option<usize>) {
+        self.yields
+    }
+
+    /// The courtesy rule's record of car `key`: time close behind it and whether with a corner
+    /// exit, time it has been close behind this car and whether with an exit (diagnostics).
+    pub fn courtesy_close(&self, key: usize) -> (f64, bool, f64, bool) {
+        self.behind.get(key).map_or((0.0, false, 0.0, false), |m| {
+            (m.ahead.s, m.ahead.exit, m.behind.s, m.behind.exit)
+        })
     }
 
     /// Lane offset, pass in progress (its side, 0 for none), held back, and pressure.
@@ -468,6 +602,13 @@ impl Racecraft {
     pub fn reset(&mut self) {
         *self = Racecraft {
             launched: self.launched,
+            courtesy: self.courtesy,
+            yields: self.yields,
+            yield_diag: self.yield_diag,
+            behind: self.behind.map(|b| Behind {
+                passed_t: b.passed_t,
+                ..Behind::default()
+            }),
             ..Racecraft::default()
         };
     }
@@ -672,6 +813,24 @@ impl Racecraft {
             }
         }
 
+        // Courtesy: letting a clearly quicker car by (off unless the driver has the rule).
+        let road_s = (brake_in - commit_m) / me.v.max(1.0);
+        let mut yield_cap = f64::INFINITY;
+        if let Some(rule) = self.courtesy {
+            let road = Road {
+                left_s: road_s,
+                late: brake_in < commit_m,
+                line: line_here,
+                lo: lane_lo,
+                hi: lane_hi,
+            };
+            let (lane, cap) = self.courtesy_step(plan, input, &me, cars, &road, rule);
+            if let Some(lane) = lane {
+                desired = lane;
+            }
+            yield_cap = cap;
+        }
+
         // An experiment's lane replaces every pass and courtesy decision.
         if let Some(l) = lab {
             self.pass = None;
@@ -804,6 +963,7 @@ impl Racecraft {
         if self.pass.is_none()
             && !cooling
             && lab.is_none()
+            && self.yielding.is_none()
             && let Some((gap, c)) = leader
         {
             let near = gap < PASS_GAP_M.max(PASS_GAP_S * me.v);
@@ -811,7 +971,15 @@ impl Racecraft {
             let slow = c.v_along < SLOW_SHARE * p_there;
             let pressing = self.pressure > PRESSURE_S;
             let lapping = c.progress + 0.5 * input.track.length_m() < me.progress;
-            let wants = near && (slow || pressing || lapping) && !squeezed;
+            // Owed a yield under the courtesy rule: pull out for it on a straight with road enough.
+            let owed = self.courtesy.is_some_and(|rule| {
+                self.owed(plan, &me, &c, input.track.length_m(), t, rule.share)
+            });
+            if owed {
+                self.yield_diag[2] += 1;
+            }
+            let wants_pass = near && (slow || pressing || lapping);
+            let wants = (owed || wants_pass) && !squeezed;
             let side = if wants {
                 choose_side(
                     cars,
@@ -855,8 +1023,21 @@ impl Racecraft {
             let ahead = sample(&line.offset, ds_c, me.s + PASS_SETTLED_M);
             let straight = sample(&line.curvature, ds_c, me.s).abs() < 1.0 / CORNER_RADIUS_M
                 && (ahead - line_here).abs() < PASS_LINE_SWING_M;
-            let side = side.filter(|&s| slow || (straight && reaches(s)) || dives(s));
+            let owed_room = |side: f64| {
+                let d = (pass_lane(&c, side, half_left, half_right) - me.offset).abs();
+                let v_max = (LANE_SPEED_PER_MS * me.v).clamp(0.1, LANE_SPEED);
+                let move_s = YIELD_MOVE_FACTOR * (d / v_max).max(2.0 * (d / LANE_ACCEL).sqrt());
+                let by_s = (c.front() - me.tail() + PASS_DONE_M) / YIELD_CLOSING_MS;
+                road_s >= move_s + by_s
+            };
+            let side = side.filter(|&s| {
+                (wants_pass && (slow || (straight && reaches(s)) || dives(s)))
+                    || (owed && straight && owed_room(s))
+            });
             if let Some(side) = side {
+                if owed {
+                    self.yield_diag[0] += 1;
+                }
                 self.pass = Some(Pass {
                     key: c.key,
                     x: c.x + c.vx * crate::DT,
@@ -910,7 +1091,11 @@ impl Racecraft {
             self.shift_v = self.shift_v.min(0.0);
             self.shift_a = self.shift_a.min(0.0);
         }
-        let alone = cars.is_empty() && self.pass.is_none() && self.hold == 0.0 && lab.is_none();
+        let alone = cars.is_empty()
+            && self.pass.is_none()
+            && self.hold == 0.0
+            && lab.is_none()
+            && self.yielding.is_none();
         if alone && self.shift.abs() < LANE_IDLE_M && self.shift_v.abs() < LANE_IDLE_MS {
             self.shift = 0.0;
             self.shift_v = 0.0;
@@ -964,7 +1149,7 @@ impl Racecraft {
             self.lane_cap_countdown = 0;
             f64::INFINITY
         };
-        let v_cap = lane_cap.min(follow_cap);
+        let v_cap = lane_cap.min(follow_cap).min(yield_cap);
 
         Some(Adjust {
             shift: self.shift,
@@ -974,6 +1159,180 @@ impl Racecraft {
             accel_cap,
             attack: attack || lab.is_some_and(|l| l.attack),
         })
+    }
+}
+
+impl Racecraft {
+    /// The courtesy rule's bookkeeping this step (every car close ahead or behind: how long it
+    /// has been within [`YIELD_CLOSE_S`], with a corner exit in that time; which cars this car
+    /// passed), and the speed to lift to while letting a clearly quicker car by (infinite when
+    /// not lifting).
+    ///
+    /// A car close behind for [`YIELD_PRESSURE_S`] with a corner exit in that time, from the
+    /// second lap on, whose planned lap is at least the rule's share quicker than this car's,
+    /// is let by: this car holds its line, and once that car has pulled out beside it (bodies
+    /// a side clearance apart) on a straight with road enough for it to get by before the next
+    /// braking zone, lifts to a little under that car's speed until its tail is clear. The
+    /// yield is called off if that car drops back past [`YIELD_CANCEL_S`] before the lift, and
+    /// ends at the next braking zone (the side-by-side rules from there). One car at a time;
+    /// never to a car this car passed within its own lap time. The quicker car, running the
+    /// same rule, knows it is owed the yield ([`Racecraft::owed`]) and pulls out for it.
+    fn courtesy_step(
+        &mut self,
+        plan: &Plan,
+        input: &DriverInput<'_>,
+        me: &Me,
+        cars: &[Seen],
+        road: &Road,
+        rule: Courtesy,
+    ) -> (Option<f64>, f64) {
+        let (road_s, late) = (road.left_s, road.late);
+        let t = input.t_s;
+        let line = &plan.line;
+        let ds_c = line.ds_c;
+        let length = input.track.length_m();
+        let straight = sample(&line.curvature, ds_c, me.s).abs() < 1.0 / CORNER_RADIUS_M;
+        let exit_now = self.in_corner && straight;
+        self.in_corner = !straight;
+        let step = |last: f64| (t - last - crate::DT).abs() < 1e-9;
+        // Time close builds up while the car is within the time gap and drains at half that
+        // rate while it is not (a gap hovering about the limit still counts as pressure); a
+        // car out of sight starts again.
+        let tally = |close: bool, within: bool, c: &mut Close| {
+            if !step(c.t) {
+                *c = Close::default();
+            }
+            if close {
+                c.s += crate::DT;
+                c.exit |= exit_now;
+            } else {
+                c.s = (c.s - 0.5 * crate::DT).max(0.0);
+                if c.s == 0.0 {
+                    c.exit = false;
+                }
+            }
+            c.within = within;
+            c.t = t;
+        };
+        for c in cars {
+            let Some(m) = self.behind.get_mut(c.key) else {
+                continue;
+            };
+            // Passed it: it was ahead last step and is behind now.
+            if step(m.last_ds_t) && m.last_ds > 0.0 && c.ds <= 0.0 {
+                m.passed_t = t;
+            }
+            m.last_ds = c.ds;
+            m.last_ds_t = t;
+            let behind = me.tail() - c.front();
+            let v_behind = c.v_along.max(1.0);
+            tally(
+                c.ds < 0.0 && behind < rule.close_s * v_behind,
+                c.ds < 0.0 && behind < YIELD_CANCEL_S * v_behind,
+                &mut m.behind,
+            );
+            let ahead = c.tail() - me.front();
+            let v_me = me.v_along.max(1.0);
+            tally(
+                c.ds > 0.0 && ahead < rule.close_s * v_me,
+                c.ds > 0.0 && ahead < YIELD_CANCEL_S * v_me,
+                &mut m.ahead,
+            );
+        }
+        // Time for the other car to get by from where it is with this car lifting, s.
+        let pass_s = |c: &Seen| (me.front() - c.tail() + PASS_DONE_M) / YIELD_CLOSING_MS;
+
+        if let Some(y) = self.yielding {
+            let found = cars.iter().find(|c| c.key == y.key);
+            let keep = found.and_then(|c| {
+                let done = c.tail() > me.front() + PASS_DONE_M;
+                let gap = me.tail() - c.front();
+                let opened = !y.lifting && gap > YIELD_CANCEL_S * c.v_along.max(1.0);
+                let expired = t - y.since > YIELD_MAX_S;
+                if done {
+                    self.yields.1 += 1;
+                    self.yields.2 = Some(c.key);
+                }
+                (!(done || opened || late || expired)).then_some(c)
+            });
+            let Some(c) = keep else {
+                if let Some(m) = self.yielding.and_then(|y| self.behind.get_mut(y.key)) {
+                    m.behind = Close::default();
+                }
+                self.yielding = None;
+                return (None, f64::INFINITY);
+            };
+            // Beside this car, the bodies a side clearance apart across the road.
+            let sep =
+                (me.offset + me.across.0 - c.right()).max(c.left() - (me.offset + me.across.1));
+            self.yield_probe = [sep, road_s, pass_s(c), c.key as f64];
+            let apart = sep >= YIELD_SEPARATION_M || rule.lift_early;
+            let lifting = y.lifting || (apart && straight && road_s >= pass_s(c));
+            if lifting && !y.lifting {
+                self.yield_diag[1] += 1;
+            }
+            // Once it has pulled out to one side, this car steps the other way off its line.
+            let rel = c.offset - me.offset;
+            let side = if y.side == 0.0 && rel.abs() > YIELD_PULLED_OUT_M {
+                -rel.signum()
+            } else {
+                y.side
+            };
+            self.yielding = Some(Yield { lifting, side, ..y });
+            let lane = (side != 0.0)
+                .then(|| (road.line + side * YIELD_STEP_M).clamp(road.lo, road.hi.max(road.lo)));
+            let cap = if lifting {
+                let floor = YIELD_MIN_SHARE * sample(&plan.speed, ds_c, me.s);
+                (c.v_along - YIELD_CLOSING_MS).max(floor)
+            } else {
+                f64::INFINITY
+            };
+            return (lane, cap);
+        }
+
+        if self.pass.is_some() || me.progress < length || plan.lap_s <= 0.0 {
+            return (None, f64::INFINITY);
+        }
+        let quicker = plan.lap_s * (1.0 - rule.share);
+        let candidate = cars
+            .iter()
+            .filter(|c| {
+                self.behind.get(c.key).is_some_and(|m| {
+                    c.ds < 0.0
+                        && m.behind.held(t)
+                        && (m.passed_t == 0.0 || t - m.passed_t > plan.lap_s)
+                })
+                    && c.pace > 0.0
+                    && c.pace <= quicker
+                    // Not on the first lap, nor a car lapping this one (that has its own rule).
+                    && c.progress >= length
+                    && c.progress < me.progress + 0.5 * length
+            })
+            .max_by(|a, b| a.ds.total_cmp(&b.ds).then(a.key.cmp(&b.key)));
+        if let Some(c) = candidate {
+            self.yielding = Some(Yield {
+                key: c.key,
+                since: t,
+                lifting: false,
+                side: 0.0,
+            });
+            self.yields.0 += 1;
+        }
+        (None, f64::INFINITY)
+    }
+
+    /// Whether car `c` ahead owes this car a yield under the courtesy rule `share` (the same
+    /// test it makes of this car from its side: this car close behind it for long enough with a
+    /// corner exit, both past the first lap, this car's planned lap at least `share` quicker).
+    fn owed(&self, plan: &Plan, me: &Me, c: &Seen, length: f64, t: f64, share: f64) -> bool {
+        c.ds > 0.0
+            && c.pace > 0.0
+            && plan.lap_s > 0.0
+            && plan.lap_s <= c.pace * (1.0 - share)
+            && me.progress >= length
+            && c.progress >= length
+            && c.progress < me.progress + 0.5 * length
+            && self.behind.get(c.key).is_some_and(|m| m.ahead.held(t))
     }
 }
 
