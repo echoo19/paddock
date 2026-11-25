@@ -147,12 +147,12 @@ standings `standings-table`, `standings-row`, `sort-{score,gap,rating,races,name
 `workshop-trend`, `call-feed`; showcase `screen-showcase`, `nav-showcase`, `showcase` (with
 `data-state`, `data-view`), `summary`, `headline` (with `data-id`), `headline-{without,with}`,
 `statement`, `hero`, `leaderboard`, `leaderboard-row` (with `data-team`), `row-brief`, `reveal-all`,
-`team-view`, `back`, `build-status`, `build-transport`, `build-toggle`, `build-scrubber`,
+`team-view`, `back`, `build-status`, `build-transport`, `build-toggle`, `build-prev`, `build-next`, `build-scrubber`,
 `build-speed-{1,2,4}`, `build-chart` (with `data-points`), `chart-point`, `radio`, `radio-row` (with
 `data-kind`), `inquiry` (with `data-revealed`), `guess-{aero,powertrain,chassis,race_engineer,none}`,
-`reveal-team`, `findings`, `truth`, `outcome`, `votes`, `vote` (with `data-seat`, `data-status`),
+`reveal-team`, `findings`, `truth`, `key-decisions`, `final-car`, `outcome`, `votes`, `vote` (with `data-seat`, `data-status`),
 `costs`, `cost-row` (with `data-change`), `cost-figure`, `cost-detail`, `not-evaluable`,
-`ghost-open`, `ghost`, `team-missing`.
+`ghost-open`, `ghost`, `team-missing`, `method`.
 
 Keyboard on race stages: Space or K play/pause, Left/Right (J/L) 5 s (Shift for 1 s), Home/End,
 R restart, 1 to 5 for 1x to 16x, C cycles the camera. A focused control (button, link, input,

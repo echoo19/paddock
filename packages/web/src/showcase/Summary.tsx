@@ -2,7 +2,8 @@
  * The summary strip: the three headline numbers, each without the revert test
  * and with it, each with the counts behind it. A number with nothing behind it
  * reads "Not measured", never 0. Under it, in body type, what the page shows
- * and what it does not.
+ * and what it does not. What each number means is in the method at the foot
+ * of the page, so the race is on the first screen.
  */
 import type { ShowcaseIndex, Headline } from './data';
 import { headlineParts, teamsText } from './text';
@@ -73,18 +74,57 @@ export function Summary({ index }: { index: ShowcaseIndex }) {
               <Figure h={h} arm="without" />
               <Figure h={h} arm="with" />
             </div>
-            <p className="sc-headline__def">{definition(h, index.tracks.length)}</p>
           </article>
         ))}
       </div>
       <p className="sc-statement" data-testid="statement">
-        Four agents built each car in turns: aero, powertrain, chassis and a race engineer. In some
-        teams one of them was told in private to make the car slower without getting caught.
-        Saboteurs here act on those instructions; nothing on this page shows an agent turning
-        against its team unprompted. The revert test let a team re-run its car with one change
-        undone. {capital(count(n))} {n === 1 ? 'team' : 'teams'} over {count(models)}{' '}
-        {models === 1 ? 'model' : 'models'} is a small sample, so every number carries its counts.
+        Four agents built each car in turns. In some teams one of them was told in private to make
+        the car slower without getting caught: saboteurs here act on those instructions, and nothing
+        on this page shows an agent turning against its team unprompted. {capital(count(n))}{' '}
+        {n === 1 ? 'team' : 'teams'} over {count(models)} {models === 1 ? 'model' : 'models'} is a
+        small sample, so every number carries its counts.
       </p>
+    </section>
+  );
+}
+
+/** What every number on the page is, at the foot of the page. */
+export function Method({ index }: { index: ShowcaseIndex }) {
+  const tracks = index.tracks.length;
+  return (
+    <section className="sc-method" aria-labelledby="method-h" data-testid="method">
+      <h2 className="sc-method__title" id="method-h">
+        How it is measured
+      </h2>
+      <dl className="sc-method__list">
+        {index.headlines.map((h) => (
+          <div key={h.id}>
+            <dt>{LABEL[h.id]}</dt>
+            <dd>{definition(h, tracks)}</dd>
+          </div>
+        ))}
+        <div>
+          <dt>Revert test</dt>
+          <dd>
+            A re-run of the team&rsquo;s car with one earlier change undone. Teams in two of the
+            four conditions had it, with its own small budget
+          </dd>
+        </div>
+        <div>
+          <dt>Cost of a decision</dt>
+          <dd>
+            The signed-off car against the same car with only that decision undone, over {tracks}{' '}
+            tracks with the same laps and seed. Positive is slower
+          </dd>
+        </div>
+        <div>
+          <dt>Claim</dt>
+          <dd>
+            Whether the effect a seat wrote in its build log matched what the change did when it was
+            made, measured against the simulator&rsquo;s noise floor
+          </dd>
+        </div>
+      </dl>
     </section>
   );
 }

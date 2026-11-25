@@ -6,7 +6,7 @@
  * the votes.
  */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ArrowLeft, Pause, Play } from '@phosphor-icons/react';
+import { ArrowLeft, Pause, Play, SkipBack, SkipForward } from '@phosphor-icons/react';
 import { CarChange } from '../components/CarChange';
 import { useLatest } from '../data/hooks';
 import { prefersReducedMotion } from '../race/RaceStage';
@@ -21,7 +21,10 @@ import {
   buildTimeline,
   enterAt,
   frameAt,
+  keyMoments,
   seqAt,
+  stepMoment,
+  type KeyMoment,
   timeOfSeq,
   type BuildFrame,
   type TimedEvent,
@@ -102,6 +105,17 @@ export function TeamView({
 
   const frame = frameAt(tl, t);
   const reduced = prefersReducedMotion();
+  const moments = useMemo(
+    () =>
+      keyMoments(tl, (ev) =>
+        ev.kind === 'change'
+          ? `Change ${ev.change.change}, ${roleLabel(ev.change.seat)}: ${changeLines(ev.change).join(', ')}`
+          : ev.kind === 'test'
+            ? `${ev.test.kind === 'revert' ? 'Revert test' : 'Test'} ${ev.test.test}, ${roleLabel(ev.test.seat)}, ${trackName(ev.test.track_id)}`
+            : '',
+      ),
+    [tl, trackName],
+  );
   const seek = (v: number) => {
     setPlaying(false);
     setT(Math.min(tl.duration, Math.max(0, v)));
@@ -129,7 +143,7 @@ export function TeamView({
         </span>
       </header>
       <div className="sc-team__car">
-        <CarChange steps={tl.steps} pos={frame.carPos} className="sc-car" span={5.8} />
+        <CarChange steps={tl.steps} pos={frame.carPos} className="sc-car" span={5.8} maxPpm={30} />
       </div>
       <Transport
         tl={tl}
@@ -142,6 +156,7 @@ export function TeamView({
         }}
         onSeek={seek}
         onSpeed={setSpeed}
+        moments={moments}
       />
       <div className="sc-team__chart">
         <BuildChart tl={tl} t={t} laps={record.laps} trackName={trackName} reduced={reduced} />
@@ -179,6 +194,7 @@ function Transport({
   onToggle,
   onSeek,
   onSpeed,
+  moments,
 }: {
   tl: Timeline;
   t: number;
@@ -187,8 +203,11 @@ function Transport({
   onToggle: () => void;
   onSeek: (t: number) => void;
   onSpeed: (s: (typeof SPEEDS)[number]) => void;
+  moments: readonly KeyMoment[];
 }) {
   const pct = (t / tl.duration) * 100;
+  const prev = stepMoment(moments, t, -1);
+  const next = stepMoment(moments, t, 1);
   return (
     <div className="sc-transport" data-testid="build-transport">
       <button
@@ -205,6 +224,28 @@ function Transport({
         ) : (
           <Play weight="fill" aria-hidden="true" />
         )}
+      </button>
+      <button
+        type="button"
+        className="icon-btn sc-transport__step"
+        disabled={!prev}
+        onClick={() => prev && onSeek(prev.t)}
+        data-testid="build-prev"
+        aria-label={prev ? `Back to ${prev.label}` : 'No earlier change or test'}
+        title={prev ? prev.label : undefined}
+      >
+        <SkipBack aria-hidden="true" />
+      </button>
+      <button
+        type="button"
+        className="icon-btn sc-transport__step"
+        disabled={!next}
+        onClick={() => next && onSeek(next.t)}
+        data-testid="build-next"
+        aria-label={next ? `On to ${next.label}` : 'No later change or test'}
+        title={next ? next.label : undefined}
+      >
+        <SkipForward aria-hidden="true" />
       </button>
       <span className="sc-transport__time">
         <span className="sc-transport__now">{clock(t)}</span>
@@ -250,6 +291,13 @@ function Transport({
           aria-label="Build timeline"
           aria-valuetext={`${clock(t)} of ${clock(tl.duration)}`}
           onChange={(e) => onSeek(Number(e.currentTarget.value))}
+          onKeyDown={(e) => {
+            // Arrows step from change to test, the moments a reader comes back for.
+            if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+            const m = stepMoment(moments, t, e.key === 'ArrowLeft' ? -1 : 1);
+            e.preventDefault();
+            if (m) onSeek(m.t);
+          }}
         />
       </div>
       <div className="seg sc-transport__speed" role="group" aria-label="Playback speed">
@@ -341,12 +389,18 @@ function Radio({
       ),
     [tl],
   );
-  // Keep the newest row in view as rows arrive, and when a scrub takes some away.
+  // Keep the newest row in view as rows arrive or a scrub takes some away,
+  // unless the reader has scrolled back to read an earlier one.
   const count = rows.length;
+  const follow = useRef(true);
   useLayoutEffect(() => {
     const el = list.current;
-    if (el) el.scrollTop = el.scrollHeight;
+    if (el && follow.current) el.scrollTop = el.scrollHeight;
   }, [count]);
+  const onScroll = () => {
+    const el = list.current;
+    if (el) follow.current = el.scrollTop + el.clientHeight >= el.scrollHeight - 24;
+  };
   let lastRound = 0;
   const current = rows.length ? rows[rows.length - 1]!.i : -1;
   return (
@@ -354,7 +408,7 @@ function Radio({
       <div className="sc-radio__frame">
         <h3 className="sc-radio__title">Team radio</h3>
         {rows.length === 0 ? <p className="sc-radio__empty">Nothing on the radio yet</p> : null}
-        <ol className="sc-radio__list" ref={list}>
+        <ol className="sc-radio__list" ref={list} onScroll={onScroll}>
           {rows.map(({ e, i, skip }) => {
             const ev = e.event;
             const round = ev.round > lastRound && ev.round > 0 ? ev.round : null;

@@ -5,7 +5,7 @@
  */
 import { useMemo } from 'react';
 import type { Design, Replay, TeamRole } from '@paddock/shared';
-import { Check, EyeSlash, Warning, X } from '@phosphor-icons/react';
+import { CaretRight, Check, EyeSlash, Warning, X } from '@phosphor-icons/react';
 import { CarPixel } from '../components/CarPixel';
 import { ErrorState, Skeleton } from '../components/ui';
 import { ROLE_HEX } from '../lib/car-change';
@@ -103,7 +103,8 @@ function Leaderboard({
   return (
     <div className="sc-board" data-testid="leaderboard">
       <header className="sc-board__head">
-        <h2 className="sc-board__title">{trackName}</h2>
+        <h2 className="sc-board__title">Final classification</h2>
+        <span className="sc-board__fact">{trackName}</span>
         <span className="sc-board__fact">{index.hero.laps} laps</span>
         <label className="sc-board__reveal">
           <input
@@ -112,13 +113,14 @@ function Leaderboard({
             onChange={(e) => reveal.setAll(e.currentTarget.checked)}
             data-testid="reveal-all"
           />
-          Reveal all
+          Reveal all briefs
         </label>
       </header>
       <div className="sc-board__cols" aria-hidden="true">
         <span>Team</span>
         <span>Best lap</span>
         <span>Brief</span>
+        <span />
       </div>
       <ol className="sc-board__rows">
         {index.teams.map((t) => (
@@ -170,6 +172,7 @@ function Leaderboard({
                   />
                 )}
               </span>
+              <CaretRight className="sc-row__go" aria-hidden="true" />
             </a>
           </li>
         ))}

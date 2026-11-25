@@ -12,7 +12,7 @@ import { buildRecordOf, type ShowcaseIndex, type ShowcaseSource, type TeamRow } 
 import { Hero } from './Hero';
 import { Inquiry } from './Inquiry';
 import type { ShowcaseRoute } from './route';
-import { Summary } from './Summary';
+import { Method, Summary } from './Summary';
 import { TeamView } from './TeamView';
 import { trackTitle } from './text';
 import { useAsync } from './useAsync';
@@ -97,6 +97,7 @@ function Loaded({
           </div>
         )}
       </div>
+      <Method index={index} />
     </div>
   );
 }

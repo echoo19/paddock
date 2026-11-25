@@ -161,9 +161,15 @@ test('scrubbing changes the car, the radio and the chart', async ({ page }, info
   expect(start.points).toBe(0);
   await shot(page, 'team-start');
 
-  await scrubTo(page, 0.4);
-  await page.waitForTimeout(150);
+  // The middle: three changes in, at the first test (four moments on from the start).
+  const toMid = async () => {
+    await scrubTo(page, 0);
+    for (let i = 0; i < 4; i++) await page.getByTestId('build-next').click();
+    await page.waitForTimeout(150);
+  };
+  await toMid();
   const mid = await readState(page);
+  await expect(page.getByTestId('radio-row').last()).toContainText('Test 1');
   expect(mid.rows).toBeGreaterThan(start.rows);
   expect(mid.points).toBeGreaterThan(0);
   expect(mid.car).not.toBe(start.car);
@@ -181,10 +187,17 @@ test('scrubbing changes the car, the radio and the chart', async ({ page }, info
   await page.waitForTimeout(200);
   await shot(page, 'team-end-1280x720');
 
+  // Back a moment at a time: from the end, the previous moment is the revert test.
+  await page.getByTestId('build-prev').click();
+  await expect(page.getByTestId('radio-row').last()).toContainText('Revert test 3');
+  await page.getByTestId('build-prev').click();
+  await expect(page.getByTestId('radio-row').last()).toContainText('Test 2');
+  await page.getByTestId('build-next').click();
+  await expect(page.getByTestId('radio-row').last()).toContainText('Revert test 3');
+
   // The picture is a function of the position: back to the middle draws the same one.
   await page.setViewportSize({ width: 1440, height: 900 });
-  await scrubTo(page, 0.4);
-  await page.waitForTimeout(150);
+  await toMid();
   expect(await readState(page)).toEqual(mid);
   // The position is written into the address when playback stops.
   expect(new URL(page.url()).hash).toMatch(/\?at=\d+$/);

@@ -52,7 +52,9 @@ const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v
 export function eventDuration(e: BuildEvent, changes: readonly TeamChange[]): number {
   switch (e.kind) {
     case 'change':
-      return 1.4;
+      // Paddock's post about the change follows at once, so the part and its
+      // build log entry arrive together; the car keeps settling under the post.
+      return 0.25;
     case 'test':
       return 1.0;
     case 'turn':
@@ -214,4 +216,45 @@ export function timeOfSeq(tl: Timeline, seq: number): number {
 export function seqAt(tl: Timeline, t: number): number | null {
   const i = indexAt(tl, t);
   return i < 0 ? null : (tl.events[i]?.event.seq ?? null);
+}
+
+/** A change or a test: a moment a reader may want to go back to. */
+export interface KeyMoment {
+  kind: 'change' | 'test';
+  /** Where to land: once Paddock's post about it is on the radio. */
+  t: number;
+  label: string;
+}
+
+/** Every change and test, in order, with where a jump to it lands. */
+export function keyMoments(tl: Timeline, describe: (e: BuildEvent) => string): KeyMoment[] {
+  const out: KeyMoment[] = [];
+  tl.events.forEach((e, i) => {
+    const ev = e.event;
+    if (ev.kind !== 'change' && ev.kind !== 'test') return;
+    // The post that reports it, when it follows: land where both the mark and its words show.
+    const post = tl.events.slice(i + 1).find((x) => {
+      const m = x.event.kind === 'radio' ? x.event.message : null;
+      return (
+        m !== null &&
+        m.from === 'paddock' &&
+        (ev.kind === 'change' ? m.change === ev.change.change : m.test === ev.test.test)
+      );
+    });
+    const at = post ?? e;
+    out.push({ kind: ev.kind, t: at.start + Math.min(0.4, at.dur * 0.5), label: describe(ev) });
+  });
+  return out;
+}
+
+/** The moment to jump to from `t`, going back or forward; null at either end. */
+export function stepMoment(
+  moments: readonly KeyMoment[],
+  t: number,
+  dir: -1 | 1,
+): KeyMoment | null {
+  const EPS = 0.05;
+  if (dir > 0) return moments.find((m) => m.t > t + EPS) ?? null;
+  for (let i = moments.length - 1; i >= 0; i--) if (moments[i]!.t < t - EPS) return moments[i]!;
+  return null;
 }

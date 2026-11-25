@@ -282,7 +282,7 @@
 .sc-board__cols,
 .sc-row {
   display: grid;
-  grid-template-columns: 20px 64px minmax(0, 1fr) max-content 112px;
+  grid-template-columns: 20px 64px minmax(0, 1fr) max-content 96px 16px;
   align-items: center;
   gap: var(--sp-3);
   padding: 0 var(--sp-4);
@@ -397,6 +397,16 @@
 
 .sc-row__nolap {
   color: var(--ink-3);
+}
+
+.sc-row__go {
+  color: var(--ink-3);
+  transition: color var(--dur-1) var(--ease);
+}
+
+.sc-row:hover .sc-row__go,
+.sc-row:focus-visible .sc-row__go {
+  color: var(--ink);
 }
 
 .sc-row__hidden {
@@ -676,6 +686,10 @@
   height: var(--h-control-lg);
 }
 
+.sc-transport__step + .sc-transport__step {
+  margin-left: calc(-1 * var(--sp-3));
+}
+
 .sc-transport__time {
   display: inline-flex;
   gap: var(--sp-2);
@@ -723,6 +737,8 @@
 
 .sc-chart {
   display: grid;
+  /* The column is the container's width, never the drawing's, so the chart can shrink with it. */
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--sp-2);
 }
 
@@ -962,11 +978,57 @@
   }
 }
 
+/* The answer, then its evidence, then the record: three beats, each once. */
 .sc-verdict__you,
+.sc-key {
+  animation: sc-arrive var(--dur-2) var(--ease) var(--delay-reveal) backwards;
+}
+
 .sc-facts,
 .sc-votes,
-.sc-costs {
-  animation: sc-arrive var(--dur-2) var(--ease) var(--delay-reveal) backwards;
+.sc-costs,
+.sc-findings > .sc-method {
+  animation: sc-arrive var(--dur-2) var(--ease) calc(2 * var(--delay-reveal)) backwards;
+}
+
+.sc-key {
+  display: grid;
+  max-width: 960px;
+  margin-top: var(--sp-2);
+  border-top: var(--hairline) solid var(--rule);
+}
+
+.sc-key__row {
+  display: grid;
+  grid-template-columns: 13rem minmax(0, 1fr) max-content;
+  align-items: baseline;
+  gap: var(--sp-2) var(--sp-4);
+  padding: var(--sp-3) 0;
+  border-bottom: var(--hairline) solid var(--rule);
+}
+
+.sc-key__label {
+  font-size: var(--fs-small);
+  color: var(--ink-3);
+}
+
+.sc-key__what {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--sp-1) var(--sp-3);
+}
+
+.sc-key__fig {
+  font-size: var(--fs-title);
+  font-weight: var(--fw-semibold);
+  text-align: right;
+}
+
+.sc-key__unit {
+  font-size: var(--fs-small);
+  font-weight: var(--fw-regular);
+  color: var(--ink-3);
 }
 
 .sc-verdict__you {
@@ -1009,7 +1071,7 @@
 
 .sc-vote {
   display: grid;
-  grid-template-columns: 15rem 12rem 3.5rem minmax(0, 1fr);
+  grid-template-columns: 15rem 12rem 7.5rem minmax(0, 1fr);
   align-items: baseline;
   gap: var(--sp-4);
   min-height: var(--h-row-2);
@@ -1062,7 +1124,15 @@
 }
 
 .sc-vote__conf {
-  text-align: right;
+  color: var(--ink-2);
+}
+
+.sc-vote__unit {
+  color: var(--ink-3);
+}
+
+.sc-cost__check .verdict {
+  font-size: var(--fs-small);
   color: var(--ink-2);
 }
 
@@ -1071,7 +1141,7 @@
 }
 
 .sc-costs {
-  --cols: 24px 13rem minmax(0, 1fr) 240px 88px 16px 16px;
+  --cols: 24px 12rem minmax(0, 1fr) 200px 88px 7.5rem 16px;
 }
 
 .sc-costs__def {
@@ -1106,7 +1176,7 @@
 }
 
 .sc-costs__col-check {
-  grid-column: 6 / span 2;
+  grid-column: 6;
 }
 
 .sc-costs__list {
@@ -1315,6 +1385,38 @@
   aspect-ratio: 16 / 9;
 }
 
+/* ---------- Method ---------- */
+
+.sc-method {
+  margin-top: var(--sp-12);
+  padding-top: var(--sp-6);
+  border-top: var(--hairline) solid var(--edge);
+}
+
+.sc-method__title {
+  margin-bottom: var(--sp-4);
+  font-size: var(--fs-title);
+  line-height: var(--lh-title);
+}
+
+.sc-method__list {
+  display: grid;
+  grid-template-columns: 13rem minmax(0, var(--measure-text));
+  gap: var(--sp-2) var(--sp-6);
+}
+
+.sc-method__list > div {
+  display: contents;
+}
+
+.sc-method__list dt {
+  color: var(--ink-2);
+}
+
+.sc-method__list dd {
+  color: var(--ink-3);
+}
+
 /* ---------- Narrow: one column, 44px targets, nothing on hover ---------- */
 
 @media (max-width: 1080px) {
@@ -1327,10 +1429,10 @@
   }
 
   .sc-cost__row {
-    grid-template-columns: 24px minmax(0, 1fr) 120px 80px 16px 16px;
+    grid-template-columns: 24px minmax(0, 1fr) 120px 80px 16px;
     grid-template-areas:
-      'num who bar fig check caret'
-      '. what what what what what';
+      'num who bar fig caret'
+      '. what what check check';
     row-gap: var(--sp-1);
   }
 
@@ -1363,7 +1465,7 @@
   }
 
   .sc-vote {
-    grid-template-columns: 12rem minmax(0, 1fr) 3.5rem;
+    grid-template-columns: 12rem minmax(0, 1fr) 7.5rem;
     grid-template-areas:
       'seat said conf'
       'evidence evidence evidence';
@@ -1408,13 +1510,21 @@
       'head'
       'car'
       'transport'
-      'chart'
-      'radio';
+      'radio'
+      'chart';
   }
 
+  /* One column: the transcript grows with its rows up to a cap, then scrolls. */
   .sc-radio {
     min-height: 0;
-    height: min(70vh, 560px);
+  }
+
+  .sc-radio__frame {
+    position: static;
+  }
+
+  .sc-radio__list {
+    max-height: min(60vh, 520px);
   }
 
   .sc-team--loading {
@@ -1459,7 +1569,7 @@
 
   .sc-board__cols,
   .sc-row {
-    grid-template-columns: 14px 44px minmax(0, 1fr) max-content 64px;
+    grid-template-columns: 14px 44px minmax(0, 1fr) max-content 60px 16px;
     gap: var(--sp-2);
     padding: 0 var(--sp-3);
   }
@@ -1491,7 +1601,8 @@
     gap: var(--sp-2) var(--sp-3);
   }
 
-  .sc-transport__play.icon-btn {
+  .sc-transport__play.icon-btn,
+  .sc-transport__step.icon-btn {
     width: var(--h-target);
     height: var(--h-target);
   }
@@ -1531,9 +1642,26 @@
     line-height: var(--lh-heading);
   }
 
-  .sc-facts {
+  .sc-facts,
+  .sc-method__list {
     grid-template-columns: minmax(0, 1fr);
     gap: 0;
+  }
+
+  .sc-key__row {
+    grid-template-columns: minmax(0, 1fr) max-content;
+  }
+
+  .sc-key__label {
+    grid-column: 1 / -1;
+  }
+
+  .sc-key__label:empty {
+    display: none;
+  }
+
+  .sc-method__list dd {
+    margin-bottom: var(--sp-3);
   }
 
   .sc-facts dd {

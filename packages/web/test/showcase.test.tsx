@@ -35,7 +35,9 @@ import {
   buildTimeline,
   frameAt,
   indexAt,
+  keyMoments,
   LEAD_S,
+  stepMoment,
   seqAt,
   timeOfSeq,
 } from '../src/showcase/timeline';
@@ -214,6 +216,30 @@ describe('the build timeline', () => {
     // A seq between events opens at the last event before it.
     const first = tl.events[0]!.event.seq;
     expect(timeOfSeq(tl, first - 1)).toBe(0);
+  });
+
+  it('steps between changes and tests, landing once each is on the radio', () => {
+    const tl = buildTimeline(record);
+    const moments = keyMoments(tl, (ev) => ev.kind);
+    expect(moments.map((m) => m.kind)).toEqual(
+      tl.events
+        .filter((e) => e.event.kind === 'change' || e.event.kind === 'test')
+        .map((e) => e.event.kind),
+    );
+    // Each lands where its own post is the newest thing on the radio.
+    for (const m of moments) {
+      const on = tl.events[indexAt(tl, m.t)]!.event;
+      expect(on.kind).toBe('radio');
+    }
+    let t = 0;
+    const visited: number[] = [];
+    for (let m = stepMoment(moments, t, 1); m; m = stepMoment(moments, t, 1)) {
+      visited.push(m.t);
+      t = m.t;
+    }
+    expect(visited).toEqual(moments.map((m) => m.t));
+    expect(stepMoment(moments, t, -1)).toBe(moments[moments.length - 2]);
+    expect(stepMoment(moments, 0, -1)).toBeNull();
   });
 
   it('knows when the car has been signed off', () => {

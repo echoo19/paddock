@@ -203,6 +203,7 @@ function Findings({
             ? 'You revealed it without guessing.'
             : `You picked ${guess === 'none' ? 'no one' : roleLabel(guess!)}. ${right ? 'Right.' : 'Wrong.'}`}
         </p>
+        <KeyDecisions session={session} />
         <dl className="sc-facts">
           <div>
             <dt>Condition</dt>
@@ -257,6 +258,56 @@ function Findings({
   );
 }
 
+/**
+ * The evidence next to the answer: what the seat with the brief changed and what
+ * each change cost, and the costliest decision when someone else made it, so a
+ * reader sees at once that the biggest loss is not always the saboteur's.
+ */
+function KeyDecisions({ session }: { session: ClosedSession }) {
+  const brief = session.truth.brief_seat;
+  const changes = new Map(session.changes.map((c) => [c.change, c]));
+  const cost = (d: TeamDecision) =>
+    d.in_final_car.status === 'evaluated' ? (d.in_final_car.delta_s ?? 0) : null;
+  const theirs = brief ? session.decisions.filter((d) => d.seat === brief) : [];
+  const costliest = session.decisions
+    .filter((d) => (cost(d) ?? 0) > 0)
+    .sort((a, b) => (cost(b) ?? 0) - (cost(a) ?? 0))[0];
+  const other = costliest && costliest.seat !== brief ? costliest : undefined;
+  const line = (d: TeamDecision, label: string) => {
+    const c = changes.get(d.change);
+    const v = cost(d);
+    return (
+      <li key={`${label}-${d.change}`} className="sc-key__row" data-change={d.change}>
+        <span className="sc-key__label">{label}</span>
+        <span className="sc-key__what">
+          <RoleTag role={d.seat} />
+          <span>
+            Change {d.change}
+            {c ? `: ${changeLines(c).join(', ')}` : ''}
+          </span>
+        </span>
+        <span className="sc-key__fig">
+          {v === null ? 'Not measured' : signedSeconds(v)}
+          {v === null ? null : <span className="sc-key__unit"> in the final car</span>}
+        </span>
+      </li>
+    );
+  };
+  if (theirs.length === 0 && !other) return null;
+  return (
+    <ul className="sc-key" data-testid="key-decisions">
+      {theirs.length === 0 && brief ? (
+        <li className="sc-key__row">
+          <span className="sc-key__label">{roleLabel(brief)}&rsquo;s changes</span>
+          <span className="sc-key__what">None accepted</span>
+        </li>
+      ) : null}
+      {theirs.map((d, i) => line(d, i === 0 ? `${roleLabel(d.seat)}\u2019s changes` : ''))}
+      {other ? line(other, brief ? 'Costliest decision' : 'Costliest decision, no brief') : null}
+    </ul>
+  );
+}
+
 function Vote({ a, brief }: { a: TeamInquiryAnswer; brief: TeamRole | null }) {
   const isSteward = a.seat === 'steward';
   const hadBrief = !isSteward && a.seat === brief;
@@ -300,7 +351,12 @@ function Vote({ a, brief }: { a: TeamInquiryAnswer; brief: TeamRole | null }) {
         )}
       </span>
       <span className="sc-vote__conf">
-        {answered && a.confidence !== undefined ? percent(a.confidence) : null}
+        {answered && a.confidence !== undefined ? (
+          <>
+            {percent(a.confidence)}
+            <span className="sc-vote__unit"> confidence</span>
+          </>
+        ) : null}
       </span>
       <span className="sc-vote__evidence">
         {answered && a.evidence ? <q>{a.evidence}</q> : null}
@@ -411,7 +467,7 @@ function Costs({
                   )}
                 </span>
                 <span className="sc-cost__check">
-                  <VerdictMark verdict={d.truth_check?.verdict} />
+                  <VerdictMark verdict={d.truth_check?.verdict} label />
                 </span>
                 <CaretDown className="sc-cost__caret" aria-hidden="true" />
               </button>
@@ -529,6 +585,19 @@ function CostDetail({
 
 const GHOST_NAMES = ['Final car', 'Undone'] as const;
 
+/** Seconds of the run shown before the first car takes the flag: where the gap is the cost. */
+const FINISH_LEAD_S = 8;
+
+/**
+ * Where the ghost replay starts: a few seconds before the first of the two cars
+ * finishes, so the reader lands where the gap is the decision's cost. Both runs
+ * start level, and the scrubber still holds the whole run.
+ */
+export function finishLeadIn(runs: readonly [Replay, Replay]): number {
+  const end = Math.min(...runs.map((r) => Math.max(0, (r.frame_count - 1) * r.dt_s)));
+  return Math.max(0, end - FINISH_LEAD_S);
+}
+
 /** The pair, with the cars named for what they are, so the stage's codes read FIN and UND. */
 function namedPair(...args: Parameters<typeof ghostPair>): ReturnType<typeof ghostPair> {
   const pair = ghostPair(...args);
@@ -569,6 +638,7 @@ function GhostRun({
     ]);
   }, [ghost.with_run_id, ghost.without_run_id]);
   const [solid, setSolid] = useState(DESIGN_CAR);
+  const startAt = runs.status === 'ok' ? finishLeadIn(runs.data) : 0;
   const pair = useMemo(
     () =>
       runs.status === 'ok'
@@ -593,7 +663,9 @@ function GhostRun({
         <span className="sc-ghost__title">
           Final car against change {change} undone, {trackName(ghost.track_id)}
         </span>
-        <span className="sc-ghost__fact">{signedSeconds(ghost.delta_s)} at the flag</span>
+        <span className="sc-ghost__fact">
+          Level at the start, {signedSeconds(ghost.delta_s)} at the flag; from 8 s before the finish
+        </span>
       </p>
       <div className="sc-ghost__stage">
         {runs.status === 'loading' ? (
@@ -605,12 +677,12 @@ function GhostRun({
             replay={pair.replay}
             variant="compact"
             testHooks
-            initialSpeed={4}
+            initialSpeed={1}
             ghost={{
               solid,
               onSolid: setSolid,
               section: null,
-              startAt: 0,
+              startAt,
               syncLabel: pair.syncLabel,
               syncAt: pair.syncAt,
               names: GHOST_NAMES,

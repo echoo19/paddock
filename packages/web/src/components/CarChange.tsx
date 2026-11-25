@@ -28,6 +28,8 @@ interface Props {
   pos: number;
   /** Meters of length the box spans; fixed for a sequence so size changes show. */
   span?: number;
+  /** The most art pixels per meter: 24 keeps a car about 110 pixels long; a hero view may go larger. */
+  maxPpm?: number;
   className?: string;
 }
 
@@ -37,7 +39,7 @@ interface Props {
  * settles, the changed outside part outlined in its owner's color, and the
  * parts inside the car pinned where they sit, with a callout row each.
  */
-export function CarChange({ steps, pos, span = 6.2, className }: Props) {
+export function CarChange({ steps, pos, span = 6.2, maxPpm = 24, className }: Props) {
   const wrap = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const [box, setBox] = useState<{ w: number; h: number } | null>(null);
@@ -72,7 +74,7 @@ export function CarChange({ steps, pos, span = 6.2, className }: Props) {
   const H = box ? Math.floor(box.h / artPx) : 0;
   // The car fits the box with room for the wing and the outline, and stays
   // coarse enough to read as pixel art (about 110 pixels long at most).
-  const ppm = Math.min(W / span, H / 3.2, 24);
+  const ppm = Math.min(W / span, H / 3.2, maxPpm);
 
   useEffect(() => {
     const c = canvas.current;
