@@ -7,8 +7,8 @@ use serde_json::Value;
 
 use crate::{
     RaceRequest, RaceResponse, Ruleset, ScriptedRequest, ScriptedResponse, SimError,
-    TheoreticalLapRequest, TheoreticalLapResponse, TimeTrialRequest, TimeTrialResponse, Track,
-    TrackGeometry, ValidationResult,
+    TheoreticalLapRequest, TheoreticalLapResponse, TimeTrialArgs, TimeTrialRequest,
+    TimeTrialResponse, Track, TrackGeometry, ValidationResult,
 };
 
 /// Checks a design against a ruleset. Any JSON value is accepted as the design: structural
@@ -54,6 +54,12 @@ pub fn theoretical_lap(
 /// Runs a single-car time trial with the standard driver.
 pub fn run_time_trial(request: &TimeTrialRequest) -> Result<TimeTrialResponse, SimError> {
     crate::time_trial::run_time_trial(request)
+}
+
+/// Runs a single-car time trial with the standard driver from the whole SIM_API.md argument,
+/// `start_offset` included. This is what the WASM export calls.
+pub fn run_time_trial_args(args: &TimeTrialArgs) -> Result<TimeTrialResponse, SimError> {
+    crate::time_trial::run_time_trial_args(args)
 }
 
 /// Runs a multi-car race.
