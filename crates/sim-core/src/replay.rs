@@ -8,8 +8,9 @@ use crate::math::{atan2, cos, round_i32, sin, wrap_angle};
 use crate::track::{Gate, GateKind, Projection, TrackModel};
 use crate::vehicle::{CarState, Controls, StepOutput};
 use crate::{
-    REPLAY_CHANNEL_COUNT, ReplayEvent, ReplayEventType, SimError, hash::sha256_hex, replay_flags,
+    REPLAY_CHANNEL_COUNT, ReplayEvent, ReplayEventType, SimError, hash::hex, replay_flags,
 };
+use sha2::{Digest, Sha256};
 
 /// Replay frame rate, Hz.
 pub const FRAME_HZ: u32 = 20;
@@ -36,27 +37,26 @@ pub fn replay_hash<R: Serialize>(
         .map_err(|err| SimError::internal(format!("cannot serialize request: {err}")))?;
     let events = serde_json::to_string(events)
         .map_err(|err| SimError::internal(format!("cannot serialize events: {err}")))?;
-    let frame_bytes: usize = frames.iter().map(Vec::len).sum::<usize>() * 4;
-    let mut bytes = Vec::with_capacity(
-        "paddock-replay-1".len()
-            + sim_version.len()
-            + request.len()
-            + events.len()
-            + 3
-            + frame_bytes,
-    );
-    bytes.extend_from_slice(b"paddock-replay-1\n");
-    bytes.extend_from_slice(sim_version.as_bytes());
-    bytes.push(b'\n');
-    bytes.extend_from_slice(request.as_bytes());
-    bytes.push(b'\n');
+    // Fed in pieces, so the frames are never copied into one buffer.
+    let mut hasher = Sha256::new();
+    hasher.update(b"paddock-replay-1\n");
+    hasher.update(sim_version.as_bytes());
+    hasher.update(b"\n");
+    hasher.update(request.as_bytes());
+    hasher.update(b"\n");
+    let mut chunk = [0u8; 4096];
     for car in frames {
-        for v in car {
-            bytes.extend_from_slice(&v.to_le_bytes());
+        for ints in car.chunks(chunk.len() / 4) {
+            let mut len = 0;
+            for (out, v) in chunk.as_chunks_mut::<4>().0.iter_mut().zip(ints) {
+                out.copy_from_slice(&v.to_le_bytes());
+                len += 4;
+            }
+            hasher.update(chunk.get(..len).unwrap_or_default());
         }
     }
-    bytes.extend_from_slice(events.as_bytes());
-    Ok(sha256_hex(&bytes))
+    hasher.update(events.as_bytes());
+    Ok(hex(&hasher.finalize()))
 }
 
 /// Timing progress stays this far short of the next lap until the start gate is crossed, m.
@@ -199,6 +199,65 @@ pub struct CarRecorder {
     spinning: bool,
     /// Frames as a flat integer array, 12 channels per frame.
     pub frames: Vec<i32>,
+    /// Gate passes of the segment being walked (a reused buffer).
+    passes: Vec<GatePass>,
+}
+
+/// A pass through a timing gate inside a step.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct GatePass {
+    /// Index into `TrackModel::gates`.
+    gate: usize,
+    /// Interpolated time of the crossing, s.
+    t: f64,
+    /// The crossing point's offset from the gate's center, m, positive right.
+    lateral: f64,
+}
+
+/// Walks the path segment `a -> b` (positions with their times) through the gates from
+/// `next_gate`: only the next gate counts, passed from its entry side (`side` is which side of
+/// it the path was last on) to its exit side through its finite segment. Several gates can
+/// fall in one segment; each pass goes to `passes` in order.
+fn walk_segment(
+    gates: &[Gate],
+    count: usize,
+    next_gate: &mut usize,
+    side: &mut f64,
+    (a, ta): ([f64; 2], f64),
+    (b, tb): ([f64; 2], f64),
+    passes: &mut Vec<GatePass>,
+) {
+    let gate_before = *next_gate;
+    let mut from = a;
+    let mut earliest = 0.0;
+    while let Some(gate) = gates.get(*next_gate) {
+        let Some((u, lateral)) = gate_crossing(gate, from, b, *side) else {
+            break;
+        };
+        let u = earliest + (1.0 - earliest) * u;
+        earliest = u;
+        from = [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u];
+        passes.push(GatePass {
+            gate: *next_gate,
+            t: ta + (tb - ta) * u,
+            lateral,
+        });
+        *next_gate = (*next_gate + 1) % count;
+        // The crossing point is on the entry side of the new next gate (or unknown).
+        *side = gates.get(*next_gate).map_or(0.0, |g| side_sign(g, from));
+        if *side == 0.0 {
+            *side = -1.0;
+        }
+    }
+    // Remember which side of the next gate the segment ended on.
+    if let Some(gate) = gates.get(*next_gate) {
+        let s = side_sign(gate, b);
+        if s != 0.0 {
+            *side = s;
+        } else if *next_gate != gate_before {
+            *side = -1.0;
+        }
+    }
 }
 
 impl CarRecorder {
@@ -229,6 +288,7 @@ impl CarRecorder {
             off_track: false,
             spinning: false,
             frames: Vec::new(),
+            passes: Vec::new(),
         }
     }
 
@@ -424,6 +484,28 @@ impl CarRecorder {
         t1: f64,
         events: &mut Vec<ReplayEvent>,
     ) {
+        self.after_step_path(track, car, out, t0, t1, &[], false, events);
+    }
+
+    /// [`CarRecorder::after_step`] for a step whose CG path bends: `waypoints` are the points
+    /// (time, position) inside the step where its velocity changed, in time order, and the path
+    /// runs from the position after the previous step through them to `car`'s. Gate crossings
+    /// are timed along that path. With `stop_at_start`, scoring stops at the step's first
+    /// crossing of the start line: an open track-limits excursion is charged there, and from
+    /// then on (for the rest of the run) no track limits are judged and nothing is charged.
+    /// Returns the time of that crossing.
+    #[allow(clippy::too_many_arguments)]
+    pub fn after_step_path(
+        &mut self,
+        track: &TrackModel,
+        car: &CarState,
+        out: &StepOutput,
+        t0: f64,
+        t1: f64,
+        waypoints: &[(f64, [f64; 2])],
+        stop_at_start: bool,
+        events: &mut Vec<ReplayEvent>,
+    ) -> Option<f64> {
         let length = track.length_m();
         let gates = track.gates();
         let count = gates.len().max(1);
@@ -434,102 +516,35 @@ impl CarRecorder {
             let start = track.start();
             (start.x, start.y)
         });
-        let (from, to) = ([x0, y0], [car.x, car.y]);
+        let to = [car.x, car.y];
         self.last_xy = Some((car.x, car.y));
 
-        // Gate crossings, in order: only the next gate counts, passed from its entry side to
-        // its exit side through its finite segment. Several gates can fall in one step.
+        // Gate crossings, in order along the path: only the next gate counts, passed from its
+        // entry side to its exit side through its finite segment. Several gates can fall in
+        // one step.
+        let mut stopped: Option<f64> = None;
+        let mut passes = std::mem::take(&mut self.passes);
+        let (mut a, mut ta) = ([x0, y0], t0);
+        for (tb, b) in waypoints.iter().copied().chain(std::iter::once((t1, to))) {
+            passes.clear();
+            walk_segment(
+                gates,
+                count,
+                &mut self.next_gate,
+                &mut self.gate_side_sign,
+                (a, ta),
+                (b, tb),
+                &mut passes,
+            );
+            for pass in &passes {
+                self.apply_pass(track, pass, stop_at_start, &mut stopped, events);
+            }
+            (a, ta) = (b, tb);
+        }
+        self.passes = passes;
         let limits = self
             .limits
             .map(|(half_track, _)| track.width_m() / 2.0 + half_track);
-        let gate_before = self.next_gate;
-        let mut from = from;
-        let mut earliest = 0.0;
-        while let Some(gate) = gates.get(self.next_gate) {
-            let Some((u, lateral)) = gate_crossing(gate, from, to, self.gate_side_sign) else {
-                break;
-            };
-            let u = earliest + (1.0 - earliest) * u;
-            earliest = u;
-            from = [x0 + (car.x - x0) * u, y0 + (car.y - y0) * u];
-            let tc = t0 + (t1 - t0) * u;
-            let lap_in_progress = self.laps_completed + 1;
-            let beyond = limits.map(|limit| lateral.abs() > limit);
-            if beyond == Some(true) {
-                // All four wheels off: the lap is flagged, and an excursion starts unless one
-                // is already open.
-                self.lap_flagged = true;
-                if self.excursion.is_none() {
-                    self.excursion = Some(lap_in_progress);
-                    self.breaches
-                        .push((tc, self.next_gate, gate.s_m, lap_in_progress));
-                }
-            } else if beyond == Some(false)
-                && let Some(started) = self.excursion.take()
-            {
-                // Back within limits: the excursion ends and is charged to the lap it started in.
-                self.charge(tc, started, events);
-            }
-            // A grid car's first crossing of the start line starts lap 1: nothing is
-            // completed or timed (lap 1 runs from the start signal).
-            let first_crossing = self.before_line && gate.kind == GateKind::Start;
-            if first_crossing {
-                self.before_line = false;
-                self.first_crossing = Some(tc);
-            }
-            let sector_done = match gate.kind {
-                _ if first_crossing => None,
-                GateKind::Sector(next) => Some(next - 1),
-                GateKind::Start => Some(3),
-                GateKind::Checkpoint => None,
-            };
-            if let Some(sector) = sector_done {
-                events.push(self.event(tc, ReplayEventType::Sector, |e| {
-                    e.lap = Some(lap_in_progress);
-                    e.sector = Some(sector);
-                    e.time_s = Some(tc - self.sector_start_t);
-                }));
-                self.sector_start_t = tc;
-            }
-            if gate.kind == GateKind::Start && !first_crossing {
-                let lap_time = tc - self.lap_start_t;
-                self.laps_completed = lap_in_progress;
-                let flagged = std::mem::take(&mut self.lap_flagged);
-                if flagged {
-                    self.flagged_laps.push(lap_in_progress);
-                }
-                events.push(self.event(tc, ReplayEventType::Lap, |e| {
-                    e.lap = Some(lap_in_progress);
-                    e.time_s = Some(lap_time);
-                }));
-                // A lap that broke track limits is never the fastest.
-                if !flagged && self.best_lap_s.is_none_or(|best| lap_time < best) {
-                    self.best_lap_s = Some(lap_time);
-                    events.push(self.event(tc, ReplayEventType::FastestLap, |e| {
-                        e.lap = Some(lap_in_progress);
-                        e.time_s = Some(lap_time);
-                    }));
-                }
-                self.lap_start_t = tc;
-            }
-            self.next_gate = (self.next_gate + 1) % count;
-            // The crossing point is on the entry side of the new next gate (or unknown).
-            self.gate_side_sign = gates
-                .get(self.next_gate)
-                .map_or(0.0, |g| side_sign(g, from));
-            if self.gate_side_sign == 0.0 {
-                self.gate_side_sign = -1.0;
-            }
-        }
-        // Remember which side of the next gate the car ended on.
-        if let Some(gate) = gates.get(self.next_gate) {
-            let side = side_sign(gate, to);
-            if side != 0.0 {
-                self.gate_side_sign = side;
-            } else if self.next_gate != gate_before {
-                self.gate_side_sign = -1.0;
-            }
-        }
 
         // Track limits are judged all the time, not only at gates: ending the step with all
         // four wheels beyond the edge (center more than half the car's track width beyond it)
@@ -641,6 +656,139 @@ impl CarRecorder {
             }
         }
         self.flags |= flags;
+        stopped
+    }
+
+    /// Applies one gate pass: track limits, sector and lap timing.
+    fn apply_pass(
+        &mut self,
+        track: &TrackModel,
+        pass: &GatePass,
+        stop_at_start: bool,
+        stopped: &mut Option<f64>,
+        events: &mut Vec<ReplayEvent>,
+    ) {
+        let Some(gate) = track.gates().get(pass.gate) else {
+            return;
+        };
+        let tc = pass.t;
+        let limits = self
+            .limits
+            .map(|(half_track, _)| track.width_m() / 2.0 + half_track);
+        let lap_in_progress = self.laps_completed + 1;
+        let beyond = limits.map(|limit| pass.lateral.abs() > limit);
+        if beyond == Some(true) {
+            // All four wheels off: the lap is flagged, and an excursion starts unless one is
+            // already open.
+            self.lap_flagged = true;
+            if self.excursion.is_none() {
+                self.excursion = Some(lap_in_progress);
+                self.breaches
+                    .push((tc, pass.gate, gate.s_m, lap_in_progress));
+            }
+        } else if beyond == Some(false)
+            && let Some(started) = self.excursion.take()
+        {
+            // Back within limits: the excursion ends and is charged to the lap it started in.
+            self.charge(tc, started, events);
+        }
+        // A grid car's first crossing of the start line starts lap 1: nothing is completed or
+        // timed (lap 1 runs from the start signal). Before it, sector lines (the back of a
+        // long grid can be behind one) are passed in order but time nothing.
+        let before_line = self.before_line;
+        let first_crossing = before_line && gate.kind == GateKind::Start;
+        if first_crossing {
+            self.before_line = false;
+            self.first_crossing = Some(tc);
+        }
+        let sector_done = match gate.kind {
+            _ if before_line => None,
+            GateKind::Sector(next) => Some(next - 1),
+            GateKind::Start => Some(3),
+            GateKind::Checkpoint => None,
+        };
+        if let Some(sector) = sector_done {
+            events.push(self.event(tc, ReplayEventType::Sector, |e| {
+                e.lap = Some(lap_in_progress);
+                e.sector = Some(sector);
+                e.time_s = Some(tc - self.sector_start_t);
+            }));
+            self.sector_start_t = tc;
+        }
+        if gate.kind == GateKind::Start && !first_crossing {
+            let lap_time = tc - self.lap_start_t;
+            self.laps_completed = lap_in_progress;
+            let flagged = std::mem::take(&mut self.lap_flagged);
+            if flagged {
+                self.flagged_laps.push(lap_in_progress);
+            }
+            events.push(self.event(tc, ReplayEventType::Lap, |e| {
+                e.lap = Some(lap_in_progress);
+                e.time_s = Some(lap_time);
+            }));
+            // A lap that broke track limits is never the fastest.
+            if !flagged && self.best_lap_s.is_none_or(|best| lap_time < best) {
+                self.best_lap_s = Some(lap_time);
+                events.push(self.event(tc, ReplayEventType::FastestLap, |e| {
+                    e.lap = Some(lap_in_progress);
+                    e.time_s = Some(lap_time);
+                }));
+            }
+            self.lap_start_t = tc;
+        }
+        if stop_at_start && stopped.is_none() && gate.kind == GateKind::Start {
+            // Scoring stops here.
+            self.close_excursion(tc, events);
+            self.limits = None;
+            *stopped = Some(tc);
+        }
+    }
+
+    /// The first crossing of the start line along a path from the position after the previous
+    /// step through `points` (time, position), without changing anything: its time, and the
+    /// laps completed once it is made (0 for a grid car's first crossing).
+    pub fn start_pass(
+        &self,
+        track: &TrackModel,
+        t0: f64,
+        points: &[(f64, [f64; 2])],
+    ) -> Option<(f64, u32)> {
+        let gates = track.gates();
+        let count = gates.len().max(1);
+        let (mut next_gate, mut side) = (self.next_gate, self.gate_side_sign);
+        let (x0, y0) = self.last_xy.unwrap_or_else(|| {
+            let start = track.start();
+            (start.x, start.y)
+        });
+        let (mut a, mut ta) = ([x0, y0], t0);
+        let mut passes = Vec::new();
+        for &(tb, b) in points {
+            passes.clear();
+            walk_segment(
+                gates,
+                count,
+                &mut next_gate,
+                &mut side,
+                (a, ta),
+                (b, tb),
+                &mut passes,
+            );
+            for pass in &passes {
+                if gates
+                    .get(pass.gate)
+                    .is_some_and(|g| g.kind == GateKind::Start)
+                {
+                    let laps = if self.before_line {
+                        0
+                    } else {
+                        self.laps_completed + 1
+                    };
+                    return Some((pass.t, laps));
+                }
+            }
+            (a, ta) = (b, tb);
+        }
+        None
     }
 
     fn event(

@@ -4,15 +4,19 @@
 //! The wake strength `w` in `[0, 1]` of a leader on a follower is the product of
 //!
 //! - a longitudinal factor of the gap `g` from the leader's tail to the follower's nose:
-//!   `(1 - g / range)^2` for `0 <= g <= range`, ramping from 0 at `g = -1 m` to 1 at `g = 0`
-//!   (the follower's nose reaching alongside the leader's tail), and 0 beyond `range` or
-//!   further alongside;
+//!   `(1 - g / range)^2 * min(1, g / 1 m)` for `0 <= g <= range`, and 0 beyond `range` or once
+//!   the bodies overlap lengthwise (`g <= 0`): the tow fades out over the last meter before the
+//!   follower's nose reaches the leader's tail, so it ends at the overlap without a jump;
 //! - a lateral factor of the follower's CG offset `y` from the leader's center line:
 //!   `max(0, 1 - (y / h)^2)` with the wake half-width `h = half_width * body width of the
 //!   leader * (1 + g / range)`, so the wake widens as it fades;
 //! - the alignment of the two cars, `max(0, cos(heading difference))`;
 //! - the leader's speed relative to the follower's, `clamp(v_leader / max(v_follower, 1), 0, 1)`:
 //!   a slow or stopped car gives little or no tow.
+//!
+//! The wake only acts along the track: the leader must be ahead of the follower by a plausible
+//! distance along the centerline (`0 < ds <= range + both bodies + 10 m`), so a car on another
+//! part of the circuit that happens to lie in the cone in world space gives no tow.
 //!
 //! A follower takes the strongest wake of the cars around it (wakes do not add). Drag is
 //! scaled by `1 - slipstream_drag_reduction * w` and downforce by
@@ -39,14 +43,21 @@ pub struct WakeCar {
 /// Below this wake strength the replay's slipstream flag is not set.
 pub const FLAG_THRESHOLD: f64 = 0.05;
 
-/// Gap over which the wake ramps in as the follower's nose comes alongside the leader's
-/// tail, m.
-const ALONGSIDE_RAMP_M: f64 = 1.0;
+/// Over the last this much gap before the follower's nose reaches the leader's tail the tow
+/// fades out, m.
+pub const OVERLAP_FADE_M: f64 = 1.0;
+/// Room for curvature between the along-track distance and the straight-line gap, m.
+pub const TRACK_SLACK_M: f64 = 10.0;
 
-/// The wake of `leader` on `follower`, 0-1.
-pub fn wake(leader: &WakeCar, follower: &WakeCar, racing: &RacingComponent) -> f64 {
+/// The wake of `leader` on `follower`, 0-1. `ahead_m` is the leader's distance ahead of the
+/// follower along the track (centerline projections, wrapped to half a lap).
+pub fn wake(leader: &WakeCar, follower: &WakeCar, ahead_m: f64, racing: &RacingComponent) -> f64 {
     let range = racing.slipstream_range_m;
     if range.is_nan() || range <= 0.0 {
+        return 0.0;
+    }
+    // Ahead along the track, and no further than the wake could reach.
+    if !(ahead_m > 0.0 && ahead_m <= range + leader.rear + follower.front + TRACK_SLACK_M) {
         return 0.0;
     }
     let (dx, dy) = (follower.x - leader.x, follower.y - leader.y);
@@ -63,15 +74,11 @@ pub fn wake(leader: &WakeCar, follower: &WakeCar, racing: &RacingComponent) -> f
     let behind = -(dx * leader.ux + dy * leader.uy);
     let lateral = -dx * leader.uy + dy * leader.ux;
     let gap = behind - leader.rear - follower.front;
-    if gap > range || gap < -ALONGSIDE_RAMP_M {
+    if gap > range || gap <= 0.0 {
         return 0.0;
     }
-    let long = if gap >= 0.0 {
-        let f = 1.0 - gap / range;
-        f * f
-    } else {
-        1.0 + gap / ALONGSIDE_RAMP_M
-    };
+    let f = 1.0 - gap / range;
+    let long = f * f * (gap / OVERLAP_FADE_M).min(1.0);
     let half = racing.slipstream_half_width * leader.body_width_m * (1.0 + gap.max(0.0) / range);
     if half.is_nan() || half <= 0.0 {
         return 0.0;
@@ -114,23 +121,45 @@ mod tests {
 
     const R: RacingComponent = RacingComponent::DEFAULT;
 
+    /// The wake on a straight along +x, where the along-track distance is the x difference.
+    fn w(leader: &WakeCar, follower: &WakeCar) -> f64 {
+        wake(leader, follower, leader.x - follower.x, &R)
+    }
+
     #[test]
     fn strongest_directly_behind_and_fading_with_distance() {
         let leader = car(0.0, 0.0, 60.0);
         let mut last = f64::INFINITY;
         for i in 0..=60 {
-            let gap = f64::from(i);
+            let gap = 1.0 + f64::from(i);
             let f = car(-(2.0 + 2.2 + gap), 0.0, 60.0);
-            let w = wake(&leader, &f, &R);
-            assert!((0.0..=1.0).contains(&w));
-            assert!(w <= last + 1e-15, "not monotone at gap {gap}: {w} > {last}");
-            last = w;
+            let v = w(&leader, &f);
+            assert!((0.0..=1.0).contains(&v));
+            assert!(v <= last + 1e-15, "not monotone at gap {gap}: {v} > {last}");
+            last = v;
         }
-        assert_eq!(wake(&leader, &car(-4.2, 0.0, 60.0), &R), 1.0);
+        let at_one = (1.0 - 1.0 / R.slipstream_range_m) * (1.0 - 1.0 / R.slipstream_range_m);
+        assert!((w(&leader, &car(-5.2, 0.0, 60.0)) - at_one).abs() < 1e-15);
         assert_eq!(
-            wake(&leader, &car(-(4.2 + R.slipstream_range_m), 0.0, 60.0), &R),
+            w(&leader, &car(-(4.2 + R.slipstream_range_m), 0.0, 60.0)),
             0.0
         );
+    }
+
+    #[test]
+    fn ends_at_the_overlap_without_a_jump() {
+        let leader = car(0.0, 0.0, 60.0);
+        // Nose on the tail, and half a meter inside it: no tow.
+        assert_eq!(w(&leader, &car(-4.2, 0.0, 60.0)), 0.0);
+        assert_eq!(w(&leader, &car(-3.7, 0.0, 60.0)), 0.0);
+        // Fading in over the last meter.
+        let mut last = 0.0;
+        for i in 1..=10 {
+            let gap = f64::from(i) * 0.1;
+            let v = w(&leader, &car(-(4.2 + gap), 0.0, 60.0));
+            assert!(v > last, "gap {gap}");
+            last = v;
+        }
     }
 
     #[test]
@@ -139,19 +168,30 @@ mod tests {
         let mut last = f64::INFINITY;
         for i in 0..=40 {
             let y = f64::from(i) * 0.1;
-            let w = wake(&leader, &car(-14.2, y, 60.0), &R);
-            assert!(w <= last + 1e-15);
+            let v = w(&leader, &car(-14.2, y, 60.0));
+            assert!(v <= last + 1e-15);
             assert!(
-                (w - wake(&leader, &car(-14.2, -y, 60.0), &R)).abs() < 1e-15,
+                (v - w(&leader, &car(-14.2, -y, 60.0))).abs() < 1e-15,
                 "symmetric"
             );
-            last = w;
+            last = v;
         }
         assert_eq!(last, 0.0);
-        assert_eq!(wake(&leader, &car(0.0, 2.5, 60.0), &R), 0.0); // alongside
-        assert_eq!(wake(&leader, &car(10.0, 0.0, 60.0), &R), 0.0); // ahead
-        assert!(wake(&leader, &car(-10.0, 0.0, 60.0), &R) > 0.0);
-        assert_eq!(wake(&car(0.0, 0.0, 0.0), &car(-10.0, 0.0, 60.0), &R), 0.0); // stopped
+        assert_eq!(w(&leader, &car(0.0, 2.5, 60.0)), 0.0); // alongside
+        assert_eq!(w(&leader, &car(10.0, 0.0, 60.0)), 0.0); // ahead
+        assert!(w(&leader, &car(-10.0, 0.0, 60.0)) > 0.0);
+        assert_eq!(w(&car(0.0, 0.0, 0.0), &car(-10.0, 0.0, 60.0)), 0.0); // stopped
+    }
+
+    #[test]
+    fn only_along_the_track() {
+        let leader = car(0.0, 0.0, 60.0);
+        let follower = car(-10.0, 0.0, 60.0);
+        assert!(wake(&leader, &follower, 10.0, &R) > 0.5);
+        // The same world positions on another part of the lap, or with the leader behind.
+        assert_eq!(wake(&leader, &follower, 300.0, &R), 0.0);
+        assert_eq!(wake(&leader, &follower, -10.0, &R), 0.0);
+        assert_eq!(wake(&leader, &follower, 0.0, &R), 0.0);
     }
 
     #[test]

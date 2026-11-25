@@ -9,7 +9,7 @@ use crate::track::TrackModel;
 use crate::validate::check_ruleset;
 use crate::vehicle::{CarState, Controls, STEP_HZ, StepOutput};
 use crate::{
-    DEFAULT_CAR_ID, DEFAULT_CAR_NAME, Design, RaceCar, Replay, ReplayChannels, ReplayEvent,
+    DEFAULT_CAR_ID, DEFAULT_CAR_NAME, Design, Replay, ReplayCar, ReplayChannels, ReplayEvent,
     ReplayEventType, ReplayFormat, ReplayKind, Ruleset, SIM_VERSION, ScriptedFinalState,
     ScriptedInput, ScriptedRequest, ScriptedResponse, SimError, Track,
 };
@@ -159,7 +159,7 @@ pub fn run_scripted(request: &ScriptedRequest) -> Result<ScriptedResponse, SimEr
             dt_s: FRAME_DT_S,
             frame_count: u32::try_from(frame_count).unwrap_or(u32::MAX),
             channels: ReplayChannels,
-            cars: vec![RaceCar {
+            cars: vec![ReplayCar {
                 car_id: DEFAULT_CAR_ID.to_owned(),
                 name: request
                     .design
@@ -168,6 +168,7 @@ pub fn run_scripted(request: &ScriptedRequest) -> Result<ScriptedResponse, SimEr
                     .and_then(|c| c.name.clone())
                     .unwrap_or_else(|| DEFAULT_CAR_NAME.to_owned()),
                 design: request.design.clone(),
+                body: None,
                 model: None,
                 harness: None,
             }],

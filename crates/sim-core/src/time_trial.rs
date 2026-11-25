@@ -11,7 +11,7 @@ use crate::validate::check_ruleset;
 use crate::vehicle::{CarState, Controls, STEP_HZ, StepOutput};
 use crate::{
     CarSpec, CornerTelemetry, Design, Incident, IncidentType, LapTelemetry, PeakG, PerWheel,
-    RaceCar, Replay, ReplayChannels, ReplayEvent, ReplayEventType, ReplayFormat, ReplayKind,
+    Replay, ReplayCar, ReplayChannels, ReplayEvent, ReplayEventType, ReplayFormat, ReplayKind,
     Ruleset, RunStatus, SIM_VERSION, SimError, Telemetry, TimeTrialRequest, TimeTrialResponse,
     Trace, Track, replay_flags,
 };
@@ -776,10 +776,11 @@ fn run_with_line<'c>(
             dt_s: crate::replay::FRAME_DT_S,
             frame_count: u32::try_from(frame_count).unwrap_or(u32::MAX),
             channels: ReplayChannels,
-            cars: vec![RaceCar {
+            cars: vec![ReplayCar {
                 car_id: car_id.to_owned(),
                 name: name.to_owned(),
                 design: request.design.clone(),
+                body: None,
                 model: None,
                 harness: None,
             }],

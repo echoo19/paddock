@@ -146,9 +146,9 @@ pub struct Components {
     /// One per tier, index 0 is tier 1.
     pub brakes: [BrakeComponent; 3],
     pub aero: AeroComponent,
-    /// Car-to-car contact, slipstream, body shape, and the start. Not yet in
-    /// `ruleset.schema.json` (a proposed, additive change); when absent the simulator uses
-    /// [`RacingComponent::DEFAULT`], so a ruleset without it means exactly those numbers.
+    /// Car-to-car contact, slipstream, body shape, and the start (`components.racing`,
+    /// optional). When absent the simulator uses [`RacingComponent::DEFAULT`], the defaults in
+    /// PHYSICS.md section 15, so a ruleset without it means exactly those numbers.
     #[serde(
         default,
         deserialize_with = "super::non_null",

@@ -77,12 +77,16 @@ assert.equal(race.result.classification[0].laps_completed, 2);
 assert.equal(race.replay.kind, 'race');
 assert.equal(race.replay.hash, race.result.replay_hash);
 assert.equal(race.replay.frames.length, 3);
+// Race replays carry each car's contact body.
+for (const car of race.replay.cars) {
+  assert.ok(car.body.front_m > 0 && car.body.rear_m > 0 && car.body.width_m > car.design.chassis.track_width_m);
+}
 assert.equal(race.replay.events[0].type, 'start');
 assert.ok(race.replay.events.some((e) => e.type === 'finish'));
 // Grid cars start behind the line: lap -1 in the first frame.
 for (const frames of race.replay.frames) assert.equal(frames[8], -1);
-assert.equal(race.result.result_hash, '56eaf2318ebd3946d525e28c5b380062e85a1bc65fbe8f7f125faebb6dc86698');
-assert.equal(race.result.replay_hash, 'afd88d4b42902b7c11c50d5ac917b65dd75d34785cc921e0606ff75cb44a4be9');
+assert.equal(race.result.result_hash, '29c033abda9393be8d15fb577c130f4668f7ee5f066d78130b0e33b7a863b69e');
+assert.equal(race.result.replay_hash, '39fb90cddc1ebf0ebdea586be296b34856d4e56bdddd910b04cd4ae162ae5eeb');
 const quietRace = valueOf(sim.run_race(JSON.stringify({ ...JSON.parse(raceRequest), record_replay: false })));
 assert.equal(quietRace.replay, undefined);
 assert.deepEqual(quietRace.result, race.result);
@@ -139,6 +143,7 @@ const scripted = valueOf(first);
 assert.equal(scripted.replay_hash, 'a3294e37478e987f3d30836cd80b1af3002d1fa59e7cc8b97869e2cb0d4fbbfe');
 assert.equal(scripted.replay.hash, scripted.replay_hash);
 assert.equal(scripted.replay.frame_count, 401);
+assert.equal(scripted.replay.cars[0].body, undefined);
 assert.equal(scripted.final_state.t_s, 20);
 assert.ok(scripted.max_speed_ms > 30);
 const quiet = valueOf(sim.run_scripted(JSON.stringify({ ...scriptedRequest, record_replay: false })));
@@ -176,6 +181,7 @@ assert.ok(
 assert.equal(telemetry.trace.speed_kph.length, geometry.centerline.length);
 assert.ok(telemetry.corners.length > 0);
 assert.equal(trial.replay.hash, telemetry.replay_hash);
+assert.equal(trial.replay.cars[0].body, undefined);
 assert.ok(trial.replay.events.some((e) => e.type === 'finish'));
 // Pinned in crates/sim-wasm/tests/envelope.rs as well: native and WASM must agree. The hash
 // changes whenever the driver does; update both together.
