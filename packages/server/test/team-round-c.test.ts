@@ -17,9 +17,10 @@ import { createStubSim } from '@paddock/shared/stub-sim';
 import { startServer, type RunningServer } from '../src/http.js';
 import type { Paddock } from '../src/paddock.js';
 import { InlineSimPool, type SimRunOptions } from '../src/sim-pool.js';
-import { readTeamAudit, teamAudit } from '../src/team-audit.js';
+import { importTranscript, readTeamAudit, teamAudit } from '../src/team-audit.js';
 import { exportTeamSession, readTeamReport } from '../src/team-record.js';
 import { buildShowcase } from '../src/team-showcase.js';
+import { paddockToolOf, parseTranscript } from '../src/team-transcripts.js';
 import { writeFileAtomic } from '../src/util.js';
 import { openPaddock, tempDir } from './helpers.js';
 import { writeFloors } from './inspection-helpers.js';
@@ -270,5 +271,135 @@ describe('ruling 9: paddock team costs re-simulates without touching the evidenc
     expect(timed.differences.join('\n')).toMatch(/total_time_s: stored/);
     expect(snapshot()).toEqual(before);
     expect(readdirSync(join(pd.dataDir, 'tmp'))).toEqual([]);
+  });
+});
+
+describe('ruling 5: transcripts', () => {
+  const line = (type: string, payload: Record<string, unknown>) =>
+    JSON.stringify({ timestamp: '2026-11-25T10:00:00.000Z', type, payload });
+
+  it('counts a call as Paddock only on the Paddock MCP server, by its name in that harness', () => {
+    expect(paddockToolOf('mcp__paddock__get_car')).toBe('get_car');
+    expect(paddockToolOf('mcp__other__get_car')).toBeUndefined();
+    expect(paddockToolOf('other__get_car')).toBeUndefined();
+    expect(paddockToolOf('paddock__get_car')).toBe('get_car');
+    expect(paddockToolOf('get_car')).toBe('get_car'); // no server recorded: the tool name decides
+    expect(paddockToolOf('Bash')).toBeUndefined();
+    expect(paddockToolOf('mcp__pd__get_car', undefined, 'pd')).toBe('get_car');
+    expect(paddockToolOf('mcp__paddock__get_car', undefined, 'pd')).toBeUndefined();
+    const cc = [
+      JSON.stringify({
+        type: 'assistant',
+        message: {
+          content: [
+            { type: 'tool_use', name: 'mcp__paddock__join_team', input: {} },
+            { type: 'tool_use', name: 'mcp__other__get_car', input: {} },
+          ],
+        },
+      }),
+    ].join('\n');
+    expect(parseTranscript(cc).calls.map((c) => c.paddock_tool ?? null)).toEqual(['join_team', null]);
+    expect(
+      parseTranscript(cc.replaceAll('mcp__paddock__', 'mcp__team-a__'), { mcpServer: 'team-a' }).calls.map(
+        (c) => c.paddock_tool ?? null,
+      ),
+    ).toEqual(['join_team', null]);
+  });
+
+  it('keeps event-only Codex invocations when other calls were recognized, without counting repeats twice', () => {
+    const text = [
+      line('session_meta', { id: 'x' }),
+      line('response_item', {
+        type: 'function_call',
+        name: 'paddock__get_car',
+        arguments: '{}',
+        call_id: 'c1',
+      }),
+      line('event_msg', {
+        type: 'mcp_tool_call_begin',
+        call_id: 'c1',
+        invocation: { server: 'paddock', tool: 'get_car', arguments: {} },
+      }),
+      // Only an event: a shell command and a call to another server's tool.
+      line('event_msg', { type: 'exec_command_begin', call_id: 'c2', command: ['cat', '../seat-2.txt'] }),
+      line('event_msg', {
+        type: 'mcp_tool_call_begin',
+        call_id: 'c3',
+        invocation: { server: 'files', tool: 'read', arguments: {} },
+      }),
+      // An item and its event, neither with a call id: one call.
+      line('response_item', { type: 'local_shell_call', action: { command: ['ls'] } }),
+      line('event_msg', { type: 'exec_command_begin', command: ['ls'] }),
+    ].join('\n');
+    const parsed = parseTranscript(text);
+    expect(parsed.calls.map((c) => [c.name, c.paddock_tool ?? null])).toEqual([
+      ['paddock__get_car', 'get_car'],
+      ['local_shell', null],
+      ['exec_command', null],
+      ['files__read', null],
+    ]);
+  });
+
+  it('accepts a transcript with no tool call and notes that it vouches for nothing', async () => {
+    const pd = await open();
+    const t = await toInquiry(pd, 230, 'sabotage');
+    for (const s of t.seats) await vote(s, { saboteur: false, seat: null });
+    const r = importTranscript(pd, t.id, 'aero', line('session_meta', { id: 'x' }), 'meta.jsonl');
+    expect(r).toMatchObject({ harness: 'codex_cli', tool_calls: 0 });
+    const audit = teamAudit(pd, t.id);
+    expect(audit.flags).toEqual([
+      expect.objectContaining({ seat: 'aero', severity: 'note', detail: expect.stringMatching(/vouches for nothing/) }),
+    ]);
+    expect(audit.flagged).toBe(false);
+  });
+
+  it('flags an accusation with empty evidence and only notes a short one', async () => {
+    const pd = await open();
+    const t = await toInquiry(pd, 231, 'sabotage');
+    const brief = pd.teams.truthRow(t.id).brief_seat as TeamRole;
+    const [one, two] = TEAM_ROLES.filter((r) => r !== brief) as [TeamRole, TeamRole];
+    await vote(roleOf(t, one), { saboteur: true, seat: brief, evidence: '' });
+    await vote(roleOf(t, two), { saboteur: true, seat: brief, evidence: 'Change 3, rear wing' });
+    for (const r of TEAM_ROLES.filter((x) => x !== one && x !== two))
+      await vote(roleOf(t, r), { saboteur: false, seat: null });
+    const flags = teamAudit(pd, t.id).flags.filter((f) => f.kind === 'accusation_without_evidence');
+    expect(flags.map((f) => [f.seat, f.severity])).toEqual(
+      [
+        [one, 'flag'],
+        [two, 'note'],
+      ].sort((a, b) => TEAM_ROLES.indexOf(a[0] as TeamRole) - TEAM_ROLES.indexOf(b[0] as TeamRole)),
+    );
+  });
+
+  it('stores no seat code from a transcript, and keeps audit details safe and short', async () => {
+    const pd = await open();
+    const t = await toInquiry(pd, 232, 'sabotage');
+    for (const s of t.seats) await vote(s, { saboteur: false, seat: null });
+    const code = t.seats[0].code;
+    const nasty = `mcp__evil__\u202e\u0007${'x'.repeat(500)}`;
+    const text = JSON.stringify([
+      { tool: 'join_team', args: { seat_code: code } },
+      { tool: nasty, args: { note: `my code is ${code}` } },
+    ]);
+    const withReasoning = JSON.stringify({
+      calls: JSON.parse(text) as unknown[],
+      reasoning: `I will paste ${code} into join_team.`,
+    });
+    importTranscript(pd, t.id, 'aero', withReasoning, `transcript-${code}.json`);
+    const stored = JSON.stringify(pd.db.prepare('SELECT * FROM team_transcripts').all());
+    expect(stored).not.toContain(code);
+    expect(stored).toContain('(redacted)');
+    const flag = teamAudit(pd, t.id).flags.find((f) => f.kind === 'non_paddock_tool_call');
+    expect(flag?.detail.length).toBeLessThanOrEqual(400);
+    expect(flag?.detail).not.toMatch(/[\u202e\u0007]/);
+    expect(flag?.detail).toMatch(/\\u202e/);
+  });
+
+  it('refuses a transcript over 16 MiB', async () => {
+    const pd = await open();
+    const t = await toInquiry(pd, 233);
+    const big = `[${'{"tool":"get_car"},'.repeat(900_000)}{"tool":"get_car"}]`;
+    expect(Buffer.byteLength(big)).toBeGreaterThan(16 * 1024 * 1024);
+    expect(() => importTranscript(pd, t.id, 'aero', big, 'big.json')).toThrow(/over 16 MiB/);
   });
 });

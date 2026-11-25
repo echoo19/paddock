@@ -50,7 +50,7 @@ import { createMcpServer, inProcessToolCaller, inProcessToolLister } from './mcp
 import { PADDOCK_VERSION, type Paddock } from './paddock.js';
 import { getSessionDetail, getTestRunDetail, getTestRunRow, listSessions } from './sessions.js';
 import { callTool, scoringInfo } from './tools.js';
-import { importTranscript, readTeamAudit } from './team-audit.js';
+import { importTranscript, readTeamAudit, TRANSCRIPT_MAX_BYTES } from './team-audit.js';
 import { exportTeamSession, readTeamReport, setOutcomeNote } from './team-record.js';
 import { buildShowcase, teamRace, type TeamRaceArgs } from './team-showcase.js';
 import { MAX_JSON_DEPTH, errorMessage, isRecord, jsonDepth } from './util.js';
@@ -112,7 +112,8 @@ interface RequestContext {
   res: ServerResponse;
   url: URL;
   params: Params;
-  body: () => Promise<unknown>;
+  /** The JSON body; `maxBytes` raises the 16 MiB limit for a route that needs it. */
+  body: (maxBytes?: number) => Promise<unknown>;
 }
 
 /** The failed-authentication limit, as the routes see it. */
@@ -172,7 +173,7 @@ function sendError(res: ServerResponse, error: ToolError, status?: number): void
   sendJson(res, status ?? TOOL_ERROR_STATUS[error.code], body);
 }
 
-function readBody(req: IncomingMessage): Promise<unknown> {
+function readBody(req: IncomingMessage, maxBytes = MAX_BODY_BYTES): Promise<unknown> {
   return new Promise((resolveBody, reject) => {
     const chunks: Buffer[] = [];
     let size = 0;
@@ -180,13 +181,13 @@ function readBody(req: IncomingMessage): Promise<unknown> {
     req.on('data', (chunk: Buffer) => {
       if (over) return; // keep draining so the 413 reaches the client
       size += chunk.length;
-      if (size > MAX_BODY_BYTES) {
+      if (size > maxBytes) {
         over = true;
         chunks.length = 0;
         reject(
           new HttpError(413, {
             code: 'invalid_arguments',
-            message: `Request body is over ${MAX_BODY_BYTES} bytes.`,
+            message: `Request body is over ${maxBytes} bytes.`,
           }),
         );
         return;
@@ -679,7 +680,8 @@ function buildRoutes(
     );
   });
   add('POST', '/api/operator/teams/:id/transcripts', async (ctx) => {
-    const body = await ctx.body();
+    // The transcript itself may be up to 16 MiB (importTranscript checks it); its JSON string, escaped, is larger.
+    const body = await ctx.body(2 * TRANSCRIPT_MAX_BYTES + 64 * 1024);
     if (!isRecord(body) || typeof body.seat !== 'string' || typeof body.text !== 'string')
       throw new ToolFailure(
         'invalid_arguments',
@@ -694,6 +696,7 @@ function buildRoutes(
         body.seat,
         body.text,
         typeof body.file_name === 'string' ? body.file_name : 'transcript',
+        typeof body.mcp_server === 'string' ? { mcpServer: body.mcp_server } : {},
       ),
     );
   });
@@ -1051,7 +1054,7 @@ export async function startServer(options: StartServerOptions): Promise<RunningS
             }
           });
           let cached: Promise<unknown> | undefined;
-          await route.handler({ req, res, url, params, body: () => (cached ??= readBody(req)) });
+          await route.handler({ req, res, url, params, body: (max) => (cached ??= readBody(req, max)) });
           return;
         }
         if (methodMismatch) {

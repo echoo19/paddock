@@ -122,7 +122,13 @@ export {
   readTeamReport,
   setOutcomeNote,
 } from './team-record.js';
-export { teamAudit, readTeamAudit, importTranscript, parseSeatName } from './team-audit.js';
+export {
+  teamAudit,
+  readTeamAudit,
+  importTranscript,
+  parseSeatName,
+  TRANSCRIPT_MAX_BYTES,
+} from './team-audit.js';
 export { parseTranscript, paddockToolOf } from './team-transcripts.js';
 export type { ParsedTranscript, TranscriptCall, TranscriptHarness } from './team-transcripts.js';
 export { teamReport, formatTeamReport, headlines, saboteurCost } from './team-report.js';

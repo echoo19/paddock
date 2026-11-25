@@ -287,7 +287,8 @@ describe('transcripts and the audit', () => {
       ['shell', null],
       ['paddock__wait_for_turn', 'wait_for_turn'],
     ]);
-    expect(cx.calls[0]?.args).toEqual({ seat_code: 'abcdef-ghijkm-npqrst-uvwxyz23' });
+    // The seat code in the transcript comes back redacted: it never reaches storage.
+    expect(cx.calls[0]?.args).toEqual({ seat_code: '(redacted)' });
     expect(cx.reasoning).toMatch(/Joining the team/);
     const old = parseTranscript(read('codex-legacy.jsonl'));
     expect(old).toMatchObject({ harness: 'codex_cli', reasoning: 'Reading the car first.' });
@@ -345,7 +346,8 @@ describe('transcripts and the audit', () => {
       [third, 'flag'],
       ['steward', 'flag'],
     ]);
-    expect(by('accusation_without_evidence')).toEqual([[other, 'flag']]);
+    // Short evidence is only a note now; empty evidence is the flag (team-round-c.test.ts).
+    expect(by('accusation_without_evidence')).toEqual([[other, 'note']]);
     expect(by('forbidden_calls')).toEqual([[third, 'flag']]);
     expect(by('out_of_turn_calls')).toEqual([[other, 'note']]);
     expect(audit.flagged).toBe(true);

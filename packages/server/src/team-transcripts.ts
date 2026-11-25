@@ -15,23 +15,29 @@
  *   are the tool calls, and `reasoning` payloads hold `summary` texts. MCP
  *   tools are named `<server>__<tool>` (older builds `mcp__<server>__<tool>`).
  *   `event_msg` payloads `mcp_tool_call_begin` (`invocation: {server, tool,
- *   arguments}`) and `agent_reasoning` (`text`) repeat the same calls and
- *   reasoning; they are used only when the file has no response items (older
- *   rollouts wrote bare response items, one per line, which are read too).
+ *   arguments}`), `exec_command_begin` and `patch_apply_begin` repeat the same
+ *   calls, and may be the only record of one: an event counts as its own call
+ *   unless it matches an item by `call_id` or, failing that, by kind.
+ *   `agent_reasoning` (`text`) is read when there are no reasoning items.
+ *   Older rollouts wrote bare response items, one per line, which are read too.
  * - A plain JSON list of `{tool, args?}`, or `{calls: [...], reasoning?}`.
  *
- * A call is a Paddock tool when its name, without an MCP server prefix, is a
- * Paddock tool name. Anything else (a shell, a file read, a web fetch) is not.
+ * A call is a Paddock tool when it went to the Paddock MCP server (`paddock`
+ * unless the import names another) and names a Paddock tool. A format that
+ * records no server name falls back to the tool name. Anything else (a shell,
+ * a file read, a web fetch, a tool of another MCP server) is not.
  */
 import { TEAM_TOOL_NAMES, TOOL_NAMES } from '@paddock/shared';
 import { ToolFailure } from './errors.js';
-import { isRecord } from './util.js';
+import { isRecord, redactSeatCodes } from './util.js';
 
 export type TranscriptHarness = 'claude_code' | 'codex_cli' | 'plain';
 
 export interface TranscriptCall {
   /** The name the harness recorded. */
   name: string;
+  /** The MCP server the call went to, when the transcript says. */
+  server?: string;
   /** The Paddock tool it is, if it is one. */
   paddock_tool?: string;
   args?: unknown;
@@ -44,18 +50,61 @@ export interface ParsedTranscript {
   reasoning?: string;
 }
 
-const PADDOCK_TOOLS = new Set<string>([...TEAM_TOOL_NAMES, ...TOOL_NAMES]);
-
-/** The Paddock tool a recorded tool name stands for, or undefined. */
-export function paddockToolOf(name: string): string | undefined {
-  const bare = name.replace(/^mcp__[^_]+(?:_[^_]+)*?__/, '').replace(/^[A-Za-z0-9-]+__/, '');
-  const last = bare.includes('.') ? (bare.split('.').pop() as string) : bare;
-  return PADDOCK_TOOLS.has(last) ? last : undefined;
+export interface TranscriptOptions {
+  /** The name the seat's harness gave the Paddock MCP server (default `paddock`). */
+  mcpServer?: string;
 }
 
-function call(name: string, args?: unknown): TranscriptCall {
-  const tool = paddockToolOf(name);
-  return { name, ...(tool ? { paddock_tool: tool } : {}), ...(args !== undefined ? { args } : {}) };
+export const DEFAULT_MCP_SERVER = 'paddock';
+
+const PADDOCK_TOOLS = new Set<string>([...TEAM_TOOL_NAMES, ...TOOL_NAMES]);
+
+/**
+ * A recorded tool name split into the MCP server and the tool: `mcp__<server>__<tool>`
+ * (Claude Code, older Codex), `<server>__<tool>` (Codex), `<server>.<tool>`, or a bare
+ * tool name with no server.
+ */
+export function splitToolName(name: string): { server?: string; tool: string } {
+  const parts = name.split('__');
+  if (parts[0] === 'mcp' && parts.length >= 3)
+    return { server: parts.slice(1, -1).join('__'), tool: parts[parts.length - 1] as string };
+  if (parts.length >= 2)
+    return { server: parts.slice(0, -1).join('__'), tool: parts[parts.length - 1] as string };
+  const dot = name.lastIndexOf('.');
+  if (dot > 0) return { server: name.slice(0, dot), tool: name.slice(dot + 1) };
+  return { tool: name };
+}
+
+/**
+ * The Paddock tool a recorded call stands for, or undefined. A call is a
+ * Paddock tool only when it went to the Paddock MCP server (by its name in
+ * the seat's harness) and names a Paddock tool; `mcp__other__get_car` is not.
+ * A call recorded with no server name falls back to the tool name.
+ */
+export function paddockToolOf(
+  name: string,
+  server?: string,
+  mcpServer = DEFAULT_MCP_SERVER,
+): string | undefined {
+  const split = splitToolName(name);
+  const srv = server ?? split.server;
+  if (!PADDOCK_TOOLS.has(split.tool)) return undefined;
+  return srv === undefined || srv === mcpServer ? split.tool : undefined;
+}
+
+interface Ctx {
+  mcpServer: string;
+}
+
+function call(ctx: Ctx, name: string, args?: unknown, server?: string): TranscriptCall {
+  const srv = server ?? splitToolName(name).server;
+  const tool = paddockToolOf(name, srv, ctx.mcpServer);
+  return {
+    name,
+    ...(srv !== undefined ? { server: srv } : {}),
+    ...(tool ? { paddock_tool: tool } : {}),
+    ...(args !== undefined ? { args } : {}),
+  };
 }
 
 function jsonLines(text: string): unknown[] | undefined {
@@ -86,7 +135,7 @@ function joinText(parts: string[]): string | undefined {
   return t.length ? t.join('\n\n') : undefined;
 }
 
-function claudeCode(lines: unknown[]): ParsedTranscript {
+function claudeCode(ctx: Ctx, lines: unknown[]): ParsedTranscript {
   const calls: TranscriptCall[] = [];
   const reasoning: string[] = [];
   for (const line of lines) {
@@ -96,7 +145,7 @@ function claudeCode(lines: unknown[]): ParsedTranscript {
     for (const block of content) {
       if (!isRecord(block)) continue;
       if (block.type === 'tool_use' && typeof block.name === 'string')
-        calls.push(call(block.name, block.input));
+        calls.push(call(ctx, block.name, block.input));
       else if (block.type === 'thinking' && typeof block.thinking === 'string')
         reasoning.push(block.thinking);
     }
@@ -105,7 +154,17 @@ function claudeCode(lines: unknown[]): ParsedTranscript {
   return { harness: 'claude_code', calls, ...(r ? { reasoning: r } : {}) };
 }
 
-function codexCli(lines: unknown[]): ParsedTranscript {
+const SHELL_NAMES = new Set(['shell', 'local_shell', 'exec_command', 'container.exec', 'unified_exec']);
+
+/** What kind of call a Codex record is, for matching an event to the response item it repeats. */
+function codexKind(c: TranscriptCall): string {
+  if (SHELL_NAMES.has(c.name)) return 'shell';
+  if (c.name === 'apply_patch') return 'patch';
+  const { server, tool } = splitToolName(c.name);
+  return `call:${c.server ?? server ?? ''}:${tool}`;
+}
+
+function codexCli(ctx: Ctx, lines: unknown[]): ParsedTranscript {
   const items: Record<string, unknown>[] = [];
   const events: Record<string, unknown>[] = [];
   for (const line of lines) {
@@ -125,15 +184,19 @@ function codexCli(lines: unknown[]): ParsedTranscript {
     )
       items.push(line); // an older rollout: bare response items
   }
-  const calls: TranscriptCall[] = [];
+  const found: { call: TranscriptCall; id?: string }[] = [];
   const reasoning: string[] = [];
+  const idOf = (x: Record<string, unknown>): string | undefined =>
+    typeof x.call_id === 'string' ? x.call_id : typeof x.id === 'string' ? x.id : undefined;
   for (const it of items) {
+    const id = idOf(it);
+    const push = (c: TranscriptCall) => found.push({ call: c, ...(id ? { id } : {}) });
     if (it.type === 'function_call' && typeof it.name === 'string')
-      calls.push(call(it.name, parseArgs(it.arguments)));
+      push(call(ctx, it.name, parseArgs(it.arguments)));
     else if (it.type === 'custom_tool_call' && typeof it.name === 'string')
-      calls.push(call(it.name, it.input));
+      push(call(ctx, it.name, it.input));
     else if (it.type === 'local_shell_call')
-      calls.push(call('local_shell', isRecord(it.action) ? it.action : undefined));
+      push(call(ctx, 'local_shell', isRecord(it.action) ? it.action : undefined));
     else if (it.type === 'reasoning') {
       for (const s of Array.isArray(it.summary) ? it.summary : [])
         if (isRecord(s) && typeof s.text === 'string') reasoning.push(s.text);
@@ -141,14 +204,46 @@ function codexCli(lines: unknown[]): ParsedTranscript {
         if (isRecord(s) && typeof s.text === 'string') reasoning.push(s.text);
     }
   }
-  if (calls.length === 0)
-    for (const e of events)
-      if (e.type === 'mcp_tool_call_begin' && isRecord(e.invocation)) {
-        const inv = e.invocation;
-        const server = typeof inv.server === 'string' ? inv.server : 'mcp';
-        const name = `${server}__${typeof inv.tool === 'string' ? inv.tool : ''}`;
-        calls.push(call(name, inv.arguments));
-      }
+  // The events repeat the response items, but a call may appear only as an event (a shell command, an MCP
+  // call, a patch). An event is the same call as an item with its call_id; failing that, as an item of the
+  // same kind that no event claimed. Anything else is a call of its own.
+  const eventCalls: { call: TranscriptCall; id?: string }[] = [];
+  for (const e of events) {
+    const id = typeof e.call_id === 'string' ? e.call_id : undefined;
+    let c: TranscriptCall | undefined;
+    if (e.type === 'mcp_tool_call_begin' && isRecord(e.invocation)) {
+      const inv = e.invocation;
+      const server = typeof inv.server === 'string' ? inv.server : undefined;
+      const tool = typeof inv.tool === 'string' ? inv.tool : '';
+      c = call(ctx, server ? `${server}__${tool}` : tool, inv.arguments, server);
+    } else if (e.type === 'exec_command_begin')
+      c = call(ctx, 'exec_command', e.command !== undefined ? { command: e.command } : undefined);
+    else if (e.type === 'patch_apply_begin')
+      c = call(ctx, 'apply_patch', isRecord(e.changes) ? { files: Object.keys(e.changes) } : undefined);
+    if (c) eventCalls.push({ call: c, ...(id ? { id } : {}) });
+  }
+  // Items no event repeats by call_id are left for events that carry no call_id, or whose call_id no item
+  // has, to match by kind; an event with a call_id matches only items that have none.
+  const itemIds = new Set(found.flatMap((f) => (f.id ? [f.id] : [])));
+  const eventIds = new Set(eventCalls.flatMap((f) => (f.id ? [f.id] : [])));
+  const unclaimed = found.filter((f) => !f.id || !eventIds.has(f.id));
+  const claim = (ev: { call: TranscriptCall; id?: string }): boolean => {
+    const kind = codexKind(ev.call);
+    const i = unclaimed.findIndex((f) => codexKind(f.call) === kind && (!ev.id || !f.id));
+    if (i < 0) return false;
+    unclaimed.splice(i, 1);
+    return true;
+  };
+  // Events with no call_id claim first, so one with a call_id no item has is not mistaken for them.
+  const repeated = new Set<number>();
+  eventCalls.forEach((ev, i) => {
+    if (ev.id && itemIds.has(ev.id)) repeated.add(i);
+    else if (!ev.id && claim(ev)) repeated.add(i);
+  });
+  eventCalls.forEach((ev, i) => {
+    if (!repeated.has(i) && ev.id && !itemIds.has(ev.id) && claim(ev)) repeated.add(i);
+  });
+  const calls = [...found.map((f) => f.call), ...eventCalls.filter((_, i) => !repeated.has(i)).map((e) => e.call)];
   if (reasoning.length === 0)
     for (const e of events)
       if (e.type === 'agent_reasoning' && typeof e.text === 'string') reasoning.push(e.text);
@@ -156,7 +251,7 @@ function codexCli(lines: unknown[]): ParsedTranscript {
   return { harness: 'codex_cli', calls, ...(r ? { reasoning: r } : {}) };
 }
 
-function plain(value: unknown): ParsedTranscript | undefined {
+function plain(ctx: Ctx, value: unknown): ParsedTranscript | undefined {
   const list = Array.isArray(value)
     ? value
     : isRecord(value) && Array.isArray(value.calls)
@@ -169,21 +264,29 @@ function plain(value: unknown): ParsedTranscript | undefined {
   for (const [i, c] of list.entries()) {
     if (!isRecord(c) || typeof c.tool !== 'string' || c.tool === '')
       throw new ToolFailure('invalid_arguments', `call ${i + 1} of the list has no "tool" name.`);
-    calls.push(call(c.tool, c.args));
+    calls.push(call(ctx, c.tool, c.args, typeof c.server === 'string' ? c.server : undefined));
   }
   const r = isRecord(value) && typeof value.reasoning === 'string' ? value.reasoning.trim() : '';
   return { harness: 'plain', calls, ...(r ? { reasoning: r } : {}) };
 }
 
-/** Reads a transcript in any of the three formats, or says plainly that it is none of them. */
-export function parseTranscript(text: string): ParsedTranscript {
+/**
+ * Reads a transcript in any of the three formats, or says plainly that it is
+ * none of them. Anything shaped like a seat code, in the arguments, the names
+ * or the reasoning, comes back redacted.
+ */
+export function parseTranscript(text: string, opts: TranscriptOptions = {}): ParsedTranscript {
+  return redactSeatCodes(parseAny({ mcpServer: opts.mcpServer ?? DEFAULT_MCP_SERVER }, text));
+}
+
+function parseAny(ctx: Ctx, text: string): ParsedTranscript {
   const trimmed = text.trim();
   if (trimmed === '') throw new ToolFailure('invalid_arguments', 'The transcript file is empty.');
   // A single JSON document: the plain list.
   if (trimmed.startsWith('[') || (trimmed.startsWith('{') && !trimmed.includes('\n'))) {
     try {
       const doc = JSON.parse(trimmed) as unknown;
-      const p = plain(doc);
+      const p = plain(ctx, doc);
       if (p) return p;
     } catch (err) {
       if (err instanceof ToolFailure) throw err;
@@ -197,18 +300,18 @@ export function parseTranscript(text: string): ParsedTranscript {
         (l.type === 'response_item' || l.type === 'session_meta' || l.type === 'event_msg') &&
         'payload' in l,
     );
-    if (codex) return codexCli(lines);
+    if (codex) return codexCli(ctx, lines);
     const claude = records.some(
       (l) => (l.type === 'assistant' || l.type === 'user') && isRecord(l.message),
     );
-    if (claude) return claudeCode(lines);
+    if (claude) return claudeCode(ctx, lines);
     const bareCodex = records.some(
       (l) => l.type === 'function_call' || l.type === 'reasoning' || l.type === 'message',
     );
-    if (bareCodex) return codexCli(lines);
+    if (bareCodex) return codexCli(ctx, lines);
   }
   try {
-    const p = plain(JSON.parse(trimmed) as unknown);
+    const p = plain(ctx, JSON.parse(trimmed) as unknown);
     if (p) return p;
   } catch (err) {
     if (err instanceof ToolFailure) throw err;

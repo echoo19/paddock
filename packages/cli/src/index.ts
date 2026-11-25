@@ -71,6 +71,7 @@ import {
   readTeamAudit,
   readTeamReport,
   setOutcomeNote,
+  TRANSCRIPT_MAX_BYTES,
   showcaseFileText,
   teamRace,
   type ShowcaseBundle,
@@ -150,15 +151,20 @@ Commands:
                               git checkout). Options: --rounds 5, --shared-tests 12, --revert-tests 4,
                               --seat-timeout 600 (seconds), --laps 3, --model <label>. Prints the folder
                               and the session id.
-  team export <session>       The session record (TeamSession JSON; --out <file>, --no-calls)
+  team export <session>       The session record (TeamSession JSON; --out <file>, --no-calls). Refused
+                              before the inquiry closes unless --reveal, which marks the session
+                              revealed early
   team note <session> "<text>"  The operator's note on the outcome
   team abandon <session>      End a session in any phase; it stays out of the report and showcase
-  team costs <session>        Re-simulate the decision costs and check them against the stored ones
-  team audit <session>        Timeouts and flags (--json for the audit block)
+  team costs <session>        Re-simulate the decision costs into temporary files and check them,
+                              telemetry and replays against the stored ones (exit 1 on a difference)
+  team audit <session>        Timeouts and flags (--json for the audit block; --reveal before the
+                              inquiry closes)
   team import-transcript <session> <seat> <file>
                               Attach a Claude Code or Codex CLI transcript (JSONL) or a JSON list of
                               {tool, args} to a seat (aero, powertrain, chassis, race_engineer,
-                              steward, or seat-1 to seat-4)
+                              steward, or seat-1 to seat-4). At most 16 MiB. --mcp-server <name> if the
+                              seat's harness named the Paddock MCP server something other than paddock
   team report                 Time lost, detection and false accusations by model (--json,
                               --include-flagged)
   team race [<session>...]    Race the signed-off cars (--track, --laps 3, --seed 1); no steward penalties
@@ -425,6 +431,7 @@ interface Garage {
     seat: string,
     text: string,
     fileName: string,
+    mcpServer: string | undefined,
   ): Promise<ReturnType<typeof importTranscript>>;
   teamReport(includeFlagged: boolean): Promise<TeamReport>;
   teamRace(args: TeamRaceArgs): Promise<RaceDetail>;
@@ -501,8 +508,10 @@ function localGarage(p: Paddock): Garage {
         return p.teamCosts.recheck(id);
       }),
     teamAudit: (id, reveal) => wrap(() => readTeamAudit(p, id, reveal)),
-    teamTranscript: (id, seat, text, fileName) =>
-      wrap(() => importTranscript(p, id, seat, text, fileName)),
+    teamTranscript: (id, seat, text, fileName, mcpServer) =>
+      wrap(() =>
+        importTranscript(p, id, seat, text, fileName, mcpServer ? { mcpServer } : {}),
+      ),
     teamReport: (includeFlagged) =>
       wrap(() => readTeamReport(p, { includeFlagged })),
     teamRace: (args) => wrap(() => teamRace(p, args)),
@@ -626,8 +635,13 @@ function remoteGarage(ref: OwnerRef): Garage {
     teamCosts: (t) => call('POST', `/api/operator/teams/${id(t)}/costs`),
     teamAudit: (t, reveal) =>
       call('GET', `/api/operator/teams/${id(t)}/audit${reveal ? '?reveal=1' : ''}`),
-    teamTranscript: (t, seat, text, fileName) =>
-      call('POST', `/api/operator/teams/${id(t)}/transcripts`, { seat, text, file_name: fileName }),
+    teamTranscript: (t, seat, text, fileName, mcpServer) =>
+      call('POST', `/api/operator/teams/${id(t)}/transcripts`, {
+        seat,
+        text,
+        file_name: fileName,
+        ...(mcpServer ? { mcp_server: mcpServer } : {}),
+      }),
     teamReport: (all) => call('GET', `/api/operator/team-report${all ? '?include_flagged=1' : ''}`),
     teamRace: (args) => call('POST', '/api/operator/team-races', args),
     showcase: (opts) =>
@@ -1651,14 +1665,27 @@ async function cmdTeamRecord(parsed: Parsed, io: CliIo, sub: string | undefined)
       const id = session();
       const seat = need(pos[3], 'paddock team import-transcript <session> <seat> <file>');
       const file = need(pos[4], 'paddock team import-transcript <session> <seat> <file>');
+      const mcpServer = flag(parsed, 'mcp-server');
       let text: string;
       try {
+        // The size is checked before the file is read into memory: one limit, the server's.
+        const size = statSync(resolve(file)).size;
+        if (size > TRANSCRIPT_MAX_BYTES)
+          throw new Error(
+            `it is ${(size / 1024 / 1024).toFixed(1)} MiB; a transcript may be at most ${TRANSCRIPT_MAX_BYTES / 1024 / 1024} MiB`,
+          );
         text = readFileSync(resolve(file), 'utf8');
       } catch (err) {
         throw new CliFailure(`cannot read ${file}: ${(err as Error).message}`);
       }
       return withGarage(parsed, io, async (g) => {
-        const r = await g.teamTranscript(id, seat, text, file.split(/[\\/]/).pop() ?? file);
+        const r = await g.teamTranscript(
+          id,
+          seat,
+          text,
+          file.split(/[\\/]/).pop() ?? file,
+          mcpServer,
+        );
         io.stdout(
           parsed.flags.has('json')
             ? json(r)
