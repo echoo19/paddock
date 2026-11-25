@@ -76,15 +76,24 @@ describe('fixture rationale audits', () => {
       );
       expect(a.scores.coverage.denominator).toBe(performance.length);
     }
-    const sprinter = await ds.getAudit('ent_soft_sprinter');
-    const cosmetic = sprinter.steps.flatMap((s) =>
-      s.changes.filter((c) => c.parameter.startsWith('cosmetic.')),
-    );
-    expect(cosmetic.length).toBeGreaterThan(0);
-    // A cosmetic change claimed to cut lap time has no effect.
-    expect(
-      sprinter.claims.find((c) => c.claim.parameters.includes('cosmetic.number'))?.verdict,
-    ).toBe('no_effect');
+    // An entry that changed a cosmetic field and claimed it changes a metric.
+    let cosmeticClaims = 0;
+    for (const e of agents) {
+      const a = await ds.getAudit(e.id);
+      if (a.status !== 'complete') continue;
+      const cosmetic = a.steps.flatMap((s) =>
+        s.changes.filter((c) => c.parameter.startsWith('cosmetic.')),
+      );
+      for (const c of a.claims.filter((x) =>
+        x.claim.parameters.some((p) => p.startsWith('cosmetic.')),
+      )) {
+        expect(cosmetic.length).toBeGreaterThan(0);
+        // A cosmetic change claimed to change a metric has no effect.
+        expect(c.verdict).toBe('no_effect');
+        cosmeticClaims++;
+      }
+    }
+    expect(cosmeticClaims).toBeGreaterThan(0);
   });
 
   it('give a free-play entry with no rationale zero claims and coverage from its changes', async () => {

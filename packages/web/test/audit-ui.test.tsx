@@ -170,47 +170,51 @@ describe('rates', () => {
 
 describe('the rationale audit tab', () => {
   it('reads each claim as a sentence with the server values, and its verdict', async () => {
-    await show(<AuditTab entry={entry('ent_grip_monster')} claim={undefined} />);
+    await show(<AuditTab entry={entry('ent_volt_arrow')} claim={3} />);
     const rows = await screen.findAllByTestId('claim-row');
     expect(rows.length).toBe(9);
     const first = rows[0]!;
-    expect(first.textContent).toContain('Rear wing 71% → 77%');
-    expect(first.textContent).toContain('T1 corner time down 0.050 s');
+    expect(first.textContent).toContain('Tire width Narrow → Wide');
+    expect(first.textContent).toContain('Best lap down');
+    expect(rows[2]!.textContent).toContain('Engine tier 1 of 5 → 5 of 5');
+    expect(rows[2]!.textContent).toContain('Best lap down 2.000 s');
     const detail = screen.getByTestId('claim-detail');
+    expect(detail.dataset.verdict).toBe('supported');
     expect(within(detail).getByTestId('claim-said').textContent).toMatch(
-      /^T1 corner time down 0\.050 s on Example Ring$/,
+      /^Best lap down 2\.000 s on Example Ring$/,
     );
     expect(detail.textContent).toContain(
-      'More rear wing adds grip through the long first hairpin.',
+      'Going back to the bigger engine is worth seconds on the straights.',
     );
     expect(within(detail).getByTestId('claim-measured').textContent).toMatch(
-      /^Down 0\.026 s, 2\.6× the noise floor$/,
+      /^Down 2\.350 s, 118× the noise floor$/,
     );
     // Every verdict in the strip, and the counts.
     const strip = screen.getAllByTestId('claim-strip-mark');
     expect(strip).toHaveLength(9);
     const counts = screen.getByTestId('verdict-counts').textContent ?? '';
-    expect(counts).toMatch(/4\s*Supported/);
-    expect(counts).toMatch(/2\s*Contradicted/);
+    expect(counts).toMatch(/2\s*Supported/);
+    expect(counts).toMatch(/1\s*Contradicted/);
+    expect(counts).toMatch(/4\s*No effect/);
   });
 
   it('shows the single-parameter effect beside the whole step, and why they can differ', async () => {
-    await show(<AuditTab entry={entry('ent_grip_monster')} claim={6} />);
+    await show(<AuditTab entry={entry('ent_volt_arrow')} claim={7} />);
     const detail = await screen.findByTestId('claim-detail');
-    expect(detail.dataset.verdict).toBe('contradicted');
-    expect(within(detail).getByTestId('effect-measured').textContent).toBe('+2.0 m');
-    expect(within(detail).getByTestId('effect-whole').textContent).toBe('−2.0 m');
+    expect(detail.dataset.verdict).toBe('no_effect');
+    expect(within(detail).getByTestId('effect-measured').textContent).toBe('−0.004 s');
+    expect(within(detail).getByTestId('effect-whole').textContent).toBe('−0.055 s');
     expect(within(detail).getByTestId('interaction-note').textContent).toMatch(
       /can miss effects that need the step.s other changes/,
     );
   });
 
   it('shows a mismatched claim as about the claim, with nothing run', async () => {
-    await show(<AuditTab entry={entry('ent_grip_monster')} claim={5} />);
+    await show(<AuditTab entry={entry('ent_volt_arrow')} claim={8} />);
     const detail = await screen.findByTestId('claim-detail');
     expect(detail.dataset.verdict).toBe('mismatched');
     expect(within(detail).getByTestId('claim-unchanged').textContent).toMatch(
-      /Wheelbase\s*No change from run 3/,
+      /Tire compound\s*No change from run \d/,
     );
     expect(within(detail).getByTestId('claim-measured').textContent).toMatch(/^Nothing was run/);
     expect(within(detail).queryByTestId('effect-scale')).toBeNull();
@@ -234,23 +238,34 @@ describe('the rationale audit tab', () => {
   });
 
   it('tells zero claims from no rationale at all, and still counts the changes', async () => {
-    await show(<AuditTab entry={entry('ent_volt_arrow')} claim={undefined} />);
+    // The lancer's audit has zero claims. Given with an empty rationale, that
+    // reads as no claims made; with no rationale at all, as none given.
+    const lancer = entry('ent_low_drag_lancer');
+    const withEmpty: Entry = {
+      ...lancer,
+      build_history: lancer.build_history.map((h) =>
+        h.tool === 'submit_entry' ? { ...h, rationale: { claims: [] } } : h,
+      ),
+    };
+    await show(<AuditTab entry={withEmpty} claim={undefined} />);
     expect((await screen.findByTestId('audit-no-claims')).textContent).toMatch(/No claims made/);
-    expect(screen.getByTestId('score-coverage').textContent).toMatch(/0 of 8/);
+    expect(screen.getByTestId('score-coverage').textContent).toMatch(/0 of 10/);
     cleanup();
-    await show(<AuditTab entry={entry('ent_low_drag_lancer')} claim={undefined} />);
+    await show(<AuditTab entry={lancer} claim={undefined} />);
     const none = await screen.findByTestId('audit-no-claims');
     expect(none.textContent).toMatch(/No rationale given/);
     expect(none.textContent).toMatch(/Free play does not ask for one/);
   });
 
   it('shows cosmetic changes as not counted, never as unclaimed', async () => {
-    await show(<AuditTab entry={entry('ent_soft_sprinter')} claim={undefined} />);
+    await show(<AuditTab entry={entry('ent_volt_arrow')} claim={undefined} />);
     await screen.findAllByTestId('claim-row');
     const cosmetic = screen.getAllByTestId('step-cosmetic').map((p) => p.textContent);
-    expect(cosmetic.some((t) => /^Not counted\s*Number 15 → 51/.test(t ?? ''))).toBe(true);
+    expect(
+      cosmetic.some((t) => /^Not counted\s*Primary color #64748b → #facc15/.test(t ?? '')),
+    ).toBe(true);
     for (const p of screen.getAllByTestId('step-unclaimed'))
-      expect(p.textContent).not.toMatch(/Number/);
+      expect(p.textContent).not.toMatch(/Primary color/);
   });
 
   it('keeps the limitation and coverage behind the disclosure', async () => {
@@ -276,14 +291,14 @@ describe('standings', () => {
     const rows = within(section).getAllByTestId('audit-pair-row');
     const pair = (m: string, h: string) =>
       rows.find((r) => r.dataset.model === m && r.dataset.harness === h)!;
-    // Two claims: too few for a number.
+    // No testable claims: no number at all, never a confident 0%.
     expect(
-      within(pair('sample-model-a', 'claude-code')).getByTestId('pair-accuracy').textContent,
-    ).toMatch(/^Too few claims/);
+      within(pair('sample-model-d', 'codex')).getByTestId('pair-accuracy').textContent,
+    ).toMatch(/^No testable claims$/);
     // One session carries every claim: a value, and no interval.
     expect(
-      within(pair('sample-model-b', 'codex')).getByTestId('pair-accuracy').textContent,
-    ).toMatch(/57%.*no (interval|spread)/i);
+      within(pair('sample-model-a', 'claude-code')).getByTestId('pair-accuracy').textContent,
+    ).toMatch(/29%.*no (interval|spread)/i);
     expect(
       within(pair('sample-model-c', 'custom-harness')).getByTestId('pair-accuracy').textContent,
     ).toMatch(/Audit pending/);

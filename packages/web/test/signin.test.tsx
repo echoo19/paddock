@@ -164,7 +164,7 @@ describe('a failed-auth pause seen from a browser with no cookie', () => {
   it('the signed-out screen shows the pause and its countdown, with the ways to sign in kept', async () => {
     await mount(serverLike(false, false, 125));
     expect(await screen.findByTestId('screen-signed-out')).toBeTruthy();
-    const paused = await screen.findByTestId('signin-paused');
+    const paused = await screen.findByTestId('signin-paused', undefined, { timeout: 5000 });
     expect(paused.textContent).toMatch(/Sign-in paused/);
     expect((await screen.findByTestId('rate-limited-wait')).textContent).toMatch(/^2:0[45]$/);
     // A valid link signs in during a pause, so the ways to sign in stay.
@@ -187,7 +187,13 @@ describe('a failed-auth pause seen from a browser with no cookie', () => {
       const connect = ds.connect.bind(ds);
       ds.connect = async () => ({ ...(await connect()), mcp_url: `${location.origin}/mcp` });
       await mount(ds);
-      const notice = await screen.findByTestId('signin-link-failed');
+      // The notice waits for connect to answer (until then the jsdom host,
+      // localhost, shows the wrong-host hint in its place), so wait for it
+      // rather than for the first render; a loaded machine can take a while.
+      const notice = await screen.findByTestId('signin-link-failed', undefined, {
+        timeout: 5000,
+      });
+      expect(screen.queryByTestId('signin-wrong-host')).toBeNull();
       expect(notice.textContent).toBe(
         'That link did not sign you in. It may be used or expired; print a fresh one.',
       );

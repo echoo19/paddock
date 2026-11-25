@@ -122,7 +122,7 @@ describe('design contrast', () => {
       expect(ratio(get(ink), banner), ink).toBeGreaterThanOrEqual(4.5);
   });
 
-  it('the rationale audit\'s effect scale marks are at least 3:1 on the panel', () => {
+  it("the rationale audit's effect scale marks are at least 3:1 on the panel", () => {
     // The measured bar (ink, ink 2 within noise, danger contradicted), the
     // prediction notch and whole-step ring (ink 2), the noise band's sides
     // (ink 3) and the axis (control), on the panel and on the band's fill.

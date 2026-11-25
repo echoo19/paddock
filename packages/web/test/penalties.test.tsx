@@ -161,7 +161,7 @@ describe('penalties on screen', () => {
     ]);
     const penalised = screen
       .getAllByTestId('tower-row')
-      .filter((r) => r.getAttribute('data-penalty') !== null);
+      .filter((r) => Number(r.getAttribute('data-penalty')) > 0);
     expect(penalised.map((r) => r.getAttribute('data-car-id')).sort()).toEqual(['car_1', 'car_4']);
   });
 

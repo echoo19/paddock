@@ -75,7 +75,7 @@ export interface StandingRow extends ApiStandingRow {
  * Standings, with rationale audit scores per model and harness pair. `pairs`
  * is null from a server that does not publish audit scores.
  */
-export interface Standings extends Omit<ApiStandings, 'rows'> {
+export interface Standings extends Omit<ApiStandings, 'rows' | 'pairs'> {
   rows: StandingRow[];
   pairs: PairAudit[] | null;
 }

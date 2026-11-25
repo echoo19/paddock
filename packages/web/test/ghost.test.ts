@@ -28,13 +28,25 @@ const claimWhere = (f: (c: AuditClaim) => boolean) => {
   if (!c) throw new Error('fixture has no such claim');
   return c;
 };
+/** The section-scoped claim with a measured effect furthest from zero. */
+const scoped = (): AuditClaim => {
+  const all = audit.claims.filter(
+    (x) =>
+      (x.claim.scope.sector !== undefined || x.claim.scope.corner_id !== undefined) &&
+      x.effect !== undefined &&
+      !!x.design_run_id,
+  );
+  const c = all.sort((a, b) => Math.abs(b.effect!) - Math.abs(a.effect!))[0];
+  if (!c) throw new Error('fixture has no section-scoped claim');
+  return c;
+};
 const pairOf = (c: AuditClaim) =>
   ghostPair(replayOf(c.design_run_id!), replayOf(c.counterfactual_run_id!), c.claim);
 const len = (r: Replay) => r.track.length_m * 100;
 
 describe('ghost overlay', () => {
   it('merges the two runs into one two-car replay, the later run keeping its frames', () => {
-    const c = claimWhere((x) => x.claim.metric === 'corner_time' && x.verdict === 'supported');
+    const c = scoped();
     const d = replayOf(c.design_run_id!);
     const r = replayOf(c.counterfactual_run_id!);
     const g = ghostPair(d, r, c.claim);
@@ -49,10 +61,10 @@ describe('ghost overlay', () => {
   });
 
   it('brings both cars level at the scoped section entry on the measured lap, and starts before it', () => {
-    const c = claimWhere((x) => x.claim.metric === 'corner_time' && x.verdict === 'supported');
+    const c = scoped();
     const g = pairOf(c);
     const section = claimSection(c.claim, g.replay.track)!;
-    expect(section.label).toBe(`T${c.claim.scope.corner_id}`);
+    expect(section.label).toBe(`Sector ${c.claim.scope.sector}`);
     const at = (car: number) => interpolateCar(g.replay, car, g.syncAt).s_cm / 100;
     expect(at(DESIGN_CAR)).toBeCloseTo(section.fromM, 0);
     expect(at(REVERTED_CAR)).toBeCloseTo(section.fromM, 0);
@@ -60,8 +72,8 @@ describe('ghost overlay', () => {
     expect(g.startAt).toBeCloseTo(Math.max(0, g.syncAt - LEAD_IN_S), 6);
   });
 
-  it('opens a gap through the section equal to the measured corner-time effect', () => {
-    const c = claimWhere((x) => x.claim.metric === 'corner_time' && x.verdict === 'supported');
+  it('opens a gap through the section equal to the measured section-time effect', () => {
+    const c = scoped();
     const g = pairOf(c);
     const section = claimSection(c.claim, g.replay.track)!;
     // The later car's arrival at the section exit, on the shared timeline.
@@ -75,7 +87,7 @@ describe('ghost overlay', () => {
     };
     const later = Math.max(one(DESIGN_CAR), one(REVERTED_CAR));
     const gap = ghostGap(g.replay, later);
-    // The design was quicker through the corner: it is ahead by the effect.
+    // Whichever car was quicker through the section is ahead by the effect.
     expect(gap.ahead).toBe(c.effect! < 0 ? DESIGN_CAR : REVERTED_CAR);
     expect(gap.seconds!).toBeCloseTo(Math.abs(c.effect!), 1);
     expect(Math.abs(gap.seconds! - Math.abs(c.effect!))).toBeLessThan(0.02);
@@ -93,7 +105,27 @@ describe('ghost overlay', () => {
   });
 
   it('is deterministic: the same inputs give the same merged replay', () => {
-    const c = claimWhere((x) => x.claim.metric === 'corner_time' && x.verdict === 'supported');
+    const c = scoped();
     expect(JSON.stringify(pairOf(c).replay)).toBe(JSON.stringify(pairOf(c).replay));
+  });
+
+  it('labels a corner section by its turn, and a braking claim by the approach', () => {
+    const track = replayOf(scoped().design_run_id!).track;
+    const corner = track.corners[0]!;
+    const base = {
+      ...scoped().claim,
+      scope: { track_id: scoped().claim.scope.track_id, corner_id: corner.id },
+    };
+    const turn = claimSection({ ...base, metric: 'corner_time' }, track)!;
+    expect(turn).toEqual({ fromM: corner.start_m, toM: corner.end_m, label: `T${corner.id}` });
+    const braking = claimSection({ ...base, metric: 'braking_distance' }, track)!;
+    expect(braking.label).toBe(`T${corner.id} approach`);
+    expect(braking.toM).toBe(corner.apex_m);
+    expect(
+      claimSection(
+        { ...base, scope: { track_id: scoped().claim.scope.track_id, corner_id: 999 } },
+        track,
+      ),
+    ).toBeNull();
   });
 });
