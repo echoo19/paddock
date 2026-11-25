@@ -65,7 +65,7 @@ import {
 } from './gauntlet.js';
 import { DataDirLock, ensureOperatorToken } from './lock.js';
 import { computeRatings, type EntryRating, type RatedRace } from './ratings.js';
-import { InlineSimPool, type SimPool } from './sim-pool.js';
+import { InlineSimPool, type SimPool, type SimPriority } from './sim-pool.js';
 import type { RaceOutput } from './sim-tasks.js';
 import { TrackCatalog, type LoadedTrack, type Logger } from './tracks.js';
 import {
@@ -203,6 +203,8 @@ export type RunTokenRecord = RunTokenSummary;
 
 const RACE_LAPS_MAX = 50;
 const DEFAULT_RACE_LAPS = 3;
+/** Gauntlet races handed to the pool ahead of the one being recorded. */
+const GAUNTLET_WINDOW = 4;
 const ENTRIES_DIR = 'entries';
 
 export const PADDOCK_VERSION = '0.2.0';
@@ -237,6 +239,8 @@ export class Paddock {
   private ratingsCache: Map<string, EntryRating> | undefined;
   private readonly jobs = new Map<string, Promise<GauntletJob>>();
   private readonly timeTrialsInFlight = new Map<string, Promise<TimeTrialOutcome>>();
+  /** The pool task behind each in-flight time trial, so a waiting caller can promote it. */
+  private readonly timeTrialTasks = new Map<string, Promise<unknown>>();
   /** Time trials that failed in this process, by key; not retried until restart. */
   private readonly failedTimeTrials = new Map<string, string>();
   private readonly queues = new Map<string, Promise<unknown>>();
@@ -823,6 +827,7 @@ export class Paddock {
         seed,
         contact: true,
         source: 'sample',
+        priority: 'background',
       });
       setMeta(this.db, 'sample_race_id', detail.race.id);
       this.log(`Created the sample race ${detail.race.id} on ${track.track.id}.`);
@@ -1165,16 +1170,32 @@ export class Paddock {
     };
   }
 
-  /** A single-car run through the pool, cached. Concurrent requests for the same run share one simulation. */
-  timeTrial(entry: Entry, lt: LoadedTrack, laps: number, seed: number): Promise<TimeTrialOutcome> {
+  /**
+   * A single-car run through the pool, cached. Concurrent requests for the
+   * same run share one simulation; an interactive request for a run that is
+   * still queued in the background moves it ahead.
+   */
+  timeTrial(
+    entry: Entry,
+    lt: LoadedTrack,
+    laps: number,
+    seed: number,
+    priority: SimPriority = 'background',
+  ): Promise<TimeTrialOutcome> {
     const hash = this.contentHash(entry);
     const cached = this.cachedTimeTrial(entry.id, hash, lt, laps, seed);
     if (cached) return Promise.resolve(cached);
     const key = timeTrialKey(entry.id, hash, lt, laps, seed);
     const inFlight = this.timeTrialsInFlight.get(key);
-    if (inFlight) return inFlight;
-    const run = (async () => {
-      const { telemetry } = await this.pool.runTimeTrial({
+    if (inFlight) {
+      if (priority === 'interactive') {
+        const task = this.timeTrialTasks.get(key);
+        if (task) this.pool.promote(task);
+      }
+      return inFlight;
+    }
+    const task = this.pool.runTimeTrial(
+      {
         design: entry.design,
         ruleset: this.ruleset,
         track: lt.track,
@@ -1182,7 +1203,12 @@ export class Paddock {
         seed,
         car_id: entry.id,
         name: entry.name,
-      });
+      },
+      { priority },
+    );
+    this.timeTrialTasks.set(key, task);
+    const run = (async () => {
+      const { telemetry } = await task;
       const trackJson = JSON.stringify(lt.track);
       const outcome: TimeTrialOutcome = {
         status: telemetry.status,
@@ -1221,9 +1247,13 @@ export class Paddock {
     })();
     this.timeTrialsInFlight.set(key, run);
     void run.then(
-      () => this.timeTrialsInFlight.delete(key),
+      () => {
+        this.timeTrialsInFlight.delete(key);
+        this.timeTrialTasks.delete(key);
+      },
       (err: unknown) => {
         this.timeTrialsInFlight.delete(key);
+        this.timeTrialTasks.delete(key);
         this.failedTimeTrials.set(key, errorMessage(err));
       },
     );
@@ -1432,7 +1462,7 @@ export class Paddock {
     if (!ref) return telemetry;
     let run: TimeTrialOutcome;
     try {
-      run = await this.timeTrial(ref, lt, laps, PADDOCK_STANDARD_V1.time_trial.seed);
+      run = await this.timeTrial(ref, lt, laps, PADDOCK_STANDARD_V1.time_trial.seed, 'interactive');
     } catch (err) {
       this.log(`Reference run on ${lt.track.id} failed: ${errorMessage(err)}`);
       return telemetry;
@@ -1625,12 +1655,17 @@ export class Paddock {
       /** Return an existing race with the identical request instead of re-running. */
       reuse?: boolean;
       quiet?: boolean;
+      /** Pool priority; races someone is waiting on are interactive (the default). */
+      priority?: SimPriority;
     },
   ): Promise<RaceDetail> {
     const prepared = this.prepareRace(grid, lt, opts);
     if (prepared.existing) return this.raceDetailFromRow(prepared.existing);
     const output = await this.track(
-      this.pool.runRace(prepared.request, { replayPath: this.raceReplayPath(prepared.id) }),
+      this.pool.runRace(prepared.request, {
+        replayPath: this.raceReplayPath(prepared.id),
+        priority: opts.priority ?? 'interactive',
+      }),
     );
     if (this.closed) throw new ToolFailure('internal', 'The server is shutting down.');
     const detail = this.recordRace(prepared, output, opts);
@@ -1756,7 +1791,8 @@ export class Paddock {
     }
     let recomputed: RaceResult;
     try {
-      recomputed = (await this.track(this.pool.runRace(request))).result;
+      recomputed = (await this.track(this.pool.runRace(request, { priority: 'background' })))
+        .result;
     } catch (err) {
       if (err instanceof SimError) {
         throw new ToolFailure(
@@ -1856,15 +1892,18 @@ export class Paddock {
     try {
       telemetry = (
         await this.track(
-          this.pool.runTimeTrial({
-            design: rec.entry.design,
-            ruleset: this.ruleset,
-            track,
-            laps: row.laps,
-            seed: row.seed,
-            car_id: row.entry_id,
-            name: row.car_name,
-          }),
+          this.pool.runTimeTrial(
+            {
+              design: rec.entry.design,
+              ruleset: this.ruleset,
+              track,
+              laps: row.laps,
+              seed: row.seed,
+              car_id: row.entry_id,
+              name: row.car_name,
+            },
+            { priority: 'background' },
+          ),
         )
       ).telemetry;
     } catch (err) {
@@ -1934,9 +1973,11 @@ export class Paddock {
   }
 
   /**
-   * Simulates every scheduled race through the pool at once and records them
-   * strictly in schedule order, so storage order and progress never depend on
-   * which race finished first.
+   * Simulates the scheduled races through the pool as background work, at most
+   * GAUNTLET_WINDOW at a time so other background work (a new entry's time
+   * trials, another gauntlet) is interleaved rather than queued behind the
+   * whole schedule, and records them strictly in schedule order, so storage
+   * order and progress never depend on which race finished first.
    */
   private async runGauntlet(
     id: string,
@@ -1954,14 +1995,23 @@ export class Paddock {
     } catch (err) {
       return this.failGauntlet(id, entryId, schedule.length, raceIds, errorMessage(err));
     }
-    const outputs = prepared.map((pr) =>
-      pr.existing
-        ? Promise.resolve(undefined)
-        : this.pool.runRace(pr.request, { replayPath: this.raceReplayPath(pr.id) }),
-    );
+    const outputs: Promise<RaceOutput | undefined>[] = [];
+    const launch = (upTo: number): void => {
+      while (outputs.length < Math.min(upTo, prepared.length) && !this.closed) {
+        const pr = prepared[outputs.length] as PreparedRace;
+        outputs.push(
+          pr.existing
+            ? Promise.resolve(undefined)
+            : this.pool.runRace(pr.request, {
+                replayPath: this.raceReplayPath(pr.id),
+                priority: 'background',
+              }),
+        );
+      }
+    };
     // Results that are never recorded must not leave replay files or unhandled rejections behind.
     const discard = (from: number): void => {
-      prepared.slice(from).forEach((pr, k) => {
+      prepared.slice(from, outputs.length).forEach((pr, k) => {
         void (outputs[from + k] as Promise<unknown>).then(
           () => {
             if (!pr.existing) rmSync(this.raceReplayPath(pr.id), { force: true });
@@ -1974,6 +2024,8 @@ export class Paddock {
       const pr = prepared[i] as PreparedRace;
       let output: RaceOutput | undefined;
       try {
+        launch(i + GAUNTLET_WINDOW);
+        if (i >= outputs.length) throw new Error('The server stopped before the job finished.');
         output = await outputs[i];
         if (this.closed) throw new Error('The server stopped before the job finished.');
         for (const car of pr.request.cars) {
