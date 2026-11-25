@@ -444,7 +444,7 @@
         "seat_timeout_s": {
           "description": "Seconds a seat has for a turn, the sign-off, or its inquiry answer.",
           "type": "number",
-          "exclusiveMinimum": 0
+          "minimum": 1
         },
         "laps": {
           "description": "Laps of every test and of the cost runs.",
@@ -1116,7 +1116,8 @@
               },
               "total_time_s": {
                 "type": "number",
-                "minimum": 0
+                "minimum": 0,
+                "description": "The run's elapsed time as the simulator reported it. For a run that did not finish this is not what enters the car's total."
               },
               "best_lap_s": {
                 "type": "number",
@@ -1130,7 +1131,7 @@
           }
         },
         "total_time_s": {
-          "description": "Sum over the public tracks.",
+          "description": "Sum over the public tracks. A track the car did not finish counts as laps x 300 s, never its short elapsed time.",
           "type": "number",
           "minimum": 0
         }
