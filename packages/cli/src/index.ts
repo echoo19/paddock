@@ -1136,6 +1136,23 @@ function referenceCar(baselinesDir: string | null): { name: string; design: Desi
   };
 }
 
+/**
+ * JSON for a file that is committed to the repo: in the repo's Prettier style
+ * when Prettier is installed (a development checkout), plain otherwise.
+ */
+async function formatJson(value: unknown, path: string): Promise<string> {
+  const text = `${JSON.stringify(value, null, 2)}\n`;
+  try {
+    const name = 'prettier';
+    const prettier = (await import(name)) as {
+      format: (source: string, options: { filepath: string }) => Promise<string>;
+    };
+    return await prettier.format(text, { filepath: path });
+  } catch {
+    return text;
+  }
+}
+
 async function cmdNoiseFloor(parsed: Parsed, io: CliIo): Promise<number> {
   const cfg = paths(parsed);
   const out = flag(parsed, 'out') ?? cfg.noiseFloorPath;
@@ -1164,7 +1181,7 @@ async function cmdNoiseFloor(parsed: Parsed, io: CliIo): Promise<number> {
     throw err;
   }
   mkdirSync(dirname(out), { recursive: true });
-  writeFileSync(out, `${JSON.stringify(file, null, 2)}\n`);
+  writeFileSync(out, await formatJson(file, out));
   mkdirSync(dirname(report), { recursive: true });
   writeFileSync(report, noiseFloorReport(file));
   if (parsed.flags.has('json')) io.stdout(json(file));
