@@ -44,8 +44,9 @@ pub fn generate_track(seed: u32) -> Result<Track, SimError>;
     10 m (PHYSICS.md section 10). A car that goes around a gate (`side == Past`) makes no
     timing progress until it comes back and crosses that gate forwards, so recovery after an
     excursion steers back through `next_gate` before rejoining the line;
-  - `nearby`: other cars (position, velocity, heading, wheelbase, track width, progress). It
-    is empty in time trials; Phase 4 races fill it in.
+  - `nearby`: other cars (position, velocity, heading, wheelbase, track width, progress, and
+    optionally grid index, body, centerline projection, distance along the track, and speed:
+    a runner that fills those sets `body_width_m` above zero). It is empty in time trials.
 - `theoretical_lap_s` is the lap time of the driver's own grip-limited speed profile: a flying
   lap on fresh tires. It is reported in telemetry and by the `theoretical_lap` export. Phase 2
   requires real laps to be within 3% of it.
@@ -121,7 +122,8 @@ pub fn generate_track(seed: u32) -> Result<Track, SimError>;
   forward pass: the profile holds the speed the simulator's limiter settles at. Tire wear
   lowers the grip limits only: a second profile at the compound's full-wear grip loss,
   interpolated by the grip the tires have lost, so a power-limited straight is not slowed by
-  worn tires.
+  worn tires. The braking pass alone (the envelope, fresh and worn) is kept too: racecraft lets an
+  attacking car run up to it on a straight.
 - **Controller** (`control.rs`): second-order path tracking onto the line with curvature
   feedforward, steering from the kinematic angle plus a linear slip estimate, a lateral
   integral, yaw-rate damping, countersteer when the rear passes 80% of its peak slip angle,
@@ -144,7 +146,79 @@ pub fn generate_track(seed: u32) -> Result<Track, SimError>;
   searches again only when it drifts well off it, the path becomes infeasible, a check every
   0.25 s finds it no longer crosses the gate or now breaks the limits, or it is driven to
   its end (at most every 0.1 s). It stays in recovery until the gate index advances.
-  `Context::traffic_allows` is where Phase 4 adds traffic checks (it accepts every path).
+  Off the road, a recovering car waits (for at most 6 s) while a car comes up behind it on
+  the road within 2.5 s, so it never rejoins across the track in front of traffic.
+- **Racecraft** (`traffic.rs`): see its module docs. Each step in a race the other cars are
+  put in the track frame (the runner's projection, body, and grid index when it gives them,
+  else projected here with a body estimated from this car's own overhangs), and their
+  offsets carried to this car's station along its racing line, so every lateral decision is
+  made relative to the line. Two adjustments of the controller follow:
+  - a *lane*: an offset from the racing line moved smoothly (bounded lateral speed and
+    acceleration, slowing before the road's edge) toward a target kept inside the line's own
+    edge bounds (the least of here and 0.5 s ahead). The target is the racing line; the lane
+    the car launched in (fading over the first 160 m); a lane beside a car being passed; the
+    outside of the next corner while a lapping car closes in; and always this car's own side
+    of every car alongside, leaving that car room for its body and a 0.55 m clearance on its
+    side of the road (where the road pushes it to its edge, room at the edge). Into a braking
+    zone a car up to 5 m behind on the inside of the corner counts as alongside. When there
+    is no room for both, the car further back brakes and drops in behind (an exact tie goes by
+    world position).
+  - *speed limits*: following every car ahead in the corridor between the car and its target
+    lane (a cap that brakes in time for where that car will be slowest, predicted from its
+    share of this car's profile, and, when it brakes harder than this car plans to, from its
+    measured deceleration as if it were stopping; a gap of 1.5 m plus 0.06 s on straights and
+    0.15 s into braking zones and bends; braking in a bend counts only the grip the turn
+    leaves); and the lane's corner speed (the planned speed
+    scaled by the lane's real curvature against the line's, and by the grip the car has: in a
+    wake its measured downforce is short of the clean-air figure). When traffic asks for much
+    harder braking than the plan, braking keeps less room for the turn.
+  A pass starts where the line is straight and settled when the car ahead in the corridor is
+  close, holding this car up (or slower than the plan there), and the car would be alongside
+  before the next braking zone at its closing speed (the larger of what it has now and, held
+  back, its plan's speed here over the other car's speed), or from within 5 m on the inside
+  into a braking zone; of the sides with room it takes the inside of the next corner if the
+  pass is on there, else the other. A lap with no braking zone has no deadline. It ends when
+  complete (tail 1.5 m clear of the other's nose), when the other car pulls 45 m away, when
+  the lane has been off the road for 1 s or is off it before the car is alongside, or at the
+  braking zone when the car is not alongside (or diving within 5 m). A car within 40 m of the
+  car ahead or passing *attacks*: on a straight its speed target is its braking envelope (the
+  profile's braking pass, the speed from which it can still brake for every corner) rather
+  than the clean-air plan, so a tow is not spent on lifting. Stuck detection does not count
+  time held back by traffic (up to 8 s). A recovering car never drives into a car ahead whose
+  body overlaps its own across the road. Stations behind the start of the lap wrap to its
+  end. The wake's grip loss is measured at the speed the downforce was made at, and is not
+  carried into the corner while passing (the passer will be out of the wake). An exact tie
+  between cars ahead goes by position on the road, not grid order. With no car in sight and
+  the lane back on the line racecraft returns nothing and the controller is exactly the
+  time-trial controller.
+- **Giving way** (`traffic.rs`, on in every race, `Courtesy::STANDARD`; `Driver::with_courtesy(None)`
+  turns it off for tests and comparisons): a clearly slower car lets a clearly quicker one by.
+  This is a published convention of the standard driver, the same for every car, and most places
+  gained between cars of clearly different pace come from it: a clean pass on merit by a car
+  2% quicker barely exists on the public tracks (0 in 153 replayed approaches).
+  - *Who is owed a yield.* From the second lap on (both cars), car B behind car A is owed one
+    when all of these hold: B's planned lap (`NearbyCar::pace_s`, its own speed profile at the
+    planning grip) is at least 1% quicker than A's; B has been within 0.8 s of A (the gap between
+    the bodies over the follower's speed) for a leaky 3 s (counting up while close, down at half
+    rate while not) with a corner exit in that time; and either B is at least 1.5%
+    quicker by plan, or B is 1% to 1.5% quicker by plan and has shown it on the road: at one of 16
+    places around the lap (where A is) the gap is at least 0.35 s smaller than it was there one lap
+    before (the tow and the corners come at the same places every lap, so only a real difference
+    in lap time adds up), watched only within 45 m (which both cars always see) and, on A's side,
+    only while A drives at 92% of its plan or more (closing on a car slowed by a mishap or held
+    in a train shows nothing). The planned lap's optimism over real laps ran from about 0.1% to
+    1.4% over 90 random designs, so a car 1.5% quicker by plan is really quicker than the car it
+    is let by, while one that is only 1% to 1.5% quicker by plan could be flattered by its plan
+    and must prove it. A car boxed in from the start can prove nothing, which is why the larger
+    margin needs no proof.
+  - *What the yielding car does.* The yield starts only on a straight with road enough for B to
+    get by before the next braking zone (at 8 m/s closing). A holds its line, lifts at once to
+    8 m/s under B's speed (never below 75% of its plan), and once B has pulled 0.5 m out, steps
+    1 m the other way if there is room. B, running the same rule, pulls out for it. The yield
+    ends when B's tail is 1.5 m clear, at the next braking zone, after 15 s, or if B drops back
+    past 1 s; the proof stays and the 3 s count starts again. One car at a time; never to a car A
+    passed within its own planned lap; a lapping car keeps its own rule.
+  - Identical cars never yield (no planned margin), and a car within 1% races normally.
 - **Generator** (`generator.rs`): see its module docs. Version 1, ids `gen-1-<seed>`.
 
 Any change to the driver changes time-trial replay hashes, including the pinned one in

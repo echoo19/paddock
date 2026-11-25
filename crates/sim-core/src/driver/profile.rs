@@ -203,6 +203,10 @@ impl Limits {
 pub(crate) struct Profile {
     /// Planned speed at each line sample, m/s.
     pub v: Vec<f64>,
+    /// The braking envelope at each line sample, m/s: the cornering limits and the braking
+    /// pass only, the highest speed from which the car can still brake for every corner ahead
+    /// (at least `v`; above it where the plan is limited by drive).
+    pub envelope: Vec<f64>,
     /// Flying lap time, s.
     pub lap_time_s: f64,
 }
@@ -258,6 +262,7 @@ impl Profile {
             gear: spec.gear_for_speed(v),
             timer: 0.0,
         };
+        let envelope = back.clone();
         let mut out = back.clone();
         let mut i = start;
         for lap in 0..2 {
@@ -284,7 +289,11 @@ impl Profile {
         let lap_time_s = (0..n)
             .map(|i| 2.0 * get(&line.seg, i) / (get(&out, i) + get(&out, next(i))).max(1e-6))
             .sum();
-        Profile { v: out, lap_time_s }
+        Profile {
+            v: out,
+            envelope,
+            lap_time_s,
+        }
     }
 }
 

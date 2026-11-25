@@ -831,6 +831,23 @@ fn a_pile_up_from_a_standing_start_stays_finite_and_apart() {
 
 /// Two identical ghost cars: the follower's largest gain on the leader in meters of race
 /// progress, relative to where the grid put it.
+/// The standard driver blind to other cars: it drives its time-trial line and speed, so a
+/// follower's approach measures the tow alone (with racecraft it would hold its gap).
+struct Blind(Driver);
+
+impl RaceDriver for Blind {
+    fn control(&mut self, input: &DriverInput<'_>) -> Controls {
+        self.0.control(&DriverInput {
+            nearby: &[],
+            ..*input
+        })
+    }
+
+    fn line_offset_m(&self, track: &TrackModel, s_m: f64) -> f64 {
+        RaceDriver::line_offset_m(&self.0, track, s_m)
+    }
+}
+
 fn tow(ruleset: Ruleset) -> f64 {
     let design = variant(0);
     let req = RaceRequest {
@@ -842,7 +859,10 @@ fn tow(ruleset: Ruleset) -> f64 {
         contact: false,
         record_replay: true,
     };
-    let r = run_race(&req).unwrap();
+    let r = run_race_with(&req, &mut |_, spec, track, seed, line| {
+        Box::new(Blind(Driver::with_line(spec, track, line, seed)))
+    })
+    .unwrap();
     let length = r.replay.as_ref().unwrap().track.length_m;
     let progress = |fr: [i32; 12]| f64::from(fr[8]) * length + f64::from(fr[9]) / 100.0;
     let mut lead = f64::NEG_INFINITY;
