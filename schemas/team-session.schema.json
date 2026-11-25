@@ -328,12 +328,15 @@
             "type": "string"
           },
           "args": {
-            "type": "object"
+            "type": "object",
+            "description": "Stored in full up to 2 KiB of JSON; beyond that `{stored, bytes, sha256, keys?}`."
           },
           "ok": {
             "type": "boolean"
           },
-          "result": {},
+          "result": {
+            "description": "Stored in full up to 2 KiB of JSON; beyond that `{stored, bytes, sha256, keys?}`."
+          },
           "error": {
             "type": "object",
             "required": [

@@ -2066,6 +2066,11 @@ export const showcaseSchema: JsonSchemaDocument = {
   properties: {
     format: { const: 'paddock-showcase-1' },
     generated_at: { description: 'Display only.', type: 'string', format: 'date-time' },
+    demonstration: {
+      description:
+        'True when the sessions in the bundle were played by scripted mock agents, not by models: the lap times are simulated, the decisions, radio and votes are written by hand. The page says so beside its title. Absent or false for a bundle exported from real sessions.',
+      type: 'boolean',
+    },
     sim_version: { type: 'string' },
     ruleset: { type: 'string' },
     headlines: {
@@ -2198,6 +2203,10 @@ export const showcaseSchema: JsonSchemaDocument = {
         laps: { type: 'integer', minimum: 1 },
         seed: { type: 'integer', minimum: 0 },
         replay: { description: "File holding the race's Replay.", $ref: '#/$defs/file' },
+        run_id: {
+          description: "The race's id: its replay is stored under the key `replay/<run_id>`.",
+          type: 'string',
+        },
       },
     },
     teams: {
@@ -2706,9 +2715,16 @@ export const teamSessionSchema: JsonSchemaDocument = {
           at: { type: 'string', format: 'date-time' },
           seat: { $ref: '#/$defs/seat' },
           tool: { type: 'string' },
-          args: { type: 'object' },
+          args: {
+            type: 'object',
+            description:
+              'Stored in full up to 2 KiB of JSON; beyond that `{stored, bytes, sha256, keys?}`.',
+          },
           ok: { type: 'boolean' },
-          result: {},
+          result: {
+            description:
+              'Stored in full up to 2 KiB of JSON; beyond that `{stored, bytes, sha256, keys?}`.',
+          },
           error: {
             type: 'object',
             required: ['code', 'message'],

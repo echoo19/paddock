@@ -429,8 +429,14 @@ export type TeamSession = {
     at?: string;
     seat: TeamSeat;
     tool: string;
+    /**
+     * Stored in full up to 2 KiB of JSON; beyond that `{stored, bytes, sha256, keys?}`.
+     */
     args?: {};
     ok: boolean;
+    /**
+     * Stored in full up to 2 KiB of JSON; beyond that `{stored, bytes, sha256, keys?}`.
+     */
     result?: unknown;
     error?: {
       code: string;
@@ -1834,6 +1840,10 @@ export interface Showcase {
    * Display only.
    */
   generated_at?: string;
+  /**
+   * True when the sessions in the bundle were played by scripted mock agents, not by models: the lap times are simulated, the decisions, radio and votes are written by hand. The page says so beside its title. Absent or false for a bundle exported from real sessions.
+   */
+  demonstration?: boolean;
   sim_version: string;
   ruleset: string;
   /**
@@ -1936,6 +1946,10 @@ export interface Showcase {
     laps: number;
     seed: number;
     replay: ShowcaseFile;
+    /**
+     * The race's id: its replay is stored under the key `replay/<run_id>`.
+     */
+    run_id?: string;
   };
   /**
    * One per team in the showcase, in the hero race's finishing order.

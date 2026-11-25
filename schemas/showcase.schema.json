@@ -24,6 +24,10 @@
       "type": "string",
       "format": "date-time"
     },
+    "demonstration": {
+      "description": "True when the sessions in the bundle were played by scripted mock agents, not by models: the lap times are simulated, the decisions, radio and votes are written by hand. The page says so beside its title. Absent or false for a bundle exported from real sessions.",
+      "type": "boolean"
+    },
     "sim_version": {
       "type": "string"
     },
@@ -272,6 +276,10 @@
         "replay": {
           "description": "File holding the race's Replay.",
           "$ref": "#/$defs/file"
+        },
+        "run_id": {
+          "description": "The race's id: its replay is stored under the key `replay/<run_id>`.",
+          "type": "string"
         }
       }
     },
