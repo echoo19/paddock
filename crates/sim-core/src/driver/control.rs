@@ -98,6 +98,14 @@ const RECOVER_LONG_USE: f64 = 0.9;
 /// A car slower than this for [`STUCK_S`] after the start counts as stuck, m/s.
 const STUCK_MS: f64 = 1.0;
 const STUCK_S: f64 = 2.0;
+/// Held back by traffic this long, a slow car may count as stuck after all, s.
+const HELD_STUCK_S: f64 = 8.0;
+/// The lane's rate and acceleration are taken against at least this speed, m/s.
+const LANE_MIN_MS: f64 = 3.0;
+/// Off the road, a recovering car waits for a car coming up behind within this many seconds
+/// of it, for at most this long, s.
+const REJOIN_WAIT_WINDOW_S: f64 = 2.5;
+const REJOIN_WAIT_MAX_S: f64 = 6.0;
 
 fn get(v: &[f64], i: usize) -> f64 {
     v.get(i).copied().unwrap_or(0.0)
@@ -127,6 +135,12 @@ pub(crate) struct State {
     rejoin_gate: usize,
     /// The rejoin route being followed.
     recovery: super::rejoin::Recovery,
+    /// Racecraft among other cars.
+    racecraft: super::traffic::Racecraft,
+    /// Time traffic has held the car back without a break, and time spent waiting to rejoin,
+    /// s.
+    held_s: f64,
+    waited_s: f64,
     /// Internals of the last step, for diagnostics: wanted acceleration, lateral
     /// acceleration, largest brake input allowed, largest drive force allowed.
     pub debug: [f64; 4],
@@ -145,9 +159,18 @@ impl Default for State {
             lateral_integral: 0.0,
             rejoin_gate: 0,
             recovery: super::rejoin::Recovery::default(),
+            racecraft: super::traffic::Racecraft::default(),
+            held_s: 0.0,
+            waited_s: 0.0,
             debug: [0.0; 4],
             debug_steer: [0.0; 4],
         }
+    }
+}
+
+impl State {
+    pub(crate) fn racecraft_debug(&self) -> (f64, bool, bool) {
+        self.racecraft.debug()
     }
 }
 
@@ -504,8 +527,15 @@ pub(crate) fn control(plan: &Plan, state: &mut State, input: &DriverInput<'_>) -
     };
     let course_err = wrap_angle(heading_err + slip);
 
-    // Stuck detection.
-    if v < STUCK_MS && input.t_s > 1.0 {
+    // Stuck detection. A car that traffic is holding back (queued behind a slower or stopped
+    // car) is not stuck until that has lasted [`HELD_STUCK_S`].
+    if state.racecraft.held {
+        state.held_s += crate::DT;
+    } else {
+        state.held_s = 0.0;
+    }
+    let held = state.racecraft.held && state.held_s < HELD_STUCK_S;
+    if v < STUCK_MS && input.t_s > 1.0 && !held {
         state.slow_s += crate::DT;
     } else {
         state.slow_s = 0.0;
@@ -544,17 +574,24 @@ pub(crate) fn control(plan: &Plan, state: &mut State, input: &DriverInput<'_>) -
 
     if state.mode != Mode::Race {
         state.lateral_integral = 0.0;
+        state.racecraft.reset();
     } else {
         state.recovery.clear();
+        state.waited_s = 0.0;
     }
     let caps = capacities(input, model);
     match state.mode {
-        Mode::Race => race(plan, state, input, caps, lateral, course_err, v),
+        Mode::Race => {
+            let adjust = state.racecraft.update(plan, input);
+            race(plan, state, input, caps, lateral, course_err, v, adjust)
+        }
         Mode::Rejoin => rejoin(plan, state, input, caps, v),
     }
 }
 
-/// Racing: follow the line at the profile speed.
+/// Racing: follow the line at the profile speed, or the lane and speed limits racecraft sets
+/// (`adjust`; `None` alone on the line, which is exactly the time-trial controller).
+#[allow(clippy::too_many_arguments)]
 fn race(
     plan: &Plan,
     state: &mut State,
@@ -563,6 +600,7 @@ fn race(
     lateral: f64,
     course_err: f64,
     v: f64,
+    adjust: Option<super::traffic::Adjust>,
 ) -> Controls {
     let model = &plan.model;
     let line = &plan.line;
@@ -572,8 +610,22 @@ fn race(
     // Lateral loop: second-order convergence onto the line over the preview distance.
     let preview = (v * PREVIEW_S).max(PREVIEW_MIN_M);
     let lead = (v * CURVATURE_LEAD_S).max(ds);
-    let kappa_ref =
+    let mut kappa_ref =
         0.5 * (sample_at(&line.curvature, ds, s) + sample_at(&line.curvature, ds, s + lead));
+    // A lane off the line: the reference is the line shifted across the road, its heading
+    // turned by the lane's rate, its curvature that of the shifted line plus the lane's
+    // acceleration.
+    let (lateral, course_err) = match adjust {
+        Some(a) => {
+            let vv = v.max(LANE_MIN_MS);
+            kappa_ref = kappa_ref / (1.0 - kappa_ref * a.shift).max(0.5) + a.shift_a / (vv * vv);
+            (
+                lateral - a.shift,
+                wrap_angle(course_err - atan2(a.shift_v, vv)),
+            )
+        }
+        None => (lateral, course_err),
+    };
     // Integral action removes the steady offset a curvature feedforward error leaves in a long
     // corner (the proportional loop alone would hold half a meter of error at speed).
     // Only small errors at speed are integrated: large ones (the launch from the centerline,
@@ -647,7 +699,14 @@ fn race(
     if understeer {
         v_target = v_target.min(UNDERSTEER_SLOW * v);
     }
-    let accel = (v_target * v_target - v * v) / (2.0 * reach);
+    let mut accel = (v_target * v_target - v * v) / (2.0 * reach);
+    if let Some(a) = adjust {
+        // The lane's corner speed, and following.
+        let capped = v_target.min(a.v_cap);
+        accel = accel
+            .min((capped * capped - v * v) / (2.0 * reach))
+            .min(a.accel_cap);
+    }
     // The brake keeps room only for the lateral acceleration the plan needs here: at the
     // planned speed, not at an excess speed it is trying to shed.
     let v_plan = sample_at(&plan.speed, ds, s).min(v);
@@ -751,6 +810,17 @@ fn rejoin(
         (0.0, RECOVER_MIN_MS, 0.0)
     };
     let steer = clamp(delta / model.max_steer, -1.0, 1.0);
+    // Off the road with a car coming up behind on it: wait for it to pass (never rejoin
+    // across the track in front of traffic), for a while at most.
+    let v_target = if off
+        && state.waited_s < REJOIN_WAIT_MAX_S
+        && super::traffic::rejoin_wait(input, REJOIN_WAIT_WINDOW_S)
+    {
+        state.waited_s += crate::DT;
+        0.0
+    } else {
+        v_target
+    };
     // Moving against the heading (spun): stop first, with all the grip there is.
     let (vxb, _) = car.body_velocity();
     let backwards = vxb < -0.5;

@@ -22,9 +22,12 @@ pub mod generator;
 mod line;
 mod model;
 mod profile;
+#[cfg(test)]
+mod race_tests;
 mod rejoin;
 #[cfg(test)]
 mod tests;
+mod traffic;
 
 pub use line::LineGeometry;
 
@@ -100,6 +103,25 @@ pub struct NearbyCar {
     pub track_width_m: f64,
     /// Its timing progress, m (comparable with [`TrackPosition::timing_progress_m`]).
     pub progress_m: f64,
+    /// The fields below are optional: a runner that fills them sets `body_width_m` above
+    /// zero, and the driver then uses them instead of working them out from the position,
+    /// velocity, and its own car's proportions.
+    ///
+    /// Its index in grid order.
+    pub car_index: usize,
+    /// Its body (PHYSICS.md 15.2): ahead of and behind the CG, and width, m.
+    pub body_front_m: f64,
+    pub body_rear_m: f64,
+    pub body_width_m: f64,
+    /// Its centerline projection: distance along the centerline and lateral offset (positive
+    /// right), m.
+    pub s_m: f64,
+    pub offset_m: f64,
+    /// Its distance along the track from the driver's own projection, wrapped to half a lap,
+    /// positive ahead, m.
+    pub ds_m: f64,
+    /// Its speed, m/s.
+    pub speed_ms: f64,
 }
 
 /// Everything the driver may look at in one step.
@@ -146,6 +168,43 @@ pub(crate) struct Plan {
     pub worn_loss: f64,
     /// The car's limits at the planning grip.
     pub limits: profile::Limits,
+    /// For racecraft, per line sample: the direction of the next corner (+1 right, -1 left, 0
+    /// none on the lap) and the distance to it, m; and the distance to the next braking zone
+    /// of the speed profile, m.
+    pub corner_dir: Vec<f64>,
+    pub corner_dist: Vec<f64>,
+    pub brake_dist: Vec<f64>,
+}
+
+/// A corner, for racecraft, is where the racing line is tighter than this radius, m.
+const CORNER_RADIUS_M: f64 = 150.0;
+
+/// Per sample, the distance to the next sample (wrapping) where `hit` holds, and that sample's
+/// `value`: `(value, distance)`, `(0, infinity)` if none on the lap.
+fn next_where(seg: &[f64], hit: impl Fn(usize) -> Option<f64>) -> (Vec<f64>, Vec<f64>) {
+    let n = seg.len();
+    let mut value = vec![0.0; n];
+    let mut dist = vec![f64::INFINITY; n];
+    let mut carry: Option<(f64, f64)> = None;
+    for k in (0..2 * n).rev() {
+        let i = k % n;
+        if let Some(v) = hit(i) {
+            carry = Some((v, 0.0));
+        } else if let Some((v, d)) = carry {
+            carry = Some((v, d + seg.get(i).copied().unwrap_or(0.0)));
+        }
+        if k < n
+            && let Some((v, d)) = carry
+        {
+            if let Some(slot) = value.get_mut(i) {
+                *slot = v;
+            }
+            if let Some(slot) = dist.get_mut(i) {
+                *slot = d;
+            }
+        }
+    }
+    (value, dist)
 }
 
 /// A racing line for one track and one car geometry ([`LineGeometry`]). Building it is the
@@ -245,6 +304,16 @@ impl Driver {
         let worn_loss = spec.tire_grip_loss_at_full_wear.clamp(0.0, 0.9);
         let worn = profile::Limits::new(&model, PLAN_GRIP * (1.0 - worn_loss));
         let speed_worn = profile::Profile::build(&model, &worn, &line).v;
+        let (corner_dir, corner_dist) = next_where(&line.seg, |i| {
+            let k = line.curvature.get(i).copied().unwrap_or(0.0);
+            (k.abs() > 1.0 / CORNER_RADIUS_M).then(|| k.signum())
+        });
+        let n = speed.len();
+        let (_, brake_dist) = next_where(&line.seg, |i| {
+            let a = speed.get(i).copied().unwrap_or(0.0);
+            let b = speed.get((i + 1) % n.max(1)).copied().unwrap_or(0.0);
+            (b < a - 0.02).then_some(1.0)
+        });
         Driver {
             plan: Plan {
                 model,
@@ -253,6 +322,9 @@ impl Driver {
                 speed_worn,
                 worn_loss,
                 limits,
+                corner_dir,
+                corner_dist,
+                brake_dist,
             },
             state: control::State::default(),
         }
@@ -292,6 +364,12 @@ impl Driver {
         let [a, b, c, d] = self.state.debug;
         let [e, f, g, h] = self.state.debug_steer;
         [a, b, c, d, e, f, g, h]
+    }
+
+    /// Racecraft internals, for diagnostics and tests: the lane's offset from the line (m),
+    /// whether a pass is in progress, and whether traffic held the car back this step.
+    pub fn racecraft_debug(&self) -> (f64, bool, bool) {
+        self.state.racecraft_debug()
     }
 
     /// Whether the controller is racing (not recovering). For diagnostics and tests.
