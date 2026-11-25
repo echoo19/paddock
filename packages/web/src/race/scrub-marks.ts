@@ -15,7 +15,7 @@ export interface ScrubMark {
   label: string;
 }
 
-/** Contacts closer than this share one mark: at least 1.5 s, or 1/120 of the replay. */
+/** Contacts within this of a mark's first touch share it: at least 1.5 s, or 1/120 of the replay. */
 export function contactClusterGap(duration: number): number {
   return Math.max(1.5, duration / 120);
 }
@@ -36,14 +36,15 @@ export function scrubMarks(index: ReplayIndex): ScrubMark[] {
     label: `Lap ${lap + 1}`,
   }));
   const gap = contactClusterGap(index.duration);
-  const clusters: { t: number; last: number; n: number }[] = [];
+  const clusters: { t: number; n: number }[] = [];
   for (const e of replay.events) {
     if (e.type !== 'contact') continue;
     const c = clusters[clusters.length - 1];
-    if (c && e.t_s - c.last < gap) {
-      c.last = e.t_s;
+    // A cluster spans at most `gap` from its first touch, so a long run of
+    // contact still gets a mark every so often.
+    if (c && e.t_s - c.t < gap) {
       c.n++;
-    } else clusters.push({ t: e.t_s, last: e.t_s, n: 1 });
+    } else clusters.push({ t: e.t_s, n: 1 });
   }
   const contacts = clusters.map((c) => ({
     t: c.t,

@@ -61,6 +61,12 @@ export interface TowerRow {
   finishTime?: number;
   /** The official classification row, once this row is settled by it. */
   official?: ClassificationRow;
+  /**
+   * The gap column reads the official text: this row is settled and so is the
+   * official winner at the top of the tower, so the official gap is measured
+   * from the car shown in P1.
+   */
+  officialText?: true;
 }
 
 interface Standing {
@@ -386,6 +392,7 @@ export function computeTower(index: ReplayIndex, t: number): TowerRow[] {
         1000,
       ...(finishTime !== undefined && status === 'finished' ? { finishTime } : {}),
       ...(s.official ? { official: s.official } : {}),
+      ...(s.official && leader?.official?.position === 1 ? { officialText: true as const } : {}),
     };
   });
 }
@@ -422,7 +429,7 @@ export function resultGapText(row: ClassificationRow, winnerLaps: number): strin
 
 /** The exact text in a tower row's gap column. */
 export function towerGapText(row: TowerRow, singleCar: boolean, winnerLaps?: number): string {
-  if (row.official && !singleCar) {
+  if (row.official && (row.officialText || row.official.status === 'dnf') && !singleCar) {
     return resultGapText(row.official, winnerLaps ?? row.official.laps_completed);
   }
   if (row.position === 1 && row.finishTime !== undefined && !singleCar)

@@ -17,6 +17,7 @@ import { buildReplayIndex } from '../src/race/replay-index';
 import { TimingTower } from '../src/race/TimingTower';
 import {
   computeTower,
+  gapLabel,
   lapCounterAt,
   resultGapText,
   towerGapText,
@@ -157,6 +158,9 @@ describe.each([
       [1, 'running'],
       [0, 'finished'],
     ]);
+    // Its gap is to the car shown in P1, not yet the official text.
+    const settled = flag[1]!;
+    expect(towerGapText(settled, false, index.winnerLaps)).toBe(gapLabel(settled.gap));
     const second = computeTower(index, t1 + 0.01)[1]!;
     expect(second.car).toBe(0);
     expect(second.gap.kind).toBe('seconds');

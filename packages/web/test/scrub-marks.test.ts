@@ -22,7 +22,9 @@ function busyRace(): Replay {
     3,
   );
   // Contact in bursts: five touches 0.3 s apart at 10 s, one at 40 s, three at 60 s.
-  const touches = [10, 10.3, 10.6, 10.9, 11.2, 40, 60, 60.5, 61];
+  // And a long scrape: a touch every 0.5 s from 80 s to 90 s.
+  const scrape = Array.from({ length: 21 }, (_, i) => 80 + i * 0.5);
+  const touches = [10, 10.3, 10.6, 10.9, 11.2, 40, 60, 60.5, 61, ...scrape];
   const contacts = touches.map((t) => ({
     t_s: t,
     type: 'contact' as const,
@@ -44,12 +46,25 @@ describe('scrubber marks', () => {
 
   it('merges contacts close in time into one mark that says how many', () => {
     expect(contactClusterGap(index.duration)).toBeGreaterThanOrEqual(1.5);
-    const contacts = marks.filter((m) => m.kind === 'contact');
+    const contacts = marks.filter((m) => m.kind === 'contact' && m.t < 70);
     expect(contacts.map((m) => [m.t, m.label])).toEqual([
       [10, 'Contact, 5 touches'],
       [40, 'Contact'],
       [60, 'Contact, 3 touches'],
     ]);
+  });
+
+  it('gives a long scrape a mark every cluster gap, measured from each first touch', () => {
+    const gap = contactClusterGap(index.duration);
+    const scrape = marks.filter((m) => m.kind === 'contact' && m.t >= 80);
+    expect(scrape.length).toBe(Math.ceil(10.5 / gap));
+    for (let i = 1; i < scrape.length; i++)
+      expect(scrape[i]!.t - scrape[i - 1]!.t).toBeGreaterThanOrEqual(gap);
+    const touches = scrape.reduce(
+      (n, m) => n + (Number(/(\d+) touches/.exec(m.label)?.[1]) || 1),
+      0,
+    );
+    expect(touches).toBe(21);
   });
 
   it('paints penalties and fastest laps after contact, so contact never hides them', () => {
