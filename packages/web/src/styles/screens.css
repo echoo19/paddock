@@ -592,6 +592,19 @@ a.races__row:focus-visible {
   opacity: 0.55;
 }
 
+/* A car render: the stage's pixel art, never smoothed. */
+.car-pixel {
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  min-height: 0;
+}
+
+.car-pixel__canvas {
+  display: block;
+  image-rendering: pixelated;
+}
+
 .car-card__bay {
   position: relative;
   display: grid;
@@ -929,7 +942,7 @@ a.races__row:focus-visible {
   background: var(--sunk);
 }
 
-.entry-head__bay svg {
+.entry-head__bay .car-pixel {
   width: 88%;
   height: 100%;
 }

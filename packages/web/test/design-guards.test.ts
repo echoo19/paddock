@@ -110,15 +110,9 @@ describe('color', () => {
   });
 
   it('no raw color in a component; liveries and the canvas palette live in their own files', () => {
-    // The canvas is content and keeps its numbers in lib/palette.ts; car art
-    // and replay defaults are the cars' own liveries; the renderer draws a
-    // glow texture with a canvas gradient.
-    const allowed = new Set([
-      'lib/palette.ts',
-      'race/car-art.ts',
-      'race/replay-index.ts',
-      'race/renderer.ts',
-    ]);
+    // The stage's colors are OKLCH ramps in pixel/palette.ts (no hex there
+    // either); car art and replay defaults are the cars' own liveries.
+    const allowed = new Set(['lib/palette.ts', 'race/car-art.ts', 'race/replay-index.ts']);
     const raw = /['"`]#[0-9a-f]{3,8}['"`]|\b(rgba?|hsla?|oklch)\(/i;
     const bad = code.filter((f) => !allowed.has(f.path) && raw.test(f.text)).map((f) => f.path);
     expect(bad).toEqual([]);
@@ -203,7 +197,6 @@ describe('shape', () => {
   it('components set no radius of their own beyond the smallest step', () => {
     const bad: string[] = [];
     for (const f of code) {
-      if (f.path === 'components/CarSvg.tsx') continue; // car art: the design's own shapes
       if (/borderRadius/.test(f.text)) bad.push(`${f.path}: borderRadius`);
       for (const m of f.text.matchAll(/\brx=\{(\d+(?:\.\d+)?)\}/g))
         if (Number(m[1]) > 2) bad.push(`${f.path}: rx=${m[1]}`);
@@ -366,10 +359,9 @@ describe('type', () => {
     expect(font.map((d) => `${d.file} ${d.selector}`)).toEqual([]);
   });
 
-  it('components set no font size or weight of their own (car numbers are livery)', () => {
+  it('components set no font size or weight of their own (car numbers are pixel digits in the art)', () => {
     const bad = code
-      .filter((f) => !['components/CarSvg.tsx', 'race/renderer.ts'].includes(f.path))
-      .filter((f) => /fontSize|fontWeight/.test(f.text))
+      .filter((f) => /fontSize|fontWeight|fontFamily/.test(f.text))
       .map((f) => f.path);
     expect(bad).toEqual([]);
   });
@@ -394,9 +386,12 @@ describe('type', () => {
     const families = decls.filter((d) => d.prop === 'font-family');
     expect(families.every((d) => /^var\(--font-(sans|mono)\)$/.test(d.value))).toBe(true);
     for (const f of styleSheets) expect(/@import|@font-face/.test(f.text), f.path).toBe(false);
-    // The canvas sets car numbers in the same family.
-    const renderer = code.find((f) => f.path === 'race/renderer.ts')?.text ?? '';
-    for (const m of renderer.matchAll(/fontFamily:\s*'([^']+)'/g)) expect(m[1]).toMatch(/^Archivo/);
+    // No pixel font anywhere: pixel lettering lives only inside the car art.
+    for (const f of [...code, ...css])
+      expect(
+        /pixel|press start|silkscreen|vt323/i.test(f.text.match(/font-family[^;]*/g)?.join() ?? ''),
+        f.path,
+      ).toBe(false);
   });
 
   it('mono only where characters are copied or must align', () => {
@@ -498,5 +493,46 @@ describe('test hooks survive the restyle', () => {
       }
     }
     expect(missing).toEqual([]);
+  });
+});
+
+describe('pixel art', () => {
+  const stage = ['race/renderer.ts', 'components/CarPixel.tsx'];
+
+  it('every pixel surface takes its pixel size from the one rule, a whole number of device pixels', () => {
+    // DESIGN.md, "Pixel grid": one art pixel is devicePerArt(dpr) device
+    // pixels on every surface, so no screen mixes pixel sizes.
+    const surfaces = code.filter((f) => /getContext\(|BufferImageSource/.test(f.text));
+    expect(surfaces.map((f) => f.path).sort()).toEqual([...stage].sort());
+    for (const f of surfaces) expect(f.text, f.path).toMatch(/devicePerArt\(/);
+  });
+
+  it('nothing on the stage is smoothed, filtered or stretched', () => {
+    const renderer = code.find((f) => f.path === 'race/renderer.ts')?.text ?? '';
+    expect(renderer).toMatch(/scaleMode: 'nearest'/);
+    expect(renderer).toMatch(/antialias: false/);
+    expect(renderer).toMatch(/resolution: 1,/);
+    expect(renderer).not.toMatch(/'linear'|BlurFilter|filters\s*=|blendMode/);
+    for (const f of code) {
+      expect(/imageSmoothingEnabled\s*=\s*true/.test(f.text), f.path).toBe(false);
+      // No fake screen effects: scanlines, screen curvature, CRT glow.
+      expect(
+        /scanline|crt|barrel|vignette/i.test(f.text.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '')),
+        f.path,
+      ).toBe(false);
+    }
+    // A car render is shown pixelated, and no stylesheet filters anything.
+    const pixelated = decls.filter((d) => d.prop === 'image-rendering').map((d) => d.selector);
+    expect(pixelated).toEqual(['.car-pixel__canvas']);
+    expect(decls.filter((d) => d.prop === 'filter').map((d) => d.selector)).toEqual([]);
+  });
+
+  it('the stage palette is written as OKLCH ramps, with no raw color', () => {
+    const palette = code.find((f) => f.path === 'pixel/palette.ts')?.text ?? '';
+    expect(palette).toMatch(/STAGE_RAMPS = \{/);
+    expect(/['"`]#[0-9a-f]{3,8}['"`]/i.test(palette)).toBe(false);
+    // Only the palette and the color math turn colors into pixels.
+    const packs = code.filter((f) => /packRgba\(/.test(f.text)).map((f) => f.path);
+    expect(packs.sort()).toEqual(['pixel/color.ts', 'pixel/palette.ts']);
   });
 });

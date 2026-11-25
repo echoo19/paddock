@@ -17,7 +17,7 @@ import type {
   Telemetry,
   Verification,
 } from '@paddock/shared';
-import { CarSvg } from '../components/CarSvg';
+import { CarPixel } from '../components/CarPixel';
 import { DivergingBars, LineChart } from '../components/charts';
 import {
   AgentBadge,
@@ -255,7 +255,7 @@ function EntryHeader({
   return (
     <header className="entry-head">
       <div className="entry-head__bay">
-        <CarSvg design={entry.design} span={5.6} />
+        <CarPixel design={entry.design} span={5.6} />
       </div>
       <div className="entry-head__main">
         <nav className="crumbs" aria-label="Breadcrumb">

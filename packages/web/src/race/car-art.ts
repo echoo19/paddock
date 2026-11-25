@@ -1,139 +1,30 @@
 /**
- * Top-down car artwork built from a design. Returns plain shapes in meters,
- * car facing +x, so the same drawing feeds the PixiJS race view and the SVG car
- * renders in the garage and entry pages.
+ * The shared car artwork: a GT3-style car built from a design, as a function
+ * from a point on the car (meters, car facing +x, y to its right) to what is
+ * there: a material, a height for the pixel lighting, and the slope of the
+ * paint. The pixel rasterizer (src/pixel/car-sprite.ts) samples it for the
+ * race stage, the ghost, and the car renders in the garage, entry, standings,
+ * workshop and timing tower, so every surface shows the same car.
  *
- * What visibly comes from the spec:
- * - length and wheel positions from the wheelbase
- * - width and wheel spacing from the track width
- * - tire width from the tire width choice
- * - front and rear wing chord and span from the wing percentages (0% = no wing)
- * - silhouette from the body style
- * - primary, secondary, and accent colors, and the race number
+ * What comes from the design (DESIGN.md, "Cars"):
+ * - length and the axles from the wheelbase; width and the arches from the
+ *   track width and the tire width
+ * - the splitter's depth and the dive planes from the front wing
+ * - the swan-neck rear wing's chord and span from the rear wing (no wing at
+ *   0%, a ducktail lip instead)
+ * - a GT body variant from the body style, and a livery layout from the
+ *   name and number, in the entry's three colors, with its number on the roof
+ *
+ * A race replay that carries `cars[].body` gets the car fitted to it: the
+ * nose (splitter lip) ends at `front_m`, the tail (diffuser) at `rear_m`, the
+ * arches are `width_m` across, and the axles sit by the weight distribution,
+ * so two cars drawn touching are touching in the simulator.
  */
 import type { Design } from '@paddock/shared';
-import { liveryRim } from '../lib/palette';
 
-export type CarShape =
-  | {
-      type: 'poly';
-      points: number[];
-      fill: string;
-      alpha?: number;
-      /** An outline, in meters: a rim on a livery too dark to stand off the asphalt. */
-      stroke?: { color: string; width: number };
-    }
-  | {
-      type: 'rect';
-      x: number;
-      y: number;
-      w: number;
-      h: number;
-      r?: number;
-      fill: string;
-      alpha?: number;
-    }
-  | { type: 'ellipse'; x: number; y: number; rx: number; ry: number; fill: string; alpha?: number }
-  | { type: 'number'; x: number; y: number; r: number; text: string; fill: string; ink: string };
-
-export interface CarArt {
-  shapes: CarShape[];
-  /** Bounding box in meters, for framing. */
-  minX: number;
-  maxX: number;
-  halfWidth: number;
-}
-
-/** Tire widths by choice, m: what the drawing uses for its tires. */
+/** Tire widths by choice, m. */
 export const TIRE_WIDTH_M = { narrow: 0.25, standard: 0.31, wide: 0.39 } as const;
-
-const TIRE_LENGTH = 0.66;
-const TIRE = '#262a33';
-const TIRE_HUB = '#4b5263';
-const GLASS = '#0a0d14';
-
-function rect(
-  cx: number,
-  cy: number,
-  w: number,
-  h: number,
-  fill: string,
-  r = 0,
-  alpha?: number,
-): CarShape {
-  return {
-    type: 'rect',
-    x: cx - w / 2,
-    y: cy - h / 2,
-    w,
-    h,
-    r,
-    fill,
-    ...(alpha !== undefined ? { alpha } : {}),
-  };
-}
-
-/** Mirror a list of [x, y] points from the right side to make a symmetric polygon. */
-function symmetric(right: [number, number][]): number[] {
-  const pts: number[] = [];
-  for (const [x, y] of right) pts.push(x, y);
-  for (let i = right.length - 1; i >= 0; i--) {
-    const p = right[i];
-    if (p) pts.push(p[0], -p[1]);
-  }
-  return pts;
-}
-
-function wheels(xF: number, xR: number, tw: number, tireW: number): CarShape[] {
-  const out: CarShape[] = [];
-  for (const x of [xF, xR]) {
-    for (const side of [-1, 1]) {
-      out.push(rect(x, (side * tw) / 2, TIRE_LENGTH, tireW, TIRE, 0.08));
-      out.push(rect(x, (side * tw) / 2, TIRE_LENGTH * 0.42, tireW * 0.34, TIRE_HUB, 0.03));
-    }
-  }
-  return out;
-}
-
-function frontWing(
-  x: number,
-  span: number,
-  pct: number,
-  accent: string,
-  secondary: string,
-): CarShape[] {
-  if (pct <= 0) return [];
-  const chord = 0.1 + 0.62 * (pct / 100);
-  const out: CarShape[] = [rect(x + chord / 2, 0, chord, span, accent, 0.04)];
-  // Extra flap elements make high-downforce wings read as busier, not just deeper.
-  const flaps = pct >= 66 ? 2 : pct >= 33 ? 1 : 0;
-  for (let i = 1; i <= flaps; i++) {
-    const fx = x + chord * (i / (flaps + 1));
-    out.push(rect(fx, 0, 0.035, span * 0.92, secondary, 0, 0.75));
-  }
-  out.push(rect(x + chord / 2, span / 2, chord + 0.08, 0.06, secondary));
-  out.push(rect(x + chord / 2, -span / 2, chord + 0.08, 0.06, secondary));
-  return out;
-}
-
-function rearWing(
-  x: number,
-  span: number,
-  pct: number,
-  accent: string,
-  secondary: string,
-): CarShape[] {
-  if (pct <= 0) return [];
-  const chord = 0.1 + 0.68 * (pct / 100);
-  const out: CarShape[] = [rect(x - chord / 2, 0, chord, span, accent, 0.04)];
-  const flaps = pct >= 66 ? 2 : pct >= 33 ? 1 : 0;
-  for (let i = 1; i <= flaps; i++) {
-    out.push(rect(x - chord * (i / (flaps + 1)), 0, 0.035, span * 0.92, secondary, 0, 0.75));
-  }
-  out.push(rect(x - chord / 2, span / 2, chord + 0.1, 0.07, secondary));
-  out.push(rect(x - chord / 2, -span / 2, chord + 0.1, 0.07, secondary));
-  return out;
-}
+export const TIRE_LENGTH_M = 0.66;
 
 /** The contact rectangle a race replay carries, from the center of gravity (SIM_API "Body"). */
 export interface CarBody {
@@ -142,11 +33,64 @@ export interface CarBody {
   width_m: number;
 }
 
+/** The livery a design that names no colors is drawn in. */
+export const DEFAULT_LIVERY = { primary: '#e2e8f0', secondary: '#1e293b', accent: '#f472b6' };
+
+/** The primary color a design is drawn in. */
+export const primaryOf = (design: Design): string =>
+  design.cosmetic?.primary_color ?? DEFAULT_LIVERY.primary;
+
+/** What a point on the car is. Paint takes the livery channel's colors. */
+export const MAT = {
+  none: 0,
+  paintPrimary: 1,
+  paintSecondary: 2,
+  paintAccent: 3,
+  glass: 4,
+  banner: 5,
+  bannerInk: 6,
+  carbon: 7,
+  vent: 8,
+  headLamp: 9,
+  tailLamp: 10,
+  panel: 11,
+  panelInk: 12,
+  tire: 13,
+  glint: 14,
+} as const;
+export type Mat = (typeof MAT)[keyof typeof MAT];
+
+/** Heights for the lighting: the splitter sits low, the roof high, the wing highest. */
+export const HEIGHT = { low: 1, tire: 1, body: 2, glass: 3, roof: 4, mirror: 4, stalk: 5, wing: 6 };
+
+export const BODY_VARIANTS = ['classic', 'endurance', 'wedge', 'fastback'] as const;
+export type BodyVariant = (typeof BODY_VARIANTS)[number];
+
+/** Body style (design.cosmetic.body_style) to the GT body drawn for it. */
+export const VARIANT_OF: Record<string, BodyVariant> = {
+  open_wheel: 'classic',
+  prototype: 'endurance',
+  wedge: 'wedge',
+  roadster: 'fastback',
+};
+
+export const LIVERY_LAYOUTS = ['stripes', 'split', 'sides', 'arrow', 'blocks'] as const;
+export type LiveryLayout = (typeof LIVERY_LAYOUTS)[number];
+
+/** A deterministic livery layout from the design: its name and number, never its performance. */
+export function liveryLayout(design: Design): LiveryLayout {
+  const c = design.cosmetic ?? {};
+  const key = `${c.name ?? ''}#${c.number ?? ''}`;
+  let h = 2166136261;
+  for (let i = 0; i < key.length; i++) h = Math.imul(h ^ key.charCodeAt(i), 16777619);
+  return LIVERY_LAYOUTS[(h >>> 0) % LIVERY_LAYOUTS.length]!;
+}
+
 /**
  * Where the axles sit along the car, in meters from the point a replay
  * positions (+ forward). With a body the replay position is the center of
- * gravity, so the axles sit by the weight distribution; without one the
- * drawing is centered between them, as it always was.
+ * gravity, so the axles sit by the weight distribution; without one the car
+ * is centered between them.
  */
 export function axleOffsets(design: Design, body?: CarBody): { front: number; rear: number } {
   const wb = design.chassis.wheelbase_m;
@@ -155,23 +99,15 @@ export function axleOffsets(design: Design, body?: CarBody): { front: number; re
   return { front: wb * (1 - wd), rear: -wb * wd };
 }
 
-/**
- * The drawing of a car, facing +x. Given the replay's body, the drawing is
- * fitted to it exactly: the wheels sit on the true axles around the center
- * of gravity, the nose ends at `front_m`, the tail at `rear_m`, and the
- * widest point is `width_m`, so two cars drawn touching are touching in the
- * simulator. The overhangs ahead of the front axle and behind the rear axle
- * stretch or shrink to reach the body; between the axles nothing changes.
- */
-export function buildCarArt(design: Design, body?: CarBody): CarArt {
-  const art = drawCar(design);
-  return body ? fitToBody(art, design, body) : art;
+/** The unfitted half width: the arches just clear the tires. */
+function naturalHalf(design: Design): number {
+  return design.chassis.track_width_m / 2 + TIRE_WIDTH_M[design.tires.width] / 2 + 0.03;
 }
 
 /**
  * Where the drawn wheels are, for marks, smoke and trails: the axle offsets
  * from the replay position and the distance between the left and right
- * wheel centers.
+ * wheel centers (scaled with the arches when the body sets the width).
  */
 export function wheelGeometry(
   design: Design,
@@ -180,345 +116,436 @@ export function wheelGeometry(
   const axles = axleOffsets(design, body);
   const tw = design.chassis.track_width_m;
   if (!body) return { ...axles, track: tw };
-  const sy = body.width_m / 2 / extents(drawCar(design).shapes).halfWidth;
-  return { ...axles, track: tw * sy };
+  return { ...axles, track: tw * (body.width_m / 2 / naturalHalf(design)) };
 }
 
-function fitToBody(art: CarArt, design: Design, body: CarBody): CarArt {
+/** Everything the car's shape needs, worked out once from the design. */
+export interface GtModel {
+  design: Design;
+  variant: BodyVariant;
+  layout: LiveryLayout;
+  number: string;
+  /** Extents: nose tip ahead of the origin, tail behind it (positive), half width. */
+  front: number;
+  rear: number;
+  half: number;
+  xF: number;
+  xR: number;
+  tireL: number;
+  /** Where the bodywork ends, ahead of the splitter lip and the diffuser. */
+  frontBody: number;
+  rearBody: number;
+  waist: number;
+  noseHalf: number;
+  tailHalf: number;
+  archR: number;
+  noseR: number;
+  tailR: number;
+  chamfer: boolean;
+  /** Greenhouse: windscreen base, roof front, roof rear, back light end; and half widths. */
+  ws: number;
+  rf: number;
+  rr: number;
+  bl: number;
+  ghWs: number;
+  ghRoof: number;
+  ghBl: number;
+  splitHalf: number;
+  canards: number;
+  wing: { lead: number; trail: number; half: number; flap: boolean } | null;
+  stalkY: number;
+  /** The paint channel the wing takes: the livery color that stands off the asphalt best. */
+  wingMat: Mat;
+}
+
+const hashCode = (s: string) => {
+  let h = 0;
+  for (let i = 0; i < s.length; i++) h = (Math.imul(h, 31) + s.charCodeAt(i)) | 0;
+  return h >>> 0;
+};
+
+function lum(hex: string): number {
+  const h = hex.replace('#', '');
+  const n = Number.parseInt(h.length === 3 ? h.replace(/(.)/g, '$1$1') : h.slice(0, 6), 16);
+  if (!Number.isFinite(n)) return 0.5;
+  const ch = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => {
+    const s = v / 255;
+    return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * ch[0]! + 0.7152 * ch[1]! + 0.0722 * ch[2]!;
+}
+
+export function gtModel(design: Design, body?: CarBody): GtModel {
   const wb = design.chassis.wheelbase_m;
+  const tireW = TIRE_WIDTH_M[design.tires.width];
+  const fw = Math.min(100, Math.max(0, design.aero.front_wing_pct));
+  const rw = Math.min(100, Math.max(0, design.aero.rear_wing_pct));
+  const c = design.cosmetic ?? {};
+  const variant = VARIANT_OF[c.body_style ?? 'open_wheel'] ?? 'classic';
   const axles = axleOffsets(design, body);
-  // The drawing is centered between the axles; move it onto the center of gravity.
-  const shift = axles.front - wb / 2;
   const xF = axles.front;
   const xR = axles.rear;
-  // Parts centered on an axle (tires, hubs, suspension arms) keep their size
-  // and stay on it; everything else beyond the axles is fitted to the body.
-  const onAxle = (sh: CarShape): boolean =>
-    sh.type === 'rect' && [wb / 2, -wb / 2].some((ax) => Math.abs(sh.x + sh.w / 2 - ax) < 1e-9);
-  const ext = extents(art.shapes.filter((sh) => !onAxle(sh)));
-  const maxX = ext.maxX + shift;
-  const minX = ext.minX + shift;
-  const front = maxX > xF ? (body.front_m - xF) / (maxX - xF) : 1;
-  const rear = minX < xR ? (body.rear_m + xR) / (xR - minX) : 1;
-  const sy = body.width_m / 2 / extents(art.shapes).halfWidth;
-  const mx = (x0: number): number => {
-    const x = x0 + shift;
-    if (x > xF) return xF + (x - xF) * front;
-    if (x < xR) return xR - (xR - x) * rear;
-    return x;
+  const front = body ? body.front_m : xF + 0.95;
+  const rear = body ? body.rear_m : -xR + 0.7;
+  const half = body ? body.width_m / 2 : naturalHalf(design);
+  const splitDepth = 0.05 + 0.17 * (fw / 100);
+  const frontBody = front - splitDepth;
+  const rearBody = rear - 0.07;
+  // Wider tires pull the arches further out from the waist.
+  const inset = 0.1 + 0.4 * tireW;
+  const ratio = { classic: 0.64, endurance: 0.6, wedge: 0.62, fastback: 0.63 }[variant];
+  const ws = xR + ratio * wb;
+  const rf = ws - 0.44;
+  const rr = rf - (variant === 'endurance' ? 0.66 : 0.74);
+  const bl = variant === 'fastback' ? Math.max(-rearBody + 0.4, rr - 0.7) : rr - 0.3;
+  const wingT = 0.16 + 0.3 * (rw / 100);
+  const wingHalf = half * (0.74 + 0.2 * (rw / 100));
+  const s = c.secondary_color ?? DEFAULT_LIVERY.secondary;
+  const a = c.accent_color ?? DEFAULT_LIVERY.accent;
+  // The wing takes whichever of secondary and accent stands further off the
+  // asphalt (relative luminance about 0.035), so its size always reads.
+  const off = (hex: string) => Math.abs(Math.log((lum(hex) + 0.05) / 0.085));
+  const wingMat = off(s) >= off(a) ? MAT.paintSecondary : MAT.paintAccent;
+  return {
+    design,
+    variant,
+    layout: liveryLayout(design),
+    number: c.number !== undefined ? String(c.number) : '',
+    front,
+    rear,
+    half,
+    xF,
+    xR,
+    tireL: TIRE_LENGTH_M,
+    frontBody,
+    rearBody,
+    waist: half - inset,
+    noseHalf: half * (variant === 'wedge' ? 0.8 : 0.86),
+    tailHalf: half * 0.93,
+    archR: TIRE_LENGTH_M / 2 + 0.13,
+    // The nose and tail round off ahead of and behind the wheels, never over them.
+    noseR: Math.min(variant === 'classic' ? 0.42 : 0.5, frontBody - xF - TIRE_LENGTH_M / 2 - 0.02),
+    tailR: Math.min(variant === 'fastback' ? 0.3 : 0.2, rearBody + xR - TIRE_LENGTH_M / 2 - 0.02),
+    chamfer: variant === 'wedge',
+    ws,
+    rf,
+    rr,
+    bl,
+    ghWs: half * 0.72,
+    ghRoof: half * 0.6,
+    ghBl: half * 0.5,
+    splitHalf: half * 0.82,
+    canards: fw >= 70 ? 2 : fw >= 40 ? 1 : 0,
+    wing:
+      rw > 5
+        ? { lead: -rear + 0.05 + wingT, trail: -rear + 0.05, half: wingHalf, flap: rw >= 50 }
+        : null,
+    stalkY: half * 0.3,
+    wingMat,
   };
-  const slope = (x0: number): number => {
-    const x = x0 + shift;
-    return x > xF ? front : x < xR ? rear : 1;
+}
+
+const smooth = (e0: number, e1: number, x: number) => {
+  const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0)));
+  return t * t * (3 - 2 * t);
+};
+
+/** The body's half width at u: arches over the axles, a waist between, a rounded nose and tail. */
+export function halfWidthAt(m: GtModel, u: number): number {
+  if (u > m.frontBody || u < -m.rearBody) return 0;
+  const bump = (axle: number) => {
+    const d = Math.abs(u - axle);
+    return d <= m.archR ? 1 : 1 - smooth(m.archR, m.archR + 0.34, d);
   };
-  const shapes = art.shapes.map((sh): CarShape => {
-    switch (sh.type) {
-      case 'poly': {
-        const points = sh.points.map((v, i) => (i % 2 === 0 ? mx(v) : v * sy));
-        return { ...sh, points };
+  const arch = m.waist + (m.half - m.waist) * Math.max(bump(m.xF), bump(m.xR));
+  let base = m.waist;
+  if (u > m.xF) base = m.waist + (m.noseHalf - m.waist) * smooth(m.xF, m.xF + 0.5, u);
+  if (u < m.xR) base = m.waist + (m.tailHalf - m.waist) * smooth(-m.xR, -m.xR + 0.4, -u);
+  let hw = Math.max(arch, base);
+  // Nose: rounded, or chamfered on the wedge.
+  const n0 = m.frontBody - m.noseR;
+  if (u > n0) {
+    const d = u - n0;
+    hw -= m.chamfer ? d * 1.05 : m.noseR - Math.sqrt(Math.max(0, m.noseR * m.noseR - d * d));
+  }
+  const t0 = -m.rearBody + m.tailR;
+  if (u < t0) {
+    const d = t0 - u;
+    hw -= m.tailR - Math.sqrt(Math.max(0, m.tailR * m.tailR - d * d));
+  }
+  return Math.max(0, hw);
+}
+
+/** The greenhouse's half width at u (windscreen to back light), or 0 outside it. */
+function greenhouseAt(m: GtModel, u: number, v: number): number {
+  // The windscreen's base bows forward in the middle.
+  const base = m.ws + 0.12 * (1 - Math.min(1, (v / m.ghWs) ** 2));
+  if (u > base || u < m.bl) return 0;
+  if (u > m.ws) return m.ghWs;
+  if (u >= m.rf) return m.ghRoof + ((m.ghWs - m.ghRoof) * (u - m.rf)) / (m.ws - m.rf);
+  if (u >= m.rr) return m.ghRoof;
+  return m.ghBl + ((m.ghRoof - m.ghBl) * (u - m.bl)) / (m.rr - m.bl);
+}
+
+/** 3x5 digits for the roof number. */
+const DIGITS = [
+  '111101101101111',
+  '010110010010111',
+  '111001111100111',
+  '111001111001111',
+  '101101111001001',
+  '111100111001111',
+  '111100111101111',
+  '111001010010010',
+  '111101111101111',
+  '111101111001111',
+];
+
+/** Which livery channel paints the body at (u, v = |y|). */
+function liveryAt(m: GtModel, u: number, v: number, y: number, minM: number): Mat {
+  const P = MAT.paintPrimary;
+  const S = MAT.paintSecondary;
+  const A = MAT.paintAccent;
+  const h = m.half;
+  switch (m.layout) {
+    case 'stripes': {
+      // Twin stripes nose to tail, an accent pinstripe outside each.
+      const pin = Math.max(0.05, minM);
+      if (v >= 0.08 * h && v < 0.27 * h) return S;
+      if (v >= 0.27 * h && v < 0.27 * h + pin) return A;
+      return P;
+    }
+    case 'split': {
+      // Two-tone: primary ahead of a chevron that points back, secondary behind.
+      const b = m.ws - 0.15 + (v / h) * 0.95;
+      const band = Math.max(0.12, minM * 1.5);
+      if (u > b) return P;
+      if (u > b - band) return A;
+      return S;
+    }
+    case 'sides': {
+      // A sweep along the flanks, the hood and roof clean.
+      const line = 0.56 * h - (u - m.xR) * 0.04;
+      const w = Math.max(0.06, minM);
+      if (v > line + w) return S;
+      if (v > line) return A;
+      if (u > m.frontBody - 0.22) return A;
+      return P;
+    }
+    case 'arrow': {
+      // An accent chevron on the hood pointing forward; a secondary tail.
+      const tip = m.frontBody - 0.3;
+      const d = tip - u - v * 1.15;
+      const w = Math.max(0.16, minM * 1.5);
+      if (d >= 0 && d < w && u > m.ws) return A;
+      if (u < m.xR + 0.1) return S;
+      return P;
+    }
+    case 'blocks': {
+      // A blocky checker across the rear deck and the roof, an accent nose.
+      if (u > m.frontBody - 0.28) return A;
+      if (u < m.rf) {
+        const cell = Math.max(0.26, minM * 2);
+        const ci = Math.floor((u - m.rf) / cell);
+        const cj = Math.floor((y + h) / cell);
+        return (ci + cj) % 2 === 0 ? S : P;
       }
-      case 'rect': {
-        if (onAxle(sh)) return { ...sh, x: sh.x + shift, y: sh.y * sy, h: sh.h * sy };
-        const x0 = mx(sh.x);
-        const x1 = mx(sh.x + sh.w);
-        return { ...sh, x: x0, w: x1 - x0, y: sh.y * sy, h: sh.h * sy };
+      return P;
+    }
+  }
+}
+
+/** One sample of the car: material, height, and the paint's slope (toward x, toward y). */
+export interface CarSample {
+  mat: Mat;
+  height: number;
+  nx: number;
+  ny: number;
+}
+
+/**
+ * What is at (u, y) on the car. `minM` is the size of one pixel in meters at
+ * the resolution being drawn: thin parts (endplates, stalks, the wing's flap
+ * line, pinstripes) are never thinner than it, so none drops out of a small
+ * car, and small details (louvres, digits, banner lettering) appear only
+ * when there are pixels to draw them with.
+ */
+export function sampleCar(
+  m: GtModel,
+  u: number,
+  y: number,
+  minM: number,
+  out: CarSample,
+): CarSample {
+  out.mat = MAT.none;
+  out.height = 0;
+  out.nx = 0;
+  out.ny = 0;
+  const v = Math.abs(y);
+  if (u > m.front || u < -m.rear || v > m.half) return out;
+  const thin = Math.max(0.05, minM);
+
+  // The rear wing, its endplates, its swan-neck mounts: the highest parts.
+  const w = m.wing;
+  if (w) {
+    if (u >= w.trail && u <= w.lead && v <= w.half) {
+      if (v >= w.half - thin) return set(out, MAT.carbon, HEIGHT.wing);
+      if (w.flap && u < w.trail + thin) return set(out, MAT.vent, HEIGHT.wing);
+      return set(out, m.wingMat, HEIGHT.wing);
+    }
+    if (Math.abs(v - m.stalkY) <= thin / 2 && u > w.lead && u < w.lead + 0.34)
+      return set(out, MAT.carbon, HEIGHT.stalk);
+  }
+
+  const hw = halfWidthAt(m, u);
+  if (v > hw || hw === 0) {
+    // The splitter lip ahead of the nose, the dive planes, the diffuser behind.
+    if (u > m.frontBody - 0.12 && v <= m.splitHalf) return set(out, MAT.carbon, HEIGHT.low);
+    for (let i = 0; i < m.canards; i++) {
+      const cu = m.frontBody - 0.42 - i * 0.2;
+      if (u <= cu && u > cu - thin * 1.4 && v <= Math.min(m.half, hw + 0.09))
+        return set(out, MAT.carbon, HEIGHT.low);
+    }
+    if (u < -m.rearBody + 0.02 && v <= m.half * 0.72) {
+      const strake = Math.max(0.1, minM * 2);
+      return set(out, Math.floor(v / strake) % 2 === 0 ? MAT.carbon : MAT.vent, HEIGHT.low);
+    }
+    return out;
+  }
+
+  // Lamps at the corners.
+  const hl0 = m.frontBody - 0.34;
+  if (u > hl0 && u < m.frontBody - 0.05 && v > hw * 0.54 && v < hw - thin * 0.7) {
+    const k = v - hw * 0.54 - (u - hl0) * 0.9;
+    if (k < 0 && k > -Math.max(0.13, minM * 1.6)) return set(out, MAT.headLamp, HEIGHT.body);
+  }
+  if (u < -m.rearBody + Math.max(0.09, minM) && v > hw * 0.52 && v < hw - thin * 0.6)
+    return set(out, MAT.tailLamp, HEIGHT.body);
+
+  // The tire's shoulder under the arch edge.
+  for (const axle of [m.xF, m.xR]) {
+    if (Math.abs(u - axle) < m.tireL / 2 && v > m.half - Math.max(0.045, minM * 0.9))
+      return set(out, MAT.tire, HEIGHT.tire);
+  }
+
+  // The greenhouse: windscreen with the class banner, roof with the number, back light.
+  const gh = greenhouseAt(m, u, v);
+  if (gh > 0 && v <= gh) {
+    if (u >= m.rf) {
+      const bh = Math.max(0.12, minM);
+      if (u < m.rf + bh) {
+        // Lettering: a row of short dashes, only when the banner has room for it.
+        if (bh >= minM * 3 && Math.abs(u - (m.rf + bh / 2)) < minM * 0.5) {
+          const dash = Math.floor((y + gh) / (minM * 2));
+          if (dash % 3 !== 2 && v < gh * 0.8) return set(out, MAT.bannerInk, HEIGHT.glass);
+        }
+        return set(out, MAT.banner, HEIGHT.glass);
       }
-      case 'ellipse':
-        return { ...sh, x: mx(sh.x), y: sh.y * sy, rx: sh.rx * slope(sh.x), ry: sh.ry * sy };
-      case 'number':
-        return { ...sh, x: mx(sh.x), y: sh.y * sy, r: sh.r * Math.min(slope(sh.x), sy) };
+      return set(
+        out,
+        glint(m, u, y, (m.rf + m.ws) / 2, minM) ? MAT.glint : MAT.glass,
+        HEIGHT.glass,
+      );
     }
-  });
-  return { shapes, minX: -body.rear_m, maxX: body.front_m, halfWidth: body.width_m / 2 };
+    if (u >= m.rr) {
+      if (v > gh - Math.max(0.07, minM)) return set(out, MAT.glass, HEIGHT.glass);
+      const uc = (m.rf + m.rr) / 2;
+      const pl = Math.min(0.25, (m.rf - m.rr) * 0.34);
+      const pw = Math.min(0.31, gh * 0.6);
+      // The number panel, when the car is large enough to carry its digits.
+      if (
+        Math.abs(u - uc) <= pl &&
+        v <= pw &&
+        m.number &&
+        digitsFit(m.number, pl * 2, pw * 2, minM)
+      ) {
+        if (digitInk(m.number, u - (uc - pl), y + pw, pl * 2, pw * 2, minM))
+          return set(out, MAT.panelInk, HEIGHT.roof);
+        return set(out, MAT.panel, HEIGHT.roof);
+      }
+      set(out, liveryAt(m, u, v, y, minM), HEIGHT.roof);
+      out.ny = Math.sign(y) * smooth(0.55, 1, v / gh) * 0.9;
+      return out;
+    }
+    return set(out, glint(m, u, y, (m.rr + m.bl) / 2, minM) ? MAT.glint : MAT.glass, HEIGHT.glass);
+  }
+  // Mirrors on stalks beside the A-pillars.
+  const mg = m.ghWs;
+  if (u < m.ws + 0.02 && u > m.ws - 0.2 && v > mg + 0.03 && v < Math.min(hw - 0.02, mg + 0.24))
+    return set(out, u > m.ws - 0.12 ? liveryAt(m, u, v, y, minM) : MAT.carbon, HEIGHT.mirror);
+
+  // Vents: louvres over the front arches, a hood vent, intakes on the endurance car.
+  // Louvres over the front arches: slats when there are pixels for them, a
+  // dark patch at broadcast zoom, nothing when the car is a few pixels wide.
+  if (minM < 0.085 && Math.abs(u - (m.xF + 0.02)) < 0.24 && v > m.half - 0.46 && v < m.half - 0.2) {
+    if (Math.floor((u - m.xF) / Math.max(0.05, minM)) % 2 === 0)
+      return set(out, MAT.vent, HEIGHT.body);
+  }
+  if (m.variant === 'endurance') {
+    if (u > m.xR + 0.42 && u < m.xR + 0.82 && v > hw * 0.64 && v < hw * 0.84)
+      return set(out, MAT.vent, HEIGHT.body);
+    if (u < m.bl && w && u > w.lead && v < thin / 2) return set(out, MAT.carbon, HEIGHT.glass);
+  }
+
+  set(out, liveryAt(m, u, v, y, minM), HEIGHT.body);
+  // The paint falls away at the flanks, the nose and the tail.
+  out.ny = Math.sign(y) * smooth(0.66, 1, v / hw) * 0.95;
+  out.nx =
+    smooth(m.frontBody - 0.5, m.frontBody, u) * 0.85 -
+    smooth(-m.rearBody + 0.32, -m.rearBody, u) * 0.85;
+  return out;
 }
 
-/** The true extents of the drawn shapes, in meters, rims left out. */
-export function extents(shapes: CarShape[]): { minX: number; maxX: number; halfWidth: number } {
-  let minX = Infinity;
-  let maxX = -Infinity;
-  let half = 0;
-  const add = (x: number, y: number) => {
-    minX = Math.min(minX, x);
-    maxX = Math.max(maxX, x);
-    half = Math.max(half, Math.abs(y));
-  };
-  for (const sh of shapes) {
-    if (sh.type === 'poly')
-      for (let i = 0; i < sh.points.length; i += 2) add(sh.points[i]!, sh.points[i + 1]!);
-    else if (sh.type === 'rect') {
-      add(sh.x, sh.y);
-      add(sh.x + sh.w, sh.y + sh.h);
-    } else if (sh.type === 'ellipse') {
-      add(sh.x - sh.rx, sh.y - sh.ry);
-      add(sh.x + sh.rx, sh.y + sh.ry);
-    } else {
-      add(sh.x - sh.r, sh.y - sh.r);
-      add(sh.x + sh.r, sh.y + sh.r);
-    }
-  }
-  return { minX, maxX, halfWidth: half };
+function digitsFit(num: string, pl: number, pw: number, minM: number): boolean {
+  const n = Math.min(3, num.length);
+  return Math.floor(Math.min(pl / (4 * n + 1), pw / 7) / minM + 1e-6) >= 1;
 }
 
-function drawCar(design: Design): CarArt {
-  const wb = design.chassis.wheelbase_m;
-  const tw = design.chassis.track_width_m;
-  const tireW = TIRE_WIDTH_M[design.tires.width];
-  const fw = design.aero.front_wing_pct;
-  const rw = design.aero.rear_wing_pct;
-  const c = design.cosmetic ?? {};
-  const primary = c.primary_color ?? '#e2e8f0';
-  const secondary = c.secondary_color ?? '#1e293b';
-  const accent = c.accent_color ?? '#f472b6';
-  const style = c.body_style ?? 'open_wheel';
-  const number = c.number !== undefined ? String(c.number) : '';
-  const xF = wb / 2;
-  const xR = -wb / 2;
-  const fwChord = 0.1 + 0.62 * (fw / 100);
-  const rwChord = 0.1 + 0.68 * (rw / 100);
-  const shapes: CarShape[] = [];
-  let minX: number;
-  let maxX: number;
-  let halfWidth = tw / 2 + tireW / 2;
-
-  if (style === 'open_wheel') {
-    const podW = Math.min(tw - tireW - 0.18, 1.25) / 2;
-    shapes.push(...wheels(xF, xR, tw, tireW));
-    // Suspension arms.
-    for (const x of [xF, xR]) {
-      shapes.push(rect(x, 0, 0.07, tw - tireW * 0.4, secondary, 0, 0.9));
-    }
-    const noseTip = xF + 0.55;
-    shapes.push({
-      type: 'poly',
-      fill: primary,
-      points: symmetric([
-        [noseTip, 0.1],
-        [xF - 0.1, 0.2],
-        [xF - 0.55, 0.36],
-        [xF - 0.75, podW],
-        [xR + 0.55, podW],
-        [xR + 0.15, 0.3],
-        [xR - 0.32, 0.18],
-      ]),
-    });
-    // Livery: secondary spine, accent pinstripes.
-    shapes.push({
-      type: 'poly',
-      fill: secondary,
-      points: symmetric([
-        [noseTip - 0.05, 0.035],
-        [xF - 0.6, 0.09],
-        [xR + 0.2, 0.09],
-        [xR - 0.28, 0.05],
-      ]),
-    });
-    shapes.push(rect((xF + xR) / 2 - 0.1, podW - 0.06, wb - 1.3, 0.05, accent));
-    shapes.push(rect((xF + xR) / 2 - 0.1, -podW + 0.06, wb - 1.3, 0.05, accent));
-    shapes.push({ type: 'ellipse', x: xF - 0.95, y: 0, rx: 0.42, ry: 0.2, fill: GLASS });
-    shapes.push({ type: 'ellipse', x: xF - 0.9, y: 0, rx: 0.14, ry: 0.12, fill: accent });
-    shapes.push(...frontWing(noseTip - 0.05, tw + tireW * 0.7, fw, accent, secondary));
-    shapes.push(...rearWing(xR - 0.3, Math.min(1.05, tw * 0.62), rw, accent, secondary));
-    if (number)
-      shapes.push({
-        type: 'number',
-        x: xF - 0.15,
-        y: 0,
-        r: 0.17,
-        text: number,
-        fill: '#f8fafc',
-        ink: '#0b0d12',
-      });
-    maxX = Math.max(noseTip + (fw > 0 ? fwChord : 0), xF + TIRE_LENGTH / 2);
-    minX = xR - 0.3 - (rw > 0 ? rwChord : 0.1);
-  } else if (style === 'prototype') {
-    // A closed-cockpit prototype: a tapered nose, the four fenders shaped
-    // into the outline with a waist between them, a canopy that comes to a
-    // point forward and ends square, and a squarer tail. The front reads as
-    // the front at any size.
-    const half = tw / 2 + tireW / 2 + 0.06;
-    const front = xF + 0.8;
-    const rear = xR - 0.6;
-    const waist = half * 0.76;
-    shapes.push(...wheels(xF, xR, tw, tireW));
-    shapes.push({
-      type: 'poly',
-      fill: primary,
-      points: symmetric([
-        [front, half * 0.3],
-        [front - 0.22, half * 0.52],
-        [xF + 0.42, half * 0.8],
-        [xF + 0.18, half],
-        [xF - 0.32, half],
-        [xF - 0.62, waist],
-        [xR + 0.62, waist],
-        [xR + 0.36, half],
-        [xR - 0.3, half],
-        [rear + 0.08, half * 0.9],
-        [rear, half * 0.84],
-      ]),
-    });
-    // The fender tops in the secondary color, following the outline.
-    for (const [x0, x1] of [
-      [xF - 0.3, xF + 0.2],
-      [xR - 0.28, xR + 0.34],
-    ] as const) {
-      shapes.push({
-        type: 'poly',
-        fill: secondary,
-        alpha: 0.7,
-        points: [x1, half * 0.97, x0, half * 0.97, x0, half * 0.82, x1, half * 0.82],
-      });
-      shapes.push({
-        type: 'poly',
-        fill: secondary,
-        alpha: 0.7,
-        points: [x1, -half * 0.97, x0, -half * 0.97, x0, -half * 0.82, x1, -half * 0.82],
-      });
-    }
-    // An accent stripe that narrows toward the nose.
-    shapes.push({
-      type: 'poly',
-      fill: accent,
-      points: symmetric([
-        [front - 0.04, 0.035],
-        [rear + 0.1, 0.09],
-      ]),
-    });
-    // Canopy: pointed forward, square at the back.
-    shapes.push({
-      type: 'poly',
-      fill: GLASS,
-      points: symmetric([
-        [xF - 0.2, 0.07],
-        [xF - 0.48, 0.3],
-        [xF - 0.8, 0.42],
-        [-0.3, 0.42],
-        [-0.36, 0.36],
-      ]),
-    });
-    if (fw > 0) {
-      const lip = 0.06 + 0.4 * (fw / 100);
-      shapes.push(rect(front + lip / 2 - 0.04, 0, lip, half * 1.5, accent, 0.05));
-    }
-    shapes.push(...rearWing(rear + 0.05, half * 1.8, rw, accent, secondary));
-    if (number)
-      shapes.push({
-        type: 'number',
-        x: xF + 0.12,
-        y: 0,
-        r: 0.26,
-        text: number,
-        fill: '#f8fafc',
-        ink: '#0b0d12',
-      });
-    halfWidth = Math.max(halfWidth, half);
-    maxX = front + (fw > 0 ? 0.06 + 0.4 * (fw / 100) : 0);
-    minX = rear + 0.05 - (rw > 0 ? rwChord : 0);
-  } else if (style === 'wedge') {
-    const rearHalf = tw / 2 + tireW * 0.2;
-    const nose = xF + 0.95;
-    shapes.push(...wheels(xF, xR, tw, tireW));
-    shapes.push({
-      type: 'poly',
-      fill: primary,
-      points: symmetric([
-        [nose, 0.05],
-        [xF + 0.2, 0.32],
-        [xF - 0.4, tw / 2 - tireW * 0.75],
-        [xR + 0.5, rearHalf],
-        [xR - 0.45, rearHalf],
-      ]),
-    });
-    shapes.push({
-      type: 'poly',
-      fill: secondary,
-      points: symmetric([
-        [nose - 0.1, 0.03],
-        [xF - 0.1, 0.22],
-        [xR - 0.4, rearHalf * 0.55],
-      ]),
-      alpha: 0.85,
-    });
-    shapes.push({
-      type: 'poly',
-      fill: accent,
-      points: [nose - 0.12, 0, xR - 0.42, rearHalf * 0.12, xR - 0.42, -rearHalf * 0.12],
-    });
-    shapes.push({
-      type: 'poly',
-      fill: GLASS,
-      points: symmetric([
-        [xF - 0.2, 0.08],
-        [xF - 0.5, 0.36],
-        [-0.3, 0.42],
-        [-0.45, 0.2],
-      ]),
-    });
-    shapes.push(...frontWing(nose - 0.4, tw * 0.75, fw, accent, secondary));
-    shapes.push(...rearWing(xR - 0.4, rearHalf * 1.7, rw, accent, secondary));
-    if (number)
-      shapes.push({
-        type: 'number',
-        x: xR + 0.2,
-        y: 0,
-        r: 0.22,
-        text: number,
-        fill: '#f8fafc',
-        ink: '#0b0d12',
-      });
-    halfWidth = Math.max(halfWidth, rearHalf);
-    maxX = nose - 0.4 + (fw > 0 ? Math.max(fwChord, 0.4) : 0.4);
-    minX = xR - 0.45 - (rw > 0 ? rwChord : 0);
-  } else {
-    // roadster
-    const half = tw / 2 + tireW * 0.15;
-    const front = xF + 0.75;
-    const rear = xR - 0.6;
-    shapes.push(...wheels(xF, xR, tw, tireW));
-    shapes.push({
-      type: 'poly',
-      fill: primary,
-      points: symmetric([
-        [front, 0.15],
-        [front - 0.12, half * 0.55],
-        [xF - 0.1, half * 0.95],
-        [xF - 0.55, half * 0.78],
-        [xR + 0.55, half * 0.78],
-        [xR + 0.05, half * 0.95],
-        [rear + 0.12, half * 0.8],
-        [rear, half * 0.4],
-      ]),
-    });
-    shapes.push(rect((front + rear) / 2, half * 0.32, front - rear - 0.5, 0.12, secondary));
-    shapes.push(rect((front + rear) / 2, -half * 0.32, front - rear - 0.5, 0.12, secondary));
-    // Windscreen and two seats.
-    shapes.push(rect(0.15, 0, 0.08, half * 1.2, accent, 0.04));
-    shapes.push({ type: 'ellipse', x: -0.25, y: half * 0.28, rx: 0.3, ry: 0.2, fill: GLASS });
-    shapes.push({ type: 'ellipse', x: -0.25, y: -half * 0.28, rx: 0.3, ry: 0.2, fill: GLASS });
-    shapes.push(...frontWing(front - 0.05, half * 1.6, fw, accent, secondary));
-    shapes.push(...rearWing(rear + 0.1, half * 1.5, rw, accent, secondary));
-    if (number)
-      shapes.push({
-        type: 'number',
-        x: xF - 0.3,
-        y: 0,
-        r: 0.22,
-        text: number,
-        fill: '#f8fafc',
-        ink: '#0b0d12',
-      });
-    maxX = front - 0.05 + (fw > 0 ? fwChord : 0.05);
-    minX = rear + 0.1 - (rw > 0 ? rwChord : 0);
-  }
-  // A dark livery disappears into the asphalt: give its body a rim in a
-  // lifted tint of itself, so the silhouette holds without a bigger halo.
-  const rim = liveryRim(primary);
-  if (rim) {
-    const body = shapes.find((sh) => sh.type === 'poly' && sh.fill === primary);
-    if (body && body.type === 'poly') body.stroke = { color: rim, width: RIM_WIDTH };
-  }
-  return { shapes, minX, maxX, halfWidth };
+/** One hand-placed glint across a pane: a short diagonal stroke. */
+function glint(m: GtModel, u: number, y: number, at: number, minM: number): boolean {
+  return Math.abs(u - at + y * 0.45 - m.half * 0.12) < Math.max(0.035, minM * 0.55) && y < 0;
 }
 
-/** The dark-livery rim, in meters. */
-const RIM_WIDTH = 0.12;
+function set(out: CarSample, mat: Mat, height: number): CarSample {
+  out.mat = mat;
+  out.height = height;
+  return out;
+}
+
+/**
+ * Whether the number's ink covers (a, b) inside a panel of length pl and width
+ * pw: digits read upright when the car faces right, the text running nose-ward
+ * along the car. None when a digit cell would be under a pixel.
+ */
+function digitInk(num: string, a: number, b: number, pl: number, pw: number, minM: number) {
+  const n = Math.min(3, num.length);
+  const cols = 4 * n + 1;
+  const cellPx = Math.floor(Math.min(pl / cols, pw / 7) / minM + 1e-6);
+  if (cellPx < 1) return false;
+  const cell = cellPx * minM;
+  const tw = (4 * n - 1) * cell;
+  const th = 5 * cell;
+  const x0 = (pl - tw) / 2;
+  const y0 = (pw - th) / 2;
+  const cx = Math.floor((a - x0) / cell);
+  const cy = Math.floor((b - y0) / cell);
+  if (cx < 0 || cy < 0 || cy >= 5 || cx >= 4 * n - 1) return false;
+  const d = Math.floor(cx / 4);
+  const col = cx % 4;
+  if (col === 3) return false;
+  const digit = DIGITS[Number(num[num.length - n + d])] ?? '';
+  return digit[cy * 3 + col] === '1';
+}
+
+/** The car's extents in meters, for framing and the contact footprint. */
+export function carExtents(design: Design, body?: CarBody) {
+  const m = gtModel(design, body);
+  return { minX: -m.rear, maxX: m.front, halfWidth: m.half };
+}
+
+/** A stable key for caches: everything the drawing depends on. */
+export function carKey(design: Design, body?: CarBody): string {
+  return String(
+    hashCode(JSON.stringify([design.chassis, design.tires, design.aero, design.cosmetic, body])),
+  );
+}

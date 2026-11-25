@@ -9,7 +9,7 @@ import {
   Warning,
 } from '@phosphor-icons/react';
 import { useMemo, useState } from 'react';
-import { CarSvg } from '../components/CarSvg';
+import { CarPixel } from '../components/CarPixel';
 import { useWidth } from '../components/charts';
 import {
   AgentBadge,
@@ -254,7 +254,11 @@ export function StandingsBody({ data }: { data: Standings }) {
                     </td>
                     <td>
                       <Link to={{ name: 'entry', id: r.entry.id }} className="standings-car">
-                        <CarSvg design={r.entry.design} span={5.6} className="standings-car__svg" />
+                        <CarPixel
+                          design={r.entry.design}
+                          span={5.6}
+                          className="standings-car__svg"
+                        />
                         <span className="standings-car__text">
                           <span className="standings-car__name">{escapeUnsafe(r.entry.name)}</span>
                           <span className="ident-line">

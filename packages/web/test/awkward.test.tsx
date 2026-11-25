@@ -16,7 +16,8 @@ import { ParticleBuffer, particlesAt } from '../src/race/effects';
 import { RaceStage } from '../src/race/RaceStage';
 import { buildMarkData, QuadBuffer, writeMarkQuads } from '../src/race/tire-marks';
 import { computeTower, lapCounterAt, towerGapText } from '../src/race/tower';
-import { buildCarArt } from '../src/race/car-art';
+import { gtModel } from '../src/race/car-art';
+import { buildMaster } from '../src/pixel/car-sprite';
 import { costBreakdown, designDiff, designGroups, designHeadline } from '../src/lib/design';
 import { shortCode } from '../src/lib/format';
 import { EntryScreen } from '../src/screens/EntryScreen';
@@ -222,7 +223,7 @@ describe('race logic with awkward replays', () => {
 
   it('designs without cosmetics, with one gear, or a 60-character name still draw and read', () => {
     for (const d of designs.map(noCosmetic).concat(designs.map(oneGear))) {
-      expect(buildCarArt(d).shapes.length).toBeGreaterThan(5);
+      expect(buildMaster(gtModel(d), 8).mat.some((m) => m !== 0)).toBe(true);
       expect(designGroups(d).length).toBe(5);
       expect(designHeadline(d)).toHaveLength(4);
       expect(costBreakdown(d, ruleset as never).total).toBeGreaterThan(0);

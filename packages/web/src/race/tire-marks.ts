@@ -139,3 +139,66 @@ export function markCountAt(index: ReplayIndex, data: MarkData, frame: number): 
   const buf = new QuadBuffer(64);
   return writeMarkQuads(index, data, 0, frame, buf);
 }
+
+/**
+ * Every strip in the replay as a segment, in frame, car, wheel order: its two
+ * ends and half width in meters, whether a lockup laid it (darker), and the
+ * frame it was laid in. The pixel stage draws marks from these.
+ */
+export interface MarkSegments {
+  count: number;
+  ax: Float32Array;
+  ay: Float32Array;
+  bx: Float32Array;
+  by: Float32Array;
+  half: Float32Array;
+  heavy: Uint8Array;
+  frame: Int32Array;
+}
+
+export function markSegments(index: ReplayIndex, data: MarkData): MarkSegments {
+  const cap = Math.max(1, data.total);
+  const ax = new Float32Array(cap);
+  const ay = new Float32Array(cap);
+  const bx = new Float32Array(cap);
+  const by = new Float32Array(cap);
+  const half = new Float32Array(cap);
+  const heavyA = new Uint8Array(cap);
+  const frame = new Int32Array(cap);
+  let count = 0;
+  for (let f = 1; f < data.frames; f++) {
+    for (let car = 0; car < data.masks.length; car++) {
+      const bits = data.masks[car]?.[f] ?? 0;
+      if ((bits & 0xf) === 0) continue;
+      const info = index.cars[car];
+      if (!info) continue;
+      const pose = (fr: number) =>
+        wheelPositions(
+          info,
+          frameChannel(index, car, fr, CH.x_cm) / 100,
+          frameChannel(index, car, fr, CH.y_cm) / 100,
+          frameChannel(index, car, fr, CH.heading_mrad) / 1000,
+        );
+      const a = pose(f - 1);
+      const b = pose(f);
+      const heavy = (bits & HEAVY) !== 0;
+      for (let w = 0; w < 4; w++) {
+        if ((bits & (1 << w)) === 0) continue;
+        const pa = a[w];
+        const pb = b[w];
+        if (!pa || !pb) continue;
+        if (Math.hypot(pb[0] - pa[0], pb[1] - pa[1]) > MAX_STRIP_M) continue;
+        if (count >= cap) break;
+        ax[count] = pa[0];
+        ay[count] = pa[1];
+        bx[count] = pb[0];
+        by[count] = pb[1];
+        half[count] = (info.tireWidth * (heavy ? 1.4 : 1.15)) / 2;
+        heavyA[count] = heavy ? 1 : 0;
+        frame[count] = f;
+        count++;
+      }
+    }
+  }
+  return { count, ax, ay, bx, by, half, heavy: heavyA, frame };
+}
