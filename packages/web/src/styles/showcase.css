@@ -1848,6 +1848,17 @@
     margin-left: auto;
   }
 
+  /* Following a session being played: Live rides the scrubber's line, after the clock. */
+  .sc-transport__live {
+    order: 5;
+    height: var(--h-target);
+    padding: 0 var(--sp-2);
+  }
+
+  .sc-transport:has(.sc-transport__live) .sc-transport__scrub {
+    flex-basis: calc(100% - 12rem);
+  }
+
   .sc-transport__speed .seg__btn {
     min-width: var(--h-target);
     height: var(--h-target);

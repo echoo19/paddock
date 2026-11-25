@@ -800,6 +800,7 @@ function GhostRun({
               syncLabel: pair.syncLabel,
               syncAt: pair.syncAt,
               names: GHOST_NAMES,
+              frame: 'pair',
             }}
           />
         ) : null}
