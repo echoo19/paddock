@@ -12,7 +12,7 @@ import { liveryRim } from '../src/lib/palette';
 import { cameraAt, type CameraMode } from '../src/race/camera';
 import { buildReplayIndex, poseAt } from '../src/race/replay-index';
 import type { Frame } from '../src/pixel/car-sprite';
-import { buildStagePalette, liveryRamp, STAGE_RAMPS } from '../src/pixel/palette';
+import { buildStagePalette, liveryEdge, liveryRamp, STAGE_RAMPS } from '../src/pixel/palette';
 import { rgbToHex } from '../src/pixel/color';
 import {
   chasePpm,
@@ -78,7 +78,7 @@ describe('the stage palette', () => {
     for (const car of index.replay.cars) {
       const c = car.design.cosmetic!;
       for (const hex of [c.primary_color!, c.secondary_color!, c.accent_color!])
-        for (const rgb of liveryRamp(hex)) allowed.add(rgbToHex(rgb));
+        for (const rgb of [...liveryRamp(hex), ...liveryEdge(hex)]) allowed.add(rgbToHex(rgb));
       const rim = liveryRim(c.primary_color!);
       if (rim) allowed.add(rim);
     }

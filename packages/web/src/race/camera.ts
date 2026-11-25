@@ -442,7 +442,9 @@ function regimes(index: ReplayIndex, kind: 'leader' | 'pack', vp: Viewport): Reg
       if (opensOnGrid(index)) {
         // The grid first, until launch; then the leader timeline from there.
         const launch = launchTime(index);
-        const later = tl.starts.map((s, i) => ({ s, car: tl.cars[i]! })).filter((x) => x.s > launch);
+        const later = tl.starts
+          .map((s, i) => ({ s, car: tl.cars[i]! }))
+          .filter((x) => x.s > launch);
         const cars = [-1, leaderCameraCarAt(index, launch), ...later.map((x) => x.car)];
         r = {
           starts: [0, launch, ...later.map((x) => x.s)],

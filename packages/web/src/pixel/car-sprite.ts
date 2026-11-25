@@ -23,7 +23,7 @@ import {
   type GtModel,
 } from '../race/car-art';
 import type { Design } from '@paddock/shared';
-import { liveryRamp, LIVERY_BASE, type Palette, type StageIndex } from './palette';
+import { liveryEdge, liveryRamp, LIVERY_BASE, type Palette, type StageIndex } from './palette';
 import { hexToRgb } from './color';
 
 export const MASTER_K = 3;
@@ -78,6 +78,8 @@ export interface CarColors {
   start: Int16Array;
   base: Int8Array;
   len: Int8Array;
+  /** The outline beside a pixel of each material: the paint's own edge, or `outline`. */
+  edge: Int16Array;
   outline: number;
 }
 
@@ -95,9 +97,16 @@ export function carColors(
     if (have) return have.start;
     return pal.add(key, liveryRamp(hex));
   };
-  const p = livery(c.primary_color ?? DEFAULT_LIVERY.primary);
-  const s = livery(c.secondary_color ?? DEFAULT_LIVERY.secondary);
-  const a = livery(c.accent_color ?? DEFAULT_LIVERY.accent);
+  const edgeOf = (hex: string) => {
+    const key = `edge:${hex.toLowerCase()}`;
+    return pal.ramps.get(key)?.start ?? pal.add(key, liveryEdge(hex));
+  };
+  const ph = c.primary_color ?? DEFAULT_LIVERY.primary;
+  const sh = c.secondary_color ?? DEFAULT_LIVERY.secondary;
+  const ah = c.accent_color ?? DEFAULT_LIVERY.accent;
+  const p = livery(ph);
+  const s = livery(sh);
+  const a = livery(ah);
   const start = new Int16Array(16);
   const base = new Int8Array(16);
   const len = new Int8Array(16);
@@ -121,11 +130,17 @@ export function carColors(
   put(MAT.panelInk, at.ink, 0, 2);
   put(MAT.tire, at.rubber, 0, 2);
   let outline = at.ink;
+  const edge = new Int16Array(16).fill(-1);
   if (rim) {
+    // A livery too dark for the asphalt is closed by its lifted rim all round.
     const key = `rim:${rim}`;
     outline = pal.ramps.get(key)?.start ?? pal.add(key, [hexToRgb(rim)]);
+  } else {
+    edge[MAT.paintPrimary] = edgeOf(ph);
+    edge[MAT.paintSecondary] = edgeOf(sh);
+    edge[MAT.paintAccent] = edgeOf(ah);
   }
-  return { start, base, len, outline };
+  return { start, base, len, edge, outline };
 }
 
 /** An indexed frame: one palette index per pixel. */
@@ -269,10 +284,27 @@ export function drawCar(
       const m = mat[o]!;
       const p = fy * f.w + fx;
       if (m === 0) {
-        // The outline: an empty pixel beside the car.
+        // The outline: an empty pixel beside the car, in the edge of the
+        // paint it touches (a selective outline), or the ink beside carbon,
+        // rubber and glass.
         if (opts.flat) continue;
-        if (mat[o - 1] || mat[o + 1] || mat[o - size] || mat[o + size])
-          f.px[p] = ghost !== null ? ghost : colors.outline;
+        const n = mat[o - 1] || mat[o + 1] || mat[o - size] || mat[o + size];
+        if (!n) continue;
+        if (ghost !== null) {
+          f.px[p] = ghost;
+          continue;
+        }
+        const nb = [mat[o - 1]!, mat[o + 1]!, mat[o - size]!, mat[o + size]!];
+        let e = -1;
+        for (const k of nb) if (k && colors.edge[k]! >= 0) e = colors.edge[k]!;
+        if (e < 0 || nb.some((k) => k && colors.edge[k]! < 0)) {
+          f.px[p] = colors.outline;
+          continue;
+        }
+        // The car lies to the right of or below this pixel: it is on the lit
+        // (top-left) side and takes the lighter edge.
+        const litSide = !mat[o - 1] && !mat[o - size];
+        f.px[p] = e + (litSide ? 1 : 0);
         continue;
       }
       const h = hgt[o]!;

@@ -200,6 +200,23 @@ export function liveryRamp(hex: string): [number, number, number][] {
   ];
 }
 
+/**
+ * The edges a car in this livery is outlined with, shadow side then lit side:
+ * the color taken dark and cool, in the car's own hue, so the outline reads
+ * as the body's edge turning away from the light rather than as a black
+ * border drawn round it. The shadow side sits below the asphalt's lightness,
+ * so it still closes the shape; the lit side is a step lighter, a rim of light
+ * along the top and left.
+ */
+export function liveryEdge(hex: string): [[number, number, number], [number, number, number]] {
+  const c = rgbToOklch(hexToRgb(hex));
+  const h = c.c < 0.02 ? c.h : shiftHue(c.h, 265, 18);
+  return [
+    oklchToRgb({ l: Math.min(0.24, Math.max(0.13, c.l - 0.42)), c: Math.min(c.c * 0.7, 0.08), h }),
+    oklchToRgb({ l: Math.min(0.46, Math.max(0.3, c.l - 0.3)), c: Math.min(c.c * 0.8, 0.12), h }),
+  ];
+}
+
 /** One OKLCH color as a packed pixel, for marks drawn over a car render (the changing car's role colors). */
 export function packOklch(c: Oklch): number {
   return packRgba(oklchToRgb(c));

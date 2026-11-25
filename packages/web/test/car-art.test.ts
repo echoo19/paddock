@@ -16,8 +16,9 @@ import {
   MAT,
   sampleCar,
   type CarSample,
+  type GtModel,
 } from '../src/race/car-art';
-import { buildMaster, carColors } from '../src/pixel/car-sprite';
+import { buildMaster, carColors, CarScratch, MASTER_K, placeCar } from '../src/pixel/car-sprite';
 import { buildStagePalette } from '../src/pixel/palette';
 import { liveryRim } from '../src/lib/palette';
 import { fixtureDesigns } from './helpers';
@@ -42,19 +43,40 @@ function along(d: Design, y: number, mat: number): number[] {
 }
 
 describe('the GT3 silhouette', () => {
-  it('has a nose narrower than the arches and a tail squarer than the nose', () => {
+  it('has a nose narrower than the arches and arches that cover the tires', () => {
     for (const d of designs) {
       const m = gtModel(d);
       const nose = halfWidthAt(m, m.frontBody - 0.05);
-      const tail = halfWidthAt(m, -m.rearBody + 0.05);
-      expect(nose).toBeLessThan(m.half * 0.85);
-      expect(tail).toBeGreaterThan(nose);
-      // The arches stand out from a waist between them.
-      const waist = halfWidthAt(m, (m.xF + m.xR) / 2);
+      expect(nose).toBeLessThan(m.half);
       expect(halfWidthAt(m, m.xF)).toBeCloseTo(m.half, 6);
       expect(halfWidthAt(m, m.xR)).toBeCloseTo(m.half, 6);
-      expect(waist).toBeLessThan(m.half - 0.15);
     }
+  });
+
+  it('gives each body style its own plan: waist, nose and tail', () => {
+    const style = (body_style: string) =>
+      gtModel({ ...ref, cosmetic: { ...ref.cosmetic, body_style } } as Design);
+    const classic = style('open_wheel');
+    const endurance = style('prototype');
+    const wedge = style('wedge');
+    const fastback = style('roadster');
+    const waist = (m: GtModel) => halfWidthAt(m, (m.xF + m.xR) / 2);
+    const nose = (m: GtModel) => halfWidthAt(m, m.frontBody - 0.05);
+    const tail = (m: GtModel) => halfWidthAt(m, -m.rearBody + 0.05);
+    // The classic stands its arches out of a deep waist; the endurance car is flush.
+    expect(waist(classic)).toBeLessThan(classic.half - 0.2);
+    expect(waist(endurance)).toBeGreaterThan(endurance.half - 0.1);
+    // Noses: the wedge's point is the narrowest, the endurance car's blunt nose the widest.
+    expect(nose(wedge)).toBeLessThan(nose(classic));
+    expect(nose(classic)).toBeLessThan(nose(endurance));
+    // Tails: the fastback's rounds off; the wedge and endurance car end square.
+    expect(tail(fastback)).toBeLessThan(tail(wedge) - 0.1);
+    expect(tail(fastback)).toBeLessThan(tail(endurance) - 0.1);
+    expect(tail(wedge)).toBeGreaterThan(wedge.half * 0.9);
+    expect(tail(endurance)).toBeGreaterThan(endurance.half * 0.9);
+    // Windscreen rake: the endurance car and the wedge lie their screens down, the classic stands its up.
+    expect(endurance.ws - endurance.rf).toBeGreaterThan((classic.ws - classic.rf) * 2);
+    expect(wedge.ws - wedge.rf).toBeGreaterThan((classic.ws - classic.rf) * 2);
   });
 
   it('sets the cabin back: the hood ahead of the windscreen is longer than the deck behind the back light', () => {
@@ -122,6 +144,67 @@ describe('the GT3 silhouette', () => {
     };
     expect(roof(1 / 28).has(MAT.panelInk)).toBe(true);
     expect(roof(1 / 8).has(MAT.panel)).toBe(false);
+  });
+});
+
+describe('at race size, in one color', () => {
+  // Drawn as the stage draws them at the 1440 chase zoom, with every livery
+  // set to one color: the body styles still differ in their outline and in
+  // what is on them, and a wide car is wider than a narrow one.
+  const PPM = 8;
+  const mono = (d: Design): Design => ({
+    ...d,
+    cosmetic: {
+      ...d.cosmetic,
+      primary_color: '#d9dde3',
+      secondary_color: '#d9dde3',
+      accent_color: '#d9dde3',
+    },
+  });
+  const raster = (d: Design) => {
+    const m = buildMaster(gtModel(mono(d)), PPM);
+    const sc = new CarScratch();
+    placeCar(m, 0, 0, 0, sc);
+    return Array.from(sc.mat);
+  };
+  const styled = (body_style: string) =>
+    raster({ ...ref, cosmetic: { ...ref.cosmetic, body_style } } as Design);
+
+  it('tells the four body styles apart by silhouette and by what is drawn on them', () => {
+    const styles = ['open_wheel', 'prototype', 'wedge', 'roadster'].map(styled);
+    for (let i = 0; i < styles.length; i++)
+      for (let j = i + 1; j < styles.length; j++) {
+        const a = styles[i]!;
+        const b = styles[j]!;
+        let outline = 0;
+        let marks = 0;
+        a.forEach((v, k) => {
+          if (!v !== !b[k]) outline++;
+          if (v !== b[k]) marks++;
+        });
+        // Before this round the styles differed by 2 to 10 outline pixels and
+        // 38 to 73 pixels in all.
+        expect(outline, `styles ${i} and ${j}: outline`).toBeGreaterThanOrEqual(9);
+        expect(marks, `styles ${i} and ${j}: all pixels`).toBeGreaterThanOrEqual(100);
+      }
+  });
+
+  it('draws a wide car wider than a narrow one', () => {
+    const across = (d: Design) => {
+      const m = buildMaster(gtModel(mono(d)), PPM);
+      let rows = 0;
+      for (let j = 0; j < m.nv; j += MASTER_K) {
+        let any = false;
+        for (let i = 0; i < m.nu && !any; i++) any = m.mat[j * m.nu + i] !== 0;
+        if (any) rows++;
+      }
+      return rows;
+    };
+    const byWidth = [...designs].sort((a, b) => a.chassis.track_width_m - b.chassis.track_width_m);
+    const narrow = byWidth[0]!;
+    const wide = byWidth[byWidth.length - 1]!;
+    expect(wide.chassis.track_width_m - narrow.chassis.track_width_m).toBeGreaterThan(0.3);
+    expect(across(wide) - across(narrow)).toBeGreaterThanOrEqual(3);
   });
 });
 

@@ -146,7 +146,16 @@ export interface GtModel {
   archR: number;
   noseR: number;
   tailR: number;
-  chamfer: boolean;
+  /** Half width of the front arches (the wedge's are narrower than its rear ones). */
+  frontArch: number;
+  /** How far ahead of the front axle the hood narrows to the nose, m. */
+  noseTaper: number;
+  /** The wedge's nose: half width at the tip, a straight taper back to the front arches. */
+  tipHalf: number;
+  /** The endurance car's fender channels, as a fraction of the half width (0: none). */
+  channel: number;
+  /** Louvres in the fastback's long back light. */
+  louvres: boolean;
   /** Greenhouse: windscreen base, roof front, roof rear, back light end; and half widths. */
   ws: number;
   rf: number;
@@ -180,6 +189,121 @@ function lum(hex: string): number {
   return 0.2126 * ch[0]! + 0.7152 * ch[1]! + 0.0722 * ch[2]!;
 }
 
+/**
+ * The four GT bodies in plan, each a different answer to the same dimensions,
+ * so the styles stay apart at race size even in one color:
+ *
+ * - classic: a front-engined coupe. A long hood that tapers hard to a narrow
+ *   nose, a deep waist between standing arches, the cabin set far back behind
+ *   an upright windscreen, a short square deck.
+ * - endurance: a prototype-bodied car. Flush and wide, nearly a rectangle in
+ *   plan, a blunt nose split from the fenders by two channels, a narrow canopy
+ *   pulled forward behind a long raked screen, a long flat deck with a fin.
+ * - wedge: a straight taper from a pointed nose to the widest point at the
+ *   rear arches, a long raked screen, a square-cut tail.
+ * - fastback: a mid-engined car. A short round nose, the cabin forward, a long
+ *   back light with louvres over the engine, a teardrop tail.
+ *
+ * Fractions are of the half width; lengths are meters; `cabin` places the
+ * windscreen's base along the wheelbase from the rear axle.
+ */
+const SHAPES: Record<
+  BodyVariant,
+  {
+    waist: number;
+    noseHalf: number;
+    noseTaper: number;
+    noseR: number;
+    tip: number;
+    frontArch: number;
+    tailHalf: number;
+    tailR: number;
+    channel: number;
+    cabin: number;
+    screen: number;
+    roof: number;
+    backLight: number;
+    fastback?: boolean;
+    ghWs: number;
+    ghRoof: number;
+    ghBl: number;
+  }
+> = {
+  classic: {
+    waist: 1.25,
+    noseHalf: 0.64,
+    noseTaper: 0.75,
+    noseR: 0.3,
+    tip: 0,
+    frontArch: 1,
+    tailHalf: 0.94,
+    tailR: 0.14,
+    channel: 0,
+    cabin: 0.5,
+    screen: 0.24,
+    roof: 0.78,
+    backLight: 0.26,
+    ghWs: 0.7,
+    ghRoof: 0.62,
+    ghBl: 0.54,
+  },
+  endurance: {
+    waist: 0.35,
+    noseHalf: 0.97,
+    noseTaper: 0.3,
+    noseR: 0.2,
+    tip: 0,
+    frontArch: 1,
+    tailHalf: 0.99,
+    tailR: 0.08,
+    channel: 0.5,
+    cabin: 0.72,
+    screen: 0.66,
+    roof: 0.46,
+    backLight: 0.18,
+    ghWs: 0.5,
+    ghRoof: 0.42,
+    ghBl: 0.36,
+  },
+  wedge: {
+    waist: 0.55,
+    noseHalf: 0.8,
+    noseTaper: 0.4,
+    noseR: 0,
+    tip: 0.5,
+    frontArch: 1,
+    tailHalf: 1,
+    tailR: 0.04,
+    channel: 0,
+    cabin: 0.66,
+    screen: 0.62,
+    roof: 0.5,
+    backLight: 0.24,
+    ghWs: 0.64,
+    ghRoof: 0.54,
+    ghBl: 0.48,
+  },
+  fastback: {
+    waist: 0.75,
+    noseHalf: 0.8,
+    noseTaper: 0.5,
+    noseR: 0.55,
+    tip: 0,
+    frontArch: 1,
+    tailHalf: 0.76,
+    tailR: 0.5,
+    channel: 0,
+    cabin: 0.8,
+    screen: 0.38,
+    roof: 0.42,
+    backLight: 0,
+    fastback: true,
+    ghWs: 0.7,
+    ghRoof: 0.6,
+    ghBl: 0.42,
+  },
+};
+
 export function gtModel(design: Design, body?: CarBody): GtModel {
   const wb = design.chassis.wheelbase_m;
   const tireW = TIRE_WIDTH_M[design.tires.width];
@@ -198,11 +322,11 @@ export function gtModel(design: Design, body?: CarBody): GtModel {
   const rearBody = rear - 0.07;
   // Wider tires pull the arches further out from the waist.
   const inset = 0.1 + 0.4 * tireW;
-  const ratio = { classic: 0.64, endurance: 0.6, wedge: 0.62, fastback: 0.63 }[variant];
-  const ws = xR + ratio * wb;
-  const rf = ws - 0.44;
-  const rr = rf - (variant === 'endurance' ? 0.66 : 0.74);
-  const bl = variant === 'fastback' ? Math.max(-rearBody + 0.4, rr - 0.7) : rr - 0.3;
+  const shape = SHAPES[variant];
+  const ws = xR + shape.cabin * wb;
+  const rf = ws - shape.screen;
+  const rr = rf - shape.roof;
+  const bl = shape.fastback ? Math.max(-rearBody + 0.42, rr - 1.05) : rr - shape.backLight;
   const wingT = 0.16 + 0.3 * (rw / 100);
   const wingHalf = half * (0.74 + 0.2 * (rw / 100));
   const s = c.secondary_color ?? DEFAULT_LIVERY.secondary;
@@ -224,22 +348,27 @@ export function gtModel(design: Design, body?: CarBody): GtModel {
     tireL: TIRE_LENGTH_M,
     frontBody,
     rearBody,
-    waist: half - inset,
-    noseHalf: half * (variant === 'wedge' ? 0.8 : 0.86),
-    tailHalf: half * 0.93,
+    waist: half - inset * shape.waist,
+    noseHalf: half * shape.noseHalf,
+    tailHalf: half * shape.tailHalf,
     archR: TIRE_LENGTH_M / 2 + 0.13,
     // The nose and tail round off ahead of and behind the wheels, never over them.
-    noseR: Math.min(variant === 'classic' ? 0.42 : 0.5, frontBody - xF - TIRE_LENGTH_M / 2 - 0.02),
-    tailR: Math.min(variant === 'fastback' ? 0.3 : 0.2, rearBody + xR - TIRE_LENGTH_M / 2 - 0.02),
-    chamfer: variant === 'wedge',
+    noseR: Math.max(0.04, Math.min(shape.noseR, frontBody - xF - TIRE_LENGTH_M / 2 - 0.02)),
+    tailR: Math.max(0.04, Math.min(shape.tailR, rearBody + xR - TIRE_LENGTH_M / 2 - 0.02)),
+    frontArch: half * shape.frontArch,
+    noseTaper: shape.noseTaper,
+    tipHalf: half * shape.tip,
+    channel: shape.channel,
+    louvres: !!shape.fastback,
     ws,
     rf,
     rr,
     bl,
-    ghWs: half * 0.72,
-    ghRoof: half * 0.6,
-    ghBl: half * 0.5,
-    splitHalf: half * 0.82,
+    ghWs: half * shape.ghWs,
+    ghRoof: half * shape.ghRoof,
+    ghBl: half * shape.ghBl,
+    // The splitter follows the nose: under the wedge's point it is narrow too.
+    splitHalf: Math.min(half * 0.82, shape.tip > 0 ? half * (shape.tip + 0.14) : half),
     canards: fw >= 70 ? 2 : fw >= 40 ? 1 : 0,
     wing:
       rw > 5
@@ -255,23 +384,36 @@ const smooth = (e0: number, e1: number, x: number) => {
   return t * t * (3 - 2 * t);
 };
 
-/** The body's half width at u: arches over the axles, a waist between, a rounded nose and tail. */
+/** The body's half width at u: arches over the axles, a waist between, the nose and tail of its style. */
 export function halfWidthAt(m: GtModel, u: number): number {
   if (u > m.frontBody || u < -m.rearBody) return 0;
   const bump = (axle: number) => {
     const d = Math.abs(u - axle);
     return d <= m.archR ? 1 : 1 - smooth(m.archR, m.archR + 0.34, d);
   };
-  const arch = m.waist + (m.half - m.waist) * Math.max(bump(m.xF), bump(m.xR));
+  const arch = Math.max(
+    m.waist + (m.frontArch - m.waist) * bump(m.xF),
+    m.waist + (m.half - m.waist) * bump(m.xR),
+  );
   let base = m.waist;
-  if (u > m.xF) base = m.waist + (m.noseHalf - m.waist) * smooth(m.xF, m.xF + 0.5, u);
+  if (u > m.xF) base = m.waist + (m.noseHalf - m.waist) * smooth(m.xF, m.xF + m.noseTaper, u);
   if (u < m.xR) base = m.waist + (m.tailHalf - m.waist) * smooth(-m.xR, -m.xR + 0.4, -u);
   let hw = Math.max(arch, base);
-  // Nose: rounded, or chamfered on the wedge.
+  if (m.tipHalf > 0) {
+    // The wedge: flat sides, then one straight taper from just ahead of the
+    // front arches to a pointed nose; the arches still cover the tires.
+    const from = m.xF + m.archR;
+    if (u > from) {
+      const k = Math.min(1, (u - from) / (m.frontBody - from));
+      hw = Math.min(hw, m.half + (m.tipHalf - m.half) * k);
+    }
+    return Math.max(0, hw);
+  }
+  // Nose: rounded off at its radius.
   const n0 = m.frontBody - m.noseR;
-  if (u > n0) {
+  if (u > n0 && m.noseR > 0) {
     const d = u - n0;
-    hw -= m.chamfer ? d * 1.05 : m.noseR - Math.sqrt(Math.max(0, m.noseR * m.noseR - d * d));
+    hw -= m.noseR - Math.sqrt(Math.max(0, m.noseR * m.noseR - d * d));
   }
   const t0 = -m.rearBody + m.tailR;
   if (u < t0) {
@@ -397,11 +539,16 @@ export function sampleCar(
       if (w.flap && u < w.trail + thin) return set(out, MAT.vent, HEIGHT.wing);
       return set(out, m.wingMat, HEIGHT.wing);
     }
-    if (Math.abs(v - m.stalkY) <= thin / 2 && u > w.lead && u < w.lead + 0.34)
+    // The swan-neck mounts, when there are pixels to draw them with.
+    if (minM < 0.07 && Math.abs(v - m.stalkY) <= thin / 2 && u > w.lead && u < w.lead + 0.34)
       return set(out, MAT.carbon, HEIGHT.stalk);
   }
 
   const hw = halfWidthAt(m, u);
+  // The wing's shadow on the deck: one dark pixel between the blade and the
+  // tail, so the wing reads as a wing standing over the car, not as its end.
+  if (w && u > w.lead && u <= w.lead + Math.max(0.06, minM) && v <= Math.min(hw, w.half))
+    return set(out, MAT.vent, HEIGHT.body);
   if (v > hw || hw === 0) {
     // The splitter lip ahead of the nose, the dive planes, the diffuser behind.
     if (u > m.frontBody - 0.12 && v <= m.splitHalf) return set(out, MAT.carbon, HEIGHT.low);
@@ -452,7 +599,9 @@ export function sampleCar(
       );
     }
     if (u >= m.rr) {
-      if (v > gh - Math.max(0.07, minM)) return set(out, MAT.glass, HEIGHT.glass);
+      // Side windows only when the car is large: at race size a pixel of
+      // glass down each side framed the roof as a pale panel.
+      if (minM < 0.07 && v > gh - Math.max(0.07, minM)) return set(out, MAT.glass, HEIGHT.glass);
       const uc = (m.rf + m.rr) / 2;
       const pl = Math.min(0.25, (m.rf - m.rr) * 0.34);
       const pw = Math.min(0.31, gh * 0.6);
@@ -471,8 +620,19 @@ export function sampleCar(
       out.ny = Math.sign(y) * smooth(0.55, 1, v / gh) * 0.9;
       return out;
     }
+    // The fastback's long back light, slatted over the engine.
+    if (m.louvres && Math.floor((u - m.bl) / Math.max(0.09, minM * 2)) % 2 === 1)
+      return set(out, MAT.vent, HEIGHT.glass);
     return set(out, glint(m, u, y, (m.rr + m.bl) / 2, minM) ? MAT.glint : MAT.glass, HEIGHT.glass);
   }
+  // The endurance car's fender channels, splitting the nose from the fenders.
+  if (
+    m.channel > 0 &&
+    u > m.ws + 0.1 &&
+    u < m.frontBody - 0.1 &&
+    Math.abs(v - m.channel * m.half) <= Math.max(0.05, minM) / 2
+  )
+    return set(out, MAT.vent, HEIGHT.body);
   // Mirrors on stalks beside the A-pillars.
   const mg = m.ghWs;
   if (u < m.ws + 0.02 && u > m.ws - 0.2 && v > mg + 0.03 && v < Math.min(hw - 0.02, mg + 0.24))

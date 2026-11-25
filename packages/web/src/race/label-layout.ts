@@ -26,13 +26,7 @@
  * time gives the same layout.
  */
 
-import {
-  viewportKey,
-  worldToScreen,
-  type CameraMode,
-  type View,
-  type Viewport,
-} from './camera';
+import { viewportKey, worldToScreen, type CameraMode, type View, type Viewport } from './camera';
 import { renderedView } from '../pixel/pixel-camera';
 import { poseAt, type ReplayIndex } from './replay-index';
 import { contactMomentAt, orderAt } from './tower';
@@ -317,7 +311,9 @@ function decideStep(
     ghost,
     withMemory ? 'm' : '',
     viewportKey(vp),
-    blocked.map((b) => `${Math.round(b.x)},${Math.round(b.y)},${Math.round(b.w)},${Math.round(b.h)}`).join(';'),
+    blocked
+      .map((b) => `${Math.round(b.x)},${Math.round(b.y)},${Math.round(b.w)},${Math.round(b.h)}`)
+      .join(';'),
   ].join('|');
   const hit = cache.get(key);
   if (hit) return hit;
@@ -347,7 +343,10 @@ function decideStep(
   if (ghost !== null && index.cars.length === 2) {
     const solid = 1 - ghost;
     shared = samples.some((smp) =>
-      boxesMeet(bodyBox(index, solid, smp.t, smp.view, vp), bodyBox(index, ghost, smp.t, smp.view, vp)),
+      boxesMeet(
+        bodyBox(index, solid, smp.t, smp.view, vp),
+        bodyBox(index, ghost, smp.t, smp.view, vp),
+      ),
     );
   }
 
@@ -406,7 +405,15 @@ export function stageLabelLayout(
     const p = poseAt(index, car, t);
     const [x, y] = worldToScreen(view, vp, p.x, p.y);
     const lw = shared && car !== ghost ? w * 2 : w;
-    const anchor = { car, x, y, reach: 0, w: lw, priority: 0, body: bodyBox(index, car, t, view, vp) };
+    const anchor = {
+      car,
+      x,
+      y,
+      reach: 0,
+      w: lw,
+      priority: 0,
+      body: bodyBox(index, car, t, view, vp),
+    };
     if (!d.visible || x < -40 || y < -40 || x > vp.width + 40 || y > vp.height + 40)
       return { car, visible: false, x: 0, y: 0, slot: -1 };
     const raw = slots(anchor)[d.slot]!;

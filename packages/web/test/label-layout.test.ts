@@ -33,8 +33,12 @@ function races(): [string, ReplayIndex][] {
 }
 
 /** The camera the stage draws at t: what labels are laid out against and drawn over. */
-const drawn = (index: ReplayIndex, mode: CameraMode, t: number, vp: { width: number; height: number }) =>
-  renderedView(index, mode, t, vp).view;
+const drawn = (
+  index: ReplayIndex,
+  mode: CameraMode,
+  t: number,
+  vp: { width: number; height: number },
+) => renderedView(index, mode, t, vp).view;
 
 function widthOf(index: ReplayIndex): number {
   return (index.cars.length > 1 ? 16 : 0) + 32;
@@ -118,15 +122,7 @@ describe('car label layout', () => {
         const history = index.cars.map(() => [] as number[]);
         for (let f = 0; f <= index.duration * fps; f++) {
           const t = f / fps;
-          const layout = stageLabelLayout(
-            index,
-            t,
-            drawn(index, mode, t, vp),
-            vp,
-            null,
-            [],
-            mode,
-          );
+          const layout = stageLabelLayout(index, t, drawn(index, mode, t, vp), vp, null, [], mode);
           layout.forEach((p, car) => history[car]!.push(p.slot));
         }
         // A flick: a label leaves a slot and comes back to it within a fifth of a second.
@@ -150,7 +146,13 @@ describe('car label layout', () => {
 });
 
 /** The car's contact rectangle on screen, as a box. */
-function bodyOnScreen(index: ReplayIndex, car: number, t: number, view: View, vp: { width: number; height: number }) {
+function bodyOnScreen(
+  index: ReplayIndex,
+  car: number,
+  t: number,
+  view: View,
+  vp: { width: number; height: number },
+) {
   const p = poseAt(index, car, t);
   const info = index.cars[car]!;
   const front = info.body?.front_m ?? info.wheelbase / 2 + 1;

@@ -78,7 +78,8 @@ const PACK_BLOCK_S = 1.25;
 function blockLevel(index: ReplayIndex, b: number, vp: Viewport, artPx: number): number {
   const per = Math.round(PACK_BLOCK_S / PACK_STEP_S);
   let z = Infinity;
-  for (let k = b * per - 1; k <= (b + 1) * per; k++) z = Math.min(z, packLevel(index, k, vp, artPx));
+  for (let k = b * per - 1; k <= (b + 1) * per; k++)
+    z = Math.min(z, packLevel(index, k, vp, artPx));
   return z;
 }
 
@@ -111,7 +112,8 @@ export function modePpm(
   if (mode.kind === 'pack') return Math.min(chase, packPpm(index, t, vp, artPx));
   // The leader camera opens on the grid at its own ladder zoom and eases into
   // the chase; the chase zoom is the ladder's, so this is the chase after that.
-  if (mode.kind === 'leader') return Math.min(chase, ladderFloor(cameraAt(index, mode, t, vp).zoom / artPx));
+  if (mode.kind === 'leader')
+    return Math.min(chase, ladderFloor(cameraAt(index, mode, t, vp).zoom / artPx));
   return chase;
 }
 
