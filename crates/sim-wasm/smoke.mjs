@@ -90,6 +90,17 @@ assert.equal(race.result.replay_hash, '39fb90cddc1ebf0ebdea586be296b34856d4e56bd
 const quietRace = valueOf(sim.run_race(JSON.stringify({ ...JSON.parse(raceRequest), record_replay: false })));
 assert.equal(quietRace.replay, undefined);
 assert.deepEqual(quietRace.result, race.result);
+// Steward penalties: 0 is the same bytes as absent; a penalty moves the result, not the frames.
+const withPenalty = (p) => {
+  const r = JSON.parse(raceRequest);
+  r.cars[0].penalty_s = p;
+  return JSON.stringify(r);
+};
+assert.equal(sim.run_race(withPenalty(0)), raceA);
+const penalised = valueOf(sim.run_race(withPenalty(30)));
+assert.deepEqual(penalised.replay.frames, race.replay.frames);
+assert.deepEqual(penalised.replay.events[1], { t_s: 0, type: 'penalty', car: 0, lap: 1, time_s: 30 });
+assert.equal(errorOf(sim.run_race(withPenalty(601))).code, 'invalid_request');
 const badRace = errorOf(sim.run_race(JSON.stringify({ ...JSON.parse(raceRequest), cars: [] })));
 assert.equal(badRace.code, 'invalid_request');
 
