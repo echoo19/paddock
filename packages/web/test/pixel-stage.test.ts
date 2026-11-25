@@ -145,6 +145,19 @@ describe('the pixel grid', () => {
     }
   });
 
+  it('steps the pack zoom at most every second, never in and straight back out', () => {
+    let prev = modePpm(index, { kind: 'pack' }, 0, vp, ART);
+    let since = 0;
+    for (let t = 1 / 60; t < index.duration; t += 1 / 60) {
+      const z = modePpm(index, { kind: 'pack' }, t, vp, ART);
+      if (z !== prev) {
+        expect(t - since, `step at ${t.toFixed(2)} s`).toBeGreaterThan(1);
+        since = t;
+        prev = z;
+      }
+    }
+  });
+
   it('puts the car on camera on the pixel grid where it truly is', () => {
     for (const t of [12.34, 55.55, 80.01]) {
       const mode: CameraMode = { kind: 'car', car: 2 };

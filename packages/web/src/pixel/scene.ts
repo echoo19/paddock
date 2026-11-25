@@ -39,6 +39,13 @@ interface Tile {
 
 /** Tiles kept across zooms before the least recently used go. */
 const TILE_CACHE = 900;
+/**
+ * On the overview, cars are drawn at no fewer than this many pixels per meter
+ * (about 11 pixels long), larger than the venue's scale, so each car is still
+ * a car and its colors still read. At broadcast zoom they are drawn to scale.
+ */
+export const CAR_MIN_PPM = 2.4;
+
 /** Mark buckets, meters. */
 const BUCKET_M = 16;
 
@@ -128,7 +135,8 @@ export class PixelScene {
     }
   }
 
-  private master(car: number, ppm: number): CarMaster {
+  private master(car: number, venuePpm: number): CarMaster {
+    const ppm = Math.max(venuePpm, CAR_MIN_PPM);
     const key = `${car}:${ppm}`;
     let m = this.masters.get(key);
     if (!m) {
@@ -382,7 +390,8 @@ export class PixelScene {
       const kind = p.kind[i];
       if (kind === ParticleKind.Spark) continue;
       const cover = Math.min(1, (p.alpha[i] ?? 0) * 1.7);
-      if (cover < 0.07) continue;
+      // Under a fifth coverage a puff is only scattered dots: leave it out.
+      if (cover < 0.2) continue;
       const cx = (p.x[i] ?? 0) * ppm - pv.ox;
       const cy = (p.y[i] ?? 0) * ppm - pv.oy;
       const r = Math.max(0.8, (p.a[i] ?? 0) * ppm);

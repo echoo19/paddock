@@ -225,8 +225,8 @@ export class TrackArt {
       each(c.apex_m - entry * 0.4, c.apex_m + exit * 0.35, (i) => (this.kerb[inside]![i] = 1));
       each(c.apex_m + exit * 0.5, c.apex_m + exit, (i) => (this.kerb[outside]![i] = 1));
       // A gravel trap on the outside, deepest past the apex, tapering at both ends.
-      const depth = Math.min(12, Math.max(6, 5 + c.angle_deg * 0.05));
-      each(c.apex_m - entry * 0.25, c.end_m + 28, (i, u) => {
+      const depth = Math.min(9, Math.max(4.5, 3.5 + c.angle_deg * 0.035));
+      each(c.apex_m - entry * 0.15, c.end_m + 20, (i, u) => {
         const g = depth * Math.sin(Math.PI * u) ** 0.6;
         if (g > this.gravel[outside]![i]!) this.gravel[outside]![i] = g;
       });
@@ -474,7 +474,7 @@ export class TrackArt {
       out.h = 3;
       return;
     }
-    out.c = row === 0 && ((k % 5) + 5) % 5 === 0 ? at.paint + 1 : at.rubber + 1;
+    out.c = row === 0 && ((k % 8) + 8) % 8 === 0 ? at.paint : at.rubber + 1;
   }
 
   private object(

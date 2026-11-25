@@ -6,7 +6,7 @@
  * - Zoom is pixels per meter on a ladder of quarter-octave steps, so a zoom
  *   change redraws the venue at a new scale instead of stretching it. The
  *   chase cameras hold one zoom; the pack camera takes the widest zoom its
- *   pack needs over the 1.5 s either side of now (read from the replay, so it
+ *   pack needs over the 2.5 s either side of now (read from the replay, so it
  *   stays a pure function of time) and steps when that changes; the track
  *   camera fits the lap exactly.
  * - Panning is smooth: the buffer is drawn at whole art pixels and shifted on
@@ -58,18 +58,41 @@ export interface PixelView {
   held: number | null;
 }
 
-const PACK_WINDOW_S = 1.5;
+const PACK_WINDOW_S = 2.5;
 const PACK_STEP_S = 0.25;
 
-function packPpm(index: ReplayIndex, t: number, vp: Viewport, artPx: number): number {
+const packCache = new WeakMap<ReplayIndex, Map<string, number>>();
+
+/** The pack's ladder zoom at grid step k: the widest it needs over the window around it. */
+function packLevel(index: ReplayIndex, k: number, vp: Viewport, artPx: number): number {
+  let cache = packCache.get(index);
+  if (!cache) packCache.set(index, (cache = new Map<string, number>()));
+  const key = `${vp.width}x${vp.height}@${artPx}:${k}`;
+  const hit = cache.get(key);
+  if (hit !== undefined) return hit;
   let z = Infinity;
-  const k0 = Math.floor(t / PACK_STEP_S);
   const n = Math.round(PACK_WINDOW_S / PACK_STEP_S);
-  for (let k = k0 - n; k <= k0 + n; k++) {
-    const tk = Math.min(index.duration, Math.max(0, k * PACK_STEP_S));
+  for (let j = k - n; j <= k + n; j++) {
+    const tk = Math.min(index.duration, Math.max(0, j * PACK_STEP_S));
     z = Math.min(z, cameraAt(index, { kind: 'pack' }, tk, vp).zoom);
   }
-  return z / artPx;
+  const level = ladderFloor(z / artPx);
+  if (cache.size > 20000) cache.clear();
+  cache.set(key, level);
+  return level;
+}
+
+/**
+ * The pack camera's zoom: the window's widest, and never a step in for a
+ * single quarter second, so the zoom does not pop in and straight back out.
+ */
+function packPpm(index: ReplayIndex, t: number, vp: Viewport, artPx: number): number {
+  const k = Math.floor(t / PACK_STEP_S);
+  return Math.min(
+    packLevel(index, k - 1, vp, artPx),
+    packLevel(index, k, vp, artPx),
+    packLevel(index, k + 1, vp, artPx),
+  );
 }
 
 /** The zoom (art pixels per meter) the mode frames at time t. */
@@ -83,7 +106,7 @@ export function modePpm(
   const short = Math.min(vp.width, vp.height) / artPx;
   if (mode.kind === 'track') return cameraAt(index, mode, t, vp).zoom / artPx;
   const chase = chasePpm(short);
-  if (mode.kind === 'pack') return Math.min(chase, ladderFloor(packPpm(index, t, vp, artPx)));
+  if (mode.kind === 'pack') return Math.min(chase, packPpm(index, t, vp, artPx));
   return chase;
 }
 
