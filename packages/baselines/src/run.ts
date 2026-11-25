@@ -14,6 +14,8 @@ export interface RunResult {
   top_speed_kph: number;
   /** Mean of the four tire wears at the end of the run, 0..1. */
   tire_wear: number;
+  /** The most worn of the four tires at the end of the run, 0..1. */
+  tire_wear_max: number;
   penalty_s?: number;
 }
 
@@ -41,6 +43,7 @@ export function runOnce(
     lap_times_s: t.laps.map((l) => l.time_s),
     top_speed_kph: t.top_speed_kph,
     tire_wear: Math.round(((w.fl + w.fr + w.rl + w.rr) / 4) * 1e4) / 1e4,
+    tire_wear_max: Math.round(Math.max(w.fl, w.fr, w.rl, w.rr) * 1e4) / 1e4,
   };
   if (t.best_lap_s !== undefined) out.best_lap_s = t.best_lap_s;
   if (t.penalty_s) out.penalty_s = t.penalty_s;

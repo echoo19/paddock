@@ -2,7 +2,8 @@
  * Command line for the balance work. Run from the repo root after a build:
  *
  *   node packages/baselines/dist/cli.js optimize --objective public --seed 1
- *   node packages/baselines/dist/cli.js balance           (every heavy search, writes data/)
+ *   node packages/baselines/dist/cli.js balance           (every heavy search, writes data/;
+ *                                                          --fresh ignores saved stages)
  *   node packages/baselines/dist/cli.js entries           (the four baseline entry files)
  *   node packages/baselines/dist/cli.js report            (artifacts/balance-report.md)
  *
@@ -189,13 +190,20 @@ async function main(): Promise<void> {
       cacheDir: defaultCacheDir(),
     });
     try {
+      const schemaReference = JSON.parse(
+        readFileSync(join(repoRoot(), 'schemas', 'examples', 'design.reference.json'), 'utf8'),
+      ) as Design;
       const data = await runBalance(
         ev,
         ruleset,
         sim,
         all,
         log,
-        join(repoRoot(), '.tmp', 'balance-stages'),
+        { schemaReference },
+        {
+          checkpointDir: join(repoRoot(), '.tmp', 'balance-stages'),
+          fresh: process.argv.includes('--fresh'),
+        },
       );
       mkdirSync(dirname(DATA_PATH()), { recursive: true });
       writeFileSync(DATA_PATH(), JSON.stringify(data, null, 1) + '\n');

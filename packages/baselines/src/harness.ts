@@ -33,6 +33,9 @@ export interface EvaluatorOptions {
   cacheDir?: string | null;
 }
 
+/** Bumped whenever RunResult changes shape, so a cache never serves results missing a field. */
+export const RESULT_FORMAT = 2;
+
 /** Default cache location, inside the repo's gitignored scratch directory. */
 export function defaultCacheDir(): string {
   return join(repoRoot(), '.tmp', 'baselines-cache');
@@ -99,7 +102,10 @@ export class Evaluator {
     const dir = opts.cacheDir ?? null;
     if (dir) {
       mkdirSync(dir, { recursive: true });
-      this.cacheFile = join(dir, `${this.simVersion}-${this.rulesetHash.slice(0, 16)}.jsonl`);
+      this.cacheFile = join(
+        dir,
+        `${this.simVersion}-${this.rulesetHash.slice(0, 16)}-r${RESULT_FORMAT}.jsonl`,
+      );
       if (existsSync(this.cacheFile)) {
         for (const line of readFileSync(this.cacheFile, 'utf8').split('\n')) {
           if (!line) continue;

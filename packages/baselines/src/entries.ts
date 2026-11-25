@@ -105,49 +105,65 @@ export function buildEntries(data: BalanceData): Record<Role, Entry> {
   const random = base(
     'random',
     r.chosen_design,
-    `The average of random valid designs. ${r.sample_size} designs were drawn uniformly over the legal ` +
-      `space (seed ${r.seed}; every parameter uniform in its range, gear count uniform, ratios uniform ` +
-      `and sorted, over-budget or underweight designs redrawn) and scored on the protocol time trial. ` +
-      `Their mean score is ${r.mean_s.toFixed(3)} s. This entry is sample #${r.chosen_index}, the sampled ` +
-      `design whose score (${r.chosen_score_s.toFixed(3)} s) is closest to that mean. Under ${where}.`,
+    `The average of random valid designs. ${r.sample_size} designs were drawn from the documented ` +
+      `prior over the legal space (seed ${r.seed}): every chassis, aero and brake number uniform in its ` +
+      `range, every discrete choice uniform, gear count uniform, and the gearing drawn as overall ratios ` +
+      `(top gear log-uniform in ${r.prior.top[0]}-${r.prior.top[1]} with probability ${r.prior.plausible}, ` +
+      `otherwise anywhere in the legal range; first gear ${r.prior.spread[0]}-${r.prior.spread[1]} times ` +
+      `the top; gears between spaced geometrically with jitter), over-budget or underweight designs ` +
+      `redrawn, and scored on the protocol time trial. Their mean score is ${r.mean_s.toFixed(3)} s. ` +
+      `This entry is sample #${r.chosen_index}, the sampled design whose score ` +
+      `(${r.chosen_score_s.toFixed(3)} s) is closest to that mean. Under ${where}.`,
   );
 
-  const lim = data.limited;
-  const history: Entry['build_history'] = lim.runs.map((run, i) => ({
-    seq: i + 1,
-    at: at(i + 1),
-    tool: 'run_test',
-    ok: true,
-    design: run.design,
-    track_id: run.track_id,
-    laps: run.laps,
-    seed: run.seed,
-    result: {
-      status: run.result.status,
-      total_time_s: run.result.total_time_s,
-      ...(run.result.best_lap_s !== undefined ? { best_lap_s: run.result.best_lap_s } : {}),
-      lap_times_s: run.result.lap_times_s,
-      top_speed_kph: run.result.top_speed_kph,
-    },
-  }));
+  const lim = data.limited.seeds.find((x) => x.seed === data.limited.median_seed);
+  if (!lim) throw new Error('the median 20-run seed is missing');
+  const history: Entry['build_history'] = [
+    { seq: 1, at: at(0), tool: 'begin_session', ok: true },
+    ...lim.runs.map((run, i) => ({
+      seq: i + 2,
+      at: at(i + 1),
+      tool: 'run_test',
+      ok: true,
+      design: run.design,
+      track_id: run.track_id,
+      laps: run.laps,
+      seed: run.seed,
+      result: {
+        status: run.result.status,
+        total_time_s: run.result.total_time_s,
+        ...(run.result.best_lap_s !== undefined ? { best_lap_s: run.result.best_lap_s } : {}),
+        lap_times_s: run.result.lap_times_s,
+        top_speed_kph: run.result.top_speed_kph,
+      },
+    })),
+  ];
+  const submitAt = at(history.length);
+  const others = data.limited.seeds
+    .map((x) => `${x.seed}: ${x.protocol_total_s.toFixed(3)} s`)
+    .join(', ');
   const opt20: Entry = {
     ...base(
       'optimizer_20',
       lim.best,
-      `The evolutionary search limited to the agent's budget: exactly ${lim.budget} test runs on the ` +
-        `public tracks (one run = one design on one track, ${data.protocol.laps} laps). Seed ${lim.seed}. ` +
-        `It screens random designs on the first track, then runs a (1 + 1) search with the same mutation ` +
-        `and repair operators as the unlimited search, racing each child track by track and dropping it ` +
-        `as soon as it falls behind. Every test it ran is in the build history, in order. Public total ` +
-        `${lim.public_total_s.toFixed(3)} s; protocol score ${total(s.optimizer_20).toFixed(3)} s. Under ${where}.`,
+      `The evolutionary search under the agent's rules: benchmark mode, exactly ${data.limited.budget} ` +
+        `test runs on the public tracks (one run = one design on one track, ${data.protocol.laps} laps, ` +
+        `the scoring seed). It screens random designs on the mixed track, completes the best two on every ` +
+        `public track, and spends the rest on (1 + 1) mutations of the best complete design, each run on ` +
+        `every public track, so every decision uses complete public results. Every test it ran is in the ` +
+        `build history, in order. Five seeds were run (protocol scores ${others}); this is the median, ` +
+        `seed ${lim.seed}. Public total ${lim.public_total_s.toFixed(3)} s; protocol score ` +
+        `${total(s.optimizer_20).toFixed(3)} s. Under ${where}.`,
     ),
+    mode: 'benchmark',
     test_runs_used: lim.runs.length,
-    test_budget: lim.budget,
+    test_budget: data.limited.budget,
+    submitted_at: submitAt,
     build_history: [
       ...history,
       {
         seq: history.length + 1,
-        at: at(history.length + 1),
+        at: submitAt,
         tool: 'submit_entry',
         ok: true,
         design: withCosmetic(lim.best, 'optimizer_20'),
@@ -156,14 +172,17 @@ export function buildEntries(data: BalanceData): Record<Role, Entry> {
   };
 
   const w = data.winners.protocol;
+  const search = data.searches.protocol;
   const unlimited = base(
     'optimizer_unlimited',
     w.design,
     `The evolutionary search run to convergence on the full protocol score (3 public + 5 held-out ` +
-      `tracks), the near-optimal ceiling that defines 100% gap closed. Seed ${w.seed}; ` +
-      `${w.generations} generations and ${w.polish_passes} coordinate-search passes, ` +
-      `${w.designs_evaluated} designs evaluated. Protocol score ${total(s.optimizer_unlimited).toFixed(3)} s. ` +
-      `Under ${where}.`,
+      `tracks), the near-optimal ceiling that defines 100% gap closed. The protocol search (seed ` +
+      `${search.seed}; ${search.generations} generations, ${search.designs_evaluated} designs) and the ` +
+      `searches on every other objective, the archetypes and the constrained choice searches were ` +
+      `pooled and cross-scored on all eight tracks; this car is the best in the pool for the protocol ` +
+      `score after a coordinate-search polish (from ${w.from}, ${w.polish_passes} passes). Protocol ` +
+      `score ${total(s.optimizer_unlimited).toFixed(3)} s. Under ${where}.`,
   );
   return { reference, random, optimizer_20: opt20, optimizer_unlimited: unlimited };
 }
