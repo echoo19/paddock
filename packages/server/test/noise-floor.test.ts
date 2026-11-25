@@ -1,0 +1,182 @@
+/**
+ * Measuring the audit's noise floors, against a simulator double that honours
+ * start_offset (the real one gains it on another branch), and the pin check of
+ * the floors file committed in packages/server/audit.
+ */
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import {
+  PADDOCK_STANDARD_V1,
+  SimError,
+  type Design,
+  type Ruleset,
+  type SimEngine,
+  type Telemetry,
+  type TimeTrialRequest,
+} from '@paddock/shared';
+import { createStubSim } from '@paddock/shared/stub-sim';
+import { loadWasmSim } from '@paddock/shared/wasm-sim';
+import { defaultNoiseFloorPath } from '../src/config.js';
+import {
+  NOISE_FLOOR_COMMAND,
+  NOISE_FLOOR_PERTURBATIONS,
+  NoiseFloorError,
+  loadNoiseFloors,
+  measureNoiseFloors,
+  noiseFloorReport,
+  type NoiseFloorFile,
+} from '../src/noise-floor.js';
+import { TrackCatalog } from '../src/tracks.js';
+import { canonicalJson, sha256Hex } from '../src/util.js';
+import { referenceDesign, repoRoot, rulesetPath, tracksDir } from './helpers.js';
+
+const ruleset = JSON.parse(readFileSync(rulesetPath, 'utf8')) as Ruleset;
+const rulesetHash = sha256Hex(canonicalJson(ruleset));
+
+/**
+ * The stub, with a start offset that behaves like the real one is described:
+ * back_m adds a fixed bias to lap 1 and the total (25 ms per metre) and extra
+ * wear, which must not reach any floor; every offset adds a small, known
+ * wobble to the flying laps (1 ms per unit) and to top speed.
+ */
+function offsetDouble(): SimEngine {
+  const stub = createStubSim();
+  return {
+    ...stub,
+    version: () => 'double-1',
+    runTimeTrial(req: TimeTrialRequest) {
+      const { start_offset: offset, ...rest } = req;
+      const out = stub.runTimeTrial(rest);
+      if (!offset) return out;
+      const back = offset.back_m ?? 0;
+      const side = offset.lateral_m ?? 0;
+      const wobble = 0.001 * (back + Math.abs(side));
+      const t: Telemetry = structuredClone(out.telemetry);
+      t.laps = t.laps.map((l) =>
+        l.lap === 1 ? { ...l, time_s: l.time_s + 0.025 * back } : { ...l, time_s: l.time_s + wobble },
+      );
+      t.best_lap_s = Math.min(...t.laps.filter((l) => l.lap > 1).map((l) => l.time_s));
+      t.total_time_s += 0.025 * back;
+      t.top_speed_kph += 10 * wobble;
+      t.tire_wear = { fl: t.tire_wear.fl + 0.01 * back, fr: t.tire_wear.fr, rl: t.tire_wear.rl, rr: t.tire_wear.rr };
+      t.replay_hash = sha256Hex(`${t.replay_hash}|${back}|${side}`);
+      return { telemetry: t };
+    },
+  };
+}
+
+function catalog(sim: SimEngine): TrackCatalog {
+  return new TrackCatalog(sim, tracksDir, PADDOCK_STANDARD_V1.held_out_seeds, () => {});
+}
+
+function measure(sim: SimEngine): NoiseFloorFile {
+  return measureNoiseFloors({
+    sim,
+    ruleset,
+    rulesetHash,
+    tracks: catalog(sim).publicTracks(),
+    reference: { name: 'reference', design: referenceDesign as Design },
+  });
+}
+
+describe('measuring noise floors', () => {
+  it('takes the spread of each metric over the perturbations, without the start-distance bias', () => {
+    const file = measure(offsetDouble());
+    expect(file).toMatchObject({ placeholder: false, sim_version: 'double-1', ruleset_hash: rulesetHash });
+    const biggest = Math.max(...NOISE_FLOOR_PERTURBATIONS.map((o) => o.back_m + Math.abs(o.lateral_m)));
+    // The flying-lap wobble is the only lap-time noise; lap 1's 25 ms per metre is not in it.
+    expect(file.floors.lap_time).toBeCloseTo(0.001 * biggest, 6);
+    expect(file.floors.top_speed).toBeCloseTo(0.01 * biggest, 6);
+    // Tire wear uses only the sideways perturbations, so the double's back_m wear bias is left out.
+    expect(file.floors.tire_wear).toBe(0);
+    expect(file.metric_perturbations.tire_wear.every((i) => NOISE_FLOOR_PERTURBATIONS[i]?.back_m === 0)).toBe(true);
+    expect(file.metric_perturbations.lap_time).toHaveLength(NOISE_FLOOR_PERTURBATIONS.length);
+    expect(file.tracks.map((t) => t.track_id)).toEqual(catalog(offsetDouble()).publicTracks().map((t) => t.track.id));
+    const report = noiseFloorReport(file);
+    expect(report).toContain(NOISE_FLOOR_COMMAND);
+    expect(report).toMatch(/back_m.*bias, not noise/s);
+    expect(report).toContain('| `tire_wear` |');
+  });
+
+  it('gives the same file every time', () => {
+    expect(measure(offsetDouble())).toEqual(measure(offsetDouble()));
+  });
+
+  it('refuses a simulator that ignores start_offset, and one that rejects it', () => {
+    const ignoring: SimEngine = {
+      ...createStubSim(),
+      runTimeTrial: (req) => createStubSim().runTimeTrial({ ...req, start_offset: undefined }),
+    };
+    expect(() => measure(ignoring)).toThrow(/ignored start_offset/);
+    const rejecting: SimEngine = {
+      ...createStubSim(),
+      runTimeTrial: (req) => {
+        if (req.start_offset) throw new SimError('invalid_request', 'unknown field `start_offset`');
+        return createStubSim().runTimeTrial(req);
+      },
+    };
+    expect(() => measure(rejecting)).toThrow(NoiseFloorError);
+    expect(() => measure(rejecting)).toThrow(/needs the simulator's start_offset/);
+  });
+
+  it('a measured file loads as ok only for the simulator and ruleset it was measured on', () => {
+    const file = measure(offsetDouble());
+    const dir = join(repoRoot, '.tmp', 'server-tests');
+    const path = join(dir, `floors-${process.pid}.json`);
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(path, JSON.stringify(file));
+    try {
+      expect(loadNoiseFloors(path, { simVersion: 'double-1', ruleset, rulesetHash }).status).toBe('ok');
+      expect(loadNoiseFloors(path, { simVersion: 'double-2', ruleset, rulesetHash }).status).toBe('mismatch');
+      expect(loadNoiseFloors(path, { simVersion: 'double-1', ruleset, rulesetHash: 'f'.repeat(64) }).status).toBe('mismatch');
+    } finally {
+      rmSync(path, { force: true });
+    }
+  });
+});
+
+describe('the committed floors file', () => {
+  const path = defaultNoiseFloorPath();
+  const file = JSON.parse(readFileSync(path, 'utf8')) as NoiseFloorFile;
+  const wasm = loadWasmSim();
+  const running = { simVersion: wasm.version(), ruleset, rulesetHash };
+
+  function simSupportsStartOffset(): boolean {
+    const lt = catalog(wasm).publicTracks()[0];
+    if (!lt) return false;
+    try {
+      wasm.runTimeTrial({
+        design: referenceDesign,
+        ruleset,
+        track: lt.track,
+        laps: 1,
+        seed: 1,
+        record_replay: false,
+        start_offset: { back_m: 1 },
+      });
+      return true;
+    } catch (err) {
+      if (err instanceof SimError && /start_offset/.test(err.message)) return false;
+      throw err;
+    }
+  }
+
+  it('is either measured for the pinned simulator and ruleset, or a placeholder the server refuses', () => {
+    const loaded = loadNoiseFloors(path, running);
+    if (file.placeholder) {
+      expect(loaded.status).toBe('placeholder');
+      expect(loaded.message).toContain(NOISE_FLOOR_COMMAND);
+    } else {
+      expect(loaded.status, `${loaded.message ?? ''}`).toBe('ok');
+    }
+  });
+
+  it('is not left a placeholder once the simulator can measure it', () => {
+    if (!file.placeholder) return expect(file.placeholder).toBe(false);
+    expect(
+      simSupportsStartOffset(),
+      `The simulator now supports start_offset, but ${path} still holds placeholder floors. Measure them: ${NOISE_FLOOR_COMMAND}`,
+    ).toBe(false);
+  });
+});
