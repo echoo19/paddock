@@ -5,6 +5,8 @@ import {
   OUTSIDE,
   PART_LABEL,
   partMark,
+  PIN_SHAPE,
+  type PinShape,
   PART_OWNER,
   partPlace,
   partValue,
@@ -119,6 +121,7 @@ export function CarChange({ steps, pos, span = 6.2, className }: Props) {
                 className="car-change__row"
                 data-part={p}
                 data-mark={partMark(p)}
+                data-shape={PIN_SHAPE[p]}
                 data-active={frame.parts.length > 1 && active === p ? 'true' : undefined}
                 style={{ ['--role' as string]: ROLE_HEX[PART_OWNER[p]] }}
                 // Pointer or keyboard: the row and its mark on the car light together.
@@ -251,23 +254,55 @@ export function composeChange(
         }
       }
     } else {
-      // A pin: a diamond of the owner's color in an ink ring, where the part
-      // sits; the picked one a pixel larger.
-      const r = Math.max(1, Math.round(b.ppm * 0.18)) + (part === active ? 1 : 0);
+      // A pin in its part's shape, in the owner's color inside an ink ring,
+      // where the part sits; the picked one a pixel larger.
+      const r = Math.max(2, Math.round(b.ppm * 0.18)) + (part === active ? 1 : 0);
       const [u, v] = place.at;
       const px = Math.round(b.ox + u * b.ppm);
       const py = Math.round(b.oy + v * b.ppm);
-      for (let dy = -r - 1; dy <= r + 1; dy++)
-        for (let dx = -r - 1; dx <= r + 1; dx++) {
+      const shape = PIN_SHAPE[part] ?? 'diamond';
+      const reach = shape === 'bar' ? Math.round(b.model.half * 0.42 * b.ppm) : r;
+      const span = Math.max(r, reach) + 1;
+      for (let dy = -span; dy <= span; dy++)
+        for (let dx = -span; dx <= span; dx++) {
           const x = px + dx;
           const y = py + dy;
           if (x < 0 || y < 0 || x >= w || y >= h) continue;
           if (bayer(x, y) >= strength) continue;
-          const d = Math.abs(dx) + Math.abs(dy);
-          if (d <= r) out[y * w + x] = color;
-          else if (d === r + 1) out[y * w + x] = INK_PIXEL;
+          if (inPin(shape, dx, dy, r, reach)) out[y * w + x] = color;
+          else if (
+            inPin(shape, dx - 1, dy, r, reach) ||
+            inPin(shape, dx + 1, dy, r, reach) ||
+            inPin(shape, dx, dy - 1, r, reach) ||
+            inPin(shape, dx, dy + 1, r, reach)
+          )
+            out[y * w + x] = INK_PIXEL;
         }
     }
   }
   return out;
+}
+
+/** Whether (dx, dy) from a pin's center is inside its shape of radius r (a bar reaches `reach` across the car). */
+export function inPin(shape: PinShape, dx: number, dy: number, r: number, reach: number): boolean {
+  const ax = Math.abs(dx);
+  const ay = Math.abs(dy);
+  switch (shape) {
+    case 'block':
+      return ax <= r - 1 && ay <= r - 1;
+    case 'diamond':
+      return ax + ay <= r;
+    case 'triangle':
+      // Pointing forward, along the car.
+      return dx >= -r + 1 && dx <= r - 1 && ay <= (r - 1 - dx) / 2 + 0.5;
+    case 'cross':
+      return (ax === 0 && ay <= r) || (ay === 0 && ax <= r);
+    case 'bar':
+      // Across the car, with a tick at each end.
+      return (ax === 0 && ay <= reach) || (ax <= 1 && ay === reach);
+    case 'ring': {
+      const d = Math.hypot(dx, dy);
+      return d <= r + 0.3 && d >= r - 1.2;
+    }
+  }
 }

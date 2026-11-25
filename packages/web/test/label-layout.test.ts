@@ -13,7 +13,7 @@ import { layoutLabels, stageLabelLayout, type LabelPlacement } from '../src/race
 import { buildReplayIndex, poseAt, type ReplayIndex } from '../src/race/replay-index';
 import { leaderAt } from '../src/race/tower';
 import { stressRace } from '../scripts/synthetic-replay';
-import { fixture, fixtureDesigns, fixtureTrack, raceReplay } from './helpers';
+import { fixture, fixtureDesigns, fixtureTrack, makeRace, raceReplay } from './helpers';
 
 const LABEL_H = 18;
 const VIEWPORTS = [
@@ -198,7 +198,8 @@ describe('labels stay with their cars', () => {
             expect(gap, `t=${t.toFixed(2)} car ${p.car} slot ${p.slot}`).toBeLessThanOrEqual(
               raised ? 6 + 2 * (LABEL_H + 4) + 1 : 7,
             );
-            if (raised) expect(p.leash, `t=${t.toFixed(2)} car ${p.car}`).toBeDefined();
+            // Off its home slot, a label is tied to its own car by a leader line.
+            if (p.slot !== 0) expect(p.leash, `t=${t.toFixed(2)} car ${p.car}`).toBeDefined();
             if (p.slot === 0) {
               // Home: centered over the car.
               expect(Math.abs(p.x + w / 2 - (b.x + b.w / 2))).toBeLessThanOrEqual(1.5);
@@ -210,6 +211,44 @@ describe('labels stay with their cars', () => {
       });
     }
   }
+});
+
+describe('the ghost overlay label', () => {
+  // A design lap and its counterfactual on one stage: level at first, then
+  // the reverted car slowly drops back.
+  const { replay, result } = makeRace(
+    [
+      { speed: 40, name: 'Design' },
+      { speed: 39.6, name: 'Reverted' },
+    ],
+    1,
+  );
+  const index = buildReplayIndex(replay, result);
+  const vp = { width: 1000, height: 500 };
+  const mode: CameraMode = { kind: 'car', car: 0 };
+  const meet = (a: { x: number; y: number; w: number; h: number }, b: typeof a) =>
+    a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+
+  it('names both cars only while their bodies meet on screen', () => {
+    let shared = 0;
+    let apart = 0;
+    for (let t = 0; t <= index.duration; t += 0.05) {
+      const view = drawn(index, mode, t, vp);
+      const layout = stageLabelLayout(index, t, view, vp, 0, [], mode, 1);
+      const together = meet(
+        bodyOnScreen(index, 0, t, view, vp),
+        bodyOnScreen(index, 1, t, view, vp),
+      );
+      if (layout[0]!.shared !== undefined) {
+        shared++;
+        expect(together, `t=${t.toFixed(2)}: one label for two cars apart`).toBe(true);
+        expect(layout[1]!.visible).toBe(false);
+      } else if (!together) apart++;
+    }
+    // The race covers both: level, then apart.
+    expect(shared).toBeGreaterThan(10);
+    expect(apart).toBeGreaterThan(10);
+  });
 });
 
 describe('labels and other cars', () => {

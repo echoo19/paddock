@@ -14,8 +14,8 @@
  * - Each label takes the first free slot: the one it held the step before,
  *   then above its car (home), beside it, below it, raised one step, raised
  *   two. A free slot touches no label already placed, no broadcast panel and
- *   no other car's body, and stays inside the viewport. A raised label gets a
- *   leader line from its car's body.
+ *   no other car's body, and stays inside the viewport. A label off its home
+ *   slot gets a leader line from its own car's body.
  * - A label that fits nowhere is left off: when a pack is too dense to label
  *   every car, the followed car, the leader, and the cars nearest them in the
  *   race keep theirs.
@@ -328,7 +328,10 @@ function decideStep(
   const samples: { t: number; view: View }[] = [];
   for (let s = step - SWEEP_BACK_S; s <= step + DECIDE_S + 1e-9; s += SWEEP_EVERY_S) {
     const ts = Math.min(index.duration, Math.max(0, s));
-    samples.push({ t: ts, view: drawnCamera(index, mode, ts, vp) });
+    const view = drawnCamera(index, mode, ts, vp);
+    // A zoom step is a cut: frames drawn at another zoom say nothing about
+    // where this step's labels will be.
+    if (view.zoom === stepView.zoom) samples.push({ t: ts, view });
   }
   const screenAt = (car: number, ts: number, v: View) => {
     const p = poseAt(index, car, ts);
@@ -337,12 +340,14 @@ function decideStep(
   const offscreen = (x: number, y: number) =>
     x < -40 || y < -40 || x > vp.width + 40 || y > vp.height + 40;
 
-  // The ghost overlay: when the two cars' bodies meet anywhere in the step,
-  // one label names both and the ghost's own label stands down.
+  // The ghost overlay: when the two cars' bodies meet throughout the step,
+  // one label names both and the ghost's own label stands down. Meeting at
+  // one moment is not enough: the label would go on naming both after they
+  // had visibly parted.
   let shared = false;
   if (ghost !== null && index.cars.length === 2) {
     const solid = 1 - ghost;
-    shared = samples.some((smp) =>
+    shared = samples.every((smp) =>
       boxesMeet(
         bodyBox(index, solid, smp.t, smp.view, vp),
         bodyBox(index, ghost, smp.t, smp.view, vp),
@@ -434,21 +439,36 @@ export function stageLabelLayout(
   });
 }
 
-/** A raised label's leader line: from the top of its car's body to the label's lower edge. */
+/**
+ * A label's leader line to its own car's body, for every slot but home: a
+ * short line from the body's edge to the label beside or below it, a longer
+ * one from the body's top to a raised label. In a tight cluster it says which
+ * car a label names.
+ */
 function leashFor(
   a: { x: number; y: number; body?: Box },
   box: Box,
   slot: number,
 ): { leash?: { x1: number; y1: number; x2: number; y2: number } } {
-  if (slot !== SLOT.raised && slot !== SLOT.raised2) return {};
-  const top = a.body ? a.body.y : a.y;
-  const x = a.body ? a.body.x + a.body.w / 2 : a.x;
-  return {
-    leash: {
-      x1: Math.round(x),
-      y1: Math.round(top),
-      x2: Math.round(Math.min(box.x + box.w, Math.max(box.x, x))),
-      y2: box.y + box.h,
-    },
-  };
+  if (slot === SLOT.home) return {};
+  const b = a.body ?? { x: a.x, y: a.y, w: 0, h: 0 };
+  const cx = Math.round(b.x + b.w / 2);
+  const midY = Math.round(box.y + box.h / 2);
+  switch (slot) {
+    case SLOT.right:
+      return { leash: { x1: Math.round(b.x + b.w), y1: midY, x2: box.x, y2: midY } };
+    case SLOT.left:
+      return { leash: { x1: Math.round(b.x), y1: midY, x2: box.x + box.w, y2: midY } };
+    case SLOT.below:
+      return { leash: { x1: cx, y1: Math.round(b.y + b.h), x2: cx, y2: box.y } };
+    default:
+      return {
+        leash: {
+          x1: cx,
+          y1: Math.round(b.y),
+          x2: Math.round(Math.min(box.x + box.w, Math.max(box.x, cx))),
+          y2: box.y + box.h,
+        },
+      };
+  }
 }

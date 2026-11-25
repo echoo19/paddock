@@ -6,6 +6,7 @@
  * pinned without changing the car's outline.
  */
 import { describe, expect, it } from 'vitest';
+import type { Design } from '@paddock/shared';
 import {
   changeAt,
   oklabDistance,
@@ -14,6 +15,7 @@ import {
   partMark,
   partPlace,
   PARTS,
+  PIN_SHAPE,
   partsChanged,
   ROLE_HEX,
   ROLE_OKLCH,
@@ -156,29 +158,45 @@ describe('a turn that changes several parts', () => {
   const b = renderCarPixels(to, W, H, ppm);
   const chassis = packOklch(ROLE_OKLCH.chassis);
 
-  it('pins each part inside the car once, each at its own place', () => {
-    const inside = parts.filter((p) => partMark(p) === 'pin');
-    expect(inside.length).toBeGreaterThanOrEqual(2);
-    const at = inside.map((p) => {
-      const place = partPlace(b.model, p);
-      if (place.kind !== 'pin') throw new Error(`${p} is not a pin`);
-      return [Math.round(b.ox + place.at[0] * ppm), Math.round(b.oy + place.at[1] * ppm)];
-    });
-    // No two pins closer than a pin's own size, so each reads as its own mark.
-    for (let i = 0; i < at.length; i++)
-      for (let j = i + 1; j < at.length; j++)
-        expect(Math.hypot(at[i]![0]! - at[j]![0]!, at[i]![1]! - at[j]![1]!)).toBeGreaterThan(5);
-    // Every part inside a car, in any body, has exactly one pin.
-    for (const p of PARTS.filter((q) => partMark(q) === 'pin'))
-      expect(partPlace(b.model, p).kind).toBe('pin');
+  it('pins each part inside the car once, each at its own place and shape', () => {
+    // Every body style and drivetrain: no two pins closer than a pin's size.
+    const inside = PARTS.filter((q) => partMark(q) === 'pin');
+    const shapes = new Set(inside.map((p) => PIN_SHAPE[p]));
+    expect(shapes.size).toBe(inside.length);
+    for (const body_style of ['open_wheel', 'prototype', 'wedge', 'roadster'])
+      for (const drivetrain of ['RWD', 'FWD', 'AWD'] as const) {
+        const d = {
+          ...to,
+          cosmetic: { ...to.cosmetic, body_style },
+          powertrain: { ...to.powertrain, drivetrain },
+        } as Design;
+        const c = renderCarPixels(d, W, H, ppm);
+        const at = inside.map((p) => {
+          const place = partPlace(c.model, p);
+          if (place.kind !== 'pin') throw new Error(`${p} is not a pin`);
+          return [c.ox + place.at[0] * ppm, c.oy + place.at[1] * ppm] as const;
+        });
+        for (let i = 0; i < at.length; i++)
+          for (let j = i + 1; j < at.length; j++) {
+            const gap = Math.hypot(at[i]![0] - at[j]![0], at[i]![1] - at[j]![1]);
+            expect(
+              gap,
+              `${body_style} ${drivetrain}: ${inside[i]} and ${inside[j]}`,
+            ).toBeGreaterThan(5);
+          }
+      }
+    // The lab's chassis turn shows two different pin shapes for its two inside parts.
+    const turn = parts.filter((p) => partMark(p) === 'pin');
+    expect(turn.length).toBeGreaterThanOrEqual(2);
+    expect(new Set(turn.map((p) => PIN_SHAPE[p])).size).toBe(turn.length);
   });
 
   it('picks out one part: its mark at full strength, the others receding', () => {
     const all = composeChange(a, b, 1, 1, parts);
     for (const p of parts) {
       const picked = composeChange(a, b, 1, 1, parts, p);
-      const alone = composeChange(a, b, 1, 1, [p]);
-      // The picked part's own pixels are all there.
+      const alone = composeChange(a, b, 1, 1, [p], p);
+      // The picked part's own mark is all there, drawn as it is on its own.
       for (let i = 0; i < alone.length; i++)
         if (alone[i] === chassis) expect(picked[i], `${p} at ${i}`).toBe(chassis);
       // And the rest show less than they did with nothing picked.

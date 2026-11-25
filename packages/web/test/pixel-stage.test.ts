@@ -11,9 +11,9 @@ import { describe, expect, it } from 'vitest';
 import { liveryRim } from '../src/lib/palette';
 import { cameraAt, type CameraMode } from '../src/race/camera';
 import { buildReplayIndex, poseAt } from '../src/race/replay-index';
-import type { Frame } from '../src/pixel/car-sprite';
+import { carColors, type Frame } from '../src/pixel/car-sprite';
 import { buildStagePalette, liveryEdge, liveryRamp, STAGE_RAMPS } from '../src/pixel/palette';
-import { rgbToHex } from '../src/pixel/color';
+import { oklchToRgb, rgbToHex } from '../src/pixel/color';
 import {
   chasePpm,
   devicePerArt,
@@ -99,6 +99,31 @@ describe('the stage palette', () => {
       // A real frame, not a blank one: venue, paint and cars.
       expect(used.size).toBeGreaterThan(12);
     }
+  });
+});
+
+describe('a full field', () => {
+  it('fits twelve cars in thirty-six distinct bright colors, each with its rim and edges, in the palette', () => {
+    // The server races up to twelve entries; every livery color and every
+    // outline must still have a palette entry (one byte per pixel, 255 is the
+    // car render's clear index).
+    const { palette, at } = buildStagePalette();
+    const pal = palette.clone();
+    const base = index.replay.cars[0]!.design;
+    const hues = Array.from({ length: 36 }, (_, i) => (i * 137.5) % 360);
+    for (let car = 0; car < 12; car++) {
+      const [p, s, a] = [0, 1, 2].map((k) =>
+        rgbToHex(oklchToRgb({ l: 0.72, c: 0.15, h: hues[car * 3 + k]! })),
+      ) as [string, string, string];
+      const design = {
+        ...base,
+        cosmetic: { ...base.cosmetic, primary_color: p, secondary_color: s, accent_color: a },
+      };
+      // Bright colors need no rim, so each car takes its edges: the worst case.
+      expect(liveryRim(p)).toBeNull();
+      expect(() => carColors(pal, at, design, liveryRim(p))).not.toThrow();
+    }
+    expect(pal.count).toBeLessThan(255);
   });
 });
 

@@ -186,9 +186,9 @@ describe('shape', () => {
   it('every border-radius is a token, and only true circles are round', () => {
     // Circles: the live dot, status dots, chart and minimap points, the
     // scrubber thumb and its marks, the gap-scale dots, the effect scale's
-    // whole-step ring and its key.
+    // whole-step ring and its key, the changing car's brake-disc swatch.
     const circle =
-      /dot|thumb|scrub__mark|nav__live|gapscale__dot|escale__whole|escale-key__glyph--whole/;
+      /dot|thumb|scrub__mark|nav__live|gapscale__dot|escale__whole|escale-key__glyph--whole|data-shape='ring'/;
     const bad: string[] = [];
     for (const d of decls.filter((d) => d.prop.startsWith('border') && d.prop.endsWith('radius'))) {
       const parts = d.value.split(/\s+/);

@@ -2599,8 +2599,57 @@ a.races__row:focus-visible {
 }
 
 /* The swatch has the shape of the row's mark on the car: a pin, an outline, a dimension. */
-.car-change__row[data-mark='pin'] .car-change__swatch {
+/* A pin's swatch is the pin's own shape, so a row and its pin pair up at rest. */
+.car-change__row[data-shape='block'] .car-change__swatch {
+  clip-path: inset(1px);
+}
+
+.car-change__row[data-shape='diamond'] .car-change__swatch {
   clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
+}
+
+.car-change__row[data-shape='triangle'] .car-change__swatch {
+  clip-path: polygon(1px 0, 100% 50%, 1px 100%);
+}
+
+.car-change__row[data-shape='cross'] .car-change__swatch {
+  clip-path: polygon(
+    5px 0,
+    7px 0,
+    7px 5px,
+    100% 5px,
+    100% 7px,
+    7px 7px,
+    7px 100%,
+    5px 100%,
+    5px 7px,
+    0 7px,
+    0 5px,
+    5px 5px
+  );
+}
+
+.car-change__row[data-shape='bar'] .car-change__swatch {
+  clip-path: polygon(
+    3px 0,
+    9px 0,
+    9px 2px,
+    7px 2px,
+    7px 10px,
+    9px 10px,
+    9px 100%,
+    3px 100%,
+    3px 10px,
+    5px 10px,
+    5px 2px,
+    3px 2px
+  );
+}
+
+.car-change__row[data-shape='ring'] .car-change__swatch {
+  border: 2px solid var(--role);
+  border-radius: var(--r-round);
+  background: transparent;
 }
 
 .car-change__row[data-mark='outline'] .car-change__swatch {

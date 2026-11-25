@@ -233,6 +233,7 @@ function PlayableStage({
     t: 0,
   }));
   const lastOverlayWall = useRef(0);
+  const lastContactAt = useRef<number | null>(null);
   const dirtyRef = useRef(true);
   const onEndedRef = useLatest(onEnded);
 
@@ -324,7 +325,12 @@ function PlayableStage({
       if (stage) r.setPanels(panelBoxes(stage, CAMERA_PANEL_SELECTOR));
       const snap = r.render(clock.time);
       updateDomOverlays(snap.t, snap.view, snap.viewport);
-      if (!forceOverlay && performance.now() - lastOverlayWall.current > 100) {
+      // A contact is named on its first frame, not at the next overlay refresh.
+      const focus = modeRef.current.kind === 'car' ? modeRef.current.car : null;
+      const contactAt = contactMomentAt(index, clock.time, focus)?.at ?? null;
+      const newContact = contactAt !== lastContactAt.current;
+      lastContactAt.current = contactAt;
+      if (!forceOverlay && (newContact || performance.now() - lastOverlayWall.current > 100)) {
         lastOverlayWall.current = performance.now();
         setOverlay(computeOverlay(clock.time));
       }
@@ -334,7 +340,7 @@ function PlayableStage({
         setReady(true);
       }
     },
-    [clock, computeOverlay, frameTimes, updateDomOverlays],
+    [clock, computeOverlay, frameTimes, updateDomOverlays, index],
   );
 
   // Create the renderer.

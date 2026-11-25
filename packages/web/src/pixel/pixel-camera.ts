@@ -84,18 +84,18 @@ function blockLevel(index: ReplayIndex, b: number, vp: Viewport, artPx: number):
 }
 
 /**
- * The pack camera's zoom: the widest its block needs (each step's need is the
- * widest over the window round it), changing only between blocks and never
- * a step in for a single block, so the zoom does not pop in and straight
- * back out.
+ * The pack camera's zoom: the widest its own block needs (each step's need is
+ * already the widest over the second round it), changing only between
+ * blocks. A block that would step in and straight back out holds its
+ * neighbours' zoom instead, so the zoom does not pump; a step out is always
+ * taken, since the pack needs it to fit.
  */
 function packPpm(index: ReplayIndex, t: number, vp: Viewport, artPx: number): number {
   const b = Math.floor(t / PACK_BLOCK_S + 1e-9);
-  return Math.min(
-    blockLevel(index, b - 1, vp, artPx),
-    blockLevel(index, b, vp, artPx),
-    blockLevel(index, b + 1, vp, artPx),
-  );
+  const here = blockLevel(index, b, vp, artPx);
+  const before = blockLevel(index, b - 1, vp, artPx);
+  const after = blockLevel(index, b + 1, vp, artPx);
+  return here > before && here > after ? Math.max(before, after) : here;
 }
 
 /** The zoom (art pixels per meter) the mode frames at time t. */

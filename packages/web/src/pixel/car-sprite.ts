@@ -102,11 +102,9 @@ export function carColors(
     return pal.ramps.get(key)?.start ?? pal.add(key, liveryEdge(hex));
   };
   const ph = c.primary_color ?? DEFAULT_LIVERY.primary;
-  const sh = c.secondary_color ?? DEFAULT_LIVERY.secondary;
-  const ah = c.accent_color ?? DEFAULT_LIVERY.accent;
   const p = livery(ph);
-  const s = livery(sh);
-  const a = livery(ah);
+  const s = livery(c.secondary_color ?? DEFAULT_LIVERY.secondary);
+  const a = livery(c.accent_color ?? DEFAULT_LIVERY.accent);
   const start = new Int16Array(16);
   const base = new Int8Array(16);
   const len = new Int8Array(16);
@@ -136,9 +134,13 @@ export function carColors(
     const key = `rim:${rim}`;
     outline = pal.ramps.get(key)?.start ?? pal.add(key, [hexToRgb(rim)]);
   } else {
-    edge[MAT.paintPrimary] = edgeOf(ph);
-    edge[MAT.paintSecondary] = edgeOf(sh);
-    edge[MAT.paintAccent] = edgeOf(ah);
+    // The primary's edge closes the whole car: the primary carries the
+    // silhouette, and one edge pair per car keeps a twelve-car field inside
+    // the palette (test/pixel-stage.test.ts).
+    const e = edgeOf(ph);
+    edge[MAT.paintPrimary] = e;
+    edge[MAT.paintSecondary] = e;
+    edge[MAT.paintAccent] = e;
   }
   return { start, base, len, edge, outline };
 }

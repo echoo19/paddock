@@ -152,7 +152,7 @@ hard rectangles. Lectern caps at 10 for calm business software; a broadcast pack
 | `--r-1`     | 2   | Marks, tags, livery bars, the broadcast panels (tower, minimap, banner, playback bar), segments inside a group |
 | `--r-2`     | 4   | Controls: buttons, inputs, selects, segmented groups, command wells                                            |
 | `--r-3`     | 6   | Panels, cards, the results dialog. The largest radius in the product                                           |
-| `--r-round` | 50% | True circles only: the live dot, minimap cars, chart points, the scrubber thumb                                |
+| `--r-round` | 50% | True circles only: the live dot, minimap cars, chart points, the scrubber thumb, the brake-disc pin swatch     |
 
 A rectangle is never a pill. A child inside padding never has a larger radius than its parent.
 
@@ -254,7 +254,8 @@ redraws any frame exactly:
   its slot), then eases into the chase over at least 1.6 s of replay time, smoothstep in and out.
   A change of subject (a new leader, a retirement) pans the same way, at most one screen of track
   per second. Both are replay-time motion, so a seek frames the same shot.
-- A contact is a cut: its banner is at full strength on the impact's first frame. Fastest-lap and
+- A contact is a cut: its banner is at full strength on the impact's first frame, and the
+  overlay refreshes on that frame rather than at its next 10 Hz update. Fastest-lap and
   penalty banners keep their fade, since they report a time, not an impact.
 - The tower slides rows only while playing. A seek, or Play from the finish, is a cut: rows jump
   and no place-gained fill shows.
@@ -514,8 +515,9 @@ A strict 20px safe margin (12 in compact stages). Everything sits on that grid:
   minimap on a stage 960 px or wider, above the lower third's line and the playback bar, 12 px
   in), at the closest ladder zoom that fits, so no car runs under a panel even when the field
   has spread round the whole track. The pack's middle lands on the area's middle at whatever
-  zoom is drawn. The zoom is the widest the pack needs over the second either side, held for
-  blocks of 1.25 s and never a step in for a single block, so it does not pump. Car labels stay
+  zoom is drawn. The zoom is the widest the pack needs over its block of 1.25 s and the second
+  either side; it changes only between blocks, and a block that would step in and straight back
+  out holds its neighbours' zoom, so it does not pump. Car labels stay
   out from under every panel laid over the stage, the lower-third banners and the Results
   button included, measured in the stage's own pixels.
 - **The opening grid**: the leader camera frames all the starters in the same clear area until
@@ -552,8 +554,9 @@ A strict 20px safe margin (12 in compact stages). Everything sits on that grid:
   - each first tries the slot it held the step before, then the others in order. A slot is free
     when it touches no other label, no broadcast panel and no other car's body, so a label
     never sits on a car it does not name; only the followed car and the front two, when nothing
-    else fits, take a slot on another car rather than none. A raised label gets a 1px ink-3
-    leader line from the top of its car's body;
+    else fits, take a slot on another car rather than none. A label off its home slot gets a
+    1px ink-3 leader line to its own car's body: a short one beside or below it, a longer one
+    from the body's top to a raised label;
   - slots are decided every 0.25 s of replay time against each label's box swept over that
     step and the 0.15 s before it, then drawn at the cars' positions in between: a label holds
     its slot for at least a quarter second (no flicking), and a seek to the same time draws the
@@ -573,8 +576,8 @@ and its counterfactual lap on one stage, in the audit tab's compact stage:
   the same deterministic replay-time rule as every other stage.
 - The solid car is drawn as always; the ghost is the car's outline in a pale line over a faint
   fill, drawn over the solid car so both read where they overlap, with no halo, trail, smoke or
-  tire marks. Its label is ink 3 with a dashed underline. While the two bodies meet on screen,
-  one label names both: the solid car's code, then the ghost's in ink 3 after a hairline. The
+  tire marks. Its label is ink 3 with a dashed underline. While the two bodies meet on screen
+  through a whole label step, one label names both: the solid car's code, then the ghost's in ink 3 after a hairline. The
   camera follows the solid car close up.
 - The readout sits where the tower sits on a race: which car is ahead ("Design ahead", "Level"),
   the gap in seconds and metres in the tower's condensed 20px figures, "Level at T1 entry, lap 2",
@@ -750,7 +753,8 @@ make, badge or livery.
   a lit top-left edge and a shaded bottom-right edge; a one-pixel selective outline closes the
   silhouette: beside paint it is that paint's own edge (`liveryEdge`), dark and cool on the
   shadow side, a step lighter on the lit top-left side, so it reads as the body turning away
-  from the light rather than as a black border; beside carbon, rubber and glass it is ink; a
+  from the light rather than as a black border (one edge pair per car, the primary's, so a
+  twelve-car field fits the palette); beside carbon, rubber and glass it is ink; a
   livery too dark for the asphalt keeps its lifted rim all round. A short shadow falls down and
   right. The car turns through every angle by stepping
   through a master sampled once per zoom; no prerendered rotations, no blur.
@@ -765,8 +769,8 @@ make, badge or livery.
 
 A night circuit under floodlights. Asphalt with rubbered racing line and aggregate, white edge
 lines, red and white kerbs at apex and exit, grass with mowing stripes, gravel on the outside of
-corners, armco and tire walls, braking boards, marshal posts (a hut on a steel platform behind a rail, its orange roof
-pitched along the track, lit on one slope), a grandstand on the main
+corners, armco and tire walls, braking boards, marshal posts (a booth under a pale flat roof, the orange kept to its signal
+board facing the track), a grandstand on the main
 straight, the start line and grid boxes. One light pass gives raised things a lit edge, a shaded
 edge and a cast shadow. The venue falls off through a dithered band into the page ground, so the
 stage has no hard frame. The grandstand is backdrop: the crowd sits in a narrow dark band, one
@@ -848,10 +852,14 @@ changed part highlighted in its owner's color (`src/components/CarChange.tsx`, t
   car where the part sits: the engine bay (behind the cabin on the mid-engined fastback), the
   driven axle (an all-wheel-drive car's centre coupling), the transaxle behind the rear axle, the
   centre of mass, the front anti-roll bar, the front brake disc. One pin per part, never a
-  pattern of copies, so a turn that changes three parts shows three distinct marks. The car's
+  pattern of copies, spread so no two meet in any body or drivetrain (a test holds this), so a
+  turn that changes three parts shows three distinct marks. The car's
   outline does not change for them, because it does not change.
-- **Rows and marks.** Each row's swatch has its mark's shape: a diamond for a pin, a hollow square
-  for an outline, a dimension glyph for a wheelbase or track width. When a turn changes several
+- **Rows and marks.** Each row's swatch has its mark's shape: a hollow square for an outline, a
+  dimension glyph for a wheelbase or track width, and for a pin the pin's own shape, which hints
+  at the part: a block for the engine, a diamond for the drivetrain, a triangle for the gearbox,
+  a cross for the centre of mass, a bar across the car for the anti-roll bar, a ring for the
+  brake disc. So two parts of one turn pair with their rows at rest, on a phone too. When a turn changes several
   parts, hovering or focusing a row raises it and keeps its mark at full strength, a pixel
   larger for a pin, while the others recede to a quarter of their pixels; the change is
   immediate, since pointing is frequent.

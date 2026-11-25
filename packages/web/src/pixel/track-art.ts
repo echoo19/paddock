@@ -499,31 +499,18 @@ export class TrackArt {
       return true;
     }
     if (o.kind === 'marshal') {
-      // A marshal's hut from above: a steel platform with a rail along the
-      // side facing the track, under an orange pitched roof whose ridge runs
-      // along the track, one slope toward the light and one away.
+      // A marshal's post from above: a booth under a pale flat roof, its
+      // orange signal board along the side facing the track. The orange is
+      // kept to the board, so the post reads as a post, not an orange block.
       const edge = Math.max(0.3, minM);
       const ds = Math.min(s - o.s0, o.s1 - s);
-      if (ds < edge || a > o.a1 - edge) {
-        out.c = at.steel + 1;
-        out.h = 3;
+      const board = Math.max(0.5, minM * 1.5);
+      out.h = 5;
+      if (a < o.a0 + board) {
+        out.c = a < o.a0 + Math.max(0.2, minM) ? at.marshal + 2 : at.marshal + 1;
         return true;
       }
-      if (a < o.a0 + edge) {
-        // The rail.
-        out.c = at.steel + 2;
-        out.h = 4;
-        return true;
-      }
-      out.h = 6;
-      const ridge = (o.a0 + o.a1) / 2;
-      // Too few pixels for a ridge: one roof tone.
-      if (minM > 0.3) {
-        out.c = at.marshal + 1;
-        return true;
-      }
-      if (Math.abs(a - ridge) < minM * 0.5) out.c = at.marshal;
-      else out.c = a < ridge ? at.marshal + 2 : at.marshal + 1;
+      out.c = ds < edge || a > o.a1 - edge ? at.steel + 1 : at.steel + 2;
       return true;
     }
     // Grandstand: a rail, terraced seats with a crowd, a ribbed roof behind.
