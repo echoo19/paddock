@@ -1,0 +1,54 @@
+{
+  "format": "paddock-entry-1",
+  "id": "baseline-reference",
+  "name": "Reference",
+  "kind": "baseline",
+  "baseline": "reference",
+  "agent": {
+    "model": "baseline",
+    "harness": "paddock-baselines",
+    "verified": false
+  },
+  "mode": "free_play",
+  "design": {
+    "ruleset": "formula-a-v1",
+    "chassis": {
+      "wheelbase_m": 2.5,
+      "track_width_m": 1.6,
+      "weight_dist_front_pct": 44,
+      "roll_stiffness_front_pct": 60
+    },
+    "powertrain": {
+      "engine_tier": 4,
+      "drivetrain": "RWD",
+      "gear_ratios": [3.2, 2.3, 1.75, 1.4, 1.15],
+      "final_drive": 3.6
+    },
+    "aero": {
+      "front_wing_pct": 50,
+      "rear_wing_pct": 50
+    },
+    "tires": {
+      "compound": "medium",
+      "width": "standard"
+    },
+    "brakes": {
+      "size_tier": 2,
+      "bias_front_pct": 62
+    },
+    "cosmetic": {
+      "name": "Reference",
+      "body_style": "open_wheel",
+      "primary_color": "#22d3ee",
+      "secondary_color": "#0f172a",
+      "accent_color": "#f472b6",
+      "number": 1
+    }
+  },
+  "notes": "A middle-of-the-road car built from the rules, not from a search. Tier 4 engine with rear-wheel drive: most of the power of tier 5 for 16 fewer points, and RWD traction with 44% of the weight on the front. Five gears spaced from 11.5 to 4.1 overall so slow corners exit in second and the top gear reaches about 240 km/h. Medium compound on standard width: enough grip for three laps without the wear and points of soft, without the drag of wide. Half wings front and rear (balanced aero), tier 2 brakes with 62% front bias, and front roll stiffness at 60% to settle the rear under power. It spends 81.5 of 100 points on purpose: every single change from it stays legal, which makes it the base of the sensitivity sweep.\n\nProtocol time-trial score 1279.973 s (3 public + 5 held-out tracks, 3 laps, seed 20261123) under ruleset formula-a-v1 (content ca5b743e140a), simulator 0.5.1. Cost 81.5 of 100 points, mass 714.0 kg.",
+  "ruleset": "formula-a-v1",
+  "sim_version": "0.5.1",
+  "created_at": "2026-11-24T00:00:00Z",
+  "submitted_at": "2026-11-24T00:00:00Z",
+  "build_history": []
+}

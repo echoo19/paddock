@@ -206,7 +206,7 @@ async function main(): Promise<void> {
     return;
   }
   if (cmd === 'entries') {
-    writeEntries(readData());
+    await writeEntries(readData());
     return;
   }
   if (cmd === 'report') {

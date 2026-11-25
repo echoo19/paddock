@@ -22,10 +22,25 @@ export function entryFileName(role: string): string {
   return `${role.replace('_', '-')}.json`;
 }
 
-export function writeEntries(data: BalanceData, dir: string = ENTRIES_DIR()): void {
+/**
+ * Writes the four entry files, formatted by the repo's Prettier so `pnpm format:check` accepts
+ * them as they are written. Prettier is the workspace root's formatter; it changes layout only.
+ */
+export async function writeEntries(data: BalanceData, dir: string = ENTRIES_DIR()): Promise<void> {
   mkdirSync(dir, { recursive: true });
   const entries = buildEntries(data);
-  for (const role of ROLES) writeFileSync(join(dir, entryFileName(role)), entryText(entries[role]));
+  const prettier = (await import('prettier')) as {
+    format(text: string, opts: Record<string, unknown>): Promise<string>;
+    resolveConfig(path: string): Promise<Record<string, unknown> | null>;
+  };
+  for (const role of ROLES) {
+    const path = join(dir, entryFileName(role));
+    const config = (await prettier.resolveConfig(path)) ?? {};
+    writeFileSync(
+      path,
+      await prettier.format(entryText(entries[role]), { ...config, filepath: path }),
+    );
+  }
 }
 
 /** The exact commands behind every committed number, from the repo root. */

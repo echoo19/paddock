@@ -1,0 +1,54 @@
+{
+  "format": "paddock-entry-1",
+  "id": "baseline-optimizer-unlimited",
+  "name": "Optimizer Unlimited",
+  "kind": "baseline",
+  "baseline": "optimizer_unlimited",
+  "agent": {
+    "model": "baseline",
+    "harness": "paddock-baselines",
+    "verified": false
+  },
+  "mode": "free_play",
+  "design": {
+    "ruleset": "formula-a-v1",
+    "chassis": {
+      "wheelbase_m": 2.203,
+      "track_width_m": 1.518,
+      "weight_dist_front_pct": 40.4,
+      "roll_stiffness_front_pct": 62.4
+    },
+    "powertrain": {
+      "engine_tier": 4,
+      "drivetrain": "RWD",
+      "gear_ratios": [3.409, 1.984, 1.452, 1.167],
+      "final_drive": 4.091
+    },
+    "aero": {
+      "front_wing_pct": 79,
+      "rear_wing_pct": 89.6
+    },
+    "tires": {
+      "compound": "medium",
+      "width": "wide"
+    },
+    "brakes": {
+      "size_tier": 2,
+      "bias_front_pct": 56.7
+    },
+    "cosmetic": {
+      "name": "Optimizer Unlimited",
+      "body_style": "prototype",
+      "primary_color": "#e11d48",
+      "secondary_color": "#1c1917",
+      "accent_color": "#fde047",
+      "number": 99
+    }
+  },
+  "notes": "The evolutionary search run to convergence on the full protocol score (3 public + 5 held-out tracks), the near-optimal ceiling that defines 100% gap closed. Seed 105; 185 generations and 10 coordinate-search passes, 4881 designs evaluated. Protocol score 1237.409 s. Under ruleset formula-a-v1 (content ca5b743e140a), simulator 0.5.1.",
+  "ruleset": "formula-a-v1",
+  "sim_version": "0.5.1",
+  "created_at": "2026-11-24T00:00:00Z",
+  "submitted_at": "2026-11-24T00:00:00Z",
+  "build_history": []
+}
