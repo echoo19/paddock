@@ -423,7 +423,10 @@ A strict 20px safe margin (12 in compact stages). Everything sits on that grid:
 - **Playback bar**, bottom, full width: restart, play (accent), time "1:13.8" over "1:59.4",
   scrubber, speed, camera. Scrubber marks, one shape per kind: a lap is a 1px ink-3 tick where
   the lap counter turns (the first car to start that lap, whoever wins), a
-  fastest lap a purple dot, contact a caution dot, a track-limits penalty a caution square.
+  fastest lap a purple dot, contact a 4px caution dot, a track-limits penalty a 7px caution square cut out by a
+  panel ring. Real races touch every few seconds, so contacts closer than 1.5 s (or 1/120 of the
+  replay) share one dot whose name counts them ("Contact, 5 touches"); penalties and fastest
+  laps paint over contact.
 - **Results**: the penalty column exists only when a car in the race was given one; its values
   read "+5 s" in caution. Totals and gaps already include penalties. The gap column reads as the
   tower does (P1's total, "+2.252", "+1 Lap", "DNF"); a car that completed no lap has "No lap"
