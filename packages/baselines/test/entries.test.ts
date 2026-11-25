@@ -47,15 +47,31 @@ describe('baseline entry files', () => {
     }
   });
 
-  it('give the 20-run optimizer exactly 20 test runs, in order, with lap times', () => {
+  it('give the 20-run optimizer a benchmark session of exactly 20 test runs, in order', () => {
     const e = buildEntries(data).optimizer_20;
+    expect(e.mode).toBe('benchmark');
     const runs = e.build_history.filter((h) => h.tool === 'run_test');
     expect(runs).toHaveLength(20);
     expect(e.test_runs_used).toBe(20);
-    runs.forEach((h, i) => {
-      expect(h.seq).toBe(i + 1);
+    expect(e.test_budget).toBe(20);
+    e.build_history.forEach((h, i) => expect(h.seq).toBe(i + 1));
+    for (const h of runs) {
       expect(h.result?.lap_times_s?.length).toBeGreaterThan(0);
-    });
+      expect(h.track_id && data.protocol.tracks.find((t) => t.id === h.track_id)?.held_out).toBe(
+        false,
+      );
+    }
+    // Times run forward, and the entry was submitted at its last call.
+    const times = e.build_history.map((h) => Date.parse(h.at));
+    for (let i = 1; i < times.length; i++) expect(times[i]).toBeGreaterThan(times[i - 1] as number);
+    const last = e.build_history.at(-1);
+    expect(last?.tool).toBe('submit_entry');
+    expect(e.submitted_at).toBe(last?.at);
+    expect(Date.parse(e.created_at)).toBeLessThanOrEqual(times[0] as number);
+    // It is the median of the five seeds.
+    const totals = data.limited.seeds.map((x) => x.protocol_total_s).sort((a, b) => a - b);
+    const mine = data.limited.seeds.find((x) => x.seed === data.limited.median_seed);
+    expect(mine?.protocol_total_s).toBe(totals[2]);
   });
 
   it('ship the reference design and the random car closest to the sample mean', () => {

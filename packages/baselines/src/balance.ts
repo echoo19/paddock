@@ -88,6 +88,8 @@ export const CHOICE_OBJECTIVES = ['tight', 'mixed', 'fast'] as const;
 export const CHOICES = {
   drivetrain: ['FWD', 'RWD', 'AWD'],
   brake_tier: ['1', '2', '3'],
+  compound: ['soft', 'medium', 'hard'],
+  width: ['narrow', 'standard', 'wide'],
 } as const;
 /** How many rounds of cross-score and polish before giving up on a stable pool. */
 export const SETTLE_ROUNDS = 5;
@@ -489,14 +491,8 @@ export async function runBalance(
     for (const value of CHOICES[group]) {
       for (const objective of CHOICE_OBJECTIVES) {
         const seed = SEEDS.choice + ci++;
-        const fixed: Fixed =
-          group === 'drivetrain'
-            ? { drivetrain: value as Fixed['drivetrain'] }
-            : { brake_tier: Number(value) };
-        const matches = (c: Candidate): boolean =>
-          group === 'drivetrain'
-            ? c.design.powertrain.drivetrain === value
-            : String(c.design.brakes.size_tier) === value;
+        const fixed = choiceFixed(group, value);
+        const matches = (c: Candidate): boolean => hasChoice(c.design, group, value);
         // Injected: the best car for the track adapted to the choice, and the best car that has it.
         const inject: Design[] = [];
         const adapted = adapt(bestIn(objective).design, fixed, rs);
@@ -905,6 +901,25 @@ export async function runBalance(
     archetypes,
     reference_edits,
   };
+}
+
+/** The constraint that holds one discrete choice. */
+export function choiceFixed(group: keyof typeof CHOICES, value: string): Fixed {
+  switch (group) {
+    case 'drivetrain':
+      return { drivetrain: value as Fixed['drivetrain'] };
+    case 'brake_tier':
+      return { brake_tier: Number(value) };
+    case 'compound':
+      return { compound: value as Fixed['compound'] };
+    case 'width':
+      return { width: value as Fixed['width'] };
+  }
+}
+
+/** Whether a design made this discrete choice. */
+export function hasChoice(d: Design, group: keyof typeof CHOICES, value: string): boolean {
+  return satisfies(d, choiceFixed(group, value));
 }
 
 /** Coordinate-search polish of `start` on `tracks`, with `fixed` held. */

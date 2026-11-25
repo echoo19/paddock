@@ -1,7 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { loadWasmSim } from '@paddock/shared/wasm-sim';
 import { Evaluator } from '../src/harness.js';
-import { mutate, crossover, repair } from '../src/operators.js';
+import { mutate, crossover, repair, satisfies } from '../src/operators.js';
+import { adapt } from '../src/balance.js';
 import { limitedPlan, neighbours, optimizeLimited, optimizeUnlimited } from '../src/optimizer.js';
 import { loadPublicTracks, loadRuleset } from '../src/protocol.js';
 import { Rng } from '../src/rng.js';
@@ -40,6 +41,24 @@ describe('variation operators', () => {
     }
     for (const d of pool.slice(0, 5)) {
       for (const n of neighbours(d, 0.05, rs)) expect(valid(n)).toBe(true);
+    }
+  });
+});
+
+describe('pinned parameters', () => {
+  it('stay pinned through adapt, repair, and every polish move', () => {
+    const fixed = { params: { wheelbase: 2.2, front_wing: 100 } };
+    for (const d of randomDesigns(11, 30, rs)) {
+      const a = adapt(d, fixed, rs);
+      if (!a) continue;
+      expect(isLegal(a, rs)).toBe(true);
+      expect(satisfies(a, fixed)).toBe(true);
+      const moves = neighbours(a, 0.04, rs).filter((n) => satisfies(n, fixed));
+      expect(moves.length).toBeGreaterThan(0);
+      for (const n of moves) {
+        expect(n.chassis.wheelbase_m).toBe(2.2);
+        expect(n.aero.front_wing_pct).toBe(100);
+      }
     }
   });
 });

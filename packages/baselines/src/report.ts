@@ -10,6 +10,7 @@ import { describeValue } from './analysis.js';
 import {
   CHOICES,
   CHOICE_OBJECTIVES,
+  hasChoice,
   OBJECTIVES,
   type BalanceData,
   type Objective,
@@ -18,7 +19,81 @@ import {
 import { PARAMETERS } from './space.js';
 
 /** Why each changed number changed. Keyed by dotted path prefix; the longest match wins. */
-export const CHANGE_REASONS: Record<string, string> = {};
+export const CHANGE_REASONS: Record<string, string> = {
+  'costs.engine_tier':
+    'Every tier dearer and the top step dearest (16 points), so a tier 5 engine has to be paid for ' +
+    'with grip, aero, or brakes. Where it still pays: the winners and the archetype table.',
+  'costs.drivetrain':
+    'RWD 8 points over FWD (was 3), AWD 4 over RWD (was 9): what FWD saves can be spent, and AWD ' +
+    'is priced for its traction. Measured in Discrete choices.',
+  'costs.tire_compound':
+    'Soft dearer, but less of a premium over medium than its grip edge; hard free. Compounds now ' +
+    'trade grip against points over three laps and against wear over longer runs (wear table).',
+  'costs.tire_width':
+    'Wide dearer, so on a power track the drag and points of wide tires are a real price.',
+  'costs.brake_tier':
+    'Tier 3 only half a point over tier 2: its extra force is worth buying only on a car whose ' +
+    'tires can use it. Measured in Discrete choices.',
+  'costs.front_wing_per_pct':
+    'Wings dearer (33 points for both at full size, was 22). A tier 5 engine with full wings leaves ' +
+    '7 points, less than RWD alone, so a car cannot max both.',
+  'costs.rear_wing_per_pct':
+    'Wings dearer (33 points for both at full size, was 22). A tier 5 engine with full wings leaves ' +
+    '7 points, less than RWD alone, so a car cannot max both.',
+  'components.chassis.base_mass_kg':
+    'Chassis mass moved from length and width into the base (the shipped reference keeps its mass): ' +
+    'at 10 kg per metre each, a long or wide car is barely heavier, so wheelbase and track width are ' +
+    'chosen for load transfer, inertia, steering and drag. Measured in the endpoint test.',
+  'components.chassis.mass_per_m_wheelbase_kg':
+    'Chassis mass moved from length and width into the base (the shipped reference keeps its mass): ' +
+    'at 10 kg per metre each, a long or wide car is barely heavier, so wheelbase and track width are ' +
+    'chosen for load transfer, inertia, steering and drag. Measured in the endpoint test.',
+  'components.chassis.mass_per_m_track_width_kg':
+    'Chassis mass moved from length and width into the base (the shipped reference keeps its mass): ' +
+    'at 10 kg per metre each, a long or wide car is barely heavier, so wheelbase and track width are ' +
+    'chosen for load transfer, inertia, steering and drag. Measured in the endpoint test.',
+  'components.chassis.cg_height_m':
+    'A higher centre of gravity: more load transfer, so a short or narrow chassis costs more grip.',
+  'components.aero.body_cd_a_per_m_track_width':
+    'A wide track costs less drag, so track width trades cornering grip against drag instead of ' +
+    'always losing.',
+  'components.aero.front_wing_cd_a_max':
+    'Worse lift-to-drag for wings: full wings were best even on the fast track before.',
+  'components.aero.rear_wing_cd_a_max':
+    'Worse lift-to-drag for wings: full wings were best even on the fast track before.',
+  'components.drivetrains.AWD':
+    'AWD was slower everywhere: 30 kg over RWD and the worst efficiency. 15 kg and 0.90 make its ' +
+    'traction worth something. Measured in Discrete choices.',
+  'components.drivetrains.FWD':
+    'FWD lighter (18 kg) and more efficient (0.97), as a transverse front drive with no shaft to the ' +
+    'rear axle would be: it was slowest on every track. Measured in Discrete choices.',
+  'components.tire_compounds.soft':
+    'Wear about 18 times faster, a larger grip loss at full wear, and a smaller grip edge: soft wins ' +
+    'a three-lap run and loses longer ones (wear table).',
+  'components.tire_compounds.medium':
+    'Wear 10 times faster, so a long run costs grip, kept low enough that both reference cars lap ' +
+    'within 3% of their fresh-tire theoretical lap over ten laps (ten-lap table).',
+  'components.tire_compounds.hard':
+    'More grip (1.46, close to medium) and about 11 times the wear: the cheap, durable choice that ' +
+    'wins the longest run (wear table).',
+  'components.tire_widths.wide':
+    'More drag and mass for wide tires: they were best on every track. Measured in Discrete choices.',
+  'components.tire_widths.narrow': 'Less drag for narrow tires, kept from the first retune.',
+  'components.tire_widths.narrow.load_sensitivity':
+    'Every width loses grip 2.3 times faster per newton above its nominal load, so the load ' +
+    'transfer of a short or narrow chassis costs real grip (the source of the chassis optima).',
+  'components.tire_widths.standard.load_sensitivity':
+    'Every width loses grip 2.3 times faster per newton above its nominal load, so the load ' +
+    'transfer of a short or narrow chassis costs real grip (the source of the chassis optima).',
+  'components.tire_widths.wide.load_sensitivity':
+    'Every width loses grip 2.3 times faster per newton above its nominal load, so the load ' +
+    'transfer of a short or narrow chassis costs real grip (the source of the chassis optima).',
+  'components.brakes':
+    'Brake forces near what the tires can use. Tier 1 (7.3 kN, about 1 g on a 720 kg car) limits ' +
+    'braking from speed; tier 2 (12.5 kN) holds the schema reference at full throttle from rest; ' +
+    'tier 3 (16 kN) pays when downforce loads the tires. Lighter brakes keep the mass trade. ' +
+    'Measured in Discrete choices and Brake hold.',
+};
 
 /** A discrete choice "has a use" on a track when its best car is within this much of the best. */
 export const USE_MARGIN_PCT = 0.5;
@@ -414,7 +489,7 @@ export function writeReport(
   const choiceTargets: string[] = [];
   for (const group of Object.keys(CHOICES) as (keyof typeof CHOICES)[]) {
     const has = (d: BalanceData['candidates'][number]['design'], v: string): boolean =>
-      group === 'drivetrain' ? d.powertrain.drivetrain === v : String(d.brakes.size_tier) === v;
+      hasChoice(d, group, v);
     const rows = CHOICES[group].map((v) => {
       const cells = CHOICE_OBJECTIVES.map((o) => {
         const best = Math.min(...data.candidates.map((cand) => objTotal(cand.protocol, o)));
@@ -442,7 +517,7 @@ export function writeReport(
     out.push('');
     for (const r of rows) if (!r.used.length) choiceTargets.push(`${group} ${r.v}`);
     targets.push([
-      `Every ${group === 'drivetrain' ? 'drivetrain' : 'brake tier'} has a use (within ${USE_MARGIN_PCT}% on some track)`,
+      `Every ${group.replace('_', ' ')} choice has a use (within ${USE_MARGIN_PCT}% on some track)`,
       rows.every((r) => r.used.length > 0),
       rows
         .map(
