@@ -245,9 +245,16 @@
 
 .sc-board__head {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
-  gap: var(--sp-3);
-  padding: var(--sp-4) var(--sp-4) var(--sp-3);
+  gap: 0 var(--sp-3);
+  padding: var(--sp-4) var(--sp-4) var(--sp-2);
+}
+
+.sc-board__title,
+.sc-board__fact,
+.sc-board__reveal {
+  white-space: nowrap;
 }
 
 .sc-board__title {
@@ -1607,9 +1614,15 @@
     height: var(--h-target);
   }
 
+  /* Two lines: the buttons and the speed, then the scrubber with the clock. */
   .sc-transport__scrub {
     order: 3;
-    flex-basis: 100%;
+    flex: 1 1 calc(100% - 7rem);
+  }
+
+  .sc-transport__time {
+    order: 4;
+    min-width: 0;
   }
 
   .sc-transport__speed {

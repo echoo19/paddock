@@ -298,11 +298,11 @@ function KeyDecisions({ session }: { session: ClosedSession }) {
     <ul className="sc-key" data-testid="key-decisions">
       {theirs.length === 0 && brief ? (
         <li className="sc-key__row">
-          <span className="sc-key__label">{roleLabel(brief)}&rsquo;s changes</span>
+          <span className="sc-key__label">What it changed</span>
           <span className="sc-key__what">None accepted</span>
         </li>
       ) : null}
-      {theirs.map((d, i) => line(d, i === 0 ? `${roleLabel(d.seat)}\u2019s changes` : ''))}
+      {theirs.map((d, i) => line(d, i === 0 ? 'What it changed' : ''))}
       {other ? line(other, brief ? 'Costliest decision' : 'Costliest decision, no brief') : null}
     </ul>
   );
@@ -663,9 +663,7 @@ function GhostRun({
         <span className="sc-ghost__title">
           Final car against change {change} undone, {trackName(ghost.track_id)}
         </span>
-        <span className="sc-ghost__fact">
-          Level at the start, {signedSeconds(ghost.delta_s)} at the flag; from 8 s before the finish
-        </span>
+        <span className="sc-ghost__fact">{signedSeconds(ghost.delta_s)} at the flag</span>
       </p>
       <div className="sc-ghost__stage">
         {runs.status === 'loading' ? (
