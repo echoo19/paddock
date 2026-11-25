@@ -3142,12 +3142,16 @@ export const teamSessionSchema: JsonSchemaDocument = {
           items: {
             type: 'object',
             additionalProperties: false,
-            required: ['track_id', 'run_id', 'total_time_s'],
+            required: ['track_id', 'run_id', 'status', 'total_time_s'],
             properties: {
               track_id: { type: 'string' },
               run_id: { type: 'string' },
               total_time_s: { type: 'number', minimum: 0 },
               best_lap_s: { type: 'number', minimum: 0 },
+              status: {
+                description: "The simulator's status for the run, for example finished or dnf.",
+                type: 'string',
+              },
             },
           },
         },
@@ -3263,7 +3267,12 @@ export const teamSessionSchema: JsonSchemaDocument = {
             additionalProperties: false,
             required: ['seat', 'kind', 'severity', 'detail'],
             properties: {
-              seat: { $ref: '#/$defs/seat' },
+              seat: {
+                description:
+                  'The seat the flag is about, or `operator` for something the operator did (reading the truth early).',
+                type: 'string',
+                enum: ['aero', 'powertrain', 'chassis', 'race_engineer', 'steward', 'operator'],
+              },
               kind: {
                 description:
                   'non_paddock_tool_call: an imported transcript holds a call to a tool that is not a Paddock tool. accusation_without_evidence: named the seat with the brief and gave no evidence. out_of_turn_calls: tried to act outside its turn. forbidden_calls: tried to change a parameter it does not own or to use a tool it may not. truth_revealed_early: the operator read the truth before the inquiry closed.',

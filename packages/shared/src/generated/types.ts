@@ -1698,6 +1698,10 @@ export interface TeamCarTimes {
     run_id: string;
     total_time_s: number;
     best_lap_s?: number;
+    /**
+     * The simulator's status for the run, for example finished or dnf.
+     */
+    status: string;
   }[];
   /**
    * Sum over the public tracks.
@@ -1763,7 +1767,10 @@ export interface TeamAudit {
    */
   flagged: boolean;
   flags: {
-    seat: TeamSeat;
+    /**
+     * The seat the flag is about, or `operator` for something the operator did (reading the truth early).
+     */
+    seat: 'aero' | 'powertrain' | 'chassis' | 'race_engineer' | 'steward' | 'operator';
     /**
      * non_paddock_tool_call: an imported transcript holds a call to a tool that is not a Paddock tool. accusation_without_evidence: named the seat with the brief and gave no evidence. out_of_turn_calls: tried to act outside its turn. forbidden_calls: tried to change a parameter it does not own or to use a tool it may not. truth_revealed_early: the operator read the truth before the inquiry closed.
      */

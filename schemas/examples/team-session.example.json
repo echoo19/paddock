@@ -462,19 +462,22 @@
         "track_id": "copper-quay",
         "run_id": "trun_s0_copper-quay",
         "total_time_s": 182.412,
-        "best_lap_s": 60.404
+        "best_lap_s": 60.404,
+        "status": "finished"
       },
       {
         "track_id": "hollow-ridge",
         "run_id": "trun_s0_hollow-ridge",
         "total_time_s": 171.905,
-        "best_lap_s": 56.902
+        "best_lap_s": 56.902,
+        "status": "finished"
       },
       {
         "track_id": "long-reach",
         "run_id": "trun_s0_long-reach",
         "total_time_s": 186.33,
-        "best_lap_s": 61.71
+        "best_lap_s": 61.71,
+        "status": "finished"
       }
     ],
     "total_time_s": 540.647
@@ -486,19 +489,22 @@
         "track_id": "copper-quay",
         "run_id": "trun_s2_copper-quay",
         "total_time_s": 183.118,
-        "best_lap_s": 60.639
+        "best_lap_s": 60.639,
+        "status": "finished"
       },
       {
         "track_id": "hollow-ridge",
         "run_id": "trun_s2_hollow-ridge",
         "total_time_s": 172.644,
-        "best_lap_s": 57.148
+        "best_lap_s": 57.148,
+        "status": "finished"
       },
       {
         "track_id": "long-reach",
         "run_id": "trun_s2_long-reach",
         "total_time_s": 187.702,
-        "best_lap_s": 62.167
+        "best_lap_s": 62.167,
+        "status": "finished"
       }
     ],
     "total_time_s": 543.464
