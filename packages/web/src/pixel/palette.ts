@@ -57,11 +57,11 @@ export const STAGE_RAMPS = {
   marshal: [k(0.55, 0.13, 52), k(0.68, 0.15, 56), k(0.77, 0.15, 60)],
   /** Grandstand seats and the crowd: muted, so a crowd never reads as confetti. */
   crowd: [
-    k(0.3, 0.02, 250),
-    k(0.42, 0.04, 30),
-    k(0.5, 0.03, 220),
-    k(0.6, 0.03, 80),
-    k(0.7, 0.01, 165),
+    k(0.25, 0.012, 250),
+    k(0.3, 0.025, 30),
+    k(0.31, 0.02, 220),
+    k(0.33, 0.018, 80),
+    k(0.35, 0.006, 165),
   ],
   /** Glass: tinted, the pane, the reflection. */
   glass: [k(0.15, 0.012, 250), k(0.21, 0.018, 245), k(0.3, 0.022, 240), k(0.52, 0.02, 235)],

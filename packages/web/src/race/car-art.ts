@@ -74,7 +74,12 @@ export const VARIANT_OF: Record<string, BodyVariant> = {
   roadster: 'fastback',
 };
 
-export const LIVERY_LAYOUTS = ['stripes', 'split', 'sides', 'arrow', 'blocks'] as const;
+/**
+ * Livery layouts. The primary color always carries the silhouette; the
+ * secondary and accent are marks inside it (stripes, a sash, a colored nose),
+ * never a half of the car or a pattern, so a car's shape survives at race size.
+ */
+export const LIVERY_LAYOUTS = ['stripes', 'sash', 'sides', 'arrow', 'nose'] as const;
 export type LiveryLayout = (typeof LIVERY_LAYOUTS)[number];
 
 /** A deterministic livery layout from the design: its name and number, never its performance. */
@@ -310,26 +315,28 @@ function liveryAt(m: GtModel, u: number, v: number, y: number, minM: number): Ma
   switch (m.layout) {
     case 'stripes': {
       // Twin stripes nose to tail, an accent pinstripe outside each.
+      // With too few pixels for two stripes and a gap, one stripe down the middle.
+      if (minM > 0.12) return v < minM * 0.5 ? S : P;
       const pin = Math.max(0.05, minM);
-      if (v >= 0.08 * h && v < 0.27 * h) return S;
-      if (v >= 0.27 * h && v < 0.27 * h + pin) return A;
+      if (v >= 0.07 * h && v < 0.21 * h) return S;
+      if (v >= 0.21 * h && v < 0.21 * h + pin) return A;
       return P;
     }
-    case 'split': {
-      // Two-tone: primary ahead of a chevron that points back, secondary behind.
-      const b = m.ws - 0.15 + (v / h) * 0.95;
-      const band = Math.max(0.12, minM * 1.5);
-      if (u > b) return P;
-      if (u > b - band) return A;
-      return S;
+    case 'sash': {
+      // One band across the car behind the cabin, swept back toward the flanks.
+      const b = m.bl - 0.05 - (v / h) * 0.35;
+      const w = Math.max(0.3, minM * 2);
+      if (u <= b && u > b - w) return S;
+      if (u > b && u <= b + Math.max(0.06, minM)) return A;
+      return P;
     }
     case 'sides': {
       // A sweep along the flanks, the hood and roof clean.
-      const line = 0.56 * h - (u - m.xR) * 0.04;
+      const line = 0.76 * h - (u - m.xR) * 0.03;
       const w = Math.max(0.06, minM);
       if (v > line + w) return S;
       if (v > line) return A;
-      if (u > m.frontBody - 0.22) return A;
+      if (u > m.frontBody - 0.16) return A;
       return P;
     }
     case 'arrow': {
@@ -338,18 +345,15 @@ function liveryAt(m: GtModel, u: number, v: number, y: number, minM: number): Ma
       const d = tip - u - v * 1.15;
       const w = Math.max(0.16, minM * 1.5);
       if (d >= 0 && d < w && u > m.ws) return A;
-      if (u < m.xR + 0.1) return S;
+      if (u < -m.rearBody + 0.3) return S;
       return P;
     }
-    case 'blocks': {
-      // A blocky checker across the rear deck and the roof, an accent nose.
-      if (u > m.frontBody - 0.28) return A;
-      if (u < m.rf) {
-        const cell = Math.max(0.26, minM * 2);
-        const ci = Math.floor((u - m.rf) / cell);
-        const cj = Math.floor((y + h) / cell);
-        return (ci + cj) % 2 === 0 ? S : P;
-      }
+    case 'nose': {
+      // An endurance nose: the secondary from the splitter to the front arches,
+      // an accent line where it meets the primary.
+      const edge = m.xF + (v / h) * 0.25;
+      if (u > edge) return S;
+      if (minM < 0.12 && u > edge - Math.max(0.06, minM)) return A;
       return P;
     }
   }

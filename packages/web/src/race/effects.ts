@@ -108,7 +108,10 @@ export function particlesAt(
           const r1 = hash01(car * 8 + w, f, salt);
           const r2 = hash01(car * 8 + w, f, salt + 1);
           const r3 = hash01(car * 8 + w, f, salt + 2);
-          const ang = r1 * Math.PI * 2;
+          // Tire smoke leaves the wheel backward and out to the sides, in a cone
+          // behind the car, so a standing start does not ring every car with it.
+          const ang =
+            kind === ParticleKind.Dust ? r1 * Math.PI * 2 : h + Math.PI + (r1 - 0.5) * 1.5;
           const drift = (0.6 + r2 * 1.6) * age;
           // Smoke carries a little of the car's motion, then hangs in the air.
           const carry = v * 0.12 * (1 - Math.exp(-age * 4));

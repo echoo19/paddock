@@ -519,13 +519,18 @@ export class TrackArt {
         out.c = at.crowd;
         return true;
       }
-      const r = hash2(px, py, 3);
-      out.c = r < 0.32 ? at.crowd : at.crowd + 1 + Math.floor(hash2(px, py, 5) * 4);
+      // Seated people, one per seat-sized cell, about half the seats taken, in a
+      // narrow band of dark tones: a crowd in the floodlight spill, not confetti.
+      const seat = Math.max(0.6, 2 * minM);
+      const si = Math.floor(s / seat);
+      const ri = Math.floor(depth / rowLine);
+      out.c = hash2(si, ri, 3) < 0.5 ? at.crowd : at.crowd + 1 + Math.floor(hash2(si, ri, 5) * 4);
       return true;
     }
     out.h = 6;
     const rib = Math.max(4, 3 * minM);
-    out.c = ((s % rib) + rib) % rib < Math.max(0.3, minM) ? at.steel : at.steel + 1;
+    // The roof is backdrop: dark panels, darker ribs, nothing to pull the eye.
+    out.c = ((s % rib) + rib) % rib < Math.max(0.3, minM) ? at.rubber + 2 : at.steel;
     return true;
   }
 }

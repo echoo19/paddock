@@ -135,6 +135,25 @@ describe('liveries', () => {
     expect(new Set(designs.map(liveryLayout)).size).toBeGreaterThanOrEqual(3);
   });
 
+  it('let the primary carry the silhouette in every layout, at race size too', () => {
+    // At race size a car is about 2.5 art pixels per meter: one pixel is 0.4 m.
+    for (const minM of [0.02, 0.4]) {
+      for (const layout of LIVERY_LAYOUTS) {
+        const m = { ...gtModel(ref), layout };
+        let paint = 0;
+        let primary = 0;
+        for (let u = -m.rear; u <= m.front; u += 0.02)
+          for (let y = -m.half; y <= m.half; y += 0.02) {
+            const mat = sampleCar(m, u, y, minM, s).mat;
+            if (mat === MAT.paintPrimary) primary++;
+            if (mat === MAT.paintPrimary || mat === MAT.paintSecondary || mat === MAT.paintAccent)
+              paint++;
+          }
+        expect(primary / paint, `${layout} at ${minM} m per pixel`).toBeGreaterThan(0.6);
+      }
+    }
+  });
+
   it('paint the body only in the entry three colors', () => {
     const paint = new Set<number>([MAT.paintPrimary, MAT.paintSecondary, MAT.paintAccent]);
     for (const d of designs) {

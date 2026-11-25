@@ -407,10 +407,11 @@ export class PixelScene {
           const dy = y + 0.5 - cy;
           const d2 = (dx * dx + dy * dy) / r2;
           if (d2 > 1) continue;
-          if (bayer(x + pv.ox, y + pv.oy) >= cover * (1 - d2 * 0.55)) continue;
-          f.px[y * f.w + x] = dust
-            ? at.dust + (d2 < 0.3 ? 1 : 0)
-            : at.smoke + (d2 < 0.25 ? 2 : d2 < 0.7 ? 1 : 0);
+          // A solid core and a dithered rim only: a puff that is all dither
+          // reads as grime on the asphalt, not as smoke.
+          const core = d2 < 0.35 && cover > 0.45;
+          if (!core && bayer(x + pv.ox, y + pv.oy) >= cover * (1 - d2) * 0.8) continue;
+          f.px[y * f.w + x] = dust ? at.dust + (core ? 1 : 0) : at.smoke + (core ? 2 : 1);
         }
       }
     }
