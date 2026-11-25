@@ -382,6 +382,7 @@ const topLevelKeys = {
       'audit',
       'calls',
       'track_hashes',
+      'abandoned',
     ],
   },
   telemetry: {

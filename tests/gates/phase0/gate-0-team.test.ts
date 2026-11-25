@@ -1326,3 +1326,23 @@ describe('gate 0: showcase team session is closed, with its costs, without the c
     expectRejected('showcase-team', open, '/session/phase');
   });
 });
+
+describe('gate 0: an abandoned team session', () => {
+  it('is closed: abandoned with an open phase is refused', () => {
+    for (const phase of ['joining', 'build', 'signoff', 'inquiry']) {
+      const doc = freshSession();
+      doc.phase = phase;
+      doc.abandoned = true;
+      expectRejected('team-session', doc, '/phase');
+      doc.abandoned = false;
+      expectAccepted('team-session', doc);
+    }
+    const closed = freshSession();
+    closed.phase = 'closed';
+    closed.abandoned = true;
+    expectAccepted('team-session', closed);
+    const notBoolean = session();
+    notBoolean.abandoned = 'yes';
+    expectRejected('team-session', notBoolean, '/abandoned');
+  });
+});
