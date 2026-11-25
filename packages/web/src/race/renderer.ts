@@ -447,7 +447,7 @@ export class RaceRenderer {
     const glowTex = makeGlowTexture();
     const cars = new Container();
     for (const car of replay.cars) {
-      const art = buildCarArt(car.design);
+      const art = buildCarArt(car.design, car.body);
       const root = new Container();
       const glow = new Sprite(glowTex);
       glow.anchor.set(0.5);
@@ -565,7 +565,7 @@ export class RaceRenderer {
         const p = k === 0 ? now : poseAt(this.index, car, ts);
         const fx = Math.cos(p.heading);
         const fy = Math.sin(p.heading);
-        const back = info.wheelbase / 2 + 0.3;
+        const back = -info.axleRear + 0.3;
         const half = info.trackWidth / 2 - 0.05;
         const rlx = p.x - fx * back + fy * half;
         const rly = p.y - fy * back - fx * half;
@@ -666,11 +666,23 @@ export class RaceRenderer {
     this.marks.update(frameAt(this.index, t));
     this.drawTrails(t);
     this.drawParticles(t);
+    // A car in contact with the followed car stays at full strength through
+    // the moment, so the viewer sees both cars of the touch.
+    const partners = new Set<number>();
+    if (this.focusCar !== null) {
+      for (const e of this.index.replay.events) {
+        if (e.t_s > t) break;
+        if (e.type !== 'contact' || t - e.t_s > PARTNER_HOLD_S || e.other_car === undefined)
+          continue;
+        if (e.car === this.focusCar) partners.add(e.other_car);
+        else if (e.other_car === this.focusCar) partners.add(e.car);
+      }
+    }
     this.carNodes.forEach((node, car) => {
       const p = poseAt(this.index, car, t);
       node.root.position.set(p.x, p.y);
       node.root.rotation = p.heading;
-      const focused = this.focusCar === null || this.focusCar === car;
+      const focused = this.focusCar === null || this.focusCar === car || partners.has(car);
       node.root.alpha = focused ? 1 : 0.55;
       node.glow.alpha = focused ? node.halo + Math.min(CAR_HALO_SPEED, p.speed / 500) : 0.1;
     });
@@ -693,6 +705,8 @@ export class RaceRenderer {
  * the scene holds one sprite and the texture's fixed size.
  */
 const MARK_MAX_TEXTURE = 4096;
+/** How long a car that touched the followed car stays undimmed after the touch, replay seconds. */
+const PARTNER_HOLD_S = 1.5;
 const MARK_MAX_PX_PER_M = 8;
 /** Frames baked per batch, to bound the size of one temporary mesh. */
 const MARK_BATCH_FRAMES = 600;

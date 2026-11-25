@@ -43,6 +43,9 @@ export interface SyntheticOptions {
 }
 
 const C = 12;
+/** How a flagged car slows past the line (s), and how far off the line it parks (m). */
+const PARK_TAU_S = 1.5;
+const PARK_OFFSET_M = 3;
 const FLAG = { lockup: 1, wheelspin: 2, sliding: 32, finished: 64, retired: 128, marks: 0xf00 };
 
 function pointAt(track: TrackGeometry, s: number): { x: number; y: number; h: number } {
@@ -169,7 +172,8 @@ export function syntheticRace(opts: SyntheticOptions): { replay: Replay; result:
               type: 'finish',
               car,
               lap: k1,
-              time_s: round(crossT),
+              // Total time, penalties included, as the simulator writes it.
+              time_s: round(crossT + r.penalty),
             });
           }
         }
@@ -183,11 +187,18 @@ export function syntheticRace(opts: SyntheticOptions): { replay: Replay; result:
     const time = f * dt;
     opts.cars.forEach((c, car) => {
       const r = runs[car]!;
-      const p = progressAt(car, time);
       const stopped = r.stopT !== null && time >= r.stopT;
+      // A flagged car brakes past the line and parks off it, alternately left
+      // and right, as the simulator's cars do; a retired car stops dead.
+      const after = stopped && r.status === 'finished' ? time - (r.stopT ?? 0) : 0;
+      const roll = c.speed * PARK_TAU_S * (1 - Math.exp(-after / PARK_TAU_S));
+      const p = progressAt(car, time) + roll;
       const lap = p < 0 ? -1 : Math.floor(p / len);
       const s = p < 0 ? p + len : p - lap * len;
       const pt = pointAt(track, s);
+      const side = (car % 2 === 0 ? 1 : -1) * PARK_OFFSET_M * Math.min(1, after / 2);
+      pt.x += -Math.sin(pt.h) * side;
+      pt.y += Math.cos(pt.h) * side;
       let flags = 0;
       if (stopped && r.status === 'finished') flags |= FLAG.finished;
       if (stopped && r.status === 'retired') flags |= FLAG.retired;
@@ -202,7 +213,9 @@ export function syntheticRace(opts: SyntheticOptions): { replay: Replay; result:
       if (h <= -3142) h += 6283;
       if (h > 3142) h -= 6283;
       row[2] = h;
-      row[3] = stopped ? 0 : Math.round(c.speed * 100);
+      row[3] = stopped
+        ? Math.round(c.speed * 100 * Math.exp(-after / PARK_TAU_S) * (after > 0 ? 1 : 0))
+        : Math.round(c.speed * 100);
       row[5] = stopped ? 0 : 100;
       row[7] = 3;
       row[8] = lap;
@@ -265,8 +278,8 @@ export function syntheticRace(opts: SyntheticOptions): { replay: Replay; result:
       const rb = runs[b]!;
       if (ra.lapsCompleted !== rb.lapsCompleted) return rb.lapsCompleted - ra.lapsCompleted;
       // Total time includes penalties (SIM_API classification order).
-      const ta = ra.lapsCompleted > 0 ? ra.lastCrossT + ra.penalty : 0;
-      const tb = rb.lapsCompleted > 0 ? rb.lastCrossT + rb.penalty : 0;
+      const ta = (ra.lapsCompleted > 0 ? ra.lastCrossT : 0) + ra.penalty;
+      const tb = (rb.lapsCompleted > 0 ? rb.lastCrossT : 0) + rb.penalty;
       if (ta !== tb) return ta - tb;
       const pa = progressAt(a, end);
       const pb = progressAt(b, end);
@@ -285,7 +298,7 @@ export function syntheticRace(opts: SyntheticOptions): { replay: Replay; result:
     grid: replay.cars.map((c) => c.car_id),
     classification: order.map((car, i) => {
       const r = runs[car]!;
-      const total = r.lapsCompleted > 0 ? round(r.lastCrossT + r.penalty) : 0;
+      const total = round((r.lapsCompleted > 0 ? r.lastCrossT : 0) + r.penalty);
       const best = r.laps.length ? round(Math.min(...r.laps)) : undefined;
       return {
         position: i + 1,

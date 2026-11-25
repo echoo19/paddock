@@ -17,7 +17,7 @@
  * swing the camera.
  */
 import { isRetired, poseAt, type ReplayIndex } from './replay-index';
-import { leaderAt } from './tower';
+import { leadSubjectAt } from './tower';
 
 export type CameraMode =
   { kind: 'leader' } | { kind: 'car'; car: number } | { kind: 'pack' } | { kind: 'track' };
@@ -45,6 +45,13 @@ export const TRANSITION_MIN_S = 0.8;
 export const TRANSITION_MAX_S = 8;
 /** A lead shorter than this that reverts to the previous leader is ignored. */
 const MIN_LEAD_S = 0.25;
+/**
+ * The timing tower (288 px) and the minimap (232 px) sit 20 px in from the
+ * stage's sides; the pack camera keeps this much clear on each side of a
+ * stage wide enough to carry them.
+ */
+const SIDE_PANEL_PX = 320;
+const PANEL_STAGE_MIN_W = 960;
 /** Transitions further back than this many are treated as finished. */
 const MAX_CHAIN = 32;
 
@@ -94,8 +101,16 @@ function packView(index: ReplayIndex, members: boolean[], t: number, vp: Viewpor
     minY = maxY = p.y;
   }
   const margin = 46;
-  const z = Math.min(vp.width / (maxX - minX + margin * 2), vp.height / (maxY - minY + margin * 2));
-  const zoom = Math.min(followZoom(vp), Math.max(trackFitView(index, vp).zoom, z));
+  // On the full stage the tower and the minimap stand down the two sides; the
+  // pack is framed in the clear middle between them, so no car runs under a
+  // panel, even when the field spreads round the whole track.
+  const side = vp.width >= PANEL_STAGE_MIN_W ? Math.min(SIDE_PANEL_PX, vp.width * 0.24) : 0;
+  const clear = { width: vp.width - side * 2, height: vp.height };
+  const z = Math.min(
+    clear.width / (maxX - minX + margin * 2),
+    clear.height / (maxY - minY + margin * 2),
+  );
+  const zoom = Math.min(followZoom(vp), Math.max(trackFitView(index, clear).zoom, z));
   return { cx: (minX + maxX) / 2, cy: (minY + maxY) / 2, zoom };
 }
 
@@ -158,7 +173,7 @@ function chained(r: Regimes, i: number, t: number, depth = 0): View {
   return blendViews(chained(r, i - 1, t, depth + 1), target, ease(u));
 }
 
-/** Who leads from when, worked out once per replay. */
+/** Whom the leader camera follows from when (`leadSubjectAt`), worked out once per replay. */
 export interface LeaderTimeline {
   starts: number[];
   cars: number[];
@@ -170,19 +185,19 @@ export function leaderTimeline(index: ReplayIndex): LeaderTimeline {
   const cached = timelines.get(index);
   if (cached) return cached;
   const dt = index.replay.dt_s;
-  const first = leaderAt(index, 0);
+  const first = leadSubjectAt(index, 0);
   const raw: { start: number; car: number }[] = [{ start: 0, car: first }];
   let prev = first;
   for (let f = 1; f < index.replay.frame_count; f++) {
     const t = f * dt;
-    const lead = leaderAt(index, t);
+    const lead = leadSubjectAt(index, t);
     if (lead === prev) continue;
     // Bisect between the frames for the change time.
     let lo = t - dt;
     let hi = t;
     for (let k = 0; k < 24; k++) {
       const mid = (lo + hi) / 2;
-      if (leaderAt(index, mid) === prev) lo = mid;
+      if (leadSubjectAt(index, mid) === prev) lo = mid;
       else hi = mid;
     }
     raw.push({ start: hi, car: lead });
@@ -204,6 +219,12 @@ export function leaderTimeline(index: ReplayIndex): LeaderTimeline {
   const timeline = { starts: merged.map((s) => s.start), cars: merged.map((s) => s.car) };
   timelines.set(index, timeline);
   return timeline;
+}
+
+/** The car the leader camera is on at time t (its timeline, short reverting leads dropped). */
+export function leaderCameraCarAt(index: ReplayIndex, t: number): number {
+  const tl = leaderTimeline(index);
+  return tl.cars[regimeAt(tl.starts, t)] ?? 0;
 }
 
 /** The pack changes membership only when a car retires. */

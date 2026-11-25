@@ -13,6 +13,7 @@ import {
   type Replay,
   type ReplayEvent,
 } from '@paddock/shared';
+import { TIRE_WIDTH_M, wheelGeometry, type CarBody } from './car-art';
 
 export interface CarInfo {
   index: number;
@@ -25,8 +26,14 @@ export interface CarInfo {
   accent: string;
   number?: number;
   wheelbase: number;
+  /** Distance between the left and right wheel centers as drawn, m. */
   trackWidth: number;
   tireWidth: number;
+  /** Front and rear axle offsets from the replay position along the heading, m (+ forward). */
+  axleFront: number;
+  axleRear: number;
+  /** The contact rectangle from the replay, when it carries one. */
+  body?: CarBody;
   driven: 'front' | 'rear' | 'all';
 }
 
@@ -61,11 +68,12 @@ export interface ReplayIndex {
   settledAt: (number | undefined)[];
 }
 
-export const TIRE_WIDTH_M = { narrow: 0.25, standard: 0.31, wide: 0.39 } as const;
+export { TIRE_WIDTH_M };
 
 function carInfo(car: Replay['cars'][number], index: number): CarInfo {
   const d = car.design;
   const c = d.cosmetic ?? {};
+  const wheels = wheelGeometry(d, car.body);
   return {
     index,
     carId: car.car_id,
@@ -77,8 +85,11 @@ function carInfo(car: Replay['cars'][number], index: number): CarInfo {
     accent: c.accent_color ?? '#f472b6',
     ...(c.number !== undefined ? { number: c.number } : {}),
     wheelbase: d.chassis.wheelbase_m,
-    trackWidth: d.chassis.track_width_m,
+    trackWidth: wheels.track,
     tireWidth: TIRE_WIDTH_M[d.tires.width],
+    axleFront: wheels.front,
+    axleRear: wheels.rear,
+    ...(car.body ? { body: car.body } : {}),
     driven:
       d.powertrain.drivetrain === 'FWD'
         ? 'front'
@@ -178,7 +189,7 @@ export function finishedBy(index: ReplayIndex, car: number, t: number): FinishIn
 
 /** World positions of the four wheels (FL, FR, RL, RR), in meters. */
 export function wheelPositions(
-  car: Pick<CarInfo, 'wheelbase' | 'trackWidth'>,
+  car: Pick<CarInfo, 'axleFront' | 'axleRear' | 'trackWidth'>,
   x: number,
   y: number,
   heading: number,
@@ -188,13 +199,14 @@ export function wheelPositions(
   // Right-hand side in screen coordinates (y down, heading clockwise).
   const rx = -fy;
   const ry = fx;
-  const a = car.wheelbase / 2;
+  const a = car.axleFront;
+  const r = car.axleRear;
   const b = car.trackWidth / 2;
   return [
     [x + fx * a - rx * b, y + fy * a - ry * b],
     [x + fx * a + rx * b, y + fy * a + ry * b],
-    [x - fx * a - rx * b, y - fy * a - ry * b],
-    [x - fx * a + rx * b, y - fy * a + ry * b],
+    [x + fx * r - rx * b, y + fy * r - ry * b],
+    [x + fx * r + rx * b, y + fy * r + ry * b],
   ];
 }
 

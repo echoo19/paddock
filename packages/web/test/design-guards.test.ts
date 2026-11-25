@@ -123,6 +123,23 @@ describe('color', () => {
     const bad = code.filter((f) => !allowed.has(f.path) && raw.test(f.text)).map((f) => f.path);
     expect(bad).toEqual([]);
   });
+
+  it('every livery mark can carry the dark-livery rim', () => {
+    // A component sets a car color only through liveryBar or liveryVars, which add
+    // --car-rim for a livery too dark for the panel or the asphalt.
+    const setsCar = /\[\s*'--car'\s+as\s+string\s*\]|background:\s*[a-z?.]*primary/i;
+    const bad = code
+      .filter((f) => f.path !== 'lib/livery.ts' && setsCar.test(f.text))
+      .map((f) => f.path);
+    expect(bad).toEqual([]);
+    // Every rule that paints a livery has a rim beside it.
+    const painters = decls.filter((d) => /var\(--car\b(?!-)/.test(d.value)).map((d) => d.selector);
+    const rimmed = new Set(
+      decls.filter((d) => /var\(--car-rim/.test(d.value)).map((d) => d.selector),
+    );
+    const missing = painters.filter((sel) => !rimmed.has(sel) && !rimmed.has(`${sel}::after`));
+    expect(missing).toEqual([]);
+  });
 });
 
 describe('accent', () => {

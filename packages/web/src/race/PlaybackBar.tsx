@@ -4,6 +4,7 @@ import { formatClock } from '../lib/format';
 import type { CameraMode } from './camera';
 import { SPEEDS, throttleTicks, type ClockState, type PlaybackClock } from './clock';
 import type { ReplayIndex } from './replay-index';
+import { scrubMarks } from './scrub-marks';
 
 interface Props {
   clock: PlaybackClock;
@@ -40,31 +41,7 @@ export const PlaybackBar = memo(function PlaybackBar({
     return clock.subscribe(throttleTicks(setState, 125));
   }, [clock]);
   const duration = Math.max(0.001, state.duration);
-  // Lap markers on the scrubber: when the eventual winner crossed the line.
-  const markers = useMemo(() => {
-    const winner = index.finish.reduce<number | undefined>(
-      (best, f, car) =>
-        f && (best === undefined || f.t < (index.finish[best]?.t ?? Infinity)) ? car : best,
-      undefined,
-    );
-    const laps = index.replay.events
-      .filter((e) => e.type === 'lap' && e.car === (winner ?? 0))
-      .map((e) => ({ t: e.t_s, kind: 'lap' as const, label: `Lap ${(e.lap ?? 0) + 1}` }));
-    const fastest = index.fastestLaps.map((e) => ({
-      t: e.t_s,
-      kind: 'fastest' as const,
-      label: 'Fastest lap',
-    }));
-    const contacts = index.replay.events
-      .filter((e) => e.type === 'contact')
-      .map((e) => ({ t: e.t_s, kind: 'contact' as const, label: 'Contact' }));
-    const penalties = index.penalties.map((e) => ({
-      t: e.t_s,
-      kind: 'penalty' as const,
-      label: `Track-limits penalty, ${index.cars[e.car]?.name ?? 'car'}, lap ${e.lap ?? '?'}`,
-    }));
-    return [...laps, ...contacts, ...penalties, ...fastest];
-  }, [index]);
+  const markers = useMemo(() => scrubMarks(index), [index]);
   const pct = (state.time / duration) * 100;
 
   return (

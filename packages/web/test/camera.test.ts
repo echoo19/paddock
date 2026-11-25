@@ -5,11 +5,13 @@ import {
   leaderTimeline,
   PAN_SPEED_M_S,
   TRANSITION_MAX_S,
+  worldToScreen,
   type CameraMode,
 } from '../src/race/camera';
 import { buildReplayIndex, poseAt, type ReplayIndex } from '../src/race/replay-index';
-import { leaderAt } from '../src/race/tower';
-import { fixture, fixtureTrack, makeRace, raceReplay } from './helpers';
+import { leaderAt, leadSubjectAt, orderAt } from '../src/race/tower';
+import { stressRace } from '../scripts/synthetic-replay';
+import { fixture, fixtureDesigns, fixtureTrack, makeRace, raceReplay } from './helpers';
 
 const vp = { width: 1600, height: 900 };
 
@@ -47,6 +49,23 @@ describe('leader order at the line', () => {
       for (const dt of [-1e-3, -1e-4, -1e-6, 0])
         expect(leaderAt(index, second.f!.t + dt)).toBe(winner);
     }
+  });
+});
+
+describe('the leader camera after the flag', () => {
+  it('follows the highest-placed car still racing, and stays on the last car to stop', () => {
+    const index = buildReplayIndex(raceReplay(), fixture('race-8.result.json') as RaceResult);
+    const finishes = index.finish.map((f, car) => ({ t: f!.t, car })).sort((a, b) => a.t - b.t);
+    // Before the flag it is the leader.
+    expect(leadSubjectAt(index, finishes[0]!.t - 1)).toBe(leaderAt(index, finishes[0]!.t - 1));
+    // Between crossings it is the best-placed car that has not crossed yet.
+    for (let i = 0; i + 1 < finishes.length; i++) {
+      const t = (finishes[i]!.t + finishes[i + 1]!.t) / 2;
+      const crossed = new Set(finishes.slice(0, i + 1).map((f) => f.car));
+      const expected = orderAt(index, t).find((car) => !crossed.has(car));
+      expect(leadSubjectAt(index, t)).toBe(expected);
+    }
+    expect(leadSubjectAt(index, index.duration)).toBe(finishes.at(-1)!.car);
   });
 });
 
@@ -114,6 +133,31 @@ describe('camera pan speed', () => {
     for (let i = 1; i + 1 < tl.starts.length; i++) {
       const short = tl.starts[i + 1]! - tl.starts[i]! < 0.25;
       expect(short && tl.cars[i + 1] === tl.cars[i - 1]).toBe(false);
+    }
+  });
+});
+
+describe('the pack camera and the broadcast panels', () => {
+  it('keeps every car clear of the tower and minimap columns on the full stage', () => {
+    const stage = { width: 1440, height: 848 };
+    for (const [replay, result] of [
+      [raceReplay(), fixture('race-8.result.json') as RaceResult],
+      [
+        stressRace(fixtureTrack(), fixtureDesigns()).replay,
+        stressRace(fixtureTrack(), fixtureDesigns()).result,
+      ],
+    ] as const) {
+      const index = buildReplayIndex(replay, result);
+      for (let t = 0; t <= index.duration; t += 1) {
+        const view = cameraAt(index, { kind: 'pack' }, t, stage);
+        for (let car = 0; car < index.cars.length; car++) {
+          const p = poseAt(index, car, t);
+          const [x] = worldToScreen(view, stage, p.x, p.y);
+          // The tower ends 308 px in, the minimap starts 252 px from the right.
+          expect(x, `t=${t} car ${car}`).toBeGreaterThan(308);
+          expect(x, `t=${t} car ${car}`).toBeLessThan(stage.width - 252);
+        }
+      }
     }
   });
 });

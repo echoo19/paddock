@@ -20,7 +20,11 @@ Paddock is a racing broadcast with a garage behind it. Two surfaces, one languag
 The cars are the color in the product. Each entry's livery (primary, secondary, accent) is drawn
 from its design and appears on the canvas, on renders, and as a 3px livery bar beside its name.
 A livery too dark to see on the asphalt or a panel keeps its color and gains a 1px rim in a lifted
-tint of itself (`liveryRim` in `src/lib/palette.ts`), on the car and on its bar alike.
+tint of itself (`liveryRim` in `src/lib/palette.ts`), on the car and on every mark that paints its
+color: the bars (tower, results, race builder, entry header, home), the gap-scale dot (a 1px
+ring at the fill's edge) and the car label's underline (a 1px line under it). Components set a
+car color only through `liveryBar` and `liveryVars` (`src/lib/livery.ts`), which add the rim;
+a guard fails on any other way.
 Chrome never competes with them: it is graphite and ink, with one orange spent on the action.
 
 ## 2. Identity
@@ -235,8 +239,8 @@ Motion in Paddock reports a change; it never decorates one. Each token has one j
 **Replay-time motion.** The broadcast moves on the replay clock, not the wall clock, so a seek
 redraws any frame exactly:
 
-- Fastest-lap and penalty lower thirds fade in over 0.15s of replay time with the code and the
-  time together, hold, and are gone at 4.5s. A seek inside the window shows that exact frame. At
+- Fastest-lap, penalty and contact lower thirds fade in over 0.15s of replay time with the code
+  and the time together, hold, and are gone at 4.5s. A seek inside the window shows that exact frame. At
   2x and faster the fade can fall between overlay updates and the banner simply appears; that is
   the intended degradation.
 - The start lights, trails, sparks and smoke are pure functions of replay time.
@@ -327,9 +331,8 @@ link still signs in during a pause; the panel goes when the wait is over. A sign
 reached through a sign-in link's redirect says only that the link did not sign in, that it may be
 used or expired, and to print a fresh one.
 
-**Race-start errors** sit in the race builder: the danger glyph, a title of at most five words,
-and the server's message. A simulator that cannot race yet reads "Races are not available yet",
-never as a failure of the race the person set up.
+**Race-start errors** sit in the race builder: the danger glyph, "Race did not start", and the
+server's message.
 
 **Empty, loading, error**: one anatomy each, everywhere (`EmptyState`, `LoadingBlock`,
 `ErrorState`):
@@ -384,34 +387,79 @@ A strict 20px safe margin (12 in compact stages). Everything sits on that grid:
   the livery bar, the three-letter code (condensed 680, uppercase because it is a code), model
   and harness stacked at 12px, then the gap (tabular, right-aligned). Leader reads "Leader" in
   ink-3. The fastest-lap holder carries a purple timer glyph; a retired car's gap is "DNF" in
-  danger. The followed car's row is raised. Rows are opaque (`--sunk`), so two rows crossing
+  danger. Every car that has taken the flag carries a checkered flag in its gap cell (the
+  leader's in ink, the rest in ink-3), so after the flag a row without one is still racing and
+  its place is projected. The row of the car on camera is raised: the followed car, or in the
+  leader camera the car it is on. Rows are opaque (`--sunk`), so two rows crossing
   never show both rows' text, whether one car passes another, a move retargets mid-travel, or
   two swaps start at once; the gaining row is in front on the pressed fill.
 - **Minimap**, top right, 232px: the track in ink-2, the start line in ink, car dots in their
   livery, the camera frame as a thin ink rectangle.
 - **Lower third**, bottom left above the playback bar, one line for the race's moments: the
-  fastest-lap banner (a purple tag, the code, the driver, the time in purple, the lap) and the
-  penalty banner (a caution tag reading "Track limits", the code, the driver, the penalty in
-  caution, the lap charged). Both enter by the same replay-time fade and leave after 4.5 s of
-  replay time; when both are up they sit side by side, fastest lap first. Bottom right on the
-  same line: the Results button.
-- **Penalties in the tower**: a car with a track-limits penalty carries one mark in its gap
-  cell, a caution `WarningDiamond`, whose accessible name and tooltip give the total
-  ("Track-limits penalty +10 s"). Gaps while racing are gaps on the road; once a row is official
-  its order and gap include the penalty, as the result does. No word, no pill, no change to the
-  row's color.
+  fastest-lap banner (a purple tag, the code, the driver, the time in purple, the lap), the
+  penalty banner (a caution tag reading "Track limits", then the code, the driver, the penalty
+  in caution and the lap charged; when several cars are penalised inside 4.5 s, as a pack
+  running wide often is, one banner lists each car's code, penalty and lap, and each entry
+  enters and leaves on its own clock), and the contact banner (a caution outline tag reading
+  "Contact", then the striking car's code, "hit" in ink-3, and the code of the car it hit). A
+  contact is named when the simulator rates it strong (intensity 0.25 or more) or when it
+  involves the followed car; touches between the same two cars, each within 4.5 s of the last,
+  are one moment, so a car leaning on another is named once. Contact yields: it shows only
+  when the fastest-lap and penalty banners are not both up. All enter by the same replay-time
+  fade and leave 4.5 s of replay time after their moment, side by side in that order. While a
+  car is followed, a car it touched stays at full strength for 1.5 s instead of dimming with
+  the rest, so both cars of the touch are seen. Bottom right on the same line: the Results
+  button.
+- **Penalties in the tower**: from the moment a penalty is given (the replay's `penalty` event,
+  when the excursion ends) the car's gap cell carries a caution `WarningDiamond` and the seconds
+  given so far beside it ("+5", 12px, caution), whose accessible name and tooltip give the total
+  ("Track-limits penalty +10 s"). No word, no pill, no change to the row's color.
+- **Provisional order.** Before the flag the tower is the order on the road and its gaps are
+  gaps on the road; a pending penalty shows in its row but moves nobody, as a broadcast does
+  while cars race. From the moment the first car takes the flag the tower is the
+  classification as it stands, the rule the result uses (laps, then total time with
+  penalties, then progress, then grid): a stopped car's total is known, and a running car,
+  flagged at its next crossing, is projected from its gap on the road to the first car across
+  plus the penalties it carries. So when the flag falls a penalised car drops behind every car
+  within its penalty at once, the provisional winner can be a car still on its way to the line,
+  and every gap counts penalties, so the gap column never reads less time below than above.
+  Gaps exist only between cars on the same lap count; a lapped car reads "+1 Lap", a car
+  flagged with 0 laps "+3 Laps" in a 3-lap race, a retired car "DNF" in danger, P1 included
+  when every car retired. With the official result in hand a stopped row takes its place and
+  gap from it, so at the last frame the tower is the classification. Without it (a replay on
+  its own) the order is the same and a gap can differ in its last digit if event times were
+  rounded.
+- **Pack camera**: frames every running car in the clear middle of the full stage, 320 px in
+  from each side, so no car runs under the tower or the minimap, even when the field has
+  spread round the whole track. Car labels stay out from under every panel laid over the
+  stage, the lower-third banners and the Results button included, measured in the stage's
+  own pixels.
+- **Leader camera**: follows the highest-placed car still racing. Once the leader takes the
+  flag and pulls off to park, the camera stays with the race and brings each car to the line;
+  when every car has stopped it stays on the last one, so a replay never ends on a whip pan.
 - **Playback bar**, bottom, full width: restart, play (accent), time "1:13.8" over "1:59.4",
-  scrubber, speed, camera. Scrubber marks, one shape per kind: a lap is a 1px ink-3 tick, a
-  fastest lap a purple dot, contact a caution dot, a track-limits penalty a caution square.
+  scrubber, speed, camera. Scrubber marks, one shape per kind: a lap is a 1px ink-3 tick where
+  the lap counter turns (the first car to start that lap, whoever wins), a
+  fastest lap a purple dot, contact a 4px caution dot, a track-limits penalty a 7px caution square cut out by a
+  panel ring. Real races touch every few seconds, so contacts closer than 1.5 s (or 1/120 of the
+  replay) share one dot whose name counts them ("Contact, 5 touches"); penalties and fastest
+  laps paint over contact.
 - **Results**: the penalty column exists only when a car in the race was given one; its values
-  read "+5 s" in caution. Totals and gaps already include penalties.
+  read "+5 s" in caution. Totals and gaps already include penalties. The gap column reads as the
+  tower does (P1's total, "+2.252", "+1 Lap", "DNF"); a car that completed no lap has "No lap"
+  in ink-3 for its best lap, never a zero. When no car completed the distance, P1 is not a
+  winner: every row reads "DNF" and the header's facts add "No finishers". The race list on
+  home says "No winner" in ink-3 for such a race.
 - **Car labels** on the canvas: position in an ink box, the code, a 2px underline in livery.
   12px, fixed size (16px position box, 32px code box, 18px tall). Labels never overlap each
   other or sit under a broadcast panel (`src/race/label-layout.ts`):
   - placed in priority order: the followed car, the leader, then race order (which changes only
     at an overtake, so neighbours never trade places frame to frame);
   - each takes the first free slot: above its car (home), raised one step, raised two, beside,
-    below. A label away from home gets a 1px ink-3 leader line back to its car;
+    below. A slot is free when it touches no other label, no broadcast panel and no other car's
+    body (the box around its contact rectangle), so a label never sits on a car it does not
+    name; only the followed car and the leader, when nothing else fits, take a slot on another
+    car rather than none. A label away from home gets a 1px ink-3 leader line back to its car;
   - slots are decided every 0.25 s of replay time against each label's box swept over that
     step and the 0.15 s before it, then drawn at the cars' positions in between: a label holds
     its slot for at least a quarter second (no flicking), and a seek to the same time draws the
@@ -432,7 +480,13 @@ were set by measurement (the core, the bloom 0.3 to 1.2 m out, and the car's bod
 the full and compact stages, light, dark and all-dark liveries): the bloom lifts the run-off by
 about 0.03 in luminance, 1.5 times its own, while every car's halo lifts the asphalt by 0.06 to
 0.18. The cars are drawn from their spec in one shared artwork (`src/race/car-art.ts`)
-for garage, entry, standings and replay; every body style shows its front (the prototype: a
+for garage, entry, standings and replay. A race replay that carries `cars[].body` (the contact
+rectangle around the center of gravity) gets the drawing fitted to it: the wheels sit on the
+true axles by the weight distribution, the overhangs stretch or shrink so the nose ends at
+`front_m` and the tail at `rear_m`, and the widest point is `width_m`, so two cars drawn
+touching are touching in the simulator (the tapered corners of a nose are inside the rectangle,
+never outside it); tire marks, smoke and trails come off those drawn wheels. Without a body
+(time trials, older replays) the drawing is centered between the axles as before; every body style shows its front (the prototype: a
 tapered nose, fenders in the outline with a waist between them, a canopy pointed forward and
 square behind, the number on the nose); kerbs are red and white blocks at apex and exit, the white held to a soft white (0.6 luminance) so a kerb never outshines a dark car beside it; trails take the
 car's own livery and lengthen with speed, tuned on real replays to about three car lengths at

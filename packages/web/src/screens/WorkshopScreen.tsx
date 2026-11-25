@@ -32,6 +32,7 @@ import {
 import { designDiff, designGroups } from '../lib/design';
 import { formatLapTime, formatTimeOfDay } from '../lib/format';
 import { Link, navigate } from '../lib/router';
+import { liveryVars } from '../lib/livery';
 import { NEUTRAL_LIVERY } from '../lib/palette';
 import { RaceStage } from '../race/RaceStage';
 
@@ -229,7 +230,7 @@ function SessionBody({
       className="session"
       data-testid="session-view"
       data-session-id={session.id}
-      style={{ ['--car' as string]: color }}
+      style={liveryVars(color)}
     >
       <header className="session__head">
         <div className="session__title">
@@ -447,7 +448,7 @@ function SessionBody({
             </h3>
             {shownDesign ? (
               <>
-                <div className="latest__bay" style={{ ['--car' as string]: color }}>
+                <div className="latest__bay" style={liveryVars(color)}>
                   <CarSvg design={shownDesign} span={5.6} className="latest__car" />
                 </div>
                 <dl className="kv">

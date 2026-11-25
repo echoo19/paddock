@@ -8,7 +8,7 @@
  *   race order. Race order changes only at an overtake, so two cars side by
  *   side do not trade places frame to frame.
  * - Each label takes the first slot, from a fixed list, that does not touch a
- *   label already placed and stays inside the viewport: above its car, raised
+ *   label already placed or another car's body and stays inside the viewport: above its car, raised
  *   one step, beside, raised two steps, below. A label away from its home slot
  *   gets a leader line back to its car.
  * - A label that fits nowhere is left off: when a pack is too dense to label
@@ -65,6 +65,11 @@ export interface LabelAnchor {
    * way has been clear for that long: no flicking at the edge of a conflict.
    */
   trail?: { dx: number; dy: number }[];
+  /**
+   * The car's body on screen (the box around its contact rectangle). Other
+   * cars' labels stay off it, so a label never sits on a car it does not name.
+   */
+  body?: Box;
 }
 
 export interface LabelPlacement {
@@ -132,26 +137,46 @@ export function layoutLabels(
 ): LabelPlacement[] {
   const order = [...anchors].sort((a, b) => a.priority - b.priority || a.car - b.car);
   const placed: Box[] = [...blocked];
+  const bodies = anchors
+    .filter((a) => a.body && !a.offscreen)
+    .map((a) => ({ car: a.car, box: sweep(a.body!, a.trail) }));
+  const onBody = (car: number, box: Box) =>
+    bodies.some(
+      (b) =>
+        b.car !== car &&
+        box.x < b.box.x + b.box.w &&
+        b.box.x < box.x + box.w &&
+        box.y < b.box.y + b.box.h &&
+        b.box.y < box.y + box.h,
+    );
   const out = new Map<number, LabelPlacement>();
   for (const a of order) {
     let chosen: { box: Box; swept: Box; slot: number } | undefined;
     if (!a.offscreen) {
       const candidates = slots(a);
-      for (let i = 0; i < candidates.length; i++) {
-        const raw = candidates[i]!;
-        const box = { ...raw, x: Math.round(raw.x), y: Math.round(raw.y) };
-        const swept = sweep(box, a.trail);
-        // The whole sweep stays inside the viewport, so a label at the edge
-        // keeps or loses its place for a whole step, not frame by frame.
-        const inside =
-          swept.x >= MARGIN &&
-          swept.y >= MARGIN &&
-          swept.x + swept.w <= viewport.width - MARGIN &&
-          swept.y + swept.h <= viewport.height - MARGIN;
-        if (inside && !placed.some((p) => overlaps(p, swept))) {
-          chosen = { box, swept, slot: i };
-          break;
+      // The followed car and the leader always keep a label when one fits
+      // among the others: off other cars' bodies if it can be, on one if not.
+      const passes = a.priority <= 1 ? [true, false] : [true];
+      for (const avoidBodies of passes) {
+        for (let i = 0; i < candidates.length && !chosen; i++) {
+          const raw = candidates[i]!;
+          const box = { ...raw, x: Math.round(raw.x), y: Math.round(raw.y) };
+          const swept = sweep(box, a.trail);
+          // The whole sweep stays inside the viewport, so a label at the edge
+          // keeps or loses its place for a whole step, not frame by frame.
+          const inside =
+            swept.x >= MARGIN &&
+            swept.y >= MARGIN &&
+            swept.x + swept.w <= viewport.width - MARGIN &&
+            swept.y + swept.h <= viewport.height - MARGIN;
+          if (
+            inside &&
+            !placed.some((p) => overlaps(p, swept)) &&
+            !(avoidBodies && onBody(a.car, swept))
+          )
+            chosen = { box, swept, slot: i };
         }
+        if (chosen) break;
       }
     }
     if (!chosen) {
@@ -210,6 +235,32 @@ export function stageLabelLayout(
     const p = poseAt(index, car, ts);
     return worldToScreen(v, vp, p.x, p.y);
   };
+  const bodyBox = (car: number, ts: number, v: View): Box => {
+    const p = poseAt(index, car, ts);
+    const info = index.cars[car]!;
+    const front = info.body?.front_m ?? info.wheelbase / 2 + 1;
+    const rear = info.body?.rear_m ?? info.wheelbase / 2 + 0.8;
+    const half = (info.body?.width_m ?? info.trackWidth + info.tireWidth) / 2;
+    const c = Math.cos(p.heading);
+    const sn = Math.sin(p.heading);
+    let x0 = Infinity;
+    let y0 = Infinity;
+    let x1 = -Infinity;
+    let y1 = -Infinity;
+    for (const [u, w] of [
+      [front, half],
+      [front, -half],
+      [-rear, half],
+      [-rear, -half],
+    ] as const) {
+      const [sx, sy] = worldToScreen(v, vp, p.x + c * u - sn * w, p.y + sn * u + c * w);
+      x0 = Math.min(x0, sx);
+      y0 = Math.min(y0, sy);
+      x1 = Math.max(x1, sx);
+      y1 = Math.max(y1, sy);
+    }
+    return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+  };
   const offscreen = (x: number, y: number) =>
     x < -40 || y < -40 || x > vp.width + 40 || y > vp.height + 40;
   // Decide at the start of the step, sweeping each car through it.
@@ -224,6 +275,7 @@ export function stageLabelLayout(
         w,
         priority: pri.get(car) ?? car + 2,
         offscreen: offscreen(x, y),
+        body: bodyBox(car, step, stepView),
         trail: samples.map((smp) => {
           const [sx, sy] = screenAt(car, smp.t, smp.view);
           return { dx: sx - x, dy: sy - y };

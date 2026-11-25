@@ -12,7 +12,8 @@ import { flushSync } from 'react-dom';
 import { useLatest } from '../data/hooks';
 import type { RaceResult, Replay } from '@paddock/shared';
 import { formatLapTime, formatPenalty, shortCode } from '../lib/format';
-import type { CameraMode, View, Viewport } from './camera';
+import { liveryVars } from '../lib/livery';
+import { leaderCameraCarAt, type CameraMode, type View, type Viewport } from './camera';
 import { FrameLoop, PlaybackClock } from './clock';
 import { isInteractiveTarget } from './keys';
 import { FilmSlate, Pause, Play, WarningOctagon } from '@phosphor-icons/react';
@@ -24,7 +25,11 @@ import {
   computeTower,
   fastestLapAt,
   gapLabel,
-  penaltyAt,
+  penaltiesShownAt,
+  contactMomentAt,
+  MOMENT_S,
+  type ContactMoment,
+  type PenaltyMoment,
   towerGapText,
   lapCounterAt,
   type LapCounter,
@@ -60,13 +65,18 @@ interface OverlayState {
   tower: TowerRow[];
   lap: LapCounter;
   fastest: ReturnType<typeof fastestLapAt>;
-  penalty: ReturnType<typeof penaltyAt>;
+  penalties: PenaltyMoment[];
+  contact: ContactMoment | undefined;
+  /** The car the leader camera is on. */
+  subject: number;
   t: number;
 }
 
-const FLASH_S = 4.5;
+const FLASH_S = MOMENT_S;
 /** Broadcast panels car labels must not hide under. */
 const PANEL_SELECTOR = '.tower, .minimap, .playback, .lower-third > *, .stage__preview-toggle';
+/** Controls laid over the stage from outside it (the race screen's Results button). */
+const OUTSIDE_PANEL_SELECTOR = ':scope > .results-toggle';
 /** The banner fades in over this much replay time, code and time together. */
 const FLASH_ENTER_S = 0.15;
 
@@ -140,8 +150,7 @@ function PlayableStage({
   const [error, setError] = useState<string | null>(null);
   const [playing, setPlaying] = useState(false);
   const [seekTick, setSeekTick] = useState(0);
-  const flashRef = useRef<HTMLDivElement>(null);
-  const penaltyRef = useRef<HTMLDivElement>(null);
+  const lowerRef = useRef<HTMLDivElement>(null);
   const intervals = useMemo(() => new FrameTimes(), []);
   const defaultMode: CameraMode =
     initialMode ?? (index.cars.length > 1 ? { kind: 'leader' } : { kind: 'car', car: 0 });
@@ -151,7 +160,9 @@ function PlayableStage({
     tower: computeTower(index, 0),
     lap: lapCounterAt(index, 0),
     fastest: undefined,
-    penalty: undefined,
+    penalties: [],
+    contact: undefined,
+    subject: leaderCameraCarAt(index, 0),
     t: 0,
   }));
   const lastOverlayWall = useRef(0);
@@ -163,7 +174,13 @@ function PlayableStage({
       tower: computeTower(index, t),
       lap: lapCounterAt(index, t),
       fastest: fastestLapAt(index, t),
-      penalty: penaltyAt(index, t),
+      penalties: penaltiesShownAt(index, t),
+      contact: contactMomentAt(
+        index,
+        t,
+        modeRef.current.kind === 'car' ? modeRef.current.car : null,
+      ),
+      subject: leaderCameraCarAt(index, t),
       t,
     }),
     [index],
@@ -177,12 +194,22 @@ function PlayableStage({
         const blocked: Box[] = [];
         const stage = labels.parentElement;
         if (stage) {
-          for (const el of stage.querySelectorAll<HTMLElement>(PANEL_SELECTOR)) {
+          // Measured in the stage's own pixels: a lower-third banner sits in a
+          // positioned strip and the Results button outside the stage, so
+          // offsets from their parents would put them in the wrong place.
+          const origin = stage.getBoundingClientRect();
+          const panels = [
+            ...stage.querySelectorAll<HTMLElement>(PANEL_SELECTOR),
+            ...(stage.parentElement?.querySelectorAll<HTMLElement>(OUTSIDE_PANEL_SELECTOR) ?? []),
+          ];
+          for (const el of panels) {
+            const r = el.getBoundingClientRect();
+            if (r.width === 0 && r.height === 0) continue;
             blocked.push({
-              x: el.offsetLeft,
-              y: el.offsetTop,
-              w: el.offsetWidth,
-              h: el.offsetHeight,
+              x: r.left - origin.left,
+              y: r.top - origin.top,
+              w: r.width,
+              h: r.height,
             });
           }
         }
@@ -222,9 +249,9 @@ function PlayableStage({
         }
       }
       minimapRef.current?.update(t, view, vp);
-      for (const flash of [flashRef.current, penaltyRef.current]) {
-        const at = Number(flash?.dataset.at);
-        if (flash && Number.isFinite(at)) Object.assign(flash.style, flashStyle(t, at));
+      for (const flash of lowerRef.current?.querySelectorAll<HTMLElement>('[data-at]') ?? []) {
+        const at = Number(flash.dataset.at);
+        if (Number.isFinite(at)) Object.assign(flash.style, flashStyle(t, at));
       }
     },
     [index],
@@ -513,10 +540,11 @@ function PlayableStage({
     overlay.fastest && overlay.t - overlay.fastest.at < FLASH_S && overlay.t >= overlay.fastest.at
       ? overlay.fastest
       : undefined;
-  const penaltyFlash =
-    overlay.penalty && overlay.t - overlay.penalty.at < FLASH_S && overlay.t >= overlay.penalty.at
-      ? overlay.penalty
-      : undefined;
+  const penaltyFlash = overlay.penalties;
+  // Contact names a moment only while the timing moments leave room for it.
+  const contactFlash =
+    overlay.contact && !(fastestFlash && penaltyFlash.length > 0) ? overlay.contact : undefined;
+  const code = (car: number) => shortCode(index.cars[car]?.name ?? '');
   const showTower = variant !== 'preview' || index.cars.length > 1;
   const leaderCar = overlay.tower[0]?.car;
 
@@ -540,7 +568,7 @@ function PlayableStage({
             <div
               key={car.carId + car.index}
               className={`car-label${mode.kind === 'car' && mode.car === car.index ? ' is-focus' : ''}`}
-              style={{ ['--car' as string]: car.primary }}
+              style={liveryVars(car.primary)}
             >
               {index.cars.length > 1 && row ? (
                 <span className="car-label__pos">{row.position}</span>
@@ -558,6 +586,7 @@ function PlayableStage({
           lap={overlay.lap}
           compact={variant !== 'full'}
           focusCar={mode.kind === 'car' ? mode.car : null}
+          cameraCar={mode.kind === 'leader' && index.cars.length > 1 ? overlay.subject : null}
           onSelectCar={(car) =>
             setMode(
               mode.kind === 'car' && mode.car === car ? { kind: 'leader' } : { kind: 'car', car },
@@ -580,13 +609,12 @@ function PlayableStage({
         />
       ) : null}
 
-      <div className="lower-third">
+      <div className="lower-third" ref={lowerRef}>
         {fastestFlash ? (
           <div
             className="fastest-flash"
             data-testid="fastest-lap-flash"
             key={`${fastestFlash.car}-${fastestFlash.at}`}
-            ref={flashRef}
             data-at={fastestFlash.at}
             style={flashStyle(overlay.t, fastestFlash.at)}
             role="status"
@@ -600,25 +628,54 @@ function PlayableStage({
             <span className="fastest-flash__lap">Lap {fastestFlash.lap}</span>
           </div>
         ) : null}
-        {penaltyFlash ? (
+        {penaltyFlash.length > 0 ? (
           <div
             className="fastest-flash penalty-flash"
             data-testid="penalty-flash"
-            key={`${penaltyFlash.car}-${penaltyFlash.at}`}
-            ref={penaltyRef}
-            data-at={penaltyFlash.at}
-            style={flashStyle(overlay.t, penaltyFlash.at)}
+            key={`penalty-${penaltyFlash[0]!.car}-${penaltyFlash[0]!.at}`}
+            data-at={penaltyFlash[0]!.at}
+            style={flashStyle(overlay.t, penaltyFlash[0]!.at)}
             role="status"
           >
             <span className="fastest-flash__tag penalty-flash__tag">Track limits</span>
-            <span className="fastest-flash__code">
-              {shortCode(index.cars[penaltyFlash.car]?.name ?? '')}
+            {penaltyFlash.map((p) => (
+              <span
+                key={`${p.car}-${p.at}`}
+                className="penalty-flash__entry"
+                data-testid="penalty-entry"
+                data-at={p.at}
+                style={flashStyle(overlay.t, p.at)}
+              >
+                <span className="fastest-flash__code">{code(p.car)}</span>
+                {penaltyFlash.length === 1 ? (
+                  <span className="fastest-flash__name">{index.cars[p.car]?.name}</span>
+                ) : null}
+                <span className="fastest-flash__time penalty-flash__time">
+                  {formatPenalty(p.time)}
+                </span>
+                <span className="fastest-flash__lap">Lap {p.lap}</span>
+              </span>
+            ))}
+          </div>
+        ) : null}
+        {contactFlash ? (
+          <div
+            className="fastest-flash contact-flash"
+            data-testid="contact-flash"
+            key={`contact-${contactFlash.car}-${contactFlash.other}-${contactFlash.at}`}
+            data-at={contactFlash.at}
+            style={flashStyle(overlay.t, contactFlash.at)}
+            role="status"
+            aria-label={`Contact: ${index.cars[contactFlash.car]?.name ?? ''} hit ${index.cars[contactFlash.other]?.name ?? ''}`}
+          >
+            <span className="fastest-flash__tag contact-flash__tag">Contact</span>
+            <span className="fastest-flash__code" title={index.cars[contactFlash.car]?.name}>
+              {code(contactFlash.car)}
             </span>
-            <span className="fastest-flash__name">{index.cars[penaltyFlash.car]?.name}</span>
-            <span className="fastest-flash__time penalty-flash__time">
-              {formatPenalty(penaltyFlash.time)}
+            <span className="contact-flash__hit">hit</span>
+            <span className="fastest-flash__code" title={index.cars[contactFlash.other]?.name}>
+              {code(contactFlash.other)}
             </span>
-            <span className="fastest-flash__lap">Lap {penaltyFlash.lap}</span>
           </div>
         ) : null}
       </div>

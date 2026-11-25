@@ -77,6 +77,17 @@
   white-space: nowrap;
 }
 
+/* A livery too dark for the asphalt: a 1px rim in its lifted tint under the underline. */
+.car-label::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -3px;
+  height: 1px;
+  background: var(--car-rim, transparent);
+}
+
 .car-label__pos {
   width: 16px;
   text-align: center;
@@ -375,10 +386,14 @@
   color: var(--timing-fastest);
 }
 
+/* The penalty given so far, as a mark and its seconds: "+5" beside the diamond. */
 .tower-row__pen {
-  display: inline-grid;
-  place-items: center;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
   color: var(--caution);
+  font-size: var(--fs-micro);
+  font-weight: var(--fw-strong);
 }
 
 .tower-row__pen svg {
@@ -386,13 +401,19 @@
   height: 14px;
 }
 
+/* Every car that has taken the flag carries it; the winner's in ink, the rest quieter. */
 .tower-row__flag {
   width: 14px;
   height: 14px;
+  color: var(--ink-3);
+}
+
+.tower-row[data-position='1'] .tower-row__flag {
   color: var(--ink);
 }
 
-.tower-row.is-focus .tower-row__btn {
+.tower-row.is-focus .tower-row__btn,
+.tower-row.is-camera .tower-row__btn {
   background: var(--pressed);
 }
 
@@ -493,6 +514,35 @@
 
 .penalty-flash__time {
   color: var(--caution);
+}
+
+/* Several penalties at once: one banner, an entry per car, each on its own clock. */
+.penalty-flash__entry {
+  gap: var(--sp-2);
+}
+
+.penalty-flash__entry + .penalty-flash__entry {
+  padding-left: 0 !important;
+}
+
+/* Contact is attention, not a timing call: the caution color as a line, not a fill. */
+.contact-flash__tag {
+  box-sizing: border-box;
+  border: var(--hairline) solid var(--caution);
+  border-radius: var(--r-1) 0 0 var(--r-1);
+  background: transparent;
+  color: var(--caution);
+}
+
+.contact-flash > :last-child {
+  padding-right: var(--sp-3) !important;
+}
+
+.contact-flash__hit {
+  padding: 0 var(--sp-2) !important;
+  color: var(--ink-3);
+  font-size: var(--fs-small);
+  font-stretch: var(--wdth-normal);
 }
 
 .fastest-flash__lap {
@@ -668,18 +718,20 @@
   background: var(--timing-fastest);
 }
 
+/* Larger than a contact dot and cut out of its neighbours by a panel ring, so it reads in a busy race. */
 .scrub__mark--penalty {
-  width: 6px;
-  height: 6px;
-  margin: -3px 0 0 -3px;
+  width: 7px;
+  height: 7px;
+  margin: -3.5px 0 0 -3.5px;
   border-radius: 0;
   background: var(--caution);
+  outline: 1px solid var(--panel);
 }
 
 .scrub__mark--contact {
-  width: 5px;
-  height: 5px;
-  margin: -2.5px 0 0 -2.5px;
+  width: 4px;
+  height: 4px;
+  margin: -2px 0 0 -2px;
   border-radius: var(--r-round);
   background: var(--caution);
 }
@@ -854,6 +906,10 @@
 .results__best.is-fastest {
   color: var(--timing-fastest);
   font-weight: var(--fw-semibold);
+}
+
+.results__best.is-none {
+  color: var(--ink-3);
 }
 
 .results__grid {
