@@ -353,6 +353,61 @@ function drawTrack(track: TrackGeometry): Container {
   return layer;
 }
 
+/** A claim's scoped section, along the centerline from the start line, m. */
+export interface TrackSection {
+  fromM: number;
+  toM: number;
+}
+
+/**
+ * A scoped section (the ghost overlay's sector or corner): the asphalt lifted
+ * a step between two gates drawn across the track, so the stretch the claim
+ * is about reads at a glance and the cars are seen entering and leaving it.
+ */
+function drawSection(track: TrackGeometry, section: TrackSection): Container {
+  const layer = new Container();
+  const n = track.centerline.length;
+  const ds = track.ds_m;
+  const i0 = Math.round(section.fromM / ds);
+  let i1 = Math.round(section.toM / ds);
+  if (i1 <= i0) i1 += n;
+  const pts: number[] = [];
+  for (let i = i0; i <= i1; i++) {
+    const [x, y] = at(track.centerline, i);
+    pts.push(x, y);
+  }
+  const band = new Graphics();
+  band.poly(pts, false).stroke({
+    width: track.width_m,
+    color: PALETTE.section,
+    alpha: SECTION_FILL_ALPHA,
+    join: 'round',
+    cap: 'butt',
+  });
+  layer.addChild(band);
+  const gates = new Graphics();
+  for (const i of [i0, i1]) {
+    const l = at(track.left_edge, i);
+    const r = at(track.right_edge, i);
+    gates
+      .moveTo(l[0], l[1])
+      .lineTo(r[0], r[1])
+      .stroke({ width: SECTION_GATE_M, color: PALETTE.section, alpha: SECTION_GATE_ALPHA });
+  }
+  layer.addChild(gates);
+  return layer;
+}
+
+/** The section's lift over the asphalt, and its gates. Measured on the compact stage. */
+const SECTION_FILL_ALPHA = 0.075;
+const SECTION_GATE_M = 0.45;
+const SECTION_GATE_ALPHA = 0.8;
+/**
+ * The ghost car: its body at this strength with no halo, no trail, no smoke
+ * and no tire marks, so it reads as a reference line and never as a rival.
+ */
+export const GHOST_ALPHA = 0.38;
+
 export interface FrameSnapshot {
   t: number;
   view: View;
@@ -362,6 +417,10 @@ export interface FrameSnapshot {
 export interface RendererOptions {
   mode?: CameraMode;
   background?: number;
+  /** The car drawn as a ghost (the ghost overlay), or none. */
+  ghostCar?: number | null;
+  /** A section of track to mark (the ghost overlay's scoped sector or corner). */
+  section?: TrackSection | null;
 }
 
 export class RaceRenderer {
@@ -380,6 +439,7 @@ export class RaceRenderer {
   private focusCar: number | null = null;
   private vp: Viewport = { width: 1, height: 1 };
   private destroyed = false;
+  private ghostCar: number | null;
 
   private constructor(
     private host: HTMLElement,
@@ -389,7 +449,11 @@ export class RaceRenderer {
   ) {
     this.app = app;
     this.mode = opts.mode ?? { kind: 'leader' };
+    this.ghostCar = opts.ghostCar ?? null;
+    this.section = opts.section ?? null;
   }
+
+  private section: TrackSection | null;
 
   static async create(
     host: HTMLElement,
@@ -439,7 +503,8 @@ export class RaceRenderer {
     dots.alpha = 0.9;
     this.world.addChild(dots);
     this.world.addChild(drawTrack(track));
-    this.marks = new MarkLayer(this.app, this.index);
+    if (this.section) this.world.addChild(drawSection(track, this.section));
+    this.marks = new MarkLayer(this.app, this.index, this.ghostCar);
     this.world.addChild(this.marks.sprite);
     this.trails.blendMode = 'add';
     this.world.addChild(this.trails);
@@ -535,6 +600,13 @@ export class RaceRenderer {
     this.focusCar = car;
   }
 
+  /** Which car is the ghost. Its marks leave the track and the other's are laid. */
+  setGhost(car: number | null): void {
+    if (car === this.ghostCar) return;
+    this.ghostCar = car;
+    this.marks.setSkip(car);
+  }
+
   resize(): void {
     const rect = this.host.getBoundingClientRect();
     const w = Math.max(1, Math.round(rect.width));
@@ -549,6 +621,7 @@ export class RaceRenderer {
     g.clear();
     const steps = 12;
     this.index.cars.forEach((info, car) => {
+      if (car === this.ghostCar) return;
       const now = poseAt(this.index, car, t);
       if (now.speed < 1.5) return;
       // Longer at higher speed: the time window grows with speed, so the
@@ -617,7 +690,7 @@ export class RaceRenderer {
   }
 
   private drawParticles(t: number): void {
-    particlesAt(this.index, t, this.particles);
+    particlesAt(this.index, t, this.particles, this.ghostCar);
     const p = this.particles;
     this.smoke.clear();
     this.sparks.clear();
@@ -682,6 +755,11 @@ export class RaceRenderer {
       const p = poseAt(this.index, car, t);
       node.root.position.set(p.x, p.y);
       node.root.rotation = p.heading;
+      if (car === this.ghostCar) {
+        node.root.alpha = GHOST_ALPHA;
+        node.glow.alpha = 0;
+        return;
+      }
       const focused = this.focusCar === null || this.focusCar === car || partners.has(car);
       node.root.alpha = focused ? 1 : 0.55;
       node.glow.alpha = focused ? node.halo + Math.min(CAR_HALO_SPEED, p.speed / 500) : 0.1;
@@ -726,6 +804,7 @@ class MarkLayer {
   constructor(
     private app: Application,
     private index: ReplayIndex,
+    private skip: number | null = null,
   ) {
     const b = index.replay.track.bounds;
     const pad = index.replay.track.width_m * 2;
@@ -744,7 +823,14 @@ class MarkLayer {
     this.sprite.alpha = 0.72;
     this.sprite.position.set(this.originX, this.originY);
     this.sprite.scale.set(1 / this.scale);
-    this.data = buildMarkData(index);
+    this.data = buildMarkData(index, skip);
+    this.clear();
+  }
+
+  /** Leave one car's marks out (the ghost) and lay them again from the start. */
+  setSkip(car: number | null): void {
+    this.skip = car;
+    this.data = buildMarkData(this.index, car);
     this.clear();
   }
 

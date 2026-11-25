@@ -21,6 +21,8 @@ export const PALETTE = {
   sparkHot: 0xfff3b0,
   sparkWarm: 0xffa53a,
   startLine: 0xf6f8f7,
+  /** The ghost overlay's scoped section: its lift and its gates. */
+  section: 0xf6f8f7,
 } as const;
 
 /** The livery shown for an entry whose design names no color. */

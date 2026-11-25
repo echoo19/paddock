@@ -27,11 +27,13 @@ export interface MarkData {
   total: number;
 }
 
-export function buildMarkData(index: ReplayIndex): MarkData {
+/** `skip`: a car that leaves no marks (the ghost overlay's ghost). */
+export function buildMarkData(index: ReplayIndex, skip: number | null = null): MarkData {
   const { replay } = index;
   let total = 0;
   const masks = index.cars.map((_, car) => {
     const m = new Uint8Array(replay.frame_count);
+    if (car === skip) return m;
     for (let f = 1; f < replay.frame_count; f++) {
       const flags = frameChannel(index, car, f, CH.flags);
       let bits = 0;

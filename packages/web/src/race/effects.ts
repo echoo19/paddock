@@ -71,7 +71,13 @@ const FRONT = [0, 1] as const;
 const REAR = [2, 3] as const;
 const ALL = [0, 1, 2, 3] as const;
 
-export function particlesAt(index: ReplayIndex, t: number, out: ParticleBuffer): void {
+/** `skip`: a car that makes no smoke or sparks (the ghost overlay's ghost). */
+export function particlesAt(
+  index: ReplayIndex,
+  t: number,
+  out: ParticleBuffer,
+  skip: number | null = null,
+): void {
   out.count = 0;
   const { replay } = index;
   const dt = replay.dt_s;
@@ -81,7 +87,7 @@ export function particlesAt(index: ReplayIndex, t: number, out: ParticleBuffer):
 
   for (let car = 0; car < index.cars.length; car++) {
     const info = index.cars[car];
-    if (!info) continue;
+    if (!info || car === skip) continue;
     const driven = info.driven === 'front' ? FRONT : info.driven === 'rear' ? REAR : ALL;
     for (let f = Math.max(1, fNow - lifeFrames); f <= fNow; f++) {
       const flags = frameChannel(index, car, f, CH.flags);
