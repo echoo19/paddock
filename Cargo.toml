@@ -6,7 +6,7 @@ members = ["crates/sim-core", "crates/sim-wasm", "tests/sim-gates"]
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.100"
-license = "UNLICENSED"
+license = "MIT"
 publish = false
 
 [workspace.dependencies]
