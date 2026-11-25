@@ -15,11 +15,13 @@ import {
   type TeamAudit,
   type TeamInquiryAnswer,
   type TeamSeat,
+  type TeamReport,
   type TeamSession,
 } from '@paddock/shared';
 import { ToolFailure } from './errors.js';
 import type { Paddock } from './paddock.js';
 import { teamAudit } from './team-audit.js';
+import { reportSessions, teamReport } from './team-report.js';
 import { changeOf, radioOf, testOf, turnOf } from './team-shapes.js';
 
 export interface RecordOptions {
@@ -54,6 +56,24 @@ export function truthOut(p: Paddock, id: string): boolean {
   return s.phase === 'closed' || s.revealed_early === true;
 }
 
+/**
+ * The session record for the operator (the export route and `paddock team
+ * export`): a truth read, refused before the inquiry closes unless `reveal`.
+ */
+export async function exportTeamSession(
+  p: Paddock,
+  id: string,
+  opts: RecordOptions & { reveal?: boolean } = {},
+): Promise<TeamSession> {
+  await p.teams.markTruthRead(id, opts.reveal === true, 'The session record');
+  return teamSessionRecord(p, id, opts);
+}
+
+/**
+ * Builds the record of a session, unchecked: callers that hand it to the
+ * operator go through exportTeamSession, the report or the showcase, which
+ * record the truth read.
+ */
 export function teamSessionRecord(p: Paddock, id: string, opts: RecordOptions = {}): TeamSession {
   const teams = p.teams;
   const row = teams.row(id);
@@ -190,4 +210,20 @@ export async function allTeamRecords(p: Paddock): Promise<TeamSession[]> {
     out.push(teamSessionRecord(p, s.session_id, { calls: false }));
   }
   return out;
+}
+
+/** Records a truth read for every session a report or a showcase includes. */
+export async function markTruthReads(p: Paddock, records: TeamSession[], what: string): Promise<void> {
+  for (const r of records) await p.teams.markTruthRead(r.session_id, false, what);
+}
+
+/** `paddock team report`: the report, recording a truth read for every session it includes. */
+export async function readTeamReport(
+  p: Paddock,
+  opts: { includeFlagged?: boolean } = {},
+): Promise<TeamReport> {
+  const records = await allTeamRecords(p);
+  const report = teamReport(records, opts);
+  await markTruthReads(p, reportSessions(records, opts).included, 'The team report');
+  return report;
 }

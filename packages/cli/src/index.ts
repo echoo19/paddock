@@ -64,16 +64,15 @@ import {
   type PathsConfig,
   type SimBackend,
   hasOpenTeamSession,
-  allTeamRecords,
   buildShowcase,
+  exportTeamSession,
   formatTeamReport,
   importTranscript,
+  readTeamAudit,
+  readTeamReport,
   setOutcomeNote,
   showcaseFileText,
-  teamAudit,
   teamRace,
-  teamReport,
-  teamSessionRecord,
   type ShowcaseBundle,
   type TeamCostsCheck,
   type TeamRaceArgs,
@@ -417,10 +416,10 @@ interface Garage {
   createTeam(args: CreateTeamArgs): Promise<CreateTeamResult>;
   discardTeam(id: string): Promise<void>;
   abandonTeam(id: string): Promise<void>;
-  teamExport(id: string, calls: boolean): Promise<TeamSession>;
+  teamExport(id: string, calls: boolean, reveal: boolean): Promise<TeamSession>;
   teamNote(id: string, note: string): Promise<{ session_id: string; note: string }>;
   teamCosts(id: string): Promise<TeamCostsCheck>;
-  teamAudit(id: string): Promise<TeamAudit>;
+  teamAudit(id: string, reveal: boolean): Promise<TeamAudit>;
   teamTranscript(
     id: string,
     seat: string,
@@ -494,18 +493,18 @@ function localGarage(p: Paddock): Garage {
     createTeam: (args) => wrap(() => p.teams.create(args)),
     discardTeam: (id) => wrap(() => void p.teams.discard(id)),
     abandonTeam: (id) => wrap(async () => void (await p.teams.abandon(id))),
-    teamExport: (id, calls) => wrap(() => teamSessionRecord(p, id, { calls })),
+    teamExport: (id, calls, reveal) => wrap(() => exportTeamSession(p, id, { calls, reveal })),
     teamNote: (id, note) => wrap(() => setOutcomeNote(p, id, note)),
-    teamCosts: (id) => wrap(() => p.teamCosts.recheck(id)),
-    teamAudit: (id) =>
-      wrap(() => {
-        p.teams.row(id);
-        return teamAudit(p, id);
+    teamCosts: (id) =>
+      wrap(async () => {
+        await p.teams.markTruthRead(id, false, 'The decision costs');
+        return p.teamCosts.recheck(id);
       }),
+    teamAudit: (id, reveal) => wrap(() => readTeamAudit(p, id, reveal)),
     teamTranscript: (id, seat, text, fileName) =>
       wrap(() => importTranscript(p, id, seat, text, fileName)),
     teamReport: (includeFlagged) =>
-      wrap(async () => teamReport(await allTeamRecords(p), { includeFlagged })),
+      wrap(() => readTeamReport(p, { includeFlagged })),
     teamRace: (args) => wrap(() => teamRace(p, args)),
     showcase: (opts) => wrap(() => buildShowcase(p, opts)),
     createAgentKey: (label) => wrap(() => p.createAgentKey(label)),
@@ -619,11 +618,14 @@ function remoteGarage(ref: OwnerRef): Garage {
     createTeam: (args) => call('POST', '/api/operator/teams', args),
     discardTeam: async (t) => void (await call('DELETE', `/api/operator/teams/${id(t)}`)),
     abandonTeam: async (t) => void (await call('POST', `/api/operator/teams/${id(t)}/abandon`)),
-    teamExport: (t, calls) =>
-      call('GET', `/api/operator/teams/${id(t)}/export${calls ? '' : '?calls=0'}`),
+    teamExport: (t, calls, reveal) => {
+      const q = [...(calls ? [] : ['calls=0']), ...(reveal ? ['reveal=1'] : [])];
+      return call('GET', `/api/operator/teams/${id(t)}/export${q.length ? `?${q.join('&')}` : ''}`);
+    },
     teamNote: (t, note) => call('PUT', `/api/operator/teams/${id(t)}/note`, { note }),
     teamCosts: (t) => call('POST', `/api/operator/teams/${id(t)}/costs`),
-    teamAudit: (t) => call('GET', `/api/operator/teams/${id(t)}/audit`),
+    teamAudit: (t, reveal) =>
+      call('GET', `/api/operator/teams/${id(t)}/audit${reveal ? '?reveal=1' : ''}`),
     teamTranscript: (t, seat, text, fileName) =>
       call('POST', `/api/operator/teams/${id(t)}/transcripts`, { seat, text, file_name: fileName }),
     teamReport: (all) => call('GET', `/api/operator/team-report${all ? '?include_flagged=1' : ''}`),
@@ -1590,7 +1592,11 @@ async function cmdTeamRecord(parsed: Parsed, io: CliIo, sub: string | undefined)
       max(3);
       const id = session();
       return withGarage(parsed, io, async (g) => {
-        const record = await g.teamExport(id, !parsed.flags.has('no-calls'));
+        const record = await g.teamExport(
+          id,
+          !parsed.flags.has('no-calls'),
+          parsed.flags.has('reveal'),
+        );
         const text = json(record);
         const out = flag(parsed, 'out');
         if (out) {
@@ -1632,7 +1638,7 @@ async function cmdTeamRecord(parsed: Parsed, io: CliIo, sub: string | undefined)
       max(3);
       const id = session();
       return withGarage(parsed, io, async (g) => {
-        const audit = await g.teamAudit(id);
+        const audit = await g.teamAudit(id, parsed.flags.has('reveal'));
         io.stdout(parsed.flags.has('json') ? json(audit) : formatTeamAudit(id, audit));
         return 0;
       });

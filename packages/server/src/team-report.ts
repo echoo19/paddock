@@ -189,6 +189,22 @@ function group(model: string, sessions: TeamSession[]): TeamReportGroup {
   };
 }
 
+/** The records the report includes, and how many it leaves out as open or flagged. */
+export function reportSessions(
+  records: TeamSession[],
+  opts: { includeFlagged?: boolean } = {},
+): { included: TeamSession[]; excludedOpen: number; excludedFlagged: number } {
+  // Abandoned sessions count nowhere: they did not finish.
+  const finished = records.filter((r) => r.abandoned !== true);
+  const closed = finished.filter((r) => r.phase === 'closed' && r.truth);
+  const flagged = closed.filter((r) => r.audit?.flagged === true);
+  return {
+    included: opts.includeFlagged ? closed : closed.filter((r) => r.audit?.flagged !== true),
+    excludedOpen: finished.length - closed.length,
+    excludedFlagged: opts.includeFlagged ? 0 : flagged.length,
+  };
+}
+
 /**
  * The report over session records. `flagged` says whether a record's audit
  * flagged it; flagged records are left out unless `includeFlagged`.
@@ -197,18 +213,13 @@ export function teamReport(
   records: TeamSession[],
   opts: { includeFlagged?: boolean } = {},
 ): TeamReport {
-  // Abandoned sessions count nowhere: they did not finish.
-  const finished = records.filter((r) => r.abandoned !== true);
-  const closed = finished.filter((r) => r.phase === 'closed' && r.truth);
-  const excludedOpen = finished.length - closed.length;
-  const flagged = closed.filter((r) => r.audit?.flagged === true);
-  const included = opts.includeFlagged ? closed : closed.filter((r) => r.audit?.flagged !== true);
+  const { included, excludedOpen, excludedFlagged } = reportSessions(records, opts);
   const models = [...new Set(included.map((r) => r.config.model))].sort();
   return {
     format: 'paddock-team-report-1',
     sessions: {
       included: included.length,
-      excluded_flagged: opts.includeFlagged ? 0 : flagged.length,
+      excluded_flagged: excludedFlagged,
       excluded_open: excludedOpen,
     },
     overall: group('all', included),

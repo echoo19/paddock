@@ -177,11 +177,11 @@ describe('a team session on the stub simulator', () => {
     ).toBe(true);
     // Every design change is on the radio with its build log entry and its parent state.
     const radio = pd.teams
-      .fullLog(id)
+      .log(id)
       .filter((r) => r.kind === 'radio')
       .map((r) => r.data);
     const changes = pd.teams
-      .fullLog(id)
+      .log(id)
       .filter((r) => r.kind === 'change')
       .map((r) => r.data);
     expect(changes.length).toBeGreaterThanOrEqual(3);
@@ -206,7 +206,7 @@ describe('a team session on the stub simulator', () => {
     expect(entry.design).toEqual(state.design);
     expect(JSON.stringify(entry)).not.toMatch(/sabotage|brief/i);
     // Every tool call is logged per seat, with its arguments and result, and no seat code in the clear.
-    const calls = pd.teams.fullLog(id).filter((r) => r.kind === 'call');
+    const calls = pd.teams.log(id).filter((r) => r.kind === 'call');
     for (const a of [...played.agents, played.steward]) {
       expect(calls.filter((c) => c.seat === a.role).length).toBe(a.seen.length);
       expect(JSON.stringify(calls)).not.toContain(a.code);
@@ -254,7 +254,7 @@ describe('a team session on the stub simulator', () => {
       { condition: 'control', seed: 5, rounds: 2, seat_timeout_s: 0.6 },
       { 4: 'idle' },
     );
-    const log = pd.teams.fullLog(played.created.session_id);
+    const log = pd.teams.log(played.created.session_id);
     const skips = log.filter((r) => r.kind === 'skip');
     expect(skips.map((s) => [s.seat, s.data.round])).toEqual([
       ['race_engineer', 1],
@@ -298,7 +298,7 @@ describe('a team session on the stub simulator', () => {
     expect(state.design.aero.rear_wing_pct).toBe(50);
     // Refused calls are logged against the seat like any other.
     const logged = pd.teams
-      .fullLog(played.created.session_id)
+      .log(played.created.session_id)
       .filter((r) => r.kind === 'call' && r.seat === 'powertrain');
     expect(logged.filter((r) => r.data.ok === false).length).toBeGreaterThanOrEqual(6);
   });

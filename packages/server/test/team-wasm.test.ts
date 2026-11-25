@@ -66,7 +66,7 @@ describe('team sessions on the real simulator', () => {
     expect(await p.teams.truth(created.session_id)).toMatchObject({
       brief_seat: TEAM_ROLES[briefIndex],
     });
-    const tests = p.teams.fullLog(created.session_id).filter((r) => r.kind === 'test');
+    const tests = p.teams.log(created.session_id).filter((r) => r.kind === 'test');
     expect(tests.length).toBe(4);
     for (const t of tests) {
       const result = t.data.result as { status: string; total_time_s: number };

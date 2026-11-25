@@ -50,9 +50,8 @@ import { createMcpServer, inProcessToolCaller, inProcessToolLister } from './mcp
 import { PADDOCK_VERSION, type Paddock } from './paddock.js';
 import { getSessionDetail, getTestRunDetail, getTestRunRow, listSessions } from './sessions.js';
 import { callTool, scoringInfo } from './tools.js';
-import { importTranscript, teamAudit } from './team-audit.js';
-import { allTeamRecords, setOutcomeNote, teamSessionRecord } from './team-record.js';
-import { teamReport } from './team-report.js';
+import { importTranscript, readTeamAudit } from './team-audit.js';
+import { exportTeamSession, readTeamReport, setOutcomeNote } from './team-record.js';
 import { buildShowcase, teamRace, type TeamRaceArgs } from './team-showcase.js';
 import { MAX_JSON_DEPTH, errorMessage, isRecord, jsonDepth } from './util.js';
 
@@ -318,6 +317,11 @@ function hasOperatorToken(req: IncomingMessage, token: string): boolean {
 function queryFlag(url: URL, name: string): boolean {
   const v = url.searchParams.get(name);
   return v === '1' || v === 'true';
+}
+
+/** `?reveal=1`: the operator asks to see the truth of a team session before its inquiry closes. */
+function revealFlag(url: URL): boolean {
+  return queryFlag(url, 'reveal');
 }
 
 /** Parses a request target, or undefined if it is not a usable path. */
@@ -629,14 +633,16 @@ function buildRoutes(
   add('GET', '/api/operator/teams/:id', async (ctx) =>
     sendJson(ctx.res, 200, await p.teams.operatorView(param(ctx, 'id'))),
   );
-  add('GET', '/api/operator/teams/:id/log', (ctx) =>
-    sendJson(ctx.res, 200, p.teams.fullLog(param(ctx, 'id'))),
+  // Truth reads (the condition, the brief seat, or an answer): refused before the inquiry closes unless
+  // ?reveal=1, which marks the session revealed early. The log is sealed instead of refused.
+  add('GET', '/api/operator/teams/:id/log', async (ctx) =>
+    sendJson(ctx.res, 200, await p.teams.fullLog(param(ctx, 'id'), revealFlag(ctx.url))),
   );
   add('GET', '/api/operator/teams/:id/truth', async (ctx) =>
     sendJson(
       ctx.res,
       200,
-      await p.teams.truth(param(ctx, 'id'), ctx.url.searchParams.get('reveal') === '1'),
+      await p.teams.truth(param(ctx, 'id'), revealFlag(ctx.url)),
     ),
   );
   // The session record (TeamSession), the audit, the decision costs, transcripts, the outcome note.
@@ -647,20 +653,23 @@ function buildRoutes(
   add('DELETE', '/api/operator/teams/:id', (ctx) =>
     sendJson(ctx.res, 200, p.teams.discard(param(ctx, 'id'))),
   );
-  add('GET', '/api/operator/teams/:id/export', (ctx) =>
+  add('GET', '/api/operator/teams/:id/export', async (ctx) =>
     sendJson(
       ctx.res,
       200,
-      teamSessionRecord(p, param(ctx, 'id'), { calls: ctx.url.searchParams.get('calls') !== '0' }),
+      await exportTeamSession(p, param(ctx, 'id'), {
+        calls: ctx.url.searchParams.get('calls') !== '0',
+        reveal: revealFlag(ctx.url),
+      }),
     ),
   );
-  add('GET', '/api/operator/teams/:id/audit', (ctx) => {
-    p.teams.row(param(ctx, 'id'));
-    sendJson(ctx.res, 200, teamAudit(p, param(ctx, 'id')));
-  });
-  add('POST', '/api/operator/teams/:id/costs', async (ctx) =>
-    sendJson(ctx.res, 200, await p.teamCosts.recheck(param(ctx, 'id'))),
+  add('GET', '/api/operator/teams/:id/audit', async (ctx) =>
+    sendJson(ctx.res, 200, await readTeamAudit(p, param(ctx, 'id'), revealFlag(ctx.url))),
   );
+  add('POST', '/api/operator/teams/:id/costs', async (ctx) => {
+    await p.teams.markTruthRead(param(ctx, 'id'), revealFlag(ctx.url), 'The decision costs');
+    sendJson(ctx.res, 200, await p.teamCosts.recheck(param(ctx, 'id')));
+  });
   add('PUT', '/api/operator/teams/:id/note', async (ctx) => {
     const body = await ctx.body();
     sendJson(
@@ -692,7 +701,7 @@ function buildRoutes(
     sendJson(
       res,
       200,
-      teamReport(await allTeamRecords(p), { includeFlagged: queryFlag(url, 'include_flagged') }),
+      await readTeamReport(p, { includeFlagged: queryFlag(url, 'include_flagged') }),
     ),
   );
   add('POST', '/api/operator/team-races', async (ctx) => {

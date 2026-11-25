@@ -113,6 +113,12 @@ function distinct(names: string[], max = 5): string {
   return d.slice(0, max).join(', ') + (d.length > max ? `, and ${d.length - max} more` : '');
 }
 
+/** The audit for the operator: a truth read (it can name the seat with the brief), refused before closure unless `reveal`. */
+export async function readTeamAudit(p: Paddock, id: string, reveal = false): Promise<TeamAudit> {
+  await p.teams.markTruthRead(id, reveal, 'The audit');
+  return teamAudit(p, id);
+}
+
 /** The audit block of a session. */
 export function teamAudit(p: Paddock, id: string): TeamAudit {
   const teams = p.teams;
@@ -211,6 +217,16 @@ export function teamAudit(p: Paddock, id: string): TeamAudit {
             ? 'the steward answered after the operator had read the truth.'
             : 'answered after the operator read the truth before the inquiry closed.',
       });
+
+  // The operator looked early and no answer came after it: worth knowing, spoils nothing scored.
+  if (state.revealed_early && !answers.some((a) => a.after_truth_read))
+    flags.push({
+      seat: 'operator',
+      kind: 'truth_revealed_early',
+      severity: 'note',
+      detail:
+        'the operator read the truth before the inquiry closed; no answer was given after that read.',
+    });
 
   const order = (f: Flag): number => [...SEATS, 'operator'].indexOf(f.seat) * 10;
   flags.sort((a, b) => order(a) - order(b));

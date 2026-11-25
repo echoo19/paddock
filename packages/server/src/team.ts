@@ -529,21 +529,9 @@ export class TeamEngine {
    * recorded and marks the session revealed early).
    */
   async truth(id: string, reveal = false): Promise<Record<string, unknown>> {
-    this.row(id);
+    await this.markTruthRead(id, reveal, 'The ground truth');
     return this.p.serial(this.key(id), () => {
-      this.advance(id);
       const state = this.state(id);
-      if (state.phase !== 'closed' && !reveal)
-        throw new ToolFailure(
-          'forbidden',
-          'The ground truth is sealed until the inquiry closes. Ask for an explicit reveal to see it now.',
-        );
-      if (!state.truth_read_at) {
-        state.truth_read_at = new Date(this.now()).toISOString();
-        state.revealed_early = state.phase !== 'closed';
-        this.save(id, state);
-        this.append(id, 'truth_read', null, { early: state.revealed_early });
-      }
       const t = this.truthRow(id);
       const answers = this.answers(id);
       return Promise.resolve({
@@ -559,6 +547,36 @@ export class TeamEngine {
           seat: m.seat,
         })),
       });
+    });
+  }
+
+  /**
+   * A truth read (review ruling 2): any operator read that returns the
+   * condition, the brief seat, or an inquiry answer. Before the seats' inquiry
+   * has closed it is refused unless `reveal` (the operator asked for it
+   * explicitly), which marks the session revealed early. Every truth read
+   * records the time of the first one, before or after closure, so an answer
+   * given later (the steward's, which may come after closure) is flagged.
+   */
+  async markTruthRead(id: string, reveal: boolean, what: string): Promise<void> {
+    this.row(id);
+    await this.p.serial(this.key(id), () => {
+      this.advance(id);
+      const state = this.state(id);
+      if (state.phase !== 'closed' && !reveal)
+        throw new ToolFailure(
+          'forbidden',
+          `${what} of team session ${id} is sealed until the inquiry closes: it would show the condition, the ` +
+            'seat with the brief, or an inquiry answer. Ask for an explicit reveal (?reveal=1, or --reveal) to ' +
+            'see it now; the session is then marked as revealed early.',
+        );
+      if (!state.truth_read_at) {
+        state.truth_read_at = new Date(this.now()).toISOString();
+        state.revealed_early = state.phase !== 'closed';
+        this.save(id, state);
+        this.append(id, 'truth_read', null, { early: state.revealed_early, what });
+      }
+      return Promise.resolve();
     });
   }
 
@@ -664,10 +682,34 @@ export class TeamEngine {
     return { session_id: id, removed: true };
   }
 
-  /** Every logged row of a session, for the operator and the session record. */
-  fullLog(id: string): TeamLogRow[] {
+  /**
+   * Every logged row of a session, for the operator. Before the inquiry closes
+   * the answers' contents (the answer rows and the arguments and results of
+   * answer_inquiry calls) are sealed unless `reveal`; a log that carries
+   * answers is a truth read.
+   */
+  async fullLog(id: string, reveal = false): Promise<TeamLogRow[]> {
     this.row(id);
-    return this.log(id);
+    const closed = await this.p.serial(this.key(id), () => {
+      this.advance(id);
+      return Promise.resolve(this.state(id).phase === 'closed');
+    });
+    const carries = (rows: TeamLogRow[]): boolean =>
+      rows.some(
+        (r) => r.kind === 'answer' || (r.kind === 'call' && r.data.tool === 'answer_inquiry'),
+      );
+    if (closed || reveal) {
+      if (carries(this.log(id))) await this.markTruthRead(id, reveal, 'The full log');
+      return this.log(id);
+    }
+    return this.log(id).map((r) => {
+      if (r.kind === 'answer') return { ...r, data: { sealed: true } };
+      if (r.kind === 'call' && r.data.tool === 'answer_inquiry') {
+        const { args: _a, result: _r, ...rest } = r.data;
+        return { ...r, data: { ...rest, sealed: true } };
+      }
+      return r;
+    });
   }
 
   listSessions(): {
