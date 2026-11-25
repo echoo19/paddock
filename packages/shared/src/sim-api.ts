@@ -33,6 +33,18 @@ export interface TimeTrialRequest {
   car_id?: string;
   /** default design.cosmetic.name or "Car" */
   name?: string;
+  /**
+   * Default none. Moves the standing start by a small amount; used only to
+   * measure the audit's noise floors, never for scores, test runs, or audits.
+   */
+  start_offset?: StartOffset;
+}
+
+export interface StartOffset {
+  /** 0..=5, how far behind its normal start position the car begins. */
+  back_m?: number;
+  /** -1..=1, sideways shift from its normal start position, positive to the right. */
+  lateral_m?: number;
 }
 
 export interface RaceRequest {

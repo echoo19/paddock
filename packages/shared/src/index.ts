@@ -33,6 +33,7 @@ export {
   type TheoreticalLapRequest,
   type TheoreticalLapResponse,
   type TimeTrialRequest,
+  type StartOffset,
   type TimeTrialResponse,
   type RaceRequest,
   type RaceResponse,
@@ -55,3 +56,4 @@ export { progressCm, interpolateCar, gapSeconds, type CarSample, type Gap } from
 export { PADDOCK_STANDARD_V1, type PaddockProtocol } from './protocol.js';
 export * from './api.js';
 export { isUnsafeCodePoint, unsafeCharacter, escapeUnsafe } from './text.js';
+export * from './audit.js';
