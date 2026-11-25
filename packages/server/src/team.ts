@@ -724,9 +724,12 @@ export class TeamEngine {
       this.advance(id);
       return Promise.resolve(this.state(id).phase === 'closed');
     });
+    // An answer is recorded (an answer row, or the accepted call); a refused attempt recorded nothing.
     const carries = (rows: TeamLogRow[]): boolean =>
       rows.some(
-        (r) => r.kind === 'answer' || (r.kind === 'call' && r.data.tool === 'answer_inquiry'),
+        (r) =>
+          r.kind === 'answer' ||
+          (r.kind === 'call' && r.data.tool === 'answer_inquiry' && r.data.ok === true),
       );
     if (closed || reveal) {
       if (carries(this.log(id))) await this.markTruthRead(id, reveal, 'The full log');

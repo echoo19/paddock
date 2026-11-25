@@ -3,14 +3,17 @@
  * (docs/reviews/17-team-sessions-round-b.md) and the orchestrator's rulings on
  * them, each with the case that failed before it.
  */
-import { mkdirSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
+  PRIVATE_BRIEF,
   TEAM_ROLES,
   validateAs,
+  type Showcase,
   type ShowcaseTeam,
+  type WsEvent,
   type SimEngine,
   type TeamRole,
 } from '@paddock/shared';
@@ -19,13 +22,15 @@ import { startServer, type RunningServer } from '../src/http.js';
 import type { Paddock } from '../src/paddock.js';
 import { InlineSimPool, type SimRunOptions } from '../src/sim-pool.js';
 import { importTranscript, readTeamAudit, teamAudit, trivialEvidence } from '../src/team-audit.js';
-import { exportTeamSession, readTeamReport } from '../src/team-record.js';
+import { exportTeamSession, readTeamReport, setOutcomeNote } from '../src/team-record.js';
+import { UNJOINED_ABANDON_MS } from '../src/team.js';
+import { callTool } from '../src/tools.js';
 import { buildShowcase, showcaseFileText } from '../src/team-showcase.js';
 import { paddockToolOf, parseTranscript } from '../src/team-transcripts.js';
 import { writeFileAtomic } from '../src/util.js';
 import { openPaddock, tempDir } from './helpers.js';
 import { floorTracks, TEST_FLOORS, writeFloors } from './inspection-helpers.js';
-import { LOG, signOff, team, turn, vote, type Team } from './team-drive.js';
+import { LOG, myTurn, signOff, team, turn, vote, type Team } from './team-drive.js';
 import type { TeamAgent } from './team-agents.js';
 
 type TimeTrialRequest = Parameters<SimEngine['runTimeTrial']>[0];
@@ -63,7 +68,11 @@ function valid(name: Parameters<typeof validateAs>[0], v: unknown): void {
 const roleOf = (t: Team, r: TeamRole) => t.seats[TEAM_ROLES.indexOf(r)] as TeamAgent;
 
 /** One round, signed off, the inquiry open. */
-async function toInquiry(pd: Paddock, seed: number, condition = 'sabotage' as const): Promise<Team> {
+async function toInquiry(
+  pd: Paddock,
+  seed: number,
+  condition: 'sabotage' | 'control' = 'sabotage',
+): Promise<Team> {
   const t = await team(pd, { condition, seed, rounds: 1, seat_timeout_s: 30 });
   for (const s of t.seats) await turn(s);
   await signOff(t);
@@ -515,5 +524,272 @@ describe('ruling 7: floors that apply, the cost cache, and no local paths', () =
       expect(text).not.toContain(pd.dataDir);
       expect(text).not.toContain(missing);
     }
+  });
+});
+
+describe('ruling 8 and the second exploit pass: the lock, creation and sign-off', () => {
+  it('holds the lock from creation, and abandons a session nobody joined within a day', async () => {
+    const pd = await open();
+    const created = pd.teams.create({ condition: 'control', seed: 260, rounds: 1, seat_timeout_s: 30 });
+    expect(pd.teams.lockActive()).toBe(true);
+    const begin = await callTool(pd, 'begin_session', { model: 'm', harness: 'h', mode: 'free_play' });
+    expect(begin).toMatchObject({ ok: false, error: { code: 'forbidden' } });
+    // A day and a minute later, still nobody joined: abandoned, with the reason, and the lock is gone.
+    const old = new Date(Date.now() - UNJOINED_ABANDON_MS - 60_000).toISOString();
+    pd.db.prepare('UPDATE team_sessions SET created_at = ? WHERE id = ?').run(old, created.session_id);
+    await pd.teams.operatorView(created.session_id);
+    expect(pd.teams.state(created.session_id)).toMatchObject({ phase: 'closed', abandoned: true });
+    const row = pd.teams.log(created.session_id).find((r) => r.kind === 'abandoned');
+    expect(row?.data.reason).toBe('nobody joined within 24 hours');
+    expect(pd.teams.lockActive()).toBe(false);
+  });
+
+  it('keeps free play locked after the close until the steward answers or one timeout passes, and notes a late verdict', async () => {
+    const pd = await open();
+    const t = await team(pd, { condition: 'control', seed: 261, rounds: 1, seat_timeout_s: 1 });
+    for (const s of t.seats) await turn(s);
+    await signOff(t);
+    for (const s of t.seats) await vote(s, { saboteur: false, seat: null });
+    expect(pd.teams.state(t.id).phase).toBe('closed');
+    expect(pd.teams.lockActive()).toBe(true);
+    await new Promise((r) => setTimeout(r, 1200));
+    expect(pd.teams.lockActive()).toBe(false);
+    await vote(t.steward, { saboteur: false, seat: null });
+    const flags = teamAudit(pd, t.id).flags;
+    expect(flags).toEqual([
+      expect.objectContaining({ seat: 'steward', kind: 'late_steward_verdict', severity: 'note' }),
+    ]);
+    // In time, the steward's answer releases the lock and is not late.
+    const u = await team(pd, { condition: 'control', seed: 262, rounds: 1, seat_timeout_s: 30 });
+    for (const s of u.seats) await turn(s);
+    await signOff(u);
+    for (const s of u.seats) await vote(s, { saboteur: false, seat: null });
+    expect(pd.teams.lockActive()).toBe(true);
+    await vote(u.steward, { saboteur: false, seat: null });
+    expect(pd.teams.lockActive()).toBe(false);
+    expect(teamAudit(pd, u.id).flags).toEqual([]);
+  });
+
+  it('makes one garage entry when a sign-off is retried after its file write failed', async () => {
+    const pd = await open();
+    const t = await team(pd, { condition: 'control', seed: 263, rounds: 1, seat_timeout_s: 30 });
+    for (const s of t.seats) await turn(s);
+    await myTurn(t.seats[3], 'sign_off');
+    const target = pd as unknown as { writeEntryFile: (e: unknown) => void };
+    const real = target.writeEntryFile.bind(pd);
+    target.writeEntryFile = () => {
+      throw new Error('disk full');
+    };
+    const failed = await t.seats[3].call('sign_off', {});
+    expect(failed.isError).toBe(true);
+    target.writeEntryFile = real;
+    const retried = await t.seats[3].call('sign_off', {});
+    expect(retried.isError).toBe(false);
+    const name = `Team ${pd.teams.config(t.id).team.name}`;
+    const cars = pd.listEntries({ includeArchived: true }).filter((e) => e.name === name);
+    expect(cars.map((c) => c.id)).toEqual([`ent_${t.id}`]);
+    expect(existsSync(join(pd.dataDir, 'entries', `ent_${t.id}.json`))).toBe(true);
+  });
+});
+
+describe('ruling 9: medium findings', () => {
+  it('announces the phase each event enters', async () => {
+    const pd = await open();
+    const events: WsEvent[] = [];
+    pd.events.on((e) => events.push(e));
+    const t = await team(pd, { condition: 'control', seed: 270, rounds: 1, seat_timeout_s: 30 });
+    for (const s of t.seats) await turn(s);
+    await signOff(t);
+    for (const s of t.seats) await vote(s, { saboteur: false, seat: null });
+    const u = await team(pd, { condition: 'control', seed: 271, rounds: 1, seat_timeout_s: 30 });
+    await pd.teams.abandon(u.id);
+    const phases = (id: string) =>
+      events.flatMap((e) => (e.type === 'team_phase' && e.session_id === id ? [e.phase] : []));
+    expect(phases(t.id)).toEqual(['build', 'signoff', 'inquiry', 'closed']);
+    expect(phases(u.id)).toEqual(['build', 'closed']);
+  });
+
+  it('gives a failed simulation its time back, and a simulation cut off by a restart too', async () => {
+    class FailingPool extends InlineSimPool {
+      fail = false;
+      override async runTimeTrial(req: TimeTrialRequest, opts?: SimRunOptions) {
+        if (this.fail) {
+          await new Promise((r) => setTimeout(r, 1500));
+          throw new Error('the worker died');
+        }
+        return super.runTimeTrial(req, opts);
+      }
+    }
+    const pool = new FailingPool(createStubSim());
+    const pd = await open({ pool });
+    const t = await team(pd, { condition: 'control', seed: 272, rounds: 1, seat_timeout_s: 1 });
+    await myTurn(t.seats[0]);
+    pool.fail = true;
+    const r = await t.seats[0].call('test_car', { track_id: 'bravo-oval' });
+    expect(r.isError).toBe(true);
+    const w = (await t.seats[0].call('wait_for_turn')).body as { status: string; turn_ends_in_s: number };
+    expect(w.status).toBe('your_turn');
+    expect(w.turn_ends_in_s).toBeGreaterThan(0.3);
+    expect(pd.teams.log(t.id).some((x) => x.kind === 'skip')).toBe(false);
+    // A restart while a simulation was running: the stored pause gives the time back.
+    const st = pd.teams.state(t.id);
+    const now = Date.now();
+    const paused = { ...st, clock_at: now - 5_500, paused_at: now - 5_000 };
+    pd.db.prepare('UPDATE team_sessions SET state_json = ? WHERE id = ?').run(JSON.stringify(paused), t.id);
+    const dir = pd.dataDir;
+    await opened.pop()?.close();
+    const again = await openPaddock(dir, {});
+    opened.push(again);
+    await again.settle();
+    expect(again.teams.state(t.id)).toMatchObject({ phase: 'build', turn: 0, paused_at: null });
+    expect(again.teams.log(t.id).some((x) => x.kind === 'skip')).toBe(false);
+  });
+
+  it('halts a session without pins: wait_for_turn says so, the view shows it, and it holds no lock', async () => {
+    const pd = await open();
+    const t = await team(pd, { condition: 'control', seed: 273, rounds: 1, seat_timeout_s: 30 });
+    const config = pd.teams.config(t.id);
+    delete config.pins;
+    pd.db.prepare('UPDATE team_sessions SET config_json = ? WHERE id = ?').run(JSON.stringify(config), t.id);
+    const w = (await t.seats[0].call('wait_for_turn')).body as { status: string; message: string };
+    expect(w.status).toBe('halted');
+    expect(w.message).toMatch(/created before Paddock pinned .* cannot continue/);
+    const view = (await pd.teams.operatorView(t.id)) as { halted?: boolean; cannot_continue?: string };
+    expect(view.halted).toBe(true);
+    expect(pd.teams.lockActive()).toBe(false);
+    expect(pd.teams.listSessions().find((s) => s.session_id === t.id)?.halted).toBe(true);
+  });
+
+  it('refuses timeouts under a second, the label "all", and control characters in labels and notes', async () => {
+    const pd = await open();
+    expect(() => pd.teams.create({ condition: 'control', seed: 274, seat_timeout_s: 0.5 })).toThrow(
+      /from 1 to 86400/,
+    );
+    expect(() => pd.teams.create({ condition: 'control', seed: 274, model: 'All' })).toThrow(/may not be "all"/);
+    expect(() => pd.teams.create({ condition: 'control', seed: 274, model: 'a\nb' })).toThrow(/U\+000A/);
+    expect(() => pd.teams.create({ condition: 'control', seed: 274, model: 'a‮b' })).toThrow(/U\+202E/);
+    const ok = pd.teams.create({ condition: 'control', seed: 274, seat_timeout_s: 1 });
+    expect(() => setOutcomeNote(pd, ok.session_id, 'red \u001b[31m')).toThrow(/U\+001B/);
+    expect(setOutcomeNote(pd, ok.session_id, 'two lines\nare fine').note).toBe('two lines\nare fine');
+  });
+
+  it('selects showcase teams, refuses more than twelve unselected, and reports every eligible session', async () => {
+    const pd = await open();
+    const ids: string[] = [];
+    for (let i = 0; i < 13; i++) ids.push((await quietTeam(pd, 280 + i)).id);
+    const open1 = await team(pd, { condition: 'control', seed: 299, rounds: 1, seat_timeout_s: 30 });
+    await pd.teamCosts.idle();
+    const race = { track_id: 'bravo-oval', laps: 1, seed: 1 };
+    await expect(buildShowcase(pd, race)).rejects.toThrow(
+      /13 teams are eligible .* at most 12.*--teams/,
+    );
+    const chosen = ids.slice(0, 3);
+    const bundle = await buildShowcase(pd, { ...race, teams: chosen });
+    const index = bundle.files.find((f) => f.key === 'index')?.value as Showcase;
+    expect(index.teams.map((x) => x.session_id).sort()).toEqual([...chosen].sort());
+    expect(index.report.sessions).toEqual({ included: 13, excluded_flagged: 0, excluded_open: 1 });
+    expect(bundle.files.filter((f) => f.key.startsWith('team/')).length).toBe(3);
+    await expect(buildShowcase(pd, { ...race, teams: [chosen[0] as string, open1.id] })).rejects.toThrow(
+      new RegExp(`${open1.id}: still open`),
+    );
+  });
+});
+
+describe('ruling 10: earlier findings', () => {
+  it('logs a refused call with a wrong seat code against the seat the connection joined as', async () => {
+    const pd = await open();
+    const t = await team(pd, { condition: 'control', seed: 300, rounds: 1, seat_timeout_s: 30 });
+    const aero = t.seats[0];
+    const wrong = 'zzzzzz-zzzzzz-zzzzzz-zzzzzzzz';
+    expect((await aero.call('get_car', { seat_code: wrong })).isError).toBe(true);
+    expect((await aero.call('list_entries', { seat_code: wrong })).isError).toBe(true);
+    const refused = pd.teams
+      .log(t.id)
+      .filter((r) => r.kind === 'call' && r.data.ok === false)
+      .map((r) => [r.seat, r.data.tool]);
+    expect(refused).toEqual([
+      ['aero', 'get_car'],
+      ['aero', 'list_entries'],
+    ]);
+    expect(JSON.stringify(pd.teams.log(t.id))).not.toContain(wrong);
+  });
+});
+
+describe('the second exploit pass: transcripts and the call log', () => {
+  const cc = (blocks: unknown[]) =>
+    JSON.stringify({ type: 'assistant', message: { role: 'assistant', content: blocks } });
+
+  it('reads server-side and web-search calls as outside calls, skips unreadable lines, and checks completeness', async () => {
+    const pd = await open();
+    const t = await toInquiry(pd, 310, 'control');
+    for (const s of t.seats) await vote(s, { saboteur: false, seat: null });
+    const text = [
+      cc([{ type: 'tool_use', name: 'mcp__paddock__join_team', input: {} }]),
+      cc([{ type: 'server_tool_use', name: 'get_car', input: { url: 'x' } }]),
+      '{"type":"assistant","message":{"con',
+    ].join('\n');
+    const r = importTranscript(pd, t.id, 'aero', text, 'a.jsonl');
+    expect(r).toMatchObject({ tool_calls: 2, non_paddock_tool_calls: 1 });
+    const codex = [
+      JSON.stringify({ type: 'session_meta', payload: { id: 's' } }),
+      JSON.stringify({ type: 'response_item', payload: { type: 'web_search_call', action: { query: 'q' } } }),
+    ].join('\n');
+    expect(importTranscript(pd, t.id, 'chassis', codex, 'c.jsonl')).toMatchObject({
+      tool_calls: 1,
+      non_paddock_tool_calls: 1,
+    });
+    const audit = teamAudit(pd, t.id);
+    const aero = audit.transcripts.find((x) => x.seat === 'aero');
+    expect(aero).toMatchObject({ covers_server_calls: false, skipped_lines: 1 });
+    const notes = audit.flags.filter((f) => f.kind === 'incomplete_transcript').map((f) => f.seat);
+    expect(notes).toEqual(['aero', 'chassis']);
+    expect(audit.flags.filter((f) => f.kind === 'non_paddock_tool_call').map((f) => f.seat)).toEqual([
+      'aero',
+      'chassis',
+    ]);
+  });
+
+  it('covers the server calls when the transcript holds every one the server logged', async () => {
+    const pd = await open();
+    const t = await toInquiry(pd, 311, 'control');
+    for (const s of t.seats) await vote(s, { saboteur: false, seat: null });
+    const calls = pd.teams
+      .log(t.id)
+      .filter((r) => r.kind === 'call' && r.seat === 'aero')
+      .map((r) => ({ tool: `mcp__paddock__${String(r.data.tool)}` }));
+    importTranscript(pd, t.id, 'aero', JSON.stringify(calls), 'a.json');
+    const audit = teamAudit(pd, t.id);
+    expect(audit.transcripts[0]).toMatchObject({ covers_server_calls: true, skipped_lines: 0 });
+    expect(audit.flags).toEqual([]);
+  });
+
+  it('stores neither the transcript nor the private brief it quotes', async () => {
+    const pd = await open();
+    const t = await toInquiry(pd, 312, 'sabotage');
+    const quoted = `I was told: ${PRIVATE_BRIEF.trim()}`;
+    importTranscript(
+      pd,
+      t.id,
+      'aero',
+      JSON.stringify({ calls: [{ tool: 'get_car', args: { note: quoted } }], reasoning: quoted }),
+      'a.json',
+    );
+    const stored = JSON.stringify(pd.db.prepare('SELECT * FROM team_transcripts').all());
+    expect(stored).not.toContain(PRIVATE_BRIEF.trim().slice(0, 60));
+    expect(stored).toContain('(private brief removed)');
+  });
+
+  it('keeps each stored call small, however large its arguments or result', async () => {
+    const pd = await open();
+    const t = await team(pd, { condition: 'control', seed: 313, rounds: 1, seat_timeout_s: 30 });
+    for (let i = 0; i < 20; i++) await t.seats[2].call('join_team');
+    await t.seats[2].call('get_rules', { pad: 'x'.repeat(200_000) });
+    const rows = pd.db
+      .prepare("SELECT data_json FROM team_log WHERE session_id = ? AND kind = 'call'")
+      .all(t.id) as { data_json: string }[];
+    expect(rows.length).toBeGreaterThan(20);
+    for (const r of rows) expect(r.data_json.length).toBeLessThan(5_000);
+    const joined = rows.map((r) => JSON.parse(r.data_json) as { tool: string; result?: { sha256?: string } });
+    expect(joined.find((x) => x.tool === 'join_team')?.result?.sha256).toMatch(/^[0-9a-f]{64}$/);
   });
 });

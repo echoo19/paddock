@@ -32,6 +32,7 @@ import {
   formatWait,
   readLock,
   retryAfterSeconds,
+  setIdSource,
   startOwner,
   type Owner,
 } from '@paddock/server';
@@ -43,7 +44,9 @@ import {
   formatRace,
   listAllRaceIds,
   runCli,
+  showcaseDestination,
   showcasePageDir,
+  writeShowcase,
   safeOutput,
   USAGE,
   type CliIo,
@@ -972,6 +975,76 @@ describe('paddock team create', () => {
     );
     expect(r.stderr.trim().split('\n').length).toBe(1);
     expect(readLock(dir)).toBeUndefined();
+  });
+});
+
+describe('round C: the showcase folder, a failed create, and paddock mcp', () => {
+  const bundle = (teams: string[]) => ({
+    left_out: [],
+    files: [
+      { path: 'data/index.js', key: 'index', value: { teams } },
+      ...teams.map((t) => ({ path: `data/team-${t}.js`, key: `team/${t}`, value: { t } })),
+    ],
+  });
+
+  it('writes a showcase into an empty folder or over a previous export, and refuses any other folder', () => {
+    const t = tempDir('cli-showcase-dest');
+    cleanups.push(t.cleanup);
+    const out = join(t.dir, 'site');
+    writeShowcase(out, bundle(['a', 'b', 'flagged']));
+    expect(readdirSync(join(out, 'data')).sort()).toEqual(['index.js', 'team-a.js', 'team-b.js', 'team-flagged.js']);
+    writeShowcase(out, bundle(['a', 'b']));
+    expect(readdirSync(join(out, 'data')).sort()).toEqual(['index.js', 'team-a.js', 'team-b.js']);
+    const other = join(t.dir, 'other');
+    mkdirSync(other);
+    writeFileSync(join(other, 'notes.txt'), 'mine');
+    expect(() => showcaseDestination(other)).toThrow(/not empty and does not hold a previous showcase/);
+    expect(() => writeShowcase(other, bundle(['a', 'b']))).toThrow(/not empty/);
+    expect(readdirSync(other)).toEqual(['notes.txt']);
+    expect(() => showcaseDestination(join(other, 'notes.txt'))).toThrow(/is a file/);
+  });
+
+  it('a create whose prompt folder already exists removes the session and leaves the folder alone', async () => {
+    const { dir, common } = await setup('team-create-exists');
+    const base = join(dir, 'prompts');
+    const folder = join(base, 'team_fixedid00001');
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(join(folder, 'keep.txt'), 'not Paddock’s');
+    setIdSource((prefix) => (prefix === 'team' ? 'team_fixedid00001' : `${prefix}_${Math.random().toString(36).slice(2, 14)}`));
+    try {
+      const r = await cli([
+        'team',
+        'create',
+        '--condition',
+        'control',
+        '--seed',
+        '5',
+        '--out',
+        base,
+        '--allow-inside-checkout',
+        ...common,
+      ]);
+      expect(r.code).not.toBe(0);
+      expect(r.stderr).toMatch(/No session was created/);
+    } finally {
+      setIdSource(undefined);
+    }
+    expect(readFileSync(join(folder, 'keep.txt'), 'utf8')).toBe('not Paddock’s');
+    const owner = await ownerFor(dir);
+    expect(owner.paddock.teams.listSessions()).toEqual([]);
+  });
+
+  it('paddock mcp checks for a team with the data directory held', async () => {
+    const { common } = await setup('team-mcp-race');
+    // Another process creates a team in the moment between taking the directory and serving.
+    const r = await cli(['mcp', ...common], {
+      onMcpOwnerStarted: (p) => {
+        p.teams.create({ condition: 'control', seed: 9 });
+      },
+    });
+    expect(r.code).toBe(1);
+    expect(r.stderr).toMatch(/a team session is open/);
+    expect(r.stderr.trim().split('\n').length).toBe(1);
   });
 });
 
