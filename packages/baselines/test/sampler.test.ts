@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { loadWasmSim } from '@paddock/shared/wasm-sim';
 import { loadRuleset } from '../src/protocol.js';
-import { randomDesigns } from '../src/sampler.js';
+import { GEARING_PRIOR, randomDesigns } from '../src/sampler.js';
 import {
   COMPOUNDS,
   designCost,
@@ -48,7 +48,6 @@ describe('random valid designs', () => {
       ['rear wing', (d) => [d.aero.rear_wing_pct], [0, 100]],
       ['bias', (d) => [d.brakes.bias_front_pct], [50, 75]],
       ['final drive', (d) => [d.powertrain.final_drive], [2, 6]],
-      ['ratios', (d) => d.powertrain.gear_ratios, [0.5, 5]],
     ];
     for (const [name, f, [lo, hi]] of spans) {
       const xs = sample.flatMap(f);
@@ -58,10 +57,29 @@ describe('random valid designs', () => {
       expect(Math.min(...xs), name).toBeGreaterThanOrEqual(lo);
       expect(Math.max(...xs), name).toBeLessThanOrEqual(hi);
     }
+    // Gearbox ratios stay inside their limits.
+    const raw = sample.flatMap((d) => d.powertrain.gear_ratios);
+    expect(Math.min(...raw)).toBeGreaterThanOrEqual(0.5);
+    expect(Math.max(...raw)).toBeLessThanOrEqual(5);
     // Overall ratios reach both ends of what the limits allow, roughly.
     const overall = sample.flatMap(overallRatios);
     expect(Math.min(...overall)).toBeLessThan(1.5);
     expect(Math.max(...overall)).toBeGreaterThan(25);
+  });
+
+  it('draw gearing from the documented overall-ratio prior', () => {
+    const tops = sample.map((d) => overallRatios(d).at(-1) as number);
+    const share = (f: (x: number) => boolean): number => tops.filter(f).length / tops.length;
+    // About GEARING_PRIOR.plausible of the cars have a top gear in the plausible band
+    // (legality rejection shifts it a little), and few are geared to under 125 km/h.
+    const band = share((x) => x >= GEARING_PRIOR.top[0] && x <= GEARING_PRIOR.top[1]);
+    expect(band).toBeGreaterThan(GEARING_PRIOR.plausible - 0.05);
+    expect(share((x) => x > 8)).toBeLessThan(0.1);
+    // Interior gears sit between first and top, so the spacing is plausible.
+    for (const d of sample) {
+      const o = overallRatios(d);
+      for (let i = 1; i < o.length; i++) expect(o[i]).toBeLessThan(o[i - 1] as number);
+    }
   });
 
   it('are the same for a seed and differ between seeds', () => {

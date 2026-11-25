@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { boundsCheck, compare, gearingDiffers, percentile } from '../src/analysis.js';
+import { boundOf, boundsCheck, compare, gearingDiffers, percentile } from '../src/analysis.js';
 import { setOverall } from '../src/operators.js';
 import { loadRuleset } from '../src/protocol.js';
 import { REFERENCE_DESIGN } from '../src/reference.js';
@@ -38,6 +38,20 @@ describe('winner comparison', () => {
     const d = structuredClone(base);
     d.powertrain.gear_ratios = d.powertrain.gear_ratios.slice(0, -1);
     expect(gearingDiffers(a, d, rs)).toBe(true);
+    // An interior gear alone, first and top unchanged.
+    const e = structuredClone(base);
+    const g = e.powertrain.gear_ratios;
+    g[2] = ((g[1] as number) + (g[2] as number)) / 2 + 0.2;
+    expect(g[2]).toBeLessThan(g[1] as number);
+    expect(gearingDiffers(a, e, rs)).toBe(true);
+  });
+
+  it('calls a value near a bound within 5% of the range', () => {
+    const a = structuredClone(base);
+    a.chassis.wheelbase_m = 2.249; // 4.9% of 1 m above the minimum
+    a.chassis.track_width_m = 1.526; // 5.2% of 0.5 m above the minimum
+    expect(boundOf(a, 'wheelbase', rs)).toBe('min');
+    expect(boundOf(a, 'track_width', rs)).toBe(null);
   });
 });
 

@@ -6,16 +6,22 @@
  * populations are then merged and evolved together. Each generation breeds offspring by
  * tournament selection, uniform crossover by parameter group, and mutation
  * with a step size drawn log-uniformly per child, then repairs them to the
- * budget and minimum mass. Converged when the best score has not improved by
- * more than CONVERGENCE.minGain (relative) for CONVERGENCE.stallGenerations
- * generations; then a coordinate search polishes the winner until no single
- * step of any parameter improves it at the smallest step.
+ * budget and minimum mass. A population has converged when its best score has
+ * gone CONVERGENCE.stallGenerations generations without improving by more than
+ * CONVERGENCE.minGain (relative) on the best score at its last significant
+ * improvement (so a run of tiny gains cannot reset the counter forever), or stops
+ * at CONVERGENCE.maxGenerations; which of the two happened is reported. Then a
+ * coordinate search polishes the winner until no single step of any parameter,
+ * any single effective gear, or a constant-spend wing reallocation improves it
+ * at the smallest step.
  *
  * Limited mode: the same operators under an agent's budget of exactly N test
- * runs (one run = one design on one public track). A (1 + 1) search: the best
- * of a few random designs, screened on one track, becomes the incumbent; each
- * child is raced track by track and dropped as soon as it is behind the
- * incumbent on the tracks run so far. Stops at exactly N runs.
+ * runs (one run = one design on one public track), using only complete public
+ * results to decide: a few random designs are screened on the mixed track, the
+ * best two are completed on every public track, and the rest of the budget goes
+ * to (1 + 1) mutations of the best complete design, each run on every public
+ * track (no child is dropped on a partial result, which would favour cars that
+ * are quick on the first track run). Stops at exactly N runs.
  *
  * Every decision depends only on the seed and on simulator results, never on
  * timing or worker order, so a seed gives the same search on any machine.
@@ -90,8 +96,19 @@ export interface Scored {
   total_s: number;
 }
 
+/** How one population's evolution ended. */
+export interface Phase {
+  label: string;
+  generations: number;
+  /** 'stalled' when the convergence rule fired, 'cap' at the generation limit. */
+  stop: 'stalled' | 'cap';
+  best_s: number;
+}
+
 export interface UnlimitedResult {
   best: Design;
+  /** Every evolve phase (each restart, then the merged population), in order. */
+  phases: Phase[];
   total_s: number;
   perTrack: { track_id: string; scored_s: number; run: RunResult }[];
   generations: number;
@@ -204,12 +221,16 @@ export async function optimizeUnlimited(opts: OptimizeOptions): Promise<Unlimite
     trace.push(bestSoFar);
   };
   let generations = 0;
+  const phases: Phase[] = [];
 
-  // Evolves a population until it stalls; returns the final population.
+  // Evolves a population until it stalls or hits the cap; returns the final population.
   const evolve = async (start: Scored[], r: Rng, label: string): Promise<Scored[]> => {
     let pop = sortScored(start).slice(0, cfg.mu);
-    let best = (pop[0] as Scored).total_s;
+    // The best score at the last significant improvement: progress is measured from here.
+    let anchor = (pop[0] as Scored).total_s;
     let stall = 0;
+    let gens = 0;
+    let stop: Phase['stop'] = 'cap';
     for (let gen = 1; gen <= cfg.maxGenerations; gen++) {
       const kids: Design[] = [];
       let guard = 0;
@@ -225,12 +246,18 @@ export async function optimizeUnlimited(opts: OptimizeOptions): Promise<Unlimite
       const now = (pop[0] as Scored).total_s;
       note(now);
       generations++;
-      if (now < best * (1 - cfg.minGain)) stall = 0;
-      else stall++;
-      best = Math.min(best, now);
+      gens++;
+      if (now < anchor * (1 - cfg.minGain)) {
+        stall = 0;
+        anchor = now;
+      } else stall++;
       if (gen % 10 === 0) log(`${label} gen ${gen}: best ${now.toFixed(3)} s, stall ${stall}`);
-      if (gen >= cfg.minGenerations && stall >= cfg.stallGenerations) break;
+      if (gen >= cfg.minGenerations && stall >= cfg.stallGenerations) {
+        stop = 'stalled';
+        break;
+      }
     }
+    phases.push({ label, generations: gens, stop, best_s: (pop[0] as Scored).total_s });
     return pop;
   };
 
@@ -277,6 +304,7 @@ export async function optimizeUnlimited(opts: OptimizeOptions): Promise<Unlimite
   if (!final) throw new Error('no final score');
   return {
     best: cur.design,
+    phases,
     total_s: final.total_s,
     perTrack: final.tracks,
     generations,
@@ -366,8 +394,10 @@ export function fitWings(d: Design, rs: Ruleset): Design | null {
 /**
  * Every single-parameter step from `d` at `step` (fraction of range): each
  * continuous parameter up and down, each discrete parameter to each other
- * value, and the gearing scaled, its ends moved, and its gear count changed.
- * Only legal designs are returned, in a fixed order.
+ * value, the wings traded front for rear at constant spend, and the gearing
+ * scaled, each effective gear moved on its own, its ends moved with the gears
+ * between respaced, and its gear count changed. Only legal designs are
+ * returned, in a fixed order.
  */
 export function neighbours(d: Design, step: number, rs: Ruleset): Design[] {
   const out: Design[] = [];
@@ -389,6 +419,22 @@ export function neighbours(d: Design, step: number, rs: Ruleset): Design[] {
       const [lo, hi] = range(rs, c.key);
       c.set(c.value + dir * step * (hi - lo));
       push(x);
+    }
+  }
+  // Wings traded front for rear (and back) at the same spend, so a design on the cap can rebalance.
+  {
+    const cf = rs.costs.front_wing_per_pct;
+    const cr = rs.costs.rear_wing_per_pct;
+    const [fl, fh] = range(rs, 'front_wing_pct');
+    for (const dir of [-1, 1]) {
+      const x = structuredClone(d);
+      const df = dir * step * (fh - fl);
+      x.aero.front_wing_pct += df;
+      x.aero.rear_wing_pct -= cr > 0 ? (df * cf) / cr : df;
+      // Round toward spending less, so the trade never pushes a capped design over.
+      x.aero.front_wing_pct = Math.floor(x.aero.front_wing_pct * 10 + 1e-9) / 10;
+      x.aero.rear_wing_pct = Math.floor(x.aero.rear_wing_pct * 10 + 1e-9) / 10;
+      if (x.aero.front_wing_pct >= 0 && x.aero.rear_wing_pct >= 0) push(x);
     }
   }
   const [elo, ehi] = range(rs, 'engine_tier');
@@ -435,6 +481,16 @@ export function neighbours(d: Design, step: number, rs: Ruleset): Design[] {
     push(x);
   };
   for (const s of [1 / f, f]) gear(overall.map((g) => g * s));
+  // Each effective gear on its own, as long as the order of the gears is kept.
+  for (let i = 0; i < n; i++) {
+    for (const s of [1 / f, f]) {
+      const o = [...overall];
+      o[i] = (o[i] as number) * s;
+      if (i > 0 && !((o[i] as number) < (o[i - 1] as number))) continue;
+      if (i < n - 1 && !((o[i] as number) > (o[i + 1] as number))) continue;
+      gear(o);
+    }
+  }
   if (n > 1) {
     for (const s of [1 / f, f]) {
       if (first * s > last) gear(geometricGears(n, first * s, last));
@@ -461,50 +517,68 @@ export interface LimitedResult {
   runs: LimitedRun[];
 }
 
+/**
+ * How the limited search spends `budget` runs on `tracks` public tracks: as many complete
+ * public results as fit after two runs of extra screening, of which two come from screening.
+ */
+export function limitedPlan(
+  budget: number,
+  trackCount: number,
+): { screen: number; complete: number; children: number } {
+  if (trackCount < 1 || budget < trackCount) {
+    throw new Error(`a budget of ${budget} cannot complete one design on ${trackCount} tracks`);
+  }
+  const triples = Math.floor(Math.max(0, budget - 2) / trackCount) || 1;
+  const complete = Math.min(2, triples);
+  const children = triples - complete;
+  // Every run not spent on a complete result screens one more random design.
+  const screen = budget - triples * trackCount + complete;
+  return { screen, complete, children };
+}
+
 /** The limited search: exactly `budget` single-track test runs on `tracks`. */
 export async function optimizeLimited(
-  opts: OptimizeOptions & { budget: number; screen?: number },
+  opts: OptimizeOptions & { budget: number },
 ): Promise<LimitedResult> {
   const { evaluator: ev, ruleset: rs, tracks, budget } = opts;
   const laps = opts.laps ?? TT.laps;
   const runSeed = opts.runSeed ?? TT.seed;
-  const screen = opts.screen ?? 4;
   const cfg: SearchConfig = { ...DEFAULT_CONFIG, ...opts.config };
   const rng = new Rng(opts.seed);
   const runs: LimitedRun[] = [];
   const seen = new Set<string>();
+  const plan = limitedPlan(budget, tracks.length);
 
-  const test = async (design: Design, track: TrackRef): Promise<number | null> => {
-    if (runs.length >= budget) return null;
+  const test = async (design: Design, track: TrackRef): Promise<number> => {
+    if (runs.length >= budget) throw new Error('limited search overspent its budget');
     const [result] = await ev.run([{ design, track, laps, seed: runSeed }]);
     if (!result) throw new Error('no result');
     runs.push({ design, track, result });
     return scoredTime(result, laps, TT.dnf_seconds_per_lap);
   };
+  const sum = (xs: readonly number[]): number => xs.reduce((a, b) => a + b, 0);
 
-  // Screen a few random designs on the first track.
-  const first = tracks[0];
-  if (!first) throw new Error('no tracks');
-  let incumbent: { design: Design; per: number[] } | null = null;
-  let bestScreen = Infinity;
-  for (let i = 0; i < screen && runs.length < budget; i++) {
+  // Screen random designs on the mixed track (the middle one when no track says it is mixed).
+  const mixed = tracks.findIndex((t) => t.kind === 'mixed');
+  const screenTrack = tracks[mixed >= 0 ? mixed : Math.floor(tracks.length / 2)] as TrackRef;
+  const screened: { design: Design; t: number; i: number }[] = [];
+  for (let i = 0; i < plan.screen; i++) {
     const d = randomDesign(rng, rs);
     seen.add(keyOf(d));
-    const t = await test(d, first);
-    if (t !== null && t < bestScreen) {
-      bestScreen = t;
-      incumbent = { design: d, per: [t] };
-    }
+    screened.push({ design: d, t: await test(d, screenTrack), i });
   }
-  if (!incumbent) throw new Error('budget too small to screen any design');
-  // Complete the incumbent's evaluation.
-  for (let j = 1; j < tracks.length; j++) {
-    const t = await test(incumbent.design, tracks[j] as TrackRef);
-    if (t === null) break;
-    incumbent.per.push(t);
+  screened.sort((a, b) => a.t - b.t || a.i - b.i);
+  // Complete the best screened designs on every other public track.
+  const complete: { design: Design; per: number[] }[] = [];
+  for (const s0 of screened.slice(0, plan.complete)) {
+    const per: number[] = [];
+    for (const track of tracks)
+      per.push(track === screenTrack ? s0.t : await test(s0.design, track));
+    complete.push({ design: s0.design, per });
   }
-  // (1 + 1) with racing.
-  while (runs.length < budget && incumbent.per.length === tracks.length) {
+  let incumbent = complete.reduce((a, b) => (sum(b.per) < sum(a.per) ? b : a));
+  // (1 + 1): each child runs on every public track and replaces the incumbent if its total is lower.
+  for (let k = 0; k < plan.children; k++) {
     let child: Design | null = null;
     for (let guard = 0; guard < 100 && !child; guard++) {
       const sigma = logUniform(rng, cfg.sigmaMin, cfg.sigmaMax);
@@ -514,23 +588,14 @@ export async function optimizeLimited(
     if (!child) break;
     seen.add(keyOf(child));
     const per: number[] = [];
-    let behind = false;
-    for (let j = 0; j < tracks.length; j++) {
-      const t = await test(child, tracks[j] as TrackRef);
-      if (t === null) break;
-      per.push(t);
-      const sum = per.reduce((a, b) => a + b, 0);
-      const ref = incumbent.per.slice(0, per.length).reduce((a, b) => a + b, 0);
-      if (sum >= ref) {
-        behind = true;
-        break;
-      }
-    }
-    if (!behind && per.length === tracks.length) incumbent = { design: child, per };
+    for (const track of tracks) per.push(await test(child, track));
+    if (sum(per) < sum(incumbent.per)) incumbent = { design: child, per };
   }
+  if (runs.length !== budget)
+    throw new Error(`limited search used ${runs.length} of ${budget} runs`);
   return {
     best: incumbent.design,
-    total_s: round3(incumbent.per.reduce((a, b) => a + b, 0)),
+    total_s: round3(sum(incumbent.per)),
     runs,
   };
 }

@@ -8,8 +8,13 @@ import { overallRatioRange, overallRatios, PARAMETERS, range, type Parameter } f
 
 /** A continuous difference counts when it is more than this fraction of the range. */
 export const MEANINGFUL = 0.05;
-/** A continuous value sits at a bound when it is within this fraction of the range of it. */
-export const AT_BOUND = 0.01;
+/**
+ * A continuous value is near a bound when it is within this fraction of the range of it: the
+ * same 5% that makes two winners different, so a value counts as interior only when it is
+ * meaningfully away from the bound. (An interior winner must also beat the bound itself with
+ * everything else re-optimized: the endpoint test in balance.ts.)
+ */
+export const AT_BOUND = 0.05;
 
 export interface ParamDiff {
   parameter: Parameter;
@@ -48,10 +53,11 @@ export function describeValue(d: Design, p: Parameter): string {
 }
 
 /**
- * Gearing differs when the gear count differs, or when the first or the top
- * overall ratio differs by more than 5% of the overall-ratio range measured
- * on a log scale (ratios act multiplicatively: equal steps in log ratio are
- * equal steps in road speed per rpm).
+ * Gearing differs when the gear count differs, or when any effective overall
+ * ratio (first, interior or top gear, compared gear by gear) differs by more
+ * than 5% of the overall-ratio range measured on a log scale (ratios act
+ * multiplicatively: equal steps in log ratio are equal steps in road speed per
+ * rpm).
  */
 export function gearingDiffers(a: Design, b: Design, rs: Ruleset): boolean {
   if (a.powertrain.gear_ratios.length !== b.powertrain.gear_ratios.length) return true;
@@ -59,14 +65,7 @@ export function gearingDiffers(a: Design, b: Design, rs: Ruleset): boolean {
   const span = Math.log(gmax / gmin);
   const ga = overallRatios(a);
   const gb = overallRatios(b);
-  const firstA = ga[0] ?? 1;
-  const firstB = gb[0] ?? 1;
-  const topA = ga[ga.length - 1] ?? 1;
-  const topB = gb[gb.length - 1] ?? 1;
-  return (
-    Math.abs(Math.log(firstA / firstB)) > MEANINGFUL * span ||
-    Math.abs(Math.log(topA / topB)) > MEANINGFUL * span
-  );
+  return ga.some((x, i) => Math.abs(Math.log(x / (gb[i] ?? x))) > MEANINGFUL * span);
 }
 
 export function compare(a: Design, b: Design, rs: Ruleset): ParamDiff[] {
@@ -86,7 +85,7 @@ export function compare(a: Design, b: Design, rs: Ruleset): ParamDiff[] {
         a: va,
         b: vb,
         different: gearingDiffers(a, b, rs),
-        rule: 'count, or first/top overall ratio > 5% of log range',
+        rule: 'count, or any overall ratio > 5% of log range',
       };
     }
     return { parameter: p, a: va, b: vb, different: va !== vb, rule: 'different choice' };

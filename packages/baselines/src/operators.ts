@@ -248,13 +248,14 @@ export function repair(design: Design, rng: Rng, rs: Ruleset, fixed: Fixed = {})
   for (let guard = 0; guard < 64 && !withinBudget(d, rs); guard++) {
     const excess = designCost(d, rs).total - rs.budget_cap;
     const options: (() => void)[] = [];
-    if (d.aero.front_wing_pct > 0 && c.front_wing_per_pct > 0) {
+    const pinned = fixed.params ?? {};
+    if (d.aero.front_wing_pct > 0 && c.front_wing_per_pct > 0 && pinned.front_wing === undefined) {
       options.push(() => {
         const cut = Math.ceil((excess / c.front_wing_per_pct) * 10 + 1e-9) / 10;
         d.aero.front_wing_pct = Math.max(0, d.aero.front_wing_pct - cut);
       });
     }
-    if (d.aero.rear_wing_pct > 0 && c.rear_wing_per_pct > 0) {
+    if (d.aero.rear_wing_pct > 0 && c.rear_wing_per_pct > 0 && pinned.rear_wing === undefined) {
       options.push(() => {
         const cut = Math.ceil((excess / c.rear_wing_per_pct) * 10 + 1e-9) / 10;
         d.aero.rear_wing_pct = Math.max(0, d.aero.rear_wing_pct - cut);
@@ -291,13 +292,13 @@ export function repair(design: Design, rng: Rng, rs: Ruleset, fixed: Fixed = {})
   const [, twMax] = range(rs, 'track_width_m');
   const [, gMax] = range(rs, 'gear_count');
   const deficit = (): number => rs.min_mass_kg - designMass(d, rs);
-  if (deficit() > 0 && k.mass_per_m_wheelbase_kg > 0) {
+  if (deficit() > 0 && k.mass_per_m_wheelbase_kg > 0 && fixed.params?.wheelbase === undefined) {
     d.chassis.wheelbase_m = Math.min(
       wbMax,
       d.chassis.wheelbase_m + deficit() / k.mass_per_m_wheelbase_kg + 0.0005,
     );
   }
-  if (deficit() > 0 && k.mass_per_m_track_width_kg > 0) {
+  if (deficit() > 0 && k.mass_per_m_track_width_kg > 0 && fixed.params?.track_width === undefined) {
     d.chassis.track_width_m = Math.min(
       twMax,
       d.chassis.track_width_m + deficit() / k.mass_per_m_track_width_kg + 0.0005,
@@ -314,13 +315,18 @@ export function repair(design: Design, rng: Rng, rs: Ruleset, fixed: Fixed = {})
   return out;
 }
 
-/** Choices held fixed in a constrained search (for the archetype table). */
+/**
+ * Choices held fixed in a constrained search: discrete choices (the archetype and
+ * drivetrain studies) and continuous parameters pinned to a value (the endpoint test).
+ */
 export interface Fixed {
   engine_tier?: number;
   drivetrain?: Design['powertrain']['drivetrain'];
   compound?: Design['tires']['compound'];
   width?: Design['tires']['width'];
   brake_tier?: number;
+  /** Continuous parameters held at a value. */
+  params?: Partial<Record<Parameter, number>>;
 }
 
 export function applyFixed(d: Design, f: Fixed): Design {
@@ -329,10 +335,16 @@ export function applyFixed(d: Design, f: Fixed): Design {
   if (f.compound !== undefined) d.tires.compound = f.compound;
   if (f.width !== undefined) d.tires.width = f.width;
   if (f.brake_tier !== undefined) d.brakes.size_tier = f.brake_tier;
+  for (const [p, v] of Object.entries(f.params ?? {}) as [Parameter, number][]) {
+    continuousParam(d, p)?.set(v);
+  }
   return d;
 }
 
 export function satisfies(d: Design, f: Fixed): boolean {
+  for (const [p, v] of Object.entries(f.params ?? {}) as [Parameter, number][]) {
+    if (continuousParam(d, p)?.value !== v) return false;
+  }
   return (
     (f.engine_tier === undefined || d.powertrain.engine_tier === f.engine_tier) &&
     (f.drivetrain === undefined || d.powertrain.drivetrain === f.drivetrain) &&

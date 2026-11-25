@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { loadWasmSim } from '@paddock/shared/wasm-sim';
 import { Evaluator } from '../src/harness.js';
 import { mutate, crossover, repair } from '../src/operators.js';
-import { neighbours, optimizeLimited, optimizeUnlimited } from '../src/optimizer.js';
+import { limitedPlan, neighbours, optimizeLimited, optimizeUnlimited } from '../src/optimizer.js';
 import { loadPublicTracks, loadRuleset } from '../src/protocol.js';
 import { Rng } from '../src/rng.js';
 import { randomDesigns } from '../src/sampler.js';
@@ -60,6 +60,30 @@ describe('limited optimizer', () => {
     expect(c.runs.map((r) => r.design)).not.toEqual(a.runs.map((r) => r.design));
   });
 
+  it('decides only on complete public results', async () => {
+    const a = await optimizeLimited({
+      evaluator: ev,
+      ruleset: rs,
+      tracks,
+      seed: 7,
+      budget: 20,
+      laps: 1,
+    });
+    const per = new Map<string, Set<string>>();
+    for (const r of a.runs) {
+      const k = JSON.stringify(r.design);
+      per.set(k, (per.get(k) ?? new Set()).add(r.track.id));
+    }
+    const counts = [...per.values()].map((s) => s.size).sort();
+    // Two screening-only designs, six designs run on all three public tracks.
+    expect(counts).toEqual([1, 1, 3, 3, 3, 3, 3, 3]);
+    expect(limitedPlan(20, 3)).toEqual({ screen: 4, complete: 2, children: 4 });
+    for (const b of [3, 4, 5, 13, 20, 21]) {
+      const p = limitedPlan(b, 3);
+      expect(p.screen + p.complete * 2 + p.children * 3).toBe(b);
+    }
+  });
+
   it('respects other budgets exactly', async () => {
     for (const budget of [5, 13]) {
       const r = await optimizeLimited({
@@ -112,5 +136,8 @@ describe('unlimited optimizer', () => {
       expect(a.trace[i]).toBeLessThanOrEqual(a.trace[i - 1] as number);
     }
     expect(a.total_s).toBeLessThanOrEqual(a.trace[0] as number);
+    // Each restart and the merge report how they ended.
+    expect(a.phases.map((p) => p.label)).toEqual(['restart 1', 'restart 2', 'merged']);
+    for (const p of a.phases) expect(['stalled', 'cap']).toContain(p.stop);
   });
 });
