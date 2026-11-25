@@ -923,6 +923,12 @@ export class TeamEngine {
           message: `${name} is a free-play tool. A seat on a team uses only the team tools.`,
         }
       : { code: 'unknown_tool', message: `There is no tool "${name}" for a team seat.` };
+    await this.logRefused(seat, name, args, error);
+    return error;
+  }
+
+  /** Logs a refused call against a seat (its code redacted, its arguments bounded). */
+  async logRefused(seat: TeamSeatRef, name: string, args: unknown, error: ToolError): Promise<void> {
     const logged = boundedForLog(isRecord(args) ? { ...args, seat_code: '(redacted)' } : args);
     const at = new Date(this.now()).toISOString();
     await this.p.serial(this.key(seat.session_id), () => {
@@ -940,7 +946,6 @@ export class TeamEngine {
       );
       return Promise.resolve();
     });
-    return error;
   }
 
   async call(name: TeamToolName, rawArgs: unknown): Promise<unknown> {

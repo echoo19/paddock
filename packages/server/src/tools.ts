@@ -30,6 +30,7 @@ import {
   type Design,
   type Entry,
   type GetBriefingResult,
+  type RaceCarSummary,
   type RaceSummary,
   type GetRulesResult,
   type GetTelemetryResult,
@@ -101,7 +102,15 @@ const gzipAsync = promisify(gzip);
  * Runs one tool call and logs it. Never rejects: failures come back as
  * `{ ok: false, error }` with a specific, actionable message.
  */
-export async function callTool(p: Paddock, name: string, rawArgs: unknown): Promise<ToolOutcome> {
+export async function callTool(
+  p: Paddock,
+  name: string,
+  rawArgs: unknown,
+  opts: {
+    /** The seat code a stateful connection joined with: a refused call that sent a wrong code is still its. */
+    boundSeat?: string;
+  } = {},
+): Promise<ToolOutcome> {
   const at = new Date().toISOString();
   const args = rawArgs === undefined || rawArgs === null ? {} : rawArgs;
   try {
@@ -117,17 +126,23 @@ export async function callTool(p: Paddock, name: string, rawArgs: unknown): Prom
         message: `Tool arguments are nested more than ${MAX_JSON_DEPTH} levels deep. A design is a few levels deep; check the argument you built.`,
       });
     }
+    const seatCode = args.seat_code;
+    const sent = typeof seatCode === 'string' ? p.teams.seatOf(seatCode) : undefined;
+    const bound = opts.boundSeat ? p.teams.seatOf(opts.boundSeat) : undefined;
     if (isTeamToolName(name)) {
       try {
         return { ok: true, result: await p.teams.call(name, args) };
       } catch (err) {
-        return { ok: false, error: toToolError(err) };
+        const error = toToolError(err);
+        // A joined connection that sent a code that is no seat's: the refusal is still its seat's.
+        if (!sent && bound && error.code === 'unknown_session')
+          await p.teams.logRefused(bound, name, args, error);
+        return { ok: false, error };
       }
     }
     // A seat that calls anything else (an unknown tool, or free play) is refused, and the call is logged
     // against its seat in the team log, where the audit reads it.
-    const seatCode = args.seat_code;
-    const seat = typeof seatCode === 'string' ? p.teams.seatOf(seatCode) : undefined;
+    const seat = sent ?? (typeof seatCode === 'string' ? bound : undefined);
     if (seat) return { ok: false, error: await p.teams.refuseNonTeamCall(seat, name, args) };
     // The team lock: while a team session is open, free play and the garage are closed to every agent.
     if (isToolName(name) && p.teams.lockActive()) {
@@ -1314,16 +1329,24 @@ function agentEntry(p: Paddock, entry: Entry): Entry {
   return rest;
 }
 
-/** Race cars as an agent sees them with legacy scrutineering off: no steward penalty or inspection status. */
+/**
+ * Race cars as an agent sees them with legacy scrutineering off: no steward penalty or inspection status.
+ * The shape stays the contract's: the required fields hold neutral values (no penalty, no inspection)
+ * and only the optional inspection hash is left out.
+ */
 function agentRace<T>(p: Paddock, value: T): T {
   if (p.settings().legacy_scrutineering) return value;
-  const strip = (race: RaceSummary): RaceSummary => ({
-    ...race,
-    cars: race.cars.map((c) => {
-      const { penalty_s: _p, inspection_status: _s, inspection_hash: _h, ...rest } = c;
-      return rest as RaceSummary['cars'][number];
-    }),
+  const neutral = (c: RaceCarSummary): RaceCarSummary => ({
+    car_id: c.car_id,
+    entry_id: c.entry_id,
+    name: c.name,
+    ...(c.model !== undefined ? { model: c.model } : {}),
+    ...(c.harness !== undefined ? { harness: c.harness } : {}),
+    in_garage: c.in_garage,
+    penalty_s: 0,
+    inspection_status: null,
   });
+  const strip = (race: RaceSummary): RaceSummary => ({ ...race, cars: race.cars.map(neutral) });
   if (isRecord(value) && isRecord(value.race))
     return { ...value, race: strip(value.race as unknown as RaceSummary) };
   if (isRecord(value) && Array.isArray(value.races))

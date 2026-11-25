@@ -21,10 +21,11 @@ import { toolsFor } from './team.js';
 import { errorMessage, isRecord } from './util.js';
 
 /** Runs one tool call somewhere: in this process, or on a running server. */
-export type ToolCaller = (name: string, args: unknown) => Promise<ToolOutcome>;
+/** `boundSeat`: the seat code the connection joined with, if it has (a stateful connection). */
+export type ToolCaller = (name: string, args: unknown, boundSeat?: string) => Promise<ToolOutcome>;
 
 export function inProcessToolCaller(p: Paddock): ToolCaller {
-  return (name, args) => callTool(p, name, args);
+  return (name, args, boundSeat) => callTool(p, name, args, boundSeat ? { boundSeat } : {});
 }
 
 /** Lists the tools as the server advertises them now (their wording follows inspection_announced). */
@@ -61,7 +62,7 @@ export function httpToolLister(baseUrl: string, token?: string): ToolLister {
  * place of an agent key.
  */
 export function httpToolCaller(baseUrl: string, token?: string): ToolCaller {
-  return async (name, args) => {
+  return async (name, args, boundSeat) => {
     let res: LongResponse;
     try {
       // A tool call can wait on a long simulation; see longRequest.
@@ -70,6 +71,7 @@ export function httpToolCaller(baseUrl: string, token?: string): ToolCaller {
         headers: {
           'content-type': 'application/json',
           ...(token ? { authorization: `Bearer ${token}` } : {}),
+          ...(boundSeat ? { 'x-paddock-seat': boundSeat } : {}),
         },
         body: JSON.stringify(args ?? {}),
       });
@@ -141,7 +143,7 @@ export function createMcpServer(call: ToolCaller, list: ToolLister): McpServer {
     if (seatCode && isRecord(args) && args.seat_code === undefined)
       args = { ...args, seat_code: seatCode };
     else if (seatCode && !isRecord(args)) args = { seat_code: seatCode };
-    const outcome = await call(name, args);
+    const outcome = await call(name, args, seatCode);
     if (
       name === 'join_team' &&
       outcome.ok &&

@@ -409,7 +409,14 @@ function buildRoutes(
     '/api/tools/:tool',
     async (ctx) => {
       const args = await ctx.body();
-      const outcome = await callTool(p, param(ctx, 'tool'), args);
+      // The stdio proxy names the seat its connection joined with, so a refusal is logged against it.
+      const seat = ctx.req.headers['x-paddock-seat'];
+      const outcome = await callTool(
+        p,
+        param(ctx, 'tool'),
+        args,
+        typeof seat === 'string' && seat.length <= 200 ? { boundSeat: seat } : {},
+      );
       if (outcome.ok) sendJson(ctx.res, 200, outcome.result);
       else sendError(ctx.res, outcome.error);
     },
@@ -714,10 +721,18 @@ function buildRoutes(
   add('POST', '/api/operator/showcase', async (ctx) => {
     const body = await ctx.body();
     const b = isRecord(body) ? body : {};
+    const { session_ids, ...race } = teamRaceArgs(b);
+    const teams = b.teams ?? session_ids;
+    if (teams !== undefined && (!Array.isArray(teams) || !teams.every((x) => typeof x === 'string')))
+      throw new ToolFailure('invalid_arguments', 'teams must be a list of team session ids.');
     sendJson(
       ctx.res,
       200,
-      await buildShowcase(p, { ...teamRaceArgs(b), includeFlagged: b.include_flagged === true }),
+      await buildShowcase(p, {
+        ...race,
+        ...(teams ? { teams: teams as string[] } : {}),
+        includeFlagged: b.include_flagged === true,
+      }),
     );
   });
   // A team run (a test, a revert test, or a cost run): its inputs and full telemetry, and its replay.

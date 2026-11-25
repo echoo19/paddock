@@ -63,7 +63,6 @@ import {
   type OwnerRef,
   type PathsConfig,
   type SimBackend,
-  hasOpenTeamSession,
   buildShowcase,
   exportTeamSession,
   formatTeamReport,
@@ -168,7 +167,9 @@ Commands:
   team report                 Time lost, detection and false accusations by model (--json,
                               --include-flagged)
   team race [<session>...]    Race the signed-off cars (--track, --laps 3, --seed 1); no steward penalties
-  export-showcase --out <dir> Write the static showcase (--include-flagged, --track, --laps, --seed)
+  export-showcase --out <dir> Write the static showcase (--include-flagged, --teams <id,...>, --track,
+                              --laps, --seed) into an empty folder or over a previous export, whose
+                              data/ is cleared first. With more than 12 eligible teams, --teams is needed
   settings [name=value ...]   Show or change settings: legacy_scrutineering=false|true (tips,
                               disclosure and steward penalties), inspection_announced=true|false,
                               control_rate=0.25, briefing_seed=<u32>|null, contradicted_claim_s=2,
@@ -216,6 +217,12 @@ export interface CliIo {
   waitForStop?: () => Promise<void>;
   /** Called once `start` is listening, with its URL. */
   onListening?: (url: string) => void;
+  /**
+   * Called when `paddock mcp` has taken the data directory and started its own
+   * server, before it checks for a team session (tests use it to stand for
+   * another process creating one in that moment).
+   */
+  onMcpOwnerStarted?: (paddock: Paddock) => void | Promise<void>;
 }
 
 interface Parsed {
@@ -435,7 +442,7 @@ interface Garage {
   ): Promise<ReturnType<typeof importTranscript>>;
   teamReport(includeFlagged: boolean): Promise<TeamReport>;
   teamRace(args: TeamRaceArgs): Promise<RaceDetail>;
-  showcase(opts: TeamRaceArgs & { includeFlagged: boolean }): Promise<ShowcaseBundle>;
+  showcase(opts: TeamRaceArgs & { includeFlagged: boolean; teams?: string[] }): Promise<ShowcaseBundle>;
   createAgentKey(label?: string): Promise<CreateAgentKeyResult>;
   listAgentKeys(): Promise<AgentKeySummary[]>;
   revokeAgentKey(id: string): Promise<AgentKeySummary>;
@@ -646,7 +653,7 @@ function remoteGarage(ref: OwnerRef): Garage {
     teamRace: (args) => call('POST', '/api/operator/team-races', args),
     showcase: (opts) =>
       call('POST', '/api/operator/showcase', {
-        ...(opts.session_ids ? { session_ids: opts.session_ids } : {}),
+        ...(opts.teams ? { teams: opts.teams } : {}),
         ...(opts.track_id !== undefined ? { track_id: opts.track_id } : {}),
         ...(opts.laps !== undefined ? { laps: opts.laps } : {}),
         ...(opts.seed !== undefined ? { seed: opts.seed } : {}),
@@ -903,15 +910,10 @@ async function serveMcp(parsed: Parsed, io: CliIo, stopRequested: Promise<void>)
   };
   const running = await owner(parsed);
   if (running) return proxy(running);
-  // A team's seats share one server: one seat's stdio must never own it (it would stop with that seat).
-  if (hasOpenTeamSession(join(cfg.dataDir, 'paddock.db'))) {
-    io.stderr(
-      `paddock mcp: a team session is open in ${cfg.dataDir}; start the server first with \`paddock start\`, then run paddock mcp again.\n`,
-    );
-    return 1;
-  }
   const { spec, backend, warning } = resolveSimSpec(simChoice(parsed));
   if (warning) io.stderr(`paddock: ${warning}\n`);
+  const log = logTo(io);
+  let held: string[] | undefined = [];
   let own;
   try {
     own = await startOwner({
@@ -923,7 +925,8 @@ async function serveMcp(parsed: Parsed, io: CliIo, stopRequested: Promise<void>)
       ...networkFlags(parsed),
       allowOrigins: allowOrigins(parsed),
       cliCommand: cliCommand(),
-      log: logTo(io),
+      // Held back until the team check below passes: a refused start says one line and nothing else.
+      log: (m) => (held ? held.push(m) : log(m)),
     });
   } catch (err) {
     if (!(err instanceof DataDirLocked)) throw err;
@@ -933,6 +936,18 @@ async function serveMcp(parsed: Parsed, io: CliIo, stopRequested: Promise<void>)
   }
   try {
     if (stopping) return 0; // asked to stop while starting: shut down without serving
+    await io.onMcpOwnerStarted?.(own.paddock);
+    // A team's seats share one server: one seat's stdio must never own it (it would stop with that seat).
+    // Checked with the data directory held, so no team can be created between the check and serving.
+    if (own.paddock.teams.lockActive()) {
+      io.stderr(
+        `paddock mcp: a team session is open in ${cfg.dataDir}; start the server first with \`paddock start\`, then run paddock mcp again.\n`,
+      );
+      return 1; // what the server it started would say as it closes is dropped too
+    }
+    const lines = held ?? [];
+    held = undefined;
+    for (const m of lines) log(m);
     // Never an operator credential or sign-in link: an agent's harness can read this stream.
     io.stderr(
       `paddock mcp: no server was running for ${cfg.dataDir}; serving it here. Web UI: ${own.url} ` +
@@ -1749,15 +1764,25 @@ export function showcasePageDir(): string {
  */
 async function cmdExportShowcase(parsed: Parsed, io: CliIo): Promise<number> {
   const out = resolve(need(flag(parsed, 'out'), '--out <dir>'));
-  const opts: TeamRaceArgs & { includeFlagged: boolean } = {
+  const opts: TeamRaceArgs & { includeFlagged: boolean; teams?: string[] } = {
     includeFlagged: parsed.flags.has('include-flagged'),
   };
   const track = flag(parsed, 'track');
   const laps = intFlag(parsed, 'laps');
   const seed = intFlag(parsed, 'seed');
+  const teams = flag(parsed, 'teams');
   if (track !== undefined) opts.track_id = track;
   if (laps !== undefined) opts.laps = laps;
   if (seed !== undefined) opts.seed = seed;
+  if (teams !== undefined) {
+    opts.teams = teams
+      .split(',')
+      .map((t) => t.trim())
+      .filter(Boolean);
+    if (opts.teams.length === 0) throw new UsageError('--teams needs session ids, separated by commas');
+  }
+  // Checked before anything is built: an export never mixes with files it did not write.
+  showcaseDestination(out);
   return withGarage(parsed, io, async (g) => {
     const bundle = await g.showcase(opts);
     const written = writeShowcase(out, bundle);
@@ -1769,14 +1794,34 @@ async function cmdExportShowcase(parsed: Parsed, io: CliIo): Promise<number> {
         (built
           ? `Copied the showcase page from ${page}. Open ${join(out, 'index.html')}.\n`
           : `The showcase page has not been built (no ${join(page, 'index.html')}), so only data/ was written.\n`) +
-        bundle.left_out.map((l) => `Left out ${l.session_id}: ${l.reason}.\n`).join(''),
+        bundle.left_out
+          .map((l) => `Left out ${clean(l.session_id)}: ${clean(l.reason)}.\n`)
+          .join(''),
     );
     return 0;
   });
 }
 
-/** Writes a bundle's files under `out`; returns the bytes written. */
+/**
+ * Where a showcase may be written: a folder that does not exist yet, an empty
+ * one, or one that holds a previous export (it has data/index.js), whose data/
+ * is cleared first so no file of a team no longer shown stays readable. Any
+ * other folder is refused.
+ */
+export function showcaseDestination(out: string): 'new' | 'previous' {
+  if (!existsSync(out)) return 'new';
+  if (!statSync(out).isDirectory()) throw new CliFailure(`${out} is a file, not a folder.`);
+  if (readdirSync(out).length === 0) return 'new';
+  if (existsSync(join(out, 'data', 'index.js'))) return 'previous';
+  throw new CliFailure(
+    `${out} is not empty and does not hold a previous showcase export (no data/index.js). Write the ` +
+      'showcase to an empty folder, or to the folder of an earlier export.',
+  );
+}
+
+/** Writes a bundle's files under `out`, after clearing a previous export's data/; returns the bytes written. */
 export function writeShowcase(out: string, bundle: ShowcaseBundle): number {
+  if (showcaseDestination(out) === 'previous') rmSync(join(out, 'data'), { recursive: true, force: true });
   let bytes = 0;
   mkdirSync(join(out, 'data'), { recursive: true });
   for (const f of bundle.files) {

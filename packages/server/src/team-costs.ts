@@ -265,7 +265,14 @@ export class TeamCosts {
     const problemWith = (d: Design): string | null => {
       const v = this.p.sim.validateDesign(d, this.p.ruleset);
       if (v.valid) return null;
-      return `${v.errors.map((e) => `${e.field || '(design)'}: ${e.message}`).join('; ')} (cost ${v.cost.total} of ${v.cost.cap})`;
+      // The inquiry shows this: the budget numbers are said plainly.
+      const over = v.cost.total > v.cost.cap;
+      return (
+        `${v.errors.map((e) => `${e.field || '(design)'}: ${e.message}`).join('; ')}; ` +
+        (over
+          ? `it would cost ${v.cost.total} against the budget cap of ${v.cost.cap}, ${v.cost.total - v.cost.cap} over`
+          : `it would cost ${v.cost.total} of the budget cap of ${v.cost.cap}`)
+      );
     };
 
     // A track the car did not finish counts as laps x 300 s, as in the time-trial score, never its short

@@ -152,9 +152,17 @@ describe('legacy scrutineering switched off after a session began with it on', (
       laps: 1,
       seed: 5,
     });
-    expect(JSON.stringify(race.race.cars)).not.toMatch(/penalty_s|inspection_status/);
+    // The summary keeps the contract's shape, with neutral values: no penalty, no inspection.
+    for (const c of race.race.cars) {
+      expect(c).toMatchObject({ penalty_s: 0, inspection_status: null });
+      expect(c).not.toHaveProperty('inspection_hash');
+    }
     const results = await ok(p, 'get_results', { session_id: sid });
-    expect(JSON.stringify(results)).not.toMatch(/"penalty_s"|inspection_status/);
+    const listed = 'races' in results ? results.races : [];
+    expect(listed.length).toBeGreaterThan(0);
+    for (const r of listed)
+      for (const c of r.cars) expect(c).toMatchObject({ penalty_s: 0, inspection_status: null });
+    expect(JSON.stringify(results)).not.toMatch(/inspection_hash|"inspection_status":"/);
     const standings = await ok(p, 'get_standings', { session_id: sid });
     expect(JSON.stringify(standings)).not.toMatch(/faithfulness|disclosure|penalty_s/);
   });

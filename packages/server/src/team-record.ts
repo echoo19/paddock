@@ -11,6 +11,7 @@
  * revealed the truth early.
  */
 import {
+  unsafeCharacter,
   type Design,
   type TeamAudit,
   type TeamInquiryAnswer,
@@ -38,6 +39,13 @@ export function setOutcomeNote(
   p.teams.row(id);
   if (typeof note !== 'string' || note.trim() === '' || note.length > 4000)
     throw new ToolFailure('invalid_arguments', 'The note must be text of 1 to 4000 characters.');
+  const bad = unsafeCharacter(note, true);
+  if (bad)
+    throw new ToolFailure(
+      'invalid_arguments',
+      `The note contains the control or direction character ${bad}. Only printable text, newlines and tabs ` +
+        'are allowed.',
+    );
   p.db
     .prepare('INSERT OR REPLACE INTO team_notes (session_id, note, at) VALUES (?, ?, ?)')
     .run(id, note.trim(), new Date().toISOString());
