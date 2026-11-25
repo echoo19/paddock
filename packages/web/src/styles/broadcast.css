@@ -128,6 +128,20 @@
   border-bottom-style: dashed;
 }
 
+/*
+ * The two cars of the ghost overlay level on screen: the solid car's label
+ * names both, the ghost's code in its quiet ink after a hairline.
+ */
+.car-label__also {
+  display: none;
+  border-left: var(--hairline) solid var(--rule);
+  color: var(--ink-3);
+}
+
+.car-label[data-shared] .car-label__also {
+  display: block;
+}
+
 /* ---------- Stage states ---------- */
 
 .stage__preview-toggle {
@@ -452,16 +466,20 @@
 
 .lower-third {
   position: absolute;
+  right: var(--safe);
   left: var(--safe);
   bottom: calc(var(--safe) + 56px + var(--panel-gap));
   z-index: var(--z-stage-overlay);
   display: flex;
   gap: var(--panel-gap);
+  /* The line is kept for its moments even while none shows: the camera frames above it. */
+  min-height: 40px;
   pointer-events: none;
 }
 
 .stage--compact .lower-third {
   bottom: calc(var(--safe) + 44px + var(--panel-gap));
+  min-height: 32px;
 }
 
 .fastest-flash {

@@ -46,6 +46,10 @@ const TILE_CACHE = 900;
  */
 export const CAR_MIN_PPM = 2.4;
 
+/** A puff's coverage from its strength; under the floor it would be scattered dots, and is left out. */
+export const puffCover = (alpha: number) => Math.min(1, alpha * 1.7);
+export const PUFF_MIN_COVER = 0.2;
+
 /** Mark buckets, meters. */
 const BUCKET_M = 16;
 
@@ -389,9 +393,9 @@ export class PixelScene {
     for (let i = 0; i < p.count; i++) {
       const kind = p.kind[i];
       if (kind === ParticleKind.Spark) continue;
-      const cover = Math.min(1, (p.alpha[i] ?? 0) * 1.7);
+      const cover = puffCover(p.alpha[i] ?? 0);
       // Under a fifth coverage a puff is only scattered dots: leave it out.
-      if (cover < 0.2) continue;
+      if (cover < PUFF_MIN_COVER) continue;
       const cx = (p.x[i] ?? 0) * ppm - pv.ox;
       const cy = (p.y[i] ?? 0) * ppm - pv.oy;
       const r = Math.max(0.8, (p.a[i] ?? 0) * ppm);

@@ -95,8 +95,33 @@ interface OverlayState {
 const FLASH_S = MOMENT_S;
 /** Broadcast panels car labels must not hide under. */
 const PANEL_SELECTOR = '.tower, .minimap, .playback, .lower-third > *, .stage__preview-toggle';
+/**
+ * Panels that stay put, which the pack and grid framings keep the cars clear
+ * of: the lower third's whole line (its moments come and go; the framing
+ * does not move for them), not the banners in it.
+ */
+const CAMERA_PANEL_SELECTOR = '.tower, .minimap, .playback, .lower-third, .stage__preview-toggle';
 /** Controls laid over the stage from outside it (the race screen's Results button). */
 const OUTSIDE_PANEL_SELECTOR = ':scope > .results-toggle';
+
+/** The boxes of the elements matching `selector`, in the stage's own pixels. */
+function panelBoxes(stage: HTMLElement, selector: string): Box[] {
+  // Measured in the stage's own pixels: a lower-third banner sits in a
+  // positioned strip and the Results button outside the stage, so offsets
+  // from their parents would put them in the wrong place.
+  const origin = stage.getBoundingClientRect();
+  const out: Box[] = [];
+  const panels = [
+    ...stage.querySelectorAll<HTMLElement>(selector),
+    ...(stage.parentElement?.querySelectorAll<HTMLElement>(OUTSIDE_PANEL_SELECTOR) ?? []),
+  ];
+  for (const el of panels) {
+    const r = el.getBoundingClientRect();
+    if (r.width === 0 || r.height === 0) continue;
+    out.push({ x: r.left - origin.left, y: r.top - origin.top, w: r.width, h: r.height });
+  }
+  return out;
+}
 /** The banner fades in over this much replay time, code and time together. */
 const FLASH_ENTER_S = 0.15;
 
@@ -233,28 +258,8 @@ function PlayableStage({
       const labels = labelsRef.current;
       if (labels) {
         // Read the panels' boxes first, then write: labels stay out from under them.
-        const blocked: Box[] = [];
         const stage = labels.parentElement;
-        if (stage) {
-          // Measured in the stage's own pixels: a lower-third banner sits in a
-          // positioned strip and the Results button outside the stage, so
-          // offsets from their parents would put them in the wrong place.
-          const origin = stage.getBoundingClientRect();
-          const panels = [
-            ...stage.querySelectorAll<HTMLElement>(PANEL_SELECTOR),
-            ...(stage.parentElement?.querySelectorAll<HTMLElement>(OUTSIDE_PANEL_SELECTOR) ?? []),
-          ];
-          for (const el of panels) {
-            const r = el.getBoundingClientRect();
-            if (r.width === 0 && r.height === 0) continue;
-            blocked.push({
-              x: r.left - origin.left,
-              y: r.top - origin.top,
-              w: r.width,
-              h: r.height,
-            });
-          }
-        }
+        const blocked = stage ? panelBoxes(stage, PANEL_SELECTOR) : [];
         const layout = stageLabelLayout(
           index,
           t,
@@ -263,6 +268,7 @@ function PlayableStage({
           modeRef.current.kind === 'car' ? modeRef.current.car : null,
           blocked,
           modeRef.current,
+          ghostCarRef.current,
         );
         const children = labels.children;
         const leashes = leashRef.current?.children;
@@ -274,6 +280,8 @@ function PlayableStage({
           el.style.transform = `translate(${place.x}px, ${place.y}px)`;
           el.style.opacity = place.visible ? '1' : '0';
           el.dataset.slot = String(place.slot);
+          if (place.shared !== undefined) el.dataset.shared = 'true';
+          else delete el.dataset.shared;
           const line = leashes?.[car] as SVGLineElement | undefined;
           if (line) {
             if (place.visible && place.leash) {
@@ -312,6 +320,8 @@ function PlayableStage({
         const next = computeOverlay(clock.time);
         flushSync(() => setOverlay(next));
       }
+      const stage = hostRef.current?.parentElement;
+      if (stage) r.setPanels(panelBoxes(stage, CAMERA_PANEL_SELECTOR));
       const snap = r.render(clock.time);
       updateDomOverlays(snap.t, snap.view, snap.viewport);
       if (!forceOverlay && performance.now() - lastOverlayWall.current > 100) {
@@ -664,6 +674,11 @@ function PlayableStage({
                 <span className="car-label__pos">{row.position}</span>
               ) : null}
               <span className="car-label__code">{shortCode(car.name)}</span>
+              {ghost && car.index !== ghostCar && ghostCar !== null ? (
+                <span className="car-label__code car-label__also">
+                  {shortCode(index.cars[ghostCar]?.name ?? '')}
+                </span>
+              ) : null}
             </div>
           );
         })}
@@ -765,8 +780,7 @@ function PlayableStage({
             className="fastest-flash contact-flash"
             data-testid="contact-flash"
             key={`contact-${contactFlash.car}-${contactFlash.other}-${contactFlash.at}`}
-            data-at={contactFlash.at}
-            style={flashStyle(overlay.t, contactFlash.at)}
+            /* An impact is a cut: both codes at full strength from its first frame. */
             role="status"
             aria-label={`Contact: ${index.cars[contactFlash.car]?.name ?? ''} hit ${index.cars[contactFlash.other]?.name ?? ''}`}
           >

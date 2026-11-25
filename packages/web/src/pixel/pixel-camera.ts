@@ -16,31 +16,21 @@
  */
 import {
   cameraAt,
+  chasePpm,
+  ladderFloor,
   leaderCameraCarAt,
+  viewportKey,
   type CameraMode,
   type View,
   type Viewport,
 } from '../race/camera';
+
+export { chasePpm, ladderFloor };
 import { poseAt, type ReplayIndex } from '../race/replay-index';
 
 /** Device pixels per art pixel for a device pixel ratio: 2 CSS pixels, rounded to whole device pixels. */
 export function devicePerArt(dpr: number): number {
   return Math.max(1, Math.round(2 * (dpr || 1)));
-}
-
-/** Zoom ladder: 2^(k/4) pixels per meter. */
-export function ladderFloor(ppm: number): number {
-  const k = Math.floor(Math.log2(Math.max(0.25, ppm)) * 4 + 1e-9);
-  return 2 ** (k / 4);
-}
-
-/**
- * The chase cameras' zoom: about 46 m across the short side of a full
- * stage (a GT car about 36 pixels long), never under 22 m on a small one.
- */
-export function chasePpm(artShort: number): number {
-  const span = Math.min(46, Math.max(22, artShort / 8));
-  return ladderFloor(Math.min(9.6, Math.max(3, artShort / span)));
 }
 
 export interface PixelView {
@@ -58,7 +48,7 @@ export interface PixelView {
   held: number | null;
 }
 
-const PACK_WINDOW_S = 2.5;
+const PACK_WINDOW_S = 1;
 const PACK_STEP_S = 0.25;
 
 const packCache = new WeakMap<ReplayIndex, Map<string, number>>();
@@ -67,7 +57,7 @@ const packCache = new WeakMap<ReplayIndex, Map<string, number>>();
 function packLevel(index: ReplayIndex, k: number, vp: Viewport, artPx: number): number {
   let cache = packCache.get(index);
   if (!cache) packCache.set(index, (cache = new Map<string, number>()));
-  const key = `${vp.width}x${vp.height}@${artPx}:${k}`;
+  const key = `${viewportKey(vp)}@${artPx}:${k}`;
   const hit = cache.get(key);
   if (hit !== undefined) return hit;
   let z = Infinity;
@@ -82,16 +72,28 @@ function packLevel(index: ReplayIndex, k: number, vp: Viewport, artPx: number): 
   return level;
 }
 
+/** The pack zoom holds for blocks of this many replay seconds, so it steps at most this often. */
+const PACK_BLOCK_S = 1.25;
+
+function blockLevel(index: ReplayIndex, b: number, vp: Viewport, artPx: number): number {
+  const per = Math.round(PACK_BLOCK_S / PACK_STEP_S);
+  let z = Infinity;
+  for (let k = b * per - 1; k <= (b + 1) * per; k++) z = Math.min(z, packLevel(index, k, vp, artPx));
+  return z;
+}
+
 /**
- * The pack camera's zoom: the window's widest, and never a step in for a
- * single quarter second, so the zoom does not pop in and straight back out.
+ * The pack camera's zoom: the widest its block needs (each step's need is the
+ * widest over the window round it), changing only between blocks and never
+ * a step in for a single block, so the zoom does not pop in and straight
+ * back out.
  */
 function packPpm(index: ReplayIndex, t: number, vp: Viewport, artPx: number): number {
-  const k = Math.floor(t / PACK_STEP_S);
+  const b = Math.floor(t / PACK_BLOCK_S + 1e-9);
   return Math.min(
-    packLevel(index, k - 1, vp, artPx),
-    packLevel(index, k, vp, artPx),
-    packLevel(index, k + 1, vp, artPx),
+    blockLevel(index, b - 1, vp, artPx),
+    blockLevel(index, b, vp, artPx),
+    blockLevel(index, b + 1, vp, artPx),
   );
 }
 
@@ -107,6 +109,9 @@ export function modePpm(
   if (mode.kind === 'track') return cameraAt(index, mode, t, vp).zoom / artPx;
   const chase = chasePpm(short);
   if (mode.kind === 'pack') return Math.min(chase, packPpm(index, t, vp, artPx));
+  // The leader camera opens on the grid at its own ladder zoom and eases into
+  // the chase; the chase zoom is the ladder's, so this is the chase after that.
+  if (mode.kind === 'leader') return Math.min(chase, ladderFloor(cameraAt(index, mode, t, vp).zoom / artPx));
   return chase;
 }
 
@@ -127,9 +132,12 @@ export function placeView(
 ): PixelView {
   const halfW = vp.width / artPx / 2;
   const halfH = vp.height / artPx / 2;
+  // The world point at the anchor lands on the anchor at this zoom.
+  const ax = (raw.ax ?? vp.width / 2) / artPx;
+  const ay = (raw.ay ?? vp.height / 2) / artPx;
   // The camera, on whole device pixels: what the overlays position against.
-  const viewLeft = Math.round((raw.cx * ppm - halfW) * devPx) / devPx;
-  const viewTop = Math.round((raw.cy * ppm - halfH) * devPx) / devPx;
+  const viewLeft = Math.round((raw.cx * ppm - ax) * devPx) / devPx;
+  const viewTop = Math.round((raw.cy * ppm - ay) * devPx) / devPx;
   let left = viewLeft;
   let top = viewTop;
   if (hold !== null) {
@@ -152,6 +160,31 @@ export function placeView(
     view: { cx: (viewLeft + halfW) / ppm, cy: (viewTop + halfH) / ppm, zoom: ppm * artPx },
     held: hold,
   };
+}
+
+/**
+ * The camera the stage draws at time t: the mode's view at its ladder zoom,
+ * on whole device pixels. A pure function of t, so the car labels decide
+ * their slots against exactly the picture they are drawn over.
+ */
+export function renderedView(
+  index: ReplayIndex,
+  mode: CameraMode,
+  t: number,
+  vp: Viewport,
+): PixelView {
+  const artPx = vp.artPx ?? 2;
+  const devPx = vp.devPx ?? 2;
+  return placeView(
+    index,
+    cameraAt(index, mode, t, vp),
+    modePpm(index, mode, t, vp, artPx),
+    vp,
+    artPx,
+    devPx,
+    heldCar(index, mode, t),
+    t,
+  );
 }
 
 /** The car a chase camera follows at t, if the mode follows one. */

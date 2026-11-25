@@ -10,7 +10,14 @@
  */
 import { Application, BufferImageSource, Sprite, Texture } from 'pixi.js';
 import { PALETTE } from '../lib/palette';
-import { blendViews, cameraAt, type CameraMode, type View, type Viewport } from './camera';
+import {
+  blendViews,
+  cameraAt,
+  type CameraMode,
+  type Rect,
+  type View,
+  type Viewport,
+} from './camera';
 import type { ReplayIndex } from './replay-index';
 import { devicePerArt, heldCar, ladderFloor, modePpm, placeView } from '../pixel/pixel-camera';
 import { PixelScene } from '../pixel/scene';
@@ -59,6 +66,7 @@ export class RaceRenderer {
   private lastView: View | null = null;
   private focusCar: number | null = null;
   private vp: Viewport = { width: 1, height: 1 };
+  private panels: Rect[] = [];
   private dpr = 1;
   private destroyed = false;
 
@@ -152,6 +160,42 @@ export class RaceRenderer {
     this.scene.setGhost(car);
   }
 
+  /**
+   * The broadcast panels that stay put over the stage, in its CSS pixels: the
+   * pack and grid framings keep the cars clear of them. Whole pixels, so a
+   * sub-pixel layout change does not start a new framing.
+   */
+  setPanels(panels: Rect[]): void {
+    const next = panels.map((p) => ({
+      x: Math.round(p.x),
+      y: Math.round(p.y),
+      w: Math.round(p.w),
+      h: Math.round(p.h),
+    }));
+    const same =
+      next.length === this.panels.length &&
+      next.every((p, i) => {
+        const q = this.panels[i]!;
+        return p.x === q.x && p.y === q.y && p.w === q.w && p.h === q.h;
+      });
+    if (same) return;
+    this.panels = next;
+    this.vp = this.viewportFor(this.vp.width, this.vp.height);
+  }
+
+  private viewportFor(width: number, height: number): Viewport {
+    const P = devicePerArt(this.dpr);
+    return {
+      width,
+      height,
+      panels: this.panels,
+      artPx: P / this.dpr,
+      devPx: P,
+      reducedMotion:
+        typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches,
+    };
+  }
+
   /** Device pixels per art pixel. */
   get devicePixels(): number {
     return devicePerArt(this.dpr);
@@ -163,8 +207,8 @@ export class RaceRenderer {
     const h = Math.max(1, Math.round(rect.height));
     const dpr = window.devicePixelRatio || 1;
     if (w === this.vp.width && h === this.vp.height && dpr === this.dpr) return;
-    this.vp = { width: w, height: h };
     this.dpr = dpr;
+    this.vp = this.viewportFor(w, h);
     const dw = Math.max(1, Math.round(w * dpr));
     const dh = Math.max(1, Math.round(h * dpr));
     this.app.renderer.resize(dw, dh);
@@ -204,7 +248,12 @@ export class RaceRenderer {
       if (u >= 1) this.blendFrom = null;
       else {
         // The pan eases; the zoom steps along the ladder on the way.
-        raw = blendViews(this.blendFrom, { ...target, zoom: ppm * artPx }, easeOutQuint(u));
+        raw = blendViews(
+          this.blendFrom,
+          { ...target, zoom: ppm * artPx },
+          easeOutQuint(u),
+          this.vp,
+        );
         ppm = ladderFloor(raw.zoom / artPx);
       }
     }
