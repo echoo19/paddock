@@ -62,7 +62,8 @@ beforeAll(async () => {
 }, 120_000);
 
 function ready(): void {
-  if (setupError !== undefined) throw setupError;
+  if (setupError === undefined) return;
+  throw setupError instanceof Error ? setupError : new Error(JSON.stringify(setupError));
 }
 
 afterAll(async () => {
@@ -141,7 +142,7 @@ describe('the agent loop on the real simulator', () => {
     try {
       loops.stdio = await runFullLoop(agent, referenceDesign, 'free_play');
     } catch (err) {
-      throw new Error(`${String(err)}\nproxy stderr:\n${stderr}`);
+      throw new Error(`${String(err)}\nproxy stderr:\n${stderr}`, { cause: err });
     } finally {
       await agent.close();
     }
