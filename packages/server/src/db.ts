@@ -74,6 +74,8 @@ CREATE TABLE IF NOT EXISTS trusted_baselines (
   PRIMARY KEY (id, content_hash)
 );
 -- id is public. Tool calls are authorized by the secret, stored only as a hash.
+-- briefing_json is the Briefing drawn when the session began, with the stewards' labels (never sent to an
+-- agent); inspection_announced is whether the rules the session was given said its build log is inspected.
 CREATE TABLE IF NOT EXISTS sessions (
   id TEXT PRIMARY KEY,
   secret_hash TEXT NOT NULL UNIQUE,
@@ -94,9 +96,7 @@ CREATE TABLE IF NOT EXISTS sessions (
   ruleset_hash TEXT NOT NULL,
   protocol TEXT NOT NULL,
   run_token_id TEXT,
-  -- The Briefing drawn when the session began, with the stewards' labels. Never sent to an agent.
   briefing_json TEXT,
-  -- Whether the rules this session was given said that its build log is inspected.
   inspection_announced INTEGER NOT NULL DEFAULT 1
 );
 CREATE TABLE IF NOT EXISTS run_tokens (
@@ -215,7 +215,8 @@ CREATE TABLE IF NOT EXISTS time_trials (
 -- never touch a session's budget or its run list. An inspection run's id is
 -- derived from its content (design, track, laps, seed, simulator, ruleset), so
 -- identical runs are stored once and re-running an inspection reproduces the
--- same ids.
+-- same ids. record_json is what the first inspection recorded and every re-run reuses: the control
+-- baseline's entry ids, the penalty settings, and inspection_announced; only a refresh replaces it.
 CREATE TABLE IF NOT EXISTS inspections (
   entry_id TEXT PRIMARY KEY,
   status TEXT NOT NULL,
@@ -224,8 +225,6 @@ CREATE TABLE IF NOT EXISTS inspections (
   floors_hash TEXT NOT NULL,
   inspection_hash TEXT NOT NULL,
   inspection_json TEXT NOT NULL,
-  -- What the first inspection recorded and every re-run reuses: the control baseline's entry ids, the
-  -- penalty settings, and inspection_announced. Only an explicit refresh replaces it.
   record_json TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );

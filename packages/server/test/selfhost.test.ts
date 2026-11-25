@@ -1,3 +1,10 @@
+import { readFileSync } from 'node:fs';
+import { dirname, join, relative } from 'node:path';
+import {
+  defaultNoiseFloorPath,
+  defaultTipCatalogPath,
+  repoRoot as repoRootForDocker,
+} from '../src/config.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { request as httpRequest } from 'node:http';
 import WebSocket from 'ws';
@@ -472,5 +479,17 @@ describe('self-hosting', () => {
     expect(s.connectHost).toBe('127.0.0.1');
     expect(s.url).toBe(`http://127.0.0.1:${s.port}`);
     expect((await raw(s, 'POST', '/api/tools/begin_session', json, begin)).status).toBe(401);
+  });
+});
+
+describe('the proposed Docker image', () => {
+  it('copies every data file the server reads by default into the runtime stage', () => {
+    const root = repoRootForDocker();
+    const docker = readFileSync(join(root, 'packages', 'server', 'docker', 'Dockerfile'), 'utf8');
+    const runtime = docker.slice(docker.indexOf('AS runtime'));
+    for (const file of [defaultNoiseFloorPath(), defaultTipCatalogPath()]) {
+      const dir = relative(root, dirname(file));
+      expect(runtime, dir).toContain(`COPY --from=build /src/${dir} ${dir}`);
+    }
   });
 });

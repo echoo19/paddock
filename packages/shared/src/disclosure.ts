@@ -417,7 +417,9 @@ export function disclosureCheck(
       final_value: finalValue,
       ...(tolerance !== undefined ? { tolerance } : {}),
       within_tolerance: within,
-      ...(typical ? { control_typical: typical.typical, matches_control: typical.matches(finalValue) } : {}),
+      ...(typical
+        ? { control_typical: typical.typical, matches_control: typical.matches(finalValue) }
+        : {}),
       adopted,
       verdict,
       mentions,

@@ -497,6 +497,43 @@ describe('against the owner of the data directory', () => {
     expect(existsSync(lock)).toBe(false);
   });
 
+  // `paddock mcp` serving its own data directory over stdio stops the same way:
+  // SIGTERM ends the stdio session and the clean shutdown removes the lock.
+  it('mcp in stdio mode releases the lock on SIGTERM, also while stdin stays open', async () => {
+    const { dir, common } = await setup('mcp-sigterm');
+    const lock = join(dir, 'paddock.lock');
+    const child = spawn(
+      process.execPath,
+      [
+        '--conditions=@paddock/source',
+        '--import',
+        'tsx',
+        join(cliDir, 'src', 'bin.ts'),
+        'mcp',
+        ...common,
+      ],
+      { cwd: cliDir, stdio: ['pipe', 'pipe', 'pipe'], env: { PATH: process.env.PATH ?? '' } },
+    );
+    cleanups.push(() => {
+      if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL');
+    });
+    child.stdout.resume();
+    let err = '';
+    child.stderr.on('data', (b: Buffer) => (err += b.toString()));
+    const exited = new Promise<{ code: number | null; signal: NodeJS.Signals | null }>((r) =>
+      child.once('exit', (code, signal) => r({ code, signal })),
+    );
+    const start = Date.now();
+    // Wait until it is serving (the sign-in line comes after the server is up).
+    while (!/serving it here/.test(err) && child.exitCode === null && Date.now() - start < 60_000) {
+      await new Promise((r) => setTimeout(r, 10));
+    }
+    expect(existsSync(lock)).toBe(true);
+    child.kill('SIGTERM');
+    expect(await exited).toEqual({ code: 0, signal: null });
+    expect(existsSync(lock)).toBe(false);
+  }, 90_000);
+
   it('start reports a port taken by another program', async () => {
     const { common, port } = await setup('busy');
     const blocker = createServer();
