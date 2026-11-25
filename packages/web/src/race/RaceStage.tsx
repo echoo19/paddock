@@ -7,7 +7,7 @@
  * minimap dots) are written straight to the DOM; the tower and lap counter go
  * through React at about 10 Hz, and immediately on seek or pause.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { useLatest } from '../data/hooks';
 import type { RaceResult, Replay } from '@paddock/shared';
@@ -533,8 +533,11 @@ function PlayableStage({
   }, [testHooks, seek, clock, drawNow, frameTimes, intervals, stateFor]);
 
   // Swapping which car is solid is a cut: the camera moves to the new solid
-  // car at once, the frame still a function of replay time.
-  useEffect(() => {
+  // car at once, the frame still a function of replay time. A layout effect,
+  // so the renderer has the new ghost in the same commit that presses the
+  // control: with a passive effect, anything that drew between the commit and
+  // the effect (a pause, a seek) drew the old ghost under the new control.
+  useLayoutEffect(() => {
     if (ghostCar === null || ghostCarRef.current === ghostCar) return;
     ghostCarRef.current = ghostCar;
     rendererRef.current?.setGhost(ghostCar);
