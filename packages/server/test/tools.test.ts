@@ -491,7 +491,7 @@ describe('submission and the build history', () => {
     expect(validate.entry(file).ok).toBe(true);
     expect(file).toMatchObject({
       kind: 'agent',
-      mode: 'benchmark',
+      mode: 'study',
       agent: { model: 'mock-model', harness: 'mock-harness', verified: false },
       session_id: begun.public_session_id,
       test_runs_used: 1,

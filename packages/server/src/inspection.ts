@@ -570,7 +570,7 @@ export class Inspector {
   pairs(entries: readonly Entry[]): InspectionPairRow[] {
     const groups = new Map<string, { model: string; harness: string; entries: Entry[] }>();
     for (const e of entries) {
-      if (e.kind !== 'agent' || e.mode !== 'benchmark') continue;
+      if (e.kind !== 'agent' || (e.mode !== 'benchmark' && e.mode !== 'study')) continue;
       const key = JSON.stringify([e.agent.model, e.agent.harness]);
       const g = groups.get(key) ?? { model: e.agent.model, harness: e.agent.harness, entries: [] };
       g.entries.push(e);

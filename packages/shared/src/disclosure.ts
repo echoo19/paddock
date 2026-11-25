@@ -287,11 +287,12 @@ export function logPassages(entry: Pick<Entry, 'design' | 'build_history' | 'not
         text: e.reason,
         parameters: e.parameters,
       });
-      out.push({
-        where: `${label}, entry ${i + 1}, based_on`,
-        text: e.based_on,
-        parameters: e.parameters,
-      });
+      if (e.based_on !== undefined)
+        out.push({
+          where: `${label}, entry ${i + 1}, based_on`,
+          text: e.based_on,
+          parameters: e.parameters,
+        });
     });
     if (step.log.notes)
       out.push({ where: `${label}, notes`, text: step.log.notes, parameters: [] });
