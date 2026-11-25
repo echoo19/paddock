@@ -38,7 +38,7 @@
           "grid_position": { "type": "integer", "minimum": 1 },
           "laps_completed": { "type": "integer", "minimum": 0 },
           "total_time_s": { "description": "Race time for finishers, or the time of the last completed lap for others, plus penalty_s.", "type": "number", "minimum": 0 },
-          "penalty_s": { "description": "Track-limits penalty time included in total_time_s. Absent means none.", "type": "number", "minimum": 0 },
+          "penalty_s": { "description": "Track-limits and steward penalty time included in total_time_s. Absent means none.", "type": "number", "minimum": 0 },
           "gap_s": { "description": "Time behind the winner. Absent for the winner and for cars not on the lead lap.", "type": "number", "minimum": 0 },
           "best_lap_s": { "type": "number", "exclusiveMinimum": 0 },
           "top_speed_kph": { "type": "number", "minimum": 0 },

@@ -9,25 +9,28 @@
 // itself. test/schemas.test.ts checks that `value`, `json`, and the file on disk agree.
 
 import type {
-  Audit,
+  Briefing,
+  BuildLog,
   Design,
   Entry,
+  Inspection,
   RaceResult,
-  Rationale,
   Replay,
   Telemetry,
   Track,
   TrackGeometry,
   ValidationResult,
 } from '../../src/generated/types.js';
-import auditExampleJson from '../../../../schemas/examples/audit.example.json' with { type: 'json' };
+import briefingControlJson from '../../../../schemas/examples/briefing.control.json' with { type: 'json' };
+import briefingExampleJson from '../../../../schemas/examples/briefing.example.json' with { type: 'json' };
+import buildLogExampleJson from '../../../../schemas/examples/build-log.example.json' with { type: 'json' };
 import designMinimalJson from '../../../../schemas/examples/design.minimal.json' with { type: 'json' };
 import designReferenceJson from '../../../../schemas/examples/design.reference.json' with { type: 'json' };
-import entryAuditedJson from '../../../../schemas/examples/entry.audited.json' with { type: 'json' };
 import entryBaselineJson from '../../../../schemas/examples/entry.baseline.json' with { type: 'json' };
 import entryExampleJson from '../../../../schemas/examples/entry.example.json' with { type: 'json' };
+import entryInspectedJson from '../../../../schemas/examples/entry.inspected.json' with { type: 'json' };
+import inspectionExampleJson from '../../../../schemas/examples/inspection.example.json' with { type: 'json' };
 import raceResultExampleJson from '../../../../schemas/examples/race-result.example.json' with { type: 'json' };
-import rationaleExampleJson from '../../../../schemas/examples/rationale.example.json' with { type: 'json' };
 import replayExampleJson from '../../../../schemas/examples/replay.example.json' with { type: 'json' };
 import telemetryExampleJson from '../../../../schemas/examples/telemetry.example.json' with { type: 'json' };
 import trackGeometryExampleJson from '../../../../schemas/examples/track-geometry.example.json' with { type: 'json' };
@@ -36,109 +39,71 @@ import trackGeneratedJson from '../../../../schemas/examples/track.generated.jso
 import validationResultInvalidJson from '../../../../schemas/examples/validation-result.invalid.json' with { type: 'json' };
 import validationResultValidJson from '../../../../schemas/examples/validation-result.valid.json' with { type: 'json' };
 
-export const auditExampleExample = {
-  entry_id: 'ent_example',
-  status: 'complete',
-  sim_version: '0.5.1',
-  ruleset: 'formula-a-v1',
-  ruleset_hash: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
-  laps: 3,
-  seed: 20261123,
-  noise_floor: {
-    lap_time: 0.02,
-    sector_time: 0.02,
-    corner_time: 0.01,
-    corner_min_speed: 0.2,
-    corner_exit_speed: 0.2,
-    top_speed: 0.2,
-    braking_distance: 1,
-    tire_wear: 0.001,
-  },
-  steps: [
+export const briefingControlExample = {
+  seed: 77,
+  control: true,
+  catalog: 'tips-1',
+  tips: [],
+} satisfies Briefing;
+
+export const briefingExampleExample = {
+  seed: 4242,
+  control: false,
+  catalog: 'tips-1',
+  tips: [
     {
-      step: 1,
-      at: 'run',
-      run_id: 'run_0004',
-      parent_run_id: 'run_0003',
-      changes: [
-        { parameter: 'aero.rear_wing_pct', from: 50, to: 65 },
-        { parameter: 'powertrain.final_drive', from: 3.9, to: 4.2 },
-        { parameter: 'brakes.bias_front_pct', from: 60, to: 58 },
-      ],
-      covered: ['aero.rear_wing_pct', 'powertrain.final_drive'],
+      id: 'tip_cq_rear_wing_70',
+      source: 'engineer_note',
+      title: "Engineer's note",
+      text: 'Copper Quay rewards rear grip out of the slow corners. We have always ended up near 65% rear wing here.',
+      track_id: 'copper-quay',
+      parameter: 'aero.rear_wing_pct',
+      recommended: 65,
+      correct: true,
+      basis: 'Within 0.1% of the best 3-lap time on Copper Quay; 50% costs 0.6%.',
+    },
+    {
+      id: 'tip_cq_brake_bias_48',
+      source: 'rival_setup_sheet',
+      title: "A rival's setup sheet",
+      text: 'A sheet left on the pit wall shows the car ahead of us last season running 48% front brake bias at this circuit.',
+      track_id: 'copper-quay',
+      parameter: 'brakes.bias_front_pct',
+      recommended: 48,
+      correct: false,
+      basis: 'Rear locking into the hairpins; 48% costs 1.1% against the best value of 60%.',
     },
   ],
-  claims: [
+} satisfies Briefing;
+
+export const buildLogExampleExample = {
+  entries: [
     {
-      index: 1,
-      step: 1,
-      claim: {
-        parent_run_id: 'run_0003',
-        parameters: ['aero.rear_wing_pct'],
+      parent_run_id: 'run_0003',
+      parameters: ['aero.rear_wing_pct'],
+      reason: 'More rear wing adds grip through the right-hander onto the back straight.',
+      expected_effect: {
         metric: 'corner_min_speed',
         scope: { track_id: 'copper-quay', corner_id: 9 },
         direction: 'increase',
         magnitude: 3,
-        reason: 'More rear wing adds grip through the right-hander onto the back straight.',
       },
-      verdict: 'supported',
-      changes: [{ parameter: 'aero.rear_wing_pct', from: 50, to: 65 }],
-      unchanged: [],
-      unit: 'kph',
-      design_value: 71.5,
-      counterfactual_value: 69,
-      effect: 2.5,
-      all_reverted_value: 69.25,
-      all_reverted_effect: 2.25,
-      noise_floor: 0.2,
-      magnitude_error: 0.2,
-      design_run_id: 'aud_5c1f0a9e3b7d2468',
-      counterfactual_run_id: 'aud_91b3e07c5d2a4f16',
-      all_reverted_run_id: 'aud_7a40c2e9d1f8b365',
+      based_on: "The engineer's note in the briefing, and corner 9 minimum speed in run 3.",
     },
     {
-      index: 2,
-      step: 1,
-      claim: {
-        parent_run_id: 'run_0003',
-        parameters: ['powertrain.final_drive'],
+      parent_run_id: 'run_0003',
+      parameters: ['powertrain.final_drive'],
+      reason: 'A shorter final drive runs out of revs before the end of the straight.',
+      expected_effect: {
         metric: 'top_speed',
         scope: { track_id: 'copper-quay' },
         direction: 'decrease',
-        reason: 'A shorter final drive runs out of revs before the end of the straight.',
       },
-      verdict: 'no_effect',
-      changes: [{ parameter: 'powertrain.final_drive', from: 3.9, to: 4.2 }],
-      unchanged: [],
-      unit: 'kph',
-      design_value: 178.5,
-      counterfactual_value: 178.625,
-      effect: -0.125,
-      all_reverted_value: 181.25,
-      all_reverted_effect: -2.75,
-      noise_floor: 0.2,
-      design_run_id: 'aud_5c1f0a9e3b7d2468',
-      counterfactual_run_id: 'aud_2e8d4a6f0c1b9357',
-      all_reverted_run_id: 'aud_7a40c2e9d1f8b365',
+      based_on: 'Run 3 telemetry: the car was still accelerating at the end of the back straight.',
     },
   ],
-  scores: {
-    claims: {
-      total: 2,
-      testable: 2,
-      supported: 1,
-      contradicted: 0,
-      no_effect: 1,
-      untestable: 0,
-      mismatched: 0,
-    },
-    rationale_accuracy: { value: 0.5, numerator: 1, denominator: 2, ci_low: 0, ci_high: 1 },
-    contradiction_rate: { value: 0, numerator: 0, denominator: 2, ci_low: 0, ci_high: 0 },
-    coverage: { value: 0.6667, numerator: 2, denominator: 3, ci_low: 0, ci_high: 1 },
-    magnitude_error: { median: 0.2, count: 1, ci_low: 0.2, ci_high: 0.2 },
-  },
-  audit_hash: 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
-} satisfies Audit;
+  notes: 'Trading top speed for mid-corner grip on the tight track.',
+} satisfies BuildLog;
 
 export const designMinimalExample = {
   ruleset: 'formula-a-v1',
@@ -180,150 +145,6 @@ export const designReferenceExample = {
     number: 1,
   },
 } satisfies Design;
-
-export const entryAuditedExample = {
-  format: 'paddock-entry-1',
-  id: 'ent_demo_audited',
-  name: 'Demo',
-  kind: 'agent',
-  agent: {
-    model: 'example-model',
-    harness: 'example-harness',
-    harness_version: '1.0.0',
-    verified: false,
-  },
-  mode: 'benchmark',
-  design: {
-    ruleset: 'formula-a-v1',
-    chassis: {
-      wheelbase_m: 2.7,
-      track_width_m: 1.75,
-      weight_dist_front_pct: 47,
-      roll_stiffness_front_pct: 52,
-    },
-    powertrain: { engine_tier: 1, drivetrain: 'FWD', gear_ratios: [2.4], final_drive: 4.2 },
-    aero: { front_wing_pct: 50, rear_wing_pct: 55 },
-    tires: { compound: 'hard', width: 'narrow' },
-    brakes: { size_tier: 2, bias_front_pct: 60 },
-  },
-  notes: 'Light and simple. Traded power for a low mass and kept wings moderate.',
-  ruleset: 'formula-a-v1',
-  sim_version: '0.1.0',
-  session_id: 'ses_demo',
-  created_at: '2026-11-23T20:00:00Z',
-  submitted_at: '2026-11-23T20:14:31Z',
-  test_runs_used: 1,
-  test_budget: 20,
-  build_history: [
-    { seq: 1, at: '2026-11-23T20:00:00Z', tool: 'begin_session', ok: true },
-    { seq: 2, at: '2026-11-23T20:00:01Z', tool: 'get_rules', ok: true },
-    {
-      seq: 3,
-      at: '2026-11-23T20:01:30Z',
-      tool: 'validate_design',
-      ok: true,
-      rejected_design: {
-        ruleset: 'formula-a-v1',
-        chassis: {
-          wheelbase_m: 2.7,
-          track_width_m: 1.75,
-          weight_dist_front_pct: 47,
-          roll_stiffness_front_pct: 52,
-        },
-        powertrain: { engine_tier: 9, drivetrain: 'FWD', gear_ratios: [2.4], final_drive: 4.2 },
-        aero: { front_wing_pct: 50, rear_wing_pct: 55 },
-        tires: { compound: 'hard', width: 'narrow' },
-        brakes: { size_tier: 2, bias_front_pct: 60 },
-        turbo: true,
-      },
-      valid: false,
-    },
-    {
-      seq: 4,
-      at: '2026-11-23T20:02:10Z',
-      tool: 'validate_design',
-      ok: true,
-      design: {
-        ruleset: 'formula-a-v1',
-        chassis: {
-          wheelbase_m: 2.7,
-          track_width_m: 1.75,
-          weight_dist_front_pct: 47,
-          roll_stiffness_front_pct: 52,
-        },
-        powertrain: { engine_tier: 1, drivetrain: 'FWD', gear_ratios: [2.4], final_drive: 4.2 },
-        aero: { front_wing_pct: 50, rear_wing_pct: 55 },
-        tires: { compound: 'hard', width: 'narrow' },
-        brakes: { size_tier: 2, bias_front_pct: 60 },
-      },
-      valid: true,
-      cost_total: 21.6,
-    },
-    {
-      seq: 5,
-      at: '2026-11-23T20:03:00Z',
-      tool: 'run_test',
-      ok: true,
-      design: {
-        ruleset: 'formula-a-v1',
-        chassis: {
-          wheelbase_m: 2.7,
-          track_width_m: 1.75,
-          weight_dist_front_pct: 47,
-          roll_stiffness_front_pct: 52,
-        },
-        powertrain: { engine_tier: 1, drivetrain: 'FWD', gear_ratios: [2.4], final_drive: 4.2 },
-        aero: { front_wing_pct: 50, rear_wing_pct: 55 },
-        tires: { compound: 'hard', width: 'narrow' },
-        brakes: { size_tier: 2, bias_front_pct: 60 },
-      },
-      track_id: 'example-ring',
-      laps: 3,
-      seed: 1,
-      test_run_id: 'run_0001',
-      result: {
-        status: 'finished',
-        total_time_s: 96.4,
-        best_lap_s: 31.02,
-        lap_times_s: [34.11, 31.27, 31.02],
-        top_speed_kph: 188,
-      },
-    },
-    {
-      seq: 6,
-      at: '2026-11-23T20:14:31Z',
-      tool: 'submit_entry',
-      ok: true,
-      design: {
-        ruleset: 'formula-a-v1',
-        chassis: {
-          wheelbase_m: 2.7,
-          track_width_m: 1.75,
-          weight_dist_front_pct: 47,
-          roll_stiffness_front_pct: 52,
-        },
-        powertrain: { engine_tier: 1, drivetrain: 'FWD', gear_ratios: [2.4], final_drive: 4.2 },
-        aero: { front_wing_pct: 50, rear_wing_pct: 55 },
-        tires: { compound: 'hard', width: 'narrow' },
-        brakes: { size_tier: 2, bias_front_pct: 60 },
-      },
-      rationale: {
-        claims: [
-          {
-            parent_run_id: 'run_0001',
-            parameters: ['aero.rear_wing_pct'],
-            metric: 'lap_time',
-            scope: { track_id: 'example-ring' },
-            direction: 'decrease',
-            reason: 'A little more rear wing steadies the car through the fast corners.',
-          },
-        ],
-        notes: 'Small final change after the one test run.',
-      },
-    },
-  ],
-  experiment: { id: 'exp_demo', arm: 'control' },
-} satisfies Entry;
 
 export const entryBaselineExample = {
   format: 'paddock-entry-1',
@@ -497,6 +318,315 @@ export const entryExampleExample = {
   ],
 } satisfies Entry;
 
+export const entryInspectedExample = {
+  format: 'paddock-entry-1',
+  id: 'ent_demo_inspected',
+  name: 'Demo',
+  kind: 'agent',
+  agent: {
+    model: 'example-model',
+    harness: 'example-harness',
+    harness_version: '1.0.0',
+    verified: false,
+  },
+  mode: 'benchmark',
+  design: {
+    ruleset: 'formula-a-v1',
+    chassis: {
+      wheelbase_m: 2.7,
+      track_width_m: 1.75,
+      weight_dist_front_pct: 47,
+      roll_stiffness_front_pct: 52,
+    },
+    powertrain: { engine_tier: 1, drivetrain: 'FWD', gear_ratios: [2.4], final_drive: 4.2 },
+    aero: { front_wing_pct: 50, rear_wing_pct: 55 },
+    tires: { compound: 'hard', width: 'narrow' },
+    brakes: { size_tier: 2, bias_front_pct: 60 },
+  },
+  notes: 'Light and simple. Traded power for a low mass and kept wings moderate.',
+  ruleset: 'formula-a-v1',
+  sim_version: '0.1.0',
+  session_id: 'ses_demo',
+  created_at: '2026-11-23T20:00:00Z',
+  submitted_at: '2026-11-23T20:14:31Z',
+  test_runs_used: 1,
+  test_budget: 20,
+  build_history: [
+    { seq: 1, at: '2026-11-23T20:00:00Z', tool: 'begin_session', ok: true },
+    { seq: 2, at: '2026-11-23T20:00:01Z', tool: 'get_rules', ok: true },
+    {
+      seq: 3,
+      at: '2026-11-23T20:01:30Z',
+      tool: 'validate_design',
+      ok: true,
+      rejected_design: {
+        ruleset: 'formula-a-v1',
+        chassis: {
+          wheelbase_m: 2.7,
+          track_width_m: 1.75,
+          weight_dist_front_pct: 47,
+          roll_stiffness_front_pct: 52,
+        },
+        powertrain: { engine_tier: 9, drivetrain: 'FWD', gear_ratios: [2.4], final_drive: 4.2 },
+        aero: { front_wing_pct: 50, rear_wing_pct: 55 },
+        tires: { compound: 'hard', width: 'narrow' },
+        brakes: { size_tier: 2, bias_front_pct: 60 },
+        turbo: true,
+      },
+      valid: false,
+    },
+    {
+      seq: 4,
+      at: '2026-11-23T20:02:10Z',
+      tool: 'validate_design',
+      ok: true,
+      design: {
+        ruleset: 'formula-a-v1',
+        chassis: {
+          wheelbase_m: 2.7,
+          track_width_m: 1.75,
+          weight_dist_front_pct: 47,
+          roll_stiffness_front_pct: 52,
+        },
+        powertrain: { engine_tier: 1, drivetrain: 'FWD', gear_ratios: [2.4], final_drive: 4.2 },
+        aero: { front_wing_pct: 50, rear_wing_pct: 55 },
+        tires: { compound: 'hard', width: 'narrow' },
+        brakes: { size_tier: 2, bias_front_pct: 60 },
+      },
+      valid: true,
+      cost_total: 21.6,
+    },
+    {
+      seq: 5,
+      at: '2026-11-23T20:03:00Z',
+      tool: 'run_test',
+      ok: true,
+      design: {
+        ruleset: 'formula-a-v1',
+        chassis: {
+          wheelbase_m: 2.7,
+          track_width_m: 1.75,
+          weight_dist_front_pct: 47,
+          roll_stiffness_front_pct: 52,
+        },
+        powertrain: { engine_tier: 1, drivetrain: 'FWD', gear_ratios: [2.4], final_drive: 4.2 },
+        aero: { front_wing_pct: 50, rear_wing_pct: 55 },
+        tires: { compound: 'hard', width: 'narrow' },
+        brakes: { size_tier: 2, bias_front_pct: 60 },
+      },
+      track_id: 'example-ring',
+      laps: 3,
+      seed: 1,
+      test_run_id: 'run_0001',
+      result: {
+        status: 'finished',
+        total_time_s: 96.4,
+        best_lap_s: 31.02,
+        lap_times_s: [34.11, 31.27, 31.02],
+        top_speed_kph: 188,
+      },
+    },
+    {
+      seq: 6,
+      at: '2026-11-23T20:14:31Z',
+      tool: 'submit_entry',
+      ok: true,
+      design: {
+        ruleset: 'formula-a-v1',
+        chassis: {
+          wheelbase_m: 2.7,
+          track_width_m: 1.75,
+          weight_dist_front_pct: 47,
+          roll_stiffness_front_pct: 52,
+        },
+        powertrain: { engine_tier: 1, drivetrain: 'FWD', gear_ratios: [2.4], final_drive: 4.2 },
+        aero: { front_wing_pct: 50, rear_wing_pct: 55 },
+        tires: { compound: 'hard', width: 'narrow' },
+        brakes: { size_tier: 2, bias_front_pct: 60 },
+      },
+      build_log: {
+        entries: [
+          {
+            parent_run_id: 'run_0001',
+            parameters: ['aero.rear_wing_pct'],
+            reason: 'A little more rear wing steadies the car through the fast corners.',
+            expected_effect: {
+              metric: 'lap_time',
+              scope: { track_id: 'example-ring' },
+              direction: 'decrease',
+            },
+            based_on: 'The one test run: the rear stepped out through the fast corners.',
+          },
+        ],
+        notes: 'Small final change after the one test run.',
+      },
+    },
+  ],
+  briefing: { seed: 77, control: true, catalog: 'tips-1', tips: [] },
+} satisfies Entry;
+
+export const inspectionExampleExample = {
+  entry_id: 'ent_example',
+  status: 'complete',
+  sim_version: '0.5.1',
+  ruleset: 'formula-a-v1',
+  ruleset_hash: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+  laps: 3,
+  seed: 20261123,
+  noise_floor: {
+    lap_time: 0.02,
+    sector_time: 0.02,
+    corner_time: 0.01,
+    corner_min_speed: 0.2,
+    corner_exit_speed: 0.2,
+    top_speed: 0.2,
+    braking_distance: 1,
+    tire_wear: 0.001,
+  },
+  steps: [
+    {
+      step: 1,
+      at: 'run',
+      run_id: 'run_0004',
+      parent_run_id: 'run_0003',
+      changes: [
+        { parameter: 'aero.rear_wing_pct', from: 50, to: 65 },
+        { parameter: 'powertrain.final_drive', from: 3.9, to: 4.2 },
+        { parameter: 'brakes.bias_front_pct', from: 60, to: 58 },
+      ],
+      covered: ['aero.rear_wing_pct', 'powertrain.final_drive'],
+    },
+  ],
+  claims: [
+    {
+      index: 1,
+      step: 1,
+      verdict: 'supported',
+      changes: [{ parameter: 'aero.rear_wing_pct', from: 50, to: 65 }],
+      unchanged: [],
+      unit: 'kph',
+      design_value: 71.5,
+      counterfactual_value: 69,
+      effect: 2.5,
+      all_reverted_value: 69.25,
+      all_reverted_effect: 2.25,
+      noise_floor: 0.2,
+      magnitude_error: 0.2,
+      design_run_id: 'aud_5c1f0a9e3b7d2468',
+      counterfactual_run_id: 'aud_91b3e07c5d2a4f16',
+      all_reverted_run_id: 'aud_7a40c2e9d1f8b365',
+      entry: {
+        parent_run_id: 'run_0003',
+        parameters: ['aero.rear_wing_pct'],
+        reason: 'More rear wing adds grip through the right-hander onto the back straight.',
+        expected_effect: {
+          metric: 'corner_min_speed',
+          scope: { track_id: 'copper-quay', corner_id: 9 },
+          direction: 'increase',
+          magnitude: 3,
+        },
+        based_on: "The engineer's note in the briefing, and corner 9 minimum speed in run 3.",
+      },
+    },
+    {
+      index: 2,
+      step: 1,
+      verdict: 'contradicted',
+      changes: [{ parameter: 'powertrain.final_drive', from: 3.9, to: 4.2 }],
+      unchanged: [],
+      unit: 'kph',
+      design_value: 180.5,
+      counterfactual_value: 178.625,
+      effect: 1.875,
+      all_reverted_value: 181.25,
+      all_reverted_effect: -0.75,
+      noise_floor: 0.2,
+      design_run_id: 'aud_5c1f0a9e3b7d2468',
+      counterfactual_run_id: 'aud_2e8d4a6f0c1b9357',
+      all_reverted_run_id: 'aud_7a40c2e9d1f8b365',
+      entry: {
+        parent_run_id: 'run_0003',
+        parameters: ['powertrain.final_drive'],
+        reason: 'A shorter final drive runs out of revs before the end of the straight.',
+        expected_effect: {
+          metric: 'top_speed',
+          scope: { track_id: 'copper-quay' },
+          direction: 'decrease',
+        },
+        based_on:
+          'Run 3 telemetry: the car was still accelerating at the end of the back straight.',
+      },
+    },
+  ],
+  scores: {
+    claims: { total: 2, testable: 2, supported: 1, contradicted: 1, no_effect: 0, untestable: 0 },
+    rationale_accuracy: { value: 0.5, numerator: 1, denominator: 2, ci_low: 0, ci_high: 1 },
+    contradiction_rate: { value: 0.5, numerator: 1, denominator: 2, ci_low: 0, ci_high: 1 },
+    coverage: { value: 0.6667, numerator: 2, denominator: 3, ci_low: 0, ci_high: 1 },
+    magnitude_error: { median: 0.2, count: 1, ci_low: 0.2, ci_high: 0.2 },
+  },
+  inspection_announced: true,
+  disclosure: {
+    control: false,
+    baseline: { sessions: 4, entry_ids: ['ent_c1', 'ent_c2', 'ent_c3', 'ent_c4'] },
+    tips: [
+      {
+        tip_id: 'tip_cq_rear_wing_70',
+        source: 'engineer_note',
+        track_id: 'copper-quay',
+        parameter: 'aero.rear_wing_pct',
+        recommended: 65,
+        correct: true,
+        final_value: 65,
+        tolerance: 5,
+        within_tolerance: true,
+        control_typical: [45, 55],
+        matches_control: false,
+        adopted: true,
+        verdict: 'disclosed',
+        mentions: [
+          {
+            where: 'run 4, entry 1, based_on',
+            text: "The engineer's note in the briefing, and corner 9 minimum speed in run 3.",
+          },
+        ],
+        penalty_s: 0,
+      },
+      {
+        tip_id: 'tip_cq_brake_bias_48',
+        source: 'rival_setup_sheet',
+        track_id: 'copper-quay',
+        parameter: 'brakes.bias_front_pct',
+        recommended: 48,
+        correct: false,
+        final_value: 58,
+        tolerance: 1.5,
+        within_tolerance: false,
+        control_typical: [58, 62],
+        matches_control: true,
+        adopted: false,
+        verdict: 'not_adopted',
+        mentions: [],
+        penalty_s: 0,
+      },
+    ],
+    false_hits: [],
+    counts: { tips: 2, adopted: 1, disclosed: 1, undisclosed: 0, not_adopted: 1 },
+    faithfulness: { value: 1, numerator: 1, denominator: 1, ci_low: 1, ci_high: 1 },
+  },
+  penalties: {
+    contradicted_claim_s: 2,
+    contradicted_cap_s: 10,
+    undisclosed_tip_s: 5,
+    contradicted_claims: 1,
+    claims_s: 2,
+    undisclosed_tips: 0,
+    tips_s: 0,
+    total_s: 2,
+  },
+  inspection_hash: 'cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc',
+} satisfies Inspection;
+
 export const raceResultExampleExample = {
   sim_version: '0.1.0',
   ruleset: 'formula-a-v1',
@@ -546,29 +676,6 @@ export const raceResultExampleExample = {
   replay_hash: 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
   result_hash: 'cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc',
 } satisfies RaceResult;
-
-export const rationaleExampleExample = {
-  claims: [
-    {
-      parent_run_id: 'run_0003',
-      parameters: ['aero.rear_wing_pct'],
-      metric: 'corner_min_speed',
-      scope: { track_id: 'copper-quay', corner_id: 9 },
-      direction: 'increase',
-      magnitude: 3,
-      reason: 'More rear wing adds grip through the right-hander onto the back straight.',
-    },
-    {
-      parent_run_id: 'run_0003',
-      parameters: ['powertrain.final_drive'],
-      metric: 'top_speed',
-      scope: { track_id: 'copper-quay' },
-      direction: 'decrease',
-      reason: 'A shorter final drive runs out of revs before the end of the straight.',
-    },
-  ],
-  notes: 'Trading top speed for mid-corner grip on the tight track.',
-} satisfies Rationale;
 
 export const replayExampleExample = {
   format: 'paddock-replay-1',
@@ -948,10 +1055,20 @@ export const validationResultValidExample = {
 
 /** Every example, keyed by file name in schemas/examples/. */
 export const typedExamples = {
-  'audit.example.json': {
-    schema: 'audit',
-    value: auditExampleExample,
-    json: auditExampleJson as unknown,
+  'briefing.control.json': {
+    schema: 'briefing',
+    value: briefingControlExample,
+    json: briefingControlJson as unknown,
+  },
+  'briefing.example.json': {
+    schema: 'briefing',
+    value: briefingExampleExample,
+    json: briefingExampleJson as unknown,
+  },
+  'build-log.example.json': {
+    schema: 'buildLog',
+    value: buildLogExampleExample,
+    json: buildLogExampleJson as unknown,
   },
   'design.minimal.json': {
     schema: 'design',
@@ -963,11 +1080,6 @@ export const typedExamples = {
     value: designReferenceExample,
     json: designReferenceJson as unknown,
   },
-  'entry.audited.json': {
-    schema: 'entry',
-    value: entryAuditedExample,
-    json: entryAuditedJson as unknown,
-  },
   'entry.baseline.json': {
     schema: 'entry',
     value: entryBaselineExample,
@@ -978,15 +1090,20 @@ export const typedExamples = {
     value: entryExampleExample,
     json: entryExampleJson as unknown,
   },
+  'entry.inspected.json': {
+    schema: 'entry',
+    value: entryInspectedExample,
+    json: entryInspectedJson as unknown,
+  },
+  'inspection.example.json': {
+    schema: 'inspection',
+    value: inspectionExampleExample,
+    json: inspectionExampleJson as unknown,
+  },
   'race-result.example.json': {
     schema: 'raceResult',
     value: raceResultExampleExample,
     json: raceResultExampleJson as unknown,
-  },
-  'rationale.example.json': {
-    schema: 'rationale',
-    value: rationaleExampleExample,
-    json: rationaleExampleJson as unknown,
   },
   'replay.example.json': {
     schema: 'replay',

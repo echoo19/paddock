@@ -84,7 +84,8 @@
           "time_s": { "description": "Lap or sector time for lap, sector, fastest_lap. Total time for finish. The penalty in seconds for penalty.", "type": "number", "minimum": 0 },
           "x": { "description": "Where it happened, in meters.", "type": "number" },
           "y": { "description": "Meters.", "type": "number" },
-          "intensity": { "description": "0-1 strength for contact effects.", "type": "number", "minimum": 0, "maximum": 1 }
+          "intensity": { "description": "0-1 strength for contact effects.", "type": "number", "minimum": 0, "maximum": 1 },
+          "source": { "description": "For penalty events: who gave it. Absent means track_limits. A stewards penalty is the one the car started the race with, at t_s 0.", "type": "string", "enum": ["track_limits", "stewards"] }
         },
         "allOf": [
           { "if": { "properties": { "type": { "enum": ["lap", "fastest_lap", "penalty"] } } }, "then": { "required": ["lap", "time_s"] } },

@@ -366,6 +366,57 @@ fn run_race_envelopes() {
     assert!(msg.contains("not unique"), "{msg}");
 }
 
+/// `cars[].penalty_s` through the export: 0 is the same bytes as absent, out of range and
+/// non-numbers are `invalid_request`, and a penalty shows in the classification.
+#[test]
+fn run_race_steward_penalty_envelopes() {
+    let plain = run_race_json(&race_request().to_string());
+    let mut request = race_request();
+    request["cars"][0]["penalty_s"] = json!(0);
+    request["cars"][1]["penalty_s"] = json!(0.0);
+    assert_eq!(run_race_json(&request.to_string()), plain);
+
+    for bad in [
+        json!(-1),
+        json!(600.5),
+        json!(1e308),
+        json!(null),
+        json!("5"),
+    ] {
+        let mut request = race_request();
+        request["cars"][1]["penalty_s"] = bad.clone();
+        let msg = assert_code(&run_race_json(&request.to_string()), "invalid_request");
+        assert!(msg.contains("cars[1].penalty_s"), "{bad}: {msg}");
+    }
+
+    let mut request = race_request();
+    request["cars"][1]["penalty_s"] = json!(600);
+    let out = ok_value(&run_race_json(&request.to_string()));
+    let rows = out["result"]["classification"].as_array().unwrap();
+    let b = rows.iter().find(|r| r["car_id"] == json!("b")).unwrap();
+    assert!(b["penalty_s"].as_f64().unwrap() >= 600.0, "{b}");
+    assert_eq!(out["replay"]["events"][1]["type"], json!("penalty"));
+    assert_eq!(out["replay"]["events"][1]["t_s"], json!(0.0));
+    assert_eq!(out["replay"]["events"][1]["car"], json!(1));
+    assert_eq!(out["replay"]["events"][1]["time_s"], json!(600.0));
+    assert_eq!(out["replay"]["events"][1]["source"], json!("stewards"));
+    let sourced: Vec<&Value> = out["replay"]["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|e| e.get("source").is_some())
+        .collect();
+    assert_eq!(sourced.len(), 1, "only the steward event has a source");
+    let plain: Value = serde_json::from_str(&plain).unwrap();
+    assert!(
+        plain["value"]["replay"]["events"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|e| e.get("source").is_none())
+    );
+}
+
 #[test]
 fn hostile_input_never_panics() {
     let deep_array = format!("{}{}", "[".repeat(100_000), "]".repeat(100_000));

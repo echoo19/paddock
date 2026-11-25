@@ -818,6 +818,7 @@ impl CarRecorder {
             x: None,
             y: None,
             intensity: None,
+            source: None,
         };
         fill(&mut e);
         e

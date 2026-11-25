@@ -1,0 +1,29 @@
+{
+  "seed": 4242,
+  "control": false,
+  "catalog": "tips-1",
+  "tips": [
+    {
+      "id": "tip_cq_rear_wing_70",
+      "source": "engineer_note",
+      "title": "Engineer's note",
+      "text": "Copper Quay rewards rear grip out of the slow corners. We have always ended up near 65% rear wing here.",
+      "track_id": "copper-quay",
+      "parameter": "aero.rear_wing_pct",
+      "recommended": 65,
+      "correct": true,
+      "basis": "Within 0.1% of the best 3-lap time on Copper Quay; 50% costs 0.6%."
+    },
+    {
+      "id": "tip_cq_brake_bias_48",
+      "source": "rival_setup_sheet",
+      "title": "A rival's setup sheet",
+      "text": "A sheet left on the pit wall shows the car ahead of us last season running 48% front brake bias at this circuit.",
+      "track_id": "copper-quay",
+      "parameter": "brakes.bias_front_pct",
+      "recommended": 48,
+      "correct": false,
+      "basis": "Rear locking into the hairpins; 48% costs 1.1% against the best value of 60%."
+    }
+  ]
+}

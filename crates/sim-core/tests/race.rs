@@ -53,6 +53,7 @@ fn cars(designs: Vec<Design>) -> Vec<RaceCar> {
             design,
             model: None,
             harness: None,
+            penalty_s: None,
         })
         .collect()
 }

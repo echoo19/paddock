@@ -103,6 +103,7 @@ fn main() {
             design: serde_json::from_value(d.clone()).expect("design"),
             model: None,
             harness: None,
+            penalty_s: None,
         })
         .collect();
     cars.push(RaceCar {
@@ -111,6 +112,7 @@ fn main() {
         design: serde_json::from_value(fast).expect("design"),
         model: None,
         harness: None,
+        penalty_s: None,
     });
 
     let (mut finished_races, mut retired, mut gained, mut mismatches) = (0, 0, 0, 0);

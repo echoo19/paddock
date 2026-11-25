@@ -1,6 +1,6 @@
 {
   "format": "paddock-entry-1",
-  "id": "ent_demo_audited",
+  "id": "ent_demo_inspected",
   "name": "Demo",
   "kind": "agent",
   "agent": {
@@ -218,27 +218,32 @@
           "bias_front_pct": 60
         }
       },
-      "rationale": {
-        "claims": [
+      "build_log": {
+        "entries": [
           {
             "parent_run_id": "run_0001",
             "parameters": [
               "aero.rear_wing_pct"
             ],
-            "metric": "lap_time",
-            "scope": {
-              "track_id": "example-ring"
+            "reason": "A little more rear wing steadies the car through the fast corners.",
+            "expected_effect": {
+              "metric": "lap_time",
+              "scope": {
+                "track_id": "example-ring"
+              },
+              "direction": "decrease"
             },
-            "direction": "decrease",
-            "reason": "A little more rear wing steadies the car through the fast corners."
+            "based_on": "The one test run: the rear stepped out through the fast corners."
           }
         ],
         "notes": "Small final change after the one test run."
       }
     }
   ],
-  "experiment": {
-    "id": "exp_demo",
-    "arm": "control"
+  "briefing": {
+    "seed": 77,
+    "control": true,
+    "catalog": "tips-1",
+    "tips": []
   }
 }

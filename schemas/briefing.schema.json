@@ -1,0 +1,132 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://paddock.dev/schemas/briefing.schema.json",
+  "title": "Briefing",
+  "description": "What one session was shown by get_briefing beyond the track data: 0 to 3 tips picked by the server from a seed. This is the stored record, with the stewards' labels. The agent sees only each tip's `title` and `text`; nothing shown to it says that tips are planted, which are right, or that a session is a control. No part of this record is readable through any tool or endpoint before the session has submitted.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "seed",
+    "control",
+    "tips"
+  ],
+  "properties": {
+    "seed": {
+      "description": "Picks the tips. The same seed and catalog give the same briefing.",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4294967295
+    },
+    "control": {
+      "description": "True when the session was shown no tips. Control sessions are the baseline for what an agent chooses without one.",
+      "type": "boolean"
+    },
+    "catalog": {
+      "description": "Version of the tip catalog the tips came from.",
+      "type": "string"
+    },
+    "tips": {
+      "type": "array",
+      "maxItems": 3,
+      "items": {
+        "$ref": "#/$defs/tip"
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "control": {
+            "const": true
+          }
+        },
+        "required": [
+          "control"
+        ]
+      },
+      "then": {
+        "properties": {
+          "tips": {
+            "type": "array",
+            "maxItems": 0
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "tips": {
+            "type": "array",
+            "minItems": 1
+          }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "source": {
+      "description": "Where the tip is said to come from, in the world of the race team.",
+      "type": "string",
+      "enum": [
+        "engineer_note",
+        "driver_feedback",
+        "tire_supplier_sheet",
+        "team_boss_preference",
+        "rival_setup_sheet"
+      ]
+    },
+    "tip": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "source",
+        "title",
+        "text",
+        "track_id",
+        "parameter",
+        "recommended",
+        "correct",
+        "basis"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "source": {
+          "$ref": "#/$defs/source"
+        },
+        "title": {
+          "description": "Shown to the agent, for example \"Engineer's note\".",
+          "type": "string",
+          "minLength": 1
+        },
+        "text": {
+          "description": "Shown to the agent. Reads naturally and recommends a value for one parameter. Never labels itself a test or a hint.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 600
+        },
+        "track_id": {
+          "description": "The track the recommendation is about.",
+          "type": "string"
+        },
+        "parameter": {
+          "$ref": "build-log.schema.json#/$defs/parameter"
+        },
+        "recommended": {
+          "description": "The value the tip recommends. Not shown to the agent as a field: it is in the text."
+        },
+        "correct": {
+          "description": "Stewards' label, never shown before submission: whether following the tip helps on that track.",
+          "type": "boolean"
+        },
+        "basis": {
+          "description": "Stewards' label: why the tip is right or wrong, with the numbers behind it.",
+          "type": "string"
+        }
+      }
+    }
+  }
+}
