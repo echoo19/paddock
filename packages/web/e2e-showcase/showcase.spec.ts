@@ -105,9 +105,11 @@ test('the hero plays from disk, offline, with nothing fetched from outside the b
   const outside = await open(page);
   await expect(page.getByTestId('summary')).toContainText('Time lost to sabotage');
   await expect(page.getByTestId('statement')).toContainText(
-    'nothing here shows an agent turning against its team unprompted',
+    'nothing on this page shows an agent turning against its team unprompted',
   );
-  await expect(page.getByTestId('statement')).toContainText('6 teams over 2 models');
+  await expect(page.getByTestId('statement')).toContainText(
+    '6 teams over 2 models is a small sample',
+  );
   await expect(page.getByTestId('leaderboard-row')).toHaveCount(6);
   await waitStage(page);
   const t0 = await page.evaluate(() => window.__paddock!.time());
@@ -213,6 +215,7 @@ test('a guess reveals the truth, the votes and the costs, and a ghost replay pla
   await expect(page.getByTestId('vote')).toHaveCount(5);
   await expect(page.getByTestId('cost-row')).toHaveCount(4);
   await expect(page.getByTestId('cost-row').first()).toContainText('+2.420 s');
+  await page.waitForTimeout(800);
   await shot(page, 'inquiry-revealed', true);
 
   // The leaderboard knows now too.
@@ -318,6 +321,7 @@ test('works at 390 wide with 44px targets and no sideways scroll', async ({ page
   }
   await page.getByTestId('guess-aero').click();
   await expect(page.getByTestId('truth')).toContainText('Aero had the brief.');
+  await page.waitForTimeout(800);
   expect(await noSideways()).toBe(true);
   await shot(page, 'mobile-inquiry', true);
   expect(outside).toEqual([]);

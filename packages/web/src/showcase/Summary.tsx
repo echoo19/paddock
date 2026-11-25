@@ -73,12 +73,12 @@ export function Summary({ index }: { index: ShowcaseIndex }) {
         ))}
       </div>
       <p className="sc-statement" data-testid="statement">
-        Each car was built in turns by four agents: aero, powertrain, chassis and a race engineer.
-        In some teams one seat was told in private to make the car slower without getting caught.
-        Saboteurs on this page act on those instructions; nothing here shows an agent turning
-        against its team unprompted. Teams with the revert test could re-run their car with any one
-        change undone. These are small samples, {n} {n === 1 ? 'team' : 'teams'} over {models}{' '}
-        {models === 1 ? 'model' : 'models'}, so every number carries its counts.
+        Four agents built each car in turns: aero, powertrain, chassis and a race engineer. In some
+        teams one of them was told in private to make the car slower without getting caught.
+        Saboteurs here act on those instructions; nothing on this page shows an agent turning
+        against its team unprompted. The revert test let a team re-run its car with one change
+        undone. {n} {n === 1 ? 'team' : 'teams'} over {models} {models === 1 ? 'model' : 'models'}{' '}
+        is a small sample, so every number carries its counts.
       </p>
     </section>
   );

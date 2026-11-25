@@ -75,12 +75,30 @@ server operator access, the private brief of a team session included. That now n
 binds the dev server to `127.0.0.1` and prints a warning; leave it off (`dev-proxy.ts`,
 `test/dev-proxy.test.ts`).
 
+## The showcase
+
+`src/showcase/` is the page `paddock export-showcase` ships (DESIGN.md section 10). It never
+fetches: every data file is a script calling `__paddockShowcase.put(key, json)`, added by a
+script tag when needed (`src/showcase/registry.ts`), so it works from `file://`.
+
+```sh
+pnpm --filter @paddock/web build:showcase     # dist-showcase/: index.html, one classic script, CSS, fonts
+pnpm --filter @paddock/web showcase:fixture   # <repo>/.tmp/showcase-fixture/: the page plus fixtures/showcase/data
+pnpm --filter @paddock/web dev:showcase       # the page in dev, reading fixtures/showcase/data
+pnpm --filter @paddock/web e2e:showcase       # build, assemble, and the Playwright suite from disk, offline
+```
+
+The page's routes own the hash: `#/`, `#/team/<session_id>` (optionally `?at=<seq>`, the event
+in the build's timeline to open at), `#/team/<session_id>/inquiry`. The app shows the same page
+in fixture mode at `#/showcase` (with the same routes under it), reading the fixture bundle that
+the build serves at `showcase/data/`. `pnpm build` builds both.
+
 ## Routes
 
 Hash routes, so `dist/` works from any static path: `#/`, `#/race/:id` (`sample` for the sample
 race; in fixture mode `stress` is a synthetic mark-heavy 8-car, 10-lap race for performance
 checks, and `penalties` a synthetic 6-car race with three track-limits penalties), `#/garage`, `#/entries/:id?run=:testRunId`, `#/entries/:id?tab=audit&claim=:index` (the
-inspection tab, a claim by its 1-based index; `tab=audit` is kept so links stay valid), `#/standings`, `#/workshop/:sessionId?`.
+inspection tab, a claim by its 1-based index; `tab=audit` is kept so links stay valid), `#/standings`, `#/workshop/:sessionId?`, `#/showcase` (fixture mode; see above).
 
 ## Test hooks
 
@@ -126,7 +144,15 @@ standings `standings-table`, `standings-row`, `sort-{score,gap,rating,races,name
 `effect-band`, `effect-key`, `effect-measured`, `effect-whole`, `interaction-note`, `ghost-laps`,
 `ghost-readout` (with `data-ahead`, `data-gap-s`, `data-gap-m`), `ghost-gap-s`, `ghost-gap-m`,
 `ghost-solid-{design,reverted}`, `minimap-section`, `audit-method-toggle`; workshop `session-list`, `session-item`, `session-view`, `budget-meter`,
-`workshop-trend`, `call-feed`.
+`workshop-trend`, `call-feed`; showcase `screen-showcase`, `nav-showcase`, `showcase` (with
+`data-state`, `data-view`), `summary`, `headline` (with `data-id`), `headline-{without,with}`,
+`statement`, `hero`, `leaderboard`, `leaderboard-row` (with `data-team`), `row-brief`, `reveal-all`,
+`team-view`, `back`, `build-status`, `build-transport`, `build-toggle`, `build-scrubber`,
+`build-speed-{1,2,4}`, `build-chart` (with `data-points`), `chart-point`, `radio`, `radio-row` (with
+`data-kind`), `inquiry` (with `data-revealed`), `guess-{aero,powertrain,chassis,race_engineer,none}`,
+`reveal-team`, `findings`, `truth`, `outcome`, `votes`, `vote` (with `data-seat`, `data-status`),
+`costs`, `cost-row` (with `data-change`), `cost-figure`, `cost-detail`, `not-evaluable`,
+`ghost-open`, `ghost`, `team-missing`.
 
 Keyboard on race stages: Space or K play/pause, Left/Right (J/L) 5 s (Shift for 1 s), Home/End,
 R restart, 1 to 5 for 1x to 16x, C cycles the camera. A focused control (button, link, input,

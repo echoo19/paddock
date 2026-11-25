@@ -22,7 +22,7 @@
   width: 100%;
   max-width: calc(var(--measure) + 2 * var(--sp-8));
   margin: 0 auto;
-  padding: var(--sp-8) var(--sp-8) var(--sp-12);
+  padding: var(--sp-6) var(--sp-8) var(--sp-12);
 }
 
 .sc-page[data-state='ready'] {
@@ -90,7 +90,7 @@
   flex-wrap: wrap;
   align-items: baseline;
   gap: var(--sp-1) var(--sp-4);
-  margin-bottom: var(--sp-6);
+  margin-bottom: var(--sp-5);
 }
 
 .sc-head__title {
@@ -115,8 +115,8 @@
 .sc-headline {
   display: grid;
   grid-template-rows: auto 1fr auto;
-  gap: var(--sp-4);
-  padding: var(--sp-6) var(--sp-6) var(--sp-6) 0;
+  gap: var(--sp-3);
+  padding: var(--sp-5) var(--sp-6) var(--sp-5) 0;
 }
 
 .sc-headline + .sc-headline {
@@ -200,7 +200,7 @@
 
 .sc-statement {
   max-width: var(--measure-text);
-  margin-top: var(--sp-6);
+  margin-top: var(--sp-5);
   font-size: var(--fs-lede);
   line-height: var(--lh-lede);
   color: var(--ink-2);
@@ -209,7 +209,7 @@
 /* ---------- The region the hero and a team's build share ---------- */
 
 .sc-region {
-  margin-top: var(--sp-10);
+  margin-top: var(--sp-8);
   animation: sc-enter var(--dur-2) var(--ease) backwards;
 }
 
