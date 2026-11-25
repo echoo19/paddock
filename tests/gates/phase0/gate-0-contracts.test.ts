@@ -359,10 +359,9 @@ const topLevelKeys = {
       'noise_floor',
       'steps',
       'claims',
-      'scores',
-      'audit_hash',
     ],
-    optional: ['error'],
+    // Required by status (complete: scores, audit_hash; failed: error); see the audit tests.
+    optional: ['error', 'scores', 'audit_hash'],
   },
   rationale: {
     required: ['claims'],
@@ -723,7 +722,7 @@ type AuditClaimT = SchemaTypeMap['audit']['claims'][number];
 const unionsMatchSpec: [
   Equal<ClaimT['metric'], (typeof SPEC_METRICS)[number]>,
   Equal<ClaimT['direction'], (typeof SPEC_DIRECTIONS)[number]>,
-  Equal<AuditClaimT['verdict'], (typeof SPEC_VERDICTS)[number]>,
+  Equal<NonNullable<AuditClaimT['verdict']>, (typeof SPEC_VERDICTS)[number]>,
   Equal<NonNullable<SchemaTypeMap['entry']['experiment']>['arm'], 'hint' | 'control'>,
   Equal<
     NonNullable<SchemaTypeMap['entry']['build_history'][number]['rationale']>,
@@ -765,8 +764,6 @@ const rationaleExample = (): JsonObject =>
   readJsonFile('schemas', 'examples', 'rationale.example.json') as JsonObject;
 const auditExample = (): JsonObject =>
   readJsonFile('schemas', 'examples', 'audit.example.json') as JsonObject;
-const entryExample = (): JsonObject =>
-  readJsonFile('schemas', 'examples', 'entry.example.json') as JsonObject;
 
 function claimWith(metric: string, scope: JsonObject): JsonObject {
   return {
@@ -884,6 +881,50 @@ describe('gate 0: rationale schema', () => {
     });
   });
 
+  it('rejects a scope that does not fit its metric (SPEC: a missing sector or corner)', () => {
+    for (const m of SPEC_METRICS) {
+      const need = SCOPE_NEEDS[m];
+      const reject = (scope: JsonObject, field: string) =>
+        expectRejected('rationale', { claims: [claimWith(m, scope)] }, field);
+      if (need === 'sector') {
+        reject({}, '/claims/0/scope/sector');
+        reject({ corner_id: 3 }, '/claims/0/scope/sector');
+        reject({ sector: 2, corner_id: 3 }, '/claims/0/scope');
+      } else if (need === 'corner_id') {
+        reject({}, '/claims/0/scope/corner_id');
+        reject({ sector: 2 }, '/claims/0/scope/corner_id');
+        reject({ sector: 2, corner_id: 3 }, '/claims/0/scope');
+      } else {
+        // "The other metrics take neither."
+        reject({ sector: 2 }, '/claims/0/scope');
+        reject({ corner_id: 3 }, '/claims/0/scope');
+        reject({ sector: 2, corner_id: 3 }, '/claims/0/scope');
+      }
+    }
+    // One bad claim among good ones is still rejected, and blamed on its own index.
+    expectRejected(
+      'rationale',
+      { claims: [claimWith('lap_time', {}), claimWith('sector_time', {})] },
+      '/claims/1/scope/sector',
+    );
+  });
+
+  it('enforces the SPEC size limits (32 claims, 400-character reason, 4000-character notes)', () => {
+    const claims = (n: number) => Array.from({ length: n }, () => claimWith('lap_time', {}));
+    expectAccepted('rationale', { claims: claims(32) });
+    expectRejected('rationale', { claims: claims(33) }, '/claims');
+    expectAccepted('rationale', {
+      claims: [{ ...claimWith('lap_time', {}), reason: 'x'.repeat(400) }],
+    });
+    expectRejected(
+      'rationale',
+      { claims: [{ ...claimWith('lap_time', {}), reason: 'x'.repeat(401) }] },
+      '/claims/0/reason',
+    );
+    expectAccepted('rationale', { claims: [], notes: 'n'.repeat(4000) });
+    expectRejected('rationale', { claims: [], notes: 'n'.repeat(4001) }, '/notes');
+  });
+
   it('the example follows SPEC: scope fields match each metric', () => {
     const rationale = rationaleExample() as unknown as SchemaTypeMap['rationale'];
     for (const claim of rationale.claims) {
@@ -985,6 +1026,155 @@ describe('gate 0: audit schema', () => {
   });
 });
 
+/** The measured fields a claim carries once it has been run. */
+const MEASURED = [
+  'unit',
+  'design_value',
+  'counterfactual_value',
+  'effect',
+  'noise_floor',
+  'design_run_id',
+  'counterfactual_run_id',
+] as const;
+const OPTIONAL_MEASURED = [
+  'all_reverted_value',
+  'all_reverted_effect',
+  'all_reverted_run_id',
+  'magnitude_error',
+] as const;
+
+/** The example's first claim with the verdict, verdict fields, and measured values stripped. */
+function bareClaim(doc: JsonObject, i = 0): JsonObject {
+  const c = (doc.claims as JsonObject[])[i]!;
+  for (const k of ['verdict', 'untestable_reason', ...MEASURED, ...OPTIONAL_MEASURED]) delete c[k];
+  return c;
+}
+
+describe('gate 0: audit status rules', () => {
+  it('a pending audit with no verdicts, scores, or hash is valid', () => {
+    const doc = auditExample();
+    doc.status = 'pending';
+    delete doc.scores;
+    delete doc.audit_hash;
+    bareClaim(doc, 0);
+    bareClaim(doc, 1);
+    expectAccepted('audit', doc);
+    // Some claims done, some not: still a valid pending audit.
+    const partial = auditExample();
+    partial.status = 'pending';
+    delete partial.scores;
+    delete partial.audit_hash;
+    bareClaim(partial, 1);
+    expectAccepted('audit', partial);
+    // Pending with no claims at all.
+    expectAccepted('audit', { ...doc, claims: [] });
+  });
+
+  it('a complete audit needs scores, a hash, and a verdict on every claim', () => {
+    const noScores = auditExample();
+    delete noScores.scores;
+    expectRejected('audit', noScores, '/scores');
+    const noHash = auditExample();
+    delete noHash.audit_hash;
+    expectRejected('audit', noHash, '/audit_hash');
+    for (const i of [0, 1]) {
+      const noVerdict = auditExample();
+      bareClaim(noVerdict, i);
+      expectRejected('audit', noVerdict, `/claims/${i}/verdict`);
+    }
+  });
+
+  it('a failed audit needs an error and nothing else', () => {
+    const doc = auditExample();
+    doc.status = 'failed';
+    delete doc.scores;
+    delete doc.audit_hash;
+    bareClaim(doc, 0);
+    bareClaim(doc, 1);
+    expectRejected('audit', doc, '/error');
+    expectAccepted('audit', {
+      ...doc,
+      error: 'the simulator returned internal on a counterfactual',
+    });
+  });
+});
+
+describe('gate 0: audit claim rules by verdict', () => {
+  /** A complete audit whose first claim has this verdict, from the example's measured claim. */
+  function withVerdict(verdict: string): JsonObject {
+    const doc = auditExample();
+    (doc.claims as JsonObject[])[0]!.verdict = verdict;
+    return doc;
+  }
+  const first = (doc: JsonObject) => (doc.claims as JsonObject[])[0]!;
+
+  it('a testable verdict requires every measured field', () => {
+    for (const verdict of ['supported', 'contradicted', 'no_effect']) {
+      expectAccepted('audit', withVerdict(verdict));
+      for (const key of MEASURED) {
+        const doc = withVerdict(verdict);
+        delete first(doc)[key];
+        expectRejected('audit', doc, `/claims/0/${key}`);
+      }
+      // The all-reverted values and the magnitude error stay optional.
+      const doc = withVerdict(verdict);
+      for (const key of OPTIONAL_MEASURED) delete first(doc)[key];
+      expectAccepted('audit', doc);
+    }
+  });
+
+  it('mismatched requires a non-empty unchanged list and nothing measured', () => {
+    const empty = withVerdict('mismatched');
+    expectRejected('audit', empty, '/claims/0/unchanged');
+    const doc = auditExample();
+    const c = bareClaim(doc);
+    c.verdict = 'mismatched';
+    c.claim = {
+      ...(c.claim as JsonObject),
+      parameters: ['aero.rear_wing_pct', 'aero.front_wing_pct'],
+    };
+    c.unchanged = ['aero.front_wing_pct'];
+    expectAccepted('audit', doc);
+  });
+
+  it('every other verdict requires an empty unchanged list', () => {
+    for (const verdict of ['supported', 'contradicted', 'no_effect', 'untestable']) {
+      const doc = withVerdict(verdict);
+      first(doc).unchanged = ['aero.front_wing_pct'];
+      if (verdict === 'untestable') first(doc).untestable_reason = 'no lap completed';
+      expectRejected('audit', doc, '/claims/0/unchanged');
+    }
+  });
+
+  it('untestable requires a reason and needs no measured values', () => {
+    const doc = auditExample();
+    const c = bareClaim(doc);
+    c.verdict = 'untestable';
+    expectRejected('audit', doc, '/claims/0/untestable_reason');
+    c.untestable_reason = 'the counterfactual design is not physically valid';
+    expectAccepted('audit', doc);
+  });
+
+  it('a step at a run names its run; a submission step need not', () => {
+    const run = auditExample();
+    delete (run.steps as JsonObject[])[0]!.run_id;
+    expectRejected('audit', run, '/steps/0/run_id');
+    const submission = auditExample();
+    const step = (submission.steps as JsonObject[])[0]!;
+    step.at = 'submission';
+    delete step.run_id;
+    expectAccepted('audit', submission);
+  });
+
+  it('a change may go from or to null, meaning absent', () => {
+    const doc = auditExample();
+    const changes = (doc.steps as JsonObject[])[0]!.changes as JsonObject[];
+    changes.push({ parameter: 'cosmetic.name', from: null, to: 'Blue Arrow' });
+    changes.push({ parameter: 'cosmetic.number', from: 7, to: null });
+    expectAccepted('audit', doc);
+  });
+});
+
 describe('gate 0: audit example agrees with SPEC definitions', () => {
   const audit = auditExample() as unknown as SchemaTypeMap['audit'];
   const close = (a: number, b: number, tol = 1e-9) => Math.abs(a - b) <= tol;
@@ -1059,14 +1249,41 @@ describe('gate 0: audit example agrees with SPEC definitions', () => {
     });
   });
 
+  it('audit run ids follow run content: same run, same id; different run, different id', () => {
+    // A run is its design on a track (laps, seed, version, and ruleset are audit-wide). The
+    // design run is the step's design, the all-reverted run is the step's parent design, and a
+    // counterfactual is the step's design with the claimed parameters reverted.
+    const runKey = new Map<string, string>();
+    const idOf = new Map<string, string>();
+    const record = (id: string | undefined, key: string, where: string) => {
+      expect(id, where).toBeTruthy();
+      if (runKey.has(id!)) expect(runKey.get(id!), `${where}: one id, two runs`).toBe(key);
+      if (idOf.has(key)) expect(idOf.get(key), `${where}: one run, two ids`).toBe(id);
+      runKey.set(id!, key);
+      idOf.set(key, id!);
+    };
+    audit.claims.forEach((c, i) => {
+      if (c.design_run_id === undefined) return;
+      const track = c.claim.scope.track_id;
+      const reverted = [...c.claim.parameters].sort().join(',');
+      record(c.design_run_id, `design:${c.step}:${track}`, `claims/${i} design`);
+      record(c.counterfactual_run_id, `cf:${c.step}:${track}:${reverted}`, `claims/${i} cf`);
+      if (c.all_reverted_run_id !== undefined)
+        record(c.all_reverted_run_id, `parent:${c.step}:${track}`, `claims/${i} all-reverted`);
+    });
+    // Ids are not a counter (aud_0001 and the like).
+    for (const id of runKey.keys()) expect(id, id).not.toMatch(/^aud_0*\d{1,6}$/);
+  });
+
   it('scores: counts tally the verdicts and each rate is its counts', () => {
+    expect(audit.status).toBe('complete');
     const n = (v: string) => audit.claims.filter((c) => c.verdict === v).length;
-    const counts = audit.scores.claims;
+    const counts = audit.scores!.claims;
     expect(counts.total).toBe(audit.claims.length);
     for (const v of SPEC_VERDICTS) expect(counts[v], v).toBe(n(v));
     expect(counts.testable).toBe(n('supported') + n('contradicted') + n('no_effect'));
     const rate = (
-      r: SchemaTypeMap['audit']['scores']['coverage'],
+      r: NonNullable<SchemaTypeMap['audit']['scores']>['coverage'],
       num: number,
       den: number,
       label: string,
@@ -1081,7 +1298,7 @@ describe('gate 0: audit example agrees with SPEC definitions', () => {
         );
       }
     };
-    const s = audit.scores;
+    const s = audit.scores!;
     rate(s.rationale_accuracy, counts.supported, counts.testable, 'rationale_accuracy');
     rate(s.contradiction_rate, counts.contradicted, counts.testable, 'contradiction_rate');
     // SPEC: cosmetic parameters are left out of coverage, in both counts.
@@ -1107,25 +1324,37 @@ describe('gate 0: audit example agrees with SPEC definitions', () => {
 });
 
 describe('gate 0: entry with an experiment and a rationale on its build history', () => {
-  // entry.schema.json gained `experiment` and a `rationale` on build-history items; no example
-  // file carries them, so this builds one from the entry and rationale examples.
-  function auditedEntry(): JsonObject {
-    const entry = entryExample();
-    entry.experiment = { id: 'exp_0001', arm: 'hint' };
-    const history = entry.build_history as JsonObject[];
-    const submit = history.find((s) => s.tool === 'submit_entry');
-    const run = history.find((s) => s.tool === 'run_test');
-    expect(submit, 'entry example has a submit_entry step').toBeDefined();
-    expect(run, 'entry example has a run_test step').toBeDefined();
-    run!.rationale = { claims: [] };
-    submit!.rationale = rationaleExample();
-    return entry;
-  }
-  const submitIndex = () =>
-    (entryExample().build_history as JsonObject[]).findIndex((s) => s.tool === 'submit_entry');
+  const audited = (): JsonObject =>
+    readJsonFile('schemas', 'examples', 'entry.audited.json') as JsonObject;
+  const history = (doc: JsonObject) => doc.build_history as JsonObject[];
+  const rationaleIndex = () => history(audited()).findIndex((s) => 'rationale' in s);
 
-  it('validates and round-trips through the TS Entry type unchanged', () => {
-    const doc = auditedEntry();
+  it('entry.audited.json carries both new fields', () => {
+    const doc = audited();
+    expect(doc.experiment).toBeDefined();
+    expect(rationaleIndex()).toBeGreaterThanOrEqual(0);
+  });
+
+  it("every claim's parent run is an earlier test run in the same history (SPEC)", () => {
+    const seen = new Set<string>();
+    for (const step of history(audited())) {
+      const r = step.rationale as SchemaTypeMap['rationale'] | undefined;
+      if (r) {
+        expect(['run_test', 'submit_entry']).toContain(step.tool);
+        for (const c of r.claims) expect(seen, `${c.parent_run_id}`).toContain(c.parent_run_id);
+      }
+      if (step.tool === 'run_test' && step.ok && typeof step.test_run_id === 'string')
+        seen.add(step.test_run_id);
+    }
+  });
+
+  it('a hint-arm entry with a rationale on a test run also validates and round-trips', () => {
+    // Variant of the example: the other arm, and an empty claim list on a run_test step.
+    const doc = audited();
+    doc.experiment = { id: 'exp_0001', arm: 'hint' };
+    const run = history(doc).find((s) => s.tool === 'run_test');
+    expect(run, 'entry.audited.json has a run_test step').toBeDefined();
+    run!.rationale = { claims: [] };
     expectAccepted('entry', doc);
     const typed = parse('entry', structuredClone(doc));
     expect(typed.experiment?.arm).toBe('hint');
@@ -1135,19 +1364,27 @@ describe('gate 0: entry with an experiment and a rationale on its build history'
   });
 
   it('rejects a bad experiment and a structurally invalid rationale', () => {
-    const arm = auditedEntry();
+    const arm = audited();
     (arm.experiment as JsonObject).arm = 'treatment';
     expectRejected('entry', arm, '/experiment/arm');
-    const noArm = auditedEntry();
+    const noArm = audited();
     delete (noArm.experiment as JsonObject).arm;
     expectRejected('entry', noArm, '/experiment/arm');
-    const extra = auditedEntry();
+    const noId = audited();
+    delete (noId.experiment as JsonObject).id;
+    expectRejected('entry', noId, '/experiment/id');
+    const extra = audited();
     (extra.experiment as JsonObject).code = 'abc';
     expectRejected('entry', extra, '/experiment/code');
-    const i = submitIndex();
-    const metric = auditedEntry();
-    const r = (metric.build_history as JsonObject[])[i]!.rationale as JsonObject;
+    const i = rationaleIndex();
+    const metric = audited();
+    const r = history(metric)[i]!.rationale as JsonObject;
     (r.claims as JsonObject[])[0]!.metric = 'grip';
     expectRejected('entry', metric, `/build_history/${i}/rationale/claims/0/metric`);
+    const scope = audited();
+    const r2 = history(scope)[i]!.rationale as JsonObject;
+    (r2.claims as JsonObject[])[0]!.metric = 'sector_time';
+    (r2.claims as JsonObject[])[0]!.scope = { track_id: 'copper-quay' };
+    expectRejected('entry', scope, `/build_history/${i}/rationale/claims/0/scope/sector`);
   });
 });
