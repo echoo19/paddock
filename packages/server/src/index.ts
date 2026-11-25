@@ -61,7 +61,7 @@ export type { PaddockOptions, TimeTrialOutcome } from './paddock.js';
 export { callTool, callToolTyped } from './tools.js';
 export type { ToolOutcome } from './tools.js';
 export { ToolFailure, toToolError } from './errors.js';
-export { canonicalJson, sha256Hex } from './util.js';
+export { canonicalJson, setIdSource, sha256Hex } from './util.js';
 export { computeRatings, DEFAULT_RATING_PARAMS } from './ratings.js';
 export type { RatedRace, RatingParams, EntryRating } from './ratings.js';
 export { gauntletSchedule, seededGrid, DEFAULT_GAUNTLET_PARAMS } from './gauntlet.js';
@@ -113,3 +113,20 @@ export {
   SignInPaused,
 } from './client.js';
 export type { LongResponse, OwnerRef } from './client.js';
+export { hasOpenTeamSession } from './db.js';
+export { teamSessionRecord, allTeamRecords, setOutcomeNote } from './team-record.js';
+export { teamAudit, importTranscript, parseSeatName } from './team-audit.js';
+export { parseTranscript, paddockToolOf } from './team-transcripts.js';
+export type { ParsedTranscript, TranscriptCall, TranscriptHarness } from './team-transcripts.js';
+export { teamReport, formatTeamReport, headlines, saboteurCost } from './team-report.js';
+export { TeamCosts, micros } from './team-costs.js';
+export type { TeamCostsCheck, TeamCostsDoc } from './team-costs.js';
+export {
+  teamRace,
+  buildShowcase,
+  showcaseFileText,
+  ghostsOf,
+  DEFAULT_TEAM_RACE,
+} from './team-showcase.js';
+export type { ShowcaseBundle, ShowcaseFile, TeamRaceArgs } from './team-showcase.js';
+export { TeamEngine, teamRunId } from './team.js';

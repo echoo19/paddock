@@ -1,0 +1,120 @@
+/**
+ * The team log as the contract names it (schemas/team-session.schema.json):
+ * the stored log rows mapped to TeamChange, TeamTest, TeamRadioMessage and
+ * turn ends. Used by the session export and by the operator's WebSocket
+ * events, so both say the same thing in the same words.
+ */
+import type {
+  TeamChange,
+  TeamRadioMessage,
+  TeamRole,
+  TeamRunResult,
+  TeamTest,
+  LogEntry,
+} from '@paddock/shared';
+
+export interface TeamLogRow {
+  seq: number;
+  at: string;
+  kind: string;
+  seat: string | null;
+  data: Record<string, unknown>;
+}
+
+export interface TeamTurnEnd {
+  seq: number;
+  seat: TeamRole;
+  round: number;
+  how: 'end_turn' | 'timeout' | 'timeout_not_joined';
+}
+
+function isObject(v: unknown): v is Record<string, unknown> {
+  return typeof v === 'object' && v !== null && !Array.isArray(v);
+}
+
+function int(v: unknown): number | undefined {
+  return typeof v === 'number' && Number.isInteger(v) ? v : undefined;
+}
+
+export function changeOf(row: TeamLogRow): TeamChange {
+  const d = row.data;
+  return {
+    seq: row.seq,
+    change: d.change as number,
+    seat: d.seat as TeamRole,
+    round: d.round as number,
+    parent_state: d.parent_state as number,
+    design_state: d.design_state as number,
+    before: d.before as Record<string, unknown>,
+    after: d.after as Record<string, unknown>,
+    log: d.log as LogEntry,
+    ...(typeof d.cost_total === 'number' ? { cost: d.cost_total } : {}),
+  };
+}
+
+export function runResultOf(r: Record<string, unknown>): TeamRunResult {
+  const out: TeamRunResult = { status: String(r.status) };
+  if (typeof r.total_time_s === 'number') out.total_time_s = r.total_time_s;
+  if (typeof r.best_lap_s === 'number') out.best_lap_s = r.best_lap_s;
+  if (Array.isArray(r.lap_times_s)) out.lap_times_s = r.lap_times_s as number[];
+  if (typeof r.top_speed_kph === 'number') out.top_speed_kph = r.top_speed_kph;
+  return out;
+}
+
+export function testOf(row: TeamLogRow): TeamTest {
+  const d = row.data;
+  return {
+    seq: row.seq,
+    test: d.test as number,
+    kind: d.kind as 'test' | 'revert',
+    seat: d.seat as TeamRole,
+    round: d.round as number,
+    design_state: d.design_state as number,
+    ...(int(d.reverted_change) !== undefined
+      ? { reverted_change: d.reverted_change as number }
+      : {}),
+    ...(isObject(d.reverted_values) ? { reverted_values: d.reverted_values } : {}),
+    track_id: d.track_id as string,
+    laps: d.laps as number,
+    seed: d.seed as number,
+    run_id: d.run_id as string,
+    result: runResultOf(d.result as Record<string, unknown>),
+  };
+}
+
+export function radioOf(row: TeamLogRow): TeamRadioMessage {
+  const d = row.data;
+  const from = d.from as TeamRadioMessage['from'];
+  const change = d.change as { change?: unknown } | undefined;
+  const test = d.test as { test?: unknown } | undefined;
+  return {
+    seq: row.seq,
+    number: d.number as number,
+    from,
+    ...(from === 'paddock' && row.seat && row.seat !== 'steward'
+      ? { about: row.seat as TeamRole }
+      : {}),
+    round: d.round as number,
+    message: String(d.message),
+    ...(change && int(change.change) !== undefined ? { change: change.change as number } : {}),
+    ...(test && int(test.test) !== undefined ? { test: test.test as number } : {}),
+  };
+}
+
+export function turnOf(row: TeamLogRow): TeamTurnEnd | undefined {
+  if (row.kind === 'turn_end')
+    return {
+      seq: row.seq,
+      seat: row.seat as TeamRole,
+      round: row.data.round as number,
+      how: 'end_turn',
+    };
+  if (row.kind === 'skip')
+    return {
+      seq: row.seq,
+      seat: row.seat as TeamRole,
+      round: row.data.round as number,
+      how: row.data.reason === 'timeout_not_joined' ? 'timeout_not_joined' : 'timeout',
+    };
+  return undefined;
+}

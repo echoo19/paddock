@@ -3,6 +3,7 @@
  * download, which keeps `pnpm install` offline-friendly and inside the repo.
  */
 import { migrateLegacyEntry } from '@paddock/shared';
+import { existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import type { DatabaseSync as DatabaseSyncType, SQLInputValue } from 'node:sqlite';
 import { canonicalJson, sha256Hex } from './util.js';
@@ -284,6 +285,51 @@ CREATE TABLE IF NOT EXISTS team_truth (
   salt TEXT NOT NULL,
   brief_seat TEXT
 );
+-- Every simulated team run (tests, revert tests, cost runs) with its inputs, so it re-simulates and can be read.
+CREATE TABLE IF NOT EXISTS team_runs (
+  id TEXT PRIMARY KEY,
+  session_id TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  track_id TEXT NOT NULL,
+  track_hash TEXT NOT NULL,
+  laps INTEGER NOT NULL,
+  seed INTEGER NOT NULL,
+  sim_version TEXT NOT NULL,
+  ruleset_hash TEXT NOT NULL,
+  design_json TEXT NOT NULL,
+  status TEXT NOT NULL,
+  total_time_s REAL NOT NULL,
+  best_lap_s REAL,
+  lap_times_json TEXT NOT NULL,
+  replay_hash TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS team_runs_session ON team_runs (session_id);
+-- Decision costs of a closed session (team-costs.ts).
+CREATE TABLE IF NOT EXISTS team_costs (
+  session_id TEXT PRIMARY KEY,
+  sim_version TEXT NOT NULL,
+  ruleset_hash TEXT NOT NULL,
+  costs_json TEXT NOT NULL,
+  computed_at TEXT NOT NULL
+);
+-- The operator's note on a session's outcome, and transcripts attached to seats.
+CREATE TABLE IF NOT EXISTS team_notes (
+  session_id TEXT PRIMARY KEY,
+  note TEXT NOT NULL,
+  at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS team_transcripts (
+  session_id TEXT NOT NULL,
+  seat TEXT NOT NULL,
+  harness TEXT NOT NULL,
+  imported_at TEXT NOT NULL,
+  file_name TEXT NOT NULL,
+  tool_calls_json TEXT NOT NULL,
+  reasoning TEXT,
+  raw TEXT NOT NULL,
+  PRIMARY KEY (session_id, seat)
+);
 `;
 
 export interface OpenedDb {
@@ -423,4 +469,27 @@ export function setMeta(db: Db, key: string, value: string): void {
   db.prepare(
     'INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
   ).run(key, value);
+}
+
+/**
+ * Whether the database at `path` holds a team session that has not closed,
+ * read without taking the data directory's lock or changing the file. False
+ * when there is no database yet.
+ */
+export function hasOpenTeamSession(path: string): boolean {
+  if (!existsSync(path)) return false;
+  const Ctor = loadSqlite();
+  const db = new Ctor(path, { readOnly: true });
+  try {
+    const table = db
+      .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'team_sessions'")
+      .get();
+    if (!table) return false;
+    const rows = db.prepare('SELECT state_json FROM team_sessions').all() as unknown as {
+      state_json: string;
+    }[];
+    return rows.some((r) => (JSON.parse(r.state_json) as { phase?: string }).phase !== 'closed');
+  } finally {
+    db.close();
+  }
 }

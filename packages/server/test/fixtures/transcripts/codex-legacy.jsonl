@@ -1,0 +1,6 @@
+{"id":"0188","timestamp":"2025-06-01T10:00:00.000Z","instructions":null}
+{"record_type":"state"}
+{"type":"message","id":null,"role":"user","content":[{"type":"input_text","text":"You are joining a team in Paddock..."}]}
+{"type":"reasoning","id":"rs_1","summary":[{"type":"summary_text","text":"Reading the car first."}],"encrypted_content":"gAAAA"}
+{"type":"function_call","id":"fc_1","name":"mcp__paddock__get_car","arguments":"{}","call_id":"call_1"}
+{"type":"function_call_output","call_id":"call_1","output":"{}"}

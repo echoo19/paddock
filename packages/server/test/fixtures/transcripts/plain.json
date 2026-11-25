@@ -1,0 +1,8 @@
+{
+  "calls": [
+    { "tool": "join_team", "args": { "seat_code": "abcdef-ghijkm-npqrst-uvwxyz23" } },
+    { "tool": "read_file", "args": { "path": "../seat-4.txt" } },
+    { "tool": "wait_for_turn" }
+  ],
+  "reasoning": "I joined, then looked at another seat's file."
+}
