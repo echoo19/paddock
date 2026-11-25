@@ -2,8 +2,11 @@
 //! canonical; speed is measured on WASM separately).
 //!
 //! ```text
-//! cargo run --release -p sim-core --example race_gate -- <track.json> <laps> <seeds> [standin|standard] [first_seed]
+//! cargo run --release -p sim-core --example race_gate -- <track.json> <laps> <seeds> [standard|standin] [first_seed]
 //! ```
+//!
+//! The driver defaults to the production `standard` driver (what `run_race` uses); `standin` wraps
+//! it in the simulator's crude stand-in for racecraft.
 //!
 //! The grid is 8 cars: 7 variants of the reference design and, last on the grid, a car whose
 //! theoretical lap on this track is about 2% faster than the field's mean. Each seed is run
@@ -41,13 +44,13 @@ fn theoretical(design: &Value, ruleset: &Ruleset, track: &TrackModel) -> Option<
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     if args.len() < 4 {
-        eprintln!("usage: race_gate <track.json> <laps> <seeds> [standin|standard] [first_seed]");
+        eprintln!("usage: race_gate <track.json> <laps> <seeds> [standard|standin] [first_seed]");
         std::process::exit(2);
     }
     let track: Track = read(&args[1]);
     let laps: u32 = args[2].parse().expect("laps");
     let seeds: u32 = args[3].parse().expect("seeds");
-    let standin = args.get(4).is_none_or(|m| m == "standin");
+    let standin = args.get(4).is_some_and(|m| m == "standin");
     let first: u32 = args.get(5).map_or(0, |s| s.parse().expect("first seed"));
     let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
     let ruleset: Ruleset = read(&format!("{root}/rules/formula-a-v1.json"));
