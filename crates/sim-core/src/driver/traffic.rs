@@ -66,9 +66,9 @@ const LANE_SPEED_PER_MS: f64 = 0.15;
 /// The lane snaps back to the line (racecraft goes idle) within these limits, m and m/s.
 const LANE_IDLE_M: f64 = 0.005;
 const LANE_IDLE_MS: f64 = 0.01;
-/// The lane may sit this far beyond the racing line's own edge bound, m (the bound carries a
-/// tracking allowance; side by side the car may use some of it).
-const LANE_EDGE_SLACK_M: f64 = 0.1;
+/// The lane keeps this much inside the racing line's own edge bound, m (off the line the car
+/// tracks its lane less closely than its line, and the grass costs far more than the room).
+const LANE_EDGE_SLACK_M: f64 = -0.3;
 /// A lane this far off the line gets a corner-speed check, m.
 const LANE_CHECK_M: f64 = 0.25;
 /// The lane's corner check: grip share of the line's limit, horizon (m), and how often it is
@@ -107,12 +107,22 @@ const PASS_DONE_M: f64 = 1.5;
 /// A braking zone this close (m, plus 0.3 s at the current speed) ends a pass from the
 /// outside that is not alongside.
 const PASS_COMMIT_M: f64 = 12.0;
+const PASS_COMMIT_S: f64 = 0.3;
 /// From the inside of the corner a pass may go on into the braking zone with the car's nose up
 /// to this far behind the other car's tail, m.
-const PASS_DIVE_M: f64 = 3.0;
+const PASS_DIVE_M: f64 = 5.0;
 /// A pass starts only if, at the current closing speed, the car's nose gets this far past the
 /// other car's tail before the braking zone (or within [`PASS_DIVE_M`] of it on the inside), m.
 const PASS_REACH_MARGIN_M: f64 = 1.0;
+/// It pulls out once the gain in hand at the braking zone is down to this many meters plus
+/// this many seconds of the closing speed.
+const PASS_SLACK_M: f64 = 3.0;
+const PASS_SLACK_S: f64 = 1.0;
+/// A pass does not start where the line is tighter than this radius, m.
+const CORNER_RADIUS_M: f64 = 150.0;
+/// Nor where the line moves more than this across the road (m) over the next stretch (m).
+const PASS_LINE_SWING_M: f64 = 1.0;
+const PASS_SETTLED_M: f64 = 30.0;
 /// A pass whose lane has been off the road this long is given up, s.
 const PASS_CRAMPED_S: f64 = 1.0;
 /// No new pass this long after one was given up, s.
@@ -396,8 +406,14 @@ impl Racecraft {
         let me = me_of(input);
         let mut seen = [Seen::default(); MAX_SEEN];
         let count = perceive(input, &mut seen);
-        let cars = seen.get(..count).unwrap_or(&[]);
         let line_here = sample(&line.offset, ds_c, me.s);
+        // Every lateral decision is made here, at this car's station, relative to its racing
+        // line: another car's offset is carried from its own station by the line's offset
+        // there, so a car on the line ahead counts as on the line wherever the line runs.
+        for c in seen.iter_mut().take(count) {
+            c.offset += line_here - sample(&line.offset, ds_c, me.s + c.ds);
+        }
+        let cars = seen.get(..count).unwrap_or(&[]);
         let bound_here = sample(&line.bounds, ds_c, me.s) + LANE_EDGE_SLACK_M;
         let t = input.t_s;
 
@@ -454,6 +470,9 @@ impl Racecraft {
         let mut desired = line_here + self.hold;
         let corner = next_corner(plan, me.s);
         let brake_in = sample(&plan.brake_dist, ds_c, me.s);
+        // Where a pass must be alongside (or diving on the inside) by: this far before the
+        // braking zone.
+        let commit_m = PASS_COMMIT_M + me.v * PASS_COMMIT_S;
 
         if let (Some(p), Some(c)) = (self.pass, target) {
             // Completed, lost, or no longer on.
@@ -471,10 +490,12 @@ impl Racecraft {
             // once it is alongside).
             let overlap = me.front() - c.tail();
             let inside = corner.0 == p.side;
-            let braking_soon = brake_in < PASS_COMMIT_M + me.v * 0.3;
+            let braking_soon = brake_in < commit_m;
             let dive = inside && overlap > -PASS_DIVE_M;
-            let abort =
-                lost || cramped_s > PASS_CRAMPED_S || (braking_soon && !dive && overlap < 0.0);
+            let abort = lost
+                || cramped_s > PASS_CRAMPED_S
+                || (!room && overlap < 0.0)
+                || (braking_soon && !dive && overlap < 0.0);
             self.event = if done {
                 2
             } else if lost {
@@ -527,7 +548,15 @@ impl Racecraft {
         let mut squeezed_by_ahead = false;
         for c in cars {
             let closing = (c.v_along - me.v_along).max(0.0);
-            let behind = ALONGSIDE_BEHIND_M + BEHIND_CLOSING_S * closing;
+            // Into a braking zone a car close behind on the inside of the corner has dived:
+            // leave it room as if it were alongside.
+            let inside = corner.0 != 0.0 && (c.offset - me.offset) * corner.0 > 0.0;
+            let dived = brake_in < commit_m && inside;
+            let behind = if dived {
+                PASS_DIVE_M
+            } else {
+                ALONGSIDE_BEHIND_M
+            } + BEHIND_CLOSING_S * closing;
             let alongside =
                 c.tail() < me.front() + ALONGSIDE_AHEAD_M && c.front() > me.tail() - behind;
             if !alongside {
@@ -636,15 +665,27 @@ impl Racecraft {
             // there is room.
             let reaches = |side: f64| {
                 let closing = (me.v_along - c.v_along).max(0.0);
-                let time_left = brake_in / me.v.max(1.0);
+                // The same deadline a pass in progress is judged at.
+                let time_left = (brake_in - commit_m).max(0.0) / me.v.max(1.0);
                 let needed = if side == corner.0 {
                     gap - PASS_DIVE_M
                 } else {
                     gap + PASS_REACH_MARGIN_M
                 };
-                closing * time_left >= needed
+                // Late: stay in the tow while the gain in hand is more than enough, and pull out
+                // once it is only just enough.
+                let slack = closing * time_left - needed;
+                (0.0..=PASS_SLACK_M + closing * PASS_SLACK_S).contains(&slack)
             };
-            let side = side.filter(|&s| slow || reaches(s));
+            // Out-braking: close behind into a braking zone, take the inside of the corner.
+            let braking = brake_in < commit_m;
+            let dives = |side: f64| braking && side == corner.0 && gap < PASS_DIVE_M;
+            // Not from inside a corner or where the line itself still swings across the road
+            // (a corner exit): moving over there costs more than it gains.
+            let ahead = sample(&line.offset, ds_c, me.s + PASS_SETTLED_M);
+            let straight = sample(&line.curvature, ds_c, me.s).abs() < 1.0 / CORNER_RADIUS_M
+                && (ahead - line_here).abs() < PASS_LINE_SWING_M;
+            let side = side.filter(|&s| slow || (straight && reaches(s)) || dives(s));
             if let Some(side) = side {
                 self.pass = Some(Pass {
                     key: c.key,

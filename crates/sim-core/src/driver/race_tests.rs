@@ -248,8 +248,11 @@ fn gate_on(name: &str, seeds: u32, laps: u32, check_hash: bool) -> GateStats {
 #[test]
 fn gate_races_finish_and_the_fast_car_gains_places() {
     let seeds = seeds_from_env(2);
+    // `PADDOCK_RACE_TRACK=<name>` measures one track only.
+    let only = std::env::var("PADDOCK_RACE_TRACK").ok();
     let all: Vec<(&str, GateStats)> = TRACKS
         .iter()
+        .filter(|(name, _)| only.as_deref().is_none_or(|o| o == *name))
         .map(|(name, _)| (*name, gate_on(name, seeds, 10, true)))
         .collect();
     for (name, s) in all {
