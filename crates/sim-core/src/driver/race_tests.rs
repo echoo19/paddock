@@ -576,3 +576,99 @@ fn eight_cars_race_on_generated_tracks() {
         assert_eq!(dnfs(&r), 0, "generated track {seed}");
     }
 }
+
+/// A standard driver given the courtesy rule `rule`, counting the yields it starts and
+/// completes into `log`.
+struct Courteous {
+    d: super::Driver,
+    log: std::rc::Rc<std::cell::RefCell<(u32, u32)>>,
+    seen: (u32, u32),
+}
+
+impl crate::race::RaceDriver for Courteous {
+    fn control(&mut self, input: &super::DriverInput<'_>) -> crate::Controls {
+        let c = self.d.control(input);
+        let (started, done, _) = self.d.courtesy_debug();
+        let mut log = self.log.borrow_mut();
+        log.0 += started - self.seen.0;
+        log.1 += done - self.seen.1;
+        self.seen = (started, done);
+        c
+    }
+
+    fn line_offset_m(&self, track: &TrackModel, s_m: f64) -> f64 {
+        crate::race::RaceDriver::line_offset_m(&self.d, track, s_m)
+    }
+
+    fn planned_lap_s(&self) -> f64 {
+        self.d.planned_lap_s()
+    }
+}
+
+/// The race with every driver given the courtesy rule `rule`: the response and the yields
+/// started and completed.
+fn courtesy_race(req: &RaceRequest, rule: Option<super::Courtesy>) -> (RaceResponse, (u32, u32)) {
+    let log = std::rc::Rc::new(std::cell::RefCell::new((0, 0)));
+    let r = crate::race::run_race_with(req, &mut |_, spec, track, seed, line| {
+        Box::new(Courteous {
+            d: super::Driver::with_line(spec, track, line, seed).with_courtesy(rule),
+            log: log.clone(),
+            seen: (0, 0),
+        })
+    })
+    .unwrap();
+    let counts = *log.borrow();
+    (r, counts)
+}
+
+/// The courtesy rule as measured for the prototype: close within 0.8 s, lifting as soon as the
+/// yield is on.
+fn relaxed_courtesy() -> super::Courtesy {
+    super::Courtesy {
+        close_s: 0.8,
+        lift_early: true,
+        ..super::Courtesy::at(0.01)
+    }
+}
+
+#[test]
+fn without_the_courtesy_rule_a_race_is_the_standard_race() {
+    let t = track("hollow-ridge");
+    let cars = race_cars(&[reference_value(), variant(2), variant(5)]);
+    let req = request(cars, &t, 3, 7, true);
+    let plain = run_race(&req).unwrap();
+    let (off, counts) = courtesy_race(&req, None);
+    assert_eq!(plain.result.result_hash, off.result.result_hash);
+    assert_eq!(plain.result.replay_hash, off.result.replay_hash);
+    assert_eq!(counts, (0, 0));
+}
+
+#[test]
+fn with_the_courtesy_rule_identical_cars_never_yield() {
+    for (name, _) in TRACKS {
+        let t = track(name);
+        let req = request(race_cars(&vec![reference_value(); 4]), &t, 4, 3, true);
+        let (r, counts) = courtesy_race(&req, Some(relaxed_courtesy()));
+        assert_eq!(counts, (0, 0), "{name}: a yield between identical cars");
+        assert_eq!(dnfs(&r), 0, "{name}");
+    }
+}
+
+#[test]
+fn with_the_courtesy_rule_a_clearly_quicker_car_is_let_by() {
+    for (name, _) in TRACKS {
+        let t = track(name);
+        let model = TrackModel::new(&t).unwrap();
+        let reference = reference_value();
+        let fast = fast_car(std::slice::from_ref(&reference), &model, 0.96);
+        let req = request(race_cars(&[reference, fast]), &t, 8, 5, true);
+        let (r, counts) = courtesy_race(&req, Some(relaxed_courtesy()));
+        eprintln!(
+            "{name}: fast car P{}, yields {counts:?}, {} contacts",
+            position(&r, "car2"),
+            contacts(&r)
+        );
+        assert_eq!(position(&r, "car2"), 1, "{name}: not let by");
+        assert_eq!(contacts(&r), 0, "{name}: contact");
+    }
+}
