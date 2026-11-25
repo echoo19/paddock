@@ -297,6 +297,7 @@ describe('sessions and budget', () => {
     }
     const { entry } = await ok(p, 'submit_entry', {
       session_id: sid,
+      rationale: { claims: [] },
       design: referenceDesign,
       name: 'Same',
       notes: 'n',
@@ -398,6 +399,7 @@ describe('visibility', () => {
 
     await ok(p, 'submit_entry', {
       session_id: sid,
+      rationale: { claims: [] },
       design: referenceDesign,
       name: 'Mock',
       notes: 'Reference copy.',
@@ -452,12 +454,14 @@ describe('submission and the build history', () => {
     await refused(p, 'run_test', { session_id: sid, design: 'fast car', track_id: 'alpha-ring' });
     await refused(p, 'submit_entry', {
       session_id: sid,
+      rationale: { claims: [] },
       design: referenceDesign,
       name: '',
       notes: 'x',
     });
     const { entry } = await ok(p, 'submit_entry', {
       session_id: sid,
+      rationale: { claims: [] },
       design: referenceDesign,
       name: 'Mock Car',
       notes: 'Started from the reference.',
@@ -514,6 +518,7 @@ describe('submission and the build history', () => {
       (
         await refused(p, 'submit_entry', {
           session_id: sid,
+          rationale: { claims: [] },
           design: minimalDesign,
           name: 'Second',
           notes: 'Another one.',
@@ -529,6 +534,7 @@ describe('submission and the build history', () => {
     const sid = await begin();
     const err = await refused(p, 'submit_entry', {
       session_id: sid,
+      rationale: { claims: [] },
       design: overBudget,
       name: 'Too much',
       notes: 'Everything maxed.',
@@ -565,9 +571,11 @@ describe('submission and the build history', () => {
         design: minimalDesign,
         track_id: 'bravo-oval',
         laps: 2,
+        rationale: { claims: [] },
       }),
       callTool(p, 'submit_entry', {
         session_id: sid,
+        rationale: { claims: [] },
         design: referenceDesign,
         name: 'Race',
         notes: 'n',
@@ -700,6 +708,7 @@ describe('benchmark lock and run tokens', () => {
     ).toBe('forbidden');
     const { entry } = await ok(p, 'submit_entry', {
       session_id: sid,
+      rationale: { claims: [] },
       design: referenceDesign,
       name: 'Locked',
       notes: 'n',
@@ -808,6 +817,7 @@ describe('tool boundary checks', () => {
     const sid = await begin('free_play');
     const badName = await refused(p, 'submit_entry', {
       session_id: sid,
+      rationale: { claims: [] },
       design: referenceDesign,
       name: 'Evil\u001b[31m\nFAKE ROW',
       notes: 'n',
@@ -818,6 +828,7 @@ describe('tool boundary checks', () => {
     });
     const badNotes = await refused(p, 'submit_entry', {
       session_id: sid,
+      rationale: { claims: [] },
       design: referenceDesign,
       name: 'Fine',
       notes: 'ok\u001b[2J',
@@ -826,6 +837,7 @@ describe('tool boundary checks', () => {
     // Newlines and tabs are fine in notes.
     const { entry } = await ok(p, 'submit_entry', {
       session_id: sid,
+      rationale: { claims: [] },
       design: referenceDesign,
       name: 'Fine',
       notes: 'Line one.\n\tLine two.',

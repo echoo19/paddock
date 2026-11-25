@@ -6,17 +6,16 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Design, Entry, Ruleset, Track } from '../src/generated/types.js';
-import type { BuildHistoryItem, RaceCar } from '../src/index.js';
+import type { BuildHistoryItem, Rationale, RaceCar } from '../src/index.js';
+import { auditFixtures, AUDITED, detourDesigns } from './fixture-audit.js';
 import { createStubSim, mulberry32 } from '../src/stub-sim/index.js';
 
 export const repoRoot = join(import.meta.dirname, '..', '..', '..');
 export const fixturesDir = join(repoRoot, 'packages', 'web', 'fixtures');
 
-// Seed 7 until the stub scored track-limits penalties. Its race now has a penalised
-// finisher, which the web UI's replay-only timing tower does not yet account for
-// (it orders by flag time and ignores `penalty` events), so this seed, with no
-// penalties, keeps the fixture race in step with the UI until it does.
-const RACE_SEED = 1;
+// Seed 7: its race has a penalised finisher, which the web UI's timing tower now
+// classifies by (it applies `penalty` events), so the fixture shows the case.
+const RACE_SEED = 7;
 const RACE_LAPS = 3;
 const TIME_TRIAL_SEED = 1;
 const TIME_TRIAL_LAPS = 3;
@@ -275,7 +274,64 @@ function variant(final: Design, ruleset: Ruleset, stepsBack: number, sign: 1 | -
   return d;
 }
 
+type Claim = Rationale['claims'][number];
+
+/**
+ * The claims an agent might make for a step of the fixture history: the rear
+ * wing's effect on top speed (once said the wrong way round), the final drive
+ * on lap time, and now and then a parameter that did not change. The audit
+ * decides what each one is; nothing here sets a verdict.
+ */
+function stepClaims(
+  prev: { id: string; design: Design },
+  next: Design,
+  k: number,
+  trackId: string,
+): Claim[] {
+  const claims: Claim[] = [];
+  const up = next.aero.rear_wing_pct > prev.design.aero.rear_wing_pct;
+  if (next.aero.rear_wing_pct !== prev.design.aero.rear_wing_pct) {
+    const wrongWay = k === 2;
+    claims.push({
+      parent_run_id: prev.id,
+      parameters: ['aero.rear_wing_pct'],
+      metric: 'top_speed',
+      scope: { track_id: trackId },
+      direction: up === wrongWay ? 'increase' : 'decrease',
+      magnitude: 2,
+      reason: wrongWay
+        ? 'Less rear wing lets the car run out of grip and lift off sooner on the straight.'
+        : up
+          ? 'More rear wing adds drag, so the car tops out lower.'
+          : 'Less rear wing means less drag and a higher top speed.',
+    });
+  }
+  if (next.powertrain.final_drive !== prev.design.powertrain.final_drive) {
+    claims.push({
+      parent_run_id: prev.id,
+      parameters: ['powertrain.final_drive'],
+      metric: 'sector_time',
+      scope: { track_id: trackId, sector: 1 },
+      direction:
+        next.powertrain.final_drive < prev.design.powertrain.final_drive ? 'decrease' : 'increase',
+      reason: 'A shorter final drive pulls harder out of the first corner.',
+    });
+  }
+  if (k === 3) {
+    claims.push({
+      parent_run_id: prev.id,
+      parameters: ['tires.compound'],
+      metric: 'lap_time',
+      scope: { track_id: trackId },
+      direction: 'decrease',
+      reason: 'The softer compound is worth a few tenths.',
+    });
+  }
+  return claims;
+}
+
 function buildEntry(car: FixtureCar, index: number, ruleset: Ruleset, track: Track): Entry {
+  const audited = AUDITED.includes(car.id);
   const sim = createStubSim();
   const rng = mulberry32(1000 + index);
   const runs = 3 + Math.floor(rng() * 6); // 3..8 test runs
@@ -299,6 +355,64 @@ function buildEntry(car: FixtureCar, index: number, ruleset: Ruleset, track: Tra
       : -1;
   push({ tool: 'begin_session', ok: true });
   push({ tool: 'get_rules', ok: true });
+  // Test runs that succeeded, for the claims' parents.
+  const tested: { id: string; design: Design }[] = [];
+  let mainRuns = 0;
+  const runTest = (tried: Design, runId: string, seed: number, rationale?: Rationale): void => {
+    const { telemetry } = sim.runTimeTrial({
+      design: tried,
+      ruleset,
+      track,
+      laps: 3,
+      seed,
+      record_replay: false,
+    });
+    push({
+      tool: 'run_test',
+      ok: true,
+      design: tried,
+      track_id: track.id,
+      laps: 3,
+      seed,
+      test_run_id: runId,
+      result: {
+        status: telemetry.status,
+        total_time_s: telemetry.total_time_s,
+        ...(telemetry.best_lap_s !== undefined ? { best_lap_s: telemetry.best_lap_s } : {}),
+        lap_times_s: telemetry.laps.map((l) => l.time_s),
+        top_speed_kph: telemetry.top_speed_kph,
+      },
+      ...(rationale ? { rationale } : {}),
+    });
+    tested.push({ id: runId, design: tried });
+  };
+  const slug = car.id.replace(/^ent_|^baseline-/, '');
+  if (audited) {
+    // A detour first: a featherweight idea, then a step whose counterfactual is under the minimum mass.
+    const { light, step } = detourDesigns(car.design, ruleset, sim);
+    runTest(light, `run_${slug}_light`, 101);
+    runTest(step, `run_${slug}_light_wide`, 102, {
+      claims: [
+        {
+          parent_run_id: `run_${slug}_light`,
+          parameters: ['tires.width'],
+          metric: 'lap_time',
+          scope: { track_id: track.id },
+          direction: 'decrease',
+          reason: 'Wider tires grip more everywhere.',
+        },
+        {
+          parent_run_id: `run_${slug}_light`,
+          parameters: ['powertrain.engine_tier'],
+          metric: 'lap_time',
+          scope: { track_id: track.id },
+          direction: 'decrease',
+          magnitude: 0.5,
+          reason: 'The smaller engine saves weight, so the car is quicker over a lap.',
+        },
+      ],
+    });
+  }
   // Some agents first send something that is not structurally a Design.
   if (index % 3 === 1) {
     const raw = { ...structuredClone(car.design), turbo: true } as Record<string, unknown>;
@@ -312,6 +426,8 @@ function buildEntry(car: FixtureCar, index: number, ruleset: Ruleset, track: Tra
   }
   for (let r = 0; r < runs; r++) {
     const tried = variant(car.design, ruleset, runs - 1 - r, sign);
+    // The last test differs from the submitted car in colour only, so the submission has a cosmetic step.
+    if (audited && r === runs - 1) tried.cosmetic = { ...tried.cosmetic, primary_color: '#64748b' };
     const check = sim.validateDesign(tried, ruleset);
     push({
       tool: 'validate_design',
@@ -320,7 +436,7 @@ function buildEntry(car: FixtureCar, index: number, ruleset: Ruleset, track: Tra
       valid: check.valid,
       cost_total: check.cost.total,
     });
-    const runId = `run_${car.id.replace(/^ent_|^baseline-/, '')}_${r + 1}`;
+    const runId = `run_${slug}_${r + 1}`;
     if (!check.valid) {
       push({
         tool: 'run_test',
@@ -333,32 +449,58 @@ function buildEntry(car: FixtureCar, index: number, ruleset: Ruleset, track: Tra
       });
       continue;
     }
-    const { telemetry } = sim.runTimeTrial({
-      design: tried,
-      ruleset,
-      track,
-      laps: 3,
-      seed: r + 1,
-      record_replay: false,
-    });
-    push({
-      tool: 'run_test',
-      ok: true,
-      design: tried,
-      track_id: track.id,
-      laps: 3,
-      seed: r + 1,
-      test_run_id: runId,
-      result: {
-        status: telemetry.status,
-        total_time_s: telemetry.total_time_s,
-        ...(telemetry.best_lap_s !== undefined ? { best_lap_s: telemetry.best_lap_s } : {}),
-        lap_times_s: telemetry.laps.map((l) => l.time_s),
-        top_speed_kph: telemetry.top_speed_kph,
-      },
-    });
+    const prev = tested[tested.length - 1];
+    mainRuns++;
+    // The first main run jumps back from the detour and explains only the engine; later ones explain each step.
+    const backFromDetour = (p: { id: string; design: Design }): Claim[] =>
+      p.design.powertrain.engine_tier === tried.powertrain.engine_tier
+        ? []
+        : [
+            {
+              parent_run_id: p.id,
+              parameters: ['powertrain.engine_tier'],
+              metric: 'lap_time',
+              scope: { track_id: track.id },
+              direction:
+                tried.powertrain.engine_tier > p.design.powertrain.engine_tier
+                  ? 'decrease'
+                  : 'increase',
+              magnitude: 2,
+              reason: 'Going back to the bigger engine is worth seconds on the straights.',
+            },
+          ];
+    const rationale =
+      audited && prev
+        ? {
+            claims:
+              mainRuns === 1 ? backFromDetour(prev) : stepClaims(prev, tried, mainRuns, track.id),
+          }
+        : undefined;
+    runTest(tried, runId, r + 1, rationale);
   }
-  push({ tool: 'submit_entry', ok: true, design: car.design });
+  const last = tested[tested.length - 1];
+  push({
+    tool: 'submit_entry',
+    ok: true,
+    design: car.design,
+    ...(audited && last
+      ? {
+          rationale: {
+            claims: [
+              {
+                parent_run_id: last.id,
+                parameters: ['cosmetic.primary_color'],
+                metric: 'lap_time',
+                scope: { track_id: track.id },
+                direction: 'decrease',
+                reason: 'The team colour is lucky.',
+              },
+            ],
+            notes: 'Back to the team colour for the final car.',
+          },
+        }
+      : {}),
+  });
   const baseline = car.model === 'baseline';
   return {
     format: 'paddock-entry-1',
@@ -380,7 +522,7 @@ function buildEntry(car: FixtureCar, index: number, ruleset: Ruleset, track: Tra
     session_id: `ses_${car.id}`,
     created_at: new Date(start).toISOString(),
     submitted_at: at(),
-    test_runs_used: runs,
+    test_runs_used: tested.length,
     ...(car.mode === 'benchmark' ? { test_budget: 20 } : {}),
     build_history: history,
   };
@@ -421,5 +563,6 @@ export function buildFixtures(): Map<string, string> {
   put('time-trial.telemetry.json', tt.telemetry);
   put('track.geometry.json', sim.trackGeometry(track));
   put('entries.json', entries);
+  for (const [name, value] of auditFixtures(entries, ruleset, track, sim)) put(name, value);
   return out;
 }

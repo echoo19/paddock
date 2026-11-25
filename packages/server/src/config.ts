@@ -13,6 +13,8 @@ export interface PathsConfig {
   baselinesDir: string | null;
   /** null disables serving the web UI. */
   webDistDir: string | null;
+  /** The rationale audit's noise-floor values file. */
+  noiseFloorPath: string;
 }
 
 export interface PathOverrides {
@@ -21,6 +23,7 @@ export interface PathOverrides {
   rulesetPath?: string;
   baselinesDir?: string | null;
   webDistDir?: string | null;
+  noiseFloorPath?: string;
 }
 
 /** The repo root, found from this file and then from the working directory. */
@@ -38,7 +41,7 @@ export function repoRoot(): string {
 /**
  * Resolves every path. Precedence: explicit override, then environment
  * (PADDOCK_DATA_DIR, PADDOCK_TRACKS_DIR, PADDOCK_RULESET, PADDOCK_BASELINES_DIR,
- * PADDOCK_WEB_DIST), then the default. The data directory defaults to ./data
+ * PADDOCK_WEB_DIST, PADDOCK_NOISE_FLOOR), then the default. The data directory defaults to ./data
  * under the working directory; the rest default to the repo.
  */
 export function resolvePaths(
@@ -72,5 +75,11 @@ export function resolvePaths(
     webDistDir: nullable(overrides.webDistDir, 'PADDOCK_WEB_DIST', () =>
       fromRoot('packages', 'web', 'dist'),
     ),
+    noiseFloorPath: pick(overrides.noiseFloorPath, 'PADDOCK_NOISE_FLOOR', defaultNoiseFloorPath),
   };
+}
+
+/** packages/server/audit/noise-floor.json in the repo: the floors `paddock audit noise-floor` writes. */
+export function defaultNoiseFloorPath(): string {
+  return join(repoRoot(), 'packages', 'server', 'audit', 'noise-floor.json');
 }

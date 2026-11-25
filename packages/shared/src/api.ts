@@ -7,6 +7,7 @@
 import type {
   Design,
   Entry,
+  Rationale,
   RaceResult,
   Ruleset,
   Telemetry,
@@ -16,6 +17,8 @@ import type {
 import type { JsonSchemaDocument } from './generated/schemas.js';
 import type { PaddockProtocol } from './protocol.js';
 import type { BuildHistoryItem, TrackCorner } from './types.js';
+import { AUDIT_METRICS, AUDIT_PARAMETERS } from './audit.js';
+import type { AuditMetricInfo, AuditParameter, AuditScores, AuditStatus } from './audit.js';
 
 // ---------------------------------------------------------------------------
 // Tools
@@ -128,6 +131,19 @@ export interface GetRulesResult {
   design_schema: JsonSchemaDocument;
   cost_table: CostTable;
   benchmark: SessionRulesInfo;
+  /** How to state why you changed a design, and how the claims are checked after you submit. */
+  rationale: RationaleRules;
+}
+
+/** get_rules.rationale: the claim format, the names it uses, and one example. */
+export interface RationaleRules {
+  /** When a rationale is required, how claims are judged, and what is scored, as sentences. */
+  rules: string[];
+  /** rationale.schema.json without its descriptions. */
+  schema: JsonSchemaDocument;
+  parameters: readonly AuditParameter[];
+  metrics: readonly AuditMetricInfo[];
+  example: Rationale;
 }
 
 export interface SessionRulesInfo {
@@ -185,6 +201,11 @@ export interface RunTestArgs extends SessionArgs {
   track_id: string;
   /** Default 3, at most 10. */
   laps?: number;
+  /**
+   * Why this design differs from an earlier one (rationale.schema.json). Required in benchmark mode once
+   * the session has a test run, unless the design is identical to one already tested.
+   */
+  rationale?: Rationale;
 }
 
 /** Telemetry without the per-sample trace. */
@@ -253,6 +274,8 @@ export interface SubmitEntryArgs extends SessionArgs {
   design: unknown;
   name: string;
   notes: string;
+  /** Why the submitted design differs from the run it builds on. Required in benchmark mode. */
+  rationale?: Rationale;
 }
 
 export interface SubmitEntryResult {
@@ -274,6 +297,9 @@ export interface GetEntryResult {
   entry: Entry;
   stats: EntryStats;
   archived: boolean;
+  /** As on EntryDetail. Left out for a session that has not submitted. */
+  audit?: AuditScores | null;
+  audit_status?: AuditStatus | null;
 }
 
 export interface StartRaceArgs extends SessionArgs {
@@ -348,6 +374,8 @@ export const TOOL_ERROR_CODES = [
   'rate_limited',
   /** The design failed validation. details is the ValidationResult. */
   'invalid_design',
+  /** A rationale is missing where it is required, or is structurally wrong; the message says where. */
+  'invalid_rationale',
   'unknown_session',
   'unknown_tool',
   /** The track does not exist or is not visible to this session. */
@@ -386,6 +414,7 @@ export const TOOL_ERROR_STATUS: Record<ToolErrorCode, number> = {
   unauthorized: 401,
   rate_limited: 429,
   invalid_design: 422,
+  invalid_rationale: 400,
   unknown_session: 404,
   unknown_tool: 404,
   unknown_track: 404,
@@ -454,6 +483,14 @@ export interface EntryDetail {
    */
   benchmark_run?: boolean;
   trusted_baseline: boolean;
+  /**
+   * The entry's rationale-audit scores: null while the audit is pending, when it failed, or when the entry has
+   * none. Never blended into the time-trial score or race rating. Left out of get_entry for a session that has
+   * not submitted.
+   */
+  audit?: AuditScores | null;
+  /** The audit's status, or null when the entry has no audit. */
+  audit_status?: AuditStatus | null;
 }
 
 export type RaceSource = 'manual' | 'agent' | 'gauntlet' | 'sample';
@@ -568,6 +605,28 @@ export interface StandingRow {
   rated_races: number;
   /** 0 at the random baseline, 100 at the unlimited optimizer, linear, not clamped. */
   gap_closed_pct: number | null;
+  /**
+   * Rationale-audit scores, a separate column: null while the audit is pending, when it failed, or when there
+   * is none. Always present over REST; left out of get_standings for a session that has not submitted.
+   */
+  audit?: AuditScores | null;
+  audit_status?: AuditStatus | null;
+}
+
+/**
+ * Rationale-audit scores pooled over the sessions of one model and harness pair: benchmark-mode agent
+ * entries that are active and have a complete audit under the current simulator, ruleset, and noise floors.
+ * Intervals resample sessions, not claims.
+ */
+export interface AuditPairRow {
+  model: string;
+  harness: string;
+  /** Sessions (entries) pooled. */
+  sessions: number;
+  entry_ids: string[];
+  /** Entries of this pair whose audit is still pending. */
+  pending: number;
+  scores: AuditScores;
 }
 
 export interface StandingsBaseline {
@@ -597,6 +656,8 @@ export interface Standings {
   pending: number;
   rows: StandingRow[];
   baselines: Partial<Record<NonNullable<Entry['baseline']>, StandingsBaseline>>;
+  /** Rationale-audit scores per model and harness pair. Left out of get_standings for a session that has not submitted. */
+  pairs?: AuditPairRow[];
 }
 
 export interface TestRunSummary {
@@ -655,6 +716,36 @@ export interface TestRunDetail {
   telemetry: Telemetry;
 }
 
+/** One stored audit time trial: a design, counterfactual, or parent design run by the audit. */
+export interface AuditRunSummary {
+  /** Content-derived: the same design on the same track, laps, seed, simulator, and ruleset has the same id. */
+  id: string;
+  track_id: string;
+  laps: number;
+  seed: number;
+  sim_version: string;
+  design: Design;
+  status: 'finished' | 'dnf';
+  total_time_s: number;
+  best_lap_s: number | null;
+  lap_times_s: number[];
+  replay_hash: string;
+  replay_available: boolean;
+}
+
+/** GET /api/audit-runs/:id, shaped like TestRunDetail. */
+export interface AuditRunDetail {
+  run: AuditRunSummary;
+  telemetry: Telemetry;
+}
+
+/** The audit noise floors this server judges with, on /api/health. */
+export interface NoiseFloorState {
+  /** ok, or why audits fail: placeholder values, pins that do not match, a missing or unreadable file. */
+  status: 'ok' | 'placeholder' | 'mismatch' | 'missing' | 'invalid';
+  message?: string;
+}
+
 export type GauntletStatus = 'queued' | 'running' | 'done' | 'failed';
 
 export interface GauntletSummary {
@@ -704,6 +795,8 @@ export interface HealthResponse {
    * carries in Retry-After. Absent from servers that predate it.
    */
   sign_in_paused_s?: number;
+  /** Whether the rationale audit can judge claims here, and why not. */
+  audit_noise_floor?: NoiseFloorState;
 }
 
 /** GET /api/connect:the copy-paste lines that connect an agent harness to this server. */
@@ -839,6 +932,18 @@ export type WsEvent =
   | { type: 'race_finished'; race: RaceSummary }
   | { type: 'gauntlet_progress'; job_id: string; entry_id: string; done: number; total: number }
   | { type: 'gauntlet_finished'; job: GauntletJob }
+  /** An entry's rationale audit finished (complete or failed). Fetch /api/entries/:id/audit for the claims. */
+  | {
+      type: 'audit_finished';
+      entry_id: string;
+      status: AuditStatus;
+      /** Present when complete. */
+      audit_hash?: string;
+      /** Present when complete. */
+      scores?: AuditScores;
+      /** Present when failed. */
+      error?: string;
+    }
   | { type: 'standings_changed' };
 
 export type WsEventType = WsEvent['type'];
@@ -871,6 +976,50 @@ const designArg = {
     'Numeric fields take any number in range, not only whole numbers: percents like 87.5 are fine.',
 };
 
+/** The rationale argument, compact: names and shape only. get_rules.rationale explains it with an example. */
+const rationaleArg = {
+  type: 'object',
+  description:
+    'Why this design differs from an earlier tested one: { claims, notes? }. claims may be empty. ' +
+    'get_rules.rationale has the rules, the metric definitions, and an example.',
+  properties: {
+    claims: {
+      type: 'array',
+      maxItems: 32,
+      items: {
+        type: 'object',
+        properties: {
+          parent_run_id: { type: 'string', description: 'An earlier test_run_id of yours.' },
+          parameters: {
+            type: 'array',
+            minItems: 1,
+            items: { type: 'string', enum: AUDIT_PARAMETERS },
+          },
+          metric: { type: 'string', enum: AUDIT_METRICS.map((m) => m.name) },
+          scope: {
+            type: 'object',
+            properties: {
+              track_id: { type: 'string' },
+              sector: { type: 'integer', minimum: 1, maximum: 3 },
+              corner_id: { type: 'integer', minimum: 1 },
+            },
+            required: ['track_id'],
+            additionalProperties: false,
+          },
+          direction: { type: 'string', enum: ['increase', 'decrease'] },
+          magnitude: { type: 'number', exclusiveMinimum: 0 },
+          reason: { type: 'string', maxLength: 400 },
+        },
+        required: ['parent_run_id', 'parameters', 'metric', 'scope', 'direction', 'reason'],
+        additionalProperties: false,
+      },
+    },
+    notes: { type: 'string', maxLength: 4000 },
+  },
+  required: ['claims'],
+  additionalProperties: false,
+};
+
 export const TOOL_DEFINITIONS: readonly ToolDefinition[] = [
   {
     name: 'begin_session',
@@ -901,7 +1050,8 @@ export const TOOL_DEFINITIONS: readonly ToolDefinition[] = [
     title: 'Get rules',
     description:
       'The ruleset (limits, budget cost table, and the physical properties of every component), the design JSON ' +
-      'Schema, and the rules this session runs under, including the remaining test budget.',
+      'Schema, the rules this session runs under (including the remaining test budget), and under rationale the ' +
+      'claim format run_test and submit_entry take, with an example.',
     inputSchema: {
       type: 'object',
       properties: { session_id: sessionId },
@@ -960,8 +1110,12 @@ export const TOOL_DEFINITIONS: readonly ToolDefinition[] = [
       'Returns the total time with penalties, per-lap times and penalties, the design\u2019s cost, remaining budget ' +
       'points, and mass, and a telemetry summary: sector times, top speed, peak forces, tire wear, per-corner speeds ' +
       '(and, when a reference entry exists, time lost per corner against it), and incidents. Uses one unit of test ' +
-      'budget if it simulates; a rejected request (invalid design, unknown track, bad laps) is free. The server picks ' +
-      'the seed.',
+      'budget if it simulates; a rejected request (invalid design, unknown track, bad laps, bad rationale) is free. ' +
+      'The server picks the seed. In benchmark mode every run after your first needs rationale unless the design is ' +
+      'identical to one already tested: { "claims": [ { "parent_run_id": an earlier test_run_id, "parameters": the ' +
+      'names you changed, "metric", "scope": { "track_id", plus "sector" or "corner_id" for scoped metrics }, ' +
+      '"direction", "magnitude"?, "reason" } ], "notes"? }. claims may be empty. Claims are tested only after you ' +
+      'submit; get_rules.rationale explains how.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -969,6 +1123,7 @@ export const TOOL_DEFINITIONS: readonly ToolDefinition[] = [
         design: designArg,
         track_id: { type: 'string' },
         laps: { type: 'integer', minimum: 1, maximum: 10, default: 3 },
+        rationale: rationaleArg,
       },
       required: ['session_id', 'design', 'track_id'],
       additionalProperties: false,
@@ -1010,7 +1165,9 @@ export const TOOL_DEFINITIONS: readonly ToolDefinition[] = [
     title: 'Submit entry',
     description:
       'Freeze your final design with a name and your design notes and save it to the garage. One entry per session; ' +
-      'after this the session can no longer run tests. A frozen entry can never be changed.',
+      'after this the session can no longer run tests. A frozen entry can never be changed. In benchmark mode it ' +
+      'needs rationale, in the run_test format, for how the submitted design differs from the run it builds on ' +
+      '(claims may be empty). Submitting starts the rationale audit of every claim you made.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -1018,6 +1175,7 @@ export const TOOL_DEFINITIONS: readonly ToolDefinition[] = [
         design: designArg,
         name: { type: 'string', minLength: 1, maxLength: 60 },
         notes: { type: 'string', description: 'Your design notes: what you tried and why.' },
+        rationale: rationaleArg,
       },
       required: ['session_id', 'design', 'name', 'notes'],
       additionalProperties: false,
@@ -1039,8 +1197,8 @@ export const TOOL_DEFINITIONS: readonly ToolDefinition[] = [
     name: 'get_entry',
     title: 'Get entry',
     description:
-      'One garage entry with its design, notes, and build history. In benchmark mode this is refused until you have ' +
-      'submitted.',
+      'One garage entry with its design, notes, build history, and rationale-audit scores. In benchmark mode this is ' +
+      'refused until you have submitted; audit scores are shown only after you have submitted.',
     inputSchema: {
       type: 'object',
       properties: { session_id: sessionId, entry_id: { type: 'string' } },
@@ -1083,8 +1241,9 @@ export const TOOL_DEFINITIONS: readonly ToolDefinition[] = [
     name: 'get_standings',
     title: 'Get standings',
     description:
-      'The leaderboard: time-trial score over the protocol tracks, race rating, baselines, and gap closed. In ' +
-      'benchmark mode this is refused until you have submitted your entry.',
+      'The leaderboard: time-trial score over the protocol tracks, race rating, baselines, gap closed, and, as ' +
+      'separate columns, rationale-audit scores per entry and per model and harness pair. In benchmark mode this is ' +
+      'refused until you have submitted your entry; audit scores are shown only after you have submitted.',
     inputSchema: {
       type: 'object',
       properties: { session_id: sessionId },

@@ -95,6 +95,12 @@ export interface RunInput {
   contact: boolean;
   /** The request with every default filled in and record_replay removed. */
   normalizedRequest: unknown;
+  /**
+   * A time trial's start_offset. The stub models only its sideways part (the
+   * car starts off the centerline and eases back onto it); back_m changes the
+   * request, and so the hashes, but not the toy kinematics.
+   */
+  startOffset?: { back_m: number; lateral_m: number };
 }
 
 // ---------------------------------------------------------------------------
@@ -452,7 +458,9 @@ export function simulate(input: RunInput): RunOutput {
     const row = Math.floor(index / 2);
     const col = index % 2;
     const s0 = race ? -(6 + row * 8 + col * 4) : 0;
-    const laneStart = race ? (col === 0 ? -1 : 1) * (width / 4) : 0;
+    const laneStart = race
+      ? (col === 0 ? -1 : 1) * (width / 4)
+      : (input.startOffset?.lateral_m ?? 0);
     const laneTarget = race ? (rng() * 2 - 1) * (width / 6) : 0;
     const pace = basePace * (1 - (race ? 0.002 : 0.001) * rng());
     const state: CarState = {
@@ -531,7 +539,7 @@ export function simulate(input: RunInput): RunOutput {
   }
 
   const lane = (c: CarState): number => {
-    if (!race) return 0;
+    if (!race && c.laneStart === 0) return 0;
     const u = clamp((c.s - c.s0) / 200, 0, 1);
     const smooth = u * u * (3 - 2 * u);
     return c.laneStart + (c.laneTarget - c.laneStart) * smooth;

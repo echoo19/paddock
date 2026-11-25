@@ -14,6 +14,9 @@ import {
   formatIssues,
   SimError,
   type AgentKeySummary,
+  type Audit,
+  type AuditScores,
+  type AuditStatus,
   type CreateAgentKeyResult,
   type CreateRunTokenArgs,
   type CreateRunTokenResult,
@@ -64,6 +67,8 @@ import {
   type ScheduledRace,
 } from './gauntlet.js';
 import { DataDirLock, ensureOperatorToken } from './lock.js';
+import { Auditor } from './audit.js';
+import { defaultNoiseFloorPath } from './config.js';
 import { computeRatings, type EntryRating, type RatedRace } from './ratings.js';
 import { InlineSimPool, type SimPool, type SimPriority } from './sim-pool.js';
 import type { RaceOutput } from './sim-tasks.js';
@@ -96,6 +101,10 @@ export interface PaddockOptions {
   firstRun?: boolean;
   /** Override the protocol's gauntlet parameters (tests use smaller schedules). */
   gauntlet?: Partial<GauntletParams>;
+  /** The rationale audit's noise-floor file. Default packages/server/audit/noise-floor.json. */
+  noiseFloorPath?: string;
+  /** Queue audits that are missing, stale, or left pending, on open. Default true. */
+  resumeAudits?: boolean;
 }
 
 interface EntryRecord {
@@ -234,6 +243,8 @@ export class Paddock {
   readonly lock: DataDirLock;
   /** Secret for the operator REST API and /ws; also in `<data>/operator-token`. */
   readonly operatorToken: string;
+  /** The rationale audit: runs after submission, in the background. */
+  readonly auditor: Auditor;
 
   private readonly entries = new Map<string, EntryRecord>();
   private ratingsCache: Map<string, EntryRating> | undefined;
@@ -267,6 +278,9 @@ export class Paddock {
         await p.ensureSampleRace();
       }
       p.diffSummaries(false);
+      if (options.resumeAudits !== false) {
+        p.auditor.resume([...p.entries.values()].map((r) => r.entry));
+      }
       return p;
     } catch (err) {
       if (p) await p.close();
@@ -307,6 +321,7 @@ export class Paddock {
       this.log,
     );
     this.checkRulesetHash(options.rulesetPath);
+    this.auditor = new Auditor(this, options.noiseFloorPath ?? defaultNoiseFloorPath());
     this.loadEntries();
     this.reconcileEntryFiles();
     // Only the owner gets here, so any job still marked running was abandoned.
@@ -341,6 +356,11 @@ export class Paddock {
 
   get isClosed(): boolean {
     return this.closed;
+  }
+
+  /** Counts `promise` as background work: settle() and close() wait for it. */
+  trackBackground<T>(promise: Promise<T>): Promise<T> {
+    return this.track(promise);
   }
 
   private track<T>(promise: Promise<T>): Promise<T> {
@@ -890,7 +910,43 @@ export class Paddock {
       archived: rec.archived,
       verification: rec.benchmarkRun ? 'operator_locked' : 'self_declared',
       trusted_baseline: this.trustedRole(id) !== undefined,
+      ...this.auditColumns(id),
     };
+  }
+
+  /** The audit fields of an entry row: scores only for a complete audit under what this server runs. */
+  auditColumns(id: string): { audit: AuditScores | null; audit_status: AuditStatus | null } {
+    const a = this.auditor.get(id);
+    if (!a) return { audit: null, audit_status: null };
+    if (!this.auditor.isCurrent(id)) return { audit: null, audit_status: 'pending' };
+    return { audit: a.status === 'complete' ? (a.scores ?? null) : null, audit_status: a.status };
+  }
+
+  /** An entry's audit, as stored. */
+  getAudit(id: string): Audit {
+    this.getEntryFile(id);
+    const a = this.auditor.get(id);
+    if (!a) {
+      throw new ToolFailure(
+        'not_found',
+        `Entry "${id}" has no rationale audit. Agent entries are audited when submitted or imported; ` +
+          `POST /api/entries/${id}/audit/rerun (or \`paddock audit ${id} --rerun\`) audits any entry.`,
+      );
+    }
+    return a;
+  }
+
+  /** Runs an entry's audit again, simulating every run afresh, and waits for it. */
+  rerunAudit(id: string): Promise<Audit> {
+    this.getEntryFile(id);
+    return this.auditor.queue(id, { rerun: true });
+  }
+
+  /** Waits for an entry's audit if one is queued or running, then returns it. */
+  async waitForAudit(id: string): Promise<Audit> {
+    this.getEntryFile(id);
+    await this.auditor.idle();
+    return this.getAudit(id);
   }
 
   summarize(entry: Entry): EntrySummary {
@@ -1071,6 +1127,12 @@ export class Paddock {
       this.events.emit({ type: 'entry_imported', entry: this.summarize(entry) });
       this.standingsChanged();
       this.queueMissingTimeTrials();
+    }
+    if (entry.kind === 'agent' && !this.auditor.isCurrent(entry.id)) {
+      // Imported entries carry their build history, so they are audited like submitted ones.
+      void this.auditor.queue(entry.id).catch((err: unknown) => {
+        if (!this.closed) this.log(`Audit of ${entry.id} failed: ${errorMessage(err)}`);
+      });
     }
     return { entry, created: true };
   }
@@ -1406,6 +1468,7 @@ export class Paddock {
         race_rating: rating ? rating.rating : null,
         rated_races: rating ? rating.rated_races : 0,
         gap_closed_pct: gap,
+        ...this.auditColumns(entry.id),
       };
     });
     rows.sort((a, b) => {
@@ -1435,7 +1498,7 @@ export class Paddock {
         `No protocol score is published because the configured track set is incomplete: ` +
         status.problems.join('; ');
     }
-    return { protocol, pending, rows, baselines };
+    return { protocol, pending, rows, baselines, pairs: this.auditor.pairs(active) };
   }
 
   /** Standings after every queued time trial has landed (CLI and tests). */
@@ -1681,7 +1744,9 @@ export class Paddock {
       ...c,
       in_garage: this.entries.has(c.entry_id),
     }));
-    const winnerId = result.classification[0]?.car_id;
+    // The winner is P1 only if it completed the race distance (SIM_API.md, "Finish rule").
+    const first = result.classification[0];
+    const winnerId = first && first.laps_completed >= row.laps ? first.car_id : undefined;
     const winnerCar = cars.find((c) => c.car_id === winnerId);
     const summary: RaceSummary = {
       id: row.id,

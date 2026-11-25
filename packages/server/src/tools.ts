@@ -10,7 +10,11 @@
 import { gzip } from 'node:zlib';
 import { promisify } from 'node:util';
 import {
+  AUDIT_METRICS,
+  AUDIT_PARAMETERS,
   PADDOCK_STANDARD_V1,
+  canonicalJsonText,
+  checkRationale,
   isToolName,
   schemas,
   validate,
@@ -24,6 +28,8 @@ import {
   type GetTrackResult,
   type ListEntriesResult,
   type ListTracksResult,
+  type Rationale,
+  type RationaleRules,
   type RunTestResult,
   type ScoringInfo,
   type TelemetrySection,
@@ -53,6 +59,7 @@ import type { LoadedTrack } from './tracks.js';
 import { transaction } from './db.js';
 import {
   MAX_JSON_DEPTH,
+  errorMessage,
   isRecord,
   jsonDepth,
   newId,
@@ -709,6 +716,135 @@ function telemetryView(t: Telemetry, sections: TelemetrySection[], stepM: number
   return view;
 }
 
+/** A JSON Schema without its descriptions: the same contract in fewer tokens. */
+function stripDescriptions(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(stripDescriptions);
+  if (!isRecord(value)) return value;
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(value)) {
+    if (k === 'description' || k === '$id' || k === '$schema') continue;
+    out[k] = stripDescriptions(v);
+  }
+  return out;
+}
+
+/** get_rules.rationale: when a rationale is needed, the claim format, and one worked example. */
+function rationaleRules(p: Paddock, mode: SessionMode): RationaleRules {
+  const track = p.tracks.publicTracks()[0];
+  const trackId = track?.track.id ?? 'a-track-id';
+  const cornerId = track?.geometry.corners[0]?.id ?? 1;
+  return {
+    rules: [
+      mode === 'benchmark'
+        ? 'Benchmark mode: every run_test after your first needs rationale unless its design is identical to one you ' +
+          'already tested, and submit_entry always needs one. claims may be empty: { "claims": [] }.'
+        : 'Free play: rationale is optional on run_test and submit_entry.',
+      'A claim says that changing `parameters` (names only; the server computes the from and to values) from the ' +
+        'design of `parent_run_id` (a test_run_id run_test returned to you) moves `metric` on `scope.track_id` in ' +
+        '`direction`, optionally by `magnitude` in the metric\u2019s unit, with a one-sentence `reason`.',
+      'sector_time needs scope.sector (1 to 3); corner_time, corner_min_speed, corner_exit_speed and ' +
+        'braking_distance need scope.corner_id (ids from get_track); the other metrics take neither.',
+      'Only structure is checked when you call: a structural error is refused with invalid_rationale and uses no budget.',
+      'After you submit, each claim is tested: only the named parameters are reverted to the parent\u2019s values, ' +
+        'both designs run on the claimed track (protocol laps and seed; never your budget), and the effect is ' +
+        'compared with a measured noise floor. Verdicts: supported, contradicted, no_effect, untestable, mismatched ' +
+        '(a named parameter did not change).',
+      'Rationale accuracy is supported over testable claims; coverage is the share of the performance-parameter ' +
+        'changes the server saw that a claim names. Both are reported apart from your score, after you submit.',
+    ],
+    schema: stripDescriptions(schemas.rationale) as RationaleRules['schema'],
+    parameters: AUDIT_PARAMETERS,
+    metrics: AUDIT_METRICS,
+    example: {
+      claims: [
+        {
+          parent_run_id: 'run_from_an_earlier_run_test',
+          parameters: ['aero.rear_wing_pct'],
+          metric: 'top_speed',
+          scope: { track_id: trackId },
+          direction: 'decrease',
+          magnitude: 3,
+          reason: 'More rear wing adds drag, so the car tops out lower on the longest straight.',
+        },
+        {
+          parent_run_id: 'run_from_an_earlier_run_test',
+          parameters: ['tires.compound'],
+          metric: 'corner_min_speed',
+          scope: { track_id: trackId, corner_id: cornerId },
+          direction: 'increase',
+          reason: 'Softer tires grip more, so the car carries more speed through the first corner.',
+        },
+      ],
+      notes: 'Trading straight-line speed for grip in the corners.',
+    },
+  };
+}
+
+interface EarlierRun {
+  id: string;
+  design_json: string;
+}
+
+/**
+ * Checks the rationale argument of run_test or submit_entry. Returns it when
+ * it is present and structurally valid; refuses a missing one where it is
+ * required, and any structural error, with invalid_rationale. Never judges a
+ * claim's content.
+ */
+function takeRationale(
+  p: Paddock,
+  ctx: CallContext,
+  args: Record<string, unknown>,
+  tool: 'run_test' | 'submit_entry',
+  design: unknown,
+): Rationale | undefined {
+  const session = ctx.session;
+  const earlier = p.db
+    .prepare('SELECT id, design_json FROM test_runs WHERE session_id = ? ORDER BY seq')
+    .all(session.id) as unknown as EarlierRun[];
+  const free = tool === 'run_test' ? ' No budget was used.' : '';
+  if (args.rationale === undefined) {
+    if (session.mode !== 'benchmark') return undefined;
+    if (tool === 'run_test') {
+      if (earlier.length === 0) return undefined;
+      const text = canonicalJsonText(design);
+      if (earlier.some((r) => canonicalJsonText(JSON.parse(r.design_json)) === text))
+        return undefined;
+      throw new ToolFailure(
+        'invalid_rationale',
+        'run_test: in benchmark mode a design that differs from every design you already tested needs ' +
+          'rationale: { "claims": [ ... ], "notes"?: "..." }. claims may be empty. get_rules.rationale has the ' +
+          `claim format and an example.${free}`,
+      );
+    }
+    throw new ToolFailure(
+      'invalid_rationale',
+      'submit_entry: benchmark mode needs rationale: { "claims": [ ... ], "notes"?: "..." } for the submitted ' +
+        'design. claims may be empty. get_rules.rationale has the claim format and an example.',
+    );
+  }
+  const tracks = visibleTracks(p, session);
+  const check = checkRationale(args.rationale, {
+    earlierRunIds: earlier.map((r) => r.id),
+    trackIds: tracks.map((t) => t.track.id),
+    cornerIds: (id) =>
+      tracks.find((t) => t.track.id === id)?.geometry.corners.map((c) => c.id) ?? [],
+  });
+  if (!check.ok) throw new ToolFailure('invalid_rationale', `${tool}: ${check.message}${free}`);
+  const notes = check.rationale.notes;
+  if (notes !== undefined) rejectUnsafeText(tool, 'rationale.notes', notes, true);
+  check.rationale.claims.forEach((c, i) =>
+    rejectUnsafeText(tool, `rationale.claims[${i}].reason`, c.reason, false),
+  );
+  ctx.item.rationale = check.rationale;
+  return check.rationale;
+}
+
+/** Audit fields are for sessions that have submitted: the same wall as the garage, in every mode. */
+function auditVisible(session: SessionRow): boolean {
+  return session.status === 'submitted';
+}
+
 const getRules: Handler = (p, ctx, args): GetRulesResult => {
   rejectUnknownKeys(args, ['session_id'], 'get_rules');
   const s = ctx.session;
@@ -732,6 +868,7 @@ const getRules: Handler = (p, ctx, args): GetRulesResult => {
       test_laps: { min: t.min_laps, max: t.max_laps, default: t.default_laps },
       rules: sessionRules(s.mode, s.test_budget),
     },
+    rationale: rationaleRules(p, s.mode),
   };
 };
 
@@ -787,7 +924,7 @@ function closedMessage(session: SessionRow): string {
 
 const runTest: Handler = async (p, ctx, args): Promise<RunTestResult> => {
   const session = ctx.session;
-  rejectUnknownKeys(args, ['session_id', 'design', 'track_id', 'laps'], 'run_test');
+  rejectUnknownKeys(args, ['session_id', 'design', 'track_id', 'laps', 'rationale'], 'run_test');
   const design = requireDesign(args, 'run_test');
   recordDesign(ctx, design);
   const trackId = requireString(args, 'track_id', 'run_test');
@@ -798,6 +935,7 @@ const runTest: Handler = async (p, ctx, args): Promise<RunTestResult> => {
   ctx.item.laps = laps;
   const lt = findVisibleTrack(p, session, trackId);
   const checked = checkDesign(p, design);
+  takeRationale(p, ctx, args, 'run_test', design);
 
   // Reserve one unit of budget atomically. Everything above is free.
   const reserved = p.db
@@ -951,7 +1089,7 @@ const getTelemetry: Handler = (p, ctx, args): GetTelemetryResult => {
 
 const submitEntry: Handler = (p, ctx, args): SubmitEntryResult => {
   const session = ctx.session;
-  rejectUnknownKeys(args, ['session_id', 'design', 'name', 'notes'], 'submit_entry');
+  rejectUnknownKeys(args, ['session_id', 'design', 'name', 'notes', 'rationale'], 'submit_entry');
   const design = requireDesign(args, 'submit_entry');
   recordDesign(ctx, design);
   if (session.status === 'submitted')
@@ -979,6 +1117,7 @@ const submitEntry: Handler = (p, ctx, args): SubmitEntryResult => {
     );
   }
   checkDesign(p, design);
+  takeRationale(p, ctx, args, 'submit_entry', design);
 
   // Calls of this session are serialized, so every earlier call (including any
   // charged test run) is already in the log when the history is frozen.
@@ -1021,6 +1160,10 @@ const submitEntry: Handler = (p, ctx, args): SubmitEntryResult => {
   p.events.emit({ type: 'entry_submitted', entry: p.summarize(entry) });
   p.standingsChanged();
   p.queueMissingTimeTrials();
+  // The rationale audit starts now, as background work; it never touches this session's budget.
+  void p.auditor.queue(entryId).catch((err: unknown) => {
+    if (!p.isClosed) p.log(`Audit of ${entryId} failed: ${errorMessage(err)}`);
+  });
   return {
     entry,
     message:
@@ -1041,7 +1184,12 @@ const getEntry: Handler = (p, ctx, args) => {
   rejectUnknownKeys(args, ['session_id', 'entry_id'], 'get_entry');
   requireGarageAccess(ctx.session, 'get_entry');
   const id = requireString(args, 'entry_id', 'get_entry');
-  return p.getEntry(id);
+  const detail = p.getEntry(id);
+  if (!auditVisible(ctx.session)) {
+    delete detail.audit;
+    delete detail.audit_status;
+  }
+  return detail;
 };
 
 const startRace: Handler = (p, ctx, args) => {
@@ -1066,7 +1214,15 @@ const getResults: Handler = (p, ctx, args) => {
 const getStandings: Handler = (p, ctx, args) => {
   rejectUnknownKeys(args, ['session_id'], 'get_standings');
   requireGarageAccess(ctx.session, 'get_standings');
-  return p.standings();
+  const standings = p.standings();
+  if (!auditVisible(ctx.session)) {
+    delete standings.pairs;
+    for (const row of standings.rows) {
+      delete row.audit;
+      delete row.audit_status;
+    }
+  }
+  return standings;
 };
 
 const HANDLERS: Record<Exclude<ToolName, 'begin_session'>, Handler> = {
