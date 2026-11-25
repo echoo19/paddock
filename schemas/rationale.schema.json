@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://paddock.dev/schemas/rationale.schema.json",
   "title": "Rationale",
-  "description": "Why an agent changed a design: a list of checkable claims plus optional free text. Passed to run_test (when the design differs from an earlier one in the session) and to submit_entry. Required in benchmark mode, optional in free play. The rationale audit tests each claim in the simulator after the entry is submitted.",
+  "description": "Why an agent changed a design: a list of checkable claims plus optional free text. Passed to run_test (when the design differs from an earlier one in the session) and to submit_entry. Required in benchmark mode, optional in free play. The rationale audit tests each claim in the simulator after the entry is submitted. Limits (32 claims, 400 characters per reason, 4000 for notes) are structural: exceeding one is rejected.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -51,7 +51,7 @@
       ]
     },
     "metric": {
-      "description": "lap_time: best lap, s. sector_time: the best lap's time through the scoped sector, s. corner_time, corner_min_speed, corner_exit_speed: the best lap's numbers for the scoped corner, s and km/h. top_speed: top speed over the run, km/h. braking_distance: length of the braking zone leading into the scoped corner on the best lap, m. tire_wear: mean wear of the four tires at the end of the run, 0 to 1.",
+      "description": "lap_time: best lap, s. sector_time: the best lap's time through the scoped sector, s. corner_time, corner_min_speed, corner_exit_speed: the best lap's numbers for the scoped corner, s and km/h. top_speed: top speed over the run, km/h. braking_distance: length of the braking zone leading into the scoped corner on the best lap, m, read from the best lap's trace: walking back from the corner's apex toward the previous corner's apex, the first run of consecutive samples with the brake applied, times the sample spacing. No braked sample in that stretch means there is no braking zone. tire_wear: mean wear of the four tires at the end of the run, 0 to 1.",
       "type": "string",
       "enum": [
         "lap_time",
@@ -140,7 +140,108 @@
           "minLength": 1,
           "maxLength": 400
         }
-      }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "metric": {
+                "const": "sector_time"
+              }
+            },
+            "required": [
+              "metric"
+            ]
+          },
+          "then": {
+            "properties": {
+              "scope": {
+                "type": "object",
+                "required": [
+                  "sector"
+                ],
+                "not": {
+                  "type": "object",
+                  "required": [
+                    "corner_id"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "metric": {
+                "enum": [
+                  "corner_time",
+                  "corner_min_speed",
+                  "corner_exit_speed",
+                  "braking_distance"
+                ]
+              }
+            },
+            "required": [
+              "metric"
+            ]
+          },
+          "then": {
+            "properties": {
+              "scope": {
+                "type": "object",
+                "required": [
+                  "corner_id"
+                ],
+                "not": {
+                  "type": "object",
+                  "required": [
+                    "sector"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "metric": {
+                "enum": [
+                  "lap_time",
+                  "top_speed",
+                  "tire_wear"
+                ]
+              }
+            },
+            "required": [
+              "metric"
+            ]
+          },
+          "then": {
+            "properties": {
+              "scope": {
+                "type": "object",
+                "not": {
+                  "type": "object",
+                  "anyOf": [
+                    {
+                      "required": [
+                        "sector"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "corner_id"
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      ]
     }
   }
 }

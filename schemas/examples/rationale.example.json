@@ -8,11 +8,11 @@
       "metric": "corner_min_speed",
       "scope": {
         "track_id": "copper-quay",
-        "corner_id": 4
+        "corner_id": 9
       },
       "direction": "increase",
       "magnitude": 3.0,
-      "reason": "More rear wing adds grip through the long right-hander."
+      "reason": "More rear wing adds grip through the right-hander onto the back straight."
     },
     {
       "parent_run_id": "run_0003",
