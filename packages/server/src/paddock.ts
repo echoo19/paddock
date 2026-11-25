@@ -966,6 +966,11 @@ export class Paddock {
     return this.entries.has(id);
   }
 
+  /** Writes an entry's file if it is not there yet (a step retried after its file write failed). */
+  ensureEntryFile(id: string): void {
+    this.writeEntryFile(this.getEntryFile(id));
+  }
+
   getEntryFile(id: string): Entry {
     const rec = this.entries.get(id);
     if (!rec) throw new ToolFailure('not_found', `No entry "${id}" in the garage.`);

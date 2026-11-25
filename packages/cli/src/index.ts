@@ -1509,16 +1509,27 @@ async function cmdTeam(parsed: Parsed, io: CliIo): Promise<number> {
   return withGarage(parsed, io, async (g) => {
     const r = await g.createTeam(args as unknown as CreateTeamArgs);
     const folder = join(base, r.session_id);
+    let made = false;
     try {
       mkdirSync(folder, { mode: 0o700 });
+      made = true;
       chmodSync(folder, 0o700);
       for (const f of r.files) writeFileSync(join(folder, f.name), f.text, { mode: 0o600 });
     } catch (err) {
-      // All or nothing: a session whose prompt files were not written is removed again.
-      rmSync(folder, { recursive: true, force: true });
-      await g.discardTeam(r.session_id);
+      // All or nothing: the session goes first, so a failed cleanup of the folder cannot leave it behind;
+      // then the folder, and only if this command made it.
+      let discarded = true;
+      try {
+        await g.discardTeam(r.session_id);
+      } catch {
+        discarded = false;
+      }
+      if (made) rmSync(folder, { recursive: true, force: true });
       throw new CliFailure(
-        `cannot write the prompt files to ${folder}: ${(err as Error).message}. No session was created.`,
+        `cannot write the prompt files to ${folder}: ${(err as Error).message}. ` +
+          (discarded
+            ? 'No session was created.'
+            : `The session ${r.session_id} could not be removed; end it with paddock team abandon.`),
       );
     }
     io.stdout(`${folder}\n${r.session_id}\n`);

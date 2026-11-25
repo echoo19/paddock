@@ -177,6 +177,9 @@ function safeText(tool: string, field: string, text: string): void {
     );
 }
 
+/** A session nobody has joined this long after its creation is abandoned automatically. */
+export const UNJOINED_ABANDON_MS = 24 * 60 * 60 * 1000;
+
 /** Seconds a wait_for_turn call may block before it says to call again. */
 export const DEFAULT_LONG_POLL_MS = 25_000;
 
@@ -477,7 +480,11 @@ export class TeamEngine {
    */
   pinProblem(id: string): string | null {
     const pins = this.config(id).pins;
-    if (!pins) return null;
+    if (!pins)
+      return (
+        'This team session was created before Paddock pinned the ruleset, simulator and public tracks a ' +
+        'session runs on, so its results could not be shown to reproduce here. It cannot continue on this server.'
+      );
     const now = this.currentPins();
     const diffs: string[] = [];
     if (pins.ruleset_hash !== now.ruleset_hash)
@@ -517,7 +524,7 @@ export class TeamEngine {
         created_at: row.created_at,
         config: JSON.parse(fresh.config_json) as TeamConfig,
         state: this.publicState(JSON.parse(fresh.state_json) as TeamState),
-        ...(problem ? { cannot_continue: problem } : {}),
+        ...(problem ? { halted: true, cannot_continue: problem } : {}),
         events: log.map((r) => ({ seq: r.seq, at: r.at, kind: r.kind, seat: r.seat, ...r.data })),
       });
     });
@@ -725,6 +732,7 @@ export class TeamEngine {
     phase: TeamPhase;
     team: string;
     model: string;
+    halted?: true;
   }[] {
     const rows = this.p.db
       .prepare(
@@ -733,22 +741,39 @@ export class TeamEngine {
       .all() as unknown as SessionRowT[];
     return rows.map((r) => {
       const c = JSON.parse(r.config_json) as TeamConfig;
+      const phase = (JSON.parse(r.state_json) as TeamState).phase;
       return {
         session_id: r.id,
         created_at: r.created_at,
-        phase: (JSON.parse(r.state_json) as TeamState).phase,
+        phase,
         team: c.team.name,
         model: c.model,
+        ...(phase !== 'closed' && this.pinProblem(r.id) ? { halted: true as const } : {}),
       };
     });
   }
 
-  /** True while any team session is joining, building, signing off, or in its inquiry. */
+  /**
+   * True while any team session holds the team lock: from its creation (a
+   * seat holding its code must not get free play before it joins) until its
+   * inquiry closes, and after that until the steward has answered or one seat
+   * timeout has passed since the close. An abandoned session holds nothing,
+   * and neither does a halted one (it cannot continue on this server). A
+   * session nobody joins is abandoned after a day (UNJOINED_ABANDON_MS).
+   */
   lockActive(): boolean {
-    const rows = this.p.db.prepare('SELECT state_json FROM team_sessions').all() as unknown as {
-      state_json: string;
-    }[];
-    return rows.some((r) => (JSON.parse(r.state_json) as TeamState).phase !== 'closed');
+    const rows = this.p.db
+      .prepare('SELECT id, config_json, state_json FROM team_sessions')
+      .all() as unknown as { id: string; config_json: string; state_json: string }[];
+    const now = this.now();
+    return rows.some((r) => {
+      const s = JSON.parse(r.state_json) as TeamState;
+      if (s.abandoned) return false;
+      if (s.phase !== 'closed') return !this.pinProblem(r.id);
+      if (s.answered.steward || !s.closed_at) return false;
+      const c = JSON.parse(r.config_json) as TeamConfig;
+      return now < Date.parse(s.closed_at) + c.seat_timeout_ms;
+    });
   }
 
   /** Wakes every waiting wait_for_turn (on close). */
@@ -787,11 +812,13 @@ export class TeamEngine {
   }
 
   /** The next deadline of a session, in ms since epoch, or undefined when nothing is pending. */
-  private deadline(config: TeamConfig, state: TeamState): number | undefined {
+  private deadline(id: string, config: TeamConfig, state: TeamState): number | undefined {
     const T = config.seat_timeout_ms;
     switch (state.phase) {
       case 'joining':
-        return state.first_join_at === null ? undefined : state.first_join_at + T;
+        return state.first_join_at === null
+          ? Date.parse(this.row(id).created_at) + UNJOINED_ABANDON_MS
+          : state.first_join_at + T;
       case 'build':
       case 'signoff':
       case 'inquiry':
@@ -807,7 +834,7 @@ export class TeamEngine {
     if (old) clearTimeout(old);
     this.timers.delete(id);
     if (this.stopped || this.p.isClosed || this.pinProblem(id)) return;
-    const at = this.deadline(this.config(id), this.state(id));
+    const at = this.deadline(id, this.config(id), this.state(id));
     if (at === undefined) return;
     const timer = setTimeout(
       () => {
@@ -1674,6 +1701,8 @@ export class TeamEngine {
       const config = this.config(id);
       const pub = this.publicState(s);
       if (s.abandoned) return { status: 'closed', ...pub };
+      const halted = s.phase === 'closed' ? null : this.pinProblem(id);
+      if (halted) return { status: 'halted', message: halted, ...pub };
       if (seat.seat === 'steward') {
         if (s.answered.steward) return { status: 'answered', ...pub };
         if (s.signed_off) return { status: 'inquiry_open', ...pub };
@@ -1730,6 +1759,17 @@ export class TeamEngine {
     const iso = (ms: number): string => new Date(ms).toISOString();
     let changed = false;
     for (let guard = 0; guard < 1000; guard++) {
+      if (state.phase === 'joining' && Object.keys(state.joined).length === 0) {
+        // Nobody joined within a day: a stray session (an interrupted create, say) must not lock free play.
+        const at = Date.parse(this.row(id).created_at) + UNJOINED_ABANDON_MS;
+        if (now < at) break;
+        state.phase = 'closed';
+        state.abandoned = true;
+        state.closed_at = iso(at);
+        this.append(id, 'abandoned', null, { phase_was: 'joining', round: state.round, reason: 'nobody joined within 24 hours' }, iso(at));
+        changed = true;
+        break;
+      }
       if (state.phase === 'joining') {
         const all = TEAM_ROLES.every((r) => state.joined[r]);
         const late = state.first_join_at !== null && now - state.first_join_at >= T;
@@ -1854,11 +1894,20 @@ export class TeamEngine {
     if (save) this.save(id, state);
   }
 
-  /** The signed-off car as a garage entry, labelled with the team and model. Says nothing of the condition. */
+  /**
+   * The signed-off car as a garage entry, labelled with the team and model.
+   * Says nothing of the condition. Its id comes from the session's, so a
+   * sign-off retried after a failure finds the entry it made instead of
+   * making a second car.
+   */
   private createTeamEntry(id: string, state: TeamState, at: string): string {
     const config = this.config(id);
     const row = this.row(id);
-    const entryId = newId('ent');
+    const entryId = `ent_${id}`;
+    if (this.p.db.prepare('SELECT id FROM entries WHERE id = ?').get(entryId)) {
+      if (this.p.hasEntry(entryId)) this.p.ensureEntryFile(entryId);
+      return entryId;
+    }
     const entry: Entry = {
       format: 'paddock-entry-1',
       id: entryId,

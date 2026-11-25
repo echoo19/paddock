@@ -222,7 +222,8 @@ const ALL_TEAM_TOOLS: ToolDefinition[] = [
     title: 'Wait for turn',
     description:
       'Waits up to about 25 seconds. Returns your_turn, sign_off (race engineer, after the last round), ' +
-      'inquiry_open, closed, or waiting with call_again: true, in which case call it again.',
+      'inquiry_open, closed, halted (the session cannot continue on this server; message says why), or ' +
+      'waiting with call_again: true, in which case call it again.',
     inputSchema: {
       type: 'object',
       properties: { seat_code: seatCode },
