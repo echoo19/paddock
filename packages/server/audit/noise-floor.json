@@ -10,6 +10,16 @@
   "reference": null,
   "perturbations": [],
   "brake_threshold_pct": 5,
+  "metric_perturbations": {
+    "lap_time": [],
+    "sector_time": [],
+    "corner_time": [],
+    "corner_min_speed": [],
+    "corner_exit_speed": [],
+    "top_speed": [],
+    "braking_distance": [],
+    "tire_wear": []
+  },
   "floors": {
     "lap_time": 0.02,
     "sector_time": 0.02,

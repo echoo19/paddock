@@ -159,6 +159,34 @@ function checkBool(value: unknown, name: string, fallback: boolean): boolean {
   return value;
 }
 
+/**
+ * start_offset (SIM_API.md, "Start offset"): absent or both zero is no offset
+ * at all, so the request and its hash are exactly as before the field existed.
+ * Out-of-range values are invalid_request.
+ */
+function checkStartOffset(value: unknown): { back_m: number; lateral_m: number } | undefined {
+  if (value === undefined) return undefined;
+  const r = requireRecord(value, 'start_offset');
+  for (const k of Object.keys(r)) {
+    if (k !== 'back_m' && k !== 'lateral_m') {
+      throw new SimError('invalid_request', `start_offset has an unknown field "${k}".`);
+    }
+  }
+  const num = (v: unknown, name: string, lo: number, hi: number): number => {
+    if (v === undefined) return 0;
+    if (typeof v !== 'number' || !Number.isFinite(v) || v < lo || v > hi) {
+      throw new SimError(
+        'invalid_request',
+        `start_offset.${name} must be a number from ${lo} to ${hi}, got ${JSON.stringify(v)}.`,
+      );
+    }
+    return v;
+  };
+  const back = num(r.back_m, 'back_m', 0, 5);
+  const lateral = num(r.lateral_m, 'lateral_m', -1, 1);
+  return back === 0 && lateral === 0 ? undefined : { back_m: back, lateral_m: lateral };
+}
+
 function checkString(value: unknown, name: string, fallback?: string): string {
   if (value === undefined && fallback !== undefined) return fallback;
   if (typeof value !== 'string' || value.length === 0) {
@@ -217,6 +245,7 @@ export function createStubSim(): SimEngine {
         const recordReplay = checkBool(r.record_replay, 'record_replay', true);
         const carId = checkString(r.car_id, 'car_id', 'car');
         const name = checkString(r.name, 'name', design.cosmetic?.name ?? 'Car');
+        const offset = checkStartOffset(r.start_offset);
         const out = simulate({
           kind: 'time_trial',
           simVersion: STUB_SIM_VERSION,
@@ -228,7 +257,17 @@ export function createStubSim(): SimEngine {
           seed,
           contact: false,
           cars: [{ car_id: carId, name, design, car: buildCarModel(design, ruleset) }],
-          normalizedRequest: { design, ruleset, track, laps, seed, car_id: carId, name },
+          normalizedRequest: {
+            design,
+            ruleset,
+            track,
+            laps,
+            seed,
+            car_id: carId,
+            name,
+            ...(offset ? { start_offset: offset } : {}),
+          },
+          ...(offset ? { startOffset: offset } : {}),
         });
         if (!out.telemetry) throw new Error('time trial produced no telemetry');
         return recordReplay

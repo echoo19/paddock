@@ -76,8 +76,11 @@ function withHash(content: AuditContent): Audit {
  * under a copy of the ruleset whose only change is a cap no design can reach.
  * The cap is never read by the physics.
  */
+/** The simulator accepts budget caps up to 1,000,000 points; no design comes near it. */
+const AUDIT_BUDGET_CAP = 1_000_000;
+
 export function auditRuleset(ruleset: Ruleset): Ruleset {
-  return { ...ruleset, budget_cap: Math.max(ruleset.budget_cap, 1e9) };
+  return { ...ruleset, budget_cap: Math.max(ruleset.budget_cap, AUDIT_BUDGET_CAP) };
 }
 
 export class Auditor {

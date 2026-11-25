@@ -47,6 +47,18 @@ export const NOISE_FLOOR_PERTURBATIONS: readonly Required<StartOffset>[] = [
 export const NOISE_FLOOR_COMMAND =
   'source scripts/env.sh && pnpm build && node packages/cli/dist/bin.js audit noise-floor';
 
+/**
+ * Which perturbations each metric's spread is taken over. `back_m` starts the
+ * car further back, which adds a fixed distance to lap 1 and to the run: a
+ * bias, not noise. Every best-lap metric, and top speed, never sees lap 1
+ * (the best lap is always a flying lap; this is checked), so they use every
+ * perturbation. Tire wear is the end of the whole run, which a longer lap 1
+ * would wear more, so it uses only the sideways perturbations (back_m 0).
+ */
+export function perturbationsFor(metric: AuditMetric, all: readonly Required<StartOffset>[]): Required<StartOffset>[] {
+  return metric === 'tire_wear' ? all.filter((p) => p.back_m === 0) : [...all];
+}
+
 export interface TrackFloors {
   track_id: string;
   track_hash: string;
@@ -71,6 +83,8 @@ export interface NoiseFloorFile {
   reference: { name: string; design_hash: string } | null;
   perturbations: Required<StartOffset>[];
   brake_threshold_pct: number;
+  /** For each metric, the indexes into `perturbations` its spread was taken over. */
+  metric_perturbations: Record<AuditMetric, number[]>;
   floors: NoiseFloors;
   tracks: TrackFloors[];
 }
@@ -237,6 +251,13 @@ export function measureNoiseFloors(opts: MeasureOptions): NoiseFloorFile {
             `a floor measured from a failed run would be meaningless.`,
         );
       }
+      // The start offset biases lap 1 by its extra distance; a best lap from lap 1 would carry it into a floor.
+      if (t.trace && t.trace.lap === 1) {
+        throw new NoiseFloorError(
+          `The reference car's best lap on ${lt.track.id} with start_offset ${JSON.stringify(perturbations[i])} ` +
+            `is lap 1, which the offset lengthens; the best-lap floors would measure that bias, not noise.`,
+        );
+      }
     }
     const corners = lt.geometry.corners;
     const floors = { ...ZERO } as NoiseFloors;
@@ -250,7 +271,9 @@ export function measureNoiseFloors(opts: MeasureOptions): NoiseFloorFile {
             : corners.map((c) => ({ label: `corner ${c.id}`, scope: { track_id: lt.track.id, corner_id: c.id } }));
       for (const { label, scope } of scopes) {
         const values: number[] = [];
-        for (const t of runs) {
+        const used = new Set(perturbationsFor(m.name, perturbations));
+        for (const [i, t] of runs.entries()) {
+          if (!used.has(perturbations[i] as Required<StartOffset>)) continue;
           // A corner with no braking zone reads as 0 m, as in the audit.
           const r = readMetric(t, m.name, scope, corners);
           if (r.ok) values.push(r.value);
@@ -281,6 +304,12 @@ export function measureNoiseFloors(opts: MeasureOptions): NoiseFloorFile {
     },
     perturbations,
     brake_threshold_pct: BRAKE_THRESHOLD_PCT,
+    metric_perturbations: Object.fromEntries(
+      METRIC_NAMES.map((m) => {
+        const used = new Set(perturbationsFor(m, perturbations));
+        return [m, perturbations.flatMap((p, i) => (used.has(p) ? [i] : []))];
+      }),
+    ) as Record<AuditMetric, number[]>,
     floors,
     tracks,
   };
@@ -336,9 +365,22 @@ export function noiseFloorReport(file: NoiseFloorFile): string {
     '',
     '## Perturbations',
     '',
-    '| back_m | lateral_m |',
-    '| ---: | ---: |',
-    ...file.perturbations.map((p) => `| ${p.back_m} | ${p.lateral_m} |`),
+    '| # | back_m | lateral_m |',
+    '| ---: | ---: | ---: |',
+    ...file.perturbations.map((p, i) => `| ${i} | ${p.back_m} | ${p.lateral_m} |`),
+    '',
+    '`back_m` starts the car further back, so lap 1 and the whole run are longer by that distance: a fixed bias, ' +
+      'not noise. It must not reach a floor. Every best-lap metric (`lap_time`, `sector_time`, the three corner ' +
+      'metrics, `braking_distance`) is read from the best lap, which is checked to be a flying lap (lap 2 or ' +
+      'later) in every perturbed run, and `top_speed` is reached on the flying laps, so these use every ' +
+      'perturbation. `tire_wear` is the wear at the end of the run, which the longer lap 1 would add to, so it uses ' +
+      'only the sideways perturbations (`back_m` 0).',
+    '',
+    '| metric | perturbations used |',
+    '| --- | --- |',
+    ...AUDIT_METRICS.map(
+      (m) => `| \`${m.name}\` | ${(file.metric_perturbations[m.name] ?? []).join(', ') || '(none)'} |`,
+    ),
     '',
     '## Floors',
     '',

@@ -271,6 +271,7 @@ async function openLocal(parsed: Parsed, io: CliIo): Promise<Paddock> {
     tracksDir: cfg.tracksDir,
     rulesetPath: cfg.rulesetPath,
     baselinesDir: cfg.baselinesDir,
+    noiseFloorPath: cfg.noiseFloorPath,
     sim: await loadEngine(spec),
     pool: new WorkerSimPool(spec, defaultPoolSize()),
     simBackend: backend,
