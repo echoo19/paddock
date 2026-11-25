@@ -25,7 +25,7 @@ use serde_json::Value;
 use serde_json::error::Category;
 use sim_core::{
     Envelope, RaceRequest, Ruleset, SIM_VERSION, ScriptedRequest, SimError, TheoreticalLapRequest,
-    TimeTrialRequest, Track, api, internal_error_json,
+    TimeTrialArgs, Track, api, internal_error_json,
 };
 use wasm_bindgen::prelude::wasm_bindgen;
 
@@ -69,11 +69,12 @@ pub fn theoretical_lap_json(request_json: &str) -> String {
     })
 }
 
-/// `run_time_trial(request_json)`.
+/// `run_time_trial(request_json)`. The request is a `TimeTrialRequest` with its optional
+/// `start_offset` (`TimeTrialArgs` on the Rust side).
 pub fn run_time_trial_json(request_json: &str) -> String {
     respond(|| {
-        let request: TimeTrialRequest = parse("request_json", request_json)?;
-        api::run_time_trial(&request)
+        let args: TimeTrialArgs = parse("request_json", request_json)?;
+        api::run_time_trial_args(&args)
     })
 }
 

@@ -21,6 +21,10 @@ pub const DEFAULT_CAR_NAME: &str = "Car";
 pub const SCRIPTED_MAX_DURATION_S: f64 = 600.0;
 /// Fastest allowed scripted starting speed, m/s. `initial_speed_ms` must be in `[0, MAX]`.
 pub const SCRIPTED_MAX_INITIAL_SPEED_MS: f64 = 150.0;
+/// Allowed `start_offset.back_m`, m.
+pub const START_OFFSET_BACK_M: std::ops::RangeInclusive<f64> = 0.0..=5.0;
+/// Allowed `start_offset.lateral_m`, m.
+pub const START_OFFSET_LATERAL_M: std::ops::RangeInclusive<f64> = -1.0..=1.0;
 
 fn default_true() -> bool {
     true
@@ -98,6 +102,177 @@ impl TimeTrialRequest {
             .as_deref()
             .or_else(|| self.design.cosmetic.as_ref()?.name.as_deref())
             .unwrap_or(DEFAULT_CAR_NAME)
+    }
+}
+
+/// The whole argument of `run_time_trial` as SIM_API.md defines it: a [`TimeTrialRequest`]
+/// plus its optional `start_offset`.
+///
+/// `start_offset` is kept out of `TimeTrialRequest` itself so that every existing struct
+/// literal of that type keeps compiling; the JSON is one flat object either way. The WASM
+/// export parses this type. A request without `start_offset`, or with both values 0, runs
+/// exactly as the bare `TimeTrialRequest` does.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TimeTrialArgs {
+    pub request: TimeTrialRequest,
+    pub start_offset: Option<StartOffset>,
+}
+
+impl TimeTrialArgs {
+    /// Request-level checks: those of [`TimeTrialRequest::check`], then the offset's ranges.
+    pub fn check(&self) -> Result<(), String> {
+        self.request.check()?;
+        if let Some(offset) = &self.start_offset {
+            offset
+                .check()
+                .map_err(|err| format!("start_offset.{err}"))?;
+        }
+        Ok(())
+    }
+
+    /// The start offset when it moves the car: `None` when absent or both values are 0.
+    pub fn effective_start_offset(&self) -> Option<&StartOffset> {
+        self.start_offset.as_ref().filter(|o| !o.is_zero())
+    }
+}
+
+impl From<TimeTrialRequest> for TimeTrialArgs {
+    fn from(request: TimeTrialRequest) -> Self {
+        TimeTrialArgs {
+            request,
+            start_offset: None,
+        }
+    }
+}
+
+/// The JSON form of [`TimeTrialArgs`]: the fields of [`TimeTrialRequest`], with the same
+/// rules, plus `start_offset`. Its error messages name `TimeTrialRequest`, the contract's name.
+#[derive(Deserialize)]
+#[serde(remote = "Self")]
+#[serde(deny_unknown_fields)]
+struct TimeTrialRequestWire {
+    design: Design,
+    ruleset: Ruleset,
+    track: Track,
+    #[serde(deserialize_with = "super::integral")]
+    laps: u32,
+    #[serde(deserialize_with = "super::integral")]
+    seed: u32,
+    #[serde(default = "default_true")]
+    record_replay: bool,
+    #[serde(default = "default_car_id")]
+    car_id: String,
+    #[serde(default, deserialize_with = "super::non_null")]
+    name: Option<String>,
+    #[serde(default, deserialize_with = "super::non_null")]
+    start_offset: Option<StartOffset>,
+}
+
+/// Field order and skipping as [`TimeTrialRequest`]'s, with `start_offset` last.
+#[derive(Serialize)]
+struct TimeTrialArgsOut<'a> {
+    design: &'a Design,
+    ruleset: &'a Ruleset,
+    track: &'a Track,
+    laps: u32,
+    seed: u32,
+    record_replay: bool,
+    car_id: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    name: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    start_offset: Option<&'a StartOffset>,
+}
+
+impl Serialize for TimeTrialArgs {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let r = &self.request;
+        TimeTrialArgsOut {
+            design: &r.design,
+            ruleset: &r.ruleset,
+            track: &r.track,
+            laps: r.laps,
+            seed: r.seed,
+            record_replay: r.record_replay,
+            car_id: &r.car_id,
+            name: r.name.as_deref(),
+            start_offset: self.start_offset.as_ref(),
+        }
+        .serialize(serializer)
+    }
+}
+
+impl<'de> Deserialize<'de> for TimeTrialArgs {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        struct ObjectVisitor;
+
+        impl<'de> serde::de::Visitor<'de> for ObjectVisitor {
+            type Value = TimeTrialRequestWire;
+
+            fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                f.write_str("a JSON object (TimeTrialRequest)")
+            }
+
+            fn visit_map<A: serde::de::MapAccess<'de>>(
+                self,
+                map: A,
+            ) -> Result<Self::Value, A::Error> {
+                TimeTrialRequestWire::deserialize(serde::de::value::MapAccessDeserializer::new(map))
+            }
+        }
+
+        let wire = deserializer.deserialize_map(ObjectVisitor)?;
+        Ok(TimeTrialArgs {
+            request: TimeTrialRequest {
+                design: wire.design,
+                ruleset: wire.ruleset,
+                track: wire.track,
+                laps: wire.laps,
+                seed: wire.seed,
+                record_replay: wire.record_replay,
+                car_id: wire.car_id,
+                name: wire.name,
+            },
+            start_offset: wire.start_offset,
+        })
+    }
+}
+
+/// `start_offset` of a time-trial request: how far behind its normal start position, along the
+/// centerline, and how far sideways, along the track normal there, the car begins.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(remote = "Self")]
+#[serde(deny_unknown_fields)]
+pub struct StartOffset {
+    /// 0..=5 m behind the start line along the centerline.
+    #[serde(default)]
+    pub back_m: f64,
+    /// -1..=1 m from the centerline, positive to the right.
+    #[serde(default)]
+    pub lateral_m: f64,
+}
+
+impl StartOffset {
+    /// Finiteness and ranges. The error starts with the offending field name.
+    pub fn check(&self) -> Result<(), String> {
+        for (name, value, range) in [
+            ("back_m", self.back_m, START_OFFSET_BACK_M),
+            ("lateral_m", self.lateral_m, START_OFFSET_LATERAL_M),
+        ] {
+            if !(value.is_finite() && range.contains(&value)) {
+                return Err(format!(
+                    "{name} must be between {} and {} m, got {value}",
+                    range.start(),
+                    range.end()
+                ));
+            }
+        }
+        Ok(())
+    }
+
+    /// Both values are 0 (either sign): the normal start.
+    pub fn is_zero(&self) -> bool {
+        self.back_m == 0.0 && self.lateral_m == 0.0
     }
 }
 
@@ -303,6 +478,7 @@ json_object!(
     TheoreticalLapRequest,
     TheoreticalLapResponse,
     TimeTrialRequest,
+    StartOffset,
     TimeTrialResponse,
     RaceRequest,
     RaceResponse,
