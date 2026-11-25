@@ -142,7 +142,7 @@ describe('the effect scale', () => {
     const barely = effectScale(
       claim({
         effect: -0.012,
-        claim: { ...claim({}).claim, magnitude: undefined } as AuditClaim['claim'],
+        claim: (({ magnitude: _m, ...rest }) => rest)(claim({}).claim),
       }),
     )!;
     expect(mile.band.to - mile.band.from).toBeLessThan(0.03);

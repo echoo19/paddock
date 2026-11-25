@@ -14,10 +14,10 @@ import {
 } from '../src/race/ghost';
 import { dataDir } from './helpers';
 
-const audit = parse(
+const audit: Audit = parse(
   'audit',
   JSON.parse(readFileSync(join(dataDir, 'audits', 'ent_grip_monster.json'), 'utf8')),
-) as Audit;
+);
 const replayOf = (id: string): Replay =>
   parse(
     'replay',

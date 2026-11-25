@@ -204,7 +204,10 @@ describe('HttpDataSource audit routes', () => {
     const ds = new HttpDataSource({
       baseUrl: 'http://paddock.test',
       fetch: (input, init) => {
-        const url = String(input).replace('http://paddock.test', '');
+        const url = (input instanceof Request ? input.url : input.toString()).replace(
+          'http://paddock.test',
+          '',
+        );
         const key = `${init?.method ?? 'GET'} ${url}`;
         calls.push(key);
         return Promise.resolve(routes[key]?.() ?? respond(404, { error: 'no' }));

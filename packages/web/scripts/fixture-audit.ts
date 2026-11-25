@@ -148,7 +148,7 @@ function quantile(sorted: number[], q: number): number {
   const i = (sorted.length - 1) * q;
   const lo = Math.floor(i);
   const hi = Math.ceil(i);
-  return (sorted[lo]! + (sorted[hi]! - sorted[lo]!) * (i - lo)) as number;
+  return sorted[lo]! + (sorted[hi]! - sorted[lo]!) * (i - lo);
 }
 
 function median(xs: number[]): number {
