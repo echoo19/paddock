@@ -142,18 +142,45 @@ describe.each([
     });
   });
 
-  it('puts the first car across in P1 until the winner crosses inside its penalty', () => {
+  it('runs on the road before the flag, and from the flag is the classification as it stands', () => {
     const t0 = finishT(replay, 0);
     const t1 = finishT(replay, 1);
-    const before = computeTower(index, (t0 + t1) / 2);
-    expect(before[0]).toMatchObject({ car: 0, status: 'finished', penaltyS: 5 });
+    // On the road car_0 leads, its penalty pending.
+    const road = computeTower(index, t0 - 0.05);
+    expect(road[0]).toMatchObject({ car: 0, status: 'running', penaltyS: 5 });
+    expect(lapCounterAt(index, t0 - 0.05).finished).toBe(false);
+    // The flag falls: car_0 has crossed first, but car_1 is inside its penalty,
+    // so car_1 is the provisional winner before it crosses.
+    const flag = computeTower(index, (t0 + t1) / 2);
     expect(lapCounterAt(index, (t0 + t1) / 2).finished).toBe(true);
-    const after = computeTower(index, t1 + 0.01);
-    expect(ids(replay, after).slice(0, 2)).toEqual(['car_1', 'car_0']);
-    const second = after[1]!;
+    expect(flag.slice(0, 2).map((r) => [r.car, r.status])).toEqual([
+      [1, 'running'],
+      [0, 'finished'],
+    ]);
+    const second = computeTower(index, t1 + 0.01)[1]!;
+    expect(second.car).toBe(0);
     expect(second.gap.kind).toBe('seconds');
     if (second.gap.kind === 'seconds')
       expect(second.gap.seconds).toBeCloseTo(result.classification[1]!.gap_s!, 2);
+  });
+
+  it('keeps the gap column in order: no car shows less time than a car above it on its lap', () => {
+    for (let t = 0; t <= index.duration; t += 0.5) {
+      const rows = computeTower(index, t);
+      let prev = 0;
+      let prevLaps = 0;
+      for (const r of rows.slice(1)) {
+        if (r.gap.kind === 'laps') {
+          expect(r.gap.laps).toBeGreaterThanOrEqual(prevLaps);
+          prevLaps = r.gap.laps;
+          prev = Infinity;
+        } else if (r.gap.kind === 'seconds') {
+          expect(prevLaps).toBe(0);
+          expect(r.gap.seconds).toBeGreaterThanOrEqual(prev - 1e-9);
+          prev = r.gap.seconds;
+        }
+      }
+    }
   });
 
   it('shows the penalty in the row from the moment it is given', () => {

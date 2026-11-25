@@ -17,7 +17,7 @@
  * swing the camera.
  */
 import { isRetired, poseAt, type ReplayIndex } from './replay-index';
-import { leaderAt } from './tower';
+import { leadSubjectAt } from './tower';
 
 export type CameraMode =
   { kind: 'leader' } | { kind: 'car'; car: number } | { kind: 'pack' } | { kind: 'track' };
@@ -158,7 +158,7 @@ function chained(r: Regimes, i: number, t: number, depth = 0): View {
   return blendViews(chained(r, i - 1, t, depth + 1), target, ease(u));
 }
 
-/** Who leads from when, worked out once per replay. */
+/** Whom the leader camera follows from when (`leadSubjectAt`), worked out once per replay. */
 export interface LeaderTimeline {
   starts: number[];
   cars: number[];
@@ -170,19 +170,19 @@ export function leaderTimeline(index: ReplayIndex): LeaderTimeline {
   const cached = timelines.get(index);
   if (cached) return cached;
   const dt = index.replay.dt_s;
-  const first = leaderAt(index, 0);
+  const first = leadSubjectAt(index, 0);
   const raw: { start: number; car: number }[] = [{ start: 0, car: first }];
   let prev = first;
   for (let f = 1; f < index.replay.frame_count; f++) {
     const t = f * dt;
-    const lead = leaderAt(index, t);
+    const lead = leadSubjectAt(index, t);
     if (lead === prev) continue;
     // Bisect between the frames for the change time.
     let lo = t - dt;
     let hi = t;
     for (let k = 0; k < 24; k++) {
       const mid = (lo + hi) / 2;
-      if (leaderAt(index, mid) === prev) lo = mid;
+      if (leadSubjectAt(index, mid) === prev) lo = mid;
       else hi = mid;
     }
     raw.push({ start: hi, car: lead });

@@ -402,18 +402,24 @@ A strict 20px safe margin (12 in compact stages). Everything sits on that grid:
   when the excursion ends) the car's gap cell carries a caution `WarningDiamond` and the seconds
   given so far beside it ("+5", 12px, caution), whose accessible name and tooltip give the total
   ("Track-limits penalty +10 s"). No word, no pill, no change to the row's color.
-- **Provisional order.** A running car ranks on the road and its gap is a gap on the road; a
-  pending penalty shows in its row but does not move it, as a broadcast does before the result.
-  A car's place counts its penalty once it has stopped (taken the flag, been flagged, retired):
-  stopped cars rank as the classification does, by laps, then the time of their last counted
-  crossing plus their penalties, then progress, then grid. So the first car across takes P1
-  with the flag and holds it until a car on the same lap crosses inside its penalty, and drops
-  to P2 at that crossing. Gaps between stopped cars are differences of total time and exist
-  only between cars on the same lap count; a lapped car reads "+1 Lap", a car flagged with
-  0 laps "+3 Laps" in a 3-lap race, a retired car "DNF" in danger, P1 included when every car
-  retired. With the official result in hand a stopped row takes its place and gap from it, so
-  at the last frame the tower is the classification. Without it (a replay on its own) the
-  order is the same and a gap can differ in its last digit, because event times are rounded.
+- **Provisional order.** Before the flag the tower is the order on the road and its gaps are
+  gaps on the road; a pending penalty shows in its row but moves nobody, as a broadcast does
+  while cars race. From the moment the first car takes the flag the tower is the
+  classification as it stands, the rule the result uses (laps, then total time with
+  penalties, then progress, then grid): a stopped car's total is known, and a running car,
+  flagged at its next crossing, is projected from its gap on the road to the first car across
+  plus the penalties it carries. So when the flag falls a penalised car drops behind every car
+  within its penalty at once, the provisional winner can be a car still on its way to the line,
+  and every gap counts penalties, so the gap column never reads less time below than above.
+  Gaps exist only between cars on the same lap count; a lapped car reads "+1 Lap", a car
+  flagged with 0 laps "+3 Laps" in a 3-lap race, a retired car "DNF" in danger, P1 included
+  when every car retired. With the official result in hand a stopped row takes its place and
+  gap from it, so at the last frame the tower is the classification. Without it (a replay on
+  its own) the order is the same and a gap can differ in its last digit if event times were
+  rounded.
+- **Leader camera**: follows the highest-placed car still racing. Once the leader takes the
+  flag and pulls off to park, the camera stays with the race and brings each car to the line;
+  when every car has stopped it stays on the last one, so a replay never ends on a whip pan.
 - **Playback bar**, bottom, full width: restart, play (accent), time "1:13.8" over "1:59.4",
   scrubber, speed, camera. Scrubber marks, one shape per kind: a lap is a 1px ink-3 tick where
   the lap counter turns (the first car to start that lap, whoever wins), a

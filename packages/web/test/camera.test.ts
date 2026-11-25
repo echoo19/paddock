@@ -8,7 +8,7 @@ import {
   type CameraMode,
 } from '../src/race/camera';
 import { buildReplayIndex, poseAt, type ReplayIndex } from '../src/race/replay-index';
-import { leaderAt } from '../src/race/tower';
+import { leaderAt, leadSubjectAt, orderAt } from '../src/race/tower';
 import { fixture, fixtureTrack, makeRace, raceReplay } from './helpers';
 
 const vp = { width: 1600, height: 900 };
@@ -47,6 +47,23 @@ describe('leader order at the line', () => {
       for (const dt of [-1e-3, -1e-4, -1e-6, 0])
         expect(leaderAt(index, second.f!.t + dt)).toBe(winner);
     }
+  });
+});
+
+describe('the leader camera after the flag', () => {
+  it('follows the highest-placed car still racing, and stays on the last car to stop', () => {
+    const index = buildReplayIndex(raceReplay(), fixture('race-8.result.json') as RaceResult);
+    const finishes = index.finish.map((f, car) => ({ t: f!.t, car })).sort((a, b) => a.t - b.t);
+    // Before the flag it is the leader.
+    expect(leadSubjectAt(index, finishes[0]!.t - 1)).toBe(leaderAt(index, finishes[0]!.t - 1));
+    // Between crossings it is the best-placed car that has not crossed yet.
+    for (let i = 0; i + 1 < finishes.length; i++) {
+      const t = (finishes[i]!.t + finishes[i + 1]!.t) / 2;
+      const crossed = new Set(finishes.slice(0, i + 1).map((f) => f.car));
+      const expected = orderAt(index, t).find((car) => !crossed.has(car));
+      expect(leadSubjectAt(index, t)).toBe(expected);
+    }
+    expect(leadSubjectAt(index, index.duration)).toBe(finishes.at(-1)!.car);
   });
 });
 

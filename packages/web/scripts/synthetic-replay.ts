@@ -43,6 +43,9 @@ export interface SyntheticOptions {
 }
 
 const C = 12;
+/** How a flagged car slows past the line (s), and how far off the line it parks (m). */
+const PARK_TAU_S = 1.5;
+const PARK_OFFSET_M = 3;
 const FLAG = { lockup: 1, wheelspin: 2, sliding: 32, finished: 64, retired: 128, marks: 0xf00 };
 
 function pointAt(track: TrackGeometry, s: number): { x: number; y: number; h: number } {
@@ -184,11 +187,18 @@ export function syntheticRace(opts: SyntheticOptions): { replay: Replay; result:
     const time = f * dt;
     opts.cars.forEach((c, car) => {
       const r = runs[car]!;
-      const p = progressAt(car, time);
       const stopped = r.stopT !== null && time >= r.stopT;
+      // A flagged car brakes past the line and parks off it, alternately left
+      // and right, as the simulator's cars do; a retired car stops dead.
+      const after = stopped && r.status === 'finished' ? time - (r.stopT ?? 0) : 0;
+      const roll = c.speed * PARK_TAU_S * (1 - Math.exp(-after / PARK_TAU_S));
+      const p = progressAt(car, time) + roll;
       const lap = p < 0 ? -1 : Math.floor(p / len);
       const s = p < 0 ? p + len : p - lap * len;
       const pt = pointAt(track, s);
+      const side = (car % 2 === 0 ? 1 : -1) * PARK_OFFSET_M * Math.min(1, after / 2);
+      pt.x += -Math.sin(pt.h) * side;
+      pt.y += Math.cos(pt.h) * side;
       let flags = 0;
       if (stopped && r.status === 'finished') flags |= FLAG.finished;
       if (stopped && r.status === 'retired') flags |= FLAG.retired;
@@ -203,7 +213,9 @@ export function syntheticRace(opts: SyntheticOptions): { replay: Replay; result:
       if (h <= -3142) h += 6283;
       if (h > 3142) h -= 6283;
       row[2] = h;
-      row[3] = stopped ? 0 : Math.round(c.speed * 100);
+      row[3] = stopped
+        ? Math.round(c.speed * 100 * Math.exp(-after / PARK_TAU_S) * (after > 0 ? 1 : 0))
+        : Math.round(c.speed * 100);
       row[5] = stopped ? 0 : 100;
       row[7] = 3;
       row[8] = lap;
