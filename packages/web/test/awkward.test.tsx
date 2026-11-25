@@ -338,6 +338,7 @@ describe('screens with awkward data', () => {
           race_rating: null,
           rated_races: 0,
           gap_closed_pct: null,
+          audit: null,
         },
         {
           rank: 2,
@@ -347,9 +348,11 @@ describe('screens with awkward data', () => {
           race_rating: 1503.2,
           rated_races: 3,
           gap_closed_pct: 12.5,
+          audit: null,
         },
       ],
       baselines: {},
+      pairs: null,
     };
     await show(<StandingsScreen />, source({ standings: () => Promise.resolve(data) }));
     const order = () =>
@@ -400,9 +403,11 @@ describe('screens with awkward data', () => {
           race_rating: null,
           rated_races: 0,
           gap_closed_pct: null,
+          audit: null,
         },
       ],
       baselines: {},
+      pairs: null,
     };
     await show(<StandingsScreen />, source({ standings: () => Promise.resolve(data) }));
     expect(screen.getByTestId('standings-incomplete').textContent).toMatch(
@@ -425,6 +430,7 @@ describe('screens with awkward data', () => {
           race_rating: null,
           rated_races: 0,
           gap_closed_pct: null,
+          audit: null,
         },
         {
           rank: 2,
@@ -434,9 +440,11 @@ describe('screens with awkward data', () => {
           race_rating: null,
           rated_races: 0,
           gap_closed_pct: null,
+          audit: null,
         },
       ],
       baselines: {},
+      pairs: null,
     };
     await show(<HomeScreen />, source({ standings: () => Promise.resolve(data) }));
     // The leader is shown as facts (label, name, time), not a sentence.

@@ -25,12 +25,20 @@ import type {
   Ruleset,
   SessionDetail,
   SessionSummary,
-  Standings,
+  StandingRow as ApiStandingRow,
+  Standings as ApiStandings,
   TestRunDetail,
   TrackGeometry,
   TrackSummary,
   WsEvent,
 } from '@paddock/shared';
+import type {
+  Audit,
+  AuditCompletedEvent,
+  AuditRunDetail,
+  AuditScores,
+  PairAudit,
+} from './audit-types';
 
 export type {
   AgentKeySummary,
@@ -48,8 +56,6 @@ export type {
   RaceSummary,
   SessionDetail,
   SessionSummary,
-  StandingRow,
-  Standings,
   StandingsBaseline,
   TestRunDetail,
   TestRunSummary,
@@ -58,8 +64,24 @@ export type {
   TrackTime,
 } from '@paddock/shared';
 
+export type * from './audit-types';
+
+/** A standings row, with the entry's rationale audit scores (null while pending, failed or absent). */
+export interface StandingRow extends ApiStandingRow {
+  audit: AuditScores | null;
+}
+
+/**
+ * Standings, with rationale audit scores per model and harness pair. `pairs`
+ * is null from a server that does not publish audit scores.
+ */
+export interface Standings extends Omit<ApiStandings, 'rows'> {
+  rows: StandingRow[];
+  pairs: PairAudit[] | null;
+}
+
 /** Server push events. `hello` arrives on connect; the rest are documented in docs/API.md. */
-export type LiveEvent = WsEvent;
+export type LiveEvent = WsEvent | AuditCompletedEvent;
 
 export type BaselineKind = NonNullable<Entry['baseline']>;
 
@@ -117,6 +139,17 @@ export interface DataSource {
   gauntletStatus(jobId: string): Promise<GauntletJob>;
 
   standings(): Promise<Standings>;
+
+  /**
+   * An entry's rationale audit (`pending` while it runs). Rejects with 404 when
+   * the entry has none (a baseline).
+   */
+  getAudit(entryId: string): Promise<Audit>;
+  /** Run the audit again; the same entry gives the same content and audit_hash. */
+  rerunAudit(entryId: string): Promise<Audit>;
+  /** One audit time trial's run summary and telemetry. */
+  getAuditRun(id: string): Promise<AuditRunDetail>;
+  getAuditRunReplay(id: string): Promise<Replay>;
 
   listSessions(): Promise<SessionSummary[]>;
   getSession(id: string): Promise<SessionDetail>;

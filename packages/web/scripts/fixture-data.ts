@@ -27,7 +27,9 @@ import {
   type TrackGeometry,
 } from '@paddock/shared';
 import { createStubSim } from '@paddock/shared/stub-sim';
+import { buildFixtureAudits } from './fixture-audit';
 import { penaltyRace, stressRace } from './synthetic-replay';
+import { canonicalJson, sha256Hex } from '../src/lib/sha256';
 
 /**
  * The stub simulator applies no track-limits rule, so one fixture test run
@@ -106,6 +108,7 @@ export function generateFixtureData(): FixtureDataResult {
     .update(readFileSync(trackPath))
     .update(readFileSync(import.meta.filename))
     .update(readFileSync(join(import.meta.dirname, 'synthetic-replay.ts')))
+    .update(readFileSync(join(import.meta.dirname, 'fixture-audit.ts')))
     .digest('hex');
 
   const stampPath = join(dataDir, 'stamp.txt');
@@ -303,6 +306,50 @@ export function generateFixtureData(): FixtureDataResult {
       ? undefined
       : Math.round(((randomScore - score) / (randomScore - optUnlimitedScore)) * 1000) / 10;
 
+  // Rationale audits (fixture-audit.ts): one per agent entry, the audit time
+  // trials they ran, and the per-pair aggregates standings shows.
+  const geometryForAudit = readJson<TrackGeometry>(
+    join(webRoot, 'fixtures', 'track.geometry.json'),
+  );
+  const audit = buildFixtureAudits(
+    sim,
+    ruleset,
+    track,
+    geometryForAudit,
+    entries,
+    sha256Hex(canonicalJson(ruleset)),
+  );
+  mkdirSync(join(dataDir, 'audits'), { recursive: true });
+  mkdirSync(join(dataDir, 'audit-runs'), { recursive: true });
+  for (const [id, a] of audit.audits) {
+    writeFileSync(join(dataDir, 'audits', `${id}.json`), JSON.stringify(a));
+  }
+  for (const [id, a] of audit.completions) {
+    writeFileSync(join(dataDir, 'audits', `${id}.complete.json`), JSON.stringify(a));
+  }
+  for (const r of audit.runs.values()) {
+    const t = r.telemetry;
+    const summary = {
+      id: r.id,
+      entry_id: r.entry_id,
+      role: r.role,
+      track_id: t.track_id,
+      laps: t.laps_requested,
+      seed: t.seed,
+      design: r.replay.cars[0]?.design,
+      status: t.status,
+      total_time_s: t.total_time_s,
+      best_lap_s: t.best_lap_s ?? null,
+      lap_times_s: t.laps.map((l) => l.time_s),
+      replay_available: true,
+    };
+    writeFileSync(
+      join(dataDir, 'audit-runs', `${r.id}.json`),
+      JSON.stringify({ run: summary, telemetry: t }),
+    );
+    writeFileSync(join(dataDir, 'audit-runs', `${r.id}.replay.json`), JSON.stringify(r.replay));
+  }
+
   // Shaped like the server's Standings (packages/shared/src/api.ts), with
   // entry ids in place of the EntrySummary objects the data source fills in.
   const scored = entries.map((entry) => {
@@ -328,6 +375,10 @@ export function generateFixtureData(): FixtureDataResult {
       race_rating: rating !== undefined ? Math.round(rating * 10) / 10 : null,
       rated_races: rating !== undefined ? 1 : 0,
       gap_closed_pct: gap ?? null,
+      audit: (() => {
+        const a = audit.audits.get(entry.id);
+        return a && a.status === 'complete' ? a.scores : null;
+      })(),
     };
   });
   const rows = scored
@@ -350,6 +401,7 @@ export function generateFixtureData(): FixtureDataResult {
     },
     pending: 0,
     rows,
+    pairs: audit.pairs,
     baselines: {
       reference: {
         entry_id: 'baseline-reference',

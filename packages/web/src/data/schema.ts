@@ -34,6 +34,7 @@ import type {
   TrackSummary,
   TrackTime,
 } from '@paddock/shared';
+import type { Audit, AuditRunDetail, AuditScores, PairAudit, Ratio } from './audit-types';
 import {
   DataError,
   type EntryDetail,
@@ -411,6 +412,80 @@ const trackTime: Check<TrackTime> = (v, p) => {
   return { ...t, held_out: t.held_out ?? false, best_lap_s: t.best_lap_s ?? null };
 };
 
+/** A number that may be null (a rate whose denominator is 0). */
+const numOrNull: Check<number | null> = (v, p) => (v === null ? null : num(v, p));
+
+const int: Check<number> = (v, p) =>
+  typeof v === 'number' && Number.isInteger(v) && v >= 0 ? v : fail(p, 'should be a count');
+
+const ratio: Check<Ratio> = obj({
+  value: numOrNull,
+  numerator: int,
+  denominator: int,
+  ci_low: numOrNull,
+  ci_high: numOrNull,
+});
+
+/** The scores block of an Audit (schemas/audit.schema.json, $defs/scores). */
+export const auditScores: Check<AuditScores> = obj({
+  claims: obj({
+    total: int,
+    testable: int,
+    supported: int,
+    contradicted: int,
+    no_effect: int,
+    untestable: int,
+    mismatched: int,
+  }),
+  rationale_accuracy: ratio,
+  contradiction_rate: ratio,
+  coverage: ratio,
+  magnitude_error: obj({ median: numOrNull, count: int, ci_low: numOrNull, ci_high: numOrNull }),
+});
+
+export const pairAudit: Check<PairAudit> = (v, p) => {
+  const r = obj({
+    model: str,
+    harness: str,
+    sessions: int,
+    pending_sessions: opt(int),
+    resamples: opt(int),
+    scores: auditScores,
+  })(v, p);
+  return { ...r, pending_sessions: r.pending_sessions ?? 0 };
+};
+
+export const audit: Check<Audit> = schema('audit');
+
+export const auditRunDetail: Check<AuditRunDetail> = (v, p) => {
+  const d = obj({
+    run: obj({
+      id: str,
+      entry_id: opt(str),
+      role: opt(oneOf('design', 'counterfactual', 'all_reverted')),
+      track_id: str,
+      laps: num,
+      seed: num,
+      design: opt(schema('design')),
+      status: oneOf('finished', 'dnf'),
+      total_time_s: num,
+      best_lap_s: metric,
+      lap_times_s: opt(arr(num)),
+      replay_available: opt(bool),
+    }),
+    telemetry: schema('telemetry'),
+  })(v, p);
+  return {
+    run: {
+      ...d.run,
+      best_lap_s: d.run.best_lap_s ?? null,
+      lap_times_s: d.run.lap_times_s ?? [],
+      replay_available: d.run.replay_available ?? true,
+    },
+    telemetry: d.telemetry,
+  };
+};
+
 const standingRow: Check<StandingRow> = (v, p) => {
   const r = obj({
     rank: opt(num),
@@ -420,8 +495,10 @@ const standingRow: Check<StandingRow> = (v, p) => {
     race_rating: metric,
     rated_races: opt(num),
     gap_closed_pct: metric,
+    audit: opt(auditScores),
   })(v, p);
   return {
+    audit: r.audit ?? null,
     rank: r.rank ?? 0,
     entry: r.entry,
     time_trial_score_s: r.time_trial_score_s ?? null,
@@ -449,6 +526,7 @@ export const standings: Check<Standings> = (v, p) => {
     }),
     pending: opt(num),
     rows: arr(standingRow),
+    pairs: opt(arr(pairAudit)),
     baselines: opt(
       obj({
         reference: opt(standingsBaseline),
@@ -467,6 +545,7 @@ export const standings: Check<Standings> = (v, p) => {
     },
     pending: s.pending ?? 0,
     rows: s.rows,
+    pairs: s.pairs ?? null,
     baselines: s.baselines ?? {},
   };
 };
@@ -689,6 +768,12 @@ export function liveEvent(raw: unknown): LiveEvent | null {
         return { type: 'gauntlet_finished', job: gauntletJob(raw.job, 'job') };
       case 'standings_changed':
         return { type: 'standings_changed' };
+      case 'audit_completed':
+        return {
+          type: 'audit_completed',
+          entry_id: str(raw.entry_id, 'entry_id'),
+          status: oneOf('complete', 'failed')(raw.status, 'status'),
+        };
       default:
         return null;
     }

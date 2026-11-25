@@ -49,6 +49,7 @@ import trackJson from '../../fixtures/track.geometry.json';
 import raceReplayUrl from '../../fixtures/race-8.replay.json?url';
 import rulesetJson from '../../../../rules/formula-a-v1.json';
 import { checkReplay } from './schema';
+import type { Audit, AuditRunDetail } from './audit-types';
 import { canonicalJson, sha256Hex } from '../lib/sha256';
 import {
   DataError,
@@ -73,8 +74,9 @@ const FIXTURE_ORIGIN = 'http://127.0.0.1:4700';
 /** The public URL of a fixture server that needs agent keys (`?keys=1`). */
 const FIXTURE_PUBLIC_ORIGIN = 'https://paddock.example.test';
 
-type FixtureStandingsFile = Omit<Standings, 'rows'> & {
+type FixtureStandingsFile = Omit<Standings, 'rows' | 'pairs'> & {
   rows: (Omit<StandingRow, 'entry'> & { entry_id: string })[];
+  pairs?: Standings['pairs'];
 };
 
 export interface FixtureOptions {
@@ -85,6 +87,11 @@ export interface FixtureOptions {
   /** Extra wait after a test run arrives, so it can play. */
   liveRunHoldMs?: number;
   fetch?: typeof fetch;
+  /**
+   * How long the fixture's pending rationale audit keeps running after it is
+   * first asked for, ms. Unset: it stays pending (stable for screenshots).
+   */
+  auditPendingMs?: number;
   /**
    * Behave like a server reachable beyond loopback: agents need a key, the
    * connect lines carry it, and health says so. `?fixtures=1&keys=1`.
@@ -141,6 +148,9 @@ export class FixtureDataSource implements DataSource {
   private keySeq = 0;
   private dataUrl: string;
   private fetchFn: typeof fetch;
+  /** Pending audits that have finished (auditPendingMs), and their timers. */
+  private auditsDone = new Set<string>();
+  private auditTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
   constructor(private opts: FixtureOptions = {}) {
     for (const raw of entriesJson as unknown[]) {
@@ -617,9 +627,65 @@ export class FixtureDataSource implements DataSource {
       const entry = byId.get(r.entry_id);
       if (!entry) continue;
       const { entry_id: _id, ...rest } = r;
-      rows.push({ ...rest, entry, rank: rows.length + 1 });
+      // A pending audit that has since finished carries its scores.
+      const audit = this.auditsDone.has(entry.id)
+        ? (await this.getAudit(entry.id)).scores
+        : (rest.audit ?? null);
+      rows.push({ ...rest, audit, entry, rank: rows.length + 1 });
     }
-    return { ...file, rows };
+    return { ...file, rows, pairs: file.pairs ?? null };
+  }
+
+  // ---- Rationale audits (scripts/fixture-audit.ts) ----
+
+  async getAudit(entryId: string): Promise<Audit> {
+    const { entry } = this.requireEntry(entryId);
+    if (entry.kind === 'baseline')
+      throw new DataError('Baselines make no claims, so they have no audit.', 404, 'not_found');
+    const done = this.auditsDone.has(entryId);
+    const doc = parse('audit', await this.data(`audits/${entryId}${done ? '.complete' : ''}.json`));
+    if (doc.status === 'pending') this.finishLater(entryId);
+    return doc;
+  }
+
+  private finishLater(entryId: string): void {
+    const ms = this.opts.auditPendingMs;
+    if (ms === undefined || this.auditTimers.has(entryId)) return;
+    this.auditTimers.set(
+      entryId,
+      setTimeout(() => {
+        this.auditsDone.add(entryId);
+        this.emit({ type: 'audit_completed', entry_id: entryId, status: 'complete' });
+        this.emit({ type: 'standings_changed' });
+      }, ms),
+    );
+  }
+
+  /** The same entry gives the same audit: re-running a finished one returns it unchanged. */
+  rerunAudit(entryId: string): Promise<Audit> {
+    return this.getAudit(entryId);
+  }
+
+  async getAuditRun(id: string): Promise<AuditRunDetail> {
+    if (!/^aud_\d+$/.test(id)) throw new DataError(`No audit run ${id}.`, 404, 'not_found');
+    const raw = (await this.data(`audit-runs/${id}.json`)) as {
+      run: AuditRunDetail['run'];
+      telemetry: unknown;
+    };
+    return { run: raw.run, telemetry: parse('telemetry', raw.telemetry) };
+  }
+
+  getAuditRunReplay(id: string): Promise<Replay> {
+    if (!/^aud_\d+$/.test(id))
+      return rejectWith(new DataError(`No audit run ${id}.`, 404, 'not_found'));
+    const key = `audit:${id}`;
+    let p = this.replayCache.get(key);
+    if (!p) {
+      p = this.data(`audit-runs/${id}.replay.json`).then((j) => checkReplay(j));
+      p.catch(() => this.replayCache.delete(key));
+      this.replayCache.set(key, p);
+    }
+    return p;
   }
 
   // ---- Sessions and the simulated live workshop ----
@@ -740,6 +806,8 @@ export class FixtureDataSource implements DataSource {
   /** Stop timers (tests). */
   dispose(): void {
     this.live?.stop();
+    for (const t of this.auditTimers.values()) clearTimeout(t);
+    this.auditTimers.clear();
     this.listeners.clear();
   }
 }
