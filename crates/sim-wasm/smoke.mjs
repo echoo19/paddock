@@ -187,6 +187,20 @@ assert.ok(trial.replay.events.some((e) => e.type === 'finish'));
 // changes whenever the driver does; update both together.
 assert.equal(telemetry.replay_hash, '271ea3b276ca076d70bc52a91cea60cad67c96ef5cc0ffdc40277b87c77a548f');
 
+// start_offset: absent or zero is the same bytes; a real offset changes the run; out of range
+// is invalid_request.
+const trialWith = (start_offset) =>
+  sim.run_time_trial(JSON.stringify({ design: reference, ruleset, track, laps: 2, seed: 3, start_offset }));
+assert.equal(trialWith({ back_m: 0, lateral_m: 0 }), trialA);
+assert.equal(trialWith({}), trialA);
+const offsetTrial = valueOf(trialWith({ back_m: 5, lateral_m: 1 }));
+assert.equal(offsetTrial.telemetry.status, 'finished');
+assert.equal(offsetTrial.telemetry.laps_completed, 2);
+assert.notEqual(offsetTrial.telemetry.replay_hash, telemetry.replay_hash);
+for (const bad of [{ back_m: 5.5 }, { back_m: -1 }, { lateral_m: 1.5 }, { lateral_m: -2 }, { back: 1 }, null]) {
+  assert.equal(errorOf(trialWith(bad)).code, 'invalid_request', JSON.stringify(bad));
+}
+
 // theoretical_lap: the same number the time trial reports.
 const theoretical = valueOf(sim.theoretical_lap(JSON.stringify({ design: reference, ruleset, track })));
 assert.equal(Math.round(theoretical.lap_time_s * 1000) / 1000, telemetry.theoretical_lap_s);
