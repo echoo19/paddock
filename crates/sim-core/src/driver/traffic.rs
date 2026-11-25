@@ -39,14 +39,18 @@ const SIDE_CLEARANCE_M: f64 = 0.55;
 const ALONGSIDE_AHEAD_M: f64 = 0.8;
 const ALONGSIDE_BEHIND_M: f64 = 1.5;
 const BEHIND_CLOSING_S: f64 = 0.4;
+/// Squeezed beside a car level or ahead with no room for both, the car brakes with this share
+/// of its braking to drop in behind.
+const SQUEEZE_BRAKE_SHARE: f64 = 0.7;
 /// Corridor margin: a car ahead within this lateral distance of the corridor is followed, m.
 const CORRIDOR_MARGIN_M: f64 = 0.35;
 /// Gap kept behind a car being followed: this much plus the time gap times speed, m.
 const GAP_MIN_M: f64 = 1.5;
-const GAP_TIME_S: f64 = 0.08;
+const GAP_TIME_S: f64 = 0.15;
+const GAP_TIME_STRAIGHT_S: f64 = 0.06;
 /// Gap control inside the kept gap: natural frequency (rad/s), and how far the pace it holds
 /// may differ from the other car's speed (m/s).
-const GAP_OMEGA: f64 = 1.2;
+const GAP_OMEGA: f64 = 2.0;
 const PACE_BAND_MS: f64 = 3.0;
 /// Share of this car's straight-line braking that following and lane caps plan with.
 const FOLLOW_BRAKE_SHARE: f64 = 0.8;
@@ -56,6 +60,8 @@ const FOLLOW_HORIZON_M: f64 = 150.0;
 const FOLLOW_STRIDE_M: f64 = 6.0;
 /// A car ahead is assumed to drive at most this share of this car's own profile.
 const MAX_PACE_SHARE: f64 = 1.3;
+/// Smoothing of another car's measured deceleration per step (about 20 ms).
+const DECEL_SMOOTHING: f64 = 0.2;
 
 /// Lane dynamics: natural frequency (rad/s), lateral acceleration limit (m/s^2), and lateral
 /// speed limit (m/s, and per m/s of forward speed).
@@ -69,6 +75,8 @@ const LANE_IDLE_MS: f64 = 0.01;
 /// The lane keeps this much inside the racing line's own edge bound, m (off the line the car
 /// tracks its lane less closely than its line, and the grass costs far more than the room).
 const LANE_EDGE_SLACK_M: f64 = -0.3;
+/// The lane's room across the road is the least of here and this far ahead, s.
+const BOUND_LOOK_S: f64 = 0.5;
 /// A lane this far off the line gets a corner-speed check, m.
 const LANE_CHECK_M: f64 = 0.25;
 /// The lane's corner check: grip share of the line's limit, horizon (m), and how often it is
@@ -163,6 +171,9 @@ pub(crate) struct Seen {
     pub vy: f64,
     /// Its timing progress, m.
     pub progress: f64,
+    /// Its deceleration along the track, m/s^2 (positive braking), measured from step to step
+    /// when the runner says which car it is, else 0.
+    pub decel: f64,
 }
 
 impl Seen {
@@ -226,6 +237,12 @@ pub(crate) struct Racecraft {
     lane_cap: f64,
     lane_cap_shift: f64,
     lane_cap_countdown: u32,
+    /// Each car's speed along the track last step and its smoothed deceleration, by grid index
+    /// .
+    seen_v: [f64; MAX_SEEN],
+    seen_decel: [f64; MAX_SEEN],
+    /// When each car was last seen, s.
+    seen_t: [f64; MAX_SEEN],
     /// Share of the planned grip the car has (less in a wake), 0-1; 0 until first measured.
     grip: f64,
     /// Whether traffic is holding the car back this step (stuck detection ignores that).
@@ -324,6 +341,7 @@ pub(crate) fn perceive(input: &DriverInput<'_>, out: &mut [Seen; MAX_SEEN]) -> u
             vx: o.vx,
             vy: o.vy,
             progress: o.progress_m,
+            decel: 0.0,
         };
         count += 1;
     }
@@ -417,8 +435,40 @@ impl Racecraft {
         for c in seen.iter_mut().take(count) {
             c.offset += line_here - sample(&line.offset, ds_c, me.s + c.ds);
         }
+        // How hard each car is braking, from its speed last step (cars the runner names only).
+        let named = input.nearby.first().is_some_and(|n| n.body_width_m > 0.0);
+        for c in seen.iter_mut().take(count) {
+            let k = c.key;
+            if !named || k >= MAX_SEEN {
+                continue;
+            }
+            let prev = self.seen_v.get(k).copied().unwrap_or(0.0);
+            let last_t = self.seen_t.get(k).copied().unwrap_or(f64::NEG_INFINITY);
+            // Seen last step too: a measured change; else start afresh.
+            let fresh = (input.t_s - last_t - crate::DT).abs() > 1e-9;
+            let raw = if fresh {
+                0.0
+            } else {
+                (prev - c.v_along) / crate::DT
+            };
+            if let Some(t) = self.seen_t.get_mut(k) {
+                *t = input.t_s;
+            }
+            if let (Some(d), Some(v)) = (self.seen_decel.get_mut(k), self.seen_v.get_mut(k)) {
+                let old = if fresh { 0.0 } else { *d };
+                *d = old + DECEL_SMOOTHING * (raw - old);
+                *v = c.v_along;
+                c.decel = *d;
+            }
+        }
         let cars = seen.get(..count).unwrap_or(&[]);
-        let bound_here = sample(&line.bounds, ds_c, me.s) + LANE_EDGE_SLACK_M;
+        // The room across the road here and a little ahead (where the road narrows for the line
+        // the lane closes before the car gets there, so following takes over in time).
+        let bound_here = sample(&line.bounds, ds_c, me.s).min(sample(
+            &line.bounds,
+            ds_c,
+            me.s + me.v * BOUND_LOOK_S,
+        )) + LANE_EDGE_SLACK_M;
         let t = input.t_s;
 
         // The launch: hold the lane the car starts in, fading over the first stretch.
@@ -568,10 +618,14 @@ impl Racecraft {
             }
             let right_of_me = c.offset > me.offset
                 || (c.offset == me.offset && (c.x, c.y) > (input.car.x, input.car.y));
+            // A car's width: room for it on its side of this car, where it is or, if that is
+            // beyond the road, at the road's edge.
             if right_of_me {
-                hi = hi.min(c.left() - SIDE_CLEARANCE_M - half_right);
+                let its = c.offset.min(lane_hi);
+                hi = hi.min(its + c.across.0 - SIDE_CLEARANCE_M - half_right);
             } else {
-                lo = lo.max(c.right() + SIDE_CLEARANCE_M + half_left);
+                let its = c.offset.max(lane_lo);
+                lo = lo.max(its + c.across.1 + SIDE_CLEARANCE_M + half_left);
             }
             if c.ds > 0.0 || (c.ds == 0.0 && (c.x, c.y) > (input.car.x, input.car.y)) {
                 squeezed_by_ahead = true;
@@ -589,6 +643,15 @@ impl Racecraft {
             me.offset.min(lane) - half_left,
             me.offset.max(lane) + half_right,
         );
+        // The time gap kept: short on a straight (close in the tow), longer into braking zones
+        // and bends, where the car ahead slows hardest and this car has least braking in hand.
+        let gap_s = if brake_in < commit_m
+            || sample(&line.curvature, ds_c, me.s).abs() > 1.0 / CORNER_RADIUS_M
+        {
+            GAP_TIME_S
+        } else {
+            GAP_TIME_STRAIGHT_S
+        };
         let mut accel_cap = f64::INFINITY;
         let mut follow_cap = f64::INFINITY;
         let mut leader: Option<(f64, Seen)> = None;
@@ -622,7 +685,7 @@ impl Racecraft {
             {
                 continue;
             }
-            let (cap, a) = follow(plan, &me, c, gap, my_brake);
+            let (cap, a) = follow(plan, &me, c, gap, my_brake, gap_s);
             follow_cap = follow_cap.min(cap);
             accel_cap = accel_cap.min(a);
             if leader.is_none_or(|(g, _)| gap < g) {
@@ -632,7 +695,7 @@ impl Racecraft {
         self.gap = leader.map_or(f64::INFINITY, |(g, _)| g);
         if squeezed && squeezed_by_ahead {
             // No room beside a car level or ahead: drop back behind it.
-            accel_cap = accel_cap.min(-0.3 * my_brake);
+            accel_cap = accel_cap.min(-SQUEEZE_BRAKE_SHARE * my_brake);
         }
 
         // Pressure: how long following has held the car below its plan.
@@ -801,12 +864,12 @@ impl Racecraft {
 /// on the difference between this car's speed and the other car's pace carried to this car's
 /// position (so a car following through a braking zone does not brake early just because the
 /// car ahead got there first).
-fn follow(plan: &Plan, me: &Me, c: &Seen, gap: f64, brake: f64) -> (f64, f64) {
+fn follow(plan: &Plan, me: &Me, c: &Seen, gap: f64, brake: f64, gap_s: f64) -> (f64, f64) {
     let line = &plan.line;
     let ds = line.ds_c;
     let v = me.v_along.max(0.0);
     let v_lead = c.v_along.max(0.0);
-    let keep = GAP_MIN_M + GAP_TIME_S * v;
+    let keep = GAP_MIN_M + gap_s * v;
     let room = gap - keep;
     let s_lead = me.s + c.ds;
     let p_lead = sample(&plan.speed, ds, s_lead).max(1.0);
@@ -826,6 +889,12 @@ fn follow(plan: &Plan, me: &Me, c: &Seen, gap: f64, brake: f64) -> (f64, f64) {
     let b = FOLLOW_BRAKE_SHARE * brake;
     let horizon = v * v / (2.0 * b) + 2.0 * ds;
     let mut cap = (v_lead * v_lead + 2.0 * b * room).max(0.0).sqrt();
+    // A car braking harder than this car plans to: stop within its stopping distance plus the
+    // room (both braking to a stop is the worst case).
+    if c.decel > b {
+        let stop = v_lead * v_lead / (2.0 * c.decel);
+        cap = cap.min((2.0 * b * (room + stop)).max(0.0).sqrt());
+    }
     let mut x = FOLLOW_STRIDE_M;
     while room + x < horizon && x < LANE_HORIZON_M {
         let v_x = share * sample(&plan.speed, ds, s_lead + x);

@@ -100,6 +100,10 @@ const STUCK_MS: f64 = 1.0;
 const STUCK_S: f64 = 2.0;
 /// Held back by traffic this long, a slow car may count as stuck after all, s.
 const HELD_STUCK_S: f64 = 8.0;
+/// When traffic asks for this much more deceleration than the plan (m/s^2), braking keeps
+/// room only for this share of the line's lateral acceleration.
+const TRAFFIC_BRAKE_MS2: f64 = 3.0;
+const TRAFFIC_BRAKE_LAT_SHARE: f64 = 0.5;
 /// The lane's rate and acceleration are taken against at least this speed, m/s.
 const LANE_MIN_MS: f64 = 3.0;
 /// Off the road, a recovering car waits for a car coming up behind within this many seconds
@@ -704,6 +708,7 @@ fn race(
         v_target = v_target.min(UNDERSTEER_SLOW * v);
     }
     let mut accel = (v_target * v_target - v * v) / (2.0 * reach);
+    let accel_plan = accel;
     if let Some(a) = adjust {
         // The lane's corner speed, and following.
         let capped = v_target.min(a.v_cap);
@@ -715,6 +720,15 @@ fn race(
     // planned speed, not at an excess speed it is trying to shed.
     let v_plan = sample_at(&plan.speed, ds, s).min(v);
     let a_lat_line = v_plan * v_plan * sample_at(&line.curvature, ds, s);
+    // Traffic asks for much harder braking than the plan (a car ahead slowing or stopped):
+    // slowing down comes first, so the brake keeps less room for the turn and the car runs a
+    // little wide rather than into the car ahead.
+    let traffic_brake = adjust.is_some() && accel < accel_plan - TRAFFIC_BRAKE_MS2 && accel < 0.0;
+    let a_lat_brake = if traffic_brake {
+        a_lat_line * TRAFFIC_BRAKE_LAT_SHARE
+    } else {
+        a_lat_line
+    };
     let (throttle, brake) = pedals(
         input,
         plan,
@@ -722,7 +736,7 @@ fn race(
         accel,
         (
             a_lat_line.abs().max(input.last.ay_body_ms2.abs()),
-            a_lat_line,
+            a_lat_brake,
         ),
         steer * model.max_steer,
         LONG_USE,
