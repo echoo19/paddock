@@ -31,7 +31,8 @@ export const CHANGE_REASONS: Record<string, string> = {
     'Soft dearer, but less of a premium over medium than its grip edge; hard free. Compounds now ' +
     'trade grip against points over three laps and against wear over longer runs (wear table).',
   'costs.tire_width':
-    'Wide dearer, so on a power track the drag and points of wide tires are a real price.',
+    'Wide dearer (16 points, 12 after the second retune, at which wide was in every winner), so on a ' +
+    'power track the drag and points of wide tires are a real price. Measured in Discrete choices.',
   'costs.brake_tier':
     'Tier 3 only half a point over tier 2: its extra force is worth buying only on a car whose ' +
     'tires can use it. Measured in Discrete choices.',
@@ -85,7 +86,9 @@ export const CHANGE_REASONS: Record<string, string> = {
     'More grip (1.46, close to medium) and about 11 times the wear: the cheap, durable choice that ' +
     'wins the longest run (wear table).',
   'components.tire_widths.wide':
-    'More drag and mass for wide tires: they were best on every track. Measured in Discrete choices.',
+    'More drag and mass for wide tires: they were best on every track. Drag 0.27 m² (0.21 after the ' +
+    'second retune): with 16 points, re-polished probes put standard ahead on the fast track and wide on ' +
+    'the tight one. Measured in Discrete choices.',
   'components.tire_widths.narrow': 'Less drag for narrow tires, kept from the first retune.',
   'components.tire_widths.narrow.load_sensitivity':
     'Every width loses grip 2.3 times faster per newton above its nominal load, so the load ' +

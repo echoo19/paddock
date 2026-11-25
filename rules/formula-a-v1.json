@@ -76,7 +76,7 @@
     "tire_width": {
       "narrow": 0,
       "standard": 5,
-      "wide": 12
+      "wide": 16
     },
     "brake_tier": [
       0,
@@ -328,7 +328,7 @@
         "nominal_load_n": 1800,
         "load_sensitivity": 0.0506,
         "mass_kg": 58,
-        "cd_a": 0.21
+        "cd_a": 0.27
       }
     },
     "tire_model": {
