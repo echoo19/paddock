@@ -17,6 +17,7 @@ import {
   type TrackScore,
 } from './balance.js';
 import { PARAMETERS } from './space.js';
+import type { TipBasis } from './tips.js';
 
 /** Why each changed number changed. Keyed by dotted path prefix; the longest match wins. */
 export const CHANGE_REASONS: Record<string, string> = {
@@ -144,6 +145,7 @@ export function writeReport(
   rs: Ruleset,
   start: Ruleset,
   commands: string[],
+  tips?: TipBasis,
 ): string {
   const out: string[] = [];
   const pubIds = data.protocol.tracks.filter((t) => !t.held_out).map((t) => t.id);
@@ -943,6 +945,57 @@ export function writeReport(
     ownCreep.length === 0,
     ownCreep.length ? `creeps: ${ownCreep.join(', ')}` : 'every car holds',
   ]);
+
+  // ---- Tip basis ----
+  if (tips) {
+    out.push('## Tip basis');
+    out.push('');
+    out.push(
+      'From `packages/baselines/data/tip-basis.json` (`node packages/baselines/dist/cli.js tips`): ' +
+        'per public track and parameter, the best value found, which recommended values are clearly ' +
+        `right (within ${tips.thresholds.right_pct}% of the best from the track winner and within ` +
+        `${tips.thresholds.right_reference_pct}% from the reference) and clearly wrong (at least ` +
+        `${tips.thresholds.wrong_pct}% slower from both, and still after the rest of the car is ` +
+        're-polished). Parameters whose best value depends on the rest of the car are marked; a tip ' +
+        'on them is unfair either way.',
+    );
+    out.push('');
+    const fmtV = (v: unknown): string =>
+      Array.isArray(v) ? `${v.length} gears` : typeof v === 'number' ? String(v) : String(v);
+    for (const id of pubIds) {
+      const rows = tips.rows.filter((r) => r.track_id === id);
+      if (!rows.length) continue;
+      out.push(`**${id}** (${kindOf(id)})`);
+      out.push('');
+      out.push(
+        table(
+          [
+            'Parameter',
+            'Best',
+            'Best from reference / public winner',
+            'Depends on car',
+            'Right',
+            'Wrong (cost)',
+          ],
+          rows.map((r) => [
+            r.parameter,
+            fmtV(r.best_value),
+            `${fmtV(r.best_by_base.reference)} / ${fmtV(r.best_by_base.public_winner)}`,
+            r.depends_on_car ? 'yes' : 'no',
+            r.values
+              .filter((v) => v.verdict === 'right')
+              .map((v) => fmtV(v.value))
+              .join(', ') || '-',
+            r.values
+              .filter((v) => v.verdict === 'wrong')
+              .map((v) => `${fmtV(v.value)} (${(v.total_cost_pct ?? 0).toFixed(1)}%)`)
+              .join(', ') || '-',
+          ]),
+        ),
+      );
+      out.push('');
+    }
+  }
 
   // ---- Reproduce ----
   out.push('## Reproducing every number');

@@ -48,8 +48,10 @@ export const REPRODUCE = [
   'source scripts/env.sh',
   'scripts/build-wasm.sh && pnpm build',
   '# every heavy search (unlimited searches, 20-run search, random sample, sweep, wear, archetypes)',
-  'caffeinate -i node packages/baselines/dist/cli.js balance --workers 5',
+  'caffeinate -i node packages/baselines/dist/cli.js balance --workers 4',
   '# the four baseline entry files and this report, from packages/baselines/data/balance.json',
   'node packages/baselines/dist/cli.js entries',
+  '# the tip basis (per track and parameter: best value, cost of other values), from balance.json',
+  'caffeinate -i node packages/baselines/dist/cli.js tips --workers 4',
   'node packages/baselines/dist/cli.js report',
 ];

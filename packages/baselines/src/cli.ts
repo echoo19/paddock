@@ -10,7 +10,7 @@
  *
  * Options: --workers N (default 5), --ruleset PATH, --out PATH, --seed N.
  */
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import type { Design } from '@paddock/shared';
 import { loadWasmSim } from '@paddock/shared/wasm-sim';
@@ -29,7 +29,7 @@ import {
 import { runBalance } from './balance.js';
 import { DATA_PATH, pkgDir, readData, REPRODUCE, writeEntries } from './files.js';
 import { writeReport } from './report.js';
-import { tipBasis, type TipParameter } from './tips.js';
+import { tipBasis, type TipBasis, type TipParameter } from './tips.js';
 
 function arg(name: string, fallback?: string): string | undefined {
   const i = process.argv.indexOf(`--${name}`);
@@ -280,7 +280,11 @@ async function main(): Promise<void> {
   if (cmd === 'report') {
     const start = loadRuleset(join(pkgDir(), 'data', 'formula-a-v1.start.json'));
     const from = arg('data');
-    const text = writeReport(from ? readData(from) : readData(), ruleset, start, REPRODUCE);
+    const tipsPath = join(pkgDir(), 'data', 'tip-basis.json');
+    const tips = existsSync(tipsPath)
+      ? (JSON.parse(readFileSync(tipsPath, 'utf8')) as TipBasis)
+      : undefined;
+    const text = writeReport(from ? readData(from) : readData(), ruleset, start, REPRODUCE, tips);
     const path = arg('out') ?? join(repoRoot(), 'artifacts', 'balance-report.md');
     writeFileSync(path, text);
     log(`wrote ${path}`);
