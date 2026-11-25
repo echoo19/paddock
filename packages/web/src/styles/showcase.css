@@ -1463,6 +1463,10 @@
     margin-left: 0;
   }
 
+  .sc-team__back {
+    min-height: var(--h-target);
+  }
+
   .sc-car .car-change__stage {
     height: 200px;
   }
