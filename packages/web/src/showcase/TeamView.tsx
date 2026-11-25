@@ -450,10 +450,10 @@ function RadioRow({
               ? ` with change ${tt.reverted_change} undone,`
               : ''}{' '}
             on {trackName(tt.track_id)}:{' '}
-            {tt.result.total_time_s !== undefined ? (
+            {tt.result.status === 'finished' && tt.result.total_time_s !== undefined ? (
               <span className="sc-msg__fig">{runTime(tt.result.total_time_s)}</span>
             ) : (
-              <span className="sc-msg__fig">{tt.result.status}</span>
+              <span className="sc-msg__fig">did not finish</span>
             )}
             {tt.result.best_lap_s !== undefined ? (
               <span className="sc-msg__meta"> best lap {runTime(tt.result.best_lap_s)}</span>

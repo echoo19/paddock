@@ -48,7 +48,9 @@ export function Hero({
     () => source.replay(runIdOf(index.hero.replay), index.hero.replay),
     [index.hero.replay],
   );
-  const ready = replay.status === 'ok' ? named(replay.data, index.teams) : null;
+  // One replay object for the life of the data: a new one would restart the race on every render.
+  const loaded = replay.status === 'ok' ? replay.data : null;
+  const ready = useMemo(() => (loaded ? named(loaded, index.teams) : null), [loaded, index.teams]);
   const designs = useMemo(
     () => new Map((ready?.cars ?? []).map((c) => [c.car_id, c.design] as const)),
     [ready],

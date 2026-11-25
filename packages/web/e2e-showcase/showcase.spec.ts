@@ -108,7 +108,7 @@ test('the hero plays from disk, offline, with nothing fetched from outside the b
     'nothing on this page shows an agent turning against its team unprompted',
   );
   await expect(page.getByTestId('statement')).toContainText(
-    '6 teams over 2 models is a small sample',
+    'Six teams over two models is a small sample',
   );
   await expect(page.getByTestId('leaderboard-row')).toHaveCount(6);
   await waitStage(page);
@@ -255,8 +255,13 @@ test('a guess reveals the truth, the votes and the costs, and a ghost replay pla
 
 test('reveal all, and a timed-out seat and a missing steward read as such', async ({ page }) => {
   const outside = await open(page);
+  await waitStage(page);
+  const before = await page.evaluate(() => window.__paddock!.time());
   await page.getByTestId('reveal-all').check();
   await expect(page.getByTestId('row-brief').locator('[data-brief]')).toHaveCount(6);
+  // Revealing does not restart the race.
+  expect(await page.evaluate(() => window.__paddock!.time())).toBeGreaterThanOrEqual(before);
+  await page.waitForTimeout(400);
   await shot(page, 'hero-revealed');
   await page.goto(page0 + `#/team/${TIMEOUT}/inquiry`);
   await expect(page.getByTestId('inquiry')).toHaveAttribute('data-revealed', 'true');

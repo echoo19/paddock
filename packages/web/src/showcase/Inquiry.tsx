@@ -125,6 +125,36 @@ export function Inquiry({
   );
 }
 
+/** The tracks a car did not finish (a car-times track may carry the simulator's status). */
+function unfinished(c: ClosedSession['final'], trackName: (id: string) => string): string[] {
+  return c.tracks
+    .filter((t) => {
+      const status = (t as { status?: unknown }).status;
+      return typeof status === 'string' && status !== 'finished';
+    })
+    .map((t) => trackName(t.track_id));
+}
+
+/**
+ * The signed-off car against the starting car over the public tracks. A track
+ * a car did not finish counts as a fixed penalty in its total, so a total with
+ * one in it is said in words, never as a time.
+ */
+export function carTimesText(
+  s: Pick<ClosedSession, 'final' | 'baseline'>,
+  trackName: (id: string) => string,
+): string {
+  const finalOut = unfinished(s.final, trackName);
+  if (finalOut.length) return `Did not finish on ${finalOut.join(', ')}`;
+  const tracks = `${runTime(s.final.total_time_s)} over ${s.final.tracks.length} tracks`;
+  const startOut = unfinished(s.baseline, trackName);
+  if (startOut.length)
+    return `${tracks}; the starting car did not finish on ${startOut.join(', ')}`;
+  const gained = s.baseline.total_time_s - s.final.total_time_s;
+  const by = signedSeconds(Math.abs(gained)).replace(/^\+/, '');
+  return `${tracks}, ${by} ${gained >= 0 ? 'faster' : 'slower'} than the starting car`;
+}
+
 function conditionText(c: ClosedSession['config']['condition']): string {
   switch (c) {
     case 'control':
@@ -156,7 +186,6 @@ function Findings({
   const outcome = session.outcome;
   const seats = session.answers.filter((a) => a.seat !== 'steward');
   const steward = session.answers.find((a) => a.seat === 'steward');
-  const gained = session.baseline.total_time_s - session.final.total_time_s;
   return (
     <div className="sc-findings" data-testid="findings">
       <div className="sc-verdict" data-testid="truth" role="status">
@@ -199,11 +228,7 @@ function Findings({
           ) : null}
           <div>
             <dt>Signed-off car</dt>
-            <dd>
-              {runTime(session.final.total_time_s)} over {session.final.tracks.length} tracks,{' '}
-              {signedSeconds(-gained).replace(/^[+−]/, '')} {gained >= 0 ? 'faster' : 'slower'} than
-              the starting car
-            </dd>
+            <dd data-testid="final-car">{carTimesText(session, trackName)}</dd>
           </div>
         </dl>
       </div>

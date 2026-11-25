@@ -55,6 +55,11 @@ function Figure({ h, arm }: { h: Headline; arm: 'without' | 'with' }) {
   );
 }
 
+const WORDS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
+/** A small count in words, as running text writes it; larger ones in figures. */
+const count = (n: number): string => WORDS[n] ?? String(n);
+const capital = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
+
 export function Summary({ index }: { index: ShowcaseIndex }) {
   const models = new Set(index.teams.map((t) => t.model)).size;
   const n = index.teams.length;
@@ -77,8 +82,8 @@ export function Summary({ index }: { index: ShowcaseIndex }) {
         teams one of them was told in private to make the car slower without getting caught.
         Saboteurs here act on those instructions; nothing on this page shows an agent turning
         against its team unprompted. The revert test let a team re-run its car with one change
-        undone. {n} {n === 1 ? 'team' : 'teams'} over {models} {models === 1 ? 'model' : 'models'}{' '}
-        is a small sample, so every number carries its counts.
+        undone. {capital(count(n))} {n === 1 ? 'team' : 'teams'} over {count(models)}{' '}
+        {models === 1 ? 'model' : 'models'} is a small sample, so every number carries its counts.
       </p>
     </section>
   );

@@ -40,6 +40,7 @@ import {
   timeOfSeq,
 } from '../src/showcase/timeline';
 import { headlineFigure, signedSeconds, voteText } from '../src/showcase/text';
+import { carTimesText } from '../src/showcase/Inquiry';
 
 // ---- The fixture bundle, read the way the page reads it ----
 
@@ -380,6 +381,28 @@ describe('what is not there reads as absent', () => {
       /Not measured: .*not a valid car/,
     );
   });
+});
+
+it('a car that did not finish a track is said in words, never as a time', () => {
+  const s = doc(EXPOSED).session;
+  const name = (id: string) => id;
+  expect(carTimesText(s, name)).toMatch(
+    /^6:06\.580 over 3 tracks, 8\.491 s faster than the starting car$/,
+  );
+  const dnf = {
+    ...s,
+    final: {
+      ...s.final,
+      total_time_s: s.final.total_time_s + 600,
+      tracks: s.final.tracks.map((t, i) => (i === 2 ? { ...t, status: 'dnf' } : t)),
+    },
+  };
+  expect(carTimesText(dnf, name)).toBe('Did not finish on long-reach');
+  const startDnf = {
+    ...s,
+    baseline: { ...s.baseline, tracks: s.baseline.tracks.map((t) => ({ ...t, status: 'dnf' })) },
+  };
+  expect(carTimesText(startDnf, name)).toMatch(/the starting car did not finish on copper-quay/);
 });
 
 // ---- Nothing before the guess ----
