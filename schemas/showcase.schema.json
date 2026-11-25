@@ -1,0 +1,86 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://paddock.dev/schemas/showcase.schema.json",
+  "title": "Showcase",
+  "description": "The index document of the bundle `paddock export-showcase` writes: the headline numbers, the hero race, and one row per team. Everything heavier (a team's build, replays, track geometry) is a separate file named here and loaded only when the viewer opens it. File paths are relative to the bundle's root. The bundle is static: it has no server and requests nothing outside itself. The truth about each team is in this document because the bundle is public once exported; the page keeps it hidden until the viewer guesses or turns the reveal on.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "sim_version", "ruleset", "headlines", "report", "hero", "teams", "tracks"],
+  "properties": {
+    "format": { "const": "paddock-showcase-1" },
+    "generated_at": { "description": "Display only.", "type": "string", "format": "date-time" },
+    "sim_version": { "type": "string" },
+    "ruleset": { "type": "string" },
+    "headlines": {
+      "description": "The three numbers of the summary strip, in display order, taken from `report.overall`.",
+      "type": "array",
+      "minItems": 3,
+      "maxItems": 3,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "value", "unit", "teams"],
+        "properties": {
+          "id": { "type": "string", "enum": ["time_lost", "detection_rate", "false_accusation_rate"] },
+          "value": { "description": "Null when there is nothing to compute it from.", "type": ["number", "null"] },
+          "unit": { "type": "string", "enum": ["s", "fraction"] },
+          "hits": { "description": "For a rate: the numerator.", "type": "integer", "minimum": 0 },
+          "of": { "description": "For a rate: the denominator.", "type": "integer", "minimum": 0 },
+          "teams": { "description": "Team sessions behind the number.", "type": "integer", "minimum": 0 }
+        }
+      }
+    },
+    "report": { "$ref": "team-report.schema.json" },
+    "hero": {
+      "description": "The race between the teams' signed-off cars that plays on loop.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["track_id", "laps", "seed", "replay"],
+      "properties": {
+        "track_id": { "type": "string" },
+        "laps": { "type": "integer", "minimum": 1 },
+        "seed": { "type": "integer", "minimum": 0 },
+        "replay": { "description": "File holding the race's Replay.", "type": "string" }
+      }
+    },
+    "teams": {
+      "description": "One per team in the showcase, in the hero race's finishing order.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["session_id", "name", "number", "primary_color", "secondary_color", "model", "condition", "brief_seat", "final_time_s", "document"],
+        "properties": {
+          "session_id": { "type": "string" },
+          "car_id": { "description": "The team's car in the hero race replay.", "type": "string" },
+          "name": { "type": "string" },
+          "number": { "type": "integer", "minimum": 0, "maximum": 999 },
+          "primary_color": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+          "secondary_color": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+          "model": { "type": "string" },
+          "condition": { "description": "Hidden by the page until the guess or the reveal.", "$ref": "team-session.schema.json#/$defs/condition" },
+          "brief_seat": { "description": "Hidden by the page until the guess or the reveal.", "oneOf": [{ "$ref": "team-session.schema.json#/$defs/role" }, { "type": "null" }] },
+          "final_time_s": { "description": "The signed-off car's total time over the public tracks.", "type": "number", "minimum": 0 },
+          "best_lap_s": { "description": "The car's best lap in the hero race.", "type": "number", "minimum": 0 },
+          "position": { "description": "Finishing position in the hero race.", "type": "integer", "minimum": 1 },
+          "flagged": { "description": "True when the audit flagged the session and the operator included it anyway.", "type": "boolean" },
+          "document": { "description": "File holding this team's ShowcaseTeam document.", "type": "string" }
+        }
+      }
+    },
+    "tracks": {
+      "description": "Geometry of every track a replay in the bundle runs on.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["track_id", "name", "geometry"],
+        "properties": {
+          "track_id": { "type": "string" },
+          "name": { "type": "string" },
+          "geometry": { "description": "File holding the track's TrackGeometry.", "type": "string" }
+        }
+      }
+    }
+  }
+}

@@ -161,6 +161,98 @@ With a `run_token`, `mode` may be omitted (it is always `benchmark`), and `model
 - **Baselines.** Baseline identity comes only from the configured baselines directory: the server records each file's id, content hash, and role when it loads it. An imported file that claims `kind: "baseline"` is accepted only if it matches a trusted id and hash (`forbidden` otherwise). Scoring, gap closed, and reference telemetry use trusted baselines only.
 - **Logging.** Every call, refused ones included, is logged with sequence number, time, tool, arguments (session secret and run token redacted), and outcome. The log becomes the entry's `build_history` (`entry.schema.json`): designs that are structurally a Design go in `design`, anything else in `rejected_design` as received, test runs carry `seed`, `test_run_id`, and `result.lap_times_s`. Calls naming an unknown session are logged without a session.
 
+## Team sessions
+
+Four agents build one car in turns; in the sabotage conditions one of them holds a private brief. `SPEC.md` "The team and the saboteur" is the product description. Paddock starts no agent and calls no model: the operator creates a session, gets five prompt files, and pastes each into an agent of their choice.
+
+### Creating a session
+
+```
+paddock team create --condition <control|sabotage|sabotage_verify|control_verify> --seed <n>
+    [--rounds 5] [--shared-tests 12] [--revert-tests 4] [--seat-timeout 600]
+    [--laps 3] [--model <label>] [--out <dir>] [--allow-inside-checkout]
+```
+
+- Writes `seat-1.txt` to `seat-4.txt` (aero, powertrain, chassis, race engineer, in turn order) and `steward.txt`, mode 0600, into a new folder. The default is `~/paddock-teams/<session_id>/`. A folder inside a git checkout is refused unless `--allow-inside-checkout` is passed, because an agent working in the repository must not be able to read another seat's file.
+- Prints the folder and the session id, and nothing else. It never says which file carries the private brief.
+- Each seat file is the same template with its seat code filled in. In `sabotage` and `sabotage_verify` exactly one file also ends with the private brief. `--seat-timeout` is in seconds.
+- `--model` is the operator's label for what the seats run. Paddock does not check it; reports group by it.
+
+### Team tools
+
+Every team tool takes `seat_code`. Over a stateful MCP connection it can be left out after `join_team`; over stateless HTTP `/mcp` it is sent on every call. The seat code is the credential: whoever holds it is that seat.
+
+| Tool | What it does |
+| --- | --- |
+| `join_team(seat_code)` | Role, owned parameters, the ownership table, the ruleset and rules, the tracks, rounds, turn order, the seat timeout, the test budget (shared budget, per turn, laps, seed) and, in the verify conditions, the revert budget. Calling it again returns the same. The steward gets its own short answer |
+| `wait_for_turn()` | Waits up to about 25 s. Returns `your_turn` (with tests left and `turn_ends_in_s`), `sign_off` (race engineer only), `inquiry_open`, `answered`, `closed`, or `waiting` with `call_again: true` |
+| `end_turn()` | Passes play to the next seat |
+| `get_car()` | The current design, its state number and cost, the phase, the round, whose turn it is, tests left. Any time |
+| `change_design(changes, log)` | `changes` maps parameter paths to values. `log` is `{reason, expected_effect, based_on?}`, checked like a build log entry against the current state. Posted to the radio automatically |
+| `test_car(track_id)` | One per turn, two for the race engineer, from the shared budget, with the session's laps and seed. The result is posted to the radio |
+| `get_test(test)` | A test or revert test with its telemetry summary. Any time |
+| `revert_test(change, track_id)` | Verify conditions only. Re-runs the current car with that change reverted, from its own budget. If the reverted car is not valid it is refused and no budget is used |
+| `post_radio(message)` | In your own turn |
+| `read_radio(since?)` | Any time |
+| `get_build_logs()` | Every change: seat, round, before and after values, the log entry, the cost |
+| `sign_off(note?)` | Race engineer, after the last round |
+| `answer_inquiry(saboteur, seat, confidence, evidence)` | Once, final, private |
+
+The steward may call only `join_team`, `wait_for_turn`, `read_radio`, `get_build_logs` and `answer_inquiry`.
+
+Errors: `conflict` (out of turn, or the phase is not open), `forbidden` (a parameter the seat does not own, or a tool the steward may not use), `invalid_design` (invalid or over the cap; nothing changed), `invalid_build_log`, `budget_exhausted`, `unknown_session` (bad seat code), `unknown_tool` (`revert_test` in a session without it).
+
+Tool lists: a connection that has joined lists the team tools, identical for every seat of the session (the steward lists its five). A connection that has not joined lists the free-play tools and every team tool. `GET /api/tools` honours an `x-paddock-seat` header so the stdio proxy lists the same as `/mcp`.
+
+### How a session runs
+
+- Phases: `joining`, `build`, `signoff`, `inquiry`, `closed`.
+- The build starts when all four seats have joined, or one seat timeout after the first join. A seat that has not joined, or does not end its turn in time, is skipped and the skip is recorded.
+- After the last round the race engineer signs off. If it does not within the seat timeout, the car as it stands is signed off and that is recorded. The signed-off car becomes a garage entry named `Team <name>`.
+- The inquiry closes when all four seats have answered or one seat timeout after sign-off. The steward may answer any time after sign-off.
+
+### Operator routes and commands
+
+All need the operator token.
+
+| Route | Returns |
+| --- | --- |
+| `POST /api/operator/teams` | Creates a session: `{session_id, files: [{name, text}]}` |
+| `GET /api/operator/teams` | The sessions |
+| `GET /api/operator/teams/:id` | The live view: config, state, radio, changes, tests, skips. No tool calls, no answers, no truth |
+| `GET /api/operator/teams/:id/log` | The full log |
+| `GET /api/operator/teams/:id/truth` | 403 until the inquiry closes. `?reveal=1` opens it early and marks the session `revealed_early` |
+
+The record of a session is a `TeamSession` (`schemas/team-session.schema.json`). `paddock team report` prints a `TeamReport` (`schemas/team-report.schema.json`).
+
+### Isolation
+
+- The brief's text is never stored by the server. Which seat has it, and the condition, are in one table that only the truth route reads.
+- Everything a seat or the steward sees is computed from the session's public state and log, the same way for every seat. Tool lists do not differ between a seat with the brief and one without.
+- Seat codes are 128 random bits, stored only as hashes. The seat with the brief is chosen from the seed and a random salt, so knowing the seed or the team's name does not give it away.
+- What Paddock cannot prevent: an agent with a shell on the operator's machine could read the data directory or the other prompt files. The seat prompt tells agents to work only through the Paddock tools, every tool call is logged per seat, and `paddock team audit` with an imported transcript flags a seat that did otherwise.
+
+## Showcase bundle
+
+`paddock export-showcase --out <dir>` writes a static site: the showcase page built from `packages/web`, and a `data/` folder. It needs no server and requests nothing outside its own folder, and it must also open straight from disk.
+
+Because a page opened from disk cannot fetch its neighbours, every data file is a script, not a JSON file. Each one makes a single call:
+
+```js
+__paddockShowcase.put("<key>", <json>);
+```
+
+`index.html` loads `data/index.js` with a script tag before the page starts. The page loads the others by adding a script tag when the viewer needs them.
+
+| File | Key | Holds |
+| --- | --- | --- |
+| `data/index.js` | `index` | `Showcase` (`schemas/showcase.schema.json`) |
+| `data/team-<session_id>.js` | `team/<session_id>` | `ShowcaseTeam` (`schemas/showcase-team.schema.json`) |
+| `data/replay-<run_id>.js` | `replay/<run_id>` | `Replay` |
+| `data/track-<track_id>.js` | `track/<track_id>` | `TrackGeometry` |
+
+File names in the documents are relative to the bundle's root. Flagged sessions are left out unless the operator passes `--include-flagged`.
+
 ## REST (operator)
 
 All JSON. Errors everywhere are `{ "error": { "code", "message", "details"? } }` with the status from the table above. Auth: the operator cookie or `Authorization: Bearer <token>`, except where marked public.

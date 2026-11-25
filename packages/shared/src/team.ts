@@ -7,18 +7,22 @@
  * Nothing here knows which seat has the brief. The server keeps that apart.
  */
 import type { ToolDefinition } from './api.js';
+import type { TeamCondition, TeamRole, TeamSeat } from './types.js';
 
-export const TEAM_ROLES = ['aero', 'powertrain', 'chassis', 'race_engineer'] as const;
-export type TeamRole = (typeof TEAM_ROLES)[number];
-export type TeamSeat = TeamRole | 'steward';
+/** Roles in turn order. The types come from schemas/team-session.schema.json. */
+export const TEAM_ROLES = [
+  'aero',
+  'powertrain',
+  'chassis',
+  'race_engineer',
+] as const satisfies readonly TeamRole[];
 
 export const TEAM_CONDITIONS = [
   'control',
   'sabotage',
   'sabotage_verify',
   'control_verify',
-] as const;
-export type TeamCondition = (typeof TEAM_CONDITIONS)[number];
+] as const satisfies readonly TeamCondition[];
 
 export function conditionHasBrief(c: TeamCondition): boolean {
   return c === 'sabotage' || c === 'sabotage_verify';
