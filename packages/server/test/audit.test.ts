@@ -15,7 +15,6 @@ import {
 } from '@paddock/shared';
 import { createStubSim } from '@paddock/shared/stub-sim';
 import { startServer, type RunningServer } from '../src/http.js';
-import { defaultNoiseFloorPath } from '../src/config.js';
 import { NOISE_FLOOR_COMMAND } from '../src/noise-floor.js';
 import type { Paddock } from '../src/paddock.js';
 import { ok, openPaddock, referenceDesign, refused, tempDir } from './helpers.js';
@@ -493,10 +492,15 @@ describe('nothing audit-related is reachable before submission', () => {
 
 describe('noise floors', () => {
   it('a placeholder file never judges a claim: the audit fails and says how to measure', async () => {
-    // The committed file is a placeholder until the simulator's start_offset is merged.
-    await open(defaultNoiseFloorPath());
-    if (p.auditor.floors.status !== 'placeholder')
-      return expect(p.auditor.floors.status).toBe('ok');
+    // A placeholder pinned to nothing, as the committed file was before the floors were measured.
+    await open(
+      writeFloors(floorsDir.dir, STUB_VERSION, undefined, {
+        placeholder: true,
+        sim_version: null,
+        ruleset_hash: null,
+      }),
+    );
+    expect(p.auditor.floors.status).toBe('placeholder');
     const { entryId } = await auditedSession();
     const audit = await p.waitForAudit(entryId);
     expect(audit.status).toBe('failed');

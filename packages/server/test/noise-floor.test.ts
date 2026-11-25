@@ -55,7 +55,7 @@ function offsetDouble(): SimEngine {
       t.laps = t.laps.map((l) =>
         l.lap === 1
           ? { ...l, time_s: l.time_s + 0.025 * back }
-          : { ...l, time_s: l.time_s + wobble },
+          : { ...l, time_s: l.time_s + wobble, top_speed_kph: l.top_speed_kph + 10 * wobble },
       );
       t.best_lap_s = Math.min(...t.laps.filter((l) => l.lap > 1).map((l) => l.time_s));
       t.total_time_s += 0.025 * back;

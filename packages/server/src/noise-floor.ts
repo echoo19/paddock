@@ -274,6 +274,14 @@ export function measureNoiseFloors(opts: MeasureOptions): NoiseFloorFile {
             `a floor measured from a failed run would be meaningless.`,
         );
       }
+      // Top speed must come from the flying laps too, or lap 1's longer run-up would reach its floor.
+      const flyingTop = Math.max(...t.laps.filter((l) => l.lap > 1).map((l) => l.top_speed_kph));
+      if (t.laps.length > 1 && t.top_speed_kph > flyingTop) {
+        throw new NoiseFloorError(
+          `The reference car's top speed on ${lt.track.id} with start_offset ${JSON.stringify(perturbations[i])} ` +
+            `is reached on lap 1, which the offset lengthens; the top-speed floor would measure that bias.`,
+        );
+      }
       // The start offset biases lap 1 by its extra distance; a best lap from lap 1 would carry it into a floor.
       if (t.trace && t.trace.lap === 1) {
         throw new NoiseFloorError(
@@ -404,7 +412,7 @@ export function noiseFloorReport(file: NoiseFloorFile): string {
     '`back_m` starts the car further back, so lap 1 and the whole run are longer by that distance: a fixed bias, ' +
       'not noise. It must not reach a floor. Every best-lap metric (`lap_time`, `sector_time`, the three corner ' +
       'metrics, `braking_distance`) is read from the best lap, which is checked to be a flying lap (lap 2 or ' +
-      'later) in every perturbed run, and `top_speed` is reached on the flying laps, so these use every ' +
+      'later) in every perturbed run, and `top_speed` is checked to be reached on a flying lap, so these use every ' +
       'perturbation. `tire_wear` is the wear at the end of the run, which the longer lap 1 would add to, so it uses ' +
       'only the sideways perturbations (`back_m` 0).',
     '',

@@ -12,7 +12,7 @@
  */
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   DEFAULT_PORT,
@@ -1119,7 +1119,10 @@ function referenceCar(baselinesDir: string | null): { name: string; design: Desi
         >;
         if (raw.baseline === 'reference') {
           const entry = parse('entry', { ...raw, kind: 'baseline' });
-          return { name: `${entry.name} (${join(baselinesDir, file)})`, design: entry.design };
+          return {
+            name: `${entry.name} (${relative(repoRoot(), join(baselinesDir, file))})`,
+            design: entry.design,
+          };
         }
       } catch {
         // Not a usable baseline file; keep looking.
@@ -1128,7 +1131,7 @@ function referenceCar(baselinesDir: string | null): { name: string; design: Desi
   }
   const path = join(repoRoot(), 'schemas', 'examples', 'design.reference.json');
   return {
-    name: `the reference design (${path})`,
+    name: `the reference design (${relative(repoRoot(), path)})`,
     design: parse('design', JSON.parse(readFileSync(path, 'utf8'))),
   };
 }
