@@ -40,16 +40,21 @@ export const PlaybackBar = memo(function PlaybackBar({
     return clock.subscribe(throttleTicks(setState, 125));
   }, [clock]);
   const duration = Math.max(0.001, state.duration);
-  // Lap markers on the scrubber: when the eventual winner crossed the line.
+  // Lap markers on the scrubber: when the lap counter turns, which is the
+  // first time any car starts that lap. The first car across is not always
+  // the winner (penalties), and a counter that follows the road needs no winner.
   const markers = useMemo(() => {
-    const winner = index.finish.reduce<number | undefined>(
-      (best, f, car) =>
-        f && (best === undefined || f.t < (index.finish[best]?.t ?? Infinity)) ? car : best,
-      undefined,
-    );
-    const laps = index.replay.events
-      .filter((e) => e.type === 'lap' && e.car === (winner ?? 0))
-      .map((e) => ({ t: e.t_s, kind: 'lap' as const, label: `Lap ${(e.lap ?? 0) + 1}` }));
+    const firstAt = new Map<number, number>();
+    for (const e of index.replay.events) {
+      if (e.type !== 'lap' || e.lap === undefined || e.lap >= index.laps) continue;
+      const seen = firstAt.get(e.lap);
+      if (seen === undefined || e.t_s < seen) firstAt.set(e.lap, e.t_s);
+    }
+    const laps = [...firstAt].map(([lap, t]) => ({
+      t,
+      kind: 'lap' as const,
+      label: `Lap ${lap + 1}`,
+    }));
     const fastest = index.fastestLaps.map((e) => ({
       t: e.t_s,
       kind: 'fastest' as const,

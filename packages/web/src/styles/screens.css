@@ -547,6 +547,10 @@ a.races__row:focus-visible {
   color: var(--ink-2);
 }
 
+.races__none {
+  color: var(--ink-3);
+}
+
 .races__go {
   width: 16px;
   height: 16px;

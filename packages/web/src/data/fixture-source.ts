@@ -454,7 +454,9 @@ export class FixtureDataSource implements DataSource {
 
   private raceSummary(): RaceSummary {
     const byId = (id: string) => this.entries.get(id)?.entry;
-    const winner = this.result.classification[0];
+    // Nobody won a race in which no car completed the distance.
+    const first = this.result.classification[0];
+    const winner = first?.status === 'finished' ? first : undefined;
     return {
       id: FIXTURE_RACE_ID,
       created_at: '2026-11-21T20:00:00.000Z',

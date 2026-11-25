@@ -375,10 +375,14 @@
   color: var(--timing-fastest);
 }
 
+/* The penalty given so far, as a mark and its seconds: "+5" beside the diamond. */
 .tower-row__pen {
-  display: inline-grid;
-  place-items: center;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
   color: var(--caution);
+  font-size: var(--fs-micro);
+  font-weight: var(--fw-strong);
 }
 
 .tower-row__pen svg {
@@ -854,6 +858,10 @@
 .results__best.is-fastest {
   color: var(--timing-fastest);
   font-weight: var(--fw-semibold);
+}
+
+.results__best.is-none {
+  color: var(--ink-3);
 }
 
 .results__grid {

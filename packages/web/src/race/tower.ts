@@ -11,10 +11,20 @@
  * and a car stopped at its first crossing has no finish event.
  *
  * Without the result (time trials, or a replay shown on its own), stopped cars
- * rank by laps completed and then by when they stopped.
+ * rank as the classification does: laps completed, then the time of their
+ * last counted crossing plus the penalties they were given, then progress,
+ * then grid. The first car across puts the flag out, but a car that crosses
+ * inside its penalty is classified ahead of it from the moment it crosses.
+ *
+ * Penalties are given when the excursion ends (the penalty event) and show in
+ * the row from then on. Running cars rank on the road and their gaps are gaps
+ * on the road; a penalty changes a car's place only once it has stopped and
+ * its total is known (DESIGN.md, "Penalties in the tower").
  *
  * Gaps for running cars use gapSeconds() from @paddock/shared: the time since
- * the car ahead was where this car is now, or a lap deficit.
+ * the car ahead was where this car is now, or a lap deficit. Gaps between
+ * stopped cars are differences of total time, penalties included, and only
+ * between cars on the same lap count.
  */
 import { gapSeconds, type ClassificationRow } from '@paddock/shared';
 import { formatLapTime } from '../lib/format';
@@ -60,8 +70,12 @@ interface Standing {
   finish: FinishInfo | undefined;
   retired: boolean;
   stoppedAt: number | undefined;
-  /** For a stopped car without an official row: when it last crossed the line. */
-  crossT: number | undefined;
+  /**
+   * For a stopped car without an official row, its classification time
+   * (SIM_API "Classification order"): the time of its last counted crossing (0
+   * if it completed no lap) plus the penalties it was given.
+   */
+  total: number | undefined;
   official: ClassificationRow | undefined;
   grid: boolean;
 }
@@ -76,6 +90,7 @@ function standingsAt(index: ReplayIndex, t: number): Standing[] {
   const atEnd = t >= index.duration;
   const firstFinish = Math.min(...index.finish.map((f) => f?.t ?? Infinity));
   const decided = Number.isFinite(firstFinish) && firstFinish <= t ? firstFinish : undefined;
+  const penalties = penaltiesAt(index, t);
   return index.cars.map((_, car) => {
     const finish = finishedBy(index, car, t);
     const retired = !finish && isRetired(index, car, t);
@@ -85,8 +100,9 @@ function standingsAt(index: ReplayIndex, t: number): Standing[] {
     const official = row && (stopped || atEnd) ? row : undefined;
     const rawT = retired ? (index.retiredAt[car] ?? t) : stopped ? (settled ?? t) : t;
     const raw = poseAt(index, car, rawT).progressCm;
+    const penalty = penalties[car] ?? 0;
     let key = raw;
-    let crossT: number | undefined;
+    let total: number | undefined;
     // A running car cannot be ahead of the line it is about to be flagged at:
     // the race distance, or once the race is decided, its next crossing. Event
     // times are rounded, so without this a car can look past the line for an
@@ -100,15 +116,16 @@ function standingsAt(index: ReplayIndex, t: number): Standing[] {
       key = official.laps_completed * index.lengthCm;
     } else if (finish) {
       key = finish.lap * index.lengthCm;
-      crossT = finish.t;
+      total = finish.t + penalty;
     } else if (!retired && !stopped && raw >= flagLine) {
       key = flagLine;
-      crossT = crossingTime(index, car, flagLine);
+      total = crossingTime(index, car, flagLine) + penalty;
     } else if (stopped || retired) {
-      // SIM_API classification: laps completed, then the time of the last counted crossing.
+      // SIM_API classification: laps completed, then the time of the last
+      // counted crossing (0 for no lap) plus penalties.
       const laps = Math.max(0, Math.floor(raw / index.lengthCm));
       key = laps * index.lengthCm;
-      crossT = laps > 0 ? crossingTime(index, car, key) : 0;
+      total = (laps > 0 ? crossingTime(index, car, key) : 0) + penalty;
     }
     return {
       car,
@@ -117,7 +134,7 @@ function standingsAt(index: ReplayIndex, t: number): Standing[] {
       finish,
       retired: official ? official.status === 'dnf' : retired,
       stoppedAt: stopped || retired ? (settled ?? index.retiredAt[car]) : undefined,
-      crossT,
+      total,
       official,
       grid: raw < 0,
     };
@@ -129,14 +146,22 @@ function standingsAt(index: ReplayIndex, t: number): Standing[] {
  * themselves. Every comparison with a running car uses the progress key, and
  * an official key (laps completed times length) never exceeds a settled car's
  * neighbours in the official order, so the order is consistent.
+ *
+ * Stopped cars without an official row follow the SIM_API classification:
+ * laps, then total time with penalties, then progress, then grid. So a car
+ * that crosses first carrying a penalty drops behind a car that crosses inside
+ * that penalty, at the moment the second car crosses.
  */
 function compareStanding(a: Standing, b: Standing): number {
   if (a.official && b.official) return a.official.position - b.official.position;
   if (a.key !== b.key) return b.key - a.key;
   if (a.official) return -1;
   if (b.official) return 1;
-  if (a.crossT !== undefined && b.crossT !== undefined && a.crossT !== b.crossT)
-    return a.crossT - b.crossT;
+  if (a.total !== undefined && b.total !== undefined) {
+    if (a.total !== b.total) return a.total - b.total;
+    if (a.progress !== b.progress) return b.progress - a.progress;
+    return a.car - b.car;
+  }
   if (a.stoppedAt !== undefined && !a.retired && b.stoppedAt === undefined) return -1;
   if (b.stoppedAt !== undefined && !b.retired && a.stoppedAt === undefined) return 1;
   return a.car - b.car;
@@ -190,17 +215,25 @@ function officialGap(
 function gapBetween(index: ReplayIndex, behind: Standing, ahead: Standing, t: number): GapDisplay {
   if (behind.official && ahead.official) return officialGap(index, behind.official, ahead.official);
   if (behind.retired) return { kind: 'out' };
-  if (behind.finish && ahead.finish) {
-    const laps = ahead.finish.lap - behind.finish.lap;
+  if (behind.stoppedAt !== undefined || behind.finish) {
+    // A running car ahead of a flagged one is itself flagged at its next
+    // crossing, so it will be classified with one more lap than it has now.
+    const aheadRunning = ahead.total === undefined && !ahead.official && !ahead.retired;
+    const aheadLaps = Math.floor(ahead.key / index.lengthCm) + (aheadRunning ? 1 : 0);
+    const laps = aheadLaps - Math.floor(behind.key / index.lengthCm);
     if (laps > 0) return { kind: 'laps', laps };
-    return {
-      kind: 'seconds',
-      seconds: Math.max(0, behind.finish.totalTime - ahead.finish.totalTime),
-    };
-  }
-  if (behind.stoppedAt !== undefined) {
-    const laps = Math.floor(ahead.key / index.lengthCm) - Math.floor(behind.key / index.lengthCm);
-    return laps > 0 ? { kind: 'laps', laps } : { kind: 'none' };
+    // Both classified on the same lap: the difference in total time, penalties included.
+    const tb = behind.official ? undefined : behind.total;
+    const ta = ahead.official
+      ? ahead.official.laps_completed > 0
+        ? ahead.official.total_time_s
+        : undefined
+      : ahead.retired
+        ? undefined
+        : ahead.total;
+    if (tb !== undefined && ta !== undefined && behind.key > 0)
+      return { kind: 'seconds', seconds: Math.max(0, tb - ta) };
+    return { kind: 'none' };
   }
   const g = gapSeconds(index.replay, behind.car, ahead.car, t);
   if (g === null) return { kind: 'none' };
@@ -272,12 +305,20 @@ export function computeTower(index: ReplayIndex, t: number): TowerRow[] {
     const finishTime =
       s.official && s.official.status === 'finished' && s.official.laps_completed > 0
         ? s.official.total_time_s
-        : s.finish?.totalTime;
+        : !s.official && s.total !== undefined && s.key > 0
+          ? s.total
+          : undefined;
     return {
       car: s.car,
       position: i + 1,
       status,
-      gap: i === 0 || !leader ? { kind: 'leader' } : gapBetween(index, s, leader, t),
+      // A retired car never leads: when every car is out, nobody won and P1 reads DNF too.
+      gap:
+        i === 0 || !leader
+          ? s.retired
+            ? { kind: 'out' }
+            : { kind: 'leader' }
+          : gapBetween(index, s, leader, t),
       interval: i === 0 || !ahead ? { kind: 'leader' } : gapBetween(index, s, ahead, t),
       lap,
       progressCm: s.progress,

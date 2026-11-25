@@ -169,7 +169,8 @@ export function syntheticRace(opts: SyntheticOptions): { replay: Replay; result:
               type: 'finish',
               car,
               lap: k1,
-              time_s: round(crossT),
+              // Total time, penalties included, as the simulator writes it.
+              time_s: round(crossT + r.penalty),
             });
           }
         }
@@ -265,8 +266,8 @@ export function syntheticRace(opts: SyntheticOptions): { replay: Replay; result:
       const rb = runs[b]!;
       if (ra.lapsCompleted !== rb.lapsCompleted) return rb.lapsCompleted - ra.lapsCompleted;
       // Total time includes penalties (SIM_API classification order).
-      const ta = ra.lapsCompleted > 0 ? ra.lastCrossT + ra.penalty : 0;
-      const tb = rb.lapsCompleted > 0 ? rb.lastCrossT + rb.penalty : 0;
+      const ta = (ra.lapsCompleted > 0 ? ra.lastCrossT : 0) + ra.penalty;
+      const tb = (rb.lapsCompleted > 0 ? rb.lastCrossT : 0) + rb.penalty;
       if (ta !== tb) return ta - tb;
       const pa = progressAt(a, end);
       const pb = progressAt(b, end);
@@ -285,7 +286,7 @@ export function syntheticRace(opts: SyntheticOptions): { replay: Replay; result:
     grid: replay.cars.map((c) => c.car_id),
     classification: order.map((car, i) => {
       const r = runs[car]!;
-      const total = r.lapsCompleted > 0 ? round(r.lastCrossT + r.penalty) : 0;
+      const total = round((r.lapsCompleted > 0 ? r.lastCrossT : 0) + r.penalty);
       const best = r.laps.length ? round(Math.min(...r.laps)) : undefined;
       return {
         position: i + 1,

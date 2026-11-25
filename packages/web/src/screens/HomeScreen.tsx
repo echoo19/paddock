@@ -9,6 +9,7 @@ import { formatLapTime } from '../lib/format';
 import { known } from '../data/types';
 import { sortStandings } from './StandingsScreen';
 import { Link } from '../lib/router';
+import { liveryBar } from '../lib/livery';
 import { NEUTRAL_LIVERY } from '../lib/palette';
 import { prefersReducedMotion, RaceStage } from '../race/RaceStage';
 
@@ -164,15 +165,16 @@ export function HomeScreen({ live = 0 }: { live?: number }) {
                           <>
                             <span
                               className="livery"
-                              style={{
-                                background:
-                                  winnerEntry?.design.cosmetic?.primary_color ?? NEUTRAL_LIVERY,
-                              }}
+                              style={liveryBar(
+                                winnerEntry?.design.cosmetic?.primary_color ?? NEUTRAL_LIVERY,
+                              )}
                               aria-hidden="true"
                             />
                             {r.winner.name}
                           </>
-                        ) : null}
+                        ) : (
+                          <span className="races__none">No winner</span>
+                        )}
                       </span>
                       <CaretRight className="races__go" aria-hidden="true" />
                     </Link>

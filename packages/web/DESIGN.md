@@ -395,16 +395,32 @@ A strict 20px safe margin (12 in compact stages). Everything sits on that grid:
   caution, the lap charged). Both enter by the same replay-time fade and leave after 4.5 s of
   replay time; when both are up they sit side by side, fastest lap first. Bottom right on the
   same line: the Results button.
-- **Penalties in the tower**: a car with a track-limits penalty carries one mark in its gap
-  cell, a caution `WarningDiamond`, whose accessible name and tooltip give the total
-  ("Track-limits penalty +10 s"). Gaps while racing are gaps on the road; once a row is official
-  its order and gap include the penalty, as the result does. No word, no pill, no change to the
-  row's color.
+- **Penalties in the tower**: from the moment a penalty is given (the replay's `penalty` event,
+  when the excursion ends) the car's gap cell carries a caution `WarningDiamond` and the seconds
+  given so far beside it ("+5", 12px, caution), whose accessible name and tooltip give the total
+  ("Track-limits penalty +10 s"). No word, no pill, no change to the row's color.
+- **Provisional order.** A running car ranks on the road and its gap is a gap on the road; a
+  pending penalty shows in its row but does not move it, as a broadcast does before the result.
+  A car's place counts its penalty once it has stopped (taken the flag, been flagged, retired):
+  stopped cars rank as the classification does, by laps, then the time of their last counted
+  crossing plus their penalties, then progress, then grid. So the first car across takes P1
+  with the flag and holds it until a car on the same lap crosses inside its penalty, and drops
+  to P2 at that crossing. Gaps between stopped cars are differences of total time and exist
+  only between cars on the same lap count; a lapped car reads "+1 Lap", a car flagged with
+  0 laps "+3 Laps" in a 3-lap race, a retired car "DNF" in danger, P1 included when every car
+  retired. With the official result in hand a stopped row takes its place and gap from it, so
+  at the last frame the tower is the classification. Without it (a replay on its own) the
+  order is the same and a gap can differ in its last digit, because event times are rounded.
 - **Playback bar**, bottom, full width: restart, play (accent), time "1:13.8" over "1:59.4",
-  scrubber, speed, camera. Scrubber marks, one shape per kind: a lap is a 1px ink-3 tick, a
+  scrubber, speed, camera. Scrubber marks, one shape per kind: a lap is a 1px ink-3 tick where
+  the lap counter turns (the first car to start that lap, whoever wins), a
   fastest lap a purple dot, contact a caution dot, a track-limits penalty a caution square.
 - **Results**: the penalty column exists only when a car in the race was given one; its values
-  read "+5 s" in caution. Totals and gaps already include penalties.
+  read "+5 s" in caution. Totals and gaps already include penalties. The gap column reads as the
+  tower does (P1's total, "+2.252", "+1 Lap", "DNF"); a car that completed no lap has "No lap"
+  in ink-3 for its best lap, never a zero. When no car completed the distance, P1 is not a
+  winner: every row reads "DNF" and the header's facts add "No finishers". The race list on
+  home says "No winner" in ink-3 for such a race.
 - **Car labels** on the canvas: position in an ink box, the code, a 2px underline in livery.
   12px, fixed size (16px position box, 32px code box, 18px tall). Labels never overlap each
   other or sit under a broadcast panel (`src/race/label-layout.ts`):

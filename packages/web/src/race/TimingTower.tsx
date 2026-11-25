@@ -172,6 +172,7 @@ export function TimingTower({
                       data-testid="tower-penalty"
                     >
                       <WarningDiamond aria-hidden="true" />
+                      <span aria-hidden="true">+{Math.round(r.penaltyS * 1000) / 1000}</span>
                     </span>
                   ) : null}
                   {r.hasFastestLap ? (

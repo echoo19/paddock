@@ -53,6 +53,8 @@ export function RaceScreen({ id }: { id: string }) {
   const winnerLaps = result.classification[0]?.laps_completed ?? 0;
   // The penalty column appears only when a car was given one.
   const penalties = result.classification.some((r) => (r.penalty_s ?? 0) > 0);
+  // The flag only falls when a car completes the distance; without it nobody won.
+  const noWinner = result.classification[0]?.status !== 'finished';
 
   return (
     <div className="race-screen" data-testid="screen-race" data-state="ready">
@@ -93,6 +95,7 @@ export function RaceScreen({ id }: { id: string }) {
                 Seed <b>{result.seed}</b>
               </span>
               {result.contact ? null : <span>Ghost cars</span>}
+              {noWinner ? <span data-testid="no-winner">No finishers</span> : null}
             </p>
             <button
               type="button"
@@ -138,9 +141,10 @@ export function RaceScreen({ id }: { id: string }) {
                   {resultGapText(row, winnerLaps)}
                 </span>
                 <span
-                  className={`results__best num${result.fastest_lap?.car_id === row.car_id ? ' is-fastest' : ''}`}
+                  className={`results__best num${result.fastest_lap?.car_id === row.car_id ? ' is-fastest' : ''}${row.best_lap_s === undefined ? ' is-none' : ''}`}
+                  data-testid="result-best"
                 >
-                  {formatLapTime(row.best_lap_s)}
+                  {row.best_lap_s === undefined ? 'No lap' : formatLapTime(row.best_lap_s)}
                 </span>
                 {penalties ? (
                   <span className="results__pen num" data-testid="result-penalty">
