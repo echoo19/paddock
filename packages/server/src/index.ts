@@ -113,7 +113,6 @@ export {
   SignInPaused,
 } from './client.js';
 export type { LongResponse, OwnerRef } from './client.js';
-export { hasOpenTeamSession } from './db.js';
 export {
   teamSessionRecord,
   allTeamRecords,

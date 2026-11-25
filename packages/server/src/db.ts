@@ -3,7 +3,6 @@
  * download, which keeps `pnpm install` offline-friendly and inside the repo.
  */
 import { migrateLegacyEntry } from '@paddock/shared';
-import { existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import type { DatabaseSync as DatabaseSyncType, SQLInputValue } from 'node:sqlite';
 import { canonicalJson, sha256Hex } from './util.js';
@@ -493,27 +492,4 @@ export function setMeta(db: Db, key: string, value: string): void {
   db.prepare(
     'INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
   ).run(key, value);
-}
-
-/**
- * Whether the database at `path` holds a team session that has not closed,
- * read without taking the data directory's lock or changing the file. False
- * when there is no database yet.
- */
-export function hasOpenTeamSession(path: string): boolean {
-  if (!existsSync(path)) return false;
-  const Ctor = loadSqlite();
-  const db = new Ctor(path, { readOnly: true });
-  try {
-    const table = db
-      .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'team_sessions'")
-      .get();
-    if (!table) return false;
-    const rows = db.prepare('SELECT state_json FROM team_sessions').all() as unknown as {
-      state_json: string;
-    }[];
-    return rows.some((r) => (JSON.parse(r.state_json) as { phase?: string }).phase !== 'closed');
-  } finally {
-    db.close();
-  }
 }

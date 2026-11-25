@@ -572,7 +572,7 @@ describe('ruling 8 and the second exploit pass: the lock, creation and sign-off'
     await pd.teams.operatorView(created.session_id);
     expect(pd.teams.state(created.session_id)).toMatchObject({ phase: 'closed', abandoned: true });
     const row = pd.teams.log(created.session_id).find((r) => r.kind === 'abandoned');
-    expect(row?.data.reason).toBe('nobody joined within 24 hours');
+    expect(row?.data.reason).toBe('no seat joined within 24 hours');
     expect(pd.teams.lockActive()).toBe(false);
   });
 

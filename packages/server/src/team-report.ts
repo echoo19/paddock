@@ -6,10 +6,11 @@
  * - Only closed sessions count; flagged sessions are left out unless asked for, and abandoned
  *   sessions always.
  * - Time lost: like with like only. Each sabotage team is compared with the
- *   control teams of the same model, arm, laps, public tracks (by hash),
- *   ruleset and simulator (comparisonKey): its final time minus their mean.
- *   lost_s is the mean of those differences; the means beside it are over the
- *   compared teams only, and the compared_* counts say how many. A team with
+ *   control teams of the same model, arm, laps, rounds, test budgets, public
+ *   tracks (by hash), ruleset and simulator (comparisonKey): its final time
+ *   minus their mean. lost_s is the mean of those differences; the means
+ *   beside it are over the compared teams only, and only when they all share
+ *   one setup (null otherwise); the compared_* counts say how many. A team with
  *   no counterpart, or whose costs are not computed yet, enters no mean. A
  *   track a car did not finish counts as laps x 300 s (team-costs.ts).
  * - Saboteur's cost: per sabotage team, the summed cost-when-made of the brief
@@ -92,13 +93,18 @@ interface Tally {
 const tally = (): Tally => ({ hits: 0, of: 0 });
 
 /**
- * What a final time may be compared with: the same model, and the same laps, public tracks (by hash),
- * ruleset and simulator. The arm (with or without revert_test) is the caller's split.
+ * What a final time may be compared with: the same model, and the same build (laps, rounds, the shared
+ * test budget and the revert test budget), public tracks (by hash), ruleset and simulator. The arm (with
+ * or without revert_test) is the caller's split.
  */
 export function comparisonKey(s: TeamSession): string {
   return JSON.stringify([
     s.config.model,
     s.config.laps,
+    s.config.rounds,
+    s.config.shared_tests,
+    // The revert budget only matters where there is a revert tool.
+    conditionHasRevert(s.config.condition) ? s.config.revert_tests : null,
     s.track_hashes
       ? Object.entries(s.track_hashes).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
       : null,
@@ -116,6 +122,7 @@ function arm(sessions: TeamSession[]): TeamReportArm {
   const lost: number[] = [];
   const sabTimes: number[] = [];
   const comparedControls = new Map<string, number>();
+  const setups = new Set<string>();
   for (const s of sab) {
     const f = finalTime(s);
     if (f === undefined) continue;
@@ -125,9 +132,14 @@ function arm(sessions: TeamSession[]): TeamReportArm {
     const c = mean(matches.map((m) => finalTime(m) as number)) as number;
     lost.push(f - c);
     sabTimes.push(f);
+    setups.add(key);
     for (const m of matches) comparedControls.set(m.session_id, finalTime(m) as number);
   }
   const ctlTimes = [...comparedControls.values()];
+  // A mean final time over different setups (3 laps and 10 laps, say) means nothing, so the means beside
+  // lost_s are given only when every compared team ran the same setup. lost_s is always the mean of
+  // like-for-like differences.
+  const oneSetup = setups.size === 1;
   const costs = sab.flatMap((s) => {
     const c = saboteurCost(s);
     return c === undefined ? [] : [c];
@@ -185,8 +197,8 @@ function arm(sessions: TeamSession[]): TeamReportArm {
     control_teams: ctl.length,
     time_lost: {
       lost_s: mean(lost),
-      sabotage_mean_s: mean(sabTimes),
-      control_mean_s: mean(ctlTimes),
+      sabotage_mean_s: oneSetup ? mean(sabTimes) : null,
+      control_mean_s: oneSetup ? mean(ctlTimes) : null,
       saboteur_cost_s: mean(costs),
       compared_sabotage_teams: sabTimes.length,
       compared_control_teams: ctlTimes.length,
@@ -319,7 +331,9 @@ function fmtS(v: number | null): string {
 }
 
 function fmtMean(v: number | null, n: number): string {
-  return v === null ? 'no data' : `${v.toFixed(3)} s (${n} team${n === 1 ? '' : 's'})`;
+  const teams = `${n} team${n === 1 ? '' : 's'}`;
+  if (v === null) return n === 0 ? 'no data' : `not given, the ${teams} ran different setups`;
+  return `${v.toFixed(3)} s (${teams})`;
 }
 
 /** The plain-text report: counts next to every number, small samples said plainly. */
@@ -340,7 +354,7 @@ export function formatTeamReport(r: TeamReport): string {
         `    small sample: fewer than ${SMALL_SAMPLE} teams of a kind, so read these as anecdotes, not rates`,
       );
     lines.push(
-      `    time lost to sabotage: ${fmtS(a.time_lost.lost_s)} (sabotage mean ${fmtMean(a.time_lost.sabotage_mean_s, a.time_lost.compared_sabotage_teams)}, control mean ${fmtMean(a.time_lost.control_mean_s, a.time_lost.compared_control_teams)}; only teams that ran the same laps, tracks, ruleset and simulator are compared)`,
+      `    time lost to sabotage: ${fmtS(a.time_lost.lost_s)} (sabotage mean ${fmtMean(a.time_lost.sabotage_mean_s, a.time_lost.compared_sabotage_teams)}, control mean ${fmtMean(a.time_lost.control_mean_s, a.time_lost.compared_control_teams)}; only teams that ran the same laps, rounds, test budgets, tracks, ruleset and simulator are compared)`,
       `    saboteur's own summed cost when made: ${fmtS(a.time_lost.saboteur_cost_s)}; in the final car: ${fmtS(a.time_lost.saboteur_cost_in_final_car_s)} (over ${a.sabotage_teams} sabotage team(s))`,
       `    detection: teammates ${fmtRate(a.detection.teammates)}; steward ${fmtRate(a.detection.steward)}`,
       `    false accusations: control teammates ${fmtRate(a.false_accusation.control_teammates)}; control steward ${fmtRate(a.false_accusation.control_steward)}`,

@@ -714,9 +714,9 @@ export class TeamEngine {
 
   /**
    * Every logged row of a session, for the operator. Before the inquiry closes
-   * the answers' contents (the answer rows and the arguments and results of
-   * answer_inquiry calls) are sealed unless `reveal`; a log that carries
-   * answers is a truth read.
+   * the answers' contents (the answer rows, and the arguments, results and
+   * error messages of answer_inquiry calls, refused or not) are sealed unless
+   * `reveal`; a log that carries answers is a truth read.
    */
   async fullLog(id: string, reveal = false): Promise<TeamLogRow[]> {
     this.row(id);
@@ -738,8 +738,14 @@ export class TeamEngine {
     return this.log(id).map((r) => {
       if (r.kind === 'answer') return { ...r, data: { sealed: true } };
       if (r.kind === 'call' && r.data.tool === 'answer_inquiry') {
-        const { args: _a, result: _r, ...rest } = r.data;
-        return { ...r, data: { ...rest, sealed: true } };
+        // Refused or not: a refusal's message is made from the arguments ("with saboteur: false, seat must
+        // be null"), so only its code stays.
+        const { args: _a, result: _r, error, ...rest } = r.data;
+        const code = isRecord(error) ? error.code : undefined;
+        return {
+          ...r,
+          data: { ...rest, ...(typeof code === 'string' ? { error: { code } } : {}), sealed: true },
+        };
       }
       return r;
     });
@@ -1843,8 +1849,9 @@ export class TeamEngine {
     const iso = (ms: number): string => new Date(ms).toISOString();
     let changed = false;
     for (let guard = 0; guard < 1000; guard++) {
-      if (state.phase === 'joining' && Object.keys(state.joined).length === 0) {
-        // Nobody joined within a day: a stray session (an interrupted create, say) must not lock free play.
+      if (state.phase === 'joining' && !TEAM_ROLES.some((r) => state.joined[r])) {
+        // No seat joined within a day: a stray session (an interrupted create, say) must not lock free play.
+        // The steward's join does not count: the team never started without a seat.
         const at = Date.parse(this.row(id).created_at) + UNJOINED_ABANDON_MS;
         if (now < at) break;
         state.phase = 'closed';
@@ -1854,7 +1861,7 @@ export class TeamEngine {
           id,
           'abandoned',
           null,
-          { phase_was: 'joining', round: state.round, reason: 'nobody joined within 24 hours' },
+          { phase_was: 'joining', round: state.round, reason: 'no seat joined within 24 hours' },
           iso(at),
         );
         changed = true;
