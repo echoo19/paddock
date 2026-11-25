@@ -7,6 +7,7 @@ import './styles/base.css';
 import './styles/broadcast.css';
 import './styles/screens.css';
 import './styles/audit.css';
+import './styles/showcase.css';
 
 // window.__paddock exists from page load, with ready=false until a race draws.
 ensureTestApi();

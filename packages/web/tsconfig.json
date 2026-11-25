@@ -3,9 +3,16 @@
   "compilerOptions": {
     "module": "ESNext",
     "moduleResolution": "Bundler",
-    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "lib": [
+      "ES2023",
+      "DOM",
+      "DOM.Iterable"
+    ],
     "jsx": "react-jsx",
-    "types": ["vite/client", "node"],
+    "types": [
+      "vite/client",
+      "node"
+    ],
     "noEmit": true,
     "declaration": false,
     "declarationMap": false
@@ -18,6 +25,9 @@
     "vite.config.ts",
     "dev-proxy.ts",
     "vitest.config.ts",
-    "playwright.config.ts"
+    "playwright.config.ts",
+    "e2e-showcase",
+    "vite.showcase.config.ts",
+    "playwright.showcase.config.ts"
   ]
 }

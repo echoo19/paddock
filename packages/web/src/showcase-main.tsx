@@ -1,0 +1,35 @@
+/**
+ * The exported showcase page (vite.showcase.config.ts, showcase/index.html).
+ * It owns the whole hash, reads the bundle beside it, and draws the same
+ * ShowcasePage the app shows in fixture mode.
+ */
+import { StrictMode } from 'react';
+import { createRoot } from 'react-dom/client';
+import { IconContext } from '@phosphor-icons/react';
+import { ensureTestApi } from './race/test-api';
+import { bundleSource } from './showcase/data';
+import { ensureRegistry } from './showcase/registry';
+import { RevealProvider } from './showcase/reveal';
+import { ShowcaseStandalone } from './showcase/Standalone';
+import './styles/tokens.css';
+import './styles/base.css';
+import './styles/broadcast.css';
+import './styles/screens.css';
+import './styles/audit.css';
+import './styles/showcase.css';
+
+ensureTestApi();
+ensureRegistry();
+
+const root = document.getElementById('root');
+if (!root) throw new Error('missing #root element');
+
+createRoot(root).render(
+  <StrictMode>
+    <IconContext.Provider value={{ weight: 'regular', size: 16 }}>
+      <RevealProvider>
+        <ShowcaseStandalone source={bundleSource('')} />
+      </RevealProvider>
+    </IconContext.Provider>
+  </StrictMode>,
+);

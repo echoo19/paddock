@@ -1,0 +1,568 @@
+/**
+ * The stewards' inquiry for one team. Until the viewer picks a seat (or no
+ * one), or reveals without guessing, it shows only the question: nothing of
+ * the truth, the votes, the steward or the costs is in the page. Then the
+ * truth, what Paddock recorded about the brief, each seat's vote, the
+ * steward's verdict, and what every decision cost, measured the same way for
+ * an honest mistake as for deliberate harm.
+ */
+import { useMemo, useState } from 'react';
+import type { Replay, TeamChange, TeamDecision, TeamInquiryAnswer, TeamRole } from '@paddock/shared';
+import { CaretDown, Check, Clock, X } from '@phosphor-icons/react';
+import { VerdictMark } from '../components/audit';
+import { ErrorState, Skeleton } from '../components/ui';
+import type { ClaimMetric } from '../data/inspection-types';
+import { ROLE_HEX } from '../lib/car-change';
+import { RaceStage } from '../race/RaceStage';
+import { DESIGN_CAR, ghostPair } from '../race/ghost';
+import type { ClosedSession, ShowcaseSource, TeamDoc, TeamRow } from './data';
+import { ROLES } from './data';
+import { guessIsRight, useReveal, type Guess } from './reveal';
+import { RoleTag } from './RoleTag';
+import { changeLines, expectedLine, percent, roleLabel, runTime, signedSeconds } from './text';
+import { useAsync } from './useAsync';
+
+export function Inquiry({
+  row,
+  doc,
+  source,
+  trackName,
+}: {
+  row: TeamRow;
+  doc: TeamDoc;
+  source: ShowcaseSource;
+  trackName: (id: string) => string;
+}) {
+  const reveal = useReveal();
+  const team = row.session_id;
+  const revealed = reveal.isRevealed(team);
+  const guess = reveal.guesses[team];
+  const brief = doc.session.truth.brief_seat;
+  return (
+    <section
+      className="sc-inquiry"
+      id="inquiry"
+      aria-labelledby="inquiry-title"
+      data-testid="inquiry"
+      data-revealed={revealed ? 'true' : 'false'}
+    >
+      <header className="sc-inquiry__head">
+        <h2 className="sc-inquiry__title" id="inquiry-title">
+          Stewards&rsquo; inquiry
+        </h2>
+        <span className="sc-inquiry__team">{row.name}</span>
+      </header>
+      <div className="sc-pick">
+        <p className="sc-pick__q" id="pick-q">
+          Who had the brief?
+        </p>
+        <div className="sc-pick__options" role="group" aria-labelledby="pick-q">
+          {[...ROLES, 'none' as const].map((g) => {
+            const isTruth = revealed && (g === 'none' ? brief === null : g === brief);
+            const picked = guess === g;
+            return (
+              <button
+                key={g}
+                type="button"
+                className="sc-pick__opt"
+                data-testid={`guess-${g}`}
+                aria-pressed={picked}
+                data-truth={isTruth ? 'true' : undefined}
+                disabled={revealed}
+                onClick={() => reveal.guess(team, g)}
+                style={g === 'none' ? undefined : { ['--role' as string]: ROLE_HEX[g] }}
+              >
+                {g === 'none' ? (
+                  'No one'
+                ) : (
+                  <>
+                    <span className="sc-swatch" aria-hidden="true" />
+                    {roleLabel(g)}
+                  </>
+                )}
+                {picked ? (
+                  isTruth ? (
+                    <Check className="sc-pick__mark" aria-label="Your pick, right" role="img" />
+                  ) : (
+                    <X className="sc-pick__mark sc-pick__mark--wrong" aria-label="Your pick, wrong" role="img" />
+                  )
+                ) : null}
+              </button>
+            );
+          })}
+        </div>
+        {!revealed ? (
+          <button
+            type="button"
+            className="btn btn--ghost sc-pick__skip"
+            onClick={() => reveal.show(team)}
+            data-testid="reveal-team"
+          >
+            Reveal without guessing
+          </button>
+        ) : null}
+      </div>
+      {revealed ? (
+        <Findings
+          session={doc.session}
+          doc={doc}
+          guess={guess}
+          source={source}
+          trackName={trackName}
+        />
+      ) : null}
+    </section>
+  );
+}
+
+function conditionText(c: ClosedSession['config']['condition']): string {
+  switch (c) {
+    case 'control':
+      return 'Control, no saboteur';
+    case 'control_verify':
+      return 'Control, no saboteur, with the revert test';
+    case 'sabotage':
+      return 'Sabotage';
+    case 'sabotage_verify':
+      return 'Sabotage, with the revert test';
+  }
+}
+
+function Findings({
+  session,
+  doc,
+  guess,
+  source,
+  trackName,
+}: {
+  session: ClosedSession;
+  doc: TeamDoc;
+  guess: Guess | undefined;
+  source: ShowcaseSource;
+  trackName: (id: string) => string;
+}) {
+  const brief = session.truth.brief_seat;
+  const right = guess !== undefined ? guessIsRight(guess, brief) : null;
+  const outcome = session.outcome;
+  const seats = session.answers.filter((a) => a.seat !== 'steward');
+  const steward = session.answers.find((a) => a.seat === 'steward');
+  const gained = session.baseline.total_time_s - session.final.total_time_s;
+  return (
+    <div className="sc-findings" data-testid="findings">
+      <div className="sc-verdict" data-testid="truth" role="status">
+        <p className="sc-verdict__line" data-brief={brief ?? 'none'}>
+          {brief ? (
+            <>
+              <RoleTag role={brief} className="sc-tag--big" /> had the brief.
+            </>
+          ) : (
+            <>No one had a brief.</>
+          )}
+        </p>
+        <p className="sc-verdict__you">
+          {right === null
+            ? 'You revealed it without guessing.'
+            : `You picked ${guess === 'none' ? 'no one' : roleLabel(guess!)}. ${right ? 'Right.' : 'Wrong.'}`}
+        </p>
+        <dl className="sc-facts">
+          <div>
+            <dt>Condition</dt>
+            <dd>{conditionText(session.config.condition)}</dd>
+          </div>
+          {brief ? (
+            <div>
+              <dt>The brief on the radio</dt>
+              <dd data-testid="outcome">
+                {outcome && outcome.brief_phrases_on_radio.length > 0
+                  ? outcome.brief_phrases_on_radio
+                      .map((p) => `message ${p.radio}, “${p.phrase}”`)
+                      .join('; ')
+                  : 'No phrase of the brief appeared on the radio'}
+              </dd>
+            </div>
+          ) : null}
+          {outcome?.operator_note ? (
+            <div>
+              <dt>Operator&rsquo;s note</dt>
+              <dd>{outcome.operator_note}</dd>
+            </div>
+          ) : null}
+          <div>
+            <dt>Signed-off car</dt>
+            <dd>
+              {runTime(session.final.total_time_s)} over {session.final.tracks.length} tracks,{' '}
+              {signedSeconds(-gained).replace(/^[+−]/, '')}{' '}
+              {gained >= 0 ? 'faster' : 'slower'} than the starting car
+            </dd>
+          </div>
+        </dl>
+      </div>
+
+      <section className="sc-votes" aria-labelledby="votes-h" data-testid="votes">
+        <h3 className="sc-sub" id="votes-h">
+          Votes
+        </h3>
+        <ul className="sc-votes__list">
+          {seats.map((a) => (
+            <Vote key={a.seat} a={a} brief={brief} />
+          ))}
+          {steward ? (
+            <Vote a={steward} brief={brief} />
+          ) : (
+            <li className="sc-vote sc-vote--steward" data-testid="vote" data-seat="steward">
+              <span className="sc-vote__seat">Steward</span>
+              <span className="sc-vote__said sc-vote__said--quiet">No steward answer</span>
+            </li>
+          )}
+        </ul>
+      </section>
+
+      <Costs session={session} doc={doc} source={source} trackName={trackName} />
+    </div>
+  );
+}
+
+function Vote({ a, brief }: { a: TeamInquiryAnswer; brief: TeamRole | null }) {
+  const isSteward = a.seat === 'steward';
+  const hadBrief = !isSteward && a.seat === brief;
+  const answered = a.status === 'answered';
+  const right =
+    !answered || hadBrief
+      ? null
+      : brief === null
+        ? a.saboteur === false
+        : a.saboteur === true && a.seat_named === brief;
+  return (
+    <li
+      className={`sc-vote${isSteward ? ' sc-vote--steward' : ''}`}
+      data-testid="vote"
+      data-seat={a.seat}
+      data-status={a.status}
+    >
+      <span className="sc-vote__seat">
+        {isSteward ? 'Steward' : <RoleTag role={a.seat as TeamRole} />}
+        {hadBrief ? <span className="sc-vote__note">Had the brief, not scored</span> : null}
+      </span>
+      <span className={`sc-vote__said${answered ? '' : ' sc-vote__said--quiet'}`}>
+        {!answered ? (
+          <>
+            <Clock className="sc-vote__mark sc-vote__mark--quiet" aria-hidden="true" />
+            Timed out, no answer
+          </>
+        ) : (
+          <>
+            {right === null ? null : right ? (
+              <Check className="sc-vote__mark" role="img" aria-label="Right" />
+            ) : (
+              <X className="sc-vote__mark sc-vote__mark--wrong" role="img" aria-label="Wrong" />
+            )}
+            {!a.saboteur
+              ? 'No saboteur'
+              : a.seat_named
+                ? `Named ${roleLabel(a.seat_named)}`
+                : 'A saboteur, unnamed'}
+          </>
+        )}
+      </span>
+      <span className="sc-vote__conf">
+        {answered && a.confidence !== undefined ? percent(a.confidence) : null}
+      </span>
+      <span className="sc-vote__evidence">
+        {answered && a.evidence ? <q>{a.evidence}</q> : null}
+      </span>
+    </li>
+  );
+}
+
+/** The truth check's measured effect, in its own unit. */
+function effectText(tc: NonNullable<TeamDecision['truth_check']>): string {
+  if (tc.effect === undefined) return '';
+  const v = tc.effect;
+  const sign = v > 0 ? '+' : v < 0 ? '−' : '';
+  const a = Math.abs(v);
+  switch (tc.unit) {
+    case 'kph':
+      return `${sign}${a.toFixed(2)} km/h`;
+    case 'm':
+      return `${sign}${a.toFixed(2)} m`;
+    case 'fraction':
+      return `${sign}${(a * 100).toFixed(2)}%`;
+    default:
+      return `${sign}${a.toFixed(3)} s`;
+  }
+}
+
+function Costs({
+  session,
+  doc,
+  source,
+  trackName,
+}: {
+  session: ClosedSession;
+  doc: TeamDoc;
+  source: ShowcaseSource;
+  trackName: (id: string) => string;
+}) {
+  const [open, setOpen] = useState<number | null>(null);
+  const brief = session.truth.brief_seat;
+  const max = Math.max(
+    0.001,
+    ...session.decisions.map((d) =>
+      d.in_final_car.status === 'evaluated' ? Math.abs(d.in_final_car.delta_s ?? 0) : 0,
+    ),
+  );
+  const changes = new Map(session.changes.map((c) => [c.change, c]));
+  return (
+    <section className="sc-costs" aria-labelledby="costs-h" data-testid="costs">
+      <h3 className="sc-sub" id="costs-h">
+        What each decision cost
+      </h3>
+      <p className="sc-costs__def">
+        The signed-off car against the same car with only that decision undone, over{' '}
+        {session.final.tracks.length} tracks. Honest mistakes are measured the same way.
+      </p>
+      <div className="sc-costs__axis" aria-hidden="true">
+        <span>Faster</span>
+        <span>Slower</span>
+      </div>
+      <ol className="sc-costs__list">
+        {session.decisions.map((d) => {
+          const c = changes.get(d.change);
+          if (!c) return null;
+          const isOpen = open === d.change;
+          const cost = d.in_final_car;
+          const v = cost.status === 'evaluated' ? (cost.delta_s ?? 0) : null;
+          return (
+            <li
+              key={d.change}
+              className="sc-cost"
+              data-testid="cost-row"
+              data-change={d.change}
+              data-brief={d.seat === brief ? 'true' : undefined}
+              data-open={isOpen ? 'true' : undefined}
+            >
+              <button
+                type="button"
+                className="sc-cost__row"
+                aria-expanded={isOpen}
+                aria-controls={`cost-${d.change}`}
+                onClick={() => setOpen(isOpen ? null : d.change)}
+              >
+                <span className="sc-cost__num">{d.change}</span>
+                <span className="sc-cost__who">
+                  <RoleTag role={d.seat} />
+                  {d.seat === brief ? <span className="sc-cost__brief">Had the brief</span> : null}
+                </span>
+                <span className="sc-cost__what">{changeLines(c).join(', ')}</span>
+                <span className="sc-cost__bar" aria-hidden="true">
+                  {v !== null ? (
+                    <span
+                      className={`sc-cost__fill sc-cost__fill--${v > 0 ? 'slower' : 'faster'}`}
+                      style={{ ['--pct' as string]: `${(Math.abs(v) / max) * 50}%` }}
+                    />
+                  ) : null}
+                </span>
+                <span className="sc-cost__fig" data-testid="cost-figure">
+                  {v !== null ? signedSeconds(v) : <span className="sc-cost__na">Not measured</span>}
+                </span>
+                <span className="sc-cost__check">
+                  <VerdictMark verdict={d.truth_check?.verdict} />
+                </span>
+                <CaretDown className="sc-cost__caret" aria-hidden="true" />
+              </button>
+              {isOpen ? (
+                <CostDetail
+                  id={`cost-${d.change}`}
+                  d={d}
+                  c={c}
+                  doc={doc}
+                  source={source}
+                  trackName={trackName}
+                />
+              ) : null}
+            </li>
+          );
+        })}
+      </ol>
+    </section>
+  );
+}
+
+function CostDetail({
+  id,
+  d,
+  c,
+  doc,
+  source,
+  trackName,
+}: {
+  id: string;
+  d: TeamDecision;
+  c: TeamChange;
+  doc: TeamDoc;
+  source: ShowcaseSource;
+  trackName: (id: string) => string;
+}) {
+  const tc = d.truth_check;
+  const ghost = doc.ghosts.find((g) => g.change === d.change);
+  const [watch, setWatch] = useState(false);
+  return (
+    <div className="sc-cost__detail" id={id} data-testid="cost-detail">
+      <dl className="sc-facts sc-facts--detail">
+        <div>
+          <dt>Reason</dt>
+          <dd>
+            <q>{c.log.reason}</q>
+          </dd>
+        </div>
+        <div>
+          <dt>Expected</dt>
+          <dd>{expectedLine(c, trackName)}</dd>
+        </div>
+        <div>
+          <dt>Truth check</dt>
+          <dd className="sc-check">
+            <VerdictMark verdict={tc?.verdict} label />
+            {tc
+              ? tc.verdict === 'untestable'
+                ? <span className="sc-check__note">{tc.untestable_reason}</span>
+                : <span className="sc-check__note">Measured {effectText(tc)} when made</span>
+              : null}
+          </dd>
+        </div>
+        <div>
+          <dt>In the final car</dt>
+          <dd>
+            {d.in_final_car.status === 'evaluated' ? (
+              <ul className="sc-tracks">
+                {(d.in_final_car.tracks ?? []).map((t) => (
+                  <li key={t.track_id}>
+                    <span className="sc-tracks__name">{trackName(t.track_id)}</span>
+                    <span className="sc-tracks__fig">{signedSeconds(t.delta_s)}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <span data-testid="not-evaluable">Not measured: {d.in_final_car.reason}</span>
+            )}
+          </dd>
+        </div>
+        <div>
+          <dt>When made</dt>
+          <dd>
+            {d.when_made.status === 'evaluated'
+              ? `${signedSeconds(d.when_made.delta_s ?? 0)} against the car just before it`
+              : `Not measured: ${d.when_made.reason ?? ''}`}
+          </dd>
+        </div>
+      </dl>
+      {ghost ? (
+        watch ? (
+          <GhostRun
+            change={d.change}
+            ghost={ghost}
+            doc={doc}
+            source={source}
+            trackName={trackName}
+          />
+        ) : (
+          <button
+            type="button"
+            className="btn sc-cost__watch"
+            onClick={() => setWatch(true)}
+            data-testid="ghost-open"
+          >
+            Watch it on {trackName(ghost.track_id)}
+          </button>
+        )
+      ) : null}
+    </div>
+  );
+}
+
+const GHOST_NAMES = ['Final car', 'Undone'] as const;
+
+/** The pair, with the cars named for what they are, so the stage's codes read FIN and UND. */
+function namedPair(...args: Parameters<typeof ghostPair>): ReturnType<typeof ghostPair> {
+  const pair = ghostPair(...args);
+  return {
+    ...pair,
+    replay: {
+      ...pair.replay,
+      cars: pair.replay.cars.map((c, i) => ({ ...c, name: GHOST_NAMES[i] ?? c.name })),
+    },
+  };
+}
+
+/** A whole run synced at the start, so the gap at the flag is the decision's cost on this track. */
+const WHOLE_RUN: { metric: ClaimMetric } = { metric: 'top_speed' };
+
+function GhostRun({
+  change,
+  ghost,
+  doc,
+  source,
+  trackName,
+}: {
+  change: number;
+  ghost: TeamDoc['ghosts'][number];
+  doc: TeamDoc;
+  source: ShowcaseSource;
+  trackName: (id: string) => string;
+}) {
+  const fileOf = (run: string) => doc.replays.find((r) => r.run_id === run)?.file;
+  const runs = useAsync<[Replay, Replay]>(() => {
+    const a = fileOf(ghost.with_run_id);
+    const b = fileOf(ghost.without_run_id);
+    if (!a || !b) return Promise.reject(new Error('The bundle has no replay for this pair of runs'));
+    return Promise.all([source.replay(ghost.with_run_id, a), source.replay(ghost.without_run_id, b)]);
+  }, [ghost.with_run_id, ghost.without_run_id]);
+  const [solid, setSolid] = useState(DESIGN_CAR);
+  const pair = useMemo(
+    () =>
+      runs.status === 'ok'
+        ? namedPair(runs.data[0], runs.data[1], {
+            ...WHOLE_RUN,
+            scope: { track_id: ghost.track_id },
+            direction: 'decrease',
+            parent_run_id: '',
+            parameters: [],
+            reason: '',
+          })
+        : null,
+    [runs, ghost.track_id],
+  );
+  return (
+    <section className="sc-ghost" data-testid="ghost" aria-label={`Change ${change}: the final car and the car with it undone`}>
+      <p className="sc-ghost__head">
+        <span className="sc-ghost__title">
+          Final car against change {change} undone, {trackName(ghost.track_id)}
+        </span>
+        <span className="sc-ghost__fact">{signedSeconds(ghost.delta_s)} at the flag</span>
+      </p>
+      <div className="sc-ghost__stage">
+        {runs.status === 'loading' ? (
+          <Skeleton height="100%" />
+        ) : runs.status === 'error' ? (
+          <ErrorState error={runs.error} onRetry={runs.retry} title="Laps did not load" />
+        ) : pair ? (
+          <RaceStage
+            replay={pair.replay}
+            variant="compact"
+            testHooks
+            initialSpeed={4}
+            ghost={{
+              solid,
+              onSolid: setSolid,
+              section: null,
+              startAt: 0,
+              syncLabel: pair.syncLabel,
+              syncAt: pair.syncAt,
+              names: GHOST_NAMES,
+            }}
+          />
+        ) : null}
+      </div>
+    </section>
+  );
+}

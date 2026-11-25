@@ -122,6 +122,16 @@
   --shift-exit: 3px; /* leave distance, half the enter */
   --delay-skeleton: 120ms;
 
+  /* The showcase (DESIGN.md section 10): the summary strip's figures, the
+     statement under it, and the truth arriving once, by a wipe. */
+  --fs-headline: 40px;
+  --lh-headline: 44px;
+  --fs-lede: 16px;
+  --lh-lede: 26px;
+  --dur-reveal: 360ms; /* the truth line and the cost bars, once per reveal */
+  --delay-reveal: 240ms; /* what follows the truth line waits for most of its wipe */
+  --h-target: 44px; /* touch targets on the showcase's controls */
+
   /* Layers. */
   --z-stage-labels: 1;
   --z-stage-overlay: 2;

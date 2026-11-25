@@ -18,13 +18,15 @@ interface Props {
   solid: number;
   onSolid: (car: number) => void;
   syncLabel: string;
+  /** What to call the two cars: the design and its counterfactual. */
+  names?: readonly [string, string];
 }
 
 const NAMES = ['Design', 'Reverted'] as const;
 
 export const GhostReadout = memo(
   forwardRef<GhostReadoutHandle, Props>(function GhostReadout(
-    { index, solid, onSolid, syncLabel },
+    { index, solid, onSolid, syncLabel, names = NAMES },
     ref,
   ) {
     const lead = useRef<HTMLSpanElement>(null);
@@ -37,7 +39,7 @@ export const GhostReadout = memo(
         update(t) {
           const g = ghostGap(index.replay, t);
           const level = g.ahead === null;
-          if (lead.current) lead.current.textContent = level ? 'Level' : `${NAMES[g.ahead!]} ahead`;
+          if (lead.current) lead.current.textContent = level ? 'Level' : `${names[g.ahead!]} ahead`;
           if (secs.current)
             secs.current.textContent =
               g.seconds === null ? 'n/a' : `${(level ? 0 : g.seconds).toFixed(3)} s`;
@@ -53,7 +55,7 @@ export const GhostReadout = memo(
           }
         },
       }),
-      [index],
+      [index, names],
     );
     return (
       <div
@@ -92,7 +94,7 @@ export const GhostReadout = memo(
                 data-testid={`ghost-solid-${car === DESIGN_CAR ? 'design' : 'reverted'}`}
                 onClick={() => onSolid(car)}
               >
-                {NAMES[car]}
+                {names[car]}
               </button>
             ))}
           </div>

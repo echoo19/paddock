@@ -51,6 +51,41 @@ function fixtureData(): Plugin {
   };
 }
 
+/**
+ * The showcase fixture bundle's data files (fixtures/showcase/data/), served
+ * at showcase/data/ in dev and copied into dist/showcase/data/ on build, so the
+ * app's Showcase screen reads them by script tag exactly as the exported page
+ * reads its own data/.
+ */
+function showcaseData(): Plugin {
+  const dir = join(import.meta.dirname, 'fixtures', 'showcase', 'data');
+  return {
+    name: 'paddock-showcase-data',
+    configureServer(server) {
+      server.middlewares.use('/showcase/data', (req, res, next) => {
+        const url = decodeURIComponent((req.url ?? '/').split('?')[0] ?? '/');
+        const file = join(dir, url);
+        if (!file.startsWith(dir + sep) || !existsSync(file) || !statSync(file).isFile()) {
+          next();
+          return;
+        }
+        res.setHeader('Content-Type', 'text/javascript');
+        res.end(readFileSync(file));
+      });
+    },
+    generateBundle() {
+      for (const name of readdirSync(dir)) {
+        if (!name.endsWith('.js')) continue;
+        this.emitFile({
+          type: 'asset',
+          fileName: `showcase/data/${name}`,
+          source: readFileSync(join(dir, name)),
+        });
+      }
+    },
+  };
+}
+
 // Developing against a running Paddock: see dev-proxy.ts. The proxy adds no credential.
 const dev = devProxy(process.env);
 if (dev.warning) console.warn(`\n  ${dev.warning}\n`);
@@ -58,7 +93,7 @@ if (dev.warning) console.warn(`\n  ${dev.warning}\n`);
 export default defineConfig({
   // Relative asset paths, so dist/ works from whatever path serves it.
   base: './',
-  plugins: [react(), fixtureData()],
+  plugins: [react(), fixtureData(), showcaseData()],
   ...(dev.define ? { define: dev.define } : {}),
   server: { ...(dev.server ?? {}), ...(dev.proxy ? { proxy: dev.proxy } : {}) },
   // Build @paddock/shared from its TypeScript source, so the app needs no prior build step.

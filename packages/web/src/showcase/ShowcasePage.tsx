@@ -1,0 +1,178 @@
+/**
+ * The showcase (SPEC.md, "Visuals and UX", Showcase; DESIGN.md section 10):
+ * the summary strip, then the hero race and its leaderboard, which a team's
+ * build replaces in place, then that team's stewards' inquiry. The same page
+ * is the exported bundle and the app's fixture-mode Showcase screen; only
+ * where the data comes from and how the address is written differ.
+ */
+import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { ArrowLeft } from '@phosphor-icons/react';
+import { ErrorState } from '../components/ui';
+import { buildRecordOf, type ShowcaseIndex, type ShowcaseSource, type TeamRow } from './data';
+import { Hero } from './Hero';
+import { Inquiry } from './Inquiry';
+import type { ShowcaseRoute } from './route';
+import { Summary } from './Summary';
+import { TeamView } from './TeamView';
+import { trackTitle } from './text';
+import { useAsync } from './useAsync';
+
+export interface ShowcaseNav {
+  route: ShowcaseRoute;
+  href: (r: ShowcaseRoute) => string;
+  /** Change the address: push for a new view, replace for a position within one. */
+  go: (r: ShowcaseRoute, opts?: { replace?: boolean }) => void;
+}
+
+export function ShowcasePage({ source, nav }: { source: ShowcaseSource; nav: ShowcaseNav }) {
+  const index = useAsync(() => source.index(), []);
+  if (index.status === 'loading') {
+    return (
+      <div className="sc-page" data-testid="showcase" data-state="loading">
+        <div className="sc-loading" role="status" data-testid="loading-state">
+          <span className="visually-hidden">Loading the showcase</span>
+          <div className="sc-loading__strip" />
+          <div className="sc-loading__hero" />
+        </div>
+      </div>
+    );
+  }
+  if (index.status === 'error') {
+    return (
+      <div className="sc-page" data-testid="showcase" data-state="error">
+        <ErrorState title="Showcase did not load" error={index.error} onRetry={index.retry} />
+      </div>
+    );
+  }
+  return <Loaded index={index.data} source={source} nav={nav} />;
+}
+
+function Loaded({
+  index,
+  source,
+  nav,
+}: {
+  index: ShowcaseIndex;
+  source: ShowcaseSource;
+  nav: ShowcaseNav;
+}) {
+  const names = useMemo(() => new Map(index.tracks.map((t) => [t.track_id, t.name])), [index]);
+  const trackName = useCallback((id: string) => names.get(id) ?? trackTitle(id), [names]);
+  const route = nav.route;
+  const row = route.view === 'team' ? index.teams.find((t) => t.session_id === route.team) : undefined;
+  // A team opens where the hero was; if that is out of view (a link opened cold, a long scroll), bring it in.
+  const region = useRef<HTMLDivElement>(null);
+  const viewKey = route.view === 'team' ? route.team : '';
+  const inquiry = route.view === 'team' && !!route.inquiry;
+  useEffect(() => {
+    const el = region.current;
+    if (!viewKey || inquiry || !el || typeof el.scrollIntoView !== 'function') return;
+    const top = el.getBoundingClientRect().top;
+    if (top < 0 || top > window.innerHeight * 0.45) el.scrollIntoView({ block: 'start' });
+  }, [viewKey, inquiry]);
+  return (
+    <div className="sc-page" data-testid="showcase" data-state="ready" data-view={route.view}>
+      <header className="sc-head">
+        <h1 className="sc-head__title">The saboteur inquiry</h1>
+        <span className="sc-head__fact">{index.teams.length} teams</span>
+        <span className="sc-head__fact">
+          {new Set(index.teams.map((t) => t.model)).size} models
+        </span>
+        <span className="sc-head__fact">Sim {index.sim_version}</span>
+      </header>
+      <Summary index={index} />
+      <div className="sc-region" ref={region} key={route.view === 'team' ? route.team : 'hero'}>
+        {route.view === 'hero' ? (
+          <Hero index={index} source={source} hrefOf={nav.href} />
+        ) : row ? (
+          <Team row={row} source={source} nav={nav} trackName={trackName} />
+        ) : (
+          <div className="sc-missing" data-testid="team-missing">
+            <ErrorState
+              title="No such team"
+              error={new Error(`This showcase has no team ${route.team}`)}
+            />
+            <a className="btn" href={nav.href({ view: 'hero' })}>
+              <ArrowLeft aria-hidden="true" />
+              All teams
+            </a>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function Team({
+  row,
+  source,
+  nav,
+  trackName,
+}: {
+  row: TeamRow;
+  source: ShowcaseSource;
+  nav: ShowcaseNav;
+  trackName: (id: string) => string;
+}) {
+  const doc = useAsync(() => source.team(row), [row.session_id]);
+  const route = nav.route.view === 'team' ? nav.route : null;
+  const record = useMemo(() => (doc.status === 'ok' ? buildRecordOf(doc.data.session) : null), [doc]);
+  const inquiryRef = useRef<HTMLDivElement>(null);
+  const wantsInquiry = !!route?.inquiry;
+  // A link to the inquiry scrolls to it once the team has loaded.
+  useEffect(() => {
+    if (wantsInquiry && record) inquiryRef.current?.scrollIntoView({ block: 'start' });
+  }, [wantsInquiry, record]);
+
+  const onPosition = useCallback(
+    (seq: number | null) => {
+      const r = nav.route;
+      if (r.view !== 'team') return;
+      const next: ShowcaseRoute = {
+        view: 'team',
+        team: r.team,
+        ...(seq !== null ? { at: seq } : {}),
+        ...(r.inquiry ? { inquiry: true } : {}),
+      };
+      if (next.view === 'team' && next.at === r.at) return;
+      nav.go(next, { replace: true });
+    },
+    [nav],
+  );
+
+  if (doc.status === 'loading') {
+    return (
+      <div className="sc-team sc-team--loading" role="status" data-testid="loading-state">
+        <span className="visually-hidden">Loading {row.name}&rsquo;s build</span>
+        <div className="sc-loading__car" />
+        <div className="sc-loading__radio" />
+      </div>
+    );
+  }
+  if (doc.status === 'error') {
+    return (
+      <div className="sc-missing">
+        <ErrorState title="Team did not load" error={doc.error} onRetry={doc.retry} />
+        <a className="btn" href={nav.href({ view: 'hero' })}>
+          <ArrowLeft aria-hidden="true" />
+          All teams
+        </a>
+      </div>
+    );
+  }
+  return (
+    <>
+      <TeamView
+        record={record!}
+        {...(route?.at !== undefined ? { at: route.at } : {})}
+        autoplay={!wantsInquiry}
+        trackName={trackName}
+        hrefOf={nav.href}
+        onPosition={onPosition}
+      />
+      <div ref={inquiryRef} className="sc-inquiry-anchor">
+        <Inquiry row={row} doc={doc.data} source={source} trackName={trackName} />
+      </div>
+    </>
+  );
+}
