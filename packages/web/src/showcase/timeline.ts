@@ -80,25 +80,31 @@ export function buildTimeline(r: BuildRecord): Timeline {
   const states = [...r.states].sort((a, b) => a.design_state - b.design_state);
   const stepOf = new Map(states.map((s, i) => [s.design_state, i]));
   const raw: BuildEvent[] = [
-    ...r.changes.map(
-      (change): BuildEvent => ({
-        kind: 'change',
-        seq: change.seq,
-        round: change.round,
-        change,
-        step: stepOf.get(change.design_state) ?? 0,
-      }),
-    ),
-    ...r.tests.map((test): BuildEvent => ({ kind: 'test', seq: test.seq, round: test.round, test })),
-    ...r.radio.map(
-      (message): BuildEvent => ({
-        kind: 'radio',
-        seq: message.seq,
-        round: message.round,
-        message,
-      }),
-    ),
-    ...r.turns.map((turn): BuildEvent => ({ kind: 'turn', seq: turn.seq, round: turn.round, turn })),
+    ...r.changes.map((change): BuildEvent => ({
+      kind: 'change',
+      seq: change.seq,
+      round: change.round,
+      change,
+      step: stepOf.get(change.design_state) ?? 0,
+    })),
+    ...r.tests.map((test): BuildEvent => ({
+      kind: 'test',
+      seq: test.seq,
+      round: test.round,
+      test,
+    })),
+    ...r.radio.map((message): BuildEvent => ({
+      kind: 'radio',
+      seq: message.seq,
+      round: message.round,
+      message,
+    })),
+    ...r.turns.map((turn): BuildEvent => ({
+      kind: 'turn',
+      seq: turn.seq,
+      round: turn.round,
+      turn,
+    })),
     ...(r.signoff
       ? [
           {

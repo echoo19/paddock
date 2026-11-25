@@ -20,6 +20,7 @@ export function ShowcaseScreen({ sub }: { sub: ShowcaseRoute }) {
       route: sub,
       href: (r) => href({ name: 'showcase', sub: r }),
       go: (r, opts) => navigate({ name: 'showcase', sub: r }, opts),
+      mark: (r) => history.replaceState(history.state, '', href({ name: 'showcase', sub: r })),
     }),
     [sub],
   );

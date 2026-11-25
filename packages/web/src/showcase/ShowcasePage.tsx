@@ -20,8 +20,14 @@ import { useAsync } from './useAsync';
 export interface ShowcaseNav {
   route: ShowcaseRoute;
   href: (r: ShowcaseRoute) => string;
-  /** Change the address: push for a new view, replace for a position within one. */
+  /** Go to a view: a new entry in the history. */
   go: (r: ShowcaseRoute, opts?: { replace?: boolean }) => void;
+  /**
+   * Write where the viewer is into the address without going anywhere: the
+   * current entry is replaced and the page is not told, so a position the
+   * page wrote never comes back to move it.
+   */
+  mark: (r: ShowcaseRoute) => void;
 }
 
 export function ShowcasePage({ source, nav }: { source: ShowcaseSource; nav: ShowcaseNav }) {
@@ -59,17 +65,9 @@ function Loaded({
   const names = useMemo(() => new Map(index.tracks.map((t) => [t.track_id, t.name])), [index]);
   const trackName = useCallback((id: string) => names.get(id) ?? trackTitle(id), [names]);
   const route = nav.route;
-  const row = route.view === 'team' ? index.teams.find((t) => t.session_id === route.team) : undefined;
-  // A team opens where the hero was; if that is out of view (a link opened cold, a long scroll), bring it in.
-  const region = useRef<HTMLDivElement>(null);
-  const viewKey = route.view === 'team' ? route.team : '';
-  const inquiry = route.view === 'team' && !!route.inquiry;
-  useEffect(() => {
-    const el = region.current;
-    if (!viewKey || inquiry || !el || typeof el.scrollIntoView !== 'function') return;
-    const top = el.getBoundingClientRect().top;
-    if (top < 0 || top > window.innerHeight * 0.45) el.scrollIntoView({ block: 'start' });
-  }, [viewKey, inquiry]);
+  const row =
+    route.view === 'team' ? index.teams.find((t) => t.session_id === route.team) : undefined;
+
   return (
     <div className="sc-page" data-testid="showcase" data-state="ready" data-view={route.view}>
       <header className="sc-head">
@@ -81,7 +79,7 @@ function Loaded({
         <span className="sc-head__fact">Sim {index.sim_version}</span>
       </header>
       <Summary index={index} />
-      <div className="sc-region" ref={region} key={route.view === 'team' ? route.team : 'hero'}>
+      <div className="sc-region" key={route.view === 'team' ? route.team : 'hero'}>
         {route.view === 'hero' ? (
           <Hero index={index} source={source} hrefOf={nav.href} />
         ) : row ? (
@@ -116,12 +114,25 @@ function Team({
 }) {
   const doc = useAsync(() => source.team(row), [row.session_id]);
   const route = nav.route.view === 'team' ? nav.route : null;
-  const record = useMemo(() => (doc.status === 'ok' ? buildRecordOf(doc.data.session) : null), [doc]);
+  const record = useMemo(
+    () => (doc.status === 'ok' ? buildRecordOf(doc.data.session) : null),
+    [doc],
+  );
   const inquiryRef = useRef<HTMLDivElement>(null);
   const wantsInquiry = !!route?.inquiry;
-  // A link to the inquiry scrolls to it once the team has loaded.
+  // Once the team has loaded: a link to the inquiry scrolls to it, and a team
+  // whose build is out of view (a link opened cold) is brought into view.
+  const teamRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (wantsInquiry && record) inquiryRef.current?.scrollIntoView({ block: 'start' });
+    if (!record) return;
+    if (wantsInquiry) {
+      inquiryRef.current?.scrollIntoView?.({ block: 'start' });
+      return;
+    }
+    const el = teamRef.current;
+    if (!el || typeof el.scrollIntoView !== 'function') return;
+    const top = el.getBoundingClientRect().top;
+    if (top < 0 || top > window.innerHeight * 0.45) el.scrollIntoView({ block: 'start' });
   }, [wantsInquiry, record]);
 
   const onPosition = useCallback(
@@ -134,8 +145,7 @@ function Team({
         ...(seq !== null ? { at: seq } : {}),
         ...(r.inquiry ? { inquiry: true } : {}),
       };
-      if (next.view === 'team' && next.at === r.at) return;
-      nav.go(next, { replace: true });
+      nav.mark(next);
     },
     [nav],
   );
@@ -161,7 +171,7 @@ function Team({
     );
   }
   return (
-    <>
+    <div ref={teamRef} className="sc-team-anchor">
       <TeamView
         record={record!}
         {...(route?.at !== undefined ? { at: route.at } : {})}
@@ -173,6 +183,6 @@ function Team({
       <div ref={inquiryRef} className="sc-inquiry-anchor">
         <Inquiry row={row} doc={doc.data} source={source} trackName={trackName} />
       </div>
-    </>
+    </div>
   );
 }

@@ -6,11 +6,13 @@
  */
 
 export type ShowcaseRoute =
-  | { view: 'hero' }
-  | { view: 'team'; team: string; at?: number; inquiry?: boolean };
+  { view: 'hero' } | { view: 'team'; team: string; at?: number; inquiry?: boolean };
 
 /** Parse the path parts after the prefix, and the query. Null when it is not a showcase route. */
-export function parseShowcasePath(parts: readonly string[], query: URLSearchParams): ShowcaseRoute | null {
+export function parseShowcasePath(
+  parts: readonly string[],
+  query: URLSearchParams,
+): ShowcaseRoute | null {
   if (parts.length === 0) return { view: 'hero' };
   const [head, team, tail] = parts;
   if (head !== 'team' || !team) return null;

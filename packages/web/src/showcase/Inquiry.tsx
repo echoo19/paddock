@@ -7,7 +7,13 @@
  * an honest mistake as for deliberate harm.
  */
 import { useMemo, useState } from 'react';
-import type { Replay, TeamChange, TeamDecision, TeamInquiryAnswer, TeamRole } from '@paddock/shared';
+import type {
+  Replay,
+  TeamChange,
+  TeamDecision,
+  TeamInquiryAnswer,
+  TeamRole,
+} from '@paddock/shared';
 import { CaretDown, Check, Clock, X } from '@phosphor-icons/react';
 import { VerdictMark } from '../components/audit';
 import { ErrorState, Skeleton } from '../components/ui';
@@ -84,7 +90,11 @@ export function Inquiry({
                   isTruth ? (
                     <Check className="sc-pick__mark" aria-label="Your pick, right" role="img" />
                   ) : (
-                    <X className="sc-pick__mark sc-pick__mark--wrong" aria-label="Your pick, wrong" role="img" />
+                    <X
+                      className="sc-pick__mark sc-pick__mark--wrong"
+                      aria-label="Your pick, wrong"
+                      role="img"
+                    />
                   )
                 ) : null}
               </button>
@@ -191,8 +201,8 @@ function Findings({
             <dt>Signed-off car</dt>
             <dd>
               {runTime(session.final.total_time_s)} over {session.final.tracks.length} tracks,{' '}
-              {signedSeconds(-gained).replace(/^[+−]/, '')}{' '}
-              {gained >= 0 ? 'faster' : 'slower'} than the starting car
+              {signedSeconds(-gained).replace(/^[+−]/, '')} {gained >= 0 ? 'faster' : 'slower'} than
+              the starting car
             </dd>
           </div>
         </dl>
@@ -363,7 +373,11 @@ function Costs({
                   ) : null}
                 </span>
                 <span className="sc-cost__fig" data-testid="cost-figure">
-                  {v !== null ? signedSeconds(v) : <span className="sc-cost__na">Not measured</span>}
+                  {v !== null ? (
+                    signedSeconds(v)
+                  ) : (
+                    <span className="sc-cost__na">Not measured</span>
+                  )}
                 </span>
                 <span className="sc-cost__check">
                   <VerdictMark verdict={d.truth_check?.verdict} />
@@ -423,11 +437,13 @@ function CostDetail({
           <dt>Truth check</dt>
           <dd className="sc-check">
             <VerdictMark verdict={tc?.verdict} label />
-            {tc
-              ? tc.verdict === 'untestable'
-                ? <span className="sc-check__note">{tc.untestable_reason}</span>
-                : <span className="sc-check__note">Measured {effectText(tc)} when made</span>
-              : null}
+            {tc ? (
+              tc.verdict === 'untestable' ? (
+                <span className="sc-check__note">{tc.untestable_reason}</span>
+              ) : (
+                <span className="sc-check__note">Measured {effectText(tc)} when made</span>
+              )
+            ) : null}
           </dd>
         </div>
         <div>
@@ -514,8 +530,12 @@ function GhostRun({
   const runs = useAsync<[Replay, Replay]>(() => {
     const a = fileOf(ghost.with_run_id);
     const b = fileOf(ghost.without_run_id);
-    if (!a || !b) return Promise.reject(new Error('The bundle has no replay for this pair of runs'));
-    return Promise.all([source.replay(ghost.with_run_id, a), source.replay(ghost.without_run_id, b)]);
+    if (!a || !b)
+      return Promise.reject(new Error('The bundle has no replay for this pair of runs'));
+    return Promise.all([
+      source.replay(ghost.with_run_id, a),
+      source.replay(ghost.without_run_id, b),
+    ]);
   }, [ghost.with_run_id, ghost.without_run_id]);
   const [solid, setSolid] = useState(DESIGN_CAR);
   const pair = useMemo(
@@ -533,7 +553,11 @@ function GhostRun({
     [runs, ghost.track_id],
   );
   return (
-    <section className="sc-ghost" data-testid="ghost" aria-label={`Change ${change}: the final car and the car with it undone`}>
+    <section
+      className="sc-ghost"
+      data-testid="ghost"
+      aria-label={`Change ${change}: the final car and the car with it undone`}
+    >
       <p className="sc-ghost__head">
         <span className="sc-ghost__title">
           Final car against change {change} undone, {trackName(ghost.track_id)}

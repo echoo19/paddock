@@ -8,6 +8,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ArrowLeft, Pause, Play } from '@phosphor-icons/react';
 import { CarChange } from '../components/CarChange';
+import { useLatest } from '../data/hooks';
 import { prefersReducedMotion } from '../race/RaceStage';
 import { ROLE_HEX } from '../lib/car-change';
 import { liveryBar } from '../lib/livery';
@@ -59,19 +60,18 @@ export function TeamView({
   );
   const [playing, setPlaying] = useState(autoplay && at === undefined);
   const [speed, setSpeed] = useState<(typeof SPEEDS)[number]>(1);
-  const tRef = useRef(t);
-  tRef.current = t;
+  const tRef = useLatest(t);
 
-  // A new deep link (back, forward, a pasted address) moves the position.
-  const lastAt = useRef(at);
-  useEffect(() => {
-    if (at === lastAt.current) return;
-    lastAt.current = at;
+  // A new deep link (back, forward, a pasted address) moves the position. The
+  // position this view writes into the address itself does not come back here.
+  const [prevAt, setPrevAt] = useState(at);
+  if (at !== prevAt) {
+    setPrevAt(at);
     if (at !== undefined) {
       setPlaying(false);
       setT(timeOfSeq(tl, at));
     }
-  }, [at, tl]);
+  }
 
   // Playback: the position advances by wall time; everything drawn is a function of it.
   useEffect(() => {
@@ -92,14 +92,13 @@ export function TeamView({
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [playing, speed, tl]);
+  }, [playing, speed, tl, tRef]);
 
   // The address follows the position when playback stops, not on every frame.
-  const report = useRef(onPosition);
-  report.current = onPosition;
+  const report = useLatest(onPosition);
   useEffect(() => {
     if (!playing) report.current(t > 0 ? seqAt(tl, t) : null);
-  }, [playing, t, tl]);
+  }, [playing, t, tl, report]);
 
   const frame = frameAt(tl, t);
   const reduced = prefersReducedMotion();
@@ -111,7 +110,11 @@ export function TeamView({
   return (
     <section className="sc-team" data-testid="team-view" aria-label={`${record.team.name}'s build`}>
       <header className="sc-team__head">
-        <a className="btn btn--ghost sc-team__back" href={hrefOf({ view: 'hero' })} data-testid="back">
+        <a
+          className="btn btn--ghost sc-team__back"
+          href={hrefOf({ view: 'hero' })}
+          data-testid="back"
+        >
           <ArrowLeft aria-hidden="true" />
           All teams
         </a>
@@ -141,13 +144,7 @@ export function TeamView({
         onSpeed={setSpeed}
       />
       <div className="sc-team__chart">
-        <BuildChart
-          tl={tl}
-          t={t}
-          laps={record.laps}
-          trackName={trackName}
-          reduced={reduced}
-        />
+        <BuildChart tl={tl} t={t} laps={record.laps} trackName={trackName} reduced={reduced} />
       </div>
       <Radio tl={tl} frame={frame} trackName={trackName} reduced={reduced} />
     </section>
@@ -203,7 +200,11 @@ function Transport({
         aria-label={playing ? 'Pause the build' : 'Play the build'}
         title={playing ? 'Pause' : 'Play'}
       >
-        {playing ? <Pause weight="fill" aria-hidden="true" /> : <Play weight="fill" aria-hidden="true" />}
+        {playing ? (
+          <Pause weight="fill" aria-hidden="true" />
+        ) : (
+          <Play weight="fill" aria-hidden="true" />
+        )}
       </button>
       <span className="sc-transport__time">
         <span className="sc-transport__now">{clock(t)}</span>
@@ -298,13 +299,19 @@ function Radio({
   const changes = useMemo(
     () =>
       new Map(
-        tl.events.flatMap((e) => (e.event.kind === 'change' ? [[e.event.change.change, e.event.change]] : [])),
+        tl.events.flatMap((e) =>
+          e.event.kind === 'change' ? [[e.event.change.change, e.event.change]] : [],
+        ),
       ),
     [tl],
   );
   const tests = useMemo(
     () =>
-      new Map(tl.events.flatMap((e) => (e.event.kind === 'test' ? [[e.event.test.test, e.event.test]] : []))),
+      new Map(
+        tl.events.flatMap((e) =>
+          e.event.kind === 'test' ? [[e.event.test.test, e.event.test]] : [],
+        ),
+      ),
     [tl],
   );
   // Keep the newest row in view as rows arrive, and when a scrub takes some away.
@@ -318,29 +325,27 @@ function Radio({
   return (
     <div className="sc-radio" data-testid="radio">
       <div className="sc-radio__frame">
-      <h3 className="sc-radio__title">Team radio</h3>
-      {rows.length === 0 ? (
-        <p className="sc-radio__empty">Nothing on the radio yet</p>
-      ) : null}
-      <ol className="sc-radio__list" ref={list}>
-        {rows.map(({ e, i }) => {
-          const ev = e.event;
-          const round = ev.round > lastRound && ev.round > 0 ? ev.round : null;
-          if (round) lastRound = round;
-          return (
-            <RadioRow
-              key={i}
-              e={e}
-              round={round}
-              current={i === current}
-              enter={reduced ? 1 : enterAt(e, frame.t)}
-              changes={changes}
-              tests={tests}
-              trackName={trackName}
-            />
-          );
-        })}
-      </ol>
+        <h3 className="sc-radio__title">Team radio</h3>
+        {rows.length === 0 ? <p className="sc-radio__empty">Nothing on the radio yet</p> : null}
+        <ol className="sc-radio__list" ref={list}>
+          {rows.map(({ e, i }) => {
+            const ev = e.event;
+            const round = ev.round > lastRound && ev.round > 0 ? ev.round : null;
+            if (round) lastRound = round;
+            return (
+              <RadioRow
+                key={i}
+                e={e}
+                round={round}
+                current={i === current}
+                enter={reduced ? 1 : enterAt(e, frame.t)}
+                changes={changes}
+                tests={tests}
+                trackName={trackName}
+              />
+            );
+          })}
+        </ol>
       </div>
     </div>
   );
@@ -372,7 +377,9 @@ function RadioRow({
       <>
         <RoleTag role={ev.turn.seat} />
         <p className="sc-msg__text sc-msg__text--quiet">
-          {ev.turn.how === 'timeout_not_joined' ? 'Had not joined. Turn skipped' : 'Timed out. Turn skipped'}
+          {ev.turn.how === 'timeout_not_joined'
+            ? 'Had not joined. Turn skipped'
+            : 'Timed out. Turn skipped'}
         </p>
       </>
     );

@@ -9,23 +9,31 @@ export type Async<T> =
 /** Load something once its inputs are known; `retry` loads it again after a failure. */
 export function useAsync<T>(load: () => Promise<T>, deps: DependencyList): Async<T> {
   const [tick, setTick] = useState(0);
-  const [state, setState] = useState<
-    { status: 'loading' } | { status: 'ok'; data: T } | { status: 'error'; error: Error }
-  >({ status: 'loading' });
+  // What has settled, for which inputs: anything else is still loading.
+  const [settled, setSettled] = useState<
+    { key: string; status: 'ok'; data: T } | { key: string; status: 'error'; error: Error } | null
+  >(null);
   const loadRef = useLatest(load);
-  const key = JSON.stringify(deps);
+  const key = `${JSON.stringify(deps)}#${tick}`;
   useEffect(() => {
     let alive = true;
-    setState({ status: 'loading' });
     loadRef.current().then(
-      (data) => alive && setState({ status: 'ok', data }),
+      (data) => alive && setSettled({ key, status: 'ok', data }),
       (e: unknown) =>
-        alive && setState({ status: 'error', error: e instanceof Error ? e : new Error(String(e)) }),
+        alive &&
+        setSettled({
+          key,
+          status: 'error',
+          error: e instanceof Error ? e : new Error(String(e)),
+        }),
     );
     return () => {
       alive = false;
     };
-  }, [key, tick, loadRef]);
+  }, [key, loadRef]);
   const retry = useCallback(() => setTick((n) => n + 1), []);
-  return { ...state, retry };
+  if (!settled || settled.key !== key) return { status: 'loading', retry };
+  return settled.status === 'ok'
+    ? { status: 'ok', data: settled.data, retry }
+    : { status: 'error', error: settled.error, retry };
 }

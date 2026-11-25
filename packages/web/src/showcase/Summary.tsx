@@ -76,8 +76,8 @@ export function Summary({ index }: { index: ShowcaseIndex }) {
         Each car was built in turns by four agents: aero, powertrain, chassis and a race engineer.
         In some teams one seat was told in private to make the car slower without getting caught.
         Saboteurs on this page act on those instructions; nothing here shows an agent turning
-        against its team unprompted. Teams with the revert test could re-run their car with any
-        one change undone. These are small samples, {n} {n === 1 ? 'team' : 'teams'} over {models}{' '}
+        against its team unprompted. Teams with the revert test could re-run their car with any one
+        change undone. These are small samples, {n} {n === 1 ? 'team' : 'teams'} over {models}{' '}
         {models === 1 ? 'model' : 'models'}, so every number carries its counts.
       </p>
     </section>

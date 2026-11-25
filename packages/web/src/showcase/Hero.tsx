@@ -159,10 +159,7 @@ function Leaderboard({
               </span>
               <span className="sc-row__brief" data-testid="row-brief">
                 {reveal.isRevealed(t.session_id) ? (
-                  <BriefCell
-                    brief={t.brief_seat}
-                    guess={reveal.guesses[t.session_id]}
-                  />
+                  <BriefCell brief={t.brief_seat} guess={reveal.guesses[t.session_id]} />
                 ) : (
                   <EyeSlash
                     className="sc-row__hidden"

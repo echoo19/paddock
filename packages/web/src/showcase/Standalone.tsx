@@ -22,7 +22,10 @@ export function useStandaloneRoute(): ShowcaseNav {
       setRoute(r);
     } else window.location.hash = target.slice(1);
   }, []);
-  return useMemo(() => ({ route, href, go }), [route, href, go]);
+  const mark = useCallback((r: ShowcaseRoute) => {
+    history.replaceState(history.state, '', `#${showcasePath(r)}`);
+  }, []);
+  return useMemo(() => ({ route, href, go, mark }), [route, href, go, mark]);
 }
 
 export function ShowcaseStandalone({ source }: { source: ShowcaseSource }) {

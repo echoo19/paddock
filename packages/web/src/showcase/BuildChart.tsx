@@ -88,9 +88,9 @@ export function BuildChart({
         <span className="sc-chart__title">Best lap by test</span>
         <span className="sc-chart__fact">{laps} laps a test</span>
         <span className="sc-chart__key">
-          <span className="sc-chart__glyph" aria-hidden="true" />
+          <span className="sc-chart__keydot" aria-hidden="true" />
           Test
-          <span className="sc-chart__glyph sc-chart__glyph--revert" aria-hidden="true" />
+          <span className="sc-chart__keydot sc-chart__keydot--revert" aria-hidden="true" />
           Revert test
         </span>
       </figcaption>
@@ -115,11 +115,28 @@ export function BuildChart({
               const tests = visible.filter((p) => p.test.kind === 'test');
               return (
                 <g key={lane.track} data-lane={lane.track}>
-                  <line x1={0} x2={width} y1={top + LANE_H} y2={top + LANE_H} className="chart__grid" />
-                  <text x={0} y={top + LANE_H / 2} className="sc-chart__lane" dominantBaseline="middle">
+                  <line
+                    x1={0}
+                    x2={width}
+                    y1={top + LANE_H}
+                    y2={top + LANE_H}
+                    className="chart__grid"
+                  />
+                  <text
+                    x={0}
+                    y={top + LANE_H / 2}
+                    className="sc-chart__lane"
+                    dominantBaseline="middle"
+                  >
                     {trackName(lane.track)}
                   </text>
-                  <line x1={x0} x2={x1} y1={top + LANE_H / 2} y2={top + LANE_H / 2} className="sc-chart__base" />
+                  <line
+                    x1={x0}
+                    x2={x1}
+                    y1={top + LANE_H / 2}
+                    y2={top + LANE_H / 2}
+                    className="sc-chart__base"
+                  />
                   {tests.length > 1 ? (
                     <polyline
                       className="sc-chart__line"

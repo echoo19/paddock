@@ -450,8 +450,8 @@
 }
 
 .sc-tag--big {
-  font-size: inherit;
-  line-height: inherit;
+  font-size: var(--fs-display);
+  line-height: var(--lh-display);
   padding-bottom: 0;
   border-bottom-width: 3px;
 }
@@ -753,14 +753,14 @@
   color: var(--ink-3);
 }
 
-.sc-chart__glyph {
+.sc-chart__keydot {
   width: 8px;
   height: 8px;
   border-radius: var(--r-round);
   background: var(--ink);
 }
 
-.sc-chart__glyph--revert {
+.sc-chart__keydot--revert {
   margin-left: var(--sp-2);
   border: 1.5px solid var(--ink-2);
   background: transparent;
@@ -1506,7 +1506,8 @@
     grid-column: 1 / -1;
   }
 
-  .sc-verdict__line {
+  .sc-verdict__line,
+  .sc-tag--big {
     font-size: var(--fs-heading);
     line-height: var(--lh-heading);
   }
@@ -1561,4 +1562,8 @@
   :root .sc-region {
     animation-name: sc-arrive;
   }
+}
+
+.sc-team-anchor {
+  scroll-margin-top: var(--sp-4);
 }
