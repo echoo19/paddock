@@ -48,6 +48,7 @@ import {
   type ToolName,
   type ToolResultMap,
   type ValidationResult,
+  isTeamToolName,
 } from '@paddock/shared';
 import { ToolFailure, toToolError } from './errors.js';
 import { announcesInspection } from './settings.js';
@@ -114,6 +115,13 @@ export async function callTool(p: Paddock, name: string, rawArgs: unknown): Prom
       });
     }
     if (name === 'begin_session') return beginSession(p, at, args);
+    if (isTeamToolName(name)) {
+      try {
+        return { ok: true, result: await p.teams.call(name, args) };
+      } catch (err) {
+        return { ok: false, error: toToolError(err) };
+      }
+    }
 
     const secret = args.session_id;
     const session =

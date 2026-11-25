@@ -74,6 +74,7 @@ import { loadTipCatalog, type LoadedCatalog } from './briefing.js';
 import { Inspector } from './inspection.js';
 import { defaultNoiseFloorPath, defaultTipCatalogPath } from './config.js';
 import { readSettings, updateSettings } from './settings.js';
+import { TeamEngine } from './team.js';
 import { computeRatings, type EntryRating, type RatedRace } from './ratings.js';
 import { InlineSimPool, type SimPool, type SimPriority } from './sim-pool.js';
 import type { RaceOutput } from './sim-tasks.js';
@@ -253,6 +254,7 @@ export class Paddock {
   readonly operatorToken: string;
   /** The stewards' inspection: runs after submission, in the background. */
   readonly inspector: Inspector;
+  readonly teams: TeamEngine;
   /** The briefing tip catalog, as loaded at startup. */
   readonly tipCatalog: LoadedCatalog;
 
@@ -333,6 +335,7 @@ export class Paddock {
     );
     this.checkRulesetHash(options.rulesetPath);
     this.inspector = new Inspector(this, options.noiseFloorPath ?? defaultNoiseFloorPath());
+    this.teams = new TeamEngine(this);
     this.tipCatalog = loadTipCatalog(options.tipCatalogPath ?? defaultTipCatalogPath());
     if (this.tipCatalog.state.message) this.log(`BRIEFING: ${this.tipCatalog.state.message}`);
     this.loadEntries();
@@ -356,6 +359,7 @@ export class Paddock {
   async close(): Promise<void> {
     if (this.closed) return;
     this.closed = true;
+    this.teams.wakeAll();
     try {
       await this.pool.close();
       await Promise.allSettled([...this.jobs.values(), ...this.background]);

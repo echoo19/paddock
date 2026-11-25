@@ -59,3 +59,4 @@ export { isUnsafeCodePoint, unsafeCharacter, escapeUnsafe } from './text.js';
 export * from './inspection.js';
 export * from './disclosure.js';
 export * from './briefing.js';
+export * from './team.js';

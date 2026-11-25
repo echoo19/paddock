@@ -1057,7 +1057,8 @@ export type WsEventType = WsEvent['type'];
 // ---------------------------------------------------------------------------
 
 export interface ToolDefinition {
-  name: ToolName;
+  /** A free play tool, or a team tool (team.ts). */
+  name: ToolName | import('./team.js').TeamToolName;
   title: string;
   description: string;
   inputSchema: {
