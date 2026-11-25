@@ -75,6 +75,8 @@ interface OverlayState {
 const FLASH_S = MOMENT_S;
 /** Broadcast panels car labels must not hide under. */
 const PANEL_SELECTOR = '.tower, .minimap, .playback, .lower-third > *, .stage__preview-toggle';
+/** Controls laid over the stage from outside it (the race screen's Results button). */
+const OUTSIDE_PANEL_SELECTOR = ':scope > .results-toggle';
 /** The banner fades in over this much replay time, code and time together. */
 const FLASH_ENTER_S = 0.15;
 
@@ -192,12 +194,22 @@ function PlayableStage({
         const blocked: Box[] = [];
         const stage = labels.parentElement;
         if (stage) {
-          for (const el of stage.querySelectorAll<HTMLElement>(PANEL_SELECTOR)) {
+          // Measured in the stage's own pixels: a lower-third banner sits in a
+          // positioned strip and the Results button outside the stage, so
+          // offsets from their parents would put them in the wrong place.
+          const origin = stage.getBoundingClientRect();
+          const panels = [
+            ...stage.querySelectorAll<HTMLElement>(PANEL_SELECTOR),
+            ...(stage.parentElement?.querySelectorAll<HTMLElement>(OUTSIDE_PANEL_SELECTOR) ?? []),
+          ];
+          for (const el of panels) {
+            const r = el.getBoundingClientRect();
+            if (r.width === 0 && r.height === 0) continue;
             blocked.push({
-              x: el.offsetLeft,
-              y: el.offsetTop,
-              w: el.offsetWidth,
-              h: el.offsetHeight,
+              x: r.left - origin.left,
+              y: r.top - origin.top,
+              w: r.width,
+              h: r.height,
             });
           }
         }

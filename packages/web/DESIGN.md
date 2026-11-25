@@ -429,6 +429,11 @@ A strict 20px safe margin (12 in compact stages). Everything sits on that grid:
   gap from it, so at the last frame the tower is the classification. Without it (a replay on
   its own) the order is the same and a gap can differ in its last digit if event times were
   rounded.
+- **Pack camera**: frames every running car in the clear middle of the full stage, 320 px in
+  from each side, so no car runs under the tower or the minimap, even when the field has
+  spread round the whole track. Car labels stay out from under every panel laid over the
+  stage, the lower-third banners and the Results button included, measured in the stage's
+  own pixels.
 - **Leader camera**: follows the highest-placed car still racing. Once the leader takes the
   flag and pulls off to park, the camera stays with the race and brings each car to the line;
   when every car has stopped it stays on the last one, so a replay never ends on a whip pan.

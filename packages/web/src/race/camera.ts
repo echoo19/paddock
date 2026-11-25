@@ -45,6 +45,13 @@ export const TRANSITION_MIN_S = 0.8;
 export const TRANSITION_MAX_S = 8;
 /** A lead shorter than this that reverts to the previous leader is ignored. */
 const MIN_LEAD_S = 0.25;
+/**
+ * The timing tower (288 px) and the minimap (232 px) sit 20 px in from the
+ * stage's sides; the pack camera keeps this much clear on each side of a
+ * stage wide enough to carry them.
+ */
+const SIDE_PANEL_PX = 320;
+const PANEL_STAGE_MIN_W = 960;
 /** Transitions further back than this many are treated as finished. */
 const MAX_CHAIN = 32;
 
@@ -94,8 +101,16 @@ function packView(index: ReplayIndex, members: boolean[], t: number, vp: Viewpor
     minY = maxY = p.y;
   }
   const margin = 46;
-  const z = Math.min(vp.width / (maxX - minX + margin * 2), vp.height / (maxY - minY + margin * 2));
-  const zoom = Math.min(followZoom(vp), Math.max(trackFitView(index, vp).zoom, z));
+  // On the full stage the tower and the minimap stand down the two sides; the
+  // pack is framed in the clear middle between them, so no car runs under a
+  // panel, even when the field spreads round the whole track.
+  const side = vp.width >= PANEL_STAGE_MIN_W ? Math.min(SIDE_PANEL_PX, vp.width * 0.24) : 0;
+  const clear = { width: vp.width - side * 2, height: vp.height };
+  const z = Math.min(
+    clear.width / (maxX - minX + margin * 2),
+    clear.height / (maxY - minY + margin * 2),
+  );
+  const zoom = Math.min(followZoom(vp), Math.max(trackFitView(index, clear).zoom, z));
   return { cx: (minX + maxX) / 2, cy: (minY + maxY) / 2, zoom };
 }
 
