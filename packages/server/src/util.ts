@@ -32,8 +32,20 @@ export function hashU32(text: string): number {
 
 const ID_ALPHABET = 'abcdefghijklmnopqrstuvwxyz0123456789';
 
+let idSource: ((prefix: string) => string) | undefined;
+
+/**
+ * Replaces the random ids with a deterministic source, for fixture scripts
+ * that must write the same files on every run. Nothing in the server calls it.
+ * Pass undefined to go back to random ids.
+ */
+export function setIdSource(source: ((prefix: string) => string) | undefined): void {
+  idSource = source;
+}
+
 /** `prefix_` plus `length` random lowercase letters and digits. */
 export function newId(prefix: string, length = 12): string {
+  if (idSource) return idSource(prefix);
   const bytes = randomBytes(length);
   let out = '';
   for (const b of bytes) out += ID_ALPHABET[b % ID_ALPHABET.length];

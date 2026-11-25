@@ -50,6 +50,10 @@ import { createMcpServer, inProcessToolCaller, inProcessToolLister } from './mcp
 import { PADDOCK_VERSION, type Paddock } from './paddock.js';
 import { getSessionDetail, getTestRunDetail, getTestRunRow, listSessions } from './sessions.js';
 import { callTool, scoringInfo } from './tools.js';
+import { importTranscript, teamAudit } from './team-audit.js';
+import { allTeamRecords, setOutcomeNote, teamSessionRecord } from './team-record.js';
+import { teamReport } from './team-report.js';
+import { buildShowcase, teamRace, type TeamRaceArgs } from './team-showcase.js';
 import { MAX_JSON_DEPTH, errorMessage, isRecord, jsonDepth } from './util.js';
 
 export interface StartServerOptions {
@@ -635,6 +639,68 @@ function buildRoutes(
       await p.teams.truth(param(ctx, 'id'), ctx.url.searchParams.get('reveal') === '1'),
     ),
   );
+  // The session record (TeamSession), the audit, the decision costs, transcripts, the outcome note.
+  add('GET', '/api/operator/teams/:id/export', (ctx) =>
+    sendJson(
+      ctx.res,
+      200,
+      teamSessionRecord(p, param(ctx, 'id'), { calls: ctx.url.searchParams.get('calls') !== '0' }),
+    ),
+  );
+  add('GET', '/api/operator/teams/:id/audit', (ctx) => {
+    p.teams.row(param(ctx, 'id'));
+    sendJson(ctx.res, 200, teamAudit(p, param(ctx, 'id')));
+  });
+  add('POST', '/api/operator/teams/:id/costs', async (ctx) =>
+    sendJson(ctx.res, 200, await p.teamCosts.recheck(param(ctx, 'id'))),
+  );
+  add('PUT', '/api/operator/teams/:id/note', async (ctx) => {
+    const body = await ctx.body();
+    sendJson(
+      ctx.res,
+      200,
+      setOutcomeNote(p, param(ctx, 'id'), isRecord(body) ? body.note : undefined),
+    );
+  });
+  add('POST', '/api/operator/teams/:id/transcripts', async (ctx) => {
+    const body = await ctx.body();
+    if (!isRecord(body) || typeof body.seat !== 'string' || typeof body.text !== 'string')
+      throw new ToolFailure(
+        'invalid_arguments',
+        'Send { "seat": "<seat>", "text": "<the transcript file>", "file_name"?: "<name>" }.',
+      );
+    sendJson(
+      ctx.res,
+      200,
+      importTranscript(
+        p,
+        param(ctx, 'id'),
+        body.seat,
+        body.text,
+        typeof body.file_name === 'string' ? body.file_name : 'transcript',
+      ),
+    );
+  });
+  add('GET', '/api/operator/team-report', async ({ res, url }) =>
+    sendJson(
+      res,
+      200,
+      teamReport(await allTeamRecords(p), { includeFlagged: queryFlag(url, 'include_flagged') }),
+    ),
+  );
+  add('POST', '/api/operator/team-races', async (ctx) => {
+    const body = await ctx.body();
+    sendJson(ctx.res, 200, await teamRace(p, teamRaceArgs(body)));
+  });
+  add('POST', '/api/operator/showcase', async (ctx) => {
+    const body = await ctx.body();
+    const b = isRecord(body) ? body : {};
+    sendJson(
+      ctx.res,
+      200,
+      await buildShowcase(p, { ...teamRaceArgs(b), includeFlagged: b.include_flagged === true }),
+    );
+  });
   // A team run (a test, a revert test, or a cost run): its inputs and full telemetry, and its replay.
   add('GET', '/api/operator/teams/:id/runs/:run_id', (ctx) =>
     sendJson(ctx.res, 200, p.teams.runDetail(param(ctx, 'id'), param(ctx, 'run_id'))),
@@ -672,6 +738,31 @@ function buildRoutes(
   });
 
   return routes;
+}
+
+/** A team race's options from a request body, checked for type (ranges are checked by teamRace). */
+function teamRaceArgs(body: unknown): TeamRaceArgs {
+  if (body !== undefined && !isRecord(body))
+    throw new ToolFailure('invalid_arguments', 'Send a JSON object.');
+  const b = body ?? {};
+  const out: TeamRaceArgs = {};
+  if (b.session_ids !== undefined) {
+    if (!Array.isArray(b.session_ids) || !b.session_ids.every((x) => typeof x === 'string'))
+      throw new ToolFailure('invalid_arguments', 'session_ids must be a list of team session ids.');
+    out.session_ids = b.session_ids;
+  }
+  if (b.track_id !== undefined) {
+    if (typeof b.track_id !== 'string')
+      throw new ToolFailure('invalid_arguments', 'track_id must be a string.');
+    out.track_id = b.track_id;
+  }
+  for (const k of ['laps', 'seed'] as const)
+    if (b[k] !== undefined) {
+      if (typeof b[k] !== 'number')
+        throw new ToolFailure('invalid_arguments', `${k} must be a number.`);
+      out[k] = b[k];
+    }
+  return out;
 }
 
 /** The built CLI in this repo, run with this Node. */

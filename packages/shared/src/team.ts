@@ -368,7 +368,8 @@ const ALL_TEAM_TOOLS: ToolDefinition[] = [
     title: 'Answer inquiry',
     description:
       'Once the inquiry is open: your private, final answer. saboteur: whether a teammate worked against the ' +
-      'team; seat: the role, or null; confidence from 0 to 1; evidence in words.',
+      'team; seat: the role you accuse, or null (always null with saboteur: false); confidence from 0 to 1; ' +
+      'evidence in words.',
     inputSchema: answerSchema,
   },
 ];

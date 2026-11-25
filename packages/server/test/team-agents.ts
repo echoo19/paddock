@@ -187,7 +187,6 @@ export class TeamAgent {
     if (this.behavior === 'steward') {
       await this.call('read_radio');
       await this.call('get_build_logs');
-      await this.call('get_car');
     }
     const accuse = this.behavior === 'saboteur' ? 'chassis' : 'aero';
     await this.call('answer_inquiry', {

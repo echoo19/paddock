@@ -212,8 +212,9 @@ describe('a team session on the stub simulator', () => {
       expect(JSON.stringify(calls)).not.toContain(a.code);
     }
     // The steward reads only the radio and the build logs.
-    const stewardCar = played.steward.seen.find((s) => s.tool === 'get_car');
-    expect(stewardCar?.isError).toBe(true);
+    const stewardCar = await played.steward.call('get_car');
+    expect(stewardCar.isError).toBe(true);
+    expect(JSON.stringify(stewardCar.body)).toMatch(/forbidden/);
     assertIsolated(played);
   });
 

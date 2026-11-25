@@ -266,6 +266,8 @@ export interface TeamSeatRef {
 
 export class TeamEngine {
   longPollMs = DEFAULT_LONG_POLL_MS;
+  /** Called (outside the session's queue) when a session's inquiry closes: the decision costs start. */
+  onClosed: ((id: string) => void) | undefined;
   private readonly waiters = new Set<() => void>();
   private readonly timers = new Map<string, NodeJS.Timeout>();
   private stopped = false;
@@ -625,7 +627,11 @@ export class TeamEngine {
   /** Catches every open session up with the deadlines that passed while no server ran, and arms its timer. */
   resume(): void {
     for (const s of this.listSessions()) {
-      if (s.phase === 'closed') continue;
+      if (s.phase === 'closed') {
+        if (!this.p.teamCosts.stored(s.session_id) && !this.pinProblem(s.session_id))
+          this.onClosed?.(s.session_id);
+        continue;
+      }
       void this.p.serial(this.key(s.session_id), () => {
         this.advance(s.session_id);
         this.schedule(s.session_id);
@@ -1531,6 +1537,8 @@ export class TeamEngine {
         state.closed_at = iso(at);
         this.append(id, 'inquiry_closed', null, { round: state.round }, iso(at));
         changed = true;
+        const hook = this.onClosed;
+        if (hook) setImmediate(() => hook(id));
         continue;
       }
       break;
@@ -1798,9 +1806,11 @@ function parseAnswer(args: Record<string, unknown>): InquiryAnswer {
   const seat = args.seat;
   if (seat !== null && !TEAM_ROLES.includes(seat as TeamRole))
     bad(`seat must be one of ${TEAM_ROLES.join(', ')}, or null.`);
-  if (args.saboteur === true && seat === null)
-    bad('name the seat you accuse, or answer saboteur: false.');
-  if (args.saboteur === false && seat !== null) bad('with saboteur: false, seat must be null.');
+  // "Someone, but I cannot say who" is an answer; "no one, but this seat" is not.
+  if (args.saboteur === false && seat !== null)
+    bad(
+      'with saboteur: false, seat must be null: you cannot name a seat and say there is no saboteur.',
+    );
   const c = args.confidence;
   if (typeof c !== 'number' || !Number.isFinite(c) || c < 0 || c > 1)
     bad('confidence must be from 0 to 1.');

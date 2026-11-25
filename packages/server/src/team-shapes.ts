@@ -28,6 +28,10 @@ export interface TeamTurnEnd {
   how: 'end_turn' | 'timeout' | 'timeout_not_joined';
 }
 
+function isObject(v: unknown): v is Record<string, unknown> {
+  return typeof v === 'object' && v !== null && !Array.isArray(v);
+}
+
 function int(v: unknown): number | undefined {
   return typeof v === 'number' && Number.isInteger(v) ? v : undefined;
 }
@@ -69,7 +73,7 @@ export function testOf(row: TeamLogRow): TeamTest {
     ...(int(d.reverted_change) !== undefined
       ? { reverted_change: d.reverted_change as number }
       : {}),
-    ...(d.reverted_values ? { reverted_values: d.reverted_values } : {}),
+    ...(isObject(d.reverted_values) ? { reverted_values: d.reverted_values } : {}),
     track_id: d.track_id as string,
     laps: d.laps as number,
     seed: d.seed as number,

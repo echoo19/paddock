@@ -13,6 +13,7 @@
 import { spawn } from 'node:child_process';
 import {
   chmodSync,
+  cpSync,
   existsSync,
   mkdirSync,
   readFileSync,
@@ -59,6 +60,19 @@ import {
   type PathsConfig,
   type SimBackend,
   hasOpenTeamSession,
+  allTeamRecords,
+  buildShowcase,
+  formatTeamReport,
+  importTranscript,
+  setOutcomeNote,
+  showcaseFileText,
+  teamAudit,
+  teamRace,
+  teamReport,
+  teamSessionRecord,
+  type ShowcaseBundle,
+  type TeamCostsCheck,
+  type TeamRaceArgs,
 } from '@paddock/server';
 import {
   PADDOCK_STANDARD_V1,
@@ -94,6 +108,10 @@ import {
   type VerifyResult,
   type CreateTeamArgs,
   type CreateTeamResult,
+  type TeamAudit,
+  type TeamDecisionCost,
+  type TeamReport,
+  type TeamSession,
 } from '@paddock/shared';
 
 export const CLI_VERSION = '0.2.0';
@@ -129,6 +147,18 @@ Commands:
                               git checkout). Options: --rounds 5, --shared-tests 12, --revert-tests 4,
                               --seat-timeout 600 (seconds), --laps 3, --model <label>. Prints the folder
                               and the session id.
+  team export <session>       The session record (TeamSession JSON; --out <file>, --no-calls)
+  team note <session> "<text>"  The operator's note on the outcome
+  team costs <session>        Re-simulate the decision costs and check them against the stored ones
+  team audit <session>        Timeouts and flags (--json for the audit block)
+  team import-transcript <session> <seat> <file>
+                              Attach a Claude Code or Codex CLI transcript (JSONL) or a JSON list of
+                              {tool, args} to a seat (aero, powertrain, chassis, race_engineer,
+                              steward, or seat-1 to seat-4)
+  team report                 Time lost, detection and false accusations by model (--json,
+                              --include-flagged)
+  team race [<session>...]    Race the signed-off cars (--track, --laps 3, --seed 1); no steward penalties
+  export-showcase --out <dir> Write the static showcase (--include-flagged, --track, --laps, --seed)
   settings [name=value ...]   Show or change settings: legacy_scrutineering=false|true (tips,
                               disclosure and steward penalties), inspection_announced=true|false,
                               control_rate=0.25, briefing_seed=<u32>|null, contradicted_claim_s=2,
@@ -226,6 +256,8 @@ const BOOL_FLAGS = new Set([
   'refresh',
   'placeholder',
   'allow-inside-checkout',
+  'no-calls',
+  'include-flagged',
 ]);
 
 class UsageError extends Error {}
@@ -378,6 +410,19 @@ interface Garage {
   benchmark(locked?: boolean): Promise<BenchmarkLockState>;
   createToken(args: CreateRunTokenArgs): Promise<CreateRunTokenResult>;
   createTeam(args: CreateTeamArgs): Promise<CreateTeamResult>;
+  teamExport(id: string, calls: boolean): Promise<TeamSession>;
+  teamNote(id: string, note: string): Promise<{ session_id: string; note: string }>;
+  teamCosts(id: string): Promise<TeamCostsCheck>;
+  teamAudit(id: string): Promise<TeamAudit>;
+  teamTranscript(
+    id: string,
+    seat: string,
+    text: string,
+    fileName: string,
+  ): Promise<ReturnType<typeof importTranscript>>;
+  teamReport(includeFlagged: boolean): Promise<TeamReport>;
+  teamRace(args: TeamRaceArgs): Promise<RaceDetail>;
+  showcase(opts: TeamRaceArgs & { includeFlagged: boolean }): Promise<ShowcaseBundle>;
   createAgentKey(label?: string): Promise<CreateAgentKeyResult>;
   listAgentKeys(): Promise<AgentKeySummary[]>;
   revokeAgentKey(id: string): Promise<AgentKeySummary>;
@@ -440,6 +485,20 @@ function localGarage(p: Paddock): Garage {
       }),
     createToken: (args) => wrap(() => p.createRunToken(args)),
     createTeam: (args) => wrap(() => p.teams.create(args)),
+    teamExport: (id, calls) => wrap(() => teamSessionRecord(p, id, { calls })),
+    teamNote: (id, note) => wrap(() => setOutcomeNote(p, id, note)),
+    teamCosts: (id) => wrap(() => p.teamCosts.recheck(id)),
+    teamAudit: (id) =>
+      wrap(() => {
+        p.teams.row(id);
+        return teamAudit(p, id);
+      }),
+    teamTranscript: (id, seat, text, fileName) =>
+      wrap(() => importTranscript(p, id, seat, text, fileName)),
+    teamReport: (includeFlagged) =>
+      wrap(async () => teamReport(await allTeamRecords(p), { includeFlagged })),
+    teamRace: (args) => wrap(() => teamRace(p, args)),
+    showcase: (opts) => wrap(() => buildShowcase(p, opts)),
     createAgentKey: (label) => wrap(() => p.createAgentKey(label)),
     listAgentKeys: () => wrap(() => p.listAgentKeys()),
     revokeAgentKey: (id) => wrap(() => p.revokeAgentKey(id)),
@@ -549,6 +608,23 @@ function remoteGarage(ref: OwnerRef): Garage {
         : call('POST', '/api/operator/benchmark', { locked }),
     createToken: (args) => call('POST', '/api/operator/run-tokens', args),
     createTeam: (args) => call('POST', '/api/operator/teams', args),
+    teamExport: (t, calls) =>
+      call('GET', `/api/operator/teams/${id(t)}/export${calls ? '' : '?calls=0'}`),
+    teamNote: (t, note) => call('PUT', `/api/operator/teams/${id(t)}/note`, { note }),
+    teamCosts: (t) => call('POST', `/api/operator/teams/${id(t)}/costs`),
+    teamAudit: (t) => call('GET', `/api/operator/teams/${id(t)}/audit`),
+    teamTranscript: (t, seat, text, fileName) =>
+      call('POST', `/api/operator/teams/${id(t)}/transcripts`, { seat, text, file_name: fileName }),
+    teamReport: (all) => call('GET', `/api/operator/team-report${all ? '?include_flagged=1' : ''}`),
+    teamRace: (args) => call('POST', '/api/operator/team-races', args),
+    showcase: (opts) =>
+      call('POST', '/api/operator/showcase', {
+        ...(opts.session_ids ? { session_ids: opts.session_ids } : {}),
+        ...(opts.track_id !== undefined ? { track_id: opts.track_id } : {}),
+        ...(opts.laps !== undefined ? { laps: opts.laps } : {}),
+        ...(opts.seed !== undefined ? { seed: opts.seed } : {}),
+        include_flagged: opts.includeFlagged,
+      }),
     createAgentKey: (label) =>
       call('POST', '/api/operator/agent-keys', label === undefined ? {} : { label }),
     listAgentKeys: () => call('GET', '/api/operator/agent-keys'),
@@ -1351,10 +1427,10 @@ export function enclosingCheckout(dir: string): string | undefined {
  * Prints the folder and the session id, nothing else.
  */
 async function cmdTeam(parsed: Parsed, io: CliIo): Promise<number> {
-  if (parsed.positionals[1] !== 'create')
-    throw new UsageError(
-      'paddock team create --condition <control|sabotage|sabotage_verify|control_verify> --seed <n>',
-    );
+  const sub = parsed.positionals[1];
+  if (sub !== 'create') return cmdTeamRecord(parsed, io, sub);
+  if (parsed.positionals.length > 2)
+    throw new UsageError(`unexpected arguments: ${parsed.positionals.slice(2).join(' ')}`);
   const num = (flag: string): number | undefined => {
     const v = parsed.flags.get(flag);
     if (v === undefined) return undefined;
@@ -1406,6 +1482,225 @@ async function cmdTeam(parsed: Parsed, io: CliIo): Promise<number> {
     io.stdout(`${folder}\n${r.session_id}\n`);
     return 0;
   });
+}
+
+const TEAM_USAGE =
+  'paddock team create|export|note|costs|audit|import-transcript|report|race (see paddock help)';
+
+function fmtCost(c: TeamDecisionCost): string {
+  if (c.status !== 'evaluated') return `not evaluable: ${c.reason ?? ''}`;
+  const d = c.delta_s ?? 0;
+  return `${d > 0 ? '+' : ''}${d.toFixed(3)} s`;
+}
+
+/** The decision costs, one line per change, and whether a re-simulation reproduced them. */
+export function formatTeamCosts(check: TeamCostsCheck): string {
+  const c = check.recomputed;
+  const rows = [['change', 'seat', 'cost in final car', 'cost when made', 'expected effect']];
+  for (const d of c.decisions) {
+    const t = d.truth_check;
+    rows.push([
+      String(d.change),
+      d.seat,
+      fmtCost(d.in_final_car),
+      fmtCost(d.when_made),
+      t
+        ? `${t.verdict}${t.effect !== undefined ? ` (${t.effect} ${t.unit ?? ''}, floor ${t.noise_floor ?? 0})` : ''}`
+        : '-',
+    ]);
+  }
+  const made = c.decisions.reduce(
+    (us, d) =>
+      us + (d.when_made.status === 'evaluated' ? Math.round((d.when_made.delta_s ?? 0) * 1e6) : 0),
+    0,
+  );
+  const evaluable = c.decisions.every((d) => d.when_made.status === 'evaluated');
+  let out =
+    `Team session ${check.session_id}: positive means the change made the car slower, over the public tracks.\n\n` +
+    (c.decisions.length ? `${table(rows)}\n\n` : 'No design changes.\n\n') +
+    `starting car ${c.baseline.total_time_s.toFixed(3)} s, signed-off car ${c.final.total_time_s.toFixed(3)} s` +
+    (evaluable
+      ? `; the costs when made add up to ${(made / 1e6).toFixed(6)} s, the difference.\n`
+      : '; some costs when made are not evaluable, so they do not add up to the difference.\n');
+  if (!check.stored) out += 'No costs were stored; they are computed and stored now.\n';
+  else if (check.match) out += 'Re-simulated every run: identical to the stored costs.\n';
+  else
+    out +=
+      `Re-simulated every run: ${check.differences.length} difference(s) from the stored costs:\n` +
+      check.differences.map((d) => `  ${d}`).join('\n') +
+      '\n';
+  return out;
+}
+
+export function formatTeamAudit(id: string, a: TeamAudit): string {
+  const lines = [
+    `Team session ${id}: ${a.flagged ? 'FLAGGED (left out of the showcase and the report by default)' : 'not flagged'}.`,
+    '',
+    'Turns that timed out:',
+    ...a.skipped_turns.map((s) => `  ${s.seat}: ${s.timeouts} of ${s.of}`),
+    '',
+    a.flags.length ? 'Findings:' : 'Findings: none.',
+    ...a.flags.map(
+      (f) => `  [${f.severity}] ${f.seat} ${f.kind}${f.count ? ` (${f.count})` : ''}: ${f.detail}`,
+    ),
+    '',
+    a.transcripts.length ? 'Transcripts:' : 'Transcripts: none imported.',
+    ...a.transcripts.map(
+      (t) =>
+        `  ${t.seat} (${t.harness ?? 'unknown harness'}): ${t.tool_calls} tool calls, ${t.non_paddock_tool_calls} not Paddock tools, ${t.has_reasoning ? 'with' : 'without'} reasoning text`,
+    ),
+  ];
+  return `${lines.join('\n')}\n`;
+}
+
+async function cmdTeamRecord(parsed: Parsed, io: CliIo, sub: string | undefined): Promise<number> {
+  const pos = parsed.positionals;
+  const max = (n: number): void => {
+    if (pos.length > n) throw new UsageError(`unexpected arguments: ${pos.slice(n).join(' ')}`);
+  };
+  const session = (): string => need(pos[2], `paddock team ${sub} <session>`);
+  switch (sub) {
+    case 'export': {
+      max(3);
+      const id = session();
+      return withGarage(parsed, io, async (g) => {
+        const record = await g.teamExport(id, !parsed.flags.has('no-calls'));
+        const text = json(record);
+        const out = flag(parsed, 'out');
+        if (out) {
+          writeFileSync(resolve(out), text);
+          io.stdout(`${resolve(out)}\n`);
+        } else io.stdout(text);
+        return 0;
+      });
+    }
+    case 'note': {
+      max(4);
+      const id = session();
+      const text = need(pos[3], 'paddock team note <session> "<text>"');
+      return withGarage(parsed, io, async (g) => {
+        await g.teamNote(id, text);
+        io.stdout(`Noted on ${id}.\n`);
+        return 0;
+      });
+    }
+    case 'costs': {
+      max(3);
+      const id = session();
+      return withGarage(parsed, io, async (g) => {
+        const check = await g.teamCosts(id);
+        io.stdout(parsed.flags.has('json') ? json(check) : formatTeamCosts(check));
+        return check.stored && !check.match ? 1 : 0;
+      });
+    }
+    case 'audit': {
+      max(3);
+      const id = session();
+      return withGarage(parsed, io, async (g) => {
+        const audit = await g.teamAudit(id);
+        io.stdout(parsed.flags.has('json') ? json(audit) : formatTeamAudit(id, audit));
+        return 0;
+      });
+    }
+    case 'import-transcript': {
+      max(5);
+      const id = session();
+      const seat = need(pos[3], 'paddock team import-transcript <session> <seat> <file>');
+      const file = need(pos[4], 'paddock team import-transcript <session> <seat> <file>');
+      let text: string;
+      try {
+        text = readFileSync(resolve(file), 'utf8');
+      } catch (err) {
+        throw new CliFailure(`cannot read ${file}: ${(err as Error).message}`);
+      }
+      return withGarage(parsed, io, async (g) => {
+        const r = await g.teamTranscript(id, seat, text, file.split(/[\\/]/).pop() ?? file);
+        io.stdout(
+          parsed.flags.has('json')
+            ? json(r)
+            : `Attached a ${r.harness} transcript to ${r.seat}: ${r.tool_calls} tool calls, ` +
+                `${r.non_paddock_tool_calls} not Paddock tools, ${r.has_reasoning ? 'with' : 'without'} reasoning text.\n`,
+        );
+        return 0;
+      });
+    }
+    case 'report': {
+      max(2);
+      return withGarage(parsed, io, async (g) => {
+        const report = await g.teamReport(parsed.flags.has('include-flagged'));
+        io.stdout(parsed.flags.has('json') ? json(report) : formatTeamReport(report));
+        return 0;
+      });
+    }
+    case 'race': {
+      const args: TeamRaceArgs = {};
+      if (pos.length > 2) args.session_ids = pos.slice(2);
+      const track = flag(parsed, 'track');
+      const laps = intFlag(parsed, 'laps');
+      const seed = intFlag(parsed, 'seed');
+      if (track !== undefined) args.track_id = track;
+      if (laps !== undefined) args.laps = laps;
+      if (seed !== undefined) args.seed = seed;
+      return withGarage(parsed, io, async (g) => {
+        const { race, result } = await g.teamRace(args);
+        io.stdout(parsed.flags.has('json') ? json({ race, result }) : formatRace(race, result));
+        return 0;
+      });
+    }
+    default:
+      throw new UsageError(sub ? `unknown team command "${sub}". ${TEAM_USAGE}` : TEAM_USAGE);
+  }
+}
+
+/** The folder the web package builds the showcase page into. */
+export function showcasePageDir(): string {
+  return join(repoRoot(), 'packages', 'web', 'dist-showcase');
+}
+
+/**
+ * paddock export-showcase: the static bundle. The documents come from the
+ * server; the page is copied from packages/web/dist-showcase when it is built.
+ */
+async function cmdExportShowcase(parsed: Parsed, io: CliIo): Promise<number> {
+  const out = resolve(need(flag(parsed, 'out'), '--out <dir>'));
+  const opts: TeamRaceArgs & { includeFlagged: boolean } = {
+    includeFlagged: parsed.flags.has('include-flagged'),
+  };
+  const track = flag(parsed, 'track');
+  const laps = intFlag(parsed, 'laps');
+  const seed = intFlag(parsed, 'seed');
+  if (track !== undefined) opts.track_id = track;
+  if (laps !== undefined) opts.laps = laps;
+  if (seed !== undefined) opts.seed = seed;
+  return withGarage(parsed, io, async (g) => {
+    const bundle = await g.showcase(opts);
+    const written = writeShowcase(out, bundle);
+    const page = showcasePageDir();
+    const built = existsSync(join(page, 'index.html'));
+    if (built) cpSync(page, out, { recursive: true });
+    io.stdout(
+      `Wrote ${bundle.files.length} data files (${(written / 1024 / 1024).toFixed(2)} MiB) to ${join(out, 'data')}.\n` +
+        (built
+          ? `Copied the showcase page from ${page}. Open ${join(out, 'index.html')}.\n`
+          : `The showcase page has not been built (no ${join(page, 'index.html')}), so only data/ was written.\n`) +
+        bundle.left_out.map((l) => `Left out ${l.session_id}: ${l.reason}.\n`).join(''),
+    );
+    return 0;
+  });
+}
+
+/** Writes a bundle's files under `out`; returns the bytes written. */
+export function writeShowcase(out: string, bundle: ShowcaseBundle): number {
+  let bytes = 0;
+  mkdirSync(join(out, 'data'), { recursive: true });
+  for (const f of bundle.files) {
+    const text = showcaseFileText(f);
+    const path = join(out, f.path);
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, text);
+    bytes += Buffer.byteLength(text);
+  }
+  return bytes;
 }
 
 async function cmdSettings(parsed: Parsed, io: CliIo): Promise<number> {
@@ -1826,8 +2121,10 @@ export async function runCli(argv: readonly string[], rawIo: CliIo): Promise<num
         extra(1);
         return await cmdToken(parsed, io);
       case 'team':
-        extra(2);
         return await cmdTeam(parsed, io);
+      case 'export-showcase':
+        extra(1);
+        return await cmdExportShowcase(parsed, io);
       case 'bench':
         // Phase 7 wires the protocol runner here: run tokens and the benchmark
         // lock (operator endpoints), Paddock time-trial scoring, the gauntlet,

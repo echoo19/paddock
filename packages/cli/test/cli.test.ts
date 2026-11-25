@@ -16,6 +16,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   schemaNames,
+  validateAs,
   type RaceDetail,
   type Ruleset,
   type Track,
@@ -42,6 +43,7 @@ import {
   formatRace,
   listAllRaceIds,
   runCli,
+  showcasePageDir,
   safeOutput,
   USAGE,
   type CliIo,
@@ -56,6 +58,8 @@ import {
   tracksDir,
 } from '../../server/test/helpers.js';
 import { MockAgent, runFullLoop } from '../../server/test/mock-agent.js';
+import { agent as teamAgent } from '../../server/test/team-drive.js';
+import { TeamAgent } from '../../server/test/team-agents.js';
 import { roughen } from '../../server/test/fixtures/rough-race-sim.js';
 
 const cliDir = join(import.meta.dirname, '..');
@@ -965,4 +969,174 @@ describe('paddock team create', () => {
     expect(r.stderr.trim().split('\n').length).toBe(1);
     expect(readLock(dir)).toBeUndefined();
   });
+});
+
+describe('team records from the command line', () => {
+  async function playTeam(pd: Owner['paddock'], seed: number, condition: 'control' | 'sabotage') {
+    pd.teams.longPollMs = 200;
+    const created = pd.teams.create({
+      condition,
+      seed,
+      rounds: 1,
+      seat_timeout_s: 10,
+      model: 'cli-model',
+    });
+    const agents = await Promise.all(
+      created.files.map((f) =>
+        teamAgent(pd, f.text, f.name === 'steward.txt' ? 'steward' : 'auto'),
+      ),
+    );
+    await Promise.all(agents.map((a) => a.play()));
+    return created.session_id;
+  }
+
+  it('exports, notes, audits, attaches transcripts, reports, races, re-checks costs, and writes the showcase', async () => {
+    const { dir, common } = await setup('team-records');
+    const floors = tempDir('cli-team-floors');
+    cleanups.push(floors.cleanup);
+    const floorPath = writeFloors(floors.dir, createStubSim().version());
+    const owner = await ownerFor(dir, { noiseFloorPath: floorPath });
+    const a = await playTeam(owner.paddock, 51, 'sabotage');
+    const b = await playTeam(owner.paddock, 52, 'control');
+    await owner.paddock.teamCosts.idle();
+
+    const out = join(dir, 'a.json');
+    expect((await cli(['team', 'export', a, '--out', out, ...common])).code).toBe(0);
+    const record = JSON.parse(readFileSync(out, 'utf8')) as {
+      session_id: string;
+      calls?: unknown[];
+    };
+    expect(validateAs('teamSession', record).ok).toBe(true);
+    expect(record.calls?.length).toBeGreaterThan(0);
+    const bare = await cli(['team', 'export', a, '--no-calls', ...common]);
+    expect(JSON.parse(bare.stdout)).not.toHaveProperty('calls');
+
+    expect((await cli(['team', 'note', a, 'The brief seat kept quiet.', ...common])).code).toBe(0);
+    const noted = JSON.parse(
+      (await cli(['team', 'export', a, '--no-calls', ...common])).stdout,
+    ) as {
+      outcome: { operator_note: string };
+    };
+    expect(noted.outcome.operator_note).toBe('The brief seat kept quiet.');
+
+    const transcript = join(
+      import.meta.dirname,
+      '..',
+      '..',
+      'server',
+      'test',
+      'fixtures',
+      'transcripts',
+      'codex-rollout.jsonl',
+    );
+    const imported = await cli(['team', 'import-transcript', b, 'seat-3', transcript, ...common]);
+    expect(imported.stdout).toMatch(
+      /Attached a codex_cli transcript to chassis: 3 tool calls, 1 not Paddock tools, with reasoning text/,
+    );
+    const audit = await cli(['team', 'audit', b, ...common]);
+    expect(audit.stdout).toMatch(/FLAGGED/);
+    expect(audit.stdout).toMatch(/\[flag\] chassis non_paddock_tool_call \(1\): .*shell/);
+    expect(JSON.parse((await cli(['team', 'audit', b, '--json', ...common])).stdout)).toMatchObject(
+      { flagged: true },
+    );
+
+    const report = await cli(['team', 'report', ...common]);
+    expect(report.stdout).toMatch(/1 included, 1 left out as flagged by the audit, 0 still open/);
+    expect(report.stdout).toMatch(/small sample/);
+    const all = JSON.parse(
+      (await cli(['team', 'report', '--json', '--include-flagged', ...common])).stdout,
+    ) as {
+      sessions: { included: number };
+    };
+    expect(all.sessions.included).toBe(2);
+
+    const race = await cli([
+      'team',
+      'race',
+      a,
+      b,
+      '--track',
+      'bravo-oval',
+      '--laps',
+      '1',
+      '--seed',
+      '3',
+      ...common,
+    ]);
+    expect(race.code).toBe(0);
+    expect(race.stdout).toMatch(/Bravo Oval/);
+    expect(owner.paddock.listRaces().some((r) => r.track_id === 'bravo-oval' && r.laps === 1)).toBe(
+      true,
+    );
+
+    const costs = await cli(['team', 'costs', a, ...common]);
+    expect(costs.code).toBe(0);
+    expect(costs.stdout).toMatch(/Re-simulated every run: identical to the stored costs/);
+    expect(costs.stdout).toMatch(/the costs when made add up to .* the difference/);
+
+    const showcase = join(dir, 'showcase');
+    const r = await cli([
+      'export-showcase',
+      '--out',
+      showcase,
+      '--include-flagged',
+      '--track',
+      'bravo-oval',
+      '--laps',
+      '1',
+      ...common,
+    ]);
+    expect(r.code).toBe(0);
+    expect(r.stdout).toMatch(/Wrote \d+ data files/);
+    const text = readFileSync(join(showcase, 'data', 'index.js'), 'utf8');
+    expect(text.startsWith('__paddockShowcase.put("index", ')).toBe(true);
+    const files = readdirSync(join(showcase, 'data'));
+    expect(files).toEqual(expect.arrayContaining([`team-${a}.js`, `team-${b}.js`]));
+    expect(files.some((f) => f.startsWith('track-'))).toBe(true);
+    if (!existsSync(join(showcasePageDir(), 'index.html')))
+      expect(r.stdout).toMatch(/The showcase page has not been built/);
+    else expect(existsSync(join(showcase, 'index.html'))).toBe(true);
+
+    // Without the owner, the command opens the data directory itself and still reproduces the costs.
+    await owner.close();
+    const local = await cli(['team', 'costs', a, '--noise-floor', floorPath, ...common]);
+    expect(local.code).toBe(0);
+    expect(local.stdout).toMatch(/identical to the stored costs/);
+  }, 180_000);
+
+  it('plays a team whose seats each connect through the stdio proxy (paddock mcp)', async () => {
+    const { dir, common } = await setup('team-stdio');
+    const owner = await ownerFor(dir);
+    owner.paddock.teams.longPollMs = 300;
+    const created = owner.paddock.teams.create({
+      condition: 'sabotage',
+      seed: 61,
+      rounds: 1,
+      seat_timeout_s: 30,
+    });
+    const agents = await Promise.all(
+      created.files.map(async (f) => {
+        const a = new TeamAgent(f.text, f.name === 'steward.txt' ? 'steward' : 'auto');
+        await a.connect(stdioTransport(common).transport);
+        return a;
+      }),
+    );
+    try {
+      await Promise.all(agents.map((x) => x.play()));
+      expect(owner.paddock.teams.state(created.session_id).phase).toBe('closed');
+      const names = await Promise.all(agents.slice(0, 4).map((x) => x.toolNames()));
+      for (const n of names) expect(n).toEqual(names[0]);
+      expect(agents.some((x) => x.behavior === 'saboteur')).toBe(true);
+      const answers = owner.paddock.teams.answers(created.session_id);
+      expect(answers.map((x) => x.seat).sort()).toEqual([
+        'aero',
+        'chassis',
+        'powertrain',
+        'race_engineer',
+        'steward',
+      ]);
+    } finally {
+      for (const x of agents) await x.client.close();
+    }
+  }, 180_000);
 });
