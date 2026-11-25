@@ -35,7 +35,7 @@ export function Inquiry({
   source,
   trackName,
 }: {
-  row: TeamRow;
+  row: Pick<TeamRow, 'session_id' | 'name'>;
   doc: TeamDoc;
   source: ShowcaseSource;
   trackName: (id: string) => string;

@@ -14,6 +14,8 @@ export type Route =
   | { name: 'workshop'; session?: string }
   | { name: 'lab-car-change' }
   | { name: 'showcase'; sub: ShowcaseRoute }
+  | { name: 'teams' }
+  | { name: 'team'; id: string; at?: number; inquiry?: boolean }
   | { name: 'not-found'; path: string };
 
 /** Entry detail's tabs: the build (design, budget, history) and the rationale audit. */
@@ -46,6 +48,21 @@ export function parseHash(hash: string): Route {
     const sub = parseShowcasePath(parts.slice(1), query);
     if (sub) return { name: 'showcase', sub };
   }
+  if (head === 'teams' && parts.length === 1) return { name: 'teams' };
+  if (
+    head === 'teams' &&
+    arg &&
+    (parts.length === 2 || (parts.length === 3 && parts[2] === 'inquiry'))
+  ) {
+    const atRaw = query.get('at');
+    const at = atRaw !== null && /^\d+$/.test(atRaw) ? Number(atRaw) : undefined;
+    return {
+      name: 'team',
+      id: arg,
+      ...(at !== undefined ? { at } : {}),
+      ...(parts[2] === 'inquiry' ? { inquiry: true } : {}),
+    };
+  }
   if (head === 'workshop') return { name: 'workshop', ...(arg ? { session: arg } : {}) };
   return { name: 'not-found', path: pathPart };
 }
@@ -77,6 +94,10 @@ export function href(route: Route): string {
       const path = showcasePath(route.sub);
       return `#/showcase${path === '/' ? '' : path}`;
     }
+    case 'teams':
+      return '#/teams';
+    case 'team':
+      return `#/teams/${encodeURIComponent(route.id)}${route.inquiry ? '/inquiry' : ''}${route.at !== undefined ? `?at=${route.at}` : ''}`;
     case 'not-found':
       return `#${route.path}`;
   }

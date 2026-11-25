@@ -871,6 +871,11 @@ export class FixtureDataSource implements DataSource {
     return this.teams().getTeamRunReplay(id, runId);
   }
 
+  /** Whether the operator revealed this session's truth before its inquiry closed (tests). */
+  wasRevealedEarly(id: string): boolean {
+    return this.teams().wasRevealedEarly(id);
+  }
+
   subscribe(listener: (e: LiveEvent) => void): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);

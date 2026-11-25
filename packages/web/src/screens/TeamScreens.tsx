@@ -1,0 +1,543 @@
+/**
+ * The team sessions, for the operator (SPEC.md, "Visuals and UX", Team): the
+ * list of sessions, and one team's build, live while it is played and as a
+ * replay afterwards. The build is the showcase's team view, driven by the
+ * live view and the `team_*` events, neither of which is a truth read.
+ *
+ * Nothing on these screens asks for the truth, an answer or a decision cost
+ * by itself. The inquiry is opened only when the operator asks, through the
+ * session record (a truth read): for a session whose inquiry is still open,
+ * only after saying what an early reveal does and asking again.
+ */
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowRight, Eye, UsersThree, WarningOctagon } from '@phosphor-icons/react';
+import type { TeamRole, TeamSession } from '@paddock/shared';
+import { EmptyState, ErrorState, LoadingBlock } from '../components/ui';
+import { useData, useLatest, useLiveEvents, useResource } from '../data/hooks';
+import type { DataSource } from '../data/types';
+import { ROLE_HEX } from '../lib/car-change';
+import { formatDateTime } from '../lib/format';
+import { href, Link } from '../lib/router';
+import type { ShowcaseSource, TeamDoc } from '../showcase/data';
+import { Inquiry } from '../showcase/Inquiry';
+import { RevealProvider } from '../showcase/reveal';
+import { RoleTag } from '../showcase/RoleTag';
+import { roleLabel, trackTitle } from '../showcase/text';
+import { TeamView } from '../showcase/TeamView';
+import {
+  foldEvent,
+  isTeamEvent,
+  liveTeamOf,
+  PHASE_LABEL,
+  type LiveTeam,
+  type TeamListItem,
+  type TeamListRow,
+} from '../team/live';
+
+/** After an event that needs the live view read again, wait this long for its neighbours. */
+const REFETCH_MS = 250;
+
+/** Calls `fn` once, `ms` after the last ask. */
+function useDebounced(fn: () => void, ms: number): () => void {
+  const ref = useLatest(fn);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(
+    () => () => {
+      if (timer.current) clearTimeout(timer.current);
+    },
+    [],
+  );
+  return useCallback(() => {
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => ref.current(), ms);
+  }, [ref, ms]);
+}
+
+/** Every session, with the round and whose turn it is read from the live view when the list lacks them. */
+async function teamRows(ds: DataSource): Promise<(TeamListRow & { rounds?: number })[]> {
+  const list = await ds.listTeams();
+  return Promise.all(
+    list.map(async (s): Promise<TeamListRow & { rounds?: number }> => {
+      const known = s.round !== undefined && s.turn !== undefined;
+      if (s.phase === 'closed') return { ...s, round: s.round ?? 0, turn: null };
+      const v = await ds.getTeamLive(s.session_id).catch(() => null);
+      return {
+        ...s,
+        round: known ? s.round! : (v?.state.round ?? 0),
+        turn: known ? s.turn! : (v?.state.turn ?? null),
+        ...(v ? { rounds: v.config.rounds } : {}),
+      };
+    }),
+  );
+}
+
+const OPEN_FIRST = (a: TeamListItem, b: TeamListItem) =>
+  Number(a.phase === 'closed') - Number(b.phase === 'closed') ||
+  b.created_at.localeCompare(a.created_at) ||
+  a.session_id.localeCompare(b.session_id);
+
+export function TeamsScreen() {
+  const rows = useResource((d) => teamRows(d), []);
+  const reload = useDebounced(rows.reload, REFETCH_MS);
+  useLiveEvents((e) => {
+    if (isTeamEvent(e)) reload();
+  });
+  const sorted = useMemo(
+    () => (rows.status === 'ok' ? [...rows.data].sort(OPEN_FIRST) : []),
+    [rows],
+  );
+  const open = sorted.filter((s) => s.phase !== 'closed').length;
+  return (
+    <div className="page" data-testid="screen-teams">
+      <header className="page-head">
+        <div className="page-head__title">
+          <h1>Teams</h1>
+          {rows.status === 'ok' ? (
+            <p className="tm-facts">
+              <span>
+                {sorted.length} {sorted.length === 1 ? 'session' : 'sessions'}
+              </span>
+              <span>{open} being played</span>
+            </p>
+          ) : null}
+        </div>
+      </header>
+      {rows.status === 'loading' ? (
+        <LoadingBlock label="Loading team sessions" rows={4} height={56} />
+      ) : null}
+      {rows.status === 'error' ? (
+        <ErrorState error={rows.error} onRetry={rows.reload} title="Team sessions did not load" />
+      ) : null}
+      {rows.status === 'ok' && sorted.length === 0 ? (
+        <EmptyState icon={UsersThree} title="No team sessions yet">
+          <p>
+            Create one with <code>paddock team create</code>, then paste each seat&rsquo;s prompt
+            file into an agent. Its build shows here as it is played.
+          </p>
+        </EmptyState>
+      ) : null}
+      {rows.status === 'ok' && sorted.length > 0 ? (
+        <ol className="tm-list" data-testid="team-list">
+          <li className="tm-list__cols" aria-hidden="true">
+            <span>Team</span>
+            <span>Model</span>
+            <span>Phase</span>
+            <span>Round</span>
+            <span>Turn</span>
+            <span>Created</span>
+          </li>
+          {sorted.map((s) => (
+            <li key={s.session_id}>
+              <Link
+                to={{ name: 'team', id: s.session_id }}
+                className="tm-row"
+                data-testid="team-row"
+                data-team={s.session_id}
+                data-phase={s.phase}
+                data-halted={s.halted ? 'true' : undefined}
+              >
+                <span className="tm-row__team">{s.team}</span>
+                <span className="tm-row__model" title={s.model}>
+                  {s.model}
+                </span>
+                <span className="tm-row__phase">
+                  <PhaseMark phase={s.phase} halted={!!s.halted} />
+                </span>
+                <span className="tm-row__round">
+                  {s.phase === 'closed' || s.phase === 'joining' || s.round === 0
+                    ? null
+                    : `${s.round}${s.rounds ? ` of ${s.rounds}` : ''}`}
+                </span>
+                <span className="tm-row__turn">
+                  {s.turn && (s.phase === 'build' || s.phase === 'signoff') ? (
+                    <Seat role={s.turn} />
+                  ) : null}
+                </span>
+                <span className="tm-row__when">{formatDateTime(s.created_at)}</span>
+                <ArrowRight className="tm-row__go" aria-hidden="true" />
+              </Link>
+            </li>
+          ))}
+        </ol>
+      ) : null}
+    </div>
+  );
+}
+
+function Seat({ role }: { role: TeamRole }) {
+  return (
+    <span className="tm-seat">
+      <span
+        className="sc-swatch"
+        style={{ ['--role' as string]: ROLE_HEX[role] }}
+        aria-hidden="true"
+      />
+      {roleLabel(role)}
+    </span>
+  );
+}
+
+/** The phase in words, with a solid mark while it is being played (nothing pulses). */
+function PhaseMark({ phase, halted }: { phase: TeamListItem['phase']; halted: boolean }) {
+  if (halted)
+    return (
+      <span className="tm-phase tm-phase--halted" data-testid="halted">
+        <WarningOctagon aria-hidden="true" />
+        Halted
+      </span>
+    );
+  return (
+    <span className={`tm-phase tm-phase--${phase === 'closed' ? 'done' : 'live'}`}>
+      {phase === 'closed' ? null : <span className="status__dot" aria-hidden="true" />}
+      {PHASE_LABEL[phase]}
+    </span>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// One team
+// ---------------------------------------------------------------------------
+
+export function TeamScreen({ id, at, inquiry }: { id: string; at?: number; inquiry?: boolean }) {
+  const view = useResource((d) => d.getTeamLive(id), [id]);
+  const tracks = useResource((d) => d.listTracks(), []);
+  const [team, setTeam] = useState<LiveTeam | null>(null);
+  const teamRef = useLatest(team);
+
+  // Each read of the live view replaces what the events built up.
+  const loaded = view.status === 'ok' ? view.data : null;
+  const [seen, setSeen] = useState<typeof loaded>(null);
+  if (loaded && loaded !== seen) {
+    setSeen(loaded);
+    setTeam(liveTeamOf(loaded));
+  }
+
+  const refetch = useDebounced(view.reload, REFETCH_MS);
+  useLiveEvents((e) => {
+    const cur = teamRef.current;
+    if (!cur || !isTeamEvent(e) || e.session_id !== id) return;
+    const r = foldEvent(cur, e);
+    setTeam(r.team);
+    if (r.refetch) refetch();
+  });
+
+  const names = useMemo(
+    () => new Map(tracks.status === 'ok' ? tracks.data.map((t) => [t.id, t.name] as const) : []),
+    [tracks],
+  );
+  const trackName = useCallback((tid: string) => names.get(tid) ?? trackTitle(tid), [names]);
+  const onPosition = useCallback(
+    (seq: number | null) => {
+      history.replaceState(
+        history.state,
+        '',
+        href({
+          name: 'team',
+          id,
+          ...(seq !== null ? { at: seq } : {}),
+          ...(inquiry ? { inquiry: true } : {}),
+        }),
+      );
+    },
+    [id, inquiry],
+  );
+
+  const inquiryRef = useRef<HTMLDivElement>(null);
+  const ready = !!team;
+  useEffect(() => {
+    if (ready && inquiry) inquiryRef.current?.scrollIntoView?.({ block: 'start' });
+  }, [ready, inquiry]);
+
+  if (view.status === 'error' && !team) {
+    return (
+      <div className="page" data-testid="screen-team">
+        <ErrorState error={view.error} onRetry={view.reload} title="Team session did not load" />
+        <Link to={{ name: 'teams' }} className="btn">
+          All team sessions
+        </Link>
+      </div>
+    );
+  }
+  if (!team) {
+    return (
+      <div className="page" data-testid="screen-team" data-state="loading">
+        <LoadingBlock label="Loading the team's build" rows={2} height={240} />
+      </div>
+    );
+  }
+  return (
+    <div className="page tm-page" data-testid="screen-team" data-phase={team.phase}>
+      {team.halted ? (
+        <div className="notice notice--block" role="status" data-testid="halted">
+          <WarningOctagon className="notice__glyph notice__glyph--caution" aria-hidden="true" />
+          <span className="notice__text">
+            <strong>Halted.</strong>{' '}
+            {team.cannotContinue ?? 'This session cannot continue on this server.'}
+          </span>
+        </div>
+      ) : null}
+      <TeamView
+        record={team.record}
+        {...(at !== undefined ? { at } : {})}
+        autoplay={false}
+        trackName={trackName}
+        hrefOf={() => href({ name: 'teams' })}
+        back={{ href: href({ name: 'teams' }), label: 'Teams' }}
+        onPosition={onPosition}
+        live={{ phase: team.phase, round: team.round, turn: team.turn, halted: team.halted }}
+      />
+      <div ref={inquiryRef} className="tm-inquiry-anchor">
+        <TeamInquiry
+          id={id}
+          name={team.record.team.name}
+          phase={team.phase}
+          abandoned={team.abandoned}
+          trackName={trackName}
+        />
+      </div>
+    </div>
+  );
+}
+
+/** The showcase's data boundary over the operator routes, for the inquiry's ghost laps. */
+function liveSource(ds: DataSource, id: string): ShowcaseSource {
+  const none = () => Promise.reject(new Error('Not part of a live session'));
+  return {
+    index: none,
+    team: none,
+    replay: (runId) => ds.getTeamRunReplay(id, runId),
+    track: (trackId) => ds.getTrack(trackId),
+  };
+}
+
+/**
+ * The inquiry's document from a session record: only when its truth, its
+ * costs and its audit are all there. The ghost laps are each decision's
+ * largest difference on one track.
+ */
+export function teamDocOf(s: TeamSession): TeamDoc | null {
+  if (!s.truth || !s.baseline || !s.final || !s.decisions || !s.audit) return null;
+  if (s.decisions.length !== s.changes.length) return null;
+  const ghosts: TeamDoc['ghosts'] = s.decisions.flatMap((d) => {
+    if (d.in_final_car.status !== 'evaluated') return [];
+    const tracks = (d.in_final_car.tracks ?? []).filter((t) => t.with_run_id && t.without_run_id);
+    const top = [...tracks].sort((a, b) => Math.abs(b.delta_s) - Math.abs(a.delta_s))[0];
+    return top
+      ? [
+          {
+            change: d.change,
+            track_id: top.track_id,
+            with_run_id: top.with_run_id,
+            without_run_id: top.without_run_id,
+            delta_s: top.delta_s,
+          },
+        ]
+      : [];
+  });
+  const replays: TeamDoc['replays'] = ghosts.flatMap((g) => [
+    { run_id: g.with_run_id, track_id: g.track_id, file: g.with_run_id },
+    { run_id: g.without_run_id, track_id: g.track_id, file: g.without_run_id },
+  ]);
+  return {
+    session: {
+      ...s,
+      truth: s.truth,
+      baseline: s.baseline,
+      final: s.final,
+      decisions: s.decisions,
+      audit: s.audit,
+    },
+    replays,
+    ghosts,
+  };
+}
+
+type Ask = 'idle' | 'confirm' | 'loading';
+
+function TeamInquiry({
+  id,
+  name,
+  phase,
+  abandoned,
+  trackName,
+}: {
+  id: string;
+  name: string;
+  phase: LiveTeam['phase'];
+  abandoned: boolean;
+  trackName: (id: string) => string;
+}) {
+  const ds = useData();
+  const closed = phase === 'closed';
+  const [ask, setAsk] = useState<Ask>('idle');
+  const [record, setRecord] = useState<TeamSession | null>(null);
+  const [error, setError] = useState<Error | null>(null);
+  const source = useMemo(() => liveSource(ds, id), [ds, id]);
+
+  // A truth read, made only from here, on the operator's ask.
+  const read = (reveal: boolean) => {
+    setAsk('loading');
+    setError(null);
+    ds.exportTeam(id, { reveal }).then(
+      (r) => {
+        setRecord(r);
+        setAsk('idle');
+      },
+      (e: unknown) => {
+        setError(e instanceof Error ? e : new Error(String(e)));
+        setAsk('idle');
+      },
+    );
+  };
+
+  const doc = record ? teamDocOf(record) : null;
+  return (
+    <section
+      className="sc-inquiry tm-inquiry"
+      aria-labelledby="tm-inquiry-title"
+      data-testid="team-inquiry"
+      data-read={record ? 'true' : 'false'}
+    >
+      <header className="sc-inquiry__head">
+        <h2 className="sc-inquiry__title" id="tm-inquiry-title">
+          Stewards&rsquo; inquiry
+        </h2>
+        <span className="sc-inquiry__team">{name}</span>
+      </header>
+      {record && doc ? (
+        <RevealProvider>
+          <Inquiry row={{ session_id: id, name }} doc={doc} source={source} trackName={trackName} />
+        </RevealProvider>
+      ) : record ? (
+        <EarlyTruth record={record} closed={closed} onAgain={() => read(!closed)} />
+      ) : (
+        <div className="tm-seal" data-testid="inquiry-sealed">
+          {closed ? (
+            <>
+              <p className="tm-seal__state">
+                {abandoned ? 'The session was abandoned.' : 'The inquiry has closed.'}
+              </p>
+              <p className="tm-seal__note">
+                Opening it reads the truth: the first read is recorded, and a steward verdict given
+                after it is flagged by the audit.
+              </p>
+              <div className="tm-seal__actions">
+                <button
+                  type="button"
+                  className="btn btn--primary"
+                  onClick={() => read(false)}
+                  disabled={ask === 'loading'}
+                  data-testid="open-inquiry"
+                >
+                  <Eye aria-hidden="true" />
+                  {ask === 'loading' ? 'Opening' : 'Open the inquiry'}
+                </button>
+              </div>
+            </>
+          ) : ask === 'confirm' || (ask === 'loading' && !closed) ? (
+            <div
+              className="tm-confirm"
+              role="group"
+              aria-labelledby="tm-confirm-q"
+              data-testid="reveal-confirm"
+            >
+              <p className="tm-seal__state" id="tm-confirm-q">
+                Reveal the truth before the inquiry closes?
+              </p>
+              <p className="tm-seal__note">
+                The session is marked as revealed early, and any answer given after this is flagged
+                by the audit. It cannot be undone.
+              </p>
+              <div className="tm-seal__actions">
+                <button
+                  type="button"
+                  className="btn btn--danger"
+                  onClick={() => read(true)}
+                  disabled={ask === 'loading'}
+                  data-testid="reveal-early-confirm"
+                >
+                  {ask === 'loading' ? 'Revealing' : 'Reveal early'}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn--ghost"
+                  onClick={() => setAsk('idle')}
+                  disabled={ask === 'loading'}
+                  data-testid="reveal-early-cancel"
+                >
+                  Keep it sealed
+                </button>
+              </div>
+            </div>
+          ) : (
+            <>
+              <p className="tm-seal__state">
+                Sealed until the inquiry closes
+                {phase === 'inquiry' ? '. The seats are answering now.' : '.'}
+              </p>
+              <p className="tm-seal__note">
+                The seat with the brief, the answers and what each decision cost show here once it
+                closes.
+              </p>
+              <div className="tm-seal__actions">
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() => setAsk('confirm')}
+                  data-testid="reveal-early"
+                >
+                  Reveal early
+                </button>
+              </div>
+            </>
+          )}
+          {error ? (
+            <ErrorState
+              error={error}
+              title="The inquiry did not open"
+              onRetry={() => read(!closed)}
+            />
+          ) : null}
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** A record without its costs: revealed before the inquiry closed, or closed with its costs still running. */
+function EarlyTruth({
+  record,
+  closed,
+  onAgain,
+}: {
+  record: TeamSession;
+  closed: boolean;
+  onAgain: () => void;
+}) {
+  const brief = record.truth?.brief_seat ?? null;
+  return (
+    <div className="tm-early" data-testid="early-truth">
+      <p className="sc-verdict__line" data-brief={brief ?? 'none'}>
+        {brief ? (
+          <>
+            <RoleTag role={brief} className="sc-tag--big" /> had the brief.
+          </>
+        ) : (
+          <>No one had a brief.</>
+        )}
+      </p>
+      <p className="tm-seal__note">
+        {closed
+          ? 'The decision costs are still being computed; the votes and costs show once they are done.'
+          : 'Revealed early: this session is now marked as such. The answers and the decision costs come once the inquiry closes.'}
+      </p>
+      {closed ? (
+        <div className="tm-seal__actions">
+          <button type="button" className="btn" onClick={onAgain}>
+            Read again
+          </button>
+        </div>
+      ) : null}
+    </div>
+  );
+}

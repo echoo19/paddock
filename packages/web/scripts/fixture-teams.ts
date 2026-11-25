@@ -95,6 +95,7 @@ export function liveEventsOf(s: TeamSession): Row[] {
       by: s.signoff.by,
       round: s.config.rounds,
       design_state: s.signoff.design_state,
+      ...(s.signoff.entry_id ? { entry_id: s.signoff.entry_id } : {}),
       ...(s.signoff.note ? { note: s.signoff.note } : {}),
     });
   return rows.sort((a, b) => a.seq - b.seq || (a.kind === 'design' ? 1 : 0));

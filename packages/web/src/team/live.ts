@@ -104,7 +104,7 @@ const int = (v: unknown): number | undefined =>
 
 function resultOf(r: unknown): TeamRunResult {
   const o = isObj(r) ? r : {};
-  const out: TeamRunResult = { status: String(o.status ?? 'unknown') };
+  const out: TeamRunResult = { status: typeof o.status === 'string' ? o.status : 'unknown' };
   if (typeof o.total_time_s === 'number') out.total_time_s = o.total_time_s;
   if (typeof o.best_lap_s === 'number') out.best_lap_s = o.best_lap_s;
   if (Array.isArray(o.lap_times_s)) out.lap_times_s = o.lap_times_s as number[];
@@ -166,7 +166,7 @@ export function rowRadio(e: TeamLogEvent): TeamRadioMessage {
     from,
     ...(from === 'paddock' && isRole(e.seat) ? { about: e.seat } : {}),
     round: e.round as number,
-    message: String(e.message ?? ''),
+    message: typeof e.message === 'string' ? e.message : '',
     ...(change !== undefined ? { change } : {}),
     ...(test !== undefined ? { test } : {}),
   };
@@ -234,6 +234,7 @@ export function liveTeamOf(view: TeamLiveView): LiveTeam {
           by: sign.by === 'automatic' ? 'automatic' : 'race_engineer',
           at: sign.at,
           design_state: sign.design_state as number,
+          ...(typeof sign.entry_id === 'string' ? { entry_id: sign.entry_id } : {}),
           ...(typeof sign.note === 'string' ? { note: sign.note } : {}),
         }
       : null,

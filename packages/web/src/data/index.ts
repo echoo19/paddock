@@ -20,8 +20,14 @@ export function chooseDataSource(
   const param = new URLSearchParams(search).get('fixtures');
   if (param === '1' || param === 'true') {
     // `keys=1`: a fixture server that needs agent keys, as one reachable beyond loopback.
-    const keys = new URLSearchParams(search).get('keys') === '1';
-    return new FixtureDataSource(keys ? { agentKeys: true } : {});
+    const q = new URLSearchParams(search);
+    const keys = q.get('keys') === '1';
+    // `team_step=<ms>`: pace the team session fixture mode plays as if live (screenshots, tests).
+    const step = Number(q.get('team_step'));
+    return new FixtureDataSource({
+      ...(keys ? { agentKeys: true } : {}),
+      ...(Number.isFinite(step) && step > 0 ? { teamStepMs: step } : {}),
+    });
   }
   if (param === '0' || param === 'false')
     return new HttpDataSource(env.VITE_PADDOCK_API ? { baseUrl: env.VITE_PADDOCK_API } : {});
