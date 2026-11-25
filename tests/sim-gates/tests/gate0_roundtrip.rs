@@ -5,6 +5,11 @@
 //! JSON, with numbers compared by value. Each type must also refuse a document with an unknown
 //! top-level field or with any top-level field the schema lists as required removed, so the
 //! Rust types are as strict as the schemas at the root.
+//!
+//! Schemas the simulator never consumes have TypeScript types only (DECISIONS.md, 2026-11-24:
+//! `audit` and `rationale`). They are listed by name in `TS_ONLY`; any other schema without a
+//! Rust type fails here rather than being skipped. Their examples are round-tripped through the
+//! TS types by `tests/gates/phase0`.
 
 use std::path::{Path, PathBuf};
 
@@ -17,6 +22,22 @@ use sim_core::{
 use sim_gates::{json_files, read_json};
 
 const SCHEMA_SUFFIX: &str = ".schema.json";
+
+/// Schemas with TypeScript types only, by the orchestrator's ruling. Not round-tripped in Rust.
+const TS_ONLY: &[&str] = &["audit", "rationale"];
+
+/// Schemas that have a Rust type in sim-core.
+const RUST_TYPED: &[&str] = &[
+    "design",
+    "entry",
+    "race-result",
+    "replay",
+    "ruleset",
+    "telemetry",
+    "track",
+    "track-geometry",
+    "validation-result",
+];
 
 fn schema_kinds() -> Vec<String> {
     json_files("schemas")
@@ -50,6 +71,14 @@ fn through_kind(kind: &str, value: &Value) -> Result<Value, String> {
         "validation-result" => through::<ValidationResult>(value),
         other => panic!("gate 0 has no Rust type mapped for schema {other:?}"),
     }
+}
+
+/// The files whose schema has a Rust type.
+fn rust_cases() -> Vec<(String, PathBuf)> {
+    cases()
+        .into_iter()
+        .filter(|(kind, _)| !TS_ONLY.contains(&kind.as_str()))
+        .collect()
 }
 
 /// `None` when equal; numbers compare by value so `47` and `47.0` match.
@@ -161,9 +190,30 @@ fn every_schema_has_a_file_to_round_trip() {
 }
 
 #[test]
+fn every_schema_is_rust_typed_or_ruled_ts_only() {
+    let mut kinds = schema_kinds();
+    kinds.sort();
+    let mut expected: Vec<String> = RUST_TYPED
+        .iter()
+        .chain(TS_ONLY)
+        .map(|k| (*k).to_owned())
+        .collect();
+    expected.sort();
+    assert_eq!(
+        kinds, expected,
+        "a schema is neither Rust-typed nor in the TS-only ruling"
+    );
+    assert!(RUST_TYPED.iter().all(|k| !TS_ONLY.contains(k)));
+    // Every Rust-typed kind is mapped (through_kind panics on an unmapped kind).
+    for kind in RUST_TYPED {
+        let _ = through_kind(kind, &Value::Null);
+    }
+}
+
+#[test]
 fn every_file_round_trips_through_its_rust_type() {
     let mut failures = Vec::new();
-    for (kind, path) in cases() {
+    for (kind, path) in rust_cases() {
         let original = read_json(relative(&path));
         match through_kind(&kind, &original) {
             Err(err) => failures.push(format!(
@@ -194,7 +244,7 @@ fn every_file_round_trips_through_its_rust_type() {
 fn rust_types_reject_unknown_and_missing_top_level_fields() {
     let mut failures = Vec::new();
     let mut checked = 0;
-    for (kind, path) in cases() {
+    for (kind, path) in rust_cases() {
         let original = read_json(relative(&path));
         let schema = read_json(format!("schemas/{kind}{SCHEMA_SUFFIX}"));
         let object: &Map<String, Value> = original.as_object().expect("top level is an object");
