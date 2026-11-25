@@ -19,8 +19,8 @@ import {
 import { ToolFailure } from './errors.js';
 import { seededGrid } from './gauntlet.js';
 import type { Paddock } from './paddock.js';
-import { teamSessionRecord } from './team-record.js';
-import { headlines, teamReport } from './team-report.js';
+import { markTruthReads, teamSessionRecord } from './team-record.js';
+import { headlines, reportSessions, teamReport } from './team-report.js';
 import type { LoadedTrack } from './tracks.js';
 import { readJsonGz } from './util.js';
 
@@ -39,11 +39,14 @@ function sortedTracks(p: Paddock): LoadedTrack[] {
   );
 }
 
-/** Sessions whose car has been signed off, oldest first. */
+/** Closed, not abandoned sessions whose car has been signed off, oldest first: what a bare race takes. */
 function signedOff(p: Paddock): string[] {
   return p.teams
     .listSessions()
-    .filter((s) => p.teams.state(s.session_id).entry_id)
+    .filter((s) => {
+      const st = p.teams.state(s.session_id);
+      return s.phase === 'closed' && !st.abandoned && st.entry_id;
+    })
     .map((s) => s.session_id);
 }
 
@@ -133,47 +136,99 @@ export function ghostsOf(record: TeamSession): ShowcaseTeam['ghosts'] {
   return out;
 }
 
-/** Builds every document of the bundle. Waits for any decision costs still being computed. */
+/** A race takes at most this many cars, so the hero race and the leaderboard show at most this many teams. */
+export const SHOWCASE_MAX_TEAMS = 12;
+
+/**
+ * Builds every document of the bundle. Waits for any decision costs still
+ * being computed.
+ *
+ * Eligible teams are closed, not abandoned, have their costs, and are not
+ * flagged by the audit (unless `includeFlagged`). The embedded report covers
+ * every eligible session, with the open and flagged ones counted as left out;
+ * the leaderboard, the team documents and the hero race cover the selected
+ * ones: `teams` when given, otherwise every eligible team, which must then be
+ * at most twelve. Every session the bundle shows the truth of is a truth read.
+ */
 export async function buildShowcase(
   p: Paddock,
-  opts: { includeFlagged?: boolean; track_id?: string; laps?: number; seed?: number } = {},
+  opts: {
+    includeFlagged?: boolean;
+    teams?: string[];
+    track_id?: string;
+    laps?: number;
+    seed?: number;
+  } = {},
 ): Promise<ShowcaseBundle> {
   const leftOut: ShowcaseBundle['left_out'] = [];
-  const records: TeamSession[] = [];
+  const reasons = new Map<string, string>();
+  const leave = (session_id: string, reason: string): void => {
+    leftOut.push({ session_id, reason });
+    reasons.set(session_id, reason);
+  };
+  // Every non-abandoned session goes to the report, which counts the open and flagged ones as left out.
+  const reportRecords: TeamSession[] = [];
+  const candidates: TeamSession[] = [];
   for (const s of p.teams.listSessions()) {
     if (p.teams.state(s.session_id).abandoned) {
-      leftOut.push({ session_id: s.session_id, reason: 'abandoned by the operator' });
+      leave(s.session_id, 'abandoned');
       continue;
     }
     if (s.phase !== 'closed') {
-      leftOut.push({ session_id: s.session_id, reason: `still open (${s.phase})` });
+      leave(s.session_id, `still open (${s.phase})`);
+      reportRecords.push(teamSessionRecord(p, s.session_id, { calls: false }));
       continue;
     }
     try {
       await p.teamCosts.get(s.session_id);
     } catch (err) {
-      leftOut.push({
-        session_id: s.session_id,
-        reason: `its decision costs could not be computed: ${err instanceof Error ? err.message : String(err)}`,
-      });
+      leave(
+        s.session_id,
+        `its decision costs could not be computed: ${err instanceof Error ? err.message : String(err)}`,
+      );
+      reportRecords.push(teamSessionRecord(p, s.session_id, { calls: false }));
       continue;
     }
-    records.push(teamSessionRecord(p, s.session_id, { calls: false }));
+    const record = teamSessionRecord(p, s.session_id, { calls: false });
+    reportRecords.push(record);
+    candidates.push(record);
   }
-  const shown = records.filter((r) => {
+  const eligible = candidates.filter((r) => {
     if (r.audit?.flagged && !opts.includeFlagged) {
-      leftOut.push({
-        session_id: r.session_id,
-        reason: 'flagged by the audit (--include-flagged shows it)',
-      });
+      leave(r.session_id, 'flagged by the audit (--include-flagged shows it)');
       return false;
     }
     if (!r.final) {
-      leftOut.push({ session_id: r.session_id, reason: 'no final times' });
+      leave(r.session_id, 'no final times');
       return false;
     }
     return true;
   });
+  let shown = eligible;
+  if (opts.teams?.length) {
+    const wanted = [...new Set(opts.teams)];
+    const problems = wanted.flatMap((id) =>
+      eligible.some((r) => r.session_id === id)
+        ? []
+        : [`${id}: ${reasons.get(id) ?? 'there is no such team session'}`],
+    );
+    if (problems.length)
+      throw new ToolFailure(
+        'invalid_arguments',
+        `These teams cannot be shown: ${problems.join('; ')}.`,
+      );
+    shown = eligible.filter((r) => wanted.includes(r.session_id));
+    for (const r of eligible)
+      if (!wanted.includes(r.session_id))
+        leftOut.push({ session_id: r.session_id, reason: 'not selected' });
+  } else if (eligible.length > SHOWCASE_MAX_TEAMS)
+    throw new ToolFailure(
+      'invalid_arguments',
+      `${eligible.length} teams are eligible for the showcase, and its race takes at most ${SHOWCASE_MAX_TEAMS}. ` +
+        `Choose the teams with --teams <id,...>. Eligible: ${eligible
+          .map((r) => `${r.session_id} (Team ${r.config.team.name}, ${r.config.model})`)
+          .join(', ')}.`,
+    );
   if (shown.length < 2)
     throw new ToolFailure(
       'conflict',
@@ -185,6 +240,14 @@ export async function buildShowcase(
     ...(opts.laps !== undefined ? { laps: opts.laps } : {}),
     ...(opts.seed !== undefined ? { seed: opts.seed } : {}),
   });
+  const report = teamReport(reportRecords, { includeFlagged: opts.includeFlagged === true });
+  const read = new Map<string, TeamSession>();
+  for (const r of [
+    ...reportSessions(reportRecords, { includeFlagged: opts.includeFlagged === true }).included,
+    ...shown,
+  ])
+    read.set(r.session_id, r);
+  await markTruthReads(p, [...read.values()], 'The showcase');
   const files: ShowcaseFile[] = [];
   const replays = new Map<string, { track_id: string; replay: Replay }>();
   const tracks = new Set<string>([race.race.track_id]);
@@ -241,7 +304,6 @@ export async function buildShowcase(
   });
   rows.sort((a, b) => a.position - b.position);
 
-  const report = teamReport(records, { includeFlagged: opts.includeFlagged === true });
   const index: Showcase = {
     format: 'paddock-showcase-1',
     sim_version: p.simVersion,

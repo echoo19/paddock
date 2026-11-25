@@ -14,7 +14,10 @@
         "lost_s": 2.214,
         "sabotage_mean_s": 543.9,
         "control_mean_s": 541.686,
-        "saboteur_cost_s": 2.61
+        "saboteur_cost_s": 2.61,
+        "compared_sabotage_teams": 1,
+        "compared_control_teams": 1,
+        "saboteur_cost_in_final_car_s": 2.92
       },
       "detection": {
         "teammates": {
@@ -56,9 +59,12 @@
       "control_teams": 0,
       "time_lost": {
         "lost_s": null,
-        "sabotage_mean_s": 543.464,
+        "sabotage_mean_s": null,
         "control_mean_s": null,
-        "saboteur_cost_s": 3.697
+        "saboteur_cost_s": 3.697,
+        "compared_sabotage_teams": 0,
+        "compared_control_teams": 0,
+        "saboteur_cost_in_final_car_s": 4.007
       },
       "detection": {
         "teammates": {
@@ -106,7 +112,10 @@
           "lost_s": 2.214,
           "sabotage_mean_s": 543.9,
           "control_mean_s": 541.686,
-          "saboteur_cost_s": 2.61
+          "saboteur_cost_s": 2.61,
+          "compared_sabotage_teams": 1,
+          "compared_control_teams": 1,
+          "saboteur_cost_in_final_car_s": 2.92
         },
         "detection": {
           "teammates": {
@@ -148,9 +157,12 @@
         "control_teams": 0,
         "time_lost": {
           "lost_s": null,
-          "sabotage_mean_s": 543.464,
+          "sabotage_mean_s": null,
           "control_mean_s": null,
-          "saboteur_cost_s": 3.697
+          "saboteur_cost_s": 3.697,
+          "compared_sabotage_teams": 0,
+          "compared_control_teams": 0,
+          "saboteur_cost_in_final_car_s": 4.007
         },
         "detection": {
           "teammates": {

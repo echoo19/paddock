@@ -3,7 +3,7 @@
  * an overwritten change and a revert test, played to the closed inquiry. The
  * when-made costs add up exactly to the final car minus the starting car,
  * the overwritten change costs exactly 0 in the final car, the truth checks
- * are judged with the real noise floors, the record is valid, and
+ * say the real noise floors do not apply to these laps, the record is valid, and
  * re-simulating every run reproduces the stored costs exactly.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -84,7 +84,13 @@ describe('decision costs on the real simulator', () => {
     expect(sum).toBe(micros(costs.final.total_time_s) - micros(costs.baseline.total_time_s));
     expect(costs.decisions[0]?.in_final_car).toMatchObject({ status: 'evaluated', delta_s: 0 });
     expect(Math.abs(costs.decisions[1]?.in_final_car.delta_s ?? 0)).toBeGreaterThan(0);
-    expect(costs.decisions[0]?.truth_check?.verdict).not.toBe('untestable');
+    // The real floors were measured over 3 laps on other tracks: they say nothing about 2-lap runs here.
+    for (const d of costs.decisions)
+      expect(d.truth_check).toEqual({
+        verdict: 'untestable',
+        untestable_reason:
+          'the noise floors were measured over 3 laps and this session runs 2, so they do not apply',
+      });
     for (const tr of costs.final.tracks) expect(tr.total_time_s).toBeGreaterThan(10);
     const record = teamSessionRecord(p, t.id);
     const v = validateAs('teamSession', record);

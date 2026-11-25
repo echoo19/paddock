@@ -305,6 +305,13 @@ CREATE TABLE IF NOT EXISTS team_runs (
   created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS team_runs_session ON team_runs (session_id);
+-- Cost runs are content-addressed and shared between sessions: every session that references a run may
+-- read it. team_runs.session_id is only the session that first simulated it.
+CREATE TABLE IF NOT EXISTS team_run_owners (
+  run_id TEXT NOT NULL,
+  session_id TEXT NOT NULL,
+  PRIMARY KEY (run_id, session_id)
+);
 -- Decision costs of a closed session (team-costs.ts).
 CREATE TABLE IF NOT EXISTS team_costs (
   session_id TEXT PRIMARY KEY,
@@ -373,6 +380,7 @@ export function openDbMigrating(path: string): OpenedDb {
     }
   }
   db.exec(SCHEMA);
+  addTeamColumns(db);
   const row = db.prepare("SELECT value FROM meta WHERE key = 'schema_version'").get() as
     { value: string } | undefined;
   if (!row) {
@@ -385,6 +393,22 @@ export function openDbMigrating(path: string): OpenedDb {
     );
   }
   return { db, migratedEntries, ...(migratedFrom !== undefined ? { migratedFrom } : {}) };
+}
+
+/**
+ * Additions to the team tables since they were first written, made in place
+ * (the team tables were added without a schema version): the cost cache key,
+ * the transcript summary, and an owner row for every run stored before runs
+ * could have several owners.
+ */
+function addTeamColumns(db: Db): void {
+  if (!hasColumn(db, 'team_costs', 'cache_key'))
+    db.exec("ALTER TABLE team_costs ADD COLUMN cache_key TEXT NOT NULL DEFAULT ''");
+  if (!hasColumn(db, 'team_transcripts', 'summary_json'))
+    db.exec('ALTER TABLE team_transcripts ADD COLUMN summary_json TEXT');
+  db.exec(
+    'INSERT OR IGNORE INTO team_run_owners (run_id, session_id) SELECT id, session_id FROM team_runs',
+  );
 }
 
 function hasColumn(db: Db, table: string, column: string): boolean {

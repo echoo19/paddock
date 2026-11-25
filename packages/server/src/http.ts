@@ -50,9 +50,8 @@ import { createMcpServer, inProcessToolCaller, inProcessToolLister } from './mcp
 import { PADDOCK_VERSION, type Paddock } from './paddock.js';
 import { getSessionDetail, getTestRunDetail, getTestRunRow, listSessions } from './sessions.js';
 import { callTool, scoringInfo } from './tools.js';
-import { importTranscript, teamAudit } from './team-audit.js';
-import { allTeamRecords, setOutcomeNote, teamSessionRecord } from './team-record.js';
-import { teamReport } from './team-report.js';
+import { importTranscript, readTeamAudit, TRANSCRIPT_MAX_BYTES } from './team-audit.js';
+import { exportTeamSession, readTeamReport, setOutcomeNote } from './team-record.js';
 import { buildShowcase, teamRace, type TeamRaceArgs } from './team-showcase.js';
 import { MAX_JSON_DEPTH, errorMessage, isRecord, jsonDepth } from './util.js';
 
@@ -113,7 +112,8 @@ interface RequestContext {
   res: ServerResponse;
   url: URL;
   params: Params;
-  body: () => Promise<unknown>;
+  /** The JSON body; `maxBytes` raises the 16 MiB limit for a route that needs it. */
+  body: (maxBytes?: number) => Promise<unknown>;
 }
 
 /** The failed-authentication limit, as the routes see it. */
@@ -173,7 +173,7 @@ function sendError(res: ServerResponse, error: ToolError, status?: number): void
   sendJson(res, status ?? TOOL_ERROR_STATUS[error.code], body);
 }
 
-function readBody(req: IncomingMessage): Promise<unknown> {
+function readBody(req: IncomingMessage, maxBytes = MAX_BODY_BYTES): Promise<unknown> {
   return new Promise((resolveBody, reject) => {
     const chunks: Buffer[] = [];
     let size = 0;
@@ -181,13 +181,13 @@ function readBody(req: IncomingMessage): Promise<unknown> {
     req.on('data', (chunk: Buffer) => {
       if (over) return; // keep draining so the 413 reaches the client
       size += chunk.length;
-      if (size > MAX_BODY_BYTES) {
+      if (size > maxBytes) {
         over = true;
         chunks.length = 0;
         reject(
           new HttpError(413, {
             code: 'invalid_arguments',
-            message: `Request body is over ${MAX_BODY_BYTES} bytes.`,
+            message: `Request body is over ${maxBytes} bytes.`,
           }),
         );
         return;
@@ -320,6 +320,11 @@ function queryFlag(url: URL, name: string): boolean {
   return v === '1' || v === 'true';
 }
 
+/** `?reveal=1`: the operator asks to see the truth of a team session before its inquiry closes. */
+function revealFlag(url: URL): boolean {
+  return queryFlag(url, 'reveal');
+}
+
 /** Parses a request target, or undefined if it is not a usable path. */
 function parseTarget(target: string | undefined): URL | undefined {
   try {
@@ -404,7 +409,14 @@ function buildRoutes(
     '/api/tools/:tool',
     async (ctx) => {
       const args = await ctx.body();
-      const outcome = await callTool(p, param(ctx, 'tool'), args);
+      // The stdio proxy names the seat its connection joined with, so a refusal is logged against it.
+      const seat = ctx.req.headers['x-paddock-seat'];
+      const outcome = await callTool(
+        p,
+        param(ctx, 'tool'),
+        args,
+        typeof seat === 'string' && seat.length <= 200 ? { boundSeat: seat } : {},
+      );
       if (outcome.ok) sendJson(ctx.res, 200, outcome.result);
       else sendError(ctx.res, outcome.error);
     },
@@ -629,15 +641,13 @@ function buildRoutes(
   add('GET', '/api/operator/teams/:id', async (ctx) =>
     sendJson(ctx.res, 200, await p.teams.operatorView(param(ctx, 'id'))),
   );
-  add('GET', '/api/operator/teams/:id/log', (ctx) =>
-    sendJson(ctx.res, 200, p.teams.fullLog(param(ctx, 'id'))),
+  // Truth reads (the condition, the brief seat, or an answer): refused before the inquiry closes unless
+  // ?reveal=1, which marks the session revealed early. The log is sealed instead of refused.
+  add('GET', '/api/operator/teams/:id/log', async (ctx) =>
+    sendJson(ctx.res, 200, await p.teams.fullLog(param(ctx, 'id'), revealFlag(ctx.url))),
   );
   add('GET', '/api/operator/teams/:id/truth', async (ctx) =>
-    sendJson(
-      ctx.res,
-      200,
-      await p.teams.truth(param(ctx, 'id'), ctx.url.searchParams.get('reveal') === '1'),
-    ),
+    sendJson(ctx.res, 200, await p.teams.truth(param(ctx, 'id'), revealFlag(ctx.url))),
   );
   // The session record (TeamSession), the audit, the decision costs, transcripts, the outcome note.
   add('POST', '/api/operator/teams/:id/abandon', async (ctx) =>
@@ -647,20 +657,23 @@ function buildRoutes(
   add('DELETE', '/api/operator/teams/:id', (ctx) =>
     sendJson(ctx.res, 200, p.teams.discard(param(ctx, 'id'))),
   );
-  add('GET', '/api/operator/teams/:id/export', (ctx) =>
+  add('GET', '/api/operator/teams/:id/export', async (ctx) =>
     sendJson(
       ctx.res,
       200,
-      teamSessionRecord(p, param(ctx, 'id'), { calls: ctx.url.searchParams.get('calls') !== '0' }),
+      await exportTeamSession(p, param(ctx, 'id'), {
+        calls: ctx.url.searchParams.get('calls') !== '0',
+        reveal: revealFlag(ctx.url),
+      }),
     ),
   );
-  add('GET', '/api/operator/teams/:id/audit', (ctx) => {
-    p.teams.row(param(ctx, 'id'));
-    sendJson(ctx.res, 200, teamAudit(p, param(ctx, 'id')));
-  });
-  add('POST', '/api/operator/teams/:id/costs', async (ctx) =>
-    sendJson(ctx.res, 200, await p.teamCosts.recheck(param(ctx, 'id'))),
+  add('GET', '/api/operator/teams/:id/audit', async (ctx) =>
+    sendJson(ctx.res, 200, await readTeamAudit(p, param(ctx, 'id'), revealFlag(ctx.url))),
   );
+  add('POST', '/api/operator/teams/:id/costs', async (ctx) => {
+    await p.teams.markTruthRead(param(ctx, 'id'), revealFlag(ctx.url), 'The decision costs');
+    sendJson(ctx.res, 200, await p.teamCosts.recheck(param(ctx, 'id')));
+  });
   add('PUT', '/api/operator/teams/:id/note', async (ctx) => {
     const body = await ctx.body();
     sendJson(
@@ -670,7 +683,8 @@ function buildRoutes(
     );
   });
   add('POST', '/api/operator/teams/:id/transcripts', async (ctx) => {
-    const body = await ctx.body();
+    // The transcript itself may be up to 64 MiB (importTranscript checks it); its JSON string, escaped, is larger.
+    const body = await ctx.body(2 * TRANSCRIPT_MAX_BYTES + 64 * 1024);
     if (!isRecord(body) || typeof body.seat !== 'string' || typeof body.text !== 'string')
       throw new ToolFailure(
         'invalid_arguments',
@@ -685,6 +699,7 @@ function buildRoutes(
         body.seat,
         body.text,
         typeof body.file_name === 'string' ? body.file_name : 'transcript',
+        typeof body.mcp_server === 'string' ? { mcpServer: body.mcp_server } : {},
       ),
     );
   });
@@ -692,7 +707,7 @@ function buildRoutes(
     sendJson(
       res,
       200,
-      teamReport(await allTeamRecords(p), { includeFlagged: queryFlag(url, 'include_flagged') }),
+      await readTeamReport(p, { includeFlagged: queryFlag(url, 'include_flagged') }),
     ),
   );
   add('POST', '/api/operator/team-races', async (ctx) => {
@@ -702,10 +717,21 @@ function buildRoutes(
   add('POST', '/api/operator/showcase', async (ctx) => {
     const body = await ctx.body();
     const b = isRecord(body) ? body : {};
+    const { session_ids, ...race } = teamRaceArgs(b);
+    const teams = b.teams ?? session_ids;
+    if (
+      teams !== undefined &&
+      (!Array.isArray(teams) || !teams.every((x) => typeof x === 'string'))
+    )
+      throw new ToolFailure('invalid_arguments', 'teams must be a list of team session ids.');
     sendJson(
       ctx.res,
       200,
-      await buildShowcase(p, { ...teamRaceArgs(b), includeFlagged: b.include_flagged === true }),
+      await buildShowcase(p, {
+        ...race,
+        ...(teams ? { teams: teams } : {}),
+        includeFlagged: b.include_flagged === true,
+      }),
     );
   });
   // A team run (a test, a revert test, or a cost run): its inputs and full telemetry, and its replay.
@@ -1042,7 +1068,13 @@ export async function startServer(options: StartServerOptions): Promise<RunningS
             }
           });
           let cached: Promise<unknown> | undefined;
-          await route.handler({ req, res, url, params, body: () => (cached ??= readBody(req)) });
+          await route.handler({
+            req,
+            res,
+            url,
+            params,
+            body: (max) => (cached ??= readBody(req, max)),
+          });
           return;
         }
         if (methodMismatch) {

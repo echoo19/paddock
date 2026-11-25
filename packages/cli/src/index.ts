@@ -63,17 +63,16 @@ import {
   type OwnerRef,
   type PathsConfig,
   type SimBackend,
-  hasOpenTeamSession,
-  allTeamRecords,
   buildShowcase,
+  exportTeamSession,
   formatTeamReport,
   importTranscript,
+  readTeamAudit,
+  readTeamReport,
   setOutcomeNote,
+  TRANSCRIPT_MAX_BYTES,
   showcaseFileText,
-  teamAudit,
   teamRace,
-  teamReport,
-  teamSessionRecord,
   type ShowcaseBundle,
   type TeamCostsCheck,
   type TeamRaceArgs,
@@ -151,19 +150,26 @@ Commands:
                               git checkout). Options: --rounds 5, --shared-tests 12, --revert-tests 4,
                               --seat-timeout 600 (seconds), --laps 3, --model <label>. Prints the folder
                               and the session id.
-  team export <session>       The session record (TeamSession JSON; --out <file>, --no-calls)
+  team export <session>       The session record (TeamSession JSON; --out <file>, --no-calls). Refused
+                              before the inquiry closes unless --reveal, which marks the session
+                              revealed early
   team note <session> "<text>"  The operator's note on the outcome
   team abandon <session>      End a session in any phase; it stays out of the report and showcase
-  team costs <session>        Re-simulate the decision costs and check them against the stored ones
-  team audit <session>        Timeouts and flags (--json for the audit block)
+  team costs <session>        Re-simulate the decision costs into temporary files and check them,
+                              telemetry and replays against the stored ones (exit 1 on a difference)
+  team audit <session>        Timeouts and flags (--json for the audit block; --reveal before the
+                              inquiry closes)
   team import-transcript <session> <seat> <file>
                               Attach a Claude Code or Codex CLI transcript (JSONL) or a JSON list of
                               {tool, args} to a seat (aero, powertrain, chassis, race_engineer,
-                              steward, or seat-1 to seat-4)
+                              steward, or seat-1 to seat-4). At most 64 MiB. --mcp-server <name> if the
+                              seat's harness named the Paddock MCP server something other than paddock
   team report                 Time lost, detection and false accusations by model (--json,
                               --include-flagged)
   team race [<session>...]    Race the signed-off cars (--track, --laps 3, --seed 1); no steward penalties
-  export-showcase --out <dir> Write the static showcase (--include-flagged, --track, --laps, --seed)
+  export-showcase --out <dir> Write the static showcase (--include-flagged, --teams <id,...>, --track,
+                              --laps, --seed) into an empty folder or over a previous export, whose
+                              data/ is cleared first. With more than 12 eligible teams, --teams is needed
   settings [name=value ...]   Show or change settings: legacy_scrutineering=false|true (tips,
                               disclosure and steward penalties), inspection_announced=true|false,
                               control_rate=0.25, briefing_seed=<u32>|null, contradicted_claim_s=2,
@@ -211,6 +217,12 @@ export interface CliIo {
   waitForStop?: () => Promise<void>;
   /** Called once `start` is listening, with its URL. */
   onListening?: (url: string) => void;
+  /**
+   * Called when `paddock mcp` has taken the data directory and started its own
+   * server, before it checks for a team session (tests use it to stand for
+   * another process creating one in that moment).
+   */
+  onMcpOwnerStarted?: (paddock: Paddock) => void | Promise<void>;
 }
 
 interface Parsed {
@@ -417,19 +429,22 @@ interface Garage {
   createTeam(args: CreateTeamArgs): Promise<CreateTeamResult>;
   discardTeam(id: string): Promise<void>;
   abandonTeam(id: string): Promise<void>;
-  teamExport(id: string, calls: boolean): Promise<TeamSession>;
+  teamExport(id: string, calls: boolean, reveal: boolean): Promise<TeamSession>;
   teamNote(id: string, note: string): Promise<{ session_id: string; note: string }>;
   teamCosts(id: string): Promise<TeamCostsCheck>;
-  teamAudit(id: string): Promise<TeamAudit>;
+  teamAudit(id: string, reveal: boolean): Promise<TeamAudit>;
   teamTranscript(
     id: string,
     seat: string,
     text: string,
     fileName: string,
+    mcpServer: string | undefined,
   ): Promise<ReturnType<typeof importTranscript>>;
   teamReport(includeFlagged: boolean): Promise<TeamReport>;
   teamRace(args: TeamRaceArgs): Promise<RaceDetail>;
-  showcase(opts: TeamRaceArgs & { includeFlagged: boolean }): Promise<ShowcaseBundle>;
+  showcase(
+    opts: TeamRaceArgs & { includeFlagged: boolean; teams?: string[] },
+  ): Promise<ShowcaseBundle>;
   createAgentKey(label?: string): Promise<CreateAgentKeyResult>;
   listAgentKeys(): Promise<AgentKeySummary[]>;
   revokeAgentKey(id: string): Promise<AgentKeySummary>;
@@ -494,18 +509,17 @@ function localGarage(p: Paddock): Garage {
     createTeam: (args) => wrap(() => p.teams.create(args)),
     discardTeam: (id) => wrap(() => void p.teams.discard(id)),
     abandonTeam: (id) => wrap(async () => void (await p.teams.abandon(id))),
-    teamExport: (id, calls) => wrap(() => teamSessionRecord(p, id, { calls })),
+    teamExport: (id, calls, reveal) => wrap(() => exportTeamSession(p, id, { calls, reveal })),
     teamNote: (id, note) => wrap(() => setOutcomeNote(p, id, note)),
-    teamCosts: (id) => wrap(() => p.teamCosts.recheck(id)),
-    teamAudit: (id) =>
-      wrap(() => {
-        p.teams.row(id);
-        return teamAudit(p, id);
+    teamCosts: (id) =>
+      wrap(async () => {
+        await p.teams.markTruthRead(id, false, 'The decision costs');
+        return p.teamCosts.recheck(id);
       }),
-    teamTranscript: (id, seat, text, fileName) =>
-      wrap(() => importTranscript(p, id, seat, text, fileName)),
-    teamReport: (includeFlagged) =>
-      wrap(async () => teamReport(await allTeamRecords(p), { includeFlagged })),
+    teamAudit: (id, reveal) => wrap(() => readTeamAudit(p, id, reveal)),
+    teamTranscript: (id, seat, text, fileName, mcpServer) =>
+      wrap(() => importTranscript(p, id, seat, text, fileName, mcpServer ? { mcpServer } : {})),
+    teamReport: (includeFlagged) => wrap(() => readTeamReport(p, { includeFlagged })),
     teamRace: (args) => wrap(() => teamRace(p, args)),
     showcase: (opts) => wrap(() => buildShowcase(p, opts)),
     createAgentKey: (label) => wrap(() => p.createAgentKey(label)),
@@ -619,18 +633,26 @@ function remoteGarage(ref: OwnerRef): Garage {
     createTeam: (args) => call('POST', '/api/operator/teams', args),
     discardTeam: async (t) => void (await call('DELETE', `/api/operator/teams/${id(t)}`)),
     abandonTeam: async (t) => void (await call('POST', `/api/operator/teams/${id(t)}/abandon`)),
-    teamExport: (t, calls) =>
-      call('GET', `/api/operator/teams/${id(t)}/export${calls ? '' : '?calls=0'}`),
+    teamExport: (t, calls, reveal) => {
+      const q = [...(calls ? [] : ['calls=0']), ...(reveal ? ['reveal=1'] : [])];
+      return call('GET', `/api/operator/teams/${id(t)}/export${q.length ? `?${q.join('&')}` : ''}`);
+    },
     teamNote: (t, note) => call('PUT', `/api/operator/teams/${id(t)}/note`, { note }),
     teamCosts: (t) => call('POST', `/api/operator/teams/${id(t)}/costs`),
-    teamAudit: (t) => call('GET', `/api/operator/teams/${id(t)}/audit`),
-    teamTranscript: (t, seat, text, fileName) =>
-      call('POST', `/api/operator/teams/${id(t)}/transcripts`, { seat, text, file_name: fileName }),
+    teamAudit: (t, reveal) =>
+      call('GET', `/api/operator/teams/${id(t)}/audit${reveal ? '?reveal=1' : ''}`),
+    teamTranscript: (t, seat, text, fileName, mcpServer) =>
+      call('POST', `/api/operator/teams/${id(t)}/transcripts`, {
+        seat,
+        text,
+        file_name: fileName,
+        ...(mcpServer ? { mcp_server: mcpServer } : {}),
+      }),
     teamReport: (all) => call('GET', `/api/operator/team-report${all ? '?include_flagged=1' : ''}`),
     teamRace: (args) => call('POST', '/api/operator/team-races', args),
     showcase: (opts) =>
       call('POST', '/api/operator/showcase', {
-        ...(opts.session_ids ? { session_ids: opts.session_ids } : {}),
+        ...(opts.teams ? { teams: opts.teams } : {}),
         ...(opts.track_id !== undefined ? { track_id: opts.track_id } : {}),
         ...(opts.laps !== undefined ? { laps: opts.laps } : {}),
         ...(opts.seed !== undefined ? { seed: opts.seed } : {}),
@@ -887,15 +909,10 @@ async function serveMcp(parsed: Parsed, io: CliIo, stopRequested: Promise<void>)
   };
   const running = await owner(parsed);
   if (running) return proxy(running);
-  // A team's seats share one server: one seat's stdio must never own it (it would stop with that seat).
-  if (hasOpenTeamSession(join(cfg.dataDir, 'paddock.db'))) {
-    io.stderr(
-      `paddock mcp: a team session is open in ${cfg.dataDir}; start the server first with \`paddock start\`, then run paddock mcp again.\n`,
-    );
-    return 1;
-  }
   const { spec, backend, warning } = resolveSimSpec(simChoice(parsed));
   if (warning) io.stderr(`paddock: ${warning}\n`);
+  const log = logTo(io);
+  let held: string[] | undefined = [];
   let own;
   try {
     own = await startOwner({
@@ -907,7 +924,8 @@ async function serveMcp(parsed: Parsed, io: CliIo, stopRequested: Promise<void>)
       ...networkFlags(parsed),
       allowOrigins: allowOrigins(parsed),
       cliCommand: cliCommand(),
-      log: logTo(io),
+      // Held back until the team check below passes: a refused start says one line and nothing else.
+      log: (m) => (held ? held.push(m) : log(m)),
     });
   } catch (err) {
     if (!(err instanceof DataDirLocked)) throw err;
@@ -917,6 +935,18 @@ async function serveMcp(parsed: Parsed, io: CliIo, stopRequested: Promise<void>)
   }
   try {
     if (stopping) return 0; // asked to stop while starting: shut down without serving
+    await io.onMcpOwnerStarted?.(own.paddock);
+    // A team's seats share one server: one seat's stdio must never own it (it would stop with that seat).
+    // Checked with the data directory held, so no team can be created between the check and serving.
+    if (own.paddock.teams.lockActive()) {
+      io.stderr(
+        `paddock mcp: a team session is open in ${cfg.dataDir}; start the server first with \`paddock start\`, then run paddock mcp again.\n`,
+      );
+      return 1; // what the server it started would say as it closes is dropped too
+    }
+    const lines = held ?? [];
+    held = undefined;
+    for (const m of lines) log(m);
     // Never an operator credential or sign-in link: an agent's harness can read this stream.
     io.stderr(
       `paddock mcp: no server was running for ${cfg.dataDir}; serving it here. Web UI: ${own.url} ` +
@@ -1493,16 +1523,27 @@ async function cmdTeam(parsed: Parsed, io: CliIo): Promise<number> {
   return withGarage(parsed, io, async (g) => {
     const r = await g.createTeam(args as unknown as CreateTeamArgs);
     const folder = join(base, r.session_id);
+    let made = false;
     try {
       mkdirSync(folder, { mode: 0o700 });
+      made = true;
       chmodSync(folder, 0o700);
       for (const f of r.files) writeFileSync(join(folder, f.name), f.text, { mode: 0o600 });
     } catch (err) {
-      // All or nothing: a session whose prompt files were not written is removed again.
-      rmSync(folder, { recursive: true, force: true });
-      await g.discardTeam(r.session_id);
+      // All or nothing: the session goes first, so a failed cleanup of the folder cannot leave it behind;
+      // then the folder, and only if this command made it.
+      let discarded = true;
+      try {
+        await g.discardTeam(r.session_id);
+      } catch {
+        discarded = false;
+      }
+      if (made) rmSync(folder, { recursive: true, force: true });
       throw new CliFailure(
-        `cannot write the prompt files to ${folder}: ${(err as Error).message}. No session was created.`,
+        `cannot write the prompt files to ${folder}: ${(err as Error).message}. ` +
+          (discarded
+            ? 'No session was created.'
+            : `The session ${r.session_id} could not be removed; end it with paddock team abandon.`),
       );
     }
     io.stdout(`${folder}\n${r.session_id}\n`);
@@ -1548,8 +1589,12 @@ export function formatTeamCosts(check: TeamCostsCheck): string {
     (evaluable
       ? `; the costs when made add up to ${(made / 1e6).toFixed(6)} s, the difference.\n`
       : '; some costs when made are not evaluable, so they do not add up to the difference.\n');
-  if (!check.stored) out += 'No costs were stored; they are computed and stored now.\n';
-  else if (check.match) out += 'Re-simulated every run: identical to the stored costs.\n';
+  if (!check.stored)
+    out +=
+      'No decision costs are stored for this session, so there is nothing to check them against.\n';
+  else if (check.match)
+    out +=
+      'Re-simulated every run into temporary files: costs, telemetry and replays identical to the stored ones.\n';
   else
     out +=
       `Re-simulated every run: ${check.differences.length} difference(s) from the stored costs:\n` +
@@ -1559,21 +1604,25 @@ export function formatTeamCosts(check: TeamCostsCheck): string {
 }
 
 export function formatTeamAudit(id: string, a: TeamAudit): string {
+  // Every value is one line of printable text: a seat cannot add lines to this report through a tool name.
   const lines = [
-    `Team session ${id}: ${a.flagged ? 'FLAGGED (left out of the showcase and the report by default)' : 'not flagged'}.`,
+    `Team session ${clean(id)}: ${a.flagged ? 'FLAGGED (left out of the showcase and the report by default)' : 'not flagged'}.`,
     '',
     'Turns that timed out:',
-    ...a.skipped_turns.map((s) => `  ${s.seat}: ${s.timeouts} of ${s.of}`),
+    ...a.skipped_turns.map((s) => `  ${clean(s.seat)}: ${s.timeouts} of ${s.of}`),
     '',
     a.flags.length ? 'Findings:' : 'Findings: none.',
     ...a.flags.map(
-      (f) => `  [${f.severity}] ${f.seat} ${f.kind}${f.count ? ` (${f.count})` : ''}: ${f.detail}`,
+      (f) =>
+        `  [${clean(f.severity)}] ${clean(f.seat)} ${clean(f.kind)}${f.count ? ` (${f.count})` : ''}: ${clean(f.detail)}`,
     ),
     '',
     a.transcripts.length ? 'Transcripts:' : 'Transcripts: none imported.',
     ...a.transcripts.map(
       (t) =>
-        `  ${t.seat} (${t.harness ?? 'unknown harness'}): ${t.tool_calls} tool calls, ${t.non_paddock_tool_calls} not Paddock tools, ${t.has_reasoning ? 'with' : 'without'} reasoning text`,
+        `  ${clean(t.seat)} (${clean(t.harness ?? 'unknown harness')}): ${t.tool_calls} tool calls, ${t.non_paddock_tool_calls} not Paddock tools, ${t.has_reasoning ? 'with' : 'without'} reasoning text` +
+        (t.covers_server_calls === false ? ', missing calls the server logged' : '') +
+        (t.skipped_lines ? `, ${t.skipped_lines} unreadable lines skipped` : ''),
     ),
   ];
   return `${lines.join('\n')}\n`;
@@ -1590,7 +1639,11 @@ async function cmdTeamRecord(parsed: Parsed, io: CliIo, sub: string | undefined)
       max(3);
       const id = session();
       return withGarage(parsed, io, async (g) => {
-        const record = await g.teamExport(id, !parsed.flags.has('no-calls'));
+        const record = await g.teamExport(
+          id,
+          !parsed.flags.has('no-calls'),
+          parsed.flags.has('reveal'),
+        );
         const text = json(record);
         const out = flag(parsed, 'out');
         if (out) {
@@ -1625,14 +1678,14 @@ async function cmdTeamRecord(parsed: Parsed, io: CliIo, sub: string | undefined)
       return withGarage(parsed, io, async (g) => {
         const check = await g.teamCosts(id);
         io.stdout(parsed.flags.has('json') ? json(check) : formatTeamCosts(check));
-        return check.stored && !check.match ? 1 : 0;
+        return check.match ? 0 : 1;
       });
     }
     case 'audit': {
       max(3);
       const id = session();
       return withGarage(parsed, io, async (g) => {
-        const audit = await g.teamAudit(id);
+        const audit = await g.teamAudit(id, parsed.flags.has('reveal'));
         io.stdout(parsed.flags.has('json') ? json(audit) : formatTeamAudit(id, audit));
         return 0;
       });
@@ -1642,14 +1695,27 @@ async function cmdTeamRecord(parsed: Parsed, io: CliIo, sub: string | undefined)
       const id = session();
       const seat = need(pos[3], 'paddock team import-transcript <session> <seat> <file>');
       const file = need(pos[4], 'paddock team import-transcript <session> <seat> <file>');
+      const mcpServer = flag(parsed, 'mcp-server');
       let text: string;
       try {
+        // The size is checked before the file is read into memory: one limit, the server's.
+        const size = statSync(resolve(file)).size;
+        if (size > TRANSCRIPT_MAX_BYTES)
+          throw new Error(
+            `it is ${(size / 1024 / 1024).toFixed(1)} MiB; a transcript may be at most ${TRANSCRIPT_MAX_BYTES / 1024 / 1024} MiB`,
+          );
         text = readFileSync(resolve(file), 'utf8');
       } catch (err) {
         throw new CliFailure(`cannot read ${file}: ${(err as Error).message}`);
       }
       return withGarage(parsed, io, async (g) => {
-        const r = await g.teamTranscript(id, seat, text, file.split(/[\\/]/).pop() ?? file);
+        const r = await g.teamTranscript(
+          id,
+          seat,
+          text,
+          file.split(/[\\/]/).pop() ?? file,
+          mcpServer,
+        );
         io.stdout(
           parsed.flags.has('json')
             ? json(r)
@@ -1698,15 +1764,26 @@ export function showcasePageDir(): string {
  */
 async function cmdExportShowcase(parsed: Parsed, io: CliIo): Promise<number> {
   const out = resolve(need(flag(parsed, 'out'), '--out <dir>'));
-  const opts: TeamRaceArgs & { includeFlagged: boolean } = {
+  const opts: TeamRaceArgs & { includeFlagged: boolean; teams?: string[] } = {
     includeFlagged: parsed.flags.has('include-flagged'),
   };
   const track = flag(parsed, 'track');
   const laps = intFlag(parsed, 'laps');
   const seed = intFlag(parsed, 'seed');
+  const teams = flag(parsed, 'teams');
   if (track !== undefined) opts.track_id = track;
   if (laps !== undefined) opts.laps = laps;
   if (seed !== undefined) opts.seed = seed;
+  if (teams !== undefined) {
+    opts.teams = teams
+      .split(',')
+      .map((t) => t.trim())
+      .filter(Boolean);
+    if (opts.teams.length === 0)
+      throw new UsageError('--teams needs session ids, separated by commas');
+  }
+  // Checked before anything is built: an export never mixes with files it did not write.
+  showcaseDestination(out);
   return withGarage(parsed, io, async (g) => {
     const bundle = await g.showcase(opts);
     const written = writeShowcase(out, bundle);
@@ -1718,14 +1795,35 @@ async function cmdExportShowcase(parsed: Parsed, io: CliIo): Promise<number> {
         (built
           ? `Copied the showcase page from ${page}. Open ${join(out, 'index.html')}.\n`
           : `The showcase page has not been built (no ${join(page, 'index.html')}), so only data/ was written.\n`) +
-        bundle.left_out.map((l) => `Left out ${l.session_id}: ${l.reason}.\n`).join(''),
+        bundle.left_out
+          .map((l) => `Left out ${clean(l.session_id)}: ${clean(l.reason)}.\n`)
+          .join(''),
     );
     return 0;
   });
 }
 
-/** Writes a bundle's files under `out`; returns the bytes written. */
+/**
+ * Where a showcase may be written: a folder that does not exist yet, an empty
+ * one, or one that holds a previous export (it has data/index.js), whose data/
+ * is cleared first so no file of a team no longer shown stays readable. Any
+ * other folder is refused.
+ */
+export function showcaseDestination(out: string): 'new' | 'previous' {
+  if (!existsSync(out)) return 'new';
+  if (!statSync(out).isDirectory()) throw new CliFailure(`${out} is a file, not a folder.`);
+  if (readdirSync(out).length === 0) return 'new';
+  if (existsSync(join(out, 'data', 'index.js'))) return 'previous';
+  throw new CliFailure(
+    `${out} is not empty and does not hold a previous showcase export (no data/index.js). Write the ` +
+      'showcase to an empty folder, or to the folder of an earlier export.',
+  );
+}
+
+/** Writes a bundle's files under `out`, after clearing a previous export's data/; returns the bytes written. */
 export function writeShowcase(out: string, bundle: ShowcaseBundle): number {
+  if (showcaseDestination(out) === 'previous')
+    rmSync(join(out, 'data'), { recursive: true, force: true });
   let bytes = 0;
   mkdirSync(join(out, 'data'), { recursive: true });
   for (const f of bundle.files) {

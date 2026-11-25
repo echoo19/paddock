@@ -48,7 +48,8 @@ import { agent as connectAgent } from '../../server/test/team-drive.js';
 import { fixturesDir, repoRoot } from './fixture-data.js';
 
 const OUT = join(fixturesDir, 'showcase');
-const LAPS = 2;
+/** The laps the noise floors were measured over, so the truth checks apply (team-costs.ts). */
+const LAPS = 3;
 const HERO = { track_id: 'copper-quay', laps: 3, seed: 7 };
 /** Fixed for the fixtures only: on a real installation this is random (data/team-secret). */
 const SECRET = 'f1c7a2e0b9d84c6a5e3f2b1d0c9a8e7f6d5c4b3a29181716f5e4d3c2b1a09f8e';

@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { gunzipSync, gzipSync } from 'node:zlib';
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 
 /** JSON with object keys sorted, so equal values always give equal text. */
@@ -91,12 +91,22 @@ export function ensureDir(dir: string): void {
   mkdirSync(dir, { recursive: true });
 }
 
-/** Writes through a temporary file and a rename, so readers never see half a file. */
+/**
+ * Writes through a temporary file and a rename, so readers never see half a
+ * file. The temporary name is unique to this write: the simulation workers
+ * are threads of one process, and two of them may write the same
+ * content-addressed replay at once.
+ */
 export function writeFileAtomic(path: string, data: string | Buffer): void {
   ensureDir(dirname(path));
-  const tmp = `${path}.${process.pid}.tmp`;
-  writeFileSync(tmp, data);
-  renameSync(tmp, path);
+  const tmp = `${path}.${process.pid}.${randomBytes(6).toString('hex')}.tmp`;
+  try {
+    writeFileSync(tmp, data, { flag: 'wx' });
+    renameSync(tmp, path);
+  } catch (err) {
+    rmSync(tmp, { force: true });
+    throw err;
+  }
 }
 
 export function writeJsonGz(path: string, value: unknown): void {
@@ -130,3 +140,35 @@ export function jsonDepth(value: unknown, limit: number): number {
 
 /** Deepest JSON nesting any request or tool argument may have. Real designs are 3 deep. */
 export const MAX_JSON_DEPTH = 32;
+
+/** Largest argument or result a stored call keeps in full, in bytes of JSON. */
+export const STORED_CALL_PART_MAX = 2048;
+
+/**
+ * A call's arguments or result as the call log stores them: in full up to
+ * 2 KiB of JSON; beyond that only its size, a hash and its top-level keys, so
+ * a seat cannot grow the data folder by calling tools with large inputs or
+ * reading large answers over and over. An object stays an object.
+ */
+export function boundedForLog(value: unknown, max = STORED_CALL_PART_MAX): unknown {
+  let text: string;
+  try {
+    text = JSON.stringify(value) ?? 'null';
+  } catch {
+    return { stored: 'not stored: it could not be written as JSON' };
+  }
+  const bytes = Buffer.byteLength(text, 'utf8');
+  if (bytes <= max) return value;
+  return {
+    stored: 'summary only: over 2 KiB',
+    bytes,
+    sha256: sha256Hex(text),
+    ...(isRecord(value)
+      ? {
+          keys: Object.keys(value)
+            .slice(0, 50)
+            .map((k) => k.slice(0, 64)),
+        }
+      : {}),
+  };
+}

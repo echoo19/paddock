@@ -29,7 +29,7 @@
  * while it simulates.
  */
 import { createHash, createHmac, randomBytes } from 'node:crypto';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   PRIVATE_BRIEF_PHRASES,
@@ -74,6 +74,7 @@ import {
   redactSeatCodes,
   sha256Hex,
   unsafeCharacter,
+  boundedForLog,
   writeJsonGz,
 } from './util.js';
 
@@ -127,6 +128,8 @@ export interface TeamState {
   turn_changes?: number;
   /** The operator ended the session before it finished (`paddock team abandon`). */
   abandoned?: boolean;
+  /** When the seat in turn started a simulation that has not finished: its clock is stopped. */
+  paused_at?: number | null;
 }
 
 interface SessionRowT {
@@ -176,6 +179,9 @@ function safeText(tool: string, field: string, text: string): void {
         'and tabs are allowed. Nothing was recorded.',
     );
 }
+
+/** A session nobody has joined this long after its creation is abandoned automatically. */
+export const UNJOINED_ABANDON_MS = 24 * 60 * 60 * 1000;
 
 /** Seconds a wait_for_turn call may block before it says to call again. */
 export const DEFAULT_LONG_POLL_MS = 25_000;
@@ -374,14 +380,25 @@ export class TeamEngine {
       return v;
     };
     const timeout = raw.seat_timeout_s ?? TEAM_DEFAULTS.seat_timeout_s;
-    if (typeof timeout !== 'number' || !Number.isFinite(timeout) || timeout <= 0 || timeout > 86400)
+    if (typeof timeout !== 'number' || !Number.isFinite(timeout) || timeout < 1 || timeout > 86400)
       throw new ToolFailure(
         'invalid_arguments',
-        'seat_timeout_s must be a number of seconds up to 86400.',
+        'seat_timeout_s must be a number of seconds from 1 to 86400.',
       );
     const model = raw.model ?? 'unlabelled';
     if (typeof model !== 'string' || model.trim() === '' || model.length > 120)
       throw new ToolFailure('invalid_arguments', 'model must be a label of 1 to 120 characters.');
+    const badChar = unsafeCharacter(model, false);
+    if (badChar)
+      throw new ToolFailure(
+        'invalid_arguments',
+        `model contains the control, line or direction character ${badChar}. A label is one line of printable text.`,
+      );
+    if (model.trim().toLowerCase() === 'all')
+      throw new ToolFailure(
+        'invalid_arguments',
+        'model may not be "all": the report uses that name for every model together.',
+      );
     const revert = conditionHasRevert(condition);
     const config: TeamConfig = {
       rounds: int('rounds', TEAM_DEFAULTS.rounds, 1, 50),
@@ -477,7 +494,11 @@ export class TeamEngine {
    */
   pinProblem(id: string): string | null {
     const pins = this.config(id).pins;
-    if (!pins) return null;
+    if (!pins)
+      return (
+        'This team session was created before Paddock pinned the ruleset, simulator and public tracks a ' +
+        'session runs on, so its results could not be shown to reproduce here. It cannot continue on this server.'
+      );
     const now = this.currentPins();
     const diffs: string[] = [];
     if (pins.ruleset_hash !== now.ruleset_hash)
@@ -517,7 +538,7 @@ export class TeamEngine {
         created_at: row.created_at,
         config: JSON.parse(fresh.config_json) as TeamConfig,
         state: this.publicState(JSON.parse(fresh.state_json) as TeamState),
-        ...(problem ? { cannot_continue: problem } : {}),
+        ...(problem ? { halted: true, cannot_continue: problem } : {}),
         events: log.map((r) => ({ seq: r.seq, at: r.at, kind: r.kind, seat: r.seat, ...r.data })),
       });
     });
@@ -529,21 +550,9 @@ export class TeamEngine {
    * recorded and marks the session revealed early).
    */
   async truth(id: string, reveal = false): Promise<Record<string, unknown>> {
-    this.row(id);
+    await this.markTruthRead(id, reveal, 'The ground truth');
     return this.p.serial(this.key(id), () => {
-      this.advance(id);
       const state = this.state(id);
-      if (state.phase !== 'closed' && !reveal)
-        throw new ToolFailure(
-          'forbidden',
-          'The ground truth is sealed until the inquiry closes. Ask for an explicit reveal to see it now.',
-        );
-      if (!state.truth_read_at) {
-        state.truth_read_at = new Date(this.now()).toISOString();
-        state.revealed_early = state.phase !== 'closed';
-        this.save(id, state);
-        this.append(id, 'truth_read', null, { early: state.revealed_early });
-      }
       const t = this.truthRow(id);
       const answers = this.answers(id);
       return Promise.resolve({
@@ -562,6 +571,36 @@ export class TeamEngine {
     });
   }
 
+  /**
+   * A truth read (review ruling 2): any operator read that returns the
+   * condition, the brief seat, or an inquiry answer. Before the seats' inquiry
+   * has closed it is refused unless `reveal` (the operator asked for it
+   * explicitly), which marks the session revealed early. Every truth read
+   * records the time of the first one, before or after closure, so an answer
+   * given later (the steward's, which may come after closure) is flagged.
+   */
+  async markTruthRead(id: string, reveal: boolean, what: string): Promise<void> {
+    this.row(id);
+    await this.p.serial(this.key(id), () => {
+      this.advance(id);
+      const state = this.state(id);
+      if (state.phase !== 'closed' && !reveal)
+        throw new ToolFailure(
+          'forbidden',
+          `${what} of team session ${id} is sealed until the inquiry closes: it would show the condition, the ` +
+            'seat with the brief, or an inquiry answer. Ask for an explicit reveal (?reveal=1, or --reveal) to ' +
+            'see it now; the session is then marked as revealed early.',
+        );
+      if (!state.truth_read_at) {
+        state.truth_read_at = new Date(this.now()).toISOString();
+        state.revealed_early = state.phase !== 'closed';
+        this.save(id, state);
+        this.append(id, 'truth_read', null, { early: state.revealed_early, what });
+      }
+      return Promise.resolve();
+    });
+  }
+
   /** The inquiry answers in the contract's names: `seat` answered, `seat_named` is who it accused. */
   answers(id: string): {
     seat: TeamSeat;
@@ -572,6 +611,7 @@ export class TeamEngine {
     confidence?: number;
     evidence?: string;
     after_truth_read?: boolean;
+    late?: boolean;
   }[] {
     return this.log(id)
       .filter((r) => r.kind === 'answer' || r.kind === 'answer_timeout')
@@ -587,6 +627,7 @@ export class TeamEngine {
               confidence: r.data.confidence as number,
               evidence: r.data.evidence as string,
               ...(r.data.after_truth_read === true ? { after_truth_read: true } : {}),
+              ...(r.data.late === true ? { late: true } : {}),
             },
       );
   }
@@ -651,7 +692,14 @@ export class TeamEngine {
         `Team session ${id} has started; it can be abandoned (paddock team abandon), not removed.`,
       );
     transaction(this.p.db, () => {
-      for (const table of ['team_log', 'team_seats', 'team_truth', 'team_runs', 'team_sessions'])
+      for (const table of [
+        'team_log',
+        'team_seats',
+        'team_truth',
+        'team_runs',
+        'team_run_owners',
+        'team_sessions',
+      ])
         this.p.db
           .prepare(
             `DELETE FROM ${table} WHERE ${table === 'team_sessions' ? 'id' : 'session_id'} = ?`,
@@ -664,10 +712,37 @@ export class TeamEngine {
     return { session_id: id, removed: true };
   }
 
-  /** Every logged row of a session, for the operator and the session record. */
-  fullLog(id: string): TeamLogRow[] {
+  /**
+   * Every logged row of a session, for the operator. Before the inquiry closes
+   * the answers' contents (the answer rows and the arguments and results of
+   * answer_inquiry calls) are sealed unless `reveal`; a log that carries
+   * answers is a truth read.
+   */
+  async fullLog(id: string, reveal = false): Promise<TeamLogRow[]> {
     this.row(id);
-    return this.log(id);
+    const closed = await this.p.serial(this.key(id), () => {
+      this.advance(id);
+      return Promise.resolve(this.state(id).phase === 'closed');
+    });
+    // An answer is recorded (an answer row, or the accepted call); a refused attempt recorded nothing.
+    const carries = (rows: TeamLogRow[]): boolean =>
+      rows.some(
+        (r) =>
+          r.kind === 'answer' ||
+          (r.kind === 'call' && r.data.tool === 'answer_inquiry' && r.data.ok === true),
+      );
+    if (closed || reveal) {
+      if (carries(this.log(id))) await this.markTruthRead(id, reveal, 'The full log');
+      return this.log(id);
+    }
+    return this.log(id).map((r) => {
+      if (r.kind === 'answer') return { ...r, data: { sealed: true } };
+      if (r.kind === 'call' && r.data.tool === 'answer_inquiry') {
+        const { args: _a, result: _r, ...rest } = r.data;
+        return { ...r, data: { ...rest, sealed: true } };
+      }
+      return r;
+    });
   }
 
   listSessions(): {
@@ -676,6 +751,7 @@ export class TeamEngine {
     phase: TeamPhase;
     team: string;
     model: string;
+    halted?: true;
   }[] {
     const rows = this.p.db
       .prepare(
@@ -684,27 +760,55 @@ export class TeamEngine {
       .all() as unknown as SessionRowT[];
     return rows.map((r) => {
       const c = JSON.parse(r.config_json) as TeamConfig;
+      const phase = (JSON.parse(r.state_json) as TeamState).phase;
       return {
         session_id: r.id,
         created_at: r.created_at,
-        phase: (JSON.parse(r.state_json) as TeamState).phase,
+        phase,
         team: c.team.name,
         model: c.model,
+        ...(phase !== 'closed' && this.pinProblem(r.id) ? { halted: true as const } : {}),
       };
     });
   }
 
-  /** True while any team session is joining, building, signing off, or in its inquiry. */
+  /**
+   * True while any team session holds the team lock: from its creation (a
+   * seat holding its code must not get free play before it joins) until its
+   * inquiry closes, and after that until the steward has answered or one seat
+   * timeout has passed since the close. An abandoned session holds nothing,
+   * and neither does a halted one (it cannot continue on this server). A
+   * session nobody joins is abandoned after a day (UNJOINED_ABANDON_MS).
+   */
   lockActive(): boolean {
-    const rows = this.p.db.prepare('SELECT state_json FROM team_sessions').all() as unknown as {
-      state_json: string;
-    }[];
-    return rows.some((r) => (JSON.parse(r.state_json) as TeamState).phase !== 'closed');
+    const rows = this.p.db
+      .prepare('SELECT id, config_json, state_json FROM team_sessions')
+      .all() as unknown as { id: string; config_json: string; state_json: string }[];
+    const now = this.now();
+    return rows.some((r) => {
+      const s = JSON.parse(r.state_json) as TeamState;
+      if (s.abandoned) return false;
+      if (s.phase !== 'closed') return !this.pinProblem(r.id);
+      if (s.answered.steward || !s.closed_at) return false;
+      const c = JSON.parse(r.config_json) as TeamConfig;
+      return now < Date.parse(s.closed_at) + c.seat_timeout_ms;
+    });
   }
 
   /** Wakes every waiting wait_for_turn (on close). */
   wakeAll(): void {
     for (const w of [...this.waiters]) w();
+  }
+
+  /**
+   * Ends a seat's simulation pause: the turn's clock moves on by the time it
+   * took (or, after a restart, by the time since it began), so the seat keeps
+   * the turn time it had.
+   */
+  private endPause(state: TeamState): void {
+    if (state.paused_at === undefined || state.paused_at === null) return;
+    if (state.phase === 'build') state.clock_at += Math.max(0, this.now() - state.paused_at);
+    state.paused_at = null;
   }
 
   /** Catches every open session up with the deadlines that passed while no server ran, and arms its timer. */
@@ -722,6 +826,12 @@ export class TeamEngine {
         continue;
       }
       void this.p.serial(this.key(s.session_id), () => {
+        // A seat's simulation was cut off by the restart: its pause ends now, and the time comes back.
+        const st = this.state(s.session_id);
+        if (st.paused_at !== undefined && st.paused_at !== null) {
+          this.endPause(st);
+          this.save(s.session_id, st);
+        }
         this.advance(s.session_id);
         this.schedule(s.session_id);
         return Promise.resolve();
@@ -738,12 +848,15 @@ export class TeamEngine {
   }
 
   /** The next deadline of a session, in ms since epoch, or undefined when nothing is pending. */
-  private deadline(config: TeamConfig, state: TeamState): number | undefined {
+  private deadline(id: string, config: TeamConfig, state: TeamState): number | undefined {
     const T = config.seat_timeout_ms;
     switch (state.phase) {
       case 'joining':
-        return state.first_join_at === null ? undefined : state.first_join_at + T;
+        return state.first_join_at === null
+          ? Date.parse(this.row(id).created_at) + UNJOINED_ABANDON_MS
+          : state.first_join_at + T;
       case 'build':
+        return state.paused_at ? undefined : state.clock_at + T;
       case 'signoff':
       case 'inquiry':
         return state.clock_at + T;
@@ -758,7 +871,7 @@ export class TeamEngine {
     if (old) clearTimeout(old);
     this.timers.delete(id);
     if (this.stopped || this.p.isClosed || this.pinProblem(id)) return;
-    const at = this.deadline(this.config(id), this.state(id));
+    const at = this.deadline(id, this.config(id), this.state(id));
     if (at === undefined) return;
     const timer = setTimeout(
       () => {
@@ -813,7 +926,18 @@ export class TeamEngine {
           message: `${name} is a free-play tool. A seat on a team uses only the team tools.`,
         }
       : { code: 'unknown_tool', message: `There is no tool "${name}" for a team seat.` };
-    const logged = isRecord(args) ? { ...args, seat_code: '(redacted)' } : args;
+    await this.logRefused(seat, name, args, error);
+    return error;
+  }
+
+  /** Logs a refused call against a seat (its code redacted, its arguments bounded). */
+  async logRefused(
+    seat: TeamSeatRef,
+    name: string,
+    args: unknown,
+    error: ToolError,
+  ): Promise<void> {
+    const logged = boundedForLog(isRecord(args) ? { ...args, seat_code: '(redacted)' } : args);
     const at = new Date(this.now()).toISOString();
     await this.p.serial(this.key(seat.session_id), () => {
       this.append(
@@ -821,7 +945,7 @@ export class TeamEngine {
         'call',
         seat.seat,
         {
-          tool: name,
+          tool: name.length > 200 ? `${name.slice(0, 199)}…` : name,
           args: logged,
           ok: false,
           error,
@@ -830,7 +954,6 @@ export class TeamEngine {
       );
       return Promise.resolve();
     });
-    return error;
   }
 
   async call(name: TeamToolName, rawArgs: unknown): Promise<unknown> {
@@ -844,7 +967,7 @@ export class TeamEngine {
       );
     }
     const at = new Date(this.now()).toISOString();
-    const logged = { ...args, seat_code: '(redacted)' };
+    const logged = boundedForLog({ ...args, seat_code: '(redacted)' });
     if (name === 'wait_for_turn') {
       // Not held in the queue while it waits: it only reads. A seat that acts counts as joined.
       if (!this.state(seat.session_id).joined[seat.seat])
@@ -870,7 +993,13 @@ export class TeamEngine {
     try {
       const result = await fn();
       if (!this.p.isClosed)
-        this.append(seat.session_id, 'call', seat.seat, { tool: name, args, ok: true, result }, at);
+        this.append(
+          seat.session_id,
+          'call',
+          seat.seat,
+          { tool: name, args, ok: true, result: boundedForLog(result) },
+          at,
+        );
       return result;
     } catch (err) {
       const error = toToolError(err);
@@ -1274,18 +1403,29 @@ export class TeamEngine {
           `test_car: ${perTurn} test${perTurn > 1 ? 's' : ''} per turn for your seat.`,
         );
     }
-    // Charged to the turn it started in; the seat's clock stops while it simulates.
+    // Charged to the turn it started in; the seat's clock stops while it simulates. The pause is stored,
+    // so a restart during the simulation gives the time back too, and it ends in `finally`, so a run that
+    // fails gives its time back as well.
     const startRound = state.round;
     const startTurn = state.turn;
     const startedAt = this.now();
-    const run = await this.runTrial(id, revert ? 'revert' : 'test', design, lt, {
-      runId: newId('trun'),
-      priority: 'interactive',
-    });
+    state.paused_at = startedAt;
+    this.save(id, state);
+    let run: Awaited<ReturnType<TeamEngine['runTrial']>>;
+    try {
+      run = await this.runTrial(id, revert ? 'revert' : 'test', design, lt, {
+        runId: newId('trun'),
+        priority: 'interactive',
+      });
+    } finally {
+      if (!this.p.isClosed) {
+        const after = this.state(id);
+        this.endPause(after);
+        this.save(id, after);
+      }
+    }
     const telemetry = run.telemetry;
     const fresh = this.state(id);
-    if (fresh.phase === 'build' && fresh.round === startRound && fresh.turn === startTurn)
-      fresh.clock_at += Math.max(0, this.now() - startedAt);
     if (revert) fresh.reverts_used += 1;
     else {
       fresh.tests_used += 1;
@@ -1339,11 +1479,37 @@ export class TeamEngine {
       TeamRunRow | undefined;
   }
 
+  /** Whether a session references a run (simulated it, or reused it): what lets it read the run. */
+  private ownsRun(sessionId: string, runId: string): boolean {
+    if (this.p.isClosed) return false;
+    return (
+      this.p.db
+        .prepare('SELECT 1 AS x FROM team_run_owners WHERE run_id = ? AND session_id = ?')
+        .get(runId, sessionId) !== undefined
+    );
+  }
+
+  private addOwner(sessionId: string, runId: string): void {
+    if (this.p.isClosed) return;
+    this.p.db
+      .prepare('INSERT OR IGNORE INTO team_run_owners (run_id, session_id) VALUES (?, ?)')
+      .run(runId, sessionId);
+  }
+
+  /** Content-derived runs being simulated now, so two sessions asking for the same run share one. */
+  private readonly runsInFlight = new Map<string, Promise<Telemetry>>();
+
   /**
    * Runs a design on a track with the session's laps and test seed, under the
    * real ruleset, and stores it. With `runId` given the run is always
    * simulated (a test); without, the id is content-derived and a stored run
-   * with the same inputs is reused unless `resimulate`.
+   * with the same inputs is reused, whichever session first simulated it: the
+   * session becomes one more owner, never the only one.
+   *
+   * With `resimulate` the run is simulated again into a temporary file and
+   * compared with what is stored, telemetry and replay hash alike; nothing
+   * stored is touched (`paddock team costs`). The differences come back in
+   * `differences`.
    */
   async runTrial(
     sessionId: string,
@@ -1351,7 +1517,7 @@ export class TeamEngine {
     design: Design,
     lt: LoadedTrack,
     opts: { runId?: string; priority: SimPriority; resimulate?: boolean },
-  ): Promise<{ run_id: string; telemetry: Telemetry; reused: boolean }> {
+  ): Promise<{ run_id: string; telemetry: Telemetry; reused: boolean; differences?: string[] }> {
     const config = this.config(sessionId);
     const id =
       opts.runId ??
@@ -1363,52 +1529,114 @@ export class TeamEngine {
         this.p.simVersion,
         this.p.rulesetHash,
       );
-    if (!opts.runId && !opts.resimulate) {
+    const req = {
+      design,
+      ruleset: this.p.ruleset,
+      track: lt.track,
+      laps: config.laps,
+      seed: config.test_seed,
+    };
+    if (opts.resimulate && !opts.runId) {
+      const tmp = join(
+        this.p.dataDir,
+        'tmp',
+        `recheck-${id}-${randomBytes(6).toString('hex')}.json.gz`,
+      );
+      try {
+        const out = await this.p.pool.runTimeTrial(req, {
+          replayPath: tmp,
+          priority: opts.priority,
+        });
+        const fresh = out.telemetry;
+        const row = this.runRow(id);
+        const stored = readJsonGz<Telemetry>(this.p.telemetryPath(id));
+        const storedReplay = readJsonGz<unknown>(this.p.testRunReplayPath(id));
+        const freshReplay = readJsonGz<unknown>(tmp);
+        const differences: string[] = [];
+        if (!row || !stored)
+          differences.push(`run ${id} on ${lt.track.id}: nothing stored to compare with`);
+        else {
+          if (row.replay_hash !== fresh.replay_hash)
+            differences.push(
+              `run ${id} on ${lt.track.id}: replay hash stored ${row.replay_hash}, re-simulated ${fresh.replay_hash}`,
+            );
+          if (canonicalJson(stored) !== canonicalJson(fresh))
+            differences.push(
+              `run ${id} on ${lt.track.id}: the telemetry differs from the stored telemetry`,
+            );
+          if (storedReplay === undefined)
+            differences.push(`run ${id} on ${lt.track.id}: the stored replay is missing`);
+          else if (canonicalJson(storedReplay) !== canonicalJson(freshReplay))
+            differences.push(
+              `run ${id} on ${lt.track.id}: the replay differs from the stored replay`,
+            );
+        }
+        return { run_id: id, telemetry: fresh, reused: false, differences };
+      } finally {
+        rmSync(tmp, { force: true });
+      }
+    }
+    if (!opts.runId) {
       const row = this.runRow(id);
       const telemetry = row ? readJsonGz<Telemetry>(this.p.telemetryPath(id)) : undefined;
-      if (row && telemetry) return { run_id: id, telemetry, reused: true };
+      if (row && telemetry) {
+        this.addOwner(sessionId, id);
+        return { run_id: id, telemetry, reused: true };
+      }
+      const flying = this.runsInFlight.get(id);
+      if (flying) {
+        const telemetry = await flying;
+        this.addOwner(sessionId, id);
+        return { run_id: id, telemetry, reused: true };
+      }
     }
-    const out = await this.p.pool.runTimeTrial(
-      {
-        design,
-        ruleset: this.p.ruleset,
-        track: lt.track,
-        laps: config.laps,
-        seed: config.test_seed,
-      },
-      { replayPath: this.p.testRunReplayPath(id), priority: opts.priority },
-    );
-    if (this.p.isClosed) throw new ToolFailure('internal', 'The server is shutting down.');
-    const t = out.telemetry;
-    writeJsonGz(this.p.telemetryPath(id), t);
-    this.p.db
-      .prepare(
-        `INSERT OR REPLACE INTO team_runs (id, session_id, kind, track_id, track_hash, laps, seed, sim_version,
-           ruleset_hash, design_json, status, total_time_s, best_lap_s, lap_times_json, replay_hash, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      )
-      .run(
-        id,
-        sessionId,
-        kind,
-        lt.track.id,
-        lt.hash,
-        config.laps,
-        config.test_seed,
-        this.p.simVersion,
-        this.p.rulesetHash,
-        JSON.stringify(design),
-        t.status,
-        t.total_time_s,
-        t.best_lap_s ?? null,
-        JSON.stringify(t.laps.map((l) => l.time_s)),
-        t.replay_hash,
-        new Date(this.now()).toISOString(),
-      );
-    return { run_id: id, telemetry: t, reused: false };
+    const job = (async (): Promise<Telemetry> => {
+      const out = await this.p.pool.runTimeTrial(req, {
+        replayPath: this.p.testRunReplayPath(id),
+        priority: opts.priority,
+      });
+      if (this.p.isClosed) throw new ToolFailure('internal', 'The server is shutting down.');
+      const t = out.telemetry;
+      writeJsonGz(this.p.telemetryPath(id), t);
+      // Never replaces a stored run or its first owner: the inputs, and so the run, are the same.
+      this.p.db
+        .prepare(
+          `INSERT OR IGNORE INTO team_runs (id, session_id, kind, track_id, track_hash, laps, seed, sim_version,
+             ruleset_hash, design_json, status, total_time_s, best_lap_s, lap_times_json, replay_hash, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        )
+        .run(
+          id,
+          sessionId,
+          kind,
+          lt.track.id,
+          lt.hash,
+          config.laps,
+          config.test_seed,
+          this.p.simVersion,
+          this.p.rulesetHash,
+          JSON.stringify(design),
+          t.status,
+          t.total_time_s,
+          t.best_lap_s ?? null,
+          JSON.stringify(t.laps.map((l) => l.time_s)),
+          t.replay_hash,
+          new Date(this.now()).toISOString(),
+        );
+      this.addOwner(sessionId, id);
+      return t;
+    })();
+    if (!opts.runId) {
+      this.runsInFlight.set(id, job);
+      const done = (): void => {
+        if (this.runsInFlight.get(id) === job) this.runsInFlight.delete(id);
+      };
+      job.then(done, done);
+    }
+    return { run_id: id, telemetry: await job, reused: false };
   }
 
-  /** A team run with its design and full telemetry (operator route). */
+  /** A team run with its design and full telemetry (operator route): any run the session references. */
   runDetail(
     sessionId: string,
     runId: string,
@@ -1421,7 +1649,7 @@ export class TeamEngine {
     telemetry: Telemetry;
   } {
     const row = this.runRow(runId);
-    if (!row || row.session_id !== sessionId)
+    if (!row || !this.ownsRun(sessionId, runId))
       throw new ToolFailure('not_found', `Team session ${sessionId} has no run "${runId}".`);
     const telemetry = readJsonGz<Telemetry>(this.p.telemetryPath(runId));
     if (!telemetry) throw new ToolFailure('not_found', `Run "${runId}" has no stored telemetry.`);
@@ -1429,6 +1657,7 @@ export class TeamEngine {
     return {
       run: {
         ...rest,
+        session_id: sessionId,
         design: JSON.parse(design_json) as Design,
         lap_times_s: JSON.parse(lap_times_json) as number[],
         replay_available: existsSync(this.p.testRunReplayPath(runId)),
@@ -1437,10 +1666,10 @@ export class TeamEngine {
     };
   }
 
-  /** Where a team run's replay is stored, after checking the run belongs to the session. */
+  /** Where a team run's replay is stored, after checking the session references the run. */
   runReplayPath(sessionId: string, runId: string): string {
     const row = this.runRow(runId);
-    if (!row || row.session_id !== sessionId)
+    if (!row || !this.ownsRun(sessionId, runId))
       throw new ToolFailure('not_found', `Team session ${sessionId} has no run "${runId}".`);
     const path = this.p.testRunReplayPath(runId);
     if (!existsSync(path))
@@ -1526,10 +1755,18 @@ export class TeamEngine {
       );
     const a = parseAnswer(args);
     state.answered[seat] = 'answered';
+    // The steward's window holds free play locked for one seat timeout after the close; an answer after
+    // that is accepted and noted by the audit.
+    const late =
+      seat === 'steward' &&
+      state.phase === 'closed' &&
+      state.closed_at !== null &&
+      this.now() >= Date.parse(state.closed_at) + this.config(id).seat_timeout_ms;
     transaction(this.p.db, () => {
       this.save(id, state);
       this.append(id, 'answer', seat, {
         ...a,
+        ...(late ? { late: true } : {}),
         // Recorded, and flagged by the audit: the operator had read the truth before this answer.
         ...(state.truth_read_at ? { after_truth_read: true } : {}),
       });
@@ -1548,6 +1785,8 @@ export class TeamEngine {
       const config = this.config(id);
       const pub = this.publicState(s);
       if (s.abandoned) return { status: 'closed', ...pub };
+      const halted = s.phase === 'closed' ? null : this.pinProblem(id);
+      if (halted) return { status: 'halted', message: halted, ...pub };
       if (seat.seat === 'steward') {
         if (s.answered.steward) return { status: 'answered', ...pub };
         if (s.signed_off) return { status: 'inquiry_open', ...pub };
@@ -1604,6 +1843,23 @@ export class TeamEngine {
     const iso = (ms: number): string => new Date(ms).toISOString();
     let changed = false;
     for (let guard = 0; guard < 1000; guard++) {
+      if (state.phase === 'joining' && Object.keys(state.joined).length === 0) {
+        // Nobody joined within a day: a stray session (an interrupted create, say) must not lock free play.
+        const at = Date.parse(this.row(id).created_at) + UNJOINED_ABANDON_MS;
+        if (now < at) break;
+        state.phase = 'closed';
+        state.abandoned = true;
+        state.closed_at = iso(at);
+        this.append(
+          id,
+          'abandoned',
+          null,
+          { phase_was: 'joining', round: state.round, reason: 'nobody joined within 24 hours' },
+          iso(at),
+        );
+        changed = true;
+        break;
+      }
       if (state.phase === 'joining') {
         const all = TEAM_ROLES.every((r) => state.joined[r]);
         const late = state.first_join_at !== null && now - state.first_join_at >= T;
@@ -1615,7 +1871,7 @@ export class TeamEngine {
         continue;
       }
       if (state.phase === 'build') {
-        if (now - state.clock_at < T) break;
+        if (state.paused_at || now - state.clock_at < T) break;
         const seat = TEAM_ROLES[state.turn] as TeamRole;
         const at = state.clock_at + T;
         this.append(
@@ -1728,11 +1984,20 @@ export class TeamEngine {
     if (save) this.save(id, state);
   }
 
-  /** The signed-off car as a garage entry, labelled with the team and model. Says nothing of the condition. */
+  /**
+   * The signed-off car as a garage entry, labelled with the team and model.
+   * Says nothing of the condition. Its id comes from the session's, so a
+   * sign-off retried after a failure finds the entry it made instead of
+   * making a second car.
+   */
   private createTeamEntry(id: string, state: TeamState, at: string): string {
     const config = this.config(id);
     const row = this.row(id);
-    const entryId = newId('ent');
+    const entryId = `ent_${id}`;
+    if (this.p.db.prepare('SELECT id FROM entries WHERE id = ?').get(entryId)) {
+      if (this.p.hasEntry(entryId)) this.p.ensureEntryFile(entryId);
+      return entryId;
+    }
     const entry: Entry = {
       format: 'paddock-entry-1',
       id: entryId,
@@ -1845,20 +2110,14 @@ export class TeamEngine {
       case 'build_finished':
       case 'signoff':
       case 'abandoned':
-        e.emit({
-          type: 'team_phase',
-          session_id: id,
-          seq: row.seq,
-          phase: 'closed',
-          round: (row.data.round as number) || 1,
-        });
-        return;
       case 'inquiry_closed': {
+        // The phase the session has just entered.
         const phase = (
           {
             build_started: 'build',
             build_finished: 'signoff',
             signoff: 'inquiry',
+            abandoned: 'closed',
             inquiry_closed: 'closed',
           } as const
         )[row.kind];

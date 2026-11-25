@@ -62,7 +62,7 @@
               ]
             },
             "teams": {
-              "description": "Team sessions behind the number.",
+              "description": "Sabotage and control teams that entered the comparison.",
               "type": "integer",
               "minimum": 0
             },

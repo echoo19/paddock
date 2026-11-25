@@ -114,8 +114,21 @@ export {
 } from './client.js';
 export type { LongResponse, OwnerRef } from './client.js';
 export { hasOpenTeamSession } from './db.js';
-export { teamSessionRecord, allTeamRecords, setOutcomeNote } from './team-record.js';
-export { teamAudit, importTranscript, parseSeatName } from './team-audit.js';
+export {
+  teamSessionRecord,
+  allTeamRecords,
+  exportTeamSession,
+  markTruthReads,
+  readTeamReport,
+  setOutcomeNote,
+} from './team-record.js';
+export {
+  teamAudit,
+  readTeamAudit,
+  importTranscript,
+  parseSeatName,
+  TRANSCRIPT_MAX_BYTES,
+} from './team-audit.js';
 export { parseTranscript, paddockToolOf } from './team-transcripts.js';
 export type { ParsedTranscript, TranscriptCall, TranscriptHarness } from './team-transcripts.js';
 export { teamReport, formatTeamReport, headlines, saboteurCost } from './team-report.js';

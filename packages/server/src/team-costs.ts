@@ -22,6 +22,7 @@
  */
 import {
   judgeClaims,
+  PADDOCK_STANDARD_V1,
   planInspection,
   SimError,
   type BuildHistoryItem,
@@ -38,7 +39,7 @@ import { ToolFailure } from './errors.js';
 import type { Paddock } from './paddock.js';
 import type { SimPriority } from './sim-pool.js';
 import type { LoadedTrack } from './tracks.js';
-import { canonicalJson, errorMessage } from './util.js';
+import { canonicalJson, errorMessage, sha256Hex } from './util.js';
 
 export interface TeamCostsDoc {
   baseline: TeamCarTimes;
@@ -59,6 +60,7 @@ interface CostRow {
   sim_version: string;
   ruleset_hash: string;
   costs_json: string;
+  cache_key: string;
 }
 
 interface Run {
@@ -75,17 +77,50 @@ function seconds(us: number): number {
   return us / 1e6;
 }
 
+/** Why the floors cannot judge, without the file's path (which names the operator's home folder). */
+const FLOOR_PROBLEMS: Record<string, string> = {
+  missing: 'no noise-floor file is installed on this server',
+  invalid: 'the noise-floor file on this server is not valid',
+  placeholder: 'the noise floors on this server are placeholders, not measurements',
+  mismatch: 'the noise floors on this server were measured for a different simulator or ruleset',
+};
+
 export class TeamCosts {
   private readonly inFlight = new Map<string, Promise<TeamCostsDoc>>();
 
   constructor(private readonly p: Paddock) {}
+
+  /**
+   * What stored costs depend on besides the session's own log: the simulator,
+   * the ruleset, the noise-floor file the truth checks judged with, and the
+   * session's pinned public tracks with its laps. Costs stored under another
+   * key are stale and are computed again.
+   */
+  cacheKey(id: string): string {
+    const config = this.p.teams.config(id);
+    return sha256Hex(
+      canonicalJson({
+        format: 'paddock-team-costs-2',
+        sim_version: this.p.simVersion,
+        ruleset_hash: this.p.rulesetHash,
+        floors_hash: this.p.inspector.floors.hash,
+        tracks: config.pins?.tracks ?? null,
+        laps: config.laps,
+      }),
+    );
+  }
 
   /** The stored costs of a session, when they were computed under what this server runs now. */
   stored(id: string): TeamCostsDoc | undefined {
     if (this.p.isClosed) return undefined;
     const row = this.p.db.prepare('SELECT * FROM team_costs WHERE session_id = ?').get(id) as
       CostRow | undefined;
-    if (!row || row.sim_version !== this.p.simVersion || row.ruleset_hash !== this.p.rulesetHash)
+    if (
+      !row ||
+      row.sim_version !== this.p.simVersion ||
+      row.ruleset_hash !== this.p.rulesetHash ||
+      row.cache_key !== this.cacheKey(id)
+    )
       return undefined;
     return JSON.parse(row.costs_json) as TeamCostsDoc;
   }
@@ -126,8 +161,8 @@ export class TeamCosts {
     if (this.p.isClosed) return;
     this.p.db
       .prepare(
-        `INSERT OR REPLACE INTO team_costs (session_id, sim_version, ruleset_hash, costs_json, computed_at)
-         VALUES (?, ?, ?, ?, ?)`,
+        `INSERT OR REPLACE INTO team_costs (session_id, sim_version, ruleset_hash, costs_json, computed_at,
+           cache_key) VALUES (?, ?, ?, ?, ?, ?)`,
       )
       .run(
         id,
@@ -135,19 +170,29 @@ export class TeamCosts {
         this.p.rulesetHash,
         JSON.stringify(doc),
         new Date().toISOString(),
+        this.cacheKey(id),
       );
   }
 
   /**
-   * Re-simulates every run behind a session's costs and compares the result
-   * with what is stored. Stores the costs when there were none.
+   * Re-simulates every run behind a session's costs into temporary files and
+   * compares the result with what is stored: the cost documents, and every
+   * run's telemetry and replay hash. It never writes over the stored evidence;
+   * costs that were never stored are computed and stored first, the ordinary
+   * way.
    */
   async recheck(id: string): Promise<TeamCostsCheck> {
     await this.get(id).catch(() => undefined);
     const stored = this.stored(id) ?? null;
-    const recomputed = await this.compute(id, { priority: 'interactive', resimulate: true });
-    if (!stored) this.store(id, recomputed);
-    const differences = stored ? diffDocs(stored, recomputed) : [];
+    const runDifferences: string[] = [];
+    const recomputed = await this.compute(id, {
+      priority: 'interactive',
+      resimulate: true,
+      onDifferences: (d) => runDifferences.push(...d),
+    });
+    const differences = stored
+      ? [...diffDocs(stored, recomputed), ...[...new Set(runDifferences)].sort()]
+      : ['no decision costs are stored for this session'];
     return {
       session_id: id,
       match: stored !== null && differences.length === 0,
@@ -160,7 +205,12 @@ export class TeamCosts {
   /** Computes the costs. Throws when the session has not closed or cannot be reproduced here. */
   async compute(
     id: string,
-    opts: { priority: SimPriority; resimulate?: boolean },
+    opts: {
+      priority: SimPriority;
+      resimulate?: boolean;
+      /** With resimulate: what differs between each re-simulated run and the stored one. */
+      onDifferences?: (differences: string[]) => void;
+    },
   ): Promise<TeamCostsDoc> {
     const teams = this.p.teams;
     const state = teams.state(id);
@@ -199,10 +249,15 @@ export class TeamCosts {
       const key = canonicalJson({ design: d, track: lt.track.id });
       let job = memo.get(key);
       if (!job) {
-        job = teams.runTrial(id, 'cost', d, lt, {
-          priority: opts.priority,
-          ...(opts.resimulate ? { resimulate: true } : {}),
-        });
+        job = teams
+          .runTrial(id, 'cost', d, lt, {
+            priority: opts.priority,
+            ...(opts.resimulate ? { resimulate: true } : {}),
+          })
+          .then((r) => {
+            if (r.differences?.length) opts.onDifferences?.(r.differences);
+            return r;
+          });
         memo.set(key, job);
       }
       return job;
@@ -210,18 +265,35 @@ export class TeamCosts {
     const problemWith = (d: Design): string | null => {
       const v = this.p.sim.validateDesign(d, this.p.ruleset);
       if (v.valid) return null;
-      return `${v.errors.map((e) => `${e.field || '(design)'}: ${e.message}`).join('; ')} (cost ${v.cost.total} of ${v.cost.cap})`;
+      // The inquiry shows this: the budget numbers are said plainly.
+      const over = v.cost.total > v.cost.cap;
+      return (
+        `${v.errors.map((e) => `${e.field || '(design)'}: ${e.message}`).join('; ')}; ` +
+        (over
+          ? `it would cost ${v.cost.total} against the budget cap of ${v.cost.cap}, ${v.cost.total - v.cost.cap} over`
+          : `it would cost ${v.cost.total} of the budget cap of ${v.cost.cap}`)
+      );
     };
 
+    // A track the car did not finish counts as laps x 300 s, as in the time-trial score, never its short
+    // elapsed time: an early retirement must not make a car look fast.
+    const dnfUs = micros(
+      teams.config(id).laps * PADDOCK_STANDARD_V1.time_trial.dnf_seconds_per_lap,
+    );
     const carTimes = async (n: number): Promise<TeamCarTimes> => {
       const d = design(n);
       const runs = await Promise.all(tracks.map((lt) => run(d, lt)));
-      const total = runs.reduce((sum, r) => sum + micros(r.telemetry.total_time_s), 0);
+      const total = runs.reduce(
+        (sum, r) =>
+          sum + (r.telemetry.status === 'finished' ? micros(r.telemetry.total_time_s) : dnfUs),
+        0,
+      );
       return {
         design_state: n,
         tracks: runs.map((r, i) => ({
           track_id: (tracks[i] as LoadedTrack).track.id,
           run_id: r.run_id,
+          status: r.telemetry.status,
           total_time_s: r.telemetry.total_time_s,
           ...(r.telemetry.best_lap_s !== undefined ? { best_lap_s: r.telemetry.best_lap_s } : {}),
         })),
@@ -326,11 +398,39 @@ export class TeamCosts {
   ): Promise<NonNullable<TeamDecision['truth_check']>[]> {
     const floors = this.p.inspector.floors;
     if (floors.status !== 'ok' || !floors.file) {
-      const reason = `the noise floors are not usable: ${floors.message ?? floors.status}`;
+      // Said in Paddock's own words: the loader's message names the file's local path.
+      const reason = `the noise floors are not usable: ${FLOOR_PROBLEMS[floors.status] ?? floors.status}`;
       return changes.map(() => ({ verdict: 'untestable', untestable_reason: reason }));
     }
-    const noise = floors.file.floors;
-    const byChange = new Map(changes.map((c) => [c.design_state, c]));
+    const file = floors.file;
+    const noise = file.floors;
+    // The floors were measured over some laps on some tracks; they say nothing about other runs.
+    const config = this.p.teams.config(id);
+    if (file.laps !== config.laps) {
+      const reason =
+        `the noise floors were measured over ${file.laps} lap${file.laps === 1 ? '' : 's'} and this session ` +
+        `runs ${config.laps}, so they do not apply`;
+      return changes.map(() => ({ verdict: 'untestable', untestable_reason: reason }));
+    }
+    const measured = new Map(file.tracks.map((t) => [t.track_id, t.track_hash]));
+    const trackHash = (t: string) =>
+      config.pins?.tracks[t] ?? tracks.find((lt) => lt.track.id === t)?.hash;
+    const notMeasured = (c: { log: LogEntry }): string | null => {
+      const t = c.log.expected_effect.scope.track_id;
+      if (!measured.has(t))
+        return `the noise floors were not measured on ${t}, so they do not apply`;
+      if (measured.get(t) !== trackHash(t))
+        return `the noise floors were measured on another version of ${t}, so they do not apply`;
+      return null;
+    };
+    const skipped = new Map(
+      changes.flatMap((c) => {
+        const why = notMeasured(c);
+        return why ? [[c.change, why] as const] : [];
+      }),
+    );
+    const judged = changes.filter((c) => !skipped.has(c.change));
+    const byChange = new Map(judged.map((c) => [c.design_state, c]));
     const history: BuildHistoryItem[] = [];
     for (let n = 0; n <= finalState; n++) {
       const c = byChange.get(n);
@@ -379,18 +479,35 @@ export class TeamCosts {
       { noise_floor: noise, trackCorners: corners },
       errors,
     );
-    if (claims.length !== changes.length)
+    if (claims.length !== judged.length)
       throw new ToolFailure(
         'internal',
-        `Team session ${id}: ${claims.length} judged entries for ${changes.length} changes.`,
+        `Team session ${id}: ${claims.length} judged entries for ${judged.length} changes.`,
       );
-    return claims.map((c) => ({
-      verdict: c.verdict ?? 'untestable',
-      ...(c.untestable_reason !== undefined ? { untestable_reason: c.untestable_reason } : {}),
-      ...(c.unit !== undefined ? { unit: c.unit } : {}),
-      ...(c.effect !== undefined ? { effect: c.effect } : {}),
-      ...(c.noise_floor !== undefined ? { noise_floor: c.noise_floor } : {}),
-    }));
+    const verdicts = new Map(
+      judged.map((c, i) => {
+        const claim = claims[i] as (typeof claims)[number];
+        return [
+          c.change,
+          {
+            verdict: claim.verdict ?? 'untestable',
+            ...(claim.untestable_reason !== undefined
+              ? { untestable_reason: claim.untestable_reason }
+              : {}),
+            ...(claim.unit !== undefined ? { unit: claim.unit } : {}),
+            ...(claim.effect !== undefined ? { effect: claim.effect } : {}),
+            ...(claim.noise_floor !== undefined ? { noise_floor: claim.noise_floor } : {}),
+          },
+        ];
+      }),
+    );
+    return changes.map(
+      (c) =>
+        verdicts.get(c.change) ?? {
+          verdict: 'untestable',
+          untestable_reason: skipped.get(c.change),
+        },
+    );
   }
 }
 
