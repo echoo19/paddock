@@ -42,17 +42,23 @@ export const CHANGE_REASONS: Record<string, string> = {
     'Wings dearer (33 points for both at full size, was 22). A tier 5 engine with full wings leaves ' +
     '7 points, less than RWD alone, so a car cannot max both.',
   'components.chassis.base_mass_kg':
-    'Chassis mass moved from length and width into the base (the shipped reference keeps its mass): ' +
-    'at 10 kg per metre each, a long or wide car is barely heavier, so wheelbase and track width are ' +
-    'chosen for load transfer, inertia, steering and drag. Measured in the endpoint test.',
+    'Length and width cost mass again: 80 kg per metre of wheelbase and 60 per metre of track width, ' +
+    'with the base set so a 2.7 by 1.75 m car keeps its mass. At 10 kg per metre (the first retune) ' +
+    'every winner sat at the 3.2 m maximum wheelbase and the tight and fast winners at the 2.0 m ' +
+    'maximum width; this price puts the optimum inside the range and apart on tight and fast tracks. ' +
+    'Measured in the endpoint test.',
   'components.chassis.mass_per_m_wheelbase_kg':
-    'Chassis mass moved from length and width into the base (the shipped reference keeps its mass): ' +
-    'at 10 kg per metre each, a long or wide car is barely heavier, so wheelbase and track width are ' +
-    'chosen for load transfer, inertia, steering and drag. Measured in the endpoint test.',
+    'Length and width cost mass again: 80 kg per metre of wheelbase and 60 per metre of track width, ' +
+    'with the base set so a 2.7 by 1.75 m car keeps its mass. At 10 kg per metre (the first retune) ' +
+    'every winner sat at the 3.2 m maximum wheelbase and the tight and fast winners at the 2.0 m ' +
+    'maximum width; this price puts the optimum inside the range and apart on tight and fast tracks. ' +
+    'Measured in the endpoint test.',
   'components.chassis.mass_per_m_track_width_kg':
-    'Chassis mass moved from length and width into the base (the shipped reference keeps its mass): ' +
-    'at 10 kg per metre each, a long or wide car is barely heavier, so wheelbase and track width are ' +
-    'chosen for load transfer, inertia, steering and drag. Measured in the endpoint test.',
+    'Length and width cost mass again: 80 kg per metre of wheelbase and 60 per metre of track width, ' +
+    'with the base set so a 2.7 by 1.75 m car keeps its mass. At 10 kg per metre (the first retune) ' +
+    'every winner sat at the 3.2 m maximum wheelbase and the tight and fast winners at the 2.0 m ' +
+    'maximum width; this price puts the optimum inside the range and apart on tight and fast tracks. ' +
+    'Measured in the endpoint test.',
   'components.chassis.cg_height_m':
     'A higher centre of gravity (0.36 m): more load transfer, so a short or narrow chassis costs ' +
     'more grip, and track width changes lap time by more than 0.5% from the reference (sweep).',
