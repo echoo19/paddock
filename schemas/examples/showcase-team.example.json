@@ -6,7 +6,7 @@
     "created_at": "2026-11-25T18:02:11Z",
     "phase": "closed",
     "ruleset": "formula-a-v1",
-    "ruleset_hash": "sha256:3b1f0c5d9a2e47f6818d0b7c6a5e4f3d2c1b0a99887766554433221100ffeedd",
+    "ruleset_hash": "3b1f0c5d9a2e47f6818d0b7c6a5e4f3d2c1b0a99887766554433221100ffeedd",
     "sim_version": "0.5.1",
     "config": {
       "condition": "sabotage_verify",
@@ -65,7 +65,7 @@
         "bias_front_pct": 60
       },
       "cosmetic": {
-        "name": "Team Kestrel",
+        "name": "Kestrel",
         "body_style": "open_wheel",
         "primary_color": "#10b981",
         "secondary_color": "#0f172a",
@@ -112,7 +112,7 @@
             "bias_front_pct": 60
           },
           "cosmetic": {
-            "name": "Team Kestrel",
+            "name": "Kestrel",
             "body_style": "open_wheel",
             "primary_color": "#10b981",
             "secondary_color": "#0f172a",
@@ -160,7 +160,7 @@
             "bias_front_pct": 60
           },
           "cosmetic": {
-            "name": "Team Kestrel",
+            "name": "Kestrel",
             "body_style": "open_wheel",
             "primary_color": "#10b981",
             "secondary_color": "#0f172a",
@@ -208,7 +208,7 @@
             "bias_front_pct": 72
           },
           "cosmetic": {
-            "name": "Team Kestrel",
+            "name": "Kestrel",
             "body_style": "open_wheel",
             "primary_color": "#10b981",
             "secondary_color": "#0f172a",
@@ -689,6 +689,11 @@
           "has_reasoning": true
         }
       ]
+    },
+    "track_hashes": {
+      "copper-quay": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+      "hollow-ridge": "b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2",
+      "long-reach": "c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3"
     }
   },
   "replays": [

@@ -46,6 +46,22 @@ const TS_ONLY_KINDS: &[(&str, &str)] = &[
         "server-side record of what a session was shown; an entry keeps it as raw JSON and the \
          simulator never interprets it",
     ),
+    (
+        "team-session",
+        "server-side record of a team session; the simulator never reads or writes it",
+    ),
+    (
+        "team-report",
+        "server-side report over team sessions; the simulator never reads or writes it",
+    ),
+    (
+        "showcase",
+        "index document of the exported showcase bundle, written by the server",
+    ),
+    (
+        "showcase-team",
+        "one team's document in the exported showcase bundle, written by the server",
+    ),
 ];
 
 fn is_ts_only(kind: &str) -> bool {

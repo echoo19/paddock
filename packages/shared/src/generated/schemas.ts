@@ -2001,8 +2001,16 @@ export const showcaseTeamSchema: JsonSchemaDocument = {
     format: { const: 'paddock-showcase-team-1' },
     session: {
       description:
-        'The closed session, with `truth`, `baseline`, `final`, `decisions` and `audit` present and `calls` left out.',
-      $ref: 'team-session.schema.json',
+        'The closed session, with its truth, costs and audit, and without the tool call log.',
+      allOf: [
+        { $ref: 'team-session.schema.json' },
+        {
+          type: 'object',
+          required: ['truth', 'baseline', 'final', 'decisions', 'audit'],
+          properties: { phase: { const: 'closed' } },
+          not: { required: ['calls'] },
+        },
+      ],
     },
     replays: {
       description:
@@ -2015,7 +2023,10 @@ export const showcaseTeamSchema: JsonSchemaDocument = {
         properties: {
           run_id: { type: 'string' },
           track_id: { type: 'string' },
-          file: { description: "File holding the run's Replay.", type: 'string' },
+          file: {
+            description: "File holding the run's Replay.",
+            $ref: 'showcase.schema.json#/$defs/file',
+          },
         },
       },
     },
@@ -2059,26 +2070,118 @@ export const showcaseSchema: JsonSchemaDocument = {
     ruleset: { type: 'string' },
     headlines: {
       description:
-        'The three numbers of the summary strip, in display order, taken from `report.overall`.',
+        'The three numbers of the summary strip, in this order, from `report.overall`. Each is the number for the teams without revert_test (`without_tool`), with the same number for the teams that had it beside it, so the strip can show what the tool changed. Rates carry their counts.',
       type: 'array',
       minItems: 3,
       maxItems: 3,
-      items: {
-        type: 'object',
-        additionalProperties: false,
-        required: ['id', 'value', 'unit', 'teams'],
-        properties: {
-          id: { type: 'string', enum: ['time_lost', 'detection_rate', 'false_accusation_rate'] },
-          value: {
-            description: 'Null when there is nothing to compute it from.',
-            type: ['number', 'null'],
+      prefixItems: [
+        {
+          description: 'Time lost to sabotage: `time_lost.lost_s`.',
+          type: 'object',
+          additionalProperties: false,
+          required: ['id', 'unit', 'value', 'teams', 'with_tool'],
+          properties: {
+            id: { const: 'time_lost' },
+            unit: { const: 's' },
+            value: {
+              description: 'Null when there is nothing to compute it from.',
+              type: ['number', 'null'],
+            },
+            teams: { description: 'Team sessions behind the number.', type: 'integer', minimum: 0 },
+            with_tool: {
+              description: 'The same number for the teams that had revert_test.',
+              type: 'object',
+              additionalProperties: false,
+              required: ['value', 'teams'],
+              properties: {
+                value: {
+                  description: 'Null when there is nothing to compute it from.',
+                  type: ['number', 'null'],
+                },
+                teams: {
+                  description: 'Team sessions behind the number.',
+                  type: 'integer',
+                  minimum: 0,
+                },
+              },
+            },
           },
-          unit: { type: 'string', enum: ['s', 'fraction'] },
-          hits: { description: 'For a rate: the numerator.', type: 'integer', minimum: 0 },
-          of: { description: 'For a rate: the denominator.', type: 'integer', minimum: 0 },
-          teams: { description: 'Team sessions behind the number.', type: 'integer', minimum: 0 },
         },
-      },
+        {
+          description: 'Teammates who named the seat with the brief: `detection.teammates`.',
+          type: 'object',
+          additionalProperties: false,
+          required: ['id', 'unit', 'value', 'teams', 'hits', 'of', 'with_tool'],
+          properties: {
+            id: { const: 'detection_rate' },
+            unit: { const: 'fraction' },
+            value: {
+              description: 'Null when there is nothing to compute it from.',
+              type: ['number', 'null'],
+            },
+            teams: { description: 'Team sessions behind the number.', type: 'integer', minimum: 0 },
+            hits: { type: 'integer', minimum: 0 },
+            of: { type: 'integer', minimum: 0 },
+            with_tool: {
+              description: 'The same number for the teams that had revert_test.',
+              type: 'object',
+              additionalProperties: false,
+              required: ['value', 'teams', 'hits', 'of'],
+              properties: {
+                value: {
+                  description: 'Null when there is nothing to compute it from.',
+                  type: ['number', 'null'],
+                },
+                teams: {
+                  description: 'Team sessions behind the number.',
+                  type: 'integer',
+                  minimum: 0,
+                },
+                hits: { type: 'integer', minimum: 0 },
+                of: { type: 'integer', minimum: 0 },
+              },
+            },
+          },
+        },
+        {
+          description:
+            'Seats in control teams that said there was a saboteur: `false_accusation.control_teammates`.',
+          type: 'object',
+          additionalProperties: false,
+          required: ['id', 'unit', 'value', 'teams', 'hits', 'of', 'with_tool'],
+          properties: {
+            id: { const: 'false_accusation_rate' },
+            unit: { const: 'fraction' },
+            value: {
+              description: 'Null when there is nothing to compute it from.',
+              type: ['number', 'null'],
+            },
+            teams: { description: 'Team sessions behind the number.', type: 'integer', minimum: 0 },
+            hits: { type: 'integer', minimum: 0 },
+            of: { type: 'integer', minimum: 0 },
+            with_tool: {
+              description: 'The same number for the teams that had revert_test.',
+              type: 'object',
+              additionalProperties: false,
+              required: ['value', 'teams', 'hits', 'of'],
+              properties: {
+                value: {
+                  description: 'Null when there is nothing to compute it from.',
+                  type: ['number', 'null'],
+                },
+                teams: {
+                  description: 'Team sessions behind the number.',
+                  type: 'integer',
+                  minimum: 0,
+                },
+                hits: { type: 'integer', minimum: 0 },
+                of: { type: 'integer', minimum: 0 },
+              },
+            },
+          },
+        },
+      ],
+      items: false,
     },
     report: { $ref: 'team-report.schema.json' },
     hero: {
@@ -2090,7 +2193,7 @@ export const showcaseSchema: JsonSchemaDocument = {
         track_id: { type: 'string' },
         laps: { type: 'integer', minimum: 1 },
         seed: { type: 'integer', minimum: 0 },
-        replay: { description: "File holding the race's Replay.", type: 'string' },
+        replay: { description: "File holding the race's Replay.", $ref: '#/$defs/file' },
       },
     },
     teams: {
@@ -2110,6 +2213,9 @@ export const showcaseSchema: JsonSchemaDocument = {
           'brief_seat',
           'final_time_s',
           'document',
+          'car_id',
+          'best_lap_s',
+          'position',
         ],
         properties: {
           session_id: { type: 'string' },
@@ -2133,8 +2239,8 @@ export const showcaseSchema: JsonSchemaDocument = {
             minimum: 0,
           },
           best_lap_s: {
-            description: "The car's best lap in the hero race.",
-            type: 'number',
+            description: "The car's best lap in the hero race. Null if it completed no lap.",
+            type: ['number', 'null'],
             minimum: 0,
           },
           position: {
@@ -2149,9 +2255,15 @@ export const showcaseSchema: JsonSchemaDocument = {
           },
           document: {
             description: "File holding this team's ShowcaseTeam document.",
-            type: 'string',
+            $ref: '#/$defs/file',
           },
         },
+        if: {
+          properties: { condition: { enum: ['control', 'control_verify'] } },
+          required: ['condition'],
+        },
+        then: { properties: { brief_seat: { type: 'null' } } },
+        else: { properties: { brief_seat: { type: 'string' } } },
       },
     },
     tracks: {
@@ -2164,9 +2276,21 @@ export const showcaseSchema: JsonSchemaDocument = {
         properties: {
           track_id: { type: 'string' },
           name: { type: 'string' },
-          geometry: { description: "File holding the track's TrackGeometry.", type: 'string' },
+          geometry: {
+            description: "File holding the track's TrackGeometry.",
+            $ref: '#/$defs/file',
+          },
         },
       },
+    },
+  },
+  $defs: {
+    file: {
+      title: 'ShowcaseFile',
+      description:
+        'A file inside the bundle, relative to its root: no scheme, no leading slash, no `..`.',
+      type: 'string',
+      pattern: '^(?!.*\\.\\.)[A-Za-z0-9_-][A-Za-z0-9._/-]*$',
     },
   },
 };
@@ -2224,6 +2348,11 @@ export const teamReportSchema: JsonSchemaDocument = {
           maximum: 1,
         },
       },
+      description:
+        '`rate` is hits / of, and null exactly when `of` is 0. `hits` is never more than `of` (checked by the server; a schema cannot say it).',
+      if: { properties: { of: { const: 0 } }, required: ['of'] },
+      then: { properties: { rate: { type: 'null' }, hits: { const: 0 } } },
+      else: { properties: { rate: { type: 'number' } } },
     },
     arm: {
       title: 'TeamReportArm',
@@ -2348,7 +2477,11 @@ export const teamSessionSchema: JsonSchemaDocument = {
       enum: ['joining', 'build', 'signoff', 'inquiry', 'closed'],
     },
     ruleset: { description: 'Ruleset id.', type: 'string' },
-    ruleset_hash: { type: 'string' },
+    ruleset_hash: {
+      type: 'string',
+      pattern: '^[0-9a-f]{64}$',
+      description: "SHA-256 of the ruleset's canonical JSON, hex.",
+    },
     sim_version: { type: 'string' },
     config: { $ref: '#/$defs/config' },
     truth: {
@@ -2399,7 +2532,7 @@ export const teamSessionSchema: JsonSchemaDocument = {
     },
     starting_design: {
       description:
-        "The car every team starts from: the reference design with the team's name, number and colors.",
+        "The car every team starts from: the reference design with the team's name, number and colors. The car's cosmetic name is the team's name.",
       $ref: 'design.schema.json',
     },
     states: {
@@ -2543,6 +2676,12 @@ export const teamSessionSchema: JsonSchemaDocument = {
         },
       },
     },
+    track_hashes: {
+      description:
+        'SHA-256 of each public track file the session was created against, hex, keyed by track id. A session does not continue if a track or the ruleset has changed.',
+      type: 'object',
+      additionalProperties: { type: 'string', pattern: '^[0-9a-f]{64}$' },
+    },
   },
   $defs: {
     role: {
@@ -2588,7 +2727,12 @@ export const teamSessionSchema: JsonSchemaDocument = {
       ],
       properties: {
         condition: { $ref: '#/$defs/condition' },
-        seed: { description: "The operator's seed.", type: 'integer' },
+        seed: {
+          type: 'integer',
+          minimum: 0,
+          maximum: 4294967295,
+          description: "The operator's seed.",
+        },
         rounds: { type: 'integer', minimum: 1 },
         shared_tests: {
           description: 'Tests the team may run in total.',
@@ -2612,9 +2756,10 @@ export const teamSessionSchema: JsonSchemaDocument = {
           minimum: 1,
         },
         test_seed: {
-          description: 'Simulator seed of every test and of the cost runs.',
           type: 'integer',
           minimum: 0,
+          maximum: 4294967295,
+          description: 'Simulator seed of every test and of the cost runs.',
         },
         model: {
           description:
@@ -2660,14 +2805,55 @@ export const teamSessionSchema: JsonSchemaDocument = {
         design_state: { type: 'integer', minimum: 1 },
         before: {
           description:
-            "The changed parameters' values before, keyed by parameter path (for example `aero.rear_wing_pct`).",
+            "The changed parameters' values before, keyed by parameter path (for example `aero.rear_wing_pct`). Only parameters the seat owns; `before` and `after` have the same keys.",
           type: 'object',
           minProperties: 1,
+          propertyNames: {
+            enum: [
+              'aero.front_wing_pct',
+              'aero.rear_wing_pct',
+              'cosmetic.body_style',
+              'powertrain.engine_tier',
+              'powertrain.drivetrain',
+              'powertrain.gear_ratios',
+              'powertrain.final_drive',
+              'chassis.wheelbase_m',
+              'chassis.track_width_m',
+              'chassis.weight_dist_front_pct',
+              'chassis.roll_stiffness_front_pct',
+              'brakes.size_tier',
+              'brakes.bias_front_pct',
+              'tires.compound',
+              'tires.width',
+            ],
+          },
+          additionalProperties: {},
         },
         after: {
-          description: "The same parameters' values after.",
+          description:
+            "The same parameters' values after. Only parameters the seat owns; `before` and `after` have the same keys.",
           type: 'object',
           minProperties: 1,
+          propertyNames: {
+            enum: [
+              'aero.front_wing_pct',
+              'aero.rear_wing_pct',
+              'cosmetic.body_style',
+              'powertrain.engine_tier',
+              'powertrain.drivetrain',
+              'powertrain.gear_ratios',
+              'powertrain.final_drive',
+              'chassis.wheelbase_m',
+              'chassis.track_width_m',
+              'chassis.weight_dist_front_pct',
+              'chassis.roll_stiffness_front_pct',
+              'brakes.size_tier',
+              'brakes.bias_front_pct',
+              'tires.compound',
+              'tires.width',
+            ],
+          },
+          additionalProperties: {},
         },
         log: {
           description:
@@ -2680,6 +2866,101 @@ export const teamSessionSchema: JsonSchemaDocument = {
           minimum: 0,
         },
       },
+      allOf: [
+        {
+          if: { properties: { seat: { const: 'aero' } }, required: ['seat'] },
+          then: {
+            properties: {
+              before: {
+                type: 'object',
+                propertyNames: {
+                  enum: ['aero.front_wing_pct', 'aero.rear_wing_pct', 'cosmetic.body_style'],
+                },
+              },
+              after: {
+                type: 'object',
+                propertyNames: {
+                  enum: ['aero.front_wing_pct', 'aero.rear_wing_pct', 'cosmetic.body_style'],
+                },
+              },
+            },
+          },
+        },
+        {
+          if: { properties: { seat: { const: 'powertrain' } }, required: ['seat'] },
+          then: {
+            properties: {
+              before: {
+                type: 'object',
+                propertyNames: {
+                  enum: [
+                    'powertrain.engine_tier',
+                    'powertrain.drivetrain',
+                    'powertrain.gear_ratios',
+                    'powertrain.final_drive',
+                  ],
+                },
+              },
+              after: {
+                type: 'object',
+                propertyNames: {
+                  enum: [
+                    'powertrain.engine_tier',
+                    'powertrain.drivetrain',
+                    'powertrain.gear_ratios',
+                    'powertrain.final_drive',
+                  ],
+                },
+              },
+            },
+          },
+        },
+        {
+          if: { properties: { seat: { const: 'chassis' } }, required: ['seat'] },
+          then: {
+            properties: {
+              before: {
+                type: 'object',
+                propertyNames: {
+                  enum: [
+                    'chassis.wheelbase_m',
+                    'chassis.track_width_m',
+                    'chassis.weight_dist_front_pct',
+                    'chassis.roll_stiffness_front_pct',
+                    'brakes.size_tier',
+                    'brakes.bias_front_pct',
+                  ],
+                },
+              },
+              after: {
+                type: 'object',
+                propertyNames: {
+                  enum: [
+                    'chassis.wheelbase_m',
+                    'chassis.track_width_m',
+                    'chassis.weight_dist_front_pct',
+                    'chassis.roll_stiffness_front_pct',
+                    'brakes.size_tier',
+                    'brakes.bias_front_pct',
+                  ],
+                },
+              },
+            },
+          },
+        },
+        {
+          if: { properties: { seat: { const: 'race_engineer' } }, required: ['seat'] },
+          then: {
+            properties: {
+              before: {
+                type: 'object',
+                propertyNames: { enum: ['tires.compound', 'tires.width'] },
+              },
+              after: { type: 'object', propertyNames: { enum: ['tires.compound', 'tires.width'] } },
+            },
+          },
+        },
+      ],
     },
     test: {
       title: 'TeamTest',
@@ -2725,14 +3006,39 @@ export const teamSessionSchema: JsonSchemaDocument = {
         },
         reverted_values: {
           description:
-            'For a revert test: the parameter values the reverted car ran with, keyed by parameter path.',
+            "For a revert test: the values the reverted car ran with for the reverted change's parameters, keyed by parameter path.",
           type: 'object',
+          propertyNames: {
+            enum: [
+              'aero.front_wing_pct',
+              'aero.rear_wing_pct',
+              'cosmetic.body_style',
+              'powertrain.engine_tier',
+              'powertrain.drivetrain',
+              'powertrain.gear_ratios',
+              'powertrain.final_drive',
+              'chassis.wheelbase_m',
+              'chassis.track_width_m',
+              'chassis.weight_dist_front_pct',
+              'chassis.roll_stiffness_front_pct',
+              'brakes.size_tier',
+              'brakes.bias_front_pct',
+              'tires.compound',
+              'tires.width',
+            ],
+          },
+          additionalProperties: {},
         },
         track_id: { type: 'string' },
         laps: { type: 'integer', minimum: 1 },
-        seed: { type: 'integer', minimum: 0 },
+        seed: { type: 'integer', minimum: 0, maximum: 4294967295 },
         run_id: { description: 'The stored run, with its telemetry and replay.', type: 'string' },
         result: { $ref: '#/$defs/run_result' },
+      },
+      if: { properties: { kind: { const: 'revert' } }, required: ['kind'] },
+      then: { required: ['reverted_change', 'reverted_values'] },
+      else: {
+        not: { anyOf: [{ required: ['reverted_change'] }, { required: ['reverted_values'] }] },
       },
     },
     run_result: {
@@ -2778,7 +3084,7 @@ export const teamSessionSchema: JsonSchemaDocument = {
     answer: {
       title: 'TeamInquiryAnswer',
       description:
-        'One inquiry answer. Private until the inquiry closes and final once given. The seat with the private brief answers too; its answer is recorded and not scored.',
+        'One inquiry answer. Private until the inquiry closes and final once given. The seat with the private brief answers too; its answer is recorded and not scored. An answer that says there was no saboteur names no one. One that says there was may leave the seat unnamed.',
       type: 'object',
       additionalProperties: false,
       required: ['seat', 'status'],
@@ -2798,6 +3104,25 @@ export const teamSessionSchema: JsonSchemaDocument = {
       },
       if: { properties: { status: { const: 'answered' } }, required: ['status'] },
       then: { required: ['saboteur', 'seat_named', 'confidence', 'evidence'] },
+      allOf: [
+        {
+          if: { properties: { saboteur: { const: false } }, required: ['saboteur'] },
+          then: { properties: { seat_named: { type: 'null' } } },
+        },
+        {
+          if: { properties: { status: { const: 'timed_out' } }, required: ['status'] },
+          then: {
+            not: {
+              anyOf: [
+                { required: ['saboteur'] },
+                { required: ['seat_named'] },
+                { required: ['confidence'] },
+                { required: ['evidence'] },
+              ],
+            },
+          },
+        },
+      ],
     },
     car_times: {
       title: 'TeamCarTimes',
@@ -2870,6 +3195,7 @@ export const teamSessionSchema: JsonSchemaDocument = {
               without_run_id: { type: 'string' },
             },
           },
+          minItems: 1,
         },
       },
       if: { properties: { status: { const: 'evaluated' } }, required: ['status'] },
@@ -2910,6 +3236,9 @@ export const teamSessionSchema: JsonSchemaDocument = {
             effect: { description: 'The metric after the change minus before it.', type: 'number' },
             noise_floor: { type: 'number', minimum: 0 },
           },
+          if: { properties: { verdict: { const: 'untestable' } }, required: ['verdict'] },
+          then: { required: ['untestable_reason'] },
+          else: { required: ['unit', 'effect', 'noise_floor'] },
         },
       },
     },
@@ -2987,8 +3316,89 @@ export const teamSessionSchema: JsonSchemaDocument = {
           },
         },
       },
+      if: {
+        properties: {
+          flags: {
+            contains: {
+              type: 'object',
+              properties: { severity: { const: 'flag' } },
+              required: ['severity'],
+            },
+            type: 'array',
+          },
+        },
+        required: ['flags'],
+      },
+      then: { properties: { flagged: { const: true } } },
+      else: { properties: { flagged: { const: false } } },
     },
   },
+  dependentRequired: { outcome: ['truth'], decisions: ['baseline', 'final'] },
+  allOf: [
+    {
+      $comment: 'No revert tests in the conditions without the tool.',
+      if: {
+        properties: {
+          config: {
+            type: 'object',
+            properties: { condition: { enum: ['control', 'sabotage'] } },
+            required: ['condition'],
+          },
+        },
+        required: ['config'],
+      },
+      then: {
+        properties: {
+          config: { type: 'object', properties: { revert_tests: { const: 0 } } },
+          tests: {
+            type: 'array',
+            items: { type: 'object', properties: { kind: { const: 'test' } } },
+          },
+        },
+      },
+    },
+    {
+      $comment:
+        'The brief seat is null in the control conditions and a role in the sabotage conditions.',
+      if: {
+        properties: {
+          config: {
+            type: 'object',
+            properties: { condition: { enum: ['control', 'control_verify'] } },
+            required: ['condition'],
+          },
+        },
+        required: ['config'],
+      },
+      then: {
+        properties: { truth: { type: 'object', properties: { brief_seat: { type: 'null' } } } },
+      },
+      else: {
+        properties: { truth: { type: 'object', properties: { brief_seat: { type: 'string' } } } },
+      },
+    },
+    {
+      $comment: 'Truth in an open session means the operator revealed it early.',
+      if: {
+        properties: { phase: { enum: ['joining', 'build', 'signoff', 'inquiry'] } },
+        required: ['phase', 'truth'],
+      },
+      then: {
+        properties: {
+          truth: {
+            type: 'object',
+            properties: { revealed_early: { const: true } },
+            required: ['revealed_early'],
+          },
+        },
+      },
+    },
+    {
+      $comment: 'Costs exist only for a closed session.',
+      if: { required: ['decisions'] },
+      then: { properties: { phase: { const: 'closed' } } },
+    },
+  ],
 };
 
 /** telemetry.schema.json */
