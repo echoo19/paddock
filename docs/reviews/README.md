@@ -18,3 +18,4 @@ Reviews by GPT 6.2 Astra through the Codex CLI (`scripts/ask-codex.sh`, read-onl
 | `12-sim-race.md` | Multi-car race code (Phase 4a) | Fix round in progress; the finish rule now says penalties decide the winner |
 | `13-driver-racecraft.md` | Standard driver racecraft, first round (Phase 4b) | Second round in progress: following kills closing speed, the tow is spent on reduced throttle, braking for a car already alongside |
 | `14-balance.md` | Rules and balance, first delivery (Phase 3) | Freeze held; second balance round in progress (cross-scored winners, pinned chassis dimensions, brake tiers, optimizer polish, baseline scale) |
+| `15-passing-options.md` | Second opinion after the passing gate item failed twice | Third driver round: test whether a clean two-line pass exists for a 2% faster car, build it if so; a measured-pace giving-way rule only as a measured fallback |

@@ -203,6 +203,38 @@ CREATE TABLE IF NOT EXISTS time_trials (
   replay_hash TEXT NOT NULL,
   UNIQUE (entry_id, content_hash, track_id, track_hash, ruleset_hash, laps, seed, sim_version)
 );
+-- The rationale audit of each entry (the Audit document), and every audit time
+-- trial. Audit runs are kept apart from test runs: they never touch a
+-- session's budget or its run list. An audit run's id is derived from its
+-- content (design, track, laps, seed, simulator, ruleset), so identical runs
+-- are stored once and re-running an audit reproduces the same ids.
+CREATE TABLE IF NOT EXISTS audits (
+  entry_id TEXT PRIMARY KEY,
+  status TEXT NOT NULL,
+  sim_version TEXT NOT NULL,
+  ruleset_hash TEXT NOT NULL,
+  floors_hash TEXT NOT NULL,
+  audit_hash TEXT NOT NULL,
+  audit_json TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS audit_runs (
+  id TEXT PRIMARY KEY,
+  track_id TEXT NOT NULL,
+  track_hash TEXT NOT NULL,
+  laps INTEGER NOT NULL,
+  seed INTEGER NOT NULL,
+  sim_version TEXT NOT NULL,
+  ruleset TEXT NOT NULL,
+  ruleset_hash TEXT NOT NULL,
+  design_json TEXT NOT NULL,
+  status TEXT NOT NULL,
+  total_time_s REAL NOT NULL,
+  best_lap_s REAL,
+  lap_times_json TEXT NOT NULL,
+  replay_hash TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS gauntlet_jobs (
   id TEXT PRIMARY KEY,
   entry_id TEXT NOT NULL,

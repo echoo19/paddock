@@ -362,6 +362,12 @@ function buildRoutes(
         // Only the caller's own address, and only what a 429's Retry-After would say.
         sign_in_paused_s: auth.pausedFor(req),
       };
+      const floors = p.auditor.floors;
+      // The message names local paths, so only the operator gets it.
+      body.audit_noise_floor = {
+        status: floors.status,
+        ...(operator && floors.message ? { message: floors.message } : {}),
+      };
       if (operator) body.data_dir = p.dataDir;
       sendJson(res, 200, body);
     },
@@ -431,6 +437,27 @@ function buildRoutes(
 
   add('GET', '/api/entries/:id', (ctx) => {
     sendJson(ctx.res, 200, p.getEntry(param(ctx, 'id')));
+  });
+
+  add('GET', '/api/entries/:id/audit', (ctx) => {
+    sendJson(ctx.res, 200, p.getAudit(param(ctx, 'id')));
+  });
+
+  add('POST', '/api/entries/:id/audit/rerun', async (ctx) => {
+    sendJson(ctx.res, 200, await p.rerunAudit(param(ctx, 'id')));
+  });
+
+  add('GET', '/api/audit-runs/:id', (ctx) => {
+    sendJson(ctx.res, 200, p.auditor.runDetail(param(ctx, 'id')));
+  });
+
+  add('GET', '/api/audit-runs/:id/replay', (ctx) => {
+    const id = param(ctx, 'id');
+    p.auditor.runDetail(id);
+    const path = p.auditor.replayPath(id);
+    if (!existsSync(path))
+      throw new ToolFailure('not_found', `Audit run "${id}" has no stored replay.`);
+    sendJsonGzFile(ctx.req, ctx.res, path);
   });
 
   add('GET', '/api/entries/:id/export', (ctx) => {

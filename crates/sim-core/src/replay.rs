@@ -292,6 +292,16 @@ impl CarRecorder {
         }
     }
 
+    /// A recorder for a car that starts on the start line with its center at `(x, y)`, which
+    /// may be beside the line's center (a time trial's lateral start offset). Otherwise as
+    /// [`CarRecorder::on_start_line`].
+    pub fn on_start_line_at(car_index: u32, x: f64, y: f64) -> Self {
+        CarRecorder {
+            last_xy: Some((x, y)),
+            ..CarRecorder::on_start_line(car_index)
+        }
+    }
+
     /// A recorder for a race car on the grid with its center at `(x, y)`, `distance_m` behind
     /// the start line along the centerline (`0 < distance_m < length`). Its timing progress
     /// starts at `-distance_m`, its next gate is the first one ahead of it, and the replay shows

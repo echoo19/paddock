@@ -55,6 +55,7 @@ export async function startOwner(options: OwnerOptions): Promise<Owner> {
     tracksDir: options.paths.tracksDir,
     rulesetPath: options.paths.rulesetPath,
     baselinesDir: options.paths.baselinesDir,
+    noiseFloorPath: options.paths.noiseFloorPath,
     sim: engine,
     pool,
     simBackend: options.simBackend,

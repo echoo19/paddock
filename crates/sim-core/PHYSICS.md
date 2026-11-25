@@ -634,6 +634,24 @@ any controller):
   progress, the next gate with its ends and side, the time at the start of the step, and no
   nearby cars), and the car steps with
   `step_on` and the per-wheel surface. Timing follows section 10.
+- **Start offset** (`start_offset` in the request, `TimeTrialArgs` on the Rust side; only for
+  measuring noise floors). Absent, or `back_m` and `lateral_m` both 0 (either sign), is the
+  normal start above and changes no output byte, replay hash included. Otherwise
+  `0 <= back_m <= 5` and `-1 <= lateral_m <= 1` (anything else, or a non-finite value, is
+  `invalid_request`), and the car starts at rest at the centerline point `L - back_m`
+  (interpolated, `TrackModel::point_at`; the start sample itself when `back_m` is 0) moved
+  `lateral_m` along the track normal there (`(-sin h, cos h)`, positive right), facing along
+  the centerline. With `back_m > 0` the car is behind the line exactly like a grid car (section
+  15.1: `CarRecorder::on_grid`): timing progress starts at `-back_m`, the replay shows lap -1
+  until the first crossing of the start line, that crossing completes no lap, and lap 1 and
+  sector 1 are still timed from the start signal (t = 0), so lap 1 includes the extra
+  distance. With `back_m = 0` the car is on the line beside its center
+  (`CarRecorder::on_start_line_at`) and timing is the normal start's. Nothing else changes: the
+  driver, the racing line, and the theoretical lap are the same. Measured with the reference
+  car on the three public tracks at the corners of the range (`examples/start_offset.rs`), the
+  launch is within one step (1/240 s) of the normal start's to 1 m/s and within 13 ms to
+  10 m/s, all three laps are clean, laps 2 and 3 move by at most 1 ms, and lap 1 grows by
+  about 0.12 s at `back_m = 5`.
 - **Finish:** when the last requested lap is completed (interpolated crossing time). A
   `finish` event records the total time (time on track plus penalties); the car coasts on to the next 20 Hz frame, which
   carries the finished flag, and the run ends. During the coast the replay's progress and
@@ -644,7 +662,9 @@ any controller):
   car retires. The run also stops at 300 s per lap requested (`SECONDS_PER_LAP_LIMIT`). Either way a `retire`
   event marks the time, the car stops, and the next frame carries the retired flag.
 - The replay hash covers the request with `car_id` and `name` resolved (`name` defaults to
-  `design.cosmetic.name`, then `"Car"`), in struct order, without `record_replay`.
+  `design.cosmetic.name`, then `"Car"`), in struct order, without `record_replay`, and with
+  `start_offset` last only when it moves the car (so an absent or zero offset hashes as before
+  the field existed).
 
 How each telemetry number is measured:
 
@@ -675,7 +695,9 @@ How each telemetry number is measured:
 - `tire_wear`: wear at the end of the run.
 - Distance samples: every time timing progress passes a multiple of the track's `ds_m`, the
   runner stores the interpolated time and the step's speed, throttle, brake, gear, and the
-  filtered lateral and longitudinal g. Sample `k` sits at progress `k * ds_m`.
+  filtered lateral and longitudinal g. Sample `k` sits at progress `k * ds_m`. Sample 0 is the
+  car at rest on the line, except after a start behind the line (start offset), where it is
+  the step in which progress first reaches 0.
 - `trace`: the samples of the best lap `b` (`k` from `(b-1) n` to `b n - 1`, `n` the sample
   count), so every array has the track's sample count; values rounded for size.
 - `corners`: traversals are tracked per attempt from the CG's centerline projection `s`,

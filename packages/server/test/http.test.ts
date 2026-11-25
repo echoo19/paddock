@@ -517,6 +517,7 @@ describe('REST', () => {
     ).body.session_id;
     const edit = await tool('submit_entry', {
       session_id: sid,
+      rationale: { claims: [] },
       entry_id: 'baseline-reference',
       design: referenceDesign,
       name: 'Hacked',
@@ -677,6 +678,7 @@ describe('WebSocket', () => {
 
       await tool('submit_entry', {
         session_id: sid,
+        rationale: { claims: [] },
         design: referenceDesign,
         name: 'WS car',
         notes: 'n',
