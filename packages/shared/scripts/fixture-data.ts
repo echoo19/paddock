@@ -12,7 +12,11 @@ import { createStubSim, mulberry32 } from '../src/stub-sim/index.js';
 export const repoRoot = join(import.meta.dirname, '..', '..', '..');
 export const fixturesDir = join(repoRoot, 'packages', 'web', 'fixtures');
 
-const RACE_SEED = 7;
+// Seed 7 until the stub scored track-limits penalties. Its race now has a penalised
+// finisher, which the web UI's replay-only timing tower does not yet account for
+// (it orders by flag time and ignores `penalty` events), so this seed, with no
+// penalties, keeps the fixture race in step with the UI until it does.
+const RACE_SEED = 1;
 const RACE_LAPS = 3;
 const TIME_TRIAL_SEED = 1;
 const TIME_TRIAL_LAPS = 3;
