@@ -239,8 +239,8 @@ Motion in Paddock reports a change; it never decorates one. Each token has one j
 **Replay-time motion.** The broadcast moves on the replay clock, not the wall clock, so a seek
 redraws any frame exactly:
 
-- Fastest-lap and penalty lower thirds fade in over 0.15s of replay time with the code and the
-  time together, hold, and are gone at 4.5s. A seek inside the window shows that exact frame. At
+- Fastest-lap, penalty and contact lower thirds fade in over 0.15s of replay time with the code
+  and the time together, hold, and are gone at 4.5s. A seek inside the window shows that exact frame. At
   2x and faster the fade can fall between overlay updates and the banner simply appears; that is
   the intended degradation.
 - The start lights, trails, sparks and smoke are pure functions of replay time.
@@ -393,11 +393,20 @@ A strict 20px safe margin (12 in compact stages). Everything sits on that grid:
 - **Minimap**, top right, 232px: the track in ink-2, the start line in ink, car dots in their
   livery, the camera frame as a thin ink rectangle.
 - **Lower third**, bottom left above the playback bar, one line for the race's moments: the
-  fastest-lap banner (a purple tag, the code, the driver, the time in purple, the lap) and the
-  penalty banner (a caution tag reading "Track limits", the code, the driver, the penalty in
-  caution, the lap charged). Both enter by the same replay-time fade and leave after 4.5 s of
-  replay time; when both are up they sit side by side, fastest lap first. Bottom right on the
-  same line: the Results button.
+  fastest-lap banner (a purple tag, the code, the driver, the time in purple, the lap), the
+  penalty banner (a caution tag reading "Track limits", then the code, the driver, the penalty
+  in caution and the lap charged; when several cars are penalised inside 4.5 s, as a pack
+  running wide often is, one banner lists each car's code, penalty and lap, and each entry
+  enters and leaves on its own clock), and the contact banner (a caution outline tag reading
+  "Contact", then the striking car's code, "hit" in ink-3, and the code of the car it hit). A
+  contact is named when the simulator rates it strong (intensity 0.25 or more) or when it
+  involves the followed car; touches between the same two cars, each within 4.5 s of the last,
+  are one moment, so a car leaning on another is named once. Contact yields: it shows only
+  when the fastest-lap and penalty banners are not both up. All enter by the same replay-time
+  fade and leave 4.5 s of replay time after their moment, side by side in that order. While a
+  car is followed, a car it touched stays at full strength for 1.5 s instead of dimming with
+  the rest, so both cars of the touch are seen. Bottom right on the same line: the Results
+  button.
 - **Penalties in the tower**: from the moment a penalty is given (the replay's `penalty` event,
   when the excursion ends) the car's gap cell carries a caution `WarningDiamond` and the seconds
   given so far beside it ("+5", 12px, caution), whose accessible name and tooltip give the total

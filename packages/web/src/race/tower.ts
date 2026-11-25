@@ -327,6 +327,75 @@ export function penaltyAt(
   return last;
 }
 
+/** How long a lower-third moment stays up, in replay seconds (DESIGN.md 2.7). */
+export const MOMENT_S = 4.5;
+
+export interface PenaltyMoment {
+  car: number;
+  lap: number;
+  time: number;
+  at: number;
+}
+
+/**
+ * Every penalty given in the last MOMENT_S at time t, oldest first. Penalties
+ * often come in bunches (a pack runs wide together), so the lower third lists
+ * them all and each leaves on its own clock.
+ */
+export function penaltiesShownAt(index: ReplayIndex, t: number): PenaltyMoment[] {
+  const out: PenaltyMoment[] = [];
+  for (const e of index.penalties) {
+    if (e.t_s > t) break;
+    if (t - e.t_s < MOMENT_S)
+      out.push({ car: e.car, lap: e.lap ?? 0, time: e.time_s ?? 0, at: e.t_s });
+  }
+  return out;
+}
+
+/** Contact strong enough to name in the lower third, as the simulator rates it (0-1). */
+export const CONTACT_MOMENT_INTENSITY = 0.25;
+
+export interface ContactMoment {
+  /** The car that did the hitting. */
+  car: number;
+  /** The car it hit. */
+  other: number;
+  /** When the moment began: its first touch. */
+  at: number;
+  /** Its latest touch so far. */
+  last: number;
+}
+
+/**
+ * The contact the lower third names at time t: the latest touch that is
+ * strong, or that involves the followed car. Touches between the same two
+ * cars, each within MOMENT_S of the one before, are one moment, so a car
+ * leaning on another is named once and not flashed again at every touch. The
+ * moment is up until MOMENT_S after its latest touch.
+ */
+export function contactMomentAt(
+  index: ReplayIndex,
+  t: number,
+  focus: number | null = null,
+): ContactMoment | undefined {
+  let cur: ContactMoment | undefined;
+  for (const e of index.replay.events) {
+    if (e.t_s > t) break;
+    if (e.type !== 'contact' || e.other_car === undefined) continue;
+    const strong = (e.intensity ?? 0) >= CONTACT_MOMENT_INTENSITY;
+    const mine = focus !== null && (e.car === focus || e.other_car === focus);
+    if (!strong && !mine) continue;
+    const same =
+      cur &&
+      e.t_s - cur.last < MOMENT_S &&
+      ((cur.car === e.car && cur.other === e.other_car) ||
+        (cur.car === e.other_car && cur.other === e.car));
+    if (same && cur) cur.last = e.t_s;
+    else cur = { car: e.car, other: e.other_car, at: e.t_s, last: e.t_s };
+  }
+  return cur && t - cur.last < MOMENT_S ? cur : undefined;
+}
+
 /** Which car holds the fastest lap at time t, from fastest_lap events. */
 export function fastestLapAt(
   index: ReplayIndex,

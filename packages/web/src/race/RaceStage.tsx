@@ -25,7 +25,11 @@ import {
   computeTower,
   fastestLapAt,
   gapLabel,
-  penaltyAt,
+  penaltiesShownAt,
+  contactMomentAt,
+  MOMENT_S,
+  type ContactMoment,
+  type PenaltyMoment,
   towerGapText,
   lapCounterAt,
   type LapCounter,
@@ -61,11 +65,12 @@ interface OverlayState {
   tower: TowerRow[];
   lap: LapCounter;
   fastest: ReturnType<typeof fastestLapAt>;
-  penalty: ReturnType<typeof penaltyAt>;
+  penalties: PenaltyMoment[];
+  contact: ContactMoment | undefined;
   t: number;
 }
 
-const FLASH_S = 4.5;
+const FLASH_S = MOMENT_S;
 /** Broadcast panels car labels must not hide under. */
 const PANEL_SELECTOR = '.tower, .minimap, .playback, .lower-third > *, .stage__preview-toggle';
 /** The banner fades in over this much replay time, code and time together. */
@@ -141,8 +146,7 @@ function PlayableStage({
   const [error, setError] = useState<string | null>(null);
   const [playing, setPlaying] = useState(false);
   const [seekTick, setSeekTick] = useState(0);
-  const flashRef = useRef<HTMLDivElement>(null);
-  const penaltyRef = useRef<HTMLDivElement>(null);
+  const lowerRef = useRef<HTMLDivElement>(null);
   const intervals = useMemo(() => new FrameTimes(), []);
   const defaultMode: CameraMode =
     initialMode ?? (index.cars.length > 1 ? { kind: 'leader' } : { kind: 'car', car: 0 });
@@ -152,7 +156,8 @@ function PlayableStage({
     tower: computeTower(index, 0),
     lap: lapCounterAt(index, 0),
     fastest: undefined,
-    penalty: undefined,
+    penalties: [],
+    contact: undefined,
     t: 0,
   }));
   const lastOverlayWall = useRef(0);
@@ -164,7 +169,12 @@ function PlayableStage({
       tower: computeTower(index, t),
       lap: lapCounterAt(index, t),
       fastest: fastestLapAt(index, t),
-      penalty: penaltyAt(index, t),
+      penalties: penaltiesShownAt(index, t),
+      contact: contactMomentAt(
+        index,
+        t,
+        modeRef.current.kind === 'car' ? modeRef.current.car : null,
+      ),
       t,
     }),
     [index],
@@ -223,9 +233,9 @@ function PlayableStage({
         }
       }
       minimapRef.current?.update(t, view, vp);
-      for (const flash of [flashRef.current, penaltyRef.current]) {
-        const at = Number(flash?.dataset.at);
-        if (flash && Number.isFinite(at)) Object.assign(flash.style, flashStyle(t, at));
+      for (const flash of lowerRef.current?.querySelectorAll<HTMLElement>('[data-at]') ?? []) {
+        const at = Number(flash.dataset.at);
+        if (Number.isFinite(at)) Object.assign(flash.style, flashStyle(t, at));
       }
     },
     [index],
@@ -514,10 +524,11 @@ function PlayableStage({
     overlay.fastest && overlay.t - overlay.fastest.at < FLASH_S && overlay.t >= overlay.fastest.at
       ? overlay.fastest
       : undefined;
-  const penaltyFlash =
-    overlay.penalty && overlay.t - overlay.penalty.at < FLASH_S && overlay.t >= overlay.penalty.at
-      ? overlay.penalty
-      : undefined;
+  const penaltyFlash = overlay.penalties;
+  // Contact names a moment only while the timing moments leave room for it.
+  const contactFlash =
+    overlay.contact && !(fastestFlash && penaltyFlash.length > 0) ? overlay.contact : undefined;
+  const code = (car: number) => shortCode(index.cars[car]?.name ?? '');
   const showTower = variant !== 'preview' || index.cars.length > 1;
   const leaderCar = overlay.tower[0]?.car;
 
@@ -581,13 +592,12 @@ function PlayableStage({
         />
       ) : null}
 
-      <div className="lower-third">
+      <div className="lower-third" ref={lowerRef}>
         {fastestFlash ? (
           <div
             className="fastest-flash"
             data-testid="fastest-lap-flash"
             key={`${fastestFlash.car}-${fastestFlash.at}`}
-            ref={flashRef}
             data-at={fastestFlash.at}
             style={flashStyle(overlay.t, fastestFlash.at)}
             role="status"
@@ -601,25 +611,54 @@ function PlayableStage({
             <span className="fastest-flash__lap">Lap {fastestFlash.lap}</span>
           </div>
         ) : null}
-        {penaltyFlash ? (
+        {penaltyFlash.length > 0 ? (
           <div
             className="fastest-flash penalty-flash"
             data-testid="penalty-flash"
-            key={`${penaltyFlash.car}-${penaltyFlash.at}`}
-            ref={penaltyRef}
-            data-at={penaltyFlash.at}
-            style={flashStyle(overlay.t, penaltyFlash.at)}
+            key={`penalty-${penaltyFlash[0]!.car}-${penaltyFlash[0]!.at}`}
+            data-at={penaltyFlash[0]!.at}
+            style={flashStyle(overlay.t, penaltyFlash[0]!.at)}
             role="status"
           >
             <span className="fastest-flash__tag penalty-flash__tag">Track limits</span>
-            <span className="fastest-flash__code">
-              {shortCode(index.cars[penaltyFlash.car]?.name ?? '')}
+            {penaltyFlash.map((p) => (
+              <span
+                key={`${p.car}-${p.at}`}
+                className="penalty-flash__entry"
+                data-testid="penalty-entry"
+                data-at={p.at}
+                style={flashStyle(overlay.t, p.at)}
+              >
+                <span className="fastest-flash__code">{code(p.car)}</span>
+                {penaltyFlash.length === 1 ? (
+                  <span className="fastest-flash__name">{index.cars[p.car]?.name}</span>
+                ) : null}
+                <span className="fastest-flash__time penalty-flash__time">
+                  {formatPenalty(p.time)}
+                </span>
+                <span className="fastest-flash__lap">Lap {p.lap}</span>
+              </span>
+            ))}
+          </div>
+        ) : null}
+        {contactFlash ? (
+          <div
+            className="fastest-flash contact-flash"
+            data-testid="contact-flash"
+            key={`contact-${contactFlash.car}-${contactFlash.other}-${contactFlash.at}`}
+            data-at={contactFlash.at}
+            style={flashStyle(overlay.t, contactFlash.at)}
+            role="status"
+            aria-label={`Contact: ${index.cars[contactFlash.car]?.name ?? ''} hit ${index.cars[contactFlash.other]?.name ?? ''}`}
+          >
+            <span className="fastest-flash__tag contact-flash__tag">Contact</span>
+            <span className="fastest-flash__code" title={index.cars[contactFlash.car]?.name}>
+              {code(contactFlash.car)}
             </span>
-            <span className="fastest-flash__name">{index.cars[penaltyFlash.car]?.name}</span>
-            <span className="fastest-flash__time penalty-flash__time">
-              {formatPenalty(penaltyFlash.time)}
+            <span className="contact-flash__hit">hit</span>
+            <span className="fastest-flash__code" title={index.cars[contactFlash.other]?.name}>
+              {code(contactFlash.other)}
             </span>
-            <span className="fastest-flash__lap">Lap {penaltyFlash.lap}</span>
           </div>
         ) : null}
       </div>

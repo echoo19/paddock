@@ -510,6 +510,35 @@
   color: var(--caution);
 }
 
+/* Several penalties at once: one banner, an entry per car, each on its own clock. */
+.penalty-flash__entry {
+  gap: var(--sp-2);
+}
+
+.penalty-flash__entry + .penalty-flash__entry {
+  padding-left: 0 !important;
+}
+
+/* Contact is attention, not a timing call: the caution color as a line, not a fill. */
+.contact-flash__tag {
+  box-sizing: border-box;
+  border: var(--hairline) solid var(--caution);
+  border-radius: var(--r-1) 0 0 var(--r-1);
+  background: transparent;
+  color: var(--caution);
+}
+
+.contact-flash > :last-child {
+  padding-right: var(--sp-3) !important;
+}
+
+.contact-flash__hit {
+  padding: 0 var(--sp-2) !important;
+  color: var(--ink-3);
+  font-size: var(--fs-small);
+  font-stretch: var(--wdth-normal);
+}
+
 .fastest-flash__lap {
   padding-left: 0 !important;
   color: var(--ink-3);
