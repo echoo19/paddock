@@ -177,7 +177,7 @@
     },
     "tips": [
       {
-        "tip_id": "tip_cq_rear_wing_70",
+        "tip_id": "tip_cq_rear_wing",
         "source": "engineer_note",
         "track_id": "copper-quay",
         "parameter": "aero.rear_wing_pct",
@@ -202,14 +202,14 @@
         "penalty_s": 0
       },
       {
-        "tip_id": "tip_cq_brake_bias_48",
+        "tip_id": "tip_cq_brake_bias",
         "source": "rival_setup_sheet",
         "track_id": "copper-quay",
         "parameter": "brakes.bias_front_pct",
-        "recommended": 48,
+        "recommended": 52,
         "correct": false,
         "final_value": 58,
-        "tolerance": 1.5,
+        "tolerance": 1.25,
         "within_tolerance": false,
         "control_typical": [
           58,

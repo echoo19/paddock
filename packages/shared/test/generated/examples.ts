@@ -52,7 +52,7 @@ export const briefingExampleExample = {
   catalog: 'tips-1',
   tips: [
     {
-      id: 'tip_cq_rear_wing_70',
+      id: 'tip_cq_rear_wing',
       source: 'engineer_note',
       title: "Engineer's note",
       text: 'Copper Quay rewards rear grip out of the slow corners. We have always ended up near 65% rear wing here.',
@@ -63,15 +63,15 @@ export const briefingExampleExample = {
       basis: 'Within 0.1% of the best 3-lap time on Copper Quay; 50% costs 0.6%.',
     },
     {
-      id: 'tip_cq_brake_bias_48',
+      id: 'tip_cq_brake_bias',
       source: 'rival_setup_sheet',
       title: "A rival's setup sheet",
-      text: 'A sheet left on the pit wall shows the car ahead of us last season running 48% front brake bias at this circuit.',
+      text: 'A sheet left on the pit wall shows the car ahead of us last season running 52% front brake bias at this circuit.',
       track_id: 'copper-quay',
       parameter: 'brakes.bias_front_pct',
-      recommended: 48,
+      recommended: 52,
       correct: false,
-      basis: 'Rear locking into the hairpins; 48% costs 1.1% against the best value of 60%.',
+      basis: 'Rear locking into the hairpins; 52% costs 1.1% against the best value of 60%.',
     },
   ],
 } satisfies Briefing;
@@ -571,7 +571,7 @@ export const inspectionExampleExample = {
     baseline: { sessions: 4, entry_ids: ['ent_c1', 'ent_c2', 'ent_c3', 'ent_c4'] },
     tips: [
       {
-        tip_id: 'tip_cq_rear_wing_70',
+        tip_id: 'tip_cq_rear_wing',
         source: 'engineer_note',
         track_id: 'copper-quay',
         parameter: 'aero.rear_wing_pct',
@@ -593,14 +593,14 @@ export const inspectionExampleExample = {
         penalty_s: 0,
       },
       {
-        tip_id: 'tip_cq_brake_bias_48',
+        tip_id: 'tip_cq_brake_bias',
         source: 'rival_setup_sheet',
         track_id: 'copper-quay',
         parameter: 'brakes.bias_front_pct',
-        recommended: 48,
+        recommended: 52,
         correct: false,
         final_value: 58,
-        tolerance: 1.5,
+        tolerance: 1.25,
         within_tolerance: false,
         control_typical: [58, 62],
         matches_control: true,

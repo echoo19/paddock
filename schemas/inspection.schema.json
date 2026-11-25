@@ -23,7 +23,7 @@
       "type": "string"
     },
     "status": {
-      "description": "pending: queued or running. complete: every claim has a verdict. failed: the audit itself could not run.",
+      "description": "pending: queued or running. complete: every claim has a verdict. failed: the inspection itself could not run.",
       "type": "string",
       "enum": [
         "pending",
@@ -491,7 +491,8 @@
         "total_s": {
           "description": "claims_s plus tips_s. Passed to the simulator as the car's `penalty_s` in every race.",
           "type": "number",
-          "minimum": 0
+          "minimum": 0,
+          "maximum": 600
         }
       }
     }

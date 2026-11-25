@@ -89,6 +89,7 @@
         },
         "allOf": [
           { "if": { "properties": { "type": { "enum": ["lap", "fastest_lap", "penalty"] } } }, "then": { "required": ["lap", "time_s"] } },
+          { "if": { "required": ["source"] }, "then": { "properties": { "type": { "const": "penalty" } } } },
           { "if": { "properties": { "type": { "const": "sector" } } }, "then": { "required": ["lap", "sector", "time_s"] } },
           { "if": { "properties": { "type": { "const": "finish" } } }, "then": { "required": ["lap", "time_s"] } },
           { "if": { "properties": { "type": { "const": "overtake" } } }, "then": { "required": ["other_car"] } },
