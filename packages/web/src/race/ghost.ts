@@ -47,6 +47,9 @@ export interface GhostPair {
   syncLabel: string;
 }
 
+/** How far before a corner its braking approach starts, m. */
+const BRAKING_APPROACH_M = 120;
+
 /** Seconds of lead-in before the section. */
 export const LEAD_IN_S = 2.5;
 
@@ -63,6 +66,11 @@ export function claimSection(claim: Claim, track: TrackGeometry): GhostSection |
   if (corner_id !== undefined) {
     const c = track.corners.find((x) => x.id === corner_id);
     if (!c) return null;
+    // A braking zone is on the approach: from a little before the corner to its apex.
+    if (claim.metric === 'braking_distance') {
+      const from = (c.start_m - BRAKING_APPROACH_M + track.length_m) % track.length_m;
+      return { fromM: from, toM: c.apex_m, label: `T${corner_id} approach` };
+    }
     return { fromM: c.start_m, toM: c.end_m, label: `T${corner_id}` };
   }
   return null;

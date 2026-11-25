@@ -734,6 +734,14 @@
   outline: 1px solid var(--panel);
 }
 
+/* The ghost overlay's sync point: where the two cars are level. */
+.scrub__mark--sync {
+  width: 2px;
+  height: 14px;
+  margin: -7px 0 0 -1px;
+  background: var(--ink);
+}
+
 .scrub__mark--contact {
   width: 4px;
   height: 4px;

@@ -660,6 +660,7 @@ function GhostLaps({ claim: c }: { claim: AuditClaim }) {
               section: pair.section,
               startAt: pair.startAt,
               syncLabel: pair.syncLabel,
+              syncAt: pair.syncAt,
             }}
           />
         ) : null}

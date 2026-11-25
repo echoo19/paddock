@@ -76,8 +76,9 @@ export interface GhostOptions {
   section: GhostSection | null;
   /** Where playback starts and Restart returns to: a little before the section. */
   startAt: number;
-  /** Where the two cars are level ("T1 entry, lap 2"). */
+  /** Where the two cars are level ("T1 entry, lap 2"), and when. */
   syncLabel: string;
+  syncAt: number;
 }
 
 interface OverlayState {
@@ -172,11 +173,12 @@ function PlayableStage({
   const [seekTick, setSeekTick] = useState(0);
   const lowerRef = useRef<HTMLDivElement>(null);
   const intervals = useMemo(() => new FrameTimes(), []);
-  // The ghost overlay frames both cars: neither leads, and a swap moves nothing.
+  // The ghost overlay follows the solid car close up: the ghost is within a
+  // car length or two for most claims, and the readout gives the gap.
   const defaultMode: CameraMode =
     initialMode ??
     (ghost
-      ? { kind: 'pack' }
+      ? { kind: 'car', car: ghost.solid }
       : index.cars.length > 1
         ? { kind: 'leader' }
         : { kind: 'car', car: 0 });
@@ -185,6 +187,15 @@ function PlayableStage({
   const ghostCarRef = useRef(ghostCar);
   const startAt = ghost?.startAt ?? 0;
   const isGhost = !!ghost;
+  const syncAt = ghost?.syncAt;
+  const syncLabel = ghost?.syncLabel;
+  const syncMarks = useMemo(
+    () =>
+      syncAt !== undefined
+        ? [{ t: syncAt, kind: 'sync' as const, label: `Level at ${syncLabel ?? ''}` }]
+        : undefined,
+    [syncAt, syncLabel],
+  );
   const [mode, setModeState] = useState<CameraMode>(defaultMode);
   const modeRef = useRef(mode);
   const [overlay, setOverlay] = useState<OverlayState>(() => ({
@@ -778,6 +789,7 @@ function PlayableStage({
           compact={variant === 'compact'}
           onToggle={toggle}
           onRestart={restart}
+          {...(syncMarks ? { extraMarks: syncMarks } : {})}
         />
       ) : (
         <button

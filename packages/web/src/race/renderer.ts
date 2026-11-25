@@ -403,10 +403,34 @@ const SECTION_FILL_ALPHA = 0.075;
 const SECTION_GATE_M = 0.45;
 const SECTION_GATE_ALPHA = 0.8;
 /**
- * The ghost car: its body at this strength with no halo, no trail, no smoke
- * and no tire marks, so it reads as a reference line and never as a rival.
+ * The ghost car: the car's outline in a pale line over a faint fill, with no
+ * halo, trail, smoke or tire marks, drawn over the solid car. It reads as a
+ * reference, never as a second car, and where the two overlap the solid car
+ * shows through it.
  */
-export const GHOST_ALPHA = 0.38;
+const GHOST_LINE = { width: 0.14, alpha: 0.9 };
+const GHOST_FILL_ALPHA = 0.14;
+
+function drawGhost(shapes: CarShape[]): Graphics {
+  const g = new Graphics();
+  for (const s of shapes) {
+    if (s.type === 'poly') {
+      g.poly(s.points, true).fill({ color: PALETTE.ghost, alpha: GHOST_FILL_ALPHA }).stroke({
+        width: GHOST_LINE.width,
+        color: PALETTE.ghost,
+        alpha: GHOST_LINE.alpha,
+        join: 'round',
+      });
+    } else if (s.type === 'rect') {
+      g.rect(s.x, s.y, s.w, s.h).stroke({
+        width: GHOST_LINE.width,
+        color: PALETTE.ghost,
+        alpha: GHOST_LINE.alpha,
+      });
+    }
+  }
+  return g;
+}
 
 export interface FrameSnapshot {
   t: number;
@@ -430,7 +454,14 @@ export class RaceRenderer {
   private trails = new Graphics();
   private smoke = new Graphics();
   private sparks = new Graphics();
-  private carNodes: { root: Container; glow: Sprite; halo: number }[] = [];
+  private carNodes: {
+    root: Container;
+    glow: Sprite;
+    halo: number;
+    /** The car as drawn, and as the ghost overlay's ghost (an outline). */
+    solid: Container;
+    ghost: Graphics;
+  }[] = [];
   private particles = new ParticleBuffer();
   private mode: CameraMode;
   private blendFrom: View | null = null;
@@ -546,11 +577,19 @@ export class RaceRenderer {
       const body = new Graphics();
       const numbers = new Container();
       drawShapes(body, art.shapes, numbers);
-      root.addChild(body);
-      root.addChild(numbers);
+      const solid = new Container();
+      if (root.children.length > 1) solid.addChild(root.children[1]!);
+      solid.addChild(body);
+      solid.addChild(numbers);
+      root.addChild(solid);
+      const ghost = drawGhost(art.shapes);
+      ghost.visible = false;
+      root.addChild(ghost);
       cars.addChild(root);
-      this.carNodes.push({ root, glow, halo: dark ? CAR_HALO_DARK : CAR_HALO });
+      this.carNodes.push({ root, glow, halo: dark ? CAR_HALO_DARK : CAR_HALO, solid, ghost });
     }
+    // The ghost is drawn over the solid car, so where they overlap both stay readable.
+    cars.sortableChildren = true;
     this.world.addChild(cars);
     this.sparks.blendMode = 'add';
     this.world.addChild(this.sparks);
@@ -755,8 +794,12 @@ export class RaceRenderer {
       const p = poseAt(this.index, car, t);
       node.root.position.set(p.x, p.y);
       node.root.rotation = p.heading;
-      if (car === this.ghostCar) {
-        node.root.alpha = GHOST_ALPHA;
+      const isGhost = car === this.ghostCar;
+      node.solid.visible = !isGhost;
+      node.ghost.visible = isGhost;
+      node.root.zIndex = isGhost ? 1 : 0;
+      if (isGhost) {
+        node.root.alpha = 1;
         node.glow.alpha = 0;
         return;
       }
