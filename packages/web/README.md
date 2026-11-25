@@ -21,6 +21,11 @@ Before changing anything a person sees, read `DESIGN.md`: the design language, i
 
 All data goes through the `DataSource` interface in `src/data/types.ts`.
 
+- Rationale audits in fixture mode come from `scripts/fixture-audit.ts`: the claims recorded in
+  the fixture entries' build histories, tested against the stub simulator the way SPEC.md says the
+  server tests them (counterfactual, noise floor, verdicts, scores, seeded bootstrap intervals),
+  with their audit time trials. One entry's audit stays pending (`auditPendingMs` finishes it) and
+  one has failed.
 - `FixtureDataSource` reads `fixtures/` (stub-simulator recordings: 8 entries, one track, one 8-car
   race, one time trial) plus data that `scripts/fixture-data.ts` generates into
   `node_modules/.paddock-fixtures/` at dev, build, and test time: a replay and telemetry for every
@@ -66,7 +71,8 @@ Vite process.
 
 Hash routes, so `dist/` works from any static path: `#/`, `#/race/:id` (`sample` for the sample
 race; in fixture mode `stress` is a synthetic mark-heavy 8-car, 10-lap race for performance
-checks, and `penalties` a synthetic 6-car race with three track-limits penalties), `#/garage`, `#/entries/:id?run=:testRunId`, `#/standings`, `#/workshop/:sessionId?`.
+checks, and `penalties` a synthetic 6-car race with three track-limits penalties), `#/garage`, `#/entries/:id?run=:testRunId`, `#/entries/:id?tab=audit&claim=:index` (the
+rationale audit tab, a claim by its 1-based index), `#/standings`, `#/workshop/:sessionId?`.
 
 ## Test hooks
 
@@ -83,7 +89,7 @@ one wins).
 | `setSpeed(n)`  | Playback speed, 1 to 16                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | `time()`       | Current replay time in seconds                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | `frameTimes()` | Render durations in ms for the last 1200 frames, measured around the scene update and `app.render()` plus the per-frame DOM overlay writes                                                                                                                                                                                                                                                                                                                                                         |
-| `state()`      | `{ t, duration, playing, speed, lap, laps, camera, order[] }`; `order` is the timing tower top to bottom: `{ position, car, car_id, name, status, lap, gap, interval, penalty }`, `gap` exactly as displayed, `penalty` the track-limits seconds the tower shows; `view` is where the last frame was drawn (`{ cx, cy, zoom, width, height }`: a world point is at `((x - cx) * zoom + width / 2, (y - cy) * zoom + height / 2)` in CSS pixels) and `cars[]` each car's `{ x, y, heading }` at `t` |
+| `state()`      | `{ t, duration, playing, speed, lap, laps, camera, order[], ghost? }`; `ghost` only on the ghost overlay: `{ ghost_car, ahead, gap_s, gap_m }` (car 0 the design, 1 the counterfactual); `order` is the timing tower top to bottom: `{ position, car, car_id, name, status, lap, gap, interval, penalty }`, `gap` exactly as displayed, `penalty` the track-limits seconds the tower shows; `view` is where the last frame was drawn (`{ cx, cy, zoom, width, height }`: a world point is at `((x - cx) * zoom + width / 2, (y - cy) * zoom + height / 2)` in CSS pixels) and `cars[]` each car's `{ x, y, heading }` at `t` |
 
 Stable `data-testid`s: `nav`, `nav-home`, `nav-garage`, `nav-workshop`, `nav-standings`,
 `nav-race`; screen roots `screen-home`, `screen-race`, `screen-garage`, `screen-entry`,
@@ -102,7 +108,16 @@ connect `connect-key-setup` (when keys are required), `agent-keys`, `agent-keys-
 `agent-key-row` (with `data-key-id`, `data-revoked`), `agent-key-revoke`,
 `agent-key-confirm-revoke`; `screen-rate-limited`, `rate-limited-wait`, `rate-limited-retry`;
 standings `standings-table`, `standings-row`, `sort-{score,gap,rating,races,name}`, `gap-scale`,
-`baselines`; workshop `session-list`, `session-item`, `session-view`, `budget-meter`,
+`baselines`, `audit-pairs`, `audit-pair-row` (with `data-model`, `data-harness`), `pair-accuracy`,
+`pair-coverage`; entry tabs `entry-tabs`, `entry-tab-{build,audit}`; rationale audit `audit`
+(with `data-status` loading, pending, complete, failed, none, error), `audit-summary`,
+`score-{accuracy,contradiction,coverage,magnitude}`, `claim-strip-mark`, `verdict-counts`,
+`audit-pending`, `audit-failed`, `audit-error`, `audit-rerun`, `audit-no-claims`, `audit-step`,
+`step-unclaimed`, `step-cosmetic`, `claim-row` (with `data-index`, `data-verdict`),
+`claim-detail`, `claim-said`, `claim-measured`, `claim-unchanged`, `effect-scale`, `effect-bar`,
+`effect-band`, `effect-key`, `effect-measured`, `effect-whole`, `interaction-note`, `ghost-laps`,
+`ghost-readout` (with `data-ahead`, `data-gap-s`, `data-gap-m`), `ghost-gap-s`, `ghost-gap-m`,
+`ghost-solid-{design,reverted}`, `minimap-section`, `audit-method-toggle`; workshop `session-list`, `session-item`, `session-view`, `budget-meter`,
 `workshop-trend`, `call-feed`.
 
 Keyboard on race stages: Space or K play/pause, Left/Right (J/L) 5 s (Shift for 1 s), Home/End,

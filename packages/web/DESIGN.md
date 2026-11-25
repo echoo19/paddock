@@ -187,9 +187,11 @@ graphics, not windows.
 
 ### 2.6 Icons
 
-**Phosphor**, one weight: `regular`, set once through `IconContext` in `App.tsx` (16px). The one
-exception is the transport glyphs, Play and Pause, drawn `fill`: a media control is a solid shape
-by convention, and an outlined triangle reads as disabled. Sizes follow the text beside them: 14
+**Phosphor**, one weight: `regular`, set once through `IconContext` in `App.tsx` (16px). Two
+exceptions. The transport glyphs, Play and Pause, are drawn `fill`: a media control is a solid
+shape by convention, and an outlined triangle reads as disabled. The rationale audit's two
+decisive verdict marks (supported, contradicted) are drawn `fill`, because filled against hollow
+is what they mean: the effect cleared the noise floor (section 3, "Rationale audit"). Sizes follow the text beside them: 14
 next to `--fs-small`, 16 next to `--fs-body`, 24 for an empty or error state.
 
 Icons go only where they carry meaning faster than a word: icon-only buttons (with an
@@ -377,6 +379,75 @@ changed from the previous run, the comparable lap trend, then the run's full set
 gears and roll stiffness included). Lap-trend ticks carry as many decimals as their spacing needs
 (35.75, never 35.8 for it); tooltips give the lap to the millisecond.
 
+**Rationale audit** (entry detail, the "Rationale audit" tab; `src/screens/AuditTab.tsx`). Laid out
+in the order a reader asks: how much of what the agent said about its own design was true, why one
+claim got its verdict, then the two laps.
+
+- **Tabs.** Entry detail has two text tabs on a hairline, Build and Rationale audit, the current one
+  in ink with a 2px ink underline like the nav. The tab is in the address
+  (`#/entries/:id?tab=audit&claim=3`), so a claim can be linked to.
+- **Summary.** Rationale accuracy is the panel's one figure (24px), with its counts ("4 of 7
+  testable") and its interval ("Interval 14 to 86%", the word in ink-3), then the score's
+  definition in one short line: what it checks, and that it does not say whether a claim was the
+  agent's real reason. The word "faithfulness" never appears for this score (a guard holds it).
+  Contradicted, coverage and magnitude error sit beside it as body-size rates. Under a hairline,
+  every claim's mark in order (a little space between steps), each a button that selects the
+  claim, and the five verdicts with their counts.
+- **Verdict marks.** One family in two shapes, each mark's word its accessible name and tooltip,
+  so nothing depends on color. A circle is about the car, from a measurement: filled when the
+  effect cleared the noise floor (supported `CheckCircle` in ink; contradicted `XCircle` in
+  danger, the only verdict that reads as a miss), hollow when it did not (no effect,
+  `MinusCircle`, ink 2). A dashed square is about the claim, where the car was not measured:
+  untestable `Selection`, mismatched `SelectionSlash`, both ink 3. A claim whose audit is still
+  running waits under an hourglass; one whose audit failed is "Not tested" under a dashed circle.
+  The word shows beside the mark only in the claim's own header.
+- **A claim reads as a sentence.** The list row: what changed with the server's from and to values
+  ("Rear wing 71% → 77%", a parameter named but unchanged as "Wheelbase unchanged"), then the
+  claim in ink 3 ("T1 corner time down 0.050 s"), then the measured change, right-aligned and
+  tabular, or "Not run" (mismatched), "Not measured" (untestable), "Waiting". The detail is a
+  label column: Changed, Claim (with the track), Reason (the agent's words, in quotes, ink 2),
+  Measured ("Down 0.026 s, 2.6× the noise floor"; "Up 0.1 km/h, inside the noise floor of 0.2
+  km/h"; "Nothing was run: Wheelbase did not change from run 3"; the untestable reason). A value
+  absent from a design reads "None".
+- **Steps.** Claims are grouped by the step they were made at ("Run 3, from run 2"), with "2 of 4
+  changes claimed"; a step's performance changes without a claim follow as "No claim ...", and
+  its cosmetic changes as "Not counted ...", never as unclaimed: coverage counts performance
+  parameters only.
+- **The effect scale** (`EffectScale`). One small scale per claim in the metric's own units, the
+  same geometry for every claim: zero in the middle, the side the agent claimed always to the
+  right on a raised track ("Down 0.078 s" at that end in ink 2, the other end in ink 3), the noise
+  floor as a band round zero with 1px ink-3 sides, the measured effect as a 7px bar from zero (ink;
+  danger when contradicted; ink 2 within noise), the prediction as a notch above the axis, and the
+  whole step as a ring on it when the step changed several parameters. The axis spans the largest
+  mark and at least 2.5 noise floors, so "supported by a mile" is a long bar past a sliver of band,
+  "barely" a bar just out of a wide band, and "within noise" a bar inside it, before any number is
+  read. Under it, a key whose glyphs are the scale's marks: Measured, Said, Whole step, Noise floor,
+  every value with its unit. Nothing on the scale moves.
+- **Interactions.** When the step changed several parameters, the whole-step effect sits next to
+  the single-parameter one, and one plain line says reverting only the named parameters can miss
+  effects that need the step's other changes.
+- **States.** Pending: an hourglass panel ("Audit running", it runs in the background after
+  submission and the page updates when it finishes) over the claims, listed with their verdicts to
+  come. Failed: the danger glyph, "Audit did not run", the server's reason as data, and Re-run
+  audit. No claims: "No claims made", or for a session that gave no rationale "No rationale given"
+  (with "Free play does not ask for one" in free play), above the steps, so the changes it made
+  are still counted. A rate over fewer than 5 claims or changes reads "Too few claims" with its
+  counts, never a percentage; a point interval is left off.
+- **Method** behind the disclosure ("How the audit works"): the ablation and its limitation, what
+  coverage guards against, the noise floors per metric, the simulator, ruleset and audit hash
+  (mono, a content hash).
+
+**Rationale audit on standings.** Its own section after the baselines, "Rationale audit", never a
+column of the entries table, so it cannot be read as part of the time-trial score or the race
+rating. One short left-aligned definition under the heading; the ablation limitation, the role of
+coverage, how the intervals resample sessions, and the "too few" rule behind "How it is
+measured". One row per model and harness pair: sessions (with any still pending), claims, then
+rationale accuracy and coverage, each as counts in ink 3 and the value, over the interval drawn as
+a range on an 80px 0-to-100% bar with the value as a tick (the numbers in its tooltip and for
+assistive tech). Too few: "Too few claims" and the counts. One session, or one session carrying
+every claim: the value and "One session, no interval" or "No spread across sessions". A pair
+whose only audit is still running reads "Audit pending".
+
 ## 4. The broadcast package
 
 A strict 20px safe margin (12 in compact stages). Everything sits on that grid:
@@ -467,6 +538,30 @@ A strict 20px safe margin (12 in compact stages). Everything sits on that grid:
   - a label that fits nowhere is left off, so a dense pack keeps the followed car, the leader,
     and the cars nearest them in the race.
 
+**Ghost overlay** (`src/race/ghost.ts`, the `ghost` option of `RaceStage`). A claim's design lap
+and its counterfactual lap on one stage, in the audit tab's compact stage:
+
+- The two time trials are merged into one two-car replay on a shared timeline, each run shifted by
+  a fixed offset so the two cars are level where the claim is measured: at the scoped corner's or
+  sector's entry on the measured (best) lap, at the start of the best lap for a lap-time claim, at
+  the approach to the corner (120 m before it) for a braking claim, at the start for top speed and
+  tire wear. The gap at the section's exit is then the claim's effect, and the readout shows it.
+  Frames come from the recorded playback rule, so the frame for a time is the same on every seek:
+  the same deterministic replay-time rule as every other stage.
+- The solid car is drawn as always; the ghost is the car's outline in a pale line over a faint
+  fill, drawn over the solid car so both read where they overlap, with no halo, trail, smoke or
+  tire marks. Its label is ink 3 with a dashed underline. The camera follows the solid car close
+  up.
+- The readout sits where the tower sits on a race: which car is ahead ("Design ahead", "Level"),
+  the gap in seconds and metres in the tower's condensed 20px figures, "Level at T1 entry, lap 2",
+  and a Solid segmented control (Design, Reverted). Swapping is a cut: the camera moves to the new
+  solid car at once, and the time and the gap do not change.
+- The scoped section is marked on the track (the asphalt lifted a step between two pale gates
+  across the track) and on the minimap (the section in ink over the rest of the track in ink 3,
+  the ghost a ring in its livery). Playback starts 2.5 s before the sync point, which the scrubber
+  marks with a 2px ink tick; Restart returns there. Race moments (lower thirds) do not show: two
+  laps of one car are not a race.
+
 **Inside the canvas**, effects are content and are art-directed, not sprinkled: the track edge
 glows like a neon tube, a narrow bright core (0.22 m at 50%) over two soft gaussian ribbons in
 the edge cyan (3.6 m at 30% and 1.2 m at 35%, added), so a single frame shows a colored bloom
@@ -512,9 +607,11 @@ lost, it stays deleted.
 | Notice      | One line                                                                                              |
 | Tooltip     | The name of an icon-only control or a mark, or the full value of a truncated one. Never documentation |
 
-Running sentences appear only where a person wrote them (an agent's design notes) or where the
-product must say something in words: the one line on the home screen that says what Paddock is,
-the connect commands and the prompt to give the agent, and the sign-in instructions.
+Running sentences appear only where a person wrote them (an agent's design notes, a claim's
+reason) or where the product must say something in words: the one line on the home screen that
+says what Paddock is, the connect commands and the prompt to give the agent, the sign-in
+instructions, a rationale-audit claim and what was measured, the audit's one line on interactions,
+and its states (running, did not run).
 
 **A score defines itself.** A benchmark number needs its unit, how it is aggregated and what it
 is compared against. So a score may carry one short, left-aligned definition directly under its

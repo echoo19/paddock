@@ -56,7 +56,14 @@ export const GhostReadout = memo(
       [index],
     );
     return (
-      <div className="tower ghost-readout" ref={root} data-testid="ghost-readout">
+      <div
+        className="tower ghost-readout"
+        ref={root}
+        data-testid="ghost-readout"
+        data-ahead="level"
+        data-gap-s="0"
+        data-gap-m="0"
+      >
         <div className="ghost-readout__gap" aria-live="off">
           <span className="ghost-readout__lead" ref={lead} data-testid="ghost-lead">
             Level
