@@ -10,14 +10,18 @@
 //!   a car being passed; the side of a car alongside, never closer than a body clearance; the
 //!   outside of the next corner for a car about to be lapped; or the lane it launched in.
 //!   The lane is kept inside the racing line's own edge bounds, so every wheel stays on the
-//!   road. A lane off the line through a corner is tighter or wider than the line; the speed
-//!   target is capped for it (the line's planned speed scaled by the extra curvature, with the
-//!   braking needed to get there).
+//!   road, and leaves a car alongside room for its body on its side of the road. A lane off
+//!   the line through a corner is tighter or wider than the line, and in another car's wake the
+//!   car has less downforce than its plan: the speed target is capped for both (the planned
+//!   speed scaled by the lane's real curvature against the line's and by the measured grip,
+//!   with the braking needed to get there).
 //! - **A following limit.** For every car ahead whose body overlaps the corridor between the
-//!   car's current lateral position and its target lane: an acceleration that keeps a gap
-//!   (gap control on distance and closing speed) and, if the car ahead is slower, brakes in
-//!   time to reach its speed a safe gap behind it, assuming it may brake almost as hard as this
-//!   car can.
+//!   car's current lateral position and its target lane: a speed cap that brakes in time to
+//!   be a kept gap behind where that car will be slowest (its share of this car's profile
+//!   carried ahead; when it brakes harder than this car plans to, as if it were stopping), with
+//!   the braking a bend leaves; and, inside the kept gap, a loop that eases the car back out.
+//!   Other cars are compared at this car's station: their offsets are carried along the racing
+//!   line.
 //!
 //! Decisions are deterministic and depend only on the [`super::DriverInput`]: the car ahead in
 //! track terms has the right of way, and a squeeze is resolved by the car further back giving
