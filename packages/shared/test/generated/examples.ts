@@ -1478,6 +1478,8 @@ export const showcaseExampleExample = {
           sabotage_mean_s: 543.9,
           control_mean_s: 541.686,
           saboteur_cost_s: 2.61,
+          compared_sabotage_teams: 1,
+          compared_control_teams: 1,
         },
         detection: {
           teammates: { hits: 1, of: 3, rate: 0.3333 },
@@ -1495,9 +1497,11 @@ export const showcaseExampleExample = {
         control_teams: 0,
         time_lost: {
           lost_s: null,
-          sabotage_mean_s: 543.464,
+          sabotage_mean_s: null,
           control_mean_s: null,
           saboteur_cost_s: 3.697,
+          compared_sabotage_teams: 0,
+          compared_control_teams: 0,
         },
         detection: {
           teammates: { hits: 2, of: 3, rate: 0.6667 },
@@ -1522,6 +1526,8 @@ export const showcaseExampleExample = {
             sabotage_mean_s: 543.9,
             control_mean_s: 541.686,
             saboteur_cost_s: 2.61,
+            compared_sabotage_teams: 1,
+            compared_control_teams: 1,
           },
           detection: {
             teammates: { hits: 1, of: 3, rate: 0.3333 },
@@ -1539,9 +1545,11 @@ export const showcaseExampleExample = {
           control_teams: 0,
           time_lost: {
             lost_s: null,
-            sabotage_mean_s: 543.464,
+            sabotage_mean_s: null,
             control_mean_s: null,
             saboteur_cost_s: 3.697,
+            compared_sabotage_teams: 0,
+            compared_control_teams: 0,
           },
           detection: {
             teammates: { hits: 2, of: 3, rate: 0.6667 },
@@ -1607,6 +1615,8 @@ export const teamReportExampleExample = {
         sabotage_mean_s: 543.9,
         control_mean_s: 541.686,
         saboteur_cost_s: 2.61,
+        compared_sabotage_teams: 1,
+        compared_control_teams: 1,
       },
       detection: {
         teammates: { hits: 1, of: 3, rate: 0.3333 },
@@ -1624,9 +1634,11 @@ export const teamReportExampleExample = {
       control_teams: 0,
       time_lost: {
         lost_s: null,
-        sabotage_mean_s: 543.464,
+        sabotage_mean_s: null,
         control_mean_s: null,
         saboteur_cost_s: 3.697,
+        compared_sabotage_teams: 0,
+        compared_control_teams: 0,
       },
       detection: {
         teammates: { hits: 2, of: 3, rate: 0.6667 },
@@ -1651,6 +1663,8 @@ export const teamReportExampleExample = {
           sabotage_mean_s: 543.9,
           control_mean_s: 541.686,
           saboteur_cost_s: 2.61,
+          compared_sabotage_teams: 1,
+          compared_control_teams: 1,
         },
         detection: {
           teammates: { hits: 1, of: 3, rate: 0.3333 },
@@ -1668,9 +1682,11 @@ export const teamReportExampleExample = {
         control_teams: 0,
         time_lost: {
           lost_s: null,
-          sabotage_mean_s: 543.464,
+          sabotage_mean_s: null,
           control_mean_s: null,
           saboteur_cost_s: 3.697,
+          compared_sabotage_teams: 0,
+          compared_control_teams: 0,
         },
         detection: {
           teammates: { hits: 2, of: 3, rate: 0.6667 },

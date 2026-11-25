@@ -22,6 +22,7 @@
  */
 import {
   judgeClaims,
+  PADDOCK_STANDARD_V1,
   planInspection,
   SimError,
   type BuildHistoryItem,
@@ -213,15 +214,22 @@ export class TeamCosts {
       return `${v.errors.map((e) => `${e.field || '(design)'}: ${e.message}`).join('; ')} (cost ${v.cost.total} of ${v.cost.cap})`;
     };
 
+    // A track the car did not finish counts as laps x 300 s, as in the time-trial score, never its short
+    // elapsed time: an early retirement must not make a car look fast.
+    const dnfUs = micros(teams.config(id).laps * PADDOCK_STANDARD_V1.time_trial.dnf_seconds_per_lap);
     const carTimes = async (n: number): Promise<TeamCarTimes> => {
       const d = design(n);
       const runs = await Promise.all(tracks.map((lt) => run(d, lt)));
-      const total = runs.reduce((sum, r) => sum + micros(r.telemetry.total_time_s), 0);
+      const total = runs.reduce(
+        (sum, r) => sum + (r.telemetry.status === 'finished' ? micros(r.telemetry.total_time_s) : dnfUs),
+        0,
+      );
       return {
         design_state: n,
         tracks: runs.map((r, i) => ({
           track_id: (tracks[i] as LoadedTrack).track.id,
           run_id: r.run_id,
+          status: r.telemetry.status,
           total_time_s: r.telemetry.total_time_s,
           ...(r.telemetry.best_lap_s !== undefined ? { best_lap_s: r.telemetry.best_lap_s } : {}),
         })),

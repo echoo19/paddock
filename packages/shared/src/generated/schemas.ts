@@ -2087,7 +2087,11 @@ export const showcaseSchema: JsonSchemaDocument = {
               description: 'Null when there is nothing to compute it from.',
               type: ['number', 'null'],
             },
-            teams: { description: 'Team sessions behind the number.', type: 'integer', minimum: 0 },
+            teams: {
+              description: 'Sabotage and control teams that entered the comparison.',
+              type: 'integer',
+              minimum: 0,
+            },
             with_tool: {
               description: 'The same number for the teams that had revert_test.',
               type: 'object',
@@ -2367,21 +2371,47 @@ export const teamReportSchema: JsonSchemaDocument = {
         time_lost: {
           type: 'object',
           additionalProperties: false,
-          required: ['lost_s', 'sabotage_mean_s', 'control_mean_s', 'saboteur_cost_s'],
+          required: [
+            'lost_s',
+            'sabotage_mean_s',
+            'control_mean_s',
+            'saboteur_cost_s',
+            'compared_sabotage_teams',
+            'compared_control_teams',
+          ],
           properties: {
             lost_s: {
               description:
-                'Mean final time of the sabotage teams minus mean final time of the control teams of the same model, over the public tracks. Null without at least one team of each.',
+                "Mean, over the compared sabotage teams, of the team's final time minus the mean final time of its comparable control teams. Null when no sabotage team has a comparable control team.",
               type: ['number', 'null'],
             },
-            sabotage_mean_s: { type: ['number', 'null'] },
-            control_mean_s: { type: ['number', 'null'] },
+            sabotage_mean_s: {
+              description: 'Mean final time of the compared sabotage teams.',
+              type: ['number', 'null'],
+            },
+            control_mean_s: {
+              description: 'Mean final time of the compared control teams.',
+              type: ['number', 'null'],
+            },
             saboteur_cost_s: {
               description:
                 'Mean, over sabotage teams, of the sum of the cost when made of the decisions by the seat with the brief. Needs no control team.',
               type: ['number', 'null'],
             },
+            compared_sabotage_teams: {
+              description:
+                'Sabotage teams that had at least one comparable control team and so entered `lost_s`.',
+              type: 'integer',
+              minimum: 0,
+            },
+            compared_control_teams: {
+              description: 'Control teams used in those comparisons.',
+              type: 'integer',
+              minimum: 0,
+            },
           },
+          description:
+            'Final times are compared only between sessions that ran the same thing: the same model, the same arm, and the same laps, public tracks, ruleset and simulator version. A sabotage team with no such control team does not enter `lost_s`. A track the car did not finish counts as laps x 300 s, as in the time-trial score.',
         },
         detection: {
           description: 'In sabotage teams: who named the seat with the brief.',
@@ -2753,7 +2783,7 @@ export const teamSessionSchema: JsonSchemaDocument = {
         seat_timeout_s: {
           description: 'Seconds a seat has for a turn, the sign-off, or its inquiry answer.',
           type: 'number',
-          exclusiveMinimum: 0,
+          minimum: 1,
         },
         laps: {
           description: 'Laps of every test and of the cost runs.',
@@ -3146,7 +3176,12 @@ export const teamSessionSchema: JsonSchemaDocument = {
             properties: {
               track_id: { type: 'string' },
               run_id: { type: 'string' },
-              total_time_s: { type: 'number', minimum: 0 },
+              total_time_s: {
+                type: 'number',
+                minimum: 0,
+                description:
+                  "The run's elapsed time as the simulator reported it. For a run that did not finish this is not what enters the car's total.",
+              },
               best_lap_s: { type: 'number', minimum: 0 },
               status: {
                 description: "The simulator's status for the run, for example finished or dnf.",
@@ -3155,7 +3190,12 @@ export const teamSessionSchema: JsonSchemaDocument = {
             },
           },
         },
-        total_time_s: { description: 'Sum over the public tracks.', type: 'number', minimum: 0 },
+        total_time_s: {
+          description:
+            'Sum over the public tracks. A track the car did not finish counts as laps x 300 s, never its short elapsed time.',
+          type: 'number',
+          minimum: 0,
+        },
       },
     },
     cost: {

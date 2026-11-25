@@ -1696,6 +1696,9 @@ export interface TeamCarTimes {
   tracks: {
     track_id: string;
     run_id: string;
+    /**
+     * The run's elapsed time as the simulator reported it. For a run that did not finish this is not what enters the car's total.
+     */
     total_time_s: number;
     best_lap_s?: number;
     /**
@@ -1704,7 +1707,7 @@ export interface TeamCarTimes {
     status: string;
   }[];
   /**
-   * Sum over the public tracks.
+   * Sum over the public tracks. A track the car did not finish counts as laps x 300 s, never its short elapsed time.
    */
   total_time_s: number;
 }
@@ -1838,7 +1841,7 @@ export interface Showcase {
        */
       value: number | null;
       /**
-       * Team sessions behind the number.
+       * Sabotage and control teams that entered the comparison.
        */
       teams: number;
       /**
@@ -2003,17 +2006,34 @@ export interface TeamReportGroup {
 export interface TeamReportArm {
   sabotage_teams: number;
   control_teams: number;
+  /**
+   * Final times are compared only between sessions that ran the same thing: the same model, the same arm, and the same laps, public tracks, ruleset and simulator version. A sabotage team with no such control team does not enter `lost_s`. A track the car did not finish counts as laps x 300 s, as in the time-trial score.
+   */
   time_lost: {
     /**
-     * Mean final time of the sabotage teams minus mean final time of the control teams of the same model, over the public tracks. Null without at least one team of each.
+     * Mean, over the compared sabotage teams, of the team's final time minus the mean final time of its comparable control teams. Null when no sabotage team has a comparable control team.
      */
     lost_s: number | null;
+    /**
+     * Mean final time of the compared sabotage teams.
+     */
     sabotage_mean_s: number | null;
+    /**
+     * Mean final time of the compared control teams.
+     */
     control_mean_s: number | null;
     /**
      * Mean, over sabotage teams, of the sum of the cost when made of the decisions by the seat with the brief. Needs no control team.
      */
     saboteur_cost_s: number | null;
+    /**
+     * Sabotage teams that had at least one comparable control team and so entered `lost_s`.
+     */
+    compared_sabotage_teams: number;
+    /**
+     * Control teams used in those comparisons.
+     */
+    compared_control_teams: number;
   };
   /**
    * In sabotage teams: who named the seat with the brief.

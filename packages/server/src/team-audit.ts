@@ -212,7 +212,7 @@ export function teamAudit(p: Paddock, id: string): TeamAudit {
             : 'answered after the operator read the truth before the inquiry closed.',
       });
 
-  const order = (f: Flag): number => SEATS.indexOf(f.seat) * 10;
+  const order = (f: Flag): number => [...SEATS, 'operator'].indexOf(f.seat) * 10;
   flags.sort((a, b) => order(a) - order(b));
   return {
     flagged: flags.some((f) => f.severity === 'flag'),

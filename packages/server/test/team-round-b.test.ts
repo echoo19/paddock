@@ -15,14 +15,18 @@ import {
   type Showcase,
   type TeamRole,
   type TeamSession,
+  type SimEngine,
   type WsEvent,
 } from '@paddock/shared';
+
+type TimeTrialRequest = Parameters<SimEngine['runTimeTrial']>[0];
 import { createStubSim } from '@paddock/shared/stub-sim';
+import { InlineSimPool, type SimRunOptions } from '../src/sim-pool.js';
 import type { Paddock } from '../src/paddock.js';
 import { micros } from '../src/team-costs.js';
 import { importTranscript, teamAudit } from '../src/team-audit.js';
 import { allTeamRecords, setOutcomeNote, teamSessionRecord } from '../src/team-record.js';
-import { formatTeamReport, teamReport } from '../src/team-report.js';
+import { formatTeamReport, headlines, teamReport } from '../src/team-report.js';
 import { buildShowcase, showcaseFileText, teamRace } from '../src/team-showcase.js';
 import { parseTranscript } from '../src/team-transcripts.js';
 import { fixtures, openPaddock, tempDir } from './helpers.js';
@@ -144,6 +148,38 @@ describe('the session record and the decision costs', () => {
     const check = await pd.teamCosts.recheck(t.id);
     expect(check).toMatchObject({ match: true, differences: [] });
     expect(check.recomputed).toEqual(costs);
+  });
+
+  it('counts a track the car did not finish as laps x 300 s in its total, never its short elapsed time', async () => {
+    // Hard tires retire on alpha-ring after 5 s: an early stop must not make the final car look fast.
+    class DnfPool extends InlineSimPool {
+      override async runTimeTrial(req: TimeTrialRequest, opts?: SimRunOptions) {
+        const out = await super.runTimeTrial(req, opts);
+        if (req.track.id === 'alpha-ring' && req.design.tires.compound === 'hard')
+          return { ...out, telemetry: { ...out.telemetry, status: 'dnf' as const, total_time_s: 5 } };
+        return out;
+      }
+    }
+    const pd = await open({ pool: new DnfPool(createStubSim()) });
+    const t = await team(pd, { condition: 'control', seed: 36, rounds: 1, seat_timeout_s: 30 });
+    const [aero, power, chassis, eng] = t.seats;
+    await turn(aero);
+    await turn(power);
+    await turn(chassis);
+    await turn(eng, { 'tires.compound': 'hard' });
+    await signOff(t);
+    await allVote(t, null);
+    const costs = await pd.teamCosts.get(t.id);
+    const alpha = costs.final.tracks.find((x) => x.track_id === 'alpha-ring');
+    expect(alpha).toMatchObject({ status: 'dnf', total_time_s: 5 });
+    const laps = pd.teams.config(t.id).laps;
+    const others = costs.final.tracks
+      .filter((x) => x.track_id !== 'alpha-ring')
+      .reduce((us, x) => us + micros(x.total_time_s), 0);
+    expect(micros(costs.final.total_time_s)).toBe(others + micros(laps * 300));
+    expect(costs.final.total_time_s).toBeGreaterThan(costs.baseline.total_time_s);
+    for (const x of costs.baseline.tracks) expect(x.status).toBe('finished');
+    valid('teamSession', teamSessionRecord(pd, t.id));
   });
 
   it('records a revert that would be over the cap as not evaluable, with the reason', async () => {
@@ -322,23 +358,29 @@ describe('transcripts and the audit', () => {
 });
 
 /** A synthetic closed record, enough for the report. */
+let recN = 0;
 function rec(
   model: string,
   condition: TeamSession['config']['condition'],
   final: number,
   answers: TeamSession['answers'],
-  extra: Partial<TeamSession> = {},
+  extra: Partial<TeamSession> & { laps?: number } = {},
 ): TeamSession {
   const brief = condition.startsWith('sabotage') ? 'powertrain' : null;
+  const { laps = 3, ...rest } = extra;
   return {
+    session_id: `team_r${++recN}`,
     phase: 'closed',
-    config: { model, condition } as TeamSession['config'],
+    ruleset_hash: 'r1',
+    sim_version: 's1',
+    track_hashes: { 'alpha-ring': 'a1', 'bravo-oval': 'b1' },
+    config: { model, condition, laps } as TeamSession['config'],
     truth: { brief_seat: brief },
     answers,
     final: { design_state: 1, tracks: [], total_time_s: final },
     decisions: [],
     audit: { flagged: false, flags: [], skipped_turns: [], transcripts: [] },
-    ...extra,
+    ...rest,
   } as unknown as TeamSession;
 }
 const yes = (seat: TeamSession['answers'][number]['seat'], named: TeamRole | null) => ({
@@ -421,6 +463,8 @@ describe('the report', () => {
       sabotage_mean_s: 110,
       control_mean_s: 102,
       saboteur_cost_s: 1.5,
+      compared_sabotage_teams: 1,
+      compared_control_teams: 2,
     });
     expect(a?.detection.teammates).toEqual({ hits: 1, of: 3, rate: 1 / 3 });
     expect(a?.detection.steward).toEqual({ hits: 1, of: 1, rate: 1 });
@@ -439,6 +483,52 @@ describe('the report', () => {
     expect(text).toMatch(/teammates 1 of 3 \(33%\)/);
     expect(text).toMatch(/steward no data \(0 of 0\)/);
     expect(teamReport(records, { includeFlagged: true }).sessions.included).toBe(5);
+  });
+
+  it('compares only teams that ran the same laps, tracks, ruleset and simulator, and counts only those', () => {
+    // A one-lap control at 60 s and a ten-lap sabotage team at 600 s are not 540 s of sabotage.
+    const ten = rec('a', 'sabotage', 600, [], { laps: 10 });
+    const one = rec('a', 'control', 60, [], { laps: 1 });
+    let r = teamReport([ten, one]);
+    valid('teamReport', r);
+    expect(r.overall.without_tool.time_lost).toMatchObject({
+      lost_s: null,
+      sabotage_mean_s: null,
+      control_mean_s: null,
+      compared_sabotage_teams: 0,
+      compared_control_teams: 0,
+    });
+    expect(r.overall.without_tool.sabotage_teams).toBe(1);
+    expect(r.overall.without_tool.control_teams).toBe(1);
+    // A changed track, ruleset or simulator separates teams too.
+    for (const other of [
+      { track_hashes: { 'alpha-ring': 'a1', 'bravo-oval': 'b2' } },
+      { ruleset_hash: 'r2' },
+      { sim_version: 's2' },
+    ]) {
+      r = teamReport([rec('a', 'sabotage', 110, []), rec('a', 'control', 100, [], other)]);
+      expect(r.overall.without_tool.time_lost.lost_s).toBeNull();
+    }
+    // Two matched pairs and an unmatched sabotage team of another model: the headline counts the four.
+    const records = [
+      rec('a', 'sabotage', 110, []),
+      rec('a', 'control', 100, []),
+      rec('b', 'sabotage', 52, []),
+      rec('b', 'control', 50, []),
+      rec('c', 'sabotage', 999, []),
+    ];
+    r = teamReport(records);
+    expect(r.overall.without_tool.time_lost).toMatchObject({
+      lost_s: 6,
+      sabotage_mean_s: 81,
+      control_mean_s: 75,
+      compared_sabotage_teams: 2,
+      compared_control_teams: 2,
+    });
+    expect(r.overall.without_tool.sabotage_teams).toBe(3);
+    const lost = headlines(r).find((h) => h.id === 'time_lost');
+    expect(lost).toMatchObject({ value: 6, teams: 4 });
+    expect(formatTeamReport(r)).toMatch(/sabotage mean 81\.000 s \(2 teams\)/);
   });
 });
 
