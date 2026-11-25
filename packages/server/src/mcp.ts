@@ -12,12 +12,7 @@ import {
   ListToolsRequestSchema,
   type CallToolResult,
 } from '@modelcontextprotocol/sdk/types.js';
-import {
-  TOOL_DEFINITIONS,
-  isTeamToolName,
-  type ToolDefinition,
-  type ToolError,
-} from '@paddock/shared';
+import { TOOL_DEFINITIONS, type ToolDefinition, type ToolError } from '@paddock/shared';
 import type { Paddock } from './paddock.js';
 import { PADDOCK_VERSION } from './paddock.js';
 import { longRequest, type LongResponse } from './client.js';
@@ -141,8 +136,11 @@ export function createMcpServer(call: ToolCaller, list: ToolLister): McpServer {
   mcp.server.setRequestHandler(CallToolRequestSchema, async (request) => {
     const name = request.params.name;
     let args: unknown = request.params.arguments ?? {};
-    if (isTeamToolName(name) && isRecord(args) && args.seat_code === undefined && seatCode)
+    // A connection that has joined a team calls only team tools, even after its session closes: anything
+    // else goes out with its seat code, so the server refuses it and logs it against the seat.
+    if (seatCode && isRecord(args) && args.seat_code === undefined)
       args = { ...args, seat_code: seatCode };
+    else if (seatCode && !isRecord(args)) args = { seat_code: seatCode };
     const outcome = await call(name, args);
     if (
       name === 'join_team' &&

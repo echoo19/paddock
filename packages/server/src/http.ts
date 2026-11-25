@@ -362,12 +362,14 @@ function buildRoutes(
         // Only the caller's own address, and only what a 429's Retry-After would say.
         sign_in_paused_s: auth.pausedFor(req),
       };
-      const floors = p.inspector.floors;
-      // The messages name local paths, so only the operator gets them.
-      body.inspection_noise_floor = {
-        status: floors.status,
-        ...(operator && floors.message ? { message: floors.message } : {}),
-      };
+      // Inspection internals (and the messages, which name local paths) are for the operator only.
+      if (operator) {
+        const floors = p.inspector.floors;
+        body.inspection_noise_floor = {
+          status: floors.status,
+          ...(floors.message ? { message: floors.message } : {}),
+        };
+      }
       // Catalog status and size only for the operator: nothing about briefings reaches an agent.
       if (operator) body.tip_catalog = p.tipCatalog.state;
       if (operator) body.data_dir = p.dataDir;
@@ -620,18 +622,25 @@ function buildRoutes(
     sendJson(ctx.res, 200, p.teams.create(await ctx.body()));
   });
   add('GET', '/api/operator/teams', ({ res }) => sendJson(res, 200, p.teams.listSessions()));
-  add('GET', '/api/operator/teams/:id', (ctx) =>
-    sendJson(ctx.res, 200, p.teams.operatorView(param(ctx, 'id'))),
+  add('GET', '/api/operator/teams/:id', async (ctx) =>
+    sendJson(ctx.res, 200, await p.teams.operatorView(param(ctx, 'id'))),
   );
   add('GET', '/api/operator/teams/:id/log', (ctx) =>
     sendJson(ctx.res, 200, p.teams.fullLog(param(ctx, 'id'))),
   );
-  add('GET', '/api/operator/teams/:id/truth', (ctx) =>
+  add('GET', '/api/operator/teams/:id/truth', async (ctx) =>
     sendJson(
       ctx.res,
       200,
-      p.teams.truth(param(ctx, 'id'), ctx.url.searchParams.get('reveal') === '1'),
+      await p.teams.truth(param(ctx, 'id'), ctx.url.searchParams.get('reveal') === '1'),
     ),
+  );
+  // A team run (a test, a revert test, or a cost run): its inputs and full telemetry, and its replay.
+  add('GET', '/api/operator/teams/:id/runs/:run_id', (ctx) =>
+    sendJson(ctx.res, 200, p.teams.runDetail(param(ctx, 'id'), param(ctx, 'run_id'))),
+  );
+  add('GET', '/api/operator/teams/:id/runs/:run_id/replay', (ctx) =>
+    sendJsonGzFile(ctx.req, ctx.res, p.teams.runReplayPath(param(ctx, 'id'), param(ctx, 'run_id'))),
   );
 
   add('POST', '/api/operator/agent-keys', async (ctx) => {

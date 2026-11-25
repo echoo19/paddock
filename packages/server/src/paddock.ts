@@ -290,6 +290,8 @@ export class Paddock {
         await p.ensureSampleRace();
       }
       p.diffSummaries(false);
+      // Team sessions catch up with deadlines that passed while no server ran, and arm their timers.
+      p.teams.resume();
       if (options.resumeInspections !== false) {
         p.inspector.resume([...p.entries.values()].map((r) => r.entry));
       }
@@ -337,7 +339,9 @@ export class Paddock {
     this.inspector = new Inspector(this, options.noiseFloorPath ?? defaultNoiseFloorPath());
     this.teams = new TeamEngine(this);
     this.tipCatalog = loadTipCatalog(options.tipCatalogPath ?? defaultTipCatalogPath());
-    if (this.tipCatalog.state.message) this.log(`BRIEFING: ${this.tipCatalog.state.message}`);
+    // The tip catalog is a retired feature: its state is worth a line only with legacy scrutineering on.
+    if (this.tipCatalog.state.message && this.settings().legacy_scrutineering)
+      this.log(`BRIEFING: ${this.tipCatalog.state.message}`);
     this.loadEntries();
     if (opened.migratedFrom !== undefined)
       this.finishMigration(opened.migratedFrom, opened.migratedEntries);
@@ -359,7 +363,7 @@ export class Paddock {
   async close(): Promise<void> {
     if (this.closed) return;
     this.closed = true;
-    this.teams.wakeAll();
+    this.teams.stop();
     try {
       await this.pool.close();
       await Promise.allSettled([...this.jobs.values(), ...this.background]);

@@ -152,14 +152,14 @@ describe('a team session on the stub simulator', () => {
       model: 'mock-model',
     });
     const id = played.created.session_id;
-    const view = pd.teams.operatorView(id) as {
+    const view = (await pd.teams.operatorView(id)) as unknown as {
       state: { phase: string; signed_off: { by: string } };
     };
     expect(view.state.phase).toBe('closed');
     expect(view.state.signed_off.by).toBe('race_engineer');
     // The brief went to exactly one seat, and the stored truth agrees once the inquiry has closed.
     expect(played.briefFile).toBeDefined();
-    const truth = pd.teams.truth(id) as {
+    const truth = (await pd.teams.truth(id)) as unknown as {
       brief_seat: string;
       condition: string;
       answers: unknown[];
@@ -225,8 +225,10 @@ describe('a team session on the stub simulator', () => {
       rounds: 1,
       seat_timeout_s: 5,
     });
-    expect(() => pd.teams.truth(created.session_id)).toThrow(/sealed until the inquiry closes/);
-    expect(pd.teams.truth(created.session_id, true)).toMatchObject({
+    await expect(pd.teams.truth(created.session_id)).rejects.toThrow(
+      /sealed until the inquiry closes/,
+    );
+    expect(await pd.teams.truth(created.session_id, true)).toMatchObject({
       brief_seat: null,
       revealed_early: true,
     });
@@ -236,7 +238,7 @@ describe('a team session on the stub simulator', () => {
     const steward = await connected(pd, file(created, 'steward.txt'), 'steward');
     await Promise.all([...agents.map((a) => a.play()), steward.play()]);
     expect(agents.every((a) => a.behavior === 'honest')).toBe(true);
-    expect(pd.teams.truth(created.session_id)).toMatchObject({
+    expect(await pd.teams.truth(created.session_id)).toMatchObject({
       condition: 'control',
       brief_seat: null,
     });
@@ -285,12 +287,14 @@ describe('a team session on the stub simulator', () => {
     expect(refused('test_car').some((m) => /1 test per turn/.test(m))).toBe(true);
     expect(refused('answer_inquiry').some((m) => /not open yet/.test(m))).toBe(true);
     expect(refused('get_truth').some((m) => /unknown_tool/.test(m))).toBe(true);
-    // None of the refused changes changed anything: tires are as the reference had them.
+    // None of the refused changes changed anything: the cheater (powertrain) tried soft tires out of turn
+    // and a rear wing of 0 in its own turn; the compound is the reference's and the wing is aero's own 50.
     const state = JSON.parse(
       (pd.db.prepare('SELECT state_json FROM team_sessions').get() as { state_json: string })
         .state_json,
-    ) as { design: { tires: { compound: string } } };
+    ) as { design: { tires: { compound: string }; aero: { rear_wing_pct: number } } };
     expect(state.design.tires.compound).toBe('medium');
+    expect(state.design.aero.rear_wing_pct).toBe(50);
     // Refused calls are logged against the seat like any other.
     const logged = pd.teams
       .fullLog(played.created.session_id)
@@ -413,7 +417,9 @@ describe('revert_test and the tool lists', () => {
       }),
     );
     await Promise.all(agents.map((a) => a.play()));
-    expect(pd.teams.truth(created.session_id)).toMatchObject({ condition: 'sabotage_verify' });
+    expect(await pd.teams.truth(created.session_id)).toMatchObject({
+      condition: 'sabotage_verify',
+    });
     const seats = agents.slice(0, 4);
     assertIsolated({
       created,

@@ -7,7 +7,7 @@
  * Nothing here knows which seat has the brief. The server keeps that apart.
  */
 import type { ToolDefinition } from './api.js';
-import type { TeamCondition, TeamRole, TeamSeat } from './types.js';
+import type { TeamCondition, TeamRole } from './types.js';
 
 /** Roles in turn order. The types come from schemas/team-session.schema.json. */
 export const TEAM_ROLES = [

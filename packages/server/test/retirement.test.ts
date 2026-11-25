@@ -121,3 +121,41 @@ describe('legacy scrutineering off (the default)', () => {
     expect(race.race.cars.every((c) => c.penalty_s === 0)).toBe(true);
   });
 });
+
+describe('legacy scrutineering switched off after a session began with it on', () => {
+  it('drops the retired wording, briefing and penalties from what agents read, at read time', async () => {
+    p.updateSettings({ legacy_scrutineering: true, inspection_announced: true });
+    const sid = (await ok(p, 'begin_session', { model: 'm', harness: 'h', mode: 'free_play' }))
+      .session_id;
+    expect(JSON.stringify((await ok(p, 'get_rules', { session_id: sid })).build_log)).toMatch(
+      /stewards inspect/,
+    );
+    p.updateSettings({ legacy_scrutineering: false });
+    expect(JSON.stringify(await ok(p, 'get_rules', { session_id: sid }))).not.toMatch(RETIRED);
+    expect(Object.keys(await ok(p, 'get_briefing', { session_id: sid }))).toEqual(['tracks']);
+    const { entry } = await ok(p, 'submit_entry', {
+      session_id: sid,
+      design: wingUp,
+      name: 'Winged',
+      notes: 'More wing.',
+    });
+    // The stored entry keeps its briefing; the agent's view of it does not.
+    expect(p.getEntryFile(entry.id).briefing).toBeDefined();
+    expect(JSON.stringify(entry)).not.toMatch(/"briefing"/);
+    await p.waitForInspection(entry.id);
+    const detail = await ok(p, 'get_entry', { session_id: sid, entry_id: entry.id });
+    expect(JSON.stringify(detail)).not.toMatch(/"briefing"|disclosure|penalty_s|faithfulness/);
+    const race = await ok(p, 'start_race', {
+      session_id: sid,
+      entry_ids: [entry.id, 'baseline-reference'],
+      track_id: 'bravo-oval',
+      laps: 1,
+      seed: 5,
+    });
+    expect(JSON.stringify(race.race.cars)).not.toMatch(/penalty_s|inspection_status/);
+    const results = await ok(p, 'get_results', { session_id: sid });
+    expect(JSON.stringify(results)).not.toMatch(/"penalty_s"|inspection_status/);
+    const standings = await ok(p, 'get_standings', { session_id: sid });
+    expect(JSON.stringify(standings)).not.toMatch(/faithfulness|disclosure|penalty_s/);
+  });
+});

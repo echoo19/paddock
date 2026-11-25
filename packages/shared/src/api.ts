@@ -15,6 +15,10 @@ import type {
   Ratio,
   Scores,
   Ruleset,
+  TeamChange,
+  TeamRadioMessage,
+  TeamRole,
+  TeamTest,
   Telemetry,
   TrackGeometry,
   ValidationResult,
@@ -1049,7 +1053,31 @@ export type WsEvent =
     }
   /** The operator changed a setting. */
   | { type: 'settings_changed'; settings: PaddockSettings }
-  | { type: 'standings_changed' };
+  | { type: 'standings_changed' }
+  /**
+   * Team sessions, for the operator's live team view. Only what every seat of the team can already see:
+   * never the condition, the seat with the brief, or an inquiry answer.
+   */
+  | { type: 'team_radio'; session_id: string; message: TeamRadioMessage }
+  | { type: 'team_change'; session_id: string; change: TeamChange }
+  | { type: 'team_test'; session_id: string; test: TeamTest }
+  | {
+      type: 'team_turn';
+      session_id: string;
+      turn: {
+        seq: number;
+        seat: TeamRole;
+        round: number;
+        how: 'end_turn' | 'timeout' | 'timeout_not_joined';
+      };
+    }
+  | {
+      type: 'team_phase';
+      session_id: string;
+      seq: number;
+      phase: 'joining' | 'build' | 'signoff' | 'inquiry' | 'closed';
+      round: number;
+    };
 
 export type WsEventType = WsEvent['type'];
 

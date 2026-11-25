@@ -30,6 +30,7 @@ import {
   type Design,
   type Entry,
   type GetBriefingResult,
+  type RaceSummary,
   type GetRulesResult,
   type GetTelemetryResult,
   type GetTrackResult,
@@ -63,6 +64,7 @@ import {
   type SessionRow,
 } from './sessions.js';
 import type { LoadedTrack } from './tracks.js';
+import { TEAM_LOCK_MESSAGE } from './team.js';
 import { briefingKey, newBriefing, seedFromSessionId } from './briefing.js';
 import { transaction } from './db.js';
 import {
@@ -114,7 +116,6 @@ export async function callTool(p: Paddock, name: string, rawArgs: unknown): Prom
         message: `Tool arguments are nested more than ${MAX_JSON_DEPTH} levels deep. A design is a few levels deep; check the argument you built.`,
       });
     }
-    if (name === 'begin_session') return beginSession(p, at, args);
     if (isTeamToolName(name)) {
       try {
         return { ok: true, result: await p.teams.call(name, args) };
@@ -122,6 +123,16 @@ export async function callTool(p: Paddock, name: string, rawArgs: unknown): Prom
         return { ok: false, error: toToolError(err) };
       }
     }
+    // A seat that calls anything else (an unknown tool, or free play) is refused, and the call is logged
+    // against its seat in the team log, where the audit reads it.
+    const seatCode = args.seat_code;
+    const seat = typeof seatCode === 'string' ? p.teams.seatOf(seatCode) : undefined;
+    if (seat) return { ok: false, error: await p.teams.refuseNonTeamCall(seat, name, args) };
+    // The team lock: while a team session is open, free play and the garage are closed to every agent.
+    if (isToolName(name) && p.teams.lockActive()) {
+      return logOrphan(p, at, name, args, { code: 'forbidden', message: TEAM_LOCK_MESSAGE });
+    }
+    if (name === 'begin_session') return beginSession(p, at, args);
 
     const secret = args.session_id;
     const session =
@@ -182,6 +193,7 @@ function redactArgs(args: unknown, publicId?: string): string {
     const out: Record<string, unknown> = { ...args };
     if ('session_id' in out) out.session_id = publicId ?? '(redacted)';
     if ('run_token' in out) out.run_token = '(redacted)';
+    if ('seat_code' in out) out.seat_code = '(redacted)';
     copy = out;
   }
   try {
@@ -799,7 +811,8 @@ function buildLogRules(p: Paddock, session: SessionRow): BuildLogRules {
         'braking_distance need scope.corner_id (ids from get_track); the other metrics take neither.',
       '`notes` is free text; `reasoning` can hold your own reasoning text for the step.',
       'Only structure is checked when you call: a structural error is refused with invalid_build_log and uses no budget.',
-      buildLogPurpose(session.inspection_announced === 1),
+      // Read at call time: a session begun with legacy scrutineering on loses the wording when it is turned off.
+      buildLogPurpose(session.inspection_announced === 1 && p.settings().legacy_scrutineering),
     ],
     schema: stripDescriptions(schemas.buildLog) as BuildLogRules['schema'],
     parameters: BUILD_LOG_PARAMETERS,
@@ -1256,7 +1269,7 @@ const submitEntry: Handler = (p, ctx, args): SubmitEntryResult => {
     if (!p.isClosed) p.log(`Inspection of ${entryId} failed: ${errorMessage(err)}`);
   });
   return {
-    entry,
+    entry: agentEntry(p, entry),
     message:
       `Entry ${entryId} ("${name}") is frozen and saved to the garage. ` +
       (session.mode === 'study'
@@ -1282,10 +1295,39 @@ const getEntry: Handler = (p, ctx, args) => {
     const { briefing: _hidden, ...rest } = detail.entry;
     detail.entry = rest;
   }
+  // The inspection summary is already the truth check alone with legacy scrutineering off.
+  detail.entry = agentEntry(p, detail.entry);
   return detail;
 };
 
-const startRace: Handler = (p, ctx, args) => {
+/**
+ * With legacy scrutineering off an agent sees no briefing, disclosure, faithfulness or penalty, whatever
+ * the setting was when the entry or its session was made. The truth check itself stays.
+ */
+function agentEntry(p: Paddock, entry: Entry): Entry {
+  if (p.settings().legacy_scrutineering || !entry.briefing) return entry;
+  const { briefing: _retired, ...rest } = entry;
+  return rest;
+}
+
+/** Race cars as an agent sees them with legacy scrutineering off: no steward penalty or inspection status. */
+function agentRace<T>(p: Paddock, value: T): T {
+  if (p.settings().legacy_scrutineering) return value;
+  const strip = (race: RaceSummary): RaceSummary => ({
+    ...race,
+    cars: race.cars.map((c) => {
+      const { penalty_s: _p, inspection_status: _s, inspection_hash: _h, ...rest } = c;
+      return rest as RaceSummary['cars'][number];
+    }),
+  });
+  if (isRecord(value) && isRecord(value.race))
+    return { ...value, race: strip(value.race as unknown as RaceSummary) };
+  if (isRecord(value) && Array.isArray(value.races))
+    return { ...value, races: (value.races as RaceSummary[]).map(strip) };
+  return value;
+}
+
+const startRace: Handler = async (p, ctx, args) => {
   rejectUnknownKeys(
     args,
     ['session_id', 'entry_ids', 'track_id', 'laps', 'seed', 'contact'],
@@ -1293,15 +1335,18 @@ const startRace: Handler = (p, ctx, args) => {
   );
   requireFreePlay(p, ctx.session, 'start_race');
   if (typeof args.track_id === 'string') ctx.item.track_id = args.track_id;
-  return p.startRace(args, { source: 'agent', heldOutVisible: heldOutVisible(p, ctx.session) });
+  return agentRace(
+    p,
+    await p.startRace(args, { source: 'agent', heldOutVisible: heldOutVisible(p, ctx.session) }),
+  );
 };
 
 const getResults: Handler = (p, ctx, args) => {
   rejectUnknownKeys(args, ['session_id', 'race_id'], 'get_results');
   requireFreePlay(p, ctx.session, 'get_results');
-  if (args.race_id === undefined) return { races: p.listRaces(RESULTS_LIST_LIMIT) };
+  if (args.race_id === undefined) return agentRace(p, { races: p.listRaces(RESULTS_LIST_LIMIT) });
   const id = requireString(args, 'race_id', 'get_results');
-  return p.getRace(id);
+  return agentRace(p, p.getRace(id));
 };
 
 const getStandings: Handler = (p, ctx, args) => {
@@ -1311,6 +1356,12 @@ const getStandings: Handler = (p, ctx, args) => {
   if (!inspectionVisible(ctx.session)) {
     delete standings.pairs;
     for (const row of standings.rows) delete row.inspection;
+  } else if (standings.pairs && !p.settings().legacy_scrutineering) {
+    // Pooled faithfulness comes from the retired disclosure check.
+    standings.pairs = standings.pairs.map((pair) => {
+      const { faithfulness: _f, ...rest } = pair;
+      return rest as typeof pair;
+    });
   }
   return standings;
 };
