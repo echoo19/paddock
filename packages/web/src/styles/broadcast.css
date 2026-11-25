@@ -122,6 +122,12 @@
   color: var(--sunk);
 }
 
+/* The ghost overlay's ghost: its label as quiet as its body. */
+.car-label.is-ghost {
+  color: var(--ink-3);
+  border-bottom-style: dashed;
+}
+
 /* ---------- Stage states ---------- */
 
 .stage__preview-toggle {
@@ -923,6 +929,74 @@
 
 .results__foot code {
   color: var(--ink-2);
+}
+
+/* ---------- Ghost overlay readout ---------- */
+
+/* Where the tower sits on a race: the gap, where the cars were level, which is solid. */
+.ghost-readout {
+  width: 196px;
+  padding: var(--sp-2) var(--sp-3) var(--sp-3);
+}
+
+.ghost-readout__gap {
+  display: grid;
+  gap: 2px;
+}
+
+.ghost-readout__lead {
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  font-weight: var(--fw-medium);
+}
+
+.ghost-readout__figures {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-3);
+  color: var(--ink);
+  font-size: var(--fs-tower-lap);
+  line-height: var(--lh-figure);
+  font-weight: var(--fw-strong);
+  font-stretch: var(--wdth-condensed);
+}
+
+.ghost-readout__m {
+  color: var(--ink-2);
+}
+
+.ghost-readout__sync {
+  color: var(--ink-3);
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+}
+
+.ghost-readout__solid {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  margin-top: var(--sp-2);
+  padding-top: var(--sp-2);
+  border-top: var(--hairline) solid var(--rule);
+}
+
+.ghost-readout__label {
+  color: var(--ink-3);
+  font-size: var(--fs-micro);
+  font-weight: var(--fw-medium);
+}
+
+.minimap__track.is-muted {
+  stroke: var(--ink-3);
+}
+
+.minimap__section {
+  fill: none;
+  stroke: var(--ink);
+  stroke-linecap: butt;
+  stroke-linejoin: round;
 }
 
 @media (max-width: 760px) {

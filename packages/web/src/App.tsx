@@ -213,7 +213,13 @@ function Shell({ health }: { health: Resource<HealthResponse> }) {
         {route.name === 'race' ? <RaceScreen id={route.id} key={route.id} /> : null}
         {route.name === 'garage' ? <GarageScreen /> : null}
         {route.name === 'entry' ? (
-          <EntryScreen id={route.id} run={route.run} key={route.id} />
+          <EntryScreen
+            id={route.id}
+            run={route.run}
+            tab={route.tab}
+            claim={route.claim}
+            key={route.id}
+          />
         ) : null}
         {route.name === 'standings' ? <StandingsScreen /> : null}
         {route.name === 'workshop' ? <WorkshopScreen session={route.session} /> : null}

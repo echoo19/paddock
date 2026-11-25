@@ -185,8 +185,10 @@ describe('shape', () => {
 
   it('every border-radius is a token, and only true circles are round', () => {
     // Circles: the live dot, status dots, chart and minimap points, the
-    // scrubber thumb and its marks, the gap-scale dots.
-    const circle = /dot|thumb|scrub__mark|nav__live|gapscale__dot/;
+    // scrubber thumb and its marks, the gap-scale dots, the effect scale's
+    // whole-step ring and its key.
+    const circle =
+      /dot|thumb|scrub__mark|nav__live|gapscale__dot|escale__whole|escale-key__glyph--whole/;
     const bad: string[] = [];
     for (const d of decls.filter((d) => d.prop.startsWith('border') && d.prop.endsWith('radius'))) {
       const parts = d.value.split(/\s+/);
@@ -398,8 +400,10 @@ describe('type', () => {
   });
 
   it('mono only where characters are copied or must align', () => {
-    // Connect and sign-in commands, content hashes, entry ids in the integrity list.
+    // Connect and sign-in commands, content hashes (the audit hash), entry ids
+    // in the integrity list.
     const allowed = new Set([
+      'screens/AuditTab.tsx',
       'components/ui.tsx',
       'components/IntegrityBanner.tsx',
       'screens/RaceScreen.tsx',
@@ -449,8 +453,11 @@ describe('copy and icons', () => {
           bad.push(`${f.path}: ${mod}`);
       }
       for (const m of f.text.matchAll(/<(\w+)[^>]*\bweight=["{]'?(\w+)/g)) {
-        if (!(['Play', 'Pause'].includes(m[1] ?? '') && m[2] === 'fill'))
-          bad.push(`${f.path}: <${m[1]} weight=${m[2]}>`);
+        // Transport glyphs, and the verdict marks of the two verdicts that cleared
+        // the noise floor (DESIGN.md, "Rationale audit"; test/audit-ui.test.tsx).
+        const transport = ['Play', 'Pause'].includes(m[1] ?? '') && m[2] === 'fill';
+        const verdict = f.path === 'components/audit.tsx' && m[1] === 'Glyph';
+        if (!transport && !verdict) bad.push(`${f.path}: <${m[1]} weight=${m[2]}>`);
       }
     }
     expect(bad).toEqual([]);

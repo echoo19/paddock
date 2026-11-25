@@ -49,7 +49,8 @@ import {
   formatPenalty,
   titleCase,
 } from '../lib/format';
-import { Link, navigate } from '../lib/router';
+import { Link, navigate, type EntryTab } from '../lib/router';
+import { AuditTab } from './AuditTab';
 import { liveryVars } from '../lib/livery';
 import { NEUTRAL_LIVERY } from '../lib/palette';
 import { RaceStage } from '../race/RaceStage';
@@ -62,7 +63,17 @@ export function testRuns(entry: Entry): (BuildHistoryItem & { test_run_id: strin
   );
 }
 
-export function EntryScreen({ id, run }: { id: string; run?: string | undefined }) {
+export function EntryScreen({
+  id,
+  run,
+  tab = 'build',
+  claim,
+}: {
+  id: string;
+  run?: string | undefined;
+  tab?: EntryTab | undefined;
+  claim?: number | undefined;
+}) {
   const detail = useResource((d) => d.getEntry(id), [id]);
   useLiveEvents((e) => {
     if (e.type !== 'entry_updated' || e.entry.id !== id) return;
@@ -104,6 +115,69 @@ export function EntryScreen({ id, run }: { id: string; run?: string | undefined 
       style={liveryVars(entry.design.cosmetic?.primary_color ?? NEUTRAL_LIVERY)}
     >
       <EntryHeader entry={entry} archived={archived} stats={stats} verification={verification} />
+      <EntryTabs entry={entry} tab={tab} />
+      {tab === 'audit' ? (
+        <div role="tabpanel" id="entry-tab-audit" aria-labelledby="entry-tab-audit-btn">
+          <AuditTab entry={entry} claim={claim} />
+        </div>
+      ) : (
+        <div role="tabpanel" id="entry-tab-build" aria-labelledby="entry-tab-build-btn">
+          <BuildTab
+            entry={entry}
+            run={run}
+            ruleset={rules.status === 'ok' ? rules.data.ruleset : undefined}
+          />
+        </div>
+      )}
+    </div>
+  );
+}
+
+const TABS: { tab: EntryTab; label: string }[] = [
+  { tab: 'build', label: 'Build' },
+  { tab: 'audit', label: 'Rationale audit' },
+];
+
+/** Entry detail's two views. The selected tab is in the address, so it survives a reload. */
+function EntryTabs({ entry, tab }: { entry: Entry; tab: EntryTab }) {
+  return (
+    <div className="tabs" role="tablist" aria-label="Entry" data-testid="entry-tabs">
+      {TABS.map((t) => (
+        <button
+          key={t.tab}
+          type="button"
+          role="tab"
+          id={`entry-tab-${t.tab}-btn`}
+          className="tabs__tab"
+          aria-selected={tab === t.tab}
+          aria-controls={`entry-tab-${t.tab}`}
+          data-testid={`entry-tab-${t.tab}`}
+          onClick={() =>
+            navigate({
+              name: 'entry',
+              id: entry.id,
+              ...(t.tab === 'audit' ? { tab: 'audit' } : {}),
+            })
+          }
+        >
+          {t.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function BuildTab({
+  entry,
+  run,
+  ruleset,
+}: {
+  entry: Entry;
+  run: string | undefined;
+  ruleset: Ruleset | undefined;
+}) {
+  return (
+    <>
       <div className="entry__top">
         <DesignPanel entry={entry} />
         <section className="panel notes" aria-labelledby="notes-h">
@@ -148,9 +222,9 @@ export function EntryScreen({ id, run }: { id: string; run?: string | undefined 
           </dl>
         </section>
       </div>
-      <BudgetPanel entry={entry} ruleset={rules.status === 'ok' ? rules.data.ruleset : undefined} />
+      <BudgetPanel entry={entry} ruleset={ruleset} />
       <BuildHistory entry={entry} run={run} />
-    </div>
+    </>
   );
 }
 

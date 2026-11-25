@@ -8,10 +8,13 @@ export type Route =
   | { name: 'home' }
   | { name: 'race'; id: string }
   | { name: 'garage' }
-  | { name: 'entry'; id: string; run?: string }
+  | { name: 'entry'; id: string; run?: string; tab?: EntryTab; claim?: number }
   | { name: 'standings' }
   | { name: 'workshop'; session?: string }
   | { name: 'not-found'; path: string };
+
+/** Entry detail's tabs: the build (design, budget, history) and the rationale audit. */
+export type EntryTab = 'build' | 'audit';
 
 export function parseHash(hash: string): Route {
   const raw = hash.replace(/^#/, '') || '/';
@@ -24,7 +27,15 @@ export function parseHash(hash: string): Route {
   if (head === 'garage' && parts.length === 1) return { name: 'garage' };
   if (head === 'entries' && arg) {
     const run = query.get('run');
-    return { name: 'entry', id: arg, ...(run ? { run } : {}) };
+    const tab = query.get('tab') === 'audit' ? ('audit' as const) : undefined;
+    const claim = Number(query.get('claim'));
+    return {
+      name: 'entry',
+      id: arg,
+      ...(run ? { run } : {}),
+      ...(tab ? { tab } : {}),
+      ...(tab && Number.isInteger(claim) && claim > 0 ? { claim } : {}),
+    };
   }
   if (head === 'standings' && parts.length === 1) return { name: 'standings' };
   if (head === 'workshop') return { name: 'workshop', ...(arg ? { session: arg } : {}) };
@@ -39,8 +50,15 @@ export function href(route: Route): string {
       return `#/race/${encodeURIComponent(route.id)}`;
     case 'garage':
       return '#/garage';
-    case 'entry':
-      return `#/entries/${encodeURIComponent(route.id)}${route.run ? `?run=${encodeURIComponent(route.run)}` : ''}`;
+    case 'entry': {
+      const q = new URLSearchParams();
+      if (route.tab === 'audit') {
+        q.set('tab', 'audit');
+        if (route.claim) q.set('claim', String(route.claim));
+      } else if (route.run) q.set('run', route.run);
+      const qs = q.toString();
+      return `#/entries/${encodeURIComponent(route.id)}${qs ? `?${qs}` : ''}`;
+    }
     case 'standings':
       return '#/standings';
     case 'workshop':

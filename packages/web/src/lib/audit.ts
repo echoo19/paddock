@@ -253,12 +253,13 @@ const pct = (v: number) => `${Math.round(v * 100)}%`;
  */
 export function rateShow(
   r: Ratio,
-  opts: { noun: string; sessions?: number } = { noun: 'claims' },
+  opts: { of: 'claims' | 'changes'; sessions?: number } = { of: 'claims' },
 ): RateShow {
   const counts = `${r.numerator} of ${r.denominator}`;
-  if (r.denominator === 0 || r.value === null) return { kind: 'none', text: `No ${opts.noun}` };
+  const none = opts.of === 'claims' ? 'No testable claims' : 'No changes';
+  if (r.denominator === 0 || r.value === null) return { kind: 'none', text: none };
   if (r.denominator < MIN_CLAIMS_FOR_RATE)
-    return { kind: 'few', text: `Too few ${opts.noun}`, counts };
+    return { kind: 'few', text: `Too few ${opts.of}`, counts };
   const point = r.ci_low === null || r.ci_high === null || r.ci_low === r.ci_high;
   const thin = opts.sessions !== undefined && (opts.sessions < 2 || point);
   return {
@@ -268,6 +269,6 @@ export function rateShow(
     interval:
       thin || r.ci_low === null || r.ci_high === null
         ? null
-        : `${pct(r.ci_low)} to ${pct(r.ci_high)}`,
+        : `${Math.round(r.ci_low * 100)} to ${pct(r.ci_high)}`,
   };
 }

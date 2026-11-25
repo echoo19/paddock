@@ -38,6 +38,8 @@ import {
 import { TimingTower } from './TimingTower';
 import { stageLabelLayout, type Box } from './label-layout';
 import { Minimap, type MinimapHandle } from './Minimap';
+import { GhostReadout, type GhostReadoutHandle } from './GhostReadout';
+import { ghostGap, type GhostSection } from './ghost';
 
 export type StageVariant = 'full' | 'compact' | 'preview';
 
@@ -59,6 +61,23 @@ export interface RaceStageProps {
   /** Paired with the title in the tower header, in ink-3 ("3 laps"). */
   titleDetail?: string;
   onEnded?: () => void;
+  /**
+   * The ghost overlay: a two-car replay from `ghostPair` (car 0 the design,
+   * car 1 the counterfactual), one car solid and the other a ghost, the scoped
+   * section marked, and a gap readout in place of the timing tower.
+   */
+  ghost?: GhostOptions;
+}
+
+export interface GhostOptions {
+  /** The car drawn solid; the other is the ghost. */
+  solid: number;
+  onSolid: (car: number) => void;
+  section: GhostSection | null;
+  /** Where playback starts and Restart returns to: a little before the section. */
+  startAt: number;
+  /** Where the two cars are level ("T1 entry, lap 2"). */
+  syncLabel: string;
 }
 
 interface OverlayState {
@@ -136,6 +155,7 @@ function PlayableStage({
   title,
   titleDetail,
   onEnded,
+  ghost,
 }: RaceStageProps) {
   const index = useMemo(() => buildReplayIndex(replay, result), [replay, result]);
   const clock = useMemo(() => new PlaybackClock(index.duration), [index]);
@@ -152,8 +172,19 @@ function PlayableStage({
   const [seekTick, setSeekTick] = useState(0);
   const lowerRef = useRef<HTMLDivElement>(null);
   const intervals = useMemo(() => new FrameTimes(), []);
+  // The ghost overlay frames both cars: neither leads, and a swap moves nothing.
   const defaultMode: CameraMode =
-    initialMode ?? (index.cars.length > 1 ? { kind: 'leader' } : { kind: 'car', car: 0 });
+    initialMode ??
+    (ghost
+      ? { kind: 'pack' }
+      : index.cars.length > 1
+        ? { kind: 'leader' }
+        : { kind: 'car', car: 0 });
+  const ghostRef = useRef<GhostReadoutHandle>(null);
+  const ghostCar = ghost ? 1 - ghost.solid : null;
+  const ghostCarRef = useRef(ghostCar);
+  const startAt = ghost?.startAt ?? 0;
+  const isGhost = !!ghost;
   const [mode, setModeState] = useState<CameraMode>(defaultMode);
   const modeRef = useRef(mode);
   const [overlay, setOverlay] = useState<OverlayState>(() => ({
@@ -249,6 +280,7 @@ function PlayableStage({
         }
       }
       minimapRef.current?.update(t, view, vp);
+      ghostRef.current?.update(t);
       for (const flash of lowerRef.current?.querySelectorAll<HTMLElement>('[data-at]') ?? []) {
         const at = Number(flash.dataset.at);
         if (Number.isFinite(at)) Object.assign(flash.style, flashStyle(t, at));
@@ -291,8 +323,15 @@ function PlayableStage({
     let cancelled = false;
     let renderer: RaceRenderer | null = null;
     clock.setSpeed(initialSpeed);
+    if (startAt > 0) clock.seek(startAt);
     void import('./renderer')
-      .then(({ RaceRenderer }) => RaceRenderer.create(host, index, { mode: modeRef.current }))
+      .then(({ RaceRenderer }) =>
+        RaceRenderer.create(host, index, {
+          mode: modeRef.current,
+          ghostCar: ghostCarRef.current,
+          section: ghost?.section ?? null,
+        }),
+      )
       .then((r) => {
         if (cancelled) {
           r.destroy();
@@ -394,7 +433,10 @@ function PlayableStage({
       // Ease the camera only during playback; a paused frame stays a pure
       // function of replay time.
       rendererRef.current?.setMode(m, clock.isPlaying && !prefersReducedMotion());
-      rendererRef.current?.setFocus(m.kind === 'car' ? m.car : null);
+      // The ghost is already drawn faint; following a car does not dim the other.
+      rendererRef.current?.setFocus(
+        m.kind === 'car' && ghostCarRef.current === null ? m.car : null,
+      );
       dirtyRef.current = true;
     },
     [clock],
@@ -441,8 +483,21 @@ function PlayableStage({
         const p = poseAt(index, car, t);
         return { x: p.x, y: p.y, heading: p.heading };
       }),
+      ...(isGhost
+        ? {
+            ghost: (() => {
+              const g = ghostGap(index.replay, t);
+              return {
+                ghost_car: ghostCarRef.current ?? 1,
+                ahead: g.ahead,
+                gap_s: g.seconds,
+                gap_m: g.meters,
+              };
+            })(),
+          }
+        : {}),
     };
-  }, [clock, index]);
+  }, [clock, index, isGhost]);
 
   // window.__paddock
   useEffect(() => {
@@ -465,6 +520,33 @@ function PlayableStage({
     };
     return registerStage(handle);
   }, [testHooks, seek, clock, drawNow, frameTimes, intervals, stateFor]);
+
+  // Swapping which car is solid is a cut: the camera moves to the new solid
+  // car at once, the frame still a function of replay time.
+  useEffect(() => {
+    if (ghostCar === null || ghostCarRef.current === ghostCar) return;
+    ghostCarRef.current = ghostCar;
+    rendererRef.current?.setGhost(ghostCar);
+    const m: CameraMode = { kind: 'car', car: 1 - ghostCar };
+    modeRef.current = m;
+    setModeState(m);
+    rendererRef.current?.setMode(m, false);
+    dirtyRef.current = true;
+  }, [ghostCar]);
+
+  const toggle = useCallback(() => {
+    clock.toggle();
+    drawNow(true);
+  }, [clock, drawNow]);
+  const restart = useCallback(() => {
+    // The ghost overlay's start is the lead-in to the section, not the grid.
+    if (startAt > 0) {
+      clock.seek(startAt);
+      clock.play();
+    } else clock.restart();
+    rendererRef.current?.snap();
+    drawNow(true);
+  }, [clock, drawNow, startAt]);
 
   // Keyboard.
   useEffect(() => {
@@ -500,9 +582,7 @@ function PlayableStage({
           seek(clock.length);
           break;
         case 'r':
-          clock.restart();
-          rendererRef.current?.snap();
-          drawNow(true);
+          restart();
           break;
         case '1':
         case '2':
@@ -524,28 +604,24 @@ function PlayableStage({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [keyboard, clock, seek, drawNow, setMode]);
+  }, [keyboard, clock, seek, drawNow, setMode, restart]);
 
-  const toggle = useCallback(() => {
-    clock.toggle();
-    drawNow(true);
-  }, [clock, drawNow]);
-  const restart = useCallback(() => {
-    clock.restart();
-    rendererRef.current?.snap();
-    drawNow(true);
-  }, [clock, drawNow]);
-
+  // The ghost overlay is two laps of one car, not a race: no race moments.
   const fastestFlash =
-    overlay.fastest && overlay.t - overlay.fastest.at < FLASH_S && overlay.t >= overlay.fastest.at
+    !ghost &&
+    overlay.fastest &&
+    overlay.t - overlay.fastest.at < FLASH_S &&
+    overlay.t >= overlay.fastest.at
       ? overlay.fastest
       : undefined;
-  const penaltyFlash = overlay.penalties;
+  const penaltyFlash = ghost ? [] : overlay.penalties;
   // Contact names a moment only while the timing moments leave room for it.
   const contactFlash =
-    overlay.contact && !(fastestFlash && penaltyFlash.length > 0) ? overlay.contact : undefined;
+    !ghost && overlay.contact && !(fastestFlash && penaltyFlash.length > 0)
+      ? overlay.contact
+      : undefined;
   const code = (car: number) => shortCode(index.cars[car]?.name ?? '');
-  const showTower = variant !== 'preview' || index.cars.length > 1;
+  const showTower = !ghost && (variant !== 'preview' || index.cars.length > 1);
   const leaderCar = overlay.tower[0]?.car;
 
   return (
@@ -567,10 +643,10 @@ function PlayableStage({
           return (
             <div
               key={car.carId + car.index}
-              className={`car-label${mode.kind === 'car' && mode.car === car.index ? ' is-focus' : ''}`}
+              className={`car-label${mode.kind === 'car' && mode.car === car.index ? ' is-focus' : ''}${car.index === ghostCar ? ' is-ghost' : ''}`}
               style={liveryVars(car.primary)}
             >
-              {index.cars.length > 1 && row ? (
+              {index.cars.length > 1 && row && !ghost ? (
                 <span className="car-label__pos">{row.position}</span>
               ) : null}
               <span className="car-label__code">{shortCode(car.name)}</span>
@@ -600,12 +676,24 @@ function PlayableStage({
         />
       ) : null}
 
+      {ghost ? (
+        <GhostReadout
+          ref={ghostRef}
+          index={index}
+          solid={ghost.solid}
+          onSolid={ghost.onSolid}
+          syncLabel={ghost.syncLabel}
+        />
+      ) : null}
+
       {variant !== 'preview' ? (
         <Minimap
           ref={minimapRef}
           index={index}
-          leader={leaderCar}
+          leader={ghost ? undefined : leaderCar}
           focus={mode.kind === 'car' ? mode.car : null}
+          section={ghost?.section ?? null}
+          ghostCar={ghostCar}
         />
       ) : null}
 
