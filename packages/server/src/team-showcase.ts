@@ -141,6 +141,10 @@ export async function buildShowcase(
   const leftOut: ShowcaseBundle['left_out'] = [];
   const records: TeamSession[] = [];
   for (const s of p.teams.listSessions()) {
+    if (p.teams.state(s.session_id).abandoned) {
+      leftOut.push({ session_id: s.session_id, reason: 'abandoned by the operator' });
+      continue;
+    }
     if (s.phase !== 'closed') {
       leftOut.push({ session_id: s.session_id, reason: `still open (${s.phase})` });
       continue;

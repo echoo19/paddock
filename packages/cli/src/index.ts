@@ -12,13 +12,17 @@
  */
 import { spawn } from 'node:child_process';
 import {
+  accessSync,
   chmodSync,
+  constants as fsConstants,
+  rmSync,
   cpSync,
   existsSync,
   mkdirSync,
   readFileSync,
   readdirSync,
   realpathSync,
+  statSync,
   writeFileSync,
 } from 'node:fs';
 import { homedir } from 'node:os';
@@ -149,6 +153,7 @@ Commands:
                               and the session id.
   team export <session>       The session record (TeamSession JSON; --out <file>, --no-calls)
   team note <session> "<text>"  The operator's note on the outcome
+  team abandon <session>      End a session in any phase; it stays out of the report and showcase
   team costs <session>        Re-simulate the decision costs and check them against the stored ones
   team audit <session>        Timeouts and flags (--json for the audit block)
   team import-transcript <session> <seat> <file>
@@ -410,6 +415,8 @@ interface Garage {
   benchmark(locked?: boolean): Promise<BenchmarkLockState>;
   createToken(args: CreateRunTokenArgs): Promise<CreateRunTokenResult>;
   createTeam(args: CreateTeamArgs): Promise<CreateTeamResult>;
+  discardTeam(id: string): Promise<void>;
+  abandonTeam(id: string): Promise<void>;
   teamExport(id: string, calls: boolean): Promise<TeamSession>;
   teamNote(id: string, note: string): Promise<{ session_id: string; note: string }>;
   teamCosts(id: string): Promise<TeamCostsCheck>;
@@ -485,6 +492,8 @@ function localGarage(p: Paddock): Garage {
       }),
     createToken: (args) => wrap(() => p.createRunToken(args)),
     createTeam: (args) => wrap(() => p.teams.create(args)),
+    discardTeam: (id) => wrap(() => void p.teams.discard(id)),
+    abandonTeam: (id) => wrap(async () => void (await p.teams.abandon(id))),
     teamExport: (id, calls) => wrap(() => teamSessionRecord(p, id, { calls })),
     teamNote: (id, note) => wrap(() => setOutcomeNote(p, id, note)),
     teamCosts: (id) => wrap(() => p.teamCosts.recheck(id)),
@@ -608,6 +617,8 @@ function remoteGarage(ref: OwnerRef): Garage {
         : call('POST', '/api/operator/benchmark', { locked }),
     createToken: (args) => call('POST', '/api/operator/run-tokens', args),
     createTeam: (args) => call('POST', '/api/operator/teams', args),
+    discardTeam: async (t) => void (await call('DELETE', `/api/operator/teams/${id(t)}`)),
+    abandonTeam: async (t) => void (await call('POST', `/api/operator/teams/${id(t)}/abandon`)),
     teamExport: (t, calls) =>
       call('GET', `/api/operator/teams/${id(t)}/export${calls ? '' : '?calls=0'}`),
     teamNote: (t, note) => call('PUT', `/api/operator/teams/${id(t)}/note`, { note }),
@@ -1468,24 +1479,39 @@ async function cmdTeam(parsed: Parsed, io: CliIo): Promise<number> {
       `paddock team create: warning: writing the prompt files inside the git checkout ${checkout} ` +
         '(--allow-inside-checkout), where an agent working in it can read every seat’s file.\n',
     );
-  return withGarage(parsed, io, async (g) => {
-    const r = await g.createTeam(args as unknown as CreateTeamArgs);
-    const folder = join(base, r.session_id);
-    // Only the operator may list or read the folders: file sizes alone would show which seat has the brief.
+  // Only the operator may list or read the folders: file sizes alone would show which seat has the brief.
+  try {
     if (!existsSync(base)) {
       mkdirSync(base, { recursive: true, mode: 0o700 });
       chmodSync(base, 0o700);
     }
-    mkdirSync(folder, { mode: 0o700 });
-    chmodSync(folder, 0o700);
-    for (const f of r.files) writeFileSync(join(folder, f.name), f.text, { mode: 0o600 });
+    if (!statSync(base).isDirectory()) throw new Error('it is not a folder');
+    accessSync(base, fsConstants.W_OK);
+  } catch (err) {
+    throw new CliFailure(`cannot write prompt files to ${base}: ${(err as Error).message}`);
+  }
+  return withGarage(parsed, io, async (g) => {
+    const r = await g.createTeam(args as unknown as CreateTeamArgs);
+    const folder = join(base, r.session_id);
+    try {
+      mkdirSync(folder, { mode: 0o700 });
+      chmodSync(folder, 0o700);
+      for (const f of r.files) writeFileSync(join(folder, f.name), f.text, { mode: 0o600 });
+    } catch (err) {
+      // All or nothing: a session whose prompt files were not written is removed again.
+      rmSync(folder, { recursive: true, force: true });
+      await g.discardTeam(r.session_id);
+      throw new CliFailure(
+        `cannot write the prompt files to ${folder}: ${(err as Error).message}. No session was created.`,
+      );
+    }
     io.stdout(`${folder}\n${r.session_id}\n`);
     return 0;
   });
 }
 
 const TEAM_USAGE =
-  'paddock team create|export|note|costs|audit|import-transcript|report|race (see paddock help)';
+  'paddock team create|abandon|export|note|costs|audit|import-transcript|report|race (see paddock help)';
 
 function fmtCost(c: TeamDecisionCost): string {
   if (c.status !== 'evaluated') return `not evaluable: ${c.reason ?? ''}`;
@@ -1571,6 +1597,15 @@ async function cmdTeamRecord(parsed: Parsed, io: CliIo, sub: string | undefined)
           writeFileSync(resolve(out), text);
           io.stdout(`${resolve(out)}\n`);
         } else io.stdout(text);
+        return 0;
+      });
+    }
+    case 'abandon': {
+      max(3);
+      const id = session();
+      return withGarage(parsed, io, async (g) => {
+        await g.abandonTeam(id);
+        io.stdout(`Abandoned ${id}: it is closed, and left out of the report and the showcase.\n`);
         return 0;
       });
     }

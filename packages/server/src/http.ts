@@ -640,6 +640,13 @@ function buildRoutes(
     ),
   );
   // The session record (TeamSession), the audit, the decision costs, transcripts, the outcome note.
+  add('POST', '/api/operator/teams/:id/abandon', async (ctx) =>
+    sendJson(ctx.res, 200, await p.teams.abandon(param(ctx, 'id'))),
+  );
+  // Only a session nobody has joined: `paddock team create` removes it when it cannot write the files.
+  add('DELETE', '/api/operator/teams/:id', (ctx) =>
+    sendJson(ctx.res, 200, p.teams.discard(param(ctx, 'id'))),
+  );
   add('GET', '/api/operator/teams/:id/export', (ctx) =>
     sendJson(
       ctx.res,

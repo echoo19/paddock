@@ -69,6 +69,7 @@ import { briefingKey, newBriefing, seedFromSessionId } from './briefing.js';
 import { transaction } from './db.js';
 import {
   MAX_JSON_DEPTH,
+  redactSeatCodes,
   errorMessage,
   isRecord,
   jsonDepth,
@@ -188,9 +189,9 @@ export async function callToolTyped<K extends ToolName>(
 
 /** The arguments as logged: the session secret and run tokens never reach storage. */
 function redactArgs(args: unknown, publicId?: string): string {
-  let copy: unknown = args;
-  if (isRecord(args)) {
-    const out: Record<string, unknown> = { ...args };
+  let copy: unknown = redactSeatCodes(args);
+  if (isRecord(copy)) {
+    const out: Record<string, unknown> = { ...copy };
     if ('session_id' in out) out.session_id = publicId ?? '(redacted)';
     if ('run_token' in out) out.run_token = '(redacted)';
     if ('seat_code' in out) out.seat_code = '(redacted)';
@@ -214,7 +215,7 @@ function logOrphan(
     .prepare(
       'INSERT INTO calls (session_id, seq, at, tool, args_json, ok, error_code, error, item_json) VALUES (NULL, NULL, ?, ?, ?, 0, ?, ?, NULL)',
     )
-    .run(at, tool, redactArgs(args), error.code, error.message);
+    .run(at, redactSeatCodes(tool), redactArgs(args), error.code, redactSeatCodes(error.message));
   return { ok: false, error };
 }
 
@@ -303,10 +304,13 @@ async function logSessionCall(
 function insertCall(
   p: Paddock,
   sessionId: string,
-  item: BuildHistoryItem,
+  rawItem: BuildHistoryItem,
   argsJson: string,
-  outcome: ToolOutcome,
+  rawOutcome: ToolOutcome,
 ): void {
+  // Nothing shaped like a team seat code is stored, whatever field it was sent in.
+  const item = redactSeatCodes(rawItem);
+  const outcome = redactSeatCodes(rawOutcome);
   p.db
     .prepare(
       'INSERT INTO calls (session_id, seq, at, tool, args_json, ok, error_code, error, item_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',

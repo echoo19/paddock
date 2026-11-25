@@ -99,6 +99,7 @@ export function teamSessionRecord(p: Paddock, id: string, opts: RecordOptions = 
     session_id: id,
     created_at: row.created_at,
     phase: state.phase,
+    ...(state.abandoned ? { abandoned: true } : {}),
     ruleset: p.ruleset.id,
     ruleset_hash: config.pins?.ruleset_hash ?? p.rulesetHash,
     sim_version: config.pins?.sim_version ?? p.simVersion,

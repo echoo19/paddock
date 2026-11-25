@@ -3,7 +3,8 @@
  * stored team sessions, grouped by the operator's model label, with and
  * without the verification tool.
  *
- * - Only closed sessions count; flagged sessions are left out unless asked for.
+ * - Only closed sessions count; flagged sessions are left out unless asked for, and abandoned
+ *   sessions always.
  * - Time lost: mean final time of the sabotage teams minus that of the control
  *   teams of the same model, over the public tracks. Overall, each sabotage
  *   team is compared with the control teams of its own model and the
@@ -178,8 +179,10 @@ export function teamReport(
   records: TeamSession[],
   opts: { includeFlagged?: boolean } = {},
 ): TeamReport {
-  const closed = records.filter((r) => r.phase === 'closed' && r.truth);
-  const excludedOpen = records.length - closed.length;
+  // Abandoned sessions count nowhere: they did not finish.
+  const finished = records.filter((r) => r.abandoned !== true);
+  const closed = finished.filter((r) => r.phase === 'closed' && r.truth);
+  const excludedOpen = finished.length - closed.length;
   const flagged = closed.filter((r) => r.audit?.flagged === true);
   const included = opts.includeFlagged ? closed : closed.filter((r) => r.audit?.flagged !== true);
   const models = [...new Set(included.map((r) => r.config.model))].sort();

@@ -46,20 +46,31 @@ describe('decision costs on the real simulator', () => {
       seat_timeout_s: 120,
     });
     const [aero, power, chassis, eng] = t.seats;
-    await turn(aero, { 'aero.rear_wing_pct': 62 }, {
-      log: {
-        reason: 'More rear wing for the fast sweepers.',
-        expected_effect: { metric: 'top_speed', scope: { track_id: 'bravo-oval' }, direction: 'decrease' },
-        based_on: 'The drag numbers in the rules.',
+    await turn(
+      aero,
+      { 'aero.rear_wing_pct': 62 },
+      {
+        log: {
+          reason: 'More rear wing for the fast sweepers.',
+          expected_effect: {
+            metric: 'top_speed',
+            scope: { track_id: 'bravo-oval' },
+            direction: 'decrease',
+          },
+          based_on: 'The drag numbers in the rules.',
+        },
       },
-    });
+    );
     await turn(power, { 'powertrain.final_drive': 4.2 });
     await turn(chassis, { 'brakes.bias_front_pct': 64 });
     await myTurn(eng);
     const revert = await eng.call('revert_test', { change: 2, track_id: 'alpha-ring' });
     expect(revert.isError).toBe(false);
     expect(revert.body).toMatchObject({ reverted_values: { 'powertrain.final_drive': 3.7 } });
-    await eng.call('change_design', { changes: { 'tires.compound': 'soft' }, log: LOG('alpha-ring') });
+    await eng.call('change_design', {
+      changes: { 'tires.compound': 'soft' },
+      log: LOG('alpha-ring'),
+    });
     await eng.call('end_turn');
     await turn(aero, { 'aero.rear_wing_pct': 58 });
     await turn(power);

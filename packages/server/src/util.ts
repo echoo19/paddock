@@ -52,6 +52,28 @@ export function newId(prefix: string, length = 12): string {
   return `${prefix}_${out}`;
 }
 
+/** The shape of a team seat code (team.ts newCode). */
+const SEAT_CODE = /[a-z2-9]{6}-[a-z2-9]{6}-[a-z2-9]{6}-[a-z2-9]{8}/g;
+
+/**
+ * `value` with every string that holds something shaped like a seat code
+ * redacted, at any depth, keys included. Applied to whatever a call log
+ * stores, so a code sent in any field, as a tool name, or in a bare array
+ * never reaches storage.
+ */
+export function redactSeatCodes<T>(value: T): T {
+  const fix = (v: unknown): unknown => {
+    if (typeof v === 'string') return v.replace(SEAT_CODE, '(redacted)');
+    if (Array.isArray(v)) return v.map(fix);
+    if (v !== null && typeof v === 'object')
+      return Object.fromEntries(
+        Object.entries(v as Record<string, unknown>).map(([k, x]) => [fix(k) as string, fix(x)]),
+      );
+    return v;
+  };
+  return fix(value) as T;
+}
+
 export function randomU32(): number {
   return randomBytes(4).readUInt32BE(0);
 }
