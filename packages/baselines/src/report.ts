@@ -24,7 +24,7 @@ export const CHANGE_REASONS: Record<string, string> = {
     'Every tier dearer and the top step dearest (16 points), so a tier 5 engine has to be paid for ' +
     'with grip, aero, or brakes. Where it still pays: the winners and the archetype table.',
   'costs.drivetrain':
-    'RWD 8 points over FWD (was 3), AWD 4 over RWD (was 9): what FWD saves can be spent, and AWD ' +
+    'RWD 10 points over FWD (was 3), AWD 4 over RWD (was 9): what FWD saves can be spent, and AWD ' +
     'is priced for its traction. Measured in Discrete choices.',
   'costs.tire_compound':
     'Soft dearer, but less of a premium over medium than its grip edge; hard free. Compounds now ' +
@@ -53,7 +53,8 @@ export const CHANGE_REASONS: Record<string, string> = {
     'at 10 kg per metre each, a long or wide car is barely heavier, so wheelbase and track width are ' +
     'chosen for load transfer, inertia, steering and drag. Measured in the endpoint test.',
   'components.chassis.cg_height_m':
-    'A higher centre of gravity: more load transfer, so a short or narrow chassis costs more grip.',
+    'A higher centre of gravity (0.36 m): more load transfer, so a short or narrow chassis costs ' +
+    'more grip, and track width changes lap time by more than 0.5% from the reference (sweep).',
   'components.aero.body_cd_a_per_m_track_width':
     'A wide track costs less drag, so track width trades cornering grip against drag instead of ' +
     'always losing.',
@@ -65,7 +66,7 @@ export const CHANGE_REASONS: Record<string, string> = {
     'AWD was slower everywhere: 30 kg over RWD and the worst efficiency. 15 kg and 0.90 make its ' +
     'traction worth something. Measured in Discrete choices.',
   'components.drivetrains.FWD':
-    'FWD lighter (18 kg) and more efficient (0.97), as a transverse front drive with no shaft to the ' +
+    'FWD lighter (12 kg) and more efficient (0.98), as a transverse front drive with no shaft to the ' +
     'rear axle would be: it was slowest on every track. Measured in Discrete choices.',
   'components.tire_compounds.soft':
     'Wear about 18 times faster, a larger grip loss at full wear, and a smaller grip edge: soft wins ' +
@@ -89,7 +90,7 @@ export const CHANGE_REASONS: Record<string, string> = {
     'Every width loses grip 2.3 times faster per newton above its nominal load, so the load ' +
     'transfer of a short or narrow chassis costs real grip (the source of the chassis optima).',
   'components.brakes':
-    'Brake forces near what the tires can use. Tier 1 (7.3 kN, about 1 g on a 720 kg car) limits ' +
+    'Brake forces near what the tires can use. Tier 1 (6.8 kN, about 1 g on a 720 kg car) limits ' +
     'braking from speed; tier 2 (12.5 kN) holds the schema reference at full throttle from rest; ' +
     'tier 3 (16 kN) pays when downforce loads the tires. Lighter brakes keep the mass trade. ' +
     'Measured in Discrete choices and Brake hold.',

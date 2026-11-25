@@ -79,12 +79,18 @@ export const RANDOM_SAMPLE = 1000;
 export const LIMITED_BUDGET = 20;
 /** Lap counts for the wear table: the protocol's, and race distances. */
 export const WEAR_LAPS = [TT.laps, 10, 20] as const;
-/** The constrained searches per discrete choice: fewer restarts, a lower cap. */
+/**
+ * The constrained searches per discrete choice: one restart from random designs, merged with the
+ * best pool cars adapted to the choice, under a lower cap. They add candidates to the pool; the
+ * pool, not these searches alone, decides what each choice is worth.
+ */
 export const CHOICE_CONFIG: Partial<SearchConfig> = {
-  restarts: 2,
+  restarts: 1,
   initial: 32,
-  maxGenerations: 80,
+  maxGenerations: 60,
 };
+/** Coordinate-search steps of the archetype study (fractions of each range). */
+export const ARCHETYPE_STEPS: readonly number[] = [0.08, 0.02];
 export const CHOICE_OBJECTIVES = ['tight', 'mixed', 'fast'] as const;
 export const CHOICES = {
   drivetrain: ['FWD', 'RWD', 'AWD'],
@@ -423,8 +429,8 @@ export async function runBalance(
       (['FWD', 'RWD', 'AWD'] as const).map((drivetrain) => ({ engine_tier, drivetrain })),
     )
     .slice(0, opts.smoke?.archetypes ?? Infinity);
-  const archetypes = await stage('archetypes', { archetypeSpecs }, () =>
-    archetypeStudy(ev, rs, [{ name: 'public', tracks: pub }], archetypeSpecs, undefined, log),
+  const archetypes = await stage('archetypes', { archetypeSpecs, steps: ARCHETYPE_STEPS }, () =>
+    archetypeStudy(ev, rs, [{ name: 'public', tracks: pub }], archetypeSpecs, ARCHETYPE_STEPS, log),
   );
 
   // ---- 2. The pool, cross-scored ----
@@ -573,6 +579,8 @@ export async function runBalance(
     );
     await settle();
     if (OBJECTIVES.map((o) => keyOf(winners[o].design)).join() === before) break;
+    // A pinned design won: the rows describe the old winners, so test the new ones.
+    if (attempt === 2) endpoint = await endpointTests();
   }
 
   async function endpointTests(): Promise<EndpointRow[]> {
