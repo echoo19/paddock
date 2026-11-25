@@ -47,7 +47,7 @@ const trim = (v: number, d = 2) => String(Math.round(v * 10 ** d) / 10 ** d);
 
 /** A parameter's value as the design panel shows it. */
 export function paramValue(p: ClaimParameter, v: unknown): string {
-  if (v === null || v === undefined) return 'Not set';
+  if (v === null || v === undefined) return 'None';
   if (Array.isArray(v))
     return v.map((x) => (typeof x === 'number' ? trim(x) : String(x))).join(' / ');
   if (typeof v === 'number') {

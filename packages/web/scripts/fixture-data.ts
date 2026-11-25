@@ -377,7 +377,7 @@ export function generateFixtureData(): FixtureDataResult {
       gap_closed_pct: gap ?? null,
       audit: (() => {
         const a = audit.audits.get(entry.id);
-        return a && a.status === 'complete' ? a.scores : null;
+        return a?.status === 'complete' ? (a.scores ?? null) : null;
       })(),
     };
   });

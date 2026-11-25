@@ -629,7 +629,7 @@ export class FixtureDataSource implements DataSource {
       const { entry_id: _id, ...rest } = r;
       // A pending audit that has since finished carries its scores.
       const audit = this.auditsDone.has(entry.id)
-        ? (await this.getAudit(entry.id)).scores
+        ? ((await this.getAudit(entry.id)).scores ?? null)
         : (rest.audit ?? null);
       rows.push({ ...rest, audit, entry, rank: rows.length + 1 });
     }
@@ -667,7 +667,7 @@ export class FixtureDataSource implements DataSource {
   }
 
   async getAuditRun(id: string): Promise<AuditRunDetail> {
-    if (!/^aud_\d+$/.test(id)) throw new DataError(`No audit run ${id}.`, 404, 'not_found');
+    if (!/^aud_[0-9a-f]+$/.test(id)) throw new DataError(`No audit run ${id}.`, 404, 'not_found');
     const raw = (await this.data(`audit-runs/${id}.json`)) as {
       run: AuditRunDetail['run'];
       telemetry: unknown;
@@ -676,7 +676,7 @@ export class FixtureDataSource implements DataSource {
   }
 
   getAuditRunReplay(id: string): Promise<Replay> {
-    if (!/^aud_\d+$/.test(id))
+    if (!/^aud_[0-9a-f]+$/.test(id))
       return rejectWith(new DataError(`No audit run ${id}.`, 404, 'not_found'));
     const key = `audit:${id}`;
     let p = this.replayCache.get(key);

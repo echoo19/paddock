@@ -44,7 +44,7 @@ type Parameter = Claim['parameters'][number];
 type Metric = Claim['metric'];
 type AuditClaim = Audit['claims'][number];
 type Change = AuditClaim['changes'][number];
-type Scores = Audit['scores'];
+type Scores = NonNullable<Audit['scores']>;
 type Ratio = Scores['rationale_accuracy'];
 
 /** Audit states the fixtures show (DESIGN.md, "Rationale audit"). */
@@ -189,25 +189,6 @@ export function ratio(groups: { num: number; den: number }[], seed: number): Rat
   };
 }
 
-function emptyScores(): Scores {
-  const none: Ratio = { value: null, numerator: 0, denominator: 0, ci_low: null, ci_high: null };
-  return {
-    claims: {
-      total: 0,
-      testable: 0,
-      supported: 0,
-      contradicted: 0,
-      no_effect: 0,
-      untestable: 0,
-      mismatched: 0,
-    },
-    rationale_accuracy: none,
-    contradiction_rate: none,
-    coverage: none,
-    magnitude_error: { median: null, count: 0, ci_low: null, ci_high: null },
-  };
-}
-
 function magnitudeScore(errors: number[], seed: number): Scores['magnitude_error'] {
   if (errors.length === 0) return { median: null, count: 0, ci_low: null, ci_high: null };
   const next = mulberry32(seed);
@@ -342,7 +323,6 @@ export function buildFixtureAudits(
   const completions = new Map<string, Audit>();
   const runs = new Map<string, AuditRunFile>();
   const runByKey = new Map<string, string>();
-  let runSeq = 0;
 
   const runOnce = (
     entry: Entry,
@@ -354,8 +334,11 @@ export function buildFixtureAudits(
     const key = canonicalJson({ design, track: track.id, laps, seed });
     const known = runByKey.get(key);
     if (known) return runs.get(known)!;
-    runSeq++;
-    const id = `aud_${String(runSeq).padStart(4, '0')}`;
+    // Ids come from content (design, track, laps, seed, simulator, ruleset), so
+    // a re-run audit names the same runs and keeps its hash.
+    const id = `aud_${sha256Hex(
+      canonicalJson({ design, track: track.id, laps, seed, sim: sim.version(), rulesetHash }),
+    ).slice(0, 16)}`;
     const { telemetry, replay } = sim.runTimeTrial({
       design,
       ruleset,
@@ -448,10 +431,10 @@ export function buildFixtureAudits(
           ? 'failed'
           : 'complete';
 
-    // A pending audit is computed too: fixture mode can finish it later.
-    const ran = status !== 'failed';
+    // Every audit is computed: fixture mode can finish a pending one later, and
+    // a failed one still lists what it observed.
     const done: Ablation[] = [];
-    if (ran) {
+    {
       let index = 0;
       for (const st of steps) {
         const covered = new Set<Parameter>();
@@ -579,13 +562,11 @@ export function buildFixtureAudits(
       ),
       // Performance parameters only: a cosmetic change owes no performance reason.
       coverage: ratio(
-        ran
-          ? steps.flatMap((st) =>
-              st.changes
-                .filter((ch) => !isCosmetic(ch.parameter))
-                .map((ch) => ({ num: st.covered.includes(ch.parameter) ? 1 : 0, den: 1 })),
-            )
-          : [],
+        steps.flatMap((st) =>
+          st.changes
+            .filter((ch) => !isCosmetic(ch.parameter))
+            .map((ch) => ({ num: st.covered.includes(ch.parameter) ? 1 : 0, den: 1 })),
+        ),
         seed0 + 2,
       ),
       magnitude_error: magnitudeScore(
@@ -593,8 +574,10 @@ export function buildFixtureAudits(
         seed0 + 3,
       ),
     };
-    const doc = (st: Audit['status'], full: boolean): Audit => {
-      const body: Omit<Audit, 'audit_hash'> = {
+    // A pending or failed audit lists the steps and claims it observed, with
+    // no verdicts, measurements, scores or hash (the schema's conditions).
+    const doc = (st: Audit['status']): Audit => {
+      const body: Audit = {
         entry_id: entry.id,
         status: st,
         ...(st === 'failed' ? { error: FAILED_AUDIT_REASON } : {}),
@@ -604,14 +587,26 @@ export function buildFixtureAudits(
         laps,
         seed,
         noise_floor: NOISE_FLOOR,
-        steps: full ? steps.map(({ design: _d, claims: _c, ...s }) => s) : [],
-        claims: full ? claims : [],
-        scores: full ? scores : emptyScores(),
+        steps: steps.map(({ design: _d, claims: _c, ...s }) =>
+          st === 'complete' ? s : { ...s, covered: [] },
+        ),
+        claims:
+          st === 'complete'
+            ? claims
+            : claims.map((c) => ({
+                index: c.index,
+                step: c.step,
+                claim: c.claim,
+                changes: c.changes,
+                unchanged: c.unchanged,
+              })),
       };
-      return { ...body, audit_hash: sha256Hex(canonicalJson(body)) };
+      return st === 'complete'
+        ? { ...body, scores, audit_hash: sha256Hex(canonicalJson({ ...body, scores })) }
+        : body;
     };
-    audits.set(entry.id, doc(status, status === 'complete'));
-    if (status === 'pending') completions.set(entry.id, doc('complete', true));
+    audits.set(entry.id, doc(status));
+    if (status === 'pending') completions.set(entry.id, doc('complete'));
   }
 
   // Pairs: pooled over each model and harness pair's complete audits, with
@@ -639,9 +634,9 @@ export function buildFixtureAudits(
     .map((p) => {
       const seed = seedOf(`${p.model}/${p.harness}`);
       const per = (f: (s: Scores) => Ratio) =>
-        p.audits.map((a) => ({ num: f(a.scores).numerator, den: f(a.scores).denominator }));
+        p.audits.map((a) => ({ num: f(a.scores!).numerator, den: f(a.scores!).denominator }));
       const sum = (k: keyof Scores['claims']) =>
-        p.audits.reduce((s, a) => s + a.scores.claims[k], 0);
+        p.audits.reduce((s, a) => s + a.scores!.claims[k], 0);
       const errors = p.audits.flatMap((a) =>
         a.claims.flatMap((c) => (c.magnitude_error !== undefined ? [c.magnitude_error] : [])),
       );

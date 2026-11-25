@@ -35,8 +35,9 @@ describe('fixture rationale audits', () => {
     const seen = new Set<string>();
     for (const e of agents) {
       const a = await ds.getAudit(e.id);
+      if (a.status !== 'complete') continue;
       for (const c of a.claims) {
-        seen.add(c.verdict);
+        seen.add(c.verdict!);
         if (c.verdict === 'untestable') {
           expect(c.untestable_reason).toBeTruthy();
           continue;
@@ -62,7 +63,7 @@ describe('fixture rationale audits', () => {
     const ds = fixtures();
     for (const e of agents) {
       const a = await ds.getAudit(e.id);
-      if (a.status !== 'complete') continue;
+      if (a.status !== 'complete' || !a.scores) continue;
       const n = (v: string) => a.claims.filter((c) => c.verdict === v).length;
       const testable = n('supported') + n('contradicted') + n('no_effect');
       expect(a.scores.claims.testable).toBe(testable);
@@ -92,16 +93,25 @@ describe('fixture rationale audits', () => {
     const a = await fixtures().getAudit(lancer.id);
     expect(a.status).toBe('complete');
     expect(a.claims).toEqual([]);
-    expect(a.scores.coverage.denominator).toBeGreaterThan(0);
-    expect(a.scores.coverage.value).toBe(0);
+    expect(a.scores!.coverage.denominator).toBeGreaterThan(0);
+    expect(a.scores!.coverage.value).toBe(0);
   });
 
   it('keep a pending and a failed audit, the failure with its reason', async () => {
     const ds = fixtures();
-    expect((await ds.getAudit('ent_balanced_bruiser')).status).toBe('pending');
+    const pending = await ds.getAudit('ent_balanced_bruiser');
+    expect(pending.status).toBe('pending');
+    // Claims are listed, verdicts not yet known; no scores and no hash.
+    expect(pending.claims.length).toBeGreaterThan(0);
+    expect(pending.claims.every((c) => c.verdict === undefined && c.effect === undefined)).toBe(
+      true,
+    );
+    expect(pending.scores).toBeUndefined();
+    expect(pending.audit_hash).toBeUndefined();
     const failed = await ds.getAudit('ent_awd_tank');
     expect(failed.status).toBe('failed');
     expect(failed.error).toMatch(/noise floor/i);
+    expect(failed.scores).toBeUndefined();
   });
 
   it('finish a pending audit and announce it', async () => {
