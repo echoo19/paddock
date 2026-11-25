@@ -22,6 +22,7 @@ import {
   WorkerSimPool,
   defaultPoolSize,
   findOwner,
+  longRequest,
   formatConnect,
   AGENT_KEY_ENV,
   isWildcardHost,
@@ -363,19 +364,20 @@ type Call = <T>(method: string, path: string, body?: unknown) => Promise<T>;
 
 function remoteCall(ref: OwnerRef): Call {
   return async <T>(method: string, path: string, body?: unknown): Promise<T> => {
-    const res = await fetch(`${ref.url}${path}`, {
+    // Races and verification can outlast fetch's 300 s header timeout on a busy machine.
+    const res = await longRequest(`${ref.url}${path}`, {
       method,
       headers: {
         authorization: `Bearer ${ref.token}`,
         ...(body === undefined ? {} : { 'content-type': 'application/json' }),
       },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
     if (res.status === 429) {
-      throw new SignInPaused(ref.url, retryAfterSeconds(res.headers.get('retry-after')));
+      throw new SignInPaused(ref.url, retryAfterSeconds(res.header('retry-after')));
     }
-    const parsed: unknown = await res.json().catch(() => undefined);
-    if (!res.ok) {
+    const parsed = res.json;
+    if (res.status < 200 || res.status >= 300) {
       const msg = (parsed as { error?: { message?: string } } | undefined)?.error?.message;
       throw new CliFailure(msg ?? `HTTP ${res.status} from ${path}`);
     }
