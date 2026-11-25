@@ -11,7 +11,15 @@
  *                     no owner they take the lock for the length of the command
  */
 import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  realpathSync,
+  writeFileSync,
+} from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -50,6 +58,7 @@ import {
   type OwnerRef,
   type PathsConfig,
   type SimBackend,
+  hasOpenTeamSession,
 } from '@paddock/server';
 import {
   PADDOCK_STANDARD_V1,
@@ -791,6 +800,13 @@ async function serveMcp(parsed: Parsed, io: CliIo, stopRequested: Promise<void>)
   };
   const running = await owner(parsed);
   if (running) return proxy(running);
+  // A team's seats share one server: one seat's stdio must never own it (it would stop with that seat).
+  if (hasOpenTeamSession(join(cfg.dataDir, 'paddock.db'))) {
+    io.stderr(
+      `paddock mcp: a team session is open in ${cfg.dataDir}; start the server first with \`paddock start\`, then run paddock mcp again.\n`,
+    );
+    return 1;
+  }
   const { spec, backend, warning } = resolveSimSpec(simChoice(parsed));
   if (warning) io.stderr(`paddock: ${warning}\n`);
   let own;
@@ -814,9 +830,10 @@ async function serveMcp(parsed: Parsed, io: CliIo, stopRequested: Promise<void>)
   }
   try {
     if (stopping) return 0; // asked to stop while starting: shut down without serving
+    // Never an operator credential or sign-in link: an agent's harness can read this stream.
     io.stderr(
-      `paddock mcp: no server was running for ${cfg.dataDir}; serving it here. Web UI: ${own.url}\n` +
-        `paddock mcp: sign in to the web UI with ${own.server.signInLink().url} (one use)\n`,
+      `paddock mcp: no server was running for ${cfg.dataDir}; serving it here. Web UI: ${own.url} ` +
+        '(run `paddock open` for a sign-in link)\n',
     );
     await runStdioMcp(
       inProcessToolCaller(own.paddock),
@@ -1301,6 +1318,22 @@ function formatSettings(s: PaddockSettings): string {
   );
 }
 
+/** `dir` with every symlink in its existing part resolved; the part that does not exist yet is kept as is. */
+export function realDestination(dir: string): string {
+  let cur = resolve(dir);
+  const rest: string[] = [];
+  for (;;) {
+    try {
+      return join(realpathSync(cur), ...rest.reverse());
+    } catch {
+      const up = dirname(cur);
+      if (up === cur) return resolve(dir);
+      rest.push(cur.slice(up.length).replace(/^[/\\]+/, ''));
+      cur = up;
+    }
+  }
+}
+
 /** The nearest enclosing git checkout of `dir` (a directory or file named .git), or undefined. */
 export function enclosingCheckout(dir: string): string | undefined {
   let cur = resolve(dir);
@@ -1347,17 +1380,28 @@ async function cmdTeam(parsed: Parsed, io: CliIo): Promise<number> {
   if (typeof model === 'string') args.model = model;
   const outFlag = parsed.flags.get('out');
   const base = typeof outFlag === 'string' ? resolve(outFlag) : join(homedir(), 'paddock-teams');
-  const checkout = enclosingCheckout(base);
+  // Symlinks are resolved first, for the destination and its parents, so a link cannot hide a checkout.
+  const checkout = enclosingCheckout(realDestination(base)) ?? enclosingCheckout(base);
   if (checkout && !parsed.flags.has('allow-inside-checkout'))
     throw new UsageError(
       `${base} is inside the git checkout ${checkout}. Prompt files go outside any repository, so an agent ` +
         'working there cannot read another seat’s file. Pass --out with a folder elsewhere.',
     );
+  if (checkout)
+    io.stderr(
+      `paddock team create: warning: writing the prompt files inside the git checkout ${checkout} ` +
+        '(--allow-inside-checkout), where an agent working in it can read every seat’s file.\n',
+    );
   return withGarage(parsed, io, async (g) => {
     const r = await g.createTeam(args as unknown as CreateTeamArgs);
     const folder = join(base, r.session_id);
-    mkdirSync(base, { recursive: true });
-    mkdirSync(folder);
+    // Only the operator may list or read the folders: file sizes alone would show which seat has the brief.
+    if (!existsSync(base)) {
+      mkdirSync(base, { recursive: true, mode: 0o700 });
+      chmodSync(base, 0o700);
+    }
+    mkdirSync(folder, { mode: 0o700 });
+    chmodSync(folder, 0o700);
     for (const f of r.files) writeFileSync(join(folder, f.name), f.text, { mode: 0o600 });
     io.stdout(`${folder}\n${r.session_id}\n`);
     return 0;

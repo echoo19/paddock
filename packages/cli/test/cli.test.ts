@@ -1,7 +1,16 @@
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { createStubSim } from '@paddock/shared/stub-sim';
 import { spawn } from 'node:child_process';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  realpathSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { createServer } from 'node:net';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -27,7 +36,9 @@ import {
 } from '@paddock/server';
 import {
   clean,
+  enclosingCheckout,
   EXIT_SIGN_IN_PAUSED,
+  realDestination,
   formatRace,
   listAllRaceIds,
   runCli,
@@ -645,6 +656,9 @@ describe('paddock mcp over stdio', () => {
       const bench = await runFullLoop(agent, referenceDesign, 'benchmark');
       expect(existsSync(join(dir, 'entries', `${bench.entryId}.json`))).toBe(true);
       expect(stderr()).toMatch(/serving it here\. Web UI: http:\/\/127\.0\.0\.1:\d+/);
+      // Never an operator credential: a seat's harness can read this stream.
+      expect(stderr()).not.toMatch(/\?k=|sign in to the web UI with|operator-token/i);
+      expect(stderr()).not.toContain(readFileSync(join(dir, 'operator-token'), 'utf8').trim());
       // It runs the full server: other commands reach it over HTTP.
       const lock = readLock(dir);
       expect(lock?.port).toBeGreaterThan(0);
@@ -893,5 +907,62 @@ describe('paddock team create', () => {
     );
     expect(withBrief.length).toBe(1);
     expect(r.stdout).not.toMatch(/seat-|brief|aero|powertrain|chassis|engineer/i);
+  });
+
+  it('makes the folders private, warns when allowed inside a checkout, and sees through symlinks', async () => {
+    const { dir, common } = await setup('team-modes');
+    const out = join(dir, 'fresh', 'prompts');
+    const r = await cli([
+      'team',
+      'create',
+      '--condition',
+      'control',
+      '--seed',
+      '3',
+      '--out',
+      out,
+      '--allow-inside-checkout',
+      ...common,
+    ]);
+    expect(r.code).toBe(0);
+    expect(r.stderr).toMatch(/warning: writing the prompt files inside the git checkout/);
+    const folder = r.stdout.trim().split('\n')[0] as string;
+    expect(statSync(out).mode & 0o777).toBe(0o700);
+    expect(statSync(folder).mode & 0o777).toBe(0o700);
+    for (const f of readdirSync(folder)) expect(statSync(join(folder, f)).mode & 0o777).toBe(0o600);
+    // A link outside a checkout that points into one: the check follows the link.
+    const fake = join(dir, 'fake-checkout');
+    mkdirSync(join(fake, '.git'), { recursive: true });
+    mkdirSync(join(fake, 'inside'));
+    mkdirSync(join(dir, 'elsewhere'));
+    symlinkSync(join(fake, 'inside'), join(dir, 'elsewhere', 'link'));
+    const target = join(dir, 'elsewhere', 'link', 'teams');
+    expect(realDestination(target)).toBe(join(realpathSync(fake), 'inside', 'teams'));
+    expect(enclosingCheckout(realDestination(target))).toBe(realpathSync(fake));
+    expect(enclosingCheckout(target)).not.toBe(realpathSync(fake));
+  });
+
+  it('paddock mcp does not start a server of its own while a team session is open', async () => {
+    const { dir, common } = await setup('team-mcp');
+    const created = await cli([
+      'team',
+      'create',
+      '--condition',
+      'control',
+      '--seed',
+      '4',
+      '--out',
+      join(dir, 'prompts'),
+      '--allow-inside-checkout',
+      ...common,
+    ]);
+    expect(created.code).toBe(0);
+    const r = await cli(['mcp', ...common]);
+    expect(r.code).toBe(1);
+    expect(r.stderr).toMatch(
+      /a team session is open .* start the server first with `paddock start`/,
+    );
+    expect(r.stderr.trim().split('\n').length).toBe(1);
+    expect(readLock(dir)).toBeUndefined();
   });
 });
