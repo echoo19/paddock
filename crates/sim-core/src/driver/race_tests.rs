@@ -36,11 +36,11 @@ fn ruleset() -> Ruleset {
     serde_json::from_str(RULES).unwrap()
 }
 
-pub(super) fn reference_value() -> Value {
+fn reference_value() -> Value {
     serde_json::from_str(REFERENCE).unwrap()
 }
 
-pub(super) fn track(name: &str) -> Track {
+fn track(name: &str) -> Track {
     let (_, text) = TRACKS.iter().find(|(n, _)| *n == name).unwrap();
     serde_json::from_str(text).unwrap()
 }
@@ -66,7 +66,7 @@ fn lap_of(d: &Value, track: &TrackModel) -> f64 {
 
 /// The race gate's fast car: of a few engine, tire, and wing choices, the design whose
 /// theoretical lap is closest to `share` of the field's mean (0.98 for the gate's 2%).
-pub(super) fn fast_car(field: &[Value], track: &TrackModel, share: f64) -> Value {
+fn fast_car(field: &[Value], track: &TrackModel, share: f64) -> Value {
     let mean = field.iter().map(|d| lap_of(d, track)).sum::<f64>() / field.len() as f64;
     let mut best: Option<(f64, Value)> = None;
     for engine in [3, 4] {
@@ -91,7 +91,7 @@ pub(super) fn fast_car(field: &[Value], track: &TrackModel, share: f64) -> Value
     best.unwrap().1
 }
 
-pub(super) fn race_cars(designs: &[Value]) -> Vec<RaceCar> {
+fn race_cars(designs: &[Value]) -> Vec<RaceCar> {
     designs
         .iter()
         .enumerate()
@@ -105,13 +105,7 @@ pub(super) fn race_cars(designs: &[Value]) -> Vec<RaceCar> {
         .collect()
 }
 
-pub(super) fn request(
-    cars: Vec<RaceCar>,
-    track: &Track,
-    laps: u32,
-    seed: u32,
-    contact: bool,
-) -> RaceRequest {
+fn request(cars: Vec<RaceCar>, track: &Track, laps: u32, seed: u32, contact: bool) -> RaceRequest {
     RaceRequest {
         cars,
         ruleset: ruleset(),
@@ -123,7 +117,7 @@ pub(super) fn request(
     }
 }
 
-pub(super) fn contacts(r: &RaceResponse) -> usize {
+fn contacts(r: &RaceResponse) -> usize {
     r.result
         .incidents
         .iter()
@@ -188,12 +182,6 @@ fn gate_cars(name: &str) -> (Track, Vec<RaceCar>) {
     let mut designs = field.clone();
     designs.push(fast);
     (t, race_cars(&designs))
-}
-
-/// One gate race request, for diagnostics.
-pub(super) fn gate_request(name: &str, seed: u32) -> RaceRequest {
-    let (t, cars) = gate_cars(name);
-    request(cars, &t, 10, seed, true)
 }
 
 fn gate_on(name: &str, seeds: u32, laps: u32, check_hash: bool) -> GateStats {
@@ -365,11 +353,11 @@ fn a_faster_car_passes_a_slow_blocker_cleanly() {
 
 /// A standard driver with a scripted mishap: from `from_s` to `to_s` its controls are
 /// replaced by `controls`.
-pub(super) struct Mishap {
-    pub(super) driver: super::Driver,
-    pub(super) from_s: f64,
-    pub(super) to_s: f64,
-    pub(super) controls: crate::Controls,
+struct Mishap {
+    driver: super::Driver,
+    from_s: f64,
+    to_s: f64,
+    controls: crate::Controls,
 }
 
 impl crate::race::RaceDriver for Mishap {
@@ -388,7 +376,7 @@ impl crate::race::RaceDriver for Mishap {
 }
 
 /// Runs `req` with car 0's driver given a mishap.
-pub(super) fn with_mishap(
+fn with_mishap(
     req: &RaceRequest,
     from_s: f64,
     to_s: f64,
@@ -442,7 +430,7 @@ fn a_few_percent_faster_car_passes_on_every_public_track() {
         let model = TrackModel::new(&t).unwrap();
         let reference = reference_value();
         // A few percent faster: the design closest to 4% quicker over a lap.
-        let fast = fast_car(&[reference.clone()], &model, 0.96);
+        let fast = fast_car(std::slice::from_ref(&reference), &model, 0.96);
         let r = run_race(&request(race_cars(&[reference, fast]), &t, 8, 5, true)).unwrap();
         eprintln!(
             "{name}: fast car P{}, {} contacts, {} penalties",
@@ -587,11 +575,4 @@ fn eight_cars_race_on_generated_tracks() {
         );
         assert_eq!(dnfs(&r), 0, "generated track {seed}");
     }
-}
-
-/// Two reference cars, for diagnostics.
-#[allow(dead_code)]
-pub(super) fn pair_request(name: &str, laps: u32, seed: u32) -> RaceRequest {
-    let d = reference_value();
-    request(race_cars(&[d.clone(), d]), &track(name), laps, seed, true)
 }
