@@ -56,6 +56,7 @@ export async function startOwner(options: OwnerOptions): Promise<Owner> {
     rulesetPath: options.paths.rulesetPath,
     baselinesDir: options.paths.baselinesDir,
     noiseFloorPath: options.paths.noiseFloorPath,
+    tipCatalogPath: options.paths.tipCatalogPath,
     sim: engine,
     pool,
     simBackend: options.simBackend,

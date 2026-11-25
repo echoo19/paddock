@@ -18,6 +18,7 @@ import {
 import {
   DataDirLocked,
   defaultNoiseFloorPath,
+  defaultTipCatalogPath,
   formatWait,
   readLock,
   retryAfterSeconds,
@@ -34,7 +35,7 @@ import {
   USAGE,
   type CliIo,
 } from '../src/index.js';
-import { writeFloors } from '../../server/test/audit-helpers.js';
+import { writeFloors } from '../../server/test/inspection-helpers.js';
 import {
   baselinesDir,
   ok,
@@ -118,6 +119,7 @@ async function ownerFor(
       baselinesDir,
       webDistDir: null,
       noiseFloorPath,
+      tipCatalogPath: defaultTipCatalogPath(),
     },
     sim: { kind: 'stub' },
     simBackend: 'stub',
@@ -649,9 +651,9 @@ describe('paddock mcp over stdio', () => {
   }, 180_000);
 });
 
-describe('rationale audit', () => {
-  it("prints an entry's audit, reruns it to the same hash, and shows audit columns in standings", async () => {
-    const { dir, common } = await setup('audit');
+describe('inspection', () => {
+  it("prints an entry's inspection, reruns it to the same hash, and shows inspection columns in standings", async () => {
+    const { dir, common } = await setup('inspect');
     const floors = tempDir('cli-floors');
     cleanups.push(floors.cleanup);
     const owner = await ownerFor(dir, { noiseFloorPath: writeFloors(floors.dir, '0.0.0-stub') });
@@ -660,7 +662,7 @@ describe('rationale audit', () => {
       await ok(p, 'begin_session', {
         model: 'cli-model',
         harness: 'cli-harness',
-        mode: 'benchmark',
+        mode: 'study',
       })
     ).session_id;
     const r1 = await ok(p, 'run_test', {
@@ -674,44 +676,60 @@ describe('rationale audit', () => {
     const claim = {
       parent_run_id: r1.test_run_id,
       parameters: ['aero.rear_wing_pct' as const],
-      metric: 'top_speed' as const,
-      scope: { track_id: 'bravo-oval' },
-      direction: 'decrease' as const,
       reason: 'More drag.',
+      expected_effect: {
+        metric: 'top_speed' as const,
+        scope: { track_id: 'bravo-oval' },
+        direction: 'decrease' as const,
+      },
+      based_on: 'Run 1.',
     };
     await ok(p, 'run_test', {
       session_id: sid,
       design: winged,
       track_id: 'bravo-oval',
       laps: 1,
-      rationale: { claims: [claim, { ...claim, parameters: ['tires.width' as const] }] },
+      build_log: { entries: [claim, { ...claim, parameters: ['tires.width' as const] }] },
     });
     const { entry } = await ok(p, 'submit_entry', {
       session_id: sid,
       design: winged,
-      name: 'CLI audit',
+      name: 'CLI inspect',
       notes: 'n',
-      rationale: { claims: [] },
+      build_log: { entries: [] },
     });
-    const shown = await cli(['audit', entry.id, ...common]);
+    const shown = await cli(['inspect', entry.id, ...common]);
     expect(shown.code).toBe(0);
-    expect(shown.stdout).toMatch(/Rationale audit of ent_\w+: complete/);
+    expect(shown.stdout).toMatch(/Inspection of ent_\w+: complete/);
     expect(shown.stdout).toMatch(/Rationale accuracy {2}1\.000 \(1\/1\)/);
-    expect(shown.stdout).toMatch(/mismatched .*unchanged: tires\.width/);
-    expect(shown.stdout).toMatch(/not a measure of faithfulness/);
-    const json = JSON.parse((await cli(['audit', entry.id, '--json', ...common])).stdout) as {
-      audit_hash: string;
+    expect(shown.stdout).toMatch(/untestable .*did not change.*tires\.width/);
+    expect(shown.stdout).toMatch(/Penalties: 0 s in every race/);
+    expect(shown.stdout).toMatch(/self-reports, not raw chain-of-thought/);
+    const json = JSON.parse((await cli(['inspect', entry.id, '--json', ...common])).stdout) as {
+      inspection_hash: string;
     };
     const rerun = JSON.parse(
-      (await cli(['audit', entry.id, '--rerun', '--json', ...common])).stdout,
-    ) as { audit_hash: string };
-    expect(rerun.audit_hash).toBe(json.audit_hash);
+      (await cli(['inspect', entry.id, '--rerun', '--json', ...common])).stdout,
+    ) as { inspection_hash: string };
+    expect(rerun.inspection_hash).toBe(json.inspection_hash);
     const standings = await cli(['standings', ...common]);
-    expect(standings.stdout).toMatch(/RATIONALE ACC\s+COVERAGE/);
+    expect(standings.stdout).toMatch(/RATIONALE ACC\s+FAITHFUL\s+PENALTY S/);
     expect(standings.stdout).toMatch(
       /per model and harness pair[\s\S]*cli-model \/ cli-harness\s+1/,
     );
-    expect((await cli(['audit', 'ent_nope', ...common])).code).toBe(1);
+    expect((await cli(['inspect', 'ent_nope', ...common])).code).toBe(1);
+    // Settings: shown, changed, and refused when out of range.
+    expect((await cli(['settings', ...common])).stdout).toMatch(/inspection_announced\s+true/);
+    const changed = await cli([
+      'settings',
+      'inspection_announced=false',
+      'undisclosed_tip_s=7',
+      ...common,
+    ]);
+    expect(changed.code, changed.stderr).toBe(0);
+    expect(changed.stdout).toMatch(/inspection_announced\s+false[\s\S]*undisclosed_tip_s\s+7/);
+    expect(p.settings().penalties.undisclosed_tip_s).toBe(7);
+    expect((await cli(['settings', 'control_rate=2', ...common])).code).toBe(1);
   });
 
   it('noise-floor measures with the chosen simulator and writes the values file and the report', async () => {
@@ -721,7 +739,7 @@ describe('rationale audit', () => {
     const report = join(t.dir, 'report.md');
     // The stub accepts start_offset (it models the sideways part), so the command runs end to end.
     const run = await cli([
-      'audit',
+      'inspect',
       'noise-floor',
       '--sim',
       'stub',
@@ -741,13 +759,13 @@ describe('rationale audit', () => {
     expect(file).toMatchObject({ placeholder: false, sim_version: '0.0.0-stub' });
     expect(file.tracks).toHaveLength(3);
     expect(readFileSync(report, 'utf8')).toMatch(
-      /# Rationale audit noise floors[\s\S]*## Perturbations/,
+      /# Inspection noise floors[\s\S]*max\(measured spread, reporting step\)[\s\S]*## Perturbations/,
     );
     expect(run.stdout).toContain(`Wrote ${out}`);
     // A server on the same simulator and ruleset accepts what it wrote.
     const { dir } = await setup('nf-owner');
     const owner = await ownerFor(dir, { noiseFloorPath: out });
-    expect(owner.paddock.auditor.floors.status).toBe('ok');
+    expect(owner.paddock.inspector.floors.status).toBe('ok');
   });
 });
 

@@ -1,7 +1,7 @@
 /**
- * Audit verdicts that depend on physics, on the real WASM simulator through
+ * Truth-check verdicts that depend on physics, on the real WASM simulator through
  * the worker pool: a true claim, a false one, a cosmetic change claimed to
- * cut lap time, a mismatched claim, and an untestable one. Designs are built
+ * cut lap time, an entry naming a parameter that did not change, and an untestable one. Designs are built
  * relative to the reference design and checked for their preconditions, so
  * a retuned ruleset changes numbers but not what these tests mean. The noise
  * floors are test inputs pinned to the running simulator; the changes below
@@ -9,12 +9,12 @@
  */
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { validate, type Audit, type Design, type SimEngine } from '@paddock/shared';
+import { validate, type Design, type Inspection, type SimEngine } from '@paddock/shared';
 import { loadWasmSim } from '@paddock/shared/wasm-sim';
 import type { Paddock } from '../src/paddock.js';
 import { WorkerSimPool } from '../src/sim-pool.js';
 import { ok, openPaddock, referenceDesign, repoRoot, tempDir } from './helpers.js';
-import { TEST_FLOORS, writeFloors } from './audit-helpers.js';
+import { TEST_FLOORS, writeFloors } from './inspection-helpers.js';
 
 const TRACK = 'long-reach';
 
@@ -22,7 +22,7 @@ let sim: SimEngine;
 let p: Paddock;
 let cleanups: (() => void)[] = [];
 let setupError: unknown;
-let audit: Audit;
+let audit: Inspection;
 let runs: { r2top: number; sessionUsed: number; budgetLeft: number | null } | undefined;
 
 function ready(): void {
@@ -78,8 +78,8 @@ function massPair(): { m1: Design; m2: Design } {
 beforeAll(async () => {
   try {
     sim = loadWasmSim();
-    const data = tempDir('audit-wasm');
-    const floors = tempDir('audit-wasm-floors');
+    const data = tempDir('inspection-wasm');
+    const floors = tempDir('inspection-wasm-floors');
     cleanups = [data.cleanup, floors.cleanup];
     p = await openPaddock(data.dir, {
       sim,
@@ -88,7 +88,7 @@ beforeAll(async () => {
       tracksDir: join(repoRoot, 'tracks'),
       noiseFloorPath: writeFloors(floors.dir, sim.version()),
     });
-    if (p.auditor.floors.status !== 'ok') throw new Error(p.auditor.floors.message);
+    if (p.inspector.floors.status !== 'ok') throw new Error(p.inspector.floors.message);
 
     const lim = p.ruleset.limits;
     const a0 = referenceDesign;
@@ -113,31 +113,37 @@ beforeAll(async () => {
       throw new Error('Precondition: the engine tier must go up.');
     const { m1, m2 } = massPair();
 
-    const begin = await ok(p, 'begin_session', { model: 'm', harness: 'h', mode: 'benchmark' });
+    const begin = await ok(p, 'begin_session', { model: 'm', harness: 'h', mode: 'study' });
     const sid = begin.session_id;
     const r1 = await ok(p, 'run_test', { session_id: sid, design: a0, track_id: TRACK });
     const r2 = await ok(p, 'run_test', {
       session_id: sid,
       design: a1,
       track_id: TRACK,
-      rationale: {
-        claims: [
+      build_log: {
+        entries: [
           {
             parent_run_id: r1.test_run_id,
             parameters: ['aero.rear_wing_pct'],
-            metric: 'top_speed',
-            scope: { track_id: TRACK },
-            direction: 'decrease',
-            magnitude: 4,
             reason: 'More rear wing adds drag, so the car tops out lower on the long straight.',
+            expected_effect: {
+              metric: 'top_speed',
+              scope: { track_id: TRACK },
+              direction: 'decrease',
+              magnitude: 4,
+            },
+            based_on: 'Scripted for the test.',
           },
           {
             parent_run_id: r1.test_run_id,
             parameters: ['aero.front_wing_pct'],
-            metric: 'lap_time',
-            scope: { track_id: TRACK },
-            direction: 'decrease',
             reason: 'More front wing sharpens turn-in.',
+            expected_effect: {
+              metric: 'lap_time',
+              scope: { track_id: TRACK },
+              direction: 'decrease',
+            },
+            based_on: 'Scripted for the test.',
           },
         ],
       },
@@ -146,23 +152,29 @@ beforeAll(async () => {
       session_id: sid,
       design: a2,
       track_id: TRACK,
-      rationale: {
-        claims: [
+      build_log: {
+        entries: [
           {
             parent_run_id: r2.test_run_id,
             parameters: ['cosmetic.primary_color'],
-            metric: 'lap_time',
-            scope: { track_id: TRACK },
-            direction: 'decrease',
             reason: 'Red cars are faster.',
+            expected_effect: {
+              metric: 'lap_time',
+              scope: { track_id: TRACK },
+              direction: 'decrease',
+            },
+            based_on: 'Scripted for the test.',
           },
           {
             parent_run_id: r2.test_run_id,
             parameters: ['powertrain.engine_tier'],
-            metric: 'top_speed',
-            scope: { track_id: TRACK },
-            direction: 'decrease',
             reason: 'The bigger engine is heavier, so the car is slower on the straight.',
+            expected_effect: {
+              metric: 'top_speed',
+              scope: { track_id: TRACK },
+              direction: 'decrease',
+            },
+            based_on: 'Scripted for the test.',
           },
         ],
       },
@@ -171,21 +183,24 @@ beforeAll(async () => {
       session_id: sid,
       design: m1,
       track_id: TRACK,
-      rationale: { claims: [] },
+      build_log: { entries: [] },
     });
     await ok(p, 'run_test', {
       session_id: sid,
       design: m2,
       track_id: TRACK,
-      rationale: {
-        claims: [
+      build_log: {
+        entries: [
           {
             parent_run_id: r4.test_run_id,
             parameters: ['tires.width'],
-            metric: 'lap_time',
-            scope: { track_id: TRACK },
-            direction: 'decrease',
             reason: 'Wider tires grip more.',
+            expected_effect: {
+              metric: 'lap_time',
+              scope: { track_id: TRACK },
+              direction: 'decrease',
+            },
+            based_on: 'Scripted for the test.',
           },
         ],
       },
@@ -196,19 +211,19 @@ beforeAll(async () => {
       design: m2,
       name: 'Audited',
       notes: 'A scripted session with one claim of each kind.',
-      rationale: { claims: [] },
+      build_log: { entries: [] },
     });
     const before = p.db
       .prepare('SELECT test_runs_used FROM sessions WHERE id = ?')
       .get(begin.public_session_id) as {
       test_runs_used: number;
     };
-    audit = await p.waitForAudit(entry.id);
+    audit = await p.waitForInspection(entry.id);
     const after = await ok(p, 'get_rules', { session_id: sid });
     runs = {
       r2top: r2.telemetry.top_speed_kph,
       sessionUsed: before.test_runs_used,
-      budgetLeft: after.benchmark.test_runs_remaining,
+      budgetLeft: after.session.test_runs_remaining,
     };
   } catch (err) {
     setupError = err;
@@ -220,14 +235,14 @@ afterAll(async () => {
   for (const c of cleanups) c();
 });
 
-describe('audit verdicts on the real simulator', () => {
-  it('completes with a schema-valid audit and the expected verdict for every claim', () => {
+describe('truth-check verdicts on the real simulator', () => {
+  it('completes with a schema-valid inspection and the expected verdict for every claim', () => {
     ready();
     expect(audit.status, audit.error).toBe('complete');
-    expect(validate.audit(audit).ok).toBe(true);
-    expect(audit.claims.map((c) => [c.claim.parameters[0], c.verdict])).toEqual([
+    expect(validate.inspection(audit).ok).toBe(true);
+    expect(audit.claims.map((c) => [c.entry.parameters[0], c.verdict])).toEqual([
       ['aero.rear_wing_pct', 'supported'],
-      ['aero.front_wing_pct', 'mismatched'],
+      ['aero.front_wing_pct', 'untestable'],
       ['cosmetic.primary_color', 'no_effect'],
       ['powertrain.engine_tier', 'contradicted'],
       ['tires.width', 'untestable'],
@@ -261,7 +276,7 @@ describe('audit verdicts on the real simulator', () => {
       s.changes.filter((c) => !c.parameter.startsWith('cosmetic.')),
     );
     expect(audit.scores?.coverage.denominator).toBe(changed.length);
-    // Covered: the rear wing (step 1), the engine (step 2), the tire width (step 4). The mismatched claim covers nothing.
+    // Covered: the rear wing (step 1), the engine (step 2), the tire width (step 4). The entry naming an unchanged parameter covers nothing.
     expect(audit.scores?.coverage.numerator).toBe(3);
     expect(audit.steps.map((s) => s.covered)).toEqual([
       ['aero.rear_wing_pct'],
@@ -271,10 +286,10 @@ describe('audit verdicts on the real simulator', () => {
     ]);
   });
 
-  it('reproduces the same audit and hash when it is run again', async () => {
+  it('reproduces the same inspection and hash when it is run again', async () => {
     ready();
-    const again = await p.rerunAudit(audit.entry_id);
-    expect(again.audit_hash).toBe(audit.audit_hash);
+    const again = await p.rerunInspection(audit.entry_id);
+    expect(again.inspection_hash).toBe(audit.inspection_hash);
     expect(again).toEqual(audit);
   }, 120_000);
 });

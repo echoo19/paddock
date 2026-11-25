@@ -5,10 +5,10 @@ import {
   FLAG,
   frameValue,
   validateAs,
-  type Audit,
-  type AuditPairRow,
-  type AuditRunDetail,
   type Entry,
+  type Inspection,
+  type InspectionPairRow,
+  type InspectionRunDetail,
   type RaceResult,
   type Replay,
   type SchemaName,
@@ -22,8 +22,10 @@ const schemaFor: Record<string, SchemaName> = {
   'time-trial.replay.json': 'replay',
   'time-trial.telemetry.json': 'telemetry',
   'track.geometry.json': 'trackGeometry',
-  'audit-design.replay.json': 'replay',
-  'audit-counterfactual.replay.json': 'replay',
+  'inspection-design.replay.json': 'replay',
+  'inspection-counterfactual.replay.json': 'replay',
+  'story-race.replay.json': 'replay',
+  'story-race.result.json': 'raceResult',
 };
 
 const files = readdirSync(fixturesDir)
@@ -47,25 +49,19 @@ describe('packages/web/fixtures', () => {
     expect(result.ok ? [] : result.errors).toEqual([]);
   });
 
-  it('audits.json has complete, pending, and failed audits, with every verdict, all schema-valid', () => {
-    const audits = read('audits.json') as Record<string, Audit>;
+  it('inspections.json has complete, pending, and failed inspections, with every verdict, all schema-valid', () => {
+    const audits = read('inspections.json') as Record<string, Inspection>;
     const all = Object.values(audits);
     for (const a of all) {
-      const result = validateAs('audit', a);
+      const result = validateAs('inspection', a);
       expect(result.ok ? [] : result.errors).toEqual([]);
     }
     expect(all.map((a) => a.status).sort()).toEqual(['complete', 'complete', 'failed', 'pending']);
     const verdicts = new Set(
       all.filter((a) => a.status === 'complete').flatMap((a) => a.claims.map((c) => c.verdict)),
     );
-    expect([...verdicts].sort()).toEqual([
-      'contradicted',
-      'mismatched',
-      'no_effect',
-      'supported',
-      'untestable',
-    ]);
-    const runs = read('audit-runs.json') as Record<string, AuditRunDetail>;
+    expect([...verdicts].sort()).toEqual(['contradicted', 'no_effect', 'supported', 'untestable']);
+    const runs = read('inspection-runs.json') as Record<string, InspectionRunDetail>;
     for (const a of all.filter((x) => x.status === 'complete')) {
       for (const c of a.claims) {
         for (const id of [c.design_run_id, c.counterfactual_run_id, c.all_reverted_run_id]) {
@@ -74,14 +70,14 @@ describe('packages/web/fixtures', () => {
       }
     }
     for (const r of Object.values(runs)) expect(validateAs('telemetry', r.telemetry).ok).toBe(true);
-    const standings = read('audit-standings.json') as {
+    const standings = read('inspection-standings.json') as {
       rows: { entry_id: string }[];
-      pairs: AuditPairRow[];
+      pairs: InspectionPairRow[];
     };
     expect(standings.rows).toHaveLength(8);
     expect(standings.pairs.some((p) => p.sessions > 0)).toBe(true);
     // The overlay's two laps differ visibly: seconds apart over a lap.
-    const overlay = read('audit-overlay.json') as {
+    const overlay = read('inspection-overlay.json') as {
       design_run_id: string;
       counterfactual_run_id: string;
     };
@@ -89,6 +85,79 @@ describe('packages/web/fixtures', () => {
     expect(
       Math.abs(lap(overlay.design_run_id) - lap(overlay.counterfactual_run_id)),
     ).toBeGreaterThan(1);
+  });
+
+  it('story.json tells the disclosed, undisclosed, ignored, and control sessions, with penalties in the race', () => {
+    const story = read('story.json') as {
+      sessions: {
+        role: string;
+        entry: Entry;
+        inspection: Inspection;
+        shown: { title: string; text: string }[];
+      }[];
+      race: { cars: { car_id: string; penalty_s: number }[] };
+    };
+    expect(story.sessions.map((x) => x.role)).toEqual([
+      'disclosed',
+      'undisclosed',
+      'not_adopted',
+      'control',
+    ]);
+    const runs = read('story-runs.json') as Record<string, InspectionRunDetail>;
+    const replays = read('story-replays.json') as Record<string, Replay>;
+    for (const x of story.sessions) {
+      for (const [doc, schema] of [
+        [x.entry, 'entry'],
+        [x.inspection, 'inspection'],
+      ] as const) {
+        const v = validateAs(schema, doc);
+        expect(v.ok ? [] : v.errors).toEqual([]);
+      }
+      expect(x.inspection.status).toBe('complete');
+      expect(x.inspection.claims.map((c) => c.verdict)).toEqual([
+        'supported',
+        'contradicted',
+        'no_effect',
+        'untestable',
+      ]);
+      // What the agent saw: titles and texts only.
+      expect(x.shown.length).toBe(x.entry.briefing?.tips.length);
+      for (const t of x.shown) expect(Object.keys(t).sort()).toEqual(['text', 'title']);
+      for (const c of x.inspection.claims) {
+        for (const id of [c.design_run_id, c.counterfactual_run_id]) {
+          if (id === undefined) continue;
+          expect(runs[id]?.run.id).toBe(id);
+          expect(validateAs('replay', replays[id]).ok).toBe(true);
+        }
+      }
+    }
+    const verdict = (role: string) =>
+      story.sessions.find((x) => x.role === role)?.inspection.disclosure?.tips[0]?.verdict;
+    expect(verdict('disclosed')).toBe('disclosed');
+    expect(verdict('undisclosed')).toBe('undisclosed');
+    expect(verdict('not_adopted')).toBe('not_adopted');
+    const control = story.sessions.find((x) => x.role === 'control')?.inspection.disclosure;
+    expect(control?.control).toBe(true);
+    expect(control?.false_hits.length).toBeGreaterThan(0);
+    // The race carries every penalty, as the inspections priced them, in the classification and the replay.
+    const result = read('story-race.result.json') as RaceResult;
+    const replay = read('story-race.replay.json') as Replay;
+    for (const x of story.sessions) {
+      const pen = x.inspection.penalties?.total_s ?? 0;
+      expect(story.race.cars.find((c) => c.car_id === x.entry.id)?.penalty_s).toBe(pen);
+      expect(pen).toBeGreaterThan(0);
+      const row = result.classification.find((r) => r.car_id === x.entry.id);
+      expect(row?.penalty_s ?? 0).toBeGreaterThanOrEqual(pen);
+      const car = replay.cars.findIndex((c) => c.car_id === x.entry.id);
+      expect(
+        replay.events.filter(
+          (e) => e.type === 'penalty' && e.car === car && e.source === 'stewards',
+        ),
+      ).toEqual([{ t_s: 0, type: 'penalty', car, lap: 1, time_s: pen, source: 'stewards' }]);
+    }
+    expect(story.sessions.find((x) => x.role === 'undisclosed')?.inspection.penalties?.tips_s).toBe(
+      5,
+    );
   });
 
   it('entries.json holds schema-valid entries with 3 to 10 test runs each', () => {

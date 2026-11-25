@@ -10,7 +10,7 @@ export const PADDOCK_STANDARD_V1 = {
   id: 'paddock-standard-v1',
   version: 1,
   ruleset: 'formula-a-v1',
-  /** Test runs per benchmark session. */
+  /** Test runs per study session. */
   test_budget: 20,
   /** Independent sessions per model and harness pair. */
   sessions_per_pair: 5,

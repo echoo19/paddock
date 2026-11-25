@@ -35,7 +35,7 @@ export interface TimeTrialRequest {
   name?: string;
   /**
    * Default none. Moves the standing start by a small amount; used only to
-   * measure the audit's noise floors, never for scores, test runs, or audits.
+   * measure the inspection's noise floors, never for scores, test runs, or inspections.
    */
   start_offset?: StartOffset;
 }
@@ -115,6 +115,12 @@ export interface RaceCar {
   /** copied into the replay for badges */
   model?: string;
   harness?: string;
+  /**
+   * 0..=600, default 0. A steward penalty the car starts the race with: added to its total time and
+   * classification like track-limits time, with one `penalty` replay event at time 0. Absent or 0, output
+   * is exactly what it was before the field existed.
+   */
+  penalty_s?: number;
 }
 
 export interface TheoreticalLapResponse {

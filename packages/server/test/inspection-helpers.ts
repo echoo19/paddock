@@ -1,12 +1,12 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PADDOCK_STANDARD_V1, type NoiseFloors } from '@paddock/shared';
-import { NOISE_FLOOR_FORMAT, type NoiseFloorFile } from '../src/noise-floor.js';
+import { NOISE_FLOOR_FORMAT, REPORTING_STEP, type NoiseFloorFile } from '../src/noise-floor.js';
 import { canonicalJson, sha256Hex } from '../src/util.js';
 import { rulesetPath } from './helpers.js';
 
 /**
- * Floors used as test inputs: the example values from schemas/examples/audit.example.json.
+ * Floors used as test inputs: the example values from schemas/examples/inspection.example.json.
  * Tests that judge physics pick changes far larger than these.
  */
 export const TEST_FLOORS: NoiseFloors = {
@@ -54,6 +54,14 @@ export function writeFloors(
       braking_distance: [],
       tire_wear: [],
     },
+    spread: floors,
+    // Test floors are inputs, not measurements: their steps are kept at or under them so they load.
+    reporting_step: Object.fromEntries(
+      Object.entries(floors).map(([m, v]) => [
+        m,
+        Math.min(v, (REPORTING_STEP as Record<string, number>)[m] ?? 0),
+      ]),
+    ) as NoiseFloors,
     floors,
     tracks: [],
     ...overrides,
