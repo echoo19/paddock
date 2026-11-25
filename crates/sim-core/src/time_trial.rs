@@ -4,7 +4,7 @@
 use serde::Serialize;
 
 use crate::driver::{self, Driver, DriverInput, NextGate, RacingLine, TrackPosition};
-use crate::math::{round_to, wrap_angle};
+use crate::math::{cos, round_to, sin, wrap_angle};
 use crate::replay::{CarRecorder, FRAME_HZ, GateSide, replay_hash};
 use crate::track::TrackModel;
 use crate::validate::check_ruleset;
@@ -12,8 +12,8 @@ use crate::vehicle::{CarState, Controls, STEP_HZ, StepOutput};
 use crate::{
     CarSpec, CornerTelemetry, Design, Incident, IncidentType, LapTelemetry, PeakG, PerWheel,
     Replay, ReplayCar, ReplayChannels, ReplayEvent, ReplayEventType, ReplayFormat, ReplayKind,
-    Ruleset, RunStatus, SIM_VERSION, SimError, Telemetry, TimeTrialRequest, TimeTrialResponse,
-    Trace, Track, replay_flags,
+    Ruleset, RunStatus, SIM_VERSION, SimError, StartOffset, Telemetry, TimeTrialArgs,
+    TimeTrialRequest, TimeTrialResponse, Trace, Track, replay_flags,
 };
 
 /// A run stops after this many simulated seconds per lap requested.
@@ -32,7 +32,9 @@ pub const STALL_TIME_S: f64 = 3.0;
 const STEPS_PER_FRAME: u64 = (STEP_HZ as u64) / (FRAME_HZ as u64);
 
 /// The request as it enters the hash: defaults filled in (`car_id`, `name` resolved),
-/// `record_replay` removed, struct field order.
+/// `record_replay` removed, struct field order. `start_offset` is present only when it moves
+/// the car, so a request without one, or with both values 0, hashes as before the field
+/// existed.
 #[derive(Serialize)]
 struct NormalizedTimeTrial<'a> {
     design: &'a Design,
@@ -42,6 +44,8 @@ struct NormalizedTimeTrial<'a> {
     seed: u32,
     car_id: &'a str,
     name: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    start_offset: Option<&'a StartOffset>,
 }
 
 /// One distance sample of the run, taken each time timing progress passes a multiple of the
@@ -247,7 +251,22 @@ impl Gather {
         let speed = out.speed_ms;
         self.top_speed = self.top_speed.max(speed);
 
-        // Distance samples, one per sample spacing of timing progress passed.
+        // Distance samples, one per sample spacing of timing progress passed. A car that
+        // starts behind the line (a start offset) fills sample 0 when it first reaches the
+        // line; from the line itself, sample 0 is the car at rest.
+        if p0 < 0.0
+            && p1 >= 0.0
+            && let Some(first) = self.samples.first_mut()
+        {
+            *first = Sample {
+                speed,
+                throttle: controls.throttle,
+                brake: controls.brake,
+                gear: out.gear,
+                lateral_g: lat_g,
+                longitudinal_g: long_g,
+            };
+        }
         let mut next = self.samples.len();
         while next as f64 * self.ds <= p1 && p1 > p0 {
             self.samples.push(Sample {
@@ -500,8 +519,20 @@ fn per_wheel(wear: [f64; 4]) -> PerWheel {
 /// Runs a single-car time trial with the standard driver. See SIM_API.md and PHYSICS.md
 /// section 14.
 pub fn run_time_trial(request: &TimeTrialRequest) -> Result<TimeTrialResponse, SimError> {
+    run_time_trial_offset(request, None)
+}
+
+/// [`run_time_trial`] for the whole SIM_API.md argument, `start_offset` included.
+pub fn run_time_trial_args(args: &TimeTrialArgs) -> Result<TimeTrialResponse, SimError> {
+    run_time_trial_offset(&args.request, args.start_offset.as_ref())
+}
+
+fn run_time_trial_offset(
+    request: &TimeTrialRequest,
+    offset: Option<&StartOffset>,
+) -> Result<TimeTrialResponse, SimError> {
     // One racing line serves both the driver and the theoretical lap.
-    run_with_line(request, &mut |spec, track, seed, line| {
+    run_with_line(request, offset, &mut |spec, track, seed, line| {
         let mut driver = Driver::with_line(spec, track, line, seed);
         Box::new(move |input: &DriverInput<'_>| driver.control(input))
     })
@@ -518,15 +549,62 @@ pub fn run_with_controller<'c>(
     request: &TimeTrialRequest,
     make: &mut dyn FnMut(&CarSpec, &TrackModel, u32) -> Controller<'c>,
 ) -> Result<TimeTrialResponse, SimError> {
-    run_with_line(request, &mut |spec, track, seed, _| make(spec, track, seed))
+    run_with_line(request, None, &mut |spec, track, seed, _| {
+        make(spec, track, seed)
+    })
+}
+
+/// [`run_with_controller`] for the whole SIM_API.md argument, `start_offset` included.
+pub fn run_args_with_controller<'c>(
+    args: &TimeTrialArgs,
+    make: &mut dyn FnMut(&CarSpec, &TrackModel, u32) -> Controller<'c>,
+) -> Result<TimeTrialResponse, SimError> {
+    run_with_line(
+        &args.request,
+        args.start_offset.as_ref(),
+        &mut |spec, track, seed, _| make(spec, track, seed),
+    )
+}
+
+/// Where a start offset puts the car: the centerline point `back_m` behind the start line,
+/// moved `lateral_m` along the track normal there (positive right), facing along the
+/// centerline. Also the CG's distance behind the line, 0 when the car is on it.
+fn offset_start(track: &TrackModel, offset: &StartOffset) -> (f64, f64, f64, f64) {
+    let length = track.length_m();
+    // A distance too small to move the point off the line in floating point is the line.
+    let back = if offset.back_m > 0.0 && length - offset.back_m < length {
+        offset.back_m
+    } else {
+        0.0
+    };
+    let c = if back > 0.0 {
+        track.point_at(length - back)
+    } else {
+        track.start()
+    };
+    let (nx, ny) = (-sin(c.heading), cos(c.heading));
+    (
+        c.x + offset.lateral_m * nx,
+        c.y + offset.lateral_m * ny,
+        c.heading,
+        back,
+    )
 }
 
 /// The run itself: builds the car's racing line once, for the theoretical lap and for `make`.
 fn run_with_line<'c>(
     request: &TimeTrialRequest,
+    offset: Option<&StartOffset>,
     make: &mut dyn FnMut(&CarSpec, &TrackModel, u32, &RacingLine) -> Controller<'c>,
 ) -> Result<TimeTrialResponse, SimError> {
     request.check().map_err(SimError::invalid_request)?;
+    if let Some(offset) = offset {
+        offset
+            .check()
+            .map_err(|err| SimError::invalid_request(format!("start_offset.{err}")))?;
+    }
+    // Absent and all-zero offsets are the same normal start, byte for byte.
+    let offset = offset.filter(|o| !o.is_zero());
     check_ruleset(&request.ruleset)?;
     let spec = CarSpec::new(&request.design, &request.ruleset)?;
     let track = TrackModel::new(&request.track)?;
@@ -535,10 +613,28 @@ fn run_with_line<'c>(
     let mut driver = make(&spec, &track, request.seed, &line);
 
     let laps = request.laps;
-    let start = track.start();
-    let mut car = CarState::new(&spec, start.x, start.y, start.heading, 0.0);
-    let mut recorder = CarRecorder::on_start_line(0)
-        .with_track_limits(spec.track_width_m / 2.0, spec.track_limits_penalty_s);
+    let (mut car, recorder) = match offset {
+        None => {
+            let start = track.start();
+            (
+                CarState::new(&spec, start.x, start.y, start.heading, 0.0),
+                CarRecorder::on_start_line(0),
+            )
+        }
+        Some(offset) => {
+            let (x, y, heading, back) = offset_start(&track, offset);
+            let recorder = if back > 0.0 {
+                // Behind the line like a grid car: the first crossing completes no lap, and
+                // lap 1 is timed from the start signal.
+                CarRecorder::on_grid(0, &track, x, y, back)
+            } else {
+                CarRecorder::on_start_line_at(0, x, y)
+            };
+            (CarState::new(&spec, x, y, heading, 0.0), recorder)
+        }
+    };
+    let mut recorder =
+        recorder.with_track_limits(spec.track_width_m / 2.0, spec.track_limits_penalty_s);
     let mut events = vec![ReplayEvent {
         t_s: 0.0,
         kind: ReplayEventType::Start,
@@ -747,6 +843,7 @@ fn run_with_line<'c>(
         seed: request.seed,
         car_id,
         name,
+        start_offset: offset,
     };
     let frames = vec![std::mem::take(&mut recorder.frames)];
     let hash = replay_hash(SIM_VERSION, &normalized, &frames, &events)?;
