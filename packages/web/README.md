@@ -58,14 +58,22 @@ with the details from `GET /api/integrity`; benchmark lock shows a chip in the n
 ## Developing against a running Paddock
 
 ```sh
-node packages/cli/dist/bin.js start --allow-origin http://localhost:5173 --data-dir .tmp/dev-data
-PADDOCK_URL=http://127.0.0.1:4700 PADDOCK_DATA_DIR=.tmp/dev-data pnpm --filter @paddock/web dev
+node packages/cli/dist/bin.js start --allow-origin http://127.0.0.1:5173 --data-dir .tmp/dev-data
+PADDOCK_URL=http://127.0.0.1:4700 pnpm --filter @paddock/web dev
+node packages/cli/dist/bin.js open --data-dir .tmp/dev-data   # a one-time sign-in link
 ```
 
-With `PADDOCK_URL` set, the Vite dev server proxies `/api` and `/ws` to Paddock and adds
-`Authorization: Bearer <token>` from `<PADDOCK_DATA_DIR>/operator-token` (or
-`PADDOCK_OPERATOR_TOKEN`); the app then uses the server instead of fixtures. The token stays in the
-Vite process.
+With `PADDOCK_URL` set, the Vite dev server listens on `127.0.0.1` and proxies `/api` and `/ws` to
+Paddock without adding any credential; the app then uses the server instead of fixtures. Sign in as
+the built app does: open the link `paddock open` prints, which sets the operator cookie for
+`127.0.0.1`, then open `http://127.0.0.1:5173`. A cookie goes to every port of its host, so the dev
+page carries it through the proxy (`localhost` is a different cookie jar).
+
+The proxy used to add the operator token itself, which gave anything that could reach the dev
+server operator access, the private brief of a team session included. That now needs
+`PADDOCK_DEV_INJECT_OPERATOR_TOKEN=1` (with `PADDOCK_DATA_DIR` or `PADDOCK_OPERATOR_TOKEN`), which
+binds the dev server to `127.0.0.1` and prints a warning; leave it off (`dev-proxy.ts`,
+`test/dev-proxy.test.ts`).
 
 ## Routes
 
