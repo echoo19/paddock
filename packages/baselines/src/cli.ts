@@ -189,7 +189,14 @@ async function main(): Promise<void> {
       cacheDir: defaultCacheDir(),
     });
     try {
-      const data = await runBalance(ev, ruleset, sim, all, log);
+      const data = await runBalance(
+        ev,
+        ruleset,
+        sim,
+        all,
+        log,
+        join(repoRoot(), '.tmp', 'balance-stages'),
+      );
       mkdirSync(dirname(DATA_PATH()), { recursive: true });
       writeFileSync(DATA_PATH(), JSON.stringify(data, null, 1) + '\n');
       log(`wrote ${DATA_PATH()} (${ev.runs} simulator runs, ${ev.hits} cache hits)`);
