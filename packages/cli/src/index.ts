@@ -116,6 +116,8 @@ Options:
   --data-dir <dir>      Data directory (default ./data, or PADDOCK_DATA_DIR)
   --tracks-dir <dir>    Public tracks directory (default tracks/ in the repo)
   --baselines-dir <dir> Baseline entries directory (default packages/baselines/entries)
+  --noise-floor <file>  Audit noise-floor values (default packages/server/audit/noise-floor.json,
+                        or PADDOCK_NOISE_FLOOR)
   --host <addr>         Address to listen on (default 127.0.0.1, or PADDOCK_HOST). Beyond loopback,
                         agents need an agent key
   --public-url <url>    The URL people and agents use (reverse proxy, LAN name; or PADDOCK_PUBLIC_URL)
@@ -162,6 +164,7 @@ const VALUE_FLAGS = new Set([
   'note',
   'out',
   'report',
+  'noise-floor',
 ]);
 const BOOL_FLAGS = new Set([
   'json',
@@ -232,6 +235,7 @@ function paths(parsed: Parsed): PathsConfig {
     ...(flag(parsed, 'data-dir') ? { dataDir: flag(parsed, 'data-dir') } : {}),
     ...(flag(parsed, 'tracks-dir') ? { tracksDir: flag(parsed, 'tracks-dir') } : {}),
     ...(baselines ? { baselinesDir: baselines } : {}),
+    ...(flag(parsed, 'noise-floor') ? { noiseFloorPath: flag(parsed, 'noise-floor') } : {}),
   });
 }
 

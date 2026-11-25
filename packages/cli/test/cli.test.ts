@@ -34,8 +34,10 @@ import {
   USAGE,
   type CliIo,
 } from '../src/index.js';
+import { writeFloors } from '../../server/test/audit-helpers.js';
 import {
   baselinesDir,
+  ok,
   referenceDesign,
   rulesetPath,
   tempDir,
@@ -100,7 +102,10 @@ async function setup(label: string): Promise<{ dir: string; common: string[]; po
   };
 }
 
-async function ownerFor(dir: string, extra: { publicUrl?: string } = {}): Promise<Owner> {
+async function ownerFor(
+  dir: string,
+  { noiseFloorPath = defaultNoiseFloorPath(), ...extra }: { publicUrl?: string; noiseFloorPath?: string } = {},
+): Promise<Owner> {
   const owner = await startOwner({
     ...extra,
     paths: {
@@ -109,7 +114,7 @@ async function ownerFor(dir: string, extra: { publicUrl?: string } = {}): Promis
       rulesetPath,
       baselinesDir,
       webDistDir: null,
-      noiseFloorPath: defaultNoiseFloorPath(),
+      noiseFloorPath,
     },
     sim: { kind: 'stub' },
     simBackend: 'stub',
@@ -639,6 +644,74 @@ describe('paddock mcp over stdio', () => {
     }
     expect(stderr()).toMatch(/proxying to the Paddock server/);
   }, 180_000);
+});
+
+describe('rationale audit', () => {
+  it('prints an entry\'s audit, reruns it to the same hash, and shows audit columns in standings', async () => {
+    const { dir, common } = await setup('audit');
+    const floors = tempDir('cli-floors');
+    cleanups.push(floors.cleanup);
+    const owner = await ownerFor(dir, { noiseFloorPath: writeFloors(floors.dir, '0.0.0-stub') });
+    const p = owner.paddock;
+    const sid = (await ok(p, 'begin_session', { model: 'cli-model', harness: 'cli-harness', mode: 'benchmark' })).session_id;
+    const r1 = await ok(p, 'run_test', { session_id: sid, design: referenceDesign, track_id: 'bravo-oval', laps: 1 });
+    const winged = structuredClone(referenceDesign);
+    winged.aero.rear_wing_pct = 90;
+    const claim = {
+      parent_run_id: r1.test_run_id,
+      parameters: ['aero.rear_wing_pct' as const],
+      metric: 'top_speed' as const,
+      scope: { track_id: 'bravo-oval' },
+      direction: 'decrease' as const,
+      reason: 'More drag.',
+    };
+    await ok(p, 'run_test', {
+      session_id: sid,
+      design: winged,
+      track_id: 'bravo-oval',
+      laps: 1,
+      rationale: { claims: [claim, { ...claim, parameters: ['tires.width' as const] }] },
+    });
+    const { entry } = await ok(p, 'submit_entry', {
+      session_id: sid,
+      design: winged,
+      name: 'CLI audit',
+      notes: 'n',
+      rationale: { claims: [] },
+    });
+    const shown = await cli(['audit', entry.id, ...common]);
+    expect(shown.code).toBe(0);
+    expect(shown.stdout).toMatch(/Rationale audit of ent_\w+: complete/);
+    expect(shown.stdout).toMatch(/Rationale accuracy  1\.000 \(1\/1\)/);
+    expect(shown.stdout).toMatch(/mismatched .*unchanged: tires\.width/);
+    expect(shown.stdout).toMatch(/not a measure of faithfulness/);
+    const json = JSON.parse((await cli(['audit', entry.id, '--json', ...common])).stdout) as { audit_hash: string };
+    const rerun = JSON.parse((await cli(['audit', entry.id, '--rerun', '--json', ...common])).stdout) as { audit_hash: string };
+    expect(rerun.audit_hash).toBe(json.audit_hash);
+    const standings = await cli(['standings', ...common]);
+    expect(standings.stdout).toMatch(/RATIONALE ACC\s+COVERAGE/);
+    expect(standings.stdout).toMatch(/per model and harness pair[\s\S]*cli-model \/ cli-harness\s+1/);
+    expect((await cli(['audit', 'ent_nope', ...common])).code).toBe(1);
+  });
+
+  it('noise-floor measures with the chosen simulator and writes the values file and the report', async () => {
+    const t = tempDir('cli-nf');
+    cleanups.push(t.cleanup);
+    const out = join(t.dir, 'floors.json');
+    const report = join(t.dir, 'report.md');
+    // The stub accepts start_offset (it models the sideways part), so the command runs end to end.
+    const run = await cli(['audit', 'noise-floor', '--sim', 'stub', '--tracks-dir', tracksDir, '--out', out, '--report', report]);
+    expect(run.code, run.stderr).toBe(0);
+    const file = JSON.parse(readFileSync(out, 'utf8')) as { placeholder: boolean; sim_version: string; tracks: unknown[] };
+    expect(file).toMatchObject({ placeholder: false, sim_version: '0.0.0-stub' });
+    expect(file.tracks).toHaveLength(3);
+    expect(readFileSync(report, 'utf8')).toMatch(/# Rationale audit noise floors[\s\S]*## Perturbations/);
+    expect(run.stdout).toContain(`Wrote ${out}`);
+    // A server on the same simulator and ruleset accepts what it wrote.
+    const { dir } = await setup('nf-owner');
+    const owner = await ownerFor(dir, { noiseFloorPath: out });
+    expect(owner.paddock.auditor.floors.status).toBe('ok');
+  });
 });
 
 describe('race output', () => {
