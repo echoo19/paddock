@@ -1,6 +1,6 @@
 # Progress
 
-**Current phase:** paused on 2026-11-25, then pivoted the same day (documents only; see the next two sections). Phase 2 is the last gate passed (`gate-2`, sim 0.5.1; gates 0 to 2 re-run and passed after the audit contracts, `gate-0-rerun-audit`). Open: Phase 3 (second balance round), Phase 4 (passing gate item failed twice, third attempt started), Phase 8 (now scrutineering and the story: the truth check exists as the merged audit Part A; briefing, disclosure check, penalties, story view, export and study are not started), then gates 5 and 6, and Phase 7 (hardening).
+**Current phase:** development resumed on 2026-11-25 after the pivot. Running: Phase 3 (finishing the second balance round, now also producing the tip-basis table), Phase 4 (third and last attempt at the passing gate item), and Phase 8 scrutineering: contracts written on `track/contracts`; simulator steward penalties (`track/sim`); server round one (`track/server`: build log and inspection renames, `get_briefing` and the tip catalog, the disclosure check, penalties, `inspection_announced`, fixtures); web round one (`track/web`: pixel-art renderer and GT3-style cars). Next: web round two (story view, stewards' report), server round two (`paddock study`, `paddock export-story`), gate 0 re-run on the new contracts, the exploit hunt, then gates. Phase 2 is the last gate passed (`gate-2`; gates 0 to 2 re-run at `gate-0-rerun-audit`). The two sections below describe the pause and the pivot; the pause table is history now.
 
 | Gate | Status | Tag |
 | --- | --- | --- |
