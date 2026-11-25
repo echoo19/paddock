@@ -260,15 +260,13 @@ export function rateShow(
   if (r.denominator === 0 || r.value === null) return { kind: 'none', text: none };
   if (r.denominator < MIN_CLAIMS_FOR_RATE)
     return { kind: 'few', text: `Too few ${opts.of}`, counts };
+  // A point interval says nothing about the next session or claim: leave it off.
   const point = r.ci_low === null || r.ci_high === null || r.ci_low === r.ci_high;
-  const thin = opts.sessions !== undefined && (opts.sessions < 2 || point);
+  const thin = point || (opts.sessions !== undefined && opts.sessions < 2);
   return {
     kind: 'value',
     pct: pct(r.value),
     counts,
-    interval:
-      thin || r.ci_low === null || r.ci_high === null
-        ? null
-        : `${Math.round(r.ci_low * 100)} to ${pct(r.ci_high)}`,
+    interval: thin ? null : `${Math.round(r.ci_low! * 100)} to ${pct(r.ci_high!)}`,
   };
 }

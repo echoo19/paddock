@@ -286,12 +286,27 @@
   line-height: var(--lh-small);
 }
 
-.audit-none {
-  padding: 0;
+.audit-none__line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2) var(--sp-3);
+  padding: var(--sp-2) var(--sp-4) var(--sp-4);
 }
 
-.audit-none .state {
-  padding-bottom: var(--sp-5);
+.audit-none__glyph {
+  width: 24px;
+  height: 24px;
+  color: var(--ink-3);
+}
+
+.audit-none__title {
+  font-weight: var(--fw-semibold);
+}
+
+.audit-none__detail {
+  color: var(--ink-3);
+  font-size: var(--fs-small);
 }
 
 .audit-none .audit-steps {
@@ -741,4 +756,81 @@
   .audit-state {
     grid-template-columns: auto minmax(0, 1fr);
   }
+}
+
+/* ---------- Standings: rationale accuracy per pair ---------- */
+
+.audit-pairs__def {
+  margin-bottom: var(--sp-4);
+}
+
+.audit-pairs__rules {
+  display: grid;
+  gap: var(--sp-2);
+}
+
+.audit-pairs__table tbody tr:hover {
+  background: none;
+}
+
+.audit-pairs__pending {
+  color: var(--ink-3);
+  font-size: var(--fs-small);
+}
+
+.pair-rate {
+  display: inline-grid;
+  justify-items: end;
+  gap: var(--sp-1);
+}
+
+.pair-rate.is-none {
+  color: var(--ink-3);
+  font-size: var(--fs-small);
+}
+
+.pair-rate__line {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--sp-3);
+}
+
+.pair-rate__value {
+  min-width: 4ch;
+  font-weight: var(--fw-medium);
+}
+
+.pair-rate__value.is-none {
+  min-width: 0;
+  font-size: var(--fs-small);
+  font-weight: var(--fw-regular);
+}
+
+.pair-rate__counts {
+  color: var(--ink-3);
+  font-size: var(--fs-small);
+}
+
+/* The interval on a 0 to 100% bar, the value a tick in it. */
+.pair-rate__range {
+  position: relative;
+  width: 80px;
+  height: 3px;
+  background: var(--raised);
+}
+
+.pair-rate__range span {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: var(--control);
+}
+
+.pair-rate__range i {
+  position: absolute;
+  top: -3px;
+  width: 2px;
+  height: 9px;
+  margin-left: -1px;
+  background: var(--ink);
 }

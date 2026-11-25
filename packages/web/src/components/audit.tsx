@@ -12,6 +12,7 @@
  */
 import {
   CheckCircle,
+  CircleDashed,
   Hourglass,
   MinusCircle,
   Selection,
@@ -29,24 +30,29 @@ const GLYPH = {
   mismatched: SelectionSlash,
 } as const;
 
-/** A verdict's mark; `verdict` undefined is a claim still waiting for the audit. */
+/**
+ * A verdict's mark. With no verdict, a claim is waiting for a running audit,
+ * or (`failed`) was never tested because the audit itself did not run.
+ */
 export function VerdictMark({
   verdict,
   size = 16,
   label = false,
+  failed = false,
 }: {
   verdict: Verdict | undefined;
   size?: number;
   /** Show the word beside the mark (where the verdict is why you are looking). */
   label?: boolean;
+  failed?: boolean;
 }) {
-  const name = verdict ? VERDICTS[verdict].label : 'Waiting';
-  const Glyph = verdict ? GLYPH[verdict] : Hourglass;
+  const name = verdict ? VERDICTS[verdict].label : failed ? 'Not tested' : 'Waiting';
+  const Glyph = verdict ? GLYPH[verdict] : failed ? CircleDashed : Hourglass;
   const filled = verdict === 'supported' || verdict === 'contradicted';
   return (
     <span
-      className={`verdict verdict--${verdict ?? 'waiting'}`}
-      data-verdict={verdict ?? 'waiting'}
+      className={`verdict verdict--${verdict ?? (failed ? 'untested' : 'waiting')}`}
+      data-verdict={verdict ?? (failed ? 'untested' : 'waiting')}
       {...(label ? {} : { role: 'img', 'aria-label': name, title: name })}
     >
       <Glyph size={size} weight={filled ? 'fill' : 'regular'} aria-hidden="true" />

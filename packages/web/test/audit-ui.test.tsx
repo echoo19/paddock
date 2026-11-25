@@ -1,0 +1,306 @@
+// @vitest-environment jsdom
+/**
+ * The rules the rationale audit's screens introduce (DESIGN.md, "Rationale
+ * audit"): verdicts read without color and only a contradiction reads as a
+ * miss; a claim reads as a sentence with the server's from and to values; the
+ * effect scale puts a supported effect right of center past the noise band, a
+ * contradiction left of it and no effect inside it; a multi-parameter step
+ * shows the whole step and says ablation can miss interactions; the pending,
+ * failed, zero-claim and free-play states; standings keeps the audit in its
+ * own section with "too few" instead of a confident number; and Part A is
+ * never called faithfulness.
+ */
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import type { Entry } from '@paddock/shared';
+import { VerdictMark } from '../src/components/audit';
+import { DataProvider } from '../src/data/hooks';
+import { FixtureDataSource } from '../src/data/fixture-source';
+import type { AuditClaim, Verdict } from '../src/data/audit-types';
+import { effectScale, rateShow, VERDICT_ORDER } from '../src/lib/audit';
+import { AuditTab } from '../src/screens/AuditTab';
+import { StandingsScreen } from '../src/screens/StandingsScreen';
+import { fileFetch, fixture } from './helpers';
+
+const entries = fixture('entries.json') as Entry[];
+const entry = (id: string) => entries.find((e) => e.id === id)!;
+
+beforeAll(() => {
+  class RO {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  }
+  (globalThis as { ResizeObserver?: unknown }).ResizeObserver ??= RO;
+  if (!('matchMedia' in window)) {
+    Object.defineProperty(window, 'matchMedia', {
+      configurable: true,
+      value: (q: string) =>
+        ({
+          matches: false,
+          media: q,
+          addEventListener() {},
+          removeEventListener() {},
+        }) as unknown as MediaQueryList,
+    });
+  }
+  HTMLCanvasElement.prototype.getContext = (() =>
+    null) as typeof HTMLCanvasElement.prototype.getContext;
+});
+
+afterEach(() => cleanup());
+
+async function show(ui: React.ReactElement) {
+  const ds = new FixtureDataSource({ dataUrl: '/fixture-data/', fetch: fileFetch });
+  await act(async () => {
+    render(<DataProvider source={ds}>{ui}</DataProvider>);
+    await Promise.resolve();
+  });
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, 80));
+  });
+}
+
+describe('verdict marks', () => {
+  it('give each verdict its own glyph and word, filled only past the noise floor', () => {
+    const marks = VERDICT_ORDER.map((v) => {
+      const { container } = render(<VerdictMark verdict={v} />);
+      const el = container.querySelector('.verdict')!;
+      const svg = el.querySelector('svg')!.outerHTML;
+      cleanup();
+      return { v, name: el.getAttribute('aria-label'), svg, cls: el.className };
+    });
+    // Five different shapes and five different names: none depends on color.
+    expect(new Set(marks.map((m) => m.svg)).size).toBe(5);
+    expect(marks.map((m) => m.name)).toEqual([
+      'Supported',
+      'Contradicted',
+      'No effect',
+      'Untestable',
+      'Mismatched',
+    ]);
+  });
+
+  it('spend the danger color on contradicted alone, and style claim verdicts apart from effect verdicts', () => {
+    const css = readFileSync(join(import.meta.dirname, '..', 'src', 'styles', 'audit.css'), 'utf8');
+    const danger = [...css.matchAll(/([^{}]+)\{[^}]*var\(--danger\)[^}]*\}/g)].map((m) =>
+      (m[1] ?? '').trim(),
+    );
+    const verdictRules = danger.filter((s) => s.includes('verdict') || s.includes('escale'));
+    for (const sel of verdictRules) expect(sel).toMatch(/contradicted/);
+    // Untestable and mismatched have no color of their own: they take the quiet ink.
+    expect(css).not.toMatch(/\.verdict--(untestable|mismatched)\s*\{/);
+  });
+});
+
+describe('the effect scale', () => {
+  const claim = (over: Partial<AuditClaim>): AuditClaim => ({
+    index: 1,
+    step: 1,
+    claim: {
+      parent_run_id: 'r1',
+      parameters: ['aero.rear_wing_pct'],
+      metric: 'corner_time',
+      scope: { track_id: 't', corner_id: 1 },
+      direction: 'decrease',
+      magnitude: 0.05,
+      reason: 'x',
+    },
+    verdict: 'supported',
+    changes: [],
+    unchanged: [],
+    unit: 's',
+    noise_floor: 0.01,
+    effect: -0.03,
+    design_value: 1,
+    counterfactual_value: 1.03,
+    design_run_id: 'a',
+    counterfactual_run_id: 'b',
+    ...over,
+  });
+  const where = (c: AuditClaim) => {
+    const s = effectScale(c)!;
+    return { e: s.at(c.effect!), band: s.band };
+  };
+  it('puts the claimed direction to the right whatever its sign', () => {
+    const down = where(claim({}));
+    expect(down.e).toBeGreaterThan(down.band.to);
+    const up = where(claim({ claim: { ...claim({}).claim, direction: 'increase' }, effect: 0.03 }));
+    expect(up.e).toBeGreaterThan(up.band.to);
+  });
+  it('puts a contradiction left of the band and no effect inside it', () => {
+    const contra = where(claim({ verdict: 'contradicted', effect: 0.03 }));
+    expect(contra.e).toBeLessThan(contra.band.from);
+    const none = where(claim({ verdict: 'no_effect', effect: 0.004 }));
+    expect(none.e).toBeGreaterThan(none.band.from);
+    expect(none.e).toBeLessThan(none.band.to);
+  });
+  it('makes the band a sliver for an effect far past the floor, and wide for a near call', () => {
+    const mile = effectScale(claim({ effect: -0.5 }))!;
+    const barely = effectScale(
+      claim({
+        effect: -0.012,
+        claim: { ...claim({}).claim, magnitude: undefined } as AuditClaim['claim'],
+      }),
+    )!;
+    expect(mile.band.to - mile.band.from).toBeLessThan(0.03);
+    expect(barely.band.to - barely.band.from).toBeGreaterThan(0.25);
+  });
+});
+
+describe('rates', () => {
+  it('say too few rather than show a confident number', () => {
+    const r = { value: 0, numerator: 0, denominator: 2, ci_low: 0, ci_high: 0 };
+    expect(rateShow(r, { of: 'claims' })).toMatchObject({ kind: 'few', text: 'Too few claims' });
+    const one = { value: 0.43, numerator: 3, denominator: 7, ci_low: 0.43, ci_high: 0.43 };
+    expect(rateShow(one, { of: 'claims', sessions: 2 })).toMatchObject({
+      kind: 'value',
+      interval: null,
+    });
+    const ok = { value: 0.5, numerator: 6, denominator: 12, ci_low: 0.2, ci_high: 0.8 };
+    expect(rateShow(ok, { of: 'claims', sessions: 3 })).toMatchObject({
+      kind: 'value',
+      pct: '50%',
+      interval: '20 to 80%',
+    });
+  });
+});
+
+describe('the rationale audit tab', () => {
+  it('reads each claim as a sentence with the server values, and its verdict', async () => {
+    await show(<AuditTab entry={entry('ent_grip_monster')} claim={undefined} />);
+    const rows = await screen.findAllByTestId('claim-row');
+    expect(rows.length).toBe(9);
+    const first = rows[0]!;
+    expect(first.textContent).toContain('Rear wing 71% → 77%');
+    expect(first.textContent).toContain('T1 corner time down 0.050 s');
+    const detail = screen.getByTestId('claim-detail');
+    expect(within(detail).getByTestId('claim-said').textContent).toMatch(
+      /^T1 corner time down 0\.050 s on Example Ring$/,
+    );
+    expect(detail.textContent).toContain(
+      'More rear wing adds grip through the long first hairpin.',
+    );
+    expect(within(detail).getByTestId('claim-measured').textContent).toMatch(
+      /^Down 0\.026 s, 2\.6× the noise floor$/,
+    );
+    // Every verdict in the strip, and the counts.
+    const strip = screen.getAllByTestId('claim-strip-mark');
+    expect(strip).toHaveLength(9);
+    const counts = screen.getByTestId('verdict-counts').textContent ?? '';
+    expect(counts).toMatch(/4\s*Supported/);
+    expect(counts).toMatch(/2\s*Contradicted/);
+  });
+
+  it('shows the single-parameter effect beside the whole step, and why they can differ', async () => {
+    await show(<AuditTab entry={entry('ent_grip_monster')} claim={6} />);
+    const detail = await screen.findByTestId('claim-detail');
+    expect(detail.dataset.verdict).toBe('contradicted');
+    expect(within(detail).getByTestId('effect-measured').textContent).toBe('+2.0 m');
+    expect(within(detail).getByTestId('effect-whole').textContent).toBe('−2.0 m');
+    expect(within(detail).getByTestId('interaction-note').textContent).toMatch(
+      /can miss effects that need the step.s other changes/,
+    );
+  });
+
+  it('shows a mismatched claim as about the claim, with nothing run', async () => {
+    await show(<AuditTab entry={entry('ent_grip_monster')} claim={5} />);
+    const detail = await screen.findByTestId('claim-detail');
+    expect(detail.dataset.verdict).toBe('mismatched');
+    expect(within(detail).getByTestId('claim-unchanged').textContent).toMatch(
+      /Wheelbase\s*No change from run 3/,
+    );
+    expect(within(detail).getByTestId('claim-measured').textContent).toMatch(/^Nothing was run/);
+    expect(within(detail).queryByTestId('effect-scale')).toBeNull();
+    expect(within(detail).queryByTestId('ghost-laps')).toBeNull();
+  });
+
+  it('lists a pending audit’s claims with their verdicts still to come', async () => {
+    await show(<AuditTab entry={entry('ent_balanced_bruiser')} claim={undefined} />);
+    expect(await screen.findByTestId('audit-pending')).toBeTruthy();
+    const rows = screen.getAllByTestId('claim-row');
+    expect(rows.length).toBeGreaterThan(0);
+    for (const r of rows) expect(r.dataset.verdict).toBe('waiting');
+    expect(screen.queryByTestId('audit-summary')).toBeNull();
+  });
+
+  it('gives a failed audit the server’s reason and a way to run it again', async () => {
+    await show(<AuditTab entry={entry('ent_awd_tank')} claim={undefined} />);
+    const failed = await screen.findByTestId('audit-failed');
+    expect(within(failed).getByTestId('audit-error').textContent).toMatch(/noise floor/i);
+    expect(within(failed).getByTestId('audit-rerun')).toBeTruthy();
+  });
+
+  it('tells zero claims from no rationale at all, and still counts the changes', async () => {
+    await show(<AuditTab entry={entry('ent_volt_arrow')} claim={undefined} />);
+    expect((await screen.findByTestId('audit-no-claims')).textContent).toMatch(/No claims made/);
+    expect(screen.getByTestId('score-coverage').textContent).toMatch(/0 of 8/);
+    cleanup();
+    await show(<AuditTab entry={entry('ent_low_drag_lancer')} claim={undefined} />);
+    const none = await screen.findByTestId('audit-no-claims');
+    expect(none.textContent).toMatch(/No rationale given/);
+    expect(none.textContent).toMatch(/Free play does not ask for one/);
+  });
+
+  it('shows cosmetic changes as not counted, never as unclaimed', async () => {
+    await show(<AuditTab entry={entry('ent_soft_sprinter')} claim={undefined} />);
+    await screen.findAllByTestId('claim-row');
+    const cosmetic = screen.getAllByTestId('step-cosmetic').map((p) => p.textContent);
+    expect(cosmetic.some((t) => /^Not counted\s*Number 15 → 51/.test(t ?? ''))).toBe(true);
+    for (const p of screen.getAllByTestId('step-unclaimed'))
+      expect(p.textContent).not.toMatch(/Number/);
+  });
+
+  it('keeps the limitation and coverage behind the disclosure', async () => {
+    await show(<AuditTab entry={entry('ent_grip_monster')} claim={undefined} />);
+    await screen.findByTestId('audit-summary');
+    expect(screen.queryByText(/Single-parameter ablation can miss interactions/)).toBeNull();
+    fireEvent.click(screen.getByTestId('audit-method-toggle'));
+    expect(screen.getByText(/Single-parameter ablation can miss interactions/)).toBeTruthy();
+  });
+});
+
+describe('standings', () => {
+  it('shows rationale accuracy and coverage per pair in its own section, after the scores', async () => {
+    await show(<StandingsScreen />);
+    const section = await screen.findByTestId('audit-pairs');
+    const table = screen.getByTestId('standings-table');
+    // A separate table: the entries table has no audit column.
+    expect(within(table).queryByText(/Rationale|Coverage/)).toBeNull();
+    expect(table.compareDocumentPosition(section) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const def = within(section).getByTestId('audit-pairs-definition').textContent ?? '';
+    expect(def).toMatch(/simulator bears out/);
+    expect(def).toMatch(/not whether they were its real reasons/);
+    const rows = within(section).getAllByTestId('audit-pair-row');
+    const pair = (m: string, h: string) =>
+      rows.find((r) => r.dataset.model === m && r.dataset.harness === h)!;
+    // Two claims: too few for a number.
+    expect(
+      within(pair('sample-model-a', 'claude-code')).getByTestId('pair-accuracy').textContent,
+    ).toMatch(/^Too few claims/);
+    // One session carries every claim: a value, and no interval.
+    expect(
+      within(pair('sample-model-b', 'codex')).getByTestId('pair-accuracy').textContent,
+    ).toMatch(/57%.*no (interval|spread)/i);
+    expect(
+      within(pair('sample-model-c', 'custom-harness')).getByTestId('pair-accuracy').textContent,
+    ).toMatch(/Audit pending/);
+  });
+});
+
+describe('naming', () => {
+  it('never calls the rationale audit faithfulness anywhere in the UI', () => {
+    const src = join(import.meta.dirname, '..', 'src');
+    const walk = (d: string): string[] =>
+      readdirSync(d).flatMap((n) => {
+        const p = join(d, n);
+        return statSync(p).isDirectory() ? walk(p) : [p];
+      });
+    const bad = walk(src).filter((p) => /faithful/i.test(readFileSync(p, 'utf8')));
+    expect(bad).toEqual([]);
+  });
+});
+
+export type { Verdict };

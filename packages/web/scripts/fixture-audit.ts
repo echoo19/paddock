@@ -629,7 +629,9 @@ export function buildFixtureAudits(
     else if (a.status === 'pending') p.pending++;
     byPair.set(key, p);
   }
+  // A pair appears once it has an audited session or one still running.
   const pairs = [...byPair.values()]
+    .filter((p) => p.audits.length > 0 || p.pending > 0)
     .sort((a, b) => a.model.localeCompare(b.model) || a.harness.localeCompare(b.harness))
     .map((p) => {
       const seed = seedOf(`${p.model}/${p.harness}`);

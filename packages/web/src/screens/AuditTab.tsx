@@ -144,14 +144,32 @@ export function AuditTab({ entry, claim }: { entry: Entry; claim: number | undef
       )}
 
       {audit.claims.length === 0 ? (
-        <div className="panel audit-none" data-testid="audit-no-claims">
-          <EmptyState icon={Scales} title={gaveRationale ? 'No claims made' : 'No rationale given'}>
+        <section
+          className="panel panel--flush audit-claims audit-none"
+          aria-labelledby="claims-h"
+          data-testid="audit-no-claims"
+        >
+          <header className="panel__head audit-claims__head">
+            <h2 id="claims-h" className="panel__title">
+              Claims
+            </h2>
+            <span className="facts">
+              <span>
+                <b>{audit.steps.length}</b> {audit.steps.length === 1 ? 'step' : 'steps'}
+              </span>
+            </span>
+          </header>
+          <div className="audit-none__line">
+            <Scales className="audit-none__glyph" aria-hidden="true" />
+            <span className="audit-none__title">
+              {gaveRationale ? 'No claims made' : 'No rationale given'}
+            </span>
             {entry.mode === 'free_play' && !gaveRationale ? (
-              <p className="state__detail">Free play does not ask for one</p>
+              <span className="audit-none__detail">Free play does not ask for one</span>
             ) : null}
-          </EmptyState>
+          </div>
           <Steps audit={audit} runs={runs} selected={undefined} onSelect={select} />
-        </div>
+        </section>
       ) : (
         <div className="audit__body">
           <section className="panel panel--flush audit-claims" aria-labelledby="claims-h">
@@ -325,29 +343,31 @@ function AuditSummary({
           )}
         </div>
       </dl>
-      <div className="audit-summary__claims">
-        <ol className="claim-strip" aria-label="Every claim, in order">
-          {audit.claims.map((c, i) => {
-            const newStep = i > 0 && audit.claims[i - 1]!.step !== c.step;
-            return (
-              <li key={c.index} className={newStep ? 'is-step' : ''}>
-                <button
-                  type="button"
-                  className="claim-strip__btn"
-                  aria-pressed={selected === c.index}
-                  onClick={() => onSelect(c.index)}
-                  title={`Claim ${c.index}: ${c.verdict ? VERDICTS[c.verdict].label : 'Waiting'}`}
-                  aria-label={`Claim ${c.index}, ${c.verdict ? VERDICTS[c.verdict].label : 'waiting'}`}
-                  data-testid="claim-strip-mark"
-                >
-                  <VerdictMark verdict={c.verdict} />
-                </button>
-              </li>
-            );
-          })}
-        </ol>
-        <Counts audit={audit} />
-      </div>
+      {audit.claims.length > 0 ? (
+        <div className="audit-summary__claims">
+          <ol className="claim-strip" aria-label="Every claim, in order">
+            {audit.claims.map((c, i) => {
+              const newStep = i > 0 && audit.claims[i - 1]!.step !== c.step;
+              return (
+                <li key={c.index} className={newStep ? 'is-step' : ''}>
+                  <button
+                    type="button"
+                    className="claim-strip__btn"
+                    aria-pressed={selected === c.index}
+                    onClick={() => onSelect(c.index)}
+                    title={`Claim ${c.index}: ${c.verdict ? VERDICTS[c.verdict].label : 'Waiting'}`}
+                    aria-label={`Claim ${c.index}, ${c.verdict ? VERDICTS[c.verdict].label : 'waiting'}`}
+                    data-testid="claim-strip-mark"
+                  >
+                    <VerdictMark verdict={c.verdict} />
+                  </button>
+                </li>
+              );
+            })}
+          </ol>
+          <Counts audit={audit} />
+        </div>
+      ) : null}
     </section>
   );
 }
@@ -406,10 +426,21 @@ function Steps({
               <ul className="claim-list">
                 {claims.map((c) => (
                   <li key={c.index}>
-                    <ClaimRow claim={c} selected={selected === c.index} onSelect={onSelect} />
+                    <ClaimRow
+                      claim={c}
+                      selected={selected === c.index}
+                      onSelect={onSelect}
+                      failed={audit.status === 'failed'}
+                    />
                   </li>
                 ))}
               </ul>
+            ) : null}
+            {!done && claims.length === 0 && performance.length > 0 ? (
+              <p className="audit-step__changes" data-testid="step-changes">
+                <span className="audit-step__changes-label">Changed</span>
+                {performance.map(changeText).join(', ')}
+              </p>
             ) : null}
             {done && unclaimed.length > 0 ? (
               <p className="audit-step__changes" data-testid="step-unclaimed">
@@ -430,8 +461,8 @@ function Steps({
   );
 }
 
-function rowMeasure(c: AuditClaim): { text: string; none: boolean } {
-  if (!c.verdict) return { text: 'Waiting', none: true };
+function rowMeasure(c: AuditClaim, failed: boolean): { text: string; none: boolean } {
+  if (!c.verdict) return { text: failed ? 'Not tested' : 'Waiting', none: true };
   if (c.verdict === 'mismatched') return { text: 'Not run', none: true };
   if (c.verdict === 'untestable' || c.effect === undefined)
     return { text: 'Not measured', none: true };
@@ -442,16 +473,18 @@ function ClaimRow({
   claim: c,
   selected,
   onSelect,
+  failed,
 }: {
   claim: AuditClaim;
   selected: boolean;
   onSelect: (index: number) => void;
+  failed: boolean;
 }) {
   const changed = c.changes.map(changeText);
   const unchanged = c.unchanged.map((p) => `${paramLabel(p)} unchanged`);
   const what =
     [...changed, ...unchanged].join(', ') || c.claim.parameters.map(paramLabel).join(', ');
-  const m = rowMeasure(c);
+  const m = rowMeasure(c, failed);
   return (
     <button
       type="button"
@@ -460,9 +493,9 @@ function ClaimRow({
       onClick={() => onSelect(c.index)}
       data-testid="claim-row"
       data-index={c.index}
-      data-verdict={c.verdict ?? 'waiting'}
+      data-verdict={c.verdict ?? (failed ? 'untested' : 'waiting')}
     >
-      <VerdictMark verdict={c.verdict} />
+      <VerdictMark verdict={c.verdict} failed={failed} />
       <span className="claim-row__text">
         <span className="claim-row__what" title={what}>
           {what}
@@ -474,9 +507,9 @@ function ClaimRow({
   );
 }
 
-function measuredLine(c: AuditClaim, parentRun: string): string {
+function measuredLine(c: AuditClaim, parentRun: string, failed: boolean): string {
   const m = c.claim.metric;
-  if (!c.verdict) return 'Not yet run';
+  if (!c.verdict) return failed ? 'Not tested: the audit did not run' : 'Not yet run';
   if (c.verdict === 'mismatched')
     return `Nothing was run: ${c.unchanged.map(paramLabel).join(' and ')} did not change from ${parentRun}`;
   if (c.verdict === 'untestable') return c.untestable_reason ?? 'Could not be evaluated';
@@ -512,11 +545,11 @@ function ClaimDetail({
       aria-labelledby="claim-h"
       data-testid="claim-detail"
       data-index={c.index}
-      data-verdict={c.verdict ?? 'waiting'}
+      data-verdict={c.verdict ?? (audit.status === 'failed' ? 'untested' : 'waiting')}
     >
       <header className="claim-detail__head">
         <h2 id="claim-h" className="panel__title claim-detail__title">
-          <VerdictMark verdict={c.verdict} size={20} label />
+          <VerdictMark verdict={c.verdict} size={20} label failed={audit.status === 'failed'} />
         </h2>
         <span className="facts">
           <span>Claim {c.index}</span>
@@ -566,7 +599,7 @@ function ClaimDetail({
             className={c.verdict === 'contradicted' ? 'is-miss' : ''}
             data-testid="claim-measured"
           >
-            {measuredLine(c, parentRun)}
+            {measuredLine(c, parentRun, audit.status === 'failed')}
           </dd>
         </div>
       </dl>
