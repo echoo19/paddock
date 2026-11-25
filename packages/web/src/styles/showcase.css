@@ -2002,6 +2002,12 @@
   color: var(--ink);
 }
 
+@media (max-width: 760px) {
+  .sc-transport__live {
+    height: var(--h-target);
+  }
+}
+
 /* ---------- Team sessions (the app's Teams and Team screens) ---------- */
 
 .tm-facts {
