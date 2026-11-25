@@ -14,7 +14,7 @@ import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/
 import {
   OPERATOR_COOKIE,
   PADDOCK_STANDARD_V1,
-  toolDefinitions,
+  toolDefinitionsFor,
   TOOL_ERROR_STATUS,
   schemas,
   type ApiErrorBody,
@@ -383,7 +383,7 @@ function buildRoutes(
       sendJson(
         res,
         200,
-        toolDefinitions({ inspectionAnnounced: p.settings().inspection_announced }),
+        toolDefinitionsFor(p.settings()),
       ),
     false,
   );

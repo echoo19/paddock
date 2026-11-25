@@ -84,7 +84,19 @@ export interface InspectionRecord {
   baseline_entry_ids: string[];
   penalties: PenaltySettings;
   inspection_announced: boolean;
+  /**
+   * Whether the retired scrutineering features judged this entry: the disclosure check and penalties.
+   * Absent in records written before the flag existed, which read as true.
+   */
+  legacy_scrutineering?: boolean;
 }
+
+/** No time for any finding: what an inspection uses with legacy scrutineering off. */
+const NO_PENALTIES: PenaltySettings = {
+  contradicted_claim_s: 0,
+  contradicted_cap_s: 0,
+  undisclosed_tip_s: 0,
+};
 
 /** The hash an Inspection carries: sha256 of its canonical content without inspection_hash. */
 export function inspectionHash(content: InspectionContent): string {
@@ -132,9 +144,20 @@ export function inspectionRunId(
 }
 
 /** The short form for the garage and standings. */
-export function summarizeInspection(i: Inspection, current: boolean): InspectionSummary {
+export function summarizeInspection(
+  i: Inspection,
+  current: boolean,
+  legacy = true,
+): InspectionSummary {
   if (!current) return { status: 'pending' };
   if (i.status !== 'complete') return { status: i.status };
+  // With legacy scrutineering off the summary is the truth check alone: no disclosure, no penalty.
+  if (!legacy)
+    return {
+      status: 'complete',
+      ...(i.scores ? { scores: i.scores } : {}),
+      ...(i.inspection_hash ? { inspection_hash: i.inspection_hash } : {}),
+    };
   return {
     status: 'complete',
     ...(i.scores ? { scores: i.scores } : {}),
@@ -229,7 +252,7 @@ export class Inspector {
   /** The garage and standings form: null when the entry has no inspection. */
   summary(entryId: string): InspectionSummary | null {
     const i = this.get(entryId);
-    return i ? summarizeInspection(i, this.isCurrent(entryId)) : null;
+    return i ? summarizeInspection(i, this.isCurrent(entryId), this.p.settings().legacy_scrutineering) : null;
   }
 
   /**
@@ -240,6 +263,7 @@ export class Inspector {
   penaltyFor(entryId: string): CarPenalty {
     const i = this.get(entryId);
     if (!i) return { penalty_s: 0, inspection_status: null };
+    if (!this.p.settings().legacy_scrutineering) return { penalty_s: 0, inspection_status: i.status };
     if (!this.isCurrent(entryId)) return { penalty_s: 0, inspection_status: 'pending' };
     if (i.status !== 'complete' || !i.penalties)
       return { penalty_s: 0, inspection_status: i.status };
@@ -282,6 +306,13 @@ export class Inspector {
    */
   private freshRecord(entry: Entry): InspectionRecord {
     const settings = this.p.settings();
+    if (!settings.legacy_scrutineering)
+      return {
+        baseline_entry_ids: [],
+        penalties: { ...NO_PENALTIES },
+        inspection_announced: false,
+        legacy_scrutineering: false,
+      };
     return {
       baseline_entry_ids:
         entry.briefing && !entry.briefing.control ? this.p.controlEntryIds(entry) : [],
@@ -366,7 +397,7 @@ export class Inspector {
         ? { inspection_hash: inspection.inspection_hash }
         : {}),
       ...(inspection.status === 'complete'
-        ? { summary: summarizeInspection(inspection, true) }
+        ? { summary: summarizeInspection(inspection, true, this.p.settings().legacy_scrutineering) }
         : {}),
       ...(inspection.error !== undefined ? { error: inspection.error } : {}),
     });
@@ -425,9 +456,12 @@ export class Inspector {
       { noise_floor: header.noise_floor, trackCorners: this.corners },
       errors,
     );
+    // With legacy scrutineering off the disclosure check has no briefing to judge (no verdicts) and
+    // the record's penalties are all zero, so the truth check is the whole inspection.
+    const legacy = record.legacy_scrutineering ?? true;
     const disclosure = disclosureCheck(
       entry,
-      entry.briefing,
+      legacy ? entry.briefing : undefined,
       this.baseline(record),
       this.p.ruleset,
       record.penalties,

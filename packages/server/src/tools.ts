@@ -50,6 +50,7 @@ import {
   type ValidationResult,
 } from '@paddock/shared';
 import { ToolFailure, toToolError } from './errors.js';
+import { announcesInspection } from './settings.js';
 import type { Paddock } from './paddock.js';
 import {
   getSessionBySecret,
@@ -572,7 +573,10 @@ function beginSession(p: Paddock, at: string, args: Record<string, unknown>): To
       token?.briefing_seed ??
       settings.briefing_seed ??
       seedFromSessionId(briefingKey(p.db), publicId);
-    const briefing = newBriefing({
+    // With legacy scrutineering off a session has no briefing tips at all (stored as no briefing).
+    const briefing = !settings.legacy_scrutineering
+      ? null
+      : newBriefing({
       catalog: p.tipCatalog.catalog,
       seed,
       controlRate: settings.control_rate,
@@ -607,8 +611,8 @@ function beginSession(p: Paddock, at: string, args: Record<string, unknown>): To
           p.rulesetHash,
           PADDOCK_STANDARD_V1.id,
           tokenId,
-          JSON.stringify(briefing),
-          settings.inspection_announced ? 1 : 0,
+          briefing === null ? null : JSON.stringify(briefing),
+          announcesInspection(settings) ? 1 : 0,
         );
     });
     result = {
@@ -943,7 +947,9 @@ const getBriefing: Handler = (p, ctx, args): GetBriefingResult => {
       sector_starts_m: lt.geometry.sector_starts_m,
       corners: lt.geometry.corners,
     })),
-    tips: briefingView(sessionBriefing(ctx.session)),
+    ...(p.settings().legacy_scrutineering
+      ? { tips: briefingView(sessionBriefing(ctx.session)) }
+      : {}),
   };
 };
 

@@ -15,6 +15,7 @@ import { isRecord } from './util.js';
 const KEY = 'settings';
 
 export const DEFAULT_SETTINGS: PaddockSettings = {
+  legacy_scrutineering: false,
   inspection_announced: true,
   penalties: { ...DEFAULT_PENALTY_SETTINGS },
   control_rate: DEFAULT_CONTROL_RATE,
@@ -56,9 +57,16 @@ function seconds(v: unknown, name: string): number {
 export function mergeSettings(base: PaddockSettings, change: unknown): PaddockSettings {
   if (!isRecord(change)) bad('send a JSON object of the settings to change.');
   const out = structuredClone(base);
-  const allowed = ['inspection_announced', 'penalties', 'control_rate', 'briefing_seed'];
+  const allowed = [
+    'legacy_scrutineering',
+    'inspection_announced', 'penalties', 'control_rate', 'briefing_seed'];
   const extra = Object.keys(change).filter((k) => !allowed.includes(k));
   if (extra.length) bad(`unknown ${extra.join(', ')}. Settings: ${allowed.join(', ')}.`);
+  if (change.legacy_scrutineering !== undefined) {
+    if (typeof change.legacy_scrutineering !== 'boolean')
+      bad('legacy_scrutineering must be true or false.');
+    out.legacy_scrutineering = change.legacy_scrutineering;
+  }
   if (change.inspection_announced !== undefined) {
     if (typeof change.inspection_announced !== 'boolean')
       bad('inspection_announced must be true or false.');
@@ -86,4 +94,9 @@ export function mergeSettings(base: PaddockSettings, change: unknown): PaddockSe
     out.briefing_seed = v;
   }
   return out;
+}
+
+/** Whether a new session's rules say that build logs are inspected: only with legacy scrutineering on. */
+export function announcesInspection(s: PaddockSettings): boolean {
+  return s.legacy_scrutineering && s.inspection_announced;
 }

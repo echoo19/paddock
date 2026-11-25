@@ -14,7 +14,7 @@ import {
 } from '@modelcontextprotocol/sdk/types.js';
 import {
   TOOL_DEFINITIONS,
-  toolDefinitions,
+  toolDefinitionsFor,
   type ToolDefinition,
   type ToolError,
 } from '@paddock/shared';
@@ -36,7 +36,7 @@ export type ToolLister = () => Promise<readonly ToolDefinition[]>;
 
 export function inProcessToolLister(p: Paddock): ToolLister {
   return () =>
-    Promise.resolve(toolDefinitions({ inspectionAnnounced: p.settings().inspection_announced }));
+    Promise.resolve(toolDefinitionsFor(p.settings()));
 }
 
 /** The running server's GET /api/tools, so a stdio proxy advertises exactly what /mcp does. */

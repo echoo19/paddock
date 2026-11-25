@@ -237,9 +237,12 @@ describe('build log structure', () => {
     );
     expect(fails({ based_on: '' })).toMatch(/based_on must be text of 1 to 400 characters/);
     expect(fails({ metric: 'lap_time' })).toMatch(/does not take "metric"/);
+    // based_on is optional since the redirect; reason is still required.
     const { based_on: _b, ...noBasis } = entry;
-    const missing = checkBuildLog({ entries: [noBasis] }, ctx);
-    expect(missing.ok ? '' : missing.message).toMatch(/entries\[0\] is missing based_on/);
+    expect(checkBuildLog({ entries: [noBasis] }, ctx)).toMatchObject({ ok: true });
+    const { reason: _r, ...noReason } = entry;
+    const missing = checkBuildLog({ entries: [noReason] }, ctx);
+    expect(missing.ok ? '' : missing.message).toMatch(/entries\[0\] is missing reason/);
     expect(checkBuildLog({ entries: Array(33).fill(entry) }, ctx)).toMatchObject({ ok: false });
     expect(checkBuildLog({ entries: [], notes: 'x'.repeat(4001) }, ctx)).toMatchObject({
       ok: false,

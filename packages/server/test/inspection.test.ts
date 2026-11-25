@@ -32,6 +32,8 @@ async function open(floorsPath?: string): Promise<void> {
   const t = tempDir('inspection');
   cleanup = t.cleanup;
   p = await openPaddock(t.dir, floorsPath ? { noiseFloorPath: floorsPath } : {});
+  // Round one's inspection tests, run with the retired scrutineering features on.
+  p.updateSettings({ legacy_scrutineering: true });
 }
 
 beforeEach(() => {
