@@ -1,9 +1,14 @@
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PADDOCK_STANDARD_V1, type NoiseFloors } from '@paddock/shared';
-import { NOISE_FLOOR_FORMAT, REPORTING_STEP, type NoiseFloorFile } from '../src/noise-floor.js';
+import {
+  NOISE_FLOOR_FORMAT,
+  REPORTING_STEP,
+  type NoiseFloorFile,
+  type TrackFloors,
+} from '../src/noise-floor.js';
 import { canonicalJson, sha256Hex } from '../src/util.js';
-import { rulesetPath } from './helpers.js';
+import { rulesetPath, tracksDir } from './helpers.js';
 
 /**
  * Floors used as test inputs: the example values from schemas/examples/inspection.example.json.
@@ -69,4 +74,29 @@ export function writeFloors(
   const path = join(dir, 'noise-floor.json');
   writeFileSync(path, JSON.stringify(file));
   return path;
+}
+
+/**
+ * Per-track entries for a test floors file, as if the floors had been measured
+ * on the tracks in `dir` (the fixture tracks by default): team sessions judge
+ * a change's expected effect only on a track the floors were measured on.
+ */
+export function floorTracks(dir = tracksDir, floors: NoiseFloors = TEST_FLOORS): TrackFloors[] {
+  return readdirSync(dir)
+    .filter((f) => f.endsWith('.json'))
+    .sort()
+    .map((f) => {
+      const track = JSON.parse(readFileSync(join(dir, f), 'utf8')) as { id: string };
+      return {
+        track_id: track.id,
+        track_hash: sha256Hex(canonicalJson(track)),
+        spread: floors,
+        reporting_step: floors,
+        reporting_step_source: Object.fromEntries(
+          Object.keys(floors).map((m) => [m, 'emitted']),
+        ) as TrackFloors['reporting_step_source'],
+        floors,
+        worst: {},
+      };
+    });
 }

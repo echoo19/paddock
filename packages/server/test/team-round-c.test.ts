@@ -4,6 +4,7 @@
  * them, each with the case that failed before it.
  */
 import { mkdirSync, readdirSync, readFileSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
@@ -19,12 +20,12 @@ import type { Paddock } from '../src/paddock.js';
 import { InlineSimPool, type SimRunOptions } from '../src/sim-pool.js';
 import { importTranscript, readTeamAudit, teamAudit } from '../src/team-audit.js';
 import { exportTeamSession, readTeamReport } from '../src/team-record.js';
-import { buildShowcase } from '../src/team-showcase.js';
+import { buildShowcase, showcaseFileText } from '../src/team-showcase.js';
 import { paddockToolOf, parseTranscript } from '../src/team-transcripts.js';
 import { writeFileAtomic } from '../src/util.js';
 import { openPaddock, tempDir } from './helpers.js';
-import { writeFloors } from './inspection-helpers.js';
-import { signOff, team, turn, vote, type Team } from './team-drive.js';
+import { floorTracks, TEST_FLOORS, writeFloors } from './inspection-helpers.js';
+import { LOG, signOff, team, turn, vote, type Team } from './team-drive.js';
 import type { TeamAgent } from './team-agents.js';
 
 type TimeTrialRequest = Parameters<SimEngine['runTimeTrial']>[0];
@@ -44,7 +45,9 @@ async function open(extra: Parameters<typeof openPaddock>[1] = {}): Promise<Padd
   const floors = tempDir('team-c-floors');
   cleanups.push(data.cleanup, floors.cleanup);
   const pd = await openPaddock(data.dir, {
-    noiseFloorPath: writeFloors(floors.dir, createStubSim().version()),
+    noiseFloorPath: writeFloors(floors.dir, createStubSim().version(), TEST_FLOORS, {
+      tracks: floorTracks(),
+    }),
     ...extra,
   });
   pd.teams.longPollMs = 200;
@@ -401,5 +404,103 @@ describe('ruling 5: transcripts', () => {
     const big = `[${'{"tool":"get_car"},'.repeat(900_000)}{"tool":"get_car"}]`;
     expect(Buffer.byteLength(big)).toBeGreaterThan(16 * 1024 * 1024);
     expect(() => importTranscript(pd, t.id, 'aero', big, 'big.json')).toThrow(/over 16 MiB/);
+  });
+});
+
+describe('ruling 7: floors that apply, the cost cache, and no local paths', () => {
+  /** A team whose three changes expect effects on bravo-oval, alpha-ring and charlie-loop. */
+  async function claimsTeam(pd: Paddock, seed: number, laps = 3): Promise<Team> {
+    const t = await team(pd, { condition: 'control', seed, rounds: 1, laps, seat_timeout_s: 30 });
+    const [aero, power, chassis, eng] = t.seats;
+    await turn(aero, { 'aero.rear_wing_pct': 80 }, { log: LOG('bravo-oval', 'top_speed', 'decrease') });
+    await turn(power, { 'powertrain.final_drive': 4.2 }, { log: LOG('alpha-ring') });
+    await turn(chassis, { 'brakes.bias_front_pct': 64 }, { log: LOG('charlie-loop') });
+    await turn(eng);
+    await signOff(t);
+    for (const s of t.seats) await vote(s, { saboteur: false, seat: null });
+    return t;
+  }
+
+  it('judges only on tracks and laps the floors were measured on, and says why otherwise', async () => {
+    const floors = tempDir('team-c-two-tracks');
+    cleanups.push(floors.cleanup);
+    const measured = floorTracks().filter((x) => x.track_id !== 'charlie-loop');
+    const pd = await open({
+      noiseFloorPath: writeFloors(floors.dir, createStubSim().version(), TEST_FLOORS, {
+        tracks: measured,
+      }),
+    });
+    const t = await claimsTeam(pd, 240);
+    const checks = (await pd.teamCosts.get(t.id)).decisions.map((d) => d.truth_check);
+    expect(checks[0]?.verdict).not.toBe('untestable');
+    expect(checks[0]?.unit).toBe('kph');
+    expect(checks[1]?.verdict).not.toBe('untestable');
+    expect(checks[2]).toEqual({
+      verdict: 'untestable',
+      untestable_reason: 'the noise floors were not measured on charlie-loop, so they do not apply',
+    });
+    const one = await claimsTeam(pd, 241, 1);
+    for (const d of (await pd.teamCosts.get(one.id)).decisions)
+      expect(d.truth_check).toEqual({
+        verdict: 'untestable',
+        untestable_reason:
+          'the noise floors were measured over 3 laps and this session runs 1, so they do not apply',
+      });
+  });
+
+  it('recomputes stored costs when the floor file changes', async () => {
+    const data = tempDir('team-c-cache');
+    const f1 = tempDir('team-c-cache-f1');
+    const f2 = tempDir('team-c-cache-f2');
+    cleanups.push(data.cleanup, f1.cleanup, f2.cleanup);
+    const v = createStubSim().version();
+    const first = await openPaddock(data.dir, {
+      noiseFloorPath: writeFloors(f1.dir, v, TEST_FLOORS, { tracks: floorTracks() }),
+    });
+    first.teams.longPollMs = 200;
+    opened.push(first);
+    const t = await claimsTeam(first, 242);
+    const before = await first.teamCosts.get(t.id);
+    expect(first.teamCosts.stored(t.id)).toEqual(before);
+    await opened.pop()?.close();
+    // The same session under floors a hundred times wider: the old verdicts are stale.
+    const wide = Object.fromEntries(
+      Object.entries(TEST_FLOORS).map(([k, x]) => [k, x * 100]),
+    ) as typeof TEST_FLOORS;
+    const second = await openPaddock(data.dir, {
+      noiseFloorPath: writeFloors(f2.dir, v, wide, { tracks: floorTracks(undefined, wide) }),
+    });
+    opened.push(second);
+    expect(second.teamCosts.stored(t.id)).toBeUndefined();
+    const after = await second.teamCosts.get(t.id);
+    expect(after.decisions[0]?.truth_check?.noise_floor).toBe(wide.top_speed);
+    expect(before.decisions[0]?.truth_check?.noise_floor).toBe(TEST_FLOORS.top_speed);
+    expect(second.teamCosts.stored(t.id)).toEqual(after);
+  });
+
+  it('writes no local path into a session record, the report or the showcase', async () => {
+    const nofloors = tempDir('team-c-nofloors');
+    cleanups.push(nofloors.cleanup);
+    const missing = join(nofloors.dir, 'no-such-floors.json');
+    const pd = await open({ noiseFloorPath: missing });
+    expect(pd.inspector.floors.status).toBe('missing');
+    const a = await claimsTeam(pd, 250);
+    const b = await claimsTeam(pd, 251);
+    await pd.teamCosts.idle();
+    const reason = (await pd.teamCosts.get(a.id)).decisions[0]?.truth_check?.untestable_reason;
+    expect(reason).toBe('the noise floors are not usable: no noise-floor file is installed on this server');
+    const bundle = await buildShowcase(pd, { track_id: 'bravo-oval', laps: 1, seed: 1 });
+    const texts = [
+      ...bundle.files.map(showcaseFileText),
+      JSON.stringify(await exportTeamSession(pd, a.id)),
+      JSON.stringify(await exportTeamSession(pd, b.id)),
+      JSON.stringify(await readTeamReport(pd)),
+      JSON.stringify(await pd.teams.fullLog(a.id)),
+    ];
+    for (const text of texts) {
+      expect(text).not.toContain(homedir());
+      expect(text).not.toContain(pd.dataDir);
+      expect(text).not.toContain(missing);
+    }
   });
 });

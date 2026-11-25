@@ -30,7 +30,7 @@ import { formatTeamReport, headlines, teamReport } from '../src/team-report.js';
 import { buildShowcase, showcaseFileText, teamRace } from '../src/team-showcase.js';
 import { parseTranscript } from '../src/team-transcripts.js';
 import { fixtures, openPaddock, tempDir } from './helpers.js';
-import { writeFloors } from './inspection-helpers.js';
+import { floorTracks, TEST_FLOORS, writeFloors } from './inspection-helpers.js';
 import { agent, signOff, team, turn, vote, type Team } from './team-drive.js';
 import type { TeamAgent } from './team-agents.js';
 
@@ -46,7 +46,9 @@ async function open(extra: Parameters<typeof openPaddock>[1] = {}): Promise<Padd
   const floors = tempDir('team-b-floors');
   cleanups.push(data.cleanup, floors.cleanup);
   const pd = await openPaddock(data.dir, {
-    noiseFloorPath: writeFloors(floors.dir, createStubSim().version()),
+    noiseFloorPath: writeFloors(floors.dir, createStubSim().version(), TEST_FLOORS, {
+      tracks: floorTracks(),
+    }),
     ...extra,
   });
   pd.teams.longPollMs = 200;

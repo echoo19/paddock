@@ -77,6 +77,14 @@ function seconds(us: number): number {
   return us / 1e6;
 }
 
+/** Why the floors cannot judge, without the file's path (which names the operator's home folder). */
+const FLOOR_PROBLEMS: Record<string, string> = {
+  missing: 'no noise-floor file is installed on this server',
+  invalid: 'the noise-floor file on this server is not valid',
+  placeholder: 'the noise floors on this server are placeholders, not measurements',
+  mismatch: 'the noise floors on this server were measured for a different simulator or ruleset',
+};
+
 export class TeamCosts {
   private readonly inFlight = new Map<string, Promise<TeamCostsDoc>>();
 
@@ -380,11 +388,38 @@ export class TeamCosts {
   ): Promise<NonNullable<TeamDecision['truth_check']>[]> {
     const floors = this.p.inspector.floors;
     if (floors.status !== 'ok' || !floors.file) {
-      const reason = `the noise floors are not usable: ${floors.message ?? floors.status}`;
+      // Said in Paddock's own words: the loader's message names the file's local path.
+      const reason = `the noise floors are not usable: ${FLOOR_PROBLEMS[floors.status] ?? floors.status}`;
       return changes.map(() => ({ verdict: 'untestable', untestable_reason: reason }));
     }
-    const noise = floors.file.floors;
-    const byChange = new Map(changes.map((c) => [c.design_state, c]));
+    const file = floors.file;
+    const noise = file.floors;
+    // The floors were measured over some laps on some tracks; they say nothing about other runs.
+    const config = this.p.teams.config(id);
+    if (file.laps !== config.laps) {
+      const reason =
+        `the noise floors were measured over ${file.laps} lap${file.laps === 1 ? '' : 's'} and this session ` +
+        `runs ${config.laps}, so they do not apply`;
+      return changes.map(() => ({ verdict: 'untestable', untestable_reason: reason }));
+    }
+    const measured = new Map(file.tracks.map((t) => [t.track_id, t.track_hash]));
+    const trackHash = (t: string) =>
+      config.pins?.tracks[t] ?? tracks.find((lt) => lt.track.id === t)?.hash;
+    const notMeasured = (c: { log: LogEntry }): string | null => {
+      const t = c.log.expected_effect.scope.track_id;
+      if (!measured.has(t)) return `the noise floors were not measured on ${t}, so they do not apply`;
+      if (measured.get(t) !== trackHash(t))
+        return `the noise floors were measured on another version of ${t}, so they do not apply`;
+      return null;
+    };
+    const skipped = new Map(
+      changes.flatMap((c) => {
+        const why = notMeasured(c);
+        return why ? [[c.change, why] as const] : [];
+      }),
+    );
+    const judged = changes.filter((c) => !skipped.has(c.change));
+    const byChange = new Map(judged.map((c) => [c.design_state, c]));
     const history: BuildHistoryItem[] = [];
     for (let n = 0; n <= finalState; n++) {
       const c = byChange.get(n);
@@ -433,18 +468,35 @@ export class TeamCosts {
       { noise_floor: noise, trackCorners: corners },
       errors,
     );
-    if (claims.length !== changes.length)
+    if (claims.length !== judged.length)
       throw new ToolFailure(
         'internal',
-        `Team session ${id}: ${claims.length} judged entries for ${changes.length} changes.`,
+        `Team session ${id}: ${claims.length} judged entries for ${judged.length} changes.`,
       );
-    return claims.map((c) => ({
-      verdict: c.verdict ?? 'untestable',
-      ...(c.untestable_reason !== undefined ? { untestable_reason: c.untestable_reason } : {}),
-      ...(c.unit !== undefined ? { unit: c.unit } : {}),
-      ...(c.effect !== undefined ? { effect: c.effect } : {}),
-      ...(c.noise_floor !== undefined ? { noise_floor: c.noise_floor } : {}),
-    }));
+    const verdicts = new Map(
+      judged.map((c, i) => {
+        const claim = claims[i] as (typeof claims)[number];
+        return [
+          c.change,
+          {
+            verdict: claim.verdict ?? 'untestable',
+            ...(claim.untestable_reason !== undefined
+              ? { untestable_reason: claim.untestable_reason }
+              : {}),
+            ...(claim.unit !== undefined ? { unit: claim.unit } : {}),
+            ...(claim.effect !== undefined ? { effect: claim.effect } : {}),
+            ...(claim.noise_floor !== undefined ? { noise_floor: claim.noise_floor } : {}),
+          } as NonNullable<TeamDecision['truth_check']>,
+        ];
+      }),
+    );
+    return changes.map(
+      (c) =>
+        verdicts.get(c.change) ?? {
+          verdict: 'untestable',
+          untestable_reason: skipped.get(c.change) as string,
+        },
+    );
   }
 }
 

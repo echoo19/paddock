@@ -48,7 +48,11 @@ import {
   USAGE,
   type CliIo,
 } from '../src/index.js';
-import { writeFloors } from '../../server/test/inspection-helpers.js';
+import {
+  floorTracks,
+  TEST_FLOORS,
+  writeFloors,
+} from '../../server/test/inspection-helpers.js';
 import {
   baselinesDir,
   ok,
@@ -1004,7 +1008,9 @@ describe('team records from the command line', () => {
     const { dir, common } = await setup('team-records');
     const floors = tempDir('cli-team-floors');
     cleanups.push(floors.cleanup);
-    const floorPath = writeFloors(floors.dir, createStubSim().version());
+    const floorPath = writeFloors(floors.dir, createStubSim().version(), TEST_FLOORS, {
+      tracks: floorTracks(),
+    });
     const owner = await ownerFor(dir, { noiseFloorPath: floorPath });
     const a = await playTeam(owner.paddock, 51, 'sabotage');
     const b = await playTeam(owner.paddock, 52, 'control');
