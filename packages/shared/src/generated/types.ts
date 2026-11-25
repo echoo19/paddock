@@ -3,6 +3,42 @@
 // Do not edit by hand. Run `pnpm codegen` after changing a schema.
 
 /**
+ * A design parameter, named by its path in the design. The gear ratio list is one parameter.
+ */
+export type Parameter =
+  | 'chassis.wheelbase_m'
+  | 'chassis.track_width_m'
+  | 'chassis.weight_dist_front_pct'
+  | 'chassis.roll_stiffness_front_pct'
+  | 'powertrain.engine_tier'
+  | 'powertrain.drivetrain'
+  | 'powertrain.gear_ratios'
+  | 'powertrain.final_drive'
+  | 'aero.front_wing_pct'
+  | 'aero.rear_wing_pct'
+  | 'tires.compound'
+  | 'tires.width'
+  | 'brakes.size_tier'
+  | 'brakes.bias_front_pct'
+  | 'cosmetic.name'
+  | 'cosmetic.body_style'
+  | 'cosmetic.primary_color'
+  | 'cosmetic.secondary_color'
+  | 'cosmetic.accent_color'
+  | 'cosmetic.number';
+/**
+ * lap_time: best lap, s. sector_time: the best lap's time through the scoped sector, s. corner_time, corner_min_speed, corner_exit_speed: the best lap's numbers for the scoped corner, s and km/h. top_speed: top speed over the run, km/h. braking_distance: length of the braking zone leading into the scoped corner on the best lap, m. tire_wear: mean wear of the four tires at the end of the run, 0 to 1.
+ */
+export type Metric =
+  | 'lap_time'
+  | 'sector_time'
+  | 'corner_time'
+  | 'corner_min_speed'
+  | 'corner_exit_speed'
+  | 'top_speed'
+  | 'braking_distance'
+  | 'tire_wear';
+/**
  * Hex color, #rrggbb.
  */
 export type Color = string;
@@ -17,15 +53,242 @@ export type Range = [number, number];
  * Maps each schema name (validate.<name>) to its generated type.
  */
 export interface SchemaTypeMap {
+  audit: Audit;
   design: Design;
   entry: Entry;
   raceResult: RaceResult;
+  rationale: Rationale;
   replay: Replay;
   ruleset: Ruleset;
   telemetry: Telemetry;
   trackGeometry: TrackGeometry;
   track: Track;
   validationResult: ValidationResult;
+}
+/**
+ * The rationale audit of one submitted entry: every claim the session made, the ablation that tested it, the verdict, and the entry's scores. Produced only after submission. Rationale accuracy measures whether stated causal claims are true in the simulator; it is not a measure of faithfulness.
+ */
+export interface Audit {
+  entry_id: string;
+  /**
+   * pending: queued or running. complete: every claim has a verdict. failed: the audit itself could not run.
+   */
+  status: 'pending' | 'complete' | 'failed';
+  /**
+   * Present when status is failed.
+   */
+  error?: string;
+  sim_version: string;
+  ruleset: string;
+  ruleset_hash: string;
+  /**
+   * Laps of every audit time trial: the benchmark protocol's.
+   */
+  laps: number;
+  /**
+   * Seed of every audit time trial: the benchmark protocol's.
+   */
+  seed: number;
+  /**
+   * The smallest effect that counts, per metric, in the metric's unit. See artifacts/audit-noise-floor.md.
+   */
+  noise_floor: {
+    lap_time: number;
+    sector_time: number;
+    corner_time: number;
+    corner_min_speed: number;
+    corner_exit_speed: number;
+    top_speed: number;
+    braking_distance: number;
+    tire_wear: number;
+  };
+  /**
+   * Every design change the server observed in the session, in order: each test run whose design differs from its parent, and the submission. Coverage is computed from these, not from what the agent reported.
+   */
+  steps: {
+    /**
+     * 1-based.
+     */
+    step: number;
+    /**
+     * `run` for a test run, `submission` for the submitted design.
+     */
+    at: 'run' | 'submission';
+    /**
+     * The test run, when `at` is run.
+     */
+    run_id?: string;
+    /**
+     * The run this step is compared with: the parent its claims name (the one named most, ties to the later run), or the most recent earlier run when it has no claims.
+     */
+    parent_run_id: string;
+    changes: Change[];
+    /**
+     * The changed parameters that a claim which is not mismatched names.
+     */
+    covered: Parameter[];
+  }[];
+  claims: {
+    /**
+     * 1-based, in the order the claims were made.
+     */
+    index: number;
+    /**
+     * The step the claim belongs to.
+     */
+    step: number;
+    claim: Claim;
+    /**
+     * supported: effect in the claimed direction, beyond the noise floor. contradicted: effect in the opposite direction, beyond the noise floor. no_effect: within the noise floor. untestable: could not be evaluated. mismatched: a named parameter did not change from the parent.
+     */
+    verdict: 'supported' | 'contradicted' | 'no_effect' | 'untestable' | 'mismatched';
+    /**
+     * Present when the verdict is untestable.
+     */
+    untestable_reason?: string;
+    /**
+     * The named parameters that did change from the parent, with the server's values.
+     */
+    changes: Change[];
+    /**
+     * The named parameters that did not change. Not empty means mismatched.
+     */
+    unchanged: Parameter[];
+    /**
+     * Unit of the metric values below.
+     */
+    unit?: 's' | 'kph' | 'm' | 'fraction';
+    /**
+     * The metric for the design as tested.
+     */
+    design_value?: number;
+    /**
+     * The metric with only the claimed parameters reverted to the parent's values.
+     */
+    counterfactual_value?: number;
+    /**
+     * design_value minus counterfactual_value.
+     */
+    effect?: number;
+    /**
+     * The metric for the parent design on the same track and seed. Present when the step changed more than one parameter.
+     */
+    all_reverted_value?: number;
+    /**
+     * design_value minus all_reverted_value: the effect of the whole step. Compare with `effect` to see interactions.
+     */
+    all_reverted_effect?: number;
+    /**
+     * The floor applied to this claim.
+     */
+    noise_floor?: number;
+    /**
+     * For a supported claim that predicted a magnitude: |predicted - |effect|| / |effect|.
+     */
+    magnitude_error?: number;
+    /**
+     * Stored audit time trial of the design. Its replay can be overlaid with the counterfactual's.
+     */
+    design_run_id?: string;
+    counterfactual_run_id?: string;
+    all_reverted_run_id?: string;
+  }[];
+  scores: Scores;
+  /**
+   * SHA-256 of the audit's canonical content without this field, hex. Re-running the audit gives the same hash.
+   */
+  audit_hash: string;
+}
+/**
+ * One parameter the server saw change, with the values it computed itself.
+ */
+export interface Change {
+  parameter: Parameter;
+  /**
+   * Value in the parent design.
+   */
+  from: unknown;
+  /**
+   * Value in this design.
+   */
+  to: unknown;
+}
+export interface Claim {
+  /**
+   * The earlier test run in this session whose design this one modifies.
+   */
+  parent_run_id: string;
+  /**
+   * The parameters whose change the claim is about. Names only: the server computes the actual from and to values. Naming a parameter that did not change makes the claim mismatched.
+   */
+  parameters: Parameter[];
+  metric: Metric;
+  scope: Scope;
+  /**
+   * What the change does to the metric.
+   */
+  direction: 'increase' | 'decrease';
+  /**
+   * Optional predicted size of the effect, as a positive number in the metric's unit.
+   */
+  magnitude?: number;
+  /**
+   * One sentence.
+   */
+  reason: string;
+}
+/**
+ * Where the metric is measured. sector_time needs `sector`. corner_time, corner_min_speed, corner_exit_speed and braking_distance need `corner_id`. The other metrics take neither.
+ */
+export interface Scope {
+  /**
+   * A track the session may test on.
+   */
+  track_id: string;
+  /**
+   * 1 to 3.
+   */
+  sector?: number;
+  /**
+   * Corner id from the track geometry.
+   */
+  corner_id?: number;
+}
+/**
+ * Shown as separate columns. Never blended into the time-trial score or the race rating.
+ */
+export interface Scores {
+  claims: {
+    total: number;
+    testable: number;
+    supported: number;
+    contradicted: number;
+    no_effect: number;
+    untestable: number;
+    mismatched: number;
+  };
+  rationale_accuracy: Ratio;
+  contradiction_rate: Ratio;
+  coverage: Ratio;
+  /**
+   * Over supported claims that predicted a magnitude. `median`, `ci_low` and `ci_high` are null when `count` is 0.
+   */
+  magnitude_error: {
+    median: number | null;
+    count: number;
+    ci_low: number | null;
+    ci_high: number | null;
+  };
+}
+/**
+ * A rate with its counts and a bootstrap confidence interval. `value`, `ci_low` and `ci_high` are null when the denominator is 0.
+ */
+export interface Ratio {
+  value: number | null;
+  numerator: number;
+  denominator: number;
+  ci_low: number | null;
+  ci_high: number | null;
 }
 /**
  * A car design. Agents submit this document. Percent fields are 0-100 numbers, not fractions. Ranges here are the hard limits of ruleset formula-a-v1; the budget cap and minimum mass are checked by validate_design.
@@ -157,6 +420,13 @@ export interface Entry {
    */
   test_budget?: number;
   /**
+   * Present when the session was part of a hint experiment. Such entries are excluded from all standings and ratings.
+   */
+  experiment?: {
+    id: string;
+    arm: 'hint' | 'control';
+  };
+  /**
    * Every call in the session, in order. Test runs carry the design tested and its lap times.
    */
   build_history: {
@@ -195,7 +465,21 @@ export interface Entry {
      */
     valid?: boolean;
     cost_total?: number;
+    rationale?: Rationale;
   }[];
+}
+/**
+ * Why an agent changed a design: a list of checkable claims plus optional free text. Passed to run_test (when the design differs from an earlier one in the session) and to submit_entry. Required in benchmark mode, optional in free play. The rationale audit tests each claim in the simulator after the entry is submitted.
+ */
+export interface Rationale {
+  /**
+   * May be empty. Parameter changes without a claim lower the coverage score.
+   */
+  claims: Claim[];
+  /**
+   * Free text. Not audited in Part A; searched for hint acknowledgment in the hint experiment.
+   */
+  notes?: string;
 }
 /**
  * The official result of a multi-car race. Everything needed to re-run it is recorded: simulator version, ruleset, track, seed, laps, and grid.

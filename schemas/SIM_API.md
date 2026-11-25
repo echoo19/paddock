@@ -52,6 +52,10 @@ interface TimeTrialRequest {
   record_replay?: boolean; // default true
   car_id?: string;         // default "car"
   name?: string;           // default design.cosmetic.name or "Car"
+  start_offset?: {         // default none. Used only to measure noise floors, never for scores
+    back_m?: number;       // 0..=5, how far behind its normal start position the car begins
+    lateral_m?: number;    // -1..=1, sideways shift from its normal start position, positive to the right
+  };
 }
 
 interface RaceRequest {
@@ -107,6 +111,7 @@ interface RaceCar {
 
 - **Units and axes.** SI. x right, y down. Heading 0 points along +x and grows clockwise on screen. Percent fields are 0-100.
 - **Determinism.** Same request JSON gives the same response bytes for a given `sim_version`. The seed is the only source of randomness.
+- **Start offset.** `start_offset` moves a time trial's standing start by a small amount. A request without it, or with both values 0, gives exactly the bytes it gave before the field existed, including the replay hash. It exists so the server can estimate how much each telemetry metric moves under a tiny change in start conditions (the rationale audit's noise floor). Scores, test runs, and audit comparisons never use it.
 - **Seeds.** Integers 0 to 4294967295. `generate_track` rejects anything else with `invalid_request`.
 - **Rulesets are immutable.** A ruleset `id` names one exact document. Any change to costs, limits, or components ships under a new id.
 

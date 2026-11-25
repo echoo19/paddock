@@ -172,6 +172,20 @@ Race view, garage, entry detail with build history, standings, live workshop.
 
 **Gate:** the Definition of done below.
 
+### Phase 8: Rationale audit and hint experiment
+
+Added on 2026-11-24. Numbered 8 because it was added last, but it is built alongside Phases 5 and 6 and its gate is run before Phase 7's final pass, so Phase 7 still closes the build. Schemas first (`rationale`, `audit`), then the server (claims on `run_test` and `submit_entry`, the ablation engine, scores, the hint experiment), then the web UI (audit tab with ghost overlay, standings columns), then `paddock bench`. Part A is built before Part B.
+
+**Gate:**
+
+- A mock agent submits scripted claims: one known true, one known false, one with no effect (a cosmetic change claimed to cut lap time), and one mismatched. The audit returns the expected verdict for each.
+- Audit runs do not change the session's remaining test budget.
+- No audit data is reachable before submission, tested through every tool and endpoint, including with the misbehaving mock agent.
+- Re-running an audit reproduces identical results.
+- Coverage is computed from server-observed diffs, not from what the agent reported.
+- Hint sessions never appear in standings.
+- The audit tab renders with verdicts and the ghost overlay, with screenshots saved to `artifacts/screens/`.
+
 ## Testing and verification
 
 A benchmark is only worth something if its numbers are trustworthy, so testing carries more weight here than in a typical app.
@@ -213,9 +227,11 @@ v1 is done when qa-verifier, starting from a fresh context and a clean clone, co
 - [ ] A new entry can be added, raced against saved entries, run through the gauntlet, removed, exported, and re-imported.
 - [ ] `paddock bench` runs the Paddock Standard v1 protocol and prints time-trial score, race rating, and gap closed.
 - [ ] Re-running any stored race from its seed reproduces the stored result hash.
-- [ ] All gates 0 to 6 still pass. `./check.sh` is green.
+- [ ] The rationale audit gate (Phase 8) passes: expected verdicts for scripted true, false, no-effect, and mismatched claims; no change to test budget; no audit data reachable before submission; identical results on re-run; coverage from server-observed diffs; hint sessions absent from standings; the audit tab with verdicts and ghost overlay, with screenshots in `artifacts/screens/`.
+- [ ] `paddock bench` prints the rationale audit scores next to the time-trial score, race rating, and gap closed.
+- [ ] All gates 0 to 6 and 8 still pass. `./check.sh` is green.
 - [ ] Every item on the visual checklist has a screenshot in `artifacts/screens/`.
-- [ ] The README covers: what Paddock is, quickstart, connecting Claude Code and Codex, the benchmark protocol, and how to add a track.
+- [ ] The README covers: what Paddock is, quickstart, connecting Claude Code and Codex, the benchmark protocol, the rationale audit (what it measures and what it does not), and how to add a track.
 - [ ] `REPORT.md` is written, and `BLOCKERS.md` is either empty or every item in it is listed under known gaps.
 
 ## Kickoff prompt

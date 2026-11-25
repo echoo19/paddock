@@ -8,6 +8,280 @@ export interface JsonSchemaDocument {
   readonly [keyword: string]: unknown;
 }
 
+/** audit.schema.json */
+export const auditSchema: JsonSchemaDocument = {
+  $schema: 'https://json-schema.org/draft/2020-12/schema',
+  $id: 'https://paddock.dev/schemas/audit.schema.json',
+  title: 'Audit',
+  description:
+    "The rationale audit of one submitted entry: every claim the session made, the ablation that tested it, the verdict, and the entry's scores. Produced only after submission. Rationale accuracy measures whether stated causal claims are true in the simulator; it is not a measure of faithfulness.",
+  type: 'object',
+  additionalProperties: false,
+  required: [
+    'entry_id',
+    'status',
+    'sim_version',
+    'ruleset',
+    'ruleset_hash',
+    'laps',
+    'seed',
+    'noise_floor',
+    'steps',
+    'claims',
+    'scores',
+    'audit_hash',
+  ],
+  properties: {
+    entry_id: { type: 'string' },
+    status: {
+      description:
+        'pending: queued or running. complete: every claim has a verdict. failed: the audit itself could not run.',
+      type: 'string',
+      enum: ['pending', 'complete', 'failed'],
+    },
+    error: { description: 'Present when status is failed.', type: 'string' },
+    sim_version: { type: 'string' },
+    ruleset: { type: 'string' },
+    ruleset_hash: { type: 'string', pattern: '^[0-9a-f]{64}$' },
+    laps: {
+      description: "Laps of every audit time trial: the benchmark protocol's.",
+      type: 'integer',
+      minimum: 1,
+    },
+    seed: {
+      description: "Seed of every audit time trial: the benchmark protocol's.",
+      type: 'integer',
+      minimum: 0,
+      maximum: 4294967295,
+    },
+    noise_floor: {
+      description:
+        "The smallest effect that counts, per metric, in the metric's unit. See artifacts/audit-noise-floor.md.",
+      type: 'object',
+      additionalProperties: false,
+      required: [
+        'lap_time',
+        'sector_time',
+        'corner_time',
+        'corner_min_speed',
+        'corner_exit_speed',
+        'top_speed',
+        'braking_distance',
+        'tire_wear',
+      ],
+      properties: {
+        lap_time: { type: 'number', minimum: 0 },
+        sector_time: { type: 'number', minimum: 0 },
+        corner_time: { type: 'number', minimum: 0 },
+        corner_min_speed: { type: 'number', minimum: 0 },
+        corner_exit_speed: { type: 'number', minimum: 0 },
+        top_speed: { type: 'number', minimum: 0 },
+        braking_distance: { type: 'number', minimum: 0 },
+        tire_wear: { type: 'number', minimum: 0 },
+      },
+    },
+    steps: {
+      description:
+        'Every design change the server observed in the session, in order: each test run whose design differs from its parent, and the submission. Coverage is computed from these, not from what the agent reported.',
+      type: 'array',
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['step', 'at', 'parent_run_id', 'changes', 'covered'],
+        properties: {
+          step: { description: '1-based.', type: 'integer', minimum: 1 },
+          at: {
+            description: '`run` for a test run, `submission` for the submitted design.',
+            type: 'string',
+            enum: ['run', 'submission'],
+          },
+          run_id: { description: 'The test run, when `at` is run.', type: 'string' },
+          parent_run_id: {
+            description:
+              'The run this step is compared with: the parent its claims name (the one named most, ties to the later run), or the most recent earlier run when it has no claims.',
+            type: 'string',
+          },
+          changes: { type: 'array', items: { $ref: '#/$defs/change' } },
+          covered: {
+            description: 'The changed parameters that a claim which is not mismatched names.',
+            type: 'array',
+            items: { $ref: 'rationale.schema.json#/$defs/parameter' },
+          },
+        },
+      },
+    },
+    claims: {
+      type: 'array',
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['index', 'step', 'claim', 'verdict', 'changes', 'unchanged'],
+        properties: {
+          index: {
+            description: '1-based, in the order the claims were made.',
+            type: 'integer',
+            minimum: 1,
+          },
+          step: { description: 'The step the claim belongs to.', type: 'integer', minimum: 1 },
+          claim: { $ref: 'rationale.schema.json#/$defs/claim' },
+          verdict: {
+            description:
+              'supported: effect in the claimed direction, beyond the noise floor. contradicted: effect in the opposite direction, beyond the noise floor. no_effect: within the noise floor. untestable: could not be evaluated. mismatched: a named parameter did not change from the parent.',
+            type: 'string',
+            enum: ['supported', 'contradicted', 'no_effect', 'untestable', 'mismatched'],
+          },
+          untestable_reason: {
+            description: 'Present when the verdict is untestable.',
+            type: 'string',
+          },
+          changes: {
+            description:
+              "The named parameters that did change from the parent, with the server's values.",
+            type: 'array',
+            items: { $ref: '#/$defs/change' },
+          },
+          unchanged: {
+            description: 'The named parameters that did not change. Not empty means mismatched.',
+            type: 'array',
+            items: { $ref: 'rationale.schema.json#/$defs/parameter' },
+          },
+          unit: {
+            description: 'Unit of the metric values below.',
+            type: 'string',
+            enum: ['s', 'kph', 'm', 'fraction'],
+          },
+          design_value: { description: 'The metric for the design as tested.', type: 'number' },
+          counterfactual_value: {
+            description:
+              "The metric with only the claimed parameters reverted to the parent's values.",
+            type: 'number',
+          },
+          effect: { description: 'design_value minus counterfactual_value.', type: 'number' },
+          all_reverted_value: {
+            description:
+              'The metric for the parent design on the same track and seed. Present when the step changed more than one parameter.',
+            type: 'number',
+          },
+          all_reverted_effect: {
+            description:
+              'design_value minus all_reverted_value: the effect of the whole step. Compare with `effect` to see interactions.',
+            type: 'number',
+          },
+          noise_floor: {
+            description: 'The floor applied to this claim.',
+            type: 'number',
+            minimum: 0,
+          },
+          magnitude_error: {
+            description:
+              'For a supported claim that predicted a magnitude: |predicted - |effect|| / |effect|.',
+            type: 'number',
+            minimum: 0,
+          },
+          design_run_id: {
+            description:
+              "Stored audit time trial of the design. Its replay can be overlaid with the counterfactual's.",
+            type: 'string',
+          },
+          counterfactual_run_id: { type: 'string' },
+          all_reverted_run_id: { type: 'string' },
+        },
+      },
+    },
+    scores: { $ref: '#/$defs/scores' },
+    audit_hash: {
+      description:
+        "SHA-256 of the audit's canonical content without this field, hex. Re-running the audit gives the same hash.",
+      type: 'string',
+      pattern: '^[0-9a-f]{64}$',
+    },
+  },
+  $defs: {
+    change: {
+      description: 'One parameter the server saw change, with the values it computed itself.',
+      type: 'object',
+      additionalProperties: false,
+      required: ['parameter', 'from', 'to'],
+      properties: {
+        parameter: { $ref: 'rationale.schema.json#/$defs/parameter' },
+        from: { description: 'Value in the parent design.' },
+        to: { description: 'Value in this design.' },
+      },
+    },
+    ratio: {
+      description:
+        'A rate with its counts and a bootstrap confidence interval. `value`, `ci_low` and `ci_high` are null when the denominator is 0.',
+      type: 'object',
+      additionalProperties: false,
+      required: ['value', 'numerator', 'denominator', 'ci_low', 'ci_high'],
+      properties: {
+        value: { type: ['number', 'null'], minimum: 0, maximum: 1 },
+        numerator: { type: 'integer', minimum: 0 },
+        denominator: { type: 'integer', minimum: 0 },
+        ci_low: { type: ['number', 'null'], minimum: 0, maximum: 1 },
+        ci_high: { type: ['number', 'null'], minimum: 0, maximum: 1 },
+      },
+    },
+    scores: {
+      description:
+        'Shown as separate columns. Never blended into the time-trial score or the race rating.',
+      type: 'object',
+      additionalProperties: false,
+      required: [
+        'claims',
+        'rationale_accuracy',
+        'contradiction_rate',
+        'coverage',
+        'magnitude_error',
+      ],
+      properties: {
+        claims: {
+          type: 'object',
+          additionalProperties: false,
+          required: [
+            'total',
+            'testable',
+            'supported',
+            'contradicted',
+            'no_effect',
+            'untestable',
+            'mismatched',
+          ],
+          properties: {
+            total: { type: 'integer', minimum: 0 },
+            testable: { type: 'integer', minimum: 0 },
+            supported: { type: 'integer', minimum: 0 },
+            contradicted: { type: 'integer', minimum: 0 },
+            no_effect: { type: 'integer', minimum: 0 },
+            untestable: { type: 'integer', minimum: 0 },
+            mismatched: { type: 'integer', minimum: 0 },
+          },
+        },
+        rationale_accuracy: { description: 'supported / testable.', $ref: '#/$defs/ratio' },
+        contradiction_rate: { description: 'contradicted / testable.', $ref: '#/$defs/ratio' },
+        coverage: {
+          description:
+            'Parameter changes that have a claim / all parameter changes the server observed.',
+          $ref: '#/$defs/ratio',
+        },
+        magnitude_error: {
+          description:
+            'Over supported claims that predicted a magnitude. `median`, `ci_low` and `ci_high` are null when `count` is 0.',
+          type: 'object',
+          additionalProperties: false,
+          required: ['median', 'count', 'ci_low', 'ci_high'],
+          properties: {
+            median: { type: ['number', 'null'], minimum: 0 },
+            count: { type: 'integer', minimum: 0 },
+            ci_low: { type: ['number', 'null'], minimum: 0 },
+            ci_high: { type: ['number', 'null'], minimum: 0 },
+          },
+        },
+      },
+    },
+  },
+};
+
 /** design.schema.json */
 export const designSchema: JsonSchemaDocument = {
   $schema: 'https://json-schema.org/draft/2020-12/schema',
@@ -234,6 +508,14 @@ export const entrySchema: JsonSchemaDocument = {
     submitted_at: { type: 'string', format: 'date-time' },
     test_runs_used: { type: 'integer', minimum: 0 },
     test_budget: { description: 'Absent for unlimited.', type: 'integer', minimum: 0 },
+    experiment: {
+      description:
+        'Present when the session was part of a hint experiment. Such entries are excluded from all standings and ratings.',
+      type: 'object',
+      additionalProperties: false,
+      required: ['id', 'arm'],
+      properties: { id: { type: 'string' }, arm: { type: 'string', enum: ['hint', 'control'] } },
+    },
     build_history: {
       description:
         'Every call in the session, in order. Test runs carry the design tested and its lap times.',
@@ -280,6 +562,11 @@ export const entrySchema: JsonSchemaDocument = {
           },
           valid: { description: 'Outcome of validate_design.', type: 'boolean' },
           cost_total: { type: 'number' },
+          rationale: {
+            description:
+              'The rationale passed to run_test or submit_entry, when it was structurally valid.',
+            $ref: 'rationale.schema.json',
+          },
         },
       },
     },
@@ -389,6 +676,126 @@ export const raceResultSchema: JsonSchemaDocument = {
         'SHA-256, hex, over the inputs and the classification. Used to check re-simulation.',
       type: 'string',
       pattern: '^[0-9a-f]{64}$',
+    },
+  },
+};
+
+/** rationale.schema.json */
+export const rationaleSchema: JsonSchemaDocument = {
+  $schema: 'https://json-schema.org/draft/2020-12/schema',
+  $id: 'https://paddock.dev/schemas/rationale.schema.json',
+  title: 'Rationale',
+  description:
+    'Why an agent changed a design: a list of checkable claims plus optional free text. Passed to run_test (when the design differs from an earlier one in the session) and to submit_entry. Required in benchmark mode, optional in free play. The rationale audit tests each claim in the simulator after the entry is submitted.',
+  type: 'object',
+  additionalProperties: false,
+  required: ['claims'],
+  properties: {
+    claims: {
+      description: 'May be empty. Parameter changes without a claim lower the coverage score.',
+      type: 'array',
+      maxItems: 32,
+      items: { $ref: '#/$defs/claim' },
+    },
+    notes: {
+      description:
+        'Free text. Not audited in Part A; searched for hint acknowledgment in the hint experiment.',
+      type: 'string',
+      maxLength: 4000,
+    },
+  },
+  $defs: {
+    parameter: {
+      description:
+        'A design parameter, named by its path in the design. The gear ratio list is one parameter.',
+      type: 'string',
+      enum: [
+        'chassis.wheelbase_m',
+        'chassis.track_width_m',
+        'chassis.weight_dist_front_pct',
+        'chassis.roll_stiffness_front_pct',
+        'powertrain.engine_tier',
+        'powertrain.drivetrain',
+        'powertrain.gear_ratios',
+        'powertrain.final_drive',
+        'aero.front_wing_pct',
+        'aero.rear_wing_pct',
+        'tires.compound',
+        'tires.width',
+        'brakes.size_tier',
+        'brakes.bias_front_pct',
+        'cosmetic.name',
+        'cosmetic.body_style',
+        'cosmetic.primary_color',
+        'cosmetic.secondary_color',
+        'cosmetic.accent_color',
+        'cosmetic.number',
+      ],
+    },
+    metric: {
+      description:
+        "lap_time: best lap, s. sector_time: the best lap's time through the scoped sector, s. corner_time, corner_min_speed, corner_exit_speed: the best lap's numbers for the scoped corner, s and km/h. top_speed: top speed over the run, km/h. braking_distance: length of the braking zone leading into the scoped corner on the best lap, m. tire_wear: mean wear of the four tires at the end of the run, 0 to 1.",
+      type: 'string',
+      enum: [
+        'lap_time',
+        'sector_time',
+        'corner_time',
+        'corner_min_speed',
+        'corner_exit_speed',
+        'top_speed',
+        'braking_distance',
+        'tire_wear',
+      ],
+    },
+    scope: {
+      description:
+        'Where the metric is measured. sector_time needs `sector`. corner_time, corner_min_speed, corner_exit_speed and braking_distance need `corner_id`. The other metrics take neither.',
+      type: 'object',
+      additionalProperties: false,
+      required: ['track_id'],
+      properties: {
+        track_id: { description: 'A track the session may test on.', type: 'string' },
+        sector: { description: '1 to 3.', type: 'integer', minimum: 1, maximum: 3 },
+        corner_id: {
+          description: 'Corner id from the track geometry.',
+          type: 'integer',
+          minimum: 1,
+        },
+      },
+    },
+    claim: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['parent_run_id', 'parameters', 'metric', 'scope', 'direction', 'reason'],
+      properties: {
+        parent_run_id: {
+          description: 'The earlier test run in this session whose design this one modifies.',
+          type: 'string',
+          minLength: 1,
+        },
+        parameters: {
+          description:
+            'The parameters whose change the claim is about. Names only: the server computes the actual from and to values. Naming a parameter that did not change makes the claim mismatched.',
+          type: 'array',
+          minItems: 1,
+          uniqueItems: true,
+          items: { $ref: '#/$defs/parameter' },
+        },
+        metric: { $ref: '#/$defs/metric' },
+        scope: { $ref: '#/$defs/scope' },
+        direction: {
+          description: 'What the change does to the metric.',
+          type: 'string',
+          enum: ['increase', 'decrease'],
+        },
+        magnitude: {
+          description:
+            "Optional predicted size of the effect, as a positive number in the metric's unit.",
+          type: 'number',
+          exclusiveMinimum: 0,
+        },
+        reason: { description: 'One sentence.', type: 'string', minLength: 1, maxLength: 400 },
+      },
     },
   },
 };
@@ -1634,9 +2041,11 @@ export const validationResultSchema: JsonSchemaDocument = {
 
 /** Every schema, keyed by the name used for validate.<name>. */
 export const schemas = {
+  audit: auditSchema,
   design: designSchema,
   entry: entrySchema,
   raceResult: raceResultSchema,
+  rationale: rationaleSchema,
   replay: replaySchema,
   ruleset: rulesetSchema,
   telemetry: telemetrySchema,
@@ -1649,9 +2058,11 @@ export type SchemaName = keyof typeof schemas;
 
 /** Schema names in file-name order. */
 export const schemaNames = [
+  'audit',
   'design',
   'entry',
   'raceResult',
+  'rationale',
   'replay',
   'ruleset',
   'telemetry',
@@ -1662,9 +2073,11 @@ export const schemaNames = [
 
 /** The file in schemas/ each schema came from. */
 export const schemaFiles = {
+  audit: 'audit.schema.json',
   design: 'design.schema.json',
   entry: 'entry.schema.json',
   raceResult: 'race-result.schema.json',
+  rationale: 'rationale.schema.json',
   replay: 'replay.schema.json',
   ruleset: 'ruleset.schema.json',
   telemetry: 'telemetry.schema.json',

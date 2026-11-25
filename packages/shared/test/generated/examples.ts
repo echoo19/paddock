@@ -9,20 +9,24 @@
 // itself. test/schemas.test.ts checks that `value`, `json`, and the file on disk agree.
 
 import type {
+  Audit,
   Design,
   Entry,
   RaceResult,
+  Rationale,
   Replay,
   Telemetry,
   Track,
   TrackGeometry,
   ValidationResult,
 } from '../../src/generated/types.js';
+import auditExampleJson from '../../../../schemas/examples/audit.example.json' with { type: 'json' };
 import designMinimalJson from '../../../../schemas/examples/design.minimal.json' with { type: 'json' };
 import designReferenceJson from '../../../../schemas/examples/design.reference.json' with { type: 'json' };
 import entryBaselineJson from '../../../../schemas/examples/entry.baseline.json' with { type: 'json' };
 import entryExampleJson from '../../../../schemas/examples/entry.example.json' with { type: 'json' };
 import raceResultExampleJson from '../../../../schemas/examples/race-result.example.json' with { type: 'json' };
+import rationaleExampleJson from '../../../../schemas/examples/rationale.example.json' with { type: 'json' };
 import replayExampleJson from '../../../../schemas/examples/replay.example.json' with { type: 'json' };
 import telemetryExampleJson from '../../../../schemas/examples/telemetry.example.json' with { type: 'json' };
 import trackGeometryExampleJson from '../../../../schemas/examples/track-geometry.example.json' with { type: 'json' };
@@ -30,6 +34,110 @@ import trackExampleJson from '../../../../schemas/examples/track.example.json' w
 import trackGeneratedJson from '../../../../schemas/examples/track.generated.json' with { type: 'json' };
 import validationResultInvalidJson from '../../../../schemas/examples/validation-result.invalid.json' with { type: 'json' };
 import validationResultValidJson from '../../../../schemas/examples/validation-result.valid.json' with { type: 'json' };
+
+export const auditExampleExample = {
+  entry_id: 'ent_example',
+  status: 'complete',
+  sim_version: '0.5.1',
+  ruleset: 'formula-a-v1',
+  ruleset_hash: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+  laps: 3,
+  seed: 20261123,
+  noise_floor: {
+    lap_time: 0.02,
+    sector_time: 0.02,
+    corner_time: 0.01,
+    corner_min_speed: 0.2,
+    corner_exit_speed: 0.2,
+    top_speed: 0.2,
+    braking_distance: 1,
+    tire_wear: 0.001,
+  },
+  steps: [
+    {
+      step: 1,
+      at: 'run',
+      run_id: 'run_0004',
+      parent_run_id: 'run_0003',
+      changes: [
+        { parameter: 'aero.rear_wing_pct', from: 50, to: 65 },
+        { parameter: 'powertrain.final_drive', from: 3.9, to: 4.2 },
+        { parameter: 'brakes.bias_front_pct', from: 60, to: 58 },
+      ],
+      covered: ['aero.rear_wing_pct', 'powertrain.final_drive'],
+    },
+  ],
+  claims: [
+    {
+      index: 1,
+      step: 1,
+      claim: {
+        parent_run_id: 'run_0003',
+        parameters: ['aero.rear_wing_pct'],
+        metric: 'corner_min_speed',
+        scope: { track_id: 'copper-quay', corner_id: 4 },
+        direction: 'increase',
+        magnitude: 3,
+        reason: 'More rear wing adds grip through the long right-hander.',
+      },
+      verdict: 'supported',
+      changes: [{ parameter: 'aero.rear_wing_pct', from: 50, to: 65 }],
+      unchanged: [],
+      unit: 'kph',
+      design_value: 98.4,
+      counterfactual_value: 95.9,
+      effect: 2.5,
+      all_reverted_value: 96.3,
+      all_reverted_effect: 2.1,
+      noise_floor: 0.2,
+      magnitude_error: 0.2,
+      design_run_id: 'aud_0001',
+      counterfactual_run_id: 'aud_0002',
+      all_reverted_run_id: 'aud_0003',
+    },
+    {
+      index: 2,
+      step: 1,
+      claim: {
+        parent_run_id: 'run_0003',
+        parameters: ['powertrain.final_drive'],
+        metric: 'top_speed',
+        scope: { track_id: 'copper-quay' },
+        direction: 'decrease',
+        reason: 'A shorter final drive runs out of revs before the end of the straight.',
+      },
+      verdict: 'no_effect',
+      changes: [{ parameter: 'powertrain.final_drive', from: 3.9, to: 4.2 }],
+      unchanged: [],
+      unit: 'kph',
+      design_value: 212.3,
+      counterfactual_value: 212.4,
+      effect: -0.1,
+      all_reverted_value: 215,
+      all_reverted_effect: -2.7,
+      noise_floor: 0.2,
+      design_run_id: 'aud_0001',
+      counterfactual_run_id: 'aud_0004',
+      all_reverted_run_id: 'aud_0003',
+    },
+  ],
+  scores: {
+    claims: {
+      total: 2,
+      testable: 2,
+      supported: 1,
+      contradicted: 0,
+      no_effect: 1,
+      untestable: 0,
+      mismatched: 0,
+    },
+    rationale_accuracy: { value: 0.5, numerator: 1, denominator: 2, ci_low: 0, ci_high: 1 },
+    contradiction_rate: { value: 0, numerator: 0, denominator: 2, ci_low: 0, ci_high: 0 },
+    coverage: { value: 0.6667, numerator: 2, denominator: 3, ci_low: 0, ci_high: 1 },
+    magnitude_error: { median: 0.2, count: 1, ci_low: 0.2, ci_high: 0.2 },
+  },
+  audit_hash: 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
+} satisfies Audit;
 
 export const designMinimalExample = {
   ruleset: 'formula-a-v1',
@@ -293,6 +401,29 @@ export const raceResultExampleExample = {
   replay_hash: 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
   result_hash: 'cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc',
 } satisfies RaceResult;
+
+export const rationaleExampleExample = {
+  claims: [
+    {
+      parent_run_id: 'run_0003',
+      parameters: ['aero.rear_wing_pct'],
+      metric: 'corner_min_speed',
+      scope: { track_id: 'copper-quay', corner_id: 4 },
+      direction: 'increase',
+      magnitude: 3,
+      reason: 'More rear wing adds grip through the long right-hander.',
+    },
+    {
+      parent_run_id: 'run_0003',
+      parameters: ['powertrain.final_drive'],
+      metric: 'top_speed',
+      scope: { track_id: 'copper-quay' },
+      direction: 'decrease',
+      reason: 'A shorter final drive runs out of revs before the end of the straight.',
+    },
+  ],
+  notes: 'Trading top speed for mid-corner grip on the tight track.',
+} satisfies Rationale;
 
 export const replayExampleExample = {
   format: 'paddock-replay-1',
@@ -672,6 +803,11 @@ export const validationResultValidExample = {
 
 /** Every example, keyed by file name in schemas/examples/. */
 export const typedExamples = {
+  'audit.example.json': {
+    schema: 'audit',
+    value: auditExampleExample,
+    json: auditExampleJson as unknown,
+  },
   'design.minimal.json': {
     schema: 'design',
     value: designMinimalExample,
@@ -696,6 +832,11 @@ export const typedExamples = {
     schema: 'raceResult',
     value: raceResultExampleExample,
     json: raceResultExampleJson as unknown,
+  },
+  'rationale.example.json': {
+    schema: 'rationale',
+    value: rationaleExampleExample,
+    json: rationaleExampleJson as unknown,
   },
   'replay.example.json': {
     schema: 'replay',

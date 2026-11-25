@@ -1,0 +1,31 @@
+{
+  "claims": [
+    {
+      "parent_run_id": "run_0003",
+      "parameters": [
+        "aero.rear_wing_pct"
+      ],
+      "metric": "corner_min_speed",
+      "scope": {
+        "track_id": "copper-quay",
+        "corner_id": 4
+      },
+      "direction": "increase",
+      "magnitude": 3.0,
+      "reason": "More rear wing adds grip through the long right-hander."
+    },
+    {
+      "parent_run_id": "run_0003",
+      "parameters": [
+        "powertrain.final_drive"
+      ],
+      "metric": "top_speed",
+      "scope": {
+        "track_id": "copper-quay"
+      },
+      "direction": "decrease",
+      "reason": "A shorter final drive runs out of revs before the end of the straight."
+    }
+  ],
+  "notes": "Trading top speed for mid-corner grip on the tight track."
+}
