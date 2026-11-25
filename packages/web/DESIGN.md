@@ -19,6 +19,8 @@ Paddock is a racing broadcast with a garage behind it. Two surfaces, one languag
 
 The cars are the color in the product. Each entry's livery (primary, secondary, accent) is drawn
 from its design and appears on the canvas, on renders, and as a 3px livery bar beside its name.
+A livery too dark to see on the asphalt or a panel keeps its color and gains a 1px rim in a lifted
+tint of itself (`liveryRim` in `src/lib/palette.ts`), on the car and on its bar alike.
 Chrome never competes with them: it is graphite and ink, with one orange spent on the action.
 
 ## 2. Identity
@@ -318,11 +320,12 @@ proxy's name) says which host signs in and links to the same page there. When th
 this address with 429, the whole app shows one calm state in place of the screens: "Sign-in
 paused", the time left as a figure counting down once a second, one fact line, and Check again,
 which stays disabled until the wait is over and then asks the server once. Nothing retries on
-its own. A browser with no cookie cannot be told it is paused (the server answers
-its health check normally), so a signed-out page reached through a sign-in link's redirect says
-that the link did not sign in and why it may not have: used, expired, or a pause. An unused
-link works again after a pause only while it is under 10 minutes old (expiry keeps running), so
-the notice says that and points to a fresh link otherwise.
+its own. A browser with no cookie learns of a pause from health (`sign_in_paused_s`): while it is
+above zero the signed-out screen carries the same panel, titled "Sign-in paused", with the time
+left as "Ends in" and the one fact line, above the ways to sign in, which stay because a valid
+link still signs in during a pause; the panel goes when the wait is over. A signed-out page
+reached through a sign-in link's redirect says only that the link did not sign in, that it may be
+used or expired, and to print a fresh one.
 
 **Race-start errors** sit in the race builder: the danger glyph, a title of at most five words,
 and the server's message. A simulator that cannot race yet reads "Races are not available yet",
@@ -375,8 +378,9 @@ gears and roll stiffness included). Lap-trend ticks carry as many decimals as th
 
 A strict 20px safe margin (12 in compact stages). Everything sits on that grid:
 
-- **Timing tower**, top left, 288px. Header: the race title and the lap counter, "Lap" in ink-3
-  and the figure "2/3" at 20px condensed. Rows 32px: position (right-aligned, condensed 680),
+- **Timing tower**, top left, 288px. Header: the race title, the track in ink-2 with its
+  distance beside it in ink-3 ("Example Ring" "3 laps", no separator glyph), and the lap
+  counter, "Lap" in ink-3 and the figure "2/3" at 20px condensed. Rows 32px: position (right-aligned, condensed 680),
   the livery bar, the three-letter code (condensed 680, uppercase because it is a code), model
   and harness stacked at 12px, then the gap (tabular, right-aligned). Leader reads "Leader" in
   ink-3. The fastest-lap holder carries a purple timer glyph; a retired car's gap is "DNF" in
@@ -416,19 +420,27 @@ A strict 20px safe margin (12 in compact stages). Everything sits on that grid:
     and the cars nearest them in the race.
 
 **Inside the canvas**, effects are content and are art-directed, not sprinkled: the track edge
-glows as one faint cyan halo around a narrow bright core, the core the only bright pass, so the
-edge reads as a line and the car is always the brightest thing on the stage; a car's own halo is
-a dim tint just past its body, so the outline and wheels stay a clean silhouette, and a livery
-too dark for the asphalt gets a 0.12 m rim (about one CSS pixel on the compact stage) in a lifted tint of itself (in the shared artwork, so
-renders agree). The cars are drawn from their spec in one shared artwork (`src/race/car-art.ts`)
+glows like a neon tube, a narrow bright core (0.22 m at 50%) over two soft gaussian ribbons in
+the edge cyan (3.6 m at 30% and 1.2 m at 35%, added), so a single frame shows a colored bloom
+about a metre into the run-off on every edge, kerbs included, with no stepped bands. The car stays
+the easiest thing to follow in its neighbourhood: its halo is a tint just past its body, so the
+outline and wheels stay a clean silhouette, and a livery too dark for the asphalt gets a 0.12 m
+rim (about one CSS pixel on the compact stage) in a lifted tint of itself (in the shared artwork,
+so renders agree) and, on the stage only, a soft glow along that outline in the same tint and a
+larger, brighter halo, because it has no bright body to carry it past the glowing edge. Both
+were set by measurement (the core, the bloom 0.3 to 1.2 m out, and the car's body and halo, on
+the full and compact stages, light, dark and all-dark liveries): the bloom lifts the run-off by
+about 0.03 in luminance, 1.5 times its own, while every car's halo lifts the asphalt by 0.06 to
+0.18. The cars are drawn from their spec in one shared artwork (`src/race/car-art.ts`)
 for garage, entry, standings and replay; every body style shows its front (the prototype: a
 tapered nose, fenders in the outline with a waist between them, a canopy pointed forward and
-square behind, the number on the nose); kerbs are red and white blocks at apex and exit; trails take the
+square behind, the number on the nose); kerbs are red and white blocks at apex and exit, the white held to a soft white (0.6 luminance) so a kerb never outshines a dark car beside it; trails take the
 car's own livery and lengthen with speed, tuned on real replays to about three car lengths at
 100 km/h and six at 230 km/h, the two wheel lines at 60% so the trail reads as speed and not as
 a streak across the frame; tire marks are near-black rubber; smoke is grey, dust is
 sand, sparks run from white-hot to orange. A sparse dot field on the ground gives the eye a
-reference for speed when the camera follows a car down a straight. No vignette, no bloom.
+reference for speed when the camera follows a car down a straight. No vignette, and no
+screen-wide bloom: only the edge and the cars glow.
 
 ## 5. Copy
 

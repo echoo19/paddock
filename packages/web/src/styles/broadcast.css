@@ -180,14 +180,26 @@
 }
 
 .tower__title {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
   min-width: 0;
-  overflow: hidden;
   color: var(--ink-2);
   font-size: var(--fs-micro);
   line-height: var(--lh-micro);
   font-weight: var(--fw-medium);
-  text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.tower__title-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tower__title-detail {
+  flex: none;
+  color: var(--ink-3);
 }
 
 .tower__lap {
@@ -301,6 +313,8 @@
 .tower-row__swatch {
   width: 3px;
   height: 16px;
+  /* A livery too dark for the row carries a rim in a lifted tint of itself. */
+  border: 1px solid var(--car-rim, transparent);
   border-radius: var(--r-1);
 }
 

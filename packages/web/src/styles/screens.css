@@ -2387,6 +2387,10 @@ a.races__row:focus-visible {
   padding: var(--sp-5);
 }
 
+.limited__title {
+  margin-bottom: var(--sp-2);
+}
+
 .limited__label {
   color: var(--ink-3);
   font-size: var(--fs-micro);

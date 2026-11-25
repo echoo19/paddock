@@ -12,7 +12,11 @@ import { FixtureDataSource } from '../src/data/fixture-source';
 import { GarageScreen } from '../src/screens/GarageScreen';
 import { StandingsScreen } from '../src/screens/StandingsScreen';
 import { WorkshopScreen } from '../src/screens/WorkshopScreen';
-import { fileFetch } from './helpers';
+import { buildReplayIndex } from '../src/race/replay-index';
+import { TimingTower } from '../src/race/TimingTower';
+import { computeTower, lapCounterAt } from '../src/race/tower';
+import { liveryRim } from '../src/lib/palette';
+import { fileFetch, raceReplay } from './helpers';
 
 beforeAll(() => {
   class RO {
@@ -138,5 +142,48 @@ describe('garage race builder', () => {
     for (const card of screen.getAllByTestId('garage-card')) {
       expect(card.querySelector('.car-card__bay [data-testid=garage-card-select]')).toBeNull();
     }
+  });
+});
+
+describe('every tower row has a visible identity mark', () => {
+  it('a livery too dark for the row gets a rim in a lifted tint of itself, others none', async () => {
+    const replay = raceReplay();
+    const dark = '#1f2a44';
+    const darkCar = replay.cars[2]!;
+    darkCar.design = {
+      ...darkCar.design,
+      cosmetic: { ...darkCar.design.cosmetic, primary_color: dark },
+    };
+    const index = buildReplayIndex(replay);
+    await act(async () => {
+      render(
+        <TimingTower
+          index={index}
+          rows={computeTower(index, 10)}
+          lap={lapCounterAt(index, 10)}
+          compact={false}
+          focusCar={null}
+          onSelectCar={() => undefined}
+          title="Example Ring"
+          titleDetail="3 laps"
+          animate={false}
+        />,
+      );
+      await Promise.resolve();
+    });
+    const rims = new Map(
+      screen.getAllByTestId('tower-row').map((row) => {
+        const swatch = row.querySelector<HTMLElement>('.tower-row__swatch')!;
+        return [row.getAttribute('data-car-id'), swatch.style.getPropertyValue('--car-rim')];
+      }),
+    );
+    const rim = liveryRim(dark);
+    expect(rim).toBe('#9a9fab');
+    expect(rims.get(darkCar.car_id)).toBe(rim);
+    for (const [id, value] of rims) if (id !== darkCar.car_id) expect(value).toBe('');
+    // The title's paired fact sits in its own quieter span, with no glyph between.
+    const title = screen.getByTestId('lap-counter').querySelector('.tower__title')!;
+    expect(title.querySelector('.tower__title-detail')?.textContent).toBe('3 laps');
+    expect(title.textContent).toBe('Example Ring3 laps');
   });
 });

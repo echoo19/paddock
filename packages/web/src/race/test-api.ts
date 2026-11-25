@@ -27,6 +27,14 @@ export interface PaddockState {
   laps: number;
   camera: string;
   order: TowerStateRow[];
+  /**
+   * Where the last frame was drawn: the camera (world meters at the viewport's
+   * center, CSS pixels per meter) and the viewport in CSS pixels. A world point
+   * (x, y) is at ((x - cx) * zoom + width / 2, (y - cy) * zoom + height / 2).
+   */
+  view: { cx: number; cy: number; zoom: number; width: number; height: number } | null;
+  /** Each car's pose at t in world meters and radians, in replay car order. */
+  cars: { x: number; y: number; heading: number }[];
 }
 
 export interface PaddockTestApi {
