@@ -200,17 +200,17 @@ pub fn generate_track(seed: u32) -> Result<Track, SimError>;
     when all of these hold: B's planned lap (`NearbyCar::pace_s`, its own speed profile at the
     planning grip) is at least 1% quicker than A's; B has been within 0.8 s of A (the gap between
     the bodies over the follower's speed) for a leaky 3 s (counting up while close, down at half
-    rate while not) with a corner exit in that time; and B has shown it on the road. The gap is
-    watched only within 45 m (which both cars always see), and on A's side only while A drives
-    at 92% of its plan or more (closing on a car slowed by a mishap shows nothing). Either B
-    *closed in lap on lap*: at one of 16 places around the lap the gap is at least 0.35 s smaller
-    than it was there one lap before (the tow and the corners come at the same places every lap,
-    so only a real difference in lap time adds up); or B has a planned lap at least 1.5% quicker
-    and *closed in within the lap* (the gap 0.35 s under the largest it has been on a straight,
-    that largest leaking at 0.01 s per s) or was *held up* (within 0.4 s for a leaky total of one
-    of A's planned laps). The planned lap's optimism over real laps ran from about 0.1% to 1.4%
-    over 90 random designs, so a car 1.5% quicker by plan is really quicker than A. A planned lap
-    that flatters its car cannot buy a yield: the road has to show it.
+    rate while not) with a corner exit in that time; and either B is at least 1.5%
+    quicker by plan, or B is 1% to 1.5% quicker by plan and has shown it on the road: at one of 16
+    places around the lap (where A is) the gap is at least 0.35 s smaller than it was there one lap
+    before (the tow and the corners come at the same places every lap, so only a real difference
+    in lap time adds up), watched only within 45 m (which both cars always see) and, on A's side,
+    only while A drives at 92% of its plan or more (closing on a car slowed by a mishap or held
+    in a train shows nothing). The planned lap's optimism over real laps ran from about 0.1% to
+    1.4% over 90 random designs, so a car 1.5% quicker by plan is really quicker than the car it
+    is let by, while one that is only 1% to 1.5% quicker by plan could be flattered by its plan
+    and must prove it. A car boxed in from the start can prove nothing, which is why the larger
+    margin needs no proof.
   - *What the yielding car does.* The yield starts only on a straight with road enough for B to
     get by before the next braking zone (at 8 m/s closing). A holds its line, lifts at once to
     8 m/s under B's speed (never below 75% of its plan), and once B has pulled 0.5 m out, steps
