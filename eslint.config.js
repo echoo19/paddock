@@ -17,6 +17,8 @@ export default defineConfig(
       'crates/',
       'tests/sim-gates/',
       'artifacts/',
+      // Generated showcase data: one __paddockShowcase.put(...) call per file.
+      'packages/web/fixtures/showcase/data/',
       'playwright-report/',
       'test-results/',
       '**/playwright-report/',
