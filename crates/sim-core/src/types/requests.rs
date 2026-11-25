@@ -25,6 +25,8 @@ pub const SCRIPTED_MAX_INITIAL_SPEED_MS: f64 = 150.0;
 pub const START_OFFSET_BACK_M: std::ops::RangeInclusive<f64> = 0.0..=5.0;
 /// Allowed `start_offset.lateral_m`, m.
 pub const START_OFFSET_LATERAL_M: std::ops::RangeInclusive<f64> = -1.0..=1.0;
+/// Allowed steward penalty on a race car, `cars[].penalty_s`, s.
+pub const RACE_PENALTY_S: std::ops::RangeInclusive<f64> = 0.0..=600.0;
 
 fn default_true() -> bool {
     true
@@ -330,6 +332,15 @@ impl RaceRequest {
                 return Err(format!(
                     "cars[{index}].car_id {:?} is not unique within the race",
                     car.car_id
+                ));
+            }
+            if let Some(p) = car.penalty_s
+                && !(p.is_finite() && RACE_PENALTY_S.contains(&p))
+            {
+                return Err(format!(
+                    "cars[{index}].penalty_s must be between {} and {} s, got {p}",
+                    RACE_PENALTY_S.start(),
+                    RACE_PENALTY_S.end()
                 ));
             }
         }

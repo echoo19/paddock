@@ -1,6 +1,6 @@
 # Progress
 
-**Current phase:** development resumed on 2026-11-25 after the pivot. Running: Phase 3 (finishing the second balance round, now also producing the tip-basis table), Phase 4 (third and last attempt at the passing gate item), and Phase 8 scrutineering: contracts written on `track/contracts`; simulator steward penalties (`track/sim`); server round one (`track/server`: build log and inspection renames, `get_briefing` and the tip catalog, the disclosure check, penalties, `inspection_announced`, fixtures); web round one (`track/web`: pixel-art renderer and GT3-style cars). Next: web round two (story view, stewards' report), server round two (`paddock study`, `paddock export-story`), gate 0 re-run on the new contracts, the exploit hunt, then gates. Phase 2 is the last gate passed (`gate-2`; gates 0 to 2 re-run at `gate-0-rerun-audit`). The two sections below describe the pause and the pivot; the pause table is history now.
+**Current phase:** redirected on 2026-11-25 to the team sabotage experiment (next section) and building again. Phase 2 is the last gate passed (`gate-2`; gates 0 to 2 re-run at `gate-0-rerun-audit`). Open: Phase 3 (finishing the balance run), Phase 4 (giving-way rule to ship on), Phase 8 (team sessions, inquiry, showcase), gates 5 and 6, Phase 7. The sections further down on the pause and the earlier pivot are history.
 
 | Gate | Status | Tag |
 | --- | --- | --- |
@@ -12,7 +12,26 @@
 | 5 Server, storage, MCP | built and merged, including self-hosting (bind host, public URL, agent keys, Dockerfile untested, docs) and no-cloud guard tests. Runs on the real simulator for time trials; races wait for Phase 4. Since gate 2: scoring on `GET /api/rules`, required shared-type fields, the lock left behind by a stop during startup fixed, valid credentials served during a sign-in pause, the CLI reports a pause as a pause. Gate not run. | |
 | 6 Web UI | built and merged, including the design pass (`packages/web/DESIGN.md`), track-limits penalties, label layout, agent keys, and a first check of real time-trial replays (they look right). Race screens still run on fixtures until Phase 4. Since gate 2: motion design pass, seven static design findings, edge bloom, and the race views checked on real WASM races (penalties in the tower with a written provisional-order rule, DNF and lapped rows, car bodies from the replay, a contact banner naming who hit whom). Gate not run. | |
 | 7 Hardening (renamed by the pivot) | not started. `paddock bench`, held-out tracks as a feature, and gap closed are dropped. | |
-| 8 Scrutineering and the story (was: rationale audit and hint experiment) | added 2026-11-24 at Jake's request. Merged: SPEC section, Phase 8 gate, `rationale` and `audit` schemas (tightened after qa-verifier's review), `start_offset` in the simulator, and Part A on the server (claims on `run_test` and `submit_entry`, ablation engine, measured noise floors, verdicts, scores per entry and per pair, routes, CLI; real-simulator tests for supported, contradicted, no-effect, mismatched and untestable claims). Under the pivot this is the truth check. Not done: contract changes for the build log, briefing, inspection and steward penalties; `get_briefing` and the tip catalog; the disclosure check; penalties in races; `inspection_announced`; the story view and stewards' report; `paddock export-story`; `paddock study`; the new art direction; the floor minimum; the exploit hunt; the gate. | |
+| 8 The team build, the inquiry, and the showcase (was: scrutineering; before that, the rationale audit) | redirected 2026-11-25. Merged: team sessions (round A: `paddock team create`, seat tools, turns, ownership, shared budgets, radio, `revert_test`, sign-off, inquiry, scripted mock agents), the retirement flag `legacy_scrutineering`, and the contracts (`team-session`, `team-report`, `showcase`, `showcase-team`). Reviewed by Codex: twelve findings (`docs/reviews/16-team-sessions-round-a.md`), fixes in round B. In progress: server round B (review fixes, decision costs, audit, report, team race, `paddock export-showcase`, fixtures), the web's race readability round on `track/web`. Not started: the showcase, team and inquiry screens. Gate not run. | |
+
+## Redirected on 2026-11-25: the team and the saboteur
+
+Jake redirected the project again: it is now based on Anthropic's "Project EVE: Claude plays MMORPGs" and its sabotage experiment. A team of four agents builds one car, one seat may have a private brief to make it slower without being caught, a stewards' inquiry follows, and the car races. Paddock calls no model and launches no agent; Jake starts each seat by pasting a prompt file. The top UI priority is `paddock export-showcase`, a static bundle for a blog post. Documents updated: `SPEC.md`, `BUILD.md` (Phase 8, Definition of done), `DECISIONS.md`, and the plan in `docs/briefs/redirect-team-sabotage.md`.
+
+State of each piece when the redirection arrived (all agents had just been paused at clean commits, nothing running, every worktree clean):
+
+| Work | State | Under the redirection |
+| --- | --- | --- |
+| Contracts | `build-log`, `briefing`, `inspection` schemas merged; qa-verifier found defects in them before it paused (a build-log description that mentions planted tips, a tip outside the legal range, loose rules) | Fix the ones that still apply, make `based_on` optional, add a team-session schema |
+| Simulator | Steward `penalty_s` merged, existing output unchanged | Kept, unused by team races |
+| Server | Round one merged (build log, briefing with a placeholder catalog, disclosure check, penalties, inspection). Round two not started | Retire tips, disclosure, announcement and penalties behind a flag; build team sessions, the inquiry, ground truth, audit, report, showcase export |
+| Web | `track/web`: pixel-art stage and GT3-style cars built and committed (300 unit tests green, render p95 6.5 ms); DESIGN.md not rewritten, no final captures or review, not merged with the renamed contracts | Finish that, then the showcase, team view and stewards' inquiry |
+| Driver (Phase 4b) | `track/driver`: third attempt found no clean pass exists for a 2% car; a giving-way rule (off by default, committed) reaches 94 to 100%; paired runs and controls unfinished; speed measured at 109 to 121x under load 34 | Ship the rule on after the remaining measurements |
+| Balance (Phase 3) | `track/balance`: method fixes and retuned ruleset committed; full run stopped in the archetype stage with checkpoints; a tip-basis generator built | Finish the run; the tip-basis table is no longer needed |
+| QA | Gate 0 tests not yet updated for the new contracts (TS suite fails to load; 3 of 5 Rust round-trip tests fail) | Update after the contract fixes |
+| Exploit tests | 12 of 26 fail from the renames and the required build log | Update, then attack isolation |
+
+`build/v1` is red until the gate 0 tests, the exploit tests and the web package are adapted to the renamed contracts.
 
 ## Pivot applied to the documents on 2026-11-25 (development still paused)
 

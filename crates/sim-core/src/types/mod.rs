@@ -101,6 +101,20 @@ fn non_null<'de, D: Deserializer<'de>, T: Deserialize<'de>>(
     T::deserialize(deserializer).map(Some)
 }
 
+/// `deserialize_with` for optional fields kept as raw JSON whose schema is an object: like
+/// [`non_null`], so absent is `None` and the value is kept as received, but `null` is rejected
+/// rather than read as `Some(Value::Null)`.
+fn non_null_value<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<serde_json::Value>, D::Error> {
+    match serde_json::Value::deserialize(deserializer)? {
+        serde_json::Value::Null => Err(serde::de::Error::custom(
+            "invalid type: null, expected a JSON object",
+        )),
+        value => Ok(Some(value)),
+    }
+}
+
 /// `deserialize_with` for schema `integer` fields: accepts a JSON integer, or a number with no
 /// fractional part such as `3.0` (the same value in JSON Schema), if it fits the target type.
 /// Fractions and out-of-range values are rejected.

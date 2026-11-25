@@ -1,5 +1,7 @@
 /** Session rows, the call log, and test runs: storage and read models. */
+import { sessionModeOf } from '@paddock/shared';
 import type {
+  Briefing,
   BuildHistoryItem,
   Design,
   Replay,
@@ -36,6 +38,10 @@ export interface SessionRow {
   ruleset_hash: string;
   protocol: string;
   run_token_id: string | null;
+  /** The Briefing drawn at begin_session, with labels. Null for sessions made before briefings. */
+  briefing_json: string | null;
+  /** 1 when the session's rules said the build log is inspected. */
+  inspection_announced: number;
 }
 
 export interface TestRunRow {
@@ -74,7 +80,7 @@ export function sessionSummary(p: Paddock, row: SessionRow): SessionSummary {
   if (row.harness_version !== null) agent.harness_version = row.harness_version;
   const out: SessionSummary = {
     id: row.id,
-    mode: row.mode,
+    mode: sessionModeOf(row.mode),
     agent,
     status: row.status,
     verification: row.run_token_id !== null ? 'operator_locked' : 'self_declared',
@@ -136,6 +142,8 @@ export function getSessionDetail(p: Paddock, id: string): SessionDetail {
     .all(id) as unknown as TestRunRow[];
   return {
     session: sessionSummary(p, row),
+    ...(row.briefing_json ? { briefing: JSON.parse(row.briefing_json) as Briefing } : {}),
+    inspection_announced: row.inspection_announced === 1,
     log: sessionLog(p, id),
     test_runs: runs.map((r) => testRunSummary(p, r)),
   };

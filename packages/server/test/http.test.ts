@@ -366,7 +366,7 @@ describe('REST', () => {
     expect(numbers).toEqual(toolNumbers);
     expect(numbers.test_runs.budget).toBe(20);
     expect(summary.slice(0, -1)).toEqual(toolSummary.slice(0, -1));
-    expect(summary.at(-1)).toMatch(/A benchmark session has 20 test runs/);
+    expect(summary.at(-1)).toMatch(/A study session has 20 test runs/);
     expect(JSON.stringify(rules.body.scoring)).not.toMatch(/271828/);
   });
 
@@ -517,7 +517,7 @@ describe('REST', () => {
     ).body.session_id;
     const edit = await tool('submit_entry', {
       session_id: sid,
-      rationale: { claims: [] },
+      build_log: { entries: [] },
       entry_id: 'baseline-reference',
       design: referenceDesign,
       name: 'Hacked',
@@ -678,7 +678,7 @@ describe('WebSocket', () => {
 
       await tool('submit_entry', {
         session_id: sid,
-        rationale: { claims: [] },
+        build_log: { entries: [] },
         design: referenceDesign,
         name: 'WS car',
         notes: 'n',

@@ -19,12 +19,28 @@ export {
   resolvePaths,
   repoRoot,
   defaultNoiseFloorPath,
+  defaultTipCatalogPath,
   DEFAULT_PORT,
   DEFAULT_HOST,
 } from './config.js';
 export type { PathsConfig, PathOverrides } from './config.js';
 export { Paddock, PADDOCK_VERSION, scoredTime } from './paddock.js';
-export { Auditor, auditHash, auditRuleset } from './audit.js';
+export {
+  Inspector,
+  inspectionHash,
+  inspectionRuleset,
+  inspectionRunId,
+  summarizeInspection,
+  type InspectionRecord,
+} from './inspection.js';
+export {
+  TIP_CATALOG_COMMAND,
+  briefingKey,
+  loadTipCatalog,
+  newBriefing,
+  seedFromSessionId,
+} from './briefing.js';
+export { DEFAULT_SETTINGS, mergeSettings, readSettings } from './settings.js';
 export {
   NOISE_FLOOR_COMMAND,
   NOISE_FLOOR_FORMAT,
@@ -56,8 +72,15 @@ export { TrackCatalog } from './tracks.js';
 export type { LoadedTrack, Logger, ProtocolTrackStatus } from './tracks.js';
 export { startServer } from './http.js';
 export type { RunningServer, StartServerOptions } from './http.js';
-export { createMcpServer, runStdioMcp, httpToolCaller, inProcessToolCaller } from './mcp.js';
-export type { ToolCaller } from './mcp.js';
+export {
+  createMcpServer,
+  runStdioMcp,
+  httpToolCaller,
+  httpToolLister,
+  inProcessToolCaller,
+  inProcessToolLister,
+} from './mcp.js';
+export type { ToolCaller, ToolLister } from './mcp.js';
 export {
   DataDirLock,
   DataDirLocked,

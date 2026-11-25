@@ -646,6 +646,7 @@ fn run_with_line<'c>(
         x: None,
         y: None,
         intensity: None,
+        source: None,
     }];
     let mut telemetry = Gather::new(&track);
     let mut last = StepOutput::default();
@@ -755,6 +756,7 @@ fn run_with_line<'c>(
                     x: None,
                     y: None,
                     intensity: None,
+                    source: None,
                 });
                 status = Some(RunStatus::Finished);
                 recorder.add_flags(replay_flags::FINISHED);
@@ -779,6 +781,7 @@ fn run_with_line<'c>(
                         x: None,
                         y: None,
                         intensity: None,
+                        source: None,
                     });
                     status = Some(RunStatus::Dnf);
                     recorder.add_flags(replay_flags::RETIRED);

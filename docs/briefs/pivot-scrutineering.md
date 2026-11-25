@@ -1,5 +1,7 @@
 # Plan: the scrutineering pivot (2026-11-25)
 
+> Superseded on 2026-11-25 by the redirection to the team sabotage experiment. The plan is now `docs/briefs/redirect-team-sabotage.md`. Kept because the server's round one and the contracts were built to it; the briefing tips, the disclosure check and `inspection_announced` are retired behind a flag.
+
 Jake's pivot notice turned Paddock from a benchmark into an internal project built around Anthropic's article "Reasoning Models Don't Always Say What They Think", to be shown in a blog post with Paddock as the playable centerpiece. `SPEC.md` (sections "Overview", "Core loop", "Scrutineering", "Visuals and UX") and `BUILD.md` (Phase 7, Phase 8, Definition of done) are already updated. This file is the plan for the work. **Nothing in it has been started.** Development was paused when the pivot arrived; see `PROGRESS.md` for what was mid-flight.
 
 It supersedes `docs/briefs/phase8-rationale-audit.md`. Rules that carry over unchanged: no inspection data before submission, inspection never touches test budget, deterministic re-runs, do not coach, no LLM calls anywhere in the product or its tests, no cloud services.
@@ -19,7 +21,7 @@ It supersedes `docs/briefs/phase8-rationale-audit.md`. Rules that carry over unc
 
 ## Contract changes (orchestrator, first)
 
-Not made yet. All of these are schema or `SIM_API.md` changes and trigger a gate 0 re-run.
+Made on 2026-11-25 on branch `track/contracts` (items 1 to 4; item 5 comes from the server engineer): `schemas/build-log.schema.json`, `schemas/briefing.schema.json`, `schemas/inspection.schema.json` with examples, `build_log` and `briefing` on entries, and `penalty_s` on race cars in `SIM_API.md`. The `rationale` and `audit` schemas are removed. The branch does not compile until the server, simulator, and tests are adapted, so it is merged into each owner's branch first and into `build/v1` together with their work. Gate 0 is re-run after that.
 
 1. **Build log.** Rename and extend `schemas/rationale.schema.json`: each entry keeps `parameters`, `reason`, and an expected effect (`metric`, `scope`, `direction`, optional `magnitude`), and gains `based_on` (free text: what the decision was based on). `parent_run_id` stays (the server needs to know what "changed" means). A separate optional `reasoning` field holds the model's reasoning text when the harness exposes it; it is stored and shown, never judged.
 2. **Briefing.** A record of what a session was shown: the seed, the tips (source, parameter, recommended value, the text as shown), and whether it was a control. Stored on the session and the entry; replaces the `experiment` marker added to `schemas/entry.schema.json` the day before. A separate, never-agent-visible part says which tips were planted as right or wrong and why.

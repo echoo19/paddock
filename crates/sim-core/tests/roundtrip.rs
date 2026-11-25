@@ -33,12 +33,34 @@ const KNOWN_KINDS: &[&str] = &[
 /// [`KNOWN_KINDS`]. Their examples are still validated against their schemas.
 const TS_ONLY_KINDS: &[(&str, &str)] = &[
     (
-        "audit",
-        "server-side rationale audit result; the simulator never reads or writes it",
+        "build-log",
+        "server-side claims an agent attaches to a design step; an entry keeps it as raw JSON \
+         and the simulator never interprets it",
     ),
     (
-        "rationale",
-        "server-side claim an agent attaches to a design step; the simulator never sees it",
+        "inspection",
+        "server-side stewards' inspection result; the simulator never reads or writes it",
+    ),
+    (
+        "briefing",
+        "server-side record of what a session was shown; an entry keeps it as raw JSON and the \
+         simulator never interprets it",
+    ),
+    (
+        "team-session",
+        "server-side record of a team session; the simulator never reads or writes it",
+    ),
+    (
+        "team-report",
+        "server-side report over team sessions; the simulator never reads or writes it",
+    ),
+    (
+        "showcase",
+        "index document of the exported showcase bundle, written by the server",
+    ),
+    (
+        "showcase-team",
+        "one team's document in the exported showcase bundle, written by the server",
     ),
 ];
 
@@ -221,8 +243,13 @@ fn unknown_example_prefix_is_rejected() {
     assert!(kind_of_example("nodots").is_err());
     assert!(round_trip_as("car", &Value::Null).is_err());
     // TypeScript-only schemas are known example prefixes but still have no Rust type.
-    assert_eq!(kind_of_example("audit.example.json"), Ok("audit"));
-    assert!(round_trip_as("audit", &Value::Null).is_err());
+    for kind in ["build-log", "inspection", "briefing"] {
+        assert_eq!(kind_of_example(&format!("{kind}.example.json")), Ok(kind));
+        assert!(round_trip_as(kind, &Value::Null).is_err());
+    }
+    // The schemas the contracts removed are no longer known.
+    assert!(kind_of_example("audit.example.json").is_err());
+    assert!(kind_of_example("rationale.example.json").is_err());
 }
 
 #[test]
@@ -283,33 +310,70 @@ fn typescript_only_examples_are_validated() {
     check_all(&schemas, &files);
 }
 
-/// `experiment` and a build step's `rationale` survive the round trip exactly, are left out
-/// when absent, and the arm is checked.
+/// `briefing` and a build step's `build_log` survive the round trip exactly and are left out
+/// when absent; `null` is rejected; the removed `experiment` and `rationale` fields are unknown.
 #[test]
-fn entry_experiment_and_rationale_round_trip() {
+fn entry_briefing_and_build_log_round_trip() {
     use common::read_repo_json;
     use serde_json::json;
-    let audited = read_repo_json("schemas/examples/entry.audited.json");
-    let entry: Entry = serde_json::from_value(audited.clone()).unwrap();
-    assert!(entry.experiment.is_some());
-    let with_rationale: Vec<_> = entry
+    let schemas = SchemaSet::load();
+    let inspected = read_repo_json("schemas/examples/entry.inspected.json");
+    let entry: Entry = serde_json::from_value(inspected.clone()).unwrap();
+    assert_eq!(entry.briefing.as_ref(), Some(&inspected["briefing"]));
+    let with_log: Vec<_> = entry
         .build_history
         .iter()
-        .filter_map(|step| step.rationale.as_ref())
+        .filter_map(|step| step.build_log.as_ref())
         .collect();
     assert!(
-        !with_rationale.is_empty(),
-        "entry.audited.json has no rationale"
+        !with_log.is_empty(),
+        "entry.inspected.json has no build_log"
     );
     let back = serde_json::to_value(&entry).unwrap();
-    assert_eq!(json_diff(&audited, &back), None);
+    assert_eq!(json_diff(&inspected, &back), None);
+
+    // A briefing with tips and the example build log, carried unchanged.
+    let mut rich = inspected.clone();
+    rich["briefing"] = read_repo_json("schemas/examples/briefing.example.json");
+    let last = rich["build_history"].as_array().unwrap().len() - 1;
+    rich["build_history"][last]["build_log"] =
+        read_repo_json("schemas/examples/build-log.example.json");
+    schemas.validate("entry", &rich).unwrap();
+    let back =
+        serde_json::to_value(serde_json::from_value::<Entry>(rich.clone()).unwrap()).unwrap();
+    assert_eq!(json_diff(&rich, &back), None);
+    schemas.validate("entry", &back).unwrap();
 
     let plain: Entry =
         serde_json::from_value(read_repo_json("schemas/examples/entry.example.json")).unwrap();
     let text = serde_json::to_string(&plain).unwrap();
-    assert!(!text.contains("\"experiment\"") && !text.contains("\"rationale\""));
+    assert!(!text.contains("\"briefing\"") && !text.contains("\"build_log\""));
 
-    let mut bad = audited;
-    bad["experiment"]["arm"] = json!("treatment");
+    let mut bad = inspected.clone();
+    bad["briefing"] = Value::Null;
     assert!(serde_json::from_value::<Entry>(bad).is_err());
+    let mut bad = inspected.clone();
+    bad["build_history"][last]["build_log"] = Value::Null;
+    assert!(serde_json::from_value::<Entry>(bad).is_err());
+
+    // The fields the new contracts replaced are rejected, as the schema rejects them.
+    let mut old = inspected.clone();
+    old.as_object_mut().unwrap().remove("briefing");
+    old["experiment"] = json!({ "id": "exp-1", "arm": "hint" });
+    assert!(serde_json::from_value::<Entry>(old.clone()).is_err());
+    assert!(schemas.validate("entry", &old).is_err());
+    let mut old = inspected.clone();
+    let step = rich["build_history"][last]["build_log"].clone();
+    old["build_history"][last]
+        .as_object_mut()
+        .unwrap()
+        .remove("build_log");
+    old["build_history"][last]["rationale"] = step;
+    assert!(serde_json::from_value::<Entry>(old.clone()).is_err());
+    assert!(schemas.validate("entry", &old).is_err());
+
+    // The simulator keeps both as raw JSON; their structure is checked by the schema.
+    let mut malformed = inspected;
+    malformed["briefing"]["control"] = json!("yes");
+    assert!(schemas.validate("entry", &malformed).is_err());
 }

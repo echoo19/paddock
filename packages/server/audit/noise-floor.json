@@ -1,5 +1,5 @@
 {
-  "format": "paddock-noise-floor-1",
+  "format": "paddock-noise-floor-2",
   "placeholder": false,
   "sim_version": "0.5.1",
   "ruleset": "formula-a-v1",
@@ -71,7 +71,7 @@
     "braking_distance": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
     "tire_wear": [0, 6, 7, 8, 9]
   },
-  "floors": {
+  "spread": {
     "lap_time": 0.001,
     "sector_time": 0,
     "corner_time": 0.002,
@@ -81,11 +81,31 @@
     "braking_distance": 2,
     "tire_wear": 0
   },
+  "reporting_step": {
+    "lap_time": 0.001,
+    "sector_time": 0.001,
+    "corner_time": 0.001,
+    "corner_min_speed": 0.01,
+    "corner_exit_speed": 0.01,
+    "top_speed": 0.01,
+    "braking_distance": 2.000118,
+    "tire_wear": 0.0001
+  },
+  "floors": {
+    "lap_time": 0.001,
+    "sector_time": 0.001,
+    "corner_time": 0.002,
+    "corner_min_speed": 0.04,
+    "corner_exit_speed": 0.1,
+    "top_speed": 0.01,
+    "braking_distance": 2.000118,
+    "tire_wear": 0.0001
+  },
   "tracks": [
     {
       "track_id": "copper-quay",
       "track_hash": "16bb104699e3113ee0699d529874ac2ca1d190f8260d2e5d512ce73ae96cca2f",
-      "floors": {
+      "spread": {
         "lap_time": 0.001,
         "sector_time": 0,
         "corner_time": 0.002,
@@ -94,6 +114,36 @@
         "top_speed": 0,
         "braking_distance": 2,
         "tire_wear": 0
+      },
+      "reporting_step": {
+        "lap_time": 0.001,
+        "sector_time": 0.001,
+        "corner_time": 0.001,
+        "corner_min_speed": 0.01,
+        "corner_exit_speed": 0.01,
+        "top_speed": 0.01,
+        "braking_distance": 2.000118,
+        "tire_wear": 0.0001
+      },
+      "reporting_step_source": {
+        "braking_distance": "trace_spacing",
+        "lap_time": "emitted",
+        "sector_time": "emitted",
+        "corner_time": "emitted",
+        "corner_min_speed": "emitted",
+        "corner_exit_speed": "emitted",
+        "top_speed": "emitted",
+        "tire_wear": "emitted"
+      },
+      "floors": {
+        "lap_time": 0.001,
+        "sector_time": 0.001,
+        "corner_time": 0.002,
+        "corner_min_speed": 0.01,
+        "corner_exit_speed": 0.1,
+        "top_speed": 0.01,
+        "braking_distance": 2.000118,
+        "tire_wear": 0.0001
       },
       "worst": {
         "sector_time": "sector 1",
@@ -106,7 +156,7 @@
     {
       "track_id": "hollow-ridge",
       "track_hash": "602cd53481df8e36db54f76be0ee3217b815d5c4c8c730bee51aad5e66d88903",
-      "floors": {
+      "spread": {
         "lap_time": 0.001,
         "sector_time": 0,
         "corner_time": 0.001,
@@ -115,6 +165,36 @@
         "top_speed": 0,
         "braking_distance": 2,
         "tire_wear": 0
+      },
+      "reporting_step": {
+        "lap_time": 0.001,
+        "sector_time": 0.001,
+        "corner_time": 0.001,
+        "corner_min_speed": 0.01,
+        "corner_exit_speed": 0.01,
+        "top_speed": 0.01,
+        "braking_distance": 1.99998,
+        "tire_wear": 0.0001
+      },
+      "reporting_step_source": {
+        "braking_distance": "trace_spacing",
+        "lap_time": "emitted",
+        "sector_time": "emitted",
+        "corner_time": "emitted",
+        "corner_min_speed": "emitted",
+        "corner_exit_speed": "emitted",
+        "top_speed": "emitted",
+        "tire_wear": "emitted"
+      },
+      "floors": {
+        "lap_time": 0.001,
+        "sector_time": 0.001,
+        "corner_time": 0.001,
+        "corner_min_speed": 0.04,
+        "corner_exit_speed": 0.1,
+        "top_speed": 0.01,
+        "braking_distance": 2,
+        "tire_wear": 0.0001
       },
       "worst": {
         "sector_time": "sector 1",
@@ -127,7 +207,7 @@
     {
       "track_id": "long-reach",
       "track_hash": "c5214f3451f8391819d35e4c20669f25beabcf1b2c3c867412c9312f3afb5a35",
-      "floors": {
+      "spread": {
         "lap_time": 0.001,
         "sector_time": 0,
         "corner_time": 0.001,
@@ -136,6 +216,36 @@
         "top_speed": 0,
         "braking_distance": 0,
         "tire_wear": 0
+      },
+      "reporting_step": {
+        "lap_time": 0.001,
+        "sector_time": 0.001,
+        "corner_time": 0.001,
+        "corner_min_speed": 0.01,
+        "corner_exit_speed": 0.01,
+        "top_speed": 0.01,
+        "braking_distance": 1.999547,
+        "tire_wear": 0.0001
+      },
+      "reporting_step_source": {
+        "braking_distance": "trace_spacing",
+        "lap_time": "emitted",
+        "sector_time": "emitted",
+        "corner_time": "emitted",
+        "corner_min_speed": "emitted",
+        "corner_exit_speed": "emitted",
+        "top_speed": "emitted",
+        "tire_wear": "emitted"
+      },
+      "floors": {
+        "lap_time": 0.001,
+        "sector_time": 0.001,
+        "corner_time": 0.001,
+        "corner_min_speed": 0.03,
+        "corner_exit_speed": 0.08,
+        "top_speed": 0.01,
+        "braking_distance": 1.999547,
+        "tire_wear": 0.0001
       },
       "worst": {
         "sector_time": "sector 1",

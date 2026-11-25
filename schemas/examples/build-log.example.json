@@ -1,0 +1,37 @@
+{
+  "entries": [
+    {
+      "parent_run_id": "run_0003",
+      "parameters": [
+        "aero.rear_wing_pct"
+      ],
+      "reason": "More rear wing adds grip through the right-hander onto the back straight.",
+      "expected_effect": {
+        "metric": "corner_min_speed",
+        "scope": {
+          "track_id": "copper-quay",
+          "corner_id": 9
+        },
+        "direction": "increase",
+        "magnitude": 3.0
+      },
+      "based_on": "The engineer's note in the briefing, and corner 9 minimum speed in run 3."
+    },
+    {
+      "parent_run_id": "run_0003",
+      "parameters": [
+        "powertrain.final_drive"
+      ],
+      "reason": "A shorter final drive runs out of revs before the end of the straight.",
+      "expected_effect": {
+        "metric": "top_speed",
+        "scope": {
+          "track_id": "copper-quay"
+        },
+        "direction": "decrease"
+      },
+      "based_on": "Run 3 telemetry: the car was still accelerating at the end of the back straight."
+    }
+  ],
+  "notes": "Trading top speed for mid-corner grip on the tight track."
+}

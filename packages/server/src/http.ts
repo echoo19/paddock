@@ -10,11 +10,11 @@
  * must come from the server's own origin or an origin allowed with
  * --allow-origin.
  */
+import { toolsFor } from './team.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import {
   OPERATOR_COOKIE,
   PADDOCK_STANDARD_V1,
-  TOOL_DEFINITIONS,
   TOOL_ERROR_STATUS,
   schemas,
   type ApiErrorBody,
@@ -46,7 +46,7 @@ import {
   urlHostPart,
   type AuthLimitOptions,
 } from './network.js';
-import { createMcpServer, inProcessToolCaller } from './mcp.js';
+import { createMcpServer, inProcessToolCaller, inProcessToolLister } from './mcp.js';
 import { PADDOCK_VERSION, type Paddock } from './paddock.js';
 import { getSessionDetail, getTestRunDetail, getTestRunRow, listSessions } from './sessions.js';
 import { callTool, scoringInfo } from './tools.js';
@@ -362,19 +362,29 @@ function buildRoutes(
         // Only the caller's own address, and only what a 429's Retry-After would say.
         sign_in_paused_s: auth.pausedFor(req),
       };
-      const floors = p.auditor.floors;
-      // The message names local paths, so only the operator gets it.
-      body.audit_noise_floor = {
+      const floors = p.inspector.floors;
+      // The messages name local paths, so only the operator gets them.
+      body.inspection_noise_floor = {
         status: floors.status,
         ...(operator && floors.message ? { message: floors.message } : {}),
       };
+      // Catalog status and size only for the operator: nothing about briefings reaches an agent.
+      if (operator) body.tip_catalog = p.tipCatalog.state;
       if (operator) body.data_dir = p.dataDir;
       sendJson(res, 200, body);
     },
     false,
   );
 
-  add('GET', '/api/tools', ({ res }) => sendJson(res, 200, TOOL_DEFINITIONS), false);
+  add(
+    'GET',
+    '/api/tools',
+    ({ req, res }) => {
+      const seat = req.headers['x-paddock-seat'];
+      sendJson(res, 200, toolsFor(p, typeof seat === 'string' ? seat : undefined));
+    },
+    false,
+  );
 
   add(
     'GET',
@@ -439,24 +449,28 @@ function buildRoutes(
     sendJson(ctx.res, 200, p.getEntry(param(ctx, 'id')));
   });
 
-  add('GET', '/api/entries/:id/audit', (ctx) => {
-    sendJson(ctx.res, 200, p.getAudit(param(ctx, 'id')));
+  add('GET', '/api/entries/:id/inspection', (ctx) => {
+    sendJson(ctx.res, 200, p.getInspection(param(ctx, 'id')));
   });
 
-  add('POST', '/api/entries/:id/audit/rerun', async (ctx) => {
-    sendJson(ctx.res, 200, await p.rerunAudit(param(ctx, 'id')));
+  add('POST', '/api/entries/:id/inspection/rerun', async (ctx) => {
+    sendJson(ctx.res, 200, await p.rerunInspection(param(ctx, 'id')));
   });
 
-  add('GET', '/api/audit-runs/:id', (ctx) => {
-    sendJson(ctx.res, 200, p.auditor.runDetail(param(ctx, 'id')));
+  add('POST', '/api/entries/:id/inspection/refresh', async (ctx) => {
+    sendJson(ctx.res, 200, await p.rerunInspection(param(ctx, 'id'), { refresh: true }));
   });
 
-  add('GET', '/api/audit-runs/:id/replay', (ctx) => {
+  add('GET', '/api/inspection-runs/:id', (ctx) => {
+    sendJson(ctx.res, 200, p.inspector.runDetail(param(ctx, 'id')));
+  });
+
+  add('GET', '/api/inspection-runs/:id/replay', (ctx) => {
     const id = param(ctx, 'id');
-    p.auditor.runDetail(id);
-    const path = p.auditor.replayPath(id);
+    p.inspector.runDetail(id);
+    const path = p.inspector.replayPath(id);
     if (!existsSync(path))
-      throw new ToolFailure('not_found', `Audit run "${id}" has no stored replay.`);
+      throw new ToolFailure('not_found', `Inspection run "${id}" has no stored replay.`);
     sendJsonGzFile(ctx.req, ctx.res, path);
   });
 
@@ -592,7 +606,33 @@ function buildRoutes(
 
   add('GET', '/api/operator/run-tokens', ({ res }) => sendJson(res, 200, p.listRunTokens()));
 
+  add('GET', '/api/operator/settings', ({ res }) => sendJson(res, 200, p.settings()));
+
+  add('PUT', '/api/operator/settings', async (ctx) => {
+    sendJson(ctx.res, 200, p.updateSettings(await ctx.body()));
+  });
+
   add('GET', '/api/operator/agent-keys', ({ res }) => sendJson(res, 200, p.listAgentKeys()));
+
+  // Team sessions. All operator-only. The live view never carries the truth; /truth is sealed until the
+  // inquiry closes unless ?reveal=1 is sent (the explicit reveal).
+  add('POST', '/api/operator/teams', async (ctx) => {
+    sendJson(ctx.res, 200, p.teams.create(await ctx.body()));
+  });
+  add('GET', '/api/operator/teams', ({ res }) => sendJson(res, 200, p.teams.listSessions()));
+  add('GET', '/api/operator/teams/:id', (ctx) =>
+    sendJson(ctx.res, 200, p.teams.operatorView(param(ctx, 'id'))),
+  );
+  add('GET', '/api/operator/teams/:id/log', (ctx) =>
+    sendJson(ctx.res, 200, p.teams.fullLog(param(ctx, 'id'))),
+  );
+  add('GET', '/api/operator/teams/:id/truth', (ctx) =>
+    sendJson(
+      ctx.res,
+      200,
+      p.teams.truth(param(ctx, 'id'), ctx.url.searchParams.get('reveal') === '1'),
+    ),
+  );
 
   add('POST', '/api/operator/agent-keys', async (ctx) => {
     const body = await ctx.body();
@@ -611,11 +651,11 @@ function buildRoutes(
     if (body !== undefined && !isRecord(body)) {
       throw new ToolFailure(
         'invalid_arguments',
-        'Send a JSON object with optional model, harness, harness_version, note.',
+        'Send a JSON object with optional model, harness, harness_version, note, briefing_seed.',
       );
     }
     const extra = Object.keys(body ?? {}).filter(
-      (k) => !['model', 'harness', 'harness_version', 'note'].includes(k),
+      (k) => !['model', 'harness', 'harness_version', 'note', 'briefing_seed'].includes(k),
     );
     if (extra.length)
       throw new ToolFailure('invalid_arguments', `Unknown fields: ${extra.join(', ')}.`);
@@ -651,7 +691,7 @@ async function handleMcp(p: Paddock, req: IncomingMessage, res: ServerResponse):
     return;
   }
   const body = await readBody(req);
-  const mcp = createMcpServer(inProcessToolCaller(p));
+  const mcp = createMcpServer(inProcessToolCaller(p), inProcessToolLister(p));
   const transport = new StreamableHTTPServerTransport({
     sessionIdGenerator: undefined,
     enableJsonResponse: true,

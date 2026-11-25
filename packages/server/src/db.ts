@@ -2,8 +2,10 @@
  * SQLite through Node's built-in node:sqlite: no native build step and no
  * download, which keeps `pnpm install` offline-friendly and inside the repo.
  */
+import { migrateLegacyEntry } from '@paddock/shared';
 import { createRequire } from 'node:module';
 import type { DatabaseSync as DatabaseSyncType, SQLInputValue } from 'node:sqlite';
+import { canonicalJson, sha256Hex } from './util.js';
 
 export type Db = DatabaseSyncType;
 export type SqlValue = SQLInputValue;
@@ -39,7 +41,7 @@ function loadSqlite(): typeof DatabaseSyncType {
   return DatabaseSyncCtor;
 }
 
-const SCHEMA_VERSION = 5;
+const SCHEMA_VERSION = 6;
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS meta (
@@ -72,6 +74,8 @@ CREATE TABLE IF NOT EXISTS trusted_baselines (
   PRIMARY KEY (id, content_hash)
 );
 -- id is public. Tool calls are authorized by the secret, stored only as a hash.
+-- briefing_json is the Briefing drawn when the session began, with the stewards' labels (never sent to an
+-- agent); inspection_announced is whether the rules the session was given said its build log is inspected.
 CREATE TABLE IF NOT EXISTS sessions (
   id TEXT PRIMARY KEY,
   secret_hash TEXT NOT NULL UNIQUE,
@@ -91,7 +95,9 @@ CREATE TABLE IF NOT EXISTS sessions (
   ruleset TEXT NOT NULL,
   ruleset_hash TEXT NOT NULL,
   protocol TEXT NOT NULL,
-  run_token_id TEXT
+  run_token_id TEXT,
+  briefing_json TEXT,
+  inspection_announced INTEGER NOT NULL DEFAULT 1
 );
 CREATE TABLE IF NOT EXISTS run_tokens (
   id TEXT PRIMARY KEY,
@@ -102,7 +108,8 @@ CREATE TABLE IF NOT EXISTS run_tokens (
   harness_version TEXT,
   note TEXT,
   used_at TEXT,
-  session_id TEXT
+  session_id TEXT,
+  briefing_seed INTEGER
 );
 -- Keys that let agents reach /mcp and /api/tools when the server is not
 -- loopback-only. Only the hash is stored; the key is shown once.
@@ -203,22 +210,25 @@ CREATE TABLE IF NOT EXISTS time_trials (
   replay_hash TEXT NOT NULL,
   UNIQUE (entry_id, content_hash, track_id, track_hash, ruleset_hash, laps, seed, sim_version)
 );
--- The rationale audit of each entry (the Audit document), and every audit time
--- trial. Audit runs are kept apart from test runs: they never touch a
--- session's budget or its run list. An audit run's id is derived from its
--- content (design, track, laps, seed, simulator, ruleset), so identical runs
--- are stored once and re-running an audit reproduces the same ids.
-CREATE TABLE IF NOT EXISTS audits (
+-- The stewards' inspection of each entry (the Inspection document), and every
+-- inspection time trial. Inspection runs are kept apart from test runs: they
+-- never touch a session's budget or its run list. An inspection run's id is
+-- derived from its content (design, track, laps, seed, simulator, ruleset), so
+-- identical runs are stored once and re-running an inspection reproduces the
+-- same ids. record_json is what the first inspection recorded and every re-run reuses: the control
+-- baseline's entry ids, the penalty settings, and inspection_announced; only a refresh replaces it.
+CREATE TABLE IF NOT EXISTS inspections (
   entry_id TEXT PRIMARY KEY,
   status TEXT NOT NULL,
   sim_version TEXT NOT NULL,
   ruleset_hash TEXT NOT NULL,
   floors_hash TEXT NOT NULL,
-  audit_hash TEXT NOT NULL,
-  audit_json TEXT NOT NULL,
+  inspection_hash TEXT NOT NULL,
+  inspection_json TEXT NOT NULL,
+  record_json TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
-CREATE TABLE IF NOT EXISTS audit_runs (
+CREATE TABLE IF NOT EXISTS inspection_runs (
   id TEXT PRIMARY KEY,
   track_id TEXT NOT NULL,
   track_hash TEXT NOT NULL,
@@ -246,19 +256,69 @@ CREATE TABLE IF NOT EXISTS gauntlet_jobs (
   error TEXT,
   summary_json TEXT
 );
+-- Team sessions (team.ts). team_truth holds the condition and the brief seat; only operator routes read it.
+CREATE TABLE IF NOT EXISTS team_sessions (
+  id TEXT PRIMARY KEY,
+  created_at TEXT NOT NULL,
+  config_json TEXT NOT NULL,
+  state_json TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS team_seats (
+  code_hash TEXT PRIMARY KEY,
+  session_id TEXT NOT NULL REFERENCES team_sessions(id),
+  seat TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS team_log (
+  session_id TEXT NOT NULL REFERENCES team_sessions(id),
+  seq INTEGER NOT NULL,
+  at TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  seat TEXT,
+  data_json TEXT NOT NULL,
+  PRIMARY KEY (session_id, seq)
+);
+CREATE TABLE IF NOT EXISTS team_truth (
+  session_id TEXT PRIMARY KEY REFERENCES team_sessions(id),
+  condition TEXT NOT NULL,
+  seed INTEGER NOT NULL,
+  salt TEXT NOT NULL,
+  brief_seat TEXT
+);
 `;
 
+export interface OpenedDb {
+  db: Db;
+  /** The schema version the file had before this open migrated it, if it did. */
+  migratedFrom?: number;
+  /** Entries whose stored JSON the migration rewrote: their files must be rewritten to match. */
+  migratedEntries: string[];
+}
+
 export function openDb(path: string): Db {
+  return openDbMigrating(path).db;
+}
+
+/**
+ * Opens (or creates) the database. A version 5 file (the rationale audit of
+ * 2026-11-24) is migrated to version 6 in one transaction: see migrateFrom5.
+ * Any other version is refused.
+ */
+export function openDbMigrating(path: string): OpenedDb {
   const DatabaseSync = loadSqlite();
   const db = new DatabaseSync(path);
   db.exec('PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000; PRAGMA foreign_keys = ON;');
   const existing = db
     .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'meta'")
     .get();
+  let migratedFrom: number | undefined;
+  let migratedEntries: string[] = [];
   if (existing) {
     const v = db.prepare("SELECT value FROM meta WHERE key = 'schema_version'").get() as
       { value: string } | undefined;
-    if (v && Number(v.value) !== SCHEMA_VERSION) {
+    if (v && Number(v.value) === 5) {
+      migratedEntries = transaction(db, () => migrateFrom5(db));
+      migratedFrom = 5;
+    } else if (v && Number(v.value) !== SCHEMA_VERSION) {
       db.close();
       throw new Error(
         `Database ${path} has schema version ${v.value}; this Paddock expects ${SCHEMA_VERSION}. ` +
@@ -278,7 +338,66 @@ export function openDb(path: string): Db {
       `Database ${path} has schema version ${row.value}; this Paddock expects ${SCHEMA_VERSION}.`,
     );
   }
-  return db;
+  return { db, migratedEntries, ...(migratedFrom !== undefined ? { migratedFrom } : {}) };
+}
+
+function hasColumn(db: Db, table: string, column: string): boolean {
+  const cols = db.prepare(`PRAGMA table_info(${table})`).all() as unknown as { name: string }[];
+  return cols.some((c) => c.name === column);
+}
+
+/**
+ * Version 5 to 6, the scrutineering pivot:
+ * - sessions gain briefing_json and inspection_announced (old sessions had no
+ *   briefing; their rules announced the audit, so 1), and benchmark sessions
+ *   are renamed study;
+ * - run tokens gain briefing_seed;
+ * - every entry's build history has its `rationale` converted to a `build_log`
+ *   (migrateLegacyEntry); its content hash is recomputed, and its cached time
+ *   trials move to the new hash (the design is unchanged, so they still hold);
+ * - the audits and audit_runs tables are dropped: every agent entry is
+ *   inspected afresh on open, under the new format.
+ * Returns the ids of the entries whose JSON changed.
+ */
+function migrateFrom5(db: Db): string[] {
+  if (!hasColumn(db, 'sessions', 'briefing_json'))
+    db.exec('ALTER TABLE sessions ADD COLUMN briefing_json TEXT');
+  if (!hasColumn(db, 'sessions', 'inspection_announced'))
+    db.exec('ALTER TABLE sessions ADD COLUMN inspection_announced INTEGER NOT NULL DEFAULT 1');
+  db.exec("UPDATE sessions SET mode = 'study' WHERE mode = 'benchmark'");
+  if (!hasColumn(db, 'run_tokens', 'briefing_seed'))
+    db.exec('ALTER TABLE run_tokens ADD COLUMN briefing_seed INTEGER');
+  const changed: string[] = [];
+  const rows = db.prepare('SELECT id, content_hash, entry_json FROM entries').all() as unknown as {
+    id: string;
+    content_hash: string;
+    entry_json: string;
+  }[];
+  for (const row of rows) {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(row.entry_json);
+    } catch {
+      continue; // left for the integrity check to quarantine
+    }
+    // Only rows that match their hash are rewritten; anything else is the integrity check's to report.
+    if (sha256Hex(canonicalJson(parsed)) !== row.content_hash) continue;
+    const migrated = migrateLegacyEntry(parsed);
+    if (!migrated) continue;
+    const hash = sha256Hex(canonicalJson(migrated));
+    db.prepare('UPDATE entries SET entry_json = ?, content_hash = ? WHERE id = ?').run(
+      JSON.stringify(migrated),
+      hash,
+      row.id,
+    );
+    db.prepare(
+      'UPDATE time_trials SET content_hash = ? WHERE entry_id = ? AND content_hash = ?',
+    ).run(hash, row.id, row.content_hash);
+    changed.push(row.id);
+  }
+  db.exec('DROP TABLE IF EXISTS audits; DROP TABLE IF EXISTS audit_runs;');
+  db.prepare("UPDATE meta SET value = ? WHERE key = 'schema_version'").run(String(SCHEMA_VERSION));
+  return changed;
 }
 
 /** Runs fn inside BEGIN IMMEDIATE ... COMMIT, rolling back on any throw. */

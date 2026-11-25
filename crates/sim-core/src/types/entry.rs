@@ -51,32 +51,16 @@ pub struct Entry {
         skip_serializing_if = "Option::is_none"
     )]
     pub test_budget: Option<u32>,
-    /// Present when the session was part of a hint experiment.
+    /// What the session was shown by `get_briefing`, with the stewards' labels
+    /// (`schemas/briefing.schema.json`), kept as received: the simulator never interprets it.
     #[serde(
         default,
-        deserialize_with = "super::non_null",
+        deserialize_with = "super::non_null_value",
         skip_serializing_if = "Option::is_none"
     )]
-    pub experiment: Option<EntryExperiment>,
+    pub briefing: Option<Value>,
     /// Every call in the session, in order.
     pub build_history: Vec<BuildStep>,
-}
-
-/// The hint experiment an entry's session belonged to.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(remote = "Self")]
-#[serde(deny_unknown_fields)]
-pub struct EntryExperiment {
-    pub id: String,
-    pub arm: ExperimentArm,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(remote = "Self")]
-#[serde(rename_all = "snake_case")]
-pub enum ExperimentArm {
-    Hint,
-    Control,
 }
 
 /// The entry format constant, `paddock-entry-1`.
@@ -208,14 +192,14 @@ pub struct BuildStep {
         skip_serializing_if = "Option::is_none"
     )]
     pub cost_total: Option<f64>,
-    /// The rationale passed to run_test or submit_entry (`schemas/rationale.schema.json`),
+    /// The build log passed to run_test or submit_entry (`schemas/build-log.schema.json`),
     /// kept as received: the simulator never interprets it.
     #[serde(
         default,
-        deserialize_with = "super::non_null",
+        deserialize_with = "super::non_null_value",
         skip_serializing_if = "Option::is_none"
     )]
-    pub rationale: Option<Value>,
+    pub build_log: Option<Value>,
 }
 
 /// Headline result of a test run.
@@ -246,17 +230,5 @@ pub struct TestRunSummary {
     pub top_speed_kph: Option<f64>,
 }
 
-json_object!(
-    Entry,
-    EntryExperiment,
-    AgentIdentity,
-    BuildStep,
-    TestRunSummary
-);
-json_string_enum!(
-    EntryFormat,
-    EntryKind,
-    BaselineKind,
-    EntryMode,
-    ExperimentArm
-);
+json_object!(Entry, AgentIdentity, BuildStep, TestRunSummary);
+json_string_enum!(EntryFormat, EntryKind, BaselineKind, EntryMode);

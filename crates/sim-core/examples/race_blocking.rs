@@ -29,6 +29,7 @@ fn entry(id: &str, design: &Value) -> RaceCar {
         design: serde_json::from_value(design.clone()).expect("design"),
         model: None,
         harness: None,
+        penalty_s: None,
     }
 }
 

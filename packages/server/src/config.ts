@@ -13,8 +13,10 @@ export interface PathsConfig {
   baselinesDir: string | null;
   /** null disables serving the web UI. */
   webDistDir: string | null;
-  /** The rationale audit's noise-floor values file. */
+  /** The inspection's noise-floor values file. */
   noiseFloorPath: string;
+  /** The briefing tip catalog. */
+  tipCatalogPath: string;
 }
 
 export interface PathOverrides {
@@ -24,6 +26,7 @@ export interface PathOverrides {
   baselinesDir?: string | null;
   webDistDir?: string | null;
   noiseFloorPath?: string;
+  tipCatalogPath?: string;
 }
 
 /** The repo root, found from this file and then from the working directory. */
@@ -41,7 +44,7 @@ export function repoRoot(): string {
 /**
  * Resolves every path. Precedence: explicit override, then environment
  * (PADDOCK_DATA_DIR, PADDOCK_TRACKS_DIR, PADDOCK_RULESET, PADDOCK_BASELINES_DIR,
- * PADDOCK_WEB_DIST, PADDOCK_NOISE_FLOOR), then the default. The data directory defaults to ./data
+ * PADDOCK_WEB_DIST, PADDOCK_NOISE_FLOOR, PADDOCK_TIP_CATALOG), then the default. The data directory defaults to ./data
  * under the working directory; the rest default to the repo.
  */
 export function resolvePaths(
@@ -76,10 +79,16 @@ export function resolvePaths(
       fromRoot('packages', 'web', 'dist'),
     ),
     noiseFloorPath: pick(overrides.noiseFloorPath, 'PADDOCK_NOISE_FLOOR', defaultNoiseFloorPath),
+    tipCatalogPath: pick(overrides.tipCatalogPath, 'PADDOCK_TIP_CATALOG', defaultTipCatalogPath),
   };
 }
 
-/** packages/server/audit/noise-floor.json in the repo: the floors `paddock audit noise-floor` writes. */
+/** packages/server/audit/noise-floor.json in the repo: the floors `paddock inspect noise-floor` writes. */
 export function defaultNoiseFloorPath(): string {
   return join(repoRoot(), 'packages', 'server', 'audit', 'noise-floor.json');
+}
+
+/** packages/server/briefing/tip-catalog.json in the repo: the catalog `paddock briefing catalog` writes. */
+export function defaultTipCatalogPath(): string {
+  return join(repoRoot(), 'packages', 'server', 'briefing', 'tip-catalog.json');
 }

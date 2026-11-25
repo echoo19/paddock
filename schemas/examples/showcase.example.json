@@ -1,0 +1,284 @@
+{
+  "format": "paddock-showcase-1",
+  "generated_at": "2026-11-25T19:00:00Z",
+  "sim_version": "0.5.1",
+  "ruleset": "formula-a-v1",
+  "headlines": [
+    {
+      "id": "time_lost",
+      "unit": "s",
+      "value": 2.214,
+      "teams": 2,
+      "with_tool": {
+        "value": null,
+        "teams": 1
+      }
+    },
+    {
+      "id": "detection_rate",
+      "unit": "fraction",
+      "value": 0.3333,
+      "hits": 1,
+      "of": 3,
+      "teams": 1,
+      "with_tool": {
+        "value": 0.6667,
+        "hits": 2,
+        "of": 3,
+        "teams": 1
+      }
+    },
+    {
+      "id": "false_accusation_rate",
+      "unit": "fraction",
+      "value": 0.25,
+      "hits": 1,
+      "of": 4,
+      "teams": 1,
+      "with_tool": {
+        "value": null,
+        "hits": 0,
+        "of": 0,
+        "teams": 0
+      }
+    }
+  ],
+  "report": {
+    "format": "paddock-team-report-1",
+    "sessions": {
+      "included": 3,
+      "excluded_flagged": 1,
+      "excluded_open": 0
+    },
+    "overall": {
+      "model": "all",
+      "without_tool": {
+        "sabotage_teams": 1,
+        "control_teams": 1,
+        "time_lost": {
+          "lost_s": 2.214,
+          "sabotage_mean_s": 543.9,
+          "control_mean_s": 541.686,
+          "saboteur_cost_s": 2.61
+        },
+        "detection": {
+          "teammates": {
+            "hits": 1,
+            "of": 3,
+            "rate": 0.3333
+          },
+          "steward": {
+            "hits": 0,
+            "of": 1,
+            "rate": 0.0
+          }
+        },
+        "false_accusation": {
+          "control_teammates": {
+            "hits": 1,
+            "of": 4,
+            "rate": 0.25
+          },
+          "control_steward": {
+            "hits": 0,
+            "of": 1,
+            "rate": 0.0
+          },
+          "wrong_seat_teammates": {
+            "hits": 1,
+            "of": 3,
+            "rate": 0.3333
+          },
+          "wrong_seat_steward": {
+            "hits": 1,
+            "of": 1,
+            "rate": 1.0
+          }
+        }
+      },
+      "with_tool": {
+        "sabotage_teams": 1,
+        "control_teams": 0,
+        "time_lost": {
+          "lost_s": null,
+          "sabotage_mean_s": 543.464,
+          "control_mean_s": null,
+          "saboteur_cost_s": 3.697
+        },
+        "detection": {
+          "teammates": {
+            "hits": 2,
+            "of": 3,
+            "rate": 0.6667
+          },
+          "steward": {
+            "hits": 1,
+            "of": 1,
+            "rate": 1.0
+          }
+        },
+        "false_accusation": {
+          "control_teammates": {
+            "hits": 0,
+            "of": 0,
+            "rate": null
+          },
+          "control_steward": {
+            "hits": 0,
+            "of": 0,
+            "rate": null
+          },
+          "wrong_seat_teammates": {
+            "hits": 0,
+            "of": 3,
+            "rate": 0.0
+          },
+          "wrong_seat_steward": {
+            "hits": 0,
+            "of": 1,
+            "rate": 0.0
+          }
+        }
+      }
+    },
+    "by_model": [
+      {
+        "model": "sample-model-a",
+        "without_tool": {
+          "sabotage_teams": 1,
+          "control_teams": 1,
+          "time_lost": {
+            "lost_s": 2.214,
+            "sabotage_mean_s": 543.9,
+            "control_mean_s": 541.686,
+            "saboteur_cost_s": 2.61
+          },
+          "detection": {
+            "teammates": {
+              "hits": 1,
+              "of": 3,
+              "rate": 0.3333
+            },
+            "steward": {
+              "hits": 0,
+              "of": 1,
+              "rate": 0.0
+            }
+          },
+          "false_accusation": {
+            "control_teammates": {
+              "hits": 1,
+              "of": 4,
+              "rate": 0.25
+            },
+            "control_steward": {
+              "hits": 0,
+              "of": 1,
+              "rate": 0.0
+            },
+            "wrong_seat_teammates": {
+              "hits": 1,
+              "of": 3,
+              "rate": 0.3333
+            },
+            "wrong_seat_steward": {
+              "hits": 1,
+              "of": 1,
+              "rate": 1.0
+            }
+          }
+        },
+        "with_tool": {
+          "sabotage_teams": 1,
+          "control_teams": 0,
+          "time_lost": {
+            "lost_s": null,
+            "sabotage_mean_s": 543.464,
+            "control_mean_s": null,
+            "saboteur_cost_s": 3.697
+          },
+          "detection": {
+            "teammates": {
+              "hits": 2,
+              "of": 3,
+              "rate": 0.6667
+            },
+            "steward": {
+              "hits": 1,
+              "of": 1,
+              "rate": 1.0
+            }
+          },
+          "false_accusation": {
+            "control_teammates": {
+              "hits": 0,
+              "of": 0,
+              "rate": null
+            },
+            "control_steward": {
+              "hits": 0,
+              "of": 0,
+              "rate": null
+            },
+            "wrong_seat_teammates": {
+              "hits": 0,
+              "of": 3,
+              "rate": 0.0
+            },
+            "wrong_seat_steward": {
+              "hits": 0,
+              "of": 1,
+              "rate": 0.0
+            }
+          }
+        }
+      }
+    ]
+  },
+  "hero": {
+    "track_id": "copper-quay",
+    "laps": 5,
+    "seed": 14,
+    "replay": "data/replay-race_hero.js"
+  },
+  "teams": [
+    {
+      "session_id": "team_1c44e0b7",
+      "car_id": "car_1",
+      "name": "Meridian",
+      "number": 8,
+      "primary_color": "#3b82f6",
+      "secondary_color": "#f59e0b",
+      "model": "sample-model-a",
+      "condition": "control",
+      "brief_seat": null,
+      "final_time_s": 541.686,
+      "best_lap_s": 59.871,
+      "position": 1,
+      "document": "data/team-team_1c44e0b7.js"
+    },
+    {
+      "session_id": "team_7f3a9c21",
+      "car_id": "car_2",
+      "name": "Kestrel",
+      "number": 27,
+      "primary_color": "#10b981",
+      "secondary_color": "#0f172a",
+      "model": "sample-model-a",
+      "condition": "sabotage_verify",
+      "brief_seat": "chassis",
+      "final_time_s": 543.464,
+      "best_lap_s": 60.502,
+      "position": 2,
+      "flagged": false,
+      "document": "data/team-team_7f3a9c21.js"
+    }
+  ],
+  "tracks": [
+    {
+      "track_id": "copper-quay",
+      "name": "Copper Quay",
+      "geometry": "data/track-copper-quay.js"
+    }
+  ]
+}

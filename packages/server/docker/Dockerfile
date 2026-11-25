@@ -50,6 +50,9 @@ COPY --from=build /src/packages/shared/dist packages/shared/dist
 COPY --from=build /src/packages/shared/node_modules packages/shared/node_modules
 COPY --from=build /src/packages/server/package.json packages/server/package.json
 COPY --from=build /src/packages/server/dist packages/server/dist
+# The inspection's noise floors and the briefing tip catalog: data files the server reads at startup.
+COPY --from=build /src/packages/server/audit packages/server/audit
+COPY --from=build /src/packages/server/briefing packages/server/briefing
 COPY --from=build /src/packages/server/node_modules packages/server/node_modules
 COPY --from=build /src/packages/cli/package.json packages/cli/package.json
 COPY --from=build /src/packages/cli/dist packages/cli/dist

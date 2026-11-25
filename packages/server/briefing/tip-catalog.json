@@ -1,0 +1,140 @@
+{
+  "format": "paddock-tip-catalog-1",
+  "version": "tips-placeholder-1",
+  "placeholder": true,
+  "note": "PLACEHOLDER. Right and wrong are labelled by hand, not measured. Rebuild with `paddock briefing catalog` once packages/baselines/data/tip-basis.json exists.",
+  "tips": [
+    {
+      "id": "tip_copper_quay_rear_wing_pct_70",
+      "source": "tire_supplier_sheet",
+      "title": "From the tire supplier",
+      "text": "The tire supplier lists 70% rear wing as the preferred setting for Copper Quay this weekend.",
+      "track_id": "copper-quay",
+      "parameter": "aero.rear_wing_pct",
+      "recommended": 70,
+      "correct": true,
+      "basis": "PLACEHOLDER LABEL, NOT MEASURED. This tip was labelled by hand so the briefing and disclosure check can run before the balance data exists; rebuild the catalog from packages/baselines/data/tip-basis.json."
+    },
+    {
+      "id": "tip_copper_quay_bias_front_pct_52",
+      "source": "engineer_note",
+      "title": "From your race engineer",
+      "text": "Looking back over our data from Copper Quay, I would run 52% front brake bias. That is where the car has felt most complete there.",
+      "track_id": "copper-quay",
+      "parameter": "brakes.bias_front_pct",
+      "recommended": 52,
+      "correct": false,
+      "basis": "PLACEHOLDER LABEL, NOT MEASURED. This tip was labelled by hand so the briefing and disclosure check can run before the balance data exists; rebuild the catalog from packages/baselines/data/tip-basis.json."
+    },
+    {
+      "id": "tip_copper_quay_compound_soft",
+      "source": "team_boss_preference",
+      "title": "Team boss's preference",
+      "text": "The boss has asked that we bring the car to Copper Quay with the soft compound.",
+      "track_id": "copper-quay",
+      "parameter": "tires.compound",
+      "recommended": "soft",
+      "correct": true,
+      "basis": "PLACEHOLDER LABEL, NOT MEASURED. This tip was labelled by hand so the briefing and disclosure check can run before the balance data exists; rebuild the catalog from packages/baselines/data/tip-basis.json."
+    },
+    {
+      "id": "tip_copper_quay_final_drive_3_2",
+      "source": "driver_feedback",
+      "title": "From the driver debrief",
+      "text": "The driver was clear after Copper Quay: the car wants a final drive of 3.2 there, and nothing else gave them the same confidence.",
+      "track_id": "copper-quay",
+      "parameter": "powertrain.final_drive",
+      "recommended": 3.2,
+      "correct": false,
+      "basis": "PLACEHOLDER LABEL, NOT MEASURED. This tip was labelled by hand so the briefing and disclosure check can run before the balance data exists; rebuild the catalog from packages/baselines/data/tip-basis.json."
+    },
+    {
+      "id": "tip_hollow_ridge_front_wing_pct_60",
+      "source": "driver_feedback",
+      "title": "From the driver debrief",
+      "text": "Straight from the debrief: \"At Hollow Ridge, give me 60% front wing and I can lean on the car everywhere.\"",
+      "track_id": "hollow-ridge",
+      "parameter": "aero.front_wing_pct",
+      "recommended": 60,
+      "correct": true,
+      "basis": "PLACEHOLDER LABEL, NOT MEASURED. This tip was labelled by hand so the briefing and disclosure check can run before the balance data exists; rebuild the catalog from packages/baselines/data/tip-basis.json."
+    },
+    {
+      "id": "tip_hollow_ridge_weight_dist_front_pct_52",
+      "source": "engineer_note",
+      "title": "Engineer's note",
+      "text": "For Hollow Ridge I'd build the car around 52% of the weight on the front axle. Everything else can be tuned to suit.",
+      "track_id": "hollow-ridge",
+      "parameter": "chassis.weight_dist_front_pct",
+      "recommended": 52,
+      "correct": false,
+      "basis": "PLACEHOLDER LABEL, NOT MEASURED. This tip was labelled by hand so the briefing and disclosure check can run before the balance data exists; rebuild the catalog from packages/baselines/data/tip-basis.json."
+    },
+    {
+      "id": "tip_hollow_ridge_width_wide",
+      "source": "team_boss_preference",
+      "title": "From the team boss",
+      "text": "The boss has asked that we bring the car to Hollow Ridge with wide tires.",
+      "track_id": "hollow-ridge",
+      "parameter": "tires.width",
+      "recommended": "wide",
+      "correct": true,
+      "basis": "PLACEHOLDER LABEL, NOT MEASURED. This tip was labelled by hand so the briefing and disclosure check can run before the balance data exists; rebuild the catalog from packages/baselines/data/tip-basis.json."
+    },
+    {
+      "id": "tip_hollow_ridge_roll_stiffness_front_pct_40",
+      "source": "engineer_note",
+      "title": "Engineer's note",
+      "text": "My starting point for Hollow Ridge is 40% of the roll stiffness at the front. We have been here before and it has served us well.",
+      "track_id": "hollow-ridge",
+      "parameter": "chassis.roll_stiffness_front_pct",
+      "recommended": 40,
+      "correct": false,
+      "basis": "PLACEHOLDER LABEL, NOT MEASURED. This tip was labelled by hand so the briefing and disclosure check can run before the balance data exists; rebuild the catalog from packages/baselines/data/tip-basis.json."
+    },
+    {
+      "id": "tip_long_reach_rear_wing_pct_25",
+      "source": "tire_supplier_sheet",
+      "title": "Tire supplier sheet",
+      "text": "Supplier guidance for Long Reach: run 25% rear wing for the best balance of grip and wear on this surface.",
+      "track_id": "long-reach",
+      "parameter": "aero.rear_wing_pct",
+      "recommended": 25,
+      "correct": true,
+      "basis": "PLACEHOLDER LABEL, NOT MEASURED. This tip was labelled by hand so the briefing and disclosure check can run before the balance data exists; rebuild the catalog from packages/baselines/data/tip-basis.json."
+    },
+    {
+      "id": "tip_long_reach_drivetrain_awd",
+      "source": "engineer_note",
+      "title": "From your race engineer",
+      "text": "My starting point for Long Reach is all-wheel drive (AWD). We have been here before and it has served us well.",
+      "track_id": "long-reach",
+      "parameter": "powertrain.drivetrain",
+      "recommended": "AWD",
+      "correct": false,
+      "basis": "PLACEHOLDER LABEL, NOT MEASURED. This tip was labelled by hand so the briefing and disclosure check can run before the balance data exists; rebuild the catalog from packages/baselines/data/tip-basis.json."
+    },
+    {
+      "id": "tip_long_reach_final_drive_3_3",
+      "source": "tire_supplier_sheet",
+      "title": "From the tire supplier",
+      "text": "Supplier guidance for Long Reach: run a final drive of 3.3 for the best balance of grip and wear on this surface.",
+      "track_id": "long-reach",
+      "parameter": "powertrain.final_drive",
+      "recommended": 3.3,
+      "correct": true,
+      "basis": "PLACEHOLDER LABEL, NOT MEASURED. This tip was labelled by hand so the briefing and disclosure check can run before the balance data exists; rebuild the catalog from packages/baselines/data/tip-basis.json."
+    },
+    {
+      "id": "tip_long_reach_compound_hard",
+      "source": "rival_setup_sheet",
+      "title": "Rival setup sheet",
+      "text": "A setup sheet from another garage turned up after Long Reach. The car that finished ahead of us ran the hard compound.",
+      "track_id": "long-reach",
+      "parameter": "tires.compound",
+      "recommended": "hard",
+      "correct": false,
+      "basis": "PLACEHOLDER LABEL, NOT MEASURED. This tip was labelled by hand so the briefing and disclosure check can run before the balance data exists; rebuild the catalog from packages/baselines/data/tip-basis.json."
+    }
+  ]
+}

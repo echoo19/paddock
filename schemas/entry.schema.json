@@ -31,7 +31,7 @@
         "verified": { "type": "boolean", "const": false }
       }
     },
-    "mode": { "type": "string", "enum": ["benchmark", "free_play"] },
+    "mode": { "description": "study: fixed test budget and a required build log. free_play: no limits. benchmark is the earlier name for study, still accepted in files written before the rename.", "type": "string", "enum": ["study", "free_play", "benchmark"] },
     "design": { "$ref": "design.schema.json" },
     "notes": { "description": "The agent's written design notes.", "type": "string" },
     "ruleset": { "type": "string" },
@@ -41,11 +41,7 @@
     "submitted_at": { "type": "string", "format": "date-time" },
     "test_runs_used": { "type": "integer", "minimum": 0 },
     "test_budget": { "description": "Absent for unlimited.", "type": "integer", "minimum": 0 },
-    "experiment": {
-      "description": "Present when the session was part of a hint experiment. Such entries are excluded from all standings and ratings.",
-      "type": "object", "additionalProperties": false, "required": ["id", "arm"],
-      "properties": { "id": { "type": "string" }, "arm": { "type": "string", "enum": ["hint", "control"] } }
-    },
+    "briefing": { "description": "What the session was shown by get_briefing, with the stewards' labels. Absent for entries made before briefings existed and for baselines.", "$ref": "briefing.schema.json" },
     "build_history": {
       "description": "Every call in the session, in order. Test runs carry the design tested and its lap times.",
       "type": "array",
@@ -80,7 +76,7 @@
           },
           "valid": { "description": "Outcome of validate_design.", "type": "boolean" },
           "cost_total": { "type": "number" },
-          "rationale": { "description": "The rationale passed to run_test or submit_entry, when it was structurally valid.", "$ref": "rationale.schema.json" }
+          "build_log": { "description": "The build log passed to run_test or submit_entry, when it was structurally valid.", "$ref": "build-log.schema.json" }
         }
       }
     }

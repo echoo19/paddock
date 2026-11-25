@@ -79,6 +79,8 @@ export interface RunCar {
   design: Design;
   model?: string;
   harness?: string;
+  /** A steward penalty the car starts a race with (SIM_API.md, "Steward penalties"). */
+  penalty_s?: number;
   car: CarModel;
 }
 
@@ -522,6 +524,20 @@ export function simulate(input: RunInput): RunOutput {
   states.forEach((c) => pickExcursion(c, 0));
 
   events.push({ t_s: 0, type: 'start', car: 0 });
+  // Steward penalties count from the start, like track-limits time, with one event each at time 0.
+  for (const c of states) {
+    const steward = input.kind === 'race' ? (c.spec.penalty_s ?? 0) : 0;
+    if (steward <= 0) continue;
+    c.penaltyS += steward;
+    events.push({
+      t_s: 0,
+      type: 'penalty',
+      car: c.index,
+      lap: 1,
+      time_s: round(steward, 3),
+      source: 'stewards',
+    });
+  }
   let leaderFinishT: number | undefined;
   let fastest: { car: number; lap: number; time: number } | undefined;
   const frames: number[][] = cars.map(() => []);

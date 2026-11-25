@@ -1,5 +1,6 @@
 /**
- * MCP front end. One tool list (TOOL_DEFINITIONS from @paddock/shared) and one
+ * MCP front end. One tool list (toolDefinitions from @paddock/shared, for the
+ * server's inspection_announced setting) and one
  * call path (callTool), served over stdio and Streamable HTTP. Tool inputs are
  * advertised as JSON Schema and checked by the tools themselves, so a malformed
  * call still reaches the session log and gets a specific error.
@@ -11,11 +12,17 @@ import {
   ListToolsRequestSchema,
   type CallToolResult,
 } from '@modelcontextprotocol/sdk/types.js';
-import { TOOL_DEFINITIONS, type ToolError } from '@paddock/shared';
+import {
+  TOOL_DEFINITIONS,
+  isTeamToolName,
+  type ToolDefinition,
+  type ToolError,
+} from '@paddock/shared';
 import type { Paddock } from './paddock.js';
 import { PADDOCK_VERSION } from './paddock.js';
 import { longRequest, type LongResponse } from './client.js';
 import { callTool, type ToolOutcome } from './tools.js';
+import { toolsFor } from './team.js';
 import { errorMessage, isRecord } from './util.js';
 
 /** Runs one tool call somewhere: in this process, or on a running server. */
@@ -23,6 +30,34 @@ export type ToolCaller = (name: string, args: unknown) => Promise<ToolOutcome>;
 
 export function inProcessToolCaller(p: Paddock): ToolCaller {
   return (name, args) => callTool(p, name, args);
+}
+
+/** Lists the tools as the server advertises them now (their wording follows inspection_announced). */
+export type ToolLister = (seatCode?: string) => Promise<readonly ToolDefinition[]>;
+
+export function inProcessToolLister(p: Paddock): ToolLister {
+  return (seatCode) => Promise.resolve(toolsFor(p, seatCode));
+}
+
+/** The running server's GET /api/tools, so a stdio proxy advertises exactly what /mcp does. */
+export function httpToolLister(baseUrl: string, token?: string): ToolLister {
+  return async (seatCode) => {
+    try {
+      const res = await fetch(`${baseUrl}/api/tools`, {
+        headers: {
+          ...(token ? { authorization: `Bearer ${token}` } : {}),
+          ...(seatCode ? { 'x-paddock-seat': seatCode } : {}),
+        },
+      });
+      if (res.ok) {
+        const body = (await res.json()) as unknown;
+        if (Array.isArray(body)) return body as ToolDefinition[];
+      }
+    } catch {
+      // Unreachable: fall through to the default wording; the calls themselves will report it.
+    }
+    return TOOL_DEFINITIONS;
+  };
 }
 
 /**
@@ -65,9 +100,10 @@ export function httpToolCaller(baseUrl: string, token?: string): ToolCaller {
 
 export const MCP_INSTRUCTIONS =
   'Paddock is a 2D racing arena. You design a car as a JSON document; a standard driver drives it. ' +
-  'Start with begin_session (declare model, harness, and mode), then get_rules and list_tracks. ' +
-  'Iterate with validate_design (free) and run_test (uses test budget in benchmark mode). ' +
-  'Finish with submit_entry, which freezes one design with your name and design notes.';
+  'Start with begin_session (declare model, harness, and mode), then get_rules and get_briefing. ' +
+  'Iterate with validate_design (free) and run_test (uses test budget in study mode), keeping a build log. ' +
+  'Finish with submit_entry, which freezes one design with your name and design notes. ' +
+  'If you were given a seat code for a team, call join_team with it instead and follow your prompt.';
 
 function toCallToolResult(outcome: ToolOutcome): CallToolResult {
   if (outcome.ok) {
@@ -86,13 +122,16 @@ function toCallToolResult(outcome: ToolOutcome): CallToolResult {
 }
 
 /** A new MCP server bound to `call`. Each transport connection needs its own. */
-export function createMcpServer(call: ToolCaller): McpServer {
+export function createMcpServer(call: ToolCaller, list: ToolLister): McpServer {
   const mcp = new McpServer(
     { name: 'paddock', title: 'Paddock', version: PADDOCK_VERSION },
-    { capabilities: { tools: {} }, instructions: MCP_INSTRUCTIONS },
+    { capabilities: { tools: { listChanged: true } }, instructions: MCP_INSTRUCTIONS },
   );
-  mcp.server.setRequestHandler(ListToolsRequestSchema, () => ({
-    tools: TOOL_DEFINITIONS.map((t) => ({
+  // A connection that joins a team remembers its seat code: its tool list becomes the team's, and team
+  // tools called without seat_code get it filled in.
+  let seatCode: string | undefined;
+  mcp.server.setRequestHandler(ListToolsRequestSchema, async () => ({
+    tools: (await list(seatCode)).map((t) => ({
       name: t.name,
       title: t.title,
       description: t.description,
@@ -100,19 +139,42 @@ export function createMcpServer(call: ToolCaller): McpServer {
     })),
   }));
   mcp.server.setRequestHandler(CallToolRequestSchema, async (request) => {
-    const outcome = await call(request.params.name, request.params.arguments ?? {});
+    const name = request.params.name;
+    let args: unknown = request.params.arguments ?? {};
+    if (isTeamToolName(name) && isRecord(args) && args.seat_code === undefined && seatCode)
+      args = { ...args, seat_code: seatCode };
+    const outcome = await call(name, args);
+    if (
+      name === 'join_team' &&
+      outcome.ok &&
+      isRecord(args) &&
+      typeof args.seat_code === 'string'
+    ) {
+      const changed = seatCode !== args.seat_code;
+      seatCode = args.seat_code;
+      if (changed) void mcp.sendToolListChanged();
+    }
     return toCallToolResult(outcome);
   });
   return mcp;
 }
 
-/** Serves MCP over this process's stdin and stdout until stdin closes. */
-export async function runStdioMcp(call: ToolCaller): Promise<void> {
-  const mcp = createMcpServer(call);
+/**
+ * Serves MCP over this process's stdin and stdout until stdin closes or
+ * `stop` resolves (SIGINT or SIGTERM in `paddock mcp`), then closes the
+ * transport so the caller can shut down cleanly.
+ */
+export async function runStdioMcp(
+  call: ToolCaller,
+  list: ToolLister,
+  stop?: Promise<void>,
+): Promise<void> {
+  const mcp = createMcpServer(call, list);
   const transport = new StdioServerTransport();
   const closed = new Promise<void>((resolve) => {
     transport.onclose = () => resolve();
     process.stdin.once('end', () => resolve());
+    void stop?.then(() => resolve());
   });
   await mcp.connect(transport);
   await closed;
