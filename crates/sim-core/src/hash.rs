@@ -9,9 +9,13 @@ fn nibble(v: u8) -> u8 {
 
 /// SHA-256 of `bytes` as 64 lowercase hex characters, the format the schemas require.
 pub fn sha256_hex(bytes: &[u8]) -> String {
-    let digest = Sha256::digest(bytes);
+    hex(&Sha256::digest(bytes))
+}
+
+/// A digest as lowercase hex.
+pub fn hex(digest: &[u8]) -> String {
     let mut out = String::with_capacity(digest.len() * 2);
-    for byte in digest.iter() {
+    for byte in digest {
         out.push(char::from(nibble(byte >> 4)));
         out.push(char::from(nibble(byte & 0x0f)));
     }

@@ -5,8 +5,10 @@
 //! **Car order.** Everything that loops over cars does so in grid order (the request's `cars`
 //! order, pole first), and every pair loop visits `(i, j)` with `i < j` in that order. Each step
 //! runs in fixed phases: every driver sees the same start-of-step snapshot of the field; then
-//! every car is stepped; then contact is resolved; then timing. Events within a step are put in
-//! time order at the end with a stable sort, so equal times keep car order.
+//! every car is stepped; then the step's motion is resolved in time order (contact, and each
+//! car's line crossing that takes the flag); then timing along each car's actual path. Contact
+//! does not depend on the order of the cars (contact.rs). Events within a step are put in time
+//! order at the end with a stable sort, so equal times keep car order.
 
 pub mod contact;
 pub mod grid;
@@ -29,15 +31,16 @@ use crate::time_trial::{
 };
 use crate::track::{Projection, TrackModel};
 use crate::validate::check_ruleset;
+use crate::vehicle::DT;
 use crate::vehicle::{AirScale, CarState, Controls, STEP_HZ, StepOutput};
 use crate::{
     CarSpec, Classification, FastestLap, Incident, IncidentType, RaceCar, RaceRequest,
-    RaceResponse, RaceResult, RacingComponent, Replay, ReplayChannels, ReplayEvent,
+    RaceResponse, RaceResult, Replay, ReplayBody, ReplayCar, ReplayChannels, ReplayEvent,
     ReplayEventType, ReplayFormat, ReplayKind, Ruleset, RunStatus, SIM_VERSION, SimError, Track,
     replay_flags,
 };
 
-use contact::Body;
+use contact::{Body, Exits, Path, Solver};
 use incidents::CarIncidents;
 use slipstream::WakeCar;
 
@@ -122,6 +125,18 @@ enum Status {
     Retired,
 }
 
+/// A car's pose and velocity at the start of a step.
+#[derive(Debug, Clone, Copy, Default)]
+struct StartPose {
+    x: f64,
+    y: f64,
+    heading: f64,
+    ux: f64,
+    uy: f64,
+    vx: f64,
+    vy: f64,
+}
+
 /// One car in the race.
 struct Racer<'c> {
     spec: CarSpec,
@@ -136,9 +151,10 @@ struct Racer<'c> {
     status: Status,
     /// Finish or retirement time.
     stop_t: f64,
-    /// Laps completed and timing progress when the car finished or retired.
+    /// Laps completed, timing progress, and penalties when the car finished or retired.
     laps_done: u32,
     final_progress: f64,
+    penalty_s: f64,
     /// Time of the last lap-completing crossing, s.
     last_crossing_t: f64,
     history: Vec<f64>,
@@ -151,6 +167,8 @@ struct Racer<'c> {
     air: AirScale,
     wake: f64,
     overtakes: u32,
+    /// Where the current step started.
+    start: StartPose,
 }
 
 /// What every driver may see of a car at the start of a step.
@@ -162,15 +180,15 @@ struct View {
     wake: WakeCar,
 }
 
-/// A crossing of the start line inside a step.
+/// A lap-completing crossing of the start line inside a step.
 #[derive(Debug, Clone, Copy)]
 struct Crossing {
     t: f64,
     car: usize,
-    /// Laps completed after it (0 for a grid car's first crossing).
+    /// Laps completed after it.
     laps: u32,
-    /// Lap time and whether the lap was beyond track limits, for a lap-completing crossing.
-    lap_time: Option<(f64, bool)>,
+    /// Lap time and whether the lap was beyond track limits.
+    lap_time: (f64, bool),
 }
 
 /// A contact episode between two cars.
@@ -178,15 +196,115 @@ struct Crossing {
 struct Episode {
     last_t: f64,
     event: Option<usize>,
-    touching: bool,
 }
 
 /// The running order of a pair of cars, for overtakes.
 #[derive(Debug, Clone, Copy, Default)]
-struct Order {
+pub(crate) struct Order {
     /// The lower-indexed car is ahead.
-    first_ahead: bool,
+    pub(crate) first_ahead: bool,
+    /// When the other order started, while it has not yet held for [`OVERTAKE_HOLD_S`].
     pending_since: Option<f64>,
+    /// One of the pair finished or retired: settled for good.
+    frozen: bool,
+}
+
+impl Order {
+    /// Both cars running at `t` with timing progress `pa` (the lower-indexed car) and `pb`.
+    /// Returns a pass that has now held for [`OVERTAKE_HOLD_S`]: when the order first changed,
+    /// and whether the lower-indexed car is the one that passed. Equal progress interrupts a
+    /// pending change (neither car is ahead).
+    pub(crate) fn observe(&mut self, pa: f64, pb: f64, t: f64) -> Option<(f64, bool)> {
+        if self.frozen {
+            return None;
+        }
+        if pa == pb {
+            self.pending_since = None;
+            return None;
+        }
+        let first_ahead = pa > pb;
+        if first_ahead == self.first_ahead {
+            self.pending_since = None;
+            return None;
+        }
+        let since = *self.pending_since.get_or_insert(t);
+        if t - since >= OVERTAKE_HOLD_S {
+            self.first_ahead = first_ahead;
+            self.pending_since = None;
+            return Some((since, first_ahead));
+        }
+        None
+    }
+
+    /// One of the pair stopped (finished or retired) at `stop`: a pending change that had held
+    /// until then counts, and the pair is settled for good.
+    pub(crate) fn settle(&mut self, stop: f64) -> Option<(f64, bool)> {
+        if self.frozen {
+            return None;
+        }
+        self.frozen = true;
+        let since = self.pending_since.take()?;
+        (stop - since >= OVERTAKE_HOLD_S).then_some((since, !self.first_ahead))
+    }
+}
+
+/// The flag, in time order with contact: each running car's next start-line crossing along
+/// its path through the step, and whether it takes the flag there.
+struct Flag<'r, 'c> {
+    racers: &'r [Racer<'c>],
+    track: &'r TrackModel,
+    laps: u32,
+    t0: f64,
+    winner_t: Option<f64>,
+    /// Per car: its next crossing in this step (time, laps completed after it).
+    pass: &'r mut Vec<Option<(f64, u32)>>,
+    /// Per car: the time it takes the flag in this step.
+    flagged: &'r mut Vec<Option<f64>>,
+    points: Vec<(f64, [f64; 2])>,
+}
+
+impl Exits for Flag<'_, '_> {
+    fn exit_time(&mut self, i: usize, path: &Path<'_>) -> Option<f64> {
+        let r = self.racers.get(i)?;
+        if let Some(p) = self.pass.get_mut(i) {
+            *p = None;
+        }
+        // Gates are meters apart, so only a car whose next gate is the start line can cross it.
+        if r.status != Status::Running || r.rec.next_gate_index() != 0 {
+            return None;
+        }
+        self.points.clear();
+        self.points.extend(
+            path.waypoints
+                .iter()
+                .map(|&(tau, p)| (self.t0 + tau * DT, p)),
+        );
+        self.points.push((self.t0 + DT, path.end));
+        let (t, laps) = r.rec.start_pass(self.track, self.t0, &self.points)?;
+        if let Some(p) = self.pass.get_mut(i) {
+            *p = Some((t, laps));
+        }
+        Some(((t - self.t0) / DT).clamp(0.0, 1.0))
+    }
+
+    fn exit(&mut self, i: usize, _: f64) -> bool {
+        let Some((t, laps)) = self.pass.get(i).copied().flatten() else {
+            return false;
+        };
+        // The first crossing that completes the distance shows the flag; from then on every
+        // running car takes it at its next crossing.
+        let flag = match self.winner_t {
+            None => laps >= self.laps,
+            Some(w) => t >= w,
+        };
+        if flag {
+            self.winner_t.get_or_insert(t);
+            if let Some(f) = self.flagged.get_mut(i) {
+                *f = Some(t);
+            }
+        }
+        flag
+    }
 }
 
 /// Runs a race with any drivers: `make` builds each car's driver. Everything else (grid,
@@ -246,6 +364,21 @@ pub fn run_race_with(
         grid::slots(&track, &request.ruleset, &spec_refs, &line)?
     };
 
+    // Replay cars carry their contact bodies.
+    let replay_cars: Vec<ReplayCar> = request
+        .cars
+        .iter()
+        .zip(&specs)
+        .map(|(car, spec)| ReplayCar {
+            body: Some(ReplayBody {
+                front_m: spec.body_front_m,
+                rear_m: spec.body_rear_m,
+                width_m: spec.body_width_m,
+            }),
+            ..ReplayCar::from_request(car)
+        })
+        .collect();
+
     let window = (NO_PROGRESS_WINDOW_S * STEP_HZ).round() as usize;
     let mut racers: Vec<Racer<'_>> = Vec::with_capacity(n);
     for (i, ((spec, driver), slot)) in specs.into_iter().zip(drivers).zip(&slots).enumerate() {
@@ -265,6 +398,7 @@ pub fn run_race_with(
             stop_t: 0.0,
             laps_done: 0,
             final_progress: rec.progress_m(),
+            penalty_s: 0.0,
             last_crossing_t: 0.0,
             history: vec![rec.progress_m(); window.max(1)],
             incidents: CarIncidents::new(car_id, length),
@@ -275,6 +409,7 @@ pub fn run_race_with(
             air: AirScale::CLEAN,
             wake: 0.0,
             overtakes: 0,
+            start: StartPose::default(),
             rec,
             spec,
             driver,
@@ -315,11 +450,17 @@ pub fn run_race_with(
     }
     let mut winner_t: Option<f64> = None;
     let mut race_best: Option<f64> = None;
+    // Buffers reused every step.
     let mut views: Vec<View> = Vec::with_capacity(n);
     let mut nearby: Vec<(f64, usize, NearbyCar)> = Vec::with_capacity(n);
     let mut nearby_cars: Vec<NearbyCar> = Vec::with_capacity(n);
     let mut step_events: Vec<ReplayEvent> = Vec::new();
     let mut crossings: Vec<Crossing> = Vec::new();
+    let mut solver = Solver::new();
+    let mut bodies: Vec<Option<Body>> = vec![None; n];
+    let mut passes: Vec<Option<(f64, u32)>> = vec![None; n];
+    let mut flagged: Vec<Option<f64>> = vec![None; n];
+    let mut waypoints: Vec<(f64, [f64; 2])> = Vec::new();
     let mut over = false;
     let mut k: u64 = 0;
     loop {
@@ -328,12 +469,12 @@ pub fn run_race_with(
 
         // 1. The start-of-step snapshot.
         views.clear();
-        for r in &racers {
+        for (i, r) in racers.iter().enumerate() {
             let (uy, ux) = r.car.heading_sin_cos();
             views.push(View {
                 running: r.status == Status::Running,
                 s: r.proj.s_m,
-                nearby: nearby_view(r),
+                nearby: nearby_view(r, i),
                 wake: WakeCar {
                     x: r.car.x,
                     y: r.car.y,
@@ -359,7 +500,9 @@ pub fn run_race_with(
                         }
                         let ds = wrapped(v.s - r.proj.s_m, length);
                         if (-NEARBY_BEHIND_M..=NEARBY_AHEAD_M).contains(&ds) {
-                            nearby.push((ds.abs(), j, v.nearby));
+                            let mut seen = v.nearby;
+                            seen.ds_m = ds;
+                            nearby.push((ds.abs(), j, seen));
                         }
                     }
                     nearby.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
@@ -404,7 +547,8 @@ pub fn run_race_with(
             }
         }
 
-        // 3. Slipstream, from the same snapshot: the strongest wake of any running car.
+        // 3. Slipstream, from the same snapshot: the strongest wake of any running car ahead
+        // along the track.
         for (i, r) in racers.iter_mut().enumerate() {
             r.wake = 0.0;
             r.air = AirScale::CLEAN;
@@ -414,7 +558,10 @@ pub fn run_race_with(
             let Some(me) = views.get(i) else { continue };
             for (j, v) in views.iter().enumerate() {
                 if j != i && v.running {
-                    r.wake = r.wake.max(slipstream::wake(&v.wake, &me.wake, &racing));
+                    let ahead = wrapped(v.s - me.s, length);
+                    r.wake = r
+                        .wake
+                        .max(slipstream::wake(&v.wake, &me.wake, ahead, &racing));
                 }
             }
             r.air = slipstream::air_for(r.wake, &racing);
@@ -424,10 +571,19 @@ pub fn run_race_with(
         }
 
         // 4. Physics.
-        for r in &mut racers {
+        for (r, v) in racers.iter_mut().zip(&views) {
             if r.status == Status::Retired || r.parked {
                 continue;
             }
+            r.start = StartPose {
+                x: r.car.x,
+                y: r.car.y,
+                heading: r.car.heading,
+                ux: v.wake.ux,
+                uy: v.wake.uy,
+                vx: r.car.vx,
+                vy: r.car.vy,
+            };
             r.last = r.car.step_in_air(&r.spec, r.controls, r.on_track, r.air);
             if !r.car.is_finite() {
                 return Err(SimError::internal(format!(
@@ -436,12 +592,52 @@ pub fn run_race_with(
             }
         }
 
-        // 5. Contact between running cars.
+        // 5. The motion inside the step, in time order: contact between running cars, and the
+        // crossings that take the flag (a car that takes it leaves contact there).
+        for (b, r) in bodies.iter_mut().zip(&racers) {
+            *b = (r.status == Status::Running).then(|| path_body(r));
+        }
+        passes.fill(None);
+        flagged.fill(None);
+        {
+            let mut flag = Flag {
+                racers: &racers,
+                track: &track,
+                laps,
+                t0,
+                winner_t,
+                pass: &mut passes,
+                flagged: &mut flagged,
+                points: std::mem::take(&mut waypoints),
+            };
+            solver.run(
+                &bodies,
+                DT,
+                racing.contact_restitution,
+                racing.contact_friction,
+                request.contact,
+                &mut flag,
+            );
+            winner_t = flag.winner_t;
+            waypoints = std::mem::take(&mut flag.points);
+        }
+        for (i, r) in racers.iter_mut().enumerate() {
+            if let Some(m) = solver.motion(i)
+                && m.changed()
+            {
+                r.car.x = m.body.x;
+                r.car.y = m.body.y;
+                r.car.heading = m.body.heading;
+                r.car.vx += m.dv[0];
+                r.car.vy += m.dv[1];
+                r.car.yaw_rate += m.dw;
+            }
+        }
         if request.contact {
-            resolve_contacts(
+            record_contacts(
                 &mut racers,
-                &racing,
-                t1,
+                &solver,
+                t0,
                 &ids,
                 &mut episodes,
                 &mut events,
@@ -449,15 +645,28 @@ pub fn run_race_with(
             );
         }
 
-        // 6. Timing.
+        // 6. Timing, along each car's path through the step.
         crossings.clear();
         for (i, r) in racers.iter_mut().enumerate() {
             if r.status == Status::Retired || r.parked {
                 continue;
             }
+            waypoints.clear();
+            if let Some(m) = solver.motion(i) {
+                waypoints.extend(m.waypoints.iter().map(|&(tau, p)| (t0 + tau * DT, p)));
+            }
+            let stop = flagged.get(i).copied().flatten();
             step_events.clear();
-            r.rec
-                .after_step(&track, &r.car, &r.last, t0, t1, &mut step_events);
+            let stopped = r.rec.after_step_path(
+                &track,
+                &r.car,
+                &r.last,
+                t0,
+                t1,
+                &waypoints,
+                stop.is_some(),
+                &mut step_events,
+            );
             if let Some(p) = r.rec.last_projection() {
                 r.proj = p;
             }
@@ -473,23 +682,38 @@ pub fn run_race_with(
                 }
                 continue;
             }
-            let speed = r.last.speed_ms;
+            // A car taking the flag is scored up to its crossing and no further.
+            let flag_t = stop.map(|t| stopped.unwrap_or(t));
+            let cutoff = flag_t.unwrap_or(f64::INFINITY);
+            let speed = match flag_t {
+                Some(t) => {
+                    let u = ((t - t0) / DT).clamp(0.0, 1.0);
+                    crate::math::hypot(
+                        r.start.vx + (r.car.vx - r.start.vx) * u,
+                        r.start.vy + (r.car.vy - r.start.vy) * u,
+                    )
+                }
+                None => r.car.speed_ms(),
+            };
             r.top_speed = r.top_speed.max(speed);
             let p1 = r.rec.progress_m();
             let mut spun = false;
             for e in &step_events {
+                if e.t_s > cutoff {
+                    continue;
+                }
                 match e.kind {
                     ReplayEventType::Lap => {
                         let lap = e.lap.unwrap_or(0);
                         let time = e.time_s.unwrap_or(0.0);
-                        let flagged = r.rec.flagged_laps().contains(&lap);
-                        r.laps.push((lap, time, flagged));
+                        let flagged_lap = r.rec.flagged_laps().contains(&lap);
+                        r.laps.push((lap, time, flagged_lap));
                         r.last_crossing_t = e.t_s;
                         crossings.push(Crossing {
                             t: e.t_s,
                             car: i,
                             laps: lap,
-                            lap_time: Some((time, flagged)),
+                            lap_time: (time, flagged_lap),
                         });
                         events.push(e.clone());
                     }
@@ -502,17 +726,14 @@ pub fn run_race_with(
                     _ => events.push(e.clone()),
                 }
             }
-            if let Some(tc) = r.rec.take_first_crossing() {
-                crossings.push(Crossing {
-                    t: tc,
-                    car: i,
-                    laps: 0,
-                    lap_time: None,
-                });
-            }
+            let _ = r.rec.take_first_crossing();
             for (t, _, gate_s, lap) in r.rec.take_breaches() {
                 r.incidents
                     .track_limits(t, lap, gate_s, r.spec.track_limits_penalty_s);
+            }
+            if let Some(t) = flag_t {
+                finish(r, i, t, &track, &mut events);
+                continue;
             }
             let cg_off = r.proj.distance_m > track.width_m() / 2.0;
             let missed = (r.rec.gate_side(&track, &r.car) == GateSide::Past)
@@ -526,32 +747,17 @@ pub fn run_race_with(
                 .after_step(&r.last, t1, p1, speed, cg_off, missed, spun);
         }
 
-        // 7. Crossings in time order: the race's fastest lap, the winner, and the flag.
+        // 7. Lap-completing crossings in time order (ties by grid order): the race's fastest
+        // lap.
         crossings.sort_by(|a, b| a.t.total_cmp(&b.t).then(a.car.cmp(&b.car)));
         for c in &crossings {
-            let Some(r) = racers.get_mut(c.car) else {
-                continue;
-            };
-            if let Some((time, flagged)) = c.lap_time
-                && !flagged
-                && race_best.is_none_or(|best| time < best)
-            {
+            let (time, beyond_limits) = c.lap_time;
+            if !beyond_limits && race_best.is_none_or(|best| time < best) {
                 race_best = Some(time);
                 events.push(event(c.t, ReplayEventType::FastestLap, c.car, |e| {
                     e.lap = Some(c.laps);
                     e.time_s = Some(time);
                 }));
-            }
-            if r.status != Status::Running {
-                continue;
-            }
-            let flag = match winner_t {
-                None => c.laps >= laps,
-                Some(w) => c.t >= w,
-            };
-            if flag {
-                winner_t.get_or_insert(c.t);
-                finish(r, c.car, c.t, &track, &mut events);
             }
         }
 
@@ -572,10 +778,10 @@ pub fn run_race_with(
             }
         }
 
-        // 9. Overtakes, and frames.
+        // 9. Overtakes, every step; frames.
+        update_order(&mut racers, &mut order, t1, &mut events);
         k += 1;
         if k.is_multiple_of(STEPS_PER_FRAME) {
-            update_order(&mut racers, &mut order, t1, &mut events);
             for r in &mut racers {
                 let flag = match r.status {
                     Status::Running => 0,
@@ -628,7 +834,7 @@ pub fn run_race_with(
         .collect();
     incidents.sort_by(|a, b| a.t_s.total_cmp(&b.t_s));
 
-    let (classification, fastest_lap) = classify(&racers, &ids, &incidents);
+    let (classification, fastest_lap) = classify(&racers, &ids, &incidents, winner_t.is_some());
     let result_hash = result_hash(SIM_VERSION, &normalized, &classification, &fastest_lap)?;
     let result = RaceResult {
         sim_version: SIM_VERSION.to_owned(),
@@ -657,7 +863,7 @@ pub fn run_race_with(
             dt_s: crate::replay::FRAME_DT_S,
             frame_count: u32::try_from(frame_count).unwrap_or(u32::MAX),
             channels: ReplayChannels,
-            cars: request.cars.clone(),
+            cars: replay_cars,
             frames,
             events,
             hash,
@@ -666,18 +872,30 @@ pub fn run_race_with(
     Ok(RaceResponse { result, replay })
 }
 
-/// Radius of the circle around the CG that contains the body, m.
-fn body_reach(spec: &CarSpec) -> f64 {
-    crate::math::hypot(
-        spec.body_front_m.max(spec.body_rear_m),
-        spec.body_width_m / 2.0,
-    )
+/// The body of a running car for the step just taken: at its pose at the start of the step,
+/// moving at the step's average velocity and yaw rate (so it reaches the integrator's end pose
+/// at the end of the step).
+fn path_body(r: &Racer<'_>) -> Body {
+    let s = r.start;
+    Body {
+        x: s.x,
+        y: s.y,
+        heading: s.heading,
+        ux: s.ux,
+        uy: s.uy,
+        front: r.spec.body_front_m,
+        rear: r.spec.body_rear_m,
+        half_width: r.spec.body_width_m / 2.0,
+        vx: (r.car.x - s.x) / DT,
+        vy: (r.car.y - s.y) / DT,
+        yaw_rate: wrap_angle(r.car.heading - s.heading) / DT,
+        mass: r.spec.mass_kg,
+        inertia: r.spec.yaw_inertia_kgm2,
+    }
 }
 
-/// What other drivers see of car `r`.
-// Fields the driver interface may gain later start at their defaults.
-#[allow(clippy::needless_update)]
-fn nearby_view(r: &Racer<'_>) -> NearbyCar {
+/// What other drivers see of car `r` (grid index `i`); `ds_m` is filled per viewer.
+fn nearby_view(r: &Racer<'_>, i: usize) -> NearbyCar {
     NearbyCar {
         x: r.car.x,
         y: r.car.y,
@@ -687,7 +905,14 @@ fn nearby_view(r: &Racer<'_>) -> NearbyCar {
         wheelbase_m: r.spec.wheelbase_m,
         track_width_m: r.spec.track_width_m,
         progress_m: r.rec.progress_m(),
-        ..NearbyCar::default()
+        car_index: i,
+        body_front_m: r.spec.body_front_m,
+        body_rear_m: r.spec.body_rear_m,
+        body_width_m: r.spec.body_width_m,
+        s_m: r.proj.s_m,
+        offset_m: r.proj.offset_m,
+        ds_m: 0.0,
+        speed_ms: r.car.speed_ms(),
     }
 }
 
@@ -758,15 +983,16 @@ fn drive(
     r.driver.control(&input)
 }
 
-/// The flag: car `i` finishes at its crossing at `t`.
+/// The flag: car `i` finishes at its crossing at `t`. Its result is fixed here.
 fn finish(r: &mut Racer<'_>, i: usize, t: f64, track: &TrackModel, events: &mut Vec<ReplayEvent>) {
     r.status = Status::Finished;
     r.stop_t = t;
     r.rec.close_excursion(t, events);
     r.laps_done = r.rec.laps_completed();
-    r.final_progress = r.rec.progress_m();
+    r.final_progress = f64::from(r.laps_done) * track.length_m();
+    r.penalty_s = r.rec.penalty_s();
     if r.laps_done > 0 {
-        let total = t + r.rec.penalty_s();
+        let total = t + r.penalty_s;
         let lap = r.laps_done;
         events.push(event(t, ReplayEventType::Finish, i, |e| {
             e.lap = Some(lap);
@@ -787,6 +1013,7 @@ fn retire(r: &mut Racer<'_>, i: usize, t: f64, events: &mut Vec<ReplayEvent>) {
     r.rec.close_excursion(t, events);
     r.laps_done = r.rec.laps_completed();
     r.final_progress = r.rec.progress_m();
+    r.penalty_s = r.rec.penalty_s();
     let lap = r.laps_done + 1;
     events.push(event(t, ReplayEventType::Retire, i, |e| e.lap = Some(lap)));
     r.car.vx = 0.0;
@@ -796,101 +1023,40 @@ fn retire(r: &mut Racer<'_>, i: usize, t: f64, events: &mut Vec<ReplayEvent>) {
     r.rec.add_flags(replay_flags::RETIRED);
 }
 
-/// Detects and resolves contact between running cars, and records contact episodes.
-#[allow(clippy::too_many_arguments)]
-fn resolve_contacts(
+/// Records the step's contacts: flags, episodes, events, incidents, and each car's last contact.
+fn record_contacts(
     racers: &mut [Racer<'_>],
-    racing: &RacingComponent,
-    t: f64,
+    solver: &Solver,
+    t0: f64,
     ids: &[&str],
     episodes: &mut [Episode],
     events: &mut Vec<ReplayEvent>,
     incidents: &mut Vec<Incident>,
 ) {
     let n = racers.len();
-    // Broad phase: sweep and prune on x over each car's bounding circle, in grid order.
-    let mut spans: Vec<(f64, f64, usize)> = racers
-        .iter()
-        .enumerate()
-        .filter(|(_, r)| r.status == Status::Running)
-        .map(|(i, r)| {
-            let reach = body_reach(&r.spec) + 0.5;
-            (r.car.x - reach, r.car.x + reach, i)
-        })
-        .collect();
-    spans.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.2.cmp(&b.2)));
-    let mut pairs: Vec<(usize, usize)> = Vec::new();
-    for (a, sa) in spans.iter().enumerate() {
-        for sb in spans.iter().skip(a + 1) {
-            if sb.0 > sa.1 {
-                break;
-            }
-            let (i, j) = if sa.2 < sb.2 {
-                (sa.2, sb.2)
-            } else {
-                (sb.2, sa.2)
-            };
-            let (Some(ri), Some(rj)) = (racers.get(i), racers.get(j)) else {
-                continue;
-            };
-            let (dx, dy) = (ri.car.x - rj.car.x, ri.car.y - rj.car.y);
-            let limit = body_reach(&ri.spec) + body_reach(&rj.spec) + 0.5;
-            if dx * dx + dy * dy <= limit * limit {
-                pairs.push((i, j));
-            }
-        }
-    }
-    for e in episodes.iter_mut() {
-        e.touching = false;
-    }
-    if pairs.is_empty() {
-        return;
-    }
-    pairs.sort_unstable();
-
-    // Narrow phase on bodies.
-    let mut bodies: Vec<Option<Body>> = vec![None; n];
-    for &(i, j) in &pairs {
-        for idx in [i, j] {
-            if let (Some(slot), Some(r)) = (bodies.get_mut(idx), racers.get(idx))
-                && slot.is_none()
-            {
-                *slot = Some(Body::of(&r.spec, &r.car));
-            }
-        }
-    }
-    let touched = contact::solve(
-        &mut bodies,
-        &pairs,
-        racing.contact_restitution,
-        racing.contact_friction,
-    );
-    for (r, body) in racers.iter_mut().zip(&bodies) {
-        if let Some(b) = body {
-            b.write_to(&mut r.car);
-        }
-    }
-
-    // Episodes, events, and incidents.
-    for contact::Touch {
-        i,
-        j,
-        dv,
-        approach,
-        point,
-        closing,
-    } in touched
-    {
+    let id = |k: usize| ids.get(k).copied().unwrap_or("");
+    for touch in solver.touches() {
+        let contact::Touch {
+            i,
+            j,
+            tau,
+            dv,
+            approach,
+            point,
+            closing,
+            ..
+        } = *touch;
+        let t = t0 + tau * DT;
         let intensity = (dv / CONTACT_FULL_INTENSITY_MS).clamp(0.0, 1.0);
-        for idx in [i, j] {
-            if let Some(r) = racers.get_mut(idx) {
+        for (me, other) in [(i, j), (j, i)] {
+            if let Some(r) = racers.get_mut(me) {
                 r.rec.add_flags(replay_flags::CONTACT);
+                r.incidents.last_contact = Some((t, id(other).to_owned()));
             }
         }
         let Some(ep) = episodes.get_mut(i * n + j) else {
             continue;
         };
-        ep.touching = true;
         let new_episode = ep.event.is_none() || t - ep.last_t > INCIDENT_MERGE_S;
         ep.last_t = t;
         if !new_episode {
@@ -912,12 +1078,17 @@ fn resolve_contacts(
             e.y = Some(point[1]);
             e.intensity = Some(intensity);
         }));
-        let id = |k: usize| ids.get(k).copied().unwrap_or("");
         let (Some(rs), Some(rt)) = (racers.get(striker), racers.get(struck)) else {
             continue;
         };
-        let part_s = Body::of(&rs.spec, &rs.car).part_at(point);
-        let part_t = Body::of(&rt.spec, &rt.car).part_at(point);
+        // Each body where it was at the contact.
+        let at = |k: usize, r: &Racer<'_>| {
+            solver
+                .motion(k)
+                .map_or_else(|| Body::of(&r.spec, &r.car), |m| m.at(tau, DT))
+        };
+        let part_s = at(striker, rs).part_at(point);
+        let part_t = at(struck, rt).part_at(point);
         let p = rs.rec.progress_m();
         let lap = rs.incidents.lap_at(p);
         let s = rs.incidents.s_at(p);
@@ -937,16 +1108,13 @@ fn resolve_contacts(
                 closing
             )),
         });
-        for (me, other) in [(striker, struck), (struck, striker)] {
-            if let Some(r) = racers.get_mut(me) {
-                r.incidents.last_contact = Some((t, id(other).to_owned()));
-            }
-        }
     }
 }
 
 /// Updates the running order of every pair of running cars and records overtakes: a change of
-/// order by timing progress that holds for [`OVERTAKE_HOLD_S`].
+/// order by timing progress that holds for [`OVERTAKE_HOLD_S`]. Checked every step; equal
+/// progress interrupts a pending change. When one of the pair finishes or retires, a pending
+/// change that had held until then counts, and the pair is settled.
 fn update_order(
     racers: &mut [Racer<'_>],
     order: &mut [Order],
@@ -954,7 +1122,7 @@ fn update_order(
     events: &mut Vec<ReplayEvent>,
 ) {
     let n = racers.len();
-    let mut passes: Vec<(f64, usize, usize)> = Vec::new();
+    let mut found: Vec<(f64, usize, usize)> = Vec::new();
     for i in 0..n {
         for j in (i + 1)..n {
             let (Some(a), Some(b)) = (racers.get(i), racers.get(j)) else {
@@ -963,29 +1131,26 @@ fn update_order(
             let Some(o) = order.get_mut(i * n + j) else {
                 continue;
             };
-            if a.status != Status::Running || b.status != Status::Running {
-                o.pending_since = None;
-                continue;
-            }
-            let (pa, pb) = (a.rec.progress_m(), b.rec.progress_m());
-            if pa == pb {
-                continue;
-            }
-            let first_ahead = pa > pb;
-            if first_ahead == o.first_ahead {
-                o.pending_since = None;
-                continue;
-            }
-            let since = *o.pending_since.get_or_insert(t);
-            if t - since >= OVERTAKE_HOLD_S {
-                o.first_ahead = first_ahead;
-                o.pending_since = None;
-                let (passer, passed) = if first_ahead { (i, j) } else { (j, i) };
-                passes.push((since, passer, passed));
+            let pass = if a.status != Status::Running || b.status != Status::Running {
+                let stop = [a, b]
+                    .iter()
+                    .filter(|r| r.status != Status::Running)
+                    .map(|r| r.stop_t)
+                    .fold(f64::INFINITY, f64::min);
+                o.settle(stop)
+            } else {
+                o.observe(a.rec.progress_m(), b.rec.progress_m(), t)
+            };
+            if let Some((since, first_passed)) = pass {
+                found.push(if first_passed {
+                    (since, i, j)
+                } else {
+                    (since, j, i)
+                });
             }
         }
     }
-    for (since, passer, passed) in passes {
+    for (since, passer, passed) in found {
         if let Some(r) = racers.get_mut(passer) {
             r.overtakes += 1;
         }
@@ -996,10 +1161,13 @@ fn update_order(
 }
 
 /// The classification (SIM_API.md "Classification order") and the race's fastest lap.
+/// `flag` is whether any car completed the race distance; without it there is no winner and
+/// no gap.
 fn classify(
     racers: &[Racer<'_>],
     ids: &[&str],
     incidents: &[Incident],
+    flag: bool,
 ) -> (Vec<Classification>, Option<FastestLap>) {
     struct Row {
         grid: usize,
@@ -1021,7 +1189,7 @@ fn classify(
             Row {
                 grid,
                 laps: r.laps_done,
-                total: on_track + r.rec.penalty_s(),
+                total: on_track + r.penalty_s,
                 progress: r.final_progress,
             }
         })
@@ -1033,7 +1201,7 @@ fn classify(
             .then(b.progress.total_cmp(&a.progress))
             .then(a.grid.cmp(&b.grid))
     });
-    let leader = rows.first().map(|r| (r.laps, r.total));
+    let winner = rows.first().filter(|_| flag).map(|r| (r.laps, r.total));
     let mut out = Vec::with_capacity(rows.len());
     for (pos, row) in rows.iter().enumerate() {
         let Some(r) = racers.get(row.grid) else {
@@ -1046,8 +1214,8 @@ fn classify(
             .filter(|l| !l.2 && l.1 > 0.0)
             .map(|l| l.1)
             .min_by(f64::total_cmp);
-        let penalty = r.rec.penalty_s();
-        let gap = match leader {
+        let penalty = r.penalty_s;
+        let gap = match winner {
             Some((laps, total)) if pos > 0 && row.laps == laps => {
                 Some(round_to((row.total - total).max(0.0), 3))
             }

@@ -24,7 +24,7 @@ pub struct Replay {
     pub frame_count: u32,
     pub channels: ReplayChannels,
     /// Cars in grid order. The index is the car index used by `frames` and `events`.
-    pub cars: Vec<RaceCar>,
+    pub cars: Vec<ReplayCar>,
     /// One flat integer array per car, length `frame_count * 12`. Signed: the `lap` channel is
     /// -1 for a grid car that has not reached the start line yet.
     pub frames: Vec<Vec<i32>>,
@@ -149,8 +149,61 @@ pub struct RaceCar {
     pub harness: Option<String>,
 }
 
-/// The `cars[]` item of a replay has the same shape as a race request car.
-pub type ReplayCar = RaceCar;
+/// A car in a replay: the request car, plus its contact body in race replays.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(remote = "Self")]
+#[serde(deny_unknown_fields)]
+pub struct ReplayCar {
+    pub car_id: String,
+    pub name: String,
+    pub design: Design,
+    /// The rectangle the simulator uses for contact, measured from the center of gravity.
+    /// Present in race replays, absent in time-trial and scripted replays.
+    #[serde(
+        default,
+        deserialize_with = "super::non_null",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub body: Option<ReplayBody>,
+    #[serde(
+        default,
+        deserialize_with = "super::non_null",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub model: Option<String>,
+    #[serde(
+        default,
+        deserialize_with = "super::non_null",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub harness: Option<String>,
+}
+
+impl ReplayCar {
+    /// The replay entry of a request car, with no body.
+    pub fn from_request(car: &RaceCar) -> Self {
+        ReplayCar {
+            car_id: car.car_id.clone(),
+            name: car.name.clone(),
+            design: car.design.clone(),
+            body: None,
+            model: car.model.clone(),
+            harness: car.harness.clone(),
+        }
+    }
+}
+
+/// A car's contact rectangle, from its center of gravity, m.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(remote = "Self")]
+#[serde(deny_unknown_fields)]
+pub struct ReplayBody {
+    /// Center of gravity to the nose.
+    pub front_m: f64,
+    /// Center of gravity to the tail.
+    pub rear_m: f64,
+    pub width_m: f64,
+}
 
 /// A discrete moment for the broadcast overlay and effects.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -268,5 +321,5 @@ impl ReplayEvent {
     }
 }
 
-json_object!(Replay, RaceCar, ReplayEvent);
+json_object!(Replay, RaceCar, ReplayCar, ReplayBody, ReplayEvent);
 json_string_enum!(ReplayFormat, ReplayKind, ReplayEventType);
