@@ -1,0 +1,260 @@
+/**
+ * The build as a video: every change, test, radio message, turn end and the
+ * sign-off on one timeline, in `seq` order (the session log's one sequence),
+ * each given time to be seen. Pacing is a pure function of the data (a radio
+ * message gets reading time by its length), and the picture at a position is
+ * a pure function of that position: a still frame equals a playing one, and a
+ * scrub interrupts nothing because nothing carries state between frames.
+ */
+import type { TeamChange, TeamRole, TeamTest } from '@paddock/shared';
+import type { ChangeStep } from '../lib/car-change';
+import type { BuildRecord } from './data';
+
+type Radio = BuildRecord['radio'][number];
+type Turn = BuildRecord['turns'][number];
+type Signoff = NonNullable<BuildRecord['signoff']>;
+
+export type BuildEvent =
+  | { kind: 'change'; seq: number; round: number; change: TeamChange; step: number }
+  | { kind: 'test'; seq: number; round: number; test: TeamTest }
+  | { kind: 'radio'; seq: number; round: number; message: Radio }
+  | { kind: 'turn'; seq: number; round: number; turn: Turn }
+  | { kind: 'signoff'; seq: number; round: number; signoff: Signoff };
+
+export interface TimedEvent {
+  event: BuildEvent;
+  /** Seconds from the start of the timeline at 1x. */
+  start: number;
+  dur: number;
+}
+
+export interface Timeline {
+  events: TimedEvent[];
+  /** Seconds at 1x, from the start to the last frame. */
+  duration: number;
+  /** The car after each change, state 0 first (the changing car's steps). */
+  steps: ChangeStep[];
+  rounds: number;
+}
+
+/** A moment of quiet before the first event and after the last. */
+export const LEAD_S = 0.8;
+export const TAIL_S = 1.2;
+/** The changing car settles in 0.3 of a step: this many seconds after its change starts. */
+export const CHANGE_SETTLE_S = 0.36;
+/** How long a new row or chart point takes to arrive. */
+export const ENTER_S = 0.2;
+
+const words = (s: string) => s.trim().split(/\s+/).filter(Boolean).length;
+const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+
+/** Seconds an event holds the screen at 1x: reading time for words, a beat for the rest. */
+export function eventDuration(e: BuildEvent, changes: readonly TeamChange[]): number {
+  switch (e.kind) {
+    case 'change':
+      // Paddock's post about the change follows at once, so the part and its
+      // build log entry arrive together; the car keeps settling under the post.
+      return 0.25;
+    case 'test':
+      return 1.0;
+    case 'turn':
+      return e.turn.how === 'end_turn' ? 0.35 : 1.8;
+    case 'signoff':
+      return 1.0;
+    case 'radio': {
+      const m = e.message;
+      if (m.from === 'paddock') {
+        if (m.change !== undefined) {
+          const c = changes.find((x) => x.change === m.change);
+          return clamp(1.2 + words(c?.log.reason ?? '') * 0.2, 2, 5.5);
+        }
+        if (m.test !== undefined) return 1.6;
+        return clamp(1 + words(m.message) * 0.2, 1.4, 5);
+      }
+      // A seat's own words: about 250 words a minute, with a floor and a ceiling.
+      return clamp(1.2 + words(m.message) * 0.24, 1.8, 8);
+    }
+  }
+}
+
+/** Every event of the build in `seq` order, timed. */
+export function buildTimeline(r: BuildRecord): Timeline {
+  const states = [...r.states].sort((a, b) => a.design_state - b.design_state);
+  const stepOf = new Map(states.map((s, i) => [s.design_state, i]));
+  const raw: BuildEvent[] = [
+    ...r.changes.map((change): BuildEvent => ({
+      kind: 'change',
+      seq: change.seq,
+      round: change.round,
+      change,
+      step: stepOf.get(change.design_state) ?? 0,
+    })),
+    ...r.tests.map((test): BuildEvent => ({
+      kind: 'test',
+      seq: test.seq,
+      round: test.round,
+      test,
+    })),
+    ...r.radio.map((message): BuildEvent => ({
+      kind: 'radio',
+      seq: message.seq,
+      round: message.round,
+      message,
+    })),
+    ...r.turns.map((turn): BuildEvent => ({
+      kind: 'turn',
+      seq: turn.seq,
+      round: turn.round,
+      turn,
+    })),
+    ...(r.signoff
+      ? [
+          {
+            kind: 'signoff' as const,
+            seq: r.signoff.seq,
+            round: r.rounds,
+            signoff: r.signoff,
+          },
+        ]
+      : []),
+  ];
+  // seq is one sequence shared by everything, so this is a total order. Ties
+  // (a malformed log) fall back to a fixed order by kind so the result never
+  // depends on the input order.
+  const KIND = { change: 0, test: 1, radio: 2, turn: 3, signoff: 4 } as const;
+  raw.sort((a, b) => a.seq - b.seq || KIND[a.kind] - KIND[b.kind]);
+  let t = LEAD_S;
+  const events = raw.map((event) => {
+    const dur = eventDuration(event, r.changes);
+    const out = { event, start: t, dur };
+    t += dur;
+    return out;
+  });
+  const roleOf = new Map(r.changes.map((c) => [c.design_state, c.seat]));
+  const steps: ChangeStep[] = states.map((s) => ({
+    design: s.design,
+    role: s.change === null ? null : (roleOf.get(s.design_state) ?? null),
+  }));
+  return { events, duration: t + TAIL_S, steps, rounds: r.rounds };
+}
+
+/** The index of the event on screen at `t`: the last one started, or -1 before the first. */
+export function indexAt(tl: Timeline, t: number): number {
+  let lo = 0;
+  let hi = tl.events.length - 1;
+  let found = -1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    if ((tl.events[mid]?.start ?? Infinity) <= t) {
+      found = mid;
+      lo = mid + 1;
+    } else hi = mid - 1;
+  }
+  return found;
+}
+
+export interface BuildFrame {
+  t: number;
+  /** The event on screen, or -1 before the first. */
+  index: number;
+  /** Scrub position for the changing car (CarChange `pos`). */
+  carPos: number;
+  /** The round in play (1-based), 0 before the first event. */
+  round: number;
+  /** The seat whose turn it is, or null once the turns are over. */
+  seat: TeamRole | null;
+  signedOff: boolean;
+}
+
+/** Everything the team view draws at `t`. A pure function of `t`. */
+export function frameAt(tl: Timeline, t: number): BuildFrame {
+  const time = clamp(t, 0, tl.duration);
+  const index = indexAt(tl, time);
+  let carPos = 0;
+  let round = 0;
+  let signedOff = false;
+  for (let i = 0; i <= index; i++) {
+    const e = tl.events[i]!;
+    round = Math.max(round, e.event.round);
+    if (e.event.kind === 'change') {
+      const elapsed = time - e.start;
+      // A step settles at 0.3 of itself (lib/car-change SETTLE), CHANGE_SETTLE_S after it starts.
+      carPos = e.event.step + Math.min(0.99, (elapsed / CHANGE_SETTLE_S) * 0.3);
+    }
+    if (e.event.kind === 'signoff') signedOff = true;
+  }
+  // Whose turn: the seat of the next turn to end.
+  let seat: TeamRole | null = null;
+  for (let i = Math.max(0, index + 1); i < tl.events.length; i++) {
+    const e = tl.events[i]!.event;
+    if (e.kind === 'turn') {
+      seat = e.turn.seat;
+      if (round === 0) round = e.round;
+      break;
+    }
+  }
+  return { t: time, index, carPos, round, seat, signedOff };
+}
+
+/** How far an event's row or mark has arrived at `t`, 0 to 1 (0 when it has not started). */
+export function enterAt(e: TimedEvent, t: number): number {
+  return clamp((t - e.start) / ENTER_S, 0, 1);
+}
+
+/** The time a deep link to `seq` opens at: that event, fully arrived. */
+export function timeOfSeq(tl: Timeline, seq: number): number {
+  let best: TimedEvent | null = null;
+  for (const e of tl.events) {
+    if (e.event.seq <= seq) best = e;
+    else break;
+  }
+  if (!best) return 0;
+  return best.start + best.dur * 0.9;
+}
+
+/** The `seq` of the event on screen at `t`, for a deep link; null before the first. */
+export function seqAt(tl: Timeline, t: number): number | null {
+  const i = indexAt(tl, t);
+  return i < 0 ? null : (tl.events[i]?.event.seq ?? null);
+}
+
+/** A change or a test: a moment a reader may want to go back to. */
+export interface KeyMoment {
+  kind: 'change' | 'test';
+  /** Where to land: once Paddock's post about it is on the radio. */
+  t: number;
+  label: string;
+}
+
+/** Every change and test, in order, with where a jump to it lands. */
+export function keyMoments(tl: Timeline, describe: (e: BuildEvent) => string): KeyMoment[] {
+  const out: KeyMoment[] = [];
+  tl.events.forEach((e, i) => {
+    const ev = e.event;
+    if (ev.kind !== 'change' && ev.kind !== 'test') return;
+    // The post that reports it, when it follows: land where both the mark and its words show.
+    const post = tl.events.slice(i + 1).find((x) => {
+      const m = x.event.kind === 'radio' ? x.event.message : null;
+      return (
+        m !== null &&
+        m.from === 'paddock' &&
+        (ev.kind === 'change' ? m.change === ev.change.change : m.test === ev.test.test)
+      );
+    });
+    const at = post ?? e;
+    out.push({ kind: ev.kind, t: at.start + Math.min(0.4, at.dur * 0.5), label: describe(ev) });
+  });
+  return out;
+}
+
+/** The moment to jump to from `t`, going back or forward; null at either end. */
+export function stepMoment(
+  moments: readonly KeyMoment[],
+  t: number,
+  dir: -1 | 1,
+): KeyMoment | null {
+  const EPS = 0.05;
+  if (dir > 0) return moments.find((m) => m.t > t + EPS) ?? null;
+  for (let i = moments.length - 1; i >= 0; i--) if (moments[i]!.t < t - EPS) return moments[i]!;
+  return null;
+}

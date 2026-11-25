@@ -1,0 +1,564 @@
+/**
+ * One team's build, played like a video: the car drawn from its current
+ * design, the team radio, and the lap times of its tests, all driven by one
+ * position on the build's timeline. It reads only the BuildRecord, what the
+ * team itself could see, so it can show nothing of the truth, the costs or
+ * the votes.
+ */
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { ArrowLeft, Pause, Play, SkipBack, SkipForward } from '@phosphor-icons/react';
+import { CarChange } from '../components/CarChange';
+import { useLatest } from '../data/hooks';
+import { prefersReducedMotion } from '../race/RaceStage';
+import { ROLE_HEX } from '../lib/car-change';
+import { liveryBar } from '../lib/livery';
+import { BuildChart } from './BuildChart';
+import type { BuildRecord } from './data';
+import { RoleTag } from './RoleTag';
+import type { ShowcaseRoute } from './route';
+import { changeLines, expectedLine, roleLabel, runTime } from './text';
+import {
+  buildTimeline,
+  enterAt,
+  frameAt,
+  keyMoments,
+  seqAt,
+  stepMoment,
+  type KeyMoment,
+  timeOfSeq,
+  type BuildFrame,
+  type TimedEvent,
+  type Timeline,
+} from './timeline';
+
+const SPEEDS = [1, 2, 4] as const;
+
+/** A short video-style clock: "0:12". */
+function clock(s: number): string {
+  const v = Math.max(0, Math.floor(s));
+  return `${Math.floor(v / 60)}:${String(v % 60).padStart(2, '0')}`;
+}
+
+export function TeamView({
+  record,
+  at,
+  autoplay,
+  trackName,
+  hrefOf,
+  onPosition,
+}: {
+  record: BuildRecord;
+  /** A deep link's point in the timeline (an event's seq). */
+  at?: number;
+  autoplay: boolean;
+  trackName: (id: string) => string;
+  hrefOf: (r: ShowcaseRoute) => string;
+  /** Where the viewer left the timeline: the seq of the event on screen, for the address. */
+  onPosition: (seq: number | null) => void;
+}) {
+  const tl = useMemo(() => buildTimeline(record), [record]);
+  // A deep link opens at its event; a team opened to its inquiry, on the finished build.
+  const [t, setT] = useState(() =>
+    at !== undefined ? timeOfSeq(tl, at) : autoplay ? 0 : tl.duration,
+  );
+  const [playing, setPlaying] = useState(autoplay && at === undefined);
+  const [speed, setSpeed] = useState<(typeof SPEEDS)[number]>(1);
+  const tRef = useLatest(t);
+
+  // A new deep link (back, forward, a pasted address) moves the position. The
+  // position this view writes into the address itself does not come back here.
+  const [prevAt, setPrevAt] = useState(at);
+  if (at !== prevAt) {
+    setPrevAt(at);
+    if (at !== undefined) {
+      setPlaying(false);
+      setT(timeOfSeq(tl, at));
+    }
+  }
+
+  // Playback: the position advances by wall time; everything drawn is a function of it.
+  useEffect(() => {
+    if (!playing) return;
+    let raf = 0;
+    let last: number | null = null;
+    const tick = (now: number) => {
+      const dt = last === null ? 0 : Math.min(0.1, (now - last) / 1000);
+      last = now;
+      const next = tRef.current + dt * speed;
+      if (next >= tl.duration) {
+        setT(tl.duration);
+        setPlaying(false);
+        return;
+      }
+      setT(next);
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [playing, speed, tl, tRef]);
+
+  // The address follows the position when playback stops, not on every frame.
+  const report = useLatest(onPosition);
+  useEffect(() => {
+    if (!playing) report.current(t > 0 ? seqAt(tl, t) : null);
+  }, [playing, t, tl, report]);
+
+  const frame = frameAt(tl, t);
+  const reduced = prefersReducedMotion();
+  const moments = useMemo(
+    () =>
+      keyMoments(tl, (ev) =>
+        ev.kind === 'change'
+          ? `Change ${ev.change.change}, ${roleLabel(ev.change.seat)}: ${changeLines(ev.change).join(', ')}`
+          : ev.kind === 'test'
+            ? `${ev.test.kind === 'revert' ? 'Revert test' : 'Test'} ${ev.test.test}, ${roleLabel(ev.test.seat)}, ${trackName(ev.test.track_id)}`
+            : '',
+      ),
+    [tl, trackName],
+  );
+  const seek = (v: number) => {
+    setPlaying(false);
+    setT(Math.min(tl.duration, Math.max(0, v)));
+  };
+
+  return (
+    <section className="sc-team" data-testid="team-view" aria-label={`${record.team.name}'s build`}>
+      <header className="sc-team__head">
+        <a
+          className="btn btn--ghost sc-team__back"
+          href={hrefOf({ view: 'hero' })}
+          data-testid="back"
+        >
+          <ArrowLeft aria-hidden="true" />
+          All teams
+        </a>
+        <h2 className="sc-team__name">
+          <span className="sc-team__livery" style={liveryBar(record.team.primary_color)} />
+          {record.team.name}
+          <span className="sc-team__number">{record.team.number}</span>
+        </h2>
+        <span className="sc-team__model">{record.model}</span>
+        <span className="sc-team__now" data-testid="build-status" aria-live="off">
+          <Status frame={frame} rounds={record.rounds} />
+        </span>
+      </header>
+      <div className="sc-team__car">
+        <CarChange steps={tl.steps} pos={frame.carPos} className="sc-car" span={5.8} maxPpm={30} />
+      </div>
+      <Transport
+        tl={tl}
+        t={t}
+        playing={playing}
+        speed={speed}
+        onToggle={() => {
+          if (!playing && t >= tl.duration) setT(0);
+          setPlaying((p) => !p);
+        }}
+        onSeek={seek}
+        onSpeed={setSpeed}
+        moments={moments}
+      />
+      <div className="sc-team__chart">
+        <BuildChart tl={tl} t={t} laps={record.laps} trackName={trackName} reduced={reduced} />
+      </div>
+      <Radio tl={tl} frame={frame} trackName={trackName} reduced={reduced} />
+    </section>
+  );
+}
+
+function Status({ frame, rounds }: { frame: BuildFrame; rounds: number }) {
+  if (frame.signedOff) return <>Signed off</>;
+  if (frame.round === 0) return <>Round 1 of {rounds}</>;
+  return (
+    <>
+      Round {frame.round} of {rounds}
+      {frame.seat ? (
+        <span className="sc-team__seat">
+          <span
+            className="sc-swatch"
+            style={{ ['--role' as string]: ROLE_HEX[frame.seat] }}
+            aria-hidden="true"
+          />
+          {roleLabel(frame.seat)}
+        </span>
+      ) : null}
+    </>
+  );
+}
+
+function Transport({
+  tl,
+  t,
+  playing,
+  speed,
+  onToggle,
+  onSeek,
+  onSpeed,
+  moments,
+}: {
+  tl: Timeline;
+  t: number;
+  playing: boolean;
+  speed: number;
+  onToggle: () => void;
+  onSeek: (t: number) => void;
+  onSpeed: (s: (typeof SPEEDS)[number]) => void;
+  moments: readonly KeyMoment[];
+}) {
+  const pct = (t / tl.duration) * 100;
+  const prev = stepMoment(moments, t, -1);
+  const next = stepMoment(moments, t, 1);
+  return (
+    <div className="sc-transport" data-testid="build-transport">
+      <button
+        type="button"
+        className="icon-btn icon-btn--primary sc-transport__play"
+        onClick={onToggle}
+        data-testid="build-toggle"
+        data-state={playing ? 'playing' : 'paused'}
+        aria-label={playing ? 'Pause the build' : 'Play the build'}
+        title={playing ? 'Pause' : 'Play'}
+      >
+        {playing ? (
+          <Pause weight="fill" aria-hidden="true" />
+        ) : (
+          <Play weight="fill" aria-hidden="true" />
+        )}
+      </button>
+      <button
+        type="button"
+        className="icon-btn sc-transport__step"
+        disabled={!prev}
+        onClick={() => prev && onSeek(prev.t)}
+        data-testid="build-prev"
+        aria-label={prev ? `Back to ${prev.label}` : 'No earlier change or test'}
+        title={prev ? prev.label : undefined}
+      >
+        <SkipBack aria-hidden="true" />
+      </button>
+      <button
+        type="button"
+        className="icon-btn sc-transport__step"
+        disabled={!next}
+        onClick={() => next && onSeek(next.t)}
+        data-testid="build-next"
+        aria-label={next ? `On to ${next.label}` : 'No later change or test'}
+        title={next ? next.label : undefined}
+      >
+        <SkipForward aria-hidden="true" />
+      </button>
+      <span className="sc-transport__time">
+        <span className="sc-transport__now">{clock(t)}</span>
+        <span className="sc-transport__dur">{clock(tl.duration)}</span>
+      </span>
+      <div className="scrub sc-transport__scrub" style={{ ['--pct' as string]: `${pct}%` }}>
+        <div className="scrub__track" aria-hidden="true">
+          <div className="scrub__fill" />
+          {tl.events.map((e, i) => {
+            const ev = e.event;
+            if (ev.kind === 'change') {
+              return (
+                <span
+                  key={i}
+                  className="scrub__mark scrub__mark--change"
+                  style={{
+                    left: `${(e.start / tl.duration) * 100}%`,
+                    ['--role' as string]: ROLE_HEX[ev.change.seat],
+                  }}
+                />
+              );
+            }
+            if (ev.kind === 'test') {
+              return (
+                <span
+                  key={i}
+                  className={`scrub__mark scrub__mark--test${ev.test.kind === 'revert' ? ' scrub__mark--revert' : ''}`}
+                  style={{ left: `${(e.start / tl.duration) * 100}%` }}
+                />
+              );
+            }
+            return null;
+          })}
+        </div>
+        <input
+          type="range"
+          className="scrub__input"
+          data-testid="build-scrubber"
+          min={0}
+          max={tl.duration}
+          step={0.01}
+          value={t}
+          aria-label="Build timeline"
+          aria-valuetext={`${clock(t)} of ${clock(tl.duration)}`}
+          onChange={(e) => onSeek(Number(e.currentTarget.value))}
+          onKeyDown={(e) => {
+            // Arrows step from change to test, the moments a reader comes back for.
+            if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+            const m = stepMoment(moments, t, e.key === 'ArrowLeft' ? -1 : 1);
+            e.preventDefault();
+            if (m) onSeek(m.t);
+          }}
+        />
+      </div>
+      <div className="seg sc-transport__speed" role="group" aria-label="Playback speed">
+        {SPEEDS.map((s) => (
+          <button
+            key={s}
+            type="button"
+            className="seg__btn"
+            aria-pressed={speed === s}
+            data-testid={`build-speed-${s}`}
+            onClick={() => onSpeed(s)}
+          >
+            {s}x
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** Whether an event is a row of the transcript. Changes and tests show through Paddock's own posts. */
+/** A Paddock post about a seat that is not a change or a test: a skipped turn, in Paddock's words. */
+function isSeatNotice(e: TimedEvent | undefined, seat: string): boolean {
+  const ev = e?.event;
+  return (
+    ev?.kind === 'radio' &&
+    ev.message.from === 'paddock' &&
+    ev.message.about === seat &&
+    ev.message.change === undefined &&
+    ev.message.test === undefined
+  );
+}
+
+/** Paddock's post right after a seat's skipped turn, about that seat. */
+function isSkipNotice(tl: Timeline, i: number): boolean {
+  const prev = tl.events[i - 1]?.event;
+  return (
+    prev?.kind === 'turn' &&
+    prev.turn.how !== 'end_turn' &&
+    isSeatNotice(tl.events[i], prev.turn.seat)
+  );
+}
+
+/**
+ * Whether an event is a row of the transcript. Changes and tests show through
+ * Paddock's own posts about them. A skipped turn is a row of its own unless
+ * Paddock posted about it next, which then reads as the timeout.
+ */
+function isRow(tl: Timeline, i: number): boolean {
+  const ev = tl.events[i]!.event;
+  if (ev.kind === 'radio') return true;
+  if (ev.kind === 'turn' && ev.turn.how !== 'end_turn')
+    return !isSeatNotice(tl.events[i + 1], ev.turn.seat);
+  return false;
+}
+
+function Radio({
+  tl,
+  frame,
+  trackName,
+  reduced,
+}: {
+  tl: Timeline;
+  frame: BuildFrame;
+  trackName: (id: string) => string;
+  /** Reduced motion: a row is there or not, with no fade. */
+  reduced: boolean;
+}) {
+  const list = useRef<HTMLOListElement>(null);
+  const rows: { e: TimedEvent; i: number; skip: boolean }[] = [];
+  for (let i = 0; i <= frame.index; i++) {
+    if (isRow(tl, i)) rows.push({ e: tl.events[i]!, i, skip: isSkipNotice(tl, i) });
+  }
+  const changes = useMemo(
+    () =>
+      new Map(
+        tl.events.flatMap((e) =>
+          e.event.kind === 'change' ? [[e.event.change.change, e.event.change]] : [],
+        ),
+      ),
+    [tl],
+  );
+  const tests = useMemo(
+    () =>
+      new Map(
+        tl.events.flatMap((e) =>
+          e.event.kind === 'test' ? [[e.event.test.test, e.event.test]] : [],
+        ),
+      ),
+    [tl],
+  );
+  // Keep the newest row in view as rows arrive or a scrub takes some away,
+  // unless the reader has scrolled back to read an earlier one.
+  const count = rows.length;
+  const follow = useRef(true);
+  useLayoutEffect(() => {
+    const el = list.current;
+    if (el && follow.current) el.scrollTop = el.scrollHeight;
+  }, [count]);
+  const onScroll = () => {
+    const el = list.current;
+    if (el) follow.current = el.scrollTop + el.clientHeight >= el.scrollHeight - 24;
+  };
+  let lastRound = 0;
+  const current = rows.length ? rows[rows.length - 1]!.i : -1;
+  return (
+    <div className="sc-radio" data-testid="radio">
+      <div className="sc-radio__frame">
+        <h3 className="sc-radio__title">Team radio</h3>
+        {rows.length === 0 ? <p className="sc-radio__empty">Nothing on the radio yet</p> : null}
+        <ol className="sc-radio__list" ref={list} onScroll={onScroll}>
+          {rows.map(({ e, i, skip }) => {
+            const ev = e.event;
+            const round = ev.round > lastRound && ev.round > 0 ? ev.round : null;
+            if (round) lastRound = round;
+            return (
+              <RadioRow
+                key={i}
+                e={e}
+                round={round}
+                current={i === current}
+                skip={skip}
+                enter={reduced ? 1 : enterAt(e, frame.t)}
+                changes={changes}
+                tests={tests}
+                trackName={trackName}
+              />
+            );
+          })}
+        </ol>
+      </div>
+    </div>
+  );
+}
+
+function RadioRow({
+  e,
+  round,
+  current,
+  skip,
+  enter,
+  changes,
+  tests,
+  trackName,
+}: {
+  e: TimedEvent;
+  round: number | null;
+  current: boolean;
+  /** Paddock's own post about a skipped turn. */
+  skip: boolean;
+  enter: number;
+  changes: ReadonlyMap<number, Extract<TimedEvent['event'], { kind: 'change' }>['change']>;
+  tests: ReadonlyMap<number, Extract<TimedEvent['event'], { kind: 'test' }>['test']>;
+  trackName: (id: string) => string;
+}) {
+  const ev = e.event;
+  let body: ReactNode = null;
+  let kind = 'message';
+  if (ev.kind === 'turn') {
+    kind = 'timeout';
+    body = (
+      <>
+        <RoleTag role={ev.turn.seat} />
+        <p className="sc-msg__text sc-msg__text--quiet">
+          {ev.turn.how === 'timeout_not_joined'
+            ? 'Had not joined. Turn skipped'
+            : 'Timed out. Turn skipped'}
+        </p>
+      </>
+    );
+  } else if (ev.kind === 'radio') {
+    const m = ev.message;
+    const c = m.change !== undefined ? changes.get(m.change) : undefined;
+    const tt = m.test !== undefined ? tests.get(m.test) : undefined;
+    if (m.from === 'paddock' && c) {
+      kind = 'change';
+      body = (
+        <>
+          <RoleTag role={c.seat} />
+          <div className="sc-msg__change">
+            <span className="sc-msg__what">
+              <span className="sc-msg__num">Change {c.change}</span>
+              {changeLines(c).map((l) => (
+                <span key={l} className="sc-msg__param">
+                  {l}
+                </span>
+              ))}
+            </span>
+            <q className="sc-msg__reason">{c.log.reason}</q>
+            <span className="sc-msg__expect">Expects {lower(expectedLine(c, trackName))}</span>
+          </div>
+        </>
+      );
+    } else if (m.from === 'paddock' && tt) {
+      kind = tt.kind === 'revert' ? 'revert' : 'test';
+      body = (
+        <>
+          <RoleTag role={tt.seat} />
+          <p className="sc-msg__text">
+            <span className="sc-msg__num">
+              {tt.kind === 'revert' ? `Revert test ${tt.test}` : `Test ${tt.test}`}
+            </span>
+            {tt.kind === 'revert' && tt.reverted_change !== undefined
+              ? ` with change ${tt.reverted_change} undone,`
+              : ''}{' '}
+            on {trackName(tt.track_id)}:{' '}
+            {tt.result.status === 'finished' && tt.result.total_time_s !== undefined ? (
+              <span className="sc-msg__fig">{runTime(tt.result.total_time_s)}</span>
+            ) : (
+              <span className="sc-msg__fig">did not finish</span>
+            )}
+            {tt.result.best_lap_s !== undefined ? (
+              <span className="sc-msg__meta"> best lap {runTime(tt.result.best_lap_s)}</span>
+            ) : null}
+          </p>
+        </>
+      );
+    } else if (m.from === 'paddock' && m.about && skip) {
+      // Paddock on a seat's turn: a skip it recorded. The seat is named as on any row.
+      kind = 'timeout';
+      body = (
+        <>
+          <RoleTag role={m.about} />
+          <p className="sc-msg__text sc-msg__text--quiet">{m.message}</p>
+        </>
+      );
+    } else if (m.from === 'paddock') {
+      kind = 'paddock';
+      body = (
+        <>
+          <span className="sc-tag sc-tag--paddock">Paddock</span>
+          <p className="sc-msg__text sc-msg__text--quiet">{m.message}</p>
+        </>
+      );
+    } else {
+      body = (
+        <>
+          <RoleTag role={m.from} />
+          <p className="sc-msg__text">{m.message}</p>
+        </>
+      );
+    }
+  }
+  return (
+    <>
+      {round ? (
+        <li className="sc-radio__round" aria-hidden="false">
+          Round {round}
+        </li>
+      ) : null}
+      <li
+        className="sc-msg"
+        data-kind={kind}
+        data-current={current ? 'true' : undefined}
+        data-testid="radio-row"
+        style={{ opacity: enter }}
+      >
+        {body}
+      </li>
+    </>
+  );
+}
+
+const lower = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);

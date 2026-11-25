@@ -7,11 +7,15 @@
   "scripts": {
     "fixtures:data": "tsx --conditions=@paddock/source scripts/fixture-runs.ts",
     "dev": "pnpm run fixtures:data && vite",
-    "build": "pnpm run fixtures:data && vite build",
+    "dev:showcase": "vite -c vite.showcase.config.ts",
+    "build": "pnpm run fixtures:data && vite build && vite build -c vite.showcase.config.ts",
+    "build:showcase": "vite build -c vite.showcase.config.ts",
+    "showcase:fixture": "tsx scripts/assemble-showcase.ts",
     "preview": "vite preview",
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run",
-    "e2e": "pnpm run build && playwright test"
+    "e2e": "pnpm run build && playwright test && pnpm run showcase:fixture && playwright test -c playwright.showcase.config.ts",
+    "e2e:showcase": "pnpm run build:showcase && pnpm run showcase:fixture && playwright test -c playwright.showcase.config.ts"
   },
   "dependencies": {
     "@fontsource-variable/archivo": "^5.3.0",

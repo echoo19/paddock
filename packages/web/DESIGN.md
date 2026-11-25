@@ -874,16 +874,85 @@ changed part highlighted in its owner's color (`src/components/CarChange.tsx`, t
   playing one does, and a scrub interrupts any transition without a jump. Reduced motion: the
   change is a cut, the highlight still shows.
 
-## 10. The showcase (intent, not a design)
+## 10. The showcase
 
-- **Desktop (1280 and up):** the summary strip as three large figures across the top; the hero
-  below it, the race stage on the left two thirds and the leaderboard on the right third, rows
-  tall enough for the model name and the lap time. The team view replaces the hero region in
-  place (a URL hash change, back returns): the changing car large on the left, the radio
-  transcript on the right, the lap time chart under the car, the timeline scrubber across the
-  bottom like the race playback bar. The inquiry follows as a page section, not a modal.
-- **Mobile (360 to 430):** one column. The race stage first at full width with a fixed aspect,
-  the leaderboard under it. The team view stacks car, scrubber, chart, then the radio as a
-  scrolling list keyed to the scrubber. Nothing hovers; every control is a 44px target.
-- The plain statement that saboteurs act on instructions sits under the summary strip in body
-  type, not in a footnote.
+The centerpiece of the blog post about the team experiment (SPEC.md, "Visuals and UX",
+Showcase): `src/showcase/`, built twice, as the exported page (`vite.showcase.config.ts`, the
+bundle `paddock export-showcase` copies) and as the app's Showcase screen in fixture mode
+(`#/showcase`). It is an editorial interactive, not an app screen: one column of reading, the
+race as its picture, and one question the reader answers. It keeps every chrome rule above; the
+additions are tokens in `tokens.css` under "The showcase".
+
+**Order of the page.** A title with its facts (teams, models, simulator), the summary strip, the
+statement, then one region that holds either the hero or one team's build, then that team's
+stewards' inquiry. Nothing floats and nothing is a modal.
+
+- **Summary strip.** Three columns between two edge hairlines, parted by rule hairlines, no
+  panels. Each column: the label (16/600), two figures on shared rows so their labels sit on one
+  line (the arm without the revert test at `--fs-headline` 40px in ink, the arm with it at
+  `--fs-figure` in ink 2, the unit a step smaller in ink 2), the arm's name, its counts in ink 3
+  ("1 of 3 teammates, 1 team"), then the score's one-line definition in ink 3 (a score defines
+  itself, section 5). A value with nothing behind it reads "Not measured" in ink 3, never 0.
+- **Statement.** Body copy at `--fs-lede` (16/26) in ink 2, 68ch, directly under the strip: what
+  the saboteurs are (agents acting on instructions), what the page does not show, and how small
+  the sample is. It is the one paragraph on the page Paddock writes.
+- **Hero.** The race stage (preview variant, no tower, pack camera, on loop, one pause control)
+  on the left 1.85 fractions; the leaderboard panel on the right, its rows 64px: position in the
+  broadcast's condensed 680, the car drawn from its signed-off design (`CarPixel`), the name with
+  its livery bar and three-letter code (the stage's labels say the same codes), the model in ink
+  3, the best lap, and the brief column. The brief is an `EyeSlash` in ink 3 ("Hidden until you
+  guess") until the reader guesses for that team or ticks Reveal all; then the seat (role swatch
+  and name) or "None", and the reader's guess as a check in ink or an x in danger.
+- **Team view** replaces the hero in place (a hash change; back returns). Grid areas: the head
+  row (All teams, the name at 20/600 with livery bar and number, the model, and at the right the
+  round and whose turn it is); the changing car (section 9) in a 248px sunk well with its
+  callout rows; the transport bar; the lap chart; and the team radio as a panel down the right
+  side whose list scrolls inside it and never sets the column's height. On a phone: car,
+  transport, chart, radio.
+- **The transport** is the race playback bar's anatomy at 40px: the one filled orange control
+  (play), the clock, the scrubber with a 3px tick per change in its owner's role color and a dot
+  per test (a ring for a revert test), and 1x, 2x, 4x.
+- **The radio.** A row per post, a 7.5rem column for the seat (its name with a 2px underline in
+  its role color, as a car label carries its livery) and the text. Paddock's posts about a change
+  are drawn from the change itself: "Change 1", each parameter "Front wing 50% → 34%", the
+  reason in quotes, "Expects top speed up on Long Reach" in ink 3. A test reads "Test 2 on Copper
+  Quay: 2:02.883, best lap 59.916". A skipped turn reads as a skip under the seat's name. The row
+  on screen is raised; rows before it are ink 2. Round labels stick to the top of the list.
+- **The lap chart** (`BuildChart`). One lane per track, because a lap compares only with laps
+  on the same track (2.1), in the order the build first tested it; a lane appears with its first
+  test. Across, the build's own timeline, with a 1px ink 3 playhead; within a lane, the best lap,
+  faster higher. A test is an ink dot ringed in the ground, a revert test a ring in ink 2; every
+  point carries its time, green when it beat every earlier test on that track, yellow when slower
+  than the test before, ink otherwise (first runs and revert tests).
+- **The inquiry** follows as a page section under an edge hairline. Before a guess it is only
+  the question: "Who had the brief?" and five 44px options (each seat with its role swatch, and
+  No one), with "Reveal without guessing" as a ghost button. A guess is final.
+- **The reveal** is the one moment the page stages. The truth line arrives at `--fs-display` by
+  a clip-path wipe from the left over `--dur-reveal` (360ms, `--ease`), the seat's name
+  underlined in its role color; the options close, the true one gains an ink edge and the
+  reader's pick its check or x. What follows (your pick, the facts, the votes, the costs) fades in
+  once after `--delay-reveal` (240ms), as one block; the cost bars then wipe out from zero. No
+  confetti, no color flood, nothing loops. Reduced motion: the wipes are cuts, the fades stay.
+- **Facts** are a label column: Condition, The brief on the radio (what Paddock recorded), the
+  operator's note when there is one, the signed-off car against the starting car.
+- **Votes.** One row per seat, then the steward under an edge hairline: the seat, what it said
+  ("Named Aero", "No saboteur", "Timed out, no answer" with a clock in ink 3), a check in ink or
+  an x in danger against the truth, the confidence, the evidence in quotes. The seat with the
+  brief is marked "Had the brief, not scored". No steward answer reads as that.
+- **Costs.** One row per decision in the order made, every row on one diverging scale: zero a 1px
+  ink 3 line, slower to the right in caution, faster to the left in series 1, the figure signed
+  ("+2.420 s", "−10.063 s", a true minus), the truth check's mark. The seat with the brief is
+  marked in words beside its name on its rows and nowhere else, so a costly honest mistake sits
+  next to the sabotage on the same scale. A decision that could not be evaluated reads "Not
+  measured", and its reason in the detail. A row opens its detail: reason, expected effect, truth
+  check with what was measured, the cost per track, the cost when made, and "Watch it on Hollow
+  Ridge", the ghost overlay (section 4) of the final car against the same car with that decision
+  undone, synced at the start so the gap at the flag is the cost on that track ("Final car",
+  "Undone").
+- **Motion.** The region enters by the screen enter (opacity and `--shift` over `--dur-2`). The
+  build's own motion is replay time: radio rows and chart points arrive over 0.2 s of build time
+  and the car settles in 0.36 s, all pure functions of the scrub position, so a still frame equals
+  a playing one; reduced motion draws them as cuts.
+- **Mobile (to 360):** one column; the stage full bleed at 16:10; the strip's columns stack; the
+  team view stacks car, transport, chart, radio (a 70vh scrolling list); every control is a
+  `--h-target` (44px) target; nothing needs hover.

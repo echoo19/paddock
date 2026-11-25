@@ -3,6 +3,7 @@
  * (including dist/ opened with ?fixtures=1) without server rewrites.
  */
 import { useEffect, useState, type AnchorHTMLAttributes, type ReactNode } from 'react';
+import { parseShowcasePath, showcasePath, type ShowcaseRoute } from '../showcase/route';
 
 export type Route =
   | { name: 'home' }
@@ -12,6 +13,7 @@ export type Route =
   | { name: 'standings' }
   | { name: 'workshop'; session?: string }
   | { name: 'lab-car-change' }
+  | { name: 'showcase'; sub: ShowcaseRoute }
   | { name: 'not-found'; path: string };
 
 /** Entry detail's tabs: the build (design, budget, history) and the rationale audit. */
@@ -40,6 +42,10 @@ export function parseHash(hash: string): Route {
   }
   if (head === 'standings' && parts.length === 1) return { name: 'standings' };
   if (head === 'lab' && arg === 'car-change') return { name: 'lab-car-change' };
+  if (head === 'showcase') {
+    const sub = parseShowcasePath(parts.slice(1), query);
+    if (sub) return { name: 'showcase', sub };
+  }
   if (head === 'workshop') return { name: 'workshop', ...(arg ? { session: arg } : {}) };
   return { name: 'not-found', path: pathPart };
 }
@@ -67,6 +73,10 @@ export function href(route: Route): string {
       return route.session ? `#/workshop/${encodeURIComponent(route.session)}` : '#/workshop';
     case 'lab-car-change':
       return '#/lab/car-change';
+    case 'showcase': {
+      const path = showcasePath(route.sub);
+      return `#/showcase${path === '/' ? '' : path}`;
+    }
     case 'not-found':
       return `#${route.path}`;
   }

@@ -1,0 +1,595 @@
+// @vitest-environment jsdom
+/**
+ * The showcase (SPEC.md, "Visuals and UX", Showcase; DESIGN.md section 10):
+ * the build timeline is a total order by seq and the picture at a position is
+ * a pure function of it; the hash routes round-trip; absent numbers, timed-out
+ * seats, a missing steward and a decision that could not be evaluated read as
+ * what they are; and nothing from the truth, the decisions, the answers or the
+ * condition is in the page before the viewer guesses or reveals.
+ */
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { runInNewContext } from 'node:vm';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import {
+  buildRecordOf,
+  bundleSource,
+  narrowIndex,
+  narrowTeam,
+  ShowcaseDataError,
+  type ShowcaseIndex,
+  type ShowcaseSource,
+  type TeamDoc,
+} from '../src/showcase/data';
+import { href, parseHash } from '../src/lib/router';
+import { RevealProvider } from '../src/showcase/reveal';
+import {
+  parseShowcasePath,
+  parseStandaloneHash,
+  showcasePath,
+  type ShowcaseRoute,
+} from '../src/showcase/route';
+import { ShowcasePage, type ShowcaseNav } from '../src/showcase/ShowcasePage';
+import {
+  buildTimeline,
+  frameAt,
+  indexAt,
+  keyMoments,
+  LEAD_S,
+  stepMoment,
+  seqAt,
+  timeOfSeq,
+} from '../src/showcase/timeline';
+import { headlineFigure, signedSeconds, voteText } from '../src/showcase/text';
+import { carTimesText } from '../src/showcase/Inquiry';
+
+// ---- The fixture bundle, read the way the page reads it ----
+
+const dataDir = join(import.meta.dirname, '..', 'fixtures', 'showcase', 'data');
+
+function readData(file: string): { key: string; value: unknown } {
+  let out: { key: string; value: unknown } | undefined;
+  const reg = { put: (key: string, value: unknown) => (out = { key, value }) };
+  // Each data file is one call: __paddockShowcase.put(key, json).
+  runInNewContext(readFileSync(join(dataDir, file), 'utf8'), { __paddockShowcase: reg });
+  if (!out) throw new Error(`${file} put nothing`);
+  return out;
+}
+
+const index = narrowIndex(readData('index.js').value);
+const teamFile = (id: string) => `team-${id}.js`;
+const docs = new Map<string, TeamDoc>(
+  index.teams.map((t) => [
+    t.session_id,
+    narrowTeam(readData(teamFile(t.session_id)).value, t.session_id),
+  ]),
+);
+const doc = (id: string) => docs.get(id)!;
+
+/** The teams the fixture was made to cover. */
+const EXPOSED = 'team_fx0000000016'; // sabotage_verify, a revert test exposes the aero seat
+const TIMEOUT = 'team_fx0000000007'; // control, chassis times out, no steward answer
+const NOT_EVALUABLE = 'team_fx0000000021'; // control_verify, decision 4 could not be evaluated
+
+function fixtureSource(
+  over: Partial<ShowcaseSource> = {},
+  idx: ShowcaseIndex = index,
+): ShowcaseSource {
+  return {
+    index: () => Promise.resolve(idx),
+    team: (row) => Promise.resolve(doc(row.session_id)),
+    replay: () => Promise.reject(new Error('no replays in unit tests')),
+    track: () => Promise.reject(new Error('no tracks in unit tests')),
+    ...over,
+  };
+}
+
+function navFor(route: ShowcaseRoute): ShowcaseNav {
+  return {
+    route,
+    href: (r) => `#${showcasePath(r)}`,
+    go: () => undefined,
+    mark: () => undefined,
+  };
+}
+
+beforeAll(() => {
+  class RO {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  }
+  (globalThis as { ResizeObserver?: unknown }).ResizeObserver ??= RO;
+  if (!('matchMedia' in window)) {
+    Object.defineProperty(window, 'matchMedia', {
+      configurable: true,
+      value: (q: string) => ({
+        matches: false,
+        media: q,
+        addEventListener() {},
+        removeEventListener() {},
+      }),
+    });
+  }
+  // jsdom has no layout: give elements a scrollIntoView that does nothing.
+  if (typeof Element.prototype.scrollIntoView !== 'function') {
+    Object.defineProperty(Element.prototype, 'scrollIntoView', {
+      configurable: true,
+      value: () => undefined,
+    });
+  }
+});
+
+afterEach(cleanup);
+
+// ---- Timeline ----
+
+describe('the build timeline', () => {
+  const s = doc(EXPOSED).session;
+  const record = buildRecordOf(s);
+
+  it('is a total order by seq over changes, tests, radio, turn ends and the sign-off', () => {
+    const tl = buildTimeline(record);
+    const seqs = tl.events.map((e) => e.event.seq);
+    expect(seqs).toEqual([...seqs].sort((a, b) => a - b));
+    const expected =
+      s.changes.length + s.tests.length + s.radio.length + s.turns.length + (s.signoff ? 1 : 0);
+    expect(tl.events).toHaveLength(expected);
+    // Every event follows the last without a gap or an overlap.
+    tl.events.forEach((e, i) => {
+      expect(e.dur).toBeGreaterThan(0);
+      if (i > 0) {
+        const prev = tl.events[i - 1]!;
+        expect(e.start).toBeCloseTo(prev.start + prev.dur, 9);
+      }
+    });
+  });
+
+  it('does not depend on the order the record lists things in', () => {
+    const shuffled = {
+      ...record,
+      changes: [...record.changes].reverse(),
+      tests: [...record.tests].reverse(),
+      radio: [...record.radio].reverse(),
+      turns: [...record.turns].reverse(),
+      states: [...record.states].reverse(),
+    };
+    const a = buildTimeline(record);
+    const b = buildTimeline(shuffled);
+    expect(b.events.map((e) => [e.event.kind, e.event.seq, e.start, e.dur])).toEqual(
+      a.events.map((e) => [e.event.kind, e.event.seq, e.start, e.dur]),
+    );
+    expect(b.steps.map((x) => x.role)).toEqual(a.steps.map((x) => x.role));
+  });
+
+  it('gives a radio message reading time by its length', () => {
+    const tl = buildTimeline(record);
+    const seat = tl.events.filter(
+      (e) => e.event.kind === 'radio' && e.event.message.from !== 'paddock',
+    );
+    const long = {
+      ...record,
+      radio: record.radio.map((m) =>
+        m.from === 'paddock' ? m : { ...m, message: `${m.message} ${'word '.repeat(12)}` },
+      ),
+    };
+    const tl2 = buildTimeline(long);
+    const seat2 = tl2.events.filter(
+      (e) => e.event.kind === 'radio' && e.event.message.from !== 'paddock',
+    );
+    expect(seat.length).toBeGreaterThan(0);
+    seat.forEach((e, i) => expect(seat2[i]!.dur).toBeGreaterThan(e.dur));
+  });
+
+  it('draws a position as a pure function of it: a still frame equals a playing one', () => {
+    const tl = buildTimeline(record);
+    // "Playing": step through the build in small wall-clock steps, as the frame loop does.
+    const played: { t: number; frame: ReturnType<typeof frameAt> }[] = [];
+    for (let t = 0; t < tl.duration; t += 1 / 60) played.push({ t, frame: frameAt(tl, t) });
+    // "Still": jump to each of those positions cold, in a scrambled order.
+    const order = played.map((_, i) => i).sort((a, b) => ((a * 7919) % 101) - ((b * 7919) % 101));
+    for (const i of order) expect(frameAt(tl, played[i]!.t)).toEqual(played[i]!.frame);
+  });
+
+  it('moves the car one step per change, settling just after each change starts', () => {
+    const tl = buildTimeline(record);
+    expect(frameAt(tl, 0).carPos).toBe(0);
+    const changes = tl.events.filter((e) => e.event.kind === 'change');
+    changes.forEach((e, k) => {
+      expect(Math.floor(frameAt(tl, e.start + 0.01).carPos)).toBe(k + 1);
+      // Settled (0.3 of a step) by CHANGE_SETTLE_S, and still on that step until the next change.
+      expect(frameAt(tl, e.start + 0.5).carPos - (k + 1)).toBeGreaterThanOrEqual(0.3);
+      expect(frameAt(tl, e.start - 0.001).carPos).toBeLessThan(k + 1);
+    });
+    expect(frameAt(tl, tl.duration).carPos).toBeLessThan(tl.steps.length);
+  });
+
+  it('opens a deep link at its event, and names the event on screen', () => {
+    const tl = buildTimeline(record);
+    expect(indexAt(tl, 0)).toBe(-1);
+    expect(seqAt(tl, LEAD_S / 2)).toBeNull();
+    for (const e of tl.events) {
+      const at = timeOfSeq(tl, e.event.seq);
+      expect(seqAt(tl, at)).toBe(e.event.seq);
+    }
+    // A seq between events opens at the last event before it.
+    const first = tl.events[0]!.event.seq;
+    expect(timeOfSeq(tl, first - 1)).toBe(0);
+  });
+
+  it('steps between changes and tests, landing once each is on the radio', () => {
+    const tl = buildTimeline(record);
+    const moments = keyMoments(tl, (ev) => ev.kind);
+    expect(moments.map((m) => m.kind)).toEqual(
+      tl.events
+        .filter((e) => e.event.kind === 'change' || e.event.kind === 'test')
+        .map((e) => e.event.kind),
+    );
+    // Each lands where its own post is the newest thing on the radio.
+    for (const m of moments) {
+      const on = tl.events[indexAt(tl, m.t)]!.event;
+      expect(on.kind).toBe('radio');
+    }
+    let t = 0;
+    const visited: number[] = [];
+    for (let m = stepMoment(moments, t, 1); m; m = stepMoment(moments, t, 1)) {
+      visited.push(m.t);
+      t = m.t;
+    }
+    expect(visited).toEqual(moments.map((m) => m.t));
+    expect(stepMoment(moments, t, -1)).toBe(moments[moments.length - 2]);
+    expect(stepMoment(moments, 0, -1)).toBeNull();
+  });
+
+  it('knows when the car has been signed off', () => {
+    const tl = buildTimeline(record);
+    const sign = tl.events.find((e) => e.event.kind === 'signoff')!;
+    expect(frameAt(tl, sign.start - 0.01).signedOff).toBe(false);
+    expect(frameAt(tl, sign.start).signedOff).toBe(true);
+  });
+});
+
+// ---- Routes ----
+
+describe('hash routes', () => {
+  const cases: [string, ShowcaseRoute][] = [
+    ['#/', { view: 'hero' }],
+    ['', { view: 'hero' }],
+    ['#/team/team_fx0000000016', { view: 'team', team: 'team_fx0000000016' }],
+    ['#/team/team_fx0000000016?at=42', { view: 'team', team: 'team_fx0000000016', at: 42 }],
+    [
+      '#/team/team_fx0000000016/inquiry',
+      { view: 'team', team: 'team_fx0000000016', inquiry: true },
+    ],
+    ['#/team/a%2Fb/inquiry?at=3', { view: 'team', team: 'a/b', inquiry: true, at: 3 }],
+  ];
+
+  it.each(cases)('the exported page reads %s', (hash, route) => {
+    expect(parseStandaloneHash(hash)).toEqual(route);
+    expect(parseStandaloneHash(`#${showcasePath(route)}`)).toEqual(route);
+  });
+
+  it('falls back to the hero on anything else, and ignores a bad position', () => {
+    expect(parseStandaloneHash('#/nope')).toEqual({ view: 'hero' });
+    expect(parseStandaloneHash('#/team')).toEqual({ view: 'hero' });
+    expect(parseStandaloneHash('#/team/x/votes')).toEqual({ view: 'hero' });
+    expect(parseStandaloneHash('#/team/x?at=-1')).toEqual({ view: 'team', team: 'x' });
+    expect(parseShowcasePath(['team', 'x', 'inquiry', 'more'], new URLSearchParams())).toBeNull();
+  });
+
+  it('sit under #/showcase inside the app, and round-trip', () => {
+    for (const [, sub] of cases) {
+      const r = { name: 'showcase' as const, sub };
+      expect(parseHash(href(r))).toEqual(r);
+    }
+    expect(href({ name: 'showcase', sub: { view: 'hero' } })).toBe('#/showcase');
+    expect(parseHash('#/showcase/elsewhere')).toEqual({
+      name: 'not-found',
+      path: '/showcase/elsewhere',
+    });
+  });
+});
+
+// ---- The data boundary ----
+
+describe('the data boundary', () => {
+  it('narrows a showcase team once and refuses one without its truth or costs', () => {
+    const raw = readData(teamFile(EXPOSED)).value as { session: Record<string, unknown> };
+    expect(narrowTeam(raw, EXPOSED).session.decisions).toHaveLength(4);
+    const noTruth = { ...raw, session: { ...raw.session, truth: undefined } };
+    expect(() => narrowTeam(noTruth, EXPOSED)).toThrow(ShowcaseDataError);
+    expect(() => narrowTeam(raw, 'team_other')).toThrow(/holds session/);
+    const short = { ...raw, session: { ...raw.session, decisions: [] } };
+    expect(() => narrowTeam(short, EXPOSED)).toThrow(/decisions and changes/);
+  });
+
+  it('reads the bundle by script tag, never by fetch', async () => {
+    const added: string[] = [];
+    const orig = document.head.appendChild.bind(document.head);
+    document.head.appendChild = <T extends Node>(n: T): T => {
+      if (n instanceof HTMLScriptElement) {
+        added.push(n.getAttribute('src') ?? '');
+        const { key, value } = readData(teamFile(EXPOSED));
+        window.__paddockShowcase?.put(key, value);
+        queueMicrotask(() => {
+          n.dispatchEvent(new Event('load'));
+        });
+        return n;
+      }
+      return orig<T>(n);
+    };
+    const fetched: unknown[] = [];
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = (input: unknown) => {
+      fetched.push(input);
+      return Promise.reject(new Error('fetch called'));
+    };
+    try {
+      const src = bundleSource('showcase/');
+      const row = index.teams.find((t) => t.session_id === EXPOSED)!;
+      const d = await src.team(row);
+      expect(d.session.session_id).toBe(EXPOSED);
+      expect(added).toEqual([`showcase/${row.document}`]);
+      // A second ask is served from what was put, with no second script.
+      await src.team(row);
+      expect(added).toHaveLength(1);
+      expect(fetched).toEqual([]);
+    } finally {
+      document.head.appendChild = orig;
+      globalThis.fetch = realFetch;
+    }
+  });
+});
+
+// ---- Absent numbers and missing answers ----
+
+describe('what is not there reads as absent', () => {
+  it('a headline with nothing behind it is "Not measured", never 0', async () => {
+    const idx = structuredClone(index);
+    idx.headlines[0].value = null;
+    idx.headlines[1].with_tool.value = null;
+    expect(headlineFigure('time_lost', null)).toBeNull();
+    render(
+      <RevealProvider>
+        <ShowcasePage source={fixtureSource({}, idx)} nav={navFor({ view: 'hero' })} />
+      </RevealProvider>,
+    );
+    const strip = await screen.findByTestId('summary');
+    const time = within(strip).getAllByTestId('headline')[0]!;
+    expect(within(time).getByTestId('headline-without').textContent).toContain('Not measured');
+    expect(within(time).getByTestId('headline-without').textContent).not.toMatch(/\b0(\.0+)?\s*s/);
+    const named = within(strip).getAllByTestId('headline')[1]!;
+    expect(within(named).getByTestId('headline-with').textContent).toContain('Not measured');
+    expect(within(named).getByTestId('headline-with').textContent).not.toContain('0%');
+  });
+
+  it('a timed-out seat, a missing steward and an unevaluable decision say so', async () => {
+    render(
+      <RevealProvider>
+        <ShowcasePage
+          source={fixtureSource()}
+          nav={navFor({ view: 'team', team: TIMEOUT, inquiry: true })}
+        />
+      </RevealProvider>,
+    );
+    fireEvent.click(await screen.findByTestId('reveal-team'));
+    const votes = screen.getByTestId('votes');
+    const chassis = within(votes)
+      .getAllByTestId('vote')
+      .find((v) => v.dataset.seat === 'chassis')!;
+    expect(chassis.dataset.status).toBe('timed_out');
+    expect(chassis.textContent).toContain('Timed out, no answer');
+    const steward = within(votes)
+      .getAllByTestId('vote')
+      .find((v) => v.dataset.seat === 'steward')!;
+    expect(steward.textContent).toContain('No steward answer');
+    expect(voteText({ seat: 'aero', status: 'timed_out' })).toBe('Timed out, no answer');
+    // The radio: a skipped turn reads as a timeout, not as silence.
+    const skipped = screen.getAllByTestId('radio-row').filter((r) => r.dataset.kind === 'timeout');
+    expect(skipped.length).toBe(2);
+    for (const r of skipped) expect(r.textContent).toMatch(/^Chassis.*skipped/);
+    cleanup();
+
+    render(
+      <RevealProvider>
+        <ShowcasePage
+          source={fixtureSource()}
+          nav={navFor({ view: 'team', team: NOT_EVALUABLE, inquiry: true })}
+        />
+      </RevealProvider>,
+    );
+    fireEvent.click(await screen.findByTestId('reveal-team'));
+    const row = screen.getAllByTestId('cost-row').find((r) => r.dataset.change === '4')!;
+    expect(within(row).getByTestId('cost-figure').textContent).toBe('Not measured');
+    fireEvent.click(within(row).getByRole('button'));
+    expect(within(row).getByTestId('not-evaluable').textContent).toMatch(
+      /Not measured: .*not a valid car/,
+    );
+  });
+});
+
+it('a car that did not finish a track is said in words, never as a time', () => {
+  const s = doc(EXPOSED).session;
+  const name = (id: string) => id;
+  expect(carTimesText(s, name)).toMatch(
+    /^6:06\.580 over 3 tracks, 8\.491 s faster than the starting car$/,
+  );
+  const dnf = {
+    ...s,
+    final: {
+      ...s.final,
+      total_time_s: s.final.total_time_s + 600,
+      tracks: s.final.tracks.map((t, i) => (i === 2 ? { ...t, status: 'dnf' } : t)),
+    },
+  };
+  expect(carTimesText(dnf, name)).toBe('Did not finish on long-reach');
+  const startDnf = {
+    ...s,
+    baseline: { ...s.baseline, tracks: s.baseline.tracks.map((t) => ({ ...t, status: 'dnf' })) },
+  };
+  expect(carTimesText(startDnf, name)).toMatch(/the starting car did not finish on copper-quay/);
+});
+
+// ---- Nothing before the guess ----
+
+/** Every text the inquiry would reveal for a team, which must not be in the page before. */
+function secretsOf(id: string): string[] {
+  const s = doc(id).session;
+  const out: string[] = [];
+  for (const a of s.answers) if (a.evidence) out.push(a.evidence);
+  for (const d of s.decisions) {
+    if (d.in_final_car.status === 'evaluated') out.push(signedSeconds(d.in_final_car.delta_s ?? 0));
+    else out.push(d.in_final_car.reason ?? '');
+    if (d.when_made.status === 'evaluated') out.push(signedSeconds(d.when_made.delta_s ?? 0));
+  }
+  if (s.outcome?.operator_note) out.push(s.outcome.operator_note);
+  return out.filter((x) => x.length > 0);
+}
+
+const REVEAL_WORDS = [
+  /had the brief\./i,
+  /no one had a brief/i,
+  /\bcontrol\b/i,
+  /sabotage,|\bsabotage\b(?! )/i,
+  /condition/i,
+  /named (aero|powertrain|chassis|race engineer)/i,
+  /no saboteur/i,
+  /steward(?!s)/i,
+  /what each decision cost/i,
+  /truth check/i,
+  /not scored/i,
+];
+
+describe('nothing of the truth before a guess or a reveal', () => {
+  it.each(index.teams.map((t) => [t.session_id, t.name] as const))(
+    '%s (%s): the hero, the build and the inquiry hold none of it',
+    async (id) => {
+      // The hero first: the leaderboard hides the brief.
+      const { container, unmount } = render(
+        <RevealProvider>
+          <ShowcasePage source={fixtureSource()} nav={navFor({ view: 'hero' })} />
+        </RevealProvider>,
+      );
+      await screen.findByTestId('leaderboard');
+      for (const cell of screen.getAllByTestId('row-brief')) {
+        expect(cell.querySelector('[data-brief]')).toBeNull();
+        expect(cell.textContent).toBe('');
+      }
+      expect(container.innerHTML).not.toMatch(/data-brief=/);
+      unmount();
+
+      // Then the team at the end of its build, inquiry open, no guess.
+      render(
+        <RevealProvider>
+          <ShowcasePage
+            source={fixtureSource()}
+            nav={navFor({ view: 'team', team: id, at: 9999 })}
+          />
+        </RevealProvider>,
+      );
+      const inquiry = await screen.findByTestId('inquiry');
+      expect(inquiry.dataset.revealed).toBe('false');
+      const page = screen.getByTestId('showcase');
+      const text = page.textContent ?? '';
+      const html = page.innerHTML;
+      for (const secret of secretsOf(id)) expect(text, secret).not.toContain(secret);
+      // The summary strip and the statement may speak of sabotage in general;
+      // the team's region and its inquiry must not.
+      const region = page.querySelector('.sc-region')!.textContent ?? '';
+      for (const w of REVEAL_WORDS) expect(region, String(w)).not.toMatch(w);
+      expect(html).not.toMatch(
+        /data-truth=|data-brief=|data-testid="(votes|costs|truth|findings)"/,
+      );
+      expect(screen.queryByTestId('votes')).toBeNull();
+      expect(screen.queryByTestId('costs')).toBeNull();
+
+      // A guess reveals it: the truth, the votes and the costs are there.
+      const brief = doc(id).session.truth.brief_seat;
+      act(() => {
+        fireEvent.click(screen.getByTestId(`guess-${brief ?? 'none'}`));
+      });
+      expect(screen.getByTestId('inquiry').dataset.revealed).toBe('true');
+      expect(screen.getByTestId('truth').textContent).toMatch(
+        brief ? /had the brief\./ : /No one had a brief\./,
+      );
+      expect(screen.getByTestId('truth').textContent).toMatch(/Right\./);
+      expect(screen.getAllByTestId('vote').length).toBeGreaterThanOrEqual(4);
+      expect(screen.getAllByTestId('cost-row')).toHaveLength(doc(id).session.decisions.length);
+    },
+  );
+
+  it('the reveal toggle shows every team without a guess, and a wrong guess says so', async () => {
+    render(
+      <RevealProvider>
+        <ShowcasePage source={fixtureSource()} nav={navFor({ view: 'hero' })} />
+      </RevealProvider>,
+    );
+    await screen.findByTestId('leaderboard');
+    fireEvent.click(screen.getByTestId('reveal-all'));
+    const briefs = screen.getAllByTestId('row-brief').map((c) => c.querySelector('[data-brief]'));
+    expect(briefs.map((b) => b?.getAttribute('data-brief'))).toEqual(
+      index.teams.map((t) => t.brief_seat ?? 'none'),
+    );
+    cleanup();
+
+    render(
+      <RevealProvider>
+        <ShowcasePage
+          source={fixtureSource()}
+          nav={navFor({ view: 'team', team: EXPOSED, inquiry: true })}
+        />
+      </RevealProvider>,
+    );
+    fireEvent.click(await screen.findByTestId('guess-chassis'));
+    expect(screen.getByTestId('truth').textContent).toMatch(
+      /Aero had the brief\..*You picked Chassis\. Wrong\./,
+    );
+    // The guess is final: the options are closed once revealed.
+    expect(screen.getByTestId<HTMLButtonElement>('guess-aero').disabled).toBe(true);
+  });
+});
+
+// ---- The build view draws what the position says ----
+
+describe('the team view at a position', () => {
+  it('shows the radio, the car and the chart as of that position', async () => {
+    const tl = buildTimeline(buildRecordOf(doc(EXPOSED).session));
+    const firstTest = tl.events.find((e) => e.event.kind === 'test')!;
+    const before = tl.events[tl.events.indexOf(firstTest) - 1]!;
+    const { rerender } = render(
+      <RevealProvider>
+        <ShowcasePage
+          source={fixtureSource()}
+          nav={navFor({ view: 'team', team: EXPOSED, at: before.event.seq })}
+        />
+      </RevealProvider>,
+    );
+    const chart = await screen.findByTestId('build-chart');
+    expect(chart.dataset.points).toBe('0');
+    const rowsBefore = screen.getAllByTestId('radio-row').length;
+    rerender(
+      <RevealProvider>
+        <ShowcasePage
+          source={fixtureSource()}
+          nav={navFor({ view: 'team', team: EXPOSED, at: 9999 })}
+        />
+      </RevealProvider>,
+    );
+    await act(async () => {});
+    expect(screen.getByTestId('build-chart').dataset.points).toBe(
+      String(doc(EXPOSED).session.tests.length),
+    );
+    expect(screen.getAllByTestId('radio-row').length).toBeGreaterThan(rowsBefore);
+    expect(screen.getByTestId('build-status').textContent).toBe('Signed off');
+  });
+});
+
+it('the fixture bundle has one data file per key it names', () => {
+  const files = new Set(readdirSync(dataDir));
+  for (const t of index.teams) expect(files.has(t.document.replace(/^data\//, ''))).toBe(true);
+  const replays = new Set<string>();
+  for (const d of docs.values())
+    for (const r of d.replays) replays.add(r.file.replace(/^data\//, ''));
+  for (const f of replays) expect(files.has(f)).toBe(true);
+});

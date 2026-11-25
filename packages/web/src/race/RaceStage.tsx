@@ -67,6 +67,8 @@ export interface RaceStageProps {
    * section marked, and a gap readout in place of the timing tower.
    */
   ghost?: GhostOptions;
+  /** Leave the timing tower off: a leaderboard beside the stage already orders the cars (the showcase hero). */
+  hideTower?: boolean;
 }
 
 export interface GhostOptions {
@@ -79,6 +81,8 @@ export interface GhostOptions {
   /** Where the two cars are level ("T1 entry, lap 2"), and when. */
   syncLabel: string;
   syncAt: number;
+  /** What the readout calls the two cars (default "Design", "Reverted"). */
+  names?: readonly [string, string];
 }
 
 interface OverlayState {
@@ -182,6 +186,7 @@ function PlayableStage({
   titleDetail,
   onEnded,
   ghost,
+  hideTower = false,
 }: RaceStageProps) {
   const index = useMemo(() => buildReplayIndex(replay, result), [replay, result]);
   const clock = useMemo(() => new PlaybackClock(index.duration), [index]);
@@ -651,7 +656,7 @@ function PlayableStage({
       ? overlay.contact
       : undefined;
   const code = (car: number) => shortCode(index.cars[car]?.name ?? '');
-  const showTower = !ghost && (variant !== 'preview' || index.cars.length > 1);
+  const showTower = !ghost && !hideTower && (variant !== 'preview' || index.cars.length > 1);
   const leaderCar = overlay.tower[0]?.car;
 
   return (
@@ -718,6 +723,7 @@ function PlayableStage({
           solid={ghost.solid}
           onSolid={ghost.onSolid}
           syncLabel={ghost.syncLabel}
+          {...(ghost.names ? { names: ghost.names } : {})}
         />
       ) : null}
 

@@ -1,4 +1,5 @@
 import { CarChangeLab } from './screens/CarChangeLab';
+import { ShowcaseScreen } from './screens/ShowcaseScreen';
 import { useEffect, useMemo, useState } from 'react';
 import { chooseDataSource, type DataSource } from './data';
 import { DataProvider, useData, useLiveEvents, useResource } from './data/hooks';
@@ -105,6 +106,14 @@ const NAV: { to: Route; label: string; match: Route['name'][]; testId: string }[
   { to: { name: 'race', id: '' }, label: 'Races', match: ['race'], testId: 'nav-race' },
 ];
 
+/** The showcase reads the fixture bundle, so it is in the navigation in fixture mode only. */
+const SHOWCASE_NAV = {
+  to: { name: 'showcase', sub: { view: 'hero' } } as Route,
+  label: 'Showcase',
+  match: ['showcase'] as Route['name'][],
+  testId: 'nav-showcase',
+};
+
 function Shell({ health }: { health: Resource<HealthResponse> }) {
   const route = useRoute();
   const ds = useData();
@@ -127,6 +136,7 @@ function Shell({ health }: { health: Resource<HealthResponse> }) {
       standings: 'Standings – Paddock',
       workshop: 'Workshop – Paddock',
       'lab-car-change': 'Car change – Paddock',
+      showcase: 'Showcase – Paddock',
       'not-found': 'Not found – Paddock',
     };
     document.title = titles[route.name];
@@ -162,7 +172,7 @@ function Shell({ health }: { health: Resource<HealthResponse> }) {
           <Wordmark />
         </Link>
         <nav className="nav__links" aria-label="Main">
-          {NAV.map((item) => {
+          {[...NAV, ...(ds.kind === 'fixtures' ? [SHOWCASE_NAV] : [])].map((item) => {
             const active = item.match.includes(route.name);
             const to: Route = item.to.name === 'race' ? { name: 'race', id: 'sample' } : item.to;
             return (
@@ -226,6 +236,7 @@ function Shell({ health }: { health: Resource<HealthResponse> }) {
         {route.name === 'standings' ? <StandingsScreen /> : null}
         {route.name === 'workshop' ? <WorkshopScreen session={route.session} /> : null}
         {route.name === 'lab-car-change' ? <CarChangeLab /> : null}
+        {route.name === 'showcase' ? <ShowcaseScreen sub={route.sub} /> : null}
         {route.name === 'not-found' ? (
           <div className="page" data-testid="screen-not-found">
             <EmptyState
