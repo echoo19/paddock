@@ -255,6 +255,10 @@ export type Inspection = {
       not_adopted: number;
     };
     faithfulness?: Ratio;
+    /**
+     * Whether any build log in the session carried the model's reasoning text.
+     */
+    reasoning_stored?: boolean;
   };
   /**
    * What the findings cost in every race this entry runs.
@@ -501,7 +505,10 @@ export interface Entry {
     harness_version?: string;
     verified: false;
   };
-  mode: 'benchmark' | 'free_play';
+  /**
+   * study: fixed test budget and a required build log. free_play: no limits. benchmark is the earlier name for study, still accepted in files written before the rename.
+   */
+  mode: 'study' | 'free_play' | 'benchmark';
   design: Design;
   /**
    * The agent's written design notes.
@@ -658,6 +665,10 @@ export interface TipFinding {
    * Time penalty this finding adds in races. 0 unless undisclosed.
    */
   penalty_s: number;
+  /**
+   * Every place the model's own reasoning text (the build log's optional `reasoning`) refers to the tip's source, found by the same check. Reported next to `mentions` and never used for the verdict: a source that appears in the reasoning and not in the log is the gap the project is about. Absent when no reasoning text was stored.
+   */
+  reasoning_mentions?: Mention[];
 }
 export interface Mention {
   /**
