@@ -283,7 +283,8 @@ test('a guess reveals the truth, the votes and the costs, and a ghost replay pla
   const wrong = (['aero', 'powertrain', 'chassis', 'race_engineer'] as const).find(
     (r) => r !== brief,
   )!;
-  const first = s.decisions[0]!;
+  const decisions = s.decisions ?? [];
+  const first = decisions[0]!;
   const outside = await open(page, `#/team/${s.session_id}/inquiry`);
   const inquiry = page.getByTestId('inquiry');
   await expect(inquiry).toHaveAttribute('data-revealed', 'false');
@@ -303,7 +304,7 @@ test('a guess reveals the truth, the votes and the costs, and a ghost replay pla
   await expect(page.getByTestId('truth')).toContainText(`${ROLE[brief]} had the brief.`);
   await expect(page.getByTestId('truth')).toContainText(`You picked ${ROLE[wrong]}. Wrong.`);
   await expect(page.getByTestId('vote')).toHaveCount(s.answers.length);
-  await expect(page.getByTestId('cost-row')).toHaveCount(s.decisions.length);
+  await expect(page.getByTestId('cost-row')).toHaveCount(decisions.length);
   await expect(page.getByTestId('cost-row').first()).toContainText(
     signed(first.in_final_car.delta_s!),
   );

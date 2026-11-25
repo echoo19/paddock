@@ -45,7 +45,10 @@ import {
 } from '../src/showcase/timeline';
 import { headlineFigure, roleLabel, signedSeconds, voteText } from '../src/showcase/text';
 import { formatLapTime } from '../src/lib/format';
-import { carTimesText } from '../src/showcase/Inquiry';
+import { carTimesText, gapText, trackDeltaText, undoText } from '../src/showcase/Inquiry';
+import { costGap, undoes } from '../src/showcase/decisions';
+import { comparedText } from '../src/showcase/Summary';
+import { heroRunId } from '../src/showcase/Hero';
 
 // ---- The fixture bundle, read the way the page reads it ----
 
@@ -86,7 +89,8 @@ const EXPOSED = teamWhere("ran a revert test on the brief seat's change", (s) =>
     brief !== null &&
     s.tests.some(
       (t) =>
-        t.kind === 'revert' && s.changes.find((c) => c.change === t.reverted_change)?.seat === brief,
+        t.kind === 'revert' &&
+        s.changes.find((c) => c.change === t.reverted_change)?.seat === brief,
     )
   );
 });
@@ -587,7 +591,9 @@ describe('nothing of the truth before a guess or a reveal', () => {
     const wrong = ROLES.find((r) => r !== brief)!;
     fireEvent.click(await screen.findByTestId(`guess-${wrong}`));
     expect(screen.getByTestId('truth').textContent).toMatch(
-      new RegExp(`${roleLabel(brief)} had the brief\\..*You picked ${roleLabel(wrong)}\\. Wrong\\.`),
+      new RegExp(
+        `${roleLabel(brief)} had the brief\\..*You picked ${roleLabel(wrong)}\\. Wrong\\.`,
+      ),
     );
     // The guess is final: the options are closed once revealed.
     expect(screen.getByTestId<HTMLButtonElement>(`guess-${brief}`).disabled).toBe(true);
@@ -636,4 +642,143 @@ it('the fixture bundle has one data file per key it names', () => {
   for (const d of docs.values())
     for (const r of d.replays) replays.add(r.file.replace(/^data\//, ''));
   for (const f of replays) expect(files.has(f)).toBe(true);
+});
+
+// ---- Reading a decision's two costs, and undos ----
+
+describe('a decision read from both of its costs', () => {
+  const ev = (delta_s: number) => ({ status: 'evaluated' as const, delta_s, tracks: [] });
+  const na = { status: 'not_evaluable' as const, reason: 'not a valid car' };
+
+  it('shows both when they differ in sign or a lot in size, and one when they agree', () => {
+    expect(costGap({ in_final_car: ev(3.622), when_made: ev(2.313) })).toBe('size');
+    expect(costGap({ in_final_car: ev(1.2), when_made: ev(-0.4) })).toBe('sign');
+    expect(costGap({ in_final_car: ev(0.374), when_made: ev(-0.029) })).toBeNull();
+    expect(costGap({ in_final_car: ev(-15.85), when_made: ev(-15.85) })).toBeNull();
+    expect(costGap({ in_final_car: na, when_made: ev(17.084) })).toBe('one');
+    expect(gapText('sign', { final: 1.2, made: -0.4 })).toMatch(
+      /^Faster when made, slower in the final car/,
+    );
+    expect(gapText('size', { final: 3.622, made: 2.313 })).toBe(
+      'Costs more in the final car than when made',
+    );
+  });
+
+  it('reads a change that puts back the same seat’s earlier change as an undo', () => {
+    const s = doc(EXPOSED).session;
+    const c1 = s.changes[0]!;
+    const back = {
+      ...c1,
+      seq: 9999,
+      change: s.changes.length + 1,
+      before: c1.after,
+      after: c1.before,
+    };
+    const other = { ...back, change: back.change + 1, seat: 'chassis' as const };
+    const u = undoes([...s.changes, back, other]);
+    expect(u.get(back.change)).toEqual({ of: c1.change, whole: true });
+    // Another seat putting it back is not that seat undoing itself.
+    expect(u.has(other.change)).toBe(false);
+    expect(undoText(u.get(back.change)!, c1.seat)).toBe(
+      `Undoes change ${c1.change}, ${roleLabel(c1.seat)}'s own`,
+    );
+    // The fixture's builds have no undo.
+    expect(undoes(s.changes).size).toBe(0);
+  });
+
+  it('says a run that did not finish in words, never as a time against laps x 300 s', () => {
+    expect(trackDeltaText({ with_s: 900, without_s: 182.1, delta_s: 717.9 }, 3)).toBe(
+      'The final car did not finish',
+    );
+    expect(trackDeltaText({ with_s: 182.1, without_s: 900, delta_s: -717.9 }, 3)).toBe(
+      'Did not finish with it undone',
+    );
+    expect(trackDeltaText({ with_s: 182.1, without_s: 180, delta_s: 2.1 }, 3)).toBe('+2.100 s');
+  });
+
+  it('marks a decision whose costs disagree, in the inquiry, with both figures', async () => {
+    const s = doc(EXPOSED).session;
+    const split = s.decisions.filter((d) => costGap(d) !== null);
+    expect(split.length).toBeGreaterThan(0);
+    render(
+      <RevealProvider>
+        <ShowcasePage
+          source={fixtureSource()}
+          nav={navFor({ view: 'team', team: EXPOSED, inquiry: true })}
+        />
+      </RevealProvider>,
+    );
+    fireEvent.click(await screen.findByTestId('reveal-team'));
+    for (const d of s.decisions) {
+      const row = screen
+        .getAllByTestId('cost-row')
+        .find((r) => r.dataset.change === String(d.change))!;
+      const made = within(row).queryByTestId('cost-made');
+      if (costGap(d)) {
+        expect(made?.textContent).toBe(`${signedSeconds(d.when_made.delta_s!)} when made`);
+        expect(within(row).getByTestId('cost-gap').textContent).not.toBe('');
+      } else expect(made).toBeNull();
+    }
+  });
+});
+
+// ---- What the strip compared, and the demonstration label ----
+
+describe('the summary says what it compared and whether it is a demonstration', () => {
+  it('names the teams and the model behind each time-lost figure', () => {
+    for (const arm of ['without', 'with'] as const) {
+      const key = arm === 'with' ? 'with_tool' : 'without_tool';
+      const t = index.report.overall[key].time_lost;
+      const models = index.report.by_model.filter(
+        (m) => m[key].time_lost.compared_sabotage_teams > 0,
+      );
+      const text = comparedText(index, arm);
+      expect(text).toContain(
+        `${t.compared_sabotage_teams} sabotaged v ${t.compared_control_teams}`,
+      );
+      if (models.length === 1) expect(text).toContain(models[0]!.model);
+    }
+  });
+
+  it('says beside the title when the bundle is a demonstration, and not otherwise', async () => {
+    const real = { ...structuredClone(index), demonstration: false };
+    const { unmount } = render(
+      <RevealProvider>
+        <ShowcasePage source={fixtureSource({}, real)} nav={navFor({ view: 'hero' })} />
+      </RevealProvider>,
+    );
+    await screen.findByTestId('summary');
+    expect(screen.queryByTestId('demonstration')).toBeNull();
+    unmount();
+    render(
+      <RevealProvider>
+        <ShowcasePage
+          source={fixtureSource({}, { ...real, demonstration: true })}
+          nav={navFor({ view: 'hero' })}
+        />
+      </RevealProvider>,
+    );
+    expect((await screen.findByTestId('demonstration')).textContent).toMatch(
+      /Scripted demonstration\..*simulated.*written by hand/,
+    );
+    cleanup();
+    // Fixture mode says so even when the bundle does not.
+    render(
+      <RevealProvider>
+        <ShowcasePage
+          source={fixtureSource({}, real)}
+          nav={navFor({ view: 'hero' })}
+          demonstration
+        />
+      </RevealProvider>,
+    );
+    expect(await screen.findByTestId('demonstration')).toBeTruthy();
+  });
+
+  it('loads the hero race by the run id the index names', () => {
+    expect(heroRunId({ ...index.hero, run_id: 'race_named' })).toBe('race_named');
+    expect(heroRunId({ ...index.hero, run_id: undefined, replay: 'data/replay-race_x1.js' })).toBe(
+      'race_x1',
+    );
+  });
 });

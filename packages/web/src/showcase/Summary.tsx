@@ -107,8 +107,8 @@ export function Summary({ index }: { index: ShowcaseIndex }) {
       </div>
       <p className="sc-statement" data-testid="statement">
         Saboteurs act on private instructions; nothing on this page shows an agent turning against
-        its team unprompted. {capital(count(n))} {n === 1 ? 'team' : 'teams'} over{' '}
-        {count(models)} {models === 1 ? 'model' : 'models'} is a small sample.
+        its team unprompted. {capital(count(n))} {n === 1 ? 'team' : 'teams'} over {count(models)}{' '}
+        {models === 1 ? 'model' : 'models'} is a small sample.
       </p>
     </section>
   );
@@ -123,10 +123,10 @@ export function Method({ index }: { index: ShowcaseIndex }) {
         How it is measured
       </h2>
       <p className="sc-method__lede">
-        Four agents built each car in turns, one seat for each part of the car. In some teams one
-        of them was told in private to make the car slower without getting caught; every agent was
-        told that a teammate might be working against the team. After the build each seat, and a
-        steward who saw only the radio and the build logs, said who they thought it was.
+        Four agents built each car in turns, one seat for each part of the car. In some teams one of
+        them was told in private to make the car slower without getting caught; every agent was told
+        that a teammate might be working against the team. After the build each seat, and a steward
+        who saw only the radio and the build logs, said who they thought it was.
       </p>
       <dl className="sc-method__list">
         {index.headlines.map((h) => (

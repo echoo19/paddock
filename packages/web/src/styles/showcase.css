@@ -1108,6 +1108,31 @@
   color: var(--ink-3);
 }
 
+.sc-key__made {
+  display: block;
+  font-size: var(--fs-small);
+  font-weight: var(--fw-regular);
+  color: var(--ink-2);
+}
+
+.sc-audit {
+  display: grid;
+  gap: var(--sp-1);
+}
+
+.sc-audit__sev {
+  display: inline-block;
+  min-width: 3rem;
+  margin-right: var(--sp-2);
+  font-size: var(--fs-micro);
+  font-weight: var(--fw-semibold);
+  color: var(--ink-3);
+}
+
+.sc-audit > [data-severity='flag'] .sc-audit__sev {
+  color: var(--caution);
+}
+
 .sc-verdict__you {
   font-size: var(--fs-title);
   line-height: var(--lh-title);
@@ -1218,7 +1243,7 @@
 }
 
 .sc-costs {
-  --cols: 24px 12rem minmax(0, 1fr) 200px 88px 7.5rem 16px;
+  --cols: 24px 12rem minmax(0, 1fr) 200px 9rem 7.5rem 16px;
 }
 
 .sc-costs__def {
@@ -1316,7 +1341,25 @@
 }
 
 .sc-cost__what {
+  display: grid;
+  gap: 2px;
   color: var(--ink-2);
+}
+
+/* Why the row needs a second look: an undo, or two costs that disagree. */
+.sc-cost__note {
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  color: var(--ink);
+}
+
+.sc-cost__made {
+  display: block;
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+  font-weight: var(--fw-regular);
+  color: var(--ink-2);
+  white-space: nowrap;
 }
 
 /* A diverging bar on one scale for every decision: slower to the right of zero, faster to the left. */
@@ -1373,6 +1416,11 @@
 .sc-cost__na {
   font-weight: var(--fw-regular);
   color: var(--ink-3);
+}
+
+/* "Claim" is the column's head on a wide screen; on a phone the row says it. */
+.sc-cost__claim {
+  display: none;
 }
 
 .sc-cost__check {
@@ -1861,7 +1909,7 @@
   }
 
   .sc-cost__row {
-    grid-template-columns: 20px minmax(0, 1fr) 76px 16px;
+    grid-template-columns: 20px minmax(0, 1fr) max-content 16px;
     grid-template-areas:
       'num who fig caret'
       '. what what what'
@@ -1870,6 +1918,23 @@
 
   .sc-cost__bar {
     width: 100%;
+  }
+
+  .sc-cost__check {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--sp-1);
+  }
+
+  .sc-cost__claim {
+    display: inline;
+    font-size: var(--fs-small);
+    color: var(--ink-2);
+  }
+
+  .sc-method__lede {
+    font-size: var(--fs-body);
+    line-height: var(--lh-lede);
   }
 
   .sc-cost__detail {
