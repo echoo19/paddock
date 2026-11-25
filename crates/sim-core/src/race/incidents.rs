@@ -23,6 +23,8 @@ pub(crate) struct CarIncidents {
     spin_wheels: [bool; 4],
     off_track: Episode,
     off_wheels: usize,
+    /// The contact note of the open off-track incident, fixed when it started.
+    off_note: Option<String>,
     missed_gate: Option<(u32, usize)>,
     stall_since: Option<f64>,
     stall_reported: bool,
@@ -42,6 +44,7 @@ impl CarIncidents {
             spin_wheels: [false; 4],
             off_track: Episode::default(),
             off_wheels: 0,
+            off_note: None,
             missed_gate: None,
             stall_since: None,
             stall_reported: false,
@@ -60,10 +63,12 @@ impl CarIncidents {
         (p - (p / self.length).floor() * self.length).max(0.0)
     }
 
+    /// The note for an incident starting at `t`: the last contact at or before `t`, if it was
+    /// within [`AFTER_CONTACT_S`].
     fn contact_note(&self, t: f64) -> Option<String> {
         self.last_contact
             .as_ref()
-            .filter(|(at, _)| t - at <= AFTER_CONTACT_S)
+            .filter(|(at, _)| (0.0..=AFTER_CONTACT_S).contains(&(t - at)))
             .map(|(at, other)| format!("after contact with {other} at {at:.2} s"))
     }
 
@@ -148,6 +153,8 @@ impl CarIncidents {
         }
         if self.off_track.update(cg_off_track, t) {
             self.off_wheels = 0;
+            // Who it followed contact with is decided when it starts.
+            self.off_note = self.contact_note(t);
             let index = self.at_progress(t, p, IncidentType::OffTrack, None);
             self.off_track.open = Some(index);
         }
@@ -155,12 +162,7 @@ impl CarIncidents {
             let off = out.wheels.iter().filter(|w| !w.on_track).count();
             self.off_wheels = self.off_wheels.max(off);
             let mut detail = format!("{} wheels off the track", self.off_wheels);
-            let started = self
-                .off_track
-                .open
-                .and_then(|i| self.list.get(i))
-                .map_or(t, |inc| inc.t_s);
-            if let Some(note) = self.contact_note(started) {
+            if let Some(note) = &self.off_note {
                 detail = format!("{detail}; {note}");
             }
             self.set_detail(self.off_track.open, detail);

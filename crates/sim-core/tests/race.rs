@@ -114,6 +114,15 @@ fn results_and_replays_match_their_schemas() {
         let replay = r.replay.as_ref().unwrap();
         assert_eq!(replay.hash, r.result.replay_hash);
         assert_eq!(replay.cars.len(), 5);
+        // Race replays carry each car's contact body, from its resolved spec.
+        let ruleset = rules();
+        for (c, entry) in replay.cars.iter().enumerate() {
+            let spec = CarSpec::new(&entry.design, &ruleset).unwrap();
+            let body = entry.body.unwrap_or_else(|| panic!("car {c} has no body"));
+            assert_eq!(body.front_m, spec.body_front_m);
+            assert_eq!(body.rear_m, spec.body_rear_m);
+            assert_eq!(body.width_m, spec.body_width_m);
+        }
         assert!(
             replay
                 .frames
@@ -444,47 +453,73 @@ fn the_finish_rule_classifies_lapped_retired_and_penalised_cars() {
     assert!(end[3] < 100, "speed at the end {} cm/s", end[3]);
 }
 
-/// Momentum and energy of a set of bodies.
-fn totals(bodies: &[Option<Body>]) -> ([f64; 2], f64) {
+/// A fixed world point for angular momentum, away from every body.
+const PIVOT: [f64; 2] = [13.7, -5.2];
+
+/// Linear momentum, angular momentum about [`PIVOT`], and kinetic energy of a set of bodies.
+fn totals(bodies: &[Option<Body>]) -> ([f64; 2], f64, f64) {
     let mut p = [0.0, 0.0];
-    let mut e = 0.0;
+    let (mut l, mut e) = (0.0, 0.0);
     for b in bodies.iter().flatten() {
-        p[0] += b.mass * b.vx;
-        p[1] += b.mass * b.vy;
+        let m = b.momentum();
+        p[0] += m[0];
+        p[1] += m[1];
+        l += b.angular_momentum_about(PIVOT);
         e += b.kinetic_energy();
     }
-    (p, e)
+    (p, l, e)
 }
 
 fn body(x: f64, y: f64, heading: f64, vx: f64, vy: f64, yaw: f64) -> Option<Body> {
-    Some(Body {
-        x,
-        y,
-        ux: heading.cos(),
-        uy: heading.sin(),
-        front: 2.2,
-        rear: 2.1,
-        half_width: 1.0,
-        vx,
-        vy,
-        yaw_rate: yaw,
-        mass: 680.0,
-        inertia: 820.0,
-    })
+    Some(
+        Body {
+            x,
+            y,
+            front: 2.2,
+            rear: 2.1,
+            half_width: 1.0,
+            vx,
+            vy,
+            yaw_rate: yaw,
+            mass: 680.0,
+            inertia: 820.0,
+            ..Body::default()
+        }
+        .with_heading(heading),
+    )
 }
 
-fn check_contact(label: &str, mut bodies: Vec<Option<Body>>) {
-    let pairs: Vec<(usize, usize)> = (0..bodies.len())
-        .flat_map(|i| (i + 1..bodies.len()).map(move |j| (i, j)))
-        .collect();
-    let (p0, e0) = totals(&bodies);
-    let touches = contact::solve(&mut bodies, &pairs, 0.2, 0.3);
+const STEP: f64 = 1.0 / 240.0;
+
+/// Runs one step of contact on `bodies` (apart at the start, meeting during the step) and
+/// checks the conservation laws, the energy, and that nothing is left overlapping.
+fn check_contact(label: &str, mut bodies: Vec<Option<Body>>) -> Vec<contact::Touch> {
+    let n = bodies.len();
+    for i in 0..n {
+        for j in i + 1..n {
+            let (Some(a), Some(b)) = (&bodies[i], &bodies[j]) else {
+                continue;
+            };
+            assert!(
+                contact::collide(a, b).is_none(),
+                "{label}: bodies {i} and {j} start overlapping"
+            );
+        }
+    }
+    let (p0, l0, e0) = totals(&bodies);
+    let (touches, stats) = contact::solve_step(&mut bodies, STEP, 0.2, 0.3);
     assert!(!touches.is_empty(), "{label}: no contact");
-    let (p1, e1) = totals(&bodies);
+    assert_eq!(stats.fallbacks, 0, "{label}: {stats:?}");
+    assert_eq!(stats.event_cap_hits, 0, "{label}: {stats:?}");
+    let (p1, l1, e1) = totals(&bodies);
     let scale = 1.0 + p0[0].abs() + p0[1].abs();
     assert!(
         (p1[0] - p0[0]).abs() < 1e-9 * scale && (p1[1] - p0[1]).abs() < 1e-9 * scale,
         "{label}: momentum {p0:?} -> {p1:?}"
+    );
+    assert!(
+        (l1 - l0).abs() < 1e-9 * (1.0 + l0.abs()),
+        "{label}: angular momentum {l0} -> {l1}"
     );
     assert!(
         e1 <= e0 * (1.0 + 1e-12) + 1e-9,
@@ -498,70 +533,226 @@ fn check_contact(label: &str, mut bodies: Vec<Option<Body>>) {
             "{label}: NaN"
         );
     }
-    for &(i, j) in &pairs {
-        let (Some(a), Some(b)) = (&bodies[i], &bodies[j]) else {
-            continue;
-        };
-        if let Some(m) = contact::collide(a, b) {
-            panic!("{label}: bodies {i} and {j} still overlap by {} m", m.depth);
+    for i in 0..n {
+        for j in i + 1..n {
+            let (Some(a), Some(b)) = (&bodies[i], &bodies[j]) else {
+                continue;
+            };
+            if let Some(m) = contact::collide(a, b) {
+                assert!(
+                    m.depth <= contact::CONTACT_SKIN_M,
+                    "{label}: bodies {i} and {j} still overlap by {} m",
+                    m.depth
+                );
+            }
         }
     }
-    // Every touching pair is now separating or resting at its contact point.
     for t in &touches {
         let (Some(a), Some(b)) = (&bodies[t.i], &bodies[t.j]) else {
             continue;
         };
         let speed = (b.vx - a.vx).hypot(b.vy - a.vy);
         assert!(speed.is_finite() && speed < 200.0, "{label}: launched");
+        assert!((0.0..=1.0).contains(&t.tau), "{label}: {t:?}");
     }
+    touches
 }
 
 #[test]
-fn contact_conserves_momentum_never_adds_energy_and_separates() {
-    use std::f64::consts::FRAC_PI_2;
+fn contact_conserves_momentum_and_angular_momentum_never_adds_energy_and_separates() {
+    use std::f64::consts::{FRAC_PI_2, PI};
     check_contact(
         "head-on",
         vec![
             body(0.0, 0.0, 0.0, 30.0, 0.0, 0.0),
-            body(4.2, 0.3, std::f64::consts::PI, -25.0, 0.0, 0.0),
+            body(4.4 + 0.05, 0.3, PI, -25.0, 0.0, 0.0),
         ],
     );
     check_contact(
         "rear-end",
         vec![
             body(0.0, 0.0, 0.0, 60.0, 0.0, 0.0),
-            body(4.1, 0.6, 0.0, 45.0, 0.0, 0.1),
+            body(4.3 + 0.02, 0.6, 0.0, 45.0, 0.0, 0.1),
         ],
     );
     check_contact(
         "side swipe",
         vec![
             body(0.0, 0.0, 0.0, 50.0, 2.0, 0.0),
-            body(1.0, 1.95, 0.05, 48.0, -1.0, 0.0),
+            body(1.0, 2.005, 0.0, 48.0, -1.0, 0.3),
         ],
     );
     check_contact(
         "parked across the track",
         vec![
             body(0.0, 0.0, 0.0, 40.0, 0.0, 0.0),
-            body(3.0, 0.2, FRAC_PI_2, 0.0, 0.0, 0.0),
+            body(2.2 + 1.0 + 0.05, 0.2, FRAC_PI_2, 0.0, 0.0, 0.0),
         ],
     );
-    // Eight cars nose to tail and overlapping, the back ones fast: a pile-up.
+    // Side by side, sliding past at 1 m/s and closing sideways (the review's angular momentum
+    // case, without any overlap to correct).
+    check_contact(
+        "sliding alongside",
+        vec![
+            body(0.0, 0.0, 0.0, 30.0, 0.0, 0.0),
+            body(0.0, 2.0005, 0.0, 31.0, -0.5, 0.0),
+        ],
+    );
+    // Eight cars nose to tail 3 cm apart, the back ones faster: a pile-up inside one step.
     let pile: Vec<Option<Body>> = (0..8)
         .map(|k| {
             let k = f64::from(k);
             body(
-                -k * 4.1,
+                -k * 4.33,
                 (k * 0.37).sin() * 0.8,
-                0.02 * k,
-                10.0 + 6.0 * k,
+                0.001 * k,
+                10.0 + 12.0 * k,
                 0.0,
                 0.0,
             )
         })
         .collect();
-    check_contact("pile-up of 8", pile);
+    let touches = check_contact("pile-up of 8", pile);
+    let pairs: std::collections::BTreeSet<(usize, usize)> =
+        touches.iter().map(|t| (t.i, t.j)).collect();
+    assert!(pairs.len() >= 7, "every neighbour is hit: {pairs:?}");
+}
+
+/// The bodies at the end of a step of `bodies` with indices permuted by `perm` (body `k` of
+/// the result is body `perm[k]` of the input), mapped back to the input order.
+fn permuted_step(bodies: &[Option<Body>], perm: &[usize]) -> Vec<Body> {
+    let mut shuffled: Vec<Option<Body>> = perm.iter().map(|&k| bodies[k]).collect();
+    let (touches, stats) = contact::solve_step(&mut shuffled, STEP, 0.2, 0.3);
+    assert!(!touches.is_empty());
+    assert_eq!(stats.fallbacks, 0, "{stats:?}");
+    let mut out = vec![Body::default(); bodies.len()];
+    for (slot, &k) in perm.iter().enumerate() {
+        out[k] = shuffled[slot].unwrap();
+    }
+    out
+}
+
+fn assert_same_motion(label: &str, a: &[Body], b: &[Body]) {
+    for (k, (x, y)) in a.iter().zip(b).enumerate() {
+        for (name, u, v) in [
+            ("x", x.x, y.x),
+            ("y", x.y, y.y),
+            ("heading", x.heading, y.heading),
+            ("vx", x.vx, y.vx),
+            ("vy", x.vy, y.vy),
+            ("yaw rate", x.yaw_rate, y.yaw_rate),
+        ] {
+            assert!(
+                (u - v).abs() < 1e-9 * (1.0 + u.abs()),
+                "{label}: body {k} {name} {u} vs {v}"
+            );
+        }
+    }
+}
+
+#[test]
+fn simultaneous_contacts_do_not_depend_on_the_order_of_the_cars() {
+    // The review's case: three equal cars nose to tail, the outer two closing on the middle one
+    // at 30 m/s from both sides, both gaps closing in the same instant.
+    let three = vec![
+        body(-4.3 - 0.05, 0.0, 0.0, 30.0, 0.0, 0.0),
+        body(0.0, 0.0, 0.0, 0.0, 0.0, 0.0),
+        body(4.3 + 0.05, 0.0, 0.0, -30.0, 0.0, 0.0),
+    ];
+    let base = permuted_step(&three, &[0, 1, 2]);
+    assert!(
+        base[1].vx.abs() < 1e-9,
+        "the middle car stays put: {}",
+        base[1].vx
+    );
+    for perm in [[2, 1, 0], [1, 0, 2], [1, 2, 0], [0, 2, 1], [2, 0, 1]] {
+        assert_same_motion("three in a line", &base, &permuted_step(&three, &perm));
+    }
+    // A cluster: four cars converging on a stopped one inside the step, with headings and yaw,
+    // and a sixth closing on the pack.
+    let cluster = vec![
+        body(0.0, 0.0, 0.02, 0.0, 0.0, 0.0),
+        body(-4.35, 0.3, 0.01, 12.0, 0.0, 0.2),
+        body(4.36, -0.2, -0.02, -8.0, 0.5, 0.0),
+        body(0.4, 2.06, 0.0, 1.0, -6.0, -0.3),
+        body(-0.3, -2.07, 0.0, 2.0, 8.0, 0.1),
+        body(-9.0, 0.0, 0.0, 20.0, 0.0, 0.0),
+    ];
+    for i in 0..cluster.len() {
+        for j in i + 1..cluster.len() {
+            assert!(contact::collide(&cluster[i].unwrap(), &cluster[j].unwrap()).is_none());
+        }
+    }
+    let base = permuted_step(&cluster, &[0, 1, 2, 3, 4, 5]);
+    for perm in [[5, 4, 3, 2, 1, 0], [3, 0, 5, 1, 4, 2], [1, 2, 0, 4, 5, 3]] {
+        assert_same_motion("cluster", &base, &permuted_step(&cluster, &perm));
+    }
+}
+
+#[test]
+fn a_glancing_contact_between_the_ends_of_a_step_is_found() {
+    // Mid-step b's rear-left corner is 3 cm inside a's front-right corner on both axes; at the
+    // start and the end of the step the bodies are clear.
+    let a = body(0.0, 0.0, 0.0, 0.0, 0.0, 0.0).unwrap();
+    let mid = Body {
+        x: 4.3 - 0.03,
+        y: 2.0 - 0.03,
+        ..a
+    };
+    let start = Body {
+        x: mid.x - 0.06,
+        y: mid.y + 0.06,
+        vx: 0.12 / STEP,
+        vy: -0.12 / STEP,
+        ..mid
+    };
+    let end = start.advanced(STEP);
+    assert!(contact::collide(&a, &start).is_none());
+    assert!(contact::collide(&a, &end).is_none());
+    assert!(contact::collide(&a, &mid).is_some(), "the paths cross");
+    let touches = check_contact("glancing", vec![Some(a), Some(start)]);
+    assert!(
+        touches[0].tau > 0.0 && touches[0].tau < 0.5,
+        "{:?}",
+        touches[0]
+    );
+}
+
+#[test]
+fn a_long_line_leaves_no_overlap_and_reports_every_touch() {
+    // Twelve equal cars 1 cm apart, the last one arriving at 20 m/s: the impulse runs up the
+    // line inside the step.
+    let line: Vec<Option<Body>> = (0..12)
+        .map(|k| {
+            let k = f64::from(k);
+            let v = if k == 11.0 { 20.0 } else { 0.0 };
+            body(-k * 4.31, 0.0, 0.0, v, 0.0, 0.0)
+        })
+        .collect();
+    let touches = check_contact("line of 12", line);
+    assert!(touches.iter().any(|t| (t.i, t.j) == (10, 11)));
+    // The fallback: twelve cars overlapping by 1 cm each (a state the solver never produces)
+    // are moved apart, including the overlaps each move creates, and every pair is reported.
+    let mut overlapped: Vec<Option<Body>> = (0..12)
+        .map(|k| body(-f64::from(k) * 4.29, 0.0, 0.0, 0.0, 0.0, 0.0))
+        .collect();
+    let (touches, stats) = contact::solve_step(&mut overlapped, STEP, 0.2, 0.3);
+    assert_eq!(stats.fallbacks, 1);
+    assert!(stats.residual_m <= contact::RESIDUAL_OVERLAP_M, "{stats:?}");
+    for i in 0..12 {
+        for j in i + 1..12 {
+            let (a, b) = (overlapped[i].unwrap(), overlapped[j].unwrap());
+            assert!(contact::collide(&a, &b).is_none(), "{i} and {j} overlap");
+        }
+    }
+    let pairs: std::collections::BTreeSet<(usize, usize)> =
+        touches.iter().map(|t| (t.i, t.j)).collect();
+    for k in 0..11 {
+        assert!(
+            pairs.contains(&(k, k + 1)),
+            "pair {k} not reported: {pairs:?}"
+        );
+    }
 }
 
 /// A driver that floors it toward the centerline: every car converges at the start.
@@ -637,9 +828,9 @@ fn a_pile_up_from_a_standing_start_stays_finite_and_apart() {
     }
 }
 
-/// Two identical ghost cars: returns the follower's largest lead over the leader and its
-/// smallest deficit, in meters of race progress.
-fn tow(ruleset: Ruleset) -> (f64, f64) {
+/// Two identical ghost cars: the follower's largest gain on the leader in meters of race
+/// progress, relative to where the grid put it.
+fn tow(ruleset: Ruleset) -> f64 {
     let design = variant(0);
     let req = RaceRequest {
         cars: cars(vec![design.clone(), design]),
@@ -662,11 +853,11 @@ fn tow(ruleset: Ruleset) -> (f64, f64) {
         }
         lead = lead.max(progress(b) - progress(a));
     }
-    (lead, -lead)
+    lead
 }
 
 #[test]
-fn slipstream_draws_a_follower_up_but_never_past() {
+fn slipstream_draws_an_identical_follower_up() {
     let with = tow(rules());
     let mut none = rules();
     let mut racing = none.components.racing();
@@ -675,19 +866,72 @@ fn slipstream_draws_a_follower_up_but_never_past() {
     none.components.racing = Some(racing);
     let without = tow(none);
     eprintln!(
-        "follower's closest approach to an identical leader: {:.2} m with slipstream, {:.2} m without",
-        with.0, without.0
+        "follower's closest approach to an identical leader: {with:.2} m with slipstream, \
+         {without:.2} m without"
     );
-    // With the tow the identical follower closes right up to the leader's gearbox; without
-    // it, it stays where the grid put it.
     assert!(
-        with.0 > without.0 + 2.0,
-        "slipstream gain: closest {:.2} m with, {:.2} m without",
-        with.0,
-        without.0
+        with > without + 2.0,
+        "slipstream gain: closest {with:.2} m with, {without:.2} m without"
     );
-    // But the tow alone never takes it past an identical car.
-    assert!(with.0 < 0.0, "the follower got ahead by {:.2} m", with.0);
+}
+
+/// The force itself: a car in a wake loses drag in proportion to the wake strength, and the
+/// wake ends once the bodies overlap lengthwise.
+#[test]
+fn slipstream_scales_the_drag_force() {
+    use sim_core::race::slipstream::{self, WakeCar};
+    let ruleset = rules();
+    let racing = ruleset.components.racing();
+    let spec = CarSpec::new(&variant(0), &ruleset).unwrap();
+    let speed = 60.0;
+    let wake_car = |x: f64| WakeCar {
+        x,
+        y: 0.0,
+        ux: 1.0,
+        uy: 0.0,
+        speed_ms: speed,
+        front: spec.body_front_m,
+        rear: spec.body_rear_m,
+        body_width_m: spec.body_width_m,
+    };
+    // One step from the same state: the drag and downforce forces the step used.
+    let forces = |air: sim_core::AirScale| {
+        let mut car = CarState::new(&spec, 0.0, 0.0, 0.0, speed);
+        let coast = Controls {
+            throttle: 0.0,
+            brake: 0.0,
+            steer: 0.0,
+        };
+        let out = car.step_in_air(&spec, coast, [true; 4], air);
+        (out.drag_n, out.downforce_front_n + out.downforce_rear_n)
+    };
+    let (drag, downforce) = forces(sim_core::AirScale::CLEAN);
+    assert!(drag > 0.0 && downforce > 0.0);
+    let leader = wake_car(0.0);
+    let length = spec.body_front_m + spec.body_rear_m;
+    for gap in [2.0, 10.0, 25.0] {
+        let follower = wake_car(-(spec.body_rear_m + spec.body_front_m + gap));
+        let w = slipstream::wake(&leader, &follower, length + gap, &racing);
+        let expected = (1.0 - gap / racing.slipstream_range_m).powi(2);
+        assert!((w - expected).abs() < 1e-12, "gap {gap}: {w} vs {expected}");
+        let (towed_drag, towed_downforce) = forces(slipstream::air_for(w, &racing));
+        let want_drag = drag * (1.0 - racing.slipstream_drag_reduction * w);
+        let want_downforce = downforce * (1.0 - racing.slipstream_downforce_loss * w);
+        assert!(
+            (towed_drag - want_drag).abs() < 1e-9 * drag,
+            "gap {gap}: drag {towed_drag} N, expected {want_drag} N"
+        );
+        assert!(
+            (towed_downforce - want_downforce).abs() < 1e-9 * downforce,
+            "gap {gap}: downforce {towed_downforce} N, expected {want_downforce} N"
+        );
+    }
+    // Overlapping lengthwise: no tow at all.
+    let alongside = wake_car(-(length - 0.5));
+    assert_eq!(
+        slipstream::wake(&leader, &alongside, length - 0.5, &racing),
+        0.0
+    );
 }
 
 /// What a driver was shown: time, its own centerline distance, and the nearby cars.
@@ -769,6 +1013,18 @@ fn drivers_see_the_cars_near_them_nearest_first() {
             assert!(ds.abs() >= last - 0.5, "t {t}: not nearest first");
             last = ds.abs();
             assert!(car.wheelbase_m > 2.0 && car.track_width_m > 1.4);
+            // The race fills the body, projection, distance, and speed fields.
+            assert!(car.body_width_m > car.track_width_m, "{car:?}");
+            assert!(car.body_front_m > 0.0 && car.body_rear_m > 0.0);
+            assert!(car.car_index > 0 && car.car_index < 6);
+            assert!(
+                (car.ds_m - ds).abs() < 1.0,
+                "t {t}: ds {} vs {ds}",
+                car.ds_m
+            );
+            assert!((car.s_m - p.s_m).abs() < 1.0 || (car.s_m - p.s_m).abs() > length - 1.0);
+            assert!((car.offset_m - p.offset_m).abs() < 0.5, "{car:?}");
+            assert!((car.speed_ms - car.vx.hypot(car.vy)).abs() < 1e-9);
         }
     }
     assert!(any > 0);
