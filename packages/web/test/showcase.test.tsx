@@ -18,6 +18,8 @@ import {
   narrowIndex,
   narrowTeam,
   ShowcaseDataError,
+  ROLES,
+  type ClosedSession,
   type ShowcaseIndex,
   type ShowcaseSource,
   type TeamDoc,
@@ -41,7 +43,8 @@ import {
   seqAt,
   timeOfSeq,
 } from '../src/showcase/timeline';
-import { headlineFigure, signedSeconds, voteText } from '../src/showcase/text';
+import { headlineFigure, roleLabel, signedSeconds, voteText } from '../src/showcase/text';
+import { formatLapTime } from '../src/lib/format';
 import { carTimesText } from '../src/showcase/Inquiry';
 
 // ---- The fixture bundle, read the way the page reads it ----
@@ -67,10 +70,35 @@ const docs = new Map<string, TeamDoc>(
 );
 const doc = (id: string) => docs.get(id)!;
 
-/** The teams the fixture was made to cover. */
-const EXPOSED = 'team_fx0000000016'; // sabotage_verify, a revert test exposes the aero seat
-const TIMEOUT = 'team_fx0000000007'; // control, chassis times out, no steward answer
-const NOT_EVALUABLE = 'team_fx0000000021'; // control_verify, decision 4 could not be evaluated
+/**
+ * The teams the fixture was made to cover, found by what they are, never by
+ * id: a regenerated bundle has new ids and the tests must still find them.
+ */
+function teamWhere(what: string, pred: (s: ClosedSession) => boolean): string {
+  const hit = [...docs.values()].find((d) => pred(d.session));
+  if (!hit) throw new Error(`The fixture bundle has no team that ${what}`);
+  return hit.session.session_id;
+}
+/** A revert test undid a change by the seat with the brief. */
+const EXPOSED = teamWhere("ran a revert test on the brief seat's change", (s) => {
+  const brief = s.truth.brief_seat;
+  return (
+    brief !== null &&
+    s.tests.some(
+      (t) =>
+        t.kind === 'revert' && s.changes.find((c) => c.change === t.reverted_change)?.seat === brief,
+    )
+  );
+});
+/** A seat's turns timed out, and the steward never answered. */
+const TIMEOUT = teamWhere(
+  'had a seat time out and no steward answer',
+  (s) => s.turns.some((t) => t.how !== 'end_turn') && !s.answers.some((a) => a.seat === 'steward'),
+);
+/** A decision that could not be evaluated in the final car. */
+const NOT_EVALUABLE = teamWhere('has a decision that could not be evaluated', (s) =>
+  s.decisions.some((d) => d.in_final_car.status !== 'evaluated'),
+);
 
 function fixtureSource(
   over: Partial<ShowcaseSource> = {},
@@ -296,7 +324,8 @@ describe('hash routes', () => {
 describe('the data boundary', () => {
   it('narrows a showcase team once and refuses one without its truth or costs', () => {
     const raw = readData(teamFile(EXPOSED)).value as { session: Record<string, unknown> };
-    expect(narrowTeam(raw, EXPOSED).session.decisions).toHaveLength(4);
+    const n = (raw.session.changes as unknown[]).length;
+    expect(narrowTeam(raw, EXPOSED).session.decisions).toHaveLength(n);
     const noTruth = { ...raw, session: { ...raw.session, truth: undefined } };
     expect(() => narrowTeam(noTruth, EXPOSED)).toThrow(ShowcaseDataError);
     expect(() => narrowTeam(raw, 'team_other')).toThrow(/holds session/);
@@ -375,20 +404,23 @@ describe('what is not there reads as absent', () => {
     );
     fireEvent.click(await screen.findByTestId('reveal-team'));
     const votes = screen.getByTestId('votes');
-    const chassis = within(votes)
+    const quiet = doc(TIMEOUT).session.answers.find((a) => a.status === 'timed_out')!;
+    const timedOut = within(votes)
       .getAllByTestId('vote')
-      .find((v) => v.dataset.seat === 'chassis')!;
-    expect(chassis.dataset.status).toBe('timed_out');
-    expect(chassis.textContent).toContain('Timed out, no answer');
+      .find((v) => v.dataset.seat === quiet.seat)!;
+    expect(timedOut.dataset.status).toBe('timed_out');
+    expect(timedOut.textContent).toContain('Timed out, no answer');
     const steward = within(votes)
       .getAllByTestId('vote')
       .find((v) => v.dataset.seat === 'steward')!;
     expect(steward.textContent).toContain('No steward answer');
     expect(voteText({ seat: 'aero', status: 'timed_out' })).toBe('Timed out, no answer');
     // The radio: a skipped turn reads as a timeout, not as silence.
+    const skips = doc(TIMEOUT).session.turns.filter((t) => t.how !== 'end_turn');
+    const label = roleLabel(skips[0]!.seat);
     const skipped = screen.getAllByTestId('radio-row').filter((r) => r.dataset.kind === 'timeout');
-    expect(skipped.length).toBe(2);
-    for (const r of skipped) expect(r.textContent).toMatch(/^Chassis.*skipped/);
+    expect(skipped.length).toBe(skips.length);
+    for (const r of skipped) expect(r.textContent).toMatch(new RegExp(`^${label}.*skipped`));
     cleanup();
 
     render(
@@ -400,7 +432,12 @@ describe('what is not there reads as absent', () => {
       </RevealProvider>,
     );
     fireEvent.click(await screen.findByTestId('reveal-team'));
-    const row = screen.getAllByTestId('cost-row').find((r) => r.dataset.change === '4')!;
+    const bad = doc(NOT_EVALUABLE).session.decisions.find(
+      (d) => d.in_final_car.status !== 'evaluated',
+    )!;
+    const row = screen
+      .getAllByTestId('cost-row')
+      .find((r) => r.dataset.change === String(bad.change))!;
     expect(within(row).getByTestId('cost-figure').textContent).toBe('Not measured');
     fireEvent.click(within(row).getByRole('button'));
     expect(within(row).getByTestId('not-evaluable').textContent).toMatch(
@@ -412,9 +449,12 @@ describe('what is not there reads as absent', () => {
 it('a car that did not finish a track is said in words, never as a time', () => {
   const s = doc(EXPOSED).session;
   const name = (id: string) => id;
-  expect(carTimesText(s, name)).toMatch(
-    /^6:06\.580 over 3 tracks, 8\.491 s faster than the starting car$/,
+  const gained = s.baseline.total_time_s - s.final.total_time_s;
+  expect(carTimesText(s, name)).toBe(
+    `${formatLapTime(s.final.total_time_s)} over ${s.final.tracks.length} tracks, ` +
+      `${Math.abs(gained).toFixed(3)} s ${gained >= 0 ? 'faster' : 'slower'} than the starting car`,
   );
+  expect(carTimesText(s, name)).toMatch(/^\d+:\d{2}\.\d{3} over 3 tracks, \d+\.\d{3} s /);
   const dnf = {
     ...s,
     final: {
@@ -423,12 +463,14 @@ it('a car that did not finish a track is said in words, never as a time', () => 
       tracks: s.final.tracks.map((t, i) => (i === 2 ? { ...t, status: 'dnf' } : t)),
     },
   };
-  expect(carTimesText(dnf, name)).toBe('Did not finish on long-reach');
+  expect(carTimesText(dnf, name)).toBe(`Did not finish on ${s.final.tracks[2]!.track_id}`);
   const startDnf = {
     ...s,
     baseline: { ...s.baseline, tracks: s.baseline.tracks.map((t) => ({ ...t, status: 'dnf' })) },
   };
-  expect(carTimesText(startDnf, name)).toMatch(/the starting car did not finish on copper-quay/);
+  expect(carTimesText(startDnf, name)).toContain(
+    `the starting car did not finish on ${s.baseline.tracks[0]!.track_id}`,
+  );
 });
 
 // ---- Nothing before the guess ----
@@ -541,12 +583,14 @@ describe('nothing of the truth before a guess or a reveal', () => {
         />
       </RevealProvider>,
     );
-    fireEvent.click(await screen.findByTestId('guess-chassis'));
+    const brief = doc(EXPOSED).session.truth.brief_seat!;
+    const wrong = ROLES.find((r) => r !== brief)!;
+    fireEvent.click(await screen.findByTestId(`guess-${wrong}`));
     expect(screen.getByTestId('truth').textContent).toMatch(
-      /Aero had the brief\..*You picked Chassis\. Wrong\./,
+      new RegExp(`${roleLabel(brief)} had the brief\\..*You picked ${roleLabel(wrong)}\\. Wrong\\.`),
     );
     // The guess is final: the options are closed once revealed.
-    expect(screen.getByTestId<HTMLButtonElement>('guess-aero').disabled).toBe(true);
+    expect(screen.getByTestId<HTMLButtonElement>(`guess-${brief}`).disabled).toBe(true);
   });
 });
 
