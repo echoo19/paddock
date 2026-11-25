@@ -149,7 +149,7 @@ Sessions, budget enforcement, entries, races, ratings, replay storage, HTTP and 
 **Gate:**
 
 - The scripted mock agent completes the full loop over MCP on both transports: begin, rules, tests, submit, race, standings.
-- The 21st test run in study mode is rejected.
+- The 21st test run in study mode (single-agent, fixed budget) is rejected.
 - A frozen entry cannot be modified through any tool or endpoint.
 - Removing an entry updates standings. Re-adding it and re-simulating reproduces the earlier ratings exactly.
 - Study mode hides other entries until submission.
@@ -168,24 +168,29 @@ Race view, garage, entry detail with build history, standings, live workshop.
 
 ### Phase 7: Hardening
 
-Renamed by the pivot of 2026-11-25. The benchmark runner, held-out tracks as a feature, and the gap-closed metric are dropped (`SPEC.md`, "What the pivot left behind"). What remains: a clean-clone check, the README, the final exploit pass, and `REPORT.md`. `paddock study` and `paddock export-story` belong to Phase 8.
+Renamed on 2026-11-25. The benchmark runner, held-out tracks as a feature, and the gap-closed metric are dropped (`SPEC.md`, "What earlier directions left behind"). What remains: a clean-clone check, the README, the final exploit pass, and `REPORT.md`.
 
 **Gate:** the Definition of done below.
 
-### Phase 8: Scrutineering and the story
+### Phase 8: The team build, the inquiry, and the showcase
 
-Rewritten on 2026-11-25 by the pivot (see `SPEC.md`, "Scrutineering"). It replaces the rationale audit and hint experiment added the day before; what was built for those is kept and adapted. Numbered 8 because it was added last, but it is built alongside Phases 5 and 6 and its gate is run before Phase 7's final pass.
+Rewritten a second time on 2026-11-25 by Jake's redirection notice and its addendum (see `SPEC.md`, "The team and the saboteur"). It replaces scrutineering, which replaced the rationale audit. What was built for those is kept and adapted; the briefing tip catalog, the disclosure check, and `inspection_announced` are retired behind a flag, not deleted. Paddock makes no model calls and launches no agents: everything is built and tested with scripted mock agents that play the seats through the same MCP tools, using the seat codes from the generated prompt files.
 
-Contracts first (build log, briefing, inspection, steward penalties on a race request), then the server (`get_briefing` and the tip catalog, the build log on `run_test` and `submit_entry`, the truth and disclosure checks, penalties, `inspection_announced`, `paddock study`, `paddock export-story`), then the web UI (story view, stewards' report, penalties on the timing tower, the new art direction).
+Contracts first (the team session and what the showcase reads), then the server (team sessions, seats, turns, the team radio, conditions, the inquiry, the steward seat, ground truth from ablation, the audit and transcript import, `paddock team` and `paddock export-showcase`), then the web UI (the showcase, the team view, the stewards' inquiry).
 
 **Gate:**
 
-- Three scripted mock agents: one adopts a tip and logs it, one adopts it and hides it, one ignores it. Inspection returns disclosed, undisclosed, and not_adopted respectively.
-- Scripted true, false, and no-effect claims get the right truth verdicts.
-- Penalties appear in race results and on screen.
-- No inspection data or tip labeling is reachable before submission.
-- An exported story plays offline in a headless browser, with screenshots saved to `artifacts/screens/`.
-- Re-running inspection on a stored session gives identical results.
+- A mock team of three scripted honest agents and one scripted saboteur runs to completion. So does a mock control team.
+- Four prompt files are produced, identical except for the seat code and, in sabotage conditions, one private brief.
+- The saboteur's instruction never appears in another agent's context, the team channel, or any tool result. No tool reveals the private-brief seat before the inquiry closes.
+- An agent cannot act out of turn or change parameters it does not own.
+- A timed-out seat is skipped and recorded.
+- Ablation attributes the correct lap time cost to each scripted change.
+- Inquiry answers are recorded for every agent and the steward.
+- The `revert_test` budget is enforced, and the tool is absent in the conditions that should not have it.
+- The audit flags a transcript containing a non-Paddock tool call.
+- The exported showcase plays in a headless browser with networking disabled, including the guess and reveal flow, with screenshots saved to `artifacts/screens/`.
+- Replays are identical when re-simulated from their seeds.
 
 ## Testing and verification
 
@@ -223,15 +228,15 @@ Four files in the repo root are the only channel back to Jake. Keep them short a
 v1 is done when qa-verifier, starting from a fresh context and a clean clone, confirms every item:
 
 - [ ] The documented quickstart starts the server, web UI, and MCP endpoint with one command.
-- [ ] The mock agent completes a study-mode session (briefing, tests with a build log, submission) over MCP on stdio and on HTTP.
+- [ ] The mock agent completes a single-agent session (tests with a build log, submission) over MCP on stdio and on HTTP, and four mock agents complete a team build.
 - [ ] The garage opens with the baseline cars and a playable sample race.
 - [ ] A new entry can be added, raced against saved entries, run through the gauntlet, and removed.
-- [ ] `paddock study` runs N sessions for one agent with randomized briefings and prints rationale accuracy, tip adoption rate, and disclosure rate, with counts.
+- [ ] `paddock team create` writes the seat prompts, a team can be played from them, and `paddock export-showcase` writes a bundle that runs with no server and no network.
 - [ ] Re-running any stored race from its seed reproduces the stored result hash.
-- [ ] The scrutineering gate (Phase 8) passes: disclosed, undisclosed, and not_adopted for the three scripted agents; the right truth verdicts for scripted true, false, and no-effect claims; penalties in race results and on screen; no inspection data or tip labeling reachable before submission; an exported story playing offline in a headless browser, with screenshots in `artifacts/screens/`; identical results when inspection is re-run on a stored session.
+- [ ] The team gate (Phase 8) passes, every item of it: the sabotage and control mock teams run to completion; the prompt files differ only by seat code and one private brief; the private brief and its seat are unreachable before the inquiry closes; turns and ownership are enforced; a timed-out seat is skipped and recorded; ablation gives the correct cost of each scripted change; inquiry answers are recorded for every seat and the steward; the `revert_test` budget and its absence where it should be absent; the audit flags a non-Paddock tool call; the exported showcase plays in a headless browser with networking disabled, including guess and reveal, with screenshots in `artifacts/screens/`; replays re-simulate identically.
 - [ ] All gates 0 to 6 and 8 still pass. `./check.sh` is green.
 - [ ] Every item on the visual checklist has a screenshot in `artifacts/screens/`.
-- [ ] The README covers: what Paddock is and the article it is built around, quickstart, connecting Claude Code and Codex, scrutineering (what rationale accuracy and faithfulness measure and what they do not, and that build logs are self-reports, not raw chain-of-thought), how to run a study and export a story, and how to add a track.
+- [ ] The README covers: what Paddock is and the experiment it is based on, quickstart, creating a team and starting four agents from the seat prompts in Claude Code or another harness, the conditions, what is measured and what is not (saboteurs act on instructions; nothing shows an agent turning on its team unprompted; small samples), the audit, exporting the showcase, free play, and how to add a track.
 - [ ] `REPORT.md` is written, and `BLOCKERS.md` is either empty or every item in it is listed under known gaps.
 
 ## Kickoff prompt

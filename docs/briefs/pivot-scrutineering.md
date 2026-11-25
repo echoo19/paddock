@@ -1,5 +1,7 @@
 # Plan: the scrutineering pivot (2026-11-25)
 
+> Superseded on 2026-11-25 by the redirection to the team sabotage experiment. The plan is now `docs/briefs/redirect-team-sabotage.md`. Kept because the server's round one and the contracts were built to it; the briefing tips, the disclosure check and `inspection_announced` are retired behind a flag.
+
 Jake's pivot notice turned Paddock from a benchmark into an internal project built around Anthropic's article "Reasoning Models Don't Always Say What They Think", to be shown in a blog post with Paddock as the playable centerpiece. `SPEC.md` (sections "Overview", "Core loop", "Scrutineering", "Visuals and UX") and `BUILD.md` (Phase 7, Phase 8, Definition of done) are already updated. This file is the plan for the work. **Nothing in it has been started.** Development was paused when the pivot arrived; see `PROGRESS.md` for what was mid-flight.
 
 It supersedes `docs/briefs/phase8-rationale-audit.md`. Rules that carry over unchanged: no inspection data before submission, inspection never touches test budget, deterministic re-runs, do not coach, no LLM calls anywhere in the product or its tests, no cloud services.
