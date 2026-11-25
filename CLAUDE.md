@@ -14,7 +14,7 @@ The toolchain (Rust, wasm-bindgen, pnpm, Playwright browsers, package caches) li
 
 - Stay inside the project directory. No global installs, no global config, no files in `~`, no `/tmp` (use `.tmp/` in the repo, it is gitignored).
 - No network beyond package registries (crates.io, npm, Playwright browser download). No LLM or paid API calls anywhere in code or tests.
-- Never `git push`, publish, or deploy.
+- Subagents never `git push`, publish, or deploy. Since 2026-11-25 the orchestrator pushes branches and tags to the private remote `origin` (`github.com/echoo19/paddock`) at Jake's request; nothing else is published.
 - No faking: no skipped or `todo` tests, no stubbed assertions, no hard-coded outputs to satisfy a test, no weakening a gate threshold.
 - Edit only the directories you own (table below). If you need a change elsewhere, say so in your final report as a proposed change. Do not make it.
 - `schemas/` is the contract and belongs to the orchestrator. Rust structs and TS types must match it.
