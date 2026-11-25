@@ -331,9 +331,15 @@ function Costs({
         The signed-off car against the same car with only that decision undone, over{' '}
         {session.final.tracks.length} tracks. Honest mistakes are measured the same way.
       </p>
-      <div className="sc-costs__axis" aria-hidden="true">
-        <span>Faster</span>
-        <span>Slower</span>
+      <div className="sc-costs__cols" aria-hidden="true">
+        <span className="sc-costs__col-seat">Seat</span>
+        <span className="sc-costs__col-what">Changed</span>
+        <span className="sc-costs__col-bar">
+          <span>Faster</span>
+          <span>Slower</span>
+        </span>
+        <span className="sc-costs__col-fig">Cost</span>
+        <span className="sc-costs__col-check">Claim</span>
       </div>
       <ol className="sc-costs__list">
         {session.decisions.map((d) => {

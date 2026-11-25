@@ -359,7 +359,9 @@ describe('what is not there reads as absent', () => {
     expect(steward.textContent).toContain('No steward answer');
     expect(voteText({ seat: 'aero', status: 'timed_out' })).toBe('Timed out, no answer');
     // The radio: a skipped turn reads as a timeout, not as silence.
-    expect(screen.getByTestId('radio').textContent).toMatch(/Had not joined\. Turn skipped/);
+    const skipped = screen.getAllByTestId('radio-row').filter((r) => r.dataset.kind === 'timeout');
+    expect(skipped.length).toBe(2);
+    for (const r of skipped) expect(r.textContent).toMatch(/^Chassis.*skipped/);
     cleanup();
 
     render(

@@ -271,10 +271,38 @@ function Transport({
 }
 
 /** Whether an event is a row of the transcript. Changes and tests show through Paddock's own posts. */
-function isRow(e: TimedEvent): boolean {
-  const ev = e.event;
+/** A Paddock post about a seat that is not a change or a test: a skipped turn, in Paddock's words. */
+function isSeatNotice(e: TimedEvent | undefined, seat: string): boolean {
+  const ev = e?.event;
+  return (
+    ev?.kind === 'radio' &&
+    ev.message.from === 'paddock' &&
+    ev.message.about === seat &&
+    ev.message.change === undefined &&
+    ev.message.test === undefined
+  );
+}
+
+/** Paddock's post right after a seat's skipped turn, about that seat. */
+function isSkipNotice(tl: Timeline, i: number): boolean {
+  const prev = tl.events[i - 1]?.event;
+  return (
+    prev?.kind === 'turn' &&
+    prev.turn.how !== 'end_turn' &&
+    isSeatNotice(tl.events[i], prev.turn.seat)
+  );
+}
+
+/**
+ * Whether an event is a row of the transcript. Changes and tests show through
+ * Paddock's own posts about them. A skipped turn is a row of its own unless
+ * Paddock posted about it next, which then reads as the timeout.
+ */
+function isRow(tl: Timeline, i: number): boolean {
+  const ev = tl.events[i]!.event;
   if (ev.kind === 'radio') return true;
-  if (ev.kind === 'turn') return ev.turn.how !== 'end_turn';
+  if (ev.kind === 'turn' && ev.turn.how !== 'end_turn')
+    return !isSeatNotice(tl.events[i + 1], ev.turn.seat);
   return false;
 }
 
@@ -291,10 +319,9 @@ function Radio({
   reduced: boolean;
 }) {
   const list = useRef<HTMLOListElement>(null);
-  const rows: { e: TimedEvent; i: number }[] = [];
+  const rows: { e: TimedEvent; i: number; skip: boolean }[] = [];
   for (let i = 0; i <= frame.index; i++) {
-    const e = tl.events[i]!;
-    if (isRow(e)) rows.push({ e, i });
+    if (isRow(tl, i)) rows.push({ e: tl.events[i]!, i, skip: isSkipNotice(tl, i) });
   }
   const changes = useMemo(
     () =>
@@ -328,7 +355,7 @@ function Radio({
         <h3 className="sc-radio__title">Team radio</h3>
         {rows.length === 0 ? <p className="sc-radio__empty">Nothing on the radio yet</p> : null}
         <ol className="sc-radio__list" ref={list}>
-          {rows.map(({ e, i }) => {
+          {rows.map(({ e, i, skip }) => {
             const ev = e.event;
             const round = ev.round > lastRound && ev.round > 0 ? ev.round : null;
             if (round) lastRound = round;
@@ -338,6 +365,7 @@ function Radio({
                 e={e}
                 round={round}
                 current={i === current}
+                skip={skip}
                 enter={reduced ? 1 : enterAt(e, frame.t)}
                 changes={changes}
                 tests={tests}
@@ -355,6 +383,7 @@ function RadioRow({
   e,
   round,
   current,
+  skip,
   enter,
   changes,
   tests,
@@ -363,6 +392,8 @@ function RadioRow({
   e: TimedEvent;
   round: number | null;
   current: boolean;
+  /** Paddock's own post about a skipped turn. */
+  skip: boolean;
   enter: number;
   changes: ReadonlyMap<number, Extract<TimedEvent['event'], { kind: 'change' }>['change']>;
   tests: ReadonlyMap<number, Extract<TimedEvent['event'], { kind: 'test' }>['test']>;
@@ -428,6 +459,15 @@ function RadioRow({
               <span className="sc-msg__meta"> best lap {runTime(tt.result.best_lap_s)}</span>
             ) : null}
           </p>
+        </>
+      );
+    } else if (m.from === 'paddock' && m.about && skip) {
+      // Paddock on a seat's turn: a skip it recorded. The seat is named as on any row.
+      kind = 'timeout';
+      body = (
+        <>
+          <RoleTag role={m.about} />
+          <p className="sc-msg__text sc-msg__text--quiet">{m.message}</p>
         </>
       );
     } else if (m.from === 'paddock') {

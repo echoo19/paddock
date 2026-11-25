@@ -151,7 +151,7 @@
 }
 
 .sc-fig__unit {
-  margin-left: var(--sp-1);
+  margin-left: 2px;
   font-size: var(--fs-figure);
   font-weight: var(--fw-medium);
   letter-spacing: 0;
@@ -1070,6 +1070,10 @@
   color: var(--ink-2);
 }
 
+.sc-costs {
+  --cols: 24px 13rem minmax(0, 1fr) 240px 88px 16px 16px;
+}
+
 .sc-costs__def {
   max-width: var(--measure-text);
   margin-bottom: var(--sp-4);
@@ -1078,9 +1082,9 @@
   color: var(--ink-3);
 }
 
-.sc-costs__axis {
+.sc-costs__cols {
   display: grid;
-  grid-template-columns: 24px 13rem minmax(0, 1fr) 176px 88px 16px 16px;
+  grid-template-columns: var(--cols);
   gap: var(--sp-3);
   padding: 0 var(--sp-2) var(--sp-2);
   font-size: var(--fs-micro);
@@ -1088,16 +1092,21 @@
   color: var(--ink-3);
 }
 
-.sc-costs__axis > :first-child {
-  grid-column: 4;
-  grid-row: 1;
-  justify-self: start;
+.sc-costs__col-seat {
+  grid-column: 2;
 }
 
-.sc-costs__axis > :last-child {
-  grid-column: 4;
-  grid-row: 1;
-  justify-self: end;
+.sc-costs__col-bar {
+  display: flex;
+  justify-content: space-between;
+}
+
+.sc-costs__col-fig {
+  text-align: right;
+}
+
+.sc-costs__col-check {
+  grid-column: 6 / span 2;
 }
 
 .sc-costs__list {
@@ -1110,7 +1119,7 @@
 
 .sc-cost__row {
   display: grid;
-  grid-template-columns: 24px 13rem minmax(0, 1fr) 176px 88px 16px 16px;
+  grid-template-columns: var(--cols);
   align-items: center;
   gap: var(--sp-3);
   width: 100%;
@@ -1313,7 +1322,7 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .sc-costs__axis {
+  .sc-costs__cols {
     display: none;
   }
 
@@ -1426,6 +1435,12 @@
     margin-top: var(--sp-8);
   }
 
+  .sc-head__title {
+    width: 100%;
+    font-size: var(--fs-heading);
+    line-height: var(--lh-heading);
+  }
+
   .sc-fig__value {
     font-size: var(--fs-display);
     line-height: var(--lh-display);
@@ -1444,7 +1459,7 @@
 
   .sc-board__cols,
   .sc-row {
-    grid-template-columns: 16px 52px minmax(0, 1fr) max-content 76px;
+    grid-template-columns: 14px 44px minmax(0, 1fr) max-content 64px;
     gap: var(--sp-2);
     padding: 0 var(--sp-3);
   }
@@ -1570,4 +1585,10 @@
 
 .sc-team-anchor {
   scroll-margin-top: var(--sp-4);
+}
+
+/* Inside the app the nav stays on top: land below it. */
+.screen-showcase .sc-team-anchor,
+.screen-showcase .sc-inquiry-anchor {
+  scroll-margin-top: calc(var(--h-nav) + var(--sp-4));
 }

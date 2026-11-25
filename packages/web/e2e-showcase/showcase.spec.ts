@@ -53,11 +53,15 @@ async function shot(page: Page, name: string, full = false) {
 }
 
 /** Frames of a moment, side by side in one image (stills cannot judge motion). */
-async function filmstrip(page: Page, name: string, frames: Buffer[], info: TestInfo) {
+async function filmstrip(page: Page, name: string, frames: Buffer[], info: TestInfo, cols = 2) {
   const strip = await page.context().newPage();
-  const imgs = frames.map((b) => `<img src="data:image/png;base64,${b.toString('base64')}">`);
+  const imgs = frames.map(
+    (b, i) =>
+      `<figure><img src="data:image/png;base64,${b.toString('base64')}"><figcaption>${i + 1}</figcaption></figure>`,
+  );
+  await strip.setViewportSize({ width: 1600, height: 900 });
   await strip.setContent(
-    `<body style="margin:0;background:#111;display:grid;grid-template-columns:repeat(${Math.min(4, frames.length)},1fr);gap:4px">${imgs.join('')}<style>img{width:100%;display:block}</style></body>`,
+    `<body>${imgs.join('')}<style>body{margin:0;padding:8px;background:#000;display:grid;grid-template-columns:repeat(${cols},minmax(0,1fr));gap:8px;font:12px sans-serif;color:#888}figure{margin:0}img{width:100%;display:block}</style></body>`,
   );
   const path = join(shots, `${name}.png`);
   await strip.screenshot({ path, fullPage: true });
@@ -199,8 +203,8 @@ test('a guess reveals the truth, the votes and the costs, and a ghost replay pla
   await page.getByTestId('guess-chassis').click();
   const frames: Buffer[] = [];
   for (let i = 0; i < 6; i++) {
-    frames.push(await page.screenshot());
-    await page.waitForTimeout(90);
+    frames.push(await inquiry.screenshot());
+    await page.waitForTimeout(80);
   }
   await filmstrip(page, 'filmstrip-reveal', frames, info);
   await expect(inquiry).toHaveAttribute('data-revealed', 'true');
@@ -301,7 +305,7 @@ test('works at 390 wide with 44px targets and no sideways scroll', async ({ page
     frames.push(await page.screenshot());
     await page.waitForTimeout(700);
   }
-  await filmstrip(page, 'filmstrip-mobile-build', frames, info);
+  await filmstrip(page, 'filmstrip-mobile-build', frames, info, 4);
   for (const id of ['build-toggle', 'build-speed-1', 'build-scrubber', 'back']) {
     const box = await page.getByTestId(id).boundingBox();
     expect(box?.height ?? 0, id).toBeGreaterThanOrEqual(44);
