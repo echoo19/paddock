@@ -354,6 +354,7 @@ impl Driver {
             },
             state: control::State::default(),
         }
+        .with_courtesy(Some(Courtesy::STANDARD))
     }
 
     /// The controls for the next step.
@@ -411,9 +412,10 @@ impl Driver {
         self.plan.lap_s
     }
 
-    /// This driver with the courtesy rule on or off (off by default): it lets a car through
-    /// whose planned lap is at least `rule.share` quicker than its own, once that car has been
-    /// close behind for a while (`traffic` module docs). Not used by the standard race runner.
+    /// This driver with the courtesy rule set (`None` turns it off). The standard driver races
+    /// with [`Courtesy::STANDARD`]: it lets a car through whose planned lap is at least 1%
+    /// quicker than its own and that has shown it on the road, once that car has been close
+    /// behind for a while (`traffic` module docs). Off is for tests and comparisons.
     #[must_use]
     pub fn with_courtesy(mut self, rule: Option<Courtesy>) -> Driver {
         self.state.set_courtesy(rule);

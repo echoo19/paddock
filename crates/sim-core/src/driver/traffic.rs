@@ -30,9 +30,10 @@
 //! With no other car in sight and the lane back on the line the module returns `None` and the
 //! controller runs exactly as in a time trial, bit for bit.
 //!
-//! **Courtesy** (off unless the driver is built with [`Courtesy`]): a car lets a car by whose
-//! planned lap is clearly quicker, once it has been close behind for a while
-//! (`Racecraft::courtesy_step`, `Racecraft::owed`). With the rule off nothing here changes.
+//! **Giving way** ([`Courtesy::STANDARD`], on in every race unless the driver is built with
+//! `with_courtesy(None)`): a car lets a car by whose planned lap is clearly quicker and that has
+//! shown it on the road, once it has been close behind for a while (`Racecraft::courtesy_step`,
+//! `Racecraft::owed`, the driver README). With the rule off nothing here changes.
 
 use super::{DriverInput, Plan};
 use crate::math::{cos, sin, wrap_angle};
@@ -165,7 +166,7 @@ const REJOIN_BRAKE_SHARE: f64 = 0.6;
 const LAPPED_LOOK_M: f64 = 50.0;
 const LAPPED_CORNER_M: f64 = 60.0;
 
-/// Courtesy (off unless the driver is built with it, [`super::Driver::with_courtesy`]): a car
+/// Courtesy ([`Courtesy::STANDARD`] unless set otherwise, [`super::Driver::with_courtesy`]): a car
 /// lets a car through that is clearly quicker (its planned lap at least the rule's share faster
 /// than this car's) once that car has been within this time behind for this long, with a corner
 /// exit in that time, from the second lap on, s.
@@ -184,8 +185,17 @@ pub struct Courtesy {
 }
 
 impl Courtesy {
-    /// The rule at `share` with the standard closeness (0.5 s) and the lift after the cars are
-    /// apart.
+    /// The rule the standard driver races with: a car at least 1% quicker by planned lap (and
+    /// proven quicker on the road) is let by once it has been within 0.8 s for a while, and the
+    /// yielding car lifts as soon as the yield is on.
+    pub const STANDARD: Courtesy = Courtesy {
+        share: 0.01,
+        close_s: 0.8,
+        lift_early: true,
+    };
+
+    /// The rule at `share` with the first specification's closeness (0.5 s) and the lift after
+    /// the cars are apart.
     pub fn at(share: f64) -> Courtesy {
         Courtesy {
             share,
@@ -195,6 +205,24 @@ impl Courtesy {
     }
 }
 const YIELD_PRESSURE_S: f64 = 3.0;
+/// Where the planned laps alone could flatter: a car less than [`YIELD_PLAN_ENOUGH`] quicker by
+/// plan must also show it on the road. The time gap between the cars (the distance between the
+/// bodies over the follower's speed) is noted at [`YIELD_BINS`] places around the lap (where this
+/// car is), and it must have *closed in*: at one of them it is at least [`YIELD_CLOSED_S`]
+/// smaller than it was there a lap before (the tow and the corners come at the same places every
+/// lap, so only a real difference in lap time adds up to it). The planned lap's optimism over
+/// real laps ran from about 0.1% to 1.4% over 90 random designs, so a car at least
+/// [`YIELD_PLAN_ENOUGH`] quicker by plan is really quicker than the car it is let by, and a car
+/// boxed in behind from the start (which can show nothing) still gets by.
+const YIELD_CLOSED_S: f64 = 0.35;
+const YIELD_PLAN_ENOUGH: f64 = 0.015;
+const YIELD_BINS: usize = 16;
+/// The gap is watched only within this distance, m, which both cars always see (a car sees
+/// less far behind than ahead), so both reach the same verdict.
+const YIELD_WATCH_M: f64 = 45.0;
+/// For the lap-on-lap proof the car ahead counts a gap only while it drives at least this share of
+/// its own plan (a car closing on one slowed by a mishap or held in a train has shown nothing).
+const YIELD_AT_SPEED: f64 = 0.92;
 /// A yield not yet lifting for is called off when the other car drops this far behind, s.
 const YIELD_CANCEL_S: f64 = 1.0;
 /// Lifting, the yielding car drives this much slower than the other car (m/s), never below
@@ -243,12 +271,29 @@ struct Close {
     t: f64,
     /// Within [`YIELD_CANCEL_S`] this step.
     within: bool,
+    /// The gap at each place around the lap on the last pass (none where it was not watched),
+    /// the place last step; and whether the gap has closed by [`YIELD_CLOSED_S`] lap on lap while
+    /// in sight.
+    bins: [Option<f64>; YIELD_BINS],
+    bin: usize,
+    closed: bool,
 }
 
 impl Close {
     /// Seen this step within the cancel gap, close long enough, with a corner exit in that time.
     fn held(&self, now: f64) -> bool {
         (now - self.t).abs() < 1e-9 && self.within && self.s >= YIELD_PRESSURE_S && self.exit
+    }
+
+    /// Whether the car behind has earned a yield: close long enough (`held`), with a planned lap
+    /// at least `share` quicker than `lap_ahead` (the planned lap of the car ahead) and proven
+    /// quicker on the road, or at least [`YIELD_PLAN_ENOUGH`] quicker by plan.
+    fn earned(&self, now: f64, pace_behind: f64, lap_ahead: f64, share: f64) -> bool {
+        self.held(now)
+            && pace_behind > 0.0
+            && lap_ahead > 0.0
+            && ((self.closed && pace_behind <= lap_ahead * (1.0 - share))
+                || pace_behind <= lap_ahead * (1.0 - share.max(YIELD_PLAN_ENOUGH)))
     }
 }
 
@@ -1203,9 +1248,24 @@ impl Racecraft {
         // Time close builds up while the car is within the time gap and drains at half that
         // rate while it is not (a gap hovering about the limit still counts as pressure); a
         // car out of sight starts again.
-        let tally = |close: bool, within: bool, c: &mut Close| {
+        let at_speed = me.v >= YIELD_AT_SPEED * sample(&plan.speed, line.ds_c, me.s);
+        let bin =
+            ((me.s / length.max(1.0)).clamp(0.0, 1.0) * YIELD_BINS as f64) as usize % YIELD_BINS;
+        let tally = |close: bool, within: bool, gap: (Option<f64>, bool), c: &mut Close| {
             if !step(c.t) {
                 *c = Close::default();
+            }
+            let (gap_any, counts) = gap;
+            let gap_s = gap_any.filter(|_| counts);
+            // Entering a new place on the lap: compare with the last lap there.
+            if bin != c.bin {
+                if let Some(slot) = c.bins.get_mut(bin) {
+                    if let (Some(g), Some(before)) = (gap_s, *slot) {
+                        c.closed |= before - g >= YIELD_CLOSED_S;
+                    }
+                    *slot = gap_s;
+                }
+                c.bin = bin;
             }
             if close {
                 c.s += crate::DT;
@@ -1229,11 +1289,17 @@ impl Racecraft {
             }
             m.last_ds = c.ds;
             m.last_ds_t = t;
+            // The time gap is the distance between the bodies over the follower's speed, the
+            // same figure from either car.
             let behind = me.tail() - c.front();
             let v_behind = c.v_along.max(1.0);
             tally(
                 c.ds < 0.0 && behind < rule.close_s * v_behind,
                 c.ds < 0.0 && behind < YIELD_CANCEL_S * v_behind,
+                (
+                    (c.ds < 0.0 && behind < YIELD_WATCH_M).then(|| behind.max(0.0) / v_behind),
+                    at_speed,
+                ),
                 &mut m.behind,
             );
             let ahead = c.tail() - me.front();
@@ -1241,6 +1307,13 @@ impl Racecraft {
             tally(
                 c.ds > 0.0 && ahead < rule.close_s * v_me,
                 c.ds > 0.0 && ahead < YIELD_CANCEL_S * v_me,
+                (
+                    (c.ds > 0.0 && ahead < YIELD_WATCH_M).then(|| ahead.max(0.0) / v_me),
+                    // The car ahead at speed, judged by this car's own plan there (a quicker
+                    // car's plan is a little faster than the other's).
+                    c.v_along
+                        >= (YIELD_AT_SPEED - 0.02) * sample(&plan.speed, line.ds_c, me.s + c.ds),
+                ),
                 &mut m.ahead,
             );
         }
@@ -1261,8 +1334,15 @@ impl Racecraft {
                 (!(done || opened || late || expired)).then_some(c)
             });
             let Some(c) = keep else {
+                // The time close starts again; the proof that the car is quicker stands.
                 if let Some(m) = self.yielding.and_then(|y| self.behind.get_mut(y.key)) {
-                    m.behind = Close::default();
+                    m.behind = Close {
+                        bins: m.behind.bins,
+                        bin: m.behind.bin,
+                        closed: m.behind.closed,
+                        t: m.behind.t,
+                        ..Close::default()
+                    };
                 }
                 self.yielding = None;
                 return (None, f64::INFINITY);
@@ -1298,20 +1378,20 @@ impl Racecraft {
         if self.pass.is_some() || me.progress < length || plan.lap_s <= 0.0 {
             return (None, f64::INFINITY);
         }
-        let quicker = plan.lap_s * (1.0 - rule.share);
         let candidate = cars
             .iter()
             .filter(|c| {
                 self.behind.get(c.key).is_some_and(|m| {
                     c.ds < 0.0
-                        && m.behind.held(t)
+                        && m.behind.earned(t, c.pace, plan.lap_s, rule.share)
                         && (m.passed_t == 0.0 || t - m.passed_t > plan.lap_s)
                 })
-                    && c.pace > 0.0
-                    && c.pace <= quicker
                     // Not on the first lap, nor a car lapping this one (that has its own rule).
                     && c.progress >= length
                     && c.progress < me.progress + 0.5 * length
+                    // Where the lift can start: on a straight with road enough to get by.
+                    && straight
+                    && road_s >= pass_s(c)
             })
             .max_by(|a, b| a.ds.total_cmp(&b.ds).then(a.key.cmp(&b.key)));
         if let Some(c) = candidate {
@@ -1331,13 +1411,13 @@ impl Racecraft {
     /// corner exit, both past the first lap, this car's planned lap at least `share` quicker).
     fn owed(&self, plan: &Plan, me: &Me, c: &Seen, length: f64, t: f64, share: f64) -> bool {
         c.ds > 0.0
-            && c.pace > 0.0
-            && plan.lap_s > 0.0
-            && plan.lap_s <= c.pace * (1.0 - share)
             && me.progress >= length
             && c.progress >= length
             && c.progress < me.progress + 0.5 * length
-            && self.behind.get(c.key).is_some_and(|m| m.ahead.held(t))
+            && self
+                .behind
+                .get(c.key)
+                .is_some_and(|m| m.ahead.earned(t, plan.lap_s, c.pace, share))
     }
 }
 

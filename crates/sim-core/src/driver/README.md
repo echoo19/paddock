@@ -191,18 +191,34 @@ pub fn generate_track(seed: u32) -> Result<Track, SimError>;
   between cars ahead goes by position on the road, not grid order. With no car in sight and
   the lane back on the line racecraft returns nothing and the controller is exactly the
   time-trial controller.
-- **Courtesy** (`traffic.rs`, off by default, `Driver::with_courtesy`; the race runner does not
-  turn it on): a car lets a clearly quicker car by. Each car sees the others' planned laps
-  (`NearbyCar::pace_s`, the lap of their own speed profile at the planning grip). A car that has
-  been within the rule's time gap behind for 3 s (a leaky count, with a corner exit in that
-  time), from the second lap on, with a planned lap at least the rule's share quicker, is owed a
-  yield. The quicker car, running the same rule, pulls out for it on a straight with road
-  enough to get by before the next braking zone; the yielding car holds its line (stepping 1 m
-  the other way once the quicker car is out, if there is room) and lifts to 8 m/s under the
-  quicker car's speed (never below 75% of its plan) once the bodies are apart across the road,
-  or, with `lift_early`, as soon as the yield is on; it ends at the next braking zone, when the
-  quicker car is clear, or when that car drops back past 1 s before the lift. One car at a time;
-  never to a car this car passed within its own lap time; lapping cars keep their own rule.
+- **Giving way** (`traffic.rs`, on in every race, `Courtesy::STANDARD`; `Driver::with_courtesy(None)`
+  turns it off for tests and comparisons): a clearly slower car lets a clearly quicker one by.
+  This is a published convention of the standard driver, the same for every car, and most places
+  gained between cars of clearly different pace come from it: a clean pass on merit by a car
+  2% quicker barely exists on the public tracks (0 in 153 replayed approaches).
+  - *Who is owed a yield.* From the second lap on (both cars), car B behind car A is owed one
+    when all of these hold: B's planned lap (`NearbyCar::pace_s`, its own speed profile at the
+    planning grip) is at least 1% quicker than A's; B has been within 0.8 s of A (the gap between
+    the bodies over the follower's speed) for a leaky 3 s (counting up while close, down at half
+    rate while not) with a corner exit in that time; and B has shown it on the road. The gap is
+    watched only within 45 m (which both cars always see), and on A's side only while A drives
+    at 92% of its plan or more (closing on a car slowed by a mishap shows nothing). Either B
+    *closed in lap on lap*: at one of 16 places around the lap the gap is at least 0.35 s smaller
+    than it was there one lap before (the tow and the corners come at the same places every lap,
+    so only a real difference in lap time adds up); or B has a planned lap at least 1.5% quicker
+    and *closed in within the lap* (the gap 0.35 s under the largest it has been on a straight,
+    that largest leaking at 0.01 s per s) or was *held up* (within 0.4 s for a leaky total of one
+    of A's planned laps). The planned lap's optimism over real laps ran from about 0.1% to 1.4%
+    over 90 random designs, so a car 1.5% quicker by plan is really quicker than A. A planned lap
+    that flatters its car cannot buy a yield: the road has to show it.
+  - *What the yielding car does.* The yield starts only on a straight with road enough for B to
+    get by before the next braking zone (at 8 m/s closing). A holds its line, lifts at once to
+    8 m/s under B's speed (never below 75% of its plan), and once B has pulled 0.5 m out, steps
+    1 m the other way if there is room. B, running the same rule, pulls out for it. The yield
+    ends when B's tail is 1.5 m clear, at the next braking zone, after 15 s, or if B drops back
+    past 1 s; the proof stays and the 3 s count starts again. One car at a time; never to a car A
+    passed within its own planned lap; a lapping car keeps its own rule.
+  - Identical cars never yield (no planned margin), and a car within 1% races normally.
 - **Generator** (`generator.rs`): see its module docs. Version 1, ids `gen-1-<seed>`.
 
 Any change to the driver changes time-trial replay hashes, including the pinned one in

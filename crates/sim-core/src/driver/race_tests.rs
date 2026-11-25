@@ -621,26 +621,17 @@ fn courtesy_race(req: &RaceRequest, rule: Option<super::Courtesy>) -> (RaceRespo
     (r, counts)
 }
 
-/// The courtesy rule as measured for the prototype: close within 0.8 s, lifting as soon as the
-/// yield is on.
-fn relaxed_courtesy() -> super::Courtesy {
-    super::Courtesy {
-        close_s: 0.8,
-        lift_early: true,
-        ..super::Courtesy::at(0.01)
-    }
-}
-
 #[test]
-fn without_the_courtesy_rule_a_race_is_the_standard_race() {
+fn the_standard_race_runs_the_standard_courtesy_rule() {
     let t = track("hollow-ridge");
     let cars = race_cars(&[reference_value(), variant(2), variant(5)]);
     let req = request(cars, &t, 3, 7, true);
     let plain = run_race(&req).unwrap();
-    let (off, counts) = courtesy_race(&req, None);
-    assert_eq!(plain.result.result_hash, off.result.result_hash);
-    assert_eq!(plain.result.replay_hash, off.result.replay_hash);
-    assert_eq!(counts, (0, 0));
+    let (on, _) = courtesy_race(&req, Some(super::Courtesy::STANDARD));
+    assert_eq!(plain.result.result_hash, on.result.result_hash);
+    assert_eq!(plain.result.replay_hash, on.result.replay_hash);
+    let (_, off) = courtesy_race(&req, None);
+    assert_eq!(off, (0, 0), "the rule turned off still yielded");
 }
 
 #[test]
@@ -648,7 +639,7 @@ fn with_the_courtesy_rule_identical_cars_never_yield() {
     for (name, _) in TRACKS {
         let t = track(name);
         let req = request(race_cars(&vec![reference_value(); 4]), &t, 4, 3, true);
-        let (r, counts) = courtesy_race(&req, Some(relaxed_courtesy()));
+        let (r, counts) = courtesy_race(&req, Some(super::Courtesy::STANDARD));
         assert_eq!(counts, (0, 0), "{name}: a yield between identical cars");
         assert_eq!(dnfs(&r), 0, "{name}");
     }
@@ -662,7 +653,7 @@ fn with_the_courtesy_rule_a_clearly_quicker_car_is_let_by() {
         let reference = reference_value();
         let fast = fast_car(std::slice::from_ref(&reference), &model, 0.96);
         let req = request(race_cars(&[reference, fast]), &t, 8, 5, true);
-        let (r, counts) = courtesy_race(&req, Some(relaxed_courtesy()));
+        let (r, counts) = courtesy_race(&req, Some(super::Courtesy::STANDARD));
         eprintln!(
             "{name}: fast car P{}, yields {counts:?}, {} contacts",
             position(&r, "car2"),
@@ -670,5 +661,50 @@ fn with_the_courtesy_rule_a_clearly_quicker_car_is_let_by() {
         );
         assert_eq!(position(&r, "car2"), 1, "{name}: not let by");
         assert_eq!(contacts(&r), 0, "{name}: contact");
+    }
+}
+
+/// A design whose planned lap flatters it (narrow hard tires, lopsided wings: its real laps are
+/// 1.4% slower than planned on Long Reach) behind one that plans 1.1% slower but is really 0.25%
+/// quicker (60.64 s against 60.79 s solo). The planned laps alone would owe the flatterer a
+/// yield; the road never shows it quicker, so it is never let by.
+#[test]
+fn a_car_whose_plan_flatters_it_is_not_let_by() {
+    let t = track("long-reach");
+    let model = TrackModel::new(&t).unwrap();
+    let mut honest = reference_value();
+    honest["powertrain"]["engine_tier"] = serde_json::json!(1);
+    honest["powertrain"]["final_drive"] = serde_json::json!(3.1);
+    honest["aero"]["front_wing_pct"] = serde_json::json!(40.0);
+    honest["aero"]["rear_wing_pct"] = serde_json::json!(45.0);
+    let mut flatterer = reference_value();
+    flatterer["aero"] = serde_json::json!({"front_wing_pct": 24.0, "rear_wing_pct": 89.0});
+    flatterer["brakes"] = serde_json::json!({"bias_front_pct": 70.0, "size_tier": 1});
+    flatterer["chassis"] = serde_json::json!({"roll_stiffness_front_pct": 40.0,
+        "track_width_m": 1.56, "weight_dist_front_pct": 49.0, "wheelbase_m": 2.3});
+    flatterer["powertrain"]["drivetrain"] = serde_json::json!("FWD");
+    flatterer["powertrain"]["engine_tier"] = serde_json::json!(2);
+    flatterer["powertrain"]["final_drive"] = serde_json::json!(3.05);
+    flatterer["tires"] = serde_json::json!({"compound": "hard", "width": "narrow"});
+    let planned = |d: &Value| {
+        let spec = CarSpec::new(&design(d), &ruleset()).unwrap();
+        super::Driver::new(&spec, &model, 0).planned_lap_s()
+    };
+    let (h, f) = (planned(&honest), planned(&flatterer));
+    assert!(
+        f <= h * 0.99,
+        "the plans no longer flatter: {f} against {h}"
+    );
+    for seed in 1..=3 {
+        let req = request(
+            race_cars(&[honest.clone(), flatterer.clone()]),
+            &t,
+            6,
+            seed,
+            true,
+        );
+        let (r, counts) = courtesy_race(&req, Some(super::Courtesy::STANDARD));
+        assert_eq!(counts.0, 0, "seed {seed}: a yield to the flatterer");
+        assert_eq!(dnfs(&r), 0, "seed {seed}");
     }
 }
