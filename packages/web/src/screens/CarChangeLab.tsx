@@ -45,7 +45,7 @@ export function CarChangeLab() {
   const step = LAB_STEPS[index]!;
 
   return (
-    <div className="screen car-change-lab" data-testid="screen-car-change-lab">
+    <div className="page car-change-lab" data-testid="screen-car-change-lab">
       <header className="car-change-lab__head">
         <h1 className="car-change-lab__title">The car that changes</h1>
         <p className="car-change-lab__sub">

@@ -2583,7 +2583,7 @@ a.races__row:focus-visible {
 }
 .car-change__row {
   display: grid;
-  grid-template-columns: var(--sp-3) 9rem 1fr 1fr 13rem;
+  grid-template-columns: var(--sp-3) 9rem 1fr 1fr max-content;
   align-items: center;
   gap: var(--sp-3);
   min-height: var(--h-row);
@@ -2658,7 +2658,7 @@ a.races__row:focus-visible {
 .car-change-lab {
   display: grid;
   gap: var(--sp-5);
-  max-width: 960px;
+  max-width: calc(960px + 2 * var(--sp-8));
 }
 .car-change-lab__title {
   margin: 0;
