@@ -183,6 +183,7 @@ async function main(): Promise<void> {
     return;
   }
   if (cmd === 'balance') {
+    const smoke = process.argv.includes('--smoke');
     const ev = await Evaluator.create({
       ruleset,
       tracks: all,
@@ -203,11 +204,32 @@ async function main(): Promise<void> {
         {
           checkpointDir: join(repoRoot(), '.tmp', 'balance-stages'),
           fresh: process.argv.includes('--fresh'),
+          // --smoke: a tiny run of the whole pipeline, written to .tmp, to check it end to end.
+          ...(smoke
+            ? {
+                smoke: {
+                  search: {
+                    restarts: 2,
+                    initial: 8,
+                    mu: 4,
+                    lambda: 6,
+                    minGenerations: 2,
+                    maxGenerations: 3,
+                    stallGenerations: 2,
+                    polishSteps: [0.08],
+                  },
+                  choice: { restarts: 1 },
+                  randomSample: 40,
+                  archetypes: 2,
+                },
+              }
+            : {}),
         },
       );
-      mkdirSync(dirname(DATA_PATH()), { recursive: true });
-      writeFileSync(DATA_PATH(), JSON.stringify(data, null, 1) + '\n');
-      log(`wrote ${DATA_PATH()} (${ev.runs} simulator runs, ${ev.hits} cache hits)`);
+      const out = smoke ? join(repoRoot(), '.tmp', 'balance-smoke.json') : DATA_PATH();
+      mkdirSync(dirname(out), { recursive: true });
+      writeFileSync(out, JSON.stringify(data, null, 1) + '\n');
+      log(`wrote ${out} (${ev.runs} simulator runs, ${ev.hits} cache hits)`);
     } finally {
       await ev.close();
     }
@@ -219,8 +241,9 @@ async function main(): Promise<void> {
   }
   if (cmd === 'report') {
     const start = loadRuleset(join(pkgDir(), 'data', 'formula-a-v1.start.json'));
-    const text = writeReport(readData(), ruleset, start, REPRODUCE);
-    const path = join(repoRoot(), 'artifacts', 'balance-report.md');
+    const from = arg('data');
+    const text = writeReport(from ? readData(from) : readData(), ruleset, start, REPRODUCE);
+    const path = arg('out') ?? join(repoRoot(), 'artifacts', 'balance-report.md');
     writeFileSync(path, text);
     log(`wrote ${path}`);
     return;

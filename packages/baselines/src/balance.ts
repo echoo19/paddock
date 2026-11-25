@@ -27,7 +27,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Design, Ruleset, SimEngine } from '@paddock/shared';
-import { AT_BOUND, boundOf, boundsCheck, compare, percentile } from './analysis.js';
+import { AT_BOUND, boundOf, boundsCheck, compare, describeValue, percentile } from './analysis.js';
 import type { Evaluator } from './harness.js';
 import {
   applyFixed,
@@ -60,6 +60,7 @@ import {
   designMass,
   isLegal,
   overallRatios,
+  PARAMETERS,
   performanceOnly,
   range,
   type Parameter,
@@ -192,6 +193,8 @@ export interface WearRow {
   tire_wear: number;
   tire_wear_max: number;
   lap_times_s: number[];
+  /** Parameters other than compound and wings that had to change to keep the car legal. */
+  also_changed: Parameter[];
 }
 
 export interface TenLapRow {
@@ -293,10 +296,14 @@ function protocolScores(
 const r3 = (x: number): number => Math.round(x * 1000) / 1000;
 const keyOf = (d: Design): string => canonicalJson(performanceOnly(d));
 
-/** Hash of the code the searches run (everything but the report, entries, and command line). */
+/**
+ * Hash of the modules the stages call (everything but this file, the report, the entries, and the
+ * command line). Each stage's own code, and the helpers below it uses, are hashed into its key
+ * separately, so editing one stage does not invalidate the others.
+ */
 function codeHash(): string {
   const dir = dirname(fileURLToPath(import.meta.url));
-  const skip = /^(report|entries|files|cli)\./;
+  const skip = /^(balance|report|entries|files|cli)\./;
   const files = readdirSync(dir)
     .filter((f) => /\.(js|ts)$/.test(f) && !f.endsWith('.d.ts') && !skip.test(f))
     .sort();
@@ -308,6 +315,16 @@ export interface BalanceOptions {
   checkpointDir?: string | null;
   /** Ignore saved stages (they are still written). */
   fresh?: boolean;
+  /**
+   * A scaled-down run for checking the pipeline end to end (never used for the committed data):
+   * overrides of the search and choice settings and a smaller random sample.
+   */
+  smoke?: {
+    search: Partial<SearchConfig>;
+    choice: Partial<SearchConfig>;
+    randomSample: number;
+    archetypes: number;
+  };
 }
 
 export async function runBalance(
@@ -330,7 +347,10 @@ export async function runBalance(
   };
   /** A stage keyed by everything it reads; loaded if saved under the same key. */
   const stage = async <T>(name: string, inputs: unknown, run: () => Promise<T>): Promise<T> => {
-    const key = contentHash({ name, env, inputs }).slice(0, 20);
+    const code = [run, polishOn, adapt, choiceFixed, hasChoice, referenceEdits]
+      .map((f) => f.toString())
+      .join('\n');
+    const key = contentHash({ name, env, inputs, code }).slice(0, 20);
     const path = dir ? join(dir, `${name}-${key}.json`) : null;
     if (path && !opts.fresh && existsSync(path)) {
       log(`${name}: loaded from ${path}`);
@@ -359,7 +379,13 @@ export async function runBalance(
     const s = await ev.score(ds, protocolTracks);
     return s.map((x) => protocolScores(x, protocolTracks));
   };
-  const cfg = DEFAULT_CONFIG;
+  const cfg: SearchConfig = { ...DEFAULT_CONFIG, ...opts.smoke?.search };
+  const choiceCfg: Partial<SearchConfig> = {
+    ...CHOICE_CONFIG,
+    ...opts.smoke?.search,
+    ...opts.smoke?.choice,
+  };
+  const randomSample = opts.smoke?.randomSample ?? RANDOM_SAMPLE;
 
   // ---- 1. Independent searches ----
   const searches = {} as Record<Objective, SearchRecord>;
@@ -373,6 +399,7 @@ export async function runBalance(
         tracks: objTracks[objective],
         seed,
         log,
+        config: cfg,
       });
       const best = Math.min(...r.restartBests);
       return {
@@ -391,9 +418,11 @@ export async function runBalance(
   }
 
   log('archetype study');
-  const archetypeSpecs = [1, 2, 3, 4, 5].flatMap((engine_tier) =>
-    (['FWD', 'RWD', 'AWD'] as const).map((drivetrain) => ({ engine_tier, drivetrain })),
-  );
+  const archetypeSpecs = [1, 2, 3, 4, 5]
+    .flatMap((engine_tier) =>
+      (['FWD', 'RWD', 'AWD'] as const).map((drivetrain) => ({ engine_tier, drivetrain })),
+    )
+    .slice(0, opts.smoke?.archetypes ?? Infinity);
   const archetypes = await stage('archetypes', { archetypeSpecs }, () =>
     archetypeStudy(ev, rs, [{ name: 'public', tracks: pub }], archetypeSpecs, undefined, log),
   );
@@ -501,7 +530,7 @@ export async function runBalance(
         log(`choice ${group}=${value} on ${objective} (seed ${seed})`);
         const row = await stage(
           'choice',
-          { group, value, objective, seed, cfg, choice: CHOICE_CONFIG, inject },
+          { group, value, objective, seed, cfg, choice: choiceCfg, inject },
           async (): Promise<ChoiceRow> => {
             const r = await optimizeUnlimited({
               evaluator: ev,
@@ -510,7 +539,7 @@ export async function runBalance(
               seed,
               fixed,
               inject,
-              config: CHOICE_CONFIG,
+              config: { ...cfg, ...choiceCfg },
               log,
             });
             return {
@@ -653,9 +682,9 @@ export async function runBalance(
   log(`random sample: ${RANDOM_SAMPLE} designs (seed ${SEEDS.random})`);
   const random = await stage(
     'random',
-    { seed: SEEDS.random, n: RANDOM_SAMPLE, prior: GEARING_PRIOR },
+    { seed: SEEDS.random, n: randomSample, prior: GEARING_PRIOR },
     async (): Promise<BalanceData['random']> => {
-      const sample = randomDesigns(SEEDS.random, RANDOM_SAMPLE, rs);
+      const sample = randomDesigns(SEEDS.random, randomSample, rs);
       const sampleScores = await ev.score(sample, protocolTracks);
       const totals = sampleScores.map((s) => s.total_s);
       const mean = totals.reduce((a, b) => a + b, 0) / totals.length;
@@ -704,7 +733,7 @@ export async function runBalance(
       });
       return {
         seed: SEEDS.random,
-        sample_size: RANDOM_SAMPLE,
+        sample_size: randomSample,
         prior: GEARING_PRIOR,
         mean_s: mean,
         chosen_index: chosen,
@@ -738,23 +767,27 @@ export async function runBalance(
     const rows: WearRow[] = [];
     for (const [name, car] of wearCars) {
       const compounds = ['soft', 'medium', 'hard'] as const;
-      const matched = compounds.map((compound) =>
-        underCap({ ...structuredClone(car), tires: { ...car.tires, compound } }, rs),
-      );
-      // Fixed wings: the lowest wings any compound needed, applied to all three.
-      const fw = Math.min(...matched.map((d) => d?.aero.front_wing_pct ?? Infinity));
-      const rw = Math.min(...matched.map((d) => d?.aero.rear_wing_pct ?? Infinity));
+      // Budget-matched: the car on each compound, with the wings cut (or, if that is not enough,
+      // the cheapest other change repair finds) to pay for it. Fixed wings: the soft car's design
+      // on every compound, so only the compound differs.
+      const matched = compounds.map((compound) => adapt(car, { compound }, rs));
+      const softCar = matched[0];
       for (const variant of ['budget-matched', 'fixed-wings'] as const) {
         for (const [ci2, compound] of compounds.entries()) {
           const m = matched[ci2];
-          if (!m) {
+          if (!m || !softCar) {
             log(`wear table: ${name} on ${compound} cannot be made legal; skipped`);
             continue;
           }
           const d =
             variant === 'budget-matched'
               ? m
-              : { ...structuredClone(m), aero: { front_wing_pct: fw, rear_wing_pct: rw } };
+              : { ...structuredClone(softCar), tires: { ...softCar.tires, compound } };
+          const changed = PARAMETERS.filter(
+            (p) =>
+              !['tire_compound', 'front_wing', 'rear_wing'].includes(p) &&
+              describeValue(d, p) !== describeValue(car, p),
+          );
           if (!isLegal(d, rs)) continue;
           for (const laps of WEAR_LAPS) {
             const res = await ev.run(
@@ -774,6 +807,7 @@ export async function runBalance(
                 tire_wear: r.tire_wear,
                 tire_wear_max: r.tire_wear_max,
                 lap_times_s: r.lap_times_s,
+                also_changed: changed,
               }),
             );
           }
@@ -824,8 +858,10 @@ export async function runBalance(
   const holdTrack = (byKind('fast')[0] ?? pub[0]) as TrackRef;
   for (const [name, d] of holdCars) {
     for (let tier = 1; tier <= 3; tier++) {
-      const x = structuredClone(d);
-      x.brakes.size_tier = tier;
+      // Another tier, with the wings refit if the price changes: the hold only depends on the
+      // brake force, its bias, and the drive at rest, none of which the wings change.
+      const x = tier === d.brakes.size_tier ? d : adapt(d, { brake_tier: tier }, rs);
+      if (!x) continue;
       const r = sim.runScripted({
         design: x,
         ruleset: rs,
@@ -871,7 +907,7 @@ export async function runBalance(
       })),
     },
     seeds: SEEDS,
-    config: { search: cfg, choice: CHOICE_CONFIG, at_bound: AT_BOUND },
+    config: { search: cfg, choice: choiceCfg, at_bound: AT_BOUND },
     searches,
     choices,
     candidates: pool,

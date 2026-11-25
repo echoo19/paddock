@@ -775,9 +775,9 @@ export function writeReport(
   out.push(
     'Each compound on two cars, the reference and the public-track winner, summed over the three public ' +
       `tracks at the protocol's ${data.protocol.laps} laps and at 10 and 20 laps (solo runs, no contact). ` +
-      'Budget-matched: only the compound changes, with the wings cut just far enough to pay for it. ' +
-      'Fixed wings: every compound runs the lowest wings any compound needed, so only the compound ' +
-      'differs. Wear is the mean of the four tires at the end, and in brackets the most worn tire ' +
+      'Budget-matched: the compound changes, with the wings cut just far enough to pay for it (and, ' +
+      'when cutting the wings is not enough, the cheapest other change, listed). Fixed wings: every ' +
+      'compound runs the soft car of the budget-matched table, so only the compound differs. Wear is the mean of the four tires at the end, and in brackets the most worn tire ' +
       '(worst track), 0 to 1. Bold: the fastest compound at that distance.',
   );
   out.push('');
@@ -828,6 +828,7 @@ export function writeReport(
             return [
               comp,
               first ? `${first.front_wing_pct} / ${first.rear_wing_pct}` : '-',
+              first?.also_changed.length ? first.also_changed.join(', ') : '-',
               ...lapsList.flatMap((l) => {
                 const rows = rowsOf(comp, l);
                 const t = rows.reduce((a, x) => a + x.total_s, 0);
