@@ -447,7 +447,7 @@ export class RaceRenderer {
     const glowTex = makeGlowTexture();
     const cars = new Container();
     for (const car of replay.cars) {
-      const art = buildCarArt(car.design);
+      const art = buildCarArt(car.design, car.body);
       const root = new Container();
       const glow = new Sprite(glowTex);
       glow.anchor.set(0.5);
@@ -565,7 +565,7 @@ export class RaceRenderer {
         const p = k === 0 ? now : poseAt(this.index, car, ts);
         const fx = Math.cos(p.heading);
         const fy = Math.sin(p.heading);
-        const back = info.wheelbase / 2 + 0.3;
+        const back = -info.axleRear + 0.3;
         const half = info.trackWidth / 2 - 0.05;
         const rlx = p.x - fx * back + fy * half;
         const rly = p.y - fy * back - fx * half;

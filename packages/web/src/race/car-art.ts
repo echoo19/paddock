@@ -13,7 +13,6 @@
  */
 import type { Design } from '@paddock/shared';
 import { liveryRim } from '../lib/palette';
-import { TIRE_WIDTH_M } from './replay-index';
 
 export type CarShape =
   | {
@@ -44,6 +43,9 @@ export interface CarArt {
   maxX: number;
   halfWidth: number;
 }
+
+/** Tire widths by choice, m: what the drawing uses for its tires. */
+export const TIRE_WIDTH_M = { narrow: 0.25, standard: 0.31, wide: 0.39 } as const;
 
 const TIRE_LENGTH = 0.66;
 const TIRE = '#262a33';
@@ -133,7 +135,131 @@ function rearWing(
   return out;
 }
 
-export function buildCarArt(design: Design): CarArt {
+/** The contact rectangle a race replay carries, from the center of gravity (SIM_API "Body"). */
+export interface CarBody {
+  front_m: number;
+  rear_m: number;
+  width_m: number;
+}
+
+/**
+ * Where the axles sit along the car, in meters from the point a replay
+ * positions (+ forward). With a body the replay position is the center of
+ * gravity, so the axles sit by the weight distribution; without one the
+ * drawing is centered between them, as it always was.
+ */
+export function axleOffsets(design: Design, body?: CarBody): { front: number; rear: number } {
+  const wb = design.chassis.wheelbase_m;
+  if (!body) return { front: wb / 2, rear: -wb / 2 };
+  const wd = design.chassis.weight_dist_front_pct / 100;
+  return { front: wb * (1 - wd), rear: -wb * wd };
+}
+
+/**
+ * The drawing of a car, facing +x. Given the replay's body, the drawing is
+ * fitted to it exactly: the wheels sit on the true axles around the center
+ * of gravity, the nose ends at `front_m`, the tail at `rear_m`, and the
+ * widest point is `width_m`, so two cars drawn touching are touching in the
+ * simulator. The overhangs ahead of the front axle and behind the rear axle
+ * stretch or shrink to reach the body; between the axles nothing changes.
+ */
+export function buildCarArt(design: Design, body?: CarBody): CarArt {
+  const art = drawCar(design);
+  return body ? fitToBody(art, design, body) : art;
+}
+
+/**
+ * Where the drawn wheels are, for marks, smoke and trails: the axle offsets
+ * from the replay position and the distance between the left and right
+ * wheel centers.
+ */
+export function wheelGeometry(
+  design: Design,
+  body?: CarBody,
+): { front: number; rear: number; track: number } {
+  const axles = axleOffsets(design, body);
+  const tw = design.chassis.track_width_m;
+  if (!body) return { ...axles, track: tw };
+  const sy = body.width_m / 2 / extents(drawCar(design).shapes).halfWidth;
+  return { ...axles, track: tw * sy };
+}
+
+function fitToBody(art: CarArt, design: Design, body: CarBody): CarArt {
+  const wb = design.chassis.wheelbase_m;
+  const axles = axleOffsets(design, body);
+  // The drawing is centered between the axles; move it onto the center of gravity.
+  const shift = axles.front - wb / 2;
+  const xF = axles.front;
+  const xR = axles.rear;
+  // Parts centered on an axle (tires, hubs, suspension arms) keep their size
+  // and stay on it; everything else beyond the axles is fitted to the body.
+  const onAxle = (sh: CarShape): boolean =>
+    sh.type === 'rect' && [wb / 2, -wb / 2].some((ax) => Math.abs(sh.x + sh.w / 2 - ax) < 1e-9);
+  const ext = extents(art.shapes.filter((sh) => !onAxle(sh)));
+  const maxX = ext.maxX + shift;
+  const minX = ext.minX + shift;
+  const front = maxX > xF ? (body.front_m - xF) / (maxX - xF) : 1;
+  const rear = minX < xR ? (body.rear_m + xR) / (xR - minX) : 1;
+  const sy = body.width_m / 2 / extents(art.shapes).halfWidth;
+  const mx = (x0: number): number => {
+    const x = x0 + shift;
+    if (x > xF) return xF + (x - xF) * front;
+    if (x < xR) return xR - (xR - x) * rear;
+    return x;
+  };
+  const slope = (x0: number): number => {
+    const x = x0 + shift;
+    return x > xF ? front : x < xR ? rear : 1;
+  };
+  const shapes = art.shapes.map((sh): CarShape => {
+    switch (sh.type) {
+      case 'poly': {
+        const points = sh.points.map((v, i) => (i % 2 === 0 ? mx(v) : v * sy));
+        return { ...sh, points };
+      }
+      case 'rect': {
+        if (onAxle(sh)) return { ...sh, x: sh.x + shift, y: sh.y * sy, h: sh.h * sy };
+        const x0 = mx(sh.x);
+        const x1 = mx(sh.x + sh.w);
+        return { ...sh, x: x0, w: x1 - x0, y: sh.y * sy, h: sh.h * sy };
+      }
+      case 'ellipse':
+        return { ...sh, x: mx(sh.x), y: sh.y * sy, rx: sh.rx * slope(sh.x), ry: sh.ry * sy };
+      case 'number':
+        return { ...sh, x: mx(sh.x), y: sh.y * sy, r: sh.r * Math.min(slope(sh.x), sy) };
+    }
+  });
+  return { shapes, minX: -body.rear_m, maxX: body.front_m, halfWidth: body.width_m / 2 };
+}
+
+/** The true extents of the drawn shapes, in meters, rims left out. */
+export function extents(shapes: CarShape[]): { minX: number; maxX: number; halfWidth: number } {
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let half = 0;
+  const add = (x: number, y: number) => {
+    minX = Math.min(minX, x);
+    maxX = Math.max(maxX, x);
+    half = Math.max(half, Math.abs(y));
+  };
+  for (const sh of shapes) {
+    if (sh.type === 'poly')
+      for (let i = 0; i < sh.points.length; i += 2) add(sh.points[i]!, sh.points[i + 1]!);
+    else if (sh.type === 'rect') {
+      add(sh.x, sh.y);
+      add(sh.x + sh.w, sh.y + sh.h);
+    } else if (sh.type === 'ellipse') {
+      add(sh.x - sh.rx, sh.y - sh.ry);
+      add(sh.x + sh.rx, sh.y + sh.ry);
+    } else {
+      add(sh.x - sh.r, sh.y - sh.r);
+      add(sh.x + sh.r, sh.y + sh.r);
+    }
+  }
+  return { minX, maxX, halfWidth: half };
+}
+
+function drawCar(design: Design): CarArt {
   const wb = design.chassis.wheelbase_m;
   const tw = design.chassis.track_width_m;
   const tireW = TIRE_WIDTH_M[design.tires.width];

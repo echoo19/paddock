@@ -447,7 +447,13 @@ were set by measurement (the core, the bloom 0.3 to 1.2 m out, and the car's bod
 the full and compact stages, light, dark and all-dark liveries): the bloom lifts the run-off by
 about 0.03 in luminance, 1.5 times its own, while every car's halo lifts the asphalt by 0.06 to
 0.18. The cars are drawn from their spec in one shared artwork (`src/race/car-art.ts`)
-for garage, entry, standings and replay; every body style shows its front (the prototype: a
+for garage, entry, standings and replay. A race replay that carries `cars[].body` (the contact
+rectangle around the center of gravity) gets the drawing fitted to it: the wheels sit on the
+true axles by the weight distribution, the overhangs stretch or shrink so the nose ends at
+`front_m` and the tail at `rear_m`, and the widest point is `width_m`, so two cars drawn
+touching are touching in the simulator (the tapered corners of a nose are inside the rectangle,
+never outside it); tire marks, smoke and trails come off those drawn wheels. Without a body
+(time trials, older replays) the drawing is centered between the axles as before; every body style shows its front (the prototype: a
 tapered nose, fenders in the outline with a waist between them, a canopy pointed forward and
 square behind, the number on the nose); kerbs are red and white blocks at apex and exit, the white held to a soft white (0.6 luminance) so a kerb never outshines a dark car beside it; trails take the
 car's own livery and lengthen with speed, tuned on real replays to about three car lengths at

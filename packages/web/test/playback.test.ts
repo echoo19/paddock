@@ -96,16 +96,19 @@ describe('tire marks', () => {
   });
 
   it('put the wheels where the design says', () => {
-    const w = wheelPositions({ wheelbase: 3, trackWidth: 2 }, 10, 20, 0);
+    const w = wheelPositions({ axleFront: 1.5, axleRear: -1.5, trackWidth: 2 }, 10, 20, 0);
     expect(w).toEqual([
       [11.5, 19],
       [11.5, 21],
       [8.5, 19],
       [8.5, 21],
     ]);
-    const d = wheelPositions({ wheelbase: 3, trackWidth: 2 }, 0, 0, Math.PI / 2);
+    const d = wheelPositions({ axleFront: 1.5, axleRear: -1.5, trackWidth: 2 }, 0, 0, Math.PI / 2);
     expect(d[0]![0]).toBeCloseTo(1);
     expect(d[0]![1]).toBeCloseTo(1.5);
+    // Axles off center, as around a center of gravity: front 1.2 ahead, rear 1.8 behind.
+    const g = wheelPositions({ axleFront: 1.2, axleRear: -1.8, trackWidth: 2 }, 10, 20, 0);
+    expect(g.map((p) => p[0])).toEqual([11.2, 11.2, 8.2, 8.2]);
   });
 
   it('stay compact on a mark-heavy 8-car, 10-lap race, and a seek to the end builds quickly', () => {
