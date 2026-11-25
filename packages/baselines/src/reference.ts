@@ -20,7 +20,7 @@ export const REFERENCE_DESIGN: Design = {
     gear_ratios: [3.2, 2.3, 1.75, 1.4, 1.15],
     final_drive: 3.6,
   },
-  aero: { front_wing_pct: 40, rear_wing_pct: 40 },
+  aero: { front_wing_pct: 35, rear_wing_pct: 35 },
   tires: { compound: 'medium', width: 'standard' },
   brakes: { size_tier: 3, bias_front_pct: 58 },
   cosmetic: {
@@ -39,9 +39,9 @@ export const REFERENCE_NOTES = [
   'traction with 44% of the weight on the front. Five gears spaced from 11.5 to 4.1 overall so slow',
   'corners exit in second and the top gear reaches about 240 km/h. Medium compound on standard width:',
   'enough grip for three laps without the wear and points of soft, without the drag of wide.',
-  'Wings at 40% front and rear (balanced aero). Tier 3 brakes, half a point dearer than tier 2, with',
+  'Wings at 35% front and rear (balanced aero). Tier 3 brakes, half a point dearer than tier 2, with',
   '58% front bias: enough rear brake to hold the car at full throttle from rest, and more stopping',
   'power when the wings load the tires. Front roll stiffness at 60% settles the rear under power.',
-  'It leaves about 19 of 100 points unspent on purpose: every single change from it, including a',
+  'It leaves about 17 of 100 points unspent on purpose: every single change from it, including a',
   'tier 5 engine, stays legal, which makes it the base of the sensitivity sweep.',
 ].join(' ');

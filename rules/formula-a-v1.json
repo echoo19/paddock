@@ -65,8 +65,8 @@
     ],
     "drivetrain": {
       "FWD": 0,
-      "RWD": 4,
-      "AWD": 11
+      "RWD": 10,
+      "AWD": 14
     },
     "tire_compound": {
       "soft": 17,
@@ -81,7 +81,7 @@
     "brake_tier": [
       0,
       4,
-      8
+      4.5
     ],
     "front_wing_per_pct": 0.15,
     "rear_wing_per_pct": 0.18
@@ -96,10 +96,10 @@
       "track_limits_penalty_s": 5
     },
     "chassis": {
-      "base_mass_kg": 300,
-      "mass_per_m_wheelbase_kg": 40,
-      "mass_per_m_track_width_kg": 30,
-      "cg_height_m": 0.3,
+      "base_mass_kg": 407,
+      "mass_per_m_wheelbase_kg": 10,
+      "mass_per_m_track_width_kg": 10,
+      "cg_height_m": 0.36,
       "wheel_radius_m": 0.33,
       "yaw_inertia_factor": 1.5,
       "max_steer_rad": 0.4,
@@ -273,8 +273,8 @@
     },
     "drivetrains": {
       "FWD": {
-        "mass_kg": 35,
-        "efficiency": 0.93,
+        "mass_kg": 12,
+        "efficiency": 0.98,
         "front_torque_pct": 100
       },
       "RWD": {
@@ -300,7 +300,7 @@
         "grip_loss_at_full_wear": 0.25
       },
       "hard": {
-        "mu_peak": 1.43,
+        "mu_peak": 1.46,
         "wear_rate": 0.045,
         "grip_loss_at_full_wear": 0.2
       }
@@ -310,7 +310,7 @@
         "width_m": 0.22,
         "mu_scale": 0.96,
         "nominal_load_n": 1400,
-        "load_sensitivity": 0.035,
+        "load_sensitivity": 0.0805,
         "mass_kg": 36,
         "cd_a": 0.03
       },
@@ -318,7 +318,7 @@
         "width_m": 0.28,
         "mu_scale": 1,
         "nominal_load_n": 1600,
-        "load_sensitivity": 0.028,
+        "load_sensitivity": 0.0644,
         "mass_kg": 44,
         "cd_a": 0.07
       },
@@ -326,9 +326,9 @@
         "width_m": 0.34,
         "mu_scale": 1.035,
         "nominal_load_n": 1800,
-        "load_sensitivity": 0.022,
+        "load_sensitivity": 0.0506,
         "mass_kg": 58,
-        "cd_a": 0.18
+        "cd_a": 0.21
       }
     },
     "tire_model": {
@@ -342,17 +342,17 @@
       {
         "tier": 1,
         "mass_kg": 10,
-        "max_force_n": 6500
+        "max_force_n": 6800
       },
       {
         "tier": 2,
         "mass_kg": 14,
-        "max_force_n": 8500
+        "max_force_n": 12500
       },
       {
         "tier": 3,
-        "mass_kg": 19,
-        "max_force_n": 11500
+        "mass_kg": 16,
+        "max_force_n": 16000
       }
     ],
     "aero": {
