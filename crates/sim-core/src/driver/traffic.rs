@@ -76,6 +76,10 @@ const LANE_CHECK_M: f64 = 0.25;
 const LANE_GRIP_SHARE: f64 = 0.96;
 const LANE_HORIZON_M: f64 = 260.0;
 const LANE_CHECK_STEPS: u32 = 4;
+/// The lane's corner check brakes with this share of the car's straight-line braking (scaled
+/// by its grip): close to what its own profile brakes with, so a car behind another does not
+/// brake far earlier than its plan.
+const LANE_BRAKE_SHARE: f64 = 0.95;
 /// The lane's curvature is measured over this many samples either side.
 const LANE_CHORD_SAMPLES: isize = 3;
 
@@ -588,7 +592,16 @@ impl Racecraft {
         let mut accel_cap = f64::INFINITY;
         let mut follow_cap = f64::INFINITY;
         let mut leader: Option<(f64, Seen)> = None;
-        let my_brake = brake_decel(plan, me.v.max(5.0));
+        // Braking in hand: in a bend the tires carry the turn too, so less is left for braking
+        // (the friction circle at the lateral acceleration the line asks for here, and a little
+        // ahead).
+        let my_brake = {
+            let kappa = sample(&line.curvature, ds_c, me.s)
+                .abs()
+                .max(sample(&line.curvature, ds_c, me.s + me.v * 0.5).abs());
+            let use_lat = (me.v * me.v * kappa / plan.limits.a_lat(me.v).max(1.0)).min(1.0);
+            brake_decel(plan, me.v.max(5.0)) * (1.0 - use_lat * use_lat).max(0.1).sqrt()
+        };
         for c in cars {
             let gap = c.tail() - me.front();
             if c.ds <= 0.0 || gap > FOLLOW_HORIZON_M || gap < -0.5 * (me.along.1 - me.along.0) {
@@ -940,7 +953,7 @@ fn lane_speed_cap(
         let ok = grip * used.max(LANE_GRIP_SHARE * plan.limits.a_lat(p));
         if need > ok && need > 0.0 {
             let v_k = p * (ok / need).sqrt();
-            let b = FOLLOW_BRAKE_SHARE * grip * brake_decel(plan, v_k);
+            let b = LANE_BRAKE_SHARE * grip * brake_decel(plan, v_k);
             cap = cap.min((v_k * v_k + 2.0 * b * x).sqrt());
         }
         if x > v * v / (2.0 * 6.0) + 20.0 {
