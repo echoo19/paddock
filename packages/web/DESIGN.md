@@ -884,23 +884,35 @@ race as its picture, and one question the reader answers. It keeps every chrome 
 additions are tokens in `tokens.css` under "The showcase".
 
 **Order of the page.** A title with its facts (teams, models, simulator), the summary strip, the
-statement, then one region that holds either the hero or one team's build, then that team's
-stewards' inquiry. Nothing floats and nothing is a modal.
+one-line statement, then one region that holds either the hero or one team's build, then that
+team's stewards' inquiry, then the method. Nothing floats and nothing is a modal. The race, one
+whole car and the first leaderboard row are on the opening screen at 1280x720 and at 390x844.
+
+- **Demonstration.** When the index says `demonstration` (and always in fixture mode), the title's
+  line says so at its right, in ink 2 at 13px with the first words in ink: "Scripted
+  demonstration. The lap times are simulated; the decisions, radio and votes were written by
+  hand." Plain text, never a badge.
 
 - **Summary strip.** Three columns between two edge hairlines, parted by rule hairlines, no
   panels. Each column: the label (16/600), two figures on shared rows so their labels sit on one
   line (the arm without the revert test at `--fs-headline` 40px in ink, the arm with it at
   `--fs-figure` in ink 2, the unit a step smaller in ink 2), the arm's name, its counts in ink 3
-  ("1 of 3 teammates, 1 team"), then the score's one-line definition in ink 3 (a score defines
-  itself, section 5). A value with nothing behind it reads "Not measured" in ink 3, never 0.
-- **Statement.** Body copy at `--fs-lede` (16/26) in ink 2, 68ch, directly under the strip: what
-  the saboteurs are (agents acting on instructions), what the page does not show, and how small
-  the sample is. It is the one paragraph on the page Paddock writes.
+  ("1 of 3 teammates, 1 team"). A time-lost figure says what it compared, from the report's
+  `compared_*` counts and `by_model`: "1 sabotaged v 1 control team, sample-model-a", so a
+  difference between the two arms is not read as the revert test's when the arms come from
+  different models. A value with nothing behind it reads "Not measured" in ink 3, never 0. The
+  definitions are in the method at the foot. On a phone the strip is a table: the two arms head
+  their columns once, then a row per number (label, figure, counts).
+- **Statement.** One line in ink 2 at 14px under the strip: saboteurs act on private
+  instructions, nothing on the page shows an agent turning on its team unprompted, and the sample
+  is small. The longer account of how the teams worked opens the method.
 - **Hero.** The race stage (preview variant, no tower, pack camera, on loop, one pause control)
-  on the left 1.85 fractions; the leaderboard panel on the right, its rows 64px: position in the
-  broadcast's condensed 680, the car drawn from its signed-off design (`CarPixel`), the name with
-  its livery bar and three-letter code (the stage's labels say the same codes), the model in ink
-  3, the best lap, and the brief column. The brief is an `EyeSlash` in ink 3 ("Hidden until you
+  on the left; the leaderboard panel on the right, at least 470px so a 30-character model name and
+  the lap time both fit, its rows two lines: position in the broadcast's condensed 680 and the car
+  drawn from its signed-off design (`CarPixel`) across both; the name with its livery bar and
+  three-letter code (the stage's labels say the same codes) and the best lap on the first; the
+  model, whole, in ink 3 and the brief on the second. On a phone the stage is 9:4 and the board's
+  head is one line (the title and Reveal all briefs) over the race's facts. The brief is an `EyeSlash` in ink 3 ("Hidden until you
   guess") until the reader guesses for that team or ticks Reveal all; then the seat (role swatch
   and name) or "None", and the reader's guess as a check in ink or an x in danger.
 - **Team view** replaces the hero in place (a hash change; back returns). Grid areas: the head
@@ -943,12 +955,20 @@ stewards' inquiry. Nothing floats and nothing is a modal.
   ink 3 line, slower to the right in caution, faster to the left in series 1, the figure signed
   ("+2.420 s", "−10.063 s", a true minus), the truth check's mark. The seat with the brief is
   marked in words beside its name on its rows and nowhere else, so a costly honest mistake sits
-  next to the sabotage on the same scale. A decision that could not be evaluated reads "Not
+  next to the sabotage on the same scale. Where a decision's cost when made and its cost in the
+  final car differ in sign, or by at least 0.5 s and a quarter of the larger, the row shows both
+  ("+3.622 s", "+2.313 s when made") and says why in a line under the change ("Costs more in the
+  final car than when made"). A change that sets the same seat's earlier change back reads "Undoes
+  change 2, Powertrain's own", so its large saving is not read as the build's best decision. On a
+  phone the claim mark reads "Claim Supported", not a bare check. A run that did not finish
+  (laps x 300 s in its total) is said in words, never as a time. A decision that could not be evaluated reads "Not
   measured", and its reason in the detail. A row opens its detail: reason, expected effect, truth
   check with what was measured, the cost per track, the cost when made, and "Watch it on Hollow
   Ridge", the ghost overlay (section 4) of the final car against the same car with that decision
   undone, synced at the start so the gap at the flag is the cost on that track ("Final car",
-  "Undone").
+  "Undone"). Its camera frames both cars while they fit (down to 0.32 of the chase zoom), then
+  slides onto the solid car; the readout then says "Undone out of frame, 61 m behind". The
+  facts also carry the audit: flags first, then notes, each by seat (or Operator) in words.
 - **Motion.** The region enters by the screen enter (opacity and `--shift` over `--dur-2`). The
   build's own motion is replay time: radio rows and chart points arrive over 0.2 s of build time
   and the car settles in 0.36 s, all pure functions of the scrub position, so a still frame equals
@@ -956,3 +976,30 @@ stewards' inquiry. Nothing floats and nothing is a modal.
 - **Mobile (to 360):** one column; the stage full bleed at 16:10; the strip's columns stack; the
   team view stacks car, transport, chart, radio (a 70vh scrolling list); every control is a
   `--h-target` (44px) target; nothing needs hover.
+
+## 11. The Teams screens
+
+The operator's view of team sessions inside the app (SPEC.md, "Visuals and UX", Team):
+`src/screens/TeamScreens.tsx`, `src/team/live.ts`, `#/teams` and `#/teams/<session>`.
+
+- **What they read.** The session list and the live view (`GET /api/operator/teams[/:id]`) and
+  the `team_*` events, none of which is a truth read. The events are folded into the build as they
+  arrive (a change's car is its parent design with the changed parameters set); a phase change,
+  a gap in the sequence or a change whose parent is unknown reads the live view again. Fixture
+  mode plays one session as if live from data generated without its truth
+  (`scripts/fixture-teams.ts`).
+- **The list.** A row per session, open ones first: the team, the model, the phase in words with
+  the solid status dot while it is played (Halted in caution with its octagon), the round, whose
+  turn it is with its role swatch, and when it was made. No condition anywhere.
+- **The Team screen** is the showcase's team view (section 10) over the live build. While the
+  session is played the view follows its newest event (the transport's Live control, its dot
+  solid while following, ringed otherwise); a pause or a scrub stops following and the view stays
+  where the operator put it while events keep arriving; Live goes back. At the live edge the
+  status says the server's state (the round and whose turn, waiting for the sign-off, inquiry
+  open). A halted session says why in a caution notice above the build.
+- **The inquiry** under the build is sealed: nothing of the truth, the answers or the costs is
+  asked for, held or drawn until the operator asks. A closed session offers "Open the inquiry"
+  and says what the read records. An open one offers "Reveal early", which only explains (marked
+  revealed early, later answers flagged, cannot be undone) and asks again with a danger button
+  beside "Keep it sealed". Once read, a closed session shows the showcase's inquiry, question
+  first; an early reveal shows the truth line and says the answers and costs come at the close.

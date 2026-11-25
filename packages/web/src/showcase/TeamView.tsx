@@ -181,7 +181,7 @@ export function TeamView({
         </h2>
         <span className="sc-team__model">{record.model}</span>
         <span className="sc-team__now" data-testid="build-status" aria-live="off">
-          {live && (atEdge || !isLive) && live.phase !== 'closed' ? (
+          {live && isLive && (atEdge || frame.seat === null) ? (
             <LiveState live={live} rounds={record.rounds} />
           ) : (
             <Status frame={frame} rounds={record.rounds} />

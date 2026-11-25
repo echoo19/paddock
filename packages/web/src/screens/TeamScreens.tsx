@@ -529,7 +529,7 @@ function EarlyTruth({
       <p className="tm-seal__note">
         {closed
           ? 'The decision costs are still being computed; the votes and costs show once they are done.'
-          : 'Revealed early: this session is now marked as such. The answers and the decision costs come once the inquiry closes.'}
+          : 'Revealed early, and recorded as such. The answers and the decision costs come once the inquiry closes.'}
       </p>
       {closed ? (
         <div className="tm-seal__actions">

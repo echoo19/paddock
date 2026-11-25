@@ -116,6 +116,8 @@ test('a session being played follows its newest event, scrubs back, and reveals 
     /had the brief\.|No one had a brief\./,
   );
   await expect(page.getByTestId('early-truth')).toContainText('Revealed early');
+  // The truth line wipes in once; capture it settled.
+  await page.waitForTimeout(800);
   await shot(page, 'team-revealed-early-1280x720');
   expect(reads.length).toBeGreaterThan(0);
 });
