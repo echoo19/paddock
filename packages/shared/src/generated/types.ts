@@ -304,6 +304,10 @@ export type TeamSession = {
    */
   phase: 'joining' | 'build' | 'signoff' | 'inquiry' | 'closed';
   /**
+   * True when the operator ended the session before it finished (`paddock team abandon`). Its phase is then closed. Abandoned sessions are left out of the report and the showcase.
+   */
+  abandoned?: boolean;
+  /**
    * Ruleset id.
    */
   ruleset: string;
