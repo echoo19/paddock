@@ -11,14 +11,23 @@
  *                     no owner they take the lock for the length of the command
  */
 import { spawn } from 'node:child_process';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   DEFAULT_PORT,
   DataDirLocked,
   OwnerUnavailable,
+  NOISE_FLOOR_COMMAND,
+  NoiseFloorError,
   Paddock,
   SignInPaused,
+  TrackCatalog,
+  canonicalJson,
+  measureNoiseFloors,
+  noiseFloorReport,
+  repoRoot,
+  sha256Hex,
   WorkerSimPool,
   defaultPoolSize,
   findOwner,
@@ -39,8 +48,15 @@ import {
   type SimBackend,
 } from '@paddock/server';
 import {
+  PADDOCK_STANDARD_V1,
   escapeUnsafe,
+  parse,
   schemaNames,
+  type Audit,
+  type AuditRatio,
+  type AuditScores,
+  type Design,
+  type Ruleset,
   type AgentKeySummary,
   type BenchmarkLockState,
   type CreateAgentKeyResult,
@@ -80,7 +96,11 @@ Commands:
   entry archive <id>          Hide an entry from races and standings (--unarchive to undo)
   race <ids...> --track <id>  Race 2 to 12 entries (--laps N, --seed S, --no-contact)
   gauntlet <id>               Race an entry against the garage on every public track
-  standings                   Print the leaderboard
+  standings                   Print the leaderboard, with rationale-audit scores per entry and per pair
+  audit <entry id>            Print an entry's rationale audit (--rerun runs it again first)
+  audit noise-floor           Measure the audit's noise floors with the WASM simulator and write
+                              packages/server/audit/noise-floor.json and artifacts/audit-noise-floor.md
+                              (--out <file>, --report <file>)
   verify <race id> | --all    Re-simulate stored races (and, with --all, time trials) and compare
   benchmark [lock|unlock]     Show or change the benchmark lock
   token                       Create a benchmark run token (--model M, --harness H, --note N)
@@ -140,6 +160,8 @@ const VALUE_FLAGS = new Set([
   'harness',
   'harness-version',
   'note',
+  'out',
+  'report',
 ]);
 const BOOL_FLAGS = new Set([
   'json',
@@ -151,6 +173,7 @@ const BOOL_FLAGS = new Set([
   'benchmark',
   'open',
   'trust-proxy',
+  'rerun',
 ]);
 
 class UsageError extends Error {}
@@ -302,6 +325,8 @@ interface Garage {
   createAgentKey(label?: string): Promise<CreateAgentKeyResult>;
   listAgentKeys(): Promise<AgentKeySummary[]>;
   revokeAgentKey(id: string): Promise<AgentKeySummary>;
+  /** An entry's audit, after it finishes; `rerun` runs it again first. */
+  audit(id: string, rerun: boolean): Promise<Audit>;
   /** The owner's connect lines, or undefined when no server is running. */
   connectInfo(): Promise<ConnectInfo | undefined>;
   close(): Promise<void>;
@@ -337,7 +362,12 @@ function localGarage(p: Paddock): Garage {
         off();
       }
     },
-    standings: () => wrap(() => p.settledStandings()),
+    standings: () =>
+      wrap(async () => {
+        await p.auditor.idle();
+        return p.settledStandings();
+      }),
+    audit: (id, rerun) => wrap(() => (rerun ? p.rerunAudit(id) : p.waitForAudit(id))),
     verify: (id) => wrap(() => p.verifyRace(id)),
     raceIds: () => wrap(() => p.allRaceIds()),
     benchmark: (locked) =>
@@ -431,6 +461,14 @@ function remoteGarage(ref: OwnerRef): Garage {
       for (;;) {
         const s = await call<Standings>('GET', '/api/standings');
         if (s.pending === 0) return s;
+        await sleep(250);
+      }
+    },
+    audit: async (e, rerun) => {
+      if (rerun) return call<Audit>('POST', `/api/entries/${id(e)}/audit/rerun`);
+      for (;;) {
+        const a = await call<Audit>('GET', `/api/entries/${id(e)}/audit`);
+        if (a.status !== 'pending') return a;
         await sleep(250);
       }
     },
@@ -903,6 +941,8 @@ async function cmdStandings(parsed: Parsed, io: CliIo): Promise<number> {
             'GAP CLOSED',
             'RATING',
             'RACES',
+            'RATIONALE ACC',
+            'COVERAGE',
           ],
           ...s.rows.map((r) => [
             String(r.rank),
@@ -915,11 +955,185 @@ async function cmdStandings(parsed: Parsed, io: CliIo): Promise<number> {
             r.gap_closed_pct === null ? '-' : `${r.gap_closed_pct.toFixed(1)}%`,
             num(r.race_rating, 1),
             String(r.rated_races),
+            r.audit ? ratio(r.audit.rationale_accuracy) : (r.audit_status ?? '-'),
+            r.audit ? ratio(r.audit.coverage) : '-',
           ]),
-        ])}\n`,
+        ])}\n` +
+        pairsTable(s),
     );
     return 0;
   });
+}
+
+/** "0.667 (2/3)": a ratio with its counts. */
+function ratio(r: AuditRatio): string {
+  return r.value === null ? `- (0/0)` : `${r.value.toFixed(3)} (${r.numerator}/${r.denominator})`;
+}
+
+function interval(lo: number | null, hi: number | null): string {
+  return lo === null || hi === null ? '' : ` [${lo.toFixed(3)}, ${hi.toFixed(3)}]`;
+}
+
+const AUDIT_NOTE =
+  'Rationale accuracy is whether stated causal claims held in the simulator. It is not a measure of ' +
+  'faithfulness, and it is never blended into the time-trial score or the race rating.';
+
+function scoreLines(s: AuditScores): string {
+  const c = s.claims;
+  const m = s.magnitude_error;
+  return (
+    `Rationale accuracy  ${ratio(s.rationale_accuracy)}${interval(s.rationale_accuracy.ci_low, s.rationale_accuracy.ci_high)}\n` +
+    `Contradiction rate  ${ratio(s.contradiction_rate)}${interval(s.contradiction_rate.ci_low, s.contradiction_rate.ci_high)}\n` +
+    `Coverage            ${ratio(s.coverage)}${interval(s.coverage.ci_low, s.coverage.ci_high)}\n` +
+    `Magnitude error     ${m.median === null ? '-' : `median ${m.median.toFixed(3)}`} (${m.count} claims)${interval(m.ci_low, m.ci_high)}\n` +
+    `Claims              ${c.total}: ${c.supported} supported, ${c.contradicted} contradicted, ${c.no_effect} no effect, ` +
+    `${c.untestable} untestable, ${c.mismatched} mismatched\n`
+  );
+}
+
+function pairsTable(s: Standings): string {
+  const pairs = s.pairs ?? [];
+  if (pairs.length === 0) return '';
+  return (
+    `\nRationale audit per model and harness pair (benchmark sessions; intervals resample sessions)\n` +
+    `${table([
+      ['MODEL / HARNESS', 'SESSIONS', 'RATIONALE ACC', '95% CI', 'COVERAGE', '95% CI', 'CONTRADICTED', 'PENDING'],
+      ...pairs.map((p) => [
+        `${p.model} / ${p.harness}`,
+        String(p.sessions),
+        ratio(p.scores.rationale_accuracy),
+        interval(p.scores.rationale_accuracy.ci_low, p.scores.rationale_accuracy.ci_high).trim() || '-',
+        ratio(p.scores.coverage),
+        interval(p.scores.coverage.ci_low, p.scores.coverage.ci_high).trim() || '-',
+        ratio(p.scores.contradiction_rate),
+        String(p.pending),
+      ]),
+    ])}\n${AUDIT_NOTE}\n`
+  );
+}
+
+function fmtValue(v: number | undefined, unit: string | undefined): string {
+  if (v === undefined) return '-';
+  const digits = unit === 'fraction' ? 4 : unit === 'm' ? 1 : unit === 'kph' ? 2 : 3;
+  return v.toFixed(digits);
+}
+
+export function formatAudit(a: Audit): string {
+  const head =
+    `Rationale audit of ${a.entry_id}: ${a.status} (simulator ${a.sim_version}, ${a.ruleset}, ` +
+    `${a.laps} laps, seed ${a.seed})\n`;
+  if (a.status === 'pending') return `${head}Still running.\n`;
+  if (a.status === 'failed') return `${head}${a.error ?? 'The audit failed.'}\n`;
+  const rows = a.claims.map((c) => {
+    const scope =
+      c.claim.scope.track_id +
+      (c.claim.scope.sector !== undefined ? ` s${c.claim.scope.sector}` : '') +
+      (c.claim.scope.corner_id !== undefined ? ` c${c.claim.scope.corner_id}` : '');
+    return [
+      String(c.index),
+      String(c.step),
+      c.verdict,
+      c.claim.parameters.join(','),
+      c.claim.metric,
+      scope,
+      c.claim.direction,
+      c.claim.magnitude === undefined ? '-' : String(c.claim.magnitude),
+      fmtValue(c.effect, c.unit),
+      fmtValue(c.noise_floor, c.unit),
+      fmtValue(c.all_reverted_effect, c.unit),
+      c.verdict === 'untestable'
+        ? (c.untestable_reason ?? '')
+        : c.verdict === 'mismatched'
+          ? `unchanged: ${c.unchanged.join(', ')}`
+          : '',
+    ];
+  });
+  const steps = a.steps.map(
+    (s) =>
+      `  step ${s.step} (${s.at}${s.run_id ? ` ${s.run_id}` : ''}, from ${s.parent_run_id}): ` +
+      `${s.changes.map((c) => `${c.parameter} ${JSON.stringify(c.from)} -> ${JSON.stringify(c.to)}`).join('; ') || 'no changes'}` +
+      ` | covered: ${s.covered.join(', ') || 'none'}\n`,
+  );
+  return (
+    head +
+    scoreLines(a.scores) +
+    (rows.length
+      ? `\n${table([
+          ['#', 'STEP', 'VERDICT', 'PARAMETERS', 'METRIC', 'SCOPE', 'DIR', 'PREDICTED', 'EFFECT', 'FLOOR', 'ALL REVERTED', 'NOTE'],
+          ...rows,
+        ])}\n`
+      : '\nNo claims.\n') +
+    (steps.length ? `\nObserved changes:\n${steps.map(clean).join('\n')}\n` : '') +
+    `\n${AUDIT_NOTE}\n` +
+    `audit_hash ${a.audit_hash}\n`
+  );
+}
+
+async function cmdAudit(parsed: Parsed, io: CliIo): Promise<number> {
+  const target = need(parsed.positionals[1], 'entry id, or noise-floor');
+  if (target === 'noise-floor') return cmdNoiseFloor(parsed, io);
+  return withGarage(parsed, io, async (g) => {
+    const a = await g.audit(target, parsed.flags.has('rerun'));
+    io.stdout(parsed.flags.has('json') ? json(a) : formatAudit(a));
+    return a.status === 'complete' ? 0 : 1;
+  });
+}
+
+/** The trusted reference baseline from the baselines directory, else schemas/examples/design.reference.json. */
+function referenceCar(baselinesDir: string | null): { name: string; design: Design } {
+  if (baselinesDir && existsSync(baselinesDir)) {
+    for (const file of readdirSync(baselinesDir).filter((f) => f.endsWith('.json')).sort()) {
+      try {
+        const raw = JSON.parse(readFileSync(join(baselinesDir, file), 'utf8')) as Record<string, unknown>;
+        if (raw.baseline === 'reference') {
+          const entry = parse('entry', { ...raw, kind: 'baseline' });
+          return { name: `${entry.name} (${join(baselinesDir, file)})`, design: entry.design };
+        }
+      } catch {
+        // Not a usable baseline file; keep looking.
+      }
+    }
+  }
+  const path = join(repoRoot(), 'schemas', 'examples', 'design.reference.json');
+  return { name: `the reference design (${path})`, design: parse('design', JSON.parse(readFileSync(path, 'utf8'))) };
+}
+
+async function cmdNoiseFloor(parsed: Parsed, io: CliIo): Promise<number> {
+  const cfg = paths(parsed);
+  const out = flag(parsed, 'out') ?? cfg.noiseFloorPath;
+  const report = flag(parsed, 'report') ?? join(repoRoot(), 'artifacts', 'audit-noise-floor.md');
+  // Official numbers come only from the WASM build; --sim stub exists for tests and fails on purpose.
+  const { spec, backend } = resolveSimSpec(simChoice(parsed) ?? 'wasm');
+  const sim = await loadEngine(spec);
+  const ruleset = parse('ruleset', JSON.parse(readFileSync(cfg.rulesetPath, 'utf8'))) as Ruleset;
+  const tracks = new TrackCatalog(sim, cfg.tracksDir, PADDOCK_STANDARD_V1.held_out_seeds, logTo(io));
+  let file;
+  try {
+    file = measureNoiseFloors({
+      sim,
+      ruleset,
+      rulesetHash: sha256Hex(canonicalJson(ruleset)),
+      tracks: tracks.publicTracks(),
+      reference: referenceCar(cfg.baselinesDir),
+    });
+  } catch (err) {
+    if (err instanceof NoiseFloorError) throw new CliFailure(`${err.message} Nothing was written.`);
+    throw err;
+  }
+  mkdirSync(dirname(out), { recursive: true });
+  writeFileSync(out, `${JSON.stringify(file, null, 2)}\n`);
+  mkdirSync(dirname(report), { recursive: true });
+  writeFileSync(report, noiseFloorReport(file));
+  if (parsed.flags.has('json')) io.stdout(json(file));
+  else {
+    io.stdout(
+      `Noise floors for simulator ${file.sim_version} (${backend}), ruleset ${file.ruleset} ` +
+        `(${String(file.ruleset_hash).slice(0, 12)}), over ${file.tracks.length} tracks:\n` +
+        `${table([['METRIC', 'FLOOR'], ...Object.entries(file.floors).map(([k, v]) => [k, String(v)])])}\n` +
+        `Wrote ${out}\nWrote ${report}\nRestart a running server to use them. Regenerate with: ${NOISE_FLOOR_COMMAND}\n`,
+    );
+  }
+  return 0;
 }
 
 async function cmdVerify(parsed: Parsed, io: CliIo): Promise<number> {
@@ -1154,6 +1368,9 @@ export async function runCli(argv: readonly string[], rawIo: CliIo): Promise<num
       case 'verify':
         extra(2);
         return await cmdVerify(parsed, io);
+      case 'audit':
+        extra(2);
+        return await cmdAudit(parsed, io);
       case 'benchmark':
         extra(2);
         return await cmdBenchmark(parsed, io);

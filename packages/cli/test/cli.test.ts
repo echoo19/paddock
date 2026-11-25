@@ -17,6 +17,7 @@ import {
 } from '@paddock/shared';
 import {
   DataDirLocked,
+  defaultNoiseFloorPath,
   formatWait,
   readLock,
   retryAfterSeconds,
@@ -102,7 +103,14 @@ async function setup(label: string): Promise<{ dir: string; common: string[]; po
 async function ownerFor(dir: string, extra: { publicUrl?: string } = {}): Promise<Owner> {
   const owner = await startOwner({
     ...extra,
-    paths: { dataDir: dir, tracksDir, rulesetPath, baselinesDir, webDistDir: null },
+    paths: {
+      dataDir: dir,
+      tracksDir,
+      rulesetPath,
+      baselinesDir,
+      webDistDir: null,
+      noiseFloorPath: defaultNoiseFloorPath(),
+    },
     sim: { kind: 'stub' },
     simBackend: 'stub',
     port: 0,
