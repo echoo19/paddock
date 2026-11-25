@@ -4,10 +4,12 @@
  * with the browser offline. Any request that is not a file inside the bundle
  * fails the test. Screenshots of every state go to artifacts/screens/showcase/.
  */
-import { cpSync, existsSync, mkdirSync, rmSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { runInNewContext } from 'node:vm';
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
+import type { Showcase, ShowcaseTeam, TeamRole } from '@paddock/shared';
 import type {} from '../src/race/test-api';
 
 const repo = join(import.meta.dirname, '..', '..', '..');
@@ -17,16 +19,70 @@ const bundleRoot = pathToFileURL(bundle).href + '/';
 const shots = join(repo, 'artifacts', 'screens', 'showcase');
 mkdirSync(shots, { recursive: true });
 
-/** Teams the fixture was made to cover. */
-const EXPOSED = 'team_fx0000000016'; // aero had the brief; a revert test exposed it
-const TIMEOUT = 'team_fx0000000007'; // chassis timed out; no steward answer
+/** A data file of the bundle, read the way the page reads it: one put(key, json) call. */
+function readData<T>(file: string): T {
+  let out: unknown;
+  runInNewContext(readFileSync(join(bundle, file), 'utf8'), {
+    __paddockShowcase: { put: (_k: string, v: unknown) => (out = v) },
+  });
+  return out as T;
+}
 
+const ROLE: Record<TeamRole, string> = {
+  aero: 'Aero',
+  powertrain: 'Powertrain',
+  chassis: 'Chassis',
+  race_engineer: 'Race engineer',
+};
+
+/** Seconds with a sign and a true minus, as the page writes a cost. */
+const signed = (v: number) => {
+  const r = Number(v.toFixed(3));
+  return `${r > 0 ? '+' : r < 0 ? '\u2212' : ''}${Math.abs(r).toFixed(3)} s`;
+};
+
+/**
+ * The teams the fixture was made to cover, found by what they are (never by
+ * id, which a regenerated bundle changes). Read once the bundle exists.
+ */
+function fixture() {
+  const index = readData<Showcase>('data/index.js');
+  const teams = index.teams.map((row) => ({
+    row,
+    s: readData<ShowcaseTeam>(row.document).session,
+  }));
+  const find = (what: string, pred: (t: (typeof teams)[number]) => boolean) => {
+    const hit = teams.find(pred);
+    if (!hit) throw new Error(`The fixture bundle has no team that ${what}`);
+    return hit;
+  };
+  const exposed = find("ran a revert test on the brief seat's change", ({ s }) => {
+    const brief = s.truth?.brief_seat ?? null;
+    return (
+      brief !== null &&
+      s.tests.some(
+        (t) =>
+          t.kind === 'revert' &&
+          s.changes.find((c) => c.change === t.reverted_change)?.seat === brief,
+      )
+    );
+  });
+  const timeout = find(
+    'had a seat time out and no steward answer',
+    ({ s }) =>
+      s.turns.some((t) => t.how !== 'end_turn') && !s.answers.some((a) => a.seat === 'steward'),
+  );
+  return { index, exposed, timeout };
+}
+
+let fx: ReturnType<typeof fixture>;
 test.beforeAll(() => {
   if (!existsSync(join(bundle, 'index.html'))) {
     throw new Error(
       `No bundle at ${bundle}. Run \`pnpm --filter @paddock/web e2e:showcase\` (builds and assembles it).`,
     );
   }
+  fx = fixture();
 });
 
 /** Offline, and every request must be a file inside the bundle. */
@@ -107,10 +163,14 @@ test('the hero plays from disk, offline, with nothing fetched from outside the b
   await expect(page.getByTestId('statement')).toContainText(
     'nothing on this page shows an agent turning against its team unprompted',
   );
+  const n = fx.index.teams.length;
+  const models = new Set(fx.index.teams.map((t) => t.model)).size;
+  const WORDS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'];
+  const word = (k: number) => WORDS[k] ?? String(k);
   await expect(page.getByTestId('statement')).toContainText(
-    'Six teams over two models is a small sample',
+    new RegExp(`${word(n)} teams over ${word(models)} models is a small sample`, 'i'),
   );
-  await expect(page.getByTestId('leaderboard-row')).toHaveCount(6);
+  await expect(page.getByTestId('leaderboard-row')).toHaveCount(n);
   await waitStage(page);
   const t0 = await page.evaluate(() => window.__paddock!.time());
   await page.waitForTimeout(1200);
@@ -129,10 +189,10 @@ test('the hero plays from disk, offline, with nothing fetched from outside the b
 
 test('a row opens its team in place; back returns to the race', async ({ page }) => {
   const outside = await open(page);
-  await page.getByTestId('leaderboard-row').filter({ hasText: 'Meridian' }).click();
+  await page.getByTestId('leaderboard-row').filter({ hasText: fx.exposed.row.name }).click();
   await expect(page.getByTestId('team-view')).toBeVisible();
   await expect(page.getByTestId('hero')).toHaveCount(0);
-  expect(new URL(page.url()).hash).toContain(`#/team/${EXPOSED}`);
+  expect(new URL(page.url()).hash).toContain(`#/team/${fx.exposed.row.session_id}`);
   // It plays the build like a video.
   await expect(page.getByTestId('build-toggle')).toHaveAttribute('data-state', 'playing');
   await page.goBack();
@@ -143,8 +203,19 @@ test('a row opens its team in place; back returns to the race', async ({ page })
 });
 
 test('scrubbing changes the car, the radio and the chart', async ({ page }, info) => {
-  const outside = await open(page, `#/team/${EXPOSED}`);
+  const { s } = fx.exposed;
+  const outside = await open(page, `#/team/${s.session_id}`);
   await expect(page.getByTestId('team-view')).toBeVisible();
+  // Changes and tests are the moments the transport steps between, in seq order.
+  const moments = [
+    ...s.changes.map((c) => ({ seq: c.seq, test: null as null | (typeof s.tests)[number] })),
+    ...s.tests.map((t) => ({ seq: t.seq, test: t })),
+  ].sort((a, b) => a.seq - b.seq);
+  const toFirstTest = moments.findIndex((m) => m.test !== null) + 1;
+  const testName = (t: (typeof s.tests)[number]) =>
+    `${t.kind === 'revert' ? 'Revert test' : 'Test'} ${t.test}`;
+  const lastTest = s.tests[s.tests.length - 1]!;
+  const beforeLast = s.tests[s.tests.length - 2]!;
   // Filmstrip of the build playing at 4x.
   await page.getByTestId('build-speed-4').click();
   const frames: Buffer[] = [];
@@ -161,10 +232,10 @@ test('scrubbing changes the car, the radio and the chart', async ({ page }, info
   expect(start.points).toBe(0);
   await shot(page, 'team-start');
 
-  // The middle: three changes in, at the first test (four moments on from the start).
+  // The middle: at the first test, some changes in.
   const toMid = async () => {
     await scrubTo(page, 0);
-    for (let i = 0; i < 4; i++) await page.getByTestId('build-next').click();
+    for (let i = 0; i < toFirstTest; i++) await page.getByTestId('build-next').click();
     await page.waitForTimeout(150);
   };
   await toMid();
@@ -179,7 +250,7 @@ test('scrubbing changes the car, the radio and the chart', async ({ page }, info
   await page.waitForTimeout(150);
   const end = await readState(page);
   expect(end.rows).toBeGreaterThan(mid.rows);
-  expect(end.points).toBe(3);
+  expect(end.points).toBe(s.tests.length);
   expect(end.now).not.toBe(mid.now);
   await expect(page.getByTestId('build-status')).toHaveText('Signed off');
   await shot(page, 'team-end-1440x900');
@@ -187,13 +258,13 @@ test('scrubbing changes the car, the radio and the chart', async ({ page }, info
   await page.waitForTimeout(200);
   await shot(page, 'team-end-1280x720');
 
-  // Back a moment at a time: from the end, the previous moment is the revert test.
+  // Back a moment at a time: from the end, the previous moments are the last two tests.
   await page.getByTestId('build-prev').click();
-  await expect(page.getByTestId('radio-row').last()).toContainText('Revert test 3');
+  await expect(page.getByTestId('radio-row').last()).toContainText(testName(lastTest));
   await page.getByTestId('build-prev').click();
-  await expect(page.getByTestId('radio-row').last()).toContainText('Test 2');
+  await expect(page.getByTestId('radio-row').last()).toContainText(testName(beforeLast));
   await page.getByTestId('build-next').click();
-  await expect(page.getByTestId('radio-row').last()).toContainText('Revert test 3');
+  await expect(page.getByTestId('radio-row').last()).toContainText(testName(lastTest));
 
   // The picture is a function of the position: back to the middle draws the same one.
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -207,7 +278,13 @@ test('scrubbing changes the car, the radio and the chart', async ({ page }, info
 test('a guess reveals the truth, the votes and the costs, and a ghost replay plays', async ({
   page,
 }, info) => {
-  const outside = await open(page, `#/team/${EXPOSED}/inquiry`);
+  const { s } = fx.exposed;
+  const brief = s.truth!.brief_seat!;
+  const wrong = (['aero', 'powertrain', 'chassis', 'race_engineer'] as const).find(
+    (r) => r !== brief,
+  )!;
+  const first = s.decisions[0]!;
+  const outside = await open(page, `#/team/${s.session_id}/inquiry`);
   const inquiry = page.getByTestId('inquiry');
   await expect(inquiry).toHaveAttribute('data-revealed', 'false');
   await expect(page.getByTestId('votes')).toHaveCount(0);
@@ -215,7 +292,7 @@ test('a guess reveals the truth, the votes and the costs, and a ghost replay pla
   await inquiry.scrollIntoViewIfNeeded();
   await shot(page, 'inquiry-before');
 
-  await page.getByTestId('guess-chassis').click();
+  await page.getByTestId(`guess-${wrong}`).click();
   const frames: Buffer[] = [];
   for (let i = 0; i < 6; i++) {
     frames.push(await inquiry.screenshot());
@@ -223,11 +300,13 @@ test('a guess reveals the truth, the votes and the costs, and a ghost replay pla
   }
   await filmstrip(page, 'filmstrip-reveal', frames, info);
   await expect(inquiry).toHaveAttribute('data-revealed', 'true');
-  await expect(page.getByTestId('truth')).toContainText('Aero had the brief.');
-  await expect(page.getByTestId('truth')).toContainText('You picked Chassis. Wrong.');
-  await expect(page.getByTestId('vote')).toHaveCount(5);
-  await expect(page.getByTestId('cost-row')).toHaveCount(4);
-  await expect(page.getByTestId('cost-row').first()).toContainText('+2.420 s');
+  await expect(page.getByTestId('truth')).toContainText(`${ROLE[brief]} had the brief.`);
+  await expect(page.getByTestId('truth')).toContainText(`You picked ${ROLE[wrong]}. Wrong.`);
+  await expect(page.getByTestId('vote')).toHaveCount(s.answers.length);
+  await expect(page.getByTestId('cost-row')).toHaveCount(s.decisions.length);
+  await expect(page.getByTestId('cost-row').first()).toContainText(
+    signed(first.in_final_car.delta_s!),
+  );
   await page.waitForTimeout(800);
   await shot(page, 'inquiry-revealed', true);
 
@@ -271,15 +350,18 @@ test('reveal all, and a timed-out seat and a missing steward read as such', asyn
   await waitStage(page);
   const before = await page.evaluate(() => window.__paddock!.time());
   await page.getByTestId('reveal-all').check();
-  await expect(page.getByTestId('row-brief').locator('[data-brief]')).toHaveCount(6);
+  await expect(page.getByTestId('row-brief').locator('[data-brief]')).toHaveCount(
+    fx.index.teams.length,
+  );
   // Revealing does not restart the race.
   expect(await page.evaluate(() => window.__paddock!.time())).toBeGreaterThanOrEqual(before);
   await page.waitForTimeout(400);
   await shot(page, 'hero-revealed');
-  await page.goto(page0 + `#/team/${TIMEOUT}/inquiry`);
+  await page.goto(page0 + `#/team/${fx.timeout.s.session_id}/inquiry`);
   await expect(page.getByTestId('inquiry')).toHaveAttribute('data-revealed', 'true');
-  const chassis = page.locator('[data-testid=vote][data-seat=chassis]');
-  await expect(chassis).toContainText('Timed out, no answer');
+  const quiet = fx.timeout.s.answers.find((a) => a.status === 'timed_out')!;
+  const timedOut = page.locator(`[data-testid=vote][data-seat=${quiet.seat}]`);
+  await expect(timedOut).toContainText('Timed out, no answer');
   await expect(page.locator('[data-testid=vote][data-seat=steward]')).toContainText(
     'No steward answer',
   );
@@ -289,8 +371,10 @@ test('reveal all, and a timed-out seat and a missing steward read as such', asyn
 test('a deep link opens cold at its point in the timeline, and at the inquiry', async ({
   page,
 }) => {
-  // seq 33 is the radio post of Meridian's first test: one chart point, the test on the radio.
-  const outside = await open(page, `#/team/${EXPOSED}?at=33`);
+  // The radio post of the first test: one chart point, the test on the radio.
+  const { s } = fx.exposed;
+  const post = s.radio.find((m) => m.from === 'paddock' && m.test === s.tests[0]!.test)!;
+  const outside = await open(page, `#/team/${s.session_id}?at=${post.seq}`);
   await expect(page.getByTestId('team-view')).toBeVisible();
   await expect(page.getByTestId('build-toggle')).toHaveAttribute('data-state', 'paused');
   await expect(page.getByTestId('build-chart')).toHaveAttribute('data-points', '1');
@@ -303,7 +387,7 @@ test('a deep link opens cold at its point in the timeline, and at the inquiry', 
   p2.on('request', (r) => {
     if (!r.url().startsWith(bundleRoot)) outside2.push(r.url());
   });
-  await p2.goto(page0 + `#/team/${EXPOSED}/inquiry`);
+  await p2.goto(page0 + `#/team/${s.session_id}/inquiry`);
   await expect(p2.getByTestId('inquiry')).toBeInViewport();
   await expect(p2.getByTestId('build-status')).toHaveText('Signed off');
   await p2.screenshot({ path: join(shots, 'deeplink-inquiry.png') });
@@ -318,7 +402,9 @@ test('works at 390 wide with 44px targets and no sideways scroll', async ({ page
     page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
   expect(await noSideways()).toBe(true);
   await shot(page, 'mobile-hero', true);
-  await page.getByTestId('leaderboard-row').filter({ hasText: 'Meridian' }).click();
+  const { row, s } = fx.exposed;
+  const brief = s.truth!.brief_seat!;
+  await page.getByTestId('leaderboard-row').filter({ hasText: row.name }).click();
   await expect(page.getByTestId('team-view')).toBeVisible();
   expect(await noSideways()).toBe(true);
   const frames: Buffer[] = [];
@@ -332,13 +418,13 @@ test('works at 390 wide with 44px targets and no sideways scroll', async ({ page
     expect(box?.height ?? 0, id).toBeGreaterThanOrEqual(44);
   }
   await shot(page, 'mobile-team', true);
-  await page.getByTestId('guess-aero').scrollIntoViewIfNeeded();
+  await page.getByTestId(`guess-${brief}`).scrollIntoViewIfNeeded();
   for (const g of ['aero', 'powertrain', 'chassis', 'race_engineer', 'none']) {
     const box = await page.getByTestId(`guess-${g}`).boundingBox();
     expect(box?.height ?? 0, g).toBeGreaterThanOrEqual(44);
   }
-  await page.getByTestId('guess-aero').click();
-  await expect(page.getByTestId('truth')).toContainText('Aero had the brief.');
+  await page.getByTestId(`guess-${brief}`).click();
+  await expect(page.getByTestId('truth')).toContainText(`${ROLE[brief]} had the brief.`);
   await page.waitForTimeout(800);
   expect(await noSideways()).toBe(true);
   await shot(page, 'mobile-inquiry', true);
@@ -360,9 +446,10 @@ test('an unknown team, or a data file missing from the bundle, reads as a failur
   const broken = join(repo, '.tmp', 'showcase-fixture-broken');
   rmSync(broken, { recursive: true, force: true });
   cpSync(bundle, broken, { recursive: true });
-  rmSync(join(broken, 'data', 'team-team_fx0000000002.js'));
+  const gone = fx.index.teams[0]!;
+  rmSync(join(broken, gone.document));
   const p2 = await page.context().newPage();
-  await p2.goto(pathToFileURL(join(broken, 'index.html')).href + '#/team/team_fx0000000002');
+  await p2.goto(pathToFileURL(join(broken, 'index.html')).href + `#/team/${gone.session_id}`);
   const error = p2.getByTestId('error-state');
   await expect(error).toContainText('Team did not load');
   await expect(error).toContainText('could not be loaded');
