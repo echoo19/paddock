@@ -104,6 +104,9 @@ const HELD_STUCK_S: f64 = 8.0;
 /// room only for this share of the line's lateral acceleration.
 const TRAFFIC_BRAKE_MS2: f64 = 3.0;
 const TRAFFIC_BRAKE_LAT_SHARE: f64 = 0.5;
+/// An attacking car uses the braking envelope where the line is straighter than this radius,
+/// m.
+const ATTACK_RADIUS_M: f64 = 150.0;
 /// The lane's rate and acceleration are taken against at least this speed, m/s.
 const LANE_MIN_MS: f64 = 3.0;
 /// Off the road, a recovering car waits for a car coming up behind within this many seconds
@@ -702,7 +705,20 @@ fn race(
     };
     let fresh = sample_at(&plan.speed, ds, s + reach);
     let worn = sample_at(&plan.speed_worn, ds, s + reach);
-    let planned = (fresh + (worn - fresh) * worn_share).max(MIN_TARGET_MS);
+    let mut planned = (fresh + (worn - fresh) * worn_share).max(MIN_TARGET_MS);
+    // Attacking on a straight (in another car's tow, or passing): the plan's speed there is
+    // what clean-air drive gives, and the car may have more. It uses all it has, up to the
+    // speed from which it can still brake for the corners ahead.
+    if let Some(a) = adjust
+        && a.attack
+    {
+        let straight = |x: f64| sample_at(&line.curvature, ds, x).abs() < 1.0 / ATTACK_RADIUS_M;
+        if straight(s) && straight(s + reach) {
+            let fresh = sample_at(&plan.envelope, ds, s + reach);
+            let worn = sample_at(&plan.envelope_worn, ds, s + reach);
+            planned = planned.max(fresh + (worn - fresh) * worn_share);
+        }
+    }
     let mut v_target = (planned * scale).min(v_turn);
     if understeer {
         v_target = v_target.min(UNDERSTEER_SLOW * v);

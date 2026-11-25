@@ -122,7 +122,8 @@ pub fn generate_track(seed: u32) -> Result<Track, SimError>;
   forward pass: the profile holds the speed the simulator's limiter settles at. Tire wear
   lowers the grip limits only: a second profile at the compound's full-wear grip loss,
   interpolated by the grip the tires have lost, so a power-limited straight is not slowed by
-  worn tires.
+  worn tires. The braking pass alone (the envelope, fresh and worn) is kept too: racecraft lets an
+  attacking car run up to it on a straight.
 - **Controller** (`control.rs`): second-order path tracking onto the line with curvature
   feedforward, steering from the kinematic angle plus a linear slip estimate, a lateral
   integral, yaw-rate damping, countersteer when the rear passes 80% of its peak slip angle,
@@ -173,16 +174,23 @@ pub fn generate_track(seed: u32) -> Result<Track, SimError>;
     harder braking than the plan, braking keeps less room for the turn.
   A pass starts where the line is straight and settled when the car ahead in the corridor is
   close, holding this car up (or slower than the plan there), and the car would be alongside
-  before the next braking zone at its closing speed in the tow (it waits in the tow until that
-  margin is small), or from within 5 m on the inside into a braking zone; it picks the side
-  with room, the inside of the next corner when both have it. It ends when complete (tail
-  1.5 m clear of the other's nose), when the other car pulls 45 m away, when the lane has been
-  off the road for 1 s or is off it before the car is alongside, or at the braking zone when
-  the car is not alongside (or diving within 5 m). Stuck detection does not count time held
-  back by traffic (up to 8 s). A recovering car never drives into a car ahead whose body
-  overlaps its own across the road. With no car in
-  sight and the lane back on the line racecraft returns nothing and the controller is exactly
-  the time-trial controller.
+  before the next braking zone at its closing speed (the larger of what it has now and, held
+  back, its plan's speed here over the other car's speed), or from within 5 m on the inside
+  into a braking zone; of the sides with room it takes the inside of the next corner if the
+  pass is on there, else the other. A lap with no braking zone has no deadline. It ends when
+  complete (tail 1.5 m clear of the other's nose), when the other car pulls 45 m away, when
+  the lane has been off the road for 1 s or is off it before the car is alongside, or at the
+  braking zone when the car is not alongside (or diving within 5 m). A car within 40 m of the
+  car ahead or passing *attacks*: on a straight its speed target is its braking envelope (the
+  profile's braking pass, the speed from which it can still brake for every corner) rather
+  than the clean-air plan, so a tow is not spent on lifting. Stuck detection does not count
+  time held back by traffic (up to 8 s). A recovering car never drives into a car ahead whose
+  body overlaps its own across the road. Stations behind the start of the lap wrap to its
+  end. The wake's grip loss is measured at the speed the downforce was made at, and is not
+  carried into the corner while passing (the passer will be out of the wake). An exact tie
+  between cars ahead goes by position on the road, not grid order. With no car in sight and
+  the lane back on the line racecraft returns nothing and the controller is exactly the
+  time-trial controller.
 - **Generator** (`generator.rs`): see its module docs. Version 1, ids `gen-1-<seed>`.
 
 Any change to the driver changes time-trial replay hashes, including the pinned one in

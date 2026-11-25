@@ -127,13 +127,14 @@ const PASS_COMMIT_S: f64 = 0.3;
 /// From the inside of the corner a pass may go on into the braking zone with the car's nose up
 /// to this far behind the other car's tail, m.
 const PASS_DIVE_M: f64 = 5.0;
+/// A car this close behind another (m) is in its tow and may use more speed than its plan on a
+/// straight.
+const ATTACK_GAP_M: f64 = 40.0;
+/// On a lap without a braking zone a pass starts at this closing speed, m/s.
+const PASS_CLOSING_MIN_MS: f64 = 0.5;
 /// A pass starts only if, at the current closing speed, the car's nose gets this far past the
 /// other car's tail before the braking zone (or within [`PASS_DIVE_M`] of it on the inside), m.
 const PASS_REACH_MARGIN_M: f64 = 1.0;
-/// It pulls out once the gain in hand at the braking zone is down to this many meters plus
-/// this many seconds of the closing speed.
-const PASS_SLACK_M: f64 = 3.0;
-const PASS_SLACK_S: f64 = 1.0;
 /// A pass does not start where the line is tighter than this radius, m.
 const CORNER_RADIUS_M: f64 = 150.0;
 /// Nor where the line moves more than this across the road (m) over the next stretch (m).
@@ -276,6 +277,8 @@ pub(crate) struct Adjust {
     pub v_cap: f64,
     /// Highest acceleration following allows, m/s^2 (infinite when nothing is ahead).
     pub accel_cap: f64,
+    /// Attacking: on a straight the car may go faster than its plan (it has a tow).
+    pub attack: bool,
 }
 
 /// This car in the track frame.
@@ -391,12 +394,19 @@ fn me_of(input: &DriverInput<'_>) -> Me {
 
 fn sample(values: &[f64], ds: f64, s: f64) -> f64 {
     let n = values.len().max(1);
+    // A station behind the start of the lap is near its end (a car just behind across the
+    // start line).
+    let s = if s < 0.0 { s + n as f64 * ds } else { s };
     let f = (s / ds).max(0.0);
     let i = (f.floor() as usize) % n;
     let j = (i + 1) % n;
     let u = f - f.floor();
     let a = values.get(i).copied().unwrap_or(0.0);
     let b = values.get(j).copied().unwrap_or(0.0);
+    if a.is_infinite() || b.is_infinite() {
+        // "None on the lap" (an infinite distance) stays infinite rather than becoming NaN.
+        return if u == 0.0 { a } else { a.max(b) };
+    }
     a + (b - a) * u
 }
 
@@ -745,11 +755,17 @@ impl Racecraft {
             let (cap, a) = follow(plan, &me, c, gap, my_brake, gap_s);
             follow_cap = follow_cap.min(cap);
             accel_cap = accel_cap.min(a);
-            if leader.is_none_or(|(g, _)| gap < g) {
+            // The nearest car ahead leads; an exact tie goes by where the cars are, not by
+            // their grid order.
+            let rank = |g: f64, o: &Seen| (g, (o.offset - me.offset).abs(), o.x, o.y);
+            if leader.is_none_or(|(g, o)| rank(gap, c) < rank(g, &o)) {
                 leader = Some((gap, *c));
             }
         }
         self.gap = leader.map_or(f64::INFINITY, |(g, _)| g);
+        // Attacking: in another car's tow or passing, the car may have more drive than its
+        // clean-air plan assumes.
+        let attack = self.pass.is_some() || leader.is_some_and(|(g, _)| g < ATTACK_GAP_M);
         if squeezed && squeezed_by_ahead {
             // No room beside a car level or ahead: drop back behind it.
             accel_cap = accel_cap.min(-SQUEEZE_BRAKE_SHARE * my_brake);
@@ -796,19 +812,24 @@ impl Racecraft {
             // the speed it is closing at now (in the tow, until late on the straight), or close
             // enough behind to stay on the inside into it; a slow car ahead is passed whenever
             // there is room.
+            let p_here = sample(&plan.speed, ds_c, me.s);
             let reaches = |side: f64| {
-                let closing = (me.v_along - c.v_along).max(0.0);
-                // The same deadline a pass in progress is judged at.
+                // Closing speed: what it has now, or, held back by the other car, what its own
+                // plan has here over the other car's speed (following eats the closing speed it
+                // would have).
+                let closing = (me.v_along - c.v_along).max(p_here - c.v_along).max(0.0);
+                // The same deadline a pass in progress is judged at (none on a lap without a
+                // braking zone: any closing speed will do).
+                if !brake_in.is_finite() {
+                    return closing > PASS_CLOSING_MIN_MS;
+                }
                 let time_left = (brake_in - commit_m).max(0.0) / me.v.max(1.0);
                 let needed = if side == corner.0 {
                     gap - PASS_DIVE_M
                 } else {
                     gap + PASS_REACH_MARGIN_M
                 };
-                // Late: stay in the tow while the gain in hand is more than enough, and pull out
-                // once it is only just enough.
-                let slack = closing * time_left - needed;
-                (0.0..=PASS_SLACK_M + closing * PASS_SLACK_S).contains(&slack)
+                closing * time_left >= needed
             };
             // Out-braking: close behind into a braking zone, take the inside of the corner.
             let braking = brake_in < commit_m;
@@ -869,7 +890,9 @@ impl Racecraft {
         // loss is measured (the downforce the last step produced against what the car makes in
         // clean air at that speed), the worst of the last moments held and recovering slowly.
         let last = input.last;
-        let clean = (plan.model.q_front + plan.model.q_rear) * last.speed_ms * last.speed_ms;
+        // The downforce was made at the speed the last step started from.
+        let v_made = (last.speed_ms - last.ax_body_ms2 * crate::DT).max(0.0);
+        let clean = (plan.model.q_front + plan.model.q_rear) * v_made * v_made;
         let weight = plan.model.m * plan.model.g;
         let grip_now = if clean > 1.0 {
             ((weight + last.downforce_front_n + last.downforce_rear_n) / (weight + clean))
@@ -879,7 +902,9 @@ impl Racecraft {
         };
         let held = if self.grip > 0.0 { self.grip } else { 1.0 };
         self.grip = grip_now.min(held + crate::DT / GRIP_RECOVER_S).min(1.0);
-        let short = self.grip < GRIP_CHECK;
+        // Passing, the car will be out of the wake by the corner (beside the other car, or back
+        // in the wake after giving up early enough to be measured again).
+        let short = self.grip < GRIP_CHECK && self.pass.is_none();
         let lane_cap = if lane_shift > LANE_CHECK_M || short {
             let sign_shift = if target_shift.abs() >= self.shift.abs() {
                 target_shift
@@ -906,6 +931,7 @@ impl Racecraft {
             shift_a: self.shift_a,
             v_cap,
             accel_cap,
+            attack,
         })
     }
 }
@@ -1132,4 +1158,24 @@ pub(crate) fn rejoin_wait(input: &DriverInput<'_>, window_s: f64) -> bool {
             && closing > 0.0
             && (c.front() - me.tail()).abs() < c.v_along * window_s + 5.0
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_station_behind_the_start_of_the_lap_is_near_its_end() {
+        let values: Vec<f64> = (0..10).map(f64::from).collect();
+        // 10 samples 2 m apart: -1 m is halfway between the last sample and the first.
+        assert!((sample(&values, 2.0, -1.0) - 4.5).abs() < 1e-12);
+        assert!((sample(&values, 2.0, 3.0) - 1.5).abs() < 1e-12);
+    }
+
+    #[test]
+    fn no_braking_zone_on_the_lap_is_an_infinite_distance_not_nan() {
+        let values = vec![f64::INFINITY; 8];
+        assert_eq!(sample(&values, 2.0, 5.3), f64::INFINITY);
+        assert_eq!(sample(&values, 2.0, 4.0), f64::INFINITY);
+    }
 }

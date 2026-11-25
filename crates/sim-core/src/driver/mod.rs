@@ -160,6 +160,11 @@ pub(crate) struct Plan {
     /// the controller interpolates by the grip actually lost. Wear changes the grip-limited parts
     /// of the lap (cornering, braking, traction) and nothing that power or the limiter sets.
     pub speed_worn: Vec<f64>,
+    /// The braking envelope on fresh and on fully worn tires (`profile::Profile::envelope`):
+    /// where the plan is limited by drive, a car with more drive than its plan (in another
+    /// car's tow) may go faster, up to the speed from which it can still brake for the corners.
+    pub envelope: Vec<f64>,
+    pub envelope_worn: Vec<f64>,
     /// Grip loss of the worn profile (the compound's loss at full wear), 0-1.
     pub worn_loss: f64,
     /// The car's limits at the planning grip.
@@ -302,10 +307,12 @@ impl Driver {
         let model = model::CarModel::new(spec);
         let line = line.for_use(spec, track);
         let limits = profile::Limits::new(&model, PLAN_GRIP);
-        let speed = profile::Profile::build(&model, &limits, &line).v;
+        let fresh = profile::Profile::build(&model, &limits, &line);
         let worn_loss = spec.tire_grip_loss_at_full_wear.clamp(0.0, 0.9);
         let worn = profile::Limits::new(&model, PLAN_GRIP * (1.0 - worn_loss));
-        let speed_worn = profile::Profile::build(&model, &worn, &line).v;
+        let worn = profile::Profile::build(&model, &worn, &line);
+        let (speed, envelope) = (fresh.v, fresh.envelope);
+        let (speed_worn, envelope_worn) = (worn.v, worn.envelope);
         let (corner_dir, corner_dist) = next_where(&line.seg, |i| {
             let k = line.curvature.get(i).copied().unwrap_or(0.0);
             (k.abs() > 1.0 / CORNER_RADIUS_M).then(|| k.signum())
@@ -327,6 +334,8 @@ impl Driver {
                 line,
                 speed,
                 speed_worn,
+                envelope,
+                envelope_worn,
                 worn_loss,
                 limits,
                 corner_dir,
