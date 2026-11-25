@@ -279,6 +279,23 @@ pub struct ReplayEvent {
         skip_serializing_if = "Option::is_none"
     )]
     pub intensity: Option<f64>,
+    /// For penalty events: who gave it. Absent means track limits; the simulator sets it only
+    /// on the steward penalty event at time 0.
+    #[serde(
+        default,
+        deserialize_with = "super::non_null",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub source: Option<PenaltySource>,
+}
+
+/// Who gave a penalty, `ReplayEvent.source`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(remote = "Self")]
+#[serde(rename_all = "snake_case")]
+pub enum PenaltySource {
+    TrackLimits,
+    Stewards,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -338,4 +355,4 @@ impl ReplayEvent {
 }
 
 json_object!(Replay, RaceCar, ReplayCar, ReplayBody, ReplayEvent);
-json_string_enum!(ReplayFormat, ReplayKind, ReplayEventType);
+json_string_enum!(ReplayFormat, ReplayKind, ReplayEventType, PenaltySource);

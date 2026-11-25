@@ -7,7 +7,8 @@ mod common;
 
 use serde_json::{Value, json};
 use sim_core::{
-    ErrorCode, RaceRequest, RaceResponse, ReplayEvent, ReplayEventType, RunStatus, api,
+    ErrorCode, PenaltySource, RaceRequest, RaceResponse, ReplayEvent, ReplayEventType, RunStatus,
+    api,
 };
 
 use common::{SchemaSet, read_repo_json};
@@ -95,12 +96,14 @@ fn absent_and_zero_give_identical_bytes() {
             assert_eq!(out.result.replay_hash, base.result.replay_hash);
             assert_eq!(out.result.result_hash, base.result.result_hash);
         }
-        // No race without a steward penalty has a penalty event at time 0.
+        // No race without a steward penalty has a penalty event at time 0, and no event in it
+        // carries a source.
         assert!(
             !events(&base)
                 .iter()
                 .any(|e| e.kind == ReplayEventType::Penalty && e.t_s == 0.0)
         );
+        assert!(events(&base).iter().all(|e| e.source.is_none()));
     }
 }
 
@@ -156,6 +159,7 @@ fn penalised_first_car_across_is_classified_behind_a_later_finisher() {
     penalty_event.car = first;
     penalty_event.lap = Some(1);
     penalty_event.time_s = Some(penalty);
+    penalty_event.source = Some(PenaltySource::Stewards);
     expected.insert(1, penalty_event);
     for e in &mut expected {
         if e.kind == ReplayEventType::Finish && e.car == first {
@@ -212,8 +216,10 @@ fn round3(x: f64) -> f64 {
 /// track-limits time and never changes frames.
 #[test]
 fn penalty_events_at_time_zero_and_driving_unchanged() {
-    // Cars that carry a steward penalty and also go beyond track limits.
+    // Cars that carry a steward penalty and also go beyond track limits; races with a
+    // track-limits penalty event next to the steward ones.
     let mut combined = 0;
+    let mut limits_events = 0;
     for (k, track) in TRACKS.iter().enumerate() {
         for seed in [3u32, 11] {
             let plain = request_json(track, 4, 2, seed + k as u32);
@@ -232,18 +238,46 @@ fn penalty_events_at_time_zero_and_driving_unchanged() {
             let at_zero: Vec<_> = ev
                 .iter()
                 .filter(|e| e.kind == ReplayEventType::Penalty && e.t_s == 0.0)
-                .map(|e| (e.car, e.lap, e.time_s, e.x, e.y))
+                .map(|e| (e.car, e.lap, e.time_s, e.x, e.y, e.source))
                 .collect();
             assert_eq!(
                 at_zero,
                 vec![
-                    (1, Some(1), Some(600.0), None, None),
-                    (3, Some(1), Some(12.25), None, None)
+                    (
+                        1,
+                        Some(1),
+                        Some(600.0),
+                        None,
+                        None,
+                        Some(PenaltySource::Stewards)
+                    ),
+                    (
+                        3,
+                        Some(1),
+                        Some(12.25),
+                        None,
+                        None,
+                        Some(PenaltySource::Stewards)
+                    )
                 ]
             );
             assert_eq!(ev[1].kind, ReplayEventType::Penalty);
             assert_eq!(ev[2].kind, ReplayEventType::Penalty);
             assert_eq!(ev.len(), events(&base).len() + 2);
+            // Every other penalty event is track limits: after time 0 and with no source.
+            let limits: Vec<_> = ev
+                .iter()
+                .filter(|e| e.kind == ReplayEventType::Penalty && e.t_s > 0.0)
+                .collect();
+            assert!(limits.iter().all(|e| e.source.is_none()), "{limits:?}");
+            assert!(
+                ev.iter()
+                    .filter(|e| e.source.is_some())
+                    .all(|e| e.kind == ReplayEventType::Penalty && e.t_s == 0.0)
+            );
+            if !limits.is_empty() {
+                limits_events += 1;
+            }
             for (i, extra) in [(1usize, 600.0), (2, 0.0), (3, 12.25), (0, 0.0)] {
                 let id = format!("car{}", i + 1);
                 let find = |r: &RaceResponse| {
@@ -270,6 +304,10 @@ fn penalty_events_at_time_zero_and_driving_unchanged() {
     assert!(
         combined > 0,
         "no race combined a steward penalty with track limits"
+    );
+    assert!(
+        limits_events > 0,
+        "no race had a track-limits penalty event"
     );
 }
 

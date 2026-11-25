@@ -34,10 +34,10 @@ use crate::validate::check_ruleset;
 use crate::vehicle::DT;
 use crate::vehicle::{AirScale, CarState, Controls, STEP_HZ, StepOutput};
 use crate::{
-    CarSpec, Classification, FastestLap, Incident, IncidentType, RaceCar, RaceRequest,
-    RaceResponse, RaceResult, Replay, ReplayBody, ReplayCar, ReplayChannels, ReplayEvent,
-    ReplayEventType, ReplayFormat, ReplayKind, Ruleset, RunStatus, SIM_VERSION, SimError, Track,
-    replay_flags,
+    CarSpec, Classification, FastestLap, Incident, IncidentType, PenaltySource, RaceCar,
+    RaceRequest, RaceResponse, RaceResult, Replay, ReplayBody, ReplayCar, ReplayChannels,
+    ReplayEvent, ReplayEventType, ReplayFormat, ReplayKind, Ruleset, RunStatus, SIM_VERSION,
+    SimError, Track, replay_flags,
 };
 
 use contact::{Body, Exits, Path, Solver};
@@ -439,14 +439,17 @@ pub fn run_race_with(
         x: None,
         y: None,
         intensity: None,
+        source: None,
     }];
-    // Steward penalties: one event each at the start, charged to lap 1, in grid order.
+    // Steward penalties: one event each at the start, charged to lap 1, marked as the stewards',
+    // in grid order. Track-limits penalty events carry no source.
     for (i, r) in racers.iter().enumerate() {
         if r.steward_s > 0.0 {
             let penalty = r.steward_s;
             events.push(event(0.0, ReplayEventType::Penalty, i, |e| {
                 e.lap = Some(1);
                 e.time_s = Some(penalty);
+                e.source = Some(PenaltySource::Stewards);
             }));
         }
     }
@@ -977,6 +980,7 @@ fn event(
         x: None,
         y: None,
         intensity: None,
+        source: None,
     };
     fill(&mut e);
     e

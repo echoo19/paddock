@@ -399,6 +399,22 @@ fn run_race_steward_penalty_envelopes() {
     assert_eq!(out["replay"]["events"][1]["t_s"], json!(0.0));
     assert_eq!(out["replay"]["events"][1]["car"], json!(1));
     assert_eq!(out["replay"]["events"][1]["time_s"], json!(600.0));
+    assert_eq!(out["replay"]["events"][1]["source"], json!("stewards"));
+    let sourced: Vec<&Value> = out["replay"]["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|e| e.get("source").is_some())
+        .collect();
+    assert_eq!(sourced.len(), 1, "only the steward event has a source");
+    let plain: Value = serde_json::from_str(&plain).unwrap();
+    assert!(
+        plain["value"]["replay"]["events"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|e| e.get("source").is_none())
+    );
 }
 
 #[test]

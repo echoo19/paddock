@@ -72,6 +72,7 @@ pub fn run_scripted(request: &ScriptedRequest) -> Result<ScriptedResponse, SimEr
         x: None,
         y: None,
         intensity: None,
+        source: None,
     }];
 
     // Whole steps, then one shorter step for any remainder, so the run ends at duration_s.

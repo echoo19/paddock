@@ -99,7 +99,16 @@ const withPenalty = (p) => {
 assert.equal(sim.run_race(withPenalty(0)), raceA);
 const penalised = valueOf(sim.run_race(withPenalty(30)));
 assert.deepEqual(penalised.replay.frames, race.replay.frames);
-assert.deepEqual(penalised.replay.events[1], { t_s: 0, type: 'penalty', car: 0, lap: 1, time_s: 30 });
+assert.deepEqual(penalised.replay.events[1], {
+  t_s: 0,
+  type: 'penalty',
+  car: 0,
+  lap: 1,
+  time_s: 30,
+  source: 'stewards',
+});
+assert.equal(penalised.replay.events.filter((e) => 'source' in e).length, 1);
+assert.ok(race.replay.events.every((e) => !('source' in e)));
 assert.equal(errorOf(sim.run_race(withPenalty(601))).code, 'invalid_request');
 const badRace = errorOf(sim.run_race(JSON.stringify({ ...JSON.parse(raceRequest), cars: [] })));
 assert.equal(badRace.code, 'invalid_request');
