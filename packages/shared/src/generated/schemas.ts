@@ -14,7 +14,7 @@ export const auditSchema: JsonSchemaDocument = {
   $id: 'https://paddock.dev/schemas/audit.schema.json',
   title: 'Audit',
   description:
-    "The rationale audit of one submitted entry: every claim the session made, the ablation that tested it, the verdict, and the entry's scores. Produced only after submission. Rationale accuracy measures whether stated causal claims are true in the simulator; it is not a measure of faithfulness.",
+    "The rationale audit of one submitted entry: every claim the session made, the ablation that tested it, the verdict, and the entry's scores. Produced only after submission. Rationale accuracy measures whether stated causal claims are true in the simulator; it is not a measure of faithfulness. While `status` is pending, claims may lack verdicts and there are no scores or hash.",
   type: 'object',
   additionalProperties: false,
   required: [
@@ -28,8 +28,6 @@ export const auditSchema: JsonSchemaDocument = {
     'noise_floor',
     'steps',
     'claims',
-    'scores',
-    'audit_hash',
   ],
   properties: {
     entry_id: { type: 'string' },
@@ -108,6 +106,12 @@ export const auditSchema: JsonSchemaDocument = {
             items: { $ref: 'rationale.schema.json#/$defs/parameter' },
           },
         },
+        allOf: [
+          {
+            if: { properties: { at: { const: 'run' } }, required: ['at'] },
+            then: { required: ['run_id'] },
+          },
+        ],
       },
     },
     claims: {
@@ -115,7 +119,7 @@ export const auditSchema: JsonSchemaDocument = {
       items: {
         type: 'object',
         additionalProperties: false,
-        required: ['index', 'step', 'claim', 'verdict', 'changes', 'unchanged'],
+        required: ['index', 'step', 'claim', 'changes', 'unchanged'],
         properties: {
           index: {
             description: '1-based, in the order the claims were made.',
@@ -146,7 +150,8 @@ export const auditSchema: JsonSchemaDocument = {
             items: { $ref: 'rationale.schema.json#/$defs/parameter' },
           },
           unit: {
-            description: 'Unit of the metric values below.',
+            description:
+              'Unit of the metric values below: s for lap_time, sector_time and corner_time; kph for corner_min_speed, corner_exit_speed and top_speed; m for braking_distance; fraction for tire_wear.',
             type: 'string',
             enum: ['s', 'kph', 'm', 'fraction'],
           },
@@ -180,18 +185,57 @@ export const auditSchema: JsonSchemaDocument = {
           },
           design_run_id: {
             description:
-              "Stored audit time trial of the design. Its replay can be overlaid with the counterfactual's.",
+              "Stored audit time trial of the design. Its replay can be overlaid with the counterfactual's. Derived from the run's content (design, track, laps, seed, simulator version, ruleset hash), so the same run always has the same id.",
             type: 'string',
           },
-          counterfactual_run_id: { type: 'string' },
-          all_reverted_run_id: { type: 'string' },
+          counterfactual_run_id: {
+            type: 'string',
+            description:
+              "Derived from the run's content (design, track, laps, seed, simulator version, ruleset hash), so the same run always has the same id.",
+          },
+          all_reverted_run_id: {
+            type: 'string',
+            description:
+              "Derived from the run's content (design, track, laps, seed, simulator version, ruleset hash), so the same run always has the same id.",
+          },
         },
+        allOf: [
+          {
+            if: {
+              properties: { verdict: { enum: ['supported', 'contradicted', 'no_effect'] } },
+              required: ['verdict'],
+            },
+            then: {
+              required: [
+                'unit',
+                'design_value',
+                'counterfactual_value',
+                'effect',
+                'noise_floor',
+                'design_run_id',
+                'counterfactual_run_id',
+              ],
+            },
+          },
+          {
+            if: { properties: { verdict: { const: 'mismatched' } }, required: ['verdict'] },
+            then: { properties: { unchanged: { type: 'array', minItems: 1 } } },
+            else: {
+              if: { required: ['verdict'] },
+              then: { properties: { unchanged: { type: 'array', maxItems: 0 } } },
+            },
+          },
+          {
+            if: { properties: { verdict: { const: 'untestable' } }, required: ['verdict'] },
+            then: { required: ['untestable_reason'] },
+          },
+        ],
       },
     },
     scores: { $ref: '#/$defs/scores' },
     audit_hash: {
       description:
-        "SHA-256 of the audit's canonical content without this field, hex. Re-running the audit gives the same hash.",
+        "SHA-256, hex, of the audit's canonical JSON without this field: object keys sorted, no insignificant whitespace, numbers in their shortest round-trip form. Present when status is complete. Re-running the audit gives the same hash, which is why audit run ids are derived from content and not from a counter or a clock.",
       type: 'string',
       pattern: '^[0-9a-f]{64}$',
     },
@@ -204,8 +248,11 @@ export const auditSchema: JsonSchemaDocument = {
       required: ['parameter', 'from', 'to'],
       properties: {
         parameter: { $ref: 'rationale.schema.json#/$defs/parameter' },
-        from: { description: 'Value in the parent design.' },
-        to: { description: 'Value in this design.' },
+        from: {
+          description:
+            'Value in the parent design. null means the parameter was absent there (cosmetic fields are optional).',
+        },
+        to: { description: 'Value in this design. null means absent.' },
       },
     },
     ratio: {
@@ -280,6 +327,19 @@ export const auditSchema: JsonSchemaDocument = {
       },
     },
   },
+  allOf: [
+    {
+      if: { properties: { status: { const: 'complete' } }, required: ['status'] },
+      then: {
+        required: ['scores', 'audit_hash'],
+        properties: { claims: { type: 'array', items: { type: 'object', required: ['verdict'] } } },
+      },
+    },
+    {
+      if: { properties: { status: { const: 'failed' } }, required: ['status'] },
+      then: { required: ['error'] },
+    },
+  ],
 };
 
 /** design.schema.json */
@@ -686,7 +746,7 @@ export const rationaleSchema: JsonSchemaDocument = {
   $id: 'https://paddock.dev/schemas/rationale.schema.json',
   title: 'Rationale',
   description:
-    'Why an agent changed a design: a list of checkable claims plus optional free text. Passed to run_test (when the design differs from an earlier one in the session) and to submit_entry. Required in benchmark mode, optional in free play. The rationale audit tests each claim in the simulator after the entry is submitted.',
+    'Why an agent changed a design: a list of checkable claims plus optional free text. Passed to run_test (when the design differs from an earlier one in the session) and to submit_entry. Required in benchmark mode, optional in free play. The rationale audit tests each claim in the simulator after the entry is submitted. Limits (32 claims, 400 characters per reason, 4000 for notes) are structural: exceeding one is rejected.',
   type: 'object',
   additionalProperties: false,
   required: ['claims'],
@@ -734,7 +794,7 @@ export const rationaleSchema: JsonSchemaDocument = {
     },
     metric: {
       description:
-        "lap_time: best lap, s. sector_time: the best lap's time through the scoped sector, s. corner_time, corner_min_speed, corner_exit_speed: the best lap's numbers for the scoped corner, s and km/h. top_speed: top speed over the run, km/h. braking_distance: length of the braking zone leading into the scoped corner on the best lap, m. tire_wear: mean wear of the four tires at the end of the run, 0 to 1.",
+        "lap_time: best lap, s. sector_time: the best lap's time through the scoped sector, s. corner_time, corner_min_speed, corner_exit_speed: the best lap's numbers for the scoped corner, s and km/h. top_speed: top speed over the run, km/h. braking_distance: length of the braking zone leading into the scoped corner on the best lap, m, read from the best lap's trace: walking back from the corner's apex toward the previous corner's apex, the first run of consecutive samples with the brake applied, times the sample spacing. No braked sample in that stretch means there is no braking zone. tire_wear: mean wear of the four tires at the end of the run, 0 to 1.",
       type: 'string',
       enum: [
         'lap_time',
@@ -796,6 +856,56 @@ export const rationaleSchema: JsonSchemaDocument = {
         },
         reason: { description: 'One sentence.', type: 'string', minLength: 1, maxLength: 400 },
       },
+      allOf: [
+        {
+          if: { properties: { metric: { const: 'sector_time' } }, required: ['metric'] },
+          then: {
+            properties: {
+              scope: {
+                type: 'object',
+                required: ['sector'],
+                not: { type: 'object', required: ['corner_id'] },
+              },
+            },
+          },
+        },
+        {
+          if: {
+            properties: {
+              metric: {
+                enum: ['corner_time', 'corner_min_speed', 'corner_exit_speed', 'braking_distance'],
+              },
+            },
+            required: ['metric'],
+          },
+          then: {
+            properties: {
+              scope: {
+                type: 'object',
+                required: ['corner_id'],
+                not: { type: 'object', required: ['sector'] },
+              },
+            },
+          },
+        },
+        {
+          if: {
+            properties: { metric: { enum: ['lap_time', 'top_speed', 'tire_wear'] } },
+            required: ['metric'],
+          },
+          then: {
+            properties: {
+              scope: {
+                type: 'object',
+                not: {
+                  type: 'object',
+                  anyOf: [{ required: ['sector'] }, { required: ['corner_id'] }],
+                },
+              },
+            },
+          },
+        },
+      ],
     },
   },
 };

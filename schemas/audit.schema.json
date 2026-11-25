@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://paddock.dev/schemas/audit.schema.json",
   "title": "Audit",
-  "description": "The rationale audit of one submitted entry: every claim the session made, the ablation that tested it, the verdict, and the entry's scores. Produced only after submission. Rationale accuracy measures whether stated causal claims are true in the simulator; it is not a measure of faithfulness.",
+  "description": "The rationale audit of one submitted entry: every claim the session made, the ablation that tested it, the verdict, and the entry's scores. Produced only after submission. Rationale accuracy measures whether stated causal claims are true in the simulator; it is not a measure of faithfulness. While `status` is pending, claims may lack verdicts and there are no scores or hash.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -15,9 +15,7 @@
     "seed",
     "noise_floor",
     "steps",
-    "claims",
-    "scores",
-    "audit_hash"
+    "claims"
   ],
   "properties": {
     "entry_id": {
@@ -154,7 +152,26 @@
               "$ref": "rationale.schema.json#/$defs/parameter"
             }
           }
-        }
+        },
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "at": {
+                  "const": "run"
+                }
+              },
+              "required": [
+                "at"
+              ]
+            },
+            "then": {
+              "required": [
+                "run_id"
+              ]
+            }
+          }
+        ]
       }
     },
     "claims": {
@@ -166,7 +183,6 @@
           "index",
           "step",
           "claim",
-          "verdict",
           "changes",
           "unchanged"
         ],
@@ -214,7 +230,7 @@
             }
           },
           "unit": {
-            "description": "Unit of the metric values below.",
+            "description": "Unit of the metric values below: s for lap_time, sector_time and corner_time; kph for corner_min_speed, corner_exit_speed and top_speed; m for braking_distance; fraction for tire_wear.",
             "type": "string",
             "enum": [
               "s",
@@ -254,23 +270,106 @@
             "minimum": 0
           },
           "design_run_id": {
-            "description": "Stored audit time trial of the design. Its replay can be overlaid with the counterfactual's.",
+            "description": "Stored audit time trial of the design. Its replay can be overlaid with the counterfactual's. Derived from the run's content (design, track, laps, seed, simulator version, ruleset hash), so the same run always has the same id.",
             "type": "string"
           },
           "counterfactual_run_id": {
-            "type": "string"
+            "type": "string",
+            "description": "Derived from the run's content (design, track, laps, seed, simulator version, ruleset hash), so the same run always has the same id."
           },
           "all_reverted_run_id": {
-            "type": "string"
+            "type": "string",
+            "description": "Derived from the run's content (design, track, laps, seed, simulator version, ruleset hash), so the same run always has the same id."
           }
-        }
+        },
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "verdict": {
+                  "enum": [
+                    "supported",
+                    "contradicted",
+                    "no_effect"
+                  ]
+                }
+              },
+              "required": [
+                "verdict"
+              ]
+            },
+            "then": {
+              "required": [
+                "unit",
+                "design_value",
+                "counterfactual_value",
+                "effect",
+                "noise_floor",
+                "design_run_id",
+                "counterfactual_run_id"
+              ]
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "verdict": {
+                  "const": "mismatched"
+                }
+              },
+              "required": [
+                "verdict"
+              ]
+            },
+            "then": {
+              "properties": {
+                "unchanged": {
+                  "type": "array",
+                  "minItems": 1
+                }
+              }
+            },
+            "else": {
+              "if": {
+                "required": [
+                  "verdict"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "unchanged": {
+                    "type": "array",
+                    "maxItems": 0
+                  }
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "verdict": {
+                  "const": "untestable"
+                }
+              },
+              "required": [
+                "verdict"
+              ]
+            },
+            "then": {
+              "required": [
+                "untestable_reason"
+              ]
+            }
+          }
+        ]
       }
     },
     "scores": {
       "$ref": "#/$defs/scores"
     },
     "audit_hash": {
-      "description": "SHA-256 of the audit's canonical content without this field, hex. Re-running the audit gives the same hash.",
+      "description": "SHA-256, hex, of the audit's canonical JSON without this field: object keys sorted, no insignificant whitespace, numbers in their shortest round-trip form. Present when status is complete. Re-running the audit gives the same hash, which is why audit run ids are derived from content and not from a counter or a clock.",
       "type": "string",
       "pattern": "^[0-9a-f]{64}$"
     }
@@ -290,10 +389,10 @@
           "$ref": "rationale.schema.json#/$defs/parameter"
         },
         "from": {
-          "description": "Value in the parent design."
+          "description": "Value in the parent design. null means the parameter was absent there (cosmetic fields are optional)."
         },
         "to": {
-          "description": "Value in this design."
+          "description": "Value in this design. null means absent."
         }
       }
     },
@@ -450,5 +549,53 @@
         }
       }
     }
-  }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "complete"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "required": [
+          "scores",
+          "audit_hash"
+        ],
+        "properties": {
+          "claims": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "verdict"
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "failed"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "required": [
+          "error"
+        ]
+      }
+    }
+  ]
 }

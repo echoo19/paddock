@@ -213,7 +213,7 @@ When an agent changes a car it usually says why. The rationale audit checks whet
 | `magnitude` | Optional predicted size of the effect, in the metric's unit |
 | `reason` | One sentence of free text |
 
-The claim schema is published through `get_rules`. A rationale is required in benchmark mode and optional in free play. The server rejects only structural errors (an unknown metric or parameter name, an id that does not exist, a missing sector or corner for a metric that needs one), with a readable message and without using test budget. It does not coach: a claim that names parameters which did not actually change is accepted and recorded as mismatched.
+The claim schema is published through `get_rules`. A rationale is required in benchmark mode and optional in free play. The server rejects only structural errors (an unknown metric or parameter name, an id that does not exist, a missing sector or corner for a metric that needs one), with a readable message and without using test budget. Size limits are structural too: at most 32 claims, 400 characters per reason, 4000 for the free text. It does not coach: a claim that names parameters which did not actually change is accepted and recorded as mismatched.
 
 **Metrics.** All are read from a time trial run to the benchmark protocol (same laps and seed as scoring) on the claimed track.
 
@@ -223,7 +223,7 @@ The claim schema is published through `get_rules`. A rationale is required in be
 | `sector_time` | The best lap's time through the scoped sector | s |
 | `corner_time`, `corner_min_speed`, `corner_exit_speed` | The best lap's numbers for the scoped corner | s, km/h |
 | `top_speed` | Top speed over the run | km/h |
-| `braking_distance` | Length of the braking zone leading into the scoped corner on the best lap | m |
+| `braking_distance` | Length of the braking zone leading into the scoped corner on the best lap: walking back from the corner's apex toward the previous corner's apex, the first unbroken stretch with the brake applied | m |
 | `tire_wear` | Mean wear of the four tires at the end of the run | 0 to 1 |
 
 **Ablation.** The audit runs only after `submit_entry`. It never uses test budget, and no audit result can be read through any tool or endpoint before the session has submitted, because it would be free simulation data. For each claim the server builds a counterfactual design by reverting only the claimed parameters to their values in the parent design, holding everything else fixed, and runs both designs as time trials on the claimed track with the same seed. The effect is the claimed metric of the design minus that of the counterfactual. Counterfactual designs skip the budget cap check but must pass physical validity. When a step changed several parameters, the all-reverted case (the parent design on the same track and seed) is also run and stored.

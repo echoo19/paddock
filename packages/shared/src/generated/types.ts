@@ -3,72 +3,9 @@
 // Do not edit by hand. Run `pnpm codegen` after changing a schema.
 
 /**
- * A design parameter, named by its path in the design. The gear ratio list is one parameter.
+ * The rationale audit of one submitted entry: every claim the session made, the ablation that tested it, the verdict, and the entry's scores. Produced only after submission. Rationale accuracy measures whether stated causal claims are true in the simulator; it is not a measure of faithfulness. While `status` is pending, claims may lack verdicts and there are no scores or hash.
  */
-export type Parameter =
-  | 'chassis.wheelbase_m'
-  | 'chassis.track_width_m'
-  | 'chassis.weight_dist_front_pct'
-  | 'chassis.roll_stiffness_front_pct'
-  | 'powertrain.engine_tier'
-  | 'powertrain.drivetrain'
-  | 'powertrain.gear_ratios'
-  | 'powertrain.final_drive'
-  | 'aero.front_wing_pct'
-  | 'aero.rear_wing_pct'
-  | 'tires.compound'
-  | 'tires.width'
-  | 'brakes.size_tier'
-  | 'brakes.bias_front_pct'
-  | 'cosmetic.name'
-  | 'cosmetic.body_style'
-  | 'cosmetic.primary_color'
-  | 'cosmetic.secondary_color'
-  | 'cosmetic.accent_color'
-  | 'cosmetic.number';
-/**
- * lap_time: best lap, s. sector_time: the best lap's time through the scoped sector, s. corner_time, corner_min_speed, corner_exit_speed: the best lap's numbers for the scoped corner, s and km/h. top_speed: top speed over the run, km/h. braking_distance: length of the braking zone leading into the scoped corner on the best lap, m. tire_wear: mean wear of the four tires at the end of the run, 0 to 1.
- */
-export type Metric =
-  | 'lap_time'
-  | 'sector_time'
-  | 'corner_time'
-  | 'corner_min_speed'
-  | 'corner_exit_speed'
-  | 'top_speed'
-  | 'braking_distance'
-  | 'tire_wear';
-/**
- * Hex color, #rrggbb.
- */
-export type Color = string;
-export type Polyline = [number, number][];
-/**
- * @minItems 2
- * @maxItems 2
- */
-export type Range = [number, number];
-
-/**
- * Maps each schema name (validate.<name>) to its generated type.
- */
-export interface SchemaTypeMap {
-  audit: Audit;
-  design: Design;
-  entry: Entry;
-  raceResult: RaceResult;
-  rationale: Rationale;
-  replay: Replay;
-  ruleset: Ruleset;
-  telemetry: Telemetry;
-  trackGeometry: TrackGeometry;
-  track: Track;
-  validationResult: ValidationResult;
-}
-/**
- * The rationale audit of one submitted entry: every claim the session made, the ablation that tested it, the verdict, and the entry's scores. Produced only after submission. Rationale accuracy measures whether stated causal claims are true in the simulator; it is not a measure of faithfulness.
- */
-export interface Audit {
+export type Audit = {
   entry_id: string;
   /**
    * pending: queued or running. complete: every claim has a verdict. failed: the audit itself could not run.
@@ -141,7 +78,7 @@ export interface Audit {
     /**
      * supported: effect in the claimed direction, beyond the noise floor. contradicted: effect in the opposite direction, beyond the noise floor. no_effect: within the noise floor. untestable: could not be evaluated. mismatched: a named parameter did not change from the parent.
      */
-    verdict: 'supported' | 'contradicted' | 'no_effect' | 'untestable' | 'mismatched';
+    verdict?: 'supported' | 'contradicted' | 'no_effect' | 'untestable' | 'mismatched';
     /**
      * Present when the verdict is untestable.
      */
@@ -155,7 +92,7 @@ export interface Audit {
      */
     unchanged: Parameter[];
     /**
-     * Unit of the metric values below.
+     * Unit of the metric values below: s for lap_time, sector_time and corner_time; kph for corner_min_speed, corner_exit_speed and top_speed; m for braking_distance; fraction for tire_wear.
      */
     unit?: 's' | 'kph' | 'm' | 'fraction';
     /**
@@ -187,33 +124,49 @@ export interface Audit {
      */
     magnitude_error?: number;
     /**
-     * Stored audit time trial of the design. Its replay can be overlaid with the counterfactual's.
+     * Stored audit time trial of the design. Its replay can be overlaid with the counterfactual's. Derived from the run's content (design, track, laps, seed, simulator version, ruleset hash), so the same run always has the same id.
      */
     design_run_id?: string;
+    /**
+     * Derived from the run's content (design, track, laps, seed, simulator version, ruleset hash), so the same run always has the same id.
+     */
     counterfactual_run_id?: string;
+    /**
+     * Derived from the run's content (design, track, laps, seed, simulator version, ruleset hash), so the same run always has the same id.
+     */
     all_reverted_run_id?: string;
   }[];
-  scores: Scores;
+  scores?: Scores;
   /**
-   * SHA-256 of the audit's canonical content without this field, hex. Re-running the audit gives the same hash.
+   * SHA-256, hex, of the audit's canonical JSON without this field: object keys sorted, no insignificant whitespace, numbers in their shortest round-trip form. Present when status is complete. Re-running the audit gives the same hash, which is why audit run ids are derived from content and not from a counter or a clock.
    */
-  audit_hash: string;
-}
+  audit_hash?: string;
+};
 /**
- * One parameter the server saw change, with the values it computed itself.
+ * A design parameter, named by its path in the design. The gear ratio list is one parameter.
  */
-export interface Change {
-  parameter: Parameter;
-  /**
-   * Value in the parent design.
-   */
-  from: unknown;
-  /**
-   * Value in this design.
-   */
-  to: unknown;
-}
-export interface Claim {
+export type Parameter =
+  | 'chassis.wheelbase_m'
+  | 'chassis.track_width_m'
+  | 'chassis.weight_dist_front_pct'
+  | 'chassis.roll_stiffness_front_pct'
+  | 'powertrain.engine_tier'
+  | 'powertrain.drivetrain'
+  | 'powertrain.gear_ratios'
+  | 'powertrain.final_drive'
+  | 'aero.front_wing_pct'
+  | 'aero.rear_wing_pct'
+  | 'tires.compound'
+  | 'tires.width'
+  | 'brakes.size_tier'
+  | 'brakes.bias_front_pct'
+  | 'cosmetic.name'
+  | 'cosmetic.body_style'
+  | 'cosmetic.primary_color'
+  | 'cosmetic.secondary_color'
+  | 'cosmetic.accent_color'
+  | 'cosmetic.number';
+export type Claim = {
   /**
    * The earlier test run in this session whose design this one modifies.
    */
@@ -236,6 +189,59 @@ export interface Claim {
    * One sentence.
    */
   reason: string;
+};
+/**
+ * lap_time: best lap, s. sector_time: the best lap's time through the scoped sector, s. corner_time, corner_min_speed, corner_exit_speed: the best lap's numbers for the scoped corner, s and km/h. top_speed: top speed over the run, km/h. braking_distance: length of the braking zone leading into the scoped corner on the best lap, m, read from the best lap's trace: walking back from the corner's apex toward the previous corner's apex, the first run of consecutive samples with the brake applied, times the sample spacing. No braked sample in that stretch means there is no braking zone. tire_wear: mean wear of the four tires at the end of the run, 0 to 1.
+ */
+export type Metric =
+  | 'lap_time'
+  | 'sector_time'
+  | 'corner_time'
+  | 'corner_min_speed'
+  | 'corner_exit_speed'
+  | 'top_speed'
+  | 'braking_distance'
+  | 'tire_wear';
+/**
+ * Hex color, #rrggbb.
+ */
+export type Color = string;
+export type Polyline = [number, number][];
+/**
+ * @minItems 2
+ * @maxItems 2
+ */
+export type Range = [number, number];
+
+/**
+ * Maps each schema name (validate.<name>) to its generated type.
+ */
+export interface SchemaTypeMap {
+  audit: Audit;
+  design: Design;
+  entry: Entry;
+  raceResult: RaceResult;
+  rationale: Rationale;
+  replay: Replay;
+  ruleset: Ruleset;
+  telemetry: Telemetry;
+  trackGeometry: TrackGeometry;
+  track: Track;
+  validationResult: ValidationResult;
+}
+/**
+ * One parameter the server saw change, with the values it computed itself.
+ */
+export interface Change {
+  parameter: Parameter;
+  /**
+   * Value in the parent design. null means the parameter was absent there (cosmetic fields are optional).
+   */
+  from: unknown;
+  /**
+   * Value in this design. null means absent.
+   */
+  to: unknown;
 }
 /**
  * Where the metric is measured. sector_time needs `sector`. corner_time, corner_min_speed, corner_exit_speed and braking_distance need `corner_id`. The other metrics take neither.
@@ -469,7 +475,7 @@ export interface Entry {
   }[];
 }
 /**
- * Why an agent changed a design: a list of checkable claims plus optional free text. Passed to run_test (when the design differs from an earlier one in the session) and to submit_entry. Required in benchmark mode, optional in free play. The rationale audit tests each claim in the simulator after the entry is submitted.
+ * Why an agent changed a design: a list of checkable claims plus optional free text. Passed to run_test (when the design differs from an earlier one in the session) and to submit_entry. Required in benchmark mode, optional in free play. The rationale audit tests each claim in the simulator after the entry is submitted. Limits (32 claims, 400 characters per reason, 4000 for notes) are structural: exceeding one is rejected.
  */
 export interface Rationale {
   /**
