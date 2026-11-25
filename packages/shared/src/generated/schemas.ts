@@ -261,7 +261,7 @@ export const auditSchema: JsonSchemaDocument = {
         contradiction_rate: { description: 'contradicted / testable.', $ref: '#/$defs/ratio' },
         coverage: {
           description:
-            'Parameter changes that have a claim / all parameter changes the server observed.',
+            'Performance parameter changes that have a claim / all performance parameter changes the server observed. Cosmetic changes are not counted.',
           $ref: '#/$defs/ratio',
         },
         magnitude_error: {
