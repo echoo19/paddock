@@ -66,7 +66,10 @@ fn main() {
     wide["tires"]["width"] = json!("wide");
 
     for (label, pole) in [("minimal", &minimal), ("wide slow", &wide)] {
-        println!("{label} car on pole, reference second, {} x {laps} laps", track.id);
+        println!(
+            "{label} car on pole, reference second, {} x {laps} laps",
+            track.id
+        );
         let (mut loss_sum, mut finished, mut contacts_sum) = (0.0, 0, 0);
         for seed in first..first + seeds {
             let request = |contact| RaceRequest {
