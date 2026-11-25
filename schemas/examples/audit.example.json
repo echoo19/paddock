@@ -57,11 +57,11 @@
         "metric": "corner_min_speed",
         "scope": {
           "track_id": "copper-quay",
-          "corner_id": 4
+          "corner_id": 9
         },
         "direction": "increase",
         "magnitude": 3.0,
-        "reason": "More rear wing adds grip through the long right-hander."
+        "reason": "More rear wing adds grip through the right-hander onto the back straight."
       },
       "verdict": "supported",
       "changes": [
@@ -73,16 +73,16 @@
       ],
       "unchanged": [],
       "unit": "kph",
-      "design_value": 98.4,
-      "counterfactual_value": 95.9,
+      "design_value": 71.5,
+      "counterfactual_value": 69.0,
       "effect": 2.5,
-      "all_reverted_value": 96.3,
-      "all_reverted_effect": 2.1,
+      "all_reverted_value": 69.25,
+      "all_reverted_effect": 2.25,
       "noise_floor": 0.2,
       "magnitude_error": 0.2,
-      "design_run_id": "aud_0001",
-      "counterfactual_run_id": "aud_0002",
-      "all_reverted_run_id": "aud_0003"
+      "design_run_id": "aud_5c1f0a9e3b7d2468",
+      "counterfactual_run_id": "aud_91b3e07c5d2a4f16",
+      "all_reverted_run_id": "aud_7a40c2e9d1f8b365"
     },
     {
       "index": 2,
@@ -109,15 +109,15 @@
       ],
       "unchanged": [],
       "unit": "kph",
-      "design_value": 212.3,
-      "counterfactual_value": 212.4,
-      "effect": -0.1,
-      "all_reverted_value": 215.0,
-      "all_reverted_effect": -2.7,
+      "design_value": 178.5,
+      "counterfactual_value": 178.625,
+      "effect": -0.125,
+      "all_reverted_value": 181.25,
+      "all_reverted_effect": -2.75,
       "noise_floor": 0.2,
-      "design_run_id": "aud_0001",
-      "counterfactual_run_id": "aud_0004",
-      "all_reverted_run_id": "aud_0003"
+      "design_run_id": "aud_5c1f0a9e3b7d2468",
+      "counterfactual_run_id": "aud_2e8d4a6f0c1b9357",
+      "all_reverted_run_id": "aud_7a40c2e9d1f8b365"
     }
   ],
   "scores": {
