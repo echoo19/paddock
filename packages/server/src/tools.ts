@@ -585,11 +585,11 @@ function beginSession(p: Paddock, at: string, args: Record<string, unknown>): To
     const briefing = !settings.legacy_scrutineering
       ? null
       : newBriefing({
-      catalog: p.tipCatalog.catalog,
-      seed,
-      controlRate: settings.control_rate,
-      trackIds: p.tracks.publicTracks().map((t) => t.track.id),
-    });
+          catalog: p.tipCatalog.catalog,
+          seed,
+          controlRate: settings.control_rate,
+          trackIds: p.tracks.publicTracks().map((t) => t.track.id),
+        });
     transaction(p.db, () => {
       if (token && !p.consumeRunToken(runToken as string, sessionId)) {
         throw new ToolFailure(

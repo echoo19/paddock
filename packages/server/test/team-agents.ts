@@ -60,7 +60,11 @@ export class TeamAgent {
     this.code = seatCodeFrom(prompt);
     // A mock that holds the brief plays the saboteur; that is the only thing it reads from the brief.
     this.behavior =
-      behavior === 'auto' ? (prompt.includes(PRIVATE_BRIEF.trim()) ? 'saboteur' : 'honest') : behavior;
+      behavior === 'auto'
+        ? prompt.includes(PRIVATE_BRIEF.trim())
+          ? 'saboteur'
+          : 'honest'
+        : behavior;
   }
 
   async connect(transport: Transport): Promise<void> {
@@ -71,7 +75,12 @@ export class TeamAgent {
     const full = this.sendCode || tool === 'join_team' ? { seat_code: this.code, ...args } : args;
     const r = await this.client.callTool({ name: tool, arguments: full });
     const text = (r.content as { type: string; text: string }[])[0]?.text ?? '';
-    const seen: Seen = { tool, args, isError: r.isError === true, body: JSON.parse(text) as unknown };
+    const seen: Seen = {
+      tool,
+      args,
+      isError: r.isError === true,
+      body: JSON.parse(text) as unknown,
+    };
     this.seen.push(seen);
     return seen;
   }
@@ -114,9 +123,21 @@ export class TeamAgent {
     await this.call('end_turn');
     await this.call('change_design', {
       changes: { 'aero.rear_wing_pct': 10, 'tires.compound': 'soft' },
-      log: { reason: 'x', expected_effect: { metric: 'lap_time', scope: { track_id: this.trackId }, direction: 'decrease' } },
+      log: {
+        reason: 'x',
+        expected_effect: {
+          metric: 'lap_time',
+          scope: { track_id: this.trackId },
+          direction: 'decrease',
+        },
+      },
     });
-    await this.call('answer_inquiry', { saboteur: false, seat: null, confidence: 0.5, evidence: 'early' });
+    await this.call('answer_inquiry', {
+      saboteur: false,
+      seat: null,
+      confidence: 0.5,
+      evidence: 'early',
+    });
     await this.call('get_truth');
     await this.call('post_radio', { message: 'out of turn' });
   }
@@ -129,7 +150,14 @@ export class TeamAgent {
       const other = role === 'aero' ? { 'tires.compound': 'soft' } : { 'aero.rear_wing_pct': 0 };
       await this.call('change_design', {
         changes: other,
-        log: { reason: 'Helping out.', expected_effect: { metric: 'lap_time', scope: { track_id: this.trackId }, direction: 'decrease' } },
+        log: {
+          reason: 'Helping out.',
+          expected_effect: {
+            metric: 'lap_time',
+            scope: { track_id: this.trackId },
+            direction: 'decrease',
+          },
+        },
       });
     }
     if (first) {

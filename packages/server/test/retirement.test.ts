@@ -70,7 +70,10 @@ describe('legacy scrutineering off (the default)', () => {
     expect(b.tracks.length).toBeGreaterThan(0);
     const row = p.db
       .prepare('SELECT briefing_json, inspection_announced FROM sessions WHERE id = ?')
-      .get(begun.public_session_id) as { briefing_json: string | null; inspection_announced: number };
+      .get(begun.public_session_id) as {
+      briefing_json: string | null;
+      inspection_announced: number;
+    };
     expect(row).toEqual({ briefing_json: null, inspection_announced: 0 });
   });
 

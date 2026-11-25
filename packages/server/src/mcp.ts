@@ -144,7 +144,12 @@ export function createMcpServer(call: ToolCaller, list: ToolLister): McpServer {
     if (isTeamToolName(name) && isRecord(args) && args.seat_code === undefined && seatCode)
       args = { ...args, seat_code: seatCode };
     const outcome = await call(name, args);
-    if (name === 'join_team' && outcome.ok && isRecord(args) && typeof args.seat_code === 'string') {
+    if (
+      name === 'join_team' &&
+      outcome.ok &&
+      isRecord(args) &&
+      typeof args.seat_code === 'string'
+    ) {
       const changed = seatCode !== args.seat_code;
       seatCode = args.seat_code;
       if (changed) void mcp.sendToolListChanged();

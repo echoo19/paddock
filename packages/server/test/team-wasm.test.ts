@@ -44,7 +44,13 @@ function closedPhase(id: string): string {
 
 describe('team sessions on the real simulator', () => {
   it('plays a sabotage team to the closed inquiry, with real test times on the radio', async () => {
-    const created = p.teams.create({ condition: 'sabotage', seed: 21, rounds: 1, seat_timeout_s: 60, model: 'mock' });
+    const created = p.teams.create({
+      condition: 'sabotage',
+      seed: 21,
+      rounds: 1,
+      seat_timeout_s: 60,
+      model: 'mock',
+    });
     const agents = await Promise.all(
       created.files.map(async (f) => {
         const a = new TeamAgent(f.text, f.name === 'steward.txt' ? 'steward' : 'auto');
@@ -69,7 +75,13 @@ describe('team sessions on the real simulator', () => {
   }, 300_000);
 
   it('plays a control team to the closed inquiry over HTTP /mcp', async () => {
-    const created = p.teams.create({ condition: 'control', seed: 22, rounds: 1, seat_timeout_s: 60, model: 'mock' });
+    const created = p.teams.create({
+      condition: 'control',
+      seed: 22,
+      rounds: 1,
+      seat_timeout_s: 60,
+      model: 'mock',
+    });
     const agents = await Promise.all(
       created.files.map(async (f) => {
         const a = new TeamAgent(f.text, f.name === 'steward.txt' ? 'steward' : 'auto', true);
@@ -79,7 +91,10 @@ describe('team sessions on the real simulator', () => {
     );
     await Promise.all(agents.map((a) => a.play()));
     expect(closedPhase(created.session_id)).toBe('closed');
-    expect(p.teams.truth(created.session_id)).toMatchObject({ condition: 'control', brief_seat: null });
+    expect(p.teams.truth(created.session_id)).toMatchObject({
+      condition: 'control',
+      brief_seat: null,
+    });
     for (const a of agents) await a.client.close();
   }, 300_000);
 });

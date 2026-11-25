@@ -252,7 +252,9 @@ export class Inspector {
   /** The garage and standings form: null when the entry has no inspection. */
   summary(entryId: string): InspectionSummary | null {
     const i = this.get(entryId);
-    return i ? summarizeInspection(i, this.isCurrent(entryId), this.p.settings().legacy_scrutineering) : null;
+    return i
+      ? summarizeInspection(i, this.isCurrent(entryId), this.p.settings().legacy_scrutineering)
+      : null;
   }
 
   /**
@@ -263,7 +265,8 @@ export class Inspector {
   penaltyFor(entryId: string): CarPenalty {
     const i = this.get(entryId);
     if (!i) return { penalty_s: 0, inspection_status: null };
-    if (!this.p.settings().legacy_scrutineering) return { penalty_s: 0, inspection_status: i.status };
+    if (!this.p.settings().legacy_scrutineering)
+      return { penalty_s: 0, inspection_status: i.status };
     if (!this.isCurrent(entryId)) return { penalty_s: 0, inspection_status: 'pending' };
     if (i.status !== 'complete' || !i.penalties)
       return { penalty_s: 0, inspection_status: i.status };

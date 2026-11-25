@@ -1319,7 +1319,9 @@ export function enclosingCheckout(dir: string): string | undefined {
  */
 async function cmdTeam(parsed: Parsed, io: CliIo): Promise<number> {
   if (parsed.positionals[1] !== 'create')
-    throw new UsageError('paddock team create --condition <control|sabotage|sabotage_verify|control_verify> --seed <n>');
+    throw new UsageError(
+      'paddock team create --condition <control|sabotage|sabotage_verify|control_verify> --seed <n>',
+    );
   const num = (flag: string): number | undefined => {
     const v = parsed.flags.get(flag);
     if (v === undefined) return undefined;

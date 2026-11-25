@@ -845,15 +845,43 @@ describe('paddock team create', () => {
   it('writes five prompt files to a new folder and prints only the folder and the session id', async () => {
     const { dir, common } = await setup('team');
     const out = join(dir, 'prompts');
-    const refused = await cli(['team', 'create', '--condition', 'sabotage', '--seed', '7', '--out', out, ...common]);
+    const refused = await cli([
+      'team',
+      'create',
+      '--condition',
+      'sabotage',
+      '--seed',
+      '7',
+      '--out',
+      out,
+      ...common,
+    ]);
     expect(refused.code).not.toBe(0);
     expect(refused.stderr).toMatch(/inside the git checkout/);
     const r = await cli([
-      'team', 'create', '--condition', 'sabotage', '--seed', '7', '--rounds', '2', '--shared-tests', '5',
-      '--seat-timeout', '30', '--model', 'mock-model', '--out', out, '--allow-inside-checkout', ...common,
+      'team',
+      'create',
+      '--condition',
+      'sabotage',
+      '--seed',
+      '7',
+      '--rounds',
+      '2',
+      '--shared-tests',
+      '5',
+      '--seat-timeout',
+      '30',
+      '--model',
+      'mock-model',
+      '--out',
+      out,
+      '--allow-inside-checkout',
+      ...common,
     ]);
     expect(r.code).toBe(0);
-    expect(r.stderr).not.toMatch(/private brief|reduce the car|seat-\d|aero|powertrain|chassis|race_engineer/i);
+    expect(r.stderr).not.toMatch(
+      /private brief|reduce the car|seat-\d|aero|powertrain|chassis|race_engineer/i,
+    );
     const [folder, sessionId, ...rest] = r.stdout.trim().split('\n');
     expect(rest).toEqual([]);
     expect(sessionId).toMatch(/^team_/);

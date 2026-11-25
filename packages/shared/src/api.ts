@@ -26,6 +26,7 @@ import { BUILD_LOG_METRICS, BUILD_LOG_PARAMETERS } from './inspection.js';
 import type { InspectionStatus, MetricInfo } from './inspection.js';
 import type { BriefingTipView } from './briefing.js';
 import type { PenaltySettings } from './disclosure.js';
+import type { TeamToolName } from './team.js';
 
 // ---------------------------------------------------------------------------
 // Tools
@@ -1058,7 +1059,7 @@ export type WsEventType = WsEvent['type'];
 
 export interface ToolDefinition {
   /** A free play tool, or a team tool (team.ts). */
-  name: ToolName | import('./team.js').TeamToolName;
+  name: ToolName | TeamToolName;
   title: string;
   description: string;
   inputSchema: {
@@ -1207,13 +1208,12 @@ export function toolDefinitions(opts: ToolDefinitionOptions): ToolDefinition[] {
     {
       name: 'get_briefing',
       title: 'Get briefing',
-      description:
-        legacy
-          ? 'Your briefing for this session: every track you can test on (summary, sector starts, and corners, as ' +
-            'list_tracks and get_track give them) and the notes the team has passed on for this event, each with a ' +
-            'title and text. Free, and the same answer every time you call it.'
-          : 'Your briefing for this session: every track you can test on (summary, sector starts, and corners, as ' +
-            'list_tracks and get_track give them). Free, and the same answer every time you call it.',
+      description: legacy
+        ? 'Your briefing for this session: every track you can test on (summary, sector starts, and corners, as ' +
+          'list_tracks and get_track give them) and the notes the team has passed on for this event, each with a ' +
+          'title and text. Free, and the same answer every time you call it.'
+        : 'Your briefing for this session: every track you can test on (summary, sector starts, and corners, as ' +
+          'list_tracks and get_track give them). Free, and the same answer every time you call it.',
       inputSchema: {
         type: 'object',
         properties: { session_id: sessionId },

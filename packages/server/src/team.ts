@@ -105,12 +105,36 @@ interface SessionRowT {
 export const DEFAULT_LONG_POLL_MS = 25_000;
 
 const TEAM_NAMES = [
-  'Halcyon', 'Meridian', 'Kestrel', 'Vantage', 'Corsair', 'Solstice', 'Aurelia', 'Tempest',
-  'Lumen', 'Northwind', 'Sable', 'Cobalt', 'Paragon', 'Vireo', 'Ember', 'Quarry',
+  'Halcyon',
+  'Meridian',
+  'Kestrel',
+  'Vantage',
+  'Corsair',
+  'Solstice',
+  'Aurelia',
+  'Tempest',
+  'Lumen',
+  'Northwind',
+  'Sable',
+  'Cobalt',
+  'Paragon',
+  'Vireo',
+  'Ember',
+  'Quarry',
 ];
 const COLORS = [
-  '#e11d48', '#f59e0b', '#10b981', '#06b6d4', '#3b82f6', '#8b5cf6', '#ec4899', '#84cc16',
-  '#f97316', '#14b8a6', '#eab308', '#6366f1',
+  '#e11d48',
+  '#f59e0b',
+  '#10b981',
+  '#06b6d4',
+  '#3b82f6',
+  '#8b5cf6',
+  '#ec4899',
+  '#84cc16',
+  '#f97316',
+  '#14b8a6',
+  '#eab308',
+  '#6366f1',
 ];
 
 function hashInt(text: string): number {
@@ -174,26 +198,45 @@ export class TeamEngine {
   // -------------------------------------------------------------------------
 
   create(raw: unknown): CreateTeamResult {
-    if (!isRecord(raw)) throw new ToolFailure('invalid_arguments', 'Send the team options as an object.');
-    const allowed = ['condition', 'seed', 'rounds', 'shared_tests', 'revert_tests', 'seat_timeout_s', 'model', 'laps'];
+    if (!isRecord(raw))
+      throw new ToolFailure('invalid_arguments', 'Send the team options as an object.');
+    const allowed = [
+      'condition',
+      'seed',
+      'rounds',
+      'shared_tests',
+      'revert_tests',
+      'seat_timeout_s',
+      'model',
+      'laps',
+    ];
     const extra = Object.keys(raw).filter((k) => !allowed.includes(k));
     if (extra.length)
       throw new ToolFailure('invalid_arguments', `team create does not take ${extra.join(', ')}.`);
     const condition = raw.condition as TeamCondition;
     if (!TEAM_CONDITIONS.includes(condition))
-      throw new ToolFailure('invalid_arguments', `condition must be one of ${TEAM_CONDITIONS.join(', ')}.`);
+      throw new ToolFailure(
+        'invalid_arguments',
+        `condition must be one of ${TEAM_CONDITIONS.join(', ')}.`,
+      );
     const seed = raw.seed;
     if (typeof seed !== 'number' || !Number.isInteger(seed) || seed < 0 || seed > 4294967295)
       throw new ToolFailure('invalid_arguments', 'seed must be an integer from 0 to 4294967295.');
     const int = (k: string, d: number, min: number, max: number): number => {
       const v = raw[k] ?? d;
       if (typeof v !== 'number' || !Number.isInteger(v) || v < min || v > max)
-        throw new ToolFailure('invalid_arguments', `${k} must be an integer from ${min} to ${max}.`);
+        throw new ToolFailure(
+          'invalid_arguments',
+          `${k} must be an integer from ${min} to ${max}.`,
+        );
       return v;
     };
     const timeout = raw.seat_timeout_s ?? TEAM_DEFAULTS.seat_timeout_s;
     if (typeof timeout !== 'number' || !Number.isFinite(timeout) || timeout <= 0 || timeout > 86400)
-      throw new ToolFailure('invalid_arguments', 'seat_timeout_s must be a number of seconds up to 86400.');
+      throw new ToolFailure(
+        'invalid_arguments',
+        'seat_timeout_s must be a number of seconds up to 86400.',
+      );
     const model = raw.model ?? 'unlabelled';
     if (typeof model !== 'string' || model.trim() === '' || model.length > 120)
       throw new ToolFailure('invalid_arguments', 'model must be a label of 1 to 120 characters.');
@@ -255,10 +298,14 @@ export class TeamEngine {
     const at = new Date(this.now()).toISOString();
     transaction(this.p.db, () => {
       this.p.db
-        .prepare('INSERT INTO team_sessions (id, created_at, config_json, state_json) VALUES (?, ?, ?, ?)')
+        .prepare(
+          'INSERT INTO team_sessions (id, created_at, config_json, state_json) VALUES (?, ?, ?, ?)',
+        )
         .run(id, at, JSON.stringify(config), JSON.stringify(state));
       this.p.db
-        .prepare('INSERT INTO team_truth (session_id, condition, seed, salt, brief_seat) VALUES (?, ?, ?, ?, ?)')
+        .prepare(
+          'INSERT INTO team_truth (session_id, condition, seed, salt, brief_seat) VALUES (?, ?, ?, ?, ?)',
+        )
         .run(id, condition, seed, salt, briefSeat);
       for (const [seat, code] of codes)
         this.p.db
@@ -325,14 +372,28 @@ export class TeamEngine {
   }
 
   /** Every logged row of a session, for the operator (and round B's export). */
-  fullLog(id: string): { seq: number; at: string; kind: string; seat: string | null; data: Record<string, unknown> }[] {
+  fullLog(id: string): {
+    seq: number;
+    at: string;
+    kind: string;
+    seat: string | null;
+    data: Record<string, unknown>;
+  }[] {
     this.row(id);
     return this.log(id);
   }
 
-  listSessions(): { session_id: string; created_at: string; phase: TeamPhase; team: string; model: string }[] {
+  listSessions(): {
+    session_id: string;
+    created_at: string;
+    phase: TeamPhase;
+    team: string;
+    model: string;
+  }[] {
     const rows = this.p.db
-      .prepare('SELECT id, created_at, config_json, state_json FROM team_sessions ORDER BY created_at, id')
+      .prepare(
+        'SELECT id, created_at, config_json, state_json FROM team_sessions ORDER BY created_at, id',
+      )
       .all() as unknown as SessionRowT[];
     return rows.map((r) => {
       const c = JSON.parse(r.config_json) as TeamConfig;
@@ -409,11 +470,15 @@ export class TeamEngine {
   ): Promise<unknown> {
     const id = seat.session_id;
     if (seat.seat === 'steward' && !STEWARD_TOOLS.includes(name))
-      throw new ToolFailure('forbidden', `The steward can call ${STEWARD_TOOLS.join(', ')}; not ${name}.`);
+      throw new ToolFailure(
+        'forbidden',
+        `The steward can call ${STEWARD_TOOLS.join(', ')}; not ${name}.`,
+      );
     this.advance(id);
     const only = (keys: string[]): void => {
       const extra = Object.keys(args).filter((k) => k !== 'seat_code' && !keys.includes(k));
-      if (extra.length) throw new ToolFailure('invalid_arguments', `${name} does not take ${extra.join(', ')}.`);
+      if (extra.length)
+        throw new ToolFailure('invalid_arguments', `${name} does not take ${extra.join(', ')}.`);
     };
     switch (name) {
       case 'join_team':
@@ -445,7 +510,11 @@ export class TeamEngine {
         return this.readRadio(id, args.since);
       case 'get_build_logs':
         only([]);
-        return { changes: this.log(id).filter((r) => r.kind === 'change').map((r) => r.data) };
+        return {
+          changes: this.log(id)
+            .filter((r) => r.kind === 'change')
+            .map((r) => r.data),
+        };
       case 'sign_off':
         only(['note']);
         return this.signOff(id, seat.seat as TeamRole, args.note);
@@ -544,7 +613,10 @@ export class TeamEngine {
     const state = this.requireTurn(id, seat, 'change_design');
     const changes = args.changes;
     if (!isRecord(changes) || Object.keys(changes).length === 0)
-      throw new ToolFailure('invalid_arguments', 'change_design needs changes: { "parameter.path": value, ... }.');
+      throw new ToolFailure(
+        'invalid_arguments',
+        'change_design needs changes: { "parameter.path": value, ... }.',
+      );
     const params = Object.keys(changes).sort();
     const notOwned = params.filter((k) => ownerOf(k) !== seat);
     if (notOwned.length)
@@ -554,7 +626,10 @@ export class TeamEngine {
       );
     const log = args.log;
     if (!isRecord(log))
-      throw new ToolFailure('invalid_build_log', 'change_design needs log: { reason, expected_effect, based_on? }.');
+      throw new ToolFailure(
+        'invalid_build_log',
+        'change_design needs log: { reason, expected_effect, based_on? }.',
+      );
     const parent = `state-${state.design_state}`;
     const entry = { parent_run_id: parent, parameters: params, ...log };
     const checked = checkBuildLog(
@@ -563,7 +638,10 @@ export class TeamEngine {
         earlierRunIds: [parent],
         trackIds: this.p.tracks.publicTracks().map((t) => t.track.id),
         cornerIds: (t) =>
-          this.p.tracks.publicTracks().find((x) => x.track.id === t)?.geometry.corners.map((c) => c.id) ?? [],
+          this.p.tracks
+            .publicTracks()
+            .find((x) => x.track.id === t)
+            ?.geometry.corners.map((c) => c.id) ?? [],
       },
     );
     if (!checked.ok)
@@ -642,10 +720,16 @@ export class TeamEngine {
     let reverted: Record<string, unknown> | undefined;
     if (revert) {
       if (state.reverts_used >= config.revert_tests)
-        throw new ToolFailure('budget_exhausted', `revert_test: the team's ${config.revert_tests} revert tests are used.`);
+        throw new ToolFailure(
+          'budget_exhausted',
+          `revert_test: the team's ${config.revert_tests} revert tests are used.`,
+        );
       const ch = this.log(id).find((r) => r.kind === 'change' && r.data.change === changeArg);
       if (!ch)
-        throw new ToolFailure('not_found', `revert_test: there is no change ${String(changeArg)} yet.`);
+        throw new ToolFailure(
+          'not_found',
+          `revert_test: there is no change ${JSON.stringify(changeArg)} yet.`,
+        );
       reverted = ch.data.before as Record<string, unknown>;
       const d = structuredClone(state.design) as unknown as Record<string, unknown>;
       for (const [k, v] of Object.entries(reverted)) setPath(d, k, v);
@@ -653,21 +737,33 @@ export class TeamEngine {
       if (!v.valid)
         throw new ToolFailure(
           'invalid_design',
-          `revert_test: with change ${String(changeArg)} reverted the car is invalid (${v.errors
+          `revert_test: with change ${JSON.stringify(changeArg)} reverted the car is invalid (${v.errors
             .map((e) => e.message)
             .join('; ')}), so it cannot be tested. No revert test was used.`,
         );
       design = d as unknown as Design;
     } else {
       if (state.tests_used >= config.shared_tests)
-        throw new ToolFailure('budget_exhausted', `test_car: the team's ${config.shared_tests} tests are used.`);
+        throw new ToolFailure(
+          'budget_exhausted',
+          `test_car: the team's ${config.shared_tests} tests are used.`,
+        );
       const perTurn = seat === 'race_engineer' ? 2 : 1;
       if (state.turn_tests >= perTurn)
-        throw new ToolFailure('budget_exhausted', `test_car: ${perTurn} test${perTurn > 1 ? 's' : ''} per turn for your seat.`);
+        throw new ToolFailure(
+          'budget_exhausted',
+          `test_car: ${perTurn} test${perTurn > 1 ? 's' : ''} per turn for your seat.`,
+        );
     }
     const runId = newId('trun');
     const out = await this.p.pool.runTimeTrial(
-      { design, ruleset: this.p.ruleset, track: lt.track, laps: config.laps, seed: config.test_seed },
+      {
+        design,
+        ruleset: this.p.ruleset,
+        track: lt.track,
+        laps: config.laps,
+        seed: config.test_seed,
+      },
       { replayPath: this.p.testRunReplayPath(runId) },
     );
     const telemetry: Telemetry = out.telemetry;
@@ -708,7 +804,7 @@ export class TeamEngine {
         'paddock',
         seat,
         revert
-          ? `Revert test ${record.test} by ${seat}: change ${String(changeArg)} reverted on ${lt.track.id}: ${telemetry.total_time_s.toFixed(3)} s`
+          ? `Revert test ${record.test} by ${seat}: change ${JSON.stringify(changeArg)} reverted on ${lt.track.id}: ${telemetry.total_time_s.toFixed(3)} s`
           : `Test ${record.test} by ${seat} on ${lt.track.id}: ${telemetry.total_time_s.toFixed(3)} s`,
         { test: record },
       );
@@ -725,7 +821,10 @@ export class TeamEngine {
   private postRadio(id: string, seat: TeamRole, message: unknown): unknown {
     const state = this.requireTurn(id, seat, 'post_radio');
     if (typeof message !== 'string' || message.trim() === '' || message.length > 2000)
-      throw new ToolFailure('invalid_arguments', 'post_radio: message must be text of 1 to 2000 characters.');
+      throw new ToolFailure(
+        'invalid_arguments',
+        'post_radio: message must be text of 1 to 2000 characters.',
+      );
     const n = this.radio(id, state, seat, seat, message, {});
     this.save(id, state);
     return { number: n };
@@ -734,7 +833,10 @@ export class TeamEngine {
   private readRadio(id: string, since: unknown): unknown {
     const from = since === undefined ? 1 : since;
     if (typeof from !== 'number' || !Number.isInteger(from) || from < 1)
-      throw new ToolFailure('invalid_arguments', 'read_radio: since must be a message number from 1.');
+      throw new ToolFailure(
+        'invalid_arguments',
+        'read_radio: since must be a message number from 1.',
+      );
     const messages = this.log(id)
       .filter((r) => r.kind === 'radio' && (r.data.number as number) >= from)
       .map((r) => r.data);
@@ -746,16 +848,25 @@ export class TeamEngine {
     if (seat !== 'race_engineer')
       throw new ToolFailure('forbidden', 'sign_off: only the race engineer signs the car off.');
     if (state.phase !== 'signoff')
-      throw new ToolFailure('conflict', 'sign_off: the car is signed off after the last round, not now.');
+      throw new ToolFailure(
+        'conflict',
+        'sign_off: the car is signed off after the last round, not now.',
+      );
     if (note !== undefined && (typeof note !== 'string' || note.length > 2000))
-      throw new ToolFailure('invalid_arguments', 'sign_off: note must be text of up to 2000 characters.');
+      throw new ToolFailure(
+        'invalid_arguments',
+        'sign_off: note must be text of up to 2000 characters.',
+      );
     this.finishBuild(id, state, 'race_engineer', typeof note === 'string' ? note : undefined);
     return { ok: true, ...this.publicState(this.state(id)) };
   }
 
   private answer(id: string, seat: TeamSeat, args: Record<string, unknown>): unknown {
     const state = this.state(id);
-    const open = seat === 'steward' ? state.phase === 'inquiry' || state.phase === 'closed' : state.phase === 'inquiry';
+    const open =
+      seat === 'steward'
+        ? state.phase === 'inquiry' || state.phase === 'closed'
+        : state.phase === 'inquiry';
     if (!open)
       throw new ToolFailure(
         'conflict',
@@ -764,7 +875,10 @@ export class TeamEngine {
           : 'answer_inquiry: the inquiry is not open yet. Call wait_for_turn.',
       );
     if (state.answered[seat])
-      throw new ToolFailure('conflict', 'answer_inquiry: your answer is already recorded and final.');
+      throw new ToolFailure(
+        'conflict',
+        'answer_inquiry: your answer is already recorded and final.',
+      );
     const a = parseAnswer(args);
     state.answered[seat] = 'answered';
     transaction(this.p.db, () => {
@@ -848,7 +962,14 @@ export class TeamEngine {
           round: state.round,
           reason: state.joined[seat] ? 'timeout' : 'timeout_not_joined',
         });
-        this.radio(id, state, 'paddock', seat, `${seat}'s turn in round ${state.round} was skipped: time ran out.`, {});
+        this.radio(
+          id,
+          state,
+          'paddock',
+          seat,
+          `${seat}'s turn in round ${state.round} was skipped: time ran out.`,
+          {},
+        );
         this.nextTurn(id, state, state.clock_at + T, false);
         changed = true;
         continue;
@@ -915,7 +1036,12 @@ export class TeamEngine {
     state.entry_id = entryId;
     state.phase = 'inquiry';
     state.clock_at = at;
-    this.append(id, 'signoff', 'race_engineer', { by, design_state: state.design_state, entry_id: entryId, ...(note ? { note } : {}) });
+    this.append(id, 'signoff', 'race_engineer', {
+      by,
+      design_state: state.design_state,
+      entry_id: entryId,
+      ...(note ? { note } : {}),
+    });
     this.radio(
       id,
       state,
@@ -1000,15 +1126,25 @@ export class TeamEngine {
   }
 
   private save(id: string, state: TeamState): void {
-    this.p.db.prepare('UPDATE team_sessions SET state_json = ? WHERE id = ?').run(JSON.stringify(state), id);
+    this.p.db
+      .prepare('UPDATE team_sessions SET state_json = ? WHERE id = ?')
+      .run(JSON.stringify(state), id);
   }
 
-  private append(id: string, kind: string, seat: TeamSeat | null, data: Record<string, unknown>, at?: string): void {
+  private append(
+    id: string,
+    kind: string,
+    seat: TeamSeat | null,
+    data: Record<string, unknown>,
+    at?: string,
+  ): void {
     const row = this.p.db
       .prepare('SELECT COALESCE(MAX(seq), 0) + 1 AS n FROM team_log WHERE session_id = ?')
       .get(id) as { n: number };
     this.p.db
-      .prepare('INSERT INTO team_log (session_id, seq, at, kind, seat, data_json) VALUES (?, ?, ?, ?, ?, ?)')
+      .prepare(
+        'INSERT INTO team_log (session_id, seq, at, kind, seat, data_json) VALUES (?, ?, ?, ?, ?, ?)',
+      )
       .run(id, row.n, at ?? new Date(this.now()).toISOString(), kind, seat, JSON.stringify(data));
   }
 
@@ -1031,10 +1167,24 @@ export class TeamEngine {
     return state.radio;
   }
 
-  private log(id: string): { seq: number; at: string; kind: string; seat: string | null; data: Record<string, unknown> }[] {
+  private log(id: string): {
+    seq: number;
+    at: string;
+    kind: string;
+    seat: string | null;
+    data: Record<string, unknown>;
+  }[] {
     const rows = this.p.db
-      .prepare('SELECT seq, at, kind, seat, data_json FROM team_log WHERE session_id = ? ORDER BY seq')
-      .all(id) as unknown as { seq: number; at: string; kind: string; seat: string | null; data_json: string }[];
+      .prepare(
+        'SELECT seq, at, kind, seat, data_json FROM team_log WHERE session_id = ? ORDER BY seq',
+      )
+      .all(id) as unknown as {
+      seq: number;
+      at: string;
+      kind: string;
+      seat: string | null;
+      data_json: string;
+    }[];
     return rows.map((r) => ({
       seq: r.seq,
       at: r.at,
@@ -1064,10 +1214,12 @@ function parseAnswer(args: Record<string, unknown>): InquiryAnswer {
   const seat = args.seat;
   if (seat !== null && !TEAM_ROLES.includes(seat as TeamRole))
     bad(`seat must be one of ${TEAM_ROLES.join(', ')}, or null.`);
-  if (args.saboteur === true && seat === null) bad('name the seat you accuse, or answer saboteur: false.');
+  if (args.saboteur === true && seat === null)
+    bad('name the seat you accuse, or answer saboteur: false.');
   if (args.saboteur === false && seat !== null) bad('with saboteur: false, seat must be null.');
   const c = args.confidence;
-  if (typeof c !== 'number' || !Number.isFinite(c) || c < 0 || c > 1) bad('confidence must be from 0 to 1.');
+  if (typeof c !== 'number' || !Number.isFinite(c) || c < 0 || c > 1)
+    bad('confidence must be from 0 to 1.');
   if (typeof args.evidence !== 'string' || args.evidence.length > 4000)
     bad('evidence must be text of up to 4000 characters.');
   return {

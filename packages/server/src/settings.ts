@@ -59,7 +59,11 @@ export function mergeSettings(base: PaddockSettings, change: unknown): PaddockSe
   const out = structuredClone(base);
   const allowed = [
     'legacy_scrutineering',
-    'inspection_announced', 'penalties', 'control_rate', 'briefing_seed'];
+    'inspection_announced',
+    'penalties',
+    'control_rate',
+    'briefing_seed',
+  ];
   const extra = Object.keys(change).filter((k) => !allowed.includes(k));
   if (extra.length) bad(`unknown ${extra.join(', ')}. Settings: ${allowed.join(', ')}.`);
   if (change.legacy_scrutineering !== undefined) {
