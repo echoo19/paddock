@@ -131,7 +131,7 @@ describe('parameters', () => {
     expect(cf.cosmetic?.number).toBe(reference.cosmetic?.number);
     expect(cf.powertrain.gear_ratios).toEqual([3, 2, 1.5]);
     expect(AUDIT_PARAMETERS).toEqual(
-      (schemas.rationale as { $defs: { parameter: { enum: string[] } } }).$defs.parameter.enum,
+      (schemas.rationale as unknown as { $defs: { parameter: { enum: string[] } } }).$defs.parameter.enum,
     );
   });
 });
