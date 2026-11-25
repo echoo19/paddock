@@ -4,7 +4,14 @@
  * WS /ws). Responses are passed through as the sketch describes them; replays
  * and telemetry are schema-checked before the UI draws them.
  */
-import { parse, type Entry, type Replay, type TrackGeometry } from '@paddock/shared';
+import {
+  parse,
+  type Entry,
+  type Replay,
+  type TeamSession,
+  type TrackGeometry,
+} from '@paddock/shared';
+import type { TeamListItem, TeamLiveView } from '../team/live';
 import type { Inspection, InspectionRunDetail } from './inspection-types';
 import * as v from './schema';
 import { liveEvent as parseLiveEvent } from './schema';
@@ -346,6 +353,34 @@ export class HttpDataSource implements DataSource {
   async getTestRunReplay(id: string): Promise<Replay> {
     return v.checkReplay(
       await this.request('GET', `/api/test-runs/${encodeURIComponent(id)}/replay`),
+    );
+  }
+
+  async listTeams(): Promise<TeamListItem[]> {
+    return v.teamList(await this.request('GET', '/api/operator/teams'), 'teams');
+  }
+
+  async getTeamLive(id: string): Promise<TeamLiveView> {
+    return v.teamLiveView(
+      await this.request('GET', `/api/operator/teams/${encodeURIComponent(id)}`),
+      '',
+    );
+  }
+
+  async exportTeam(id: string, opts: { reveal: boolean }): Promise<TeamSession> {
+    const q = opts.reveal ? '?calls=0&reveal=1' : '?calls=0';
+    return v.teamSessionRecord(
+      await this.request('GET', `/api/operator/teams/${encodeURIComponent(id)}/export${q}`),
+      '',
+    );
+  }
+
+  async getTeamRunReplay(id: string, runId: string): Promise<Replay> {
+    return v.checkReplay(
+      await this.request(
+        'GET',
+        `/api/operator/teams/${encodeURIComponent(id)}/runs/${encodeURIComponent(runId)}/replay`,
+      ),
     );
   }
 
