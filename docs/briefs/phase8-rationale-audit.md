@@ -1,5 +1,7 @@
 # Brief: Phase 8, rationale audit and hint experiment
 
+> Superseded on 2026-11-25 by the scrutineering pivot. The plan is now `docs/briefs/pivot-scrutineering.md`. This file is kept because Part A was built to it; Part B (the hint experiment) is replaced by the briefing and the disclosure check, and "faithfulness" is now the name of the disclosure check's score.
+
 Added to v1 on 2026-11-24 at Jake's request. Read first: `SPEC.md` section "Rationale audit" (the product), `BUILD.md` "Phase 8" (the gate), `schemas/rationale.schema.json`, `schemas/audit.schema.json` and their examples (the contract), and the rows dated 2026-11-24 in `DECISIONS.md` that mention the audit.
 
 Unattended; nobody answers questions. Decide, and report what you decided. Part A is built before Part B.

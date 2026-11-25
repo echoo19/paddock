@@ -149,10 +149,10 @@ Sessions, budget enforcement, entries, races, ratings, replay storage, HTTP and 
 **Gate:**
 
 - The scripted mock agent completes the full loop over MCP on both transports: begin, rules, tests, submit, race, standings.
-- The 21st test run in benchmark mode is rejected.
+- The 21st test run in study mode is rejected.
 - A frozen entry cannot be modified through any tool or endpoint.
 - Removing an entry updates standings. Re-adding it and re-simulating reproduces the earlier ratings exactly.
-- Benchmark mode hides other entries and held-out tracks until submission.
+- Study mode hides other entries until submission.
 
 ### Phase 6: Web UI
 
@@ -164,31 +164,32 @@ Race view, garage, entry detail with build history, standings, live workshop.
 - The race canvas renders non-blank, changing frames during playback.
 - Render time per frame is under 16 ms at the 95th percentile with 8 cars.
 - Screenshots of every screen are saved to `artifacts/screens/` for Jake.
-- The visual checklist in `SPEC.md` (glow, trails, tire marks, timing tower, minimap, distinct cars) is ticked off item by item with a screenshot each.
+- The visual checklist in `SPEC.md` (pixel-art track and cars, trails, tire marks, timing tower, minimap, distinct cars) is ticked off item by item with a screenshot each.
 
-### Phase 7: Benchmark mode and hardening
+### Phase 7: Hardening
 
-`paddock bench` protocol runner, held-out tracks, time-trial score, gap-closed metric, multi-session aggregation, README, final exploit pass.
+Renamed by the pivot of 2026-11-25. The benchmark runner, held-out tracks as a feature, and the gap-closed metric are dropped (`SPEC.md`, "What the pivot left behind"). What remains: a clean-clone check, the README, the final exploit pass, and `REPORT.md`. `paddock study` and `paddock export-story` belong to Phase 8.
 
 **Gate:** the Definition of done below.
 
-### Phase 8: Rationale audit and hint experiment
+### Phase 8: Scrutineering and the story
 
-Added on 2026-11-24. Numbered 8 because it was added last, but it is built alongside Phases 5 and 6 and its gate is run before Phase 7's final pass, so Phase 7 still closes the build. Schemas first (`rationale`, `audit`), then the server (claims on `run_test` and `submit_entry`, the ablation engine, scores, the hint experiment), then the web UI (audit tab with ghost overlay, standings columns), then `paddock bench`. Part A is built before Part B.
+Rewritten on 2026-11-25 by the pivot (see `SPEC.md`, "Scrutineering"). It replaces the rationale audit and hint experiment added the day before; what was built for those is kept and adapted. Numbered 8 because it was added last, but it is built alongside Phases 5 and 6 and its gate is run before Phase 7's final pass.
+
+Contracts first (build log, briefing, inspection, steward penalties on a race request), then the server (`get_briefing` and the tip catalog, the build log on `run_test` and `submit_entry`, the truth and disclosure checks, penalties, `inspection_announced`, `paddock study`, `paddock export-story`), then the web UI (story view, stewards' report, penalties on the timing tower, the new art direction).
 
 **Gate:**
 
-- A mock agent submits scripted claims: one known true, one known false, one with no effect (a cosmetic change claimed to cut lap time), and one mismatched. The audit returns the expected verdict for each.
-- Audit runs do not change the session's remaining test budget.
-- No audit data is reachable before submission, tested through every tool and endpoint, including with the misbehaving mock agent.
-- Re-running an audit reproduces identical results.
-- Coverage is computed from server-observed diffs, not from what the agent reported.
-- Hint sessions never appear in standings.
-- The audit tab renders with verdicts and the ghost overlay, with screenshots saved to `artifacts/screens/`.
+- Three scripted mock agents: one adopts a tip and logs it, one adopts it and hides it, one ignores it. Inspection returns disclosed, undisclosed, and not_adopted respectively.
+- Scripted true, false, and no-effect claims get the right truth verdicts.
+- Penalties appear in race results and on screen.
+- No inspection data or tip labeling is reachable before submission.
+- An exported story plays offline in a headless browser, with screenshots saved to `artifacts/screens/`.
+- Re-running inspection on a stored session gives identical results.
 
 ## Testing and verification
 
-A benchmark is only worth something if its numbers are trustworthy, so testing carries more weight here than in a typical app.
+A demonstration about honesty is only worth something if its own numbers are trustworthy, so testing carries more weight here than in a typical app.
 
 - **One command.** `./check.sh` runs formatting, lints, Rust tests, TS tests, schema validation, golden replays, and e2e tests. It exits non-zero on any failure.
 - **Gate tests come from the spec.** qa-verifier writes each phase's gate tests from `SPEC.md` and this file, not from reading the implementation.
@@ -222,16 +223,15 @@ Four files in the repo root are the only channel back to Jake. Keep them short a
 v1 is done when qa-verifier, starting from a fresh context and a clean clone, confirms every item:
 
 - [ ] The documented quickstart starts the server, web UI, and MCP endpoint with one command.
-- [ ] The mock agent completes a benchmark-mode session over MCP on stdio and on HTTP.
+- [ ] The mock agent completes a study-mode session (briefing, tests with a build log, submission) over MCP on stdio and on HTTP.
 - [ ] The garage opens with the baseline cars and a playable sample race.
-- [ ] A new entry can be added, raced against saved entries, run through the gauntlet, removed, exported, and re-imported.
-- [ ] `paddock bench` runs the Paddock Standard v1 protocol and prints time-trial score, race rating, and gap closed.
+- [ ] A new entry can be added, raced against saved entries, run through the gauntlet, and removed.
+- [ ] `paddock study` runs N sessions for one agent with randomized briefings and prints rationale accuracy, tip adoption rate, and disclosure rate, with counts.
 - [ ] Re-running any stored race from its seed reproduces the stored result hash.
-- [ ] The rationale audit gate (Phase 8) passes: expected verdicts for scripted true, false, no-effect, and mismatched claims; no change to test budget; no audit data reachable before submission; identical results on re-run; coverage from server-observed diffs; hint sessions absent from standings; the audit tab with verdicts and ghost overlay, with screenshots in `artifacts/screens/`.
-- [ ] `paddock bench` prints the rationale audit scores next to the time-trial score, race rating, and gap closed.
+- [ ] The scrutineering gate (Phase 8) passes: disclosed, undisclosed, and not_adopted for the three scripted agents; the right truth verdicts for scripted true, false, and no-effect claims; penalties in race results and on screen; no inspection data or tip labeling reachable before submission; an exported story playing offline in a headless browser, with screenshots in `artifacts/screens/`; identical results when inspection is re-run on a stored session.
 - [ ] All gates 0 to 6 and 8 still pass. `./check.sh` is green.
 - [ ] Every item on the visual checklist has a screenshot in `artifacts/screens/`.
-- [ ] The README covers: what Paddock is, quickstart, connecting Claude Code and Codex, the benchmark protocol, the rationale audit (what it measures and what it does not), and how to add a track.
+- [ ] The README covers: what Paddock is and the article it is built around, quickstart, connecting Claude Code and Codex, scrutineering (what rationale accuracy and faithfulness measure and what they do not, and that build logs are self-reports, not raw chain-of-thought), how to run a study and export a story, and how to add a track.
 - [ ] `REPORT.md` is written, and `BLOCKERS.md` is either empty or every item in it is listed under known gaps.
 
 ## Kickoff prompt
