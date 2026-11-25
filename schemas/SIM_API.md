@@ -100,6 +100,7 @@ interface RaceCar {
   design: Design;
   model?: string;          // copied into the replay for badges
   harness?: string;
+  penalty_s?: number;      // 0..=600, default 0. A steward penalty the car starts the race with
 }
 ```
 
@@ -111,7 +112,7 @@ interface RaceCar {
 
 - **Units and axes.** SI. x right, y down. Heading 0 points along +x and grows clockwise on screen. Percent fields are 0-100.
 - **Determinism.** Same request JSON gives the same response bytes for a given `sim_version`. The seed is the only source of randomness.
-- **Start offset.** `start_offset` moves a time trial's standing start by a small amount. A request without it, or with both values 0, gives exactly the bytes it gave before the field existed, including the replay hash. It exists so the server can estimate how much each telemetry metric moves under a tiny change in start conditions (the rationale audit's noise floor). Scores, test runs, and audit comparisons never use it. With `back_m` above 0 the car starts behind the line like a grid car: its first crossing completes no lap, lap 1 is still timed from the start signal and so includes the extra distance (about 25 ms per metre for the reference car, a fixed shift, not noise), and the replay shows lap -1 until that crossing. A nonzero offset is part of the replay hash input, so different offsets give different hashes.
+- **Start offset.** `start_offset` moves a time trial's standing start by a small amount. A request without it, or with both values 0, gives exactly the bytes it gave before the field existed, including the replay hash. It exists so the server can estimate how much each telemetry metric moves under a tiny change in start conditions (the inspection's noise floor). Scores, test runs, and inspection comparisons never use it. With `back_m` above 0 the car starts behind the line like a grid car: its first crossing completes no lap, lap 1 is still timed from the start signal and so includes the extra distance (about 25 ms per metre for the reference car, a fixed shift, not noise), and the replay shows lap -1 until that crossing. A nonzero offset is part of the replay hash input, so different offsets give different hashes.
 - **Seeds.** Integers 0 to 4294967295. `generate_track` rejects anything else with `invalid_request`.
 - **Rulesets are immutable.** A ruleset `id` names one exact document. Any change to costs, limits, or components ships under a new id.
 
@@ -132,6 +133,7 @@ interface RaceCar {
 - **Slipstream.** A car directly behind another loses up to 30% of its drag and 10% of its downforce, fading to nothing 40 m behind the leader's tail and with sideways offset, and to nothing once it is alongside. In clean air the step is bit for bit the time-trial step.
 - **What a driver sees.** Each step every driver gets the same snapshot of the other running cars from 60 m behind to 150 m ahead along the track, nearest first, ties by grid order. Finished and retired cars are not in it.
 - **After the flag.** A finished car stops interacting with running cars (no contact, no slipstream, not visible to drivers), brakes, and parks off the racing line. A retired car freezes in place with the retired flag.
+- **Steward penalties.** `penalty_s` on a race car is time the stewards gave it before the race (the server passes the inspection's total). It is added to the car's penalties from the start: it counts in `total_time_s`, `penalty_s`, the classification and `gap_s` exactly like track-limits time, and the replay carries one `penalty` event for it at time 0 so a viewer can show it from the start. It never changes how the car drives. Absent or 0, output is exactly what it was before the field existed.
 - **Overtakes.** An `overtake` event is recorded when a change of order has held for 2 s, stamped at the moment the order first changed.
 - Replay frames show lap -1 until a car first crosses the start line.
 - **Finish rule.** The race distance is `laps` laps. When the first car completes it, the flag is out. That car is first on the road, but the winner is whoever is first in the classification below, which counts penalties: a car that crosses first carrying a 5 s penalty can be classified behind a car that crossed 2 s later. Every other car still running is flagged at its own next crossing of the start line, whatever lap it is on. Lapped cars are therefore classified with fewer laps and are not made to drive the full distance. A car that has not yet reached the line for the first time when the winner finishes is stopped at that first crossing with 0 laps and no `finish` event.
