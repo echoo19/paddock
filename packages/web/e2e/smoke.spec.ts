@@ -212,6 +212,74 @@ test('a seek always draws the same whole-stage frame, banner and camera switch i
   expect(await canvasHash(page)).toBe(packNow);
 });
 
+test('the opening grid clears the timing tower at 1280x720, every car and every label', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto('?fixtures=1#/race/sample');
+  await waitReady(page);
+  await page.evaluate(() => window.__paddock?.pause());
+  for (const t of [0, 0.25, 0.5]) {
+    await page.evaluate((t) => window.__paddock?.seek(t), t);
+    const got = await page.evaluate(() => {
+      const stage = document.querySelector<HTMLElement>('[data-testid=race-stage]')!;
+      const o = stage.getBoundingClientRect();
+      const box = (el: Element) => {
+        const r = el.getBoundingClientRect();
+        return { x: r.left - o.left, y: r.top - o.top, w: r.width, h: r.height };
+      };
+      const tower = box(stage.querySelector('.tower')!);
+      const labels = [...stage.querySelectorAll<HTMLElement>('.car-label')].map((el) => ({
+        ...box(el),
+        shown: el.style.opacity === '1',
+      }));
+      const s = window.__paddock!.state()!;
+      const v = s.view!;
+      const cars = s.cars.map((c) => ({
+        x: (c.x - v.cx) * v.zoom + v.width / 2,
+        y: (c.y - v.cy) * v.zoom + v.height / 2,
+        // Half a GT car's length on screen: the body reaches this far at any heading.
+        r: 2.4 * v.zoom,
+      }));
+      return { tower, labels, cars, width: v.width, height: v.height };
+    });
+    const hits = (a: { x: number; y: number; w: number; h: number }) =>
+      a.x < got.tower.x + got.tower.w &&
+      got.tower.x < a.x + a.w &&
+      a.y < got.tower.y + got.tower.h &&
+      got.tower.y < a.y + a.h;
+    expect(got.cars).toHaveLength(8);
+    got.cars.forEach((c, i) => {
+      const body = { x: c.x - c.r, y: c.y - c.r, w: c.r * 2, h: c.r * 2 };
+      expect(hits(body), `t=${t} car ${i} under the tower`).toBe(false);
+      expect(c.x > 0 && c.x < got.width && c.y > 0 && c.y < got.height).toBe(true);
+    });
+    got.labels.forEach((l, i) => {
+      expect(l.shown, `t=${t} label ${i} shown`).toBe(true);
+      expect(hits(l), `t=${t} label ${i} under the tower`).toBe(false);
+    });
+  }
+});
+
+test('a contact is named at full strength from its first frame', async ({ page }) => {
+  const replay = JSON.parse(
+    readFileSync(join(import.meta.dirname, '..', 'fixtures', 'race-8.replay.json'), 'utf8'),
+  ) as { events: { type: string; t_s: number; intensity?: number }[] };
+  const first = replay.events.find((e) => e.type === 'contact' && (e.intensity ?? 0) >= 0.25)!;
+  await page.goto('?fixtures=1#/race/sample');
+  await waitReady(page);
+  await page.evaluate(() => window.__paddock?.pause());
+  await page.evaluate((t) => window.__paddock?.seek(t), first.t_s);
+  const flash = page.getByTestId('contact-flash');
+  await expect(flash).toBeVisible();
+  // No fade to wait through: the impact frame names both cars at full strength.
+  expect(await flash.evaluate((el) => getComputedStyle(el).opacity)).toBe('1');
+  const codes = flash.locator('.fastest-flash__code');
+  await expect(codes).toHaveCount(2);
+  for (const c of await codes.all())
+    expect(await c.evaluate((el) => getComputedStyle(el).opacity)).toBe('1');
+});
+
 test('keyboard controls playback, and Space on a focused button presses the button', async ({
   page,
 }) => {
