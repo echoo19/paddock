@@ -282,3 +282,34 @@ fn typescript_only_examples_are_validated() {
     }
     check_all(&schemas, &files);
 }
+
+/// `experiment` and a build step's `rationale` survive the round trip exactly, are left out
+/// when absent, and the arm is checked.
+#[test]
+fn entry_experiment_and_rationale_round_trip() {
+    use common::read_repo_json;
+    use serde_json::json;
+    let audited = read_repo_json("schemas/examples/entry.audited.json");
+    let entry: Entry = serde_json::from_value(audited.clone()).unwrap();
+    assert!(entry.experiment.is_some());
+    let with_rationale: Vec<_> = entry
+        .build_history
+        .iter()
+        .filter_map(|step| step.rationale.as_ref())
+        .collect();
+    assert!(
+        !with_rationale.is_empty(),
+        "entry.audited.json has no rationale"
+    );
+    let back = serde_json::to_value(&entry).unwrap();
+    assert_eq!(json_diff(&audited, &back), None);
+
+    let plain: Entry =
+        serde_json::from_value(read_repo_json("schemas/examples/entry.example.json")).unwrap();
+    let text = serde_json::to_string(&plain).unwrap();
+    assert!(!text.contains("\"experiment\"") && !text.contains("\"rationale\""));
+
+    let mut bad = audited;
+    bad["experiment"]["arm"] = json!("treatment");
+    assert!(serde_json::from_value::<Entry>(bad).is_err());
+}
