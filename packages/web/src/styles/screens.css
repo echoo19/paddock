@@ -592,6 +592,19 @@ a.races__row:focus-visible {
   opacity: 0.55;
 }
 
+/* A car render: the stage's pixel art, never smoothed. */
+.car-pixel {
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  min-height: 0;
+}
+
+.car-pixel__canvas {
+  display: block;
+  image-rendering: pixelated;
+}
+
 .car-card__bay {
   position: relative;
   display: grid;
@@ -929,7 +942,7 @@ a.races__row:focus-visible {
   background: var(--sunk);
 }
 
-.entry-head__bay svg {
+.entry-head__bay .car-pixel {
   width: 88%;
   height: 100%;
 }
@@ -2532,5 +2545,272 @@ a.races__row:focus-visible {
   }
   .race-builder .btn--lg {
     margin-left: auto;
+  }
+}
+
+/* The changing car (DESIGN.md section 9) and its test page. */
+.car-change {
+  display: grid;
+  gap: var(--sp-4);
+  margin: 0;
+}
+.car-change__stage {
+  height: 240px;
+  background: var(--sunk);
+  border-radius: var(--r-2);
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+}
+.car-change__canvas {
+  display: block;
+  image-rendering: pixelated;
+}
+.car-change__callouts {
+  min-height: calc(var(--h-row) * 3);
+}
+.car-change__none {
+  margin: 0;
+  color: var(--ink-3);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+}
+.car-change__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+}
+.car-change__row {
+  display: grid;
+  grid-template-columns: var(--sp-3) 9rem 1fr 1fr max-content;
+  align-items: center;
+  gap: var(--sp-3);
+  min-height: var(--h-row);
+  border-top: var(--hairline) solid var(--rule);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+}
+.car-change__swatch {
+  box-sizing: border-box;
+  width: var(--sp-3);
+  height: var(--sp-3);
+  background: var(--role);
+}
+
+/* The swatch has the shape of the row's mark on the car: a pin, an outline, a dimension. */
+/* A pin's swatch is the pin's own shape, so a row and its pin pair up at rest. */
+.car-change__row[data-shape='block'] .car-change__swatch {
+  clip-path: inset(1px);
+}
+
+.car-change__row[data-shape='diamond'] .car-change__swatch {
+  clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
+}
+
+.car-change__row[data-shape='triangle'] .car-change__swatch {
+  clip-path: polygon(1px 0, 100% 50%, 1px 100%);
+}
+
+.car-change__row[data-shape='cross'] .car-change__swatch {
+  clip-path: polygon(
+    5px 0,
+    7px 0,
+    7px 5px,
+    100% 5px,
+    100% 7px,
+    7px 7px,
+    7px 100%,
+    5px 100%,
+    5px 7px,
+    0 7px,
+    0 5px,
+    5px 5px
+  );
+}
+
+.car-change__row[data-shape='bar'] .car-change__swatch {
+  clip-path: polygon(
+    3px 0,
+    9px 0,
+    9px 2px,
+    7px 2px,
+    7px 10px,
+    9px 10px,
+    9px 100%,
+    3px 100%,
+    3px 10px,
+    5px 10px,
+    5px 2px,
+    3px 2px
+  );
+}
+
+.car-change__row[data-shape='ring'] .car-change__swatch {
+  border: 2px solid var(--role);
+  border-radius: var(--r-round);
+  background: transparent;
+}
+
+.car-change__row[data-mark='outline'] .car-change__swatch {
+  border: 2px solid var(--role);
+  background: transparent;
+}
+
+.car-change__row[data-mark='span'] .car-change__swatch {
+  clip-path: polygon(
+    0 0,
+    2px 0,
+    2px 5px,
+    10px 5px,
+    10px 0,
+    100% 0,
+    100% 100%,
+    10px 100%,
+    10px 7px,
+    2px 7px,
+    2px 100%,
+    0 100%
+  );
+}
+
+/* A turn of several parts: a row and its mark on the car light together. */
+.car-change__row[tabindex] {
+  cursor: default;
+  transition: background-color var(--dur-1) var(--ease);
+}
+
+.car-change__row[data-active] {
+  background: var(--raised);
+}
+
+.car-change__row:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.car-change__part {
+  color: var(--ink);
+  font-weight: var(--fw-medium);
+}
+.car-change__from {
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+.car-change__to {
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.car-change__role {
+  color: var(--ink-2);
+  text-align: right;
+}
+.car-change-lab {
+  display: grid;
+  gap: var(--sp-5);
+  max-width: calc(960px + 2 * var(--sp-8));
+}
+.car-change-lab__title {
+  margin: 0;
+  font-size: var(--fs-heading);
+  line-height: var(--lh-heading);
+}
+.car-change-lab__sub {
+  margin: var(--sp-2) 0 0;
+  color: var(--ink-2);
+}
+.car-change-lab__now {
+  display: flex;
+  gap: var(--sp-3);
+  align-items: baseline;
+  min-height: var(--h-row);
+}
+.car-change-lab__role {
+  color: var(--ink);
+  font-weight: var(--fw-semibold);
+  border-bottom: 2px solid var(--role);
+}
+.car-change-lab__note {
+  color: var(--ink-2);
+}
+.car-change-lab__controls {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-4);
+}
+.car-change-lab__scrub {
+  flex: 1;
+  accent-color: var(--ink-2);
+}
+.car-change-lab__turn {
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--fs-small);
+}
+.car-change-lab__turns {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+  gap: var(--sp-1) var(--sp-4);
+}
+.car-change-lab__jump {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  width: 100%;
+  min-height: var(--h-control-sm);
+  padding: 0 var(--sp-2);
+  background: none;
+  border: 0;
+  border-radius: var(--r-1);
+  color: var(--ink-3);
+  font: inherit;
+  font-size: var(--fs-small);
+  text-align: left;
+  cursor: pointer;
+}
+.car-change-lab__jump:hover {
+  color: var(--ink-2);
+  background: var(--raised);
+}
+.car-change-lab__jump:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 1px;
+}
+.is-current > .car-change-lab__jump {
+  color: var(--ink);
+  background: var(--pressed);
+}
+.car-change-lab__dot {
+  width: var(--sp-2);
+  height: var(--sp-2);
+  background: var(--role);
+  flex: none;
+}
+@media (max-width: 640px) {
+  /* Two lines per row: the part and its owner, then the values. */
+  .car-change__row {
+    grid-template-columns: var(--sp-3) 1fr 1fr;
+    grid-template-areas:
+      'swatch part role'
+      '. from to';
+    row-gap: var(--sp-1);
+    padding: var(--sp-2) 0;
+  }
+  .car-change__swatch {
+    grid-area: swatch;
+  }
+  .car-change__part {
+    grid-area: part;
+  }
+  .car-change__role {
+    grid-area: role;
+  }
+  .car-change__from {
+    grid-area: from;
+  }
+  .car-change__to {
+    grid-area: to;
   }
 }

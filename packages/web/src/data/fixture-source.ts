@@ -49,6 +49,12 @@ import trackJson from '../../fixtures/track.geometry.json';
 import raceReplayUrl from '../../fixtures/race-8.replay.json?url';
 import rulesetJson from '../../../../rules/formula-a-v1.json';
 import { checkReplay } from './schema';
+import {
+  inspectionSummaryOf as summaryOf,
+  type Inspection,
+  type InspectionRunDetail,
+} from './inspection-types';
+import { sessionModeOf } from '@paddock/shared';
 import { canonicalJson, sha256Hex } from '../lib/sha256';
 import {
   DataError,
@@ -73,8 +79,9 @@ const FIXTURE_ORIGIN = 'http://127.0.0.1:4700';
 /** The public URL of a fixture server that needs agent keys (`?keys=1`). */
 const FIXTURE_PUBLIC_ORIGIN = 'https://paddock.example.test';
 
-type FixtureStandingsFile = Omit<Standings, 'rows'> & {
+type FixtureStandingsFile = Omit<Standings, 'rows' | 'pairs'> & {
   rows: (Omit<StandingRow, 'entry'> & { entry_id: string })[];
+  pairs?: Standings['pairs'];
 };
 
 export interface FixtureOptions {
@@ -85,6 +92,11 @@ export interface FixtureOptions {
   /** Extra wait after a test run arrives, so it can play. */
   liveRunHoldMs?: number;
   fetch?: typeof fetch;
+  /**
+   * How long the fixture's pending inspection keeps running after it is
+   * first asked for, ms. Unset: it stays pending (stable for screenshots).
+   */
+  inspectionPendingMs?: number;
   /**
    * Behave like a server reachable beyond loopback: agents need a key, the
    * connect lines carry it, and health says so. `?fixtures=1&keys=1`.
@@ -141,6 +153,9 @@ export class FixtureDataSource implements DataSource {
   private keySeq = 0;
   private dataUrl: string;
   private fetchFn: typeof fetch;
+  /** Pending inspections that have finished (inspectionPendingMs), and their timers. */
+  private inspectionsDone = new Set<string>();
+  private inspectionTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
   constructor(private opts: FixtureOptions = {}) {
     for (const raw of entriesJson as unknown[]) {
@@ -218,7 +233,7 @@ export class FixtureDataSource implements DataSource {
       kind: entry.kind,
       ...(entry.baseline ? { baseline: entry.baseline } : {}),
       agent: entry.agent,
-      mode: entry.mode,
+      mode: sessionModeOf(entry.mode),
       design: entry.design,
       submitted_at: entry.submitted_at,
       archived,
@@ -476,6 +491,9 @@ export class FixtureDataSource implements DataSource {
           name: e?.name ?? id,
           ...(e ? { model: e.agent.model, harness: e.agent.harness } : {}),
           in_garage: !!e,
+          // The sample race ran before any inspection and carries no steward penalty.
+          penalty_s: 0,
+          inspection_status: null,
         };
       }),
       winner: winner
@@ -529,7 +547,14 @@ export class FixtureDataSource implements DataSource {
           source: 'manual',
           laps: result.laps,
           seed: result.seed,
-          cars: result.grid.map((g) => ({ car_id: g, entry_id: g, name: g, in_garage: false })),
+          cars: result.grid.map((g) => ({
+            car_id: g,
+            entry_id: g,
+            name: g,
+            in_garage: false,
+            penalty_s: 0,
+            inspection_status: null,
+          })),
           winner: null,
           result_hash: result.result_hash,
         },
@@ -617,9 +642,76 @@ export class FixtureDataSource implements DataSource {
       const entry = byId.get(r.entry_id);
       if (!entry) continue;
       const { entry_id: _id, ...rest } = r;
-      rows.push({ ...rest, entry, rank: rows.length + 1 });
+      // A pending inspection that has since finished carries its scores.
+      const inspection = this.inspectionsDone.has(entry.id)
+        ? summaryOf(await this.getInspection(entry.id))
+        : (rest.inspection ?? null);
+      rows.push({ ...rest, inspection, entry, rank: rows.length + 1 });
     }
-    return { ...file, rows };
+    return { ...file, rows, pairs: file.pairs ?? null };
+  }
+
+  // ---- Inspections (scripts/fixture-inspection.ts) ----
+
+  async getInspection(entryId: string): Promise<Inspection> {
+    const { entry } = this.requireEntry(entryId);
+    if (entry.kind === 'baseline')
+      throw new DataError(
+        'Baselines make no claims, so they have no inspection.',
+        404,
+        'not_found',
+      );
+    const done = this.inspectionsDone.has(entryId);
+    let raw: unknown;
+    try {
+      raw = await this.data(`inspections/${entryId}${done ? '.complete' : ''}.json`);
+    } catch {
+      throw new DataError(`No inspection for ${entryId}.`, 404, 'not_found');
+    }
+    const doc = parse('inspection', raw);
+    if (doc.status === 'pending') this.finishLater(entryId);
+    return doc;
+  }
+
+  private finishLater(entryId: string): void {
+    const ms = this.opts.inspectionPendingMs;
+    if (ms === undefined || this.inspectionTimers.has(entryId)) return;
+    this.inspectionTimers.set(
+      entryId,
+      setTimeout(() => {
+        this.inspectionsDone.add(entryId);
+        this.emit({ type: 'inspection_finished', entry_id: entryId, status: 'complete' });
+        this.emit({ type: 'standings_changed' });
+      }, ms),
+    );
+  }
+
+  /** The same entry gives the same inspection: re-running a finished one returns it unchanged. */
+  rerunInspection(entryId: string): Promise<Inspection> {
+    return this.getInspection(entryId);
+  }
+
+  async getInspectionRun(id: string): Promise<InspectionRunDetail> {
+    if (!/^ins_[0-9a-f]+$/.test(id))
+      throw new DataError(`No inspection run ${id}.`, 404, 'not_found');
+    const raw = (await this.data(`inspection-runs/${id}.json`)) as {
+      run: InspectionRunDetail['run'];
+      telemetry: unknown;
+    };
+    return { run: raw.run, telemetry: parse('telemetry', raw.telemetry) };
+  }
+
+  getInspectionRunReplay(id: string): Promise<Replay> {
+    if (!/^ins_[0-9a-f]+$/.test(id))
+      return rejectWith(new DataError(`No inspection run ${id}.`, 404, 'not_found'));
+    const key = `inspection:${id}`;
+    let p = this.replayCache.get(key);
+    if (!p) {
+      p = this.data(`inspection-runs/${id}.replay.json`).then((j) => checkReplay(j));
+      p.catch(() => this.replayCache.delete(key));
+      this.replayCache.set(key, p);
+    }
+    return p;
   }
 
   // ---- Sessions and the simulated live workshop ----
@@ -630,7 +722,7 @@ export class FixtureDataSource implements DataSource {
         .map((e) => e.entry)
         .sort(
           (a, b) =>
-            Number(b.mode === 'benchmark') - Number(a.mode === 'benchmark') ||
+            Number(sessionModeOf(b.mode) === 'study') - Number(sessionModeOf(a.mode) === 'study') ||
             b.build_history.length - a.build_history.length,
         )[0];
       if (!source) throw new DataError('No fixture entries to replay a session from.');
@@ -649,7 +741,7 @@ export class FixtureDataSource implements DataSource {
     const runs = entry.build_history.filter((h) => h.tool === 'run_test' && h.ok).length;
     return {
       id: entry.session_id ?? `ses_${entry.id}`,
-      mode: entry.mode,
+      mode: sessionModeOf(entry.mode),
       agent: entry.agent,
       status: 'submitted',
       verification: 'self_declared',
@@ -680,7 +772,12 @@ export class FixtureDataSource implements DataSource {
       const live = this.liveSession();
       live.start();
       const log = live.log();
-      return delay({ session: live.summary(), log, test_runs: testRunsFromLog(log, id) });
+      return delay({
+        session: live.summary(),
+        inspection_announced: false,
+        log,
+        test_runs: testRunsFromLog(log, id),
+      });
     }
     const e = [...this.entries.values()].find(
       (x) => (x.entry.session_id ?? `ses_${x.entry.id}`) === id,
@@ -689,6 +786,7 @@ export class FixtureDataSource implements DataSource {
     const log = e.entry.build_history;
     return delay({
       session: this.completedSession(e.entry),
+      inspection_announced: false,
       log,
       test_runs: testRunsFromLog(log, id),
     });
@@ -740,6 +838,8 @@ export class FixtureDataSource implements DataSource {
   /** Stop timers (tests). */
   dispose(): void {
     this.live?.stop();
+    for (const t of this.inspectionTimers.values()) clearTimeout(t);
+    this.inspectionTimers.clear();
     this.listeners.clear();
   }
 }
@@ -835,7 +935,7 @@ class LiveSession {
     const submitted = this.items.at(-1)?.tool === 'submit_entry';
     return {
       id: LIVE_SESSION_ID,
-      mode: this.source.mode,
+      mode: sessionModeOf(this.source.mode),
       agent: this.source.agent,
       status: submitted ? 'submitted' : 'active',
       verification: 'self_declared',

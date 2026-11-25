@@ -134,7 +134,7 @@ export function TimingTower({
               data-position={r.position}
               data-car-id={car.carId}
               data-status={r.status}
-              data-penalty={r.penaltyS > 0 ? r.penaltyS : undefined}
+              data-penalty={r.penaltyS}
               className={`tower-row${focusCar === car.index ? ' is-focus' : ''}${focusCar === null && cameraCar === car.index ? ' is-camera' : ''}${r.hasFastestLap ? ' has-fastest' : ''} is-${r.status}`}
               style={{ transform: `translateY(${(r.position - 1) * rowH}px)`, height: rowH }}
             >

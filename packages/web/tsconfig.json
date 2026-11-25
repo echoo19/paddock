@@ -16,6 +16,7 @@
     "scripts",
     "e2e",
     "vite.config.ts",
+    "dev-proxy.ts",
     "vitest.config.ts",
     "playwright.config.ts"
   ]

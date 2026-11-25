@@ -122,6 +122,18 @@ describe('design contrast', () => {
       expect(ratio(get(ink), banner), ink).toBeGreaterThanOrEqual(4.5);
   });
 
+  it("the rationale audit's effect scale marks are at least 3:1 on the panel", () => {
+    // The measured bar (ink, ink 2 within noise, danger contradicted), the
+    // prediction notch and whole-step ring (ink 2), the noise band's sides
+    // (ink 3) and the axis (control), on the panel and on the band's fill.
+    for (const mark of ['--ink', '--ink-2', '--ink-3', '--danger', '--control']) {
+      expect(ratio(get(mark), get('--panel')), `${mark} on --panel`).toBeGreaterThanOrEqual(3);
+    }
+    for (const mark of ['--ink', '--ink-2', '--danger']) {
+      expect(ratio(get(mark), get('--edge')), `${mark} on the band`).toBeGreaterThanOrEqual(3);
+    }
+  });
+
   it('control edges and the focus ring are at least 3:1', () => {
     for (const [name, bg] of grounds().filter(([n]) => n !== '--pressed')) {
       expect(ratio(get('--control'), bg), `--control on ${name}`).toBeGreaterThanOrEqual(3);

@@ -21,6 +21,11 @@ Before changing anything a person sees, read `DESIGN.md`: the design language, i
 
 All data goes through the `DataSource` interface in `src/data/types.ts`.
 
+- Inspections in fixture mode come from `scripts/fixture-inspection.ts`: the server's own
+  inspection code from `@paddock/shared` (plan, judge, complete, pair scores) run over the fixture
+  entries' build logs with the stub simulator, every inspection run kept with its replay for the
+  ghost overlay. One entry's inspection stays pending (`inspectionPendingMs` finishes it) and one
+  has failed.
 - `FixtureDataSource` reads `fixtures/` (stub-simulator recordings: 8 entries, one track, one 8-car
   race, one time trial) plus data that `scripts/fixture-data.ts` generates into
   `node_modules/.paddock-fixtures/` at dev, build, and test time: a replay and telemetry for every
@@ -53,20 +58,29 @@ with the details from `GET /api/integrity`; benchmark lock shows a chip in the n
 ## Developing against a running Paddock
 
 ```sh
-node packages/cli/dist/bin.js start --allow-origin http://localhost:5173 --data-dir .tmp/dev-data
-PADDOCK_URL=http://127.0.0.1:4700 PADDOCK_DATA_DIR=.tmp/dev-data pnpm --filter @paddock/web dev
+node packages/cli/dist/bin.js start --allow-origin http://127.0.0.1:5173 --data-dir .tmp/dev-data
+PADDOCK_URL=http://127.0.0.1:4700 pnpm --filter @paddock/web dev
+node packages/cli/dist/bin.js open --data-dir .tmp/dev-data   # a one-time sign-in link
 ```
 
-With `PADDOCK_URL` set, the Vite dev server proxies `/api` and `/ws` to Paddock and adds
-`Authorization: Bearer <token>` from `<PADDOCK_DATA_DIR>/operator-token` (or
-`PADDOCK_OPERATOR_TOKEN`); the app then uses the server instead of fixtures. The token stays in the
-Vite process.
+With `PADDOCK_URL` set, the Vite dev server listens on `127.0.0.1` and proxies `/api` and `/ws` to
+Paddock without adding any credential; the app then uses the server instead of fixtures. Sign in as
+the built app does: open the link `paddock open` prints, which sets the operator cookie for
+`127.0.0.1`, then open `http://127.0.0.1:5173`. A cookie goes to every port of its host, so the dev
+page carries it through the proxy (`localhost` is a different cookie jar).
+
+The proxy used to add the operator token itself, which gave anything that could reach the dev
+server operator access, the private brief of a team session included. That now needs
+`PADDOCK_DEV_INJECT_OPERATOR_TOKEN=1` (with `PADDOCK_DATA_DIR` or `PADDOCK_OPERATOR_TOKEN`), which
+binds the dev server to `127.0.0.1` and prints a warning; leave it off (`dev-proxy.ts`,
+`test/dev-proxy.test.ts`).
 
 ## Routes
 
 Hash routes, so `dist/` works from any static path: `#/`, `#/race/:id` (`sample` for the sample
 race; in fixture mode `stress` is a synthetic mark-heavy 8-car, 10-lap race for performance
-checks, and `penalties` a synthetic 6-car race with three track-limits penalties), `#/garage`, `#/entries/:id?run=:testRunId`, `#/standings`, `#/workshop/:sessionId?`.
+checks, and `penalties` a synthetic 6-car race with three track-limits penalties), `#/garage`, `#/entries/:id?run=:testRunId`, `#/entries/:id?tab=audit&claim=:index` (the
+inspection tab, a claim by its 1-based index; `tab=audit` is kept so links stay valid), `#/standings`, `#/workshop/:sessionId?`.
 
 ## Test hooks
 
@@ -74,16 +88,16 @@ checks, and `penalties` a synthetic 6-car race with three track-limits penalties
 the home preview, or a test-run replay in the entry or workshop screens; the most recently mounted
 one wins).
 
-| Member         | What it does                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ready`        | `true` once the first race frame has been drawn                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| `seek(t_s)`    | Jump to replay time `t_s` (clamped) and draw that frame immediately. The frame depends only on `t_s`, the camera mode, and the viewport, so the same seek always gives the same picture                                                                                                                                                                                                                                                                                                            |
-| `play()`       | Start playback (from 0 if at the end)                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| `pause()`      | Pause and redraw                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
-| `setSpeed(n)`  | Playback speed, 1 to 16                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| `time()`       | Current replay time in seconds                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| `frameTimes()` | Render durations in ms for the last 1200 frames, measured around the scene update and `app.render()` plus the per-frame DOM overlay writes                                                                                                                                                                                                                                                                                                                                                         |
-| `state()`      | `{ t, duration, playing, speed, lap, laps, camera, order[] }`; `order` is the timing tower top to bottom: `{ position, car, car_id, name, status, lap, gap, interval, penalty }`, `gap` exactly as displayed, `penalty` the track-limits seconds the tower shows; `view` is where the last frame was drawn (`{ cx, cy, zoom, width, height }`: a world point is at `((x - cx) * zoom + width / 2, (y - cy) * zoom + height / 2)` in CSS pixels) and `cars[]` each car's `{ x, y, heading }` at `t` |
+| Member         | What it does                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ready`        | `true` once the first race frame has been drawn                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `seek(t_s)`    | Jump to replay time `t_s` (clamped) and draw that frame immediately. The frame depends only on `t_s`, the camera mode, and the viewport, so the same seek always gives the same picture                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `play()`       | Start playback (from 0 if at the end)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `pause()`      | Pause and redraw                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `setSpeed(n)`  | Playback speed, 1 to 16                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `time()`       | Current replay time in seconds                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `frameTimes()` | Render durations in ms for the last 1200 frames, measured around the scene update and `app.render()` plus the per-frame DOM overlay writes                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `state()`      | `{ t, duration, playing, speed, lap, laps, camera, order[], ghost? }`; `ghost` only on the ghost overlay: `{ ghost_car, ahead, gap_s, gap_m }` (car 0 the design, 1 the counterfactual); `order` is the timing tower top to bottom: `{ position, car, car_id, name, status, lap, gap, interval, penalty }`, `gap` exactly as displayed, `penalty` the track-limits seconds the tower shows; `view` is where the last frame was drawn (`{ cx, cy, zoom, width, height }`: a world point is at `((x - cx) * zoom + width / 2, (y - cy) * zoom + height / 2)` in CSS pixels) and `cars[]` each car's `{ x, y, heading }` at `t` |
 
 Stable `data-testid`s: `nav`, `nav-home`, `nav-garage`, `nav-workshop`, `nav-standings`,
 `nav-race`; screen roots `screen-home`, `screen-race`, `screen-garage`, `screen-entry`,
@@ -102,7 +116,16 @@ connect `connect-key-setup` (when keys are required), `agent-keys`, `agent-keys-
 `agent-key-row` (with `data-key-id`, `data-revoked`), `agent-key-revoke`,
 `agent-key-confirm-revoke`; `screen-rate-limited`, `rate-limited-wait`, `rate-limited-retry`;
 standings `standings-table`, `standings-row`, `sort-{score,gap,rating,races,name}`, `gap-scale`,
-`baselines`; workshop `session-list`, `session-item`, `session-view`, `budget-meter`,
+`baselines`, `audit-pairs`, `audit-pair-row` (with `data-model`, `data-harness`), `pair-accuracy`,
+`pair-coverage`; entry tabs `entry-tabs`, `entry-tab-{build,audit}`; inspection `audit`
+(with `data-status` loading, pending, complete, failed, none, error), `audit-summary`,
+`score-{accuracy,contradiction,coverage,magnitude}`, `claim-strip-mark`, `verdict-counts`,
+`audit-pending`, `audit-failed`, `audit-error`, `audit-rerun`, `audit-no-claims`, `audit-step`,
+`step-unclaimed`, `step-cosmetic`, `claim-row` (with `data-index`, `data-verdict`),
+`claim-detail`, `claim-said`, `claim-measured`, `claim-unchanged`, `effect-scale`, `effect-bar`,
+`effect-band`, `effect-key`, `effect-measured`, `effect-whole`, `interaction-note`, `ghost-laps`,
+`ghost-readout` (with `data-ahead`, `data-gap-s`, `data-gap-m`), `ghost-gap-s`, `ghost-gap-m`,
+`ghost-solid-{design,reverted}`, `minimap-section`, `audit-method-toggle`; workshop `session-list`, `session-item`, `session-view`, `budget-meter`,
 `workshop-trend`, `call-feed`.
 
 Keyboard on race stages: Space or K play/pause, Left/Right (J/L) 5 s (Shift for 1 s), Home/End,
@@ -111,6 +134,16 @@ tab, slider) keeps its own keys, so Space presses a focused button. The home pre
 pause button (`preview-toggle`) and starts paused under `prefers-reduced-motion`.
 
 ## Rendering notes
+
+- The stage is pixel art (DESIGN.md section 8): the venue, marks, trails, smoke, sparks, ghost and
+  cars are software-rendered into a palette-index buffer (`src/pixel/scene.ts`) at one art pixel
+  per 2 CSS pixels (whole device pixels), uploaded as one texture and shown with nearest
+  sampling. PixiJS only presents that texture and the DOM overlays.
+- Cars are sampled from the shared artwork (`src/race/car-art.ts`) into a master per car and
+  zoom (`src/pixel/car-sprite.ts`) and stepped through at their heading each frame, so they turn
+  through every angle without blur. Garage, entry, standings and workshop renders use the same
+  art (`CarPixel`).
+- `scripts/pixel-study.ts <outDir> [day]` draws the cars and a patch of track outside the browser.
 
 - Everything drawn for time `t` is a pure function of `t`: smoke and sparks are seeded per frame
   and aged by `t`, trails sample past poses, the camera averages over a short look-back window, the
@@ -123,5 +156,4 @@ pause button (`preview-toggle`) and starts paused under `prefers-reduced-motion`
   do not re-render React every frame.
 - Once a car stops, and for every car at the last frame, the tower takes order, status, and gaps
   from the official race result; the results panel and tower share one gap text.
-- On a software WebGL rasterizer (SwiftShader, llvmpipe) the canvas drops MSAA and renders at 1x,
-  since multisampling costs more than the scene there.
+- The canvas runs without antialiasing everywhere: the art is already on the pixel grid.

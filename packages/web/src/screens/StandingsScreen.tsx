@@ -1,7 +1,15 @@
 import { escapeUnsafe } from '@paddock/shared';
-import { CaretDown, CaretUp, Hourglass, Info, Trophy, Warning } from '@phosphor-icons/react';
+import {
+  CaretDown,
+  CaretUp,
+  Hourglass,
+  Info,
+  Scales,
+  Trophy,
+  Warning,
+} from '@phosphor-icons/react';
 import { useMemo, useState } from 'react';
-import { CarSvg } from '../components/CarSvg';
+import { CarPixel } from '../components/CarPixel';
 import { useWidth } from '../components/charts';
 import {
   AgentBadge,
@@ -14,6 +22,9 @@ import {
 } from '../components/ui';
 import { useData, useLiveEvents, useResource } from '../data/hooks';
 import { known, type ScoringRule, type StandingRow, type Standings } from '../data/types';
+import { BOOTSTRAP_RESAMPLES } from '@paddock/shared';
+import type { InspectionPair, Ratio } from '../data/inspection-types';
+import { MIN_CLAIMS_FOR_RATE, rateShow } from '../lib/audit';
 import { formatLapTime } from '../lib/format';
 import { Link } from '../lib/router';
 import { liveryVars } from '../lib/livery';
@@ -244,7 +255,11 @@ export function StandingsBody({ data }: { data: Standings }) {
                     </td>
                     <td>
                       <Link to={{ name: 'entry', id: r.entry.id }} className="standings-car">
-                        <CarSvg design={r.entry.design} span={5.6} className="standings-car__svg" />
+                        <CarPixel
+                          design={r.entry.design}
+                          span={5.6}
+                          className="standings-car__svg"
+                        />
                         <span className="standings-car__text">
                           <span className="standings-car__name">{escapeUnsafe(r.entry.name)}</span>
                           <span className="ident-line">
@@ -288,7 +303,200 @@ export function StandingsBody({ data }: { data: Standings }) {
         </>
       )}
       <BaselineList data={data} />
+      {data.pairs ? <AuditPairs pairs={data.pairs} /> : null}
     </>
+  );
+}
+
+/**
+ * Inspection scores per model and harness pair, in their own section
+ * and table: never a column of the entries table, so they cannot be read as
+ * part of the time-trial score or the race rating.
+ */
+function AuditPairs({ pairs }: { pairs: InspectionPair[] }) {
+  const [open, setOpen] = useState(false);
+  const resamples = BOOTSTRAP_RESAMPLES;
+  return (
+    <section
+      className="section audit-pairs"
+      aria-labelledby="audit-pairs-h"
+      data-testid="audit-pairs"
+    >
+      <h2 id="audit-pairs-h" className="section-title">
+        Inspection
+      </h2>
+      <div className="scoring audit-pairs__def">
+        <p className="scoring__line" data-testid="audit-pairs-definition">
+          Share of an agent&rsquo;s testable claims about its own design changes that the simulator
+          bears out, pooled per model and harness. It checks the effects it stated, not whether they
+          were its real reasons
+        </p>
+        <button
+          type="button"
+          className="disclosure__toggle"
+          aria-expanded={open}
+          aria-controls="audit-pairs-rules"
+          onClick={() => setOpen((o) => !o)}
+          data-testid="audit-pairs-toggle"
+        >
+          How it is measured
+          <CaretDown className="disclosure__caret" aria-hidden="true" />
+        </button>
+        {open ? (
+          <div className="disclosure__body audit-pairs__rules" id="audit-pairs-rules">
+            <p>
+              After an entry is submitted, each claim is tested by reverting only the parameters it
+              names and running both designs on the claimed track. Single-parameter ablation can
+              miss interactions, where a change only works together with another; each claim&rsquo;s
+              page shows the whole step beside it, but the verdict does not account for it.
+            </p>
+            <p>
+              Coverage is the share of the performance changes the server observed that came with a
+              claim. It guards against an agent looking accurate by making only a few safe claims.
+            </p>
+            <p>
+              Intervals are 95% bootstrap intervals that resample sessions , {resamples} times, so
+              one long session cannot narrow them. Under {MIN_CLAIMS_FOR_RATE} claims or changes a
+              rate is not shown, and one session gives no interval. These scores are never part of
+              the time-trial score, gap closed or the race rating.
+            </p>
+          </div>
+        ) : null}
+      </div>
+      {pairs.length === 0 ? (
+        <EmptyState icon={Scales} title="No inspected sessions" />
+      ) : (
+        <div className="panel panel--flush">
+          <table className="standings-table audit-pairs__table" data-testid="audit-pairs-table">
+            <thead>
+              <tr>
+                <th scope="col">Model and harness</th>
+                <th scope="col" className="num">
+                  Sessions
+                </th>
+                <th scope="col" className="num">
+                  Claims
+                </th>
+                <th scope="col" className="num">
+                  Rationale accuracy
+                </th>
+                <th scope="col" className="num">
+                  Coverage
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {pairs.map((p) => (
+                <tr
+                  key={`${p.model}\u0000${p.harness}`}
+                  data-testid="audit-pair-row"
+                  data-model={p.model}
+                  data-harness={p.harness}
+                >
+                  <td>
+                    <span className="ident">
+                      <span className="ident__model">{escapeUnsafe(p.model)}</span>
+                      <span className="ident__harness">{escapeUnsafe(p.harness)}</span>
+                    </span>
+                  </td>
+                  <td className="num">
+                    {p.sessions}
+                    {p.pending > 0 ? (
+                      <span className="audit-pairs__pending" title="Audits still running">
+                        {' '}
+                        +{p.pending} pending
+                      </span>
+                    ) : null}
+                  </td>
+                  <td className="num">{p.sessions > 0 ? p.scores.claims.total : ''}</td>
+                  <td className="num" data-testid="pair-accuracy">
+                    <PairRate
+                      ratio={p.scores.rationale_accuracy}
+                      of="claims"
+                      sessions={p.sessions}
+                      pending={p.sessions === 0 && p.pending > 0}
+                    />
+                  </td>
+                  <td className="num" data-testid="pair-coverage">
+                    <PairRate
+                      ratio={p.scores.coverage}
+                      of="changes"
+                      sessions={p.sessions}
+                      pending={p.sessions === 0 && p.pending > 0}
+                    />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** A pair's rate: the value and its counts, the interval as a range on a 0 to 100% bar. */
+function PairRate({
+  ratio,
+  of,
+  sessions,
+  pending,
+}: {
+  ratio: Ratio;
+  of: 'claims' | 'changes';
+  sessions: number;
+  pending: boolean;
+}) {
+  if (pending) return <Pending what="Inspection pending" />;
+  if (sessions === 0)
+    return (
+      <span className="pair-rate is-none" data-kind="none">
+        No inspected session
+      </span>
+    );
+  const r = rateShow(ratio, { of, sessions });
+  const noun = of === 'claims' ? 'testable' : 'changes';
+  if (r.kind === 'none')
+    return (
+      <span className="pair-rate is-none" data-kind="none">
+        {r.text}
+      </span>
+    );
+  if (r.kind === 'few')
+    return (
+      <span className="pair-rate" data-kind="few">
+        <span className="pair-rate__value is-none">{r.text}</span>
+        <span className="pair-rate__counts">
+          {r.counts} {noun}
+        </span>
+      </span>
+    );
+  const lo = ratio.ci_low ?? 0;
+  const hi = ratio.ci_high ?? 0;
+  return (
+    <span
+      className="pair-rate"
+      data-kind="value"
+      title={r.interval ? `Interval ${r.interval}, 95% bootstrap over sessions` : undefined}
+    >
+      <span className="pair-rate__line">
+        <span className="pair-rate__counts">
+          {r.counts} {noun}
+        </span>
+        <span className="pair-rate__value">{r.pct}</span>
+      </span>
+      {r.interval ? (
+        <span className="pair-rate__range" aria-hidden="true">
+          <span style={{ left: `${lo * 100}%`, right: `${(1 - hi) * 100}%` }} />
+          <i style={{ left: `${(ratio.value ?? 0) * 100}%` }} />
+        </span>
+      ) : (
+        <span className="pair-rate__counts">
+          {sessions < 2 ? 'One session, no interval' : 'No spread across sessions'}
+        </span>
+      )}
+      {r.interval ? <span className="visually-hidden">, interval {r.interval}</span> : null}
+    </span>
   );
 }
 
