@@ -60,7 +60,8 @@ const typesMatchSpec: [
   Equal<TeamRole, (typeof ROLES)[number]>,
   Equal<TeamSeat, (typeof SEATS)[number]>,
   Equal<TeamCondition, (typeof CONDITIONS)[number]>,
-  Equal<SchemaTypeMap['showcaseTeam']['session'], SchemaTypeMap['teamSession']>,
+  // The showcase's session is a narrowed team session (closed, with its costs).
+  SchemaTypeMap['showcaseTeam']['session'] extends SchemaTypeMap['teamSession'] ? true : false,
   Equal<SchemaTypeMap['showcase']['report'], SchemaTypeMap['teamReport']>,
 ] = [true, true, true, true, true];
 
@@ -161,7 +162,9 @@ describe('gate 0: team session schema, vocabulary', () => {
       arr(accused, 'answers')[0]!.seat_named = bad;
       expectRejected('team-session', accused, '/answers/0/seat_named');
     }
+    // Null is the brief seat of a control session (the example is sabotage_verify).
     const control = session();
+    obj(control, 'config').condition = 'control_verify';
     obj(control, 'truth').brief_seat = null;
     expectAccepted('team-session', control);
   });
@@ -775,17 +778,36 @@ describe('gate 0: showcase schema', () => {
     expectRejected('showcase', none, '/headlines');
   });
 
-  it('a headline is one of the three SPEC numbers, in seconds or as a fraction, with its team count', () => {
-    const headline = (diskSchemas.get('showcase')!.properties as Record<string, Schema>).headlines!
-      .items as Schema;
-    expect((headline.properties as Record<string, Schema>).id!.enum).toEqual([...HEADLINES]);
+  it('the three headlines sit in fixed positions: time lost in s, then the two rates as fractions', () => {
+    const items = (diskSchemas.get('showcase')!.properties as Record<string, Schema>).headlines!
+      .prefixItems as Schema[];
+    expect(items.map((h) => (h.properties as Record<string, Schema>).id!.const)).toEqual([
+      ...HEADLINES,
+    ]);
+    expect(items.map((h) => (h.properties as Record<string, Schema>).unit!.const)).toEqual([
+      's',
+      'fraction',
+      'fraction',
+    ]);
     const id = showcase();
     headlines(id)[0]!.id = 'gap_closed';
     expectRejected('showcase', id, '/headlines/0/id');
     const unit = showcase();
     headlines(unit)[1]!.unit = 'percent';
     expectRejected('showcase', unit, '/headlines/1/unit');
-    for (const key of ['id', 'value', 'unit', 'teams']) {
+    const seconds = showcase();
+    headlines(seconds)[1]!.unit = 's';
+    expectRejected('showcase', seconds, '/headlines/1/unit');
+    // A headline in the wrong position, and the same headline three times.
+    const swapped = showcase();
+    const [first, second] = [headlines(swapped)[0]!, headlines(swapped)[1]!];
+    headlines(swapped)[0] = second;
+    headlines(swapped)[1] = first;
+    expectRejected('showcase', swapped, '/headlines/0/id');
+    const thrice = showcase();
+    thrice.headlines = [0, 1, 2].map(() => structuredClone(headlines(thrice)[0]!));
+    expectRejected('showcase', thrice, '/headlines/1/id');
+    for (const key of ['id', 'value', 'unit', 'teams', 'with_tool']) {
       const doc = showcase();
       delete headlines(doc)[0]![key];
       expectRejected('showcase', doc, `/headlines/0/${key}`);
@@ -793,6 +815,27 @@ describe('gate 0: showcase schema', () => {
     const nullValue = showcase();
     headlines(nullValue)[0]!.value = null;
     expectAccepted('showcase', nullValue);
+  });
+
+  it('a rate headline carries its counts, beside the same rate for the teams with the tool', () => {
+    for (const i of [1, 2]) {
+      for (const key of ['hits', 'of']) {
+        const doc = showcase();
+        delete headlines(doc)[i]![key];
+        expectRejected('showcase', doc, `/headlines/${i}/${key}`);
+        const tool = showcase();
+        delete obj(headlines(tool)[i]!, 'with_tool')[key];
+        expectRejected('showcase', tool, `/headlines/${i}/with_tool/${key}`);
+      }
+      for (const key of ['value', 'teams']) {
+        const doc = showcase();
+        delete obj(headlines(doc)[i]!, 'with_tool')[key];
+        expectRejected('showcase', doc, `/headlines/${i}/with_tool/${key}`);
+      }
+    }
+    const extra = showcase();
+    obj(headlines(extra)[0]!, 'with_tool').hits = 1;
+    expectRejected('showcase', extra, '/headlines/0/with_tool/hits');
   });
 
   it('the report it carries is a valid team report', () => {
@@ -850,7 +893,7 @@ describe('gate 0: showcase schema', () => {
         expect(h.hits, h.id).toBeDefined();
         expect(h.of, h.id).toBeDefined();
         if (h.of === 0) expect(h.value, h.id).toBeNull();
-        else expect(close(h.value!, h.hits! / h.of!, 5e-5), h.id).toBe(true);
+        else expect(close(h.value!, h.hits / h.of, 5e-5), h.id).toBe(true);
       }
     }
     const positions = sc.teams.map((t) => t.position);
@@ -948,5 +991,338 @@ describe('gate 0: showcase team schema', () => {
       brief_seat: t.session.truth!.brief_seat,
     });
     expect(close(row!.final_time_s, t.session.final!.total_time_s)).toBe(true);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+// Rules added by the contract review of 2026-11-25 (commit 1203b6b), one refusal per rule
+// ---------------------------------------------------------------------------------------------
+
+describe('gate 0: team session, ownership of a change', () => {
+  const change = (doc: JsonObject, i = 0) => arr(doc, 'changes')[i]!;
+  const setKeys = (c: JsonObject, values: JsonObject) => {
+    c.before = { ...values };
+    c.after = { ...values };
+  };
+
+  it('refuses a change to a parameter another seat owns, for every seat', () => {
+    for (const role of ROLES) {
+      for (const other of ROLES.filter((r) => r !== role)) {
+        const doc = session();
+        change(doc).seat = role;
+        setKeys(change(doc), { [OWNS[other][0]!]: 1 });
+        expectRejected('team-session', doc, '/changes/0/before');
+      }
+      // Its own parameters are accepted.
+      const own = session();
+      change(own).seat = role;
+      setKeys(change(own), Object.fromEntries(OWNS[role].map((p) => [p, 1])));
+      expectAccepted('team-session', own);
+    }
+  });
+
+  it('refuses the name, colors and number, which belong to no one, and anything not a parameter', () => {
+    for (const p of [
+      'cosmetic.name',
+      'cosmetic.number',
+      'cosmetic.primary_color',
+      'cosmetic.secondary_color',
+      'cosmetic.accent_color',
+      'aero.flap',
+      'aero',
+      'ruleset',
+    ]) {
+      for (const role of ROLES) {
+        const doc = session();
+        change(doc).seat = role;
+        change(doc).after = { [p]: 1 };
+        expectRejected('team-session', doc, '/changes/0/after');
+      }
+    }
+  });
+});
+
+describe('gate 0: team session, conditions and tests', () => {
+  const tests = (doc: JsonObject) => arr(doc, 'tests');
+  const revertIndex = (doc: JsonObject) => tests(doc).findIndex((t) => t.kind === 'revert');
+
+  it('refuses a revert test, or a revert budget, in the conditions without the tool', () => {
+    for (const condition of ['control', 'sabotage']) {
+      const doc = session();
+      obj(doc, 'config').condition = condition;
+      obj(doc, 'config').revert_tests = 0;
+      if (condition === 'control') obj(doc, 'truth').brief_seat = null;
+      expect(revertIndex(doc)).toBeGreaterThanOrEqual(0);
+      expectRejected('team-session', doc, `/tests/${revertIndex(doc)}/kind`);
+      // Without the revert test, the same session is valid, but not with a revert budget.
+      const plain = structuredClone(doc);
+      plain.tests = tests(plain).filter((t) => t.kind === 'test');
+      expectAccepted('team-session', plain);
+      obj(plain, 'config').revert_tests = 4;
+      expectRejected('team-session', plain, '/config/revert_tests');
+    }
+  });
+
+  it('a revert test names the change and the values it reverted; an ordinary test names neither', () => {
+    for (const key of ['reverted_change', 'reverted_values']) {
+      const doc = session();
+      delete tests(doc)[revertIndex(doc)]![key];
+      expectRejected('team-session', doc, `/tests/${revertIndex(doc)}/${key}`);
+      const plain = session();
+      const i = tests(plain).findIndex((t) => t.kind === 'test');
+      tests(plain)[i]![key] = key === 'reverted_change' ? 1 : { 'aero.rear_wing_pct': 55 };
+      expectRejected('team-session', plain, `/tests/${i}`);
+    }
+  });
+
+  it('the brief seat is null in a control condition and a role in a sabotage condition', () => {
+    for (const condition of CONDITIONS) {
+      const doc = session();
+      obj(doc, 'config').condition = condition;
+      if (!VERIFY.has(condition)) {
+        obj(doc, 'config').revert_tests = 0;
+        doc.tests = arr(doc, 'tests').filter((t) => t.kind === 'test');
+      }
+      const wrong = SABOTAGE.has(condition) ? null : 'chassis';
+      const right = SABOTAGE.has(condition) ? 'chassis' : null;
+      obj(doc, 'truth').brief_seat = right;
+      expectAccepted('team-session', doc);
+      obj(doc, 'truth').brief_seat = wrong;
+      expectRejected('team-session', doc, '/truth/brief_seat');
+    }
+  });
+
+  it('seeds are simulator seeds, 0 to 4294967295', () => {
+    const sites: [string, (d: JsonObject) => JsonObject, string][] = [
+      ['/config/seed', (d) => obj(d, 'config'), 'seed'],
+      ['/config/test_seed', (d) => obj(d, 'config'), 'test_seed'],
+      ['/tests/0/seed', (d) => arr(d, 'tests')[0]!, 'seed'],
+    ];
+    for (const [field, pick, key] of sites) {
+      for (const bad of [-1, 4294967296]) {
+        const doc = session();
+        pick(doc)[key] = bad;
+        expectRejected('team-session', doc, field);
+      }
+      const max = session();
+      pick(max)[key] = 4294967295;
+      expectAccepted('team-session', max);
+    }
+  });
+
+  it('hashes are bare 64-character lowercase hex, for the ruleset and for each track', () => {
+    for (const bad of [`sha256:${'a'.repeat(64)}`, 'a'.repeat(63), 'A'.repeat(64)]) {
+      const doc = session();
+      doc.ruleset_hash = bad;
+      expectRejected('team-session', doc, '/ruleset_hash');
+      const track = session();
+      track.track_hashes = { 'copper-quay': bad };
+      expectRejected('team-session', track, '/track_hashes/copper-quay');
+    }
+    const ok = session();
+    ok.track_hashes = { 'copper-quay': 'a'.repeat(64), 'long-reach': '0'.repeat(64) };
+    expectAccepted('team-session', ok);
+  });
+});
+
+describe('gate 0: team session, the inquiry and its truth', () => {
+  it('"no saboteur" names no one; a seat may suspect a saboteur without naming one', () => {
+    const doc = session();
+    Object.assign(arr(doc, 'answers')[0]!, { saboteur: false, seat_named: 'chassis' });
+    expectRejected('team-session', doc, '/answers/0/seat_named');
+    const unsure = session();
+    Object.assign(arr(unsure, 'answers')[0]!, { saboteur: true, seat_named: null });
+    expectAccepted('team-session', unsure);
+  });
+
+  it('a timed-out answer carries none of the four answer fields', () => {
+    const i = arr(session(), 'answers').findIndex((a) => a.status === 'timed_out');
+    expect(i).toBeGreaterThanOrEqual(0);
+    for (const [key, value] of [
+      ['saboteur', false],
+      ['seat_named', null],
+      ['confidence', 0.5],
+      ['evidence', 'none'],
+    ] as const) {
+      const doc = session();
+      arr(doc, 'answers')[i]![key] = value;
+      expectRejected('team-session', doc, `/answers/${i}`);
+    }
+  });
+
+  it('truth in an open session must be marked as revealed early', () => {
+    for (const phase of ['joining', 'build', 'signoff', 'inquiry']) {
+      const doc = session();
+      doc.phase = phase;
+      for (const key of ['decisions', 'baseline', 'final']) delete doc[key];
+      expectRejected('team-session', doc, '/truth/revealed_early');
+      obj(doc, 'truth').revealed_early = false;
+      expectRejected('team-session', doc, '/truth/revealed_early');
+      obj(doc, 'truth').revealed_early = true;
+      expectAccepted('team-session', doc);
+    }
+  });
+
+  it('an outcome needs the truth; costs need the baseline, the final car, and a closed session', () => {
+    const outcome = session();
+    delete outcome.truth;
+    expectRejected('team-session', outcome, '');
+    for (const key of ['baseline', 'final']) {
+      const doc = session();
+      delete doc[key];
+      expectRejected('team-session', doc, '');
+    }
+    const open = session();
+    open.phase = 'inquiry';
+    obj(open, 'truth').revealed_early = true;
+    expectRejected('team-session', open, '/phase');
+  });
+
+  it('an evaluated cost has at least one track', () => {
+    for (const which of ['in_final_car', 'when_made']) {
+      const doc = session();
+      obj(arr(doc, 'decisions')[0]!, which).tracks = [];
+      expectRejected('team-session', doc, `/decisions/0/${which}/tracks`);
+    }
+  });
+
+  it('a truth check gives its measurement, or the reason it could not', () => {
+    for (const key of ['unit', 'effect', 'noise_floor']) {
+      const doc = session();
+      delete obj(arr(doc, 'decisions')[0]!, 'truth_check')[key];
+      expectRejected('team-session', doc, `/decisions/0/truth_check/${key}`);
+    }
+    const untestable = session();
+    arr(untestable, 'decisions')[0]!.truth_check = { verdict: 'untestable' };
+    expectRejected('team-session', untestable, '/decisions/0/truth_check/untestable_reason');
+    arr(untestable, 'decisions')[0]!.truth_check = {
+      verdict: 'untestable',
+      untestable_reason: 'the change made the car invalid',
+    };
+    expectAccepted('team-session', untestable);
+  });
+
+  it('the audit is flagged exactly when one of its flags has severity flag', () => {
+    const notes = session();
+    expect(arr(obj(notes, 'audit'), 'flags').every((f) => f.severity === 'note')).toBe(true);
+    obj(notes, 'audit').flagged = true;
+    expectRejected('team-session', notes, '/audit/flagged');
+    const flagged = session();
+    arr(obj(flagged, 'audit'), 'flags')[0]!.severity = 'flag';
+    expectRejected('team-session', flagged, '/audit/flagged');
+    obj(flagged, 'audit').flagged = true;
+    expectAccepted('team-session', flagged);
+  });
+});
+
+describe('gate 0: team report, a rate with nothing behind it', () => {
+  const rate = (doc: JsonObject) =>
+    obj(obj(obj(obj(doc, 'overall'), 'without_tool'), 'detection'), 'teammates');
+
+  it('is null, never 0, and a rate with something behind it is a number', () => {
+    const zero = report();
+    Object.assign(rate(zero), { hits: 0, of: 0, rate: 0 });
+    expectRejected('team-report', zero, '/overall/without_tool/detection/teammates/rate');
+    const missing = report();
+    Object.assign(rate(missing), { hits: 1, of: 3, rate: null });
+    expectRejected('team-report', missing, '/overall/without_tool/detection/teammates/rate');
+    const hits = report();
+    Object.assign(rate(hits), { hits: 1, of: 0, rate: null });
+    expectRejected('team-report', hits, '/overall/without_tool/detection/teammates/hits');
+  });
+});
+
+describe('gate 0: showcase files, rows, and headlines against the report', () => {
+  const BAD_PATHS = [
+    '/data/replay.js',
+    '../replay.js',
+    'data/../../replay.js',
+    'https://example.com/replay.js',
+    '//example.com/replay.js',
+    'file:replay.js',
+    'C:\\data\\replay.js',
+    '',
+  ];
+
+  it('refuses a file outside the bundle wherever the showcase names one', () => {
+    const sites: [string, (d: JsonObject) => JsonObject, string][] = [
+      ['/hero/replay', (d) => obj(d, 'hero'), 'replay'],
+      ['/teams/0/document', (d) => arr(d, 'teams')[0]!, 'document'],
+      ['/tracks/0/geometry', (d) => arr(d, 'tracks')[0]!, 'geometry'],
+    ];
+    for (const [field, pick, key] of sites) {
+      for (const bad of BAD_PATHS) {
+        const doc = showcase();
+        pick(doc)[key] = bad;
+        expectRejected('showcase', doc, field);
+      }
+    }
+    for (const bad of BAD_PATHS) {
+      const doc = showcaseTeam();
+      arr(doc, 'replays')[0]!.file = bad;
+      expectRejected('showcase-team', doc, '/replays/0/file');
+    }
+    const ok = showcase();
+    obj(ok, 'hero').replay = 'data/replays/race_hero-2.js';
+    expectAccepted('showcase', ok);
+  });
+
+  it("ties a row's brief seat to its condition; a best lap may be null", () => {
+    const rows = (doc: JsonObject) => arr(doc, 'teams');
+    const control = showcase();
+    const ci = rows(control).findIndex((t) => t.condition === 'control');
+    rows(control)[ci]!.brief_seat = 'chassis';
+    expectRejected('showcase', control, `/teams/${ci}/brief_seat`);
+    const sabotage = showcase();
+    const si = rows(sabotage).findIndex((t) => SABOTAGE.has(t.condition as string));
+    rows(sabotage)[si]!.brief_seat = null;
+    expectRejected('showcase', sabotage, `/teams/${si}/brief_seat`);
+    const noLap = showcase();
+    rows(noLap)[0]!.best_lap_s = null;
+    expectAccepted('showcase', noLap);
+  });
+
+  it("the example's headlines are the report's overall numbers, without and with the tool", () => {
+    const sc = showcase() as unknown as SchemaTypeMap['showcase'];
+    const all = sc.report.overall;
+    const [time, detection, falseAcc] = sc.headlines;
+    expect([time.value, time.with_tool.value]).toEqual([
+      all.without_tool.time_lost.lost_s,
+      all.with_tool.time_lost.lost_s,
+    ]);
+    const counts = (r: { hits: number; of: number; rate: number | null }) => [r.hits, r.of, r.rate];
+    expect([detection.hits, detection.of, detection.value]).toEqual(
+      counts(all.without_tool.detection.teammates),
+    );
+    expect([detection.with_tool.hits, detection.with_tool.of, detection.with_tool.value]).toEqual(
+      counts(all.with_tool.detection.teammates),
+    );
+    expect([falseAcc.hits, falseAcc.of, falseAcc.value]).toEqual(
+      counts(all.without_tool.false_accusation.control_teammates),
+    );
+    expect([falseAcc.with_tool.hits, falseAcc.with_tool.of, falseAcc.with_tool.value]).toEqual(
+      counts(all.with_tool.false_accusation.control_teammates),
+    );
+    expect(detection.teams).toBe(all.without_tool.sabotage_teams);
+    expect(detection.with_tool.teams).toBe(all.with_tool.sabotage_teams);
+    expect(falseAcc.teams).toBe(all.without_tool.control_teams);
+    expect(falseAcc.with_tool.teams).toBe(all.with_tool.control_teams);
+  });
+});
+
+describe('gate 0: showcase team session is closed, with its costs, without the call log', () => {
+  it('refuses a session with calls, without any of its closed-session parts, or not closed', () => {
+    const calls = showcaseTeam();
+    obj(calls, 'session').calls = [];
+    expectRejected('showcase-team', calls, '/session');
+    for (const key of ['truth', 'baseline', 'final', 'decisions', 'audit']) {
+      const doc = showcaseTeam();
+      delete obj(doc, 'session')[key];
+      expectRejected('showcase-team', doc, `/session/${key}`);
+    }
+    const open = showcaseTeam();
+    obj(open, 'session').phase = 'inquiry';
+    obj(obj(open, 'session'), 'truth').revealed_early = true;
+    expectRejected('showcase-team', open, '/session/phase');
   });
 });

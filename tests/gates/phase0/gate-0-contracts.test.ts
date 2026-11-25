@@ -373,7 +373,16 @@ const topLevelKeys = {
       'signoff',
       'answers',
     ],
-    optional: ['truth', 'outcome', 'baseline', 'final', 'decisions', 'audit', 'calls'],
+    optional: [
+      'truth',
+      'outcome',
+      'baseline',
+      'final',
+      'decisions',
+      'audit',
+      'calls',
+      'track_hashes',
+    ],
   },
   telemetry: {
     required: [
