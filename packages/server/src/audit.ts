@@ -66,8 +66,9 @@ export function auditHash(content: AuditContent): string {
   return sha256Hex(canonicalJson(content));
 }
 
+/** A complete audit carries its hash; pending and failed ones carry none. */
 function withHash(content: AuditContent): Audit {
-  return { ...content, audit_hash: auditHash(content) };
+  return content.status === 'complete' ? { ...content, audit_hash: auditHash(content) } : content;
 }
 
 /**
@@ -161,7 +162,7 @@ export class Auditor {
         this.p.simVersion,
         this.p.rulesetHash,
         this.floors.hash,
-        audit.audit_hash,
+        audit.audit_hash ?? '',
         JSON.stringify(audit),
         new Date().toISOString(),
       );
@@ -228,8 +229,8 @@ export class Auditor {
       type: 'audit_finished',
       entry_id: entry.id,
       status: audit.status,
-      audit_hash: audit.audit_hash,
-      scores: audit.scores,
+      ...(audit.audit_hash !== undefined ? { audit_hash: audit.audit_hash } : {}),
+      ...(audit.scores !== undefined ? { scores: audit.scores } : {}),
       ...(audit.error !== undefined ? { error: audit.error } : {}),
     });
     this.p.standingsChanged();
@@ -245,16 +246,12 @@ export class Auditor {
   private async compute(entry: Entry, resimulate: boolean): Promise<AuditContent> {
     const ctx = this.context();
     if (this.floors.status !== 'ok') {
-      return unjudgedAudit(entry.id, 'failed', ctx, this.floors.message ?? `noise floors: ${this.floors.status}`);
+      const why = this.floors.message ?? `noise floors: ${this.floors.status}`;
+      return unjudgedAudit(entry.id, 'failed', ctx, why, this.plan(entry));
     }
-    const plan = planAudit(entry, {
-      physicalProblem: (design) => {
-        const v = this.p.sim.validateDesign(design, this.p.ruleset);
-        const problem = v.errors.find((e) => e.code !== 'over_budget');
-        return problem ? `${problem.field || '(design)'}: ${problem.message}` : null;
-      },
-      trackCorners: this.corners,
-    });
+    const plan = this.plan(entry);
+    // While it runs, the stored audit already lists the steps and claims.
+    this.store(withHash(unjudgedAudit(entry.id, 'pending', ctx, undefined, plan)));
     const results = new Map<string, AuditRunResult>();
     const errors = new Map<string, string>();
     await Promise.all(
@@ -268,6 +265,17 @@ export class Auditor {
       }),
     );
     return finishAudit(plan, results, { ...ctx, trackCorners: this.corners }, errors);
+  }
+
+  private plan(entry: Entry): ReturnType<typeof planAudit> {
+    return planAudit(entry, {
+      physicalProblem: (design) => {
+        const v = this.p.sim.validateDesign(design, this.p.ruleset);
+        const problem = v.errors.find((e) => e.code !== 'over_budget');
+        return problem ? `${problem.field || '(design)'}: ${problem.message}` : null;
+      },
+      trackCorners: this.corners,
+    });
   }
 
   /** The content-derived id of an audit time trial. */
@@ -409,7 +417,7 @@ export class Auditor {
           pending++;
           continue;
         }
-        if (a.status === 'complete') counted.push(a);
+        if (a.status === 'complete' && a.scores) counted.push(a);
       }
       const ids = counted.map((a) => a.entry_id).sort();
       rows.push({

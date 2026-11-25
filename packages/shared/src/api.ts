@@ -937,8 +937,11 @@ export type WsEvent =
       type: 'audit_finished';
       entry_id: string;
       status: AuditStatus;
-      audit_hash: string;
-      scores: AuditScores;
+      /** Present when complete. */
+      audit_hash?: string;
+      /** Present when complete. */
+      scores?: AuditScores;
+      /** Present when failed. */
       error?: string;
     }
   | { type: 'standings_changed' };

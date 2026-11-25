@@ -1023,7 +1023,7 @@ export function formatAudit(a: Audit): string {
     `Rationale audit of ${a.entry_id}: ${a.status} (simulator ${a.sim_version}, ${a.ruleset}, ` +
     `${a.laps} laps, seed ${a.seed})\n`;
   if (a.status === 'pending') return `${head}Still running.\n`;
-  if (a.status === 'failed') return `${head}${a.error ?? 'The audit failed.'}\n`;
+  if (a.status === 'failed' || !a.scores) return `${head}${a.error ?? 'The audit failed.'}\n`;
   const rows = a.claims.map((c) => {
     const scope =
       c.claim.scope.track_id +
@@ -1032,7 +1032,7 @@ export function formatAudit(a: Audit): string {
     return [
       String(c.index),
       String(c.step),
-      c.verdict,
+      c.verdict ?? 'pending',
       c.claim.parameters.join(','),
       c.claim.metric,
       scope,
@@ -1065,7 +1065,7 @@ export function formatAudit(a: Audit): string {
       : '\nNo claims.\n') +
     (steps.length ? `\nObserved changes:\n${steps.map(clean).join('\n')}\n` : '') +
     `\n${AUDIT_NOTE}\n` +
-    `audit_hash ${a.audit_hash}\n`
+    `audit_hash ${a.audit_hash ?? '-'}\n`
   );
 }
 

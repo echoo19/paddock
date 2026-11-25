@@ -360,7 +360,7 @@ export function noiseFloorReport(file: NoiseFloorFile): string {
     'An effect counts only when its size is larger than the floor: an effect equal to or under it is `no_effect`.',
     '',
     `Braking distance uses the audit's rule (a trace sample brakes at ${file.brake_threshold_pct}% brake or more; the ` +
-      "zone is the run of braking samples holding the last one between the previous corner's end and the scoped " +
+      "zone is the run of braking samples holding the last one between the previous corner's apex and the scoped " +
       "corner's apex, cut at the corner's end); a corner with no zone counts as 0 m.",
     '',
     '## Perturbations',

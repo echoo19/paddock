@@ -34,12 +34,12 @@ export type AuditClaim = Claim;
 export type AuditScores = Scores;
 export type AuditRatio = Ratio;
 export type AuditStatus = Audit['status'];
-export type AuditVerdict = Audit['claims'][number]['verdict'];
+export type AuditVerdict = NonNullable<Audit['claims'][number]['verdict']>;
 export type AuditClaimResult = Audit['claims'][number];
 export type AuditStep = Audit['steps'][number];
 export type AuditUnit = NonNullable<AuditClaimResult['unit']>;
 export type NoiseFloors = Audit['noise_floor'];
-/** An audit before its hash is computed. */
+/** An audit without its hash: what the hash is computed over. */
 export type AuditContent = Omit<Audit, 'audit_hash'>;
 
 /** Every design parameter a claim may name, in design order. The gear ratio list is one parameter. */
@@ -111,7 +111,7 @@ export const AUDIT_METRICS: readonly AuditMetricInfo[] = [
     scope: 'corner',
     definition:
       `Length of the braking zone into the corner on the best lap: the run of trace samples with brake at least ` +
-      `${BRAKE_THRESHOLD_PCT}% that holds the last braking sample between the previous corner's end and this ` +
+      `${BRAKE_THRESHOLD_PCT}% that holds the last braking sample between the previous corner's apex and this ` +
       `corner's apex, cut at this corner's end. 0 when there is none.`,
   },
   {
@@ -217,9 +217,10 @@ export type MetricReading = { ok: true; value: number } | { ok: false; reason: s
  *
  * 1. A trace sample is braking when its brake channel is at least
  *    BRAKE_THRESHOLD_PCT percent.
- * 2. The search window runs from the previous corner's end (in driving order,
- *    wrapping round the lap; the whole lap when there is one corner) to this
- *    corner's apex, both inclusive. The trace is treated as a loop.
+ * 2. The search window runs back from this corner's apex to the previous
+ *    corner's apex (in driving order, wrapping round the lap; the whole lap
+ *    when there is one corner), both inclusive. The trace is treated as a loop,
+ *    so a zone into the first corner can begin before the start line.
  * 3. The zone is the unbroken run of braking samples that contains the last
  *    braking sample in the window. It extends backwards as far as it goes
  *    (at most one lap) and forwards no further than this corner's end.
@@ -249,7 +250,7 @@ export function brakingDistance(
   let span: number;
   if (!prev) span = n - 1;
   else {
-    const start = at(prev.end_m);
+    const start = at(prev.apex_m);
     span = apex >= start ? apex - start : apex + (n - start);
   }
   let last: number | undefined;
@@ -483,7 +484,7 @@ export function entryScores(
   claims: readonly AuditClaimResult[],
   steps: readonly AuditStep[],
 ): AuditScores {
-  const testable = claims.filter((c) => TESTABLE.has(c.verdict));
+  const testable = claims.filter((c) => c.verdict !== undefined && TESTABLE.has(c.verdict));
   // Coverage counts performance parameters only: cosmetic changes are listed in the steps but not counted.
   const changes = steps.flatMap((s) =>
     s.changes
@@ -519,15 +520,17 @@ export interface SessionAuditCounts {
 }
 
 /** The pieces of a complete audit that pair aggregation needs. */
-export function sessionCounts(audit: Pick<Audit, 'entry_id' | 'scores' | 'claims' | 'steps'>): SessionAuditCounts {
+export function sessionCounts(audit: Pick<Audit, 'entry_id' | 'scores' | 'claims'>): SessionAuditCounts {
+  const scores = audit.scores;
+  if (!scores) throw new Error(`audit of ${audit.entry_id} has no scores: only complete audits are pooled`);
   return {
     entry_id: audit.entry_id,
-    scores: audit.scores,
+    scores,
     magnitude_errors: audit.claims
       .filter((c) => c.magnitude_error !== undefined)
       .map((c) => c.magnitude_error as number),
-    covered: audit.scores.coverage.numerator,
-    changes: audit.scores.coverage.denominator,
+    covered: scores.coverage.numerator,
+    changes: scores.coverage.denominator,
   };
 }
 
@@ -721,7 +724,8 @@ export interface AuditRunResult {
 }
 
 interface PlannedClaim {
-  result: Omit<AuditClaimResult, 'verdict'> & { verdict?: AuditVerdict };
+  /** Has a verdict already when no run is needed (mismatched, or untestable before running). */
+  result: AuditClaimResult;
   design?: AuditRunRequest;
   counterfactual?: AuditRunRequest;
   parent?: AuditRunRequest;
@@ -978,12 +982,17 @@ export function finishAudit(
   };
 }
 
-/** A pending or failed audit: no claims judged yet, or none could be. */
+/**
+ * A pending or failed audit: no scores and no hash. With a plan it already
+ * lists the observed steps and every claim with its diff; only the claims
+ * that need no run (mismatched, or untestable before running) have verdicts.
+ */
 export function unjudgedAudit(
   entryId: string,
   status: 'pending' | 'failed',
   ctx: Omit<FinishContext, 'trackCorners'>,
   error?: string,
+  plan?: AuditPlan,
 ): AuditContent {
   return {
     entry_id: entryId,
@@ -995,9 +1004,8 @@ export function unjudgedAudit(
     laps: ctx.laps,
     seed: ctx.seed,
     noise_floor: ctx.noise_floor,
-    steps: [],
-    claims: [],
-    scores: emptyScores(),
+    steps: plan ? plan.steps : [],
+    claims: plan ? plan.claims.map((c) => ({ ...c.result })) : [],
   };
 }
 

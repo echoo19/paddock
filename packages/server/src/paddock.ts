@@ -919,7 +919,7 @@ export class Paddock {
     const a = this.auditor.get(id);
     if (!a) return { audit: null, audit_status: null };
     if (!this.auditor.isCurrent(id)) return { audit: null, audit_status: 'pending' };
-    return { audit: a.status === 'complete' ? a.scores : null, audit_status: a.status };
+    return { audit: a.status === 'complete' ? (a.scores ?? null) : null, audit_status: a.status };
   }
 
   /** An entry's audit, as stored. */
