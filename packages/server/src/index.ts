@@ -13,8 +13,8 @@ export {
 export type { SimBackend, ResolvedSim, ResolvedSimSpec } from './sim.js';
 export { loadEngine } from './sim-spec.js';
 export type { SimSpec } from './sim-spec.js';
-export { InlineSimPool, WorkerSimPool, defaultPoolSize } from './sim-pool.js';
-export type { SimPool } from './sim-pool.js';
+export { InlineSimPool, WorkerSimPool, backgroundSlots, defaultPoolSize } from './sim-pool.js';
+export type { SimPool, SimPriority, SimQueueDepth, SimRunOptions } from './sim-pool.js';
 export { resolvePaths, repoRoot, DEFAULT_PORT, DEFAULT_HOST } from './config.js';
 export type { PathsConfig, PathOverrides } from './config.js';
 export { Paddock, PADDOCK_VERSION, scoredTime } from './paddock.js';
@@ -60,8 +60,9 @@ export type { Owner, OwnerOptions } from './owner.js';
 export {
   findOwner,
   formatWait,
+  longRequest,
   OwnerUnavailable,
   retryAfterSeconds,
   SignInPaused,
 } from './client.js';
-export type { OwnerRef } from './client.js';
+export type { LongResponse, OwnerRef } from './client.js';

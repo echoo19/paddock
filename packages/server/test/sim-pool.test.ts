@@ -1,9 +1,9 @@
-import { existsSync } from 'node:fs';
+import { existsSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { SimError, type Ruleset, type Track } from '@paddock/shared';
 import { createStubSim } from '@paddock/shared/stub-sim';
-import { InlineSimPool, WorkerSimPool, type SimPool } from '../src/sim-pool.js';
+import { InlineSimPool, WorkerSimPool, backgroundSlots, type SimPool } from '../src/sim-pool.js';
 import { readJsonGz } from '../src/util.js';
 import {
   readJson,
@@ -102,6 +102,75 @@ describe('simulator worker pool', () => {
     });
     const after = await pool.runRace(race(1));
     expect(after.result.result_hash).toBe(before.result.result_hash);
+    expect(pool.busy).toBe(0);
+  });
+
+  it('keeps a worker free of background work and starts interactive tasks first', async () => {
+    const t = tempDir('pool-priority');
+    cleanups.push(t.cleanup);
+    const gate = join(t.dir, 'gate');
+    writeFileSync(gate, '');
+    process.env.PADDOCK_TEST_GATE = gate;
+    cleanups.push(() => {
+      rmSync(gate, { force: true });
+      delete process.env.PADDOCK_TEST_GATE;
+    });
+    const url = new URL('./fixtures/gated-sim.ts', import.meta.url).href;
+    const pool = new WorkerSimPool({ kind: 'module', url }, 2);
+    pools.push(pool);
+    expect(backgroundSlots(2)).toBe(1);
+    // Three held background races: one runs, two wait, and one worker stays free.
+    const held = [1, 2, 3].map((s) => pool.runRace(race(s), { priority: 'background' }));
+    await new Promise((r) => setTimeout(r, 200));
+    expect(pool.queued).toEqual({ interactive: 0, background: 2 });
+    // An interactive time trial runs on the free worker while the gauntlet-like work is held.
+    const tt = await pool.runTimeTrial({
+      design: referenceDesign,
+      ruleset,
+      track,
+      laps: 1,
+      seed: 9,
+    });
+    expect(tt.telemetry.status).toBe('finished');
+    expect(pool.queued).toEqual({ interactive: 0, background: 2 });
+    rmSync(gate, { force: true });
+    const done = await Promise.all(held);
+    expect(done.map((d) => d.result.seed)).toEqual([1, 2, 3]);
+    expect(pool.busy).toBe(0);
+  });
+
+  it('a pool of one worker still runs background work, and interactive work goes first', async () => {
+    const pool = new InlineSimPool(createStubSim());
+    pools.push(pool);
+    const order: string[] = [];
+    const note = (label: string) => (v: unknown) => {
+      order.push(label);
+      return v;
+    };
+    const bg1 = pool.runRace(race(1), { priority: 'background' }).then(note('bg1'));
+    const bg2 = pool.runRace(race(2), { priority: 'background' }).then(note('bg2'));
+    const fg = pool.runRace(race(3)).then(note('fg'));
+    await Promise.all([bg1, bg2, fg]);
+    expect(order).toEqual(['fg', 'bg1', 'bg2']);
+  });
+
+  it('promotes a queued background task when someone starts waiting on it', async () => {
+    const pool = new InlineSimPool(createStubSim());
+    pools.push(pool);
+    const order: string[] = [];
+    const bg1 = pool.runRace(race(1), { priority: 'background' });
+    const bg2 = pool.runRace(race(2), { priority: 'background' });
+    pool.promote(bg2);
+    pool.promote(Promise.resolve()); // unknown promises are ignored
+    await Promise.all([bg1.then(() => order.push('bg1')), bg2.then(() => order.push('bg2'))]);
+    expect(order).toEqual(['bg2', 'bg1']);
+  });
+
+  it('rejects queued work when closed', async () => {
+    const pool = new InlineSimPool(createStubSim());
+    const queued = pool.runRace(race(1), { priority: 'background' });
+    await pool.close();
+    await expect(queued).rejects.toMatchObject({ code: 'internal' });
     expect(pool.busy).toBe(0);
   });
 });

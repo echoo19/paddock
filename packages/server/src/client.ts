@@ -3,6 +3,7 @@
  * the owner's pid and port; the operator token file authorizes operator calls.
  */
 import type { HealthResponse } from '@paddock/shared';
+import { request as httpRequest } from 'node:http';
 import { resolve } from 'node:path';
 import { liveOwner, readOperatorToken } from './lock.js';
 import { urlHostPart } from './network.js';
@@ -124,5 +125,73 @@ export async function findOwner(dataDir: string, waitMs = 15000): Promise<OwnerR
     }
     if (Date.now() >= deadline) throw new OwnerUnavailable(`${lastProblem} Try again in a moment.`);
     await sleep(200);
+  }
+}
+
+export interface LongResponse {
+  status: number;
+  header(name: string): string | null;
+  /** The body parsed as JSON, or undefined if it is not JSON. */
+  json: unknown;
+}
+
+/**
+ * An HTTP call to a Paddock server that may take as long as the work does.
+ * `fetch` gives up after 300 s without response headers, but a race or a
+ * verification queued behind a gauntlet on a loaded machine can take longer,
+ * and the server stores the result whether or not anyone is still waiting.
+ * Over plain http (every local owner URL) this uses node:http with no
+ * timeout; any other URL falls back to fetch.
+ */
+export async function longRequest(
+  url: string,
+  init: { method: string; headers?: Record<string, string>; body?: string },
+): Promise<LongResponse> {
+  const target = new URL(url);
+  if (target.protocol !== 'http:') {
+    const res = await fetch(url, init);
+    const text = await res.text();
+    return { status: res.status, header: (n) => res.headers.get(n), json: parseJson(text) };
+  }
+  return new Promise<LongResponse>((resolvePromise, reject) => {
+    const req = httpRequest(
+      target,
+      {
+        method: init.method,
+        headers: {
+          ...init.headers,
+          ...(init.body !== undefined
+            ? { 'content-length': String(Buffer.byteLength(init.body)) }
+            : {}),
+        },
+        agent: false,
+      },
+      (res) => {
+        const chunks: Buffer[] = [];
+        res.on('data', (c: Buffer) => chunks.push(c));
+        res.on('error', reject);
+        res.on('end', () => {
+          const text = Buffer.concat(chunks).toString('utf8');
+          resolvePromise({
+            status: res.statusCode ?? 0,
+            header: (n) => {
+              const v = res.headers[n.toLowerCase()];
+              return v === undefined ? null : Array.isArray(v) ? v.join(', ') : v;
+            },
+            json: parseJson(text),
+          });
+        });
+      },
+    );
+    req.on('error', reject);
+    req.end(init.body);
+  });
+}
+
+function parseJson(text: string): unknown {
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    return undefined;
   }
 }
