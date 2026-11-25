@@ -1,6 +1,7 @@
 //! Every example, ruleset, and track file must deserialize into its Rust type, serialize back to
 //! the same JSON (numbers compared by value), and validate against its schema both before and
-//! after the round trip.
+//! after the round trip. Schemas in [`TS_ONLY_KINDS`] have no Rust type; their examples are
+//! validated against their schemas only.
 
 mod common;
 
@@ -27,6 +28,23 @@ const KNOWN_KINDS: &[&str] = &[
     "track-geometry",
     "validation-result",
 ];
+
+/// Schemas exempt from having a Rust type, each with its reason. Every other schema must be in
+/// [`KNOWN_KINDS`]. Their examples are still validated against their schemas.
+const TS_ONLY_KINDS: &[(&str, &str)] = &[
+    (
+        "audit",
+        "server-side rationale audit result; the simulator never reads or writes it",
+    ),
+    (
+        "rationale",
+        "server-side claim an agent attaches to a design step; the simulator never sees it",
+    ),
+];
+
+fn is_ts_only(kind: &str) -> bool {
+    TS_ONLY_KINDS.iter().any(|(name, _)| *name == kind)
+}
 
 fn round_trip<T: DeserializeOwned + Serialize>(value: &Value) -> Result<Value, String> {
     let typed: T =
@@ -57,16 +75,18 @@ fn kind_of_example(name: &str) -> Result<&str, String> {
     let (prefix, _) = name
         .split_once('.')
         .ok_or_else(|| format!("{name}: example names look like <schema>.<label>.json"))?;
-    if KNOWN_KINDS.contains(&prefix) {
+    if KNOWN_KINDS.contains(&prefix) || is_ts_only(prefix) {
         Ok(prefix)
     } else {
         Err(format!(
-            "{name}: unknown example prefix {prefix:?}; expected one of {KNOWN_KINDS:?}"
+            "{name}: unknown example prefix {prefix:?}; expected one of {KNOWN_KINDS:?} or a \
+             TypeScript-only schema {TS_ONLY_KINDS:?}"
         ))
     }
 }
 
-/// Round-trips one file and validates it. Returns a description of every problem.
+/// Round-trips one file and validates it (a TypeScript-only kind is validated only). Returns a
+/// description of every problem.
 fn check_file(schemas: &SchemaSet, kind: &str, path: &Path) -> Result<(), String> {
     let name = file_name(path);
     let original = read_json(path);
@@ -74,9 +94,15 @@ fn check_file(schemas: &SchemaSet, kind: &str, path: &Path) -> Result<(), String
     if let Err(err) = schemas.validate(kind, &original) {
         problems.push(format!("original fails {kind} schema: {err}"));
     }
-    match round_trip_as(kind, &original) {
-        Err(err) => problems.push(err),
-        Ok(back) => {
+    let round_trip = if is_ts_only(kind) {
+        None
+    } else {
+        Some(round_trip_as(kind, &original))
+    };
+    match round_trip {
+        None => {}
+        Some(Err(err)) => problems.push(err),
+        Some(Ok(back)) => {
             if let Some(diff) = json_diff(&original, &back) {
                 problems.push(format!("round trip changed the JSON at {diff}"));
             }
@@ -157,7 +183,7 @@ fn every_schema_has_a_rust_type_and_a_sample() {
     }
     for name in &names {
         assert!(
-            KNOWN_KINDS.contains(&name.as_str()),
+            KNOWN_KINDS.contains(&name.as_str()) || is_ts_only(name),
             "schemas/{name}.schema.json has no Rust type in round_trip_as"
         );
         assert!(
@@ -169,6 +195,16 @@ fn every_schema_has_a_rust_type_and_a_sample() {
         assert!(
             names.iter().any(|name| name == kind),
             "KNOWN_KINDS lists {kind} but schemas/{kind}.schema.json does not exist"
+        );
+    }
+    for (kind, _) in TS_ONLY_KINDS {
+        assert!(
+            names.iter().any(|name| name == kind),
+            "TS_ONLY_KINDS lists {kind} but schemas/{kind}.schema.json does not exist"
+        );
+        assert!(
+            !KNOWN_KINDS.contains(kind),
+            "{kind} is in both KNOWN_KINDS and TS_ONLY_KINDS"
         );
     }
 }
@@ -184,6 +220,9 @@ fn unknown_example_prefix_is_rejected() {
     assert!(kind_of_example("designs.example.json").is_err());
     assert!(kind_of_example("nodots").is_err());
     assert!(round_trip_as("car", &Value::Null).is_err());
+    // TypeScript-only schemas are known example prefixes but still have no Rust type.
+    assert_eq!(kind_of_example("audit.example.json"), Ok("audit"));
+    assert!(round_trip_as("audit", &Value::Null).is_err());
 }
 
 #[test]
@@ -221,4 +260,25 @@ fn json_diff_compares_numbers_by_value() {
     assert!(json_diff(&json!({"a": 1, "b": 2}), &json!({"a": 1})).is_some());
     assert!(json_diff(&json!([1, 2]), &json!([1])).is_some());
     assert!(json_diff(&json!("1"), &json!(1)).is_some());
+}
+
+/// The exempt schemas are really checked: their examples pass and an empty object fails.
+#[test]
+fn typescript_only_examples_are_validated() {
+    let schemas = SchemaSet::load();
+    let files: Vec<_> = example_files()
+        .into_iter()
+        .filter(|(kind, _)| is_ts_only(kind))
+        .collect();
+    for (kind, _) in TS_ONLY_KINDS {
+        assert!(
+            files.iter().any(|(k, _)| k == kind),
+            "no example for {kind}"
+        );
+        assert!(
+            schemas.validate(kind, &serde_json::json!({})).is_err(),
+            "an empty object passes the {kind} schema"
+        );
+    }
+    check_all(&schemas, &files);
 }
