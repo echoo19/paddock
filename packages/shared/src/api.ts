@@ -17,6 +17,7 @@ import type {
 import type { JsonSchemaDocument } from './generated/schemas.js';
 import type { PaddockProtocol } from './protocol.js';
 import type { BuildHistoryItem, TrackCorner } from './types.js';
+import { AUDIT_METRICS, AUDIT_PARAMETERS } from './audit.js';
 import type { AuditMetricInfo, AuditParameter, AuditScores, AuditStatus } from './audit.js';
 
 // ---------------------------------------------------------------------------
@@ -972,6 +973,50 @@ const designArg = {
     'Numeric fields take any number in range, not only whole numbers: percents like 87.5 are fine.',
 };
 
+/** The rationale argument, compact: names and shape only. get_rules.rationale explains it with an example. */
+const rationaleArg = {
+  type: 'object',
+  description:
+    'Why this design differs from an earlier tested one: { claims, notes? }. claims may be empty. ' +
+    'get_rules.rationale has the rules, the metric definitions, and an example.',
+  properties: {
+    claims: {
+      type: 'array',
+      maxItems: 32,
+      items: {
+        type: 'object',
+        properties: {
+          parent_run_id: { type: 'string', description: 'An earlier test_run_id of yours.' },
+          parameters: {
+            type: 'array',
+            minItems: 1,
+            items: { type: 'string', enum: AUDIT_PARAMETERS },
+          },
+          metric: { type: 'string', enum: AUDIT_METRICS.map((m) => m.name) },
+          scope: {
+            type: 'object',
+            properties: {
+              track_id: { type: 'string' },
+              sector: { type: 'integer', minimum: 1, maximum: 3 },
+              corner_id: { type: 'integer', minimum: 1 },
+            },
+            required: ['track_id'],
+            additionalProperties: false,
+          },
+          direction: { type: 'string', enum: ['increase', 'decrease'] },
+          magnitude: { type: 'number', exclusiveMinimum: 0 },
+          reason: { type: 'string', maxLength: 400 },
+        },
+        required: ['parent_run_id', 'parameters', 'metric', 'scope', 'direction', 'reason'],
+        additionalProperties: false,
+      },
+    },
+    notes: { type: 'string', maxLength: 4000 },
+  },
+  required: ['claims'],
+  additionalProperties: false,
+};
+
 export const TOOL_DEFINITIONS: readonly ToolDefinition[] = [
   {
     name: 'begin_session',
@@ -1002,7 +1047,8 @@ export const TOOL_DEFINITIONS: readonly ToolDefinition[] = [
     title: 'Get rules',
     description:
       'The ruleset (limits, budget cost table, and the physical properties of every component), the design JSON ' +
-      'Schema, and the rules this session runs under, including the remaining test budget.',
+      'Schema, the rules this session runs under (including the remaining test budget), and under rationale the ' +
+      'claim format run_test and submit_entry take, with an example.',
     inputSchema: {
       type: 'object',
       properties: { session_id: sessionId },
@@ -1061,8 +1107,12 @@ export const TOOL_DEFINITIONS: readonly ToolDefinition[] = [
       'Returns the total time with penalties, per-lap times and penalties, the design\u2019s cost, remaining budget ' +
       'points, and mass, and a telemetry summary: sector times, top speed, peak forces, tire wear, per-corner speeds ' +
       '(and, when a reference entry exists, time lost per corner against it), and incidents. Uses one unit of test ' +
-      'budget if it simulates; a rejected request (invalid design, unknown track, bad laps) is free. The server picks ' +
-      'the seed.',
+      'budget if it simulates; a rejected request (invalid design, unknown track, bad laps, bad rationale) is free. ' +
+      'The server picks the seed. In benchmark mode every run after your first needs rationale unless the design is ' +
+      'identical to one already tested: { "claims": [ { "parent_run_id": an earlier test_run_id, "parameters": the ' +
+      'names you changed, "metric", "scope": { "track_id", plus "sector" or "corner_id" for scoped metrics }, ' +
+      '"direction", "magnitude"?, "reason" } ], "notes"? }. claims may be empty. Claims are tested only after you ' +
+      'submit; get_rules.rationale explains how.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -1070,6 +1120,7 @@ export const TOOL_DEFINITIONS: readonly ToolDefinition[] = [
         design: designArg,
         track_id: { type: 'string' },
         laps: { type: 'integer', minimum: 1, maximum: 10, default: 3 },
+        rationale: rationaleArg,
       },
       required: ['session_id', 'design', 'track_id'],
       additionalProperties: false,
@@ -1111,7 +1162,9 @@ export const TOOL_DEFINITIONS: readonly ToolDefinition[] = [
     title: 'Submit entry',
     description:
       'Freeze your final design with a name and your design notes and save it to the garage. One entry per session; ' +
-      'after this the session can no longer run tests. A frozen entry can never be changed.',
+      'after this the session can no longer run tests. A frozen entry can never be changed. In benchmark mode it ' +
+      'needs rationale, in the run_test format, for how the submitted design differs from the run it builds on ' +
+      '(claims may be empty). Submitting starts the rationale audit of every claim you made.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -1119,6 +1172,7 @@ export const TOOL_DEFINITIONS: readonly ToolDefinition[] = [
         design: designArg,
         name: { type: 'string', minLength: 1, maxLength: 60 },
         notes: { type: 'string', description: 'Your design notes: what you tried and why.' },
+        rationale: rationaleArg,
       },
       required: ['session_id', 'design', 'name', 'notes'],
       additionalProperties: false,
@@ -1140,8 +1194,8 @@ export const TOOL_DEFINITIONS: readonly ToolDefinition[] = [
     name: 'get_entry',
     title: 'Get entry',
     description:
-      'One garage entry with its design, notes, and build history. In benchmark mode this is refused until you have ' +
-      'submitted.',
+      'One garage entry with its design, notes, build history, and rationale-audit scores. In benchmark mode this is ' +
+      'refused until you have submitted; audit scores are shown only after you have submitted.',
     inputSchema: {
       type: 'object',
       properties: { session_id: sessionId, entry_id: { type: 'string' } },
@@ -1184,8 +1238,9 @@ export const TOOL_DEFINITIONS: readonly ToolDefinition[] = [
     name: 'get_standings',
     title: 'Get standings',
     description:
-      'The leaderboard: time-trial score over the protocol tracks, race rating, baselines, and gap closed. In ' +
-      'benchmark mode this is refused until you have submitted your entry.',
+      'The leaderboard: time-trial score over the protocol tracks, race rating, baselines, gap closed, and, as ' +
+      'separate columns, rationale-audit scores per entry and per model and harness pair. In benchmark mode this is ' +
+      'refused until you have submitted your entry; audit scores are shown only after you have submitted.',
     inputSchema: {
       type: 'object',
       properties: { session_id: sessionId },

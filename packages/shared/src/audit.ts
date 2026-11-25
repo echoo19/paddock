@@ -130,6 +130,11 @@ export function metricInfo(metric: AuditMetric): AuditMetricInfo {
   return info;
 }
 
+/** The six cosmetic parameters: claimable and tested, but outside coverage. */
+export function isCosmetic(parameter: AuditParameter): boolean {
+  return parameter.startsWith('cosmetic.');
+}
+
 export function isAuditParameter(value: unknown): value is AuditParameter {
   return typeof value === 'string' && (AUDIT_PARAMETERS as readonly string[]).includes(value);
 }
@@ -470,7 +475,7 @@ const TESTABLE = new Set<AuditVerdict>(['supported', 'contradicted', 'no_effect'
 
 /**
  * One entry's scores. Intervals resample within the entry: testable claims for
- * accuracy and contradiction rate, observed parameter changes for coverage,
+ * accuracy and contradiction rate, observed performance-parameter changes for coverage,
  * and magnitude errors for their median. Seeded from the entry id.
  */
 export function entryScores(
@@ -479,8 +484,11 @@ export function entryScores(
   steps: readonly AuditStep[],
 ): AuditScores {
   const testable = claims.filter((c) => TESTABLE.has(c.verdict));
+  // Coverage counts performance parameters only: cosmetic changes are listed in the steps but not counted.
   const changes = steps.flatMap((s) =>
-    s.changes.map((c) => ({ num: s.covered.includes(c.parameter) ? 1 : 0, den: 1 })),
+    s.changes
+      .filter((c) => !isCosmetic(c.parameter))
+      .map((c) => ({ num: s.covered.includes(c.parameter) ? 1 : 0, den: 1 })),
   );
   const seed = (name: string): string => `paddock-audit-v1|entry|${entryId}|${name}`;
   return {

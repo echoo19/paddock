@@ -1,0 +1,24 @@
+{
+  "format": "paddock-noise-floor-1",
+  "placeholder": true,
+  "note": "PLACEHOLDER, NOT MEASURED. These numbers are copied from schemas/examples/audit.example.json so the file has the right shape. A server never judges claims with a placeholder: every audit fails and says how to measure the real floors. They need the simulator's start_offset; once it is merged (and again whenever the simulator version or the ruleset contents change), run from the repo root: source scripts/env.sh && pnpm build && node packages/cli/dist/bin.js audit noise-floor",
+  "sim_version": null,
+  "ruleset": "formula-a-v1",
+  "ruleset_hash": null,
+  "laps": 3,
+  "seed": 20261123,
+  "reference": null,
+  "perturbations": [],
+  "brake_threshold_pct": 5,
+  "floors": {
+    "lap_time": 0.02,
+    "sector_time": 0.02,
+    "corner_time": 0.01,
+    "corner_min_speed": 0.2,
+    "corner_exit_speed": 0.2,
+    "top_speed": 0.2,
+    "braking_distance": 1.0,
+    "tire_wear": 0.001
+  },
+  "tracks": []
+}
