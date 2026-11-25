@@ -250,6 +250,12 @@ redraws any frame exactly:
 - The start lights, trails, sparks and smoke are pure functions of replay time.
 - Car labels decide their slot on a 0.25s grid and snap between slots; a gliding label would lag
   the car it names.
+- The leader camera opens on the whole grid and holds it until launch (the first car 2.5 m off
+  its slot), then eases into the chase over at least 1.6 s of replay time, smoothstep in and out.
+  A change of subject (a new leader, a retirement) pans the same way, at most one screen of track
+  per second. Both are replay-time motion, so a seek frames the same shot.
+- A contact is a cut: its banner is at full strength on the impact's first frame. Fastest-lap and
+  penalty banners keep their fade, since they report a time, not an impact.
 - The tower slides rows only while playing. A seek, or Play from the finish, is a cut: rows jump
   and no place-gained fill shows.
 - The camera's mode change eases over 750ms of wall time while playing; pausing, seeking or
@@ -257,7 +263,8 @@ redraws any frame exactly:
 
 **Reduced motion.** `prefers-reduced-motion: reduce` sets `--shift` and `--shift-exit` to zero
 and makes tower travel and meter fills snap. Fades and color changes stay, since they carry the
-same news without movement. The home preview starts paused and the camera snaps.
+same news without movement. The home preview starts paused and the camera snaps: a mode switch,
+the grid giving way to the chase, and a change of leader are all cuts.
 
 ## 3. Components
 
@@ -502,11 +509,18 @@ A strict 20px safe margin (12 in compact stages). Everything sits on that grid:
   gap from it, so at the last frame the tower is the classification. Without it (a replay on
   its own) the order is the same and a gap can differ in its last digit if event times were
   rounded.
-- **Pack camera**: frames every running car in the clear middle of the full stage, 320 px in
-  from each side, so no car runs under the tower or the minimap, even when the field has
-  spread round the whole track. Car labels stay out from under every panel laid over the
-  stage, the lower-third banners and the Results button included, measured in the stage's
-  own pixels.
+- **Pack camera**: frames every running car, its body and the room its label needs, in the
+  clear area the panels leave (`clearRect`, measured from the stage: between the tower and the
+  minimap on a stage 960 px or wider, above the lower third's line and the playback bar, 12 px
+  in), at the closest ladder zoom that fits, so no car runs under a panel even when the field
+  has spread round the whole track. The pack's middle lands on the area's middle at whatever
+  zoom is drawn. The zoom is the widest the pack needs over the second either side, held for
+  blocks of 1.25 s and never a step in for a single block, so it does not pump. Car labels stay
+  out from under every panel laid over the stage, the lower-third banners and the Results
+  button included, measured in the stage's own pixels.
+- **The opening grid**: the leader camera frames all the starters in the same clear area until
+  launch, then eases into the chase, so at 1280x720 no starter or label sits under the tower
+  (an end-to-end test holds this).
 - **Leader camera**: follows the highest-placed car still racing. Once the leader takes the
   flag and pulls off to park, the camera stays with the race and brings each car to the line;
   when every car has stopped it stays on the last one, so a replay never ends on a whip pan.
@@ -526,13 +540,20 @@ A strict 20px safe margin (12 in compact stages). Everything sits on that grid:
 - **Car labels** on the canvas: position in an ink box, the code, a 2px underline in livery.
   12px, fixed size (16px position box, 32px code box, 18px tall). Labels never overlap each
   other or sit under a broadcast panel (`src/race/label-layout.ts`):
-  - placed in priority order: the followed car, the leader, then race order (which changes only
-    at an overtake, so neighbours never trade places frame to frame);
-  - each takes the first free slot: above its car (home), raised one step, raised two, beside,
-    below. A slot is free when it touches no other label, no broadcast panel and no other car's
-    body (the box around its contact rectangle), so a label never sits on a car it does not
-    name; only the followed car and the leader, when nothing else fits, take a slot on another
-    car rather than none. A label away from home gets a 1px ink-3 leader line back to its car;
+  - laid out on the camera the stage draws (the pixel camera at its ladder zoom, on whole
+    device pixels), never on a nominal one, so where a label is decided is where it is drawn;
+  - slots are measured from the car's body on screen (the box round its contact rectangle at
+    its heading), 6 px off it: above (home, centered on the body), right, left, below, then
+    raised one and two label heights. A label stays within 7 px of its car's body, or within
+    two label heights above it on a leader line (a test holds this every frame);
+  - placed in priority order: the followed car, the leader and the car in second, the two cars
+    of a contact being named (for 1.5 s), then race order (which changes only at an overtake,
+    so neighbours never trade places frame to frame);
+  - each first tries the slot it held the step before, then the others in order. A slot is free
+    when it touches no other label, no broadcast panel and no other car's body, so a label
+    never sits on a car it does not name; only the followed car and the front two, when nothing
+    else fits, take a slot on another car rather than none. A raised label gets a 1px ink-3
+    leader line from the top of its car's body;
   - slots are decided every 0.25 s of replay time against each label's box swept over that
     step and the 0.15 s before it, then drawn at the cars' positions in between: a label holds
     its slot for at least a quarter second (no flicking), and a seek to the same time draws the
@@ -552,8 +573,9 @@ and its counterfactual lap on one stage, in the audit tab's compact stage:
   the same deterministic replay-time rule as every other stage.
 - The solid car is drawn as always; the ghost is the car's outline in a pale line over a faint
   fill, drawn over the solid car so both read where they overlap, with no halo, trail, smoke or
-  tire marks. Its label is ink 3 with a dashed underline. The camera follows the solid car close
-  up.
+  tire marks. Its label is ink 3 with a dashed underline. While the two bodies meet on screen,
+  one label names both: the solid car's code, then the ghost's in ink 3 after a hairline. The
+  camera follows the solid car close up.
 - The readout sits where the tower sits on a race: which car is ahead ("Design ahead", "Level"),
   the gap in seconds and metres in the tower's condensed 20px figures, "Level at T1 entry, lap 2",
   and a Solid segmented control (Design, Reverted). Swapping is a cut: the camera moves to the new
@@ -703,16 +725,34 @@ Drawn by Paddock from the design (`src/race/car-art.ts`, sampled into pixels by
 `src/pixel/car-sprite.ts`); a fixed sprite cannot show a design. Generic GT3 idiom, no real
 make, badge or livery.
 
-- Shape: long hood, cabin set back, arches standing out of a waist over each axle, a splitter
-  that grows with the front wing, a swan-neck rear wing whose chord follows the rear wing setting
-  (none under 5%, a gurney flap from 50%), number panels and a windscreen banner. Four body
-  variants come from the body style (classic, endurance, wedge, fastback). Length, track width,
-  wheelbase and tire width are the design's, and with a replay body the drawing is fitted to the
-  simulator's contact rectangle, so two cars drawn touching are touching.
+- Shape: long hood, cabin set back, arches over each axle, a splitter that grows with the front
+  wing, a swan-neck rear wing whose chord follows the rear wing setting (none under 5%, a gurney
+  flap from 50%) standing over the deck behind a one-pixel dark gap, number panels and a
+  windscreen banner. Length, track width, wheelbase and tire width are the design's, and with a
+  replay body the drawing is fitted to the simulator's contact rectangle, so two cars drawn
+  touching are touching.
+- Four bodies from the body style, each its own plan within those dimensions (`SHAPES` in
+  `car-art.ts`), so they stay apart at race size in one color (a test holds at least 9 outline
+  pixels and 100 pixels in all between any two at 8 px/m):
+
+  | Style     | Body                                                                                                                                                      |
+  | --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | classic   | Front-engined coupe: deep waist between standing arches, a hood that tapers to the nose, the cabin far back behind an upright screen, a short square deck |
+  | endurance | Flush and wide, nearly a rectangle; a blunt nose split from the fenders by two channels; a narrow canopy behind a long raked screen; a long deck, a fin   |
+  | wedge     | Flat sides, one straight taper ahead of the front arches to a pointed nose, a long raked screen, a square-cut tail                                        |
+  | fastback  | Mid-engined: a round nose, the cabin forward, a long back light slatted over the engine, a rounded tail                                                   |
+
+- Small parts appear only when there are pixels for them: side windows and the swan-neck stalks
+  from about 14 px/m, the number panel when its digits fit. At race size the roof is plain paint
+  between the screen and the back light.
 - Light: one light, up and to the left, worked out after the car is turned, so a car lights the
   same whichever way it points. The paint's slope gives a lit and a shaded side; raised parts get
-  a lit top-left edge and a shaded bottom-right edge; a one-pixel ink outline closes the
-  silhouette; a short shadow falls down and right. The car turns through every angle by stepping
+  a lit top-left edge and a shaded bottom-right edge; a one-pixel selective outline closes the
+  silhouette: beside paint it is that paint's own edge (`liveryEdge`), dark and cool on the
+  shadow side, a step lighter on the lit top-left side, so it reads as the body turning away
+  from the light rather than as a black border; beside carbon, rubber and glass it is ink; a
+  livery too dark for the asphalt keeps its lifted rim all round. A short shadow falls down and
+  right. The car turns through every angle by stepping
   through a master sampled once per zoom; no prerendered rotations, no blur.
 - Livery: the primary color carries the silhouette, always over 60% of the painted top surface,
   at card size and at race size (a test holds this). Secondary and accent are marks inside it:
@@ -725,7 +765,8 @@ make, badge or livery.
 
 A night circuit under floodlights. Asphalt with rubbered racing line and aggregate, white edge
 lines, red and white kerbs at apex and exit, grass with mowing stripes, gravel on the outside of
-corners, armco and tire walls, braking boards, orange marshal posts, a grandstand on the main
+corners, armco and tire walls, braking boards, marshal posts (a hut on a steel platform behind a rail, its orange roof
+pitched along the track, lit on one slope), a grandstand on the main
 straight, the start line and grid boxes. One light pass gives raised things a lit edge, a shaded
 edge and a cast shadow. The venue falls off through a dithered band into the page ground, so the
 stage has no hard frame. The grandstand is backdrop: the crowd sits in a narrow dark band, one
@@ -741,8 +782,9 @@ Effects are content and are art-directed, all pure functions of replay time.
   backward seek.
 - Smoke: from the wheels that lock or spin, leaving in a cone behind the car, a solid pale core
   with a dithered rim, thinning as it ages; faint puffs are left out rather than drawn as specks.
-  Dust off the track is sand. A standing start makes short tails behind the driven wheels, not a
-  ring around every car.
+  Dust off the track is sand. Wheelspin smoke lives 0.55 s and stays small (under 0.8 m), close
+  behind the driven wheels, so a standing start reads as eight clean cars with short tails; a
+  lockup's plume lives 1.3 s.
 - Sparks on contact: one-pixel streaks, white-hot, then yellow, then orange.
 - The ghost: the car's outline in the ghost ink over a dithered fill, no trail, smoke or marks.
 - None of: scanlines, screen curvature, vignette, bloom, glow, fat drop shadows, a stock pixel
@@ -802,9 +844,17 @@ changed part highlighted in its owner's color (`src/components/CarChange.tsx`, t
 - **Parts inside the car** (engine tier, drivetrain, gears, weight distribution, roll stiffness,
   and the brakes, which sit inside the wheels and cannot be seen from above)
   are not drawn as if they were visible. They are shown as a callout row under the car: the part
-  name, the old value and the new one, the row marked in the owner's color, with a pin on the car
-  at the part's location (engine bay, axle, centre of mass). The car's outline does not change for
-  them, because it does not change.
+  name, the old value and the new one, the row marked in the owner's color, with one pin on the
+  car where the part sits: the engine bay (behind the cabin on the mid-engined fastback), the
+  driven axle (an all-wheel-drive car's centre coupling), the transaxle behind the rear axle, the
+  centre of mass, the front anti-roll bar, the front brake disc. One pin per part, never a
+  pattern of copies, so a turn that changes three parts shows three distinct marks. The car's
+  outline does not change for them, because it does not change.
+- **Rows and marks.** Each row's swatch has its mark's shape: a diamond for a pin, a hollow square
+  for an outline, a dimension glyph for a wheelbase or track width. When a turn changes several
+  parts, hovering or focusing a row raises it and keeps its mark at full strength, a pixel
+  larger for a pin, while the others recede to a quarter of their pixels; the change is
+  immediate, since pointing is frequent.
 - **Motion.** A change crossfades the car from the old design to the new one over 360 ms with an
   ease-out, and the owner's outline fades in over the same time and holds. The state at any scrub
   position is a pure function of the position, so a still frame shows the same highlight a
