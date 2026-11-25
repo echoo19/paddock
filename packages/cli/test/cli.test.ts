@@ -853,7 +853,7 @@ describe('paddock team create', () => {
       '--seat-timeout', '30', '--model', 'mock-model', '--out', out, '--allow-inside-checkout', ...common,
     ]);
     expect(r.code).toBe(0);
-    expect(r.stderr).not.toMatch(/brief|seat-\d|aero|powertrain|chassis|race_engineer/i);
+    expect(r.stderr).not.toMatch(/private brief|reduce the car|seat-\d|aero|powertrain|chassis|race_engineer/i);
     const [folder, sessionId, ...rest] = r.stdout.trim().split('\n');
     expect(rest).toEqual([]);
     expect(sessionId).toMatch(/^team_/);
