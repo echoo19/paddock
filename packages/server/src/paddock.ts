@@ -1755,7 +1755,8 @@ export class Paddock {
     const penalties = grid.map((id) => this.inspector.penaltyFor(id));
     const cars: RaceCar[] = grid.map((id, i) => {
       const entry = this.getEntryFile(id);
-      const penalty = penalties[i]?.penalty_s ?? 0;
+      // The simulator takes 0 to 600 s; settings could price an entry above that.
+      const penalty = Math.min(600, penalties[i]?.penalty_s ?? 0);
       return {
         car_id: entry.id,
         name: entry.name,
@@ -1792,7 +1793,7 @@ export class Paddock {
           name: c.name,
           ...(c.model !== undefined ? { model: c.model } : {}),
           ...(c.harness !== undefined ? { harness: c.harness } : {}),
-          penalty_s: pen.penalty_s,
+          penalty_s: Math.min(600, pen.penalty_s),
           inspection_status: pen.inspection_status,
           ...(pen.inspection_hash !== undefined ? { inspection_hash: pen.inspection_hash } : {}),
         };
