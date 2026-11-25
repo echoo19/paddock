@@ -135,7 +135,9 @@ export function partsChanged(a: Design, b: Design): Part[] {
 /** Where a part is on the car, in car meters (u forward from the axle midpoint, y right). */
 export type PartPlace =
   | { kind: 'region'; contains: (u: number, y: number) => boolean }
-  | { kind: 'pins'; at: [number, number][] };
+  | { kind: 'pins'; at: [number, number][] }
+  /** A dimension: a line with end ticks beside the car, from one point to another. */
+  | { kind: 'span'; from: [number, number]; to: [number, number] };
 
 export function partPlace(m: GtModel, p: Part): PartPlace {
   const wheel = (u: number, y: number) =>
@@ -151,8 +153,17 @@ export function partPlace(m: GtModel, p: Part): PartPlace {
     }
     case 'body_style':
       return { kind: 'region', contains: () => true };
-    case 'wheelbase':
-    case 'track_width':
+    case 'wheelbase': {
+      // Along the car, axle to axle, just outside the right-hand wheels.
+      const y = m.half + 0.35;
+      return { kind: 'span', from: [m.xR, y], to: [m.xF, y] };
+    }
+    case 'track_width': {
+      // Across the car, wheel centre to wheel centre, just behind the tail.
+      const u = -m.rear - 0.35;
+      const t = m.design.chassis.track_width_m / 2;
+      return { kind: 'span', from: [u, -t], to: [u, t] };
+    }
     case 'tires':
       return { kind: 'region', contains: wheel };
     case 'engine_tier':

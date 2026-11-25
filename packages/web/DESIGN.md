@@ -794,8 +794,11 @@ changed part highlighted in its owner's color (`src/components/CarChange.tsx`, t
   grayscale too. Each role is named in text wherever its color appears; color is never the only
   signal.
 - **Parts you can see** change on the car: wings, body variant, wheelbase, track width and tires.
-  The changed region (the splitter, the wing and its stalks, the whole body, the wheels) is
-  outlined in the owner's color, one art pixel outside the car.
+  The changed region (the splitter, the wing and its stalks, the whole body, the tires) is
+  outlined in the owner's color, one art pixel outside the car. Wheelbase and track width are
+  dimensions, so they are drawn as dimension lines with end ticks: axle to axle along the car's
+  side, wheel centre to wheel centre behind the tail. A removed part (a wing trimmed to nothing)
+  leaves its outline where it was.
 - **Parts inside the car** (engine tier, drivetrain, gears, weight distribution, roll stiffness,
   and the brakes, which sit inside the wheels and cannot be seen from above)
   are not drawn as if they were visible. They are shown as a callout row under the car: the part

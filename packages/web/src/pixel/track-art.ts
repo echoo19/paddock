@@ -524,6 +524,11 @@ export class TrackArt {
       const seat = Math.max(0.6, 2 * minM);
       const si = Math.floor(s / seat);
       const ri = Math.floor(depth / rowLine);
+      // Stairs every twelve seats break the stand into sections.
+      if (((si % 12) + 12) % 12 === 0) {
+        out.c = at.steel;
+        return true;
+      }
       out.c = hash2(si, ri, 3) < 0.5 ? at.crowd : at.crowd + 1 + Math.floor(hash2(si, ri, 5) * 4);
       return true;
     }

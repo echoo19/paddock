@@ -248,7 +248,9 @@ export function ghostGap(replay: Replay, t: number): GhostGap {
   const p0 = interpolateCar(replay, DESIGN_CAR, t).progress_cm;
   const p1 = interpolateCar(replay, REVERTED_CAR, t).progress_cm;
   const meters = Math.abs(p0 - p1) / 100;
-  if (meters < 0.005) return { ahead: null, seconds: 0, meters: 0 };
+  // Level when the readout would show 0.0 m: naming a car ahead beside a
+  // zero gap claims a difference the viewer cannot see.
+  if (meters < 0.05) return { ahead: null, seconds: 0, meters: 0 };
   const ahead = p0 > p1 ? DESIGN_CAR : REVERTED_CAR;
   const behind = ahead === DESIGN_CAR ? REVERTED_CAR : DESIGN_CAR;
   const g = gapSeconds(replay, behind, ahead, t);

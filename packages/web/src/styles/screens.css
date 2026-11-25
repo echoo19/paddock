@@ -2697,11 +2697,28 @@ a.races__row:focus-visible {
   flex: none;
 }
 @media (max-width: 640px) {
+  /* Two lines per row: the part and its owner, then the values. */
   .car-change__row {
     grid-template-columns: var(--sp-3) 1fr 1fr;
+    grid-template-areas:
+      'swatch part role'
+      '. from to';
+    row-gap: var(--sp-1);
+    padding: var(--sp-2) 0;
   }
-  .car-change__from,
+  .car-change__swatch {
+    grid-area: swatch;
+  }
+  .car-change__part {
+    grid-area: part;
+  }
   .car-change__role {
-    display: none;
+    grid-area: role;
+  }
+  .car-change__from {
+    grid-area: from;
+  }
+  .car-change__to {
+    grid-area: to;
   }
 }

@@ -198,6 +198,32 @@ export function composeChange(
             (y < h - 1 && mask[i + w]);
           if (near && bayer(x, y) < highlight) out[i] = color;
         }
+    } else if (place.kind === 'span') {
+      // A dimension line with end ticks, one pixel wide.
+      const [u0, v0] = place.from;
+      const [u1, v1] = place.to;
+      const x0 = Math.round(b.ox + u0 * b.ppm);
+      const y0 = Math.round(b.oy + v0 * b.ppm);
+      const x1 = Math.round(b.ox + u1 * b.ppm);
+      const y1 = Math.round(b.oy + v1 * b.ppm);
+      const along = Math.abs(x1 - x0) >= Math.abs(y1 - y0);
+      const put = (x: number, y: number) => {
+        if (x < 0 || y < 0 || x >= w || y >= h || b.body[y * w + x]) return;
+        if (bayer(x, y) < highlight) out[y * w + x] = color;
+      };
+      const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0));
+      for (let k = 0; k <= n; k++)
+        put(Math.round(x0 + ((x1 - x0) * k) / n), Math.round(y0 + ((y1 - y0) * k) / n));
+      const tick = Math.max(2, Math.round(b.ppm * 0.15));
+      for (let k = -tick; k <= tick; k++) {
+        if (along) {
+          put(x0, y0 + k);
+          put(x1, y1 + k);
+        } else {
+          put(x0 + k, y0);
+          put(x1 + k, y1);
+        }
+      }
     } else {
       // A pin: a plus of the owner's color with an ink ring, where the part sits.
       const r = Math.max(1, Math.round(b.ppm * 0.18));

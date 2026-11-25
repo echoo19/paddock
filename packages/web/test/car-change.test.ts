@@ -141,3 +141,38 @@ describe('drawing a change', () => {
     expect(Array.from(composeChange(a, b, 0, 0, parts))).toEqual(Array.from(a.rgba));
   });
 });
+
+describe('dimensions', () => {
+  it('draw wheelbase along the car and track width across it, outside the body', () => {
+    const W = 120;
+    const H = 60;
+    const ppm = W / 6.2;
+    const a = renderCarPixels(LAB_STEPS[2]!.design, W, H, ppm);
+    const b = renderCarPixels(LAB_STEPS[3]!.design, W, H, ppm); // wheelbase
+    const chassis = packOklch(ROLE_OKLCH.chassis);
+    const xs: number[] = [];
+    const ys: number[] = [];
+    const out = composeChange(a, b, 1, 1, ['wheelbase']);
+    for (let i = 0; i < out.length; i++)
+      if (out[i] === chassis) {
+        expect(b.body[i]).toBe(0);
+        xs.push(i % W);
+        ys.push(Math.floor(i / W));
+      }
+    // Spans the axles, wider than tall.
+    expect(Math.max(...xs) - Math.min(...xs)).toBeGreaterThan(2.7 * ppm);
+    expect(Math.max(...ys) - Math.min(...ys)).toBeLessThan(8);
+    const c = renderCarPixels(LAB_STEPS[6]!.design, W, H, ppm);
+    const d = renderCarPixels(LAB_STEPS[7]!.design, W, H, ppm); // track width and more
+    const across = composeChange(c, d, 1, 1, ['track_width']);
+    const tx: number[] = [];
+    const ty: number[] = [];
+    for (let i = 0; i < across.length; i++)
+      if (across[i] === chassis) {
+        tx.push(i % W);
+        ty.push(Math.floor(i / W));
+      }
+    expect(Math.max(...ty) - Math.min(...ty)).toBeGreaterThan(1.8 * ppm);
+    expect(Math.max(...tx)).toBeLessThan(d.ox);
+  });
+});
