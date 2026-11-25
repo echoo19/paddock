@@ -127,6 +127,16 @@ pause button (`preview-toggle`) and starts paused under `prefers-reduced-motion`
 
 ## Rendering notes
 
+- The stage is pixel art (DESIGN.md section 8): the venue, marks, trails, smoke, sparks, ghost and
+  cars are software-rendered into a palette-index buffer (`src/pixel/scene.ts`) at one art pixel
+  per 2 CSS pixels (whole device pixels), uploaded as one texture and shown with nearest
+  sampling. PixiJS only presents that texture and the DOM overlays.
+- Cars are sampled from the shared artwork (`src/race/car-art.ts`) into a master per car and
+  zoom (`src/pixel/car-sprite.ts`) and stepped through at their heading each frame, so they turn
+  through every angle without blur. Garage, entry, standings and workshop renders use the same
+  art (`CarPixel`).
+- `scripts/pixel-study.ts <outDir> [day]` draws the cars and a patch of track outside the browser.
+
 - Everything drawn for time `t` is a pure function of `t`: smoke and sparks are seeded per frame
   and aged by `t`, trails sample past poses, the camera averages over a short look-back window, the
   fastest-lap banner's entrance runs on replay time, and a camera switch while paused snaps.
@@ -138,5 +148,4 @@ pause button (`preview-toggle`) and starts paused under `prefers-reduced-motion`
   do not re-render React every frame.
 - Once a car stops, and for every car at the last frame, the tower takes order, status, and gaps
   from the official race result; the results panel and tower share one gap text.
-- On a software WebGL rasterizer (SwiftShader, llvmpipe) the canvas drops MSAA and renders at 1x,
-  since multisampling costs more than the scene there.
+- The canvas runs without antialiasing everywhere: the art is already on the pixel grid.
