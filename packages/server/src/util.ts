@@ -32,12 +32,46 @@ export function hashU32(text: string): number {
 
 const ID_ALPHABET = 'abcdefghijklmnopqrstuvwxyz0123456789';
 
+let idSource: ((prefix: string) => string) | undefined;
+
+/**
+ * Replaces the random ids with a deterministic source, for fixture scripts
+ * that must write the same files on every run. Nothing in the server calls it.
+ * Pass undefined to go back to random ids.
+ */
+export function setIdSource(source: ((prefix: string) => string) | undefined): void {
+  idSource = source;
+}
+
 /** `prefix_` plus `length` random lowercase letters and digits. */
 export function newId(prefix: string, length = 12): string {
+  if (idSource) return idSource(prefix);
   const bytes = randomBytes(length);
   let out = '';
   for (const b of bytes) out += ID_ALPHABET[b % ID_ALPHABET.length];
   return `${prefix}_${out}`;
+}
+
+/** The shape of a team seat code (team.ts newCode). */
+const SEAT_CODE = /[a-z2-9]{6}-[a-z2-9]{6}-[a-z2-9]{6}-[a-z2-9]{8}/g;
+
+/**
+ * `value` with every string that holds something shaped like a seat code
+ * redacted, at any depth, keys included. Applied to whatever a call log
+ * stores, so a code sent in any field, as a tool name, or in a bare array
+ * never reaches storage.
+ */
+export function redactSeatCodes<T>(value: T): T {
+  const fix = (v: unknown): unknown => {
+    if (typeof v === 'string') return v.replace(SEAT_CODE, '(redacted)');
+    if (Array.isArray(v)) return v.map(fix);
+    if (v !== null && typeof v === 'object')
+      return Object.fromEntries(
+        Object.entries(v as Record<string, unknown>).map(([k, x]) => [fix(k) as string, fix(x)]),
+      );
+    return v;
+  };
+  return fix(value) as T;
 }
 
 export function randomU32(): number {

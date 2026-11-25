@@ -515,7 +515,8 @@ describe('nothing inspection-related is reachable before submission', () => {
       expect(r.text).not.toMatch(/rationale_accuracy|verdict/);
     }
     const health = await http('GET', '/api/health');
-    expect(JSON.parse(health.text).inspection_noise_floor).toEqual({ status: 'ok' });
+    // The anonymous health route reports no inspection internals at all (review 16, finding 11).
+    expect(JSON.parse(health.text)).not.toHaveProperty('inspection_noise_floor');
     expect(JSON.parse(health.text)).not.toHaveProperty('tip_catalog');
 
     // Once the second session submits, it may read the garage's audits.

@@ -75,6 +75,7 @@ import { Inspector } from './inspection.js';
 import { defaultNoiseFloorPath, defaultTipCatalogPath } from './config.js';
 import { readSettings, updateSettings } from './settings.js';
 import { TeamEngine } from './team.js';
+import { TeamCosts } from './team-costs.js';
 import { computeRatings, type EntryRating, type RatedRace } from './ratings.js';
 import { InlineSimPool, type SimPool, type SimPriority } from './sim-pool.js';
 import type { RaceOutput } from './sim-tasks.js';
@@ -255,6 +256,8 @@ export class Paddock {
   /** The stewards' inspection: runs after submission, in the background. */
   readonly inspector: Inspector;
   readonly teams: TeamEngine;
+  /** Decision costs of closed team sessions: background work after each inquiry closes. */
+  readonly teamCosts: TeamCosts;
   /** The briefing tip catalog, as loaded at startup. */
   readonly tipCatalog: LoadedCatalog;
 
@@ -290,6 +293,8 @@ export class Paddock {
         await p.ensureSampleRace();
       }
       p.diffSummaries(false);
+      // Team sessions catch up with deadlines that passed while no server ran, and arm their timers.
+      p.teams.resume();
       if (options.resumeInspections !== false) {
         p.inspector.resume([...p.entries.values()].map((r) => r.entry));
       }
@@ -336,8 +341,14 @@ export class Paddock {
     this.checkRulesetHash(options.rulesetPath);
     this.inspector = new Inspector(this, options.noiseFloorPath ?? defaultNoiseFloorPath());
     this.teams = new TeamEngine(this);
+    this.teamCosts = new TeamCosts(this);
+    this.teams.onClosed = (id) => {
+      if (!this.closed) void this.teamCosts.queue(id).catch(() => undefined);
+    };
     this.tipCatalog = loadTipCatalog(options.tipCatalogPath ?? defaultTipCatalogPath());
-    if (this.tipCatalog.state.message) this.log(`BRIEFING: ${this.tipCatalog.state.message}`);
+    // The tip catalog is a retired feature: its state is worth a line only with legacy scrutineering on.
+    if (this.tipCatalog.state.message && this.settings().legacy_scrutineering)
+      this.log(`BRIEFING: ${this.tipCatalog.state.message}`);
     this.loadEntries();
     if (opened.migratedFrom !== undefined)
       this.finishMigration(opened.migratedFrom, opened.migratedEntries);
@@ -359,7 +370,7 @@ export class Paddock {
   async close(): Promise<void> {
     if (this.closed) return;
     this.closed = true;
-    this.teams.wakeAll();
+    this.teams.stop();
     try {
       await this.pool.close();
       await Promise.allSettled([...this.jobs.values(), ...this.background]);
@@ -1752,11 +1763,14 @@ export class Paddock {
   private prepareRace(
     grid: readonly string[],
     lt: LoadedTrack,
-    opts: { laps: number; seed: number; contact: boolean; reuse?: boolean },
+    opts: { laps: number; seed: number; contact: boolean; reuse?: boolean; noPenalties?: boolean },
   ): PreparedRace {
     // Each car starts with its entry's steward penalty: a complete, current inspection's total, else 0.
     // Stored races never change; an inspection that finishes later counts from the next race on.
-    const penalties = grid.map((id) => this.inspector.penaltyFor(id));
+    // A race between teams' cars takes no steward penalties at all.
+    const penalties = grid.map((id) =>
+      opts.noPenalties ? { penalty_s: 0, inspection_status: null } : this.inspector.penaltyFor(id),
+    );
     const cars: RaceCar[] = grid.map((id, i) => {
       const entry = this.getEntryFile(id);
       // The simulator takes 0 to 600 s; settings could price an entry above that.
@@ -1873,6 +1887,8 @@ export class Paddock {
       quiet?: boolean;
       /** Pool priority; races someone is waiting on are interactive (the default). */
       priority?: SimPriority;
+      /** No steward penalties (a race between teams' cars). */
+      noPenalties?: boolean;
     },
   ): Promise<RaceDetail> {
     const prepared = this.prepareRace(grid, lt, opts);

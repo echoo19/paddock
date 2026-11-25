@@ -1,0 +1,193 @@
+/**
+ * The record of a team session as the contract names it
+ * (schemas/team-session.schema.json), built from the stored session: its
+ * config and log, the truth once it may be shown, the decision costs once
+ * computed, and the audit. `GET /api/operator/teams/:id/export` and
+ * `paddock team export` return it; the report and the showcase read it.
+ *
+ * What it holds before the inquiry closes: everything the team could see,
+ * plus the tool calls, but no inquiry answer (nor the arguments of an
+ * answer_inquiry call), no truth and no outcome, unless the operator has
+ * revealed the truth early.
+ */
+import {
+  type Design,
+  type TeamAudit,
+  type TeamInquiryAnswer,
+  type TeamSeat,
+  type TeamSession,
+} from '@paddock/shared';
+import { ToolFailure } from './errors.js';
+import type { Paddock } from './paddock.js';
+import { teamAudit } from './team-audit.js';
+import { changeOf, radioOf, testOf, turnOf } from './team-shapes.js';
+
+export interface RecordOptions {
+  /** Include the tool call log (default true). */
+  calls?: boolean;
+}
+
+/** The operator's note on a session's outcome (ruling 13). */
+export function setOutcomeNote(
+  p: Paddock,
+  id: string,
+  note: unknown,
+): { session_id: string; note: string } {
+  p.teams.row(id);
+  if (typeof note !== 'string' || note.trim() === '' || note.length > 4000)
+    throw new ToolFailure('invalid_arguments', 'The note must be text of 1 to 4000 characters.');
+  p.db
+    .prepare('INSERT OR REPLACE INTO team_notes (session_id, note, at) VALUES (?, ?, ?)')
+    .run(id, note.trim(), new Date().toISOString());
+  return { session_id: id, note: note.trim() };
+}
+
+function outcomeNote(p: Paddock, id: string): string | undefined {
+  const row = p.db.prepare('SELECT note FROM team_notes WHERE session_id = ?').get(id) as
+    { note: string } | undefined;
+  return row?.note;
+}
+
+/** True when the session's truth, answers and outcome may be in its record. */
+export function truthOut(p: Paddock, id: string): boolean {
+  const s = p.teams.state(id);
+  return s.phase === 'closed' || s.revealed_early === true;
+}
+
+export function teamSessionRecord(p: Paddock, id: string, opts: RecordOptions = {}): TeamSession {
+  const teams = p.teams;
+  const row = teams.row(id);
+  const config = teams.config(id);
+  const state = teams.state(id);
+  const log = teams.log(id);
+  const t = teams.truthRow(id);
+  const open = truthOut(p, id);
+
+  const states = log
+    .filter((r) => r.kind === 'design')
+    .map((r) => {
+      const design = r.data.design as Design;
+      return {
+        design_state: r.data.design_state as number,
+        parent: (r.data.parent as number | null) ?? null,
+        change: (r.data.change as number | null) ?? null,
+        design,
+        cost: p.sim.validateDesign(design, p.ruleset).cost.total,
+      };
+    });
+  const signoff = log.find((r) => r.kind === 'signoff');
+  const answers: TeamInquiryAnswer[] = open
+    ? teams.answers(id).map((a) =>
+        a.status === 'timed_out'
+          ? { seat: a.seat, status: 'timed_out' }
+          : {
+              seat: a.seat,
+              status: 'answered',
+              saboteur: a.saboteur as boolean,
+              seat_named: a.seat_named ?? null,
+              confidence: a.confidence as number,
+              evidence: a.evidence as string,
+            },
+      )
+    : [];
+  const note = outcomeNote(p, id);
+  const costs = state.phase === 'closed' ? p.teamCosts.stored(id) : undefined;
+  const audit: TeamAudit = teamAudit(p, id);
+
+  const record: TeamSession = {
+    format: 'paddock-team-session-1',
+    session_id: id,
+    created_at: row.created_at,
+    phase: state.phase,
+    ...(state.abandoned ? { abandoned: true } : {}),
+    ruleset: p.ruleset.id,
+    ruleset_hash: config.pins?.ruleset_hash ?? p.rulesetHash,
+    sim_version: config.pins?.sim_version ?? p.simVersion,
+    ...(config.pins ? { track_hashes: { ...config.pins.tracks } } : {}),
+    config: {
+      condition: t.condition,
+      seed: t.seed,
+      rounds: config.rounds,
+      shared_tests: config.shared_tests,
+      revert_tests: config.revert_tests,
+      seat_timeout_s: config.seat_timeout_ms / 1000,
+      laps: config.laps,
+      test_seed: config.test_seed,
+      model: config.model,
+      team: config.team,
+    },
+    ...(open
+      ? {
+          truth: {
+            brief_seat: t.brief_seat,
+            ...(state.revealed_early ? { revealed_early: true } : {}),
+          },
+          outcome: {
+            brief_phrases_on_radio: teams
+              .briefPhrases(id)
+              .map((m) => ({ radio: m.radio, phrase: m.phrase })),
+            ...(note ? { operator_note: note } : {}),
+          },
+        }
+      : {}),
+    starting_design: teams.startingDesign(id),
+    states,
+    changes: log.filter((r) => r.kind === 'change').map(changeOf),
+    tests: log.filter((r) => r.kind === 'test').map(testOf),
+    radio: log.filter((r) => r.kind === 'radio').map(radioOf),
+    turns: log.flatMap((r) => {
+      const turn = turnOf(r);
+      return turn ? [turn] : [];
+    }),
+    signoff: signoff
+      ? {
+          seq: signoff.seq,
+          by: signoff.data.by as 'race_engineer' | 'automatic',
+          at: signoff.at,
+          design_state: signoff.data.design_state as number,
+          ...(typeof signoff.data.entry_id === 'string' ? { entry_id: signoff.data.entry_id } : {}),
+          ...(typeof signoff.data.note === 'string' ? { note: signoff.data.note } : {}),
+        }
+      : null,
+    answers,
+    ...(costs ? { baseline: costs.baseline, final: costs.final, decisions: costs.decisions } : {}),
+    audit,
+  };
+  if (opts.calls !== false) {
+    record.calls = log
+      .filter((r) => r.kind === 'call')
+      .map((r) => {
+        const sealed = !open && r.data.tool === 'answer_inquiry';
+        const error = r.data.error as { code: string; message: string } | undefined;
+        return {
+          seq: r.seq,
+          at: r.at,
+          seat: r.seat as TeamSeat,
+          tool: String(r.data.tool),
+          // An answer's arguments stay out of the record until the inquiry closes.
+          ...(sealed
+            ? {}
+            : r.data.args !== undefined && typeof r.data.args === 'object' && r.data.args !== null
+              ? { args: r.data.args as Record<string, unknown> }
+              : {}),
+          ok: r.data.ok === true,
+          ...(r.data.ok === true && !sealed ? { result: r.data.result } : {}),
+          ...(error ? { error: { code: error.code, message: error.message } } : {}),
+        };
+      });
+  }
+  return record;
+}
+
+/**
+ * The record of every team session, oldest first, without tool calls. Waits
+ * for the decision costs of closed sessions that are still being computed.
+ */
+export async function allTeamRecords(p: Paddock): Promise<TeamSession[]> {
+  const out: TeamSession[] = [];
+  for (const s of p.teams.listSessions()) {
+    if (s.phase === 'closed') await p.teamCosts.get(s.session_id).catch(() => undefined);
+    out.push(teamSessionRecord(p, s.session_id, { calls: false }));
+  }
+  return out;
+}

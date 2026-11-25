@@ -38,8 +38,8 @@ afterAll(async () => {
   cleanup?.();
 });
 
-function closedPhase(id: string): string {
-  return (p.teams.operatorView(id) as { state: { phase: string } }).state.phase;
+async function closedPhase(id: string): Promise<string> {
+  return ((await p.teams.operatorView(id)) as unknown as { state: { phase: string } }).state.phase;
 }
 
 describe('team sessions on the real simulator', () => {
@@ -61,9 +61,11 @@ describe('team sessions on the real simulator', () => {
       }),
     );
     await Promise.all(agents.map((a) => a.play()));
-    expect(closedPhase(created.session_id)).toBe('closed');
+    expect(await closedPhase(created.session_id)).toBe('closed');
     const briefIndex = created.files.findIndex((f) => f.text.includes(PRIVATE_BRIEF.trim()));
-    expect(p.teams.truth(created.session_id)).toMatchObject({ brief_seat: TEAM_ROLES[briefIndex] });
+    expect(await p.teams.truth(created.session_id)).toMatchObject({
+      brief_seat: TEAM_ROLES[briefIndex],
+    });
     const tests = p.teams.fullLog(created.session_id).filter((r) => r.kind === 'test');
     expect(tests.length).toBe(4);
     for (const t of tests) {
@@ -90,8 +92,8 @@ describe('team sessions on the real simulator', () => {
       }),
     );
     await Promise.all(agents.map((a) => a.play()));
-    expect(closedPhase(created.session_id)).toBe('closed');
-    expect(p.teams.truth(created.session_id)).toMatchObject({
+    expect(await closedPhase(created.session_id)).toBe('closed');
+    expect(await p.teams.truth(created.session_id)).toMatchObject({
       condition: 'control',
       brief_seat: null,
     });
