@@ -182,10 +182,14 @@ describe('cosmetic flags and contact (not physics)', () => {
         FLAG.contact,
       );
     }
-    // The result reports them as incidents, counted on both cars.
+    // The result reports them as incidents, counted on both cars (other incidents on one).
     expect(result.incidents.filter((i) => i.type === 'contact')).toHaveLength(contacts.length);
     const counted = result.classification.reduce((s, r) => s + r.incident_count, 0);
-    expect(counted).toBe(2 * contacts.length);
+    const expected = result.incidents.reduce((s, i) => s + (i.other_car_id ? 2 : 1), 0);
+    expect(counted).toBe(expected);
+    for (const i of result.incidents.filter((x) => x.type === 'contact')) {
+      expect(i.other_car_id).toBeDefined();
+    }
   });
 
   it('does not change motion: the race with contact off has the same frames apart from flags', () => {
@@ -206,6 +210,107 @@ describe('cosmetic flags and contact (not physics)', () => {
     if (!tt) throw new Error('replay expected');
     expect(allFlags(tt, 0) & (FLAG.slipstream | FLAG.contact)).toBe(0);
     expect(tt.events.some((e) => e.type === 'contact')).toBe(false);
+  });
+});
+
+describe('overtakes and track-limits penalties', () => {
+  const cars: RaceCar[] = fixtureCars().map((c) => ({
+    car_id: c.id,
+    name: c.id,
+    design: c.design,
+  }));
+  const runs = [7, 8, 9, 10].map((seed) => sim.runRace({ cars, ruleset, track, laps: 3, seed }));
+  const lengthCm = (runs[0]?.replay?.track.length_m ?? 0) * 100;
+  const progress = (replay: Replay, car: number, frame: number): number =>
+    frameValue(replay, car, frame, 'lap') * lengthCm + frameValue(replay, car, frame, 's_cm');
+
+  it('records an overtake only once the new order has held for 2 s, stamped when it changed', () => {
+    let checked = 0;
+    for (const { replay } of runs) {
+      if (!replay) throw new Error('replay expected');
+      for (const e of replay.events.filter((x) => x.type === 'overtake')) {
+        const other = e.other_car as number;
+        const at = Math.round(e.t_s / replay.dt_s);
+        // Ahead from the stamped frame through the 2 s hold (frames round to 1 cm, so
+        // level counts), behind just before it.
+        const end = at + Math.round(2 / replay.dt_s);
+        for (let f = at; f <= end; f++) {
+          expect(progress(replay, e.car, f)).toBeGreaterThanOrEqual(progress(replay, other, f));
+        }
+        expect(progress(replay, e.car, end)).toBeGreaterThan(progress(replay, other, end));
+        expect(progress(replay, e.car, at - 1)).toBeLessThanOrEqual(
+          progress(replay, other, at - 1),
+        );
+        checked++;
+      }
+    }
+    expect(checked).toBeGreaterThan(0);
+  });
+
+  it('scores seeded excursions as SIM_API.md says', () => {
+    let penalties = 0;
+    for (const { result, replay } of runs) {
+      if (!replay) throw new Error('replay expected');
+      expect(validateAs('raceResult', result).ok).toBe(true);
+      expect(validateAs('replay', replay).ok).toBe(true);
+      for (const row of result.classification) {
+        const car = replay.cars.findIndex((c) => c.car_id === row.car_id);
+        const events = replay.events.filter((e) => e.car === car);
+        const pens = events.filter((e) => e.type === 'penalty');
+        const charged = pens.reduce((sum, e) => sum + (e.time_s ?? 0), 0);
+        expect(row.penalty_s ?? 0).toBe(charged);
+        penalties += pens.length;
+        const breaches = result.incidents.filter(
+          (i) => i.type === 'track_limits' && i.car_id === row.car_id,
+        );
+        // One incident per excursion, each followed by its penalty for the same lap.
+        expect(breaches.map((i) => i.lap)).toEqual(pens.map((e) => e.lap));
+        breaches.forEach((b, k) => expect(b.t_s).toBeLessThanOrEqual(pens[k]?.t_s ?? 0));
+        const finish = events.find((e) => e.type === 'finish');
+        if (finish) {
+          // The flag is on-track time; the finish event and total time include penalties.
+          expect(finish.time_s).toBe(row.total_time_s);
+          expect(row.total_time_s).toBeCloseTo(finish.t_s + charged, 3);
+        }
+        // A lap with an excursion is never the best lap nor a fastest lap.
+        const laps = events.filter((e) => e.type === 'lap');
+        const clean = laps.filter((l) => !pens.some((p) => p.lap === l.lap));
+        const bestClean = Math.min(...clean.map((l) => l.time_s ?? Infinity));
+        if (clean.length > 0) expect(row.best_lap_s).toBe(bestClean);
+        else expect(row.best_lap_s).toBeUndefined();
+        for (const f of events.filter((e) => e.type === 'fastest_lap')) {
+          expect(pens.some((p) => p.lap === f.lap)).toBe(false);
+        }
+      }
+    }
+    expect(penalties).toBeGreaterThan(0);
+  });
+});
+
+describe('body rectangle', () => {
+  it('race replays carry each car body from the CG, time trials none', () => {
+    const replay = sim.runRace({
+      cars: [
+        { car_id: 'a', name: 'A', design: reference },
+        { car_id: 'b', name: 'B', design: withChanges((d) => (d.tires.width = 'wide')) },
+      ],
+      ruleset,
+      track,
+      laps: 1,
+      seed: 1,
+    }).replay;
+    if (!replay) throw new Error('replay expected');
+    for (const car of replay.cars) {
+      const ch = car.design.chassis;
+      const wd = ch.weight_dist_front_pct / 100;
+      const tire = ruleset.components.tire_widths[car.design.tires.width].width_m;
+      expect(car.body?.front_m).toBeCloseTo(ch.wheelbase_m * (1 - wd) + 0.9, 3);
+      expect(car.body?.rear_m).toBeCloseTo(ch.wheelbase_m * wd + 0.6, 3);
+      expect(car.body?.width_m).toBeCloseTo(ch.track_width_m + tire, 3);
+    }
+    expect(replay.cars[1]?.body?.width_m).toBeGreaterThan(replay.cars[0]?.body?.width_m ?? 0);
+    const tt = sim.runTimeTrial({ design: reference, ruleset, track, laps: 1, seed: 1 }).replay;
+    expect(tt?.cars[0]?.body).toBeUndefined();
   });
 });
 
