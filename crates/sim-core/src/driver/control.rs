@@ -169,8 +169,12 @@ impl Default for State {
 }
 
 impl State {
-    pub(crate) fn racecraft_debug(&self) -> (f64, bool, bool) {
+    pub(crate) fn racecraft_debug(&self) -> (f64, f64, bool, f64) {
         self.racecraft.debug()
+    }
+
+    pub(crate) fn racecraft_gap(&self) -> f64 {
+        self.racecraft.gap
     }
 }
 

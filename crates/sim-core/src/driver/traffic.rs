@@ -44,8 +44,10 @@ const CORRIDOR_MARGIN_M: f64 = 0.35;
 /// Gap kept behind a car being followed: this much plus the time gap times speed, m.
 const GAP_MIN_M: f64 = 1.5;
 const GAP_TIME_S: f64 = 0.08;
-/// Gap control: natural period, s.
-const GAP_PERIOD_S: f64 = 0.9;
+/// Gap control inside the kept gap: natural frequency (rad/s), and how far the pace it holds
+/// may differ from the other car's speed (m/s).
+const GAP_OMEGA: f64 = 1.2;
+const PACE_BAND_MS: f64 = 3.0;
 /// Share of this car's straight-line braking that following and lane caps plan with.
 const FOLLOW_BRAKE_SHARE: f64 = 0.8;
 /// Cars further ahead than this many seconds of closing, or meters, are not followed yet.
@@ -74,6 +76,14 @@ const LANE_CHECK_M: f64 = 0.25;
 const LANE_GRIP_SHARE: f64 = 0.96;
 const LANE_HORIZON_M: f64 = 260.0;
 const LANE_CHECK_STEPS: u32 = 4;
+/// The lane's curvature is measured over this many samples either side.
+const LANE_CHORD_SAMPLES: isize = 3;
+
+/// Grip below this share of the plan's gets the corner-speed check; the measured share is never
+/// taken below this; and a loss is held, recovering over this time, s.
+const GRIP_CHECK: f64 = 0.995;
+const MIN_GRIP_SHARE: f64 = 0.7;
+const GRIP_RECOVER_S: f64 = 1.0;
 
 /// The launch lane is held for about this much distance, m (it fades with distance driven).
 const LAUNCH_HOLD_M: f64 = 160.0;
@@ -83,8 +93,8 @@ const REANCHOR_MS: f64 = 8.0;
 
 /// Passing: start when the car ahead in the corridor is within this gap (m, and seconds at
 /// the current speed) and the car is being held up.
-const PASS_GAP_M: f64 = 18.0;
-const PASS_GAP_S: f64 = 0.6;
+const PASS_GAP_M: f64 = 10.0;
+const PASS_GAP_S: f64 = 0.35;
 /// Held up: following has limited the car for this long (a leaky integral, s), or the car
 /// ahead is this much slower than the plan at its position.
 const PRESSURE_S: f64 = 0.35;
@@ -94,10 +104,17 @@ const SLOW_SHARE: f64 = 0.95;
 const PASS_LOST_M: f64 = 45.0;
 const PASS_MAX_S: f64 = 25.0;
 const PASS_DONE_M: f64 = 1.5;
-/// Into a braking zone (within this many meters of it) a pass goes on only with the car's
-/// nose at least this share of the other car's length past its tail.
+/// A braking zone this close (m, plus 0.3 s at the current speed) ends a pass from the
+/// outside that is not alongside.
 const PASS_COMMIT_M: f64 = 12.0;
-const PASS_COMMIT_SHARE: f64 = 0.4;
+/// From the inside of the corner a pass may go on into the braking zone with the car's nose up
+/// to this far behind the other car's tail, m.
+const PASS_DIVE_M: f64 = 3.0;
+/// A pass starts only if, at the current closing speed, the car's nose gets this far past the
+/// other car's tail before the braking zone (or within [`PASS_DIVE_M`] of it on the inside), m.
+const PASS_REACH_MARGIN_M: f64 = 1.0;
+/// A pass whose lane has been off the road this long is given up, s.
+const PASS_CRAMPED_S: f64 = 1.0;
 /// No new pass this long after one was given up, s.
 const PASS_COOLDOWN_S: f64 = 1.5;
 /// A lane is blocked by a car within this many meters behind the car's tail or ahead of the
@@ -172,6 +189,8 @@ struct Pass {
     /// -1 left, +1 right.
     side: f64,
     since: f64,
+    /// How long the lane beside it has been off the road, s.
+    cramped_s: f64,
 }
 
 /// Racecraft state carried between steps.
@@ -193,8 +212,15 @@ pub(crate) struct Racecraft {
     lane_cap: f64,
     lane_cap_shift: f64,
     lane_cap_countdown: u32,
+    /// Share of the planned grip the car has (less in a wake), 0-1; 0 until first measured.
+    grip: f64,
     /// Whether traffic is holding the car back this step (stuck detection ignores that).
     pub held: bool,
+    /// The last pass event, for diagnostics: 1 started, 2 completed, 3 lost, 4 no room, 5 not
+    /// alongside into a braking zone, 6 target gone.
+    pub event: u8,
+    /// Gap to the car ahead in the corridor (m, infinite for none), for diagnostics.
+    pub gap: f64,
 }
 
 /// What racecraft asks of the controller this step.
@@ -340,9 +366,14 @@ impl Racecraft {
         self.shift == 0.0 && self.shift_v == 0.0 && self.hold == 0.0 && self.pass.is_none()
     }
 
-    /// Lane offset, pass in progress, held back.
-    pub fn debug(&self) -> (f64, bool, bool) {
-        (self.shift, self.pass.is_some(), self.held)
+    /// Lane offset, pass in progress (its side, 0 for none), held back, and pressure.
+    pub fn debug(&self) -> (f64, f64, bool, f64) {
+        (
+            self.shift,
+            self.pass.map_or(0.0, |p| p.side) + 10.0 * f64::from(self.event),
+            self.held,
+            self.pressure,
+        )
     }
 
     /// Clears everything (the car is recovering, or alone and back on its line).
@@ -429,13 +460,32 @@ impl Racecraft {
             let done = me.tail() > c.front() + PASS_DONE_M;
             let lost = c.tail() - me.front() > PASS_LOST_M || t - p.since > PASS_MAX_S;
             let lane = pass_lane(&c, p.side, half_left, half_right);
+            // Without room on that side (the other car moved over with its line) the lane is
+            // held at the edge, which puts this car behind the other one again and following
+            // takes over; the pass is given up if that lasts.
             let room = lane >= lane_lo && lane <= lane_hi;
-            // Into the braking zone the pass goes on only alongside.
+            let cramped_s = if room { 0.0 } else { p.cramped_s + crate::DT };
+            // Into a braking zone the pass goes on from the outside only alongside; from the
+            // inside of the corner the car may stay in its lane close behind (the other car
+            // turns in toward that lane only as following holds this car back, and gives room
+            // once it is alongside).
             let overlap = me.front() - c.tail();
-            let length = (c.along.1 - c.along.0).max(1.0);
-            let committed = overlap >= PASS_COMMIT_SHARE * length;
+            let inside = corner.0 == p.side;
             let braking_soon = brake_in < PASS_COMMIT_M + me.v * 0.3;
-            let abort = lost || !room || (braking_soon && !committed && overlap < 0.0);
+            let dive = inside && overlap > -PASS_DIVE_M;
+            let abort =
+                lost || cramped_s > PASS_CRAMPED_S || (braking_soon && !dive && overlap < 0.0);
+            self.event = if done {
+                2
+            } else if lost {
+                3
+            } else if cramped_s > PASS_CRAMPED_S {
+                4
+            } else if abort {
+                5
+            } else {
+                self.event
+            };
             if done {
                 self.pass = None;
             } else if abort {
@@ -446,11 +496,13 @@ impl Racecraft {
                 self.pass = Some(Pass {
                     x: c.x + c.vx * crate::DT,
                     y: c.y + c.vy * crate::DT,
+                    cramped_s,
                     ..p
                 });
             }
         } else if self.pass.is_some() {
             self.pass = None;
+            self.event = 6;
         }
 
         // Being lapped: a car behind with more progress, closing, moves this car to the
@@ -494,7 +546,7 @@ impl Racecraft {
         }
         let squeezed = lo > hi;
         let lane = if squeezed {
-            0.5 * (lo + hi)
+            (0.5 * (lo + hi)).clamp(lane_lo, lane_hi)
         } else {
             desired.clamp(lo, hi)
         };
@@ -535,6 +587,7 @@ impl Racecraft {
                 leader = Some((gap, *c));
             }
         }
+        self.gap = leader.map_or(f64::INFINITY, |(g, _)| g);
         if squeezed && squeezed_by_ahead {
             // No room beside a car level or ahead: drop back behind it.
             accel_cap = accel_cap.min(-0.3 * my_brake);
@@ -577,6 +630,21 @@ impl Racecraft {
             } else {
                 None
             };
+            // Pull out only when the car will be alongside before the next braking zone at
+            // the speed it is closing at now (in the tow, until late on the straight), or close
+            // enough behind to stay on the inside into it; a slow car ahead is passed whenever
+            // there is room.
+            let reaches = |side: f64| {
+                let closing = (me.v_along - c.v_along).max(0.0);
+                let time_left = brake_in / me.v.max(1.0);
+                let needed = if side == corner.0 {
+                    gap - PASS_DIVE_M
+                } else {
+                    gap + PASS_REACH_MARGIN_M
+                };
+                closing * time_left >= needed
+            };
+            let side = side.filter(|&s| slow || reaches(s));
             if let Some(side) = side {
                 self.pass = Some(Pass {
                     key: c.key,
@@ -584,8 +652,10 @@ impl Racecraft {
                     y: c.y + c.vy * crate::DT,
                     side,
                     since: t,
+                    cramped_s: 0.0,
                 });
                 self.pressure = 0.0;
+                self.event = 1;
             }
         }
 
@@ -599,6 +669,18 @@ impl Racecraft {
         self.shift_a = (v_new - self.shift_v) / crate::DT;
         self.shift_v = v_new;
         self.shift += self.shift_v * crate::DT;
+        // Never off the road: where the line swings across faster than the lane may move, the
+        // lane runs along the edge bound.
+        let (edge_lo, edge_hi) = (lane_lo - line_here, lane_hi - line_here);
+        if self.shift < edge_lo {
+            self.shift = edge_lo;
+            self.shift_v = self.shift_v.max(0.0);
+            self.shift_a = self.shift_a.max(0.0);
+        } else if self.shift > edge_hi {
+            self.shift = edge_hi;
+            self.shift_v = self.shift_v.min(0.0);
+            self.shift_a = self.shift_a.min(0.0);
+        }
         let alone = cars.is_empty() && self.pass.is_none() && self.hold == 0.0;
         if alone && self.shift.abs() < LANE_IDLE_M && self.shift_v.abs() < LANE_IDLE_MS {
             self.shift = 0.0;
@@ -609,14 +691,30 @@ impl Racecraft {
 
         // The lane's corner speed.
         let lane_shift = self.shift.abs().max(target_shift.abs());
-        let lane_cap = if lane_shift > LANE_CHECK_M {
+        // Grip: in another car's wake the car has less downforce than its plan assumes. The
+        // loss is measured (the downforce the last step produced against what the car makes in
+        // clean air at that speed), the worst of the last moments held and recovering slowly.
+        let last = input.last;
+        let clean = (plan.model.q_front + plan.model.q_rear) * last.speed_ms * last.speed_ms;
+        let weight = plan.model.m * plan.model.g;
+        let grip_now = if clean > 1.0 {
+            ((weight + last.downforce_front_n + last.downforce_rear_n) / (weight + clean))
+                .clamp(MIN_GRIP_SHARE, 1.0)
+        } else {
+            1.0
+        };
+        let held = if self.grip > 0.0 { self.grip } else { 1.0 };
+        self.grip = grip_now.min(held + crate::DT / GRIP_RECOVER_S).min(1.0);
+        let short = self.grip < GRIP_CHECK;
+        let lane_cap = if lane_shift > LANE_CHECK_M || short {
             let sign_shift = if target_shift.abs() >= self.shift.abs() {
                 target_shift
             } else {
                 self.shift
             };
             if self.lane_cap_countdown == 0 || (sign_shift - self.lane_cap_shift).abs() > 0.3 {
-                self.lane_cap = lane_speed_cap(plan, me.s, me.v, sign_shift);
+                let grip = if short { self.grip } else { 1.0 };
+                self.lane_cap = lane_speed_cap(plan, input.track, me.s, me.v, sign_shift, grip);
                 self.lane_cap_shift = sign_shift;
                 self.lane_cap_countdown = LANE_CHECK_STEPS;
             }
@@ -660,8 +758,17 @@ fn follow(plan: &Plan, me: &Me, c: &Seen, gap: f64, brake: f64) -> (f64, f64) {
     let p_lead = sample(&plan.speed, ds, s_lead).max(1.0);
     let share = (v_lead / p_lead).clamp(0.0, MAX_PACE_SHARE);
     let pace_here = share * sample(&plan.speed, ds, me.s);
-    let w = 2.0 * std::f64::consts::PI / GAP_PERIOD_S;
-    let control = w * w * room / 4.0 + w * (pace_here - v);
+    // The other car's pace carried here, never far from its speed now (cars accelerate and
+    // brake differently from this car's profile).
+    let pace = pace_here.clamp(v_lead - PACE_BAND_MS, v_lead + PACE_BAND_MS);
+    let w = GAP_OMEGA;
+    // With room in hand the car closes up freely (braking in time is the cap's job); inside
+    // the kept gap the loop eases it back out.
+    let control = if room > 0.0 {
+        f64::INFINITY
+    } else {
+        w * w * room + 2.0 * w * (pace - v)
+    };
     let b = FOLLOW_BRAKE_SHARE * brake;
     let horizon = v * v / (2.0 * b) + 2.0 * ds;
     let mut cap = (v_lead * v_lead + 2.0 * b * room).max(0.0).sqrt();
@@ -742,13 +849,20 @@ fn next_corner(plan: &Plan, s: f64) -> (f64, f64) {
     )
 }
 
-/// Highest speed now for a lane `shift` m off the racing line: at each line sample ahead, the
-/// planned speed scaled down where the lane is tighter than the line (the grip the line uses at
-/// that speed), then the braking from here to there.
-fn lane_speed_cap(plan: &Plan, s: f64, v: f64, shift: f64) -> f64 {
+/// Highest speed now for a lane `shift` m off the racing line with `grip` of the planned grip:
+/// at each line sample ahead, the planned speed scaled down where the lane is tighter than the
+/// line or the grip is short of the plan, then the braking from here to there.
+fn lane_speed_cap(
+    plan: &Plan,
+    track: &crate::track::TrackModel,
+    s: f64,
+    v: f64,
+    shift: f64,
+    grip: f64,
+) -> f64 {
     let line = &plan.line;
     let n = line.len();
-    if n == 0 {
+    if n == 0 || track.sample_count() != n {
         return f64::INFINITY;
     }
     let ds = line.ds_c;
@@ -756,22 +870,36 @@ fn lane_speed_cap(plan: &Plan, s: f64, v: f64, shift: f64) -> f64 {
     let i0 = f.floor() as usize;
     let frac = f - f.floor();
     let steps = (LANE_HORIZON_M / ds).ceil() as usize;
+    let at = |k: isize| (i0 as isize + k).rem_euclid(n as isize) as usize;
+    let line_off = |i: usize| line.offset.get(i).copied().unwrap_or(0.0);
+    let lane_off = |i: usize| {
+        let bound = line.bounds.get(i).copied().unwrap_or(0.0) + LANE_EDGE_SLACK_M;
+        (line_off(i) + shift).clamp(-bound, bound)
+    };
+    // Curvature of a path at offset `w(i)` from the centerline: the centerline's curvature at
+    // that offset plus the offset's own bending, over a chord of `2 h` samples.
+    let h = LANE_CHORD_SAMPLES;
+    let span = (h as f64 * ds).powi(2);
+    let curvature = |i: usize, k: isize, w: &dyn Fn(usize) -> f64| {
+        let kc = track.sample(i).curvature;
+        let bend = (w(at(k + h)) - 2.0 * w(i) + w(at(k - h))) / span;
+        (kc + bend) / (1.0 - kc * w(i)).max(0.3)
+    };
     let mut cap = f64::INFINITY;
-    for k in 1..=steps {
-        let i = (i0 + k) % n;
+    for k in 1..=steps as isize {
+        let i = at(k);
         let x = (k as f64 - frac) * ds;
-        let get = |v: &[f64]| v.get(i).copied().unwrap_or(0.0);
-        let off = get(&line.offset);
-        let bound = get(&line.bounds) + LANE_EDGE_SLACK_M;
-        let d = (off + shift).clamp(-bound, bound) - off;
-        let kl = get(&line.curvature);
-        let kappa = kl / (1.0 - kl * d).max(0.3);
-        let p = get(&plan.speed);
-        let need = p * p * kappa.abs();
-        let ok = LANE_GRIP_SHARE * plan.limits.a_lat(p);
+        let p = plan.speed.get(i).copied().unwrap_or(0.0);
+        let kappa_lane = curvature(i, k, &lane_off);
+        let kappa_line = curvature(i, k, &line_off);
+        let need = p * p * kappa_lane.abs();
+        // What the line itself needs there (the plan's own speed fits it), or most of the
+        // limit, scaled by the grip the car has now.
+        let used = p * p * kappa_line.abs();
+        let ok = grip * used.max(LANE_GRIP_SHARE * plan.limits.a_lat(p));
         if need > ok && need > 0.0 {
             let v_k = p * (ok / need).sqrt();
-            let b = FOLLOW_BRAKE_SHARE * brake_decel(plan, v_k);
+            let b = FOLLOW_BRAKE_SHARE * grip * brake_decel(plan, v_k);
             cap = cap.min((v_k * v_k + 2.0 * b * x).sqrt());
         }
         if x > v * v / (2.0 * 6.0) + 20.0 {

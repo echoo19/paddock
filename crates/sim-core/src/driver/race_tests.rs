@@ -248,8 +248,11 @@ fn gate_on(name: &str, seeds: u32, laps: u32, check_hash: bool) -> GateStats {
 #[test]
 fn gate_races_finish_and_the_fast_car_gains_places() {
     let seeds = seeds_from_env(2);
-    for (name, _) in TRACKS {
-        let s = gate_on(name, seeds, 10, true);
+    let all: Vec<(&str, GateStats)> = TRACKS
+        .iter()
+        .map(|(name, _)| (*name, gate_on(name, seeds, 10, true)))
+        .collect();
+    for (name, s) in all {
         assert_eq!(s.finished, s.seeds, "{name}: a race had a retirement");
         assert_eq!(s.mismatches, 0, "{name}: a hash differed between runs");
         assert!(
@@ -337,5 +340,214 @@ fn a_faster_car_passes_a_slow_blocker_cleanly() {
                 "{name} seed {seed}: the slow car gained from contact"
             );
         }
+    }
+}
+
+/// A standard driver with a scripted mishap: from `from_s` to `to_s` its controls are
+/// replaced by `controls`.
+struct Mishap {
+    driver: super::Driver,
+    from_s: f64,
+    to_s: f64,
+    controls: crate::Controls,
+}
+
+impl crate::race::RaceDriver for Mishap {
+    fn control(&mut self, input: &super::DriverInput<'_>) -> crate::Controls {
+        let c = self.driver.control(input);
+        if input.t_s >= self.from_s && input.t_s < self.to_s {
+            self.controls
+        } else {
+            c
+        }
+    }
+
+    fn line_offset_m(&self, track: &TrackModel, s_m: f64) -> f64 {
+        crate::race::RaceDriver::line_offset_m(&self.driver, track, s_m)
+    }
+}
+
+/// Runs `req` with car 0's driver given a mishap.
+fn with_mishap(
+    req: &RaceRequest,
+    from_s: f64,
+    to_s: f64,
+    controls: crate::Controls,
+) -> RaceResponse {
+    crate::race::run_race_with(req, &mut |i, spec, track, seed, line| {
+        let driver = super::Driver::with_line(spec, track, line, seed);
+        if i == 0 {
+            Box::new(Mishap {
+                driver,
+                from_s,
+                to_s,
+                controls,
+            })
+        } else {
+            Box::new(driver)
+        }
+    })
+    .unwrap()
+}
+
+fn position(r: &RaceResponse, id: &str) -> u32 {
+    r.result
+        .classification
+        .iter()
+        .find(|c| c.car_id == id)
+        .map_or(0, |c| c.position)
+}
+
+#[test]
+fn two_identical_cars_follow_without_contact() {
+    let d = reference_value();
+    for (name, _) in TRACKS {
+        let r = run_race(&request(
+            race_cars(&[d.clone(), d.clone()]),
+            &track(name),
+            3,
+            3,
+            true,
+        ))
+        .unwrap();
+        assert_eq!(contacts(&r), 0, "{name}");
+        assert_eq!(dnfs(&r), 0, "{name}");
+    }
+}
+
+#[test]
+fn a_few_percent_faster_car_passes_on_every_public_track() {
+    for (name, _) in TRACKS {
+        let t = track(name);
+        let model = TrackModel::new(&t).unwrap();
+        let reference = reference_value();
+        let fast = fast_car(&[reference.clone()], &model);
+        let r = run_race(&request(race_cars(&[reference, fast]), &t, 4, 5, true)).unwrap();
+        eprintln!(
+            "{name}: fast car P{}, {} contacts, {} penalties",
+            position(&r, "car2"),
+            contacts(&r),
+            penalties(&r)
+        );
+        assert_eq!(position(&r, "car2"), 1, "{name}: no pass");
+        assert_eq!(contacts(&r), 0, "{name}: contact");
+    }
+}
+
+#[test]
+fn a_car_stopped_on_the_racing_line_is_avoided() {
+    let d = reference_value();
+    let stop = crate::Controls {
+        throttle: 0.0,
+        brake: 1.0,
+        steer: 0.0,
+    };
+    for (name, _) in TRACKS {
+        let req = request(
+            race_cars(&[d.clone(), d.clone(), d.clone()]),
+            &track(name),
+            2,
+            9,
+            true,
+        );
+        // The leader stops dead 25 s in and stays there until it is retired.
+        let r = with_mishap(&req, 25.0, 1e9, stop);
+        eprintln!("{name}: stopped car, {} contacts", contacts(&r));
+        assert_eq!(contacts(&r), 0, "{name}: a car hit the stopped car");
+        for id in ["car2", "car3"] {
+            let c = r
+                .result
+                .classification
+                .iter()
+                .find(|c| c.car_id == id)
+                .unwrap();
+            assert_eq!(c.status, RunStatus::Finished, "{name}: {id} did not finish");
+        }
+    }
+}
+
+#[test]
+fn a_car_rejoining_from_the_grass_yields_to_traffic() {
+    let d = reference_value();
+    // The leader turns hard right for half a second at speed and goes off; the cars behind
+    // come past while it recovers.
+    let swerve = crate::Controls {
+        throttle: 0.3,
+        brake: 0.0,
+        steer: 1.0,
+    };
+    for (name, _) in TRACKS {
+        let req = request(
+            race_cars(&[d.clone(), d.clone(), d.clone()]),
+            &track(name),
+            2,
+            11,
+            true,
+        );
+        let r = with_mishap(&req, 30.0, 30.5, swerve);
+        eprintln!("{name}: rejoin, {} contacts", contacts(&r));
+        assert_eq!(contacts(&r), 0, "{name}: contact");
+        assert_eq!(dnfs(&r), 0, "{name}: retirement");
+    }
+}
+
+#[test]
+fn a_leader_laps_a_slow_car_cleanly() {
+    let minimal: Value = serde_json::from_str(MINIMAL).unwrap();
+    let t = track("copper-quay");
+    let r = run_race(&request(
+        race_cars(&[minimal, reference_value()]),
+        &t,
+        8,
+        2,
+        true,
+    ))
+    .unwrap();
+    let laps = |id: &str| {
+        r.result
+            .classification
+            .iter()
+            .find(|c| c.car_id == id)
+            .map_or(0, |c| c.laps_completed)
+    };
+    eprintln!(
+        "lapping: {} and {} laps, {} contacts",
+        laps("car2"),
+        laps("car1"),
+        contacts(&r)
+    );
+    assert_eq!(laps("car2"), 8);
+    assert!(laps("car1") < 8, "the slow car was not lapped");
+    assert_eq!(contacts(&r), 0);
+    assert_eq!(dnfs(&r), 0);
+}
+
+#[test]
+fn a_twelve_car_grid_launches_and_races_without_retirements() {
+    let designs: Vec<Value> = (0..12).map(variant).collect();
+    for (name, _) in TRACKS {
+        let r = run_race(&request(race_cars(&designs), &track(name), 3, 21, true)).unwrap();
+        eprintln!(
+            "{name}: 12 cars, {} contacts, {} penalties",
+            contacts(&r),
+            penalties(&r)
+        );
+        assert_eq!(dnfs(&r), 0, "{name}");
+        assert!(contacts(&r) <= 12, "{name}: {} contacts", contacts(&r));
+    }
+}
+
+#[test]
+fn eight_cars_race_on_generated_tracks() {
+    let designs: Vec<Value> = (0..8).map(variant).collect();
+    for seed in [3u32, 17, 40] {
+        let t = super::generate_track(seed).unwrap();
+        let r = run_race(&request(race_cars(&designs), &t, 3, seed, true)).unwrap();
+        eprintln!(
+            "generated {seed}: {} contacts, {} penalties",
+            contacts(&r),
+            penalties(&r)
+        );
+        assert_eq!(dnfs(&r), 0, "generated track {seed}");
     }
 }

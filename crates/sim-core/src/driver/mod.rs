@@ -178,6 +178,10 @@ pub(crate) struct Plan {
 
 /// A corner, for racecraft, is where the racing line is tighter than this radius, m.
 const CORNER_RADIUS_M: f64 = 150.0;
+/// A braking zone, for racecraft, starts where the planned speed drops by more than this
+/// (m/s) within this many samples.
+const BRAKE_ZONE_DROP_MS: f64 = 2.0;
+const BRAKE_ZONE_SAMPLES: usize = 10;
 
 /// Per sample, the distance to the next sample (wrapping) where `hit` holds, and that sample's
 /// `value`: `(value, distance)`, `(0, infinity)` if none on the lap.
@@ -308,11 +312,15 @@ impl Driver {
             let k = line.curvature.get(i).copied().unwrap_or(0.0);
             (k.abs() > 1.0 / CORNER_RADIUS_M).then(|| k.signum())
         });
-        let n = speed.len();
+        // A braking zone starts where the profile drops by more than a gear shift's coasting
+        // costs over the next few samples.
+        let n = speed.len().max(1);
         let (_, brake_dist) = next_where(&line.seg, |i| {
             let a = speed.get(i).copied().unwrap_or(0.0);
-            let b = speed.get((i + 1) % n.max(1)).copied().unwrap_or(0.0);
-            (b < a - 0.02).then_some(1.0)
+            let low = (1..=BRAKE_ZONE_SAMPLES)
+                .map(|k| speed.get((i + k) % n).copied().unwrap_or(a))
+                .fold(a, f64::min);
+            (a - low > BRAKE_ZONE_DROP_MS).then_some(1.0)
         });
         Driver {
             plan: Plan {
@@ -367,9 +375,15 @@ impl Driver {
     }
 
     /// Racecraft internals, for diagnostics and tests: the lane's offset from the line (m),
-    /// whether a pass is in progress, and whether traffic held the car back this step.
-    pub fn racecraft_debug(&self) -> (f64, bool, bool) {
+    /// the side of a pass in progress (0 for none), whether traffic held the car back this step,
+    /// and how long following has been holding it (s).
+    pub fn racecraft_debug(&self) -> (f64, f64, bool, f64) {
         self.state.racecraft_debug()
+    }
+
+    /// Gap to the car ahead that racecraft follows, m (infinite for none). For diagnostics.
+    pub fn racecraft_gap(&self) -> f64 {
+        self.state.racecraft_gap()
     }
 
     /// Whether the controller is racing (not recovering). For diagnostics and tests.

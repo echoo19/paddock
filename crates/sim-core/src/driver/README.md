@@ -44,8 +44,9 @@ pub fn generate_track(seed: u32) -> Result<Track, SimError>;
     10 m (PHYSICS.md section 10). A car that goes around a gate (`side == Past`) makes no
     timing progress until it comes back and crosses that gate forwards, so recovery after an
     excursion steers back through `next_gate` before rejoining the line;
-  - `nearby`: other cars (position, velocity, heading, wheelbase, track width, progress). It
-    is empty in time trials; Phase 4 races fill it in.
+  - `nearby`: other cars (position, velocity, heading, wheelbase, track width, progress, and
+    optionally grid index, body, centerline projection, distance along the track, and speed:
+    a runner that fills those sets `body_width_m` above zero). It is empty in time trials.
 - `theoretical_lap_s` is the lap time of the driver's own grip-limited speed profile: a flying
   lap on fresh tires. It is reported in telemetry and by the `theoretical_lap` export. Phase 2
   requires real laps to be within 3% of it.
@@ -144,7 +145,27 @@ pub fn generate_track(seed: u32) -> Result<Track, SimError>;
   searches again only when it drifts well off it, the path becomes infeasible, a check every
   0.25 s finds it no longer crosses the gate or now breaks the limits, or it is driven to
   its end (at most every 0.1 s). It stays in recovery until the gate index advances.
-  `Context::traffic_allows` is where Phase 4 adds traffic checks (it accepts every path).
+  Off the road, a recovering car waits (for at most 6 s) while a car comes up behind it on
+  the road within 2.5 s, so it never rejoins across the track in front of traffic.
+- **Racecraft** (`traffic.rs`): see its module docs. Each step in a race the other cars are
+  put in the track frame (projected from their position, with a body estimated from this
+  car's own overhangs when the runner does not give it). Two adjustments of the controller
+  follow: a *lane*, an offset from the racing line moved smoothly toward a target and kept
+  inside the line's edge bounds, and *speed limits*. The lane target is the racing line; the
+  lane the car launched in (fading over the first 160 m); a lane beside a car being passed; the
+  outside of the next corner while a lapping car closes in; and in every case the car's own
+  side of each car alongside, a body clearance away (the car further back gives way when there
+  is no room for both). Speed limits: following (a gap loop on the pace the car ahead holds
+  relative to this car's profile, and a cap that brakes in time for where that car will be
+  slowest, assuming it keeps that share of the profile); and the lane's corner speed (the
+  planned speed scaled by the lane's curvature against the line's, and by the grip the car
+  actually has: in a wake the measured downforce is short of the clean-air figure). A pass
+  starts when the car ahead is close and holds this car up, on the side with room (the
+  inside of the next corner if both have it), and ends when complete, when the other car
+  pulls away, when the lane runs off the road, or at a braking zone when the car is not
+  alongside (from the inside it may stay up to 3 m behind). With no car in sight and the lane
+  back on the line racecraft returns nothing and the controller is exactly the time-trial
+  controller.
 - **Generator** (`generator.rs`): see its module docs. Version 1, ids `gen-1-<seed>`.
 
 Any change to the driver changes time-trial replay hashes, including the pinned one in
