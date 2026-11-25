@@ -782,16 +782,8 @@ function RaceBuilder({
   );
 }
 
-/**
- * What the race builder says when a race does not start. A simulator without
- * races yet (`not_implemented`, which the server may pass on as `sim_error`)
- * is not a failure of this race, so it says so plainly.
- */
+/** What the race builder says when a race does not start: a fixed title and the server's message. */
 export function raceErrorText(e: unknown): { title: string; detail: string } {
   const message = e instanceof Error ? e.message : String(e);
-  const code = e instanceof DataError ? e.code : undefined;
-  if (code === 'not_implemented' || /not implemented/i.test(message)) {
-    return { title: 'Races are not available yet', detail: message };
-  }
   return { title: 'Race did not start', detail: message };
 }

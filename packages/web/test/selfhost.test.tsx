@@ -317,17 +317,15 @@ describe('the sign-in host', () => {
   });
 });
 
-describe('a simulator without races', () => {
-  it('names it plainly, whether the server says not_implemented or passes it on as sim_error', () => {
-    expect(
-      raceErrorText(new DataError('run_race is not implemented yet', 422, 'sim_error')).title,
-    ).toBe('Races are not available yet');
-    expect(raceErrorText(new DataError('nope', 501, 'not_implemented')).title).toBe(
-      'Races are not available yet',
-    );
+describe('a race that does not start', () => {
+  it('says so, with the server message, whatever the error code', () => {
     expect(raceErrorText(new DataError('Unknown track x.', 404, 'unknown_track'))).toEqual({
       title: 'Race did not start',
       detail: 'Unknown track x.',
+    });
+    expect(raceErrorText(new DataError('nope', 501, 'not_implemented'))).toEqual({
+      title: 'Race did not start',
+      detail: 'nope',
     });
   });
 
@@ -338,7 +336,7 @@ describe('a simulator without races', () => {
       base,
       {
         startRace: () =>
-          Promise.reject(new DataError('run_race is not implemented yet', 422, 'sim_error')),
+          Promise.reject(new DataError('Simulator worker crashed.', 500, 'sim_error')),
       },
     );
     await act(async () => {
@@ -359,7 +357,7 @@ describe('a simulator without races', () => {
       await new Promise((r) => setTimeout(r, 20));
     });
     const err = await screen.findByTestId('race-error');
-    expect(err.textContent).toMatch(/Races are not available yet/);
-    expect(err.textContent).toMatch(/run_race is not implemented yet/);
+    expect(err.textContent).toMatch(/Race did not start/);
+    expect(err.textContent).toMatch(/Simulator worker crashed\./);
   });
 });

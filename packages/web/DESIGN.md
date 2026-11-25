@@ -327,9 +327,8 @@ link still signs in during a pause; the panel goes when the wait is over. A sign
 reached through a sign-in link's redirect says only that the link did not sign in, that it may be
 used or expired, and to print a fresh one.
 
-**Race-start errors** sit in the race builder: the danger glyph, a title of at most five words,
-and the server's message. A simulator that cannot race yet reads "Races are not available yet",
-never as a failure of the race the person set up.
+**Race-start errors** sit in the race builder: the danger glyph, "Race did not start", and the
+server's message.
 
 **Empty, loading, error**: one anatomy each, everywhere (`EmptyState`, `LoadingBlock`,
 `ErrorState`):
