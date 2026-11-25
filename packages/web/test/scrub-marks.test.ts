@@ -35,7 +35,7 @@ function busyRace(): Replay {
   return {
     ...replay,
     events: [...replay.events, ...contacts].sort((a, b) => a.t_s - b.t_s),
-  } as Replay;
+  };
 }
 
 describe('scrubber marks', () => {
