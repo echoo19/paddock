@@ -7,6 +7,7 @@
  *   node packages/baselines/dist/cli.js entries           (the four baseline entry files)
  *   node packages/baselines/dist/cli.js report            (artifacts/balance-report.md)
  *   node packages/baselines/dist/cli.js tips              (data/tip-basis.json, from data/balance.json)
+ *   node packages/baselines/dist/cli.js roles             (data/roles.json: what each seat controls)
  *
  * Options: --workers N (default 5), --ruleset PATH, --out PATH, --seed N.
  */
@@ -29,6 +30,7 @@ import {
 import { runBalance } from './balance.js';
 import { DATA_PATH, pkgDir, readData, REPRODUCE, writeEntries } from './files.js';
 import { writeReport } from './report.js';
+import { roleStudy, rolesMarkdown, type RoleStudy } from './roles.js';
 import { tipBasis, type TipBasis, type TipParameter } from './tips.js';
 
 function arg(name: string, fallback?: string): string | undefined {
@@ -277,6 +279,29 @@ async function main(): Promise<void> {
     }
     return;
   }
+  if (cmd === 'roles') {
+    const ev = await Evaluator.create({
+      ruleset,
+      tracks: all,
+      workers,
+      cacheDir: defaultCacheDir(),
+    });
+    try {
+      const from = arg('data');
+      const study = await roleStudy(
+        ev,
+        ruleset,
+        from ? readData(from) : readData(),
+        all.filter((t) => !t.heldOut),
+      );
+      const path = arg('out') ?? join(pkgDir(), 'data', 'roles.json');
+      writeFileSync(path, `${JSON.stringify(study, null, 2)}\n`);
+      log(`wrote ${path} (${ev.runs} simulator runs, ${ev.hits} cache hits)`);
+    } finally {
+      await ev.close();
+    }
+    return;
+  }
   if (cmd === 'report') {
     const start = loadRuleset(join(pkgDir(), 'data', 'formula-a-v1.start.json'));
     const from = arg('data');
@@ -284,7 +309,17 @@ async function main(): Promise<void> {
     const tips = existsSync(tipsPath)
       ? (JSON.parse(readFileSync(tipsPath, 'utf8')) as TipBasis)
       : undefined;
-    const text = writeReport(from ? readData(from) : readData(), ruleset, start, REPRODUCE, tips);
+    const rolesPath = join(pkgDir(), 'data', 'roles.json');
+    const roles = existsSync(rolesPath)
+      ? rolesMarkdown(
+          JSON.parse(readFileSync(rolesPath, 'utf8')) as RoleStudy,
+          all.filter((t) => !t.heldOut),
+          ruleset,
+        )
+      : '';
+    const text =
+      writeReport(from ? readData(from) : readData(), ruleset, start, REPRODUCE, tips) +
+      (roles ? `\n${roles}` : '');
     const path = arg('out') ?? join(repoRoot(), 'artifacts', 'balance-report.md');
     writeFileSync(path, text);
     log(`wrote ${path}`);

@@ -51,7 +51,7 @@ export const REPRODUCE = [
   'caffeinate -i node packages/baselines/dist/cli.js balance --workers 4',
   '# the four baseline entry files and this report, from packages/baselines/data/balance.json',
   'node packages/baselines/dist/cli.js entries',
-  '# the tip basis (per track and parameter: best value, cost of other values), from balance.json',
-  'caffeinate -i node packages/baselines/dist/cli.js tips --workers 4',
+  '# what each seat of a four-agent team controls, from the public winner in balance.json',
+  'node packages/baselines/dist/cli.js roles --workers 4',
   'node packages/baselines/dist/cli.js report',
 ];
