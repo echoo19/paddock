@@ -143,3 +143,46 @@ describe('retired, 0-lap, and penalised cars', () => {
     expect(job.summary?.race_rating).not.toBeNull();
   });
 });
+
+describe('a race that no car finishes', () => {
+  it('has no winner', async () => {
+    const t = tempDir('race-no-winner');
+    const base = createRoughRaceSim();
+    // Every car retires a lap short of the distance: nobody completed the race.
+    const sim = {
+      ...base,
+      runRace: (req: Parameters<typeof base.runRace>[0]) => {
+        const out = base.runRace(req);
+        const classification = out.result.classification.map((c) => {
+          const row = { ...c, status: 'dnf' as const, laps_completed: Math.max(0, req.laps - 1) };
+          delete row.gap_s;
+          return row;
+        });
+        return { ...out, result: { ...out.result, classification } };
+      },
+    };
+    const q = await openPaddock(t.dir, { sim, pool: new InlineSimPool(sim), firstRun: false });
+    try {
+      const a = structuredClone(p.getEntryFile('baseline-random'));
+      const b = structuredClone(a);
+      a.id = 'ent_a';
+      a.kind = 'agent';
+      delete a.baseline;
+      b.id = 'ent_b';
+      b.kind = 'agent';
+      delete b.baseline;
+      q.importEntry(a);
+      q.importEntry(b);
+      const detail = await q.startRace(
+        { entry_ids: ['ent_a', 'ent_b'], track_id: 'alpha-ring', laps: 2, seed: 3 },
+        { source: 'manual', heldOutVisible: true },
+      );
+      expect(detail.result.classification[0]?.laps_completed).toBe(1);
+      expect(detail.race.winner).toBeNull();
+      expect(q.getRace(detail.race.id).race.winner).toBeNull();
+    } finally {
+      await q.close();
+      t.cleanup();
+    }
+  });
+});
