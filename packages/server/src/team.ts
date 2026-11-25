@@ -24,6 +24,9 @@ import { promisify } from 'node:util';
 import { gzip } from 'node:zlib';
 import {
   PRIVATE_BRIEF_PHRASES,
+  teamToolDefinitions,
+  toolDefinitionsFor,
+  type ToolDefinition,
   STEWARD_TOOLS,
   TEAM_CONDITIONS,
   TEAM_DEFAULTS,
@@ -138,6 +141,19 @@ function setPath(design: Record<string, unknown>, path: string, value: unknown):
   let cur: Record<string, unknown> = design;
   for (const k of keys.slice(0, -1)) cur = cur[k] as Record<string, unknown>;
   cur[keys[keys.length - 1] as string] = value;
+}
+
+/**
+ * The tools an MCP connection or GET /api/tools lists: a joined seat sees its
+ * team's tools (the same for every seat of the session but the steward);
+ * anyone else sees free play plus every team tool.
+ */
+export function toolsFor(p: Paddock, seatCode?: string): ToolDefinition[] {
+  const seat = seatCode ? p.teams.seatTools(seatCode) : undefined;
+  if (seat) return teamToolDefinitions(seat);
+  // Stateless callers (HTTP /mcp, which keeps no connection) see every team tool; revert_test is refused
+  // with the same words for every seat in a session that does not have it.
+  return [...toolDefinitionsFor(p.settings()), ...teamToolDefinitions({ revert: true })];
 }
 
 export interface TeamCallContext {
