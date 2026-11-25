@@ -177,6 +177,9 @@ pub(crate) struct Plan {
     pub brake_dist: Vec<f64>,
     /// Straight-line braking deceleration by speed, for racecraft (`traffic::brake_table`).
     pub brake_table: Vec<f64>,
+    /// The flying lap of the planned profile (fresh tires, the grip the controller plans with),
+    /// s: the pace this driver will attempt in this car.
+    pub lap_s: f64,
 }
 
 /// A corner, for racecraft, is where the racing line is tighter than this radius, m.
@@ -311,6 +314,7 @@ impl Driver {
         let worn_loss = spec.tire_grip_loss_at_full_wear.clamp(0.0, 0.9);
         let worn = profile::Limits::new(&model, PLAN_GRIP * (1.0 - worn_loss));
         let worn = profile::Profile::build(&model, &worn, &line);
+        let lap_s = fresh.lap_time_s;
         let (speed, envelope) = (fresh.v, fresh.envelope);
         let (speed_worn, envelope_worn) = (worn.v, worn.envelope);
         let (corner_dir, corner_dist) = next_where(&line.seg, |i| {
@@ -342,6 +346,7 @@ impl Driver {
                 corner_dist,
                 brake_dist,
                 brake_table,
+                lap_s,
             },
             state: control::State::default(),
         }
@@ -395,9 +400,92 @@ impl Driver {
         self.state.racecraft_gap()
     }
 
+    /// The flying lap this driver plans in this car, s: its own speed profile at the grip the
+    /// controller plans with, fresh tires (what it will actually attempt, a little slower than
+    /// [`theoretical_lap_s`]).
+    pub fn planned_lap_s(&self) -> f64 {
+        self.plan.lap_s
+    }
+
     /// Whether the controller is racing (not recovering). For diagnostics and tests.
     pub fn is_racing(&self) -> bool {
         self.state.mode == control::Mode::Race
+    }
+
+    /// For experiments: a lane `shift[i]` m off this car's racing line at each centerline
+    /// sample (kept inside the line's own edge bounds, which the lane may use), with the speed profile of that path at
+    /// `grip` of the model's limit (fresh and worn). `attack` lets the car use its braking
+    /// envelope on straights.
+    #[doc(hidden)]
+    pub fn lab_lane(&self, track: &TrackModel, shift: &[f64], grip: f64, attack: bool) -> LabLane {
+        let line = &self.plan.line;
+        let n = line.len();
+        let e: Vec<f64> = (0..n)
+            .map(|i| {
+                let o = line.offset.get(i).copied().unwrap_or(0.0);
+                let b = line.bounds.get(i).copied().unwrap_or(0.0).max(0.0);
+                (o + shift.get(i).copied().unwrap_or(0.0)).clamp(-b, b)
+            })
+            .collect();
+        let shift: Vec<f64> = e.iter().zip(&line.offset).map(|(e, o)| e - o).collect();
+        let lane = line::Line::with_offsets(track, e, line.bounds.clone());
+        let model = &self.plan.model;
+        let fresh = profile::Profile::build(model, &profile::Limits::new(model, grip), &lane);
+        let worn_grip = grip * (1.0 - self.plan.worn_loss);
+        let worn = profile::Profile::build(model, &profile::Limits::new(model, worn_grip), &lane);
+        LabLane {
+            shift: Arc::new(shift),
+            speed: Arc::new(fresh.v),
+            speed_worn: Arc::new(worn.v),
+            envelope: Arc::new(fresh.envelope),
+            envelope_worn: Arc::new(worn.envelope),
+            attack,
+        }
+    }
+
+    /// For experiments: the minimum-curvature path confined to `lo[i]..=hi[i]` (offsets from the
+    /// centerline, within the racing line's bounds) at each centerline sample, as offsets from
+    /// the racing line.
+    #[doc(hidden)]
+    pub fn lab_band(&self, track: &TrackModel, lo: &[f64], hi: &[f64]) -> Vec<f64> {
+        let line = &self.plan.line;
+        line.band_offsets(track, lo, hi)
+            .iter()
+            .zip(&line.offset)
+            .map(|(e, o)| e - o)
+            .collect()
+    }
+
+    /// For experiments: drive `lane` (racecraft keeps its following and side-by-side rules but
+    /// starts no pass), or the normal racecraft with `None`.
+    #[doc(hidden)]
+    pub fn set_lab_lane(&mut self, lane: Option<LabLane>) {
+        self.state.lab = lane;
+    }
+}
+
+/// A lane and its speed profile, for experiments ([`Driver::lab_lane`]).
+#[doc(hidden)]
+#[derive(Debug, Clone)]
+pub struct LabLane {
+    pub(crate) shift: Arc<Vec<f64>>,
+    pub(crate) speed: Arc<Vec<f64>>,
+    pub(crate) speed_worn: Arc<Vec<f64>>,
+    pub(crate) envelope: Arc<Vec<f64>>,
+    pub(crate) envelope_worn: Arc<Vec<f64>>,
+    pub(crate) attack: bool,
+}
+
+impl LabLane {
+    /// The lane's planned speed at centerline sample `i`, m/s (fresh tires).
+    pub fn speed_at(&self, i: usize) -> f64 {
+        let n = self.speed.len().max(1);
+        self.speed.get(i % n).copied().unwrap_or(0.0)
+    }
+    /// The lane's offset from the racing line at sample `i`, m.
+    pub fn shift_at(&self, i: usize) -> f64 {
+        let n = self.shift.len().max(1);
+        self.shift.get(i % n).copied().unwrap_or(0.0)
     }
 }
 

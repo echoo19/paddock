@@ -148,6 +148,8 @@ pub(crate) struct State {
     /// s.
     held_s: f64,
     waited_s: f64,
+    /// An experiment's lane (`Driver::lab_lane`), if one is set.
+    pub lab: Option<super::LabLane>,
     /// Internals of the last step, for diagnostics: wanted acceleration, lateral
     /// acceleration, largest brake input allowed, largest drive force allowed.
     pub debug: [f64; 4],
@@ -169,6 +171,7 @@ impl Default for State {
             racecraft: super::traffic::Racecraft::default(),
             held_s: 0.0,
             waited_s: 0.0,
+            lab: None,
             debug: [0.0; 4],
             debug_steer: [0.0; 4],
         }
@@ -593,7 +596,7 @@ pub(crate) fn control(plan: &Plan, state: &mut State, input: &DriverInput<'_>) -
     let caps = capacities(input, model);
     match state.mode {
         Mode::Race => {
-            let adjust = state.racecraft.update(plan, input);
+            let adjust = state.racecraft.update(plan, input, state.lab.as_ref());
             race(plan, state, input, caps, lateral, course_err, v, adjust)
         }
         Mode::Rejoin => rejoin(plan, state, input, caps, v),
@@ -703,8 +706,22 @@ fn race(
     } else {
         plan.limits.corner_speed(kappa_want / TURN_HEADROOM)
     };
-    let fresh = sample_at(&plan.speed, ds, s + reach);
-    let worn = sample_at(&plan.speed_worn, ds, s + reach);
+    let (speed, speed_worn, envelope, envelope_worn) = match &state.lab {
+        Some(l) => (
+            l.speed.as_slice(),
+            l.speed_worn.as_slice(),
+            l.envelope.as_slice(),
+            l.envelope_worn.as_slice(),
+        ),
+        None => (
+            plan.speed.as_slice(),
+            plan.speed_worn.as_slice(),
+            plan.envelope.as_slice(),
+            plan.envelope_worn.as_slice(),
+        ),
+    };
+    let fresh = sample_at(speed, ds, s + reach);
+    let worn = sample_at(speed_worn, ds, s + reach);
     let mut planned = (fresh + (worn - fresh) * worn_share).max(MIN_TARGET_MS);
     // Attacking on a straight (in another car's tow, or passing): the plan's speed there is
     // what clean-air drive gives, and the car may have more. It uses all it has, up to the
@@ -714,8 +731,8 @@ fn race(
     {
         let straight = |x: f64| sample_at(&line.curvature, ds, x).abs() < 1.0 / ATTACK_RADIUS_M;
         if straight(s) && straight(s + reach) {
-            let fresh = sample_at(&plan.envelope, ds, s + reach);
-            let worn = sample_at(&plan.envelope_worn, ds, s + reach);
+            let fresh = sample_at(envelope, ds, s + reach);
+            let worn = sample_at(envelope_worn, ds, s + reach);
             planned = planned.max(fresh + (worn - fresh) * worn_share);
         }
     }

@@ -212,6 +212,27 @@ impl Line {
         line
     }
 
+    /// A path at offsets `e` from the centerline of `track` (another lane than the racing
+    /// line), with its own headings, curvature, and segment lengths, and the racing line's
+    /// `bounds`.
+    pub fn with_offsets(track: &TrackModel, e: Vec<f64>, bounds: Vec<f64>) -> Line {
+        Line::from_offsets(track, &Frame::of(track), e, bounds)
+    }
+
+    /// The minimum-curvature path within `lo[i] <= e <= hi[i]` (each kept inside this line's
+    /// own bounds): a lane confined to part of the road. Its offsets from the centerline.
+    pub fn band_offsets(&self, track: &TrackModel, lo: &[f64], hi: &[f64]) -> Vec<f64> {
+        let n = self.len();
+        let (lo, hi): (Vec<f64>, Vec<f64>) = (0..n)
+            .map(|i| {
+                let b = get(&self.bounds, i);
+                let l = get(lo, i).clamp(-b, b);
+                (l, get(hi, i).clamp(l, b))
+            })
+            .unzip();
+        solve_band_on_polyline(&Frame::of(track), &lo, &hi)
+    }
+
     /// The line with offsets `e` on `frame`: positions, headings, curvature, segment lengths.
     fn from_offsets(track: &TrackModel, frame: &Frame, e: Vec<f64>, bounds: Vec<f64>) -> Line {
         let n = frame.len();
@@ -452,6 +473,81 @@ fn solve_on_polyline(frame: &Frame, bounds: &[f64], push: &[f64]) -> Vec<f64> {
             let o = (px - get(&frame.cx, i)) * get(&frame.nx, i)
                 + (py - get(&frame.cy, i)) * get(&frame.ny, i);
             o.clamp(-get(bounds, i), get(bounds, i))
+        })
+        .collect()
+}
+
+/// Minimum-curvature offsets within `lo_i <= e_i <= hi_i` (another lane than the racing line,
+/// confined to part of the road), on the polyline normals and measured back along the spline
+/// normals as [`solve_on_polyline`] does.
+fn solve_band_on_polyline(frame: &Frame, lo: &[f64], hi: &[f64]) -> Vec<f64> {
+    let n = frame.len();
+    if n < 6 {
+        return vec![0.0; n];
+    }
+    let poly = frame.polyline_normals();
+    let q = Quadratic::of(&poly, &[]);
+    let at = |i: usize, f: i8| if f > 0 { get(hi, i) } else { get(lo, i) };
+    let solve_held = |fixed: &[i8]| {
+        let held = |i: usize| match fixed.get(i).copied().unwrap_or(0) {
+            0 => None,
+            f => Some(at(i, f)),
+        };
+        let m = |i: usize, j: usize| -> f64 {
+            match (held(i), held(j)) {
+                (Some(_), _) | (_, Some(_)) => f64::from(u8::from(i == j)),
+                _ => q.entry(i, j),
+            }
+        };
+        let rhs: Vec<f64> = (0..n)
+            .map(|i| match held(i) {
+                Some(v) => v,
+                None => {
+                    let mut r = -get(&q.g, i);
+                    for k in 0..5 {
+                        let j = (i + n + k - 2) % n;
+                        if j != i
+                            && let Some(v) = held(j)
+                        {
+                            r -= q.entry(i, j) * v;
+                        }
+                    }
+                    r
+                }
+            })
+            .collect();
+        solve_cyclic(n, &m, &rhs)
+    };
+    let mut fixed = vec![0i8; n];
+    let mut e = solve_held(&fixed);
+    for _ in 0..ACTIVE_SET_PASSES {
+        let next: Vec<i8> = (0..n)
+            .map(|i| {
+                let ei = get(&e, i);
+                let grad = q.times(&e, i) + get(&q.g, i);
+                match fixed.get(i).copied().unwrap_or(0) {
+                    1 if grad <= 0.0 => 1,
+                    -1 if grad >= 0.0 => -1,
+                    _ if ei > get(hi, i) => 1,
+                    _ if ei < get(lo, i) => -1,
+                    _ => 0,
+                }
+            })
+            .collect();
+        if next == fixed {
+            break;
+        }
+        fixed = next;
+        e = solve_held(&fixed);
+    }
+    (0..n)
+        .map(|i| {
+            let ei = get(&e, i).clamp(get(lo, i), get(hi, i));
+            let px = get(&poly.cx, i) + ei * get(&poly.nx, i);
+            let py = get(&poly.cy, i) + ei * get(&poly.ny, i);
+            let o = (px - get(&frame.cx, i)) * get(&frame.nx, i)
+                + (py - get(&frame.cy, i)) * get(&frame.ny, i);
+            o.clamp(get(lo, i), get(hi, i))
         })
         .collect()
 }

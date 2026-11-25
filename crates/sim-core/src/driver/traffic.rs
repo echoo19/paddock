@@ -474,7 +474,12 @@ impl Racecraft {
 
     /// The adjustments for this step while racing, or `None` when there are none (alone and on
     /// the line).
-    pub fn update(&mut self, plan: &Plan, input: &DriverInput<'_>) -> Option<Adjust> {
+    pub fn update(
+        &mut self,
+        plan: &Plan,
+        input: &DriverInput<'_>,
+        lab: Option<&super::LabLane>,
+    ) -> Option<Adjust> {
         self.held = false;
         // Only cars that can matter this step: from a lapping car's distance behind to this
         // car's stopping distance (and a margin) ahead.
@@ -487,7 +492,7 @@ impl Racecraft {
             .nearby
             .iter()
             .any(|o| o.body_width_m <= 0.0 || (window.0..=window.1).contains(&o.ds_m));
-        if !relevant && self.idle() {
+        if !relevant && self.idle() && lab.is_none() {
             return None;
         }
         let line = &plan.line;
@@ -535,7 +540,11 @@ impl Racecraft {
             &line.bounds,
             ds_c,
             me.s + me.v * BOUND_LOOK_S,
-        )) + LANE_EDGE_SLACK_M;
+        )) + if lab.is_some() {
+            0.0
+        } else {
+            LANE_EDGE_SLACK_M
+        };
         let t = input.t_s;
 
         // The launch: hold the lane the car starts in, fading over the first stretch.
@@ -663,6 +672,12 @@ impl Racecraft {
             }
         }
 
+        // An experiment's lane replaces every pass and courtesy decision.
+        if let Some(l) = lab {
+            self.pass = None;
+            desired = line_here + sample(&l.shift, ds_c, me.s);
+        }
+
         // Side by side: stay on this car's side of every car alongside, with a body clearance.
         let mut lo = lane_lo;
         let mut hi = lane_hi;
@@ -788,6 +803,7 @@ impl Racecraft {
         let cooling = self.gave_up_t.is_some_and(|g| t - g < PASS_COOLDOWN_S);
         if self.pass.is_none()
             && !cooling
+            && lab.is_none()
             && let Some((gap, c)) = leader
         {
             let near = gap < PASS_GAP_M.max(PASS_GAP_S * me.v);
@@ -858,8 +874,26 @@ impl Racecraft {
         let target_shift = lane - line_here;
         let v_max = (LANE_SPEED_PER_MS * me.v).min(LANE_SPEED);
         let w = LANE_OMEGA;
-        let a = (w * w * (target_shift - self.shift) - 2.0 * w * self.shift_v)
-            .clamp(-LANE_ACCEL, LANE_ACCEL);
+        // An experiment's lane is tracked with its own rate and acceleration fed forward
+        // (where nothing alongside moves it).
+        let a = match lab {
+            Some(l) if (lane - desired).abs() < 1e-9 => {
+                let h = ds_c;
+                let (a0, a1, a2) = (
+                    sample(&l.shift, ds_c, me.s - h),
+                    sample(&l.shift, ds_c, me.s),
+                    sample(&l.shift, ds_c, me.s + h),
+                );
+                let v = me.v_along.max(0.0);
+                let (ff_v, ff_a) = (
+                    (a2 - a0) / (2.0 * h) * v,
+                    (a2 - 2.0 * a1 + a0) / (h * h) * v * v,
+                );
+                w * w * (target_shift - self.shift) + 2.0 * w * (ff_v - self.shift_v) + ff_a
+            }
+            _ => w * w * (target_shift - self.shift) - 2.0 * w * self.shift_v,
+        }
+        .clamp(-LANE_ACCEL, LANE_ACCEL);
         let v_new = (self.shift_v + a * crate::DT).clamp(-v_max, v_max);
         self.shift_a = (v_new - self.shift_v) / crate::DT;
         self.shift_v = v_new;
@@ -876,7 +910,7 @@ impl Racecraft {
             self.shift_v = self.shift_v.min(0.0);
             self.shift_a = self.shift_a.min(0.0);
         }
-        let alone = cars.is_empty() && self.pass.is_none() && self.hold == 0.0;
+        let alone = cars.is_empty() && self.pass.is_none() && self.hold == 0.0 && lab.is_none();
         if alone && self.shift.abs() < LANE_IDLE_M && self.shift_v.abs() < LANE_IDLE_MS {
             self.shift = 0.0;
             self.shift_v = 0.0;
@@ -905,7 +939,14 @@ impl Racecraft {
         // Passing, the car will be out of the wake by the corner (beside the other car, or back
         // in the wake after giving up early enough to be measured again).
         let short = self.grip < GRIP_CHECK && self.pass.is_none();
-        let lane_cap = if lane_shift > LANE_CHECK_M || short {
+        let lane_cap = if lab.is_some() {
+            // The experiment's lane has its own profile: only the wake's grip is checked.
+            if short {
+                lane_speed_cap(plan, input.track, me.s, me.v, 0.0, self.grip)
+            } else {
+                f64::INFINITY
+            }
+        } else if lane_shift > LANE_CHECK_M || short {
             let sign_shift = if target_shift.abs() >= self.shift.abs() {
                 target_shift
             } else {
@@ -931,7 +972,7 @@ impl Racecraft {
             shift_a: self.shift_a,
             v_cap,
             accel_cap,
-            attack,
+            attack: attack || lab.is_some_and(|l| l.attack),
         })
     }
 }
