@@ -1084,8 +1084,13 @@ describe('gate 0: audit example agrees with SPEC definitions', () => {
     const s = audit.scores;
     rate(s.rationale_accuracy, counts.supported, counts.testable, 'rationale_accuracy');
     rate(s.contradiction_rate, counts.contradicted, counts.testable, 'contradiction_rate');
-    const changes = audit.steps.reduce((a, st) => a + st.changes.length, 0);
-    const covered = audit.steps.reduce((a, st) => a + st.covered.length, 0);
+    // SPEC: cosmetic parameters are left out of coverage, in both counts.
+    const performance = (p: string) => !p.startsWith('cosmetic.');
+    const changes = audit.steps.reduce(
+      (a, st) => a + st.changes.filter((ch) => performance(ch.parameter)).length,
+      0,
+    );
+    const covered = audit.steps.reduce((a, st) => a + st.covered.filter(performance).length, 0);
     rate(s.coverage, covered, changes, 'coverage');
     const errors = audit.claims
       .filter((c) => c.verdict === 'supported' && c.magnitude_error !== undefined)
