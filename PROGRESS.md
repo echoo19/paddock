@@ -1,6 +1,6 @@
 # Progress
 
-**Current phase:** 3 (rules and balance), balance-engineer working on `track/balance` (sixth ruleset iteration at last note). Phase 2 passed its gate on 2026-11-24 (`gate-2`, sim 0.5.1). Running in parallel: Phase 4b (driver racecraft, `track/driver`), a Codex review of the Phase 4a race code, and a short web round (canvas glow, sign-in pause from the health field, `track/web`).
+**Current phase:** 3 (rules and balance), balance-engineer still searching on `track/balance` (public-track and protocol optimizer runs at last note). Phase 2 passed its gate on 2026-11-24 (`gate-2`, sim 0.5.1). Running in parallel: Phase 4b (driver racecraft, `track/driver`). Merged since gate 2: the race runner and its review fix round, server races on the real simulator, and the web race views on real races.
 
 | Gate | Status | Tag |
 | --- | --- | --- |
@@ -8,9 +8,9 @@
 | 1 Physics core | passed on sim 0.2.0 (`gate-1`) and again on sim 0.3.0 after the review fixes (`gate-1-sim-0.3.0`: full `./check.sh` green with the server and web tracks merged). Lap timing is being redesigned around checkpoint gates as sim 0.4.0; the timing checks are re-done at the Phase 2 gate. | `gate-1`, `gate-1-sim-0.3.0` |
 | 2 Standard driver and tracks | passed on sim 0.5.1 (qa-verifier, WASM build, full `./check.sh` green). Reference car: 10 clean laps on each track, flying laps 0.65 to 1.07% off theoretical. 500 of 500 random designs finish 3 clean laps on every track, none more than 2.89% off its own theoretical lap. 50 of 50 generated tracks clean, 0.42 to 1.27% off. Known limits are listed below. The planner rewrite is parked on `track/sim-trims`. | `gate-2` |
 | 3 Rules and balance | not started | |
-| 4 Multi-car racing | 4a merged: `run_race` on native and WASM with grid, rectangle contact, slipstream, finish rule, classification and race replay; no version bump, time-trial goldens unchanged. With the driver still blind to other cars, 192 of 200 seeds on Hollow Ridge finish with every car running and there are about 72 contacts per race; 8 cars run at 221 to 427x real time on WASM depending on machine load. 4b (following, overtaking, traffic-aware recovery) is in progress. Gate not run. | |
+| 4 Multi-car racing | 4a merged, then a fix round for all twelve findings of the Codex review (`docs/reviews/12-sim-race.md`): contact solved at the moment of touching, in time order, independent of car order, conserving linear and angular momentum; scoring frozen at the flag; the winner is classified P1 counting penalties; race replays carry car bodies. No version bump, time-trial goldens unchanged. 342 to 457x real time on WASM at low load. With the driver still blind to other cars, honest contact retires more cars (Copper Quay, 20 seeds: 16 races with every car finishing, 6 cars retired). 4b (following, overtaking, recovery from the run-off, traffic-aware recovery) is in progress. Gate not run. | |
 | 5 Server, storage, MCP | built and merged, including self-hosting (bind host, public URL, agent keys, Dockerfile untested, docs) and no-cloud guard tests. Runs on the real simulator for time trials; races wait for Phase 4. Since gate 2: scoring on `GET /api/rules`, required shared-type fields, the lock left behind by a stop during startup fixed, valid credentials served during a sign-in pause, the CLI reports a pause as a pause. Gate not run. | |
-| 6 Web UI | built and merged, including the design pass (`packages/web/DESIGN.md`), track-limits penalties, label layout, agent keys, and a first check of real time-trial replays (they look right). Race screens still run on fixtures until Phase 4. Gate not run. | |
+| 6 Web UI | built and merged, including the design pass (`packages/web/DESIGN.md`), track-limits penalties, label layout, agent keys, and a first check of real time-trial replays (they look right). Race screens still run on fixtures until Phase 4. Since gate 2: motion design pass, seven static design findings, edge bloom, and the race views checked on real WASM races (penalties in the tower with a written provisional-order rule, DNF and lapped rows, car bodies from the replay, a contact banner naming who hit whom). Gate not run. | |
 | 7 Benchmark mode and hardening | not started | |
 
 ## Since the pause (2026-11-24)
@@ -35,3 +35,13 @@ pnpm start                  # server, web UI, and MCP on http://127.0.0.1:4700; 
 What exists at `gate-0`: the contracts (`schemas/`, `schemas/SIM_API.md`), Rust and TS types that round-trip every example, a WASM build that exposes the full API surface (not implemented yet), a deterministic stub simulator in `@paddock/shared`, and fixture replays for the web UI. No physics, server, or UI yet.
 
 Briefs given to each subagent are in `docs/briefs/`. Outside reviews from Codex are saved under `.tmp/codex/` (not committed).
+
+
+## Small items queued for the next server round
+
+- `winner` should be null when no car finished (today it is classification row 1).
+- Move the fixture race back to seed 7 in `packages/shared/scripts/fixture-data.ts` and regenerate the web fixtures (the tower now applies penalties).
+- Point the default baselines at `packages/baselines/entries` once Phase 3 lands.
+- `paddock mcp` in stdio mode leaves a stale lock on SIGTERM (cleared at next start).
+- For the exploit-hunter: `tests/exploits/test-budget.test.ts:240` should assert `verification` so `begin_session` can stop sending `benchmark_run`.
+- For the web: the results dialog's `Grid` column shows places gained or lost, which the heading does not say.
