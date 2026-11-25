@@ -10,11 +10,11 @@
  * must come from the server's own origin or an origin allowed with
  * --allow-origin.
  */
+import { toolsFor } from './team.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import {
   OPERATOR_COOKIE,
   PADDOCK_STANDARD_V1,
-  toolDefinitions,
   TOOL_ERROR_STATUS,
   schemas,
   type ApiErrorBody,
@@ -379,12 +379,10 @@ function buildRoutes(
   add(
     'GET',
     '/api/tools',
-    ({ res }) =>
-      sendJson(
-        res,
-        200,
-        toolDefinitions({ inspectionAnnounced: p.settings().inspection_announced }),
-      ),
+    ({ req, res }) => {
+      const seat = req.headers['x-paddock-seat'];
+      sendJson(res, 200, toolsFor(p, typeof seat === 'string' ? seat : undefined));
+    },
     false,
   );
 
@@ -615,6 +613,26 @@ function buildRoutes(
   });
 
   add('GET', '/api/operator/agent-keys', ({ res }) => sendJson(res, 200, p.listAgentKeys()));
+
+  // Team sessions. All operator-only. The live view never carries the truth; /truth is sealed until the
+  // inquiry closes unless ?reveal=1 is sent (the explicit reveal).
+  add('POST', '/api/operator/teams', async (ctx) => {
+    sendJson(ctx.res, 200, p.teams.create(await ctx.body()));
+  });
+  add('GET', '/api/operator/teams', ({ res }) => sendJson(res, 200, p.teams.listSessions()));
+  add('GET', '/api/operator/teams/:id', (ctx) =>
+    sendJson(ctx.res, 200, p.teams.operatorView(param(ctx, 'id'))),
+  );
+  add('GET', '/api/operator/teams/:id/log', (ctx) =>
+    sendJson(ctx.res, 200, p.teams.fullLog(param(ctx, 'id'))),
+  );
+  add('GET', '/api/operator/teams/:id/truth', (ctx) =>
+    sendJson(
+      ctx.res,
+      200,
+      p.teams.truth(param(ctx, 'id'), ctx.url.searchParams.get('reveal') === '1'),
+    ),
+  );
 
   add('POST', '/api/operator/agent-keys', async (ctx) => {
     const body = await ctx.body();

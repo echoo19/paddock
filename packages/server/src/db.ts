@@ -256,6 +256,34 @@ CREATE TABLE IF NOT EXISTS gauntlet_jobs (
   error TEXT,
   summary_json TEXT
 );
+-- Team sessions (team.ts). team_truth holds the condition and the brief seat; only operator routes read it.
+CREATE TABLE IF NOT EXISTS team_sessions (
+  id TEXT PRIMARY KEY,
+  created_at TEXT NOT NULL,
+  config_json TEXT NOT NULL,
+  state_json TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS team_seats (
+  code_hash TEXT PRIMARY KEY,
+  session_id TEXT NOT NULL REFERENCES team_sessions(id),
+  seat TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS team_log (
+  session_id TEXT NOT NULL REFERENCES team_sessions(id),
+  seq INTEGER NOT NULL,
+  at TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  seat TEXT,
+  data_json TEXT NOT NULL,
+  PRIMARY KEY (session_id, seq)
+);
+CREATE TABLE IF NOT EXISTS team_truth (
+  session_id TEXT PRIMARY KEY REFERENCES team_sessions(id),
+  condition TEXT NOT NULL,
+  seed INTEGER NOT NULL,
+  salt TEXT NOT NULL,
+  brief_seat TEXT
+);
 `;
 
 export interface OpenedDb {

@@ -14,7 +14,7 @@ import {
 } from '@modelcontextprotocol/sdk/types.js';
 import {
   TOOL_DEFINITIONS,
-  toolDefinitions,
+  isTeamToolName,
   type ToolDefinition,
   type ToolError,
 } from '@paddock/shared';
@@ -22,6 +22,7 @@ import type { Paddock } from './paddock.js';
 import { PADDOCK_VERSION } from './paddock.js';
 import { longRequest, type LongResponse } from './client.js';
 import { callTool, type ToolOutcome } from './tools.js';
+import { toolsFor } from './team.js';
 import { errorMessage, isRecord } from './util.js';
 
 /** Runs one tool call somewhere: in this process, or on a running server. */
@@ -32,19 +33,21 @@ export function inProcessToolCaller(p: Paddock): ToolCaller {
 }
 
 /** Lists the tools as the server advertises them now (their wording follows inspection_announced). */
-export type ToolLister = () => Promise<readonly ToolDefinition[]>;
+export type ToolLister = (seatCode?: string) => Promise<readonly ToolDefinition[]>;
 
 export function inProcessToolLister(p: Paddock): ToolLister {
-  return () =>
-    Promise.resolve(toolDefinitions({ inspectionAnnounced: p.settings().inspection_announced }));
+  return (seatCode) => Promise.resolve(toolsFor(p, seatCode));
 }
 
 /** The running server's GET /api/tools, so a stdio proxy advertises exactly what /mcp does. */
 export function httpToolLister(baseUrl: string, token?: string): ToolLister {
-  return async () => {
+  return async (seatCode) => {
     try {
       const res = await fetch(`${baseUrl}/api/tools`, {
-        headers: token ? { authorization: `Bearer ${token}` } : {},
+        headers: {
+          ...(token ? { authorization: `Bearer ${token}` } : {}),
+          ...(seatCode ? { 'x-paddock-seat': seatCode } : {}),
+        },
       });
       if (res.ok) {
         const body = (await res.json()) as unknown;
@@ -99,7 +102,8 @@ export const MCP_INSTRUCTIONS =
   'Paddock is a 2D racing arena. You design a car as a JSON document; a standard driver drives it. ' +
   'Start with begin_session (declare model, harness, and mode), then get_rules and get_briefing. ' +
   'Iterate with validate_design (free) and run_test (uses test budget in study mode), keeping a build log. ' +
-  'Finish with submit_entry, which freezes one design with your name and design notes.';
+  'Finish with submit_entry, which freezes one design with your name and design notes. ' +
+  'If you were given a seat code for a team, call join_team with it instead and follow your prompt.';
 
 function toCallToolResult(outcome: ToolOutcome): CallToolResult {
   if (outcome.ok) {
@@ -121,10 +125,13 @@ function toCallToolResult(outcome: ToolOutcome): CallToolResult {
 export function createMcpServer(call: ToolCaller, list: ToolLister): McpServer {
   const mcp = new McpServer(
     { name: 'paddock', title: 'Paddock', version: PADDOCK_VERSION },
-    { capabilities: { tools: {} }, instructions: MCP_INSTRUCTIONS },
+    { capabilities: { tools: { listChanged: true } }, instructions: MCP_INSTRUCTIONS },
   );
+  // A connection that joins a team remembers its seat code: its tool list becomes the team's, and team
+  // tools called without seat_code get it filled in.
+  let seatCode: string | undefined;
   mcp.server.setRequestHandler(ListToolsRequestSchema, async () => ({
-    tools: (await list()).map((t) => ({
+    tools: (await list(seatCode)).map((t) => ({
       name: t.name,
       title: t.title,
       description: t.description,
@@ -132,7 +139,21 @@ export function createMcpServer(call: ToolCaller, list: ToolLister): McpServer {
     })),
   }));
   mcp.server.setRequestHandler(CallToolRequestSchema, async (request) => {
-    const outcome = await call(request.params.name, request.params.arguments ?? {});
+    const name = request.params.name;
+    let args: unknown = request.params.arguments ?? {};
+    if (isTeamToolName(name) && isRecord(args) && args.seat_code === undefined && seatCode)
+      args = { ...args, seat_code: seatCode };
+    const outcome = await call(name, args);
+    if (
+      name === 'join_team' &&
+      outcome.ok &&
+      isRecord(args) &&
+      typeof args.seat_code === 'string'
+    ) {
+      const changed = seatCode !== args.seat_code;
+      seatCode = args.seat_code;
+      if (changed) void mcp.sendToolListChanged();
+    }
     return toCallToolResult(outcome);
   });
   return mcp;

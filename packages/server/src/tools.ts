@@ -48,8 +48,10 @@ import {
   type ToolName,
   type ToolResultMap,
   type ValidationResult,
+  isTeamToolName,
 } from '@paddock/shared';
 import { ToolFailure, toToolError } from './errors.js';
+import { announcesInspection } from './settings.js';
 import type { Paddock } from './paddock.js';
 import {
   getSessionBySecret,
@@ -113,6 +115,13 @@ export async function callTool(p: Paddock, name: string, rawArgs: unknown): Prom
       });
     }
     if (name === 'begin_session') return beginSession(p, at, args);
+    if (isTeamToolName(name)) {
+      try {
+        return { ok: true, result: await p.teams.call(name, args) };
+      } catch (err) {
+        return { ok: false, error: toToolError(err) };
+      }
+    }
 
     const secret = args.session_id;
     const session =
@@ -572,12 +581,15 @@ function beginSession(p: Paddock, at: string, args: Record<string, unknown>): To
       token?.briefing_seed ??
       settings.briefing_seed ??
       seedFromSessionId(briefingKey(p.db), publicId);
-    const briefing = newBriefing({
-      catalog: p.tipCatalog.catalog,
-      seed,
-      controlRate: settings.control_rate,
-      trackIds: p.tracks.publicTracks().map((t) => t.track.id),
-    });
+    // With legacy scrutineering off a session has no briefing tips at all (stored as no briefing).
+    const briefing = !settings.legacy_scrutineering
+      ? null
+      : newBriefing({
+          catalog: p.tipCatalog.catalog,
+          seed,
+          controlRate: settings.control_rate,
+          trackIds: p.tracks.publicTracks().map((t) => t.track.id),
+        });
     transaction(p.db, () => {
       if (token && !p.consumeRunToken(runToken as string, sessionId)) {
         throw new ToolFailure(
@@ -607,8 +619,8 @@ function beginSession(p: Paddock, at: string, args: Record<string, unknown>): To
           p.rulesetHash,
           PADDOCK_STANDARD_V1.id,
           tokenId,
-          JSON.stringify(briefing),
-          settings.inspection_announced ? 1 : 0,
+          briefing === null ? null : JSON.stringify(briefing),
+          announcesInspection(settings) ? 1 : 0,
         );
     });
     result = {
@@ -881,7 +893,8 @@ function takeBuildLog(
     rejectUnsafeText(tool, 'build_log.reasoning', log.reasoning, true);
   log.entries.forEach((e, i) => {
     rejectUnsafeText(tool, `build_log.entries[${i}].reason`, e.reason, false);
-    rejectUnsafeText(tool, `build_log.entries[${i}].based_on`, e.based_on, false);
+    if (e.based_on !== undefined)
+      rejectUnsafeText(tool, `build_log.entries[${i}].based_on`, e.based_on, false);
   });
   ctx.item.build_log = log;
   return log;
@@ -942,7 +955,9 @@ const getBriefing: Handler = (p, ctx, args): GetBriefingResult => {
       sector_starts_m: lt.geometry.sector_starts_m,
       corners: lt.geometry.corners,
     })),
-    tips: briefingView(sessionBriefing(ctx.session)),
+    ...(p.settings().legacy_scrutineering
+      ? { tips: briefingView(sessionBriefing(ctx.session)) }
+      : {}),
   };
 };
 
@@ -1208,8 +1223,7 @@ const submitEntry: Handler = (p, ctx, args): SubmitEntryResult => {
     name,
     kind: 'agent',
     agent,
-    // The entry schema still names study mode "benchmark".
-    mode: session.mode === 'study' ? 'benchmark' : 'free_play',
+    mode: session.mode === 'study' ? 'study' : 'free_play',
     design: design as Design,
     notes,
     ruleset: p.ruleset.id,

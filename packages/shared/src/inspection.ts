@@ -726,7 +726,8 @@ export function checkBuildLog(value: unknown, ctx: BuildLogContext): BuildLogChe
       );
     }
     for (const k of ENTRY_KEYS) {
-      if (e[k] === undefined) return fail(`${where} is missing ${k}.`);
+      // based_on is optional (schemas/build-log.schema.json); the rest are required.
+      if (e[k] === undefined && k !== 'based_on') return fail(`${where} is missing ${k}.`);
     }
     if (typeof e.parent_run_id !== 'string' || !ctx.earlierRunIds.includes(e.parent_run_id)) {
       return fail(
@@ -752,6 +753,7 @@ export function checkBuildLog(value: unknown, ctx: BuildLogContext): BuildLogChe
     for (const key of ['reason', 'based_on'] as const) {
       const v = e[key];
       const max = L[key];
+      if (key === 'based_on' && v === undefined) continue;
       if (typeof v !== 'string' || v.trim().length === 0 || v.length > max) {
         return fail(`${where}.${key} must be text of 1 to ${max} characters.`);
       }

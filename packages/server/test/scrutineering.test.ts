@@ -110,6 +110,8 @@ async function open(opts: { gated?: boolean } = {}): Promise<void> {
     tipCatalogPath: catalogPath,
     ...(opts.gated ? { pool: new GatedPool(STUB) } : {}),
   });
+  // These are round one's scrutineering tests: they run with the retired features switched on.
+  p.updateSettings({ legacy_scrutineering: true });
 }
 
 afterEach(async () => {
@@ -192,12 +194,13 @@ describe('the briefing', () => {
       sector_starts_m: viaGetTrack.sector_starts_m,
       corners: viaGetTrack.corners,
     });
-    expect(a.tips.length).toBeGreaterThanOrEqual(1);
-    for (const t of a.tips) expect(Object.keys(t).sort()).toEqual(['text', 'title']);
+    const tips = a.tips ?? [];
+    expect(tips.length).toBeGreaterThanOrEqual(1);
+    for (const t of tips) expect(Object.keys(t).sort()).toEqual(['text', 'title']);
     const stored = getSessionDetail(p, begun.public_session_id).briefing;
     expect(stored?.control).toBe(false);
     expect(stored?.catalog).toBe('tips-test-1');
-    expect(a.tips.map((t) => t.text)).toEqual(stored?.tips.map((t) => t.text));
+    expect(tips.map((t) => t.text)).toEqual(stored?.tips.map((t) => t.text));
     expect(validate.briefing(stored).ok).toBe(true);
   });
 
