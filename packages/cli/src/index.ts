@@ -820,25 +820,42 @@ async function cmdRace(parsed: Parsed, io: CliIo): Promise<number> {
       io.stdout(json({ race, result }));
       return 0;
     }
-    const names = new Map(race.cars.map((c) => [c.car_id, c.name]));
-    io.stdout(
-      `Race ${race.id} on ${race.track_name}, ${race.laps} laps, seed ${race.seed}\n` +
-        `${table([
-          ['POS', 'ENTRY', 'NAME', 'STATUS', 'LAPS', 'TIME', 'GAP', 'GRID'],
-          ...result.classification.map((c) => [
-            String(c.position),
-            c.car_id,
-            names.get(c.car_id) ?? '',
-            c.status,
-            String(c.laps_completed),
-            num(c.total_time_s),
-            c.gap_s === undefined ? '' : `+${num(c.gap_s)}`,
-            String(c.grid_position),
-          ]),
-        ])}\nresult hash ${result.result_hash}\n`,
-    );
+    io.stdout(formatRace(race, result));
     return 0;
   });
+}
+
+/**
+ * A race result as a table. TIME includes penalties (PEN shows them). GAP is
+ * the time behind the winner for cars on its lap count, otherwise the lap
+ * deficit; a car with no completed lap shows no time.
+ */
+export function formatRace(race: RaceDetail['race'], result: RaceDetail['result']): string {
+  const names = new Map(race.cars.map((c) => [c.car_id, c.name]));
+  const winnerLaps = result.classification[0]?.laps_completed ?? 0;
+  const gap = (c: RaceDetail['result']['classification'][number], i: number): string => {
+    if (i === 0) return '';
+    if (c.gap_s !== undefined) return `+${num(c.gap_s)}`;
+    const down = winnerLaps - c.laps_completed;
+    return down > 0 ? `+${down} ${down === 1 ? 'lap' : 'laps'}` : '';
+  };
+  return (
+    `Race ${race.id} on ${race.track_name}, ${race.laps} laps, seed ${race.seed}\n` +
+    `${table([
+      ['POS', 'ENTRY', 'NAME', 'STATUS', 'LAPS', 'TIME', 'PEN', 'GAP', 'GRID'],
+      ...result.classification.map((c, i) => [
+        String(c.position),
+        c.car_id,
+        names.get(c.car_id) ?? '',
+        c.status,
+        String(c.laps_completed),
+        c.laps_completed === 0 && !c.penalty_s ? '-' : num(c.total_time_s),
+        c.penalty_s ? `+${num(c.penalty_s, 1)}` : '',
+        gap(c, i),
+        String(c.grid_position),
+      ]),
+    ])}\nresult hash ${result.result_hash}\n`
+  );
 }
 
 async function cmdGauntlet(parsed: Parsed, io: CliIo): Promise<number> {
