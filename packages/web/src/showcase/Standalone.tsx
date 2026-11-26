@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Wordmark } from '../components/Wordmark';
 import type { ShowcaseSource } from './data';
 import { parseStandaloneHash, showcasePath, type ShowcaseRoute } from './route';
-import { ShowcasePage, type ShowcaseNav } from './ShowcasePage';
+import { ShowcasePage, ViewTabs, type ShowcaseNav } from './ShowcasePage';
 
 /** The hash route of the exported page, kept in step with back and forward. */
 export function useStandaloneRoute(): ShowcaseNav {
@@ -31,20 +31,25 @@ export function useStandaloneRoute(): ShowcaseNav {
 export function ShowcaseStandalone({ source }: { source: ShowcaseSource }) {
   const nav = useStandaloneRoute();
   // A new view starts at the top of the region it replaced, not wherever the page was.
-  const viewKey = nav.route.view === 'team' ? `team:${nav.route.team}` : 'hero';
+  const view = nav.route.view;
   useEffect(() => {
     document.title =
-      nav.route.view === 'team' ? 'Team build: Paddock showcase' : 'Paddock showcase';
-  }, [viewKey, nav.route.view]);
+      view === 'team'
+        ? 'Team build: Paddock showcase'
+        : view === 'analysis'
+          ? 'Analysis: Paddock showcase'
+          : 'Paddock showcase';
+  }, [view]);
   return (
     <div className="sc-shell">
       <header className="sc-mast">
         <a className="wordmark" href="#/" aria-label="Paddock showcase, all teams">
           <Wordmark />
         </a>
+        <ViewTabs nav={nav} className="sc-tabs--mast" />
       </header>
       <main className="sc-main">
-        <ShowcasePage source={source} nav={nav} />
+        <ShowcasePage source={source} nav={nav} tabs={false} />
       </main>
     </div>
   );

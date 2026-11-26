@@ -35,9 +35,12 @@ export function ShowcasePage({
   source,
   nav,
   demonstration = false,
+  tabs = true,
 }: {
   source: ShowcaseSource;
   nav: ShowcaseNav;
+  /** Draw the view tabs over the region; the exported page has them in its masthead instead. */
+  tabs?: boolean;
   /** Say the bundle is a scripted demonstration even if its index does not (fixture mode). */
   demonstration?: boolean;
 }) {
@@ -65,6 +68,7 @@ export function ShowcasePage({
       index={index.data}
       source={source}
       nav={nav}
+      tabs={tabs}
       demonstration={demonstration || index.data.demonstration === true}
     />
   );
@@ -75,11 +79,13 @@ function Loaded({
   source,
   nav,
   demonstration,
+  tabs,
 }: {
   index: ShowcaseIndex;
   source: ShowcaseSource;
   nav: ShowcaseNav;
   demonstration: boolean;
+  tabs: boolean;
 }) {
   const names = useMemo(() => new Map(index.tracks.map((t) => [t.track_id, t.name])), [index]);
   const trackName = useCallback((id: string) => names.get(id) ?? trackTitle(id), [names]);
@@ -106,7 +112,7 @@ function Loaded({
         ) : null}
       </header>
       <Summary index={index} />
-      <ViewTabs nav={nav} />
+      {tabs ? <ViewTabs nav={nav} /> : null}
       <div
         className="sc-region"
         key={route.view === 'team' ? route.team : route.view}
@@ -140,7 +146,7 @@ function Loaded({
  * The page's two views: the race with its teams, and the analysis across them.
  * A team's build belongs to the race view, which its tab leads back to.
  */
-function ViewTabs({ nav }: { nav: ShowcaseNav }) {
+export function ViewTabs({ nav, className = '' }: { nav: ShowcaseNav; className?: string }) {
   const v = nav.route.view;
   const tabs = [
     {
@@ -157,7 +163,7 @@ function ViewTabs({ nav }: { nav: ShowcaseNav }) {
     },
   ];
   return (
-    <nav className="sc-tabs" aria-label="Showcase views" data-testid="showcase-tabs">
+    <nav className={`sc-tabs ${className}`} aria-label="Showcase views" data-testid="showcase-tabs">
       {tabs.map((t) => (
         <a
           key={t.id}

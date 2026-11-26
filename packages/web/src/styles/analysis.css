@@ -13,6 +13,24 @@
   border-bottom: var(--hairline) solid var(--rule);
 }
 
+/* In the exported page's masthead: the tabs sit on its bottom hairline, like the app's nav. */
+.sc-tabs--mast {
+  align-self: stretch;
+  margin: 0 0 0 var(--sp-8);
+  border-bottom: 0;
+}
+
+.sc-tabs--mast .sc-tabs__tab {
+  height: 100%;
+}
+
+@media (max-width: 760px) {
+  .sc-tabs--mast {
+    gap: var(--sp-4);
+    margin-left: var(--sp-5);
+  }
+}
+
 .sc-tabs__tab {
   position: relative;
   display: inline-flex;
