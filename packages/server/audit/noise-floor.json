@@ -2,7 +2,7 @@
   "format": "paddock-noise-floor-2",
   "placeholder": false,
   "sim_version": "0.6.0",
-  "ruleset": "formula-a-v1",
+  "ruleset": "paddock-gt-v1",
   "ruleset_hash": "7105d2d0f683be2346f4f9584e39ebc2c582b8c01aaba55666b88de62a76073c",
   "laps": 3,
   "seed": 20261123,

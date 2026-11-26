@@ -33,7 +33,7 @@ const YAW_ERROR_SHARE: f64 = 0.1;
 const YAW_RESPONSE_S: f64 = 0.25;
 /// Yaw stability with the driver's yaw control: the planned state must satisfy
 /// `m V^2 (a C_f - b C_r) <= YAW_AUTHORITY C_f C_r L^2` with tangent cornering stiffnesses.
-/// Formula A v1's higher centre of gravity and stronger load sensitivity make an oversteering
+/// Paddock GT v1's higher centre of gravity and stronger load sensitivity make an oversteering
 /// car lose its rear faster than the driver can catch it: at 4 (the value before) rear-heavy
 /// cars rotated past their line under trail braking and put a wheel off.
 const YAW_AUTHORITY: f64 = 2.0;

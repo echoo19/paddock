@@ -16,7 +16,7 @@ use crate::{
     Track, TrackKind, api,
 };
 
-const RULES: &str = include_str!("../../../../rules/formula-a-v1.json");
+const RULES: &str = include_str!("../../../../rules/paddock-gt-v1.json");
 const REFERENCE: &str = include_str!("../../../../schemas/examples/design.reference.json");
 const TRACKS: [&str; 3] = [
     include_str!("../../../../tracks/copper-quay.json"),
@@ -100,7 +100,7 @@ fn random_design_value(rng: &mut Rng, r: &Ruleset) -> Value {
             "final_drive": range(rng, l.final_drive),
         },
         "aero": {
-            "front_wing_pct": range(rng, l.front_wing_pct),
+            "splitter_pct": range(rng, l.splitter_pct),
             "rear_wing_pct": range(rng, l.rear_wing_pct),
         },
         "tires": {
@@ -212,7 +212,7 @@ fn front_drive_and_high_drag_cars_get_a_lower_cornering_limit_than_the_plain_bou
     // PHYSICS.md 8.3: holding speed against drag costs the driven wheels grip.
     let fwd = spec_of(&variant(json!({
         "powertrain": { "drivetrain": "FWD" },
-        "aero": { "front_wing_pct": 100, "rear_wing_pct": 100 }
+        "aero": { "splitter_pct": 100, "rear_wing_pct": 100 }
     })));
     let model = CarModel::new(&fwd);
     let v = 55.0;
@@ -317,12 +317,12 @@ fn profile_respects_top_speed_and_is_slowest_in_the_tightest_corner() {
 fn theoretical_lap_responds_to_the_car() {
     let track = TrackModel::new(&public_tracks()[2]).unwrap();
     let base = theoretical_lap_s(&spec_of(&reference()), &track).unwrap();
-    // A tier 5 engine is over the budget with the reference's wings, so the engine is compared
-    // on smaller wings: the same car with tier 3 and with tier 5.
-    let small_wings = json!({ "aero": { "front_wing_pct": 35, "rear_wing_pct": 35 } });
-    let mut tier5 = small_wings.clone();
+    // A tier 5 engine is over the budget with the reference's aero, so the engine is compared
+    // on smaller aero: the same car with tier 3 and with tier 5.
+    let small_aero = json!({ "aero": { "splitter_pct": 35, "rear_wing_pct": 35 } });
+    let mut tier5 = small_aero.clone();
     merge(&mut tier5, &json!({ "powertrain": { "engine_tier": 5 } }));
-    let base_small = theoretical_lap_s(&spec_of(&variant(small_wings)), &track).unwrap();
+    let base_small = theoretical_lap_s(&spec_of(&variant(small_aero)), &track).unwrap();
     let faster = theoretical_lap_s(&spec_of(&variant(tier5)), &track).unwrap();
     let grippier = theoretical_lap_s(
         &spec_of(&variant(json!({ "tires": { "compound": "soft" } }))),
@@ -331,7 +331,7 @@ fn theoretical_lap_responds_to_the_car() {
     .unwrap();
     assert!(
         faster < base_small && grippier < base,
-        "base {base} soft {grippier}; small wings {base_small} and tier 5 {faster}"
+        "base {base} soft {grippier}; small aero {base_small} and tier 5 {faster}"
     );
     // Brake bias at the rear limit: the rear locks first, so the car brakes later and less.
     // Judged on the tight track, whose heavy stops make braking count (on Hollow Ridge the
@@ -395,15 +395,15 @@ fn awkward() -> Vec<(&'static str, Design)> {
             })),
         ),
         (
-            "max rear wing, no front wing",
-            variant(json!({ "aero": { "front_wing_pct": 0, "rear_wing_pct": 100 } })),
+            "max rear wing, no front splitter",
+            variant(json!({ "aero": { "splitter_pct": 0, "rear_wing_pct": 100 } })),
         ),
         (
             "narrow hard tires, tier 5 engine",
             variant(json!({
                 "powertrain": { "engine_tier": 5 },
                 "tires": { "compound": "hard", "width": "narrow" },
-                "aero": { "front_wing_pct": 0, "rear_wing_pct": 0 },
+                "aero": { "splitter_pct": 0, "rear_wing_pct": 0 },
                 "brakes": { "size_tier": 1 }
             })),
         ),
@@ -1174,12 +1174,12 @@ fn a_crawling_car_does_not_flip_its_steering_every_step() {
     // feedback had a per-step loop gain above one, the steer alternated sign every step, and
     // the scrub cancelled all the drive; the car crawled at 7-9 km/h and timed out.
     let design: Design = serde_json::from_value(json!({
-        "ruleset": "formula-a-v1",
+        "ruleset": "paddock-gt-v1",
         "chassis": { "wheelbase_m": 3.2, "track_width_m": 1.719,
                      "weight_dist_front_pct": 45.588, "roll_stiffness_front_pct": 46.861 },
         "powertrain": { "engine_tier": 2, "drivetrain": "AWD", "gear_ratios": [0.5],
                         "final_drive": 2.0 },
-        "aero": { "front_wing_pct": 0, "rear_wing_pct": 78.119 },
+        "aero": { "splitter_pct": 0, "rear_wing_pct": 78.119 },
         "tires": { "compound": "soft", "width": "wide" },
         "brakes": { "size_tier": 1, "bias_front_pct": 71.201 }
     }))

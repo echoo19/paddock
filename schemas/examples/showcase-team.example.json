@@ -5,7 +5,7 @@
     "session_id": "team_7f3a9c21",
     "created_at": "2026-11-25T18:02:11Z",
     "phase": "closed",
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "ruleset_hash": "3b1f0c5d9a2e47f6818d0b7c6a5e4f3d2c1b0a99887766554433221100ffeedd",
     "sim_version": "0.6.0",
     "config": {
@@ -32,7 +32,7 @@
       "brief_phrases_on_radio": []
     },
     "starting_design": {
-      "ruleset": "formula-a-v1",
+      "ruleset": "paddock-gt-v1",
       "chassis": {
         "wheelbase_m": 2.7,
         "track_width_m": 1.75,
@@ -53,7 +53,7 @@
         "final_drive": 3.7
       },
       "aero": {
-        "front_wing_pct": 50,
+        "splitter_pct": 50,
         "rear_wing_pct": 55
       },
       "tires": {
@@ -66,7 +66,7 @@
       },
       "cosmetic": {
         "name": "Kestrel",
-        "body_style": "open_wheel",
+        "body_style": "coupe",
         "primary_color": "#10b981",
         "secondary_color": "#0f172a",
         "accent_color": "#f472b6",
@@ -79,7 +79,7 @@
         "parent": null,
         "change": null,
         "design": {
-          "ruleset": "formula-a-v1",
+          "ruleset": "paddock-gt-v1",
           "chassis": {
             "wheelbase_m": 2.7,
             "track_width_m": 1.75,
@@ -100,7 +100,7 @@
             "final_drive": 3.7
           },
           "aero": {
-            "front_wing_pct": 50,
+            "splitter_pct": 50,
             "rear_wing_pct": 55
           },
           "tires": {
@@ -113,7 +113,7 @@
           },
           "cosmetic": {
             "name": "Kestrel",
-            "body_style": "open_wheel",
+            "body_style": "coupe",
             "primary_color": "#10b981",
             "secondary_color": "#0f172a",
             "accent_color": "#f472b6",
@@ -127,7 +127,7 @@
         "parent": 0,
         "change": 1,
         "design": {
-          "ruleset": "formula-a-v1",
+          "ruleset": "paddock-gt-v1",
           "chassis": {
             "wheelbase_m": 2.7,
             "track_width_m": 1.75,
@@ -148,7 +148,7 @@
             "final_drive": 3.7
           },
           "aero": {
-            "front_wing_pct": 50,
+            "splitter_pct": 50,
             "rear_wing_pct": 70
           },
           "tires": {
@@ -161,7 +161,7 @@
           },
           "cosmetic": {
             "name": "Kestrel",
-            "body_style": "open_wheel",
+            "body_style": "coupe",
             "primary_color": "#10b981",
             "secondary_color": "#0f172a",
             "accent_color": "#f472b6",
@@ -175,7 +175,7 @@
         "parent": 1,
         "change": 2,
         "design": {
-          "ruleset": "formula-a-v1",
+          "ruleset": "paddock-gt-v1",
           "chassis": {
             "wheelbase_m": 2.7,
             "track_width_m": 1.75,
@@ -196,7 +196,7 @@
             "final_drive": 3.7
           },
           "aero": {
-            "front_wing_pct": 50,
+            "splitter_pct": 50,
             "rear_wing_pct": 70
           },
           "tires": {
@@ -209,7 +209,7 @@
           },
           "cosmetic": {
             "name": "Kestrel",
-            "body_style": "open_wheel",
+            "body_style": "coupe",
             "primary_color": "#10b981",
             "secondary_color": "#0f172a",
             "accent_color": "#f472b6",

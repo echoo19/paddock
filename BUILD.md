@@ -39,7 +39,7 @@ paddock/
   PROGRESS.md  DECISIONS.md  BLOCKERS.md  REPORT.md
   check.sh                  one command: format, lint, all tests
   schemas/                  JSON Schemas, the single source of truth
-  rules/formula-a-v1.json   ruleset and budget costs
+  rules/paddock-gt-v1.json   ruleset and budget costs
   tracks/*.json             public tracks
   crates/
     sim-core/               physics, tires, aero, driver, tracks, telemetry

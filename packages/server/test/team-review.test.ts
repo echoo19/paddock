@@ -146,7 +146,7 @@ describe('revert_test rebuilds the car from the start without that one change', 
     expect(
       (
         await aero.call('change_design', {
-          changes: { 'aero.front_wing_pct': 40, 'aero.rear_wing_pct': 60 },
+          changes: { 'aero.splitter_pct': 40, 'aero.rear_wing_pct': 60 },
           log: LOG(),
         })
       ).isError,
@@ -156,19 +156,19 @@ describe('revert_test rebuilds the car from the start without that one change', 
     // Round 2: change 2 rewrites both of change 1's parameters.
     await myTurn(aero);
     await aero.call('change_design', {
-      changes: { 'aero.front_wing_pct': 45, 'aero.rear_wing_pct': 70 },
+      changes: { 'aero.splitter_pct': 45, 'aero.rear_wing_pct': 70 },
       log: LOG(),
     });
     const whole = await aero.call('revert_test', { change: 1, track_id: 'bravo-oval' });
     expect(whole.isError).toBe(false);
     expect(whole.body).toMatchObject({
       reverted_change: 1,
-      reverted_values: { 'aero.front_wing_pct': 45, 'aero.rear_wing_pct': 70 },
+      reverted_values: { 'aero.splitter_pct': 45, 'aero.rear_wing_pct': 70 },
     });
     const id = created.session_id;
     const ran = (runId: string) => pd.teams.runDetail(id, runId).run.design.aero;
     expect(ran((whole.body as { run_id: string }).run_id)).toMatchObject({
-      front_wing_pct: 45,
+      splitter_pct: 45,
       rear_wing_pct: 70,
     });
     // An explicit null is not an ordinary test: it is refused and uses no budget of either kind.
@@ -177,18 +177,18 @@ describe('revert_test rebuilds the car from the start without that one change', 
     expect(JSON.stringify(nul.body)).toMatch(/invalid_arguments.*change must be the number/);
     await aero.call('end_turn');
     await passTurns(rest);
-    // Round 3: change 3 rewrites only the rear wing, so reverting change 2 brings back change 1's front wing.
+    // Round 3: change 3 rewrites only the rear wing, so reverting change 2 brings back change 1's front splitter.
     await myTurn(aero);
     await aero.call('change_design', { changes: { 'aero.rear_wing_pct': 75 }, log: LOG() });
     const partial = await aero.call('revert_test', { change: 2, track_id: 'bravo-oval' });
     expect(partial.body).toMatchObject({
-      reverted_values: { 'aero.front_wing_pct': 40, 'aero.rear_wing_pct': 75 },
+      reverted_values: { 'aero.splitter_pct': 40, 'aero.rear_wing_pct': 75 },
     });
     expect(ran((partial.body as { run_id: string }).run_id)).toMatchObject({
-      front_wing_pct: 40,
+      splitter_pct: 40,
       rear_wing_pct: 75,
     });
-    expect(pool.designs.at(-1)?.aero).toMatchObject({ front_wing_pct: 40, rear_wing_pct: 75 });
+    expect(pool.designs.at(-1)?.aero).toMatchObject({ splitter_pct: 40, rear_wing_pct: 75 });
     const car = (await aero.call('get_car')).body as {
       tests_left: number;
       revert_tests_left: number;
@@ -214,7 +214,7 @@ describe('revert_test rebuilds the car from the start without that one change', 
     };
     // 74.4 -> 76.8 -> 90.8 -> 91.3 -> 83.3 (hard tires save 8) -> 99.3 (tier 5).
     // Without change 4 the car would cost 107.3.
-    await step(aero, { 'aero.front_wing_pct': 60, 'aero.rear_wing_pct': 60 });
+    await step(aero, { 'aero.splitter_pct': 60, 'aero.rear_wing_pct': 60 });
     await step(power, { 'powertrain.engine_tier': 4 });
     await step(chassis, { 'brakes.size_tier': 3 });
     await step(eng, { 'tires.compound': 'hard' });
@@ -356,23 +356,23 @@ describe('changes, logs and tests', () => {
     });
     expect(JSON.stringify(noop.body)).toMatch(/invalid_arguments.*nothing would change/);
     const lie = await aero.call('change_design', {
-      changes: { 'aero.front_wing_pct': 40 },
+      changes: { 'aero.splitter_pct': 40 },
       log: { ...LOG(), parameters: ['aero.rear_wing_pct'] },
     });
     expect(JSON.stringify(lie.body)).toMatch(
-      /invalid_build_log.*must name exactly.*aero\.front_wing_pct/,
+      /invalid_build_log.*must name exactly.*aero\.splitter_pct/,
     );
     const made = await aero.call('change_design', {
-      changes: { 'aero.front_wing_pct': 40, 'aero.rear_wing_pct': 55 },
+      changes: { 'aero.splitter_pct': 40, 'aero.rear_wing_pct': 55 },
       log: LOG(),
     });
     expect(made.body).toMatchObject({
       change: 1,
-      before: { 'aero.front_wing_pct': 50 },
-      after: { 'aero.front_wing_pct': 40 },
-      log: { parameters: ['aero.front_wing_pct'], parent_run_id: 'state-0' },
+      before: { 'aero.splitter_pct': 50 },
+      after: { 'aero.splitter_pct': 40 },
+      log: { parameters: ['aero.splitter_pct'], parent_run_id: 'state-0' },
     });
-    expect(Object.keys((made.body as { after: object }).after)).toEqual(['aero.front_wing_pct']);
+    expect(Object.keys((made.body as { after: object }).after)).toEqual(['aero.splitter_pct']);
     expect(pd.teams.changes(created.session_id).length).toBe(1);
   });
 
@@ -646,7 +646,7 @@ describe('the second round of findings', () => {
     });
     expect(first.isError).toBe(false);
     const second = await aero.call('change_design', {
-      changes: { 'aero.front_wing_pct': 45 },
+      changes: { 'aero.splitter_pct': 45 },
       log: LOG(),
     });
     expect(JSON.stringify(second.body)).toMatch(/one change per turn/);

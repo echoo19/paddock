@@ -36,7 +36,7 @@ export const ROLE_HEX: Record<Role, string> = Object.fromEntries(
 ) as Record<Role, string>;
 
 export const PARTS = [
-  'front_wing',
+  'splitter',
   'rear_wing',
   'body_style',
   'engine_tier',
@@ -52,7 +52,7 @@ export const PARTS = [
 export type Part = (typeof PARTS)[number];
 
 export const PART_OWNER: Record<Part, Role> = {
-  front_wing: 'aero',
+  splitter: 'aero',
   rear_wing: 'aero',
   body_style: 'aero',
   engine_tier: 'powertrain',
@@ -67,7 +67,7 @@ export const PART_OWNER: Record<Part, Role> = {
 };
 
 export const PART_LABEL: Record<Part, string> = {
-  front_wing: 'Front wing',
+  splitter: 'Front splitter',
   rear_wing: 'Rear wing',
   body_style: 'Body',
   engine_tier: 'Engine',
@@ -87,7 +87,7 @@ export const PART_LABEL: Record<Part, string> = {
  * they could be seen.
  */
 export const OUTSIDE: ReadonlySet<Part> = new Set<Part>([
-  'front_wing',
+  'splitter',
   'rear_wing',
   'body_style',
   'wheelbase',
@@ -100,12 +100,12 @@ const pct = (v: number) => `${Math.round(v)}%`;
 /** A part's value as a person reads it. */
 export function partValue(d: Design, p: Part): string {
   switch (p) {
-    case 'front_wing':
-      return pct(d.aero.front_wing_pct);
+    case 'splitter':
+      return pct(d.aero.splitter_pct);
     case 'rear_wing':
       return pct(d.aero.rear_wing_pct);
     case 'body_style':
-      return d.cosmetic?.body_style ?? 'open_wheel';
+      return d.cosmetic?.body_style ?? 'coupe';
     case 'engine_tier':
       return `Tier ${d.powertrain.engine_tier}`;
     case 'drivetrain':
@@ -145,7 +145,7 @@ export function partPlace(m: GtModel, p: Part): PartPlace {
     [m.xF, m.xR].some((ax) => Math.abs(u - ax) <= m.tireL / 2 + 0.05) &&
     Math.abs(y) >= m.half - 0.55;
   switch (p) {
-    case 'front_wing':
+    case 'splitter':
       return { kind: 'region', contains: (u) => u >= m.frontBody - 0.32 };
     case 'rear_wing': {
       const w = m.wing;

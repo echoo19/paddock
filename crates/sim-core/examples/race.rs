@@ -18,11 +18,11 @@ fn read<T: serde::de::DeserializeOwned>(path: &str) -> T {
     serde_json::from_str(&text).unwrap_or_else(|err| panic!("{path} does not parse: {err}"))
 }
 
-/// Variant `i` of the reference design: wings and gearing nudged so cars differ a little.
+/// Variant `i` of the reference design: aero and gearing nudged so cars differ a little.
 fn variant(reference: &Value, i: usize) -> Value {
     let mut d = reference.clone();
     let f = i as f64;
-    d["aero"]["front_wing_pct"] = json!(40.0 + (f * 7.0) % 25.0);
+    d["aero"]["splitter_pct"] = json!(40.0 + (f * 7.0) % 25.0);
     d["aero"]["rear_wing_pct"] = json!(45.0 + (f * 5.0) % 25.0);
     d["powertrain"]["final_drive"] = json!(3.5 + (f * 0.07) % 0.5);
     d["cosmetic"]["name"] = json!(format!("Car {}", i + 1));
@@ -40,7 +40,7 @@ fn main() {
     let seed: u32 = args[3].parse().expect("seed");
     let count: usize = args.get(4).map_or(8, |s| s.parse().expect("cars"));
     let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
-    let ruleset: Ruleset = read(&format!("{root}/rules/formula-a-v1.json"));
+    let ruleset: Ruleset = read(&format!("{root}/rules/paddock-gt-v1.json"));
     let reference: Value = read(&format!("{root}/schemas/examples/design.reference.json"));
     let designs: Vec<Value> = if args.len() > 5 {
         args[5..].iter().map(|p| read::<Value>(p)).collect()

@@ -45,7 +45,7 @@ const apart = (a: string, b: string) =>
 describe('ownership', () => {
   it('follows the SPEC table', () => {
     const by = (r: string) => PARTS.filter((p) => PART_OWNER[p] === r);
-    expect(by('aero')).toEqual(['front_wing', 'rear_wing', 'body_style']);
+    expect(by('aero')).toEqual(['splitter', 'rear_wing', 'body_style']);
     expect(by('powertrain')).toEqual(['engine_tier', 'drivetrain', 'gears']);
     expect(by('chassis')).toEqual([
       'wheelbase',
@@ -163,7 +163,7 @@ describe('a turn that changes several parts', () => {
     const inside = PARTS.filter((q) => partMark(q) === 'pin');
     const shapes = new Set(inside.map((p) => PIN_SHAPE[p]));
     expect(shapes.size).toBe(inside.length);
-    for (const body_style of ['open_wheel', 'prototype', 'wedge', 'roadster'])
+    for (const body_style of ['coupe', 'endurance', 'wedge', 'fastback'])
       for (const drivetrain of ['RWD', 'FWD', 'AWD'] as const) {
         const d = {
           ...to,

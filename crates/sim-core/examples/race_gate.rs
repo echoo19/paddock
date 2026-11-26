@@ -29,7 +29,7 @@ fn read<T: serde::de::DeserializeOwned>(path: &str) -> T {
 fn variant(reference: &Value, i: usize) -> Value {
     let mut d = reference.clone();
     let f = i as f64;
-    d["aero"]["front_wing_pct"] = json!(40.0 + (f * 7.0) % 25.0);
+    d["aero"]["splitter_pct"] = json!(40.0 + (f * 7.0) % 25.0);
     d["aero"]["rear_wing_pct"] = json!(45.0 + (f * 5.0) % 25.0);
     d["powertrain"]["final_drive"] = json!(3.5 + (f * 0.07) % 0.5);
     d
@@ -53,7 +53,7 @@ fn main() {
     let standin = args.get(4).is_some_and(|m| m == "standin");
     let first: u32 = args.get(5).map_or(0, |s| s.parse().expect("first seed"));
     let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
-    let ruleset: Ruleset = read(&format!("{root}/rules/formula-a-v1.json"));
+    let ruleset: Ruleset = read(&format!("{root}/rules/paddock-gt-v1.json"));
     let reference: Value = read(&format!("{root}/schemas/examples/design.reference.json"));
     let model = TrackModel::new(&track).expect("track");
 
@@ -75,7 +75,7 @@ fn main() {
                 let mut d = reference.clone();
                 d["powertrain"]["engine_tier"] = json!(engine);
                 d["tires"]["compound"] = json!(compound);
-                d["aero"]["front_wing_pct"] = json!(wing);
+                d["aero"]["splitter_pct"] = json!(wing);
                 d["aero"]["rear_wing_pct"] = json!(wing + 5.0);
                 let Some(lap) = theoretical(&d, &ruleset, &model) else {
                     continue;

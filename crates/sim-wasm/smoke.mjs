@@ -41,7 +41,7 @@ function errorOf(envelopeJson) {
   return envelope.error;
 }
 
-const ruleset = readJson('rules/formula-a-v1.json');
+const ruleset = readJson('rules/paddock-gt-v1.json');
 const track = readJson('schemas/examples/track.example.json');
 const reference = readJson('schemas/examples/design.reference.json');
 const minimal = readJson('schemas/examples/design.minimal.json');
@@ -85,8 +85,8 @@ assert.equal(race.replay.events[0].type, 'start');
 assert.ok(race.replay.events.some((e) => e.type === 'finish'));
 // Grid cars start behind the line: lap -1 in the first frame.
 for (const frames of race.replay.frames) assert.equal(frames[8], -1);
-assert.equal(race.result.result_hash, '03e19af9389b2e259eb7c9dbd2f0b5370c5b7ecb95a117eb784c6f45953ced75');
-assert.equal(race.result.replay_hash, 'af6bccbba3695c2784a02bad0d82ffd4e5e1ba1708baf2c755681350025483b6');
+assert.equal(race.result.result_hash, '9a9976a5539d6c1efcba5e29ed29f8773f84d950dacf2a524784a0fb71b150fb');
+assert.equal(race.result.replay_hash, '97aa0f149e7be231839ca7de57a7750fa35c363728684bd101688898f925265d');
 const quietRace = valueOf(sim.run_race(JSON.stringify({ ...JSON.parse(raceRequest), record_replay: false })));
 assert.equal(quietRace.replay, undefined);
 assert.deepEqual(quietRace.result, race.result);
@@ -127,7 +127,7 @@ const scriptedRequest = {
 // validate_design: the examples are valid, broken designs name the field.
 const validation = valueOf(sim.validate_design(JSON.stringify(reference), JSON.stringify(ruleset)));
 assert.equal(validation.valid, true);
-// formula-a-v1 as frozen in Phase 3; crates/sim-core/tests/validator.rs derives the same
+// paddock-gt-v1 as frozen in Phase 3; crates/sim-core/tests/validator.rs derives the same
 // numbers from the ruleset.
 assert.equal(validation.cost.total, 74.4);
 assert.equal(validation.cost.remaining, 25.6);
@@ -166,7 +166,7 @@ assert.equal(first, second);
 const scripted = valueOf(first);
 // Pinned in crates/sim-wasm/tests/envelope.rs as well: the native build must produce the same
 // hash. A deliberate physics change updates both and bumps SIM_VERSION.
-assert.equal(scripted.replay_hash, '9881563478a6bdede4ed9a97e81ba07ae739281a76d9719b8280cc5f8b38bcf6');
+assert.equal(scripted.replay_hash, 'd299c13d91f1eeb63288c1d6938691fcdccd296fff500395cc0fda50056c1ed9');
 assert.equal(scripted.replay.hash, scripted.replay_hash);
 assert.equal(scripted.replay.frame_count, 401);
 assert.equal(scripted.replay.cars[0].body, undefined);
@@ -181,11 +181,11 @@ assert.notEqual(
 );
 const tooWide = errorOf(
   sim.run_scripted(
-    JSON.stringify({ ...scriptedRequest, design: { ...reference, aero: { front_wing_pct: 150, rear_wing_pct: 0 } } }),
+    JSON.stringify({ ...scriptedRequest, design: { ...reference, aero: { splitter_pct: 150, rear_wing_pct: 0 } } }),
   ),
 );
 assert.equal(tooWide.code, 'invalid_design');
-assert.match(tooWide.message, /\/aero\/front_wing_pct/);
+assert.match(tooWide.message, /\/aero\/splitter_pct/);
 
 // run_time_trial with the standard driver: finishes, full telemetry, byte-identical repeats.
 const trialRequest = JSON.stringify({ design: reference, ruleset, track, laps: 2, seed: 3 });
@@ -211,7 +211,7 @@ assert.equal(trial.replay.cars[0].body, undefined);
 assert.ok(trial.replay.events.some((e) => e.type === 'finish'));
 // Pinned in crates/sim-wasm/tests/envelope.rs as well: native and WASM must agree. The hash
 // changes whenever the driver does; update both together.
-assert.equal(telemetry.replay_hash, '7162daf2b544f3a274a4f1d0745b356c7808d4fb405772cb7b0cf26f8c4729f2');
+assert.equal(telemetry.replay_hash, '7785ee5db74b44b976a0ca82eb2bb0487a79f4085c922c292f7ae4432d923d84');
 
 // start_offset: absent or zero is the same bytes; a real offset changes the run; out of range
 // is invalid_request.

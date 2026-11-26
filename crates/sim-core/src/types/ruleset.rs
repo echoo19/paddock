@@ -44,7 +44,7 @@ pub struct Limits {
     pub gear_count: Range,
     pub gear_ratio: Range,
     pub final_drive: Range,
-    pub front_wing_pct: Range,
+    pub splitter_pct: Range,
     pub rear_wing_pct: Range,
     pub brake_tier: Range,
     pub brake_bias_front_pct: Range,
@@ -62,7 +62,7 @@ pub struct Costs {
     pub tire_width: PerWidth<f64>,
     /// Cost of brake tiers 1..3, index 0 is tier 1.
     pub brake_tier: [f64; 3],
-    pub front_wing_per_pct: f64,
+    pub splitter_per_pct: f64,
     pub rear_wing_per_pct: f64,
 }
 
@@ -337,8 +337,8 @@ pub struct AeroComponent {
     pub body_cd_a: f64,
     pub body_cl_a: f64,
     pub body_cd_a_per_m_track_width: f64,
-    pub front_wing_cl_a_max: f64,
-    pub front_wing_cd_a_max: f64,
+    pub splitter_cl_a_max: f64,
+    pub splitter_cd_a_max: f64,
     pub rear_wing_cl_a_max: f64,
     pub rear_wing_cd_a_max: f64,
     pub body_cop_front_pct: f64,

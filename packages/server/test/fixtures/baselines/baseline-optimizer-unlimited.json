@@ -11,7 +11,7 @@
   },
   "mode": "free_play",
   "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
       "wheelbase_m": 2.7,
       "track_width_m": 1.75,
@@ -25,7 +25,7 @@
       "final_drive": 3.7
     },
     "aero": {
-      "front_wing_pct": 20,
+      "splitter_pct": 20,
       "rear_wing_pct": 25
     },
     "tires": {
@@ -42,7 +42,7 @@
     }
   },
   "notes": "Test fixture baseline: optimizer_unlimited",
-  "ruleset": "formula-a-v1",
+  "ruleset": "paddock-gt-v1",
   "sim_version": "0.1.0",
   "created_at": "2026-11-23T20:00:00Z",
   "submitted_at": "2026-11-23T20:00:00Z",

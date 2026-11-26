@@ -11,7 +11,7 @@
   },
   "mode": "free_play",
   "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
       "wheelbase_m": 2.5,
       "track_width_m": 1.6,
@@ -25,7 +25,7 @@
       "final_drive": 3.6
     },
     "aero": {
-      "front_wing_pct": 35,
+      "splitter_pct": 35,
       "rear_wing_pct": 35
     },
     "tires": {
@@ -38,15 +38,15 @@
     },
     "cosmetic": {
       "name": "Reference",
-      "body_style": "open_wheel",
+      "body_style": "coupe",
       "primary_color": "#22d3ee",
       "secondary_color": "#0f172a",
       "accent_color": "#f472b6",
       "number": 1
     }
   },
-  "notes": "A middle-of-the-road car built from the rules, not from a search. Tier 4 engine with rear-wheel drive: most of the power of tier 5 for 16 fewer points, and RWD traction with 44% of the weight on the front. Five gears spaced from 11.5 to 4.1 overall so slow corners exit in second and the top gear reaches about 240 km/h. Medium compound on standard width: enough grip for three laps without the wear and points of soft, without the drag of wide. Wings at 35% front and rear (balanced aero). Tier 3 brakes, half a point dearer than tier 2, with 58% front bias: enough rear brake to hold the car at full throttle from rest, and more stopping power when the wings load the tires. Front roll stiffness at 60% settles the rear under power. It leaves about 17 of 100 points unspent on purpose: every single change from it, including a tier 5 engine, stays legal, which makes it the base of the sensitivity sweep.\n\nProtocol time-trial score 1312.296 s (3 public + 5 held-out tracks, 3 laps, seed 20261123) under ruleset formula-a-v1 (content 7105d2d0f683), simulator 0.5.1. Cost 83.0 of 100 points, mass 694.5 kg.",
-  "ruleset": "formula-a-v1",
+  "notes": "A middle-of-the-road car built from the rules, not from a search. Tier 4 engine with rear-wheel drive: most of the power of tier 5 for 16 fewer points, and RWD traction with 44% of the weight on the front. Five gears spaced from 11.5 to 4.1 overall so slow corners exit in second and the top gear reaches about 240 km/h. Medium compound on standard width: enough grip for three laps without the wear and points of soft, without the drag of wide. Aero at 35% front and rear (balanced aero). Tier 3 brakes, half a point dearer than tier 2, with 58% front bias: enough rear brake to hold the car at full throttle from rest, and more stopping power when the aero load the tires. Front roll stiffness at 60% settles the rear under power. It leaves about 17 of 100 points unspent on purpose: every single change from it, including a tier 5 engine, stays legal, which makes it the base of the sensitivity sweep.\n\nProtocol time-trial score 1312.296 s (3 public + 5 held-out tracks, 3 laps, seed 20261123) under ruleset paddock-gt-v1 (content 7105d2d0f683), simulator 0.5.1. Cost 83.0 of 100 points, mass 694.5 kg.",
+  "ruleset": "paddock-gt-v1",
   "sim_version": "0.5.1",
   "created_at": "2026-11-24T00:00:00Z",
   "submitted_at": "2026-11-24T00:00:00Z",

@@ -2,7 +2,7 @@
  * How much lap time each seat of a four-agent team controls, and how much of
  * the shared budget its part of the best cars spends.
  *
- * Seats: aero (wings), powertrain (engine, drivetrain, gearing), chassis
+ * Seats: aero (aero), powertrain (engine, drivetrain, gearing), chassis
  * (wheelbase, track width, weight distribution, roll stiffness, brakes) and
  * race engineer (tire compound and width). Body style is cosmetic and has no
  * performance parameter.
@@ -25,7 +25,7 @@ import { sweepDesigns } from './sensitivity.js';
 import { designCost, isLegal, type Parameter } from './space.js';
 
 export const ROLES = {
-  aero: ['front_wing', 'rear_wing'],
+  aero: ['splitter', 'rear_wing'],
   powertrain: ['engine_tier', 'drivetrain', 'gearing'],
   chassis: [
     'wheelbase',
@@ -64,8 +64,8 @@ function copyParam(dst: Design, src: Design, p: Parameter): void {
       dst.powertrain.gear_ratios = [...src.powertrain.gear_ratios];
       dst.powertrain.final_drive = src.powertrain.final_drive;
       break;
-    case 'front_wing':
-      dst.aero.front_wing_pct = src.aero.front_wing_pct;
+    case 'splitter':
+      dst.aero.splitter_pct = src.aero.splitter_pct;
       break;
     case 'rear_wing':
       dst.aero.rear_wing_pct = src.aero.rear_wing_pct;
@@ -90,7 +90,7 @@ export function roleSpend(d: Design, rs: Ruleset): Record<Role, number> {
   const c = designCost(d, rs);
   const r = (x: number): number => Math.round(x * 100) / 100;
   return {
-    aero: r(c.front_wing + c.rear_wing),
+    aero: r(c.splitter + c.rear_wing),
     powertrain: r(c.engine_tier + c.drivetrain),
     chassis: r(c.brake_tier),
     race_engineer: r(c.tire_compound + c.tire_width),
@@ -304,7 +304,7 @@ export function rolesMarkdown(study: RoleStudy, pub: readonly TrackRef[], rs: Ru
   out.push('## Seats: how much each one controls');
   out.push('');
   out.push(
-    'For a four-agent team (aero: wings; powertrain: engine, drivetrain, gears; chassis: wheelbase, ' +
+    'For a four-agent team (aero: aero; powertrain: engine, drivetrain, gears; chassis: wheelbase, ' +
       'track width, weight distribution, roll stiffness, brakes; race engineer: tires). From the ' +
       'public winner, each seat’s range is its worst legal setting minus its best, with the rest ' +
       'of the car fixed: every parameter of the seat swept one at a time, then the per-parameter best ' +

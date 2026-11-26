@@ -145,7 +145,7 @@ async function main(): Promise<void> {
             d.tires.compound,
             d.tires.width,
             `b${d.brakes.size_tier}/${d.brakes.bias_front_pct}`,
-            `w${d.aero.front_wing_pct}/${d.aero.rear_wing_pct}`,
+            `w${d.aero.splitter_pct}/${d.aero.rear_wing_pct}`,
             `wb${d.chassis.wheelbase_m} tw${d.chassis.track_width_m} wd${d.chassis.weight_dist_front_pct} rs${d.chassis.roll_stiffness_front_pct}`,
             `g${d.powertrain.gear_ratios.length}:${d.powertrain.gear_ratios.map((g) => (g * d.powertrain.final_drive).toFixed(2)).join('/')}`,
           ].join('  '),
@@ -303,7 +303,7 @@ async function main(): Promise<void> {
     return;
   }
   if (cmd === 'report') {
-    const start = loadRuleset(join(pkgDir(), 'data', 'formula-a-v1.start.json'));
+    const start = loadRuleset(join(pkgDir(), 'data', 'paddock-gt-v1.start.json'));
     const from = arg('data');
     const tipsPath = join(pkgDir(), 'data', 'tip-basis.json');
     const tips = existsSync(tipsPath)

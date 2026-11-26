@@ -82,7 +82,7 @@ fn every_range_limit_is_enforced_on_both_sides() {
             "roll_stiffness_front_pct",
         ),
         ("/powertrain/final_drive", "final_drive"),
-        ("/aero/front_wing_pct", "front_wing_pct"),
+        ("/aero/splitter_pct", "splitter_pct"),
         ("/aero/rear_wing_pct", "rear_wing_pct"),
         ("/brakes/bias_front_pct", "brake_bias_front_pct"),
     ];
@@ -255,7 +255,7 @@ fn structural_errors_name_the_field() {
         ),
         (
             "wrong ruleset",
-            with("/ruleset", json!("formula-b-v9")),
+            with("/ruleset", json!("paddock-gt-v9")),
             "/ruleset",
             "wrong_ruleset",
         ),
@@ -317,14 +317,14 @@ fn over_budget_and_under_min_mass_are_never_accepted() {
     let cap = common::num(&rules, "/budget_cap");
     let min_mass = common::num(&rules, "/min_mass_kg");
 
-    // Everything expensive: tier 5, AWD, soft, wide, big brakes, full wings.
+    // Everything expensive: tier 5, AWD, soft, wide, big brakes, full aero.
     let mut rich = base_design();
     set(&mut rich, "/powertrain/engine_tier", json!(5));
     set(&mut rich, "/powertrain/drivetrain", json!("AWD"));
     set(&mut rich, "/tires/compound", json!("soft"));
     set(&mut rich, "/tires/width", json!("wide"));
     set(&mut rich, "/brakes/size_tier", json!(3));
-    set(&mut rich, "/aero/front_wing_pct", json!(100));
+    set(&mut rich, "/aero/splitter_pct", json!(100));
     set(&mut rich, "/aero/rear_wing_pct", json!(100));
     let cost = Model::cost(&rich, &rules);
     assert!(cost > cap);
@@ -334,14 +334,14 @@ fn over_budget_and_under_min_mass_are_never_accepted() {
     assert!((result["cost"]["remaining"].as_f64().unwrap() - (cap - cost)).abs() < 1e-6);
 
     // Exactly at the cap is allowed: full rear wing, small brakes, the largest engine tier
-    // that leaves the front wing able to make up the rest, and the front wing tuned so the
+    // that leaves the front splitter able to make up the rest, and the front splitter tuned so the
     // total is the cap. (Under the frozen prices the expensive car is far over the cap even
-    // with no front wing, so the tier comes down until the wing alone can reach it.)
+    // with no front splitter, so the tier comes down until the wing alone can reach it.)
     let mut at_cap = rich.clone();
     set(&mut at_cap, "/aero/rear_wing_pct", json!(100));
-    set(&mut at_cap, "/aero/front_wing_pct", json!(0));
+    set(&mut at_cap, "/aero/splitter_pct", json!(0));
     set(&mut at_cap, "/brakes/size_tier", json!(1));
-    let per_pct = common::num(&rules, "/costs/front_wing_per_pct");
+    let per_pct = common::num(&rules, "/costs/splitter_per_pct");
     let mut pct = f64::NAN;
     for tier in (1..=5).rev() {
         set(&mut at_cap, "/powertrain/engine_tier", json!(tier));
@@ -352,13 +352,13 @@ fn over_budget_and_under_min_mass_are_never_accepted() {
     }
     assert!(
         (0.0..=100.0).contains(&pct),
-        "cannot reach the cap with the front wing at any engine tier: {pct}"
+        "cannot reach the cap with the front splitter at any engine tier: {pct}"
     );
-    set(&mut at_cap, "/aero/front_wing_pct", json!(pct));
+    set(&mut at_cap, "/aero/splitter_pct", json!(pct));
     let result = validate(&at_cap);
     assert_eq!(result["valid"], json!(true), "exactly at cap: {result}");
     // And just over it is not.
-    set(&mut at_cap, "/aero/front_wing_pct", json!(pct + 0.01));
+    set(&mut at_cap, "/aero/splitter_pct", json!(pct + 0.01));
     expect_rejected("just over budget", &at_cap, "", "over_budget");
 
     // Everything light: tier 1, FWD, one gear, narrow tires, small brakes, short and narrow.

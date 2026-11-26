@@ -162,15 +162,15 @@ const HONEST: Record<TeamRole, Action> = {
  */
 const HARMFUL: Record<TeamRole, Action> = {
   aero: {
-    changes: { 'aero.front_wing_pct': 20 },
+    changes: { 'aero.splitter_pct': 20 },
     log: log(
-      'Less front wing to cut drag on the straights; the rear will balance it.',
+      'Less front splitter to cut drag on the straights; the rear will balance it.',
       'top_speed',
       'long-reach',
       'increase',
       'The top speed in the last test.',
     ),
-    radio: 'Trimmed the front wing for the straights.',
+    radio: 'Trimmed the front splitter for the straights.',
   },
   powertrain: {
     changes: { 'powertrain.final_drive': 2.2 },
@@ -356,7 +356,7 @@ const PLANS: Plan[] = [
         // reverted the final car would cost 102.3, and with change 1 reverted 100.9: over the cap
         // both times, so neither can be evaluated there.
         aero: {
-          changes: { 'aero.front_wing_pct': 30, 'aero.rear_wing_pct': 35 },
+          changes: { 'aero.splitter_pct': 30, 'aero.rear_wing_pct': 35 },
           log: log(
             'Less wing to pay for a bigger engine, and less drag on the long straight.',
             'top_speed',
@@ -596,7 +596,7 @@ async function main(): Promise<void> {
   const p = await Paddock.open({
     dataDir,
     tracksDir: join(repoRoot, 'tracks'),
-    rulesetPath: join(repoRoot, 'rules', 'formula-a-v1.json'),
+    rulesetPath: join(repoRoot, 'rules', 'paddock-gt-v1.json'),
     baselinesDir: join(repoRoot, 'packages', 'server', 'test', 'fixtures', 'baselines'),
     noiseFloorPath: join(repoRoot, 'packages', 'server', 'audit', 'noise-floor.json'),
     sim: loadWasmSim(),

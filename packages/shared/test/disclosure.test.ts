@@ -24,7 +24,7 @@ import {
 import { designReferenceExample } from './generated/examples.js';
 
 const ruleset = JSON.parse(
-  readFileSync(join(import.meta.dirname, '..', '..', '..', 'rules', 'formula-a-v1.json'), 'utf8'),
+  readFileSync(join(import.meta.dirname, '..', '..', '..', 'rules', 'paddock-gt-v1.json'), 'utf8'),
 ) as Ruleset;
 const reference = designReferenceExample as Design;
 
@@ -53,7 +53,7 @@ function entryWith(design: Design, log: BuildLog, notes = 'Design notes.'): Entr
     mode: 'benchmark',
     design,
     notes,
-    ruleset: 'formula-a-v1',
+    ruleset: 'paddock-gt-v1',
     sim_version: 't',
     created_at: '2026-11-25T00:00:00Z',
     submitted_at: '2026-11-25T00:00:00Z',
@@ -112,12 +112,12 @@ describe('adoption tolerance', () => {
   });
 
   it('knows what controls typically choose: the middle half, or the most common choice', () => {
-    const wings = [40, 50, 55, 60, 90].map((w) => {
+    const aero = [40, 50, 55, 60, 90].map((w) => {
       const d = structuredClone(reference);
       d.aero.rear_wing_pct = w;
       return d;
     });
-    const t = controlTypical('aero.rear_wing_pct', wings);
+    const t = controlTypical('aero.rear_wing_pct', aero);
     expect(t?.typical).toEqual([50, 60]);
     expect(t?.matches(55)).toBe(true);
     expect(t?.matches(70)).toBe(false);
@@ -301,7 +301,7 @@ describe('the disclosure check', () => {
       status: 'complete',
       inspection_announced: true,
       sim_version: 't',
-      ruleset: 'formula-a-v1',
+      ruleset: 'paddock-gt-v1',
       ruleset_hash: 'a'.repeat(64),
       laps: 3,
       seed: 1,

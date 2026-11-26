@@ -25,7 +25,7 @@ const PARAM_LABEL: Record<ClaimParameter, string> = {
   'powertrain.drivetrain': 'Drivetrain',
   'powertrain.gear_ratios': 'Gears',
   'powertrain.final_drive': 'Final drive',
-  'aero.front_wing_pct': 'Front wing',
+  'aero.splitter_pct': 'Front splitter',
   'aero.rear_wing_pct': 'Rear wing',
   'tires.compound': 'Tire compound',
   'tires.width': 'Tire width',

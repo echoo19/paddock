@@ -18,7 +18,7 @@ use common::read_repo_json;
 const STEP: f64 = 1.0 / 240.0;
 
 fn rules_value() -> Value {
-    read_repo_json("rules/formula-a-v1.json")
+    read_repo_json("rules/paddock-gt-v1.json")
 }
 
 fn rules() -> Ruleset {
@@ -439,7 +439,7 @@ fn finding_4_roll_moment_is_conserved_through_wheel_lift() {
         d["chassis"]["track_width_m"] = json!(1.5);
         d["chassis"]["weight_dist_front_pct"] = json!(60);
         d["chassis"]["roll_stiffness_front_pct"] = json!(30);
-        d["aero"]["front_wing_pct"] = json!(100);
+        d["aero"]["splitter_pct"] = json!(100);
         d["aero"]["rear_wing_pct"] = json!(0);
         d["tires"]["compound"] = json!("soft");
         d["brakes"]["size_tier"] = json!(3);
@@ -538,7 +538,7 @@ fn finding_6_lifted_wheel_has_no_surface_drag() {
         d["chassis"]["track_width_m"] = json!(1.5);
         d["chassis"]["weight_dist_front_pct"] = json!(60);
         d["chassis"]["roll_stiffness_front_pct"] = json!(30);
-        d["aero"]["front_wing_pct"] = json!(100);
+        d["aero"]["splitter_pct"] = json!(100);
         d["aero"]["rear_wing_pct"] = json!(0);
         d["tires"]["compound"] = json!("soft");
         d["brakes"]["size_tier"] = json!(3);

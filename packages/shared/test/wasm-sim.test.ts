@@ -14,7 +14,7 @@ import { readJson, repoRoot } from './helpers.js';
 
 const fakePkg = join(import.meta.dirname, 'fixtures', 'fake-sim-pkg');
 const missingPkg = join(repoRoot, '.tmp', 'definitely-not-a-sim-pkg');
-const ruleset = readJson('rules', 'formula-a-v1.json') as Ruleset;
+const ruleset = readJson('rules', 'paddock-gt-v1.json') as Ruleset;
 const track = readJson('schemas', 'examples', 'track.example.json') as Track;
 
 function codeOf(fn: () => unknown): string {

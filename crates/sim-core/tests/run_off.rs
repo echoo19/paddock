@@ -14,7 +14,7 @@ use sim_core::{CarSpec, CarState, Controls, Design, Ruleset, Track, TrackModel};
 use common::read_repo_json;
 
 fn rules() -> Ruleset {
-    serde_json::from_value(read_repo_json("rules/formula-a-v1.json")).unwrap()
+    serde_json::from_value(read_repo_json("rules/paddock-gt-v1.json")).unwrap()
 }
 
 fn design(edit: impl FnOnce(&mut Value)) -> Design {
@@ -381,10 +381,10 @@ fn compare(rules: &Ruleset, print: bool) -> Vec<String> {
     let cars: Vec<(&str, Design)> = vec![
         ("reference", design(|_| {})),
         (
-            "tier 5, no wings, narrow hard",
+            "tier 5, no aero, narrow hard",
             design(|d| {
                 d["powertrain"]["engine_tier"] = json!(5);
-                d["aero"]["front_wing_pct"] = json!(0);
+                d["aero"]["splitter_pct"] = json!(0);
                 d["aero"]["rear_wing_pct"] = json!(0);
                 d["tires"]["compound"] = json!("hard");
                 d["tires"]["width"] = json!("narrow");
@@ -392,11 +392,11 @@ fn compare(rules: &Ruleset, print: bool) -> Vec<String> {
             }),
         ),
         (
-            "tier 4 AWD, no wings",
+            "tier 4 AWD, no aero",
             design(|d| {
                 d["powertrain"]["engine_tier"] = json!(4);
                 d["powertrain"]["drivetrain"] = json!("AWD");
-                d["aero"]["front_wing_pct"] = json!(0);
+                d["aero"]["splitter_pct"] = json!(0);
                 d["aero"]["rear_wing_pct"] = json!(0);
                 d["tires"]["compound"] = json!("hard");
                 d["brakes"]["size_tier"] = json!(1);
@@ -418,7 +418,7 @@ fn compare(rules: &Ruleset, print: bool) -> Vec<String> {
             // Cautious planning limits, the same for every line: the lines must be driven as
             // planned. Braking is planned within the tires' grip and within what the
             // controller's brake input can deliver, without counting on drag: tier 1 brakes
-            // (6.8 kN in formula-a-v1) at the controller's 0.7 cannot give 0.6 of the tires'
+            // (6.8 kN in paddock-gt-v1) at the controller's 0.7 cannot give 0.6 of the tires'
             // grip on a 730 kg car, and a plan that assumes they can arrives too fast and runs
             // wide.
             let grip = Grip {

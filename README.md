@@ -110,7 +110,7 @@ paddock export-showcase --out showcase
 
 | Role | Owns |
 | --- | --- |
-| Aero | Front wing, rear wing, body style |
+| Aero | Front splitter, rear wing, body style |
 | Powertrain | Engine tier, drivetrain, gears and final drive |
 | Chassis | Wheelbase, track width, weight distribution, roll stiffness, brakes |
 | Race engineer | Tires, two tests per turn instead of one, the final sign-off |

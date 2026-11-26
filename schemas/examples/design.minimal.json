@@ -1,5 +1,5 @@
 {
-  "ruleset": "formula-a-v1",
+  "ruleset": "paddock-gt-v1",
   "chassis": {
     "wheelbase_m": 2.7,
     "track_width_m": 1.75,
@@ -15,7 +15,7 @@
     "final_drive": 4.2
   },
   "aero": {
-    "front_wing_pct": 50,
+    "splitter_pct": 50,
     "rear_wing_pct": 55
   },
   "tires": {

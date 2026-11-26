@@ -15,12 +15,12 @@ const readJson = (path) => JSON.parse(readFileSync(new URL(path, repo), 'utf8'))
 const laps = Number(process.argv[2] ?? 10);
 const count = Number(process.argv[3] ?? 8);
 const seed = Number(process.argv[4] ?? 1);
-const ruleset = readJson('rules/formula-a-v1.json');
+const ruleset = readJson('rules/paddock-gt-v1.json');
 const reference = readJson('schemas/examples/design.reference.json');
 
 function variant(i) {
   const d = structuredClone(reference);
-  d.aero.front_wing_pct = 40 + ((i * 7) % 25);
+  d.aero.splitter_pct = 40 + ((i * 7) % 25);
   d.aero.rear_wing_pct = 45 + ((i * 5) % 25);
   d.powertrain.final_drive = 3.5 + ((i * 0.07) % 0.5);
   return d;

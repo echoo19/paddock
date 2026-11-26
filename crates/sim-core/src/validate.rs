@@ -31,7 +31,7 @@ const CHASSIS_KEYS: &[&str] = &[
     "roll_stiffness_front_pct",
 ];
 const POWERTRAIN_KEYS: &[&str] = &["engine_tier", "drivetrain", "gear_ratios", "final_drive"];
-const AERO_KEYS: &[&str] = &["front_wing_pct", "rear_wing_pct"];
+const AERO_KEYS: &[&str] = &["splitter_pct", "rear_wing_pct"];
 const TIRES_KEYS: &[&str] = &["compound", "width"];
 const BRAKES_KEYS: &[&str] = &["size_tier", "bias_front_pct"];
 const COSMETIC_KEYS: &[&str] = &[
@@ -45,7 +45,7 @@ const COSMETIC_KEYS: &[&str] = &[
 const DRIVETRAINS: &[&str] = &["FWD", "RWD", "AWD"];
 const COMPOUNDS: &[&str] = &["soft", "medium", "hard"];
 const WIDTHS: &[&str] = &["narrow", "standard", "wide"];
-const BODY_STYLES: &[&str] = &["open_wheel", "prototype", "wedge", "roadster"];
+const BODY_STYLES: &[&str] = &["coupe", "endurance", "wedge", "fastback"];
 
 /// Costs and masses are compared unrounded with this tolerance, which only absorbs
 /// floating-point noise in the sums (a design exactly at the cap or minimum mass passes).
@@ -353,7 +353,7 @@ struct Parsed {
     engine_tier: Option<usize>,
     drivetrain: Option<Drivetrain>,
     gear_count: Option<usize>,
-    front_wing: Option<f64>,
+    splitter: Option<f64>,
     rear_wing: Option<f64>,
     compound: Option<TireCompound>,
     width: Option<TireWidth>,
@@ -440,7 +440,7 @@ fn check_structure(design: &Value, ruleset: &Ruleset, c: &mut Checker) -> Parsed
     if let Some(aero) = c.object(root, "aero", "", true) {
         let base = "/aero";
         c.unknown_keys(aero, AERO_KEYS, base);
-        p.front_wing = c.number(aero, "front_wing_pct", base, limits.front_wing_pct, "%");
+        p.splitter = c.number(aero, "splitter_pct", base, limits.splitter_pct, "%");
         p.rear_wing = c.number(aero, "rear_wing_pct", base, limits.rear_wing_pct, "%");
     }
 
@@ -696,12 +696,8 @@ fn cost_lines(p: &Parsed, ruleset: &Ruleset) -> (Vec<CostLine>, f64) {
             k.brake_tier.get(tier).copied(),
         );
     }
-    if let Some(fw) = p.front_wing {
-        add(
-            "front_wing",
-            fw.to_string(),
-            Some(fw * k.front_wing_per_pct),
-        );
+    if let Some(fw) = p.splitter {
+        add("splitter", fw.to_string(), Some(fw * k.splitter_per_pct));
     }
     if let Some(rw) = p.rear_wing {
         add("rear_wing", rw.to_string(), Some(rw * k.rear_wing_per_pct));
@@ -788,7 +784,7 @@ pub fn check_ruleset(ruleset: &Ruleset) -> Result<(), SimError> {
         ("gear_count", l.gear_count, 1.0, true, 20.0, true),
         ("gear_ratio", l.gear_ratio, 0.1, true, 10.0, false),
         ("final_drive", l.final_drive, 0.5, true, 20.0, false),
-        ("front_wing_pct", l.front_wing_pct, 0.0, true, 100.0, false),
+        ("splitter_pct", l.splitter_pct, 0.0, true, 100.0, false),
         ("rear_wing_pct", l.rear_wing_pct, 0.0, true, 100.0, false),
         ("brake_tier", l.brake_tier, 1.0, true, 3.0, true),
         (
@@ -832,7 +828,7 @@ pub fn check_ruleset(ruleset: &Ruleset) -> Result<(), SimError> {
         ("costs.tire_width.narrow", k.tire_width.narrow),
         ("costs.tire_width.standard", k.tire_width.standard),
         ("costs.tire_width.wide", k.tire_width.wide),
-        ("costs.front_wing_per_pct", k.front_wing_per_pct),
+        ("costs.splitter_per_pct", k.splitter_per_pct),
         ("costs.rear_wing_per_pct", k.rear_wing_per_pct),
     ] {
         num(name, v, 0.0, true, big);
@@ -1100,8 +1096,8 @@ pub fn check_ruleset(ruleset: &Ruleset) -> Result<(), SimError> {
     for (name, v) in [
         ("body_cl_a", a.body_cl_a),
         ("body_cd_a_per_m_track_width", a.body_cd_a_per_m_track_width),
-        ("front_wing_cl_a_max", a.front_wing_cl_a_max),
-        ("front_wing_cd_a_max", a.front_wing_cd_a_max),
+        ("splitter_cl_a_max", a.splitter_cl_a_max),
+        ("splitter_cd_a_max", a.splitter_cd_a_max),
         ("rear_wing_cl_a_max", a.rear_wing_cl_a_max),
         ("rear_wing_cd_a_max", a.rear_wing_cd_a_max),
     ] {

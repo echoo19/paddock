@@ -53,7 +53,7 @@ export const BUILD_LOG_PARAMETERS: readonly Parameter[] = [
   'powertrain.drivetrain',
   'powertrain.gear_ratios',
   'powertrain.final_drive',
-  'aero.front_wing_pct',
+  'aero.splitter_pct',
   'aero.rear_wing_pct',
   'tires.compound',
   'tires.width',

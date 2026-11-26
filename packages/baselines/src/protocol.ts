@@ -46,7 +46,7 @@ export function contentHash(value: unknown): string {
   return sha256Hex(canonicalJson(value));
 }
 
-export const RULESET_PATH = (): string => join(repoRoot(), 'rules', 'formula-a-v1.json');
+export const RULESET_PATH = (): string => join(repoRoot(), 'rules', 'paddock-gt-v1.json');
 
 export function loadRuleset(path: string = RULESET_PATH()): Ruleset {
   return parse('ruleset', JSON.parse(readFileSync(resolve(path), 'utf8')));

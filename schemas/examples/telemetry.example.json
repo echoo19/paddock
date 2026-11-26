@@ -1,6 +1,6 @@
 {
   "sim_version": "0.1.0",
-  "ruleset": "formula-a-v1",
+  "ruleset": "paddock-gt-v1",
   "track_id": "example-square",
   "seed": 7,
   "laps_requested": 2,

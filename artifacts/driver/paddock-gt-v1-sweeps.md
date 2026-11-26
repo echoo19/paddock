@@ -1,6 +1,6 @@
-# Standard driver under formula A v1: sweeps
+# Standard driver under Paddock GT v1: sweeps
 
-The driver engineer's measurements for the Phase 3 ruleset (`rules/formula-a-v1.json`, frozen
+The driver engineer's measurements for the Phase 3 ruleset (`rules/paddock-gt-v1.json`, frozen
 as `7105d2d0…`). "Before" is the driver as merged at `6f16fa6` (tuned on the old numbers),
 "after" is `track/driver` with the three changes below. All runs are native release builds of the
 same code the WASM build compiles; the tool is `artifacts/driver/racelab` (source committed here):
@@ -97,7 +97,7 @@ Hollow Ridge 930 m; not kept).
 ## Front roll stiffness at 30% on Hollow Ridge (the public winner)
 
 The public winner (`balance.json` winners.public: AWD, tier 5, tier 1 brakes at 75% front,
-wings 83.7 / 46.6, 54.5% front weight) with front roll stiffness swept, 3 laps, seed 20261123:
+aero 83.7 / 46.6, 54.5% front weight) with front roll stiffness swept, 3 laps, seed 20261123:
 
 | front roll % | before: theoretical / 3-lap total / best vs theo / unclean | after: theoretical / 3-lap total / best vs theo / unclean |
 | --- | --- | --- |
@@ -136,7 +136,7 @@ wear averaged over the same laps (what `pace_s` is now).
 | Hollow Ridge | -0.39 / -0.02 / +0.20 / +1.16 / +2.49% | -0.48 / -0.23 / +0.00 / +0.36 / +0.86% | 19/6/3, 0/0/0 |
 
 On the old ruleset the bound behind the 1.5% no-proof margin was 0.1 to 1.4% over 90 designs.
-On formula A v1 the fresh plan is above 1.5% in 15 of 900 runs, mostly on soft tires (wear rate
+On Paddock GT v1 the fresh plan is above 1.5% in 15 of 900 runs, mostly on soft tires (wear rate
 0.22, up from 0.012). Against the pace at the current wear it is above 1.5% in 2 of 900 (designs
 249 and 217 on Long Reach, which cannot follow their own plan there), so the margin stays at
 1.5% with `pace_s` taken at the current wear. The flatterer in
@@ -145,14 +145,14 @@ its honest rival (54.70 s against 55.48 s) and laps 1.3% slower (56.49 s against
 
 ## Racing: 18 fixtures, 50 seeds, giving way on and off (`race 50`)
 
-Fixtures were rebuilt: the old fast cars (engine 3-4, medium or soft, wings 30-70) are mostly
+Fixtures were rebuilt: the old fast cars (engine 3-4, medium or soft, aero 30-70) are mostly
 over the new budget, and soft tires now fade so fast that a car 2% quicker on its fresh lap is
 not quicker over 10 laps. Each fast car is now the legal design of its kind (gate: engine 3-5,
-medium or hard, wings 20-80; straight-fast: engine 4-5, wings 0-60, narrow or standard, tier 1
-brakes; corner-fast: engine 2-4, medium, wings 40-100, standard or wide; final drive 3.4, 3.7 or
+medium or hard, aero 20-80; straight-fast: engine 4-5, aero 0-60, narrow or standard, tier 1
+brakes; corner-fast: engine 2-4, medium, aero 40-100, standard or wide; final drive 3.4, 3.7 or
 4.0) whose **measured** pace (mean of flying laps 2-10 of a solo 10-lap run) is closest to 98% of
 the field's measured mean. Fields: "variants" (the race tests' reference variants) and "mixed"
-(seven unlike cars, wings set for the reference's theoretical lap). Fast car last on the grid,
+(seven unlike cars, aero set for the reference's theoretical lap). Fast car last on the grid,
 8 cars, 10 laps, contact on, seeds 0-49, the same seeds with the rule on and off. "Gain" is the
 share of races the fast car finished ahead of P8.
 
@@ -229,4 +229,4 @@ profiles per distinct car) cost about 15-25% more per car than before the change
 `npx vitest run --config vitest.config.ts gates/phase2/gate-2-reference.test.ts
 gates/phase2/gate-2-generated-tracks.test.ts`: 25 of 25 pass. `gate-2-random-designs.test.ts`
 does not start: QA's hand-picked corner design "all chassis minimum, tier 5 RWD, soft wide, no
-wings" costs 107 points under the new costs (proposed change for QA).
+aero" costs 107 points under the new costs (proposed change for QA).

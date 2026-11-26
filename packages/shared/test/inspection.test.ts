@@ -35,7 +35,7 @@ import { join } from 'node:path';
 import { buildLogExampleExample, designReferenceExample } from './generated/examples.js';
 
 const ruleset = JSON.parse(
-  readFileSync(join(import.meta.dirname, '..', '..', '..', 'rules', 'formula-a-v1.json'), 'utf8'),
+  readFileSync(join(import.meta.dirname, '..', '..', '..', 'rules', 'paddock-gt-v1.json'), 'utf8'),
 ) as Ruleset;
 
 const reference = designReferenceExample as Design;
@@ -55,7 +55,7 @@ function corner(id: number, start: number, apex: number, end: number): TrackCorn
 function traced(brake: number[], ds = 2): Telemetry {
   return {
     sim_version: 't',
-    ruleset: 'formula-a-v1',
+    ruleset: 'paddock-gt-v1',
     track_id: 't',
     seed: 1,
     laps_requested: 2,
@@ -518,7 +518,7 @@ describe('plan and finish', () => {
       claims,
       {
         sim_version: 't',
-        ruleset: 'formula-a-v1',
+        ruleset: 'paddock-gt-v1',
         ruleset_hash: 'a'.repeat(64),
         laps: 3,
         seed: 1,

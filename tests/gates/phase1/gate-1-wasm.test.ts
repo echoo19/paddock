@@ -11,7 +11,7 @@
  *   The closed-form runs use QA's long-straight track (support.ts), so the car stays on the
  *   track surface; they check that it did.
  *
- * The analytic numbers are computed in this file from rules/formula-a-v1.json and the design
+ * The analytic numbers are computed in this file from rules/paddock-gt-v1.json and the design
  * (SPEC.md, crates/sim-core/PHYSICS.md), not from the simulator.
  */
 import { spawnSync } from 'node:child_process';
@@ -111,7 +111,7 @@ describe('gate 1 item 4: same seed twice on WASM gives a byte-identical replay h
     (nudged.inputs[1] as ScriptedInputRow).throttle = 0.7000001;
     variants.push(['input', nudged]);
     const wing = baseRequest();
-    (wing.design.aero as { front_wing_pct: number }).front_wing_pct = 50.5;
+    (wing.design.aero as { splitter_pct: number }).splitter_pct = 50.5;
     variants.push(['design', wing]);
     variants.push(['duration', { ...baseRequest(), duration_s: 39.99 }]);
     variants.push(['initial speed', { ...baseRequest(), initial_speed_ms: 0.01 }]);
@@ -143,7 +143,7 @@ describe('gate 1 item 4: same seed twice on WASM gives a byte-identical replay h
     expect(replay?.laps).toBe(1);
     expect(replay?.seed).toBe(42);
     expect(replay?.sim_version).toBe(sim.version());
-    expect(replay?.ruleset).toBe('formula-a-v1');
+    expect(replay?.ruleset).toBe('paddock-gt-v1');
     // 20 Hz frames over 40 s, frame 0 at t = 0.
     expect(replay?.frame_count).toBe(801);
     expect(replay?.frames[0]?.length).toBe(801 * 12);
@@ -175,7 +175,7 @@ interface RulesetJson {
     aero: {
       body_cd_a: number;
       body_cd_a_per_m_track_width: number;
-      front_wing_cd_a_max: number;
+      splitter_cd_a_max: number;
       rear_wing_cd_a_max: number;
     };
   };
@@ -189,7 +189,7 @@ interface DesignLike {
     gear_ratios: number[];
     final_drive: number;
   };
-  aero: { front_wing_pct: number; rear_wing_pct: number };
+  aero: { splitter_pct: number; rear_wing_pct: number };
   tires: { width: string };
   brakes: { size_tier: number };
 }
@@ -220,7 +220,7 @@ function dragCoefficient(d: DesignLike): number {
     c.aero.body_cd_a +
     Math.max(0, d.chassis.track_width_m - trackMin) * c.aero.body_cd_a_per_m_track_width +
     component(c.tire_widths[d.tires.width], 'width').cd_a +
-    (d.aero.front_wing_pct / 100) * c.aero.front_wing_cd_a_max +
+    (d.aero.splitter_pct / 100) * c.aero.splitter_cd_a_max +
     (d.aero.rear_wing_pct / 100) * c.aero.rear_wing_cd_a_max;
   return 0.5 * c.environment.air_density_kgm3 * cda;
 }
@@ -303,7 +303,7 @@ describe('gate 1 supporting: WASM agrees with closed-form physics', () => {
       brakes: Record<string, number>;
     };
     d.chassis.weight_dist_front_pct = 40;
-    d.aero.front_wing_pct = 0;
+    d.aero.splitter_pct = 0;
     d.aero.rear_wing_pct = 0;
     d.tires.compound = 'soft';
     d.tires.width = 'wide';

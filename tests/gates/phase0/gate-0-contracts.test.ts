@@ -574,8 +574,8 @@ describe('gate 0: example coverage', () => {
     expect(missing).toEqual([]);
   });
 
-  it('rules/formula-a-v1.json exists (SPEC.md: v1 ships one ruleset)', () => {
-    expect(cases.map((c) => c.path)).toContain('rules/formula-a-v1.json');
+  it('rules/paddock-gt-v1.json exists (SPEC.md: v1 ships one ruleset)', () => {
+    expect(cases.map((c) => c.path)).toContain('rules/paddock-gt-v1.json');
   });
 });
 

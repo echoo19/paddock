@@ -240,7 +240,7 @@ describe('ruleset hash and integrity', () => {
 
   it('the banner explains a changed rules file with the server message', async () => {
     const message =
-      'rules/formula-a-v1.json differs from the ruleset this data directory was created with (was 1a2b3c, now 4d5e6f).';
+      'rules/paddock-gt-v1.json differs from the ruleset this data directory was created with (was 1a2b3c, now 4d5e6f).';
     const { ds } = source({
       integrity: () =>
         Promise.resolve({
@@ -248,7 +248,7 @@ describe('ruleset hash and integrity', () => {
           problems: [
             {
               kind: 'ruleset',
-              id: 'formula-a-v1',
+              id: 'paddock-gt-v1',
               message,
               detected_at: '2026-11-24T08:00:00.000Z',
             },
@@ -258,7 +258,7 @@ describe('ruleset hash and integrity', () => {
     await show(<IntegrityBanner count={1} />, ds);
     const banner = screen.getByTestId('integrity-banner');
     expect(within(banner).getByTestId('integrity-ruleset').textContent).toContain(message);
-    expect(banner.textContent).toMatch(/formula-a-v1/);
+    expect(banner.textContent).toMatch(/paddock-gt-v1/);
     expect(banner.textContent).not.toMatch(/quarantined/);
   });
 
@@ -269,7 +269,7 @@ describe('ruleset hash and integrity', () => {
         Promise.resolve({
           ok: false,
           problems: [
-            { kind: 'ruleset', id: 'formula-a-v1', message: 'changed', detected_at: at },
+            { kind: 'ruleset', id: 'paddock-gt-v1', message: 'changed', detected_at: at },
             { kind: 'entry', id: 'ent_a', message: 'hash mismatch', detected_at: at },
             { kind: 'entry', id: 'ent_b', message: 'hash mismatch', detected_at: at },
           ],

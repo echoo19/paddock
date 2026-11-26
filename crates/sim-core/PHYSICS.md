@@ -58,8 +58,8 @@ q      = 0.5 * environment.air_density_kgm3 * V^2        V = |velocity of the CG
 CdA    = aero.body_cd_a
        + max(0, T - limits.track_width_m[0]) * aero.body_cd_a_per_m_track_width
        + tire_widths[w].cd_a
-       + fw * aero.front_wing_cd_a_max + rw * aero.rear_wing_cd_a_max
-ClA_f  = aero.body_cl_a * cop + fw * aero.front_wing_cl_a_max      cop = body_cop_front_pct/100
+       + fw * aero.splitter_cd_a_max + rw * aero.rear_wing_cd_a_max
+ClA_f  = aero.body_cl_a * cop + fw * aero.splitter_cl_a_max      cop = body_cop_front_pct/100
 ClA_r  = aero.body_cl_a * (1 - cop) + rw * aero.rear_wing_cl_a_max
 Drag   = q * CdA, acting at the CG against the velocity vector (no yaw moment)
 Df     = q * ClA_f on the front axle,  Dr = q * ClA_r on the rear axle
@@ -137,7 +137,7 @@ below `1/dt`, so surface drag can only slow the motion it acts on and never reve
 adds to it in a step, whatever the coefficients. The ruleset bounds the coefficient to at
 most 1000 and the cap to at most 10.
 
-formula-a-v1 uses `off_track_grip_scale = 0.6` and `off_track_drag_n_per_ms = 30`: the
+paddock-gt-v1 uses `off_track_grip_scale = 0.6` and `off_track_drag_n_per_ms = 30`: the
 run-off is grass, a mild physical penalty. A car that runs wide loses time and rejoins; it
 does not get stuck. The cap `off_track_drag_max_g = 7` is only a safety bound: at 30 N per
 m/s it binds only above `V_p = 7 * m * g * W / (4 * 30 * (W + D))`, which even with downforce
@@ -283,7 +283,7 @@ On a straight from a standstill at full throttle the car reaches the first speed
 F_gear(V)(V) = 0.5 * rho * CdA * V^2       gear(V) = gear_for_speed(V)
 ```
 
-For the formula-a-v1 torque curves this gear is also the gear with the largest `F_g(V)`, so
+For the paddock-gt-v1 torque curves this gear is also the gear with the largest `F_g(V)`, so
 `V_top` is the first root of `max_g F_g(V) = 0.5 rho CdA V^2`. The rev limiter is a hard cut
 (section 6): a gear's force is 0 above its redline speed `V_red,g`, and the shift policy
 leaves a gear at `0.999 * V_red,g` when its redline comes before the next gear's crossover.
@@ -310,7 +310,7 @@ m*A = 2*force(Bf, Fz_f) + 2*force(Br, Fz_r) + D(V)
 ```
 
 (`w = tire_model.slide_onset_band`.) The residual `2*force(...) + D - m*A` falls as `A` grows
-for formula-a-v1 cars, so bisection finds the unique root. The stopping distance is
+for paddock-gt-v1 cars, so bisection finds the unique root. The stopping distance is
 `d = integral from 0 to V0 of V / A(V) dV`. When no wheel locks this is closed form:
 
 ```
@@ -462,7 +462,7 @@ trace and corners never come from it.
 
 An **excursion** starts the first time the car is beyond the limits and ends at the next
 gate the car passes within them (center no more than half its track width beyond the edge).
-Each excursion costs `components.environment.track_limits_penalty_s` (5 s in formula-a-v1),
+Each excursion costs `components.environment.track_limits_penalty_s` (5 s in paddock-gt-v1),
 charged to the lap it started in: a `penalty` replay event at the time the excursion ended,
 with that lap and `time_s` the penalty. An excursion still open when the run ends (across the
 finish line, or at retirement) is charged then. Each excursion gives one `track_limits`
@@ -533,7 +533,7 @@ distance, and ends, and whether the car's centerline projection is more than 0.5
 
 The stiffest dynamics are the tire lateral and yaw damping at low speed, with eigenvalues of
 roughly `sum(C_alpha) / (m * V_eff)` and `sum(C_alpha * x^2) / (I_z * V_eff)`, where
-`C_alpha = B*C*mu*Fz` per tire and `V_eff >= V_low = 3 m/s`. For every valid formula-a-v1
+`C_alpha = B*C*mu*Fz` per tire and `V_eff >= V_low = 3 m/s`. For every valid paddock-gt-v1
 design these stay well below `2/DT = 480 1/s`, so semi-implicit Euler is stable at any speed,
 including a standstill. The brake fade gives a longitudinal stiffness of `F_Bmax / (0.5 m/s)`,
 also far below the limit. Load transfer follows the contact-patch forces through a lag of
@@ -605,7 +605,7 @@ let out = car.step_on(&spec, controls, [true, true, false, false]); // per-wheel
   ruleset and track integers) accepts the same spellings. `gear_ratios` must have a count inside
   `limits.gear_count`, each ratio inside `limits.gear_ratio`, strictly descending
   (`gear_order` at the first gear that is not lower than the one before).
-- Cost lines (`engine_tier, drivetrain, tire_compound, tire_width, brake_tier, front_wing,
+- Cost lines (`engine_tier, drivetrain, tire_compound, tire_width, brake_tier, splitter,
   rear_wing`) from `ruleset.costs`. `over_budget` when the unrounded sum exceeds the cap by
   more than 1e-9 (an absolute allowance for floating-point noise: a design 1e-9 or less over
   the cap is accepted); lines and total are rounded to 1e-6 only for reporting. Design
@@ -739,7 +739,7 @@ loop over cars runs in that order and every loop over pairs visits `(i, j)` with
 that order. Nothing iterates a hash map.
 
 **Numbers.** The race numbers come from the ruleset's `components.racing` block
-(`RacingComponent`). The block is optional: a ruleset without it (formula-a-v1 today) uses
+(`RacingComponent`). The block is optional: a ruleset without it (paddock-gt-v1 today) uses
 `RacingComponent::DEFAULT`, which is exactly:
 
 | Field | Default | Meaning |
@@ -758,7 +758,7 @@ that order. Nothing iterates a hash map.
 ### 15.1 The grid (`race/grid.rs`)
 
 - Pitch between grid positions: `limits.wheelbase_m[1] + front_overhang_m + rear_overhang_m +
-  2` m (the longest body the ruleset allows plus 2 m, 6.7 m in formula-a-v1).
+  2` m (the longest body the ruleset allows plus 2 m, 6.7 m in paddock-gt-v1).
 - Position `k` (0 is pole) has its front line `1 + k * pitch` m behind the start line along the
   centerline; the car's nose is on it, so its CG is `body_front_m` further back, at distance
   `d_k` behind the line. Consecutive positions never overlap lengthwise.
@@ -908,7 +908,7 @@ matter.
 yield rule (`driver/traffic.rs`, `Courtesy::STANDARD`, details in `src/driver/README.md`): a
 clearly slower car lets a clearly quicker one by. The pace a car shows other drivers
 (`pace_s`) is its planned lap at its tires' current wear, not on fresh tires: soft tires fade
-fast enough under formula-a-v1 for a fresh-tire plan to overstate a car's pace by up to 2.5%.
+fast enough under paddock-gt-v1 for a fresh-tire plan to overstate a car's pace by up to 2.5%.
 From the second lap on, car B behind car A is owed a yield when B's planned lap (`pace_s`) is
 at least 1% quicker than A's, and either at
 least 1.5% quicker (no road proof needed) or 1% to 1.5% quicker with the time gap between them

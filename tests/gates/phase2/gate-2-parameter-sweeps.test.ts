@@ -111,10 +111,10 @@ const sweeps: { param: string; values: { label: string; edit: Edit }[] }[] = [
     })),
   },
   {
-    param: 'front_wing_pct',
-    values: spread('front_wing_pct').map((v) => ({
+    param: 'splitter_pct',
+    values: spread('splitter_pct').map((v) => ({
       label: String(v),
-      edit: (d) => void (d.aero.front_wing_pct = v),
+      edit: (d) => void (d.aero.splitter_pct = v),
     })),
   },
   {

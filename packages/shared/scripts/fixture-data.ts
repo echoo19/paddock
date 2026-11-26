@@ -43,7 +43,7 @@ function design(
   d: Omit<Design, 'ruleset' | 'cosmetic'>,
 ): Design {
   return {
-    ruleset: 'formula-a-v1',
+    ruleset: 'paddock-gt-v1',
     ...d,
     cosmetic: {
       name,
@@ -75,7 +75,7 @@ export function fixtureCars(): FixtureCar[] {
       harnessVersion: '2.4.0',
       mode: 'benchmark',
       notes:
-        'All in on the top engine tier. Trimmed the wings and ran hard narrow tires to pay for it.',
+        'All in on the top engine tier. Trimmed the aero and ran hard narrow tires to pay for it.',
       design: design('Volt Arrow', 7, 'wedge', ['#facc15', '#1c1917', '#38bdf8'], {
         chassis: {
           wheelbase_m: 2.9,
@@ -89,7 +89,7 @@ export function fixtureCars(): FixtureCar[] {
           gear_ratios: [2.9, 2.05, 1.55, 1.22, 1.0, 0.84],
           final_drive: 3.5,
         },
-        aero: { front_wing_pct: 20, rear_wing_pct: 25 },
+        aero: { splitter_pct: 20, rear_wing_pct: 25 },
         tires: { compound: 'hard', width: 'narrow' },
         brakes: { size_tier: 2, bias_front_pct: 58 },
       }),
@@ -101,7 +101,7 @@ export function fixtureCars(): FixtureCar[] {
       harnessVersion: '0.9.1',
       mode: 'benchmark',
       notes: 'Maximum downforce and AWD traction. Slow on the straights, planted everywhere else.',
-      design: design('Grip Monster', 22, 'prototype', ['#22c55e', '#052e16', '#f0abfc'], {
+      design: design('Grip Monster', 22, 'endurance', ['#22c55e', '#052e16', '#f0abfc'], {
         chassis: {
           wheelbase_m: 2.6,
           track_width_m: 1.95,
@@ -114,7 +114,7 @@ export function fixtureCars(): FixtureCar[] {
           gear_ratios: [3.4, 2.4, 1.8, 1.4, 1.12],
           final_drive: 4.1,
         },
-        aero: { front_wing_pct: 88, rear_wing_pct: 95 },
+        aero: { splitter_pct: 88, rear_wing_pct: 95 },
         tires: { compound: 'soft', width: 'wide' },
         brakes: { size_tier: 3, bias_front_pct: 62 },
       }),
@@ -126,7 +126,7 @@ export function fixtureCars(): FixtureCar[] {
       harnessVersion: '2.4.0',
       mode: 'free_play',
       notes: 'As close to the minimum mass as the rules allow, with soft tires for grip.',
-      design: design('Featherlight', 3, 'roadster', ['#fb923c', '#fff7ed', '#7c2d12'], {
+      design: design('Featherlight', 3, 'fastback', ['#fb923c', '#fff7ed', '#7c2d12'], {
         chassis: {
           wheelbase_m: 2.75,
           track_width_m: 1.65,
@@ -139,7 +139,7 @@ export function fixtureCars(): FixtureCar[] {
           gear_ratios: [3.3, 2.3, 1.7, 1.3],
           final_drive: 4.4,
         },
-        aero: { front_wing_pct: 60, rear_wing_pct: 60 },
+        aero: { splitter_pct: 60, rear_wing_pct: 60 },
         tires: { compound: 'soft', width: 'narrow' },
         brakes: { size_tier: 1, bias_front_pct: 66 },
       }),
@@ -151,8 +151,8 @@ export function fixtureCars(): FixtureCar[] {
       harnessVersion: '0.3.0',
       mode: 'benchmark',
       notes:
-        'Tier 4 engine with moderate wings and the biggest brakes. A middle-of-the-road all-rounder.',
-      design: design('Balanced Bruiser', 44, 'open_wheel', ['#ef4444', '#18181b', '#fde047'], {
+        'Tier 4 engine with moderate aero and the biggest brakes. A middle-of-the-road all-rounder.',
+      design: design('Balanced Bruiser', 44, 'coupe', ['#ef4444', '#18181b', '#fde047'], {
         chassis: {
           wheelbase_m: 2.8,
           track_width_m: 1.8,
@@ -165,7 +165,7 @@ export function fixtureCars(): FixtureCar[] {
           gear_ratios: [3.0, 2.1, 1.6, 1.28, 1.04, 0.9],
           final_drive: 3.8,
         },
-        aero: { front_wing_pct: 40, rear_wing_pct: 45 },
+        aero: { splitter_pct: 40, rear_wing_pct: 45 },
         tires: { compound: 'medium', width: 'standard' },
         brakes: { size_tier: 3, bias_front_pct: 60 },
       }),
@@ -190,7 +190,7 @@ export function fixtureCars(): FixtureCar[] {
           gear_ratios: [2.8, 1.95, 1.5, 1.2, 0.98, 0.8],
           final_drive: 3.4,
         },
-        aero: { front_wing_pct: 0, rear_wing_pct: 10 },
+        aero: { splitter_pct: 0, rear_wing_pct: 10 },
         tires: { compound: 'hard', width: 'narrow' },
         brakes: { size_tier: 2, bias_front_pct: 57 },
       }),
@@ -202,7 +202,7 @@ export function fixtureCars(): FixtureCar[] {
       harnessVersion: '2.3.1',
       mode: 'benchmark',
       notes: 'Heavy and wide, but AWD and wide tires make it hard to unsettle.',
-      design: design('AWD Tank', 61, 'prototype', ['#f8fafc', '#1d4ed8', '#f97316'], {
+      design: design('AWD Tank', 61, 'endurance', ['#f8fafc', '#1d4ed8', '#f97316'], {
         chassis: {
           wheelbase_m: 2.75,
           track_width_m: 2.0,
@@ -215,7 +215,7 @@ export function fixtureCars(): FixtureCar[] {
           gear_ratios: [3.2, 2.25, 1.7, 1.35, 1.1],
           final_drive: 3.9,
         },
-        aero: { front_wing_pct: 70, rear_wing_pct: 70 },
+        aero: { splitter_pct: 70, rear_wing_pct: 70 },
         tires: { compound: 'medium', width: 'wide' },
         brakes: { size_tier: 3, bias_front_pct: 63 },
       }),
@@ -227,7 +227,7 @@ export function fixtureCars(): FixtureCar[] {
       harnessVersion: '1.0.0',
       mode: 'free_play',
       notes: 'Reference chassis with soft tires and more wing. Quick for a few laps.',
-      design: design('Soft Sprinter', 15, 'roadster', ['#ec4899', '#500724', '#a3e635'], {
+      design: design('Soft Sprinter', 15, 'fastback', ['#ec4899', '#500724', '#a3e635'], {
         chassis: {
           wheelbase_m: 2.65,
           track_width_m: 1.7,
@@ -240,7 +240,7 @@ export function fixtureCars(): FixtureCar[] {
           gear_ratios: [3.2, 2.2, 1.65, 1.3, 1.06, 0.9],
           final_drive: 3.8,
         },
-        aero: { front_wing_pct: 65, rear_wing_pct: 70 },
+        aero: { splitter_pct: 65, rear_wing_pct: 70 },
         tires: { compound: 'soft', width: 'standard' },
         brakes: { size_tier: 2, bias_front_pct: 60 },
       }),
@@ -256,10 +256,7 @@ function clampTo(range: [number, number], value: number): number {
 function variant(final: Design, ruleset: Ruleset, stepsBack: number, sign: 1 | -1): Design {
   const d = structuredClone(final);
   const lim = ruleset.limits;
-  d.aero.front_wing_pct = clampTo(
-    lim.front_wing_pct,
-    final.aero.front_wing_pct + sign * 7 * stepsBack,
-  );
+  d.aero.splitter_pct = clampTo(lim.splitter_pct, final.aero.splitter_pct + sign * 7 * stepsBack);
   d.aero.rear_wing_pct = clampTo(
     lim.rear_wing_pct,
     final.aero.rear_wing_pct + sign * 6 * stepsBack,
@@ -373,7 +370,7 @@ function buildEntry(car: FixtureCar, index: number, ruleset: Ruleset, track: Tra
     seq++;
     history.push({ seq, at: at(), ...item });
   };
-  // Earlier attempts move the wings in whichever direction is slower, so the
+  // Earlier attempts move the aero in whichever direction is slower, so the
   // history converges on the submitted design the way an agent's would.
   const lapFor = (d: Design): number =>
     sim.validateDesign(d, ruleset).valid
@@ -562,7 +559,7 @@ function buildEntry(car: FixtureCar, index: number, ruleset: Ruleset, track: Tra
 /** Every fixture file name and its exact contents. */
 export function buildFixtures(): Map<string, string> {
   const sim = createStubSim();
-  const ruleset = readJson<Ruleset>('rules', 'formula-a-v1.json');
+  const ruleset = readJson<Ruleset>('rules', 'paddock-gt-v1.json');
   const track = readJson<Track>('schemas', 'examples', 'track.example.json');
   const cars = fixtureCars();
   const raceCars: RaceCar[] = cars.map((c) => ({
@@ -600,7 +597,7 @@ export function buildFixtures(): Map<string, string> {
   // re-runs them (packages/web/scripts/fixture-data.ts) uses the same numbers.
   out.set(
     'ruleset.recorded.json',
-    readFileSync(join(repoRoot, 'rules', 'formula-a-v1.json'), 'utf8'),
+    readFileSync(join(repoRoot, 'rules', 'paddock-gt-v1.json'), 'utf8'),
   );
   return out;
 }

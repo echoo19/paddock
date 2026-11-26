@@ -66,7 +66,7 @@ const LIMIT_OF: Partial<Record<Parameter, keyof Ruleset['limits']>> = {
   'powertrain.engine_tier': 'engine_tier',
   'powertrain.final_drive': 'final_drive',
   'powertrain.gear_ratios': 'gear_ratio',
-  'aero.front_wing_pct': 'front_wing_pct',
+  'aero.splitter_pct': 'splitter_pct',
   'aero.rear_wing_pct': 'rear_wing_pct',
   'brakes.size_tier': 'brake_tier',
   'brakes.bias_front_pct': 'brake_bias_front_pct',
@@ -236,7 +236,7 @@ const PARAMETER_WORDS: Record<Parameter, RegExp[]> = {
   ],
   'powertrain.gear_ratios': [/\bgears?\b/i, /\bgearing\b/i, /\bratios\b/i],
   'powertrain.final_drive': [/\bfinal\s+drive\b/i],
-  'aero.front_wing_pct': [/\bfront\s+wing\b/i],
+  'aero.splitter_pct': [/\bfront\s+wing\b/i],
   'aero.rear_wing_pct': [/\brear\s+wing\b/i],
   'tires.compound': [/\bcompounds?\b/i, /\b(?:soft|medium|hard)s?\b/i],
   'tires.width': [

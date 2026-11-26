@@ -20,7 +20,7 @@ import { fixtureCars } from '../scripts/fixture-data.js';
 import { readJson } from './helpers.js';
 
 const sim = createStubSim();
-const ruleset = readJson('rules', 'formula-a-v1.json') as Ruleset;
+const ruleset = readJson('rules', 'paddock-gt-v1.json') as Ruleset;
 const track = readJson('schemas', 'examples', 'track.example.json') as Track;
 const reference = readJson('schemas', 'examples', 'design.reference.json') as Design;
 

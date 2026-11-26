@@ -142,7 +142,7 @@ export const buildLogSchema: JsonSchemaDocument = {
         'powertrain.drivetrain',
         'powertrain.gear_ratios',
         'powertrain.final_drive',
-        'aero.front_wing_pct',
+        'aero.splitter_pct',
         'aero.rear_wing_pct',
         'tires.compound',
         'tires.width',
@@ -303,7 +303,7 @@ export const designSchema: JsonSchemaDocument = {
   $id: 'https://paddock.dev/schemas/design.schema.json',
   title: 'Design',
   description:
-    'A car design. Agents submit this document. Percent fields are 0-100 numbers, not fractions. Ranges here are the hard limits of ruleset formula-a-v1; the budget cap and minimum mass are checked by validate_design.',
+    'A car design. Agents submit this document. Percent fields are 0-100 numbers, not fractions. Ranges here are the hard limits of ruleset paddock-gt-v1; the budget cap and minimum mass are checked by validate_design.',
   type: 'object',
   additionalProperties: false,
   required: ['ruleset', 'chassis', 'powertrain', 'aero', 'tires', 'brakes'],
@@ -311,7 +311,7 @@ export const designSchema: JsonSchemaDocument = {
     ruleset: {
       description: 'Ruleset id this design targets.',
       type: 'string',
-      const: 'formula-a-v1',
+      const: 'paddock-gt-v1',
     },
     chassis: {
       type: 'object',
@@ -383,13 +383,14 @@ export const designSchema: JsonSchemaDocument = {
       },
     },
     aero: {
+      description: 'GT aero: a front splitter with dive planes and a rear wing on a closed body.',
       type: 'object',
       additionalProperties: false,
-      required: ['front_wing_pct', 'rear_wing_pct'],
+      required: ['splitter_pct', 'rear_wing_pct'],
       properties: {
-        front_wing_pct: {
+        splitter_pct: {
           description:
-            'Front wing size, 0 (none) to 100 (max). Downforce vs. drag, and front aero balance.',
+            'Front splitter and dive planes, 0 (none) to 100 (max). Downforce vs. drag, and front aero balance.',
           type: 'number',
           minimum: 0,
           maximum: 100,
@@ -446,7 +447,12 @@ export const designSchema: JsonSchemaDocument = {
       additionalProperties: false,
       properties: {
         name: { type: 'string', minLength: 1, maxLength: 40 },
-        body_style: { type: 'string', enum: ['open_wheel', 'prototype', 'wedge', 'roadster'] },
+        body_style: {
+          description:
+            'Closed GT body shape. Cosmetic only: it changes the drawing, not the physics.',
+          type: 'string',
+          enum: ['coupe', 'endurance', 'wedge', 'fastback'],
+        },
         primary_color: { $ref: '#/$defs/color' },
         secondary_color: { $ref: '#/$defs/color' },
         accent_color: { $ref: '#/$defs/color' },
@@ -1436,7 +1442,7 @@ export const rulesetSchema: JsonSchemaDocument = {
         'gear_count',
         'gear_ratio',
         'final_drive',
-        'front_wing_pct',
+        'splitter_pct',
         'rear_wing_pct',
         'brake_tier',
         'brake_bias_front_pct',
@@ -1450,7 +1456,7 @@ export const rulesetSchema: JsonSchemaDocument = {
         gear_count: { $ref: '#/$defs/range' },
         gear_ratio: { $ref: '#/$defs/range' },
         final_drive: { $ref: '#/$defs/range' },
-        front_wing_pct: { $ref: '#/$defs/range' },
+        splitter_pct: { $ref: '#/$defs/range' },
         rear_wing_pct: { $ref: '#/$defs/range' },
         brake_tier: { $ref: '#/$defs/range' },
         brake_bias_front_pct: { $ref: '#/$defs/range' },
@@ -1466,7 +1472,7 @@ export const rulesetSchema: JsonSchemaDocument = {
         'tire_compound',
         'tire_width',
         'brake_tier',
-        'front_wing_per_pct',
+        'splitter_per_pct',
         'rear_wing_per_pct',
       ],
       properties: {
@@ -1514,8 +1520,8 @@ export const rulesetSchema: JsonSchemaDocument = {
           maxItems: 3,
           items: { type: 'number', minimum: 0 },
         },
-        front_wing_per_pct: {
-          description: 'Points per percent of front wing.',
+        splitter_per_pct: {
+          description: 'Points per percent of front splitter.',
           type: 'number',
           minimum: 0,
         },
@@ -1863,20 +1869,20 @@ export const rulesetSchema: JsonSchemaDocument = {
             'body_cd_a',
             'body_cl_a',
             'body_cd_a_per_m_track_width',
-            'front_wing_cl_a_max',
-            'front_wing_cd_a_max',
+            'splitter_cl_a_max',
+            'splitter_cd_a_max',
             'rear_wing_cl_a_max',
             'rear_wing_cd_a_max',
             'body_cop_front_pct',
           ],
           properties: {
             body_cd_a: {
-              description: 'Drag area (m^2) of the body at the minimum track width, no wings.',
+              description: 'Drag area (m^2) of the body at the minimum track width, no aero.',
               type: 'number',
               exclusiveMinimum: 0,
             },
             body_cl_a: {
-              description: 'Downforce area (m^2) of the body with no wings.',
+              description: 'Downforce area (m^2) of the body with no aero.',
               type: 'number',
               minimum: 0,
             },
@@ -1885,12 +1891,12 @@ export const rulesetSchema: JsonSchemaDocument = {
               type: 'number',
               minimum: 0,
             },
-            front_wing_cl_a_max: {
-              description: 'Downforce area at 100% front wing. Acts on the front axle.',
+            splitter_cl_a_max: {
+              description: 'Downforce area at 100% front splitter. Acts on the front axle.',
               type: 'number',
               minimum: 0,
             },
-            front_wing_cd_a_max: { type: 'number', minimum: 0 },
+            splitter_cd_a_max: { type: 'number', minimum: 0 },
             rear_wing_cl_a_max: {
               description: 'Downforce area at 100% rear wing. Acts on the rear axle.',
               type: 'number',
@@ -3095,7 +3101,7 @@ export const teamSessionSchema: JsonSchemaDocument = {
           minProperties: 1,
           propertyNames: {
             enum: [
-              'aero.front_wing_pct',
+              'aero.splitter_pct',
               'aero.rear_wing_pct',
               'cosmetic.body_style',
               'powertrain.engine_tier',
@@ -3121,7 +3127,7 @@ export const teamSessionSchema: JsonSchemaDocument = {
           minProperties: 1,
           propertyNames: {
             enum: [
-              'aero.front_wing_pct',
+              'aero.splitter_pct',
               'aero.rear_wing_pct',
               'cosmetic.body_style',
               'powertrain.engine_tier',
@@ -3159,13 +3165,13 @@ export const teamSessionSchema: JsonSchemaDocument = {
               before: {
                 type: 'object',
                 propertyNames: {
-                  enum: ['aero.front_wing_pct', 'aero.rear_wing_pct', 'cosmetic.body_style'],
+                  enum: ['aero.splitter_pct', 'aero.rear_wing_pct', 'cosmetic.body_style'],
                 },
               },
               after: {
                 type: 'object',
                 propertyNames: {
-                  enum: ['aero.front_wing_pct', 'aero.rear_wing_pct', 'cosmetic.body_style'],
+                  enum: ['aero.splitter_pct', 'aero.rear_wing_pct', 'cosmetic.body_style'],
                 },
               },
             },
@@ -3295,7 +3301,7 @@ export const teamSessionSchema: JsonSchemaDocument = {
           type: 'object',
           propertyNames: {
             enum: [
-              'aero.front_wing_pct',
+              'aero.splitter_pct',
               'aero.rear_wing_pct',
               'cosmetic.body_style',
               'powertrain.engine_tier',

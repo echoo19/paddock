@@ -21,7 +21,7 @@ const AGENT = { model: 'baseline', harness: 'paddock-baselines', verified: false
 const COSMETIC: Record<Role, NonNullable<Design['cosmetic']>> = {
   reference: {
     name: 'Reference',
-    body_style: 'open_wheel',
+    body_style: 'coupe',
     primary_color: '#22d3ee',
     secondary_color: '#0f172a',
     accent_color: '#f472b6',
@@ -29,7 +29,7 @@ const COSMETIC: Record<Role, NonNullable<Design['cosmetic']>> = {
   },
   random: {
     name: 'Random',
-    body_style: 'roadster',
+    body_style: 'fastback',
     primary_color: '#a3a3a3',
     secondary_color: '#262626',
     accent_color: '#facc15',
@@ -45,7 +45,7 @@ const COSMETIC: Record<Role, NonNullable<Design['cosmetic']>> = {
   },
   optimizer_unlimited: {
     name: 'Optimizer Unlimited',
-    body_style: 'prototype',
+    body_style: 'endurance',
     primary_color: '#e11d48',
     secondary_color: '#1c1917',
     accent_color: '#fde047',

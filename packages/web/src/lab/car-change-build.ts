@@ -7,7 +7,7 @@ import type { Design } from '@paddock/shared';
 import type { ChangeStep } from '../lib/car-change';
 
 const START: Design = {
-  ruleset: 'formula-a-v1',
+  ruleset: 'paddock-gt-v1',
   chassis: {
     wheelbase_m: 2.7,
     track_width_m: 1.75,
@@ -20,12 +20,12 @@ const START: Design = {
     gear_ratios: [3.1, 2.2, 1.65, 1.3, 1.05, 0.88],
     final_drive: 3.7,
   },
-  aero: { front_wing_pct: 40, rear_wing_pct: 45 },
+  aero: { splitter_pct: 40, rear_wing_pct: 45 },
   tires: { compound: 'medium', width: 'standard' },
   brakes: { size_tier: 2, bias_front_pct: 60 },
   cosmetic: {
     name: 'Team Kestrel',
-    body_style: 'open_wheel',
+    body_style: 'coupe',
     primary_color: '#d9dde3',
     secondary_color: '#1f3a5f',
     accent_color: '#e0563b',
@@ -39,7 +39,7 @@ const turn = (role: ChangeStep['role'], note: string, edit: Edit) => ({ role, no
 const TURNS = [
   turn('aero', 'More rear wing for the long corners', (d) => ({
     ...d,
-    aero: { front_wing_pct: 55, rear_wing_pct: 70 },
+    aero: { splitter_pct: 55, rear_wing_pct: 70 },
   })),
   turn('powertrain', 'Engine up a tier, paid from the budget', (d) => ({
     ...d,
@@ -53,9 +53,9 @@ const TURNS = [
     ...d,
     tires: { compound: 'soft', width: 'wide' },
   })),
-  turn('aero', 'Prototype body', (d) => ({
+  turn('aero', 'Endurance body', (d) => ({
     ...d,
-    cosmetic: { ...d.cosmetic, body_style: 'prototype' },
+    cosmetic: { ...d.cosmetic, body_style: 'endurance' },
   })),
   turn('powertrain', 'All-wheel drive out of slow corners', (d) => ({
     ...d,

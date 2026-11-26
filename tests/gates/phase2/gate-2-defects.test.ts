@@ -161,12 +161,12 @@ describe('gate 2 defects: short single-gear cars on Long Reach', () => {
 /**
  * Design #298 as the generator drew it under the ruleset of 2026-11-24 (commit c7999b8, when
  * the defect was found): tier 2 AWD on one 0.5 gear and the minimum final drive, the longest
- * wheelbase, no front wing. Still legal under the frozen formula-a-v1.
+ * wheelbase, no front splitter. Still legal under the frozen paddock-gt-v1.
  */
 const TRAPPED: { label: string; design: Design } = {
   label: 'T2 AWD 1g',
   design: {
-    ruleset: 'formula-a-v1',
+    ruleset: 'paddock-gt-v1',
     chassis: {
       wheelbase_m: 3.2,
       track_width_m: 1.719,
@@ -174,7 +174,7 @@ const TRAPPED: { label: string; design: Design } = {
       roll_stiffness_front_pct: 46.861,
     },
     powertrain: { engine_tier: 2, drivetrain: 'AWD', gear_ratios: [0.5], final_drive: 2 },
-    aero: { front_wing_pct: 0, rear_wing_pct: 78.119 },
+    aero: { splitter_pct: 0, rear_wing_pct: 78.119 },
     tires: { compound: 'soft', width: 'wide' },
     brakes: { size_tier: 1, bias_front_pct: 71.201 },
   },

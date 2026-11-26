@@ -22,7 +22,7 @@ use sim_core::{
 use common::{SchemaSet, read_repo_json};
 
 fn rules() -> Ruleset {
-    serde_json::from_value(read_repo_json("rules/formula-a-v1.json")).unwrap()
+    serde_json::from_value(read_repo_json("rules/paddock-gt-v1.json")).unwrap()
 }
 
 fn reference() -> Value {
@@ -33,11 +33,11 @@ fn public_track(name: &str) -> Track {
     serde_json::from_value(read_repo_json(&format!("tracks/{name}.json"))).unwrap()
 }
 
-/// Variant `i` of the reference design: wings and final drive nudged.
+/// Variant `i` of the reference design: aero and final drive nudged.
 fn variant(i: usize) -> Design {
     let mut d = reference();
     let f = i as f64;
-    d["aero"]["front_wing_pct"] = json!(40.0 + (f * 7.0) % 25.0);
+    d["aero"]["splitter_pct"] = json!(40.0 + (f * 7.0) % 25.0);
     d["aero"]["rear_wing_pct"] = json!(45.0 + (f * 5.0) % 25.0);
     d["powertrain"]["final_drive"] = json!(3.5 + (f * 0.07) % 0.5);
     serde_json::from_value(d).unwrap()
@@ -169,7 +169,7 @@ fn biggest() -> Design {
     d["chassis"]["track_width_m"] = json!(2.0);
     d["tires"]["width"] = json!("wide");
     d["powertrain"]["engine_tier"] = json!(1);
-    d["aero"]["front_wing_pct"] = json!(0);
+    d["aero"]["splitter_pct"] = json!(0);
     d["aero"]["rear_wing_pct"] = json!(0);
     let design: Design = serde_json::from_value(d).unwrap();
     CarSpec::new(&design, &rules()).expect("valid");
@@ -1124,7 +1124,7 @@ fn random_valid_design(rng: &mut Rng, r: &Ruleset) -> Design {
                 "final_drive": range(rng, [3.0, 4.5]),
             },
             "aero": {
-                "front_wing_pct": range(rng, l.front_wing_pct),
+                "splitter_pct": range(rng, l.splitter_pct),
                 "rear_wing_pct": range(rng, l.rear_wing_pct),
             },
             "tires": {

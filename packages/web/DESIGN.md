@@ -844,7 +844,7 @@ changed part highlighted in its owner's color (`src/components/CarChange.tsx`, t
   "fastest". Lightness does part of the work (0.60 to 0.95), so the roles stay apart in
   grayscale too. Each role is named in text wherever its color appears; color is never the only
   signal.
-- **Parts you can see** change on the car: wings, body variant, wheelbase, track width and tires.
+- **Parts you can see** change on the car: aero, body variant, wheelbase, track width and tires.
   The changed region (the splitter, the wing and its stalks, the whole body, the tires) is
   outlined in the owner's color, one art pixel outside the car. Wheelbase and track width are
   dimensions, so they are drawn as dimension lines with end ticks: axle to axle along the car's
@@ -938,7 +938,7 @@ whole car and the first leaderboard row are on the opening screen at 1280x720 an
   turn in play is raised. The scrubber stays; the list is the step-by-step way through.
 - **The radio.** A row per post, a 7.5rem column for the seat (its name with a 2px underline in
   its role color, as a car label carries its livery) and the text. Paddock's posts about a change
-  are drawn from the change itself: "Change 1", each parameter "Front wing 50% → 34%", the
+  are drawn from the change itself: "Change 1", each parameter "Front splitter 50% → 34%", the
   reason in quotes, "Expects top speed up on Long Reach" in ink 3. A test reads "Test 2 on Copper
   Quay: 2:02.883, best lap 59.916". A skipped turn reads as a skip under the seat's name. The row
   on screen is raised; rows before it are ink 2. Round labels stick to the top of the list.

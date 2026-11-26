@@ -153,7 +153,7 @@ interface Parsed {
   drivetrain?: string;
   gears?: number[];
   finalDrive?: number;
-  frontWing?: number;
+  splitter?: number;
   rearWing?: number;
   compound?: string;
   tireWidth?: string;
@@ -241,13 +241,9 @@ function checkDesign(design: unknown, ruleset: Ruleset, c: Checker): Parsed {
   const aero = c.object(design, 'aero', '/aero', true);
   if (aero) {
     c.unknownKeys(aero, allowedKeys('aero'), '/aero');
-    p.frontWing = c.number(
-      aero,
-      'front_wing_pct',
-      '/aero/front_wing_pct',
-      range(L, 'front_wing_pct'),
-      { unit: '%' },
-    );
+    p.splitter = c.number(aero, 'splitter_pct', '/aero/splitter_pct', range(L, 'splitter_pct'), {
+      unit: '%',
+    });
     p.rearWing = c.number(aero, 'rear_wing_pct', '/aero/rear_wing_pct', range(L, 'rear_wing_pct'), {
       unit: '%',
     });
@@ -392,8 +388,8 @@ function costLines(p: Parsed, ruleset: Ruleset): CostLine[] {
     add('tire_width', p.tireWidth, k.tire_width[p.tireWidth as Design['tires']['width']]);
   if (p.brakeTier !== undefined)
     add('brake_tier', String(p.brakeTier), k.brake_tier[p.brakeTier - 1]);
-  if (p.frontWing !== undefined)
-    add('front_wing', String(p.frontWing), p.frontWing * k.front_wing_per_pct);
+  if (p.splitter !== undefined)
+    add('splitter', String(p.splitter), p.splitter * k.splitter_per_pct);
   if (p.rearWing !== undefined)
     add('rear_wing', String(p.rearWing), p.rearWing * k.rear_wing_per_pct);
   return lines;
@@ -567,17 +563,17 @@ export function buildCarModel(design: Design, ruleset: Ruleset): CarModel {
     brake.mass_kg +
     design.powertrain.gear_ratios.length * comp.gearbox.mass_per_gear_kg;
 
-  const fw = design.aero.front_wing_pct / 100;
+  const fw = design.aero.splitter_pct / 100;
   const rw = design.aero.rear_wing_pct / 100;
   const cdA =
     aero.body_cd_a +
     Math.max(0, ch.track_width_m - ruleset.limits.track_width_m[0]) *
       aero.body_cd_a_per_m_track_width +
-    fw * aero.front_wing_cd_a_max +
+    fw * aero.splitter_cd_a_max +
     rw * aero.rear_wing_cd_a_max +
     width.cd_a;
-  const clFront = aero.body_cl_a * (aero.body_cop_front_pct / 100) + fw * aero.front_wing_cl_a_max;
-  const clA = aero.body_cl_a + fw * aero.front_wing_cl_a_max + rw * aero.rear_wing_cl_a_max;
+  const clFront = aero.body_cl_a * (aero.body_cop_front_pct / 100) + fw * aero.splitter_cl_a_max;
+  const clA = aero.body_cl_a + fw * aero.splitter_cl_a_max + rw * aero.rear_wing_cl_a_max;
   const aeroBalanceFrontPct = clA > 0 ? (100 * clFront) / clA : aero.body_cop_front_pct;
 
   // Small chassis effects: a balanced car and a wider track grip a little more.

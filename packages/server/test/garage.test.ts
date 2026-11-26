@@ -142,7 +142,7 @@ describe('garage', () => {
       { ...entry, notes: 'edited' },
       { ...entry, name: 'Renamed' },
       { ...entry, agent: { ...entry.agent, model: 'someone-else' } },
-      { ...entry, design: { ...entry.design, aero: { front_wing_pct: 1, rear_wing_pct: 1 } } },
+      { ...entry, design: { ...entry.design, aero: { splitter_pct: 1, rear_wing_pct: 1 } } },
     ]) {
       await expectFailure(() => p.importEntry(changed), 'conflict');
     }
@@ -158,7 +158,7 @@ describe('garage', () => {
     p.removeEntry(entry.id);
     const impostor = {
       ...exported,
-      design: { ...exported.design, aero: { front_wing_pct: 10, rear_wing_pct: 12 } },
+      design: { ...exported.design, aero: { splitter_pct: 10, rear_wing_pct: 12 } },
     };
     const err = await expectFailure(() => p.importEntry(impostor), 'conflict');
     expect(err.message).toMatch(/removed/);
@@ -174,7 +174,7 @@ describe('garage', () => {
     const fresh2 = { ...entry, id: 'new-entry' };
     await expectFailure(() => p.importEntry({ ...fresh2, format: 'v0' }), 'invalid_arguments');
     await expectFailure(
-      () => p.importEntry({ ...fresh2, ruleset: 'formula-b-v9' }),
+      () => p.importEntry({ ...fresh2, ruleset: 'paddock-gt-v9' }),
       'invalid_arguments',
     );
     await expectFailure(
@@ -200,7 +200,7 @@ describe('garage', () => {
       ...real,
       id: 'aaa-fake-random',
       name: 'Fake random',
-      design: { ...real.design, aero: { front_wing_pct: 5, rear_wing_pct: 5 } },
+      design: { ...real.design, aero: { splitter_pct: 5, rear_wing_pct: 5 } },
     };
     const err = await expectFailure(() => p.importEntry(fake), 'forbidden');
     expect(err.message).toMatch(/baselines directory/);
@@ -307,7 +307,7 @@ describe('races', () => {
     expect(request.cars.map((c) => c.car_id)).toEqual(seededGrid(ids, 99));
     expect(detail.result.grid).toEqual(request.cars.map((c) => c.car_id));
     expect(request).toMatchObject({ laps: 2, seed: 99, contact: true });
-    expect(request.ruleset.id).toBe('formula-a-v1');
+    expect(request.ruleset.id).toBe('paddock-gt-v1');
     expect(request.track.id).toBe('bravo-oval');
     expect(request).not.toHaveProperty('record_replay');
 
@@ -787,7 +787,7 @@ describe('ruleset content hash', () => {
     expect(p2.rulesetHash).not.toBe(p1.rulesetHash);
     expect(p2.integrityReport()).toMatchObject({
       ok: false,
-      problems: [{ kind: 'ruleset', id: 'formula-a-v1' }],
+      problems: [{ kind: 'ruleset', id: 'paddock-gt-v1' }],
     });
     expect(logs.join('\n')).toMatch(
       /INTEGRITY: The ruleset file .* is not the ruleset this data directory was created with/,

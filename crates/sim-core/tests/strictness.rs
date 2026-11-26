@@ -16,7 +16,7 @@ fn reference_design() -> Value {
 }
 
 fn ruleset() -> Value {
-    read_repo_json("rules/formula-a-v1.json")
+    read_repo_json("rules/paddock-gt-v1.json")
 }
 
 fn track() -> Value {

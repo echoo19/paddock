@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://paddock.dev/schemas/design.schema.json",
   "title": "Design",
-  "description": "A car design. Agents submit this document. Percent fields are 0-100 numbers, not fractions. Ranges here are the hard limits of ruleset formula-a-v1; the budget cap and minimum mass are checked by validate_design.",
+  "description": "A car design. Agents submit this document. Percent fields are 0-100 numbers, not fractions. Ranges here are the hard limits of ruleset paddock-gt-v1; the budget cap and minimum mass are checked by validate_design.",
   "type": "object",
   "additionalProperties": false,
   "required": ["ruleset", "chassis", "powertrain", "aero", "tires", "brakes"],
@@ -10,7 +10,7 @@
     "ruleset": {
       "description": "Ruleset id this design targets.",
       "type": "string",
-      "const": "formula-a-v1"
+      "const": "paddock-gt-v1"
     },
     "chassis": {
       "type": "object",
@@ -75,12 +75,13 @@
       }
     },
     "aero": {
+      "description": "GT aero: a front splitter with dive planes and a rear wing on a closed body.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["front_wing_pct", "rear_wing_pct"],
+      "required": ["splitter_pct", "rear_wing_pct"],
       "properties": {
-        "front_wing_pct": {
-          "description": "Front wing size, 0 (none) to 100 (max). Downforce vs. drag, and front aero balance.",
+        "splitter_pct": {
+          "description": "Front splitter and dive planes, 0 (none) to 100 (max). Downforce vs. drag, and front aero balance.",
           "type": "number",
           "minimum": 0,
           "maximum": 100
@@ -136,8 +137,9 @@
       "properties": {
         "name": { "type": "string", "minLength": 1, "maxLength": 40 },
         "body_style": {
+          "description": "Closed GT body shape. Cosmetic only: it changes the drawing, not the physics.",
           "type": "string",
-          "enum": ["open_wheel", "prototype", "wedge", "roadster"]
+          "enum": ["coupe", "endurance", "wedge", "fastback"]
         },
         "primary_color": { "$ref": "#/$defs/color" },
         "secondary_color": { "$ref": "#/$defs/color" },

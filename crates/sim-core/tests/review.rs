@@ -15,7 +15,7 @@ use sim_core::{
 use common::read_repo_json;
 
 fn rules_value() -> Value {
-    read_repo_json("rules/formula-a-v1.json")
+    read_repo_json("rules/paddock-gt-v1.json")
 }
 
 fn rules() -> Ruleset {
@@ -77,7 +77,7 @@ fn finding_1_wheel_lift_conserves_load() {
         d["chassis"]["track_width_m"] = json!(1.5);
         d["chassis"]["weight_dist_front_pct"] = json!(60);
         d["chassis"]["roll_stiffness_front_pct"] = json!(30);
-        d["aero"]["front_wing_pct"] = json!(100);
+        d["aero"]["splitter_pct"] = json!(100);
         d["aero"]["rear_wing_pct"] = json!(0);
         d["tires"]["compound"] = json!("soft");
         d["brakes"]["size_tier"] = json!(3);
@@ -404,7 +404,7 @@ fn finding_5_initial_speed_limit_and_non_reversing_drag() {
 
     // Drag alone on a light, draggy car at an absurd speed still only slows it.
     let s = spec(&design(|d| {
-        d["aero"]["front_wing_pct"] = json!(100);
+        d["aero"]["splitter_pct"] = json!(100);
         d["aero"]["rear_wing_pct"] = json!(100);
     }));
     let mut car = CarState::new(&s, 0.0, 0.0, 0.0, 1e6);
@@ -582,7 +582,7 @@ fn finding_15_tiny_overspend_is_over_budget() {
     d["tires"]["compound"] = json!("soft");
     d["tires"]["width"] = json!("standard");
     d["brakes"]["size_tier"] = json!(2);
-    d["aero"]["front_wing_pct"] = json!(40.000004);
+    d["aero"]["splitter_pct"] = json!(40.000004);
     d["aero"]["rear_wing_pct"] = json!(100);
     let result = api::validate_design(&d, &rules()).unwrap();
     assert!(

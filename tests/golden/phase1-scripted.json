@@ -1,7 +1,7 @@
 {
   "description": "Gate 1 golden scripted runs. Hashes recorded from the WASM simulator; see golden-replays.test.ts.",
   "sim_version": "0.6.0",
-  "ruleset": "rules/formula-a-v1.json",
+  "ruleset": "rules/paddock-gt-v1.json",
   "cases": [
     {
       "name": "reference launch, corner, brake, spin",
@@ -54,7 +54,7 @@
           "steer": 0.05
         }
       ],
-      "replay_hash": "847ebfc237e8a09c387d4f02605a7f5785dcb9a7c4efc0e0c9796cf26898cd09",
+      "replay_hash": "6ff283ae07a29ec3b039396d97cfc5b4b53fdc8b49f478942e5df407b59be35d",
       "final_speed_ms": 12.196282510098051
     },
     {
@@ -90,7 +90,7 @@
           "steer": 0
         }
       ],
-      "replay_hash": "c4f9b33d24e335cc1bce1625e7c19364171ce159d35ff638407fc29fdd0fa059",
+      "replay_hash": "a283c097340d3300a373bf2e39c2ce34e064aac2c9423839fa7051d15dc3709a",
       "final_speed_ms": 7.193739572661633
     },
     {
@@ -108,7 +108,7 @@
           "steer": 0
         }
       ],
-      "replay_hash": "b457f10d7f191fe7c90ecfd62ae194e4c323d9db6aad7816865b0755f2a80ff8",
+      "replay_hash": "ceb404fd0150132b5013cc3075a6568a1a1feb2946e479f80cf0af53ca0e3a8e",
       "final_speed_ms": 8.114156783562942
     },
     {
@@ -144,7 +144,7 @@
           "steer": 0.15
         }
       ],
-      "replay_hash": "cc651ddaab81f270b0a518f4c00ae26e7c38a00738322d549f923eabe1864e8e",
+      "replay_hash": "9693db1dc50fcae592ab599025ef11b61f951e3a73429c3f9ef85020501948b4",
       "final_speed_ms": 1.074238579096544
     },
     {
@@ -162,7 +162,7 @@
           "steer": 0
         }
       ],
-      "replay_hash": "6eced8e53f2f620487f961b89c7deb17ac5e9c42134b3f4dc552ba21af66e824",
+      "replay_hash": "c2aed701855e884da372e568b86935efdb71b5e6b9a9ad09ccffa03367be3615",
       "final_speed_ms": 60.52796951125222
     },
     {
@@ -180,7 +180,7 @@
           "steer": 0
         }
       ],
-      "replay_hash": "f7b2b52ef94c11db378ff826d91eb8cb6114ff38998e527e3e90552f2f4492ce",
+      "replay_hash": "7f7f01f2f7ec538bb27720fa4b8786e3e1fa4c8e0b50df8bdfaa15b355001413",
       "final_speed_ms": 1.7028978024525634e-110
     }
   ]

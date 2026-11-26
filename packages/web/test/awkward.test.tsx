@@ -472,7 +472,7 @@ describe('screens with awkward data', () => {
         closed_reason: 'ruleset changed',
         verification: 'self_declared',
         sim_version: '0.1.0',
-        ruleset: 'formula-a-v1',
+        ruleset: 'paddock-gt-v1',
         ruleset_hash: 'a'.repeat(64),
         protocol: 'paddock-standard-v1',
         created_at: e.created_at,

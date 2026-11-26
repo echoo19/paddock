@@ -26,7 +26,7 @@ const PUBLIC_TRACKS: [&str; 3] = [
 fn request_json(track: Value, laps: u32, seed: u32) -> Value {
     json!({
         "design": read_repo_json("schemas/examples/design.reference.json"),
-        "ruleset": read_repo_json("rules/formula-a-v1.json"),
+        "ruleset": read_repo_json("rules/paddock-gt-v1.json"),
         "track": track, "laps": laps, "seed": seed,
     })
 }

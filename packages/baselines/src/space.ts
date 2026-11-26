@@ -37,7 +37,7 @@ export interface CostLines {
   tire_compound: number;
   tire_width: number;
   brake_tier: number;
-  front_wing: number;
+  splitter: number;
   rear_wing: number;
   total: number;
 }
@@ -56,7 +56,7 @@ export function designCost(d: Design, rs: Ruleset): CostLines {
     tire_compound: c.tire_compound[d.tires.compound],
     tire_width: c.tire_width[d.tires.width],
     brake_tier: at(c.brake_tier, d.brakes.size_tier - 1, 'brake cost'),
-    front_wing: d.aero.front_wing_pct * c.front_wing_per_pct,
+    splitter: d.aero.splitter_pct * c.splitter_per_pct,
     rear_wing: d.aero.rear_wing_pct * c.rear_wing_per_pct,
   };
   const total =
@@ -65,7 +65,7 @@ export function designCost(d: Design, rs: Ruleset): CostLines {
     lines.tire_compound +
     lines.tire_width +
     lines.brake_tier +
-    lines.front_wing +
+    lines.splitter +
     lines.rear_wing;
   return { ...lines, total };
 }
@@ -114,7 +114,7 @@ export function isLegal(d: Design, rs: Ruleset): boolean {
     if (i > 0 && !(r < (p.gear_ratios[i - 1] ?? NaN))) return false;
   }
   if (!inR(p.final_drive, L.final_drive)) return false;
-  if (!inR(d.aero.front_wing_pct, L.front_wing_pct)) return false;
+  if (!inR(d.aero.splitter_pct, L.splitter_pct)) return false;
   if (!inR(d.aero.rear_wing_pct, L.rear_wing_pct)) return false;
   if (!Number.isInteger(d.brakes.size_tier) || !inR(d.brakes.size_tier, L.brake_tier)) return false;
   if (!inR(d.brakes.bias_front_pct, L.brake_bias_front_pct)) return false;
@@ -181,7 +181,7 @@ export function tidy(d: Design, rs: Ruleset): Design {
       final_drive: cl(d.powertrain.final_drive, 'final_drive', PRECISION.ratio),
     },
     aero: {
-      front_wing_pct: cl(d.aero.front_wing_pct, 'front_wing_pct', PRECISION.pct),
+      splitter_pct: cl(d.aero.splitter_pct, 'splitter_pct', PRECISION.pct),
       rear_wing_pct: cl(d.aero.rear_wing_pct, 'rear_wing_pct', PRECISION.pct),
     },
     tires: { compound: d.tires.compound, width: d.tires.width },
@@ -212,7 +212,7 @@ export const PARAMETERS = [
   'engine_tier',
   'drivetrain',
   'gearing',
-  'front_wing',
+  'splitter',
   'rear_wing',
   'tire_compound',
   'tire_width',

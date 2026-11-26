@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { canonicalJson, loadRuleset } from '../src/protocol.js';
-import { fitWings } from '../src/optimizer.js';
+import { fitAero } from '../src/optimizer.js';
 import { REFERENCE_DESIGN } from '../src/reference.js';
 import { designCost, isLegal, tidy } from '../src/space.js';
 import { sampleValues, TIP_PARAMETERS, tipValue, withValue } from '../src/tips.js';
 
 const rs = loadRuleset();
 const reference = tidy(REFERENCE_DESIGN, rs);
-const fullSpend = fitWings(reference, rs);
+const fullSpend = fitAero(reference, rs);
 
 describe('tip sweeps', () => {
   it('set exactly the requested value and keep the car legal, or give up', () => {
@@ -35,8 +35,8 @@ describe('tip sweeps', () => {
       for (const v of sampleValues(p, fullSpend, fullSpend, rs)) {
         const d = withValue(fullSpend, p, v, rs);
         if (!d) continue;
-        // The freed points go to the wings, unless both wings are already full size.
-        const full = d.aero.front_wing_pct === 100 && d.aero.rear_wing_pct === 100;
+        // The freed points go to the aero, unless the splitter and wing are already full size.
+        const full = d.aero.splitter_pct === 100 && d.aero.rear_wing_pct === 100;
         if (!full) expect(designCost(d, rs).total).toBeGreaterThan(rs.budget_cap - 0.5);
       }
     }

@@ -37,7 +37,7 @@ The toolchain (Rust, wasm-bindgen, pnpm, Playwright browsers, package caches) li
 
 ```
 schemas/            JSON Schemas (source of truth), SIM_API.md, examples/
-rules/              formula-a-v1.json
+rules/              paddock-gt-v1.json
 tracks/             public track files
 crates/sim-core     physics, tires, aero, driver, tracks, telemetry (Rust)
 crates/sim-wasm     wasm-bindgen wrapper, built to crates/sim-wasm/pkg

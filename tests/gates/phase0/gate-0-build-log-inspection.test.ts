@@ -520,7 +520,7 @@ describe('gate 0: inspection claim rules by verdict', () => {
       expectAccepted('inspection', optional);
       // A named parameter that did not change makes the entry untestable, never testable.
       const unchanged = withVerdict(verdict);
-      first(unchanged).unchanged = ['aero.front_wing_pct'];
+      first(unchanged).unchanged = ['aero.splitter_pct'];
       expectRejected('inspection', unchanged, '/claims/0/unchanged');
     }
   });
@@ -530,12 +530,12 @@ describe('gate 0: inspection claim rules by verdict', () => {
     const c = bareClaim(doc);
     c.verdict = 'untestable';
     expectRejected('inspection', doc, '/claims/0/untestable_reason');
-    c.untestable_reason = 'aero.front_wing_pct did not change from the parent';
+    c.untestable_reason = 'aero.splitter_pct did not change from the parent';
     c.entry = {
       ...(c.entry as JsonObject),
-      parameters: ['aero.rear_wing_pct', 'aero.front_wing_pct'],
+      parameters: ['aero.rear_wing_pct', 'aero.splitter_pct'],
     };
-    c.unchanged = ['aero.front_wing_pct'];
+    c.unchanged = ['aero.splitter_pct'];
     expectAccepted('inspection', doc);
   });
 

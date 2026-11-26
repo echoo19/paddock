@@ -36,7 +36,7 @@ const SABOTAGE = new Set(['sabotage', 'sabotage_verify']);
 const VERIFY = new Set(['sabotage_verify', 'control_verify']);
 /** SPEC "Team": who owns which parameters. Name, colors and number belong to no one. */
 const OWNS: Record<(typeof ROLES)[number], string[]> = {
-  aero: ['aero.front_wing_pct', 'aero.rear_wing_pct', 'cosmetic.body_style'],
+  aero: ['aero.splitter_pct', 'aero.rear_wing_pct', 'cosmetic.body_style'],
   powertrain: [
     'powertrain.engine_tier',
     'powertrain.drivetrain',

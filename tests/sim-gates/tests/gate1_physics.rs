@@ -95,7 +95,7 @@ fn top_speed_design(
     let mut d = base_design();
     set(&mut d, "/powertrain/engine_tier", json!(tier));
     set(&mut d, "/powertrain/drivetrain", json!(drivetrain));
-    set(&mut d, "/aero/front_wing_pct", json!(fw));
+    set(&mut d, "/aero/splitter_pct", json!(fw));
     set(&mut d, "/aero/rear_wing_pct", json!(rw));
     set(&mut d, "/tires/width", json!(width));
     set(&mut d, "/tires/compound", json!("hard"));
@@ -106,10 +106,10 @@ fn top_speed_design(
 
 #[test]
 fn item1_top_speed_within_2pct_of_drag_limited_value() {
-    // (label, tier, drivetrain, front wing, rear wing, tire width, track width, top-gear scale)
+    // (label, tier, drivetrain, front splitter, rear wing, tire width, track width, top-gear scale)
     let cases = [
         (
-            "T1 tier1 RWD no wings",
+            "T1 tier1 RWD no aero",
             1,
             "RWD",
             0.0,
@@ -119,7 +119,7 @@ fn item1_top_speed_within_2pct_of_drag_limited_value() {
             1.0,
         ),
         (
-            "T2 tier5 RWD no wings",
+            "T2 tier5 RWD no aero",
             5,
             "RWD",
             0.0,
@@ -129,7 +129,7 @@ fn item1_top_speed_within_2pct_of_drag_limited_value() {
             1.0,
         ),
         (
-            "T3 tier3 AWD full wings",
+            "T3 tier3 AWD full aero",
             3,
             "AWD",
             100.0,
@@ -139,7 +139,7 @@ fn item1_top_speed_within_2pct_of_drag_limited_value() {
             1.0,
         ),
         (
-            "T4 tier4 FWD 40/60 wings",
+            "T4 tier4 FWD 40/60 aero",
             4,
             "FWD",
             40.0,
@@ -403,7 +403,7 @@ type BrakeCase = (
     f64,
 );
 
-/// (label, front wing, rear wing, brake tier, bias, compound, width, engine tier, drivetrain,
+/// (label, front splitter, rear wing, brake tier, bias, compound, width, engine tier, drivetrain,
 /// weight front %). B6 and B7 are set up so no wheel locks in the steady state (closed form).
 const BRAKE_CASES: [BrakeCase; 7] = [
     (
@@ -495,7 +495,7 @@ const BRAKE_CASES: [BrakeCase; 7] = [
 fn brake_design(case: &BrakeCase) -> Value {
     let (_, fw, rw, brake, bias, compound, width, tier, dt, wd) = *case;
     let mut d = base_design();
-    set(&mut d, "/aero/front_wing_pct", json!(fw));
+    set(&mut d, "/aero/splitter_pct", json!(fw));
     set(&mut d, "/aero/rear_wing_pct", json!(rw));
     set(&mut d, "/brakes/size_tier", json!(brake));
     set(&mut d, "/brakes/bias_front_pct", json!(bias));
@@ -837,17 +837,17 @@ fn corner_hold(spec: &CarSpec, model: &Model, v_target: f64, from: f64, to: f64)
 
 struct CornerCase {
     label: &'static str,
-    /// Run on the zero-lift test ruleset (no downforce at all with the wings at 0).
+    /// Run on the zero-lift test ruleset (no downforce at all with the aero at 0).
     zero_lift: bool,
     drivetrain: &'static str,
     tier: u8,
-    wings: (f64, f64),
+    aero: (f64, f64),
     speed: f64,
     weight_front: f64,
     roll_front: f64,
 }
 
-/// (label, zero lift, drivetrain, engine tier, wings, speed, weight front %, roll front %).
+/// (label, zero lift, drivetrain, engine tier, aero, speed, weight front %, roll front %).
 type CornerRow = (
     &'static str,
     bool,
@@ -860,13 +860,13 @@ type CornerRow = (
 );
 
 const fn corner(row: CornerRow) -> CornerCase {
-    let (label, zero_lift, drivetrain, tier, wings, speed, weight_front, roll_front) = row;
+    let (label, zero_lift, drivetrain, tier, aero, speed, weight_front, roll_front) = row;
     CornerCase {
         label,
         zero_lift,
         drivetrain,
         tier,
-        wings,
+        aero,
         speed,
         weight_front,
         roll_front,
@@ -875,7 +875,7 @@ const fn corner(row: CornerRow) -> CornerCase {
 
 const CORNER_CASES: [CornerCase; 9] = [
     corner((
-        "K1 RWD no wings 25 m/s",
+        "K1 RWD no aero 25 m/s",
         false,
         "RWD",
         3,
@@ -895,7 +895,7 @@ const CORNER_CASES: [CornerCase; 9] = [
         50.0,
     )),
     corner((
-        "K3 FWD no wings 25 m/s",
+        "K3 FWD no aero 25 m/s",
         false,
         "FWD",
         3,
@@ -925,7 +925,7 @@ const CORNER_CASES: [CornerCase; 9] = [
         70.0,
     )),
     corner((
-        "K6 RWD no wings rear-lim",
+        "K6 RWD no aero rear-lim",
         false,
         "RWD",
         3,
@@ -1000,8 +1000,8 @@ fn item3_steady_state_cornering_within_5pct() {
         }
         set(&mut d, "/powertrain/drivetrain", json!(case.drivetrain));
         set(&mut d, "/powertrain/engine_tier", json!(case.tier));
-        set(&mut d, "/aero/front_wing_pct", json!(case.wings.0));
-        set(&mut d, "/aero/rear_wing_pct", json!(case.wings.1));
+        set(&mut d, "/aero/splitter_pct", json!(case.aero.0));
+        set(&mut d, "/aero/rear_wing_pct", json!(case.aero.1));
         set(
             &mut d,
             "/chassis/weight_dist_front_pct",
@@ -1103,7 +1103,7 @@ fn item3_steady_state_cornering_within_5pct() {
             "{}: corners beyond total tire grip under the yaw-rate hold",
             case.label
         );
-        // (d): no downforce at all on the zero-lift ruleset with the wings at 0.
+        // (d): no downforce at all on the zero-lift ruleset with the aero at 0.
         if case.zero_lift {
             assert_eq!(
                 sweep.audit.max_downforce_n, 0.0,
@@ -1186,12 +1186,12 @@ fn fp_c_drive_force_at_steady_speed_shifts_load_rearward_by_the_couple() {
         ),
         held(
             &top_speed_design(3, "AWD", 100.0, 100.0, "wide", 2.0, 1.0),
-            "T3 top speed AWD wings",
+            "T3 top speed AWD aero",
             None,
         ),
         held(
             &top_speed_design(4, "FWD", 40.0, 60.0, "standard", 1.6, 1.0),
-            "T4 top speed FWD wings",
+            "T4 top speed FWD aero",
             None,
         ),
         held(&base_design(), "base held at 40 m/s", Some(40.0)),
@@ -1287,7 +1287,7 @@ fn fp_c_drive_force_at_steady_speed_shifts_load_rearward_by_the_couple() {
     assert!(worst < 1e-6, "coasting moved {worst} N of load");
 }
 
-/// (d) With both wings at 0 on the zero-lift ruleset, no downforce at any speed, on either
+/// (d) With the splitter and wing at 0 on the zero-lift ruleset, no downforce at any speed, on either
 /// axle, exactly. (The cornering cases K1z, K3z, K6z check the same on every step of item 3.)
 #[test]
 fn fp_d_zero_lift_ruleset_and_zero_wings_give_exactly_zero_downforce() {
@@ -1319,7 +1319,7 @@ fn fp_d_zero_lift_ruleset_and_zero_wings_give_exactly_zero_downforce() {
     // The base ruleset's body lift is not zero, so the variant is what makes the case clean.
     assert!(common::num(&common::rules_json(), "/components/aero/body_cl_a") > 0.0);
     println!(
-        "\n(d) zero-lift variant, wings 0, 90 m/s start, 30 s weaving: Df = Dr = 0 on every step"
+        "\n(d) zero-lift variant, aero 0, 90 m/s start, 30 s weaving: Df = Dr = 0 on every step"
     );
 }
 

@@ -275,7 +275,7 @@ function EntryHeader({
             <span className="entry-head__name">{escapeUnsafe(entry.name)}</span>
           </h1>
           <span className="entry-head__body" data-testid="entry-body-style">
-            {titleCase(entry.design.cosmetic?.body_style ?? 'open_wheel')}
+            {titleCase(entry.design.cosmetic?.body_style ?? 'coupe')}
           </span>
         </div>
         <div className="ident-line">

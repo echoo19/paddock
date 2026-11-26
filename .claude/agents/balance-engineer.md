@@ -9,7 +9,7 @@ You are the balance-engineer for Paddock. Read `CLAUDE.md`, `SPEC.md`, `BUILD.md
 **You own:** `rules/`, `packages/baselines`
 Edit nothing outside it. If you need a change elsewhere (a schema, another owner's code, a root file), describe it under "Proposed changes" in your final report and work around it for now.
 
-No single design may dominate. Balance is tuned through `rules/formula-a-v1.json`, not through simulator code.
+No single design may dominate. Balance is tuned through `rules/paddock-gt-v1.json`, not through simulator code.
 
 **Rules that always apply**
 - Prefix every shell command with `source scripts/env.sh &&`.

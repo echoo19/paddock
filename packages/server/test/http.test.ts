@@ -134,7 +134,7 @@ describe('REST', () => {
       app: 'paddock',
       sim_backend: 'stub',
       sim_version: '0.0.0-stub',
-      ruleset: 'formula-a-v1',
+      ruleset: 'paddock-gt-v1',
       benchmark_locked: false,
       operator: false,
       integrity_problems: 0,
@@ -375,7 +375,7 @@ describe('REST', () => {
       'GET',
       '/api/rules',
     );
-    expect(rules.body.ruleset.id).toBe('formula-a-v1');
+    expect(rules.body.ruleset.id).toBe('paddock-gt-v1');
     const tracks = await api<{ id: string }[]>('GET', '/api/tracks');
     expect(tracks.body.map((t) => t.id)).toEqual(['alpha-ring', 'bravo-oval', 'charlie-loop']);
     expect((await api<unknown[]>('GET', '/api/tracks?held_out=1')).body).toHaveLength(8);

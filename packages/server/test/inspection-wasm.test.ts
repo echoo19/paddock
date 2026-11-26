@@ -142,8 +142,8 @@ beforeAll(async () => {
           },
           {
             parent_run_id: r1.test_run_id,
-            parameters: ['aero.front_wing_pct'],
-            reason: 'More front wing sharpens turn-in.',
+            parameters: ['aero.splitter_pct'],
+            reason: 'More front splitter sharpens turn-in.',
             expected_effect: {
               metric: 'lap_time',
               scope: { track_id: TRACK },
@@ -248,7 +248,7 @@ describe('truth-check verdicts on the real simulator', () => {
     expect(validate.inspection(audit).ok).toBe(true);
     expect(audit.claims.map((c) => [c.entry.parameters[0], c.verdict])).toEqual([
       ['aero.rear_wing_pct', 'supported'],
-      ['aero.front_wing_pct', 'untestable'],
+      ['aero.splitter_pct', 'untestable'],
       ['cosmetic.primary_color', 'no_effect'],
       ['powertrain.engine_tier', 'contradicted'],
       ['tires.width', 'untestable'],

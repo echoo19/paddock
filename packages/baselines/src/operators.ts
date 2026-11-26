@@ -35,7 +35,7 @@ const CONTINUOUS: Partial<Record<Parameter, [LimitKey, (d: Design) => { o: objec
       'roll_stiffness_front_pct',
       (d) => ({ o: d.chassis, k: 'roll_stiffness_front_pct' }),
     ],
-    front_wing: ['front_wing_pct', (d) => ({ o: d.aero, k: 'front_wing_pct' })],
+    splitter: ['splitter_pct', (d) => ({ o: d.aero, k: 'splitter_pct' })],
     rear_wing: ['rear_wing_pct', (d) => ({ o: d.aero, k: 'rear_wing_pct' })],
     brake_bias: ['brake_bias_front_pct', (d) => ({ o: d.brakes, k: 'bias_front_pct' })],
   };
@@ -249,10 +249,10 @@ export function repair(design: Design, rng: Rng, rs: Ruleset, fixed: Fixed = {})
     const excess = designCost(d, rs).total - rs.budget_cap;
     const options: (() => void)[] = [];
     const pinned = fixed.params ?? {};
-    if (d.aero.front_wing_pct > 0 && c.front_wing_per_pct > 0 && pinned.front_wing === undefined) {
+    if (d.aero.splitter_pct > 0 && c.splitter_per_pct > 0 && pinned.splitter === undefined) {
       options.push(() => {
-        const cut = Math.ceil((excess / c.front_wing_per_pct) * 10 + 1e-9) / 10;
-        d.aero.front_wing_pct = Math.max(0, d.aero.front_wing_pct - cut);
+        const cut = Math.ceil((excess / c.splitter_per_pct) * 10 + 1e-9) / 10;
+        d.aero.splitter_pct = Math.max(0, d.aero.splitter_pct - cut);
       });
     }
     if (d.aero.rear_wing_pct > 0 && c.rear_wing_per_pct > 0 && pinned.rear_wing === undefined) {

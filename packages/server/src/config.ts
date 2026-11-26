@@ -70,7 +70,7 @@ export function resolvePaths(
     dataDir: pick(overrides.dataDir, 'PADDOCK_DATA_DIR', () => join(process.cwd(), 'data')),
     tracksDir: pick(overrides.tracksDir, 'PADDOCK_TRACKS_DIR', () => fromRoot('tracks')),
     rulesetPath: pick(overrides.rulesetPath, 'PADDOCK_RULESET', () =>
-      fromRoot('rules', 'formula-a-v1.json'),
+      fromRoot('rules', 'paddock-gt-v1.json'),
     ),
     baselinesDir: nullable(overrides.baselinesDir, 'PADDOCK_BASELINES_DIR', () =>
       fromRoot('packages', 'baselines', 'entries'),

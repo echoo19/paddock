@@ -240,7 +240,7 @@ export function syntheticRace(opts: SyntheticOptions): { replay: Replay; result:
     format: 'paddock-replay-1',
     kind: opts.kind ?? 'race',
     sim_version: '0.0.0-synthetic',
-    ruleset: 'formula-a-v1',
+    ruleset: 'paddock-gt-v1',
     seed: 1,
     laps,
     track,

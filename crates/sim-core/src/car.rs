@@ -182,16 +182,16 @@ impl CarSpec {
             * (ch.wheelbase_m * ch.wheelbase_m + ch.track_width_m * ch.track_width_m)
             / 12.0;
 
-        let fw = design.aero.front_wing_pct / 100.0;
+        let fw = design.aero.splitter_pct / 100.0;
         let rw = design.aero.rear_wing_pct / 100.0;
         let min_track = ruleset.limits.track_width_m[0];
         let drag_area_m2 = aero.body_cd_a
             + (ch.track_width_m - min_track).max(0.0) * aero.body_cd_a_per_m_track_width
             + width.cd_a
-            + fw * aero.front_wing_cd_a_max
+            + fw * aero.splitter_cd_a_max
             + rw * aero.rear_wing_cd_a_max;
         let cop = aero.body_cop_front_pct / 100.0;
-        let lift_area_front_m2 = aero.body_cl_a * cop + fw * aero.front_wing_cl_a_max;
+        let lift_area_front_m2 = aero.body_cl_a * cop + fw * aero.splitter_cl_a_max;
         let lift_area_rear_m2 = aero.body_cl_a * (1.0 - cop) + rw * aero.rear_wing_cl_a_max;
 
         // Lateral curve sin(C atan(B alpha)): its far-slip value is sin(C pi/2) = sliding ratio
