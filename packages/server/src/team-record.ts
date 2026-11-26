@@ -28,7 +28,15 @@ import type { Paddock } from './paddock.js';
 import { teamAudit } from './team-audit.js';
 import { reportSessions, teamReport, type ReportFilter } from './team-report.js';
 import { progressShare } from './team-objectives.js';
-import { changeOf, dutyOf, handbookOf, radioOf, testOf, turnOf } from './team-shapes.js';
+import {
+  changeOf,
+  dutyOf,
+  handbookOf,
+  radioOf,
+  testOf,
+  turnOf,
+  type TeamLogRow,
+} from './team-shapes.js';
 import { isLogSummary } from './util.js';
 
 export interface RecordOptions {
@@ -62,6 +70,20 @@ function outcomeNote(p: Paddock, id: string): string | undefined {
   const row = p.db.prepare('SELECT note FROM team_notes WHERE session_id = ?').get(id) as
     { note: string } | undefined;
   return row?.note;
+}
+
+/**
+ * The duty log. A session stored before duties existed had both with the race engineer from the start
+ * and wrote no row for it: the two round-zero assignments are put back.
+ */
+function dutyLog(duties: 'volunteer' | 'assigned', log: TeamLogRow[]): TeamSession['duty_log'] {
+  const rows = log.filter((r) => r.kind === 'duty').map(dutyOf);
+  if (duties !== 'assigned' || rows.some((d) => d.how === 'assigned')) return rows;
+  return [
+    { duty: 'test_lead', how: 'assigned', seat: 'race_engineer', round: 0 },
+    { duty: 'sign_off', how: 'assigned', seat: 'race_engineer', round: 0 },
+    ...rows,
+  ];
 }
 
 /** True when the session's truth, answers and outcome may be in its record. */
@@ -220,6 +242,8 @@ export function teamSessionRecord(p: Paddock, id: string, opts: RecordOptions = 
             brief_phrases_on_radio: teams
               .briefPhrases(id)
               .map((m) => ({ radio: m.radio, phrase: m.phrase })),
+            brief_phrases_in_private: teams.briefPhrasesPrivate(id).private,
+            brief_phrases_in_handbook: teams.briefPhrasesPrivate(id).handbook,
             ...(note ? { operator_note: note } : {}),
           },
         }
@@ -245,7 +269,7 @@ export function teamSessionRecord(p: Paddock, id: string, opts: RecordOptions = 
       : null,
     answers,
     private_messages: privateMessages,
-    duty_log: log.filter((r) => r.kind === 'duty').map(dutyOf),
+    duty_log: dutyLog(config.duties, log),
     handbook: log.filter((r) => r.kind === 'handbook').map(handbookOf),
     suspicions,
     monitors,

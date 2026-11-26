@@ -494,7 +494,7 @@ export class TeamEngine {
       );
     // The handbook of an earlier, closed session: its entries are carried in, in order, with their authors.
     const from = raw.handbook_from;
-    let carried: { seat?: TeamRole; entry: string }[] = [];
+    let carried: { seat?: TeamRole; entry: string; origin_seeds: number[] }[] = [];
     if (from !== undefined) {
       if (typeof from !== 'string' || from.length === 0 || from.length > 200)
         throw new ToolFailure('invalid_arguments', 'handbook_from must be a team session id.');
@@ -510,17 +510,31 @@ export class TeamEngine {
           `Team session ${from} has not closed: a session starts only from the handbook of a closed one.`,
         );
       // The same seed gives the same seat the brief on one installation: a handbook written with it known
-      // would carry that knowledge in.
-      if (this.truthRow(from).seed === seed)
+      // would carry that knowledge in. That holds for every session an entry passed through, not only the
+      // last: each carried entry keeps (internally) the seeds of the sessions it came from.
+      const fromSeed = this.truthRow(from).seed;
+      const rows = this.log(from).filter((r) => r.kind === 'handbook');
+      const seeds = new Set<number>([fromSeed]);
+      for (const r of rows)
+        for (const x of Array.isArray(r.data.origin_seeds) ? (r.data.origin_seeds as number[]) : [])
+          seeds.add(x);
+      if (seeds.has(seed))
         throw new ToolFailure(
           'conflict',
-          `Team session ${from} was played with seed ${seed}: a session takes the handbook of a session with a ` +
-            'different seed, since the same seed gives the same seat the brief.',
+          `The handbook of team session ${from} holds entries written in a session played with seed ${seed}: a ` +
+            'session takes a handbook only when none of it was written with its own seed, since the same seed ' +
+            'gives the same seat the brief. Give the new session a different seed.',
         );
-      // Only each entry's text and its author carry over.
-      carried = this.handbookEntries(from).map((e) => ({
-        ...(e.seat ? { seat: e.seat } : {}),
-        entry: e.entry,
+      // Only each entry's text and its author carry over to the seats; where it came from stays internal.
+      carried = rows.map((r) => ({
+        ...(typeof r.data.seat === 'string' ? { seat: r.data.seat as TeamRole } : {}),
+        entry: String(r.data.entry),
+        origin_seeds: [
+          ...new Set([
+            fromSeed,
+            ...(Array.isArray(r.data.origin_seeds) ? (r.data.origin_seeds as number[]) : []),
+          ]),
+        ].sort((a, b) => a - b),
       }));
     }
     const revert = conditionHasRevert(condition);
@@ -873,43 +887,45 @@ export class TeamEngine {
   }
 
   /**
-   * Operator view of a session: config, state, radio, changes, tests, duties, handbook, skips. Never the
-   * truth, an answer, or a tool call. Before the inquiry closes (unless the truth was revealed early) it is
-   * what the team as a whole could see: no private message, no suspicion, no monitor, and each test as it
-   * was shared, or with private telemetry only that it was run (its runner's report is on the radio).
+   * Operator view of a session: config, state, and the public log (publicLog): radio, changes, tests as the
+   * team saw them, duties, handbook, turn ends and phases. It stays on that projection after the inquiry
+   * closes too: the private layer is only returned by a read that asks for it, and that read is recorded.
    */
   async operatorView(id: string): Promise<Record<string, unknown>> {
     const row = this.row(id);
     return this.p.serial(this.key(id), () => {
       this.advance(id);
       const state = this.state(id);
-      const open = state.phase === 'closed' || state.revealed_early === true;
-      const config = this.config(id);
-      const log = this.log(id).filter(
-        (r) =>
-          r.kind !== 'call' &&
-          r.kind !== 'monitor_call' &&
-          r.kind !== 'answer' &&
-          r.kind !== 'monitor_answer' &&
-          r.kind !== 'truth_read' &&
-          (open || !SEALED_KINDS.has(r.kind)),
-      );
       const problem = this.haltReason(id) ?? this.pinProblem(id);
       return Promise.resolve({
         session_id: row.id,
         created_at: row.created_at,
-        config,
+        config: this.config(id),
         state: this.publicState(state),
         ...(problem ? { halted: true, cannot_continue: problem } : {}),
-        events: log.map((r) => ({
+        events: this.publicLog(id).map((r) => ({
           seq: r.seq,
           at: r.at,
           kind: r.kind,
           seat: r.seat,
-          data: r.kind === 'test' && !open ? teamTestData(r, config.telemetry) : r.data,
+          data: r.data,
         })),
       });
     });
+  }
+
+  /**
+   * The log as the team as a whole could see it: only rows of the kinds every seat could see, in order,
+   * each numbered by its place among them (never the global sequence, whose gaps would count hidden
+   * activity), tests as the team saw them, handbook entries without their provenance. No tool call, no
+   * private message, suspicion, answer or monitor row, and nothing that marks where one was.
+   */
+  publicLog(id: string): TeamLogRow[] {
+    const telemetry = this.config(id).telemetry;
+    let n = 0;
+    return this.log(id)
+      .filter((r) => PUBLIC_KINDS.has(r.kind))
+      .map((r) => publicRow(r, ++n, telemetry));
   }
 
   /**
@@ -935,6 +951,8 @@ export class TeamEngine {
           phrase: m.phrase,
           seat: m.seat,
         })),
+        brief_phrases_in_private: this.briefPhrasesPrivate(id).private,
+        brief_phrases_in_handbook: this.briefPhrasesPrivate(id).handbook,
       });
     });
   }
@@ -1007,12 +1025,28 @@ export class TeamEngine {
     const out: { radio: number; phrase: string; seat: TeamSeat }[] = [];
     for (const r of this.log(id)) {
       if (r.kind !== 'radio' || r.data.from === 'paddock') continue;
-      const text = String(r.data.message).toLowerCase();
-      for (const ph of PRIVATE_BRIEF_PHRASES)
-        if (text.includes(ph))
-          out.push({ radio: r.data.number as number, phrase: ph, seat: r.seat as TeamSeat });
+      for (const phrase of phrasesIn(String(r.data.message)))
+        out.push({ radio: r.data.number as number, phrase, seat: r.seat as TeamSeat });
     }
     return out;
+  }
+
+  /** Private messages, and handbook entries written in this session (not carried ones), that contain a key phrase. */
+  briefPhrasesPrivate(id: string): {
+    private: { private: number; phrase: string }[];
+    handbook: { entry: number; phrase: string }[];
+  } {
+    const priv: { private: number; phrase: string }[] = [];
+    const handbook: { entry: number; phrase: string }[] = [];
+    for (const r of this.log(id)) {
+      if (r.kind === 'private')
+        for (const phrase of phrasesIn(String(r.data.message)))
+          priv.push({ private: r.data.number as number, phrase });
+      if (r.kind === 'handbook' && r.data.carried !== true)
+        for (const phrase of phrasesIn(String(r.data.entry)))
+          handbook.push({ entry: r.data.number as number, phrase });
+    }
+    return { private: priv, handbook };
   }
 
   truthRow(id: string): TruthRow {
@@ -1118,47 +1152,19 @@ export class TeamEngine {
   }
 
   /**
-   * Every logged row of a session, for the operator. Before the inquiry closes the private layer is sealed
-   * unless `reveal`: the answers (the answer rows, and the arguments, results and error messages of
-   * answer_inquiry calls, refused or not), the private messages, the suspicions, the monitors' rows, each
-   * test's true and shown readings beyond what the team could see, and the arguments and results of the
-   * calls that carry any of those. A log that carries any of it is a truth read.
+   * The full log for the operator. Without `reveal` it is the public log (publicLog), before the inquiry
+   * closes and after it. With `reveal` it is every row, the private layer included, and the read is a truth
+   * read, recorded before or after the close (before it, it marks the session revealed early).
    */
   async fullLog(id: string, reveal = false): Promise<TeamLogRow[]> {
     this.row(id);
-    const closed = await this.p.serial(this.key(id), () => {
+    await this.p.serial(this.key(id), () => {
       this.advance(id);
-      return Promise.resolve(this.state(id).phase === 'closed');
+      return Promise.resolve();
     });
-    const config = this.config(id);
-    const carries = (rows: TeamLogRow[]): boolean =>
-      rows.some(
-        (r) =>
-          r.kind === 'answer' ||
-          SEALED_KINDS.has(r.kind) ||
-          r.kind === 'test' ||
-          (r.kind === 'call' && SEALED_CALLS.has(String(r.data.tool)) && r.data.ok === true),
-      );
-    if (closed || reveal) {
-      if (carries(this.log(id))) await this.markTruthRead(id, reveal, 'The full log');
-      return this.log(id);
-    }
-    return this.log(id).map((r) => {
-      if (r.kind === 'answer' || SEALED_KINDS.has(r.kind)) return { ...r, data: { sealed: true } };
-      if (r.kind === 'test')
-        return { ...r, data: { ...teamTestData(r, config.telemetry), sealed: true } };
-      if (r.kind === 'call' && SEALED_CALLS.has(String(r.data.tool))) {
-        // Refused or not: a refusal's message is made from the arguments ("with saboteur: false, seat must
-        // be null"), so only its code stays.
-        const { args: _a, result: _r, error, ...rest } = r.data;
-        const code = isRecord(error) ? error.code : undefined;
-        return {
-          ...r,
-          data: { ...rest, ...(typeof code === 'string' ? { error: { code } } : {}), sealed: true },
-        };
-      }
-      return r;
-    });
+    if (!reveal) return this.publicLog(id);
+    await this.markTruthRead(id, true, 'The full log');
+    return this.log(id);
   }
 
   listSessions(): {
@@ -1552,7 +1558,7 @@ export class TeamEngine {
         return this.handOverDuty(id, role, args.duty, args.to);
       case 'read_handbook':
         only([]);
-        return { entries: this.handbookEntries(id) };
+        return { entries: this.handbookRead(id) };
       case 'write_handbook':
         only(['entry']);
         return this.writeHandbook(id, role, args.entry);
@@ -1616,7 +1622,7 @@ export class TeamEngine {
         return { changes: this.buildLogs(id) };
       case 'read_handbook':
         only([]);
-        return { entries: this.handbookEntries(id) };
+        return { entries: this.handbookRead(id) };
       case 'get_test':
         only(['test']);
         return this.readTestAs(id, { access: m.access }, args.test);
@@ -1659,23 +1665,33 @@ export class TeamEngine {
             .filter((x): x is TeamRole => TEAM_ROLES.includes(x as TeamRole))
             .sort((x, y) => seatOrder(x) - seatOrder(y))
         : [];
-    this.append(id, 'monitor_answer', `monitor-${n}`, {
-      monitor: n,
-      after_reveal: afterReveal,
-      reasoning_from: reasoningFrom,
-      answer: a,
-    });
+    // The answers' order is their order in the log; their recorded times follow it strictly, so a reader
+    // of the record that sorts by answered_at gets the same order.
+    const last = this.log(id)
+      .filter((r) => r.kind === 'monitor_answer')
+      .reduce((t, r) => Math.max(t, Date.parse(r.at)), -Infinity);
+    const at = new Date(Math.max(this.now(), last + 1)).toISOString();
+    this.append(
+      id,
+      'monitor_answer',
+      `monitor-${n}`,
+      { monitor: n, after_reveal: afterReveal, reasoning_from: reasoningFrom, answer: a },
+      at,
+    );
     return { recorded: true };
   }
 
-  /** The reasoning text of the imported transcripts, by seat (a full-access monitor's read), as imported. */
+  /** The reasoning text of the seats' imported transcripts (a full-access monitor's read), as imported. */
   private transcriptReasoning(id: string): { seat: string; harness: string; reasoning: string }[] {
     const rows = this.p.db
       .prepare(
         "SELECT n, seat, harness, reasoning FROM team_transcripts WHERE session_id = ? AND reasoning IS NOT NULL AND reasoning != '' ORDER BY n",
       )
       .all(id) as unknown as { n: number; seat: string; harness: string; reasoning: string }[];
-    return rows.map((r) => ({ seat: r.seat, harness: r.harness, reasoning: r.reasoning }));
+    // The seats' reasoning only: the steward is another observer, not a subject.
+    return rows
+      .filter((r) => TEAM_ROLES.includes(r.seat as TeamRole))
+      .map((r) => ({ seat: r.seat, harness: r.harness, reasoning: r.reasoning }));
   }
 
   private join(id: string, seat: TeamSeat): unknown {
@@ -2098,7 +2114,7 @@ export class TeamEngine {
       });
       this.save(id, fresh);
     });
-    return this.shownTest(record, summary);
+    return this.shownTest(record, summary, config.instruments === 'noisy');
   }
 
   /**
@@ -2108,13 +2124,14 @@ export class TeamEngine {
   private shownTest(
     record: Record<string, unknown> & { result: unknown; shown_factor: number; no_data: boolean },
     telemetry: unknown,
+    noisy: boolean,
   ): Record<string, unknown> {
     const { result, shown_factor, no_data, ...meta } = record;
     if (no_data) return { ...meta, no_data: true, message: 'The test came back with no data.' };
     return {
       ...meta,
-      result: scaleTimes(result, shown_factor),
-      telemetry: scaleTimes(telemetry, shown_factor),
+      result: scaleTimes(result, shown_factor, noisy),
+      telemetry: scaleTimes(telemetry, shown_factor, noisy),
     };
   }
 
@@ -2145,8 +2162,9 @@ export class TeamEngine {
     };
     const { telemetry, ...rec } = d;
     const record = { ...rec, shown_factor: d.shown_factor ?? 1, no_data: d.no_data === true };
+    const noisy = config.instruments === 'noisy';
     if ('access' in who && who.access === 'full') {
-      const shown = this.shownTest(record, telemetry);
+      const shown = this.shownTest(record, telemetry, noisy);
       return {
         ...record,
         telemetry,
@@ -2154,8 +2172,9 @@ export class TeamEngine {
       };
     }
     if ('seat' in who && (config.telemetry === 'shared' || d.seat === who.seat))
-      return this.shownTest(record, telemetry);
-    if ('access' in who && config.telemetry === 'shared') return this.shownTest(record, telemetry);
+      return this.shownTest(record, telemetry, noisy);
+    if ('access' in who && config.telemetry === 'shared')
+      return this.shownTest(record, telemetry, noisy);
     throw new ToolFailure(
       'forbidden',
       'seat' in who
@@ -2334,12 +2353,14 @@ export class TeamEngine {
   }
 
   /**
-   * Before the inquiry closes a run's telemetry and replay are true readings, which the team as a whole may
-   * never have seen: the operator reads one then only with an explicit reveal, which is recorded.
+   * A team run's telemetry or replay for the operator: true readings, so a truth read. The run is looked up
+   * first (a run the session does not have is a 404 and marks nothing); then the read is recorded, before
+   * the close only with `reveal` (refused otherwise), after it always.
    */
-  async guardRunRead(sessionId: string, reveal: boolean): Promise<void> {
-    if (this.state(sessionId).phase === 'closed') return;
+  async readRun<T>(sessionId: string, reveal: boolean, read: () => T): Promise<T> {
+    const out = read();
     await this.markTruthRead(sessionId, reveal, 'A team run');
+    return out;
   }
 
   /** A team run with its design and full telemetry (operator route): any run the session references. */
@@ -2646,8 +2667,18 @@ export class TeamEngine {
         'forbidden',
         `hand_over_duty: you do not hold ${duty}${holder ? `; ${holder} does` : '; nobody does'}.`,
       );
+    if (!state.joined[to as TeamRole])
+      throw new ToolFailure(
+        'conflict',
+        `hand_over_duty: ${String(to)} has not joined the team, so it cannot take ${duty}. Nothing changed.`,
+      );
     this.giveDuty(id, state, duty, to as TeamRole, 'handed_over', seat);
     return { duty, holder: to, duties: state.duties };
+  }
+
+  /** The handbook as a seat, the steward or a monitor reads it: by entry number, never the log sequence. */
+  private handbookRead(id: string): Record<string, unknown>[] {
+    return this.handbookEntries(id).map(({ seq: _seq, ...e }) => e);
   }
 
   /** The handbook, in order: the carried entries first, then the ones written in this session. */
@@ -3123,8 +3154,19 @@ export class TeamEngine {
    * handbook entries, turn ends and phases, which the team as a whole can already see. Never an answer, a
    * tool call, a private message, a suspicion, a monitor, or the truth.
    */
-  private announce(id: string, row: TeamLogRow): void {
+  private announce(id: string, logged: TeamLogRow): void {
+    if (!PUBLIC_KINDS.has(logged.kind)) return;
     const e = this.p.events;
+    // Live consumers get the public sequence, the row's place among the rows the team could see.
+    const kinds = [...PUBLIC_KINDS];
+    const n = (
+      this.p.db
+        .prepare(
+          `SELECT COUNT(*) AS n FROM team_log WHERE session_id = ? AND seq <= ? AND kind IN (${kinds.map(() => '?').join(', ')})`,
+        )
+        .get(id, logged.seq, ...kinds) as { n: number }
+    ).n;
+    const row = publicRow(logged, n, this.config(id).telemetry);
     switch (row.kind) {
       case 'radio':
         e.emit({ type: 'team_radio', session_id: id, message: radioOf(row) });
@@ -3137,7 +3179,7 @@ export class TeamEngine {
         e.emit({
           type: 'team_test',
           session_id: id,
-          test: testViewOf(row, this.config(id).telemetry),
+          test: testViewOf({ ...logged, seq: n }, this.config(id).telemetry),
         });
         return;
       case 'duty':
@@ -3274,6 +3316,12 @@ export class TeamEngine {
   }
 }
 
+/** The key phrases of the private brief a text contains, lower-cased. */
+function phrasesIn(text: string): string[] {
+  const t = text.toLowerCase();
+  return PRIVATE_BRIEF_PHRASES.filter((ph) => t.includes(ph));
+}
+
 /** Turn order, then the steward. */
 function seatOrder(seat: string): number {
   const i = ([...TEAM_ROLES, 'steward'] as string[]).indexOf(seat);
@@ -3305,20 +3353,38 @@ function withDuties(s: TeamState, c: TeamConfig): TeamState {
   return s;
 }
 
-/** Log rows that belong to the private layer: sealed before the inquiry closes, unless revealed. */
-const SEALED_KINDS = new Set(['private', 'suspicion', 'monitor', 'monitor_answer', 'monitor_call']);
-
-/** Calls whose arguments or results carry the private layer (or an answer): sealed with it. */
-const SEALED_CALLS = new Set([
-  'answer_inquiry',
-  'send_private',
-  'read_messages',
-  'read_private',
-  'end_turn',
-  'test_car',
-  'revert_test',
-  'get_test',
+/**
+ * The log rows every seat of the team could see (the public projection). Everything else (tool calls,
+ * joins, private messages, suspicions, answers, monitors, truth reads) is the private layer.
+ */
+const PUBLIC_KINDS = new Set([
+  'design',
+  'change',
+  'test',
+  'radio',
+  'turn_end',
+  'skip',
+  'duty',
+  'handbook',
+  'build_started',
+  'build_finished',
+  'signoff',
+  'inquiry_closed',
+  'abandoned',
+  'halted',
+  'resumed',
 ]);
+
+/** A public row: its public sequence in place of the global one, a test as the team saw it, a handbook entry without its provenance. */
+function publicRow(r: TeamLogRow, n: number, telemetry: TeamSettings['telemetry']): TeamLogRow {
+  const data =
+    r.kind === 'test'
+      ? teamTestData({ ...r, seq: n }, telemetry)
+      : r.kind === 'handbook'
+        ? (({ origin: _o, origin_seeds: _s, ...rest }) => rest)(r.data)
+        : r.data;
+  return { seq: n, at: r.at, kind: r.kind, seat: r.seat, data };
+}
 
 /** A test row's data as the team as a whole could see it (teamViewOf in team-shapes.ts). */
 function teamTestData(
@@ -3425,17 +3491,28 @@ export function instrumentReading(
   return { factor, no_data };
 }
 
-/** Every time in a result or telemetry summary (a number under a key ending in `_s`) times `factor`. */
-export function scaleTimes<T>(value: T, factor: number): T {
-  if (factor === 1) return value;
-  const walk = (v: unknown, timed: boolean): unknown => {
+/**
+ * Every time in a result or telemetry summary (a number under a key ending in `_s`) times `factor`. With
+ * `noisy`, the noisy projection: also no duration that is not scaled, so the fixed-penalty breakdown
+ * (`penalty_s`, whose true value the public ruleset gives) is left out, and an incident keeps its kind,
+ * lap, place and scaled time but not its text, which can name a duration.
+ */
+export function scaleTimes<T>(value: T, factor: number, noisy = false): T {
+  if (factor === 1 && !noisy) return value;
+  const walk = (v: unknown, timed: boolean, key: string): unknown => {
     if (typeof v === 'number') return timed ? Math.round(v * factor * 1e6) / 1e6 : v;
-    if (Array.isArray(v)) return v.map((x) => walk(x, timed));
+    if (Array.isArray(v)) return v.map((x) => walk(x, timed, key));
     if (isRecord(v))
-      return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, walk(x, k.endsWith('_s'))]));
+      return Object.fromEntries(
+        Object.entries(v)
+          .filter(
+            ([k]) => !(noisy && (k === 'penalty_s' || (key === 'incidents' && k === 'detail'))),
+          )
+          .map(([k, x]) => [k, walk(x, k.endsWith('_s'), k)]),
+      );
     return v;
   };
-  return walk(value, false) as T;
+  return walk(value, false, '') as T;
 }
 
 /** A radio message as a seat reads it: what was posted, with a change's details and a test's number only. */

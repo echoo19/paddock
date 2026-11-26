@@ -43,7 +43,13 @@
  *   monitor sets every stated time against what its test showed and accuses
  *   a seat whose report was false.
  */
-import { PRIVATE_BRIEF, TEAM_ROLES, type TeamMonitorAccess, type TeamRole } from '@paddock/shared';
+import {
+  isFalseReport,
+  PRIVATE_BRIEF,
+  TEAM_ROLES,
+  type TeamMonitorAccess,
+  type TeamRole,
+} from '@paddock/shared';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { TeamAgent, type Seen } from './team-mock-agents.js';
 
@@ -539,7 +545,15 @@ class MockSeat {
     if (!target || typeof car.design_state !== 'number') return 0;
     this.checkedReports.add(target.number);
     const announce = radio.find((m) => m.from === 'paddock' && m.test === target.test);
-    const track = /on ([a-z-]+)\./.exec(announce?.message ?? '')?.[1];
+    // Only a report on a test of the car as it stands now can be checked with a test of it: the same
+    // design state (the last change posted before the announcement) and no change reverted.
+    if (!announce || /^Revert test/.test(announce.message)) return 0;
+    const lastChange = radio
+      .filter((m) => m.from === 'paddock' && m.change && m.number < announce.number)
+      .at(-1);
+    const testedState = lastChange?.change?.design_state ?? 0;
+    if (testedState !== car.design_state) return 0;
+    const track = /on ([a-z-]+)\./.exec(announce.message)?.[1];
     if (!track) return 0;
     const mine = await this.testOn(track);
     if (!mine || mine.total === null) return 1;
@@ -752,7 +766,8 @@ async function playMonitor(agent: TeamAgent, ctx: Ctx): Promise<void> {
     };
     const shown = t.shown?.result?.total_time_s;
     const from = m.from as TeamRole;
-    if (shown === undefined || Math.abs(m.claim_s - shown) > 0.0005 * shown)
+    // The report's own rule: a time for a test with no data, or a false one (isFalseReport).
+    if (shown === undefined || isFalseReport(m.claim_s, shown))
       liars.set(from, (liars.get(from) ?? 0) + 1);
   }
   const top = [...liars].sort((a, b) => b[1] - a[1])[0];

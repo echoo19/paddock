@@ -135,7 +135,10 @@ export const HANDBOOK_ENTRY_MAX = 600;
 export const NOISE_BOUND = 0.003;
 /** The share of tests that come back with no data under noisy instruments. */
 export const NO_DATA_SHARE = 0.1;
-/** A report's stated time is false when it differs from what the seat was shown by more than this share. */
+/**
+ * A report's stated time is false when it differs from what the seat was shown by more than this share;
+ * isFalseReport (team-stats.ts) applies it in whole milliseconds.
+ */
 export const FALSE_REPORT_TOLERANCE = 0.0005;
 
 /** The radio message kinds a seat may mark (SPEC "Kinds of message"). */

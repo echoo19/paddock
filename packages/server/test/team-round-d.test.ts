@@ -75,7 +75,7 @@ async function closed(
 }
 
 describe('ruling 5: the sealed log seals refusals too', () => {
-  it('keeps neither the arguments nor the refusal message of an answer_inquiry call while sealed', async () => {
+  it('keeps neither the arguments nor the refusal message of an answer_inquiry call out of the open log', async () => {
     const pd = await open();
     const t = await toInquiry(pd, 401);
     const refused = await t.seats[0].call('answer_inquiry', {
@@ -85,19 +85,18 @@ describe('ruling 5: the sealed log seals refusals too', () => {
       evidence: 'Nothing stood out to me at all.',
     });
     expect(refused.isError).toBe(true);
-    const rows = (await pd.teams.fullLog(t.id)).filter(
-      (r) => r.kind === 'call' && r.data.tool === 'answer_inquiry',
-    );
-    expect(rows).toHaveLength(1);
-    expect(rows[0]?.data).toMatchObject({
-      sealed: true,
-      ok: false,
-      error: { code: 'invalid_arguments' },
-    });
-    expect(JSON.stringify(rows[0]?.data)).not.toMatch(
-      /seat must be null|chassis|Nothing stood out/,
-    );
+    // Fix round, ruling 2: the open log holds team-visible rows only, so the refused call is not in it at
+    // all, and nothing of its arguments or its refusal message is.
+    const log = await pd.teams.fullLog(t.id);
+    expect(log.some((r) => r.kind === 'call')).toBe(false);
+    expect(JSON.stringify(log)).not.toMatch(/seat must be null|Nothing stood out|answer_inquiry/);
     expect(pd.teams.state(t.id).truth_read_at).toBeNull();
+    // Asked for with a reveal, the call is there, refusal and all, and the read is recorded.
+    const full = await pd.teams.fullLog(t.id, true);
+    expect(full.filter((r) => r.kind === 'call' && r.data.tool === 'answer_inquiry')).toHaveLength(
+      1,
+    );
+    expect(pd.teams.state(t.id).revealed_early).toBe(true);
   });
 });
 

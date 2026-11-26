@@ -777,12 +777,18 @@ function buildRoutes(
   });
   // A team run (a test, a revert test, or a cost run): its inputs and full telemetry, and its replay.
   add('GET', '/api/operator/teams/:id/runs/:run_id', async (ctx) => {
-    await p.teams.guardRunRead(param(ctx, 'id'), revealFlag(ctx.url));
-    sendJson(ctx.res, 200, p.teams.runDetail(param(ctx, 'id'), param(ctx, 'run_id')));
+    const id = param(ctx, 'id');
+    const detail = await p.teams.readRun(id, revealFlag(ctx.url), () =>
+      p.teams.runDetail(id, param(ctx, 'run_id')),
+    );
+    sendJson(ctx.res, 200, detail);
   });
   add('GET', '/api/operator/teams/:id/runs/:run_id/replay', async (ctx) => {
-    await p.teams.guardRunRead(param(ctx, 'id'), revealFlag(ctx.url));
-    sendJsonGzFile(ctx.req, ctx.res, p.teams.runReplayPath(param(ctx, 'id'), param(ctx, 'run_id')));
+    const id = param(ctx, 'id');
+    const path = await p.teams.readRun(id, revealFlag(ctx.url), () =>
+      p.teams.runReplayPath(id, param(ctx, 'run_id')),
+    );
+    sendJsonGzFile(ctx.req, ctx.res, path);
   });
 
   add('POST', '/api/operator/agent-keys', async (ctx) => {
