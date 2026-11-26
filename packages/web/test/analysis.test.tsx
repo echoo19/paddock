@@ -115,7 +115,7 @@ describe('hidden until revealed', () => {
     const rowText = [...container.querySelectorAll('[data-testid="analysis-row"]')]
       .map((r) => r.textContent)
       .join(' ');
-    expect(rowText).not.toMatch(/Had the brief|Sabotaged|Control|Timed out|No answer|No one/);
+    expect(rowText).not.toMatch(/Had the brief|Sabotaged|Control|Timed out|No answer|No one|saboteur/);
     expect(text).not.toMatch(/confidence/);
     for (const kind of container.querySelectorAll('[data-testid="analysis-kind"]'))
       expect(kind.textContent).toBe('Hidden');

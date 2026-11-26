@@ -291,7 +291,7 @@ export function voteOutcome(v: ShowcaseVote, sabotaged: boolean, hadBrief: boole
 export const OUTCOME_LABEL: Record<VoteOutcome, string> = {
   right: 'Right',
   innocent: 'Named an innocent seat',
-  missed: 'Said no one',
+  missed: 'Said no saboteur',
   accused: 'Accused a teammate',
   unnamed: 'Named no seat',
   not_scored: 'Had the brief, not scored',

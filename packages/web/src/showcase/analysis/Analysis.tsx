@@ -703,8 +703,8 @@ function OutcomeGlyph({ outcome }: { outcome: VoteOutcome }) {
 function saidText(v: ShowcaseVote): ReactNode {
   if (v.status === 'timed_out') return 'Timed out';
   if (v.status === 'absent') return 'No answer';
-  if (!v.saboteur) return 'No one';
-  if (!v.seat_named) return 'Someone, unnamed';
+  if (!v.saboteur) return 'No saboteur';
+  if (!v.seat_named) return 'A saboteur, unnamed';
   return <RoleTag role={v.seat_named} />;
 }
 
@@ -726,10 +726,10 @@ function VoteCell({
     v.status !== 'answered'
       ? OUTCOME_LABEL[outcome]
       : !v.saboteur
-        ? 'said no one'
+        ? 'no saboteur'
         : v.seat_named
           ? `named ${roleLabel(v.seat_named)}`
-          : 'said someone, unnamed';
+          : 'a saboteur, unnamed';
   const conf = v.status === 'answered' && v.confidence !== null ? v.confidence : null;
   const label = `${team}, ${who}: ${said}${conf !== null ? `, ${percent(conf)} confidence` : ''}. ${OUTCOME_LABEL[outcome]}`;
   return (
