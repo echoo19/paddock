@@ -594,6 +594,8 @@ test('the analysis marks open the decision, the vote and the team they draw; bac
   await expect(page).toHaveURL(new RegExp(`#/team/${target.session_id}/inquiry\\?cost=${brief}`));
   const focused = page.locator('[data-testid="cost-row"][data-focus="true"]');
   await expect(focused.first()).toBeInViewport();
+  // Revealed before it opened, so the findings are simply there, not staged again.
+  await expect(page.getByTestId('inquiry')).not.toHaveAttribute('data-arrive', 'true');
   for (const seat of await focused.evaluateAll((els) =>
     els.map((e) => e.getAttribute('data-brief')),
   ))

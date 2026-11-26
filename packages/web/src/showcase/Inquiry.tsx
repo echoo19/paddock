@@ -47,6 +47,8 @@ export function Inquiry({
   const reveal = useReveal();
   const team = row.session_id;
   const revealed = reveal.isRevealed(team);
+  // The reveal is staged only when it happens here; opened already revealed, the findings are just there.
+  const [revealedAtMount] = useState(revealed);
   const guess = reveal.guesses[team];
   const brief = doc.session.truth.brief_seat;
   return (
@@ -56,6 +58,7 @@ export function Inquiry({
       aria-labelledby="inquiry-title"
       data-testid="inquiry"
       data-revealed={revealed ? 'true' : 'false'}
+      data-arrive={revealed && !revealedAtMount ? 'true' : undefined}
     >
       <header className="sc-inquiry__head">
         <h2 className="sc-inquiry__title" id="inquiry-title">

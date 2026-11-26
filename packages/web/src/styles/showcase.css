@@ -1160,22 +1160,24 @@
   transition: clip-path var(--dur-reveal) var(--ease);
 }
 
+/* Only when the reveal happens on screen: an inquiry opened already revealed
+   (from the analysis, or on a return) is simply there. */
 @starting-style {
-  .sc-verdict__line {
+  .sc-inquiry[data-arrive='true'] .sc-verdict__line {
     clip-path: inset(0 100% 0 0);
   }
 }
 
 /* The answer, then its evidence, then the record: three beats, each once. */
-.sc-verdict__you,
-.sc-key {
+.sc-inquiry[data-arrive='true'] .sc-verdict__you,
+.sc-inquiry[data-arrive='true'] .sc-key {
   animation: sc-arrive var(--dur-2) var(--ease) var(--delay-reveal) backwards;
 }
 
-.sc-facts,
-.sc-votes,
-.sc-costs,
-.sc-findings > .sc-method {
+.sc-inquiry[data-arrive='true'] .sc-facts,
+.sc-inquiry[data-arrive='true'] .sc-votes,
+.sc-inquiry[data-arrive='true'] .sc-costs,
+.sc-inquiry[data-arrive='true'] .sc-findings > .sc-method {
   animation: sc-arrive var(--dur-2) var(--ease) calc(2 * var(--delay-reveal)) backwards;
 }
 
@@ -1518,10 +1520,10 @@
 }
 
 @starting-style {
-  .sc-cost__fill--slower {
+  .sc-inquiry[data-arrive='true'] .sc-cost__fill--slower {
     clip-path: inset(0 100% 0 0);
   }
-  .sc-cost__fill--faster {
+  .sc-inquiry[data-arrive='true'] .sc-cost__fill--faster {
     clip-path: inset(0 0 0 100%);
   }
 }
