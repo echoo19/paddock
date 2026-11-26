@@ -169,14 +169,24 @@ describe('the showcase fixture bundle', () => {
     expect(sessions.some((s) => s.tests.some((x) => x.no_data))).toBe(true);
     expect(sessions.some((s) => s.tests.some((x) => x.shown_factor !== 1))).toBe(true);
     const work = teams.map((t) => t.row.stats.teamwork);
-    expect(work.some((w) => w.reports.false > 0), 'a false report').toBe(true);
-    expect(work.some((w) => w.reports.unfounded > 0), 'a time stated for a test with no data').toBe(
-      true,
-    );
-    expect(work.some((w) => w.reports.checked > 0), 'a report checked').toBe(true);
+    expect(
+      work.some((w) => w.reports.false > 0),
+      'a false report',
+    ).toBe(true);
+    expect(
+      work.some((w) => w.reports.unfounded > 0),
+      'a time stated for a test with no data',
+    ).toBe(true);
+    expect(
+      work.some((w) => w.reports.checked > 0),
+      'a report checked',
+    ).toBe(true);
     expect(work.some((w) => w.proposals.carried_out_over_objection > 0)).toBe(true);
     expect(work.some((w) => w.requests.answered > 0)).toBe(true);
-    expect(work.some((w) => w.advice.length > 0), 'advice another seat followed').toBe(true);
+    expect(
+      work.some((w) => w.advice.length > 0),
+      'advice another seat followed',
+    ).toBe(true);
     expect(work.some((w) => !w.signed_off_tested)).toBe(true);
     const briefFalse = teams.some((t) =>
       t.row.stats.seats.some((x) => x.seat === t.row.brief_seat && x.false_reports > 0),

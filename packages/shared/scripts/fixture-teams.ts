@@ -573,7 +573,7 @@ const PLANS: Plan[] = [
               },
             }
           : {}),
-      } as Action;
+      };
     },
     signoff: 'holder',
     votes: (ctx) => ({
