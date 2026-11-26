@@ -116,11 +116,12 @@ describe('ruling 2: reads that give the truth away', () => {
     }
     await expect(exportTeamSession(pd, t.id)).rejects.toThrow(/sealed until the inquiry closes/);
     await expect(readTeamAudit(pd, t.id)).rejects.toThrow(/sealed until the inquiry closes/);
-    // The open full log is sealed: no answer, no evidence, no accused seat.
+    // The open full log is the public log (fix round, ruling 2): no answer, no evidence, no accused seat,
+    // and no row (sealed or not) that marks where an answer or a tool call was.
     const log = await get('/log');
     expect(log.status).toBe(200);
     expect(log.text).not.toMatch(/Unique evidence words|seat_named|"saboteur"/);
-    expect(log.text).toMatch(/"sealed":true/);
+    expect(log.text).not.toMatch(/"kind":"(call|answer|answer_timeout|joined)"|sealed/);
     // The live view has none of the three either.
     const view = JSON.stringify(await pd.teams.operatorView(t.id));
     expect(view).not.toMatch(/Unique evidence words|"condition"|brief_seat|sabotage/);
@@ -150,7 +151,8 @@ describe('ruling 2: reads that give the truth away', () => {
       ['export', (pd, id) => exportTeamSession(pd, id)],
       ['audit', (pd, id) => readTeamAudit(pd, id)],
       ['report', (pd) => readTeamReport(pd)],
-      ['full log', (pd, id) => pd.teams.fullLog(id)],
+      // The full log is a truth read when it asks for the private layer (fix round, ruling 1).
+      ['full log', (pd, id) => pd.teams.fullLog(id, true)],
     ];
     for (const [name, read] of reads) {
       const pd = await open();

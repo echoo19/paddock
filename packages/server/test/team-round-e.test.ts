@@ -359,7 +359,7 @@ describe('transcript completeness matches calls one to one', () => {
   it('a resumed session’s second file, repeating earlier calls by id, completes the seat', async () => {
     const pd = await open();
     const t = await twoRounds(pd);
-    const calls = (await pd.teams.fullLog(t.id))
+    const calls = (await pd.teams.fullLog(t.id, true))
       .filter((r) => r.kind === 'call' && r.seat === 'chassis')
       .map((r, i) => ({ name: String(r.data.tool), id: `toolu_${i}` }));
     const half = Math.floor(calls.length / 2);
