@@ -314,7 +314,7 @@
       "$ref": "#/$defs/audit"
     },
     "calls": {
-      "description": "Every tool call by every seat, in order, with seat codes removed from the arguments. May be left out of an export.",
+      "description": "Every tool call by every seat, in order, with seat codes removed from the arguments. May be left out of an export. Calls by monitors are not here: a monitor does not play, and its calls are logged apart from the seats'.",
       "type": "array",
       "items": {
         "type": "object",
