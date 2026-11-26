@@ -663,3 +663,28 @@ test('back from a team returns to where the reader left the analysis and the rac
   await page.getByTestId('tab-race').click();
   await expect(page.getByTestId('leaderboard')).toBeInViewport();
 });
+
+test('the turns list steps through the build: a turn moves the build to its end', async ({
+  page,
+}) => {
+  const { row } = fx.exposed;
+  await open(page, `#/team/${row.session_id}`);
+  await expect(page.getByTestId('team-view')).toBeVisible();
+  await page.getByTestId('panel-turns').click();
+  const turns = page.getByTestId('turn-row');
+  const n = await turns.count();
+  expect(n).toBeGreaterThan(4);
+  await turns.nth(2).click();
+  await expect(turns.nth(2)).toHaveAttribute('aria-current', 'step');
+  await expect(page.getByTestId('build-toggle')).toHaveAttribute('data-state', 'paused');
+  const seat = await turns.nth(2).locator('.sc-tag').innerText();
+  await expect(page.getByTestId('build-status')).toContainText(seat);
+  // The address keeps the point, so the step is a link too.
+  await expect(page).toHaveURL(/\?at=\d+/);
+  await turns.last().click();
+  await expect(turns.last()).toHaveAttribute('aria-current', 'step');
+  await shot(page, 'team-turns');
+  // The radio is one press away and shows the build at that point.
+  await page.getByTestId('panel-radio').click();
+  await expect(page.getByTestId('radio-row').first()).toBeVisible();
+});

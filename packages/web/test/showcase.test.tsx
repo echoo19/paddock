@@ -42,6 +42,7 @@ import {
   stepMoment,
   seqAt,
   timeOfSeq,
+  turnsOf,
 } from '../src/showcase/timeline';
 import { headlineFigure, roleLabel, signedSeconds, voteText } from '../src/showcase/text';
 import { formatLapTime } from '../src/lib/format';
@@ -840,5 +841,26 @@ describe('the lap chart labels', () => {
         { x: 10, y: 40, text: '59.8' },
       ]),
     ).toEqual([true, true]);
+  });
+});
+
+describe('the turns list', () => {
+  it('has one step per turn, and every change and test in the turn of the seat that made it', () => {
+    for (const doc of docs.values()) {
+      const s = doc.session;
+      const tl = buildTimeline(buildRecordOf(s));
+      const steps = turnsOf(tl);
+      expect(steps).toHaveLength(s.turns.length);
+      expect(steps.flatMap((x) => x.changes.map((c) => c.change))).toEqual(
+        s.changes.map((c) => c.change),
+      );
+      for (const st of steps) {
+        for (const c of st.changes) expect(c.seat).toBe(st.seat);
+        for (const t of st.tests) expect(t.seat).toBe(st.seat);
+        // At its last moment the turn is still the one in play.
+        expect(frameAt(tl, st.at).seat).toBe(st.seat);
+        expect(st.at).toBeLessThan(st.end);
+      }
+    }
   });
 });
