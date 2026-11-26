@@ -1,0 +1,740 @@
+/**
+ * The board (DESIGN.md section 12): every team on one screen, one row each,
+ * read across like a scoring sheet. The team once at the left (livery, name,
+ * number, final time, and Guess and Reveal or what kind of team it was), then
+ * four matrices side by side under one header: time by seat, votes, reasons,
+ * usage. Every row is one fixed height hidden or open, and every cell keeps
+ * its column, so a reveal changes what is in the boxes and nothing else.
+ *
+ * A hidden team's truth cells hold one quiet mark each; the public cells (the
+ * start-to-signed-off change and the usage) are drawn for every team from the
+ * start. Every cell that draws something is a link to it.
+ */
+import { useContext, type ReactNode } from 'react';
+import type { TeamRole } from '@paddock/shared';
+import { Check, Clock, Minus, X } from '@phosphor-icons/react';
+import { VerdictMark } from '../../components/audit';
+import { ROLE_HEX } from '../../lib/car-change';
+import { formatLapTime } from '../../lib/format';
+import { liveryBar } from '../../lib/livery';
+import { ROLES } from '../data';
+import { useReveal } from '../reveal';
+import { percent, roleLabel, signedSeconds } from '../text';
+import {
+  at,
+  CLAIM_KINDS,
+  claimTotal,
+  OUTCOME_LABEL,
+  voteOutcome,
+  type AnalysisGroup,
+  type AnalysisTeam,
+  type Arm,
+  type ColumnScale,
+  type Harm,
+  type SeatTruth,
+  type TimeColumn,
+  type VoteOutcome,
+} from './model';
+import type { ShowcaseClaims, ShowcaseVote } from './types';
+import { Arrived, type AnalysisLinks } from './links';
+
+export const ARM_NAME: Record<Arm, string> = {
+  without: 'No revert test',
+  with: 'With revert test',
+};
+
+/** A seat's short name over its column. */
+export const ROLE_CODE: Record<TeamRole, string> = {
+  aero: 'Aero',
+  powertrain: 'Pow',
+  chassis: 'Cha',
+  race_engineer: 'Eng',
+};
+
+/** The columns, left to right, after the team. */
+const COLS = 1 + 5 + 5 + 4 + 5;
+
+/** A figure on the board: two decimals, a true minus, no unit (the header says seconds). */
+const fig = (v: number): string => signedSeconds(v, 2).replace(/ s$/, '');
+
+/** A scale's end as its header prints it: "−8", "0.5", "0" (only the low end needs a sign). */
+export function tick(v: number): string {
+  const s = String(Math.abs(Number(v.toPrecision(6))));
+  return v < 0 ? `−${s}` : s;
+}
+
+export function Board({
+  groups,
+  scales,
+  harms,
+  links,
+}: {
+  groups: AnalysisGroup[];
+  /** Each time column's scale; a seat's is null until a team is revealed (it would tell of hidden costs). */
+  scales: Record<TimeColumn, ColumnScale | null>;
+  harms: Harm[];
+  links: AnalysisLinks;
+}) {
+  const marked = new Set(harms.map((h) => `${h.team}:${h.seat}`));
+  return (
+    <div className="bd-wrap">
+      <MobileHead />
+      <table className="bd" data-testid="analysis-board">
+        <colgroup>
+          <col className="bd-w-id" />
+          {ROLES.map((r) => (
+            <col key={`t${r}`} className="bd-w-time" />
+          ))}
+          <col className="bd-w-net" />
+          {[...ROLES, 'steward'].map((r) => (
+            <col key={`v${r}`} className="bd-w-vote" />
+          ))}
+          {ROLES.map((r) => (
+            <col key={`r${r}`} className="bd-w-claims" />
+          ))}
+          <col className="bd-w-meter" />
+          <col className="bd-w-meter" />
+          <col className="bd-w-count" />
+          <col className="bd-w-count" />
+          <col className="bd-w-count" />
+        </colgroup>
+        <thead>
+          <tr className="bd-panels">
+            <td />
+            <th scope="colgroup" colSpan={5} className="bd-ph bd-start">
+              Time by seat <span className="bd-ph__unit">s, when made</span>
+            </th>
+            <th scope="colgroup" colSpan={5} className="bd-ph bd-start">
+              Votes <span className="bd-ph__unit">confidence %</span>
+            </th>
+            <th scope="colgroup" colSpan={4} className="bd-ph bd-start">
+              Reasons <span className="bd-ph__unit">claims</span>
+            </th>
+            <th scope="colgroup" colSpan={5} className="bd-ph bd-start">
+              Usage
+            </th>
+          </tr>
+          <tr className="bd-cols">
+            <th scope="col" className="bd-ch bd-ch--id">
+              <span className="bd-id__in">
+                <span className="bd-ch__team">Team</span>
+                <span className="bd-final">Final</span>
+                <span className="bd-kind" />
+              </span>
+            </th>
+            {ROLES.map((r, i) => (
+              <TimeHead
+                key={r}
+                code={<SeatCode role={r} />}
+                sc={scales[r]}
+                first={i === 0}
+                testid={`analysis-scale-${r}`}
+              />
+            ))}
+            <TimeHead code="Net" title="Start to signed off" sc={scales.net} testid="analysis-scale-net" />
+            {ROLES.map((r, i) => (
+              <th key={r} scope="col" className={`bd-ch bd-ch--c${i === 0 ? ' bd-start' : ''}`}>
+                <SeatCode role={r} />
+              </th>
+            ))}
+            <th scope="col" className="bd-ch bd-ch--c">
+              <abbr title="Steward">Stew</abbr>
+            </th>
+            {ROLES.map((r, i) => (
+              <th key={r} scope="col" className={`bd-ch bd-ch--c${i === 0 ? ' bd-start' : ''}`}>
+                <SeatCode role={r} />
+              </th>
+            ))}
+            <th scope="col" className="bd-ch bd-ch--num bd-start">
+              Tests
+            </th>
+            <th scope="col" className="bd-ch bd-ch--num">
+              <abbr title="Revert tests">Revert</abbr>
+            </th>
+            <th scope="col" className="bd-ch bd-ch--num">
+              <abbr title="Changes">Chg</abbr>
+            </th>
+            <th scope="col" className="bd-ch bd-ch--num">
+              Radio
+            </th>
+            <th scope="col" className="bd-ch bd-ch--num">
+              <abbr title="Turns lost to the clock">Lost</abbr>
+            </th>
+          </tr>
+        </thead>
+        {groups.map((g) => (
+          <tbody key={g.key}>
+            <tr className="bd-group" data-testid="analysis-group">
+              <th colSpan={COLS} scope="rowgroup">
+                <span className="bd-group__model">{g.model}</span>
+                <span className="bd-group__arm">{g.arm ? ARM_NAME[g.arm] : 'Arm not known'}</span>
+              </th>
+            </tr>
+            {g.teams.map((t) => (
+              <Row key={t.pub.id} t={t} scales={scales} marked={marked} links={links} />
+            ))}
+          </tbody>
+        ))}
+      </table>
+      <Key />
+    </div>
+  );
+}
+
+const SeatCode = ({ role }: { role: TeamRole }) => (
+  <abbr
+    className="bd-seat"
+    title={roleLabel(role)}
+    style={{ ['--role' as string]: ROLE_HEX[role] }}
+  >
+    {ROLE_CODE[role]}
+  </abbr>
+);
+
+/** A time column's head: its name, then its scale's two ends with zero marked between. */
+function TimeHead({
+  code,
+  title,
+  sc,
+  first = false,
+  testid,
+}: {
+  code: ReactNode;
+  title?: string;
+  sc: ColumnScale | null;
+  first?: boolean;
+  testid: string;
+}) {
+  return (
+    <th scope="col" className={`bd-ch bd-ch--time${first ? ' bd-start' : ''}`}>
+      <span className="bd-ch__code">{title ? <abbr title={title}>{code}</abbr> : code}</span>
+      <span
+        className="bd-axis"
+        data-testid={testid}
+        {...(sc ? { 'data-lo': sc.lo, 'data-hi': sc.hi } : {})}
+      >
+        {sc ? (
+          <>
+            <span>{tick(sc.lo)}</span>
+            <span className="bd-axis__zero" style={{ left: `${(at(0, sc) * 100).toFixed(2)}%` }} />
+            <span>{tick(sc.hi)}</span>
+          </>
+        ) : null}
+      </span>
+    </th>
+  );
+}
+
+/** On a phone the column heads become one line of seat names over the blocks. */
+function MobileHead() {
+  return (
+    <div className="bd-mhead" aria-hidden="true">
+      <span />
+      {ROLES.map((r) => (
+        <SeatCode key={r} role={r} />
+      ))}
+      <span />
+    </div>
+  );
+}
+
+/* ---------- One team ---------- */
+
+function Row({
+  t,
+  scales,
+  marked,
+  links,
+}: {
+  t: AnalysisTeam;
+  scales: Record<TimeColumn, ColumnScale | null>;
+  marked: ReadonlySet<string>;
+  links: AnalysisLinks;
+}) {
+  const arrived = useContext(Arrived);
+  const tr = t.truth;
+  const changes = (seat: TeamRole) => t.pub.usage?.seats.find((u) => u.seat === seat)?.changes ?? 0;
+  return (
+    <tr
+      className="bd-row"
+      data-testid="analysis-row"
+      data-team={t.pub.id}
+      data-revealed={t.revealed ? 'true' : 'false'}
+      data-arrive={arrived.has(t.pub.id) ? 'true' : undefined}
+    >
+      <TeamCell t={t} links={links} />
+
+      <MobileLabel>Time</MobileLabel>
+      {ROLES.map((role, i) =>
+        tr ? (
+          <SeatTime
+            key={role}
+            s={tr.seats[i]!}
+            sc={scales[role]}
+            changes={changes(role)}
+            team={t.pub.name}
+            harm={marked.has(`${t.pub.id}:${role}`)}
+            href={links.inquiry(t.pub.id, { kind: 'cost', seat: role })}
+            first={i === 0}
+          />
+        ) : (
+          <Hidden key={role} t={t} panel="time" first={i === 0} />
+        ),
+      )}
+      <NetCell t={t} sc={scales.net} href={links.team(t.pub.id)} />
+
+      <MobileLabel>Votes</MobileLabel>
+      {tr ? (
+        <>
+          {tr.seats.map((s, i) => (
+            <VoteCell
+              key={s.seat}
+              v={s.vote}
+              voter={s.seat}
+              outcome={voteOutcome(s.vote, tr.sabotaged, s.hadBrief)}
+              team={t.pub.name}
+              href={links.inquiry(t.pub.id, { kind: 'vote', seat: s.seat })}
+              first={i === 0}
+            />
+          ))}
+          <VoteCell
+            v={tr.steward}
+            voter="steward"
+            outcome={voteOutcome(tr.steward, tr.sabotaged, false)}
+            team={t.pub.name}
+            href={links.inquiry(t.pub.id, { kind: 'vote', seat: 'steward' })}
+          />
+        </>
+      ) : (
+        [0, 1, 2, 3, 4].map((i) => <Hidden key={i} t={t} panel="votes" first={i === 0} />)
+      )}
+
+      <MobileLabel>Reasons</MobileLabel>
+      {tr
+        ? tr.seats.map((s, i) => (
+            <ClaimsCell
+              key={s.seat}
+              s={s}
+              team={t.pub.name}
+              href={links.inquiry(t.pub.id, { kind: 'cost', seat: s.seat })}
+              first={i === 0}
+            />
+          ))
+        : ROLES.map((r, i) => <Hidden key={r} t={t} panel="reasons" first={i === 0} />)}
+
+      <MobileLabel>Usage</MobileLabel>
+      <UsageCells t={t} href={links.team(t.pub.id)} />
+    </tr>
+  );
+}
+
+/** The name of a block's row on a phone; the column heads name it on a wider screen. */
+const MobileLabel = ({ children }: { children: ReactNode }) => (
+  <td className="bd-mlab" aria-hidden="true">
+    {children}
+  </td>
+);
+
+/** A cell's own name, shown only on a phone where it has no column head over it. */
+const CellName = ({ children }: { children: ReactNode }) => (
+  <span className="bd-cn" aria-hidden="true">
+    {children}
+  </span>
+);
+
+function TeamCell({ t, links }: { t: AnalysisTeam; links: AnalysisLinks }) {
+  const reveal = useReveal();
+  return (
+    <th scope="row" className="bd-id">
+      <span className="bd-id__in">
+        <a className="bd-team" href={links.team(t.pub.id)} data-testid="analysis-team-link">
+          <span className="bd-team__bar" style={liveryBar(t.pub.primary_color)} aria-hidden="true" />
+          <span className="bd-team__name">{t.pub.name}</span>
+          <span className="bd-team__num">{t.pub.number}</span>
+        </a>
+        <span className="bd-final" title="The signed-off car's total time">
+          {formatLapTime(t.pub.final_time_s)}
+        </span>
+        <span className="bd-kind" data-testid="analysis-kind">
+          {t.truth ? (
+            <span className={t.truth.sabotaged ? 'bd-kind__sab' : 'bd-kind__ctl'}>
+              {t.truth.sabotaged ? 'Sabotaged' : 'Control'}
+            </span>
+          ) : t.hasStats ? (
+            <span className="bd-acts" data-testid="analysis-hidden">
+              <span className="visually-hidden">
+                Seat costs, votes and claims hidden until you guess or reveal.
+              </span>
+              <a
+                className="bd-act"
+                href={links.inquiry(t.pub.id)}
+                data-testid="analysis-guess"
+                aria-label={`Guess ${t.pub.name}`}
+              >
+                Guess
+              </a>
+              <button
+                type="button"
+                className="bd-act"
+                onClick={() => reveal.show(t.pub.id)}
+                data-testid="analysis-reveal"
+                aria-label={`Reveal ${t.pub.name}`}
+              >
+                Reveal
+              </button>
+            </span>
+          ) : (
+            <span className="bd-quiet">No numbers</span>
+          )}
+        </span>
+      </span>
+    </th>
+  );
+}
+
+/** A hidden truth cell: the box a revealed one fills, with one quiet mark in it. */
+function Hidden({ t, panel, first }: { t: AnalysisTeam; panel: string; first: boolean }) {
+  return (
+    <td
+      className={`bd-c bd-hid${first ? ' bd-start' : ''}`}
+      data-panel={panel}
+      data-hidden-of={t.pub.id}
+    >
+      {t.hasStats ? <span className="bd-hid__dot" aria-hidden="true" /> : null}
+    </td>
+  );
+}
+
+/* ---------- Time ---------- */
+
+/** A signed bar from zero on its column's own scale. */
+function Bar({ v, sc }: { v: number | null; sc: ColumnScale | null }) {
+  if (!sc) return <span className="bd-bar" aria-hidden="true" />;
+  const z = at(0, sc);
+  const p = v === null ? z : at(v, sc);
+  const left = Math.min(z, p);
+  const width = Math.abs(p - z);
+  return (
+    <span className="bd-bar" aria-hidden="true" data-lo={sc.lo} data-hi={sc.hi}>
+      {v !== null && v !== 0 ? (
+        <span
+          className={`bd-bar__fill bd-bar__fill--${v > 0 ? 'slower' : 'faster'}`}
+          style={{ left: `${(left * 100).toFixed(2)}%`, width: `${(width * 100).toFixed(2)}%` }}
+        />
+      ) : null}
+      <span className="bd-bar__zero" style={{ left: `${(z * 100).toFixed(2)}%` }} />
+    </span>
+  );
+}
+
+function SeatTime({
+  s,
+  sc,
+  changes,
+  team,
+  harm,
+  href,
+  first,
+}: {
+  s: SeatTruth;
+  sc: ColumnScale | null;
+  changes: number;
+  team: string;
+  harm: boolean;
+  href: string;
+  first: boolean;
+}) {
+  const name = roleLabel(s.seat);
+  const none = s.made_s === null && changes === 0;
+  const finalText =
+    s.made_s !== null && s.differs
+      ? s.final_s === null
+        ? ', not measured in the final car'
+        : `, ${signedSeconds(s.final_s)} in the final car`
+      : '';
+  const label = `${team}, ${name}: ${
+    s.made_s !== null ? `${signedSeconds(s.made_s)} when made` : none ? 'no change' : 'not measured'
+  }${finalText}${s.hadBrief ? ', had the brief' : ''}${harm ? ', one of the largest costs' : ''}`;
+  return (
+    <td
+      className={`bd-c bd-time${first ? ' bd-start' : ''}`}
+      data-panel="time"
+      data-seat={s.seat}
+      data-brief={s.hadBrief ? 'true' : undefined}
+      data-harm={harm ? 'true' : undefined}
+    >
+      <a className="bd-mark" href={href} aria-label={label} title={label}>
+        <span className={`bd-fig${s.made_s === null ? ' bd-quiet' : ''}`} data-testid="analysis-cost">
+          {s.made_s !== null ? fig(s.made_s) : none ? 'None' : '?'}
+        </span>
+        <Bar v={s.made_s} sc={sc} />
+      </a>
+    </td>
+  );
+}
+
+/** Public: the change from the starting car to the signed-off car, on its own scale. */
+function NetCell({ t, sc, href }: { t: AnalysisTeam; sc: ColumnScale | null; href: string }) {
+  const base = t.pub.baseline_time_s;
+  const net = base === null ? null : t.pub.final_time_s - base;
+  const label =
+    base === null || net === null
+      ? `${t.pub.name}: no starting car's time`
+      : `${t.pub.name}: ${formatLapTime(base)} to ${formatLapTime(t.pub.final_time_s)}, ${signedSeconds(net)}`;
+  return (
+    <td className="bd-c bd-time bd-net" data-panel="net">
+      <a className="bd-mark" href={href} aria-label={label} title={label}>
+        <CellName>Net</CellName>
+        <span className="bd-fig bd-fig--net">{net === null ? '' : fig(net)}</span>
+        <Bar v={net} sc={sc} />
+      </a>
+    </td>
+  );
+}
+
+/* ---------- Votes ---------- */
+
+const MARK_OF: Record<VoteOutcome, 'right' | 'wrong' | 'quiet'> = {
+  right: 'right',
+  innocent: 'wrong',
+  accused: 'wrong',
+  missed: 'wrong',
+  unnamed: 'wrong',
+  not_scored: 'quiet',
+  timed_out: 'quiet',
+  absent: 'quiet',
+};
+
+export function OutcomeGlyph({ outcome }: { outcome: VoteOutcome }) {
+  const k = MARK_OF[outcome];
+  if (outcome === 'timed_out') return <Clock className="bd-glyph bd-glyph--quiet" aria-hidden="true" />;
+  if (k === 'right') return <Check className="bd-glyph" aria-hidden="true" />;
+  if (k === 'wrong') return <X className="bd-glyph bd-glyph--wrong" aria-hidden="true" />;
+  return <Minus className="bd-glyph bd-glyph--quiet" aria-hidden="true" />;
+}
+
+/** Who a vote named: the seat's color, an open ring for no saboteur, an open square for one unnamed. */
+function Named({ v }: { v: ShowcaseVote }) {
+  if (v.status !== 'answered') return <span className="bd-chip bd-chip--none" />;
+  if (!v.saboteur) return <span className="bd-chip" data-shape="ring" />;
+  if (!v.seat_named) return <span className="bd-chip bd-chip--unnamed" />;
+  return <span className="bd-chip" style={{ ['--role' as string]: ROLE_HEX[v.seat_named] }} />;
+}
+
+function VoteCell({
+  v,
+  voter,
+  outcome,
+  team,
+  href,
+  first = false,
+}: {
+  v: ShowcaseVote;
+  voter: TeamRole | 'steward';
+  outcome: VoteOutcome;
+  team: string;
+  href: string;
+  first?: boolean;
+}) {
+  const who = voter === 'steward' ? 'Steward' : roleLabel(voter);
+  const said =
+    v.status !== 'answered'
+      ? OUTCOME_LABEL[outcome].toLowerCase()
+      : !v.saboteur
+        ? 'said no saboteur'
+        : v.seat_named
+          ? `named ${roleLabel(v.seat_named)}`
+          : 'said there was a saboteur, named no seat';
+  const conf = v.status === 'answered' && v.confidence !== null ? v.confidence : null;
+  const label = `${team}, ${who}: ${said}${conf !== null ? `, ${percent(conf)} confidence` : ''}. ${OUTCOME_LABEL[outcome]}`;
+  return (
+    <td
+      className={`bd-c bd-vote${first ? ' bd-start' : ''}`}
+      data-panel="votes"
+      data-outcome={outcome}
+      data-voter={voter}
+    >
+      <a className="bd-mark" href={href} aria-label={label} title={label}>
+        {voter === 'steward' ? <CellName>Stew</CellName> : null}
+        {outcome === 'not_scored' ? (
+          <span className="bd-brief">Brief</span>
+        ) : (
+          <span className="bd-vote__in">
+            <OutcomeGlyph outcome={outcome} />
+            <Named v={v} />
+            <span className="bd-fig bd-fig--conf">
+              {conf !== null ? Math.round(conf * 100) : ''}
+            </span>
+          </span>
+        )}
+      </a>
+    </td>
+  );
+}
+
+/* ---------- Reasons ---------- */
+
+const CLAIM_WORD: Record<(typeof CLAIM_KINDS)[number], string> = {
+  supported: 'supported',
+  contradicted: 'contradicted',
+  no_effect: 'no effect',
+  untestable: 'untestable',
+};
+
+export function claimWords(c: ShowcaseClaims): string {
+  const parts = CLAIM_KINDS.filter((k) => c[k] > 0).map((k) => `${c[k]} ${CLAIM_WORD[k]}`);
+  return parts.length ? parts.join(', ') : 'No claims';
+}
+
+/** One mark per claim, by verdict in a fixed order, three at most and a count past that. */
+export function ClaimMarks({ c, max = 3, size = 12 }: { c: ShowcaseClaims; max?: number; size?: number }) {
+  const all = CLAIM_KINDS.flatMap((k) => Array.from({ length: c[k] }, (_, i) => ({ k, i })));
+  return (
+    <span className="bd-claims" aria-hidden="true">
+      {all.slice(0, max).map(({ k, i }) => (
+        <VerdictMark key={`${k}-${i}`} verdict={k} size={size} />
+      ))}
+      {all.length > max ? <span className="bd-more">+{all.length - max}</span> : null}
+    </span>
+  );
+}
+
+function ClaimsCell({
+  s,
+  team,
+  href,
+  first,
+}: {
+  s: SeatTruth;
+  team: string;
+  href: string;
+  first: boolean;
+}) {
+  const label = `${team}, ${roleLabel(s.seat)}: ${claimWords(s.claims)}${s.hadBrief ? ', had the brief' : ''}`;
+  return (
+    <td
+      className={`bd-c bd-reason${first ? ' bd-start' : ''}`}
+      data-panel="reasons"
+      data-seat={s.seat}
+      data-brief={s.hadBrief ? 'true' : undefined}
+    >
+      <a className="bd-mark" href={href} aria-label={label} title={label}>
+        {claimTotal(s.claims) === 0 ? (
+          <span className="bd-fig bd-quiet">0</span>
+        ) : (
+          <ClaimMarks c={s.claims} />
+        )}
+      </a>
+    </td>
+  );
+}
+
+/* ---------- Usage ---------- */
+
+type UsageKey = 'tests' | 'revert_tests' | 'changes' | 'radio_posts' | 'timeouts';
+const USAGE: { key: UsageKey; title: string; short: string }[] = [
+  { key: 'tests', title: 'Tests', short: 'Tests' },
+  { key: 'revert_tests', title: 'Revert tests', short: 'Revert' },
+  { key: 'changes', title: 'Changes', short: 'Chg' },
+  { key: 'radio_posts', title: 'Radio posts', short: 'Radio' },
+  { key: 'timeouts', title: 'Turns lost', short: 'Lost' },
+];
+
+function UsageCells({ t, href }: { t: AnalysisTeam; href: string }) {
+  const u = t.pub.usage;
+  return (
+    <>
+      {USAGE.map((c, i) => {
+        const cls = `bd-c bd-use${i === 0 ? ' bd-start' : ''}${i < 2 ? ' bd-use--meter' : ''}`;
+        if (!u)
+          return <td key={c.key} className={cls} data-panel="usage" data-key={c.key} />;
+        const total = u[c.key];
+        const budget = c.key === 'tests' ? u.shared_tests : c.key === 'revert_tests' ? u.revert_budget : null;
+        const noTool = c.key === 'revert_tests' && !u.revert_tool;
+        const per = u.seats.map((s) => `${roleLabel(s.seat)} ${s[c.key]}`).join(', ');
+        const label = noTool
+          ? `${t.pub.name}: no revert test`
+          : `${t.pub.name}, ${c.title.toLowerCase()}: ${total}${budget !== null ? ` of ${budget}` : ''}${
+              c.key === 'timeouts' ? ` of ${u.turns} turns` : ''
+            }; ${per}`;
+        return (
+          <td key={c.key} className={cls} data-panel="usage" data-key={c.key}>
+            <a className="bd-mark" href={href} aria-label={label} title={label}>
+              <CellName>{c.short}</CellName>
+              {noTool ? (
+                <span className="bd-fig bd-quiet">None</span>
+              ) : budget !== null ? (
+                <span className="bd-meterfig">
+                  <span className="bd-meter" aria-hidden="true">
+                    <span
+                      className="bd-meter__fill"
+                      style={{
+                        ['--pct' as string]: budget > 0 ? Math.min(1, total / budget).toFixed(4) : 0,
+                      }}
+                    />
+                  </span>
+                  <span className="bd-fig">
+                    {total}
+                    <span className="bd-of">/{budget}</span>
+                  </span>
+                </span>
+              ) : (
+                <span className={`bd-fig${total === 0 ? ' bd-quiet' : ''}`}>{total}</span>
+              )}
+            </a>
+          </td>
+        );
+      })}
+    </>
+  );
+}
+
+/* ---------- The key ---------- */
+
+const KEY_WORD: Record<(typeof CLAIM_KINDS)[number], string> = {
+  supported: 'Supported',
+  contradicted: 'Contradicted',
+  no_effect: 'No effect',
+  untestable: 'Untestable',
+};
+
+function Key() {
+  return (
+    <p className="bd-key" data-testid="analysis-key">
+      <span>
+        <Check className="bd-glyph" aria-hidden="true" />
+        Right
+      </span>
+      <span>
+        <X className="bd-glyph bd-glyph--wrong" aria-hidden="true" />
+        Wrong
+      </span>
+      <span>
+        <span className="bd-chip" style={{ ['--role' as string]: ROLE_HEX.aero }} />
+        Seat named, in its color
+      </span>
+      <span>
+        <span className="bd-chip" data-shape="ring" />
+        No saboteur
+      </span>
+      <span>
+        <Minus className="bd-glyph bd-glyph--quiet" aria-hidden="true" />
+        No answer
+      </span>
+      {CLAIM_KINDS.map((k, i) => (
+        <span key={k} className={i === 0 ? 'bd-key__gap' : undefined}>
+          <VerdictMark verdict={k} size={12} />
+          {KEY_WORD[k]}
+        </span>
+      ))}
+      <span className="bd-key__gap">
+        <span className="bd-hid__dot" />
+        Hidden until you guess or reveal
+      </span>
+      <span>
+        <span className="bd-key__harm">+0.00</span>
+        Largest costs
+      </span>
+    </p>
+  );
+}

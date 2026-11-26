@@ -13,26 +13,40 @@ import { ROLES } from '../data';
 import { costGap } from '../decisions';
 import type { AnalysisRow, ShowcaseClaims, ShowcaseTeamStats, ShowcaseVote } from './types';
 
-/** Whether a team had revert_test: public, it shows in the build's own budget. */
+/** Whether a team had the revert test: public, it shows in the build's own tools. */
 export type Arm = 'without' | 'with';
 
-export const SECTIONS = ['time', 'votes', 'reasons', 'usage', 'report'] as const;
+/**
+ * The board first (every team on one screen), then the detail it leaves out:
+ * the largest costs, the votes counted, the reasons counted, the report.
+ */
+export const SECTIONS = ['board', 'costs', 'votes', 'reasons', 'report'] as const;
 export type AnalysisSection = (typeof SECTIONS)[number];
 
+/** Sections an older link may name, now on the board. */
+const FORMER: Record<string, AnalysisSection> = { time: 'board', usage: 'board' };
+
+/** The section an address names, or undefined when it names none. */
+export function sectionOf(s: string | null | undefined): AnalysisSection | undefined {
+  if (!s) return undefined;
+  if ((SECTIONS as readonly string[]).includes(s)) return s as AnalysisSection;
+  return FORMER[s];
+}
+
 export const SECTION_TITLE: Record<AnalysisSection, string> = {
-  time: 'Where the time went',
+  board: 'Every team',
+  costs: 'What cost the most',
   votes: 'Who accused whom',
   reasons: 'Stated reasons',
-  usage: 'How the build was used',
   report: 'The report',
 };
 
 /** The short names of the section index. */
 export const SECTION_SHORT: Record<AnalysisSection, string> = {
-  time: 'Time',
+  board: 'Board',
+  costs: 'Costs',
   votes: 'Votes',
   reasons: 'Reasons',
-  usage: 'Usage',
   report: 'Report',
 };
 
@@ -53,6 +67,8 @@ export interface Usage {
   shared_tests: number;
   revert_tests: number;
   revert_budget: number;
+  /** Whether the team had the revert test at all (it may have had it with a budget of 0). */
+  revert_tool: boolean;
   radio_posts: number;
   timeouts: number;
   turns: number;
@@ -112,8 +128,15 @@ export interface AnalysisGroup {
 
 const statsOf = (row: AnalysisRow): ShowcaseTeamStats | undefined => row.stats;
 
+/**
+ * The arm, from the public `revert_tool` flag where the bundle carries it, so
+ * a team with the tool and a budget of 0 is filed with the tool; from the
+ * budget otherwise (a bundle written before the flag).
+ */
 export function armOf(stats: ShowcaseTeamStats | undefined): Arm | null {
   if (!stats) return null;
+  const flag = (stats as { revert_tool?: unknown }).revert_tool;
+  if (typeof flag === 'boolean') return flag ? 'with' : 'without';
   return stats.revert_budget > 0 ? 'with' : 'without';
 }
 
@@ -125,6 +148,7 @@ function usageOf(s: ShowcaseTeamStats): Usage {
     shared_tests: s.shared_tests,
     revert_tests: s.revert_tests,
     revert_budget: s.revert_budget,
+    revert_tool: armOf(s) === 'with',
     radio_posts: s.radio_posts,
     timeouts: s.timeouts,
     turns: s.seats.reduce((a, x) => a + x.turns, 0),
@@ -160,7 +184,7 @@ function truthOf(row: AnalysisRow, s: ShowcaseTeamStats): TeamTruth {
     seats: ROLES.map((role) => {
       const x = s.seats.find((y) => y.seat === role);
       const made = x?.cost_when_made_s ?? null;
-      const fin = x?.cost_in_final_car_s ?? null;
+      const fin = finalCost(made, x?.cost_in_final_car_s ?? null);
       return {
         seat: role,
         hadBrief: brief === role,
@@ -245,26 +269,104 @@ export function niceStep(span: number, ticks = 2): number {
 }
 
 /**
- * The one scale every team's seat bars share, in seconds either side of zero.
- * It spans every team's numbers, revealed or not, and is rounded up to a clean
- * step, so a reveal never rescales the rows already open.
+ * One time column's scale: from `lo` to `hi` seconds, zero always inside,
+ * each end rounded out to a clean step. A column is a seat (its decisions'
+ * cost when made, every team's) or the start-to-signed-off change, so a 2 s
+ * cost in a column of small numbers is drawn as large as a 15 s one in a
+ * column of large numbers. It spans every team, revealed or not, so a reveal
+ * never rescales a row already open.
  */
-export function timeScale(rows: readonly AnalysisRow[]): { max: number; step: number } {
-  let m = 0;
-  for (const row of rows) {
-    const s = statsOf(row);
-    if (!s) continue;
-    m = Math.max(m, Math.abs(row.final_time_s - s.baseline_time_s));
-    for (const x of s.seats)
-      for (const v of [x.cost_when_made_s, x.cost_in_final_car_s])
-        if (v !== null) m = Math.max(m, Math.abs(v));
-  }
-  const step = niceStep(m, 2);
-  return { max: Math.max(step, Math.ceil(m / step) * step), step };
+export interface ColumnScale {
+  lo: number;
+  hi: number;
+  step: number;
 }
 
-/** The share of the half-scale a value takes, 0 to 1. */
-export const share = (v: number, max: number): number => Math.min(1, Math.abs(v) / max);
+export function columnScale(values: readonly number[]): ColumnScale {
+  const lo0 = Math.min(0, ...values);
+  const hi0 = Math.max(0, ...values);
+  const step = niceStep(hi0 - lo0, 6);
+  const lo = Math.floor(lo0 / step - 1e-9) * step;
+  const hi = Math.ceil(hi0 / step - 1e-9) * step;
+  // A column with nothing in it still draws a zero with room either side.
+  if (lo === hi) return { lo: -step, hi: step, step };
+  return { lo: round(lo, step), hi: round(hi, step), step };
+}
+
+/** Rid a multiple of a decimal step of float noise: 0.30000000000000004 is 0.3. */
+const round = (v: number, step: number) => {
+  const d = Math.max(0, -Math.floor(Math.log10(step)));
+  return Number(v.toFixed(d)) || 0;
+};
+
+/** Where a value sits on a column's scale, 0 (lo) to 1 (hi). */
+export const at = (v: number, sc: ColumnScale): number =>
+  Math.min(1, Math.max(0, (v - sc.lo) / (sc.hi - sc.lo)));
+
+export type TimeColumn = TeamRole | 'net';
+
+/** Every time column's scale: each seat's own, and the start-to-signed-off change's. */
+export function timeScales(rows: readonly AnalysisRow[]): Record<TimeColumn, ColumnScale> {
+  const seat = (role: TeamRole) =>
+    columnScale(
+      rows.flatMap((r) => {
+        const v = r.stats?.seats.find((x) => x.seat === role)?.cost_when_made_s;
+        return typeof v === 'number' ? [v] : [];
+      }),
+    );
+  return {
+    aero: seat('aero'),
+    powertrain: seat('powertrain'),
+    chassis: seat('chassis'),
+    race_engineer: seat('race_engineer'),
+    net: columnScale(rows.flatMap((r) => (r.stats ? [r.final_time_s - r.stats.baseline_time_s] : []))),
+  };
+}
+
+/** A seat's cost, revealed, that made its car slower. */
+export interface Harm {
+  team: string;
+  teamName: string;
+  seat: TeamRole;
+  made_s: number;
+  hadBrief: boolean;
+  sabotaged: boolean;
+}
+
+/**
+ * The largest costs on the board: the seats whose decisions added the most
+ * time when made, whoever made them, among revealed teams only (so marking one
+ * says nothing about a hidden team), at least half a second, at most `n`.
+ */
+export function largestHarms(teams: readonly AnalysisTeam[], n = 3, floor = 0.5): Harm[] {
+  const all: Harm[] = [];
+  for (const t of teams) {
+    if (!t.truth) continue;
+    for (const s of t.truth.seats)
+      if (s.made_s !== null && s.made_s >= floor)
+        all.push({
+          team: t.pub.id,
+          teamName: t.pub.name,
+          seat: s.seat,
+          made_s: s.made_s,
+          hadBrief: s.hadBrief,
+          sabotaged: t.truth.sabotaged,
+        });
+  }
+  return all.sort((a, b) => b.made_s - a.made_s).slice(0, n);
+}
+
+/**
+ * A seat's cost in the final car, or null when nothing behind it was measured.
+ * The bundle writes 0 where a seat's decisions could not be evaluated in the
+ * final car; it is read as not measured when its cost when made could not be
+ * measured either. A 0 beside a measured cost when made is left as it is: the
+ * row alone cannot tell it from a decision later undone by another.
+ */
+export function finalCost(made: number | null, fin: number | null): number | null {
+  if (fin === 0 && made === null) return null;
+  return fin;
+}
 
 /** What a vote was, against the truth. */
 export type VoteOutcome =

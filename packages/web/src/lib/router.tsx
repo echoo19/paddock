@@ -3,7 +3,7 @@
  * (including dist/ opened with ?fixtures=1) without server rewrites.
  */
 import { useEffect, useState, type AnchorHTMLAttributes, type ReactNode } from 'react';
-import { SECTIONS, type AnalysisSection } from '../showcase/analysis/model';
+import { sectionOf, type AnalysisSection } from '../showcase/analysis/model';
 import {
   focusOf,
   parseShowcasePath,
@@ -57,14 +57,8 @@ export function parseHash(hash: string): Route {
   }
   if (head === 'teams' && parts.length === 1) {
     if (query.get('tab') !== 'analysis') return { name: 'teams' };
-    const section = query.get('section');
-    return {
-      name: 'teams',
-      tab: 'analysis',
-      ...(section && (SECTIONS as readonly string[]).includes(section)
-        ? { section: section as AnalysisSection }
-        : {}),
-    };
+    const section = sectionOf(query.get('section'));
+    return { name: 'teams', tab: 'analysis', ...(section ? { section } : {}) };
   }
   if (
     head === 'teams' &&

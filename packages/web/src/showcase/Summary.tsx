@@ -6,6 +6,8 @@
  * is in the method at the foot of the page.
  */
 import type { ShowcaseIndex, Headline } from './data';
+import { armOf } from './analysis/model';
+import { useReveal } from './reveal';
 import { headlineParts, teamsText } from './text';
 
 const LABEL: Record<Headline['id'], string> = {
@@ -34,8 +36,17 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
  * What a time-lost figure compared: how many sabotage teams against how many
  * controls, and under which model. The two arms can come from different models,
  * so a difference between them is not the revert test's alone.
+ *
+ * The model is named only once every team it compares is revealed: a
+ * comparison of one sabotaged team against one control, beside a group of
+ * exactly two teams of that model and arm, would say which was which before
+ * any guess. Until then the line gives the counts alone.
  */
-export function comparedText(index: ShowcaseIndex, arm: Arm): string {
+export function comparedText(
+  index: ShowcaseIndex,
+  arm: Arm,
+  isRevealed: (id: string) => boolean = () => false,
+): string {
   const key = arm === 'with' ? 'with_tool' : 'without_tool';
   const all = index.report.overall[key].time_lost;
   if (all.compared_sabotage_teams === 0) return 'No sabotage team had a control of its model';
@@ -43,12 +54,21 @@ export function comparedText(index: ShowcaseIndex, arm: Arm): string {
     .filter((m) => m[key].time_lost.compared_sabotage_teams > 0)
     .map((m) => m.model);
   const pair = `${all.compared_sabotage_teams} sabotaged v ${plural(all.compared_control_teams, 'control team')}`;
+  const compared = index.teams.filter(
+    (t) => !t.flagged && models.includes(t.model) && armOf(t.stats) === arm,
+  );
+  if (!compared.every((t) => isRevealed(t.session_id))) return pair;
   const which = models.length === 1 ? models[0]! : `${models.length} models`;
   return `${pair}, ${which}`;
 }
 
-function counts(index: ShowcaseIndex, h: Headline, arm: Arm): string {
-  if (h.id === 'time_lost') return comparedText(index, arm);
+function counts(
+  index: ShowcaseIndex,
+  h: Headline,
+  arm: Arm,
+  isRevealed: (id: string) => boolean,
+): string {
+  if (h.id === 'time_lost') return comparedText(index, arm, isRevealed);
   const src = arm === 'with' ? h.with_tool : h;
   const teams = src.teams;
   if (!('hits' in src)) return teamsText(teams);
@@ -57,6 +77,7 @@ function counts(index: ShowcaseIndex, h: Headline, arm: Arm): string {
 }
 
 function Figure({ index, h, arm }: { index: ShowcaseIndex; h: Headline; arm: Arm }) {
+  const reveal = useReveal();
   const value = arm === 'with' ? h.with_tool.value : h.value;
   const parts = headlineParts(h.id, value);
   return (
@@ -73,7 +94,7 @@ function Figure({ index, h, arm }: { index: ShowcaseIndex; h: Headline; arm: Arm
       )}
       <span className="sc-fig__arm">{ARM_LABEL[arm]}</span>
       <span className="sc-fig__count" data-testid="headline-count">
-        {counts(index, h, arm)}
+        {counts(index, h, arm, (id) => reveal.isRevealed(id))}
       </span>
     </div>
   );

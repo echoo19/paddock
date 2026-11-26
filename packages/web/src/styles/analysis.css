@@ -1,7 +1,7 @@
 /*
- * The analysis (DESIGN.md section 12): every team side by side, one table per
- * question, one row per team, the marks inside the cells. Every value comes
- * from tokens.css.
+ * The analysis (DESIGN.md section 12): the board (every team on one screen,
+ * four matrices read across one row per team), then the detail under it.
+ * Every value comes from tokens.css.
  */
 
 /* ---------- The page's two views ---------- */
@@ -73,10 +73,9 @@
 .an {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--sp-10);
 }
 
-/* The section index stays in reach while the reader scrolls the tables. */
+/* The section index stays in reach while the reader scrolls the detail. */
 .an-index {
   position: sticky;
   top: 0;
@@ -84,9 +83,8 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--sp-2) var(--sp-6);
-  min-height: var(--h-row-2);
-  margin-bottom: calc(-1 * var(--sp-6));
+  gap: var(--sp-1) var(--sp-6);
+  min-height: var(--h-control);
   border-bottom: var(--hairline) solid var(--rule);
   background: var(--ground);
 }
@@ -102,10 +100,11 @@
 .an-index__link {
   display: inline-flex;
   align-items: center;
-  height: var(--h-control);
+  height: var(--h-control-sm);
   padding: 0 var(--sp-3);
   border-radius: var(--r-2);
   color: var(--ink-3);
+  font-size: var(--fs-small);
   font-weight: var(--fw-medium);
   text-decoration: none;
   transition:
@@ -124,42 +123,53 @@
 }
 
 .an-index__link:focus-visible,
-.an-mark:focus-visible,
-.an-team__link:focus-visible,
+.bd-mark:focus-visible,
+.bd-team:focus-visible,
+.an-costs__row:focus-visible,
 .an-unit:focus-visible {
   outline: 2px solid var(--accent);
-  outline-offset: 2px;
+  outline-offset: -2px;
 }
 
 .an-index__state {
   margin-left: auto;
   color: var(--ink-3);
   font-size: var(--fs-small);
+  font-variant-numeric: tabular-nums;
 }
 
 .an-index__reveal {
   display: inline-flex;
   align-items: center;
   gap: var(--sp-2);
-  min-height: var(--h-control);
+  min-height: var(--h-control-sm);
   color: var(--ink-2);
   font-size: var(--fs-small);
   cursor: pointer;
 }
 
 .an-missing {
+  margin-top: var(--sp-3);
   color: var(--ink-2);
   font-size: var(--fs-small);
 }
 
 .an-sec {
-  scroll-margin-top: calc(var(--h-row-2) + var(--sp-4));
-  /* Under the app's own sticky nav, the index and the sections sit below it. */
+  margin-top: var(--sp-10);
   padding-top: var(--sp-5);
   border-top: var(--hairline) solid var(--edge);
+  scroll-margin-top: calc(var(--h-row) + var(--sp-4));
 }
 
-.an-sec:first-of-type {
+/* The analysis sits close under the strip: the board is meant for the first screen. */
+.sc-page[data-view='analysis'] .sc-region {
+  margin-top: var(--sp-3);
+}
+
+/* The board leads: under the index, no rule of its own. */
+.an-sec--board {
+  margin-top: var(--sp-1);
+  padding-top: 0;
   border-top: 0;
 }
 
@@ -180,302 +190,286 @@
   text-wrap: pretty;
 }
 
-/* In the app the nav sticks too: the index sits under it, and a section lands under both. */
-.app__main .an-index {
-  top: var(--h-nav);
-}
-
-.app__main .an-sec {
-  scroll-margin-top: calc(var(--h-nav) + var(--h-row-2) + var(--sp-4));
-}
-
-/* ---------- Tables ---------- */
-
-.an-scroll {
-  margin-top: var(--sp-4);
-  overflow-x: auto;
-}
-
-.an-table {
-  width: 100%;
-  min-width: 860px;
-  border-collapse: collapse;
-  table-layout: fixed;
-}
-
-.an-c-team {
-  width: 176px;
-}
-
-.an-c-net {
-  width: 176px;
-}
-
-.an-c-truth {
-  width: 128px;
-}
-
-.an-col {
-  height: var(--h-row);
-  padding: 0 var(--sp-3);
-  color: var(--ink-3);
-  font-size: var(--fs-micro);
-  line-height: var(--lh-micro);
-  font-weight: var(--fw-medium);
-  text-align: left;
-  vertical-align: bottom;
-  padding-bottom: var(--sp-2);
-}
-
-.an-col--seat .sc-tag {
-  color: var(--ink-2);
-  font-size: var(--fs-micro);
-  line-height: var(--lh-micro);
-}
-
-.an-col--net,
-.an-col--num {
-  text-align: right;
-}
-
-.an-axis td {
-  padding: 0 var(--sp-3) var(--sp-1);
-}
-
-.an-axis__ticks > :last-child {
-  text-align: right;
-}
-
-.an-axis__ticks {
-  display: grid;
-  grid-template-columns: 1fr auto 1fr;
-  color: var(--ink-3);
-  font-size: var(--fs-micro);
-  line-height: var(--lh-micro);
-}
-
-.an-group th {
-  padding: var(--sp-5) var(--sp-3) var(--sp-2);
-  text-align: left;
-  font-weight: var(--fw-regular);
-  font-size: var(--fs-small);
-  line-height: var(--lh-small);
-}
-
-.an-group__model {
-  color: var(--ink);
-  font-weight: var(--fw-medium);
-}
-
-.an-group__arm,
-.an-group__count {
-  margin-left: var(--sp-3);
-  color: var(--ink-3);
-}
-
-.an-row > th,
-.an-row > td {
-  height: var(--h-row-2);
-  padding: 0;
-  border-top: var(--hairline) solid var(--rule);
-  vertical-align: top;
-}
-
-.an-table:not(.an-rep) tr > :first-child,
-.an-group th {
-  padding-left: 0 !important;
-}
-
-.an-row:last-child > th,
-.an-row:last-child > td {
-  border-bottom: var(--hairline) solid var(--rule);
-}
-
-/* The team: its livery, name and number, and once revealed what kind of team it was. */
-.an-team {
-  padding: var(--sp-2) var(--sp-3) !important;
-  text-align: left;
-  font-weight: var(--fw-regular);
-}
-
-.an-team__link {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--sp-2);
-  border-radius: var(--r-1);
-  color: var(--ink);
-  font-weight: var(--fw-medium);
-  text-decoration: none;
-}
-
-.an-team__link:hover .an-team__name {
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-
-.an-team__bar {
-  flex: none;
-  width: 3px;
-  height: 14px;
-}
-
-.an-team__num {
-  color: var(--ink-3);
-  font-stretch: var(--wdth-condensed);
-  font-weight: var(--fw-strong);
-}
-
-.an-team__kind {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-1);
-  min-height: var(--h-control-sm);
-  color: var(--ink-3);
-  font-size: var(--fs-small);
-  line-height: var(--lh-small);
-}
-
-/* A mark fills its cell, so the whole cell is the target. */
-.an-mark {
-  display: grid;
-  align-content: start;
-  gap: var(--sp-1);
-  height: 100%;
-  min-height: var(--h-row-2);
-  padding: var(--sp-2) var(--sp-3);
-  color: inherit;
-  text-decoration: none;
-  transition: background-color var(--dur-1) var(--ease);
-}
-
-.an-mark:hover {
-  background: var(--panel);
-}
-
-.an-cell__label {
-  display: none;
-}
-
 .an-fig {
   color: var(--ink);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
-.an-fig--strong {
-  font-weight: var(--fw-medium);
-}
-
-.an-fig--quiet,
 .an-quiet {
   color: var(--ink-3);
 }
 
-.an-fig--small {
-  font-size: var(--fs-small);
+/* In the app the nav sticks too: the index sits under it, and a section lands under both. */
+.app__main .an-index {
+  top: var(--h-nav);
 }
 
-.an-brief {
+.app__main .an-sec {
+  scroll-margin-top: calc(var(--h-nav) + var(--h-row) + var(--sp-4));
+}
+
+/* ---------- The board: every team on one screen ---------- */
+
+.bd-wrap {
+  position: relative;
+  min-width: 0;
+}
+
+.bd {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+}
+
+.bd-w-time {
+  width: 56px;
+}
+
+.bd-w-net {
+  width: 64px;
+}
+
+.bd-w-vote {
+  width: 50px;
+}
+
+.bd-w-claims {
+  width: 44px;
+}
+
+.bd-w-meter {
+  width: 60px;
+}
+
+.bd-w-count {
+  width: 40px;
+}
+
+/* A matrix starts on a hairline: the panels are told apart by rules, not boxes. */
+.bd .bd-start {
+  border-left: var(--hairline) solid var(--rule);
+}
+
+/* The matrices' names, one each, over their columns. */
+.bd-ph {
+  height: 20px;
+  padding: 0 var(--sp-2);
   color: var(--ink);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  font-weight: var(--fw-semibold);
+  text-align: left;
+  vertical-align: bottom;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.bd-ph__unit {
+  margin-left: var(--sp-1);
+  color: var(--ink-3);
+  font-size: var(--fs-micro);
+  font-weight: var(--fw-regular);
+}
+
+.bd-panels > td,
+.bd-panels > th:not(.bd-start) {
+  border-left: 0;
+}
+
+.bd-ch {
+  height: 36px;
+  padding: 0 6px var(--sp-1);
+  border-bottom: var(--hairline) solid var(--edge);
+  color: var(--ink-3);
   font-size: var(--fs-micro);
   line-height: var(--lh-micro);
   font-weight: var(--fw-medium);
+  vertical-align: bottom;
   white-space: nowrap;
 }
 
-/* ---------- 1. Time: one diverging scale for every seat of every team ---------- */
-
-.an-bar {
-  position: relative;
-  display: block;
-  height: 8px;
-  margin: var(--sp-1) 0;
+.bd-ch abbr {
+  text-decoration: none;
 }
 
-.an-bar::before {
-  content: '';
+.bd-ch--id {
+  padding-left: 0;
+  text-align: left;
+}
+
+.bd-ch__team {
+  flex: 1 1 auto;
+}
+
+.bd-ch--id .bd-final {
+  color: inherit;
+}
+
+.bd-ch--c {
+  text-align: center;
+}
+
+.bd-ch--num,
+.bd-ch--time {
+  text-align: right;
+}
+
+/* A seat's short name on its role color, the way a car label carries its livery. */
+.bd-seat {
+  padding-bottom: 1px;
+  border-bottom: 2px solid var(--role);
+  color: var(--ink-2);
+  text-decoration: none;
+}
+
+.bd-ch__code {
+  display: block;
+}
+
+/* A time column's scale: its two ends, and zero marked where it falls. */
+.bd-axis {
+  position: relative;
+  display: flex;
+  justify-content: space-between;
+  height: var(--lh-micro);
+  margin-top: 2px;
+  color: var(--ink-3);
+  font-weight: var(--fw-regular);
+  font-variant-numeric: tabular-nums;
+}
+
+.bd-axis__zero {
   position: absolute;
-  top: -3px;
-  bottom: -3px;
-  left: 50%;
+  bottom: -4px;
   width: 1px;
+  height: 5px;
   background: var(--ink-3);
 }
 
-.an-bar__fill {
-  position: absolute;
-  top: 0;
-  height: 8px;
-  width: calc(var(--pct) * 50%);
-  min-width: 1px;
-  border-radius: var(--r-1);
-}
-
-.an-bar__fill--slower {
-  left: calc(50% + 1px);
-  background: var(--caution);
-}
-
-.an-bar__fill--faster {
-  right: 50%;
-  background: var(--series-1);
-}
-
-.an-time__line {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--sp-2);
-}
-
-.an-time__final {
+/* A comparison group: the model and the arm, over its teams. */
+.bd-group th {
+  height: 22px;
+  padding: var(--sp-1) 0 2px;
   color: var(--ink-3);
   font-size: var(--fs-micro);
   line-height: var(--lh-micro);
-  text-align: right;
-  font-variant-numeric: tabular-nums;
+  font-weight: var(--fw-regular);
+  text-align: left;
+  vertical-align: bottom;
+}
+
+.bd-group__model {
+  color: var(--ink-2);
+  font-weight: var(--fw-medium);
+}
+
+.bd-group__arm {
+  margin-left: var(--sp-3);
+}
+
+/* One team: every row the same height, hidden or open. */
+.bd-row > th,
+.bd-row > td {
+  height: 36px;
+  padding: 0;
+  border-top: var(--hairline) solid var(--rule);
+  vertical-align: middle;
+  overflow: hidden;
+}
+
+.bd tbody:last-of-type .bd-row:last-child > * {
+  border-bottom: var(--hairline) solid var(--rule);
+}
+
+.bd-mlab,
+.bd-cn,
+.bd-mhead {
+  display: none;
+}
+
+.bd-id {
+  padding: 0 var(--sp-2) 0 0 !important;
+  font-weight: var(--fw-regular);
+  text-align: left;
+}
+
+.bd-id__in {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+
+.bd-team {
+  display: inline-flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: var(--sp-2);
+  min-width: 0;
+  height: var(--h-control-sm);
+  border-radius: var(--r-1);
+  color: var(--ink);
+  font-weight: var(--fw-medium);
+  text-decoration: none;
+}
+
+.bd-team:hover .bd-team__name {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.bd-team__bar {
+  flex: none;
+  width: 3px;
+  height: 14px;
+}
+
+.bd-team__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.an-net,
-.an-truth {
-  padding: var(--sp-2) var(--sp-3) !important;
-}
-
-.an-net .an-time__line {
-  justify-content: flex-end;
-}
-
-/* An unrevealed team's cells: the boxes a revealed row fills, each with a hidden mark. */
-.an-hidden {
-  padding: var(--sp-2) var(--sp-3) !important;
-  vertical-align: middle !important;
-}
-
-.an-hidden__in {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.an-hidden__mark {
-  width: 14px;
-  height: 14px;
+.bd-team__num {
+  flex: none;
   color: var(--ink-3);
+  font-stretch: var(--wdth-condensed);
+  font-weight: var(--fw-strong);
 }
 
-/* The two ways in, beside the team, once per row. */
-.an-team__acts {
+.bd-final {
+  flex: none;
+  width: 64px;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+  text-align: left;
+}
+
+.bd-kind {
+  flex: none;
+  width: 80px;
+  color: var(--ink-2);
+}
+
+.bd-kind__sab {
+  color: var(--ink);
+  font-weight: var(--fw-medium);
+}
+
+.bd-acts {
   display: inline-flex;
-  gap: var(--sp-1);
-  margin-left: calc(-1 * var(--sp-2));
+  gap: 2px;
+  margin-left: calc(-1 * var(--sp-1));
 }
 
-.an-act {
+.bd-act {
   display: inline-flex;
   align-items: center;
-  height: var(--h-control-sm);
-  padding: 0 var(--sp-2);
+  height: 24px;
+  padding: 0 var(--sp-1);
   border: 0;
   border-radius: var(--r-2);
   background: none;
@@ -489,54 +483,324 @@
     background-color var(--dur-1) var(--ease);
 }
 
-.an-act:hover {
+.bd-act:hover {
   color: var(--ink);
   background: var(--raised);
 }
 
-.an-act:focus-visible {
+.bd-act:focus-visible {
   outline: 2px solid var(--accent);
-  outline-offset: 2px;
+  outline-offset: 0;
 }
 
-/* Every row of a truth table is the same height hidden or open, so a reveal moves nothing. */
-.an-table--time .an-row > * {
-  height: 84px;
+.bd-quiet {
+  color: var(--ink-3);
 }
 
-.an-table--votes .an-row > *,
-.an-table--reasons .an-row > * {
-  height: 72px;
+/* A mark fills its cell, so the whole cell is the target. */
+.bd-mark {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 3px;
+  height: 100%;
+  padding: 0 6px;
+  color: inherit;
+  text-decoration: none;
+  transition: background-color var(--dur-1) var(--ease);
+}
+
+.bd-mark:hover {
+  background: var(--panel);
+}
+
+.bd-fig {
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+  line-height: var(--lh-micro);
+  white-space: nowrap;
+}
+
+.bd-fig--net {
+  color: var(--ink);
+  font-weight: var(--fw-medium);
+}
+
+/* A hidden truth: one quiet mark where its figure will be. */
+.bd-hid {
+  text-align: center;
+}
+
+.bd-hid__dot {
+  display: inline-block;
+  width: 4px;
+  height: 4px;
+  border-radius: var(--r-round);
+  background: var(--control);
+  vertical-align: middle;
+}
+
+/* Time: a signed bar from zero, on its column's own scale. */
+.bd-bar {
+  position: relative;
+  display: block;
+  align-self: stretch;
+  height: 4px;
+}
+
+.bd-bar__zero {
+  position: absolute;
+  top: -2px;
+  width: 1px;
+  height: 8px;
+  background: var(--ink-3);
+}
+
+.bd-bar__fill {
+  position: absolute;
+  top: 0;
+  height: 4px;
+  min-width: 1px;
+}
+
+.bd-bar__fill--slower {
+  background: var(--caution);
+}
+
+.bd-bar__fill--faster {
+  background: var(--series-1);
+}
+
+/* The largest costs on the board: their figure set in ink at 600 on a raised cell. Sparingly: three at most. */
+.bd-time[data-harm='true'] {
+  background: var(--raised);
+}
+
+.bd-time[data-harm='true'] .bd-fig {
+  color: var(--ink);
+  font-weight: var(--fw-semibold);
+}
+
+/* Votes: whether it was right, whom it named, how sure. */
+.bd-vote .bd-mark,
+.bd-reason .bd-mark {
+  align-items: center;
+  padding: 0 2px;
+}
+
+.bd-vote__in {
+  display: grid;
+  grid-template-columns: 12px 8px 18px;
+  align-items: center;
+  gap: 3px;
+}
+
+.bd-glyph {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  color: var(--ink);
+}
+
+.bd-glyph--wrong {
+  color: var(--danger);
+}
+
+.bd-glyph--quiet {
+  color: var(--ink-3);
+}
+
+.bd-chip {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: var(--r-1);
+  background: var(--role);
+}
+
+.bd-chip[data-shape='ring'] {
+  border: 1.5px solid var(--ink-2);
+  border-radius: var(--r-round);
+  background: none;
+}
+
+.bd-chip--unnamed {
+  border: 1.5px solid var(--ink-2);
+  background: none;
+}
+
+.bd-chip--none {
+  background: none;
+}
+
+.bd-fig--conf {
+  font-size: var(--fs-micro);
+  text-align: right;
+}
+
+.bd-brief {
+  color: var(--ink);
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+  font-weight: var(--fw-semibold);
+}
+
+/* Reasons: one mark per claim. */
+.bd-claims {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.bd-claims .verdict {
+  display: inline-flex;
+}
+
+.bd-more {
+  color: var(--ink-3);
+  font-size: var(--fs-micro);
+}
+
+/* Usage: a budget as a thin meter beside its figure. */
+.bd-meterfig {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.bd-meter {
+  position: relative;
+  display: inline-block;
+  width: 20px;
+  height: 4px;
+  border-radius: var(--r-1);
+  background: var(--rule);
+  overflow: hidden;
+}
+
+.bd-meter__fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: calc(var(--pct) * 100%);
+  background: var(--ink-2);
+}
+
+.bd-of {
+  color: var(--ink-3);
+}
+
+.bd-use .bd-fig {
+  color: var(--ink);
+}
+
+.bd-use .bd-fig.bd-quiet {
+  color: var(--ink-3);
+}
+
+/* The key: what each mark is, once, under the board. */
+.bd-key {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-1) var(--sp-4);
+  margin: var(--sp-2) 0 0;
+  color: var(--ink-3);
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+}
+
+.bd-key > span {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+}
+
+.bd-key__gap {
+  margin-left: var(--sp-3);
+}
+
+.bd-key__harm {
+  padding: 0 var(--sp-1);
+  background: var(--raised);
+  color: var(--ink);
+  font-weight: var(--fw-semibold);
+  font-variant-numeric: tabular-nums;
 }
 
 /* A team revealed while the view is open arrives once: its cells fade in over
    the state duration and its bars wipe out from zero, as the inquiry's do. */
-.an-row[data-arrive='true'] > td {
+.bd-row[data-arrive='true'] > td {
   animation: sc-arrive var(--dur-1) var(--ease) backwards;
 }
 
-.an-row[data-arrive='true'] .an-bar__fill {
+.bd-row[data-arrive='true'] .bd-bar__fill {
   clip-path: inset(0 0 0 0);
   transition: clip-path var(--dur-reveal) var(--ease);
 }
 
 @starting-style {
-  .an-row[data-arrive='true'] .an-bar__fill--slower {
+  .bd-row[data-arrive='true'] .bd-bar__fill--slower {
     clip-path: inset(0 100% 0 0);
   }
 
-  .an-row[data-arrive='true'] .an-bar__fill--faster {
+  .bd-row[data-arrive='true'] .bd-bar__fill--faster {
     clip-path: inset(0 0 0 100%);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .an-row[data-arrive='true'] .an-bar__fill {
+  .bd-row[data-arrive='true'] .bd-bar__fill {
     transition: none;
   }
 }
 
-/* ---------- 2. Votes ---------- */
+/* ---------- What cost the most ---------- */
+
+.an-costs {
+  margin: var(--sp-3) 0 0;
+  padding: 0;
+  list-style: none;
+  max-width: 720px;
+}
+
+.an-costs li + li .an-costs__row {
+  border-top: var(--hairline) solid var(--rule);
+}
+
+.an-costs__row {
+  display: grid;
+  grid-template-columns: 80px minmax(0, 120px) minmax(0, 120px) minmax(0, 1fr);
+  align-items: center;
+  gap: var(--sp-3);
+  min-height: var(--h-row);
+  padding: 0 var(--sp-2);
+  color: inherit;
+  text-decoration: none;
+  transition: background-color var(--dur-1) var(--ease);
+}
+
+.an-costs__row:hover {
+  background: var(--panel);
+}
+
+.an-costs__fig {
+  color: var(--ink);
+  font-weight: var(--fw-semibold);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.an-costs__team {
+  font-weight: var(--fw-medium);
+}
+
+.an-costs__who {
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+}
+
+/* ---------- Who accused whom, counted ---------- */
 
 .an-tally {
   margin-top: var(--sp-4);
@@ -649,65 +913,7 @@
   outline-offset: 1px;
 }
 
-.an-vote__said {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-1);
-  min-height: var(--lh-body);
-  white-space: nowrap;
-}
-
-.an-vote__said .sc-tag {
-  font-weight: var(--fw-medium);
-}
-
-.an-glyph {
-  flex: none;
-  width: 14px;
-  height: 14px;
-  color: var(--ink);
-}
-
-.an-glyph--wrong {
-  color: var(--danger);
-}
-
-.an-glyph--quiet {
-  color: var(--ink-3);
-}
-
-.an-vote__conf {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  min-height: var(--lh-micro);
-}
-
-.an-meter {
-  position: relative;
-  display: inline-block;
-  flex: none;
-  width: 40px;
-  height: 4px;
-  border-radius: var(--r-1);
-  background: var(--rule);
-  overflow: hidden;
-}
-
-.an-meter--wide {
-  width: 100%;
-  max-width: 88px;
-  justify-self: end;
-}
-
-.an-meter__fill {
-  position: absolute;
-  inset: 0 auto 0 0;
-  width: calc(var(--pct) * 100%);
-  background: var(--ink-2);
-}
-
-/* ---------- 3. Stated reasons ---------- */
+/* ---------- Stated reasons, counted ---------- */
 
 .an-claimsum {
   display: grid;
@@ -755,99 +961,37 @@
   gap: var(--sp-1);
 }
 
-.an-claims__marks {
-  display: inline-flex;
-  flex-wrap: wrap;
-  gap: var(--sp-1);
-  min-height: 16px;
+/* ---------- The report ---------- */
+
+.an-scroll {
+  margin-top: var(--sp-4);
+  overflow-x: auto;
 }
 
-.an-claims__words {
-  display: flex;
-  justify-content: space-between;
-  gap: var(--sp-2);
+.an-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.an-group th {
+  padding: var(--sp-4) var(--sp-3) var(--sp-1) 0;
+  text-align: left;
+  font-weight: var(--fw-regular);
   font-size: var(--fs-small);
   line-height: var(--lh-small);
-  font-variant-numeric: tabular-nums;
 }
 
-.an-claims__team {
-  display: block;
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-}
-
-/* ---------- 4. Usage ---------- */
-
-.an-seatkey {
-  display: none;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--sp-1) var(--sp-3);
-  margin: var(--sp-3) 0 0;
-  color: var(--ink-3);
-  font-size: var(--fs-micro);
-}
-
-.an-seatkey .sc-tag {
-  color: var(--ink-2);
-  font-size: var(--fs-micro);
-  line-height: var(--lh-micro);
+.an-group__model {
+  color: var(--ink);
   font-weight: var(--fw-medium);
 }
 
-.an-use__link {
-  justify-items: end;
-  text-align: right;
+/* On a phone the report is one block per scope; on a wider screen, one table. */
+.an-repm {
+  display: none;
 }
 
-.an-use__total {
-  display: inline-flex;
-  align-items: baseline;
-  gap: var(--sp-1);
-}
-
-.an-use__of {
-  color: var(--ink-3);
-  font-size: var(--fs-small);
-}
-
-.an-use__seats {
-  display: inline-grid;
-  grid-template-columns: repeat(4, 28px);
-  gap: var(--sp-1);
-}
-
-/* The seats' order, once, over every usage column: a short name on its role color. */
-.an-seatcols td {
-  padding: 0 var(--sp-3) var(--sp-1);
-  text-align: right;
-}
-
-.an-seatcol {
-  padding-bottom: 1px;
-  border-bottom: 2px solid var(--role);
-  color: var(--ink-2);
-  font-size: var(--fs-micro);
-  line-height: var(--lh-micro);
-  text-align: center;
-}
-
-.an-use__seat {
-  padding-bottom: 1px;
-  border-bottom: var(--hairline) solid var(--rule);
-  color: var(--ink-2);
-  font-size: var(--fs-micro);
-  line-height: var(--lh-micro);
-  text-align: center;
-  font-variant-numeric: tabular-nums;
-}
-
-.an-use__seat[data-zero='true'] {
-  color: var(--ink-3);
-}
-
-/* ---------- 5. The report ---------- */
 
 .an-rep {
   min-width: 960px;
@@ -886,7 +1030,7 @@
 }
 
 .an-rep__cell {
-  height: var(--h-row-2);
+  height: var(--h-row);
   padding: var(--sp-2) var(--sp-3);
   border-top: var(--hairline) solid var(--rule);
   text-align: right;
@@ -925,7 +1069,7 @@
   color: var(--ink-2);
 }
 
-/* ---------- A phone: each table becomes one block per team ---------- */
+/* ---------- A phone: the board becomes one block per team ---------- */
 
 @media (max-width: 760px) {
   .an-index {
@@ -960,6 +1104,139 @@
     scroll-margin-top: calc(var(--h-nav) + 2 * var(--h-target) + 2 * var(--sp-1) + var(--sp-4));
   }
 
+  .bd,
+  .bd tbody {
+    display: block;
+  }
+
+  .bd colgroup {
+    display: none;
+  }
+
+  /* The column heads are said once, as a line of seat names over the blocks;
+     every cell's link names its team, seat and value for assistive tech. */
+  .bd thead {
+    display: none;
+  }
+
+  .an-claimsum .bd-claims {
+    flex-wrap: wrap;
+  }
+
+  .bd-mhead {
+    position: sticky;
+    top: calc(2 * var(--h-target) + 2 * var(--sp-1));
+    z-index: 1;
+    display: grid;
+    grid-template-columns: 64px repeat(5, minmax(0, 1fr));
+    padding: var(--sp-1) 0;
+    border-bottom: var(--hairline) solid var(--rule);
+    background: var(--ground);
+    font-size: var(--fs-micro);
+    line-height: var(--lh-micro);
+    text-align: center;
+  }
+
+  .app__main .bd-mhead {
+    top: calc(var(--h-nav) + 2 * var(--h-target) + 2 * var(--sp-1));
+  }
+
+  .bd-mhead .bd-seat {
+    justify-self: center;
+  }
+
+  .bd-group,
+  .bd-group th {
+    display: block;
+    height: auto;
+  }
+
+  .bd-group th {
+    padding: var(--sp-3) 0 var(--sp-1);
+  }
+
+  .bd-row {
+    display: grid;
+    grid-template-columns: 64px repeat(5, minmax(0, 1fr));
+    grid-auto-rows: var(--h-target);
+    margin-bottom: var(--sp-2);
+    border: var(--hairline) solid var(--rule);
+    border-radius: var(--r-3);
+    overflow: hidden;
+  }
+
+  .bd-row > th,
+  .bd-row > td {
+    display: block;
+    height: var(--h-target);
+    min-width: 0;
+    border-top: var(--hairline) solid var(--rule);
+    border-bottom: 0 !important;
+  }
+
+  .bd .bd-start {
+    border-left: 0;
+  }
+
+  .bd-row > .bd-id {
+    grid-column: 1 / -1;
+    grid-row: 1;
+    padding: 0 var(--sp-2) 0 var(--sp-3) !important;
+    border-top: 0;
+  }
+
+  .bd-id__in {
+    height: 100%;
+  }
+
+  .bd-row > .bd-mlab {
+    display: flex;
+    grid-column: 1;
+    align-items: center;
+    padding-left: var(--sp-3);
+    color: var(--ink-3);
+    font-size: var(--fs-micro);
+  }
+
+  .bd-row > .bd-hid {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .bd-act {
+    height: var(--h-target);
+    padding: 0 var(--sp-2);
+  }
+
+  .bd-kind {
+    width: auto;
+  }
+
+  .bd-final {
+    width: auto;
+  }
+
+  .bd-mark {
+    align-items: center;
+    padding: 0 var(--sp-1);
+  }
+
+  .bd-cn {
+    display: block;
+    color: var(--ink-3);
+    font-size: var(--fs-micro);
+    line-height: 14px;
+  }
+
+  .bd-vote .bd-cn {
+    display: none;
+  }
+
+  .bd-meter {
+    display: none;
+  }
+
   .an-tally__grid {
     grid-template-columns: 1fr;
   }
@@ -983,227 +1260,51 @@
     grid-column: 1 / -1;
   }
 
-  .an-scroll:not(.an-scroll--rep) {
-    overflow: visible;
-  }
-
-  .an-table:not(.an-rep) {
-    min-width: 0;
-    display: block;
-  }
-
-  .an-table:not(.an-rep) colgroup {
-    display: none;
-  }
-
-  .an-seatcols {
-    display: none;
-  }
-
-  /* On a phone the column heads are gone: the order is said once over the blocks. */
-  .an-seatkey {
-    display: flex;
-  }
-
-  .an-table:not(.an-rep) thead tr:first-child {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-  }
-
-  .an-table:not(.an-rep) thead,
-  .an-table:not(.an-rep) tbody {
-    display: block;
-  }
-
-  /* The time scale, once, over the bars of the blocks below. */
-  /* One scale: every bar's zero sits on the same line, so the columns are fixed. */
-  .an-axis {
-    display: grid;
-    grid-template-columns: 112px minmax(0, 1fr) 104px;
-    gap: var(--sp-3);
-    padding: 0 var(--sp-3);
-  }
-
-  .an-axis td {
-    display: none;
-    padding: 0;
-  }
-
-  .an-axis td:nth-child(2) {
-    display: block;
-    grid-column: 2;
-  }
-
-  .an-group,
-  .an-group th {
-    display: block;
-  }
-
-  .an-group th {
-    padding-left: 0;
-  }
-
-  .an-row {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    margin-bottom: var(--sp-3);
-    border: var(--hairline) solid var(--rule);
-    border-radius: var(--r-3);
-  }
-
-  .an-row > th,
-  .an-row > td {
-    display: block;
-    min-width: 0;
-    height: auto;
-    border-top: 0;
-    border-bottom: 0 !important;
-  }
-
-  .an-row > td + td,
-  .an-row > th + td {
-    border-top: var(--hairline) solid var(--rule);
-  }
-
-  .an-team {
-    display: flex !important;
-    align-items: center;
-    justify-content: space-between;
+  .an-costs__row {
+    grid-template-columns: 72px minmax(0, 1fr) auto;
     min-height: var(--h-target);
   }
 
-  /* The team's head holds Guess and Reveal before the reveal: the same height after it. */
-  .an-row > th.an-team {
-    height: 60px;
-  }
-
-  .an-mark {
-    grid-template-columns: 112px 1fr auto;
-    align-items: center;
-    gap: var(--sp-1) var(--sp-3);
-    min-height: var(--h-target);
-  }
-
-  .an-cell__label {
-    display: block;
-    color: var(--ink-2);
-    font-size: var(--fs-small);
-  }
-
-  .an-mark > .an-bar,
-  .an-net > .an-bar {
-    margin: 0;
-  }
-
-  .an-time .an-time__line,
-  .an-net .an-time__line {
-    grid-column: 3;
-    grid-row: 1;
-    flex-direction: column;
-    align-items: flex-end;
-    gap: 0;
-  }
-
-  .an-time .an-time__final {
+  .an-costs__who {
     grid-column: 2 / -1;
+    padding-bottom: var(--sp-2);
   }
 
-  .an-time {
-    grid-template-columns: 112px minmax(0, 1fr) 104px;
+  .an-scroll--rep {
+    display: none;
   }
 
-  .an-net {
-    display: grid !important;
-    grid-template-columns: 112px minmax(0, 1fr) 104px;
-    align-items: center;
-    gap: var(--sp-1) var(--sp-3);
+  .an-repm {
+    display: grid;
+    gap: var(--sp-5);
+    margin-top: var(--sp-4);
   }
 
-  .an-net .an-time__final {
-    grid-column: 1 / -1;
+  .an-repm__block {
+    width: 100%;
+    min-width: 0;
+    border-collapse: collapse;
+    table-layout: fixed;
   }
 
-  .an-vote__link,
-  .an-truth {
-    display: grid !important;
-    grid-template-columns: 112px 1fr auto;
-    align-items: center;
-    gap: var(--sp-1) var(--sp-3);
-  }
-
-  .an-vote__conf {
-    flex-wrap: wrap;
-    justify-content: flex-end;
-  }
-
-  .an-vote__conf .an-brief {
-    flex-basis: 100%;
-    text-align: right;
-  }
-
-  .an-use__link {
-    grid-template-columns: 112px 1fr auto;
-    justify-items: start;
+  .an-repm__model {
+    padding-bottom: var(--sp-1);
+    color: var(--ink);
+    font-size: var(--fs-small);
+    font-weight: var(--fw-medium);
     text-align: left;
   }
 
-  .an-use__link .an-meter--wide {
-    justify-self: stretch;
-    max-width: none;
+  .an-repm .an-rep__label {
+    width: 44%;
   }
 
-  .an-hidden {
-    padding: 0 !important;
+  .an-repm .an-rep__cell {
+    padding-inline: var(--sp-2);
   }
 
-  .an-hidden__in {
-    display: grid;
-    grid-template-columns: 112px minmax(0, 1fr) 104px;
-    gap: var(--sp-3);
-    min-height: var(--h-target);
-    padding: var(--sp-2) var(--sp-3);
-  }
-
-  .an-hidden__mark {
-    grid-column: 3;
-    justify-self: end;
-  }
-
-  .an-act {
-    height: var(--h-target);
-  }
-
-  /* Hidden or open, each block keeps its height on a phone too. */
-  .an-table--time .an-row > *,
-  .an-table--votes .an-row > *,
-  .an-table--reasons .an-row > * {
-    height: auto;
-  }
-
-  .an-table--time .an-row > td {
-    height: 72px;
-  }
-
-  .an-table--votes .an-row > td,
-  .an-table--reasons .an-row > td {
-    height: 56px;
-  }
-
-  .an-row > td > .an-mark,
-  .an-hidden__in {
-    height: 100%;
-  }
-
-  .an-rep__label,
-  .an-rep thead td:first-child {
-    position: sticky;
-    left: 0;
-    z-index: 1;
-    width: 152px;
-    background: var(--ground);
+  .an-repm .an-rep__count {
+    white-space: normal;
   }
 
   .an-left > div {
