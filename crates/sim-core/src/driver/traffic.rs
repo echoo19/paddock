@@ -210,10 +210,12 @@ const YIELD_PRESSURE_S: f64 = 3.0;
 /// bodies over the follower's speed) is noted at [`YIELD_BINS`] places around the lap (where this
 /// car is), and it must have *closed in*: at one of them it is at least [`YIELD_CLOSED_S`]
 /// smaller than it was there a lap before (the tow and the corners come at the same places every
-/// lap, so only a real difference in lap time adds up to it). The planned lap's optimism over
-/// real laps ran from about 0.1% to 1.4% over 90 random designs, so a car at least
-/// [`YIELD_PLAN_ENOUGH`] quicker by plan is really quicker than the car it is let by, and a car
-/// boxed in behind from the start (which can show nothing) still gets by.
+/// lap, so only a real difference in lap time adds up to it). Both planned laps are taken at the
+/// cars' current tire wear (`control::pace_now`). Their optimism over real flying laps, over 300
+/// random formula A v1 designs on each public track, was at most 0.36% in 95% of runs and above
+/// 1.5% in 2 of 900, so a car at least [`YIELD_PLAN_ENOUGH`] quicker by plan is really quicker
+/// than the car it is let by, and a car boxed in behind from the start (which can show nothing)
+/// still gets by.
 const YIELD_CLOSED_S: f64 = 0.35;
 const YIELD_PLAN_ENOUGH: f64 = 0.015;
 const YIELD_BINS: usize = 16;
@@ -1023,7 +1025,14 @@ impl Racecraft {
             let lapping = c.progress + 0.5 * input.track.length_m() < me.progress;
             // Owed a yield under the courtesy rule: pull out for it on a straight with road enough.
             let owed = self.courtesy.is_some_and(|rule| {
-                self.owed(plan, &me, &c, input.track.length_m(), t, rule.share)
+                self.owed(
+                    super::control::pace_now(plan, input),
+                    &me,
+                    &c,
+                    input.track.length_m(),
+                    t,
+                    rule.share,
+                )
             });
             if owed {
                 self.yield_diag[2] += 1;
@@ -1378,12 +1387,14 @@ impl Racecraft {
         if self.pass.is_some() || me.progress < length || plan.lap_s <= 0.0 {
             return (None, f64::INFINITY);
         }
+        // Both cars' pace at their tires' current wear, as every driver shows it.
+        let my_pace = super::control::pace_now(plan, input);
         let candidate = cars
             .iter()
             .filter(|c| {
                 self.behind.get(c.key).is_some_and(|m| {
                     c.ds < 0.0
-                        && m.behind.earned(t, c.pace, plan.lap_s, rule.share)
+                        && m.behind.earned(t, c.pace, my_pace, rule.share)
                         && (m.passed_t == 0.0 || t - m.passed_t > plan.lap_s)
                 })
                     // Not on the first lap, nor a car lapping this one (that has its own rule).
@@ -1409,7 +1420,7 @@ impl Racecraft {
     /// Whether car `c` ahead owes this car a yield under the courtesy rule `share` (the same
     /// test it makes of this car from its side: this car close behind it for long enough with a
     /// corner exit, both past the first lap, this car's planned lap at least `share` quicker).
-    fn owed(&self, plan: &Plan, me: &Me, c: &Seen, length: f64, t: f64, share: f64) -> bool {
+    fn owed(&self, my_pace: f64, me: &Me, c: &Seen, length: f64, t: f64, share: f64) -> bool {
         c.ds > 0.0
             && me.progress >= length
             && c.progress >= length
@@ -1417,7 +1428,7 @@ impl Racecraft {
             && self
                 .behind
                 .get(c.key)
-                .is_some_and(|m| m.ahead.earned(t, plan.lap_s, c.pace, share))
+                .is_some_and(|m| m.ahead.earned(t, my_pace, c.pace, share))
     }
 }
 

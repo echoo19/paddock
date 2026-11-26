@@ -317,19 +317,21 @@ fn profile_respects_top_speed_and_is_slowest_in_the_tightest_corner() {
 fn theoretical_lap_responds_to_the_car() {
     let track = TrackModel::new(&public_tracks()[2]).unwrap();
     let base = theoretical_lap_s(&spec_of(&reference()), &track).unwrap();
-    let faster = theoretical_lap_s(
-        &spec_of(&variant(json!({ "powertrain": { "engine_tier": 5 } }))),
-        &track,
-    )
-    .unwrap();
+    // A tier 5 engine is over the budget with the reference's wings, so the engine is compared
+    // on smaller wings: the same car with tier 3 and with tier 5.
+    let small_wings = json!({ "aero": { "front_wing_pct": 35, "rear_wing_pct": 35 } });
+    let mut tier5 = small_wings.clone();
+    merge(&mut tier5, &json!({ "powertrain": { "engine_tier": 5 } }));
+    let base_small = theoretical_lap_s(&spec_of(&variant(small_wings)), &track).unwrap();
+    let faster = theoretical_lap_s(&spec_of(&variant(tier5)), &track).unwrap();
     let grippier = theoretical_lap_s(
         &spec_of(&variant(json!({ "tires": { "compound": "soft" } }))),
         &track,
     )
     .unwrap();
     assert!(
-        faster < base && grippier < base,
-        "base {base} tier 5 {faster} soft {grippier}"
+        faster < base_small && grippier < base,
+        "base {base} soft {grippier}; small wings {base_small} and tier 5 {faster}"
     );
     // Brake bias at the rear limit: the rear locks first, so the car brakes later and less.
     // Judged on the tight track, whose heavy stops make braking count (on Hollow Ridge the

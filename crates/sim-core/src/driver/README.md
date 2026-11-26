@@ -55,7 +55,7 @@ pub fn generate_track(seed: u32) -> Result<Track, SimError>;
   20,000 m, a lap of at most 20 km, no bend tighter than half the width plus 1 m, edges that
   never touch, and the first point on a straight with its neighbours in line with it.
 
-## Track limits and grass (sim 0.5.0)
+## Track limits and grass (sim 0.6.0)
 
 - A wheel is on the track while its contact point is within the track edge. Two wheels on
   the grass is legal. **All four wheels off** (the car's center more than half its own track
@@ -97,8 +97,15 @@ pub fn generate_track(seed: u32) -> Result<Track, SimError>;
   (`I_z` times a yaw-rate change over a response time), the same rule for front and rear,
   driven or not. A cornering state also has to be stable in yaw: the axles' cornering
   stiffness at their working slip (from the tire curve's slope) must satisfy
-  `m V^2 (a C_f - b C_r) <= K C_f C_r L^2`. A steered driven axle gets a feasible interval of
-  drive force rather than a cap, since steering can need drive.
+  `m V^2 (a C_f - b C_r) <= K C_f C_r L^2` with `K = 2`. A steered driven axle gets a feasible
+  interval of drive force rather than a cap, since steering can need drive. The longitudinal
+  limit agrees with the load transfer it causes: it is the largest force the car can apply at
+  the loads that force itself causes, within every friction circle and, in a bend, stable in yaw
+  at exactly that force (found by stepping up from none to the first that fails, then
+  bisecting). Iterating loads and force instead does not settle when the limiting wheel loses
+  grip faster than the force grows (a front-biased car braking in a bend with its roll
+  stiffness mostly at the rear unloads its inside rear), and it planned stops the car could not
+  make.
 - **Racing line** (`line.rs`): the exact minimum-curvature line, sum of squared second
   differences of `p_i = c_i + e_i n_i` over the centerline polyline, solved as a box-bounded
   quadratic program (cyclic pentadiagonal system, banded LDL^T with a Schur complement for
@@ -106,8 +113,8 @@ pub fn generate_track(seed: u32) -> Result<Track, SimError>;
   Bounds keep every wheel on the track: half the width less the wheel's real reach across the
   track at the line's angle to it (half track and the farther axle's distance from the CG),
   the body slipping either way of the line (so mirror-image bends get the same margin), less
-  a tracking allowance of 0.25 m plus 0.04 s^2 times the lateral acceleration the car will
-  pull there, never less than 0.45 m (from the centerline's curvature, tent-weighted over
+  a tracking allowance of 0.25 m plus 0.05 s^2 times the lateral acceleration the car will
+  pull there, never less than 0.55 m (from the centerline's curvature, tent-weighted over
   30 m, the car's grip and top speed: the car strays further from its line the harder it
   corners). Bends tighter than 80% of the
   car's full lock push the line outward until it can be steered.
@@ -198,7 +205,8 @@ pub fn generate_track(seed: u32) -> Result<Track, SimError>;
   2% quicker barely exists on the public tracks (0 in 153 replayed approaches).
   - *Who is owed a yield.* From the second lap on (both cars), car B behind car A is owed one
     when all of these hold: B's planned lap (`NearbyCar::pace_s`, its own speed profile at the
-    planning grip) is at least 1% quicker than A's; B has been within 0.8 s of A (the gap between
+    planning grip, between the fresh and the fully worn profile by the grip its tires have lost)
+    is at least 1% quicker than A's (judged the same way); B has been within 0.8 s of A (the gap between
     the bodies over the follower's speed) for a leaky 3 s (counting up while close, down at half
     rate while not) with a corner exit in that time; and either B is at least 1.5%
     quicker by plan, or B is 1% to 1.5% quicker by plan and has shown it on the road: at one of 16
@@ -206,9 +214,12 @@ pub fn generate_track(seed: u32) -> Result<Track, SimError>;
     before (the tow and the corners come at the same places every lap, so only a real difference
     in lap time adds up), watched only within 45 m (which both cars always see) and, on A's side,
     only while A drives at 92% of its plan or more (closing on a car slowed by a mishap or held
-    in a train shows nothing). The planned lap's optimism over real laps ran from about 0.1% to
-    1.4% over 90 random designs, so a car 1.5% quicker by plan is really quicker than the car it
-    is let by, while one that is only 1% to 1.5% quicker by plan could be flattered by its plan
+    in a train shows nothing). Under formula A v1, over 300 random designs on each public track,
+    the planned lap at the tires' wear was at most 0.36% optimistic against the real flying laps
+    in 95% of runs and more than 1.5% in 2 of 900 (two cars on Long Reach that cannot follow
+    their own plan); the fresh-tire plan was more than 1.5% optimistic in 15 of 900, mostly on
+    soft tires, which now wear ten times faster, which is why the pace shown is the pace at the
+    current wear. So a car 1.5% quicker by plan is really quicker than the car it is let by, while one that is only 1% to 1.5% quicker by plan could be flattered by its plan
     and must prove it. A car boxed in from the start can prove nothing, which is why the larger
     margin needs no proof.
   - *What the yielding car does.* The yield starts only on a straight with road enough for B to
