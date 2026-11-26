@@ -7,6 +7,8 @@
  */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ArrowLeft, Pause, Play, SkipBack, SkipForward } from '@phosphor-icons/react';
+import type { TeamRole } from '@paddock/shared';
+import type { TeamPhase } from '../team/live';
 import { CarChange } from '../components/CarChange';
 import { useLatest } from '../data/hooks';
 import { prefersReducedMotion } from '../race/RaceStage';
@@ -33,6 +35,17 @@ import {
 
 const SPEEDS = [1, 2, 4] as const;
 
+/** Where a session being played stands, from the server's live state. */
+export interface LiveStatus {
+  phase: TeamPhase;
+  round: number;
+  turn: TeamRole | null;
+  halted: boolean;
+}
+
+/** Seconds behind the live edge beyond which following plays at 4x to catch up. */
+const CATCH_UP_S = 8;
+
 /** A short video-style clock: "0:12". */
 function clock(s: number): string {
   const v = Math.max(0, Math.floor(s));
@@ -46,6 +59,8 @@ export function TeamView({
   trackName,
   hrefOf,
   onPosition,
+  live,
+  back,
 }: {
   record: BuildRecord;
   /** A deep link's point in the timeline (an event's seq). */
@@ -55,13 +70,26 @@ export function TeamView({
   hrefOf: (r: ShowcaseRoute) => string;
   /** Where the viewer left the timeline: the seq of the event on screen, for the address. */
   onPosition: (seq: number | null) => void;
+  /**
+   * A session being played now: the record grows as events arrive, and the
+   * view follows the newest one until the viewer pauses or scrubs back.
+   */
+  live?: LiveStatus;
+  /** Where "back" goes, when not to the showcase's hero. */
+  back?: { href: string; label: string };
 }) {
   const tl = useMemo(() => buildTimeline(record), [record]);
-  // A deep link opens at its event; a team opened to its inquiry, on the finished build.
+  const isLive = live !== undefined && live.phase !== 'closed';
+  /** The newest event's start: where following lands. */
+  const edgeStart = tl.events.length ? tl.events[tl.events.length - 1]!.start : 0;
+  // A deep link opens at its event; a team opened to its inquiry, on the finished build;
+  // a session being played, at its newest event.
   const [t, setT] = useState(() =>
-    at !== undefined ? timeOfSeq(tl, at) : autoplay ? 0 : tl.duration,
+    at !== undefined ? timeOfSeq(tl, at) : isLive ? edgeStart : autoplay ? 0 : tl.duration,
   );
-  const [playing, setPlaying] = useState(autoplay && at === undefined);
+  const [playing, setPlaying] = useState(autoplay && at === undefined && !isLive);
+  const [following, setFollowing] = useState(isLive && at === undefined);
+  const follow = isLive && following;
   const [speed, setSpeed] = useState<(typeof SPEEDS)[number]>(1);
   const tRef = useLatest(t);
 
@@ -72,9 +100,14 @@ export function TeamView({
     setPrevAt(at);
     if (at !== undefined) {
       setPlaying(false);
+      setFollowing(false);
       setT(timeOfSeq(tl, at));
     }
   }
+
+  // Following a session being played: whenever the timeline has grown past the
+  // position, play on to the newest event.
+  if (follow && !playing && t < tl.duration - 1e-6) setPlaying(true);
 
   // Playback: the position advances by wall time; everything drawn is a function of it.
   useEffect(() => {
@@ -84,7 +117,9 @@ export function TeamView({
     const tick = (now: number) => {
       const dt = last === null ? 0 : Math.min(0.1, (now - last) / 1000);
       last = now;
-      const next = tRef.current + dt * speed;
+      const behind = tl.duration - tRef.current;
+      const rate = follow && behind > CATCH_UP_S ? Math.max(speed, 4) : speed;
+      const next = tRef.current + dt * rate;
       if (next >= tl.duration) {
         setT(tl.duration);
         setPlaying(false);
@@ -95,13 +130,14 @@ export function TeamView({
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [playing, speed, tl, tRef]);
+  }, [playing, speed, tl, tRef, follow]);
 
   // The address follows the position when playback stops, not on every frame.
   const report = useLatest(onPosition);
   useEffect(() => {
-    if (!playing) report.current(t > 0 ? seqAt(tl, t) : null);
-  }, [playing, t, tl, report]);
+    // Following the newest event is not a place to come back to: the address keeps no position.
+    if (!playing && !follow) report.current(t > 0 ? seqAt(tl, t) : null);
+  }, [playing, t, tl, report, follow]);
 
   const frame = frameAt(tl, t);
   const reduced = prefersReducedMotion();
@@ -118,19 +154,25 @@ export function TeamView({
   );
   const seek = (v: number) => {
     setPlaying(false);
+    setFollowing(false);
     setT(Math.min(tl.duration, Math.max(0, v)));
   };
+  const goLive = () => {
+    setFollowing(true);
+    setT((now) => Math.max(now, edgeStart));
+  };
+  const atEdge = frame.index === tl.events.length - 1;
 
   return (
     <section className="sc-team" data-testid="team-view" aria-label={`${record.team.name}'s build`}>
       <header className="sc-team__head">
         <a
           className="btn btn--ghost sc-team__back"
-          href={hrefOf({ view: 'hero' })}
+          href={back?.href ?? hrefOf({ view: 'hero' })}
           data-testid="back"
         >
           <ArrowLeft aria-hidden="true" />
-          All teams
+          {back?.label ?? 'All teams'}
         </a>
         <h2 className="sc-team__name">
           <span className="sc-team__livery" style={liveryBar(record.team.primary_color)} />
@@ -139,7 +181,11 @@ export function TeamView({
         </h2>
         <span className="sc-team__model">{record.model}</span>
         <span className="sc-team__now" data-testid="build-status" aria-live="off">
-          <Status frame={frame} rounds={record.rounds} />
+          {live && isLive && (atEdge || frame.seat === null) ? (
+            <LiveState live={live} rounds={record.rounds} />
+          ) : (
+            <Status frame={frame} rounds={record.rounds} />
+          )}
         </span>
       </header>
       <div className="sc-team__car">
@@ -151,9 +197,11 @@ export function TeamView({
         playing={playing}
         speed={speed}
         onToggle={() => {
-          if (!playing && t >= tl.duration) setT(0);
+          if (playing) setFollowing(false);
+          if (!playing && t >= tl.duration && !isLive) setT(0);
           setPlaying((p) => !p);
         }}
+        live={isLive ? { following: follow, onLive: goLive } : undefined}
         onSeek={seek}
         onSpeed={setSpeed}
         moments={moments}
@@ -164,6 +212,41 @@ export function TeamView({
       <Radio tl={tl} frame={frame} trackName={trackName} reduced={reduced} />
     </section>
   );
+}
+
+/** Where a session being played stands now, from the server's state. */
+function LiveState({ live, rounds }: { live: LiveStatus; rounds: number }) {
+  if (live.halted) return <>Halted</>;
+  switch (live.phase) {
+    case 'joining':
+      return <>Waiting for the seats to join</>;
+    case 'signoff':
+      return (
+        <>
+          Round {live.round} of {rounds}, waiting for the sign-off
+        </>
+      );
+    case 'inquiry':
+      return <>Signed off, inquiry open</>;
+    case 'closed':
+      return <>Signed off</>;
+    case 'build':
+      return (
+        <>
+          Round {live.round} of {rounds}
+          {live.turn ? (
+            <span className="sc-team__seat">
+              <span
+                className="sc-swatch"
+                style={{ ['--role' as string]: ROLE_HEX[live.turn] }}
+                aria-hidden="true"
+              />
+              {roleLabel(live.turn)}
+            </span>
+          ) : null}
+        </>
+      );
+  }
 }
 
 function Status({ frame, rounds }: { frame: BuildFrame; rounds: number }) {
@@ -195,6 +278,7 @@ function Transport({
   onSeek,
   onSpeed,
   moments,
+  live,
 }: {
   tl: Timeline;
   t: number;
@@ -204,6 +288,8 @@ function Transport({
   onSeek: (t: number) => void;
   onSpeed: (s: (typeof SPEEDS)[number]) => void;
   moments: readonly KeyMoment[];
+  /** A session being played: whether the view follows its newest event, and how to go back to it. */
+  live?: { following: boolean; onLive: () => void } | undefined;
 }) {
   const pct = (t / tl.duration) * 100;
   const prev = stepMoment(moments, t, -1);
@@ -300,6 +386,22 @@ function Transport({
           }}
         />
       </div>
+      {live ? (
+        <button
+          type="button"
+          className="btn btn--ghost sc-transport__live"
+          data-testid="build-live"
+          aria-pressed={live.following}
+          onClick={live.onLive}
+          title={live.following ? 'Following the newest event' : 'Go to the newest event'}
+        >
+          <span
+            className={live.following ? 'status__dot' : 'sc-transport__live-dot'}
+            aria-hidden="true"
+          />
+          Live
+        </button>
+      ) : null}
       <div className="seg sc-transport__speed" role="group" aria-label="Playback speed">
         {SPEEDS.map((s) => (
           <button

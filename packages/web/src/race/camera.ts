@@ -20,7 +20,12 @@ import { isRetired, poseAt, type ReplayIndex } from './replay-index';
 import { leadSubjectAt } from './tower';
 
 export type CameraMode =
-  { kind: 'leader' } | { kind: 'car'; car: number } | { kind: 'pack' } | { kind: 'track' };
+  | { kind: 'leader' }
+  | { kind: 'car'; car: number }
+  | { kind: 'pack' }
+  | { kind: 'track' }
+  /** Two cars (a ghost pair): both while they fit, else `car` with the other running out of frame. */
+  | { kind: 'pair'; car: number };
 
 export interface View {
   /** World point at the anchor (the viewport center unless `ax`, `ay` say otherwise), meters. */
@@ -234,6 +239,43 @@ function packView(index: ReplayIndex, members: boolean[], t: number, vp: Viewpor
   const fit = trackFitView(index, { width: rect.w, height: rect.h }).zoom;
   const zoom = Math.min(followZoom(vp), Math.max(fit, fitZoom(b, rect)));
   return framed(b, rect, zoom);
+}
+
+/**
+ * The pair framing zooms out to keep both cars down to this share of the
+ * chase zoom; past it the camera stays with its own car and lets the other go.
+ */
+export const PAIR_MIN_ZOOM_SHARE = 0.32;
+/** Over this much further spread (as a share of the fit zoom) the frame slides from the pair's middle onto the car. */
+const PAIR_HANDOFF = 0.35;
+
+/**
+ * Two cars of a ghost pair: both in the clear area, centred between them, at
+ * the chase zoom while they are close and zoomed out as they part. Once even
+ * the widest zoom cannot hold both, the frame slides onto `car` and the other
+ * leaves it. A pure function of t: the zoom and the centre move continuously
+ * with the gap, so a still frame equals a playing one.
+ */
+export function pairView(index: ReplayIndex, car: number, t: number, vp: Viewport): View {
+  const n = index.cars.length;
+  if (n < 2) return chaseView(index, car, t, vp);
+  const members = index.cars.map(() => true);
+  const rect = clearRect(vp);
+  const b = carBounds(index, members, t);
+  const max = followZoom(vp);
+  const min = max * PAIR_MIN_ZOOM_SHARE;
+  const fit = fitZoom(b, rect);
+  if (fit >= min) return framed(b, rect, Math.min(max, fit));
+  // Too far apart: slide from the pair's middle to the car as the spread grows.
+  const u = Math.min(1, (min - fit) / (min * PAIR_HANDOFF));
+  const pair = framed(b, rect, min);
+  const own = chaseView(index, car, t, vp);
+  const [px, py] = viewCenter(pair, vp);
+  return {
+    cx: px + (own.cx - px) * u,
+    cy: py + (own.cy - py) * u,
+    zoom: min,
+  };
 }
 
 /** When the grid framing gives way to the chase: the first car this far off its slot. */
@@ -480,6 +522,7 @@ function regimes(index: ReplayIndex, kind: 'leader' | 'pack', vp: Viewport): Reg
 export function cameraAt(index: ReplayIndex, mode: CameraMode, t: number, vp: Viewport): View {
   if (mode.kind === 'track') return trackFitView(index, vp);
   if (mode.kind === 'car') return chaseView(index, mode.car, t, vp);
+  if (mode.kind === 'pair') return pairView(index, mode.car, t, vp);
   const r = regimes(index, mode.kind, vp);
   return chained(r, regimeAt(r.starts, t), t);
 }

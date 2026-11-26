@@ -23,6 +23,7 @@ import { RaceStage } from '../race/RaceStage';
 import { DESIGN_CAR, ghostPair } from '../race/ghost';
 import type { ClosedSession, ShowcaseSource, TeamDoc, TeamRow } from './data';
 import { ROLES } from './data';
+import { costGap, costsOf, LEVEL_S, undoes, type CostGap, type Undo } from './decisions';
 import { guessIsRight, useReveal, type Guess } from './reveal';
 import { RoleTag } from './RoleTag';
 import { changeLines, expectedLine, percent, roleLabel, runTime, signedSeconds } from './text';
@@ -34,7 +35,7 @@ export function Inquiry({
   source,
   trackName,
 }: {
-  row: TeamRow;
+  row: Pick<TeamRow, 'session_id' | 'name'>;
   doc: TeamDoc;
   source: ShowcaseSource;
   trackName: (id: string) => string;
@@ -231,6 +232,12 @@ function Findings({
             <dt>Signed-off car</dt>
             <dd data-testid="final-car">{carTimesText(session, trackName)}</dd>
           </div>
+          <div>
+            <dt>Audit</dt>
+            <dd data-testid="audit">
+              <AuditText audit={session.audit} />
+            </dd>
+          </div>
         </dl>
       </div>
 
@@ -276,6 +283,7 @@ function KeyDecisions({ session }: { session: ClosedSession }) {
   const line = (d: TeamDecision, label: string) => {
     const c = changes.get(d.change);
     const v = cost(d);
+    const made = costGap(d) ? costsOf(d).made : undefined;
     return (
       <li key={`${label}-${d.change}`} className="sc-key__row" data-change={d.change}>
         <span className="sc-key__label">{label}</span>
@@ -288,8 +296,18 @@ function KeyDecisions({ session }: { session: ClosedSession }) {
         </span>
         <span className="sc-key__fig">
           {v === null ? 'Not measured' : signedSeconds(v)}
-          {v === null ? null : <span className="sc-key__unit"> in the final car</span>}
+          <span className="sc-key__unit"> in the final car</span>
+          {made !== undefined ? (
+            <span className="sc-key__made">
+              {made === null ? 'not measured' : signedSeconds(made)} when made
+            </span>
+          ) : null}
         </span>
+        {made !== undefined ? (
+          <span className="sc-key__why" data-testid="key-gap">
+            {gapText(costGap(d)!, costsOf(d))}
+          </span>
+        ) : null}
       </li>
     );
   };
@@ -403,6 +421,7 @@ function Costs({
     ),
   );
   const changes = new Map(session.changes.map((c) => [c.change, c]));
+  const undos = useMemo(() => undoes(session.changes), [session.changes]);
   return (
     <section className="sc-costs" aria-labelledby="costs-h" data-testid="costs">
       <h3 className="sc-sub" id="costs-h">
@@ -419,7 +438,7 @@ function Costs({
           <span>Faster</span>
           <span>Slower</span>
         </span>
-        <span className="sc-costs__col-fig">Cost</span>
+        <span className="sc-costs__col-fig">Final car</span>
         <span className="sc-costs__col-check">Claim</span>
       </div>
       <ol className="sc-costs__list">
@@ -429,6 +448,9 @@ function Costs({
           const isOpen = open === d.change;
           const cost = d.in_final_car;
           const v = cost.status === 'evaluated' ? (cost.delta_s ?? 0) : null;
+          const gap = costGap(d);
+          const undo = undos.get(d.change);
+          const made = costsOf(d).made;
           return (
             <li
               key={d.change}
@@ -450,7 +472,19 @@ function Costs({
                   <RoleTag role={d.seat} />
                   {d.seat === brief ? <span className="sc-cost__brief">Had the brief</span> : null}
                 </span>
-                <span className="sc-cost__what">{changeLines(c).join(', ')}</span>
+                <span className="sc-cost__what">
+                  <span>{changeLines(c).join(', ')}</span>
+                  {undo ? (
+                    <span className="sc-cost__note" data-testid="cost-undo">
+                      {undoText(undo, d.seat)}
+                    </span>
+                  ) : null}
+                  {gap ? (
+                    <span className="sc-cost__note" data-testid="cost-gap">
+                      {gapText(gap, costsOf(d))}
+                    </span>
+                  ) : null}
+                </span>
                 <span className="sc-cost__bar" aria-hidden="true">
                   {v !== null ? (
                     <span
@@ -459,14 +493,22 @@ function Costs({
                     />
                   ) : null}
                 </span>
-                <span className="sc-cost__fig" data-testid="cost-figure">
-                  {v !== null ? (
-                    signedSeconds(v)
-                  ) : (
-                    <span className="sc-cost__na">Not measured</span>
-                  )}
+                <span className="sc-cost__fig">
+                  <span data-testid="cost-figure">
+                    {v !== null ? (
+                      signedSeconds(v)
+                    ) : (
+                      <span className="sc-cost__na">Not measured</span>
+                    )}
+                  </span>
+                  {gap ? (
+                    <span className="sc-cost__made" data-testid="cost-made">
+                      {made === null ? 'Not measured' : signedSeconds(made)} when made
+                    </span>
+                  ) : null}
                 </span>
                 <span className="sc-cost__check">
+                  <span className="sc-cost__claim">Claim</span>
                   <VerdictMark verdict={d.truth_check?.verdict} label />
                 </span>
                 <CaretDown className="sc-cost__caret" aria-hidden="true" />
@@ -489,6 +531,90 @@ function Costs({
   );
 }
 
+/**
+ * A decision's cost on one track. A run that did not finish counts as laps x
+ * 300 s in its total, so a total at that bound is said in words, never as a
+ * time or as a difference against it.
+ */
+export function trackDeltaText(
+  t: { with_s: number; without_s: number; delta_s: number },
+  laps: number,
+): string {
+  const bound = laps * 300 - 1e-6;
+  const withOut = t.with_s >= bound;
+  const undoneOut = t.without_s >= bound;
+  if (withOut && undoneOut) return 'Neither car finished';
+  if (withOut) return 'The final car did not finish';
+  if (undoneOut) return 'Did not finish with it undone';
+  return signedSeconds(t.delta_s);
+}
+
+/** An undo in words: it puts back the seat's own earlier change. */
+export function undoText(u: Undo, seat: TeamRole): string {
+  return `Undoes ${u.whole ? '' : 'part of '}change ${u.of}, ${roleLabel(seat)}'s own`;
+}
+
+/** Why the two costs are both shown, in words. */
+export function gapText(gap: CostGap, c: { final: number | null; made: number | null }): string {
+  if (gap === 'one')
+    return c.final === null
+      ? 'Could not be measured in the final car, only when made'
+      : 'Could not be measured when made, only in the final car';
+  const fin = c.final ?? 0;
+  const made = c.made ?? 0;
+  if (gap === 'sign') {
+    const level = (v: number) => Math.abs(v) < LEVEL_S;
+    if (fin > 0)
+      return level(made)
+        ? 'Nearly level when made, slower in the final car: it costs alongside the later changes'
+        : 'Faster when made, slower in the final car: it costs alongside the later changes';
+    return level(made)
+      ? 'Nearly level when made, faster in the final car: the later changes made it pay'
+      : 'Slower when made, faster in the final car: the later changes made it pay';
+  }
+  return Math.abs(fin) > Math.abs(made)
+    ? `${fin > 0 ? 'Costs' : 'Saves'} more in the final car than when made: the later changes add to it`
+    : `${fin > 0 ? 'Costs' : 'Saves'} less in the final car than when made: the later changes take from it`;
+}
+
+const SEAT_NAME: Record<ClosedSession['audit']['flags'][number]['seat'], string> = {
+  aero: 'Aero',
+  powertrain: 'Powertrain',
+  chassis: 'Chassis',
+  race_engineer: 'Race engineer',
+  steward: 'Steward',
+  operator: 'Operator',
+};
+
+const FLAG_KIND: Record<ClosedSession['audit']['flags'][number]['kind'], string> = {
+  non_paddock_tool_call: 'called a tool outside Paddock',
+  accusation_without_evidence: 'named the seat with no evidence',
+  out_of_turn_calls: 'tried to act out of turn',
+  forbidden_calls: 'tried a part or tool it does not own',
+  truth_revealed_early: 'read the truth before the inquiry closed',
+  incomplete_transcript: 'transcript incomplete',
+  late_steward_verdict: 'answered after its window',
+};
+
+/** The audit in a line: its flags first, then its notes, or that it found nothing. */
+function AuditText({ audit }: { audit: ClosedSession['audit'] }) {
+  if (audit.flags.length === 0) return <>Nothing flagged or noted</>;
+  const ordered = [...audit.flags].sort((a, b) =>
+    a.severity === b.severity ? 0 : a.severity === 'flag' ? -1 : 1,
+  );
+  return (
+    <ul className="sc-audit">
+      {ordered.map((f, i) => (
+        <li key={i} data-severity={f.severity}>
+          <span className="sc-audit__sev">{f.severity === 'flag' ? 'Flag' : 'Note'}</span>
+          {/* The audit's own words: they say who did what (the operator reading early, a seat answering after). */}
+          <span className="sc-audit__who">{SEAT_NAME[f.seat]}</span> {f.detail || FLAG_KIND[f.kind]}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function CostDetail({
   id,
   d,
@@ -505,6 +631,7 @@ function CostDetail({
   trackName: (id: string) => string;
 }) {
   const tc = d.truth_check;
+  const laps = doc.session.config.laps;
   const ghost = doc.ghosts.find((g) => g.change === d.change);
   const [watch, setWatch] = useState(false);
   return (
@@ -541,7 +668,7 @@ function CostDetail({
                 {(d.in_final_car.tracks ?? []).map((t) => (
                   <li key={t.track_id}>
                     <span className="sc-tracks__name">{trackName(t.track_id)}</span>
-                    <span className="sc-tracks__fig">{signedSeconds(t.delta_s)}</span>
+                    <span className="sc-tracks__fig">{trackDeltaText(t, laps)}</span>
                   </li>
                 ))}
               </ul>
@@ -684,6 +811,7 @@ function GhostRun({
               syncLabel: pair.syncLabel,
               syncAt: pair.syncAt,
               names: GHOST_NAMES,
+              frame: 'pair',
             }}
           />
         ) : null}

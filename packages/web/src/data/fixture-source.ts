@@ -30,6 +30,7 @@ import {
   type Replay,
   type Ruleset,
   type Telemetry,
+  type TeamSession,
   type TestRunDetail,
   type TestRunSummary,
   type TrackGeometry,
@@ -49,6 +50,8 @@ import trackJson from '../../fixtures/track.geometry.json';
 import raceReplayUrl from '../../fixtures/race-8.replay.json?url';
 import rulesetJson from '../../../../rules/formula-a-v1.json';
 import { checkReplay } from './schema';
+import { FixtureTeams } from './fixture-teams';
+import type { TeamListItem, TeamLiveView } from '../team/live';
 import {
   inspectionSummaryOf as summaryOf,
   type Inspection,
@@ -91,6 +94,12 @@ export interface FixtureOptions {
   liveStepMs?: number;
   /** Extra wait after a test run arrives, so it can play. */
   liveRunHoldMs?: number;
+  /** The team session played as if live: ms per log row, rows shown at the start, steps its inquiry stays open. */
+  teamStepMs?: number;
+  teamStartRows?: number;
+  teamInquirySteps?: number;
+  /** Where the showcase fixture bundle's root is served. Defaults to `${BASE_URL}showcase/`. */
+  showcaseBase?: string;
   fetch?: typeof fetch;
   /**
    * How long the fixture's pending inspection keeps running after it is
@@ -149,6 +158,7 @@ export class FixtureDataSource implements DataSource {
     { started: number; total: number; entryId: string; finished: boolean }
   >();
   private live: LiveSession | null = null;
+  private teamsCache: FixtureTeams | null = null;
   private keys: AgentKeySummary[] = [];
   private keySeq = 0;
   private dataUrl: string;
@@ -826,6 +836,46 @@ export class FixtureDataSource implements DataSource {
     return p;
   }
 
+  // ---- Team sessions (fixture-teams.ts) ----
+
+  private teams(): FixtureTeams {
+    if (!this.teamsCache) {
+      const base = typeof import.meta.env?.BASE_URL === 'string' ? import.meta.env.BASE_URL : '/';
+      this.teamsCache = new FixtureTeams(
+        (path) => this.data(path),
+        (e) => this.emit(e),
+        this.opts.showcaseBase ?? `${base}showcase/`,
+        {
+          stepMs: this.opts.teamStepMs ?? 1800,
+          startRows: this.opts.teamStartRows ?? 8,
+          inquirySteps: this.opts.teamInquirySteps ?? 6,
+        },
+      );
+    }
+    return this.teamsCache;
+  }
+
+  listTeams(): Promise<TeamListItem[]> {
+    return this.teams().listTeams();
+  }
+
+  getTeamLive(id: string): Promise<TeamLiveView> {
+    return this.teams().getTeamLive(id);
+  }
+
+  exportTeam(id: string, opts: { reveal: boolean }): Promise<TeamSession> {
+    return this.teams().exportTeam(id, opts);
+  }
+
+  getTeamRunReplay(id: string, runId: string): Promise<Replay> {
+    return this.teams().getTeamRunReplay(id, runId);
+  }
+
+  /** Whether the operator revealed this session's truth before its inquiry closed (tests). */
+  wasRevealedEarly(id: string): boolean {
+    return this.teams().wasRevealedEarly(id);
+  }
+
   subscribe(listener: (e: LiveEvent) => void): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
@@ -838,6 +888,7 @@ export class FixtureDataSource implements DataSource {
   /** Stop timers (tests). */
   dispose(): void {
     this.live?.stop();
+    this.teamsCache?.stop();
     for (const t of this.inspectionTimers.values()) clearTimeout(t);
     this.inspectionTimers.clear();
     this.listeners.clear();

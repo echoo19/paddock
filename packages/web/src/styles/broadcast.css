@@ -998,6 +998,14 @@
   line-height: var(--lh-micro);
 }
 
+.ghost-readout__off {
+  margin-top: var(--sp-1);
+  color: var(--ink);
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+  font-weight: var(--fw-medium);
+}
+
 .ghost-readout__solid {
   display: flex;
   align-items: center;

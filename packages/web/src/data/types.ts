@@ -29,9 +29,11 @@ import type {
   Standings as ApiStandings,
   TestRunDetail,
   TrackGeometry,
+  TeamSession,
   TrackSummary,
   WsEvent,
 } from '@paddock/shared';
+import type { TeamListItem, TeamLiveView } from '../team/live';
 import type {
   Inspection,
   InspectionPair,
@@ -169,6 +171,22 @@ export interface DataSource {
    * may try again. Returns an unsubscribe function.
    */
   onRateLimited(listener: (retryAt: number) => void): () => void;
+
+  /**
+   * Team sessions (operator). The list and the live view are never truth
+   * reads: they hold no condition, brief seat, answer or cost.
+   */
+  listTeams(): Promise<TeamListItem[]>;
+  getTeamLive(id: string): Promise<TeamLiveView>;
+  /**
+   * The session record (`GET /api/operator/teams/:id/export?calls=0`). A truth
+   * read: refused before the inquiry closes unless `reveal`, which marks the
+   * session revealed early; after it closes the first read is recorded. Call
+   * it only on the operator's explicit ask.
+   */
+  exportTeam(id: string, opts: { reveal: boolean }): Promise<TeamSession>;
+  /** A team run's replay (a test, or a cost run). */
+  getTeamRunReplay(id: string, runId: string): Promise<Replay>;
 
   /** Agent keys (operator): needed by agents when the server is reachable beyond loopback. */
   listAgentKeys(): Promise<AgentKeySummary[]>;

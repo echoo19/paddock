@@ -1,7 +1,8 @@
 /**
  * The showcase inside the app, in fixture mode: the same page the exported
  * bundle is, reading the fixture bundle's data files (served beside the app
- * at showcase/data/), with its routes under #/showcase.
+ * at showcase/data/), with its routes under #/showcase. The fixture teams were
+ * played by scripted agents, so the page says it is a demonstration.
  */
 import { useMemo } from 'react';
 import { href, navigate } from '../lib/router';
@@ -27,7 +28,7 @@ export function ShowcaseScreen({ sub }: { sub: ShowcaseRoute }) {
   return (
     <div className="screen-showcase" data-testid="screen-showcase">
       <RevealProvider>
-        <ShowcasePage source={source} nav={nav} />
+        <ShowcasePage source={source} nav={nav} demonstration />
       </RevealProvider>
     </div>
   );

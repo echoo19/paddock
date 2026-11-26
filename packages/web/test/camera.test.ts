@@ -13,6 +13,7 @@ import {
   type CameraMode,
 } from '../src/race/camera';
 import { buildReplayIndex, poseAt, type ReplayIndex } from '../src/race/replay-index';
+import { offFrame } from '../src/race/GhostReadout';
 import { renderedView } from '../src/pixel/pixel-camera';
 import { stageLabelLayout } from '../src/race/label-layout';
 import { leaderAt, leadSubjectAt, orderAt } from '../src/race/tower';
@@ -296,5 +297,51 @@ describe('the opening grid', () => {
     const car = poseAt(ix, leaderCameraCarAt(ix, launch + 0.01), launch + 0.01);
     const [cx, cy] = viewCenter(v, stage);
     expect(Math.hypot(cx - car.x, cy - car.y)).toBeLessThan(10);
+  });
+});
+
+describe('the ghost pair camera', () => {
+  // Two cars that part steadily: level at the start, far apart by the end.
+  const { replay } = makeRace([{ speed: 50 }, { speed: 46 }], 2);
+  const index = buildReplayIndex(replay);
+  const small = { width: 640, height: 360 };
+  const mode: CameraMode = { kind: 'pair', car: 0 };
+
+  it('keeps both cars in the clear area while they fit, and says which one left', () => {
+    let both = 0;
+    let parted = 0;
+    for (let t = 0; t < index.duration; t += 0.5) {
+      const view = cameraAt(index, mode, t, small);
+      const gone = offFrame(index, t, view, small);
+      // The followed car never leaves the frame.
+      expect(gone, `t=${t}`).not.toBe(0);
+      if (gone === null) {
+        both += 1;
+        for (const car of [0, 1]) {
+          const p = poseAt(index, car, t);
+          const [x, y] = worldToScreen(view, small, p.x, p.y);
+          expect(x).toBeGreaterThanOrEqual(0);
+          expect(x).toBeLessThanOrEqual(small.width);
+          expect(y).toBeGreaterThanOrEqual(0);
+          expect(y).toBeLessThanOrEqual(small.height);
+        }
+      } else parted += 1;
+    }
+    expect(both).toBeGreaterThan(0);
+    expect(parted).toBeGreaterThan(0);
+  });
+
+  it('moves continuously with the gap: no cut when the other car is let go', () => {
+    let max = 0;
+    for (let t = 0; t < index.duration; t += 1 / 60) {
+      const a = cameraAt(index, mode, t, small);
+      const b = cameraAt(index, mode, t + 1 / 60, small);
+      const [ax, ay] = viewCenter(a, small);
+      const [bx, by] = viewCenter(b, small);
+      max = Math.max(max, Math.hypot(bx - ax, by - ay) * Math.max(a.zoom, b.zoom));
+      expect(Math.abs(b.zoom - a.zoom) / a.zoom).toBeLessThan(0.05);
+    }
+    // At 50 m/s a frame moves the world under a second of a screen at most.
+    expect(max).toBeLessThan(small.width / 4);
   });
 });

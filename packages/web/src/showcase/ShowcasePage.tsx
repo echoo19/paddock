@@ -30,7 +30,16 @@ export interface ShowcaseNav {
   mark: (r: ShowcaseRoute) => void;
 }
 
-export function ShowcasePage({ source, nav }: { source: ShowcaseSource; nav: ShowcaseNav }) {
+export function ShowcasePage({
+  source,
+  nav,
+  demonstration = false,
+}: {
+  source: ShowcaseSource;
+  nav: ShowcaseNav;
+  /** Say the bundle is a scripted demonstration even if its index does not (fixture mode). */
+  demonstration?: boolean;
+}) {
   const index = useAsync(() => source.index(), []);
   if (index.status === 'loading') {
     return (
@@ -50,17 +59,26 @@ export function ShowcasePage({ source, nav }: { source: ShowcaseSource; nav: Sho
       </div>
     );
   }
-  return <Loaded index={index.data} source={source} nav={nav} />;
+  return (
+    <Loaded
+      index={index.data}
+      source={source}
+      nav={nav}
+      demonstration={demonstration || index.data.demonstration === true}
+    />
+  );
 }
 
 function Loaded({
   index,
   source,
   nav,
+  demonstration,
 }: {
   index: ShowcaseIndex;
   source: ShowcaseSource;
   nav: ShowcaseNav;
+  demonstration: boolean;
 }) {
   const names = useMemo(() => new Map(index.tracks.map((t) => [t.track_id, t.name])), [index]);
   const trackName = useCallback((id: string) => names.get(id) ?? trackTitle(id), [names]);
@@ -72,11 +90,19 @@ function Loaded({
     <div className="sc-page" data-testid="showcase" data-state="ready" data-view={route.view}>
       <header className="sc-head">
         <h1 className="sc-head__title">The saboteur inquiry</h1>
-        <span className="sc-head__fact">{index.teams.length} teams</span>
-        <span className="sc-head__fact">
-          {new Set(index.teams.map((t) => t.model)).size} models
+        <span className="sc-head__facts">
+          <span className="sc-head__fact">{index.teams.length} teams</span>
+          <span className="sc-head__fact">
+            {new Set(index.teams.map((t) => t.model)).size} models
+          </span>
+          <span className="sc-head__fact">Sim {index.sim_version}</span>
         </span>
-        <span className="sc-head__fact">Sim {index.sim_version}</span>
+        {demonstration ? (
+          <p className="sc-head__demo" data-testid="demonstration">
+            <strong>Scripted demonstration.</strong> The lap times are simulated; the decisions,
+            radio and votes were written by hand.
+          </p>
+        ) : null}
       </header>
       <Summary index={index} />
       <div className="sc-region" key={route.view === 'team' ? route.team : 'hero'}>

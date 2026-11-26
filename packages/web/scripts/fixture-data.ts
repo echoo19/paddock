@@ -29,6 +29,7 @@ import {
 import { createStubSim } from '@paddock/shared/stub-sim';
 import { buildFixtureInspections } from './fixture-inspection';
 import { penaltyRace, stressRace } from './synthetic-replay';
+import { teamFixtureInputs, writeTeamFixtures } from './fixture-teams';
 
 /**
  * The stub simulator applies no track-limits rule, so one fixture test run
@@ -99,7 +100,7 @@ export interface FixtureDataResult {
 /** Writes the fixture data if its inputs changed since the last run. */
 export function generateFixtureData(): FixtureDataResult {
   const sim = createStubSim();
-  const stamp = createHash('sha256')
+  const hash = createHash('sha256')
     .update(sim.version())
     .update(readFileSync(entriesPath))
     .update(readFileSync(referencePath))
@@ -108,7 +109,9 @@ export function generateFixtureData(): FixtureDataResult {
     .update(readFileSync(import.meta.filename))
     .update(readFileSync(join(import.meta.dirname, 'synthetic-replay.ts')))
     .update(readFileSync(join(import.meta.dirname, 'fixture-inspection.ts')))
-    .digest('hex');
+    .update(readFileSync(join(import.meta.dirname, 'fixture-teams.ts')));
+  for (const f of teamFixtureInputs()) hash.update(readFileSync(f));
+  const stamp = hash.digest('hex');
 
   const stampPath = join(dataDir, 'stamp.txt');
   if (existsSync(stampPath) && readFileSync(stampPath, 'utf8') === stamp) {
@@ -415,6 +418,9 @@ export function generateFixtureData(): FixtureDataResult {
   );
   writeFileSync(join(dataDir, 'penalties.replay.json'), JSON.stringify(penalties.replay));
   writeFileSync(join(dataDir, 'penalties.result.json'), JSON.stringify(penalties.result));
+
+  // Team sessions for the Teams screens, without their truth (fixture-teams.ts).
+  writeTeamFixtures(dataDir);
 
   writeFileSync(stampPath, stamp);
   return { written: true, runs: count, dir: dataDir, ms: Math.round(performance.now() - t0) };
