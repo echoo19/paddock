@@ -941,10 +941,12 @@
   }
 
   /* The time scale, once, over the bars of the blocks below. */
+  /* One scale: every bar's zero sits on the same line, so the columns are fixed. */
   .an-axis {
     display: grid;
-    grid-template-columns: 112px 1fr 96px;
+    grid-template-columns: 112px minmax(0, 1fr) 104px;
     gap: var(--sp-3);
+    padding: 0 var(--sp-3);
   }
 
   .an-axis td {
@@ -1026,9 +1028,13 @@
     grid-column: 2 / -1;
   }
 
+  .an-time {
+    grid-template-columns: 112px minmax(0, 1fr) 104px;
+  }
+
   .an-net {
     display: grid !important;
-    grid-template-columns: 112px 1fr auto;
+    grid-template-columns: 112px minmax(0, 1fr) 104px;
     align-items: center;
     gap: var(--sp-1) var(--sp-3);
   }

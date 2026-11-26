@@ -574,6 +574,8 @@ test('the analysis hides each team until it is revealed, without moving the othe
   await page.getByTestId('analysis-reveal-all').check();
   await expect(page.getByTestId('analysis-hidden')).toHaveCount(0);
   await expect(page.getByTestId('analysis-unit').first()).toBeVisible();
+  // Past the arrival, so the still shows the bars at rest.
+  await page.waitForTimeout(600);
   await shot(page, 'analysis-revealed-full', true);
 });
 
@@ -637,6 +639,7 @@ test('the analysis at 390 wide: one block per team, no sideways scroll', async (
   await page.setViewportSize({ width: 390, height: 844 });
   await open(page, '#/analysis');
   await page.getByTestId('analysis-reveal-all').check();
+  await page.waitForTimeout(600);
   const scrollW = await page.evaluate(() => document.documentElement.scrollWidth);
   expect(scrollW).toBeLessThanOrEqual(390);
   // The team tables are blocks: no header row on show, a label in every cell.
