@@ -123,7 +123,7 @@ export const designMinimalExample = {
   },
   powertrain: { engine_tier: 1, drivetrain: 'FWD', gear_ratios: [2.4], final_drive: 4.2 },
   aero: { front_wing_pct: 50, rear_wing_pct: 55 },
-  tires: { compound: 'hard', width: 'narrow' },
+  tires: { compound: 'hard', width: 'standard' },
   brakes: { size_tier: 2, bias_front_pct: 60 },
 } satisfies Design;
 
