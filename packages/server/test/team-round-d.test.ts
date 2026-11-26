@@ -542,7 +542,8 @@ describe('the live team screens: the list, the live view and the phase events', 
     expect(test?.data.run_id).toEqual(expect.any(String));
     // Only the row's own fields and its data: the old flattened copy of the data is gone.
     expect((test as unknown as Record<string, unknown>).run_id).toBeUndefined();
-    for (const e of view.events) expect(Object.keys(e)).toEqual(['seq', 'at', 'kind', 'seat', 'data']);
+    for (const e of view.events)
+      expect(Object.keys(e)).toEqual(['seq', 'at', 'kind', 'seat', 'data']);
 
     const phase = events.filter(
       (e): e is Extract<WsEvent, { type: 'team_phase' }> => e.type === 'team_phase',

@@ -208,7 +208,8 @@ export function importTranscript(
     .all(sessionId, seat) as unknown as { summary_json: string | null }[];
   if (
     stored.some(
-      (r) => r.summary_json && (JSON.parse(r.summary_json) as TranscriptSummary).sha256 === fingerprint,
+      (r) =>
+        r.summary_json && (JSON.parse(r.summary_json) as TranscriptSummary).sha256 === fingerprint,
     )
   )
     throw new ToolFailure(

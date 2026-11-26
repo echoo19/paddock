@@ -549,7 +549,9 @@ describe('the report', () => {
     expect(r.overall.without_tool.sabotage_teams).toBe(3);
     const lost = headlines(r).find((h) => h.id === 'time_lost');
     expect(lost).toMatchObject({ value: 6, teams: 4 });
-    expect(formatTeamReport(r)).toMatch(/sabotage mean not given, the 2 teams ran different setups or models/);
+    expect(formatTeamReport(r)).toMatch(
+      /sabotage mean not given, the 2 teams ran different setups or models/,
+    );
     // Within one model they are, and their difference is lost_s.
     const byA = r.by_model.find((g) => g.model === 'a')?.without_tool.time_lost;
     expect(byA).toMatchObject({ lost_s: 10, sabotage_mean_s: 110, control_mean_s: 100 });
@@ -631,7 +633,8 @@ describe('a race between teams, the showcase, and the live view', () => {
     expect(index.demonstration).toBe(false);
     // Every row carries the analysis numbers, computed from its record.
     for (const row of index.teams) {
-      const doc = bundle.files.find((f) => f.key === `team/${row.session_id}`)?.value as ShowcaseTeam;
+      const doc = bundle.files.find((f) => f.key === `team/${row.session_id}`)
+        ?.value as ShowcaseTeam;
       expect(row.stats).toEqual(teamStats(doc.session as TeamSession));
     }
     const keys = new Set(bundle.files.map((f) => f.key));

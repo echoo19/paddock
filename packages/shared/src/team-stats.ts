@@ -131,8 +131,7 @@ export function teamStats(record: TeamSession): ShowcaseTeamStats {
     { steward: true },
   );
   const unbriefed = seats.filter((s) => s.seat !== brief);
-  const sum = (f: (s: ShowcaseSeatStats) => number): number =>
-    seats.reduce((a, s) => a + f(s), 0);
+  const sum = (f: (s: ShowcaseSeatStats) => number): number => seats.reduce((a, s) => a + f(s), 0);
   return {
     rounds: record.config.rounds,
     changes: record.changes.length,
@@ -161,7 +160,10 @@ type ShowcaseRow = Showcase['teams'][number];
  * without the hero race's fields (`best_lap_s`, `position`, `document`), and
  * with `car_id`, the signed-off car's entry id, present once there is one.
  */
-export type TeamAnalyticsRow = Omit<ShowcaseRow, 'car_id' | 'best_lap_s' | 'position' | 'document'> & {
+export type TeamAnalyticsRow = Omit<
+  ShowcaseRow,
+  'car_id' | 'best_lap_s' | 'position' | 'document'
+> & {
   car_id?: string;
 };
 
