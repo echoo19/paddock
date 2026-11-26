@@ -3,14 +3,13 @@
  * played as if live (its build log announced a row at a time as team_*
  * events), the rest are closed. Nothing of the truth is fetched before the
  * operator asks; an open session asks twice. Screenshots go to
- * artifacts/screens/team/.
+ * artifacts/screens/team/ with PADDOCK_SCREENS=1 (e2e/shots.ts).
  */
-import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
+import { shotsDir } from './shots';
 
-const shots = join(import.meta.dirname, '..', '..', '..', 'artifacts', 'screens', 'team');
-mkdirSync(shots, { recursive: true });
+const shots = shotsDir('team');
 
 const shot = (page: Page, name: string, full = false) =>
   page.screenshot({ path: join(shots, `${name}.png`), fullPage: full });

@@ -2,22 +2,23 @@
  * The exported showcase from disk: the bundle assembled from dist-showcase/
  * and the fixture data (scripts/assemble-showcase.ts), opened as a file:// URL
  * with the browser offline. Any request that is not a file inside the bundle
- * fails the test. Screenshots of every state go to artifacts/screens/showcase/.
+ * fails the test. Screenshots of every state go to artifacts/screens/showcase/
+ * with PADDOCK_SCREENS=1, to .tmp/web-screens/showcase/ otherwise (e2e/shots.ts).
  */
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
+import { cpSync, existsSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { runInNewContext } from 'node:vm';
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
 import type { Showcase, ShowcaseTeam, TeamRole } from '@paddock/shared';
 import type {} from '../src/race/test-api';
+import { shotsDir } from '../e2e/shots';
 
 const repo = join(import.meta.dirname, '..', '..', '..');
 const bundle = join(repo, '.tmp', 'showcase-fixture');
 const page0 = pathToFileURL(join(bundle, 'index.html')).href;
 const bundleRoot = pathToFileURL(bundle).href + '/';
-const shots = join(repo, 'artifacts', 'screens', 'showcase');
-mkdirSync(shots, { recursive: true });
+const shots = shotsDir('showcase');
 
 /** A data file of the bundle, read the way the page reads it: one put(key, json) call. */
 function readData<T>(file: string): T {
