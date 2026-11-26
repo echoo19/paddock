@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { validate, type Design, type Ruleset, type ValidationResult } from '../src/index.js';
 import { createStubSim } from '../src/stub-sim/index.js';
+import { loadWasmSim } from '../src/wasm-sim.js';
 import { readJson } from './helpers.js';
 
 const sim = createStubSim();
@@ -12,6 +13,45 @@ const validExample = readJson(
   'validation-result.valid.json',
 ) as ValidationResult;
 
+/**
+ * The cost lines of a design, priced by hand from the ruleset's cost table
+ * (SPEC "Budget"), in the order validate_design reports them.
+ */
+function priced(d: Design, rules: Ruleset = ruleset): { item: string; points: number }[] {
+  const k = rules.costs;
+  return [
+    { item: 'engine_tier', points: k.engine_tier[d.powertrain.engine_tier - 1] ?? NaN },
+    { item: 'drivetrain', points: k.drivetrain[d.powertrain.drivetrain] },
+    { item: 'tire_compound', points: k.tire_compound[d.tires.compound] },
+    { item: 'tire_width', points: k.tire_width[d.tires.width] },
+    { item: 'brake_tier', points: k.brake_tier[d.brakes.size_tier - 1] ?? NaN },
+    { item: 'front_wing', points: d.aero.front_wing_pct * k.front_wing_per_pct },
+    { item: 'rear_wing', points: d.aero.rear_wing_pct * k.rear_wing_per_pct },
+  ];
+}
+const totalOf = (d: Design): number => priced(d).reduce((a, l) => a + l.points, 0);
+
+/** A design's mass, added up by hand from the ruleset's component masses. */
+function massOf(d: Design, rules: Ruleset = ruleset): number {
+  const c = rules.components;
+  return (
+    c.chassis.base_mass_kg +
+    d.chassis.wheelbase_m * c.chassis.mass_per_m_wheelbase_kg +
+    d.chassis.track_width_m * c.chassis.mass_per_m_track_width_kg +
+    (c.engines[d.powertrain.engine_tier - 1]?.mass_kg ?? NaN) +
+    c.drivetrains[d.powertrain.drivetrain].mass_kg +
+    c.tire_widths[d.tires.width].mass_kg +
+    (c.brakes[d.brakes.size_tier - 1]?.mass_kg ?? NaN) +
+    d.powertrain.gear_ratios.length * c.gearbox.mass_per_gear_kg
+  );
+}
+
+const changed = (mutate: (d: Design) => void): Design => {
+  const d = structuredClone(reference);
+  mutate(d);
+  return d;
+};
+
 function check(mutate: (d: Record<string, any>) => void, rules: Ruleset = ruleset) {
   const d = structuredClone(reference) as Record<string, any>;
   mutate(d);
@@ -21,19 +61,39 @@ function check(mutate: (d: Record<string, any>) => void, rules: Ruleset = rulese
 }
 
 describe('stub validateDesign', () => {
-  it('accepts the reference design with the cost and mass from the example result', () => {
+  it('accepts the reference design with the cost and mass the ruleset gives it', () => {
     const result = sim.validateDesign(reference, ruleset);
     expect(result.valid).toBe(true);
     expect(result.errors).toEqual([]);
-    expect(result.cost).toEqual(validExample.cost);
-    // validation-result.valid.json still says 678 kg, from before the gearbox mass existed:
-    // 678 + 6 gears * 5 kg = 708 kg.
-    expect(result.mass_kg).toBe(708);
+    const lines = priced(reference);
+    expect(result.cost.breakdown.map((l) => l.item)).toEqual(lines.map((l) => l.item));
+    for (const [i, l] of lines.entries())
+      expect(result.cost.breakdown[i]?.points, l.item).toBeCloseTo(l.points, 9);
+    expect(result.cost.total).toBeCloseTo(totalOf(reference), 9);
+    expect(result.cost.cap).toBe(ruleset.budget_cap);
+    expect(result.cost.remaining).toBeCloseTo(ruleset.budget_cap - totalOf(reference), 9);
+    expect(result.mass_kg).toBeCloseTo(massOf(reference), 9);
     expect(result.min_mass_kg).toBe(ruleset.min_mass_kg);
-    expect(result.derived?.drag_area_m2).toBe(validExample.derived?.drag_area_m2);
-    expect(result.derived?.downforce_area_m2).toBe(validExample.derived?.downforce_area_m2);
-    expect(result.derived?.aero_balance_front_pct).toBe(
-      validExample.derived?.aero_balance_front_pct,
+    // The example result's breakdown names the same lines in the same order
+    // (its points are from an earlier ruleset).
+    expect(result.cost.breakdown.map((l) => [l.item, l.choice])).toEqual(
+      validExample.cost.breakdown.map((l) => [l.item, l.choice]),
+    );
+  });
+
+  it('agrees with the canonical simulator on the reference design', () => {
+    // The WASM build is the simulator results come from; the stub stands in for it in tests.
+    const real = loadWasmSim().validateDesign(reference, ruleset);
+    const stub = sim.validateDesign(reference, ruleset);
+    expect(stub.valid).toBe(real.valid);
+    expect(stub.cost).toEqual(real.cost);
+    expect(stub.mass_kg).toBe(real.mass_kg);
+    expect(stub.min_mass_kg).toBe(real.min_mass_kg);
+    expect(stub.derived?.drag_area_m2).toBe(real.derived?.drag_area_m2);
+    expect(stub.derived?.downforce_area_m2).toBe(real.derived?.downforce_area_m2);
+    expect(stub.derived?.aero_balance_front_pct).toBeCloseTo(
+      real.derived?.aero_balance_front_pct ?? NaN,
+      1,
     );
   });
 
@@ -150,8 +210,14 @@ describe('stub validateDesign', () => {
     });
     expect(r.valid).toBe(false);
     expect(r.errors).toEqual([expect.objectContaining({ field: '', code: 'over_budget' })]);
-    // 50 + 12 + 14 + 9 + 4 + 5 + 6.6
-    expect(r.cost.total).toBe(100.6);
+    const d = changed((x) => {
+      x.powertrain.engine_tier = 5;
+      x.powertrain.drivetrain = 'AWD';
+      x.tires.compound = 'soft';
+      x.tires.width = 'wide';
+    });
+    expect(totalOf(d)).toBeGreaterThan(ruleset.budget_cap);
+    expect(r.cost.total).toBeCloseTo(totalOf(d), 9);
     expect(r.cost.remaining).toBeLessThan(0);
     expect(r.cost.breakdown.map((l) => l.item)).toEqual([
       'engine_tier',
@@ -174,8 +240,18 @@ describe('stub validateDesign', () => {
       d.brakes.size_tier = 1;
       d.powertrain.gear_ratios = [2.4];
     });
-    // 300 + 2.2*30 + 1.5*40 + 85 + 35 + 36 + 14 + 1 gear * 5 = 601 kg
-    expect(r.mass_kg).toBe(601);
+    // The lightest chassis, engine, drivetrain, tires, brakes and gearbox the ruleset has.
+    const d = changed((x) => {
+      x.chassis.wheelbase_m = 2.2;
+      x.chassis.track_width_m = 1.5;
+      x.powertrain.engine_tier = 1;
+      x.powertrain.drivetrain = 'FWD';
+      x.tires.width = 'narrow';
+      x.brakes.size_tier = 1;
+      x.powertrain.gear_ratios = [2.4];
+    });
+    expect(massOf(d)).toBeLessThan(ruleset.min_mass_kg);
+    expect(r.mass_kg).toBeCloseTo(massOf(d), 9);
     expect(r.errors).toEqual([expect.objectContaining({ field: '', code: 'under_min_mass' })]);
   });
 
@@ -191,18 +267,29 @@ describe('stub validateDesign', () => {
   });
 
   it('applies the minimum mass after the gearbox', () => {
-    const r = check((d) => {
-      d.chassis.wheelbase_m = 2.2;
-      d.chassis.track_width_m = 1.5;
-      d.powertrain.engine_tier = 1;
-      d.powertrain.drivetrain = 'FWD';
-      d.tires.width = 'narrow';
-      d.brakes.size_tier = 1;
-      d.powertrain.gear_ratios = [4, 3, 2.2];
+    // A light car whose wheelbase puts it under the minimum with one gear and over it with three.
+    const light = (gears: number[]) =>
+      changed((x) => {
+        x.chassis.wheelbase_m = 2.9;
+        x.chassis.track_width_m = 1.5;
+        x.powertrain.engine_tier = 1;
+        x.powertrain.drivetrain = 'FWD';
+        x.tires.width = 'narrow';
+        x.brakes.size_tier = 1;
+        x.powertrain.gear_ratios = gears;
+      });
+    const one = light([2.4]);
+    const three = light([4, 3, 2.2]);
+    expect(massOf(one)).toBeLessThan(ruleset.min_mass_kg);
+    expect(massOf(three)).toBeGreaterThanOrEqual(ruleset.min_mass_kg);
+    const r1 = sim.validateDesign(one, ruleset);
+    expect(r1.mass_kg).toBeCloseTo(massOf(one), 9);
+    expect(r1.errors).toEqual([expect.objectContaining({ field: '', code: 'under_min_mass' })]);
+    const r3 = check((d) => {
+      Object.assign(d, structuredClone(three));
     });
-    // Three gears: 596 + 15 = 611 kg, just legal.
-    expect(r.mass_kg).toBe(611);
-    expect(r.valid).toBe(true);
+    expect(r3.mass_kg).toBeCloseTo(massOf(three), 9);
+    expect(r3.valid).toBe(true);
   });
 
   it('names a field for every error except whole-design ones', () => {

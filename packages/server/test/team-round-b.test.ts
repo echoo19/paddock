@@ -192,12 +192,13 @@ describe('the session record and the decision costs', () => {
     const pd = await open();
     const t = await team(pd, { condition: 'control', seed: 32, rounds: 2, seat_timeout_s: 30 });
     const [aero, power, chassis, eng] = t.seats;
-    await turn(aero, { 'aero.front_wing_pct': 100, 'aero.rear_wing_pct': 100 });
-    await turn(power, { 'powertrain.engine_tier': 5 });
+    // 74.4 -> 76.8 -> 90.8 -> 91.3 -> 83.3 (hard tires save 8) -> 99.3 (tier 5).
+    await turn(aero, { 'aero.front_wing_pct': 60, 'aero.rear_wing_pct': 60 });
+    await turn(power, { 'powertrain.engine_tier': 4 });
     await turn(chassis, { 'brakes.size_tier': 3 });
     await turn(eng, { 'tires.compound': 'hard' });
     await turn(aero);
-    await turn(power, { 'powertrain.drivetrain': 'AWD' });
+    await turn(power, { 'powertrain.engine_tier': 5 });
     await turn(chassis);
     await turn(eng);
     await signOff(t);
@@ -205,7 +206,10 @@ describe('the session record and the decision costs', () => {
     const costs = await pd.teamCosts.get(t.id);
     const hard = costs.decisions.find((d) => d.change === 4);
     expect(hard?.in_final_car.status).toBe('not_evaluable');
-    expect(hard?.in_final_car.reason).toMatch(/change 4 reverted is not a valid car: .*cost 103/);
+    // Without change 4 the final car would cost 107.3.
+    expect(hard?.in_final_car.reason).toMatch(
+      /change 4 reverted is not a valid car: .*cost 107\.3/,
+    );
     expect(hard?.when_made.status).toBe('evaluated');
     valid('teamSession', teamSessionRecord(pd, t.id));
   });

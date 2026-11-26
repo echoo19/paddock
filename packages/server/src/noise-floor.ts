@@ -87,16 +87,29 @@ export const NOISE_FLOOR_COMMAND =
 /**
  * Which perturbations each metric's spread is taken over. `back_m` starts the
  * car further back, which adds a fixed distance to lap 1 and to the run: a
- * bias, not noise. Every best-lap metric, and top speed, never sees lap 1
- * (the best lap is always a flying lap; this is checked), so they use every
- * perturbation. Tire wear is the end of the whole run, which a longer lap 1
- * would wear more, so it uses only the sideways perturbations (back_m 0).
+ * bias, not noise. Every best-lap metric never sees lap 1 (the best lap is
+ * always a flying lap; this is checked), so they use every perturbation. Tire
+ * wear is the end of the whole run, which a longer lap 1 would wear more, so it
+ * uses only the sideways perturbations (back_m 0). Top speed is the run's, so
+ * it uses every perturbation while it is reached on a flying lap; when lap 1
+ * holds it in any run on any track (fresh tires can carry more speed onto a
+ * straight than worn ones), the longer run-up would reach it, and it uses only
+ * the sideways perturbations as well.
  */
 export function perturbationsFor(
   metric: Metric,
   all: readonly Required<StartOffset>[],
+  opts: { topSpeedOnLap1?: boolean } = {},
 ): Required<StartOffset>[] {
-  return metric === 'tire_wear' ? all.filter((p) => p.back_m === 0) : [...all];
+  const sidewaysOnly = metric === 'tire_wear' || (metric === 'top_speed' && opts.topSpeedOnLap1);
+  return sidewaysOnly ? all.filter((p) => p.back_m === 0) : [...all];
+}
+
+/** Whether a run's top speed comes from lap 1 rather than a flying lap. */
+export function topSpeedOnLap1(t: Telemetry): boolean {
+  if (t.laps.length < 2) return false;
+  const flyingTop = Math.max(...t.laps.filter((l) => l.lap > 1).map((l) => l.top_speed_kph));
+  return t.top_speed_kph > flyingTop;
 }
 
 export interface TrackFloors {
@@ -381,7 +394,7 @@ export function measureNoiseFloors(opts: MeasureOptions): NoiseFloorFile {
   const tt = PADDOCK_STANDARD_V1.time_trial;
   if (opts.tracks.length === 0)
     throw new NoiseFloorError('There are no public tracks to measure on.');
-  const tracks: TrackFloors[] = [];
+  const measured: { lt: LoadedTrack; runs: Telemetry[] }[] = [];
   for (const lt of opts.tracks) {
     const runs: Telemetry[] = [];
     for (const offset of perturbations) {
@@ -421,14 +434,6 @@ export function measureNoiseFloors(opts: MeasureOptions): NoiseFloorFile {
             `a floor measured from a failed run would be meaningless.`,
         );
       }
-      // Top speed must come from the flying laps too, or lap 1's longer run-up would reach its floor.
-      const flyingTop = Math.max(...t.laps.filter((l) => l.lap > 1).map((l) => l.top_speed_kph));
-      if (t.laps.length > 1 && t.top_speed_kph > flyingTop) {
-        throw new NoiseFloorError(
-          `The reference car's top speed on ${lt.track.id} with start_offset ${JSON.stringify(perturbations[i])} ` +
-            `is reached on lap 1, which the offset lengthens; the top-speed floor would measure that bias.`,
-        );
-      }
       // The start offset biases lap 1 by its extra distance; a best lap from lap 1 would carry it into a floor.
       if (t.trace && t.trace.lap === 1) {
         throw new NoiseFloorError(
@@ -437,6 +442,12 @@ export function measureNoiseFloors(opts: MeasureOptions): NoiseFloorFile {
         );
       }
     }
+    measured.push({ lt, runs });
+  }
+  // Lap 1's longer run-up must not reach the top-speed floor (see perturbationsFor).
+  const lap1 = { topSpeedOnLap1: measured.some(({ runs }) => runs.some(topSpeedOnLap1)) };
+  const tracks: TrackFloors[] = [];
+  for (const { lt, runs } of measured) {
     const reported = reportingSteps(lt.track.id, runs);
     const corners = lt.geometry.corners;
     const spreadOf = { ...ZERO };
@@ -459,7 +470,7 @@ export function measureNoiseFloors(opts: MeasureOptions): NoiseFloorFile {
               }));
       for (const { label, scope } of scopes) {
         const values: number[] = [];
-        const used = new Set(perturbationsFor(m.name, perturbations));
+        const used = new Set(perturbationsFor(m.name, perturbations, lap1));
         for (const [i, t] of runs.entries()) {
           if (!used.has(perturbations[i] as Required<StartOffset>)) continue;
           // A corner with no braking zone reads as 0 m, as in the inspection.
@@ -512,7 +523,7 @@ export function measureNoiseFloors(opts: MeasureOptions): NoiseFloorFile {
     brake_threshold_pct: BRAKE_THRESHOLD_PCT,
     metric_perturbations: Object.fromEntries(
       METRIC_NAMES.map((m) => {
-        const used = new Set(perturbationsFor(m, perturbations));
+        const used = new Set(perturbationsFor(m, perturbations, lap1));
         return [m, perturbations.flatMap((p, i) => (used.has(p) ? [i] : []))];
       }),
     ) as Record<Metric, number[]>,
@@ -616,9 +627,14 @@ export function noiseFloorReport(file: NoiseFloorFile): string {
     '`back_m` starts the car further back, so lap 1 and the whole run are longer by that distance: a fixed bias, ' +
       'not noise. It must not reach a floor. Every best-lap metric (`lap_time`, `sector_time`, the three corner ' +
       'metrics, `braking_distance`) is read from the best lap, which is checked to be a flying lap (lap 2 or ' +
-      'later) in every perturbed run, and `top_speed` is checked to be reached on a flying lap, so these use every ' +
-      'perturbation. `tire_wear` is the wear at the end of the run, which the longer lap 1 would add to, so it uses ' +
-      'only the sideways perturbations (`back_m` 0).',
+      'later) in every perturbed run, so these use every perturbation. `tire_wear` is the wear at the end of the ' +
+      'run, which the longer lap 1 would add to, so it uses only the sideways perturbations (`back_m` 0). ' +
+      (sidewaysTop(file)
+        ? "`top_speed` is the run's top speed, and in at least one run it was reached on lap 1 (fresh tires " +
+          'carry more speed onto a straight than worn ones), where the longer run-up would reach it, so it too ' +
+          'uses only the sideways perturbations.'
+        : "`top_speed` is the run's top speed, which was reached on a flying lap in every run, so it uses every " +
+          'perturbation.'),
     '',
     '| metric | perturbations used |',
     '| --- | --- |',
@@ -658,4 +674,10 @@ export function noiseFloorReport(file: NoiseFloorFile): string {
     '',
   );
   return lines.join('\n');
+}
+
+/** Whether the file's top-speed spread was taken over the sideways perturbations only. */
+function sidewaysTop(file: NoiseFloorFile): boolean {
+  const used = file.metric_perturbations.top_speed ?? [];
+  return used.length > 0 && used.every((i) => file.perturbations[i]?.back_m === 0);
 }

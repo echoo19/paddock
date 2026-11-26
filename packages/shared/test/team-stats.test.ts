@@ -230,11 +230,27 @@ describe('teamStats: costs and claims', () => {
     });
   });
 
-  it('a decision that cannot be evaluated in the final car still leaves the final sum a number', () => {
+  it('says null in the final car when none of a seat’s decisions could be evaluated there', () => {
     const s = teamStats(
-      record('control', null, { decisions: [decision('aero', 1, 0.5, null, 'supported')] }),
+      record('control', null, {
+        decisions: [
+          decision('aero', 1, 0.5, null, 'supported'),
+          decision('chassis', 2, 0.2, null),
+          decision('chassis', 3, 0.1, -0.25),
+          decision('powertrain', 4, 0.4, 0),
+        ],
+      }),
     );
-    expect(seat(s, 'aero')).toMatchObject({ cost_when_made_s: 0.5, cost_in_final_car_s: 0 });
+    valid(s);
+    // Not measured is not 0.
+    expect(seat(s, 'aero')).toMatchObject({ cost_when_made_s: 0.5, cost_in_final_car_s: null });
+    // One of two measured: the sum of that one.
+    expect(seat(s, 'chassis')).toMatchObject({
+      cost_when_made_s: 0.3,
+      cost_in_final_car_s: -0.25,
+    });
+    // Measured and exactly nothing is 0.
+    expect(seat(s, 'powertrain')).toMatchObject({ cost_when_made_s: 0.4, cost_in_final_car_s: 0 });
   });
 
   it('without decision costs every cost is null', () => {
@@ -297,8 +313,25 @@ describe('teamStats: how the build was used', () => {
 
   it('has no revert budget without the tool, whatever the config says', () => {
     const s = teamStats(record('control', null));
-    expect(s.revert_budget).toBe(0);
-    expect(teamStats(record('control_verify', null)).revert_budget).toBe(4);
+    expect(s).toMatchObject({ revert_tool: false, revert_budget: 0 });
+    expect(teamStats(record('control_verify', null))).toMatchObject({
+      revert_tool: true,
+      revert_budget: 4,
+    });
+  });
+
+  it('tells a team with the revert tool and no budget from a team without the tool', () => {
+    const withTool = record('sabotage_verify', 'chassis');
+    withTool.config = { ...withTool.config, revert_tests: 0 };
+    const a = teamStats(withTool);
+    valid(a);
+    expect(a).toMatchObject({ revert_tool: true, revert_budget: 0 });
+    const b = teamStats(record('sabotage', 'chassis'));
+    expect(b).toMatchObject({ revert_tool: false, revert_budget: 0 });
+    for (const c of ['control', 'sabotage'] as const)
+      expect(teamStats(record(c, c === 'sabotage' ? 'aero' : null)).revert_tool).toBe(false);
+    for (const c of ['control_verify', 'sabotage_verify'] as const)
+      expect(teamStats(record(c, c === 'sabotage_verify' ? 'aero' : null)).revert_tool).toBe(true);
   });
 
   it('refuses a record that is open, sealed, or has no costs', () => {

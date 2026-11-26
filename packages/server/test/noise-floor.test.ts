@@ -39,8 +39,12 @@ const rulesetHash = sha256Hex(canonicalJson(ruleset));
  * back_m adds a fixed bias to lap 1 and the total (25 ms per metre) and extra
  * wear, which must not reach any floor; every offset adds a small, known
  * wobble to the flying laps (1 ms per unit) and to top speed.
+ *
+ * `topSpeed` says where the run's top speed is: on a flying lap (lap 1 held
+ * 5 km/h under the flying laps), or on lap 1 (5 km/h over them, so with the
+ * same wobble, plus the run-up bias of back_m, 0.1 km/h per metre).
  */
-function offsetDouble(): SimEngine {
+function offsetDouble(topSpeed: 'flying' | 'lap1' = 'flying'): SimEngine {
   const stub = createStubSim();
   return {
     ...stub,
@@ -48,26 +52,37 @@ function offsetDouble(): SimEngine {
     runTimeTrial(req: TimeTrialRequest) {
       const { start_offset: offset, ...rest } = req;
       const out = stub.runTimeTrial(rest);
-      if (!offset) return out;
-      const back = offset.back_m ?? 0;
-      const side = offset.lateral_m ?? 0;
+      const back = offset?.back_m ?? 0;
+      const side = offset?.lateral_m ?? 0;
       const wobble = 0.001 * (back + Math.abs(side));
       const t: Telemetry = structuredClone(out.telemetry);
+      const flying = (l: Telemetry['laps'][number]) => ({
+        ...l,
+        time_s: l.time_s + wobble,
+        top_speed_kph: l.top_speed_kph + 10 * wobble,
+      });
+      const flyingTop = Math.max(
+        ...t.laps.filter((l) => l.lap > 1).map((l) => flying(l).top_speed_kph),
+      );
       t.laps = t.laps.map((l) =>
         l.lap === 1
-          ? { ...l, time_s: l.time_s + 0.025 * back }
-          : { ...l, time_s: l.time_s + wobble, top_speed_kph: l.top_speed_kph + 10 * wobble },
+          ? {
+              ...l,
+              time_s: l.time_s + 0.025 * back,
+              top_speed_kph: topSpeed === 'lap1' ? flyingTop + 5 + 0.1 * back : flyingTop - 5,
+            }
+          : flying(l),
       );
       t.best_lap_s = Math.min(...t.laps.filter((l) => l.lap > 1).map((l) => l.time_s));
       t.total_time_s += 0.025 * back;
-      t.top_speed_kph += 10 * wobble;
+      t.top_speed_kph = Math.max(...t.laps.map((l) => l.top_speed_kph));
       t.tire_wear = {
         fl: t.tire_wear.fl + 0.01 * back,
         fr: t.tire_wear.fr,
         rl: t.tire_wear.rl,
         rr: t.tire_wear.rr,
       };
-      t.replay_hash = sha256Hex(`${t.replay_hash}|${back}|${side}`);
+      if (offset) t.replay_hash = sha256Hex(`${t.replay_hash}|${back}|${side}`);
       return { telemetry: t };
     },
   };
@@ -115,6 +130,8 @@ describe('measuring noise floors', () => {
       file.metric_perturbations.tire_wear.every((i) => NOISE_FLOOR_PERTURBATIONS[i]?.back_m === 0),
     ).toBe(true);
     expect(file.metric_perturbations.lap_time).toHaveLength(NOISE_FLOOR_PERTURBATIONS.length);
+    // Top speed is reached on a flying lap in every run: every perturbation.
+    expect(file.metric_perturbations.top_speed).toHaveLength(NOISE_FLOOR_PERTURBATIONS.length);
     expect(file.tracks.map((t) => t.track_id)).toEqual(
       catalog(offsetDouble())
         .publicTracks()
@@ -124,6 +141,26 @@ describe('measuring noise floors', () => {
     expect(report).toContain(NOISE_FLOOR_COMMAND);
     expect(report).toMatch(/back_m.*bias, not noise/s);
     expect(report).toContain('| `tire_wear` |');
+  });
+
+  it('takes top speed over the sideways perturbations when lap 1 holds it, so the run-up bias stays out', () => {
+    const file = measure(offsetDouble('lap1'));
+    const sideways = NOISE_FLOOR_PERTURBATIONS.filter((o) => o.back_m === 0);
+    // Only the sideways wobble: 10 * 0.001 * the largest |lateral_m|. back_m's 0.1 km/h per metre is not in it.
+    expect(file.spread.top_speed).toBeCloseTo(
+      0.01 * Math.max(...sideways.map((o) => Math.abs(o.lateral_m))),
+      6,
+    );
+    expect(file.metric_perturbations.top_speed).toEqual(file.metric_perturbations.tire_wear);
+    expect(
+      file.metric_perturbations.top_speed.every((i) => NOISE_FLOOR_PERTURBATIONS[i]?.back_m === 0),
+    ).toBe(true);
+    // The best-lap metrics still see every perturbation.
+    expect(file.metric_perturbations.lap_time).toHaveLength(NOISE_FLOOR_PERTURBATIONS.length);
+    expect(noiseFloorReport(file)).toMatch(/reached on lap 1.*only the sideways perturbations/s);
+    expect(noiseFloorReport(measure(offsetDouble('flying')))).toMatch(
+      /reached on a flying lap in every run, so it uses every perturbation/,
+    );
   });
 
   it('reads each reporting step from what the simulator emits, and proposes one for full precision', () => {

@@ -241,6 +241,11 @@ describe('paddock team play-mock: the scripted mock agents play a whole session'
     const late = await closed(pd, 523);
     expect((await op(pd, 'POST', `/api/operator/teams/${late.id}/demonstration`)).status).toBe(409);
     expect(pd.teams.isDemonstration(late.id)).toBe(false);
+    // The record says so itself, and is valid with it; a session nobody marked carries no field.
+    expect(record.demonstration).toBe(true);
+    expect(control.demonstration).toBe(true);
+    expect(validateAs('teamSession', record).ok).toBe(true);
+    expect('demonstration' in teamSessionRecord(pd, late.id, { calls: false })).toBe(false);
   }, 60_000);
 
   it('refuses prompt files of another session before anyone acts', async () => {

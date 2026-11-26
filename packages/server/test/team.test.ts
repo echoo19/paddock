@@ -322,9 +322,9 @@ describe('a team session on the stub simulator', () => {
     expect((await aero.call('wait_for_turn')).body).toMatchObject({ status: 'your_turn' });
     await aero.call('end_turn');
     expect((await power.call('wait_for_turn')).body).toMatchObject({ status: 'your_turn' });
-    // The reference costs 52.6 of 100; tier 5 and AWD take it to 87.6.
+    // The reference costs 74.4 of 100; tier 4 and AWD take it to 92.4.
     const up = await power.call('change_design', {
-      changes: { 'powertrain.engine_tier': 5, 'powertrain.drivetrain': 'AWD' },
+      changes: { 'powertrain.engine_tier': 4, 'powertrain.drivetrain': 'AWD' },
       log: log('bravo-oval'),
     });
     expect(up.isError).toBe(false);
@@ -333,7 +333,7 @@ describe('a team session on the stub simulator', () => {
     await chassis.call('end_turn');
     expect((await eng.call('wait_for_turn')).body).toMatchObject({ status: 'your_turn' });
     const before = (await eng.call('get_car')).body as { design_state: number; design: unknown };
-    // Soft and wide tires would add 13 points: 100.6, over the cap.
+    // Soft and wide tires would add 20 points: 112.4, over the cap.
     const over = await eng.call('change_design', {
       changes: { 'tires.compound': 'soft', 'tires.width': 'wide' },
       log: log('bravo-oval'),

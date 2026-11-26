@@ -310,7 +310,7 @@ export async function buildShowcase(
   const index: Showcase = {
     format: 'paddock-showcase-1',
     // Played by Paddock's scripted mock agents: any session the bundle shows or counts makes it a demonstration.
-    demonstration: [...read.keys()].some((id) => p.teams.isDemonstration(id)),
+    demonstration: [...read.values()].some((r) => r.demonstration === true),
     sim_version: p.simVersion,
     ruleset: p.ruleset.id,
     headlines: headlines(report),

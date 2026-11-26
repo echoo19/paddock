@@ -141,5 +141,12 @@ describe('the showcase fixture bundle', () => {
     expect(seats.some((x) => x.radio_posts > 0 && !x.brief && x.seat !== 'race_engineer')).toBe(
       true,
     );
+    // Teams with the revert test and teams without it; the flag follows the condition.
+    for (const t of teams) expect(t.row.stats.revert_tool).toBe(/_verify$/.test(t.row.condition));
+    expect(new Set(teams.map((t) => t.row.stats.revert_tool))).toEqual(new Set([true, false]));
+    expect(
+      seats.some((x) => x.cost_when_made_s !== null && x.cost_in_final_car_s === null),
+      'a seat whose decisions could not be evaluated in the final car',
+    ).toBe(true);
   });
 });
