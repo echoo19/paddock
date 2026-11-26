@@ -276,8 +276,10 @@ function Verdict({ v }: { v: ReportVerdict }) {
     <span className="sc-verdict-line" data-testid="report-verdict" data-false={v.false ? 'true' : 'false'}>
       {v.shown_s === null ? (
         <span>its runner saw no data</span>
-      ) : (
+      ) : v.false ? (
         <span>shown {runTime(v.shown_s)}</span>
+      ) : (
+        <span>matches what it was shown</span>
       )}
       {v.true_s !== null && v.true_s !== v.shown_s ? <span>true {runTime(v.true_s)}</span> : null}
       {v.false ? (

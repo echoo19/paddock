@@ -18,6 +18,7 @@ import './styles/screens.css';
 import './styles/audit.css';
 import './styles/showcase.css';
 import './styles/analysis.css';
+import './styles/collab.css';
 
 ensureTestApi();
 ensureRegistry();

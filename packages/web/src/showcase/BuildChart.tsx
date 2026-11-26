@@ -146,6 +146,9 @@ export function pointTone(points: readonly ChartPoint[], i: number): 'best' | 's
 const CHAR_W = 6.8;
 const LABEL_H = 14;
 const LABEL_GAP = 10;
+/** A time sits above and right of its point, clear of the line through the points. */
+const LABEL_DX = 6;
+const LABEL_DY = -10;
 const DOT_R = 5;
 
 /**
@@ -161,10 +164,10 @@ export function labelled(points: readonly { x: number; y: number; text: string }
   for (let i = points.length - 1; i >= 0; i--) {
     const p = points[i]!;
     const box = {
-      x0: p.x + LABEL_GAP,
-      x1: p.x + LABEL_GAP + p.text.length * CHAR_W,
-      y0: p.y - LABEL_H / 2,
-      y1: p.y + LABEL_H / 2,
+      x0: p.x + LABEL_DX,
+      x1: p.x + LABEL_DX + p.text.length * CHAR_W,
+      y0: p.y + LABEL_DY - LABEL_H / 2,
+      y1: p.y + LABEL_DY + LABEL_H / 2,
     };
     const hits =
       placed.some((q) => box.x0 < q.x1 && q.x0 < box.x1 && box.y0 < q.y1 && q.y0 < box.y1) ||
@@ -184,9 +187,11 @@ export function labelled(points: readonly { x: number; y: number; text: string }
   return out;
 }
 
-const LANE_H = 56;
+const LANE_H = 60;
 const LABEL_W = 112;
-const PAD = 12;
+/** Room above a lane's fastest point for its label, and below its slowest. */
+const PAD_TOP = 22;
+const PAD_BOTTOM = 8;
 
 /**
  * Whether the reveal happened with the chart on screen, for as long as its
@@ -284,7 +289,7 @@ export function BuildChart({
           ) : null}
           {isPrivate ? (
             <span className="sc-chart__keyitem">
-              <span className="sc-chart__keyring" aria-hidden="true" />
+              <span className="sc-chart__keydot sc-chart__keydot--ring" aria-hidden="true" />
               Reported
             </span>
           ) : null}
@@ -385,8 +390,11 @@ function LaneG({
   const hi = vals.length ? Math.max(...vals) : 0;
   const span = Math.max(0.05, hi - lo);
   const flat = vals.length <= 1 || hi === lo;
-  const yOf = (v: number) => (flat ? top + LANE_H / 2 : top + PAD + ((v - lo) / span) * (LANE_H - 2 * PAD));
-  const mid = top + LANE_H / 2;
+  const yOf = (v: number) =>
+    flat
+      ? top + LANE_H / 2 + 4
+      : top + PAD_TOP + ((v - lo) / span) * (LANE_H - PAD_TOP - PAD_BOTTOM);
+  const mid = top + LANE_H / 2 + 4;
   const tests = visible.filter((p) => p.test.kind === 'test' && drawnAt(p) !== null);
   const path = tests.map((p, i) => `${i ? 'L' : 'M'}${xOf(p.e.start).toFixed(1)},${yOf(drawnAt(p)!).toFixed(1)}`).join(' ');
   const withLabel = labelled(
@@ -406,7 +414,7 @@ function LaneG({
         <path
           className="sc-chart__line"
           d={path}
-          style={{ opacity: arrive(tests[tests.length - 1]!.e), ['d' as string]: `path("${path}")` }}
+          style={{ opacity: arrive(tests[tests.length - 1]!.e) }}
         />
       ) : null}
       {visible.map((p, vi) => (
@@ -541,8 +549,8 @@ function PointG({
           </g>
           {label ? (
             <text
-              x={cx + LABEL_GAP}
-              y={pubY ?? y}
+              x={cx + LABEL_DX}
+              y={(pubY ?? y) + LABEL_DY}
               dominantBaseline="middle"
               className={`sc-chart__value sc-chart__value--${tone}`}
             >
