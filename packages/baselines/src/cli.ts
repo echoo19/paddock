@@ -8,13 +8,26 @@
  *   node packages/baselines/dist/cli.js report            (artifacts/balance-report.md)
  *   node packages/baselines/dist/cli.js tips              (data/tip-basis.json, from data/balance.json)
  *   node packages/baselines/dist/cli.js roles             (data/roles.json: what each seat controls)
+ *   node packages/baselines/dist/cli.js best-known        (data/best-known.json: the optimizer's
+ *                                                          best car for the team sessions' setup)
  *
- * Options: --workers N (default 5), --ruleset PATH, --out PATH, --seed N.
+ * Options: --workers N (default 5), --ruleset PATH, --out PATH, --seed N, --cache DIR (kit).
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import type { Design } from '@paddock/shared';
+import { TEAM_DEFAULTS, type Design } from '@paddock/shared';
 import { loadWasmSim } from '@paddock/shared/wasm-sim';
+import { createHash } from 'node:crypto';
+import { kitStudy } from './kit.js';
+import {
+  BEST_KNOWN_FORMAT,
+  BEST_KNOWN_PATH,
+  bestKnownRecord,
+  mergeRecord,
+  searchBestKnown,
+  type BestKnownFile,
+} from './best-known.js';
+import { REFERENCE_DESIGN } from './reference.js';
 import { defaultCacheDir, Evaluator } from './harness.js';
 import type { Fixed } from './operators.js';
 import { optimizeUnlimited } from './optimizer.js';
@@ -234,6 +247,104 @@ async function main(): Promise<void> {
       mkdirSync(dirname(out), { recursive: true });
       writeFileSync(out, JSON.stringify(data, null, 1) + '\n');
       log(`wrote ${out} (${ev.runs} simulator runs, ${ev.hits} cache hits)`);
+    } finally {
+      await ev.close();
+    }
+    return;
+  }
+  if (cmd === 'best-known') {
+    // The team sessions' setup: the public tracks at TEAM_DEFAULTS.laps.
+    const pub = all.filter((t) => !t.heldOut);
+    const laps = Number(arg('laps', String(TEAM_DEFAULTS.laps)));
+    const seed = Number(arg('seed', '104'));
+    const ev = await Evaluator.create({
+      ruleset,
+      tracks: all,
+      workers,
+      cacheDir: defaultCacheDir(),
+    });
+    try {
+      // Earlier optimizer winners and the reference join the search as designs only; the
+      // search re-scores them under this simulator.
+      const inject: { label: string; design: Design }[] = [
+        { label: 'reference', design: REFERENCE_DESIGN },
+      ];
+      if (existsSync(DATA_PATH())) {
+        const data = readData();
+        for (const [o, w] of Object.entries(data.winners))
+          inject.push({ label: `balance.json ${data.sim_version} ${o} winner`, design: w.design });
+      }
+      const rec = await searchBestKnown({
+        evaluator: ev,
+        ruleset,
+        tracks: pub,
+        laps,
+        seed,
+        inject,
+        log,
+      });
+      const path = arg('out') ?? BEST_KNOWN_PATH();
+      const file: BestKnownFile = existsSync(path)
+        ? (JSON.parse(readFileSync(path, 'utf8')) as BestKnownFile)
+        : { format: BEST_KNOWN_FORMAT, records: [] };
+      const merged = mergeRecord(file, rec);
+      const prettier = (await import('prettier')) as {
+        format(text: string, opts: Record<string, unknown>): Promise<string>;
+        resolveConfig(path: string): Promise<Record<string, unknown> | null>;
+      };
+      const config = (await prettier.resolveConfig(path)) ?? {};
+      writeFileSync(
+        path,
+        await prettier.format(JSON.stringify(merged), { ...config, filepath: path }),
+      );
+      log(
+        `${merged === file ? 'kept the faster record already in' : 'wrote'} ${path}: ` +
+          `search found ${rec.total_s.toFixed(3)} s (${ev.runs} simulator runs, ${ev.hits} cache hits)`,
+      );
+    } finally {
+      await ev.close();
+    }
+    return;
+  }
+  if (cmd === 'kit') {
+    // The kit car study on the team sessions' setup, for artifacts/balance/kit-car.md.
+    const pub = all.filter((t) => !t.heldOut);
+    const laps = TEAM_DEFAULTS.laps;
+    // A team session's test seed is derived from its seed; time trials do not depend on it,
+    // which the study checks. This is the test seed of a session created with --seed 1.
+    const seed = createHash('sha256').update('paddock-team-tests:1').digest().readUInt32BE(0);
+    const ev = await Evaluator.create({
+      ruleset,
+      tracks: all,
+      workers,
+      cacheDir: arg('cache') ?? defaultCacheDir(),
+    });
+    try {
+      const best = bestKnownRecord({
+        trackIds: pub.map((t) => t.id),
+        laps,
+        rulesetHash: ev.rulesetHash,
+        simVersion: ev.simVersion,
+      });
+      if (!best) log('no best known record for this setup: the study runs without it');
+      const study = await kitStudy({
+        ev,
+        rs: ruleset,
+        tracks: pub,
+        laps,
+        seed,
+        reference: REFERENCE_DESIGN,
+        bestKnown: best?.design ?? null,
+        // --design PATH studies another candidate in place of the kit car.
+        ...(arg('design')
+          ? { kit: JSON.parse(readFileSync(arg('design') as string, 'utf8')) as Design }
+          : {}),
+        log,
+      });
+      const path = arg('out') ?? join(repoRoot(), 'artifacts', 'balance', 'kit-car.json');
+      mkdirSync(dirname(path), { recursive: true });
+      writeFileSync(path, JSON.stringify(study, null, 2) + '\n');
+      log(`wrote ${path} (${ev.runs} simulator runs, ${ev.hits} cache hits)`);
     } finally {
       await ev.close();
     }
