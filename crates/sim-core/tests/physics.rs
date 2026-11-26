@@ -424,10 +424,16 @@ fn braking_distance_from_200_kph() {
             false,
         ),
         ("reference, tier 2 (front lockup)", reference(), true),
+        // QA case B1 kept its 60% front bias and 47% front weight until the Phase 3 ruleset
+        // (tier 1 at 6.8 kN against hard tires at mu 1.46), where those wheels no longer lock.
+        // The weakest brake on the least grip still locks a lightly loaded axle: an even split
+        // with the weight forward puts the rear wheels past grip.
         (
-            "QA case B1: hard narrow, tier 1, 60% (locks)",
+            "QA case B1: hard narrow, tier 1, 50% bias, 60% front weight (rear locks)",
             qa_base(|d| {
                 d.brakes.size_tier = 1;
+                d.brakes.bias_front_pct = 50.0;
+                d.chassis.weight_dist_front_pct = 60.0;
                 d.tires.compound = sim_core::TireCompound::Hard;
                 d.tires.width = sim_core::TireWidth::Narrow;
                 d.powertrain.engine_tier = 2;
@@ -458,8 +464,9 @@ fn braking_distance_from_200_kph() {
         // The native API on the open plane gives the same stop.
         let spec = CarSpec::new(&design, &ruleset()).unwrap();
         let mut car = CarState::new(&spec, 0.0, 0.0, 0.0, v0);
+        let mut sim_locked = false;
         for _ in 0..(12 * 240) {
-            car.step(
+            let o = car.step(
                 &spec,
                 Controls {
                     throttle: 0.0,
@@ -467,7 +474,12 @@ fn braking_distance_from_200_kph() {
                     steer: 0.0,
                 },
             );
+            sim_locked |= o.lockup;
         }
+        // The simulator's own wheels agree with the prediction, and a locked axle on a
+        // symmetric car still stops straight.
+        assert_eq!(sim_locked, expect_lock, "{name}: simulator lockup");
+        assert!(car.y.abs() < 1e-9 && car.heading.abs() < 1e-9, "{name}");
         assert!(
             (car.x - out.distance_m).abs() < 1e-6 * car.x,
             "{name}: native {} vs scripted {}",

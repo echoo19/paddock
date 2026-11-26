@@ -83,9 +83,9 @@ fn race_request() -> Value {
 
 #[test]
 fn sim_version_matches_core() {
-    assert_eq!(sim_version_string(), "0.5.1");
+    assert_eq!(sim_version_string(), "0.6.0");
     assert_eq!(sim_version_string(), sim_core::SIM_VERSION);
-    assert_eq!(sim_wasm::sim_version(), "0.5.1");
+    assert_eq!(sim_wasm::sim_version(), "0.6.0");
 }
 
 #[test]
