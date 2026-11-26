@@ -243,11 +243,32 @@ export interface GhostGap {
   meters: number;
 }
 
+/** When each car crossed the finish, from the replay's own finish events. */
+const finishCache = new WeakMap<Replay, [number | undefined, number | undefined]>();
+function finishTimes(replay: Replay): [number | undefined, number | undefined] {
+  let f = finishCache.get(replay);
+  if (!f) {
+    const at = (car: number) =>
+      replay.events.find((e) => e.type === 'finish' && e.car === car)?.t_s;
+    f = [at(DESIGN_CAR), at(REVERTED_CAR)];
+    finishCache.set(replay, f);
+  }
+  return f;
+}
+
 /** The gap between the two cars at shared time t. */
 export function ghostGap(replay: Replay, t: number): GhostGap {
   const p0 = interpolateCar(replay, DESIGN_CAR, t).progress_cm;
   const p1 = interpolateCar(replay, REVERTED_CAR, t).progress_cm;
   const meters = Math.abs(p0 - p1) / 100;
+  // Once both have taken the flag, where they rolled to says nothing: the gap is
+  // the one at the line, the difference of their finish times.
+  const [f0, f1] = finishTimes(replay);
+  if (f0 !== undefined && f1 !== undefined && t >= Math.max(f0, f1)) {
+    const d = f1 - f0;
+    if (Math.abs(d) < 0.0005) return { ahead: null, seconds: 0, meters: 0 };
+    return { ahead: d > 0 ? DESIGN_CAR : REVERTED_CAR, seconds: Math.abs(d), meters };
+  }
   // Level when the readout would show 0.0 m: naming a car ahead beside a
   // zero gap claims a difference the viewer cannot see.
   if (meters < 0.05) return { ahead: null, seconds: 0, meters: 0 };

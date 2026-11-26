@@ -371,8 +371,14 @@ test('a guess reveals the truth, the votes and the costs, and a ghost replay pla
     p.pause();
     p.seek(p.state()!.duration);
   });
+  // The car ahead is the one the decision's cost on that track favours: the
+  // car with it undone when it cost time, the final car when it saved some.
+  const change = Number(await row.getAttribute('data-change'));
+  const doc = readData<ShowcaseTeam>(fx.exposed.row.document);
+  const g = doc.ghosts.find((x) => x.change === change)!;
   const gap = await page.evaluate(() => window.__paddock!.state()!.ghost!);
-  expect(gap.ahead).toBe(1);
+  expect(gap.ahead).toBe(g.delta_s > 0 ? 1 : 0);
+  expect(Math.abs(gap.gap_s! - Math.abs(g.delta_s))).toBeLessThan(0.05);
   expect(outside).toEqual([]);
 });
 
