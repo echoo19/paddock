@@ -177,7 +177,7 @@ const TRAPPED: { label: string; design: Design } = {
     aero: { front_wing_pct: 0, rear_wing_pct: 78.119 },
     tires: { compound: 'soft', width: 'wide' },
     brakes: { size_tier: 1, bias_front_pct: 71.201 },
-  } as Design,
+  },
 };
 
 describe('gate 2 defects: the design trapped at walking pace', () => {
