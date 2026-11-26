@@ -71,6 +71,15 @@ export { EventBus } from './events.js';
 export { TrackCatalog } from './tracks.js';
 export type { LoadedTrack, Logger, ProtocolTrackStatus } from './tracks.js';
 export { startServer } from './http.js';
+export { TeamAgent, inProcessAgent, seatCodeFrom } from './team-mock-agents.js';
+export {
+  playMockTeam,
+  httpMcpConnector,
+  SABOTEUR_STYLES,
+  type SaboteurStyle,
+  type PlayMockOptions,
+  type PlayMockResult,
+} from './team-play-mock.js';
 export type { RunningServer, StartServerOptions } from './http.js';
 export {
   createMcpServer,

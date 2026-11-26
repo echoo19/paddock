@@ -44,7 +44,7 @@ import { WorkerSimPool } from '../../server/src/sim-pool.js';
 import { importTranscript } from '../../server/src/team-audit.js';
 import { buildShowcase, showcaseFileText } from '../../server/src/team-showcase.js';
 import { setIdSource } from '../../server/src/util.js';
-import type { TeamAgent } from '../../server/test/team-agents.js';
+import type { TeamAgent } from '../../server/src/team-mock-agents.js';
 import { agent as connectAgent } from '../../server/test/team-drive.js';
 import { fixturesDir, repoRoot } from './fixture-data.js';
 

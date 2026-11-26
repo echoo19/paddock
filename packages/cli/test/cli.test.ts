@@ -64,7 +64,7 @@ import {
 } from '../../server/test/helpers.js';
 import { MockAgent, runFullLoop } from '../../server/test/mock-agent.js';
 import { agent as teamAgent } from '../../server/test/team-drive.js';
-import { TeamAgent } from '../../server/test/team-agents.js';
+import { TeamAgent } from '../../server/src/team-mock-agents.js';
 import { roughen } from '../../server/test/fixtures/rough-race-sim.js';
 
 const cliDir = join(import.meta.dirname, '..');

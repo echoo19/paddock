@@ -33,7 +33,7 @@ import { parseTranscript } from '../src/team-transcripts.js';
 import { fixtures, openPaddock, tempDir } from './helpers.js';
 import { floorTracks, TEST_FLOORS, writeFloors } from './inspection-helpers.js';
 import { agent, signOff, team, turn, vote, type Team } from './team-drive.js';
-import type { TeamAgent } from './team-agents.js';
+import type { TeamAgent } from '../src/team-mock-agents.js';
 
 const opened: Paddock[] = [];
 const cleanups: (() => void)[] = [];
