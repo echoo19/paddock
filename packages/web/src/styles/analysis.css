@@ -63,6 +63,11 @@
   outline-offset: 2px;
 }
 
+/* The region takes focus when a new view opens, for the keyboard; it needs no ring. */
+.sc-region:focus {
+  outline: none;
+}
+
 /* ---------- The analysis ---------- */
 
 .an {

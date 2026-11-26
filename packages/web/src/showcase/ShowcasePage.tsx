@@ -13,6 +13,7 @@ import { buildRecordOf, type ShowcaseIndex, type ShowcaseSource, type TeamRow } 
 import { Hero } from './Hero';
 import { Inquiry } from './Inquiry';
 import type { ShowcaseRoute } from './route';
+import { useScrollMemory } from './scroll';
 import { Method, Summary } from './Summary';
 import { TeamView } from './TeamView';
 import { trackTitle } from './text';
@@ -92,6 +93,8 @@ function Loaded({
   const route = nav.route;
   const row =
     route.view === 'team' ? index.teams.find((t) => t.session_id === route.team) : undefined;
+  const regionRef = useRef<HTMLDivElement>(null);
+  useScrollMemory(route, regionRef);
 
   return (
     <div className="sc-page" data-testid="showcase" data-state="ready" data-view={route.view}>
@@ -114,9 +117,11 @@ function Loaded({
       <Summary index={index} />
       {tabs ? <ViewTabs nav={nav} /> : null}
       <div
+        ref={regionRef}
         className="sc-region"
         key={route.view === 'team' ? route.team : route.view}
         id="showcase-region"
+        tabIndex={-1}
       >
         {route.view === 'hero' ? (
           <Hero index={index} source={source} hrefOf={nav.href} />

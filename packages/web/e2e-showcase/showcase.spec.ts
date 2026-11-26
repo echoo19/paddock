@@ -639,3 +639,27 @@ test('the analysis at 390 wide: one block per team, no sideways scroll', async (
   await shot(page, 'analysis-390x844');
   await shot(page, 'analysis-390x844-full', true);
 });
+
+test('back from a team returns to where the reader left the analysis and the race', async ({
+  page,
+}) => {
+  await open(page, '#/analysis');
+  await page.getByTestId('analysis-reveal-all').check();
+  const cell = page
+    .getByTestId('analysis-votes-table')
+    .locator('[data-testid="analysis-row"]')
+    .nth(3)
+    .locator('[data-voter="chassis"] a');
+  await cell.scrollIntoViewIfNeeded();
+  const y = await page.evaluate(() => window.scrollY);
+  expect(y).toBeGreaterThan(500);
+  await cell.click();
+  await expect(page.locator('[data-testid="vote"][data-focus="true"]')).toBeInViewport();
+  await page.goBack();
+  await expect(page.getByTestId('analysis')).toBeVisible();
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(y);
+  await expect(cell).toBeInViewport();
+  // A tab opened from far down the page starts its view at the top of the region.
+  await page.getByTestId('tab-race').click();
+  await expect(page.getByTestId('leaderboard')).toBeInViewport();
+});
