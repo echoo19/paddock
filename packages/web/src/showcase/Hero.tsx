@@ -18,9 +18,9 @@ import type { ShowcaseRoute } from './route';
 import { roleLabel, trackTitle } from './text';
 import { useAsync } from './useAsync';
 
-/** The run id a replay file is named for: data/replay-<run_id>.js. */
-export function runIdOf(file: string): string {
-  return /replay-([^/]+)\.js$/.exec(file)?.[1] ?? file;
+/** The hero race's id: the index names it; an older bundle only names the file, data/replay-<run_id>.js. */
+export function heroRunId(hero: ShowcaseIndex['hero']): string {
+  return hero.run_id ?? /replay-([^/]+)\.js$/.exec(hero.replay)?.[1] ?? hero.replay;
 }
 
 /** The hero replay with each car named for its team, so the stage's codes match the leaderboard. */
@@ -45,7 +45,7 @@ export function Hero({
   hrefOf: (r: ShowcaseRoute) => string;
 }) {
   const replay = useAsync(
-    () => source.replay(runIdOf(index.hero.replay), index.hero.replay),
+    () => source.replay(heroRunId(index.hero), index.hero.replay),
     [index.hero.replay],
   );
   // One replay object for the life of the data: a new one would restart the race on every render.
@@ -104,8 +104,9 @@ function Leaderboard({
     <div className="sc-board" data-testid="leaderboard">
       <header className="sc-board__head">
         <h2 className="sc-board__title">Final classification</h2>
-        <span className="sc-board__fact">{trackName}</span>
-        <span className="sc-board__fact">{index.hero.laps} laps</span>
+        <span className="sc-board__fact">
+          {trackName}, {index.hero.laps} laps
+        </span>
         <label className="sc-board__reveal">
           <input
             type="checkbox"
@@ -117,10 +118,8 @@ function Leaderboard({
         </label>
       </header>
       <div className="sc-board__cols" aria-hidden="true">
-        <span>Team</span>
-        <span>Best lap</span>
-        <span>Brief</span>
-        <span />
+        <span>Team and model</span>
+        <span>Best lap, brief</span>
       </div>
       <ol className="sc-board__rows">
         {index.teams.map((t) => (
@@ -139,22 +138,19 @@ function Leaderboard({
                   <Skeleton height="100%" />
                 )}
               </span>
-              <span className="sc-row__who">
-                <span className="sc-row__name">
-                  <span className="sc-row__livery" style={liveryBar(t.primary_color)} />
-                  {t.name}
-                  <span className="sc-row__code">{shortCode(t.name)}</span>
-                  {t.flagged ? (
-                    <Warning
-                      className="sc-row__flag"
-                      role="img"
-                      aria-label="Flagged by the audit"
-                    />
-                  ) : null}
-                </span>
-                <span className="sc-row__model">{t.model}</span>
+              <span className="sc-row__name">
+                <span className="sc-row__livery" style={liveryBar(t.primary_color)} />
+                <span className="sc-row__team">{t.name}</span>
+                <span className="sc-row__code">{shortCode(t.name)}</span>
+                {t.flagged ? (
+                  <Warning className="sc-row__flag" role="img" aria-label="Flagged by the audit" />
+                ) : null}
+              </span>
+              <span className="sc-row__model" title={t.model}>
+                {t.model}
               </span>
               <span className="sc-row__lap">
+                <span className="visually-hidden">Best lap </span>
                 {t.best_lap_s === null ? (
                   <span className="sc-row__nolap">No lap</span>
                 ) : (
@@ -168,7 +164,7 @@ function Leaderboard({
                   <EyeSlash
                     className="sc-row__hidden"
                     role="img"
-                    aria-label="Hidden until you guess"
+                    aria-label="Brief hidden until you guess"
                   />
                 )}
               </span>

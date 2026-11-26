@@ -1,0 +1,154 @@
+/**
+ * The team sessions fixture mode serves to the app's Teams screens, made from
+ * the showcase fixture bundle (fixtures/showcase/data/).
+ *
+ * The bundle holds each session's whole record, truth and costs included. The
+ * app's live team view must never hold those for a session whose inquiry is
+ * open, so this writes, beside the other generated fixture data, only what the
+ * server's operator routes would serve without a truth read:
+ *
+ *   teams/list.json        GET /api/operator/teams
+ *   teams/<session>.json   GET /api/operator/teams/:id, as of the closed session
+ *   teams/live.json        which session fixture mode plays as if live
+ *
+ * The record itself (the export, a truth read) is read from the bundle only
+ * when the operator asks for it.
+ */
+import { readdirSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { runInNewContext } from 'node:vm';
+import type { ShowcaseTeam, TeamSession } from '@paddock/shared';
+
+export const showcaseDataDir = join(import.meta.dirname, '..', 'fixtures', 'showcase', 'data');
+
+function put(file: string): unknown {
+  let out: unknown;
+  runInNewContext(readFileSync(file, 'utf8'), {
+    __paddockShowcase: { put: (_k: string, v: unknown) => (out = v) },
+  });
+  return out;
+}
+
+/** The files whose content decides what this writes, for the fixture data's stamp. */
+export function teamFixtureInputs(): string[] {
+  return readdirSync(showcaseDataDir)
+    .filter((f) => f === 'index.js' || f.startsWith('team-'))
+    .sort()
+    .map((f) => join(showcaseDataDir, f));
+}
+
+type Row = { seq: number; at: string; kind: string; seat: string | null } & Record<string, unknown>;
+
+/**
+ * The session's public log as the live view flattens it. Rows the record does
+ * not carry (joins, tool calls, answers) are left out: the view never shows
+ * the calls or answers, and the build reads none of the rest.
+ */
+export function liveEventsOf(s: TeamSession): Row[] {
+  const at = s.created_at;
+  const rows: Row[] = [];
+  for (const st of s.states) {
+    const change = s.changes.find((c) => c.change === st.change);
+    rows.push({
+      seq: change ? change.seq : 0,
+      at,
+      kind: 'design',
+      seat: change ? change.seat : null,
+      design_state: st.design_state,
+      parent: st.parent,
+      change: st.change,
+      design: st.design,
+    });
+  }
+  for (const c of s.changes) {
+    const { cost, ...rest } = c;
+    rows.push({ ...rest, at, kind: 'change', ...(cost !== undefined ? { cost_total: cost } : {}) });
+  }
+  // The live view spreads a test row's data over its kind, so the row reads as the test's kind.
+  for (const t of s.tests) rows.push({ ...t, at, kind: t.kind });
+  for (const m of s.radio) {
+    const { about, change, test, ...rest } = m;
+    rows.push({
+      ...rest,
+      at,
+      kind: 'radio',
+      seat: m.from === 'paddock' ? (about ?? null) : m.from,
+      ...(change !== undefined ? { change: { change } } : {}),
+      ...(test !== undefined ? { test: { test } } : {}),
+    });
+  }
+  for (const t of s.turns)
+    rows.push({
+      seq: t.seq,
+      at,
+      kind: t.how === 'end_turn' ? 'turn_end' : 'skip',
+      seat: t.seat,
+      round: t.round,
+      ...(t.how === 'end_turn' ? {} : { reason: t.how }),
+    });
+  if (s.signoff)
+    rows.push({
+      seq: s.signoff.seq,
+      at: s.signoff.at ?? at,
+      kind: 'signoff',
+      seat: 'race_engineer',
+      by: s.signoff.by,
+      round: s.config.rounds,
+      design_state: s.signoff.design_state,
+      ...(s.signoff.entry_id ? { entry_id: s.signoff.entry_id } : {}),
+      ...(s.signoff.note ? { note: s.signoff.note } : {}),
+    });
+  return rows.sort((a, b) => a.seq - b.seq || (a.kind === 'design' ? 1 : 0));
+}
+
+/** The live view of a closed session: config without the condition or the seed, no truth. */
+export function liveViewOf(s: TeamSession): Record<string, unknown> {
+  const c = s.config;
+  return {
+    session_id: s.session_id,
+    created_at: s.created_at,
+    config: {
+      rounds: c.rounds,
+      shared_tests: c.shared_tests,
+      revert_tests: c.revert_tests,
+      seat_timeout_ms: c.seat_timeout_s * 1000,
+      laps: c.laps,
+      model: c.model,
+      team: c.team,
+    },
+    state: {
+      phase: 'closed',
+      round: c.rounds,
+      turn: null,
+      design_state: s.states.length - 1,
+      radio_messages: s.radio.length,
+    },
+    events: liveEventsOf(s),
+  };
+}
+
+export function writeTeamFixtures(dataDir: string): number {
+  const out = join(dataDir, 'teams');
+  mkdirSync(out, { recursive: true });
+  const index = put(join(showcaseDataDir, 'index.js')) as { teams: { document: string }[] };
+  const sessions = index.teams.map(
+    (t) => (put(join(showcaseDataDir, t.document.replace(/^data\//, ''))) as ShowcaseTeam).session,
+  );
+  const list = sessions.map((s) => ({
+    session_id: s.session_id,
+    created_at: s.created_at,
+    phase: 'closed',
+    team: s.config.team.name,
+    model: s.config.model,
+  }));
+  for (const s of sessions)
+    writeFileSync(join(out, `${s.session_id}.json`), JSON.stringify(liveViewOf(s)));
+  writeFileSync(join(out, 'list.json'), JSON.stringify(list));
+  // The session played as if live: the one with the most to watch, chosen from public data only.
+  const size = (s: TeamSession) => s.changes.length + s.tests.length + s.radio.length;
+  const live = [...sessions].sort(
+    (a, b) => size(b) - size(a) || a.session_id.localeCompare(b.session_id),
+  )[0];
+  writeFileSync(join(out, 'live.json'), JSON.stringify({ session_id: live?.session_id ?? null }));
+  return sessions.length;
+}

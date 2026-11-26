@@ -15,7 +15,15 @@
  * stay null; anything non-finite is treated as null too, so screens have one
  * "pending" case to handle.
  */
-import { CH, parse, type Replay, type SchemaName, type SchemaTypeMap } from '@paddock/shared';
+import type { TeamListItem, TeamLiveView } from '../team/live';
+import {
+  CH,
+  parse,
+  type Replay,
+  type SchemaName,
+  type SchemaTypeMap,
+  type TeamSession,
+} from '@paddock/shared';
 import type {
   Verification,
   AgentKeySummary,
@@ -808,6 +816,70 @@ export function liveEvent(raw: unknown): LiveEvent | null {
             ? { inspection_hash: raw.inspection_hash }
             : {}),
         };
+      // The live team view's events. They carry only what every seat can see; the
+      // shapes are the session record's (team-session.schema.json), checked for
+      // what the team view folds in.
+      case 'team_radio': {
+        const m = obj({ seq: num, number: num, round: num, message: str })(raw.message, 'message');
+        return {
+          type: 'team_radio',
+          session_id: str(raw.session_id, 'session_id'),
+          message: { ...(raw.message as object), ...m } as Extract<
+            LiveEvent,
+            { type: 'team_radio' }
+          >['message'],
+        };
+      }
+      case 'team_change': {
+        const c = obj({ seq: num, change: num, round: num, parent_state: num, design_state: num })(
+          raw.change,
+          'change',
+        );
+        if (!isObj((raw.change as Record<string, unknown>).after)) return null;
+        return {
+          type: 'team_change',
+          session_id: str(raw.session_id, 'session_id'),
+          change: { ...(raw.change as object), ...c } as Extract<
+            LiveEvent,
+            { type: 'team_change' }
+          >['change'],
+        };
+      }
+      case 'team_test': {
+        const t = obj({ seq: num, test: num, round: num, track_id: str, run_id: str })(
+          raw.test,
+          'test',
+        );
+        return {
+          type: 'team_test',
+          session_id: str(raw.session_id, 'session_id'),
+          test: { ...(raw.test as object), ...t } as Extract<
+            LiveEvent,
+            { type: 'team_test' }
+          >['test'],
+        };
+      }
+      case 'team_turn': {
+        const t = obj({ seq: num, round: num })(raw.turn, 'turn');
+        const turn = raw.turn as Record<string, unknown>;
+        return {
+          type: 'team_turn',
+          session_id: str(raw.session_id, 'session_id'),
+          turn: {
+            ...t,
+            seat: oneOf('aero', 'powertrain', 'chassis', 'race_engineer')(turn.seat, 'turn.seat'),
+            how: oneOf('end_turn', 'timeout', 'timeout_not_joined')(turn.how, 'turn.how'),
+          },
+        };
+      }
+      case 'team_phase':
+        return {
+          type: 'team_phase',
+          session_id: str(raw.session_id, 'session_id'),
+          seq: num(raw.seq, 'seq'),
+          phase: oneOf('joining', 'build', 'signoff', 'inquiry', 'closed')(raw.phase, 'phase'),
+          round: num(raw.round, 'round'),
+        };
       default:
         return null;
     }
@@ -832,3 +904,102 @@ export const scoringRule: Check<ScoringRule> = (v, p) => {
     penalty_s_per_excursion: s.track_limits.penalty_s_per_excursion,
   };
 };
+
+// ---------------------------------------------------------------------------
+// Team sessions (operator)
+// ---------------------------------------------------------------------------
+
+const teamPhase = oneOf('joining', 'build', 'signoff', 'inquiry', 'closed');
+const teamRole = oneOf('aero', 'powertrain', 'chassis', 'race_engineer');
+
+/** A row of `GET /api/operator/teams`. Fields the page does not know are dropped. */
+export const teamListItem: Check<TeamListItem> = (v, p) => {
+  const o = obj({
+    session_id: str,
+    created_at: str,
+    phase: teamPhase,
+    team: str,
+    model: str,
+    halted: opt(bool),
+    round: opt(num),
+    turn: opt(teamRole),
+  })(v, p);
+  return {
+    session_id: o.session_id,
+    created_at: o.created_at,
+    phase: o.phase,
+    team: o.team,
+    model: o.model,
+    ...(o.halted ? { halted: true as const } : {}),
+    ...(o.round !== undefined ? { round: o.round } : {}),
+    ...(o.turn !== undefined ? { turn: o.turn } : {}),
+  };
+};
+export const teamList: Check<TeamListItem[]> = arr(teamListItem);
+
+/**
+ * `GET /api/operator/teams/:id`. Only the fields the team view reads are kept:
+ * a field the server adds later is dropped here rather than carried along.
+ */
+export const teamLiveView: Check<TeamLiveView> = (v, p) => {
+  const o = obj({
+    session_id: str,
+    created_at: str,
+    config: obj({
+      rounds: num,
+      shared_tests: num,
+      revert_tests: num,
+      seat_timeout_ms: num,
+      laps: num,
+      model: str,
+      team: obj({ name: str, number: num, primary_color: str, secondary_color: str }),
+    }),
+    state: obj({
+      phase: teamPhase,
+      round: num,
+      turn: (x, q) => (x === null || x === undefined ? null : teamRole(x, q)),
+      design_state: num,
+      radio_messages: num,
+    }),
+    halted: opt(bool),
+    cannot_continue: opt(str),
+    events: arr((x, q) => {
+      const e = obj({ seq: num, at: str, kind: str })(x, q);
+      const row = x as Record<string, unknown>;
+      return { ...row, ...e, seat: typeof row.seat === 'string' ? row.seat : null };
+    }),
+  })(v, p);
+  // Only the rows the team view plays: never a tool call, an answer or a truth read.
+  const PLAYED = new Set([
+    'design',
+    'change',
+    'test',
+    'revert',
+    'radio',
+    'turn_end',
+    'skip',
+    'signoff',
+    'build_started',
+    'build_finished',
+    'inquiry_closed',
+    'abandoned',
+  ]);
+  return {
+    session_id: o.session_id,
+    created_at: o.created_at,
+    config: o.config,
+    state: {
+      phase: o.state.phase,
+      round: o.state.round,
+      turn: o.state.turn,
+      design_state: o.state.design_state,
+      radio_messages: o.state.radio_messages,
+    },
+    ...(o.halted ? { halted: true as const } : {}),
+    ...(o.cannot_continue !== undefined ? { cannot_continue: o.cannot_continue } : {}),
+    events: o.events.filter((e) => PLAYED.has(e.kind)),
+  };
+};
+
+/** The session record, checked against its contract. */
+export const teamSessionRecord: Check<TeamSession> = schema('teamSession');

@@ -1,5 +1,6 @@
 import { CarChangeLab } from './screens/CarChangeLab';
 import { ShowcaseScreen } from './screens/ShowcaseScreen';
+import { TeamScreen, TeamsScreen } from './screens/TeamScreens';
 import { useEffect, useMemo, useState } from 'react';
 import { chooseDataSource, type DataSource } from './data';
 import { DataProvider, useData, useLiveEvents, useResource } from './data/hooks';
@@ -104,6 +105,7 @@ const NAV: { to: Route; label: string; match: Route['name'][]; testId: string }[
   { to: { name: 'workshop' }, label: 'Workshop', match: ['workshop'], testId: 'nav-workshop' },
   { to: { name: 'standings' }, label: 'Standings', match: ['standings'], testId: 'nav-standings' },
   { to: { name: 'race', id: '' }, label: 'Races', match: ['race'], testId: 'nav-race' },
+  { to: { name: 'teams' }, label: 'Teams', match: ['teams', 'team'], testId: 'nav-teams' },
 ];
 
 /** The showcase reads the fixture bundle, so it is in the navigation in fixture mode only. */
@@ -137,6 +139,8 @@ function Shell({ health }: { health: Resource<HealthResponse> }) {
       workshop: 'Workshop – Paddock',
       'lab-car-change': 'Car change – Paddock',
       showcase: 'Showcase – Paddock',
+      teams: 'Teams – Paddock',
+      team: 'Team – Paddock',
       'not-found': 'Not found – Paddock',
     };
     document.title = titles[route.name];
@@ -237,6 +241,10 @@ function Shell({ health }: { health: Resource<HealthResponse> }) {
         {route.name === 'workshop' ? <WorkshopScreen session={route.session} /> : null}
         {route.name === 'lab-car-change' ? <CarChangeLab /> : null}
         {route.name === 'showcase' ? <ShowcaseScreen sub={route.sub} /> : null}
+        {route.name === 'teams' ? <TeamsScreen /> : null}
+        {route.name === 'team' ? (
+          <TeamScreen id={route.id} at={route.at} inquiry={route.inquiry} key={route.id} />
+        ) : null}
         {route.name === 'not-found' ? (
           <div className="page" data-testid="screen-not-found">
             <EmptyState

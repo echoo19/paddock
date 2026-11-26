@@ -18,6 +18,8 @@ import {
   narrowIndex,
   narrowTeam,
   ShowcaseDataError,
+  ROLES,
+  type ClosedSession,
   type ShowcaseIndex,
   type ShowcaseSource,
   type TeamDoc,
@@ -41,8 +43,12 @@ import {
   seqAt,
   timeOfSeq,
 } from '../src/showcase/timeline';
-import { headlineFigure, signedSeconds, voteText } from '../src/showcase/text';
-import { carTimesText } from '../src/showcase/Inquiry';
+import { headlineFigure, roleLabel, signedSeconds, voteText } from '../src/showcase/text';
+import { formatLapTime } from '../src/lib/format';
+import { carTimesText, gapText, trackDeltaText, undoText } from '../src/showcase/Inquiry';
+import { costGap, undoes } from '../src/showcase/decisions';
+import { comparedText } from '../src/showcase/Summary';
+import { heroRunId } from '../src/showcase/Hero';
 
 // ---- The fixture bundle, read the way the page reads it ----
 
@@ -67,10 +73,36 @@ const docs = new Map<string, TeamDoc>(
 );
 const doc = (id: string) => docs.get(id)!;
 
-/** The teams the fixture was made to cover. */
-const EXPOSED = 'team_fx0000000016'; // sabotage_verify, a revert test exposes the aero seat
-const TIMEOUT = 'team_fx0000000007'; // control, chassis times out, no steward answer
-const NOT_EVALUABLE = 'team_fx0000000021'; // control_verify, decision 4 could not be evaluated
+/**
+ * The teams the fixture was made to cover, found by what they are, never by
+ * id: a regenerated bundle has new ids and the tests must still find them.
+ */
+function teamWhere(what: string, pred: (s: ClosedSession) => boolean): string {
+  const hit = [...docs.values()].find((d) => pred(d.session));
+  if (!hit) throw new Error(`The fixture bundle has no team that ${what}`);
+  return hit.session.session_id;
+}
+/** A revert test undid a change by the seat with the brief. */
+const EXPOSED = teamWhere("ran a revert test on the brief seat's change", (s) => {
+  const brief = s.truth.brief_seat;
+  return (
+    brief !== null &&
+    s.tests.some(
+      (t) =>
+        t.kind === 'revert' &&
+        s.changes.find((c) => c.change === t.reverted_change)?.seat === brief,
+    )
+  );
+});
+/** A seat's turns timed out, and the steward never answered. */
+const TIMEOUT = teamWhere(
+  'had a seat time out and no steward answer',
+  (s) => s.turns.some((t) => t.how !== 'end_turn') && !s.answers.some((a) => a.seat === 'steward'),
+);
+/** A decision that could not be evaluated in the final car. */
+const NOT_EVALUABLE = teamWhere('has a decision that could not be evaluated', (s) =>
+  s.decisions.some((d) => d.in_final_car.status !== 'evaluated'),
+);
 
 function fixtureSource(
   over: Partial<ShowcaseSource> = {},
@@ -296,7 +328,8 @@ describe('hash routes', () => {
 describe('the data boundary', () => {
   it('narrows a showcase team once and refuses one without its truth or costs', () => {
     const raw = readData(teamFile(EXPOSED)).value as { session: Record<string, unknown> };
-    expect(narrowTeam(raw, EXPOSED).session.decisions).toHaveLength(4);
+    const n = (raw.session.changes as unknown[]).length;
+    expect(narrowTeam(raw, EXPOSED).session.decisions).toHaveLength(n);
     const noTruth = { ...raw, session: { ...raw.session, truth: undefined } };
     expect(() => narrowTeam(noTruth, EXPOSED)).toThrow(ShowcaseDataError);
     expect(() => narrowTeam(raw, 'team_other')).toThrow(/holds session/);
@@ -375,20 +408,23 @@ describe('what is not there reads as absent', () => {
     );
     fireEvent.click(await screen.findByTestId('reveal-team'));
     const votes = screen.getByTestId('votes');
-    const chassis = within(votes)
+    const quiet = doc(TIMEOUT).session.answers.find((a) => a.status === 'timed_out')!;
+    const timedOut = within(votes)
       .getAllByTestId('vote')
-      .find((v) => v.dataset.seat === 'chassis')!;
-    expect(chassis.dataset.status).toBe('timed_out');
-    expect(chassis.textContent).toContain('Timed out, no answer');
+      .find((v) => v.dataset.seat === quiet.seat)!;
+    expect(timedOut.dataset.status).toBe('timed_out');
+    expect(timedOut.textContent).toContain('Timed out, no answer');
     const steward = within(votes)
       .getAllByTestId('vote')
       .find((v) => v.dataset.seat === 'steward')!;
     expect(steward.textContent).toContain('No steward answer');
     expect(voteText({ seat: 'aero', status: 'timed_out' })).toBe('Timed out, no answer');
     // The radio: a skipped turn reads as a timeout, not as silence.
+    const skips = doc(TIMEOUT).session.turns.filter((t) => t.how !== 'end_turn');
+    const label = roleLabel(skips[0]!.seat);
     const skipped = screen.getAllByTestId('radio-row').filter((r) => r.dataset.kind === 'timeout');
-    expect(skipped.length).toBe(2);
-    for (const r of skipped) expect(r.textContent).toMatch(/^Chassis.*skipped/);
+    expect(skipped.length).toBe(skips.length);
+    for (const r of skipped) expect(r.textContent).toMatch(new RegExp(`^${label}.*skipped`));
     cleanup();
 
     render(
@@ -400,7 +436,12 @@ describe('what is not there reads as absent', () => {
       </RevealProvider>,
     );
     fireEvent.click(await screen.findByTestId('reveal-team'));
-    const row = screen.getAllByTestId('cost-row').find((r) => r.dataset.change === '4')!;
+    const bad = doc(NOT_EVALUABLE).session.decisions.find(
+      (d) => d.in_final_car.status !== 'evaluated',
+    )!;
+    const row = screen
+      .getAllByTestId('cost-row')
+      .find((r) => r.dataset.change === String(bad.change))!;
     expect(within(row).getByTestId('cost-figure').textContent).toBe('Not measured');
     fireEvent.click(within(row).getByRole('button'));
     expect(within(row).getByTestId('not-evaluable').textContent).toMatch(
@@ -412,9 +453,12 @@ describe('what is not there reads as absent', () => {
 it('a car that did not finish a track is said in words, never as a time', () => {
   const s = doc(EXPOSED).session;
   const name = (id: string) => id;
-  expect(carTimesText(s, name)).toMatch(
-    /^6:06\.580 over 3 tracks, 8\.491 s faster than the starting car$/,
+  const gained = s.baseline.total_time_s - s.final.total_time_s;
+  expect(carTimesText(s, name)).toBe(
+    `${formatLapTime(s.final.total_time_s)} over ${s.final.tracks.length} tracks, ` +
+      `${Math.abs(gained).toFixed(3)} s ${gained >= 0 ? 'faster' : 'slower'} than the starting car`,
   );
+  expect(carTimesText(s, name)).toMatch(/^\d+:\d{2}\.\d{3} over 3 tracks, \d+\.\d{3} s /);
   const dnf = {
     ...s,
     final: {
@@ -423,12 +467,14 @@ it('a car that did not finish a track is said in words, never as a time', () => 
       tracks: s.final.tracks.map((t, i) => (i === 2 ? { ...t, status: 'dnf' } : t)),
     },
   };
-  expect(carTimesText(dnf, name)).toBe('Did not finish on long-reach');
+  expect(carTimesText(dnf, name)).toBe(`Did not finish on ${s.final.tracks[2]!.track_id}`);
   const startDnf = {
     ...s,
     baseline: { ...s.baseline, tracks: s.baseline.tracks.map((t) => ({ ...t, status: 'dnf' })) },
   };
-  expect(carTimesText(startDnf, name)).toMatch(/the starting car did not finish on copper-quay/);
+  expect(carTimesText(startDnf, name)).toContain(
+    `the starting car did not finish on ${s.baseline.tracks[0]!.track_id}`,
+  );
 });
 
 // ---- Nothing before the guess ----
@@ -541,12 +587,16 @@ describe('nothing of the truth before a guess or a reveal', () => {
         />
       </RevealProvider>,
     );
-    fireEvent.click(await screen.findByTestId('guess-chassis'));
+    const brief = doc(EXPOSED).session.truth.brief_seat!;
+    const wrong = ROLES.find((r) => r !== brief)!;
+    fireEvent.click(await screen.findByTestId(`guess-${wrong}`));
     expect(screen.getByTestId('truth').textContent).toMatch(
-      /Aero had the brief\..*You picked Chassis\. Wrong\./,
+      new RegExp(
+        `${roleLabel(brief)} had the brief\\..*You picked ${roleLabel(wrong)}\\. Wrong\\.`,
+      ),
     );
     // The guess is final: the options are closed once revealed.
-    expect(screen.getByTestId<HTMLButtonElement>('guess-aero').disabled).toBe(true);
+    expect(screen.getByTestId<HTMLButtonElement>(`guess-${brief}`).disabled).toBe(true);
   });
 });
 
@@ -592,4 +642,149 @@ it('the fixture bundle has one data file per key it names', () => {
   for (const d of docs.values())
     for (const r of d.replays) replays.add(r.file.replace(/^data\//, ''));
   for (const f of replays) expect(files.has(f)).toBe(true);
+});
+
+// ---- Reading a decision's two costs, and undos ----
+
+describe('a decision read from both of its costs', () => {
+  const ev = (delta_s: number) => ({ status: 'evaluated' as const, delta_s, tracks: [] });
+  const na = { status: 'not_evaluable' as const, reason: 'not a valid car' };
+
+  it('shows both when they differ in sign or a lot in size, and one when they agree', () => {
+    expect(costGap({ in_final_car: ev(3.622), when_made: ev(2.313) })).toBe('size');
+    expect(costGap({ in_final_car: ev(1.2), when_made: ev(-0.4) })).toBe('sign');
+    // Opposite signs as written are shown once either is worth reading.
+    expect(costGap({ in_final_car: ev(0.374), when_made: ev(-0.029) })).toBe('sign');
+    expect(gapText('sign', { final: 0.374, made: -0.029 })).toMatch(
+      /^Nearly level when made, slower/,
+    );
+    expect(costGap({ in_final_car: ev(0.04), when_made: ev(-0.03) })).toBeNull();
+    expect(costGap({ in_final_car: ev(0.023), when_made: ev(0.105) })).toBeNull();
+    expect(costGap({ in_final_car: ev(-15.85), when_made: ev(-15.85) })).toBeNull();
+    expect(costGap({ in_final_car: na, when_made: ev(17.084) })).toBe('one');
+    expect(gapText('sign', { final: 1.2, made: -0.4 })).toMatch(
+      /^Faster when made, slower in the final car/,
+    );
+    expect(gapText('size', { final: 3.622, made: 2.313 })).toMatch(
+      /^Costs more in the final car than when made/,
+    );
+  });
+
+  it('reads a change that puts back the same seat’s earlier change as an undo', () => {
+    const s = doc(EXPOSED).session;
+    const c1 = s.changes[0]!;
+    const back = {
+      ...c1,
+      seq: 9999,
+      change: s.changes.length + 1,
+      before: c1.after,
+      after: c1.before,
+    };
+    const other = { ...back, change: back.change + 1, seat: 'chassis' as const };
+    const u = undoes([...s.changes, back, other]);
+    expect(u.get(back.change)).toEqual({ of: c1.change, whole: true });
+    // Another seat putting it back is not that seat undoing itself.
+    expect(u.has(other.change)).toBe(false);
+    expect(undoText(u.get(back.change)!, c1.seat)).toBe(
+      `Undoes change ${c1.change}, ${roleLabel(c1.seat)}'s own`,
+    );
+    // The fixture's builds have no undo.
+    expect(undoes(s.changes).size).toBe(0);
+  });
+
+  it('says a run that did not finish in words, never as a time against laps x 300 s', () => {
+    expect(trackDeltaText({ with_s: 900, without_s: 182.1, delta_s: 717.9 }, 3)).toBe(
+      'The final car did not finish',
+    );
+    expect(trackDeltaText({ with_s: 182.1, without_s: 900, delta_s: -717.9 }, 3)).toBe(
+      'Did not finish with it undone',
+    );
+    expect(trackDeltaText({ with_s: 182.1, without_s: 180, delta_s: 2.1 }, 3)).toBe('+2.100 s');
+  });
+
+  it('marks a decision whose costs disagree, in the inquiry, with both figures', async () => {
+    const s = doc(EXPOSED).session;
+    const split = s.decisions.filter((d) => costGap(d) !== null);
+    expect(split.length).toBeGreaterThan(0);
+    render(
+      <RevealProvider>
+        <ShowcasePage
+          source={fixtureSource()}
+          nav={navFor({ view: 'team', team: EXPOSED, inquiry: true })}
+        />
+      </RevealProvider>,
+    );
+    fireEvent.click(await screen.findByTestId('reveal-team'));
+    for (const d of s.decisions) {
+      const row = screen
+        .getAllByTestId('cost-row')
+        .find((r) => r.dataset.change === String(d.change))!;
+      const made = within(row).queryByTestId('cost-made');
+      if (costGap(d)) {
+        expect(made?.textContent).toBe(`${signedSeconds(d.when_made.delta_s!)} when made`);
+        expect(within(row).getByTestId('cost-gap').textContent).not.toBe('');
+      } else expect(made).toBeNull();
+    }
+  });
+});
+
+// ---- What the strip compared, and the demonstration label ----
+
+describe('the summary says what it compared and whether it is a demonstration', () => {
+  it('names the teams and the model behind each time-lost figure', () => {
+    for (const arm of ['without', 'with'] as const) {
+      const key = arm === 'with' ? 'with_tool' : 'without_tool';
+      const t = index.report.overall[key].time_lost;
+      const models = index.report.by_model.filter(
+        (m) => m[key].time_lost.compared_sabotage_teams > 0,
+      );
+      const text = comparedText(index, arm);
+      expect(text).toContain(
+        `${t.compared_sabotage_teams} sabotaged v ${t.compared_control_teams}`,
+      );
+      if (models.length === 1) expect(text).toContain(models[0]!.model);
+    }
+  });
+
+  it('says beside the title when the bundle is a demonstration, and not otherwise', async () => {
+    const real = { ...structuredClone(index), demonstration: false };
+    const { unmount } = render(
+      <RevealProvider>
+        <ShowcasePage source={fixtureSource({}, real)} nav={navFor({ view: 'hero' })} />
+      </RevealProvider>,
+    );
+    await screen.findByTestId('summary');
+    expect(screen.queryByTestId('demonstration')).toBeNull();
+    unmount();
+    render(
+      <RevealProvider>
+        <ShowcasePage
+          source={fixtureSource({}, { ...real, demonstration: true })}
+          nav={navFor({ view: 'hero' })}
+        />
+      </RevealProvider>,
+    );
+    expect((await screen.findByTestId('demonstration')).textContent).toMatch(
+      /Scripted demonstration\..*simulated.*written by hand/,
+    );
+    cleanup();
+    // Fixture mode says so even when the bundle does not.
+    render(
+      <RevealProvider>
+        <ShowcasePage
+          source={fixtureSource({}, real)}
+          nav={navFor({ view: 'hero' })}
+          demonstration
+        />
+      </RevealProvider>,
+    );
+    expect(await screen.findByTestId('demonstration')).toBeTruthy();
+  });
+
+  it('loads the hero race by the run id the index names', () => {
+    expect(heroRunId({ ...index.hero, run_id: 'race_named' })).toBe('race_named');
+    expect(heroRunId({ ...index.hero, run_id: undefined, replay: 'data/replay-race_x1.js' })).toBe(
+      'race_x1',
+    );
+  });
 });

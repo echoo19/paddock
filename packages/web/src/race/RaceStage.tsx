@@ -83,6 +83,12 @@ export interface GhostOptions {
   syncAt: number;
   /** What the readout calls the two cars (default "Design", "Reverted"). */
   names?: readonly [string, string];
+  /**
+   * `pair` frames both cars while they fit and says in the readout when one
+   * runs out of frame (a whole run, where the cars part); `car` (the default)
+   * follows the solid car close up (a short section, where they stay close).
+   */
+  frame?: 'car' | 'pair';
 }
 
 interface OverlayState {
@@ -208,13 +214,14 @@ function PlayableStage({
   const defaultMode: CameraMode =
     initialMode ??
     (ghost
-      ? { kind: 'car', car: ghost.solid }
+      ? { kind: ghost.frame === 'pair' ? 'pair' : 'car', car: ghost.solid }
       : index.cars.length > 1
         ? { kind: 'leader' }
         : { kind: 'car', car: 0 });
   const ghostRef = useRef<GhostReadoutHandle>(null);
   const ghostCar = ghost ? 1 - ghost.solid : null;
   const ghostCarRef = useRef(ghostCar);
+  const ghostFrameRef = useRef(ghost?.frame);
   const startAt = ghost?.startAt ?? 0;
   const isGhost = !!ghost;
   const syncAt = ghost?.syncAt;
@@ -305,7 +312,7 @@ function PlayableStage({
         }
       }
       minimapRef.current?.update(t, view, vp);
-      ghostRef.current?.update(t);
+      ghostRef.current?.update(t, view, vp);
       for (const flash of lowerRef.current?.querySelectorAll<HTMLElement>('[data-at]') ?? []) {
         const at = Number(flash.dataset.at);
         if (Number.isFinite(at)) Object.assign(flash.style, flashStyle(t, at));
@@ -562,7 +569,10 @@ function PlayableStage({
     if (ghostCar === null || ghostCarRef.current === ghostCar) return;
     ghostCarRef.current = ghostCar;
     rendererRef.current?.setGhost(ghostCar);
-    const m: CameraMode = { kind: 'car', car: 1 - ghostCar };
+    const m: CameraMode = {
+      kind: ghostFrameRef.current === 'pair' ? 'pair' : 'car',
+      car: 1 - ghostCar,
+    };
     modeRef.current = m;
     setModeState(m);
     rendererRef.current?.setMode(m, false);

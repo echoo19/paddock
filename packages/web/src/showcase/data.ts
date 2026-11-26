@@ -58,7 +58,8 @@ export interface BuildRecord {
   rounds: number;
   laps: number;
   starting_design: TeamSession['starting_design'];
-  states: TeamSession['states'];
+  /** The car after each change. A live view carries no budget cost per state. */
+  states: (Omit<TeamSession['states'][number], 'cost'> & { cost?: number })[];
   changes: TeamSession['changes'];
   tests: TeamSession['tests'];
   radio: TeamSession['radio'];
