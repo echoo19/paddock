@@ -1023,3 +1023,23 @@
     transition: none;
   }
 }
+
+/* ---------- The private layer, sealed: that it exists, in one line ---------- */
+
+.sc-sealed {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  margin-top: var(--sp-4);
+  padding-top: var(--sp-3);
+  border-top: var(--hairline) solid var(--rule);
+  color: var(--ink-3);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+}
+
+.sc-sealed svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}

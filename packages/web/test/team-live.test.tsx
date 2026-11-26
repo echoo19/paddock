@@ -88,16 +88,19 @@ afterEach(cleanup);
 
 /** The build fields of a record, for comparing the live path with the export. */
 function build(r: ReturnType<typeof buildRecordOf>) {
-  const by = <T extends { seq: number }>(xs: readonly T[]) => [...xs].sort((a, b) => a.seq - b.seq);
+  // In order, without the sequence: the live view numbers its rows by the public
+  // sequence, the record by the session's own.
+  const by = <T extends { seq?: number }>(xs: readonly T[]) =>
+    [...xs].sort((a, b) => (a.seq ?? 0) - (b.seq ?? 0)).map(({ seq: _s, ...x }) => x);
   return {
     changes: by(r.changes).map(({ cost: _c, ...c }) => c),
     tests: by(r.tests),
     radio: by(r.radio),
     turns: by(r.turns),
-    duty_log: r.duty_log,
-    handbook: r.handbook,
+    duty_log: by(r.duty_log),
+    handbook: by(r.handbook),
     settings: r.settings,
-    signoff: r.signoff ? { ...r.signoff, at: undefined } : null,
+    signoff: r.signoff ? { ...r.signoff, at: undefined, seq: undefined } : null,
     designs: [...r.states]
       .sort((a, b) => a.design_state - b.design_state)
       .map((s) => [s.design_state, s.design]),

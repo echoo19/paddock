@@ -8,7 +8,7 @@
  * did not have, a suspicion, the costs or the votes.
  */
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, Pause, Play, SkipBack, SkipForward } from '@phosphor-icons/react';
+import { ArrowLeft, LockSimple, Pause, Play, SkipBack, SkipForward } from '@phosphor-icons/react';
 import type { TeamDuty, TeamRole } from '@paddock/shared';
 import type { TeamPhase } from '../team/live';
 import { CarChange } from '../components/CarChange';
@@ -57,6 +57,7 @@ function clock(s: number): string {
 export function TeamView({
   record,
   priv = null,
+  sealed,
   at,
   autoplay,
   trackName,
@@ -73,6 +74,8 @@ export function TeamView({
    * moves the build.
    */
   priv?: PrivateLayer | null;
+  /** Without the private layer: where it opens, in a line (it exists, and is sealed). */
+  sealed?: string;
   /** A deep link's point in the timeline (an event's seq). */
   at?: number;
   autoplay: boolean;
@@ -240,7 +243,14 @@ export function TeamView({
           trackName={trackName}
           reduced={reduced}
         />
-        {priv ? <SuspicionChart tl={tl} t={t} priv={priv} /> : null}
+        {priv ? (
+          <SuspicionChart tl={tl} t={t} priv={priv} />
+        ) : sealed ? (
+          <p className="sc-sealed" data-testid="private-sealed">
+            <LockSimple aria-hidden="true" />
+            {sealed}
+          </p>
+        ) : null}
       </div>
       <SidePanelView
         tl={tl}

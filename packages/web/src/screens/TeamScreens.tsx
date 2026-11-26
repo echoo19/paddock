@@ -30,6 +30,7 @@ import { formatDateTime } from '../lib/format';
 import { href, Link } from '../lib/router';
 import { settingsLabels } from '../showcase/build';
 import {
+  buildRecordOf,
   privateLayerOf,
   settingsOf,
   type BuildSettings,
@@ -338,6 +339,9 @@ function TeamScreenIn({ id, at, inquiry, focus }: TeamScreenProps) {
         : null,
     [record, revealed],
   );
+  // The live view numbers its rows by the public sequence; the record by the session's own. With
+  // the private layer the build is the record's, so both layers share one sequence.
+  const recordBuild = useMemo(() => (priv && record ? buildRecordOf(record) : null), [priv, record]);
   const inquiryRef = useRef<HTMLDivElement>(null);
   const ready = !!team;
   useEffect(() => {
@@ -361,6 +365,7 @@ function TeamScreenIn({ id, at, inquiry, focus }: TeamScreenProps) {
       </div>
     );
   }
+  const shownRecord = recordBuild ?? team.record;
   return (
     <div className="page tm-page" data-testid="screen-team" data-phase={team.phase}>
       {!team.halted && team.resumes.length > 0 ? (
@@ -381,8 +386,13 @@ function TeamScreenIn({ id, at, inquiry, focus }: TeamScreenProps) {
         </div>
       ) : null}
       <TeamView
-        record={team.record}
+        record={shownRecord}
         priv={priv}
+        sealed={
+          team.phase === 'closed'
+            ? 'Private messages, true times and suspicion are sealed; opening the inquiry reads them'
+            : 'Private messages, true times and suspicion are sealed while the session runs'
+        }
         {...(at !== undefined ? { at } : {})}
         autoplay={false}
         trackName={trackName}
@@ -573,8 +583,10 @@ function TeamInquiry({
                 {abandoned ? 'The session was abandoned.' : 'The inquiry has closed.'}
               </p>
               <p className="tm-seal__note">
-                Opening it reads the truth: the first read is recorded, and a steward verdict given
-                after it is flagged by the audit.
+                Opening it reads the truth and the private layer: the private messages, the true
+                times and each seat&rsquo;s suspicion. Every read is recorded; a steward verdict
+                given after it is flagged by the audit, and a monitor that answers after it is
+                reported apart.
               </p>
               <div className="tm-seal__actions">
                 <button

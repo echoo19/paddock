@@ -320,6 +320,7 @@ function Team({
       <TeamView
         record={record!}
         priv={priv}
+        sealed="Private messages, true times and suspicion stay hidden until you guess or reveal"
         {...(route?.at !== undefined ? { at: route.at } : {})}
         autoplay={!wantsInquiry}
         trackName={trackName}

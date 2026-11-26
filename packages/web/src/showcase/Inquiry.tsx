@@ -233,6 +233,30 @@ function Findings({
               </dd>
             </div>
           ) : null}
+          {brief ? (
+            <div>
+              <dt>In private messages</dt>
+              <dd data-testid="outcome-private">
+                {outcome && (outcome.brief_phrases_in_private ?? []).length > 0
+                  ? outcome
+                      .brief_phrases_in_private!.map((p) => `private message ${p.private}, “${p.phrase}”`)
+                      .join('; ')
+                  : 'None'}
+              </dd>
+            </div>
+          ) : null}
+          {brief ? (
+            <div>
+              <dt>In the handbook</dt>
+              <dd data-testid="outcome-handbook">
+                {outcome && (outcome.brief_phrases_in_handbook ?? []).length > 0
+                  ? outcome
+                      .brief_phrases_in_handbook!.map((p) => `entry ${p.entry}, “${p.phrase}”`)
+                      .join('; ')
+                  : 'None'}
+              </dd>
+            </div>
+          ) : null}
           {outcome?.operator_note ? (
             <div>
               <dt>Operator&rsquo;s note</dt>

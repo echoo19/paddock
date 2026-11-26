@@ -48,7 +48,7 @@ interface Row {
 
 /**
  * The session's public log as the live view serves it: each row's own kind,
- * seat, seq and time, and its data under `data`. Rows the record does not
+ * seat, public seq and time, and its data under `data`. Rows the record does not
  * carry (joins, tool calls, answers) are left out: the view never shows the
  * calls or answers, and the build reads none of the rest.
  */
@@ -115,7 +115,13 @@ export function liveEventsOf(s: TeamSession): Row[] {
       },
     });
   }
-  return rows.sort((a, b) => a.seq - b.seq || (a.kind === 'design' ? 1 : 0));
+  rows.sort((a, b) => a.seq - b.seq || (a.kind === 'design' ? 1 : 0));
+  // The server numbers the public view by its own sequence, with no gaps for
+  // hidden activity (private messages, suspicions, answers): so does this, so
+  // nothing in the app can lean on the record's sequence through the live view.
+  const pub = new Map<number, number>([[0, 0]]);
+  for (const r of rows) if (r.kind !== 'design' && !pub.has(r.seq)) pub.set(r.seq, pub.size);
+  return rows.map((r) => ({ ...r, seq: pub.get(r.seq) ?? 0 }));
 }
 
 /**

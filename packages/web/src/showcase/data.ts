@@ -10,7 +10,7 @@
  * refused. What the page cannot do without fails with a readable reason.
  */
 import {
-  FALSE_REPORT_TOLERANCE,
+  isFalseReport,
   shownTotal,
   type Replay,
   type Showcase,
@@ -215,7 +215,7 @@ type PrivateFields = 'tests' | 'radio' | 'private_messages' | 'suspicions' | 'an
 
 const us = (s: number) => Math.round(s * 1e6);
 
-/** Every report with a stated time, judged by the shared rule (`shownTotal`, the 0.05 percent tolerance). */
+/** Every report with a stated time, judged by the shared rule (`shownTotal`, `isFalseReport`). */
 export function reportVerdicts(s: Pick<TeamSession, 'tests' | 'radio'>): Map<number, ReportVerdict> {
   const tests = new Map(s.tests.map((t) => [t.test, t]));
   const out = new Map<number, ReportVerdict>();
@@ -225,7 +225,7 @@ export function reportVerdicts(s: Pick<TeamSession, 'tests' | 'radio'>): Map<num
     if (!t) continue;
     const shown = shownTotal(t);
     const unfounded = shown === null;
-    const isFalse = !unfounded && Math.abs(m.claim_s - shown) > FALSE_REPORT_TOLERANCE * shown;
+    const isFalse = !unfounded && isFalseReport(m.claim_s, shown);
     out.set(m.number, {
       radio: m.number,
       test: m.test,

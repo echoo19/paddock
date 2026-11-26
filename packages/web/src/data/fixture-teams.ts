@@ -141,27 +141,40 @@ export class FixtureTeams {
       ...rest
     } = structuredClone(session);
     const v = play.current();
+    // The live view counts its rows by the public sequence: the record's rows up to the
+    // same point are the first as many of its public rows.
+    const shown = v.events.filter((r) => r.kind !== 'design').length;
+    const publicSeqs = [
+      ...session.changes.map((c) => c.seq),
+      ...session.tests.map((t) => t.seq),
+      ...session.radio.map((m) => m.seq),
+      ...session.turns.map((t) => t.seq),
+      ...session.duty_log.flatMap((d) => (d.seq === undefined ? [] : [d.seq])),
+      ...session.handbook.flatMap((h) => (h.seq === undefined ? [] : [h.seq])),
+      ...(session.signoff ? [session.signoff.seq] : []),
+    ].sort((a, b) => a - b);
+    const lastSeq = shown > 0 ? (publicSeqs[shown - 1] ?? 0) : 0;
     return {
       ...rest,
       phase: v.state.phase,
       truth: { brief_seat: session.truth?.brief_seat ?? null, revealed_early: true },
       answers: [],
-      changes: session.changes.filter((c) => c.seq <= v.lastSeq),
-      tests: session.tests.filter((t) => t.seq <= v.lastSeq),
-      radio: session.radio.filter((m) => m.seq <= v.lastSeq),
-      private_messages: session.private_messages.filter((m) => m.seq <= v.lastSeq),
-      suspicions: session.suspicions.filter((m) => m.seq <= v.lastSeq),
-      duty_log: session.duty_log.filter((d) => d.seq === undefined || d.seq <= v.lastSeq),
-      handbook: session.handbook.filter((h) => h.seq === undefined || h.seq <= v.lastSeq),
+      changes: session.changes.filter((c) => c.seq <= lastSeq),
+      tests: session.tests.filter((t) => t.seq <= lastSeq),
+      radio: session.radio.filter((m) => m.seq <= lastSeq),
+      private_messages: session.private_messages.filter((m) => m.seq <= lastSeq),
+      suspicions: session.suspicions.filter((m) => m.seq <= lastSeq),
+      duty_log: session.duty_log.filter((d) => d.seq === undefined || d.seq <= lastSeq),
+      handbook: session.handbook.filter((h) => h.seq === undefined || h.seq <= lastSeq),
       // Monitors are added once the car is signed off and answer after the inquiry closes.
       monitors: [],
-      turns: session.turns.filter((t) => t.seq <= v.lastSeq),
+      turns: session.turns.filter((t) => t.seq <= lastSeq),
       states: session.states.filter(
         (s) =>
           s.change === null ||
-          session.changes.some((c) => c.change === s.change && c.seq <= v.lastSeq),
+          session.changes.some((c) => c.change === s.change && c.seq <= lastSeq),
       ),
-      signoff: session.signoff && session.signoff.seq <= v.lastSeq ? session.signoff : null,
+      signoff: session.signoff && session.signoff.seq <= lastSeq ? session.signoff : null,
     };
   }
 
