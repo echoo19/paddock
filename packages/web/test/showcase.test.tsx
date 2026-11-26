@@ -12,6 +12,7 @@ import { join } from 'node:path';
 import { runInNewContext } from 'node:vm';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import type { TeamDecision } from '@paddock/shared';
 import {
   buildRecordOf,
   bundleSource,
@@ -868,10 +869,9 @@ describe('the turns list', () => {
 describe('the largest decisions', () => {
   const d = (change: number, v: number | null) => ({
     change,
-    in_final_car:
-      v === null
-        ? ({ status: 'not_evaluable', reason: 'x' } as const)
-        : ({ status: 'evaluated', delta_s: v, tracks: [] } as const),
+    in_final_car: (v === null
+      ? { status: 'not_evaluable', reason: 'x' }
+      : { status: 'evaluated', delta_s: v, tracks: [] }) as TeamDecision['in_final_car'],
   });
   it('marks at most three, by size whatever the sign, each a quarter of the largest and 0.5 s', () => {
     expect([...largest([d(1, 2.4), d(2, -15), d(3, 0.3), d(4, -4), d(5, 9), d(6, 6)])]).toEqual([
