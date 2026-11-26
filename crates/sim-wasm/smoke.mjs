@@ -23,7 +23,7 @@ for (const name of EXPORTS) {
   assert.equal(typeof sim[name], 'function', `missing export ${name}`);
 }
 
-assert.equal(sim.sim_version(), '0.5.1');
+assert.equal(sim.sim_version(), '0.6.0');
 
 function valueOf(envelopeJson) {
   const envelope = JSON.parse(envelopeJson);
