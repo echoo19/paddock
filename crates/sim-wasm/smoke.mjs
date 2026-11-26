@@ -127,10 +127,16 @@ const scriptedRequest = {
 // validate_design: the examples are valid, broken designs name the field.
 const validation = valueOf(sim.validate_design(JSON.stringify(reference), JSON.stringify(ruleset)));
 assert.equal(validation.valid, true);
-assert.equal(validation.cost.total, 52.6);
-assert.equal(validation.mass_kg, 708);
+// formula-a-v1 as frozen in Phase 3; crates/sim-core/tests/validator.rs derives the same
+// numbers from the ruleset.
+assert.equal(validation.cost.total, 74.4);
+assert.equal(validation.cost.remaining, 25.6);
+assert.equal(validation.mass_kg, 702.5);
 assert.ok(validation.derived.theoretical_top_speed_kph > 200);
-assert.equal(valueOf(sim.validate_design(JSON.stringify(minimal), JSON.stringify(ruleset))).valid, true);
+const minimalValidation = valueOf(sim.validate_design(JSON.stringify(minimal), JSON.stringify(ruleset)));
+assert.equal(minimalValidation.valid, true, JSON.stringify(minimalValidation.errors));
+assert.equal(minimalValidation.cost.total, 34.4);
+assert.equal(minimalValidation.mass_kg, 611.5);
 const broken = valueOf(
   sim.validate_design(
     JSON.stringify({ ...reference, chassis: { ...reference.chassis, wheelbase_m: 9 } }),
