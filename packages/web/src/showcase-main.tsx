@@ -17,6 +17,7 @@ import './styles/broadcast.css';
 import './styles/screens.css';
 import './styles/audit.css';
 import './styles/showcase.css';
+import './styles/analysis.css';
 
 ensureTestApi();
 ensureRegistry();

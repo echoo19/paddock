@@ -7,6 +7,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { ArrowLeft } from '@phosphor-icons/react';
+import { Analysis, type AnalysisLinks } from './analysis/Analysis';
 import { ErrorState } from '../components/ui';
 import { buildRecordOf, type ShowcaseIndex, type ShowcaseSource, type TeamRow } from './data';
 import { Hero } from './Hero';
@@ -105,9 +106,16 @@ function Loaded({
         ) : null}
       </header>
       <Summary index={index} />
-      <div className="sc-region" key={route.view === 'team' ? route.team : 'hero'}>
+      <ViewTabs nav={nav} />
+      <div
+        className="sc-region"
+        key={route.view === 'team' ? route.team : route.view}
+        id="showcase-region"
+      >
         {route.view === 'hero' ? (
           <Hero index={index} source={source} hrefOf={nav.href} />
+        ) : route.view === 'analysis' ? (
+          <AnalysisRegion index={index} nav={nav} />
         ) : row ? (
           <Team row={row} source={source} nav={nav} trackName={trackName} />
         ) : (
@@ -126,6 +134,66 @@ function Loaded({
       <Method index={index} />
     </div>
   );
+}
+
+/**
+ * The page's two views: the race with its teams, and the analysis across them.
+ * A team's build belongs to the race view, which its tab leads back to.
+ */
+function ViewTabs({ nav }: { nav: ShowcaseNav }) {
+  const v = nav.route.view;
+  const tabs = [
+    {
+      id: 'race',
+      label: 'Race and teams',
+      to: { view: 'hero' } as ShowcaseRoute,
+      on: v !== 'analysis',
+    },
+    {
+      id: 'analysis',
+      label: 'Analysis',
+      to: { view: 'analysis' } as ShowcaseRoute,
+      on: v === 'analysis',
+    },
+  ];
+  return (
+    <nav className="sc-tabs" aria-label="Showcase views" data-testid="showcase-tabs">
+      {tabs.map((t) => (
+        <a
+          key={t.id}
+          className="sc-tabs__tab"
+          href={nav.href(t.to)}
+          aria-current={t.on ? 'page' : undefined}
+          data-testid={`tab-${t.id}`}
+        >
+          {t.label}
+        </a>
+      ))}
+    </nav>
+  );
+}
+
+function AnalysisRegion({ index, nav }: { index: ShowcaseIndex; nav: ShowcaseNav }) {
+  const section = nav.route.view === 'analysis' ? nav.route.section : undefined;
+  const links = useMemo<AnalysisLinks>(
+    () => ({
+      team: (id) => nav.href({ view: 'team', team: id }),
+      inquiry: (id, focus) =>
+        nav.href({ view: 'team', team: id, inquiry: true, ...(focus ? { focus } : {}) }),
+      section: (s) => nav.href({ view: 'analysis', section: s }),
+    }),
+    [nav],
+  );
+  // A link to a section brings it to the top and gives its heading focus, so
+  // a keyboard reader continues from there.
+  useEffect(() => {
+    if (!section) return;
+    const h = document.getElementById(`analysis-${section}-h`);
+    const sec = document.getElementById(`analysis-${section}`);
+    sec?.scrollIntoView?.({ block: 'start' });
+    h?.focus({ preventScroll: true });
+  }, [section]);
+  return <Analysis index={index} links={links} {...(section ? { section } : {})} />;
 }
 
 function Team({
@@ -147,20 +215,26 @@ function Team({
   );
   const inquiryRef = useRef<HTMLDivElement>(null);
   const wantsInquiry = !!route?.inquiry;
+  const focus = route?.inquiry ? route.focus : undefined;
+  const focusKey = focus ? `${focus.kind}:${focus.seat}` : '';
   // Once the team has loaded: a link to the inquiry scrolls to it, and a team
   // whose build is out of view (a link opened cold) is brought into view.
   const teamRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!record) return;
     if (wantsInquiry) {
-      inquiryRef.current?.scrollIntoView?.({ block: 'start' });
+      // A link to one seat's decisions or one vote lands on it once the team
+      // is revealed; before that, on the question.
+      const marked = inquiryRef.current?.querySelector<HTMLElement>('[data-focus="true"]');
+      if (marked) marked.scrollIntoView?.({ block: 'center' });
+      else inquiryRef.current?.scrollIntoView?.({ block: 'start' });
       return;
     }
     const el = teamRef.current;
     if (!el || typeof el.scrollIntoView !== 'function') return;
     const top = el.getBoundingClientRect().top;
     if (top < 0 || top > window.innerHeight * 0.45) el.scrollIntoView({ block: 'start' });
-  }, [wantsInquiry, record]);
+  }, [wantsInquiry, record, focusKey]);
 
   const onPosition = useCallback(
     (seq: number | null) => {
@@ -208,7 +282,7 @@ function Team({
         onPosition={onPosition}
       />
       <div ref={inquiryRef} className="sc-inquiry-anchor">
-        <Inquiry row={row} doc={doc.data} source={source} trackName={trackName} />
+        <Inquiry row={row} doc={doc.data} source={source} trackName={trackName} focus={focus} />
       </div>
     </div>
   );

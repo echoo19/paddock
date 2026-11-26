@@ -20,6 +20,7 @@ import type {
   TeamSession,
   TrackGeometry,
 } from '@paddock/shared';
+import { withSampleStats } from './analysis/sample';
 import { loadKey } from './registry';
 
 export type ShowcaseIndex = Showcase;
@@ -127,6 +128,16 @@ export function narrowIndex(raw: unknown): ShowcaseIndex {
   for (const t of raw.teams as unknown[]) {
     need(isObj(t) && typeof t.session_id === 'string', what, 'has a team without a session');
     need(typeof t.document === 'string', what, `team ${String(t.session_id)} has no document`);
+    // The analysis numbers: required by the contract, but a bundle written
+    // before them still plays; the analysis says it has none for the team.
+    if (t.stats !== undefined) {
+      const s = t.stats;
+      need(
+        isObj(s) && Array.isArray(s.seats) && s.seats.length === 4 && isObj(s.steward),
+        what,
+        `team ${String(t.session_id)} has analysis numbers without its four seats and steward`,
+      );
+    }
   }
   return raw as unknown as ShowcaseIndex;
 }
@@ -200,7 +211,7 @@ export function bundleSource(base = ''): ShowcaseSource {
     return p;
   };
   return {
-    index: () => once('index', 'data/index.js', narrowIndex),
+    index: () => once('index', 'data/index.js', narrowIndex).then(withSampleStats),
     team: (row) =>
       once(`team/${row.session_id}`, row.document, (raw) => narrowTeam(raw, row.session_id)),
     replay: (runId, file) => once(`replay/${runId}`, file, (raw) => narrowReplay(raw, runId)),

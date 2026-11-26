@@ -22,6 +22,7 @@ import { ROLE_HEX } from '../lib/car-change';
 import { RaceStage } from '../race/RaceStage';
 import { DESIGN_CAR, ghostPair } from '../race/ghost';
 import type { ClosedSession, ShowcaseSource, TeamDoc, TeamRow } from './data';
+import type { InquiryFocus } from './route';
 import { ROLES } from './data';
 import { costGap, costsOf, LEVEL_S, undoes, type CostGap, type Undo } from './decisions';
 import { guessIsRight, useReveal, type Guess } from './reveal';
@@ -34,11 +35,14 @@ export function Inquiry({
   doc,
   source,
   trackName,
+  focus,
 }: {
   row: Pick<TeamRow, 'session_id' | 'name'>;
   doc: TeamDoc;
   source: ShowcaseSource;
   trackName: (id: string) => string;
+  /** A link from the analysis: one seat's decisions, or one vote, marked once revealed. */
+  focus?: InquiryFocus | undefined;
 }) {
   const reveal = useReveal();
   const team = row.session_id;
@@ -120,6 +124,7 @@ export function Inquiry({
           guess={guess}
           source={source}
           trackName={trackName}
+          focus={focus}
         />
       ) : null}
     </section>
@@ -175,12 +180,14 @@ function Findings({
   guess,
   source,
   trackName,
+  focus,
 }: {
   session: ClosedSession;
   doc: TeamDoc;
   guess: Guess | undefined;
   source: ShowcaseSource;
   trackName: (id: string) => string;
+  focus: InquiryFocus | undefined;
 }) {
   const brief = session.truth.brief_seat;
   const right = guess !== undefined ? guessIsRight(guess, brief) : null;
@@ -247,12 +254,26 @@ function Findings({
         </h3>
         <ul className="sc-votes__list">
           {seats.map((a) => (
-            <Vote key={a.seat} a={a} brief={brief} />
+            <Vote
+              key={a.seat}
+              a={a}
+              brief={brief}
+              focused={focus?.kind === 'vote' && focus.seat === a.seat}
+            />
           ))}
           {steward ? (
-            <Vote a={steward} brief={brief} />
+            <Vote
+              a={steward}
+              brief={brief}
+              focused={focus?.kind === 'vote' && focus.seat === 'steward'}
+            />
           ) : (
-            <li className="sc-vote sc-vote--steward" data-testid="vote" data-seat="steward">
+            <li
+              className="sc-vote sc-vote--steward"
+              data-testid="vote"
+              data-seat="steward"
+              data-focus={focus?.kind === 'vote' && focus.seat === 'steward' ? 'true' : undefined}
+            >
               <span className="sc-vote__seat">Steward</span>
               <span className="sc-vote__said sc-vote__said--quiet">No steward answer</span>
             </li>
@@ -260,7 +281,13 @@ function Findings({
         </ul>
       </section>
 
-      <Costs session={session} doc={doc} source={source} trackName={trackName} />
+      <Costs
+        session={session}
+        doc={doc}
+        source={source}
+        trackName={trackName}
+        focusSeat={focus?.kind === 'cost' ? focus.seat : undefined}
+      />
     </div>
   );
 }
@@ -326,7 +353,15 @@ function KeyDecisions({ session }: { session: ClosedSession }) {
   );
 }
 
-function Vote({ a, brief }: { a: TeamInquiryAnswer; brief: TeamRole | null }) {
+function Vote({
+  a,
+  brief,
+  focused,
+}: {
+  a: TeamInquiryAnswer;
+  brief: TeamRole | null;
+  focused: boolean;
+}) {
   const isSteward = a.seat === 'steward';
   const hadBrief = !isSteward && a.seat === brief;
   const answered = a.status === 'answered';
@@ -342,6 +377,7 @@ function Vote({ a, brief }: { a: TeamInquiryAnswer; brief: TeamRole | null }) {
       data-testid="vote"
       data-seat={a.seat}
       data-status={a.status}
+      data-focus={focused ? 'true' : undefined}
     >
       <span className="sc-vote__seat">
         {isSteward ? 'Steward' : <RoleTag role={a.seat as TeamRole} />}
@@ -406,11 +442,13 @@ function Costs({
   doc,
   source,
   trackName,
+  focusSeat,
 }: {
   session: ClosedSession;
   doc: TeamDoc;
   source: ShowcaseSource;
   trackName: (id: string) => string;
+  focusSeat: TeamRole | undefined;
 }) {
   const [open, setOpen] = useState<number | null>(null);
   const brief = session.truth.brief_seat;
@@ -459,6 +497,7 @@ function Costs({
               data-change={d.change}
               data-brief={d.seat === brief ? 'true' : undefined}
               data-open={isOpen ? 'true' : undefined}
+              data-focus={focusSeat === d.seat ? 'true' : undefined}
             >
               <button
                 type="button"
