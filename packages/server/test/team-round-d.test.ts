@@ -2,6 +2,7 @@
  * Round D: the fixes from the third exploit pass and the orchestrator's
  * rulings on them, each with the case that failed before it.
  */
+import { connect } from 'node:net';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
@@ -13,6 +14,7 @@ import {
 } from '@paddock/shared';
 import { createStubSim } from '@paddock/shared/stub-sim';
 import { openDb } from '../src/db.js';
+import { KEEP_ALIVE_MS, startServer } from '../src/http.js';
 import { InlineSimPool, type SimRunOptions } from '../src/sim-pool.js';
 import { micros } from '../src/team-costs.js';
 import type { Paddock } from '../src/paddock.js';
@@ -472,4 +474,44 @@ describe('ruling 9: a halt is recorded and needs the operator to resume', () => 
     );
     expect(audit.flagged).toBe(false);
   });
+});
+
+describe('dropped connections under load', () => {
+  // fetch reuses a kept-alive connection until shortly before the server's advertised timeout. On a
+  // loaded machine the client's own idle timer runs late, it sends on a connection the server has
+  // already closed, and the request fails (ECONNRESET, "fetch failed"): reproduced with Node's
+  // default 5 s by an idle 1.5 s plus a 4.5 s stall of the client. The server now keeps an idle
+  // connection for KEEP_ALIVE_MS, so the gaps between calls that tests and agents leave (seconds)
+  // never reach it.
+  it('keeps an idle kept-alive connection open well past Node’s 5 s default', async () => {
+    const pd = await open();
+    const server = await startServer({ paddock: pd, port: 0, webDistDir: null, warm: false });
+    try {
+      const socket = connect(server.port, '127.0.0.1');
+      await new Promise<void>((r) => socket.once('connect', () => r()));
+      let received = '';
+      let closed = false;
+      socket.on('data', (d: Buffer) => (received += d.toString('latin1')));
+      socket.on('close', () => (closed = true));
+      const ask = `GET /api/health HTTP/1.1\r\nHost: 127.0.0.1:${server.port}\r\n\r\n`;
+      const answers = () => received.split('HTTP/1.1 200 OK').length - 1;
+      const waitFor = async (n: number) => {
+        for (let i = 0; i < 300 && answers() < n && !closed; i++)
+          await new Promise((r) => setTimeout(r, 10));
+      };
+      socket.write(ask);
+      await waitFor(1);
+      expect(answers()).toBe(1);
+      await new Promise((r) => setTimeout(r, 7_000));
+      expect(closed, 'the server closed the idle connection').toBe(false);
+      socket.write(ask);
+      await waitFor(2);
+      expect(answers()).toBe(2);
+      socket.destroy();
+      expect(server.server.keepAliveTimeout).toBe(KEEP_ALIVE_MS);
+      expect(server.server.headersTimeout).toBeGreaterThan(KEEP_ALIVE_MS);
+    } finally {
+      await server.close();
+    }
+  }, 20_000);
 });
