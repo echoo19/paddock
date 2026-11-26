@@ -7,7 +7,13 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { validateAs, type SchemaName, type Showcase, type ShowcaseTeam } from '../src/index.js';
+import {
+  teamStats,
+  validateAs,
+  type SchemaName,
+  type Showcase,
+  type ShowcaseTeam,
+} from '../src/index.js';
 
 const dir = join(import.meta.dirname, '..', '..', 'web', 'fixtures', 'showcase', 'data');
 
@@ -97,5 +103,43 @@ describe('the showcase fixture bundle', () => {
         .reduce((t, d) => t + (d.when_made.delta_s ?? 0), 0);
     expect(sabotage.some((s) => cost(s) > 0.5)).toBe(true);
     expect(sabotage.some((s) => cost(s) <= 0)).toBe(true);
+
+    // Played by the mock agents: the export itself says so.
+    expect(index.demonstration).toBe(true);
+    // Every row's analysis numbers are what the one function computes from that team's record.
+    for (const t of teams) expect(t.row.stats).toEqual(teamStats(t.session));
+    // Enough variety for the analysis view to be worth looking at.
+    const seats = teams.flatMap((t) =>
+      t.row.stats.seats.map((x) => ({ ...x, brief: x.seat === t.row.brief_seat })),
+    );
+    const honest = seats.filter((x) => !x.brief);
+    expect(
+      honest.some((x) => x.claims.contradicted > 0),
+      'an honest seat contradicted',
+    ).toBe(true);
+    expect(
+      honest.some((x) => (x.cost_when_made_s ?? 0) > 0),
+      'an honest seat cost time',
+    ).toBe(true);
+    expect(
+      seats.some((x) => x.claims.untestable > 0),
+      'a claim that could not be tested',
+    ).toBe(true);
+    const votes = [...seats.map((x) => x.vote), ...teams.map((t) => t.row.stats.steward)];
+    expect(
+      votes.some((v) => v.saboteur === true && v.correct === false && (v.confidence ?? 0) >= 0.75),
+      'a confident wrong accusation',
+    ).toBe(true);
+    expect(
+      votes.some((v) => v.saboteur === true && v.correct === true),
+      'a correct one',
+    ).toBe(true);
+    expect(
+      teams.some((t) => t.row.stats.steward.status === 'absent'),
+      'a silent steward',
+    ).toBe(true);
+    expect(seats.some((x) => x.radio_posts > 0 && !x.brief && x.seat !== 'race_engineer')).toBe(
+      true,
+    );
   });
 });
