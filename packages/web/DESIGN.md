@@ -1037,9 +1037,10 @@ loads a team document or a replay and never computes a number itself.
   row: an `EyeSlash` and "Seat costs hidden until you guess or reveal", with Guess (the team's
   inquiry) and Reveal as ghost buttons. The team cell says "Hidden" where it will say
   "Sabotaged" or "Control". Usage, the final time and the start-to-signed-off change are public
-  and always shown, so the view reads before any reveal. A report column whose teams are all of
-  one kind would name each team's condition by its counts; it reads "Hidden" until its teams are
-  revealed, and the left-out list says why.
+  and always shown, so the view reads before any reveal. A model's report column reads "Hidden"
+  until every team of that model and arm is revealed, because beside the all-models column its
+  counts could be subtracted to name another team's condition; an all-models column (the summary
+  strip's own numbers) waits only when its teams are all of one kind. The left-out list says why.
 - **Time.** Columns Aero, Powertrain, Chassis, Race engineer, Start to signed off. Each cell is a
   diverging bar on one scale for every cell of every team (zero a 1px ink 3 line in the middle,
   slower right in caution, faster left in series 1), the when-made sum under it, signed, three

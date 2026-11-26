@@ -1139,7 +1139,7 @@ function ReportTable({
     (['without', 'with'] as const).map((arm) => {
       const a = arm === 'with' ? g.with_tool : g.without_tool;
       const scope = reportScope(teams, index.teams, g.model, arm);
-      return { g, arm, a, open: reportRowOpen(a, scope) };
+      return { g, arm, a, open: reportRowOpen(a, scope, g.model === 'all') };
     }),
   );
   const sealed = cols.filter((c) => !c.open).length;

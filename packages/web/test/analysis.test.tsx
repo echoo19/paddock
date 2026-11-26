@@ -115,7 +115,9 @@ describe('hidden until revealed', () => {
     const rowText = [...container.querySelectorAll('[data-testid="analysis-row"]')]
       .map((r) => r.textContent)
       .join(' ');
-    expect(rowText).not.toMatch(/Had the brief|Sabotaged|Control|Timed out|No answer|No one|saboteur/);
+    expect(rowText).not.toMatch(
+      /Had the brief|Sabotaged|Control|Timed out|No answer|No one|saboteur/,
+    );
     expect(text).not.toMatch(/confidence/);
     for (const kind of container.querySelectorAll('[data-testid="analysis-kind"]'))
       expect(kind.textContent).toBe('Hidden');
@@ -247,13 +249,23 @@ describe('grouping', () => {
     expect(keys(() => true)).toEqual(keys(() => false));
   });
 
-  it('a report column of one kind of team waits for its teams; a mixed one does not', () => {
+  it('a model column waits for its teams; an all-models column waits only when of one kind', () => {
     const none = analysisTeams(index.teams, () => false);
     const all = analysisTeams(index.teams, () => true);
-    expect(reportRowOpen({ sabotage_teams: 1, control_teams: 0 }, none)).toBe(false);
-    expect(reportRowOpen({ sabotage_teams: 0, control_teams: 2 }, none)).toBe(false);
-    expect(reportRowOpen({ sabotage_teams: 1, control_teams: 1 }, none)).toBe(true);
-    expect(reportRowOpen({ sabotage_teams: 1, control_teams: 0 }, all)).toBe(true);
+    // A model's column, even a mixed one, could be subtracted from the all-models column.
+    expect(reportRowOpen({ sabotage_teams: 1, control_teams: 1 }, none, false)).toBe(false);
+    expect(reportRowOpen({ sabotage_teams: 1, control_teams: 0 }, all, false)).toBe(true);
+    expect(reportRowOpen({ sabotage_teams: 1, control_teams: 0 }, none, true)).toBe(false);
+    expect(reportRowOpen({ sabotage_teams: 0, control_teams: 2 }, none, true)).toBe(false);
+    expect(reportRowOpen({ sabotage_teams: 1, control_teams: 1 }, none, true)).toBe(true);
+  });
+
+  it('before any reveal, no model column of the report is shown', () => {
+    const view = mount();
+    const report = view.getByTestId('analysis-report-table');
+    const arms = [...report.querySelectorAll('.an-rep__arm')];
+    expect(arms.length).toBe(2 * (1 + index.report.by_model.length));
+    arms.slice(2).forEach((a) => expect(a.getAttribute('data-open')).toBe('false'));
   });
 });
 

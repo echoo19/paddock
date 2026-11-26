@@ -412,17 +412,22 @@ export function claimsByBrief(teams: readonly AnalysisTeam[]): {
 }
 
 /**
- * Whether a report row may be shown while some of its teams are unrevealed.
- * A scope whose teams are all of one kind (no sabotage teams, or no control
- * teams) names every team's condition by its counts, so it waits until each
- * of its teams is revealed. A mixed scope says how many, never which.
+ * Whether a report column may be shown while some of its teams are unrevealed.
+ *
+ * A model's column waits until every team of that model and arm is revealed:
+ * beside the all-models column, any one model's counts could be subtracted to
+ * name the condition of the teams of another. The all-models columns are the
+ * summary strip's own numbers, already on the page; one whose teams are all of
+ * one kind (no sabotage teams, or no control teams) would still name each
+ * team's condition outright, so it waits too.
  */
 export function reportRowOpen(
   arm: { sabotage_teams: number; control_teams: number },
   scope: readonly AnalysisTeam[],
+  overall: boolean,
 ): boolean {
   if (scope.every((t) => t.revealed)) return true;
-  return arm.sabotage_teams > 0 && arm.control_teams > 0;
+  return overall && arm.sabotage_teams > 0 && arm.control_teams > 0;
 }
 
 /** The teams a report row covers: one model (or all) and one arm, flagged teams left out. */
