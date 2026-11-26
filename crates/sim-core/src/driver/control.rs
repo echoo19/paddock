@@ -150,6 +150,8 @@ pub(crate) struct State {
     waited_s: f64,
     /// An experiment's lane (`Driver::lab_lane`), if one is set.
     pub lab: Option<super::LabLane>,
+    /// Share of the worn profile's grip loss the tires have lost, 0-1, as of the last step.
+    pub worn_share: f64,
     /// Internals of the last step, for diagnostics: wanted acceleration, lateral
     /// acceleration, largest brake input allowed, largest drive force allowed.
     pub debug: [f64; 4],
@@ -172,6 +174,7 @@ impl Default for State {
             held_s: 0.0,
             waited_s: 0.0,
             lab: None,
+            worn_share: 0.0,
             debug: [0.0; 4],
             debug_steer: [0.0; 4],
         }
@@ -613,6 +616,7 @@ pub(crate) fn control(plan: &Plan, state: &mut State, input: &DriverInput<'_>) -
         state.recovery.clear();
         state.waited_s = 0.0;
     }
+    state.worn_share = worn_share(plan, input);
     let caps = capacities(input, model);
     match state.mode {
         Mode::Race => {
@@ -620,6 +624,21 @@ pub(crate) fn control(plan: &Plan, state: &mut State, input: &DriverInput<'_>) -
             race(plan, state, input, caps, lateral, course_err, v, adjust)
         }
         Mode::Rejoin => rejoin(plan, state, input, caps, v),
+    }
+}
+
+/// The planned lap at the tires' current wear, s ([`super::Driver::planned_lap_s`]).
+pub(crate) fn pace_now(plan: &Plan, input: &DriverInput<'_>) -> f64 {
+    plan.lap_s + (plan.lap_worn_s - plan.lap_s) * worn_share(plan, input)
+}
+
+/// Share of the worn profile's grip loss (`Plan::worn_loss`) the tires have lost, 0-1.
+fn worn_share(plan: &Plan, input: &DriverInput<'_>) -> f64 {
+    let grip_loss = input.spec.tire_grip_loss_at_full_wear * input.car.mean_wear();
+    if plan.worn_loss > 0.0 {
+        (grip_loss / plan.worn_loss).clamp(0.0, 1.0)
+    } else {
+        0.0
     }
 }
 
@@ -699,13 +718,7 @@ fn race(
 
     // Speed loop: reach the profile speed a short way ahead, between the fresh and the worn
     // tire profiles by how much grip the tires have lost.
-    let wear = input.car.mean_wear();
-    let grip_loss = input.spec.tire_grip_loss_at_full_wear * wear;
-    let worn_share = if plan.worn_loss > 0.0 {
-        (grip_loss / plan.worn_loss).clamp(0.0, 1.0)
-    } else {
-        0.0
-    };
+    let worn_share = state.worn_share;
     let mut scale = 1.0;
     let wheels_off = input
         .position

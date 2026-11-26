@@ -119,8 +119,8 @@ pub struct NearbyCar {
     pub ds_m: f64,
     /// Its speed, m/s.
     pub speed_ms: f64,
-    /// The flying lap its driver plans in it, s (its own speed profile, [`Driver::planned_lap_s`]),
-    /// or 0 when unknown.
+    /// The flying lap its driver plans in it at its tires' current wear, s (its own speed
+    /// profile, [`Driver::planned_lap_s`]), or 0 when unknown.
     pub pace_s: f64,
 }
 
@@ -184,6 +184,8 @@ pub(crate) struct Plan {
     /// The flying lap of the planned profile (fresh tires, the grip the controller plans with),
     /// s: the pace this driver will attempt in this car.
     pub lap_s: f64,
+    /// The same on fully worn tires (`speed_worn`), s.
+    pub lap_worn_s: f64,
 }
 
 /// A corner, for racecraft, is where the racing line is tighter than this radius, m.
@@ -318,7 +320,7 @@ impl Driver {
         let worn_loss = spec.tire_grip_loss_at_full_wear.clamp(0.0, 0.9);
         let worn = profile::Limits::new(&model, PLAN_GRIP * (1.0 - worn_loss));
         let worn = profile::Profile::build(&model, &worn, &line);
-        let lap_s = fresh.lap_time_s;
+        let (lap_s, lap_worn_s) = (fresh.lap_time_s, worn.lap_time_s);
         let (speed, envelope) = (fresh.v, fresh.envelope);
         let (speed_worn, envelope_worn) = (worn.v, worn.envelope);
         let (corner_dir, corner_dist) = next_where(&line.seg, |i| {
@@ -351,6 +353,7 @@ impl Driver {
                 brake_dist,
                 brake_table,
                 lap_s,
+                lap_worn_s,
             },
             state: control::State::default(),
         }
@@ -406,10 +409,14 @@ impl Driver {
     }
 
     /// The flying lap this driver plans in this car, s: its own speed profile at the grip the
-    /// controller plans with, fresh tires (what it will actually attempt, a little slower than
-    /// [`theoretical_lap_s`]).
+    /// controller plans with (what it will actually attempt, a little slower than
+    /// [`theoretical_lap_s`]), at the tires' wear as of the last step: between the fresh and the
+    /// fully worn profile by the grip the tires have lost, as the controller drives. Fresh
+    /// before the first step. Shown to other drivers as [`NearbyCar::pace_s`], so the courtesy
+    /// rule compares the pace the cars have now, not the pace they had on new tires.
     pub fn planned_lap_s(&self) -> f64 {
-        self.plan.lap_s
+        let p = &self.plan;
+        p.lap_s + (p.lap_worn_s - p.lap_s) * self.state.worn_share
     }
 
     /// This driver with the courtesy rule set (`None` turns it off). The standard driver races
