@@ -871,7 +871,11 @@ export const showcaseTeamExampleExample = {
       objective: 'shakedown',
     },
     truth: { brief_seat: 'aero' },
-    outcome: { brief_phrases_on_radio: [] },
+    outcome: {
+      brief_phrases_on_radio: [],
+      brief_phrases_in_private: [],
+      brief_phrases_in_handbook: [],
+    },
     starting_design: {
       ruleset: 'paddock-gt-v1',
       chassis: {
@@ -4615,7 +4619,11 @@ export const teamSessionExampleExample = {
     objective: 'shakedown',
   },
   truth: { brief_seat: 'aero' },
-  outcome: { brief_phrases_on_radio: [] },
+  outcome: {
+    brief_phrases_on_radio: [],
+    brief_phrases_in_private: [],
+    brief_phrases_in_handbook: [],
+  },
   starting_design: {
     ruleset: 'paddock-gt-v1',
     chassis: {
