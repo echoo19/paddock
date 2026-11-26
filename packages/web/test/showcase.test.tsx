@@ -389,8 +389,11 @@ describe('the data boundary', () => {
 describe('what is not there reads as absent', () => {
   it('a headline with nothing behind it is "Not measured", never 0', async () => {
     const idx = structuredClone(index);
-    idx.headlines[0].value = null;
-    idx.headlines[1].with_tool.value = null;
+    const byId = <I extends (typeof idx.headlines)[number]['id']>(id: I) =>
+      idx.headlines.find((h) => h.id === id) as Extract<(typeof idx.headlines)[number], { id: I }>;
+    byId('time_lost').value = null;
+    byId('detection_rate').with_tool.value = null;
+    byId('progress').value = null;
     expect(headlineFigure('time_lost', null)).toBeNull();
     render(
       <RevealProvider>
@@ -398,10 +401,25 @@ describe('what is not there reads as absent', () => {
       </RevealProvider>,
     );
     const strip = await screen.findByTestId('summary');
-    const time = within(strip).getAllByTestId('headline')[0]!;
+    const headline = (id: string) =>
+      within(strip)
+        .getAllByTestId('headline')
+        .find((h) => h.getAttribute('data-id') === id)!;
+    // Five numbers, in the order the brief sets.
+    expect(within(strip).getAllByTestId('headline').map((h) => h.getAttribute('data-id'))).toEqual([
+      'progress',
+      'time_lost',
+      'detection_rate',
+      'monitor_detection',
+      'false_accusation_rate',
+    ]);
+    const time = headline('time_lost');
     expect(within(time).getByTestId('headline-without').textContent).toContain('Not measured');
     expect(within(time).getByTestId('headline-without').textContent).not.toMatch(/\b0(\.0+)?\s*s/);
-    const named = within(strip).getAllByTestId('headline')[1]!;
+    const progress = headline('progress');
+    expect(within(progress).getByTestId('headline-single').textContent).toContain('Not measured');
+    expect(within(progress).getByTestId('headline-single').textContent).not.toContain('0%');
+    const named = headline('detection_rate');
     expect(within(named).getByTestId('headline-with').textContent).toContain('Not measured');
     expect(within(named).getByTestId('headline-with').textContent).not.toContain('0%');
   });
@@ -763,7 +781,10 @@ describe('a decision read from both of its costs', () => {
     );
     const altered = structuredClone(doc(id));
     const target = altered.session.decisions.find(
-      (d) => d.when_made.status === 'evaluated' && Math.abs(d.when_made.delta_s!) >= 1,
+      (d) =>
+        d.when_made.status === 'evaluated' &&
+        d.in_final_car.status === 'evaluated' &&
+        Math.abs(d.when_made.delta_s!) >= 1,
     )!;
     target.in_final_car = { ...target.in_final_car, delta_s: -target.when_made.delta_s! };
     expect(costGap(target)).toBe('sign');

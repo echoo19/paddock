@@ -15,7 +15,7 @@ import type { ShowcaseTeam, TeamSession, WsEvent } from '@paddock/shared';
 import { DataProvider } from '../src/data/hooks';
 import { FixtureDataSource } from '../src/data/fixture-source';
 import type { DataSource } from '../src/data/types';
-import { buildRecordOf } from '../src/showcase/data';
+import { buildRecordOf, settingsOf } from '../src/showcase/data';
 import { resumedText, TeamScreen, TeamsScreen, teamDocOf } from '../src/screens/TeamScreens';
 import { teamLiveView } from '../src/data/schema';
 import {
@@ -23,6 +23,8 @@ import {
   isTestRow,
   liveTeamOf,
   rowChange,
+  rowDuty,
+  rowHandbook,
   rowRadio,
   rowTest,
   type LiveTeam,
@@ -92,6 +94,9 @@ function build(r: ReturnType<typeof buildRecordOf>) {
     tests: by(r.tests),
     radio: by(r.radio),
     turns: by(r.turns),
+    duty_log: r.duty_log,
+    handbook: r.handbook,
+    settings: r.settings,
     signoff: r.signoff ? { ...r.signoff, at: undefined } : null,
     designs: [...r.states]
       .sort((a, b) => a.design_state - b.design_state)
@@ -107,7 +112,17 @@ function eventsOf(v: TeamLiveView): WsEvent[] {
     .flatMap((r): WsEvent[] => {
       if (r.kind === 'radio') return [{ type: 'team_radio', session_id, message: rowRadio(r) }];
       if (r.kind === 'change') return [{ type: 'team_change', session_id, change: rowChange(r) }];
-      if (isTestRow(r)) return [{ type: 'team_test', session_id, test: rowTest(r) }];
+      if (isTestRow(r))
+        return [
+          {
+            type: 'team_test',
+            session_id,
+            test: rowTest(r, settingsOf(v.config).telemetry),
+          },
+        ];
+      if (r.kind === 'duty') return [{ type: 'team_duty', session_id, duty: rowDuty(r) }];
+      if (r.kind === 'handbook')
+        return [{ type: 'team_handbook', session_id, entry: rowHandbook(r) }];
       if (r.kind === 'turn_end' || r.kind === 'skip')
         return [
           {
@@ -190,7 +205,7 @@ describe('the round D live view and events', () => {
     for (const e of parsed.events)
       expect(Object.keys(e).sort()).toEqual(['at', 'data', 'kind', 'seat', 'seq']);
     const revert = parsed.events.find((e) => e.kind === 'test' && e.data.kind === 'revert');
-    if (revert) expect(rowTest(revert).kind).toBe('revert');
+    if (revert) expect(rowTest(revert, settingsOf(v.config).telemetry).kind).toBe('revert');
     expect(build(liveTeamOf(parsed).record)).toEqual(build(liveTeamOf(v).record));
     // A row without its data is refused, not guessed at.
     expect(() =>

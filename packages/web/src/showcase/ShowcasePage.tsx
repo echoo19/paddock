@@ -10,7 +10,14 @@ import { ArrowLeft } from '@phosphor-icons/react';
 import { Analysis, type AnalysisLinks } from './analysis/Analysis';
 import { ErrorState } from '../components/ui';
 import { liveryBar } from '../lib/livery';
-import { buildRecordOf, type ShowcaseIndex, type ShowcaseSource, type TeamRow } from './data';
+import {
+  buildRecordOf,
+  privateLayerOf,
+  type ShowcaseIndex,
+  type ShowcaseSource,
+  type TeamRow,
+} from './data';
+import { useReveal } from './reveal';
 import { Hero } from './Hero';
 import { Inquiry } from './Inquiry';
 import type { ShowcaseRoute } from './route';
@@ -226,6 +233,12 @@ function Team({
     () => (doc.status === 'ok' ? buildRecordOf(doc.data.session) : null),
     [doc],
   );
+  // The private layer exists in the page only once this team is guessed or revealed.
+  const revealed = useReveal().isRevealed(row.session_id);
+  const priv = useMemo(
+    () => (revealed && doc.status === 'ok' ? privateLayerOf(doc.data.session) : null),
+    [revealed, doc],
+  );
   const inquiryRef = useRef<HTMLDivElement>(null);
   const wantsInquiry = !!route?.inquiry;
   const focus = route?.inquiry ? route.focus : undefined;
@@ -306,6 +319,7 @@ function Team({
     <div ref={teamRef} className="sc-team-anchor">
       <TeamView
         record={record!}
+        priv={priv}
         {...(route?.at !== undefined ? { at: route.at } : {})}
         autoplay={!wantsInquiry}
         trackName={trackName}

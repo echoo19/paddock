@@ -23,12 +23,19 @@ import { useData, useLatest, useLiveEvents, useResource } from '../data/hooks';
 import type { AnalysisSection } from '../showcase/analysis/model';
 import type { InquiryFocus } from '../showcase/route';
 import { TeamsAnalysis } from './TeamsAnalysis';
-import { RevealBoundary } from '../showcase/reveal';
+import { RevealBoundary, useReveal } from '../showcase/reveal';
 import type { DataSource } from '../data/types';
 import { ROLE_HEX } from '../lib/car-change';
 import { formatDateTime } from '../lib/format';
 import { href, Link } from '../lib/router';
-import type { ShowcaseSource, TeamDoc } from '../showcase/data';
+import { settingsLabels } from '../showcase/build';
+import {
+  privateLayerOf,
+  settingsOf,
+  type BuildSettings,
+  type ShowcaseSource,
+  type TeamDoc,
+} from '../showcase/data';
 import { Inquiry } from '../showcase/Inquiry';
 import { RoleTag } from '../showcase/RoleTag';
 import { roleLabel, trackTitle } from '../showcase/text';
@@ -62,10 +69,24 @@ function useDebounced(fn: () => void, ms: number): () => void {
   }, [ref, ms]);
 }
 
-/** Every session, with its round, rounds and whose turn it is, as the list carries them. */
+/**
+ * Every session, with its round, rounds, whose turn it is and its settings. A
+ * list without the settings (see the report's proposed change) has them read
+ * from each session's live view, which is never a truth read.
+ */
 async function teamRows(ds: DataSource): Promise<TeamListRow[]> {
   const list = await ds.listTeams();
-  return list.map((s) => ({ ...s, round: s.round ?? 0, turn: s.turn ?? null }));
+  return Promise.all(
+    list.map(async (s) => {
+      const settings =
+        s.settings ??
+        (await ds.getTeamLive(s.session_id).then(
+          (v) => settingsOf(v.config),
+          () => undefined,
+        ));
+      return { ...s, round: s.round ?? 0, turn: s.turn ?? null, ...(settings ? { settings } : {}) };
+    }),
+  );
 }
 
 const OPEN_FIRST = (a: TeamListItem, b: TeamListItem) =>
@@ -149,6 +170,7 @@ export function TeamsScreen({
           <li className="tm-list__cols" aria-hidden="true">
             <span>Team</span>
             <span>Model</span>
+            <span>Settings</span>
             <span>Phase</span>
             <span>Round</span>
             <span>Turn</span>
@@ -167,6 +189,9 @@ export function TeamsScreen({
                 <span className="tm-row__team">{s.team}</span>
                 <span className="tm-row__model" title={s.model}>
                   {s.model}
+                </span>
+                <span className="tm-row__settings" data-testid="team-row-settings">
+                  {s.settings ? <SettingsCell settings={s.settings} /> : null}
                 </span>
                 <span className="tm-row__phase">
                   <PhaseMark phase={s.phase} halted={!!s.halted} />
@@ -189,6 +214,17 @@ export function TeamsScreen({
         </ol>
       ) : null}
     </div>
+  );
+}
+
+/** The settings in two lines: what the team could see, then how the work was set up. */
+function SettingsCell({ settings }: { settings: BuildSettings }) {
+  const l = settingsLabels(settings).map((x) => x.label);
+  return (
+    <>
+      <span className="tm-row__set1">{l.slice(0, 2).join(', ')}</span>
+      <span className="tm-row__set2">{l.slice(2).join(', ')}</span>
+    </>
   );
 }
 
@@ -226,17 +262,30 @@ function PhaseMark({ phase, halted }: { phase: TeamListItem['phase']; halted: bo
 // One team
 // ---------------------------------------------------------------------------
 
-export function TeamScreen({
-  id,
-  at,
-  inquiry,
-  focus,
-}: {
+interface TeamScreenProps {
   id: string;
   at?: number | undefined;
   inquiry?: boolean | undefined;
   focus?: InquiryFocus | undefined;
-}) {
+}
+
+/**
+ * One team. The build is the public layer while the session is played; once
+ * its inquiry has closed and the operator has opened it (a truth read), the
+ * same view takes the private layer when the team is guessed or revealed,
+ * under the one reveal state the inquiry and the analysis share.
+ */
+export function TeamScreen(props: TeamScreenProps) {
+  return (
+    <RevealBoundary>
+      <TeamScreenIn {...props} />
+    </RevealBoundary>
+  );
+}
+
+function TeamScreenIn({ id, at, inquiry, focus }: TeamScreenProps) {
+  const reveal = useReveal();
+  const [record, setRecord] = useState<TeamSession | null>(null);
   const view = useResource((d) => d.getTeamLive(id), [id]);
   const tracks = useResource((d) => d.listTracks(), []);
   const [team, setTeam] = useState<LiveTeam | null>(null);
@@ -281,6 +330,14 @@ export function TeamScreen({
     [id, inquiry, focus],
   );
 
+  const revealed = reveal.isRevealed(id);
+  const priv = useMemo(
+    () =>
+      record && record.phase === 'closed' && record.truth && revealed
+        ? privateLayerOf(record)
+        : null,
+    [record, revealed],
+  );
   const inquiryRef = useRef<HTMLDivElement>(null);
   const ready = !!team;
   useEffect(() => {
@@ -325,6 +382,7 @@ export function TeamScreen({
       ) : null}
       <TeamView
         record={team.record}
+        priv={priv}
         {...(at !== undefined ? { at } : {})}
         autoplay={false}
         trackName={trackName}
@@ -336,6 +394,8 @@ export function TeamScreen({
       <div ref={inquiryRef} className="tm-inquiry-anchor">
         <TeamInquiry
           id={id}
+          record={record}
+          onRecord={setRecord}
           name={team.record.team.name}
           phase={team.phase}
           abandoned={team.abandoned}
@@ -418,6 +478,8 @@ type Ask = 'idle' | 'confirm' | 'loading';
 
 function TeamInquiry({
   id,
+  record,
+  onRecord: setRecord,
   name,
   phase,
   abandoned,
@@ -425,6 +487,9 @@ function TeamInquiry({
   focus,
 }: {
   id: string;
+  /** The session record once read (a truth read); held by the screen so the build can take its private layer. */
+  record: TeamSession | null;
+  onRecord: (r: TeamSession) => void;
   name: string;
   phase: LiveTeam['phase'];
   abandoned: boolean;
@@ -434,7 +499,6 @@ function TeamInquiry({
   const ds = useData();
   const closed = phase === 'closed';
   const [ask, setAsk] = useState<Ask>('idle');
-  const [record, setRecord] = useState<TeamSession | null>(null);
   const [error, setError] = useState<Error | null>(null);
   const source = useMemo(() => liveSource(ds, id), [ds, id]);
   // The confirmation takes focus on its safe action, and is brought into view whole.

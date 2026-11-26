@@ -17,6 +17,7 @@ import { VerdictMark } from '../../components/audit';
 import { ROLE_HEX } from '../../lib/car-change';
 import { formatLapTime } from '../../lib/format';
 import { liveryBar } from '../../lib/livery';
+import { settingsLabels } from '../build';
 import { ROLES } from '../data';
 import { useReveal } from '../reveal';
 import { percent, roleLabel, signedSeconds } from '../text';
@@ -169,12 +170,7 @@ export function Board({
         </thead>
         {groups.map((g) => (
           <tbody key={g.key}>
-            <tr className="bd-group" data-testid="analysis-group">
-              <th colSpan={COLS} scope="rowgroup">
-                <span className="bd-group__model">{g.model}</span>
-                <span className="bd-group__arm">{g.arm ? ARM_NAME[g.arm] : 'Arm not known'}</span>
-              </th>
-            </tr>
+            <GroupHead g={g} cols={COLS} />
             {g.teams.map((t) => (
               <Row key={t.pub.id} t={t} scales={scales} marked={marked} links={links} />
             ))}
@@ -186,7 +182,26 @@ export function Board({
   );
 }
 
-const SeatCode = ({ role }: { role: TeamRole }) => (
+/** A comparison group's heading: the model, the arm and the settings its teams ran with. */
+export function GroupHead({ g, cols }: { g: AnalysisGroup; cols: number }) {
+  return (
+    <tr className="bd-group" data-testid="analysis-group">
+      <th colSpan={cols} scope="rowgroup">
+        <span className="bd-group__model">{g.model}</span>
+        <span className="bd-group__arm">{g.arm ? ARM_NAME[g.arm] : 'Arm not known'}</span>
+        {g.settings ? (
+          <span className="bd-group__set" data-testid="analysis-group-settings">
+            {settingsLabels(g.settings)
+              .map((l) => l.label)
+              .join(', ')}
+          </span>
+        ) : null}
+      </th>
+    </tr>
+  );
+}
+
+export const SeatCode = ({ role }: { role: TeamRole }) => (
   <abbr
     className="bd-seat"
     title={roleLabel(role)}
@@ -347,20 +362,20 @@ function Row({
 }
 
 /** The name of a block's row on a phone; the column heads name it on a wider screen. */
-const MobileLabel = ({ children }: { children: ReactNode }) => (
+export const MobileLabel = ({ children }: { children: ReactNode }) => (
   <td className="bd-mlab" aria-hidden="true">
     {children}
   </td>
 );
 
 /** A cell's own name, shown only on a phone where it has no column head over it. */
-const CellName = ({ children }: { children: ReactNode }) => (
+export const CellName = ({ children }: { children: ReactNode }) => (
   <span className="bd-cn" aria-hidden="true">
     {children}
   </span>
 );
 
-function TeamCell({ t, links }: { t: AnalysisTeam; links: AnalysisLinks }) {
+export function TeamCell({ t, links }: { t: AnalysisTeam; links: AnalysisLinks }) {
   const reveal = useReveal();
   return (
     <th scope="row" className="bd-id">
@@ -415,7 +430,7 @@ function TeamCell({ t, links }: { t: AnalysisTeam; links: AnalysisLinks }) {
 }
 
 /** A hidden truth cell: the box a revealed one fills, with one quiet mark in it. */
-function Hidden({ t, panel, first }: { t: AnalysisTeam; panel: string; first: boolean }) {
+export function Hidden({ t, panel, first }: { t: AnalysisTeam; panel: string; first: boolean }) {
   return (
     <td
       className={`bd-c bd-hid${first ? ' bd-start' : ''}`}

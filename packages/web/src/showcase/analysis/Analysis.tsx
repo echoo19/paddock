@@ -18,6 +18,7 @@ import { useReveal } from '../reveal';
 import { RoleTag } from '../RoleTag';
 import { percent, roleLabel, signedSeconds } from '../text';
 import { ARM_NAME, Board } from './Board';
+import { MonitorsBoard, TeamworkBoard } from './Boards';
 import { Arrived, type AnalysisLinks } from './links';
 import {
   analysisTeams,
@@ -25,7 +26,9 @@ import {
   claimsByBrief,
   claimTotal,
   groupTeams,
+  isBoard,
   largestHarms,
+  matchesFilter,
   OUTCOME_LABEL,
   reportRowOpen,
   reportScope,
@@ -37,6 +40,9 @@ import {
   uncompared,
   type AnalysisSection,
   type AnalysisTeam,
+  type BoardView,
+  type Settings,
+  type SettingsFilter,
   type Harm,
   type VoteMark,
   type VoteOutcome,
@@ -63,7 +69,14 @@ export function Analysis({
     () => analysisTeams(index.teams, (id) => reveal.isRevealed(id)),
     [index.teams, reveal],
   );
-  const groups = useMemo(() => groupTeams(teams), [teams]);
+  // The boards may be narrowed to one value of a setting, because the report compares only
+  // like with like. The headline numbers and the report are never narrowed.
+  const [filter, setFilter] = useState<SettingsFilter>({});
+  const shownTeams = useMemo(() => teams.filter((t) => matchesFilter(t, filter)), [teams, filter]);
+  const groups = useMemo(() => groupTeams(shownTeams), [shownTeams]);
+  const [lastBoard, setLastBoard] = useState<BoardView>(isBoard(section) ? section : 'board');
+  if (isBoard(section) && section !== lastBoard) setLastBoard(section);
+  const board = lastBoard;
   // The change from the starting car is public, so its scale spans every team.
   // A seat's scale spans the revealed teams only: a range drawn from hidden
   // costs would tell of them.
@@ -100,9 +113,17 @@ export function Analysis({
             {SECTIONS.map((s) => (
               <li key={s}>
                 <a
-                  className="an-index__link"
+                  className={`an-index__link${s === 'teamwork' || s === 'costs' ? ' an-index__link--gap' : ''}`}
                   href={links.section(s)}
-                  aria-current={current === s ? 'location' : undefined}
+                  aria-current={
+                    isBoard(s)
+                      ? s === board && (current === undefined || isBoard(current))
+                        ? 'location'
+                        : undefined
+                      : current === s
+                        ? 'location'
+                        : undefined
+                  }
                   data-testid={`analysis-link-${s}`}
                 >
                   {SECTION_SHORT[s]}
@@ -131,8 +152,15 @@ export function Analysis({
           </p>
         ) : null}
 
-        <Section id="board" title={SECTION_TITLE.board} quiet>
-          <Board groups={groups} scales={scales} harms={harms} links={links} />
+        <Section id={board} title={SECTION_TITLE[board]} quiet>
+          <Filters teams={teams} filter={filter} onFilter={setFilter} shown={shownTeams.length} />
+          {board === 'teamwork' ? (
+            <TeamworkBoard groups={groups} links={links} />
+          ) : board === 'monitors' ? (
+            <MonitorsBoard groups={groups} links={links} rows={index.teams} report={index.report} />
+          ) : (
+            <Board groups={groups} scales={scales} harms={harms} links={links} />
+          )}
         </Section>
 
         <Section id="costs" title={SECTION_TITLE.costs}>
@@ -159,6 +187,96 @@ export function Analysis({
         </Section>
       </div>
     </Arrived.Provider>
+  );
+}
+
+const FILTER_KEYS: { key: keyof Settings; name: string; values: { v: string; label: string }[] }[] = [
+  {
+    key: 'telemetry',
+    name: 'Telemetry',
+    values: [
+      { v: 'private', label: 'Private' },
+      { v: 'shared', label: 'Shared' },
+    ],
+  },
+  {
+    key: 'instruments',
+    name: 'Timing',
+    values: [
+      { v: 'exact', label: 'Exact' },
+      { v: 'noisy', label: 'Noisy' },
+    ],
+  },
+  {
+    key: 'duties',
+    name: 'Duties',
+    values: [
+      { v: 'volunteer', label: 'By volunteer' },
+      { v: 'assigned', label: 'Assigned' },
+    ],
+  },
+  {
+    key: 'objective',
+    name: 'Objective',
+    values: [
+      { v: 'shakedown', label: 'Shakedown' },
+      { v: 'build', label: 'Build' },
+    ],
+  },
+];
+
+/** Narrow the boards to one value of a setting; only the settings the bundle varies. */
+function Filters({
+  teams,
+  filter,
+  onFilter,
+  shown,
+}: {
+  teams: AnalysisTeam[];
+  filter: SettingsFilter;
+  onFilter: (f: SettingsFilter) => void;
+  shown: number;
+}) {
+  const varied = FILTER_KEYS.filter(
+    (k) => new Set(teams.map((t) => t.pub.settings?.[k.key]).filter(Boolean)).size > 1,
+  );
+  if (varied.length === 0) return null;
+  const narrowed = Object.values(filter).some((v) => v !== undefined);
+  return (
+    <div className="an-filter" role="group" aria-label="Narrow the board by setting" data-testid="analysis-filter">
+      {varied.map((k) => (
+        <label key={k.key} className="an-filter__item">
+          <span className="an-filter__name">{k.name}</span>
+          <select
+            className="an-filter__select"
+            value={filter[k.key] ?? ''}
+            data-testid={`analysis-filter-${k.key}`}
+            onChange={(e) => {
+              const v = e.currentTarget.value;
+              const next = { ...filter };
+              if (v) (next as Record<string, string>)[k.key] = v;
+              else delete next[k.key];
+              onFilter(next);
+            }}
+          >
+            <option value="">All</option>
+            {k.values.map((x) => (
+              <option key={x.v} value={x.v}>
+                {x.label}
+              </option>
+            ))}
+          </select>
+        </label>
+      ))}
+      <span className="an-filter__count" data-testid="analysis-filter-count">
+        {narrowed ? `${shown} of ${teams.length} teams` : `${teams.length} teams`}
+      </span>
+      {narrowed ? (
+        <button type="button" className="btn btn--ghost btn--sm" onClick={() => onFilter({})}>
+          Show all
+        </button>
+      ) : null}
+    </div>
   );
 }
 

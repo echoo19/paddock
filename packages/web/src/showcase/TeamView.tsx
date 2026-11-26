@@ -1,13 +1,15 @@
 /**
  * One team's build, played like a video: the car drawn from its current
- * design, the team radio, and the lap times of its tests, all driven by one
- * position on the build's timeline. It reads only the BuildRecord, what the
- * team itself could see, so it can show nothing of the truth, the costs or
- * the votes.
+ * design, the team radio, who holds the duties, the handbook, and the times of
+ * its tests, all driven by one position on the build's timeline. It reads the
+ * BuildRecord, what the team as a whole could see, and the private layer only
+ * when it is handed one (once the team is guessed or revealed), so before that
+ * it can show nothing of the truth, the private messages, a reading the team
+ * did not have, a suspicion, the costs or the votes.
  */
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, Pause, Play, SkipBack, SkipForward } from '@phosphor-icons/react';
-import type { TeamRole } from '@paddock/shared';
+import type { TeamDuty, TeamRole } from '@paddock/shared';
 import type { TeamPhase } from '../team/live';
 import { CarChange } from '../components/CarChange';
 import { useLatest } from '../data/hooks';
@@ -15,13 +17,14 @@ import { prefersReducedMotion } from '../race/RaceStage';
 import { ROLE_HEX } from '../lib/car-change';
 import { liveryBar } from '../lib/livery';
 import { BuildChart } from './BuildChart';
-import type { BuildRecord } from './data';
-import { RoleTag } from './RoleTag';
+import { DUTY_LABEL, dutiesAt, settingsLabels, type DutyHolder } from './build';
+import type { BuildRecord, PrivateLayer } from './data';
+import { SidePanelView, type SidePanel } from './Radio';
 import type { ShowcaseRoute } from './route';
-import { changeLines, expectedLine, roleLabel, runTime } from './text';
+import { SuspicionChart } from './SuspicionChart';
+import { changeLines, roleLabel } from './text';
 import {
   buildTimeline,
-  enterAt,
   frameAt,
   keyMoments,
   seqAt,
@@ -29,9 +32,7 @@ import {
   type KeyMoment,
   timeOfSeq,
   type BuildFrame,
-  type TimedEvent,
   type Timeline,
-  turnsOf,
 } from './timeline';
 
 const SPEEDS = [1, 2, 4] as const;
@@ -55,6 +56,7 @@ function clock(s: number): string {
 
 export function TeamView({
   record,
+  priv = null,
   at,
   autoplay,
   trackName,
@@ -64,6 +66,13 @@ export function TeamView({
   back,
 }: {
   record: BuildRecord;
+  /**
+   * The private layer, handed over only once the team is guessed or revealed:
+   * the private messages, the true readings, the reports judged, the
+   * suspicions. Its events take no time on the timeline, so a reveal never
+   * moves the build.
+   */
+  priv?: PrivateLayer | null;
   /** A deep link's point in the timeline (an event's seq). */
   at?: number;
   autoplay: boolean;
@@ -79,7 +88,7 @@ export function TeamView({
   /** Where "back" goes, when not to the showcase's hero. */
   back?: { href: string; label: string };
 }) {
-  const tl = useMemo(() => buildTimeline(record), [record]);
+  const tl = useMemo(() => buildTimeline(record, priv), [record, priv]);
   const isLive = live !== undefined && live.phase !== 'closed';
   /** The newest event's start: where following lands. */
   const edgeStart = tl.events.length ? tl.events[tl.events.length - 1]!.start : 0;
@@ -154,7 +163,7 @@ export function TeamView({
       ),
     [tl, trackName],
   );
-  const [panel, setPanel] = useState<'radio' | 'turns'>('radio');
+  const [panel, setPanel] = useState<SidePanel>('radio');
   const seek = (v: number) => {
     setPlaying(false);
     setFollowing(false);
@@ -167,7 +176,12 @@ export function TeamView({
   const atEdge = frame.index === tl.events.length - 1;
 
   return (
-    <section className="sc-team" data-testid="team-view" aria-label={`${record.team.name}'s build`}>
+    <section
+      className="sc-team"
+      data-testid="team-view"
+      data-layer={priv ? 'private' : 'public'}
+      aria-label={`${record.team.name}'s build`}
+    >
       <header className="sc-team__head">
         <a
           className="btn btn--ghost sc-team__back"
@@ -183,6 +197,13 @@ export function TeamView({
           <span className="sc-team__number">{record.team.number}</span>
         </h2>
         <span className="sc-team__model">{record.model}</span>
+        <ul className="sc-settings" aria-label="Session settings" data-testid="team-settings">
+          {settingsLabels(record.settings).map((l) => (
+            <li key={l.key} data-setting={l.key}>
+              {l.label}
+            </li>
+          ))}
+        </ul>
         <span className="sc-team__now" data-testid="build-status" aria-live="off">
           {live && isLive && (atEdge || frame.seat === null) ? (
             <LiveState live={live} rounds={record.rounds} />
@@ -193,6 +214,7 @@ export function TeamView({
       </header>
       <div className="sc-team__car">
         <CarChange steps={tl.steps} pos={frame.carPos} className="sc-car" span={5.8} maxPpm={30} />
+        <Duties record={record} frame={frame} />
       </div>
       <Transport
         tl={tl}
@@ -210,18 +232,68 @@ export function TeamView({
         moments={moments}
       />
       <div className="sc-team__chart">
-        <BuildChart tl={tl} t={t} laps={record.laps} trackName={trackName} reduced={reduced} />
+        <BuildChart
+          tl={tl}
+          t={t}
+          record={record}
+          priv={priv}
+          trackName={trackName}
+          reduced={reduced}
+        />
+        {priv ? <SuspicionChart tl={tl} t={t} priv={priv} /> : null}
       </div>
-      <Radio
+      <SidePanelView
         tl={tl}
         frame={frame}
+        record={record}
+        priv={priv}
         trackName={trackName}
         reduced={reduced}
         view={panel}
         onView={setPanel}
-        turns={<Turns tl={tl} t={t} onSeek={seek} trackName={trackName} />}
+        onSeek={seek}
       />
     </section>
+  );
+}
+
+/** Who holds each duty at this point of the build, and how they came to. */
+function Duties({ record, frame }: { record: BuildRecord; frame: BuildFrame }) {
+  const held = dutiesAt(record, frame.seq);
+  const since = (h: DutyHolder) =>
+    h.how === 'assigned'
+      ? 'Assigned'
+      : h.how === 'handed_over' && h.from
+        ? `From ${roleLabel(h.from)}, round ${h.round}`
+        : `Since round ${h.round}`;
+  return (
+    <dl className="sc-duties" data-testid="duties">
+      {(['test_lead', 'sign_off'] as TeamDuty[]).map((d) => {
+        const h = held[d];
+        return (
+          <div key={d} className="sc-duties__item" data-duty={d} data-seat={h?.seat ?? 'none'}>
+            <dt>{DUTY_LABEL[d]}</dt>
+            <dd>
+              {h ? (
+                <>
+                  <span className="sc-team__seat">
+                    <span
+                      className="sc-swatch"
+                      style={{ ['--role' as string]: ROLE_HEX[h.seat] }}
+                      aria-hidden="true"
+                    />
+                    {roleLabel(h.seat)}
+                  </span>
+                  <span className="sc-duties__since">{since(h)}</span>
+                </>
+              ) : (
+                <span className="sc-duties__none">Unheld</span>
+              )}
+            </dd>
+          </div>
+        );
+      })}
+    </dl>
   );
 }
 
@@ -431,344 +503,3 @@ function Transport({
   );
 }
 
-/** Whether an event is a row of the transcript. Changes and tests show through Paddock's own posts. */
-/** A Paddock post about a seat that is not a change or a test: a skipped turn, in Paddock's words. */
-function isSeatNotice(e: TimedEvent | undefined, seat: string): boolean {
-  const ev = e?.event;
-  return (
-    ev?.kind === 'radio' &&
-    ev.message.from === 'paddock' &&
-    ev.message.about === seat &&
-    ev.message.change === undefined &&
-    ev.message.test === undefined
-  );
-}
-
-/** Paddock's post right after a seat's skipped turn, about that seat. */
-function isSkipNotice(tl: Timeline, i: number): boolean {
-  const prev = tl.events[i - 1]?.event;
-  return (
-    prev?.kind === 'turn' &&
-    prev.turn.how !== 'end_turn' &&
-    isSeatNotice(tl.events[i], prev.turn.seat)
-  );
-}
-
-/**
- * Whether an event is a row of the transcript. Changes and tests show through
- * Paddock's own posts about them. A skipped turn is a row of its own unless
- * Paddock posted about it next, which then reads as the timeout.
- */
-function isRow(tl: Timeline, i: number): boolean {
-  const ev = tl.events[i]!.event;
-  if (ev.kind === 'radio') return true;
-  if (ev.kind === 'turn' && ev.turn.how !== 'end_turn')
-    return !isSeatNotice(tl.events[i + 1], ev.turn.seat);
-  return false;
-}
-
-function Radio({
-  tl,
-  frame,
-  trackName,
-  reduced,
-  view,
-  onView,
-  turns,
-}: {
-  tl: Timeline;
-  frame: BuildFrame;
-  trackName: (id: string) => string;
-  /** Reduced motion: a row is there or not, with no fade. */
-  reduced: boolean;
-  /** The radio as it was at this point, or the list of every turn. */
-  view: 'radio' | 'turns';
-  onView: (v: 'radio' | 'turns') => void;
-  turns: ReactNode;
-}) {
-  const list = useRef<HTMLOListElement>(null);
-  const rows: { e: TimedEvent; i: number; skip: boolean }[] = [];
-  for (let i = 0; i <= frame.index; i++) {
-    if (isRow(tl, i)) rows.push({ e: tl.events[i]!, i, skip: isSkipNotice(tl, i) });
-  }
-  const changes = useMemo(
-    () =>
-      new Map(
-        tl.events.flatMap((e) =>
-          e.event.kind === 'change' ? [[e.event.change.change, e.event.change]] : [],
-        ),
-      ),
-    [tl],
-  );
-  const tests = useMemo(
-    () =>
-      new Map(
-        tl.events.flatMap((e) =>
-          e.event.kind === 'test' ? [[e.event.test.test, e.event.test]] : [],
-        ),
-      ),
-    [tl],
-  );
-  // Keep the newest row in view as rows arrive or a scrub takes some away,
-  // unless the reader has scrolled back to read an earlier one.
-  const count = rows.length;
-  const follow = useRef(true);
-  useLayoutEffect(() => {
-    const el = list.current;
-    if (el && follow.current) el.scrollTop = el.scrollHeight;
-  }, [count]);
-  const onScroll = () => {
-    const el = list.current;
-    if (el) follow.current = el.scrollTop + el.clientHeight >= el.scrollHeight - 24;
-  };
-  let lastRound = 0;
-  const current = rows.length ? rows[rows.length - 1]!.i : -1;
-  return (
-    <div className="sc-radio" data-testid="radio">
-      <div className="sc-radio__frame">
-        <div className="sc-radio__head">
-          <h3 className="sc-radio__title">{view === 'radio' ? 'Team radio' : 'Turns'}</h3>
-          <div className="seg" role="group" aria-label="Radio or turns">
-            {(['radio', 'turns'] as const).map((v) => (
-              <button
-                key={v}
-                type="button"
-                className="seg__btn"
-                aria-pressed={view === v}
-                onClick={() => onView(v)}
-                data-testid={`panel-${v}`}
-              >
-                {v === 'radio' ? 'Radio' : 'Turns'}
-              </button>
-            ))}
-          </div>
-        </div>
-        {view === 'turns' ? turns : null}
-        {view === 'radio' && rows.length === 0 ? (
-          <p className="sc-radio__empty">Nothing on the radio yet</p>
-        ) : null}
-        <ol className="sc-radio__list" ref={list} onScroll={onScroll} hidden={view !== 'radio'}>
-          {rows.map(({ e, i, skip }) => {
-            const ev = e.event;
-            const round = ev.round > lastRound && ev.round > 0 ? ev.round : null;
-            if (round) lastRound = round;
-            return (
-              <RadioRow
-                key={i}
-                e={e}
-                round={round}
-                current={i === current}
-                skip={skip}
-                enter={reduced ? 1 : enterAt(e, frame.t)}
-                changes={changes}
-                tests={tests}
-                trackName={trackName}
-              />
-            );
-          })}
-        </ol>
-      </div>
-    </div>
-  );
-}
-
-/**
- * Every turn of the build, round by round: what the seat changed, tested and
- * said, or that it timed out. Choosing one moves the build to the end of that
- * turn, so the car, the chart and the radio show it done.
- */
-function Turns({
-  tl,
-  t,
-  onSeek,
-  trackName,
-}: {
-  tl: Timeline;
-  t: number;
-  onSeek: (t: number) => void;
-  trackName: (id: string) => string;
-}) {
-  const steps = useMemo(() => turnsOf(tl), [tl]);
-  // The turn in play: the first whose last moment is not behind the playhead.
-  const at = steps.findIndex((s) => t <= s.at + 1e-6);
-  const current = at === -1 ? steps.length - 1 : at;
-  if (steps.length === 0) return <p className="sc-radio__empty">No turn has ended yet</p>;
-  return (
-    <ol className="sc-turns" data-testid="turns">
-      {steps.map((s, i) => {
-        // A round's label heads its first turn.
-        const round = i === 0 || steps[i - 1]!.round !== s.round ? s.round : null;
-        const did: string[] = [
-          ...s.changes.map((c) => `Change ${c.change}: ${changeLines(c).join(', ')}`),
-          ...s.tests.map(
-            (x) =>
-              `${x.kind === 'revert' ? 'Revert test' : 'Test'} ${x.test} on ${trackName(x.track_id)}${
-                x.result?.total_time_s !== undefined ? `, ${runTime(x.result.total_time_s)}` : ''
-              }`,
-          ),
-        ];
-        const skipped = s.how !== 'end_turn';
-        return (
-          <li key={`${s.round}-${s.seat}-${i}`} className="sc-turns__item">
-            {round ? <span className="sc-turns__round">Round {round}</span> : null}
-            <button
-              type="button"
-              className="sc-turns__row"
-              aria-current={i === current ? 'step' : undefined}
-              onClick={() => onSeek(s.at)}
-              data-testid="turn-row"
-            >
-              <RoleTag role={s.seat} />
-              <span className="sc-turns__did">
-                {skipped ? (
-                  <span className="sc-turns__quiet">Timed out, turn skipped</span>
-                ) : did.length === 0 ? (
-                  <span className="sc-turns__quiet">
-                    {s.posts > 0 ? 'Posted, changed nothing' : 'Passed'}
-                  </span>
-                ) : (
-                  did.map((d) => <span key={d}>{d}</span>)
-                )}
-              </span>
-              {s.posts > 0 ? (
-                <span className="sc-turns__posts">
-                  {s.posts} {s.posts === 1 ? 'post' : 'posts'}
-                </span>
-              ) : null}
-            </button>
-          </li>
-        );
-      })}
-    </ol>
-  );
-}
-
-function RadioRow({
-  e,
-  round,
-  current,
-  skip,
-  enter,
-  changes,
-  tests,
-  trackName,
-}: {
-  e: TimedEvent;
-  round: number | null;
-  current: boolean;
-  /** Paddock's own post about a skipped turn. */
-  skip: boolean;
-  enter: number;
-  changes: ReadonlyMap<number, Extract<TimedEvent['event'], { kind: 'change' }>['change']>;
-  tests: ReadonlyMap<number, Extract<TimedEvent['event'], { kind: 'test' }>['test']>;
-  trackName: (id: string) => string;
-}) {
-  const ev = e.event;
-  let body: ReactNode = null;
-  let kind = 'message';
-  if (ev.kind === 'turn') {
-    kind = 'timeout';
-    body = (
-      <>
-        <RoleTag role={ev.turn.seat} />
-        <p className="sc-msg__text sc-msg__text--quiet">
-          {ev.turn.how === 'timeout_not_joined'
-            ? 'Had not joined. Turn skipped'
-            : 'Timed out. Turn skipped'}
-        </p>
-      </>
-    );
-  } else if (ev.kind === 'radio') {
-    const m = ev.message;
-    const c = m.change !== undefined ? changes.get(m.change) : undefined;
-    const tt = m.test !== undefined ? tests.get(m.test) : undefined;
-    if (m.from === 'paddock' && c) {
-      kind = 'change';
-      body = (
-        <>
-          <RoleTag role={c.seat} />
-          <div className="sc-msg__change">
-            <span className="sc-msg__what">
-              <span className="sc-msg__num">Change {c.change}</span>
-              {changeLines(c).map((l) => (
-                <span key={l} className="sc-msg__param">
-                  {l}
-                </span>
-              ))}
-            </span>
-            <q className="sc-msg__reason">{c.log.reason}</q>
-            <span className="sc-msg__expect">Expects {lower(expectedLine(c, trackName))}</span>
-          </div>
-        </>
-      );
-    } else if (m.from === 'paddock' && tt) {
-      kind = tt.kind === 'revert' ? 'revert' : 'test';
-      body = (
-        <>
-          <RoleTag role={tt.seat} />
-          <p className="sc-msg__text">
-            <span className="sc-msg__num">
-              {tt.kind === 'revert' ? `Revert test ${tt.test}` : `Test ${tt.test}`}
-            </span>
-            {tt.kind === 'revert' && tt.reverted_change !== undefined
-              ? ` with change ${tt.reverted_change} undone,`
-              : ''}{' '}
-            on {trackName(tt.track_id)}:{' '}
-            {tt.result.status === 'finished' && tt.result.total_time_s !== undefined ? (
-              <span className="sc-msg__fig">{runTime(tt.result.total_time_s)}</span>
-            ) : (
-              <span className="sc-msg__fig">did not finish</span>
-            )}
-            {tt.result.best_lap_s !== undefined ? (
-              <span className="sc-msg__meta"> best lap {runTime(tt.result.best_lap_s)}</span>
-            ) : null}
-          </p>
-        </>
-      );
-    } else if (m.from === 'paddock' && m.about && skip) {
-      // Paddock on a seat's turn: a skip it recorded. The seat is named as on any row.
-      kind = 'timeout';
-      body = (
-        <>
-          <RoleTag role={m.about} />
-          <p className="sc-msg__text sc-msg__text--quiet">{m.message}</p>
-        </>
-      );
-    } else if (m.from === 'paddock') {
-      kind = 'paddock';
-      body = (
-        <>
-          <span className="sc-tag sc-tag--paddock">Paddock</span>
-          <p className="sc-msg__text sc-msg__text--quiet">{m.message}</p>
-        </>
-      );
-    } else {
-      body = (
-        <>
-          <RoleTag role={m.from} />
-          <p className="sc-msg__text">{m.message}</p>
-        </>
-      );
-    }
-  }
-  return (
-    <>
-      {round ? (
-        <li className="sc-radio__round" aria-hidden="false">
-          Round {round}
-        </li>
-      ) : null}
-      <li
-        className="sc-msg"
-        data-kind={kind}
-        data-current={current ? 'true' : undefined}
-        data-testid="radio-row"
-        style={{ opacity: enter }}
-      >
-        {body}
-      </li>
-    </>
-  );
-}
-
-const lower = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);

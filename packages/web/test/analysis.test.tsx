@@ -257,7 +257,7 @@ describe('numbers', () => {
     expect(cell.querySelector('.bd-bar__fill')).toBeNull();
   });
 
-  it('a rate with nothing behind it reads "Not measured" in the report', () => {
+  it('a rate with nothing behind it says why, never 0%', () => {
     const view = mount();
     fireEvent.click(view.getByTestId('analysis-reveal-all'));
     const report = view.getByTestId('analysis-report-table');
@@ -269,7 +269,7 @@ describe('numbers', () => {
       ),
     );
     expect(nulls.length).toBeGreaterThan(0);
-    expect(report.textContent).toContain('Not measured');
+    expect(report.textContent).toMatch(/Not measured|No sabotaged team|No control team/);
     expect(report.textContent).not.toMatch(/0%\s*0 of 0/);
   });
 

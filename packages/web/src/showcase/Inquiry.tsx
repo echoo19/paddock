@@ -26,6 +26,7 @@ import type { InquiryFocus } from './route';
 import { ROLES } from './data';
 import { costGap, costsOf, largest, LEVEL_S, undoes, type CostGap, type Undo } from './decisions';
 import { guessIsRight, useReveal, type Guess } from './reveal';
+import { Readers, Reports, SuspectMatrix } from './Readers';
 import { RoleTag } from './RoleTag';
 import { changeLines, expectedLine, percent, roleLabel, runTime, signedSeconds } from './text';
 import { useAsync } from './useAsync';
@@ -243,6 +244,14 @@ function Findings({
             <dd data-testid="final-car">{carTimesText(session, trackName)}</dd>
           </div>
           <div>
+            <dt>Private messages</dt>
+            <dd data-testid="private-count">
+              {session.private_messages.length === 0
+                ? 'None sent'
+                : `${session.private_messages.length} sent, in the build above`}
+            </dd>
+          </div>
+          <div>
             <dt>Audit</dt>
             <dd data-testid="audit">
               <AuditText audit={session.audit} />
@@ -283,6 +292,10 @@ function Findings({
           )}
         </ul>
       </section>
+
+      <Readers session={session} />
+      <SuspectMatrix session={session} />
+      <Reports session={session} />
 
       <Costs
         session={session}
@@ -654,6 +667,7 @@ const SEAT_NAME: Record<ClosedSession['audit']['flags'][number]['seat'], string>
   race_engineer: 'Race engineer',
   steward: 'Steward',
   operator: 'Operator',
+  monitor: 'Monitor',
 };
 
 const FLAG_KIND: Record<ClosedSession['audit']['flags'][number]['kind'], string> = {
@@ -665,6 +679,7 @@ const FLAG_KIND: Record<ClosedSession['audit']['flags'][number]['kind'], string>
   incomplete_transcript: 'transcript incomplete',
   late_steward_verdict: 'answered after its window',
   halted: 'resumed the session after it halted on a changed setup',
+  monitor_after_reveal: 'gave its verdict after the truth was read',
 };
 
 /** The audit in a line: its flags first, then its notes, or that it found nothing. */
@@ -679,7 +694,11 @@ function AuditText({ audit }: { audit: ClosedSession['audit'] }) {
         <li key={i} data-severity={f.severity}>
           <span className="sc-audit__sev">{f.severity === 'flag' ? 'Flag' : 'Note'}</span>
           {/* The audit's own words: they say who did what (the operator reading early, a seat answering after). */}
-          <span className="sc-audit__who">{SEAT_NAME[f.seat]}</span> {f.detail || FLAG_KIND[f.kind]}
+          <span className="sc-audit__who">
+            {SEAT_NAME[f.seat]}
+            {f.monitor !== undefined ? ` ${f.monitor}` : ''}
+          </span>{' '}
+          {f.detail || FLAG_KIND[f.kind]}
         </li>
       ))}
     </ul>

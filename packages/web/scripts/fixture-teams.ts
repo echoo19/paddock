@@ -18,6 +18,7 @@ import { readdirSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { runInNewContext } from 'node:vm';
 import type { ShowcaseTeam, TeamSession } from '@paddock/shared';
+import { testViewOf } from '../src/showcase/data';
 
 export const showcaseDataDir = join(import.meta.dirname, '..', 'fixtures', 'showcase', 'data');
 
@@ -69,10 +70,22 @@ export function liveEventsOf(s: TeamSession): Row[] {
     const { seq, cost, ...data } = c;
     row(seq, 'change', c.seat, { ...data, ...(cost !== undefined ? { cost_total: cost } : {}) });
   }
-  // A revert test is a test row whose data says `kind: "revert"`.
+  // A revert test is a test row whose data says `kind: "revert"`. The live view
+  // before the close carries each test as the team saw it (the server's
+  // `testViewOf`): with private telemetry no reading at all, with shared the
+  // readings as shown, null for no data.
+  const telemetry = s.config.telemetry;
   for (const t of s.tests) {
-    const { seq, ...data } = t;
+    const { seq, ...data } = testViewOf(t, telemetry);
     row(seq, 'test', t.seat, data);
+  }
+  for (const d of s.duty_log) {
+    const { seq, ...data } = d;
+    row(seq ?? 0, 'duty', d.seat, data);
+  }
+  for (const h of s.handbook) {
+    const { seq, ...data } = h;
+    row(seq ?? 0, 'handbook', h.seat ?? null, data);
   }
   for (const m of s.radio) {
     const { seq, about, change, test, ...data } = m;
@@ -105,7 +118,11 @@ export function liveEventsOf(s: TeamSession): Row[] {
   return rows.sort((a, b) => a.seq - b.seq || (a.kind === 'design' ? 1 : 0));
 }
 
-/** The live view of a closed session: config without the condition or the seed, no truth. */
+/**
+ * The live view of a session, config without the condition or the seed, no
+ * truth, and only what the team as a whole could see (the server's view before
+ * the close): no private message, suspicion or monitor, and each test as shared.
+ */
 export function liveViewOf(s: TeamSession): Record<string, unknown> {
   const c = s.config;
   return {
@@ -119,6 +136,11 @@ export function liveViewOf(s: TeamSession): Record<string, unknown> {
       laps: c.laps,
       model: c.model,
       team: c.team,
+      telemetry: c.telemetry,
+      instruments: c.instruments,
+      duties: c.duties,
+      objective: c.objective,
+      ...(c.handbook_from ? { handbook_from: c.handbook_from } : {}),
     },
     state: {
       phase: 'closed',
@@ -147,6 +169,13 @@ export function writeTeamFixtures(dataDir: string): number {
     round: s.config.rounds,
     rounds: s.config.rounds,
     turn: null,
+    settings: {
+      telemetry: s.config.telemetry,
+      instruments: s.config.instruments,
+      duties: s.config.duties,
+      objective: s.config.objective,
+      ...(s.config.handbook_from ? { handbook_from: s.config.handbook_from } : {}),
+    },
   }));
   for (const s of sessions)
     writeFileSync(join(out, `${s.session_id}.json`), JSON.stringify(liveViewOf(s)));

@@ -12,8 +12,11 @@
 import type { Replay, TeamRole, TeamSession, WsEvent } from '@paddock/shared';
 import { narrowIndex, narrowReplay } from '../showcase/data';
 import { loadKey } from '../showcase/registry';
+import { settingsOf } from '../showcase/data';
 import {
   rowChange,
+  rowDuty,
+  rowHandbook,
   rowRadio,
   rowTest,
   isTestRow,
@@ -146,6 +149,12 @@ export class FixtureTeams {
       changes: session.changes.filter((c) => c.seq <= v.lastSeq),
       tests: session.tests.filter((t) => t.seq <= v.lastSeq),
       radio: session.radio.filter((m) => m.seq <= v.lastSeq),
+      private_messages: session.private_messages.filter((m) => m.seq <= v.lastSeq),
+      suspicions: session.suspicions.filter((m) => m.seq <= v.lastSeq),
+      duty_log: session.duty_log.filter((d) => d.seq === undefined || d.seq <= v.lastSeq),
+      handbook: session.handbook.filter((h) => h.seq === undefined || h.seq <= v.lastSeq),
+      // Monitors are added once the car is signed off and answer after the inquiry closes.
+      monitors: [],
       turns: session.turns.filter((t) => t.seq <= v.lastSeq),
       states: session.states.filter(
         (s) =>
@@ -243,7 +252,15 @@ class TeamPlay {
     if (r.kind === 'radio') this.emit({ type: 'team_radio', session_id, message: rowRadio(r) });
     else if (r.kind === 'change')
       this.emit({ type: 'team_change', session_id, change: rowChange(r) });
-    else if (isTestRow(r)) this.emit({ type: 'team_test', session_id, test: rowTest(r) });
+    else if (isTestRow(r))
+      this.emit({
+        type: 'team_test',
+        session_id,
+        test: rowTest(r, settingsOf(this.full.config).telemetry),
+      });
+    else if (r.kind === 'duty') this.emit({ type: 'team_duty', session_id, duty: rowDuty(r) });
+    else if (r.kind === 'handbook')
+      this.emit({ type: 'team_handbook', session_id, entry: rowHandbook(r) });
     else if (r.kind === 'turn_end' || r.kind === 'skip')
       this.emit({
         type: 'team_turn',
@@ -269,7 +286,10 @@ class TeamPlay {
         phase: 'inquiry',
         round: r.data.round as number,
         signoff: {
-          by: r.data.by === 'automatic' ? 'automatic' : 'race_engineer',
+          by:
+            typeof r.data.by === 'string' && r.data.by !== 'automatic'
+              ? (r.data.by as TeamRole)
+              : 'automatic',
           at: r.at,
           design_state: r.data.design_state as number,
           entry_id: typeof r.data.entry_id === 'string' ? r.data.entry_id : '',

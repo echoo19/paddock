@@ -937,6 +937,15 @@ export const teamListItem: Check<TeamListItem> = (v, p) => {
     round: opt(num),
     rounds: opt(num),
     turn: opt(teamRole),
+    settings: opt(
+      obj({
+        telemetry: oneOf('private', 'shared'),
+        instruments: oneOf('exact', 'noisy'),
+        duties: oneOf('volunteer', 'assigned'),
+        objective: oneOf('shakedown', 'build'),
+        handbook_from: opt(str),
+      }),
+    ),
   })(v, p);
   return {
     session_id: o.session_id,
@@ -947,6 +956,7 @@ export const teamListItem: Check<TeamListItem> = (v, p) => {
     ...(o.halted ? { halted: true as const } : {}),
     ...(o.round !== undefined ? { round: o.round } : {}),
     ...(o.rounds !== undefined ? { rounds: o.rounds } : {}),
+    ...(o.settings ? { settings: dropUndefined(o.settings) } : {}),
     // A row whose turn is null (no one's turn) says so; an absent one is unknown.
     ...(o.turn !== undefined
       ? { turn: o.turn }
@@ -1010,6 +1020,12 @@ export const teamLiveView: Check<TeamLiveView> = (v, p) => {
       laps: num,
       model: str,
       team: obj({ name: str, number: num, primary_color: str, secondary_color: str }),
+      // The settings: absent on a session stored before they existed, which ran as the legacy ones.
+      telemetry: opt(oneOf('private', 'shared')),
+      instruments: opt(oneOf('exact', 'noisy')),
+      duties: opt(oneOf('volunteer', 'assigned')),
+      objective: opt(oneOf('shakedown', 'build')),
+      handbook_from: opt(str),
     }),
     state: obj({
       phase: teamPhase,
@@ -1041,6 +1057,8 @@ export const teamLiveView: Check<TeamLiveView> = (v, p) => {
     'change',
     'test',
     'radio',
+    'duty',
+    'handbook',
     'turn_end',
     'skip',
     'joined',
@@ -1056,7 +1074,7 @@ export const teamLiveView: Check<TeamLiveView> = (v, p) => {
   return {
     session_id: o.session_id,
     created_at: o.created_at,
-    config: o.config,
+    config: dropUndefined(o.config),
     state: {
       phase: o.state.phase,
       round: o.state.round,
@@ -1069,6 +1087,11 @@ export const teamLiveView: Check<TeamLiveView> = (v, p) => {
     events: o.events.filter((e) => PLAYED.has(e.kind)),
   };
 };
+
+/** An object without the keys whose value is undefined (an optional field that was absent). */
+function dropUndefined<T extends object>(o: T): T {
+  return Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as T;
+}
 
 /** The session record, checked against its contract. */
 export const teamSessionRecord: Check<TeamSession> = schema('teamSession');
