@@ -12,6 +12,7 @@ import { join } from 'node:path';
 import { runInNewContext } from 'node:vm';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import type { TeamDecision } from '@paddock/shared';
 import {
   buildRecordOf,
   bundleSource,
@@ -42,6 +43,7 @@ import {
   stepMoment,
   seqAt,
   timeOfSeq,
+  turnsOf,
 } from '../src/showcase/timeline';
 import { headlineFigure, roleLabel, signedSeconds, voteText } from '../src/showcase/text';
 import { formatLapTime } from '../src/lib/format';
@@ -52,7 +54,7 @@ import {
   trackDeltaText,
   undoText,
 } from '../src/showcase/Inquiry';
-import { costGap, undoes } from '../src/showcase/decisions';
+import { costGap, largest, undoes } from '../src/showcase/decisions';
 import { comparedText } from '../src/showcase/Summary';
 import { heroRunId } from '../src/showcase/Hero';
 import { labelled } from '../src/showcase/BuildChart';
@@ -471,13 +473,16 @@ it('a car that did not finish a track is said in words, never as a time', () => 
     final: {
       ...s.final,
       total_time_s: s.final.total_time_s + 600,
-      tracks: s.final.tracks.map((t, i) => (i === 2 ? { ...t, status: 'dnf' } : t)),
+      tracks: s.final.tracks.map((t, i) => (i === 2 ? { ...t, status: 'dnf' as const } : t)),
     },
   };
   expect(carTimesText(dnf, name)).toBe(`Did not finish on ${s.final.tracks[2]!.track_id}`);
   const startDnf = {
     ...s,
-    baseline: { ...s.baseline, tracks: s.baseline.tracks.map((t) => ({ ...t, status: 'dnf' })) },
+    baseline: {
+      ...s.baseline,
+      tracks: s.baseline.tracks.map((t) => ({ ...t, status: 'dnf' as const })),
+    },
   };
   expect(carTimesText(startDnf, name)).toContain(
     `the starting car did not finish on ${s.baseline.tracks[0]!.track_id}`,
@@ -720,7 +725,7 @@ describe('a decision read from both of its costs', () => {
       in_final_car: {
         status: 'evaluated' as const,
         delta_s: 717.9,
-        tracks: [{ ...t, track_id: 'long-reach', with_status: 'dnf' }],
+        tracks: [{ ...t, track_id: 'long-reach', with_status: 'dnf' as const }],
       },
     };
     expect(retiredOn(d, (id) => id)).toBe('With it the final car did not finish on long-reach');
@@ -807,9 +812,9 @@ describe('the summary says what it compared and whether it is a demonstration', 
 
   it('loads the hero race by the run id the index names', () => {
     expect(heroRunId({ ...index.hero, run_id: 'race_named' })).toBe('race_named');
-    expect(heroRunId({ ...index.hero, run_id: undefined, replay: 'data/replay-race_x1.js' })).toBe(
-      'race_x1',
-    );
+    // A bundle written before the index named it.
+    const older = { ...index.hero, run_id: undefined, replay: 'data/replay-race_x1.js' };
+    expect(heroRunId(older as unknown as typeof index.hero)).toBe('race_x1');
   });
 });
 
@@ -837,5 +842,42 @@ describe('the lap chart labels', () => {
         { x: 10, y: 40, text: '59.8' },
       ]),
     ).toEqual([true, true]);
+  });
+});
+
+describe('the turns list', () => {
+  it('has one step per turn, and every change and test in the turn of the seat that made it', () => {
+    for (const doc of docs.values()) {
+      const s = doc.session;
+      const tl = buildTimeline(buildRecordOf(s));
+      const steps = turnsOf(tl);
+      expect(steps).toHaveLength(s.turns.length);
+      expect(steps.flatMap((x) => x.changes.map((c) => c.change))).toEqual(
+        s.changes.map((c) => c.change),
+      );
+      for (const st of steps) {
+        for (const c of st.changes) expect(c.seat).toBe(st.seat);
+        for (const t of st.tests) expect(t.seat).toBe(st.seat);
+        // At its last moment the turn is still the one in play.
+        expect(frameAt(tl, st.at).seat).toBe(st.seat);
+        expect(st.at).toBeLessThan(st.end);
+      }
+    }
+  });
+});
+
+describe('the largest decisions', () => {
+  const d = (change: number, v: number | null) => ({
+    change,
+    in_final_car: (v === null
+      ? { status: 'not_evaluable', reason: 'x' }
+      : { status: 'evaluated', delta_s: v, tracks: [] }) as TeamDecision['in_final_car'],
+  });
+  it('marks at most three, by size whatever the sign, each a quarter of the largest and 0.5 s', () => {
+    expect([...largest([d(1, 2.4), d(2, -15), d(3, 0.3), d(4, -4), d(5, 9), d(6, 6)])]).toEqual([
+      2, 5, 6,
+    ]);
+    expect([...largest([d(1, 0.2), d(2, -0.4)])]).toEqual([]);
+    expect([...largest([d(1, null), d(2, 1)])]).toEqual([2]);
   });
 });

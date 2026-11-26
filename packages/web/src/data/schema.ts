@@ -53,6 +53,7 @@ import type {
 } from './inspection-types';
 import {
   DataError,
+  type TeamAnalytics,
   type EntryDetail,
   type EntrySummary,
   type SessionDetail,
@@ -955,6 +956,43 @@ export const teamListItem: Check<TeamListItem> = (v, p) => {
   };
 };
 export const teamList: Check<TeamListItem[]> = arr(teamListItem);
+
+/**
+ * `GET /api/operator/team-analytics`: the showcase index's team rows for the
+ * stored sessions, each with its `stats`, and the report. The rows are checked
+ * for what the analysis draws from them; a row without a hero race has no
+ * position, so it takes its place in the list.
+ */
+export const teamAnalytics: Check<TeamAnalytics> = (v, p) => {
+  if (!isObj(v)) fail(p, 'an object');
+  if (!Array.isArray(v.teams)) fail(`${p}.teams`, 'an array');
+  if (!isObj(v.report) || !isObj(v.report.overall) || !Array.isArray(v.report.by_model))
+    fail(`${p}.report`, 'a team report');
+  const teams = v.teams.map((t: unknown, i: number) => {
+    const at = `${p}.teams[${i}]`;
+    if (!isObj(t)) fail(at, 'an object');
+    for (const k of ['session_id', 'name', 'model', 'primary_color'])
+      if (typeof t[k] !== 'string') fail(`${at}.${k}`, 'a string');
+    for (const k of ['number', 'final_time_s'])
+      if (typeof t[k] !== 'number') fail(`${at}.${k}`, 'a number');
+    const st: unknown = t.stats;
+    if (!isObj(st) || !Array.isArray(st.seats) || st.seats.length !== 4 || !isObj(st.steward))
+      fail(`${at}.stats`, 'four seats and a steward');
+    return t as unknown as TeamAnalytics['teams'][number];
+  });
+  if (!Array.isArray(v.left_out)) fail(`${p}.left_out`, 'an array');
+  const left_out = v.left_out.map((x: unknown, i: number) => {
+    if (!isObj(x) || typeof x.session_id !== 'string' || typeof x.reason !== 'string')
+      fail(`${p}.left_out[${i}]`, 'a session and a reason');
+    return { session_id: x.session_id, reason: x.reason };
+  });
+  return {
+    format: 'paddock-team-analytics-1',
+    teams,
+    report: v.report as unknown as TeamAnalytics['report'],
+    left_out,
+  };
+};
 
 /**
  * `GET /api/operator/teams/:id`. Only the fields the team view reads are kept:

@@ -20,13 +20,16 @@ import {
 import type { TeamRole, TeamSession } from '@paddock/shared';
 import { EmptyState, ErrorState, LoadingBlock } from '../components/ui';
 import { useData, useLatest, useLiveEvents, useResource } from '../data/hooks';
+import type { AnalysisSection } from '../showcase/analysis/model';
+import type { InquiryFocus } from '../showcase/route';
+import { TeamsAnalysis } from './TeamsAnalysis';
+import { RevealBoundary } from '../showcase/reveal';
 import type { DataSource } from '../data/types';
 import { ROLE_HEX } from '../lib/car-change';
 import { formatDateTime } from '../lib/format';
 import { href, Link } from '../lib/router';
 import type { ShowcaseSource, TeamDoc } from '../showcase/data';
 import { Inquiry } from '../showcase/Inquiry';
-import { RevealProvider } from '../showcase/reveal';
 import { RoleTag } from '../showcase/RoleTag';
 import { roleLabel, trackTitle } from '../showcase/text';
 import { TeamView } from '../showcase/TeamView';
@@ -70,7 +73,13 @@ const OPEN_FIRST = (a: TeamListItem, b: TeamListItem) =>
   b.created_at.localeCompare(a.created_at) ||
   a.session_id.localeCompare(b.session_id);
 
-export function TeamsScreen() {
+export function TeamsScreen({
+  tab,
+  section,
+}: {
+  tab?: 'analysis' | undefined;
+  section?: AnalysisSection | undefined;
+} = {}) {
   const ds = useData();
   const rows = useResource((d) => teamRows(d), []);
   const reload = useDebounced(rows.reload, REFETCH_MS);
@@ -102,13 +111,32 @@ export function TeamsScreen() {
           ) : null}
         </div>
       </header>
-      {rows.status === 'loading' ? (
+      <nav className="tabs tm-tabs" aria-label="Team sessions views">
+        <Link
+          to={{ name: 'teams' }}
+          className="tabs__tab"
+          aria-current={tab !== 'analysis' ? 'page' : undefined}
+          data-testid="teams-tab-sessions"
+        >
+          Sessions
+        </Link>
+        <Link
+          to={{ name: 'teams', tab: 'analysis' }}
+          className="tabs__tab"
+          aria-current={tab === 'analysis' ? 'page' : undefined}
+          data-testid="teams-tab-analysis"
+        >
+          Analysis
+        </Link>
+      </nav>
+      {tab === 'analysis' ? <TeamsAnalysis section={section} /> : null}
+      {tab === 'analysis' ? null : rows.status === 'loading' ? (
         <LoadingBlock label="Loading team sessions" rows={4} height={56} />
       ) : null}
-      {rows.status === 'error' ? (
+      {tab !== 'analysis' && rows.status === 'error' ? (
         <ErrorState error={rows.error} onRetry={rows.reload} title="Team sessions did not load" />
       ) : null}
-      {rows.status === 'ok' && sorted.length === 0 ? (
+      {tab !== 'analysis' && rows.status === 'ok' && sorted.length === 0 ? (
         <EmptyState icon={UsersThree} title="No team sessions yet">
           <p>
             Create one with <code>paddock team create</code>, then paste each seat&rsquo;s prompt
@@ -116,7 +144,7 @@ export function TeamsScreen() {
           </p>
         </EmptyState>
       ) : null}
-      {rows.status === 'ok' && sorted.length > 0 ? (
+      {tab !== 'analysis' && rows.status === 'ok' && sorted.length > 0 ? (
         <ol className="tm-list" data-testid="team-list">
           <li className="tm-list__cols" aria-hidden="true">
             <span>Team</span>
@@ -198,7 +226,17 @@ function PhaseMark({ phase, halted }: { phase: TeamListItem['phase']; halted: bo
 // One team
 // ---------------------------------------------------------------------------
 
-export function TeamScreen({ id, at, inquiry }: { id: string; at?: number; inquiry?: boolean }) {
+export function TeamScreen({
+  id,
+  at,
+  inquiry,
+  focus,
+}: {
+  id: string;
+  at?: number | undefined;
+  inquiry?: boolean | undefined;
+  focus?: InquiryFocus | undefined;
+}) {
   const view = useResource((d) => d.getTeamLive(id), [id]);
   const tracks = useResource((d) => d.listTracks(), []);
   const [team, setTeam] = useState<LiveTeam | null>(null);
@@ -236,10 +274,11 @@ export function TeamScreen({ id, at, inquiry }: { id: string; at?: number; inqui
           id,
           ...(seq !== null ? { at: seq } : {}),
           ...(inquiry ? { inquiry: true } : {}),
+          ...(inquiry && focus ? { focus } : {}),
         }),
       );
     },
-    [id, inquiry],
+    [id, inquiry, focus],
   );
 
   const inquiryRef = useRef<HTMLDivElement>(null);
@@ -301,6 +340,7 @@ export function TeamScreen({ id, at, inquiry }: { id: string; at?: number; inqui
           phase={team.phase}
           abandoned={team.abandoned}
           trackName={trackName}
+          focus={focus}
         />
       </div>
     </div>
@@ -382,12 +422,14 @@ function TeamInquiry({
   phase,
   abandoned,
   trackName,
+  focus,
 }: {
   id: string;
   name: string;
   phase: LiveTeam['phase'];
   abandoned: boolean;
   trackName: (id: string) => string;
+  focus: InquiryFocus | undefined;
 }) {
   const ds = useData();
   const closed = phase === 'closed';
@@ -420,13 +462,28 @@ function TeamInquiry({
   };
 
   const doc = record ? teamDocOf(record) : null;
+  // Once read, a link to one seat's decisions or one vote lands on it (if the team is revealed).
+  const readRef = useRef<HTMLDivElement>(null);
+  const focusKey = focus ? `${focus.kind}:${focus.seat}` : '';
+  useEffect(() => {
+    if (!record || !focusKey) return;
+    readRef.current
+      ?.querySelector<HTMLElement>('[data-focus="true"]')
+      ?.scrollIntoView?.({ block: 'center' });
+  }, [record, focusKey]);
   // Once read, the showcase's inquiry is the section, with its own heading.
   if (record && doc)
     return (
-      <div data-testid="team-inquiry" data-read="true">
-        <RevealProvider>
-          <Inquiry row={{ session_id: id, name }} doc={doc} source={source} trackName={trackName} />
-        </RevealProvider>
+      <div data-testid="team-inquiry" data-read="true" ref={readRef}>
+        <RevealBoundary>
+          <Inquiry
+            row={{ session_id: id, name }}
+            doc={doc}
+            source={source}
+            trackName={trackName}
+            focus={focus}
+          />
+        </RevealBoundary>
       </div>
     );
   return (

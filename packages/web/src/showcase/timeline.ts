@@ -258,3 +258,46 @@ export function stepMoment(
   for (let i = moments.length - 1; i >= 0; i--) if (moments[i]!.t < t - EPS) return moments[i]!;
   return null;
 }
+
+/**
+ * One seat's turn: what it changed, the tests it ran and the posts it made,
+ * from the first thing it did to the end of the turn. The team view lists
+ * them as the build's steps; choosing one moves the timeline to its last moment.
+ */
+export interface TurnStep {
+  round: number;
+  seat: TeamRole;
+  how: Turn['how'];
+  /** Where the turn's first event starts, and where its end is. */
+  start: number;
+  end: number;
+  /** The last moment of the turn: everything it did is on screen and it is still its turn. */
+  at: number;
+  changes: TeamChange[];
+  tests: TeamTest[];
+  posts: number;
+}
+
+export function turnsOf(tl: Timeline): TurnStep[] {
+  const out: TurnStep[] = [];
+  let pending: Omit<TurnStep, 'round' | 'seat' | 'how' | 'end' | 'at'> | null = null;
+  for (const e of tl.events) {
+    const ev = e.event;
+    pending ??= { start: e.start, changes: [], tests: [], posts: 0 };
+    if (ev.kind === 'change') pending.changes.push(ev.change);
+    else if (ev.kind === 'test') pending.tests.push(ev.test);
+    else if (ev.kind === 'radio' && ev.message.from !== 'paddock') pending.posts += 1;
+    else if (ev.kind === 'turn') {
+      out.push({
+        round: ev.turn.round,
+        seat: ev.turn.seat,
+        how: ev.turn.how,
+        end: e.start + e.dur,
+        at: Math.max(0, e.start - 0.001),
+        ...pending,
+      });
+      pending = null;
+    }
+  }
+  return out;
+}

@@ -187,6 +187,13 @@ export interface DataSource {
   exportTeam(id: string, opts: { reveal: boolean }): Promise<TeamSession>;
   /** A team run's replay (a test, or a cost run). */
   getTeamRunReplay(id: string, runId: string): Promise<Replay>;
+  /**
+   * The analysis rows over the stored sessions, with the report
+   * (`GET /api/operator/team-analytics`): the showcase index's team rows and
+   * their `stats`, computed by the server. The page hides each team's truth
+   * until the operator reveals it, as the showcase does.
+   */
+  teamAnalytics(): Promise<AppAnalytics>;
 
   /** Agent keys (operator): needed by agents when the server is reachable beyond loopback. */
   listAgentKeys(): Promise<AgentKeySummary[]>;
@@ -230,3 +237,16 @@ export function bestLapOn(
     ? { track_id: hit.track_id, best_lap_s: hit.best_lap_s }
     : undefined;
 }
+
+import type { TeamAnalytics } from '@paddock/shared';
+export type { TeamAnalytics };
+
+/**
+ * The analysis as the app reads it. The server's report always covers exactly
+ * its rows; in fixture mode the report waits (null) while the session played
+ * as if live is open, since the bundle's report counts it and nothing in the
+ * page may recount.
+ */
+export type AppAnalytics = Omit<TeamAnalytics, 'report'> & {
+  report: TeamAnalytics['report'] | null;
+};

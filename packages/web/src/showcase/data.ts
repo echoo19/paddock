@@ -127,6 +127,16 @@ export function narrowIndex(raw: unknown): ShowcaseIndex {
   for (const t of raw.teams as unknown[]) {
     need(isObj(t) && typeof t.session_id === 'string', what, 'has a team without a session');
     need(typeof t.document === 'string', what, `team ${String(t.session_id)} has no document`);
+    // The analysis numbers: required by the contract, but a bundle written
+    // before them still plays; the analysis says it has none for the team.
+    if (t.stats !== undefined) {
+      const s = t.stats;
+      need(
+        isObj(s) && Array.isArray(s.seats) && s.seats.length === 4 && isObj(s.steward),
+        what,
+        `team ${String(t.session_id)} has analysis numbers without its four seats and steward`,
+      );
+    }
   }
   return raw as unknown as ShowcaseIndex;
 }

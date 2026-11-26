@@ -10,7 +10,7 @@
  * the inquiry closes, unless the operator reveals early.
  */
 import type { Replay, TeamRole, TeamSession, WsEvent } from '@paddock/shared';
-import { narrowReplay } from '../showcase/data';
+import { narrowIndex, narrowReplay } from '../showcase/data';
 import { loadKey } from '../showcase/registry';
 import {
   rowChange,
@@ -22,7 +22,7 @@ import {
   type TeamLogEvent,
   type TeamPhase,
 } from '../team/live';
-import { DataError } from './types';
+import { DataError, type AppAnalytics } from './types';
 
 const ORDER: TeamRole[] = ['aero', 'powertrain', 'chassis', 'race_engineer'];
 
@@ -86,6 +86,26 @@ export class FixtureTeams {
         turn: v.state.turn,
       };
     });
+  }
+
+  /**
+   * The fixture bundle's rows and report. The session played as if live is
+   * left out while it is open, as the server leaves out a session whose
+   * inquiry has not closed; the bundle's report counts it, so it is withheld
+   * until that session closes rather than recounted here.
+   */
+  async teamAnalytics(): Promise<AppAnalytics> {
+    const index = narrowIndex(await loadKey('index', 'data/index.js', this.showcaseBase));
+    const play = await this.live();
+    const open = play && play.current().state.phase !== 'closed' ? play.id : null;
+    return {
+      format: 'paddock-team-analytics-1',
+      teams: index.teams
+        .filter((t) => t.session_id !== open)
+        .map(({ best_lap_s: _b, position: _p, document: _d, ...row }) => row),
+      report: open ? null : index.report,
+      left_out: [],
+    };
   }
 
   async getTeamLive(id: string): Promise<TeamLiveView> {

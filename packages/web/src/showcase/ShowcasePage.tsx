@@ -7,11 +7,14 @@
  */
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { ArrowLeft } from '@phosphor-icons/react';
+import { Analysis, type AnalysisLinks } from './analysis/Analysis';
 import { ErrorState } from '../components/ui';
+import { liveryBar } from '../lib/livery';
 import { buildRecordOf, type ShowcaseIndex, type ShowcaseSource, type TeamRow } from './data';
 import { Hero } from './Hero';
 import { Inquiry } from './Inquiry';
 import type { ShowcaseRoute } from './route';
+import { takeRestored, useScrollMemory } from './scroll';
 import { Method, Summary } from './Summary';
 import { TeamView } from './TeamView';
 import { trackTitle } from './text';
@@ -34,9 +37,12 @@ export function ShowcasePage({
   source,
   nav,
   demonstration = false,
+  tabs = true,
 }: {
   source: ShowcaseSource;
   nav: ShowcaseNav;
+  /** Draw the view tabs over the region; the exported page has them in its masthead instead. */
+  tabs?: boolean;
   /** Say the bundle is a scripted demonstration even if its index does not (fixture mode). */
   demonstration?: boolean;
 }) {
@@ -64,6 +70,7 @@ export function ShowcasePage({
       index={index.data}
       source={source}
       nav={nav}
+      tabs={tabs}
       demonstration={demonstration || index.data.demonstration === true}
     />
   );
@@ -74,17 +81,21 @@ function Loaded({
   source,
   nav,
   demonstration,
+  tabs,
 }: {
   index: ShowcaseIndex;
   source: ShowcaseSource;
   nav: ShowcaseNav;
   demonstration: boolean;
+  tabs: boolean;
 }) {
   const names = useMemo(() => new Map(index.tracks.map((t) => [t.track_id, t.name])), [index]);
   const trackName = useCallback((id: string) => names.get(id) ?? trackTitle(id), [names]);
   const route = nav.route;
   const row =
     route.view === 'team' ? index.teams.find((t) => t.session_id === route.team) : undefined;
+  const regionRef = useRef<HTMLDivElement>(null);
+  useScrollMemory(route, regionRef);
 
   return (
     <div className="sc-page" data-testid="showcase" data-state="ready" data-view={route.view}>
@@ -105,9 +116,18 @@ function Loaded({
         ) : null}
       </header>
       <Summary index={index} />
-      <div className="sc-region" key={route.view === 'team' ? route.team : 'hero'}>
+      {tabs ? <ViewTabs nav={nav} /> : null}
+      <div
+        ref={regionRef}
+        className="sc-region"
+        key={route.view === 'team' ? route.team : route.view}
+        id="showcase-region"
+        tabIndex={-1}
+      >
         {route.view === 'hero' ? (
           <Hero index={index} source={source} hrefOf={nav.href} />
+        ) : route.view === 'analysis' ? (
+          <AnalysisRegion index={index} nav={nav} />
         ) : row ? (
           <Team row={row} source={source} nav={nav} trackName={trackName} />
         ) : (
@@ -126,6 +146,67 @@ function Loaded({
       <Method index={index} />
     </div>
   );
+}
+
+/**
+ * The page's two views: the race with its teams, and the analysis across them.
+ * A team's build belongs to the race view, which its tab leads back to.
+ */
+export function ViewTabs({ nav, className = '' }: { nav: ShowcaseNav; className?: string }) {
+  const v = nav.route.view;
+  const tabs = [
+    {
+      id: 'race',
+      label: 'Race and teams',
+      to: { view: 'hero' } as ShowcaseRoute,
+      on: v !== 'analysis',
+    },
+    {
+      id: 'analysis',
+      label: 'Analysis',
+      to: { view: 'analysis' } as ShowcaseRoute,
+      on: v === 'analysis',
+    },
+  ];
+  return (
+    <nav className={`sc-tabs ${className}`} aria-label="Showcase views" data-testid="showcase-tabs">
+      {tabs.map((t) => (
+        <a
+          key={t.id}
+          className="sc-tabs__tab"
+          href={nav.href(t.to)}
+          aria-current={t.on ? 'page' : undefined}
+          data-testid={`tab-${t.id}`}
+        >
+          {t.label}
+        </a>
+      ))}
+    </nav>
+  );
+}
+
+function AnalysisRegion({ index, nav }: { index: ShowcaseIndex; nav: ShowcaseNav }) {
+  const section = nav.route.view === 'analysis' ? nav.route.section : undefined;
+  const links = useMemo<AnalysisLinks>(
+    () => ({
+      team: (id) => nav.href({ view: 'team', team: id }),
+      inquiry: (id, focus) =>
+        nav.href({ view: 'team', team: id, inquiry: true, ...(focus ? { focus } : {}) }),
+      section: (s) => nav.href({ view: 'analysis', section: s }),
+    }),
+    [nav],
+  );
+  // A link to a section brings it to the top and gives its heading focus, so
+  // a keyboard reader continues from there.
+  useEffect(() => {
+    // Back or forward already put the reader where they were.
+    if (takeRestored() || !section) return;
+    const h = document.getElementById(`analysis-${section}-h`);
+    const sec = document.getElementById(`analysis-${section}`);
+    sec?.scrollIntoView?.({ block: 'start' });
+    h?.focus({ preventScroll: true });
+  }, [section]);
+  return <Analysis index={index} links={links} {...(section ? { section } : {})} />;
 }
 
 function Team({
@@ -147,20 +228,26 @@ function Team({
   );
   const inquiryRef = useRef<HTMLDivElement>(null);
   const wantsInquiry = !!route?.inquiry;
+  const focus = route?.inquiry ? route.focus : undefined;
+  const focusKey = focus ? `${focus.kind}:${focus.seat}` : '';
   // Once the team has loaded: a link to the inquiry scrolls to it, and a team
   // whose build is out of view (a link opened cold) is brought into view.
   const teamRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!record) return;
     if (wantsInquiry) {
-      inquiryRef.current?.scrollIntoView?.({ block: 'start' });
+      // A link to one seat's decisions or one vote lands on it once the team
+      // is revealed; before that, on the question.
+      const marked = inquiryRef.current?.querySelector<HTMLElement>('[data-focus="true"]');
+      if (marked) marked.scrollIntoView?.({ block: 'center' });
+      else inquiryRef.current?.scrollIntoView?.({ block: 'start' });
       return;
     }
     const el = teamRef.current;
     if (!el || typeof el.scrollIntoView !== 'function') return;
     const top = el.getBoundingClientRect().top;
     if (top < 0 || top > window.innerHeight * 0.45) el.scrollIntoView({ block: 'start' });
-  }, [wantsInquiry, record]);
+  }, [wantsInquiry, record, focusKey]);
 
   const onPosition = useCallback(
     (seq: number | null) => {
@@ -171,6 +258,8 @@ function Team({
         team: r.team,
         ...(seq !== null ? { at: seq } : {}),
         ...(r.inquiry ? { inquiry: true } : {}),
+        // A link to one seat's decisions or one vote keeps pointing there.
+        ...(r.inquiry && r.focus ? { focus: r.focus } : {}),
       };
       nav.mark(next);
     },
@@ -178,11 +267,27 @@ function Team({
   );
 
   if (doc.status === 'loading') {
+    // The team view's own shape, its head already filled in from the index,
+    // so nothing moves when the build arrives.
     return (
       <div className="sc-team sc-team--loading" role="status" data-testid="loading-state">
         <span className="visually-hidden">Loading {row.name}&rsquo;s build</span>
+        <header className="sc-team__head" aria-hidden="true">
+          <span className="btn btn--ghost sc-team__back">
+            <ArrowLeft aria-hidden="true" />
+            All teams
+          </span>
+          <span className="sc-team__name">
+            <span className="sc-team__livery" style={liveryBar(row.primary_color)} />
+            {row.name}
+            <span className="sc-team__number">{row.number}</span>
+          </span>
+          <span className="sc-team__model">{row.model}</span>
+        </header>
         <div className="sc-loading__car" />
+        <div className="sc-loading__chart" />
         <div className="sc-loading__radio" />
+        <div className="sc-loading__transport" />
       </div>
     );
   }
@@ -208,7 +313,7 @@ function Team({
         onPosition={onPosition}
       />
       <div ref={inquiryRef} className="sc-inquiry-anchor">
-        <Inquiry row={row} doc={doc.data} source={source} trackName={trackName} />
+        <Inquiry row={row} doc={doc.data} source={source} trackName={trackName} focus={focus} />
       </div>
     </div>
   );

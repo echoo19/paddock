@@ -3,14 +3,13 @@
  * played as if live (its build log announced a row at a time as team_*
  * events), the rest are closed. Nothing of the truth is fetched before the
  * operator asks; an open session asks twice. Screenshots go to
- * artifacts/screens/team/.
+ * artifacts/screens/team/ with PADDOCK_SCREENS=1 (e2e/shots.ts).
  */
-import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
+import { shotsDir } from './shots';
 
-const shots = join(import.meta.dirname, '..', '..', '..', 'artifacts', 'screens', 'team');
-mkdirSync(shots, { recursive: true });
+const shots = shotsDir('team');
 
 const shot = (page: Page, name: string, full = false) =>
   page.screenshot({ path: join(shots, `${name}.png`), fullPage: full });
@@ -181,4 +180,63 @@ test('the played session closes, and then offers its inquiry without an early re
   });
   await expect(page.getByTestId('open-inquiry')).toBeVisible();
   await expect(page.getByTestId('build-live')).toHaveCount(0);
+});
+
+test('the Analysis tab reads nothing until asked, leaves out the open session, and hides each team', async ({
+  page,
+}) => {
+  const reads = truthReads(page);
+  const index: string[] = [];
+  page.on('request', (r) => {
+    if (/showcase\/data\/index\.js/.test(r.url())) index.push(r.url());
+  });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('?fixtures=1#/teams');
+  await expect(page.getByTestId('team-list')).toBeVisible();
+  const open = await liveRow(page);
+  const openId = await open.getAttribute('data-team');
+  await page.getByTestId('teams-tab-analysis').click();
+  await expect(page).toHaveURL(/#\/teams\?tab=analysis$/);
+  await expect(page.getByTestId('teams-analysis-sealed')).toBeVisible();
+  await page.waitForTimeout(300);
+  expect(index).toEqual([]);
+  await shot(page, 'teams-analysis-sealed-1440x900');
+  await page.getByTestId('open-analysis').click();
+  await expect(page.getByTestId('analysis')).toBeVisible();
+  // Every closed session, never the open one, and none revealed yet.
+  const rows = page.getByTestId('analysis-usage-table').getByTestId('analysis-row');
+  await expect(rows).toHaveCount(5);
+  await expect(page.locator(`[data-testid="analysis-row"][data-team="${openId}"]`)).toHaveCount(0);
+  await expect(page.getByTestId('analysis-hidden')).toHaveCount(5 * 3);
+  await expect(page.locator('[data-brief], [data-outcome]')).toHaveCount(0);
+  // The bundle's report counts the session being played, so it waits for it to close.
+  await expect(page.getByTestId('analysis-no-report')).toBeVisible();
+  await shot(page, 'teams-analysis-1440x900');
+  await page.getByTestId('analysis-reveal-all').check();
+  await expect(page.getByTestId('analysis-hidden')).toHaveCount(0);
+  await page.waitForTimeout(600);
+  await shot(page, 'teams-analysis-revealed-1440x900', true);
+  // A seat's mark leads to that team's inquiry, which is still sealed until asked.
+  const first = page.getByTestId('analysis-time-table').locator('[data-seat] a').first();
+  await first.click();
+  await expect(page).toHaveURL(/#\/teams\/[^/]+\/inquiry\?cost=/);
+  await expect(page.getByTestId('inquiry-sealed')).toBeVisible();
+  // Nothing of a single session was read until here; opening the inquiry reads that one.
+  expect(reads).toEqual([]);
+  // Opened, the team is already revealed (one reveal state across the screens), and the
+  // seat's decisions are where the link pointed; the address keeps pointing there.
+  await page.getByTestId('open-inquiry').click();
+  await expect(page.getByTestId('findings')).toBeVisible();
+  await expect(
+    page.locator('[data-testid="cost-row"][data-focus="true"]').first(),
+  ).toBeInViewport();
+  await expect(page).toHaveURL(/cost=/);
+  // Back: the analysis is still read and still revealed.
+  await page.goBack();
+  await expect(page.getByTestId('analysis')).toBeVisible();
+  await expect(page.getByTestId('analysis-hidden')).toHaveCount(0);
+  expect(reads).toHaveLength(1);
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await shot(page, 'teams-analysis-390x844');
 });

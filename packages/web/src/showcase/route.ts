@@ -2,11 +2,32 @@
  * The showcase's hash routes. The exported page owns the whole hash
  * (`#/team/<session>?at=<seq>`); inside the app the same routes sit under
  * `#/showcase`. A team link can name a point in its timeline (the `seq` of an
- * event, so the link survives a change of pacing) or open at its inquiry.
+ * event, so the link survives a change of pacing) or open at its inquiry, and
+ * there at one seat's decisions (`?cost=aero`) or one vote (`?vote=steward`).
+ * The analysis is `#/analysis`, with a link to each of its sections.
  */
+import type { TeamRole } from '@paddock/shared';
+import { SECTIONS, type AnalysisSection } from './analysis/model';
+
+/** Where in a team's inquiry a link points: one seat's decisions, or one vote. */
+export type InquiryFocus =
+  { kind: 'cost'; seat: TeamRole } | { kind: 'vote'; seat: TeamRole | 'steward' };
 
 export type ShowcaseRoute =
-  { view: 'hero' } | { view: 'team'; team: string; at?: number; inquiry?: boolean };
+  | { view: 'hero' }
+  | { view: 'analysis'; section?: AnalysisSection }
+  | { view: 'team'; team: string; at?: number; inquiry?: boolean; focus?: InquiryFocus };
+
+const ROLE_SET = new Set<string>(['aero', 'powertrain', 'chassis', 'race_engineer']);
+
+export function focusOf(query: URLSearchParams): InquiryFocus | undefined {
+  const cost = query.get('cost');
+  if (cost && ROLE_SET.has(cost)) return { kind: 'cost', seat: cost as TeamRole };
+  const vote = query.get('vote');
+  if (vote && (ROLE_SET.has(vote) || vote === 'steward'))
+    return { kind: 'vote', seat: vote as TeamRole | 'steward' };
+  return undefined;
+}
 
 /** Parse the path parts after the prefix, and the query. Null when it is not a showcase route. */
 export function parseShowcasePath(
@@ -15,15 +36,23 @@ export function parseShowcasePath(
 ): ShowcaseRoute | null {
   if (parts.length === 0) return { view: 'hero' };
   const [head, team, tail] = parts;
+  if (head === 'analysis') {
+    if (parts.length === 1) return { view: 'analysis' };
+    if (parts.length === 2 && (SECTIONS as readonly string[]).includes(team!))
+      return { view: 'analysis', section: team as AnalysisSection };
+    return null;
+  }
   if (head !== 'team' || !team) return null;
   if (parts.length > 3 || (tail !== undefined && tail !== 'inquiry')) return null;
   const atRaw = query.get('at');
   const at = atRaw !== null && /^\d+$/.test(atRaw) ? Number(atRaw) : undefined;
+  const focus = tail === 'inquiry' ? focusOf(query) : undefined;
   return {
     view: 'team',
     team,
     ...(at !== undefined ? { at } : {}),
     ...(tail === 'inquiry' ? { inquiry: true } : {}),
+    ...(focus ? { focus } : {}),
   };
 }
 
@@ -46,8 +75,12 @@ function safeDecode(s: string): string {
 /** The path of a route, after the prefix: `/team/x/inquiry?at=12`. */
 export function showcasePath(r: ShowcaseRoute): string {
   if (r.view === 'hero') return '/';
-  const q = r.at !== undefined ? `?at=${r.at}` : '';
-  return `/team/${encodeURIComponent(r.team)}${r.inquiry ? '/inquiry' : ''}${q}`;
+  if (r.view === 'analysis') return r.section ? `/analysis/${r.section}` : '/analysis';
+  const q = new URLSearchParams();
+  if (r.inquiry && r.focus) q.set(r.focus.kind, r.focus.seat);
+  if (r.at !== undefined) q.set('at', String(r.at));
+  const qs = q.toString();
+  return `/team/${encodeURIComponent(r.team)}${r.inquiry ? '/inquiry' : ''}${qs ? `?${qs}` : ''}`;
 }
 
 export function sameRoute(a: ShowcaseRoute, b: ShowcaseRoute): boolean {

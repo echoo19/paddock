@@ -3,7 +3,14 @@
  * (including dist/ opened with ?fixtures=1) without server rewrites.
  */
 import { useEffect, useState, type AnchorHTMLAttributes, type ReactNode } from 'react';
-import { parseShowcasePath, showcasePath, type ShowcaseRoute } from '../showcase/route';
+import { SECTIONS, type AnalysisSection } from '../showcase/analysis/model';
+import {
+  focusOf,
+  parseShowcasePath,
+  showcasePath,
+  type InquiryFocus,
+  type ShowcaseRoute,
+} from '../showcase/route';
 
 export type Route =
   | { name: 'home' }
@@ -14,8 +21,8 @@ export type Route =
   | { name: 'workshop'; session?: string }
   | { name: 'lab-car-change' }
   | { name: 'showcase'; sub: ShowcaseRoute }
-  | { name: 'teams' }
-  | { name: 'team'; id: string; at?: number; inquiry?: boolean }
+  | { name: 'teams'; tab?: 'analysis'; section?: AnalysisSection }
+  | { name: 'team'; id: string; at?: number; inquiry?: boolean; focus?: InquiryFocus }
   | { name: 'not-found'; path: string };
 
 /** Entry detail's tabs: the build (design, budget, history) and the rationale audit. */
@@ -48,7 +55,17 @@ export function parseHash(hash: string): Route {
     const sub = parseShowcasePath(parts.slice(1), query);
     if (sub) return { name: 'showcase', sub };
   }
-  if (head === 'teams' && parts.length === 1) return { name: 'teams' };
+  if (head === 'teams' && parts.length === 1) {
+    if (query.get('tab') !== 'analysis') return { name: 'teams' };
+    const section = query.get('section');
+    return {
+      name: 'teams',
+      tab: 'analysis',
+      ...(section && (SECTIONS as readonly string[]).includes(section)
+        ? { section: section as AnalysisSection }
+        : {}),
+    };
+  }
   if (
     head === 'teams' &&
     arg &&
@@ -56,11 +73,13 @@ export function parseHash(hash: string): Route {
   ) {
     const atRaw = query.get('at');
     const at = atRaw !== null && /^\d+$/.test(atRaw) ? Number(atRaw) : undefined;
+    const focus = parts[2] === 'inquiry' ? focusOf(query) : undefined;
     return {
       name: 'team',
       id: arg,
       ...(at !== undefined ? { at } : {}),
       ...(parts[2] === 'inquiry' ? { inquiry: true } : {}),
+      ...(focus ? { focus } : {}),
     };
   }
   if (head === 'workshop') return { name: 'workshop', ...(arg ? { session: arg } : {}) };
@@ -94,10 +113,17 @@ export function href(route: Route): string {
       const path = showcasePath(route.sub);
       return `#/showcase${path === '/' ? '' : path}`;
     }
-    case 'teams':
-      return '#/teams';
-    case 'team':
-      return `#/teams/${encodeURIComponent(route.id)}${route.inquiry ? '/inquiry' : ''}${route.at !== undefined ? `?at=${route.at}` : ''}`;
+    case 'teams': {
+      if (route.tab !== 'analysis') return '#/teams';
+      return `#/teams?tab=analysis${route.section ? `&section=${route.section}` : ''}`;
+    }
+    case 'team': {
+      const q = new URLSearchParams();
+      if (route.inquiry && route.focus) q.set(route.focus.kind, route.focus.seat);
+      if (route.at !== undefined) q.set('at', String(route.at));
+      const qs = q.toString();
+      return `#/teams/${encodeURIComponent(route.id)}${route.inquiry ? '/inquiry' : ''}${qs ? `?${qs}` : ''}`;
+    }
     case 'not-found':
       return `#${route.path}`;
   }

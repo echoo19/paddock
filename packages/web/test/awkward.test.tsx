@@ -62,7 +62,7 @@ beforeAll(() => {
 afterEach(() => cleanup());
 
 const entries = fixture('entries.json') as Entry[];
-const ruleset = fixture('../../../rules/formula-a-v1.json');
+const ruleset = fixture('ruleset.recorded.json');
 const LONG_NAME = 'An Extraordinarily Long Car Name That Fills Sixty Characters';
 
 function noCosmetic(d: Design): Design {

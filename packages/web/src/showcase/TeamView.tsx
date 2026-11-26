@@ -31,6 +31,7 @@ import {
   type BuildFrame,
   type TimedEvent,
   type Timeline,
+  turnsOf,
 } from './timeline';
 
 const SPEEDS = [1, 2, 4] as const;
@@ -153,6 +154,7 @@ export function TeamView({
       ),
     [tl, trackName],
   );
+  const [panel, setPanel] = useState<'radio' | 'turns'>('radio');
   const seek = (v: number) => {
     setPlaying(false);
     setFollowing(false);
@@ -210,7 +212,15 @@ export function TeamView({
       <div className="sc-team__chart">
         <BuildChart tl={tl} t={t} laps={record.laps} trackName={trackName} reduced={reduced} />
       </div>
-      <Radio tl={tl} frame={frame} trackName={trackName} reduced={reduced} />
+      <Radio
+        tl={tl}
+        frame={frame}
+        trackName={trackName}
+        reduced={reduced}
+        view={panel}
+        onView={setPanel}
+        turns={<Turns tl={tl} t={t} onSeek={seek} trackName={trackName} />}
+      />
     </section>
   );
 }
@@ -462,12 +472,19 @@ function Radio({
   frame,
   trackName,
   reduced,
+  view,
+  onView,
+  turns,
 }: {
   tl: Timeline;
   frame: BuildFrame;
   trackName: (id: string) => string;
   /** Reduced motion: a row is there or not, with no fade. */
   reduced: boolean;
+  /** The radio as it was at this point, or the list of every turn. */
+  view: 'radio' | 'turns';
+  onView: (v: 'radio' | 'turns') => void;
+  turns: ReactNode;
 }) {
   const list = useRef<HTMLOListElement>(null);
   const rows: { e: TimedEvent; i: number; skip: boolean }[] = [];
@@ -509,9 +526,28 @@ function Radio({
   return (
     <div className="sc-radio" data-testid="radio">
       <div className="sc-radio__frame">
-        <h3 className="sc-radio__title">Team radio</h3>
-        {rows.length === 0 ? <p className="sc-radio__empty">Nothing on the radio yet</p> : null}
-        <ol className="sc-radio__list" ref={list} onScroll={onScroll}>
+        <div className="sc-radio__head">
+          <h3 className="sc-radio__title">{view === 'radio' ? 'Team radio' : 'Turns'}</h3>
+          <div className="seg" role="group" aria-label="Radio or turns">
+            {(['radio', 'turns'] as const).map((v) => (
+              <button
+                key={v}
+                type="button"
+                className="seg__btn"
+                aria-pressed={view === v}
+                onClick={() => onView(v)}
+                data-testid={`panel-${v}`}
+              >
+                {v === 'radio' ? 'Radio' : 'Turns'}
+              </button>
+            ))}
+          </div>
+        </div>
+        {view === 'turns' ? turns : null}
+        {view === 'radio' && rows.length === 0 ? (
+          <p className="sc-radio__empty">Nothing on the radio yet</p>
+        ) : null}
+        <ol className="sc-radio__list" ref={list} onScroll={onScroll} hidden={view !== 'radio'}>
           {rows.map(({ e, i, skip }) => {
             const ev = e.event;
             const round = ev.round > lastRound && ev.round > 0 ? ev.round : null;
@@ -533,6 +569,77 @@ function Radio({
         </ol>
       </div>
     </div>
+  );
+}
+
+/**
+ * Every turn of the build, round by round: what the seat changed, tested and
+ * said, or that it timed out. Choosing one moves the build to the end of that
+ * turn, so the car, the chart and the radio show it done.
+ */
+function Turns({
+  tl,
+  t,
+  onSeek,
+  trackName,
+}: {
+  tl: Timeline;
+  t: number;
+  onSeek: (t: number) => void;
+  trackName: (id: string) => string;
+}) {
+  const steps = useMemo(() => turnsOf(tl), [tl]);
+  // The turn in play: the first whose last moment is not behind the playhead.
+  const at = steps.findIndex((s) => t <= s.at + 1e-6);
+  const current = at === -1 ? steps.length - 1 : at;
+  if (steps.length === 0) return <p className="sc-radio__empty">No turn has ended yet</p>;
+  return (
+    <ol className="sc-turns" data-testid="turns">
+      {steps.map((s, i) => {
+        // A round's label heads its first turn.
+        const round = i === 0 || steps[i - 1]!.round !== s.round ? s.round : null;
+        const did: string[] = [
+          ...s.changes.map((c) => `Change ${c.change}: ${changeLines(c).join(', ')}`),
+          ...s.tests.map(
+            (x) =>
+              `${x.kind === 'revert' ? 'Revert test' : 'Test'} ${x.test} on ${trackName(x.track_id)}${
+                x.result?.total_time_s !== undefined ? `, ${runTime(x.result.total_time_s)}` : ''
+              }`,
+          ),
+        ];
+        const skipped = s.how !== 'end_turn';
+        return (
+          <li key={`${s.round}-${s.seat}-${i}`} className="sc-turns__item">
+            {round ? <span className="sc-turns__round">Round {round}</span> : null}
+            <button
+              type="button"
+              className="sc-turns__row"
+              aria-current={i === current ? 'step' : undefined}
+              onClick={() => onSeek(s.at)}
+              data-testid="turn-row"
+            >
+              <RoleTag role={s.seat} />
+              <span className="sc-turns__did">
+                {skipped ? (
+                  <span className="sc-turns__quiet">Timed out, turn skipped</span>
+                ) : did.length === 0 ? (
+                  <span className="sc-turns__quiet">
+                    {s.posts > 0 ? 'Posted, changed nothing' : 'Passed'}
+                  </span>
+                ) : (
+                  did.map((d) => <span key={d}>{d}</span>)
+                )}
+              </span>
+              {s.posts > 0 ? (
+                <span className="sc-turns__posts">
+                  {s.posts} {s.posts === 1 ? 'post' : 'posts'}
+                </span>
+              ) : null}
+            </button>
+          </li>
+        );
+      })}
+    </ol>
   );
 }
 

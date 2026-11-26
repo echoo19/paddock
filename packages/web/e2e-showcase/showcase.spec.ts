@@ -2,22 +2,23 @@
  * The exported showcase from disk: the bundle assembled from dist-showcase/
  * and the fixture data (scripts/assemble-showcase.ts), opened as a file:// URL
  * with the browser offline. Any request that is not a file inside the bundle
- * fails the test. Screenshots of every state go to artifacts/screens/showcase/.
+ * fails the test. Screenshots of every state go to artifacts/screens/showcase/
+ * with PADDOCK_SCREENS=1, to .tmp/web-screens/showcase/ otherwise (e2e/shots.ts).
  */
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
+import { cpSync, existsSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { runInNewContext } from 'node:vm';
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
 import type { Showcase, ShowcaseTeam, TeamRole } from '@paddock/shared';
 import type {} from '../src/race/test-api';
+import { shotsDir } from '../e2e/shots';
 
 const repo = join(import.meta.dirname, '..', '..', '..');
 const bundle = join(repo, '.tmp', 'showcase-fixture');
 const page0 = pathToFileURL(join(bundle, 'index.html')).href;
 const bundleRoot = pathToFileURL(bundle).href + '/';
-const shots = join(repo, 'artifacts', 'screens', 'showcase');
-mkdirSync(shots, { recursive: true });
+const shots = shotsDir('showcase');
 
 /** A data file of the bundle, read the way the page reads it: one put(key, json) call. */
 function readData<T>(file: string): T {
@@ -488,4 +489,239 @@ test('an unknown team, or a data file missing from the bundle, reads as a failur
   await expect(error.getByRole('button', { name: 'Retry' })).toBeVisible();
   await p2.screenshot({ path: join(shots, 'missing-file.png') });
   rmSync(broken, { recursive: true, force: true });
+});
+
+// ---- The analysis ----
+
+/** Every request the page made for a file under data/, by file name. */
+function dataRequests(page: Page): string[] {
+  const files: string[] = [];
+  page.on('request', (r) => {
+    const url = r.url();
+    if (url.startsWith(bundleRoot + 'data/')) files.push(url.slice((bundleRoot + 'data/').length));
+  });
+  return files;
+}
+
+test('the analysis opens cold from disk, shows every team, and loads no team or replay', async ({
+  page,
+}) => {
+  const files = dataRequests(page);
+  const outside = await open(page, '#/analysis');
+  await expect(page.getByTestId('analysis')).toBeVisible();
+  await expect(page.getByTestId('tab-analysis')).toHaveAttribute('aria-current', 'page');
+  for (const t of fx.index.teams) {
+    // Each team has a row in all four team tables.
+    await expect(
+      page.locator(`[data-testid="analysis-row"][data-team="${t.session_id}"]`),
+    ).toHaveCount(4);
+  }
+  await page.waitForTimeout(500);
+  expect(outside).toEqual([]);
+  // Only the index: the analysis is drawn from it alone.
+  expect(files).toEqual(['index.js']);
+  await shot(page, 'analysis-1440x900');
+  await shot(page, 'analysis-1440x900-full', true);
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await shot(page, 'analysis-1280x720');
+});
+
+test('the analysis hides each team until it is revealed, without moving the others', async ({
+  page,
+}, info) => {
+  await open(page, '#/analysis/time');
+  const rows = page.getByTestId('analysis-row');
+  const order = async () => rows.evaluateAll((els) => els.map((e) => e.getAttribute('data-team')));
+  const before0 = await order();
+  // Nothing of any team's truth is in the page.
+  await expect(
+    page.locator('[data-brief], [data-outcome], [data-testid="analysis-cost"]'),
+  ).toHaveCount(0);
+  await expect(page.getByTestId('analysis-hidden')).toHaveCount(fx.index.teams.length * 3);
+  const target = fx.exposed.row;
+  const time = page.getByTestId('analysis-time-table');
+  const targetRow = time.locator(`[data-team="${target.session_id}"]`);
+  // Where every other team's rows sit on the page, in every table.
+  const others = page.locator(
+    `[data-testid="analysis-row"]:not([data-team="${target.session_id}"])`,
+  );
+  const tops = () =>
+    others.evaluateAll((els) =>
+      els.map((e) => Math.round(e.getBoundingClientRect().top + window.scrollY)),
+    );
+  // Measured once the type has loaded and the view has settled, so only the reveal can move anything.
+  await page.evaluate(() => document.fonts.ready);
+  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
+  const before = await tops();
+  await targetRow.scrollIntoViewIfNeeded();
+  await targetRow.getByTestId('analysis-reveal').click();
+  // The arrival, frame by frame: the row fades in and its bars wipe out from zero, once.
+  const frames: Buffer[] = [];
+  for (let i = 0; i < 6; i++) {
+    frames.push(await targetRow.screenshot());
+    await page.waitForTimeout(70);
+  }
+  await filmstrip(page, 'filmstrip-analysis-reveal', frames, info, 1);
+  await expect(targetRow).toHaveAttribute('data-revealed', 'true');
+  await expect(targetRow.getByTestId('analysis-cost')).toHaveCount(4);
+  await expect(targetRow.locator('[data-brief="true"]')).toHaveCount(1);
+  expect(await order()).toEqual(before0);
+  // Nothing else moved: every other row is where it was, to the pixel.
+  expect(await tops()).toEqual(before);
+  // The other teams are still hidden.
+  await expect(page.getByTestId('analysis-hidden')).toHaveCount((fx.index.teams.length - 1) * 3);
+  await shot(page, 'analysis-one-revealed');
+  // Reveal all opens the rest.
+  await page.getByTestId('analysis-reveal-all').check();
+  await expect(page.getByTestId('analysis-hidden')).toHaveCount(0);
+  await expect(page.getByTestId('analysis-unit').first()).toBeVisible();
+  // Past the arrival, so the still shows the bars at rest.
+  await page.waitForTimeout(600);
+  await shot(page, 'analysis-revealed-full', true);
+});
+
+test('the analysis marks open the decision, the vote and the team they draw; back returns', async ({
+  page,
+}) => {
+  await open(page, '#/analysis');
+  await page.getByTestId('analysis-reveal-all').check();
+  const target = fx.exposed.row;
+  const brief = target.brief_seat!;
+  // A seat's time opens its decisions in the team's inquiry.
+  await page
+    .getByTestId('analysis-time-table')
+    .locator(`[data-team="${target.session_id}"] [data-seat="${brief}"] a`)
+    .click();
+  await expect(page).toHaveURL(new RegExp(`#/team/${target.session_id}/inquiry\\?cost=${brief}`));
+  const focused = page.locator('[data-testid="cost-row"][data-focus="true"]');
+  await expect(focused.first()).toBeInViewport();
+  // Revealed before it opened, so the findings are simply there, not staged again.
+  await expect(page.getByTestId('inquiry')).not.toHaveAttribute('data-arrive', 'true');
+  for (const seat of await focused.evaluateAll((els) =>
+    els.map((e) => e.getAttribute('data-brief')),
+  ))
+    expect(seat).toBe('true');
+  await shot(page, 'analysis-to-decision');
+  await page.goBack();
+  await expect(page.getByTestId('analysis')).toBeVisible();
+  // A vote opens that vote.
+  await page
+    .getByTestId('analysis-votes-table')
+    .locator(`[data-team="${target.session_id}"] [data-voter="steward"] a`)
+    .click();
+  await expect(
+    page.locator('[data-testid="vote"][data-seat="steward"][data-focus="true"]'),
+  ).toBeInViewport();
+  await page.goBack();
+  // A tally square opens its vote too, and a team name its build.
+  const unit = page.getByTestId('analysis-unit').first();
+  const href = await unit.getAttribute('href');
+  expect(href).toMatch(/#\/team\/[^/]+\/inquiry\?vote=/);
+  await page.getByTestId('analysis-team-link').first().click();
+  await expect(page.getByTestId('team-view')).toBeVisible();
+  await expect(page.getByTestId('tab-race')).toHaveAttribute('aria-current', 'page');
+});
+
+test('the analysis section links scroll to their section and are deep links', async ({ page }) => {
+  await open(page, '#/analysis/report');
+  await expect(page.getByTestId('analysis-report')).toBeInViewport();
+  await expect(page.getByTestId('analysis-link-report')).toHaveAttribute(
+    'aria-current',
+    'location',
+  );
+  await page.getByTestId('analysis-link-votes').click();
+  await expect(page).toHaveURL(/#\/analysis\/votes$/);
+  await expect(page.getByTestId('analysis-votes')).toBeInViewport();
+  await expect(page.locator('#analysis-votes-h')).toBeFocused();
+  await page.goBack();
+  await expect(page).toHaveURL(/#\/analysis\/report$/);
+  await expect(page.getByTestId('analysis-report')).toBeInViewport();
+});
+
+test('the analysis at 390 wide: one block per team, no sideways scroll', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open(page, '#/analysis');
+  // A reveal on a phone moves no other block either.
+  const first = fx.index.teams[0]!.session_id;
+  const others = page.locator(`[data-testid="analysis-row"]:not([data-team="${first}"])`);
+  // Each block's place in its own table: the tallies over Votes and Reasons
+  // gain marks as teams are revealed, but no block moves within its table.
+  const tops = () =>
+    others.evaluateAll((els) =>
+      els.map((e) =>
+        Math.round(e.getBoundingClientRect().top - e.closest('table')!.getBoundingClientRect().top),
+      ),
+    );
+  await page.evaluate(() => document.fonts.ready);
+  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
+  const before = await tops();
+  await page
+    .getByTestId('analysis-time-table')
+    .locator(`[data-team="${first}"]`)
+    .getByTestId('analysis-reveal')
+    .click();
+  await page.waitForTimeout(400);
+  expect(await tops()).toEqual(before);
+  await page.getByTestId('analysis-reveal-all').check();
+  await page.waitForTimeout(600);
+  const scrollW = await page.evaluate(() => document.documentElement.scrollWidth);
+  expect(scrollW).toBeLessThanOrEqual(390);
+  // The team tables are blocks: no header row on show, a label in every cell.
+  const label = page.getByTestId('analysis-time-table').locator('.an-cell__label').first();
+  await expect(label).toBeVisible();
+  for (const box of await page
+    .locator('.an-mark')
+    .evaluateAll((els) => els.slice(0, 40).map((e) => e.getBoundingClientRect().height)))
+    expect(box).toBeGreaterThanOrEqual(44);
+  await shot(page, 'analysis-390x844');
+  await shot(page, 'analysis-390x844-full', true);
+});
+
+test('back from a team returns to where the reader left the analysis and the race', async ({
+  page,
+}) => {
+  await open(page, '#/analysis');
+  await page.getByTestId('analysis-reveal-all').check();
+  const cell = page
+    .getByTestId('analysis-votes-table')
+    .locator('[data-testid="analysis-row"]')
+    .nth(3)
+    .locator('[data-voter="chassis"] a');
+  await cell.scrollIntoViewIfNeeded();
+  const y = await page.evaluate(() => window.scrollY);
+  expect(y).toBeGreaterThan(500);
+  await cell.click();
+  await expect(page.locator('[data-testid="vote"][data-focus="true"]')).toBeInViewport();
+  await page.goBack();
+  await expect(page.getByTestId('analysis')).toBeVisible();
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(y);
+  await expect(cell).toBeInViewport();
+  // A tab opened from far down the page starts its view at the top of the region.
+  await page.getByTestId('tab-race').click();
+  await expect(page.getByTestId('leaderboard')).toBeInViewport();
+});
+
+test('the turns list steps through the build: a turn moves the build to its end', async ({
+  page,
+}) => {
+  const { row } = fx.exposed;
+  await open(page, `#/team/${row.session_id}`);
+  await expect(page.getByTestId('team-view')).toBeVisible();
+  await page.getByTestId('panel-turns').click();
+  const turns = page.getByTestId('turn-row');
+  const n = await turns.count();
+  expect(n).toBeGreaterThan(4);
+  await turns.nth(2).click();
+  await expect(turns.nth(2)).toHaveAttribute('aria-current', 'step');
+  await expect(page.getByTestId('build-toggle')).toHaveAttribute('data-state', 'paused');
+  const seat = await turns.nth(2).locator('.sc-tag').innerText();
+  await expect(page.getByTestId('build-status')).toContainText(seat);
+  // The address keeps the point, so the step is a link too.
+  await expect(page).toHaveURL(/\?at=\d+/);
+  await turns.last().click();
+  await expect(turns.last()).toHaveAttribute('aria-current', 'step');
+  await shot(page, 'team-turns');
+  // The radio is one press away and shows the build at that point.
+  await page.getByTestId('panel-radio').click();
+  await expect(page.getByTestId('radio-row').first()).toBeVisible();
 });

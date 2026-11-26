@@ -43,6 +43,15 @@ export function RevealProvider({ children }: { children: ReactNode }) {
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 
+/**
+ * The reveal state of the page around it, or a fresh one where there is none:
+ * the app shares one across its Teams screens, a screen shown alone keeps its own.
+ */
+export function RevealBoundary({ children }: { children: ReactNode }) {
+  const v = useContext(Ctx);
+  return v ? <>{children}</> : <RevealProvider>{children}</RevealProvider>;
+}
+
 export function useReveal(): RevealState {
   const v = useContext(Ctx);
   if (!v) throw new Error('useReveal() outside <RevealProvider>');

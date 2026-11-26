@@ -61,11 +61,33 @@
   aspect-ratio: 16 / 7;
 }
 
-.sc-team--loading {
-  display: grid;
-  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
-  gap: var(--sp-6);
-  min-height: 480px;
+.sc-loading__chart,
+.sc-loading__transport {
+  border-radius: var(--r-3);
+  background: var(--panel);
+  border: var(--hairline) solid var(--edge);
+  animation: sc-arrive var(--dur-2) var(--ease) var(--delay-skeleton) both;
+}
+
+/* The team view's grid, with blocks the height of what is coming. */
+.sc-team--loading .sc-loading__car {
+  grid-area: car;
+  height: 248px;
+}
+
+.sc-team--loading .sc-loading__chart {
+  grid-area: chart;
+  height: 82px;
+}
+
+.sc-team--loading .sc-loading__radio {
+  grid-area: radio;
+  min-height: 240px;
+}
+
+.sc-team--loading .sc-loading__transport {
+  grid-area: transport;
+  height: 62px;
 }
 
 .sc-hero__wait {
@@ -650,12 +672,90 @@
   flex-direction: column;
 }
 
-.sc-radio__title {
+.sc-radio__head {
   flex: none;
-  padding: var(--sp-4) var(--sp-4) var(--sp-3);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  padding: var(--sp-3) var(--sp-3) var(--sp-3) var(--sp-4);
   border-bottom: var(--hairline) solid var(--rule);
+}
+
+.sc-radio__title {
+  margin: 0;
   font-size: var(--fs-title);
   line-height: var(--lh-title);
+}
+
+/* The build's turns: one row per seat's turn, the current one raised. */
+.sc-turns {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: var(--sp-1) 0 var(--sp-2);
+  overflow-y: auto;
+  list-style: none;
+}
+
+.sc-turns__round {
+  position: sticky;
+  top: 0;
+  display: block;
+  padding: var(--sp-2) var(--sp-4) var(--sp-1);
+  background: var(--panel);
+  color: var(--ink-3);
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+  font-weight: var(--fw-medium);
+}
+
+.sc-turns__row {
+  display: grid;
+  grid-template-columns: 7.5rem minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: var(--sp-3);
+  width: 100%;
+  min-height: var(--h-row);
+  padding: var(--sp-2) var(--sp-4);
+  border: 0;
+  background: transparent;
+  color: var(--ink-2);
+  font: inherit;
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--dur-1) var(--ease);
+}
+
+.sc-turns__row:hover {
+  background: var(--raised);
+}
+
+.sc-turns__row[aria-current='step'] {
+  background: var(--raised);
+  color: var(--ink);
+}
+
+.sc-turns__row:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.sc-turns__did {
+  display: grid;
+  gap: 2px;
+}
+
+.sc-turns__quiet,
+.sc-turns__posts {
+  color: var(--ink-3);
+}
+
+.sc-turns__posts {
+  font-size: var(--fs-micro);
+  white-space: nowrap;
 }
 
 .sc-radio__empty {
@@ -1060,22 +1160,24 @@
   transition: clip-path var(--dur-reveal) var(--ease);
 }
 
+/* Only when the reveal happens on screen: an inquiry opened already revealed
+   (from the analysis, or on a return) is simply there. */
 @starting-style {
-  .sc-verdict__line {
+  .sc-inquiry[data-arrive='true'] .sc-verdict__line {
     clip-path: inset(0 100% 0 0);
   }
 }
 
 /* The answer, then its evidence, then the record: three beats, each once. */
-.sc-verdict__you,
-.sc-key {
+.sc-inquiry[data-arrive='true'] .sc-verdict__you,
+.sc-inquiry[data-arrive='true'] .sc-key {
   animation: sc-arrive var(--dur-2) var(--ease) var(--delay-reveal) backwards;
 }
 
-.sc-facts,
-.sc-votes,
-.sc-costs,
-.sc-findings > .sc-method {
+.sc-inquiry[data-arrive='true'] .sc-facts,
+.sc-inquiry[data-arrive='true'] .sc-votes,
+.sc-inquiry[data-arrive='true'] .sc-costs,
+.sc-inquiry[data-arrive='true'] .sc-findings > .sc-method {
   animation: sc-arrive var(--dur-2) var(--ease) calc(2 * var(--delay-reveal)) backwards;
 }
 
@@ -1418,16 +1520,26 @@
 }
 
 @starting-style {
-  .sc-cost__fill--slower {
+  .sc-inquiry[data-arrive='true'] .sc-cost__fill--slower {
     clip-path: inset(0 100% 0 0);
   }
-  .sc-cost__fill--faster {
+  .sc-inquiry[data-arrive='true'] .sc-cost__fill--faster {
     clip-path: inset(0 0 0 100%);
   }
 }
 
 .sc-cost__fig {
   text-align: right;
+  font-weight: var(--fw-medium);
+}
+
+/* The few decisions that mattered most, by measured size, whoever made them. */
+.sc-cost[data-impact='large'] .sc-cost__fig {
+  font-weight: var(--fw-semibold);
+}
+
+.sc-cost[data-impact='large'] .sc-cost__num {
+  color: var(--ink);
   font-weight: var(--fw-semibold);
 }
 
@@ -1737,10 +1849,6 @@
 
   .sc-radio__list {
     max-height: min(60vh, 520px);
-  }
-
-  .sc-team--loading {
-    grid-template-columns: minmax(0, 1fr);
   }
 }
 
@@ -2262,4 +2370,8 @@
   .tm-row__go {
     grid-area: go;
   }
+}
+
+.sc-turns__row > .sc-tag {
+  justify-self: start;
 }

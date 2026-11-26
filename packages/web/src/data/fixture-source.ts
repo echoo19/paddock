@@ -48,7 +48,8 @@ import entriesJson from '../../fixtures/entries.json';
 import raceResultJson from '../../fixtures/race-8.result.json';
 import trackJson from '../../fixtures/track.geometry.json';
 import raceReplayUrl from '../../fixtures/race-8.replay.json?url';
-import rulesetJson from '../../../../rules/formula-a-v1.json';
+// The ruleset the fixture entries were recorded under (scripts/fixture-data.ts says why).
+import rulesetJson from '../../fixtures/ruleset.recorded.json';
 import { checkReplay } from './schema';
 import { FixtureTeams } from './fixture-teams';
 import type { TeamListItem, TeamLiveView } from '../team/live';
@@ -66,6 +67,7 @@ import {
   type LiveEvent,
   type RulesInfo,
   type StartRaceRequest,
+  type AppAnalytics,
 } from './types';
 
 export const FIXTURE_RACE_ID = 'race-8';
@@ -857,6 +859,10 @@ export class FixtureDataSource implements DataSource {
 
   listTeams(): Promise<TeamListItem[]> {
     return this.teams().listTeams();
+  }
+
+  teamAnalytics(): Promise<AppAnalytics> {
+    return this.teams().teamAnalytics();
   }
 
   getTeamLive(id: string): Promise<TeamLiveView> {

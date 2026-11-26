@@ -85,6 +85,11 @@ twice. In fixture mode the sessions come from `fixtures/showcase/data/`, written
 truth into the generated fixture data (`scripts/fixture-teams.ts`), and one of them is played as
 if live; `?fixtures=1&team_step=<ms>` sets its pace.
 
+`#/teams?tab=analysis[&section=time|votes|reasons|usage|report]` is the Analysis tab: the
+showcase's analysis over every closed session (`GET /api/operator/team-analytics`, a truth read
+of every session it returns), read only when the operator presses Open the analysis. In fixture
+mode it reads the fixture bundle's index and leaves out the session played as if live.
+
 ## The showcase
 
 `src/showcase/` is the page `paddock export-showcase` ships (DESIGN.md section 10). It never
@@ -98,8 +103,18 @@ pnpm --filter @paddock/web dev:showcase       # the page in dev, reading fixture
 pnpm --filter @paddock/web e2e:showcase       # build, assemble, and the Playwright suite from disk, offline
 ```
 
+The browser suites write their screenshots to `<repo>/.tmp/web-screens/`. The tracked captures
+under `artifacts/screens/showcase/` and `artifacts/screens/team/` are rewritten only when asked:
+
+```sh
+PADDOCK_SCREENS=1 pnpm --filter @paddock/web e2e
+```
+
 The page's routes own the hash: `#/`, `#/team/<session_id>` (optionally `?at=<seq>`, the event
-in the build's timeline to open at), `#/team/<session_id>/inquiry`. The app shows the same page
+in the build's timeline to open at), `#/team/<session_id>/inquiry` (optionally `?cost=<role>`, that
+seat's decisions, or `?vote=<role|steward>`, one vote), `#/analysis` and
+`#/analysis/<time|votes|reasons|usage|report>`. The analysis draws only from the index's
+per-team `stats`; it never loads a team document or a replay. The app shows the same page
 in fixture mode at `#/showcase` (with the same routes under it), reading the fixture bundle that
 the build serves at `showcase/data/`. `pnpm build` builds both.
 
