@@ -319,7 +319,9 @@ export function timeScales(rows: readonly AnalysisRow[]): Record<TimeColumn, Col
     powertrain: seat('powertrain'),
     chassis: seat('chassis'),
     race_engineer: seat('race_engineer'),
-    net: columnScale(rows.flatMap((r) => (r.stats ? [r.final_time_s - r.stats.baseline_time_s] : []))),
+    net: columnScale(
+      rows.flatMap((r) => (r.stats ? [r.final_time_s - r.stats.baseline_time_s] : [])),
+    ),
   };
 }
 

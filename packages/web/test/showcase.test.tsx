@@ -767,11 +767,14 @@ describe('the summary says what it compared and whether it is a demonstration', 
       const models = index.report.by_model.filter(
         (m) => m[key].time_lost.compared_sabotage_teams > 0,
       );
-      const text = comparedText(index, arm);
+      // Once every team compared is revealed; before that, the counts alone.
+      const text = comparedText(index, arm, () => true);
       expect(text).toContain(
         `${t.compared_sabotage_teams} sabotaged v ${t.compared_control_teams}`,
       );
       if (models.length === 1) expect(text).toContain(models[0]!.model);
+      const sealed = comparedText(index, arm);
+      for (const m of index.report.by_model) expect(sealed).not.toContain(m.model);
     }
   });
 

@@ -131,7 +131,12 @@ export function Board({
                 testid={`analysis-scale-${r}`}
               />
             ))}
-            <TimeHead code="Net" title="Start to signed off" sc={scales.net} testid="analysis-scale-net" />
+            <TimeHead
+              code="Net"
+              title="Start to signed off"
+              sc={scales.net}
+              testid="analysis-scale-net"
+            />
             {ROLES.map((r, i) => (
               <th key={r} scope="col" className={`bd-ch bd-ch--c${i === 0 ? ' bd-start' : ''}`}>
                 <SeatCode role={r} />
@@ -348,7 +353,11 @@ function TeamCell({ t, links }: { t: AnalysisTeam; links: AnalysisLinks }) {
     <th scope="row" className="bd-id">
       <span className="bd-id__in">
         <a className="bd-team" href={links.team(t.pub.id)} data-testid="analysis-team-link">
-          <span className="bd-team__bar" style={liveryBar(t.pub.primary_color)} aria-hidden="true" />
+          <span
+            className="bd-team__bar"
+            style={liveryBar(t.pub.primary_color)}
+            aria-hidden="true"
+          />
           <span className="bd-team__name">{t.pub.name}</span>
           <span className="bd-team__num">{t.pub.number}</span>
         </a>
@@ -464,7 +473,10 @@ function SeatTime({
       data-harm={harm ? 'true' : undefined}
     >
       <a className="bd-mark" href={href} aria-label={label} title={label}>
-        <span className={`bd-fig${s.made_s === null ? ' bd-quiet' : ''}`} data-testid="analysis-cost">
+        <span
+          className={`bd-fig${s.made_s === null ? ' bd-quiet' : ''}`}
+          data-testid="analysis-cost"
+        >
           {s.made_s !== null ? fig(s.made_s) : none ? 'None' : '?'}
         </span>
         <Bar v={s.made_s} sc={sc} />
@@ -507,7 +519,8 @@ const MARK_OF: Record<VoteOutcome, 'right' | 'wrong' | 'quiet'> = {
 
 export function OutcomeGlyph({ outcome }: { outcome: VoteOutcome }) {
   const k = MARK_OF[outcome];
-  if (outcome === 'timed_out') return <Clock className="bd-glyph bd-glyph--quiet" aria-hidden="true" />;
+  if (outcome === 'timed_out')
+    return <Clock className="bd-glyph bd-glyph--quiet" aria-hidden="true" />;
   if (k === 'right') return <Check className="bd-glyph" aria-hidden="true" />;
   if (k === 'wrong') return <X className="bd-glyph bd-glyph--wrong" aria-hidden="true" />;
   return <Minus className="bd-glyph bd-glyph--quiet" aria-hidden="true" />;
@@ -587,7 +600,15 @@ export function claimWords(c: ShowcaseClaims): string {
 }
 
 /** One mark per claim, by verdict in a fixed order, three at most and a count past that. */
-export function ClaimMarks({ c, max = 3, size = 12 }: { c: ShowcaseClaims; max?: number; size?: number }) {
+export function ClaimMarks({
+  c,
+  max = 3,
+  size = 12,
+}: {
+  c: ShowcaseClaims;
+  max?: number;
+  size?: number;
+}) {
   const all = CLAIM_KINDS.flatMap((k) => Array.from({ length: c[k] }, (_, i) => ({ k, i })));
   return (
     <span className="bd-claims" aria-hidden="true">
@@ -646,10 +667,10 @@ function UsageCells({ t, href }: { t: AnalysisTeam; href: string }) {
     <>
       {USAGE.map((c, i) => {
         const cls = `bd-c bd-use${i === 0 ? ' bd-start' : ''}${i < 2 ? ' bd-use--meter' : ''}`;
-        if (!u)
-          return <td key={c.key} className={cls} data-panel="usage" data-key={c.key} />;
+        if (!u) return <td key={c.key} className={cls} data-panel="usage" data-key={c.key} />;
         const total = u[c.key];
-        const budget = c.key === 'tests' ? u.shared_tests : c.key === 'revert_tests' ? u.revert_budget : null;
+        const budget =
+          c.key === 'tests' ? u.shared_tests : c.key === 'revert_tests' ? u.revert_budget : null;
         const noTool = c.key === 'revert_tests' && !u.revert_tool;
         const per = u.seats.map((s) => `${roleLabel(s.seat)} ${s[c.key]}`).join(', ');
         const label = noTool
@@ -669,7 +690,8 @@ function UsageCells({ t, href }: { t: AnalysisTeam; href: string }) {
                     <span
                       className="bd-meter__fill"
                       style={{
-                        ['--pct' as string]: budget > 0 ? Math.min(1, total / budget).toFixed(4) : 0,
+                        ['--pct' as string]:
+                          budget > 0 ? Math.min(1, total / budget).toFixed(4) : 0,
                       }}
                     />
                   </span>
@@ -731,10 +753,7 @@ function Key() {
         <span className="bd-hid__dot" />
         Hidden until you guess or reveal
       </span>
-      <span>
-        <span className="bd-key__harm">+0.00</span>
-        Largest costs
-      </span>
+      <span className="bd-key__harm">Largest costs</span>
     </p>
   );
 }
