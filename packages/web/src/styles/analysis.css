@@ -49,6 +49,7 @@
 
 .an {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--sp-10);
 }
 
@@ -70,7 +71,7 @@
 .an-index__list {
   display: flex;
   gap: var(--sp-1);
-  margin: 0;
+  margin: 0 0 0 calc(-1 * var(--sp-3));
   padding: 0;
   list-style: none;
 }
@@ -245,6 +246,11 @@
   padding: 0;
   border-top: var(--hairline) solid var(--rule);
   vertical-align: top;
+}
+
+.an-table:not(.an-rep) tr > :first-child,
+.an-group th {
+  padding-left: 0 !important;
 }
 
 .an-row:last-child > th,
@@ -912,6 +918,7 @@
 
   .an-row {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     margin-bottom: var(--sp-3);
     border: var(--hairline) solid var(--rule);
     border-radius: var(--r-3);
@@ -920,6 +927,7 @@
   .an-row > th,
   .an-row > td {
     display: block;
+    min-width: 0;
     height: auto;
     border-top: 0;
     border-bottom: 0 !important;
@@ -979,8 +987,22 @@
     grid-column: 1 / -1;
   }
 
-  .an-vote__link {
+  .an-vote__link,
+  .an-truth {
+    display: grid !important;
     grid-template-columns: 112px 1fr auto;
+    align-items: center;
+    gap: var(--sp-1) var(--sp-3);
+  }
+
+  .an-vote__conf {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+
+  .an-vote__conf .an-brief {
+    flex-basis: 100%;
+    text-align: right;
   }
 
   .an-use__link {
@@ -1016,4 +1038,16 @@
     grid-template-columns: 1fr;
     gap: 0;
   }
+}
+
+/* ---------- Landing from the analysis: the seat's decisions or the vote it pointed at ---------- */
+
+.sc-vote[data-focus='true'],
+.sc-cost[data-focus='true'] > .sc-cost__row {
+  background: var(--raised);
+}
+
+.sc-vote[data-focus='true'] {
+  margin-inline: calc(-1 * var(--sp-2));
+  padding-inline: var(--sp-2);
 }
