@@ -1780,6 +1780,12 @@
     grid-column: 2;
   }
 
+  /* Narrower columns: the compared model may take a third line once revealed. */
+  .sc-headline[data-id='time_lost'] .sc-fig__count {
+    min-height: calc(3 * var(--lh-micro));
+    -webkit-line-clamp: 3;
+  }
+
   .sc-headline,
   .sc-headline + .sc-headline {
     grid-template-rows: none;

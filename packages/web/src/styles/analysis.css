@@ -224,6 +224,12 @@
   line-height: var(--lh-small);
 }
 
+/* Every column has a width, so on a wider screen the spare room is shared by all of them,
+   in proportion, instead of opening a gap after the team. */
+.bd-w-id {
+  width: 256px;
+}
+
 .bd-w-time {
   width: 56px;
 }
@@ -450,7 +456,7 @@
 
 .bd-kind {
   flex: none;
-  width: 80px;
+  width: 84px;
   color: var(--ink-2);
 }
 
