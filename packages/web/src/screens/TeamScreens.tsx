@@ -391,6 +391,15 @@ function TeamInquiry({
   };
 
   const doc = record ? teamDocOf(record) : null;
+  // Once read, the showcase's inquiry is the section, with its own heading.
+  if (record && doc)
+    return (
+      <div data-testid="team-inquiry" data-read="true">
+        <RevealProvider>
+          <Inquiry row={{ session_id: id, name }} doc={doc} source={source} trackName={trackName} />
+        </RevealProvider>
+      </div>
+    );
   return (
     <section
       className="sc-inquiry tm-inquiry"
@@ -404,11 +413,7 @@ function TeamInquiry({
         </h2>
         <span className="sc-inquiry__team">{name}</span>
       </header>
-      {record && doc ? (
-        <RevealProvider>
-          <Inquiry row={{ session_id: id, name }} doc={doc} source={source} trackName={trackName} />
-        </RevealProvider>
-      ) : record ? (
+      {record ? (
         <EarlyTruth record={record} closed={closed} onAgain={() => read(!closed)} />
       ) : (
         <div className="tm-seal" data-testid="inquiry-sealed">
