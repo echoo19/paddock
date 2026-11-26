@@ -63,6 +63,9 @@ if [ "$MODE" = "full" ]; then
   step "rust gate tests" cargo test --release -p sim-gates
   step "gate, golden, and exploit tests" pnpm test:gates
   step "e2e tests" pnpm test:e2e
+  # The web UI's own browser suites: the app in fixture mode, and the exported showcase
+  # opened from disk with the browser offline.
+  step "web browser tests (app and offline showcase)" pnpm --filter @paddock/web run e2e
 fi
 
 printf '\n==> summary (%s)\n' "$MODE"
