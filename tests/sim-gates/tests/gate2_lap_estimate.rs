@@ -382,7 +382,10 @@ fn theoretical_lap_is_close_to_an_independent_quasi_steady_estimate() {
     grip["aero"]["front_wing_pct"] = 100.into();
     grip["aero"]["rear_wing_pct"] = 100.into();
     grip["tires"]["compound"] = "soft".into();
-    designs.push(("AWD, full wings, soft".to_owned(), grip));
+    // Under the frozen prices the grip car on the reference tier 3 engine is 103 points; it
+    // is a grip car, so the engine steps down to keep it legal.
+    grip["powertrain"]["engine_tier"] = 2.into();
+    designs.push(("AWD, full wings, soft, T2".to_owned(), grip));
     let mut slim = example("design.reference.json");
     slim["powertrain"]["drivetrain"] = "FWD".into();
     slim["powertrain"]["engine_tier"] = 5.into();

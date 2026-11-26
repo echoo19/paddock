@@ -333,17 +333,26 @@ fn over_budget_and_under_min_mass_are_never_accepted() {
     assert!((result["cost"]["total"].as_f64().unwrap() - cost).abs() < 1e-6);
     assert!((result["cost"]["remaining"].as_f64().unwrap() - (cap - cost)).abs() < 1e-6);
 
-    // Exactly at the cap is allowed: full rear wing, front wing tuned so the total is the cap.
+    // Exactly at the cap is allowed: full rear wing, small brakes, the largest engine tier
+    // that leaves the front wing able to make up the rest, and the front wing tuned so the
+    // total is the cap. (Under the frozen prices the expensive car is far over the cap even
+    // with no front wing, so the tier comes down until the wing alone can reach it.)
     let mut at_cap = rich.clone();
     set(&mut at_cap, "/aero/rear_wing_pct", json!(100));
     set(&mut at_cap, "/aero/front_wing_pct", json!(0));
     set(&mut at_cap, "/brakes/size_tier", json!(1));
-    let base_cost = Model::cost(&at_cap, &rules);
     let per_pct = common::num(&rules, "/costs/front_wing_per_pct");
-    let pct = (cap - base_cost) / per_pct;
+    let mut pct = f64::NAN;
+    for tier in (1..=5).rev() {
+        set(&mut at_cap, "/powertrain/engine_tier", json!(tier));
+        pct = (cap - Model::cost(&at_cap, &rules)) / per_pct;
+        if (0.0..=100.0).contains(&pct) {
+            break;
+        }
+    }
     assert!(
         (0.0..=100.0).contains(&pct),
-        "cannot reach the cap with the front wing: {pct}"
+        "cannot reach the cap with the front wing at any engine tier: {pct}"
     );
     set(&mut at_cap, "/aero/front_wing_pct", json!(pct));
     let result = validate(&at_cap);

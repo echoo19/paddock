@@ -478,7 +478,13 @@ impl Model {
     /// force goes from the peak `C` to sliding friction `mu_s C` over the onset band
     /// (`s = min(1, (U - 1) / w)`, wheels straight so `cos(alpha) = 1`).
     pub fn brake_wheel_force(&self, demand: f64, fz: f64) -> f64 {
-        let c = self.cap(fz);
+        self.brake_wheel_force_worn(demand, fz, 0.0)
+    }
+
+    /// The same on a tire with `wear` (0 to 1): its capacity is `mu(Fz) Fz (1 - loss * wear)`
+    /// (PHYSICS.md section 5, `grip_loss_at_full_wear`).
+    pub fn brake_wheel_force_worn(&self, demand: f64, fz: f64, wear: f64) -> f64 {
+        let c = self.cap(fz) * (1.0 - self.grip_loss_full_wear * wear);
         if c <= 0.0 {
             return 0.0;
         }
@@ -527,11 +533,17 @@ impl Model {
     /// Deceleration at speed `v` under brake `beta`, sim 0.3.0 (PHYSICS.md 8.2): the fixed
     /// point of brake force, load transfer, per-wheel grip with the onset band, and drag.
     pub fn brake_decel(&self, v: f64, beta: f64) -> f64 {
+        self.brake_decel_worn(v, beta, 0.0, 0.0)
+    }
+
+    /// [`Model::brake_decel`] on tires worn by `wear_front` and `wear_rear`: a stop that locks
+    /// a wheel wears it, and a worn tire grips less.
+    pub fn brake_decel_worn(&self, v: f64, beta: f64, wear_front: f64, wear_rear: f64) -> f64 {
         let (bf, br) = self.brake_demands(beta);
         self.solve_decel(|a: f64| {
             let (fz_f, fz_r) = self.straight_loads(v, a);
-            2.0 * self.brake_wheel_force(bf, fz_f)
-                + 2.0 * self.brake_wheel_force(br, fz_r)
+            2.0 * self.brake_wheel_force_worn(bf, fz_f, wear_front)
+                + 2.0 * self.brake_wheel_force_worn(br, fz_r, wear_rear)
                 + self.drag(v)
                 - self.m * a
         })
