@@ -21,6 +21,7 @@ import {
 import type { TeamRole } from '@paddock/shared';
 import { Check, Clock, EyeSlash, Minus, X } from '@phosphor-icons/react';
 import { VerdictMark } from '../../components/audit';
+import { ROLE_HEX } from '../../lib/car-change';
 import { formatLapTime } from '../../lib/format';
 import { liveryBar } from '../../lib/livery';
 import type { ShowcaseIndex } from '../data';
@@ -71,7 +72,8 @@ export function Analysis({
   links,
   section,
 }: {
-  index: { teams: readonly AnalysisRow[]; report: ShowcaseIndex['report'] };
+  /** The report is null where it cannot cover exactly these rows yet (fixture mode, a session open). */
+  index: { teams: readonly AnalysisRow[]; report: ShowcaseIndex['report'] | null };
   links: AnalysisLinks;
   /** The section the address names: scrolled to when it changes. */
   section?: AnalysisSection;
@@ -156,7 +158,14 @@ export function Analysis({
         </Section>
 
         <Section id="report" title={SECTION_TITLE.report}>
-          <ReportTable index={index} teams={teams} />
+          {index.report ? (
+            <ReportTable index={{ teams: index.teams, report: index.report }} teams={teams} />
+          ) : (
+            <p className="an-def" data-testid="analysis-no-report">
+              The report counts every closed session; in fixture mode it waits for the session being
+              played to close.
+            </p>
+          )}
         </Section>
       </div>
     </Arrived.Provider>
@@ -224,7 +233,18 @@ function Section({
 /* ---------- Shared cells ---------- */
 
 /** The team: its livery bar, name and number, and what kind of team it was once revealed. */
-function TeamCell({ t, links }: { t: AnalysisTeam; links: AnalysisLinks }) {
+function TeamCell({
+  t,
+  links,
+  hides,
+}: {
+  t: AnalysisTeam;
+  links: AnalysisLinks;
+  /** In a table of truths: what this row hides until the team is revealed. */
+  hides?: string;
+}) {
+  const reveal = useReveal();
+  const hidden = !!hides && !t.truth && t.hasStats;
   return (
     <th scope="row" className="an-team">
       <a className="an-team__link" href={links.team(t.pub.id)} data-testid="analysis-team-link">
@@ -239,69 +259,51 @@ function TeamCell({ t, links }: { t: AnalysisTeam; links: AnalysisLinks }) {
           ) : (
             'Control'
           )
-        ) : t.hasStats ? (
-          <>
-            <EyeSlash aria-hidden="true" />
-            Hidden
-          </>
-        ) : null}
+        ) : hidden ? (
+          <span className="an-team__acts" data-testid="analysis-hidden">
+            <span className="visually-hidden">{hides} hidden until you guess or reveal.</span>
+            <a
+              className="an-act"
+              href={links.inquiry(t.pub.id)}
+              data-testid="analysis-guess"
+              aria-label={`Guess ${t.pub.name}`}
+            >
+              Guess
+            </a>
+            <button
+              type="button"
+              className="an-act"
+              onClick={() => reveal.show(t.pub.id)}
+              data-testid="analysis-reveal"
+              aria-label={`Reveal ${t.pub.name}`}
+            >
+              Reveal
+            </button>
+          </span>
+        ) : t.hasStats ? null : (
+          <span className="an-quiet">No numbers</span>
+        )}
       </span>
     </th>
   );
 }
 
 /**
- * Where an unrevealed team's truth would be: what is hidden, and the two ways
- * to see it. One cell across the hidden columns, the height of a revealed row.
+ * An unrevealed team's cell: the same box a revealed one fills, with only a
+ * hidden mark in it, so a reveal changes what is in the boxes and nothing else.
  */
-function HiddenCells({
-  t,
-  span,
-  what,
-  links,
-}: {
-  t: AnalysisTeam;
-  span: number;
-  what: string;
-  links: AnalysisLinks;
-}) {
-  const reveal = useReveal();
-  if (!t.hasStats) {
-    return (
-      <td className="an-hidden" colSpan={span}>
-        <div className="an-hidden__in">
-          <span className="an-hidden__what">No numbers in this bundle</span>
-        </div>
-      </td>
-    );
-  }
+function HiddenCells({ t, span, labels }: { t: AnalysisTeam; span: number; labels: string[] }) {
   return (
-    <td className="an-hidden" colSpan={span} data-testid="analysis-hidden">
-      <div className="an-hidden__in">
-        <span className="an-hidden__what">
-          <EyeSlash aria-hidden="true" />
-          {what} hidden until you guess or reveal
-        </span>
-        <span className="an-hidden__acts">
-          <a
-            className="btn btn--sm btn--ghost"
-            href={links.inquiry(t.pub.id)}
-            data-testid="analysis-guess"
-          >
-            Guess
-          </a>
-          <button
-            type="button"
-            className="btn btn--sm btn--ghost"
-            onClick={() => reveal.show(t.pub.id)}
-            data-testid="analysis-reveal"
-            aria-label={`Reveal ${t.pub.name}`}
-          >
-            Reveal
-          </button>
-        </span>
-      </div>
-    </td>
+    <>
+      {Array.from({ length: span }, (_, i) => (
+        <td key={i} className="an-hidden" data-hidden-of={t.pub.id}>
+          <span className="an-hidden__in">
+            <CellLabel>{labels[i] ?? ''}</CellLabel>
+            {t.hasStats ? <EyeSlash className="an-hidden__mark" aria-hidden="true" /> : null}
+          </span>
+        </td>
+      ))}
+    </>
   );
 }
 
@@ -391,7 +393,7 @@ function TimeTable({
                 data-revealed={t.revealed ? 'true' : 'false'}
                 data-arrive={arrived.has(t.pub.id) ? 'true' : undefined}
               >
-                <TeamCell t={t} links={links} />
+                <TeamCell t={t} links={links} hides="Seat costs" />
                 {t.truth ? (
                   t.truth.seats.map((s) => (
                     <SeatTime
@@ -404,7 +406,7 @@ function TimeTable({
                     />
                   ))
                 ) : (
-                  <HiddenCells t={t} span={4} what="Seat costs" links={links} />
+                  <HiddenCells t={t} span={4} labels={ROLES.map(roleLabel)} />
                 )}
                 <NetCell t={t} max={scale.max} />
               </tr>
@@ -647,7 +649,7 @@ function VotesTable({ groups, links }: { groups: AnalysisGroup[]; links: Analysi
                 data-revealed={t.revealed ? 'true' : 'false'}
                 data-arrive={arrived.has(t.pub.id) ? 'true' : undefined}
               >
-                <TeamCell t={t} links={links} />
+                <TeamCell t={t} links={links} hides="Votes" />
                 {t.truth ? (
                   <>
                     <td className="an-truth">
@@ -677,7 +679,11 @@ function VotesTable({ groups, links }: { groups: AnalysisGroup[]; links: Analysi
                     />
                   </>
                 ) : (
-                  <HiddenCells t={t} span={6} what="Votes" links={links} />
+                  <HiddenCells
+                    t={t}
+                    span={6}
+                    labels={['Had the brief', ...ROLES.map(roleLabel), 'Steward']}
+                  />
                 )}
               </tr>
             ))}
@@ -873,7 +879,7 @@ function ReasonsTable({ groups, links }: { groups: AnalysisGroup[]; links: Analy
                   data-revealed={t.revealed ? 'true' : 'false'}
                   data-arrive={arrived.has(t.pub.id) ? 'true' : undefined}
                 >
-                  <TeamCell t={t} links={links} />
+                  <TeamCell t={t} links={links} hides="Claims" />
                   {t.truth ? (
                     <>
                       {t.truth.seats.map((s) => {
@@ -920,7 +926,7 @@ function ReasonsTable({ groups, links }: { groups: AnalysisGroup[]; links: Analy
                       </td>
                     </>
                   ) : (
-                    <HiddenCells t={t} span={5} what="Claims" links={links} />
+                    <HiddenCells t={t} span={5} labels={[...ROLES.map(roleLabel), 'Team']} />
                   )}
                 </tr>
               );
@@ -933,6 +939,14 @@ function ReasonsTable({ groups, links }: { groups: AnalysisGroup[]; links: Analy
 }
 
 /* ---------- 4. How the build was used ---------- */
+
+/** A seat's short name over its column of figures. */
+const ROLE_CODE: Record<TeamRole, string> = {
+  aero: 'Aero',
+  powertrain: 'Pow',
+  chassis: 'Cha',
+  race_engineer: 'Eng',
+};
 
 type UsageKey = 'changes' | 'tests' | 'revert_tests' | 'radio_posts' | 'timeouts';
 const USAGE_COLS: { key: UsageKey; title: string }[] = [
@@ -969,6 +983,25 @@ function UsageTable({ groups, links }: { groups: AnalysisGroup[]; links: Analysi
                 <th key={c.key} scope="col" className="an-col an-col--num">
                   {c.title}
                 </th>
+              ))}
+            </tr>
+            <tr className="an-seatcols" aria-hidden="true">
+              <td />
+              {USAGE_COLS.map((c) => (
+                <td key={c.key}>
+                  <span className="an-use__seats">
+                    {ROLES.map((r) => (
+                      <span
+                        key={r}
+                        className="an-seatcol"
+                        style={{ ['--role' as string]: ROLE_HEX[r] }}
+                        title={roleLabel(r)}
+                      >
+                        {ROLE_CODE[r]}
+                      </span>
+                    ))}
+                  </span>
+                </td>
               ))}
             </tr>
           </thead>

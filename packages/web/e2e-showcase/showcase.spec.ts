@@ -532,7 +532,7 @@ test('the analysis hides each team until it is revealed, without moving the othe
   await open(page, '#/analysis/time');
   const rows = page.getByTestId('analysis-row');
   const order = async () => rows.evaluateAll((els) => els.map((e) => e.getAttribute('data-team')));
-  const before = await order();
+  const before0 = await order();
   // Nothing of any team's truth is in the page.
   await expect(
     page.locator('[data-brief], [data-outcome], [data-testid="analysis-cost"]'),
@@ -541,13 +541,17 @@ test('the analysis hides each team until it is revealed, without moving the othe
   const target = fx.exposed.row;
   const time = page.getByTestId('analysis-time-table');
   const targetRow = time.locator(`[data-team="${target.session_id}"]`);
-  const other = time
-    .locator('[data-testid="analysis-row"]')
-    .filter({ hasNot: page.locator(`[data-team="${target.session_id}"]`) });
-  const otherBox = await time
-    .locator(`[data-testid="analysis-row"]:not([data-team="${target.session_id}"])`)
-    .last()
-    .boundingBox();
+  // Where every other team's rows sit on the page, in every table.
+  const others = page.locator(
+    `[data-testid="analysis-row"]:not([data-team="${target.session_id}"])`,
+  );
+  const tops = () =>
+    others.evaluateAll((els) =>
+      els.map((e) => Math.round(e.getBoundingClientRect().top + window.scrollY)),
+    );
+  // Measured once the type has loaded, so only the reveal can move anything.
+  await page.evaluate(() => document.fonts.ready);
+  const before = await tops();
   await targetRow.scrollIntoViewIfNeeded();
   await targetRow.getByTestId('analysis-reveal').click();
   // The arrival, frame by frame: the row fades in and its bars wipe out from zero, once.
@@ -560,13 +564,9 @@ test('the analysis hides each team until it is revealed, without moving the othe
   await expect(targetRow).toHaveAttribute('data-revealed', 'true');
   await expect(targetRow.getByTestId('analysis-cost')).toHaveCount(4);
   await expect(targetRow.locator('[data-brief="true"]')).toHaveCount(1);
-  expect(await order()).toEqual(before);
-  const otherAfter = await time
-    .locator(`[data-testid="analysis-row"]:not([data-team="${target.session_id}"])`)
-    .last()
-    .boundingBox();
-  expect(otherAfter?.height).toBe(otherBox?.height);
-  expect(await other.count()).toBeGreaterThan(0);
+  expect(await order()).toEqual(before0);
+  // Nothing else moved: every other row is where it was, to the pixel.
+  expect(await tops()).toEqual(before);
   // The other teams are still hidden.
   await expect(page.getByTestId('analysis-hidden')).toHaveCount((fx.index.teams.length - 1) * 3);
   await shot(page, 'analysis-one-revealed');
@@ -640,6 +640,22 @@ test('the analysis section links scroll to their section and are deep links', as
 test('the analysis at 390 wide: one block per team, no sideways scroll', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await open(page, '#/analysis');
+  // A reveal on a phone moves no other block either.
+  const first = fx.index.teams[0]!.session_id;
+  const others = page.locator(`[data-testid="analysis-row"]:not([data-team="${first}"])`);
+  const tops = () =>
+    others.evaluateAll((els) =>
+      els.map((e) => Math.round(e.getBoundingClientRect().top + window.scrollY)),
+    );
+  await page.evaluate(() => document.fonts.ready);
+  const before = await tops();
+  await page
+    .getByTestId('analysis-time-table')
+    .locator(`[data-team="${first}"]`)
+    .getByTestId('analysis-reveal')
+    .click();
+  await page.waitForTimeout(400);
+  expect(await tops()).toEqual(before);
   await page.getByTestId('analysis-reveal-all').check();
   await page.waitForTimeout(600);
   const scrollW = await page.evaluate(() => document.documentElement.scrollWidth);

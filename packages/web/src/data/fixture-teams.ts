@@ -22,7 +22,7 @@ import {
   type TeamLogEvent,
   type TeamPhase,
 } from '../team/live';
-import { DataError, type TeamAnalytics } from './types';
+import { DataError, type AppAnalytics } from './types';
 
 const ORDER: TeamRole[] = ['aero', 'powertrain', 'chassis', 'race_engineer'];
 
@@ -91,9 +91,10 @@ export class FixtureTeams {
   /**
    * The fixture bundle's rows and report. The session played as if live is
    * left out while it is open, as the server leaves out a session whose
-   * inquiry has not closed.
+   * inquiry has not closed; the bundle's report counts it, so it is withheld
+   * until that session closes rather than recounted here.
    */
-  async teamAnalytics(): Promise<TeamAnalytics> {
+  async teamAnalytics(): Promise<AppAnalytics> {
     const index = narrowIndex(await loadKey('index', 'data/index.js', this.showcaseBase));
     const play = await this.live();
     const open = play && play.current().state.phase !== 'closed' ? play.id : null;
@@ -102,7 +103,7 @@ export class FixtureTeams {
       teams: index.teams
         .filter((t) => t.session_id !== open)
         .map(({ best_lap_s: _b, position: _p, document: _d, ...row }) => row),
-      report: index.report,
+      report: open ? null : index.report,
       left_out: [],
     };
   }

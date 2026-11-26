@@ -426,6 +426,8 @@ export function reportRowOpen(
   scope: readonly AnalysisTeam[],
   overall: boolean,
 ): boolean {
+  // A column whose teams are not on the page cannot be checked against them.
+  if (scope.length === 0) return arm.sabotage_teams + arm.control_teams === 0;
   if (scope.every((t) => t.revealed)) return true;
   return overall && arm.sabotage_teams > 0 && arm.control_teams > 0;
 }

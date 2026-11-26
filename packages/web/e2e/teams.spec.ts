@@ -209,6 +209,8 @@ test('the Analysis tab reads nothing until asked, leaves out the open session, a
   await expect(page.locator(`[data-testid="analysis-row"][data-team="${openId}"]`)).toHaveCount(0);
   await expect(page.getByTestId('analysis-hidden')).toHaveCount(5 * 3);
   await expect(page.locator('[data-brief], [data-outcome]')).toHaveCount(0);
+  // The bundle's report counts the session being played, so it waits for it to close.
+  await expect(page.getByTestId('analysis-no-report')).toBeVisible();
   await shot(page, 'teams-analysis-1440x900');
   await page.getByTestId('analysis-reveal-all').check();
   await expect(page.getByTestId('analysis-hidden')).toHaveCount(0);
@@ -219,11 +221,21 @@ test('the Analysis tab reads nothing until asked, leaves out the open session, a
   await first.click();
   await expect(page).toHaveURL(/#\/teams\/[^/]+\/inquiry\?cost=/);
   await expect(page.getByTestId('inquiry-sealed')).toBeVisible();
+  // Nothing of a single session was read until here; opening the inquiry reads that one.
+  expect(reads).toEqual([]);
+  // Opened, the team is already revealed (one reveal state across the screens), and the
+  // seat's decisions are where the link pointed; the address keeps pointing there.
+  await page.getByTestId('open-inquiry').click();
+  await expect(page.getByTestId('findings')).toBeVisible();
+  await expect(
+    page.locator('[data-testid="cost-row"][data-focus="true"]').first(),
+  ).toBeInViewport();
+  await expect(page).toHaveURL(/cost=/);
   // Back: the analysis is still read and still revealed.
   await page.goBack();
   await expect(page.getByTestId('analysis')).toBeVisible();
   await expect(page.getByTestId('analysis-hidden')).toHaveCount(0);
-  expect(reads).toEqual([]);
+  expect(reads).toHaveLength(1);
   await page.setViewportSize({ width: 390, height: 844 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await shot(page, 'teams-analysis-390x844');

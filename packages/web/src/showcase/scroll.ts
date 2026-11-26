@@ -15,8 +15,19 @@ const positions = new Map<string, number>();
 /** The key a position is kept under: the view and the team, not the timeline position. */
 function keyOf(r: ShowcaseRoute): string {
   if (r.view === 'team') return `/team/${r.team}${r.inquiry ? '/inquiry' : ''}`;
-  if (r.view === 'analysis') return '/analysis';
   return showcasePath(r);
+}
+
+/**
+ * Set when back or forward has just put a view back where the reader left it,
+ * so the view's own landing (a section link scrolling to its section) stands
+ * down once. Read and cleared by `takeRestored`.
+ */
+let restored = false;
+export function takeRestored(): boolean {
+  const r = restored;
+  restored = false;
+  return r;
 }
 
 let traversal = false;
@@ -53,11 +64,13 @@ export function useScrollMemory(route: ShowcaseRoute, region: RefObject<HTMLElem
     last.current = { key, y: window.scrollY };
     const wasTraversal = traversal;
     traversal = false;
+    restored = false;
     const el = region.current;
     const saved = positions.get(key);
     // Back or forward to a view drawn from the index alone: where the reader left it.
     if (wasTraversal && saved !== undefined && route.view !== 'team') {
       window.scrollTo(0, saved);
+      restored = true;
       return;
     }
     // A team's build places itself once it has loaded; a section link scrolls to its section.

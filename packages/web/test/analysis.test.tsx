@@ -112,15 +112,20 @@ describe('hidden until revealed', () => {
     );
     expect(container.querySelectorAll('[data-testid="analysis-cost"]')).toHaveLength(0);
     expect(container.querySelectorAll('.an-claims, .an-vote, .an-truth')).toHaveLength(0);
+    // The rows' own text, without the column names a phone prints in each cell.
     const rowText = [...container.querySelectorAll('[data-testid="analysis-row"]')]
-      .map((r) => r.textContent)
+      .map((r) => {
+        const c = r.cloneNode(true) as HTMLElement;
+        c.querySelectorAll('.an-cell__label').forEach((l) => l.remove());
+        return c.textContent;
+      })
       .join(' ');
     expect(rowText).not.toMatch(
       /Had the brief|Sabotaged|Control|Timed out|No answer|No one|saboteur/,
     );
     expect(text).not.toMatch(/confidence/);
     for (const kind of container.querySelectorAll('[data-testid="analysis-kind"]'))
-      expect(kind.textContent).toBe('Hidden');
+      expect(kind.textContent).not.toMatch(/Sabotaged|Control/);
     // No seat's cost, in either form, is printed anywhere.
     const nets = new Set(rows.map((r) => signedSeconds(r.final_time_s - r.stats!.baseline_time_s)));
     for (const r of rows)

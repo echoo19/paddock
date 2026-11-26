@@ -23,13 +23,13 @@ import { useData, useLatest, useLiveEvents, useResource } from '../data/hooks';
 import type { AnalysisSection } from '../showcase/analysis/model';
 import type { InquiryFocus } from '../showcase/route';
 import { TeamsAnalysis } from './TeamsAnalysis';
+import { RevealBoundary } from '../showcase/reveal';
 import type { DataSource } from '../data/types';
 import { ROLE_HEX } from '../lib/car-change';
 import { formatDateTime } from '../lib/format';
 import { href, Link } from '../lib/router';
 import type { ShowcaseSource, TeamDoc } from '../showcase/data';
 import { Inquiry } from '../showcase/Inquiry';
-import { RevealProvider } from '../showcase/reveal';
 import { RoleTag } from '../showcase/RoleTag';
 import { roleLabel, trackTitle } from '../showcase/text';
 import { TeamView } from '../showcase/TeamView';
@@ -274,10 +274,11 @@ export function TeamScreen({
           id,
           ...(seq !== null ? { at: seq } : {}),
           ...(inquiry ? { inquiry: true } : {}),
+          ...(inquiry && focus ? { focus } : {}),
         }),
       );
     },
-    [id, inquiry],
+    [id, inquiry, focus],
   );
 
   const inquiryRef = useRef<HTMLDivElement>(null);
@@ -461,11 +462,20 @@ function TeamInquiry({
   };
 
   const doc = record ? teamDocOf(record) : null;
+  // Once read, a link to one seat's decisions or one vote lands on it (if the team is revealed).
+  const readRef = useRef<HTMLDivElement>(null);
+  const focusKey = focus ? `${focus.kind}:${focus.seat}` : '';
+  useEffect(() => {
+    if (!record || !focusKey) return;
+    readRef.current
+      ?.querySelector<HTMLElement>('[data-focus="true"]')
+      ?.scrollIntoView?.({ block: 'center' });
+  }, [record, focusKey]);
   // Once read, the showcase's inquiry is the section, with its own heading.
   if (record && doc)
     return (
-      <div data-testid="team-inquiry" data-read="true">
-        <RevealProvider>
+      <div data-testid="team-inquiry" data-read="true" ref={readRef}>
+        <RevealBoundary>
           <Inquiry
             row={{ session_id: id, name }}
             doc={doc}
@@ -473,7 +483,7 @@ function TeamInquiry({
             trackName={trackName}
             focus={focus}
           />
-        </RevealProvider>
+        </RevealBoundary>
       </div>
     );
   return (

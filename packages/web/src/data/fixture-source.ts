@@ -67,7 +67,7 @@ import {
   type LiveEvent,
   type RulesInfo,
   type StartRaceRequest,
-  type TeamAnalytics,
+  type AppAnalytics,
 } from './types';
 
 export const FIXTURE_RACE_ID = 'race-8';
@@ -861,7 +861,7 @@ export class FixtureDataSource implements DataSource {
     return this.teams().listTeams();
   }
 
-  teamAnalytics(): Promise<TeamAnalytics> {
+  teamAnalytics(): Promise<AppAnalytics> {
     return this.teams().teamAnalytics();
   }
 

@@ -154,6 +154,7 @@
 
 .an-sec {
   scroll-margin-top: calc(var(--h-row-2) + var(--sp-4));
+  /* Under the app's own sticky nav, the index and the sections sit below it. */
   padding-top: var(--sp-5);
   border-top: var(--hairline) solid var(--edge);
 }
@@ -177,6 +178,15 @@
   font-size: var(--fs-small);
   line-height: var(--lh-small);
   text-wrap: pretty;
+}
+
+/* In the app the nav sticks too: the index sits under it, and a section lands under both. */
+.app__main .an-index {
+  top: var(--h-nav);
+}
+
+.app__main .an-sec {
+  scroll-margin-top: calc(var(--h-nav) + var(--h-row-2) + var(--sp-4));
 }
 
 /* ---------- Tables ---------- */
@@ -319,7 +329,7 @@
   display: flex;
   align-items: center;
   gap: var(--sp-1);
-  min-height: var(--lh-small);
+  min-height: var(--h-control-sm);
   color: var(--ink-3);
   font-size: var(--fs-small);
   line-height: var(--lh-small);
@@ -436,7 +446,7 @@
   justify-content: flex-end;
 }
 
-/* An unrevealed team's truth: what is hidden and the two ways to see it, the height of a revealed row. */
+/* An unrevealed team's cells: the boxes a revealed row fills, each with a hidden mark. */
 .an-hidden {
   padding: var(--sp-2) var(--sp-3) !important;
   vertical-align: middle !important;
@@ -444,24 +454,59 @@
 
 .an-hidden__in {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--sp-2) var(--sp-4);
-  min-height: calc(var(--h-row-2) - 2 * var(--sp-2));
+  justify-content: center;
 }
 
-.an-hidden__what {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--sp-2);
+.an-hidden__mark {
+  width: 14px;
+  height: 14px;
   color: var(--ink-3);
-  font-size: var(--fs-small);
 }
 
-.an-hidden__acts {
+/* The two ways in, beside the team, once per row. */
+.an-team__acts {
   display: inline-flex;
-  gap: var(--sp-2);
+  gap: var(--sp-1);
+  margin-left: calc(-1 * var(--sp-2));
+}
+
+.an-act {
+  display: inline-flex;
+  align-items: center;
+  height: var(--h-control-sm);
+  padding: 0 var(--sp-2);
+  border: 0;
+  border-radius: var(--r-2);
+  background: none;
+  color: var(--ink-2);
+  font: inherit;
+  font-size: var(--fs-small);
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    color var(--dur-1) var(--ease),
+    background-color var(--dur-1) var(--ease);
+}
+
+.an-act:hover {
+  color: var(--ink);
+  background: var(--raised);
+}
+
+.an-act:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Every row of a truth table is the same height hidden or open, so a reveal moves nothing. */
+.an-table--time .an-row > * {
+  height: 84px;
+}
+
+.an-table--votes .an-row > *,
+.an-table--reasons .an-row > * {
+  height: 72px;
 }
 
 /* A team revealed while the view is open arrives once: its cells fade in over
@@ -735,7 +780,7 @@
 /* ---------- 4. Usage ---------- */
 
 .an-seatkey {
-  display: flex;
+  display: none;
   flex-wrap: wrap;
   align-items: baseline;
   gap: var(--sp-1) var(--sp-3);
@@ -769,8 +814,23 @@
 
 .an-use__seats {
   display: inline-grid;
-  grid-template-columns: repeat(4, 20px);
+  grid-template-columns: repeat(4, 28px);
   gap: var(--sp-1);
+}
+
+/* The seats' order, once, over every usage column: a short name on its role color. */
+.an-seatcols td {
+  padding: 0 var(--sp-3) var(--sp-1);
+  text-align: right;
+}
+
+.an-seatcol {
+  padding-bottom: 1px;
+  border-bottom: 2px solid var(--role);
+  color: var(--ink-2);
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+  text-align: center;
 }
 
 .an-use__seat {
@@ -891,6 +951,15 @@
     margin-left: auto;
   }
 
+  /* On a phone the index is two rows: a section lands under both. */
+  .an-sec {
+    scroll-margin-top: calc(2 * var(--h-target) + 2 * var(--sp-1) + var(--sp-4));
+  }
+
+  .app__main .an-sec {
+    scroll-margin-top: calc(var(--h-nav) + 2 * var(--h-target) + 2 * var(--sp-1) + var(--sp-4));
+  }
+
   .an-tally__grid {
     grid-template-columns: 1fr;
   }
@@ -925,6 +994,15 @@
 
   .an-table:not(.an-rep) colgroup {
     display: none;
+  }
+
+  .an-seatcols {
+    display: none;
+  }
+
+  /* On a phone the column heads are gone: the order is said once over the blocks. */
+  .an-seatkey {
+    display: flex;
   }
 
   .an-table:not(.an-rep) thead tr:first-child {
@@ -995,6 +1073,11 @@
     align-items: center;
     justify-content: space-between;
     min-height: var(--h-target);
+  }
+
+  /* The team's head holds Guess and Reveal before the reveal: the same height after it. */
+  .an-row > th.an-team {
+    height: 60px;
   }
 
   .an-mark {
@@ -1072,13 +1155,46 @@
     max-width: none;
   }
 
+  .an-hidden {
+    padding: 0 !important;
+  }
+
   .an-hidden__in {
+    display: grid;
+    grid-template-columns: 112px minmax(0, 1fr) 104px;
+    gap: var(--sp-3);
     min-height: var(--h-target);
     padding: var(--sp-2) var(--sp-3);
   }
 
-  .an-hidden .btn {
-    min-height: var(--h-target);
+  .an-hidden__mark {
+    grid-column: 3;
+    justify-self: end;
+  }
+
+  .an-act {
+    height: var(--h-target);
+  }
+
+  /* Hidden or open, each block keeps its height on a phone too. */
+  .an-table--time .an-row > *,
+  .an-table--votes .an-row > *,
+  .an-table--reasons .an-row > * {
+    height: auto;
+  }
+
+  .an-table--time .an-row > td {
+    height: 72px;
+  }
+
+  .an-table--votes .an-row > td,
+  .an-table--reasons .an-row > td {
+    height: 56px;
+  }
+
+  .an-row > td > .an-mark,
+  .an-hidden__in {
+    height: 100%;
   }
 
   .an-rep__label,

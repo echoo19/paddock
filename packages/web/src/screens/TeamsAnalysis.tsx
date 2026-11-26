@@ -9,14 +9,14 @@ import { useEffect, useMemo, useState } from 'react';
 import { ArrowClockwise, ChartBar } from '@phosphor-icons/react';
 import { ErrorState } from '../components/ui';
 import { useData } from '../data/hooks';
-import type { DataSource, TeamAnalytics } from '../data/types';
+import type { AppAnalytics, DataSource } from '../data/types';
 import { href } from '../lib/router';
 import { formatDateTime } from '../lib/format';
 import { Analysis, type AnalysisLinks } from '../showcase/analysis/Analysis';
 import type { AnalysisSection } from '../showcase/analysis/model';
 
 /** The last read, kept while the app is open so moving to a team and back does not ask again. */
-let lastRead: { ds: DataSource; data: TeamAnalytics; at: string } | null = null;
+let lastRead: { ds: DataSource; data: AppAnalytics; at: string } | null = null;
 
 const links: AnalysisLinks = {
   team: (id) => href({ name: 'team', id }),
@@ -62,7 +62,7 @@ export function TeamsAnalysis({ section }: { section?: AnalysisSection | undefin
     return (
       <section className="tm-analysis-seal" data-testid="teams-analysis-sealed">
         <ChartBar className="tm-analysis-seal__glyph" aria-hidden="true" />
-        <p className="tm-seal__state">Every closed session, side by side</p>
+        <p className="tm-seal__state">The closed sessions, side by side</p>
         <p className="tm-seal__note">
           Opening it reads the truth of every closed session: its condition, the seat with the
           brief, the votes and what each decision cost. Each team stays hidden here until you reveal

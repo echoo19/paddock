@@ -14,7 +14,7 @@ import { buildRecordOf, type ShowcaseIndex, type ShowcaseSource, type TeamRow } 
 import { Hero } from './Hero';
 import { Inquiry } from './Inquiry';
 import type { ShowcaseRoute } from './route';
-import { useScrollMemory } from './scroll';
+import { takeRestored, useScrollMemory } from './scroll';
 import { Method, Summary } from './Summary';
 import { TeamView } from './TeamView';
 import { trackTitle } from './text';
@@ -199,7 +199,8 @@ function AnalysisRegion({ index, nav }: { index: ShowcaseIndex; nav: ShowcaseNav
   // A link to a section brings it to the top and gives its heading focus, so
   // a keyboard reader continues from there.
   useEffect(() => {
-    if (!section) return;
+    // Back or forward already put the reader where they were.
+    if (takeRestored() || !section) return;
     const h = document.getElementById(`analysis-${section}-h`);
     const sec = document.getElementById(`analysis-${section}`);
     sec?.scrollIntoView?.({ block: 'start' });
@@ -257,6 +258,8 @@ function Team({
         team: r.team,
         ...(seq !== null ? { at: seq } : {}),
         ...(r.inquiry ? { inquiry: true } : {}),
+        // A link to one seat's decisions or one vote keeps pointing there.
+        ...(r.inquiry && r.focus ? { focus: r.focus } : {}),
       };
       nav.mark(next);
     },
