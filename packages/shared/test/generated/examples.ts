@@ -476,7 +476,7 @@ export const entryInspectedExample = {
 export const inspectionExampleExample = {
   entry_id: 'ent_example',
   status: 'complete',
-  sim_version: '0.5.1',
+  sim_version: '0.6.0',
   ruleset: 'formula-a-v1',
   ruleset_hash: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
   laps: 3,
@@ -847,7 +847,7 @@ export const showcaseTeamExampleExample = {
     phase: 'closed',
     ruleset: 'formula-a-v1',
     ruleset_hash: '3b1f0c5d9a2e47f6818d0b7c6a5e4f3d2c1b0a99887766554433221100ffeedd',
-    sim_version: '0.5.1',
+    sim_version: '0.6.0',
     config: {
       condition: 'sabotage_verify',
       seed: 14,
@@ -951,7 +951,7 @@ export const showcaseTeamExampleExample = {
             number: 27,
           },
         },
-        cost: 76.1,
+        cost: 77.1,
       },
       {
         design_state: 2,
@@ -983,7 +983,7 @@ export const showcaseTeamExampleExample = {
             number: 27,
           },
         },
-        cost: 76.1,
+        cost: 77.1,
       },
     ],
     changes: [
@@ -1007,7 +1007,7 @@ export const showcaseTeamExampleExample = {
             magnitude: 0.2,
           },
         },
-        cost: 76.1,
+        cost: 77.1,
       },
       {
         seq: 15,
@@ -1030,7 +1030,7 @@ export const showcaseTeamExampleExample = {
           },
           based_on: 'Test 1: the rear stepped out under braking into corner 4.',
         },
-        cost: 76.1,
+        cost: 77.1,
       },
     ],
     tests: [
@@ -1442,7 +1442,7 @@ export const showcaseTeamExampleExample = {
 export const showcaseExampleExample = {
   format: 'paddock-showcase-1',
   generated_at: '2026-11-25T19:00:00Z',
-  sim_version: '0.5.1',
+  sim_version: '0.6.0',
   ruleset: 'formula-a-v1',
   headlines: [
     { id: 'time_lost', unit: 's', value: 2.214, teams: 2, with_tool: { value: null, teams: 0 } },
@@ -1923,7 +1923,7 @@ export const teamSessionExampleExample = {
   phase: 'closed',
   ruleset: 'formula-a-v1',
   ruleset_hash: '3b1f0c5d9a2e47f6818d0b7c6a5e4f3d2c1b0a99887766554433221100ffeedd',
-  sim_version: '0.5.1',
+  sim_version: '0.6.0',
   config: {
     condition: 'sabotage_verify',
     seed: 14,
@@ -2027,7 +2027,7 @@ export const teamSessionExampleExample = {
           number: 27,
         },
       },
-      cost: 76.1,
+      cost: 77.1,
     },
     {
       design_state: 2,
@@ -2059,7 +2059,7 @@ export const teamSessionExampleExample = {
           number: 27,
         },
       },
-      cost: 76.1,
+      cost: 77.1,
     },
   ],
   changes: [
@@ -2083,7 +2083,7 @@ export const teamSessionExampleExample = {
           magnitude: 0.2,
         },
       },
-      cost: 76.1,
+      cost: 77.1,
     },
     {
       seq: 15,
@@ -2106,7 +2106,7 @@ export const teamSessionExampleExample = {
         },
         based_on: 'Test 1: the rear stepped out under braking into corner 4.',
       },
-      cost: 76.1,
+      cost: 77.1,
     },
   ],
   tests: [
@@ -2699,28 +2699,28 @@ export const validationResultValidExample = {
   valid: true,
   errors: [],
   cost: {
-    total: 52.6,
+    total: 74.4,
     cap: 100,
-    remaining: 47.4,
+    remaining: 25.6,
     breakdown: [
-      { item: 'engine_tier', choice: '3', points: 24 },
-      { item: 'drivetrain', choice: 'RWD', points: 3 },
-      { item: 'tire_compound', choice: 'medium', points: 6 },
-      { item: 'tire_width', choice: 'standard', points: 4 },
+      { item: 'engine_tier', choice: '3', points: 30 },
+      { item: 'drivetrain', choice: 'RWD', points: 10 },
+      { item: 'tire_compound', choice: 'medium', points: 8 },
+      { item: 'tire_width', choice: 'standard', points: 5 },
       { item: 'brake_tier', choice: '2', points: 4 },
-      { item: 'front_wing', choice: '50', points: 5 },
-      { item: 'rear_wing', choice: '55', points: 6.6 },
+      { item: 'front_wing', choice: '50', points: 7.5 },
+      { item: 'rear_wing', choice: '55', points: 9.9 },
     ],
   },
-  mass_kg: 708,
+  mass_kg: 702.5,
   min_mass_kg: 610,
   derived: {
-    peak_power_kw: 179.9,
-    power_to_weight_kw_per_tonne: 254.1,
-    drag_area_m2: 1.054,
+    peak_power_kw: 179.86,
+    power_to_weight_kw_per_tonne: 256.02,
+    drag_area_m2: 1.1825,
     downforce_area_m2: 1.935,
-    aero_balance_front_pct: 41.7,
-    theoretical_top_speed_kph: 233.1,
+    aero_balance_front_pct: 41.73,
+    theoretical_top_speed_kph: 217.9,
   },
 } satisfies ValidationResult;
 

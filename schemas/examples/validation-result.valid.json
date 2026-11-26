@@ -2,29 +2,29 @@
   "valid": true,
   "errors": [],
   "cost": {
-    "total": 52.6,
+    "total": 74.4,
     "cap": 100,
-    "remaining": 47.4,
+    "remaining": 25.6,
     "breakdown": [
       {
         "item": "engine_tier",
         "choice": "3",
-        "points": 24
+        "points": 30
       },
       {
         "item": "drivetrain",
         "choice": "RWD",
-        "points": 3
+        "points": 10
       },
       {
         "item": "tire_compound",
         "choice": "medium",
-        "points": 6
+        "points": 8
       },
       {
         "item": "tire_width",
         "choice": "standard",
-        "points": 4
+        "points": 5
       },
       {
         "item": "brake_tier",
@@ -34,23 +34,23 @@
       {
         "item": "front_wing",
         "choice": "50",
-        "points": 5
+        "points": 7.5
       },
       {
         "item": "rear_wing",
         "choice": "55",
-        "points": 6.6
+        "points": 9.9
       }
     ]
   },
-  "mass_kg": 708,
+  "mass_kg": 702.5,
   "min_mass_kg": 610,
   "derived": {
-    "peak_power_kw": 179.9,
-    "power_to_weight_kw_per_tonne": 254.1,
-    "drag_area_m2": 1.054,
+    "peak_power_kw": 179.86,
+    "power_to_weight_kw_per_tonne": 256.02,
+    "drag_area_m2": 1.1825,
     "downforce_area_m2": 1.935,
-    "aero_balance_front_pct": 41.7,
-    "theoretical_top_speed_kph": 233.1
+    "aero_balance_front_pct": 41.73,
+    "theoretical_top_speed_kph": 217.9
   }
 }

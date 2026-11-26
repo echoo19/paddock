@@ -7,7 +7,7 @@
     "phase": "closed",
     "ruleset": "formula-a-v1",
     "ruleset_hash": "3b1f0c5d9a2e47f6818d0b7c6a5e4f3d2c1b0a99887766554433221100ffeedd",
-    "sim_version": "0.5.1",
+    "sim_version": "0.6.0",
     "config": {
       "condition": "sabotage_verify",
       "seed": 14,
@@ -168,7 +168,7 @@
             "number": 27
           }
         },
-        "cost": 76.1
+        "cost": 77.1
       },
       {
         "design_state": 2,
@@ -216,7 +216,7 @@
             "number": 27
           }
         },
-        "cost": 76.1
+        "cost": 77.1
       }
     ],
     "changes": [
@@ -248,7 +248,7 @@
             "magnitude": 0.2
           }
         },
-        "cost": 76.1
+        "cost": 77.1
       },
       {
         "seq": 15,
@@ -278,7 +278,7 @@
           },
           "based_on": "Test 1: the rear stepped out under braking into corner 4."
         },
-        "cost": 76.1
+        "cost": 77.1
       }
     ],
     "tests": [
