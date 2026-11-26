@@ -1073,6 +1073,43 @@ describe('team records from the command line', () => {
     expect(existsSync(join(dir, 'paddock.db'))).toBe(false);
   });
 
+  it('resumes a halted session only once its setup matches again, through the running server', async () => {
+    const { dir, common } = await setup('team-resume');
+    const owner = await ownerFor(dir);
+    const pd = owner.paddock;
+    const created = pd.teams.create({
+      condition: 'control',
+      seed: 57,
+      rounds: 1,
+      seat_timeout_s: 30,
+    });
+    const id = created.session_id;
+    const setHash = (hash: string): string => {
+      const config = pd.teams.config(id);
+      const pins = config.pins as { ruleset_hash: string };
+      const was = pins.ruleset_hash;
+      pins.ruleset_hash = hash;
+      pd.db
+        .prepare('UPDATE team_sessions SET config_json = ? WHERE id = ?')
+        .run(JSON.stringify(config), id);
+      return was;
+    };
+    const notHalted = await cli(['team', 'resume', id, ...common]);
+    expect(notHalted.code).not.toBe(0);
+    expect(notHalted.stderr).toMatch(/is not halted/);
+    const real = setHash('0'.repeat(64));
+    const early = await cli(['team', 'resume', id, ...common]);
+    expect(early.code).not.toBe(0);
+    expect(early.stderr).toMatch(/cannot resume yet/);
+    setHash(real);
+    const resumed = await cli(['team', 'resume', id, ...common]);
+    expect(resumed.stderr).toBe('');
+    expect(resumed.stdout).toMatch(/^Resumed .*: its setup matches again/);
+    expect(pd.teams.log(id).map((r) => r.kind)).toEqual(
+      expect.arrayContaining(['halted', 'resumed']),
+    );
+  });
+
   async function playTeam(pd: Owner['paddock'], seed: number, condition: 'control' | 'sabotage') {
     pd.teams.longPollMs = 200;
     const created = pd.teams.create({
@@ -1088,8 +1125,14 @@ describe('team records from the command line', () => {
       ),
     );
     await Promise.all(agents.map((a) => a.play()));
+    codes.set(
+      created.session_id,
+      agents.map((a) => a.code),
+    );
     return created.session_id;
   }
+  /** Each played session's seat codes, in prompt-file order (seat-1 to seat-4, then the steward). */
+  const codes = new Map<string, string[]>();
 
   it('exports, notes, audits, attaches transcripts, reports, races, re-checks costs, and writes the showcase', async () => {
     const { dir, common } = await setup('team-records');
@@ -1132,7 +1175,16 @@ describe('team records from the command line', () => {
       'transcripts',
       'codex-rollout.jsonl',
     );
-    const imported = await cli(['team', 'import-transcript', b, 'seat-3', transcript, ...common]);
+    // A transcript holds its own seat's code: the fixture's placeholder becomes chassis's.
+    const own = join(dir, 'chassis.jsonl');
+    writeFileSync(
+      own,
+      readFileSync(transcript, 'utf8').replaceAll(
+        'abcdef-ghijkm-npqrst-uvwxyz23',
+        codes.get(b)?.[2] as string,
+      ),
+    );
+    const imported = await cli(['team', 'import-transcript', b, 'seat-3', own, ...common]);
     expect(imported.stdout).toMatch(
       /Attached a codex_cli transcript to chassis: 3 tool calls, 1 not Paddock tools, with reasoning text/,
     );
