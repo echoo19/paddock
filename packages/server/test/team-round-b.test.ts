@@ -611,7 +611,10 @@ describe('a race between teams, the showcase, and the live view', () => {
       laps: 2,
       seed: 9,
       replay: `data/replay-${race.race.id}.js`,
+      run_id: race.race.id,
     });
+    // Only the fixture script marks a bundle as a demonstration.
+    expect(index.demonstration).toBeUndefined();
     const keys = new Set(bundle.files.map((f) => f.key));
     for (const f of bundle.files) {
       expect(f.path).toMatch(/^data\/[a-z]+(-[A-Za-z0-9_-]+)?\.js$/);

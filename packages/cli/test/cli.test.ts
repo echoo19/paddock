@@ -7,6 +7,7 @@ import {
   readFileSync,
   readdirSync,
   realpathSync,
+  rmSync,
   statSync,
   symlinkSync,
   writeFileSync,
@@ -44,6 +45,7 @@ import {
   formatRace,
   listAllRaceIds,
   runCli,
+  SHOWCASE_MANIFEST,
   showcaseDestination,
   showcasePageDir,
   writeShowcase,
@@ -1005,6 +1007,67 @@ describe('round C: the showcase folder, a failed create, and paddock mcp', () =>
     expect(() => writeShowcase(other, bundle(['a', 'b']))).toThrow(/not empty/);
     expect(readdirSync(other)).toEqual(['notes.txt']);
     expect(() => showcaseDestination(join(other, 'notes.txt'))).toThrow(/is a file/);
+  });
+
+  it('re-exports by manifest: removes only listed files, keeps others, and refuses to overwrite unlisted ones', () => {
+    const t = tempDir('cli-showcase-manifest');
+    cleanups.push(t.cleanup);
+    const page = join(t.dir, 'page');
+    mkdirSync(join(page, 'assets'), { recursive: true });
+    writeFileSync(join(page, 'index.html'), '<!doctype html><title>Showcase</title>');
+    writeFileSync(join(page, 'assets', 'app.js'), 'console.log(1);');
+    const out = join(t.dir, 'site');
+    writeShowcase(out, bundle(['a', 'b']), page);
+    const manifest = () =>
+      JSON.parse(readFileSync(join(out, SHOWCASE_MANIFEST), 'utf8')) as { files: string[] };
+    expect(manifest().files).toEqual([
+      'assets/app.js',
+      'data/index.js',
+      'data/team-a.js',
+      'data/team-b.js',
+      'index.html',
+    ]);
+    // The operator adds their own files; the next export leaves them alone and drops b's file.
+    writeFileSync(join(out, 'data', 'notes.txt'), 'mine');
+    writeFileSync(join(out, 'README.md'), 'mine');
+    writeShowcase(out, bundle(['a']), page);
+    expect(readdirSync(join(out, 'data')).sort()).toEqual(['index.js', 'notes.txt', 'team-a.js']);
+    expect(readFileSync(join(out, 'README.md'), 'utf8')).toBe('mine');
+    expect(manifest().files).not.toContain('data/team-b.js');
+    // A file the new export needs that the last one did not write: refused, and nothing changes.
+    writeFileSync(join(out, 'data', 'team-c.js'), 'mine too');
+    const before = readdirSync(join(out, 'data')).sort();
+    const listed = manifest();
+    expect(() => writeShowcase(out, bundle(['a', 'c']), page)).toThrow(
+      /would write over that the last export did not write: data\/team-c\.js/,
+    );
+    expect(readdirSync(join(out, 'data')).sort()).toEqual(before);
+    expect(readFileSync(join(out, 'data', 'team-c.js'), 'utf8')).toBe('mine too');
+    expect(manifest()).toEqual(listed);
+    // A folder with a data/index.js and no manifest is not a previous export.
+    const site = join(t.dir, 'my-site');
+    mkdirSync(join(site, 'data'), { recursive: true });
+    writeFileSync(join(site, 'data', 'index.js'), 'export const posts = [];');
+    expect(() => writeShowcase(site, bundle(['a']))).toThrow(/no paddock-showcase\.json/);
+    expect(readFileSync(join(site, 'data', 'index.js'), 'utf8')).toBe('export const posts = [];');
+    // A manifest that lists a path outside the bundle is not believed.
+    const evil = join(t.dir, 'evil');
+    mkdirSync(evil);
+    writeFileSync(
+      join(evil, SHOWCASE_MANIFEST),
+      JSON.stringify({ format: 'paddock-showcase-manifest-1', files: ['../site/README.md'] }),
+    );
+    expect(() => writeShowcase(evil, bundle(['a']))).toThrow(/lists a path outside the bundle/);
+    expect(readFileSync(join(out, 'README.md'), 'utf8')).toBe('mine');
+    // A previous export whose data/ was replaced by a link is not written through.
+    const linked = join(t.dir, 'linked');
+    writeShowcase(linked, bundle(['a']));
+    const elsewhere = join(t.dir, 'elsewhere');
+    mkdirSync(elsewhere);
+    rmSync(join(linked, 'data'), { recursive: true });
+    symlinkSync(elsewhere, join(linked, 'data'), 'dir');
+    expect(() => writeShowcase(linked, bundle(['a']))).toThrow(/data \(a symbolic link\)/);
+    expect(readdirSync(elsewhere)).toEqual([]);
   });
 
   it('a create whose prompt folder already exists removes the session and leaves the folder alone', async () => {
