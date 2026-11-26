@@ -34,6 +34,7 @@ import type {
   WsEvent,
 } from '@paddock/shared';
 import type { TeamListItem, TeamLiveView } from '../team/live';
+import type { AnalysisRow } from '../showcase/analysis/types';
 import type {
   Inspection,
   InspectionPair,
@@ -187,6 +188,13 @@ export interface DataSource {
   exportTeam(id: string, opts: { reveal: boolean }): Promise<TeamSession>;
   /** A team run's replay (a test, or a cost run). */
   getTeamRunReplay(id: string, runId: string): Promise<Replay>;
+  /**
+   * The analysis rows over the stored sessions, with the report
+   * (`GET /api/operator/team-analytics`): the showcase index's team rows and
+   * their `stats`, computed by the server. The page hides each team's truth
+   * until the operator reveals it, as the showcase does.
+   */
+  teamAnalytics(): Promise<TeamAnalytics>;
 
   /** Agent keys (operator): needed by agents when the server is reachable beyond loopback. */
   listAgentKeys(): Promise<AgentKeySummary[]>;
@@ -229,4 +237,10 @@ export function bestLapOn(
   return hit && known(hit.best_lap_s)
     ? { track_id: hit.track_id, best_lap_s: hit.best_lap_s }
     : undefined;
+}
+
+/** What the app's analysis reads: the same rows as the showcase index, and the report. */
+export interface TeamAnalytics {
+  teams: AnalysisRow[];
+  report: import('@paddock/shared').TeamReport;
 }

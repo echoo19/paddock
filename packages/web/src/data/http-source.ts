@@ -39,6 +39,7 @@ import {
   type LiveEvent,
   type RulesInfo,
   type StartRaceRequest,
+  type TeamAnalytics,
 } from './types';
 
 export interface HttpOptions {
@@ -358,6 +359,10 @@ export class HttpDataSource implements DataSource {
 
   async listTeams(): Promise<TeamListItem[]> {
     return v.teamList(await this.request('GET', '/api/operator/teams'), 'teams');
+  }
+
+  async teamAnalytics(): Promise<TeamAnalytics> {
+    return v.teamAnalytics(await this.request('GET', '/api/operator/team-analytics'), '');
   }
 
   async getTeamLive(id: string): Promise<TeamLiveView> {

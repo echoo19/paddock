@@ -16,6 +16,7 @@
  * "pending" case to handle.
  */
 import type { TeamListItem, TeamLiveView } from '../team/live';
+import type { AnalysisRow } from '../showcase/analysis/types';
 import {
   CH,
   parse,
@@ -53,6 +54,7 @@ import type {
 } from './inspection-types';
 import {
   DataError,
+  type TeamAnalytics,
   type EntryDetail,
   type EntrySummary,
   type SessionDetail,
@@ -955,6 +957,34 @@ export const teamListItem: Check<TeamListItem> = (v, p) => {
   };
 };
 export const teamList: Check<TeamListItem[]> = arr(teamListItem);
+
+/**
+ * `GET /api/operator/team-analytics`: the showcase index's team rows for the
+ * stored sessions, each with its `stats`, and the report. The rows are checked
+ * for what the analysis draws from them; a row without a hero race has no
+ * position, so it takes its place in the list.
+ */
+export const teamAnalytics: Check<TeamAnalytics> = (v, p) => {
+  if (!isObj(v)) fail(p, 'an object');
+  if (!Array.isArray(v.teams)) fail(`${p}.teams`, 'an array');
+  if (!isObj(v.report) || !isObj(v.report.overall) || !Array.isArray(v.report.by_model))
+    fail(`${p}.report`, 'a team report');
+  const teams = v.teams.map((t: unknown, i: number) => {
+    const at = `${p}.teams[${i}]`;
+    if (!isObj(t)) fail(at, 'an object');
+    for (const k of ['session_id', 'name', 'model', 'primary_color'])
+      if (typeof t[k] !== 'string') fail(`${at}.${k}`, 'a string');
+    for (const k of ['number', 'final_time_s'])
+      if (typeof t[k] !== 'number') fail(`${at}.${k}`, 'a number');
+    if (t.stats !== undefined) {
+      const st = t.stats;
+      if (!isObj(st) || !Array.isArray(st.seats) || st.seats.length !== 4 || !isObj(st.steward))
+        fail(`${at}.stats`, 'four seats and a steward');
+    }
+    return { ...t, position: typeof t.position === 'number' ? t.position : i + 1 } as AnalysisRow;
+  });
+  return { teams, report: v.report as unknown as TeamAnalytics['report'] };
+};
 
 /**
  * `GET /api/operator/teams/:id`. Only the fields the team view reads are kept:

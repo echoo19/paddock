@@ -1760,7 +1760,6 @@
   .sc-radio__list {
     max-height: min(60vh, 520px);
   }
-
 }
 
 @media (max-width: 760px) {
