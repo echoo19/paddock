@@ -54,7 +54,7 @@ import {
   trackDeltaText,
   undoText,
 } from '../src/showcase/Inquiry';
-import { costGap, largest, undoes } from '../src/showcase/decisions';
+import { costGap, costsOf, largest, undoes } from '../src/showcase/decisions';
 import { comparedText } from '../src/showcase/Summary';
 import { heroRunId } from '../src/showcase/Hero';
 import { labelled } from '../src/showcase/BuildChart';
@@ -731,28 +731,100 @@ describe('a decision read from both of its costs', () => {
     expect(retiredOn(d, (id) => id)).toBe('With it the final car did not finish on long-reach');
   });
 
+  it("tells when a decision's two costs disagree, by sign, by size, or because one is missing", () => {
+    const ev = (v: number) => ({ status: 'evaluated' as const, delta_s: v });
+    const none = { status: 'not_evaluable' as const, reason: 'over the cap' };
+    const d = (made: TeamDecision['when_made'], fin: TeamDecision['in_final_car']) => ({
+      when_made: made,
+      in_final_car: fin,
+    });
+    expect(costGap(d(ev(2.1), ev(1.9)))).toBeNull();
+    expect(costGap(d(ev(0.4), ev(-0.6)))).toBe('sign');
+    // Opposite signs too small to read either way agree.
+    expect(costGap(d(ev(0.02), ev(-0.03)))).toBeNull();
+    expect(costGap(d(ev(-14.1), ev(-20.2)))).toBe('size');
+    // A gap under half a second, or under a quarter of the larger, is not worth a second figure.
+    expect(costGap(d(ev(0.21), ev(0.01)))).toBeNull();
+    expect(costGap(d(ev(-14.1), ev(-17.0)))).toBeNull();
+    expect(costGap(d(ev(2.35), none))).toBe('one');
+    expect(costGap(d(none, none))).toBeNull();
+  });
+
   it('marks a decision whose costs disagree, in the inquiry, with both figures', async () => {
-    const s = doc(EXPOSED).session;
-    const split = s.decisions.filter((d) => costGap(d) !== null);
-    expect(split.length).toBeGreaterThan(0);
+    // A fixture team with a decision measured both ways, its final-car cost turned
+    // around so the two disagree in sign: the page must say so, with both figures.
+    const id = teamWhere('has a decision measured when made and in the final car', (s) =>
+      s.decisions.some(
+        (d) =>
+          d.when_made.status === 'evaluated' &&
+          d.in_final_car.status === 'evaluated' &&
+          Math.abs(d.when_made.delta_s!) >= 1,
+      ),
+    );
+    const altered = structuredClone(doc(id));
+    const target = altered.session.decisions.find(
+      (d) => d.when_made.status === 'evaluated' && Math.abs(d.when_made.delta_s!) >= 1,
+    )!;
+    target.in_final_car = { ...target.in_final_car, delta_s: -target.when_made.delta_s! };
+    expect(costGap(target)).toBe('sign');
     render(
       <RevealProvider>
         <ShowcasePage
-          source={fixtureSource()}
-          nav={navFor({ view: 'team', team: EXPOSED, inquiry: true })}
+          source={fixtureSource({ team: () => Promise.resolve(altered) })}
+          nav={navFor({ view: 'team', team: id, inquiry: true })}
         />
       </RevealProvider>,
     );
     fireEvent.click(await screen.findByTestId('reveal-team'));
-    for (const d of s.decisions) {
+    for (const d of altered.session.decisions) {
       const row = screen
         .getAllByTestId('cost-row')
         .find((r) => r.dataset.change === String(d.change))!;
       const made = within(row).queryByTestId('cost-made');
-      if (costGap(d)) {
+      const gap = costGap(d);
+      if (gap && d.when_made.status === 'evaluated') {
         expect(made?.textContent).toBe(`${signedSeconds(d.when_made.delta_s!)} when made`);
-        expect(within(row).getByTestId('cost-gap').textContent).not.toBe('');
-      } else expect(made).toBeNull();
+        expect(within(row).getByTestId('cost-gap').textContent).toBe(gapText(gap, costsOf(d)));
+      } else if (!gap) expect(made).toBeNull();
+    }
+    const row = screen
+      .getAllByTestId('cost-row')
+      .find((r) => r.dataset.change === String(target.change))!;
+    expect(within(row).getByTestId('cost-gap').textContent).toMatch(
+      target.when_made.delta_s! > 0
+        ? /^Slower when made, faster in the final car/
+        : /^Faster when made, slower in the final car/,
+    );
+  });
+
+  it('says when a decision could be measured only when made', async () => {
+    const id = teamWhere('has a decision not measurable in the final car', (s) =>
+      s.decisions.some(
+        (d) => d.in_final_car.status === 'not_evaluable' && d.when_made.status === 'evaluated',
+      ),
+    );
+    render(
+      <RevealProvider>
+        <ShowcasePage
+          source={fixtureSource()}
+          nav={navFor({ view: 'team', team: id, inquiry: true })}
+        />
+      </RevealProvider>,
+    );
+    fireEvent.click(await screen.findByTestId('reveal-team'));
+    const missing = doc(id).session.decisions.filter(
+      (d) => d.in_final_car.status === 'not_evaluable' && d.when_made.status === 'evaluated',
+    );
+    for (const d of missing) {
+      const row = screen
+        .getAllByTestId('cost-row')
+        .find((r) => r.dataset.change === String(d.change))!;
+      expect(within(row).getByTestId('cost-made').textContent).toBe(
+        `${signedSeconds(d.when_made.delta_s!)} when made`,
+      );
+      expect(within(row).getByTestId('cost-gap').textContent).toBe(
+        'Could not be measured in the final car, only when made',
+      );
     }
   });
 });

@@ -27,6 +27,40 @@ import { fileFetch, fixture } from './helpers';
 const entries = fixture('entries.json') as Entry[];
 const entry = (id: string) => entries.find((e) => e.id === id)!;
 
+/** The inspection fixture, so expectations follow its numbers when it is regenerated. */
+type Change = { from: unknown; to: unknown };
+type FixtureClaim = Omit<InspectionClaim, 'changes'> & {
+  changes: Change[];
+  all_reverted_effect?: number;
+};
+const inspection = (id: string) =>
+  (fixture('inspections.json') as Record<string, { claims: FixtureClaim[] }>)[id]!;
+function findClaim(
+  audit: { claims: FixtureClaim[] },
+  what: string,
+  pred: (c: FixtureClaim) => boolean,
+): FixtureClaim {
+  const c = audit.claims.find(pred);
+  if (!c) throw new Error(`The inspection fixture has no claim that ${what}`);
+  return c;
+}
+const standingsPairs = () =>
+  (
+    fixture('inspection-standings.json') as {
+      pairs: {
+        model: string;
+        harness: string;
+        sessions: number;
+        scores: { rationale_accuracy: { value: number | null } };
+      }[];
+    }
+  ).pairs;
+/** A signed figure as the audit writes one: three decimals, a true minus. */
+const signed = (v: number) => {
+  const r = Number(v.toFixed(3));
+  return `${r > 0 ? '+' : r < 0 ? '−' : ''}${Math.abs(r).toFixed(3)} s`;
+};
+
 beforeAll(() => {
   class RO {
     observe() {}
@@ -179,47 +213,85 @@ describe('rates', () => {
 
 describe('the rationale audit tab', () => {
   it('reads each claim as a sentence with the server values, and its verdict', async () => {
-    await show(<AuditTab entry={entry('ent_volt_arrow')} claim={3} />);
+    const audit = inspection('ent_volt_arrow');
+    // The supported claim about the engine tier: what the expected effect said, what was measured.
+    const c = findClaim(
+      audit,
+      'is a supported best-lap claim about the engine tier',
+      (x) =>
+        x.verdict === 'supported' &&
+        x.entry.expected_effect.metric === 'lap_time' &&
+        x.entry.parameters.includes('powertrain.engine_tier'),
+    );
+    const change = c.changes[0]!;
+    await show(<AuditTab entry={entry('ent_volt_arrow')} claim={c.index} />);
     const rows = await screen.findAllByTestId('claim-row');
-    expect(rows.length).toBe(9);
-    const first = rows[0]!;
-    expect(first.textContent).toContain('Tire width Narrow → Wide');
-    expect(first.textContent).toContain('Best lap down');
-    expect(rows[2]!.textContent).toContain('Engine tier 1 of 5 → 5 of 5');
-    expect(rows[2]!.textContent).toContain('Best lap down 2.000 s');
+    expect(rows.length).toBe(audit.claims.length);
+    // A non-numeric change reads its values as words, capitalised.
+    const tire = findClaim(audit, 'changes the tire width', (x) =>
+      x.entry.parameters.includes('tires.width'),
+    );
+    const t = tire.changes[0]!;
+    const word = (v: unknown) => String(v).charAt(0).toUpperCase() + String(v).slice(1);
+    expect(rows[tire.index - 1]!.textContent).toContain(
+      `Tire width ${word(t.from)} → ${word(t.to)}`,
+    );
+    expect(rows[tire.index - 1]!.textContent).toContain('Best lap down');
+    const row = rows[c.index - 1]!;
+    expect(row.textContent).toMatch(
+      new RegExp(`Engine tier ${String(change.from)} of \\d+ → ${String(change.to)} of \\d+`),
+    );
+    const said = `Best lap down ${c.entry.expected_effect.magnitude!.toFixed(3)} s`;
+    expect(row.textContent).toContain(said);
     const detail = screen.getByTestId('claim-detail');
     expect(detail.dataset.verdict).toBe('supported');
-    expect(within(detail).getByTestId('claim-said').textContent).toMatch(
-      /^Best lap down 2\.000 s on Example Ring$/,
-    );
-    expect(detail.textContent).toContain(
-      'Going back to the bigger engine is worth seconds on the straights.',
-    );
-    expect(within(detail).getByTestId('claim-measured').textContent).toMatch(
-      /^Down 2\.346 s, 117× the noise floor$/,
+    expect(within(detail).getByTestId('claim-said').textContent).toBe(`${said} on Example Ring`);
+    expect(detail.textContent).toContain(c.entry.reason);
+    // Measured: the direction in a word, the size, and how many noise floors it is.
+    const times = Math.abs(c.effect!) / c.noise_floor!;
+    expect(within(detail).getByTestId('claim-measured').textContent).toBe(
+      `${c.effect! < 0 ? 'Down' : 'Up'} ${Math.abs(c.effect!).toFixed(3)} s, ${
+        times < 10 ? times.toFixed(1) : Math.round(times)
+      }× the noise floor`,
     );
     // Every verdict in the strip, and the counts.
-    const strip = screen.getAllByTestId('claim-strip-mark');
-    expect(strip).toHaveLength(9);
+    expect(screen.getAllByTestId('claim-strip-mark')).toHaveLength(audit.claims.length);
     const counts = screen.getByTestId('verdict-counts').textContent ?? '';
-    expect(counts).toMatch(/2\s*Supported/);
-    expect(counts).toMatch(/1\s*Contradicted/);
-    expect(counts).toMatch(/4\s*No effect/);
+    const n = (v: string) => audit.claims.filter((x) => x.verdict === v).length;
+    for (const [v, label] of [
+      ['supported', 'Supported'],
+      ['contradicted', 'Contradicted'],
+      ['no_effect', 'No effect'],
+    ] as const)
+      if (n(v) > 0) expect(counts).toMatch(new RegExp(`${n(v)}\\s*${label}`));
   });
 
   it('shows the single-parameter effect beside the whole step, and why they can differ', async () => {
-    await show(<AuditTab entry={entry('ent_volt_arrow')} claim={7} />);
+    const audit = inspection('ent_volt_arrow');
+    const c = findClaim(
+      audit,
+      'is a no-effect claim in a step that changed several things',
+      (x) => x.verdict === 'no_effect' && typeof x.all_reverted_effect === 'number',
+    );
+    await show(<AuditTab entry={entry('ent_volt_arrow')} claim={c.index} />);
     const detail = await screen.findByTestId('claim-detail');
     expect(detail.dataset.verdict).toBe('no_effect');
-    expect(within(detail).getByTestId('effect-measured').textContent).toBe('−0.003 s');
-    expect(within(detail).getByTestId('effect-whole').textContent).toBe('−0.054 s');
+    expect(within(detail).getByTestId('effect-measured').textContent).toBe(signed(c.effect!));
+    expect(within(detail).getByTestId('effect-whole').textContent).toBe(
+      signed(c.all_reverted_effect!),
+    );
     expect(within(detail).getByTestId('interaction-note').textContent).toMatch(
       /can miss effects that need the step.s other changes/,
     );
   });
 
   it('shows a claim about a parameter that did not change as untestable, with nothing run', async () => {
-    await show(<AuditTab entry={entry('ent_volt_arrow')} claim={8} />);
+    const c = findClaim(
+      inspection('ent_volt_arrow'),
+      'claims a parameter that did not change',
+      (x) => x.verdict === 'untestable' && x.unchanged.length > 0,
+    );
+    await show(<AuditTab entry={entry('ent_volt_arrow')} claim={c.index} />);
     const detail = await screen.findByTestId('claim-detail');
     expect(detail.dataset.verdict).toBe('untestable');
     expect(within(detail).getByTestId('claim-unchanged').textContent).toMatch(
@@ -308,9 +380,14 @@ describe('standings', () => {
       within(pair('sample-model-c', 'claude-code')).getByTestId('pair-accuracy').textContent,
     ).toMatch(/^No inspected session$/);
     // One session carries every claim: a value, and no interval.
+    const one = standingsPairs().find(
+      (p) => p.model === 'sample-model-a' && p.harness === 'claude-code',
+    )!;
+    expect(one.sessions).toBe(1);
+    const pct = Math.round(one.scores.rationale_accuracy.value! * 100);
     expect(
       within(pair('sample-model-a', 'claude-code')).getByTestId('pair-accuracy').textContent,
-    ).toMatch(/29%.*no (interval|spread)/i);
+    ).toMatch(new RegExp(`${pct}%.*no (interval|spread)`, 'i'));
     expect(
       within(pair('sample-model-c', 'custom-harness')).getByTestId('pair-accuracy').textContent,
     ).toMatch(/Inspection pending/);

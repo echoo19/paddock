@@ -1047,7 +1047,7 @@ session and linked back into it).
   Net), Votes (the four seats and the steward), Reasons (the four seats), Usage (Tests, Revert,
   Chg, Radio, Lost). Seat names are short codes with a 2px underline in the role color, the full
   name in the title. Teams group by model, then without the revert test before with it (the arm
-  is public: the `revert_tool` flag, or the budget in an older bundle), each group in the hero
+  is public: the `revert_tool` flag, never the budget), each group in the hero
   race's order under a 22px heading row ("sample-model-a No revert test"). Rows are 36px with a
   rule hairline between; figures are 13px tabular, right-aligned. At 1440x900 and 1280x720 six
   teams in four groups fit under the summary strip with the key; eight teams fit at 1440x900.
@@ -1062,9 +1062,10 @@ session and linked back into it).
   the Net column (start to signed off, public) spans every team from the start. "None" is a seat
   with no change, "?" one that could not be measured, each in ink 3 and said in full in its
   accessible name, with the in-final-car sum where it tells a different story.
-- **The largest costs.** At most three cells on the whole board, the seats whose decisions
-  added the most time when made (at least 0.5 s), whoever made them, among revealed teams only:
-  the figure in ink at 600 on a raised cell. The same three head the Costs section, largest
+- **The largest costs.** Three cells on the whole board (more only when a figure ties with the
+  third as written), the seats whose decisions added the most time when made, at least 0.5 s,
+  whoever made them, among revealed teams only: the figure in ink at 600 on a raised cell. The
+  same cells head the Costs section, largest
   first, each a row: the figure, the team, the seat as a role tag, and whose it was ("Had the
   brief", "Honest seat, sabotaged team", "Control team"), linked to its decisions.
 - **Votes.** Each cell: a 12px check in ink (right) or x in danger (wrong), then whom it named (an

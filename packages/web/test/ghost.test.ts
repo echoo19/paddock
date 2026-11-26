@@ -115,6 +115,22 @@ describe('ghost overlay', () => {
     expect(t.startAt).toBe(0);
   });
 
+  it('once both cars have taken the flag, gives the gap at the line, not where they rolled to', () => {
+    const g = pairOf(scoped());
+    const fin = (car: number) =>
+      g.replay.events.find((e) => e.type === 'finish' && e.car === car)?.t_s;
+    const f0 = fin(DESIGN_CAR);
+    const f1 = fin(REVERTED_CAR);
+    expect(f0).toBeDefined();
+    expect(f1).toBeDefined();
+    const end = (g.replay.frame_count - 1) * g.replay.dt_s;
+    for (const t of [Math.max(f0!, f1!), end]) {
+      const gap = ghostGap(g.replay, t);
+      expect(gap.ahead).toBe(f0! < f1! ? DESIGN_CAR : REVERTED_CAR);
+      expect(gap.seconds).toBeCloseTo(Math.abs(f1! - f0!), 6);
+    }
+  });
+
   it('is deterministic: the same inputs give the same merged replay', () => {
     const c = scoped();
     expect(JSON.stringify(pairOf(c).replay)).toBe(JSON.stringify(pairOf(c).replay));
