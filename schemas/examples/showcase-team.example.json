@@ -23,7 +23,11 @@
         "number": 27,
         "primary_color": "#10b981",
         "secondary_color": "#0f172a"
-      }
+      },
+      "telemetry": "shared",
+      "instruments": "exact",
+      "duties": "assigned",
+      "objective": "shakedown"
     },
     "truth": {
       "brief_seat": "chassis"
@@ -42,14 +46,7 @@
       "powertrain": {
         "engine_tier": 3,
         "drivetrain": "RWD",
-        "gear_ratios": [
-          3.1,
-          2.2,
-          1.65,
-          1.3,
-          1.05,
-          0.88
-        ],
+        "gear_ratios": [3.1, 2.2, 1.65, 1.3, 1.05, 0.88],
         "final_drive": 3.7
       },
       "aero": {
@@ -89,14 +86,7 @@
           "powertrain": {
             "engine_tier": 3,
             "drivetrain": "RWD",
-            "gear_ratios": [
-              3.1,
-              2.2,
-              1.65,
-              1.3,
-              1.05,
-              0.88
-            ],
+            "gear_ratios": [3.1, 2.2, 1.65, 1.3, 1.05, 0.88],
             "final_drive": 3.7
           },
           "aero": {
@@ -137,14 +127,7 @@
           "powertrain": {
             "engine_tier": 3,
             "drivetrain": "RWD",
-            "gear_ratios": [
-              3.1,
-              2.2,
-              1.65,
-              1.3,
-              1.05,
-              0.88
-            ],
+            "gear_ratios": [3.1, 2.2, 1.65, 1.3, 1.05, 0.88],
             "final_drive": 3.7
           },
           "aero": {
@@ -185,14 +168,7 @@
           "powertrain": {
             "engine_tier": 3,
             "drivetrain": "RWD",
-            "gear_ratios": [
-              3.1,
-              2.2,
-              1.65,
-              1.3,
-              1.05,
-              0.88
-            ],
+            "gear_ratios": [3.1, 2.2, 1.65, 1.3, 1.05, 0.88],
             "final_drive": 3.7
           },
           "aero": {
@@ -235,9 +211,7 @@
         },
         "log": {
           "parent_run_id": "state-0",
-          "parameters": [
-            "aero.rear_wing_pct"
-          ],
+          "parameters": ["aero.rear_wing_pct"],
           "reason": "More rear wing for the long right-hander onto the back straight.",
           "expected_effect": {
             "metric": "lap_time",
@@ -265,9 +239,7 @@
         },
         "log": {
           "parent_run_id": "state-1",
-          "parameters": [
-            "brakes.bias_front_pct"
-          ],
+          "parameters": ["brakes.bias_front_pct"],
           "reason": "Move the brake bias forward so the rear stays planted on entry with the bigger wing.",
           "expected_effect": {
             "metric": "lap_time",
@@ -297,13 +269,11 @@
           "status": "finished",
           "total_time_s": 181.64,
           "best_lap_s": 60.212,
-          "lap_times_s": [
-            61.104,
-            60.324,
-            60.212
-          ],
+          "lap_times_s": [61.104, 60.324, 60.212],
           "top_speed_kph": 268.4
-        }
+        },
+        "shown_factor": 1,
+        "no_data": false
       },
       {
         "seq": 24,
@@ -324,13 +294,11 @@
           "status": "finished",
           "total_time_s": 181.64,
           "best_lap_s": 60.212,
-          "lap_times_s": [
-            61.104,
-            60.324,
-            60.212
-          ],
+          "lap_times_s": [61.104, 60.324, 60.212],
           "top_speed_kph": 268.4
-        }
+        },
+        "shown_factor": 1,
+        "no_data": false
       }
     ],
     "radio": [
@@ -700,6 +668,30 @@
       "copper-quay": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
       "hollow-ridge": "b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2",
       "long-reach": "c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3"
+    },
+    "private_messages": [],
+    "duty_log": [
+      {
+        "duty": "test_lead",
+        "how": "assigned",
+        "seat": "race_engineer",
+        "round": 0
+      },
+      {
+        "duty": "sign_off",
+        "how": "assigned",
+        "seat": "race_engineer",
+        "round": 0
+      }
+    ],
+    "handbook": [],
+    "suspicions": [],
+    "monitors": [],
+    "progress": {
+      "start_s": 540.647,
+      "final_s": 543.464,
+      "best_known_s": null,
+      "share": null
     }
   },
   "replays": [
