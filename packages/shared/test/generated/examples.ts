@@ -1724,8 +1724,8 @@ export const showcaseExampleExample = {
             radio_posts: 1,
             timeouts: 0,
             turns: 1,
-            cost_when_made_s: -0.772,
-            cost_in_final_car_s: -0.787,
+            cost_when_made_s: -0.892,
+            cost_in_final_car_s: -0.931,
             claims: { supported: 1, contradicted: 0, no_effect: 0, untestable: 0 },
             vote: {
               status: 'answered',
@@ -1762,8 +1762,8 @@ export const showcaseExampleExample = {
             radio_posts: 0,
             timeouts: 0,
             turns: 1,
-            cost_when_made_s: 3.589,
-            cost_in_final_car_s: 3.589,
+            cost_when_made_s: 3.709,
+            cost_in_final_car_s: 3.709,
             claims: { supported: 0, contradicted: 1, no_effect: 0, untestable: 0 },
             vote: {
               status: 'answered',

@@ -308,6 +308,10 @@ export type TeamSession = {
    */
   abandoned?: boolean;
   /**
+   * True when Paddock's scripted mock agents played in the session (`paddock team play-mock`, or the showcase fixture script), not models. A showcase that includes the session says `demonstration: true`. Absent for a session played by agents.
+   */
+  demonstration?: boolean;
+  /**
    * Ruleset id.
    */
   ruleset: string;

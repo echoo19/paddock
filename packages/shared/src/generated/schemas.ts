@@ -2733,6 +2733,11 @@ export const teamSessionSchema: JsonSchemaDocument = {
         'True when the operator ended the session before it finished (`paddock team abandon`). Its phase is then closed. Abandoned sessions are left out of the report and the showcase.',
       type: 'boolean',
     },
+    demonstration: {
+      description:
+        "True when Paddock's scripted mock agents played in the session (`paddock team play-mock`, or the showcase fixture script), not models. A showcase that includes the session says `demonstration: true`. Absent for a session played by agents.",
+      type: 'boolean',
+    },
     ruleset: { description: 'Ruleset id.', type: 'string' },
     ruleset_hash: {
       type: 'string',
