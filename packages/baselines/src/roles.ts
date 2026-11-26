@@ -349,5 +349,26 @@ export function rolesMarkdown(study: RoleStudy, pub: readonly TrackRef[], rs: Ru
     );
   }
   out.push('');
+  const pubRanges = study.ranges
+    .filter((r) => r.scope === 'public')
+    .sort((a, b) => b.range_s - a.range_s);
+  const share = (role: Role): number => {
+    const xs = study.spend.map((s) => s.spend[role] / s.total);
+    return (xs.reduce((a, b) => a + b, 0) / xs.length) * 100;
+  };
+  const top = pubRanges[0];
+  const low = pubRanges[pubRanges.length - 1];
+  if (top && low) {
+    out.push(
+      `${ROLE_NAMES[top.role]} controls the most lap time (${top.range_pct.toFixed(1)}% of the public total from ` +
+        `one setting to another) and ${ROLE_NAMES[low.role].toLowerCase()} the least (${low.range_pct.toFixed(1)}%). ` +
+        `Mean share of the budget across these winners: ${(Object.keys(ROLES) as Role[])
+          .map((r) => `${ROLE_NAMES[r].toLowerCase()} ${share(r).toFixed(0)}%`)
+          .join(
+            ', ',
+          )}. The table is uneven; that is a property of this ruleset, stated here and not tuned for.`,
+    );
+    out.push('');
+  }
   return out.join('\n');
 }

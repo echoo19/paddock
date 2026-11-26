@@ -13,28 +13,28 @@
   "design": {
     "ruleset": "formula-a-v1",
     "chassis": {
-      "wheelbase_m": 3.2,
-      "track_width_m": 1.941,
-      "weight_dist_front_pct": 56.2,
-      "roll_stiffness_front_pct": 40.7
+      "wheelbase_m": 2.205,
+      "track_width_m": 1.52,
+      "weight_dist_front_pct": 40.9,
+      "roll_stiffness_front_pct": 59.4
     },
     "powertrain": {
       "engine_tier": 4,
-      "drivetrain": "FWD",
-      "gear_ratios": [1.896, 1.512, 1.298],
-      "final_drive": 3.464
+      "drivetrain": "RWD",
+      "gear_ratios": [3.683, 1.547, 1.08],
+      "final_drive": 4.419
     },
     "aero": {
-      "front_wing_pct": 100,
-      "rear_wing_pct": 44.4
+      "front_wing_pct": 87.3,
+      "rear_wing_pct": 88.3
     },
     "tires": {
-      "compound": "soft",
-      "width": "wide"
+      "compound": "medium",
+      "width": "standard"
     },
     "brakes": {
       "size_tier": 2,
-      "bias_front_pct": 75
+      "bias_front_pct": 60.1
     },
     "cosmetic": {
       "name": "Optimizer Unlimited",
@@ -45,7 +45,7 @@
       "number": 99
     }
   },
-  "notes": "The evolutionary search run to convergence on the full protocol score (3 public + 5 held-out tracks), the near-optimal ceiling that defines 100% gap closed. The protocol search (seed 105; 228 generations, 6087 designs) and the searches on every other objective, the archetypes and the constrained choice searches were pooled and cross-scored on all eight tracks; this car is the best in the pool for the protocol score after a coordinate-search polish (from protocol search, 7 passes). Protocol score 1255.204 s. Under ruleset formula-a-v1 (content ad6f508295aa), simulator 0.5.1.",
+  "notes": "The evolutionary search run to convergence on the full protocol score (3 public + 5 held-out tracks), the near-optimal ceiling that defines 100% gap closed. The protocol search (seed 105; 256 generations, 6715 designs) and the searches on every other objective, the archetypes and the constrained choice searches were pooled and cross-scored on all eight tracks; this car is the best in the pool for the protocol score after a coordinate-search polish (from width standard on mixed, 17 passes). Protocol score 1252.468 s. Under ruleset formula-a-v1 (content 7105d2d0f683), simulator 0.5.1.",
   "ruleset": "formula-a-v1",
   "sim_version": "0.5.1",
   "created_at": "2026-11-24T00:00:00Z",

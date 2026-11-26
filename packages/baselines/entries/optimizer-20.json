@@ -45,7 +45,7 @@
       "number": 20
     }
   },
-  "notes": "The evolutionary search under the agent's rules: benchmark mode, exactly 20 test runs on the public tracks (one run = one design on one track, 3 laps, the scoring seed). It screens random designs on the mixed track, completes the best two on every public track, and spends the rest on (1 + 1) mutations of the best complete design, each run on every public track, so every decision uses complete public results. Every test it ran is in the build history, in order. Five seeds were run (protocol scores 201: 1406.624 s, 202: 1339.982 s, 203: 1327.661 s, 204: 1358.062 s, 205: 1399.226 s); this is the median, seed 204. Public total 574.825 s; protocol score 1358.062 s. Under ruleset formula-a-v1 (content ad6f508295aa), simulator 0.5.1.",
+  "notes": "The evolutionary search under the agent's rules: benchmark mode, exactly 20 test runs on the public tracks (one run = one design on one track, 3 laps, the scoring seed). It screens random designs on the mixed track, completes the best two on every public track, and spends the rest on (1 + 1) mutations of the best complete design, each run on every public track, so every decision uses complete public results. Every test it ran is in the build history, in order. Five seeds were run (protocol scores 201: 1406.837 s, 202: 1352.104 s, 203: 1326.635 s, 204: 1360.270 s, 205: 1442.517 s); this is the median, seed 204. Public total 575.635 s; protocol score 1360.270 s. Under ruleset formula-a-v1 (content 7105d2d0f683), simulator 0.5.1.",
   "ruleset": "formula-a-v1",
   "sim_version": "0.5.1",
   "created_at": "2026-11-24T00:00:00Z",
@@ -94,9 +94,9 @@
       "seed": 20261123,
       "result": {
         "status": "finished",
-        "total_time_s": 204.375,
-        "best_lap_s": 67.069,
-        "lap_times_s": [70.195, 67.069, 67.111],
+        "total_time_s": 204.412,
+        "best_lap_s": 67.075,
+        "lap_times_s": [70.217, 67.075, 67.12],
         "top_speed_kph": 168.13
       }
     },
@@ -137,10 +137,10 @@
       "seed": 20261123,
       "result": {
         "status": "finished",
-        "total_time_s": 250.478,
-        "best_lap_s": 81.602,
-        "lap_times_s": [87.231, 81.602, 81.645],
-        "top_speed_kph": 150.37
+        "total_time_s": 252.56,
+        "best_lap_s": 82.272,
+        "lap_times_s": [87.97, 82.272, 82.318],
+        "top_speed_kph": 148.74
       }
     },
     {
@@ -180,10 +180,10 @@
       "seed": 20261123,
       "result": {
         "status": "finished",
-        "total_time_s": 237.642,
-        "best_lap_s": 77.28,
-        "lap_times_s": [82.819, 77.28, 77.543],
-        "top_speed_kph": 151.37
+        "total_time_s": 238.06,
+        "best_lap_s": 77.435,
+        "lap_times_s": [82.933, 77.435, 77.691],
+        "top_speed_kph": 149.83
       }
     },
     {
@@ -223,10 +223,10 @@
       "seed": 20261123,
       "result": {
         "status": "finished",
-        "total_time_s": 239.874,
-        "best_lap_s": 76.81,
-        "lap_times_s": [86.208, 76.81, 76.855],
-        "top_speed_kph": 167.15
+        "total_time_s": 236.757,
+        "best_lap_s": 75.869,
+        "lap_times_s": [84.979, 75.869, 75.909],
+        "top_speed_kph": 168.81
       }
     },
     {
@@ -266,9 +266,9 @@
       "seed": 20261123,
       "result": {
         "status": "finished",
-        "total_time_s": 192.012,
-        "best_lap_s": 62.991,
-        "lap_times_s": [65.989, 62.991, 63.033],
+        "total_time_s": 192.26,
+        "best_lap_s": 63.07,
+        "lap_times_s": [66.078, 63.07, 63.113],
         "top_speed_kph": 168.13
       }
     },
@@ -309,9 +309,9 @@
       "seed": 20261123,
       "result": {
         "status": "finished",
-        "total_time_s": 182.659,
-        "best_lap_s": 59.818,
-        "lap_times_s": [63.014, 59.818, 59.827],
+        "total_time_s": 182.536,
+        "best_lap_s": 59.771,
+        "lap_times_s": [62.983, 59.771, 59.782],
         "top_speed_kph": 168.14
       }
     },
@@ -323,28 +323,28 @@
       "design": {
         "ruleset": "formula-a-v1",
         "chassis": {
-          "wheelbase_m": 2.486,
-          "track_width_m": 1.935,
-          "weight_dist_front_pct": 43.7,
-          "roll_stiffness_front_pct": 30.8
+          "wheelbase_m": 2.259,
+          "track_width_m": 1.758,
+          "weight_dist_front_pct": 41.3,
+          "roll_stiffness_front_pct": 55.7
         },
         "powertrain": {
-          "engine_tier": 1,
-          "drivetrain": "RWD",
-          "gear_ratios": [3.693, 0.852],
-          "final_drive": 5.488
+          "engine_tier": 2,
+          "drivetrain": "AWD",
+          "gear_ratios": [0.886],
+          "final_drive": 5.008
         },
         "aero": {
-          "front_wing_pct": 55.1,
-          "rear_wing_pct": 65.7
+          "front_wing_pct": 87.3,
+          "rear_wing_pct": 78.8
         },
         "tires": {
-          "compound": "soft",
-          "width": "wide"
+          "compound": "medium",
+          "width": "narrow"
         },
         "brakes": {
-          "size_tier": 1,
-          "bias_front_pct": 67.4
+          "size_tier": 3,
+          "bias_front_pct": 71
         }
       },
       "track_id": "copper-quay",
@@ -352,10 +352,10 @@
       "seed": 20261123,
       "result": {
         "status": "finished",
-        "total_time_s": 215.24,
-        "best_lap_s": 70.355,
-        "lap_times_s": [74.358, 70.355, 70.527],
-        "top_speed_kph": 132.63
+        "total_time_s": 224.001,
+        "best_lap_s": 72.228,
+        "lap_times_s": [79.516, 72.228, 72.258],
+        "top_speed_kph": 143.9
       }
     },
     {
@@ -366,28 +366,28 @@
       "design": {
         "ruleset": "formula-a-v1",
         "chassis": {
-          "wheelbase_m": 2.486,
-          "track_width_m": 1.935,
-          "weight_dist_front_pct": 43.7,
-          "roll_stiffness_front_pct": 30.8
+          "wheelbase_m": 2.259,
+          "track_width_m": 1.758,
+          "weight_dist_front_pct": 41.3,
+          "roll_stiffness_front_pct": 55.7
         },
         "powertrain": {
-          "engine_tier": 1,
-          "drivetrain": "RWD",
-          "gear_ratios": [3.693, 0.852],
-          "final_drive": 5.488
+          "engine_tier": 2,
+          "drivetrain": "AWD",
+          "gear_ratios": [0.886],
+          "final_drive": 5.008
         },
         "aero": {
-          "front_wing_pct": 55.1,
-          "rear_wing_pct": 65.7
+          "front_wing_pct": 87.3,
+          "rear_wing_pct": 78.8
         },
         "tires": {
-          "compound": "soft",
-          "width": "wide"
+          "compound": "medium",
+          "width": "narrow"
         },
         "brakes": {
-          "size_tier": 1,
-          "bias_front_pct": 67.4
+          "size_tier": 3,
+          "bias_front_pct": 71
         }
       },
       "track_id": "long-reach",
@@ -395,10 +395,10 @@
       "seed": 20261123,
       "result": {
         "status": "finished",
-        "total_time_s": 202.462,
-        "best_lap_s": 65.054,
-        "lap_times_s": [72.257, 65.054, 65.15],
-        "top_speed_kph": 165.85
+        "total_time_s": 198.349,
+        "best_lap_s": 62.658,
+        "lap_times_s": [73.006, 62.658, 62.685],
+        "top_speed_kph": 182.65
       }
     },
     {
@@ -438,9 +438,9 @@
       "seed": 20261123,
       "result": {
         "status": "finished",
-        "total_time_s": 192.056,
-        "best_lap_s": 63.004,
-        "lap_times_s": [66.006, 63.004, 63.047],
+        "total_time_s": 192.301,
+        "best_lap_s": 63.083,
+        "lap_times_s": [66.093, 63.083, 63.125],
         "top_speed_kph": 168.13
       }
     },
@@ -481,9 +481,9 @@
       "seed": 20261123,
       "result": {
         "status": "finished",
-        "total_time_s": 204.431,
-        "best_lap_s": 67.086,
-        "lap_times_s": [70.215, 67.086, 67.129],
+        "total_time_s": 204.466,
+        "best_lap_s": 67.093,
+        "lap_times_s": [70.236, 67.093, 67.137],
         "top_speed_kph": 168.13
       }
     },
@@ -524,9 +524,9 @@
       "seed": 20261123,
       "result": {
         "status": "finished",
-        "total_time_s": 182.687,
-        "best_lap_s": 59.827,
-        "lap_times_s": [63.024, 59.827, 59.836],
+        "total_time_s": 182.563,
+        "best_lap_s": 59.779,
+        "lap_times_s": [62.994, 59.779, 59.79],
         "top_speed_kph": 168.14
       }
     },
@@ -567,9 +567,9 @@
       "seed": 20261123,
       "result": {
         "status": "finished",
-        "total_time_s": 188.33,
-        "best_lap_s": 61.92,
-        "lap_times_s": [64.458, 61.92, 61.952],
+        "total_time_s": 188.571,
+        "best_lap_s": 61.994,
+        "lap_times_s": [64.55, 61.994, 62.026],
         "top_speed_kph": 168.13
       }
     },
@@ -610,9 +610,9 @@
       "seed": 20261123,
       "result": {
         "status": "finished",
-        "total_time_s": 204.074,
-        "best_lap_s": 67.138,
-        "lap_times_s": [69.77, 67.138, 67.166],
+        "total_time_s": 204.434,
+        "best_lap_s": 67.25,
+        "lap_times_s": [69.907, 67.25, 67.277],
         "top_speed_kph": 168.13
       }
     },
@@ -653,10 +653,10 @@
       "seed": 20261123,
       "result": {
         "status": "finished",
-        "total_time_s": 182.648,
-        "best_lap_s": 59.991,
-        "lap_times_s": [62.66, 59.991, 59.997],
-        "top_speed_kph": 168.14
+        "total_time_s": 182.854,
+        "best_lap_s": 60.051,
+        "lap_times_s": [62.746, 60.051, 60.057],
+        "top_speed_kph": 168.13
       }
     },
     {
@@ -696,10 +696,10 @@
       "seed": 20261123,
       "result": {
         "status": "finished",
-        "total_time_s": 190.839,
-        "best_lap_s": 62.779,
-        "lap_times_s": [64.992, 62.779, 63.068],
-        "top_speed_kph": 168.13
+        "total_time_s": 191.077,
+        "best_lap_s": 62.854,
+        "lap_times_s": [65.079, 62.854, 63.144],
+        "top_speed_kph": 168.14
       }
     },
     {
@@ -739,9 +739,9 @@
       "seed": 20261123,
       "result": {
         "status": "finished",
-        "total_time_s": 206.259,
-        "best_lap_s": 67.893,
-        "lap_times_s": [70.167, 67.893, 68.2],
+        "total_time_s": 206.471,
+        "best_lap_s": 67.959,
+        "lap_times_s": [70.245, 67.959, 68.267],
         "top_speed_kph": 168.14
       }
     },
@@ -782,9 +782,9 @@
       "seed": 20261123,
       "result": {
         "status": "finished",
-        "total_time_s": 183.176,
-        "best_lap_s": 60.193,
-        "lap_times_s": [62.714, 60.193, 60.269],
+        "total_time_s": 183.275,
+        "best_lap_s": 60.222,
+        "lap_times_s": [62.754, 60.222, 60.299],
         "top_speed_kph": 168.14
       }
     },
@@ -825,9 +825,9 @@
       "seed": 20261123,
       "result": {
         "status": "finished",
-        "total_time_s": 188.329,
-        "best_lap_s": 61.918,
-        "lap_times_s": [64.461, 61.918, 61.95],
+        "total_time_s": 188.569,
+        "best_lap_s": 61.993,
+        "lap_times_s": [64.553, 61.993, 62.024],
         "top_speed_kph": 168.45
       }
     },
@@ -868,9 +868,9 @@
       "seed": 20261123,
       "result": {
         "status": "finished",
-        "total_time_s": 204.046,
-        "best_lap_s": 67.126,
-        "lap_times_s": [69.767, 67.126, 67.154],
+        "total_time_s": 204.407,
+        "best_lap_s": 67.238,
+        "lap_times_s": [69.903, 67.238, 67.266],
         "top_speed_kph": 168.45
       }
     },
@@ -911,10 +911,10 @@
       "seed": 20261123,
       "result": {
         "status": "finished",
-        "total_time_s": 182.45,
-        "best_lap_s": 59.922,
-        "lap_times_s": [62.6, 59.922, 59.928],
-        "top_speed_kph": 168.46
+        "total_time_s": 182.659,
+        "best_lap_s": 59.983,
+        "lap_times_s": [62.686, 59.983, 59.989],
+        "top_speed_kph": 168.45
       }
     },
     {
