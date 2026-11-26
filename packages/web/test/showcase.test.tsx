@@ -53,7 +53,7 @@ import {
   trackDeltaText,
   undoText,
 } from '../src/showcase/Inquiry';
-import { costGap, undoes } from '../src/showcase/decisions';
+import { costGap, largest, undoes } from '../src/showcase/decisions';
 import { comparedText } from '../src/showcase/Summary';
 import { heroRunId } from '../src/showcase/Hero';
 import { labelled } from '../src/showcase/BuildChart';
@@ -862,5 +862,22 @@ describe('the turns list', () => {
         expect(st.at).toBeLessThan(st.end);
       }
     }
+  });
+});
+
+describe('the largest decisions', () => {
+  const d = (change: number, v: number | null) => ({
+    change,
+    in_final_car:
+      v === null
+        ? ({ status: 'not_evaluable', reason: 'x' } as const)
+        : ({ status: 'evaluated', delta_s: v, tracks: [] } as const),
+  });
+  it('marks at most three, by size whatever the sign, each a quarter of the largest and 0.5 s', () => {
+    expect([...largest([d(1, 2.4), d(2, -15), d(3, 0.3), d(4, -4), d(5, 9), d(6, 6)])]).toEqual([
+      2, 5, 6,
+    ]);
+    expect([...largest([d(1, 0.2), d(2, -0.4)])]).toEqual([]);
+    expect([...largest([d(1, null), d(2, 1)])]).toEqual([2]);
   });
 });

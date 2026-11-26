@@ -280,7 +280,7 @@ export interface TurnStep {
 
 export function turnsOf(tl: Timeline): TurnStep[] {
   const out: TurnStep[] = [];
-  let pending: Omit<TurnStep, 'round' | 'seat' | 'how' | 'end'> | null = null;
+  let pending: Omit<TurnStep, 'round' | 'seat' | 'how' | 'end' | 'at'> | null = null;
   for (const e of tl.events) {
     const ev = e.event;
     pending ??= { start: e.start, changes: [], tests: [], posts: 0 };

@@ -89,3 +89,21 @@ export function undoes(changes: readonly TeamChange[]): Map<number, Undo> {
   });
   return out;
 }
+
+/**
+ * The decisions that mattered most, by measured size in the final car: at most
+ * three, each at least 0.5 s and a quarter of the largest. Who made them does
+ * not enter; the inquiry marks them so the eye finds them first.
+ */
+export function largest(ds: readonly Pick<TeamDecision, 'change' | 'in_final_car'>[]): Set<number> {
+  const sized = ds
+    .map((d) => ({ change: d.change, v: Math.abs(evaluated(d.in_final_car) ?? 0) }))
+    .sort((a, b) => b.v - a.v);
+  const top = sized[0]?.v ?? 0;
+  return new Set(
+    sized
+      .filter((x) => x.v >= APART_S && x.v >= APART_SHARE * top)
+      .slice(0, 3)
+      .map((x) => x.change),
+  );
+}

@@ -24,7 +24,7 @@ import { DESIGN_CAR, ghostPair } from '../race/ghost';
 import type { ClosedSession, ShowcaseSource, TeamDoc, TeamRow } from './data';
 import type { InquiryFocus } from './route';
 import { ROLES } from './data';
-import { costGap, costsOf, LEVEL_S, undoes, type CostGap, type Undo } from './decisions';
+import { costGap, costsOf, largest, LEVEL_S, undoes, type CostGap, type Undo } from './decisions';
 import { guessIsRight, useReveal, type Guess } from './reveal';
 import { RoleTag } from './RoleTag';
 import { changeLines, expectedLine, percent, roleLabel, runTime, signedSeconds } from './text';
@@ -460,6 +460,7 @@ function Costs({
   );
   const changes = new Map(session.changes.map((c) => [c.change, c]));
   const undos = useMemo(() => undoes(session.changes), [session.changes]);
+  const big = useMemo(() => largest(session.decisions), [session.decisions]);
   return (
     <section className="sc-costs" aria-labelledby="costs-h" data-testid="costs">
       <h3 className="sc-sub" id="costs-h">
@@ -498,6 +499,7 @@ function Costs({
               data-brief={d.seat === brief ? 'true' : undefined}
               data-open={isOpen ? 'true' : undefined}
               data-focus={focusSeat === d.seat ? 'true' : undefined}
+              data-impact={big.has(d.change) ? 'large' : undefined}
             >
               <button
                 type="button"
