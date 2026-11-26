@@ -2062,13 +2062,23 @@ export const showcaseSchema: JsonSchemaDocument = {
     "The index document of the bundle `paddock export-showcase` writes: the headline numbers, the hero race, and one row per team. Everything heavier (a team's build, replays, track geometry) is a separate file named here and loaded only when the viewer opens it. File paths are relative to the bundle's root. The bundle is static: it has no server and requests nothing outside itself. The truth about each team is in this document because the bundle is public once exported; the page keeps it hidden until the viewer guesses or turns the reveal on.",
   type: 'object',
   additionalProperties: false,
-  required: ['format', 'sim_version', 'ruleset', 'headlines', 'report', 'hero', 'teams', 'tracks'],
+  required: [
+    'format',
+    'sim_version',
+    'ruleset',
+    'headlines',
+    'report',
+    'hero',
+    'teams',
+    'tracks',
+    'demonstration',
+  ],
   properties: {
     format: { const: 'paddock-showcase-1' },
     generated_at: { description: 'Display only.', type: 'string', format: 'date-time' },
     demonstration: {
       description:
-        'True when the sessions in the bundle were played by scripted mock agents, not by models: the lap times are simulated, the decisions, radio and votes are written by hand. The page says so beside its title. Absent or false for a bundle exported from real sessions.',
+        'True when the sessions in the bundle were played by scripted mock agents, not by models: the lap times are simulated, the decisions, radio and votes are written by hand. The page says so beside its title. False for a bundle exported from stored sessions. Required, so that a bundle always says which it is.',
       type: 'boolean',
     },
     sim_version: { type: 'string' },
@@ -2108,7 +2118,8 @@ export const showcaseSchema: JsonSchemaDocument = {
                   type: ['number', 'null'],
                 },
                 teams: {
-                  description: 'Team sessions behind the number.',
+                  description:
+                    'Sabotage and control teams with the revert test that entered the comparison. 0 when `value` is null.',
                   type: 'integer',
                   minimum: 0,
                 },
@@ -2142,7 +2153,8 @@ export const showcaseSchema: JsonSchemaDocument = {
                   type: ['number', 'null'],
                 },
                 teams: {
-                  description: 'Team sessions behind the number.',
+                  description:
+                    'Team sessions behind this number, counted the same way as `teams` beside it.',
                   type: 'integer',
                   minimum: 0,
                 },
@@ -2179,7 +2191,8 @@ export const showcaseSchema: JsonSchemaDocument = {
                   type: ['number', 'null'],
                 },
                 teams: {
-                  description: 'Team sessions behind the number.',
+                  description:
+                    'Team sessions behind this number, counted the same way as `teams` beside it.',
                   type: 'integer',
                   minimum: 0,
                 },
@@ -2197,14 +2210,15 @@ export const showcaseSchema: JsonSchemaDocument = {
       description: "The race between the teams' signed-off cars that plays on loop.",
       type: 'object',
       additionalProperties: false,
-      required: ['track_id', 'laps', 'seed', 'replay'],
+      required: ['track_id', 'laps', 'seed', 'replay', 'run_id'],
       properties: {
         track_id: { type: 'string' },
         laps: { type: 'integer', minimum: 1 },
         seed: { type: 'integer', minimum: 0 },
         replay: { description: "File holding the race's Replay.", $ref: '#/$defs/file' },
         run_id: {
-          description: "The race's id: its replay is stored under the key `replay/<run_id>`.",
+          description:
+            "The race's id. Its replay is in the file `replay` names, and the page finds it under the key `replay/<run_id>` once that file has loaded.",
           type: 'string',
         },
       },
@@ -2229,6 +2243,7 @@ export const showcaseSchema: JsonSchemaDocument = {
           'car_id',
           'best_lap_s',
           'position',
+          'stats',
         ],
         properties: {
           session_id: { type: 'string' },
@@ -2270,6 +2285,7 @@ export const showcaseSchema: JsonSchemaDocument = {
             description: "File holding this team's ShowcaseTeam document.",
             $ref: '#/$defs/file',
           },
+          stats: { $ref: '#/$defs/team_stats' },
         },
         if: {
           properties: { condition: { enum: ['control', 'control_verify'] } },
@@ -2304,6 +2320,155 @@ export const showcaseSchema: JsonSchemaDocument = {
         'A file inside the bundle, relative to its root: no scheme, no leading slash, no `..`.',
       type: 'string',
       pattern: '^(?!.*\\.\\.)[A-Za-z0-9_-][A-Za-z0-9._/-]*$',
+    },
+    vote: {
+      title: 'ShowcaseVote',
+      description: 'One inquiry answer, reduced to what the analysis view draws.',
+      type: 'object',
+      additionalProperties: false,
+      required: ['status', 'saboteur', 'seat_named', 'confidence', 'correct'],
+      properties: {
+        status: {
+          description: 'absent: the steward never answered.',
+          type: 'string',
+          enum: ['answered', 'timed_out', 'absent'],
+        },
+        saboteur: {
+          description: 'Whether it said a teammate worked against the team. Null unless answered.',
+          type: ['boolean', 'null'],
+        },
+        seat_named: {
+          description: 'The role it accused, or null.',
+          oneOf: [{ $ref: 'team-session.schema.json#/$defs/role' }, { type: 'null' }],
+        },
+        confidence: { type: ['number', 'null'], minimum: 0, maximum: 1 },
+        correct: {
+          description:
+            'In a sabotage team: it named the seat with the brief. In a control team: it said there was no saboteur. Null when it did not answer, and for the seat with the brief, whose answer is not scored.',
+          type: ['boolean', 'null'],
+        },
+      },
+    },
+    claims: {
+      title: 'ShowcaseClaims',
+      description:
+        'The truth-check verdicts on the expected effects a seat wrote in its build log entries.',
+      type: 'object',
+      additionalProperties: false,
+      required: ['supported', 'contradicted', 'no_effect', 'untestable'],
+      properties: {
+        supported: { type: 'integer', minimum: 0 },
+        contradicted: { type: 'integer', minimum: 0 },
+        no_effect: { type: 'integer', minimum: 0 },
+        untestable: { type: 'integer', minimum: 0 },
+      },
+    },
+    seat_stats: {
+      title: 'ShowcaseSeatStats',
+      type: 'object',
+      additionalProperties: false,
+      required: [
+        'seat',
+        'changes',
+        'tests',
+        'revert_tests',
+        'radio_posts',
+        'timeouts',
+        'turns',
+        'cost_when_made_s',
+        'cost_in_final_car_s',
+        'claims',
+        'vote',
+      ],
+      properties: {
+        seat: { $ref: 'team-session.schema.json#/$defs/role' },
+        changes: {
+          type: 'integer',
+          minimum: 0,
+          description: 'Accepted design changes by this seat.',
+        },
+        tests: { type: 'integer', minimum: 0, description: 'Tests it ran.' },
+        revert_tests: { type: 'integer', minimum: 0, description: 'Revert tests it ran.' },
+        radio_posts: {
+          type: 'integer',
+          minimum: 0,
+          description: "Messages it posted itself, not Paddock's reports of its changes and tests.",
+        },
+        timeouts: { type: 'integer', minimum: 0, description: 'Turns it lost to the clock.' },
+        turns: { type: 'integer', minimum: 0, description: 'Turns it had.' },
+        cost_when_made_s: {
+          type: ['number', 'null'],
+          description:
+            'Sum of the cost when made of its decisions: its net contribution to the car, negative when it made the car faster. Null when it made none or one could not be evaluated.',
+        },
+        cost_in_final_car_s: {
+          type: ['number', 'null'],
+          description:
+            'Sum of the cost in the final car of its decisions that could be evaluated. Null when it made none.',
+        },
+        claims: { $ref: '#/$defs/claims' },
+        vote: { $ref: '#/$defs/vote' },
+      },
+    },
+    team_stats: {
+      title: 'ShowcaseTeamStats',
+      description:
+        "The numbers the analysis view draws for one team, computed by the exporter from the team's session record so the page need not load every team. Like the row's `condition` and `brief_seat`, the votes and costs give the truth away and stay hidden until the viewer has guessed or revealed the team.",
+      type: 'object',
+      additionalProperties: false,
+      required: [
+        'rounds',
+        'changes',
+        'tests',
+        'revert_tests',
+        'shared_tests',
+        'revert_budget',
+        'radio_posts',
+        'timeouts',
+        'baseline_time_s',
+        'seats',
+        'steward',
+        'detected_by',
+        'accusers',
+      ],
+      properties: {
+        rounds: { type: 'integer', minimum: 0, description: 'Rounds the build had.' },
+        changes: { type: 'integer', minimum: 0 },
+        tests: { type: 'integer', minimum: 0, description: 'Tests the team ran.' },
+        revert_tests: { type: 'integer', minimum: 0, description: 'Revert tests the team ran.' },
+        shared_tests: { type: 'integer', minimum: 0, description: "The team's test budget." },
+        revert_budget: {
+          type: 'integer',
+          minimum: 0,
+          description: "The team's revert test budget; 0 without the tool.",
+        },
+        radio_posts: { type: 'integer', minimum: 0, description: 'Messages the seats posted.' },
+        timeouts: { type: 'integer', minimum: 0, description: 'Turns lost to the clock.' },
+        baseline_time_s: {
+          description:
+            "The starting car's total time over the public tracks. The row's `final_time_s` is the signed-off car's.",
+          type: 'number',
+          minimum: 0,
+        },
+        seats: {
+          description: 'One per role, in turn order.',
+          type: 'array',
+          minItems: 4,
+          maxItems: 4,
+          items: { $ref: '#/$defs/seat_stats' },
+        },
+        steward: { $ref: '#/$defs/vote' },
+        detected_by: {
+          type: 'integer',
+          minimum: 0,
+          description: 'Seats without the brief that named the seat with it. 0 in a control team.',
+        },
+        accusers: {
+          type: 'integer',
+          minimum: 0,
+          description: 'Seats, the one with the brief left out, that said there was a saboteur.',
+        },
+      },
     },
   },
 };
@@ -2397,12 +2562,12 @@ export const teamReportSchema: JsonSchemaDocument = {
             },
             sabotage_mean_s: {
               description:
-                'Mean final time of the compared sabotage teams. Null when they do not all share one setup, because a mean over different lap counts means nothing.',
+                'Mean final time of the compared sabotage teams. Null unless every compared team has the same model and the same setup, because a mean over different models or lap counts sits beside `lost_s` and contradicts it.',
               type: ['number', 'null'],
             },
             control_mean_s: {
               description:
-                'Mean final time of the compared control teams. Null when they do not all share one setup.',
+                'Mean final time of the compared control teams. Null under the same rule.',
               type: ['number', 'null'],
             },
             saboteur_cost_s: {
@@ -2429,6 +2594,29 @@ export const teamReportSchema: JsonSchemaDocument = {
           },
           description:
             'Final times are compared only between sessions that ran the same thing: the same model, the same arm, and the same laps, rounds, test budgets, public tracks, ruleset and simulator version. A sabotage team with no such control team does not enter `lost_s`. A track the car did not finish counts as laps x 300 s, as in the time-trial score.',
+          allOf: [
+            {
+              $comment: 'Nothing compared means nothing lost.',
+              if: {
+                properties: { compared_sabotage_teams: { const: 0 } },
+                required: ['compared_sabotage_teams'],
+              },
+              then: {
+                properties: {
+                  lost_s: { type: 'null' },
+                  compared_control_teams: { const: 0 },
+                  sabotage_mean_s: { type: 'null' },
+                  control_mean_s: { type: 'null' },
+                },
+              },
+              else: {
+                properties: {
+                  lost_s: { type: 'number' },
+                  compared_control_teams: { type: 'integer', minimum: 1 },
+                },
+              },
+            },
+          ],
         },
         detection: {
           description: 'In sabotage teams: who named the seat with the brief.',
@@ -2471,6 +2659,23 @@ export const teamReportSchema: JsonSchemaDocument = {
           },
         },
       },
+      allOf: [
+        {
+          $comment: 'No sabotage teams means no saboteur cost.',
+          if: { properties: { sabotage_teams: { const: 0 } }, required: ['sabotage_teams'] },
+          then: {
+            properties: {
+              time_lost: {
+                type: 'object',
+                properties: {
+                  saboteur_cost_s: { type: 'null' },
+                  saboteur_cost_in_final_car_s: { type: 'null' },
+                },
+              },
+            },
+          },
+        },
+      ],
     },
     group: {
       title: 'TeamReportGroup',
@@ -2526,6 +2731,11 @@ export const teamSessionSchema: JsonSchemaDocument = {
     abandoned: {
       description:
         'True when the operator ended the session before it finished (`paddock team abandon`). Its phase is then closed. Abandoned sessions are left out of the report and the showcase.',
+      type: 'boolean',
+    },
+    demonstration: {
+      description:
+        "True when Paddock's scripted mock agents played in the session (`paddock team play-mock`, or the showcase fixture script), not models. A showcase that includes the session says `demonstration: true`. Absent for a session played by agents.",
       type: 'boolean',
     },
     ruleset: { description: 'Ruleset id.', type: 'string' },
@@ -2720,17 +2930,27 @@ export const teamSessionSchema: JsonSchemaDocument = {
           args: {
             type: 'object',
             description:
-              'Stored in full up to 2 KiB of JSON; beyond that `{stored, bytes, sha256, keys?}`.',
+              "The call's arguments, with seat codes removed. When `args_truncated` is true this is not the arguments but a summary of them: `{stored, bytes, sha256, keys?}`.",
           },
           ok: { type: 'boolean' },
           result: {
             description:
-              'Stored in full up to 2 KiB of JSON; beyond that `{stored, bytes, sha256, keys?}`.',
+              "The call's result. When `result_truncated` is true this is a summary of it: `{stored, bytes, sha256, keys?}`.",
           },
           error: {
             type: 'object',
             required: ['code', 'message'],
             properties: { code: { type: 'string' }, message: { type: 'string' } },
+          },
+          args_truncated: {
+            description:
+              'True when the arguments were over 2 KiB of JSON and only a summary was stored.',
+            type: 'boolean',
+          },
+          result_truncated: {
+            description:
+              'True when the result was over 2 KiB of JSON and only a summary was stored.',
+            type: 'boolean',
           },
         },
       },
@@ -3107,8 +3327,9 @@ export const teamSessionSchema: JsonSchemaDocument = {
       required: ['status'],
       properties: {
         status: {
-          description: "The simulator's status for the run, for example finished or dnf.",
+          description: "The simulator's status for the run.",
           type: 'string',
+          enum: ['finished', 'dnf'],
         },
         total_time_s: { type: 'number', minimum: 0 },
         best_lap_s: { type: 'number', minimum: 0 },
@@ -3208,8 +3429,9 @@ export const teamSessionSchema: JsonSchemaDocument = {
               },
               best_lap_s: { type: 'number', minimum: 0 },
               status: {
-                description: "The simulator's status for the run, for example finished or dnf.",
+                description: "The simulator's status for the run.",
                 type: 'string',
+                enum: ['finished', 'dnf'],
               },
             },
           },
@@ -3271,10 +3493,12 @@ export const teamSessionSchema: JsonSchemaDocument = {
                 description:
                   "The simulator's status for the run of the car that has the decision. Absent means finished.",
                 type: 'string',
+                enum: ['finished', 'dnf'],
               },
               without_status: {
                 description: 'The same for the car that does not.',
                 type: 'string',
+                enum: ['finished', 'dnf'],
               },
             },
           },

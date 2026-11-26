@@ -20,7 +20,7 @@
   },
   "tires": {
     "compound": "hard",
-    "width": "narrow"
+    "width": "standard"
   },
   "brakes": {
     "size_tier": 2,

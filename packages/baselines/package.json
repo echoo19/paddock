@@ -14,7 +14,11 @@
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc -p tsconfig.json",
-    "test": "vitest run"
+    "test": "vitest run",
+    "balance": "node dist/cli.js balance --workers 4",
+    "tips": "node dist/cli.js tips --workers 4",
+    "entries": "node dist/cli.js entries",
+    "report": "node dist/cli.js report"
   },
   "dependencies": {
     "@paddock/shared": "workspace:*"

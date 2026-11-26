@@ -155,6 +155,16 @@ export const STORED_CALL_PART_MAX = 2048;
  * a seat cannot grow the data folder by calling tools with large inputs or
  * reading large answers over and over. An object stays an object.
  */
+/**
+ * True when a stored call part is boundedForLog's summary, not the value itself. Tool arguments always
+ * carry `seat_code` and Paddock's results never have this shape, so the summary cannot be mistaken.
+ */
+export function isLogSummary(value: unknown): boolean {
+  if (!isRecord(value) || typeof value.stored !== 'string') return false;
+  if (!/^(summary only|not stored)/.test(value.stored)) return false;
+  return Object.keys(value).every((k) => ['stored', 'bytes', 'sha256', 'keys'].includes(k));
+}
+
 export function boundedForLog(value: unknown, max = STORED_CALL_PART_MAX): unknown {
   let text: string;
   try {

@@ -53,7 +53,8 @@ export function changeOf(row: TeamLogRow): TeamChange {
 }
 
 export function runResultOf(r: Record<string, unknown>): TeamRunResult {
-  const out: TeamRunResult = { status: String(r.status) };
+  // The simulator has two statuses; anything that is not a finish is a car that did not finish.
+  const out: TeamRunResult = { status: r.status === 'finished' ? 'finished' : 'dnf' };
   if (typeof r.total_time_s === 'number') out.total_time_s = r.total_time_s;
   if (typeof r.best_lap_s === 'number') out.best_lap_s = r.best_lap_s;
   if (Array.isArray(r.lap_times_s)) out.lap_times_s = r.lap_times_s as number[];

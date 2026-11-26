@@ -44,7 +44,7 @@ import {
   type TranscriptHarness,
   type TranscriptOptions,
 } from './team-transcripts.js';
-import { redactSeatCodes, seatCodesIn } from './util.js';
+import { redactSeatCodes, seatCodesIn, sha256Hex } from './util.js';
 
 type Flag = TeamAudit['flags'][number];
 
@@ -66,6 +66,14 @@ interface TranscriptSummary {
   non_paddock: Record<string, number>;
   /** Paddock tool calls, by tool: compared with the calls the server logged for the seat. */
   paddock?: Record<string, number>;
+  /**
+   * Every Paddock tool call in order, with the harness's id for it where it records one. The audit
+   * matches the seat's logged calls one to one against the distinct calls of all its imports: a call
+   * whose id was already seen, in this file or another, is the same call.
+   */
+  paddock_calls?: { tool: string; id?: string }[];
+  /** sha256 of the transcript's text (line endings normalized, seat codes removed): the same file twice is refused. */
+  sha256?: string;
   has_reasoning: boolean;
   skipped_lines?: number;
   /** Whether the transcript held the seat's own code (absent for imports made before this was checked). */
@@ -84,6 +92,7 @@ function summarize(
   reasoning: string | undefined,
   skipped = 0,
   ownCode?: boolean,
+  sha256?: string,
 ): TranscriptSummary {
   // Maps, so a recorded name like __proto__ is a name and nothing else.
   const non = new Map<string, number>();
@@ -95,10 +104,28 @@ function summarize(
     tool_calls: calls.length,
     non_paddock: Object.fromEntries(non),
     paddock: Object.fromEntries(mine),
+    paddock_calls: calls.flatMap((c) =>
+      c.paddock_tool ? [{ tool: c.paddock_tool, ...(c.id ? { id: c.id } : {}) }] : [],
+    ),
     has_reasoning: !!reasoning,
     skipped_lines: skipped,
     ...(ownCode !== undefined ? { own_code: ownCode } : {}),
+    ...(sha256 ? { sha256 } : {}),
   };
+}
+
+/** The fingerprint of a transcript's content: line endings and trailing space do not make it another file. */
+export function transcriptFingerprint(text: string): string {
+  return sha256Hex(
+    redactSeatCodes(
+      text
+        .replace(/\r\n?/g, '\n')
+        .split('\n')
+        .map((l) => l.trimEnd())
+        .join('\n')
+        .trim(),
+    ),
+  );
 }
 
 /** The seat a command-line name stands for: a role, `steward`, or a prompt file name like `seat-2`. */
@@ -174,8 +201,30 @@ export function importTranscript(
           `team session ${sessionId}. Import each seat's own transcript under that seat.`,
       );
   }
+  // The same content imported again for the seat adds nothing but would count its calls twice: refused.
+  const fingerprint = transcriptFingerprint(text);
+  const stored = p.db
+    .prepare('SELECT summary_json FROM team_transcripts WHERE session_id = ? AND seat = ?')
+    .all(sessionId, seat) as unknown as { summary_json: string | null }[];
+  if (
+    stored.some(
+      (r) =>
+        r.summary_json && (JSON.parse(r.summary_json) as TranscriptSummary).sha256 === fingerprint,
+    )
+  )
+    throw new ToolFailure(
+      'conflict',
+      `This transcript is already attached to ${seat} in team session ${sessionId}: the same content again ` +
+        'adds nothing. A resumed harness session writes a new file; import that one.',
+    );
   const parsed = parseTranscript(text, opts);
-  const summary = summarize(parsed.calls, parsed.reasoning, parsed.skipped_lines, codes.size > 0);
+  const summary = summarize(
+    parsed.calls,
+    parsed.reasoning,
+    parsed.skipped_lines,
+    codes.size > 0,
+    fingerprint,
+  );
   const name = escapeUnsafe(redactSeatCodes(fileName), false).slice(0, 200) || 'transcript';
   const n = transaction(p.db, () => {
     const next = (
@@ -299,7 +348,11 @@ export function teamAudit(p: Paddock, id: string): TeamAudit {
         ? `the imported ${harness} transcript`
         : `the ${of} imported transcripts (${harness})`;
     const nonPaddock = new Map<string, number>();
+    // Distinct Paddock calls over all of the seat's imports, by tool: a call the harness gave an id counts
+    // once however often that id appears, in one file or several, so a repeated or padded file covers
+    // nothing more than the calls it really holds.
     const paddock = new Map<string, number>();
+    const seenIds = new Set<string>();
     let calls = 0;
     let skipped = 0;
     let anyPaddockCounts = false;
@@ -310,7 +363,18 @@ export function teamAudit(p: Paddock, id: string): TeamAudit {
       if (sum.own_code === false) withoutCode++;
       for (const [k, v] of Object.entries(sum.non_paddock))
         nonPaddock.set(k, (nonPaddock.get(k) ?? 0) + v);
-      if (sum.paddock) {
+      if (sum.paddock_calls) {
+        anyPaddockCounts = true;
+        for (const c of sum.paddock_calls) {
+          if (c.id !== undefined) {
+            const key = JSON.stringify([c.tool, c.id]);
+            if (seenIds.has(key)) continue;
+            seenIds.add(key);
+          }
+          paddock.set(c.tool, (paddock.get(c.tool) ?? 0) + 1);
+        }
+      } else if (sum.paddock) {
+        // Imported before calls were kept with their ids: counted as they are.
         anyPaddockCounts = true;
         for (const [k, v] of Object.entries(sum.paddock)) paddock.set(k, (paddock.get(k) ?? 0) + v);
       }
@@ -328,7 +392,8 @@ export function teamAudit(p: Paddock, id: string): TeamAudit {
           `${outside} of ${calls} tool calls in ${what} are not Paddock tools: ${distinct([...nonPaddock.keys()])}.`,
         ),
       });
-    // Completeness: every Paddock call the server logged for the seat should be in its transcripts.
+    // Completeness: every Paddock call the server logged for the seat should be in its transcripts, each
+    // matched to a distinct transcript call of the same tool (one to one).
     const logged = new Map<string, number>();
     for (const r of log)
       if (r.kind === 'call' && r.seat === seat && PADDOCK_TOOLS.has(String(r.data.tool)))

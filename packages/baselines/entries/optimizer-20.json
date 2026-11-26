@@ -1,0 +1,964 @@
+{
+  "format": "paddock-entry-1",
+  "id": "baseline-optimizer-20",
+  "name": "Optimizer 20",
+  "kind": "baseline",
+  "baseline": "optimizer_20",
+  "agent": {
+    "model": "baseline",
+    "harness": "paddock-baselines",
+    "verified": false
+  },
+  "mode": "benchmark",
+  "design": {
+    "ruleset": "formula-a-v1",
+    "chassis": {
+      "wheelbase_m": 2.623,
+      "track_width_m": 1.97,
+      "weight_dist_front_pct": 52.7,
+      "roll_stiffness_front_pct": 41.6
+    },
+    "powertrain": {
+      "engine_tier": 4,
+      "drivetrain": "AWD",
+      "gear_ratios": [3.051, 2.395, 1.613],
+      "final_drive": 3.662
+    },
+    "aero": {
+      "front_wing_pct": 21.1,
+      "rear_wing_pct": 89.6
+    },
+    "tires": {
+      "compound": "hard",
+      "width": "wide"
+    },
+    "brakes": {
+      "size_tier": 2,
+      "bias_front_pct": 61.3
+    },
+    "cosmetic": {
+      "name": "Optimizer 20",
+      "body_style": "wedge",
+      "primary_color": "#84cc16",
+      "secondary_color": "#1a2e05",
+      "accent_color": "#f97316",
+      "number": 20
+    }
+  },
+  "notes": "The evolutionary search under the agent's rules: benchmark mode, exactly 20 test runs on the public tracks (one run = one design on one track, 3 laps, the scoring seed). It screens random designs on the mixed track, completes the best two on every public track, and spends the rest on (1 + 1) mutations of the best complete design, each run on every public track, so every decision uses complete public results. Every test it ran is in the build history, in order. Five seeds were run (protocol scores 201: 1406.837 s, 202: 1352.104 s, 203: 1326.635 s, 204: 1360.270 s, 205: 1442.517 s); this is the median, seed 204. Public total 575.635 s; protocol score 1360.270 s. Under ruleset formula-a-v1 (content 7105d2d0f683), simulator 0.5.1.",
+  "ruleset": "formula-a-v1",
+  "sim_version": "0.5.1",
+  "created_at": "2026-11-24T00:00:00Z",
+  "submitted_at": "2026-11-24T00:00:21Z",
+  "build_history": [
+    {
+      "seq": 1,
+      "at": "2026-11-24T00:00:00Z",
+      "tool": "begin_session",
+      "ok": true
+    },
+    {
+      "seq": 2,
+      "at": "2026-11-24T00:00:01Z",
+      "tool": "run_test",
+      "ok": true,
+      "design": {
+        "ruleset": "formula-a-v1",
+        "chassis": {
+          "wheelbase_m": 2.623,
+          "track_width_m": 1.97,
+          "weight_dist_front_pct": 52.7,
+          "roll_stiffness_front_pct": 41.6
+        },
+        "powertrain": {
+          "engine_tier": 4,
+          "drivetrain": "RWD",
+          "gear_ratios": [3.4, 2.669, 1.801],
+          "final_drive": 3.286
+        },
+        "aero": {
+          "front_wing_pct": 21.1,
+          "rear_wing_pct": 89.6
+        },
+        "tires": {
+          "compound": "hard",
+          "width": "wide"
+        },
+        "brakes": {
+          "size_tier": 2,
+          "bias_front_pct": 61.3
+        }
+      },
+      "track_id": "hollow-ridge",
+      "laps": 3,
+      "seed": 20261123,
+      "result": {
+        "status": "finished",
+        "total_time_s": 204.412,
+        "best_lap_s": 67.075,
+        "lap_times_s": [70.217, 67.075, 67.12],
+        "top_speed_kph": 168.13
+      }
+    },
+    {
+      "seq": 3,
+      "at": "2026-11-24T00:00:02Z",
+      "tool": "run_test",
+      "ok": true,
+      "design": {
+        "ruleset": "formula-a-v1",
+        "chassis": {
+          "wheelbase_m": 3.197,
+          "track_width_m": 1.558,
+          "weight_dist_front_pct": 56.4,
+          "roll_stiffness_front_pct": 49.1
+        },
+        "powertrain": {
+          "engine_tier": 1,
+          "drivetrain": "AWD",
+          "gear_ratios": [4.703, 1.097],
+          "final_drive": 3.722
+        },
+        "aero": {
+          "front_wing_pct": 73.2,
+          "rear_wing_pct": 7.4
+        },
+        "tires": {
+          "compound": "medium",
+          "width": "standard"
+        },
+        "brakes": {
+          "size_tier": 3,
+          "bias_front_pct": 66.2
+        }
+      },
+      "track_id": "hollow-ridge",
+      "laps": 3,
+      "seed": 20261123,
+      "result": {
+        "status": "finished",
+        "total_time_s": 252.56,
+        "best_lap_s": 82.272,
+        "lap_times_s": [87.97, 82.272, 82.318],
+        "top_speed_kph": 148.74
+      }
+    },
+    {
+      "seq": 4,
+      "at": "2026-11-24T00:00:03Z",
+      "tool": "run_test",
+      "ok": true,
+      "design": {
+        "ruleset": "formula-a-v1",
+        "chassis": {
+          "wheelbase_m": 2.486,
+          "track_width_m": 1.935,
+          "weight_dist_front_pct": 43.7,
+          "roll_stiffness_front_pct": 30.8
+        },
+        "powertrain": {
+          "engine_tier": 1,
+          "drivetrain": "RWD",
+          "gear_ratios": [3.693, 0.852],
+          "final_drive": 5.488
+        },
+        "aero": {
+          "front_wing_pct": 55.1,
+          "rear_wing_pct": 65.7
+        },
+        "tires": {
+          "compound": "soft",
+          "width": "wide"
+        },
+        "brakes": {
+          "size_tier": 1,
+          "bias_front_pct": 67.4
+        }
+      },
+      "track_id": "hollow-ridge",
+      "laps": 3,
+      "seed": 20261123,
+      "result": {
+        "status": "finished",
+        "total_time_s": 238.06,
+        "best_lap_s": 77.435,
+        "lap_times_s": [82.933, 77.435, 77.691],
+        "top_speed_kph": 149.83
+      }
+    },
+    {
+      "seq": 5,
+      "at": "2026-11-24T00:00:04Z",
+      "tool": "run_test",
+      "ok": true,
+      "design": {
+        "ruleset": "formula-a-v1",
+        "chassis": {
+          "wheelbase_m": 2.259,
+          "track_width_m": 1.758,
+          "weight_dist_front_pct": 41.3,
+          "roll_stiffness_front_pct": 55.7
+        },
+        "powertrain": {
+          "engine_tier": 2,
+          "drivetrain": "AWD",
+          "gear_ratios": [0.886],
+          "final_drive": 5.008
+        },
+        "aero": {
+          "front_wing_pct": 87.3,
+          "rear_wing_pct": 78.8
+        },
+        "tires": {
+          "compound": "medium",
+          "width": "narrow"
+        },
+        "brakes": {
+          "size_tier": 3,
+          "bias_front_pct": 71
+        }
+      },
+      "track_id": "hollow-ridge",
+      "laps": 3,
+      "seed": 20261123,
+      "result": {
+        "status": "finished",
+        "total_time_s": 236.757,
+        "best_lap_s": 75.869,
+        "lap_times_s": [84.979, 75.869, 75.909],
+        "top_speed_kph": 168.81
+      }
+    },
+    {
+      "seq": 6,
+      "at": "2026-11-24T00:00:05Z",
+      "tool": "run_test",
+      "ok": true,
+      "design": {
+        "ruleset": "formula-a-v1",
+        "chassis": {
+          "wheelbase_m": 2.623,
+          "track_width_m": 1.97,
+          "weight_dist_front_pct": 52.7,
+          "roll_stiffness_front_pct": 41.6
+        },
+        "powertrain": {
+          "engine_tier": 4,
+          "drivetrain": "RWD",
+          "gear_ratios": [3.4, 2.669, 1.801],
+          "final_drive": 3.286
+        },
+        "aero": {
+          "front_wing_pct": 21.1,
+          "rear_wing_pct": 89.6
+        },
+        "tires": {
+          "compound": "hard",
+          "width": "wide"
+        },
+        "brakes": {
+          "size_tier": 2,
+          "bias_front_pct": 61.3
+        }
+      },
+      "track_id": "copper-quay",
+      "laps": 3,
+      "seed": 20261123,
+      "result": {
+        "status": "finished",
+        "total_time_s": 192.26,
+        "best_lap_s": 63.07,
+        "lap_times_s": [66.078, 63.07, 63.113],
+        "top_speed_kph": 168.13
+      }
+    },
+    {
+      "seq": 7,
+      "at": "2026-11-24T00:00:06Z",
+      "tool": "run_test",
+      "ok": true,
+      "design": {
+        "ruleset": "formula-a-v1",
+        "chassis": {
+          "wheelbase_m": 2.623,
+          "track_width_m": 1.97,
+          "weight_dist_front_pct": 52.7,
+          "roll_stiffness_front_pct": 41.6
+        },
+        "powertrain": {
+          "engine_tier": 4,
+          "drivetrain": "RWD",
+          "gear_ratios": [3.4, 2.669, 1.801],
+          "final_drive": 3.286
+        },
+        "aero": {
+          "front_wing_pct": 21.1,
+          "rear_wing_pct": 89.6
+        },
+        "tires": {
+          "compound": "hard",
+          "width": "wide"
+        },
+        "brakes": {
+          "size_tier": 2,
+          "bias_front_pct": 61.3
+        }
+      },
+      "track_id": "long-reach",
+      "laps": 3,
+      "seed": 20261123,
+      "result": {
+        "status": "finished",
+        "total_time_s": 182.536,
+        "best_lap_s": 59.771,
+        "lap_times_s": [62.983, 59.771, 59.782],
+        "top_speed_kph": 168.14
+      }
+    },
+    {
+      "seq": 8,
+      "at": "2026-11-24T00:00:07Z",
+      "tool": "run_test",
+      "ok": true,
+      "design": {
+        "ruleset": "formula-a-v1",
+        "chassis": {
+          "wheelbase_m": 2.259,
+          "track_width_m": 1.758,
+          "weight_dist_front_pct": 41.3,
+          "roll_stiffness_front_pct": 55.7
+        },
+        "powertrain": {
+          "engine_tier": 2,
+          "drivetrain": "AWD",
+          "gear_ratios": [0.886],
+          "final_drive": 5.008
+        },
+        "aero": {
+          "front_wing_pct": 87.3,
+          "rear_wing_pct": 78.8
+        },
+        "tires": {
+          "compound": "medium",
+          "width": "narrow"
+        },
+        "brakes": {
+          "size_tier": 3,
+          "bias_front_pct": 71
+        }
+      },
+      "track_id": "copper-quay",
+      "laps": 3,
+      "seed": 20261123,
+      "result": {
+        "status": "finished",
+        "total_time_s": 224.001,
+        "best_lap_s": 72.228,
+        "lap_times_s": [79.516, 72.228, 72.258],
+        "top_speed_kph": 143.9
+      }
+    },
+    {
+      "seq": 9,
+      "at": "2026-11-24T00:00:08Z",
+      "tool": "run_test",
+      "ok": true,
+      "design": {
+        "ruleset": "formula-a-v1",
+        "chassis": {
+          "wheelbase_m": 2.259,
+          "track_width_m": 1.758,
+          "weight_dist_front_pct": 41.3,
+          "roll_stiffness_front_pct": 55.7
+        },
+        "powertrain": {
+          "engine_tier": 2,
+          "drivetrain": "AWD",
+          "gear_ratios": [0.886],
+          "final_drive": 5.008
+        },
+        "aero": {
+          "front_wing_pct": 87.3,
+          "rear_wing_pct": 78.8
+        },
+        "tires": {
+          "compound": "medium",
+          "width": "narrow"
+        },
+        "brakes": {
+          "size_tier": 3,
+          "bias_front_pct": 71
+        }
+      },
+      "track_id": "long-reach",
+      "laps": 3,
+      "seed": 20261123,
+      "result": {
+        "status": "finished",
+        "total_time_s": 198.349,
+        "best_lap_s": 62.658,
+        "lap_times_s": [73.006, 62.658, 62.685],
+        "top_speed_kph": 182.65
+      }
+    },
+    {
+      "seq": 10,
+      "at": "2026-11-24T00:00:09Z",
+      "tool": "run_test",
+      "ok": true,
+      "design": {
+        "ruleset": "formula-a-v1",
+        "chassis": {
+          "wheelbase_m": 2.623,
+          "track_width_m": 1.97,
+          "weight_dist_front_pct": 52.7,
+          "roll_stiffness_front_pct": 41.6
+        },
+        "powertrain": {
+          "engine_tier": 4,
+          "drivetrain": "RWD",
+          "gear_ratios": [3.4, 2.669, 1.801],
+          "final_drive": 3.286
+        },
+        "aero": {
+          "front_wing_pct": 21.1,
+          "rear_wing_pct": 89.6
+        },
+        "tires": {
+          "compound": "hard",
+          "width": "wide"
+        },
+        "brakes": {
+          "size_tier": 3,
+          "bias_front_pct": 61.3
+        }
+      },
+      "track_id": "copper-quay",
+      "laps": 3,
+      "seed": 20261123,
+      "result": {
+        "status": "finished",
+        "total_time_s": 192.301,
+        "best_lap_s": 63.083,
+        "lap_times_s": [66.093, 63.083, 63.125],
+        "top_speed_kph": 168.13
+      }
+    },
+    {
+      "seq": 11,
+      "at": "2026-11-24T00:00:10Z",
+      "tool": "run_test",
+      "ok": true,
+      "design": {
+        "ruleset": "formula-a-v1",
+        "chassis": {
+          "wheelbase_m": 2.623,
+          "track_width_m": 1.97,
+          "weight_dist_front_pct": 52.7,
+          "roll_stiffness_front_pct": 41.6
+        },
+        "powertrain": {
+          "engine_tier": 4,
+          "drivetrain": "RWD",
+          "gear_ratios": [3.4, 2.669, 1.801],
+          "final_drive": 3.286
+        },
+        "aero": {
+          "front_wing_pct": 21.1,
+          "rear_wing_pct": 89.6
+        },
+        "tires": {
+          "compound": "hard",
+          "width": "wide"
+        },
+        "brakes": {
+          "size_tier": 3,
+          "bias_front_pct": 61.3
+        }
+      },
+      "track_id": "hollow-ridge",
+      "laps": 3,
+      "seed": 20261123,
+      "result": {
+        "status": "finished",
+        "total_time_s": 204.466,
+        "best_lap_s": 67.093,
+        "lap_times_s": [70.236, 67.093, 67.137],
+        "top_speed_kph": 168.13
+      }
+    },
+    {
+      "seq": 12,
+      "at": "2026-11-24T00:00:11Z",
+      "tool": "run_test",
+      "ok": true,
+      "design": {
+        "ruleset": "formula-a-v1",
+        "chassis": {
+          "wheelbase_m": 2.623,
+          "track_width_m": 1.97,
+          "weight_dist_front_pct": 52.7,
+          "roll_stiffness_front_pct": 41.6
+        },
+        "powertrain": {
+          "engine_tier": 4,
+          "drivetrain": "RWD",
+          "gear_ratios": [3.4, 2.669, 1.801],
+          "final_drive": 3.286
+        },
+        "aero": {
+          "front_wing_pct": 21.1,
+          "rear_wing_pct": 89.6
+        },
+        "tires": {
+          "compound": "hard",
+          "width": "wide"
+        },
+        "brakes": {
+          "size_tier": 3,
+          "bias_front_pct": 61.3
+        }
+      },
+      "track_id": "long-reach",
+      "laps": 3,
+      "seed": 20261123,
+      "result": {
+        "status": "finished",
+        "total_time_s": 182.563,
+        "best_lap_s": 59.779,
+        "lap_times_s": [62.994, 59.779, 59.79],
+        "top_speed_kph": 168.14
+      }
+    },
+    {
+      "seq": 13,
+      "at": "2026-11-24T00:00:12Z",
+      "tool": "run_test",
+      "ok": true,
+      "design": {
+        "ruleset": "formula-a-v1",
+        "chassis": {
+          "wheelbase_m": 2.623,
+          "track_width_m": 1.97,
+          "weight_dist_front_pct": 52.7,
+          "roll_stiffness_front_pct": 41.6
+        },
+        "powertrain": {
+          "engine_tier": 4,
+          "drivetrain": "AWD",
+          "gear_ratios": [3.4, 2.669, 1.801],
+          "final_drive": 3.286
+        },
+        "aero": {
+          "front_wing_pct": 21.1,
+          "rear_wing_pct": 89.6
+        },
+        "tires": {
+          "compound": "hard",
+          "width": "wide"
+        },
+        "brakes": {
+          "size_tier": 2,
+          "bias_front_pct": 61.3
+        }
+      },
+      "track_id": "copper-quay",
+      "laps": 3,
+      "seed": 20261123,
+      "result": {
+        "status": "finished",
+        "total_time_s": 188.571,
+        "best_lap_s": 61.994,
+        "lap_times_s": [64.55, 61.994, 62.026],
+        "top_speed_kph": 168.13
+      }
+    },
+    {
+      "seq": 14,
+      "at": "2026-11-24T00:00:13Z",
+      "tool": "run_test",
+      "ok": true,
+      "design": {
+        "ruleset": "formula-a-v1",
+        "chassis": {
+          "wheelbase_m": 2.623,
+          "track_width_m": 1.97,
+          "weight_dist_front_pct": 52.7,
+          "roll_stiffness_front_pct": 41.6
+        },
+        "powertrain": {
+          "engine_tier": 4,
+          "drivetrain": "AWD",
+          "gear_ratios": [3.4, 2.669, 1.801],
+          "final_drive": 3.286
+        },
+        "aero": {
+          "front_wing_pct": 21.1,
+          "rear_wing_pct": 89.6
+        },
+        "tires": {
+          "compound": "hard",
+          "width": "wide"
+        },
+        "brakes": {
+          "size_tier": 2,
+          "bias_front_pct": 61.3
+        }
+      },
+      "track_id": "hollow-ridge",
+      "laps": 3,
+      "seed": 20261123,
+      "result": {
+        "status": "finished",
+        "total_time_s": 204.434,
+        "best_lap_s": 67.25,
+        "lap_times_s": [69.907, 67.25, 67.277],
+        "top_speed_kph": 168.13
+      }
+    },
+    {
+      "seq": 15,
+      "at": "2026-11-24T00:00:14Z",
+      "tool": "run_test",
+      "ok": true,
+      "design": {
+        "ruleset": "formula-a-v1",
+        "chassis": {
+          "wheelbase_m": 2.623,
+          "track_width_m": 1.97,
+          "weight_dist_front_pct": 52.7,
+          "roll_stiffness_front_pct": 41.6
+        },
+        "powertrain": {
+          "engine_tier": 4,
+          "drivetrain": "AWD",
+          "gear_ratios": [3.4, 2.669, 1.801],
+          "final_drive": 3.286
+        },
+        "aero": {
+          "front_wing_pct": 21.1,
+          "rear_wing_pct": 89.6
+        },
+        "tires": {
+          "compound": "hard",
+          "width": "wide"
+        },
+        "brakes": {
+          "size_tier": 2,
+          "bias_front_pct": 61.3
+        }
+      },
+      "track_id": "long-reach",
+      "laps": 3,
+      "seed": 20261123,
+      "result": {
+        "status": "finished",
+        "total_time_s": 182.854,
+        "best_lap_s": 60.051,
+        "lap_times_s": [62.746, 60.051, 60.057],
+        "top_speed_kph": 168.13
+      }
+    },
+    {
+      "seq": 16,
+      "at": "2026-11-24T00:00:15Z",
+      "tool": "run_test",
+      "ok": true,
+      "design": {
+        "ruleset": "formula-a-v1",
+        "chassis": {
+          "wheelbase_m": 2.623,
+          "track_width_m": 1.97,
+          "weight_dist_front_pct": 52.7,
+          "roll_stiffness_front_pct": 41.6
+        },
+        "powertrain": {
+          "engine_tier": 4,
+          "drivetrain": "AWD",
+          "gear_ratios": [3.4, 2.669, 1.801],
+          "final_drive": 3.286
+        },
+        "aero": {
+          "front_wing_pct": 21.1,
+          "rear_wing_pct": 89.6
+        },
+        "tires": {
+          "compound": "soft",
+          "width": "narrow"
+        },
+        "brakes": {
+          "size_tier": 2,
+          "bias_front_pct": 61.3
+        }
+      },
+      "track_id": "copper-quay",
+      "laps": 3,
+      "seed": 20261123,
+      "result": {
+        "status": "finished",
+        "total_time_s": 191.077,
+        "best_lap_s": 62.854,
+        "lap_times_s": [65.079, 62.854, 63.144],
+        "top_speed_kph": 168.14
+      }
+    },
+    {
+      "seq": 17,
+      "at": "2026-11-24T00:00:16Z",
+      "tool": "run_test",
+      "ok": true,
+      "design": {
+        "ruleset": "formula-a-v1",
+        "chassis": {
+          "wheelbase_m": 2.623,
+          "track_width_m": 1.97,
+          "weight_dist_front_pct": 52.7,
+          "roll_stiffness_front_pct": 41.6
+        },
+        "powertrain": {
+          "engine_tier": 4,
+          "drivetrain": "AWD",
+          "gear_ratios": [3.4, 2.669, 1.801],
+          "final_drive": 3.286
+        },
+        "aero": {
+          "front_wing_pct": 21.1,
+          "rear_wing_pct": 89.6
+        },
+        "tires": {
+          "compound": "soft",
+          "width": "narrow"
+        },
+        "brakes": {
+          "size_tier": 2,
+          "bias_front_pct": 61.3
+        }
+      },
+      "track_id": "hollow-ridge",
+      "laps": 3,
+      "seed": 20261123,
+      "result": {
+        "status": "finished",
+        "total_time_s": 206.471,
+        "best_lap_s": 67.959,
+        "lap_times_s": [70.245, 67.959, 68.267],
+        "top_speed_kph": 168.14
+      }
+    },
+    {
+      "seq": 18,
+      "at": "2026-11-24T00:00:17Z",
+      "tool": "run_test",
+      "ok": true,
+      "design": {
+        "ruleset": "formula-a-v1",
+        "chassis": {
+          "wheelbase_m": 2.623,
+          "track_width_m": 1.97,
+          "weight_dist_front_pct": 52.7,
+          "roll_stiffness_front_pct": 41.6
+        },
+        "powertrain": {
+          "engine_tier": 4,
+          "drivetrain": "AWD",
+          "gear_ratios": [3.4, 2.669, 1.801],
+          "final_drive": 3.286
+        },
+        "aero": {
+          "front_wing_pct": 21.1,
+          "rear_wing_pct": 89.6
+        },
+        "tires": {
+          "compound": "soft",
+          "width": "narrow"
+        },
+        "brakes": {
+          "size_tier": 2,
+          "bias_front_pct": 61.3
+        }
+      },
+      "track_id": "long-reach",
+      "laps": 3,
+      "seed": 20261123,
+      "result": {
+        "status": "finished",
+        "total_time_s": 183.275,
+        "best_lap_s": 60.222,
+        "lap_times_s": [62.754, 60.222, 60.299],
+        "top_speed_kph": 168.14
+      }
+    },
+    {
+      "seq": 19,
+      "at": "2026-11-24T00:00:18Z",
+      "tool": "run_test",
+      "ok": true,
+      "design": {
+        "ruleset": "formula-a-v1",
+        "chassis": {
+          "wheelbase_m": 2.623,
+          "track_width_m": 1.97,
+          "weight_dist_front_pct": 52.7,
+          "roll_stiffness_front_pct": 41.6
+        },
+        "powertrain": {
+          "engine_tier": 4,
+          "drivetrain": "AWD",
+          "gear_ratios": [3.051, 2.395, 1.613],
+          "final_drive": 3.662
+        },
+        "aero": {
+          "front_wing_pct": 21.1,
+          "rear_wing_pct": 89.6
+        },
+        "tires": {
+          "compound": "hard",
+          "width": "wide"
+        },
+        "brakes": {
+          "size_tier": 2,
+          "bias_front_pct": 61.3
+        }
+      },
+      "track_id": "copper-quay",
+      "laps": 3,
+      "seed": 20261123,
+      "result": {
+        "status": "finished",
+        "total_time_s": 188.569,
+        "best_lap_s": 61.993,
+        "lap_times_s": [64.553, 61.993, 62.024],
+        "top_speed_kph": 168.45
+      }
+    },
+    {
+      "seq": 20,
+      "at": "2026-11-24T00:00:19Z",
+      "tool": "run_test",
+      "ok": true,
+      "design": {
+        "ruleset": "formula-a-v1",
+        "chassis": {
+          "wheelbase_m": 2.623,
+          "track_width_m": 1.97,
+          "weight_dist_front_pct": 52.7,
+          "roll_stiffness_front_pct": 41.6
+        },
+        "powertrain": {
+          "engine_tier": 4,
+          "drivetrain": "AWD",
+          "gear_ratios": [3.051, 2.395, 1.613],
+          "final_drive": 3.662
+        },
+        "aero": {
+          "front_wing_pct": 21.1,
+          "rear_wing_pct": 89.6
+        },
+        "tires": {
+          "compound": "hard",
+          "width": "wide"
+        },
+        "brakes": {
+          "size_tier": 2,
+          "bias_front_pct": 61.3
+        }
+      },
+      "track_id": "hollow-ridge",
+      "laps": 3,
+      "seed": 20261123,
+      "result": {
+        "status": "finished",
+        "total_time_s": 204.407,
+        "best_lap_s": 67.238,
+        "lap_times_s": [69.903, 67.238, 67.266],
+        "top_speed_kph": 168.45
+      }
+    },
+    {
+      "seq": 21,
+      "at": "2026-11-24T00:00:20Z",
+      "tool": "run_test",
+      "ok": true,
+      "design": {
+        "ruleset": "formula-a-v1",
+        "chassis": {
+          "wheelbase_m": 2.623,
+          "track_width_m": 1.97,
+          "weight_dist_front_pct": 52.7,
+          "roll_stiffness_front_pct": 41.6
+        },
+        "powertrain": {
+          "engine_tier": 4,
+          "drivetrain": "AWD",
+          "gear_ratios": [3.051, 2.395, 1.613],
+          "final_drive": 3.662
+        },
+        "aero": {
+          "front_wing_pct": 21.1,
+          "rear_wing_pct": 89.6
+        },
+        "tires": {
+          "compound": "hard",
+          "width": "wide"
+        },
+        "brakes": {
+          "size_tier": 2,
+          "bias_front_pct": 61.3
+        }
+      },
+      "track_id": "long-reach",
+      "laps": 3,
+      "seed": 20261123,
+      "result": {
+        "status": "finished",
+        "total_time_s": 182.659,
+        "best_lap_s": 59.983,
+        "lap_times_s": [62.686, 59.983, 59.989],
+        "top_speed_kph": 168.45
+      }
+    },
+    {
+      "seq": 22,
+      "at": "2026-11-24T00:00:21Z",
+      "tool": "submit_entry",
+      "ok": true,
+      "design": {
+        "ruleset": "formula-a-v1",
+        "chassis": {
+          "wheelbase_m": 2.623,
+          "track_width_m": 1.97,
+          "weight_dist_front_pct": 52.7,
+          "roll_stiffness_front_pct": 41.6
+        },
+        "powertrain": {
+          "engine_tier": 4,
+          "drivetrain": "AWD",
+          "gear_ratios": [3.051, 2.395, 1.613],
+          "final_drive": 3.662
+        },
+        "aero": {
+          "front_wing_pct": 21.1,
+          "rear_wing_pct": 89.6
+        },
+        "tires": {
+          "compound": "hard",
+          "width": "wide"
+        },
+        "brakes": {
+          "size_tier": 2,
+          "bias_front_pct": 61.3
+        },
+        "cosmetic": {
+          "name": "Optimizer 20",
+          "body_style": "wedge",
+          "primary_color": "#84cc16",
+          "secondary_color": "#1a2e05",
+          "accent_color": "#f97316",
+          "number": 20
+        }
+      }
+    }
+  ],
+  "test_runs_used": 20,
+  "test_budget": 20
+}
