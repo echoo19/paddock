@@ -76,7 +76,11 @@ describe('race with a lapped finisher', () => {
     d.powertrain.gear_ratios = [2.4];
     d.powertrain.final_drive = 4.2;
   });
-  const fast = withChanges((d) => (d.powertrain.engine_tier = 5));
+  // Tier 5 on the reference car is over the cap; hard tires pay for it.
+  const fast = withChanges((d) => {
+    d.powertrain.engine_tier = 5;
+    d.tires.compound = 'hard';
+  });
   const cars: RaceCar[] = [
     { car_id: 'slow', name: 'Slow', design: slow },
     { car_id: 'fast-a', name: 'Fast A', design: fast },

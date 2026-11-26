@@ -326,18 +326,15 @@ describe('the toy physics is monotone in the design', () => {
       .telemetry;
 
   it('a higher engine tier gives a lower lap time', () => {
-    const times = [1, 2, 3, 4, 5].map(
-      (tier) =>
-        lap(withChanges(reference, (d) => (d.powertrain.engine_tier = tier))).best_lap_s ?? 0,
-    );
+    // Hard tires leave room under the cap for every tier, the top one included.
+    const roomy = withChanges(reference, (d) => (d.tires.compound = 'hard'));
+    const withTier = (tier: number) => withChanges(roomy, (d) => (d.powertrain.engine_tier = tier));
+    for (const tier of [1, 2, 3, 4, 5])
+      expect(sim.validateDesign(withTier(tier), ruleset).valid).toBe(true);
+    const times = [1, 2, 3, 4, 5].map((tier) => lap(withTier(tier)).best_lap_s ?? 0);
     for (let i = 1; i < times.length; i++) expect(times[i]).toBeLessThan(times[i - 1] ?? 0);
     const theory = [1, 5].map(
-      (tier) =>
-        sim.theoreticalLap({
-          design: withChanges(reference, (d) => (d.powertrain.engine_tier = tier)),
-          ruleset,
-          track,
-        }).lap_time_s,
+      (tier) => sim.theoreticalLap({ design: withTier(tier), ruleset, track }).lap_time_s,
     );
     expect(theory[1]).toBeLessThan(theory[0] ?? 0);
   });
@@ -372,7 +369,11 @@ describe('runRace', () => {
     {
       car_id: 'fast',
       name: 'Fast',
-      design: withChanges(reference, (d) => (d.powertrain.engine_tier = 5)),
+      // Tier 5 on the reference car is over the cap; hard tires pay for it.
+      design: withChanges(reference, (d) => {
+        d.powertrain.engine_tier = 5;
+        d.tires.compound = 'hard';
+      }),
     },
     {
       car_id: 'grip',
