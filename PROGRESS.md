@@ -79,6 +79,13 @@ What exists at `gate-0`: the contracts (`schemas/`, `schemas/SIM_API.md`), Rust 
 Briefs given to each subagent are in `docs/briefs/`. Outside reviews from Codex are saved under `.tmp/codex/` (not committed).
 
 
+## Asked for on 2026-11-25 (evening): analysis, smooth UX, real sessions
+
+Jake: "the interactive experience should not only have the 'replay' but show analytics and more details in a dashboard-like format", "ensure smooth UX", and "after done maybe run codex, hermes sessions with gpt models astra, sol, terra, luna?".
+
+- **Analysis view:** in SPEC (Showcase, item 5) and the Phase 8 gate. Contract: each team row of the showcase index carries `stats` (on `track/contracts-4`). In progress: server round E (the numbers, `GET /api/operator/team-analytics`, `paddock team play-mock`, the last two exploit findings, the contract tightening) and a web round (the view in the showcase and the app, and a UX pass over the whole flow).
+- **Real sessions:** after the gates, run by the orchestrator as operator runs: team sessions played by Codex CLI and Hermes with GPT 6.2 Astra, Sol, Terra and Luna. Both harnesses are installed (`codex-cli 0.171.0`, `Hermes Agent v0.18.0`); whether Hermes is signed in and which model ids it accepts is not checked yet. Plan: control and sabotage pairs per model at the default build length, each seat limited to the Paddock tools, transcripts imported, then the audit, report and an exported showcase from real data.
+
 ## Queued for the freeze round (after the Phase 3 ruleset lands)
 
 One round that touches several owners, so that goldens, noise floors and fixtures are re-recorded once:
