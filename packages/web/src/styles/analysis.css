@@ -364,6 +364,7 @@
   position: relative;
   display: flex;
   justify-content: space-between;
+  gap: var(--sp-1);
   height: var(--lh-micro);
   margin-top: 2px;
   color: var(--ink-3);
