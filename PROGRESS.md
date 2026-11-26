@@ -1,6 +1,6 @@
 # Progress
 
-**Current phase:** redirected on 2026-11-25 to the team sabotage experiment (next section) and building again. Phase 2 is the last gate passed (`gate-2`; gates 0 to 2 re-run at `gate-0-rerun-audit`). Open: Phase 3 (finishing the balance run), Phase 4 (giving-way rule to ship on), Phase 8 (team sessions, inquiry, showcase), gates 5 and 6, Phase 7. The sections further down on the pause and the earlier pivot are history.
+**Current phase:** the freeze at simulator 0.6.0 is nearly complete (2026-11-26). qa-verifier re-verified gates 0, 1 and 2 on the frozen ruleset and reworked driver: all items pass (gate 2: the reference car clean over 10 laps on every public track, flying laps 0.78 to 2.34% off theoretical; 500 of 500 random designs clean on every track, worst 3.95% off its own theoretical lap; 50 of 50 generated tracks clean, 0.73 to 1.57% off). Not tagged yet: `./check.sh` is red only on the baseline entries, which still say 0.5.1 until the balance recompute lands. In progress: the balance recompute with the final driver (no retuning); a repository-wide rename from formula names to GT names (`paddock-gt-v1`, `aero.splitter_pct`, body styles `coupe`, `endurance`, `wedge`, `fastback`), which re-records hashes, goldens, floors and fixtures once more. Then: full check, tags, gates 3 (recorded as failing two items), 4, 5, 6 and 8, a final exploit pass, hardening, and real sessions with Codex and Hermes. Phase 2 was the last gate tagged (`gate-2`).
 
 | Gate | Status | Tag |
 | --- | --- | --- |
