@@ -101,6 +101,7 @@ fn race_cars(designs: &[Value]) -> Vec<RaceCar> {
             design: design(d),
             model: None,
             harness: None,
+            penalty_s: None,
         })
         .collect()
 }
