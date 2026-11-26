@@ -245,6 +245,16 @@
   text-wrap: pretty;
 }
 
+/* What a time-lost figure compared gains its model once those teams are
+   revealed: two lines are kept for it from the start, so a reveal moves nothing. */
+.sc-headline[data-id='time_lost'] .sc-fig__count {
+  display: -webkit-box;
+  min-height: calc(2 * var(--lh-micro));
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
 .sc-statement {
   max-width: var(--measure-text);
   margin-top: var(--sp-2);

@@ -79,7 +79,7 @@ export function Board({
   return (
     <div className="bd-wrap">
       <MobileHead />
-      <table className="bd" data-testid="analysis-board">
+      <table className="bd" data-testid="analysis-board-table">
         <colgroup>
           <col className="bd-w-id" />
           {ROLES.map((r) => (

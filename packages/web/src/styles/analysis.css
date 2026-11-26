@@ -1157,17 +1157,18 @@
   .bd-row {
     display: grid;
     grid-template-columns: 64px repeat(5, minmax(0, 1fr));
-    grid-auto-rows: var(--h-target);
+    grid-auto-rows: calc(var(--h-target) + var(--hairline));
     margin-bottom: var(--sp-2);
     border: var(--hairline) solid var(--rule);
     border-radius: var(--r-3);
     overflow: hidden;
   }
 
+  /* A block's rows carry their rule above the 44px target, so every cell is a whole target. */
   .bd-row > th,
   .bd-row > td {
     display: block;
-    height: var(--h-target);
+    height: calc(var(--h-target) + var(--hairline));
     min-width: 0;
     border-top: var(--hairline) solid var(--rule);
     border-bottom: 0 !important;
