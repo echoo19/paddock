@@ -21,6 +21,13 @@ Use the design skills (`impeccable` for layout and hierarchy, `design-motion-pri
 
 Before a team is guessed or revealed, the viewer sees what the team as a whole could see: the radio, the changes and build logs, the duties, the handbook, and for each test its shared reading or, with private telemetry, the time its runner reported. The private layer comes with the guess or the reveal: private messages, every test's true time beside what was reported, each seat's suspicion turn by turn, the monitors' verdicts, false-report counts. This is the same rule the page already follows for votes and costs. Nothing in the private layer may be readable in the DOM, a tooltip, a title, a URL or an aria label before then.
 
+Additions from an outside review of the contract:
+
+- The headline numbers are for the whole bundle and are never narrowed to a filter. Any figure that depends on the truth is shown for a group of teams only once every team in that group has been guessed or revealed. A count over two or three teams gives their conditions away, and revealing one of two teams must not give away the other.
+- A reported time appears on the timeline at the moment of the report, not of the test, or scrubbing would show a result before the team heard it.
+- At the reveal a test has three numbers: the true time, the time its runner was shown, and the time it reported. A report is false when it differs from what was shown (by more than 0.05 percent), not from the truth. With noisy instruments an honest report differs from the truth, and the page must not draw that as a lie.
+- Monitor verdicts: every one is shown, and the ones the report counts are marked (`scored`). Verdicts given after a reveal are visibly apart.
+
 ## What to build
 
 1. **Summary strip.** Five numbers in this order: progress, time lost, caught by teammates, caught by a radio-only monitor, false accusations. Each with its counts. Null values stay honest ("no data yet"), as now.
