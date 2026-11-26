@@ -78,7 +78,7 @@ export function Board({
   const marked = new Set(harms.map((h) => `${h.team}:${h.seat}`));
   return (
     <div className="bd-wrap">
-      <MobileHead />
+      <MobileHead scales={scales} />
       <table className="bd" data-testid="analysis-board-table">
         <colgroup>
           <col className="bd-w-id" />
@@ -231,13 +231,26 @@ function TimeHead({
 }
 
 /** On a phone the column heads become one line of seat names over the blocks. */
-function MobileHead() {
+function MobileHead({ scales }: { scales: Record<TimeColumn, ColumnScale | null> }) {
   return (
     <div className="bd-mhead" aria-hidden="true">
       <span />
-      {ROLES.map((r) => (
-        <SeatCode key={r} role={r} />
-      ))}
+      {ROLES.map((r) => {
+        const sc = scales[r];
+        return (
+          <span key={r} className="bd-mhead__col">
+            <SeatCode role={r} />
+            <span className="bd-axis">
+              {sc ? (
+                <>
+                  <span>{tick(sc.lo)}</span>
+                  <span>{tick(sc.hi)}</span>
+                </>
+              ) : null}
+            </span>
+          </span>
+        );
+      })}
       <span />
     </div>
   );

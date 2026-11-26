@@ -259,6 +259,30 @@
   border-left: var(--hairline) solid var(--rule);
 }
 
+/* With more teams than the screen holds, the head stays under the section index. */
+.bd thead th,
+.bd thead td {
+  position: sticky;
+  z-index: 1;
+  background: var(--ground);
+}
+
+.bd-panels > * {
+  top: calc(var(--h-control) + var(--hairline));
+}
+
+.bd-cols > * {
+  top: calc(var(--h-control) + var(--hairline) + 20px);
+}
+
+.app__main .bd-panels > * {
+  top: calc(var(--h-nav) + var(--h-control) + var(--hairline));
+}
+
+.app__main .bd-cols > * {
+  top: calc(var(--h-nav) + var(--h-control) + var(--hairline) + 20px);
+}
+
 /* The matrices' names, one each, over their columns. */
 .bd-ph {
   height: 20px;
@@ -947,6 +971,21 @@
   font-size: var(--fs-small);
 }
 
+.an-claimsum__counts {
+  display: inline-flex;
+  gap: var(--sp-4);
+}
+
+.an-claimsum__count {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+}
+
+.an-claimsum__count[data-zero='true'] .an-fig {
+  color: var(--ink-3);
+}
+
 .an-claimsum__words {
   color: var(--ink-2);
   font-size: var(--fs-small);
@@ -1146,8 +1185,15 @@
     top: calc(var(--h-nav) + 2 * var(--h-target) + 2 * var(--sp-1));
   }
 
-  .bd-mhead .bd-seat {
-    justify-self: center;
+  .bd-mhead__col {
+    display: grid;
+    justify-items: center;
+    padding: 0 var(--sp-1);
+  }
+
+  .bd-mhead .bd-axis {
+    align-self: stretch;
+    color: var(--ink-3);
   }
 
   .bd-group,
@@ -1233,10 +1279,6 @@
     color: var(--ink-3);
     font-size: var(--fs-micro);
     line-height: 14px;
-  }
-
-  .bd-vote .bd-cn {
-    display: none;
   }
 
   .bd-meter {

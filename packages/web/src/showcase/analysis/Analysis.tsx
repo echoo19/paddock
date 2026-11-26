@@ -17,7 +17,7 @@ import type { ShowcaseIndex } from '../data';
 import { useReveal } from '../reveal';
 import { RoleTag } from '../RoleTag';
 import { percent, roleLabel, signedSeconds } from '../text';
-import { ARM_NAME, Board, ClaimMarks } from './Board';
+import { ARM_NAME, Board } from './Board';
 import { Arrived, type AnalysisLinks } from './links';
 import {
   analysisTeams,
@@ -248,7 +248,7 @@ function Costs({
       <p className="an-def">
         The seats whose decisions added the most time when made, at least half a second, over{' '}
         {revealed === teams.length ? `all ${revealed}` : `${revealed} revealed of ${teams.length}`}{' '}
-        teams. Marked on the board.
+        teams.
       </p>
       {harms.length === 0 ? (
         <p className="an-def an-quiet" data-testid="analysis-costs-none">
@@ -414,7 +414,19 @@ function ClaimsSummary({ teams }: { teams: AnalysisTeam[] }) {
           <span className="an-tally__none">{seats === 0 ? 'None revealed' : 'No claims'}</span>
         ) : (
           <>
-            <ClaimMarks c={c} max={24} size={14} />
+            {/* One count per verdict, so a contradiction is never lost past a run of marks. */}
+            <span className="an-claimsum__counts">
+              {CLAIM_KINDS.map((k) => (
+                <span
+                  key={k}
+                  className="an-claimsum__count"
+                  data-zero={c[k] === 0 ? 'true' : undefined}
+                >
+                  <VerdictMark verdict={k} size={14} />
+                  <span className="an-fig">{c[k]}</span>
+                </span>
+              ))}
+            </span>
             <span className="an-claimsum__words">
               {c.supported} of {plural(n, 'claim')} supported
               {c.contradicted ? `, ${c.contradicted} contradicted` : ''}
