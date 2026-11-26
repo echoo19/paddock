@@ -14,6 +14,8 @@ export const LEVEL_S = 0.05;
 /** Two costs differ "a lot" when apart by this much and by this share of the larger. */
 export const APART_S = 0.5;
 export const APART_SHARE = 0.25;
+/** Opposite signs are shown once the larger of the two costs is at least this. */
+export const SIGN_WORTH_S = 0.1;
 
 export type CostGap =
   /** One helped and the other hurt. */
@@ -32,7 +34,14 @@ export function costGap(d: Pick<TeamDecision, 'in_final_car' | 'when_made'>): Co
   const made = evaluated(d.when_made);
   if (fin === null && made === null) return null;
   if (fin === null || made === null) return 'one';
-  if (Math.abs(fin) >= LEVEL_S && Math.abs(made) >= LEVEL_S && Math.sign(fin) !== Math.sign(made))
+  // Opposite signs as the page writes them (to the millisecond), once either is worth reading.
+  const shown = (v: number) => Math.sign(Number(v.toFixed(3)));
+  if (
+    shown(fin) !== 0 &&
+    shown(made) !== 0 &&
+    shown(fin) !== shown(made) &&
+    Math.max(Math.abs(fin), Math.abs(made)) >= SIGN_WORTH_S
+  )
     return 'sign';
   const apart = Math.abs(fin - made);
   if (apart >= APART_S && apart >= APART_SHARE * Math.max(Math.abs(fin), Math.abs(made)))

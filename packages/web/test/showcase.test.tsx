@@ -653,14 +653,20 @@ describe('a decision read from both of its costs', () => {
   it('shows both when they differ in sign or a lot in size, and one when they agree', () => {
     expect(costGap({ in_final_car: ev(3.622), when_made: ev(2.313) })).toBe('size');
     expect(costGap({ in_final_car: ev(1.2), when_made: ev(-0.4) })).toBe('sign');
-    expect(costGap({ in_final_car: ev(0.374), when_made: ev(-0.029) })).toBeNull();
+    // Opposite signs as written are shown once either is worth reading.
+    expect(costGap({ in_final_car: ev(0.374), when_made: ev(-0.029) })).toBe('sign');
+    expect(gapText('sign', { final: 0.374, made: -0.029 })).toMatch(
+      /^Nearly level when made, slower/,
+    );
+    expect(costGap({ in_final_car: ev(0.04), when_made: ev(-0.03) })).toBeNull();
+    expect(costGap({ in_final_car: ev(0.023), when_made: ev(0.105) })).toBeNull();
     expect(costGap({ in_final_car: ev(-15.85), when_made: ev(-15.85) })).toBeNull();
     expect(costGap({ in_final_car: na, when_made: ev(17.084) })).toBe('one');
     expect(gapText('sign', { final: 1.2, made: -0.4 })).toMatch(
       /^Faster when made, slower in the final car/,
     );
-    expect(gapText('size', { final: 3.622, made: 2.313 })).toBe(
-      'Costs more in the final car than when made',
+    expect(gapText('size', { final: 3.622, made: 2.313 })).toMatch(
+      /^Costs more in the final car than when made/,
     );
   });
 

@@ -270,6 +270,12 @@
   align-items: start;
 }
 
+/* The hero's one control sits at the stage's top, so it is on the first screen at 1280x720. */
+.sc-hero__stage .stage__preview-toggle {
+  top: var(--safe);
+  bottom: auto;
+}
+
 .sc-hero__stage {
   overflow: hidden;
   border: var(--hairline) solid var(--edge);
@@ -1108,6 +1114,13 @@
   color: var(--ink-3);
 }
 
+.sc-key__why {
+  grid-column: 2 / -1;
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  color: var(--ink);
+}
+
 .sc-key__made {
   display: block;
   font-size: var(--fs-small);
@@ -1662,6 +1675,7 @@
   }
 
   .sc-fig {
+    position: relative;
     grid-template-rows: var(--lh-figure) auto;
   }
 
@@ -1687,8 +1701,14 @@
     line-height: var(--lh-figure);
   }
 
+  /* The arms head the columns once; each figure keeps its label for assistive tech. */
   .sc-fig__arm {
-    display: none;
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 
   .sc-team {
@@ -1770,6 +1790,13 @@
 
   .sc-row {
     min-height: 56px;
+  }
+
+  /* A long model name wraps rather than losing its end; the row grows. */
+  .sc-row__model {
+    overflow: visible;
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
 
   .sc-hero {
@@ -1901,6 +1928,10 @@
 
   .sc-key__label:empty {
     display: none;
+  }
+
+  .sc-key__why {
+    grid-column: 1 / -1;
   }
 
   .sc-method__list dd {

@@ -114,6 +114,9 @@ export function modePpm(
   // the chase; the chase zoom is the ladder's, so this is the chase after that.
   if (mode.kind === 'leader')
     return Math.min(chase, ladderFloor(cameraAt(index, mode, t, vp).zoom / artPx));
+  // A ghost pair zooms out, a ladder step at a time, to keep both cars.
+  if (mode.kind === 'pair')
+    return Math.min(chase, ladderFloor(cameraAt(index, mode, t, vp).zoom / artPx));
   return chase;
 }
 

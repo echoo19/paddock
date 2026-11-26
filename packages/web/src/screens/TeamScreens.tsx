@@ -77,6 +77,7 @@ const OPEN_FIRST = (a: TeamListItem, b: TeamListItem) =>
   a.session_id.localeCompare(b.session_id);
 
 export function TeamsScreen() {
+  const ds = useData();
   const rows = useResource((d) => teamRows(d), []);
   const reload = useDebounced(rows.reload, REFETCH_MS);
   useLiveEvents((e) => {
@@ -98,6 +99,11 @@ export function TeamsScreen() {
                 {sorted.length} {sorted.length === 1 ? 'session' : 'sessions'}
               </span>
               <span>{open} being played</span>
+              {ds.kind === 'fixtures' ? (
+                <span data-testid="teams-fixture">
+                  Fixture data: recorded sessions, one played as if live
+                </span>
+              ) : null}
             </p>
           ) : null}
         </div>
@@ -373,6 +379,13 @@ function TeamInquiry({
   const [record, setRecord] = useState<TeamSession | null>(null);
   const [error, setError] = useState<Error | null>(null);
   const source = useMemo(() => liveSource(ds, id), [ds, id]);
+  // The confirmation takes focus on its safe action, and is brought into view whole.
+  const keepRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (ask !== 'confirm') return;
+    keepRef.current?.focus({ preventScroll: true });
+    keepRef.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [ask]);
 
   // A truth read, made only from here, on the operator's ask.
   const read = (reveal: boolean) => {
@@ -464,6 +477,7 @@ function TeamInquiry({
                   {ask === 'loading' ? 'Revealing' : 'Reveal early'}
                 </button>
                 <button
+                  ref={keepRef}
                   type="button"
                   className="btn btn--ghost"
                   onClick={() => setAsk('idle')}

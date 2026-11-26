@@ -51,8 +51,10 @@ test('the list shows each session without its condition, and the played one live
   page,
 }) => {
   const reads = truthReads(page);
+  await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('?fixtures=1#/teams');
   await expect(page.getByTestId('team-list')).toBeVisible();
+  await expect(page.getByTestId('teams-fixture')).toBeVisible();
   await expect(page.getByTestId('team-row')).toHaveCount(6);
   const live = await liveRow(page);
   await expect(live).toContainText(/Building|Sign-off/);
@@ -73,6 +75,7 @@ test('a session being played follows its newest event, scrubs back, and reveals 
   page,
 }, info) => {
   const reads = truthReads(page);
+  await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('?fixtures=1&team_step=700#/teams');
   await (await liveRow(page)).click();
   await expect(page.getByTestId('team-view')).toBeVisible();
@@ -109,6 +112,10 @@ test('a session being played follows its newest event, scrubs back, and reveals 
   await shot(page, 'team-sealed-1280x720');
   await page.getByTestId('reveal-early').click();
   await expect(page.getByTestId('reveal-confirm')).toContainText('revealed early');
+  // The safe action has the focus, and the whole question is in view, settled.
+  await expect(page.getByTestId('reveal-early-cancel')).toBeFocused();
+  await expect(page.getByTestId('reveal-early-confirm')).toBeInViewport();
+  await page.waitForTimeout(400);
   await shot(page, 'team-reveal-confirm-1280x720');
   expect(reads).toEqual([]);
   await page.getByTestId('reveal-early-confirm').click();
@@ -126,6 +133,7 @@ test('a closed session opens its inquiry on the ask, with the showcase question 
   page,
 }) => {
   const reads = truthReads(page);
+  await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('?fixtures=1#/teams');
   await page.locator('[data-testid=team-row][data-phase=closed]').first().click();
   await expect(page.getByTestId('team-view')).toBeVisible();
@@ -146,6 +154,9 @@ test('a closed session opens its inquiry on the ask, with the showcase question 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.waitForTimeout(300);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  // From the top, so the sticky nav sits over nothing in the full-page capture.
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.waitForTimeout(200);
   await shot(page, 'team-inquiry-390x844', true);
 });
 

@@ -23,7 +23,7 @@ import { RaceStage } from '../race/RaceStage';
 import { DESIGN_CAR, ghostPair } from '../race/ghost';
 import type { ClosedSession, ShowcaseSource, TeamDoc, TeamRow } from './data';
 import { ROLES } from './data';
-import { costGap, costsOf, undoes, type CostGap, type Undo } from './decisions';
+import { costGap, costsOf, LEVEL_S, undoes, type CostGap, type Undo } from './decisions';
 import { guessIsRight, useReveal, type Guess } from './reveal';
 import { RoleTag } from './RoleTag';
 import { changeLines, expectedLine, percent, roleLabel, runTime, signedSeconds } from './text';
@@ -303,6 +303,11 @@ function KeyDecisions({ session }: { session: ClosedSession }) {
             </span>
           ) : null}
         </span>
+        {made !== undefined ? (
+          <span className="sc-key__why" data-testid="key-gap">
+            {gapText(costGap(d)!, costsOf(d))}
+          </span>
+        ) : null}
       </li>
     );
   };
@@ -557,13 +562,19 @@ export function gapText(gap: CostGap, c: { final: number | null; made: number | 
       : 'Could not be measured when made, only in the final car';
   const fin = c.final ?? 0;
   const made = c.made ?? 0;
-  if (gap === 'sign')
-    return fin > 0
-      ? 'Faster when made, slower in the final car: it costs alongside a later change'
-      : 'Slower when made, faster in the final car: a later change made it pay';
+  if (gap === 'sign') {
+    const level = (v: number) => Math.abs(v) < LEVEL_S;
+    if (fin > 0)
+      return level(made)
+        ? 'Nearly level when made, slower in the final car: it costs alongside the later changes'
+        : 'Faster when made, slower in the final car: it costs alongside the later changes';
+    return level(made)
+      ? 'Nearly level when made, faster in the final car: the later changes made it pay'
+      : 'Slower when made, faster in the final car: the later changes made it pay';
+  }
   return Math.abs(fin) > Math.abs(made)
-    ? `${fin > 0 ? 'Costs' : 'Saves'} more in the final car than when made`
-    : `${fin > 0 ? 'Costs' : 'Saves'} less in the final car than when made`;
+    ? `${fin > 0 ? 'Costs' : 'Saves'} more in the final car than when made: the later changes add to it`
+    : `${fin > 0 ? 'Costs' : 'Saves'} less in the final car than when made: the later changes take from it`;
 }
 
 const SEAT_NAME: Record<ClosedSession['audit']['flags'][number]['seat'], string> = {
@@ -596,8 +607,8 @@ function AuditText({ audit }: { audit: ClosedSession['audit'] }) {
       {ordered.map((f, i) => (
         <li key={i} data-severity={f.severity}>
           <span className="sc-audit__sev">{f.severity === 'flag' ? 'Flag' : 'Note'}</span>
-          {SEAT_NAME[f.seat]} {FLAG_KIND[f.kind]}
-          {f.count !== undefined && f.count > 1 ? ` (${f.count})` : ''}
+          {/* The audit's own words: they say who did what (the operator reading early, a seat answering after). */}
+          <span className="sc-audit__who">{SEAT_NAME[f.seat]}</span> {f.detail || FLAG_KIND[f.kind]}
         </li>
       ))}
     </ul>
