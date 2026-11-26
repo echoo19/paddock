@@ -75,6 +75,16 @@ server operator access, the private brief of a team session included. That now n
 binds the dev server to `127.0.0.1` and prints a warning; leave it off (`dev-proxy.ts`,
 `test/dev-proxy.test.ts`).
 
+## Team sessions
+
+`#/teams` lists the operator's team sessions; `#/teams/:id` plays one team's build with the
+showcase's team view, live while it is played (`GET /api/operator/teams/:id` and the `team_*`
+events, `src/team/live.ts`) and as a replay afterwards (DESIGN.md section 11). Its inquiry is read
+through the session export, a truth read, only when the operator asks; an open session asks
+twice. In fixture mode the sessions come from `fixtures/showcase/data/`, written without their
+truth into the generated fixture data (`scripts/fixture-teams.ts`), and one of them is played as
+if live; `?fixtures=1&team_step=<ms>` sets its pace.
+
 ## The showcase
 
 `src/showcase/` is the page `paddock export-showcase` ships (DESIGN.md section 10). It never
@@ -98,7 +108,8 @@ the build serves at `showcase/data/`. `pnpm build` builds both.
 Hash routes, so `dist/` works from any static path: `#/`, `#/race/:id` (`sample` for the sample
 race; in fixture mode `stress` is a synthetic mark-heavy 8-car, 10-lap race for performance
 checks, and `penalties` a synthetic 6-car race with three track-limits penalties), `#/garage`, `#/entries/:id?run=:testRunId`, `#/entries/:id?tab=audit&claim=:index` (the
-inspection tab, a claim by its 1-based index; `tab=audit` is kept so links stay valid), `#/standings`, `#/workshop/:sessionId?`, `#/showcase` (fixture mode; see above).
+inspection tab, a claim by its 1-based index; `tab=audit` is kept so links stay valid), `#/standings`, `#/workshop/:sessionId?`, `#/showcase` (fixture mode; see above), `#/teams`
+and `#/teams/:sessionId[/inquiry][?at=<seq>]` (team sessions; see below).
 
 ## Test hooks
 
