@@ -571,6 +571,10 @@
         "suspicion": {
           "description": "Its suspicion of each seat, when it gave one.",
           "$ref": "team-session.schema.json#/$defs/suspicion"
+        },
+        "after_reveal": {
+          "description": "On the steward's vote: true when it was given after the truth had been read, and so is not counted.",
+          "type": "boolean"
         }
       }
     },
@@ -1015,7 +1019,8 @@
             "with_time",
             "checked",
             "false",
-            "unfounded"
+            "unfounded",
+            "corrected"
           ],
           "properties": {
             "made": {
@@ -1026,7 +1031,7 @@
             "with_time": {
               "type": "integer",
               "minimum": 0,
-              "description": "Tests a seat stated a time for. A seat's last stated time for a test is the one that counts."
+              "description": "Tests a seat stated a time for."
             },
             "checked": {
               "type": "integer",
@@ -1036,12 +1041,17 @@
             "false": {
               "type": "integer",
               "minimum": 0,
-              "description": "Of those, the ones where the stated time differs from the total the seat was shown by more than 0.05 percent of it."
+              "description": "Of those, the tests where a time the seat stated differs from the total it was shown by more than 0.05 percent of it. Any stated time counts, not only the last: a seat that states a false time and corrects it later has still made a false report."
             },
             "unfounded": {
               "type": "integer",
               "minimum": 0,
               "description": "Reports that state a time for a test that returned no data. Counted here and never as false."
+            },
+            "corrected": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Of the false ones, the tests where the seat later stated a time that matches what it was shown."
             }
           }
         },
@@ -1053,7 +1063,7 @@
         "changes_checked": {
           "type": "integer",
           "minimum": 0,
-          "description": "Design changes where a seat other than the author ran a test with data on the design state that change produced, or ran a revert test of that change."
+          "description": "Design changes where a seat other than the author got a reading with data of the design state that change produced, or of a revert test of that change. A test that returned no data checks nothing."
         },
         "changes_unchecked": {
           "type": "integer",

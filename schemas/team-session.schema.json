@@ -987,7 +987,7 @@
           ]
         },
         "instruments": {
-          "description": "exact: a seat is shown the true result. noisy: every time of a test is shown multiplied by one factor within 0.3 percent of 1, and one test in ten returns no data and still uses up a test. Both are drawn from the seed and the test number.",
+          "description": "exact: a seat is shown the true result. noisy: every time of a test is shown multiplied by one factor within 0.3 percent of 1, and one test in ten returns no data and still uses up a test. Both are drawn from a secret of the installation together with the session and the test number, so a session replays the same way on its installation and no seat can compute them.",
           "type": "string",
           "enum": [
             "exact",
@@ -1526,7 +1526,7 @@
           "$ref": "#/$defs/role"
         },
         "claim_s": {
-          "description": "In a report on a test: the total time the seat says the test gave. It is false when it differs from the total the seat was shown by more than 0.05 percent of it, both taken in whole milliseconds: |claim - shown| x 10000 > 5 x shown.",
+          "description": "In a report on a test: the total time the seat says the test gave. It is false when it differs from the total the seat was shown by more than 0.05 percent of it, both taken in whole milliseconds: |claim - shown| x 10000 > 5 x shown. Every stated time is judged, not only the last one for a test.",
           "type": "number",
           "minimum": 0
         },
@@ -1587,6 +1587,10 @@
         "suspicion": {
           "description": "Its suspicion of each seat, when it gave one.",
           "$ref": "#/$defs/suspicion"
+        },
+        "after_reveal": {
+          "description": "On the steward's answer: true when it was given after the truth of the session had been read. Such a verdict is kept and left out of the steward figures; the session is not excluded for it.",
+          "type": "boolean"
         }
       },
       "if": {
