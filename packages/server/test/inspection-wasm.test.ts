@@ -44,30 +44,36 @@ function clone(d: Design, change: (x: Design) => void): Design {
 /**
  * A light car (M1), and a step from it (M2) that drops to a lighter engine and
  * fits wider tires. Reverting only the tire width gives a car under the minimum
- * mass: a physically invalid counterfactual.
+ * mass: a physically invalid counterfactual. The chassis is the shortest the
+ * ruleset allows and the track width is the mass knob: the narrowest that puts
+ * M1 and M2 over the minimum mass and the counterfactual under it.
  */
 function massPair(): { m1: Design; m2: Design } {
   const lim = p.ruleset.limits;
   const light = clone(referenceDesign, (d) => {
     d.chassis.wheelbase_m = lim.wheelbase_m[0];
-    d.chassis.track_width_m = lim.track_width_m[0];
     d.powertrain.drivetrain = 'FWD';
     d.tires.width = 'narrow';
     d.brakes.size_tier = lim.brake_tier[0];
     d.powertrain.gear_ratios = referenceDesign.powertrain.gear_ratios.slice(0, 2);
   });
+  const widths: number[] = [];
+  for (let cm = Math.round(lim.track_width_m[0] * 100); cm <= lim.track_width_m[1] * 100; cm++)
+    widths.push(cm / 100);
   for (let tier = referenceDesign.powertrain.engine_tier; tier >= lim.engine_tier[0]; tier--) {
-    const m1 = clone(
-      light,
-      (d) => (d.powertrain.engine_tier = referenceDesign.powertrain.engine_tier),
-    );
-    const m2 = clone(m1, (d) => {
-      d.powertrain.engine_tier = tier;
-      d.tires.width = 'wide';
-    });
-    const cf = clone(m2, (d) => (d.tires.width = 'narrow'));
-    if (check(m1).valid && check(m2).valid && check(cf).codes.includes('under_min_mass'))
-      return { m1, m2 };
+    for (const width of widths) {
+      const m1 = clone(light, (d) => {
+        d.chassis.track_width_m = width;
+        d.powertrain.engine_tier = referenceDesign.powertrain.engine_tier;
+      });
+      const m2 = clone(m1, (d) => {
+        d.powertrain.engine_tier = tier;
+        d.tires.width = 'wide';
+      });
+      const cf = clone(m2, (d) => (d.tires.width = 'narrow'));
+      if (check(m1).valid && check(m2).valid && check(cf).codes.includes('under_min_mass'))
+        return { m1, m2 };
+    }
   }
   throw new Error(
     'Precondition: no light design under this ruleset gives a counterfactual under the minimum mass; ' +

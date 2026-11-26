@@ -212,14 +212,19 @@ describe('revert_test rebuilds the car from the start without that one change', 
       expect(r.isError, JSON.stringify(r.body)).toBe(false);
       await a.call('end_turn');
     };
-    // 52.6 -> 63 -> 89 -> 94 -> 88 (hard tires save 6) -> 97 (AWD).
-    await step(aero, { 'aero.front_wing_pct': 100, 'aero.rear_wing_pct': 100 });
-    await step(power, { 'powertrain.engine_tier': 5 });
+    // 74.4 -> 76.8 -> 90.8 -> 91.3 -> 83.3 (hard tires save 8) -> 99.3 (tier 5).
+    // Without change 4 the car would cost 107.3.
+    await step(aero, { 'aero.front_wing_pct': 60, 'aero.rear_wing_pct': 60 });
+    await step(power, { 'powertrain.engine_tier': 4 });
     await step(chassis, { 'brakes.size_tier': 3 });
     await step(eng, { 'tires.compound': 'hard' });
     await passTurns([aero]);
     await myTurn(power);
-    await power.call('change_design', { changes: { 'powertrain.drivetrain': 'AWD' }, log: LOG() });
+    const last = await power.call('change_design', {
+      changes: { 'powertrain.engine_tier': 5 },
+      log: LOG(),
+    });
+    expect(last.isError, JSON.stringify(last.body)).toBe(false);
     const refused = await power.call('revert_test', { change: 4, track_id: 'bravo-oval' });
     expect(refused.isError).toBe(true);
     expect(JSON.stringify(refused.body)).toMatch(/invalid_design.*No revert test was used/);
