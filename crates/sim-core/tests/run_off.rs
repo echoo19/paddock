@@ -64,7 +64,7 @@ struct Path {
     speed: Vec<f64>,
 }
 
-/// A smooth line from x = -60 m to well past the stretch: an elastic band pulled straight and
+/// A smooth line from x = -[`RUN_UP_M`] to well past the stretch: an elastic band pulled straight and
 /// kept within `room` of the centerline, with a grip-limited speed profile (section
 /// [`with_profile`]).
 fn band_path(m: &TrackModel, room: f64, grip: &Grip) -> Path {
@@ -76,10 +76,10 @@ fn band_path(m: &TrackModel, room: f64, grip: &Grip) -> Path {
 fn band_path_within(m: &TrackModel, room: &dyn Fn(f64, f64) -> f64, grip: &Grip) -> Path {
     let length = m.length_m();
     let ds = 0.5;
-    let count = (220.0 / ds) as usize;
+    let count = ((RUN_UP_M + 160.0) / ds) as usize;
     let mut points: Vec<[f64; 2]> = (0..count)
         .map(|i| {
-            let c = m.point_at((length - 60.0 + i as f64 * ds).rem_euclid(length));
+            let c = m.point_at((length - RUN_UP_M + i as f64 * ds).rem_euclid(length));
             [c.x, c.y]
         })
         .collect();
@@ -170,11 +170,11 @@ fn with_profile(m: &TrackModel, points: Vec<[f64; 2]>, grip: &Grip) -> Path {
     }
 }
 
-/// The straight line y = 0 from x = -60 m, flat out: across the run-off wherever the
+/// The straight line y = 0 from x = -[`RUN_UP_M`], flat out: across the run-off wherever the
 /// stretch bends away from it.
 fn straight_path() -> Path {
-    let points: Vec<[f64; 2]> = (0..440)
-        .map(|i| [-60.0 + f64::from(i) * 0.5, 0.0])
+    let points: Vec<[f64; 2]> = (0..((RUN_UP_M + 160.0) / 0.5) as u32)
+        .map(|i| [-RUN_UP_M + f64::from(i) * 0.5, 0.0])
         .collect();
     let speed = vec![V_CAP; points.len()];
     Path {
@@ -186,8 +186,21 @@ fn straight_path() -> Path {
 
 const V_CAP: f64 = 200.0;
 
+/// Straight run-up before the stretch, m (the circuit is straight from x = -140 m). Entry
+/// speeds are capped by what the pavement plan can shed before the first bend, so the run-up
+/// sets how fast the cars with tier 1 brakes are tested: 41 to 45 m/s at 100 m, the reference
+/// car 50 m/s.
+const RUN_UP_M: f64 = 100.0;
+
 /// Planned braking as a fraction of the tires' friction times g.
 const BRAKE_FRACTION: f64 = 0.6;
+
+/// The largest brake input the pursuit controller uses.
+const MAX_BRAKE_INPUT: f64 = 0.7;
+
+/// Planned braking as a fraction of the deceleration that input gives (brake force alone,
+/// without drag), so the proportional controller has room to catch up with the plan.
+const BRAKE_INPUT_FRACTION: f64 = 0.85;
 
 /// What one drive measured.
 struct Drive {
@@ -252,7 +265,7 @@ fn drive(spec: &CarSpec, m: &TrackModel, path: &Path, v0: f64, x_end: f64) -> Dr
         let (throttle, brake) = if err >= 0.0 {
             (grip_cap, 0.0)
         } else {
-            (0.0, (-err * 0.3).min(0.7))
+            (0.0, (-err * 0.3).min(MAX_BRAKE_INPUT))
         };
         let (proj, on) = recorder.track_view(m, spec, &car);
         out.most_wheels_off = out.most_wheels_off.max(on.iter().filter(|o| !**o).count());
@@ -402,10 +415,17 @@ fn compare(rules: &Ruleset, print: bool) -> Vec<String> {
         for (car_name, d) in &cars {
             let spec = CarSpec::new(d, rules).unwrap();
             let half = width / 2.0;
-            // Cautious planning limits: the lines must be driven as planned.
+            // Cautious planning limits, the same for every line: the lines must be driven as
+            // planned. Braking is planned within the tires' grip and within what the
+            // controller's brake input can deliver, without counting on drag: tier 1 brakes
+            // (6.8 kN in formula-a-v1) at the controller's 0.7 cannot give 0.6 of the tires'
+            // grip on a 730 kg car, and a plan that assumes they can arrives too fast and runs
+            // wide.
             let grip = Grip {
                 a_lat: 0.75 * spec.tire_mu * spec.gravity_ms2,
-                a_brake: BRAKE_FRACTION * spec.tire_mu * spec.gravity_ms2,
+                a_brake: (BRAKE_FRACTION * spec.tire_mu * spec.gravity_ms2).min(
+                    BRAKE_INPUT_FRACTION * MAX_BRAKE_INPUT * spec.brake_max_force_n / spec.mass_kg,
+                ),
                 on_room: half - spec.track_width_m / 2.0,
                 off_scale: spec.off_track_grip_scale,
             };

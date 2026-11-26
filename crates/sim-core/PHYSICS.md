@@ -475,13 +475,17 @@ laps, no penalties).
 
 `tests/run_off.rs` drives four stretches where lines across the run-off are shorter than any
 on the pavement (the review's chicane, an S, a bulge and a kink) with the reference car and
-the most powerful, the least draggy and an AWD car, from three entry speeds. Lines within
+the most powerful, the least draggy and an AWD car, from three entry speeds (20 and 35 m/s and
+the fastest the pavement plan allows, up to 50 m/s, after a 100 m straight run-up). Every
+line is planned within the same limits: lateral grip, and braking within both the tires' grip
+and what the test's controller can apply with the car's brakes. Lines within
 limits: the pavement line (all four wheels on), one with the center on the edge (two wheels on
 the grass), and one using the whole allowance. Cutting lines: elastic bands allowed 0.5 m past
 the allowance or out to the gates' ends, the pavement line pulled half and three quarters of
 the way to the straight, and the straight flat out. Every cutting line either goes around a
 gate (and earns nothing for the stretch) or, with its penalty, takes at least as long as the
-best line within limits; the smallest margin is 2.18 s.
+best line within limits; the smallest margin is 1.58 s (sim 0.6.0: the straight line through
+the review chicane in the tier 5 car on narrow hard tires, entering at 40.8 m/s).
 
 **Laps and sectors.** Crossing a sector gate ends a sector, and crossing gate 0 ends sector 3
 and the lap: each emits a `sector` event (lap in progress, sector, sector time) and gate 0 a
@@ -652,7 +656,7 @@ any controller):
   car on the three public tracks at the corners of the range (`examples/start_offset.rs`), the
   launch is within one step (1/240 s) of the normal start's to 1 m/s and within 13 ms to
   10 m/s, all three laps are clean, laps 2 and 3 move by at most 1 ms, and lap 1 grows by
-  about 0.12 s at `back_m = 5`.
+  0.10 to 0.13 s at `back_m = 5` (sim 0.6.0).
 - **Finish:** when the last requested lap is completed (interpolated crossing time). A
   `finish` event records the total time (time on track plus penalties); the car coasts on to the next 20 Hz frame, which
   carries the finished flag, and the run ends. During the coast the replay's progress and
@@ -894,15 +898,19 @@ driver's own `timing_progress_m`; it differs by whole laps for a lapped car), it
 (`car_index`), its body (`body_front_m`, `body_rear_m`, `body_width_m`), its centerline
 projection (`s_m`, `offset_m`), its signed distance along the track from the viewing car
 (`ds_m`, wrapped to half a lap, positive ahead), its speed (`speed_ms`), and the flying lap its
-driver plans (`pace_s`, `RaceDriver::planned_lap_s`, 0 when it has none). The race fills all
+driver plans at its tires' current wear (`pace_s`, `RaceDriver::planned_lap_s`, 0 when it
+has none). The race fills all
 of these; `body_width_m > 0` marks them as filled. Every
 driver sees the same start-of-step snapshot, so the order drivers are called in does not
 matter.
 
 **Giving way (driver convention, not physics).** The standard driver's racecraft includes a
 yield rule (`driver/traffic.rs`, `Courtesy::STANDARD`, details in `src/driver/README.md`): a
-clearly slower car lets a clearly quicker one by. From the second lap on, car B behind car A is
-owed a yield when B's planned lap (`pace_s`) is at least 1% quicker than A's, and either at
+clearly slower car lets a clearly quicker one by. The pace a car shows other drivers
+(`pace_s`) is its planned lap at its tires' current wear, not on fresh tires: soft tires fade
+fast enough under formula-a-v1 for a fresh-tire plan to overstate a car's pace by up to 2.5%.
+From the second lap on, car B behind car A is owed a yield when B's planned lap (`pace_s`) is
+at least 1% quicker than A's, and either at
 least 1.5% quicker (no road proof needed) or 1% to 1.5% quicker with the time gap between them
 closed by at least 0.35 s lap on lap at one of 16 places around the lap, watched within 45 m
 and counted on A's side only while A drives at 92% of its plan or more. Closeness: B within
