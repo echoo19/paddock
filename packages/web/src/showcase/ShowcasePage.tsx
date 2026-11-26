@@ -9,6 +9,7 @@ import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { ArrowLeft } from '@phosphor-icons/react';
 import { Analysis, type AnalysisLinks } from './analysis/Analysis';
 import { ErrorState } from '../components/ui';
+import { liveryBar } from '../lib/livery';
 import { buildRecordOf, type ShowcaseIndex, type ShowcaseSource, type TeamRow } from './data';
 import { Hero } from './Hero';
 import { Inquiry } from './Inquiry';
@@ -263,11 +264,27 @@ function Team({
   );
 
   if (doc.status === 'loading') {
+    // The team view's own shape, its head already filled in from the index,
+    // so nothing moves when the build arrives.
     return (
       <div className="sc-team sc-team--loading" role="status" data-testid="loading-state">
         <span className="visually-hidden">Loading {row.name}&rsquo;s build</span>
+        <header className="sc-team__head" aria-hidden="true">
+          <span className="btn btn--ghost sc-team__back">
+            <ArrowLeft aria-hidden="true" />
+            All teams
+          </span>
+          <span className="sc-team__name">
+            <span className="sc-team__livery" style={liveryBar(row.primary_color)} />
+            {row.name}
+            <span className="sc-team__number">{row.number}</span>
+          </span>
+          <span className="sc-team__model">{row.model}</span>
+        </header>
         <div className="sc-loading__car" />
+        <div className="sc-loading__chart" />
         <div className="sc-loading__radio" />
+        <div className="sc-loading__transport" />
       </div>
     );
   }

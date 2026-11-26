@@ -61,11 +61,33 @@
   aspect-ratio: 16 / 7;
 }
 
-.sc-team--loading {
-  display: grid;
-  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
-  gap: var(--sp-6);
-  min-height: 480px;
+.sc-loading__chart,
+.sc-loading__transport {
+  border-radius: var(--r-3);
+  background: var(--panel);
+  border: var(--hairline) solid var(--edge);
+  animation: sc-arrive var(--dur-2) var(--ease) var(--delay-skeleton) both;
+}
+
+/* The team view's grid, with blocks the height of what is coming. */
+.sc-team--loading .sc-loading__car {
+  grid-area: car;
+  height: 248px;
+}
+
+.sc-team--loading .sc-loading__chart {
+  grid-area: chart;
+  height: 82px;
+}
+
+.sc-team--loading .sc-loading__radio {
+  grid-area: radio;
+  min-height: 240px;
+}
+
+.sc-team--loading .sc-loading__transport {
+  grid-area: transport;
+  height: 62px;
 }
 
 .sc-hero__wait {
@@ -1739,9 +1761,6 @@
     max-height: min(60vh, 520px);
   }
 
-  .sc-team--loading {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }
 
 @media (max-width: 760px) {
