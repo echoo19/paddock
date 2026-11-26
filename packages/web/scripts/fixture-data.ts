@@ -87,7 +87,15 @@ const readJson = <T>(path: string): T => JSON.parse(readFileSync(path, 'utf8')) 
 
 const entriesPath = join(webRoot, 'fixtures', 'entries.json');
 const referencePath = join(webRoot, 'fixtures', 'time-trial.telemetry.json');
-const rulesetPath = join(repoRoot, 'rules', 'formula-a-v1.json');
+/*
+ * The ruleset the fixture entries were recorded under. The Phase 3 ruleset
+ * changed rules/formula-a-v1.json, and the recordings (made by
+ * packages/shared/scripts/fixtures.ts) have not been made again under it yet,
+ * so the replays are re-run under the ruleset that produced them; the lap
+ * times still have to match the recording exactly. Point this back at
+ * rules/formula-a-v1.json once the recordings are regenerated.
+ */
+const rulesetPath = join(webRoot, 'fixtures', 'ruleset.recorded.json');
 const trackPath = join(repoRoot, 'schemas', 'examples', 'track.example.json');
 
 export interface FixtureDataResult {

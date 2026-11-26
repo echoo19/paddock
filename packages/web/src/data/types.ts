@@ -34,7 +34,6 @@ import type {
   WsEvent,
 } from '@paddock/shared';
 import type { TeamListItem, TeamLiveView } from '../team/live';
-import type { AnalysisRow } from '../showcase/analysis/types';
 import type {
   Inspection,
   InspectionPair,
@@ -239,8 +238,5 @@ export function bestLapOn(
     : undefined;
 }
 
-/** What the app's analysis reads: the same rows as the showcase index, and the report. */
-export interface TeamAnalytics {
-  teams: AnalysisRow[];
-  report: import('@paddock/shared').TeamReport;
-}
+import type { TeamAnalytics } from '@paddock/shared';
+export type { TeamAnalytics };

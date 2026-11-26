@@ -11,8 +11,6 @@
  */
 import type { Replay, TeamRole, TeamSession, WsEvent } from '@paddock/shared';
 import { narrowIndex, narrowReplay } from '../showcase/data';
-import { withSampleStats } from '../showcase/analysis/sample';
-import type { AnalysisRow } from '../showcase/analysis/types';
 import { loadKey } from '../showcase/registry';
 import {
   rowChange,
@@ -96,14 +94,16 @@ export class FixtureTeams {
    * inquiry has not closed.
    */
   async teamAnalytics(): Promise<TeamAnalytics> {
-    const index = withSampleStats(
-      narrowIndex(await loadKey('index', 'data/index.js', this.showcaseBase)),
-    );
+    const index = narrowIndex(await loadKey('index', 'data/index.js', this.showcaseBase));
     const play = await this.live();
     const open = play && play.current().state.phase !== 'closed' ? play.id : null;
     return {
-      teams: (index.teams as AnalysisRow[]).filter((t) => t.session_id !== open),
+      format: 'paddock-team-analytics-1',
+      teams: index.teams
+        .filter((t) => t.session_id !== open)
+        .map(({ best_lap_s: _b, position: _p, document: _d, ...row }) => row),
       report: index.report,
+      left_out: [],
     };
   }
 

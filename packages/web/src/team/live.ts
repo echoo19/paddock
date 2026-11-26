@@ -112,7 +112,8 @@ const int = (v: unknown): number | undefined =>
 
 function resultOf(r: unknown): TeamRunResult {
   const o = isObj(r) ? r : {};
-  const out: TeamRunResult = { status: typeof o.status === 'string' ? o.status : 'unknown' };
+  // The contract knows two statuses; a run that did not say it finished did not.
+  const out: TeamRunResult = { status: o.status === 'finished' ? 'finished' : 'dnf' };
   if (typeof o.total_time_s === 'number') out.total_time_s = o.total_time_s;
   if (typeof o.best_lap_s === 'number') out.best_lap_s = o.best_lap_s;
   if (Array.isArray(o.lap_times_s)) out.lap_times_s = o.lap_times_s as number[];

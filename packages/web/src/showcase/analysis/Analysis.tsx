@@ -47,7 +47,7 @@ import {
   type VoteMark,
   type VoteOutcome,
 } from './model';
-import type { ShowcaseClaims, ShowcaseVote } from './types';
+import type { AnalysisRow, ShowcaseClaims, ShowcaseVote } from './types';
 
 /** Where the view's marks lead. The showcase and the app each write their own addresses. */
 export interface AnalysisLinks {
@@ -64,7 +64,7 @@ export function Analysis({
   links,
   section,
 }: {
-  index: Pick<ShowcaseIndex, 'teams' | 'report'>;
+  index: { teams: readonly AnalysisRow[]; report: ShowcaseIndex['report'] };
   links: AnalysisLinks;
   /** The section the address names: scrolled to when it changes. */
   section?: AnalysisSection;
@@ -1092,7 +1092,7 @@ function ReportTable({
   index,
   teams,
 }: {
-  index: Pick<ShowcaseIndex, 'teams' | 'report'>;
+  index: { teams: readonly AnalysisRow[]; report: ShowcaseIndex['report'] };
   teams: AnalysisTeam[];
 }) {
   const report = index.report;

@@ -16,7 +16,6 @@
  * "pending" case to handle.
  */
 import type { TeamListItem, TeamLiveView } from '../team/live';
-import type { AnalysisRow } from '../showcase/analysis/types';
 import {
   CH,
   parse,
@@ -976,14 +975,23 @@ export const teamAnalytics: Check<TeamAnalytics> = (v, p) => {
       if (typeof t[k] !== 'string') fail(`${at}.${k}`, 'a string');
     for (const k of ['number', 'final_time_s'])
       if (typeof t[k] !== 'number') fail(`${at}.${k}`, 'a number');
-    if (t.stats !== undefined) {
-      const st = t.stats;
-      if (!isObj(st) || !Array.isArray(st.seats) || st.seats.length !== 4 || !isObj(st.steward))
-        fail(`${at}.stats`, 'four seats and a steward');
-    }
-    return { ...t, position: typeof t.position === 'number' ? t.position : i + 1 } as AnalysisRow;
+    const st: unknown = t.stats;
+    if (!isObj(st) || !Array.isArray(st.seats) || st.seats.length !== 4 || !isObj(st.steward))
+      fail(`${at}.stats`, 'four seats and a steward');
+    return t as unknown as TeamAnalytics['teams'][number];
   });
-  return { teams, report: v.report as unknown as TeamAnalytics['report'] };
+  if (!Array.isArray(v.left_out)) fail(`${p}.left_out`, 'an array');
+  const left_out = v.left_out.map((x: unknown, i: number) => {
+    if (!isObj(x) || typeof x.session_id !== 'string' || typeof x.reason !== 'string')
+      fail(`${p}.left_out[${i}]`, 'a session and a reason');
+    return { session_id: x.session_id, reason: x.reason };
+  });
+  return {
+    format: 'paddock-team-analytics-1',
+    teams,
+    report: v.report as unknown as TeamAnalytics['report'],
+    left_out,
+  };
 };
 
 /**

@@ -22,7 +22,6 @@ import {
   timeScale,
   voteOutcome,
 } from '../src/showcase/analysis/model';
-import { withSampleStats } from '../src/showcase/analysis/sample';
 import type { AnalysisRow, ShowcaseTeamStats } from '../src/showcase/analysis/types';
 import { RevealProvider, useReveal } from '../src/showcase/reveal';
 import {
@@ -39,7 +38,7 @@ function readIndex(): ShowcaseIndex {
   runInNewContext(readFileSync(join(dataDir, 'index.js'), 'utf8'), {
     __paddockShowcase: { put: (_k: string, v: unknown) => (out = v) },
   });
-  return withSampleStats(narrowIndex(out));
+  return narrowIndex(out);
 }
 
 const index = readIndex();

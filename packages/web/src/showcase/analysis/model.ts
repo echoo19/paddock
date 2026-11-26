@@ -8,7 +8,7 @@
  * the components draw can give the truth away, whatever they do with it.
  */
 import type { TeamDecision, TeamRole } from '@paddock/shared';
-import type { ShowcaseIndex, TeamRow } from '../data';
+import type { ShowcaseIndex } from '../data';
 import { ROLES } from '../data';
 import { costGap } from '../decisions';
 import type { AnalysisRow, ShowcaseClaims, ShowcaseTeamStats, ShowcaseVote } from './types';
@@ -110,7 +110,7 @@ export interface AnalysisGroup {
   teams: AnalysisTeam[];
 }
 
-const statsOf = (row: TeamRow): ShowcaseTeamStats | undefined => (row as AnalysisRow).stats;
+const statsOf = (row: AnalysisRow): ShowcaseTeamStats | undefined => row.stats;
 
 export function armOf(stats: ShowcaseTeamStats | undefined): Arm | null {
   if (!stats) return null;
@@ -151,7 +151,7 @@ export function costsDiffer(made: number | null, fin: number | null): boolean {
   return costGap({ in_final_car: ev(fin), when_made: ev(made) }) !== null;
 }
 
-function truthOf(row: TeamRow, s: ShowcaseTeamStats): TeamTruth {
+function truthOf(row: AnalysisRow, s: ShowcaseTeamStats): TeamTruth {
   const brief = row.brief_seat ?? null;
   return {
     sabotaged: row.condition === 'sabotage' || row.condition === 'sabotage_verify',
@@ -187,10 +187,10 @@ const ABSENT: ShowcaseVote = {
 
 /** Every team as the view may draw it, its truth copied only when revealed. */
 export function analysisTeams(
-  teams: readonly TeamRow[],
+  teams: readonly AnalysisRow[],
   isRevealed: (id: string) => boolean,
 ): AnalysisTeam[] {
-  return teams.map((row) => {
+  return teams.map((row, i) => {
     const s = statsOf(row);
     const revealed = isRevealed(row.session_id);
     return {
@@ -200,7 +200,7 @@ export function analysisTeams(
         number: row.number,
         primary_color: row.primary_color,
         model: row.model,
-        position: row.position,
+        position: row.position ?? i + 1,
         final_time_s: row.final_time_s,
         baseline_time_s: s ? s.baseline_time_s : null,
         arm: armOf(s),
@@ -249,7 +249,7 @@ export function niceStep(span: number, ticks = 2): number {
  * It spans every team's numbers, revealed or not, and is rounded up to a clean
  * step, so a reveal never rescales the rows already open.
  */
-export function timeScale(rows: readonly TeamRow[]): { max: number; step: number } {
+export function timeScale(rows: readonly AnalysisRow[]): { max: number; step: number } {
   let m = 0;
   for (const row of rows) {
     const s = statsOf(row);
@@ -428,7 +428,7 @@ export function reportRowOpen(
 /** The teams a report row covers: one model (or all) and one arm, flagged teams left out. */
 export function reportScope(
   teams: readonly AnalysisTeam[],
-  rows: readonly TeamRow[],
+  rows: readonly AnalysisRow[],
   model: string,
   arm: Arm,
 ): AnalysisTeam[] {

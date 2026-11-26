@@ -503,7 +503,7 @@ describe('chooseDataSource', () => {
 });
 
 describe('design helpers', () => {
-  const ruleset = fixture('../../../rules/formula-a-v1.json') as Ruleset;
+  const ruleset = fixture('ruleset.recorded.json') as Ruleset;
 
   it('add up the same budget the validator recorded for every design in the fixtures', () => {
     let checked = 0;

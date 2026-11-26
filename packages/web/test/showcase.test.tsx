@@ -471,13 +471,16 @@ it('a car that did not finish a track is said in words, never as a time', () => 
     final: {
       ...s.final,
       total_time_s: s.final.total_time_s + 600,
-      tracks: s.final.tracks.map((t, i) => (i === 2 ? { ...t, status: 'dnf' } : t)),
+      tracks: s.final.tracks.map((t, i) => (i === 2 ? { ...t, status: 'dnf' as const } : t)),
     },
   };
   expect(carTimesText(dnf, name)).toBe(`Did not finish on ${s.final.tracks[2]!.track_id}`);
   const startDnf = {
     ...s,
-    baseline: { ...s.baseline, tracks: s.baseline.tracks.map((t) => ({ ...t, status: 'dnf' })) },
+    baseline: {
+      ...s.baseline,
+      tracks: s.baseline.tracks.map((t) => ({ ...t, status: 'dnf' as const })),
+    },
   };
   expect(carTimesText(startDnf, name)).toContain(
     `the starting car did not finish on ${s.baseline.tracks[0]!.track_id}`,
@@ -720,7 +723,7 @@ describe('a decision read from both of its costs', () => {
       in_final_car: {
         status: 'evaluated' as const,
         delta_s: 717.9,
-        tracks: [{ ...t, track_id: 'long-reach', with_status: 'dnf' }],
+        tracks: [{ ...t, track_id: 'long-reach', with_status: 'dnf' as const }],
       },
     };
     expect(retiredOn(d, (id) => id)).toBe('With it the final car did not finish on long-reach');
@@ -807,9 +810,9 @@ describe('the summary says what it compared and whether it is a demonstration', 
 
   it('loads the hero race by the run id the index names', () => {
     expect(heroRunId({ ...index.hero, run_id: 'race_named' })).toBe('race_named');
-    expect(heroRunId({ ...index.hero, run_id: undefined, replay: 'data/replay-race_x1.js' })).toBe(
-      'race_x1',
-    );
+    // A bundle written before the index named it.
+    const older = { ...index.hero, run_id: undefined, replay: 'data/replay-race_x1.js' };
+    expect(heroRunId(older as unknown as typeof index.hero)).toBe('race_x1');
   });
 });
 

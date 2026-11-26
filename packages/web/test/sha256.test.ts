@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import rules from '../../../rules/formula-a-v1.json';
+// The rules file fixture mode serves: the one its entries were recorded under.
+import rules from '../fixtures/ruleset.recorded.json';
 // The server's own canonical JSON and hash, so the fixture hash is checked against the real thing.
 import { canonicalJson as serverCanonical, sha256Hex as serverSha } from '../../server/src/util';
 import { canonicalJson, sha256Hex } from '../src/lib/sha256';

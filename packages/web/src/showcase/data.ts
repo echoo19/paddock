@@ -20,7 +20,6 @@ import type {
   TeamSession,
   TrackGeometry,
 } from '@paddock/shared';
-import { withSampleStats } from './analysis/sample';
 import { loadKey } from './registry';
 
 export type ShowcaseIndex = Showcase;
@@ -211,7 +210,7 @@ export function bundleSource(base = ''): ShowcaseSource {
     return p;
   };
   return {
-    index: () => once('index', 'data/index.js', narrowIndex).then(withSampleStats),
+    index: () => once('index', 'data/index.js', narrowIndex),
     team: (row) =>
       once(`team/${row.session_id}`, row.document, (raw) => narrowTeam(raw, row.session_id)),
     replay: (runId, file) => once(`replay/${runId}`, file, (raw) => narrowReplay(raw, runId)),
