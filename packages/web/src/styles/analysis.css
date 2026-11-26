@@ -1074,3 +1074,41 @@
   margin-inline: calc(-1 * var(--sp-2));
   padding-inline: var(--sp-2);
 }
+
+/* ---------- The app's Teams screen: its two tabs and the analysis read ---------- */
+
+.tm-tabs {
+  margin-top: var(--sp-2);
+}
+
+.tm-analysis-seal {
+  display: grid;
+  justify-items: start;
+  gap: var(--sp-2);
+  max-width: var(--measure-text);
+  margin-top: var(--sp-6);
+}
+
+.tm-analysis-seal__glyph {
+  width: 24px;
+  height: 24px;
+  color: var(--ink-3);
+}
+
+.tm-analysis__read {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-1) var(--sp-4);
+  margin: 0 0 var(--sp-4);
+  color: var(--ink-3);
+  font-size: var(--fs-small);
+}
+
+.tm-analysis__read .btn {
+  margin-left: auto;
+}
+
+.tm-analysis-empty {
+  margin-top: var(--sp-6);
+}

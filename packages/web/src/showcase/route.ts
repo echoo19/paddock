@@ -20,7 +20,7 @@ export type ShowcaseRoute =
 
 const ROLE_SET = new Set<string>(['aero', 'powertrain', 'chassis', 'race_engineer']);
 
-function focusOf(query: URLSearchParams): InquiryFocus | undefined {
+export function focusOf(query: URLSearchParams): InquiryFocus | undefined {
   const cost = query.get('cost');
   if (cost && ROLE_SET.has(cost)) return { kind: 'cost', seat: cost as TeamRole };
   const vote = query.get('vote');

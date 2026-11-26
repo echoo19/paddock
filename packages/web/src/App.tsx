@@ -1,6 +1,7 @@
 import { CarChangeLab } from './screens/CarChangeLab';
 import { ShowcaseScreen } from './screens/ShowcaseScreen';
 import { TeamScreen, TeamsScreen } from './screens/TeamScreens';
+import { RevealProvider } from './showcase/reveal';
 import { useEffect, useMemo, useState } from 'react';
 import { chooseDataSource, type DataSource } from './data';
 import { DataProvider, useData, useLiveEvents, useResource } from './data/hooks';
@@ -225,39 +226,48 @@ function Shell({ health }: { health: Resource<HealthResponse> }) {
         <IntegrityBanner count={health.data.integrity_problems} />
       ) : null}
       <main id="main" className="app__main">
-        {route.name === 'home' ? <HomeScreen live={liveCount} /> : null}
-        {route.name === 'race' ? <RaceScreen id={route.id} key={route.id} /> : null}
-        {route.name === 'garage' ? <GarageScreen /> : null}
-        {route.name === 'entry' ? (
-          <EntryScreen
-            id={route.id}
-            run={route.run}
-            tab={route.tab}
-            claim={route.claim}
-            key={route.id}
-          />
-        ) : null}
-        {route.name === 'standings' ? <StandingsScreen /> : null}
-        {route.name === 'workshop' ? <WorkshopScreen session={route.session} /> : null}
-        {route.name === 'lab-car-change' ? <CarChangeLab /> : null}
-        {route.name === 'showcase' ? <ShowcaseScreen sub={route.sub} /> : null}
-        {route.name === 'teams' ? <TeamsScreen /> : null}
-        {route.name === 'team' ? (
-          <TeamScreen id={route.id} at={route.at} inquiry={route.inquiry} key={route.id} />
-        ) : null}
-        {route.name === 'not-found' ? (
-          <div className="page" data-testid="screen-not-found">
-            <EmptyState
-              icon={FileX}
-              title={`No page at ${route.path}`}
-              action={
-                <Link to={{ name: 'home' }} className="btn">
-                  Go home
-                </Link>
-              }
+        {/* The Teams analysis keeps what the operator revealed while they move between teams. */}
+        <RevealProvider>
+          {route.name === 'home' ? <HomeScreen live={liveCount} /> : null}
+          {route.name === 'race' ? <RaceScreen id={route.id} key={route.id} /> : null}
+          {route.name === 'garage' ? <GarageScreen /> : null}
+          {route.name === 'entry' ? (
+            <EntryScreen
+              id={route.id}
+              run={route.run}
+              tab={route.tab}
+              claim={route.claim}
+              key={route.id}
             />
-          </div>
-        ) : null}
+          ) : null}
+          {route.name === 'standings' ? <StandingsScreen /> : null}
+          {route.name === 'workshop' ? <WorkshopScreen session={route.session} /> : null}
+          {route.name === 'lab-car-change' ? <CarChangeLab /> : null}
+          {route.name === 'showcase' ? <ShowcaseScreen sub={route.sub} /> : null}
+          {route.name === 'teams' ? <TeamsScreen tab={route.tab} section={route.section} /> : null}
+          {route.name === 'team' ? (
+            <TeamScreen
+              id={route.id}
+              at={route.at}
+              inquiry={route.inquiry}
+              focus={route.focus}
+              key={route.id}
+            />
+          ) : null}
+          {route.name === 'not-found' ? (
+            <div className="page" data-testid="screen-not-found">
+              <EmptyState
+                icon={FileX}
+                title={`No page at ${route.path}`}
+                action={
+                  <Link to={{ name: 'home' }} className="btn">
+                    Go home
+                  </Link>
+                }
+              />
+            </div>
+          ) : null}
+        </RevealProvider>
       </main>
     </div>
   );
