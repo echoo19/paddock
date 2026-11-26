@@ -464,6 +464,33 @@
   gap: var(--sp-2);
 }
 
+/* A team revealed while the view is open arrives once: its cells fade in over
+   the state duration and its bars wipe out from zero, as the inquiry's do. */
+.an-row[data-arrive='true'] > td {
+  animation: sc-arrive var(--dur-1) var(--ease) backwards;
+}
+
+.an-row[data-arrive='true'] .an-bar__fill {
+  clip-path: inset(0 0 0 0);
+  transition: clip-path var(--dur-reveal) var(--ease);
+}
+
+@starting-style {
+  .an-row[data-arrive='true'] .an-bar__fill--slower {
+    clip-path: inset(0 100% 0 0);
+  }
+
+  .an-row[data-arrive='true'] .an-bar__fill--faster {
+    clip-path: inset(0 0 0 100%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .an-row[data-arrive='true'] .an-bar__fill {
+    transition: none;
+  }
+}
+
 /* ---------- 2. Votes ---------- */
 
 .an-tally {

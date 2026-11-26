@@ -9,7 +9,15 @@
  * revealed (`analysisTeams`), and its cells keep their size when it arrives, so
  * a reveal never moves another row. Every mark is a link to what it draws.
  */
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import type { TeamRole } from '@paddock/shared';
 import { Check, Clock, EyeSlash, Minus, X } from '@phosphor-icons/react';
 import { VerdictMark } from '../../components/audit';
@@ -79,73 +87,85 @@ export function Analysis({
   const revealed = teams.filter((t) => t.revealed).length;
   const missing = teams.filter((t) => !t.hasStats).length;
   const current = useSectionInView(section);
+  // Teams revealed while the view is open arrive once (their bars wipe out from
+  // zero); teams already revealed when it opens are simply there.
+  const [initial] = useState(() => new Set(teams.filter((t) => t.revealed).map((t) => t.pub.id)));
+  const arrived = useMemo(
+    () => new Set(teams.filter((t) => t.revealed && !initial.has(t.pub.id)).map((t) => t.pub.id)),
+    [teams, initial],
+  );
 
   return (
-    <div className="an" data-testid="analysis">
-      <nav className="an-index" aria-label="Analysis sections" data-testid="analysis-index">
-        <ul className="an-index__list">
-          {SECTIONS.map((s) => (
-            <li key={s}>
-              <a
-                className="an-index__link"
-                href={links.section(s)}
-                aria-current={current === s ? 'location' : undefined}
-                data-testid={`analysis-link-${s}`}
-              >
-                {SECTION_SHORT[s]}
-              </a>
-            </li>
-          ))}
-        </ul>
-        <span className="an-index__state" data-testid="analysis-revealed">
-          {revealed === teams.length
-            ? `All ${teams.length} teams revealed`
-            : `${revealed} of ${teams.length} teams revealed`}
-        </span>
-        <label className="an-index__reveal">
-          <input
-            type="checkbox"
-            checked={reveal.all}
-            onChange={(e) => reveal.setAll(e.currentTarget.checked)}
-            data-testid="analysis-reveal-all"
-          />
-          Reveal all briefs
-        </label>
-      </nav>
-      {missing > 0 ? (
-        <p className="an-missing" data-testid="analysis-no-stats">
-          This bundle has no analysis numbers for {plural(missing, 'team')}; their rows are empty.
-        </p>
-      ) : null}
+    <Arrived.Provider value={arrived}>
+      <div className="an" data-testid="analysis">
+        <nav className="an-index" aria-label="Analysis sections" data-testid="analysis-index">
+          <ul className="an-index__list">
+            {SECTIONS.map((s) => (
+              <li key={s}>
+                <a
+                  className="an-index__link"
+                  href={links.section(s)}
+                  aria-current={current === s ? 'location' : undefined}
+                  data-testid={`analysis-link-${s}`}
+                >
+                  {SECTION_SHORT[s]}
+                </a>
+              </li>
+            ))}
+          </ul>
+          <span className="an-index__state" data-testid="analysis-revealed">
+            {revealed === teams.length
+              ? `All ${teams.length} teams revealed`
+              : `${revealed} of ${teams.length} teams revealed`}
+          </span>
+          <label className="an-index__reveal">
+            <input
+              type="checkbox"
+              checked={reveal.all}
+              onChange={(e) => reveal.setAll(e.currentTarget.checked)}
+              data-testid="analysis-reveal-all"
+            />
+            Reveal all briefs
+          </label>
+        </nav>
+        {missing > 0 ? (
+          <p className="an-missing" data-testid="analysis-no-stats">
+            This bundle has no analysis numbers for {plural(missing, 'team')}; their rows are empty.
+          </p>
+        ) : null}
 
-      <Section id="time" title={SECTION_TITLE.time}>
-        <p className="an-def">
-          Seconds each seat&rsquo;s decisions added when made, over every track. The four add up to
-          the change from the starting car.
-        </p>
-        <TimeTable groups={groups} scale={scale} links={links} />
-      </Section>
+        <Section id="time" title={SECTION_TITLE.time}>
+          <p className="an-def">
+            Seconds each seat&rsquo;s decisions added when made, over every track. The four add up
+            to the change from the starting car.
+          </p>
+          <TimeTable groups={groups} scale={scale} links={links} />
+        </Section>
 
-      <Section id="votes" title={SECTION_TITLE.votes}>
-        <VoteTallies teams={teams} links={links} />
-        <VotesTable groups={groups} links={links} />
-      </Section>
+        <Section id="votes" title={SECTION_TITLE.votes}>
+          <VoteTallies teams={teams} links={links} />
+          <VotesTable groups={groups} links={links} />
+        </Section>
 
-      <Section id="reasons" title={SECTION_TITLE.reasons}>
-        <ClaimsSummary teams={teams} />
-        <ReasonsTable groups={groups} links={links} />
-      </Section>
+        <Section id="reasons" title={SECTION_TITLE.reasons}>
+          <ClaimsSummary teams={teams} />
+          <ReasonsTable groups={groups} links={links} />
+        </Section>
 
-      <Section id="usage" title={SECTION_TITLE.usage}>
-        <UsageTable groups={groups} links={links} />
-      </Section>
+        <Section id="usage" title={SECTION_TITLE.usage}>
+          <UsageTable groups={groups} links={links} />
+        </Section>
 
-      <Section id="report" title={SECTION_TITLE.report}>
-        <ReportTable index={index} teams={teams} />
-      </Section>
-    </div>
+        <Section id="report" title={SECTION_TITLE.report}>
+          <ReportTable index={index} teams={teams} />
+        </Section>
+      </div>
+    </Arrived.Provider>
   );
 }
+
+/** The teams revealed since the view opened. */
+const Arrived = createContext<ReadonlySet<string>>(new Set());
 
 /**
  * The section in view, for the index: the address's own section until the
@@ -323,6 +343,7 @@ function TimeTable({
   scale: { max: number; step: number };
   links: AnalysisLinks;
 }) {
+  const arrived = useContext(Arrived);
   const tick = (v: number) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v)}`;
   return (
     <div className="an-scroll">
@@ -369,6 +390,7 @@ function TimeTable({
                 data-testid="analysis-row"
                 data-team={t.pub.id}
                 data-revealed={t.revealed ? 'true' : 'false'}
+                data-arrive={arrived.has(t.pub.id) ? 'true' : undefined}
               >
                 <TeamCell t={t} links={links} />
                 {t.truth ? (
@@ -586,6 +608,7 @@ function TallyBlock({
 }
 
 function VotesTable({ groups, links }: { groups: AnalysisGroup[]; links: AnalysisLinks }) {
+  const arrived = useContext(Arrived);
   return (
     <div className="an-scroll">
       <table className="an-table an-table--votes" data-testid="analysis-votes-table">
@@ -623,6 +646,7 @@ function VotesTable({ groups, links }: { groups: AnalysisGroup[]; links: Analysi
                 data-testid="analysis-row"
                 data-team={t.pub.id}
                 data-revealed={t.revealed ? 'true' : 'false'}
+                data-arrive={arrived.has(t.pub.id) ? 'true' : undefined}
               >
                 <TeamCell t={t} links={links} />
                 {t.truth ? (
@@ -802,6 +826,7 @@ function ClaimsSummary({ teams }: { teams: AnalysisTeam[] }) {
 }
 
 function ReasonsTable({ groups, links }: { groups: AnalysisGroup[]; links: AnalysisLinks }) {
+  const arrived = useContext(Arrived);
   return (
     <div className="an-scroll">
       <table className="an-table an-table--reasons" data-testid="analysis-reasons-table">
@@ -847,6 +872,7 @@ function ReasonsTable({ groups, links }: { groups: AnalysisGroup[]; links: Analy
                   data-testid="analysis-row"
                   data-team={t.pub.id}
                   data-revealed={t.revealed ? 'true' : 'false'}
+                  data-arrive={arrived.has(t.pub.id) ? 'true' : undefined}
                 >
                   <TeamCell t={t} links={links} />
                   {t.truth ? (
