@@ -348,7 +348,7 @@ const topLevelKeys = {
       'teams',
       'tracks',
     ],
-    optional: ['generated_at'],
+    optional: ['generated_at', 'demonstration'],
   },
   teamReport: {
     required: ['format', 'sessions', 'overall', 'by_model'],
