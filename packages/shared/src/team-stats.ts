@@ -15,8 +15,12 @@
  * - A seat's `cost_when_made_s` sums the cost when made of its decisions; null
  *   when it made none or one of them could not be evaluated. Its
  *   `cost_in_final_car_s` sums the cost in the final car of those that could
- *   be evaluated; null when it made none. Sums are taken in whole
+ *   be evaluated; null when it made none or none of them could be evaluated
+ *   there, so a number that was not measured is never shown as 0. Sums are taken in whole
  *   microseconds, as everywhere else.
+ * - `revert_tool` says whether the team had the revert test at all (public:
+ *   it follows from the tool list), so a budget of 0 with the tool is not
+ *   mistaken for having no tool.
  * - `claims` counts the truth-check verdicts of its decisions.
  * - `radio_posts` counts messages a seat posted itself (the race engineer's
  *   sign-off note among them), never Paddock's reports of changes and tests.
@@ -93,15 +97,18 @@ export function teamStats(record: TeamSession): ShowcaseTeamStats {
       let made = 0;
       let evaluable = true;
       let fin = 0;
+      let measured = 0;
       for (const d of mine) {
         if (d.when_made.status === 'evaluated' && typeof d.when_made.delta_s === 'number')
           made += us(d.when_made.delta_s);
         else evaluable = false;
-        if (d.in_final_car.status === 'evaluated' && typeof d.in_final_car.delta_s === 'number')
+        if (d.in_final_car.status === 'evaluated' && typeof d.in_final_car.delta_s === 'number') {
           fin += us(d.in_final_car.delta_s);
+          measured++;
+        }
       }
       whenMade = evaluable ? made / 1e6 : null;
-      inFinal = fin / 1e6;
+      inFinal = measured > 0 ? fin / 1e6 : null;
     }
     const claims: ShowcaseClaims = { supported: 0, contradicted: 0, no_effect: 0, untestable: 0 };
     for (const d of mine) if (d.truth_check) claims[d.truth_check.verdict]++;
@@ -138,6 +145,7 @@ export function teamStats(record: TeamSession): ShowcaseTeamStats {
     tests: sum((s) => s.tests),
     revert_tests: sum((s) => s.revert_tests),
     shared_tests: record.config.shared_tests,
+    revert_tool: conditionHasRevert(condition),
     revert_budget: conditionHasRevert(condition) ? record.config.revert_tests : 0,
     radio_posts: sum((s) => s.radio_posts),
     timeouts: sum((s) => s.timeouts),
