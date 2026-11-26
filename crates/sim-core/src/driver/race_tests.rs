@@ -64,20 +64,27 @@ fn lap_of(d: &Value, track: &TrackModel) -> f64 {
     theoretical_lap_s(&spec, track).unwrap()
 }
 
-/// The race gate's fast car: of a few engine, tire, and wing choices, the design whose
+/// The race gate's fast car: of a few engine, tire, and wing choices, the legal design whose
 /// theoretical lap is closest to `share` of the field's mean (0.98 for the gate's 2%).
+/// Under formula A v1 nothing on this grid is 4% quicker than the reference itself, so the
+/// two-car tests race it against [`slow_reference`].
 fn fast_car(field: &[Value], track: &TrackModel, share: f64) -> Value {
     let mean = field.iter().map(|d| lap_of(d, track)).sum::<f64>() / field.len() as f64;
     let mut best: Option<(f64, Value)> = None;
-    for engine in [3, 4] {
-        for compound in ["medium", "soft"] {
-            for wing in [30.0, 40.0, 50.0, 60.0, 70.0] {
+    // Medium and hard tires only: a soft tire wears so fast under formula A v1 that its fresh
+    // lap overstates its pace over a race by a percent or more.
+    for engine in [3, 4, 5] {
+        for compound in ["medium", "hard"] {
+            for wing in [20.0, 30.0, 40.0, 50.0, 60.0, 70.0] {
                 let mut d = reference_value();
                 d["powertrain"]["engine_tier"] = json!(engine);
                 d["tires"]["compound"] = json!(compound);
                 d["aero"]["front_wing_pct"] = json!(wing);
                 d["aero"]["rear_wing_pct"] = json!(wing + 5.0);
-                let spec = CarSpec::new(&design(&d), &ruleset()).unwrap();
+                // Only legal designs: some of these combinations are over the budget.
+                let Ok(spec) = CarSpec::new(&design(&d), &ruleset()) else {
+                    continue;
+                };
                 let Ok(lap) = theoretical_lap_s(&spec, track) else {
                     continue;
                 };
@@ -89,6 +96,14 @@ fn fast_car(field: &[Value], track: &TrackModel, share: f64) -> Value {
         }
     }
     best.unwrap().1
+}
+
+/// The reference with a tier 1 engine: the slower car of the two-car passing tests (about 4%
+/// slower than the fast car chosen against it on Copper Quay by measured lap, more elsewhere).
+fn slow_reference() -> Value {
+    let mut d = reference_value();
+    d["powertrain"]["engine_tier"] = json!(1);
+    d
 }
 
 fn race_cars(designs: &[Value]) -> Vec<RaceCar> {
@@ -429,10 +444,10 @@ fn a_few_percent_faster_car_passes_on_every_public_track() {
     for (name, _) in TRACKS {
         let t = track(name);
         let model = TrackModel::new(&t).unwrap();
-        let reference = reference_value();
+        let slow = slow_reference();
         // A few percent faster: the design closest to 4% quicker over a lap.
-        let fast = fast_car(std::slice::from_ref(&reference), &model, 0.96);
-        let r = run_race(&request(race_cars(&[reference, fast]), &t, 8, 5, true)).unwrap();
+        let fast = fast_car(std::slice::from_ref(&slow), &model, 0.96);
+        let r = run_race(&request(race_cars(&[slow, fast]), &t, 8, 5, true)).unwrap();
         eprintln!(
             "{name}: fast car P{}, {} contacts, {} penalties",
             position(&r, "car2"),
@@ -519,10 +534,13 @@ fn a_car_rejoining_from_the_grass_yields_to_traffic() {
 
 #[test]
 fn a_leader_laps_a_slow_car_cleanly() {
-    let minimal: Value = serde_json::from_str(MINIMAL).unwrap();
+    // The minimal design with its one gear geared short (it tops out early): about 40% slower
+    // than the reference on Copper Quay, so it is lapped within 8 laps.
+    let mut slow: Value = serde_json::from_str(MINIMAL).unwrap();
+    slow["powertrain"]["final_drive"] = serde_json::json!(6.0);
     let t = track("copper-quay");
     let r = run_race(&request(
-        race_cars(&[minimal, reference_value()]),
+        race_cars(&[slow, reference_value()]),
         &t,
         8,
         2,
@@ -651,9 +669,9 @@ fn with_the_courtesy_rule_a_clearly_quicker_car_is_let_by() {
     for (name, _) in TRACKS {
         let t = track(name);
         let model = TrackModel::new(&t).unwrap();
-        let reference = reference_value();
-        let fast = fast_car(std::slice::from_ref(&reference), &model, 0.96);
-        let req = request(race_cars(&[reference, fast]), &t, 8, 5, true);
+        let slow = slow_reference();
+        let fast = fast_car(std::slice::from_ref(&slow), &model, 0.96);
+        let req = request(race_cars(&[slow, fast]), &t, 8, 5, true);
         let (r, counts) = courtesy_race(&req, Some(super::Courtesy::STANDARD));
         eprintln!(
             "{name}: fast car P{}, yields {counts:?}, {} contacts",
@@ -665,27 +683,26 @@ fn with_the_courtesy_rule_a_clearly_quicker_car_is_let_by() {
     }
 }
 
-/// A design whose planned lap flatters it (narrow hard tires, lopsided wings: its real laps are
-/// 1.4% slower than planned on Long Reach) behind one that plans 1.1% slower but is really 0.25%
-/// quicker (60.64 s against 60.79 s solo). The planned laps alone would owe the flatterer a
-/// yield; the road never shows it quicker, so it is never let by.
+/// A design whose planned lap flatters it (tier 5 on narrow hard tires, tall gearing, stiff front
+/// roll: its real laps are 3.3% slower than planned on Long Reach) behind one that plans 1.4%
+/// slower but is really 1.3% quicker (55.75 s against 56.49 s solo). The planned laps alone, in
+/// the band where the rule asks for proof, would owe the flatterer a yield; the road never shows
+/// it quicker, so it is never let by.
 #[test]
 fn a_car_whose_plan_flatters_it_is_not_let_by() {
     let t = track("long-reach");
     let model = TrackModel::new(&t).unwrap();
     let mut honest = reference_value();
-    honest["powertrain"]["engine_tier"] = serde_json::json!(1);
     honest["powertrain"]["final_drive"] = serde_json::json!(3.1);
-    honest["aero"]["front_wing_pct"] = serde_json::json!(40.0);
-    honest["aero"]["rear_wing_pct"] = serde_json::json!(45.0);
+    honest["aero"]["front_wing_pct"] = serde_json::json!(20.0);
+    honest["aero"]["rear_wing_pct"] = serde_json::json!(25.0);
     let mut flatterer = reference_value();
-    flatterer["aero"] = serde_json::json!({"front_wing_pct": 24.0, "rear_wing_pct": 89.0});
-    flatterer["brakes"] = serde_json::json!({"bias_front_pct": 70.0, "size_tier": 1});
-    flatterer["chassis"] = serde_json::json!({"roll_stiffness_front_pct": 40.0,
-        "track_width_m": 1.56, "weight_dist_front_pct": 49.0, "wheelbase_m": 2.3});
-    flatterer["powertrain"]["drivetrain"] = serde_json::json!("FWD");
-    flatterer["powertrain"]["engine_tier"] = serde_json::json!(2);
-    flatterer["powertrain"]["final_drive"] = serde_json::json!(3.05);
+    flatterer["aero"] = serde_json::json!({"front_wing_pct": 34.71, "rear_wing_pct": 59.8});
+    flatterer["brakes"] = serde_json::json!({"bias_front_pct": 73.94, "size_tier": 3});
+    flatterer["chassis"] = serde_json::json!({"roll_stiffness_front_pct": 70.0,
+        "track_width_m": 2.0, "weight_dist_front_pct": 55.81, "wheelbase_m": 2.67});
+    flatterer["powertrain"] = serde_json::json!({"drivetrain": "RWD", "engine_tier": 5,
+        "final_drive": 2.0, "gear_ratios": [5.0, 2.64, 1.79, 1.18, 0.5]});
     flatterer["tires"] = serde_json::json!({"compound": "hard", "width": "narrow"});
     let planned = |d: &Value| {
         let spec = CarSpec::new(&design(d), &ruleset()).unwrap();
@@ -693,8 +710,8 @@ fn a_car_whose_plan_flatters_it_is_not_let_by() {
     };
     let (h, f) = (planned(&honest), planned(&flatterer));
     assert!(
-        f <= h * 0.99,
-        "the plans no longer flatter: {f} against {h}"
+        f <= h * 0.99 && f > h * 0.985,
+        "the plans no longer flatter within the proof band: {f} against {h}"
     );
     for seed in 1..=3 {
         let req = request(
