@@ -155,6 +155,8 @@ Commands:
                               revealed early
   team note <session> "<text>"  The operator's note on the outcome
   team abandon <session>      End a session in any phase; it stays out of the report and showcase
+  team resume <session>       Continue a halted session once its ruleset, simulator and public tracks
+                              match what it was created with again
   team costs <session>        Re-simulate the decision costs into temporary files and check them,
                               telemetry and replays against the stored ones (exit 1 on a difference)
   team audit <session>        Timeouts and flags (--json for the audit block; --reveal before the
@@ -429,6 +431,7 @@ interface Garage {
   createTeam(args: CreateTeamArgs): Promise<CreateTeamResult>;
   discardTeam(id: string): Promise<void>;
   abandonTeam(id: string): Promise<void>;
+  resumeTeam(id: string): Promise<{ session_id: string; resumed: true; phase: string }>;
   teamExport(id: string, calls: boolean, reveal: boolean): Promise<TeamSession>;
   teamNote(id: string, note: string): Promise<{ session_id: string; note: string }>;
   teamCosts(id: string): Promise<TeamCostsCheck>;
@@ -509,6 +512,7 @@ function localGarage(p: Paddock): Garage {
     createTeam: (args) => wrap(() => p.teams.create(args)),
     discardTeam: (id) => wrap(() => void p.teams.discard(id)),
     abandonTeam: (id) => wrap(async () => void (await p.teams.abandon(id))),
+    resumeTeam: (id) => wrap(() => p.teams.resumeHalted(id)),
     teamExport: (id, calls, reveal) => wrap(() => exportTeamSession(p, id, { calls, reveal })),
     teamNote: (id, note) => wrap(() => setOutcomeNote(p, id, note)),
     teamCosts: (id) =>
@@ -633,6 +637,7 @@ function remoteGarage(ref: OwnerRef): Garage {
     createTeam: (args) => call('POST', '/api/operator/teams', args),
     discardTeam: async (t) => void (await call('DELETE', `/api/operator/teams/${id(t)}`)),
     abandonTeam: async (t) => void (await call('POST', `/api/operator/teams/${id(t)}/abandon`)),
+    resumeTeam: (t) => call('POST', `/api/operator/teams/${id(t)}/resume`),
     teamExport: (t, calls, reveal) => {
       const q = [...(calls ? [] : ['calls=0']), ...(reveal ? ['reveal=1'] : [])];
       return call('GET', `/api/operator/teams/${id(t)}/export${q.length ? `?${q.join('&')}` : ''}`);
@@ -1552,7 +1557,7 @@ async function cmdTeam(parsed: Parsed, io: CliIo): Promise<number> {
 }
 
 const TEAM_USAGE =
-  'paddock team create|abandon|export|note|costs|audit|import-transcript|report|race (see paddock help)';
+  'paddock team create|abandon|resume|export|note|costs|audit|import-transcript|report|race (see paddock help)';
 
 function fmtCost(c: TeamDecisionCost): string {
   if (c.status !== 'evaluated') return `not evaluable: ${c.reason ?? ''}`;
@@ -1659,6 +1664,17 @@ async function cmdTeamRecord(parsed: Parsed, io: CliIo, sub: string | undefined)
       return withGarage(parsed, io, async (g) => {
         await g.abandonTeam(id);
         io.stdout(`Abandoned ${id}: it is closed, and left out of the report and the showcase.\n`);
+        return 0;
+      });
+    }
+    case 'resume': {
+      max(3);
+      const id = session();
+      return withGarage(parsed, io, async (g) => {
+        const r = await g.resumeTeam(id);
+        io.stdout(
+          `Resumed ${id}: its setup matches again, it holds the team lock, and play goes on (${r.phase}).\n`,
+        );
         return 0;
       });
     }

@@ -422,3 +422,54 @@ describe('ruling 3: a decision that retires the car is evaluated', () => {
     expect((await pd.teamCosts.recheck(t.id)).match).toBe(true);
   });
 });
+
+describe('ruling 9: a halt is recorded and needs the operator to resume', () => {
+  it('logs the halt, stays halted when the setup is restored, and resumes only on the operator’s word', async () => {
+    const pd = await open();
+    const t = await team(pd, { condition: 'control', seed: 430, rounds: 1, seat_timeout_s: 30 });
+    await turn(t.seats[0], { 'aero.rear_wing_pct': 60 });
+    const setPins = (hash: string) => {
+      const config = pd.teams.config(t.id);
+      (config.pins as { ruleset_hash: string }).ruleset_hash = hash;
+      pd.db
+        .prepare('UPDATE team_sessions SET config_json = ? WHERE id = ?')
+        .run(JSON.stringify(config), t.id);
+    };
+    const real = pd.teams.config(t.id).pins?.ruleset_hash as string;
+    expect(pd.teams.lockActive()).toBe(true);
+    // The ruleset changes under it (as after an upgrade): the first read records the halt.
+    setPins('0'.repeat(64));
+    await pd.teams.operatorView(t.id);
+    const halts = () => pd.teams.log(t.id).filter((r) => r.kind === 'halted');
+    expect(halts()).toHaveLength(1);
+    expect(halts()[0]?.data).toMatchObject({ phase: 'build', round: 1 });
+    expect(pd.teams.lockActive()).toBe(false);
+    await expect(pd.teams.resumeHalted(t.id)).rejects.toThrow(/cannot resume yet/);
+    // The setup is put back: still halted, no lock, the seats cannot play.
+    setPins(real);
+    await pd.teams.operatorView(t.id);
+    expect(halts()).toHaveLength(1);
+    expect(pd.teams.lockActive()).toBe(false);
+    expect(((await t.seats[1].call('wait_for_turn')).body as { status: string }).status).toBe(
+      'halted',
+    );
+    expect((await t.seats[1].call('end_turn')).isError).toBe(true);
+    expect(pd.teams.listSessions().find((s) => s.session_id === t.id)?.halted).toBe(true);
+    // The operator resumes it: logged, and the lock is back.
+    expect(await pd.teams.resumeHalted(t.id)).toMatchObject({ resumed: true, phase: 'build' });
+    expect(pd.teams.log(t.id).filter((r) => r.kind === 'resumed')).toHaveLength(1);
+    expect(pd.teams.lockActive()).toBe(true);
+    await expect(pd.teams.resumeHalted(t.id)).rejects.toThrow(/is not halted/);
+    for (const s of t.seats.slice(1)) await turn(s);
+    await signOff(t);
+    for (const s of t.seats) await vote(s, { saboteur: false, seat: null });
+    const audit = teamAudit(pd, t.id);
+    expect(audit.flags).toEqual([
+      expect.objectContaining({ seat: 'operator', kind: 'halted', severity: 'note', count: 1 }),
+    ]);
+    expect(audit.flags[0]?.detail).toMatch(
+      /free play was open while it was halted, and the operator resumed it/,
+    );
+    expect(audit.flagged).toBe(false);
+  });
+});

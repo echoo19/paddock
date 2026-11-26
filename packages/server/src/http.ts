@@ -653,6 +653,9 @@ function buildRoutes(
   add('POST', '/api/operator/teams/:id/abandon', async (ctx) =>
     sendJson(ctx.res, 200, await p.teams.abandon(param(ctx, 'id'))),
   );
+  add('POST', '/api/operator/teams/:id/resume', async (ctx) =>
+    sendJson(ctx.res, 200, await p.teams.resumeHalted(param(ctx, 'id'))),
+  );
   // Only a session nobody has joined: `paddock team create` removes it when it cannot write the files.
   add('DELETE', '/api/operator/teams/:id', (ctx) =>
     sendJson(ctx.res, 200, p.teams.discard(param(ctx, 'id'))),

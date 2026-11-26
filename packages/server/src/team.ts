@@ -130,6 +130,11 @@ export interface TeamState {
   abandoned?: boolean;
   /** When the seat in turn started a simulation that has not finished: its clock is stopped. */
   paused_at?: number | null;
+  /**
+   * The session halted because its pins stopped matching (recorded when first seen). It stays halted,
+   * holding no lock, until the operator resumes it with the pins matching again.
+   */
+  halted?: { at: string; reason: string } | null;
 }
 
 interface SessionRowT {
@@ -523,6 +528,88 @@ export class TeamEngine {
     );
   }
 
+  /**
+   * Why an open session is halted, or null: a recorded halt (it lasts until the operator resumes the
+   * session), or pins that no longer match and are about to be recorded.
+   */
+  haltReason(id: string, state = this.state(id)): string | null {
+    if (state.phase === 'closed' || state.abandoned) return null;
+    return state.halted?.reason ?? this.pinProblem(id);
+  }
+
+  /**
+   * Records a halt the first time an open session's pins are seen not to match: it goes in the
+   * session's log, and the session stays halted (with no lock) until `paddock team resume`. Runs only
+   * inside the session's queue. Returns whether the session is halted.
+   */
+  private recordHalt(id: string): boolean {
+    const state = this.state(id);
+    if (state.phase === 'closed' || state.abandoned) return false;
+    if (state.halted) return true;
+    const problem = this.pinProblem(id);
+    if (!problem) return false;
+    const at = new Date(this.now()).toISOString();
+    state.halted = { at, reason: problem };
+    transaction(this.p.db, () => {
+      this.append(
+        id,
+        'halted',
+        null,
+        { phase: state.phase, round: state.round, reason: problem },
+        at,
+      );
+      this.save(id, state);
+    });
+    return true;
+  }
+
+  /**
+   * `paddock team resume`: continues a halted session once its ruleset, simulator and public tracks
+   * match its pins again. The time it spent halted is given back to the clock that was running, the
+   * resume is logged, and the session takes the team lock again.
+   */
+  async resumeHalted(id: string): Promise<{ session_id: string; resumed: true; phase: TeamPhase }> {
+    this.row(id);
+    return this.p.serial(this.key(id), () => {
+      this.recordHalt(id);
+      const state = this.state(id);
+      if (!state.halted || state.phase === 'closed' || state.abandoned)
+        throw new ToolFailure('conflict', `Team session ${id} is not halted.`);
+      const problem = this.pinProblem(id);
+      if (problem)
+        throw new ToolFailure(
+          'conflict',
+          `Team session ${id} cannot resume yet: ${problem} Put back the ruleset, simulator and public tracks ` +
+            'it was created with, restart the server, and resume it again.',
+        );
+      const now = this.now();
+      const haltedFor = Math.max(0, now - Date.parse(state.halted.at));
+      // Nothing moved while it was halted: the clock that was running gets that time back.
+      if (state.phase !== 'joining' && (state.paused_at === undefined || state.paused_at === null))
+        state.clock_at += haltedFor;
+      if (state.paused_at !== undefined && state.paused_at !== null) state.paused_at += haltedFor;
+      if (state.first_join_at !== null) state.first_join_at += haltedFor;
+      const was = state.halted;
+      state.halted = null;
+      transaction(this.p.db, () => {
+        this.append(id, 'resumed', null, {
+          phase: state.phase,
+          round: state.round,
+          halted_at: was.at,
+          halted_for_s: Math.round(haltedFor / 1000),
+          reason: was.reason,
+        });
+        this.save(id, state);
+      });
+      this.advance(id);
+      return Promise.resolve({
+        session_id: id,
+        resumed: true as const,
+        phase: this.state(id).phase,
+      });
+    });
+  }
+
   /** Operator view of a session: config, state, radio, changes, tests, skips. Never the truth or answers. */
   async operatorView(id: string): Promise<Record<string, unknown>> {
     const row = this.row(id);
@@ -532,7 +619,7 @@ export class TeamEngine {
       const log = this.log(id).filter(
         (r) => r.kind !== 'call' && r.kind !== 'answer' && r.kind !== 'truth_read',
       );
-      const problem = this.pinProblem(id);
+      const problem = this.haltReason(id) ?? this.pinProblem(id);
       return Promise.resolve({
         session_id: row.id,
         created_at: row.created_at,
@@ -766,14 +853,15 @@ export class TeamEngine {
       .all() as unknown as SessionRowT[];
     return rows.map((r) => {
       const c = JSON.parse(r.config_json) as TeamConfig;
-      const phase = (JSON.parse(r.state_json) as TeamState).phase;
+      const state = JSON.parse(r.state_json) as TeamState;
+      const phase = state.phase;
       return {
         session_id: r.id,
         created_at: r.created_at,
         phase,
         team: c.team.name,
         model: c.model,
-        ...(phase !== 'closed' && this.pinProblem(r.id) ? { halted: true as const } : {}),
+        ...(this.haltReason(r.id, state) ? { halted: true as const } : {}),
       };
     });
   }
@@ -794,7 +882,7 @@ export class TeamEngine {
     return rows.some((r) => {
       const s = JSON.parse(r.state_json) as TeamState;
       if (s.abandoned) return false;
-      if (s.phase !== 'closed') return !this.pinProblem(r.id);
+      if (s.phase !== 'closed') return !this.haltReason(r.id, s);
       if (s.answered.steward || !s.closed_at) return false;
       const c = JSON.parse(r.config_json) as TeamConfig;
       return now < Date.parse(s.closed_at) + c.seat_timeout_ms;
@@ -876,7 +964,7 @@ export class TeamEngine {
     const old = this.timers.get(id);
     if (old) clearTimeout(old);
     this.timers.delete(id);
-    if (this.stopped || this.p.isClosed || this.pinProblem(id)) return;
+    if (this.stopped || this.p.isClosed || this.haltReason(id)) return;
     const at = this.deadline(id, this.config(id), this.state(id));
     if (at === undefined) return;
     const timer = setTimeout(
@@ -1038,7 +1126,8 @@ export class TeamEngine {
         'forbidden',
         `The steward can call ${STEWARD_TOOLS.join(', ')}; not ${name}.`,
       );
-    const problem = this.pinProblem(id);
+    this.recordHalt(id);
+    const problem = this.haltReason(id);
     if (problem) throw new ToolFailure('session_closed', problem);
     this.advance(id);
     const only = (keys: string[]): void => {
@@ -1791,7 +1880,7 @@ export class TeamEngine {
       const config = this.config(id);
       const pub = this.publicState(s);
       if (s.abandoned) return { status: 'closed', ...pub };
-      const halted = s.phase === 'closed' ? null : this.pinProblem(id);
+      const halted = this.haltReason(id, s);
       if (halted) return { status: 'halted', message: halted, ...pub };
       if (seat.seat === 'steward') {
         if (s.answered.steward) return { status: 'answered', ...pub };
@@ -1841,7 +1930,7 @@ export class TeamEngine {
    * session's queue (seat calls, operator reads, and the session's timer).
    */
   advance(id: string): void {
-    if (this.pinProblem(id)) return;
+    if (this.recordHalt(id)) return;
     const config = this.config(id);
     const state = this.state(id);
     const T = config.seat_timeout_ms;

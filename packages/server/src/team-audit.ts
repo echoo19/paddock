@@ -21,6 +21,10 @@
  * - late_steward_verdict: the steward answered after its window.
  * - truth_revealed_early against `operator`: the operator read the truth
  *   before the inquiry closed and no answer came after it.
+ * - halted against `operator`: the session halted (its pins stopped matching),
+ *   so the team lock was released while it lasted.
+ * - non_paddock_tool_call against the seat with the brief: it has nothing to
+ *   learn about the truth, and a flag would let it take its own session out.
  */
 import {
   escapeUnsafe,
@@ -470,6 +474,25 @@ export function teamAudit(p: Paddock, id: string): TeamAudit {
       detail:
         'the operator read the truth before the inquiry closed; no answer was given after that read.',
     });
+
+  // A halt released the team lock while it lasted: free play was open during the build, so the reader
+  // should know, though nothing a seat did caused it.
+  const halts = log.filter((r) => r.kind === 'halted');
+  if (halts.length) {
+    const first = halts[0] as (typeof halts)[number];
+    flags.push({
+      seat: 'operator',
+      kind: 'halted',
+      severity: 'note',
+      count: halts.length,
+      detail: capDetail(
+        `the session halted ${halts.length === 1 ? 'once' : `${halts.length} times`}, first in round ${String(first.data.round)} ` +
+          `(${first.data.phase === 'joining' ? 'before the build' : String(first.data.phase)}), because the setup it was ` +
+          `created on changed; free play was open while it was halted, and ${state.halted ? 'it is still halted' : 'the operator resumed it'}. ` +
+          `${detailText(String(first.data.reason), 200)}`,
+      ),
+    });
+  }
 
   const order = (f: Flag): number => [...SEATS, 'operator'].indexOf(f.seat) * 10;
   flags.sort((a, b) => order(a) - order(b));
