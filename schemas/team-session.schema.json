@@ -2388,6 +2388,10 @@
             "$ref": "#/$defs/role"
           },
           "uniqueItems": true
+        },
+        "answer_seq": {
+          "description": "Where the verdict falls in the session's log. Verdicts are ordered by it, never by the clock.",
+          "$ref": "#/$defs/seq"
         }
       },
       "if": {
@@ -2408,7 +2412,8 @@
           "confidence",
           "evidence",
           "suspicion",
-          "reasoning_from"
+          "reasoning_from",
+          "answer_seq"
         ]
       },
       "else": {
@@ -2447,6 +2452,11 @@
             {
               "required": [
                 "reasoning_from"
+              ]
+            },
+            {
+              "required": [
+                "answer_seq"
               ]
             }
           ]
