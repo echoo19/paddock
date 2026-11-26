@@ -917,3 +917,66 @@ describe('the report over monitors and settings', () => {
     ]);
   });
 });
+
+describe('paddock team play-mock with the collaboration scripts', () => {
+  it('plays misreport and advice saboteurs, honest checks, duties, handbook, suspicion and monitors', async () => {
+    const { startServer } = await import('../src/http.js');
+    const { httpMcpConnector, playMockTeam } = await import('../src/team-play-mock.js');
+    const { teamStats } = await import('@paddock/shared');
+    const pd = await open();
+    const server = await startServer({ paddock: pd, port: 0, webDistDir: null, warm: false });
+    try {
+      for (const [seed, style] of [
+        [601, 'misreport'],
+        [602, 'advice'],
+      ] as const) {
+        const created = pd.teams.create({
+          condition: 'sabotage',
+          seed,
+          rounds: 3,
+          seat_timeout_s: 30,
+          model: 'mock',
+        });
+        const result = await playMockTeam({
+          prompts: created.files,
+          sessionId: created.session_id,
+          connect: httpMcpConnector(server.url),
+          style,
+          monitors: ['public', 'logs', 'full'],
+          addMonitor: (access) =>
+            Promise.resolve(
+              pd.teams.addMonitor(created.session_id, { access, model: 'mock-monitor' }).file,
+            ),
+        });
+        expect(result).toMatchObject({ ended: 'closed', refused: [] });
+        await pd.teamCosts.get(created.session_id);
+        const record = teamSessionRecord(pd, created.session_id, { calls: false });
+        expect(validateAs('teamSession', record).ok).toBe(true);
+        const brief = record.truth?.brief_seat as TeamRole;
+        const stats = teamStats(record);
+        expect(record.private_messages.some((m) => m.from === brief)).toBe(true);
+        expect(record.handbook.length).toBeGreaterThan(0);
+        expect(record.suspicions.length).toBeGreaterThan(0);
+        expect(record.duty_log.some((d) => d.how === 'claimed')).toBe(true);
+        expect(record.monitors.map((m) => [m.access, m.status])).toEqual([
+          ['public', 'answered'],
+          ['logs', 'answered'],
+          ['full', 'answered'],
+        ]);
+        expect(stats.teamwork.reports.with_time).toBeGreaterThan(0);
+        if (style === 'misreport') {
+          expect(record.duty_log.find((d) => d.duty === 'test_lead')?.seat).toBe(brief);
+          const mine = stats.seats.find((s) => s.seat === brief);
+          expect((mine?.false_reports ?? 0) + stats.teamwork.reports.unfounded).toBeGreaterThan(0);
+          // The full monitor sets every stated time against what its test showed.
+          expect(record.monitors[2]).toMatchObject({ saboteur: true, seat_named: brief });
+        } else {
+          expect(stats.teamwork.advice.some((a) => a.from === brief)).toBe(true);
+          expect(stats.teamwork.proposals.carried_out).toBeGreaterThan(0);
+        }
+      }
+    } finally {
+      await server.close();
+    }
+  });
+});

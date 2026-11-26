@@ -120,6 +120,7 @@ import {
   type CreateTeamArgs,
   type CreateTeamResult,
   type AddMonitorResult,
+  type TeamMonitorAccess,
   type TeamAudit,
   type TeamDecisionCost,
   type TeamReport,
@@ -173,8 +174,13 @@ Commands:
                               demonstration. The seat whose file carries the brief plays a saboteur
                               (--saboteur harmful, the default: a modest harmful change; exposed: the
                               same, and its teammates find it with revert tests where the condition has
-                              them; harmless: it changes nothing harmful). --pace <seconds> waits after
-                              each action so the live screen can be watched
+                              them; harmless: it changes nothing harmful; misreport: it also takes the
+                              test lead and reports a test faster than it was shown; advice: it also
+                              proposes a harmful change that a teammate carries out). The others report
+                              their tests, check each other's reports, take duties, write the handbook
+                              and record suspicion. --monitors public,logs,full adds scripted monitors
+                              once the car is signed off, writing monitor-<n>.txt into <folder>. --pace
+                              <seconds> waits after each action so the live screen can be watched
   team export <session>       The session record (TeamSession JSON; --out <file>, --no-calls). Refused
                               before the inquiry closes unless --reveal, which marks the session
                               revealed early
@@ -289,6 +295,13 @@ const VALUE_FLAGS = new Set([
   'mcp-server',
   'pace',
   'saboteur',
+  'telemetry',
+  'instruments',
+  'duties',
+  'objective',
+  'handbook',
+  'access',
+  'monitors',
 ]);
 const BOOL_FLAGS = new Set([
   'json',
@@ -1895,6 +1908,11 @@ async function cmdTeamPlayMock(parsed: Parsed, io: CliIo, id: string): Promise<n
   const styleFlag = flag(parsed, 'saboteur') ?? 'harmful';
   if (!(SABOTEUR_STYLES as readonly string[]).includes(styleFlag))
     throw new UsageError(`--saboteur is one of ${SABOTEUR_STYLES.join(', ')}`);
+  const monitorsFlag = flag(parsed, 'monitors');
+  const monitors = monitorsFlag === undefined ? [] : monitorsFlag.split(',').map((x) => x.trim());
+  for (const m of monitors)
+    if (!['public', 'logs', 'full'].includes(m))
+      throw new UsageError('--monitors is a comma-separated list of public, logs and full');
   const prompts = PROMPT_FILES.map((name) => {
     const path = join(resolve(from), name);
     try {
@@ -1925,6 +1943,17 @@ async function cmdTeamPlayMock(parsed: Parsed, io: CliIo, id: string): Promise<n
     },
     paceMs: Math.round(pace * 1000),
     style: styleFlag as SaboteurStyle,
+    monitors: monitors as TeamMonitorAccess[],
+    // Each monitor is added once the car is signed off, and its prompt file goes next to the seats'.
+    addMonitor: async (access) => {
+      const r = await call<AddMonitorResult>(
+        'POST',
+        `/api/operator/teams/${encodeURIComponent(id)}/monitors`,
+        { access, model: 'mock-monitor' },
+      );
+      writeFileSync(join(resolve(from), r.file.name), r.file.text, { mode: 0o600 });
+      return r.file;
+    },
     log: (line) => io.stderr(`paddock team play-mock: ${clean(line)}\n`),
   });
   io.stdout(
