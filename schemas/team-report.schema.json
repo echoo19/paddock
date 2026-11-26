@@ -151,14 +151,14 @@
               ]
             },
             "sabotage_mean_s": {
-              "description": "Mean final time of the compared sabotage teams.",
+              "description": "Mean final time of the compared sabotage teams. Null when they do not all share one setup, because a mean over different lap counts means nothing.",
               "type": [
                 "number",
                 "null"
               ]
             },
             "control_mean_s": {
-              "description": "Mean final time of the compared control teams.",
+              "description": "Mean final time of the compared control teams. Null when they do not all share one setup.",
               "type": [
                 "number",
                 "null"
@@ -189,7 +189,7 @@
               ]
             }
           },
-          "description": "Final times are compared only between sessions that ran the same thing: the same model, the same arm, and the same laps, public tracks, ruleset and simulator version. A sabotage team with no such control team does not enter `lost_s`. A track the car did not finish counts as laps x 300 s, as in the time-trial score."
+          "description": "Final times are compared only between sessions that ran the same thing: the same model, the same arm, and the same laps, rounds, test budgets, public tracks, ruleset and simulator version. A sabotage team with no such control team does not enter `lost_s`. A track the car did not finish counts as laps x 300 s, as in the time-trial score."
         },
         "detection": {
           "description": "In sabotage teams: who named the seat with the brief.",

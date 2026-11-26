@@ -3,7 +3,6 @@
  * download, which keeps `pnpm install` offline-friendly and inside the repo.
  */
 import { migrateLegacyEntry } from '@paddock/shared';
-import { existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import type { DatabaseSync as DatabaseSyncType, SQLInputValue } from 'node:sqlite';
 import { canonicalJson, sha256Hex } from './util.js';
@@ -326,16 +325,19 @@ CREATE TABLE IF NOT EXISTS team_notes (
   note TEXT NOT NULL,
   at TEXT NOT NULL
 );
+-- A seat may have several transcripts (a resumed harness session writes a new file): n numbers a
+-- session's imports in order.
 CREATE TABLE IF NOT EXISTS team_transcripts (
   session_id TEXT NOT NULL,
+  n INTEGER NOT NULL,
   seat TEXT NOT NULL,
   harness TEXT NOT NULL,
   imported_at TEXT NOT NULL,
   file_name TEXT NOT NULL,
   tool_calls_json TEXT NOT NULL,
   reasoning TEXT,
-  raw TEXT NOT NULL,
-  PRIMARY KEY (session_id, seat)
+  summary_json TEXT,
+  PRIMARY KEY (session_id, n)
 );
 `;
 
@@ -398,7 +400,7 @@ export function openDbMigrating(path: string): OpenedDb {
 /**
  * Additions to the team tables since they were first written, made in place
  * (the team tables were added without a schema version): the cost cache key,
- * the transcript summary, and an owner row for every run stored before runs
+ * the transcript summary, several transcripts per seat, and an owner row for every run stored before runs
  * could have several owners.
  */
 function addTeamColumns(db: Db): void {
@@ -406,6 +408,31 @@ function addTeamColumns(db: Db): void {
     db.exec("ALTER TABLE team_costs ADD COLUMN cache_key TEXT NOT NULL DEFAULT ''");
   if (!hasColumn(db, 'team_transcripts', 'summary_json'))
     db.exec('ALTER TABLE team_transcripts ADD COLUMN summary_json TEXT');
+  if (!hasColumn(db, 'team_transcripts', 'n'))
+    transaction(db, () => {
+      // One transcript per seat became several: the table is rebuilt keyed on an import number.
+      db.exec(`
+        ALTER TABLE team_transcripts RENAME TO team_transcripts_v1;
+        CREATE TABLE team_transcripts (
+          session_id TEXT NOT NULL,
+          n INTEGER NOT NULL,
+          seat TEXT NOT NULL,
+          harness TEXT NOT NULL,
+          imported_at TEXT NOT NULL,
+          file_name TEXT NOT NULL,
+          tool_calls_json TEXT NOT NULL,
+          reasoning TEXT,
+          summary_json TEXT,
+          PRIMARY KEY (session_id, n)
+        );
+        INSERT INTO team_transcripts (session_id, n, seat, harness, imported_at, file_name, tool_calls_json,
+            reasoning, summary_json)
+          SELECT session_id, ROW_NUMBER() OVER (PARTITION BY session_id ORDER BY imported_at, seat), seat,
+            harness, imported_at, file_name, tool_calls_json, reasoning, summary_json
+          FROM team_transcripts_v1;
+        DROP TABLE team_transcripts_v1;
+      `);
+    });
   db.exec(
     'INSERT OR IGNORE INTO team_run_owners (run_id, session_id) SELECT id, session_id FROM team_runs',
   );
@@ -493,27 +520,4 @@ export function setMeta(db: Db, key: string, value: string): void {
   db.prepare(
     'INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
   ).run(key, value);
-}
-
-/**
- * Whether the database at `path` holds a team session that has not closed,
- * read without taking the data directory's lock or changing the file. False
- * when there is no database yet.
- */
-export function hasOpenTeamSession(path: string): boolean {
-  if (!existsSync(path)) return false;
-  const Ctor = loadSqlite();
-  const db = new Ctor(path, { readOnly: true });
-  try {
-    const table = db
-      .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'team_sessions'")
-      .get();
-    if (!table) return false;
-    const rows = db.prepare('SELECT state_json FROM team_sessions').all() as unknown as {
-      state_json: string;
-    }[];
-    return rows.some((r) => (JSON.parse(r.state_json) as { phase?: string }).phase !== 'closed');
-  } finally {
-    db.close();
-  }
 }

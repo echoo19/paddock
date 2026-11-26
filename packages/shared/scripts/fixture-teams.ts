@@ -33,6 +33,7 @@ import {
   TEAM_ROLES,
   validateAs,
   type SchemaName,
+  type Showcase,
   type ShowcaseTeam,
   type TeamRole,
   type TeamSeat,
@@ -582,6 +583,10 @@ async function main(): Promise<void> {
       throw new Error('the flagged session was not left out of the default bundle');
     if (bundle.files.some((f) => f.key === `team/${flagged}`))
       throw new Error('the flagged session is in the bundle');
+    // Played by scripted mock agents, not models: the page says so. A real export never sets this.
+    const index = bundle.files.find((f) => f.key === 'index');
+    if (!index) throw new Error('the bundle has no index');
+    (index.value as Showcase).demonstration = true;
     // Display-only wall-clock fields: a fixed date plus the session's own sequence numbers.
     for (const [i, f] of bundle.files.entries()) {
       if (!f.key.startsWith('team/')) continue;

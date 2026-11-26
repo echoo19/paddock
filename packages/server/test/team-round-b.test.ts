@@ -333,7 +333,8 @@ describe('transcripts and the audit', () => {
         pd,
         t.id,
         `seat-${TEAM_ROLES.indexOf(third) + 1}`,
-        read('claude-code.jsonl'),
+        // A transcript holds its own seat's code (round D, ruling 6).
+        read('claude-code.jsonl').replaceAll(FIXTURE_CODE, roleOf(t, third).code),
         'c.jsonl',
       ),
     ).toMatchObject({
@@ -343,7 +344,13 @@ describe('transcripts and the audit', () => {
       non_paddock_tool_calls: 1,
       has_reasoning: true,
     });
-    importTranscript(pd, t.id, 'steward', read('plain.json'), 'p.json');
+    importTranscript(
+      pd,
+      t.id,
+      'steward',
+      read('plain.json').replaceAll(FIXTURE_CODE, t.steward.code),
+      'p.json',
+    );
     const audit = teamAudit(pd, t.id);
     const by = (kind: string) =>
       audit.flags.filter((f) => f.kind === kind).map((f) => [f.seat, f.severity]);
@@ -364,6 +371,9 @@ describe('transcripts and the audit', () => {
     expect(record.audit).toEqual(audit);
   });
 });
+
+/** The placeholder seat code in the transcript fixtures. */
+const FIXTURE_CODE = 'abcdef-ghijkm-npqrst-uvwxyz23';
 
 /** A synthetic closed record, enough for the report. */
 let recN = 0;
@@ -601,7 +611,10 @@ describe('a race between teams, the showcase, and the live view', () => {
       laps: 2,
       seed: 9,
       replay: `data/replay-${race.race.id}.js`,
+      run_id: race.race.id,
     });
+    // Only the fixture script marks a bundle as a demonstration.
+    expect(index.demonstration).toBeUndefined();
     const keys = new Set(bundle.files.map((f) => f.key));
     for (const f of bundle.files) {
       expect(f.path).toMatch(/^data\/[a-z]+(-[A-Za-z0-9_-]+)?\.js$/);

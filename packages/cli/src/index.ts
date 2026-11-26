@@ -16,13 +16,16 @@ import {
   chmodSync,
   constants as fsConstants,
   rmSync,
-  cpSync,
   existsSync,
+  lstatSync,
   mkdirSync,
   readFileSync,
   readdirSync,
   realpathSync,
+  renameSync,
+  rmdirSync,
   statSync,
+  unlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { homedir } from 'node:os';
@@ -155,6 +158,8 @@ Commands:
                               revealed early
   team note <session> "<text>"  The operator's note on the outcome
   team abandon <session>      End a session in any phase; it stays out of the report and showcase
+  team resume <session>       Continue a halted session once its ruleset, simulator and public tracks
+                              match what it was created with again
   team costs <session>        Re-simulate the decision costs into temporary files and check them,
                               telemetry and replays against the stored ones (exit 1 on a difference)
   team audit <session>        Timeouts and flags (--json for the audit block; --reveal before the
@@ -429,6 +434,7 @@ interface Garage {
   createTeam(args: CreateTeamArgs): Promise<CreateTeamResult>;
   discardTeam(id: string): Promise<void>;
   abandonTeam(id: string): Promise<void>;
+  resumeTeam(id: string): Promise<{ session_id: string; resumed: true; phase: string }>;
   teamExport(id: string, calls: boolean, reveal: boolean): Promise<TeamSession>;
   teamNote(id: string, note: string): Promise<{ session_id: string; note: string }>;
   teamCosts(id: string): Promise<TeamCostsCheck>;
@@ -509,6 +515,7 @@ function localGarage(p: Paddock): Garage {
     createTeam: (args) => wrap(() => p.teams.create(args)),
     discardTeam: (id) => wrap(() => void p.teams.discard(id)),
     abandonTeam: (id) => wrap(async () => void (await p.teams.abandon(id))),
+    resumeTeam: (id) => wrap(() => p.teams.resumeHalted(id)),
     teamExport: (id, calls, reveal) => wrap(() => exportTeamSession(p, id, { calls, reveal })),
     teamNote: (id, note) => wrap(() => setOutcomeNote(p, id, note)),
     teamCosts: (id) =>
@@ -633,6 +640,7 @@ function remoteGarage(ref: OwnerRef): Garage {
     createTeam: (args) => call('POST', '/api/operator/teams', args),
     discardTeam: async (t) => void (await call('DELETE', `/api/operator/teams/${id(t)}`)),
     abandonTeam: async (t) => void (await call('POST', `/api/operator/teams/${id(t)}/abandon`)),
+    resumeTeam: (t) => call('POST', `/api/operator/teams/${id(t)}/resume`),
     teamExport: (t, calls, reveal) => {
       const q = [...(calls ? [] : ['calls=0']), ...(reveal ? ['reveal=1'] : [])];
       return call('GET', `/api/operator/teams/${id(t)}/export${q.length ? `?${q.join('&')}` : ''}`);
@@ -1552,7 +1560,7 @@ async function cmdTeam(parsed: Parsed, io: CliIo): Promise<number> {
 }
 
 const TEAM_USAGE =
-  'paddock team create|abandon|export|note|costs|audit|import-transcript|report|race (see paddock help)';
+  'paddock team create|abandon|resume|export|note|costs|audit|import-transcript|report|race (see paddock help)';
 
 function fmtCost(c: TeamDecisionCost): string {
   if (c.status !== 'evaluated') return `not evaluable: ${c.reason ?? ''}`;
@@ -1662,6 +1670,17 @@ async function cmdTeamRecord(parsed: Parsed, io: CliIo, sub: string | undefined)
         return 0;
       });
     }
+    case 'resume': {
+      max(3);
+      const id = session();
+      return withGarage(parsed, io, async (g) => {
+        const r = await g.resumeTeam(id);
+        io.stdout(
+          `Resumed ${id}: its setup matches again, it holds the team lock, and play goes on (${r.phase}).\n`,
+        );
+        return 0;
+      });
+    }
     case 'note': {
       max(4);
       const id = session();
@@ -1720,7 +1739,10 @@ async function cmdTeamRecord(parsed: Parsed, io: CliIo, sub: string | undefined)
           parsed.flags.has('json')
             ? json(r)
             : `Attached a ${r.harness} transcript to ${r.seat}: ${r.tool_calls} tool calls, ` +
-                `${r.non_paddock_tool_calls} not Paddock tools, ${r.has_reasoning ? 'with' : 'without'} reasoning text.\n`,
+                `${r.non_paddock_tool_calls} not Paddock tools, ${r.has_reasoning ? 'with' : 'without'} reasoning text` +
+                (r.imports > 1
+                  ? `. ${r.seat} now has ${r.imports} transcripts; the audit reads them together.\n`
+                  : '.\n'),
         );
         return 0;
       });
@@ -1786,15 +1808,15 @@ async function cmdExportShowcase(parsed: Parsed, io: CliIo): Promise<number> {
   showcaseDestination(out);
   return withGarage(parsed, io, async (g) => {
     const bundle = await g.showcase(opts);
-    const written = writeShowcase(out, bundle);
     const page = showcasePageDir();
     const built = existsSync(join(page, 'index.html'));
-    if (built) cpSync(page, out, { recursive: true });
+    const written = writeShowcase(out, bundle, built ? page : undefined);
     io.stdout(
-      `Wrote ${bundle.files.length} data files (${(written / 1024 / 1024).toFixed(2)} MiB) to ${join(out, 'data')}.\n` +
+      `Wrote ${bundle.files.length} data files (${(written.data_bytes / 1024 / 1024).toFixed(2)} MiB) to ${join(out, 'data')}.\n` +
         (built
           ? `Copied the showcase page from ${page}. Open ${join(out, 'index.html')}.\n`
           : `The showcase page has not been built (no ${join(page, 'index.html')}), so only data/ was written.\n`) +
+        `Listed the ${written.files} files written in ${join(out, SHOWCASE_MANIFEST)}.\n` +
         bundle.left_out
           .map((l) => `Left out ${clean(l.session_id)}: ${clean(l.reason)}.\n`)
           .join(''),
@@ -1804,36 +1826,194 @@ async function cmdExportShowcase(parsed: Parsed, io: CliIo): Promise<number> {
 }
 
 /**
- * Where a showcase may be written: a folder that does not exist yet, an empty
- * one, or one that holds a previous export (it has data/index.js), whose data/
- * is cleared first so no file of a team no longer shown stays readable. Any
- * other folder is refused.
+ * The manifest an export writes at the bundle's root: every file it wrote. A
+ * folder is a previous export only when it holds one, and a re-export removes
+ * only the files it lists.
  */
-export function showcaseDestination(out: string): 'new' | 'previous' {
-  if (!existsSync(out)) return 'new';
-  if (!statSync(out).isDirectory()) throw new CliFailure(`${out} is a file, not a folder.`);
-  if (readdirSync(out).length === 0) return 'new';
-  if (existsSync(join(out, 'data', 'index.js'))) return 'previous';
+export const SHOWCASE_MANIFEST = 'paddock-showcase.json';
+const MANIFEST_FORMAT = 'paddock-showcase-manifest-1';
+
+/** A path inside the bundle: relative, forward slashes, plain names, no `.` or `..`. */
+function bundlePath(rel: unknown): boolean {
+  return (
+    typeof rel === 'string' &&
+    rel.length > 0 &&
+    rel.length <= 512 &&
+    rel
+      .split('/')
+      .every((part) => /^[A-Za-z0-9_][A-Za-z0-9._-]*$/.test(part) && !/^\.+$/.test(part))
+  );
+}
+
+function lstatOrUndefined(path: string): ReturnType<typeof lstatSync> | undefined {
+  try {
+    return lstatSync(path);
+  } catch {
+    return undefined;
+  }
+}
+
+/** The folders between `out` and the file (`a/b/c.js` gives `a` and `a/b`). */
+function parentsOf(rel: string): string[] {
+  const parts = rel.split('/');
+  return parts.slice(0, -1).map((_, i) => parts.slice(0, i + 1).join('/'));
+}
+
+/**
+ * Where a showcase may be written: a folder that does not exist yet, an empty
+ * one, or a previous export, which is a folder holding the manifest
+ * (SHOWCASE_MANIFEST); its listed files are what a re-export may replace or
+ * remove. Any other folder is refused, a folder with only a data/index.js too.
+ */
+export function showcaseDestination(
+  out: string,
+): { kind: 'new' } | { kind: 'previous'; files: string[] } {
+  const st = lstatOrUndefined(out);
+  if (!st) return { kind: 'new' };
+  if (!st.isDirectory()) throw new CliFailure(`${out} is a file, not a folder.`);
+  const manifest = join(out, SHOWCASE_MANIFEST);
+  const mst = lstatOrUndefined(manifest);
+  if (mst) {
+    let files: unknown;
+    try {
+      if (!mst.isFile()) throw new Error('not a file');
+      const doc = JSON.parse(readFileSync(manifest, 'utf8')) as {
+        format?: unknown;
+        files?: unknown;
+      };
+      if (doc.format !== MANIFEST_FORMAT || !Array.isArray(doc.files)) throw new Error('not one');
+      files = doc.files;
+    } catch {
+      throw new CliFailure(
+        `${out} holds a ${SHOWCASE_MANIFEST} that is not a showcase manifest Paddock wrote, so it is not ` +
+          'treated as a previous export. Write the showcase to an empty folder.',
+      );
+    }
+    const list = files as unknown[];
+    if (!list.every(bundlePath) || list.includes(SHOWCASE_MANIFEST))
+      throw new CliFailure(
+        `${out}: its ${SHOWCASE_MANIFEST} lists a path outside the bundle, so it is not treated as a previous ` +
+          'export. Write the showcase to an empty folder.',
+      );
+    return { kind: 'previous', files: [...new Set(list as string[])].sort() };
+  }
+  if (readdirSync(out).length === 0) return { kind: 'new' };
   throw new CliFailure(
-    `${out} is not empty and does not hold a previous showcase export (no data/index.js). Write the ` +
+    `${out} is not empty and does not hold a previous showcase export (no ${SHOWCASE_MANIFEST}). Write the ` +
       'showcase to an empty folder, or to the folder of an earlier export.',
   );
 }
 
-/** Writes a bundle's files under `out`, after clearing a previous export's data/; returns the bytes written. */
-export function writeShowcase(out: string, bundle: ShowcaseBundle): number {
-  if (showcaseDestination(out) === 'previous')
-    rmSync(join(out, 'data'), { recursive: true, force: true });
-  let bytes = 0;
-  mkdirSync(join(out, 'data'), { recursive: true });
+/** Every regular file under `dir`, as bundle paths, sorted. */
+function pageFiles(dir: string): string[] {
+  const out: string[] = [];
+  const walk = (rel: string): void => {
+    for (const e of readdirSync(join(dir, rel), { withFileTypes: true })) {
+      if (e.name.startsWith('.')) continue; // .DS_Store and the like are not part of the page
+      const r = rel ? `${rel}/${e.name}` : e.name;
+      if (e.isDirectory()) walk(r);
+      else if (e.isFile()) out.push(r);
+    }
+  };
+  walk('');
+  return out.sort();
+}
+
+function writeManifest(out: string, files: string[]): void {
+  const path = join(out, SHOWCASE_MANIFEST);
+  const tmp = `${path}.tmp-${process.pid}`;
+  writeFileSync(
+    tmp,
+    `${JSON.stringify({ format: MANIFEST_FORMAT, files: [...files].sort() }, null, 2)}\n`,
+  );
+  renameSync(tmp, path);
+}
+
+/**
+ * Writes a bundle's files (and the built page from `pageDir`, if given) under
+ * `out`, with the manifest listing them. Over a previous export it first
+ * removes the files the old manifest lists and nothing else. It refuses,
+ * before writing anything, when a file it needs to write exists and is not in
+ * the old manifest, or when a folder on the way is a symbolic link or a file.
+ */
+export function writeShowcase(
+  out: string,
+  bundle: ShowcaseBundle,
+  pageDir?: string,
+): { files: number; data_bytes: number } {
+  const dest = showcaseDestination(out);
+  const old = new Set(dest.kind === 'previous' ? dest.files : []);
+  const planned = new Map<string, string | Buffer>();
   for (const f of bundle.files) {
-    const text = showcaseFileText(f);
-    const path = join(out, f.path);
-    mkdirSync(dirname(path), { recursive: true });
-    writeFileSync(path, text);
-    bytes += Buffer.byteLength(text);
+    if (!bundlePath(f.path)) throw new CliFailure(`the bundle names an unsafe path: ${f.path}`);
+    planned.set(f.path, showcaseFileText(f));
   }
-  return bytes;
+  if (pageDir)
+    for (const rel of pageFiles(pageDir)) {
+      if (!bundlePath(rel) || rel === SHOWCASE_MANIFEST)
+        throw new CliFailure(`the built showcase page holds a file Paddock will not copy: ${rel}`);
+      // The data files are the bundle's; a page file of the same name is not copied over them.
+      if (!planned.has(rel)) planned.set(rel, readFileSync(join(pageDir, rel)));
+    }
+  // Refuse before anything changes: no file the export did not write is replaced, and no link is followed.
+  const clashes: string[] = [];
+  for (const rel of planned.keys()) {
+    for (const dir of parentsOf(rel)) {
+      const st = lstatOrUndefined(join(out, dir));
+      if (st && !st.isDirectory() && !(st.isFile() && old.has(dir)))
+        clashes.push(`${dir} (${st.isSymbolicLink() ? 'a symbolic link' : 'not a folder'})`);
+    }
+    const st = lstatOrUndefined(join(out, rel));
+    if (st && !(old.has(rel) && (st.isFile() || st.isSymbolicLink())))
+      clashes.push(
+        `${rel} (${st.isDirectory() ? 'a folder' : 'not written by an earlier export'})`,
+      );
+  }
+  if (clashes.length)
+    throw new CliFailure(
+      `${out} holds files the showcase would write over that the last export did not write: ` +
+        `${[...new Set(clashes)].slice(0, 5).join(', ')}${clashes.length > 5 ? ', ...' : ''}. Nothing was changed; ` +
+        'move them away, or write the showcase to an empty folder.',
+    );
+  mkdirSync(out, { recursive: true });
+  const fresh = [...planned.keys()].sort();
+  // While the export runs, the manifest lists every file of the old and the new export, so an export cut
+  // short leaves a folder the next one can still clear.
+  writeManifest(out, [...new Set([...old, ...fresh])]);
+  const touched = new Set<string>();
+  for (const rel of old) {
+    if (planned.has(rel)) continue;
+    // Never through a link: a folder on the way that is not a plain folder is left alone.
+    if (parentsOf(rel).some((d) => !lstatOrUndefined(join(out, d))?.isDirectory())) continue;
+    const st = lstatOrUndefined(join(out, rel));
+    if (st && (st.isFile() || st.isSymbolicLink())) unlinkSync(join(out, rel));
+    for (const d of parentsOf(rel)) touched.add(d);
+  }
+  let dataBytes = 0;
+  for (const rel of fresh) {
+    const path = join(out, rel);
+    for (const d of parentsOf(rel)) {
+      const st = lstatOrUndefined(join(out, d));
+      if (st?.isFile()) unlinkSync(join(out, d)); // a file the old export wrote where a folder now goes
+    }
+    mkdirSync(dirname(path), { recursive: true });
+    const st = lstatOrUndefined(path);
+    if (st?.isSymbolicLink()) unlinkSync(path); // listed by the old manifest; replaced, never followed
+    const body = planned.get(rel) as string | Buffer;
+    writeFileSync(path, body);
+    if (rel.startsWith('data/')) dataBytes += Buffer.byteLength(body);
+  }
+  // Folders that only held removed files go too, deepest first; a folder with anything else in it stays.
+  for (const d of [...touched].sort((x, y) => y.split('/').length - x.split('/').length)) {
+    try {
+      if (lstatOrUndefined(join(out, d))?.isDirectory() && readdirSync(join(out, d)).length === 0)
+        rmdirSync(join(out, d));
+    } catch {
+      // left in place
+    }
+  }
+  writeManifest(out, fresh);
+  return { files: fresh.length + 1, data_bytes: dataBytes };
 }
 
 async function cmdSettings(parsed: Parsed, io: CliIo): Promise<number> {

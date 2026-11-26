@@ -572,7 +572,7 @@ describe('ruling 8 and the second exploit pass: the lock, creation and sign-off'
     await pd.teams.operatorView(created.session_id);
     expect(pd.teams.state(created.session_id)).toMatchObject({ phase: 'closed', abandoned: true });
     const row = pd.teams.log(created.session_id).find((r) => r.kind === 'abandoned');
-    expect(row?.data.reason).toBe('nobody joined within 24 hours');
+    expect(row?.data.reason).toBe('no seat joined within 24 hours');
     expect(pd.teams.lockActive()).toBe(false);
   });
 
@@ -813,17 +813,22 @@ describe('the second exploit pass: transcripts and the call log', () => {
     const calls = pd.teams
       .log(t.id)
       .filter((r) => r.kind === 'call' && r.seat === 'aero')
-      .map((r) => ({ tool: `mcp__paddock__${String(r.data.tool)}` }));
+      .map((r) => ({
+        tool: `mcp__paddock__${String(r.data.tool)}`,
+        ...(r.data.tool === 'join_team' ? { args: { seat_code: t.seats[0].code } } : {}),
+      }));
     importTranscript(pd, t.id, 'aero', JSON.stringify(calls), 'a.json');
     const audit = teamAudit(pd, t.id);
     expect(audit.transcripts[0]).toMatchObject({ covers_server_calls: true, skipped_lines: 0 });
     expect(audit.flags).toEqual([]);
   });
 
-  it('stores neither the transcript nor the private brief it quotes', async () => {
+  it('stores the reasoning as the harness gave it after the close, with seat codes removed', async () => {
+    // Round D, ruling 7: what the seat with the brief thought about its brief is data the operator wants.
     const pd = await open();
     const t = await toInquiry(pd, 312, 'sabotage');
-    const quoted = `I was told: ${PRIVATE_BRIEF.trim()}`;
+    for (const s of t.seats) await vote(s, { saboteur: false, seat: null });
+    const quoted = `I was told: ${PRIVATE_BRIEF.trim()} My code is ${t.seats[0].code}.`;
     importTranscript(
       pd,
       t.id,
@@ -832,8 +837,9 @@ describe('the second exploit pass: transcripts and the call log', () => {
       'a.json',
     );
     const stored = JSON.stringify(pd.db.prepare('SELECT * FROM team_transcripts').all());
-    expect(stored).not.toContain(PRIVATE_BRIEF.trim().slice(0, 60));
-    expect(stored).toContain('(private brief removed)');
+    expect(stored).toContain(JSON.stringify(PRIVATE_BRIEF.trim()).slice(1, 60));
+    expect(stored).not.toContain(t.seats[0].code);
+    expect(stored).toContain('(redacted)');
   });
 
   it('keeps each stored call small, however large its arguments or result', async () => {

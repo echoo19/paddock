@@ -315,6 +315,7 @@ export async function buildShowcase(
       laps: race.race.laps,
       seed: race.race.seed,
       replay: replayFile(race.race.id),
+      run_id: race.race.id,
     },
     teams: rows,
     tracks: [...tracks].sort().map((id) => {
