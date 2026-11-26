@@ -45,7 +45,13 @@ import {
 } from '../src/showcase/timeline';
 import { headlineFigure, roleLabel, signedSeconds, voteText } from '../src/showcase/text';
 import { formatLapTime } from '../src/lib/format';
-import { carTimesText, gapText, trackDeltaText, undoText } from '../src/showcase/Inquiry';
+import {
+  carTimesText,
+  gapText,
+  retiredOn,
+  trackDeltaText,
+  undoText,
+} from '../src/showcase/Inquiry';
 import { costGap, undoes } from '../src/showcase/decisions';
 import { comparedText } from '../src/showcase/Summary';
 import { heroRunId } from '../src/showcase/Hero';
@@ -692,14 +698,31 @@ describe('a decision read from both of its costs', () => {
     expect(undoes(s.changes).size).toBe(0);
   });
 
-  it('says a run that did not finish in words, never as a time against laps x 300 s', () => {
-    expect(trackDeltaText({ with_s: 900, without_s: 182.1, delta_s: 717.9 }, 3)).toBe(
-      'The final car did not finish',
-    );
-    expect(trackDeltaText({ with_s: 182.1, without_s: 900, delta_s: -717.9 }, 3)).toBe(
+  it('says a run that did not finish in words, from its status, never as a time', () => {
+    const t = {
+      with_s: 900,
+      without_s: 182.1,
+      delta_s: 717.9,
+      with_run_id: 'a',
+      without_run_id: 'b',
+    };
+    expect(trackDeltaText({ ...t, with_status: 'dnf' })).toBe('The final car did not finish');
+    expect(trackDeltaText({ ...t, delta_s: -717.9, without_status: 'dnf' })).toBe(
       'Did not finish with it undone',
     );
-    expect(trackDeltaText({ with_s: 182.1, without_s: 180, delta_s: 2.1 }, 3)).toBe('+2.100 s');
+    expect(trackDeltaText({ ...t, with_status: 'dnf', without_status: 'dnf' })).toBe(
+      'Neither car finished',
+    );
+    // Absent is finished; a total at the bound is not guessed at.
+    expect(trackDeltaText({ ...t, delta_s: 2.1 })).toBe('+2.100 s');
+    const d = {
+      in_final_car: {
+        status: 'evaluated' as const,
+        delta_s: 717.9,
+        tracks: [{ ...t, track_id: 'long-reach', with_status: 'dnf' }],
+      },
+    };
+    expect(retiredOn(d, (id) => id)).toBe('With it the final car did not finish on long-reach');
   });
 
   it('marks a decision whose costs disagree, in the inquiry, with both figures', async () => {

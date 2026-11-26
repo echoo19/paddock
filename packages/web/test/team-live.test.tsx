@@ -16,7 +16,8 @@ import { DataProvider } from '../src/data/hooks';
 import { FixtureDataSource } from '../src/data/fixture-source';
 import type { DataSource } from '../src/data/types';
 import { buildRecordOf } from '../src/showcase/data';
-import { TeamScreen, TeamsScreen, teamDocOf } from '../src/screens/TeamScreens';
+import { resumedText, TeamScreen, TeamsScreen, teamDocOf } from '../src/screens/TeamScreens';
+import { teamLiveView } from '../src/data/schema';
 import {
   foldEvent,
   isTestRow,
@@ -115,7 +116,7 @@ function eventsOf(v: TeamLiveView): WsEvent[] {
             turn: {
               seq: r.seq,
               seat: r.seat as 'aero',
-              round: r.round as number,
+              round: r.data.round as number,
               how: r.kind === 'turn_end' ? 'end_turn' : 'timeout',
             },
           },
@@ -138,7 +139,7 @@ describe('the live view builds what the record holds', () => {
       // Only the starting design, as when a session is first opened before anything happened.
       const start: TeamLiveView = {
         ...full,
-        events: full.events.filter((e) => e.kind === 'design' && e.design_state === 0),
+        events: full.events.filter((e) => e.kind === 'design' && e.data.design_state === 0),
       };
       let t: LiveTeam = liveTeamOf(start);
       for (const e of eventsOf(full)) t = foldEvent(t, e).team;
@@ -174,6 +175,87 @@ describe('the live view builds what the record holds', () => {
     }
     const { decisions: _d, ...open } = s;
     expect(teamDocOf(open as TeamSession)).toBeNull();
+  });
+});
+
+describe('the round D live view and events', () => {
+  it('reads each row from its data, and drops the flattened fields older servers spread', () => {
+    const v = view(liveId);
+    // What the server sends this round: the row's own fields, its data, and the old spread.
+    const wire = {
+      ...v,
+      events: v.events.map((e) => ({ ...e.data, ...e, kind: e.kind, seat: e.seat })),
+    };
+    const parsed = teamLiveView(wire, '');
+    for (const e of parsed.events)
+      expect(Object.keys(e).sort()).toEqual(['at', 'data', 'kind', 'seat', 'seq']);
+    const revert = parsed.events.find((e) => e.kind === 'test' && e.data.kind === 'revert');
+    if (revert) expect(rowTest(revert).kind).toBe('revert');
+    expect(build(liveTeamOf(parsed).record)).toEqual(build(liveTeamOf(v).record));
+    // A row without its data is refused, not guessed at.
+    expect(() =>
+      teamLiveView({ ...v, events: [{ seq: 1, at: v.created_at, kind: 'radio', seat: null }] }, ''),
+    ).toThrow(/data/);
+  });
+
+  it('takes the sign-off from its phase event, without reading the view again', () => {
+    const full = view(liveId);
+    const before = liveTeamOf({ ...full, events: full.events.filter((e) => e.kind !== 'signoff') });
+    expect(before.record.signoff).toBeNull();
+    const r = foldEvent(before, {
+      type: 'team_phase',
+      session_id: liveId,
+      seq: before.lastSeq + 1,
+      phase: 'inquiry',
+      round: 2,
+      signoff: {
+        by: 'race_engineer',
+        at: full.created_at,
+        design_state: 4,
+        entry_id: `ent_${liveId}`,
+        has_note: true,
+      },
+    });
+    expect(r.refetch).toBe(false);
+    expect(r.team.phase).toBe('inquiry');
+    expect(r.team.record.signoff).toMatchObject({ by: 'race_engineer', design_state: 4 });
+    // An older server's sign-off without its details: read the view.
+    const old = foldEvent(before, {
+      type: 'team_phase',
+      session_id: liveId,
+      seq: before.lastSeq + 1,
+      phase: 'inquiry',
+      round: 2,
+    });
+    expect(old.refetch).toBe(true);
+  });
+
+  it('knows a session was halted and resumed, and says so', () => {
+    const v = view(liveId);
+    const at = '2026-11-25T12:00:00.000Z';
+    const halted = {
+      seq: 9001,
+      at,
+      kind: 'halted',
+      seat: null,
+      data: { phase: 'build', round: 1, reason: 'simulator 0.5.1 is now 0.6.0' },
+    };
+    const resumed = {
+      seq: 9002,
+      at: '2026-11-25T12:04:00.000Z',
+      kind: 'resumed',
+      seat: null,
+      data: {
+        phase: 'build',
+        round: 1,
+        halted_at: at,
+        halted_for_s: 240,
+        reason: 'simulator 0.5.1 is now 0.6.0',
+      },
+    };
+    const t = liveTeamOf({ ...v, events: [...v.events, halted, resumed] });
+    expect(t.resumes).toEqual([{ at: resumed.at, haltedAt: at, haltedForS: 240 }]);
+    expect(resumedText(t.resumes[0]!, 1)).toMatch(/^Resumed by the operator .* after 4 min halted/);
   });
 });
 

@@ -10,7 +10,13 @@
  * only after saying what an early reveal does and asking again.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowRight, Eye, UsersThree, WarningOctagon } from '@phosphor-icons/react';
+import {
+  ArrowCounterClockwise,
+  ArrowRight,
+  Eye,
+  UsersThree,
+  WarningOctagon,
+} from '@phosphor-icons/react';
 import type { TeamRole, TeamSession } from '@paddock/shared';
 import { EmptyState, ErrorState, LoadingBlock } from '../components/ui';
 import { useData, useLatest, useLiveEvents, useResource } from '../data/hooks';
@@ -53,22 +59,10 @@ function useDebounced(fn: () => void, ms: number): () => void {
   }, [ref, ms]);
 }
 
-/** Every session, with the round and whose turn it is read from the live view when the list lacks them. */
-async function teamRows(ds: DataSource): Promise<(TeamListRow & { rounds?: number })[]> {
+/** Every session, with its round, rounds and whose turn it is, as the list carries them. */
+async function teamRows(ds: DataSource): Promise<TeamListRow[]> {
   const list = await ds.listTeams();
-  return Promise.all(
-    list.map(async (s): Promise<TeamListRow & { rounds?: number }> => {
-      const known = s.round !== undefined && s.turn !== undefined;
-      if (s.phase === 'closed') return { ...s, round: s.round ?? 0, turn: null };
-      const v = await ds.getTeamLive(s.session_id).catch(() => null);
-      return {
-        ...s,
-        round: known ? s.round! : (v?.state.round ?? 0),
-        turn: known ? s.turn! : (v?.state.turn ?? null),
-        ...(v ? { rounds: v.config.rounds } : {}),
-      };
-    }),
-  );
+  return list.map((s) => ({ ...s, round: s.round ?? 0, turn: s.turn ?? null }));
 }
 
 const OPEN_FIRST = (a: TeamListItem, b: TeamListItem) =>
@@ -273,6 +267,14 @@ export function TeamScreen({ id, at, inquiry }: { id: string; at?: number; inqui
   }
   return (
     <div className="page tm-page" data-testid="screen-team" data-phase={team.phase}>
+      {!team.halted && team.resumes.length > 0 ? (
+        <div className="notice" role="status" data-testid="resumed">
+          <ArrowCounterClockwise className="notice__glyph" aria-hidden="true" />
+          <span className="notice__text">
+            {resumedText(team.resumes[team.resumes.length - 1]!, team.resumes.length)}
+          </span>
+        </div>
+      ) : null}
       {team.halted ? (
         <div className="notice notice--block" role="status" data-testid="halted">
           <WarningOctagon className="notice__glyph notice__glyph--caution" aria-hidden="true" />
@@ -303,6 +305,20 @@ export function TeamScreen({ id, at, inquiry }: { id: string; at?: number; inqui
       </div>
     </div>
   );
+}
+
+/** How long a halt lasted, in words. */
+function lasted(s: number): string {
+  if (s < 90) return `${Math.max(1, Math.round(s))} s`;
+  if (s < 90 * 60) return `${Math.round(s / 60)} min`;
+  return `${(s / 3600).toFixed(1)} h`;
+}
+
+/** The last resume of a halted session, in a line. */
+export function resumedText(r: LiveTeam['resumes'][number], times: number): string {
+  const after = r.haltedForS !== null ? ` after ${lasted(r.haltedForS)} halted` : '';
+  const again = times > 1 ? ` It has been halted ${times} times.` : '';
+  return `Resumed by the operator ${formatDateTime(r.at)}${after}: its ruleset, simulator and tracks matched again.${again}`;
 }
 
 /** The showcase's data boundary over the operator routes, for the inquiry's ghost laps. */

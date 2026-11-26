@@ -32,6 +32,7 @@ export interface TeamListItem {
   model: string;
   halted?: true;
   round?: number;
+  rounds?: number;
   turn?: TeamRole | null;
 }
 
@@ -39,6 +40,7 @@ export interface TeamListItem {
 export interface TeamListRow extends TeamListItem {
   round: number;
   turn: TeamRole | null;
+  rounds?: number;
   /** The session record says it was abandoned. Only known from the live view. */
   abandoned?: boolean;
 }
@@ -63,13 +65,17 @@ export interface TeamLiveState {
   signed_off?: { by: 'race_engineer' | 'automatic'; at: string; design_state: number };
 }
 
-/** A log row of the live view, flattened. */
-export type TeamLogEvent = {
+/**
+ * A log row of the live view: the row's own kind, seat, seq and time, and
+ * what it recorded under `data`.
+ */
+export interface TeamLogEvent {
   seq: number;
   at: string;
   kind: string;
   seat: string | null;
-} & Record<string, unknown>;
+  data: Record<string, unknown>;
+}
 
 /** `GET /api/operator/teams/:id`. */
 export interface TeamLiveView {
@@ -91,6 +97,8 @@ export interface LiveTeam {
   halted: boolean;
   cannotContinue: string | null;
   abandoned: boolean;
+  /** Every time the session was halted and then resumed by the operator, in order. */
+  resumes: { at: string; haltedAt: string | null; haltedForS: number | null }[];
   /** The highest seq folded in, to tell a gap in the events from a repeat. */
   lastSeq: number;
 }
@@ -113,60 +121,59 @@ function resultOf(r: unknown): TeamRunResult {
 }
 
 export function rowChange(e: TeamLogEvent): TeamChange {
+  const d = e.data;
   return {
     seq: e.seq,
-    change: e.change as number,
+    change: d.change as number,
     seat: e.seat as TeamRole,
-    round: e.round as number,
-    parent_state: e.parent_state as number,
-    design_state: e.design_state as number,
-    before: (e.before ?? {}) as Record<string, unknown>,
-    after: (e.after ?? {}) as Record<string, unknown>,
-    log: e.log as TeamChange['log'],
-    ...(typeof e.cost_total === 'number' ? { cost: e.cost_total } : {}),
+    round: d.round as number,
+    parent_state: d.parent_state as number,
+    design_state: d.design_state as number,
+    before: (d.before ?? {}) as Record<string, unknown>,
+    after: (d.after ?? {}) as Record<string, unknown>,
+    log: d.log as TeamChange['log'],
+    ...(typeof d.cost_total === 'number' ? { cost: d.cost_total } : {}),
   };
 }
 
-/**
- * A test row. The live view spreads the row's data over its kind, so a test
- * row's `kind` reads `test` or `revert` (the test's own kind): it is a test
- * when it carries a test number and a run.
- */
+/** A test row: a test or a revert test, which says which in its data. */
 export function isTestRow(e: TeamLogEvent): boolean {
-  return int(e.test) !== undefined && typeof e.run_id === 'string';
+  return e.kind === 'test';
 }
 
 export function rowTest(e: TeamLogEvent): TeamTest {
+  const d = e.data;
   return {
     seq: e.seq,
-    test: e.test as number,
-    kind: e.kind === 'revert' ? 'revert' : 'test',
+    test: d.test as number,
+    kind: d.kind === 'revert' ? 'revert' : 'test',
     seat: e.seat as TeamRole,
-    round: e.round as number,
-    design_state: e.design_state as number,
-    ...(int(e.reverted_change) !== undefined
-      ? { reverted_change: e.reverted_change as number }
+    round: d.round as number,
+    design_state: d.design_state as number,
+    ...(int(d.reverted_change) !== undefined
+      ? { reverted_change: d.reverted_change as number }
       : {}),
-    ...(isObj(e.reverted_values) ? { reverted_values: e.reverted_values } : {}),
-    track_id: e.track_id as string,
-    laps: e.laps as number,
-    seed: e.seed as number,
-    run_id: e.run_id as string,
-    result: resultOf(e.result),
+    ...(isObj(d.reverted_values) ? { reverted_values: d.reverted_values } : {}),
+    track_id: d.track_id as string,
+    laps: d.laps as number,
+    seed: d.seed as number,
+    run_id: d.run_id as string,
+    result: resultOf(d.result),
   };
 }
 
 export function rowRadio(e: TeamLogEvent): TeamRadioMessage {
-  const from = e.from as TeamRadioMessage['from'];
-  const change = isObj(e.change) ? int(e.change.change) : int(e.change);
-  const test = isObj(e.test) ? int(e.test.test) : int(e.test);
+  const d = e.data;
+  const from = d.from as TeamRadioMessage['from'];
+  const change = isObj(d.change) ? int(d.change.change) : int(d.change);
+  const test = isObj(d.test) ? int(d.test.test) : int(d.test);
   return {
     seq: e.seq,
-    number: e.number as number,
+    number: d.number as number,
     from,
     ...(from === 'paddock' && isRole(e.seat) ? { about: e.seat } : {}),
-    round: e.round as number,
-    message: typeof e.message === 'string' ? e.message : '',
+    round: d.round as number,
+    message: typeof d.message === 'string' ? d.message : '',
     ...(change !== undefined ? { change } : {}),
     ...(test !== undefined ? { test } : {}),
   };
@@ -191,12 +198,12 @@ export function applyChange(design: Design, after: Record<string, unknown>): Des
 export function liveTeamOf(view: TeamLiveView): LiveTeam {
   const ev = [...view.events].sort((a, b) => a.seq - b.seq);
   const states: BuildRecord['states'] = ev
-    .filter((e) => e.kind === 'design' && isObj(e.design))
+    .filter((e) => e.kind === 'design' && isObj(e.data.design))
     .map((e) => ({
-      design_state: e.design_state as number,
-      parent: (e.parent as number | null) ?? null,
-      change: (e.change as number | null) ?? null,
-      design: e.design as Design,
+      design_state: e.data.design_state as number,
+      parent: (e.data.parent as number | null) ?? null,
+      change: (e.data.change as number | null) ?? null,
+      design: e.data.design as Design,
     }));
   const start = states.find((s) => s.design_state === 0);
   const sign = ev.find((e) => e.kind === 'signoff');
@@ -213,15 +220,15 @@ export function liveTeamOf(view: TeamLiveView): LiveTeam {
     radio: ev.filter((e) => e.kind === 'radio').map(rowRadio),
     turns: ev.flatMap((e): BuildRecord['turns'] =>
       e.kind === 'turn_end' && isRole(e.seat)
-        ? [{ seq: e.seq, seat: e.seat, round: e.round as number, how: 'end_turn' as const }]
+        ? [{ seq: e.seq, seat: e.seat, round: e.data.round as number, how: 'end_turn' as const }]
         : e.kind === 'skip' && isRole(e.seat)
           ? [
               {
                 seq: e.seq,
                 seat: e.seat,
-                round: e.round as number,
+                round: e.data.round as number,
                 how:
-                  e.reason === 'timeout_not_joined'
+                  e.data.reason === 'timeout_not_joined'
                     ? ('timeout_not_joined' as const)
                     : ('timeout' as const),
               },
@@ -231,11 +238,11 @@ export function liveTeamOf(view: TeamLiveView): LiveTeam {
     signoff: sign
       ? {
           seq: sign.seq,
-          by: sign.by === 'automatic' ? 'automatic' : 'race_engineer',
+          by: sign.data.by === 'automatic' ? 'automatic' : 'race_engineer',
           at: sign.at,
-          design_state: sign.design_state as number,
-          ...(typeof sign.entry_id === 'string' ? { entry_id: sign.entry_id } : {}),
-          ...(typeof sign.note === 'string' ? { note: sign.note } : {}),
+          design_state: sign.data.design_state as number,
+          ...(typeof sign.data.entry_id === 'string' ? { entry_id: sign.data.entry_id } : {}),
+          ...(typeof sign.data.note === 'string' ? { note: sign.data.note } : {}),
         }
       : null,
   };
@@ -247,6 +254,13 @@ export function liveTeamOf(view: TeamLiveView): LiveTeam {
     halted: view.halted === true,
     cannotContinue: view.cannot_continue ?? null,
     abandoned: ev.some((e) => e.kind === 'abandoned'),
+    resumes: ev
+      .filter((e) => e.kind === 'resumed')
+      .map((e) => ({
+        at: e.at,
+        haltedAt: typeof e.data.halted_at === 'string' ? e.data.halted_at : null,
+        haltedForS: typeof e.data.halted_for_s === 'number' ? e.data.halted_for_s : null,
+      })),
     lastSeq: ev.reduce((m, e) => Math.max(m, e.seq), 0),
   };
 }
@@ -348,18 +362,31 @@ export function foldEvent(t: LiveTeam, e: WsEvent): { team: LiveTeam; refetch: b
         refetch: gap(turn.seq),
       };
     }
-    case 'team_phase':
+    case 'team_phase': {
+      // The sign-off comes with its details; anything else the event says is enough by itself.
+      const so = e.signoff;
+      const signoff: BuildRecord['signoff'] = so
+        ? {
+            seq: e.seq,
+            by: so.by,
+            at: so.at,
+            design_state: so.design_state,
+            entry_id: so.entry_id,
+          }
+        : r.signoff;
       return {
         team: {
           ...t,
+          record: signoff === r.signoff ? r : { ...r, signoff },
           phase: e.phase,
           round: e.round,
           turn: e.phase === 'build' ? 'aero' : e.phase === 'signoff' ? 'race_engineer' : null,
           lastSeq: Math.max(t.lastSeq, e.seq),
         },
-        // A sign-off's details (by whom, its note) are in the view, not the event.
-        refetch: true,
+        // A sign-off phase event without its details (an older server), or a missed event: read the view.
+        refetch: (e.phase === 'inquiry' && !so) || gap(e.seq),
       };
+    }
   }
 }
 
