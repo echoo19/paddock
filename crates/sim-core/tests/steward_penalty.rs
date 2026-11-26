@@ -172,17 +172,17 @@ fn race_with_a_beatable_leader() -> (Value, RaceResponse, u32, u32, f64) {
                     }
                     _ => None,
                 };
-                if let Some((first, second, penalty)) = shape {
-                    if penalty <= 600.0 {
-                        eprintln!(
-                            "{track} n {n} seed {seed}: car{} crosses first, car{} is P2, \
-                             steward penalty {penalty} s ({} races tried before)",
-                            first + 1,
-                            second + 1,
-                            tried.len()
-                        );
-                        return (plain, base, first, second, penalty);
-                    }
+                if let Some((first, second, penalty)) = shape
+                    && penalty <= 600.0
+                {
+                    eprintln!(
+                        "{track} n {n} seed {seed}: car{} crosses first, car{} is P2, \
+                         steward penalty {penalty} s ({} races tried before)",
+                        first + 1,
+                        second + 1,
+                        tried.len()
+                    );
+                    return (plain, base, first, second, penalty);
                 }
                 tried.push(format!("{track} n {n} seed {seed}"));
             }
