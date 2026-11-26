@@ -125,6 +125,30 @@ async function filmstrip(page: Page, name: string, frames: Buffer[], info: TestI
   await info.attach(name, { path, contentType: 'image/png' });
 }
 
+/**
+ * The opening viewport holds the numbers, the statement, the race (most of
+ * the stage) and at least one whole leaderboard row with its car.
+ */
+async function firstScreen(page: Page) {
+  const vh = page.viewportSize()!.height;
+  const bottom = async (id: string) => {
+    const b = (await page.getByTestId(id).first().boundingBox())!;
+    return { top: b.y, bottom: b.y + b.height, height: b.height };
+  };
+  expect((await bottom('summary')).bottom).toBeLessThan(vh);
+  expect((await bottom('statement')).bottom).toBeLessThan(vh);
+  const stage = await bottom('race-stage');
+  expect(stage.top + stage.height * 0.6).toBeLessThan(vh);
+  const row = await bottom('leaderboard-row');
+  expect(row.bottom).toBeLessThanOrEqual(vh);
+  const car = (await page
+    .getByTestId('leaderboard-row')
+    .first()
+    .locator('.sc-row__car')
+    .boundingBox())!;
+  expect(car.y + car.height).toBeLessThanOrEqual(vh);
+}
+
 async function waitStage(page: Page) {
   await page.waitForFunction(() => window.__paddock?.ready === true, null, { timeout: 30_000 });
 }
@@ -179,10 +203,15 @@ test('the hero plays from disk, offline, with nothing fetched from outside the b
   // The brief is hidden on every row.
   for (const cell of await page.getByTestId('row-brief').all())
     await expect(cell.locator('[data-brief]')).toHaveCount(0);
+  // The fixture bundle is a scripted demonstration, and says so beside its title.
+  await expect(page.getByTestId('demonstration')).toContainText('Scripted demonstration.');
+  await expect(page.getByTestId('demonstration')).toContainText('written by hand');
+  await expect(page.getByTestId('headline-count').first()).toContainText(/sabotaged v \d+ control/);
   await shot(page, 'hero-1440x900');
   await shot(page, 'hero-1440x900-full', true);
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.waitForTimeout(300);
+  await firstScreen(page);
   await shot(page, 'hero-1280x720');
   expect(outside).toEqual([]);
 });
@@ -402,6 +431,8 @@ test('works at 390 wide with 44px targets and no sideways scroll', async ({ page
   const noSideways = () =>
     page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
   expect(await noSideways()).toBe(true);
+  await firstScreen(page);
+  await shot(page, 'hero-390x844');
   await shot(page, 'mobile-hero', true);
   const { row, s } = fx.exposed;
   const brief = s.truth!.brief_seat!;
