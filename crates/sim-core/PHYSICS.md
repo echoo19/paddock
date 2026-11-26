@@ -892,10 +892,25 @@ velocity, heading, wheelbase, track width, timing progress (`progress_m`, compar
 driver's own `timing_progress_m`; it differs by whole laps for a lapped car), its grid index
 (`car_index`), its body (`body_front_m`, `body_rear_m`, `body_width_m`), its centerline
 projection (`s_m`, `offset_m`), its signed distance along the track from the viewing car
-(`ds_m`, wrapped to half a lap, positive ahead), and its speed (`speed_ms`). The race fills all
+(`ds_m`, wrapped to half a lap, positive ahead), its speed (`speed_ms`), and the flying lap its
+driver plans (`pace_s`, `RaceDriver::planned_lap_s`, 0 when it has none). The race fills all
 of these; `body_width_m > 0` marks them as filled. Every
 driver sees the same start-of-step snapshot, so the order drivers are called in does not
 matter.
+
+**Giving way (driver convention, not physics).** The standard driver's racecraft includes a
+yield rule (`driver/traffic.rs`, `Courtesy::STANDARD`, details in `src/driver/README.md`): a
+clearly slower car lets a clearly quicker one by. From the second lap on, car B behind car A is
+owed a yield when B's planned lap (`pace_s`) is at least 1% quicker than A's, and either at
+least 1.5% quicker (no road proof needed) or 1% to 1.5% quicker with the time gap between them
+closed by at least 0.35 s lap on lap at one of 16 places around the lap, watched within 45 m
+and counted on A's side only while A drives at 92% of its plan or more. Closeness: B within
+0.8 s of A for a leaky 3 s with a corner exit in that time. The yielding car lifts to B's speed
+minus 8 m/s (never below 75% of its plan) and steps 1 m aside once B has pulled out. With no
+other car in sight the driver is unchanged, so time trials are bit for bit identical with and
+without the rule. Most places gained between cars of clearly different pace come from this
+rule. It is part of the driver, not of the simulator: the race loop knows nothing of it beyond
+filling `pace_s`, and a driver given to `run_race_with` may ignore it.
 
 ### 15.6 The step
 
