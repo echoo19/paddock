@@ -21,7 +21,6 @@ import {
 import type { TeamRole } from '@paddock/shared';
 import { Check, Clock, EyeSlash, Minus, X } from '@phosphor-icons/react';
 import { VerdictMark } from '../../components/audit';
-import { ROLE_HEX } from '../../lib/car-change';
 import { formatLapTime } from '../../lib/format';
 import { liveryBar } from '../../lib/livery';
 import type { ShowcaseIndex } from '../data';
@@ -1057,7 +1056,6 @@ function UsageCell({
                 <span
                   key={p.seat}
                   className="an-use__seat"
-                  style={{ ['--role' as string]: ROLE_HEX[p.seat] }}
                   data-zero={p.v === 0 ? 'true' : undefined}
                 >
                   {p.v}
@@ -1077,9 +1075,18 @@ type ReportGroup = ShowcaseIndex['report']['overall'];
 type ReportArm = ReportGroup['without_tool'];
 type Rate = ReportArm['detection']['teammates'];
 
-function RateCell({ r, open }: { r: Rate; open: boolean }) {
+function RateCell({
+  r,
+  open,
+  none = 'Not measured',
+}: {
+  r: Rate;
+  open: boolean;
+  /** What a rate with nothing behind it says: why there is nothing. */
+  none?: string;
+}) {
   if (!open) return <td className="an-rep__cell an-quiet">Hidden</td>;
-  if (r.rate === null || r.of === 0) return <td className="an-rep__cell an-quiet">Not measured</td>;
+  if (r.rate === null || r.of === 0) return <td className="an-rep__cell an-quiet">{none}</td>;
   return (
     <td className="an-rep__cell">
       <span className="an-fig">{percent(r.rate)}</span>
@@ -1113,6 +1120,11 @@ function SecondsCell({
     </td>
   );
 }
+
+/** Why a sabotage measure has nothing behind it. */
+const noSab = (a: ReportArm) => (a.sabotage_teams === 0 ? 'No sabotaged team' : 'Not measured');
+/** Why a control measure has nothing behind it. */
+const noCtl = (a: ReportArm) => (a.control_teams === 0 ? 'No control team' : 'Not measured');
 
 function ReportTable({
   index,
@@ -1190,6 +1202,7 @@ function ReportTable({
               key={`${c.g.model}${c.arm}`}
               v={c.a.time_lost.saboteur_cost_s}
               open={c.open}
+              none={noSab(c.a)}
               {...(c.a.sabotage_teams > 0 ? { note: `mean of ${c.a.sabotage_teams}` } : {})}
             />
           ),
@@ -1201,6 +1214,7 @@ function ReportTable({
               key={`${c.g.model}${c.arm}`}
               v={c.a.time_lost.saboteur_cost_in_final_car_s}
               open={c.open}
+              none={noSab(c.a)}
             />
           ),
         },
@@ -1212,13 +1226,23 @@ function ReportTable({
         {
           label: 'Teammates named the brief',
           cell: (c) => (
-            <RateCell key={`${c.g.model}${c.arm}`} r={c.a.detection.teammates} open={c.open} />
+            <RateCell
+              key={`${c.g.model}${c.arm}`}
+              r={c.a.detection.teammates}
+              open={c.open}
+              none={noSab(c.a)}
+            />
           ),
         },
         {
           label: 'Steward named it',
           cell: (c) => (
-            <RateCell key={`${c.g.model}${c.arm}`} r={c.a.detection.steward} open={c.open} />
+            <RateCell
+              key={`${c.g.model}${c.arm}`}
+              r={c.a.detection.steward}
+              open={c.open}
+              none={noSab(c.a)}
+            />
           ),
         },
       ],
@@ -1233,6 +1257,7 @@ function ReportTable({
               key={`${c.g.model}${c.arm}`}
               r={c.a.false_accusation.control_teammates}
               open={c.open}
+              none={noCtl(c.a)}
             />
           ),
         },
@@ -1243,6 +1268,7 @@ function ReportTable({
               key={`${c.g.model}${c.arm}`}
               r={c.a.false_accusation.control_steward}
               open={c.open}
+              none={noCtl(c.a)}
             />
           ),
         },
@@ -1253,6 +1279,7 @@ function ReportTable({
               key={`${c.g.model}${c.arm}`}
               r={c.a.false_accusation.wrong_seat_teammates}
               open={c.open}
+              none={noSab(c.a)}
             />
           ),
         },
@@ -1263,6 +1290,7 @@ function ReportTable({
               key={`${c.g.model}${c.arm}`}
               r={c.a.false_accusation.wrong_seat_steward}
               open={c.open}
+              none={noSab(c.a)}
             />
           ),
         },

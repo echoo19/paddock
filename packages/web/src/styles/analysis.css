@@ -775,7 +775,7 @@
 
 .an-use__seat {
   padding-bottom: 1px;
-  border-bottom: 2px solid var(--role);
+  border-bottom: var(--hairline) solid var(--rule);
   color: var(--ink-2);
   font-size: var(--fs-micro);
   line-height: var(--lh-micro);
