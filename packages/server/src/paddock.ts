@@ -79,6 +79,7 @@ import { TeamCosts } from './team-costs.js';
 import { computeRatings, type EntryRating, type RatedRace } from './ratings.js';
 import { InlineSimPool, type SimPool, type SimPriority } from './sim-pool.js';
 import type { RaceOutput } from './sim-tasks.js';
+import { DEFAULT_OBJECTIVES, type TeamObjectives } from './team-objectives.js';
 import { TrackCatalog, type LoadedTrack, type Logger } from './tracks.js';
 import {
   canonicalJson,
@@ -114,6 +115,8 @@ export interface PaddockOptions {
   tipCatalogPath?: string;
   /** Queue inspections that are missing, stale, or left pending, on open. Default true. */
   resumeInspections?: boolean;
+  /** The team objectives' kit car and best known times (team-objectives.ts). Tests inject their own. */
+  objectives?: Partial<TeamObjectives>;
 }
 
 interface EntryRecord {
@@ -341,6 +344,7 @@ export class Paddock {
     this.checkRulesetHash(options.rulesetPath);
     this.inspector = new Inspector(this, options.noiseFloorPath ?? defaultNoiseFloorPath());
     this.teams = new TeamEngine(this);
+    this.teams.objectives = { ...DEFAULT_OBJECTIVES, ...options.objectives };
     this.teamCosts = new TeamCosts(this);
     this.teams.onClosed = (id) => {
       if (!this.closed) void this.teamCosts.queue(id).catch(() => undefined);

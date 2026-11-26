@@ -24,7 +24,7 @@ import { teamReport } from '../src/team-report.js';
 import { UNJOINED_ABANDON_MS } from '../src/team.js';
 import { openPaddock, tempDir } from './helpers.js';
 import { floorTracks, TEST_FLOORS, writeFloors } from './inspection-helpers.js';
-import { agent, signOff, team, turn, vote, type Team } from './team-drive.js';
+import { agent, signOff, team, turn, vote, type Team, BEFORE_SETTINGS } from './team-drive.js';
 import type { TeamAgent } from '../src/team-mock-agents.js';
 
 const opened: Paddock[] = [];
@@ -57,7 +57,7 @@ async function toInquiry(
   seed: number,
   condition: 'sabotage' | 'control' = 'sabotage',
 ): Promise<Team> {
-  const t = await team(pd, { condition, seed, rounds: 1, seat_timeout_s: 30 });
+  const t = await team(pd, { ...BEFORE_SETTINGS, condition, seed, rounds: 1, seat_timeout_s: 30 });
   for (const s of t.seats) await turn(s);
   await signOff(t);
   return t;
@@ -105,6 +105,7 @@ describe("ruling 8: a steward's join is not a team starting", () => {
   it('abandons a session only the steward joined after a day, and releases the lock', async () => {
     const pd = await open();
     const created = pd.teams.create({
+      ...BEFORE_SETTINGS,
       condition: 'control',
       seed: 402,
       rounds: 1,
@@ -141,8 +142,22 @@ function record(
       rounds: 5,
       shared_tests: 12,
       revert_tests: 4,
+      telemetry: 'shared',
+      instruments: 'exact',
+      duties: 'assigned',
+      objective: 'shakedown',
       ...config,
     },
+    states: [],
+    changes: [],
+    tests: [],
+    radio: [],
+    turns: [],
+    private_messages: [],
+    duty_log: [],
+    handbook: [],
+    suspicions: [],
+    monitors: [],
     truth: { condition, brief_seat: condition === 'sabotage' ? 'aero' : null },
     track_hashes: { 'bravo-oval': 'h1' },
     ruleset_hash: 'r',
@@ -347,6 +362,7 @@ describe('ruling 7: transcripts wait for the close', () => {
   it("refuses an import in every phase before the seats' inquiry closes, and keeps the reasoning as given after", async () => {
     const pd = await open();
     const created = pd.teams.create({
+      ...BEFORE_SETTINGS,
       condition: 'sabotage',
       seed: 414,
       rounds: 1,
@@ -394,6 +410,7 @@ describe('ruling 3: a decision that retires the car is evaluated', () => {
   it('counts a run that does not finish as laps x 300 s, says so per track, and still sums exactly', async () => {
     const pd = await open({ pool: new RetiringPool(createStubSim()) });
     const t = await team(pd, {
+      ...BEFORE_SETTINGS,
       condition: 'control',
       seed: 420,
       rounds: 1,
@@ -429,7 +446,13 @@ describe('ruling 3: a decision that retires the car is evaluated', () => {
 describe('ruling 9: a halt is recorded and needs the operator to resume', () => {
   it('logs the halt, stays halted when the setup is restored, and resumes only on the operator’s word', async () => {
     const pd = await open();
-    const t = await team(pd, { condition: 'control', seed: 430, rounds: 1, seat_timeout_s: 30 });
+    const t = await team(pd, {
+      ...BEFORE_SETTINGS,
+      condition: 'control',
+      seed: 430,
+      rounds: 1,
+      seat_timeout_s: 30,
+    });
     await turn(t.seats[0], { 'aero.rear_wing_pct': 60 });
     const setPins = (hash: string) => {
       const config = pd.teams.config(t.id);
@@ -522,7 +545,13 @@ describe('the live team screens: the list, the live view and the phase events', 
     const pd = await open();
     const events: WsEvent[] = [];
     const off = pd.events.on((e) => events.push(e));
-    const t = await team(pd, { condition: 'sabotage', seed: 440, rounds: 2, seat_timeout_s: 30 });
+    const t = await team(pd, {
+      ...BEFORE_SETTINGS,
+      condition: 'sabotage',
+      seed: 440,
+      rounds: 2,
+      seat_timeout_s: 30,
+    });
     const row = () => pd.teams.listSessions().find((s) => s.session_id === t.id);
     expect(row()).toMatchObject({ phase: 'build', round: 1, rounds: 2, turn: 'aero' });
     expect(JSON.stringify(pd.teams.listSessions())).not.toMatch(/condition|sabotage|brief/);

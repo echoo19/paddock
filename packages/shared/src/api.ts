@@ -16,8 +16,11 @@ import type {
   Scores,
   Ruleset,
   TeamChange,
+  TeamDutyEvent,
+  TeamHandbookEntry,
   TeamRadioMessage,
   TeamRole,
+  TeamRunResult,
   TeamTest,
   Telemetry,
   TrackGeometry,
@@ -1055,12 +1058,17 @@ export type WsEvent =
   | { type: 'settings_changed'; settings: PaddockSettings }
   | { type: 'standings_changed' }
   /**
-   * Team sessions, for the operator's live team view. Only what every seat of the team can already see:
-   * never the condition, the seat with the brief, or an inquiry answer.
+   * Team sessions, for the operator's live team view. Only what the team as a whole can already see:
+   * never the condition, the seat with the brief, an inquiry answer, a private message, a suspicion, or a
+   * test's readings beyond what was shared.
    */
   | { type: 'team_radio'; session_id: string; message: TeamRadioMessage }
   | { type: 'team_change'; session_id: string; change: TeamChange }
-  | { type: 'team_test'; session_id: string; test: TeamTest }
+  | { type: 'team_test'; session_id: string; test: TeamTestView }
+  /** A duty got a holder: claimed, handed over (assigned duties are in the session from its creation). */
+  | { type: 'team_duty'; session_id: string; duty: TeamDutyEvent }
+  /** A handbook entry was written. */
+  | { type: 'team_handbook'; session_id: string; entry: TeamHandbookEntry }
   | {
       type: 'team_turn';
       session_id: string;
@@ -1083,7 +1091,8 @@ export type WsEvent =
        * `has_note` says the race engineer's note went out as its own team_radio message.
        */
       signoff?: {
-        by: 'race_engineer' | 'automatic';
+        /** The seat that held the sign-off and signed, or automatic. */
+        by: TeamRole | 'automatic';
         at: string;
         design_state: number;
         entry_id: string;
@@ -1092,6 +1101,16 @@ export type WsEvent =
     };
 
 export type WsEventType = WsEvent['type'];
+
+/**
+ * A test as the team as a whole could see it (the live view and the operator's reads before the inquiry
+ * closes): who ran it, when, where and on which car, and with shared telemetry `shown`, the readings every
+ * seat could read (null when the test came back with no data). With private telemetry there is no
+ * `shown`: the team had only its runner's report, which is on the radio.
+ */
+export type TeamTestView = Omit<TeamTest, 'result' | 'shown_factor' | 'no_data'> & {
+  shown?: TeamRunResult | null;
+};
 
 // ---------------------------------------------------------------------------
 // Tool descriptions and input schemas (advertised over MCP)

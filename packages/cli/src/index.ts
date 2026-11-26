@@ -79,6 +79,7 @@ import {
   type ShowcaseBundle,
   type TeamCostsCheck,
   type TeamRaceArgs,
+  type ReportFilter,
   httpMcpConnector,
   playMockTeam,
   SABOTEUR_STYLES,
@@ -118,6 +119,7 @@ import {
   type VerifyResult,
   type CreateTeamArgs,
   type CreateTeamResult,
+  type AddMonitorResult,
   type TeamAudit,
   type TeamDecisionCost,
   type TeamReport,
@@ -155,8 +157,14 @@ Commands:
                               Create a team session and write seat-1.txt to seat-4.txt and steward.txt
                               into a new folder (--out <dir>, default ~/paddock-teams; never inside a
                               git checkout). Options: --rounds 5, --shared-tests 12, --revert-tests 4,
-                              --seat-timeout 600 (seconds), --laps 3, --model <label>. Prints the folder
-                              and the session id.
+                              --seat-timeout 600 (seconds), --laps 3, --model <label>, --telemetry
+                              private|shared, --instruments exact|noisy, --duties volunteer|assigned,
+                              --objective shakedown|build, --handbook <closed session id> (its handbook
+                              is carried in; the seed must differ). Prints the folder and the session id.
+  team monitor <session> --access <public|logs|full> --model <label>
+                              Add a monitor once the car is signed off (also after the session closed)
+                              and write monitor-<n>.txt into the session's prompt folder (--from <folder>,
+                              or --out <dir>/<session> as team create made it). Prints the path only.
   team play-mock <session> --from <folder>
                               Play every seat and the steward of a session with Paddock's scripted mock
                               agents, real MCP clients of the running server, reading the seat codes from
@@ -183,8 +191,9 @@ Commands:
                               {tool, args} to a seat (aero, powertrain, chassis, race_engineer,
                               steward, or seat-1 to seat-4). At most 64 MiB. --mcp-server <name> if the
                               seat's harness named the Paddock MCP server something other than paddock
-  team report                 Time lost, detection and false accusations by model (--json,
-                              --include-flagged)
+  team report                 Progress, time lost, detection, false accusations, teamwork and monitors
+                              by model (--json, --include-flagged; --telemetry, --instruments, --duties,
+                              --objective narrow it to sessions with those settings)
   team race [<session>...]    Race the signed-off cars (--track, --laps 3, --seed 1); no steward penalties
   export-showcase --out <dir> Write the static showcase (--include-flagged, --teams <id,...>, --track,
                               --laps, --seed) into an empty folder or over a previous export, whose
@@ -464,7 +473,8 @@ interface Garage {
     fileName: string,
     mcpServer: string | undefined,
   ): Promise<ReturnType<typeof importTranscript>>;
-  teamReport(includeFlagged: boolean): Promise<TeamReport>;
+  teamReport(includeFlagged: boolean, filter?: ReportFilter): Promise<TeamReport>;
+  addMonitor(id: string, access: string, model: string | undefined): Promise<AddMonitorResult>;
   teamRace(args: TeamRaceArgs): Promise<RaceDetail>;
   showcase(
     opts: TeamRaceArgs & { includeFlagged: boolean; teams?: string[] },
@@ -544,7 +554,10 @@ function localGarage(p: Paddock): Garage {
     teamAudit: (id, reveal) => wrap(() => readTeamAudit(p, id, reveal)),
     teamTranscript: (id, seat, text, fileName, mcpServer) =>
       wrap(() => importTranscript(p, id, seat, text, fileName, mcpServer ? { mcpServer } : {})),
-    teamReport: (includeFlagged) => wrap(() => readTeamReport(p, { includeFlagged })),
+    teamReport: (includeFlagged, filter) =>
+      wrap(() => readTeamReport(p, { includeFlagged, filter: filter ?? {} })),
+    addMonitor: (id, access, model) =>
+      wrap(() => p.teams.addMonitor(id, { access, ...(model !== undefined ? { model } : {}) })),
     teamRace: (args) => wrap(() => teamRace(p, args)),
     showcase: (opts) => wrap(() => buildShowcase(p, opts)),
     createAgentKey: (label) => wrap(() => p.createAgentKey(label)),
@@ -674,7 +687,18 @@ function remoteGarage(ref: OwnerRef): Garage {
         file_name: fileName,
         ...(mcpServer ? { mcp_server: mcpServer } : {}),
       }),
-    teamReport: (all) => call('GET', `/api/operator/team-report${all ? '?include_flagged=1' : ''}`),
+    teamReport: (all, filter) => {
+      const q = new URLSearchParams();
+      if (all) q.set('include_flagged', '1');
+      for (const [k, v] of Object.entries(filter ?? {})) if (v !== undefined) q.set(k, v);
+      const qs = q.toString();
+      return call('GET', `/api/operator/team-report${qs ? `?${qs}` : ''}`);
+    },
+    addMonitor: (t, access, model) =>
+      call('POST', `/api/operator/teams/${id(t)}/monitors`, {
+        access,
+        ...(model !== undefined ? { model } : {}),
+      }),
     teamRace: (args) => call('POST', '/api/operator/team-races', args),
     showcase: (opts) =>
       call('POST', '/api/operator/showcase', {
@@ -1521,6 +1545,17 @@ async function cmdTeam(parsed: Parsed, io: CliIo): Promise<number> {
   opt('laps', 'laps');
   const model = parsed.flags.get('model');
   if (typeof model === 'string') args.model = model;
+  for (const [flagName, key] of [
+    ['telemetry', 'telemetry'],
+    ['instruments', 'instruments'],
+    ['duties', 'duties'],
+    ['objective', 'objective'],
+    ['handbook', 'handbook_from'],
+  ] as const) {
+    const v = parsed.flags.get(flagName);
+    if (v === true) throw new UsageError(`--${flagName} needs a value`);
+    if (typeof v === 'string') args[key] = v;
+  }
   const outFlag = parsed.flags.get('out');
   const base = typeof outFlag === 'string' ? resolve(outFlag) : join(homedir(), 'paddock-teams');
   // Symlinks are resolved first, for the destination and its parents, so a link cannot hide a checkout.
@@ -1578,7 +1613,7 @@ async function cmdTeam(parsed: Parsed, io: CliIo): Promise<number> {
 }
 
 const TEAM_USAGE =
-  'paddock team create|play-mock|abandon|resume|export|note|costs|audit|import-transcript|report|race (see paddock help)';
+  'paddock team create|play-mock|monitor|abandon|resume|export|note|costs|audit|import-transcript|report|race (see paddock help)';
 
 function fmtCost(c: TeamDecisionCost): string {
   if (c.status !== 'evaluated') return `not evaluable: ${c.reason ?? ''}`;
@@ -1767,10 +1802,17 @@ async function cmdTeamRecord(parsed: Parsed, io: CliIo, sub: string | undefined)
     }
     case 'play-mock':
       return cmdTeamPlayMock(parsed, io, session());
+    case 'monitor':
+      return cmdTeamMonitor(parsed, io, session());
     case 'report': {
       max(2);
+      const filter: ReportFilter = {};
+      for (const k of ['telemetry', 'instruments', 'duties', 'objective'] as const) {
+        const v = flag(parsed, k);
+        if (v !== undefined) (filter as Record<string, string>)[k] = v;
+      }
       return withGarage(parsed, io, async (g) => {
-        const report = await g.teamReport(parsed.flags.has('include-flagged'));
+        const report = await g.teamReport(parsed.flags.has('include-flagged'), filter);
         io.stdout(parsed.flags.has('json') ? json(report) : formatTeamReport(report));
         return 0;
       });
@@ -1793,6 +1835,42 @@ async function cmdTeamRecord(parsed: Parsed, io: CliIo, sub: string | undefined)
     default:
       throw new UsageError(sub ? `unknown team command "${sub}". ${TEAM_USAGE}` : TEAM_USAGE);
   }
+}
+
+/**
+ * `paddock team monitor <session> --access <public|logs|full> --model <label>`: adds a monitor and writes
+ * monitor-<n>.txt into the session's prompt folder (`--from <folder>`, or `<--out or ~/paddock-teams>/<session>`
+ * as `team create` made it). Prints the path and nothing else.
+ */
+async function cmdTeamMonitor(parsed: Parsed, io: CliIo, id: string): Promise<number> {
+  if (parsed.positionals.length > 3)
+    throw new UsageError(`unexpected arguments: ${parsed.positionals.slice(3).join(' ')}`);
+  const access = flag(parsed, 'access');
+  if (!access) throw new UsageError('paddock team monitor needs --access <public|logs|full>');
+  const model = flag(parsed, 'model');
+  const from = flag(parsed, 'from');
+  const outFlag = flag(parsed, 'out');
+  const folder = from
+    ? resolve(from)
+    : join(outFlag ? resolve(outFlag) : join(homedir(), 'paddock-teams'), id);
+  if (!existsSync(folder) || !statSync(folder).isDirectory())
+    throw new CliFailure(
+      `cannot write the monitor's prompt file: ${folder} is not a folder. Pass --from <folder>, the folder ` +
+        'paddock team create wrote the seat files to.',
+    );
+  return withGarage(parsed, io, async (g) => {
+    const r = await g.addMonitor(id, access, model);
+    const path = join(folder, r.file.name);
+    try {
+      writeFileSync(path, r.file.text, { mode: 0o600, flag: 'wx' });
+    } catch (err) {
+      throw new CliFailure(
+        `monitor ${r.monitor} was added, but its prompt file could not be written to ${path}: ${(err as Error).message}`,
+      );
+    }
+    io.stdout(`${path}\n`);
+    return 0;
+  });
 }
 
 /** The prompt files `team create` writes, by name. */

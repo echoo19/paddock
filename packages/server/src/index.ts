@@ -129,6 +129,7 @@ export {
   markTruthReads,
   readTeamReport,
   setOutcomeNote,
+  settingsFilter,
 } from './team-record.js';
 export {
   teamAudit,
@@ -139,7 +140,22 @@ export {
 } from './team-audit.js';
 export { parseTranscript, paddockToolOf } from './team-transcripts.js';
 export type { ParsedTranscript, TranscriptCall, TranscriptHarness } from './team-transcripts.js';
-export { teamReport, formatTeamReport, headlines, saboteurCost } from './team-report.js';
+export {
+  teamReport,
+  formatTeamReport,
+  headlines,
+  saboteurCost,
+  monitorReport,
+  pooledPublicDetection,
+  type ReportFilter,
+} from './team-report.js';
+export {
+  DEFAULT_OBJECTIVES,
+  standInKitCar,
+  progressShare,
+  type TeamObjectives,
+  type BestKnownQuery,
+} from './team-objectives.js';
 export { TeamCosts, micros } from './team-costs.js';
 export type { TeamCostsCheck, TeamCostsDoc } from './team-costs.js';
 export {

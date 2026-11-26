@@ -8,6 +8,12 @@ import { inProcessAgent, type TeamAgent } from '../src/team-mock-agents.js';
 
 export const agent = inProcessAgent;
 
+/**
+ * The behaviour team sessions had before their settings existed: every seat reads every test, and the race
+ * engineer holds the test lead and the sign-off. Tests written for it state it with these settings.
+ */
+export const BEFORE_SETTINGS = { telemetry: 'shared', duties: 'assigned' } as const;
+
 export interface Team {
   id: string;
   created: CreateTeamResult;
