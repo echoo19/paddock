@@ -9,7 +9,9 @@
  * - More engine torque, everything else equal (same mass, same ruleset otherwise), must never
  *   make a car slower. Checked with test-only rulesets that scale one engine's torque curve.
  * - Design #298 of the gate's random set (one tall gear, low thrust) was trapped at walking
- *   pace by a steering limit cycle; it must now finish clean on every public track.
+ *   pace by a steering limit cycle; it must now finish clean on every public track. It is
+ *   pinned by value: under the frozen ruleset's prices the generator draws a different design
+ *   at that index, and the defect is about this car, not about an index.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Design, Ruleset, Telemetry, Track } from '@paddock/shared';
@@ -18,7 +20,6 @@ import {
   SimPool,
   describeDesign,
   fmt,
-  generateDesigns,
   pctOff,
   publicTracks,
   referenceDesign,
@@ -157,9 +158,32 @@ describe('gate 2 defects: short single-gear cars on Long Reach', () => {
   }, 900_000);
 });
 
+/**
+ * Design #298 as the generator drew it under the ruleset of 2026-11-24 (commit c7999b8, when
+ * the defect was found): tier 2 AWD on one 0.5 gear and the minimum final drive, the longest
+ * wheelbase, no front wing. Still legal under the frozen formula-a-v1.
+ */
+const TRAPPED: { label: string; design: Design } = {
+  label: 'T2 AWD 1g',
+  design: {
+    ruleset: 'formula-a-v1',
+    chassis: {
+      wheelbase_m: 3.2,
+      track_width_m: 1.719,
+      weight_dist_front_pct: 45.588,
+      roll_stiffness_front_pct: 46.861,
+    },
+    powertrain: { engine_tier: 2, drivetrain: 'AWD', gear_ratios: [0.5], final_drive: 2 },
+    aero: { front_wing_pct: 0, rear_wing_pct: 78.119 },
+    tires: { compound: 'soft', width: 'wide' },
+    brakes: { size_tier: 1, bias_front_pct: 71.201 },
+  } as Design,
+};
+
 describe('gate 2 defects: the design trapped at walking pace', () => {
   it('design #298 of the gate random set finishes clean on every public track', async () => {
-    const d = generateDesigns(sim, 500, 20261124)[298]!;
+    const d = TRAPPED;
+    expect(sim.validateDesign(d.design, ruleset).valid).toBe(true);
     const lines: string[] = [];
     for (const track of tracks) {
       const t = await run(d.design, track);

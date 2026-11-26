@@ -32,6 +32,7 @@ import {
   ruleset,
   telemetryProblems,
   timeTrial,
+  uncleanReasons,
   type GeneratedDesign,
 } from './support.js';
 
@@ -179,8 +180,13 @@ describe('gate 2 item 3: at least 99% of 500 random valid designs finish 3 laps 
       const offTrack = ts.filter((t) => countIncidents(t, 'off_track') > 0).length;
       const spins = ts.filter((t) => countIncidents(t, 'spin') > 0).length;
       const gates = ts.filter((t) => missedGates(t) > 0).length;
+      // Reported, not gated (item 3 asks for finishing): runs with every lap clean.
+      const clean = ts.filter(
+        (t) => finished(t) && t.laps.every((l) => uncleanReasons(t, l.lap).length === 0),
+      ).length;
       console.log(
-        `${track.id}: ${ok}/${COUNT} finished ${LAPS} laps (${fmt((100 * ok) / COUNT, 1)}%); ` +
+        `${track.id}: ${ok}/${COUNT} finished ${LAPS} laps (${fmt((100 * ok) / COUNT, 1)}%), ` +
+          `${clean} with every lap clean; ` +
           `${penalised} took a track-limits penalty, ${offTrack} had an off_track incident, ` +
           `${spins} spun, ${gates} missed a gate` +
           (lines.length ? `\n failures:\n${lines.join('\n')}` : ''),

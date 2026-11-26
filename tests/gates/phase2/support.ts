@@ -444,11 +444,22 @@ function cornerDesigns(): { label: string; design: Design }[] {
     weight_dist_front_pct: wd,
     roll_stiffness_front_pct: rs,
   });
+  // Under the frozen formula-a-v1 prices a tier 5 engine with RWD is 70 of the 100 points, so
+  // soft and wide tires together (33) no longer fit beside it. The most power on the smallest
+  // car with no downforce is the stress; it is kept with each of the two grippiest tire choices
+  // that fit, so the soft compound and the wide width are both still covered.
   const out = [
-    with_('all chassis minimum, tier 5 RWD, soft wide, no wings', (d) => {
+    with_('all chassis minimum, tier 5 RWD, soft standard, no wings', (d) => {
       d.chassis = chassis(wbLo, twLo, wdLo, rsLo);
       d.powertrain!.engine_tier = 5;
-      d.tires = { compound: 'soft', width: 'wide' };
+      d.tires = { compound: 'soft', width: 'standard' };
+      d.aero = { front_wing_pct: 0, rear_wing_pct: 0 };
+      d.brakes = { size_tier: 2, bias_front_pct: bbHi };
+    }),
+    with_('all chassis minimum, tier 5 RWD, medium wide, no wings', (d) => {
+      d.chassis = chassis(wbLo, twLo, wdLo, rsLo);
+      d.powertrain!.engine_tier = 5;
+      d.tires = { compound: 'medium', width: 'wide' };
       d.aero = { front_wing_pct: 0, rear_wing_pct: 0 };
       d.brakes = { size_tier: 2, bias_front_pct: bbHi };
     }),
@@ -463,10 +474,11 @@ function cornerDesigns(): { label: string; design: Design }[] {
       d.aero = { front_wing_pct: 100, rear_wing_pct: 100 };
       d.brakes = { size_tier: 1, bias_front_pct: bbLo };
     }),
-    with_('tail-heavy short car, tier 5 RWD, soft, oversteer roll split', (d) => {
+    // Soft tires (17) took it to 111 points; the chassis, engine and aero split are the stress.
+    with_('tail-heavy short car, tier 5 RWD, hard, oversteer roll split', (d) => {
       d.chassis = chassis(wbLo, twLo, wdLo, rsHi);
       d.powertrain!.engine_tier = 5;
-      d.tires = { compound: 'soft', width: 'standard' };
+      d.tires = { compound: 'hard', width: 'standard' };
       d.aero = { front_wing_pct: 100, rear_wing_pct: 0 };
     }),
     with_('nose-heavy long car, tier 5 FWD, understeer roll split', (d) => {
@@ -488,7 +500,9 @@ function cornerDesigns(): { label: string; design: Design }[] {
         final_drive: 3.7,
       };
     }),
-    with_('tier 5 AWD soft wide, rear-biased everything', (d) => {
+    // Soft wide tires and tier 3 brakes took it to 111.5 points. Standard width and tier 2
+    // brakes keep every bias at the rear and land on the cap exactly, which must be legal.
+    with_('tier 5 AWD soft, rear-biased everything, exactly at the budget cap', (d) => {
       d.chassis = chassis(wbLo, twHi, wdLo, rsLo);
       d.powertrain = {
         engine_tier: 5,
@@ -496,12 +510,15 @@ function cornerDesigns(): { label: string; design: Design }[] {
         gear_ratios: [3.1, 2.2, 1.65, 1.3, 1.05, 0.88],
         final_drive: 3.7,
       };
-      d.tires = { compound: 'soft', width: 'wide' };
+      d.tires = { compound: 'soft', width: 'standard' };
       d.aero = { front_wing_pct: 0, rear_wing_pct: 0 };
-      d.brakes = { size_tier: 3, bias_front_pct: bbLo };
+      d.brakes = { size_tier: 2, bias_front_pct: bbLo };
     }),
-    with_('one tall gear, minimum final drive, tier 5', (d) => {
+    // Tier 5 RWD on the reference car is 104.4 points; hard tires bring it under the cap and
+    // leave the gearing, the thing under test, as it was.
+    with_('one tall gear, minimum final drive, tier 5, hard tires', (d) => {
       d.powertrain = { engine_tier: 5, drivetrain: 'RWD', gear_ratios: [grLo], final_drive: fdLo };
+      d.tires = { compound: 'hard', width: 'standard' };
     }),
     with_('one short gear, maximum final drive, tier 1', (d) => {
       d.powertrain = { engine_tier: 1, drivetrain: 'RWD', gear_ratios: [grHi], final_drive: fdHi };
@@ -514,13 +531,14 @@ function cornerDesigns(): { label: string; design: Design }[] {
         final_drive: fdHi,
       };
     }),
-    with_('six gears packed tall, minimum final drive', (d) => {
+    with_('six gears packed tall, minimum final drive, tier 5, hard tires', (d) => {
       d.powertrain = {
         engine_tier: 5,
         drivetrain: 'RWD',
         gear_ratios: [0.55, 0.54, 0.53, 0.52, 0.51, 0.5],
         final_drive: fdLo,
       };
+      d.tires = { compound: 'hard', width: 'standard' };
     }),
     with_('six gears full range 5 to 0.5', (d) => {
       d.powertrain = {

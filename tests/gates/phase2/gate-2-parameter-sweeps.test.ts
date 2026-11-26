@@ -62,11 +62,24 @@ const sweeps: { param: string; values: { label: string; edit: Edit }[] }[] = [
     })),
   })),
   {
+    // The reference car with a tier 5 engine is over the budget cap under the frozen prices, so
+    // that one cell pays for it with hard tires, the smallest single change that fits. It is
+    // labelled so the report does not read it as a one-parameter change.
     param: 'engine_tier',
-    values: [1, 2, 3, 4, 5].map((v) => ({
-      label: String(v),
-      edit: (d) => void (d.powertrain.engine_tier = v),
-    })),
+    values: [1, 2, 3, 4, 5].map((v) => {
+      const plain: Edit = (d) => void (d.powertrain.engine_tier = v);
+      const probe = structuredClone(referenceDesign);
+      plain(probe);
+      if (loadWasmSim().validateDesign(probe, ruleset).valid)
+        return { label: String(v), edit: plain };
+      return {
+        label: `${v} (hard tires to fit the cap)`,
+        edit: (d: Design) => {
+          plain(d);
+          d.tires.compound = 'hard';
+        },
+      };
+    }),
   },
   {
     param: 'drivetrain',
