@@ -89,7 +89,8 @@ export function TeamView({
   );
   const [playing, setPlaying] = useState(autoplay && at === undefined && !isLive);
   const [following, setFollowing] = useState(isLive && at === undefined);
-  const follow = isLive && following;
+  // Following carries on to the end when the session closes under it: the last events still play in.
+  const follow = live !== undefined && following;
   const [speed, setSpeed] = useState<(typeof SPEEDS)[number]>(1);
   const tRef = useLatest(t);
 

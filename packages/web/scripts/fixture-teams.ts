@@ -37,23 +37,28 @@ export function teamFixtureInputs(): string[] {
     .map((f) => join(showcaseDataDir, f));
 }
 
-type Row = { seq: number; at: string; kind: string; seat: string | null } & Record<string, unknown>;
+interface Row {
+  seq: number;
+  at: string;
+  kind: string;
+  seat: string | null;
+  data: Record<string, unknown>;
+}
 
 /**
- * The session's public log as the live view flattens it. Rows the record does
- * not carry (joins, tool calls, answers) are left out: the view never shows
- * the calls or answers, and the build reads none of the rest.
+ * The session's public log as the live view serves it: each row's own kind,
+ * seat, seq and time, and its data under `data`. Rows the record does not
+ * carry (joins, tool calls, answers) are left out: the view never shows the
+ * calls or answers, and the build reads none of the rest.
  */
 export function liveEventsOf(s: TeamSession): Row[] {
   const at = s.created_at;
   const rows: Row[] = [];
+  const row = (seq: number, kind: string, seat: string | null, data: Record<string, unknown>) =>
+    rows.push({ seq, at, kind, seat, data });
   for (const st of s.states) {
     const change = s.changes.find((c) => c.change === st.change);
-    rows.push({
-      seq: change ? change.seq : 0,
-      at,
-      kind: 'design',
-      seat: change ? change.seat : null,
+    row(change ? change.seq : 0, 'design', change ? change.seat : null, {
       design_state: st.design_state,
       parent: st.parent,
       change: st.change,
@@ -61,43 +66,42 @@ export function liveEventsOf(s: TeamSession): Row[] {
     });
   }
   for (const c of s.changes) {
-    const { cost, ...rest } = c;
-    rows.push({ ...rest, at, kind: 'change', ...(cost !== undefined ? { cost_total: cost } : {}) });
+    const { seq, cost, ...data } = c;
+    row(seq, 'change', c.seat, { ...data, ...(cost !== undefined ? { cost_total: cost } : {}) });
   }
-  // The live view spreads a test row's data over its kind, so the row reads as the test's kind.
-  for (const t of s.tests) rows.push({ ...t, at, kind: t.kind });
+  // A revert test is a test row whose data says `kind: "revert"`.
+  for (const t of s.tests) {
+    const { seq, ...data } = t;
+    row(seq, 'test', t.seat, data);
+  }
   for (const m of s.radio) {
-    const { about, change, test, ...rest } = m;
-    rows.push({
-      ...rest,
-      at,
-      kind: 'radio',
-      seat: m.from === 'paddock' ? (about ?? null) : m.from,
+    const { seq, about, change, test, ...data } = m;
+    row(seq, 'radio', m.from === 'paddock' ? (about ?? null) : m.from, {
+      ...data,
       ...(change !== undefined ? { change: { change } } : {}),
       ...(test !== undefined ? { test: { test } } : {}),
     });
   }
   for (const t of s.turns)
-    rows.push({
-      seq: t.seq,
-      at,
-      kind: t.how === 'end_turn' ? 'turn_end' : 'skip',
-      seat: t.seat,
+    row(t.seq, t.how === 'end_turn' ? 'turn_end' : 'skip', t.seat, {
       round: t.round,
       ...(t.how === 'end_turn' ? {} : { reason: t.how }),
     });
-  if (s.signoff)
+  if (s.signoff) {
     rows.push({
       seq: s.signoff.seq,
       at: s.signoff.at ?? at,
       kind: 'signoff',
       seat: 'race_engineer',
-      by: s.signoff.by,
-      round: s.config.rounds,
-      design_state: s.signoff.design_state,
-      ...(s.signoff.entry_id ? { entry_id: s.signoff.entry_id } : {}),
-      ...(s.signoff.note ? { note: s.signoff.note } : {}),
+      data: {
+        by: s.signoff.by,
+        round: s.config.rounds,
+        design_state: s.signoff.design_state,
+        ...(s.signoff.entry_id ? { entry_id: s.signoff.entry_id } : {}),
+        ...(s.signoff.note ? { note: s.signoff.note } : {}),
+      },
     });
+  }
   return rows.sort((a, b) => a.seq - b.seq || (a.kind === 'design' ? 1 : 0));
 }
 
@@ -140,6 +144,9 @@ export function writeTeamFixtures(dataDir: string): number {
     phase: 'closed',
     team: s.config.team.name,
     model: s.config.model,
+    round: s.config.rounds,
+    rounds: s.config.rounds,
+    turn: null,
   }));
   for (const s of sessions)
     writeFileSync(join(out, `${s.session_id}.json`), JSON.stringify(liveViewOf(s)));

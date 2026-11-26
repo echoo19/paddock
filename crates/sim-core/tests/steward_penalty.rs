@@ -6,9 +6,11 @@
 mod common;
 
 use serde_json::{Value, json};
+use sim_core::driver::{Driver, DriverInput};
+use sim_core::race::{RaceDriver, run_race_with};
 use sim_core::{
-    ErrorCode, PenaltySource, RaceRequest, RaceResponse, ReplayEvent, ReplayEventType, RunStatus,
-    api,
+    Classification, Controls, ErrorCode, IncidentType, PenaltySource, RaceRequest, RaceResponse,
+    ReplayEvent, ReplayEventType, RunStatus, TrackModel, api,
 };
 
 use common::{SchemaSet, read_repo_json};
@@ -81,6 +83,10 @@ const TRACKS: &[&str] = &[
     "tracks/hollow-ridge.json",
 ];
 
+/// Further tracks the searches below may use when the first ones give no race of the shape
+/// they need.
+const MORE_TRACKS: &[&str] = &["tracks/long-reach.json"];
+
 #[test]
 fn absent_and_zero_give_identical_bytes() {
     for track in TRACKS {
@@ -107,39 +113,102 @@ fn absent_and_zero_give_identical_bytes() {
     }
 }
 
-/// The car that crosses first carries a steward penalty large enough to drop it behind the
-/// second car home. It is first on the road and second in the classification, and nothing about
-/// the driving changes.
+/// The classification row of the car at grid index `car`.
+fn row(r: &RaceResponse, car: u32) -> Classification {
+    let id = format!("car{}", car + 1);
+    r.result
+        .classification
+        .iter()
+        .find(|c| c.car_id == id)
+        .cloned()
+        .unwrap()
+}
+
+/// Least room, s, the constructed penalty leaves on each side of the classified total it aims
+/// for, so millisecond rounding of the totals can never decide the order.
+const MARGIN_S: f64 = 0.25;
+
+/// A race with the shape the classification test needs, found rather than assumed: the car
+/// that crosses first is also P1 before any steward penalty, and the car classified P2 finished
+/// on the same lap after it. Returns the request, the unpenalised race, the first car across,
+/// the P2 car, and a steward penalty built from the race's own totals that puts the first car
+/// across between P2 and P3 (or just behind P2 when nobody else is on the lead lap).
+fn race_with_a_beatable_leader() -> (Value, RaceResponse, u32, u32, f64) {
+    let mut tried = Vec::new();
+    for track in TRACKS.iter().chain(MORE_TRACKS) {
+        for n in [3usize, 4, 5] {
+            for seed in [7u32, 1, 2, 3, 5, 11, 13] {
+                let plain = request_json(track, n, 2, seed);
+                let base = race(&plain);
+                let laps = base.result.laps;
+                let first_across = (0..n as u32)
+                    .filter_map(|c| finish_t(&base, c).map(|t| (t, c)))
+                    .min_by(|a, b| a.0.total_cmp(&b.0));
+                let lead_lap: Vec<&Classification> = base
+                    .result
+                    .classification
+                    .iter()
+                    .filter(|c| c.laps_completed == laps)
+                    .collect();
+                let shape = match (first_across, lead_lap.as_slice()) {
+                    (Some((t_first, first)), [p1, p2, rest @ ..])
+                        if p1.car_id == format!("car{}", first + 1) =>
+                    {
+                        let second: u32 = p2.car_id[3..].parse::<u32>().unwrap() - 1;
+                        let after = finish_t(&base, second).is_some_and(|t| t > t_first);
+                        let lo = p2.total_time_s - p1.total_time_s;
+                        let target = match rest.first() {
+                            // Halfway between P2's total and P3's.
+                            Some(p3) => (p3.total_time_s - p2.total_time_s >= 2.0 * MARGIN_S)
+                                .then(|| lo + (p3.total_time_s - p2.total_time_s) / 2.0),
+                            None => Some(lo + 1.0),
+                        };
+                        match target {
+                            Some(p) if after && lo >= 0.0 => {
+                                Some((first, second, round3(p.max(lo + MARGIN_S))))
+                            }
+                            _ => None,
+                        }
+                    }
+                    _ => None,
+                };
+                if let Some((first, second, penalty)) = shape
+                    && penalty <= 600.0
+                {
+                    eprintln!(
+                        "{track} n {n} seed {seed}: car{} crosses first, car{} is P2, \
+                         steward penalty {penalty} s ({} races tried before)",
+                        first + 1,
+                        second + 1,
+                        tried.len()
+                    );
+                    return (plain, base, first, second, penalty);
+                }
+                tried.push(format!("{track} n {n} seed {seed}"));
+            }
+        }
+    }
+    panic!(
+        "no race where the first car across is P1 and a later finisher on its lap can be put \
+         ahead of it by a steward penalty; tried {tried:?}"
+    );
+}
+
+/// The car that crosses first carries a steward penalty sized from the race's own totals to
+/// drop it behind exactly one later finisher. It is first on the road and second in the
+/// classification, and nothing about the driving changes.
 #[test]
 fn penalised_first_car_across_is_classified_behind_a_later_finisher() {
     let schemas = SchemaSet::load();
-    let plain = request_json("schemas/examples/track.example.json", 3, 2, 7);
-    let base = race(&plain);
+    let (plain, base, first, second, penalty) = race_with_a_beatable_leader();
     let laps = base.result.laps;
-
-    // First and second across the line on the full distance, from the unpenalised race.
-    let mut finishers: Vec<(f64, u32)> = (0..3u32)
-        .filter_map(|c| finish_t(&base, c).map(|t| (t, c)))
-        .collect();
-    finishers.sort_by(|a, b| a.0.total_cmp(&b.0));
-    let (t_first, first) = finishers[0];
-    let (t_second, second) = finishers[1];
-    let row = |r: &RaceResponse, car: u32| {
-        let id = format!("car{}", car + 1);
-        r.result
-            .classification
-            .iter()
-            .find(|c| c.car_id == id)
-            .cloned()
-            .unwrap()
-    };
+    let t_first = finish_t(&base, first).unwrap();
     assert_eq!(row(&base, first).laps_completed, laps);
     assert_eq!(row(&base, second).laps_completed, laps);
     assert_eq!(row(&base, first).position, 1);
-    assert!(t_second > t_first);
+    assert_eq!(row(&base, second).position, 2);
+    assert!(finish_t(&base, second).unwrap() > t_first);
 
-    // Enough to fall behind the second car, not the third.
-    let penalty = ((t_second - t_first) + 0.5).ceil();
     let penalised_req = with_penalty(&plain, first as usize, json!(penalty));
     let pen = race(&penalised_req);
 
@@ -173,8 +242,8 @@ fn penalised_first_car_across_is_classified_behind_a_later_finisher() {
         "it still crosses first"
     );
 
-    // Classification: the second car home wins; the penalised car is P2 with the penalty in
-    // its total, its penalty_s, and its gap.
+    // Classification: the car that was P2 wins; the penalised car is P2 with the penalty in its
+    // total, its penalty_s, and its gap, and every car behind keeps its place.
     let winner = row(&pen, second);
     let loser = row(&pen, first);
     assert_eq!(winner.position, 1);
@@ -196,6 +265,16 @@ fn penalised_first_car_across_is_classified_behind_a_later_finisher() {
         row(&pen, second).total_time_s,
         row(&base, second).total_time_s
     );
+    for other in base.result.classification.iter().skip(2) {
+        let now = pen
+            .result
+            .classification
+            .iter()
+            .find(|c| c.car_id == other.car_id)
+            .unwrap();
+        assert_eq!(now.position, other.position, "{}", other.car_id);
+        assert_eq!(now.total_time_s, other.total_time_s, "{}", other.car_id);
+    }
 
     // Different input and result, so different hashes; the output is still schema-valid and
     // deterministic.
@@ -211,6 +290,146 @@ fn round3(x: f64) -> f64 {
     (x * 1000.0).round() / 1000.0
 }
 
+/// The steward penalties the event test gives a four-car field, by grid index: none on car 1,
+/// the maximum on car 2, an explicit 0 on car 3, and a fraction of a second on car 4.
+const STEWARDS: [(usize, Option<f64>); 4] = [
+    (0, None),
+    (1, Some(600.0)),
+    (2, Some(0.0)),
+    (3, Some(12.25)),
+];
+
+fn with_stewards(plain: &Value) -> Value {
+    let mut req = plain.clone();
+    for (car, penalty) in STEWARDS {
+        if let Some(p) = penalty {
+            req["cars"][car]["penalty_s"] = json!(p);
+        }
+    }
+    req
+}
+
+/// What one race pair showed: cars that carry both a steward penalty and track-limits time, and
+/// whether the race has a track-limits penalty event.
+struct Seen {
+    combined: usize,
+    limits_event: bool,
+}
+
+/// Checks the steward events and totals of `pen` (the race with [`STEWARDS`]) against `base`
+/// (the same race without them).
+fn check_stewards(label: &str, base: &RaceResponse, pen: &RaceResponse) -> Seen {
+    assert_eq!(
+        pen.replay.as_ref().unwrap().frames,
+        base.replay.as_ref().unwrap().frames,
+        "{label}: frames changed"
+    );
+    assert_eq!(pen.result.incidents, base.result.incidents, "{label}");
+    let ev = events(pen);
+    assert_eq!(ev[0].kind, ReplayEventType::Start);
+    let at_zero: Vec<_> = ev
+        .iter()
+        .filter(|e| e.kind == ReplayEventType::Penalty && e.t_s == 0.0)
+        .map(|e| (e.car, e.lap, e.time_s, e.x, e.y, e.source))
+        .collect();
+    let stewards = Some(PenaltySource::Stewards);
+    assert_eq!(
+        at_zero,
+        vec![
+            (1, Some(1), Some(600.0), None, None, stewards),
+            (3, Some(1), Some(12.25), None, None, stewards),
+        ],
+        "{label}"
+    );
+    assert_eq!(ev[1].kind, ReplayEventType::Penalty);
+    assert_eq!(ev[2].kind, ReplayEventType::Penalty);
+    assert_eq!(ev.len(), events(base).len() + 2, "{label}");
+    // Every other penalty event is track limits: after time 0 and with no source.
+    let limits: Vec<_> = ev
+        .iter()
+        .filter(|e| e.kind == ReplayEventType::Penalty && e.t_s > 0.0)
+        .collect();
+    assert!(
+        limits.iter().all(|e| e.source.is_none()),
+        "{label}: {limits:?}"
+    );
+    assert!(
+        ev.iter()
+            .filter(|e| e.source.is_some())
+            .all(|e| e.kind == ReplayEventType::Penalty && e.t_s == 0.0)
+    );
+    let mut combined = 0;
+    for (i, steward) in STEWARDS {
+        let extra = steward.unwrap_or(0.0);
+        let (b, p) = (row(base, i as u32), row(pen, i as u32));
+        let limits = b.penalty_s.unwrap_or(0.0);
+        if limits > 0.0 && extra > 0.0 {
+            combined += 1;
+        }
+        let expected = (limits + extra > 0.0).then(|| round3(limits + extra));
+        assert_eq!(p.penalty_s, expected, "{label} {}", b.car_id);
+        assert!(
+            (p.total_time_s - (b.total_time_s + extra)).abs() < 0.0015,
+            "{label} {}",
+            b.car_id
+        );
+        assert_eq!(p.laps_completed, b.laps_completed);
+        assert_eq!(p.best_lap_s, b.best_lap_s);
+        assert_eq!(p.incident_count, b.incident_count);
+    }
+    Seen {
+        combined,
+        limits_event: !limits.is_empty(),
+    }
+}
+
+/// The grid index of the car that [`Cutter`] drives in the constructed track-limits race. It
+/// carries a steward penalty in [`STEWARDS`].
+const CUTTER: usize = 3;
+
+/// The standard driver, except that on one 40 m stretch it steers the whole car beyond the edge
+/// on the side it is already on. It cannot avoid track limits there, whatever the ruleset.
+struct Cutter {
+    driver: Driver,
+    from_m: f64,
+}
+
+impl RaceDriver for Cutter {
+    fn control(&mut self, input: &DriverInput<'_>) -> Controls {
+        let mut c = self.driver.control(input);
+        let p = input.position;
+        if p.s_m > self.from_m && p.s_m < self.from_m + 40.0 {
+            let away = if p.offset_m < 0.0 { -1.0 } else { 1.0 };
+            let target = away * (input.track.width_m() / 2.0 + 2.0);
+            c.steer = (0.15 * (target - p.offset_m) - 1.5 * p.heading_error_rad).clamp(-0.6, 0.6);
+        }
+        c
+    }
+
+    fn line_offset_m(&self, track: &TrackModel, s_m: f64) -> f64 {
+        RaceDriver::line_offset_m(&self.driver, track, s_m)
+    }
+
+    fn planned_lap_s(&self) -> f64 {
+        RaceDriver::planned_lap_s(&self.driver)
+    }
+}
+
+/// `request` with the standard driver in every car but [`CUTTER`], which runs wide at
+/// `cut_frac` of the lap.
+fn race_with_cutter(request: &Value, cut_frac: f64) -> RaceResponse {
+    run_race_with(&parse(request), &mut |i, spec, track, seed, line| {
+        let driver = Driver::with_line(spec, track, line, seed);
+        if i == CUTTER {
+            let from_m = cut_frac * track.length_m();
+            Box::new(Cutter { driver, from_m })
+        } else {
+            Box::new(driver)
+        }
+    })
+    .unwrap()
+}
+
 /// One `penalty` event per penalised car at time 0, charged to lap 1, right after the start
 /// event in grid order; none for a car with 0. Across tracks and seeds the penalty adds to
 /// track-limits time and never changes frames.
@@ -223,84 +442,56 @@ fn penalty_events_at_time_zero_and_driving_unchanged() {
     for (k, track) in TRACKS.iter().enumerate() {
         for seed in [3u32, 11] {
             let plain = request_json(track, 4, 2, seed + k as u32);
-            let base = race(&plain);
-            let mut req = with_penalty(&plain, 3, json!(12.25));
-            req["cars"][1]["penalty_s"] = json!(600);
-            req["cars"][2]["penalty_s"] = json!(0);
-            let pen = race(&req);
-            assert_eq!(
-                pen.replay.as_ref().unwrap().frames,
-                base.replay.as_ref().unwrap().frames,
-                "{track} seed {seed}"
+            let seen = check_stewards(
+                &format!("{track} seed {seed}"),
+                &race(&plain),
+                &race(&with_stewards(&plain)),
             );
-            let ev = events(&pen);
-            assert_eq!(ev[0].kind, ReplayEventType::Start);
-            let at_zero: Vec<_> = ev
-                .iter()
-                .filter(|e| e.kind == ReplayEventType::Penalty && e.t_s == 0.0)
-                .map(|e| (e.car, e.lap, e.time_s, e.x, e.y, e.source))
-                .collect();
-            assert_eq!(
-                at_zero,
-                vec![
-                    (
-                        1,
-                        Some(1),
-                        Some(600.0),
-                        None,
-                        None,
-                        Some(PenaltySource::Stewards)
-                    ),
-                    (
-                        3,
-                        Some(1),
-                        Some(12.25),
-                        None,
-                        None,
-                        Some(PenaltySource::Stewards)
-                    )
-                ]
-            );
-            assert_eq!(ev[1].kind, ReplayEventType::Penalty);
-            assert_eq!(ev[2].kind, ReplayEventType::Penalty);
-            assert_eq!(ev.len(), events(&base).len() + 2);
-            // Every other penalty event is track limits: after time 0 and with no source.
-            let limits: Vec<_> = ev
-                .iter()
-                .filter(|e| e.kind == ReplayEventType::Penalty && e.t_s > 0.0)
-                .collect();
-            assert!(limits.iter().all(|e| e.source.is_none()), "{limits:?}");
-            assert!(
-                ev.iter()
-                    .filter(|e| e.source.is_some())
-                    .all(|e| e.kind == ReplayEventType::Penalty && e.t_s == 0.0)
-            );
-            if !limits.is_empty() {
-                limits_events += 1;
-            }
-            for (i, extra) in [(1usize, 600.0), (2, 0.0), (3, 12.25), (0, 0.0)] {
-                let id = format!("car{}", i + 1);
-                let find = |r: &RaceResponse| {
-                    r.result
-                        .classification
-                        .iter()
-                        .find(|c| c.car_id == id)
-                        .cloned()
-                        .unwrap()
-                };
-                let (b, p) = (find(&base), find(&pen));
-                let limits = b.penalty_s.unwrap_or(0.0);
-                if limits > 0.0 && extra > 0.0 {
-                    combined += 1;
-                }
-                let expected = (limits + extra > 0.0).then(|| round3(limits + extra));
-                assert_eq!(p.penalty_s, expected, "{track} seed {seed} {id}");
-                assert!((p.total_time_s - (b.total_time_s + extra)).abs() < 0.0015);
-                assert_eq!(p.laps_completed, b.laps_completed);
-                assert_eq!(p.best_lap_s, b.best_lap_s);
-            }
+            combined += seen.combined;
+            limits_events += usize::from(seen.limits_event);
         }
     }
+
+    // The standard driver rarely leaves the road, so whether those races hold a track-limits
+    // excursion depends on the ruleset and the driver of the day. Build one on purpose: a car
+    // that carries a steward penalty is made to run wide, and the two penalties must add.
+    let mut tried = Vec::new();
+    let built = TRACKS.iter().chain(MORE_TRACKS).find_map(|track| {
+        [0.35, 0.55, 0.75].into_iter().find_map(|frac| {
+            let plain = request_json(track, 4, 2, 3);
+            let base = race_with_cutter(&plain, frac);
+            let cutter = row(&base, CUTTER as u32);
+            let off = base.result.incidents.iter().any(|i| {
+                i.kind == IncidentType::TrackLimits
+                    && i.car_id.as_deref() == Some(cutter.car_id.as_str())
+            });
+            if off && cutter.penalty_s.is_some_and(|p| p > 0.0) {
+                Some((format!("{track} cutter at {frac}"), plain, base, frac))
+            } else {
+                tried.push(format!("{track} at {frac}: {:?}", cutter.penalty_s));
+                None
+            }
+        })
+    });
+    let (label, plain, base, frac) = built
+        .unwrap_or_else(|| panic!("the cutter never drew a track-limits penalty; tried {tried:?}"));
+    eprintln!(
+        "{combined} natural steward and track-limits combinations, {limits_events} natural \
+         races with a track-limits event; built {label}"
+    );
+    let seen = check_stewards(
+        &label,
+        &base,
+        &race_with_cutter(&with_stewards(&plain), frac),
+    );
+    assert!(
+        seen.combined > 0,
+        "{label}: the cutter's penalties did not combine"
+    );
+    assert!(seen.limits_event, "{label}: no track-limits penalty event");
+    combined += seen.combined;
+    limits_events += usize::from(seen.limits_event);
+
     assert!(
         combined > 0,
         "no race combined a steward penalty with track limits"

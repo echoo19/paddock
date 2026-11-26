@@ -45,10 +45,17 @@ import {
 } from '../src/showcase/timeline';
 import { headlineFigure, roleLabel, signedSeconds, voteText } from '../src/showcase/text';
 import { formatLapTime } from '../src/lib/format';
-import { carTimesText, gapText, trackDeltaText, undoText } from '../src/showcase/Inquiry';
+import {
+  carTimesText,
+  gapText,
+  retiredOn,
+  trackDeltaText,
+  undoText,
+} from '../src/showcase/Inquiry';
 import { costGap, undoes } from '../src/showcase/decisions';
 import { comparedText } from '../src/showcase/Summary';
 import { heroRunId } from '../src/showcase/Hero';
+import { labelled } from '../src/showcase/BuildChart';
 
 // ---- The fixture bundle, read the way the page reads it ----
 
@@ -692,14 +699,31 @@ describe('a decision read from both of its costs', () => {
     expect(undoes(s.changes).size).toBe(0);
   });
 
-  it('says a run that did not finish in words, never as a time against laps x 300 s', () => {
-    expect(trackDeltaText({ with_s: 900, without_s: 182.1, delta_s: 717.9 }, 3)).toBe(
-      'The final car did not finish',
-    );
-    expect(trackDeltaText({ with_s: 182.1, without_s: 900, delta_s: -717.9 }, 3)).toBe(
+  it('says a run that did not finish in words, from its status, never as a time', () => {
+    const t = {
+      with_s: 900,
+      without_s: 182.1,
+      delta_s: 717.9,
+      with_run_id: 'a',
+      without_run_id: 'b',
+    };
+    expect(trackDeltaText({ ...t, with_status: 'dnf' })).toBe('The final car did not finish');
+    expect(trackDeltaText({ ...t, delta_s: -717.9, without_status: 'dnf' })).toBe(
       'Did not finish with it undone',
     );
-    expect(trackDeltaText({ with_s: 182.1, without_s: 180, delta_s: 2.1 }, 3)).toBe('+2.100 s');
+    expect(trackDeltaText({ ...t, with_status: 'dnf', without_status: 'dnf' })).toBe(
+      'Neither car finished',
+    );
+    // Absent is finished; a total at the bound is not guessed at.
+    expect(trackDeltaText({ ...t, delta_s: 2.1 })).toBe('+2.100 s');
+    const d = {
+      in_final_car: {
+        status: 'evaluated' as const,
+        delta_s: 717.9,
+        tracks: [{ ...t, track_id: 'long-reach', with_status: 'dnf' }],
+      },
+    };
+    expect(retiredOn(d, (id) => id)).toBe('With it the final car did not finish on long-reach');
   });
 
   it('marks a decision whose costs disagree, in the inquiry, with both figures', async () => {
@@ -786,5 +810,32 @@ describe('the summary says what it compared and whether it is a demonstration', 
     expect(heroRunId({ ...index.hero, run_id: undefined, replay: 'data/replay-race_x1.js' })).toBe(
       'race_x1',
     );
+  });
+});
+
+describe('the lap chart labels', () => {
+  it('labels the newest point always, and an earlier one only where it does not run into another', () => {
+    // Five equal times in a row, as a long real build had: only some can carry their label.
+    const same = [0, 30, 60, 90, 120].map((x) => ({ x, y: 20, text: '1:01.256' }));
+    const out = labelled(same);
+    expect(out[out.length - 1]).toBe(true);
+    expect(out.filter(Boolean).length).toBeLessThan(same.length);
+    // Kept labels never overlap: 8 characters at about 6.8 px each.
+    const kept = same.filter((_, i) => out[i]).map((p) => p.x);
+    for (let i = 1; i < kept.length; i++)
+      expect(kept[i]! - kept[i - 1]!).toBeGreaterThanOrEqual(54);
+    // Points far apart, or on different heights, all keep theirs.
+    expect(
+      labelled([
+        { x: 0, y: 10, text: '59.9' },
+        { x: 200, y: 10, text: '59.8' },
+      ]),
+    ).toEqual([true, true]);
+    expect(
+      labelled([
+        { x: 0, y: 10, text: '59.9' },
+        { x: 10, y: 40, text: '59.8' },
+      ]),
+    ).toEqual([true, true]);
   });
 });

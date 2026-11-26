@@ -78,7 +78,13 @@ export class FixtureTeams {
     return rows.map((r) => {
       if (play?.id !== r.session_id) return r;
       const v = play.current();
-      return { ...r, phase: v.state.phase, round: v.state.round, turn: v.state.turn };
+      return {
+        ...r,
+        phase: v.state.phase,
+        round: v.state.round,
+        rounds: v.config.rounds,
+        turn: v.state.turn,
+      };
     });
   }
 
@@ -175,7 +181,10 @@ class TeamPlay {
     let n = 0;
     for (const r of this.rows) {
       if (r.kind === 'design') {
-        if (r.change === null || out.some((x) => x.kind === 'change' && x.change === r.change))
+        if (
+          r.data.change === null ||
+          out.some((x) => x.kind === 'change' && x.data.change === r.data.change)
+        )
           out.push(r);
         continue;
       }
@@ -188,7 +197,7 @@ class TeamPlay {
       if (
         r.kind === 'design' &&
         !out.includes(r) &&
-        out.some((x) => x.kind === 'change' && x.change === r.change)
+        out.some((x) => x.kind === 'change' && x.data.change === r.data.change)
       )
         out.push(r);
     return out;
@@ -222,22 +231,30 @@ class TeamPlay {
         turn: {
           seq: r.seq,
           seat: r.seat as TeamRole,
-          round: r.round as number,
+          round: r.data.round as number,
           how:
             r.kind === 'turn_end'
               ? 'end_turn'
-              : r.reason === 'timeout_not_joined'
+              : r.data.reason === 'timeout_not_joined'
                 ? 'timeout_not_joined'
                 : 'timeout',
         },
       });
     else if (r.kind === 'signoff')
+      // The sign-off's phase event carries the sign-off itself, as the server's does.
       this.emit({
         type: 'team_phase',
         session_id,
         seq: r.seq,
         phase: 'inquiry',
-        round: r.round as number,
+        round: r.data.round as number,
+        signoff: {
+          by: r.data.by === 'automatic' ? 'automatic' : 'race_engineer',
+          at: r.at,
+          design_state: r.data.design_state as number,
+          entry_id: typeof r.data.entry_id === 'string' ? r.data.entry_id : '',
+          has_note: typeof r.data.note === 'string',
+        },
       });
   }
 
@@ -276,7 +293,7 @@ class TeamPlay {
     let turn: TeamRole | null = 'aero';
     if (lastTurn) {
       const i = ORDER.indexOf(lastTurn.seat as TeamRole);
-      const r = lastTurn.round as number;
+      const r = lastTurn.data.round as number;
       const last = i === ORDER.length - 1;
       round = last ? r + 1 : r;
       turn = ORDER[(i + 1) % ORDER.length] ?? null;
@@ -289,7 +306,7 @@ class TeamPlay {
     const phase: TeamPhase =
       this.phase === 'build' &&
       lastTurn?.seat === 'race_engineer' &&
-      (lastTurn.round as number) >= this.full.config.rounds
+      (lastTurn.data.round as number) >= this.full.config.rounds
         ? 'signoff'
         : this.phase;
     return {

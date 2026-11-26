@@ -190,6 +190,7 @@ Contracts first (the team session and what the showcase reads), then the server 
 - The `revert_test` budget is enforced, and the tool is absent in the conditions that should not have it.
 - The audit flags a transcript containing a non-Paddock tool call by a seat without the private brief (from the seat with the brief it is a note; see SPEC, "Isolation").
 - The exported showcase plays in a headless browser with networking disabled, including the guess and reveal flow, with screenshots saved to `artifacts/screens/`.
+- The showcase's analysis view shows every team side by side (time by seat, votes against the truth, reasons checked, how the build was used) from the bundle's own data, hides what would give a team's truth away until that team is guessed or revealed, and opens the team or decision a chart draws.
 - Replays are identical when re-simulated from their seeds.
 
 ## Testing and verification

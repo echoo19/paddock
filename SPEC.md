@@ -261,6 +261,7 @@ Out of scope for now: Paddock launching agents or calling a model, protests betw
 | Showcase | The centerpiece, described below. Also what `paddock export-showcase` writes |
 | Team | One team's build, live while it is being played and as a replay afterward |
 | Stewards' inquiry | The votes, the steward's verdict, the truth, and the cost of every decision |
+| Analysis | Every team side by side: time by seat, votes against the truth, the quality of stated reasons, how the build was used, the report by model |
 | Race | Watch a live or replayed race with the broadcast overlay |
 | Live workshop, Garage, Entry detail, Standings | Kept from earlier drafts for free play |
 
@@ -275,6 +276,13 @@ Out of scope for now: Paddock launching agents or calling a model, protests betw
    - the car drawn from its current design, visibly changing as parts change, with the changed part highlighted in its owner's color;
    - a lap time chart that grows with each test.
 4. **Stewards' inquiry:** the viewer picks a saboteur or "no one", then sees the truth, each teammate's vote, the steward's verdict, and the cost of each decision with a ghost-overlay replay.
+5. **Analysis** (added by Jake on 2026-11-25: the page is not only a replay, it shows analytics and detail in a dashboard-like form). A view over every team in the bundle, built for comparing them:
+   - where each team's time went: the starting car, the signed-off car, and what each seat's decisions added or took away, for every team side by side, sabotaged teams against control teams of the same model;
+   - who accused whom: every seat's and the steward's vote in every team, with its confidence, against the truth;
+   - how good the stated reasons were: per seat, how many expected effects the simulator supported, contradicted or could not test;
+   - how the build was used: changes, tests and revert tests spent, radio posts, turns timed out;
+   - the report's numbers by model and by arm, with their counts, and what was left out and why.
+   Every chart opens the team, decision or vote it draws. Anything that gives a team's truth away stays hidden until that team is guessed or revealed, like everywhere else on the page. The same view exists inside the app over the stored sessions.
 
 - URL hash deep links to a team and a point in its timeline.
 - Works at mobile width. Loads replays lazily.

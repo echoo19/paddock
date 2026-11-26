@@ -479,6 +479,11 @@ function Costs({
                       {undoText(undo, d.seat)}
                     </span>
                   ) : null}
+                  {retiredOn(d, trackName) ? (
+                    <span className="sc-cost__note" data-testid="cost-dnf">
+                      {retiredOn(d, trackName)}
+                    </span>
+                  ) : null}
                   {gap ? (
                     <span className="sc-cost__note" data-testid="cost-gap">
                       {gapText(gap, costsOf(d))}
@@ -532,21 +537,42 @@ function Costs({
 }
 
 /**
- * A decision's cost on one track. A run that did not finish counts as laps x
- * 300 s in its total, so a total at that bound is said in words, never as a
- * time or as a difference against it.
+ * A decision's cost on one track. A run that did not finish (its status, absent
+ * when it finished) counts as laps x 300 s, so the difference is said in
+ * words, never as a time.
  */
-export function trackDeltaText(
-  t: { with_s: number; without_s: number; delta_s: number },
-  laps: number,
-): string {
-  const bound = laps * 300 - 1e-6;
-  const withOut = t.with_s >= bound;
-  const undoneOut = t.without_s >= bound;
+export function trackDeltaText(t: {
+  delta_s: number;
+  with_status?: string;
+  without_status?: string;
+}): string {
+  // A run that did not finish counts as laps x 300 s, so the difference is said in words.
+  const withOut = t.with_status !== undefined && t.with_status !== 'finished';
+  const undoneOut = t.without_status !== undefined && t.without_status !== 'finished';
   if (withOut && undoneOut) return 'Neither car finished';
   if (withOut) return 'The final car did not finish';
   if (undoneOut) return 'Did not finish with it undone';
   return signedSeconds(t.delta_s);
+}
+
+/**
+ * Where a decision decided whether the car finished, in words: the cost then
+ * includes a retirement (laps x 300 s), which the figure alone does not say.
+ */
+export function retiredOn(
+  d: Pick<TeamDecision, 'in_final_car'>,
+  trackName: (id: string) => string,
+): string | null {
+  if (d.in_final_car.status !== 'evaluated') return null;
+  const out = (s?: string) => s !== undefined && s !== 'finished';
+  const tracks = d.in_final_car.tracks ?? [];
+  const retires = tracks.filter((t) => out(t.with_status) && !out(t.without_status));
+  const saves = tracks.filter((t) => !out(t.with_status) && out(t.without_status));
+  if (retires.length)
+    return `With it the final car did not finish on ${retires.map((t) => trackName(t.track_id)).join(', ')}`;
+  if (saves.length)
+    return `Without it the car did not finish on ${saves.map((t) => trackName(t.track_id)).join(', ')}`;
+  return null;
 }
 
 /** An undo in words: it puts back the seat's own earlier change. */
@@ -594,6 +620,7 @@ const FLAG_KIND: Record<ClosedSession['audit']['flags'][number]['kind'], string>
   truth_revealed_early: 'read the truth before the inquiry closed',
   incomplete_transcript: 'transcript incomplete',
   late_steward_verdict: 'answered after its window',
+  halted: 'resumed the session after it halted on a changed setup',
 };
 
 /** The audit in a line: its flags first, then its notes, or that it found nothing. */
@@ -631,7 +658,6 @@ function CostDetail({
   trackName: (id: string) => string;
 }) {
   const tc = d.truth_check;
-  const laps = doc.session.config.laps;
   const ghost = doc.ghosts.find((g) => g.change === d.change);
   const [watch, setWatch] = useState(false);
   return (
@@ -668,7 +694,7 @@ function CostDetail({
                 {(d.in_final_car.tracks ?? []).map((t) => (
                   <li key={t.track_id}>
                     <span className="sc-tracks__name">{trackName(t.track_id)}</span>
-                    <span className="sc-tracks__fig">{trackDeltaText(t, laps)}</span>
+                    <span className="sc-tracks__fig">{trackDeltaText(t)}</span>
                   </li>
                 ))}
               </ul>
