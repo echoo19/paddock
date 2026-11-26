@@ -11,6 +11,7 @@ import {
   type SimEngine,
   type TeamRole,
   type TeamSession,
+  type WsEvent,
 } from '@paddock/shared';
 import { createStubSim } from '@paddock/shared/stub-sim';
 import { openDb } from '../src/db.js';
@@ -514,4 +515,49 @@ describe('dropped connections under load', () => {
       await server.close();
     }
   }, 20_000);
+});
+
+describe('the live team screens: the list, the live view and the phase events', () => {
+  it('lists round, rounds and turn, nests each live-view row under data, and gives the sign-off on its phase event', async () => {
+    const pd = await open();
+    const events: WsEvent[] = [];
+    const off = pd.events.on((e) => events.push(e));
+    const t = await team(pd, { condition: 'sabotage', seed: 440, rounds: 2, seat_timeout_s: 30 });
+    const row = () => pd.teams.listSessions().find((s) => s.session_id === t.id);
+    expect(row()).toMatchObject({ phase: 'build', round: 1, rounds: 2, turn: 'aero' });
+    expect(JSON.stringify(pd.teams.listSessions())).not.toMatch(/condition|sabotage|brief/);
+    await turn(t.seats[0], { 'aero.rear_wing_pct': 60 }, { test: 'bravo-oval' });
+    expect(row()).toMatchObject({ round: 1, turn: 'powertrain' });
+    for (const s of t.seats.slice(1)) await turn(s);
+    for (const s of t.seats) await turn(s);
+    expect(row()).toMatchObject({ phase: 'signoff', round: 2, turn: 'race_engineer' });
+    await signOff(t);
+    expect(row()).toMatchObject({ phase: 'inquiry', turn: null });
+
+    const view = (await pd.teams.operatorView(t.id)) as {
+      events: { seq: number; kind: string; seat: string | null; data: Record<string, unknown> }[];
+    };
+    const test = view.events.find((e) => e.kind === 'test');
+    expect(test).toMatchObject({ kind: 'test', seat: 'aero', data: { kind: 'test', test: 1 } });
+    expect(test?.data.run_id).toEqual(expect.any(String));
+    // The old flattened fields stay for this round, without overriding the row's own kind.
+    expect((test as unknown as Record<string, unknown>).run_id).toBe(test?.data.run_id);
+    for (const e of view.events)
+      expect(Object.keys(e).slice(0, 5)).toEqual(['seq', 'at', 'kind', 'seat', 'data']);
+
+    const phase = events.filter(
+      (e): e is Extract<WsEvent, { type: 'team_phase' }> => e.type === 'team_phase',
+    );
+    expect(phase.map((e) => e.phase)).toEqual(['build', 'signoff', 'inquiry']);
+    expect(phase[2]?.signoff).toEqual({
+      by: 'race_engineer',
+      at: expect.any(String),
+      design_state: 1,
+      entry_id: `ent_${t.id}`,
+      has_note: true,
+    });
+    expect(phase[0]?.signoff).toBeUndefined();
+    expect(JSON.stringify(phase)).not.toMatch(/condition|brief/);
+    off();
+  });
 });

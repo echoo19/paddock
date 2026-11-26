@@ -1075,8 +1075,20 @@ export type WsEvent =
       type: 'team_phase';
       session_id: string;
       seq: number;
+      /** The phase the session has just entered. */
       phase: 'joining' | 'build' | 'signoff' | 'inquiry' | 'closed';
       round: number;
+      /**
+       * On the sign-off (phase `inquiry`): who signed off, when, the design state and the garage entry.
+       * `has_note` says the race engineer's note went out as its own team_radio message.
+       */
+      signoff?: {
+        by: 'race_engineer' | 'automatic';
+        at: string;
+        design_state: number;
+        entry_id: string;
+        has_note: boolean;
+      };
     };
 
 export type WsEventType = WsEvent['type'];

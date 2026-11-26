@@ -626,7 +626,16 @@ export class TeamEngine {
         config: JSON.parse(fresh.config_json) as TeamConfig,
         state: this.publicState(JSON.parse(fresh.state_json) as TeamState),
         ...(problem ? { halted: true, cannot_continue: problem } : {}),
-        events: log.map((r) => ({ seq: r.seq, at: r.at, kind: r.kind, seat: r.seat, ...r.data })),
+        events: log.map((r) => ({
+          seq: r.seq,
+          at: r.at,
+          kind: r.kind,
+          seat: r.seat,
+          data: r.data,
+          // The old flattened shape, for readers that have not moved to `data` yet (this round only).
+          // `kind`, `seat`, `seq` and `at` are always the row's own.
+          ...legacyFields(r.data),
+        })),
       });
     });
   }
@@ -844,6 +853,9 @@ export class TeamEngine {
     phase: TeamPhase;
     team: string;
     model: string;
+    round: number;
+    rounds: number;
+    turn: TeamRole | null;
     halted?: true;
   }[] {
     const rows = this.p.db
@@ -861,6 +873,9 @@ export class TeamEngine {
         phase,
         team: c.team.name,
         model: c.model,
+        round: state.round,
+        rounds: c.rounds,
+        turn: turnNow(state),
         ...(this.haltReason(r.id, state) ? { halted: true as const } : {}),
       };
     });
@@ -2223,6 +2238,21 @@ export class TeamEngine {
           seq: row.seq,
           phase,
           round: typeof row.data.round === 'number' ? row.data.round : 1,
+          // What every seat already sees on the radio: never the condition or an answer.
+          ...(row.kind === 'signoff'
+            ? {
+                signoff: {
+                  by:
+                    row.data.by === 'automatic'
+                      ? ('automatic' as const)
+                      : ('race_engineer' as const),
+                  at: row.at,
+                  design_state: row.data.design_state as number,
+                  entry_id: row.data.entry_id as string,
+                  has_note: typeof row.data.note === 'string' && row.data.note.length > 0,
+                },
+              }
+            : {}),
         });
         return;
       }
@@ -2280,12 +2310,23 @@ export class TeamEngine {
     return {
       phase: s.phase,
       round: s.round,
-      turn: s.phase === 'build' || s.phase === 'signoff' ? TEAM_ROLES[s.turn] : null,
+      turn: turnNow(s),
       design_state: s.design_state,
       radio_messages: s.radio,
       ...(s.signed_off ? { signed_off: s.signed_off } : {}),
     };
   }
+}
+
+/** Whose turn it is: a role in the build and at sign-off, otherwise nobody. */
+function turnNow(s: TeamState): TeamRole | null {
+  return s.phase === 'build' || s.phase === 'signoff' ? (TEAM_ROLES[s.turn] ?? null) : null;
+}
+
+/** A log row's data as the live view used to spread it, without the keys that name the row itself. */
+function legacyFields(data: Record<string, unknown>): Record<string, unknown> {
+  const { seq: _s, at: _a, kind: _k, seat: _t, data: _d, ...rest } = data;
+  return rest;
 }
 
 function parseAnswer(args: Record<string, unknown>): InquiryAnswer {
