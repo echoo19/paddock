@@ -114,7 +114,7 @@ export function fixtureCars(): FixtureCar[] {
           gear_ratios: [3.4, 2.4, 1.8, 1.4, 1.12],
           final_drive: 4.1,
         },
-        aero: { front_wing_pct: 90, rear_wing_pct: 95 },
+        aero: { front_wing_pct: 88, rear_wing_pct: 95 },
         tires: { compound: 'soft', width: 'wide' },
         brakes: { size_tier: 3, bias_front_pct: 62 },
       }),
@@ -128,7 +128,7 @@ export function fixtureCars(): FixtureCar[] {
       notes: 'As close to the minimum mass as the rules allow, with soft tires for grip.',
       design: design('Featherlight', 3, 'roadster', ['#fb923c', '#fff7ed', '#7c2d12'], {
         chassis: {
-          wheelbase_m: 2.5,
+          wheelbase_m: 2.75,
           track_width_m: 1.65,
           weight_dist_front_pct: 55,
           roll_stiffness_front_pct: 45,
@@ -596,5 +596,11 @@ export function buildFixtures(): Map<string, string> {
   put('entries.json', entries);
   for (const [name, value] of inspectionFixtures(entries, ruleset, track, sim)) put(name, value);
   for (const [name, value] of storyFixtures(ruleset, track, sim, cars)) put(name, value);
+  // The ruleset these recordings were made under, byte for byte, so a page that
+  // re-runs them (packages/web/scripts/fixture-data.ts) uses the same numbers.
+  out.set(
+    'ruleset.recorded.json',
+    readFileSync(join(repoRoot, 'rules', 'formula-a-v1.json'), 'utf8'),
+  );
   return out;
 }

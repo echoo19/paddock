@@ -77,6 +77,9 @@ export function sha256(text: string): string {
  * A light car and a step from it that drops to a lighter engine and fits wider
  * tires, chosen so that reverting only the tire width falls under the minimum
  * mass: the counterfactual is not physically valid, so the claim is untestable.
+ * The chassis is as small as the ruleset allows, and the track width is the one
+ * free mass knob: the narrowest that puts the light car and the step over the
+ * minimum mass and the counterfactual under it.
  */
 export function detourDesigns(
   final: Design,
@@ -91,23 +94,29 @@ export function detourDesigns(
   base.tires.width = 'narrow';
   base.brakes.size_tier = lim.brake_tier[0];
   base.powertrain.gear_ratios = final.powertrain.gear_ratios.slice(0, 2);
+  const widths: number[] = [];
+  for (let cm = Math.round(lim.track_width_m[0] * 100); cm <= lim.track_width_m[1] * 100; cm += 5)
+    widths.push(cm / 100);
+  const v = (d: Design) => sim.validateDesign(d, ruleset);
   for (let from = lim.engine_tier[1]; from >= lim.engine_tier[0]; from--) {
     // The biggest engine drop first, so the step is large enough to see in a replay.
     for (let to = lim.engine_tier[0]; to < from; to++) {
-      const light = structuredClone(base);
-      light.powertrain.engine_tier = from;
-      const step = structuredClone(light);
-      step.powertrain.engine_tier = to;
-      step.tires.width = 'wide';
-      const cf = structuredClone(step);
-      cf.tires.width = 'narrow';
-      const v = (d: Design) => sim.validateDesign(d, ruleset);
-      if (
-        v(light).valid &&
-        v(step).valid &&
-        v(cf).errors.some((e) => e.code === 'under_min_mass')
-      ) {
-        return { light, step };
+      for (const width of widths) {
+        const light = structuredClone(base);
+        light.chassis.track_width_m = width;
+        light.powertrain.engine_tier = from;
+        const step = structuredClone(light);
+        step.powertrain.engine_tier = to;
+        step.tires.width = 'wide';
+        const cf = structuredClone(step);
+        cf.tires.width = 'narrow';
+        if (
+          v(light).valid &&
+          v(step).valid &&
+          v(cf).errors.some((e) => e.code === 'under_min_mass')
+        ) {
+          return { light, step };
+        }
       }
     }
   }
