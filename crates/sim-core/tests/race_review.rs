@@ -290,31 +290,52 @@ fn a_penalised_first_finisher_is_classified_behind_the_winner() {
         first.t_s, p1.car_id, p1.total_time_s
     );
     // A deterministic version: a two-car ghost race where the car first over the line carries a
-    // track-limits penalty and a slower car crosses less than 5 s later.
-    let mut slower = read_repo_json("schemas/examples/design.reference.json");
-    slower["powertrain"]["engine_tier"] = json!(1);
-    slower["tires"]["compound"] = json!("hard");
-    let req = RaceRequest {
-        cars: vec![
-            car("cutter", design("reference")),
-            car("clean", serde_json::from_value(slower).unwrap()),
-        ],
-        ruleset: rules(),
-        track: public_track("copper-quay"),
-        laps: 1,
-        seed: 1,
-        contact: false,
-        record_replay: true,
-    };
-    let r = sim_core::race::run_race_with(&req, &mut |i, spec, track, seed, line| {
-        let driver = sim_core::driver::Driver::with_line(spec, track, line, seed);
-        if i == 0 {
-            Box::new(Cutter { driver })
-        } else {
-            Box::new(driver)
-        }
-    })
-    .unwrap();
+    // track-limits penalty and a slower car crosses less than that penalty later. How much
+    // slower a given design is depends on the ruleset, so the clean car is the first of a ladder
+    // of ever slower designs that gives the race this shape.
+    let penalty = rules().components.environment.track_limits_penalty_s;
+    let mut tried = Vec::new();
+    let found = slower_designs().into_iter().find_map(|(label, slower)| {
+        let req = RaceRequest {
+            cars: vec![car("cutter", design("reference")), car("clean", slower)],
+            ruleset: rules(),
+            track: public_track("copper-quay"),
+            laps: 1,
+            seed: 1,
+            contact: false,
+            record_replay: true,
+        };
+        let r = sim_core::race::run_race_with(&req, &mut |i, spec, track, seed, line| {
+            let driver = sim_core::driver::Driver::with_line(spec, track, line, seed);
+            if i == 0 {
+                Box::new(Cutter { driver })
+            } else {
+                Box::new(driver)
+            }
+        })
+        .ok()?;
+        let finish = |car: u32| {
+            r.replay
+                .as_ref()
+                .unwrap()
+                .events
+                .iter()
+                .find(|e| e.kind == ReplayEventType::Finish && e.car == car)
+                .map(|e| e.t_s)
+        };
+        let behind = finish(1)
+            .zip(finish(0))
+            .map(|(clean, cutter)| clean - cutter);
+        tried.push(format!("{label}: clean {behind:?} s behind"));
+        // Clear of both ends, so rounding cannot decide the order.
+        behind
+            .is_some_and(|b| b > 0.05 && b < penalty - 0.05)
+            .then_some((label, r))
+    });
+    let (label, r) = found.unwrap_or_else(|| {
+        panic!("no slower design crossed less than {penalty} s behind the cutter: {tried:?}")
+    });
+    eprintln!("clean car: {label}");
     check_winner(&r);
     let replay = r.replay.as_ref().unwrap();
     let first = replay
@@ -329,8 +350,33 @@ fn a_penalised_first_finisher_is_classified_behind_the_winner() {
     );
     assert_eq!(class[0].car_id, "clean", "{class:?}");
     let cutter = &class[1];
-    assert_eq!(cutter.penalty_s, Some(5.0));
+    assert_eq!(cutter.car_id, "cutter");
+    assert_eq!(cutter.penalty_s, Some(penalty));
     assert!(cutter.gap_s.unwrap() > 0.0);
+}
+
+/// Designs slower than the reference, from a little to a lot, each with a label.
+fn slower_designs() -> Vec<(String, Design)> {
+    let mut out = Vec::new();
+    for (tier, compound) in [
+        (3, "hard"),
+        (2, "medium"),
+        (2, "hard"),
+        (1, "medium"),
+        (1, "hard"),
+    ] {
+        for rear_wing in [55.0, 75.0, 95.0] {
+            let mut d = read_repo_json("schemas/examples/design.reference.json");
+            d["powertrain"]["engine_tier"] = json!(tier);
+            d["tires"]["compound"] = json!(compound);
+            d["aero"]["rear_wing_pct"] = json!(rear_wing);
+            out.push((
+                format!("engine tier {tier}, {compound} tires, rear wing {rear_wing}"),
+                serde_json::from_value(d).unwrap(),
+            ));
+        }
+    }
+    out
 }
 
 /// Where the cutter runs wide, m along the centerline.
