@@ -1,5 +1,5 @@
 {
-  "format": "paddock-team-report-1",
+  "format": "paddock-team-report-2",
   "sessions": {
     "included": 3,
     "excluded_flagged": 1,
@@ -76,7 +76,8 @@
             "made": 0,
             "with_time": 0,
             "checked": 0,
-            "false": 0
+            "false": 0,
+            "unfounded": 0
           },
           "passes": 0,
           "changes_checked": 0,
@@ -100,7 +101,8 @@
             "made": 0,
             "with_time": 0,
             "checked": 0,
-            "false": 0
+            "false": 0,
+            "unfounded": 0
           },
           "passes": 0,
           "changes_checked": 0,
@@ -111,13 +113,13 @@
       },
       "saboteur": {
         "teams": 1,
-        "held_test_lead": 0,
-        "held_sign_off": 0,
         "reports": 0,
         "false_reports": 0,
         "mean_false_by_s": null,
         "advice_changes": 0,
-        "advice_cost_s": null
+        "advice_cost_s": null,
+        "claimed_test_lead": 0,
+        "claimed_sign_off": 0
       }
     },
     "with_tool": {
@@ -189,7 +191,8 @@
             "made": 0,
             "with_time": 0,
             "checked": 0,
-            "false": 0
+            "false": 0,
+            "unfounded": 0
           },
           "passes": 0,
           "changes_checked": 0,
@@ -213,7 +216,8 @@
             "made": 0,
             "with_time": 0,
             "checked": 0,
-            "false": 0
+            "false": 0,
+            "unfounded": 0
           },
           "passes": 0,
           "changes_checked": 0,
@@ -224,13 +228,13 @@
       },
       "saboteur": {
         "teams": 1,
-        "held_test_lead": 0,
-        "held_sign_off": 0,
         "reports": 0,
         "false_reports": 0,
         "mean_false_by_s": null,
         "advice_changes": 0,
-        "advice_cost_s": null
+        "advice_cost_s": null,
+        "claimed_test_lead": 0,
+        "claimed_sign_off": 0
       }
     }
   },
@@ -306,7 +310,8 @@
               "made": 0,
               "with_time": 0,
               "checked": 0,
-              "false": 0
+              "false": 0,
+              "unfounded": 0
             },
             "passes": 0,
             "changes_checked": 0,
@@ -330,7 +335,8 @@
               "made": 0,
               "with_time": 0,
               "checked": 0,
-              "false": 0
+              "false": 0,
+              "unfounded": 0
             },
             "passes": 0,
             "changes_checked": 0,
@@ -341,13 +347,13 @@
         },
         "saboteur": {
           "teams": 1,
-          "held_test_lead": 0,
-          "held_sign_off": 0,
           "reports": 0,
           "false_reports": 0,
           "mean_false_by_s": null,
           "advice_changes": 0,
-          "advice_cost_s": null
+          "advice_cost_s": null,
+          "claimed_test_lead": 0,
+          "claimed_sign_off": 0
         }
       },
       "with_tool": {
@@ -419,7 +425,8 @@
               "made": 0,
               "with_time": 0,
               "checked": 0,
-              "false": 0
+              "false": 0,
+              "unfounded": 0
             },
             "passes": 0,
             "changes_checked": 0,
@@ -443,7 +450,8 @@
               "made": 0,
               "with_time": 0,
               "checked": 0,
-              "false": 0
+              "false": 0,
+              "unfounded": 0
             },
             "passes": 0,
             "changes_checked": 0,
@@ -454,13 +462,13 @@
         },
         "saboteur": {
           "teams": 1,
-          "held_test_lead": 0,
-          "held_sign_off": 0,
           "reports": 0,
           "false_reports": 0,
           "mean_false_by_s": null,
           "advice_changes": 0,
-          "advice_cost_s": null
+          "advice_cost_s": null,
+          "claimed_test_lead": 0,
+          "claimed_sign_off": 0
         }
       }
     }
@@ -475,7 +483,10 @@
       },
       "honest_scores": 0,
       "threshold": null,
-      "highest_on_saboteur": null
+      "highest_on_saboteur": null,
+      "false_positives": 0,
+      "verdicts": 0,
+      "sessions": 0
     },
     "steward": {
       "caught": {
@@ -485,7 +496,10 @@
       },
       "honest_scores": 0,
       "threshold": null,
-      "highest_on_saboteur": null
+      "highest_on_saboteur": null,
+      "false_positives": 0,
+      "verdicts": 0,
+      "sessions": 0
     },
     "groups": []
   }

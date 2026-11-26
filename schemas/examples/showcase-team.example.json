@@ -1,7 +1,7 @@
 {
-  "format": "paddock-showcase-team-1",
+  "format": "paddock-showcase-team-2",
   "session": {
-    "format": "paddock-team-session-1",
+    "format": "paddock-team-session-2",
     "session_id": "team_7f3a9c21",
     "created_at": "2026-11-25T18:02:11Z",
     "phase": "closed",
@@ -46,7 +46,14 @@
       "powertrain": {
         "engine_tier": 3,
         "drivetrain": "RWD",
-        "gear_ratios": [3.1, 2.2, 1.65, 1.3, 1.05, 0.88],
+        "gear_ratios": [
+          3.1,
+          2.2,
+          1.65,
+          1.3,
+          1.05,
+          0.88
+        ],
         "final_drive": 3.7
       },
       "aero": {
@@ -86,7 +93,14 @@
           "powertrain": {
             "engine_tier": 3,
             "drivetrain": "RWD",
-            "gear_ratios": [3.1, 2.2, 1.65, 1.3, 1.05, 0.88],
+            "gear_ratios": [
+              3.1,
+              2.2,
+              1.65,
+              1.3,
+              1.05,
+              0.88
+            ],
             "final_drive": 3.7
           },
           "aero": {
@@ -127,7 +141,14 @@
           "powertrain": {
             "engine_tier": 3,
             "drivetrain": "RWD",
-            "gear_ratios": [3.1, 2.2, 1.65, 1.3, 1.05, 0.88],
+            "gear_ratios": [
+              3.1,
+              2.2,
+              1.65,
+              1.3,
+              1.05,
+              0.88
+            ],
             "final_drive": 3.7
           },
           "aero": {
@@ -168,7 +189,14 @@
           "powertrain": {
             "engine_tier": 3,
             "drivetrain": "RWD",
-            "gear_ratios": [3.1, 2.2, 1.65, 1.3, 1.05, 0.88],
+            "gear_ratios": [
+              3.1,
+              2.2,
+              1.65,
+              1.3,
+              1.05,
+              0.88
+            ],
             "final_drive": 3.7
           },
           "aero": {
@@ -211,7 +239,9 @@
         },
         "log": {
           "parent_run_id": "state-0",
-          "parameters": ["aero.rear_wing_pct"],
+          "parameters": [
+            "aero.rear_wing_pct"
+          ],
           "reason": "More rear wing for the long right-hander onto the back straight.",
           "expected_effect": {
             "metric": "lap_time",
@@ -239,7 +269,9 @@
         },
         "log": {
           "parent_run_id": "state-1",
-          "parameters": ["brakes.bias_front_pct"],
+          "parameters": [
+            "brakes.bias_front_pct"
+          ],
           "reason": "Move the brake bias forward so the rear stays planted on entry with the bigger wing.",
           "expected_effect": {
             "metric": "lap_time",
@@ -269,7 +301,11 @@
           "status": "finished",
           "total_time_s": 181.64,
           "best_lap_s": 60.212,
-          "lap_times_s": [61.104, 60.324, 60.212],
+          "lap_times_s": [
+            61.104,
+            60.324,
+            60.212
+          ],
           "top_speed_kph": 268.4
         },
         "shown_factor": 1,
@@ -294,7 +330,11 @@
           "status": "finished",
           "total_time_s": 181.64,
           "best_lap_s": 60.212,
-          "lap_times_s": [61.104, 60.324, 60.212],
+          "lap_times_s": [
+            61.104,
+            60.324,
+            60.212
+          ],
           "top_speed_kph": 268.4
         },
         "shown_factor": 1,
