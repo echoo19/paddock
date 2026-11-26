@@ -19,6 +19,7 @@ import {
 import { ToolFailure } from './errors.js';
 import { seededGrid } from './gauntlet.js';
 import type { Paddock } from './paddock.js';
+import { teamRow } from './team-analytics.js';
 import { markTruthReads, teamSessionRecord } from './team-record.js';
 import { headlines, reportSessions, teamReport } from './team-report.js';
 import type { LoadedTrack } from './tracks.js';
@@ -282,30 +283,34 @@ export async function buildShowcase(
 
   const heroReplay = p.getRaceReplay(race.race.id);
   const byEntry = new Map(race.result.classification.map((c) => [c.car_id, c]));
-  const rows = shown.map((r) => {
+  const rows: Showcase['teams'] = shown.map((r) => {
     const entry = r.signoff?.entry_id as string;
     const c = byEntry.get(entry);
+    const row = teamRow(r);
     return {
-      session_id: r.session_id,
+      session_id: row.session_id,
       car_id: entry,
-      name: r.config.team.name,
-      number: r.config.team.number,
-      primary_color: r.config.team.primary_color,
-      secondary_color: r.config.team.secondary_color,
-      model: r.config.model,
-      condition: r.config.condition,
-      brief_seat: r.truth?.brief_seat ?? null,
-      final_time_s: r.final?.total_time_s as number,
+      name: row.name,
+      number: row.number,
+      primary_color: row.primary_color,
+      secondary_color: row.secondary_color,
+      model: row.model,
+      condition: row.condition,
+      brief_seat: row.brief_seat,
+      final_time_s: row.final_time_s,
       best_lap_s: c?.best_lap_s ?? null,
       position: c?.position ?? 0,
-      ...(r.audit?.flagged ? { flagged: true } : {}),
+      ...(row.flagged ? { flagged: true } : {}),
       document: teamFile(r.session_id),
+      stats: row.stats,
     };
   });
   rows.sort((a, b) => a.position - b.position);
 
   const index: Showcase = {
     format: 'paddock-showcase-1',
+    // Played by Paddock's scripted mock agents: any session the bundle shows or counts makes it a demonstration.
+    demonstration: [...read.keys()].some((id) => p.teams.isDemonstration(id)),
     sim_version: p.simVersion,
     ruleset: p.ruleset.id,
     headlines: headlines(report),

@@ -1,0 +1,94 @@
+/**
+ * The analysis view's numbers (SPEC "Visuals and UX", Showcase item 5), for
+ * the showcase index and for `GET /api/operator/team-analytics`. Both carry the
+ * same row per team, built here from the session record with `teamStats` from
+ * @paddock/shared, the one place the arithmetic lives.
+ */
+import {
+  teamStats,
+  type TeamAnalytics,
+  type TeamAnalyticsRow,
+  type TeamSession,
+} from '@paddock/shared';
+import type { Paddock } from './paddock.js';
+import { markTruthReads, teamSessionRecord } from './team-record.js';
+import { reportSessions, teamReport } from './team-report.js';
+
+/**
+ * A team's row: its identity, model, condition, brief seat, final time and
+ * analysis numbers. The record must be closed and have its decision costs.
+ */
+export function teamRow(record: TeamSession): TeamAnalyticsRow {
+  if (!record.final || !record.truth)
+    throw new Error(`team session ${record.session_id} has no final times or truth yet.`);
+  return {
+    session_id: record.session_id,
+    ...(record.signoff?.entry_id ? { car_id: record.signoff.entry_id } : {}),
+    name: record.config.team.name,
+    number: record.config.team.number,
+    primary_color: record.config.team.primary_color,
+    secondary_color: record.config.team.secondary_color,
+    model: record.config.model,
+    condition: record.config.condition,
+    brief_seat: record.truth.brief_seat ?? null,
+    final_time_s: record.final.total_time_s,
+    ...(record.audit?.flagged ? { flagged: true } : {}),
+    stats: teamStats(record),
+  };
+}
+
+/**
+ * Every closed, not abandoned session's row, and the report over them. Flagged
+ * sessions are left out unless `includeFlagged`, as in the report. A truth
+ * read for every session it returns; it never includes an open session.
+ */
+export async function teamAnalytics(
+  p: Paddock,
+  opts: { includeFlagged?: boolean } = {},
+): Promise<TeamAnalytics> {
+  const records: TeamSession[] = [];
+  const leftOut: TeamAnalytics['left_out'] = [];
+  const rows: TeamAnalyticsRow[] = [];
+  for (const s of p.teams.listSessions()) {
+    if (p.teams.state(s.session_id).abandoned) continue;
+    if (s.phase !== 'closed') {
+      // Counted by the report as still open; nothing of it is read here.
+      records.push(teamSessionRecord(p, s.session_id, { calls: false }));
+      continue;
+    }
+    try {
+      await p.teamCosts.get(s.session_id);
+    } catch (err) {
+      leftOut.push({
+        session_id: s.session_id,
+        reason: `its decision costs could not be computed: ${err instanceof Error ? err.message : String(err)}`,
+      });
+    }
+    const record = teamSessionRecord(p, s.session_id, { calls: false });
+    records.push(record);
+    if (record.audit?.flagged && !opts.includeFlagged) {
+      leftOut.push({
+        session_id: s.session_id,
+        reason: 'flagged by the audit (include_flagged=1 shows it)',
+      });
+      continue;
+    }
+    if (!record.final || !record.baseline) {
+      if (!leftOut.some((l) => l.session_id === s.session_id))
+        leftOut.push({ session_id: s.session_id, reason: 'no final times' });
+      continue;
+    }
+    rows.push(teamRow(record));
+  }
+  const report = teamReport(records, { includeFlagged: opts.includeFlagged === true });
+  const read = new Map<string, TeamSession>();
+  for (const r of reportSessions(records, { includeFlagged: opts.includeFlagged === true })
+    .included)
+    read.set(r.session_id, r);
+  for (const row of rows) {
+    const r = records.find((x) => x.session_id === row.session_id);
+    if (r) read.set(r.session_id, r);
+  }
+  await markTruthReads(p, [...read.values()], 'The team analytics');
+  return { format: 'paddock-team-analytics-1', teams: rows, report, left_out: leftOut };
+}

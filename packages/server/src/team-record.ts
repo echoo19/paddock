@@ -24,6 +24,7 @@ import type { Paddock } from './paddock.js';
 import { teamAudit } from './team-audit.js';
 import { reportSessions, teamReport } from './team-report.js';
 import { changeOf, radioOf, testOf, turnOf } from './team-shapes.js';
+import { isLogSummary } from './util.js';
 
 export interface RecordOptions {
   /** Include the tool call log (default true). */
@@ -201,6 +202,11 @@ export function teamSessionRecord(p: Paddock, id: string, opts: RecordOptions = 
           ok: r.data.ok === true,
           ...(r.data.ok === true && !sealed ? { result: r.data.result } : {}),
           ...(error ? { error: { code: error.code, message: error.message } } : {}),
+          // Over 2 KiB only a summary was stored: said so, so nobody reads it as the call itself.
+          ...(!sealed && isLogSummary(r.data.args) ? { args_truncated: true } : {}),
+          ...(r.data.ok === true && !sealed && isLogSummary(r.data.result)
+            ? { result_truncated: true }
+            : {}),
         };
       });
   }

@@ -10,6 +10,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import {
   PRIVATE_BRIEF_PHRASES,
   TEAM_ROLES,
+  teamStats,
   validateAs,
   type ShowcaseTeam,
   type Showcase,
@@ -537,17 +538,30 @@ describe('the report', () => {
       rec('c', 'sabotage', 999, []),
     ];
     r = teamReport(records);
+    // Over two models the means are not given: they would weigh each model by its team count.
     expect(r.overall.without_tool.time_lost).toMatchObject({
       lost_s: 6,
-      sabotage_mean_s: 81,
-      control_mean_s: 75,
+      sabotage_mean_s: null,
+      control_mean_s: null,
       compared_sabotage_teams: 2,
       compared_control_teams: 2,
     });
     expect(r.overall.without_tool.sabotage_teams).toBe(3);
     const lost = headlines(r).find((h) => h.id === 'time_lost');
     expect(lost).toMatchObject({ value: 6, teams: 4 });
-    expect(formatTeamReport(r)).toMatch(/sabotage mean 81\.000 s \(2 teams\)/);
+    expect(formatTeamReport(r)).toMatch(/sabotage mean not given, the 2 teams ran different setups or models/);
+    // Within one model they are, and their difference is lost_s.
+    const byA = r.by_model.find((g) => g.model === 'a')?.without_tool.time_lost;
+    expect(byA).toMatchObject({ lost_s: 10, sabotage_mean_s: 110, control_mean_s: 100 });
+    // One model and one setup, but one control weighted three to one: still lost_s is the difference.
+    r = teamReport([
+      rec('a', 'sabotage', 110, []),
+      rec('a', 'control', 100, []),
+      rec('a', 'control', 104, []),
+    ]);
+    const single = r.overall.without_tool.time_lost;
+    expect(single).toMatchObject({ lost_s: 8, sabotage_mean_s: 110, control_mean_s: 102 });
+    expect(formatTeamReport(r)).toMatch(/sabotage mean 110\.000 s \(1 team\)/);
   });
 });
 
@@ -613,8 +627,13 @@ describe('a race between teams, the showcase, and the live view', () => {
       replay: `data/replay-${race.race.id}.js`,
       run_id: race.race.id,
     });
-    // Only the fixture script marks a bundle as a demonstration.
-    expect(index.demonstration).toBeUndefined();
+    // Played by agents that are not Paddock's mock agents: not a demonstration.
+    expect(index.demonstration).toBe(false);
+    // Every row carries the analysis numbers, computed from its record.
+    for (const row of index.teams) {
+      const doc = bundle.files.find((f) => f.key === `team/${row.session_id}`)?.value as ShowcaseTeam;
+      expect(row.stats).toEqual(teamStats(doc.session as TeamSession));
+    }
     const keys = new Set(bundle.files.map((f) => f.key));
     for (const f of bundle.files) {
       expect(f.path).toMatch(/^data\/[a-z]+(-[A-Za-z0-9_-]+)?\.js$/);
