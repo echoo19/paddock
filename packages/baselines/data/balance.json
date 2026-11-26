@@ -2,7 +2,7 @@
   "format": "paddock-balance-2",
   "sim_version": "0.5.1",
   "ruleset_id": "paddock-gt-v1",
-  "ruleset_hash": "7105d2d0f683be2346f4f9584e39ebc2c582b8c01aaba55666b88de62a76073c",
+  "ruleset_hash": "e844a4f162816668bb8b0f42f8dc712e079c8323cbd60c1e962cfdb1d36eb0dc",
   "protocol": {
     "laps": 3,
     "seed": 20261123,
