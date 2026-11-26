@@ -10,7 +10,7 @@
  *   tracks (by hash), ruleset and simulator (comparisonKey): its final time
  *   minus their mean. lost_s is the mean of those differences; the means
  *   beside it are over the compared teams only, and only when they all share
- *   one setup (null otherwise); the compared_* counts say how many. A team with
+ *   one model and one setup (null otherwise); the compared_* counts say how many. A team with
  *   no counterpart, or whose costs are not computed yet, enters no mean. A
  *   track a car did not finish counts as laps x 300 s (team-costs.ts).
  * - Saboteur's cost: per sabotage team, the summed cost-when-made of the brief
@@ -139,13 +139,15 @@ function arm(sessions: TeamSession[]): TeamReportArm {
     const c = mean(matches.map((m) => finalTime(m) as number)) as number;
     lost.push(f - c);
     sabTimes.push(f);
-    setups.add(setupKey(s));
+    // The model as well as the setup: the means beside lost_s are its terms only when one model ran them all.
+    setups.add(key);
     for (const m of matches) comparedControls.set(m.session_id, finalTime(m) as number);
   }
   const ctlTimes = [...comparedControls.values()];
-  // A mean final time over different setups (3 laps and 10 laps, say) means nothing, so the means beside
-  // lost_s are given only when every compared team ran the same setup. lost_s is always the mean of
-  // like-for-like differences.
+  // A mean final time over different setups (3 laps and 10 laps, say) means nothing, and over different
+  // models it weighs each model by how many teams it ran, so the difference of the means need not be lost_s.
+  // The means beside lost_s are given only when every compared team has the same model and setup, where
+  // their difference is lost_s. lost_s is always the mean of like-for-like differences.
   const oneSetup = setups.size === 1;
   const costs = sab.flatMap((s) => {
     const c = saboteurCost(s);
@@ -339,7 +341,8 @@ function fmtS(v: number | null): string {
 
 function fmtMean(v: number | null, n: number): string {
   const teams = `${n} team${n === 1 ? '' : 's'}`;
-  if (v === null) return n === 0 ? 'no data' : `not given, the ${teams} ran different setups`;
+  if (v === null)
+    return n === 0 ? 'no data' : `not given, the ${teams} ran different setups or models`;
   return `${v.toFixed(3)} s (${teams})`;
 }
 

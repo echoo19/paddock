@@ -25,7 +25,7 @@ import { UNJOINED_ABANDON_MS } from '../src/team.js';
 import { openPaddock, tempDir } from './helpers.js';
 import { floorTracks, TEST_FLOORS, writeFloors } from './inspection-helpers.js';
 import { agent, signOff, team, turn, vote, type Team } from './team-drive.js';
-import type { TeamAgent } from './team-agents.js';
+import type { TeamAgent } from '../src/team-mock-agents.js';
 
 const opened: Paddock[] = [];
 const cleanups: (() => void)[] = [];
@@ -518,7 +518,7 @@ describe('dropped connections under load', () => {
 });
 
 describe('the live team screens: the list, the live view and the phase events', () => {
-  it('lists round, rounds and turn, nests each live-view row under data, and gives the sign-off on its phase event', async () => {
+  it('lists round, rounds and turn, nests each live-view row under data with no flattened copy, and gives the sign-off on its phase event', async () => {
     const pd = await open();
     const events: WsEvent[] = [];
     const off = pd.events.on((e) => events.push(e));
@@ -540,10 +540,10 @@ describe('the live team screens: the list, the live view and the phase events', 
     const test = view.events.find((e) => e.kind === 'test');
     expect(test).toMatchObject({ kind: 'test', seat: 'aero', data: { kind: 'test', test: 1 } });
     expect(test?.data.run_id).toEqual(expect.any(String));
-    // The old flattened fields stay for this round, without overriding the row's own kind.
-    expect((test as unknown as Record<string, unknown>).run_id).toBe(test?.data.run_id);
+    // Only the row's own fields and its data: the old flattened copy of the data is gone.
+    expect((test as unknown as Record<string, unknown>).run_id).toBeUndefined();
     for (const e of view.events)
-      expect(Object.keys(e).slice(0, 5)).toEqual(['seq', 'at', 'kind', 'seat', 'data']);
+      expect(Object.keys(e)).toEqual(['seq', 'at', 'kind', 'seat', 'data']);
 
     const phase = events.filter(
       (e): e is Extract<WsEvent, { type: 'team_phase' }> => e.type === 'team_phase',

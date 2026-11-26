@@ -339,6 +339,13 @@ CREATE TABLE IF NOT EXISTS team_transcripts (
   summary_json TEXT,
   PRIMARY KEY (session_id, n)
 );
+-- Sessions played, wholly or in part, by Paddock's scripted mock agents (paddock team play-mock): a showcase
+-- that includes one is a demonstration. Never removed.
+CREATE TABLE IF NOT EXISTS team_demonstrations (
+  session_id TEXT PRIMARY KEY,
+  at TEXT NOT NULL,
+  how TEXT NOT NULL
+);
 `;
 
 export interface OpenedDb {

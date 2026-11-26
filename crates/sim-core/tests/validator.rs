@@ -40,41 +40,129 @@ fn codes(result: &ValidationResult) -> Vec<(String, ValidationErrorCode)> {
         .collect()
 }
 
+fn num(v: &Value) -> f64 {
+    v.as_f64().unwrap_or_else(|| panic!("not a number: {v}"))
+}
+
+/// The cost lines of a design, read straight from the ruleset JSON by the rule SPEC.md
+/// states (tier tables are indexed by tier - 1, wings cost per percent), in report order.
+fn expected_cost_lines(design: &Value, rules: &Value) -> Vec<(&'static str, f64)> {
+    let costs = &rules["costs"];
+    let tier = |v: &Value| usize::try_from(v.as_u64().unwrap() - 1).unwrap();
+    let key = |v: &Value| v.as_str().unwrap().to_owned();
+    vec![
+        (
+            "engine_tier",
+            num(&costs["engine_tier"][tier(&design["powertrain"]["engine_tier"])]),
+        ),
+        (
+            "drivetrain",
+            num(&costs["drivetrain"][key(&design["powertrain"]["drivetrain"])]),
+        ),
+        (
+            "tire_compound",
+            num(&costs["tire_compound"][key(&design["tires"]["compound"])]),
+        ),
+        (
+            "tire_width",
+            num(&costs["tire_width"][key(&design["tires"]["width"])]),
+        ),
+        (
+            "brake_tier",
+            num(&costs["brake_tier"][tier(&design["brakes"]["size_tier"])]),
+        ),
+        (
+            "front_wing",
+            num(&costs["front_wing_per_pct"]) * num(&design["aero"]["front_wing_pct"]),
+        ),
+        (
+            "rear_wing",
+            num(&costs["rear_wing_per_pct"]) * num(&design["aero"]["rear_wing_pct"]),
+        ),
+    ]
+}
+
+fn expected_cost(design: &Value, rules: &Value) -> f64 {
+    expected_cost_lines(design, rules)
+        .iter()
+        .map(|(_, p)| p)
+        .sum()
+}
+
+/// The design's mass from the ruleset JSON (PHYSICS.md section 2).
+fn expected_mass(design: &Value, rules: &Value) -> f64 {
+    let c = &rules["components"];
+    let tier = |v: &Value| usize::try_from(v.as_u64().unwrap() - 1).unwrap();
+    let key = |v: &Value| v.as_str().unwrap().to_owned();
+    num(&c["chassis"]["base_mass_kg"])
+        + num(&design["chassis"]["wheelbase_m"]) * num(&c["chassis"]["mass_per_m_wheelbase_kg"])
+        + num(&design["chassis"]["track_width_m"]) * num(&c["chassis"]["mass_per_m_track_width_kg"])
+        + num(&c["engines"][tier(&design["powertrain"]["engine_tier"])]["mass_kg"])
+        + num(&c["drivetrains"][key(&design["powertrain"]["drivetrain"])]["mass_kg"])
+        + num(&c["tire_widths"][key(&design["tires"]["width"])]["mass_kg"])
+        + num(&c["brakes"][tier(&design["brakes"]["size_tier"])]["mass_kg"])
+        + design["powertrain"]["gear_ratios"]
+            .as_array()
+            .unwrap()
+            .len() as f64
+            * num(&c["gearbox"]["mass_per_gear_kg"])
+}
+
+/// Rounds like the validator's report (costs to 1e-6, mass to 1e-3), so equality is exact.
+fn round(x: f64, places: u32) -> f64 {
+    let f = (0..places).fold(1.0, |f, _| f * 10.0);
+    (x * f).round() / f
+}
+
 #[test]
 fn examples_are_valid_with_costs_mass_and_derived_numbers() {
-    let result = validate(&reference());
+    let rules = rules_value();
+    let cap = num(&rules["budget_cap"]);
+    let reference = reference();
+    let result = validate(&reference);
     assert!(result.valid, "{:?}", result.errors);
-    // engine 24 + RWD 3 + medium 6 + standard 4 + brakes 4 + wings 5 + 6.6
-    assert_eq!(result.cost.total, 52.6);
-    assert_eq!(result.cost.cap, 100.0);
-    assert_eq!(result.cost.remaining, 47.4);
-    let items: Vec<&str> = result
+    let lines = expected_cost_lines(&reference, &rules);
+    let total = round(expected_cost(&reference, &rules), 6);
+    assert_eq!(result.cost.total, total);
+    assert_eq!(result.cost.cap, cap);
+    assert_eq!(result.cost.remaining, round(cap - total, 6));
+    let got: Vec<(&str, f64)> = result
         .cost
         .breakdown
         .iter()
-        .map(|l| l.item.as_str())
+        .map(|l| (l.item.as_str(), l.points))
         .collect();
+    let want: Vec<(&str, f64)> = lines.iter().map(|&(i, p)| (i, round(p, 6))).collect();
+    assert_eq!(got, want);
     assert_eq!(
-        items,
-        [
-            "engine_tier",
-            "drivetrain",
-            "tire_compound",
-            "tire_width",
-            "brake_tier",
-            "front_wing",
-            "rear_wing"
-        ]
+        result.mass_kg,
+        Some(round(expected_mass(&reference, &rules), 3))
     );
-    // 300 + 2.7*30 + 1.75*40 + 118 + 45 + 44 + 20 + 6*5
-    assert_eq!(result.mass_kg, Some(708.0));
-    assert_eq!(result.min_mass_kg, Some(610.0));
+    assert_eq!(result.min_mass_kg, Some(num(&rules["min_mass_kg"])));
+    assert!(result.mass_kg.unwrap() >= num(&rules["min_mass_kg"]));
     let d = result.derived.unwrap();
     assert!(d.peak_power_kw.unwrap() > 100.0);
     assert!(d.theoretical_top_speed_kph.unwrap() > 150.0);
-    assert!((d.aero_balance_front_pct.unwrap() - 41.73).abs() < 0.01);
+    // PHYSICS.md section 3: front share of the wings' and body's lift area.
+    let aero = &rules["components"]["aero"];
+    let cop = num(&aero["body_cop_front_pct"]) / 100.0;
+    let cla_f = num(&aero["body_cl_a"]) * cop
+        + num(&reference["aero"]["front_wing_pct"]) / 100.0 * num(&aero["front_wing_cl_a_max"]);
+    let cla_r = num(&aero["body_cl_a"]) * (1.0 - cop)
+        + num(&reference["aero"]["rear_wing_pct"]) / 100.0 * num(&aero["rear_wing_cl_a_max"]);
+    assert_eq!(
+        d.aero_balance_front_pct.unwrap(),
+        round(100.0 * cla_f / (cla_f + cla_r), 2)
+    );
 
-    assert!(validate(&read_repo_json("schemas/examples/design.minimal.json")).valid);
+    let minimal = read_repo_json("schemas/examples/design.minimal.json");
+    let result = validate(&minimal);
+    assert!(result.valid, "{:?}", result.errors);
+    assert_eq!(result.cost.total, round(expected_cost(&minimal, &rules), 6));
+    assert_eq!(
+        result.mass_kg,
+        Some(round(expected_mass(&minimal, &rules), 3))
+    );
 }
 
 #[test]
@@ -288,34 +376,59 @@ fn non_object_designs_are_reported_not_rejected() {
 
 #[test]
 fn budget_and_minimum_mass() {
+    let rules = rules_value();
+    let cap = num(&rules["budget_cap"]);
+    let min_mass = num(&rules["min_mass_kg"]);
+
     let mut design = reference();
     design["powertrain"]["engine_tier"] = json!(5);
     design["powertrain"]["drivetrain"] = json!("AWD");
     design["tires"]["compound"] = json!("soft");
     design["tires"]["width"] = json!("wide");
+    assert!(
+        expected_cost(&design, &rules) > cap,
+        "case must be over budget"
+    );
     let result = validate(&design);
     assert_eq!(
         codes(&result),
         [(String::new(), ValidationErrorCode::OverBudget)]
     );
-    assert!(result.cost.total > 100.0);
+    assert_eq!(result.cost.total, round(expected_cost(&design, &rules), 6));
+    assert!(result.cost.total > cap);
     assert!(result.cost.remaining < 0.0);
     assert!(
         result.derived.is_some(),
         "derived numbers still help fix the design"
     );
 
-    // Exactly at the cap is fine: 50 + 3 + 14 + 9 + 4 + 0.1 * 80 + 0.12 * 100 = 100.
+    // Exactly at the cap is fine. Under formula-a-v1: engine tier 4, RWD, soft, standard
+    // width, brake tier 3, wings 10/100.
     let mut at_cap = reference();
-    at_cap["powertrain"]["engine_tier"] = json!(5);
+    at_cap["powertrain"]["engine_tier"] = json!(4);
+    at_cap["powertrain"]["drivetrain"] = json!("RWD");
     at_cap["tires"]["compound"] = json!("soft");
-    at_cap["tires"]["width"] = json!("wide");
-    at_cap["aero"]["front_wing_pct"] = json!(80);
+    at_cap["tires"]["width"] = json!("standard");
+    at_cap["brakes"]["size_tier"] = json!(3);
+    at_cap["aero"]["front_wing_pct"] = json!(10);
     at_cap["aero"]["rear_wing_pct"] = json!(100);
+    assert_eq!(
+        round(expected_cost(&at_cap, &rules), 6),
+        cap,
+        "the at-cap case no longer sums to the cap under this ruleset; rebuild it"
+    );
     let result = validate(&at_cap);
-    assert_eq!(result.cost.total, 100.0);
+    assert_eq!(result.cost.total, cap);
+    assert_eq!(result.cost.remaining, 0.0);
     assert!(result.valid, "{:?}", result.errors);
+    // One more percent of front wing goes over.
+    at_cap["aero"]["front_wing_pct"] = json!(11);
+    assert_eq!(
+        codes(&validate(&at_cap)),
+        [(String::new(), ValidationErrorCode::OverBudget)]
+    );
 
+    // The lightest car the limits allow is under the minimum mass, and that is its only error.
     let mut light = reference();
     light["chassis"]["wheelbase_m"] = json!(2.2);
     light["chassis"]["track_width_m"] = json!(1.5);
@@ -324,8 +437,31 @@ fn budget_and_minimum_mass() {
     light["powertrain"]["gear_ratios"] = json!([3.0]);
     light["tires"]["width"] = json!("narrow");
     light["brakes"]["size_tier"] = json!(1);
+    let light_mass = expected_mass(&light, &rules);
+    assert!(light_mass < min_mass, "case must be under the minimum mass");
+    assert!(expected_cost(&light, &rules) <= cap);
     let result = validate(&light);
-    assert!(result.mass_kg.unwrap() < 610.0);
+    assert_eq!(result.mass_kg, Some(round(light_mass, 3)));
+    assert_eq!(result.min_mass_kg, Some(min_mass));
+    assert!(!result.valid);
+    assert_eq!(
+        codes(&result),
+        [(String::new(), ValidationErrorCode::UnderMinMass)]
+    );
+    assert!(result.derived.is_some());
+
+    // Ballast through the ruleset: at exactly the minimum it is valid, a gram under it is not.
+    let mut ballast = rules.clone();
+    let base = num(&ballast["components"]["chassis"]["base_mass_kg"]);
+    ballast["components"]["chassis"]["base_mass_kg"] = json!(base + (min_mass - light_mass));
+    let at_min: Ruleset = serde_json::from_value(ballast.clone()).unwrap();
+    let result = api::validate_design(&light, &at_min).unwrap();
+    assert_eq!(result.mass_kg, Some(min_mass));
+    assert!(result.valid, "{:?}", result.errors);
+    ballast["components"]["chassis"]["base_mass_kg"] =
+        json!(base + (min_mass - light_mass) - 0.001);
+    let under: Ruleset = serde_json::from_value(ballast).unwrap();
+    let result = api::validate_design(&light, &under).unwrap();
     assert_eq!(
         codes(&result),
         [(String::new(), ValidationErrorCode::UnderMinMass)]

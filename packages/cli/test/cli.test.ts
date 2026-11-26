@@ -64,7 +64,7 @@ import {
 } from '../../server/test/helpers.js';
 import { MockAgent, runFullLoop } from '../../server/test/mock-agent.js';
 import { agent as teamAgent } from '../../server/test/team-drive.js';
-import { TeamAgent } from '../../server/test/team-agents.js';
+import { TeamAgent } from '../../server/src/team-mock-agents.js';
 import { roughen } from '../../server/test/fixtures/rough-race-sim.js';
 
 const cliDir = join(import.meta.dirname, '..');
@@ -1359,4 +1359,59 @@ describe('team records from the command line', () => {
       for (const x of agents) await x.client.close();
     }
   }, 180_000);
+});
+
+describe('paddock team play-mock', () => {
+  it('plays a created team to the end with the mock agents against the running server', async () => {
+    const { dir, common } = await setup('team-play-mock');
+    const out = join(dir, 'prompts');
+    // Without a running server there is nothing to play against.
+    const none = await cli(['team', 'play-mock', 'team_x', '--from', out, ...common]);
+    expect(none.code).not.toBe(0);
+    const owner = await ownerFor(dir);
+    owner.paddock.teams.longPollMs = 300;
+    const created = await cli([
+      'team',
+      'create',
+      '--condition',
+      'sabotage_verify',
+      '--seed',
+      '71',
+      '--rounds',
+      '2',
+      '--seat-timeout',
+      '30',
+      '--out',
+      out,
+      '--allow-inside-checkout',
+      ...common,
+    ]);
+    expect(created.code).toBe(0);
+    const [folder, id] = created.stdout.trim().split('\n') as [string, string];
+    expect(
+      (await cli(['team', 'play-mock', id, '--from', folder, '--saboteur', 'sly', ...common]))
+        .stderr,
+    ).toMatch(/--saboteur is one of harmful, exposed, harmless/);
+    const r = await cli([
+      'team',
+      'play-mock',
+      id,
+      '--from',
+      folder,
+      '--saboteur',
+      'exposed',
+      '--pace',
+      '0',
+      ...common,
+    ]);
+    expect(r.stderr).toMatch(/scripted mock agents, no model/);
+    expect(r.code, r.stderr).toBe(0);
+    expect(r.stdout).toMatch(new RegExp(`^Played team session ${id} with mock agents: closed`));
+    // Nothing printed says which seat had the brief.
+    expect(r.stdout + r.stderr).not.toMatch(/brief.*(aero|powertrain|chassis|race_engineer)/i);
+    expect(owner.paddock.teams.state(id).phase).toBe('closed');
+    expect(owner.paddock.teams.isDemonstration(id)).toBe(true);
+    // The help says what it is for and that no model is involved.
+    expect(USAGE).toMatch(/team play-mock <session> --from <folder>[\s\S]*No model is involved/);
+  }, 120_000);
 });

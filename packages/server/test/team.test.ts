@@ -20,7 +20,7 @@ import { startServer, type RunningServer } from '../src/http.js';
 import { createMcpServer, inProcessToolCaller, inProcessToolLister } from '../src/mcp.js';
 import type { Paddock } from '../src/paddock.js';
 import { openPaddock, tempDir } from './helpers.js';
-import { TeamAgent, seatCodeFrom, type Behavior } from './team-agents.js';
+import { TeamAgent, seatCodeFrom, type Behavior } from '../src/team-mock-agents.js';
 
 let p: Paddock | undefined;
 let server: RunningServer | undefined;

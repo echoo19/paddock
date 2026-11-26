@@ -52,6 +52,7 @@ import { getSessionDetail, getTestRunDetail, getTestRunRow, listSessions } from 
 import { callTool, scoringInfo } from './tools.js';
 import { importTranscript, readTeamAudit, TRANSCRIPT_MAX_BYTES } from './team-audit.js';
 import { exportTeamSession, readTeamReport, setOutcomeNote } from './team-record.js';
+import { teamAnalytics } from './team-analytics.js';
 import { buildShowcase, teamRace, type TeamRaceArgs } from './team-showcase.js';
 import { MAX_JSON_DEPTH, errorMessage, isRecord, jsonDepth } from './util.js';
 
@@ -716,6 +717,24 @@ function buildRoutes(
       await readTeamReport(p, { includeFlagged: queryFlag(url, 'include_flagged') }),
     ),
   );
+  // The analysis view in the app: every closed, not abandoned session's showcase row with its numbers, and the
+  // report. A truth read for every session it returns.
+  add('GET', '/api/operator/team-analytics', async ({ res, url }) =>
+    sendJson(
+      res,
+      200,
+      await teamAnalytics(p, { includeFlagged: queryFlag(url, 'include_flagged') }),
+    ),
+  );
+  // `paddock team play-mock` marks the session before its scripted agents play: an export says demonstration.
+  add('POST', '/api/operator/teams/:id/demonstration', async (ctx) => {
+    const body = await ctx.body();
+    const how =
+      isRecord(body) && typeof body.how === 'string' && /^[\w .:-]{1,100}$/.test(body.how)
+        ? body.how
+        : 'play-mock';
+    sendJson(ctx.res, 200, p.teams.markDemonstration(param(ctx, 'id'), how));
+  });
   add('POST', '/api/operator/team-races', async (ctx) => {
     const body = await ctx.body();
     sendJson(ctx.res, 200, await teamRace(p, teamRaceArgs(body)));

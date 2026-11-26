@@ -49,4 +49,4 @@ pub use types::*;
 pub use vehicle::{AirScale, CarState, Controls, DT, STEP_HZ, StepOutput, WheelOutput};
 
 /// Simulator version. Recorded in every telemetry, replay, and race result.
-pub const SIM_VERSION: &str = "0.5.1";
+pub const SIM_VERSION: &str = "0.6.0";

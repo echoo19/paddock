@@ -2,23 +2,11 @@
  * Driving team sessions by hand in tests: seats as real in-process MCP
  * clients (TeamAgent), stepped turn by turn.
  */
-import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import type { CreateTeamArgs, CreateTeamResult } from '@paddock/shared';
-import { createMcpServer, inProcessToolCaller, inProcessToolLister } from '../src/mcp.js';
 import type { Paddock } from '../src/paddock.js';
-import { TeamAgent, type Behavior } from './team-agents.js';
+import { inProcessAgent, type TeamAgent } from '../src/team-mock-agents.js';
 
-export async function agent(
-  pd: Paddock,
-  prompt: string,
-  behavior: Exclude<Behavior, 'saboteur'> | 'auto' = 'honest',
-): Promise<TeamAgent> {
-  const a = new TeamAgent(prompt, behavior);
-  const [x, y] = InMemoryTransport.createLinkedPair();
-  await createMcpServer(inProcessToolCaller(pd), inProcessToolLister(pd)).connect(y);
-  await a.connect(x);
-  return a;
-}
+export const agent = inProcessAgent;
 
 export interface Team {
   id: string;

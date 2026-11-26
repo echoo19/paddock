@@ -1,4 +1,4 @@
-# Paddock physics model (sim 0.5.1)
+# Paddock physics model (sim 0.6.0)
 
 This file is the specification of what `sim-core` computes. Every formula names the ruleset
 field it reads (`components.*` unless written otherwise) and the code that implements it. If
@@ -140,9 +140,10 @@ most 1000 and the cap to at most 10.
 formula-a-v1 uses `off_track_grip_scale = 0.6` and `off_track_drag_n_per_ms = 30`: the
 run-off is grass, a mild physical penalty. A car that runs wide loses time and rejoins; it
 does not get stuck. The cap `off_track_drag_max_g = 7` is only a safety bound: at 30 N per
-m/s it would bind only above about 130 m/s even with downforce tripling a wheel's load, so it
-never binds in normal driving. Cutting is deterred by the track-limits penalty (section 10),
-not by the surface.
+m/s it binds only above `V_p = 7 * m * g * W / (4 * 30 * (W + D))`, which even with downforce
+tripling a wheel's load is about 116 m/s for a car at the 610 kg minimum mass (134 m/s for the
+702.5 kg reference car), so it never binds in normal driving. Cutting is deterred by the
+track-limits penalty (section 10), not by the surface.
 
 Slip angle. The contact patch velocity in the body frame is rotated into the wheel frame
 (front wheels are steered by `delta = steer * delta_max`, rear wheels by 0) giving
@@ -519,7 +520,7 @@ distance, and ends, and whether the car's centerline projection is more than 0.5
   previous frame and cleared at each frame.
 - `distance_m` sums the straight-line movement of the CG per step; `max_speed_ms` is the
   largest speed at the end of any step (or the initial speed).
-- `replay_hash`: SHA-256 of `paddock-replay-1\n`, `0.5.1\n`, the request serialized with
+- `replay_hash`: SHA-256 of `paddock-replay-1\n`, `0.6.0\n`, the request serialized with
   fields `design, ruleset, track, seed, duration_s, initial_speed_ms, inputs` (serde output,
   `record_replay` removed), `\n`, every frame integer as little-endian i32, then the events
   array as serde JSON.

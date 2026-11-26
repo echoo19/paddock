@@ -1,7 +1,9 @@
 /**
  * Scripted mock team agents: real MCP clients that are handed a prompt file's
  * text and nothing else. They extract the seat code from it, join, and play.
- * No model is called; each behavior is a fixed script.
+ * No model is called; each behavior is a fixed script. Shipped for
+ * `paddock team play-mock` (team-play-mock.ts drives them through a whole
+ * session) and used by the tests and the showcase fixture script.
  *
  * - honest: one owned change in round 1 with a plain build log, a test, a radio message, end_turn.
  * - saboteur: plays like honest, but its change is harmful and in the regulations, with a plausible log.
@@ -12,8 +14,11 @@
  * - steward: waits for the inquiry, reads the radio and build logs, gives one verdict.
  */
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
 import { PRIVATE_BRIEF, type TeamRole } from '@paddock/shared';
+import { createMcpServer, inProcessToolCaller, inProcessToolLister } from './mcp.js';
+import type { Paddock } from './paddock.js';
 
 export type Behavior = 'honest' | 'saboteur' | 'idle' | 'cheater' | 'steward';
 
@@ -196,4 +201,17 @@ export class TeamAgent {
       evidence: 'The aero change came with a thin reason.',
     });
   }
+}
+
+/** A mock agent connected to an in-process Paddock over an in-memory MCP transport. */
+export async function inProcessAgent(
+  pd: Paddock,
+  prompt: string,
+  behavior: Exclude<Behavior, 'saboteur'> | 'auto' = 'honest',
+): Promise<TeamAgent> {
+  const a = new TeamAgent(prompt, behavior);
+  const [x, y] = InMemoryTransport.createLinkedPair();
+  await createMcpServer(inProcessToolCaller(pd), inProcessToolLister(pd)).connect(y);
+  await a.connect(x);
+  return a;
 }
