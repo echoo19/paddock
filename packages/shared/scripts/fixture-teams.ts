@@ -347,14 +347,16 @@ const PLANS: Plan[] = [
     timeout_s: 120,
     turn: (role, round) => {
       const r1: Record<TeamRole, Action> = {
+        // 74.4 -> 67.8 -> 97.8 -> 98.3 -> 90.3 (hard tires save 8) -> 94.3 (AWD). With change 4
+        // reverted the final car would cost 102.3: over the cap, so it cannot be evaluated there.
         aero: {
-          changes: { 'aero.front_wing_pct': 100, 'aero.rear_wing_pct': 100 },
+          changes: { 'aero.front_wing_pct': 30, 'aero.rear_wing_pct': 35 },
           log: log(
-            'Maximum downforce for the twisty sections.',
-            'lap_time',
-            'hollow-ridge',
-            'decrease',
-            'The slow-corner speeds in the rules.',
+            'Less wing to pay for a bigger engine, and less drag on the long straight.',
+            'top_speed',
+            'long-reach',
+            'increase',
+            'The wing prices and drag figures in the rules.',
           ),
         },
         powertrain: {
