@@ -628,7 +628,16 @@ test('the analysis hides each team until it is revealed, without moving a row', 
   // The largest costs are marked, sparingly, and listed under the board.
   const marked = await page.locator('[data-harm="true"]').count();
   expect(marked).toBeGreaterThan(0);
-  expect(marked).toBeLessThanOrEqual(3);
+  // Three, and any cell that ties with the third as written: equal figures are marked alike.
+  const figs = await page
+    .locator('[data-harm="true"] [data-testid="analysis-cost"]')
+    .allTextContents();
+  expect(new Set(figs).size).toBeLessThanOrEqual(3);
+  const allFigs = await page
+    .locator('[data-panel="time"] [data-testid="analysis-cost"]')
+    .allTextContents();
+  for (const f of new Set(figs))
+    expect(allFigs.filter((x) => x === f).length).toBe(figs.filter((x) => x === f).length);
   await expect(page.getByTestId('analysis-cost-link')).toHaveCount(marked);
   await page.evaluate(() => window.scrollTo(0, 0));
   await shot(page, 'analysis-revealed-1440x900');

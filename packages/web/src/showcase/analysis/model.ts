@@ -332,7 +332,8 @@ export interface Harm {
 /**
  * The largest costs on the board: the seats whose decisions added the most
  * time when made, whoever made them, among revealed teams only (so marking one
- * says nothing about a hidden team), at least half a second, at most `n`.
+ * says nothing about a hidden team), at least half a second, `n` of them and
+ * any that tie with the last.
  */
 export function largestHarms(teams: readonly AnalysisTeam[], n = 3, floor = 0.5): Harm[] {
   const all: Harm[] = [];
@@ -349,7 +350,12 @@ export function largestHarms(teams: readonly AnalysisTeam[], n = 3, floor = 0.5)
           sabotaged: t.truth.sabotaged,
         });
   }
-  return all.sort((a, b) => b.made_s - a.made_s).slice(0, n);
+  all.sort((a, b) => b.made_s - a.made_s);
+  // A tie at the cut as the board writes it (two decimals) is marked too: two
+  // equal figures, one marked and one not, would say they differ.
+  const shown = (v: number) => v.toFixed(2);
+  const last = all[n - 1];
+  return last ? all.filter((h, i) => i < n || shown(h.made_s) === shown(last.made_s)) : all;
 }
 
 /** What a vote was, against the truth. */

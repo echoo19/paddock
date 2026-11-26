@@ -335,14 +335,19 @@ describe('numbers', () => {
     }
   });
 
-  it('marks the largest costs on the board: revealed teams only, at least 0.5 s, three at most', () => {
+  it('marks the largest costs on the board: revealed teams only, at least 0.5 s, three and their ties', () => {
     const all = analysisTeams(index.teams, () => true);
     const harms = largestHarms(all);
     expect(harms.length).toBeGreaterThan(0);
-    expect(harms.length).toBeLessThanOrEqual(3);
     const every = all.flatMap((t) => t.truth!.seats.map((s) => s.made_s ?? -Infinity));
     const sorted = every.filter((v) => v >= 0.5).sort((a, b) => b - a);
-    expect(harms.map((h) => h.made_s)).toEqual(sorted.slice(0, 3));
+    const cut = sorted[Math.min(3, sorted.length) - 1]!;
+    expect(harms.map((h) => h.made_s)).toEqual(
+      sorted.filter((v, i) => i < 3 || v.toFixed(2) === cut.toFixed(2)),
+    );
+    // Every cell that shows the same figure as a marked one is marked.
+    const figures = new Set(harms.map((h) => h.made_s.toFixed(2)));
+    expect(sorted.filter((v) => figures.has(v.toFixed(2)))).toHaveLength(harms.length);
     expect(largestHarms(analysisTeams(index.teams, () => false))).toEqual([]);
     const view = mount();
     fireEvent.click(view.getByTestId('analysis-reveal-all'));
