@@ -20,7 +20,6 @@ import {
   analysisTeams,
   armOf,
   columnScale,
-  finalCost,
   groupTeams,
   largestHarms,
   niceStep,
@@ -258,14 +257,6 @@ describe('numbers', () => {
     expect(cell.querySelector('.bd-bar__fill')).toBeNull();
   });
 
-  it('a final-car 0 with nothing measured behind it reads as not measured', () => {
-    expect(finalCost(null, 0)).toBeNull();
-    expect(finalCost(null, null)).toBeNull();
-    // Beside a measured cost when made, 0 may be real (a decision undone later): left as it is.
-    expect(finalCost(1.5, 0)).toBe(0);
-    expect(finalCost(1.5, -0.2)).toBe(-0.2);
-  });
-
   it('a rate with nothing behind it reads "Not measured" in the report', () => {
     const view = mount();
     fireEvent.click(view.getByTestId('analysis-reveal-all'));
@@ -363,15 +354,12 @@ describe('numbers', () => {
     expect(view.getAllByTestId('analysis-cost-link')).toHaveLength(harms.length);
   });
 
-  it('files a team with the revert tool under it even with a budget of 0', () => {
+  it('files a team by its revert tool, not its budget', () => {
     const s = statsOf(rows[0]!.session_id);
-    expect(armOf({ ...s, revert_budget: 0, revert_tool: true } as ShowcaseTeamStats)).toBe('with');
-    expect(armOf({ ...s, revert_budget: 4, revert_tool: false } as ShowcaseTeamStats)).toBe(
-      'without',
-    );
-    // A bundle written before the flag: the budget says.
-    expect(armOf({ ...s, revert_budget: 0 })).toBe('without');
-    expect(armOf({ ...s, revert_budget: 4 })).toBe('with');
+    expect(armOf({ ...s, revert_budget: 0, revert_tool: true })).toBe('with');
+    expect(armOf({ ...s, revert_budget: 4, revert_tool: false })).toBe('without');
+    // Every fixture team is filed by its own flag.
+    for (const r of rows) expect(armOf(r.stats)).toBe(r.stats!.revert_tool ? 'with' : 'without');
   });
 });
 

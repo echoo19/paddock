@@ -1047,7 +1047,7 @@ session and linked back into it).
   Net), Votes (the four seats and the steward), Reasons (the four seats), Usage (Tests, Revert,
   Chg, Radio, Lost). Seat names are short codes with a 2px underline in the role color, the full
   name in the title. Teams group by model, then without the revert test before with it (the arm
-  is public: the `revert_tool` flag, or the budget in an older bundle), each group in the hero
+  is public: the `revert_tool` flag, never the budget), each group in the hero
   race's order under a 22px heading row ("sample-model-a No revert test"). Rows are 36px with a
   rule hairline between; figures are 13px tabular, right-aligned. At 1440x900 and 1280x720 six
   teams in four groups fit under the summary strip with the key; eight teams fit at 1440x900.

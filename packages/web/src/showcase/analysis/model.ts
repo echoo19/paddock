@@ -128,16 +128,10 @@ export interface AnalysisGroup {
 
 const statsOf = (row: AnalysisRow): ShowcaseTeamStats | undefined => row.stats;
 
-/**
- * The arm, from the public `revert_tool` flag where the bundle carries it, so
- * a team with the tool and a budget of 0 is filed with the tool; from the
- * budget otherwise (a bundle written before the flag).
- */
+/** The arm, from the public `revert_tool` flag: a team may have the tool with a budget of 0. */
 export function armOf(stats: ShowcaseTeamStats | undefined): Arm | null {
   if (!stats) return null;
-  const flag = (stats as { revert_tool?: unknown }).revert_tool;
-  if (typeof flag === 'boolean') return flag ? 'with' : 'without';
-  return stats.revert_budget > 0 ? 'with' : 'without';
+  return stats.revert_tool ? 'with' : 'without';
 }
 
 function usageOf(s: ShowcaseTeamStats): Usage {
@@ -148,7 +142,7 @@ function usageOf(s: ShowcaseTeamStats): Usage {
     shared_tests: s.shared_tests,
     revert_tests: s.revert_tests,
     revert_budget: s.revert_budget,
-    revert_tool: armOf(s) === 'with',
+    revert_tool: s.revert_tool,
     radio_posts: s.radio_posts,
     timeouts: s.timeouts,
     turns: s.seats.reduce((a, x) => a + x.turns, 0),
@@ -184,7 +178,7 @@ function truthOf(row: AnalysisRow, s: ShowcaseTeamStats): TeamTruth {
     seats: ROLES.map((role) => {
       const x = s.seats.find((y) => y.seat === role);
       const made = x?.cost_when_made_s ?? null;
-      const fin = finalCost(made, x?.cost_in_final_car_s ?? null);
+      const fin = x?.cost_in_final_car_s ?? null;
       return {
         seat: role,
         hadBrief: brief === role,
@@ -356,18 +350,6 @@ export function largestHarms(teams: readonly AnalysisTeam[], n = 3, floor = 0.5)
         });
   }
   return all.sort((a, b) => b.made_s - a.made_s).slice(0, n);
-}
-
-/**
- * A seat's cost in the final car, or null when nothing behind it was measured.
- * The bundle writes 0 where a seat's decisions could not be evaluated in the
- * final car; it is read as not measured when its cost when made could not be
- * measured either. A 0 beside a measured cost when made is left as it is: the
- * row alone cannot tell it from a decision later undone by another.
- */
-export function finalCost(made: number | null, fin: number | null): number | null {
-  if (fin === 0 && made === null) return null;
-  return fin;
 }
 
 /** What a vote was, against the truth. */
