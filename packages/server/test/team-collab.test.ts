@@ -980,3 +980,58 @@ describe('paddock team play-mock with the collaboration scripts', () => {
     }
   });
 });
+
+describe('settings in the prompts, and sessions stored before the settings existed', () => {
+  it('writes the settings into one prompt for all four seats, and reads an old session as it was', async () => {
+    const { seatCodeFrom } = await import('../src/team-mock-agents.js');
+    const { PRIVATE_BRIEF, seatPromptTemplate } = await import('@paddock/shared');
+    const pd = await open();
+    const settings = {
+      telemetry: 'shared',
+      instruments: 'noisy',
+      duties: 'assigned',
+      objective: 'build',
+    } as const;
+    const created = pd.teams.create({ condition: 'sabotage', seed: 81, ...settings });
+    const texts = created.files.slice(0, 4).map((f) => {
+      const t = f.text.replace(seatCodeFrom(f.text), '{{SEAT_CODE}}');
+      return t.endsWith(PRIVATE_BRIEF) ? t.slice(0, -PRIVATE_BRIEF.length) : t;
+    });
+    for (const t of texts) expect(t).toBe(seatPromptTemplate(settings));
+    expect(texts[0]).toMatch(/Test readings are shared/);
+    expect(texts[0]).toMatch(/Timing is imperfect/);
+    expect(texts[0]).toMatch(/The race engineer holds both duties/);
+    expect(texts[0]).toMatch(/kit car/);
+    expect(texts[0]).not.toMatch(/0\.3 percent|one test in ten/);
+    expect(seatPromptTemplate()).toMatch(/Test readings are private/);
+    expect(seatPromptTemplate()).toMatch(/go to whoever volunteers/);
+    const brief = created.files.find((f) => f.text.endsWith(PRIVATE_BRIEF));
+    expect(brief?.text).toMatch(/what you report about your tests, the advice you give/);
+
+    // An old session: no settings in its config, no duties in its state.
+    const old = pd.teams.create({ condition: 'control', seed: 82 });
+    const row = pd.db
+      .prepare('SELECT config_json, state_json FROM team_sessions WHERE id = ?')
+      .get(old.session_id) as { config_json: string; state_json: string };
+    const config = JSON.parse(row.config_json) as Record<string, unknown>;
+    for (const k of ['telemetry', 'instruments', 'duties', 'objective']) delete config[k];
+    const state = JSON.parse(row.state_json) as Record<string, unknown>;
+    delete state.duties;
+    pd.db
+      .prepare('UPDATE team_sessions SET config_json = ?, state_json = ? WHERE id = ?')
+      .run(JSON.stringify(config), JSON.stringify(state), old.session_id);
+    expect(pd.teams.config(old.session_id)).toMatchObject({
+      telemetry: 'shared',
+      instruments: 'exact',
+      duties: 'assigned',
+      objective: 'shakedown',
+    });
+    expect(pd.teams.state(old.session_id).duties).toEqual({
+      test_lead: 'race_engineer',
+      sign_off: 'race_engineer',
+    });
+    const record = teamSessionRecord(pd, old.session_id);
+    expect(record.config).toMatchObject({ telemetry: 'shared', duties: 'assigned' });
+    expect(record.private_messages).toEqual([]);
+  });
+});
