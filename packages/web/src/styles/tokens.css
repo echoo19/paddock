@@ -122,10 +122,8 @@
   --shift-exit: 3px; /* leave distance, half the enter */
   --delay-skeleton: 120ms;
 
-  /* The showcase (DESIGN.md section 10): the summary strip's figures, the
-     statement under it, and the truth arriving once, by a wipe. */
-  --fs-headline: 40px;
-  --lh-headline: 44px;
+  /* The showcase (DESIGN.md section 10): the statement under the strip, and
+     the truth arriving once, by a wipe. */
   --fs-lede: 16px;
   --lh-lede: 26px;
   --dur-reveal: 360ms; /* the truth line and the cost bars, once per reveal */

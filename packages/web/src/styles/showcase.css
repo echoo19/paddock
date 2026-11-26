@@ -22,7 +22,7 @@
   width: 100%;
   max-width: calc(var(--measure) + 2 * var(--sp-8));
   margin: 0 auto;
-  padding: var(--sp-6) var(--sp-8) var(--sp-12);
+  padding: var(--sp-4) var(--sp-8) var(--sp-12);
 }
 
 .sc-page[data-state='ready'] {
@@ -112,7 +112,7 @@
   flex-wrap: wrap;
   align-items: baseline;
   gap: var(--sp-1) var(--sp-4);
-  margin-bottom: var(--sp-4);
+  margin-bottom: var(--sp-3);
 }
 
 .sc-head__title {
@@ -163,8 +163,8 @@
 .sc-headline {
   display: grid;
   grid-template-rows: auto 1fr;
-  gap: var(--sp-2);
-  padding: var(--sp-4) var(--sp-6) var(--sp-4) 0;
+  gap: var(--sp-1);
+  padding: var(--sp-3) var(--sp-6) var(--sp-3) 0;
 }
 
 .sc-headline + .sc-headline {
@@ -173,8 +173,9 @@
 }
 
 .sc-headline__label {
-  font-size: var(--fs-title);
-  line-height: var(--lh-title);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  font-weight: var(--fw-semibold);
 }
 
 .sc-headline__figs {
@@ -186,16 +187,16 @@
 /* The two figures share their rows, so both labels sit on one line under figures of two sizes. */
 .sc-fig {
   display: grid;
-  grid-template-rows: var(--lh-headline) auto auto;
+  grid-template-rows: var(--lh-display) auto auto;
   align-content: start;
   align-items: end;
-  gap: 2px;
+  gap: 0;
   min-width: 0;
 }
 
 .sc-fig__value {
-  font-size: var(--fs-headline);
-  line-height: var(--lh-headline);
+  font-size: var(--fs-display);
+  line-height: var(--lh-display);
   font-weight: var(--fw-semibold);
   letter-spacing: -0.01em;
   white-space: nowrap;
@@ -203,22 +204,22 @@
 
 .sc-fig__unit {
   margin-left: 2px;
-  font-size: var(--fs-figure);
+  font-size: var(--fs-title);
   font-weight: var(--fw-medium);
   letter-spacing: 0;
   color: var(--ink-2);
 }
 
 .sc-fig--with .sc-fig__value {
-  font-size: var(--fs-figure);
-  line-height: var(--lh-figure);
+  font-size: var(--fs-heading);
+  line-height: var(--lh-heading);
   font-weight: var(--fw-medium);
   color: var(--ink-2);
 }
 
 .sc-fig--with .sc-fig__unit {
   margin-left: 2px;
-  font-size: var(--fs-body);
+  font-size: var(--fs-small);
 }
 
 .sc-fig__value--absent,
@@ -231,7 +232,7 @@
 }
 
 .sc-fig__arm {
-  margin-top: var(--sp-1);
+  margin-top: 2px;
   font-size: var(--fs-small);
   line-height: var(--lh-small);
   color: var(--ink-2);
@@ -244,9 +245,19 @@
   text-wrap: pretty;
 }
 
+/* What a time-lost figure compared gains its model once those teams are
+   revealed: two lines are kept for it from the start, so a reveal moves nothing. */
+.sc-headline[data-id='time_lost'] .sc-fig__count {
+  display: -webkit-box;
+  min-height: calc(2 * var(--lh-micro));
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
 .sc-statement {
   max-width: var(--measure-text);
-  margin-top: var(--sp-3);
+  margin-top: var(--sp-2);
   font-size: var(--fs-body);
   line-height: var(--lh-body);
   color: var(--ink-2);
@@ -1767,6 +1778,12 @@
 
   .sc-summary__arms > :first-child {
     grid-column: 2;
+  }
+
+  /* Narrower columns: the compared model may take a third line once revealed. */
+  .sc-headline[data-id='time_lost'] .sc-fig__count {
+    min-height: calc(3 * var(--lh-micro));
+    -webkit-line-clamp: 3;
   }
 
   .sc-headline,

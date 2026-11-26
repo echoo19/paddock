@@ -7,7 +7,7 @@
  * The analysis is `#/analysis`, with a link to each of its sections.
  */
 import type { TeamRole } from '@paddock/shared';
-import { SECTIONS, type AnalysisSection } from './analysis/model';
+import { sectionOf, type AnalysisSection } from './analysis/model';
 
 /** Where in a team's inquiry a link points: one seat's decisions, or one vote. */
 export type InquiryFocus =
@@ -38,9 +38,8 @@ export function parseShowcasePath(
   const [head, team, tail] = parts;
   if (head === 'analysis') {
     if (parts.length === 1) return { view: 'analysis' };
-    if (parts.length === 2 && (SECTIONS as readonly string[]).includes(team!))
-      return { view: 'analysis', section: team as AnalysisSection };
-    return null;
+    const section = parts.length === 2 ? sectionOf(team) : undefined;
+    return section ? { view: 'analysis', section } : null;
   }
   if (head !== 'team' || !team) return null;
   if (parts.length > 3 || (tail !== undefined && tail !== 'inquiry')) return null;
