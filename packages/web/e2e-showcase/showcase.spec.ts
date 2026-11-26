@@ -522,11 +522,13 @@ test('the analysis opens cold from disk, shows every team, and loads no team or 
   expect(files).toEqual(['index.js']);
   await shot(page, 'analysis-1440x900');
   await shot(page, 'analysis-1440x900-full', true);
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await shot(page, 'analysis-1280x720');
 });
 
 test('the analysis hides each team until it is revealed, without moving the others', async ({
   page,
-}) => {
+}, info) => {
   await open(page, '#/analysis/time');
   const rows = page.getByTestId('analysis-row');
   const order = async () => rows.evaluateAll((els) => els.map((e) => e.getAttribute('data-team')));
@@ -546,7 +548,15 @@ test('the analysis hides each team until it is revealed, without moving the othe
     .locator(`[data-testid="analysis-row"]:not([data-team="${target.session_id}"])`)
     .last()
     .boundingBox();
+  await targetRow.scrollIntoViewIfNeeded();
   await targetRow.getByTestId('analysis-reveal').click();
+  // The arrival, frame by frame: the row fades in and its bars wipe out from zero, once.
+  const frames: Buffer[] = [];
+  for (let i = 0; i < 6; i++) {
+    frames.push(await targetRow.screenshot());
+    await page.waitForTimeout(70);
+  }
+  await filmstrip(page, 'filmstrip-analysis-reveal', frames, info, 1);
   await expect(targetRow).toHaveAttribute('data-revealed', 'true');
   await expect(targetRow.getByTestId('analysis-cost')).toHaveCount(4);
   await expect(targetRow.locator('[data-brief="true"]')).toHaveCount(1);

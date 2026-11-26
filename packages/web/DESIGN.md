@@ -924,6 +924,12 @@ whole car and the first leaderboard row are on the opening screen at 1280x720 an
 - **The transport** is the race playback bar's anatomy at 40px: the one filled orange control
   (play), the clock, the scrubber with a 3px tick per change in its owner's role color and a dot
   per test (a ring for a revert test), and 1x, 2x, 4x.
+- **Turns.** The radio panel's head carries a two-segment control, Radio and Turns. Turns lists
+  every seat's turn, round by round: the seat (role tag), what it did ("Change 3: Roll stiffness
+  front 52% → 49%", "Test 1 on Hollow Ridge, 3:20.097", "Timed out, turn skipped", "Passed"), and
+  how many posts it made. A turn is a button: it moves the build to that turn's last moment,
+  paused, so the car, the chart and the status show it done and it is still that seat's turn; the
+  turn in play is raised. The scrubber stays; the list is the step-by-step way through.
 - **The radio.** A row per post, a 7.5rem column for the seat (its name with a 2px underline in
   its role color, as a car label carries its livery) and the text. Paddock's posts about a change
   are drawn from the change itself: "Change 1", each parameter "Front wing 50% → 34%", the
@@ -951,6 +957,9 @@ whole car and the first leaderboard row are on the opening screen at 1280x720 an
   ("Named Aero", "No saboteur", "Timed out, no answer" with a clock in ink 3), a check in ink or
   an x in danger against the truth, the confidence, the evidence in quotes. The seat with the
   brief is marked "Had the brief, not scored". No steward answer reads as that.
+- **Largest decisions.** At most three decisions per team, each at least 0.5 s and a quarter of
+  the largest in the final car, whoever made them, carry their number and figure at 600 (the
+  rest are 500), so the eye finds what mattered before reading who did it.
 - **Costs.** One row per decision in the order made, every row on one diverging scale: zero a 1px
   ink 3 line, slower to the right in caution, faster to the left in series 1, the figure signed
   ("+2.420 s", "−10.063 s", a true minus), the truth check's mark. The seat with the brief is
@@ -1003,3 +1012,81 @@ The operator's view of team sessions inside the app (SPEC.md, "Visuals and UX", 
   revealed early, later answers flagged, cannot be undone) and asks again with a danger button
   beside "Keep it sealed". Once read, a closed session shows the showcase's inquiry, question
   first; an early reveal shows the truth line and says the answers and costs come at the close.
+
+## 12. The analysis
+
+Every team side by side (SPEC.md, "Visuals and UX", Showcase item 5): `src/showcase/analysis/`,
+in the showcase at `#/analysis` (a tab in the exported page's masthead, beside Race and teams;
+inline over the region in the app's `#/showcase`) and in the app as the Teams screen's Analysis
+tab. It reads only the index's per-team `stats` and the report, computed by the server; it never
+loads a team document or a replay and never computes a number itself.
+
+- **Shape.** A section index (Time, Votes, Reasons, Usage, Report) that sticks to the top while
+  the tables scroll, with the count of teams revealed and Reveal all briefs; then five sections
+  parted by an edge hairline, each a title (16/600) and at most one line of definition. Four are
+  tables with one row per team; the fifth is the report. No cards, no tiles, no donuts, no legend
+  boxes; the numbers sit in the rows and the marks sit beside them.
+- **Grouping.** Teams by model, then without the revert test before with it (the arm is public:
+  it is in the build's own budget), each group in the hero race's order, under a heading row
+  ("sample-model-a No revert test 2 teams"). Nothing in the grouping reads the truth, so a
+  reveal never moves a row, and the sabotaged and control teams the report compares already sit
+  together.
+- **Hidden until revealed.** `analysisTeams` copies a team's condition, brief seat, votes, costs
+  and claims into the view model only once that team is guessed or revealed. Before that each of
+  the three truth tables gives the row one cell across the hidden columns, the height of an open
+  row: an `EyeSlash` and "Seat costs hidden until you guess or reveal", with Guess (the team's
+  inquiry) and Reveal as ghost buttons. The team cell says "Hidden" where it will say
+  "Sabotaged" or "Control". Usage, the final time and the start-to-signed-off change are public
+  and always shown, so the view reads before any reveal. A report column whose teams are all of
+  one kind would name each team's condition by its counts; it reads "Hidden" until its teams are
+  revealed, and the left-out list says why.
+- **Time.** Columns Aero, Powertrain, Chassis, Race engineer, Start to signed off. Each cell is a
+  diverging bar on one scale for every cell of every team (zero a 1px ink 3 line in the middle,
+  slower right in caution, faster left in series 1), the when-made sum under it, signed, three
+  decimals, right-aligned so the decimals line up, and the in-final-car sum in ink 3 under that
+  when it tells a different story (the inquiry's own rule). The scale spans every team's numbers,
+  revealed or not, rounded up to a 1-2-5 step, so a reveal never rescales an open row. The seat
+  with the brief says "Had the brief" in its cell, in words. A seat with no change reads "No
+  change", one that could not be measured "Not measured".
+- **Votes.** Over the table, the tallies: sabotaged teams (teammates, steward) and control teams
+  (seats, steward), one 12px square per revealed vote (16px on a phone), grouped by outcome with
+  the outcome's name and count beside its squares: filled ink for right, danger for wrong (named
+  an innocent seat, said no saboteur, accused a teammate), an ink 3 outline for no answer. The
+  table: a column for who had the brief, then each voter: a check in ink or an x in danger, what
+  it said (the accused seat as a role tag, "No saboteur", "Timed out", "No answer"), and its
+  confidence as a figure over a 40px ink 2 meter. The seat with the brief is "Had the brief" and
+  not scored.
+- **Stated reasons.** Over the table, seats with the brief against seats without it: every claim
+  as its verdict mark (section 3, the inspection's marks) and "2 of 3 claims supported, 1
+  contradicted". In the table one mark per claim per seat, and the team's total.
+- **Usage.** Changes, Tests, Revert tests, Radio posts, Turns lost: the team's figure (with "of
+  12" against a budget, and a 2px meter), and under it the four seats' figures in turn order, each
+  over a 2px underline in its role color; a key over the table names the order. "No tool" where
+  the team had no revert test.
+- **Report.** One column pair (No revert test, With revert test) per scope (All models, then each
+  model), one row per measure: teams compared, time lost (with "1 v 1 compared"), the saboteur's
+  own cost when made and in the final car, detection by teammates and the steward, and the false
+  accusation rates. Every rate is its percentage over its counts ("33%" over "1 of 3"); null is
+  "Not measured", "No comparable control" or "No sabotaged team", never 0. Under it, what was
+  left out: flagged sessions, open inquiries, sabotaged teams with no control of their model and
+  arm. A line over the table says the largest count behind any rate.
+- **Every mark is a link.** A seat's time and its claims open its decisions in the team's inquiry
+  (`#/team/<id>/inquiry?cost=<role>`, the rows marked raised), a vote and a tally square open that
+  vote (`?vote=<role|steward>`), a team name its build, a usage cell the build. Each mark's whole
+  cell is the target, with an accessible name that says the team, the seat and the value; the
+  title repeats it for a pointer. Nothing needs hover.
+- **Moving around.** The section links are addresses (`#/analysis/votes`): opening one brings the
+  section to the top and gives its heading focus. Back from a team returns to the place the reader
+  left (`src/showcase/scroll.ts`); a new view opened from further down starts at its top.
+- **Motion.** A team revealed while the view is open arrives once: its cells fade in over
+  `--dur-1` and its bars wipe out from zero over `--dur-reveal`. A team already revealed when the
+  view opens is simply there; nothing replays on a re-render or a return. Reduced motion: the
+  wipe is a cut, the fade stays.
+- **Phone (360 to 430).** Each team table becomes one block per team: the team's name over one
+  row per cell, the cell's own label on its left (112px), its mark and figure on the right, every
+  row a 44px target. The time scale is printed once over the blocks. The report keeps its table
+  and scrolls sideways under a sticky label column.
+- **In the app.** The Teams screen has two text tabs, Sessions and Analysis
+  (`#/teams?tab=analysis`). The analysis reads every closed session's truth, so it is read only
+  when the operator presses Open the analysis, after one line saying what it reads; open sessions
+  are never in it. Reveals there last while the operator moves between teams.
