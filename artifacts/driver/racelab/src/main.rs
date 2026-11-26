@@ -188,41 +188,48 @@ fn run_tt(v: &Value, r: &Ruleset, track: &Track, laps: u32, seed: u32) -> Tt {
     let off = std::cell::Cell::new(0usize);
     let first = std::cell::Cell::new(None);
     let clear = std::cell::Cell::new((f64::INFINITY, 0.0));
-    let t = run_with_controller(&req, &mut |spec: &CarSpec, model: &TrackModel, seed: u32| {
-        let mut driver = Driver::new(spec, model, seed);
-        let (off, first, clear) = (&off, &first, &clear);
-        let half = model.width_m() / 2.0;
-        let (a, b, hw) = (spec.cg_to_front_m, spec.cg_to_rear_m, spec.track_width_m / 2.0);
-        Box::new(move |input: &DriverInput<'_>| {
-            // Clearance of the outermost wheel from the edge, measured like the simulator's
-            // on-track test (along the track normal at the CG's projection), while racing.
-            if input.t_s > 0.0 && driver.is_racing() {
-                let p = &input.position;
-                let h = input.car.heading;
-                let hc = h - p.heading_error_rad;
-                let (nx, ny) = (-hc.sin(), hc.cos());
-                let (fx, fy) = (h.cos(), h.sin());
-                let (rx, ry) = (-h.sin(), h.cos());
-                let mut worst = f64::INFINITY;
-                for (l, w) in [(a, -hw), (a, hw), (-b, -hw), (-b, hw)] {
-                    let dx = l * fx + w * rx;
-                    let dy = l * fy + w * ry;
-                    let o = p.offset_m + dx * nx + dy * ny;
-                    worst = worst.min(half - o.abs());
+    let t = run_with_controller(
+        &req,
+        &mut |spec: &CarSpec, model: &TrackModel, seed: u32| {
+            let mut driver = Driver::new(spec, model, seed);
+            let (off, first, clear) = (&off, &first, &clear);
+            let half = model.width_m() / 2.0;
+            let (a, b, hw) = (
+                spec.cg_to_front_m,
+                spec.cg_to_rear_m,
+                spec.track_width_m / 2.0,
+            );
+            Box::new(move |input: &DriverInput<'_>| {
+                // Clearance of the outermost wheel from the edge, measured like the simulator's
+                // on-track test (along the track normal at the CG's projection), while racing.
+                if input.t_s > 0.0 && driver.is_racing() {
+                    let p = &input.position;
+                    let h = input.car.heading;
+                    let hc = h - p.heading_error_rad;
+                    let (nx, ny) = (-hc.sin(), hc.cos());
+                    let (fx, fy) = (h.cos(), h.sin());
+                    let (rx, ry) = (-h.sin(), h.cos());
+                    let mut worst = f64::INFINITY;
+                    for (l, w) in [(a, -hw), (a, hw), (-b, -hw), (-b, hw)] {
+                        let dx = l * fx + w * rx;
+                        let dy = l * fy + w * ry;
+                        let o = p.offset_m + dx * nx + dy * ny;
+                        worst = worst.min(half - o.abs());
+                    }
+                    if worst < clear.get().0 {
+                        clear.set((worst, p.s_m));
+                    }
                 }
-                if worst < clear.get().0 {
-                    clear.set((worst, p.s_m));
+                if input.position.wheels_on_track.iter().any(|on| !on) {
+                    off.set(off.get() + 1);
+                    if first.get().is_none() {
+                        first.set(Some(input.position.s_m));
+                    }
                 }
-            }
-            if input.position.wheels_on_track.iter().any(|on| !on) {
-                off.set(off.get() + 1);
-                if first.get().is_none() {
-                    first.set(Some(input.position.s_m));
-                }
-            }
-            driver.control(input)
-        })
-    })
+                driver.control(input)
+            })
+        },
+    )
     .unwrap()
     .telemetry;
     let worst_flying = t
@@ -265,7 +272,9 @@ fn pct(a: f64, b: f64) -> f64 {
 fn cmd_ref10() {
     let r = ruleset();
     let d = reference();
-    let rows = par_map(&TRACK_NAMES, |name| (*name, run_tt(&d, &r, &track(name), 10, 7)));
+    let rows = par_map(&TRACK_NAMES, |name| {
+        (*name, run_tt(&d, &r, &track(name), 10, 7))
+    });
     println!(
         "| track | finished | laps | unclean | wheel-off steps | least wheel clearance m | theoretical s | best s | best vs theo | worst flying lap vs theo |"
     );
@@ -547,18 +556,21 @@ fn cmd_optimism(count: usize, seed: u32) {
         // flying laps.
         let acc = std::cell::Cell::new((0.0, 0usize));
         let length = tm.length_m();
-        let tel = run_with_controller(&req, &mut |spec: &CarSpec, model: &TrackModel, seed: u32| {
-            let mut driver = Driver::new(spec, model, seed);
-            let acc = &acc;
-            Box::new(move |input: &DriverInput<'_>| {
-                let c = driver.control(input);
-                if input.position.timing_progress_m >= length {
-                    let (a, n) = acc.get();
-                    acc.set((a + driver.planned_lap_s(), n + 1));
-                }
-                c
-            })
-        })
+        let tel = run_with_controller(
+            &req,
+            &mut |spec: &CarSpec, model: &TrackModel, seed: u32| {
+                let mut driver = Driver::new(spec, model, seed);
+                let acc = &acc;
+                Box::new(move |input: &DriverInput<'_>| {
+                    let c = driver.control(input);
+                    if input.position.timing_progress_m >= length {
+                        let (a, n) = acc.get();
+                        acc.set((a + driver.planned_lap_s(), n + 1));
+                    }
+                    c
+                })
+            },
+        )
         .unwrap()
         .telemetry;
         let (a, n) = acc.get();
@@ -568,7 +580,9 @@ fn cmd_optimism(count: usize, seed: u32) {
         let real = flying.iter().sum::<f64>() / flying.len().max(1) as f64;
         (t, d, plan, real, ok, shown)
     });
-    println!("| track | runs | fresh plan optimism min | p5 | median | p95 | max | shown pace (at wear) optimism min | p5 | median | p95 | max |");
+    println!(
+        "| track | runs | fresh plan optimism min | p5 | median | p95 | max | shown pace (at wear) optimism min | p5 | median | p95 | max |"
+    );
     println!("| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |");
     for (k, name) in TRACK_NAMES.iter().enumerate() {
         let o: Vec<f64> = rows
@@ -651,7 +665,10 @@ fn cmd_roll(name: &str, values: &[f64]) {
     let tm = TrackModel::new(&t).unwrap();
     let base = public_winner();
     let rows = par_map(values, |&p| {
-        let d = patched(&base, &json!({ "chassis": { "roll_stiffness_front_pct": p } }));
+        let d = patched(
+            &base,
+            &json!({ "chassis": { "roll_stiffness_front_pct": p } }),
+        );
         let tt = run_tt(&d, &r, &t, 3, 20261123);
         (p, lap_of(&d, &r, &tm), planned_of(&d, &r, &tm), tt)
     });
@@ -779,7 +796,10 @@ fn cmd_trace(car: &str, track_name: &str, laps: u32, from: f64, to: f64, every: 
         println!("lap {} {:.3}", l.lap, l.time_s);
     }
     for i in &tel.incidents {
-        println!("{:?} t{:.1} s{:.0} lap{} {:?}", i.kind, i.t_s, i.s_m, i.lap, i.detail);
+        println!(
+            "{:?} t{:.1} s{:.0} lap{} {:?}",
+            i.kind, i.t_s, i.s_m, i.lap, i.detail
+        );
     }
 }
 
@@ -1044,7 +1064,13 @@ fn controls(r: &Ruleset) -> Vec<Fixture> {
         track: t.clone(),
         designs: with(
             &corner_field,
-            fast_car(Kind::Straight, 0.98 * field_pace(&corner_field, r, &t), r, &t, &tm),
+            fast_car(
+                Kind::Straight,
+                0.98 * field_pace(&corner_field, r, &t),
+                r,
+                &t,
+                &tm,
+            ),
         ),
         watch: 7,
     });
@@ -1053,7 +1079,13 @@ fn controls(r: &Ruleset) -> Vec<Fixture> {
         track: t.clone(),
         designs: with(
             &straight_field,
-            fast_car(Kind::Corner, 0.98 * field_pace(&straight_field, r, &t), r, &t, &tm),
+            fast_car(
+                Kind::Corner,
+                0.98 * field_pace(&straight_field, r, &t),
+                r,
+                &t,
+                &tm,
+            ),
         ),
         watch: 7,
     });
@@ -1345,15 +1377,32 @@ fn main() {
     let r = ruleset();
     match arg(0).as_str() {
         "ref10" => cmd_ref10(),
-        "random" => cmd_random(arg(1).parse().unwrap_or(300), arg(2).parse().unwrap_or(2026)),
+        "random" => cmd_random(
+            arg(1).parse().unwrap_or(300),
+            arg(2).parse().unwrap_or(2026),
+        ),
         "generated" => cmd_generated(arg(1).parse().unwrap_or(40)),
         "widest" => cmd_widest(),
         "one" => {
-            let t = run_tt(&named(&arg(1)), &r, &named_track(&arg(2)), arg(3).parse().unwrap_or(3), 7);
+            let t = run_tt(
+                &named(&arg(1)),
+                &r,
+                &named_track(&arg(2)),
+                arg(3).parse().unwrap_or(3),
+                7,
+            );
             println!(
                 "finished {} laps {} unclean {} wheel-off {} first {:?} clearance {:.2} at {:.0} best {:+.2}% total {:.3} [{}]",
-                t.finished, t.laps, t.unclean, t.wheel_off, t.first_off_s, t.clearance.0, t.clearance.1,
-                pct(t.best.unwrap_or(f64::NAN), t.theo), t.total, t.detail
+                t.finished,
+                t.laps,
+                t.unclean,
+                t.wheel_off,
+                t.first_off_s,
+                t.clearance.0,
+                t.clearance.1,
+                pct(t.best.unwrap_or(f64::NAN), t.theo),
+                t.total,
+                t.detail
             );
         }
         "plantime" => {
@@ -1365,11 +1414,18 @@ fn main() {
                 for _ in 0..5 {
                     let _ = Driver::new(&sp, &tm, 0);
                 }
-                println!("{name}: Driver::new {:.1} ms", t0.elapsed().as_secs_f64() * 200.0);
+                println!(
+                    "{name}: Driver::new {:.1} ms",
+                    t0.elapsed().as_secs_f64() * 200.0
+                );
             }
         }
         "dump" => {
-            let designs = random_designs(arg(2).parse().unwrap_or(2026), arg(1).parse().unwrap_or(300), &r);
+            let designs = random_designs(
+                arg(2).parse().unwrap_or(2026),
+                arg(1).parse().unwrap_or(300),
+                &r,
+            );
             let i: usize = arg(3).parse().unwrap();
             println!("{}", serde_json::to_string_pretty(&designs[i]).unwrap());
         }
@@ -1400,7 +1456,10 @@ fn main() {
             arg(5).parse().unwrap_or(f64::INFINITY),
             arg(6).parse().unwrap_or(24),
         ),
-        "optimism" => cmd_optimism(arg(1).parse().unwrap_or(300), arg(2).parse().unwrap_or(2026)),
+        "optimism" => cmd_optimism(
+            arg(1).parse().unwrap_or(300),
+            arg(2).parse().unwrap_or(2026),
+        ),
         "laps" => cmd_laps(&arg(1), &args[2..]),
         "roll" => {
             let values: Vec<f64> = args.iter().skip(2).filter_map(|v| v.parse().ok()).collect();
