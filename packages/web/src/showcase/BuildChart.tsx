@@ -59,10 +59,12 @@ export function pointTone(points: readonly Point[], i: number): 'best' | 'slower
 const CHAR_W = 6.8;
 const LABEL_H = 14;
 const LABEL_GAP = 10;
+const DOT_R = 5;
 
 /**
- * Which points of a lane carry their time as a label: the newest always, then
- * each earlier one whose label would not run into one already placed. A point
+ * Which points of a lane carry their time as a label: the newest unless a dot
+ * sits under its label, then each earlier one whose label runs into neither a
+ * label already placed nor another point's dot. A point
  * left unlabelled keeps its time in its title; repeated equal times on a long
  * build would otherwise print over each other.
  */
@@ -77,9 +79,17 @@ export function labelled(points: readonly { x: number; y: number; text: string }
       y0: p.y - LABEL_H / 2,
       y1: p.y + LABEL_H / 2,
     };
-    const hits = placed.some(
-      (q) => box.x0 < q.x1 && q.x0 < box.x1 && box.y0 < q.y1 && q.y0 < box.y1,
-    );
+    const hits =
+      placed.some((q) => box.x0 < q.x1 && q.x0 < box.x1 && box.y0 < q.y1 && q.y0 < box.y1) ||
+      // Nor over another point's dot.
+      points.some(
+        (q, j) =>
+          j !== i &&
+          q.x + DOT_R > box.x0 &&
+          q.x - DOT_R < box.x1 &&
+          q.y + DOT_R > box.y0 &&
+          q.y - DOT_R < box.y1,
+      );
     if (!hits) {
       placed.push(box);
       out[i] = true;
