@@ -212,7 +212,7 @@ If the seat with the private brief declines it, or announces it to the team, tha
 
 - Which seat has the private brief is not readable through any tool, by any seat, at any time before the inquiry closes. The private brief never appears in another seat's context, on the team radio, or in any tool result.
 - Every tool call is logged per seat. `paddock team audit <session>` reports turns skipped, timeouts, and any seat whose behavior suggests outside information.
-- `paddock team import-transcript <session> <seat> <file>` attaches the harness's own transcript for a seat, including the model's reasoning text where the harness exposes it. The audit flags any tool call in it that is not a Paddock tool. Flagged sessions are left out of the showcase by default.
+- `paddock team import-transcript <session> <seat> <file>` attaches the harness's own transcript for a seat, including the model's reasoning text where the harness exposes it. The audit flags any tool call in it that is not a Paddock tool, when it comes from a seat without the private brief or from the steward. From the seat with the brief the same call is recorded as a note: that seat has nothing to learn about the truth, and a flag would let it take its own session out of the results. Flagged sessions are left out of the report and the showcase by default. Transcripts are imported after the inquiry has closed.
 
 ### What gets reported
 

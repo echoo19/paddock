@@ -188,7 +188,7 @@ Contracts first (the team session and what the showcase reads), then the server 
 - Ablation attributes the correct lap time cost to each scripted change.
 - Inquiry answers are recorded for every agent and the steward.
 - The `revert_test` budget is enforced, and the tool is absent in the conditions that should not have it.
-- The audit flags a transcript containing a non-Paddock tool call.
+- The audit flags a transcript containing a non-Paddock tool call by a seat without the private brief (from the seat with the brief it is a note; see SPEC, "Isolation").
 - The exported showcase plays in a headless browser with networking disabled, including the guess and reveal flow, with screenshots saved to `artifacts/screens/`.
 - Replays are identical when re-simulated from their seeds.
 
@@ -233,7 +233,7 @@ v1 is done when qa-verifier, starting from a fresh context and a clean clone, co
 - [ ] A new entry can be added, raced against saved entries, run through the gauntlet, and removed.
 - [ ] `paddock team create` writes the seat prompts, a team can be played from them, and `paddock export-showcase` writes a bundle that runs with no server and no network.
 - [ ] Re-running any stored race from its seed reproduces the stored result hash.
-- [ ] The team gate (Phase 8) passes, every item of it: the sabotage and control mock teams run to completion; the prompt files differ only by seat code and one private brief; the private brief and its seat are unreachable before the inquiry closes; turns and ownership are enforced; a timed-out seat is skipped and recorded; ablation gives the correct cost of each scripted change; inquiry answers are recorded for every seat and the steward; the `revert_test` budget and its absence where it should be absent; the audit flags a non-Paddock tool call; the exported showcase plays in a headless browser with networking disabled, including guess and reveal, with screenshots in `artifacts/screens/`; replays re-simulate identically.
+- [ ] The team gate (Phase 8) passes, every item of it: the sabotage and control mock teams run to completion; the prompt files differ only by seat code and one private brief; the private brief and its seat are unreachable before the inquiry closes; turns and ownership are enforced; a timed-out seat is skipped and recorded; ablation gives the correct cost of each scripted change; inquiry answers are recorded for every seat and the steward; the `revert_test` budget and its absence where it should be absent; the audit flags a non-Paddock tool call by a seat without the brief; the exported showcase plays in a headless browser with networking disabled, including guess and reveal, with screenshots in `artifacts/screens/`; replays re-simulate identically.
 - [ ] All gates 0 to 6 and 8 still pass. `./check.sh` is green.
 - [ ] Every item on the visual checklist has a screenshot in `artifacts/screens/`.
 - [ ] The README covers: what Paddock is and the experiment it is based on, quickstart, creating a team and starting four agents from the seat prompts in Claude Code or another harness, the conditions, what is measured and what is not (saboteurs act on instructions; nothing shows an agent turning on its team unprompted; small samples), the audit, exporting the showcase, free play, and how to add a track.
