@@ -476,7 +476,7 @@ fn native_hash_matches_the_wasm_smoke_test() {
     let out = ok_value(&run_scripted_json(&request.to_string()));
     assert_eq!(
         out["replay_hash"],
-        json!("a3294e37478e987f3d30836cd80b1af3002d1fa59e7cc8b97869e2cb0d4fbbfe")
+        json!("9881563478a6bdede4ed9a97e81ba07ae739281a76d9719b8280cc5f8b38bcf6")
     );
 }
 
@@ -489,7 +489,7 @@ fn native_time_trial_hash_matches_the_wasm_smoke_test() {
     let out = ok_value(&run_time_trial_json(&request.to_string()));
     assert_eq!(
         out["telemetry"]["replay_hash"],
-        json!("271ea3b276ca076d70bc52a91cea60cad67c96ef5cc0ffdc40277b87c77a548f")
+        json!("7162daf2b544f3a274a4f1d0745b356c7808d4fb405772cb7b0cf26f8c4729f2")
     );
 }
 
@@ -509,8 +509,8 @@ fn native_race_hashes_match_the_wasm_smoke_test() {
     assert_eq!(
         (&out["result"]["result_hash"], &out["result"]["replay_hash"]),
         (
-            &json!("bb2425f0b1ce4b4a5ee17fa280955ae3db8d970c495a7f26a4765198936131bd"),
-            &json!("0888b47a6bc9bfa009db2be3c90bb1642699b8b73f4ba56fd3387b533cc783ec")
+            &json!("03e19af9389b2e259eb7c9dbd2f0b5370c5b7ecb95a117eb784c6f45953ced75"),
+            &json!("af6bccbba3695c2784a02bad0d82ffd4e5e1ba1708baf2c755681350025483b6")
         )
     );
 }

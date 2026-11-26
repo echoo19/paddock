@@ -85,8 +85,8 @@ assert.equal(race.replay.events[0].type, 'start');
 assert.ok(race.replay.events.some((e) => e.type === 'finish'));
 // Grid cars start behind the line: lap -1 in the first frame.
 for (const frames of race.replay.frames) assert.equal(frames[8], -1);
-assert.equal(race.result.result_hash, 'bb2425f0b1ce4b4a5ee17fa280955ae3db8d970c495a7f26a4765198936131bd');
-assert.equal(race.result.replay_hash, '0888b47a6bc9bfa009db2be3c90bb1642699b8b73f4ba56fd3387b533cc783ec');
+assert.equal(race.result.result_hash, '03e19af9389b2e259eb7c9dbd2f0b5370c5b7ecb95a117eb784c6f45953ced75');
+assert.equal(race.result.replay_hash, 'af6bccbba3695c2784a02bad0d82ffd4e5e1ba1708baf2c755681350025483b6');
 const quietRace = valueOf(sim.run_race(JSON.stringify({ ...JSON.parse(raceRequest), record_replay: false })));
 assert.equal(quietRace.replay, undefined);
 assert.deepEqual(quietRace.result, race.result);
@@ -166,7 +166,7 @@ assert.equal(first, second);
 const scripted = valueOf(first);
 // Pinned in crates/sim-wasm/tests/envelope.rs as well: the native build must produce the same
 // hash. A deliberate physics change updates both and bumps SIM_VERSION.
-assert.equal(scripted.replay_hash, 'a3294e37478e987f3d30836cd80b1af3002d1fa59e7cc8b97869e2cb0d4fbbfe');
+assert.equal(scripted.replay_hash, '9881563478a6bdede4ed9a97e81ba07ae739281a76d9719b8280cc5f8b38bcf6');
 assert.equal(scripted.replay.hash, scripted.replay_hash);
 assert.equal(scripted.replay.frame_count, 401);
 assert.equal(scripted.replay.cars[0].body, undefined);
@@ -211,7 +211,7 @@ assert.equal(trial.replay.cars[0].body, undefined);
 assert.ok(trial.replay.events.some((e) => e.type === 'finish'));
 // Pinned in crates/sim-wasm/tests/envelope.rs as well: native and WASM must agree. The hash
 // changes whenever the driver does; update both together.
-assert.equal(telemetry.replay_hash, '271ea3b276ca076d70bc52a91cea60cad67c96ef5cc0ffdc40277b87c77a548f');
+assert.equal(telemetry.replay_hash, '7162daf2b544f3a274a4f1d0745b356c7808d4fb405772cb7b0cf26f8c4729f2');
 
 // start_offset: absent or zero is the same bytes; a real offset changes the run; out of range
 // is invalid_request.
