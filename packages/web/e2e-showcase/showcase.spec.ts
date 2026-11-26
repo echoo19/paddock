@@ -549,8 +549,9 @@ test('the analysis hides each team until it is revealed, without moving the othe
     others.evaluateAll((els) =>
       els.map((e) => Math.round(e.getBoundingClientRect().top + window.scrollY)),
     );
-  // Measured once the type has loaded, so only the reveal can move anything.
+  // Measured once the type has loaded and the view has settled, so only the reveal can move anything.
   await page.evaluate(() => document.fonts.ready);
+  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
   const before = await tops();
   await targetRow.scrollIntoViewIfNeeded();
   await targetRow.getByTestId('analysis-reveal').click();
@@ -643,11 +644,16 @@ test('the analysis at 390 wide: one block per team, no sideways scroll', async (
   // A reveal on a phone moves no other block either.
   const first = fx.index.teams[0]!.session_id;
   const others = page.locator(`[data-testid="analysis-row"]:not([data-team="${first}"])`);
+  // Each block's place in its own table: the tallies over Votes and Reasons
+  // gain marks as teams are revealed, but no block moves within its table.
   const tops = () =>
     others.evaluateAll((els) =>
-      els.map((e) => Math.round(e.getBoundingClientRect().top + window.scrollY)),
+      els.map((e) =>
+        Math.round(e.getBoundingClientRect().top - e.closest('table')!.getBoundingClientRect().top),
+      ),
     );
   await page.evaluate(() => document.fonts.ready);
+  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
   const before = await tops();
   await page
     .getByTestId('analysis-time-table')

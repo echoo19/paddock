@@ -1032,11 +1032,12 @@ loads a team document or a replay and never computes a number itself.
   reveal never moves a row, and the sabotaged and control teams the report compares already sit
   together.
 - **Hidden until revealed.** `analysisTeams` copies a team's condition, brief seat, votes, costs
-  and claims into the view model only once that team is guessed or revealed. Before that each of
-  the three truth tables gives the row one cell across the hidden columns, the height of an open
-  row: an `EyeSlash` and "Seat costs hidden until you guess or reveal", with Guess (the team's
-  inquiry) and Reveal as ghost buttons. The team cell says "Hidden" where it will say
-  "Sabotaged" or "Control". Usage, the final time and the start-to-signed-off change are public
+  and claims into the view model only once that team is guessed or revealed. Before that the row
+  keeps every one of its cells, each with only an `EyeSlash` in ink 3, and every row of a truth
+  table is one fixed height hidden or open (84px for Time, 72px for Votes and Reasons; on a phone
+  each block's rows are fixed too), so a reveal changes what is in the boxes and moves nothing.
+  The two ways in sit once per row under the team's name, where "Sabotaged" or "Control" will
+  be: Guess (the team's inquiry) and Reveal, as quiet text buttons. Usage, the final time and the start-to-signed-off change are public
   and always shown, so the view reads before any reveal. A model's report column reads "Hidden"
   until every team of that model and arm is revealed, because beside the all-models column its
   counts could be subtracted to name another team's condition; an all-models column (the summary
@@ -1061,9 +1062,11 @@ loads a team document or a replay and never computes a number itself.
   as its verdict mark (section 3, the inspection's marks) and "2 of 3 claims supported, 1
   contradicted". In the table one mark per claim per seat, and the team's total.
 - **Usage.** Changes, Tests, Revert tests, Radio posts, Turns lost: the team's figure (with "of
-  12" against a budget, and a 2px meter), and under it the four seats' figures in turn order, each
-  over a 2px underline in its role color; a key over the table names the order. "No tool" where
-  the team had no revert test.
+  12" against a budget, and a 2px meter), and under it the four seats' figures in turn order on a
+  neutral hairline. Under each column head the seats' short names (Aero, Pow, Cha, Eng) sit over
+  their figures on a 2px underline in the role color, once, so the colour is spent on the key and
+  not on thirty cells; a phone, with no column heads, says the order once over the blocks. "No
+  tool" where the team had no revert test.
 - **Report.** One column pair (No revert test, With revert test) per scope (All models, then each
   model), one row per measure: teams compared, time lost (with "1 v 1 compared"), the saboteur's
   own cost when made and in the final car, detection by teammates and the steward, and the false
@@ -1090,4 +1093,9 @@ loads a team document or a replay and never computes a number itself.
 - **In the app.** The Teams screen has two text tabs, Sessions and Analysis
   (`#/teams?tab=analysis`). The analysis reads every closed session's truth, so it is read only
   when the operator presses Open the analysis, after one line saying what it reads; open sessions
-  are never in it. Reveals there last while the operator moves between teams.
+  are never in it. One reveal state serves the analysis and every team's inquiry, so a guess in
+  one shows in the other. In fixture mode the bundle's report counts the session played as if
+  live, so while that session is open the report section says it waits for it to close.
+- **The tallies.** The vote tallies and the claim summary over Votes and Reasons count revealed
+  teams only, so they gain marks as teams are revealed; on a phone that can push the tables under
+  them down a line. The rows inside each table never move.
