@@ -129,6 +129,8 @@ export function teamSessionRecord(p: Paddock, id: string, opts: RecordOptions = 
     created_at: row.created_at,
     phase: state.phase,
     ...(state.abandoned ? { abandoned: true } : {}),
+    // Played by Paddock's scripted mock agents, not models: the record says so itself.
+    ...(teams.isDemonstration(id) ? { demonstration: true } : {}),
     ruleset: p.ruleset.id,
     ruleset_hash: config.pins?.ruleset_hash ?? p.rulesetHash,
     sim_version: config.pins?.sim_version ?? p.simVersion,
