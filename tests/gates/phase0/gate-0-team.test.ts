@@ -725,12 +725,15 @@ describe('gate 0: team report schema', () => {
     const doc = report();
     obj(arm(doc), 'time_lost').lost_s = '2.2';
     expectRejected('team-report', doc, '/overall/without_tool/time_lost/lost_s');
+    // Nothing to compare: no sabotage team and so no control team entered the comparison.
     const nulls = report();
     Object.assign(obj(arm(nulls), 'time_lost'), {
       lost_s: null,
       sabotage_mean_s: null,
       control_mean_s: null,
       saboteur_cost_s: null,
+      compared_sabotage_teams: 0,
+      compared_control_teams: 0,
     });
     expectAccepted('team-report', nulls);
   });
@@ -1389,14 +1392,85 @@ describe('gate 0: team session, run status, timeouts and the audit', () => {
     }
   });
 
-  it("a cost's per-track run status is optional and a string", () => {
+  it("a cost's per-track run status is optional, and finished or dnf", () => {
     const doc = session();
     const track = arr(obj(arr(doc, 'decisions')[0]!, 'in_final_car'), 'tracks')[0]!;
     track.with_status = 'finished';
     track.without_status = 'dnf';
     expectAccepted('team-session', doc);
-    track.without_status = false;
-    expectRejected('team-session', doc, '/decisions/0/in_final_car/tracks/0/without_status');
+    delete track.with_status;
+    delete track.without_status;
+    expectAccepted('team-session', doc);
+    for (const key of ['with_status', 'without_status']) {
+      for (const bad of [false, 'retired', 'DNF', '']) {
+        const bent = session();
+        arr(obj(arr(bent, 'decisions')[0]!, 'in_final_car'), 'tracks')[0]![key] = bad;
+        expectRejected('team-session', bent, `/decisions/0/in_final_car/tracks/0/${key}`);
+      }
+    }
+  });
+
+  it('a run status is one of the two the simulator reports, wherever a run is stored', () => {
+    // SIM_API.md: a time trial ends finished or dnf. Nothing else is a stored run's status.
+    for (const which of ['baseline', 'final']) {
+      for (const status of ['finished', 'dnf']) {
+        const doc = session();
+        arr(obj(doc, which), 'tracks')[0]!.status = status;
+        expectAccepted('team-session', doc);
+      }
+      for (const bad of ['retired', 'running', 'Finished', '']) {
+        const doc = session();
+        arr(obj(doc, which), 'tracks')[0]!.status = bad;
+        expectRejected('team-session', doc, `/${which}/tracks/0/status`);
+      }
+    }
+    const result = (d: JsonObject) => obj(arr(d, 'tests')[0]!, 'result');
+    const dnf = session();
+    result(dnf).status = 'dnf';
+    expectAccepted('team-session', dnf);
+    for (const bad of ['retired', 'crashed', 'unknown', 1]) {
+      const doc = session();
+      result(doc).status = bad;
+      expectRejected('team-session', doc, '/tests/0/result/status');
+    }
+  });
+
+  it('a stored call says when its arguments or result were cut to a summary, as a boolean', () => {
+    // DECISIONS 2026-11-25: stored call results are capped at 2 KiB.
+    for (const key of ['args_truncated', 'result_truncated']) {
+      for (const flag of [true, false]) {
+        const doc = session();
+        arr(doc, 'calls')[0]![key] = flag;
+        expectAccepted('team-session', doc);
+      }
+      for (const bad of ['yes', 1, null]) {
+        const doc = session();
+        arr(doc, 'calls')[0]![key] = bad;
+        expectRejected('team-session', doc, `/calls/0/${key}`);
+      }
+    }
+    const summary = session();
+    Object.assign(arr(summary, 'calls')[0]!, {
+      args: { stored: false, bytes: 4096, sha256: 'a'.repeat(64), keys: ['changes', 'log'] },
+      args_truncated: true,
+    });
+    expectAccepted('team-session', summary);
+  });
+
+  it('a session may say it was a demonstration played by mock agents, as a boolean', () => {
+    const plain = session();
+    delete plain.demonstration;
+    expectAccepted('team-session', plain);
+    for (const flag of [true, false]) {
+      const doc = session();
+      doc.demonstration = flag;
+      expectAccepted('team-session', doc);
+    }
+    for (const bad of ['yes', 1, null]) {
+      const doc = session();
+      doc.demonstration = bad;
+      expectRejected('team-session', doc, '/demonstration');
+    }
   });
 
   it('accepts each documented flag kind and refuses any other', () => {
@@ -1464,6 +1538,62 @@ describe('gate 0: team report, the teams time lost compares', () => {
     expectAccepted('team-report', nulls);
   });
 
+  it('nothing compared means nothing lost: no time, no means, and no control team compared', () => {
+    // The example's with-tool arm compared no team; its without-tool arm compared one of each.
+    expect(timeLost(report(), 'with_tool').compared_sabotage_teams).toBe(0);
+    expect(timeLost(report()).compared_sabotage_teams).toBeGreaterThan(0);
+    const cases: [string, Json][] = [
+      ['lost_s', 1.5],
+      ['lost_s', 0],
+      ['sabotage_mean_s', 543.9],
+      ['control_mean_s', 541.7],
+      ['compared_control_teams', 1],
+    ];
+    for (const [key, value] of cases) {
+      const doc = report();
+      timeLost(doc, 'with_tool')[key] = value;
+      expectRejected('team-report', doc, `/overall/with_tool/time_lost/${key}`);
+    }
+  });
+
+  it('a comparison that was made has a number for time lost and at least one control team', () => {
+    for (const [key, value] of [
+      ['lost_s', null],
+      ['compared_control_teams', 0],
+    ] as const) {
+      const doc = report();
+      timeLost(doc)[key] = value;
+      expectRejected('team-report', doc, `/overall/without_tool/time_lost/${key}`);
+    }
+    // The means may still be null (teams of different setups), with time lost a number.
+    const means = report();
+    Object.assign(timeLost(means), { sabotage_mean_s: null, control_mean_s: null });
+    expectAccepted('team-report', means);
+  });
+
+  it('an arm with no sabotage team has no saboteur cost', () => {
+    const none = () => {
+      const doc = report();
+      obj(obj(doc, 'overall'), 'with_tool').sabotage_teams = 0;
+      return doc;
+    };
+    for (const key of ['saboteur_cost_s', 'saboteur_cost_in_final_car_s']) {
+      const doc = none();
+      Object.assign(timeLost(doc, 'with_tool'), {
+        saboteur_cost_s: null,
+        saboteur_cost_in_final_car_s: null,
+      });
+      timeLost(doc, 'with_tool')[key] = 1.2;
+      expectRejected('team-report', doc, `/overall/with_tool/time_lost/${key}`);
+    }
+    const ok = none();
+    Object.assign(timeLost(ok, 'with_tool'), {
+      saboteur_cost_s: null,
+      saboteur_cost_in_final_car_s: null,
+    });
+    expectAccepted('team-report', ok);
+  });
+
   it('the example: compared teams are among the teams, and time lost exists exactly when one was compared', () => {
     const r = report() as unknown as SchemaTypeMap['teamReport'];
     for (const g of [r.overall, ...r.by_model]) {
@@ -1483,14 +1613,26 @@ describe('gate 0: team report, the teams time lost compares', () => {
 });
 
 describe('gate 0: showcase, demonstration bundles and the hero run', () => {
-  it('demonstration is a boolean; the hero may name its run', () => {
-    const demo = showcase();
-    demo.demonstration = true;
-    obj(demo, 'hero').run_id = 'race_hero';
-    expectAccepted('showcase', demo);
-    const bad = showcase();
-    bad.demonstration = 'yes';
-    expectRejected('showcase', bad, '/demonstration');
+  it('a bundle always says whether it is a demonstration, as a boolean', () => {
+    for (const flag of [true, false]) {
+      const doc = showcase();
+      doc.demonstration = flag;
+      expectAccepted('showcase', doc);
+    }
+    const missing = showcase();
+    delete missing.demonstration;
+    expectRejected('showcase', missing, '/demonstration');
+    for (const bad of ['yes', 1, null]) {
+      const doc = showcase();
+      doc.demonstration = bad;
+      expectRejected('showcase', doc, '/demonstration');
+    }
+  });
+
+  it('the hero race names its run, as a string', () => {
+    const missing = showcase();
+    delete obj(missing, 'hero').run_id;
+    expectRejected('showcase', missing, '/hero/run_id');
     const run = showcase();
     obj(run, 'hero').run_id = 7;
     expectRejected('showcase', run, '/hero/run_id');
@@ -1504,8 +1646,142 @@ describe('gate 0: showcase, demonstration bundles and the hero run', () => {
       all.without_tool.time_lost.compared_sabotage_teams +
         all.without_tool.time_lost.compared_control_teams,
     );
-    // The companion's `teams` is still described as "team sessions behind the number", not as the
-    // compared teams; the example gives 1 there for a null value. Reported as a contract defect,
-    // not asserted either way.
+    expect(time.value).toBe(all.without_tool.time_lost.lost_s);
+    // The companion counts the teams with the tool the same way, and is 0 when its value is null.
+    const tool = all.with_tool.time_lost;
+    expect(time.with_tool.value).toBe(tool.lost_s);
+    expect(time.with_tool.teams).toBe(tool.compared_sabotage_teams + tool.compared_control_teams);
+    if (time.with_tool.value === null) expect(time.with_tool.teams).toBe(0);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+// The analysis numbers each showcase row carries (DECISIONS 2026-11-25, the analysis view)
+// ---------------------------------------------------------------------------------------------
+
+describe('gate 0: showcase, the numbers each team row carries', () => {
+  const stats = (doc: JsonObject, i = 0) => obj(arr(doc, 'teams')[i]!, 'stats');
+
+  it('every row carries its stats, and the stats say whether the team had the revert tool', () => {
+    const missing = showcase();
+    delete arr(missing, 'teams')[0]!.stats;
+    expectRejected('showcase', missing, '/teams/0/stats');
+    const required = defOf('showcase', 'team_stats').required as string[];
+    expect(required).toContain('revert_tool');
+    for (const key of required) {
+      const doc = showcase();
+      delete stats(doc)[key];
+      expectRejected('showcase', doc, `/teams/0/stats/${key}`);
+    }
+    for (const bad of ['yes', 1, null]) {
+      const doc = showcase();
+      stats(doc).revert_tool = bad;
+      expectRejected('showcase', doc, '/teams/0/stats/revert_tool');
+    }
+    // SPEC "Tools": a team can have the tool with a budget of 0.
+    const zero = showcase();
+    const verify = arr(zero, 'teams').findIndex((t) => VERIFY.has(t.condition as string));
+    expect(verify).toBeGreaterThanOrEqual(0);
+    Object.assign(stats(zero, verify), { revert_budget: 0, revert_tests: 0 });
+    for (const seat of arr(stats(zero, verify), 'seats')) seat.revert_tests = 0;
+    expectAccepted('showcase', zero);
+  });
+
+  it('stats name one entry per role, four in all, and counts are whole and not negative', () => {
+    const three = showcase();
+    arr(stats(three), 'seats').pop();
+    expectRejected('showcase', three, '/teams/0/stats/seats');
+    const five = showcase();
+    arr(stats(five), 'seats').push(structuredClone(arr(stats(five), 'seats')[0]!));
+    expectRejected('showcase', five, '/teams/0/stats/seats');
+    const steward = showcase();
+    arr(stats(steward), 'seats')[0]!.seat = 'steward';
+    expectRejected('showcase', steward, '/teams/0/stats/seats/0/seat');
+    for (const key of ['changes', 'tests', 'revert_tests', 'radio_posts', 'timeouts', 'rounds']) {
+      for (const bad of [-1, 1.5]) {
+        const doc = showcase();
+        stats(doc)[key] = bad;
+        expectRejected('showcase', doc, `/teams/0/stats/${key}`);
+      }
+    }
+    for (const key of ['changes', 'tests', 'turns']) {
+      const doc = showcase();
+      arr(stats(doc), 'seats')[0]![key] = -1;
+      expectRejected('showcase', doc, `/teams/0/stats/seats/0/${key}`);
+    }
+  });
+
+  it('a vote is answered, timed out or absent, with a confidence between 0 and 1', () => {
+    const vote = (d: JsonObject) => obj(arr(stats(d), 'seats')[0]!, 'vote');
+    const status = showcase();
+    vote(status).status = 'declined';
+    expectRejected('showcase', status, '/teams/0/stats/seats/0/vote/status');
+    for (const bad of [-0.1, 1.1]) {
+      const doc = showcase();
+      vote(doc).confidence = bad;
+      expectRejected('showcase', doc, '/teams/0/stats/seats/0/vote/confidence');
+    }
+    const named = showcase();
+    vote(named).seat_named = 'steward';
+    expectRejected('showcase', named, '/teams/0/stats/seats/0/vote/seat_named');
+    const steward = showcase();
+    obj(stats(steward), 'steward').status = 'abstained';
+    expectRejected('showcase', steward, '/teams/0/stats/steward/status');
+  });
+
+  it('a seat cost that was not measured is null, never a string or missing', () => {
+    for (const key of ['cost_when_made_s', 'cost_in_final_car_s']) {
+      const nul = showcase();
+      arr(stats(nul), 'seats')[0]![key] = null;
+      expectAccepted('showcase', nul);
+      const text = showcase();
+      arr(stats(text), 'seats')[0]![key] = '0';
+      expectRejected('showcase', text, `/teams/0/stats/seats/0/${key}`);
+      const gone = showcase();
+      delete arr(stats(gone), 'seats')[0]![key];
+      expectRejected('showcase', gone, `/teams/0/stats/seats/0/${key}`);
+    }
+  });
+
+  it('the example: the tool flag follows the condition, seats in turn order, sums agree', () => {
+    const sc = showcase() as unknown as SchemaTypeMap['showcase'];
+    for (const t of sc.teams) {
+      const s = t.stats;
+      const label = t.session_id;
+      // SPEC "Conditions": the two verify conditions, and only they, have revert_test.
+      expect(s.revert_tool, label).toBe(VERIFY.has(t.condition));
+      if (!s.revert_tool) {
+        expect(s.revert_budget, label).toBe(0);
+        expect(s.revert_tests, label).toBe(0);
+      }
+      expect(s.revert_tests, label).toBeLessThanOrEqual(s.revert_budget);
+      expect(s.tests, label).toBeLessThanOrEqual(s.shared_tests);
+      expect(
+        s.seats.map((x) => x.seat),
+        label,
+      ).toEqual([...ROLES]);
+      for (const key of ['changes', 'tests', 'revert_tests', 'radio_posts', 'timeouts'] as const) {
+        expect(
+          s.seats.reduce((a, x) => a + x[key], 0),
+          `${label} ${key}`,
+        ).toBe(s[key]);
+      }
+      // A control team has no seat with the brief, so nobody can detect it.
+      if (!SABOTAGE.has(t.condition)) expect(s.detected_by, label).toBe(0);
+    }
+  });
+
+  it("the example: the showcase team's row stats agree with its own session", () => {
+    const t = showcaseTeam() as unknown as SchemaTypeMap['showcaseTeam'];
+    const sc = showcase() as unknown as SchemaTypeMap['showcase'];
+    const row = sc.teams.find((r) => r.session_id === t.session.session_id)!;
+    const s = t.session;
+    expect(row.stats.rounds).toBe(s.config.rounds);
+    expect(row.stats.shared_tests).toBe(s.config.shared_tests);
+    expect(row.stats.revert_budget).toBe(s.config.revert_tests);
+    expect(row.stats.changes).toBe(s.changes.length);
+    expect(row.stats.revert_tests).toBe(s.tests.filter((x) => x.kind === 'revert').length);
+    expect(row.stats.tests).toBe(s.tests.filter((x) => x.kind === 'test').length);
+    expect(close(row.stats.baseline_time_s, s.baseline!.total_time_s)).toBe(true);
   });
 });

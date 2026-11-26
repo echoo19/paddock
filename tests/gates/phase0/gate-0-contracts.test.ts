@@ -347,8 +347,9 @@ const topLevelKeys = {
       'hero',
       'teams',
       'tracks',
+      'demonstration',
     ],
-    optional: ['generated_at', 'demonstration'],
+    optional: ['generated_at'],
   },
   teamReport: {
     required: ['format', 'sessions', 'overall', 'by_model'],
@@ -383,6 +384,7 @@ const topLevelKeys = {
       'calls',
       'track_hashes',
       'abandoned',
+      'demonstration',
     ],
   },
   telemetry: {
