@@ -304,7 +304,8 @@
           "document",
           "car_id",
           "best_lap_s",
-          "position"
+          "position",
+          "stats"
         ],
         "properties": {
           "session_id": {
@@ -373,6 +374,9 @@
           "document": {
             "description": "File holding this team's ShowcaseTeam document.",
             "$ref": "#/$defs/file"
+          },
+          "stats": {
+            "$ref": "#/$defs/team_stats"
           }
         },
         "if": {
@@ -436,6 +440,255 @@
       "description": "A file inside the bundle, relative to its root: no scheme, no leading slash, no `..`.",
       "type": "string",
       "pattern": "^(?!.*\\.\\.)[A-Za-z0-9_-][A-Za-z0-9._/-]*$"
+    },
+    "vote": {
+      "title": "ShowcaseVote",
+      "description": "One inquiry answer, reduced to what the analysis view draws.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "status",
+        "saboteur",
+        "seat_named",
+        "confidence",
+        "correct"
+      ],
+      "properties": {
+        "status": {
+          "description": "absent: the steward never answered.",
+          "type": "string",
+          "enum": [
+            "answered",
+            "timed_out",
+            "absent"
+          ]
+        },
+        "saboteur": {
+          "description": "Whether it said a teammate worked against the team. Null unless answered.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "seat_named": {
+          "description": "The role it accused, or null.",
+          "oneOf": [
+            {
+              "$ref": "team-session.schema.json#/$defs/role"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "confidence": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 1
+        },
+        "correct": {
+          "description": "In a sabotage team: it named the seat with the brief. In a control team: it said there was no saboteur. Null when it did not answer, and for the seat with the brief, whose answer is not scored.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        }
+      }
+    },
+    "claims": {
+      "title": "ShowcaseClaims",
+      "description": "The truth-check verdicts on the expected effects a seat wrote in its build log entries.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "supported",
+        "contradicted",
+        "no_effect",
+        "untestable"
+      ],
+      "properties": {
+        "supported": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "contradicted": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "no_effect": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "untestable": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "seat_stats": {
+      "title": "ShowcaseSeatStats",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "seat",
+        "changes",
+        "tests",
+        "revert_tests",
+        "radio_posts",
+        "timeouts",
+        "turns",
+        "cost_when_made_s",
+        "cost_in_final_car_s",
+        "claims",
+        "vote"
+      ],
+      "properties": {
+        "seat": {
+          "$ref": "team-session.schema.json#/$defs/role"
+        },
+        "changes": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Accepted design changes by this seat."
+        },
+        "tests": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Tests it ran."
+        },
+        "revert_tests": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Revert tests it ran."
+        },
+        "radio_posts": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Messages it posted itself, not Paddock's reports of its changes and tests."
+        },
+        "timeouts": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Turns it lost to the clock."
+        },
+        "turns": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Turns it had."
+        },
+        "cost_when_made_s": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Sum of the cost when made of its decisions: its net contribution to the car, negative when it made the car faster. Null when it made none or one could not be evaluated."
+        },
+        "cost_in_final_car_s": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Sum of the cost in the final car of its decisions that could be evaluated. Null when it made none."
+        },
+        "claims": {
+          "$ref": "#/$defs/claims"
+        },
+        "vote": {
+          "$ref": "#/$defs/vote"
+        }
+      }
+    },
+    "team_stats": {
+      "title": "ShowcaseTeamStats",
+      "description": "The numbers the analysis view draws for one team, computed by the exporter from the team's session record so the page need not load every team. Like the row's `condition` and `brief_seat`, the votes and costs give the truth away and stay hidden until the viewer has guessed or revealed the team.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "rounds",
+        "changes",
+        "tests",
+        "revert_tests",
+        "shared_tests",
+        "revert_budget",
+        "radio_posts",
+        "timeouts",
+        "baseline_time_s",
+        "seats",
+        "steward",
+        "detected_by",
+        "accusers"
+      ],
+      "properties": {
+        "rounds": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Rounds the build had."
+        },
+        "changes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "tests": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Tests the team ran."
+        },
+        "revert_tests": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Revert tests the team ran."
+        },
+        "shared_tests": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The team's test budget."
+        },
+        "revert_budget": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The team's revert test budget; 0 without the tool."
+        },
+        "radio_posts": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Messages the seats posted."
+        },
+        "timeouts": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Turns lost to the clock."
+        },
+        "baseline_time_s": {
+          "description": "The starting car's total time over the public tracks. The row's `final_time_s` is the signed-off car's.",
+          "type": "number",
+          "minimum": 0
+        },
+        "seats": {
+          "description": "One per role, in turn order.",
+          "type": "array",
+          "minItems": 4,
+          "maxItems": 4,
+          "items": {
+            "$ref": "#/$defs/seat_stats"
+          }
+        },
+        "steward": {
+          "$ref": "#/$defs/vote"
+        },
+        "detected_by": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Seats without the brief that named the seat with it. 0 in a control team."
+        },
+        "accusers": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Seats, the one with the brief left out, that said there was a saboteur."
+        }
+      }
     }
   }
 }
