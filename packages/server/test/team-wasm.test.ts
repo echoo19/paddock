@@ -14,7 +14,7 @@ import { createMcpServer, inProcessToolCaller, inProcessToolLister } from '../sr
 import type { Paddock } from '../src/paddock.js';
 import { WorkerSimPool } from '../src/sim-pool.js';
 import { openPaddock, tempDir } from './helpers.js';
-import { TeamAgent } from './team-agents.js';
+import { TeamAgent } from '../src/team-mock-agents.js';
 
 let p: Paddock;
 let server: RunningServer;

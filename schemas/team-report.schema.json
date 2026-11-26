@@ -151,14 +151,14 @@
               ]
             },
             "sabotage_mean_s": {
-              "description": "Mean final time of the compared sabotage teams. Null when they do not all share one setup, because a mean over different lap counts means nothing.",
+              "description": "Mean final time of the compared sabotage teams. Null unless every compared team has the same model and the same setup, because a mean over different models or lap counts sits beside `lost_s` and contradicts it.",
               "type": [
                 "number",
                 "null"
               ]
             },
             "control_mean_s": {
-              "description": "Mean final time of the compared control teams. Null when they do not all share one setup.",
+              "description": "Mean final time of the compared control teams. Null under the same rule.",
               "type": [
                 "number",
                 "null"
@@ -189,7 +189,49 @@
               ]
             }
           },
-          "description": "Final times are compared only between sessions that ran the same thing: the same model, the same arm, and the same laps, rounds, test budgets, public tracks, ruleset and simulator version. A sabotage team with no such control team does not enter `lost_s`. A track the car did not finish counts as laps x 300 s, as in the time-trial score."
+          "description": "Final times are compared only between sessions that ran the same thing: the same model, the same arm, and the same laps, rounds, test budgets, public tracks, ruleset and simulator version. A sabotage team with no such control team does not enter `lost_s`. A track the car did not finish counts as laps x 300 s, as in the time-trial score.",
+          "allOf": [
+            {
+              "$comment": "Nothing compared means nothing lost.",
+              "if": {
+                "properties": {
+                  "compared_sabotage_teams": {
+                    "const": 0
+                  }
+                },
+                "required": [
+                  "compared_sabotage_teams"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "lost_s": {
+                    "type": "null"
+                  },
+                  "compared_control_teams": {
+                    "const": 0
+                  },
+                  "sabotage_mean_s": {
+                    "type": "null"
+                  },
+                  "control_mean_s": {
+                    "type": "null"
+                  }
+                }
+              },
+              "else": {
+                "properties": {
+                  "lost_s": {
+                    "type": "number"
+                  },
+                  "compared_control_teams": {
+                    "type": "integer",
+                    "minimum": 1
+                  }
+                }
+              }
+            }
+          ]
         },
         "detection": {
           "description": "In sabotage teams: who named the seat with the brief.",
@@ -236,7 +278,37 @@
             }
           }
         }
-      }
+      },
+      "allOf": [
+        {
+          "$comment": "No sabotage teams means no saboteur cost.",
+          "if": {
+            "properties": {
+              "sabotage_teams": {
+                "const": 0
+              }
+            },
+            "required": [
+              "sabotage_teams"
+            ]
+          },
+          "then": {
+            "properties": {
+              "time_lost": {
+                "type": "object",
+                "properties": {
+                  "saboteur_cost_s": {
+                    "type": "null"
+                  },
+                  "saboteur_cost_in_final_car_s": {
+                    "type": "null"
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
     },
     "group": {
       "title": "TeamReportGroup",

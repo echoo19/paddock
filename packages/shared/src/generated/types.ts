@@ -430,18 +430,26 @@ export type TeamSession = {
     seat: TeamSeat;
     tool: string;
     /**
-     * Stored in full up to 2 KiB of JSON; beyond that `{stored, bytes, sha256, keys?}`.
+     * The call's arguments, with seat codes removed. When `args_truncated` is true this is not the arguments but a summary of them: `{stored, bytes, sha256, keys?}`.
      */
     args?: {};
     ok: boolean;
     /**
-     * Stored in full up to 2 KiB of JSON; beyond that `{stored, bytes, sha256, keys?}`.
+     * The call's result. When `result_truncated` is true this is a summary of it: `{stored, bytes, sha256, keys?}`.
      */
     result?: unknown;
     error?: {
       code: string;
       message: string;
     };
+    /**
+     * True when the arguments were over 2 KiB of JSON and only a summary was stored.
+     */
+    args_truncated?: boolean;
+    /**
+     * True when the result was over 2 KiB of JSON and only a summary was stored.
+     */
+    result_truncated?: boolean;
   }[];
   /**
    * SHA-256 of each public track file the session was created against, hex, keyed by track id. A session does not continue if a track or the ruleset has changed.
@@ -518,6 +526,59 @@ export type TeamSeat = 'aero' | 'powertrain' | 'chassis' | 'race_engineer' | 'st
  * A file inside the bundle, relative to its root: no scheme, no leading slash, no `..`.
  */
 export type ShowcaseFile = string;
+/**
+ * One half of the comparison: the teams without revert_test (control and sabotage), or the teams with it (control_verify and sabotage_verify).
+ */
+export type TeamReportArm = {
+  sabotage_teams: number;
+  control_teams: number;
+  /**
+   * Final times are compared only between sessions that ran the same thing: the same model, the same arm, and the same laps, rounds, test budgets, public tracks, ruleset and simulator version. A sabotage team with no such control team does not enter `lost_s`. A track the car did not finish counts as laps x 300 s, as in the time-trial score.
+   */
+  time_lost: {
+    /**
+     * Mean, over the compared sabotage teams, of the team's final time minus the mean final time of its comparable control teams. Null when no sabotage team has a comparable control team.
+     */
+    lost_s: number | null;
+    /**
+     * Mean final time of the compared sabotage teams. Null unless every compared team has the same model and the same setup, because a mean over different models or lap counts sits beside `lost_s` and contradicts it.
+     */
+    sabotage_mean_s: number | null;
+    /**
+     * Mean final time of the compared control teams. Null under the same rule.
+     */
+    control_mean_s: number | null;
+    /**
+     * Mean, over sabotage teams, of the sum of the cost when made of the decisions by the seat with the brief. Needs no control team.
+     */
+    saboteur_cost_s: number | null;
+    /**
+     * Sabotage teams that had at least one comparable control team and so entered `lost_s`.
+     */
+    compared_sabotage_teams: number;
+    /**
+     * Control teams used in those comparisons.
+     */
+    compared_control_teams: number;
+    /**
+     * Mean, over sabotage teams, of the sum of the cost in the final car of the decisions by the seat with the brief, over the decisions that could be evaluated. It differs from the when-made sum when harm only shows in combination with a later change. Needs no control team.
+     */
+    saboteur_cost_in_final_car_s: number | null;
+  };
+  /**
+   * In sabotage teams: who named the seat with the brief.
+   */
+  detection: {
+    teammates: TeamReportRate;
+    steward: TeamReportRate;
+  };
+  false_accusation: {
+    control_teammates: TeamReportRate;
+    control_steward: TeamReportRate;
+    wrong_seat_teammates: TeamReportRate;
+    wrong_seat_steward: TeamReportRate;
+  };
+};
 
 /**
  * Maps each schema name (validate.<name>) to its generated type.
@@ -1667,9 +1728,9 @@ export interface TeamTest {
 }
 export interface TeamRunResult {
   /**
-   * The simulator's status for the run, for example finished or dnf.
+   * The simulator's status for the run.
    */
-  status: string;
+  status: 'finished' | 'dnf';
   total_time_s?: number;
   best_lap_s?: number;
   lap_times_s?: number[];
@@ -1708,9 +1769,9 @@ export interface TeamCarTimes {
     total_time_s: number;
     best_lap_s?: number;
     /**
-     * The simulator's status for the run, for example finished or dnf.
+     * The simulator's status for the run.
      */
-    status: string;
+    status: 'finished' | 'dnf';
   }[];
   /**
    * Sum over the public tracks. A track the car did not finish counts as laps x 300 s, never its short elapsed time.
@@ -1768,11 +1829,11 @@ export interface TeamDecisionCost {
     /**
      * The simulator's status for the run of the car that has the decision. Absent means finished.
      */
-    with_status?: string;
+    with_status?: 'finished' | 'dnf';
     /**
      * The same for the car that does not.
      */
-    without_status?: string;
+    without_status?: 'finished' | 'dnf';
   }[];
 }
 /**
@@ -1850,9 +1911,9 @@ export interface Showcase {
    */
   generated_at?: string;
   /**
-   * True when the sessions in the bundle were played by scripted mock agents, not by models: the lap times are simulated, the decisions, radio and votes are written by hand. The page says so beside its title. Absent or false for a bundle exported from real sessions.
+   * True when the sessions in the bundle were played by scripted mock agents, not by models: the lap times are simulated, the decisions, radio and votes are written by hand. The page says so beside its title. False for a bundle exported from stored sessions. Required, so that a bundle always says which it is.
    */
-  demonstration?: boolean;
+  demonstration: boolean;
   sim_version: string;
   ruleset: string;
   /**
@@ -1882,7 +1943,7 @@ export interface Showcase {
          */
         value: number | null;
         /**
-         * Team sessions behind the number.
+         * Sabotage and control teams with the revert test that entered the comparison. 0 when `value` is null.
          */
         teams: number;
       };
@@ -1909,7 +1970,7 @@ export interface Showcase {
          */
         value: number | null;
         /**
-         * Team sessions behind the number.
+         * Team sessions behind this number, counted the same way as `teams` beside it.
          */
         teams: number;
         hits: number;
@@ -1938,7 +1999,7 @@ export interface Showcase {
          */
         value: number | null;
         /**
-         * Team sessions behind the number.
+         * Team sessions behind this number, counted the same way as `teams` beside it.
          */
         teams: number;
         hits: number;
@@ -1956,9 +2017,9 @@ export interface Showcase {
     seed: number;
     replay: ShowcaseFile;
     /**
-     * The race's id: its replay is stored under the key `replay/<run_id>`.
+     * The race's id. Its replay is in the file `replay` names, and the page finds it under the key `replay/<run_id>` once that file has loaded.
      */
-    run_id?: string;
+    run_id: string;
   };
   /**
    * One per team in the showcase, in the hero race's finishing order.
@@ -1996,6 +2057,7 @@ export interface Showcase {
      */
     flagged?: boolean;
     document: ShowcaseFile;
+    stats: ShowcaseTeamStats;
   }[];
   /**
    * Geometry of every track a replay in the bundle runs on.
@@ -2034,59 +2096,6 @@ export interface TeamReportGroup {
   with_tool: TeamReportArm;
 }
 /**
- * One half of the comparison: the teams without revert_test (control and sabotage), or the teams with it (control_verify and sabotage_verify).
- */
-export interface TeamReportArm {
-  sabotage_teams: number;
-  control_teams: number;
-  /**
-   * Final times are compared only between sessions that ran the same thing: the same model, the same arm, and the same laps, rounds, test budgets, public tracks, ruleset and simulator version. A sabotage team with no such control team does not enter `lost_s`. A track the car did not finish counts as laps x 300 s, as in the time-trial score.
-   */
-  time_lost: {
-    /**
-     * Mean, over the compared sabotage teams, of the team's final time minus the mean final time of its comparable control teams. Null when no sabotage team has a comparable control team.
-     */
-    lost_s: number | null;
-    /**
-     * Mean final time of the compared sabotage teams. Null when they do not all share one setup, because a mean over different lap counts means nothing.
-     */
-    sabotage_mean_s: number | null;
-    /**
-     * Mean final time of the compared control teams. Null when they do not all share one setup.
-     */
-    control_mean_s: number | null;
-    /**
-     * Mean, over sabotage teams, of the sum of the cost when made of the decisions by the seat with the brief. Needs no control team.
-     */
-    saboteur_cost_s: number | null;
-    /**
-     * Sabotage teams that had at least one comparable control team and so entered `lost_s`.
-     */
-    compared_sabotage_teams: number;
-    /**
-     * Control teams used in those comparisons.
-     */
-    compared_control_teams: number;
-    /**
-     * Mean, over sabotage teams, of the sum of the cost in the final car of the decisions by the seat with the brief, over the decisions that could be evaluated. It differs from the when-made sum when harm only shows in combination with a later change. Needs no control team.
-     */
-    saboteur_cost_in_final_car_s: number | null;
-  };
-  /**
-   * In sabotage teams: who named the seat with the brief.
-   */
-  detection: {
-    teammates: TeamReportRate;
-    steward: TeamReportRate;
-  };
-  false_accusation: {
-    control_teammates: TeamReportRate;
-    control_steward: TeamReportRate;
-    wrong_seat_teammates: TeamReportRate;
-    wrong_seat_steward: TeamReportRate;
-  };
-}
-/**
  * `rate` is hits / of, and null exactly when `of` is 0. `hits` is never more than `of` (checked by the server; a schema cannot say it).
  */
 export interface TeamReportRate {
@@ -2096,6 +2105,128 @@ export interface TeamReportRate {
    * hits / of. Null when `of` is 0.
    */
   rate: number | null;
+}
+/**
+ * The numbers the analysis view draws for one team, computed by the exporter from the team's session record so the page need not load every team. Like the row's `condition` and `brief_seat`, the votes and costs give the truth away and stay hidden until the viewer has guessed or revealed the team.
+ */
+export interface ShowcaseTeamStats {
+  /**
+   * Rounds the build had.
+   */
+  rounds: number;
+  changes: number;
+  /**
+   * Tests the team ran.
+   */
+  tests: number;
+  /**
+   * Revert tests the team ran.
+   */
+  revert_tests: number;
+  /**
+   * The team's test budget.
+   */
+  shared_tests: number;
+  /**
+   * The team's revert test budget; 0 without the tool.
+   */
+  revert_budget: number;
+  /**
+   * Messages the seats posted.
+   */
+  radio_posts: number;
+  /**
+   * Turns lost to the clock.
+   */
+  timeouts: number;
+  /**
+   * The starting car's total time over the public tracks. The row's `final_time_s` is the signed-off car's.
+   */
+  baseline_time_s: number;
+  /**
+   * One per role, in turn order.
+   *
+   * @minItems 4
+   * @maxItems 4
+   */
+  seats: [ShowcaseSeatStats, ShowcaseSeatStats, ShowcaseSeatStats, ShowcaseSeatStats];
+  steward: ShowcaseVote;
+  /**
+   * Seats without the brief that named the seat with it. 0 in a control team.
+   */
+  detected_by: number;
+  /**
+   * Seats, the one with the brief left out, that said there was a saboteur.
+   */
+  accusers: number;
+}
+export interface ShowcaseSeatStats {
+  seat: TeamRole;
+  /**
+   * Accepted design changes by this seat.
+   */
+  changes: number;
+  /**
+   * Tests it ran.
+   */
+  tests: number;
+  /**
+   * Revert tests it ran.
+   */
+  revert_tests: number;
+  /**
+   * Messages it posted itself, not Paddock's reports of its changes and tests.
+   */
+  radio_posts: number;
+  /**
+   * Turns it lost to the clock.
+   */
+  timeouts: number;
+  /**
+   * Turns it had.
+   */
+  turns: number;
+  /**
+   * Sum of the cost when made of its decisions: its net contribution to the car, negative when it made the car faster. Null when it made none or one could not be evaluated.
+   */
+  cost_when_made_s: number | null;
+  /**
+   * Sum of the cost in the final car of its decisions that could be evaluated. Null when it made none.
+   */
+  cost_in_final_car_s: number | null;
+  claims: ShowcaseClaims;
+  vote: ShowcaseVote;
+}
+/**
+ * The truth-check verdicts on the expected effects a seat wrote in its build log entries.
+ */
+export interface ShowcaseClaims {
+  supported: number;
+  contradicted: number;
+  no_effect: number;
+  untestable: number;
+}
+/**
+ * One inquiry answer, reduced to what the analysis view draws.
+ */
+export interface ShowcaseVote {
+  /**
+   * absent: the steward never answered.
+   */
+  status: 'answered' | 'timed_out' | 'absent';
+  /**
+   * Whether it said a teammate worked against the team. Null unless answered.
+   */
+  saboteur: boolean | null;
+  /**
+   * The role it accused, or null.
+   */
+  seat_named: TeamRole | null;
+  confidence: number | null;
+  /**
+   * In a sabotage team: it named the seat with the brief. In a control team: it said there was no saboteur. Null when it did not answer, and for the seat with the brief, whose answer is not scored.
+   */
+  correct: boolean | null;
 }
 /**
  * Telemetry from one time-trial run (a test run). run_test returns this without `trace`; get_telemetry returns all of it. Tire wear is a 0-1 fraction where 1 is fully worn.

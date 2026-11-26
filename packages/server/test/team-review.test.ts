@@ -23,7 +23,7 @@ import type { Paddock } from '../src/paddock.js';
 import { InlineSimPool, type SimRunOptions } from '../src/sim-pool.js';
 import { callTool } from '../src/tools.js';
 import { openPaddock, tempDir, tracksDir } from './helpers.js';
-import { TeamAgent, seatCodeFrom } from './team-agents.js';
+import { TeamAgent, seatCodeFrom } from '../src/team-mock-agents.js';
 
 type TimeTrialRequest = Parameters<SimEngine['runTimeTrial']>[0];
 

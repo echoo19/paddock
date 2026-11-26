@@ -41,6 +41,11 @@ export interface TranscriptCall {
   /** The Paddock tool it is, if it is one. */
   paddock_tool?: string;
   args?: unknown;
+  /**
+   * The harness's own id for the call (Claude Code's tool_use id, Codex's call_id), when it records one:
+   * the same id twice, in one file or across a seat's imports, is one call.
+   */
+  id?: string;
 }
 
 export interface ParsedTranscript {
@@ -112,6 +117,7 @@ function call(
   args?: unknown,
   server?: string,
   outside = false,
+  id?: unknown,
 ): TranscriptCall {
   const srv = server ?? splitToolName(name).server;
   const tool = outside ? undefined : paddockToolOf(name, srv, ctx.mcpServer);
@@ -126,6 +132,7 @@ function call(
     ...(srv !== undefined ? { server: srv.slice(0, 200) } : {}),
     ...(tool ? { paddock_tool: tool } : {}),
     ...(kept !== undefined ? { args: kept } : {}),
+    ...(typeof id === 'string' && id !== '' ? { id: id.slice(0, 200) } : {}),
   };
 }
 
@@ -169,10 +176,10 @@ function claudeCode(ctx: Ctx, lines: unknown[]): ParsedTranscript {
     for (const block of content) {
       if (!isRecord(block)) continue;
       if (block.type === 'tool_use' && typeof block.name === 'string')
-        calls.push(call(ctx, block.name, block.input));
+        calls.push(call(ctx, block.name, block.input, undefined, false, block.id));
       // A tool the API ran on the harness's behalf (web fetch, web search): a call, never Paddock's.
       else if (block.type === 'server_tool_use' && typeof block.name === 'string')
-        calls.push(call(ctx, block.name, block.input, undefined, true));
+        calls.push(call(ctx, block.name, block.input, undefined, true, block.id));
       else if (block.type === 'thinking' && typeof block.thinking === 'string')
         reasoning.push(block.thinking);
     }
@@ -283,9 +290,11 @@ function codexCli(ctx: Ctx, lines: unknown[]): ParsedTranscript {
   eventCalls.forEach((ev, i) => {
     if (!repeated.has(i) && ev.id && !itemIds.has(ev.id) && claim(ev)) repeated.add(i);
   });
+  const withId = (f: { call: TranscriptCall; id?: string }): TranscriptCall =>
+    f.id ? { ...f.call, id: f.id.slice(0, 200) } : f.call;
   const calls = [
-    ...found.map((f) => f.call),
-    ...eventCalls.filter((_, i) => !repeated.has(i)).map((e) => e.call),
+    ...found.map(withId),
+    ...eventCalls.filter((_, i) => !repeated.has(i)).map(withId),
   ];
   if (reasoning.length === 0)
     for (const e of events)

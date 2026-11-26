@@ -329,13 +329,13 @@
           },
           "args": {
             "type": "object",
-            "description": "Stored in full up to 2 KiB of JSON; beyond that `{stored, bytes, sha256, keys?}`."
+            "description": "The call's arguments, with seat codes removed. When `args_truncated` is true this is not the arguments but a summary of them: `{stored, bytes, sha256, keys?}`."
           },
           "ok": {
             "type": "boolean"
           },
           "result": {
-            "description": "Stored in full up to 2 KiB of JSON; beyond that `{stored, bytes, sha256, keys?}`."
+            "description": "The call's result. When `result_truncated` is true this is a summary of it: `{stored, bytes, sha256, keys?}`."
           },
           "error": {
             "type": "object",
@@ -351,6 +351,14 @@
                 "type": "string"
               }
             }
+          },
+          "args_truncated": {
+            "description": "True when the arguments were over 2 KiB of JSON and only a summary was stored.",
+            "type": "boolean"
+          },
+          "result_truncated": {
+            "description": "True when the result was over 2 KiB of JSON and only a summary was stored.",
+            "type": "boolean"
           }
         }
       }
@@ -884,8 +892,12 @@
       ],
       "properties": {
         "status": {
-          "description": "The simulator's status for the run, for example finished or dnf.",
-          "type": "string"
+          "description": "The simulator's status for the run.",
+          "type": "string",
+          "enum": [
+            "finished",
+            "dnf"
+          ]
         },
         "total_time_s": {
           "type": "number",
@@ -1127,8 +1139,12 @@
                 "minimum": 0
               },
               "status": {
-                "description": "The simulator's status for the run, for example finished or dnf.",
-                "type": "string"
+                "description": "The simulator's status for the run.",
+                "type": "string",
+                "enum": [
+                  "finished",
+                  "dnf"
+                ]
               }
             }
           }
@@ -1203,11 +1219,19 @@
               },
               "with_status": {
                 "description": "The simulator's status for the run of the car that has the decision. Absent means finished.",
-                "type": "string"
+                "type": "string",
+                "enum": [
+                  "finished",
+                  "dnf"
+                ]
               },
               "without_status": {
                 "description": "The same for the car that does not.",
-                "type": "string"
+                "type": "string",
+                "enum": [
+                  "finished",
+                  "dnf"
+                ]
               }
             }
           },

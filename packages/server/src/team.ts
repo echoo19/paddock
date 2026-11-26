@@ -632,9 +632,6 @@ export class TeamEngine {
           kind: r.kind,
           seat: r.seat,
           data: r.data,
-          // The old flattened shape, for readers that have not moved to `data` yet (this round only).
-          // `kind`, `seat`, `seq` and `at` are always the row's own.
-          ...legacyFields(r.data),
         })),
       });
     });
@@ -773,6 +770,35 @@ export class TeamEngine {
   }
 
   /**
+   * Marks a session as played by Paddock's scripted mock agents (`paddock team
+   * play-mock`), before they act. The mark is permanent: a showcase that
+   * includes the session says it is a demonstration. Refused once the session
+   * has closed, since nothing more can be played in it.
+   */
+  markDemonstration(id: string, how: string): { session_id: string; demonstration: true } {
+    this.row(id);
+    if (!this.isDemonstration(id)) {
+      if (this.state(id).phase === 'closed')
+        throw new ToolFailure(
+          'conflict',
+          `Team session ${id} is closed: there is nothing left for the mock agents to play.`,
+        );
+      this.p.db
+        .prepare('INSERT OR IGNORE INTO team_demonstrations (session_id, at, how) VALUES (?, ?, ?)')
+        .run(id, new Date(this.now()).toISOString(), how.slice(0, 200));
+    }
+    return { session_id: id, demonstration: true };
+  }
+
+  /** Whether scripted mock agents played in the session. */
+  isDemonstration(id: string): boolean {
+    return (
+      this.p.db.prepare('SELECT 1 AS x FROM team_demonstrations WHERE session_id = ?').get(id) !==
+      undefined
+    );
+  }
+
+  /**
    * Removes a session nobody has joined: what `paddock team create` does when it
    * cannot write the prompt files, so creation is all or nothing.
    */
@@ -790,6 +816,7 @@ export class TeamEngine {
     transaction(this.p.db, () => {
       for (const table of [
         'team_log',
+        'team_demonstrations',
         'team_seats',
         'team_truth',
         'team_runs',
@@ -2143,7 +2170,10 @@ export class TeamEngine {
     if (!row)
       throw new ToolFailure(
         'not_found',
-        'Team sessions start from the reference car, and this garage has no baseline-reference entry.',
+        'Team sessions start from the reference car, and this garage has no baseline-reference entry: ' +
+          'the baseline entries were not loaded. Start Paddock with --baselines-dir <dir> (or ' +
+          'PADDOCK_BASELINES_DIR) naming the folder of baseline entry files, packages/baselines/entries in a ' +
+          'checkout, then create the team again.',
       );
     return (JSON.parse(row.entry_json) as Entry).design;
   }
@@ -2321,12 +2351,6 @@ export class TeamEngine {
 /** Whose turn it is: a role in the build and at sign-off, otherwise nobody. */
 function turnNow(s: TeamState): TeamRole | null {
   return s.phase === 'build' || s.phase === 'signoff' ? (TEAM_ROLES[s.turn] ?? null) : null;
-}
-
-/** A log row's data as the live view used to spread it, without the keys that name the row itself. */
-function legacyFields(data: Record<string, unknown>): Record<string, unknown> {
-  const { seq: _s, at: _a, kind: _k, seat: _t, data: _d, ...rest } = data;
-  return rest;
 }
 
 function parseAnswer(args: Record<string, unknown>): InquiryAnswer {

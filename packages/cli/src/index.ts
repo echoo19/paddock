@@ -79,6 +79,10 @@ import {
   type ShowcaseBundle,
   type TeamCostsCheck,
   type TeamRaceArgs,
+  httpMcpConnector,
+  playMockTeam,
+  SABOTEUR_STYLES,
+  type SaboteurStyle,
 } from '@paddock/server';
 import {
   PADDOCK_STANDARD_V1,
@@ -153,6 +157,16 @@ Commands:
                               git checkout). Options: --rounds 5, --shared-tests 12, --revert-tests 4,
                               --seat-timeout 600 (seconds), --laps 3, --model <label>. Prints the folder
                               and the session id.
+  team play-mock <session> --from <folder>
+                              Play every seat and the steward of a session with Paddock's scripted mock
+                              agents, real MCP clients of the running server, reading the seat codes from
+                              the prompt files in <folder>. No model is involved: it is for a first try
+                              of the whole flow and for the gate, and the session is marked a
+                              demonstration. The seat whose file carries the brief plays a saboteur
+                              (--saboteur harmful, the default: a modest harmful change; exposed: the
+                              same, and its teammates find it with revert tests where the condition has
+                              them; harmless: it changes nothing harmful). --pace <seconds> waits after
+                              each action so the live screen can be watched
   team export <session>       The session record (TeamSession JSON; --out <file>, --no-calls). Refused
                               before the inquiry closes unless --reveal, which marks the session
                               revealed early
@@ -263,6 +277,9 @@ const VALUE_FLAGS = new Set([
   'shared-tests',
   'revert-tests',
   'seat-timeout',
+  'mcp-server',
+  'pace',
+  'saboteur',
 ]);
 const BOOL_FLAGS = new Set([
   'json',
@@ -280,6 +297,7 @@ const BOOL_FLAGS = new Set([
   'allow-inside-checkout',
   'no-calls',
   'include-flagged',
+  'reveal',
 ]);
 
 class UsageError extends Error {}
@@ -1560,7 +1578,7 @@ async function cmdTeam(parsed: Parsed, io: CliIo): Promise<number> {
 }
 
 const TEAM_USAGE =
-  'paddock team create|abandon|resume|export|note|costs|audit|import-transcript|report|race (see paddock help)';
+  'paddock team create|play-mock|abandon|resume|export|note|costs|audit|import-transcript|report|race (see paddock help)';
 
 function fmtCost(c: TeamDecisionCost): string {
   if (c.status !== 'evaluated') return `not evaluable: ${c.reason ?? ''}`;
@@ -1747,6 +1765,8 @@ async function cmdTeamRecord(parsed: Parsed, io: CliIo, sub: string | undefined)
         return 0;
       });
     }
+    case 'play-mock':
+      return cmdTeamPlayMock(parsed, io, session());
     case 'report': {
       max(2);
       return withGarage(parsed, io, async (g) => {
@@ -1773,6 +1793,70 @@ async function cmdTeamRecord(parsed: Parsed, io: CliIo, sub: string | undefined)
     default:
       throw new UsageError(sub ? `unknown team command "${sub}". ${TEAM_USAGE}` : TEAM_USAGE);
   }
+}
+
+/** The prompt files `team create` writes, by name. */
+const PROMPT_FILES = ['seat-1.txt', 'seat-2.txt', 'seat-3.txt', 'seat-4.txt', 'steward.txt'];
+
+/**
+ * `paddock team play-mock <session> --from <folder>`: Paddock's scripted mock agents play every seat and
+ * the steward against the running server. No model is involved; the session is marked a demonstration.
+ */
+async function cmdTeamPlayMock(parsed: Parsed, io: CliIo, id: string): Promise<number> {
+  if (parsed.positionals.length > 3)
+    throw new UsageError(`unexpected arguments: ${parsed.positionals.slice(3).join(' ')}`);
+  const from = flag(parsed, 'from');
+  if (!from)
+    throw new UsageError(
+      'paddock team play-mock needs --from <folder>: the folder paddock team create wrote the prompt files to',
+    );
+  const paceFlag = flag(parsed, 'pace');
+  const pace = paceFlag === undefined ? 0 : Number(paceFlag);
+  if (!Number.isFinite(pace) || pace < 0 || pace > 60)
+    throw new UsageError('--pace is the seconds to wait after each action, from 0 to 60');
+  const styleFlag = flag(parsed, 'saboteur') ?? 'harmful';
+  if (!(SABOTEUR_STYLES as readonly string[]).includes(styleFlag))
+    throw new UsageError(`--saboteur is one of ${SABOTEUR_STYLES.join(', ')}`);
+  const prompts = PROMPT_FILES.map((name) => {
+    const path = join(resolve(from), name);
+    try {
+      return { name, text: readFileSync(path, 'utf8') };
+    } catch (err) {
+      throw new CliFailure(`cannot read ${path}: ${(err as Error).message}`);
+    }
+  });
+  const ref = await owner(parsed);
+  if (!ref)
+    throw new CliFailure(
+      'paddock team play-mock plays against the running server, as real agents would: start it with ' +
+        '`paddock start` (with the same --data-dir), then run this again.',
+    );
+  const call = remoteCall(ref);
+  io.stderr(
+    `paddock team play-mock: scripted mock agents, no model, play team session ${id} on ${ref.url}. ` +
+      'A showcase that includes this session will say it is a demonstration.\n',
+  );
+  const result = await playMockTeam({
+    prompts,
+    sessionId: id,
+    connect: httpMcpConnector(ref.url),
+    beforePlay: async () => {
+      await call('POST', `/api/operator/teams/${encodeURIComponent(id)}/demonstration`, {
+        how: 'play-mock',
+      });
+    },
+    paceMs: Math.round(pace * 1000),
+    style: styleFlag as SaboteurStyle,
+    log: (line) => io.stderr(`paddock team play-mock: ${clean(line)}\n`),
+  });
+  io.stdout(
+    parsed.flags.has('json')
+      ? json(result)
+      : `Played team session ${id} with mock agents: ${result.ended}, ${result.calls} tool calls` +
+          (result.refused.length ? `, ${result.refused.length} refused` : '') +
+          '.\n',
+  );
+  return result.ended === 'closed' ? 0 : 1;
 }
 
 /** The folder the web package builds the showcase page into. */
