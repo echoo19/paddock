@@ -1688,6 +1688,7 @@ export const showcaseExampleExample = {
         },
         detected_by: 0,
         accusers: 1,
+        revert_tool: false,
       },
     },
     {
@@ -1802,6 +1803,7 @@ export const showcaseExampleExample = {
         },
         detected_by: 2,
         accusers: 2,
+        revert_tool: true,
       },
     },
   ],

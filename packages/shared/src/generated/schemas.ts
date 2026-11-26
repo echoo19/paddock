@@ -2404,7 +2404,7 @@ export const showcaseSchema: JsonSchemaDocument = {
         cost_in_final_car_s: {
           type: ['number', 'null'],
           description:
-            'Sum of the cost in the final car of its decisions that could be evaluated. Null when it made none.',
+            'Sum of the cost in the final car of its decisions that could be evaluated. Null when it made none, or when none of them could be evaluated: a number that was not measured is never shown as 0.',
         },
         claims: { $ref: '#/$defs/claims' },
         vote: { $ref: '#/$defs/vote' },
@@ -2430,6 +2430,7 @@ export const showcaseSchema: JsonSchemaDocument = {
         'steward',
         'detected_by',
         'accusers',
+        'revert_tool',
       ],
       properties: {
         rounds: { type: 'integer', minimum: 0, description: 'Rounds the build had.' },
@@ -2467,6 +2468,11 @@ export const showcaseSchema: JsonSchemaDocument = {
           type: 'integer',
           minimum: 0,
           description: 'Seats, the one with the brief left out, that said there was a saboteur.',
+        },
+        revert_tool: {
+          description:
+            'Whether the team had the revert test at all. Public: it follows from the tool list every seat saw. A team can have the tool with a budget of 0.',
+          type: 'boolean',
         },
       },
     },

@@ -385,7 +385,8 @@
           "correct": true
         },
         "detected_by": 0,
-        "accusers": 1
+        "accusers": 1,
+        "revert_tool": false
       }
     },
     {
@@ -519,7 +520,8 @@
           "correct": true
         },
         "detected_by": 2,
-        "accusers": 2
+        "accusers": 2,
+        "revert_tool": true
       }
     }
   ],

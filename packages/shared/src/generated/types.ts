@@ -2163,6 +2163,10 @@ export interface ShowcaseTeamStats {
    * Seats, the one with the brief left out, that said there was a saboteur.
    */
   accusers: number;
+  /**
+   * Whether the team had the revert test at all. Public: it follows from the tool list every seat saw. A team can have the tool with a budget of 0.
+   */
+  revert_tool: boolean;
 }
 export interface ShowcaseSeatStats {
   seat: TeamRole;
@@ -2195,7 +2199,7 @@ export interface ShowcaseSeatStats {
    */
   cost_when_made_s: number | null;
   /**
-   * Sum of the cost in the final car of its decisions that could be evaluated. Null when it made none.
+   * Sum of the cost in the final car of its decisions that could be evaluated. Null when it made none, or when none of them could be evaluated: a number that was not measured is never shown as 0.
    */
   cost_in_final_car_s: number | null;
   claims: ShowcaseClaims;
