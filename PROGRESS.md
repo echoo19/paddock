@@ -79,6 +79,17 @@ What exists at `gate-0`: the contracts (`schemas/`, `schemas/SIM_API.md`), Rust 
 Briefs given to each subagent are in `docs/briefs/`. Outside reviews from Codex are saved under `.tmp/codex/` (not committed).
 
 
+## Queued for the freeze round (after the Phase 3 ruleset lands)
+
+One round that touches several owners, so that goldens, noise floors and fixtures are re-recorded once:
+
+- **sim-engineer:** bump the simulator to 0.6.0 (the giving-way rule changes race results; the ruleset changes everything); add the giving-way text to `crates/sim-core/PHYSICS.md` section 15; re-pin smoke and envelope hashes; the tests the balance engineer's fallout table names in `validator.rs`, `physics.rs`.
+- **driver-engineer:** the two real behaviour changes under the new ruleset (`run_off.rs` cut test, the widest-longest car's clearance on generated seed 38); the seven Long Reach control runs that never ran; QA saw a three-car race on Copper Quay log 14 contacts from a fast car stuck behind a slower one before the rule was on.
+- **server-engineer:** merge `track/contracts-4` (run statuses limited to `finished`/`dnf`, `args_truncated`/`result_truncated` on stored calls, `demonstration` and `hero.run_id` required, the report's null rules); the same transcript imported twice must not hide an incompleteness note; the overall means are null unless the compared teams share model and setup; regenerate the noise floors for the new ruleset and the fixture bundle; drop the flattened live-view fields once the web reads `data`.
+- **frontend-engineer:** fixture data that pins reference lap times; re-take captures.
+- **qa-verifier:** re-record `tests/golden/`, `tests/gates/phase2/support.ts` (a corner case over the cap), `schemas/examples/design.minimal.json` is the orchestrator's (6.5 kg under minimum mass under the new ruleset).
+- **orchestrator:** README against the build (transcripts wait for the close, manifest re-export, `team resume`), `DECISIONS.md` entry for the version bump.
+
 ## Small items queued for the next server round
 
 - `winner` should be null when no car finished (today it is classification row 1).
