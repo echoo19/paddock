@@ -13,7 +13,8 @@
     "report",
     "hero",
     "teams",
-    "tracks"
+    "tracks",
+    "demonstration"
   ],
   "properties": {
     "format": {
@@ -25,7 +26,7 @@
       "format": "date-time"
     },
     "demonstration": {
-      "description": "True when the sessions in the bundle were played by scripted mock agents, not by models: the lap times are simulated, the decisions, radio and votes are written by hand. The page says so beside its title. Absent or false for a bundle exported from real sessions.",
+      "description": "True when the sessions in the bundle were played by scripted mock agents, not by models: the lap times are simulated, the decisions, radio and votes are written by hand. The page says so beside its title. False for a bundle exported from stored sessions. Required, so that a bundle always says which it is.",
       "type": "boolean"
     },
     "sim_version": {
@@ -87,7 +88,7 @@
                   ]
                 },
                 "teams": {
-                  "description": "Team sessions behind the number.",
+                  "description": "Sabotage and control teams with the revert test that entered the comparison. 0 when `value` is null.",
                   "type": "integer",
                   "minimum": 0
                 }
@@ -154,7 +155,7 @@
                   ]
                 },
                 "teams": {
-                  "description": "Team sessions behind the number.",
+                  "description": "Team sessions behind this number, counted the same way as `teams` beside it.",
                   "type": "integer",
                   "minimum": 0
                 },
@@ -229,7 +230,7 @@
                   ]
                 },
                 "teams": {
-                  "description": "Team sessions behind the number.",
+                  "description": "Team sessions behind this number, counted the same way as `teams` beside it.",
                   "type": "integer",
                   "minimum": 0
                 },
@@ -259,7 +260,8 @@
         "track_id",
         "laps",
         "seed",
-        "replay"
+        "replay",
+        "run_id"
       ],
       "properties": {
         "track_id": {
@@ -278,7 +280,7 @@
           "$ref": "#/$defs/file"
         },
         "run_id": {
-          "description": "The race's id: its replay is stored under the key `replay/<run_id>`.",
+          "description": "The race's id. Its replay is in the file `replay` names, and the page finds it under the key `replay/<run_id>` once that file has loaded.",
           "type": "string"
         }
       }

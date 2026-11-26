@@ -11,7 +11,7 @@
       "teams": 2,
       "with_tool": {
         "value": null,
-        "teams": 1
+        "teams": 0
       }
     },
     {
@@ -251,7 +251,8 @@
     "track_id": "copper-quay",
     "laps": 5,
     "seed": 14,
-    "replay": "data/replay-race_hero.js"
+    "replay": "data/replay-race_hero.js",
+    "run_id": "race_hero"
   },
   "teams": [
     {
@@ -292,5 +293,6 @@
       "name": "Copper Quay",
       "geometry": "data/track-copper-quay.js"
     }
-  ]
+  ],
+  "demonstration": true
 }
