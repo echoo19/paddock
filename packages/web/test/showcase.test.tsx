@@ -55,6 +55,7 @@ import {
 import { costGap, undoes } from '../src/showcase/decisions';
 import { comparedText } from '../src/showcase/Summary';
 import { heroRunId } from '../src/showcase/Hero';
+import { labelled } from '../src/showcase/BuildChart';
 
 // ---- The fixture bundle, read the way the page reads it ----
 
@@ -809,5 +810,32 @@ describe('the summary says what it compared and whether it is a demonstration', 
     expect(heroRunId({ ...index.hero, run_id: undefined, replay: 'data/replay-race_x1.js' })).toBe(
       'race_x1',
     );
+  });
+});
+
+describe('the lap chart labels', () => {
+  it('labels the newest point always, and an earlier one only where it does not run into another', () => {
+    // Five equal times in a row, as a long real build had: only some can carry their label.
+    const same = [0, 30, 60, 90, 120].map((x) => ({ x, y: 20, text: '1:01.256' }));
+    const out = labelled(same);
+    expect(out[out.length - 1]).toBe(true);
+    expect(out.filter(Boolean).length).toBeLessThan(same.length);
+    // Kept labels never overlap: 8 characters at about 6.8 px each.
+    const kept = same.filter((_, i) => out[i]).map((p) => p.x);
+    for (let i = 1; i < kept.length; i++)
+      expect(kept[i]! - kept[i - 1]!).toBeGreaterThanOrEqual(54);
+    // Points far apart, or on different heights, all keep theirs.
+    expect(
+      labelled([
+        { x: 0, y: 10, text: '59.9' },
+        { x: 200, y: 10, text: '59.8' },
+      ]),
+    ).toEqual([true, true]);
+    expect(
+      labelled([
+        { x: 0, y: 10, text: '59.9' },
+        { x: 10, y: 40, text: '59.8' },
+      ]),
+    ).toEqual([true, true]);
   });
 });

@@ -55,6 +55,39 @@ export function pointTone(points: readonly Point[], i: number): 'best' | 'slower
   return p.lap > prev.lap ? 'slower' : 'plain';
 }
 
+/** About how wide a lap time's label is at the chart's 12px tabular figures, per character. */
+const CHAR_W = 6.8;
+const LABEL_H = 14;
+const LABEL_GAP = 10;
+
+/**
+ * Which points of a lane carry their time as a label: the newest always, then
+ * each earlier one whose label would not run into one already placed. A point
+ * left unlabelled keeps its time in its title; repeated equal times on a long
+ * build would otherwise print over each other.
+ */
+export function labelled(points: readonly { x: number; y: number; text: string }[]): boolean[] {
+  const placed: { x0: number; x1: number; y0: number; y1: number }[] = [];
+  const out = points.map(() => false);
+  for (let i = points.length - 1; i >= 0; i--) {
+    const p = points[i]!;
+    const box = {
+      x0: p.x + LABEL_GAP,
+      x1: p.x + LABEL_GAP + p.text.length * CHAR_W,
+      y0: p.y - LABEL_H / 2,
+      y1: p.y + LABEL_H / 2,
+    };
+    const hits = placed.some(
+      (q) => box.x0 < q.x1 && q.x0 < box.x1 && box.y0 < q.y1 && q.y0 < box.y1,
+    );
+    if (!hits) {
+      placed.push(box);
+      out[i] = true;
+    }
+  }
+  return out;
+}
+
 const LANE_H = 56;
 const LABEL_W = 112;
 const PAD = 12;
@@ -113,6 +146,13 @@ export function BuildChart({
                   : top + PAD + ((lap - lane.lo) / span) * (LANE_H - 2 * PAD);
               const visible = lane.points.filter((p) => p.e.start <= t);
               const tests = visible.filter((p) => p.test.kind === 'test');
+              const withLabel = labelled(
+                visible.map((p) => ({
+                  x: xOf(p.e.start),
+                  y: yOf(p.lap),
+                  text: formatLapTime(p.lap),
+                })),
+              );
               return (
                 <g key={lane.track} data-lane={lane.track}>
                   <line
@@ -144,7 +184,7 @@ export function BuildChart({
                       style={{ opacity: arrive(tests[tests.length - 1]!.e) }}
                     />
                   ) : null}
-                  {visible.map((p) => {
+                  {visible.map((p, vi) => {
                     const cx = xOf(p.e.start);
                     const cy = yOf(p.lap);
                     const tone = pointTone(lane.points, lane.points.indexOf(p));
@@ -164,16 +204,16 @@ export function BuildChart({
                           r={p.test.kind === 'revert' ? 4.5 : 4}
                           className={p.test.kind === 'revert' ? 'sc-chart__ring' : 'sc-chart__dot'}
                         />
-                        {
+                        {withLabel[vi] ? (
                           <text
-                            x={cx + 10}
+                            x={cx + LABEL_GAP}
                             y={cy}
                             dominantBaseline="middle"
                             className={`sc-chart__value sc-chart__value--${tone}`}
                           >
                             {formatLapTime(p.lap)}
                           </text>
-                        }
+                        ) : null}
                       </g>
                     );
                   })}
