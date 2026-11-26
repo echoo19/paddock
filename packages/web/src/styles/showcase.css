@@ -909,6 +909,11 @@
   fill: var(--ink);
   font-size: var(--fs-micro);
   font-weight: var(--fw-semibold);
+  /* A halo in the ground's color, so the line between points never strikes through a time. */
+  paint-order: stroke;
+  stroke: var(--ground);
+  stroke-width: 3px;
+  stroke-linejoin: round;
 }
 
 .sc-chart__value--best {

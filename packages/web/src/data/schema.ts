@@ -872,14 +872,26 @@ export function liveEvent(raw: unknown): LiveEvent | null {
           },
         };
       }
-      case 'team_phase':
+      case 'team_phase': {
+        const signoff =
+          raw.signoff === undefined || raw.signoff === null
+            ? undefined
+            : obj({
+                by: oneOf('race_engineer', 'automatic'),
+                at: str,
+                design_state: num,
+                entry_id: str,
+                has_note: bool,
+              })(raw.signoff, 'signoff');
         return {
           type: 'team_phase',
           session_id: str(raw.session_id, 'session_id'),
           seq: num(raw.seq, 'seq'),
           phase: oneOf('joining', 'build', 'signoff', 'inquiry', 'closed')(raw.phase, 'phase'),
           round: num(raw.round, 'round'),
+          ...(signoff ? { signoff } : {}),
         };
+      }
       default:
         return null;
     }
@@ -922,6 +934,7 @@ export const teamListItem: Check<TeamListItem> = (v, p) => {
     model: str,
     halted: opt(bool),
     round: opt(num),
+    rounds: opt(num),
     turn: opt(teamRole),
   })(v, p);
   return {
@@ -932,7 +945,13 @@ export const teamListItem: Check<TeamListItem> = (v, p) => {
     model: o.model,
     ...(o.halted ? { halted: true as const } : {}),
     ...(o.round !== undefined ? { round: o.round } : {}),
-    ...(o.turn !== undefined ? { turn: o.turn } : {}),
+    ...(o.rounds !== undefined ? { rounds: o.rounds } : {}),
+    // A row whose turn is null (no one's turn) says so; an absent one is unknown.
+    ...(o.turn !== undefined
+      ? { turn: o.turn }
+      : (v as Record<string, unknown>).turn === null
+        ? { turn: null }
+        : {}),
   };
 };
 export const teamList: Check<TeamListItem[]> = arr(teamListItem);
@@ -963,10 +982,19 @@ export const teamLiveView: Check<TeamLiveView> = (v, p) => {
     }),
     halted: opt(bool),
     cannot_continue: opt(str),
+    // Each row as the server writes it: its own kind, seat, seq and time, and its data. Anything
+    // else on the row (the flattened fields older readers used) is dropped here.
     events: arr((x, q) => {
       const e = obj({ seq: num, at: str, kind: str })(x, q);
       const row = x as Record<string, unknown>;
-      return { ...row, ...e, seat: typeof row.seat === 'string' ? row.seat : null };
+      const data = row.data;
+      if (typeof data !== 'object' || data === null || Array.isArray(data))
+        fail(q, 'should have its data under `data`');
+      return {
+        ...e,
+        seat: typeof row.seat === 'string' ? row.seat : null,
+        data: data as Record<string, unknown>,
+      };
     }),
   })(v, p);
   // Only the rows the team view plays: never a tool call, an answer or a truth read.
@@ -974,15 +1002,18 @@ export const teamLiveView: Check<TeamLiveView> = (v, p) => {
     'design',
     'change',
     'test',
-    'revert',
     'radio',
     'turn_end',
     'skip',
-    'signoff',
+    'joined',
     'build_started',
     'build_finished',
+    'signoff',
+    'answer_timeout',
     'inquiry_closed',
     'abandoned',
+    'halted',
+    'resumed',
   ]);
   return {
     session_id: o.session_id,
