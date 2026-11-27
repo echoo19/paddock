@@ -21,3 +21,20 @@ Everything else in the gate passes on attempt 3: tight and fast winners differ i
 For the team experiment this means the powertrain seat's drivetrain choice and the chassis seat's wheelbase and brake tier have one right answer each. A saboteur who moves one of them is easier to catch by anyone who tests; that goes in `REPORT.md` under known gaps.
 
 **Known gap whatever happens:** narrow tires have no niche (2.2 to 2.9% behind on every track).
+
+## Gate 3 and gate 4: verified independently on 2026-11-26, both fail
+
+qa-verifier (fresh context, on Fable, its own measurements on the WASM build of simulator 0.6.0) ran both gates on `track/qa-gates`. Evidence is under `artifacts/gates/`.
+
+**Gate 3 fails**, as recorded above, with these numbers of its own: brake tier moves lap time 0.18 to 0.27% from the reference car (it reaches 0.63% from the fast winner on Long Reach, so it is alive from some cars; the project has always judged it from the reference car and I am not changing the reading now that it would help); wheelbase is 2.2 m in all five winners. It re-scored all 66 candidate cars on all 8 protocol tracks (528 runs, none differ from the stored data), regenerated the random sample and re-ran 264 further stored values, all exact. Passing: 8 of 13 parameters differ between the tight and fast winners, random designs spread 23 to 43%, the reference car is 3.50% off the best.
+
+Also open on gate 3: no exploit test covers "no valid design beats the physical lower bound on lap time". The verifier found no car over its drag-limited top speed or its tires' grip in 4,131 time trials, but 81 of 12,393 clean laps on public tracks beat the driver's own theoretical lap, by at most 0.127%, all gear-limited cars. The theoretical lap is the driver's plan, not a physical bound, and the note in `PROGRESS.md` that it holds on public tracks was wrong. An exploit-hunter pass on the physics is queued.
+
+Two defects in the balance report: the Seats section and `roles.json` are from the previous round's winner and no longer reproduce, and the tire-wear tables have one more cell per row than headings. Queued for the balance-engineer.
+
+**Gate 4 fails on one item.** Passing: 8,100 of 8,100 races finish with no stuck car; the same seed gives the same bytes in fresh processes; 269x to 334x real time on a quiet machine (it drops below 200x when the machine is oversubscribed, so the speed test has to run on its own).
+
+Failing: "a car that is 2% faster and starts last finishes ahead of where it started in at least 90% of seeds". Against seven identical cars that are 2% slower it holds: 98 to 100% on every track, for four different ways of building the faster car. It does not hold in a mixed field. With the cars ahead 1.4 to 2.6% slower and the slowest on pole: 42%, 49.5% and 81.5% on the three tracks. With two unrelated legal designs 2% apart: 0%, 83% and 32%, and 7 of 18 such pairs gain a place in under 90% of seeds. A car that is quicker over a lap but 43 km/h slower on the straights gained a place in 0 of 50. The giving-way rule triggers on the planned lap, not on real pace, and a slower car never lifts below 75% of its own plan.
+
+**Outcome, mine:** no driver change. Fixing it means changing the standard driver's race logic, which is a new simulator version: every pinned hash, the balance data, the best known times and every fixture would have to be redone a second time in three days. And nothing the experiment measures comes from a race: decision costs, time lost and progress are all time trials, and the showcase leaderboard shows lap times. The race is what the reader watches. What a reader will see is that a team's car can be held up by a slower car that is faster on the straights, which also happens in real racing; the showcase should not present race position as a result. Jake can reverse this: it is one driver round plus a re-pin, roughly a day.
+
