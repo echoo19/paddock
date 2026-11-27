@@ -73,6 +73,10 @@ async function raceReady(): Promise<void> {
 
 /** Saves a screenshot and returns what is in it, so a blank capture fails its test. */
 async function shot(name: string, fullPage = true): Promise<ImageStats> {
+  // From the top of the page, so the sticky navigation bar is where it belongs in a
+  // full-page capture, and after any panel has finished fading in.
+  if (fullPage) await page.evaluate(() => window.scrollTo(0, 0));
+  await page.waitForTimeout(400);
   const png = await page.screenshot({ path: join(SHOTS, name), fullPage });
   return imageStats(decodePng(png));
 }
@@ -311,6 +315,7 @@ test('item 4: a screenshot of every screen is saved to artifacts/screens/qa-gate
     expect(stored.race.winner.entry_id).toBe(first.car_id);
     await expect(page.getByTestId('result-row').first()).toContainText(winner.name);
     await expect(page.getByTestId('result-row').first()).toContainText(lapText(first.total_time_s));
+    await expect(page.getByTestId('race-results')).toHaveCSS('opacity', '1');
     expectPicture(await shot('06-race-results.png', false), 'race results');
   });
 

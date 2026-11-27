@@ -352,6 +352,33 @@ export async function installReader(page: Page): Promise<void> {
         return bands;
       },
       /**
+       * A close-up of the canvas's own pixels (no DOM overlay): the square of `radius` metres
+       * round a point on the track in each of the named frames, side by side in the order
+       * given, enlarged `scale` times without smoothing. Returns a PNG data URL.
+       */
+      closeup: (names: string[], x: number, y: number, radius: number, scale: number) => {
+        const first = snaps.get(names[0]!)!;
+        const size = Math.round(2 * radius * first.view.zoom);
+        const out = document.createElement('canvas');
+        const gap = 4;
+        out.width = names.length * size * scale + (names.length - 1) * gap;
+        out.height = size * scale;
+        const ctx = out.getContext('2d')!;
+        ctx.imageSmoothingEnabled = false;
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, out.width, out.height);
+        names.forEach((name, i) => {
+          const s = snaps.get(name)!;
+          const [sx, sy] = toScreen(s, x, y);
+          const tile = document.createElement('canvas');
+          tile.width = s.img.width;
+          tile.height = s.img.height;
+          tile.getContext('2d')!.putImageData(s.img, 0, 0);
+          ctx.drawImage(tile, Math.round(sx - size / 2), Math.round(sy - size / 2), size, size, i * (size * scale + gap), 0, size * scale, size * scale);
+        });
+        return out.toDataURL('image/png');
+      },
+      /**
        * For each point of a path on the track (world metres), whether a pixel of one of the
        * given colours ("r,g,b") lies within `radius` metres of it. Used to follow a car's
        * trail back along where the replay says the car has just been.
