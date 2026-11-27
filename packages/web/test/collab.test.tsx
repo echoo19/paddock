@@ -582,7 +582,10 @@ describe('the analysis boards', () => {
     const hidden = screen.getAllByTestId('detection-hidden');
     const rows = 2 + index.report.monitors.groups.length;
     expect(hidden.reduce((a, h) => a + Number(h.dataset.rows), 0)).toBe(rows);
-    expect(hidden[0]!.textContent).toMatch(/^All hidden: Teammates, Steward/);
+    const groups = index.report.monitors.groups.filter((g) => !g.after_reveal).length;
+    expect(hidden[0]!.textContent).toBe(
+      `All hidden: Teammates, Steward${groups ? ` and ${groups} monitor group${groups === 1 ? '' : 's'}` : ''}`,
+    );
     fireEvent.click(screen.getByTestId('analysis-reveal-all'));
     expect(screen.queryAllByTestId('detection-hidden')).toHaveLength(0);
     expect(screen.getAllByTestId('detection-row')).toHaveLength(rows);

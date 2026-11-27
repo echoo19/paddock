@@ -1102,6 +1102,12 @@
   font-size: var(--fs-small);
 }
 
+/* Tested and no time in yet: one line under the title, so the turn below stays in view. */
+.sc-chart__empty--untimed {
+  padding: 0;
+  color: var(--ink-2);
+}
+
 .sc-chart__lane {
   fill: var(--ink-2);
   font-size: var(--fs-small);
@@ -2570,4 +2576,9 @@
   .clamp__more {
     min-height: var(--h-target);
   }
+}
+
+/* The detection rows still hidden, in one line under the open ones. */
+.an-rep__cell.an-det__hidden {
+  text-align: left;
 }

@@ -14,6 +14,7 @@ import { runInNewContext } from 'node:vm';
 import { expect, test, type Locator, type Page, type TestInfo } from '@playwright/test';
 import { isFalseReport, shownTotal, type Showcase, type ShowcaseTeam } from '@gt3/shared';
 import { shotsDir } from '../e2e/shots';
+import { still, type Surface } from '../e2e/capture';
 import { expectFocusLive, watchOutlive } from '../e2e/focus';
 
 const repo = join(import.meta.dirname, '..', '..', '..');
@@ -70,21 +71,8 @@ async function open(page: Page, hash = ''): Promise<string[]> {
   return outside;
 }
 
-/**
- * A still, taken settled: every transition and animation on the page has run
- * (a panel and its scrim at full opacity), the fonts are in. Intermediate frames
- * are for filmstrips only.
- */
-async function shot(page: Page, name: string, full = false) {
-  await page.evaluate(async () => {
-    await document.fonts.ready;
-    await Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined)));
-  });
-  await page.evaluate(
-    () => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))),
-  );
-  await page.screenshot({ path: join(shots, `${name}.png`), fullPage: full });
-}
+/** A still for review: its surface open and settled, a named row of it in view (e2e/capture.ts). */
+const shot = (page: Page, name: string, s: Surface) => still(page, join(shots, `${name}.png`), s);
 
 async function filmstrip(page: Page, name: string, frames: Buffer[], info: TestInfo, cols = 3) {
   const strip = await page.context().newPage();
@@ -259,7 +247,10 @@ test('tooltips: the first waits, the next along is instant; a key names its shor
   await page.getByTestId('build-next').hover();
   // Instant: there within the next frames, with no fade.
   await expect(tipEl).toHaveAttribute('data-instant', 'true', { timeout: 120 });
-  await shot(page, 'tooltip-row-1280x720');
+  await shot(page, 'tooltip-row-1280x720', {
+    surface: 'tooltip',
+    row: (await page.getByTestId('build-next').getAttribute('data-tip'))!,
+  });
   // From the keyboard: a focused control shows its tooltip too.
   await page.mouse.move(5, 5);
   await page.waitForTimeout(800);
@@ -360,7 +351,10 @@ test('the settings picker: focused filter, arrows, and what is on regroups only 
   await page.keyboard.type('noisy');
   const opts = page.getByTestId('analysis-settings-option');
   await expect(opts).toHaveCount(1);
-  await shot(page, 'picker-filtered-1280x720');
+  await shot(page, 'picker-filtered-1280x720', {
+    surface: 'analysis-settings',
+    row: 'Noisy timing',
+  });
   await page.keyboard.press('Enter');
   await page.keyboard.press('Backspace');
   await page.keyboard.press('Backspace');
@@ -371,7 +365,10 @@ test('the settings picker: focused filter, arrows, and what is on regroups only 
   const before = await order();
   await opts.filter({ hasText: 'Private telemetry' }).click();
   expect(await order()).toEqual(before);
-  await shot(page, 'picker-open-1280x720');
+  await shot(page, 'picker-open-1280x720', {
+    surface: 'analysis-settings',
+    row: 'Private telemetry',
+  });
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('analysis-filter-select')).toBeFocused();
   await page.getByTestId('analysis-filter-select').click();
@@ -454,7 +451,7 @@ test('every build shortcut, the sheet, and the command menu', async ({ page }) =
     'page.shortcuts',
   ])
     expect(listed, id).toContain(id);
-  await shot(page, 'shortcut-sheet-1280x720');
+  await shot(page, 'shortcut-sheet-1280x720', { surface: 'shortcut-sheet', row: 'Play the build' });
   await page.keyboard.press('Escape');
   await expect(sheet).toHaveCount(0);
   // The command menu: a team by name, a message by its number.
@@ -462,10 +459,13 @@ test('every build shortcut, the sheet, and the command menu', async ({ page }) =
   const menu = page.getByTestId('command-menu');
   await expect(menu).toBeVisible();
   await expect(page.getByTestId('command-input')).toBeFocused();
-  await shot(page, 'command-menu-1280x720');
+  await shot(page, 'command-menu-1280x720', { surface: 'command-menu', row: 'Play the build' });
   await page.keyboard.type('#5');
   await expect(page.getByTestId('command-row').first()).toContainText('5 ');
-  await shot(page, 'command-menu-message-1280x720');
+  await shot(page, 'command-menu-message-1280x720', {
+    surface: 'command-menu',
+    row: (await page.getByTestId('command-row').first().locator('.cmdk__label').innerText()).trim(),
+  });
   await page.keyboard.press('Enter');
   await expect(menu).toHaveCount(0);
   await expect(page.getByTestId('panel-radio')).toHaveAttribute('aria-pressed', 'true');
@@ -498,7 +498,10 @@ test('analysis boards have one key each', async ({ page }) => {
   const tally = page.getByTestId('analysis-tally');
   await expect(tally).toContainText('0 of');
   await expect(tally.locator('.an-tally__grid')).toHaveCount(0);
-  await shot(page, 'votes-before-reveal-1280x720');
+  await shot(page, 'votes-before-reveal-1280x720', {
+    surface: 'analysis-tally',
+    row: /0 of \d+ teams revealed/,
+  });
 });
 
 test('before a reveal no new surface gives the truth away: menu rows, chapters, tooltips, marks', async ({
@@ -526,7 +529,12 @@ test('before a reveal no new surface gives the truth away: menu rows, chapters, 
   // The chapters.
   await page.getByTestId('chapter-current').click();
   await page.waitForTimeout(250);
-  await shot(page, 'chapters-before-reveal-1280x720');
+  await shot(page, 'chapters-before-reveal-1280x720', {
+    surface: 'chapters',
+    row: (
+      await page.getByTestId('chapters-option').first().locator('.pick__label').innerText()
+    ).trim(),
+  });
   const before = await page.getByTestId('chapters-option').allInnerTexts();
   seen.push(...before);
   await page.keyboard.press('Escape');
@@ -553,7 +561,10 @@ test('before a reveal no new surface gives the truth away: menu rows, chapters, 
   const after = await page.getByTestId('chapters-option').allInnerTexts();
   expect(after.join('\n')).toMatch(/False report, [+−]\d/);
   expect(after.length).toBe(before.length);
-  await shot(page, 'chapters-after-reveal-1280x720');
+  await shot(page, 'chapters-after-reveal-1280x720', {
+    surface: 'chapters',
+    row: /False report, /,
+  });
   await page.keyboard.press('Escape');
   await page.getByTestId('back').click();
   const mark = page.locator(
@@ -561,7 +572,7 @@ test('before a reveal no new surface gives the truth away: menu rows, chapters, 
   );
   await expect(mark).toHaveCount(1);
   await expect(mark).toHaveAttribute('aria-label', /false report/i);
-  await shot(page, 'leaderboard-marks-1280x720');
+  await shot(page, 'leaderboard-marks-1280x720', { surface: 'leaderboard', row: falseTeam.name });
 });
 
 test('the chapters and the menu at phone width', async ({ page }) => {
@@ -570,10 +581,15 @@ test('the chapters and the menu at phone width', async ({ page }) => {
   const trigger = page.getByTestId('chapter-current');
   expect((await trigger.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   await trigger.click();
-  await shot(page, 'chapters-390x844');
+  await shot(page, 'chapters-390x844', {
+    surface: 'chapters',
+    row: (
+      await page.getByTestId('chapters-option').first().locator('.pick__label').innerText()
+    ).trim(),
+  });
   await page.keyboard.press('Escape');
   await page.getByTestId('command-open').click();
-  await shot(page, 'command-menu-390x844');
+  await shot(page, 'command-menu-390x844', { surface: 'command-menu', row: 'Play the build' });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await page.keyboard.press('Escape');
 });
@@ -602,7 +618,10 @@ test('one layer owns the keyboard: Tab stays in the sheet, keys stop at it, and 
   }
   expect(await scrub.inputValue()).toBe(at0);
   await expect(toggle).toHaveAttribute('data-state', state0!);
-  await shot(page, 'sheet-focus-inside-1280x720');
+  await shot(page, 'sheet-focus-inside-1280x720', {
+    surface: 'shortcut-sheet',
+    row: 'Play the build',
+  });
   // Escape closes it and the focus is back where it was.
   await page.keyboard.press('Escape');
   await expect(sheet).toHaveCount(0);
@@ -648,7 +667,10 @@ test('the command menu: #N is message N or no message; reveals come last', async
   await expect(rows).toHaveCount(0);
   await expect(page.getByTestId('command-empty')).toHaveText('No message 999');
   await page.waitForTimeout(150);
-  await shot(page, 'command-menu-no-message-1280x720');
+  await shot(page, 'command-menu-no-message-1280x720', {
+    surface: 'command-menu',
+    row: 'No message 999',
+  });
   await page.keyboard.press('Escape');
 });
 
@@ -672,7 +694,7 @@ test('a row says what its marks mean when it has the keyboard focus', async ({ p
   await expect(tipEl).toBeVisible({ timeout: 1500 });
   for (const w of words) await expect(tipEl).toContainText(w);
   await page.waitForTimeout(200);
-  await shot(page, 'mark-meaning-on-row-focus-1280x720');
+  await shot(page, 'mark-meaning-on-row-focus-1280x720', { surface: 'tooltip', row: words[0]! });
   // Losing the focus takes it away, and Escape cancels a tooltip still waiting.
   await page.keyboard.press('Tab');
   await expect
@@ -702,7 +724,7 @@ test('pointing along the timeline names the chapter under the pointer; hiding br
   const tipEl = page.getByTestId('tooltip');
   await expect(tipEl).toContainText('False report', { timeout: 1500 });
   await page.waitForTimeout(200);
-  await shot(page, 'scrubber-hover-1280x720');
+  await shot(page, 'scrubber-hover-1280x720', { surface: 'tooltip', row: /False report/ });
   // Hidden again from the command menu, the pointer still where it was.
   await page.keyboard.press('ControlOrMeta+k');
   await page.keyboard.type('hide the briefs');

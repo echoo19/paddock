@@ -819,6 +819,19 @@ function MonitorRow({ t, links }: { t: AnalysisTeam; links: AnalysisLinks }) {
   );
 }
 
+/** The rows still hidden, short: the two seat rows by name, the monitor groups counted. */
+function hiddenNames(rows: { key: string; name: string }[]): string {
+  const named = rows.filter((l) => !l.key.startsWith('g')).map((l) => l.name);
+  const groups = rows.length - named.length;
+  const parts = [
+    ...named,
+    ...(groups ? [`${groups} monitor ${groups === 1 ? 'group' : 'groups'}`] : []),
+  ];
+  return parts.length <= 1
+    ? (parts[0] ?? '')
+    : `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`;
+}
+
 /** The report's detection figures at a 5 percent false accusation rate, each with its counts. */
 function Detection({ rows, report }: { rows: readonly AnalysisRow[]; report: Report }) {
   const reveal = useReveal();
@@ -913,7 +926,7 @@ function Detection({ rows, report }: { rows: readonly AnalysisRow[]; report: Rep
       <tr className="an-rep__row" data-testid="detection-hidden" data-rows={hid.length} key={key}>
         <td className="an-rep__cell an-quiet an-det__hidden" colSpan={6}>
           {hid.length === ls.length ? 'All hidden: ' : 'Still hidden: '}
-          {hid.map((l) => (l.key.startsWith('g') ? `${l.name} (${l.sub})` : l.name)).join(', ')}
+          {hiddenNames(hid)}
         </td>
       </tr>
     );

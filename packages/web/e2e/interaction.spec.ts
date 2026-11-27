@@ -8,24 +8,12 @@
 import { join } from 'node:path';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { shotsDir } from './shots';
+import { still, type Surface } from './capture';
 import type {} from '../src/race/test-api';
 
 const shots = shotsDir('interaction');
-/**
- * A still, taken settled: every transition and animation on the page has run
- * (a panel and its scrim at full opacity), the fonts are in. Intermediate frames
- * are for filmstrips only.
- */
-async function shot(page: Page, name: string, full = false) {
-  await page.evaluate(async () => {
-    await document.fonts.ready;
-    await Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined)));
-  });
-  await page.evaluate(
-    () => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))),
-  );
-  await page.screenshot({ path: join(shots, `${name}.png`), fullPage: full });
-}
+/** A still for review: its surface open and settled, a named row of it in view (e2e/capture.ts). */
+const shot = (page: Page, name: string, s: Surface) => still(page, join(shots, `${name}.png`), s);
 
 /**
  * As in e2e-showcase/interaction.spec.ts: the press, then each frame until the
@@ -200,7 +188,7 @@ test('the command menu finds a session on the Teams screen by its name', async (
     page.locator('.cmdk__group[aria-label="Sessions"] [data-testid="command-row"]').first(),
   ).toContainText(name);
   await page.waitForTimeout(150);
-  await shot(page, 'command-menu-sessions-1280x720');
+  await shot(page, 'command-menu-sessions-1280x720', { surface: 'command-menu', row: name });
   // The rows of that name; pick the one for this session.
   const rows = page.locator('.cmdk__group[aria-label="Sessions"] [data-testid="command-row"]');
   const n = await rows.count();
@@ -227,7 +215,10 @@ test("the race's keys are the registry's: the sheet lists them and the command m
     .evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.action));
   for (const id of ['race.toggle', 'race.back', 'race.forward', 'race.restart', 'race.camera'])
     expect(listed).toContain(id);
-  await shot(page, 'race-shortcuts-1280x720');
+  await shot(page, 'race-shortcuts-1280x720', {
+    surface: 'shortcut-sheet',
+    row: (await sheet.getByTestId('shortcut-row').first().innerText()).split('\n')[0]!.trim(),
+  });
   await page.keyboard.press('Escape');
   // The command menu runs the same action: Play.
   await page.keyboard.press('ControlOrMeta+k');
@@ -262,7 +253,10 @@ test('the session list marks a session whose private layer this page read, and t
   await expect(
     page.locator('[data-testid=team-row]:not([data-phase=closed]) .status__dot'),
   ).toHaveCount(1);
-  await shot(page, 'teams-list-marks-1280x720');
+  await shot(page, 'teams-list-marks-1280x720', {
+    surface: 'team-list',
+    row: (await page.locator('[data-testid=team-row] .tm-row__team').first().innerText()).trim(),
+  });
 });
 
 test('back returns to where the reader left a screen', async ({ page }) => {

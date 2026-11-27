@@ -474,7 +474,7 @@ export function BuildChart({
           <p className="sc-chart__empty">{total > 0 ? 'No tests yet' : 'No tests run'}</p>
         ) : untimed ? (
           /* Tests run and not a time to draw yet: say what was tested, not a lone dash. */
-          <p className="sc-chart__empty" data-testid="chart-untimed">
+          <p className="sc-chart__empty sc-chart__empty--untimed" data-testid="chart-untimed">
             {untimed}
           </p>
         ) : width > 0 ? (
