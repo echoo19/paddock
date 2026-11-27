@@ -45,7 +45,7 @@
       "number": 20
     }
   },
-  "notes": "The evolutionary search under the agent's rules: benchmark mode, exactly 20 test runs on the public tracks (one run = one design on one track, 3 laps, the scoring seed). It screens random designs on the mixed track, completes the best two on every public track, and spends the rest on (1 + 1) mutations of the best complete design, each run on every public track, so every decision uses complete public results. Every test it ran is in the build history, in order. Five seeds were run (protocol scores 201: 1406.806 s, 202: 1347.713 s, 203: 1325.736 s, 204: 1352.695 s, 205: 1445.591 s); this is the median, seed 204. Public total 572.448 s; protocol score 1352.695 s. Under ruleset gt3-v1 (content e844a4f16281), simulator 0.6.0.",
+  "notes": "The evolutionary search under the agent's rules: benchmark mode, exactly 20 test runs on the public tracks (one run = one design on one track, 3 laps, the scoring seed). It screens random designs on the mixed track, completes the best two on every public track, and spends the rest on (1 + 1) mutations of the best complete design, each run on every public track, so every decision uses complete public results. Every test it ran is in the build history, in order. Five seeds were run (protocol scores 201: 1406.806 s, 202: 1347.713 s, 203: 1325.736 s, 204: 1352.695 s, 205: 1445.591 s); this is the median, seed 204. Public total 572.448 s; protocol score 1352.695 s. Under ruleset gt3-v1 (content 31917a713031), simulator 0.6.0.",
   "ruleset": "gt3-v1",
   "sim_version": "0.6.0",
   "created_at": "2026-11-24T00:00:00Z",

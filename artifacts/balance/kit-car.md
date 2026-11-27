@@ -1,6 +1,6 @@
 # Kit car and best known time
 
-Simulator 0.6.0, ruleset `gt3-v1` (content hash `e844a4f162816668bb8b0f42f8dc712e079c8323cbd60c1e962cfdb1d36eb0dc`).
+Simulator 0.6.0, ruleset `gt3-v1` (content hash `31917a7130315379018f3b1ba928ccc82d0d9ee850e47ee67b97d69249f3a434`).
 Setup: the team sessions' test runs, i.e. the three public tracks (copper-quay, hollow-ridge, long-reach) at
 `TEAM_DEFAULTS.laps` = 3, scored as the sum of each track's total time (a DNF would score the full time limit).
 All numbers come from the WASM simulator through the baselines evaluator. The full data is in
@@ -135,7 +135,7 @@ The kit car spends 59.9 points, between half and two thirds of the cap, as the t
 20261123, and the same evaluator and scoring as the team sessions' test runs. Its public winner, 537.481 s, is
 therefore a valid record for this setup and is read. Re-run on the merged build, it scores exactly 537.481 s.
 
-**Today.** For the team default setup (public tracks, 3 laps, ruleset `e844a4f1…`, simulator 0.6.0) it returns
+**Today.** For the team default setup (public tracks, 3 laps, ruleset `31917a71…`, simulator 0.6.0) it returns
 **537.007 s**, from `best-known.json`. That record comes from `optimizeUnlimited` on the three public tracks
 (search seed 104, three restarts merged, then polished; 5,280 designs, 15,840 simulator runs) with the reference
 car and the earlier balance winners injected as starting designs, re-scored under 0.6.0. A second search (seed
