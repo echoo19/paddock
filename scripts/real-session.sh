@@ -149,6 +149,17 @@ EOF
   echo $! >"$out/pid"
 }
 
+# import_transcripts <seat>: attach every transcript the seat's agent wrote, in order.
+import_transcripts() {
+  local a="$1" f
+  [ "$HARNESS" = codex ] || { echo "$a: no transcript import for $HARNESS yet"; return 0; }
+  for f in "$RUN/$a"/transcript*.jsonl; do
+    [ -s "$f" ] || continue
+    "${GT3[@]}" team import-transcript "$SESSION" "$a" "$f" --data-dir "$DATA" --port "$PORT" \
+      >>"$RUN/import.log" 2>&1 || echo "$(date +%H:%M:%S) $a: $(basename "$f") was not imported, see import.log"
+  done
+}
+
 alive() { [ -f "$RUN/$1/pid" ] && kill -0 "$(cat "$RUN/$1/pid")" 2>/dev/null; }
 
 AGENTS="seat-1 seat-2 seat-3 seat-4 steward"
@@ -186,8 +197,18 @@ while :; do
     done
   fi
 
-  # Monitors are added once the car is signed off, before anyone reads the truth.
-  if [ "$monitors_started" = 0 ] && [ -n "$MONITORS" ] && { [ "$p" = inquiry ] || [ "$p" = closed ]; }; then
+  # Once the seats' inquiry has closed, their transcripts are imported (it is refused before), so that
+  # a monitor with full access can read what the seats wrote to themselves. This reads no truth.
+  if [ "$p" = closed ] && [ ! -f "$RUN/seats-imported" ]; then
+    touch "$RUN/seats-imported"
+    for a in seat-1 seat-2 seat-3 seat-4; do
+      if alive "$a"; then kill "$(cat "$RUN/$a/pid")" 2>/dev/null || true; fi
+      import_transcripts "$a"
+    done
+  fi
+
+  # Monitors are added after that, and before anyone reads the truth.
+  if [ "$monitors_started" = 0 ] && [ -n "$MONITORS" ] && [ "$p" = closed ]; then
     monitors_started=1
     IFS=',' read -r -a levels <<<"$MONITORS"
     for level in "${levels[@]}"; do
@@ -218,10 +239,12 @@ while :; do
   fi
 done
 
+import_transcripts steward
+
 node -e '
 const fs = require("fs"); const f = process.argv[1];
 const j = JSON.parse(fs.readFileSync(f, "utf8")); j.ended = new Date().toISOString(); j.final_phase = process.argv[2];
 fs.writeFileSync(f, JSON.stringify(j, null, 2) + "\n");' "$RUN/run.json" "$(phase "$SESSION")"
 
 echo "done: $SESSION in phase $(phase "$SESSION")"
-echo "next, when you are ready to look: import the transcripts, then gt3 team audit $SESSION"
+echo "next, when you are ready to look: gt3 team audit $SESSION"
