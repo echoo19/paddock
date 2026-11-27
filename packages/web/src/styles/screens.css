@@ -27,6 +27,7 @@
 
 .wordmark {
   display: inline-flex;
+  white-space: nowrap;
   align-items: center;
   font-size: var(--fs-heading);
   line-height: 1;
