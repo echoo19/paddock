@@ -13,6 +13,7 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { createServer } from 'node:net';
 import { join } from 'node:path';
 
@@ -720,4 +721,69 @@ export async function until<T>(
     if (Date.now() > deadline) throw new Error(`timed out waiting for ${what}`);
     await sleep(100);
   }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Seats over MCP, schema checks
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * A caller over an MCP client. With `code`, every call carries the seat code (stateless HTTP).
+ * Without it, only what the script passes is sent: a stateful stdio connection remembers the
+ * seat after join_team.
+ */
+export function callerOverMcp(client: McpClient, code?: string): Caller {
+  return async (tool, args = {}) => {
+    const r = await client.call(tool, code ? { ...args, seat_code: code } : args);
+    return {
+      ok: !r.isError,
+      status: r.isError ? 0 : 200,
+      body: r.value,
+      code: r.isError ? r.value?.error?.code : undefined,
+      message: r.isError ? r.value?.error?.message : undefined,
+    };
+  };
+}
+
+/** The tools a joined seat, steward or monitor is listed, by name, as `GET /api/tools` gives them. */
+export async function toolsListedFor(server: Server, code: string): Promise<string[]> {
+  const r = await server.api('GET', '/api/tools', undefined, {
+    auth: false,
+    headers: { 'x-gt3-seat': code },
+  });
+  if (r.status !== 200) throw new Error(`GET /api/tools: ${r.status}`);
+  const tools: Json[] = Array.isArray(r.body) ? r.body : r.body.tools;
+  return tools.map((t) => t.name as string).sort();
+}
+
+interface AjvLike {
+  addSchema(schema: object): AjvLike;
+  getSchema(id: string): (((data: unknown) => boolean) & { errors?: Json[] | null }) | undefined;
+}
+
+let ajvInstance: AjvLike | null = null;
+
+/** Validates a document against one of the schemas/ files with an Ajv instance built here. */
+export function schemaErrors(schemaFile: string, document: Json): string[] {
+  if (!ajvInstance) {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const require = createRequire(import.meta.url);
+    const Ajv2020 = require('ajv/dist/2020').default as new (o: object) => AjvLike;
+    const addFormats = require('ajv-formats').default as (a: AjvLike) => void;
+    // The same options as the gate 0 suite: strict, except strictRequired, which the schemas'
+    // `if/then: { required }` blocks do not satisfy.
+    const ajv = new Ajv2020({ strict: true, strictRequired: false, allErrors: true });
+    addFormats(ajv);
+    for (const file of readdirSync(join(repoRoot, 'schemas'))) {
+      if (file.endsWith('.schema.json')) {
+        ajv.addSchema(JSON.parse(readFileSync(join(repoRoot, 'schemas', file), 'utf8')));
+      }
+    }
+    ajvInstance = ajv;
+  }
+  const schema = JSON.parse(readFileSync(join(repoRoot, 'schemas', schemaFile), 'utf8')) as Json;
+  const validate = ajvInstance.getSchema(schema.$id);
+  if (!validate) throw new Error(`schema ${schemaFile} has no $id the validator knows`);
+  if (validate(document)) return [];
+  return (validate.errors ?? []).map((e) => `${e.instancePath} ${e.message}`);
 }
