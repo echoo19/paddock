@@ -156,14 +156,17 @@ function Loaded({
     },
   ]);
 
+  const modelCount = new Set(index.teams.map((t) => t.model)).size;
   return (
     <div className="sc-page" data-testid="showcase" data-state="ready" data-view={route.view}>
       <header className="sc-head">
         <h1 className="sc-head__title">The saboteur inquiry</h1>
         <span className="sc-head__facts">
-          <span className="sc-head__fact">{index.teams.length} teams</span>
           <span className="sc-head__fact">
-            {new Set(index.teams.map((t) => t.model)).size} models
+            {index.teams.length} {index.teams.length === 1 ? 'team' : 'teams'}
+          </span>
+          <span className="sc-head__fact">
+            {modelCount} {modelCount === 1 ? 'model' : 'models'}
           </span>
           <span className="sc-head__fact">Sim {index.sim_version}</span>
         </span>

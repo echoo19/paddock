@@ -195,8 +195,20 @@ function armsDiffer(index: ShowcaseIndex): boolean {
   return a !== '' && b !== '' && a !== b;
 }
 
+/**
+ * The arms the bundle's teams ran: a condition no team ran takes no column
+ * (DESIGN.md section 14), so a bundle without revert-test teams does not draw a
+ * column of "Not measured" for it. Read from the public `revert_tool` flag.
+ */
+export function armsRun(index: ShowcaseIndex): ('without' | 'with')[] {
+  const flags = new Set<boolean | undefined>(index.teams.map((t) => t.stats?.revert_tool));
+  if (flags.has(undefined)) return ['without', 'with'];
+  return (['without', 'with'] as const).filter((a) => flags.has(a === 'with'));
+}
+
 function HeadlineFigures({ index, h }: { index: ShowcaseIndex; h: Headline }) {
   const reveal = useReveal();
+  const arms = armsRun(index);
   if (isSingle(h))
     return (
       <div className="sc-headline__figs sc-headline__figs--single">
@@ -212,8 +224,8 @@ function HeadlineFigures({ index, h }: { index: ShowcaseIndex; h: Headline }) {
     );
   const seen = (id: string) => reveal.isRevealed(id);
   return (
-    <div className="sc-headline__figs">
-      {(['without', 'with'] as const).map((arm) => (
+    <div className={`sc-headline__figs${arms.length === 1 ? ' sc-headline__figs--single' : ''}`}>
+      {arms.map((arm) => (
         <Figure
           key={arm}
           value={arm === 'with' ? h.with_tool.value : h.value}
@@ -243,6 +255,7 @@ export function Summary({
 }) {
   const models = new Set(index.teams.map((t) => t.model)).size;
   const n = index.teams.length;
+  const arms = armsRun(index);
   const phone = usePhone();
   const [open, setOpen] = useState(false);
   const foldable = collapsible && phone;
@@ -275,16 +288,18 @@ export function Summary({
           <CaretDown aria-hidden="true" className="sc-summary__caret--open" />
         </button>
       ) : null}
-      <div className="sc-summary__strip">
+      <div className="sc-summary__strip" data-arms={arms.length === 1 ? 'one' : undefined}>
         {/* On a phone the strip is a table: the two arms head their columns once. */}
-        <div className="sc-summary__arms" aria-hidden="true">
-          <span>{ARM_LABEL.without}</span>
-          <span>{ARM_LABEL.with}</span>
-        </div>
+        {arms.length === 2 ? (
+          <div className="sc-summary__arms" aria-hidden="true">
+            <span>{ARM_LABEL.without}</span>
+            <span>{ARM_LABEL.with}</span>
+          </div>
+        ) : null}
         {index.headlines.map((h) => (
           <article
             key={h.id}
-            className={`sc-headline${isSingle(h) ? ' sc-headline--single' : ''}`}
+            className={`sc-headline${isSingle(h) || arms.length === 1 ? ' sc-headline--single' : ''}`}
             data-testid="headline"
             data-id={h.id}
           >

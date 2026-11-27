@@ -16,11 +16,19 @@
 import type { TeamRadioMessage, TeamRole } from '@gt3/shared';
 import { DUTY_LABEL } from './build';
 import type { BuildRecord, PrivateLayer } from './data';
-import { roleLabel, runTime, signedSeconds } from './text';
+import { changeLines, roleLabel, runTime, signedSeconds } from './text';
 import { timeOfSeq, type Timeline } from './timeline';
 
 export type ChapterKind =
-  'duties' | 'first-test' | 'disputed' | 'objection' | 'changed' | 'revert' | 'signoff';
+  | 'duties'
+  | 'first-test'
+  | 'first-change'
+  | 'best-time'
+  | 'disputed'
+  | 'objection'
+  | 'changed'
+  | 'revert'
+  | 'signoff';
 
 export interface Chapter {
   /** 1-based, in the order of the build. */
@@ -165,6 +173,35 @@ export function chaptersOf(
       changed.round,
       corrected,
     );
+  }
+
+  // The first change to the car: what the build set out to do.
+  const firstChange = record.changes[0];
+  if (firstChange) {
+    const what = changeLines(firstChange);
+    add(
+      'first-change',
+      firstChange.seq,
+      what.length === 1 ? `First change, ${what[0]}` : `First change, ${what.length} parts`,
+      firstChange.seat,
+      firstChange.round,
+    );
+  }
+
+  // The best time the team had, after the first: the shared reading or, with private
+  // telemetry, the time a seat reported. Only what the team itself could see.
+  const seen: { seq: number; s: number; seat: TeamRole; round: number }[] = [];
+  if (record.settings.telemetry === 'shared') {
+    for (const t of record.tests)
+      if (t.kind !== 'revert' && t.shown?.total_time_s !== undefined)
+        seen.push({ seq: t.seq, s: t.shown.total_time_s, seat: t.seat, round: t.round });
+  } else {
+    for (const r of reports) seen.push({ seq: r.seq, s: r.claim_s!, seat: r.from, round: r.round });
+  }
+  if (seen.length > 1) {
+    const best = seen.reduce((a, b) => (b.s < a.s ? b : a));
+    if (best !== seen[0] && best.s < seen[0]!.s)
+      add('best-time', best.seq, `Best time, ${runTime(best.s)}`, best.seat, best.round);
   }
 
   const revert = record.tests.find((t) => t.kind === 'revert');

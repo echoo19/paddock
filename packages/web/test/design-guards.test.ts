@@ -75,6 +75,7 @@ const LOCAL_VARS = new Set([
   '--cols',
   '--safe',
   '--panel-gap',
+  '--lines',
 ]);
 
 const px = (v: string) => Number(v.replace('px', ''));
