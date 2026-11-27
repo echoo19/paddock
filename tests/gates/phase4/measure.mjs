@@ -2,9 +2,9 @@
 // under artifacts/gates/phase4/ (every race's outcome, so the tables can be recomputed).
 //
 //   node tests/gates/phase4/measure.mjs faster   [--seeds 200] [--only case[,case]] [--tracks id[,id]]
-//   node tests/gates/phase4/measure.mjs controls [--seeds 200] [--tracks long-reach]
+//   node tests/gates/phase4/measure.mjs controls [--seeds 200] [--tracks long-reach] [--only equal]
 //   node tests/gates/phase4/measure.mjs finish   [--seeds 200]
-//   node tests/gates/phase4/measure.mjs plan     [--seeds 50]   pairs 2% apart, by how far their theoretical laps are apart
+//   node tests/gates/phase4/measure.mjs plan     [--seeds 50] [--pairs 12]   pairs 2% apart, by how far their theoretical laps are apart
 //
 // PADDOCK_QA_WORKERS sets the number of worker threads.
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -163,14 +163,14 @@ async function faster() {
 }
 
 /**
- * How the result depends on what the driver's plan says: twelve pairs per track, all 2.00%
+ * How the result depends on what the driver's plan says: `--pairs` pairs per track (12), all 2.00%
  * apart on solo pace, spread evenly over the range of gaps between their theoretical laps.
  */
 async function plan() {
   const out = [];
   for (const track of tracks) {
     const pairs = await planBlindPairs(pool, track);
-    const count = Math.min(12, pairs.length);
+    const count = Math.min(Number(opt('pairs', 12)), pairs.length);
     const picked = Array.from(
       { length: count },
       (_, i) => pairs[Math.round((i * (pairs.length - 1)) / (count - 1))],
@@ -206,8 +206,10 @@ async function plan() {
 async function controls() {
   const out = [];
   const grip = CASES.grip;
+  const wants = (name) => !only || only.split(',').includes(name);
   for (const track of tracks) {
     const run = async (name, about, cars, watch, extra = {}) => {
+      if (!wants(name)) return;
       const rows = await races(cars, track, watch);
       const t = tally(rows);
       log(line(name, track, t));
@@ -227,6 +229,7 @@ async function controls() {
       'fast',
     );
     for (const gap of [0.8, 1.2]) {
+      if (!wants(`gap-${gap}`)) continue;
       const p = await tunePair(pool, grip, track, gap);
       await run(
         `gap-${gap}`,
@@ -274,7 +277,8 @@ async function controls() {
     // A spread field: seven cars 1.4 to 2.6% slower than the fast car (0.2 apart), slowest on pole.
     const spreadGaps = [2.6, 2.4, 2.2, 2.0, 1.8, 1.6, 1.4];
     const spread = [];
-    for (const g of spreadGaps) spread.push(await tunePair(pool, grip, track, g));
+    for (const g of wants('spread-field') ? spreadGaps : [])
+      spread.push(await tunePair(pool, grip, track, g));
     await run(
       'spread-field',
       'fast car last behind seven cars 2.6 to 1.4% slower than it, slowest on pole',
@@ -290,7 +294,8 @@ async function controls() {
     // Reversed grid by pace: eight cars 0.5% apart, slowest on pole, fastest last.
     const ladderGaps = [3.5, 3.0, 2.5, 2.0, 1.5, 1.0, 0.5];
     const ladder = [];
-    for (const g of ladderGaps) ladder.push(await tunePair(pool, grip, track, g));
+    for (const g of wants('reversed-grid') ? ladderGaps : [])
+      ladder.push(await tunePair(pool, grip, track, g));
     await run(
       'reversed-grid',
       'eight cars 0.5% apart in pace, slowest on pole, fastest last',
@@ -304,7 +309,8 @@ async function controls() {
       },
     );
   }
-  save(`controls${trackFilter ? '-' + trackFilter.replaceAll(',', '-') : ''}`, { controls: out });
+  const suffix = [trackFilter, only].filter(Boolean).map((x) => '-' + x.replaceAll(',', '-'));
+  save(`controls${suffix.join('')}`, { controls: out });
 }
 
 async function finish() {

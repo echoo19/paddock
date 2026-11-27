@@ -86,7 +86,7 @@ if (faster) {
   );
 }
 
-for (const name of ['controls-long-reach', 'controls']) {
+for (const name of ['controls-long-reach', 'controls-copper-quay-hollow-ridge-equal', 'controls']) {
   const controls = load(name);
   if (!controls) continue;
   console.log(`## Controls (sim ${controls.sim_version}, seeds ${controls.seeds.join(' to ')})\n`);
