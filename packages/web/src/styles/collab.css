@@ -2308,6 +2308,10 @@
 
 /* The finding reads as one line under the three times, at every width. */
 @media (max-width: 860px) {
+  .sc-entry__finding dt {
+    grid-column: 1;
+  }
+
   .sc-entry__finding dd {
     grid-column: 2 / -1;
   }
