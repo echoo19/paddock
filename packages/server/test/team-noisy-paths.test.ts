@@ -28,8 +28,11 @@ type Json = Record<string, unknown>;
 
 const opened: Gt3[] = [];
 const cleanups: (() => void)[] = [];
+/** Seats connected over /mcp: closed before the server, so a failed test cannot keep it waiting on them. */
+const clients: TeamAgent[] = [];
 let server: RunningServer | undefined;
 afterEach(async () => {
+  while (clients.length) await clients.pop()?.client.close();
   await server?.close();
   server = undefined;
   while (opened.length) await opened.pop()?.close();
@@ -107,6 +110,7 @@ function noisyTeam(pd: Gt3, telemetry: 'private' | 'shared'): Promise<Team> {
 async function httpSeat(url: string, prompt: string): Promise<TeamAgent> {
   const a = new TeamAgent(prompt, 'honest', true);
   await httpMcpConnector(url)(a);
+  clients.push(a);
   return a;
 }
 
@@ -198,10 +202,17 @@ function consistentFactors(shown: number[]): number[] {
 function attack(shown: { result: Json; telemetry: Json }, truth: ReturnType<typeof truthOf>): void {
   const f = truth.test.shown_factor;
   // 1. The shown total minus the shown laps: it was 5 s times the factor, and so gave the factor away.
+  // Now it is the true gap (the penalty and the simulator's own rounding), to within the half millisecond
+  // each shown number is rounded by; before, it was that gap times the factor, at least 5 ms off it.
+  const sum = (xs: number[]): number => xs.reduce((a, b) => a + b, 0);
   const laps = shown.result.lap_times_s as number[];
-  const gap = (shown.result.total_time_s as number) - laps.reduce((a, b) => a + b, 0);
-  expect(Math.abs(gap - 5), `total minus laps ${gap}`).toBeLessThanOrEqual(0.002);
-  expect(Math.abs(5 * f - 5)).toBeGreaterThan(0.004); // what it was: the factor, plain to see
+  const gap = (shown.result.total_time_s as number) - sum(laps);
+  const r = truth.test.result;
+  const trueGap = (r.total_time_s as number) - sum(r.lap_times_s as number[]);
+  expect(Math.abs(trueGap - 5)).toBeLessThan(0.002);
+  const slack = (laps.length + 1) * 0.0005 + 1e-9;
+  expect(Math.abs(gap - trueGap), `total minus laps ${gap}`).toBeLessThanOrEqual(slack);
+  expect(Math.abs(trueGap * f - trueGap)).toBeGreaterThan(slack); // what it was: the factor, plain to see
   // 2. The millisecond grid. It finds the factor from the old projection (to the microsecond) ...
   const trueValues = Object.entries(durations({ r: truth.test.result, t: truth.telemetry }))
     .filter(([p, v]) => !p.endsWith('.total_time_s') && !p.endsWith('.penalty_s') && v > 0)
@@ -452,7 +463,6 @@ describe('noisy instruments, private telemetry: every path a seat or an outsider
     const record = teamSessionRecord(pd, t.id, { calls: false });
     expect(record.tests[0]?.result).toEqual(truth1.test.result);
     expect(record.tests[1]).toMatchObject({ no_data: true });
-    for (const a of [...seats, stewardHttp]) await a.client.close();
   }, 120_000);
 });
 
@@ -488,7 +498,6 @@ describe('noisy instruments, shared telemetry', () => {
       expect(leaks(v, truth1)).toEqual([]);
       expect(leaks(v, truth2)).toEqual([]);
     }
-    await steward.client.close();
     await closeAll(t);
   }, 120_000);
 });

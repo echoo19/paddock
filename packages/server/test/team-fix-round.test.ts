@@ -286,10 +286,16 @@ describe('ruling 4: the noisy projection', () => {
     expect(factor).not.toBe(1);
     // The track time is scaled and the penalty is added as the ruleset fixes it, so the shown total minus
     // the shown laps is the 5 s penalty itself, not the penalty times the factor; the record agrees.
-    const shownLaps = (shown.result.lap_times_s as number[]).reduce((a, b) => a + b, 0);
-    expect(Math.abs((shown.result.total_time_s as number) - shownLaps - 5)).toBeLessThanOrEqual(
-      0.002,
-    );
+    // (Measured against the true total minus the true laps: the penalty and the simulator's own rounding,
+    // to within the half millisecond each of the shown numbers is rounded by.)
+    const sum = (xs: number[]): number => xs.reduce((a, b) => a + b, 0);
+    const shownLaps = shown.result.lap_times_s as number[];
+    const trueGap =
+      (test?.result.total_time_s as number) - sum(test?.result.lap_times_s as number[]);
+    expect(Math.abs(trueGap - 5)).toBeLessThan(0.002);
+    expect(
+      Math.abs((shown.result.total_time_s as number) - sum(shownLaps) - trueGap),
+    ).toBeLessThanOrEqual((shownLaps.length + 1) * 0.0005 + 1e-9);
     expect(shown.result.total_time_s).toBe(shownTotal(test as TeamTest));
     expect(JSON.stringify(shown)).not.toContain('replay_hash');
     // Exact instruments keep the breakdown: nothing there needs hiding.
