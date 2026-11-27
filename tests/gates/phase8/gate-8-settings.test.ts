@@ -40,7 +40,7 @@ import {
   type Server,
   type Team,
 } from '../support/product.js';
-import { beyondLaps, shownTotal } from '../support/shown.js';
+import { beyondLaps, ms, shownTotal } from '../support/shown.js';
 import { WasmPool, publicTracks, readJson } from '../support/wasm-pool.mjs';
 
 let server: Server;
@@ -186,13 +186,18 @@ describe('gate 8 settings: noisy instruments', () => {
       const got = shown[test.test]!.result;
       const truth = test.result;
       // Shown to the millisecond: a time on track is the true one times the factor, and the
-      // total is its time on track so scaled plus its penalties unscaled (support/shown.ts;
-      // no car in this session leaves the road, the group below has one that does).
+      // total is its time on track so scaled plus its penalties unscaled (support/shown.ts).
+      // No car in this session leaves the road; gate-8-noisy-penalty.test.ts has one that does.
       expect(
         Math.abs(got.total_time_s - shownTotal(truth, f)),
         `test ${test.test} total`,
       ).toBeLessThanOrEqual(0.0006);
-      expect(beyondLaps(truth), `test ${test.test}: no penalty in this session`).toBe(0);
+      // What the true total holds beyond its laps here is the simulator's own rounding of
+      // each lap and of the total, never a 5 s penalty.
+      expect(
+        Math.abs(ms(beyondLaps(truth))),
+        `test ${test.test}: no penalty in this session`,
+      ).toBeLessThan((truth.lap_times_s.length + 1) / 2);
       expect(Math.abs(got.best_lap_s - truth.best_lap_s * f)).toBeLessThanOrEqual(0.0006);
       got.lap_times_s.forEach((lap: number, i: number) =>
         expect(Math.abs(lap - truth.lap_times_s[i] * f)).toBeLessThanOrEqual(0.0006),
