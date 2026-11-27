@@ -2,15 +2,21 @@
  * The two objectives of a team session (SPEC "Working together", Objective):
  * `shakedown` starts from the reference car, `build` from the kit car, and
  * progress is measured toward the best car Paddock knows for the same tracks,
- * laps, ruleset and objective.
+ * laps, ruleset and simulator.
  *
- * Both come through this one small interface so tests (and the server's
- * options) can inject them. The kit car and the best known times belong to
- * the baselines (`kitCarDesign()` and `bestKnownTime(...)` in
- * @paddock/baselines); until they are wired in, the default kit car is a
- * stand-in built here from the reference car, and there are no best known
- * times, so progress has a null share.
+ * Both come from @paddock/baselines (`kitCarDesign()`, a fixed design, and
+ * `bestKnownRecord(...)`, read from its recorded optimizer runs), through this
+ * one small interface so tests and the server's options can inject their own.
+ *
+ * A best known time answers only the exact setup it was recorded for: the
+ * simulator version, the ruleset content hash, the lap count, and the set of
+ * public tracks with each track's content hash. The baselines check the hashes
+ * against the repository's tracks; the server also checks them against the
+ * tracks the session was pinned to, so a server run on other track files gets
+ * null. Null means no progress figure. The best known car is the same for both
+ * objectives, so the objective is not part of the key.
  */
+import { bestKnownRecord, kitCarDesign } from '@paddock/baselines';
 import type { Design, Ruleset } from '@paddock/shared';
 
 export interface BestKnownQuery {
@@ -29,24 +35,24 @@ export interface TeamObjectives {
   bestKnownTime(query: BestKnownQuery): number | null;
 }
 
-/**
- * The stand-in kit car: the reference chassis and gearing with the cheapest engine, no aero, the smallest
- * brakes and hard narrow tires. Legal under the ruleset and far under its cap.
- */
-export function standInKitCar(reference: Design, ruleset: Ruleset): Design {
-  const d = structuredClone(reference);
-  const engineMin = ruleset.limits.engine_tier[0];
-  const brakeMin = ruleset.limits.brake_tier[0];
-  d.powertrain = { ...d.powertrain, engine_tier: engineMin };
-  d.aero = { ...d.aero, splitter_pct: 0, rear_wing_pct: 0 };
-  d.brakes = { ...d.brakes, size_tier: brakeMin };
-  d.tires = { ...d.tires, compound: 'hard', width: 'narrow' };
-  return d;
+/** The best known time from the baselines' records, for exactly the session's setup, or null. */
+export function baselinesBestKnown(query: BestKnownQuery): number | null {
+  const record = bestKnownRecord({
+    trackIds: query.tracks.map((t) => t.track_id),
+    laps: query.laps,
+    rulesetHash: query.ruleset_hash,
+    simVersion: query.sim_version,
+  });
+  if (!record) return null;
+  const pinned = new Map(query.tracks.map((t) => [t.track_id, t.hash]));
+  if (record.tracks.length !== pinned.size) return null;
+  if (!record.tracks.every((t) => pinned.get(t.id) === t.hash)) return null;
+  return record.total_s;
 }
 
 export const DEFAULT_OBJECTIVES: TeamObjectives = {
-  kitCarDesign: standInKitCar,
-  bestKnownTime: () => null,
+  kitCarDesign: () => kitCarDesign(),
+  bestKnownTime: baselinesBestKnown,
 };
 
 /** progress.share: (start - final) / (start - best). Null without a best time, or when the start is not slower. */
