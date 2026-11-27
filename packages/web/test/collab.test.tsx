@@ -29,7 +29,7 @@ import {
   dutiesAt,
   handbookAt,
   reportsOf,
-  settingsLabels,
+  notableSettings,
   suspicionSteps,
 } from '../src/showcase/build';
 import { BuildChart, lanesOf } from '../src/showcase/BuildChart';
@@ -371,13 +371,16 @@ describe('the team view keeps the private layer out of the page until the reveal
     );
   });
 
-  it('the settings are plain labels by the name, from the start', async () => {
+  it('the settings that change the reading are plain labels by the name, from the start', async () => {
     await open(NOISY);
     const labels = within(screen.getByTestId('team-settings'))
       .getAllByRole('listitem')
       .map((l) => l.textContent);
-    expect(labels).toEqual(settingsLabels(buildRecordOf(NOISY).settings).map((l) => l.label));
+    expect(labels).toEqual(notableSettings(buildRecordOf(NOISY).settings).map((l) => l.label));
     expect(labels).toContain('Noisy timing');
+    // The standard ones need no word: no "Exact timing" beside a session with noisy instruments.
+    expect(labels).not.toContain('Exact timing');
+    expect(labels).not.toContain('Shared telemetry');
   });
 });
 

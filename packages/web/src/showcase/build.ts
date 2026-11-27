@@ -16,7 +16,29 @@ import { ROLES, type BuildRecord, type BuildSettings, type PrivateLayer } from '
 import { SENDER_LABEL } from '../lib/brand';
 import { roleLabel } from './text';
 
-/** The settings as the plain labels the team's head carries, in a fixed order. */
+/** What a session runs with unless it says otherwise: the settings a reader needs no word for. */
+export const STANDARD: Pick<BuildSettings, 'telemetry' | 'instruments' | 'duties' | 'objective'> = {
+  telemetry: 'shared',
+  instruments: 'exact',
+  duties: 'assigned',
+  objective: 'shakedown',
+};
+
+/**
+ * The settings a reader needs told, in the team's head (DESIGN.md section 14):
+ * only those that differ from the standard session, so a head says "Private
+ * telemetry" and "Duties by volunteer" and not four labels of which two
+ * change nothing.
+ */
+export function notableSettings(s: BuildSettings): { key: string; label: string }[] {
+  const standard = STANDARD as Partial<Record<string, string>>;
+  const value = s as unknown as Record<string, string | undefined>;
+  return settingsLabels(s).filter(
+    (l) => standard[l.key] === undefined || value[l.key] !== standard[l.key],
+  );
+}
+
+/** The settings as plain labels, in a fixed order. */
 export function settingsLabels(s: BuildSettings): { key: string; label: string }[] {
   return [
     {

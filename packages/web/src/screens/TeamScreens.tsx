@@ -102,6 +102,13 @@ export function TeamsScreen({
     () => (rows.status === 'ok' ? [...rows.data].sort(OPEN_FIRST) : []),
     [rows],
   );
+  // Settings every listed session shares are said once, in the facts; the rows carry the rest.
+  const labelSets = sorted.map((r) => (r.settings ? settingsLabels(r.settings) : []));
+  const keys = [...new Set(labelSets.flat().map((l) => l.key))];
+  const varied = new Set(
+    keys.filter((k) => new Set(labelSets.map((ls) => ls.find((l) => l.key === k)?.label)).size > 1),
+  );
+  const shared = sorted.length > 1 ? (labelSets[0] ?? []).filter((l) => !varied.has(l.key)) : [];
   const open = sorted.filter((s) => s.phase !== 'closed').length;
   return (
     <div className="page" data-testid="screen-teams">
@@ -114,6 +121,11 @@ export function TeamsScreen({
                 {sorted.length} {sorted.length === 1 ? 'session' : 'sessions'}
               </span>
               <span>{open} being played</span>
+              {shared.length ? (
+                <span data-testid="teams-shared-settings">
+                  All {shared.map((l) => l.label.toLowerCase()).join(', ')}
+                </span>
+              ) : null}
               {ds.kind === 'fixtures' ? (
                 <span data-testid="teams-fixture">
                   Fixture data: recorded sessions, one played as if live
@@ -185,7 +197,7 @@ export function TeamsScreen({
                   {s.model}
                 </span>
                 <span className="tm-row__settings" data-testid="team-row-settings">
-                  {s.settings ? <SettingsCell settings={s.settings} /> : null}
+                  {s.settings ? <SettingsCell settings={s.settings} varied={varied} /> : null}
                 </span>
                 <span className="tm-row__phase">
                   <PhaseMark phase={s.phase} halted={!!s.halted} />
@@ -212,8 +224,21 @@ export function TeamsScreen({
 }
 
 /** The settings in two lines: what the team could see, then how the work was set up. */
-function SettingsCell({ settings }: { settings: BuildSettings }) {
-  const l = settingsLabels(settings).map((x) => x.label);
+/**
+ * A session's settings in the list: only those that differ between the
+ * sessions listed (DESIGN.md section 14). One every session shares is said once,
+ * over the list, not on every row.
+ */
+function SettingsCell({
+  settings,
+  varied,
+}: {
+  settings: BuildSettings;
+  varied: ReadonlySet<string>;
+}) {
+  const l = settingsLabels(settings)
+    .filter((x) => varied.has(x.key))
+    .map((x) => x.label);
   return (
     <>
       <span className="tm-row__set1">{l.slice(0, 2).join(', ')}</span>

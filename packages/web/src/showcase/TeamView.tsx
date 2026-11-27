@@ -24,7 +24,7 @@ import { prefersReducedMotion } from '../race/RaceStage';
 import { ROLE_HEX } from '../lib/car-change';
 import { liveryBar } from '../lib/livery';
 import { BuildChart } from './BuildChart';
-import { DUTY_LABEL, dutiesAt, settingsLabels, type DutyHolder } from './build';
+import { DUTY_LABEL, dutiesAt, notableSettings, type DutyHolder } from './build';
 import type { BuildRecord, PrivateLayer } from './data';
 import { SidePanelView, type SidePanel } from './Radio';
 import { RoleTag } from './RoleTag';
@@ -468,7 +468,7 @@ export function TeamView({
         </h2>
         <span className="sc-team__model">{record.model}</span>
         <ul className="sc-settings" aria-label="Session settings" data-testid="team-settings">
-          {settingsLabels(record.settings).map((l) => (
+          {notableSettings(record.settings).map((l) => (
             <li key={l.key} data-setting={l.key}>
               {l.label}
             </li>

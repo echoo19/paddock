@@ -405,8 +405,10 @@ function Team({
     }
     const el = teamRef.current;
     if (!el || typeof el.scrollIntoView !== 'function') return;
+    // The build opens with its head at the top, so its transport is on the first screen (on a
+    // phone too, where the strip above it is most of a screen).
     const top = el.getBoundingClientRect().top;
-    if (top < 0 || top > window.innerHeight * 0.45) el.scrollIntoView({ block: 'start' });
+    if (top < 0 || top > 96) el.scrollIntoView({ block: 'start' });
     // Only on arrival: a reveal made here must not move the page.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [wantsInquiry, record, focusKey]);
