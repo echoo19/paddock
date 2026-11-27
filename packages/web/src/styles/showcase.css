@@ -2508,6 +2508,10 @@
 }
 
 /* Long radio text: its first lines, and More to open the rest in place (DESIGN.md section 14). */
+.clamp {
+  display: block;
+}
+
 .clamp:not([data-open]) {
   display: -webkit-box;
   -webkit-box-orient: vertical;
@@ -2517,7 +2521,7 @@
 }
 
 .clamp__more {
-  display: inline-flex;
+  display: flex;
   align-items: center;
   min-height: 24px;
   margin-top: var(--sp-1);

@@ -1447,3 +1447,40 @@ things until a team is revealed (names, models, places, laps, public radio, turn
 the public rule). Chapter names and status marks follow the rule above. A unit test and a browser
 test read every menu row for every query that would find a private word, every chapter, every
 tooltip and every mark before a reveal, and find the same reading names the false report after.
+
+### 14.1 The fix round (review 26)
+
+- **One layer owns the keyboard.** The command menu and the shortcut sheet are one layer at a
+  time: opening one from the other replaces it. While it is open, Tab and Shift+Tab cycle inside
+  it, Escape closes it, its own key closes it, no key reaches the page, and the page behind is
+  inert. Every close, by any of those or by a press outside, goes back through one path that
+  returns the focus to what had it when the layer opened.
+- **The palette opens at once.** From the keyboard or the masthead's Search alike, the command
+  menu and the sheet neither fade nor scale, and neither does their scrim: a palette is read the
+  moment it opens, and a centred palette growing from a corner button reads as a fly-in. Menus
+  attached to their trigger keep growing from it.
+- **Nothing computed under a reveal survives a hide.** The scrubber's words are worked out in
+  render from the chapters as they are now (the pointer's chapter, or the playhead's from the
+  keyboard), and the tooltip follows its trigger's attributes as they change, so hiding briefs
+  again renames the scrubber and its tooltip at once. A tooltip still waiting is dropped on blur
+  and on Escape.
+- **Marks on keyboard focus.** A row whose marks cannot take the focus (the leaderboard, the
+  boards' team cells, the session list) says their meanings in the tooltip when it has the focus.
+- **A noisy reading is the shared rule.** The time on track scaled and rounded to the millisecond,
+  penalties added unscaled (`shownResultOf` from `@gt3/shared`); the web's own copy is gone.
+- **Pickers.** Tab reaches a footer (All settings) before the picker lets the focus go; a picker
+  without a filter jumps by typing; a list taller than its box ends on a hairline. The row the
+  arrows are on, in a menu and in the command menu, carries a 2 by 14 px accent mark at its start.
+- **The command menu.** `#N` is message N and nothing else, or "No message N". Reveals sit in
+  their own group, after every other. The Teams screen offers its sessions by name. The header
+  keeps its 48 px; a phone row is 44 px.
+- **Speed.** A race is a named need of its route, so a first visit holds the old screen until the
+  race is in. The browser suites measure the destination asked for on a cold tap and on a warmed
+  one.
+- **Real text.** A message is quoted in its first three lines (two for a quoted reply) with More,
+  wherever it is quoted; the whole text stays in the page. The strip draws only the conditions a
+  team in the bundle ran. Chapters add the first change and the best time the team had, so a
+  build with no dispute still reads as a story; a report is disputed only when a seat other than
+  its reporter objected. The votes before any reveal are one line.
+- **The lab page** (`#/lab/car-change`) is in fixture mode and the dev server only, like the
+  showcase route.
