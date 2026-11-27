@@ -41,10 +41,18 @@ import {
   type TrackRef,
 } from './protocol.js';
 import { runBalance } from './balance.js';
-import { DATA_PATH, pkgDir, readData, REPRODUCE, writeEntries } from './files.js';
-import { writeReport } from './report.js';
-import { roleStudy, rolesMarkdown, type RoleStudy } from './roles.js';
-import { tipBasis, type TipBasis, type TipParameter } from './tips.js';
+import {
+  DATA_PATH,
+  pkgDir,
+  readData,
+  REPORT_PATH,
+  reportFromRepo,
+  ROLES_PATH,
+  writeEntries,
+  writeJsonFormatted,
+} from './files.js';
+import { roleStudy } from './roles.js';
+import { tipBasis, type TipParameter } from './tips.js';
 
 function arg(name: string, fallback?: string): string | undefined {
   const i = process.argv.indexOf(`--${name}`);
@@ -406,8 +414,8 @@ async function main(): Promise<void> {
         from ? readData(from) : readData(),
         all.filter((t) => !t.heldOut),
       );
-      const path = arg('out') ?? join(pkgDir(), 'data', 'roles.json');
-      writeFileSync(path, `${JSON.stringify(study, null, 2)}\n`);
+      const path = arg('out') ?? ROLES_PATH();
+      await writeJsonFormatted(path, study);
       log(`wrote ${path} (${ev.runs} simulator runs, ${ev.hits} cache hits)`);
     } finally {
       await ev.close();
@@ -415,24 +423,13 @@ async function main(): Promise<void> {
     return;
   }
   if (cmd === 'report') {
-    const start = loadRuleset(join(pkgDir(), 'data', 'gt3-v1.start.json'));
-    const from = arg('data');
-    const tipsPath = join(pkgDir(), 'data', 'tip-basis.json');
-    const tips = existsSync(tipsPath)
-      ? (JSON.parse(readFileSync(tipsPath, 'utf8')) as TipBasis)
-      : undefined;
-    const rolesPath = join(pkgDir(), 'data', 'roles.json');
-    const roles = existsSync(rolesPath)
-      ? rolesMarkdown(
-          JSON.parse(readFileSync(rolesPath, 'utf8')) as RoleStudy,
-          all.filter((t) => !t.heldOut),
-          ruleset,
-        )
-      : '';
-    const text =
-      writeReport(from ? readData(from) : readData(), ruleset, start, REPRODUCE, tips) +
-      (roles ? `\n${roles}` : '');
-    const path = arg('out') ?? join(repoRoot(), 'artifacts', 'balance-report.md');
+    const data = arg('data');
+    const rulesetPath = arg('ruleset');
+    const text = reportFromRepo(sim, {
+      ...(data ? { data } : {}),
+      ...(rulesetPath ? { ruleset: rulesetPath } : {}),
+    });
+    const path = arg('out') ?? REPORT_PATH();
     writeFileSync(path, text);
     log(`wrote ${path}`);
     return;

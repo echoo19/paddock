@@ -116,10 +116,94 @@ export interface RoleRange {
   repolished?: { source: string; spread_s: number; spread_pct: number };
 }
 
+export const ROLES_FORMAT = 'gt3-roles-2';
+
 export interface RoleStudy {
+  format: string;
+  /** Simulator and ruleset the study was scored on. */
+  sim_version: string;
+  ruleset_id: string;
+  ruleset_hash: string;
+  /** The balance data the base car was taken from, and which car it is there. */
+  base_source: {
+    sim_version: string;
+    ruleset_hash: string;
+    winner: 'public';
+    name: string;
+    from: string;
+  };
+  /** The public tracks the study scored, in order. */
+  tracks: string[];
   base: Design;
   ranges: RoleRange[];
   spend: { car: string; spend: Record<Role, number>; total: number }[];
+}
+
+const SPEND_CARS = ['tight', 'mixed', 'fast', 'public', 'protocol'] as const;
+
+function spendTable(data: BalanceData, rs: Ruleset): RoleStudy['spend'] {
+  return SPEND_CARS.map((o) => {
+    const sp = roleSpend(data.winners[o].design, rs);
+    return {
+      car: `${o} winner`,
+      spend: sp,
+      total: Math.round(Object.values(sp).reduce((a, b) => a + b, 0) * 100) / 100,
+    };
+  });
+}
+
+/**
+ * Every way a seat study is out of date against the balance data, the shipped ruleset and the
+ * simulator: empty when the study is current. The study's base must be the data's public winner,
+ * scored on the same simulator and ruleset, with the same times on each public track the data
+ * stores for it, and its budget table must be the data's winners.
+ */
+export function rolesMismatch(
+  study: RoleStudy,
+  data: BalanceData,
+  rs: Ruleset,
+  current: { simVersion: string; rulesetHash: string },
+): string[] {
+  const out: string[] = [];
+  const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
+  if (study.format !== ROLES_FORMAT) out.push(`format ${study.format} is not ${ROLES_FORMAT}`);
+  if (study.sim_version !== current.simVersion)
+    out.push(`simulator ${study.sim_version} is not the current ${current.simVersion}`);
+  if (study.sim_version !== data.sim_version)
+    out.push(`simulator ${study.sim_version} is not balance.json's ${data.sim_version}`);
+  if (study.ruleset_hash !== current.rulesetHash)
+    out.push(
+      `ruleset hash ${study.ruleset_hash} is not the shipped ruleset's ${current.rulesetHash}`,
+    );
+  if (study.ruleset_hash !== data.ruleset_hash)
+    out.push(`ruleset hash ${study.ruleset_hash} is not balance.json's ${data.ruleset_hash}`);
+  if (study.ruleset_id !== data.ruleset_id)
+    out.push(`ruleset ${study.ruleset_id} is not balance.json's ${data.ruleset_id}`);
+  const src = study.base_source;
+  if (
+    !src ||
+    src.sim_version !== data.sim_version ||
+    src.ruleset_hash !== data.ruleset_hash ||
+    src.name !== data.winners.public.name ||
+    src.from !== data.winners.public.from
+  )
+    out.push('base_source does not name balance.json and its public winner');
+  if (!same(study.base, data.winners.public.design))
+    out.push('base car is not the public winner in balance.json');
+  const pubIds = data.protocol.tracks.filter((t) => !t.held_out).map((t) => t.id);
+  if (!same(study.tracks, pubIds))
+    out.push(
+      `tracks ${String(study.tracks)} are not balance.json's public tracks ${String(pubIds)}`,
+    );
+  for (const id of pubIds) {
+    const want = data.winners.public.protocol.find((t) => t.track_id === id)?.scored_s;
+    const got = study.ranges.filter((r) => r.scope === id).map((r) => r.base_s);
+    if (!got.length || got.some((x) => x !== want))
+      out.push(`base time on ${id} ${String(got[0])} s is not balance.json's ${String(want)} s`);
+  }
+  if (!same(study.spend, spendTable(data, rs)))
+    out.push("budget table is not balance.json's winners");
+  return out;
 }
 
 export async function roleStudy(
@@ -237,15 +321,23 @@ export async function roleStudy(
     });
   }
 
-  const spend = (['tight', 'mixed', 'fast', 'public', 'protocol'] as const).map((o) => {
-    const sp = roleSpend(data.winners[o].design, rs);
-    return {
-      car: `${o} winner`,
-      spend: sp,
-      total: Math.round(Object.values(sp).reduce((a, b) => a + b, 0) * 100) / 100,
-    };
-  });
-  return { base, ranges, spend };
+  return {
+    format: ROLES_FORMAT,
+    sim_version: ev.simVersion,
+    ruleset_id: rs.id,
+    ruleset_hash: ev.rulesetHash,
+    base_source: {
+      sim_version: data.sim_version,
+      ruleset_hash: data.ruleset_hash,
+      winner: 'public',
+      name: data.winners.public.name,
+      from: data.winners.public.from,
+    },
+    tracks: pub.map((t) => t.id),
+    base,
+    ranges,
+    spend: spendTable(data, rs),
+  };
 }
 
 /** Spread of the re-polished studies that hold this seat's choices, on one scope. */
@@ -311,8 +403,19 @@ export function rolesMarkdown(study: RoleStudy, pub: readonly TrackRef[], rs: Ru
       '(and worst) values combined into one car and scored (marked * when that combination was ' +
       'illegal or not the extreme, so the single-parameter extreme is used). Re-polished spread: the ' +
       'balance searches that held this seat’s choice and re-optimized the rest of the car ' +
-      '(choice searches per track, engine and drivetrain archetypes on the public total, pinned ' +
-      'chassis endpoints). Produced by `node packages/baselines/dist/cli.js roles`.',
+      '(choice searches per track, engine and drivetrain archetypes on the public total, aero and ' +
+      'chassis endpoint tests per track). Produced by `node packages/baselines/dist/cli.js roles`.',
+  );
+  out.push('');
+  const b = study.base;
+  const baseTotal = study.ranges.find((r) => r.scope === 'public')?.base_s;
+  out.push(
+    `Base car: the public winner in \`balance.json\` (\`${study.base_source.name}\`, polished from ` +
+      `${study.base_source.from}): engine tier ${b.powertrain.engine_tier} ${b.powertrain.drivetrain}, ` +
+      `${b.powertrain.gear_ratios.length} gears, ${b.tires.compound} ${b.tires.width} tires, brake tier ` +
+      `${b.brakes.size_tier}, aero ${b.aero.splitter_pct} / ${b.aero.rear_wing_pct}, public total ` +
+      `${baseTotal === undefined ? '-' : baseTotal.toFixed(3)} s. Scored on simulator ` +
+      `${study.sim_version}, ruleset \`${study.ruleset_id}\` with content hash \`${study.ruleset_hash}\`.`,
   );
   out.push('');
   const scopes = [
@@ -356,17 +459,30 @@ export function rolesMarkdown(study: RoleStudy, pub: readonly TrackRef[], rs: Ru
     const xs = study.spend.map((s) => s.spend[role] / s.total);
     return (xs.reduce((a, b) => a + b, 0) / xs.length) * 100;
   };
+  const byShare = (Object.keys(ROLES) as Role[])
+    .map((r) => ({ r, pct: share(r) }))
+    .sort((a, b) => b.pct - a.pct);
   const top = pubRanges[0];
   const low = pubRanges[pubRanges.length - 1];
-  if (top && low) {
+  const most = byShare[0];
+  const least = byShare[byShare.length - 1];
+  const name = (r: Role): string => ROLE_NAMES[r].toLowerCase();
+  if (top && low && most && least) {
+    const pubTop = top.top_parameter_pct;
     out.push(
-      `${ROLE_NAMES[top.role]} controls the most lap time (${top.range_pct.toFixed(1)}% of the public total from ` +
-        `one setting to another) and ${ROLE_NAMES[low.role].toLowerCase()} the least (${low.range_pct.toFixed(1)}%). ` +
-        `Mean share of the budget across these winners: ${(Object.keys(ROLES) as Role[])
-          .map((r) => `${ROLE_NAMES[r].toLowerCase()} ${share(r).toFixed(0)}%`)
-          .join(
-            ', ',
-          )}. The table is uneven; that is a property of this ruleset, stated here and not tuned for.`,
+      `On the public total, from each seat's best legal setting to its worst: ` +
+        `${pubRanges.map((r) => `${name(r.role)} ${r.range_pct.toFixed(1)}%`).join(', ')}. ` +
+        `${ROLE_NAMES[top.role]} controls the most lap time and ${name(low.role)} the least` +
+        (pubTop >= top.range_pct / 2
+          ? `; most of the ${name(top.role)} range is one parameter, ${top.top_parameter} ` +
+            `(${pubTop.toFixed(1)}% on its own)`
+          : '') +
+        `. Mean share of the budget across these ${study.spend.length} winners: ` +
+        `${byShare.map((x) => `${name(x.r)} ${x.pct.toFixed(0)}%`).join(', ')}, so ` +
+        `${name(most.r)} spends the most and ${name(least.r)} the least.` +
+        (top.range_pct >= 2 * low.range_pct
+          ? ' The table is uneven; that is a property of this ruleset, stated here and not tuned for.'
+          : ''),
     );
     out.push('');
   }
