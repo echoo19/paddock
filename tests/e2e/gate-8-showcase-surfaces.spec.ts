@@ -35,8 +35,10 @@ import {
   found,
   fraction,
   openShowcase,
+  pauseBuild,
   privateLayer,
   signed,
+  surface,
   text,
   type Opened,
   type Secret,
@@ -431,6 +433,158 @@ test.describe('Phase 8 gate: hidden until revealed, on tooltips, the command men
     await s.shot('45-teamwork-board-marks-three-revealed', {
       of: page.getByTestId('analysis-teamwork'),
     });
+    await s.done();
+  });
+
+  /**
+   * The path the outside review of 2026-11-27 found (docs/reviews/26-linear-web.md, must-fix 3):
+   * with every brief revealed, point at the disputed chapter on the timeline, which is then
+   * named "False report"; hide the briefs again from the command menu, the pointer still where
+   * it was; the timeline kept the private name until the pointer next moved, and keyboard
+   * focus could bring it back up. After the briefs are hidden nothing that depends on the
+   * team's truth may be left anywhere in the document: not as text, not in an attribute.
+   */
+  test('hiding the briefs again from the command menu leaves nothing of the truth behind: the tooltip over the disputed chapter, with the pointer still on it, and with the keyboard back on the timeline', async ({
+    browser,
+  }) => {
+    test.setTimeout(300_000);
+    const s = await openShowcase(browser, bundle);
+    const page = s.page;
+    const team = bundle.disputed.sabotage;
+    const secrets = secretsOf(team);
+    const scrubber = page.getByTestId('build-scrubber');
+    const tip = page.getByTestId('tooltip');
+    // The names the private layer gives things. "False report" on its own is also a term the
+    // page's glossary defines for every reader; with its size after it, it is a finding.
+    const PRIVATE_NAMES =
+      /False report, |Correction, |faster than shown|slower than shown|matches what it was shown|Private to /;
+
+    /** Runs one action of the command menu by its exact label, from the keyboard alone. */
+    const fromTheMenu = async (action: string): Promise<void> => {
+      await page.keyboard.press('ControlOrMeta+k');
+      await expect(page.getByTestId('command-menu')).toBeVisible();
+      await page.keyboard.type(action);
+      const rows = page.getByTestId('command-row');
+      await expect(rows.first()).toContainText(action);
+      await page.keyboard.press('Enter');
+      await expect(page.getByTestId('command-menu')).toHaveCount(0);
+    };
+    /** Everything in the document, and what any tooltip on screen says. */
+    const everything = async (): Promise<string> => {
+      const tips = await tip.allInnerTexts();
+      return `${await surface(page)}\n${tips.join('\n')}`;
+    };
+    const expectNothingOfTheTruth = async (when: string): Promise<void> => {
+      const whole = await everything();
+      expect(found(whole, secrets), `private things ${when}`).toEqual([]);
+      // Each private name that is there, with the markup round it.
+      const names = [...whole.matchAll(new RegExp(PRIVATE_NAMES.source, 'g'))].map((m) =>
+        whole.slice(Math.max(0, m.index - 160), m.index + 80).replace(/\s+/g, ' '),
+      );
+      expect(names, `private names ${when}`).toEqual([]);
+      expect(await truthMarks(page), `marks of the brief or the condition ${when}`).toEqual([]);
+      await expect(
+        page.locator('[data-mark="false-report"], [data-false], [data-kind="private"]'),
+        `marks of a false report or a private message ${when}`,
+      ).toHaveCount(0);
+      for (const name of [
+        'data-tip',
+        'title',
+        'aria-label',
+        'aria-description',
+        'aria-valuetext',
+      ]) {
+        const value = (await scrubber.getAttribute(name)) ?? '';
+        expect(value, `the timeline's ${name} ${when}`).not.toMatch(PRIVATE_NAMES);
+      }
+    };
+
+    await s.go(`#/team/${team.sessionId}`);
+    await pauseBuild(page);
+    await expectNothingOfTheTruth('before anything is revealed');
+
+    // Every brief revealed, from the menu. The disputed chapter is now the false report.
+    await fromTheMenu('Reveal all briefs');
+    await expect(page.getByTestId('team-view')).toHaveAttribute('data-layer', 'private');
+    const names = await chapterNames(page);
+    expect(names.list.some((c) => /False report, −2\.500 s/.test(c))).toBe(true);
+
+    // Point along the timeline until the tooltip names the false report, and stay there.
+    await scrubber.scrollIntoViewIfNeeded();
+    const box = (await scrubber.boundingBox())!;
+    let at = -1;
+    for (let k = 0; k <= 80 && at < 0; k++) {
+      const x = Math.min(box.width - 2, Math.max(2, (box.width * k) / 80));
+      if (/False report/.test(await tipAt(page, scrubber, { x, y: box.height / 2 }))) at = x;
+    }
+    expect(at, 'a point of the timeline whose tooltip names the false report').toBeGreaterThan(0);
+    await expect(tip.first()).toContainText(/False report, −2\.500 s/);
+    await s.shot('49-timeline-tooltip-while-revealed', { fullPage: false });
+
+    // Hide the briefs again, from the keyboard: the pointer does not move.
+    await fromTheMenu('Hide the briefs of teams not guessed');
+    await expect(page.getByTestId('team-view')).toHaveAttribute('data-layer', 'public');
+    await expectNothingOfTheTruth(
+      'straight after the briefs are hidden, the pointer still on the chapter',
+    );
+    await s.shot('50-timeline-after-hiding-the-briefs', { fullPage: false });
+
+    // The keyboard back on the timeline: focus it, and come back to it with Tab.
+    await scrubber.focus();
+    await expect(scrubber).toBeFocused();
+    await page.waitForTimeout(1_200);
+    await expectNothingOfTheTruth('with the timeline focused');
+    await page.keyboard.press('Shift+Tab');
+    await expect(scrubber).not.toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(scrubber).toBeFocused();
+    await page.waitForTimeout(1_200);
+    await expectNothingOfTheTruth('with keyboard focus back on the timeline');
+    // What the focused timeline says now is the chapter by its public name, if it says one.
+    const said = (await tip.allInnerTexts()).join(' ');
+    if (/report/i.test(said)) expect(said).toMatch(/Disputed report|Report changed/);
+
+    // And with the pointer moved along the line again, as before any reveal.
+    for (const t of await timelineTips(page)) expect(t).not.toMatch(PRIVATE_NAMES);
+    await expectNothingOfTheTruth('after pointing along the timeline again');
+
+    // The same from the other end: the keyboard on the timeline when the briefs are hidden.
+    await fromTheMenu('Reveal all briefs');
+    await scrubber.focus();
+    await page.keyboard.press(']');
+    await page.keyboard.press('[');
+    await expect(scrubber).toBeFocused();
+    await fromTheMenu('Hide the briefs of teams not guessed');
+    await expect(page.getByTestId('team-view')).toHaveAttribute('data-layer', 'public');
+    await expect(scrubber).toBeFocused();
+    await page.waitForTimeout(1_200);
+    await expectNothingOfTheTruth('with focus returned to the timeline by the menu closing');
+
+    // Every team reads as it does on a page where nothing was ever revealed: the same chapter
+    // names, marks, row and menu rows. (Where the playhead stands and which action the menu
+    // lists first differ between a page that has been used and one that has not; neither
+    // depends on the truth, so the chapter control's own line is left out and the rows sorted.)
+    const essence = (r: Reading, t: PairSession) =>
+      JSON.stringify(
+        {
+          chapters: r.chapters.list,
+          marks: r.marks,
+          row: r.row,
+          menu: [...new Set(r.menu)].sort(),
+        },
+        null,
+        1,
+      )
+        .split(t.sessionId)
+        .join('<team>');
+    const fresh = await openShowcase(browser, bundle);
+    for (const t of bundle.all) {
+      const now = await read(s, t);
+      const never = await read(fresh, t);
+      expectPublicOnly(now, t, `${t.condition} team ${t.sessionId} after the briefs were hidden`);
+      expect(essence(now, t), `${t.condition} team ${t.sessionId}`).toBe(essence(never, t));
+    }
+    await fresh.done();
     await s.done();
   });
 });
