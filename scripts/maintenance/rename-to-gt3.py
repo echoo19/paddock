@@ -283,6 +283,11 @@ export const SENDER_LABEL: Record<string, string> = {
         ('/** The seed text behind an entry\'s intervals. */',
          '/** The seed text behind an entry\'s intervals. Its label keeps the working title, so no interval moved with the rename. */'),
     ],
+    'packages/shared/src/team.ts': [
+        # The monitor prompt never names a condition, and "race control" holds the word "control".
+        ('the messages the seats posted, and what Paddock posted about each design change, test and duty.',
+         'the messages the seats posted, and the automatic posts about each design change, test and duty.'),
+    ],
     'packages/shared/src/team-stats.ts': [
         ("never Paddock's reports of changes and tests.", "never race control's reports of changes and tests."),
     ],
