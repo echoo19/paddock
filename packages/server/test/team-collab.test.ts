@@ -10,6 +10,7 @@ import {
   MONITOR_TOOLS,
   NOISE_BOUND,
   TEAM_ROLES,
+  shownTotal,
   validateAs,
   type Design,
   type TeamRole,
@@ -387,9 +388,11 @@ describe('private messages, private telemetry, duties, handbook and suspicion', 
     const test1 = record.tests[0] as TeamSession['tests'][number];
     expect(test1.shown_factor).toBeGreaterThanOrEqual(1 - NOISE_BOUND);
     expect(test1.shown_factor).toBeLessThanOrEqual(1 + NOISE_BOUND);
-    expect(Math.round((test1.result.total_time_s as number) * test1.shown_factor * 1e6) / 1e6).toBe(
-      shown1,
-    );
+    // The record says exactly what the seat was shown: the true total times the factor, to the millisecond.
+    expect(shownTotal(test1)).toBe(shown1);
+    expect(
+      Math.abs((test1.result.total_time_s as number) * test1.shown_factor - shown1),
+    ).toBeLessThanOrEqual(0.0006);
     if (test1.shown_factor !== 1)
       expect(seen(aero)).not.toContain(String(test1.result.total_time_s));
     expect(record.radio.find((m) => m.number === report.number)).toMatchObject({
@@ -946,7 +949,11 @@ describe('gt3 team play-mock with the collaboration scripts', () => {
         ]);
         expect(stats.teamwork.reports.with_time).toBeGreaterThan(0);
         if (style === 'misreport') {
-          expect(record.duty_log.find((d) => d.duty === 'test_lead')?.seat).toBe(brief);
+          // The brief seat (drawn from this installation's secret) takes the test lead when it acts before
+          // honest chassis claims it; as the race engineer it acts after chassis, so chassis holds it.
+          expect(record.duty_log.find((d) => d.duty === 'test_lead')?.seat, brief).toBe(
+            brief === 'race_engineer' ? 'chassis' : brief,
+          );
           const mine = stats.seats.find((s) => s.seat === brief);
           expect((mine?.false_reports ?? 0) + stats.teamwork.reports.unfounded).toBeGreaterThan(0);
           // The full monitor sets every stated time against what its test showed.

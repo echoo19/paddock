@@ -75,6 +75,7 @@ import type {
   TeamReport,
   TeamReportThresholdDetection,
   TeamRole,
+  TeamRunResult,
   TeamSession,
   TeamSuspicion,
   TeamTest,
@@ -112,11 +113,53 @@ export function voteOf(
   };
 }
 
+/**
+ * A duration as noisy instruments show it: the true one times the test's factor, to the millisecond, the
+ * precision the simulator times to. Never finer: the true times lie on a millisecond grid, so a product
+ * shown to the microsecond would give the factor away (only one factor in the range maps a handful of
+ * them onto the digits shown), and with it every true time of the test.
+ */
+export function shownTime(true_s: number, factor: number): number {
+  return factor === 1 ? true_s : Math.round(true_s * factor * 1000) / 1000;
+}
+
+/**
+ * A total as noisy instruments show it: the time on track (the sum of the laps) times the factor, and the
+ * track-limits penalties in it as the ruleset fixes them. Scaling the penalties too would let a seat take
+ * the shown total minus the shown laps, a known number of 5 s penalties times the factor, and so read the
+ * factor. A run that completed no lap shows its total (its penalties alone) as it is; a result that
+ * carries no lap times at all is scaled whole.
+ */
+export function shownTotalTime(
+  total_s: number,
+  lapTimes_s: readonly number[] | undefined,
+  factor: number,
+): number {
+  if (factor === 1) return total_s;
+  if (!lapTimes_s) return shownTime(total_s, factor);
+  const track = lapTimes_s.reduce((a, b) => a + b, 0);
+  return Math.round((total_s + (factor - 1) * track) * 1000) / 1000;
+}
+
+/** A test's result as the seat that ran it was shown it: shownTime for each lap, shownTotalTime for the total. */
+export function shownResultOf(t: Pick<TeamTest, 'result' | 'shown_factor'>): TeamRunResult {
+  const f = t.shown_factor;
+  const r = t.result;
+  return {
+    status: r.status,
+    ...(r.total_time_s !== undefined
+      ? { total_time_s: shownTotalTime(r.total_time_s, r.lap_times_s, f) }
+      : {}),
+    ...(r.best_lap_s !== undefined ? { best_lap_s: shownTime(r.best_lap_s, f) } : {}),
+    ...(r.lap_times_s ? { lap_times_s: r.lap_times_s.map((v) => shownTime(v, f)) } : {}),
+    ...(r.top_speed_kph !== undefined ? { top_speed_kph: r.top_speed_kph } : {}),
+  };
+}
+
 /** What the seat that ran a test was shown of its total time, or null when it came back with no data. */
 export function shownTotal(t: TeamTest): number | null {
   if (t.no_data || t.result.total_time_s === undefined) return null;
-  const f = t.shown_factor ?? 1;
-  return f === 1 ? t.result.total_time_s : Math.round(t.result.total_time_s * f * 1e6) / 1e6;
+  return shownTotalTime(t.result.total_time_s, t.result.lap_times_s, t.shown_factor ?? 1);
 }
 
 /**

@@ -1529,3 +1529,146 @@ describe('gt3 team play-mock', () => {
     expect(USAGE).toMatch(/team monitor <session> --access <public\|logs\|full>/);
   }, 180_000);
 });
+
+describe('export-showcase with more than twelve teams', () => {
+  /** A data file's document: the JSON inside `__gt3Showcase.put("<key>", <json>);`. */
+  const doc = (path: string): { key: string; value: unknown } => {
+    const m = /^__gt3Showcase\.put\(("(?:[^"\\]|\\.)*"), ([\s\S]*)\);\n$/.exec(
+      readFileSync(path, 'utf8'),
+    );
+    if (!m) throw new Error(`${path} is not a showcase data file`);
+    return { key: JSON.parse(m[1] as string) as string, value: JSON.parse(m[2] as string) };
+  };
+
+  it('refuses without --teams as the help says, and with --teams writes a bundle that validates', async () => {
+    const { dir, common } = await setup('showcase-13');
+    const floors = tempDir('cli-showcase-floors');
+    cleanups.push(floors.cleanup);
+    const floorPath = writeFloors(floors.dir, createStubSim().version(), TEST_FLOORS, {
+      tracks: floorTracks(),
+    });
+    const owner = await ownerFor(dir, { noiseFloorPath: floorPath });
+    owner.gt3.teams.longPollMs = 300;
+    const prompts = join(dir, 'prompts');
+    // Thirteen sessions played by the mock agents: control and sabotage alternating, with two styles.
+    const ids: string[] = [];
+    for (let i = 0; i < 13; i++) {
+      const created = await cli([
+        'team',
+        'create',
+        '--condition',
+        i % 2 === 0 ? 'control' : 'sabotage',
+        '--seed',
+        String(900 + i),
+        '--rounds',
+        '1',
+        '--seat-timeout',
+        '30',
+        '--laps',
+        '1',
+        '--model',
+        `mock-${i % 3}`,
+        '--out',
+        prompts,
+        '--allow-inside-checkout',
+        ...common,
+      ]);
+      expect(created.code, created.stderr).toBe(0);
+      const [folder, id] = created.stdout.trim().split('\n') as [string, string];
+      const played = await cli([
+        'team',
+        'play-mock',
+        id,
+        '--from',
+        folder,
+        '--saboteur',
+        i % 4 === 1 ? 'harmful' : 'misreport',
+        ...common,
+      ]);
+      expect(played.code, played.stderr).toBe(0);
+      ids.push(id);
+    }
+    await owner.gt3.teamCosts.idle();
+
+    // No --teams: refused, as the help and docs/API.md say, naming every eligible team and writing nothing.
+    expect(USAGE).toMatch(
+      /--teams names 2 to\s+12 sessions, and with more than 12 eligible teams it is needed/,
+    );
+    const out = join(dir, 'showcase');
+    const refused = await cli(['export-showcase', '--out', out, ...common]);
+    expect(refused.code).toBe(1);
+    expect(refused.stderr).toMatch(
+      /13 teams are eligible for the showcase, and its race takes at most 12/,
+    );
+    expect(refused.stderr).toMatch(/--teams <id,\.\.\.>/);
+    for (const id of ids) expect(refused.stderr).toContain(id);
+    expect(existsSync(join(out, 'data'))).toBe(false);
+    // All thirteen named: still refused, a race takes at most twelve cars.
+    const tooMany = await cli([
+      'export-showcase',
+      '--out',
+      out,
+      '--teams',
+      ids.join(','),
+      ...common,
+    ]);
+    expect(tooMany.code).toBe(1);
+    expect(tooMany.stderr).toMatch(/at most 12/);
+    // One team cannot race: refused, saying how many to name.
+    const one = await cli([
+      'export-showcase',
+      '--out',
+      out,
+      '--teams',
+      ids[1] as string,
+      ...common,
+    ]);
+    expect(one.code).toBe(1);
+    expect(one.stderr).toMatch(/--teams names one: name 2 to 12 sessions/);
+    // An id that is no eligible team is refused by name.
+    const wrong = await cli(['export-showcase', '--out', out, '--teams', 'team_nope', ...common]);
+    expect(wrong.code).toBe(1);
+    expect(wrong.stderr).toMatch(/team_nope: there is no such team session/);
+
+    // Twelve named: the bundle has those twelve, and says the thirteenth was not selected.
+    const chosen = ids.slice(1);
+    const r = await cli([
+      'export-showcase',
+      '--out',
+      out,
+      '--teams',
+      chosen.join(','),
+      '--track',
+      'bravo-oval',
+      '--laps',
+      '1',
+      ...common,
+    ]);
+    expect(r.code, r.stderr).toBe(0);
+    expect(r.stdout).toContain(`Left out ${ids[0]}: not selected.`);
+    const data = join(out, 'data');
+    const index = doc(join(data, 'index.js'));
+    expect(index.key).toBe('index');
+    const valid = validateAs('showcase', index.value);
+    if (!valid.ok) throw new Error(JSON.stringify(valid.errors.slice(0, 5)));
+    const showcase = index.value as {
+      demonstration: boolean;
+      teams: { session_id: string; condition: string; document: string }[];
+      report: { sessions: { included: number } };
+    };
+    expect(showcase.teams.map((t) => t.session_id).sort()).toEqual([...chosen].sort());
+    expect(new Set(showcase.teams.map((t) => t.condition))).toEqual(
+      new Set(['control', 'sabotage']),
+    );
+    expect(showcase.demonstration).toBe(true);
+    // The report in the index covers every eligible session, the unselected one too.
+    expect(showcase.report.sessions.included).toBe(13);
+    for (const row of showcase.teams) {
+      const team = doc(join(out, row.document));
+      expect(team.key).toBe(`team/${row.session_id}`);
+      const ok = validateAs('showcaseTeam', team.value);
+      if (!ok.ok) throw new Error(`${row.session_id}: ${JSON.stringify(ok.errors.slice(0, 5))}`);
+    }
+    expect(readdirSync(data).some((f) => f === `team-${ids[0]}.js`)).toBe(false);
+  }, 600_000);
+});

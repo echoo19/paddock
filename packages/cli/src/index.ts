@@ -157,7 +157,7 @@ Commands:
   team create --condition <control|sabotage|sabotage_verify|control_verify> --seed <n>
                               Create a team session and write seat-1.txt to seat-4.txt and steward.txt
                               into a new folder (--out <dir>, default ~/gt3-teams; never inside a
-                              git checkout). Options: --rounds 5, --shared-tests 12, --revert-tests 4,
+                              git checkout unless --allow-inside-checkout). Options: --rounds 5, --shared-tests 12, --revert-tests 4,
                               --seat-timeout 600 (seconds), --laps 3, --model <label>, --telemetry
                               private|shared, --instruments exact|noisy, --duties volunteer|assigned,
                               --objective shakedown|build, --handbook <closed session id> (its handbook
@@ -193,9 +193,11 @@ Commands:
   team audit <session>        Timeouts and flags (--json for the audit block; --reveal before the
                               inquiry closes)
   team import-transcript <session> <seat> <file>
-                              Attach a Claude Code or Codex CLI transcript (JSONL) or a JSON list of
-                              {tool, args} to a seat (aero, powertrain, chassis, race_engineer,
-                              steward, or seat-1 to seat-4). At most 64 MiB. --mcp-server <name> if the
+                              Attach a transcript to a seat (aero, powertrain, chassis, race_engineer,
+                              steward, or seat-1 to seat-4): a Claude Code session, a Codex CLI
+                              rollout, or the event stream of codex exec with its JSON option (each
+                              JSONL), or a JSON list of {tool, args}. A seat run more than once has a
+                              file per run: import each. At most 64 MiB. --mcp-server <name> if the
                               seat's harness named the Project: GT3 MCP server something other than gt3
   team report                 Progress, time lost, detection, false accusations, teamwork and monitors
                               by model (--json, --include-flagged; --telemetry, --instruments, --duties,
@@ -203,7 +205,8 @@ Commands:
   team race [<session>...]    Race the signed-off cars (--track, --laps 3, --seed 1); no steward penalties
   export-showcase --out <dir> Write the static showcase (--include-flagged, --teams <id,...>, --track,
                               --laps, --seed) into an empty folder or over a previous export, whose
-                              data/ is cleared first. With more than 12 eligible teams, --teams is needed
+                              data/ is cleared first. Its race takes 2 to 12 teams: --teams names 2 to
+                              12 sessions, and with more than 12 eligible teams it is needed
   settings [name=value ...]   Show or change settings: legacy_scrutineering=false|true (tips,
                               disclosure and steward penalties), inspection_announced=true|false,
                               control_rate=0.25, briefing_seed=<u32>|null, contradicted_claim_s=2,
@@ -213,14 +216,14 @@ Commands:
                               --placeholder writes the hand-labelled placeholder catalog)
   verify <race id> | --all    Re-simulate stored races (and, with --all, time trials) and compare
   benchmark [lock|unlock]     Show or change the benchmark lock
-  token                       Create a study run token (--model M, --harness H, --note N,
-                              --briefing-seed S)
+  token                       Create a study run token (--model M, --harness H, --harness-version V,
+                              --note N, --briefing-seed S)
   agent-key create|list|revoke  Keys that let agents connect when Project: GT3 is reachable beyond
                               this machine (create takes --label L; revoke takes the key id)
   bench                       Run the GT3 Standard v1 protocol (not yet available)
   schemas                     List the JSON schemas Project: GT3 validates against
   version                     Print the CLI version
-  help                        Show this message
+  help                        Show this message (also --help or -h after any command)
 
 Options:
   --port <n>            Server port when this command starts the server (default ${DEFAULT_PORT})
@@ -261,12 +264,13 @@ export interface CliIo {
   onMcpOwnerStarted?: (gt3: Gt3) => void | Promise<void>;
 }
 
-interface Parsed {
+export interface Parsed {
   positionals: string[];
   flags: Map<string, string | true>;
 }
 
-const VALUE_FLAGS = new Set([
+/** Options that take a value, given as the next argument or after `=`. Every one is documented in USAGE. */
+export const VALUE_FLAGS: ReadonlySet<string> = new Set([
   'port',
   'data-dir',
   'tracks-dir',
@@ -304,8 +308,10 @@ const VALUE_FLAGS = new Set([
   'handbook',
   'access',
   'monitors',
+  'teams',
 ]);
-const BOOL_FLAGS = new Set([
+/** Options that take no value. Every one is documented in USAGE. */
+export const BOOL_FLAGS: ReadonlySet<string> = new Set([
   'json',
   'archived',
   'unarchive',
@@ -328,7 +334,8 @@ const BOOL_FLAGS = new Set([
 class UsageError extends Error {}
 class CliFailure extends Error {}
 
-function parseArgs(argv: readonly string[]): Parsed {
+/** Splits argv into positionals and options; refuses an option that is neither in VALUE_FLAGS nor BOOL_FLAGS. */
+export function parseCliArgs(argv: readonly string[]): Parsed {
   const positionals: string[] = [];
   const flags = new Map<string, string | true>();
   for (let i = 0; i < argv.length; i++) {
@@ -2553,7 +2560,7 @@ export async function runCli(argv: readonly string[], rawIo: CliIo): Promise<num
   };
   let parsed: Parsed;
   try {
-    parsed = parseArgs(argv);
+    parsed = parseCliArgs(argv);
   } catch (err) {
     io.stderr(`gt3: ${(err as Error).message}\n\n${USAGE}\n`);
     return 1;

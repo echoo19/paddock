@@ -65,6 +65,8 @@ import {
   ownerOf,
   seatPrompt,
   seededRandom,
+  shownTime,
+  shownTotalTime,
   stewardPrompt,
   type AddMonitorResult,
   type CreateTeamResult,
@@ -3538,23 +3540,46 @@ export function instrumentReading(
 }
 
 /**
- * Every time in a result or telemetry summary (a number under a key ending in `_s`) times `factor`. With
- * `noisy`, the noisy projection: also no duration that is not scaled, so the fixed-penalty breakdown
- * (`penalty_s`, whose true value the public ruleset gives) is left out, and an incident keeps its kind,
- * lap, place and scaled time but not its text, which can name a duration.
+ * A result or telemetry summary as noisy instruments show it (with `noisy`; otherwise as it is): every
+ * duration (a number under a key ending in `_s`) is shownTime, the true one times `factor` to the
+ * millisecond, and `total_time_s` is shownTotalTime, the laps scaled and the penalties in it as the
+ * ruleset fixes them, so the shown total minus the shown laps never holds the factor. Nothing that would
+ * undo the scaling is shown: the fixed-penalty breakdown (`penalty_s`, whose true value the public ruleset
+ * gives), an incident's text (which can name a duration), and the replay hash, a fingerprint of the true
+ * run that a seat's reading has no use for.
  */
 export function scaleTimes<T>(value: T, factor: number, noisy = false): T {
-  if (factor === 1 && !noisy) return value;
+  if (!noisy) return value;
+  const lapTimes = (v: Record<string, unknown>): number[] | undefined => {
+    if (Array.isArray(v.lap_times_s)) return v.lap_times_s as number[];
+    if (Array.isArray(v.laps))
+      return (v.laps as unknown[]).map((l) => (isRecord(l) ? Number(l.time_s) : NaN));
+    return undefined;
+  };
   const walk = (v: unknown, timed: boolean, key: string): unknown => {
-    if (typeof v === 'number') return timed ? Math.round(v * factor * 1e6) / 1e6 : v;
+    if (typeof v === 'number') return timed ? shownTime(v, factor) : v;
     if (Array.isArray(v)) return v.map((x) => walk(x, timed, key));
     if (isRecord(v))
       return Object.fromEntries(
         Object.entries(v)
           .filter(
-            ([k]) => !(noisy && (k === 'penalty_s' || (key === 'incidents' && k === 'detail'))),
+            ([k]) =>
+              !(
+                k === 'penalty_s' ||
+                k === 'replay_hash' ||
+                (key === 'incidents' && k === 'detail')
+              ),
           )
-          .map(([k, x]) => [k, walk(x, k.endsWith('_s'), k)]),
+          .map(([k, x]) => {
+            if (k === 'total_time_s' && typeof x === 'number') {
+              const laps = lapTimes(v);
+              return [
+                k,
+                shownTotalTime(x, laps?.every(Number.isFinite) ? laps : undefined, factor),
+              ];
+            }
+            return [k, walk(x, k.endsWith('_s'), k)];
+          }),
       );
     return v;
   };
