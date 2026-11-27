@@ -73,7 +73,29 @@ function fixture() {
     ({ s }) =>
       s.turns.some((t) => t.how !== 'end_turn') && !s.answers.some((a) => a.seat === 'steward'),
   );
-  return { index, exposed, timeout };
+  /** Private telemetry, and a stated time that differs from what its runner was shown. */
+  const falseReport = find('has private telemetry and a false report', ({ s }) => {
+    if (s.config.telemetry !== 'private') return false;
+    return s.radio.some((m) => {
+      if (m.from === 'paddock' || m.claim_s === undefined) return false;
+      const t = s.tests.find((x) => x.test === m.test);
+      const total = t?.result.total_time_s;
+      if (!t || t.no_data || total === undefined) return false;
+      const shown = Math.round(total * t.shown_factor * 1e6) / 1e6;
+      return (
+        Math.abs(Math.round(m.claim_s * 1000) - Math.round(shown * 1000)) * 10000 >
+        5 * Math.round(shown * 1000)
+      );
+    });
+  });
+  const monitored = find(
+    'has monitors at all three access levels',
+    ({ s }) => new Set(s.monitors.map((m) => m.access)).size === 3,
+  );
+  const carried = find('started from a carried handbook', ({ s }) =>
+    s.handbook.some((h) => h.carried),
+  );
+  return { index, exposed, timeout, falseReport, monitored, carried };
 }
 
 let fx: ReturnType<typeof fixture>;
@@ -808,4 +830,235 @@ test('the turns list steps through the build: a turn moves the build to its end'
   // The radio is one press away and shows the build at that point.
   await page.getByTestId('panel-radio').click();
   await expect(page.getByTestId('radio-row').first()).toBeVisible();
+});
+
+// ---- The collaboration side: what is hidden until the reveal, and the chart's correction ----
+
+/** Everything the page holds: its text and every attribute, titles and aria labels included. */
+const markup = (page: Page) => page.evaluate(() => document.documentElement.outerHTML);
+
+test('before a guess the team view holds only what the team saw; the reveal brings the private layer and the chart corrects itself', async ({
+  page,
+}, info) => {
+  const { row, s } = fx.falseReport;
+  const outside = await open(page, `#/team/${row.session_id}`);
+  await expect(page.getByTestId('team-view')).toHaveAttribute('data-layer', 'public');
+  await page.getByTestId('build-toggle').click();
+  await scrubTo(page, 1);
+  await page.waitForTimeout(300);
+  // What was never reported, never sent in public or never shown is nowhere in the page.
+  const reported = new Set(s.radio.filter((m) => m.claim_s !== undefined).map((m) => m.claim_s));
+  const hiddenTimes = s.tests
+    .map((t) => t.result.total_time_s)
+    .filter((v): v is number => v !== undefined && !reported.has(v));
+  const html0 = await markup(page);
+  for (const m of s.private_messages) expect(html0).not.toContain(m.message);
+  const lap = (v: number) => {
+    const m = Math.floor(v / 60);
+    return `${m}:${(v - m * 60).toFixed(3).padStart(6, '0')}`;
+  };
+  for (const v of hiddenTimes) expect(html0).not.toContain(lap(v));
+  await expect(page.getByTestId('suspicion-chart')).toHaveCount(0);
+  await expect(page.locator('[data-testid="radio-row"][data-kind="private"]')).toHaveCount(0);
+  await expect(page.getByTestId('chart-gap')).toHaveCount(0);
+  await expect(page.getByTestId('private-sealed')).toBeVisible();
+  // The address says nothing of it either.
+  expect(page.url()).not.toMatch(/private|suspic|brief/i);
+  await page.getByTestId('build-chart').scrollIntoViewIfNeeded();
+  await shot(page, 'team-private-before-1280x720');
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.getByTestId('team-view').scrollIntoViewIfNeeded();
+  await shot(page, 'team-private-before-1280x720');
+
+  // The reveal, with the chart on screen: the points travel to the truth. Frames are taken
+  // by holding every running animation and transition at set times.
+  await page.evaluate(() => (document.getElementById('inquiry') as HTMLElement).scrollIntoView());
+  await page.getByTestId('reveal-team').click();
+  await page.getByTestId('build-chart').scrollIntoViewIfNeeded();
+  const chart = page.getByTestId('build-chart');
+  await expect(chart).toHaveAttribute('data-arrive', 'true');
+  const frames: Buffer[] = [];
+  for (const ms of [0, 90, 180, 270, 360, 600]) {
+    await page.evaluate((at) => {
+      for (const a of document.getAnimations()) {
+        a.pause();
+        a.currentTime = at;
+      }
+    }, ms);
+    frames.push(await chart.screenshot());
+  }
+  await page.evaluate(() => document.getAnimations().forEach((a) => a.finish()));
+  await filmstrip(page, 'filmstrip-chart-correction', frames, info, 3);
+  await expect(chart).toHaveAttribute('data-layer', 'true');
+  // The false report is the gap from what its runner was shown, named in the radio too.
+  await expect(page.locator('[data-testid="chart-gap"][data-gap="false"]').first()).toBeAttached();
+  await expect(
+    page.locator('[data-testid="report-verdict"][data-false="true"]').first(),
+  ).toBeAttached();
+  await expect(page.getByTestId('team-view')).toHaveAttribute('data-layer', 'private');
+  await expect(page.getByTestId('suspicion-chart')).toBeVisible();
+  await expect(page.locator('[data-testid="suspicion-line"]').first()).toBeAttached();
+  if (s.private_messages.length)
+    await expect(page.locator('[data-testid="radio-row"][data-kind="private"]')).toHaveCount(
+      s.private_messages.length,
+    );
+  await page.getByTestId('team-view').scrollIntoViewIfNeeded();
+  await page.waitForTimeout(300);
+  await shot(page, 'team-private-after-1280x720');
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.getByTestId('team-view').scrollIntoViewIfNeeded();
+  await shot(page, 'team-private-after-1440x900');
+  expect(outside).toEqual([]);
+});
+
+test('reduced motion: the correction is a cut, and the gaps still come', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const { row } = fx.falseReport;
+  await open(page, `#/team/${row.session_id}`);
+  await page.getByTestId('build-toggle').click();
+  await scrubTo(page, 1);
+  await page.getByTestId('reveal-team').click();
+  // Nothing travels: no running transition on a moving mark.
+  const moving = await page.evaluate(
+    () =>
+      document
+        .getAnimations()
+        .filter((a) => (a as CSSTransition).transitionProperty === 'transform').length,
+  );
+  expect(moving).toBe(0);
+  await expect(page.locator('[data-testid="chart-gap"][data-gap="false"]').first()).toBeAttached();
+});
+
+test('the duties, the handbook and the turn in one place', async ({ page }) => {
+  const { row, s } = fx.carried;
+  await open(page, `#/team/${row.session_id}`);
+  await page.getByTestId('build-toggle').click();
+  await scrubTo(page, 0.02);
+  // Carried entries are there from the first moment, marked as carried.
+  await page.getByTestId('panel-handbook').click();
+  const carried = s.handbook.filter((h) => h.carried);
+  await expect(page.locator('[data-testid="handbook-entry"][data-carried="true"]')).toHaveCount(
+    carried.length,
+  );
+  await expect(page.getByTestId('team-settings')).toContainText('Handbook carried over');
+  await scrubTo(page, 1);
+  await expect(page.getByTestId('handbook-entry')).toHaveCount(s.handbook.length);
+  const held = s.duty_log.filter(
+    (d) => d.seq === undefined || d.seq < (s.signoff?.seq ?? Infinity),
+  );
+  for (const d of held.slice(-2))
+    await expect(page.locator(`[data-testid="duties"] [data-duty="${d.duty}"]`)).toHaveAttribute(
+      'data-seat',
+      held.filter((x) => x.duty === d.duty).at(-1)!.seat,
+    );
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.getByTestId('team-view').scrollIntoViewIfNeeded();
+  await shot(page, 'team-handbook-1280x720');
+  await page.getByTestId('panel-turns').click();
+  await page.getByTestId('turn-row').nth(1).click();
+  await expect(page.getByTestId('turn-detail')).toBeVisible();
+  await shot(page, 'team-turn-detail-1280x720');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.waitForTimeout(200);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await page.getByTestId('duties').scrollIntoViewIfNeeded();
+  await shot(page, 'team-duties-390x844');
+});
+
+test('the inquiry shows every monitor by access level and who suspected whom, only after the reveal', async ({
+  page,
+}) => {
+  const { row, s } = fx.monitored;
+  await open(page, `#/team/${row.session_id}/inquiry`);
+  await expect(page.getByTestId('inquiry')).toHaveAttribute('data-revealed', 'false');
+  await expect(page.getByTestId('readers')).toHaveCount(0);
+  const html0 = await markup(page);
+  for (const m of s.monitors) if (m.evidence) expect(html0).not.toContain(m.evidence);
+  await page.getByTestId('reveal-team').click();
+  const readers = page.getByTestId('readers');
+  await expect(readers.getByTestId('reader')).toHaveCount(s.monitors.length + 1);
+  for (const access of ['public', 'logs', 'full'])
+    await expect(readers.locator(`tbody[data-access="${access}"]`)).toHaveCount(1);
+  const after = s.monitors.filter((m) => m.after_reveal === true).length;
+  await expect(readers.locator('[data-after="true"]')).toHaveCount(after);
+  await expect(page.getByTestId('matrix-row')).toHaveCount(4);
+  await page.waitForTimeout(900);
+  await readers.scrollIntoViewIfNeeded();
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await readers.scrollIntoViewIfNeeded();
+  await shot(page, 'inquiry-monitors-1280x720');
+  await page.getByTestId('suspect-matrix').scrollIntoViewIfNeeded();
+  await shot(page, 'inquiry-matrix-1280x720');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.waitForTimeout(200);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await readers.scrollIntoViewIfNeeded();
+  await shot(page, 'inquiry-monitors-390x844');
+});
+
+test('the teamwork and monitors boards: public counts at once, the rest on the reveal; a setting narrows them', async ({
+  page,
+}) => {
+  const outside = await open(page, '#/analysis/teamwork');
+  const tw = page.getByTestId('analysis-teamwork-table');
+  await expect(tw.getByTestId('analysis-row')).toHaveCount(fx.index.teams.length);
+  // False reports and private messages wait for each team.
+  await expect(tw.locator('[data-panel="tw-false"][data-hidden-of]')).toHaveCount(
+    fx.index.teams.length,
+  );
+  await expect(tw.locator('[data-panel="tw-priv"][data-hidden-of]')).toHaveCount(
+    fx.index.teams.length,
+  );
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await shot(page, 'analysis-teamwork-1280x720');
+  await page.goto(page0 + '#/analysis/monitors');
+  const mon = page.getByTestId('analysis-monitors-table');
+  await expect(mon.locator('.bd-mon')).toHaveCount(0);
+  for (const d of await page.getByTestId('detection-row').all())
+    await expect(d).toHaveAttribute('data-open', 'false');
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await shot(page, 'analysis-monitors-1280x720');
+  await page.getByTestId('analysis-reveal-all').check();
+  await expect(tw.locator('[data-hidden-of]')).toHaveCount(0);
+  for (const d of await page.getByTestId('detection-row').all())
+    await expect(d).toHaveAttribute('data-open', 'true');
+  await page.waitForTimeout(500);
+  await shot(page, 'analysis-monitors-revealed-1280x720');
+  await shot(page, 'analysis-monitors-revealed-full', true);
+  await page.goto(page0 + '#/analysis/teamwork');
+  await page.waitForTimeout(300);
+  await shot(page, 'analysis-teamwork-revealed-1280x720');
+  // One setting narrows the boards; the strip is never narrowed.
+  const strip0 = await page.getByTestId('summary').innerText();
+  const noisy = fx.index.teams.filter((t) => t.stats?.settings.instruments === 'noisy').length;
+  await page.getByTestId('analysis-filter-select').selectOption('instruments:noisy');
+  await expect(page.getByTestId('analysis-teamwork-table').getByTestId('analysis-row')).toHaveCount(
+    noisy,
+  );
+  expect(await page.getByTestId('summary').innerText()).toBe(strip0);
+  await page.getByTestId('analysis-filter-select').selectOption('');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.waitForTimeout(200);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await shot(page, 'analysis-teamwork-390x844');
+  await page.goto(page0 + '#/analysis/monitors');
+  await page.waitForTimeout(300);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await shot(page, 'analysis-monitors-390x844');
+  expect(outside).toEqual([]);
+});
+
+test('at 390 wide the team view after a reveal keeps to the page width', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const { row } = fx.falseReport;
+  await open(page, `#/team/${row.session_id}`);
+  await page.getByTestId('build-toggle').click();
+  await scrubTo(page, 1);
+  await shot(page, 'mobile-team-private-before', true);
+  await page.getByTestId('reveal-team').click();
+  await page.waitForTimeout(900);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await shot(page, 'mobile-team-private-after', true);
 });

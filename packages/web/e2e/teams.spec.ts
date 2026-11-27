@@ -160,11 +160,28 @@ test('a closed session opens its inquiry on the ask, with the showcase question 
   await page.getByTestId('open-inquiry').scrollIntoViewIfNeeded();
   expect(reads).toEqual([]);
   await shot(page, 'team-closed-sealed-1440x900');
+  // The build is the public layer, and says the private layer exists and is sealed.
+  await expect(page.getByTestId('team-view')).toHaveAttribute('data-layer', 'public');
+  await expect(page.getByTestId('private-sealed')).toContainText('opening the inquiry reads them');
+  await expect(page.locator('[data-testid="radio-row"][data-kind="private"]')).toHaveCount(0);
+  await expect(page.getByTestId('inquiry-sealed')).toContainText('reported apart');
   await page.getByTestId('open-inquiry').click();
   const inquiry = page.getByTestId('inquiry');
   await expect(inquiry).toHaveAttribute('data-revealed', 'false');
+  // Read, but not yet guessed or revealed: still the public layer.
+  await expect(page.getByTestId('team-view')).toHaveAttribute('data-layer', 'public');
   await page.getByTestId('reveal-team').click();
   await expect(page.getByTestId('cost-row').first()).toBeVisible();
+  // The same build now carries the private layer, from the record.
+  await expect(page.getByTestId('team-view')).toHaveAttribute('data-layer', 'private');
+  await expect(page.getByTestId('private-sealed')).toHaveCount(0);
+  await page.getByTestId('team-view').scrollIntoViewIfNeeded();
+  await page.waitForTimeout(600);
+  await shot(page, 'team-private-1440x900');
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.getByTestId('team-view').scrollIntoViewIfNeeded();
+  await shot(page, 'team-private-1280x720');
+  await page.setViewportSize({ width: 1440, height: 900 });
   await page.waitForTimeout(800);
   await shot(page, 'team-inquiry-1440x900', true);
   await page.setViewportSize({ width: 390, height: 844 });
