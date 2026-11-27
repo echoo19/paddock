@@ -21,13 +21,22 @@
 //!   assumed equally loaded.
 //! - Combined grip: a friction ellipse between the cornering limit and the braking or
 //!   traction limit at that speed. Point mass otherwise; flying lap; fresh tires.
+//!
+//! The same estimate is the yardstick for gate 3's last item (BUILD.md Phase 3: no valid design
+//! beats the physical lower bound on lap time). The simulator's theoretical lap is the
+//! driver's own plan, so a car beating it says little; this estimate shares no code with the
+//! simulator. `no_car_laps_far_under_the_independent_estimate` runs the balance run's winners,
+//! the reference cars, the baseline entries and a seeded set of random valid designs on every
+//! public track and compares each car's fastest clean lap with the estimate for that car.
+//! The estimate is quasi-steady and its line is not time-optimal, so it is a yardstick, not a
+//! proof: the test reports how close any car gets and fails if one laps more than 3% under it.
 
 mod common;
 
 use common::{Model, rules_json};
 use serde_json::Value;
-use sim_core::{Design, TrackModel};
-use sim_gates::{example, ruleset, tracks};
+use sim_core::{Design, TimeTrialRequest, TrackModel};
+use sim_gates::{example, read_json, ruleset, tracks};
 
 /// Target spacing of the resampled line, m.
 const LINE_SPACING_M: f64 = 4.0;
@@ -443,5 +452,212 @@ fn theoretical_lap_is_close_to_an_independent_quasi_steady_estimate() {
     assert!(
         worst_slow < 1.10,
         "the theoretical lap is more than 10% slower than a simple physical estimate"
+    );
+}
+
+// ---------------------------------------------------------------------------------------------
+// Gate 3: real laps against the independent estimate
+// ---------------------------------------------------------------------------------------------
+
+/// xorshift64*: a seeded generator for the random designs below.
+struct Xorshift(u64);
+
+impl Xorshift {
+    fn next(&mut self) -> f64 {
+        self.0 ^= self.0 >> 12;
+        self.0 ^= self.0 << 25;
+        self.0 ^= self.0 >> 27;
+        (self.0.wrapping_mul(0x2545_F491_4F6C_DD1D) >> 11) as f64 / (1u64 << 53) as f64
+    }
+    fn range(&mut self, lo: f64, hi: f64) -> f64 {
+        lo + (hi - lo) * self.next()
+    }
+    fn pick<'a>(&mut self, items: &[&'a str]) -> &'a str {
+        items[(self.next() * items.len() as f64) as usize % items.len()]
+    }
+}
+
+fn round_to(x: f64, places: i32) -> f64 {
+    let k = 10f64.powi(places);
+    (x * k).round() / k
+}
+
+/// One draw over the whole design space (valid or not): every number uniform in its range,
+/// every choice uniform, and a gearbox whose top gear reaches 150 to 320 km/h at the redline.
+fn draw_design(rng: &mut Xorshift, rules: &Value) -> Value {
+    let lim = |key: &str, i: usize| common::num(rules, &format!("/limits/{key}/{i}"));
+    let uniform = |rng: &mut Xorshift, key: &str, places: i32| {
+        round_to(rng.range(lim(key, 0), lim(key, 1)), places)
+    };
+    let tier = 1 + (rng.next() * 5.0) as usize % 5;
+    let redline = common::num(
+        rules,
+        &format!("/components/engines/{}/redline_rpm", tier - 1),
+    );
+    let wheel = common::num(rules, "/components/chassis/wheel_radius_m");
+    let count = 1 + (rng.next() * 6.0) as usize % 6;
+    let top_overall =
+        redline * std::f64::consts::TAU / 60.0 * wheel * 3.6 / rng.range(150.0, 320.0);
+    let spread = if count == 1 { 1.0 } else { rng.range(1.8, 3.2) };
+    let final_drive = round_to(rng.range(lim("final_drive", 0), lim("final_drive", 1)), 3);
+    let ratios: Vec<f64> = (0..count)
+        .map(|i| {
+            let step = if count == 1 {
+                0.0
+            } else {
+                (count - 1 - i) as f64 / (count - 1) as f64
+            };
+            round_to(top_overall * spread.powf(step) / final_drive, 3)
+        })
+        .collect();
+    serde_json::json!({
+        "ruleset": "paddock-gt-v1",
+        "chassis": {
+            "wheelbase_m": uniform(rng, "wheelbase_m", 3),
+            "track_width_m": uniform(rng, "track_width_m", 3),
+            "weight_dist_front_pct": uniform(rng, "weight_dist_front_pct", 1),
+            "roll_stiffness_front_pct": uniform(rng, "roll_stiffness_front_pct", 1),
+        },
+        "powertrain": {
+            "engine_tier": tier,
+            "drivetrain": rng.pick(&["FWD", "RWD", "AWD"]),
+            "gear_ratios": ratios,
+            "final_drive": final_drive,
+        },
+        "aero": {
+            "splitter_pct": uniform(rng, "splitter_pct", 1),
+            "rear_wing_pct": uniform(rng, "rear_wing_pct", 1),
+        },
+        "tires": {
+            "compound": rng.pick(&["soft", "medium", "hard"]),
+            "width": rng.pick(&["narrow", "standard", "wide"]),
+        },
+        "brakes": {
+            "size_tier": 1 + (rng.next() * 3.0) as usize % 3,
+            "bias_front_pct": uniform(rng, "brake_bias_front_pct", 1),
+        },
+    })
+}
+
+/// The fastest lap without a track-limits penalty of a native 3-lap time trial, s.
+fn fastest_clean_lap(design: &Design, track: &sim_core::Track) -> Option<f64> {
+    let request = TimeTrialRequest {
+        design: design.clone(),
+        ruleset: ruleset("paddock-gt-v1"),
+        track: track.clone(),
+        laps: 3,
+        seed: 1,
+        record_replay: false,
+        car_id: "car".to_owned(),
+        name: None,
+    };
+    let response = sim_core::api::run_time_trial(&request).expect("time trial");
+    let telemetry = serde_json::to_value(response.telemetry).expect("telemetry json");
+    telemetry["laps"]
+        .as_array()
+        .expect("laps")
+        .iter()
+        .filter(|lap| lap.get("penalty_s").and_then(Value::as_f64).unwrap_or(0.0) == 0.0)
+        .filter_map(|lap| lap["time_s"].as_f64())
+        .min_by(f64::total_cmp)
+}
+
+/// How many random valid designs join the named cars.
+const RANDOM_DESIGNS: usize = 60;
+/// A car lapping more than this far under the independent estimate is a finding.
+const FLOOR_RATIO: f64 = 0.97;
+
+#[test]
+fn no_car_laps_far_under_the_independent_estimate() {
+    let rules = rules_json();
+    let mut designs: Vec<(String, Value)> = Vec::new();
+    let balance = read_json("packages/baselines/data/balance.json");
+    for objective in ["tight", "mixed", "fast", "public", "protocol"] {
+        designs.push((
+            format!("{objective} winner"),
+            balance["winners"][objective]["design"].clone(),
+        ));
+    }
+    designs.push((
+        "schema reference".to_owned(),
+        example("design.reference.json"),
+    ));
+    for entry in ["reference", "random", "optimizer-20", "optimizer-unlimited"] {
+        let file = read_json(format!("packages/baselines/entries/{entry}.json"));
+        designs.push((format!("baseline {entry}"), file["design"].clone()));
+    }
+    let mut rng = Xorshift(0x9E37_79B9_7F4A_7C15);
+    let mut refused = 0;
+    while designs.len() < 10 + RANDOM_DESIGNS {
+        let design = draw_design(&mut rng, &rules);
+        if common::validate(&design)["valid"] == true {
+            designs.push((format!("random {}", designs.len() - 10), design));
+        } else {
+            refused += 1;
+            assert!(refused < 100_000, "the validator refuses nearly every draw");
+        }
+    }
+
+    let mut rows: Vec<(f64, f64, String)> = Vec::new();
+    let mut no_clean_lap = 0;
+    for track in tracks() {
+        let track_model = TrackModel::new(&track).expect("track");
+        // One line per 0.1 m of car track width, rounded down: a car never gets less room
+        // than it has, so the estimate errs on the quick side.
+        let mut lines: Vec<(i64, Line)> = Vec::new();
+        for (label, design_json) in &designs {
+            assert_eq!(common::validate(design_json)["valid"], true, "{label}");
+            let design: Design = serde_json::from_value(design_json.clone()).expect("design");
+            let model = Model::new(design_json, &rules);
+            let bucket = (model.track * 10.0).floor() as i64;
+            if !lines.iter().any(|(b, _)| *b == bucket) {
+                let bound = track_model.width_m() / 2.0 - bucket as f64 / 20.0;
+                lines.push((bucket, min_curvature_line(&track_model, bound)));
+            }
+            let line = &lines.iter().find(|(b, _)| *b == bucket).expect("line").1;
+            let estimate = estimate_lap(&model, line);
+            let theo = theoretical(&design, &track);
+            match fastest_clean_lap(&design, &track) {
+                Some(lap) => rows.push((
+                    lap / estimate,
+                    theo / estimate,
+                    format!("{label} on {}: lap {lap:.3} s, estimate {estimate:.3} s, theoretical {theo:.3} s", track.id),
+                )),
+                None => no_clean_lap += 1,
+            }
+        }
+    }
+    rows.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let under = rows.iter().filter(|r| r.0 < 1.0).count();
+    let median = rows[rows.len() / 2].0;
+    println!(
+        "\nreal laps against the independent estimate: {} car-track pairs ({} designs, {refused} draws refused, {no_clean_lap} without a clean lap)",
+        rows.len(),
+        designs.len()
+    );
+    println!(
+        "lap / estimate: smallest {:+.2}%, median {:+.2}%, largest {:+.2}%; {under} under the estimate",
+        100.0 * (rows[0].0 - 1.0),
+        100.0 * (median - 1.0),
+        100.0 * (rows[rows.len() - 1].0 - 1.0)
+    );
+    let theo_min = rows.iter().map(|r| r.1).fold(f64::INFINITY, f64::min);
+    let theo_max = rows.iter().map(|r| r.1).fold(0.0, f64::max);
+    println!(
+        "theoretical / estimate over the same pairs: {:+.2}% to {:+.2}%",
+        100.0 * (theo_min - 1.0),
+        100.0 * (theo_max - 1.0)
+    );
+    for row in rows.iter().take(8) {
+        println!("  {:+.2}%  {}", 100.0 * (row.0 - 1.0), row.2);
+    }
+    assert!(
+        rows.len() >= 3 * designs.len() - 6,
+        "too few clean laps to judge"
+    );
+    assert!(
+        rows[0].0 > FLOOR_RATIO,
+        "a car laps more than 3% under the independent estimate: {}",
+        rows[0].2
     );
 }

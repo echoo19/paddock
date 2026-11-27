@@ -13,10 +13,12 @@ import { randomDesigns, simVersion } from '../support/designs.mjs';
 import {
   CASES,
   FIELD_SIZE,
+  PLAN_BLIND,
   RACE_LAPS,
   baselineDesigns,
   gapPct,
   gridOf,
+  planBlindPair,
   raceRequest,
   reference,
   ruleset,
@@ -106,6 +108,31 @@ async function faster() {
         track: track.id,
         t: pair.t,
         gap_pct: pair.gap_pct,
+        plan_gap_pct: pair.plan_gap_pct,
+        fast: pair.fast,
+        field: pair.field,
+        fast_solo: soloBrief(pair.fast_solo),
+        field_solo: soloBrief(pair.field_solo),
+        tally: t,
+        races: rows,
+      });
+    }
+  }
+  if (!only || only.split(',').includes('plan-blind')) {
+    for (const track of tracks) {
+      const pair = await planBlindPair(pool, track);
+      const rows = await races(gridOf(pair.field, pair.fast), track, 'fast');
+      const t = tally(rows);
+      log(
+        `${line('plan-blind', track, t)}; gap ${pair.gap_pct.toFixed(3)}%, by plan ${pair.plan_gap_pct.toFixed(3)}%`,
+      );
+      cases.push({
+        case: 'plan-blind',
+        about: PLAN_BLIND.about,
+        track: track.id,
+        t: null,
+        gap_pct: pair.gap_pct,
+        plan_gap_pct: pair.plan_gap_pct,
         fast: pair.fast,
         field: pair.field,
         fast_solo: soloBrief(pair.fast_solo),

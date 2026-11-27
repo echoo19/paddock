@@ -34,13 +34,18 @@ export function soloPace(
 export function gapPct(fieldPace: number, fastPace: number): number;
 
 export interface Pair {
-  t: number;
+  /** Position along the family, null for a pair that was chosen, not tuned. */
+  t: number | null;
   fast: Design;
   field: Design;
   fast_solo: Solo;
   field_solo: Solo;
   gap_pct: number;
+  /** The same gap measured on the two cars' theoretical laps (the driver's plan). */
+  plan_gap_pct: number;
 }
+export const PLAN_BLIND: { about: string; seed: number; designs: number };
+export function planBlindPair(pool: WasmPool, track: Track, target?: number): Promise<Pair>;
 export function tunePair(
   pool: WasmPool,
   family: Family,

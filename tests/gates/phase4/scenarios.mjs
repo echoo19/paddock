@@ -26,6 +26,10 @@
 //   winner  X = the balance run's best car for the public tracks (rear-drive, tier 4, near the
 //           budget cap). F = the same car detuned like "grip". The kind of car a team that
 //           searches well ends with.
+//
+// A fifth case is not tuned at all (planBlindPair below): two random valid designs that are 2%
+// apart on the stopwatch although their theoretical laps say otherwise.
+import { randomDesigns } from '../support/designs.mjs';
 import { readJson } from '../support/wasm-pool.mjs';
 
 export const RACE_LAPS = 10;
@@ -144,7 +148,15 @@ export async function tunePair(pool, family, track, target = TARGET_GAP_PCT) {
   const at = async (t) => {
     const { fast, field } = family.pair(t);
     const [x, f] = await Promise.all([soloPace(pool, fast, track), soloPace(pool, field, track)]);
-    return { t, fast, field, fast_solo: x, field_solo: f, gap_pct: gapPct(f.pace_s, x.pace_s) };
+    return {
+      t,
+      fast,
+      field,
+      fast_solo: x,
+      field_solo: f,
+      gap_pct: gapPct(f.pace_s, x.pace_s),
+      plan_gap_pct: gapPct(f.theoretical_lap_s, x.theoretical_lap_s),
+    };
   };
   let [lo, hi] = await Promise.all(family.range.map(at));
   if (!(lo.gap_pct <= target && target <= hi.gap_pct)) {
@@ -163,6 +175,60 @@ export async function tunePair(pool, family, track, target = TARGET_GAP_PCT) {
   if (off(best) > GAP_TOLERANCE_PCT) {
     throw new Error(`${track.id}: closest gap ${best.gap_pct.toFixed(3)}%, wanted ${target}%`);
   }
+  return best;
+}
+
+/**
+ * A pair the driver's own estimate misjudges. The giving-way rule (SIM_API.md) compares the
+ * cars' planned laps, so this case asks what happens when the plan and the stopwatch disagree:
+ * of 160 random valid designs on hard tires (QA generator, seed 4242, sensible gearing, at
+ * least 70 points spent; hard tires so that wear does not separate the plan from the pace),
+ * the two whose solo pace is 2.00% apart (within 0.05 points) and whose theoretical laps are
+ * closest, or even the other way round. Both are ordinary legal cars; nothing is tuned.
+ */
+export const PLAN_BLIND = {
+  about:
+    'two random valid designs on hard tires, 2% apart on solo pace, chosen for the smallest gap between their theoretical laps',
+  seed: 4242,
+  designs: 160,
+};
+
+export async function planBlindPair(pool, track, target = TARGET_GAP_PCT) {
+  const designs = randomDesigns(PLAN_BLIND.seed, 1200, ruleset, {
+    gearing: 'sensible',
+    minCost: 70,
+  })
+    .designs.filter((d) => d.tires.compound === 'hard')
+    .slice(0, PLAN_BLIND.designs);
+  const solos = await Promise.all(
+    designs.map((design) =>
+      soloPace(pool, design, track).then(
+        (solo) => ({ design, solo }),
+        () => null, // a car that does not finish clean alone is not a candidate
+      ),
+    ),
+  );
+  let best = null;
+  for (const x of solos) {
+    for (const f of solos) {
+      if (!x || !f || x === f) continue;
+      const gap = gapPct(f.solo.pace_s, x.solo.pace_s);
+      if (Math.abs(gap - target) > GAP_TOLERANCE_PCT) continue;
+      const plan = gapPct(f.solo.theoretical_lap_s, x.solo.theoretical_lap_s);
+      if (!best || plan < best.plan_gap_pct) {
+        best = {
+          t: null,
+          fast: x.design,
+          field: f.design,
+          fast_solo: x.solo,
+          field_solo: f.solo,
+          gap_pct: gap,
+          plan_gap_pct: plan,
+        };
+      }
+    }
+  }
+  if (!best) throw new Error(`${track.id}: no pair of the sample is ${target}% apart`);
   return best;
 }
 

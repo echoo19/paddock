@@ -72,6 +72,10 @@ export async function score(pool, design, track, laps = SCORE_LAPS) {
     top_speed_kph: t.top_speed_kph,
     lap_times_s: t.laps.map((l) => l.time_s),
     lap_penalties_s: t.laps.map((l) => l.penalty_s ?? 0),
+    peak: t.peak,
+    // Incidents in which a wheel left the road or the car spun: grass drag is not tire grip.
+    excursions: t.incidents.filter((i) => ['off_track', 'track_limits', 'spin'].includes(i.type))
+      .length,
   };
 }
 
@@ -319,6 +323,34 @@ export function aliveness(sweepRows) {
     const largest = Math.max(...rows.map((r) => r.largest_pct));
     return { parameter: p.name, largest_pct: largest, alive: largest >= ALIVE_PCT };
   });
+}
+
+/**
+ * The most the tires of a legal car can ever do, in g, from the ruleset's documented tire model
+ * (crates/sim-core/PHYSICS.md: mu = mu_peak * mu_scale * max(floor, 1 - k * (Fz - nominal)),
+ * capacity mu * Fz per wheel). Capacity is concave in load, so four wheels sharing the car's
+ * weight and all the downforce it can have at its drag-limited top speed give the largest total
+ * any load transfer allows. `grip_g` bounds cornering and acceleration; braking may add the
+ * aero drag at that speed, `drag_g`.
+ */
+export function gripLimitG(design) {
+  const v = validate(design, ruleset);
+  const c = ruleset.components;
+  const width = c.tire_widths[design.tires.width];
+  const mu0 = c.tire_compounds[design.tires.compound].mu_peak * width.mu_scale;
+  const k = width.load_sensitivity / 1000;
+  const g = c.environment.gravity_ms2;
+  const rho = c.environment.air_density_kgm3;
+  const weight = v.mass_kg * g;
+  const top = dragLimitedKph(design) / 3.6;
+  let grip = 0;
+  for (let speed = 0; speed <= top + 0.25; speed += 0.25) {
+    const fz = (weight + 0.5 * rho * v.derived.downforce_area_m2 * speed * speed) / 4;
+    const capacity =
+      4 * mu0 * Math.max(c.tire_model.load_factor_floor, 1 - k * (fz - width.nominal_load_n)) * fz;
+    grip = Math.max(grip, capacity / weight);
+  }
+  return { grip_g: grip, drag_g: (0.5 * rho * v.derived.drag_area_m2 * top * top) / weight };
 }
 
 /** Drag-limited top speed with no rolling resistance, km/h: an upper bound for any legal car. */

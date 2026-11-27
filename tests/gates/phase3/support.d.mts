@@ -78,6 +78,8 @@ export interface Score {
   top_speed_kph: number;
   lap_times_s: number[];
   lap_penalties_s: number[];
+  peak: { lateral_g: number; braking_g: number; accel_g: number };
+  excursions: number;
 }
 export function score(pool: WasmPool, design: Design, track: Track, laps?: number): Promise<Score>;
 
@@ -100,9 +102,7 @@ export interface SweepRow {
   tracks: { track_id: string; times: number[]; dnf: number; change_pct: number; best: string }[];
   largest_pct: number;
 }
-export function sweepsOf(
-  base: Design,
-): {
+export function sweepsOf(base: Design): {
   parameter: string;
   name: string;
   points: { label: string; design: Design }[];
@@ -113,3 +113,4 @@ export function aliveness(
   rows: SweepRow[],
 ): { parameter: string; largest_pct: number; alive: boolean }[];
 export function dragLimitedKph(design: Design): number;
+export function gripLimitG(design: Design): { grip_g: number; drag_g: number };
