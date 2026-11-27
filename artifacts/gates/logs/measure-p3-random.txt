@@ -1,0 +1,15 @@
+[0s] regenerated the report's sample (seed 301, 1000 designs); design #888 equals the stored random baseline: true
+[281s] report sample (baselines sampler, seed 301) / copper-quay: P5 191.983 P50 202.647 P95 239.371 spread 23.4% (IQR 5.6%), dnf 0, fastest 187.369, clean lap over theoretical: min -0.070% (18 under), top speed under drag limit: min 18.72 km/h (0 over)
+[281s] report sample (baselines sampler, seed 301) / hollow-ridge: P5 204.166 P50 216.254 P95 279.677 spread 34.9% (IQR 6.1%), dnf 0, fastest 197.156, clean lap over theoretical: min -0.127% (11 under), top speed under drag limit: min 6.49 km/h (0 over)
+[281s] report sample (baselines sampler, seed 301) / long-reach: P5 170.685 P50 187.481 P95 252.077 spread 43.4% (IQR 11.0%), dnf 0, fastest 163.858, clean lap over theoretical: min -0.003% (12 under), top speed under drag limit: min 1.59 km/h (0 over)
+[428s] QA uniform (seed 3301) / copper-quay: P5 193.644 P50 206.423 P95 298.482 spread 50.8% (IQR 8.5%), dnf 0, fastest 187.49, clean lap over theoretical: min -0.061% (13 under), top speed under drag limit: min 19.51 km/h (0 over)
+[428s] QA uniform (seed 3301) / hollow-ridge: P5 207.280 P50 225.508 P95 404.938 spread 87.6% (IQR 14.9%), dnf 0, fastest 197.753, clean lap over theoretical: min -0.018% (8 under), top speed under drag limit: min 5.96 km/h (0 over)
+[428s] QA uniform (seed 3301) / long-reach: P5 174.645 P50 206.195 P95 457.443 spread 137.2% (IQR 30.3%), dnf 0, fastest 167.032, clean lap over theoretical: min -0.002% (10 under), top speed under drag limit: min 0.85 km/h (0 over)
+[669s] QA sensible gearing (seed 3302) / copper-quay: P5 192.445 P50 202.495 P95 223.089 spread 15.1% (IQR 4.9%), dnf 0, fastest 187.655, clean lap over theoretical: min 0.100% (0 under), top speed under drag limit: min 17.63 km/h (0 over)
+[669s] QA sensible gearing (seed 3302) / hollow-ridge: P5 203.978 P50 215.353 P95 239.416 spread 16.5% (IQR 5.6%), dnf 0, fastest 199.025, clean lap over theoretical: min 0.306% (0 under), top speed under drag limit: min 4.80 km/h (0 over)
+[669s] QA sensible gearing (seed 3302) / long-reach: P5 170.472 P50 186.722 P95 212.692 spread 22.6% (IQR 9.5%), dnf 0, fastest 164.768, clean lap over theoretical: min 0.118% (0 under), top speed under drag limit: min 0.83 km/h (0 over)
+[724s] QA sensible gearing, at least 90 points spent (seed 3303) / copper-quay: P5 188.290 P50 196.138 P95 215.059 spread 13.6% (IQR 5.6%), dnf 0, fastest 186.1, clean lap over theoretical: min -0.026% (2 under), top speed under drag limit: min 22.95 km/h (0 over)
+[724s] QA sensible gearing, at least 90 points spent (seed 3303) / hollow-ridge: P5 199.881 P50 207.216 P95 225.599 spread 12.4% (IQR 5.0%), dnf 0, fastest 197.559, clean lap over theoretical: min 0.218% (0 under), top speed under drag limit: min 7.93 km/h (0 over)
+[724s] QA sensible gearing, at least 90 points spent (seed 3303) / long-reach: P5 166.914 P50 175.178 P95 193.263 spread 15.0% (IQR 6.9%), dnf 0, fastest 162.94, clean lap over theoretical: min 0.151% (0 under), top speed under drag limit: min 2.24 km/h (0 over)
+[724s] wrote artifacts/gates/phase3/random.json
+exit 0

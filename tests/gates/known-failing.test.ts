@@ -1,0 +1,77 @@
+/**
+ * Holds the line on what may be marked as expected to fail. BUILD.md: no skipped tests, no
+ * stubbed assertions, no weakened thresholds. The only exception is a gate item recorded as
+ * failing in BLOCKERS.md, which is kept as an `it.fails` test with the gate's assertion
+ * unchanged (gates/support/known-failing.ts). This file checks, on the sources of the gate and
+ * golden suites, that nothing is skipped, focused or left as a todo, that `it.fails` appears
+ * only where the five recorded items are, and that BLOCKERS.md still has the section they
+ * point at.
+ */
+import { readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { describe, expect, it } from 'vitest';
+import { KNOWN_FAILING, KNOWN_FAILING_PREFIX, knownFailing } from './support/known-failing.js';
+import { publicTracks } from './support/wasm-pool.mjs';
+
+const testsRoot = fileURLToPath(new URL('..', import.meta.url));
+const SELF = 'gates/known-failing.test.ts';
+
+function sources(dir: string): string[] {
+  return readdirSync(join(testsRoot, dir), { withFileTypes: true }).flatMap((entry) => {
+    const path = `${dir}/${entry.name}`;
+    if (entry.isDirectory()) return entry.name === 'node_modules' ? [] : sources(path);
+    return /\.(test|serial)\.ts$/.test(entry.name) ? [path] : [];
+  });
+}
+const files = [...sources('gates'), ...sources('golden')].filter((f) => f !== SELF).sort();
+const read = (file: string) => readFileSync(join(testsRoot, file), 'utf8');
+const count = (text: string, pattern: RegExp) => [...text.matchAll(pattern)].length;
+
+describe('known-failing gate items', () => {
+  it('no gate or golden test is skipped, focused, conditional or left as a todo', () => {
+    expect(files.length).toBeGreaterThan(10);
+    const modifier = /\b(?:it|test|describe)(?:\.\w+)*\.(skip|todo|only|skipIf|runIf)\b/g;
+    const found = files.flatMap((file) =>
+      [...read(file).matchAll(modifier)].map((m) => `${file}: ${m[0]}`),
+    );
+    expect(found).toEqual([]);
+  });
+
+  it('only the five recorded items are marked as expected to fail', () => {
+    const fails = /\b(?:it|test|describe)(?:\.\w+)*\.fails\s*\(/g;
+    const marked = Object.fromEntries(
+      files.map((file) => [file, count(read(file), fails)] as const).filter(([, n]) => n > 0),
+    );
+    // Two in gate 3 (items 2 and 3); one in gate 4, inside the loop over the public tracks.
+    expect(marked).toEqual({
+      'gates/phase3/gate-3-balance.test.ts': 2,
+      'gates/phase4/gate-4-racing.test.ts': 1,
+    });
+    const tracks = publicTracks().map((t) => t.id);
+    expect(tracks.sort()).toEqual(Object.keys(KNOWN_FAILING.gate4Item2).sort());
+    expect(2 + tracks.length).toBe(KNOWN_FAILING.count);
+    // Every one of them is titled through knownFailing(), so it names its BLOCKERS.md section.
+    for (const [file, n] of Object.entries(marked)) {
+      expect(count(read(file), /\bit\.fails\(\s*knownFailing\(/g), file).toBe(n);
+    }
+    expect(knownFailing('gate 3 item 2', 'x')).toContain(KNOWN_FAILING_PREFIX);
+    expect(knownFailing('gate 3 item 2', 'x')).toContain(KNOWN_FAILING.blockers);
+  });
+
+  it('BLOCKERS.md still records them, under the section the tests point at', () => {
+    const blockers = readFileSync(join(testsRoot, '..', 'BLOCKERS.md'), 'utf8');
+    expect(blockers).toContain(`## ${KNOWN_FAILING.blockers}`);
+    const section = blockers.slice(blockers.indexOf(`## ${KNOWN_FAILING.blockers}`));
+    expect(section).toMatch(/Gate 3 fails/);
+    expect(section).toMatch(/Gate 4 fails/);
+  });
+
+  it('the speed test is not part of the parallel run', () => {
+    expect(files).toContain('gates/phase4/gate-4-speed.serial.ts');
+    expect(files.filter((f) => f.endsWith('.serial.ts'))).toEqual([
+      'gates/phase4/gate-4-speed.serial.ts',
+    ]);
+    expect(read('gates/phase4/gate-4-racing.test.ts')).not.toMatch(/speed-bench/);
+  });
+});

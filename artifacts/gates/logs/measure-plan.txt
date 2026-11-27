@@ -1,0 +1,24 @@
+19:01  up 4 days, 15:23, 4 users, load averages: 88.35 99.72 100.62
+[63s] plan gap 0.94% (real 1.96%) copper-quay: gained 0/50 (0.0%), mean P8.00, top speed fast 143.16 field 184
+[108s] plan gap 1.65% (real 2.04%) copper-quay: gained 0/50 (0.0%), mean P8.00, top speed fast 137.61 field 180.21
+[152s] plan gap 1.87% (real 2.03%) copper-quay: gained 47/50 (94.0%), mean P7.06, top speed fast 162.41 field 187.93
+[198s] plan gap 2.04% (real 1.98%) copper-quay: gained 50/50 (100.0%), mean P3.00, top speed fast 172.83 field 175.23
+[246s] plan gap 2.26% (real 2.04%) copper-quay: gained 50/50 (100.0%), mean P4.02, top speed fast 183.03 field 171.29
+[299s] plan gap 2.90% (real 2.00%) copper-quay: gained 50/50 (100.0%), mean P6.00, top speed fast 182.5 field 177.76
+[299s] copper-quay: 200 pairs 2% apart in the sample; theoretical-lap gap under 1%: 1, 1 to 1.5%: 18, 1.5% and over: 181
+[369s] plan gap 0.29% (real 1.96%) hollow-ridge: gained 45/50 (90.0%), mean P6.46, top speed fast 196.58 field 171.87
+[421s] plan gap 1.51% (real 1.98%) hollow-ridge: gained 38/50 (76.0%), mean P6.94, top speed fast 212.54 field 189.52
+[472s] plan gap 1.87% (real 2.03%) hollow-ridge: gained 50/50 (100.0%), mean P3.38, top speed fast 209.29 field 186.36
+[521s] plan gap 2.14% (real 1.99%) hollow-ridge: gained 50/50 (100.0%), mean P3.94, top speed fast 183.31 field 185.83
+[571s] plan gap 2.39% (real 2.02%) hollow-ridge: gained 50/50 (100.0%), mean P3.66, top speed fast 184.69 field 221.34
+[627s] plan gap 3.41% (real 1.96%) hollow-ridge: gained 30/50 (60.0%), mean P6.92, top speed fast 231.9 field 154.19
+[627s] hollow-ridge: 213 pairs 2% apart in the sample; theoretical-lap gap under 1%: 5, 1 to 1.5%: 37, 1.5% and over: 171
+[688s] plan gap -1.10% (real 2.00%) long-reach: gained 16/50 (32.0%), mean P7.54, top speed fast 181.05 field 220.73
+[731s] plan gap 1.49% (real 1.96%) long-reach: gained 33/50 (66.0%), mean P6.02, top speed fast 214.29 field 216.75
+[770s] plan gap 2.01% (real 1.99%) long-reach: gained 50/50 (100.0%), mean P5.22, top speed fast 203.43 field 188.41
+[814s] plan gap 2.32% (real 2.01%) long-reach: gained 12/50 (24.0%), mean P7.76, top speed fast 218.32 field 182.9
+[858s] plan gap 2.78% (real 1.96%) long-reach: gained 50/50 (100.0%), mean P3.90, top speed fast 247.36 field 218.88
+[901s] plan gap 5.29% (real 1.97%) long-reach: gained 50/50 (100.0%), mean P3.98, top speed fast 220.73 field 171.91
+[901s] long-reach: 179 pairs 2% apart in the sample; theoretical-lap gap under 1%: 15, 1 to 1.5%: 23, 1.5% and over: 141
+[901s] wrote artifacts/gates/phase4/plan-gap.json
+exit 0

@@ -1,0 +1,6 @@
+[3s] tight: winner 182.255, 57 legal one-step neighbours, 0 faster
+[8s] mixed: winner 191.548, 55 legal one-step neighbours, 0 faster
+[16s] fast: winner 157.016, 55 legal one-step neighbours, 0 faster
+[36s] public: winner 537.481, 56 legal one-step neighbours, 0 faster
+[36s] wrote artifacts/gates/phase3/local.json
+exit 0

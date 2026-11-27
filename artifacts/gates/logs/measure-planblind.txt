@@ -1,0 +1,6 @@
+17:36  up 4 days, 13:58, 4 users, load averages: 35.54 33.44 31.70
+[362s] plan-blind copper-quay: gained 0/200 (0.0%), finishing places P1..P8 0 0 0 0 0 0 0 200, mean P8.00, dnf cars 0, contacts 0.04/race, track limits 0.00/race; gap 1.964%, by plan 0.940%
+[703s] plan-blind hollow-ridge: gained 166/200 (83.0%), finishing places P1..P8 0 0 0 0 4 101 61 34, mean P6.63, dnf cars 0, contacts 0.07/race, track limits 0.00/race; gap 1.957%, by plan 0.294%
+[944s] plan-blind long-reach: gained 64/200 (32.0%), finishing places P1..P8 0 0 0 2 4 15 43 136, mean P7.54, dnf cars 0, contacts 0.26/race, track limits 0.04/race; gap 1.999%, by plan -1.099%
+[944s] wrote artifacts/gates/phase4/faster-car-plan-blind.json
+exit 0

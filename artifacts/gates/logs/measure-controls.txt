@@ -1,0 +1,18 @@
+19:16  up 4 days, 15:38, 4 users, load averages: 80.60 63.68 71.04
+[178s] equal long-reach: gained 114/200 (57.0%), finishing places P1..P8 0 0 0 0 1 36 77 86, mean P7.24, dnf cars 0, contacts 0.11/race, track limits 0.04/race
+[178s] wrote artifacts/gates/phase4/controls-long-reach.json
+[414s] gap-0.8 long-reach: gained 114/200 (57.0%), finishing places P1..P8 0 0 0 0 11 27 76 86, mean P7.18, dnf cars 0, contacts 0.28/race, track limits 0.06/race
+[414s] wrote artifacts/gates/phase4/controls-long-reach.json
+[643s] gap-1.2 long-reach: gained 163/200 (81.5%), finishing places P1..P8 0 0 0 2 17 50 94 37, mean P6.74, dnf cars 0, contacts 0.31/race, track limits 0.07/race
+[643s] wrote artifacts/gates/phase4/controls-long-reach.json
+[843s] pole long-reach: gained 0/200 (0.0%), finishing places P1..P8 200 0 0 0 0 0 0 0, mean P1.00, dnf cars 0, contacts 0.20/race, track limits 0.03/race
+[843s] wrote artifacts/gates/phase4/controls-long-reach.json
+[998s] slower-last long-reach: gained 0/200 (0.0%), finishing places P1..P8 0 0 0 0 0 0 0 200, mean P8.00, dnf cars 0, contacts 0.12/race, track limits 0.03/race
+[998s] wrote artifacts/gates/phase4/controls-long-reach.json
+[1170s] soft-tires long-reach: gained 11/200 (5.5%), finishing places P1..P8 0 0 0 0 0 3 8 189, mean P7.93, dnf cars 0, contacts 0.10/race, track limits 0.04/race
+[1170s] wrote artifacts/gates/phase4/controls-long-reach.json
+[1377s] spread-field long-reach: gained 163/200 (81.5%), finishing places P1..P8 4 20 36 39 24 13 27 37, mean P4.96, dnf cars 0, contacts 0.35/race, track limits 0.05/race
+[1377s] wrote artifacts/gates/phase4/controls-long-reach.json
+[1550s] reversed-grid long-reach: gained 147/200 (73.5%), finishing places P1..P8 1 5 12 23 38 24 44 53, mean P6.03, dnf cars 0, contacts 0.57/race, track limits 0.04/race
+[1550s] wrote artifacts/gates/phase4/controls-long-reach.json
+exit 0

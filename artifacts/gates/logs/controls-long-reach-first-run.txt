@@ -1,0 +1,19 @@
+17:52  up 4 days, 14:14, 4 users, load averages: 21.47 22.01 25.63
+[763s] equal long-reach: gained 114/200 (57.0%), finishing places P1..P8 0 0 0 0 1 36 77 86, mean P7.24, dnf cars 0, contacts 0.11/race, track limits 0.04/race
+[1769s] gap-0.8 long-reach: gained 114/200 (57.0%), finishing places P1..P8 0 0 0 0 11 27 76 86, mean P7.18, dnf cars 0, contacts 0.28/race, track limits 0.06/race
+[2660s] gap-1.2 long-reach: gained 163/200 (81.5%), finishing places P1..P8 0 0 0 2 17 50 94 37, mean P6.74, dnf cars 0, contacts 0.31/race, track limits 0.07/race
+[2991s] pole long-reach: gained 0/200 (0.0%), finishing places P1..P8 200 0 0 0 0 0 0 0, mean P1.00, dnf cars 0, contacts 0.20/race, track limits 0.03/race
+[3281s] slower-last long-reach: gained 0/200 (0.0%), finishing places P1..P8 0 0 0 0 0 0 0 200, mean P8.00, dnf cars 0, contacts 0.12/race, track limits 0.03/race
+[3485s] soft-tires long-reach: gained 11/200 (5.5%), finishing places P1..P8 0 0 0 0 0 3 8 189, mean P7.93, dnf cars 0, contacts 0.10/race, track limits 0.04/race
+[3721s] spread-field long-reach: gained 163/200 (81.5%), finishing places P1..P8 4 20 36 39 24 13 27 37, mean P4.96, dnf cars 0, contacts 0.35/race, track limits 0.05/race
+file:///Users/jakekang/projects/paddock/.worktrees/qa/tests/gates/phase4/scenarios.mjs:163
+    throw new Error(
+          ^
+
+Error: long-reach: family spans 0.00% to 3.18%, cannot make 3.5%
+    at tunePair (file:///Users/jakekang/projects/paddock/.worktrees/qa/tests/gates/phase4/scenarios.mjs:163:11)
+    at async Object.controls (file:///Users/jakekang/projects/paddock/.worktrees/qa/tests/gates/phase4/measure.mjs:293:45)
+    at async file:///Users/jakekang/projects/paddock/.worktrees/qa/tests/gates/phase4/measure.mjs:380:3
+
+Node.js v22.17.0
+exit 1

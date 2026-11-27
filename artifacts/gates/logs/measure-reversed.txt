@@ -1,0 +1,4 @@
+18:56  up 4 days, 15:17, 4 users, load averages: 103.37 115.99 104.54
+[314s] reversed-grid long-reach: gained 147/200 (73.5%), finishing places P1..P8 1 5 12 23 38 24 44 53, mean P6.03, dnf cars 0, contacts 0.57/race, track limits 0.04/race
+[314s] wrote artifacts/gates/phase4/controls-long-reach-reversed-grid.json
+exit 0

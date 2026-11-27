@@ -1,0 +1,15 @@
+19:44  up 4 days, 16:06, 4 users, load averages: 2.63 11.60 33.35
+sim 0.6.0, node v22.17.0, Apple M3 Pro (11 cores), load 2.6 11.6 33.4 -> 2.8 8.1 28.5, 10 laps, seed 1, 5 reps
+baselines copper-quay  replay off  653.4 s simulated  wall 2.22-2.27 s  287x to 295x real time (cpu best 294x)  dnf 0  same hash true
+baselines copper-quay  replay on   653.4 s simulated  wall 2.30-2.30 s  284x to 284x real time (cpu best 284x)  dnf 0  same hash true
+baselines hollow-ridge replay off  697.0 s simulated  wall 2.22-2.27 s  307x to 313x real time (cpu best 313x)  dnf 0  same hash true
+baselines hollow-ridge replay on   697.0 s simulated  wall 2.26-2.31 s  302x to 309x real time (cpu best 309x)  dnf 0  same hash true
+baselines long-reach   replay off  589.6 s simulated  wall 1.77-1.90 s  310x to 334x real time (cpu best 334x)  dnf 0  same hash true
+baselines long-reach   replay on   589.6 s simulated  wall 1.79-1.87 s  314x to 329x real time (cpu best 329x)  dnf 0  same hash true
+reference copper-quay  replay off  649.7 s simulated  wall 2.20-2.21 s  294x to 295x real time (cpu best 295x)  dnf 0  same hash true
+reference copper-quay  replay on   649.7 s simulated  wall 2.22-2.27 s  286x to 292x real time (cpu best 292x)  dnf 0  same hash true
+reference hollow-ridge replay off  681.5 s simulated  wall 2.33-2.38 s  287x to 293x real time (cpu best 293x)  dnf 0  same hash true
+reference hollow-ridge replay on   681.5 s simulated  wall 2.40-2.44 s  279x to 284x real time (cpu best 284x)  dnf 0  same hash true
+reference long-reach   replay off  571.4 s simulated  wall 2.12-2.13 s  269x to 270x real time (cpu best 270x)  dnf 0  same hash true
+reference long-reach   replay on   571.4 s simulated  wall 2.10-2.15 s  265x to 272x real time (cpu best 271x)  dnf 0  same hash true
+19:46  up 4 days, 16:08, 4 users, load averages: 2.75 8.12 28.52

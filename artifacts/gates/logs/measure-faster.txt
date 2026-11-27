@@ -1,0 +1,15 @@
+17:07  up 4 days, 13:29, 4 users, load averages: 12.67 12.01 11.50
+[190s] grip copper-quay: gained 200/200 (100.0%), finishing places P1..P8 0 6 43 144 1 6 0 0, mean P3.79, dnf cars 0, contacts 0.30/race, track limits 0.03/race; gap 1.982%
+[418s] grip hollow-ridge: gained 200/200 (100.0%), finishing places P1..P8 0 27 155 18 0 0 0 0, mean P2.96, dnf cars 0, contacts 0.13/race, track limits 0.01/race; gap 1.998%
+[589s] grip long-reach: gained 198/200 (99.0%), finishing places P1..P8 1 8 25 45 82 32 5 2, mean P4.63, dnf cars 0, contacts 0.26/race, track limits 0.07/race; gap 2.016%
+[834s] power copper-quay: gained 200/200 (100.0%), finishing places P1..P8 0 0 8 181 3 0 8 0, mean P4.09, dnf cars 0, contacts 0.23/race, track limits 0.06/race; gap 1.986%
+[1122s] power hollow-ridge: gained 200/200 (100.0%), finishing places P1..P8 8 124 68 0 0 0 0 0, mean P2.30, dnf cars 0, contacts 0.36/race, track limits 0.25/race; gap 1.976%
+[1244s] power long-reach: gained 199/200 (99.5%), finishing places P1..P8 0 2 8 50 88 48 3 1, mean P4.92, dnf cars 0, contacts 0.13/race, track limits 0.03/race; gap 2.016%
+[1446s] aero copper-quay: gained 200/200 (100.0%), finishing places P1..P8 0 1 18 181 0 0 0 0, mean P3.90, dnf cars 0, contacts 0.08/race, track limits 0.00/race; gap 2.018%
+[1702s] aero hollow-ridge: gained 200/200 (100.0%), finishing places P1..P8 0 6 92 71 31 0 0 0, mean P3.63, dnf cars 0, contacts 0.20/race, track limits 0.03/race; gap 1.998%
+[1920s] aero long-reach: gained 196/200 (98.0%), finishing places P1..P8 0 9 32 47 62 40 6 4, mean P4.63, dnf cars 0, contacts 0.22/race, track limits 0.14/race; gap 1.994%
+[2119s] winner copper-quay: gained 200/200 (100.0%), finishing places P1..P8 3 27 150 5 7 8 0 0, mean P3.05, dnf cars 0, contacts 0.67/race, track limits 0.23/race; gap 2.002%
+[2320s] winner hollow-ridge: gained 200/200 (100.0%), finishing places P1..P8 7 20 51 76 46 0 0 0, mean P3.67, dnf cars 0, contacts 0.38/race, track limits 0.21/race; gap 1.995%
+[2469s] winner long-reach: gained 200/200 (100.0%), finishing places P1..P8 2 8 32 61 83 13 1 0, mean P4.29, dnf cars 0, contacts 0.32/race, track limits 0.11/race; gap 1.976%
+[2469s] wrote artifacts/gates/phase4/faster-car.json
+17:48  up 4 days, 14:10, 4 users, load averages: 24.46 24.35 27.41

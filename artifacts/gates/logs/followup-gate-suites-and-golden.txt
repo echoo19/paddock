@@ -1,0 +1,703 @@
+20:10  up 4 days, 16:32, 4 users, load averages: 11.52 17.72 18.43
+
+ RUN  v5.1.1 /Users/jakekang/projects/paddock/.worktrees/qa/tests
+
+stdout | gates/phase1/gate-1-wasm.test.ts > gate 1 supporting: WASM agrees with closed-form physics > stops from 200 km/h within 5% of the no-lock closed form
+WASM braking: sim 140.24 m, closed form 140.34 m, err -0.074%
+
+stdout | gates/phase1/gate-1-wasm.test.ts > gate 1 supporting: WASM agrees with closed-form physics > reaches the geared drag-limited top speed within 2%
+WASM top speed (reference design): sim 217.90 km/h, analytic 217.90 km/h, err -0.000%
+
+stdout | gates/phase2/gate-2-defects.test.ts > gate 2 defects: short single-gear cars on Long Reach > finish clean with every drivetrain, and the planner adds no drivetrain gap of its own
+short single gear [5.0] fd 6.0 on Long Reach:
+  FWD: finished, laps 282.321 281.432 281.432, flying 281.432 s, theoretical 281.438 s (-0.00%), penalty 0, incidents none
+  RWD: finished, laps 282.067 281.433 281.433, flying 281.433 s, theoretical 281.439 s (-0.00%), penalty 0, incidents none
+  AWD: finished, laps 281.933 281.431 281.431, flying 281.431 s, theoretical 281.438 s (-0.00%), penalty 0, incidents none
+AWD/RWD flying 1.0000, theoretical 1.0000 (planner gap -0.000%)
+
+stdout | gates/phase2/gate-2-reference.test.ts > gate 2: public tracks > are three schema-valid tracks the simulator accepts: one tight, one fast, one mixed
+copper-quay (tight): 1724.1 m, 10 m wide, 12 corners, tightest radius 11.7 m
+hollow-ridge (mixed): 2330.0 m, 12 m wide, 10 corners, tightest radius 12.7 m
+long-reach (fast): 2607.4 m, 14 m wide, 6 corners, tightest radius 25.9 m
+
+stdout | gates/phase2/gate-2-reference.test.ts > gate 2: public tracks > the tight track has the tightest corners and the fast track the highest top speed
+copper-quay: mean corner radius 16.7 m, reference average 98.2 km/h
+hollow-ridge: mean corner radius 27.1 m, reference average 126.6 km/h
+long-reach: mean corner radius 49.8 m, reference average 167.9 km/h
+
+stdout | gates/phase2/gate-2-reference.test.ts > gate 2 item 1: the reference car completes 10 clean laps on each public track > copper-quay
+copper-quay: finished, 10/10 laps, total 638.097 s, penalty 0 s; lockup 0, wheelspin 0, incidents 0
+  laps: 66.230 63.227 63.305 63.383 63.462 63.541 63.620 63.698 63.776 63.855
+
+stdout | gates/phase2/gate-2-reference.test.ts > gate 2 item 1: the reference car completes 10 clean laps on each public track > hollow-ridge
+hollow-ridge: finished, 10/10 laps, total 669.703 s, penalty 0 s; lockup 0, wheelspin 0, incidents 0
+  laps: 70.127 66.230 66.327 66.423 66.521 66.617 66.714 66.813 66.914 67.017
+
+stdout | gates/phase2/gate-2-reference.test.ts > gate 2 item 1: the reference car completes 10 clean laps on each public track > long-reach
+long-reach: finished, 10/10 laps, total 564.992 s, penalty 0 s; lockup 0, wheelspin 0, incidents 0
+  laps: 60.361 55.913 55.953 55.992 56.031 56.070 56.109 56.149 56.188 56.227
+
+stdout | gates/phase2/gate-2-reference.test.ts > gate 2 item 2: lap time within 3% of the theoretical speed-profile lap > copper-quay
+copper-quay: theoretical 62.487 s; flying laps vs theoretical: best 1.18%, worst 2.19%, mean 1.69%; lap 1 (standing start) 5.99%
+
+stdout | gates/phase2/gate-2-reference.test.ts > gate 2 item 2: lap time within 3% of the theoretical speed-profile lap > hollow-ridge
+hollow-ridge: theoretical 65.486 s; flying laps vs theoretical: best 1.14%, worst 2.34%, mean 1.73%; lap 1 (standing start) 7.09%
+
+stdout | gates/phase2/gate-2-reference.test.ts > gate 2 item 2: lap time within 3% of the theoretical speed-profile lap > long-reach
+long-reach: theoretical 55.482 s; flying laps vs theoretical: best 0.78%, worst 1.34%, mean 1.06%; lap 1 (standing start) 8.79%
+
+stdout | gates/phase2/gate-2-start-line.test.ts > gate 2 finding: start-line position > public tracks: same flying laps and no penalties from every start
+start line, public tracks:
+  copper-quay reference: theoretical spread 0.022%, best flying spread 0.024%, penalties 0/0/0/0/0
+    start 0: finished theory 62.487 best flying 63.227 (1.18% off) penalty 0 incidents none
+    start 2: finished theory 62.498 best flying 63.233 (1.18% off) penalty 0 incidents none
+    start 76: finished theory 62.496 best flying 63.234 (1.18% off) penalty 0 incidents none
+    start 105: finished theory 62.501 best flying 63.242 (1.19% off) penalty 0 incidents none
+    start 116: finished theory 62.487 best flying 63.228 (1.19% off) penalty 0 incidents none
+  copper-quay wheelbase 3.2: theoretical spread 0.017%, best flying spread 0.013%, penalties 0/0/0/0/0
+    start 0: finished theory 62.940 best flying 63.654 (1.13% off) penalty 0 incidents none
+    start 2: finished theory 62.949 best flying 63.657 (1.12% off) penalty 0 incidents none
+    start 76: finished theory 62.948 best flying 63.662 (1.13% off) penalty 0 incidents none
+    start 105: finished theory 62.951 best flying 63.661 (1.13% off) penalty 0 incidents none
+    start 116: finished theory 62.940 best flying 63.655 (1.14% off) penalty 0 incidents none
+  hollow-ridge reference: theoretical spread 0.024%, best flying spread 0.030%, penalties 0/0/0/0/0
+    start 0: finished theory 65.486 best flying 66.230 (1.14% off) penalty 0 incidents none
+    start 2: finished theory 65.470 best flying 66.212 (1.13% off) penalty 0 incidents none
+    start 13: finished theory 65.482 best flying 66.224 (1.13% off) penalty 0 incidents none
+    start 70: finished theory 65.486 best flying 66.223 (1.13% off) penalty 0 incidents none
+    start 104: finished theory 65.484 best flying 66.232 (1.14% off) penalty 0 incidents none
+  hollow-ridge wheelbase 3.2: theoretical spread 0.020%, best flying spread 0.026%, penalties 0/0/0/0/0
+    start 0: finished theory 65.950 best flying 66.678 (1.10% off) penalty 0 incidents none
+    start 2: finished theory 65.941 best flying 66.666 (1.10% off) penalty 0 incidents none
+    start 13: finished theory 65.947 best flying 66.673 (1.10% off) penalty 0 incidents none
+    start 70: finished theory 65.953 best flying 66.672 (1.09% off) penalty 0 incidents none
+    start 104: finished theory 65.954 best flying 66.683 (1.11% off) penalty 0 incidents none
+  long-reach reference: theoretical spread 0.023%, best flying spread 0.025%, penalties 0/0/0/0/0
+    start 0: finished theory 55.482 best flying 55.913 (0.78% off) penalty 0 incidents none
+    start 3: finished theory 55.495 best flying 55.922 (0.77% off) penalty 0 incidents none
+    start 23: finished theory 55.482 best flying 55.908 (0.77% off) penalty 0 incidents none
+    start 39: finished theory 55.485 best flying 55.911 (0.77% off) penalty 0 incidents none
+    start 66: finished theory 55.484 best flying 55.915 (0.78% off) penalty 0 incidents none
+  long-reach wheelbase 3.2: theoretical spread 0.029%, best flying spread 0.023%, penalties 0/0/0/0/0
+    start 0: finished theory 55.879 best flying 56.298 (0.75% off) penalty 0 incidents none
+    start 3: finished theory 55.886 best flying 56.302 (0.74% off) penalty 0 incidents none
+    start 23: finished theory 55.879 best flying 56.293 (0.74% off) penalty 0 incidents none
+    start 39: finished theory 55.884 best flying 56.298 (0.74% off) penalty 0 incidents none
+    start 66: finished theory 55.870 best flying 56.289 (0.75% off) penalty 0 incidents none
+
+stdout | gates/phase2/gate-2-generated-tracks.test.ts
+item 4: 50 generated tracks, 3 laps each, wall 7.9 s
+
+stdout | gates/phase2/gate-2-defects.test.ts > gate 2 defects: short single-gear cars on Long Reach > more engine torque never makes the car slower, at the limiter or not
+single-gear cars on Long Reach, engine torque scaled:
+  FWD [5] fd 6: x0.2 finished flying 281.432 theory 281.438; x0.5 finished flying 281.432 theory 281.438; x0.8 finished flying 281.432 theory 281.438; x1 finished flying 281.432 theory 281.438
+  FWD [2.5] fd 4: x0.2 finished flying 93.823 theory 93.822; x0.5 finished flying 93.823 theory 93.822; x0.8 finished flying 93.823 theory 93.822; x1 finished flying 93.823 theory 93.822
+  FWD [1] fd 3: x0.2 finished flying 124.587 theory 124.534; x0.5 finished flying 79.112 theory 78.711; x0.8 finished flying 67.965 theory 67.583; x1 finished flying 63.800 theory 63.442
+  RWD [5] fd 6: x0.2 finished flying 281.433 theory 281.439; x0.5 finished flying 281.433 theory 281.439; x0.8 finished flying 281.433 theory 281.439; x1 finished flying 281.433 theory 281.439
+  RWD [2.5] fd 4: x0.2 finished flying 93.822 theory 93.816; x0.5 finished flying 93.822 theory 93.816; x0.8 finished flying 93.822 theory 93.816; x1 finished flying 93.822 theory 93.816
+  RWD [1] fd 3: x0.2 finished flying 129.804 theory 129.755; x0.5 finished flying 80.725 theory 80.332; x0.8 finished flying 69.105 theory 68.784; x1 finished flying 64.890 theory 64.522
+  AWD [5] fd 6: x0.2 finished flying 281.431 theory 281.438; x0.5 finished flying 281.431 theory 281.438; x0.8 finished flying 281.431 theory 281.438; x1 finished flying 281.431 theory 281.438
+  AWD [2.5] fd 4: x0.2 finished flying 93.822 theory 93.821; x0.5 finished flying 93.822 theory 93.821; x0.8 finished flying 93.822 theory 93.821; x1 finished flying 93.822 theory 93.821
+  AWD [1] fd 3: x0.2 finished flying 131.474 theory 131.406; x0.5 finished flying 81.650 theory 81.205; x0.8 finished flying 69.888 theory 69.546; x1 finished flying 65.628 theory 65.247
+
+stdout | gates/phase1/gate-1-wasm.test.ts > gate 1 item 5 on WASM: random valid designs stay finite > 300 random valid designs with random inputs give finite, bounded, schema-valid output
+WASM random sweep: 300 valid designs run, 78 invalid skipped
+
+ ✓ gates/phase1/gate-1-wasm.test.ts (12 tests) 10997ms
+   ✓ gate 1 item 4: same seed twice on WASM gives a byte-identical replay hash (5)
+     ✓ is byte-identical in a fresh Node process 476ms
+   ✓ gate 1 item 5 on WASM: random valid designs stay finite (1)
+     ✓ 300 random valid designs with random inputs give finite, bounded, schema-valid output 9418ms
+stdout | gates/phase2/gate-2-defects.test.ts > gate 2 defects: the design trapped at walking pace > design #298 of the gate random set finishes clean on every public track
+#298 T2 AWD 1g: wb 3.2 tw 1.719 wd 45.588 roll 46.861 | T2 AWD gears [0.5] fd 2 | aero 0/78.119 | soft wide | brakes T1 bias 71.201
+  copper-quay: finished, laps 123.055 99.539 99.575, theoretical 99.052 s, flying 0.49% off
+  hollow-ridge: finished, laps 151.431 124.527 124.551, theoretical 124.186 s, flying 0.27% off
+  long-reach: finished, laps 161.777 132.338 132.34, theoretical 132.278 s, flying 0.05% off
+
+ ✓ gates/phase2/gate-2-defects.test.ts (3 tests) 12326ms
+   ✓ gate 2 defects: short single-gear cars on Long Reach (2)
+     ✓ finish clean with every drivetrain, and the planner adds no drivetrain gap of its own 3962ms
+     ✓ more engine torque never makes the car slower, at the limiter or not 6554ms
+   ✓ gate 2 defects: the design trapped at walking pace (1)
+     ✓ design #298 of the gate random set finishes clean on every public track 1791ms
+stdout | gates/phase2/gate-2-start-line.test.ts > gate 2 finding: start-line position > generated tracks: same flying laps and no penalties from every start
+start line, generated tracks:
+  gen-1-1 (min radius 18.7 m, 4 starts) reference: theoretical spread 0.014%, best flying spread 0.007%, penalties 0/0/0/0
+    start 0: finished theory 55.328 best flying 56.039 (1.29% off) penalty 0 incidents none
+    start 9: finished theory 55.322 best flying 56.042 (1.30% off) penalty 0 incidents none
+    start 74: finished theory 55.320 best flying 56.041 (1.30% off) penalty 0 incidents none
+    start 95: finished theory 55.324 best flying 56.038 (1.29% off) penalty 0 incidents none
+  gen-1-1 (min radius 18.7 m, 4 starts) wheelbase 3.2: theoretical spread 0.050%, best flying spread 0.014%, penalties 0/0/0/0
+    start 0: finished theory 55.853 best flying 56.466 (1.10% off) penalty 0 incidents none
+    start 9: finished theory 55.850 best flying 56.464 (1.10% off) penalty 0 incidents none
+    start 74: finished theory 55.853 best flying 56.469 (1.10% off) penalty 0 incidents none
+    start 95: finished theory 55.825 best flying 56.461 (1.14% off) penalty 0 incidents none
+  gen-1-7 (min radius 12.6 m, 4 starts) reference: theoretical spread 0.033%, best flying spread 0.045%, penalties 0/0/0/0
+    start 0: finished theory 60.990 best flying 61.584 (0.97% off) penalty 0 incidents none
+    start 11: finished theory 60.971 best flying 61.563 (0.97% off) penalty 0 incidents none
+    start 50: finished theory 60.991 best flying 61.591 (0.98% off) penalty 0 incidents none
+    start 77: finished theory 60.985 best flying 61.583 (0.98% off) penalty 0 incidents none
+  gen-1-7 (min radius 12.6 m, 4 starts) wheelbase 3.2: theoretical spread 0.028%, best flying spread 0.031%, penalties 0/0/0/0
+    start 0: finished theory 61.464 best flying 62.063 (0.97% off) penalty 0 incidents none
+    start 11: finished theory 61.447 best flying 62.046 (0.97% off) penalty 0 incidents none
+    start 50: finished theory 61.459 best flying 62.065 (0.99% off) penalty 0 incidents none
+    start 77: finished theory 61.457 best flying 62.062 (0.98% off) penalty 0 incidents none
+  gen-1-42 (min radius 17.7 m, 4 starts) reference: theoretical spread 0.045%, best flying spread 0.053%, penalties 0/0/0/0
+    start 0: finished theory 35.370 best flying 35.777 (1.15% off) penalty 0 incidents none
+    start 14: finished theory 35.386 best flying 35.796 (1.16% off) penalty 0 incidents none
+    start 31: finished theory 35.381 best flying 35.791 (1.16% off) penalty 0 incidents none
+    start 59: finished theory 35.377 best flying 35.785 (1.15% off) penalty 0 incidents none
+  gen-1-42 (min radius 17.7 m, 4 starts) wheelbase 3.2: theoretical spread 0.219%, best flying spread 0.042%, penalties 0/0/0/0
+    start 0: finished theory 35.643 best flying 36.056 (1.16% off) penalty 0 incidents none
+    start 14: finished theory 35.721 best flying 36.071 (0.98% off) penalty 0 incidents none
+    start 31: finished theory 35.717 best flying 36.068 (0.98% off) penalty 0 incidents none
+    start 59: finished theory 35.655 best flying 36.070 (1.16% off) penalty 0 incidents none
+  gen-1-1000 (min radius 10.0 m, 4 starts) reference: theoretical spread 0.086%, best flying spread 0.081%, penalties 0/0/0/0
+    start 0: finished theory 52.442 best flying 52.964 (1.00% off) penalty 0 incidents none
+    start 8: finished theory 52.402 best flying 52.923 (0.99% off) penalty 0 incidents none
+    start 51: finished theory 52.400 best flying 52.922 (1.00% off) penalty 0 incidents none
+    start 81: finished theory 52.397 best flying 52.921 (1.00% off) penalty 0 incidents none
+  gen-1-1000 (min radius 10.0 m, 4 starts) wheelbase 3.2: theoretical spread 0.061%, best flying spread 0.068%, penalties 0/0/0/0
+    start 0: finished theory 52.802 best flying 53.326 (0.99% off) penalty 0 incidents none
+    start 8: finished theory 52.784 best flying 53.301 (0.98% off) penalty 0 incidents none
+    start 51: finished theory 52.770 best flying 53.290 (0.99% off) penalty 0 incidents none
+    start 81: finished theory 52.781 best flying 53.302 (0.99% off) penalty 0 incidents none
+  gen-1-65536 (min radius 10.9 m, 4 starts) reference: theoretical spread 0.053%, best flying spread 0.057%, penalties 0/0/0/0
+    start 0: finished theory 41.791 best flying 42.160 (0.88% off) penalty 0 incidents none
+    start 17: finished theory 41.813 best flying 42.184 (0.89% off) penalty 0 incidents none
+    start 37: finished theory 41.813 best flying 42.182 (0.88% off) penalty 0 incidents none
+    start 69: finished theory 41.792 best flying 42.162 (0.89% off) penalty 0 incidents none
+  gen-1-65536 (min radius 10.9 m, 4 starts) wheelbase 3.2: theoretical spread 0.002%, best flying spread 0.012%, penalties 0/0/0/0
+    start 0: finished theory 42.121 best flying 42.467 (0.82% off) penalty 0 incidents none
+    start 17: finished theory 42.122 best flying 42.464 (0.81% off) penalty 0 incidents none
+    start 37: finished theory 42.122 best flying 42.462 (0.81% off) penalty 0 incidents none
+    start 69: finished theory 42.122 best flying 42.464 (0.81% off) penalty 0 incidents none
+  gen-1-4294967295 (min radius 12.9 m, 4 starts) reference: theoretical spread 0.016%, best flying spread 0.031%, penalties 0/0/0/0
+    start 0: finished theory 38.453 best flying 38.868 (1.08% off) penalty 0 incidents none
+    start 1: finished theory 38.453 best flying 38.868 (1.08% off) penalty 0 incidents none
+    start 18: finished theory 38.453 best flying 38.878 (1.11% off) penalty 0 incidents none
+    start 53: finished theory 38.447 best flying 38.866 (1.09% off) penalty 0 incidents none
+  gen-1-4294967295 (min radius 12.9 m, 4 starts) wheelbase 3.2: theoretical spread 0.018%, best flying spread 0.031%, penalties 0/0/0/0
+    start 0: finished theory 38.750 best flying 39.143 (1.01% off) penalty 0 incidents none
+    start 1: finished theory 38.749 best flying 39.141 (1.01% off) penalty 0 incidents none
+    start 18: finished theory 38.749 best flying 39.150 (1.03% off) penalty 0 incidents none
+    start 53: finished theory 38.743 best flying 39.138 (1.02% off) penalty 0 incidents none
+
+stdout | gates/phase2/gate-2-generated-tracks.test.ts > gate 2 item 4: generated tracks > put the start on a straight, 30 m from any corner, and stay in the documented envelope
+tracks whose tightest corner is under 14 m: 21/50 (2: 10.74 m, 5: 13.76 m, 6: 13.48 m, 7: 12.59 m, 255: 12.47 m, 1000: 9.96 m, 4096: 9.85 m, 65536: 10.89 m, 123456: 12.51 m, 777777: 12.11 m, 1000000: 11.64 m, 8675309: 13.88 m, 16777216: 13.01 m, 123456789: 12.28 m, 2147483646: 13.87 m, 2147483647: 11.23 m, 4294967293: 10.59 m, 4294967294: 11.58 m, 4294967295: 12.93 m, 3176491012: 13.19 m, 459804437: 13.07 m)
+
+stdout | gates/phase2/gate-2-generated-tracks.test.ts > gate 2 item 4: generated tracks > the reference car finishes all 50 (3 laps each)
+           0: 2498 m, 12 m wide, 9 corners (min radius 14.9 m), finished 3/3, best 51.927 vs theoretical 51.441 (1.05% worst flying lap)
+           1: 2240 m, 12.5 m wide, 11 corners (min radius 18.7 m), finished 3/3, best 56.039 vs theoretical 55.328 (1.43% worst flying lap)
+           2: 2199 m, 10.5 m wide, 11 corners (min radius 10.7 m), finished 3/3, best 58.247 vs theoretical 57.614 (1.21% worst flying lap)
+           3: 2091 m, 11 m wide, 8 corners (min radius 16.0 m), finished 3/3, best 50.123 vs theoretical 49.612 (1.13% worst flying lap)
+           4: 1378 m, 13.5 m wide, 6 corners (min radius 15.6 m), finished 3/3, best 34.445 vs theoretical 34.117 (1.04% worst flying lap)
+           5: 2069 m, 12.5 m wide, 12 corners (min radius 13.8 m), finished 3/3, best 44.831 vs theoretical 44.423 (1.02% worst flying lap)
+           6: 2470 m, 13.5 m wide, 7 corners (min radius 13.5 m), finished 3/3, best 58.707 vs theoretical 58.185 (0.98% worst flying lap)
+           7: 2421 m, 11 m wide, 9 corners (min radius 12.6 m), finished 3/3, best 61.584 vs theoretical 60.99 (1.08% worst flying lap)
+          42: 1376 m, 11 m wide, 9 corners (min radius 17.7 m), finished 3/3, best 35.777 vs theoretical 35.37 (1.23% worst flying lap)
+          99: 1932 m, 11.5 m wide, 11 corners (min radius 19.8 m), finished 3/3, best 45.833 vs theoretical 45.343 (1.23% worst flying lap)
+         255: 2364 m, 12 m wide, 10 corners (min radius 12.5 m), finished 3/3, best 63.326 vs theoretical 62.662 (1.19% worst flying lap)
+         256: 2306 m, 12.5 m wide, 8 corners (min radius 21.4 m), finished 3/3, best 51.832 vs theoretical 51.344 (1.06% worst flying lap)
+        1000: 2123 m, 11 m wide, 12 corners (min radius 10.0 m), finished 3/3, best 52.964 vs theoretical 52.442 (1.11% worst flying lap)
+        4096: 1805 m, 12 m wide, 11 corners (min radius 9.8 m), finished 3/3, best 50.921 vs theoretical 50.305 (1.36% worst flying lap)
+       31337: 1677 m, 12.5 m wide, 6 corners (min radius 23.5 m), finished 3/3, best 38.531 vs theoretical 38.154 (1.06% worst flying lap)
+       65535: 1619 m, 11.5 m wide, 11 corners (min radius 21.9 m), finished 3/3, best 45.559 vs theoretical 45.023 (1.32% worst flying lap)
+       65536: 1653 m, 14 m wide, 7 corners (min radius 10.9 m), finished 3/3, best 42.16 vs theoretical 41.791 (0.96% worst flying lap)
+       99999: 2036 m, 11.5 m wide, 7 corners (min radius 18.7 m), finished 3/3, best 47.201 vs theoretical 46.513 (1.57% worst flying lap)
+      123456: 1527 m, 13 m wide, 7 corners (min radius 12.5 m), finished 3/3, best 39.796 vs theoretical 39.372 (1.17% worst flying lap)
+      777777: 2318 m, 12.5 m wide, 7 corners (min radius 12.1 m), finished 3/3, best 51.067 vs theoretical 50.628 (0.94% worst flying lap)
+     1000000: 2321 m, 12.5 m wide, 9 corners (min radius 11.6 m), finished 3/3, best 53.97 vs theoretical 53.472 (1.03% worst flying lap)
+     8675309: 2366 m, 13 m wide, 8 corners (min radius 13.9 m), finished 3/3, best 57.188 vs theoretical 56.618 (1.12% worst flying lap)
+    16777216: 1470 m, 10.5 m wide, 10 corners (min radius 13.0 m), finished 3/3, best 33.228 vs theoretical 32.941 (0.96% worst flying lap)
+   123456789: 1829 m, 10.5 m wide, 11 corners (min radius 12.3 m), finished 3/3, best 47.917 vs theoretical 47.426 (1.15% worst flying lap)
+   987654321: 2221 m, 10 m wide, 10 corners (min radius 14.5 m), finished 3/3, best 53.334 vs theoretical 52.787 (1.15% worst flying lap)
+  1234567890: 1450 m, 12 m wide, 10 corners (min radius 14.4 m), finished 3/3, best 43.223 vs theoretical 42.754 (1.21% worst flying lap)
+  2147483646: 2283 m, 12 m wide, 9 corners (min radius 13.9 m), finished 3/3, best 51.862 vs theoretical 51.291 (1.24% worst flying lap)
+  2147483647: 1450 m, 12 m wide, 13 corners (min radius 11.2 m), finished 3/3, best 43.394 vs theoretical 42.882 (1.33% worst flying lap)
+  2147483648: 2168 m, 10 m wide, 8 corners (min radius 15.2 m), finished 3/3, best 51 vs theoretical 50.453 (1.19% worst flying lap)
+  2147483649: 2526 m, 11.5 m wide, 6 corners (min radius 17.3 m), finished 3/3, best 51.218 vs theoretical 50.849 (0.80% worst flying lap)
+  3000000000: 1704 m, 14 m wide, 10 corners (min radius 19.4 m), finished 3/3, best 39.699 vs theoretical 39.273 (1.21% worst flying lap)
+  3141592653: 1555 m, 12 m wide, 6 corners (min radius 19.4 m), finished 3/3, best 37.182 vs theoretical 36.814 (1.08% worst flying lap)
+  4000000000: 1745 m, 13.5 m wide, 9 corners (min radius 14.9 m), finished 3/3, best 40.375 vs theoretical 39.95 (1.16% worst flying lap)
+  4294967293: 1370 m, 11 m wide, 9 corners (min radius 10.6 m), finished 3/3, best 39.949 vs theoretical 39.532 (1.14% worst flying lap)
+  4294967294: 1365 m, 10.5 m wide, 12 corners (min radius 11.6 m), finished 3/3, best 38.834 vs theoretical 38.416 (1.20% worst flying lap)
+  4294967295: 1572 m, 10.5 m wide, 9 corners (min radius 12.9 m), finished 3/3, best 38.868 vs theoretical 38.453 (1.14% worst flying lap)
+    90802087: 2158 m, 11 m wide, 11 corners (min radius 24.5 m), finished 3/3, best 53.109 vs theoretical 52.499 (1.30% worst flying lap)
+  2860920651: 2206 m, 12 m wide, 9 corners (min radius 19.5 m), finished 3/3, best 55.461 vs theoretical 54.9 (1.14% worst flying lap)
+  3349951739: 1424 m, 12 m wide, 10 corners (min radius 21.5 m), finished 3/3, best 34.18 vs theoretical 33.815 (1.18% worst flying lap)
+  3176491012: 2284 m, 12.5 m wide, 8 corners (min radius 13.2 m), finished 3/3, best 56.412 vs theoretical 55.816 (1.17% worst flying lap)
+   459804437: 1591 m, 12.5 m wide, 10 corners (min radius 13.1 m), finished 3/3, best 37.42 vs theoretical 37.006 (1.22% worst flying lap)
+  2151861270: 2213 m, 11 m wide, 7 corners (min radius 16.1 m), finished 3/3, best 54.322 vs theoretical 53.786 (1.10% worst flying lap)
+   626884110: 1425 m, 13 m wide, 11 corners (min radius 16.6 m), finished 3/3, best 40.218 vs theoretical 39.744 (1.29% worst flying lap)
+  1562183176: 2434 m, 10 m wide, 10 corners (min radius 16.1 m), finished 3/3, best 56.284 vs theoretical 55.573 (1.39% worst flying lap)
+  3336421150: 1813 m, 11.5 m wide, 8 corners (min radius 14.6 m), finished 3/3, best 47.555 vs theoretical 47.069 (1.14% worst flying lap)
+  1279969327: 1906 m, 14 m wide, 11 corners (min radius 14.6 m), finished 3/3, best 46.738 vs theoretical 46.232 (1.21% worst flying lap)
+  1696943562: 2253 m, 13.5 m wide, 10 corners (min radius 20.9 m), finished 3/3, best 54.538 vs theoretical 53.877 (1.36% worst flying lap)
+   216394257: 2158 m, 12.5 m wide, 11 corners (min radius 14.5 m), finished 3/3, best 54.553 vs theoretical 53.975 (1.20% worst flying lap)
+  3679859404: 1741 m, 12.5 m wide, 8 corners (min radius 19.9 m), finished 3/3, best 42.182 vs theoretical 41.77 (1.09% worst flying lap)
+  2355955068: 2220 m, 10 m wide, 11 corners (min radius 15.3 m), finished 3/3, best 50.781 vs theoretical 50.167 (1.37% worst flying lap)
+flying laps vs theoretical over all tracks: min 0.73%, median 1.10%, max 1.57%; tracks with an unclean lap: 0; lockups 0, wheelspin 0
+
+stdout | gates/phase2/gate-2-generated-tracks.test.ts > gate 2 item 4: generated tracks > are meaningfully different from each other
+lengths 1365 to 2526 (mean 1946) m; corners 6 to 13 (8 distinct counts); total cornering 299 to 925 (mean 533) deg; widths 10, 10.5, 11, 11.5, 12, 12.5, 13, 13.5, 14 m; reference best lap 33 to 63 (mean 48) s; distinct signatures 50/50
+
+ ✓ gates/phase2/gate-2-generated-tracks.test.ts (6 tests) 13017ms
+   ✓ gate 2 item 4: generated tracks (6)
+     ✓ are deterministic, schema-valid, and accepted by the simulator 4917ms
+ ✓ golden/golden-replays.test.ts (15 tests) 3467ms
+   ✓ golden time trials with the standard driver (WASM) (7)
+     ✓ reproduces reference car, Copper Quay, 2 laps 521ms
+     ✓ reproduces reference car, Hollow Ridge, 2 laps 571ms
+     ✓ reproduces reference car, Long Reach, 2 laps 505ms
+     ✓ reproduces minimal FWD one-gear car, Copper Quay, 1 lap 376ms
+     ✓ reproduces reference car, generated track seed 7, 1 lap 536ms
+     ✓ reproduces reference car, generated track seed 4294967295, 1 lap 419ms
+ ✓ gates/phase0/gate-0-contracts.test.ts (280 tests) 2043ms
+   ✓ gate 0: schema files (5)
+     ✓ every schema compiles under Ajv 2020 strict mode with a matching $id 590ms
+   ✓ gate 0: schemas/examples/showcase-team.example.json (11)
+     ✓ validates with @gt3/shared validate.showcaseTeam and is not modified by it 329ms
+ ✓ gates/known-failing.test.ts (4 tests) 10ms
+ ✓ gates/phase0/gate-0-build-log-inspection.test.ts (40 tests) 576ms
+ ✓ gates/phase0/gate-0-team.test.ts (149 tests) 4329ms
+   ✓ gate 0: team session schema, vocabulary (8)
+     ✓ only the four seats and Project: GT3 itself post to the team radio; the steward only reads it 784ms
+stdout | gates/phase2/gate-2-start-line.test.ts > gate 2 finding: start-line position > tight oval (8 m wide, 7 m ends): measured, the driver documents it as a known limit
+start line, tight oval:
+  oval: 42 cars, 12 with best flying laps more than 1% apart by start (or no clean flying lap from some start), 0 whose penalties depend on the start; worst spread 13.42% (#36 T4 FWD 2g)
+  oval starts kept: 0, 1, 17, 33
+  reference: theoretical spread 0.042%, best flying spread 0.205%, penalties 0/0/0/0
+    start 0: finished theory 16.505 best flying 16.622 (0.71% off) penalty 0 incidents none
+    start 1: finished theory 16.506 best flying 16.606 (0.61% off) penalty 0 incidents none
+    start 17: finished theory 16.505 best flying 16.622 (0.71% off) penalty 0 incidents none
+    start 33: finished theory 16.499 best flying 16.588 (0.54% off) penalty 0 incidents none
+  wheelbase 3.2: theoretical spread 5.277%, best flying spread 4.361%, penalties 0/0/0/0
+    start 0: finished theory 28.367 best flying 27.061 (-4.60% off) penalty 0 incidents none
+    start 1: finished theory 26.945 best flying 25.933 (-3.76% off) penalty 0 incidents none
+    start 17: finished theory 28.367 best flying 27.064 (-4.59% off) penalty 0 incidents none
+    start 33: finished theory 27.828 best flying 26.890 (-3.37% off) penalty 0 incidents none
+  #2 all chassis maximum, tier 1 FWD, full aero: theoretical spread 5.040%, best flying spread 2.502%, penalties 0/0/0/0
+    start 0: finished theory 30.119 best flying 35.346 (17.35% off) penalty 0 incidents none
+    start 1: finished theory 28.692 best flying 35.134 (22.45% off) penalty 0 incidents wheelspin,wheelspin,wheelspin
+    start 17: finished theory 30.119 best flying 35.346 (17.35% off) penalty 0 incidents none
+    start 33: finished theory 30.138 best flying 36.013 (19.49% off) penalty 0 incidents wheelspin,wheelspin,wheelspin,wheelspin,wheelspin,wheelspin
+  #4 nose-heavy long car, tier 5 FWD, understeer roll split: theoretical spread 5.345%, best flying spread 3.007%, penalties 0/0/0/0
+    start 0: finished theory 29.172 best flying 34.084 (16.84% off) penalty 0 incidents none
+    start 1: finished theory 27.692 best flying 33.724 (21.78% off) penalty 0 incidents wheelspin,wheelspin,wheelspin,wheelspin
+    start 17: finished theory 29.172 best flying 34.085 (16.84% off) penalty 0 incidents none
+    start 33: finished theory 29.146 best flying 34.738 (19.19% off) penalty 0 incidents wheelspin,wheelspin,wheelspin,wheelspin,wheelspin,wheelspin
+  #19 T2 FWD 1g: theoretical spread 0.400%, best flying spread 1.455%, penalties 0/0/0/0
+    start 0: finished theory 18.262 best flying 18.149 (-0.62% off) penalty 0 incidents none
+    start 1: finished theory 18.335 best flying 18.190 (-0.79% off) penalty 0 incidents none
+    start 17: finished theory 18.262 best flying 18.149 (-0.62% off) penalty 0 incidents none
+    start 33: finished theory 18.305 best flying 18.413 (0.59% off) penalty 0 incidents none
+  #24 T2 RWD 1g: theoretical spread 2.687%, best flying spread 4.951%, penalties 0/0/0/0
+    start 0: finished theory 27.173 best flying 26.648 (-1.93% off) penalty 0 incidents none
+    start 1: finished theory 26.928 best flying 26.173 (-2.80% off) penalty 0 incidents wheelspin
+    start 17: finished theory 27.173 best flying 26.648 (-1.93% off) penalty 0 incidents none
+    start 33: finished theory 26.462 best flying 25.391 (-4.05% off) penalty 0 incidents none
+  #27 T5 RWD 1g: theoretical spread 4.782%, best flying spread 3.384%, penalties 0/0/0/0
+    start 0: finished theory 30.276 best flying 35.376 (16.85% off) penalty 0 incidents none
+    start 1: finished theory 28.922 best flying 35.382 (22.34% off) penalty 0 incidents wheelspin,wheelspin,wheelspin,wheelspin
+    start 17: finished theory 30.276 best flying 35.376 (16.85% off) penalty 0 incidents none
+    start 33: finished theory 30.305 best flying 36.573 (20.68% off) penalty 0 incidents wheelspin,wheelspin,wheelspin
+  #29 T2 AWD 1g: theoretical spread 10.564%, best flying spread 6.849%, penalties 0/0/0/0
+    start 0: finished theory 26.706 best flying 25.845 (-3.22% off) penalty 0 incidents none
+    start 1: finished theory 26.296 best flying 25.377 (-3.49% off) penalty 0 incidents none
+    start 17: finished theory 26.706 best flying 25.842 (-3.24% off) penalty 0 incidents none
+    start 33: finished theory 29.074 best flying 27.115 (-6.74% off) penalty 0 incidents none
+  #31 T4 AWD 1g: theoretical spread 0.887%, best flying spread 4.935%, penalties 0/0/0/0
+    start 0: finished theory 26.159 best flying 25.263 (-3.43% off) penalty 0 incidents none
+    start 1: finished theory 26.391 best flying 24.075 (-8.78% off) penalty 0 incidents none
+    start 17: finished theory 26.159 best flying 25.263 (-3.43% off) penalty 0 incidents none
+    start 33: finished theory 26.183 best flying 25.255 (-3.54% off) penalty 0 incidents none
+  #33 T1 FWD 2g: theoretical spread 3.884%, best flying spread 3.189%, penalties 0/0/0/0
+    start 0: finished theory 45.494 best flying 44.104 (-3.06% off) penalty 0 incidents none
+    start 1: finished theory 44.180 best flying 43.776 (-0.91% off) penalty 0 incidents none
+    start 17: finished theory 45.494 best flying 44.103 (-3.06% off) penalty 0 incidents none
+    start 33: finished theory 45.896 best flying 45.172 (-1.58% off) penalty 0 incidents none
+  #34 T2 FWD 2g: theoretical spread 6.837%, best flying spread 2.508%, penalties 0/0/0/0
+    start 0: finished theory 27.564 best flying 27.184 (-1.38% off) penalty 0 incidents lockup
+    start 1: finished theory 27.356 best flying 26.888 (-1.71% off) penalty 0 incidents none
+    start 17: finished theory 27.564 best flying 27.184 (-1.38% off) penalty 0 incidents lockup
+    start 33: finished theory 25.800 best flying 26.519 (2.79% off) penalty 0 incidents none
+  #36 T4 FWD 2g: theoretical spread 13.019%, best flying spread 13.421%, penalties 0/0/0/0
+    start 0: finished theory 30.674 best flying 30.715 (0.13% off) penalty 0 incidents none
+    start 1: finished theory 32.060 best flying 31.869 (-0.60% off) penalty 0 incidents none
+    start 17: finished theory 30.674 best flying 30.715 (0.13% off) penalty 0 incidents none
+    start 33: finished theory 28.367 best flying 28.098 (-0.95% off) penalty 0 incidents none
+  #37 T5 FWD 2g: theoretical spread 5.859%, best flying spread 6.771%, penalties 0/0/0/0
+    start 0: finished theory 21.062 best flying 20.868 (-0.92% off) penalty 0 incidents lockup,lockup,lockup,lockup,lockup,lockup
+    start 1: finished theory 22.296 best flying 22.281 (-0.07% off) penalty 0 incidents lockup,lockup,lockup,lockup,lockup,lockup
+    start 17: finished theory 21.062 best flying 20.868 (-0.92% off) penalty 0 incidents lockup,lockup,lockup,lockup,lockup,lockup
+    start 33: finished theory 21.459 best flying 21.056 (-1.88% off) penalty 0 incidents lockup,lockup,lockup,lockup,lockup,lockup
+
+ ✓ gates/phase2/gate-2-start-line.test.ts (3 tests) 22782ms
+   ✓ gate 2 finding: start-line position (3)
+     ✓ public tracks: same flying laps and no penalties from every start 5220ms
+     ✓ generated tracks: same flying laps and no penalties from every start 7591ms
+     ✓ tight oval (8 m wide, 7 m ends): measured, the driver documents it as a known limit 9946ms
+stdout | gates/phase2/gate-2-parameter-sweeps.test.ts > gate 2 findings: one-at-a-time parameter sweeps from the reference car > reports the largest best-lap change per parameter and track
+parameter                                        copper-quay                      hollow-ridge                        long-reach
+wheelbase_m                                 1.15% (best 2.2)                  1.11% (best 2.2)                  1.25% (best 2.2)
+track_width_m                              0.14% (best 1.75)                0.28% (best 1.625)                  0.79% (best 1.5)
+weight_dist_front_pct                        4.40% (best 40)                   3.43% (best 45)                   1.55% (best 45)
+roll_stiffness_front_pct                     2.69% (best 70)                   2.18% (best 60)                   1.20% (best 50)
+engine_tier                                   4.38% (best 4)                    7.98% (best 4)                   18.13% (best 5)
+drivetrain                                  4.81% (best AWD)                  4.09% (best RWD)                  0.88% (best RWD)
+gear count                                    7.89% (best 4)                   12.97% (best 4)                   12.65% (best 6)
+gear ratio scale                           0.93% (best x0.8)                 0.42% (best x0.6)                 0.43% (best x1.2)
+final_drive                                   1.51% (best 3)                    0.70% (best 3)                    1.64% (best 3)
+splitter_pct                                 0.48% (best 75)                   1.28% (best 50)                   1.61% (best 50)
+rear_wing_pct                               3.15% (best 100)                  4.14% (best 100)                   3.06% (best 50)
+tire compound                              2.22% (best soft)                 1.57% (best soft)                 1.07% (best soft)
+tire width                                 4.02% (best wide)                 3.03% (best wide)             0.93% (best standard)
+brake tier                                    0.41% (best 2)                    0.38% (best 2)                    0.26% (best 2)
+brake_bias_front_pct                       0.89% (best 62.5)                0.80% (best 68.75)                 0.50% (best 62.5)
+parameters under 0.5% on every track: 1 of 15
+
+ ✓ gates/phase2/gate-2-parameter-sweeps.test.ts (2 tests) 23022ms
+stdout | gates/phase2/gate-2-reference.test.ts > gate 2: start-line invariance of the theoretical lap > copper-quay
+copper-quay: theoretical 62.48667117918316 s at the original start
+  start at point 1: 62.48666906024391 s (-0.000%), length 1724.10 m
+  start at point 2: 62.49843204449854 s (0.019%), length 1724.10 m
+  start at point 30: 62.49521302047139 s (0.014%), length 1724.10 m
+  start at point 76: 62.49562428130226 s (0.014%), length 1724.10 m
+  start at point 86: 62.5000718272644 s (0.021%), length 1724.10 m
+  start at point 105: 62.50096732648043 s (0.023%), length 1724.10 m
+  start at point 115: 62.50099171077474 s (0.023%), length 1724.10 m
+  start at point 116: 62.48667321247994 s (0.000%), length 1724.10 m
+
+stdout | gates/phase2/gate-2-reference.test.ts > gate 2: start-line invariance of the theoretical lap > hollow-ridge
+hollow-ridge: theoretical 65.48610162150403 s at the original start
+  start at point 1: 65.48396226374399 s (-0.003%), length 2329.98 m
+  start at point 2: 65.46998844939999 s (-0.025%), length 2329.98 m
+  start at point 3: 65.47760824684526 s (-0.013%), length 2329.98 m
+  start at point 13: 65.48151451915517 s (-0.007%), length 2329.98 m
+  start at point 58: 65.47819602201683 s (-0.012%), length 2329.98 m
+  start at point 69: 65.48192826498197 s (-0.006%), length 2329.98 m
+  start at point 70: 65.4855104736701 s (-0.001%), length 2329.98 m
+  start at point 103: 65.4709165467103 s (-0.023%), length 2329.98 m
+  start at point 104: 65.48382361269304 s (-0.003%), length 2329.98 m
+  start at point 105: 65.48112790460685 s (-0.008%), length 2329.98 m
+
+ ✓ gates/sim-api/sim-api-inputs.test.ts (14 tests) 28899ms
+   ✓ SIM_API start_offset on a time trial (8)
+     ✓ absent or with both values 0 gives exactly the bytes of a request without it 1662ms
+     ✓ an offset with one value given and the other left out leaves the other at 0 2893ms
+     ✓ without an offset the car starts on the start line, on the centerline, on lap 0 1767ms
+     ✓ a non-zero offset moves the start back along the heading and sideways to the right 8700ms
+     ✓ starting behind the line: lap -1 until the line, no lap for that crossing, lap 1 carries the extra distance 420ms
+     ✓ different offsets give different replay hashes, and the same offset the same bytes 5236ms
+     ✓ accepts the ends of both ranges 1107ms
+   ✓ SIM_API penalty_s on race cars (6)
+     ✓ absent or 0 gives exactly the bytes of a request without it 2845ms
+     ✓ a penalty is added to the car’s penalty and total time and changes nothing else on track 1420ms
+     ✓ the replay carries one stewards penalty event for it, at time 0 on lap 1 676ms
+     ✓ can change the classified order, and gaps are measured from the classified winner 1433ms
+     ✓ accepts 600 and refuses anything outside 0 to 600 or not a number 716ms
+stdout | gates/phase2/gate-2-reference.test.ts > gate 2: start-line invariance of the theoretical lap > long-reach
+long-reach: theoretical 55.482397930650095 s at the original start
+  start at point 1: 55.4807577710108 s (-0.003%), length 2607.41 m
+  start at point 2: 55.47735537550235 s (-0.009%), length 2607.41 m
+  start at point 3: 55.49509065261328 s (0.023%), length 2607.41 m
+  start at point 4: 55.4920233707682 s (0.017%), length 2607.41 m
+  start at point 14: 55.48875415725918 s (0.011%), length 2607.41 m
+  start at point 22: 55.4734151940266 s (-0.016%), length 2607.41 m
+  start at point 23: 55.48239309916358 s (-0.000%), length 2607.41 m
+  start at point 31: 55.49099479407843 s (0.015%), length 2607.41 m
+  start at point 32: 55.49078457714981 s (0.015%), length 2607.41 m
+  start at point 37: 55.48521717261006 s (0.005%), length 2607.41 m
+  start at point 38: 55.49101745083916 s (0.016%), length 2607.41 m
+  start at point 39: 55.485437891767596 s (0.005%), length 2607.41 m
+  start at point 48: 55.48224809460739 s (-0.000%), length 2607.41 m
+  start at point 56: 55.492011767585154 s (0.017%), length 2607.41 m
+  start at point 65: 55.49007032981524 s (0.014%), length 2607.41 m
+  start at point 66: 55.484250116331665 s (0.003%), length 2607.41 m
+  start at point 67: 55.48159387782109 s (-0.001%), length 2607.41 m
+  start at point 68: 55.48319555732097 s (0.001%), length 2607.41 m
+
+ ✓ gates/phase2/gate-2-reference.test.ts (19 tests) 31709ms
+   ✓ gate 2 item 2: lap time within 3% of the theoretical speed-profile lap (3)
+     ✓ hollow-ridge 307ms
+     ✓ long-reach 330ms
+   ✓ gate 2: determinism (5)
+     ✓ the same request twice gives byte-identical output, in this process and two fresh ones 7021ms
+     ✓ record_replay: false gives the same telemetry and replay hash 3033ms
+     ✓ the seed does not change a time trial (only the hash of the request) 8074ms
+     ✓ cosmetic fields, car_id and name do not change a time trial 1397ms
+   ✓ gate 2: start-line invariance of the theoretical lap (3)
+     ✓ copper-quay 1477ms
+     ✓ hollow-ridge 1935ms
+     ✓ long-reach 3696ms
+stdout | gates/phase3/gate-3-balance.test.ts > gate 3: where the balance data comes from > every candidate design re-scores to its stored time on all eight protocol tracks
+gate 3: 66 candidates x 8 tracks re-scored, 0 differ from balance.json
+
+stdout | gates/phase3/gate-3-balance.test.ts > gate 3: where the balance data comes from > each winner is a legal car and the best candidate for its objective
+gate 3 winner tight: stored 182.255 s (tight search), best of the re-scored pool 182.255 s (tight search), cost 99.986, mass 651.78 kg
+gate 3 winner mixed: stored 191.548 s (width standard on mixed), best of the re-scored pool 191.548 s (width standard on mixed), cost 99.974, mass 654.48 kg
+gate 3 winner fast: stored 157.016 s (brake_tier 2 on fast), best of the re-scored pool 157.016 s (brake_tier 2 on fast), cost 99.991, mass 674.62 kg
+gate 3 winner public: stored 537.481 s (public polished), best of the re-scored pool 537.481 s (public polished), cost 99.998, mass 655.8 kg
+gate 3 winner protocol: stored 1254.738 s (protocol polished), best of the re-scored pool 1254.738 s (protocol polished), cost 99.965, mass 653.76 kg
+
+stdout | gates/phase3/gate-3-balance.test.ts > gate 3 item 1: tight and fast winners differ in at least 3 parameters > counts the parameters that differ
+gate 3 item 1: 8 of 13 differ: track_width (1.588 / 1.502), weight_distribution (42.9 / 40.5), engine_tier (3 / 5), gearing (3 gears, overall 8.76/6.87/5.57 / 3 gears, overall 9.41/5.42/4.20), splitter (74.4 / 60.5), tire_compound (soft / hard), tire_width (wide / standard), brake_bias (66.3 / 61.5)
+
+stdout | gates/phase3/gate-3-balance.test.ts > gate 3 item 2: every parameter changes lap time by at least 0.5% on some track > sweeps every parameter from the reference car (the sweep the balance report states)
+gate 3 item 2 from the reference car: wheelbase 1.215% [wheelbase 1.17/0.92/1.22]
+gate 3 item 2 from the reference car: track_width 0.698% [track_width 0.12/0.24/0.70]
+gate 3 item 2 from the reference car: weight_distribution 5.802% [weight_distribution 5.80/5.12/3.59]
+gate 3 item 2 from the reference car: roll_stiffness 3.287% [roll_stiffness 3.21/3.29/2.60]
+gate 3 item 2 from the reference car: engine_tier 17.186% [engine_tier 4.75/8.20/17.19]
+gate 3 item 2 from the reference car: drivetrain 9.804% [drivetrain 9.21/9.80/8.41]
+gate 3 item 2 from the reference car: gearing 23.306% [gearing: final drive 2.58/6.15/23.31; gearing: gear count 3.92/4.70/22.86]
+gate 3 item 2 from the reference car: splitter 2.845% [splitter 0.49/1.34/2.85]
+gate 3 item 2 from the reference car: rear_wing 3.615% [rear_wing 2.66/3.31/3.61]
+gate 3 item 2 from the reference car: tire_compound 2.291% [tire_compound 2.29/1.76/1.05]
+gate 3 item 2 from the reference car: tire_width 4.602% [tire_width 4.60/3.97/1.49]
+gate 3 item 2 from the reference car: brake_tier 0.274% DEAD [brake_tier 0.27/0.26/0.18]
+gate 3 item 2 from the reference car: brake_bias 1.384% [brake_bias 1.38/0.86/0.87]
+
+stdout | gates/phase3/gate-3-balance.test.ts > gate 3 item 2: every parameter changes lap time by at least 0.5% on some track > reproduces the stored sweep point for point where the values coincide
+gate 3 item 2: 282 stored sweep points re-run, 0 differ
+
+stdout | gates/phase3/gate-3-balance.test.ts > gate 3 item 3: no parameter sits at the same bound in every optimizer winner > tabulates every parameter over the five winners
+gate 3 item 3 wheelbase: 2.2 / 2.2 / 2.2 / 2.2 / 2.2 | bounds min / min / min / min / min | SAME BOUND IN EVERY WINNER
+gate 3 item 3 track_width: 1.588 / 1.533 / 1.502 / 1.555 / 1.521 | bounds - / - / min / - / min
+gate 3 item 3 weight_distribution: 42.9 / 41.7 / 40.5 / 41.8 / 41.7 | bounds - / - / min / - / -
+gate 3 item 3 roll_stiffness: 55 / 56 / 55.1 / 54.4 / 55.8 | bounds - / - / - / - / -
+gate 3 item 3 engine_tier: 3 / 4 / 5 / 4 / 4 | bounds - / - / max / - / -
+gate 3 item 3 drivetrain: RWD / RWD / RWD / RWD / RWD | bounds - / - / - / - / - | same choice in every winner
+gate 3 item 3 gearing: 3 gears, overall 8.76/6.87/5.57 / 3 gears, overall 7.08/5.67/4.72 / 3 gears, overall 9.41/5.42/4.20 / 3 gears, overall 7.27/5.48/4.41 / 3 gears, overall 7.40/5.57/4.65 | bounds - / - / - / - / -
+gate 3 item 3 splitter: 74.4 / 87.8 / 60.5 / 60.6 / 86.3 | bounds - / - / - / - / -
+gate 3 item 3 rear_wing: 65.7 / 87.8 / 66.2 / 60.6 / 89 | bounds - / - / - / - / -
+gate 3 item 3 tire_compound: soft / medium / hard / soft / medium | bounds min / - / max / min / -
+gate 3 item 3 tire_width: wide / standard / standard / standard / standard | bounds max / - / - / - / -
+gate 3 item 3 brake_tier: 2 / 2 / 2 / 2 / 2 | bounds - / - / - / - / - | same choice in every winner
+gate 3 item 3 brake_bias: 66.3 / 62.5 / 61.5 / 63.9 / 62.4 | bounds - / - / - / - / -
+
+stdout | gates/phase3/gate-3-balance.test.ts > gate 3 item 4: random designs spread at least 8%, the reference is within 5% of the best > QA's own random valid designs spread at least 8% on every public track
+gate 3 item 4 QA sample copper-quay: 200 designs (628 draws refused), 0 dnf, P5 190.122 median 197.506 P95 214.419, spread 12.3%
+gate 3 item 4 QA sample hollow-ridge: 200 designs (628 draws refused), 0 dnf, P5 200.481 median 209.404 P95 229.566, spread 13.9%
+gate 3 item 4 QA sample long-reach: 200 designs (628 draws refused), 0 dnf, P5 167.614 median 177.151 P95 196.573, spread 16.3%
+
+stdout | gates/phase2/gate-2-random-designs.test.ts
+item 3: 500 designs x 3 tracks x 3 laps on WASM, 5 workers: wall 123.0 s, simulator time 605.4 s
+
+stdout | gates/phase2/gate-2-random-designs.test.ts > gate 2 item 3: the design generator > produces 500 valid designs covering the whole legal space, corners included
+designs: 18 hand-picked corners + random
+  engine tiers [[5,104],[1,99],[3,102],[4,97],[2,98]], drivetrains [["RWD",172],["FWD",166],["AWD",162]]
+  gear counts [[6,89],[4,76],[1,92],[2,91],[3,77],[5,75]], compounds [["soft",129],["medium",171],["hard",200]], widths [["standard",169],["wide",143],["narrow",188]], brake tiers [[2,167],[1,175],[3,158]]
+  wheelbase_m: 62 at 2.2, 58 at 3.2
+  track_width_m: 72 at 1.5, 69 at 2
+  weight_dist_front_pct: 78 at 40, 73 at 60
+  roll_stiffness_front_pct: 90 at 30, 67 at 70
+  final_drive: 77 at 2, 60 at 6
+  splitter_pct: 105 at 0, 67 at 100
+  rear_wing_pct: 85 at 0, 69 at 100
+  brake_bias_front_pct: 66 at 50, 71 at 75
+  gear_ratio (first): 14 at 0.5, 196 at 5
+  gear_ratio (last): 182 at 0.5, 46 at 5
+
+stdout | gates/phase2/gate-2-random-designs.test.ts > gate 2 item 3: at least 99% of 500 random valid designs finish 3 laps on every public track > copper-quay
+copper-quay: 500/500 finished 3 laps (100.0%), 500 with every lap clean; 0 took a track-limits penalty, 0 had an off_track incident, 0 spun, 0 missed a gate
+
+stdout | gates/phase2/gate-2-random-designs.test.ts > gate 2 item 3: at least 99% of 500 random valid designs finish 3 laps on every public track > hollow-ridge
+hollow-ridge: 500/500 finished 3 laps (100.0%), 500 with every lap clean; 0 took a track-limits penalty, 0 had an off_track incident, 0 spun, 0 missed a gate
+
+stdout | gates/phase2/gate-2-random-designs.test.ts > gate 2 item 3: at least 99% of 500 random valid designs finish 3 laps on every public track > long-reach
+long-reach: 500/500 finished 3 laps (100.0%), 500 with every lap clean; 0 took a track-limits penalty, 0 had an off_track incident, 0 spun, 0 missed a gate
+
+stdout | gates/phase2/gate-2-random-designs.test.ts > gate 2 item 3 findings: lap time against each design own theoretical lap > distribution, worst cases, and classes of design
+copper-quay: best flying lap vs theoretical over 500 finishers: min -0.26%, median 0.65%, p90 1.24%, p99 1.79%, max 2.31%; over 3%: 0
+  2.31% #366 T4 FWD 6g: best 68.341 vs 66.798; incidents none
+    wb 2.2 tw 1.614 wd 44.495 roll 30 | T4 FWD gears [4.594, 4.56, 3.742, 3.238, 1.332, 1.33] fd 3.204 | aero 0/68.361 | soft narrow | brakes T1 bias 69.8
+  2.30% #187 T5 FWD 6g: best 68.68 vs 67.139; incidents none
+    wb 2.903 tw 1.5 wd 43.67 roll 38.369 | T5 FWD gears [3.955, 3.267, 3.178, 1.436, 1.081, 0.577] fd 4.294 | aero 32.639/48.654 | soft narrow | brakes T2 bias 75
+  2.22% #0 all chassis minimum, tier 5 RWD, soft standard, no aero: best 64.065 vs 62.673; incidents none
+    wb 2.2 tw 1.5 wd 40 roll 30 | T5 RWD gears [3.1, 2.2, 1.65, 1.3, 1.05, 0.88] fd 3.7 | aero 0/0 | soft standard | brakes T2 bias 75
+  1.95% #370 T3 RWD 6g: best 66.349 vs 65.08; incidents none
+    wb 3.051 tw 1.8 wd 40 roll 37.532 | T3 RWD gears [4.92, 4.693, 2.576, 2.169, 1.836, 1.114] fd 3.033 | aero 65.619/0 | soft narrow | brakes T2 bias 68.063
+  1.93% #184 T2 FWD 6g: best 66.824 vs 65.56; incidents none
+    wb 2.766 tw 1.746 wd 46.762 roll 53.235 | T2 FWD gears [5, 4.212, 3.144, 2.587, 1.922, 0.5] fd 2.688 | aero 0/54.582 | soft standard | brakes T3 bias 65.335
+hollow-ridge: best flying lap vs theoretical over 500 finishers: min -0.04%, median 0.56%, p90 1.31%, p99 2.20%, max 2.81%; over 3%: 0
+  2.81% #366 T4 FWD 6g: best 71.657 vs 69.7; incidents none
+    wb 2.2 tw 1.614 wd 44.495 roll 30 | T4 FWD gears [4.594, 4.56, 3.742, 3.238, 1.332, 1.33] fd 3.204 | aero 0/68.361 | soft narrow | brakes T1 bias 69.8
+  2.51% #187 T5 FWD 6g: best 70.999 vs 69.262; incidents none
+    wb 2.903 tw 1.5 wd 43.67 roll 38.369 | T5 FWD gears [3.955, 3.267, 3.178, 1.436, 1.081, 0.577] fd 4.294 | aero 32.639/48.654 | soft narrow | brakes T2 bias 75
+  2.36% #0 all chassis minimum, tier 5 RWD, soft standard, no aero: best 67.3 vs 65.75; incidents none
+    wb 2.2 tw 1.5 wd 40 roll 30 | T5 RWD gears [3.1, 2.2, 1.65, 1.3, 1.05, 0.88] fd 3.7 | aero 0/0 | soft standard | brakes T2 bias 75
+  2.28% #461 T4 RWD 6g: best 66.692 vs 65.203; incidents none
+    wb 3.156 tw 1.582 wd 54.832 roll 54.665 | T4 RWD gears [3.184, 2.64, 2.103, 1.502, 1.138, 0.729] fd 2.424 | aero 8.157/83.882 | soft standard | brakes T2 bias 50
+  2.23% #96 T4 FWD 6g: best 68.623 vs 67.127; incidents none
+    wb 2.2 tw 1.637 wd 42.035 roll 32.486 | T4 FWD gears [5, 3.847, 2.493, 2.335, 2.2, 0.5] fd 2 | aero 53.121/9.674 | soft wide | brakes T3 bias 70.57
+long-reach: best flying lap vs theoretical over 500 finishers: min -0.00%, median 0.43%, p90 1.10%, p99 2.78%, max 3.95%; over 3%: 2
+  3.95% #181 T4 AWD 5g: best 57.839 vs 55.643; incidents none
+    wb 2.925 tw 1.5 wd 53.322 roll 32.316 | T4 AWD gears [4.766, 2.216, 1.641, 1.448, 1.116] fd 2.928 | aero 0/88.112 | hard narrow | brakes T2 bias 75
+  3.38% #197 T5 AWD 6g: best 57.076 vs 55.208; incidents none
+    wb 2.972 tw 1.97 wd 42.268 roll 41.459 | T5 AWD gears [4.419, 2.911, 2.658, 2.539, 1.445, 1.036] fd 2 | aero 0.214/56.844 | hard narrow | brakes T2 bias 63.887
+  2.97% #366 T4 FWD 6g: best 58.352 vs 56.67; incidents none
+    wb 2.2 tw 1.614 wd 44.495 roll 30 | T4 FWD gears [4.594, 4.56, 3.742, 3.238, 1.332, 1.33] fd 3.204 | aero 0/68.361 | soft narrow | brakes T1 bias 69.8
+  2.87% #187 T5 FWD 6g: best 56.84 vs 55.252; incidents none
+    wb 2.903 tw 1.5 wd 43.67 roll 38.369 | T5 FWD gears [3.955, 3.267, 3.178, 1.436, 1.081, 0.577] fd 4.294 | aero 32.639/48.654 | soft narrow | brakes T2 bias 75
+  2.85% #192 T5 RWD 6g: best 56.602 vs 55.036; incidents none
+    wb 2.444 tw 1.5 wd 60 roll 47.638 | T5 RWD gears [3.529, 3.517, 2.814, 2.143, 1.814, 1.241] fd 2.71 | aero 0/30.128 | medium narrow | brakes T3 bias 71.931
+by drivetrain:
+  AWD: 486/486 finished, mean 0.51%, median 0.51%, p90 1.04%, max 3.95%
+  FWD: 498/498 finished, mean 0.68%, median 0.62%, p90 1.35%, max 2.97%
+  RWD: 516/516 finished, mean 0.56%, median 0.53%, p90 1.26%, max 2.85%
+by gears:
+  1: 276/276 finished, mean 0.22%, median 0.03%, p90 0.67%, max 2.71%
+  2: 273/273 finished, mean 0.49%, median 0.50%, p90 1.01%, max 2.04%
+  3: 231/231 finished, mean 0.51%, median 0.52%, p90 0.99%, max 2.20%
+  4: 228/228 finished, mean 0.64%, median 0.64%, p90 1.13%, max 2.78%
+  5: 225/225 finished, mean 0.71%, median 0.67%, p90 1.27%, max 3.95%
+  6: 267/267 finished, mean 0.96%, median 0.90%, p90 1.85%, max 3.38%
+by engine tier:
+  1: 297/297 finished, mean 0.46%, median 0.49%, p90 0.91%, max 1.77%
+  2: 294/294 finished, mean 0.48%, median 0.50%, p90 1.02%, max 2.16%
+  3: 306/306 finished, mean 0.63%, median 0.61%, p90 1.22%, max 2.20%
+  4: 291/291 finished, mean 0.63%, median 0.57%, p90 1.39%, max 3.95%
+  5: 312/312 finished, mean 0.72%, median 0.59%, p90 1.57%, max 3.38%
+by compound:
+  hard: 600/600 finished, mean 0.50%, median 0.50%, p90 1.02%, max 3.95%
+  medium: 513/513 finished, mean 0.54%, median 0.53%, p90 1.19%, max 2.85%
+  soft: 387/387 finished, mean 0.78%, median 0.75%, p90 1.69%, max 2.97%
+by tire width:
+  narrow: 564/564 finished, mean 0.66%, median 0.61%, p90 1.36%, max 3.95%
+  standard: 507/507 finished, mean 0.58%, median 0.53%, p90 1.23%, max 2.36%
+  wide: 429/429 finished, mean 0.49%, median 0.48%, p90 1.08%, max 2.23%
+by brake tier:
+  1: 525/525 finished, mean 0.54%, median 0.51%, p90 1.23%, max 2.97%
+  2: 501/501 finished, mean 0.62%, median 0.58%, p90 1.26%, max 3.95%
+  3: 474/474 finished, mean 0.59%, median 0.57%, p90 1.19%, max 2.85%
+
+ ✓ gates/phase2/gate-2-random-designs.test.ts (8 tests) 123562ms
+stdout | gates/phase4/gate-4-racing.test.ts > gate 4 item 1: 8 cars, 10 laps, 200 seeds, every race finishes > copper-quay: every race finishes with no stuck or deadlocked car
+gate 4 item 1 copper-quay: 200/200 races finished clean, 0 dnf cars, 0.03 contacts per race, largest average-lap to best-lap ratio 1.091
+
+stdout | gates/phase3/gate-3-balance.test.ts > gate 3 item 4: random designs spread at least 8%, the reference is within 5% of the best > the report's own sample regenerates from its seed and re-scores to its percentiles
+gate 3 item 4 report sample copper-quay: P5 191.983 median 202.647 P95 239.371 spread 23.38% (stored 23.38%)
+gate 3 item 4 report sample hollow-ridge: P5 204.166 median 216.254 P95 279.677 spread 34.92% (stored 34.92%)
+gate 3 item 4 report sample long-reach: P5 170.685 median 187.481 P95 252.077 spread 43.41% (stored 43.41%)
+
+stdout | gates/phase3/gate-3-balance.test.ts > gate 3 item 4: random designs spread at least 8%, the reference is within 5% of the best > the reference car is within 5% of the best car over the public tracks
+gate 3 item 4 reference: 556.280 s over the public tracks, best car 537.481 s, gap 3.498%; against each track's own best car: copper-quay 4.961%, hollow-ridge 4.476%, long-reach 4.998%
+
+stdout | gates/phase3/gate-3-balance.test.ts > gate 3 item 6: no valid design beats the physical lower bound on lap time > no car exceeds its drag-limited top speed or the grip of its tires
+gate 3 item 6 physical limits over 4131 time trials: closest top speed 1.03 km/h under the drag limit; largest share of the tire limit: cornering 0.859, acceleration 0.736, braking 0.757
+
+stdout | gates/phase3/gate-3-balance.test.ts > gate 3 item 6: no valid design beats the physical lower bound on lap time > no clean lap is more than 0.5% quicker than the car own theoretical lap
+gate 3 item 6 laps: 12393 clean laps in 4131 time trials; 81 are quicker than the car own theoretical lap, the furthest by 0.127%
+  report sample on hollow-ridge: lap 2 82.847 s, theoretical 82.952 s (-0.127%)
+  report sample on copper-quay: lap 2 170.258 s, theoretical 170.377 s (-0.070%)
+  report sample on copper-quay: lap 3 170.258 s, theoretical 170.377 s (-0.070%)
+  report sample on copper-quay: lap 2 171.336 s, theoretical 171.43 s (-0.055%)
+  report sample on copper-quay: lap 3 171.336 s, theoretical 171.43 s (-0.055%)
+
+ ✓ gates/phase3/gate-3-balance.test.ts (19 tests) 225369ms
+   ✓ gate 3: where the balance data comes from (3)
+     ✓ every candidate design re-scores to its stored time on all eight protocol tracks 39800ms
+   ✓ gate 3 item 2: every parameter changes lap time by at least 0.5% on some track (3)
+     ✓ sweeps every parameter from the reference car (the sweep the balance report states) 19852ms
+   ✓ gate 3 item 4: random designs spread at least 8%, the reference is within 5% of the best (3)
+     ✓ QA's own random valid designs spread at least 8% on every public track 35453ms
+     ✓ the report's own sample regenerates from its seed and re-scores to its percentiles 128487ms
+     ✓ the reference car is within 5% of the best car over the public tracks 423ms
+   ✓ gate 3 item 6: no valid design beats the physical lower bound on lap time (2)
+     ✓ no car exceeds its drag-limited top speed or the grip of its tires 1032ms
+stdout | gates/phase4/gate-4-racing.test.ts > gate 4 item 1: 8 cars, 10 laps, 200 seeds, every race finishes > hollow-ridge: every race finishes with no stuck or deadlocked car
+gate 4 item 1 hollow-ridge: 200/200 races finished clean, 0 dnf cars, 0.36 contacts per race, largest average-lap to best-lap ratio 1.076
+
+stdout | gates/phase4/gate-4-racing.test.ts > gate 4 item 1: 8 cars, 10 laps, 200 seeds, every race finishes > long-reach: every race finishes with no stuck or deadlocked car
+gate 4 item 1 long-reach: 200/200 races finished clean, 0 dnf cars, 0.44 contacts per race, largest average-lap to best-lap ratio 1.079
+
+stdout | gates/phase4/gate-4-racing.test.ts > gate 4 item 2: a 2% faster car starting last gains a place in at least 90% of seeds > grip on copper-quay
+gate 4 item 2 grip copper-quay: gap 1.982% (fast 638.097 s top 176.15 km/h, field 650.998 s top 174.7 km/h); gained 200/200 (100.0%), places P1..P8 0 6 43 144 1 6 0 0, 0 dnf cars, 0.30 contacts per race
+
+stdout | gates/phase4/gate-4-racing.test.ts > gate 4 item 2: a 2% faster car starting last gains a place in at least 90% of seeds > grip on hollow-ridge
+gate 4 item 2 grip hollow-ridge: gap 1.998% (fast 669.703 s top 202.35 km/h, field 683.357 s top 201.63 km/h); gained 200/200 (100.0%), places P1..P8 0 27 155 18 0 0 0 0, 0 dnf cars, 0.13 contacts per race
+
+stdout | gates/phase4/gate-4-racing.test.ts > gate 4 item 2: a 2% faster car starting last gains a place in at least 90% of seeds > grip on long-reach
+gate 4 item 2 grip long-reach: gap 2.016% (fast 564.992 s top 208.89 km/h, field 576.615 s top 208.29 km/h); gained 198/200 (99.0%), places P1..P8 1 8 25 45 82 32 5 2, 0 dnf cars, 0.26 contacts per race
+
+stdout | gates/phase4/gate-4-racing.test.ts > gate 4 item 2: a 2% faster car starting last gains a place in at least 90% of seeds > power on copper-quay
+gate 4 item 2 power copper-quay: gap 1.986% (fast 634.955 s top 187.12 km/h, field 647.819 s top 175.04 km/h); gained 200/200 (100.0%), places P1..P8 0 0 8 181 3 0 8 0, 0 dnf cars, 0.23 contacts per race
+
+stdout | gates/phase4/gate-4-racing.test.ts > gate 4 item 2: a 2% faster car starting last gains a place in at least 90% of seeds > power on hollow-ridge
+gate 4 item 2 power hollow-ridge: gap 1.976% (fast 660.997 s top 214.08 km/h, field 674.319 s top 202.1 km/h); gained 200/200 (100.0%), places P1..P8 8 124 68 0 0 0 0 0, 0 dnf cars, 0.36 contacts per race
+
+stdout | gates/phase4/gate-4-racing.test.ts > gate 4 item 2: a 2% faster car starting last gains a place in at least 90% of seeds > power on long-reach
+gate 4 item 2 power long-reach: gap 2.016% (fast 553.601 s top 225.77 km/h, field 564.992 s top 208.89 km/h); gained 199/200 (99.5%), places P1..P8 0 2 8 50 88 48 3 1, 0 dnf cars, 0.13 contacts per race
+
+stdout | gates/phase4/gate-4-racing.test.ts > gate 4 item 2: a 2% faster car starting last gains a place in at least 90% of seeds > aero on copper-quay
+gate 4 item 2 aero copper-quay: gap 2.018% (fast 638.097 s top 176.15 km/h, field 651.241 s top 180.71 km/h); gained 200/200 (100.0%), places P1..P8 0 1 18 181 0 0 0 0, 0 dnf cars, 0.08 contacts per race
+
+stdout | gates/phase4/gate-4-racing.test.ts > gate 4 item 2: a 2% faster car starting last gains a place in at least 90% of seeds > aero on hollow-ridge
+gate 4 item 2 aero hollow-ridge: gap 1.998% (fast 669.703 s top 202.35 km/h, field 683.358 s top 211.54 km/h); gained 200/200 (100.0%), places P1..P8 0 6 92 71 31 0 0 0, 0 dnf cars, 0.20 contacts per race
+
+stdout | gates/phase4/gate-4-racing.test.ts > gate 4 item 2: a 2% faster car starting last gains a place in at least 90% of seeds > aero on long-reach
+gate 4 item 2 aero long-reach: gap 1.994% (fast 564.992 s top 208.89 km/h, field 576.486 s top 230.27 km/h); gained 196/200 (98.0%), places P1..P8 0 9 32 47 62 40 6 4, 0 dnf cars, 0.22 contacts per race
+
+stdout | gates/phase4/gate-4-racing.test.ts > gate 4 item 2: a 2% faster car starting last gains a place in at least 90% of seeds > winner on copper-quay
+gate 4 item 2 winner copper-quay: gap 2.002% (fast 621.322 s top 190.84 km/h, field 634.015 s top 188.91 km/h); gained 200/200 (100.0%), places P1..P8 3 27 150 5 7 8 0 0, 0 dnf cars, 0.67 contacts per race
+
+stdout | gates/phase4/gate-4-racing.test.ts > gate 4 item 2: a 2% faster car starting last gains a place in at least 90% of seeds > winner on hollow-ridge
+gate 4 item 2 winner hollow-ridge: gap 1.995% (fast 658.118 s top 217.8 km/h, field 671.518 s top 217.45 km/h); gained 200/200 (100.0%), places P1..P8 7 20 51 76 46 0 0 0, 0 dnf cars, 0.38 contacts per race
+
+stdout | gates/phase4/gate-4-racing.test.ts > gate 4 item 2: a 2% faster car starting last gains a place in at least 90% of seeds > winner on long-reach
+gate 4 item 2 winner long-reach: gap 1.976% (fast 538.776 s top 225.43 km/h, field 549.635 s top 225.41 km/h); gained 200/200 (100.0%), places P1..P8 2 8 32 61 83 13 1 0, 0 dnf cars, 0.32 contacts per race
+
+stdout | gates/phase4/gate-4-racing.test.ts > gate 4 item 2, finding: a car 2% faster on the stopwatch but not by the driver plan > plan-blind pair on copper-quay: 2% apart on solo pace, and every race finishes
+gate 4 item 2 plan-blind copper-quay: solo gap 1.964%, theoretical-lap gap 0.940% (fast 657.088 s top 143.16 km/h, field 670.251 s top 184 km/h); gained 0/200 (0.0%), places P1..P8 0 0 0 0 0 0 0 200, 0 dnf cars, 0.04 contacts per race
+
+stdout | gates/phase4/gate-4-racing.test.ts > gate 4 item 2, finding: a car 2% faster on the stopwatch but not by the driver plan > plan-blind pair on hollow-ridge: 2% apart on solo pace, and every race finishes
+gate 4 item 2 plan-blind hollow-ridge: solo gap 1.957%, theoretical-lap gap 0.294% (fast 689.474 s top 196.58 km/h, field 703.236 s top 171.87 km/h); gained 166/200 (83.0%), places P1..P8 0 0 0 0 4 101 61 34, 0 dnf cars, 0.07 contacts per race
+
+stdout | gates/phase4/gate-4-racing.test.ts > gate 4 item 2, finding: a car 2% faster on the stopwatch but not by the driver plan > plan-blind pair on long-reach: 2% apart on solo pace, and every race finishes
+gate 4 item 2 plan-blind long-reach: solo gap 1.999%, theoretical-lap gap -1.099% (fast 573.898 s top 181.05 km/h, field 585.604 s top 220.73 km/h); gained 64/200 (32.0%), places P1..P8 0 0 0 2 4 15 43 136, 0 dnf cars, 0.26 contacts per race
+
+ ✓ gates/phase4/gate-4-racing.test.ts (24 tests) 1835875ms
+   ✓ gate 4 item 1: 8 cars, 10 laps, 200 seeds, every race finishes (3)
+     ✓ copper-quay: every race finishes with no stuck or deadlocked car 193747ms
+     ✓ hollow-ridge: every race finishes with no stuck or deadlocked car 101484ms
+     ✓ long-reach: every race finishes with no stuck or deadlocked car 72359ms
+   ✓ gate 4 item 2: a 2% faster car starting last gains a place in at least 90% of seeds (12)
+     ✓ grip on copper-quay 97661ms
+     ✓ grip on hollow-ridge 102845ms
+     ✓ grip on long-reach 87012ms
+     ✓ power on copper-quay 96728ms
+     ✓ power on hollow-ridge 101417ms
+     ✓ power on long-reach 87727ms
+     ✓ aero on copper-quay 95118ms
+     ✓ aero on hollow-ridge 99495ms
+     ✓ aero on long-reach 85517ms
+     ✓ winner on copper-quay 94642ms
+     ✓ winner on hollow-ridge 102223ms
+     ✓ winner on long-reach 81581ms
+   ✓ gate 4 item 2, finding: a car 2% faster on the stopwatch but not by the driver plan (6)
+     ✓ plan-blind pair on copper-quay: 2% apart on solo pace, and every race finishes 98144ms
+     ✓ plan-blind pair on hollow-ridge: 2% apart on solo pace, and every race finishes 107872ms
+     ✓ plan-blind pair on long-reach: 2% apart on solo pace, and every race finishes 94978ms
+   ✓ gate 4 item 3: the same seed gives an identical result hash (3)
+     ✓ a race run twice in fresh processes returns the same bytes and the same hashes 4771ms
+     ✓ on every public track, 10 seeds run twice on workers with different histories agree 28181ms
+     ✓ the hash does not depend on record_replay, and does depend on the seed and the grid 2360ms
+
+ Test Files  15 passed (15)
+      Tests  593 passed | 5 expected fail (598)
+   Start at  20:10:18
+   Duration  1836.05s (tests 100%)
+
+
+Known-failing gate items in this run: 5 marked, 5 still failing as recorded.
+A green run does not mean these gate items pass; PROGRESS.md says which gates do.
+  - [still failing, as recorded] gate 3 item 2: every parameter changes lap time by at least 0.5% on some track > KNOWN FAILING (gate 3 item 2; BLOCKERS.md, "Gate 3 and gate 4: verified independently on 2026-11-26, both fail"): from the reference car every parameter moves lap time by at least 0.5% on some track; measured brake tier 0.274% at most (Copper Quay), against 0.5%
+  - [still failing, as recorded] gate 3 item 3: no parameter sits at the same bound in every optimizer winner > KNOWN FAILING (gate 3 item 3; BLOCKERS.md, "Gate 3 and gate 4: verified independently on 2026-11-26, both fail"): no parameter sits at the same bound in every optimizer winner; measured wheelbase at its 2.2 m minimum in all five winners
+  - [still failing, as recorded] gate 4 item 2, finding: a car 2% faster on the stopwatch but not by the driver plan > KNOWN FAILING (gate 4 item 2, copper-quay; BLOCKERS.md, "Gate 3 and gate 4: verified independently on 2026-11-26, both fail"): the plan-blind pair gains a place in at least 90% of seeds; measured 0 of 200 (0.0%)
+  - [still failing, as recorded] gate 4 item 2, finding: a car 2% faster on the stopwatch but not by the driver plan > KNOWN FAILING (gate 4 item 2, hollow-ridge; BLOCKERS.md, "Gate 3 and gate 4: verified independently on 2026-11-26, both fail"): the plan-blind pair gains a place in at least 90% of seeds; measured 166 of 200 (83.0%)
+  - [still failing, as recorded] gate 4 item 2, finding: a car 2% faster on the stopwatch but not by the driver plan > KNOWN FAILING (gate 4 item 2, long-reach; BLOCKERS.md, "Gate 3 and gate 4: verified independently on 2026-11-26, both fail"): the plan-blind pair gains a place in at least 90% of seeds; measured 64 of 200 (32.0%)
+
+exit 0
+20:40  up 4 days, 17:02, 4 users, load averages: 7.17 8.10 13.20

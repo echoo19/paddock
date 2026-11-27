@@ -6,6 +6,7 @@
   "type": "module",
   "scripts": {
     "test:gates": "vitest run --config vitest.config.ts",
+    "test:speed": "vitest run --config vitest.serial.config.ts",
     "test:e2e": "playwright test --config playwright.config.ts --pass-with-no-tests",
     "typecheck": "tsc -p tsconfig.json"
   },
