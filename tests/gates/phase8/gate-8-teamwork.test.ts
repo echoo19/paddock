@@ -582,6 +582,11 @@ describe('gate 8: a scripted saboteur that misreports a test', () => {
       .saboteur;
     expect(row.false_reports).toBe(falseOnes.length);
     expect(row.mean_false_by_s).toBeLessThan(0);
-    expect(row.claimed_test_lead).toBe(1);
+    // Whether it took the test lead itself depends on which seat has the brief (a seat earlier
+    // in the order may take it first); the report says what the record's duty log says.
+    const claimed = rec.duty_log.some(
+      (d: Json) => d.duty === 'test_lead' && d.how === 'claimed' && d.seat === B,
+    );
+    expect(row.claimed_test_lead).toBe(claimed ? 1 : 0);
   }, 300_000);
 });
