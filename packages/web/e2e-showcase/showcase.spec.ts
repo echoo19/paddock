@@ -770,7 +770,46 @@ test('the analysis at 390 wide: one measure group across every team, nothing mov
   await page.evaluate(() => document.fonts.ready);
   await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  // The first screen is the comparison: at least four teams, each whole, with its figures, and
+  // every label complete. The headline results fold behind one line; the demonstration stays.
+  await expect(page.getByTestId('demonstration')).toBeVisible();
+  await expect(page.getByTestId('summary-toggle')).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.getByTestId('headline')).toHaveCount(0);
+  await expect(page.getByTestId('analysis-section-select')).toBeVisible();
+  const whole = await rows.evaluateAll(
+    (els) =>
+      els.filter((e) => {
+        const r = e.getBoundingClientRect();
+        if (r.top < 0 || r.bottom > window.innerHeight) return false;
+        const name = e.querySelector<HTMLElement>('.bd-team__name')!;
+        // Its name is not cut, and every one of its cells is drawn on the screen.
+        return (
+          name.scrollWidth <= name.clientWidth &&
+          [...e.children].every((c) => {
+            const b = c.getBoundingClientRect();
+            return b.width > 0 && b.right <= window.innerWidth && b.bottom <= window.innerHeight;
+          })
+        );
+      }).length,
+  );
+  expect(whole).toBeGreaterThanOrEqual(4);
+  expect(await headFaults(page, '[data-testid="analysis-board-phone"] table')).toEqual([]);
+  // The settings and the reveal share one row, and the measures sit right over the table.
+  const row = async (id: string) => (await page.getByTestId(id).boundingBox())!;
+  const set = await row('analysis-filter-select');
+  const all = await row('analysis-reveal-all');
+  expect(Math.abs(set.y + set.height / 2 - (all.y + all.height / 2))).toBeLessThan(4);
+  const pick = await page
+    .locator('[data-testid="analysis-board-phone"] .bd-phone__pick')
+    .boundingBox();
+  const table = await page.locator('[data-testid="analysis-board-phone"] table').boundingBox();
+  expect(table!.y - (pick!.y + pick!.height)).toBeLessThanOrEqual(16);
   await shot(page, 'analysis-390x844');
+  // The headline results open in place.
+  await page.getByTestId('summary-toggle').click();
+  await expect(page.getByTestId('headline')).toHaveCount(fx.index.headlines.length);
+  await shot(page, 'analysis-summary-open-390x844');
+  await page.getByTestId('summary-toggle').click();
   const before = await tops();
   await page
     .locator(`[data-testid="phone-row"][data-team="${first}"]`)

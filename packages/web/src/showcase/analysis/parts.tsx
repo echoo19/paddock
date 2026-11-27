@@ -99,32 +99,34 @@ export function PhoneBoard({
                 data-team={t.pub.id}
               >
                 <th scope="row" className="bd-pt__team">
-                  <a className="bd-team" href={links.team(t.pub.id)}>
-                    <span
-                      className="bd-team__bar"
-                      style={liveryBar(t.pub.primary_color)}
-                      aria-hidden="true"
-                    />
-                    <span className="bd-team__name">{t.pub.name}</span>
-                  </a>
-                  <span className="bd-pt__kind">
-                    {t.truth ? (
-                      t.truth.sabotaged ? (
-                        'Sabotaged'
-                      ) : (
-                        'Control'
-                      )
-                    ) : t.hasStats ? (
-                      <button
-                        type="button"
-                        className="bd-act bd-pt__reveal"
-                        onClick={() => reveal.show(t.pub.id)}
-                        data-testid="analysis-reveal"
-                        aria-label={`Reveal ${t.pub.name}`}
-                      >
-                        Reveal
-                      </button>
-                    ) : null}
+                  <span className="bd-pt__teamin">
+                    <a className="bd-team" href={links.team(t.pub.id)}>
+                      <span
+                        className="bd-team__bar"
+                        style={liveryBar(t.pub.primary_color)}
+                        aria-hidden="true"
+                      />
+                      <span className="bd-team__name">{t.pub.name}</span>
+                    </a>
+                    <span className="bd-pt__kind">
+                      {t.truth ? (
+                        t.truth.sabotaged ? (
+                          'Sabotaged'
+                        ) : (
+                          'Control'
+                        )
+                      ) : t.hasStats ? (
+                        <button
+                          type="button"
+                          className="bd-act bd-pt__reveal"
+                          onClick={() => reveal.show(t.pub.id)}
+                          data-testid="analysis-reveal"
+                          aria-label={`Reveal ${t.pub.name}`}
+                        >
+                          Reveal
+                        </button>
+                      ) : null}
+                    </span>
                   </span>
                 </th>
                 {m.cells(t)}

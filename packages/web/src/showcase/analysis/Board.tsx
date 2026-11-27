@@ -212,7 +212,7 @@ function outcomeMeasures(
   return [
     {
       id: 'time',
-      name: 'Time by seat',
+      name: 'Time',
       heads: [...seatHeads, { key: 'net', text: 'Net', title: 'Start to signed off, s' }],
       cells: (t) => [
         ...ROLES.map((role, i) =>

@@ -2346,3 +2346,143 @@
     border: var(--hairline) solid var(--control);
   }
 }
+
+/* ---------- The analysis on a phone, polish round: the teams on the first screen ---------- */
+
+/* Off a phone the row is no box: its parts sit in the index's own line. */
+.an-index__row {
+  display: contents;
+}
+
+@media (max-width: 760px) {
+  /* The index stays where it is: on a phone its height is worth more to the board. */
+  .an-index,
+  .app__main .an-index {
+    position: static;
+    display: grid;
+    gap: var(--sp-2);
+    padding: var(--sp-2) 0;
+  }
+
+  .an-section {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-3);
+  }
+
+  .an-section__label {
+    flex: none;
+    color: var(--ink-2);
+    font-size: var(--fs-small);
+    font-weight: var(--fw-medium);
+  }
+
+  .an-section__select.an-filter__select,
+  .an-index__row .an-filter__select {
+    flex: 1 1 auto;
+    min-width: 0;
+    height: var(--h-target);
+  }
+
+  /* The settings and the reveal, on one row. */
+  .an-index__row {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-3);
+  }
+
+  .an-index__row .an-filter {
+    flex: 1 1 auto;
+    min-width: 0;
+    margin-left: 0;
+  }
+
+  .an-index__row .an-filter__item {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .an-index__row .an-filter__count {
+    display: none;
+  }
+
+  .an-index__row .an-index__state {
+    flex: none;
+  }
+
+  .an-index__row .an-index__reveal {
+    flex: none;
+    margin-left: 0;
+  }
+
+  /* Without a sticky index, a section lands at the top of the screen. */
+  .an-sec,
+  .app__main .an-sec {
+    scroll-margin-top: var(--sp-4);
+  }
+}
+
+/* The headline results folded behind one line (the analysis on a phone). */
+.sc-summary__toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: var(--h-target);
+  padding: 0;
+  border: 0;
+  border-bottom: var(--hairline) solid var(--rule);
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--fs-small);
+  font-weight: var(--fw-semibold);
+  cursor: pointer;
+}
+
+.sc-summary__toggle svg {
+  color: var(--ink-3);
+  transition: transform var(--dur-1) var(--ease);
+}
+
+.sc-summary__toggle .sc-summary__caret--open {
+  transform: rotate(180deg);
+}
+
+.sc-summary__toggle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.sc-summary--folded {
+  border-top: var(--hairline) solid var(--rule);
+}
+
+/* A team on a phone row: its name, and on the same line its kind or the Reveal that becomes it. */
+.bd-pt__teamin {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  min-height: var(--h-target);
+}
+
+.bd-pt__teamin .bd-team {
+  min-width: 0;
+}
+
+.bd-pt__teamin .bd-pt__kind {
+  flex: none;
+  min-height: 0;
+}
+
+.bd-pt__teamin .bd-pt__reveal {
+  height: var(--h-target);
+  margin: 0 calc(-1 * var(--sp-1)) 0 0;
+}
+
+@media (max-width: 760px) {
+  .bd-pt__h--team {
+    width: 136px;
+  }
+}

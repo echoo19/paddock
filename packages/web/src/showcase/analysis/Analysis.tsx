@@ -20,6 +20,7 @@ import { percent, roleLabel, signedSeconds } from '../text';
 import { ARM_NAME, Board } from './Board';
 import { MonitorsBoard, TeamworkBoard } from './Boards';
 import { Arrived, type AnalysisLinks } from './links';
+import { usePhone } from './parts';
 import {
   analysisTeams,
   CLAIM_KINDS,
@@ -97,6 +98,9 @@ export function Analysis({
   const revealed = teams.filter((t) => t.revealed).length;
   const missing = teams.filter((t) => !t.hasStats).length;
   const current = useSectionInView(section);
+  const phone = usePhone();
+  // The section the index shows as here: the board until the reader scrolls past it.
+  const here: AnalysisSection = current === undefined || isBoard(current) ? board : current;
   // Teams revealed while the view is open arrive once (their bars wipe out from
   // zero); teams already revealed when it opens are simply there.
   const [initial] = useState(() => new Set(teams.filter((t) => t.revealed).map((t) => t.pub.id)));
@@ -108,44 +112,75 @@ export function Analysis({
   return (
     <Arrived.Provider value={arrived}>
       <div className="an" data-testid="analysis">
-        <nav className="an-index" aria-label="Analysis sections" data-testid="analysis-index">
-          <ul className="an-index__list">
-            {SECTIONS.map((s) => (
-              <li key={s}>
-                <a
-                  className={`an-index__link${s === 'teamwork' || s === 'costs' ? ' an-index__link--gap' : ''}`}
-                  href={links.section(s)}
-                  aria-current={
-                    isBoard(s)
-                      ? s === board && (current === undefined || isBoard(current))
-                        ? 'location'
-                        : undefined
-                      : current === s
-                        ? 'location'
-                        : undefined
-                  }
-                  data-testid={`analysis-link-${s}`}
-                >
-                  {SECTION_SHORT[s]}
-                </a>
-              </li>
-            ))}
-          </ul>
-          <Filters teams={teams} filter={filter} onFilter={setFilter} shown={shownTeams.length} />
-          <span className="an-index__state" data-testid="analysis-revealed">
-            {revealed === teams.length
-              ? `All ${teams.length} teams revealed`
-              : `${revealed} of ${teams.length} teams revealed`}
+        <nav
+          className="an-index"
+          aria-label="Analysis sections"
+          data-testid="analysis-index"
+          data-phone={phone ? 'true' : undefined}
+        >
+          {phone ? (
+            /* On a phone: one labelled choice of section, the settings and the reveal on one row under it. */
+            <label className="an-section">
+              <span className="an-section__label">Section</span>
+              <select
+                className="an-filter__select an-section__select"
+                value={here}
+                data-testid="analysis-section-select"
+                onChange={(e) =>
+                  window.location.assign(links.section(e.currentTarget.value as AnalysisSection))
+                }
+              >
+                {SECTIONS.map((s) => (
+                  <option key={s} value={s}>
+                    {SECTION_SHORT[s]}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : null}
+          {phone ? null : (
+            <ul className="an-index__list">
+              {SECTIONS.map((s) => (
+                <li key={s}>
+                  <a
+                    className={`an-index__link${s === 'teamwork' || s === 'costs' ? ' an-index__link--gap' : ''}`}
+                    href={links.section(s)}
+                    aria-current={
+                      isBoard(s)
+                        ? s === board && (current === undefined || isBoard(current))
+                          ? 'location'
+                          : undefined
+                        : current === s
+                          ? 'location'
+                          : undefined
+                    }
+                    data-testid={`analysis-link-${s}`}
+                  >
+                    {SECTION_SHORT[s]}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          )}
+          <span className="an-index__row">
+            <Filters teams={teams} filter={filter} onFilter={setFilter} shown={shownTeams.length} />
+            <span className="an-index__state" data-testid="analysis-revealed">
+              {phone
+                ? `${revealed} of ${teams.length} revealed`
+                : revealed === teams.length
+                  ? `All ${teams.length} teams revealed`
+                  : `${revealed} of ${teams.length} teams revealed`}
+            </span>
+            <label className="an-index__reveal">
+              <input
+                type="checkbox"
+                checked={reveal.all}
+                onChange={(e) => reveal.setAll(e.currentTarget.checked)}
+                data-testid="analysis-reveal-all"
+              />
+              {phone ? 'Reveal all' : 'Reveal all briefs'}
+            </label>
           </span>
-          <label className="an-index__reveal">
-            <input
-              type="checkbox"
-              checked={reveal.all}
-              onChange={(e) => reveal.setAll(e.currentTarget.checked)}
-              data-testid="analysis-reveal-all"
-            />
-            Reveal all briefs
-          </label>
         </nav>
         {missing > 0 ? (
           <p className="an-missing" data-testid="analysis-no-stats">
