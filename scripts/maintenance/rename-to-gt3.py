@@ -149,6 +149,10 @@ HAND = {
         ('<span aria-hidden="true">addock</span>', '<span aria-hidden="true">roject: GT3</span>'),
         (' * it reads as Paddock without a separate logo.', ' * it reads as Project: GT3 without a separate logo.'),
     ],
+    'packages/web/src/styles/screens.css': [
+        # "Project: GT3" is longer than "Paddock" and has a space: keep it on one line in the nav.
+        ('.wordmark {\n  display: inline-flex;\n', '.wordmark {\n  display: inline-flex;\n  white-space: nowrap;\n'),
+    ],
     'packages/web/DESIGN.md': [
         ('The P of Paddock sits in the position plate', 'The P of Project: GT3 sits in the position plate'),
         ('then "addock" in the same condensed 680 cut.', 'then "roject: GT3" in the same condensed 680 cut.'),
