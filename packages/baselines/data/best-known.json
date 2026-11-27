@@ -1,0 +1,88 @@
+{
+  "format": "paddock-best-known-1",
+  "records": [
+    {
+      "source": "best-known.json",
+      "sim_version": "0.6.0",
+      "ruleset_id": "paddock-gt-v1",
+      "ruleset_hash": "e844a4f162816668bb8b0f42f8dc712e079c8323cbd60c1e962cfdb1d36eb0dc",
+      "laps": 3,
+      "run_seed": 20261123,
+      "tracks": [
+        {
+          "id": "copper-quay",
+          "hash": "16bb104699e3113ee0699d529874ac2ca1d190f8260d2e5d512ce73ae96cca2f"
+        },
+        {
+          "id": "hollow-ridge",
+          "hash": "602cd53481df8e36db54f76be0ee3217b815d5c4c8c730bee51aad5e66d88903"
+        },
+        {
+          "id": "long-reach",
+          "hash": "c5214f3451f8391819d35e4c20669f25beabcf1b2c3c867412c9312f3afb5a35"
+        }
+      ],
+      "total_s": 537.007,
+      "per_track": [
+        { "track_id": "copper-quay", "scored_s": 182.961, "status": "finished" },
+        { "track_id": "hollow-ridge", "scored_s": 191.354, "status": "finished" },
+        { "track_id": "long-reach", "scored_s": 162.692, "status": "finished" }
+      ],
+      "design": {
+        "ruleset": "paddock-gt-v1",
+        "chassis": {
+          "wheelbase_m": 2.2,
+          "track_width_m": 1.51,
+          "weight_dist_front_pct": 41.5,
+          "roll_stiffness_front_pct": 55.7
+        },
+        "powertrain": {
+          "engine_tier": 4,
+          "drivetrain": "RWD",
+          "gear_ratios": [3.683, 1.547, 1.08],
+          "final_drive": 4.419
+        },
+        "aero": { "splitter_pct": 87.3, "rear_wing_pct": 88.3 },
+        "tires": { "compound": "medium", "width": "standard" },
+        "brakes": { "size_tier": 2, "bias_front_pct": 62.2 }
+      },
+      "search": {
+        "optimizer": "optimizeUnlimited",
+        "seed": 104,
+        "config": {
+          "restarts": 3,
+          "initial": 48,
+          "mu": 12,
+          "lambda": 24,
+          "tournament": 3,
+          "crossoverRate": 0.6,
+          "sigmaMin": 0.01,
+          "sigmaMax": 0.35,
+          "minGain": 0.0001,
+          "stallGenerations": 10,
+          "minGenerations": 15,
+          "maxGenerations": 160,
+          "polishSteps": [0.08, 0.04, 0.02, 0.01, 0.005]
+        },
+        "injected": [
+          "reference",
+          "balance.json 0.5.1 tight winner",
+          "balance.json 0.5.1 mixed winner",
+          "balance.json 0.5.1 fast winner",
+          "balance.json 0.5.1 public winner",
+          "balance.json 0.5.1 protocol winner"
+        ],
+        "generations": 187,
+        "designs_evaluated": 5280,
+        "polish_passes": 17,
+        "restart_bests": [539.708, 541.155, 538.453],
+        "phases": [
+          { "label": "restart 1", "generations": 64, "stop": "stalled", "best_s": 539.708 },
+          { "label": "restart 2", "generations": 43, "stop": "stalled", "best_s": 541.155 },
+          { "label": "restart 3", "generations": 61, "stop": "stalled", "best_s": 538.453 },
+          { "label": "merged", "generations": 19, "stop": "stalled", "best_s": 537.412 }
+        ]
+      }
+    }
+  ]
+}
