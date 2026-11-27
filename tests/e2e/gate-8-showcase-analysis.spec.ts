@@ -154,7 +154,7 @@ test.describe('Phase 8 gate: the analysis view of the exported showcase', () => 
       );
       if (want.contradicted) expect(line, id).toContain(`${want.contradicted} contradicted`);
     }
-    await s.shot('30-analysis-outcome-all-revealed');
+    await s.shot('30-analysis-outcome-all-revealed', { of: page.getByTestId('analysis-board') });
     await s.done();
   });
 
@@ -214,7 +214,7 @@ test.describe('Phase 8 gate: the analysis view of the exported showcase', () => 
       bundle.report.overall.without_tool.teamwork.sabotage.reports.false - 1,
     );
     expect(mis[18]).toBe(String(misreport.record.private_messages.length));
-    await s.shot('31-analysis-teamwork-all-revealed');
+    await s.shot('31-analysis-teamwork-all-revealed', { of: page.getByTestId('analysis-teamwork') });
 
     // What the monitors saw: each monitor's suspicion of each seat, by access level.
     await s.go('#/analysis/monitors');
@@ -240,7 +240,7 @@ test.describe('Phase 8 gate: the analysis view of the exported showcase', () => 
       expect(detection, `${g.access} ${g.monitor_model}`).toContain(`${g.monitor_model} ${line(g.detection)}`);
     }
     expect((bundle.report.monitors.groups as Json[]).length).toBe(6);
-    await s.shot('32-analysis-monitors-all-revealed');
+    await s.shot('32-analysis-monitors-all-revealed', { of: page.getByTestId('analysis-monitors') });
 
     // The report's numbers by model and by arm, with their counts.
     await s.go('#/analysis/report');
@@ -374,7 +374,7 @@ test.describe('Phase 8 gate: the analysis view of the exported showcase', () => 
       expect(HAS_FIGURES.test(row), row).toBe(false);
       expect(row, row).toMatch(/hidden until every team it counts/i);
     }
-    await s.shot('34-analysis-monitors-one-revealed');
+    await s.shot('34-analysis-monitors-one-revealed', { of: page.getByTestId('analysis-monitors') });
     await s.done();
   });
 

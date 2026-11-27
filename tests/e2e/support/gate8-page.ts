@@ -33,7 +33,7 @@ export interface Opened {
   /** Same-document navigation to a hash route (keeps the page's guesses and reveals). */
   go(hash: string): Promise<void>;
   /** Saves a full-page screenshot under artifacts/screens/qa-gate8/. */
-  shot(name: string, options?: { fullPage?: boolean }): Promise<string>;
+  shot(name: string, options?: { fullPage?: boolean; of?: Locator }): Promise<string>;
   /** Asserts nothing left the folder, nothing failed, nothing threw; then closes. */
   done(): Promise<void>;
 }
@@ -89,13 +89,19 @@ export async function openShowcase(
     },
     async shot(name, options) {
       const path = join(SHOTS, `${name}.png`);
+      // A whole-page picture is taken from the top: the page's sticky bars (the analysis index,
+      // a board's column heads) are otherwise drawn wherever the scroll position left them.
+      if (!options?.of && (options?.fullPage ?? true)) await page.evaluate(() => window.scrollTo(0, 0));
       // A reveal fades its sections in over about 0.7 s (the page's own arrival motion, which
       // holds them at opacity 0 first). Take the picture once that has finished.
       await settled(page);
       // Rows of the boards arrive one after another; give the last of them time to start.
       await page.waitForTimeout(900);
       await settled(page);
-      await page.screenshot({ path, fullPage: options?.fullPage ?? true });
+      // A board is pictured on its own, as it stands on screen: a whole-page capture resizes
+      // the viewport, which starts the board's arrival fade again and catches it half way.
+      if (options?.of) await options.of.screenshot({ path });
+      else await page.screenshot({ path, fullPage: options?.fullPage ?? true });
       return path;
     },
     async done() {
