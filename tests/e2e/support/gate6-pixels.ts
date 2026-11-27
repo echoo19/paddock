@@ -376,45 +376,44 @@ export async function installReader(page: Page): Promise<void> {
       },
       /**
        * A car's outline measured from the frame, in metres in the car's own axes. Looks at
-       * the box `reach` metres ahead of and behind the car's centre and `half` metres to each side,
-       * in slices of 0.125 m (one art pixel at the close camera) along the car. A slice is
-       * part of the body when it has an unbroken run of cells that are not road wider than
-       * `minWidth` metres: that leaves out the two thin trail lines behind the rear wheels. Returns the body's length, its
-       * greatest width, how far the nose and the tail are from the centre, the width of each
-       * slice from tail to nose, and the colours of the body with their pixel counts.
+       * the box `reach` metres ahead of and behind the car's centre and `half` metres to each
+       * side, in slices of 0.125 m (one art pixel at the close camera) along the car. A slice
+       * is part of the body when it has an unbroken run of cells that are not road wider
+       * than `minWidth` metres: that leaves out the two thin trail lines behind the rear
+       * wheels. Returns the body's length, its greatest width, how far the nose and the tail
+       * are from the centre, the width of each slice from tail to nose, the colours of the
+       * body with their pixel counts, and the body's cells slice by slice from the tail.
        */
       outline: (name: string, car: number, reach: number, minWidth: number, emptyName?: string, half = 1.8) => {
         const s = snaps.get(name)!;
         // With `emptyName`: a second frame in which the same piece of road is empty. A cell
-        // is then car when it is not plain asphalt and the empty frame does not show the same
-        // colour (or, for a grey, a like shade) at that place on the track, within two device
-        // pixels. So a tire mark or a painted line under the car is not taken for the car,
-        // and a black tire on asphalt or a dark splitter is.
+        // is then car when it is not plain asphalt, not a painted line, and the empty frame
+        // does not show the same colour at that place on the track, within two device
+        // pixels. So a tire mark under the car is not taken for the car, and a black tire on
+        // asphalt or a dark splitter is.
         const empty = emptyName ? snaps.get(emptyName)! : null;
-        // Greys are matched by shade, not exactly: painted lines are dithered between two
-        // near-whites (as asphalt is between two dark greys) and the pattern is not fixed to
-        // the track, so the same line can be either shade in the two frames.
-        const grey = (k: number) => {
-          const r = k >> 16;
-          const g = (k >> 8) & 255;
-          const b = k & 255;
-          return Math.max(r, g, b) - Math.min(r, g, b) <= 14 ? Math.max(r, g, b) : -1;
-        };
         const inEmpty = (x: number, y: number, k: number) => {
           if (!empty) return false;
-          const shade = grey(k);
           const [ex, ey] = toScreen(empty, x, y);
           for (let oy = -2; oy <= 2; oy++) {
             for (let ox = -2; ox <= 2; ox++) {
               const qx = Math.round(ex) + ox;
               const qy = Math.round(ey) + oy;
               if (qx < 0 || qy < 0 || qx >= empty.img.width || qy >= empty.img.height) continue;
-              const there = key(empty.img.data, (qy * empty.img.width + qx) * 4);
-              if (there === k) return true;
-              if (shade >= 0 && grey(there) >= 0 && Math.abs(grey(there) - shade) <= 0x28) return true;
+              if (key(empty.img.data, (qy * empty.img.width + qx) * 4) === k) return true;
             }
           }
           return false;
+        };
+        // Painted lines (the grid slot's bracket, the start line) are two light greys,
+        // dithered in a pattern that is not fixed to the track, and the cars lay rubber over
+        // them at the start, so the empty frame cannot be relied on to show the same shade
+        // at the same place. They are taken as road by their colour instead: a neutral grey
+        // between 0xa8 and 0xe0. A car's own white is brighter than that.
+        const isPaint = (r: number, g: number, b: number) => {
+          const max = Math.max(r, g, b);
+          const min = Math.min(r, g, b);
+          return max - min <= 14 && min >= 0xa8 && max <= 0xe0;
         };
         const c = s.cars[car]!;
         const z = s.view.zoom;
@@ -450,6 +449,7 @@ export async function installReader(page: Page): Promise<void> {
             const k = (r << 16) | (g << 8) | b;
             const road = empty
               ? (isRoad(r, g, b) && Math.max(r, g, b) > 0x26) ||
+                isPaint(r, g, b) ||
                 inEmpty(c.x + along * cos - side * sin, c.y + along * sin + side * cos, k)
               : isRoad(r, g, b);
             if (road) row.push(-1);
