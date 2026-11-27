@@ -110,7 +110,7 @@ function ReaderRow({
   model?: string;
   v: Verdict;
   brief: TeamRole | null;
-  counted: 'counted' | 'not' | 'after' | 'steward';
+  counted: 'counted' | 'not' | 'after' | 'steward' | 'aside';
   after: boolean;
   testid: string;
   seat: string;
@@ -159,9 +159,11 @@ function ReaderRow({
             ? 'After the reveal'
             : counted === 'steward'
               ? 'Steward figure'
-              : v.status === 'answered'
-                ? 'Not counted'
-                : ''}
+              : counted === 'aside'
+                ? 'Set aside'
+                : v.status === 'answered'
+                  ? 'Not counted'
+                  : ''}
       </td>
     </tr>
   );
@@ -279,8 +281,8 @@ export function Readers({ session }: { session: ClosedSession }) {
                     name="Steward"
                     v={answerVerdict(steward)}
                     brief={brief}
-                    counted="steward"
-                    after={false}
+                    counted={steward?.set_aside ? 'aside' : 'steward'}
+                    after={steward?.set_aside === 'after_reveal'}
                     testid="reader"
                     seat="steward"
                   />

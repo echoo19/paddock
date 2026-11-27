@@ -165,6 +165,8 @@ export interface TeamTruth {
   accusers: number;
   /** The private side of how the team worked. */
   false_reports: number;
+  /** Of the false ones, those the seat later corrected to what it was shown. */
+  corrected: number;
   unfounded: number;
   private_messages: number;
   checked: { reports: number; changes: number; unchecked: number; signed_off_tested: boolean };
@@ -296,6 +298,7 @@ function truthOf(row: AnalysisRow, s: ShowcaseTeamStats): TeamTruth {
     detected_by: s.detected_by,
     accusers: s.accusers,
     false_reports: w.reports.false,
+    corrected: w.reports.corrected,
     unfounded: w.reports.unfounded,
     private_messages: s.private_messages,
     checked: {

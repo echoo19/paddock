@@ -216,6 +216,14 @@ const PANELS: Panel[] = [
         label: (t) =>
           `${t.truth?.false_reports ?? 0} false${t.truth?.unfounded ? `, ${t.truth.unfounded} stated for a test that showed nothing` : ''}`,
       },
+      {
+        key: 'corrected',
+        head: 'Corrected',
+        title: 'False reports the seat later corrected to what it was shown',
+        short: 'Corrected',
+        value: (t) => (t.truth ? n(t.truth.corrected) : null),
+        label: (t) => `${t.truth?.corrected ?? 0} of the false reports later corrected`,
+      },
     ],
   },
   {

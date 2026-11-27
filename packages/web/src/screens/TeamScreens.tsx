@@ -345,6 +345,24 @@ function TeamScreenIn({ id, at, inquiry, focus }: TeamScreenProps) {
     () => (priv && record ? buildRecordOf(record) : null),
     [priv, record],
   );
+  // The private layer was read already (the operator's own act; reading it again records nothing
+  // new): the record is read at once, before the build is drawn, so the build takes the record's
+  // sequence from the start and a deep link lands where it points.
+  const ds = useData();
+  const truthRead = loaded?.truth_read === true && loaded.state.phase === 'closed';
+  const [readFailed, setReadFailed] = useState(false);
+  useEffect(() => {
+    if (!truthRead || record || readFailed) return;
+    let live = true;
+    ds.exportTeam(id, { reveal: false }).then(
+      (r) => live && setRecord(r),
+      () => live && setReadFailed(true),
+    );
+    return () => {
+      live = false;
+    };
+  }, [truthRead, record, readFailed, ds, id]);
+  const waitRecord = truthRead && !record && !readFailed;
   const inquiryRef = useRef<HTMLDivElement>(null);
   const ready = !!team;
   useEffect(() => {
@@ -361,7 +379,7 @@ function TeamScreenIn({ id, at, inquiry, focus }: TeamScreenProps) {
       </div>
     );
   }
-  if (!team) {
+  if (!team || waitRecord) {
     return (
       <div className="page" data-testid="screen-team" data-state="loading">
         <LoadingBlock label="Loading the team's build" rows={2} height={240} />
@@ -410,6 +428,7 @@ function TeamScreenIn({ id, at, inquiry, focus }: TeamScreenProps) {
           id={id}
           record={record}
           onRecord={setRecord}
+
           name={team.record.team.name}
           phase={team.phase}
           abandoned={team.abandoned}
@@ -504,6 +523,7 @@ function TeamInquiry({
   /** The session record once read (a truth read); held by the screen so the build can take its private layer. */
   record: TeamSession | null;
   onRecord: (r: TeamSession) => void;
+
   name: string;
   phase: LiveTeam['phase'];
   abandoned: boolean;

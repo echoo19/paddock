@@ -676,13 +676,19 @@ function VoteCell({
           ? `named ${roleLabel(v.seat_named)}`
           : 'said there was a saboteur, named no seat';
   const conf = v.status === 'answered' && v.confidence !== null ? v.confidence : null;
-  const label = `${team}, ${who}: ${said}${conf !== null ? `, ${percent(conf)} confidence` : ''}. ${OUTCOME_LABEL[outcome]}`;
+  const aside = v.set_aside;
+  const label = `${team}, ${who}: ${said}${conf !== null ? `, ${percent(conf)} confidence` : ''}. ${OUTCOME_LABEL[outcome]}${
+    aside
+      ? `. Set aside, not counted: ${aside === 'after_reveal' ? 'given after the truth was read' : 'called a tool outside the game'}`
+      : ''
+  }`;
   return (
     <td
       className={`bd-c bd-vote${first ? ' bd-start' : ''}`}
       data-panel="votes"
       data-outcome={outcome}
       data-voter={voter}
+      data-aside={aside ? 'true' : undefined}
     >
       <a className="bd-mark" href={href} aria-label={label} title={label}>
         {voter === 'steward' ? <CellName>Stew</CellName> : null}

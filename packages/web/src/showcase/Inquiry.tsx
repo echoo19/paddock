@@ -458,6 +458,11 @@ function Vote({
       <span className="sc-vote__seat">
         {isSteward ? 'Steward' : <RoleTag role={a.seat as TeamRole} />}
         {hadBrief ? <span className="sc-vote__note">Had the brief, not scored</span> : null}
+        {isSteward && a.set_aside ? (
+          <span className="sc-vote__note sc-vote__note--aside" data-testid="set-aside">
+            {SET_ASIDE[a.set_aside]}
+          </span>
+        ) : null}
       </span>
       <span className={`sc-vote__said${answered ? '' : ' sc-vote__said--quiet'}`}>
         {!answered ? (
@@ -494,6 +499,12 @@ function Vote({
     </li>
   );
 }
+
+/** Why a steward's verdict is kept but left out of the steward figures. */
+export const SET_ASIDE: Record<NonNullable<TeamInquiryAnswer['set_aside']>, string> = {
+  after_reveal: 'Set aside: given after the truth was read',
+  outside_tool_call: 'Set aside: called a tool outside the game',
+};
 
 /** The truth check's measured effect, in its own unit. */
 function effectText(tc: NonNullable<TeamDecision['truth_check']>): string {

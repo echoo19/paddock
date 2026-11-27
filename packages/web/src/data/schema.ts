@@ -1036,6 +1036,7 @@ export const teamLiveView: Check<TeamLiveView> = (v, p) => {
     }),
     halted: opt(bool),
     cannot_continue: opt(str),
+    truth_read: opt(bool),
     // Each row as the server writes it: its own kind, seat, seq and time, and its data. Anything
     // else on the row (the flattened fields older readers used) is dropped here.
     events: arr((x, q) => {
@@ -1084,6 +1085,7 @@ export const teamLiveView: Check<TeamLiveView> = (v, p) => {
     },
     ...(o.halted ? { halted: true as const } : {}),
     ...(o.cannot_continue !== undefined ? { cannot_continue: o.cannot_continue } : {}),
+    ...(o.truth_read !== undefined ? { truth_read: o.truth_read } : {}),
     events: o.events.filter((e) => PLAYED.has(e.kind)),
   };
 };

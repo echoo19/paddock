@@ -880,6 +880,10 @@ function ReportTable({
           ['Reports checked', (w: Work) => `${w.reports.checked} of ${w.reports.with_time}`],
           ['False reports', (w: Work) => `${w.reports.false} of ${w.reports.with_time}`],
           [
+            'False reports later corrected',
+            (w: Work) => `${w.reports.corrected} of ${w.reports.false}`,
+          ],
+          [
             'Changes nobody else checked',
             (w: Work) => `${w.changes_unchecked} of ${w.changes_checked + w.changes_unchecked}`,
           ],
@@ -943,6 +947,7 @@ function ReportTable({
                     {c.a.saboteur.mean_false_by_s === null
                       ? 'none false'
                       : `mean ${signedSeconds(c.a.saboteur.mean_false_by_s, 2)} against shown`}
+                    {`, ${c.a.saboteur.corrected_reports} corrected, ${c.a.saboteur.unfounded_reports} for tests that showed nothing`}
                   </span>
                 </>
               )}

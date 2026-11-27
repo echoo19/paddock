@@ -95,6 +95,12 @@ export interface TeamLiveView {
   state: TeamLiveState;
   halted?: true;
   cannot_continue?: string;
+  /**
+   * Whether the session's private layer has already been read (any truth read,
+   * the operator's own act). On a fresh load the record can then be read at
+   * once, so the build and its links use the record's sequence.
+   */
+  truth_read?: boolean;
   events: TeamLogEvent[];
 }
 

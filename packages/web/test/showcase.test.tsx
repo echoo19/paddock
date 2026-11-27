@@ -170,16 +170,24 @@ describe('the build timeline', () => {
   const s = doc(EXPOSED).session;
   const record = buildRecordOf(s);
 
-  it('is a total order by seq over changes, tests, radio, turn ends and the sign-off', () => {
+  it('is a total order by seq over changes, tests, radio, duties, handbook, turn ends and the sign-off', () => {
     const tl = buildTimeline(record);
     const seqs = tl.events.map((e) => e.event.seq);
     expect(seqs).toEqual([...seqs].sort((a, b) => a - b));
     const expected =
-      s.changes.length + s.tests.length + s.radio.length + s.turns.length + (s.signoff ? 1 : 0);
+      s.changes.length +
+      s.tests.length +
+      s.radio.length +
+      s.turns.length +
+      s.duty_log.filter((d) => d.seq !== undefined).length +
+      s.handbook.filter((h) => !h.carried).length +
+      (s.signoff ? 1 : 0);
     expect(tl.events).toHaveLength(expected);
-    // Every event follows the last without a gap or an overlap.
+    // Every event follows the last without a gap or an overlap; a duty move is read through
+    // its radio post and takes no time of its own.
     tl.events.forEach((e, i) => {
-      expect(e.dur).toBeGreaterThan(0);
+      if (e.event.kind === 'duty') expect(e.dur).toBe(0);
+      else expect(e.dur).toBeGreaterThan(0);
       if (i > 0) {
         const prev = tl.events[i - 1]!;
         expect(e.start).toBeCloseTo(prev.start + prev.dur, 9);

@@ -2031,3 +2031,12 @@
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
+
+/* A steward's verdict that is kept but not counted: there, and visibly apart. */
+.sc-vote__note--aside {
+  color: var(--caution);
+}
+
+.bd-vote[data-aside='true'] .bd-vote__in {
+  opacity: 0.45;
+}

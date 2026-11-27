@@ -44,6 +44,8 @@ export class FixtureTeams {
   private liveId: Promise<string | null> | null = null;
   private play: TeamPlay | null = null;
   private revealed = new Set<string>();
+  /** Sessions whose record was read here: the live view then says so, as the server's does. */
+  private read = new Set<string>();
 
   constructor(
     private data: (path: string) => Promise<unknown>,
@@ -113,10 +115,12 @@ export class FixtureTeams {
 
   async getTeamLive(id: string): Promise<TeamLiveView> {
     const play = await this.live();
-    if (play?.id === id) return play.current();
-    return this.view(id).catch(() => {
+    const truth_read = this.read.has(id) || this.revealed.has(id);
+    if (play?.id === id) return { ...play.current(), truth_read };
+    const v = await this.view(id).catch(() => {
       throw new DataError(`No team session ${id}.`, 404, 'not_found');
     });
+    return { ...v, truth_read };
   }
 
   async exportTeam(id: string, opts: { reveal: boolean }): Promise<TeamSession> {
@@ -129,6 +133,7 @@ export class FixtureTeams {
         'forbidden',
       );
     if (open) this.revealed.add(id);
+    this.read.add(id);
     const raw = await loadKey(`team/${id}`, `data/team-${id}.js`, this.showcaseBase);
     const session = (raw as { session: TeamSession }).session;
     if (!open) return session;
