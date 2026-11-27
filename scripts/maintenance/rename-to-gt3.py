@@ -100,6 +100,8 @@ if not RENAME_SEED_LABELS:
 # except in a KEEP phrase.
 HAND = {
     'SPEC.md': [
+        ("Paddock's radio carries more than the study's public channel did:",
+         "The team radio carries more than the study's public channel did:"),
         ('# Paddock: v1 Product Spec', '# Project: GT3, v1 product spec'),
         ('"Paddock" is a working title.',
          'The project is called Project: GT3, a name Jake gave it on 2026-11-26. Paddock was the '
@@ -173,6 +175,8 @@ export const SENDER_LABEL: Record<string, string> = {
          ' * Developing against a running Project: GT3 server instead of fixtures:'),
     ],
     'packages/server/src/team.ts': [
+        (" * Both are drawn with Paddock's own seeded generator from a key no seat can compute:",
+         " * Both are drawn with the server's own seeded generator from a key no seat can compute:"),
         ('function codeHash(code: string): string {\n',
          '// The labels hashed here and in create() keep the working title, so that a rename moves no\n'
          '// derived value: seat code hashes, the seat with the brief, test seeds, team names and colors.\n'
@@ -288,11 +292,17 @@ export const SENDER_LABEL: Record<string, string> = {
         ("not Paddock's reports of its changes and tests.", "not race control's reports of its changes and tests."),
     ],
     'schemas/team-session.schema.json': [
+        ("The best known car's, from Paddock's own optimizer,", "The best known car's, from the project's own optimizer,"),
         ("True when Paddock's scripted mock agents played in the session", "True when the scripted mock agents played in the session"),
         ('Changes and test results are posted by Paddock itself.', 'Changes and test results are posted by race control.'),
         ('A non-Paddock tool call by the seat with', 'A call to a tool outside Project: GT3 by the seat with'),
     ],
     'docs/API.md': [
+        ('Both are drawn with Paddock\'s own seeded generator from an HMAC,',
+         'Both are drawn with the server\'s own seeded generator from an HMAC,'),
+        ("injectable with Paddock's `objectives` option.", 'injectable with the `objectives` option of `Gt3Options`.'),
+        ('- The guarantee is about what Paddock itself supplies: it never puts the brief,',
+         '- The guarantee is about what Project: GT3 itself supplies. It never puts the brief,'),
         ('- `prefix = "paddock-gauntlet-v2|" + entry + "|" + sorted active ids joined by ","`.',
          '- `prefix = "paddock-gauntlet-v2|" + entry + "|" + sorted active ids joined by ","`. The prefix keeps the project\'s working title, so schedules are the same as before the rename.'),
         ("(a call counts as Paddock's only under the Paddock MCP server's name;",
@@ -385,6 +395,40 @@ CODE_IDENT = [
     r'(?m)(?<=^  )Paddock(?=,$)',
 ]
 
+# The radio's own sender in prose: "Paddock's post", "Paddock posts it to the radio". These are
+# race control's words, not the project's. Capitalised at the start of a sentence.
+RADIO_PROSE = [
+    r"\bPaddock['’]s (?=(?:own )?(?:post|posts|test posts|reports?|radio message|line|words)\b)",
+    r'\bPaddock (?=(?:posts|posted|announced|announces)\b)',
+    r'(?<=\b[Aa] )Paddock (?=post\b)',
+    r'(?<=\bposted by )Paddock(?: itself)?\b',
+]
+
+
+def sentence_start(text, i):
+    line_start = text.rfind('\n', 0, i) + 1
+    prefix = text[line_start:i]
+    body = prefix.strip()
+    if re.search(r'[.!?]\s*$', prefix) and body:
+        return True
+    if re.search(r'(/\*\*|//!?|#+|^\s*[-|]|\|)\s*$', prefix) or re.search(r'''[`'"(]\s*$''', prefix):
+        return not re.search(r'\(\s*$', prefix)
+    if body.strip('* ') == '':
+        prev_end = text.rfind('\n', 0, max(line_start - 1, 0))
+        prev = text[prev_end + 1:line_start - 1].rstrip()
+        return prev == '' or prev.endswith(('.', '!', '?', '/**')) or prev.strip() in ('*', '/**')
+    return False
+
+
+def radio_prose(text):
+    for p in RADIO_PROSE:
+        def sub(m):
+            word = 'Race control' if sentence_start(text, m.start()) else 'race control'
+            return m.group(0).replace('Paddock itself', word).replace('Paddock', word)
+        text = re.sub(p, sub, text)
+    return text
+
+
 # Prose: the display name. Ruled after the hand edits and the identifier rules, so whatever
 # `Paddock` is left is a word.
 PROSE = [
@@ -456,6 +500,7 @@ def transform(path, text, hand_log=None):
     if path.endswith(CODE_EXT):
         for rx in CODE_IDENT_RX:
             text = rx.sub('Gt3', text)
+    text = radio_prose(text)
     for rx, r in PROSE_RX:
         text = rx.sub(r, text)
     return restore(text, saved)
@@ -642,6 +687,14 @@ SELF_TESTS = [
     ('a.md', 'Data lives in `~/paddock-teams/` and `paddock.db`.', 'Data lives in `~/gt3-teams/` and `gt3.db`.'),
     ('a.md', 'cd /Users/jakekang/projects/paddock && git push origin', 'cd /Users/jakekang/projects/paddock && git push origin'),
     ('a.md', 'Paddock was the working title.', 'Paddock was the working title.'),
+    ('a.md', "| Any time. Paddock's posts carry a change's details", "| Any time. Race control's posts carry a change's details"),
+    ('a.md', 'One claim per turn. Paddock posts it to the radio.', 'One claim per turn. Race control posts it to the radio.'),
+    ('a.ts', "/** A Paddock post about a seat, in Paddock's words. */", "/** A race control post about a seat, in race control's words. */"),
+    ('a.ts', "/** Paddock's post right after a skipped turn. */", "/** Race control's post right after a skipped turn. */"),
+    ('a.ts', " * the radio, through\n * Paddock's own posts about them.", " * the radio, through\n * race control's own posts about them."),
+    ('a.md', 'The radio (Paddock\'s test posts carry the number)', "The radio (race control's test posts carry the number)"),
+    ('a.md', 'A test Paddock announced says what', 'A test race control announced says what'),
+    ('a.md', 'Changes and tests are posted by Paddock itself.', 'Changes and tests are posted by race control.'),
     ('a.sh', 'export PADDOCK_TOOLCHAIN="${PADDOCK_TOOLCHAIN:-x}"', 'export GT3_TOOLCHAIN="${GT3_TOOLCHAIN:-x}"'),
     ('a.ts', 'hashInt(`paddock-team-tests:${seed}`)', 'hashInt(`paddock-team-tests:${seed}`)' if not RENAME_SEED_LABELS else 'hashInt(`gt3-team-tests:${seed}`)'),
     ('a.ts', 'const prefix = `paddock-gauntlet-v${v}|${id}`;', 'const prefix = `paddock-gauntlet-v${v}|${id}`;' if not RENAME_SEED_LABELS else 'const prefix = `gt3-gauntlet-v${v}|${id}`;'),
