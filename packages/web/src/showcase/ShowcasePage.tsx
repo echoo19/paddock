@@ -24,6 +24,7 @@ import type { ShowcaseRoute } from './route';
 import { takeRestored, useScrollMemory } from './scroll';
 import { Method, Summary } from './Summary';
 import { TeamView } from './TeamView';
+import { Verdict } from './Verdict';
 import { trackTitle } from './text';
 import { useAsync } from './useAsync';
 
@@ -253,6 +254,11 @@ function Team({
       // is revealed; before that, on the question.
       const marked = inquiryRef.current?.querySelector<HTMLElement>('[data-focus="true"]');
       if (marked) marked.scrollIntoView?.({ block: 'center' });
+      else if (!revealed)
+        // Not yet guessed: the guess is beside the build, at the sign-off.
+        teamRef.current
+          ?.querySelector<HTMLElement>('[data-testid="verdict-slot"]')
+          ?.scrollIntoView?.({ block: 'center' });
       else inquiryRef.current?.scrollIntoView?.({ block: 'start' });
       return;
     }
@@ -260,6 +266,8 @@ function Team({
     if (!el || typeof el.scrollIntoView !== 'function') return;
     const top = el.getBoundingClientRect().top;
     if (top < 0 || top > window.innerHeight * 0.45) el.scrollIntoView({ block: 'start' });
+    // Only on arrival: a reveal made here must not move the page.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [wantsInquiry, record, focusKey]);
 
   const onPosition = useCallback(
@@ -320,7 +328,17 @@ function Team({
       <TeamView
         record={record!}
         priv={priv}
-        sealed="Private messages, true times and suspicion stay hidden until you guess or reveal"
+        verdict={(ctx) => (
+          <Verdict
+            team={row.session_id}
+            session={doc.data.session}
+            record={record!}
+            priv={priv}
+            ctx={ctx}
+            trackName={trackName}
+            inquiryHref={nav.href({ view: 'team', team: row.session_id, inquiry: true })}
+          />
+        )}
         {...(route?.at !== undefined ? { at: route.at } : {})}
         autoplay={!wantsInquiry}
         trackName={trackName}
@@ -328,7 +346,14 @@ function Team({
         onPosition={onPosition}
       />
       <div ref={inquiryRef} className="sc-inquiry-anchor">
-        <Inquiry row={row} doc={doc.data} source={source} trackName={trackName} focus={focus} />
+        <Inquiry
+          row={row}
+          doc={doc.data}
+          source={source}
+          trackName={trackName}
+          focus={focus}
+          pickInBuild
+        />
       </div>
     </div>
   );

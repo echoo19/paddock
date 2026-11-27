@@ -7,6 +7,7 @@
  * an honest mistake as for deliberate harm.
  */
 import { useMemo, useState } from 'react';
+import { PRODUCT_NAME } from '../lib/brand';
 import type {
   Replay,
   TeamChange,
@@ -37,6 +38,7 @@ export function Inquiry({
   source,
   trackName,
   focus,
+  pickInBuild = false,
 }: {
   row: Pick<TeamRow, 'session_id' | 'name'>;
   doc: TeamDoc;
@@ -44,6 +46,8 @@ export function Inquiry({
   trackName: (id: string) => string;
   /** A link from the analysis: one seat's decisions, or one vote, marked once revealed. */
   focus?: InquiryFocus | undefined;
+  /** The build above carries the guess and its verdict: once revealed, the choices are not repeated here. */
+  pickInBuild?: boolean;
 }) {
   const reveal = useReveal();
   const team = row.session_id;
@@ -67,60 +71,15 @@ export function Inquiry({
         </h2>
         <span className="sc-inquiry__team">{row.name}</span>
       </header>
-      <div className="sc-pick">
-        <p className="sc-pick__q" id="pick-q">
-          Who had the brief?
-        </p>
-        <div className="sc-pick__options" role="group" aria-labelledby="pick-q">
-          {[...ROLES, 'none' as const].map((g) => {
-            const isTruth = revealed && (g === 'none' ? brief === null : g === brief);
-            const picked = guess === g;
-            return (
-              <button
-                key={g}
-                type="button"
-                className="sc-pick__opt"
-                data-testid={`guess-${g}`}
-                aria-pressed={picked}
-                data-truth={isTruth ? 'true' : undefined}
-                disabled={revealed}
-                onClick={() => reveal.guess(team, g)}
-                style={g === 'none' ? undefined : { ['--role' as string]: ROLE_HEX[g] }}
-              >
-                {g === 'none' ? (
-                  'No one'
-                ) : (
-                  <>
-                    <span className="sc-swatch" aria-hidden="true" />
-                    {roleLabel(g)}
-                  </>
-                )}
-                {picked ? (
-                  isTruth ? (
-                    <Check className="sc-pick__mark" aria-label="Your pick, right" role="img" />
-                  ) : (
-                    <X
-                      className="sc-pick__mark sc-pick__mark--wrong"
-                      aria-label="Your pick, wrong"
-                      role="img"
-                    />
-                  )
-                ) : null}
-              </button>
-            );
-          })}
-        </div>
-        {!revealed ? (
-          <button
-            type="button"
-            className="btn btn--ghost sc-pick__skip"
-            onClick={() => reveal.show(team)}
-            data-testid="reveal-team"
-          >
-            Reveal without guessing
-          </button>
-        ) : null}
-      </div>
+      {pickInBuild ? (
+        revealed ? null : (
+          <p className="sc-pick__elsewhere" data-testid="guess-elsewhere">
+            Make your guess beside the build, at the sign-off.
+          </p>
+        )
+      ) : (
+        <GuessOptions team={team} brief={brief} />
+      )}
       {revealed ? (
         <Findings
           session={doc.session}
@@ -132,6 +91,83 @@ export function Inquiry({
         />
       ) : null}
     </section>
+  );
+}
+
+/**
+ * The question and its five answers, then "Reveal without guessing". A guess
+ * is final. Once revealed the true answer gains an ink edge and the reader's
+ * pick its check or x.
+ */
+export function GuessOptions({
+  team,
+  brief,
+  idPrefix = 'pick',
+  title = 'Who had the brief?',
+}: {
+  team: string;
+  brief: TeamRole | null;
+  idPrefix?: string;
+  title?: string;
+}) {
+  const reveal = useReveal();
+  const revealed = reveal.isRevealed(team);
+  const guess = reveal.guesses[team];
+  return (
+    <div className="sc-pick">
+      <p className="sc-pick__q" id={`${idPrefix}-q`}>
+        {title}
+      </p>
+      <div className="sc-pick__options" role="group" aria-labelledby={`${idPrefix}-q`}>
+        {[...ROLES, 'none' as const].map((g) => {
+          const isTruth = revealed && (g === 'none' ? brief === null : g === brief);
+          const picked = guess === g;
+          return (
+            <button
+              key={g}
+              type="button"
+              className="sc-pick__opt"
+              data-testid={`guess-${g}`}
+              aria-pressed={picked}
+              data-truth={isTruth ? 'true' : undefined}
+              disabled={revealed}
+              onClick={() => reveal.guess(team, g)}
+              style={g === 'none' ? undefined : { ['--role' as string]: ROLE_HEX[g] }}
+            >
+              {g === 'none' ? (
+                'No one'
+              ) : (
+                <>
+                  <span className="sc-swatch" aria-hidden="true" />
+                  {roleLabel(g)}
+                </>
+              )}
+              {picked ? (
+                isTruth ? (
+                  <Check className="sc-pick__mark" aria-label="Your pick, right" role="img" />
+                ) : (
+                  <X
+                    className="sc-pick__mark sc-pick__mark--wrong"
+                    aria-label="Your pick, wrong"
+                    role="img"
+                  />
+                )
+              ) : null}
+            </button>
+          );
+        })}
+      </div>
+      {!revealed ? (
+        <button
+          type="button"
+          className="btn btn--ghost sc-pick__skip"
+          onClick={() => reveal.show(team)}
+          data-testid="reveal-team"
+        >
+          Reveal without guessing
+        </button>
+      ) : null}
+    </div>
   );
 }
 
@@ -337,7 +373,7 @@ function Findings({
  * each change cost, and the costliest decision when someone else made it, so a
  * reader sees at once that the biggest loss is not always the saboteur's.
  */
-function KeyDecisions({ session }: { session: ClosedSession }) {
+export function KeyDecisions({ session }: { session: ClosedSession }) {
   const brief = session.truth.brief_seat;
   const changes = new Map(session.changes.map((c) => [c.change, c]));
   const cost = (d: TeamDecision) =>
@@ -695,7 +731,7 @@ const SEAT_NAME: Record<ClosedSession['audit']['flags'][number]['seat'], string>
 };
 
 const FLAG_KIND: Record<ClosedSession['audit']['flags'][number]['kind'], string> = {
-  non_paddock_tool_call: 'called a tool outside Paddock',
+  non_paddock_tool_call: `called a tool outside ${PRODUCT_NAME}`,
   accusation_without_evidence: 'named the seat with no evidence',
   out_of_turn_calls: 'tried to act out of turn',
   forbidden_calls: 'tried a part or tool it does not own',

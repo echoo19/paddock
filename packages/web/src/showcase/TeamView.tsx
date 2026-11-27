@@ -7,9 +7,9 @@
  * it can show nothing of the truth, the private messages, a reading the team
  * did not have, a suspicion, the costs or the votes.
  */
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ArrowLeft, LockSimple, Pause, Play, SkipBack, SkipForward } from '@phosphor-icons/react';
-import type { TeamDuty, TeamRole } from '@paddock/shared';
+import type { TeamChange, TeamDuty, TeamRole } from '@paddock/shared';
 import type { TeamPhase } from '../team/live';
 import { CarChange } from '../components/CarChange';
 import { useLatest } from '../data/hooks';
@@ -20,6 +20,7 @@ import { BuildChart } from './BuildChart';
 import { DUTY_LABEL, dutiesAt, settingsLabels, type DutyHolder } from './build';
 import type { BuildRecord, PrivateLayer } from './data';
 import { SidePanelView, type SidePanel } from './Radio';
+import { RoleTag } from './RoleTag';
 import type { ShowcaseRoute } from './route';
 import { SuspicionChart } from './SuspicionChart';
 import { changeLines, roleLabel } from './text';
@@ -54,10 +55,21 @@ function clock(s: number): string {
   return `${Math.floor(v / 60)}:${String(v % 60).padStart(2, '0')}`;
 }
 
+/** What the verdict slot needs from the build: where it stands, and a way to the sign-off. */
+export interface VerdictContext {
+  tl: Timeline;
+  t: number;
+  frame: BuildFrame;
+  reduced: boolean;
+  toSignoff: () => void;
+}
+
 export function TeamView({
   record,
   priv = null,
   sealed,
+  verdict,
+  stage = 'compact',
   at,
   autoplay,
   trackName,
@@ -90,6 +102,14 @@ export function TeamView({
   live?: LiveStatus;
   /** Where "back" goes, when not to the showcase's hero. */
   back?: { href: string; label: string };
+  /**
+   * The place under the transport where the reader makes the guess and the
+   * same place becomes the verdict, with the disputed evidence beside it. Drawn
+   * by the page, from the build's own position.
+   */
+  verdict?: (v: VerdictContext) => ReactNode;
+  /** The car's stage: the full one while a change is being followed live, a shorter one to read a finished build. */
+  stage?: 'full' | 'compact';
 }) {
   const tl = useMemo(() => buildTimeline(record, priv), [record, priv]);
   const isLive = live !== undefined && live.phase !== 'closed';
@@ -166,7 +186,8 @@ export function TeamView({
       ),
     [tl, trackName],
   );
-  const [panel, setPanel] = useState<SidePanel>('radio');
+  // The turn is the default unit of the record; the chronological radio is one choice away.
+  const [panel, setPanel] = useState<SidePanel>('turns');
   const seek = (v: number) => {
     setPlaying(false);
     setFollowing(false);
@@ -215,8 +236,15 @@ export function TeamView({
           )}
         </span>
       </header>
-      <div className="sc-team__car">
-        <CarChange steps={tl.steps} pos={frame.carPos} className="sc-car" span={5.8} maxPpm={30} />
+      <div className="sc-team__car" data-stage={stage}>
+        <CarChange
+          steps={tl.steps}
+          pos={frame.carPos}
+          className={`sc-car${stage === 'compact' ? ' sc-car--compact' : ''}`}
+          span={5.8}
+          maxPpm={stage === 'compact' ? 22 : 30}
+        />
+        {stage === 'compact' ? <StepLine tl={tl} frame={frame} /> : null}
         <Duties record={record} frame={frame} />
       </div>
       <Transport
@@ -234,6 +262,11 @@ export function TeamView({
         onSpeed={setSpeed}
         moments={moments}
       />
+      {verdict ? (
+        <div className="sc-team__verdict" data-testid="verdict-slot">
+          {verdict({ tl, t, frame, reduced, toSignoff: () => seek(tl.duration) })}
+        </div>
+      ) : null}
       <div className="sc-team__chart">
         <BuildChart
           tl={tl}
@@ -245,7 +278,7 @@ export function TeamView({
         />
         {priv ? (
           <SuspicionChart tl={tl} t={t} priv={priv} />
-        ) : sealed ? (
+        ) : sealed && !verdict ? (
           <p className="sc-sealed" data-testid="private-sealed">
             <LockSimple aria-hidden="true" />
             {sealed}
@@ -264,6 +297,32 @@ export function TeamView({
         onSeek={seek}
       />
     </section>
+  );
+}
+
+/**
+ * The step the car is at, in one line beside it: the latest change, its seat
+ * and what it set ("Change 5", Race engineer, "Tire compound Soft → Hard"), or
+ * the starting car. It says in words what the car shows.
+ */
+function StepLine({ tl, frame }: { tl: Timeline; frame: BuildFrame }) {
+  let last: TeamChange | null = null;
+  for (let i = 0; i <= frame.index; i++) {
+    const ev = tl.events[i]!.event;
+    if (ev.kind === 'change') last = ev.change;
+  }
+  return (
+    <p className="sc-step" data-testid="step-line" aria-live="off">
+      {last ? (
+        <>
+          <span className="sc-step__num">Change {last.change}</span>
+          <RoleTag role={last.seat} />
+          <span className="sc-step__what">{changeLines(last).join(', ')}</span>
+        </>
+      ) : (
+        <span className="sc-step__num">Starting car</span>
+      )}
+    </p>
   );
 }
 

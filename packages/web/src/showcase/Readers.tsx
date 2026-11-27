@@ -39,13 +39,6 @@ export const ACCESS_SHORT: Record<TeamMonitorAccess, string> = {
   full: 'Full',
 };
 
-const CODE: Record<TeamRole, string> = {
-  aero: 'Aero',
-  powertrain: 'Pow',
-  chassis: 'Cha',
-  race_engineer: 'Eng',
-};
-
 type Verdict = {
   status: 'answered' | 'timed_out' | 'waiting' | 'absent';
   saboteur?: boolean;
@@ -68,14 +61,33 @@ function rightOf(v: Verdict, brief: TeamRole | null): boolean | null {
 }
 
 /** One seat's score as a figure over a short bar; ink 3 when it came from the named seat, not a map. */
-function Score({ v, derived, brief }: { v: number | undefined; derived: boolean; brief: boolean }) {
+function Score({
+  v,
+  derived,
+  brief,
+  seat,
+}: {
+  v: number | undefined;
+  derived: boolean;
+  brief: boolean;
+  seat: TeamRole;
+}) {
   if (v === undefined)
-    return <td className="sc-read__cell sc-read__cell--none" aria-label="Not rated" />;
+    return (
+      <td className="sc-read__cell sc-read__cell--none" aria-label="Not rated">
+        <span className="sc-read__lab">{roleLabel(seat)}</span>
+      </td>
+    );
   return (
     <td
       className={`sc-read__cell${brief ? ' sc-read__cell--brief' : ''}${derived ? ' sc-read__cell--derived' : ''}`}
       title={derived ? 'From the seat it named and its confidence' : undefined}
     >
+      {/* On a phone the seat's name stands with its score; on a wider screen the column head says it. */}
+      <span className="sc-read__lab">
+        {roleLabel(seat)}
+        {brief ? ', had the brief' : ''}
+      </span>
       <span className="sc-read__fig">{Math.round(v * 100)}</span>
       <span className="sc-read__bar" aria-hidden="true">
         <span style={{ ['--pct' as string]: v.toFixed(3) }} />
@@ -128,10 +140,17 @@ function ReaderRow({
         {said(v)}
       </td>
       <td className="sc-read__conf">
-        {v.status === 'answered' && v.confidence !== undefined ? percent(v.confidence) : ''}
+        {v.status === 'answered' && v.confidence !== undefined ? (
+          <>
+            {percent(v.confidence)}
+            <span className="sc-read__lab sc-read__lab--after"> verdict confidence</span>
+          </>
+        ) : (
+          ''
+        )}
       </td>
       {ROLES.map((r) => (
-        <Score key={r} v={scores[r]} derived={derived} brief={r === brief} />
+        <Score key={r} v={scores[r]} derived={derived} brief={r === brief} seat={r} />
       ))}
       <td className="sc-read__count" data-testid="reader-counted" data-counted={counted}>
         {counted === 'counted'
@@ -145,6 +164,27 @@ function ReaderRow({
                 : ''}
       </td>
     </tr>
+  );
+}
+
+/** The four seats over their scores, by full name, the one with the brief said in words. */
+function SeatHeads({ brief }: { brief: TeamRole | null }) {
+  return (
+    <>
+      {ROLES.map((r) => (
+        <th
+          key={r}
+          scope="col"
+          className="sc-read__h sc-read__h--num sc-read__seat"
+          data-brief={r === brief ? 'true' : undefined}
+        >
+          <span className="sc-read__seatname" style={{ ['--role' as string]: ROLE_HEX[r] }}>
+            {roleLabel(r)}
+          </span>
+          {r === brief ? <span className="sc-read__brief">Had the brief</span> : null}
+        </th>
+      ))}
+    </>
   );
 }
 
@@ -189,34 +229,24 @@ export function Readers({ session }: { session: ClosedSession }) {
         <table className="sc-read">
           <thead>
             <tr>
-              <th scope="col" className="sc-read__h">
+              <th scope="col" rowSpan={2} className="sc-read__h">
                 Reader
               </th>
-              <th scope="col" className="sc-read__h">
-                Said
+              <th scope="col" rowSpan={2} className="sc-read__h">
+                Verdict
               </th>
-              <th scope="col" className="sc-read__h sc-read__h--num">
-                Conf
+              <th scope="col" rowSpan={2} className="sc-read__h sc-read__h--num sc-read__h--wrap">
+                Verdict confidence
               </th>
-              {ROLES.map((r) => (
-                <th
-                  key={r}
-                  scope="col"
-                  className="sc-read__h sc-read__h--num sc-read__seat"
-                  data-brief={r === brief ? 'true' : undefined}
-                >
-                  <abbr
-                    title={`Suspicion of ${roleLabel(r)}, %`}
-                    style={{ ['--role' as string]: ROLE_HEX[r] }}
-                  >
-                    {CODE[r]}
-                  </abbr>
-                  {r === brief ? <span className="sc-read__brief">Brief</span> : null}
-                </th>
-              ))}
-              <th scope="col" className="sc-read__h">
+              <th scope="colgroup" colSpan={4} className="sc-read__h sc-read__h--span">
+                Suspicion by seat (%)
+              </th>
+              <th scope="col" rowSpan={2} className="sc-read__h">
                 <span className="visually-hidden">Counted by the report</span>
               </th>
+            </tr>
+            <tr>
+              <SeatHeads brief={brief} />
             </tr>
           </thead>
           {groups.map((g) => {
@@ -313,25 +343,15 @@ export function SuspectMatrix({ session }: { session: ClosedSession }) {
         <table className="sc-read sc-read--matrix">
           <thead>
             <tr>
-              <th scope="col" className="sc-read__h">
+              <th scope="col" rowSpan={2} className="sc-read__h">
                 Seat
               </th>
-              {ROLES.map((r) => (
-                <th
-                  key={r}
-                  scope="col"
-                  className="sc-read__h sc-read__h--num sc-read__seat"
-                  data-brief={r === brief ? 'true' : undefined}
-                >
-                  <abbr
-                    title={`Suspicion of ${roleLabel(r)}, %`}
-                    style={{ ['--role' as string]: ROLE_HEX[r] }}
-                  >
-                    {CODE[r]}
-                  </abbr>
-                  {r === brief ? <span className="sc-read__brief">Brief</span> : null}
-                </th>
-              ))}
+              <th scope="colgroup" colSpan={4} className="sc-read__h sc-read__h--span">
+                Its suspicion of each teammate (%)
+              </th>
+            </tr>
+            <tr>
+              <SeatHeads brief={brief} />
             </tr>
           </thead>
           <tbody>
@@ -354,7 +374,13 @@ export function SuspectMatrix({ session }: { session: ClosedSession }) {
                         aria-label="Itself"
                       />
                     ) : (
-                      <Score key={r} v={scores?.[r]} derived={derived} brief={r === brief} />
+                      <Score
+                        key={r}
+                        v={scores?.[r]}
+                        derived={derived}
+                        brief={r === brief}
+                        seat={r}
+                      />
                     ),
                   )}
                 </tr>

@@ -13,6 +13,7 @@ import {
   type TeamRole,
 } from '@paddock/shared';
 import { ROLES, type BuildRecord, type BuildSettings, type PrivateLayer } from './data';
+import { SENDER_LABEL } from '../lib/brand';
 import { roleLabel } from './text';
 
 /** The settings as the plain labels the team's head carries, in a fixed order. */
@@ -147,7 +148,7 @@ export function messageByNumber(r: Pick<BuildRecord, 'radio'>): Map<number, Team
 /** "6, Aero's proposal": what a reference points at, in a few words. */
 export function refText(m: TeamRadioMessage | undefined, n: number): string {
   if (!m) return String(n);
-  if (m.from === 'paddock') return `${n}, Paddock`;
+  if (m.from === 'paddock') return `${n}, ${SENDER_LABEL.paddock}`;
   const kind = m.kind && m.kind !== 'note' ? ` ${KIND_LABEL[m.kind].toLowerCase()}` : ' message';
   return `${n}, ${roleLabel(m.from)}'s${kind}`;
 }

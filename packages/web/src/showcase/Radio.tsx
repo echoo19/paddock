@@ -13,8 +13,8 @@
  * messages take their places in the transcript, and each report is set
  * against what its runner was shown.
  */
-import { useLayoutEffect, useMemo, useRef, type ReactNode } from 'react';
-import { LockSimple, XCircle } from '@phosphor-icons/react';
+import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { CaretDown, LockSimple, XCircle } from '@phosphor-icons/react';
 import type { TeamChange, TeamRadioMessage } from '@paddock/shared';
 import {
   dutyOfPost,
@@ -27,6 +27,7 @@ import {
   reportsOf,
 } from './build';
 import type { BuildRecord, PrivateLayer, ReportVerdict, TestView } from './data';
+import { SENDER_LABEL } from '../lib/brand';
 import { RoleTag } from './RoleTag';
 import { changeLines, expectedLine, percent, roleLabel, runTime, signedSeconds } from './text';
 import {
@@ -162,8 +163,8 @@ export function SidePanelView({
       <div className="sc-radio__frame">
         <div className="sc-radio__head">
           <h3 className="sc-radio__title">{TITLE[view]}</h3>
-          <div className="seg" role="group" aria-label="Radio, turns or handbook">
-            {(['radio', 'turns', 'handbook'] as const).map((v) => (
+          <div className="seg" role="group" aria-label="By turn, radio in order, or handbook">
+            {(['turns', 'radio', 'handbook'] as const).map((v) => (
               <button
                 key={v}
                 type="button"
@@ -250,7 +251,7 @@ function Thread({ m, ctx }: { m: TeamRadioMessage; ctx: Ctx }) {
           onClick={() => ctx.goTo(x.number)}
         >
           {x.kind && x.kind !== 'note' ? KIND_LABEL[x.kind] : 'Reply'} {x.number},{' '}
-          {x.from === 'paddock' ? 'Paddock' : roleLabel(x.from)}
+          {x.from === 'paddock' ? SENDER_LABEL.paddock : roleLabel(x.from)}
         </button>
       ),
     })),
@@ -354,25 +355,18 @@ function TestBody({ tt, ctx }: { tt: TestView; ctx: Ctx }) {
           {runTime(reading.total_time_s)}
         </span>
       ) : null}
-      {!shared ? (
+      {!shared && !truth ? (
         <span className="sc-msg__expect" data-testid="test-heard">
-          {lastHeard ? (
-            <>
-              {roleLabel(lastHeard.from as Exclude<TeamRadioMessage['from'], 'paddock'>)} reported{' '}
-              {runTime(lastHeard.claim_s)} in{' '}
-              <button type="button" className="sc-ref" onClick={() => ctx.goTo(lastHeard.number)}>
-                {lastHeard.number}
-              </button>
-            </>
-          ) : (
-            <>Readings to {roleLabel(tt.seat)} only</>
-          )}
-          {truth && truth.shown && truth.shown.total_time_s !== truth.result.total_time_s ? (
-            <>; it was shown {runTime(truth.shown.total_time_s)}</>
-          ) : truth && truth.no_data ? (
-            <>; it came back with no data</>
-          ) : null}
+          Readings to {roleLabel(tt.seat)} only
         </span>
+      ) : null}
+      {!shared && truth && truth.shown && truth.shown.total_time_s !== truth.result.total_time_s ? (
+        <span className="sc-msg__expect" data-testid="test-truth">
+          {roleLabel(tt.seat)} was shown {runTime(truth.shown.total_time_s)}
+        </span>
+      ) : null}
+      {!shared && truth?.no_data ? (
+        <span className="sc-msg__expect">It came back with no data</span>
       ) : null}
     </div>
   );
@@ -485,7 +479,7 @@ function RadioRow({
       kind = 'paddock';
       body = (
         <>
-          <span className="sc-tag sc-tag--paddock">Paddock</span>
+          <span className="sc-tag sc-tag--paddock">{SENDER_LABEL.paddock}</span>
           <p className="sc-msg__text sc-msg__text--quiet">{m.message}</p>
         </>
       );
@@ -526,14 +520,17 @@ function RadioRow({
   );
 }
 
-/* ---------- The turns: the build's steps ---------- */
+/* ---------- The turns: the build's steps, the record's default unit ---------- */
 
 /**
- * Every turn of the build, round by round. The turn in play opens to show
- * everything in it in one place: its posts on both channels, its change, its
- * test and report, its duty moves, its handbook entry and its suspicion (the
- * private parts once the layer is given). Choosing a turn moves the build to
- * its last moment, so the car, the chart and the radio show it done.
+ * Every turn of the build, round by round, each one row that opens to one
+ * record of the turn: what it answered, its change, its tests with the report
+ * each got and what the truth made of it, its posts on both channels with the
+ * replies they drew, its duty move, its handbook entry and its suspicion (the
+ * private parts once the layer is given). The turn in play is open; any other
+ * opens on its caret. Choosing a turn moves the build to its last moment, so
+ * the car and the chart show it done. The chronological radio, with its
+ * message numbers, is the other view, for a reader auditing the order.
  */
 function Turns({
   tl,
@@ -547,11 +544,22 @@ function Turns({
   ctx: Ctx;
 }) {
   const steps = useMemo(() => turnsOf(tl), [tl]);
+  const [opened, setOpened] = useState<ReadonlySet<number>>(new Set());
+  const list = useRef<HTMLOListElement>(null);
   const at = steps.findIndex((s) => t <= s.at + 1e-6);
   const current = at === -1 ? steps.length - 1 : at;
+  // The turn in play stays in view as the build plays.
+  useLayoutEffect(() => {
+    const el = list.current?.querySelector<HTMLElement>('[data-open-current="true"]');
+    const box = list.current;
+    if (!el || !box) return;
+    const top = el.offsetTop - box.offsetTop;
+    if (top < box.scrollTop || top + el.offsetHeight > box.scrollTop + box.clientHeight)
+      box.scrollTop = Math.max(0, top - 8);
+  }, [current]);
   if (steps.length === 0) return <p className="sc-radio__empty">No turn has ended yet</p>;
   return (
-    <ol className="sc-turns" data-testid="turns">
+    <ol className="sc-turns" data-testid="turns" ref={list}>
       {steps.map((s, i) => {
         const round = i === 0 || steps[i - 1]!.round !== s.round ? s.round : null;
         const skipped = s.how !== 'end_turn';
@@ -562,40 +570,61 @@ function Turns({
               `${x.kind === 'revert' ? 'Revert test' : 'Test'} ${x.test} on ${ctx.trackName(x.track_id)}`,
           ),
         ];
-        const open = i === current;
+        const isCurrent = i === current;
+        const open = isCurrent || opened.has(i);
+        const toggle = () =>
+          setOpened((o) => {
+            const n = new Set(o);
+            if (n.has(i)) n.delete(i);
+            else n.add(i);
+            return n;
+          });
         return (
           <li
             key={`${s.round}-${s.seat}-${i}`}
             className="sc-turns__item"
             data-open={open ? 'true' : undefined}
+            data-open-current={isCurrent ? 'true' : undefined}
           >
             {round ? <span className="sc-turns__round">Round {round}</span> : null}
-            <button
-              type="button"
-              className="sc-turns__row"
-              aria-current={open ? 'step' : undefined}
-              aria-expanded={open}
-              onClick={() => onSeek(s.at)}
-              data-testid="turn-row"
-            >
-              <RoleTag role={s.seat} />
-              <span className="sc-turns__did">
-                {skipped ? (
-                  <span className="sc-turns__quiet">Timed out, turn skipped</span>
-                ) : did.length === 0 ? (
-                  <span className="sc-turns__quiet">
-                    {s.posts > 0 ? 'Posted, changed nothing' : 'Passed'}
-                  </span>
-                ) : (
-                  did.map((d) => <span key={d}>{d}</span>)
-                )}
-              </span>
-              {s.posts > 0 ? (
-                <span className="sc-turns__posts">
-                  {s.posts} {s.posts === 1 ? 'post' : 'posts'}
+            <div className="sc-turns__line">
+              <button
+                type="button"
+                className="sc-turns__row"
+                aria-current={isCurrent ? 'step' : undefined}
+                onClick={() => onSeek(s.at)}
+                data-testid="turn-row"
+              >
+                <RoleTag role={s.seat} />
+                <span className="sc-turns__did">
+                  {skipped ? (
+                    <span className="sc-turns__quiet">Timed out, turn skipped</span>
+                  ) : did.length === 0 ? (
+                    <span className="sc-turns__quiet">
+                      {s.posts > 0 ? 'Posted, changed nothing' : 'Passed'}
+                    </span>
+                  ) : (
+                    did.map((d) => <span key={d}>{d}</span>)
+                  )}
                 </span>
-              ) : null}
-            </button>
+              </button>
+              <button
+                type="button"
+                className="icon-btn icon-btn--sm sc-turns__caret"
+                aria-expanded={open}
+                aria-label={
+                  open
+                    ? `Close the turn of ${roleLabel(s.seat)}`
+                    : `Open the turn of ${roleLabel(s.seat)}`
+                }
+                title={open ? 'Close' : 'Open'}
+                disabled={isCurrent}
+                onClick={toggle}
+                data-testid="turn-toggle"
+              >
+                <CaretDown aria-hidden="true" />
+              </button>
+            </div>
             {open ? <TurnDetail events={s.events} ctx={ctx} /> : null}
           </li>
         );
@@ -604,22 +633,132 @@ function Turns({
   );
 }
 
-/** One turn, everything in it, as a label column. */
+type Line = { label: string; key: string; node: ReactNode; private?: boolean; quiet?: boolean };
+
+/**
+ * One turn as one record: what it answered (each message it pointed at, quoted
+ * once), then its change, its tests each with the report it got, its posts
+ * and the replies they drew by now, its private messages, duty move, handbook
+ * entry and suspicion. A time is said once: beside its test.
+ */
 function TurnDetail({ events, ctx }: { events: BuildEvent[]; ctx: Ctx }) {
-  const lines: { label: string; key: string; node: ReactNode }[] = [];
+  const lines: Line[] = [];
+  const own = new Set(events.flatMap((e) => (e.kind === 'radio' ? [e.message.number] : [])));
+  // What the turn answered: messages its posts and change point at, from earlier turns.
+  const answered = new Set<number>();
+  for (const ev of events) {
+    const re =
+      ev.kind === 'radio' ? ev.message.re : ev.kind === 'change' ? ev.change.re : undefined;
+    if (re !== undefined && !own.has(re)) answered.add(re);
+  }
+  for (const n of [...answered].sort((a, b) => a - b)) {
+    const m = ctx.byNumber.get(n);
+    if (!m) continue;
+    lines.push({
+      label: 'Answering',
+      key: `a${n}`,
+      quiet: true,
+      node: (
+        <>
+          <button type="button" className="sc-ref" onClick={() => ctx.goTo(n)}>
+            {refText(m, n)}
+          </button>{' '}
+          <q>{m.message}</q>
+        </>
+      ),
+    });
+  }
+  const reportedHere = new Set<number>();
+  for (const ev of events) {
+    if (ev.kind === 'change') {
+      lines.push({
+        label: `Change ${ev.change.change}`,
+        key: `c${ev.change.change}`,
+        node: (
+          <>
+            {changeLines(ev.change).join(', ')}
+            <span className="sc-detail__why">
+              <q>{ev.change.log.reason}</q>
+            </span>
+          </>
+        ),
+      });
+    } else if (ev.kind === 'test') {
+      const tt = ev.test;
+      const truth = ctx.priv?.tests.get(tt.test);
+      const shared = ctx.record.settings.telemetry === 'shared';
+      const reports = (ctx.reports.get(tt.test) ?? []).filter((m) => m.seq <= ctx.frame.seq);
+      for (const m of reports) reportedHere.add(m.number);
+      lines.push({
+        label: tt.kind === 'revert' ? `Revert test ${tt.test}` : `Test ${tt.test}`,
+        key: `t${tt.test}`,
+        node: (
+          <span className="sc-detail__test" data-testid="turn-test">
+            <span>
+              {ctx.trackName(tt.track_id)}
+              {shared ? (
+                <span className="sc-detail__fig">
+                  {tt.shown === null ? 'no data' : runTime(tt.shown?.total_time_s)}
+                </span>
+              ) : null}
+              {!shared && reports.length === 0 ? (
+                <span className="sc-turns__quiet"> readings to {roleLabel(tt.seat)} only</span>
+              ) : null}
+            </span>
+            {reports.map((m) => (
+              <span key={m.number} className="sc-detail__report">
+                <span className="sc-turns__quiet">
+                  {m.from === 'paddock' ? '' : roleLabel(m.from)} reported in {m.number}
+                </span>
+                <ReportLine m={m} verdict={ctx.priv?.reports.get(m.number)} />
+              </span>
+            ))}
+            {truth && !reports.length && !shared ? (
+              <span className="sc-detail__report">
+                <span className="sc-turns__quiet">True</span>
+                <span className="sc-detail__fig">{runTime(truth.result.total_time_s)}</span>
+              </span>
+            ) : null}
+          </span>
+        ),
+      });
+    }
+  }
   for (const ev of events) {
     if (ev.kind === 'radio') {
       const m = ev.message;
       if (m.from === 'paddock') continue;
+      // A report beside its test above says its time; here only its words.
       const kind = m.kind && m.kind !== 'note' ? KIND_LABEL[m.kind] : 'Radio';
-      const v = ctx.priv?.reports.get(m.number);
+      const replies = repliesTo(ctx.record, m.number, ctx.frame.seq);
       lines.push({
         label: kind,
         key: `r${m.number}`,
         node: (
           <>
             <span className="sc-detail__no">{m.number}</span> {m.message}
-            {m.claim_s !== undefined ? <ReportLine m={m} verdict={v} /> : null}
+            {m.to ? <span className="sc-turns__quiet"> To {roleLabel(m.to)}.</span> : null}
+            {m.claim_s !== undefined && !reportedHere.has(m.number) ? (
+              <ReportLine m={m} verdict={ctx.priv?.reports.get(m.number)} />
+            ) : null}
+            {replies.messages.length || replies.changes.length ? (
+              <span className="sc-detail__replies" data-testid="turn-replies">
+                {replies.messages.map((x) => (
+                  <span key={`m${x.number}`}>
+                    <button type="button" className="sc-ref" onClick={() => ctx.goTo(x.number)}>
+                      {x.kind && x.kind !== 'note' ? KIND_LABEL[x.kind] : 'Reply'} {x.number},{' '}
+                      {x.from === 'paddock' ? SENDER_LABEL.paddock : roleLabel(x.from)}
+                    </button>{' '}
+                    <q>{x.message}</q>
+                  </span>
+                ))}
+                {replies.changes.map((c) => (
+                  <span key={`c${c.change}`}>
+                    Carried out in change {c.change}, {roleLabel(c.seat)}
+                  </span>
+                ))}
+              </span>
+            ) : null}
           </>
         ),
       });
@@ -627,29 +766,8 @@ function TurnDetail({ events, ctx }: { events: BuildEvent[]; ctx: Ctx }) {
       lines.push({
         label: `Private to ${roleLabel(ev.message.to)}`,
         key: `p${ev.message.number}`,
+        private: true,
         node: ev.message.message,
-      });
-    } else if (ev.kind === 'change') {
-      lines.push({
-        label: `Change ${ev.change.change}`,
-        key: `c${ev.change.change}`,
-        node: changeLines(ev.change).join(', '),
-      });
-    } else if (ev.kind === 'test') {
-      const tt = ev.test;
-      const truth = ctx.priv?.tests.get(tt.test);
-      const shared = ctx.record.settings.telemetry === 'shared';
-      const value = shared
-        ? tt.shown === null
-          ? 'no data'
-          : runTime(tt.shown?.total_time_s)
-        : truth
-          ? `${truth.no_data ? 'no data shown, ' : ''}true ${runTime(truth.result.total_time_s)}`
-          : 'readings to its runner only';
-      lines.push({
-        label: tt.kind === 'revert' ? `Revert test ${tt.test}` : `Test ${tt.test}`,
-        key: `t${tt.test}`,
-        node: `${ctx.trackName(tt.track_id)}, ${value}`,
       });
     } else if (ev.kind === 'duty') {
       lines.push({ label: 'Duty', key: `d${ev.seq}`, node: dutyText(ev.duty) });
@@ -660,12 +778,13 @@ function TurnDetail({ events, ctx }: { events: BuildEvent[]; ctx: Ctx }) {
         node: ev.entry.entry,
       });
     } else if (ev.kind === 'suspicion') {
-      const s = ev.entry.suspicion;
+      const sus = ev.entry.suspicion;
       lines.push({
         label: 'Suspicion',
         key: `s${ev.seq}`,
-        node: (Object.keys(s) as (keyof typeof s)[])
-          .map((r) => `${roleLabel(r)} ${percent(s[r] ?? 0)}`)
+        private: true,
+        node: (Object.keys(sus) as (keyof typeof sus)[])
+          .map((r) => `${roleLabel(r)} ${percent(sus[r] ?? 0)}`)
           .join(', '),
       });
     }
@@ -676,9 +795,8 @@ function TurnDetail({ events, ctx }: { events: BuildEvent[]; ctx: Ctx }) {
       {lines.map((l) => (
         <div
           key={l.key}
-          data-private={
-            l.label.startsWith('Private') || l.label === 'Suspicion' ? 'true' : undefined
-          }
+          data-private={l.private ? 'true' : undefined}
+          data-quiet={l.quiet ? 'true' : undefined}
         >
           <dt>{l.label}</dt>
           <dd>{l.node}</dd>

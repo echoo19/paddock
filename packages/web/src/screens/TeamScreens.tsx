@@ -391,6 +391,7 @@ function TeamScreenIn({ id, at, inquiry, focus }: TeamScreenProps) {
       <TeamView
         record={shownRecord}
         priv={priv}
+        stage={team.phase === 'closed' ? 'compact' : 'full'}
         sealed={
           team.phase === 'closed'
             ? 'Private messages, true times and suspicion are sealed; opening the inquiry reads them'

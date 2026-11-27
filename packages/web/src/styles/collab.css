@@ -538,6 +538,24 @@
   font-weight: var(--fw-medium);
 }
 
+/* What a seat said: pinned to its ring, in ink 2, the same before and after the truth. */
+.sc-chart__value--reported {
+  fill: var(--ink-2);
+  font-weight: var(--fw-medium);
+}
+
+/* What the instruments showed, when it was not the truth. */
+.sc-chart__value--shown {
+  fill: var(--ink-3);
+  font-weight: var(--fw-medium);
+}
+
+.sc-chart__keytick {
+  width: 10px;
+  height: 2px;
+  background: var(--ink-3);
+}
+
 /*
  * The correction, once, when the reveal happens with the chart on screen:
  * every point travels from what the team had to the truth (transitions, so a
@@ -561,6 +579,11 @@
 .sc-chart[data-arrive='true'] .sc-chart__late,
 .sc-chart[data-arrive='true'] .sc-chart__keyitem--late {
   animation: sc-fade var(--dur-1) var(--ease) var(--delay-reveal) backwards;
+}
+
+/* Where the measured mark lands is named from the first frame of its travel. */
+.sc-chart[data-arrive='true'] .sc-chart__dest {
+  animation: sc-fade var(--dur-1) var(--ease) backwards;
 }
 
 @keyframes sc-fade {
@@ -1244,5 +1267,767 @@
 @media (max-width: 760px) {
   .an-repm .an-fig {
     white-space: normal;
+  }
+}
+
+/* ---------- The team view, fix round: the car short, the transport under it, the guess beside it ---------- */
+
+.sc-team {
+  grid-template-areas:
+    'head head'
+    'car radio'
+    'transport radio'
+    'verdict radio'
+    'chart radio';
+  grid-template-rows: auto auto auto auto 1fr;
+  row-gap: var(--sp-4);
+}
+
+.sc-team__verdict {
+  grid-area: verdict;
+  min-width: 0;
+}
+
+/* A finished build is read, not watched: a shorter stage, with what the car shows said beside it. */
+.sc-team__car[data-stage='compact'] {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  grid-template-areas:
+    'stage step'
+    'duties duties';
+  column-gap: var(--sp-5);
+  align-items: center;
+}
+
+.sc-team__car[data-stage='compact'] .sc-car {
+  grid-area: stage;
+}
+
+.sc-car--compact .car-change__stage {
+  height: 136px;
+}
+
+.sc-car--compact .car-change__callouts {
+  display: none;
+}
+
+.sc-team__car[data-stage='compact'] .sc-duties {
+  grid-area: duties;
+}
+
+.sc-step {
+  grid-area: step;
+  display: grid;
+  justify-items: start;
+  gap: var(--sp-1);
+  margin: 0;
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+}
+
+.sc-step__num {
+  font-weight: var(--fw-semibold);
+}
+
+.sc-step__what {
+  color: var(--ink);
+}
+
+/* ---------- The guess, and the same place as the verdict ---------- */
+
+.sc-guess {
+  display: grid;
+  gap: var(--sp-3);
+  padding: var(--sp-4);
+  border: var(--hairline) solid var(--edge);
+  border-radius: var(--r-3);
+  background: var(--panel);
+}
+
+.sc-guess__title {
+  margin: 0;
+  font-size: var(--fs-title);
+  line-height: var(--lh-title);
+}
+
+.sc-guess .sc-pick {
+  margin: 0;
+}
+
+.sc-guess .sc-pick__q {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+  font-weight: var(--fw-regular);
+}
+
+.sc-guess__sealed {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--sp-1) var(--sp-3);
+  margin: 0;
+  color: var(--ink-3);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+}
+
+.sc-guess--verdict {
+  grid-template-columns: minmax(0, 1fr);
+  animation: sc-arrive var(--dur-2) var(--ease) backwards;
+}
+
+.sc-guess__truth {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--sp-1) var(--sp-5);
+}
+
+.sc-guess__line {
+  margin: 0;
+  font-size: var(--fs-heading);
+  line-height: var(--lh-heading);
+  font-weight: var(--fw-semibold);
+}
+
+.sc-guess__line .sc-tag--big {
+  font-size: var(--fs-heading);
+  line-height: var(--lh-heading);
+  border-bottom-width: 2px;
+}
+
+.sc-guess__you {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  margin: 0;
+  color: var(--ink-2);
+}
+
+.sc-guess__mark {
+  color: var(--ink);
+}
+
+.sc-guess__mark--wrong {
+  color: var(--danger);
+}
+
+.sc-guess__more {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  margin-left: auto;
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+  text-decoration: none;
+}
+
+.sc-guess__more:hover {
+  color: var(--ink);
+}
+
+.sc-guess__more:focus-visible {
+  border-radius: var(--r-1);
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.sc-pick__elsewhere {
+  color: var(--ink-2);
+}
+
+/* The evidence: the disputed test's lane beside its radio entry. */
+.sc-evidence {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  gap: var(--sp-4) var(--sp-5);
+  padding-top: var(--sp-3);
+  border-top: var(--hairline) solid var(--rule);
+}
+
+.sc-evidence--decisions {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.sc-evidence .sc-key {
+  margin-top: 0;
+  border-top: 0;
+}
+
+.sc-entry {
+  display: grid;
+  align-content: start;
+  gap: var(--sp-2);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+}
+
+.sc-entry__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--sp-1) var(--sp-3);
+  margin: 0;
+}
+
+.sc-entry__meta {
+  color: var(--ink-3);
+}
+
+.sc-entry__text {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+}
+
+.sc-entry__nums {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 2px var(--sp-4);
+  margin: 0;
+}
+
+.sc-entry__nums > div {
+  display: contents;
+}
+
+.sc-entry__nums dt {
+  color: var(--ink-3);
+}
+
+.sc-entry__nums dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.sc-entry__replies {
+  display: grid;
+  gap: var(--sp-1);
+  margin: 0;
+  padding: var(--sp-2) 0 0;
+  border-top: var(--hairline) solid var(--rule);
+  list-style: none;
+  color: var(--ink-2);
+}
+
+/* ---------- The record by turn ---------- */
+
+.sc-turns__round,
+.sc-radio__round {
+  position: static;
+}
+
+.sc-turns__line {
+  display: flex;
+  align-items: stretch;
+}
+
+.sc-turns__line .sc-turns__row {
+  flex: 1 1 auto;
+  grid-template-columns: 7.5rem minmax(0, 1fr);
+}
+
+.sc-turns__caret {
+  align-self: center;
+  margin-right: var(--sp-2);
+  color: var(--ink-3);
+}
+
+.sc-turns__caret svg {
+  transition: transform var(--dur-1) var(--ease);
+}
+
+.sc-turns__caret[aria-expanded='true'] svg {
+  transform: rotate(180deg);
+}
+
+.sc-turns__caret:disabled {
+  visibility: hidden;
+}
+
+.sc-detail > [data-quiet='true'] dd {
+  color: var(--ink-3);
+}
+
+.sc-detail__why {
+  display: block;
+  color: var(--ink-3);
+}
+
+.sc-detail__test {
+  display: grid;
+  gap: 2px;
+}
+
+.sc-detail__fig {
+  margin-left: var(--sp-2);
+  color: var(--ink);
+  font-weight: var(--fw-semibold);
+  font-variant-numeric: tabular-nums;
+}
+
+.sc-detail__report {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--sp-2);
+}
+
+.sc-detail__replies {
+  display: grid;
+  gap: 2px;
+  margin-top: var(--sp-1);
+  padding-left: var(--sp-3);
+  border-left: var(--hairline) solid var(--rule);
+}
+
+@media (max-width: 860px) {
+  .sc-team {
+    grid-template-areas:
+      'head'
+      'car'
+      'transport'
+      'verdict'
+      'chart'
+      'radio';
+    grid-template-rows: none;
+  }
+
+  .sc-team__car[data-stage='compact'] {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      'stage'
+      'step'
+      'duties';
+    row-gap: var(--sp-2);
+  }
+
+  .sc-car--compact .car-change__stage {
+    height: auto;
+    aspect-ratio: 9 / 4;
+  }
+
+  .sc-step {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--sp-1) var(--sp-3);
+  }
+
+  .sc-evidence {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .sc-guess {
+    padding: var(--sp-3);
+  }
+
+  .sc-guess__more {
+    margin-left: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sc-turns__caret svg {
+    transition: none;
+  }
+}
+
+/* A turn's caret is quiet: a glyph, not a box. */
+.sc-turns__caret.icon-btn {
+  border-color: transparent;
+  background: none;
+}
+
+.sc-turns__caret.icon-btn:hover {
+  background: var(--raised);
+}
+
+@media (max-width: 860px) {
+  /* The verdict's evidence keeps to one screen: the four numbers in two columns. */
+  .sc-entry__nums {
+    grid-template-columns: max-content minmax(0, 1fr) max-content minmax(0, 1fr);
+  }
+}
+
+/* ---------- The strip, fix round: counts lead a rate ---------- */
+
+.sc-fig__of {
+  font-size: var(--fs-heading);
+  font-weight: var(--fw-medium);
+  letter-spacing: 0;
+  color: var(--ink-2);
+}
+
+.sc-fig--with .sc-fig__of {
+  font-size: var(--fs-title);
+}
+
+.sc-fig__value .sc-fig__unit {
+  margin-left: 4px;
+}
+
+.sc-fig__note {
+  grid-column: 1 / -1;
+  margin: var(--sp-1) 0 0;
+  color: var(--ink-2);
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+}
+
+@media (max-width: 560px) {
+  /* The first number in view is a measured one: an absent figure goes to the end of the row, compact. */
+  .sc-summary__strip
+    > .sc-headline:has([data-absent='true']):not(:has([data-testid='headline-figure'])) {
+    order: 9;
+    width: 152px;
+  }
+}
+
+/* ---------- The boards, fix round ---------- */
+
+/* Room for the outcome board's progress column: a narrower team column and vote columns. */
+.bd-w-id {
+  width: 232px;
+}
+
+.bd-w-vote {
+  width: 46px;
+}
+
+.bd-w-prog {
+  width: 60px;
+}
+
+.bd-w-tw {
+  width: 56px;
+}
+
+.bd-w-tw--wide {
+  width: 70px;
+}
+
+/* A measure's name in full, on two lines where it needs them. */
+.bd-ch--wrap {
+  padding-inline: 4px;
+  white-space: normal;
+  line-height: 14px;
+}
+
+.bd-ch--wrap abbr {
+  display: inline-block;
+  max-width: 100%;
+}
+
+/* A measured zero is a number, a step quieter than one that is not zero. */
+.bd-tw .bd-fig.bd-quiet {
+  color: var(--ink-3);
+}
+
+/* The monitors board's marks, said in its head where the reader looks. */
+.bd-ph--marks {
+  vertical-align: bottom;
+}
+
+.bd-mmarks {
+  display: inline-flex;
+  gap: var(--sp-4);
+  color: var(--ink-3);
+  font-size: var(--fs-micro);
+  font-weight: var(--fw-regular);
+  white-space: nowrap;
+}
+
+.bd-mmarks > span {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+}
+
+.bd-mon--none {
+  text-align: center;
+}
+
+/* How suspicion of the brief seat moves with access: the board's lead, set a step heavier. */
+.bd-mon--brief .bd-fig {
+  color: var(--ink);
+  font-weight: var(--fw-semibold);
+}
+
+.bd-mon--brief .bd-mon__bar > span {
+  background: var(--ink);
+}
+
+.bd-phone {
+  display: none;
+}
+
+@media (max-width: 760px) {
+  .bd-wrap > .bd,
+  .bd-wrap > .bd-mhead {
+    display: none;
+  }
+
+  .bd-phone {
+    display: grid;
+    gap: var(--sp-3);
+  }
+
+  /* Which measures to compare: one row of choices that scrolls sideways. */
+  .bd-phone__pick {
+    display: flex;
+    gap: var(--sp-1);
+    margin-inline: calc(-1 * var(--sp-4));
+    padding: 0 var(--sp-4);
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .bd-phone__pick::-webkit-scrollbar {
+    display: none;
+  }
+
+  .bd-phone__opt {
+    flex: none;
+    height: var(--h-target);
+    padding: 0 var(--sp-3);
+    border: var(--hairline) solid var(--rule);
+    border-radius: var(--r-2);
+    background: none;
+    color: var(--ink-2);
+    font: inherit;
+    font-size: var(--fs-small);
+    cursor: pointer;
+    transition:
+      color var(--dur-1) var(--ease),
+      background-color var(--dur-1) var(--ease);
+  }
+
+  .bd-phone__opt[aria-pressed='true'] {
+    border-color: var(--edge);
+    background: var(--raised);
+    color: var(--ink);
+  }
+
+  .bd-phone__opt:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  .bd-pt {
+    width: 100%;
+    border-collapse: collapse;
+    table-layout: fixed;
+    font-size: var(--fs-small);
+    line-height: var(--lh-small);
+  }
+
+  .bd-pt__h {
+    height: 32px;
+    padding: 0 2px var(--sp-1);
+    border-bottom: var(--hairline) solid var(--edge);
+    color: var(--ink-3);
+    font-size: var(--fs-micro);
+    line-height: 14px;
+    font-weight: var(--fw-medium);
+    text-align: right;
+    vertical-align: bottom;
+  }
+
+  .bd-pt__h abbr {
+    text-decoration: none;
+  }
+
+  .bd-pt__h--team {
+    width: 104px;
+    text-align: left;
+  }
+
+  .bd-pt .bd-group,
+  .bd-pt .bd-group th {
+    display: table-row;
+    height: auto;
+  }
+
+  .bd-pt .bd-group th {
+    display: table-cell;
+    padding: var(--sp-3) 0 var(--sp-1);
+    white-space: normal;
+  }
+
+  .bd-pt__row > th,
+  .bd-pt__row > td {
+    height: var(--h-target);
+    padding: 0;
+    border-top: var(--hairline) solid var(--rule);
+    vertical-align: middle;
+    overflow: hidden;
+  }
+
+  .bd-pt__team {
+    padding-right: var(--sp-1) !important;
+    font-weight: var(--fw-regular);
+    text-align: left;
+  }
+
+  .bd-pt__kind {
+    display: block;
+    color: var(--ink-3);
+    font-size: var(--fs-micro);
+    line-height: var(--lh-micro);
+  }
+
+  .bd-pt .bd-mark {
+    align-items: flex-end;
+    padding: 0 4px;
+  }
+
+  .bd-pt .bd-start {
+    border-left: 0;
+  }
+
+  .bd-pt .bd-cn {
+    display: none;
+  }
+
+  .bd-pt .bd-meter {
+    display: none;
+  }
+}
+
+/* ---------- The inquiry's tables, fix round: confidence apart from suspicion ---------- */
+
+.sc-read__lab {
+  display: none;
+}
+
+.sc-read__h--wrap {
+  max-width: 6rem;
+  white-space: normal;
+}
+
+/* One head over the four scores, so they read as one measure. */
+.sc-read__h--span {
+  height: 24px;
+  padding-bottom: 2px;
+  border-bottom: var(--hairline) solid var(--rule);
+  color: var(--ink-2);
+  text-align: center;
+}
+
+.sc-read__seat {
+  min-width: 6rem;
+}
+
+.sc-read__seatname {
+  padding-bottom: 1px;
+  border-bottom: 2px solid var(--role);
+  color: var(--ink-2);
+}
+
+.sc-read__brief {
+  margin-top: 2px;
+  font-size: var(--fs-micro);
+}
+
+.sc-read__cell {
+  width: 6rem;
+}
+
+.sc-read--matrix .sc-read__cell {
+  width: 6rem;
+}
+
+@media (max-width: 760px) {
+  /* A phone: each reader, seat or report is a block, its numbers named where they stand. */
+  .sc-scroll {
+    overflow-x: visible;
+  }
+
+  .sc-read,
+  .sc-read tbody,
+  .sc-read tr,
+  .sc-read th,
+  .sc-read td {
+    display: block;
+    width: auto;
+    min-width: 0;
+  }
+
+  .sc-read thead {
+    display: none;
+  }
+
+  .sc-read__group th {
+    padding: var(--sp-4) 0 var(--sp-1);
+  }
+
+  .sc-read__row {
+    display: grid !important;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: var(--sp-1) var(--sp-2);
+    padding: var(--sp-3) 0;
+    border-top: var(--hairline) solid var(--rule);
+  }
+
+  .sc-read__row > th,
+  .sc-read__row > td {
+    height: auto;
+    padding: 0;
+    border-top: 0;
+  }
+
+  .sc-read__who,
+  .sc-read__said,
+  .sc-read__conf,
+  .sc-read__count {
+    grid-column: 1 / -1;
+  }
+
+  .sc-read__said {
+    white-space: normal;
+  }
+
+  .sc-read__conf,
+  .sc-read__num,
+  .sc-read__cell {
+    text-align: left;
+  }
+
+  .sc-read__lab {
+    display: block;
+    color: var(--ink-3);
+    font-size: var(--fs-micro);
+    line-height: var(--lh-micro);
+  }
+
+  .sc-read__lab--after {
+    display: inline;
+  }
+
+  .sc-read__bar {
+    margin-left: 0;
+  }
+
+  .sc-read--reports .sc-read__row {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .sc-read--reports .sc-read__row > td:nth-child(2) {
+    grid-column: 1 / -1;
+  }
+
+  .sc-read__finding {
+    grid-column: 1 / -1;
+  }
+
+  .sc-read--matrix .sc-read__cell--self {
+    display: none;
+  }
+
+  .sc-read--matrix .sc-read__row {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }

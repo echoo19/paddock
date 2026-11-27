@@ -629,8 +629,13 @@ describe('nothing of the truth before a guess or a reveal', () => {
         `${roleLabel(brief)} had the brief\\..*You picked ${roleLabel(wrong)}\\. Wrong\\.`,
       ),
     );
-    // The guess is final: the options are closed once revealed.
-    expect(screen.getByTestId<HTMLButtonElement>(`guess-${brief}`).disabled).toBe(true);
+    // The guess is final, and the place it was made becomes the verdict: no choices remain.
+    expect(screen.getByTestId('verdict').textContent).toMatch(
+      new RegExp(
+        `${roleLabel(brief)} had the brief\\..*You picked ${roleLabel(wrong)}\\. Wrong\\.`,
+      ),
+    );
+    expect(screen.queryByTestId(`guess-${brief}`)).toBeNull();
   });
 });
 

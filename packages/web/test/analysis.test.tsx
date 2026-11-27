@@ -498,11 +498,11 @@ describe('every mark opens what it draws', () => {
     const marks = [
       ...c.querySelectorAll<HTMLElement>('.bd-mark, .an-unit, .bd-team, .an-costs__row'),
     ];
-    // Per team: four seat times, the net, five votes, four reasons, five usage cells, the name.
+    // Per team: four seat times, the net, progress, five votes, four reasons, five usage cells, the name.
     expect(c.querySelectorAll('[data-testid="analysis-row"] .bd-mark')).toHaveLength(
-      rows.length * 19,
+      rows.length * 20,
     );
-    expect(marks.length).toBeGreaterThan(rows.length * 19);
+    expect(marks.length).toBeGreaterThan(rows.length * 20);
     for (const m of marks) {
       expect(m.tagName, m.className).toBe('A');
       const route = parseStandaloneHash(m.getAttribute('href') ?? '');

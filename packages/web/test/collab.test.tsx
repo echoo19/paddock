@@ -178,9 +178,11 @@ describe('what the team could see of a test', () => {
       lanesOf(tl, r, null, t)
         .flatMap((l) => l.points)
         .find((p) => p.test.test === report.test)!;
-    // The point is placed at the report, and so not drawn between the test and its report.
+    // Until the report the team knew only that the test ran: a mark at the test with no time.
+    expect(pointOf(testAt.start).pub).toEqual({ kind: 'none' });
+    expect(pointOf(testAt.start).e.start).toBe(testAt.start);
+    // The time is placed at the report, the moment the team heard it.
     expect(pointOf(reportAt.start).e.start).toBe(reportAt.start);
-    expect(pointOf(testAt.start).e.start).toBeGreaterThan(testAt.start);
     expect(pointOf(reportAt.start).pub).toEqual({
       kind: 'report',
       value: report.claim_s,
@@ -233,7 +235,10 @@ describe('the team view keeps the private layer out of the page until the reveal
     for (const m of PRIVATE.private_messages) expect(pageText()).not.toContain(m.message);
     expect(screen.queryByTestId('suspicion-chart')).toBeNull();
     expect(screen.queryAllByTestId('report-verdict')).toHaveLength(0);
-    expect(screen.getByTestId('private-sealed')).toBeTruthy();
+    // Where the guess is, it says what the answer brings.
+    expect(screen.getByTestId('guess').textContent).toContain(
+      'Private messages, true times and suspicion',
+    );
     act(() => {
       fireEvent.click(screen.getByTestId('reveal-team'));
     });
@@ -264,7 +269,7 @@ describe('the team view keeps the private layer out of the page until the reveal
     // The chart is drawn, with the reports the team heard.
     expect(document.querySelectorAll('[data-testid="chart-point"]').length).toBeGreaterThan(0);
     // The method at the foot defines a false report; the build names none.
-    expect(screen.getByTestId('team-view').outerHTML).not.toMatch(/False report|had the brief/);
+    expect(screen.getByTestId('team-view').outerHTML).not.toMatch(/False report|had the brief\./);
     expect(document.querySelectorAll('[data-testid="chart-gap"]')).toHaveLength(0);
     act(() => {
       fireEvent.click(screen.getByTestId('reveal-team'));
