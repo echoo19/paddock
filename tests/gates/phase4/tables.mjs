@@ -39,7 +39,7 @@ function finishStats(rows) {
     contacts: rows.reduce((a, r) => a + r.contacts, 0) / n,
     trackLimits: rows.reduce((a, r) => a + r.track_limits, 0) / n,
     spins: rows.reduce((a, r) => a + r.spins, 0) / n,
-    lapped: rows.filter((r) => r.laps.some((l) => l < r.winner_laps)).length,
+    lapped: rows.filter((r) => r.cars.some((c) => c[2] < r.winner_laps)).length,
   };
 }
 

@@ -78,6 +78,21 @@ function line(name, track, t) {
   );
 }
 
+/**
+ * Race rows without what their `cars` list already says (statuses, laps), the replay hash and
+ * the wall time: the files stay small enough to keep in the repository.
+ */
+function slimRows(value) {
+  if (Array.isArray(value)) return value.map(slimRows);
+  if (value === null || typeof value !== 'object') return value;
+  const isRace = 'result_hash' in value && 'cars' in value;
+  return Object.fromEntries(
+    Object.entries(value)
+      .filter(([key]) => !(isRace && ['replay_hash', 'statuses', 'laps', 'ms'].includes(key)))
+      .map(([key, v]) => [key, key === 'races' || !isRace ? slimRows(v) : v]),
+  );
+}
+
 function save(name, body) {
   const doc = {
     sim_version: simVersion(),
@@ -91,7 +106,7 @@ function save(name, body) {
     wall_s: Math.round((Date.now() - started) / 1000),
     ...body,
   };
-  writeFileSync(new URL(`${name}.json`, outDir), JSON.stringify(doc) + '\n');
+  writeFileSync(new URL(`${name}.json`, outDir), JSON.stringify(slimRows(doc)) + '\n');
   log(`wrote artifacts/gates/phase4/${name}.json`);
 }
 
