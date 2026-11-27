@@ -648,6 +648,15 @@ function ClaimsSummary({ teams }: { teams: AnalysisTeam[] }) {
       </div>
     );
   };
+  // Nothing revealed yet: one line, not two rows of "None revealed" and a key for no marks.
+  if (s.briefSeats === 0 && s.honestSeats === 0)
+    return (
+      <div className="an-claimsum" data-testid="analysis-claims-summary">
+        <p className="an-def" data-testid="analysis-claims-none">
+          Drawn from revealed teams only; none is revealed yet.
+        </p>
+      </div>
+    );
   return (
     <div className="an-claimsum" data-testid="analysis-claims-summary">
       {line('Seats with the brief', s.briefSeats, s.brief, 'brief')}

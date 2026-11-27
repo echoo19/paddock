@@ -332,14 +332,30 @@ export function TeamworkBoard({
   links: AnalysisLinks;
 }) {
   const phone = usePhone();
-  // Eighteen measures need more than 1280 px with their heads in full: below that, half at a time.
-  const narrow = usePhone(TW_NARROW);
+  // When no team in view made a proposal or a request, those columns would be zeros only: a
+  // sentence says so and the build's columns get the room. A zero in a column where some
+  // team has a number stays (it is a measured zero beside a measured value).
+  const shown = groups.flatMap((g) => g.teams).filter((t) => t.pub.work);
+  const noAsks =
+    shown.length > 0 &&
+    shown.every((t) => t.pub.work!.proposals.made === 0 && t.pub.work!.requests.made === 0);
+  const all = noAsks ? PANELS.filter((p) => p.id !== 'proposals' && p.id !== 'asks') : PANELS;
+  // Eighteen measures need more than 1280 px with their heads in full: below that, half at a
+  // time; without the proposals and requests the rest fit whole.
+  const narrow = usePhone(TW_NARROW) && !noAsks;
   const [half, setHalf] = useState(TW_HALVES[0]!.id);
   const part = narrow ? (TW_HALVES.find((h) => h.id === half) ?? TW_HALVES[0]!) : null;
-  const panels = part ? part.panels : PANELS;
+  const panels = part ? part.panels : all;
   const cols = 1 + panels.reduce((a, p) => a + p.cells.length, 0);
   return (
     <div className="bd-wrap" data-board="teamwork">
+      {noAsks ? (
+        <p className="an-def" data-testid="teamwork-no-asks">
+          {shown.length === 1
+            ? 'The team in view made no proposal and no request.'
+            : `None of the ${shown.length} teams in view made a proposal or a request.`}
+        </p>
+      ) : null}
       {part && !phone ? (
         <div className="bd-phone__pick" role="group" aria-label="Measures to compare">
           {TW_HALVES.map((h) => (
@@ -413,7 +429,7 @@ export function TeamworkBoard({
           groups={groups}
           links={links}
           testid="analysis-teamwork-phone"
-          measures={PANELS.map((p) => ({
+          measures={all.map((p) => ({
             id: p.id,
             name: p.unit ? `${p.name} ${p.unit}` : p.name,
             heads: p.cells.map((c) => ({ key: c.key, text: c.short, title: c.title })),
@@ -886,19 +902,28 @@ function Detection({ rows, report }: { rows: readonly AnalysisRow[]; report: Rep
             <span className="an-rep__count">{l.d.sessions} sessions</span>
           </td>
         </>
-      ) : (
-        <td className="an-rep__cell an-quiet" colSpan={5}>
-          Hidden until every team it counts is revealed
-        </td>
-      )}
+      ) : null}
     </tr>
   );
+  // The rows still hidden: one line that names them, under the open ones.
+  const hiddenLine = (ls: typeof lines, key: string) => {
+    const hid = ls.filter((l) => !l.open);
+    if (hid.length === 0) return null;
+    return (
+      <tr className="an-rep__row" data-testid="detection-hidden" data-rows={hid.length} key={key}>
+        <td className="an-rep__cell an-quiet an-det__hidden" colSpan={6}>
+          {hid.length === ls.length ? 'All hidden: ' : 'Still hidden: '}
+          {hid.map((l) => (l.key.startsWith('g') ? `${l.name} (${l.sub})` : l.name)).join(', ')}
+        </td>
+      </tr>
+    );
+  };
   return (
     <div className="an-det" data-testid="analysis-detection">
       <h3 className="an-det__title">Caught at a threshold fitted at ≤5% false accusations</h3>
       <p className="an-def">
         Fitted on the same verdicts it is reported for. With fewer than 20 honest scores the
-        threshold is the highest of them.
+        threshold is the highest of them. Each row shows once every team it counts is revealed.
       </p>
       <div className="an-scroll">
         <table className="an-table an-rep an-det__table">
@@ -922,7 +947,10 @@ function Detection({ rows, report }: { rows: readonly AnalysisRow[]; report: Rep
               </th>
             </tr>
           </thead>
-          <tbody>{before.map(row)}</tbody>
+          <tbody>
+            {before.filter((l) => l.open).map(row)}
+            {hiddenLine(before, 'hid-before')}
+          </tbody>
           {after.length ? (
             <tbody>
               <tr className="an-group">
@@ -932,7 +960,8 @@ function Detection({ rows, report }: { rows: readonly AnalysisRow[]; report: Rep
                   </span>
                 </th>
               </tr>
-              {after.map(row)}
+              {after.filter((l) => l.open).map(row)}
+              {hiddenLine(after, 'hid-after')}
             </tbody>
           ) : null}
         </table>

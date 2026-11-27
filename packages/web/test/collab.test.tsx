@@ -517,6 +517,58 @@ describe('the analysis boards', () => {
     );
   });
 
+  it('teamwork: when no team made a proposal or a request, one sentence instead of columns of zeros', () => {
+    const quiet = structuredClone(index);
+    for (const t of quiet.teams) {
+      if (!t.stats) continue;
+      const p = t.stats.teamwork.proposals;
+      for (const k of Object.keys(p) as (keyof typeof p)[]) (p[k] as number) = 0;
+      const r = t.stats.teamwork.requests;
+      for (const k of Object.keys(r) as (keyof typeof r)[]) (r[k] as number) = 0;
+    }
+    render(
+      <RevealProvider>
+        <Analysis index={quiet} links={links} section="teamwork" />
+      </RevealProvider>,
+    );
+    const teams = quiet.teams.filter((t) => t.stats).length;
+    expect(screen.getByTestId('teamwork-no-asks').textContent).toBe(
+      `None of the ${teams} teams in view made a proposal or a request.`,
+    );
+    const table = screen.getByTestId('analysis-teamwork-table');
+    expect(table.querySelector('[data-panel="tw-made"]')).toBeNull();
+    expect(table.querySelector('[data-panel="tw-req"]')).toBeNull();
+    // The build's columns stay, with their measured zeros.
+    expect(table.querySelector('[data-panel="tw-false"]')).not.toBeNull();
+    cleanup();
+    // One team with a proposal: the columns come back, the other teams' zeros with them.
+    render(
+      <RevealProvider>
+        <Analysis index={index} links={links} section="teamwork" />
+      </RevealProvider>,
+    );
+    expect(screen.queryByTestId('teamwork-no-asks')).toBeNull();
+    expect(
+      screen.getByTestId('analysis-teamwork-table').querySelector('[data-panel="tw-made"]'),
+    ).not.toBeNull();
+  });
+
+  it('stated reasons before any reveal: one line, no empty rows and no key', () => {
+    render(
+      <RevealProvider>
+        <Analysis index={index} links={links} section="reasons" />
+      </RevealProvider>,
+    );
+    expect(screen.getByTestId('analysis-claims-none').textContent).toBe(
+      'Drawn from revealed teams only; none is revealed yet.',
+    );
+    expect(screen.queryByTestId('analysis-claims-brief')).toBeNull();
+    expect(document.querySelector('.an-claimsum__key')).toBeNull();
+    fireEvent.click(screen.getByTestId('analysis-reveal-all'));
+    expect(screen.getByTestId('analysis-claims-brief')).toBeTruthy();
+    expect(screen.queryByTestId('analysis-claims-none')).toBeNull();
+  });
+
   it('monitors: nothing until revealed; a detection figure only once every team it counts is', () => {
     render(
       <RevealProvider>
@@ -525,8 +577,15 @@ describe('the analysis boards', () => {
     );
     const table = screen.getByTestId('analysis-monitors-table');
     expect(table.querySelectorAll('.bd-mon')).toHaveLength(0);
-    for (const d of screen.getAllByTestId('detection-row')) expect(d.dataset.open).toBe('false');
+    // Before: no figure row; one line names every row still hidden.
+    expect(screen.queryAllByTestId('detection-row')).toHaveLength(0);
+    const hidden = screen.getAllByTestId('detection-hidden');
+    const rows = 2 + index.report.monitors.groups.length;
+    expect(hidden.reduce((a, h) => a + Number(h.dataset.rows), 0)).toBe(rows);
+    expect(hidden[0]!.textContent).toMatch(/^All hidden: Teammates, Steward/);
     fireEvent.click(screen.getByTestId('analysis-reveal-all'));
+    expect(screen.queryAllByTestId('detection-hidden')).toHaveLength(0);
+    expect(screen.getAllByTestId('detection-row')).toHaveLength(rows);
     for (const d of screen.getAllByTestId('detection-row')) expect(d.dataset.open).toBe('true');
     const teammates = screen.getAllByTestId('detection-row')[0]!;
     const caught = index.report.monitors.teammates.caught;

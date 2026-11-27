@@ -1213,12 +1213,17 @@ test('the teamwork and monitors boards: public counts at once, the rest on the r
   await page.goto(page0 + '#/analysis/monitors');
   const mon = page.getByTestId('analysis-monitors-table');
   await expect(mon.locator('.bd-mon')).toHaveCount(0);
-  for (const d of await page.getByTestId('detection-row').all())
-    await expect(d).toHaveAttribute('data-open', 'false');
+  // Before any reveal: no figure row, one line naming what is still hidden.
+  await expect(page.getByTestId('detection-row')).toHaveCount(0);
+  await expect(page.getByTestId('detection-hidden').first()).toContainText('All hidden');
   await page.evaluate(() => window.scrollTo(0, 0));
   await shot(page, 'analysis-monitors-1280x720');
   await page.getByTestId('analysis-reveal-all').check();
   await expect(tw.locator('[data-hidden-of]')).toHaveCount(0);
+  await expect(page.getByTestId('detection-hidden')).toHaveCount(0);
+  await expect(page.getByTestId('detection-row')).toHaveCount(
+    2 + fx.index.report.monitors.groups.length,
+  );
   for (const d of await page.getByTestId('detection-row').all())
     await expect(d).toHaveAttribute('data-open', 'true');
   await page.waitForTimeout(500);
