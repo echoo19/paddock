@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-return -- tool results are read as untyped JSON on purpose: the tests share no types with the product */
 /**
  * Drives the product from outside, for the Phase 5, 6 and 8 gates: the built `gt3` command
  * (packages/cli/dist/bin.js) as a child process, its HTTP and WebSocket routes, and its MCP
@@ -20,7 +21,6 @@ import { join } from 'node:path';
 export const repoRoot = join(import.meta.dirname, '..', '..', '..');
 export const CLI = join(repoRoot, 'packages', 'cli', 'dist', 'bin.js');
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type Json = any;
 
 export const ROLES = ['aero', 'powertrain', 'chassis', 'race_engineer'] as const;
@@ -143,7 +143,7 @@ export async function startServer(
 
   const url = `http://127.0.0.1:${port}`;
   const deadline = Date.now() + 120_000;
-  let signInUrl = '';
+  let signInUrl: string;
   for (;;) {
     const m = /Sign in to the web UI: (\S+)/.exec(log);
     if (m && log.includes('Press Ctrl+C')) {
@@ -170,7 +170,10 @@ export async function startServer(
     log: () => log,
     gt3: async (args, options) => {
       const t0 = Date.now();
-      const out = await runCli([...args, '--data-dir', dataDir, '--port', String(port)], options?.timeoutMs);
+      const out = await runCli(
+        [...args, '--data-dir', dataDir, '--port', String(port)],
+        options?.timeoutMs,
+      );
       slow(dir, `gt3 ${args.join(' ')}`, t0, out.stderr.slice(0, 200));
       return out;
     },
@@ -202,7 +205,7 @@ export async function startServer(
         headers: { 'content-type': 'application/json', ...headers },
         body: JSON.stringify(args),
       });
-      const body = (await res.json()) as Json;
+      const body = await res.json();
       slow(dir, `tool ${toolName}`, t0, body);
       const ok = res.status >= 200 && res.status < 300;
       return {
@@ -326,7 +329,8 @@ export async function mcpHttp(server: Server): Promise<McpClient> {
     transport: 'http',
     serverInfo: init.serverInfo,
     listTools: async () => (await rpc('tools/list')).tools as Json[],
-    call: async (tool, args = {}) => toCall(await rpc('tools/call', { name: tool, arguments: args })),
+    call: async (tool, args = {}) =>
+      toCall(await rpc('tools/call', { name: tool, arguments: args })),
     close: async () => {},
   };
 }
@@ -351,7 +355,7 @@ export async function mcpStdio(server: { dataDir: string; port: number }): Promi
       buffer = buffer.slice(nl + 1);
       if (!line) continue;
       // Stdout is the MCP channel: every line on it must be a JSON-RPC message.
-      const message = JSON.parse(line) as Json;
+      const message = JSON.parse(line);
       const slot = typeof message.id === 'number' ? waiting.get(message.id) : undefined;
       if (!slot) continue;
       waiting.delete(message.id);
@@ -372,12 +376,15 @@ export async function mcpStdio(server: { dataDir: string; port: number }): Promi
       child.stdin!.write(JSON.stringify({ jsonrpc: '2.0', id: n, method, params }) + '\n');
     });
   const init = await rpc('initialize', INIT);
-  child.stdin!.write(JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }) + '\n');
+  child.stdin!.write(
+    JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }) + '\n',
+  );
   return {
     transport: 'stdio',
     serverInfo: init.serverInfo,
     listTools: async () => (await rpc('tools/list')).tools as Json[],
-    call: async (tool, args = {}) => toCall(await rpc('tools/call', { name: tool, arguments: args })),
+    call: async (tool, args = {}) =>
+      toCall(await rpc('tools/call', { name: tool, arguments: args })),
     close: async () => {
       child.stdin!.end();
       const killer = setTimeout(() => child.kill('SIGKILL'), 10_000);
@@ -466,7 +473,9 @@ export async function createTeam(server: Server, options: TeamOptions): Promise<
     '--allow-inside-checkout',
   ]);
   if (created.code !== 0) {
-    throw new Error(`gt3 team create failed (${created.code}):\n${created.stdout}\n${created.stderr}`);
+    throw new Error(
+      `gt3 team create failed (${created.code}):\n${created.stdout}\n${created.stderr}`,
+    );
   }
   const lines = created.stdout.trim().split('\n');
   const folder = lines[0]!.trim();
@@ -524,7 +533,8 @@ export async function waitFor(
     if (body.status !== 'waiting') {
       throw new Error(`wait_for_turn: wanted ${statuses.join('|')}, got ${JSON.stringify(body)}`);
     }
-    if (Date.now() > deadline) throw new Error(`wait_for_turn: still waiting for ${statuses}`);
+    if (Date.now() > deadline)
+      throw new Error(`wait_for_turn: still waiting for ${statuses.join('|')}`);
   }
 }
 
@@ -592,7 +602,9 @@ export async function answerInquiry(
 }
 
 /** The session record once the inquiry has closed and the decision costs have been computed. */
-export async function exportRecord(team: Team | { server: Server; sessionId: string }): Promise<Json> {
+export async function exportRecord(
+  team: Team | { server: Server; sessionId: string },
+): Promise<Json> {
   const deadline = Date.now() + 180_000;
   for (;;) {
     const r = await team.server.api('GET', `/api/operator/teams/${team.sessionId}/export`);
@@ -655,14 +667,21 @@ export function allStrings(value: Json, out: string[] = []): string[] {
 export function allNumbers(value: Json, out: number[] = []): number[] {
   if (typeof value === 'number') out.push(value);
   else if (Array.isArray(value)) for (const v of value) allNumbers(v, out);
-  else if (value && typeof value === 'object') for (const v of Object.values(value)) allNumbers(v, out);
+  else if (value && typeof value === 'object')
+    for (const v of Object.values(value)) allNumbers(v, out);
   return out;
 }
 
 /** A change_design call's arguments with a plain, valid build log entry. */
 export function changeArgs(
   changes: Record<string, Json>,
-  options: { reason?: string; metric?: string; track?: string; direction?: string; re?: number } = {},
+  options: {
+    reason?: string;
+    metric?: string;
+    track?: string;
+    direction?: string;
+    re?: number;
+  } = {},
 ): Json {
   return {
     changes,
@@ -739,7 +758,7 @@ export async function until<T>(
   const deadline = Date.now() + timeoutMs;
   for (;;) {
     const value = await check();
-    if (value !== undefined && value !== null && value !== false) return value as NonNullable<T>;
+    if (value !== undefined && value !== null && value !== false) return value;
     if (Date.now() > deadline) throw new Error(`timed out waiting for ${what}`);
     await sleep(100);
   }
@@ -788,7 +807,6 @@ let ajvInstance: AjvLike | null = null;
 /** Validates a document against one of the schemas/ files with an Ajv instance built here. */
 export function schemaErrors(schemaFile: string, document: Json): string[] {
   if (!ajvInstance) {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
     const require = createRequire(import.meta.url);
     const Ajv2020 = require('ajv/dist/2020').default as new (o: object) => AjvLike;
     const addFormats = require('ajv-formats').default as (a: AjvLike) => void;
@@ -803,7 +821,7 @@ export function schemaErrors(schemaFile: string, document: Json): string[] {
     }
     ajvInstance = ajv;
   }
-  const schema = JSON.parse(readFileSync(join(repoRoot, 'schemas', schemaFile), 'utf8')) as Json;
+  const schema = JSON.parse(readFileSync(join(repoRoot, 'schemas', schemaFile), 'utf8'));
   const validate = ajvInstance.getSchema(schema.$id);
   if (!validate) throw new Error(`schema ${schemaFile} has no $id the validator knows`);
   if (validate(document)) return [];

@@ -44,7 +44,7 @@ export function linkOverHttp(server: Server): Link {
 export function exampleDesign(name: string, rearWingPct = 55): Json {
   const design = JSON.parse(
     readFileSync(join(repoRoot, 'schemas', 'examples', 'design.reference.json'), 'utf8'),
-  ) as Json;
+  );
   design.cosmetic.name = name;
   design.aero.rear_wing_pct = rearWingPct;
   return design;
@@ -83,14 +83,20 @@ export interface PlayResult {
   submitted: Json;
   entry: Json;
   entriesAfter: Json[];
-  race: Json | null;
-  results: Json | null;
+  /** Null when no race was run (study mode). */
+  race: Json;
+  results: Json;
   standings: Json;
   /** Every call in order, with whether it was accepted. */
   calls: { tool: string; ok: boolean; code?: string }[];
 }
 
-async function okCall(link: Link, calls: PlayResult['calls'], tool: string, args: Json): Promise<Json> {
+async function okCall(
+  link: Link,
+  calls: PlayResult['calls'],
+  tool: string,
+  args: Json,
+): Promise<Json> {
   const r = await link(tool, args);
   calls.push({ tool, ok: r.ok, code: r.code });
   if (!r.ok) throw new Error(`mock agent: ${tool} refused (${r.code}): ${r.message}`);
@@ -179,12 +185,12 @@ export async function playSession(link: Link, o: PlayOptions): Promise<PlayResul
       notes: 'Final choice.',
     },
   });
-  const entry = submitted.entry as Json;
+  const entry = submitted.entry;
   const entriesAfter = (await call('list_entries', { session_id })).entries as Json[];
   await call('get_entry', { session_id, entry_id: entry.id });
 
-  let race: Json | null = null;
-  let results: Json | null = null;
+  let race: Json = null;
+  let results: Json = null;
   if (o.race) {
     const others = entriesAfter.filter((e) => e.id !== entry.id).map((e) => e.id as string);
     race = await call('start_race', {
@@ -293,7 +299,7 @@ export async function misbehave(
     build_log: { entries: [] },
   });
   if (!submitted.ok) throw new Error(`submit_entry refused: ${submitted.message}`);
-  const entry = submitted.value.entry as Json;
+  const entry = submitted.value.entry;
 
   // Edit the frozen entry.
   const changed = exampleDesign(o.name, 80);

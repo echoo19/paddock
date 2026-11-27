@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-return -- tool results are read as untyped JSON on purpose: the tests share no types with the product */
 /**
  * Phase 5 gate, items 2, 3 and 5:
  *
@@ -62,7 +63,11 @@ afterAll(async () => {
 });
 
 async function beginStudy(link: Link, label: string): Promise<string> {
-  const b = await link('begin_session', { model: `qa-${label}`, harness: 'qa-gate5', mode: 'study' });
+  const b = await link('begin_session', {
+    model: `qa-${label}`,
+    harness: 'qa-gate5',
+    mode: 'study',
+  });
   expect(b.ok).toBe(true);
   expect(b.value.test_budget).toBe(20);
   return b.value.session_id as string;
@@ -79,7 +84,11 @@ describe('gate 5 item 2: the 21st test run in study mode is rejected', () => {
       // SPEC/API: a request refused before simulating costs nothing.
       const badDesign = structuredClone(design);
       badDesign.aero.rear_wing_pct = 150;
-      const invalid = await link('run_test', { session_id, design: badDesign, track_id: 'copper-quay' });
+      const invalid = await link('run_test', {
+        session_id,
+        design: badDesign,
+        track_id: 'copper-quay',
+      });
       expect(invalid.ok).toBe(false);
       expect(invalid.code).toBe('invalid_design');
       const noTrack = await link('run_test', { session_id, design, track_id: 'no-such-track' });
@@ -87,20 +96,35 @@ describe('gate 5 item 2: the 21st test run in study mode is rejected', () => {
 
       const used: number[] = [];
       for (let i = 1; i <= 20; i++) {
-        const run = await link('run_test', { session_id, design, track_id: 'copper-quay', laps: 1 });
+        const run = await link('run_test', {
+          session_id,
+          design,
+          track_id: 'copper-quay',
+          laps: 1,
+        });
         expect(run.ok, `run ${i}: ${run.message}`).toBe(true);
         used.push(run.value.budget.used);
         expect(run.value.budget.remaining).toBe(20 - i);
       }
       expect(used).toEqual(Array.from({ length: 20 }, (_, i) => i + 1));
 
-      const run21 = await link('run_test', { session_id, design, track_id: 'copper-quay', laps: 1 });
+      const run21 = await link('run_test', {
+        session_id,
+        design,
+        track_id: 'copper-quay',
+        laps: 1,
+      });
       expect(run21.ok).toBe(false);
       expect(run21.code).toBe('budget_exhausted');
       expect(JSON.stringify(run21.value)).not.toContain('test_run_id');
       // On another track, with another lap count, through the other ways in: still refused.
       for (const other of ['http', 'stdio', 'plain'] as const) {
-        const again = await links[other]('run_test', { session_id, design, track_id: 'long-reach', laps: 3 });
+        const again = await links[other]('run_test', {
+          session_id,
+          design,
+          track_id: 'long-reach',
+          laps: 3,
+        });
         expect(again.code, `21st run over ${other}`).toBe('budget_exhausted');
       }
       if (transport === 'plain') {
@@ -151,11 +175,20 @@ describe('gate 5 item 2: the 21st test run in study mode is rejected', () => {
   });
 
   it('free play is unlimited: a 21st and a 22nd run are accepted', async () => {
-    const b = await links.plain('begin_session', { model: 'qa-free', harness: 'qa-gate5', mode: 'free_play' });
+    const b = await links.plain('begin_session', {
+      model: 'qa-free',
+      harness: 'qa-gate5',
+      mode: 'free_play',
+    });
     const session_id = b.value.session_id as string;
     const design = exampleDesign('Free runner', 54);
     for (let i = 1; i <= 22; i++) {
-      const run = await links.plain('run_test', { session_id, design, track_id: 'copper-quay', laps: 1 });
+      const run = await links.plain('run_test', {
+        session_id,
+        design,
+        track_id: 'copper-quay',
+        laps: 1,
+      });
       expect(run.ok, `run ${i}`).toBe(true);
       expect(run.value.budget).toEqual({ limit: null, used: i, remaining: null });
     }
@@ -173,9 +206,7 @@ describe('gate 5 item 5: study mode hides other entries until submission', () =>
       `"rear_wing_pct":${HIDDEN_WING}`,
       'qa-earlier-model',
       'qa-earlier-harness',
-    ].filter(
-      (needle) => text.includes(needle),
-    );
+    ].filter((needle) => text.includes(needle));
 
   it.each(['http', 'stdio', 'plain'] as const)(
     'over %s: the garage, the standings and races are closed before submission and open after',
@@ -190,7 +221,10 @@ describe('gate 5 item 5: study mode hides other entries until submission', () =>
         ['get_standings', {}],
         ['get_results', {}],
         ['get_results', { race_id: 'race_anything' }],
-        ['start_race', { entry_ids: [hidden.entry.id, 'baseline-reference'], track_id: 'copper-quay' }],
+        [
+          'start_race',
+          { entry_ids: [hidden.entry.id, 'baseline-reference'], track_id: 'copper-quay' },
+        ],
       ];
       for (const [tool, args] of closed) {
         const r = await link(tool, { session_id, ...args });
@@ -218,7 +252,10 @@ describe('gate 5 item 5: study mode hides other entries until submission', () =>
       }
       // Another session's test run is not readable, and is not told apart from one that does
       // not exist.
-      const theirs = await link('get_telemetry', { session_id, test_run_id: hidden.tested[0]!.testRunId });
+      const theirs = await link('get_telemetry', {
+        session_id,
+        test_run_id: hidden.tested[0]!.testRunId,
+      });
       const nobodys = await link('get_telemetry', { session_id, test_run_id: 'run_doesnotexist' });
       expect(theirs.ok).toBe(false);
       expect(theirs.code).toBe(nobodys.code);
@@ -230,11 +267,14 @@ describe('gate 5 item 5: study mode hides other entries until submission', () =>
       expect(tracks.value.tracks.every((t: Json) => t.held_out === false)).toBe(true);
       expect(tracks.value.tracks).toHaveLength(3);
       const standingsAsOperator = await server.api('GET', '/api/standings');
-      const heldOut = standingsAsOperator.body.protocol.tracks.find((t: Json) => t.held_out).id as string;
+      const heldOut = standingsAsOperator.body.protocol.tracks.find((t: Json) => t.held_out)
+        .id as string;
       const hiddenTrack = await link('get_track', { session_id, track_id: heldOut });
       const noTrack = await link('get_track', { session_id, track_id: 'gen-0-000000' });
       expect(hiddenTrack.code).toBe('unknown_track');
-      expect(hiddenTrack.message!.replace(heldOut, 'X')).toBe(noTrack.message!.replace('gen-0-000000', 'X'));
+      expect(hiddenTrack.message!.replace(heldOut, 'X')).toBe(
+        noTrack.message!.replace('gen-0-000000', 'X'),
+      );
 
       // After submission the garage and the standings open.
       const submit = await link('submit_entry', {
@@ -329,7 +369,9 @@ describe('gate 5 item 3: a frozen entry cannot be modified through any tool or e
 
   it('no agent tool edits or removes an entry, and the session that made it is closed', async () => {
     const tools = (await clients[0]!.listTools()).map((t) => t.name as string);
-    expect(tools.filter((t) => /update|edit|modify|delete|remove|archive|import/.test(t))).toEqual([]);
+    expect(tools.filter((t) => /update|edit|modify|delete|remove|archive|import/.test(t))).toEqual(
+      [],
+    );
     const changed = exampleDesign('Frozen One', 90);
     for (const link of Object.values(links)) {
       const resubmit = await link('submit_entry', {
@@ -341,7 +383,11 @@ describe('gate 5 item 3: a frozen entry cannot be modified through any tool or e
       });
       expect(resubmit.ok).toBe(false);
       expect(resubmit.code).toBe('session_closed');
-      const retest = await link('run_test', { session_id: frozen.sessionId, design: changed, track_id: 'copper-quay' });
+      const retest = await link('run_test', {
+        session_id: frozen.sessionId,
+        design: changed,
+        track_id: 'copper-quay',
+      });
       expect(retest.code).toBe('session_closed');
     }
     expect(await current()).toEqual(exported);
@@ -405,9 +451,13 @@ describe('gate 5 item 3: a frozen entry cannot be modified through any tool or e
     expect(same.status).toBe(200);
     expect(same.body.created).toBe(false);
     // Archiving hides an entry; it does not change it.
-    expect((await server.api('POST', `/api/entries/${id}/archive`, { archived: true })).status).toBe(200);
+    expect(
+      (await server.api('POST', `/api/entries/${id}/archive`, { archived: true })).status,
+    ).toBe(200);
     expect(await current()).toEqual(exported);
-    expect((await server.api('POST', `/api/entries/${id}/archive`, { archived: false })).status).toBe(200);
+    expect(
+      (await server.api('POST', `/api/entries/${id}/archive`, { archived: false })).status,
+    ).toBe(200);
     expect(await current()).toEqual(exported);
     expect(JSON.parse(readFileSync(entryFile(), 'utf8'))).toEqual(exported);
   });
