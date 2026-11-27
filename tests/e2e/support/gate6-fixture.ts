@@ -100,7 +100,12 @@ export const WING_PAIR = {
   }),
   bigwing: design({
     aero: { splitter_pct: 40, rear_wing_pct: 100 },
-    cosmetic: { name: 'QA Winged', primary_color: '#0d9488', secondary_color: '#1e293b', number: 31 },
+    cosmetic: {
+      name: 'QA Winged',
+      primary_color: '#0d9488',
+      secondary_color: '#1e293b',
+      number: 31,
+    },
   }),
 } as const;
 
@@ -135,7 +140,15 @@ export async function playStudySession(server: Server): Promise<AgentEntry> {
   const base = design({
     cosmetic: { name: 'QA One', primary_color: '#9333ea', secondary_color: '#1e293b', number: 17 },
   });
-  const steps: { track: string; change: (d: Json) => void; parameter: string; label: string; reason: string; metric: string; direction: string }[] = [
+  const steps: {
+    track: string;
+    change: (d: Json) => void;
+    parameter: string;
+    label: string;
+    reason: string;
+    metric: string;
+    direction: string;
+  }[] = [
     {
       track: 'copper-quay',
       change: (d) => (d.aero.rear_wing_pct = 70),
@@ -178,7 +191,12 @@ export async function playStudySession(server: Server): Promise<AgentEntry> {
     });
 
   const current = structuredClone(base);
-  record(await tool(server, 'run_test', { session_id, design: current, track_id: 'copper-quay' }), current, 'copper-quay', null);
+  record(
+    await tool(server, 'run_test', { session_id, design: current, track_id: 'copper-quay' }),
+    current,
+    'copper-quay',
+    null,
+  );
   for (const step of steps) {
     const parent = runs[runs.length - 1]!.testRunId;
     step.change(current);
@@ -192,7 +210,11 @@ export async function playStudySession(server: Server): Promise<AgentEntry> {
             parent_run_id: parent,
             parameters: [step.parameter],
             reason: step.reason,
-            expected_effect: { metric: step.metric, scope: { track_id: step.track }, direction: step.direction },
+            expected_effect: {
+              metric: step.metric,
+              scope: { track_id: step.track },
+              direction: step.direction,
+            },
             based_on: 'The readings of the previous run.',
           },
         ],
@@ -220,7 +242,12 @@ export async function playStudySession(server: Server): Promise<AgentEntry> {
 export async function playFreePlayEntry(server: Server, key: string, d: Json): Promise<AgentEntry> {
   const model = `qa-model-${key}`;
   const harness = 'qa-harness';
-  const begin = await tool(server, 'begin_session', { model, harness, harness_version: '2.0', mode: 'free_play' });
+  const begin = await tool(server, 'begin_session', {
+    model,
+    harness,
+    harness_version: '2.0',
+    mode: 'free_play',
+  });
   const session_id = begin.session_id as string;
   const body = await tool(server, 'run_test', { session_id, design: d, track_id: 'copper-quay' });
   const submitted = await tool(server, 'submit_entry', {
@@ -255,12 +282,15 @@ export async function startWithGarage(name: string): Promise<Garage> {
   try {
     const agent = await playStudySession(server);
     const extras: AgentEntry[] = [];
-    for (const [key, d] of Object.entries(CONTRAST)) extras.push(await playFreePlayEntry(server, key, d));
+    for (const [key, d] of Object.entries(CONTRAST))
+      extras.push(await playFreePlayEntry(server, key, d));
     const entries = (await server.api('GET', '/api/entries')).body as Json[];
     const baselines = entries.filter((e) => e.kind === 'baseline').map((e) => e.id as string);
     const entryIds = [...baselines.sort(), agent.entryId, ...extras.map((e) => e.entryId)];
     if (entries.length !== 8 || entryIds.length !== 8) {
-      throw new Error(`expected 8 entries in the garage, got ${entries.map((e) => e.name).join(', ')}`);
+      throw new Error(
+        `expected 8 entries in the garage, got ${entries.map((e) => String(e.name)).join(', ')}`,
+      );
     }
     for (const id of entryIds) {
       if (!entries.some((e) => e.id === id)) throw new Error(`entry ${id} is not in the garage`);
@@ -313,14 +343,26 @@ export async function startRace(
   laps: number,
   seed: number,
 ): Promise<StoredRace> {
-  const r = await server.api('POST', '/api/races', { entry_ids: entryIds, track_id: trackId, laps, seed });
+  const r = await server.api('POST', '/api/races', {
+    entry_ids: entryIds,
+    track_id: trackId,
+    laps,
+    seed,
+  });
   if (r.status !== 200) throw new Error(`POST /api/races: ${r.status} ${r.text.slice(0, 300)}`);
   const raceId = r.body.race.id as string;
   const replay = (await server.api('GET', `/api/races/${raceId}/replay`)).body as Replay;
   return { raceId, result: r.body.result, replay, seed, trackId };
 }
 
-export const FLAG = { lockup: 0, wheelspin: 1, offTrack: 2, contact: 3, slipstream: 4, sliding: 5 } as const;
+export const FLAG = {
+  lockup: 0,
+  wheelspin: 1,
+  offTrack: 2,
+  contact: 3,
+  slipstream: 4,
+  sliding: 5,
+} as const;
 
 export function channel(replay: Replay, car: number, frame: number, name: string): number {
   const i = replay.channels.indexOf(name);
@@ -345,7 +387,12 @@ export function flagRuns(replay: Replay, car: number, bit: number): [number, num
 
 /** True when no car has any of the effect flags set in frames [from, to]. */
 export function quiet(replay: Replay, from: number, to: number, cars?: number[]): boolean {
-  const mask = (1 << FLAG.lockup) | (1 << FLAG.wheelspin) | (1 << FLAG.offTrack) | (1 << FLAG.contact) | (1 << FLAG.sliding);
+  const mask =
+    (1 << FLAG.lockup) |
+    (1 << FLAG.wheelspin) |
+    (1 << FLAG.offTrack) |
+    (1 << FLAG.contact) |
+    (1 << FLAG.sliding);
   const list = cars ?? replay.cars.map((_, i) => i);
   for (const car of list) {
     for (let f = Math.max(0, from); f <= Math.min(replay.frame_count - 1, to); f++) {
@@ -355,7 +402,11 @@ export function quiet(replay: Replay, from: number, to: number, cars?: number[])
   return true;
 }
 
-export function pose(replay: Replay, car: number, frame: number): { x: number; y: number; heading: number; speed: number } {
+export function pose(
+  replay: Replay,
+  car: number,
+  frame: number,
+): { x: number; y: number; heading: number; speed: number } {
   return {
     x: channel(replay, car, frame, 'x_cm') / 100,
     y: channel(replay, car, frame, 'y_cm') / 100,

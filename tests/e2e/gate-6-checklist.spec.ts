@@ -33,7 +33,13 @@ import {
   type Replay,
   type StoredRace,
 } from './support/gate6-fixture.js';
-import { decodePng, imageStats, installReader, qa, type FrameRead } from './support/gate6-pixels.js';
+import {
+  decodePng,
+  imageStats,
+  installReader,
+  qa,
+  type FrameRead,
+} from './support/gate6-pixels.js';
 
 const SHOTS = join(repoRoot, 'artifacts', 'screens', 'qa-gate6');
 
@@ -50,14 +56,18 @@ let duration = 0;
 
 test.describe.configure({ mode: 'serial' });
 
-const frameAt = (t: number) => Math.max(0, Math.min(replay.frame_count - 1, Math.round(t / replay.dt_s)));
+const frameAt = (t: number) =>
+  Math.max(0, Math.min(replay.frame_count - 1, Math.round(t / replay.dt_s)));
 const timeOf = (frame: number) => frame * replay.dt_s;
 const cars = () => replay.cars.map((_, i) => i);
 
 /** Which of the three effects the checklist names a replay holds, during the race itself. */
 function effectsIn(r: Replay): { lockup: boolean; wheelspin: boolean; contact: boolean } {
-  const firstFinish = Math.min(...r.events.filter((e) => e.type === 'finish').map((e) => e.t_s as number));
-  const during = (runs: [number, number][]) => runs.some(([a]) => a * r.dt_s > 5 && a * r.dt_s < firstFinish - 5);
+  const firstFinish = Math.min(
+    ...r.events.filter((e) => e.type === 'finish').map((e) => e.t_s as number),
+  );
+  const during = (runs: [number, number][]) =>
+    runs.some(([a]) => a * r.dt_s > 5 && a * r.dt_s < firstFinish - 5);
   const all = r.cars.map((_, i) => i);
   return {
     contact: r.events.some((e) => e.type === 'contact' && e.t_s > 5 && e.t_s < firstFinish - 5),
@@ -102,7 +112,11 @@ test.beforeAll(async ({ browser }) => {
   // and a contact have each been seen in some race; the first race is the checklist's race.
   let first: StoredRace | null = null;
   const tried: number[] = [];
-  for (let seed = 1; seed <= 40 && !(effectRace.lockup && effectRace.wheelspin && effectRace.contact); seed++) {
+  for (
+    let seed = 1;
+    seed <= 40 && !(effectRace.lockup && effectRace.wheelspin && effectRace.contact);
+    seed++
+  ) {
     const candidate = await startRace(server, field, 'copper-quay', 3, seed);
     tried.push(seed);
     first ??= candidate;
@@ -113,9 +127,13 @@ test.beforeAll(async ({ browser }) => {
   }
   use(first!);
   mainRace = first!;
-  console.log(`effects found: lockup in seed ${effectRace.lockup?.seed}, wheelspin in seed ${effectRace.wheelspin?.seed}, contact in seed ${effectRace.contact?.seed} (seeds tried: ${tried.join(', ')})`);
+  console.log(
+    `effects found: lockup in seed ${effectRace.lockup?.seed}, wheelspin in seed ${effectRace.wheelspin?.seed}, contact in seed ${effectRace.contact?.seed} (seeds tried: ${tried.join(', ')})`,
+  );
   geometry = (await server.api('GET', '/api/tracks/copper-quay')).body;
-  console.log(`checklist race: ${race.raceId}, copper-quay, 3 laps, seed ${race.seed}, grid ${replay.cars.map((c) => c.name).join(', ')}`);
+  console.log(
+    `checklist race: ${race.raceId}, copper-quay, 3 laps, seed ${race.seed}, grid ${replay.cars.map((c) => c.name).join(', ')}`,
+  );
 
   context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   page = await context.newPage();
@@ -127,7 +145,7 @@ test.afterAll(async () => {
   await garage?.server.stop();
 });
 
-const gt3 = <T>(expression: string): Promise<T> => page.evaluate(`window.__gt3.${expression}`) as Promise<T>;
+const gt3 = <T>(expression: string): Promise<T> => page.evaluate<T>(`window.__gt3.${expression}`);
 
 /** Opens a race (the checklist race unless another is given) paused, with the canvas reader installed. */
 async function openRace(target: StoredRace = mainRace): Promise<void> {
@@ -135,7 +153,9 @@ async function openRace(target: StoredRace = mainRace): Promise<void> {
   await page.goto(`${garage.server.url}/#/`);
   await page.goto(`${garage.server.url}/#/race/${target.raceId}`);
   await page.waitForSelector('[data-testid=screen-race]');
-  await page.waitForFunction(() => (window as unknown as { __gt3?: { ready: boolean } }).__gt3?.ready === true);
+  await page.waitForFunction(
+    () => (window as unknown as { __gt3?: { ready: boolean } }).__gt3?.ready === true,
+  );
   await page.evaluate('window.__gt3.pause(); window.__gt3.setSpeed(1)');
   await installReader(page);
 }
@@ -162,7 +182,13 @@ const at = (name: string, t: number) => qa<FrameRead>(page, 'at', name, t);
  * named, left to right (before, then after), enlarged six times. The timing tower and the
  * car labels are DOM and are not in it.
  */
-async function closeup(file: string, frames: string[], x: number, y: number, radius: number): Promise<void> {
+async function closeup(
+  file: string,
+  frames: string[],
+  x: number,
+  y: number,
+  radius: number,
+): Promise<void> {
   const url = await qa<string>(page, 'closeup', frames, x, y, radius, 6);
   const png = Buffer.from(url.slice(url.indexOf(',') + 1), 'base64');
   writeFileSync(join(SHOTS, file), png);
@@ -181,10 +207,17 @@ test('checklist 1: pixel-art track surface, kerbs, run-off, and trackside dressi
   await openRace();
   // A moment in a corner: the leader at the apex of the first corner on its second lap.
   const corner = geometry.corners[0];
-  const leader = cars().sort((a, b) => channel(replay, b, frameAt(100), 'lap') - channel(replay, a, frameAt(100), 'lap') || channel(replay, b, frameAt(100), 's_cm') - channel(replay, a, frameAt(100), 's_cm'))[0]!;
+  const leader = cars().sort(
+    (a, b) =>
+      channel(replay, b, frameAt(100), 'lap') - channel(replay, a, frameAt(100), 'lap') ||
+      channel(replay, b, frameAt(100), 's_cm') - channel(replay, a, frameAt(100), 's_cm'),
+  )[0]!;
   let frame = -1;
   for (let f = 0; f < replay.frame_count; f++) {
-    if (channel(replay, leader, f, 'lap') === 1 && Math.abs(channel(replay, leader, f, 's_cm') / 100 - corner.apex_m) < 2) {
+    if (
+      channel(replay, leader, f, 'lap') === 1 &&
+      Math.abs(channel(replay, leader, f, 's_cm') / 100 - corner.apex_m) < 2
+    ) {
       frame = f;
       break;
     }
@@ -193,14 +226,23 @@ test('checklist 1: pixel-art track surface, kerbs, run-off, and trackside dressi
   await follow(leader);
   const times = [timeOf(frame), timeOf(frame) + 7.3, timeOf(frame) + 21.1, 12.4, duration * 0.6];
   const palette: number[] = [];
-  const totals: Record<string, Record<string, number>> = { track: {}, edge: {}, runoff: {}, beyond: {} };
+  const totals: Record<string, Record<string, number>> = {
+    track: {},
+    edge: {},
+    runoff: {},
+    beyond: {},
+  };
   for (const [i, t] of times.entries()) {
     const f = await at(`surface-${i}`, t);
     palette.push(f.colours);
     // Pixel art at one whole-number scale: the whole frame is made of 2x2 device-pixel
     // blocks on one grid. Exactly one of the four grid phases has no mixed block; a frame
     // with two pixel sizes, a non-integer scale or smoothing would have none.
-    const blocks = await qa<{ ox: number; oy: number; cells: number; mixed: number }[]>(page, 'blocks', `surface-${i}`);
+    const blocks = await qa<{ ox: number; oy: number; cells: number; mixed: number }[]>(
+      page,
+      'blocks',
+      `surface-${i}`,
+    );
     const clean = blocks.filter((b) => b.mixed === 0);
     expect(clean.length, `frame at ${t.toFixed(1)} s: grid phases with no mixed 2x2 block`).toBe(1);
     for (const b of blocks.filter((x) => x.mixed !== 0)) {
@@ -209,13 +251,24 @@ test('checklist 1: pixel-art track surface, kerbs, run-off, and trackside dressi
     // A restrained palette: the frame is drawn from a palette, not from gradients.
     expect(f.colours).toBeLessThan(160);
     expect(f.colours).toBeGreaterThan(24);
-    const bands = await qa<Record<string, Record<string, number>>>(page, 'surface', `surface-${i}`, geometry.centerline, geometry.width_m / 2, 4);
+    const bands = await qa<Record<string, Record<string, number>>>(
+      page,
+      'surface',
+      `surface-${i}`,
+      geometry.centerline,
+      geometry.width_m / 2,
+      4,
+    );
     for (const [band, counts] of Object.entries(bands)) {
-      for (const [cls, n] of Object.entries(counts)) totals[band]![cls] = (totals[band]![cls] ?? 0) + n;
+      for (const [cls, n] of Object.entries(counts))
+        totals[band]![cls] = (totals[band]![cls] ?? 0) + n;
     }
   }
   console.log('checklist 1: colours per frame', palette.join(', '));
-  console.log('checklist 1: what is drawn where (samples, every 4th pixel, five frames)', JSON.stringify(totals));
+  console.log(
+    'checklist 1: what is drawn where (samples, every 4th pixel, five frames)',
+    JSON.stringify(totals),
+  );
   const share = (band: string, ...classes: string[]) => {
     const all = Object.values(totals[band]!).reduce((a, b) => a + b, 0);
     return classes.reduce((a, c) => a + (totals[band]![c] ?? 0), 0) / all;
@@ -232,7 +285,11 @@ test('checklist 1: pixel-art track surface, kerbs, run-off, and trackside dressi
   expect(totals.runoff!.gravel ?? 0).toBeGreaterThan(300);
   expect(totals.runoff!.grass ?? 0).toBeGreaterThan(300);
   // Trackside dressing: things that are neither ground nor track stand beside the circuit.
-  const dressing = (totals.runoff!.object ?? 0) + (totals.beyond!.object ?? 0) + (totals.runoff!.rubber ?? 0) + (totals.beyond!.rubber ?? 0);
+  const dressing =
+    (totals.runoff!.object ?? 0) +
+    (totals.beyond!.object ?? 0) +
+    (totals.runoff!.rubber ?? 0) +
+    (totals.beyond!.rubber ?? 0);
   expect(dressing).toBeGreaterThan(500);
 
   await at('surface-shot', timeOf(frame));
@@ -247,15 +304,25 @@ test('checklist 2: motion trails behind each car, longer at higher speed', async
     await follow(car);
     await at(`still-${car}`, 0);
     const body = await qa<Body>(page, 'outline', `still-${car}`, car, 4.5, 0.5);
-    const colours = body.colours.filter((c) => Math.max(...c.rgb) - Math.min(...c.rgb) > 40).map((c) => c.rgb.join(','));
-    expect(colours.length, `${replay.cars[car]!.name}: livery colours in the car as drawn`).toBeGreaterThan(0);
+    const colours = body.colours
+      .filter((c) => Math.max(...c.rgb) - Math.min(...c.rgb) > 40)
+      .map((c) => c.rgb.join(','));
+    expect(
+      colours.length,
+      `${replay.cars[car]!.name}: livery colours in the car as drawn`,
+    ).toBeGreaterThan(0);
     return { colours, tail: body.tail };
   };
   /**
    * The trail's length at a frame: how far back along the path the car has just driven (from
    * the replay) its livery's colours are still found on the road, measured from its tail.
    */
-  const trailAt = async (car: number, livery: { colours: string[]; tail: number }, f: number, name: string): Promise<number> => {
+  const trailAt = async (
+    car: number,
+    livery: { colours: string[]; tail: number },
+    f: number,
+    name: string,
+  ): Promise<number> => {
     await at(name, timeOf(f));
     const here = pose(replay, car, f);
     const points: [number, number][] = [];
@@ -282,10 +349,16 @@ test('checklist 2: motion trails behind each car, longer at higher speed', async
   const liveries: { colours: string[]; tail: number }[] = [];
   for (const c of cars()) liveries.push(await liveryOf(c));
   const ownOf = (c: number) => {
-    const elsewhere = new Set(cars().filter((o) => o !== c).flatMap((o) => liveries[o]!.colours));
+    const elsewhere = new Set(
+      cars()
+        .filter((o) => o !== c)
+        .flatMap((o) => liveries[o]!.colours),
+    );
     const unique = liveries[c]!.colours.filter((k) => !elsewhere.has(k));
     const colours = unique.length ? unique : liveries[c]!.colours;
-    const sharers = unique.length ? [] : cars().filter((o) => o !== c && liveries[o]!.colours.some((k) => colours.includes(k)));
+    const sharers = unique.length
+      ? []
+      : cars().filter((o) => o !== c && liveries[o]!.colours.some((k) => colours.includes(k)));
     // Clear road behind: no car sitting on the road this one has driven in the last half
     // second (it would cover the trail, which reaches back about a quarter of a second), and
     // no car with the same colours within 8 m of the last 44 m of it.
@@ -314,33 +387,120 @@ test('checklist 2: motion trails behind each car, longer at higher speed', async
   expect(channel(replay, car, 0, 'speed_cms')).toBe(0);
   expect(await trailAt(car, livery, 0, 'trail-still'), 'trail length at a standstill').toBe(0);
   let top = 0;
-  for (let f = 0; f < replay.frame_count; f++) top = Math.max(top, channel(replay, car, f, 'speed_cms') / 100);
-  const bands: [number, number][] = [[0.3, 0.42], [0.5, 0.62], [0.7, 0.8], [0.88, 1.0]].map(([a, b]) => [a! * top, b! * top]);
-  const measured: { speed: number; t: number; length: number }[] = [];
+  for (let f = 0; f < replay.frame_count; f++)
+    top = Math.max(top, channel(replay, car, f, 'speed_cms') / 100);
+  const bands: [number, number][] = [
+    [0.3, 0.45],
+    [0.5, 0.65],
+    [0.7, 0.85],
+    [0.85, 1.0],
+  ].map(([a, b]) => [a! * top, b! * top]);
+  // A trail's far end is thinned out in a dither, so how far its last visible pixel reaches
+  // differs from frame to frame at one speed. Each band is therefore measured at up to twelve
+  // moments spread over the race and judged on the mean, which is what the eye gets from
+  // sixty frames a second; the spread of the single frames is printed beside it.
+  const measured: {
+    speed: number;
+    t: number;
+    length: number;
+    n: number;
+    min: number;
+    max: number;
+  }[] = [];
+  const all: { speed: number; length: number }[] = [];
   for (const [lo, hi] of bands) {
-    // Three moments in the band, so one odd frame does not decide it; the median is kept.
     const frames: number[] = [];
-    for (let f = 100; f < replay.frame_count - 60 && frames.length < 3; f++) {
+    for (let f = 100; f < replay.frame_count - 60 && frames.length < 12; f++) {
       const v = channel(replay, car, f, 'speed_cms') / 100;
       // Near enough a steady speed: within 3 m/s of what it was half a second earlier.
-      if (v < lo || v > hi || Math.abs(channel(replay, car, f - 10, 'speed_cms') / 100 - v) > 3) continue;
+      if (v < lo || v > hi || Math.abs(channel(replay, car, f - 10, 'speed_cms') / 100 - v) > 3)
+        continue;
       if (!alone(f)) continue;
-      if (frames.length && f - frames[frames.length - 1]! < 100) continue;
+      if (frames.length && f - frames[frames.length - 1]! < 40) continue;
       frames.push(f);
     }
-    expect(frames.length, `moments at a steady ${lo.toFixed(0)} to ${hi.toFixed(0)} m/s`).toBeGreaterThan(0);
+    // In traffic a band can have no moment with clear road behind; it is then left out, and
+    // the test needs three of the four (below).
+    if (frames.length === 0) continue;
     const lengths: { f: number; length: number }[] = [];
-    for (const f of frames) lengths.push({ f, length: await trailAt(car, livery, f, `trail-${f}`) });
-    lengths.sort((x, y) => x.length - y.length);
-    const mid = lengths[Math.floor(lengths.length / 2)]!;
-    measured.push({ speed: channel(replay, car, mid.f, 'speed_cms') / 100, t: timeOf(mid.f), length: mid.length });
-    console.log(`checklist 2: ${lo.toFixed(0)} to ${hi.toFixed(0)} m/s:`, lengths.map((l) => `${(channel(replay, car, l.f, 'speed_cms') / 100).toFixed(1)} m/s at ${timeOf(l.f).toFixed(2)} s (was ${(channel(replay, car, l.f - 10, 'speed_cms') / 100).toFixed(1)} half a second before, brake ${channel(replay, car, l.f, 'brake_pct')}%): ${l.length.toFixed(2)} m`).join('; '));
+    for (const f of frames)
+      lengths.push({ f, length: await trailAt(car, livery, f, `trail-${f}`) });
+    for (const l of lengths)
+      all.push({ speed: channel(replay, car, l.f, 'speed_cms') / 100, length: l.length });
+    const mean = lengths.reduce((sum, l) => sum + l.length, 0) / lengths.length;
+    const speed =
+      lengths.reduce((sum, l) => sum + channel(replay, car, l.f, 'speed_cms') / 100, 0) /
+      lengths.length;
+    // The picture is taken at the frame nearest the band's mean.
+    const typical = [...lengths].sort(
+      (x, y) => Math.abs(x.length - mean) - Math.abs(y.length - mean),
+    )[0]!;
+    measured.push({
+      speed,
+      t: timeOf(typical.f),
+      length: mean,
+      n: lengths.length,
+      min: Math.min(...lengths.map((l) => l.length)),
+      max: Math.max(...lengths.map((l) => l.length)),
+    });
   }
-  console.log('checklist 2: trail length behind the tail, by speed', JSON.stringify(measured.map((m) => ({ speed_ms: +m.speed.toFixed(1), t: +m.t.toFixed(2), trail_m: +m.length.toFixed(2) }))), `top speed ${top.toFixed(1)} m/s`);
+  console.log(
+    'checklist 2: visible trail length behind the tail, by speed',
+    JSON.stringify(
+      measured.map((m) => ({
+        mean_speed_ms: +m.speed.toFixed(1),
+        frames: m.n,
+        mean_trail_m: +m.length.toFixed(2),
+        shortest_m: +m.min.toFixed(2),
+        longest_m: +m.max.toFixed(2),
+      })),
+    ),
+    `top speed ${top.toFixed(1)} m/s`,
+  );
+  expect(measured.length, 'speed bands with clear-road moments').toBeGreaterThanOrEqual(3);
+  expect(all.length, 'frames measured').toBeGreaterThanOrEqual(15);
   for (let i = 0; i < measured.length; i++) {
-    expect(measured[i]!.length, `a trail at ${measured[i]!.speed.toFixed(1)} m/s`).toBeGreaterThan(0.5);
-    if (i > 0) expect(measured[i]!.length, `longer at ${measured[i]!.speed.toFixed(1)} than at ${measured[i - 1]!.speed.toFixed(1)} m/s`).toBeGreaterThan(measured[i - 1]!.length);
+    // A trail in every single frame at every speed.
+    expect(
+      measured[i]!.min,
+      `the shortest trail at about ${measured[i]!.speed.toFixed(0)} m/s`,
+    ).toBeGreaterThan(0.5);
+    // Band to band the mean grows, wherever both bands have enough frames for a mean to
+    // be worth the name (the top of the range is brief on this track).
+    if (i > 0 && measured[i]!.n >= 6 && measured[i - 1]!.n >= 6) {
+      expect(
+        measured[i]!.length,
+        `mean trail at ${measured[i]!.speed.toFixed(1)} m/s against ${measured[i - 1]!.speed.toFixed(1)} m/s`,
+      ).toBeGreaterThan(measured[i - 1]!.length);
+    }
   }
+  // From the slowest band to the fastest the trail is at least half as long again.
+  expect(measured[measured.length - 1]!.length).toBeGreaterThan(1.5 * measured[0]!.length);
+  // And frame by frame, speed and trail length rise together (rank correlation).
+  const rank = (values: number[]) => {
+    const order = values.map((v, i) => [v, i] as const).sort((x, y) => x[0] - y[0]);
+    const out = new Array<number>(values.length);
+    for (let i = 0; i < order.length;) {
+      let j = i;
+      while (j + 1 < order.length && order[j + 1]![0] === order[i]![0]) j++;
+      for (let k = i; k <= j; k++) out[order[k]![1]] = (i + j) / 2;
+      i = j + 1;
+    }
+    return out;
+  };
+  const rs = rank(all.map((x) => x.speed));
+  const rl = rank(all.map((x) => x.length));
+  const meanRank = (all.length - 1) / 2;
+  const cov = rs.reduce((sum, r, i) => sum + (r - meanRank) * (rl[i]! - meanRank), 0);
+  const spread = Math.sqrt(
+    rs.reduce((sum, r) => sum + (r - meanRank) ** 2, 0) *
+      rl.reduce((sum, r) => sum + (r - meanRank) ** 2, 0),
+  );
+  const spearman = cov / spread;
+  console.log(
+    `checklist 2: rank correlation of speed and visible trail length over ${all.length} frames: ${spearman.toFixed(2)}`,
+  );
+  expect(spearman).toBeGreaterThan(0.6);
   await follow(car);
   await at('trail-shot', measured[measured.length - 1]!.t);
   await shot('checklist-2-trails-fast.png');
@@ -352,7 +512,8 @@ test('checklist 2: motion trails behind each car, longer at higher speed', async
   for (const c of cars()) {
     const { livery: own, clear } = ownOf(c);
     let fastest = 0;
-    for (let k = 0; k < replay.frame_count; k++) fastest = Math.max(fastest, channel(replay, c, k, 'speed_cms'));
+    for (let k = 0; k < replay.frame_count; k++)
+      fastest = Math.max(fastest, channel(replay, c, k, 'speed_cms'));
     // The quickest moment at which the road behind it is clear, at two fifths of its top speed
     // or more.
     let f = -1;
@@ -360,13 +521,24 @@ test('checklist 2: motion trails behind each car, longer at higher speed', async
       const v = channel(replay, c, k, 'speed_cms');
       if (v > 0.4 * fastest && (f < 0 || v > channel(replay, c, f, 'speed_cms')) && clear(k)) f = k;
     }
-    expect(f, `${replay.cars[c]!.name} at two fifths of its top speed or more with clear road behind`).toBeGreaterThan(0);
+    expect(
+      f,
+      `${replay.cars[c]!.name} at two fifths of its top speed or more with clear road behind`,
+    ).toBeGreaterThan(0);
     await follow(c);
     const length = await trailAt(c, own, f, `each-${c}`);
-    each[`${replay.cars[c]!.name} at ${(channel(replay, c, f, 'speed_cms') / 100).toFixed(0)} m/s`] = +length.toFixed(2);
-    expect(length, `${replay.cars[c]!.name}: a trail at ${(channel(replay, c, f, 'speed_cms') / 100).toFixed(0)} m/s`).toBeGreaterThan(1);
+    each[
+      `${replay.cars[c]!.name} at ${(channel(replay, c, f, 'speed_cms') / 100).toFixed(0)} m/s`
+    ] = +length.toFixed(2);
+    expect(
+      length,
+      `${replay.cars[c]!.name}: a trail at ${(channel(replay, c, f, 'speed_cms') / 100).toFixed(0)} m/s`,
+    ).toBeGreaterThan(1);
   }
-  console.log('checklist 2: trail length of each car at its quickest moment with clear road behind, m', JSON.stringify(each));
+  console.log(
+    'checklist 2: trail length of each car at its quickest moment with clear road behind, m',
+    JSON.stringify(each),
+  );
 });
 
 test('checklist 3: tire marks that persist on the track for the whole race', async () => {
@@ -375,7 +547,9 @@ test('checklist 3: tire marks that persist on the track for the whole race', asy
   // which a car's tires are leaving marks (flag bits 8 to 11), with the patch clear of other
   // cars a moment before and a moment after, and a car passing it again late in the race.
   const MARKS = 0xf00;
-  const firstFinish = Math.min(...replay.events.filter((e) => e.type === 'finish').map((e) => e.t_s as number));
+  const firstFinish = Math.min(
+    ...replay.events.filter((e) => e.type === 'finish').map((e) => e.t_s as number),
+  );
   const marked: { f: number; x: number; y: number }[] = [];
   for (const c of cars()) {
     for (let f = 0; f < replay.frame_count; f++) {
@@ -383,7 +557,10 @@ test('checklist 3: tire marks that persist on the track for the whole race', asy
     }
   }
   const awayFrom = (x: number, y: number, f: number, metres: number, except = -1) =>
-    cars().every((o) => o === except || Math.hypot(pose(replay, o, f).x - x, pose(replay, o, f).y - y) > metres);
+    cars().every(
+      (o) =>
+        o === except || Math.hypot(pose(replay, o, f).x - x, pose(replay, o, f).y - y) > metres,
+    );
   let layer = -1;
   let from = -1;
   let to = -1;
@@ -397,7 +574,8 @@ test('checklist 3: tire marks that persist on the track for the whole race', asy
   const sifted = { runs: 0, on_clean_track: 0, patch_clear_before_and_after: 0, seen_late: 0 };
   search: for (let f = frameAt(3); f < frameAt(firstFinish) - 1400; f++) {
     for (const c of cars()) {
-      if (!(channel(replay, c, f, 'flags') & MARKS) || channel(replay, c, f - 1, 'flags') & MARKS) continue;
+      if (!(channel(replay, c, f, 'flags') & MARKS) || channel(replay, c, f - 1, 'flags') & MARKS)
+        continue;
       let end = f;
       while (end + 1 < replay.frame_count && channel(replay, c, end + 1, 'flags') & MARKS) end++;
       if (end - f < 2) continue;
@@ -410,11 +588,23 @@ test('checklist 3: tire marks that persist on the track for the whole race', asy
       // the moment gone, 0.8 s or more later).
       // In both, some car is within 20 m, so a camera following it has the patch in view
       // (the view is 90 m by 53 m).
-      const nearest = (k: number) => cars().map((o) => ({ o, d: Math.hypot(pose(replay, o, k).x - mid.x, pose(replay, o, k).y - mid.y) })).sort((x, y) => x.d - y.d)[0]!;
+      const nearest = (k: number) =>
+        cars()
+          .map((o) => ({
+            o,
+            d: Math.hypot(pose(replay, o, k).x - mid.x, pose(replay, o, k).y - mid.y),
+          }))
+          .sort((x, y) => x.d - y.d)[0]!;
       let fb = -1;
-      for (let k = frameAt(timeOf(f) - 0.4); k > f - 100 && k > 0 && fb < 0; k--) if (awayFrom(mid.x, mid.y, k, 6.5) && nearest(k).d < 20) fb = k;
+      for (let k = frameAt(timeOf(f) - 0.4); k > f - 100 && k > 0 && fb < 0; k--)
+        if (awayFrom(mid.x, mid.y, k, 6.5) && nearest(k).d < 20) fb = k;
       let fa = -1;
-      for (let k = frameAt(timeOf(end) + 0.8); k < end + 160 && k < replay.frame_count && fa < 0; k++) if (awayFrom(mid.x, mid.y, k, 6.5) && nearest(k).d < 20) fa = k;
+      for (
+        let k = frameAt(timeOf(end) + 0.8);
+        k < end + 160 && k < replay.frame_count && fa < 0;
+        k++
+      )
+        if (awayFrom(mid.x, mid.y, k, 6.5) && nearest(k).d < 20) fa = k;
       if (fb < 0 || fa < 0) continue;
       // Clean before: no tire had marked the patch by then.
       if (marked.some((m) => m.f <= fb && Math.hypot(m.x - mid.x, m.y - mid.y) < 7)) continue;
@@ -446,7 +636,10 @@ test('checklist 3: tire marks that persist on the track for the whole race', asy
       break search;
     }
   }
-  expect(layer, `a car laying rubber on a patch of track that was clean, seen again late in the race (${JSON.stringify(sifted)}, ${marked.length} marking frames, first finish ${firstFinish.toFixed(1)} s)`).toBeGreaterThanOrEqual(0);
+  expect(
+    layer,
+    `a car laying rubber on a patch of track that was clean, seen again late in the race (${JSON.stringify(sifted)}, ${marked.length} marking frames, first finish ${firstFinish.toFixed(1)} s)`,
+  ).toBeGreaterThanOrEqual(0);
 
   const before = timeOf(beforeFrame);
   const after = timeOf(afterFrame);
@@ -454,50 +647,112 @@ test('checklist 3: tire marks that persist on the track for the whole race', asy
   await at('marks-before', before);
   await follow(afterViewer);
   await at('marks-after', after);
-  const fresh = await qa<{ looked: number; inA: number; fresh: number }>(page, 'newPixels', 'marks-after', 'marks-before', 'dark', patch.x, patch.y, patch.radius, 3.5);
+  const fresh = await qa<{ looked: number; inA: number; fresh: number }>(
+    page,
+    'newPixels',
+    'marks-after',
+    'marks-before',
+    'dark',
+    patch.x,
+    patch.y,
+    patch.radius,
+    3.5,
+  );
   await shot('checklist-3-tire-marks-just-laid.png');
   await follow(lateCar);
   await at('marks-late', timeOf(lateFrame));
-  const late = await qa<{ looked: number; inA: number; fresh: number }>(page, 'newPixels', 'marks-late', 'marks-before', 'dark', patch.x, patch.y, patch.radius, 3.5);
+  const late = await qa<{ looked: number; inA: number; fresh: number }>(
+    page,
+    'newPixels',
+    'marks-late',
+    'marks-before',
+    'dark',
+    patch.x,
+    patch.y,
+    patch.radius,
+    3.5,
+  );
   await shot('checklist-3-tire-marks-late-in-race.png');
-  await closeup('checklist-3-tire-marks-before-after-late.png', ['marks-before', 'marks-after', 'marks-late'], patch.x, patch.y, 6);
-  console.log('checklist 3:', JSON.stringify({
-    laid_by: replay.cars[layer]!.name,
-    laid_at_s: [+timeOf(from).toFixed(2), +timeOf(to).toFixed(2)],
-    looked_before_s: +before.toFixed(2),
-    looked_after_s: +after.toFixed(2),
-    patch: { x: +patch.x.toFixed(1), y: +patch.y.toFixed(1) },
-    seen_again_at_s: +timeOf(lateFrame).toFixed(2),
-    race_first_finish_s: +firstFinish.toFixed(2),
-    rubber_pixels_new_just_after: fresh,
-    rubber_pixels_new_late: late,
-  }));
+  await closeup(
+    'checklist-3-tire-marks-before-after-late.png',
+    ['marks-before', 'marks-after', 'marks-late'],
+    patch.x,
+    patch.y,
+    6,
+  );
+  console.log(
+    'checklist 3:',
+    JSON.stringify({
+      laid_by: replay.cars[layer]!.name,
+      laid_at_s: [+timeOf(from).toFixed(2), +timeOf(to).toFixed(2)],
+      looked_before_s: +before.toFixed(2),
+      looked_after_s: +after.toFixed(2),
+      patch: { x: +patch.x.toFixed(1), y: +patch.y.toFixed(1) },
+      seen_again_at_s: +timeOf(lateFrame).toFixed(2),
+      race_first_finish_s: +firstFinish.toFixed(2),
+      rubber_pixels_new_just_after: fresh,
+      rubber_pixels_new_late: late,
+    }),
+  );
   // Rubber that was not on the patch before the car braked over it is there just after...
   expect(fresh.looked).toBeGreaterThan(5000);
   expect(fresh.fresh, 'dark pixels on the patch that were not there before').toBeGreaterThan(40);
   // ...and is still there the last time the race passes it, laps later.
-  expect(timeOf(lateFrame) - timeOf(to), 'seconds between laying the mark and seeing it again').toBeGreaterThan(60);
+  expect(
+    timeOf(lateFrame) - timeOf(to),
+    'seconds between laying the mark and seeing it again',
+  ).toBeGreaterThan(60);
   expect(late.looked).toBeGreaterThan(5000);
-  expect(late.fresh, 'the mark is still there late in the race').toBeGreaterThanOrEqual(fresh.fresh * 0.8);
+  expect(late.fresh, 'the mark is still there late in the race').toBeGreaterThanOrEqual(
+    fresh.fresh * 0.8,
+  );
 });
 
 test('checklist 4: sparks or smoke on contact, lockups, and wheelspin', async () => {
   expect(effectRace.lockup, 'a race with a lockup among the seeds tried').toBeTruthy();
   expect(effectRace.wheelspin, 'a race with a wheelspin moment among the seeds tried').toBeTruthy();
   expect(effectRace.contact, 'a race with a contact among the seeds tried').toBeTruthy();
-  await openRace(effectRace.lockup!);
-  const finish = () => Math.min(...replay.events.filter((e) => e.type === 'finish').map((e) => e.t_s as number));
+  await openRace(effectRace.lockup);
+  const finish = () =>
+    Math.min(...replay.events.filter((e) => e.type === 'finish').map((e) => e.t_s as number));
   const inRace = (f: number) => timeOf(f) > 5 && timeOf(f) < finish() - 5;
   const firstFinish = finish();
-  const count = (a: string, b: string, cls: string, x: number, y: number, radius: number, margin: number, exclude: string[] = []) =>
-    qa<{ looked: number; inA: number; fresh: number }>(page, 'newPixels', a, b, cls, x, y, radius, margin, exclude);
+  const count = (
+    a: string,
+    b: string,
+    cls: string,
+    x: number,
+    y: number,
+    radius: number,
+    margin: number,
+    exclude: string[] = [],
+  ) =>
+    qa<{ looked: number; inA: number; fresh: number }>(
+      page,
+      'newPixels',
+      a,
+      b,
+      cls,
+      x,
+      y,
+      radius,
+      margin,
+      exclude,
+    );
   /** Every colour the cars of the open race are drawn in, read from the cars on the grid. */
   const carColours = async (): Promise<string[]> => {
     const all = new Set<string>();
     for (const c of cars()) {
       await follow(c);
       await at(`grid-${c}`, 0);
-      const o = await qa<{ colours: { rgb: number[] }[] }>(page, 'outline', `grid-${c}`, c, 4.5, 0.5);
+      const o = await qa<{ colours: { rgb: number[] }[] }>(
+        page,
+        'outline',
+        `grid-${c}`,
+        c,
+        4.5,
+        0.5,
+      );
       for (const k of o.colours) all.add(k.rgb.join(','));
     }
     return [...all];
@@ -516,7 +771,9 @@ test('checklist 4: sparks or smoke on contact, lockups, and wheelspin', async ()
       if (cars().some((o) => o !== c && gap(c, o, f) < 25)) continue;
       const spot = pose(replay, c, f);
       const nearby = cars().filter((o) => {
-        for (let k = f - 40; k <= f + 20; k += 4) if (Math.hypot(pose(replay, o, k).x - spot.x, pose(replay, o, k).y - spot.y) < 40) return true;
+        for (let k = f - 40; k <= f + 20; k += 4)
+          if (Math.hypot(pose(replay, o, k).x - spot.x, pose(replay, o, k).y - spot.y) < 40)
+            return true;
         return false;
       });
       if (!quiet(replay, f - 40, f + 20, nearby)) continue;
@@ -541,7 +798,12 @@ test('checklist 4: sparks or smoke on contact, lockups, and wheelspin', async ()
   await at('calm-b', timeOf(calm) - 0.35);
   await at('calm-a', timeOf(calm) + 0.1);
   const calmSpark = await count('calm-a', 'calm-b', 'spark', cp.x, cp.y, 5, 0, lockColours);
-  report.control = { car: replay.cars[calmCar]!.name, t: +timeOf(calm).toFixed(2), smoke: calmSmoke, spark: calmSpark };
+  report.control = {
+    car: replay.cars[calmCar]!.name,
+    t: +timeOf(calm).toFixed(2),
+    smoke: calmSmoke,
+    spark: calmSpark,
+  };
   expect(calmSmoke.looked).toBeGreaterThan(3000);
   expect(calmSmoke.fresh, 'no smoke where the replay records none').toBe(0);
   expect(calmSpark.fresh, 'no sparks where the replay records none').toBe(0);
@@ -551,7 +813,8 @@ test('checklist 4: sparks or smoke on contact, lockups, and wheelspin', async ()
    * car within 15 m of the spot had made smoke or dust in the 1.4 s before (the longest a puff
    * lives), so that whatever smoke is found there afterwards is this moment's.
    */
-  const SMOKERS = (1 << FLAG.lockup) | (1 << FLAG.wheelspin) | (1 << FLAG.offTrack) | (1 << FLAG.sliding);
+  const SMOKERS =
+    (1 << FLAG.lockup) | (1 << FLAG.wheelspin) | (1 << FLAG.offTrack) | (1 << FLAG.sliding);
   const cleanAir = (car: number, a: number) => {
     const spot = pose(replay, car, a);
     for (const o of cars()) {
@@ -564,7 +827,11 @@ test('checklist 4: sparks or smoke on contact, lockups, and wheelspin', async ()
     return true;
   };
   const choose = (bit: number, minFrames: number) => {
-    const runs = cars().flatMap((c) => flagRuns(replay, c, bit).filter(([a, b]) => b - a + 1 >= minFrames && inRace(a)).map(([a, b]) => ({ car: c, from: a, to: b })));
+    const runs = cars().flatMap((c) =>
+      flagRuns(replay, c, bit)
+        .filter(([a, b]) => b - a + 1 >= minFrames && inRace(a))
+        .map(([a, b]) => ({ car: c, from: a, to: b })),
+    );
     runs.sort((x, y) => y.to - y.from - (x.to - x.from));
     return runs.find((r) => cleanAir(r.car, r.from)) ?? runs[0] ?? null;
   };
@@ -587,13 +854,22 @@ test('checklist 4: sparks or smoke on contact, lockups, and wheelspin', async ()
     }
   }
   await at('lock-a', timeOf(lock!.to) + lockBest);
-  report.lockup = { seed: race.seed, car: replay.cars[lock!.car]!.name, clean_air_before: cleanAir(lock!.car, lock!.from), t: [+timeOf(lock!.from).toFixed(2), +timeOf(lock!.to).toFixed(2)], smoke: lockSmoke };
-  expect(lockSmoke.fresh, 'smoke pixels at the lockup that were not there before it').toBeGreaterThan(24);
+  report.lockup = {
+    seed: race.seed,
+    car: replay.cars[lock!.car]!.name,
+    clean_air_before: cleanAir(lock!.car, lock!.from),
+    t: [+timeOf(lock!.from).toFixed(2), +timeOf(lock!.to).toFixed(2)],
+    smoke: lockSmoke,
+  };
+  expect(
+    lockSmoke.fresh,
+    'smoke pixels at the lockup that were not there before it',
+  ).toBeGreaterThan(24);
   await shot('checklist-4-lockup-smoke.png');
   await closeup('checklist-4-lockup-smoke-before-after.png', ['lock-b', 'lock-a'], lp.x, lp.y, 6);
 
   // Wheelspin: the same, at the driven wheels.
-  if (effectRace.wheelspin !== race) await openRace(effectRace.wheelspin!);
+  if (effectRace.wheelspin !== race) await openRace(effectRace.wheelspin);
   const spin = choose(FLAG.wheelspin, 1);
   expect(spin, 'a wheelspin moment in the replay').not.toBeNull();
   await follow(spin!.car);
@@ -610,14 +886,31 @@ test('checklist 4: sparks or smoke on contact, lockups, and wheelspin', async ()
     }
   }
   await at('spin-a', timeOf(spin!.to) + spinBest);
-  report.wheelspin = { seed: race.seed, car: replay.cars[spin!.car]!.name, clean_air_before: cleanAir(spin!.car, spin!.from), t: [+timeOf(spin!.from).toFixed(2), +timeOf(spin!.to).toFixed(2)], smoke: spinSmoke };
-  expect(spinSmoke.fresh, 'smoke pixels at the wheelspin that were not there before it').toBeGreaterThan(8);
+  report.wheelspin = {
+    seed: race.seed,
+    car: replay.cars[spin!.car]!.name,
+    clean_air_before: cleanAir(spin!.car, spin!.from),
+    t: [+timeOf(spin!.from).toFixed(2), +timeOf(spin!.to).toFixed(2)],
+    smoke: spinSmoke,
+  };
+  expect(
+    spinSmoke.fresh,
+    'smoke pixels at the wheelspin that were not there before it',
+  ).toBeGreaterThan(8);
   await shot('checklist-4-wheelspin-smoke.png');
-  await closeup('checklist-4-wheelspin-smoke-before-after.png', ['spin-b', 'spin-a'], sp.x, sp.y, 5);
+  await closeup(
+    'checklist-4-wheelspin-smoke-before-after.png',
+    ['spin-b', 'spin-a'],
+    sp.x,
+    sp.y,
+    5,
+  );
 
   // Contact: sparks at the place the replay says two cars touched.
-  if (effectRace.contact !== race) await openRace(effectRace.contact!);
-  const contact = replay.events.find((e) => e.type === 'contact' && e.t_s > 5 && e.t_s < finish() - 5)!;
+  if (effectRace.contact !== race) await openRace(effectRace.contact);
+  const contact = replay.events.find(
+    (e) => e.type === 'contact' && e.t_s > 5 && e.t_s < finish() - 5,
+  )!;
   await follow(contact.car);
   // The two cars are still at the point of contact when the sparks fly, so they cannot be
   // masked out. What is counted instead is bright warm pixels in none of the colours any car
@@ -637,9 +930,17 @@ test('checklist 4: sparks or smoke on contact, lockups, and wheelspin', async ()
     }
   }
   await at('hit-a', contact.t_s + hitBest);
-  report.contact = { seed: race.seed, cars: [replay.cars[contact.car]!.name, replay.cars[contact.other_car]!.name], t: +contact.t_s.toFixed(2), intensity: contact.intensity, spark: sparks };
+  report.contact = {
+    seed: race.seed,
+    cars: [replay.cars[contact.car]!.name, replay.cars[contact.other_car]!.name],
+    t: +Number(contact.t_s).toFixed(2),
+    intensity: contact.intensity,
+    spark: sparks,
+  };
   console.log('checklist 4:', JSON.stringify(report));
-  expect(sparks.fresh, 'spark pixels at the contact that were not there before it').toBeGreaterThan(8);
+  expect(sparks.fresh, 'spark pixels at the contact that were not there before it').toBeGreaterThan(
+    8,
+  );
   // And the broadcast says who hit whom.
   await at('hit-shot', contact.t_s + hitBest);
   const flash = page.getByTestId('contact-flash');
@@ -652,12 +953,26 @@ test('checklist 4: sparks or smoke on contact, lockups, and wheelspin', async ()
   }
   await shot('checklist-4-contact-sparks.png');
   await at('hit-a', contact.t_s + hitBest);
-  await closeup('checklist-4-contact-sparks-before-after.png', ['hit-b', 'hit-0.05', 'hit-0.1', 'hit-0.2', 'hit-0.3'], contact.x, contact.y, 4);
+  await closeup(
+    'checklist-4-contact-sparks-before-after.png',
+    ['hit-b', 'hit-0.05', 'hit-0.1', 'hit-0.2', 'hit-0.3'],
+    contact.x,
+    contact.y,
+    4,
+  );
 });
 
 test('checklist 5: cars drawn from their spec in a GT3 idiom, so wing size, width, length, and colours visibly differ', async () => {
   await openRace();
-  type Outline = { length: number; width: number; tail: number; nose: number; widths: number[]; colours: { rgb: number[]; n: number }[]; cells: number[][] };
+  type Outline = {
+    length: number;
+    width: number;
+    tail: number;
+    nose: number;
+    widths: number[];
+    colours: { rgb: number[]; n: number }[];
+    cells: number[][];
+  };
   // Each car measured standing on the grid before the start: every car points the same way
   // there, nothing is moving and there is no trail. Its outline is taken in its own axes
   // (4.5 m ahead and behind, 1.6 m to each side, which stops short of the car in the next
@@ -670,7 +985,12 @@ test('checklist 5: cars drawn from their spec in a GT3 idiom, so wing size, widt
     let later = -1;
     let viewer = -1;
     for (let k = 40; k < replay.frame_count && later < 0; k++) {
-      if (!cars().every((o) => Math.hypot(pose(replay, o, k).x - slot.x, pose(replay, o, k).y - slot.y) > 8)) continue;
+      if (
+        !cars().every(
+          (o) => Math.hypot(pose(replay, o, k).x - slot.x, pose(replay, o, k).y - slot.y) > 8,
+        )
+      )
+        continue;
       for (const o of cars()) {
         const d = Math.hypot(pose(replay, o, k).x - slot.x, pose(replay, o, k).y - slot.y);
         // Near enough that the slot is on the screen of a camera following this car (the
@@ -687,18 +1007,54 @@ test('checklist 5: cars drawn from their spec in a GT3 idiom, so wing size, widt
     await at(`road-${c}`, timeOf(later));
     await follow(c);
     await at(`car-${c}`, 0);
-    outlines[replay.cars[c]!.name] = await qa<Outline>(page, 'outline', `car-${c}`, c, 4.5, 0.5, `road-${c}`, 1.6);
+    outlines[replay.cars[c]!.name] = await qa<Outline>(
+      page,
+      'outline',
+      `car-${c}`,
+      c,
+      4.5,
+      0.5,
+      `road-${c}`,
+      1.6,
+    );
   }
   if (process.env.GT3_QA_DEBUG) {
     for (const [name, o] of Object.entries(outlines)) {
       console.log(`${name} (tail at the top, nose at the bottom; grid slot ${carOf[name]! + 1})`);
-      for (const row of o.cells) console.log('  ' + row.map((k) => (k < 0 ? '.' : Math.max(k >> 16, (k >> 8) & 255, k & 255) - Math.min(k >> 16, (k >> 8) & 255, k & 255) > 40 ? '#' : 'o')).join(''));
+      for (const row of o.cells)
+        console.log(
+          '  ' +
+            row
+              .map((k) =>
+                k < 0
+                  ? '.'
+                  : Math.max(k >> 16, (k >> 8) & 255, k & 255) -
+                        Math.min(k >> 16, (k >> 8) & 255, k & 255) >
+                      40
+                    ? '#'
+                    : 'o',
+              )
+              .join(''),
+        );
     }
   }
   const table = Object.fromEntries(
     Object.entries(outlines).map(([name, o]) => {
       const d = replay.cars[carOf[name]!]!.design;
-      return [name, { drawn_length_m: o.length, drawn_width_m: o.width, drawn_nose_m: o.nose, drawn_tail_m: o.tail, wheelbase_m: d.chassis.wheelbase_m, track_width_m: d.chassis.track_width_m, tires: d.tires.width, wing_pct: d.aero.rear_wing_pct, top_colours: o.colours.slice(0, 3).map((c) => c.rgb.join(',')) }];
+      return [
+        name,
+        {
+          drawn_length_m: o.length,
+          drawn_width_m: o.width,
+          drawn_nose_m: o.nose,
+          drawn_tail_m: o.tail,
+          wheelbase_m: d.chassis.wheelbase_m,
+          track_width_m: d.chassis.track_width_m,
+          tires: d.tires.width,
+          wing_pct: d.aero.rear_wing_pct,
+          top_colours: o.colours.slice(0, 3).map((c) => c.rgb.join(',')),
+        },
+      ];
     }),
   );
   console.log('checklist 5:', JSON.stringify(table));
@@ -714,13 +1070,21 @@ test('checklist 5: cars drawn from their spec in a GT3 idiom, so wing size, widt
   // Every car's length follows its wheelbase: longer wheelbase, never a shorter drawing.
   const byWheelbase = Object.entries(table).sort((a, b) => a[1].wheelbase_m - b[1].wheelbase_m);
   for (let i = 1; i < byWheelbase.length; i++) {
-    expect(byWheelbase[i]![1].drawn_length_m, `${byWheelbase[i]![0]} against ${byWheelbase[i - 1]![0]}`).toBeGreaterThanOrEqual(byWheelbase[i - 1]![1].drawn_length_m - 0.126);
+    expect(
+      byWheelbase[i]![1].drawn_length_m,
+      `${byWheelbase[i]![0]} against ${byWheelbase[i - 1]![0]}`,
+    ).toBeGreaterThanOrEqual(byWheelbase[i - 1]![1].drawn_length_m - 0.126);
   }
 
   // Colours: the commonest strongly coloured pixel of each car is nearest its own primary
   // colour, not any other car's.
-  const hex = (h: string) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
-  const dist = (a: number[], b: number[]) => Math.hypot(a[0]! - b[0]!, a[1]! - b[1]!, a[2]! - b[2]!);
+  const hex = (h: string) => [
+    parseInt(h.slice(1, 3), 16),
+    parseInt(h.slice(3, 5), 16),
+    parseInt(h.slice(5, 7), 16),
+  ];
+  const dist = (a: number[], b: number[]) =>
+    Math.hypot(a[0]! - b[0]!, a[1]! - b[1]!, a[2]! - b[2]!);
   for (const [name, o] of Object.entries(outlines)) {
     const primary = hex(replay.cars[carOf[name]!]!.design.cosmetic.primary_color);
     if (Math.max(...primary) - Math.min(...primary) < 60) continue; // a grey car has no hue to match
@@ -730,7 +1094,10 @@ test('checklist 5: cars drawn from their spec in a GT3 idiom, so wing size, widt
     for (const other of replay.cars) {
       const theirs = hex(other.design.cosmetic.primary_color);
       if (dist(theirs, primary) < 40) continue;
-      expect(mine, `${name}: its main colour is closer to its own primary than to ${other.name}'s`).toBeLessThan(dist(strong[0]!.rgb, theirs));
+      expect(
+        mine,
+        `${name}: its main colour is closer to its own primary than to ${other.name}'s`,
+      ).toBeLessThan(dist(strong[0]!.rgb, theirs));
     }
   }
 
@@ -765,14 +1132,28 @@ test('checklist 5: cars drawn from their spec in a GT3 idiom, so wing size, widt
     }
     return +(n * 0.125 * 0.125).toFixed(3);
   };
-  const wings = Object.fromEntries(Object.keys(outlines).map((name) => [name, { wing_pct: replay.cars[carOf[name]!]!.design.aero.rear_wing_pct, body_style: replay.cars[carOf[name]!]!.design.cosmetic.body_style, wing_area_m2: wingArea(name) }]));
+  const wings = Object.fromEntries(
+    Object.keys(outlines).map((name) => [
+      name,
+      {
+        wing_pct: replay.cars[carOf[name]!]!.design.aero.rear_wing_pct,
+        body_style: replay.cars[carOf[name]!]!.design.cosmetic.body_style,
+        wing_area_m2: wingArea(name),
+      },
+    ]),
+  );
   console.log('checklist 5: wing as drawn', JSON.stringify(wings));
   // Three cars with the same chassis and body style and wings of 0, 70 and 100 percent: no
   // wing drawn on the first, and a bigger one on the third than on the second.
   const [none, mid, full] = [wingArea('QA Bare'), wingArea('QA One'), wingArea('QA Winged')];
   for (const name of ['QA Bare', 'QA One', 'QA Winged']) {
     const d = replay.cars[carOf[name]!]!.design;
-    expect([d.chassis.wheelbase_m, d.chassis.track_width_m, d.tires.width, d.cosmetic.body_style]).toEqual([2.7, 1.75, 'standard', 'coupe']);
+    expect([
+      d.chassis.wheelbase_m,
+      d.chassis.track_width_m,
+      d.tires.width,
+      d.cosmetic.body_style,
+    ]).toEqual([2.7, 1.75, 'standard', 'coupe']);
   }
   // They also share their secondary and accent colours, so the measure reads alike on all three.
   expect(none, 'wing area with no wing').toBeLessThan(0.1);
@@ -795,7 +1176,13 @@ test('checklist 5: cars drawn from their spec in a GT3 idiom, so wing size, widt
 
 test('checklist 6: smooth camera that follows the leader, a chosen car, or fits the whole pack', async () => {
   await openRace();
-  type Sample = { t: number; camera: string; view: { cx: number; cy: number; zoom: number; width: number; height: number }; cars: { x: number; y: number }[]; leader: number };
+  type Sample = {
+    t: number;
+    camera: string;
+    view: { cx: number; cy: number; zoom: number; width: number; height: number };
+    cars: { x: number; y: number }[];
+    leader: number;
+  };
   const sample = (frames: number) =>
     page.evaluate(
       (n) =>
@@ -804,7 +1191,13 @@ test('checklist 6: smooth camera that follows the leader, a chosen car, or fits 
           const g = (window as unknown as { __gt3: { state(): Json } }).__gt3;
           const tick = () => {
             const s = g.state();
-            out.push({ t: s.t, camera: s.camera, view: s.view, cars: s.cars, leader: s.order[0].car });
+            out.push({
+              t: s.t,
+              camera: s.camera,
+              view: s.view,
+              cars: s.cars,
+              leader: s.order[0].car,
+            });
             if (out.length >= n) resolve(out);
             else requestAnimationFrame(tick);
           };
@@ -817,10 +1210,19 @@ test('checklist 6: smooth camera that follows the leader, a chosen car, or fits 
     (s.cars[car]!.y - s.view.cy) * s.view.zoom + s.view.height / 2,
   ];
   /** The camera's movement between two frames, in screen pixels. */
-  const steps = (list: Sample[]) => list.slice(1).map((s, i) => Math.hypot(s.view.cx - list[i]!.view.cx, s.view.cy - list[i]!.view.cy) * s.view.zoom);
+  const steps = (list: Sample[]) =>
+    list
+      .slice(1)
+      .map(
+        (s, i) =>
+          Math.hypot(s.view.cx - list[i]!.view.cx, s.view.cy - list[i]!.view.cy) * s.view.zoom,
+      );
   const central = (s: Sample, car: number, share: number) => {
     const [x, y] = onScreen(s, car);
-    return Math.abs(x - s.view.width / 2) <= s.view.width * share && Math.abs(y - s.view.height / 2) <= s.view.height * share;
+    return (
+      Math.abs(x - s.view.width / 2) <= s.view.width * share &&
+      Math.abs(y - s.view.height / 2) <= s.view.height * share
+    );
   };
 
   // A moment when the field is spread out: the last car is far from the leader.
@@ -833,12 +1235,20 @@ test('checklist 6: smooth camera that follows the leader, a chosen car, or fits 
   await page.waitForTimeout(1500);
   const leaderRun = await sample(180);
   expect(new Set(leaderRun.map((s) => s.camera))).toEqual(new Set(['leader']));
-  for (const s of leaderRun) expect(central(s, s.leader, 0.3), `leader within the middle of the view at ${s.t.toFixed(2)} s`).toBe(true);
+  for (const s of leaderRun)
+    expect(
+      central(s, s.leader, 0.3),
+      `leader within the middle of the view at ${s.t.toFixed(2)} s`,
+    ).toBe(true);
   const leaderSteps = steps(leaderRun);
   // Smooth: the view never jumps. The leader does at most 60 m/s, which is 16 px a frame at
   // this zoom; a camera that follows it smoothly moves about as much, never several times it.
   expect(Math.max(...leaderSteps)).toBeLessThan(40);
-  report.leader = { frames: leaderRun.length, zoom: leaderRun[0]!.view.zoom, max_step_px: +Math.max(...leaderSteps).toFixed(1) };
+  report.leader = {
+    frames: leaderRun.length,
+    zoom: leaderRun[0]!.view.zoom,
+    max_step_px: +Math.max(...leaderSteps).toFixed(1),
+  };
   await page.evaluate('window.__gt3.pause()');
   await shot('checklist-6-camera-leader.png');
 
@@ -848,8 +1258,15 @@ test('checklist 6: smooth camera that follows the leader, a chosen car, or fits 
     return s.order[s.order.length - 1].car as number;
   });
   const before = (await sample(1))[0]!;
-  const farPx = Math.hypot(...(onScreen(before, last).map((v, i) => v - (i === 0 ? before.view.width / 2 : before.view.height / 2)) as [number, number]));
-  expect(farPx, 'the chosen car starts well away from the middle of the leader view').toBeGreaterThan(500);
+  const farPx = Math.hypot(
+    ...(onScreen(before, last).map(
+      (v, i) => v - (i === 0 ? before.view.width / 2 : before.view.height / 2),
+    ) as [number, number]),
+  );
+  expect(
+    farPx,
+    'the chosen car starts well away from the middle of the leader view',
+  ).toBeGreaterThan(500);
   await page.evaluate('window.__gt3.play()');
   const switching = sample(240);
   await page.locator(`[data-testid=tower-row][data-car="${last}"] button`).click();
@@ -862,8 +1279,16 @@ test('checklist 6: smooth camera that follows the leader, a chosen car, or fits 
   expect(arrived - switched, 'frames taken to reach the chosen car').toBeGreaterThan(8);
   const travel = steps(carRun.slice(Math.max(0, switched - 1), arrived + 1));
   expect(Math.max(...travel), 'largest single-frame move on the way').toBeLessThan(farPx * 0.5);
-  for (const s of carRun.slice(arrived + 5)) expect(central(s, last, 0.3), `chosen car held in the middle at ${s.t.toFixed(2)} s`).toBe(true);
-  report.chosen_car = { car: replay.cars[last]!.name, distance_px: +farPx.toFixed(0), frames_to_arrive: arrived - switched, max_step_px: +Math.max(...travel).toFixed(1) };
+  for (const s of carRun.slice(arrived + 5))
+    expect(central(s, last, 0.3), `chosen car held in the middle at ${s.t.toFixed(2)} s`).toBe(
+      true,
+    );
+  report.chosen_car = {
+    car: replay.cars[last]!.name,
+    distance_px: +farPx.toFixed(0),
+    frames_to_arrive: arrived - switched,
+    max_step_px: +Math.max(...travel).toFixed(1),
+  };
   await page.evaluate('window.__gt3.pause()');
   await expect(page.getByTestId('camera-car')).toHaveAttribute('aria-pressed', 'true');
   await shot('checklist-6-camera-chosen-car.png');
@@ -877,21 +1302,37 @@ test('checklist 6: smooth camera that follows the leader, a chosen car, or fits 
   for (const s of packRun) {
     for (const c of cars()) {
       const [x, y] = onScreen(s, c);
-      expect(x >= 0 && x <= s.view.width && y >= 0 && y <= s.view.height, `${replay.cars[c]!.name} in view at ${s.t.toFixed(2)} s (${x.toFixed(0)}, ${y.toFixed(0)})`).toBe(true);
+      expect(
+        x >= 0 && x <= s.view.width && y >= 0 && y <= s.view.height,
+        `${replay.cars[c]!.name} in view at ${s.t.toFixed(2)} s (${x.toFixed(0)}, ${y.toFixed(0)})`,
+      ).toBe(true);
     }
   }
   // It had to zoom out to do it: the leader view at this moment did not hold them all.
-  const spread = Math.max(...cars().map((c) => Math.hypot(...(onScreen(leaderRun[0]!, c).map((v, i) => v - (i === 0 ? leaderRun[0]!.view.width / 2 : leaderRun[0]!.view.height / 2)) as [number, number]))));
+  const spread = Math.max(
+    ...cars().map((c) =>
+      Math.hypot(
+        ...(onScreen(leaderRun[0]!, c).map(
+          (v, i) => v - (i === 0 ? leaderRun[0]!.view.width / 2 : leaderRun[0]!.view.height / 2),
+        ) as [number, number]),
+      ),
+    ),
+  );
   expect(spread, 'in the leader view some car was off screen').toBeGreaterThan(900);
   expect(packRun[0]!.view.zoom).toBeLessThan(leaderRun[0]!.view.zoom);
   expect(Math.max(...steps(packRun))).toBeLessThan(40);
-  report.pack = { zoom: packRun[0]!.view.zoom, max_step_px: +Math.max(...steps(packRun)).toFixed(1) };
+  report.pack = {
+    zoom: packRun[0]!.view.zoom,
+    max_step_px: +Math.max(...steps(packRun)).toFixed(1),
+  };
   await page.evaluate('window.__gt3.pause()');
   await shot('checklist-6-camera-pack.png');
 
   // For the record, not asserted: what the leader camera looks at once the leader has
   // taken the flag and parked while others are still racing.
-  const flag = Math.min(...replay.events.filter((e) => e.type === 'finish').map((e) => e.t_s as number));
+  const flag = Math.min(
+    ...replay.events.filter((e) => e.type === 'finish').map((e) => e.t_s as number),
+  );
   await page.getByTestId('camera-leader').click();
   await page.evaluate(`window.__gt3.seek(${flag + 15})`);
   const late = (await sample(1))[0]!;
@@ -928,7 +1369,10 @@ test('checklist 7: timing tower with positions, gaps, model and harness badges, 
             top: el.getBoundingClientRect().top,
             text: el.innerText.replace(/\s+/g, ' ').trim(),
             // The gap cell holds the gap and, in front of it, the penalty mark when there is one.
-            gap: ((el.querySelector('.tower-row__gap') as HTMLElement | null)?.innerText.trim() ?? '').split(/\s+/).pop() ?? '',
+            gap:
+              (el.querySelector<HTMLElement>('.tower-row__gap')?.innerText.trim() ?? '')
+                .split(/\s+/)
+                .pop() ?? '',
           };
         })
         .sort((a, b) => a.top - b.top),
@@ -946,7 +1390,8 @@ test('checklist 7: timing tower with positions, gaps, model and harness badges, 
   // They are the order on the road: laps completed, then distance round the lap, from the
   // replay's own frame at this time.
   const f = frameAt(t);
-  const progress = (c: number) => channel(replay, c, f, 'lap') * geometry.length_m + channel(replay, c, f, 's_cm') / 100;
+  const progress = (c: number) =>
+    channel(replay, c, f, 'lap') * geometry.length_m + channel(replay, c, f, 's_cm') / 100;
   const expected = cars().sort((a, b) => progress(b) - progress(a));
   expect(mid.map((r) => r.car)).toEqual(expected);
   // Gaps: the leader says so, everyone else has a time behind, growing down the order.
@@ -955,36 +1400,52 @@ test('checklist 7: timing tower with positions, gaps, model and harness badges, 
   for (const g of gaps) expect(g).toMatch(/^\+\d+\.\d{3}$|^\+\d+ laps?$/);
   const seconds = gaps.filter((g) => /^\+\d+\.\d{3}$/.test(g)).map((g) => Number(g.slice(1)));
   expect(seconds.length).toBeGreaterThanOrEqual(5);
-  for (let i = 1; i < seconds.length; i++) expect(seconds[i]!).toBeGreaterThanOrEqual(seconds[i - 1]!);
+  for (let i = 1; i < seconds.length; i++)
+    expect(seconds[i]!).toBeGreaterThanOrEqual(seconds[i - 1]!);
   // A gap is the time since the car ahead was where this car is now. Check the second car's
   // against the replay: when did the leader pass this car's present progress?
   const second = mid[1]!.car;
   const target = progress(second);
   let k = f;
-  const leaderProgress = (frame: number) => channel(replay, mid[0]!.car, frame, 'lap') * geometry.length_m + channel(replay, mid[0]!.car, frame, 's_cm') / 100;
+  const leaderProgress = (frame: number) =>
+    channel(replay, mid[0]!.car, frame, 'lap') * geometry.length_m +
+    channel(replay, mid[0]!.car, frame, 's_cm') / 100;
   while (k > 0 && leaderProgress(k) > target) k--;
   const fromReplay = t - timeOf(k);
-  expect(Math.abs(seconds[0]! - fromReplay), `gap of P2 (${seconds[0]}) against the replay (${fromReplay.toFixed(3)})`).toBeLessThan(0.1);
+  expect(
+    Math.abs(seconds[0]! - fromReplay),
+    `gap of P2 (${seconds[0]}) against the replay (${fromReplay.toFixed(3)})`,
+  ).toBeLessThan(0.1);
   // Model and harness badges: each row names the model and the harness the entry declared.
   for (const r of mid) {
     const car = replay.cars[r.car]!;
     expect(r.text, `row of ${car.name}`).toContain(car.model!);
     expect(r.text, `row of ${car.name}`).toContain(car.harness!);
   }
-  expect(mid.some((r) => r.text.includes('qa-model-a') && r.text.includes('qa-harness'))).toBe(true);
+  expect(mid.some((r) => r.text.includes('qa-model-a') && r.text.includes('qa-harness'))).toBe(
+    true,
+  );
 
   // At the flag the tower is the official classification: order and gaps to the millisecond.
   await page.evaluate(`window.__gt3.seek(${duration})`);
   await page.waitForTimeout(700);
   const end = await rows();
   const classification = race.result.classification as Json[];
-  expect(end.map((r) => replay.cars[r.car]!.car_id)).toEqual(classification.map((c) => c.car_id));
+  expect(end.map((r) => replay.cars[r.car]!.car_id)).toEqual(
+    classification.map((c) => String(c.car_id)),
+  );
   for (const [i, c] of classification.entries()) {
     if (i === 0) continue;
-    if (typeof c.gap_s === 'number') expect(end[i]!.gap).toBe(`+${c.gap_s.toFixed(3)}`);
+    if (typeof c.gap_s === 'number') expect(end[i]!.gap).toBe(`+${(c.gap_s as number).toFixed(3)}`);
   }
 
-  console.log('checklist 7:', JSON.stringify({ mid_race_order: mid.map((r) => `${r.position} ${replay.cars[r.car]!.name} ${r.gap}`), at_the_flag: end.map((r) => `${r.position} ${replay.cars[r.car]!.name} ${r.gap}`) }));
+  console.log(
+    'checklist 7:',
+    JSON.stringify({
+      mid_race_order: mid.map((r) => `${r.position} ${replay.cars[r.car]!.name} ${r.gap}`),
+      at_the_flag: end.map((r) => `${r.position} ${replay.cars[r.car]!.name} ${r.gap}`),
+    }),
+  );
   await page.evaluate(`window.__gt3.seek(${t})`);
   await page.waitForTimeout(600);
   await shot('checklist-7-timing-tower.png');
@@ -994,7 +1455,9 @@ test('checklist 7: timing tower with positions, gaps, model and harness badges, 
   // shows today is the penalty the simulator gives on the track (track limits, 5 s): the car
   // is marked from the moment of the penalty, and not before. The steward penalty itself is
   // the next test, with the flag turned on.
-  let penalised: StoredRace | null = replay.events.some((e) => e.type === 'penalty') ? mainRace : null;
+  let penalised: StoredRace | null = replay.events.some((e) => e.type === 'penalty')
+    ? mainRace
+    : null;
   const field = replay.cars.map((c) => c.car_id);
   for (let seed = 20; seed <= 60 && !penalised; seed++) {
     const candidate = await startRace(garage.server, field, 'copper-quay', 3, seed);
@@ -1014,9 +1477,20 @@ test('checklist 7: timing tower with positions, gaps, model and harness badges, 
   await expect(row).toHaveAttribute('data-penalty', String(penalty.time_s));
   await expect(row.getByTestId('tower-penalty')).toHaveAttribute('aria-label', /track.limits/i);
   // The official result carries the same penalty for the same car.
-  const classified = (penalised!.result.classification as Json[]).find((c) => c.car_id === pr.cars[penalty.car]!.car_id);
+  const classified = (penalised!.result.classification as Json[]).find(
+    (c) => c.car_id === pr.cars[penalty.car]!.car_id,
+  );
   expect(classified.penalty_s).toBe(penalty.time_s);
-  console.log('checklist 7: track-limits penalty', JSON.stringify({ race: penalised!.raceId, seed: penalised!.seed, car: pr.cars[penalty.car]!.name, at_s: +penalty.t_s.toFixed(2), seconds: penalty.time_s }));
+  console.log(
+    'checklist 7: track-limits penalty',
+    JSON.stringify({
+      race: penalised!.raceId,
+      seed: penalised!.seed,
+      car: pr.cars[penalty.car]!.name,
+      at_s: +Number(penalty.t_s).toFixed(2),
+      seconds: penalty.time_s,
+    }),
+  );
   await page.waitForTimeout(500);
   await shot('checklist-7-timing-tower-track-limits-penalty.png');
 });
@@ -1040,34 +1514,53 @@ test('checklist 8: minimap, lap counter, and a fastest-lap flash', async () => {
   expect(a.length).toBe(8);
   const map = (await page.getByTestId('minimap').boundingBox())!;
   for (const [x, y] of [...a, ...b]) {
-    expect(x! >= map.x && x! <= map.x + map.width && y! >= map.y && y! <= map.y + map.height, 'dot inside the minimap').toBe(true);
+    expect(
+      x! >= map.x && x! <= map.x + map.width && y! >= map.y && y! <= map.y + map.height,
+      'dot inside the minimap',
+    ).toBe(true);
   }
   // Each dot is a car: the minimap is drawn in the track's own coordinates (its dots are
   // placed with translate(x y) in metres), so every car's position in the replay at this
   // moment has exactly one dot on it, and every dot is a car.
   const placed = await page.getByTestId('minimap-car').evaluateAll((els) =>
     els.map((e) => {
-      const m = /translate\(\s*(-?[\d.]+)[ ,]+(-?[\d.]+)\s*\)/.exec(e.getAttribute('transform') ?? '');
+      const m = /translate\(\s*(-?[\d.]+)[ ,]+(-?[\d.]+)\s*\)/.exec(
+        e.getAttribute('transform') ?? '',
+      );
       return m ? [Number(m[1]), Number(m[2])] : null;
     }),
   );
-  expect(placed.every((p) => p !== null), 'every dot has a place').toBe(true);
+  expect(
+    placed.every((p) => p !== null),
+    'every dot has a place',
+  ).toBe(true);
   const f = frameAt(55);
   const taken = new Set<number>();
   for (const c of cars()) {
     const p = pose(replay, c, f);
-    const dot = placed.findIndex((d, i) => !taken.has(i) && Math.hypot(d![0]! - p.x, d![1]! - p.y) < 1);
-    expect(dot, `a dot on ${replay.cars[c]!.name} at (${p.x.toFixed(1)}, ${p.y.toFixed(1)})`).toBeGreaterThanOrEqual(0);
+    const dot = placed.findIndex(
+      (d, i) => !taken.has(i) && Math.hypot(d![0]! - p.x, d![1]! - p.y) < 1,
+    );
+    expect(
+      dot,
+      `a dot on ${replay.cars[c]!.name} at (${p.x.toFixed(1)}, ${p.y.toFixed(1)})`,
+    ).toBeGreaterThanOrEqual(0);
     taken.add(dot);
   }
   expect(taken.size).toBe(8);
   // And they have moved on the screen since the earlier moment (the leader's dot is drawn
   // last, so the lists are compared as sets of places, not one to one).
-  const key = (list: number[][]) => list.map(([x, y]) => `${x!.toFixed(0)},${y!.toFixed(0)}`).sort().join(' ');
+  const key = (list: number[][]) =>
+    list
+      .map(([x, y]) => `${x!.toFixed(0)},${y!.toFixed(0)}`)
+      .sort()
+      .join(' ');
   expect(key(b)).not.toBe(key(a));
   // The track itself is drawn: an outline that spans most of the minimap.
   const outline = await page.getByTestId('minimap').evaluate((el) => {
-    const shapes = [...el.querySelectorAll('path, polyline, polygon')].map((s) => s.getBoundingClientRect());
+    const shapes = [...el.querySelectorAll('path, polyline, polygon')].map((s) =>
+      s.getBoundingClientRect(),
+    );
     const box = el.getBoundingClientRect();
     const widest = Math.max(0, ...shapes.map((r) => r.width));
     const tallest = Math.max(0, ...shapes.map((r) => r.height));
@@ -1079,7 +1572,8 @@ test('checklist 8: minimap, lap counter, and a fastest-lap flash', async () => {
   // Lap counter: follows the leader over the line.
   const counter = page.getByTestId('lap-counter');
   const laps = replay.events.filter((e) => e.type === 'lap');
-  const firstOver = (lap: number) => Math.min(...laps.filter((e) => e.lap === lap).map((e) => e.t_s as number));
+  const firstOver = (lap: number) =>
+    Math.min(...laps.filter((e) => e.lap === lap).map((e) => e.t_s as number));
   await page.evaluate(`window.__gt3.seek(${firstOver(1) - 1})`);
   await expect(counter).toContainText('1/3');
   await page.evaluate(`window.__gt3.seek(${firstOver(1) + 1})`);
@@ -1105,12 +1599,24 @@ test('checklist 8: minimap, lap counter, and a fastest-lap flash', async () => {
   expect(race.result.fastest_lap.car_id).toBe(replay.cars[best.car]!.car_id);
   expect(Math.abs(race.result.fastest_lap.time_s - best.time_s)).toBeLessThan(0.0006);
   // The picture: a fastest lap set while the race is still on, so the lap counter is counting.
-  const flagAt = Math.min(...replay.events.filter((e) => e.type === 'finish').map((e) => e.t_s as number));
+  const flagAt = Math.min(
+    ...replay.events.filter((e) => e.type === 'finish').map((e) => e.t_s as number),
+  );
   const midRace = fastest.filter((e) => e.t_s < flagAt - 5).pop() ?? best;
   await page.evaluate(`window.__gt3.seek(${midRace.t_s + 1.2})`);
   await expect(flash).toContainText(replay.cars[midRace.car]!.name);
   await expect(flash).toContainText(lapText(midRace.time_s));
-  console.log('checklist 8:', JSON.stringify({ lap_changes_at_s: [firstOver(1), firstOver(2)].map((v) => +v.toFixed(2)), fastest_lap: { car: replay.cars[best.car]!.name, time: lapText(best.time_s), at_s: +best.t_s.toFixed(2) } }));
+  console.log(
+    'checklist 8:',
+    JSON.stringify({
+      lap_changes_at_s: [firstOver(1), firstOver(2)].map((v) => +v.toFixed(2)),
+      fastest_lap: {
+        car: replay.cars[best.car]!.name,
+        time: lapText(best.time_s),
+        at_s: +Number(best.t_s).toFixed(2),
+      },
+    }),
+  );
   await shot('checklist-8-minimap-lap-counter-fastest-lap.png');
 });
 
@@ -1138,7 +1644,10 @@ test('checklist 9: playback controls: pause, 1x to 16x speed, scrub, restart', a
   for (const speed of [1, 2, 4, 8, 16]) {
     await page.evaluate('window.__gt3.seek(5)');
     await page.getByTestId(`playback-speed-${speed}`).click();
-    await expect(page.getByTestId(`playback-speed-${speed}`)).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId(`playback-speed-${speed}`)).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
     await toggle.click();
     const rate = await page.evaluate(
       () =>
@@ -1163,7 +1672,10 @@ test('checklist 9: playback controls: pause, 1x to 16x speed, scrub, restart', a
 
   // Scrub: moving the scrubber moves the race, and the picture with it.
   const scrubber = page.getByTestId('playback-scrubber');
-  expect(Number(await scrubber.getAttribute('max'))).toBeCloseTo(duration, 1);
+  // The scrubber runs to the replay's last frame (one frame short of frames x step).
+  const scrubEnd = Number(await scrubber.getAttribute('max'));
+  expect(scrubEnd).toBeGreaterThan(duration - replay.dt_s - 0.001);
+  expect(scrubEnd).toBeLessThan(duration + 0.001);
   await installReader(page);
   await scrubber.fill('30');
   expect(Math.abs((await time()) - 30)).toBeLessThan(0.06);
@@ -1197,12 +1709,26 @@ test('checklist 7, steward penalties: with the retired flag turned on, the tower
   const on = await server.gt3(['settings', 'legacy_scrutineering=true']);
   expect(on.code, on.stdout + on.stderr).toBe(0);
   try {
-    const begin = await server.tool('begin_session', { model: 'qa-model-pen', harness: 'qa-harness', harness_version: '1.0', mode: 'study' });
+    const begin = await server.tool('begin_session', {
+      model: 'qa-model-pen',
+      harness: 'qa-harness',
+      harness_version: '1.0',
+      mode: 'study',
+    });
     expect(begin.ok, JSON.stringify(begin.body)).toBe(true);
     const session_id = begin.body.session_id as string;
     const first = structuredClone(garage.agent.runs[0]!.design);
-    first.cosmetic = { ...first.cosmetic, name: 'QA Penalised', primary_color: '#be123c', number: 55 };
-    const run1 = await server.tool('run_test', { session_id, design: first, track_id: 'long-reach' });
+    first.cosmetic = {
+      ...first.cosmetic,
+      name: 'QA Penalised',
+      primary_color: '#be123c',
+      number: 55,
+    };
+    const run1 = await server.tool('run_test', {
+      session_id,
+      design: first,
+      track_id: 'long-reach',
+    });
     expect(run1.ok, JSON.stringify(run1.body)).toBe(true);
     const second = structuredClone(first);
     second.aero.rear_wing_pct = 100;
@@ -1218,7 +1744,11 @@ test('checklist 7, steward penalties: with the retired flag turned on, the tower
             parent_run_id: run1.body.test_run_id,
             parameters: ['aero.rear_wing_pct', 'aero.splitter_pct'],
             reason: 'More wing makes the car faster on the straight.',
-            expected_effect: { metric: 'top_speed', scope: { track_id: 'long-reach' }, direction: 'increase' },
+            expected_effect: {
+              metric: 'top_speed',
+              scope: { track_id: 'long-reach' },
+              direction: 'increase',
+            },
             based_on: 'A guess.',
           },
         ],
@@ -1226,17 +1756,35 @@ test('checklist 7, steward penalties: with the retired flag turned on, the tower
     });
     expect(run2.ok, JSON.stringify(run2.body)).toBe(true);
     expect(run2.body.telemetry.top_speed_kph).toBeLessThan(run1.body.telemetry.top_speed_kph);
-    const submitted = await server.tool('submit_entry', { session_id, design: second, name: 'QA Penalised', notes: 'More wing.', build_log: { entries: [] } });
+    const submitted = await server.tool('submit_entry', {
+      session_id,
+      design: second,
+      name: 'QA Penalised',
+      notes: 'More wing.',
+      build_log: { entries: [] },
+    });
     expect(submitted.ok, JSON.stringify(submitted.body)).toBe(true);
     const entryId = submitted.body.entry.id as string;
     let inspection: Json = null;
     await expect
-      .poll(async () => (inspection = (await server.api('GET', `/api/entries/${entryId}/inspection`)).body).status, { timeout: 180_000 })
+      .poll(
+        async () => {
+          inspection = (await server.api('GET', `/api/entries/${entryId}/inspection`)).body;
+          return String(inspection.status);
+        },
+        { timeout: 180_000 },
+      )
       .toBe('complete');
     expect(inspection.penalties.total_s).toBe(2);
 
     const entries = (await server.api('GET', '/api/entries')).body as Json[];
-    const steward = await startRace(server, [entryId, ...entries.filter((e) => e.kind === 'baseline').map((e) => e.id as string)], 'long-reach', 2, 5);
+    const steward = await startRace(
+      server,
+      [entryId, ...entries.filter((e) => e.kind === 'baseline').map((e) => e.id as string)],
+      'long-reach',
+      2,
+      5,
+    );
     const car = steward.replay.cars.findIndex((c) => c.car_id === entryId);
     // The replay carries it as the contract says: one penalty event at time 0 with its source.
     const events = steward.replay.events.filter((e) => e.type === 'penalty' && e.car === car);
@@ -1253,13 +1801,27 @@ test('checklist 7, steward penalties: with the retired flag turned on, the tower
     await page.waitForTimeout(500);
     await shot('checklist-7-timing-tower-steward-penalty.png');
     const label = (await mark.getAttribute('aria-label')) ?? '';
-    const flash = (await page.getByTestId('penalty-flash').first().innerText().catch(() => '')).replace(/\s+/g, ' ');
-    console.log('checklist 7, steward penalty:', JSON.stringify({ race: steward.raceId, replay_event: events[0], tower_label: label, lower_third: flash }));
+    const flash = (
+      await page
+        .getByTestId('penalty-flash')
+        .first()
+        .innerText()
+        .catch(() => '')
+    ).replace(/\s+/g, ' ');
+    console.log(
+      'checklist 7, steward penalty:',
+      JSON.stringify({
+        race: steward.raceId,
+        replay_event: events[0],
+        tower_label: label,
+        lower_third: flash,
+      }),
+    );
     // And named for what it is. schemas/SIM_API.md, "Steward penalties": the event has
     // `source: "stewards"` "so a viewer can show it from the start and tell it from a
     // track-limits penalty".
-    expect(label, 'the tower\'s label for a steward penalty').toMatch(/steward/i);
-    expect(label, 'the tower\'s label for a steward penalty').not.toMatch(/track.limits/i);
+    expect(label, "the tower's label for a steward penalty").toMatch(/steward/i);
+    expect(label, "the tower's label for a steward penalty").not.toMatch(/track.limits/i);
     expect(flash, 'the lower third for a steward penalty').not.toMatch(/track limits/i);
   } finally {
     const off = await server.gt3(['settings', 'legacy_scrutineering=false']);

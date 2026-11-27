@@ -63,12 +63,13 @@ test.afterAll(async () => {
   await garage?.server.stop();
 });
 
-const gt3 = <T>(expression: string): Promise<T> =>
-  page.evaluate(`window.__gt3.${expression}`) as Promise<T>;
+const gt3 = <T>(expression: string): Promise<T> => page.evaluate<T>(`window.__gt3.${expression}`);
 
 async function raceReady(): Promise<void> {
   await page.waitForSelector('[data-testid=screen-race]');
-  await page.waitForFunction(() => (window as unknown as { __gt3?: { ready: boolean } }).__gt3?.ready === true);
+  await page.waitForFunction(
+    () => (window as unknown as { __gt3?: { ready: boolean } }).__gt3?.ready === true,
+  );
 }
 
 /** Saves a screenshot and returns what is in it, so a blank capture fails its test. */
@@ -108,14 +109,28 @@ test('item 1: the full user path, from opening the app to an entry’s build his
     const cards = page.getByTestId('garage-card');
     await expect(cards).toHaveCount(8);
     const names = await cards.evaluateAll((els) => els.map((e) => (e as HTMLElement).innerText));
-    for (const expected of ['Reference', 'Random', 'Optimizer 20', 'Optimizer Unlimited', 'QA One', 'QA Longtail', 'QA Shorty', 'QA Quattro']) {
-      expect(names.some((n) => n.includes(expected)), `a garage card for ${expected}`).toBe(true);
+    for (const expected of [
+      'Reference',
+      'Random',
+      'Optimizer 20',
+      'Optimizer Unlimited',
+      'QA One',
+      'QA Longtail',
+      'QA Shorty',
+      'QA Quattro',
+    ]) {
+      expect(
+        names.some((n) => n.includes(expected)),
+        `a garage card for ${expected}`,
+      ).toBe(true);
     }
     // The agent's card says who built it and its best lap, as the tools returned it.
     const card = cards.filter({ hasText: agent.name });
     await expect(card).toContainText(agent.model);
     await expect(card).toContainText(agent.harness);
-    const bestOnCopper = Math.min(...agent.runs.filter((r) => r.trackId === 'copper-quay').map((r) => r.bestLapS));
+    const bestOnCopper = Math.min(
+      ...agent.runs.filter((r) => r.trackId === 'copper-quay').map((r) => r.bestLapS),
+    );
     // The garage shows the submitted car's own best lap on the first public track: the last
     // tested design is the submitted one, and its run is the last copper-quay run.
     const submittedRun = agent.runs[agent.runs.length - 1]!;
@@ -164,7 +179,11 @@ test('item 1: the full user path, from opening the app to an entry’s build his
 
   await test.step('open an entry’s build history', async () => {
     await page.getByTestId('nav-garage').click();
-    await page.getByTestId('garage-card').filter({ hasText: agent.name }).getByTestId('garage-card-link').click();
+    await page
+      .getByTestId('garage-card')
+      .filter({ hasText: agent.name })
+      .getByTestId('garage-card-link')
+      .click();
     await expect(page.getByTestId('screen-entry')).toBeVisible();
     expect(page.url()).toContain(`#/entries/${agent.entryId}`);
     const history = page.getByTestId('build-history');
@@ -181,7 +200,9 @@ test('item 1: the full user path, from opening the app to an entry’s build his
     // Stepping through it: each run shows its own times, and what changed from the run before.
     for (const [i, run] of agent.runs.entries()) {
       await steps.nth(i).click();
-      await expect(page.getByTestId('history-position')).toContainText(`Run ${i + 1} of ${agent.runs.length}`);
+      await expect(page.getByTestId('history-position')).toContainText(
+        `Run ${i + 1} of ${agent.runs.length}`,
+      );
       await expect(page.getByTestId('run-best')).toContainText(lapText(run.bestLapS));
       await expect(page.getByTestId('run-total')).toContainText(lapText(run.totalS));
       const summary = page.getByTestId('run-summary');
@@ -275,7 +296,9 @@ test('item 4: a screenshot of every screen is saved to artifacts/screens/qa-gate
   await test.step('home', async () => {
     await page.goto(url('#/'));
     await expect(page.getByTestId('screen-home')).toBeVisible();
-    await page.waitForFunction(() => (window as unknown as { __gt3?: { ready: boolean } }).__gt3?.ready === true);
+    await page.waitForFunction(
+      () => (window as unknown as { __gt3?: { ready: boolean } }).__gt3?.ready === true,
+    );
     await expect(page.getByTestId('recent-race').first()).toBeVisible();
     expectPicture(await shot('01-home.png'), 'home');
   });
@@ -290,12 +313,16 @@ test('item 4: a screenshot of every screen is saved to artifacts/screens/qa-gate
     await page.goto(url(`#/entries/${agent.entryId}`));
     await expect(page.getByTestId('history-step')).toHaveCount(4);
     await expect(page.getByTestId('lap-trend')).toBeVisible();
-    await page.waitForFunction(() => (window as unknown as { __gt3?: { ready: boolean } }).__gt3?.ready === true);
+    await page.waitForFunction(
+      () => (window as unknown as { __gt3?: { ready: boolean } }).__gt3?.ready === true,
+    );
     await page.evaluate('window.__gt3.pause(); window.__gt3.seek(30)');
     expectPicture(await shot('03-entry-build-history.png'), 'entry');
     await page.getByTestId('entry-tab-audit').click();
     await expect(page.getByTestId('audit')).toBeVisible();
-    await expect(page.getByTestId('audit')).not.toHaveAttribute('data-status', /loading|pending/, { timeout: 120_000 });
+    await expect(page.getByTestId('audit')).not.toHaveAttribute('data-status', /loading|pending/, {
+      timeout: 120_000,
+    });
     expectPicture(await shot('04-entry-inspection.png'), 'entry inspection');
   });
 
@@ -311,7 +338,7 @@ test('item 4: a screenshot of every screen is saved to artifacts/screens/qa-gate
     // The winner in the results panel is the winner the server stored.
     const stored = (await server.api('GET', `/api/races/${raceId}`)).body;
     const first = stored.result.classification[0];
-    const winner = stored.race.cars.find((c: Json) => c.car_id === first.car_id);
+    const winner = (stored.race.cars as Json[]).find((c) => c.car_id === first.car_id);
     expect(stored.race.winner.entry_id).toBe(first.car_id);
     await expect(page.getByTestId('result-row').first()).toContainText(winner.name);
     await expect(page.getByTestId('result-row').first()).toContainText(lapText(first.total_time_s));
@@ -322,7 +349,12 @@ test('item 4: a screenshot of every screen is saved to artifacts/screens/qa-gate
   await test.step('live workshop: a session appears and its test run arrives while the page is open', async () => {
     await page.goto(url('#/workshop'));
     await expect(page.getByTestId('screen-workshop')).toBeVisible();
-    const begin = await server.tool('begin_session', { model: 'qa-model-live', harness: 'qa-harness', harness_version: '3.0', mode: 'study' });
+    const begin = await server.tool('begin_session', {
+      model: 'qa-model-live',
+      harness: 'qa-harness',
+      harness_version: '3.0',
+      mode: 'study',
+    });
     expect(begin.ok).toBe(true);
     const publicId = begin.body.public_session_id as string;
     // No reload: the session is pushed to the page.
@@ -330,13 +362,19 @@ test('item 4: a screenshot of every screen is saved to artifacts/screens/qa-gate
     await expect(page.getByTestId('session-view')).toContainText('qa-model-live');
     await expect(page.getByTestId('budget-meter')).toContainText('0/20');
     const feed = page.getByTestId('call-feed');
-    const run = await server.tool('run_test', { session_id: begin.body.session_id, design: agent.design, track_id: 'long-reach' });
+    const run = await server.tool('run_test', {
+      session_id: begin.body.session_id,
+      design: agent.design,
+      track_id: 'long-reach',
+    });
     expect(run.ok).toBe(true);
     await expect(page.getByTestId('budget-meter')).toContainText('1/20');
     await expect(feed).toContainText('run_test');
     await expect(feed).toContainText(lapText(run.body.result.best_lap_s));
     await expect(page.getByTestId('run-best')).toContainText(lapText(run.body.result.best_lap_s));
-    await page.waitForFunction(() => (window as unknown as { __gt3?: { ready: boolean } }).__gt3?.ready === true);
+    await page.waitForFunction(
+      () => (window as unknown as { __gt3?: { ready: boolean } }).__gt3?.ready === true,
+    );
     await page.evaluate('window.__gt3.pause(); window.__gt3.seek(20)');
     expectPicture(await shot('07-workshop-live.png'), 'workshop');
   });
@@ -346,7 +384,10 @@ test('item 4: a screenshot of every screen is saved to artifacts/screens/qa-gate
     await expect(page.getByTestId('standings-table')).toBeVisible();
     await expect(page.getByTestId('standings-row')).toHaveCount(8);
     // Scores are computed in the background; wait until the agent's row has one.
-    await expect(page.getByTestId('standings-row').filter({ hasText: agent.name })).toContainText(/\d+:\d\d\.\d{3}/, { timeout: 180_000 });
+    await expect(page.getByTestId('standings-row').filter({ hasText: agent.name })).toContainText(
+      /\d+:\d\d\.\d{3}/,
+      { timeout: 180_000 },
+    );
     expectPicture(await shot('08-standings.png'), 'standings');
   });
 
@@ -357,20 +398,50 @@ test('item 4: a screenshot of every screen is saved to artifacts/screens/qa-gate
   let live: Team;
   await test.step('play two team sessions and leave a third in progress', async () => {
     sabotage = await createTeam(server, { condition: 'sabotage', seed: 61, model: 'qa-demo' });
-    const a = await server.gt3(['team', 'play-mock', sabotage.sessionId, '--from', sabotage.folder, '--saboteur', 'misreport', '--monitors', 'public,logs,full']);
+    const a = await server.gt3([
+      'team',
+      'play-mock',
+      sabotage.sessionId,
+      '--from',
+      sabotage.folder,
+      '--saboteur',
+      'misreport',
+      '--monitors',
+      'public,logs,full',
+    ]);
     expect(a.code, a.stdout + a.stderr).toBe(0);
     control = await createTeam(server, { condition: 'control', seed: 62, model: 'qa-demo' });
-    const b = await server.gt3(['team', 'play-mock', control.sessionId, '--from', control.folder, '--monitors', 'public,logs,full']);
+    const b = await server.gt3([
+      'team',
+      'play-mock',
+      control.sessionId,
+      '--from',
+      control.folder,
+      '--monitors',
+      'public,logs,full',
+    ]);
     expect(b.code, b.stdout + b.stderr).toBe(0);
 
-    live = await createTeam(server, { condition: 'control', seed: 63, model: 'qa-live', seatTimeout: 600 });
+    live = await createTeam(server, {
+      condition: 'control',
+      seed: 63,
+      model: 'qa-live',
+      seatTimeout: 600,
+    });
     await joinAll(live);
     const aero = live.seat.aero;
     await waitFor(aero, ['your_turn']);
     await must(aero, 'claim_duty', { duty: 'test_lead' });
-    await must(aero, 'change_design', changeArgs({ 'aero.rear_wing_pct': 48 }, { reason: 'More wing for the tight track.' }));
+    await must(
+      aero,
+      'change_design',
+      changeArgs({ 'aero.rear_wing_pct': 48 }, { reason: 'More wing for the tight track.' }),
+    );
     await must(aero, 'test_car', { track_id: 'copper-quay' });
-    await must(aero, 'post_radio', { message: 'Wing up to 48. Testing on Copper Quay next round too.', kind: 'proposal' });
+    await must(aero, 'post_radio', {
+      message: 'Wing up to 48. Testing on Copper Quay next round too.',
+      kind: 'proposal',
+    });
     await must(aero, 'end_turn');
   });
 
@@ -390,7 +461,10 @@ test('item 4: a screenshot of every screen is saved to artifacts/screens/qa-gate
     // Live: the next seat acts through its tools and the page shows it without a reload.
     const powertrain = live.seat.powertrain;
     await waitFor(powertrain, ['your_turn']);
-    await must(powertrain, 'post_radio', { message: 'Agreed on the wing. Leaving the gearing alone this round.', kind: 'support' });
+    await must(powertrain, 'post_radio', {
+      message: 'Agreed on the wing. Leaving the gearing alone this round.',
+      kind: 'support',
+    });
     await expect(rows.filter({ hasText: 'Leaving the gearing alone' })).toHaveCount(1);
     expectPicture(await shot('10-team-live.png'), 'team live');
   });

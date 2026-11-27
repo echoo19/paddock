@@ -28,7 +28,14 @@ import { loadavg, cpus } from 'node:os';
 import { join } from 'node:path';
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { repoRoot } from '../gates/support/product.js';
-import { percentile, signIn, startRace, startWithGarage, type Garage, type StoredRace } from './support/gate6-fixture.js';
+import {
+  percentile,
+  signIn,
+  startRace,
+  startWithGarage,
+  type Garage,
+  type StoredRace,
+} from './support/gate6-fixture.js';
 
 const SHOTS = join(repoRoot, 'artifacts', 'screens', 'qa-gate6');
 const FRAMES = 700; // at least 600, with room
@@ -99,10 +106,12 @@ const summary = (values: number[]) => ({
 });
 
 async function measure(label: string): Promise<Window1> {
-  const t0 = await page.evaluate('window.__gt3.time()') as number;
+  const t0 = await page.evaluate<number>('window.__gt3.time()');
   const wall0 = Date.now();
   await page.evaluate(() => {
-    const r = (window as unknown as { __qaFrames: { work: number[]; stamps: number[]; on: boolean } }).__qaFrames;
+    const r = (
+      window as unknown as { __qaFrames: { work: number[]; stamps: number[]; on: boolean } }
+    ).__qaFrames;
     r.work.length = 0;
     r.stamps.length = 0;
     r.on = true;
@@ -113,9 +122,19 @@ async function measure(label: string): Promise<Window1> {
     { timeout: 120_000, polling: 250 },
   );
   const got = await page.evaluate((n) => {
-    const r = (window as unknown as { __qaFrames: { work: number[]; stamps: number[]; on: boolean } }).__qaFrames;
+    const r = (
+      window as unknown as { __qaFrames: { work: number[]; stamps: number[]; on: boolean } }
+    ).__qaFrames;
     r.on = false;
-    const g = (window as unknown as { __gt3: { frameTimes(): number[]; time(): number; state(): { playing: boolean; speed: number; cars: unknown[] } } }).__gt3;
+    const g = (
+      window as unknown as {
+        __gt3: {
+          frameTimes(): number[];
+          time(): number;
+          state(): { playing: boolean; speed: number; cars: unknown[] };
+        };
+      }
+    ).__gt3;
     return {
       work: r.work.slice(0, n),
       stamps: r.stamps.slice(0, n),
@@ -155,7 +174,9 @@ test('item 3: render time per frame is under 16 ms at the 95th percentile with 8
   await signIn(page, garage.server);
   await page.goto(`${garage.server.url}/#/race/${race.raceId}`);
   await page.waitForSelector('[data-testid=screen-race]');
-  await page.waitForFunction(() => (window as unknown as { __gt3?: { ready: boolean } }).__gt3?.ready === true);
+  await page.waitForFunction(
+    () => (window as unknown as { __gt3?: { ready: boolean } }).__gt3?.ready === true,
+  );
   await expect(page.getByTestId('tower-row')).toHaveCount(8);
 
   // View 1: the leader camera, from the start of the race.
@@ -175,7 +196,13 @@ test('item 3: render time per frame is under 16 ms at the 95th percentile with 8
     measured_at: new Date().toISOString(),
     browser: 'Chromium, headless (Playwright)',
     viewport: '1440x900, device pixel ratio 1',
-    race: { id: race.raceId, track: race.trackId, laps: 3, seed: race.seed, cars: race.replay.cars.length },
+    race: {
+      id: race.raceId,
+      track: race.trackId,
+      laps: 3,
+      seed: race.seed,
+      cars: race.replay.cars.length,
+    },
     bar_ms: BAR_MS,
     what: {
       work: 'script time inside requestAnimationFrame callbacks, summed per frame (QA wrapper)',
@@ -192,6 +219,8 @@ test('item 3: render time per frame is under 16 ms at the 95th percentile with 8
 
   for (const w of [leader, pack]) {
     expect(w.work.p95, `${w.label}: p95 of the script time per frame (A)`).toBeLessThan(BAR_MS);
-    expect(w.render.p95, `${w.label}: p95 of the renderer's own frame time (B)`).toBeLessThan(BAR_MS);
+    expect(w.render.p95, `${w.label}: p95 of the renderer's own frame time (B)`).toBeLessThan(
+      BAR_MS,
+    );
   }
 });

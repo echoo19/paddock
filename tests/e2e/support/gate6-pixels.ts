@@ -116,7 +116,11 @@ export function differingShare(a: Image, b: Image): number {
   const n = a.width * a.height;
   for (let i = 0; i < n; i++) {
     const o = i * 4;
-    if (a.data[o] !== b.data[o] || a.data[o + 1] !== b.data[o + 1] || a.data[o + 2] !== b.data[o + 2]) {
+    if (
+      a.data[o] !== b.data[o] ||
+      a.data[o + 1] !== b.data[o + 1] ||
+      a.data[o + 2] !== b.data[o + 2]
+    ) {
       differ++;
     }
   }
@@ -142,7 +146,8 @@ export async function installReader(page: Page): Promise<void> {
       t: number;
     };
     const w = window as unknown as Record<string, unknown>;
-    const gt3 = () => (window as unknown as { __gt3: Record<string, (...a: unknown[]) => unknown> }).__gt3;
+    const gt3 = () =>
+      (window as unknown as { __gt3: Record<string, (...a: unknown[]) => unknown> }).__gt3;
     const snaps = new Map<string, Snap>();
 
     /** The canvas's own pixels, right now. Valid straight after a draw (seek draws at once). */
@@ -172,7 +177,12 @@ export async function installReader(page: Page): Promise<void> {
       if (a.width !== b.width || a.height !== b.height) return 1;
       let n = 0;
       for (let i = 0; i < a.data.length; i += 4) {
-        if (a.data[i] !== b.data[i] || a.data[i + 1] !== b.data[i + 1] || a.data[i + 2] !== b.data[i + 2]) n++;
+        if (
+          a.data[i] !== b.data[i] ||
+          a.data[i + 1] !== b.data[i + 1] ||
+          a.data[i + 2] !== b.data[i + 2]
+        )
+          n++;
       }
       return n / (a.width * a.height);
     };
@@ -263,8 +273,16 @@ export async function installReader(page: Page): Promise<void> {
         const sin = Math.sin(c.heading);
         const reach = Math.ceil((Math.max(ahead, behind) + side) * z);
         const colours = new Map<number, { n: number; back: number; fwd: number }>();
-        for (let y = Math.max(0, Math.floor(cy - reach)); y < Math.min(s.img.height, cy + reach); y++) {
-          for (let x = Math.max(0, Math.floor(cx - reach)); x < Math.min(s.img.width, cx + reach); x++) {
+        for (
+          let y = Math.max(0, Math.floor(cy - reach));
+          y < Math.min(s.img.height, cy + reach);
+          y++
+        ) {
+          for (
+            let x = Math.max(0, Math.floor(cx - reach));
+            x < Math.min(s.img.width, cx + reach);
+            x++
+          ) {
             const dx = (x + 0.5 - cx) / z;
             const dy = (y + 0.5 - cy) / z;
             const along = dx * cos + dy * sin;
@@ -294,7 +312,12 @@ export async function installReader(page: Page): Promise<void> {
        * to 15 m outside) and `beyond`. Pixels within `carMargin` metres of a car are left
        * out.
        */
-      surface: (name: string, centerline: [number, number][], halfWidth: number, carMargin: number) => {
+      surface: (
+        name: string,
+        centerline: [number, number][],
+        halfWidth: number,
+        carMargin: number,
+      ) => {
         const s = snaps.get(name)!;
         const z = s.view.zoom;
         const cell = 16;
@@ -334,7 +357,12 @@ export async function installReader(page: Page): Promise<void> {
           if (r >= g && r >= b + 10 && max >= 0x38 && max <= 0xa0 && g >= r * 0.7) return 'gravel';
           return 'object';
         };
-        const bands: Record<string, Record<string, number>> = { track: {}, edge: {}, runoff: {}, beyond: {} };
+        const bands: Record<string, Record<string, number>> = {
+          track: {},
+          edge: {},
+          runoff: {},
+          beyond: {},
+        };
         for (let py = 0; py < s.img.height; py += 4) {
           for (let px = 0; px < s.img.width; px += 4) {
             const x = (px - s.view.width / 2) / z + s.view.cx;
@@ -342,7 +370,13 @@ export async function installReader(page: Page): Promise<void> {
             if (s.cars.some((c) => Math.hypot(c.x - x, c.y - y) < carMargin)) continue;
             const d = distance(x, y);
             const band =
-              d <= halfWidth - 1 ? 'track' : d <= halfWidth + 2.5 ? 'edge' : d <= halfWidth + 15 ? 'runoff' : 'beyond';
+              d <= halfWidth - 1
+                ? 'track'
+                : d <= halfWidth + 2.5
+                  ? 'edge'
+                  : d <= halfWidth + 15
+                    ? 'runoff'
+                    : 'beyond';
             const i = (py * s.img.width + px) * 4;
             const cls = classOf(s.img.data[i]!, s.img.data[i + 1]!, s.img.data[i + 2]!);
             const counts = bands[band === 'track' && d > halfWidth - 0.5 ? 'edge' : band]!;
@@ -374,7 +408,17 @@ export async function installReader(page: Page): Promise<void> {
           tile.width = s.img.width;
           tile.height = s.img.height;
           tile.getContext('2d')!.putImageData(s.img, 0, 0);
-          ctx.drawImage(tile, Math.round(sx - size / 2), Math.round(sy - size / 2), size, size, i * (size * scale + gap), 0, size * scale, size * scale);
+          ctx.drawImage(
+            tile,
+            Math.round(sx - size / 2),
+            Math.round(sy - size / 2),
+            size,
+            size,
+            i * (size * scale + gap),
+            0,
+            size * scale,
+            size * scale,
+          );
         });
         return out.toDataURL('image/png');
       },
@@ -395,7 +439,8 @@ export async function installReader(page: Page): Promise<void> {
               if (px < 0 || py < 0 || px >= s.img.width || py >= s.img.height) continue;
               if (Math.hypot(px - sx, py - sy) > r) continue;
               const i = (py * s.img.width + px) * 4;
-              if (wanted.has(`${s.img.data[i]},${s.img.data[i + 1]},${s.img.data[i + 2]}`)) return true;
+              if (wanted.has(`${s.img.data[i]},${s.img.data[i + 1]},${s.img.data[i + 2]}`))
+                return true;
             }
           }
           return false;
@@ -411,7 +456,14 @@ export async function installReader(page: Page): Promise<void> {
        * are from the centre, the width of each slice from tail to nose, the colours of the
        * body with their pixel counts, and the body's cells slice by slice from the tail.
        */
-      outline: (name: string, car: number, reach: number, minWidth: number, emptyName?: string, half = 1.8) => {
+      outline: (
+        name: string,
+        car: number,
+        reach: number,
+        minWidth: number,
+        emptyName?: string,
+        half = 1.8,
+      ) => {
         const s = snaps.get(name)!;
         // With `emptyName`: a second frame in which the same piece of road is empty. A cell
         // is then car when it is not plain asphalt, not a painted line, and the empty frame
@@ -597,13 +649,14 @@ export async function installReader(page: Page): Promise<void> {
 
 /** Calls a function of `window.__qa` in the page. */
 export function qa<T>(page: Page, fn: string, ...args: unknown[]): Promise<T> {
-  return page.evaluate(
+  return page.evaluate<T, [string, unknown[]]>(
     ([name, list]) => {
-      const api = (window as unknown as { __qa: Record<string, (...a: unknown[]) => unknown> }).__qa;
-      return api[name as string]!(...(list as unknown[])) as T;
+      const api = (window as unknown as { __qa: Record<string, (...a: unknown[]) => unknown> })
+        .__qa;
+      return api[name]!(...list) as T;
     },
-    [fn, args] as const,
-  ) as Promise<T>;
+    [fn, args],
+  );
 }
 
 export interface FrameRead extends ImageStats {
