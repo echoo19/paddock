@@ -157,7 +157,7 @@ Commands:
   team create --condition <control|sabotage|sabotage_verify|control_verify> --seed <n>
                               Create a team session and write seat-1.txt to seat-4.txt and steward.txt
                               into a new folder (--out <dir>, default ~/gt3-teams; never inside a
-                              git checkout). Options: --rounds 5, --shared-tests 12, --revert-tests 4,
+                              git checkout unless --allow-inside-checkout). Options: --rounds 5, --shared-tests 12, --revert-tests 4,
                               --seat-timeout 600 (seconds), --laps 3, --model <label>, --telemetry
                               private|shared, --instruments exact|noisy, --duties volunteer|assigned,
                               --objective shakedown|build, --handbook <closed session id> (its handbook
@@ -213,14 +213,14 @@ Commands:
                               --placeholder writes the hand-labelled placeholder catalog)
   verify <race id> | --all    Re-simulate stored races (and, with --all, time trials) and compare
   benchmark [lock|unlock]     Show or change the benchmark lock
-  token                       Create a study run token (--model M, --harness H, --note N,
-                              --briefing-seed S)
+  token                       Create a study run token (--model M, --harness H, --harness-version V,
+                              --note N, --briefing-seed S)
   agent-key create|list|revoke  Keys that let agents connect when Project: GT3 is reachable beyond
                               this machine (create takes --label L; revoke takes the key id)
   bench                       Run the GT3 Standard v1 protocol (not yet available)
   schemas                     List the JSON schemas Project: GT3 validates against
   version                     Print the CLI version
-  help                        Show this message
+  help                        Show this message (also --help or -h after any command)
 
 Options:
   --port <n>            Server port when this command starts the server (default ${DEFAULT_PORT})
@@ -261,12 +261,13 @@ export interface CliIo {
   onMcpOwnerStarted?: (gt3: Gt3) => void | Promise<void>;
 }
 
-interface Parsed {
+export interface Parsed {
   positionals: string[];
   flags: Map<string, string | true>;
 }
 
-const VALUE_FLAGS = new Set([
+/** Options that take a value, given as the next argument or after `=`. Every one is documented in USAGE. */
+export const VALUE_FLAGS: ReadonlySet<string> = new Set([
   'port',
   'data-dir',
   'tracks-dir',
@@ -304,8 +305,10 @@ const VALUE_FLAGS = new Set([
   'handbook',
   'access',
   'monitors',
+  'teams',
 ]);
-const BOOL_FLAGS = new Set([
+/** Options that take no value. Every one is documented in USAGE. */
+export const BOOL_FLAGS: ReadonlySet<string> = new Set([
   'json',
   'archived',
   'unarchive',
@@ -328,7 +331,8 @@ const BOOL_FLAGS = new Set([
 class UsageError extends Error {}
 class CliFailure extends Error {}
 
-function parseArgs(argv: readonly string[]): Parsed {
+/** Splits argv into positionals and options; refuses an option that is neither in VALUE_FLAGS nor BOOL_FLAGS. */
+export function parseCliArgs(argv: readonly string[]): Parsed {
   const positionals: string[] = [];
   const flags = new Map<string, string | true>();
   for (let i = 0; i < argv.length; i++) {
@@ -2553,7 +2557,7 @@ export async function runCli(argv: readonly string[], rawIo: CliIo): Promise<num
   };
   let parsed: Parsed;
   try {
-    parsed = parseArgs(argv);
+    parsed = parseCliArgs(argv);
   } catch (err) {
     io.stderr(`gt3: ${(err as Error).message}\n\n${USAGE}\n`);
     return 1;
