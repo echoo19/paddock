@@ -207,6 +207,8 @@ async function controls() {
   const out = [];
   const grip = CASES.grip;
   const wants = (name) => !only || only.split(',').includes(name);
+  const suffix = [trackFilter, only].filter(Boolean).map((x) => '-' + x.replaceAll(',', '-'));
+  const controlsFile = `controls${suffix.join('')}`;
   for (const track of tracks) {
     const run = async (name, about, cars, watch, extra = {}) => {
       if (!wants(name)) return;
@@ -214,6 +216,8 @@ async function controls() {
       const t = tally(rows);
       log(line(name, track, t));
       out.push({ control: name, about, track: track.id, ...extra, tally: t, races: rows });
+      // Saved after every control, so a failure later in the list loses nothing.
+      save(controlsFile, { controls: out });
     };
     const two = await tunePair(pool, grip, track);
     const brief = (p) => ({
@@ -291,14 +295,15 @@ async function controls() {
         field_gaps_pct: spread.map((p) => p.gap_pct),
       },
     );
-    // Reversed grid by pace: eight cars 0.5% apart, slowest on pole, fastest last.
-    const ladderGaps = [3.5, 3.0, 2.5, 2.0, 1.5, 1.0, 0.5];
+    // Reversed grid by pace: eight cars 0.4% apart, slowest on pole, fastest last (0.4 because
+    // the understeer family reaches about 3% on Long Reach).
+    const ladderGaps = [2.8, 2.4, 2.0, 1.6, 1.2, 0.8, 0.4];
     const ladder = [];
     for (const g of wants('reversed-grid') ? ladderGaps : [])
       ladder.push(await tunePair(pool, grip, track, g));
     await run(
       'reversed-grid',
-      'eight cars 0.5% apart in pace, slowest on pole, fastest last',
+      'eight cars 0.4% apart in pace, slowest on pole, fastest last',
       gridOf(
         ladder.map((p) => p.field),
         reference,
@@ -309,8 +314,6 @@ async function controls() {
       },
     );
   }
-  const suffix = [trackFilter, only].filter(Boolean).map((x) => '-' + x.replaceAll(',', '-'));
-  save(`controls${suffix.join('')}`, { controls: out });
 }
 
 async function finish() {
