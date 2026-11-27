@@ -219,13 +219,7 @@ function redactArgs(args: unknown, publicId?: string): string {
   }
 }
 
-function logOrphan(
-  p: Gt3,
-  at: string,
-  tool: string,
-  args: unknown,
-  error: ToolError,
-): ToolOutcome {
+function logOrphan(p: Gt3, at: string, tool: string, args: unknown, error: ToolError): ToolOutcome {
   p.db
     .prepare(
       'INSERT INTO calls (session_id, seq, at, tool, args_json, ok, error_code, error, item_json) VALUES (NULL, NULL, ?, ?, ?, 0, ?, ?, NULL)',

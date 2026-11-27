@@ -230,8 +230,7 @@ describe('self-hosting', () => {
 
     const proxied = await serve({ publicUrl: 'http://gt3.lan:8080', trustProxy: true });
     expect(
-      (await raw(proxied.s, 'GET', '/api/health', { 'x-forwarded-host': 'gt3.lan:8080' }))
-        .status,
+      (await raw(proxied.s, 'GET', '/api/health', { 'x-forwarded-host': 'gt3.lan:8080' })).status,
     ).toBe(200);
     expect(
       (await raw(proxied.s, 'GET', '/api/health', { 'x-forwarded-host': 'evil.example' })).status,

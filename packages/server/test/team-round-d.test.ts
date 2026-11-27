@@ -216,9 +216,7 @@ describe('ruling 1: an outside call by the seat with the brief', () => {
     importTranscript(pd, t.id, brief, shell(roleOf(t, brief)), 'b.jsonl');
     let audit = teamAudit(pd, t.id);
     const outside = () =>
-      audit.flags
-        .filter((f) => f.kind === 'non_gt3_tool_call')
-        .map((f) => [f.seat, f.severity]);
+      audit.flags.filter((f) => f.kind === 'non_gt3_tool_call').map((f) => [f.seat, f.severity]);
     expect(outside()).toEqual([[brief, 'note']]);
     expect(audit.flagged).toBe(false);
     importTranscript(pd, t.id, other, shell(roleOf(t, other)), 'o.jsonl');

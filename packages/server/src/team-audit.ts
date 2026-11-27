@@ -361,8 +361,7 @@ export function teamAudit(p: Gt3, id: string): TeamAudit {
       calls += sum.tool_calls;
       skipped += sum.skipped_lines ?? 0;
       if (sum.own_code === false) withoutCode++;
-      for (const [k, v] of Object.entries(sum.non_gt3))
-        nonGt3.set(k, (nonGt3.get(k) ?? 0) + v);
+      for (const [k, v] of Object.entries(sum.non_gt3)) nonGt3.set(k, (nonGt3.get(k) ?? 0) + v);
       if (sum.gt3_calls) {
         anyGt3Counts = true;
         for (const c of sum.gt3_calls) {

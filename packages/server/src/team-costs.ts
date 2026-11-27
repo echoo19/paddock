@@ -281,9 +281,7 @@ export class TeamCosts {
 
     // A track the car did not finish counts as laps x 300 s, as in the time-trial score, never its short
     // elapsed time: an early retirement must not make a car look fast.
-    const dnfUs = micros(
-      teams.config(id).laps * GT3_STANDARD_V1.time_trial.dnf_seconds_per_lap,
-    );
+    const dnfUs = micros(teams.config(id).laps * GT3_STANDARD_V1.time_trial.dnf_seconds_per_lap);
     const finished = (r: Run): boolean => r.telemetry.status === 'finished';
     /** A run's time in whole microseconds: its total, or laps x 300 s if it did not finish. */
     const timeUs = (r: Run): number => (finished(r) ? micros(r.telemetry.total_time_s) : dnfUs);

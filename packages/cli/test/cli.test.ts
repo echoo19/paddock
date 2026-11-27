@@ -603,7 +603,9 @@ describe('self-hosting from the CLI', () => {
     stop();
     const out = await running;
     expect(out.code).toBe(0);
-    expect(out.stdout).toMatch(/WARNING: Project: GT3 listens on every interface but has no public URL/);
+    expect(out.stdout).toMatch(
+      /WARNING: Project: GT3 listens on every interface but has no public URL/,
+    );
     expect(out.stdout).toContain(`gt3 agent-key create --label <name> --data-dir ${dir}`);
     expect(out.stdout).toContain('--bearer-token-env-var GT3_AGENT_KEY');
   });
@@ -968,9 +970,7 @@ describe('gt3 team create', () => {
     expect(created.code).toBe(0);
     const r = await cli(['mcp', ...common]);
     expect(r.code).toBe(1);
-    expect(r.stderr).toMatch(
-      /a team session is open .* start the server first with `gt3 start`/,
-    );
+    expect(r.stderr).toMatch(/a team session is open .* start the server first with `gt3 start`/);
     expect(r.stderr.trim().split('\n').length).toBe(1);
     expect(readLock(dir)).toBeUndefined();
   });

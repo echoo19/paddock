@@ -841,7 +841,8 @@ async function handleMcp(p: Gt3, req: IncomingMessage, res: ServerResponse): Pro
         jsonrpc: '2.0',
         error: {
           code: -32000,
-          message: 'Method not allowed. The Project: GT3 MCP endpoint is stateless and takes POST only.',
+          message:
+            'Method not allowed. The Project: GT3 MCP endpoint is stateless and takes POST only.',
         },
         id: null,
       }),

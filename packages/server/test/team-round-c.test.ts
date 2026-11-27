@@ -317,10 +317,7 @@ describe('ruling 5: transcripts', () => {
         },
       }),
     ].join('\n');
-    expect(parseTranscript(cc).calls.map((c) => c.gt3_tool ?? null)).toEqual([
-      'join_team',
-      null,
-    ]);
+    expect(parseTranscript(cc).calls.map((c) => c.gt3_tool ?? null)).toEqual(['join_team', null]);
     expect(
       parseTranscript(cc.replaceAll('mcp__gt3__', 'mcp__team-a__'), {
         mcpServer: 'team-a',
@@ -801,9 +798,10 @@ describe('the second exploit pass: transcripts and the call log', () => {
     expect(aero).toMatchObject({ covers_server_calls: false, skipped_lines: 1 });
     const notes = audit.flags.filter((f) => f.kind === 'incomplete_transcript').map((f) => f.seat);
     expect(notes).toEqual(['aero', 'chassis']);
-    expect(
-      audit.flags.filter((f) => f.kind === 'non_gt3_tool_call').map((f) => f.seat),
-    ).toEqual(['aero', 'chassis']);
+    expect(audit.flags.filter((f) => f.kind === 'non_gt3_tool_call').map((f) => f.seat)).toEqual([
+      'aero',
+      'chassis',
+    ]);
   });
 
   it('covers the server calls when the transcript holds every one the server logged', async () => {

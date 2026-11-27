@@ -496,9 +496,9 @@ describe('chooseDataSource', () => {
     expect(chooseDataSource('', { DEV: true }).kind).toBe('fixtures');
     expect(chooseDataSource('?fixtures=0', { DEV: true }).kind).toBe('server');
     expect(chooseDataSource('', { DEV: false }).kind).toBe('server');
-    expect(
-      chooseDataSource('', { DEV: true, VITE_GT3_API: 'http://localhost:4700' }).kind,
-    ).toBe('server');
+    expect(chooseDataSource('', { DEV: true, VITE_GT3_API: 'http://localhost:4700' }).kind).toBe(
+      'server',
+    );
   });
 });
 

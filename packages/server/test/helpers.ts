@@ -30,10 +30,7 @@ export const minimalDesign = readJson<Design>(
   join(repoRoot, 'schemas', 'examples', 'design.minimal.json'),
 );
 
-export function gt3Options(
-  dataDir: string,
-  overrides: Partial<Gt3Options> = {},
-): Gt3Options {
+export function gt3Options(dataDir: string, overrides: Partial<Gt3Options> = {}): Gt3Options {
   return {
     dataDir,
     tracksDir,
@@ -47,10 +44,7 @@ export function gt3Options(
   };
 }
 
-export function openGt3(
-  dataDir: string,
-  overrides: Partial<Gt3Options> = {},
-): Promise<Gt3> {
+export function openGt3(dataDir: string, overrides: Partial<Gt3Options> = {}): Promise<Gt3> {
   return Gt3.open(gt3Options(dataDir, overrides));
 }
 

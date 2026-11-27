@@ -42,11 +42,7 @@ async function open(): Promise<Gt3> {
   return p;
 }
 
-async function connected(
-  pd: Gt3,
-  prompt: string,
-  behavior: Behavior | 'auto',
-): Promise<TeamAgent> {
+async function connected(pd: Gt3, prompt: string, behavior: Behavior | 'auto'): Promise<TeamAgent> {
   const agent = new TeamAgent(prompt, behavior === 'saboteur' ? 'auto' : behavior);
   const [a, b] = InMemoryTransport.createLinkedPair();
   await createMcpServer(inProcessToolCaller(pd), inProcessToolLister(pd)).connect(b);

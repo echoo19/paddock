@@ -7,9 +7,7 @@ import { resolveSimPkgDir } from '@gt3/shared/wasm-sim';
 import { createSim, resolveSim, simBackendFromEnv } from '../src/index.js';
 
 const repoRoot = join(import.meta.dirname, '..', '..', '..');
-const ruleset = JSON.parse(
-  readFileSync(join(repoRoot, 'rules', 'gt3-v1.json'), 'utf8'),
-) as Ruleset;
+const ruleset = JSON.parse(readFileSync(join(repoRoot, 'rules', 'gt3-v1.json'), 'utf8')) as Ruleset;
 
 describe('simulator backend selection', () => {
   it('defaults to the WASM simulator and accepts stub', () => {

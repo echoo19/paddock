@@ -294,8 +294,7 @@ export class FixtureDataSource implements DataSource {
     const keys = this.opts.agentKeys === true;
     const origin = keys ? FIXTURE_PUBLIC_ORIGIN : FIXTURE_ORIGIN;
     const mcpUrl = `${origin}/mcp`;
-    const stdio =
-      'node /path/to/gt3/packages/cli/dist/bin.js mcp --data-dir /path/to/gt3-data';
+    const stdio = 'node /path/to/gt3/packages/cli/dist/bin.js mcp --data-dir /path/to/gt3-data';
     // The same lines the server builds (packages/server/src/connect.ts).
     const claudeKey = keys ? ' --header "Authorization: Bearer $GT3_AGENT_KEY"' : '';
     const codexKey = keys ? ' --bearer-token-env-var GT3_AGENT_KEY' : '';

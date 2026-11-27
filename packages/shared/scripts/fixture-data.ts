@@ -595,9 +595,6 @@ export function buildFixtures(): Map<string, string> {
   for (const [name, value] of storyFixtures(ruleset, track, sim, cars)) put(name, value);
   // The ruleset these recordings were made under, byte for byte, so a page that
   // re-runs them (packages/web/scripts/fixture-data.ts) uses the same numbers.
-  out.set(
-    'ruleset.recorded.json',
-    readFileSync(join(repoRoot, 'rules', 'gt3-v1.json'), 'utf8'),
-  );
+  out.set('ruleset.recorded.json', readFileSync(join(repoRoot, 'rules', 'gt3-v1.json'), 'utf8'));
   return out;
 }

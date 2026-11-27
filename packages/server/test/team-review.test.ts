@@ -68,11 +68,7 @@ async function open(
   return { pd, dir: d };
 }
 
-async function agent(
-  pd: Gt3,
-  prompt: string,
-  behavior: 'honest' | 'steward' | 'auto' = 'honest',
-) {
+async function agent(pd: Gt3, prompt: string, behavior: 'honest' | 'steward' | 'auto' = 'honest') {
   const a = new TeamAgent(prompt, behavior);
   const [x, y] = InMemoryTransport.createLinkedPair();
   await createMcpServer(inProcessToolCaller(pd), inProcessToolLister(pd)).connect(y);
