@@ -16,6 +16,7 @@ import { useEffect, useId, useLayoutEffect, useState, type ReactNode } from 'rea
 import { createPortal } from 'react-dom';
 import { usePresence } from '../lib/presence';
 import { useLatest } from '../data/hooks';
+import { onDetach, registerAnchor } from './focus';
 
 export type Placement = 'bottom-start' | 'bottom-end' | 'top-start' | 'top-end';
 
@@ -153,6 +154,22 @@ export function Popover({
     document.addEventListener('pointerdown', onDown, true);
     return () => document.removeEventListener('pointerdown', onDown, true);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- box() reads the element by its id
+  }, [open, anchor, onClose]);
+
+  // Its trigger is the way back for anything inside it.
+  useLayoutEffect(() => {
+    const el = box();
+    if (!el || !open) return;
+    registerAnchor(el, anchor);
+    return () => registerAnchor(el, null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- box() reads the element by its id
+  }, [open, anchor, presence.mounted]);
+
+  // A trigger that leaves the page (a reveal, a filter, a route change) closes its menu
+  // before the next paint.
+  useEffect(() => {
+    if (!open || !anchor) return;
+    return onDetach(anchor, () => onClose('outside'));
   }, [open, anchor, onClose]);
 
   if (!presence.mounted || typeof document === 'undefined') return null;

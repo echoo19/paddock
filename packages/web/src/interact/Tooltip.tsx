@@ -24,6 +24,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import { keyLabel } from './actions';
+import { onDetach } from './focus';
 
 /** Delays before the first tooltip of a group, in ms. */
 export const TIP_DELAY = { quick: 250, normal: 500, long: 900 } as const;
@@ -210,17 +211,17 @@ export function TipLayer() {
     };
   }, []);
 
-  // A trigger that leaves the page takes its tooltip with it.
+  // A trigger that leaves the page (a reveal, a filter, a route change, a re-render that
+  // replaced it) takes its tooltip with it, before the next paint.
+  const gone = shown?.el;
   useEffect(() => {
-    if (!shown) return;
-    const id = setInterval(() => {
-      if (!shown.el.isConnected) {
-        current.current = null;
-        setShown(null);
-      }
-    }, 250);
-    return () => clearInterval(id);
-  }, [shown]);
+    if (!gone) return;
+    return onDetach(gone, () => {
+      if (current.current?.el !== gone) return;
+      current.current = null;
+      flushSync(() => setShown(null));
+    });
+  }, [gone]);
 
   // The words follow the trigger: when its tip or label changes (the pointer moved along the
   // timeline, or a reveal or a hide renamed it), the tooltip says the new words at once, so

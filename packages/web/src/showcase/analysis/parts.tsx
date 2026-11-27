@@ -4,6 +4,7 @@
  * down, so teams are compared on one screen).
  */
 import { TeamMarks, teamMarks } from '../marks';
+import { focusTip } from '../../interact/Tooltip';
 import { useState, useSyncExternalStore, type ReactNode } from 'react';
 import { liveryBar } from '../../lib/livery';
 import { settingsLabels } from '../build';
@@ -107,7 +108,11 @@ export function PhoneBoard({
               >
                 <th scope="row" className="bd-pt__team">
                   <span className="bd-pt__teamin">
-                    <a className="bd-team" href={links.team(t.pub.id)}>
+                    <a
+                      className="bd-team"
+                      href={links.team(t.pub.id)}
+                      {...focusTip(teamMarks(t).map((m) => m.label))}
+                    >
                       <span
                         className="bd-team__bar"
                         style={liveryBar(t.pub.primary_color)}
