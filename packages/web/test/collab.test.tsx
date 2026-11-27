@@ -521,10 +521,8 @@ describe('the analysis boards', () => {
     const quiet = structuredClone(index);
     for (const t of quiet.teams) {
       if (!t.stats) continue;
-      const p = t.stats.teamwork.proposals;
-      for (const k of Object.keys(p) as (keyof typeof p)[]) (p[k] as number) = 0;
-      const r = t.stats.teamwork.requests;
-      for (const k of Object.keys(r) as (keyof typeof r)[]) (r[k] as number) = 0;
+      for (const o of [t.stats.teamwork.proposals, t.stats.teamwork.requests] as object[])
+        for (const k of Object.keys(o)) (o as Record<string, number>)[k] = 0;
     }
     render(
       <RevealProvider>

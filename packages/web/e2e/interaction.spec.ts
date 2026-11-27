@@ -173,7 +173,7 @@ test("a race loaded ahead keeps the reader's place: paused and moved at once, it
   expect(await page.evaluate(() => window.__gt3?.time())).toBeCloseTo(20, 1);
   expect(await page.evaluate(() => window.__gt3?.state()?.playing)).toBe(false);
   // The same stage, not one remounted on new objects.
-  expect(await stage!.evaluate((el) => el.isConnected)).toBe(true);
+  expect(await stage?.evaluate((el) => el.isConnected)).toBe(true);
 });
 
 test('the command menu finds a session on the Teams screen by its name', async ({ page }) => {

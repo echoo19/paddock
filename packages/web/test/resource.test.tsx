@@ -17,9 +17,9 @@ afterEach(cleanup);
 function httpLike() {
   let calls = 0;
   const ds = {
-    getThing: async () => {
+    getThing: () => {
       calls += 1;
-      return { n: calls };
+      return Promise.resolve({ n: calls });
     },
   };
   return { ds: ds as unknown as DataSource & typeof ds, calls: () => calls };

@@ -581,7 +581,7 @@ describe('the first headline reads as how far the cars improved, not how far the
     const h = index.headlines.find((x) => x.id === 'progress')!;
     if (h.value !== null)
       expect(within(card as HTMLElement).getByTestId('headline-of').textContent).toBe(
-        'of the gap from the starting car to the best known car',
+        'of the gap to the best known car',
       );
     expect(view.container.textContent).not.toMatch(/\bProgress\b(?! \()/);
     const dts = [...view.container.querySelectorAll('.sc-method__list dt')].map(

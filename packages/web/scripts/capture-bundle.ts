@@ -78,7 +78,9 @@ await view(1280, 720, `#/team/${a.row.session_id}`, async (p) => {
   await shot(p, 'team-before-1280x720', { surface: 'team-view', row: model });
   mark('team-before-1280x720');
   await p.getByTestId('chapter-current').click();
-  const first = (await p.getByTestId('chapters-option').first().locator('.pick__label').innerText()).trim();
+  const first = (
+    await p.getByTestId('chapters-option').first().locator('.pick__label').innerText()
+  ).trim();
   await shot(p, 'chapters-1280x720', { surface: 'chapters', row: first });
   mark('chapters-1280x720');
   await p.keyboard.press('Escape');
@@ -108,10 +110,15 @@ await view(1280, 720, `#/team/${a.row.session_id}`, async (p) => {
   await shot(p, 'team-revealed-1280x720', { surface: 'verdict', row: /had the brief|No one had/ });
   mark('team-revealed-1280x720');
 });
-await view(390, 844, `#/team/${a.row.session_id}?at=${a.doc.session.tests[0]?.seq ?? 1}`, async (p) => {
-  await shot(p, 'team-390x844', { surface: 'team-view', row: model });
-  mark('team-390x844');
-});
+await view(
+  390,
+  844,
+  `#/team/${a.row.session_id}?at=${a.doc.session.tests[0]?.seq ?? 1}`,
+  async (p) => {
+    await shot(p, 'team-390x844', { surface: 'team-view', row: model });
+    mark('team-390x844');
+  },
+);
 // Each section with a row it shows before any reveal.
 for (const [name, surface, row] of [
   ['board', 'analysis', a.row.name],

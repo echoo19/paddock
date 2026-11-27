@@ -13,8 +13,8 @@
 @media (min-width: 1081px) {
   .sc-summary__strip {
     grid-template-columns:
-      minmax(0, 0.55fr) minmax(0, 1.5fr) minmax(0, 1.12fr) minmax(0, 0.98fr)
-      minmax(0, 1.15fr);
+      minmax(0, 0.7fr) minmax(0, 1.47fr) minmax(0, 1.17fr) minmax(0, 0.88fr)
+      minmax(0, 1.08fr);
   }
 
   /* One condition ran: five single figures, no arm columns to make room for. */
@@ -43,14 +43,6 @@
 }
 
 /* A single figure names its scope, not an arm: always shown. */
-.sc-fig__share {
-  display: block;
-  max-width: 22ch;
-  font-size: var(--fs-small);
-  line-height: var(--lh-small);
-  color: var(--ink-2);
-}
-
 .sc-fig__arm--scope {
   color: var(--ink-2);
 }

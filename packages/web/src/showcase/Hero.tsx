@@ -133,7 +133,7 @@ function Leaderboard({
         </label>
       </header>
       <p className="sc-board__ask" data-testid="board-ask">
-        Open a team, follow its build, and guess who had the brief.
+        Open a team and follow its build. Who had the brief?
       </p>
       <div className="sc-board__cols" aria-hidden="true">
         <span>Team and model</span>

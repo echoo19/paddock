@@ -324,6 +324,12 @@ function PlayableStage({
     [index],
   );
 
+  // The first frame, painted in the commit that mounts the stage when the race load drew it
+  // ahead (first-frame.ts): the renderer's GPU setup takes a few frames more.
+  const firstRef = useRef<HTMLCanvasElement | null>(null);
+  /** The stage says on itself whether a frame is on it (`data-drawn`), painted or rendered. */
+  const markDrawn = (on: boolean) =>
+    hostRef.current?.parentElement?.setAttribute('data-drawn', on ? 'true' : 'false');
   const drawNow = useCallback(
     (forceOverlay: boolean) => {
       const r = rendererRef.current;
@@ -356,19 +362,20 @@ function PlayableStage({
         firstRef.current?.remove();
         firstRef.current = null;
         setReady(true);
-        setDrawn(true);
+        markDrawn(true);
       }
     },
     [clock, computeOverlay, frameTimes, updateDomOverlays, index],
   );
 
-  // The first frame, painted in the commit that mounts the stage when the race load drew it
-  // ahead (first-frame.ts): the renderer's GPU setup takes a few frames more.
-  const firstRef = useRef<HTMLCanvasElement | null>(null);
-  const [drawn, setDrawn] = useState(false);
+  // The first frame (declared above, with the draw that replaces it).
   useLayoutEffect(() => {
     const host = hostRef.current;
-    if (!host || !sceneKept(index) || readyRef.current) return;
+    if (!host || readyRef.current) return;
+    if (!sceneKept(index)) {
+      markDrawn(false);
+      return;
+    }
     const stage = host.parentElement;
     const panels = stage
       ? panelBoxes(stage, CAMERA_PANEL_SELECTOR).map((p) => ({
@@ -380,10 +387,10 @@ function PlayableStage({
       : [];
     try {
       firstRef.current = paintFirst(host, index, modeRef.current, startAt, panels);
-      if (firstRef.current) setDrawn(true);
     } catch {
       firstRef.current = null;
     }
+    markDrawn(!!firstRef.current);
     return () => {
       firstRef.current?.remove();
       firstRef.current = null;
@@ -729,7 +736,6 @@ function PlayableStage({
       className={`stage stage--${variant}`}
       data-testid="race-stage"
       data-ready={ready ? 'true' : 'false'}
-      data-drawn={drawn ? 'true' : 'false'}
       data-kind={replay.kind}
     >
       <div className="stage__canvas" ref={hostRef} />
