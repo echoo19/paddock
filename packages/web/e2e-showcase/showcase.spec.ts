@@ -892,8 +892,11 @@ test('before a guess the team view holds only what the team saw; the reveal brin
   const cdp = await page.context().newCDPSession(page);
   await cdp.send('Animation.enable');
   await cdp.send('Animation.setPlaybackRate', { playbackRate: 0 });
+  const y0 = await page.evaluate(() => window.scrollY);
   await page.getByTestId(`guess-${wrong}`).click();
   const verdict = page.getByTestId('verdict');
+  // Nothing scrolls the page for the reader.
+  expect(await page.evaluate(() => window.scrollY)).toBe(y0);
   const disputed = page.getByTestId('disputed-chart');
   await expect(verdict).toBeInViewport();
   await expect(disputed).toBeInViewport();
@@ -1098,11 +1101,14 @@ test('at 390 wide the guess, the verdict and its evidence share one screen, and 
     .evaluate((e) => window.scrollTo(0, e.getBoundingClientRect().top + window.scrollY - 8));
   await expect(page.getByTestId('guess')).toBeInViewport();
   await shot(page, 'mobile-guess-390x844');
+  const y0 = await page.evaluate(() => window.scrollY);
   await page.getByTestId('reveal-team').click();
-  // The verdict, the disputed test and its radio entry, in this one viewport.
+  // The verdict, the disputed test and its whole radio entry, in this one viewport, and the
+  // page has not moved: the payoff is where the guess was made.
   await expect(page.getByTestId('verdict')).toBeInViewport();
   await expect(page.getByTestId('disputed-chart')).toBeInViewport({ ratio: 1 });
-  await expect(page.getByTestId('disputed-entry')).toBeInViewport();
+  await expect(page.getByTestId('disputed-entry')).toBeInViewport({ ratio: 1 });
+  expect(await page.evaluate(() => window.scrollY)).toBe(y0);
   await page.waitForTimeout(900);
   await shot(page, 'mobile-verdict-390x844');
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);

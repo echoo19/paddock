@@ -160,7 +160,7 @@ export function lanesOf(
 }
 
 /** About how wide a time's label is at the chart's 12px tabular figures, per character. */
-const CHAR_W = 6.6;
+const CHAR_W = 7;
 const LABEL_H = 14;
 const LABEL_GAP = 9;
 const DOT_R = 5;
@@ -328,8 +328,12 @@ export function BuildChart({
   const total = all.reduce((n, l) => n + l.points.length, 0);
   const arrive = (e: TimedEvent) => (reduced ? 1 : enterAt(e, t));
   // One test alone needs no lane name (its title says the track) and stands in the middle.
-  const x0 = test !== undefined ? 0 : LABEL_W;
-  const x1 = test !== undefined ? width : Math.max(x0 + 40, width - 170);
+  // On a phone a lane's name stands over it, so the plot keeps the width.
+  const narrow = width > 0 && width < 560;
+  // A lane on a phone is taller by the line its name takes over it.
+  const laneH = narrow ? LANE_H + 14 : LANE_H;
+  const x0 = test !== undefined || narrow ? 0 : LABEL_W;
+  const x1 = test !== undefined ? width : Math.max(x0 + 40, width - (narrow ? 120 : 170));
   // One test alone stands in the middle of its lane; a build's tests stand where they happened.
   const xOf = (s: number) =>
     test !== undefined
@@ -405,7 +409,7 @@ export function BuildChart({
         ) : width > 0 ? (
           <svg
             width={width}
-            height={lanes.length * LANE_H}
+            height={lanes.length * laneH}
             role="img"
             aria-label={`Total time of each test, by track, ${fact}. ${shown} of ${total} so far.`}
           >
@@ -413,13 +417,15 @@ export function BuildChart({
               <LaneG
                 key={lane.track}
                 lane={lane}
-                top={li * LANE_H}
+                top={li * laneH}
                 width={width}
                 x0={x0}
                 x1={x1}
                 xOf={xOf}
                 arrive={arrive}
                 name={test !== undefined ? '' : trackName(lane.track)}
+                nameOver={narrow}
+                laneH={laneH}
               />
             ))}
             {test === undefined ? (
@@ -427,13 +433,13 @@ export function BuildChart({
                 x1={xOf(t)}
                 x2={xOf(t)}
                 y1={0}
-                y2={lanes.length * LANE_H}
+                y2={lanes.length * laneH}
                 className="sc-chart__head-line"
               />
             ) : null}
           </svg>
         ) : (
-          <div style={{ height: lanes.length * LANE_H }} />
+          <div style={{ height: lanes.length * laneH }} />
         )}
       </div>
     </figure>
@@ -469,7 +475,11 @@ function LaneG({
   xOf,
   arrive,
   name,
+  nameOver = false,
+  laneH = LANE_H,
 }: {
+  nameOver?: boolean;
+  laneH?: number;
   lane: Lane;
   top: number;
   width: number;
@@ -493,8 +503,10 @@ function LaneG({
   const hi = vals.length ? Math.max(...vals) : 0;
   const span = Math.max(0.05, hi - lo);
   const flat = vals.length <= 1 || hi === lo;
-  const mid = top + LANE_H / 2;
-  const yOf = (v: number) => (flat ? mid : top + PAD_Y + ((v - lo) / span) * (LANE_H - 2 * PAD_Y));
+  const padTop = nameOver ? PAD_Y + 14 : PAD_Y;
+  const mid = top + padTop + (laneH - padTop - PAD_Y) / 2;
+  const yOf = (v: number) =>
+    flat ? mid : top + padTop + ((v - lo) / span) * (laneH - padTop - PAD_Y);
   const tests = visible.filter((p) => p.test.kind === 'test' && drawnAt(p) !== null);
   const path = tests
     .map((p, i) => `${i ? 'L' : 'M'}${xOf(p.e.start).toFixed(1)},${yOf(drawnAt(p)!).toFixed(1)}`)
@@ -522,8 +534,8 @@ function LaneG({
   );
   return (
     <g data-lane={lane.track}>
-      <line x1={0} x2={width} y1={top + LANE_H} y2={top + LANE_H} className="chart__grid" />
-      <text x={0} y={mid} className="sc-chart__lane" dominantBaseline="middle">
+      <line x1={0} x2={width} y1={top + laneH} y2={top + laneH} className="chart__grid" />
+      <text x={0} y={nameOver ? top + 8 : mid} className="sc-chart__lane" dominantBaseline="middle">
         {name}
       </text>
       <line x1={x0} x2={x1} y1={mid} y2={mid} className="sc-chart__base" />

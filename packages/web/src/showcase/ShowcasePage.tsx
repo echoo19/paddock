@@ -230,15 +230,15 @@ function Team({
 }) {
   const doc = useAsync(() => source.team(row), [row.session_id]);
   const route = nav.route.view === 'team' ? nav.route : null;
-  const record = useMemo(
-    () => (doc.status === 'ok' ? buildRecordOf(doc.data.session) : null),
-    [doc],
-  );
+  // Keyed on the loaded document itself: a re-render (a reveal) must not make a new record,
+  // or the build would rebuild and the page's arrival effects run again.
+  const loaded = doc.status === 'ok' ? doc.data : null;
+  const record = useMemo(() => (loaded ? buildRecordOf(loaded.session) : null), [loaded]);
   // The private layer exists in the page only once this team is guessed or revealed.
   const revealed = useReveal().isRevealed(row.session_id);
   const priv = useMemo(
-    () => (revealed && doc.status === 'ok' ? privateLayerOf(doc.data.session) : null),
-    [revealed, doc],
+    () => (revealed && loaded ? privateLayerOf(loaded.session) : null),
+    [revealed, loaded],
   );
   const inquiryRef = useRef<HTMLDivElement>(null);
   const wantsInquiry = !!route?.inquiry;
