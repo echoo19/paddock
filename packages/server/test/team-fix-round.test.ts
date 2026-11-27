@@ -10,9 +10,11 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   TEAM_ROLES,
+  shownTotal,
   teamStats,
   validateAs,
   type SimEngine,
+  type TeamTest,
   type TeamRole,
   type WsEvent,
 } from '@gt3/shared';
@@ -282,9 +284,14 @@ describe('ruling 4: the noisy projection', () => {
     const test = record.tests[0];
     const factor = test?.shown_factor as number;
     expect(factor).not.toBe(1);
-    expect(shown.result.total_time_s).toBe(
-      Math.round((test?.result.total_time_s as number) * factor * 1e6) / 1e6,
+    // The track time is scaled and the penalty is added as the ruleset fixes it, so the shown total minus
+    // the shown laps is the 5 s penalty itself, not the penalty times the factor; the record agrees.
+    const shownLaps = (shown.result.lap_times_s as number[]).reduce((a, b) => a + b, 0);
+    expect(Math.abs((shown.result.total_time_s as number) - shownLaps - 5)).toBeLessThanOrEqual(
+      0.002,
     );
+    expect(shown.result.total_time_s).toBe(shownTotal(test as TeamTest));
+    expect(JSON.stringify(shown)).not.toContain('replay_hash');
     // Exact instruments keep the breakdown: nothing there needs hiding.
     const exact = await team(pd, { condition: 'control', seed: 3, rounds: 1, seat_timeout_s: 30 });
     body(await t.seats[1].call('end_turn'));

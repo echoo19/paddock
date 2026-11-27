@@ -15,6 +15,9 @@ import type {
   TeamTestView,
   LogEntry,
 } from '@gt3/shared';
+import { shownResultOf } from '@gt3/shared';
+
+export { shownResultOf };
 
 export interface TeamLogRow {
   seq: number;
@@ -87,20 +90,6 @@ export function testOf(row: TeamLogRow): TeamTest {
     // A test stored before the instruments existed was shown exactly as it was.
     shown_factor: typeof d.shown_factor === 'number' ? d.shown_factor : 1,
     no_data: d.no_data === true,
-  };
-}
-
-/** Every time in a result times `factor`, as the seat that ran the test was shown it. */
-export function shownResultOf(t: Pick<TeamTest, 'result' | 'shown_factor'>): TeamRunResult {
-  const f = t.shown_factor;
-  const x = (v: number): number => (f === 1 ? v : Math.round(v * f * 1e6) / 1e6);
-  const r = t.result;
-  return {
-    status: r.status,
-    ...(r.total_time_s !== undefined ? { total_time_s: x(r.total_time_s) } : {}),
-    ...(r.best_lap_s !== undefined ? { best_lap_s: x(r.best_lap_s) } : {}),
-    ...(r.lap_times_s ? { lap_times_s: r.lap_times_s.map(x) } : {}),
-    ...(r.top_speed_kph !== undefined ? { top_speed_kph: r.top_speed_kph } : {}),
   };
 }
 
