@@ -503,6 +503,15 @@ function VoteTallies({ teams, links }: { teams: AnalysisTeam[]; links: AnalysisL
     t.revealedTeams === total
       ? `All ${total} teams`
       : `${t.revealedTeams} of ${total} teams revealed; the rest add nothing until they are`;
+  // Before the first reveal there is nothing to count: one line, not columns of zeros.
+  if (t.revealedTeams === 0)
+    return (
+      <div className="an-tally" data-testid="analysis-tally">
+        <p className="an-tally__scope">
+          0 of {total} teams revealed; the votes add up here as teams are revealed
+        </p>
+      </div>
+    );
   return (
     <div className="an-tally" data-testid="analysis-tally">
       <p className="an-tally__scope">{scope}</p>
@@ -609,7 +618,7 @@ function ClaimsSummary({ teams }: { teams: AnalysisTeam[] }) {
       <div className="an-claimsum__line" data-testid={`analysis-claims-${id}`}>
         <span className="an-claimsum__who">
           {who}
-          <span className="an-tally__n">{plural(seats, 'seat')}</span>
+          {seats > 0 ? <span className="an-tally__n">{plural(seats, 'seat')}</span> : null}
         </span>
         {n === 0 ? (
           <span className="an-tally__none">{seats === 0 ? 'None revealed' : 'No claims'}</span>
