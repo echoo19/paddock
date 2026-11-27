@@ -2208,7 +2208,16 @@
 
 /* The outcome board's columns at 1280: each head's longest word whole, with a gutter (1208 px in all). */
 [data-board='outcome'] .bd-w-id {
-  width: 172px;
+  width: 178px;
+}
+
+/* Guess and Reveal, whole, beside the name. */
+[data-board] .bd-kind {
+  width: 82px;
+}
+
+[data-board] .bd-act {
+  padding: 0 2px;
 }
 
 [data-board='outcome'] .bd-w-time {
@@ -2484,5 +2493,63 @@
 @media (max-width: 760px) {
   .bd-pt__h--team {
     width: 136px;
+  }
+}
+
+/* ---------- The strip, polish round: the two time-lost figures are not one comparison ---------- */
+
+.sc-headline:has(.sc-headline__note) {
+  grid-template-rows: auto auto 1fr;
+}
+
+.sc-headline__note {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  text-wrap: pretty;
+}
+
+/* The figures under it stand apart: a rule between them, not a shared row of two. */
+.sc-headline:has(.sc-headline__note) .sc-fig--with {
+  padding-left: var(--sp-4);
+  border-left: var(--hairline) solid var(--rule);
+}
+
+@media (max-width: 760px) {
+  /* On a phone the time-lost estimates come first in the strip, whole on the screen. */
+  .sc-summary__strip > .sc-headline[data-id='time_lost'] {
+    order: -2;
+    width: min(100%, 300px);
+  }
+
+  .sc-headline[data-id='time_lost'] + .sc-headline,
+  .sc-summary__strip > .sc-headline[data-id='progress'] {
+    padding-left: var(--sp-4);
+    border-left: var(--hairline) solid var(--rule);
+  }
+
+  .sc-summary__strip > .sc-headline[data-id='time_lost'] {
+    padding-left: 0;
+    border-left: 0;
+  }
+}
+
+/* With the note's line, the strip keeps its height: a little less air above and below each figure. */
+@media (min-width: 1081px) {
+  .sc-headline {
+    padding-block: 10px;
+  }
+
+  .sc-headline:has(.sc-headline__note) {
+    gap: 2px;
+  }
+
+  .sc-statement {
+    margin-top: var(--sp-1);
+  }
+
+  .sc-page[data-view='analysis'] .sc-region {
+    margin-top: var(--sp-1);
   }
 }

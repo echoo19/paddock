@@ -470,6 +470,17 @@ test('works at 390 wide with 44px targets and no sideways scroll', async ({ page
     page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
   expect(await noSideways()).toBe(true);
   await firstScreen(page);
+  // That the two time-lost figures come from different models is said whole on the first screen.
+  await expect(
+    page.locator('[data-testid="headline"][data-id="time_lost"] [data-testid="headline-note"]'),
+  ).toBeInViewport({ ratio: 1 });
+  await expect(
+    page.locator('[data-testid="headline"][data-id="time_lost"] [data-testid="headline-figure"]'),
+  ).toHaveCount(2);
+  for (const f of await page
+    .locator('[data-testid="headline"][data-id="time_lost"] [data-testid="headline-figure"]')
+    .all())
+    await expect(f).toBeInViewport({ ratio: 1 });
   await shot(page, 'hero-390x844');
   await shot(page, 'mobile-hero', true);
   const { row, s } = fx.exposed;

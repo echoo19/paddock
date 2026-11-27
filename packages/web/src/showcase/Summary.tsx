@@ -109,7 +109,7 @@ function pairedCounts(
   arm: Arm,
   isRevealed: (id: string) => boolean,
 ): string {
-  if (h.id === 'time_lost') return comparedText(index, arm, isRevealed, armsDiffer(index));
+  if (h.id === 'time_lost') return comparedText(index, arm, isRevealed);
   const src = arm === 'with' ? h.with_tool : h;
   const pct = src.value === null || src.of === 0 ? null : percent(src.value);
   return `${pct ? `${pct} of ${UNIT[h.id]}, ` : ''}${teamsText(src.teams)}`;
@@ -289,6 +289,12 @@ export function Summary({
             data-id={h.id}
           >
             <h2 className="sc-headline__label">{LABEL[h.id]}</h2>
+            {h.id === 'time_lost' && armsDiffer(index) ? (
+              /* Said where the figures are read, in reading type: the two are not one comparison. */
+              <p className="sc-headline__note" data-testid="headline-note">
+                Different models, so not comparable
+              </p>
+            ) : null}
             <HeadlineFigures index={index} h={h} />
           </article>
         ))}

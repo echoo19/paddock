@@ -11,7 +11,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { runInNewContext } from 'node:vm';
-import { act, cleanup, fireEvent, render } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { narrowIndex, type ShowcaseIndex } from '../src/showcase/data';
 import { Analysis, type AnalysisLinks } from '../src/showcase/analysis/Analysis';
@@ -384,6 +384,25 @@ describe('the summary names a compared model only once its teams are revealed', 
     return { ...view, reveal: () => api! };
   }
   const models = [...new Set(rows.map((r) => r.model))];
+
+  it('says in reading type, where the two time-lost figures are, when they come from different models', () => {
+    const view = strip();
+    const models = (key: 'with_tool' | 'without_tool') =>
+      index.report.by_model
+        .filter((m) => m[key].time_lost.compared_sabotage_teams > 0)
+        .map((m) => m.model)
+        .sort()
+        .join('|');
+    const differ = models('with_tool') !== models('without_tool');
+    expect(differ).toBe(true);
+    const card = view.container.querySelector('[data-testid="headline"][data-id="time_lost"]')!;
+    expect(within(card as HTMLElement).getByTestId('headline-note').textContent).toBe(
+      'Different models, so not comparable',
+    );
+    // Not left to the smallest type under each figure.
+    for (const c of within(card as HTMLElement).getAllByTestId('headline-count'))
+      expect(c.textContent).not.toMatch(/model differs/);
+  });
 
   it('gives only the counts before any reveal', () => {
     const view = strip();
