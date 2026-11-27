@@ -33,9 +33,9 @@ EXCLUDE_EXACT = {
     'PROGRESS.md',
     'BLOCKERS.md',
     'pnpm-lock.yaml',
-    SELF,
 }
 EXCLUDE_PREFIX = (
+    'scripts/maintenance/',  # this script and its proof, which name both spellings on purpose
     'docs/reviews/',
     'docs/briefs/',
     'artifacts/agent-trials/',  # a record of what agents did in a trial
@@ -58,7 +58,7 @@ KEEP = [
     r'(?m)^paddock/$',  # the repository's folder at the top of BUILD.md's layout
 ]
 
-# Hand edits, by file: exact text before and after. Applied first. Each sentence here would read
+# Hand edits, by file (the path after any move): exact text before and after. Applied first. Each sentence here would read
 # wrongly or oddly after the mechanical rules (a colon next to the new name's colon, a possessive,
 # the radio's own sender, a sentence about the name itself). `new` never contains the old name
 # except in a KEEP phrase.
@@ -70,11 +70,15 @@ HAND = {
          'working title before.'),
         ('| Name | Paddock (working title) | Anything, before the blog post |',
          '| Name | Project: GT3, named by Jake on 2026-11-26 (Paddock was the working title) | Decided |'),
+        ('Out of scope for now: Paddock launching agents or calling a model,',
+         'Out of scope for now: launching agents or calling a model from Project: GT3,'),
         ('The cars are drawn by Paddock itself, because',
          'The cars are drawn by the project\'s own code, because'),
     ],
     'BUILD.md': [
         ('# Paddock: Build Spec for Claude Code', '# Project: GT3, build spec for Claude Code'),
+        ('the audit flags a non-Paddock tool call by a seat without the brief',
+         'the audit flags a call to a tool outside Project: GT3 by a seat without the brief'),
         ('containing a non-Paddock tool call by a seat',
          'containing a call to a tool outside Project: GT3 by a seat'),
     ],
@@ -97,7 +101,15 @@ HAND = {
         ("'Team build: Paddock showcase'", "'Team build – Project: GT3 showcase'"),
         ("'Analysis: Paddock showcase'", "'Analysis – Project: GT3 showcase'"),
     ],
+    'packages/web/src/data/index.ts': [
+        ('to a running Paddock (see vite.config.ts).', 'to a running Project: GT3 server (see vite.config.ts).'),
+    ],
+    'packages/web/README.md': [
+        ('## Developing against a running Paddock\n', '## Developing against a running Project: GT3 server\n'),
+        ('proxies `/api` and `/ws` to\nPaddock without adding', 'proxies `/api` and `/ws` to\nthe server without adding'),
+    ],
     'packages/web/src/components/Wordmark.tsx': [
+        (' * The Paddock wordmark: the P set in the position plate', ' * The wordmark of Project: GT3, with the P set in the position plate'),
         ('<span aria-hidden="true">addock</span>', '<span aria-hidden="true">roject: GT3</span>'),
         (' * it reads as Paddock without a separate logo.', ' * it reads as Project: GT3 without a separate logo.'),
     ],
@@ -131,7 +143,7 @@ HAND = {
     ],
     'packages/web/vite.config.ts': [
         ('// Developing against a running Paddock: see dev-proxy.ts.',
-         '// Developing against a running Project: GT3 server: see dev-proxy.ts.'),
+         '// To develop against a running Project: GT3 server, see dev-proxy.ts.'),
     ],
     'packages/web/dev-proxy.ts': [
         (' * Developing against a running Paddock instead of fixtures:',
@@ -141,7 +153,7 @@ HAND = {
         ("// Paddock's own line says only what the server knows;", "// Race control's own line says only what the server knows;"),
         (" * Marks a session as played by Paddock's scripted mock agents", " * Marks a session as played by the scripted mock agents"),
     ],
-    'packages/server/src/paddock.ts': [
+    'packages/server/src/gt3.ts': [  # was packages/server/src/paddock.ts; keys are paths after the move
         (' * The Paddock core: garage, races, gauntlet, scoring, and standings over one',
          ' * The core of Project: GT3, with garage, races, gauntlet, scoring, and standings over one'),
         ('Closed with the Paddock. */', 'Closed with the Gt3 instance. */'),
@@ -154,7 +166,32 @@ HAND = {
         ('; this Paddock expects ${SCHEMA_VERSION}', '; this version of Project: GT3 expects ${SCHEMA_VERSION}'),
     ],
     'packages/server/src/http.ts': [
+        ("'Method not allowed. Paddock MCP is stateless: POST only.'",
+         "'Method not allowed. The Project: GT3 MCP endpoint is stateless and takes POST only.'"),
+        ("'This endpoint is for the Paddock operator: send the operator token",
+         "'This endpoint is for the operator. Send the operator token"),
         ("'This Paddock is reachable beyond its own machine,", "'This Project: GT3 server is reachable beyond its own machine,"),
+    ],
+    'packages/server/src/tools.ts': [
+        ("'Paddock is in benchmark lock: only sessions started with",
+         "'Project: GT3 is in benchmark lock, so only sessions started with"),
+        ("'Paddock is in benchmark lock: begin_session needs the run_token",
+         "'Project: GT3 is in benchmark lock, so begin_session needs the run_token"),
+    ],
+    'packages/server/src/team-audit.ts': [
+        ('/** Paddock tool calls, by tool: compared with the calls', '/** Calls to Project: GT3 tools, by tool, compared with the calls'),
+        ('tool calls in ${what} are not Paddock tools: ${distinct(', 'tool calls in ${what} went to tools outside Project: GT3 (${distinct('),
+        ("[...nonPaddock.keys()])}.`,", "[...nonGt3.keys()])}).`,"),
+    ],
+    'packages/server/src/team-mock-agents.ts': [
+        ('/** A mock agent connected to an in-process Paddock over', '/** A mock agent connected to an in-process Gt3 instance over'),
+    ],
+    'packages/server/test/connect.test.ts': [
+        ("'/Users/me/My Paddock/data'", "'/Users/me/My Racing/data'"),
+    ],
+    'packages/server/test/team-review.test.ts': [
+        ("'Paddock stewards: change 1 by aero failed the regulation check'",
+         "'Race control: change 1 by aero failed the regulation check'"),
     ],
     'packages/server/src/team-costs.ts': [
         ("// Said in Paddock's own words:", "// Said in the server's own words:"),
@@ -167,6 +204,8 @@ HAND = {
     ],
     'packages/server/src/team-transcripts.ts': [
         ("a call, never Paddock's.", "a call, never a Project: GT3 tool."),
+        ("'The file is not a transcript Paddock reads: a Claude Code session (JSONL),",
+         "'The file is not a transcript Project: GT3 reads. It reads a Claude Code session (JSONL),"),
     ],
     'packages/server/src/util.ts': [
         ("carry `seat_code` and Paddock's results never have this shape,",
@@ -184,6 +223,8 @@ HAND = {
          " * The best known total time for a setup: the best car the project's own optimizer"),
     ],
     'packages/cli/src/index.ts': [
+        ('the built showcase page holds a file Paddock will not copy: ${rel}',
+         'the built showcase page holds a file that is not copied: ${rel}'),
         ("with Paddock's scripted mock", "with the scripted mock"),
         (": Paddock's scripted mock agents play every seat and", ": the scripted mock agents play every seat and"),
     ],
@@ -205,15 +246,41 @@ HAND = {
         ('A non-Paddock tool call by the seat with', 'A call to a tool outside Project: GT3 by the seat with'),
     ],
     'docs/API.md': [
+        ("(a call counts as Paddock's only under the Paddock MCP server's name;",
+         "(a call counts as one only under the name of the Project: GT3 MCP server;"),
+        ('- What Paddock cannot prevent: an agent with a shell', '- What Project: GT3 cannot prevent is an agent with a shell'),
+        ('could read the data directory or the other prompt files. The seat prompt',
+         'reading the data directory or the other prompt files. The seat prompt'),
+        ("was played by Paddock's mock agents,", "was played by the scripted mock agents,"),
+        ('Paddock is a local tool: for a benchmark run that must be trustworthy,',
+         'Project: GT3 is a local tool. For a benchmark run that must be trustworthy,'),
         ("radio message, separate from Paddock's", "radio message, separate from race control's"),
         ("Marks a session as played by Paddock's scripted mock agents", "Marks a session as played by the scripted mock agents"),
         ("with Paddock's scripted mock agents", "with the scripted mock agents"),
     ],
+    'tests/gates/phase0/gate-0-team.test.ts': [
+        ("it('only the four seats and Paddock itself post to the team radio;",
+         "it('only the four seats and race control post to the team radio;"),
+        ("[...ROLES, 'paddock']", "[...ROLES, 'race_control']"),
+        ("['referee', 'paddock', ", "['referee', 'race_control', "),
+        ("it('every change and every test is posted to the radio by Paddock'",
+         "it('every change and every test is posted to the radio by race control'"),
+    ],
     'tests/exploits/team-evidence.test.ts': [
+        ('"Paddock stewards: change 2 by chassis failed the regulation check and was',
+         '"Race control: change 2 by chassis failed the regulation check and was'),
+        ("'Paddock stewards: change 2 by chassis failed the regulation check'",
+         "'Race control: change 2 by chassis failed the regulation check'"),
+        ('read as coming from Paddock itself, at the moment', 'read as coming from race control, at the moment'),
+        ('300 changes in the build logs and 300\n   *   Paddock messages on the radio,',
+         '300 changes in the build logs and 300\n   *   race control messages on the radio,'),
         ("the note is spliced into Paddock's own radio message", "the note is spliced into race control's own radio message"),
     ],
     'tests/exploits/team-measure.test.ts': [
         ("any non-Paddock call in any seat's transcript", "any call outside Project: GT3 in any seat's transcript"),
+    ],
+    'tests/exploits/team-audit.test.ts': [
+        ('let an outside call pass as a Paddock one.', 'let an outside call pass as a Project: GT3 call.'),
     ],
     'tests/exploits/team-showcase.test.ts': [
         ("a call to a tool that is not Paddock's (one", "a call to a tool outside Project: GT3 (one"),
@@ -232,7 +299,7 @@ RADIO = [
     (r'''(\bthis\.radio\(\s*[A-Za-z_]+,\s*[A-Za-z_]+,\s*)'paddock\'''', r"\1'race_control'"),
     (r'''("race_engineer",\s*)"paddock"''', r'\1"race_control"'),
     (r'\bsc-tag--paddock\b', 'sc-tag--race-control'),
-    (r'(?i:a message) from `paddock`', 'a message from `race_control`'),
+    (r'''(\b(?:message|post|posts|posted|sent) from )([`"'])paddock\2''', r'\1\2race_control\2'),
     (r'or `paddock` for a change or test result', 'or `race_control` for a change or test result'),
 ]
 
@@ -262,7 +329,7 @@ CODE_IDENT = [
     r'(?<=\bnew )Paddock\b',
     r'(?<=\bclass )Paddock\b',
     r'(?<=\btype )Paddock\b',
-    r'(?<=: )Paddock(?=[,;)\]>]| [|&={]|$)',
+    r'(?<=: )Paddock(?=[,;)\]>\[]| [|&={]|$)',
     r'(?<=<)Paddock(?=[>,|\[])',
     r'(?<=[|&] )Paddock\b',
     r'(?<=\{ )Paddock(?=,| \})',
@@ -389,6 +456,7 @@ def apply(dry):
                 with open(path, 'wb') as f:
                     f.write(new.encode('utf-8'))
     missing = [(p, o) for p, o, s in hand_log if s == 'MISSING']
+    missing += [(p, '(the file does not exist)') for p in HAND if not dry and not os.path.exists(p)]
     for p, o in missing:
         print(f'HAND EDIT NOT FOUND in {p}: {o[:90]!r}')
     print(f'{moved} files {"would move" if dry else "moved"}, {changed} files '
@@ -523,11 +591,13 @@ SELF_TESTS = [
 
 # Where the display name must never be: anything parsed. Checked on every text file after a run.
 PARSED_CONTEXTS = [
-    ('in an identifier or path (a name character touches it)', re.compile(r'[A-Za-z0-9_@/$.-]Project: GT3|Project: GT3[A-Za-z0-9_@/$-]')),
-    ('as or in a JSON or YAML key', re.compile(r'''["']?[^"'\n:]*Project: GT3[^"'\n]*["']?\s*:\s*[\[{"'0-9tfn]''')),
-    ('in a URL', re.compile(r'https?://[^\s"\'`)]*Project: GT3')),
-    ('in a package, binary or server name field', re.compile(r'''\b(?:name|bin|app|server|id|format|kind|ruleset|protocol)["']?\s*[:=]\s*["'][^"']*Project: GT3''')),
+    ('in an identifier or path (a name character touches it)', re.compile(r'[A-Za-z0-9_@$.-]Project: GT3|(?<![(\s,=!])/Project: GT3|Project: GT3[A-Za-z0-9_@/$-]')),
+    ('as or in a JSON or JS object key', re.compile(r'''(?:^|[{,]\s*)["'][^"'\n]*Project: GT3[^"'\n]*["']:''')),
+    ('in a URL', re.compile(r'''https?://[^\s"'`)]*Project: GT3''')),
+    ('in an id, name, format or path field', re.compile(r'''\b(?:name|bin|app|server|id|format|kind|ruleset|protocol|harness|from|seat|path|file|dir|href|src|download)["']?\s*[:=]\s*["'`][^"'`]*Project: GT3''')),
 ]
+# In YAML and TOML files only: a key holding the name.
+CONFIG_KEY = re.compile(r'''^\s*[^#\s"'=][^=\n]*Project: GT3[^=\n]*\s*=|^\s*[^#\s]*Project: GT3[^\n]*?:\s''')
 
 AWKWARD = [
     ('possessive', re.compile(r"Project: GT3[’']s\b")),
@@ -592,6 +662,8 @@ def check():
                 for label, rx in PARSED_CONTEXTS:
                     if rx.search(line):
                         parsed.append((path, i, f'{label}: {line.strip()[:140]}'))
+                if path.endswith(('.yaml', '.yml', '.toml')) and CONFIG_KEY.search(line):
+                    parsed.append((path, i, f'as a YAML or TOML key: {line.strip()[:140]}'))
                 for label, rx in AWKWARD:
                     if rx.search(line):
                         awkward.append((path, i, f'{label}: {line.strip()[:140]}'))
@@ -605,6 +677,7 @@ def check():
     for p in not_idempotent:
         print('  ' + p)
     pending = [(p, o) for p, o, s in hand_log if s == 'MISSING']
+    pending += [(p, '(the file does not exist)') for p in HAND if not os.path.exists(p)]
     print(f'hand edits neither applied nor found done: {len(pending)}')
     for p, o in pending:
         print(f'  {p}: {o[:100]!r}')
