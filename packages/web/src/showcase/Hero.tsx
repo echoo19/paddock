@@ -19,6 +19,7 @@ import { roleLabel, trackTitle } from './text';
 import { useAsync } from './useAsync';
 import { analysisTeams } from './analysis/model';
 import { TeamMarks, teamMarks } from './marks';
+import { focusTip } from '../interact/Tooltip';
 
 /** The hero race's id: the index names it; an older bundle only names the file, data/replay-<run_id>.js. */
 export function heroRunId(hero: ShowcaseIndex['hero']): string {
@@ -143,6 +144,7 @@ function Leaderboard({
               href={hrefOf({ view: 'team', team: t.session_id })}
               data-testid="leaderboard-row"
               data-team={t.session_id}
+              {...focusTip((marks.get(t.session_id) ?? []).map((m) => m.label))}
             >
               <span className="sc-row__pos">{t.position}</span>
               <span className="sc-row__car">

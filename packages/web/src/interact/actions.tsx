@@ -264,6 +264,12 @@ export function useRegistrySnapshot(): { actions: Action[]; items: CommandItem[]
   );
 }
 
+/** The keys of registered actions by id, for buttons that run them: none when not registered. */
+export function useKeys(): (id: string) => readonly string[] {
+  const { actions } = useRegistrySnapshot();
+  return (id) => actions.find((a) => a.id === id)?.keys ?? [];
+}
+
 /** One action by id, for a button that draws it. */
 export function useAction(id: string): Action | undefined {
   const { actions } = useRegistrySnapshot();

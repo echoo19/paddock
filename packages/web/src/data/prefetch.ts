@@ -50,6 +50,15 @@ export const LOADS = {
     key: `team-live:${id}`,
     load: (d: DataSource) => d.getTeamLive(id),
   }),
+  /** A race to watch: its detail, result and replay (the sample race by its alias). */
+  race: (id: string) => ({
+    key: `race:${id || 'sample'}`,
+    load: async (d: DataSource) => {
+      const raceId = id === 'sample' || id === '' ? (await d.sampleRace()).race_id : id;
+      const [detail, replay] = await Promise.all([d.getRace(raceId), d.getRaceReplay(raceId)]);
+      return { race: detail.race, result: detail.result, replay };
+    },
+  }),
 } as const;
 
 /** The loads a route's screen draws its first frame from. */
@@ -69,6 +78,8 @@ export function needsOf(route: Route): Load[] {
       return [LOADS.teamRows];
     case 'team':
       return [LOADS.teamLive(route.id), LOADS.tracks];
+    case 'race':
+      return [LOADS.race(route.id)];
     default:
       return [];
   }

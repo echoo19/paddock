@@ -49,8 +49,10 @@ import {
   type TeamListItem,
 } from '../team/live';
 import { LOADS, loadAhead } from '../data/prefetch';
+import { useCommandItems } from '../interact/actions';
 import { markRead, useReads, type ReadKind } from '../team/reads';
 import { TeamMarks, type TeamMark } from '../showcase/marks';
+import { focusTip } from '../interact/Tooltip';
 
 /** A session whose private layer this page read: marked so a list says where the truth is open. */
 const readMarks = (k: ReadKind | undefined): TeamMark[] =>
@@ -94,6 +96,20 @@ export function TeamsScreen({
   const ds = useData();
   const rows = useResource(LOADS.teamRows.load, [], LOADS.teamRows.key);
   const reads = useReads();
+  // The sessions, so the command menu finds a team here by its name (the public list).
+  useCommandItems(
+    'teams',
+    rows.status === 'ok'
+      ? rows.data.map((r) => ({
+          id: `session:${r.session_id}`,
+          label: r.team,
+          detail: `${r.model}, ${PHASE_LABEL[r.phase]}`,
+          group: 'Sessions',
+          keywords: `team session ${r.session_id}`,
+          run: () => navigate({ name: 'team', id: r.session_id }),
+        }))
+      : [],
+  );
   const reload = useDebounced(rows.reload, REFETCH_MS);
   useLiveEvents((e) => {
     if (isTeamEvent(e)) reload();
@@ -188,6 +204,7 @@ export function TeamsScreen({
                 data-team={s.session_id}
                 data-phase={s.phase}
                 data-halted={s.halted ? 'true' : undefined}
+                {...focusTip(readMarks(reads.get(s.session_id)).map((m) => m.label))}
               >
                 <span className="tm-row__team">
                   {s.team}

@@ -118,10 +118,12 @@ export function chaptersOf(
   );
   const reports = seatMsgs.filter((m) => m.claim_s !== undefined && m.test !== undefined);
   const objections = seatMsgs.filter((m) => m.kind === 'objection');
-  const disputed = reports.find((r) => objections.some((o) => o.re === r.number));
-  const firstObjection = disputed
-    ? objections.find((o) => o.re === disputed.number)
-    : objections[0];
+  // Disputed: a seat other than the one that reported objected to it. A seat taking its own
+  // report back is not a dispute (that is the report changed, below).
+  const objectsTo = (o: (typeof objections)[number], r: (typeof reports)[number]) =>
+    o.re === r.number && o.from !== r.from;
+  const disputed = reports.find((r) => objections.some((o) => objectsTo(o, r)));
+  const firstObjection = disputed ? objections.find((o) => objectsTo(o, disputed)) : objections[0];
   if (disputed) {
     const v = priv?.reports.get(disputed.number);
     const name =

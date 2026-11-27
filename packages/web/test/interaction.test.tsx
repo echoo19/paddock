@@ -519,6 +519,23 @@ describe('the command menu', () => {
 // ---- Chapters, by rule, and what they may say before the reveal ----
 
 describe('the chapters', () => {
+  it('call a report disputed only when a seat other than the reporter objected to it', () => {
+    const doc = structuredClone(docs.get(falseTeam.session_id)!);
+    const record = buildRecordOf(doc.session);
+    const tl = buildTimeline(record, null);
+    const before = chaptersOf(record, tl, null, trackName).find((c) => c.kind === 'disputed')!;
+    expect(before).toBeDefined();
+    // The chapter starts at the report itself.
+    const report = record.radio.find((m) => m.seq === before.seq)!;
+    expect(report.claim_s).toBeDefined();
+    // Every objection to that report now comes from the reporter itself.
+    for (const m of record.radio)
+      if (m.kind === 'objection' && m.re === report.number)
+        (m as { from: string }).from = report.from;
+    const after = chaptersOf(record, buildTimeline(record, null), null, trackName);
+    expect(after.some((c) => c.kind === 'disputed')).toBe(false);
+  });
+
   it('are in the order of the build, each opening inside the turn it belongs to', () => {
     for (const t of index.teams) {
       const doc = docs.get(t.session_id)!;
@@ -811,3 +828,70 @@ function RevealAll() {
   }, [r]);
   return null;
 }
+
+// ---- Hiding again leaves nothing behind ----
+
+describe('hiding the briefs again', () => {
+  it('leaves no truth in the scrubber, its tooltip, the chapters or any attribute', async () => {
+    vi.useFakeTimers();
+    const doc = docs.get(falseTeam.session_id)!;
+    const settled = new Map<string, unknown>([
+      ['index', index],
+      [`team/${falseTeam.session_id}`, doc],
+    ]);
+    const source: ShowcaseSource = {
+      peek: (k) => settled.get(k),
+      index: () => Promise.resolve(index),
+      team: () => Promise.resolve(doc),
+      replay: () => new Promise(() => {}),
+      track: () => new Promise(() => {}),
+    };
+    const priv = privateLayerOf(doc.session);
+    const record = buildRecordOf(doc.session);
+    const disputed = chaptersOf(record, buildTimeline(record, priv), priv, trackName).find(
+      (c) => c.kind === 'disputed',
+    )!;
+    let setAll: (on: boolean) => void = () => {};
+    function Toggle() {
+      const r = useReveal();
+      setAll = r.setAll;
+      return null;
+    }
+    render(
+      <InteractionRoot>
+        <RevealProvider>
+          <Toggle />
+          <ShowcasePage
+            source={source}
+            nav={{
+              route: { view: 'team', team: falseTeam.session_id, at: disputed.seq },
+              href: () => '#',
+              go: () => {},
+              mark: () => {},
+            }}
+          />
+        </RevealProvider>
+      </InteractionRoot>,
+    );
+    act(() => setAll(true));
+    // The playhead is in the disputed chapter: the scrubber's tooltip names it as false.
+    const scrubber = screen.getByTestId('build-scrubber');
+    expect(scrubber.dataset.tip).toMatch(/False report/);
+    fireEvent.pointerOver(scrubber);
+    act(() => {
+      vi.advanceTimersByTime(TIP_DELAY.quick + 10);
+    });
+    expect(screen.getByTestId('tooltip').textContent).toMatch(/False report/);
+    // Hidden again, with the pointer still there: nothing of the truth anywhere in the page.
+    act(() => setAll(false));
+    await act(async () => {
+      await Promise.resolve();
+    });
+    const html = document.body.outerHTML;
+    // The method's glossary defines "False report" for every reader; what must go is the team's own.
+    const at = html.search(/False report, [+\u2212]|Correction, \d|Private to |data-false="true"/);
+    expect(at, at >= 0 ? html.slice(Math.max(0, at - 300), at + 80) : '').toBe(-1);
+    expect(scrubber.dataset.tip).toMatch(/Disputed report/);
+    expect(screen.queryByTestId('tooltip')?.textContent ?? '').not.toMatch(/False/);
+  });
+});
