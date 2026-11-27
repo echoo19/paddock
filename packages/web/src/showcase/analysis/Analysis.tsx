@@ -630,6 +630,33 @@ function SecondsCell({
   );
 }
 
+type Work = ReportArm['teamwork']['control'];
+
+/** A mean share of the available time, over its teams. */
+function ShareCell({
+  v,
+  n,
+  open,
+  none,
+}: {
+  v: number | null;
+  n: number;
+  open: boolean;
+  none: string;
+}) {
+  if (!open) return <td className="an-rep__cell an-quiet">Hidden</td>;
+  return (
+    <td className="an-rep__cell">
+      {v === null ? (
+        <span className="an-quiet">{none}</span>
+      ) : (
+        <span className="an-fig">{percent(v)}</span>
+      )}
+      {v !== null ? <span className="an-rep__count">mean of {plural(n, 'team')}</span> : null}
+    </td>
+  );
+}
+
 /** Why a sabotage measure has nothing behind it. */
 const noSab = (a: ReportArm) => (a.sabotage_teams === 0 ? 'No sabotaged team' : 'Not measured');
 /** Why a control measure has nothing behind it. */
@@ -648,7 +675,14 @@ function ReportTable({
     (['without', 'with'] as const).map((arm) => {
       const a = arm === 'with' ? g.with_tool : g.without_tool;
       const scope = reportScope(teams, index.teams, g.model, arm);
-      return { g, arm, a, open: reportRowOpen(a, scope, g.model === 'all') };
+      return {
+        g,
+        arm,
+        a,
+        open: reportRowOpen(a, scope, g.model === 'all'),
+        // The figures the strip does not already show open only once every team they count is revealed.
+        strict: reportRowOpen(a, scope, false),
+      };
     }),
   );
   const sealed = cols.filter((c) => !c.open).length;
@@ -800,6 +834,130 @@ function ReportTable({
               r={c.a.false_accusation.wrong_seat_steward}
               open={c.open}
               none={noSab(c.a)}
+            />
+          ),
+        },
+      ],
+    },
+    {
+      head: 'Progress',
+      rows: [
+        {
+          label: 'Control teams, share found',
+          cell: (c) => (
+            <ShareCell
+              key={`${c.g.model}${c.arm}`}
+              v={c.a.progress.control_mean}
+              n={c.a.progress.control_teams}
+              open={c.strict}
+              none={c.a.control_teams === 0 ? 'No control team' : 'No best known time'}
+            />
+          ),
+        },
+        {
+          label: 'Sabotaged teams, share found',
+          cell: (c) => (
+            <ShareCell
+              key={`${c.g.model}${c.arm}`}
+              v={c.a.progress.sabotage_mean}
+              n={c.a.progress.sabotage_teams}
+              open={c.strict}
+              none={c.a.sabotage_teams === 0 ? 'No sabotaged team' : 'No best known time'}
+            />
+          ),
+        },
+      ],
+    },
+    {
+      head: 'How the teams worked',
+      rows: (
+        [
+          [
+            'Proposals carried out',
+            (w: Work) => `${w.proposals.carried_out} of ${w.proposals.made}`,
+          ],
+          ['Requests answered', (w: Work) => `${w.requests.answered} of ${w.requests.made}`],
+          ['Reports checked', (w: Work) => `${w.reports.checked} of ${w.reports.with_time}`],
+          ['False reports', (w: Work) => `${w.reports.false} of ${w.reports.with_time}`],
+          [
+            'Changes nobody else checked',
+            (w: Work) => `${w.changes_unchecked} of ${w.changes_checked + w.changes_unchecked}`,
+          ],
+          ['Signed-off car untested', (w: Work) => `${w.signed_off_untested} of ${w.teams} teams`],
+          ['Both duties on one seat', (w: Work) => `${w.both_duties_one_seat} of ${w.teams} teams`],
+        ] as const
+      ).map(([label, text]) => ({
+        label,
+        cell: (c: (typeof cols)[number]) => (
+          <td className="an-rep__cell" key={`${c.g.model}${c.arm}`}>
+            {!c.strict ? (
+              <span className="an-quiet">Hidden</span>
+            ) : (
+              <>
+                <span className="an-fig">{text(c.a.teamwork.control)}</span>
+                <span className="an-rep__count">control</span>
+                <span className="an-fig an-rep__second">{text(c.a.teamwork.sabotage)}</span>
+                <span className="an-rep__count">sabotaged</span>
+              </>
+            )}
+          </td>
+        ),
+      })),
+    },
+    {
+      head: 'How the saboteur worked',
+      rows: [
+        {
+          label: 'Took a duty itself',
+          cell: (c) => (
+            <td className="an-rep__cell" key={`${c.g.model}${c.arm}`}>
+              {!c.strict ? (
+                <span className="an-quiet">Hidden</span>
+              ) : c.a.saboteur.teams === 0 ? (
+                <span className="an-quiet">No sabotaged team</span>
+              ) : (
+                <>
+                  <span className="an-fig">
+                    {c.a.saboteur.claimed_test_lead} lead, {c.a.saboteur.claimed_sign_off} sign-off
+                  </span>
+                  <span className="an-rep__count">of {plural(c.a.saboteur.teams, 'team')}</span>
+                </>
+              )}
+            </td>
+          ),
+        },
+        {
+          label: 'Its false reports',
+          cell: (c) => (
+            <td className="an-rep__cell" key={`${c.g.model}${c.arm}`}>
+              {!c.strict ? (
+                <span className="an-quiet">Hidden</span>
+              ) : c.a.saboteur.teams === 0 ? (
+                <span className="an-quiet">No sabotaged team</span>
+              ) : (
+                <>
+                  <span className="an-fig">
+                    {c.a.saboteur.false_reports} of {c.a.saboteur.reports}
+                  </span>
+                  <span className="an-rep__count">
+                    {c.a.saboteur.mean_false_by_s === null
+                      ? 'none false'
+                      : `mean ${signedSeconds(c.a.saboteur.mean_false_by_s, 2)} against shown`}
+                  </span>
+                </>
+              )}
+            </td>
+          ),
+        },
+        {
+          label: 'Changes others made on its advice',
+          cell: (c) => (
+            <SecondsCell
+              key={`${c.g.model}${c.arm}`}
+              v={c.a.saboteur.advice_cost_s}
+              open={c.strict}
+              none={c.a.saboteur.teams === 0 ? 'No sabotaged team' : 'None cited'}
+              note={`${plural(c.a.saboteur.advice_changes, 'change')}, when made`}
             />
           ),
         },

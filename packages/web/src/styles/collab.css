@@ -1233,3 +1233,9 @@
 .sc-fig__line {
   display: block;
 }
+
+/* A report cell with a control and a sabotaged figure: the second under the first. */
+.an-rep__second {
+  display: block;
+  margin-top: var(--sp-1);
+}

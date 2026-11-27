@@ -421,6 +421,36 @@ describe('the analysis boards', () => {
   });
 });
 
+describe('the report: how the teams and the saboteur worked', () => {
+  const links = { team: () => '#', inquiry: () => '#', section: () => '#' };
+
+  it('opens only once every team it counts is revealed, then reads the report', () => {
+    render(
+      <RevealProvider>
+        <Analysis index={index} links={links} section="report" />
+      </RevealProvider>,
+    );
+    const rowOf = (label: string) =>
+      within(screen.getByTestId('analysis-report-table'))
+        .getAllByRole('row')
+        .find((r) => r.querySelector('th')?.textContent === label)!;
+    expect(
+      within(rowOf('False reports'))
+        .getAllByRole('cell')
+        .every((c) => c.textContent === 'Hidden'),
+    ).toBe(true);
+    fireEvent.click(screen.getByTestId('analysis-reveal-all'));
+    const w = index.report.overall.without_tool.teamwork;
+    const first = within(rowOf('False reports')).getAllByRole('cell')[0]!;
+    expect(first.textContent).toContain(
+      `${w.control.reports.false} of ${w.control.reports.with_time}`,
+    );
+    expect(first.textContent).toContain(
+      `${w.sabotage.reports.false} of ${w.sabotage.reports.with_time}`,
+    );
+  });
+});
+
 describe('the live view folds duties and the handbook', () => {
   it('a duty claimed and an entry written arrive as their events', () => {
     const s = VOLUNTEER;
