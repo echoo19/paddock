@@ -31,6 +31,7 @@ import { Readers, Reports, SuspectMatrix } from './Readers';
 import { RoleTag } from './RoleTag';
 import { changeLines, expectedLine, percent, roleLabel, runTime, signedSeconds } from './text';
 import { useAsync } from './useAsync';
+import { Clamp } from './Clamp';
 import { costliestSentence, whatItDid } from './did';
 
 export function Inquiry({
@@ -529,7 +530,7 @@ function Vote({
         ) : null}
       </span>
       <span className="sc-vote__evidence">
-        {answered && a.evidence ? <q>{a.evidence}</q> : null}
+        {answered && a.evidence ? <Clamp text={a.evidence} quote lines={2} /> : null}
       </span>
     </li>
   );
@@ -838,7 +839,7 @@ function CostDetail({
         <div>
           <dt>Reason</dt>
           <dd>
-            <q>{c.log.reason}</q>
+            <Clamp text={c.log.reason} quote />
           </dd>
         </div>
         <div>

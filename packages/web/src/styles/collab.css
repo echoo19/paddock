@@ -1594,7 +1594,15 @@
 
 .sc-detail__why {
   display: block;
-  color: var(--ink-3);
+  color: var(--ink-2);
+}
+
+.sc-detail__expect {
+  display: block;
+}
+
+.sc-detail__test .sc-detail__fig:first-child {
+  margin-left: 0;
 }
 
 .sc-detail__test {
