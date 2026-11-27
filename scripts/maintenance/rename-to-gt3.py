@@ -19,7 +19,20 @@ Not touched: history (DECISIONS.md, PROGRESS.md, BLOCKERS.md, docs/reviews/, doc
 artifacts/agent-trials/), pnpm-lock.yaml (pnpm rewrites it), generated code (pnpm codegen rewrites
 it), the local folder and the git remote, which keep their names until Jake renames them.
 
-This file is deleted after its last use.
+Phase B (after the other branches have landed on build/v1), on track/gt3-rename:
+
+  git merge build/v1          conflicts: take build/v1's side of a file (git checkout --theirs, or
+                              the old path for a moved file), the script renames it again; take
+                              ours for pnpm-lock.yaml and generated files, they are regenerated
+  python3 scripts/maintenance/rename-to-gt3.py --survey    what arrived with the old name
+  python3 scripts/maintenance/rename-to-gt3.py             then read `git diff` for new prose
+  python3 scripts/maintenance/rename-to-gt3.py --check     must say clean; read "prose to read by hand"
+  git commit -am "Rename what arrived from build/v1 to Project: GT3"
+  scripts/maintenance/gt3-regenerate.sh build/v1           proof first, then every regenerated file
+  ./check.sh
+
+A hand edit that no longer finds its text is reported; fix it here, never by hand in the tree.
+This file and the other scripts in scripts/maintenance/ are deleted after their last use.
 """
 import os
 import re
@@ -362,6 +375,7 @@ SUBS = [
     (r'Paddock GT((?:\s|///?|//!|\*|#)+)v(\d)', r'GT3\1v\2'),
     # Schema ids: a reserved host instead of a domain the project does not own.
     (r'\bpaddock\.dev\b', 'gt3.invalid'),
+    (r'\bpaddock\\\.dev\b', r'gt3\\.invalid'),  # the same, escaped in a regular expression
     # The benchmark protocol's display name, like the ruleset's.
     (r'\bPaddock Standard v(\d)', r'GT3 Standard v\1'),
     # Identifiers.
@@ -647,6 +661,7 @@ SELF_TESTS = [
     ('a.ts', 'hashInt(`paddock-team-tests:${seed}`)', 'hashInt(`paddock-team-tests:${seed}`)' if not RENAME_SEED_LABELS else 'hashInt(`gt3-team-tests:${seed}`)'),
     ('a.ts', 'const prefix = `paddock-gauntlet-v${v}|${id}`;', 'const prefix = `paddock-gauntlet-v${v}|${id}`;' if not RENAME_SEED_LABELS else 'const prefix = `gt3-gauntlet-v${v}|${id}`;'),
     ('a.ts', "kind: 'paddock-inspection-run-1',", "kind: 'gt3-inspection-run-1',"),
+    ('a.ts', 'pattern: /^https:\\/\\/paddock\\.dev\\/schemas\\/x$/,', 'pattern: /^https:\\/\\/gt3\\.invalid\\/schemas\\/x$/,'),
     ('a.ts', '`x-paddock-seat: ${code}`,', '`x-gt3-seat: ${code}`,'),
     ('a.ts', "headers: { 'x-paddock-seat': code }", "headers: { 'x-gt3-seat': code }"),
 ]
