@@ -24,7 +24,7 @@ function importGraph(entry: string): { files: Set<string>; bare: Set<string> } {
   return { files, bare };
 }
 
-describe('@gt3/shared main entry', () => {
+describe('@paddock/shared main entry', () => {
   const { files, bare } = importGraph(join(srcDir, 'index.ts'));
 
   it('reaches the validators and schemas', () => {

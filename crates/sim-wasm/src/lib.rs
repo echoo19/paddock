@@ -1,4 +1,4 @@
-//! WASM exports for the Project: GT3 simulator, as specified in `schemas/SIM_API.md`.
+//! WASM exports for the Paddock simulator, as specified in `schemas/SIM_API.md`.
 //!
 //! Every export except `sim_version` takes JSON strings and returns a JSON envelope string:
 //! `{"ok":true,"value":...}` or `{"ok":false,"error":{"code":...,"message":...}}`.

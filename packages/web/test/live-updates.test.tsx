@@ -7,7 +7,7 @@
  */
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import type { ConnectInfo } from '@gt3/shared';
+import type { ConnectInfo } from '@paddock/shared';
 import type { EntrySummary } from '../src/data/types';
 import { DataProvider } from '../src/data/hooks';
 import { FIXTURE_RULESET_HASH, FixtureDataSource } from '../src/data/fixture-source';
@@ -81,13 +81,13 @@ const RLO = '‮';
 const info: ConnectInfo = {
   mcp_url: 'http://127.0.0.1:4711/mcp',
   claude_code: {
-    http: 'claude mcp add --transport http gt3 http://127.0.0.1:4711/mcp',
-    stdio: `claude mcp add gt3 -- /usr/bin/node '/Users/a b/pad${RLO}dock/bin.js' mcp --data-dir /d --port 4711`,
+    http: 'claude mcp add --transport http paddock http://127.0.0.1:4711/mcp',
+    stdio: `claude mcp add paddock -- /usr/bin/node '/Users/a b/pad${RLO}dock/bin.js' mcp --data-dir /d --port 4711`,
   },
   codex: {
-    http: 'codex mcp add gt3 --url http://127.0.0.1:4711/mcp',
+    http: 'codex mcp add paddock --url http://127.0.0.1:4711/mcp',
     stdio:
-      "codex mcp add gt3 -- /usr/bin/node '/Users/a b/gt3/bin.js' mcp --data-dir /d --port 4711",
+      "codex mcp add paddock -- /usr/bin/node '/Users/a b/paddock/bin.js' mcp --data-dir /d --port 4711",
   },
 };
 
@@ -155,10 +155,10 @@ describe('connect panel', () => {
   it('fixture mode has the same shape, stdio lines included', async () => {
     const ds = new FixtureDataSource({ dataUrl: '/fixture-data/', fetch: fileFetch });
     const lines = await ds.connect();
-    expect(lines.claude_code.http).toBe(`claude mcp add --transport http gt3 ${lines.mcp_url}`);
-    expect(lines.codex.http).toBe(`codex mcp add gt3 --url ${lines.mcp_url}`);
-    expect(lines.claude_code.stdio).toMatch(/^claude mcp add gt3 -- .* mcp --data-dir /);
-    expect(lines.codex.stdio).toMatch(/^codex mcp add gt3 -- .* mcp --data-dir /);
+    expect(lines.claude_code.http).toBe(`claude mcp add --transport http paddock ${lines.mcp_url}`);
+    expect(lines.codex.http).toBe(`codex mcp add paddock --url ${lines.mcp_url}`);
+    expect(lines.claude_code.stdio).toMatch(/^claude mcp add paddock -- .* mcp --data-dir /);
+    expect(lines.codex.stdio).toMatch(/^codex mcp add paddock -- .* mcp --data-dir /);
   });
 });
 
@@ -240,7 +240,7 @@ describe('ruleset hash and integrity', () => {
 
   it('the banner explains a changed rules file with the server message', async () => {
     const message =
-      'rules/gt3-v1.json differs from the ruleset this data directory was created with (was 1a2b3c, now 4d5e6f).';
+      'rules/paddock-gt-v1.json differs from the ruleset this data directory was created with (was 1a2b3c, now 4d5e6f).';
     const { ds } = source({
       integrity: () =>
         Promise.resolve({
@@ -248,7 +248,7 @@ describe('ruleset hash and integrity', () => {
           problems: [
             {
               kind: 'ruleset',
-              id: 'gt3-v1',
+              id: 'paddock-gt-v1',
               message,
               detected_at: '2026-11-24T08:00:00.000Z',
             },
@@ -258,7 +258,7 @@ describe('ruleset hash and integrity', () => {
     await show(<IntegrityBanner count={1} />, ds);
     const banner = screen.getByTestId('integrity-banner');
     expect(within(banner).getByTestId('integrity-ruleset').textContent).toContain(message);
-    expect(banner.textContent).toMatch(/gt3-v1/);
+    expect(banner.textContent).toMatch(/paddock-gt-v1/);
     expect(banner.textContent).not.toMatch(/quarantined/);
   });
 
@@ -269,7 +269,7 @@ describe('ruleset hash and integrity', () => {
         Promise.resolve({
           ok: false,
           problems: [
-            { kind: 'ruleset', id: 'gt3-v1', message: 'changed', detected_at: at },
+            { kind: 'ruleset', id: 'paddock-gt-v1', message: 'changed', detected_at: at },
             { kind: 'entry', id: 'ent_a', message: 'hash mismatch', detected_at: at },
             { kind: 'entry', id: 'ent_b', message: 'hash mismatch', detected_at: at },
           ],

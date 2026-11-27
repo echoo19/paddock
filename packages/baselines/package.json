@@ -1,12 +1,12 @@
 {
-  "name": "@gt3/baselines",
+  "name": "@paddock/baselines",
   "version": "0.0.0",
   "private": true,
   "description": "Reference car, random car, and optimizer baselines.",
   "type": "module",
   "exports": {
     ".": {
-      "@gt3/source": "./src/index.ts",
+      "@paddock/source": "./src/index.ts",
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     }
@@ -21,7 +21,7 @@
     "report": "node dist/cli.js report"
   },
   "dependencies": {
-    "@gt3/shared": "workspace:*"
+    "@paddock/shared": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "^22.20.5",

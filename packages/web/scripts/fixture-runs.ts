@@ -1,4 +1,4 @@
-/** CLI: pnpm --filter @gt3/web fixtures:data. See fixture-data.ts. */
+/** CLI: pnpm --filter @paddock/web fixtures:data. See fixture-data.ts. */
 import { generateFixtureData } from './fixture-data';
 
 const r = generateFixtureData();

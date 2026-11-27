@@ -1,4 +1,4 @@
-//! Project: GT3 simulator core.
+//! Paddock simulator core.
 //!
 //! - [`types`]: serde types mirroring `schemas/*.schema.json` and the SIM_API request types.
 //! - [`api`]: one function per WASM export in `schemas/SIM_API.md`.

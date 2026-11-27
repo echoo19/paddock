@@ -1,6 +1,6 @@
 /**
  * The stewards' inspection, server side: runs the truth-check plan from
- * @gt3/shared on the worker pool as background work after an entry is
+ * @paddock/shared on the worker pool as background work after an entry is
  * submitted, adds the disclosure check and the penalties, stores every
  * inspection time trial (telemetry and replay) in its own table, and stores
  * the Inspection per entry. Inspection runs never touch a session's test
@@ -13,7 +13,7 @@
  * identical; only `refresh` reads them anew.
  */
 import {
-  GT3_STANDARD_V1,
+  PADDOCK_STANDARD_V1,
   SimError,
   completeInspection,
   disclosureCheck,
@@ -44,12 +44,12 @@ import {
   type Ruleset,
   type Telemetry,
   type TrackCorner,
-} from '@gt3/shared';
+} from '@paddock/shared';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { ToolFailure } from './errors.js';
 import { loadNoiseFloors, type LoadedFloors } from './noise-floor.js';
-import type { Gt3 } from './gt3.js';
+import type { Paddock } from './paddock.js';
 import type { LoadedTrack } from './tracks.js';
 import { canonicalJson, errorMessage, readJsonGz, sha256Hex, writeJsonGz } from './util.js';
 
@@ -130,9 +130,9 @@ export function inspectionRunId(
   simVersion: string,
   rulesetHash: string,
 ): string {
-  const tt = GT3_STANDARD_V1.time_trial;
+  const tt = PADDOCK_STANDARD_V1.time_trial;
   const key = canonicalJson({
-    kind: 'gt3-inspection-run-1',
+    kind: 'paddock-inspection-run-1',
     design,
     track_hash: trackHash,
     laps: tt.laps,
@@ -185,7 +185,7 @@ export class Inspector {
   private readonly ruleset: Ruleset;
 
   constructor(
-    private readonly p: Gt3,
+    private readonly p: Paddock,
     floorsPath: string,
   ) {
     this.floors = loadNoiseFloors(floorsPath, {
@@ -207,7 +207,7 @@ export class Inspector {
   }
 
   private header(record: InspectionRecord): InspectionHeader {
-    const tt = GT3_STANDARD_V1.time_trial;
+    const tt = PADDOCK_STANDARD_V1.time_trial;
     return {
       sim_version: this.p.simVersion,
       ruleset: this.p.ruleset.id,
@@ -508,7 +508,7 @@ export class Inspector {
         const telemetry = this.storedTelemetry(id);
         if (telemetry) return { run_id: id, telemetry };
       }
-      const tt = GT3_STANDARD_V1.time_trial;
+      const tt = PADDOCK_STANDARD_V1.time_trial;
       const before = this.runRow(id);
       const out = await this.p.pool.runTimeTrial(
         {

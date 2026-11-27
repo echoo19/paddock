@@ -20,7 +20,7 @@
  * arches are `width_m` across, and the axles sit by the weight distribution,
  * so two cars drawn touching are touching in the simulator.
  */
-import type { Design } from '@gt3/shared';
+import type { Design } from '@paddock/shared';
 
 /** Tire widths by choice, m. */
 export const TIRE_WIDTH_M = { narrow: 0.25, standard: 0.31, wide: 0.39 } as const;

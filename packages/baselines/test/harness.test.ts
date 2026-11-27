@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
-import { loadWasmSim } from '@gt3/shared/wasm-sim';
+import { loadWasmSim } from '@paddock/shared/wasm-sim';
 import { Evaluator } from '../src/harness.js';
 import { loadPublicTracks, loadRuleset, repoRoot } from '../src/protocol.js';
 import { randomDesigns } from '../src/sampler.js';

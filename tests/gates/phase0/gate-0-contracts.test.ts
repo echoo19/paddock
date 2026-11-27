@@ -4,7 +4,7 @@
  *
  * Written from the schema files and example files on disk. The test compiles its own Ajv 2020
  * instance from schemas/*.schema.json (support.ts), picks each file's schema by its name prefix
- * (or by its directory for rules/ and tracks/), and then checks that @gt3/shared agrees: its
+ * (or by its directory for rules/ and tracks/), and then checks that @paddock/shared agrees: its
  * embedded schemas match the files, its validators accept every file without changing it, its
  * typed values survive a JSON round trip, and both validators reject schema-breaking mutations
  * of every file.
@@ -24,7 +24,7 @@ import {
   type SchemaName,
   type SchemaTypeMap,
   type SimEngine,
-} from '@gt3/shared';
+} from '@paddock/shared';
 import {
   SCHEMA_BASE,
   SCHEMA_SUFFIX,
@@ -523,7 +523,7 @@ describe('gate 0: schema files', () => {
     }
   });
 
-  it('@gt3/shared embeds exactly the schema files on disk', () => {
+  it('@paddock/shared embeds exactly the schema files on disk', () => {
     expect(schemaNames.map((n) => schemaFiles[n]).sort()).toEqual(
       diskSchemaKinds.map((k) => `${k}${SCHEMA_SUFFIX}`).sort(),
     );
@@ -574,8 +574,8 @@ describe('gate 0: example coverage', () => {
     expect(missing).toEqual([]);
   });
 
-  it('rules/gt3-v1.json exists (SPEC.md: v1 ships one ruleset)', () => {
-    expect(cases.map((c) => c.path)).toContain('rules/gt3-v1.json');
+  it('rules/paddock-gt-v1.json exists (SPEC.md: v1 ships one ruleset)', () => {
+    expect(cases.map((c) => c.path)).toContain('rules/paddock-gt-v1.json');
   });
 });
 
@@ -586,7 +586,7 @@ describe.each(cases.map((c) => [c.path, c] as const))('gate 0: %s', (_path, c) =
     expect(diskErrors(c.kind, load(c))).toEqual([]);
   });
 
-  it(`validates with @gt3/shared validate.${name} and is not modified by it`, () => {
+  it(`validates with @paddock/shared validate.${name} and is not modified by it`, () => {
     const value = load(c);
     const result = validate[name](value);
     expect(result.ok ? [] : result.errors).toEqual([]);

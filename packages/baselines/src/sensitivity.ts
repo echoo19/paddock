@@ -6,7 +6,7 @@
  * scale (every overall ratio multiplied by one factor, across every factor the
  * limits allow).
  */
-import type { Design, Ruleset } from '@gt3/shared';
+import type { Design, Ruleset } from '@paddock/shared';
 import type { Evaluator } from './harness.js';
 import { continuousParam, geometricGears, setOverall } from './operators.js';
 import { TT, type TrackRef } from './protocol.js';

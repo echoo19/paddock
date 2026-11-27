@@ -8,7 +8,7 @@ import { join } from 'node:path';
 const root = new URL('../../', import.meta.url).pathname;
 const dist = (m) => join(root, 'packages', 'baselines', 'dist', m);
 const { loadWasmSim } = await import(
-  join(root, 'packages/baselines/node_modules/@gt3/shared/dist/wasm-sim.js')
+  join(root, 'packages/baselines/node_modules/@paddock/shared/dist/wasm-sim.js')
 );
 const { loadProtocolTracks, loadRuleset, TT } = await import(dist('protocol.js'));
 const { Evaluator } = await import(dist('harness.js'));
@@ -22,7 +22,7 @@ const data = JSON.parse(
   readFileSync(arg('data') ?? join(root, 'packages/baselines/data/balance.json'), 'utf8'),
 );
 const label = arg('label') ?? `public winner (balance data, simulator ${data.sim_version})`;
-const rs = loadRuleset(join(root, 'rules/gt3-v1.json'));
+const rs = loadRuleset(join(root, 'rules/paddock-gt-v1.json'));
 const sim = loadWasmSim();
 const tracks = loadProtocolTracks(sim);
 const hr = tracks.filter((t) => t.id === 'hollow-ridge');

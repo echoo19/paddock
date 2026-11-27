@@ -11,11 +11,11 @@ import { join } from 'node:path';
 import { runInNewContext } from 'node:vm';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import type { ShowcaseTeam, TeamSession, WsEvent } from '@gt3/shared';
+import type { ShowcaseTeam, TeamSession, WsEvent } from '@paddock/shared';
 import { DataProvider } from '../src/data/hooks';
 import { FixtureDataSource } from '../src/data/fixture-source';
 import type { DataSource } from '../src/data/types';
-import { buildRecordOf } from '../src/showcase/data';
+import { buildRecordOf, settingsOf } from '../src/showcase/data';
 import { resumedText, TeamScreen, TeamsScreen, teamDocOf } from '../src/screens/TeamScreens';
 import { teamLiveView } from '../src/data/schema';
 import {
@@ -23,6 +23,8 @@ import {
   isTestRow,
   liveTeamOf,
   rowChange,
+  rowDuty,
+  rowHandbook,
   rowRadio,
   rowTest,
   type LiveTeam,
@@ -36,7 +38,7 @@ const teamsDir = join(dataDir, 'teams');
 function readData(file: string): { key: string; value: unknown } {
   let out: { key: string; value: unknown } | undefined;
   runInNewContext(readFileSync(join(showcaseDir, file), 'utf8'), {
-    __gt3Showcase: { put: (key: string, value: unknown) => (out = { key, value }) },
+    __paddockShowcase: { put: (key: string, value: unknown) => (out = { key, value }) },
   });
   if (!out) throw new Error(`${file} put nothing`);
   return out;
@@ -86,13 +88,19 @@ afterEach(cleanup);
 
 /** The build fields of a record, for comparing the live path with the export. */
 function build(r: ReturnType<typeof buildRecordOf>) {
-  const by = <T extends { seq: number }>(xs: readonly T[]) => [...xs].sort((a, b) => a.seq - b.seq);
+  // In order, without the sequence: the live view numbers its rows by the public
+  // sequence, the record by the session's own.
+  const by = <T extends { seq?: number }>(xs: readonly T[]) =>
+    [...xs].sort((a, b) => (a.seq ?? 0) - (b.seq ?? 0)).map(({ seq: _s, ...x }) => x);
   return {
     changes: by(r.changes).map(({ cost: _c, ...c }) => c),
     tests: by(r.tests),
     radio: by(r.radio),
     turns: by(r.turns),
-    signoff: r.signoff ? { ...r.signoff, at: undefined } : null,
+    duty_log: by(r.duty_log),
+    handbook: by(r.handbook),
+    settings: r.settings,
+    signoff: r.signoff ? { ...r.signoff, at: undefined, seq: undefined } : null,
     designs: [...r.states]
       .sort((a, b) => a.design_state - b.design_state)
       .map((s) => [s.design_state, s.design]),
@@ -107,7 +115,17 @@ function eventsOf(v: TeamLiveView): WsEvent[] {
     .flatMap((r): WsEvent[] => {
       if (r.kind === 'radio') return [{ type: 'team_radio', session_id, message: rowRadio(r) }];
       if (r.kind === 'change') return [{ type: 'team_change', session_id, change: rowChange(r) }];
-      if (isTestRow(r)) return [{ type: 'team_test', session_id, test: rowTest(r) }];
+      if (isTestRow(r))
+        return [
+          {
+            type: 'team_test',
+            session_id,
+            test: rowTest(r, settingsOf(v.config).telemetry),
+          },
+        ];
+      if (r.kind === 'duty') return [{ type: 'team_duty', session_id, duty: rowDuty(r) }];
+      if (r.kind === 'handbook')
+        return [{ type: 'team_handbook', session_id, entry: rowHandbook(r) }];
       if (r.kind === 'turn_end' || r.kind === 'skip')
         return [
           {
@@ -190,7 +208,7 @@ describe('the round D live view and events', () => {
     for (const e of parsed.events)
       expect(Object.keys(e).sort()).toEqual(['at', 'data', 'kind', 'seat', 'seq']);
     const revert = parsed.events.find((e) => e.kind === 'test' && e.data.kind === 'revert');
-    if (revert) expect(rowTest(revert).kind).toBe('revert');
+    if (revert) expect(rowTest(revert, settingsOf(v.config).telemetry).kind).toBe('revert');
     expect(build(liveTeamOf(parsed).record)).toEqual(build(liveTeamOf(v).record));
     // A row without its data is refused, not guessed at.
     expect(() =>
@@ -277,7 +295,7 @@ function watch() {
       scripts.push(src);
       const file = src.replace(/^.*data\//, '');
       const { key, value } = readData(file);
-      window.__gt3Showcase?.put(key, value);
+      window.__paddockShowcase?.put(key, value);
       queueMicrotask(() => n.dispatchEvent(new Event('load')));
       return n;
     }
@@ -344,7 +362,7 @@ describe('an open session: no truth until the operator reveals it, after a secon
       // Nothing was asked of the bundle's records, and none of it is held.
       expect(w.scripts).toEqual([]);
       expect(
-        Object.keys(window.__gt3Showcase?.d ?? {}).filter((k) => k.startsWith('team/')),
+        Object.keys(window.__paddockShowcase?.d ?? {}).filter((k) => k.startsWith('team/')),
       ).toEqual([]);
       expect(w.fetched.filter((u) => /export|truth|audit|log/.test(u))).toEqual([]);
       const page = document.body.textContent ?? '';

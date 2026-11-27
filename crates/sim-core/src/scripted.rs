@@ -150,7 +150,7 @@ pub fn run_scripted(request: &ScriptedRequest) -> Result<ScriptedResponse, SimEr
     let replay = request.record_replay.then(|| {
         let frame_count = frames.first().map_or(0, Vec::len) / crate::REPLAY_CHANNEL_COUNT;
         Replay {
-            format: ReplayFormat::Gt3Replay1,
+            format: ReplayFormat::PaddockReplay1,
             kind: ReplayKind::TimeTrial,
             sim_version: SIM_VERSION.to_owned(),
             ruleset: request.ruleset.id.clone(),

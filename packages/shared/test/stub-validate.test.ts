@@ -5,7 +5,7 @@ import { loadWasmSim } from '../src/wasm-sim.js';
 import { readJson } from './helpers.js';
 
 const sim = createStubSim();
-const ruleset = readJson('rules', 'gt3-v1.json') as Ruleset;
+const ruleset = readJson('rules', 'paddock-gt-v1.json') as Ruleset;
 const reference = readJson('schemas', 'examples', 'design.reference.json') as Design;
 const validExample = readJson(
   'schemas',
@@ -195,7 +195,7 @@ describe('stub validateDesign', () => {
   });
 
   it('flags a design for another ruleset', () => {
-    const r = check((d) => (d.ruleset = 'gt3-v9'));
+    const r = check((d) => (d.ruleset = 'paddock-gt-v9'));
     expect(r.errors).toEqual([
       expect.objectContaining({ field: '/ruleset', code: 'wrong_ruleset' }),
     ]);

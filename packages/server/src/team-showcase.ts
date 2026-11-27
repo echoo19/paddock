@@ -1,11 +1,11 @@
 /**
- * A race between teams' signed-off cars (`gt3 team race`), and the
- * showcase bundle (`gt3 export-showcase`, docs/API.md "Showcase bundle").
+ * A race between teams' signed-off cars (`paddock team race`), and the
+ * showcase bundle (`paddock export-showcase`, docs/API.md "Showcase bundle").
  *
  * The bundle is data only: `data/index.js` (a Showcase), one
  * `data/team-<session_id>.js` per team (a ShowcaseTeam), the replays the
  * inquiry's ghosts need and the hero race's replay, and the geometry of every
- * track they run on. Each file is one `__gt3Showcase.put("<key>", <json>);`
+ * track they run on. Each file is one `__paddockShowcase.put("<key>", <json>);`
  * call, so the page works opened straight from disk. The page itself is built
  * by the web package; the CLI copies it next to `data/`.
  */
@@ -15,10 +15,10 @@ import {
   type Showcase,
   type ShowcaseTeam,
   type TeamSession,
-} from '@gt3/shared';
+} from '@paddock/shared';
 import { ToolFailure } from './errors.js';
 import { seededGrid } from './gauntlet.js';
-import type { Gt3 } from './gt3.js';
+import type { Paddock } from './paddock.js';
 import { teamRow } from './team-analytics.js';
 import { markTruthReads, teamSessionRecord } from './team-record.js';
 import { headlines, reportSessions, teamReport } from './team-report.js';
@@ -34,14 +34,14 @@ export interface TeamRaceArgs {
   seed?: number;
 }
 
-function sortedTracks(p: Gt3): LoadedTrack[] {
+function sortedTracks(p: Paddock): LoadedTrack[] {
   return [...p.tracks.publicTracks()].sort((a, b) =>
     a.track.id < b.track.id ? -1 : a.track.id > b.track.id ? 1 : 0,
   );
 }
 
 /** Closed, not abandoned sessions whose car has been signed off, oldest first: what a bare race takes. */
-function signedOff(p: Gt3): string[] {
+function signedOff(p: Paddock): string[] {
   return p.teams
     .listSessions()
     .filter((s) => {
@@ -56,7 +56,7 @@ function signedOff(p: Gt3): string[] {
  * default) with the race machinery, stored like any other race, with no
  * steward penalties. The same request returns the race already stored.
  */
-export async function teamRace(p: Gt3, args: TeamRaceArgs): Promise<RaceDetail> {
+export async function teamRace(p: Paddock, args: TeamRaceArgs): Promise<RaceDetail> {
   const ids = args.session_ids?.length ? args.session_ids : signedOff(p);
   const entries = ids.map((id) => {
     const entry = p.teams.state(id).entry_id;
@@ -111,7 +111,7 @@ export interface ShowcaseBundle {
 
 /** The text of a bundle file: one call, minified JSON. */
 export function showcaseFileText(f: ShowcaseFile): string {
-  return `__gt3Showcase.put(${JSON.stringify(f.key)}, ${JSON.stringify(f.value)});\n`;
+  return `__paddockShowcase.put(${JSON.stringify(f.key)}, ${JSON.stringify(f.value)});\n`;
 }
 
 const replayFile = (runId: string) => `data/replay-${runId}.js`;
@@ -152,7 +152,7 @@ export const SHOWCASE_MAX_TEAMS = 12;
  * at most twelve. Every session the bundle shows the truth of is a truth read.
  */
 export async function buildShowcase(
-  p: Gt3,
+  p: Paddock,
   opts: {
     includeFlagged?: boolean;
     teams?: string[];
@@ -242,12 +242,11 @@ export async function buildShowcase(
     ...(opts.seed !== undefined ? { seed: opts.seed } : {}),
   });
   const report = teamReport(reportRecords, { includeFlagged: opts.includeFlagged === true });
+  const counted = reportSessions(reportRecords, {
+    includeFlagged: opts.includeFlagged === true,
+  }).included;
   const read = new Map<string, TeamSession>();
-  for (const r of [
-    ...reportSessions(reportRecords, { includeFlagged: opts.includeFlagged === true }).included,
-    ...shown,
-  ])
-    read.set(r.session_id, r);
+  for (const r of [...counted, ...shown]) read.set(r.session_id, r);
   await markTruthReads(p, [...read.values()], 'The showcase');
   const files: ShowcaseFile[] = [];
   const replays = new Map<string, { track_id: string; replay: Replay }>();
@@ -273,7 +272,7 @@ export async function buildShowcase(
     if (record.phase !== 'closed')
       throw new ToolFailure('internal', 'A showcase team must be closed.');
     const doc: ShowcaseTeam = {
-      format: 'gt3-showcase-team-1',
+      format: 'paddock-showcase-team-2',
       session: record as ShowcaseTeam['session'],
       replays: listed,
       ghosts,
@@ -308,12 +307,12 @@ export async function buildShowcase(
   rows.sort((a, b) => a.position - b.position);
 
   const index: Showcase = {
-    format: 'gt3-showcase-1',
-    // Played by the scripted mock agents: any session the bundle shows or counts makes it a demonstration.
+    format: 'paddock-showcase-2',
+    // Played by Paddock's scripted mock agents: any session the bundle shows or counts makes it a demonstration.
     demonstration: [...read.values()].some((r) => r.demonstration === true),
     sim_version: p.simVersion,
     ruleset: p.ruleset.id,
-    headlines: headlines(report),
+    headlines: headlines(report, counted),
     report,
     hero: {
       track_id: race.race.track_id,

@@ -170,9 +170,9 @@ describe('validators reject bad designs and name the field', () => {
 
   it('parse() returns the typed value or throws SchemaValidationError', () => {
     expect(parse('design', reference).powertrain.engine_tier).toBe(3);
-    const bad = { ...reference, ruleset: 'gt3-z' };
+    const bad = { ...reference, ruleset: 'paddock-z' };
     expect(() => parse('design', bad)).toThrow(SchemaValidationError);
-    expect(() => parse('design', bad)).toThrow(/\/ruleset must be "gt3-v1"/);
+    expect(() => parse('design', bad)).toThrow(/\/ruleset must be "paddock-gt-v1"/);
   });
 
   it('validates formats (date-time) from ajv-formats', () => {

@@ -3,7 +3,7 @@
  * artifacts/screens/ are rewritten only when asked, so a run of ./check.sh
  * leaves the tree clean:
  *
- *   GT3_SCREENS=1 pnpm --filter @gt3/web e2e
+ *   PADDOCK_SCREENS=1 pnpm --filter @paddock/web e2e
  *
  * Without it they go to .tmp/web-screens/ (ignored), where a failing run can
  * still be looked at.
@@ -13,7 +13,7 @@ import { join } from 'node:path';
 
 const repo = join(import.meta.dirname, '..', '..', '..');
 
-export const refreshScreens = process.env.GT3_SCREENS === '1';
+export const refreshScreens = process.env.PADDOCK_SCREENS === '1';
 
 export function shotsDir(sub: string): string {
   const dir = refreshScreens

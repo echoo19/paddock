@@ -11,7 +11,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { runInNewContext } from 'node:vm';
-import { act, cleanup, fireEvent, render } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { narrowIndex, type ShowcaseIndex } from '../src/showcase/data';
 import { Analysis, type AnalysisLinks } from '../src/showcase/analysis/Analysis';
@@ -44,7 +44,7 @@ const dataDir = join(import.meta.dirname, '..', 'fixtures', 'showcase', 'data');
 function readIndex(): ShowcaseIndex {
   let out: unknown;
   runInNewContext(readFileSync(join(dataDir, 'index.js'), 'utf8'), {
-    __gt3Showcase: { put: (_k: string, v: unknown) => (out = v) },
+    __paddockShowcase: { put: (_k: string, v: unknown) => (out = v) },
   });
   return narrowIndex(out);
 }
@@ -181,7 +181,7 @@ describe('hidden until revealed', () => {
       expect(row.querySelector('[data-key="tests"]')!.textContent).toContain(
         `${r.stats!.tests}/${r.stats!.shared_tests}`,
       );
-      expect(row.querySelectorAll('[data-panel="usage"]')).toHaveLength(5);
+      expect(row.querySelectorAll('[data-panel="usage"]')).toHaveLength(4);
     }
   });
 
@@ -257,7 +257,7 @@ describe('numbers', () => {
     expect(cell.querySelector('.bd-bar__fill')).toBeNull();
   });
 
-  it('a rate with nothing behind it reads "Not measured" in the report', () => {
+  it('a rate with nothing behind it says why, never 0%', () => {
     const view = mount();
     fireEvent.click(view.getByTestId('analysis-reveal-all'));
     const report = view.getByTestId('analysis-report-table');
@@ -269,7 +269,7 @@ describe('numbers', () => {
       ),
     );
     expect(nulls.length).toBeGreaterThan(0);
-    expect(report.textContent).toContain('Not measured');
+    expect(report.textContent).toMatch(/Not measured|No sabotaged team|No control team/);
     expect(report.textContent).not.toMatch(/0%\s*0 of 0/);
   });
 
@@ -385,6 +385,25 @@ describe('the summary names a compared model only once its teams are revealed', 
   }
   const models = [...new Set(rows.map((r) => r.model))];
 
+  it('says in reading type, where the two time-lost figures are, when they come from different models', () => {
+    const view = strip();
+    const models = (key: 'with_tool' | 'without_tool') =>
+      index.report.by_model
+        .filter((m) => m[key].time_lost.compared_sabotage_teams > 0)
+        .map((m) => m.model)
+        .sort()
+        .join('|');
+    const differ = models('with_tool') !== models('without_tool');
+    expect(differ).toBe(true);
+    const card = view.container.querySelector('[data-testid="headline"][data-id="time_lost"]')!;
+    expect(within(card as HTMLElement).getByTestId('headline-note').textContent).toBe(
+      'Different models, so not comparable',
+    );
+    // Not left to the smallest type under each figure.
+    for (const c of within(card as HTMLElement).getAllByTestId('headline-count'))
+      expect(c.textContent).not.toMatch(/model differs/);
+  });
+
   it('gives only the counts before any reveal', () => {
     const view = strip();
     const counts = view.getAllByTestId('headline-count').map((e) => e.textContent ?? '');
@@ -498,11 +517,11 @@ describe('every mark opens what it draws', () => {
     const marks = [
       ...c.querySelectorAll<HTMLElement>('.bd-mark, .an-unit, .bd-team, .an-costs__row'),
     ];
-    // Per team: four seat times, the net, five votes, four reasons, five usage cells, the name.
+    // Per team: four seat times, the net, the final time, progress, five votes, four reasons, four usage cells, the name.
     expect(c.querySelectorAll('[data-testid="analysis-row"] .bd-mark')).toHaveLength(
-      rows.length * 19,
+      rows.length * 20,
     );
-    expect(marks.length).toBeGreaterThan(rows.length * 19);
+    expect(marks.length).toBeGreaterThan(rows.length * 20);
     for (const m of marks) {
       expect(m.tagName, m.className).toBe('A');
       const route = parseStandaloneHash(m.getAttribute('href') ?? '');

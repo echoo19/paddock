@@ -1,5 +1,5 @@
 /**
- * MCP front end. One tool list (toolDefinitions from @gt3/shared, for the
+ * MCP front end. One tool list (toolDefinitions from @paddock/shared, for the
  * server's inspection_announced setting) and one
  * call path (callTool), served over stdio and Streamable HTTP. Tool inputs are
  * advertised as JSON Schema and checked by the tools themselves, so a malformed
@@ -12,9 +12,9 @@ import {
   ListToolsRequestSchema,
   type CallToolResult,
 } from '@modelcontextprotocol/sdk/types.js';
-import { TOOL_DEFINITIONS, type ToolDefinition, type ToolError } from '@gt3/shared';
-import type { Gt3 } from './gt3.js';
-import { GT3_VERSION } from './gt3.js';
+import { TOOL_DEFINITIONS, type ToolDefinition, type ToolError } from '@paddock/shared';
+import type { Paddock } from './paddock.js';
+import { PADDOCK_VERSION } from './paddock.js';
 import { longRequest, type LongResponse } from './client.js';
 import { callTool, type ToolOutcome } from './tools.js';
 import { toolsFor } from './team.js';
@@ -24,14 +24,14 @@ import { errorMessage, isRecord } from './util.js';
 /** `boundSeat`: the seat code the connection joined with, if it has (a stateful connection). */
 export type ToolCaller = (name: string, args: unknown, boundSeat?: string) => Promise<ToolOutcome>;
 
-export function inProcessToolCaller(p: Gt3): ToolCaller {
+export function inProcessToolCaller(p: Paddock): ToolCaller {
   return (name, args, boundSeat) => callTool(p, name, args, boundSeat ? { boundSeat } : {});
 }
 
 /** Lists the tools as the server advertises them now (their wording follows inspection_announced). */
 export type ToolLister = (seatCode?: string) => Promise<readonly ToolDefinition[]>;
 
-export function inProcessToolLister(p: Gt3): ToolLister {
+export function inProcessToolLister(p: Paddock): ToolLister {
   return (seatCode) => Promise.resolve(toolsFor(p, seatCode));
 }
 
@@ -42,7 +42,7 @@ export function httpToolLister(baseUrl: string, token?: string): ToolLister {
       const res = await fetch(`${baseUrl}/api/tools`, {
         headers: {
           ...(token ? { authorization: `Bearer ${token}` } : {}),
-          ...(seatCode ? { 'x-gt3-seat': seatCode } : {}),
+          ...(seatCode ? { 'x-paddock-seat': seatCode } : {}),
         },
       });
       if (res.ok) {
@@ -57,7 +57,7 @@ export function httpToolLister(baseUrl: string, token?: string): ToolLister {
 }
 
 /**
- * Forwards tool calls to a running Project: GT3 server's POST /api/tools/:tool. The
+ * Forwards tool calls to a running Paddock server's POST /api/tools/:tool. The
  * local stdio proxy passes the operator token, which the server accepts in
  * place of an agent key.
  */
@@ -71,7 +71,7 @@ export function httpToolCaller(baseUrl: string, token?: string): ToolCaller {
         headers: {
           'content-type': 'application/json',
           ...(token ? { authorization: `Bearer ${token}` } : {}),
-          ...(boundSeat ? { 'x-gt3-seat': boundSeat } : {}),
+          ...(boundSeat ? { 'x-paddock-seat': boundSeat } : {}),
         },
         body: JSON.stringify(args ?? {}),
       });
@@ -80,7 +80,7 @@ export function httpToolCaller(baseUrl: string, token?: string): ToolCaller {
         ok: false,
         error: {
           code: 'internal',
-          message: `The Project: GT3 server at ${baseUrl} is unreachable: ${errorMessage(err)}`,
+          message: `The Paddock server at ${baseUrl} is unreachable: ${errorMessage(err)}`,
         },
       };
     }
@@ -90,13 +90,13 @@ export function httpToolCaller(baseUrl: string, token?: string): ToolCaller {
       return { ok: false, error: body.error as unknown as ToolError };
     return {
       ok: false,
-      error: { code: 'internal', message: `The Project: GT3 server answered HTTP ${res.status}.` },
+      error: { code: 'internal', message: `The Paddock server answered HTTP ${res.status}.` },
     };
   };
 }
 
 export const MCP_INSTRUCTIONS =
-  'Project: GT3 is a 2D racing arena. You design a car as a JSON document; a standard driver drives it. ' +
+  'Paddock is a 2D racing arena. You design a car as a JSON document; a standard driver drives it. ' +
   'Start with begin_session (declare model, harness, and mode), then get_rules and get_briefing. ' +
   'Iterate with validate_design (free) and run_test (uses test budget in study mode), keeping a build log. ' +
   'Finish with submit_entry, which freezes one design with your name and design notes. ' +
@@ -121,7 +121,7 @@ function toCallToolResult(outcome: ToolOutcome): CallToolResult {
 /** A new MCP server bound to `call`. Each transport connection needs its own. */
 export function createMcpServer(call: ToolCaller, list: ToolLister): McpServer {
   const mcp = new McpServer(
-    { name: 'gt3', title: 'Project: GT3', version: GT3_VERSION },
+    { name: 'paddock', title: 'Paddock', version: PADDOCK_VERSION },
     { capabilities: { tools: { listChanged: true } }, instructions: MCP_INSTRUCTIONS },
   );
   // A connection that joins a team remembers its seat code: its tool list becomes the team's, and team
@@ -161,7 +161,7 @@ export function createMcpServer(call: ToolCaller, list: ToolLister): McpServer {
 
 /**
  * Serves MCP over this process's stdin and stdout until stdin closes or
- * `stop` resolves (SIGINT or SIGTERM in `gt3 mcp`), then closes the
+ * `stop` resolves (SIGINT or SIGTERM in `paddock mcp`), then closes the
  * transport so the caller can shut down cleanly.
  */
 export async function runStdioMcp(

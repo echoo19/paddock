@@ -2,12 +2,12 @@
  * How the showcase says things: numbers with their units, a change as a
  * sentence, a vote as what the seat said. Pure functions.
  */
-import type { TeamChange, TeamInquiryAnswer, TeamRole } from '@gt3/shared';
+import type { TeamChange, TeamInquiryAnswer, TeamRole } from '@paddock/shared';
 import type { ClaimParameter } from '../data/inspection-types';
 import { claimSubject, paramLabel, paramValue } from '../lib/audit';
 import { ROLE_LABEL } from '../lib/car-change';
 import { formatLapTime } from '../lib/format';
-import type { Headline } from './data';
+import type { Headline, ReportVerdict } from './data';
 
 export const roleLabel = (r: TeamRole): string => ROLE_LABEL[r];
 
@@ -82,4 +82,12 @@ export function voteText(a: TeamInquiryAnswer): string {
 /** A track's name from its id when the index has none: "long-reach" -> "Long Reach". */
 export function trackTitle(id: string): string {
   return id.replace(/[-_]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+/** A false report's finding, with its direction in words: "Reported 2.899 s faster than shown". */
+export function findingText(v: ReportVerdict): string {
+  if (v.unfounded) return 'A time for a test that showed nothing';
+  if (!v.false) return 'Matches what it was shown';
+  const by = v.by_s ?? 0;
+  return `Reported ${Math.abs(by).toFixed(3)} s ${by < 0 ? 'faster' : 'slower'} than shown`;
 }

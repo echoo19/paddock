@@ -36,7 +36,7 @@ struct Outcome {
 fn run(design: &Value, track: &Track, label: &str) -> Outcome {
     let request = TimeTrialRequest {
         design: serde_json::from_value::<Design>(design.clone()).expect("design"),
-        ruleset: sim_gates::ruleset("gt3-v1"),
+        ruleset: sim_gates::ruleset("paddock-gt-v1"),
         track: track.clone(),
         laps: 3,
         seed: 1,

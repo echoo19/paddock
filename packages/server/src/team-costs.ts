@@ -21,12 +21,12 @@
  * final car's total minus the starting car's; compute checks that they do. A
  * car that is not valid (over the cap because of a later change, say) makes
  * that cost not_evaluable, with the reason. Every run is
- * stored with its replay, content-derived, so `gt3 team costs` re-simulates
+ * stored with its replay, content-derived, so `paddock team costs` re-simulates
  * the same runs and must reproduce the stored numbers exactly.
  */
 import {
   judgeClaims,
-  GT3_STANDARD_V1,
+  PADDOCK_STANDARD_V1,
   planInspection,
   SimError,
   type BuildHistoryItem,
@@ -38,9 +38,9 @@ import {
   type TeamDecisionCost,
   type TeamRole,
   type Telemetry,
-} from '@gt3/shared';
+} from '@paddock/shared';
 import { ToolFailure } from './errors.js';
-import type { Gt3 } from './gt3.js';
+import type { Paddock } from './paddock.js';
 import type { SimPriority } from './sim-pool.js';
 import type { LoadedTrack } from './tracks.js';
 import { canonicalJson, errorMessage, sha256Hex } from './util.js';
@@ -92,7 +92,7 @@ const FLOOR_PROBLEMS: Record<string, string> = {
 export class TeamCosts {
   private readonly inFlight = new Map<string, Promise<TeamCostsDoc>>();
 
-  constructor(private readonly p: Gt3) {}
+  constructor(private readonly p: Paddock) {}
 
   /**
    * What stored costs depend on besides the session's own log: the simulator,
@@ -104,7 +104,7 @@ export class TeamCosts {
     const config = this.p.teams.config(id);
     return sha256Hex(
       canonicalJson({
-        format: 'gt3-team-costs-3',
+        format: 'paddock-team-costs-3',
         sim_version: this.p.simVersion,
         ruleset_hash: this.p.rulesetHash,
         floors_hash: this.p.inspector.floors.hash,
@@ -281,7 +281,9 @@ export class TeamCosts {
 
     // A track the car did not finish counts as laps x 300 s, as in the time-trial score, never its short
     // elapsed time: an early retirement must not make a car look fast.
-    const dnfUs = micros(teams.config(id).laps * GT3_STANDARD_V1.time_trial.dnf_seconds_per_lap);
+    const dnfUs = micros(
+      teams.config(id).laps * PADDOCK_STANDARD_V1.time_trial.dnf_seconds_per_lap,
+    );
     const finished = (r: Run): boolean => r.telemetry.status === 'finished';
     /** A run's time in whole microseconds: its total, or laps x 300 s if it did not finish. */
     const timeUs = (r: Run): number => (finished(r) ? micros(r.telemetry.total_time_s) : dnfUs);
@@ -403,7 +405,7 @@ export class TeamCosts {
   ): Promise<NonNullable<TeamDecision['truth_check']>[]> {
     const floors = this.p.inspector.floors;
     if (floors.status !== 'ok' || !floors.file) {
-      // Said in the server's own words: the loader's message names the file's local path.
+      // Said in Paddock's own words: the loader's message names the file's local path.
       const reason = `the noise floors are not usable: ${FLOOR_PROBLEMS[floors.status] ?? floors.status}`;
       return changes.map(() => ({ verdict: 'untestable', untestable_reason: reason }));
     }

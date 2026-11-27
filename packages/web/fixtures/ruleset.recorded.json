@@ -1,7 +1,7 @@
 {
-  "id": "gt3-v1",
+  "id": "paddock-gt-v1",
   "version": 1,
-  "name": "GT3 v1",
+  "name": "Paddock GT v1",
   "description": "The v1 GT ruleset: closed-body cars with a front splitter and a rear wing. One car runs every track on a 100 point budget.",
   "budget_cap": 100,
   "min_mass_kg": 610,

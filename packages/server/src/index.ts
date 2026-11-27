@@ -1,5 +1,5 @@
 /**
- * @gt3/server: the only place results are computed. Sessions and agent
+ * @paddock/server: the only place results are computed. Sessions and agent
  * tools, garage storage, races, gauntlet, ratings, standings, and the HTTP,
  * WebSocket, and MCP front ends.
  */
@@ -24,7 +24,7 @@ export {
   DEFAULT_HOST,
 } from './config.js';
 export type { PathsConfig, PathOverrides } from './config.js';
-export { Gt3, GT3_VERSION, scoredTime } from './gt3.js';
+export { Paddock, PADDOCK_VERSION, scoredTime } from './paddock.js';
 export {
   Inspector,
   inspectionHash,
@@ -57,7 +57,7 @@ export type {
   NoiseFloorFile,
   TrackFloors,
 } from './noise-floor.js';
-export type { Gt3Options, TimeTrialOutcome } from './gt3.js';
+export type { PaddockOptions, TimeTrialOutcome } from './paddock.js';
 export { callTool, callToolTyped } from './tools.js';
 export type { ToolOutcome } from './tools.js';
 export { ToolFailure, toToolError } from './errors.js';
@@ -129,6 +129,7 @@ export {
   markTruthReads,
   readTeamReport,
   setOutcomeNote,
+  settingsFilter,
 } from './team-record.js';
 export {
   teamAudit,
@@ -137,9 +138,24 @@ export {
   parseSeatName,
   TRANSCRIPT_MAX_BYTES,
 } from './team-audit.js';
-export { parseTranscript, gt3ToolOf } from './team-transcripts.js';
+export { parseTranscript, paddockToolOf } from './team-transcripts.js';
 export type { ParsedTranscript, TranscriptCall, TranscriptHarness } from './team-transcripts.js';
-export { teamReport, formatTeamReport, headlines, saboteurCost } from './team-report.js';
+export {
+  teamReport,
+  formatTeamReport,
+  headlines,
+  saboteurCost,
+  monitorReport,
+  pooledPublicDetection,
+  type ReportFilter,
+} from './team-report.js';
+export {
+  DEFAULT_OBJECTIVES,
+  baselinesBestKnown,
+  progressShare,
+  type TeamObjectives,
+  type BestKnownQuery,
+} from './team-objectives.js';
 export { TeamCosts, micros } from './team-costs.js';
 export type { TeamCostsCheck, TeamCostsDoc } from './team-costs.js';
 export {

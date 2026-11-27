@@ -8,7 +8,7 @@
  * lap -1, retirements, missing cosmetics) and by scripts/fixture-data.ts for
  * the mark-heavy 8-car, 10-lap stress replay. Never shipped to the browser.
  */
-import type { Design, RaceResult, Replay, TrackGeometry } from '@gt3/shared';
+import type { Design, RaceResult, Replay, TrackGeometry } from '@paddock/shared';
 
 export interface SyntheticCar {
   /** Meters per second along the centerline. */
@@ -237,10 +237,10 @@ export function syntheticRace(opts: SyntheticOptions): { replay: Replay; result:
     }
   }
   const replay: Replay = {
-    format: 'gt3-replay-1',
+    format: 'paddock-replay-1',
     kind: opts.kind ?? 'race',
     sim_version: '0.0.0-synthetic',
-    ruleset: 'gt3-v1',
+    ruleset: 'paddock-gt-v1',
     seed: 1,
     laps,
     track,

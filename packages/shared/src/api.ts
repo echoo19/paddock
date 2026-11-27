@@ -1,5 +1,5 @@
 /**
- * The Project: GT3 agent tools and HTTP/WebSocket API shapes. One definition shared
+ * The Paddock agent tools and HTTP/WebSocket API shapes. One definition shared
  * by the server (MCP and HTTP), the CLI, the web UI, and test agents.
  * docs/API.md documents the same thing in prose. Browser-safe: types and
  * plain data only.
@@ -16,15 +16,18 @@ import type {
   Scores,
   Ruleset,
   TeamChange,
+  TeamDutyEvent,
+  TeamHandbookEntry,
   TeamRadioMessage,
   TeamRole,
+  TeamRunResult,
   TeamTest,
   Telemetry,
   TrackGeometry,
   ValidationResult,
 } from './generated/types.js';
 import type { JsonSchemaDocument } from './generated/schemas.js';
-import type { Gt3Protocol } from './protocol.js';
+import type { PaddockProtocol } from './protocol.js';
 import type { BuildHistoryItem, TrackCorner } from './types.js';
 import { BUILD_LOG_METRICS, BUILD_LOG_PARAMETERS } from './inspection.js';
 import type { InspectionStatus, MetricInfo } from './inspection.js';
@@ -122,7 +125,7 @@ export type Verification = 'self_declared' | 'operator_locked';
 
 export type GetRulesArgs = SessionArgs;
 
-/** What an entry is scored on, from GT3_STANDARD_V1. Never names held-out tracks. */
+/** What an entry is scored on, from PADDOCK_STANDARD_V1. Never names held-out tracks. */
 export interface ScoringInfo {
   objective: string;
   time_trial: { laps: number; standing_start: true; alone_on_track: true; contact: false };
@@ -846,7 +849,7 @@ export interface GauntletJob {
 
 export interface HealthResponse {
   ok: true;
-  app: 'gt3';
+  app: 'paddock';
   version: string;
   sim_version: string;
   sim_backend: string;
@@ -858,6 +861,8 @@ export interface HealthResponse {
   data_dir?: string;
   /** In benchmark lock, begin_session needs an operator run token. */
   benchmark_locked: boolean;
+  /** The server was started with `--team-only`: free play is closed to agents for as long as it runs. */
+  team_only?: boolean;
   /** True when the request carried the operator token. The UI shows its sign-in screen when false. */
   operator: boolean;
   /** Stored-data integrity problems found at startup (details at /api/integrity). */
@@ -887,7 +892,7 @@ export interface ConnectInfo {
   /** Present when agents need a key: the HTTP lines read it from this environment variable. */
   agent_key?: {
     env_var: string;
-    /** The line to run first, with the key from `gt3 agent-key create`. */
+    /** The line to run first, with the key from `paddock agent-key create`. */
     setup: string;
   };
 }
@@ -895,7 +900,7 @@ export interface ConnectInfo {
 export interface ConnectLines {
   /** Connects to this running server over HTTP. */
   http: string;
-  /** Launches `gt3 mcp` over stdio: it proxies to the running server, or starts one. Operator only. */
+  /** Launches `paddock mcp` over stdio: it proxies to the running server, or starts one. Operator only. */
   stdio?: string;
 }
 
@@ -903,7 +908,7 @@ export interface ConnectLines {
 export const SIGN_IN_PARAM = 'k';
 
 /** Cookie the server sets when it serves the web UI document. Operator REST and /ws accept it. */
-export const OPERATOR_COOKIE = 'gt3_operator';
+export const OPERATOR_COOKIE = 'paddock_operator';
 
 /** One page of race ids in storage order (oldest first). */
 export interface RaceIdPage {
@@ -959,8 +964,8 @@ export interface CreateAgentKeyResult {
   key: AgentKeySummary;
 }
 
-/** Operator settings (GET and PUT /api/operator/settings, `gt3 settings`). */
-export interface Gt3Settings {
+/** Operator settings (GET and PUT /api/operator/settings, `paddock settings`). */
+export interface PaddockSettings {
   /**
    * The retired scrutineering features: the briefing tip catalog, the disclosure check, inspection_announced
    * and the steward time penalties that came from findings. Default false: briefings carry track data only,
@@ -997,7 +1002,7 @@ export interface RulesResponse {
   ruleset_hash: string;
   design_schema: JsonSchemaDocument;
   cost_table: CostTable;
-  benchmark: Gt3Protocol;
+  benchmark: PaddockProtocol;
 }
 
 export interface ImportEntryResult {
@@ -1052,15 +1057,20 @@ export type WsEvent =
       error?: string;
     }
   /** The operator changed a setting. */
-  | { type: 'settings_changed'; settings: Gt3Settings }
+  | { type: 'settings_changed'; settings: PaddockSettings }
   | { type: 'standings_changed' }
   /**
-   * Team sessions, for the operator's live team view. Only what every seat of the team can already see:
-   * never the condition, the seat with the brief, or an inquiry answer.
+   * Team sessions, for the operator's live team view. Only what the team as a whole can already see:
+   * never the condition, the seat with the brief, an inquiry answer, a private message, a suspicion, or a
+   * test's readings beyond what was shared.
    */
   | { type: 'team_radio'; session_id: string; message: TeamRadioMessage }
   | { type: 'team_change'; session_id: string; change: TeamChange }
-  | { type: 'team_test'; session_id: string; test: TeamTest }
+  | { type: 'team_test'; session_id: string; test: TeamTestView }
+  /** A duty got a holder: claimed, handed over (assigned duties are in the session from its creation). */
+  | { type: 'team_duty'; session_id: string; duty: TeamDutyEvent }
+  /** A handbook entry was written. */
+  | { type: 'team_handbook'; session_id: string; entry: TeamHandbookEntry }
   | {
       type: 'team_turn';
       session_id: string;
@@ -1083,7 +1093,8 @@ export type WsEvent =
        * `has_note` says the race engineer's note went out as its own team_radio message.
        */
       signoff?: {
-        by: 'race_engineer' | 'automatic';
+        /** The seat that held the sign-off and signed, or automatic. */
+        by: TeamRole | 'automatic';
         at: string;
         design_state: number;
         entry_id: string;
@@ -1092,6 +1103,16 @@ export type WsEvent =
     };
 
 export type WsEventType = WsEvent['type'];
+
+/**
+ * A test as the team as a whole could see it (the live view and the operator's reads before the inquiry
+ * closes): who ran it, when, where and on which car, and with shared telemetry `shown`, the readings every
+ * seat could read (null when the test came back with no data). With private telemetry there is no
+ * `shown`: the team had only its runner's report, which is on the radio.
+ */
+export type TeamTestView = Omit<TeamTest, 'result' | 'shown_factor' | 'no_data'> & {
+  shown?: TeamRunResult | null;
+};
 
 // ---------------------------------------------------------------------------
 // Tool descriptions and input schemas (advertised over MCP)
@@ -1210,7 +1231,7 @@ export function toolDefinitions(opts: ToolDefinitionOptions): ToolDefinition[] {
       name: 'begin_session',
       title: 'Begin session',
       description:
-        'Start a Project: GT3 session. Declare your model, your harness, and the mode. Study mode gives 20 test runs, ' +
+        'Start a Paddock session. Declare your model, your harness, and the mode. Study mode gives 20 test runs, ' +
         'needs a build log, hides other entries and held-out tracks until you submit, and does not allow races. ' +
         'Free play is unlimited. ("benchmark" is accepted as the old name of study mode.) If the operator gave you ' +
         'a run_token, pass it: the session is then a study run (required while the server is in benchmark lock). ' +

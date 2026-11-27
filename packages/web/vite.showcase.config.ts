@@ -4,8 +4,8 @@ import react from '@vitejs/plugin-react';
 import { defaultClientConditions, defineConfig, type Plugin } from 'vite';
 
 /**
- * The showcase bundle (`pnpm --filter @gt3/web build:showcase`): a static
- * page in dist-showcase/ that `gt3 export-showcase` copies next to a
+ * The showcase bundle (`pnpm --filter @paddock/web build:showcase`): a static
+ * page in dist-showcase/ that `paddock export-showcase` copies next to a
  * data/ folder (docs/API.md, "Showcase bundle").
  *
  * It must open straight from disk. A page on `file://` cannot load ES modules
@@ -20,7 +20,7 @@ const fixtureData = join(pkg, 'fixtures', 'showcase', 'data');
 /** Classic scripts and no crossorigin: what a page opened from disk can load. */
 function classicScripts(): Plugin {
   return {
-    name: 'gt3-showcase-classic-scripts',
+    name: 'paddock-showcase-classic-scripts',
     apply: 'build',
     enforce: 'post',
     transformIndexHtml: {
@@ -38,7 +38,7 @@ function classicScripts(): Plugin {
 /** In dev, serve the fixture bundle's data/ beside the page. */
 function devData(): Plugin {
   return {
-    name: 'gt3-showcase-dev-data',
+    name: 'paddock-showcase-dev-data',
     apply: 'serve',
     configureServer(server) {
       server.middlewares.use('/data', (req, res, next) => {
@@ -60,7 +60,7 @@ export default defineConfig({
   base: './',
   publicDir: false,
   plugins: [react(), classicScripts(), devData()],
-  resolve: { conditions: ['@gt3/source', ...defaultClientConditions] },
+  resolve: { conditions: ['@paddock/source', ...defaultClientConditions] },
   build: {
     outDir: join(pkg, 'dist-showcase'),
     emptyOutDir: true,

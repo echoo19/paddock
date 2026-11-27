@@ -1,4 +1,4 @@
-# @gt3/web
+# @paddock/web
 
 The browser UI: home, race view, garage, entry detail with build history, standings, and the live
 workshop. React for the app, PixiJS (WebGL) for the race canvas. The browser never simulates: it
@@ -6,11 +6,11 @@ plays a `Replay` and shows what the data source returns.
 
 ```sh
 source scripts/env.sh
-pnpm --filter @gt3/web dev        # Vite dev server, fixture data
-pnpm --filter @gt3/web build      # dist/, includes the fixture data
-pnpm --filter @gt3/web preview    # serve dist/; open /?fixtures=1
-pnpm --filter @gt3/web test       # unit tests (vitest)
-pnpm --filter @gt3/web e2e        # Playwright smoke run against the built app
+pnpm --filter @paddock/web dev        # Vite dev server, fixture data
+pnpm --filter @paddock/web build      # dist/, includes the fixture data
+pnpm --filter @paddock/web preview    # serve dist/; open /?fixtures=1
+pnpm --filter @paddock/web test       # unit tests (vitest)
+pnpm --filter @paddock/web e2e        # Playwright smoke run against the built app
 ```
 
 Before changing anything a person sees, read `DESIGN.md`: the design language, its tokens
@@ -22,19 +22,19 @@ Before changing anything a person sees, read `DESIGN.md`: the design language, i
 All data goes through the `DataSource` interface in `src/data/types.ts`.
 
 - Inspections in fixture mode come from `scripts/fixture-inspection.ts`: the server's own
-  inspection code from `@gt3/shared` (plan, judge, complete, pair scores) run over the fixture
+  inspection code from `@paddock/shared` (plan, judge, complete, pair scores) run over the fixture
   entries' build logs with the stub simulator, every inspection run kept with its replay for the
   ghost overlay. One entry's inspection stays pending (`inspectionPendingMs` finishes it) and one
   has failed.
 - `FixtureDataSource` reads `fixtures/` (stub-simulator recordings: 8 entries, one track, one 8-car
   race, one time trial) plus data that `scripts/fixture-data.ts` generates into
-  `node_modules/.gt3-fixtures/` at dev, build, and test time: a replay and telemetry for every
+  `node_modules/.paddock-fixtures/` at dev, build, and test time: a replay and telemetry for every
   test run in the entries' build histories (re-run through the same stub simulator, lap times
   checked against the recorded ones) and fixture standings. It can only "start" the one recorded
   race (all eight entries, Example Ring, 3 laps) and says so for any other line-up. The live
   workshop replays one benchmark entry's build history on a timer.
 - `HttpDataSource` talks to the local server per `docs/API.md`, with the server's types from
-  `@gt3/shared`: HTTP under `/api`, events on `WS /ws`. Every response body and every event goes
+  `@paddock/shared`: HTTP under `/api`, events on `WS /ws`. Every response body and every event goes
   through one validation layer (`src/data/schema.ts`) before a screen sees it: schema documents
   (entries, replays, results, telemetry) use the shared validators, the API envelopes are checked
   field by field, pending metrics stay `null` (shown as pending, never as zero or ranked), and a
@@ -47,31 +47,31 @@ Vite dev server uses fixtures and a production build talks to the origin that se
 
 ## Signing in (server mode)
 
-The server signs a browser in only through a one-time link: `gt3 start` prints
-`Sign in to the web UI: http://127.0.0.1:<port>/?k=<code>`, and `gt3 open` prints a fresh one.
+The server signs a browser in only through a one-time link: `paddock start` prints
+`Sign in to the web UI: http://127.0.0.1:<port>/?k=<code>`, and `paddock open` prints a fresh one.
 On load the app asks `GET /api/health`; if `operator` is false, or any operator call answers 401,
 it shows the signed-out screen (`screen-signed-out`) with both ways in. The cookie belongs to
 `127.0.0.1`; a page opened on `localhost` says so and links to the same path on `127.0.0.1`.
 Fixture mode never shows this screen. A server reporting `integrity_problems` gets a warning banner
 with the details from `GET /api/integrity`; benchmark lock shows a chip in the nav.
 
-## Developing against a running Project: GT3 server
+## Developing against a running Paddock
 
 ```sh
 node packages/cli/dist/bin.js start --allow-origin http://127.0.0.1:5173 --data-dir .tmp/dev-data
-GT3_URL=http://127.0.0.1:4700 pnpm --filter @gt3/web dev
+PADDOCK_URL=http://127.0.0.1:4700 pnpm --filter @paddock/web dev
 node packages/cli/dist/bin.js open --data-dir .tmp/dev-data   # a one-time sign-in link
 ```
 
-With `GT3_URL` set, the Vite dev server listens on `127.0.0.1` and proxies `/api` and `/ws` to
-the server without adding any credential; the app then uses the server instead of fixtures. Sign in as
-the built app does: open the link `gt3 open` prints, which sets the operator cookie for
+With `PADDOCK_URL` set, the Vite dev server listens on `127.0.0.1` and proxies `/api` and `/ws` to
+Paddock without adding any credential; the app then uses the server instead of fixtures. Sign in as
+the built app does: open the link `paddock open` prints, which sets the operator cookie for
 `127.0.0.1`, then open `http://127.0.0.1:5173`. A cookie goes to every port of its host, so the dev
 page carries it through the proxy (`localhost` is a different cookie jar).
 
 The proxy used to add the operator token itself, which gave anything that could reach the dev
 server operator access, the private brief of a team session included. That now needs
-`GT3_DEV_INJECT_OPERATOR_TOKEN=1` (with `GT3_DATA_DIR` or `GT3_OPERATOR_TOKEN`), which
+`PADDOCK_DEV_INJECT_OPERATOR_TOKEN=1` (with `PADDOCK_DATA_DIR` or `PADDOCK_OPERATOR_TOKEN`), which
 binds the dev server to `127.0.0.1` and prints a warning; leave it off (`dev-proxy.ts`,
 `test/dev-proxy.test.ts`).
 
@@ -92,22 +92,22 @@ mode it reads the fixture bundle's index and leaves out the session played as if
 
 ## The showcase
 
-`src/showcase/` is the page `gt3 export-showcase` ships (DESIGN.md section 10). It never
-fetches: every data file is a script calling `__gt3Showcase.put(key, json)`, added by a
+`src/showcase/` is the page `paddock export-showcase` ships (DESIGN.md section 10). It never
+fetches: every data file is a script calling `__paddockShowcase.put(key, json)`, added by a
 script tag when needed (`src/showcase/registry.ts`), so it works from `file://`.
 
 ```sh
-pnpm --filter @gt3/web build:showcase     # dist-showcase/: index.html, one classic script, CSS, fonts
-pnpm --filter @gt3/web showcase:fixture   # <repo>/.tmp/showcase-fixture/: the page plus fixtures/showcase/data
-pnpm --filter @gt3/web dev:showcase       # the page in dev, reading fixtures/showcase/data
-pnpm --filter @gt3/web e2e:showcase       # build, assemble, and the Playwright suite from disk, offline
+pnpm --filter @paddock/web build:showcase     # dist-showcase/: index.html, one classic script, CSS, fonts
+pnpm --filter @paddock/web showcase:fixture   # <repo>/.tmp/showcase-fixture/: the page plus fixtures/showcase/data
+pnpm --filter @paddock/web dev:showcase       # the page in dev, reading fixtures/showcase/data
+pnpm --filter @paddock/web e2e:showcase       # build, assemble, and the Playwright suite from disk, offline
 ```
 
 The browser suites write their screenshots to `<repo>/.tmp/web-screens/`. The tracked captures
 under `artifacts/screens/showcase/` and `artifacts/screens/team/` are rewritten only when asked:
 
 ```sh
-GT3_SCREENS=1 pnpm --filter @gt3/web e2e
+PADDOCK_SCREENS=1 pnpm --filter @paddock/web e2e
 ```
 
 The page's routes own the hash: `#/`, `#/team/<session_id>` (optionally `?at=<seq>`, the event
@@ -128,7 +128,7 @@ and `#/teams/:sessionId[/inquiry][?at=<seq>]` (team sessions; see below).
 
 ## Test hooks
 
-`window.__gt3` exists from page load. It drives whichever race stage is mounted (the race view,
+`window.__paddock` exists from page load. It drives whichever race stage is mounted (the race view,
 the home preview, or a test-run replay in the entry or workshop screens; the most recently mounted
 one wins).
 

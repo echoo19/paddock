@@ -17,7 +17,7 @@
  * engine and drivetrain archetypes, the pinned chassis endpoints), the spread
  * of those re-polished times is given alongside.
  */
-import type { Design, Ruleset } from '@gt3/shared';
+import type { Design, Ruleset } from '@paddock/shared';
 import type { BalanceData } from './balance.js';
 import type { Evaluator } from './harness.js';
 import type { TrackRef } from './protocol.js';

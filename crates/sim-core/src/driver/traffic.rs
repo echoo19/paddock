@@ -212,7 +212,7 @@ const YIELD_PRESSURE_S: f64 = 3.0;
 /// smaller than it was there a lap before (the tow and the corners come at the same places every
 /// lap, so only a real difference in lap time adds up to it). Both planned laps are taken at the
 /// cars' current tire wear (`control::pace_now`). Their optimism over real flying laps, over 300
-/// random GT3 v1 designs on each public track, was at most 0.36% in 95% of runs and above
+/// random Paddock GT v1 designs on each public track, was at most 0.36% in 95% of runs and above
 /// 1.5% in 2 of 900, so a car at least [`YIELD_PLAN_ENOUGH`] quicker by plan is really quicker
 /// than the car it is let by, and a car boxed in behind from the start (which can show nothing)
 /// still gets by.

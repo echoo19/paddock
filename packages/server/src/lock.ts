@@ -1,5 +1,5 @@
 /**
- * One owner process per data directory. The owner holds `<data>/gt3.lock`
+ * One owner process per data directory. The owner holds `<data>/paddock.lock`
  * (created exclusively) with its pid and HTTP port; every other invocation reads
  * the lock to find the owner and talks to it. A lock whose pid is dead is stale
  * and is cleared.
@@ -18,7 +18,7 @@ import {
 import { join } from 'node:path';
 import { ensureDir } from './util.js';
 
-export const LOCK_FILE = 'gt3.lock';
+export const LOCK_FILE = 'paddock.lock';
 export const OPERATOR_TOKEN_FILE = 'operator-token';
 
 export interface LockInfo {
@@ -38,7 +38,7 @@ export class DataDirLocked extends Error {
     readonly info: LockInfo,
   ) {
     super(
-      `Another Project: GT3 process (pid ${info.pid}${info.port ? `, port ${info.port}` : ''}) owns ${dataDir}.`,
+      `Another Paddock process (pid ${info.pid}${info.port ? `, port ${info.port}` : ''}) owns ${dataDir}.`,
     );
     this.name = 'DataDirLocked';
   }

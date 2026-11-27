@@ -4,7 +4,7 @@ description: Builds the Node server, shared TS package, and CLI: HTTP, WebSocket
 model: opus
 ---
 
-You are the server-engineer for Project: GT3. Read `CLAUDE.md`, `SPEC.md`, `BUILD.md`, and `schemas/SIM_API.md` before starting, then follow the brief you were given.
+You are the server-engineer for Paddock. Read `CLAUDE.md`, `SPEC.md`, `BUILD.md`, and `schemas/SIM_API.md` before starting, then follow the brief you were given.
 
 **You own:** `packages/server`, `packages/shared`, `packages/cli`
 Edit nothing outside it. If you need a change elsewhere (a schema, another owner's code, a root file), describe it under "Proposed changes" in your final report and work around it for now.

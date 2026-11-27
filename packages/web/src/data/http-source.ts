@@ -1,10 +1,16 @@
 /**
- * HttpDataSource: the local Project: GT3 server, written to
+ * HttpDataSource: the local Paddock server, written to
  * docs/briefs/api-sketch.md (HTTP on one port, server-to-client events on
  * WS /ws). Responses are passed through as the sketch describes them; replays
  * and telemetry are schema-checked before the UI draws them.
  */
-import { parse, type Entry, type Replay, type TeamSession, type TrackGeometry } from '@gt3/shared';
+import {
+  parse,
+  type Entry,
+  type Replay,
+  type TeamSession,
+  type TrackGeometry,
+} from '@paddock/shared';
 import type { TeamListItem, TeamLiveView } from '../team/live';
 import type { Inspection, InspectionRunDetail } from './inspection-types';
 import * as v from './schema';
@@ -20,7 +26,7 @@ import type {
   RaceSummary,
   TestRunDetail,
   TrackSummary,
-} from '@gt3/shared';
+} from '@paddock/shared';
 import {
   DataError,
   type EntryDetail,
@@ -86,7 +92,7 @@ export class HttpDataSource implements DataSource {
       });
     } catch (e) {
       throw new DataError(
-        `Cannot reach the Project: GT3 server at ${this.base}. Is it running? (${e instanceof Error ? e.message : String(e)})`,
+        `Cannot reach the Paddock server at ${this.base}. Is it running? (${e instanceof Error ? e.message : String(e)})`,
         undefined,
         'unreachable',
       );
@@ -99,7 +105,7 @@ export class HttpDataSource implements DataSource {
       } catch {
         if (res.ok) {
           throw new DataError(
-            `Cannot reach the Project: GT3 server at ${this.base}: ${path} did not return JSON, so this address is not serving the Project: GT3 API.`,
+            `Cannot reach the Paddock server at ${this.base}: ${path} did not return JSON, so this address is not serving the Paddock API.`,
             res.status,
             'no_api',
           );
@@ -128,7 +134,7 @@ export class HttpDataSource implements DataSource {
         this.refused = true;
         for (const fn of [...this.authListeners]) fn();
         throw new DataError(
-          'This browser is not signed in to Project: GT3. Use the sign-in link `gt3 start` printed, or run `gt3 open` for a new one.',
+          'This browser is not signed in to Paddock. Use the sign-in link `paddock start` printed, or run `paddock open` for a new one.',
           401,
           'unauthorized',
         );
@@ -235,7 +241,7 @@ export class HttpDataSource implements DataSource {
       checked = parse('entry', entry);
     } catch (e) {
       throw new DataError(
-        `That file is not a Project: GT3 entry. ${e instanceof Error ? e.message : String(e)}`,
+        `That file is not a Paddock entry. ${e instanceof Error ? e.message : String(e)}`,
         400,
         'invalid_entry',
       );

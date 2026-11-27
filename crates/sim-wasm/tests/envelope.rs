@@ -56,7 +56,7 @@ fn assert_code(envelope: &str, code: &str) -> String {
 }
 
 fn rules() -> Value {
-    read_json("rules/gt3-v1.json")
+    read_json("rules/paddock-gt-v1.json")
 }
 
 fn design() -> Value {
@@ -90,7 +90,7 @@ fn sim_version_matches_core() {
 
 #[test]
 fn validate_design_envelopes() {
-    let rules = ruleset_json("gt3-v1");
+    let rules = ruleset_json("paddock-gt-v1");
 
     let msg = assert_code(
         &validate_design_json("{not json", &rules),
@@ -433,7 +433,7 @@ fn hostile_input_never_panics() {
         &deep_array,
         &deep_object,
     ];
-    let rules = ruleset_json("gt3-v1");
+    let rules = ruleset_json("paddock-gt-v1");
     for input in inputs {
         assert_code(&track_geometry_json(input), "invalid_request");
         assert_code(&theoretical_lap_json(input), "invalid_request");
@@ -476,7 +476,7 @@ fn native_hash_matches_the_wasm_smoke_test() {
     let out = ok_value(&run_scripted_json(&request.to_string()));
     assert_eq!(
         out["replay_hash"],
-        json!("19327a4e843745a31a942b13e29e2ba70826dc068df9477ed06fcfa45b7ee6da")
+        json!("d299c13d91f1eeb63288c1d6938691fcdccd296fff500395cc0fda50056c1ed9")
     );
 }
 
@@ -489,7 +489,7 @@ fn native_time_trial_hash_matches_the_wasm_smoke_test() {
     let out = ok_value(&run_time_trial_json(&request.to_string()));
     assert_eq!(
         out["telemetry"]["replay_hash"],
-        json!("07921ea4f83c29a217d5761daab7f7e734c89a3131ee02fda65bb9b53b1d193b")
+        json!("7785ee5db74b44b976a0ca82eb2bb0487a79f4085c922c292f7ae4432d923d84")
     );
 }
 
@@ -509,8 +509,8 @@ fn native_race_hashes_match_the_wasm_smoke_test() {
     assert_eq!(
         (&out["result"]["result_hash"], &out["result"]["replay_hash"]),
         (
-            &json!("3655197074d06c34a64fb8438048ac3b7f4d548bb2f2a3030f0b6e88513220e1"),
-            &json!("002c7bc346d07e368d6e6f09ea2d040a0247e968a1c563c53949ab9cf0e2c2fa")
+            &json!("9a9976a5539d6c1efcba5e29ed29f8773f84d950dacf2a524784a0fb71b150fb"),
+            &json!("97aa0f149e7be231839ca7de57a7750fa35c363728684bd101688898f925265d")
         )
     );
 }

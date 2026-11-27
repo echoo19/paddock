@@ -14,8 +14,8 @@
  *   at that index, and the defect is about this car, not about an index.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { Design, Ruleset, Telemetry, Track } from '@gt3/shared';
-import { loadWasmSim } from '@gt3/shared/wasm-sim';
+import type { Design, Ruleset, Telemetry, Track } from '@paddock/shared';
+import { loadWasmSim } from '@paddock/shared/wasm-sim';
 import {
   SimPool,
   describeDesign,
@@ -161,12 +161,12 @@ describe('gate 2 defects: short single-gear cars on Long Reach', () => {
 /**
  * Design #298 as the generator drew it under the ruleset of 2026-11-24 (commit c7999b8, when
  * the defect was found): tier 2 AWD on one 0.5 gear and the minimum final drive, the longest
- * wheelbase, no front splitter. Still legal under the frozen gt3-v1.
+ * wheelbase, no front splitter. Still legal under the frozen paddock-gt-v1.
  */
 const TRAPPED: { label: string; design: Design } = {
   label: 'T2 AWD 1g',
   design: {
-    ruleset: 'gt3-v1',
+    ruleset: 'paddock-gt-v1',
     chassis: {
       wheelbase_m: 3.2,
       track_width_m: 1.719,

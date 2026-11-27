@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { interpolateCar, parse, type Replay } from '@gt3/shared';
+import { interpolateCar, parse, type Replay } from '@paddock/shared';
 import { claimOf, type Inspection, type InspectionClaim } from '../src/data/inspection-types';
 import {
   claimSection,

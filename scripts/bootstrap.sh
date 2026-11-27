@@ -17,7 +17,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 FORCE=0
 [ "${1:-}" = "--force" ] && FORCE=1
 
-TC="${GT3_TOOLCHAIN:-$ROOT/.toolchain}"
+TC="${PADDOCK_TOOLCHAIN:-$ROOT/.toolchain}"
 mkdir -p "$TC"
 export RUSTUP_HOME="$TC/rustup"
 export CARGO_HOME="$TC/cargo"

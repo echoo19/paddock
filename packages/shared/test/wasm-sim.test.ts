@@ -14,7 +14,7 @@ import { readJson, repoRoot } from './helpers.js';
 
 const fakePkg = join(import.meta.dirname, 'fixtures', 'fake-sim-pkg');
 const missingPkg = join(repoRoot, '.tmp', 'definitely-not-a-sim-pkg');
-const ruleset = readJson('rules', 'gt3-v1.json') as Ruleset;
+const ruleset = readJson('rules', 'paddock-gt-v1.json') as Ruleset;
 const track = readJson('schemas', 'examples', 'track.example.json') as Track;
 
 function codeOf(fn: () => unknown): string {
@@ -39,7 +39,7 @@ describe('loadWasmSim', () => {
     expect(resolveSimPkgDir()).toBe(join(repoRoot, 'crates', 'sim-wasm', 'pkg'));
   });
 
-  it('honours GT3_SIM_PKG, and an explicit pkgDir over that', () => {
+  it('honours PADDOCK_SIM_PKG, and an explicit pkgDir over that', () => {
     process.env[SIM_PKG_ENV] = fakePkg;
     expect(resolveSimPkgDir()).toBe(fakePkg);
     expect(resolveSimPkgDir({ pkgDir: missingPkg })).toBe(missingPkg);

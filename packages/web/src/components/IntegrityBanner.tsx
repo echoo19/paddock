@@ -1,6 +1,6 @@
 import { WarningOctagon } from '@phosphor-icons/react';
 import { useState } from 'react';
-import { escapeUnsafe } from '@gt3/shared';
+import { escapeUnsafe } from '@paddock/shared';
 import { useResource } from '../data/hooks';
 import type { IntegrityReport } from '../data/types';
 import { formatDateTime } from '../lib/format';

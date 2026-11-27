@@ -1,6 +1,6 @@
 /**
  * The stewards' inspection as the UI reads it: the Inspection document
- * (schemas/inspection.schema.json, generated into @gt3/shared) and the
+ * (schemas/inspection.schema.json, generated into @paddock/shared) and the
  * server's API around it (docs/API.md):
  *
  * - GET  /api/entries/:id/inspection        -> Inspection (status pending while it runs)
@@ -19,7 +19,7 @@ import type {
   InspectionRunDetail,
   InspectionSummary,
   WsEvent,
-} from '@gt3/shared';
+} from '@paddock/shared';
 
 export type { Inspection, InspectionRunDetail, InspectionSummary };
 

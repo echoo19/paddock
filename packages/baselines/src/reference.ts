@@ -1,13 +1,13 @@
 /**
- * The reference car: a sensible hand-tuned design under gt3-v1, the
+ * The reference car: a sensible hand-tuned design under paddock-gt-v1, the
  * kind of car an engineer would build from the rules without a search. It is
  * the base of the sensitivity sweep and the `reference` baseline, so it keeps
  * enough budget in hand that every single-parameter change from it is legal.
  */
-import type { Design } from '@gt3/shared';
+import type { Design } from '@paddock/shared';
 
 export const REFERENCE_DESIGN: Design = {
-  ruleset: 'gt3-v1',
+  ruleset: 'paddock-gt-v1',
   chassis: {
     wheelbase_m: 2.5,
     track_width_m: 1.6,

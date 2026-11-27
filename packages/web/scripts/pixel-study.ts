@@ -7,7 +7,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { deflateSync } from 'node:zlib';
-import type { Design, Replay, TrackGeometry } from '@gt3/shared';
+import type { Design, Replay, TrackGeometry } from '@paddock/shared';
 import { gtModel } from '../src/race/car-art';
 import { liveryRim } from '../src/lib/palette';
 import {

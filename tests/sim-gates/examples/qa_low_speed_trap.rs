@@ -18,7 +18,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 fn design(tier: u32, drivetrain: &str, final_drive: f64) -> Value {
-    json!({"ruleset":"gt3-v1",
+    json!({"ruleset":"paddock-gt-v1",
         "chassis":{"wheelbase_m":3.2,"track_width_m":1.719,"weight_dist_front_pct":45.588,"roll_stiffness_front_pct":46.861},
         "powertrain":{"engine_tier":tier,"drivetrain":drivetrain,"gear_ratios":[0.5],"final_drive":final_drive},
         "aero":{"splitter_pct":0,"rear_wing_pct":78.119},
@@ -29,7 +29,7 @@ fn design(tier: u32, drivetrain: &str, final_drive: f64) -> Value {
 fn request(d: &Value, laps: u32) -> TimeTrialRequest {
     TimeTrialRequest {
         design: serde_json::from_value(d.clone()).expect("design"),
-        ruleset: sim_gates::ruleset("gt3-v1"),
+        ruleset: sim_gates::ruleset("paddock-gt-v1"),
         track: sim_gates::track("copper-quay"),
         laps,
         seed: 1,
@@ -81,7 +81,7 @@ fn main() {
     .expect("track");
     let scripted = ScriptedRequest {
         design: serde_json::from_value::<Design>(d298.clone()).expect("design"),
-        ruleset: sim_gates::ruleset("gt3-v1"),
+        ruleset: sim_gates::ruleset("paddock-gt-v1"),
         track: straight,
         seed: 1,
         duration_s: 20.0,

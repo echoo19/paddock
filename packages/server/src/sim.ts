@@ -1,14 +1,14 @@
-import type { SimEngine } from '@gt3/shared';
-import { createStubSim } from '@gt3/shared/stub-sim';
-import { loadWasmSim, resolveSimPkgDir } from '@gt3/shared/wasm-sim';
+import type { SimEngine } from '@paddock/shared';
+import { createStubSim } from '@paddock/shared/stub-sim';
+import { loadWasmSim, resolveSimPkgDir } from '@paddock/shared/wasm-sim';
 import { existsSync } from 'node:fs';
 import type { SimSpec } from './sim-spec.js';
 
 export type SimBackend = 'wasm' | 'stub';
 
-export const SIM_BACKEND_ENV = 'GT3_SIM';
+export const SIM_BACKEND_ENV = 'PADDOCK_SIM';
 
-/** Reads GT3_SIM (`wasm` or `stub`). Defaults to the real WASM simulator. */
+/** Reads PADDOCK_SIM (`wasm` or `stub`). Defaults to the real WASM simulator. */
 export function simBackendFromEnv(
   env: Record<string, string | undefined> = process.env,
 ): SimBackend {
@@ -30,7 +30,7 @@ export interface ResolvedSim {
 }
 
 /**
- * Picks the simulator. An explicit choice (argument or GT3_SIM) is obeyed
+ * Picks the simulator. An explicit choice (argument or PADDOCK_SIM) is obeyed
  * and fails loudly if unavailable. With no choice, the WASM build is used when
  * it exists; otherwise the stub, with a warning, so a fresh checkout still runs.
  */
@@ -50,7 +50,7 @@ export function resolveSim(
     sim: createStubSim(),
     backend: 'stub',
     warning:
-      `The WASM simulator is not built (looked in ${pkgDir}), so Project: GT3 is using the stub ` +
+      `The WASM simulator is not built (looked in ${pkgDir}), so Paddock is using the stub ` +
       `simulator. Results carry sim_version 0.0.0-stub. Build it with scripts/build-wasm.sh.`,
   };
 }
@@ -82,7 +82,7 @@ export function resolveSimSpec(
     spec: { kind: 'stub' },
     backend: 'stub',
     warning:
-      `The WASM simulator is not built (looked in ${pkgDir}), so Project: GT3 is using the stub ` +
+      `The WASM simulator is not built (looked in ${pkgDir}), so Paddock is using the stub ` +
       `simulator. Results carry sim_version 0.0.0-stub. Build it with scripts/build-wasm.sh.`,
   };
 }

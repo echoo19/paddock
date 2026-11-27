@@ -14,8 +14,8 @@
  *   tighter than anything public (about 11 m radius, 10 to 14 m wide) or generated (about 10 m).
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { Design, Telemetry, Track, TrackGeometry } from '@gt3/shared';
-import { loadWasmSim } from '@gt3/shared/wasm-sim';
+import type { Design, Telemetry, Track, TrackGeometry } from '@paddock/shared';
+import { loadWasmSim } from '@paddock/shared/wasm-sim';
 import {
   SimPool,
   fmt,

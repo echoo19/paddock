@@ -1,9 +1,9 @@
 # syntax=docker/dockerfile:1.7
 #
-# Proposed container image for Project: GT3 (the repo-root Dockerfile is the
+# Proposed container image for Paddock (the repo-root Dockerfile is the
 # orchestrator's). Build from the repository root:
 #
-#   docker build -f packages/server/docker/Dockerfile -t gt3 .
+#   docker build -f packages/server/docker/Dockerfile -t paddock .
 #
 # Stage 1 builds everything the documented way (Rust + wasm-bindgen for the
 # simulator, pnpm for the TypeScript packages). Stage 2 is Node only: the built
@@ -31,15 +31,15 @@ RUN pnpm install --frozen-lockfile \
  && mkdir -p tracks packages/baselines/entries
 # Keep only the runtime dependencies of the CLI and what it depends on.
 RUN rm -rf node_modules packages/*/node_modules \
- && pnpm --filter "@gt3/cli..." install --frozen-lockfile --prod
+ && pnpm --filter "@paddock/cli..." install --frozen-lockfile --prod
 
 FROM node:${NODE_VERSION}-bookworm-slim AS runtime
 ENV NODE_ENV=production \
-    GT3_SIM=wasm \
-    GT3_DATA_DIR=/data \
-    GT3_HOST=0.0.0.0 \
-    GT3_PORT=4700 \
-    GT3_PUBLIC_URL=http://localhost:4700
+    PADDOCK_SIM=wasm \
+    PADDOCK_DATA_DIR=/data \
+    PADDOCK_HOST=0.0.0.0 \
+    PADDOCK_PORT=4700 \
+    PADDOCK_PUBLIC_URL=http://localhost:4700
 WORKDIR /app
 # The repo layout is kept: the server finds rules/, tracks/, the WASM pkg, and
 # the web UI relative to the directory holding pnpm-workspace.yaml.

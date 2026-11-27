@@ -4,7 +4,7 @@
  * viewer guesses for it or turns the reveal on.
  */
 import { useMemo } from 'react';
-import type { Design, Replay, TeamRole } from '@gt3/shared';
+import type { Design, Replay, TeamRole } from '@paddock/shared';
 import { CaretRight, Check, EyeSlash, Warning, X } from '@phosphor-icons/react';
 import { CarPixel } from '../components/CarPixel';
 import { ErrorState, Skeleton } from '../components/ui';

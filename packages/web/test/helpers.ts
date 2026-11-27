@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { Replay } from '@gt3/shared';
+import type { Replay } from '@paddock/shared';
 import { parseReplay } from '../src/lib/fixtures';
 
 export const fixturePath = (name: string) => join(import.meta.dirname, '..', 'fixtures', name);
@@ -19,7 +19,7 @@ export function timeTrialReplay(): Replay {
   return tt;
 }
 
-export const dataDir = join(import.meta.dirname, '..', 'node_modules', '.gt3-fixtures');
+export const dataDir = join(import.meta.dirname, '..', 'node_modules', '.paddock-fixtures');
 
 /** fetch() over the generated fixture data and the fixtures folder, for FixtureDataSource in Node. */
 export const fileFetch: typeof fetch = (input) => {
@@ -35,7 +35,7 @@ export const fileFetch: typeof fetch = (input) => {
   }
 };
 
-import type { Design, RaceResult, Replay as ReplayT, TrackGeometry } from '@gt3/shared';
+import type { Design, RaceResult, Replay as ReplayT, TrackGeometry } from '@paddock/shared';
 import { syntheticRace, type SyntheticCar } from '../scripts/synthetic-replay';
 
 export const fixtureTrack = (): TrackGeometry => raceReplay().track;

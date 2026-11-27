@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useResource } from '../data/hooks';
+import { PRODUCT_NAME } from '../lib/brand';
 import type { ConnectLines } from '../data/types';
 import { AgentKeys } from './AgentKeys';
 import { CopyCommand, Skeleton } from './ui';
@@ -13,7 +14,7 @@ const HARNESSES: { id: Harness; testId: string; label: string }[] = [
 
 /**
  * The lines that connect an agent harness, exactly as the server builds them
- * (GET /api/connect, the same function `gt3 start` prints from). The
+ * (GET /api/connect, the same function `paddock start` prints from). The
  * stdio variant is there only for the signed-in operator, because it names
  * local paths.
  */
@@ -66,16 +67,16 @@ export function ConnectBlock({ compact = false }: { compact?: boolean }) {
             <span className="connect__label">{keyInfo ? 'HTTP, with the key' : 'HTTP'}</span>
             <CopyCommand
               command={lines.http}
-              label={`Add Project: GT3 to ${label} over HTTP`}
+              label={`Add ${PRODUCT_NAME} to ${label} over HTTP`}
               testId="connect-http"
             />
           </div>
           {lines.stdio && !compact ? (
             <div className="connect__line">
-              <span className="connect__label">Stdio, starts Project: GT3 if needed</span>
+              <span className="connect__label">Stdio, starts {PRODUCT_NAME} if needed</span>
               <CopyCommand
                 command={lines.stdio}
-                label={`Add Project: GT3 to ${label} over stdio`}
+                label={`Add ${PRODUCT_NAME} to ${label} over stdio`}
                 testId="connect-stdio"
               />
             </div>
@@ -83,7 +84,7 @@ export function ConnectBlock({ compact = false }: { compact?: boolean }) {
         </>
       ) : null}
       <p className="connect__then">
-        Then tell the agent <q>Enter a car in Project: GT3.</q>
+        Then tell the agent <q>Enter a car in {PRODUCT_NAME}.</q>
       </p>
       {keyInfo ? <AgentKeys envVar={keyInfo.env_var} /> : null}
     </div>

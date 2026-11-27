@@ -12,7 +12,7 @@
  * of such cars top out under 125 km/h at redline. The random baseline is meant
  * to be the average random car, not the average random encoding.
  */
-import type { Design, Ruleset } from '@gt3/shared';
+import type { Design, Ruleset } from '@paddock/shared';
 import { Rng } from './rng.js';
 import {
   clamp,

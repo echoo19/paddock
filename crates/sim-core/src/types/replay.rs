@@ -34,13 +34,13 @@ pub struct Replay {
     pub hash: String,
 }
 
-/// The replay format constant, `gt3-replay-1`.
+/// The replay format constant, `paddock-replay-1`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
 #[serde(remote = "Self")]
 pub enum ReplayFormat {
     #[default]
-    #[serde(rename = "gt3-replay-1")]
-    Gt3Replay1,
+    #[serde(rename = "paddock-replay-1")]
+    PaddockReplay1,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -51,7 +51,7 @@ pub enum ReplayKind {
     Race,
 }
 
-/// Channel order of every frame in format `gt3-replay-1`.
+/// Channel order of every frame in format `paddock-replay-1`.
 pub const REPLAY_CHANNELS: [&str; 12] = [
     "x_cm",
     "y_cm",

@@ -1,5 +1,5 @@
 //! Racecraft tests: the standard driver in races (`race::run_race`, contact on), at a scale the
-//! normal test pass can afford. `GT3_RACE_SEEDS=<n>` runs the gate measurements over `n`
+//! normal test pass can afford. `PADDOCK_RACE_SEEDS=<n>` runs the gate measurements over `n`
 //! seeds instead of the default few and prints the per-seed results and the distribution of
 //! places the fast car gains.
 
@@ -14,7 +14,7 @@ use crate::{
     CarSpec, Design, IncidentType, RaceCar, RaceRequest, RaceResponse, Ruleset, RunStatus, Track,
 };
 
-const RULES: &str = include_str!("../../../../rules/gt3-v1.json");
+const RULES: &str = include_str!("../../../../rules/paddock-gt-v1.json");
 const REFERENCE: &str = include_str!("../../../../schemas/examples/design.reference.json");
 const MINIMAL: &str = include_str!("../../../../schemas/examples/design.minimal.json");
 const TRACKS: [(&str, &str); 3] = [
@@ -66,12 +66,12 @@ fn lap_of(d: &Value, track: &TrackModel) -> f64 {
 
 /// The race gate's fast car: of a few engine, tire, and wing choices, the legal design whose
 /// theoretical lap is closest to `share` of the field's mean (0.98 for the gate's 2%).
-/// Under GT3 v1 nothing on this grid is 4% quicker than the reference itself, so the
+/// Under Paddock GT v1 nothing on this grid is 4% quicker than the reference itself, so the
 /// two-car tests race it against [`slow_reference`].
 fn fast_car(field: &[Value], track: &TrackModel, share: f64) -> Value {
     let mean = field.iter().map(|d| lap_of(d, track)).sum::<f64>() / field.len() as f64;
     let mut best: Option<(f64, Value)> = None;
-    // Medium and hard tires only: a soft tire wears so fast under GT3 v1 that its fresh
+    // Medium and hard tires only: a soft tire wears so fast under Paddock GT v1 that its fresh
     // lap overstates its pace over a race by a percent or more.
     for engine in [3, 4, 5] {
         for compound in ["medium", "hard"] {
@@ -171,7 +171,7 @@ fn dnfs(r: &RaceResponse) -> usize {
 }
 
 fn seeds_from_env(default: u32) -> u32 {
-    std::env::var("GT3_RACE_SEEDS")
+    std::env::var("PADDOCK_RACE_SEEDS")
         .ok()
         .and_then(|v| v.parse().ok())
         .unwrap_or(default)
@@ -275,8 +275,8 @@ fn gate_on(name: &str, seeds: u32, laps: u32, check_hash: bool) -> GateStats {
 #[test]
 fn gate_races_finish_with_repeatable_hashes() {
     let seeds = seeds_from_env(2);
-    // `GT3_RACE_TRACK=<name>` measures one track only.
-    let only = std::env::var("GT3_RACE_TRACK").ok();
+    // `PADDOCK_RACE_TRACK=<name>` measures one track only.
+    let only = std::env::var("PADDOCK_RACE_TRACK").ok();
     let all: Vec<(&str, GateStats)> = TRACKS
         .iter()
         .filter(|(name, _)| only.as_deref().is_none_or(|o| o == *name))

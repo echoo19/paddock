@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { RaceResult } from '@gt3/shared';
+import type { RaceResult } from '@paddock/shared';
 import {
   cameraAt,
   clearRect,

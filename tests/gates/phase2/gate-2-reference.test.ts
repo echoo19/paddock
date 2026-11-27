@@ -27,8 +27,8 @@ import {
   type Telemetry,
   type Track,
   type TrackGeometry,
-} from '@gt3/shared';
-import { loadWasmSim } from '@gt3/shared/wasm-sim';
+} from '@paddock/shared';
+import { loadWasmSim } from '@paddock/shared/wasm-sim';
 import {
   assertSchema,
   countIncidents,

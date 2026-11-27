@@ -7,15 +7,15 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
-  GT3_STANDARD_V1,
+  PADDOCK_STANDARD_V1,
   SimError,
   type Ruleset,
   type SimEngine,
   type Telemetry,
   type TimeTrialRequest,
-} from '@gt3/shared';
-import { createStubSim } from '@gt3/shared/stub-sim';
-import { loadWasmSim } from '@gt3/shared/wasm-sim';
+} from '@paddock/shared';
+import { createStubSim } from '@paddock/shared/stub-sim';
+import { loadWasmSim } from '@paddock/shared/wasm-sim';
 import { defaultNoiseFloorPath } from '../src/config.js';
 import {
   NOISE_FLOOR_COMMAND,
@@ -89,7 +89,7 @@ function offsetDouble(topSpeed: 'flying' | 'lap1' = 'flying'): SimEngine {
 }
 
 function catalog(sim: SimEngine): TrackCatalog {
-  return new TrackCatalog(sim, tracksDir, GT3_STANDARD_V1.held_out_seeds, () => {});
+  return new TrackCatalog(sim, tracksDir, PADDOCK_STANDARD_V1.held_out_seeds, () => {});
 }
 
 function measure(sim: SimEngine): NoiseFloorFile {

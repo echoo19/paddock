@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://gt3.invalid/schemas/build-log.schema.json",
+  "$id": "https://paddock.dev/schemas/build-log.schema.json",
   "title": "BuildLog",
   "description": "What an agent changed and why, as it goes: passed with a design change (to run_test and submit_entry in the single-agent flow, and with every change a seat makes in a team build, where it is posted to the team radio). A build log is a self-report, not raw chain-of-thought. Each entry's expected effect can be checked afterward by reverting the change in the simulator. Limits (32 entries, 400 characters per reason and per based_on, 4000 for notes) are structural: exceeding one is rejected.",
   "type": "object",

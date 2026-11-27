@@ -5,7 +5,7 @@
  * test time: a replay and telemetry for every recorded test run, fixture
  * standings, and a synthetic mark-heavy stress race.
  *
- * It speaks the server's shapes (@gt3/shared api types) and behaves like
+ * It speaks the server's shapes (@paddock/shared api types) and behaves like
  * the server where it can (archive, remove, import, export change in-memory
  * state and emit the same events). It says so plainly where it cannot: it has
  * exactly one recorded race, so it can only "start" that one.
@@ -35,7 +35,7 @@ import {
   type TestRunSummary,
   type TrackGeometry,
   type TrackSummary,
-} from '@gt3/shared';
+} from '@paddock/shared';
 import type {
   EntryDetail,
   EntrySummary,
@@ -58,7 +58,7 @@ import {
   type Inspection,
   type InspectionRunDetail,
 } from './inspection-types';
-import { sessionModeOf } from '@gt3/shared';
+import { sessionModeOf } from '@paddock/shared';
 import { canonicalJson, sha256Hex } from '../lib/sha256';
 import {
   DataError,
@@ -82,7 +82,7 @@ export const FIXTURE_RULESET_HASH = sha256Hex(canonicalJson(rulesetJson));
 /** Where fixture mode says the server is, for the connect lines. */
 const FIXTURE_ORIGIN = 'http://127.0.0.1:4700';
 /** The public URL of a fixture server that needs agent keys (`?keys=1`). */
-const FIXTURE_PUBLIC_ORIGIN = 'https://gt3.example.test';
+const FIXTURE_PUBLIC_ORIGIN = 'https://paddock.example.test';
 
 type FixtureStandingsFile = Omit<Standings, 'rows' | 'pairs'> & {
   rows: (Omit<StandingRow, 'entry'> & { entry_id: string })[];
@@ -196,7 +196,7 @@ export class FixtureDataSource implements DataSource {
     }
     if (!res.ok) {
       throw new DataError(
-        `Fixture data ${what} is missing (HTTP ${res.status}). Run pnpm --filter @gt3/web fixtures:data.`,
+        `Fixture data ${what} is missing (HTTP ${res.status}). Run pnpm --filter @paddock/web fixtures:data.`,
         res.status,
       );
     }
@@ -271,13 +271,13 @@ export class FixtureDataSource implements DataSource {
   health(): Promise<HealthResponse> {
     return delay({
       ok: true,
-      app: 'gt3',
+      app: 'paddock',
       version: 'fixtures',
       sim_version: this.result.sim_version,
       sim_backend: 'fixtures',
       ruleset: this.result.ruleset,
       ruleset_hash: FIXTURE_RULESET_HASH,
-      protocol: 'gt3-standard-v1',
+      protocol: 'paddock-standard-v1',
       benchmark_locked: false,
       operator: true,
       integrity_problems: 0,
@@ -294,25 +294,26 @@ export class FixtureDataSource implements DataSource {
     const keys = this.opts.agentKeys === true;
     const origin = keys ? FIXTURE_PUBLIC_ORIGIN : FIXTURE_ORIGIN;
     const mcpUrl = `${origin}/mcp`;
-    const stdio = 'node /path/to/gt3/packages/cli/dist/bin.js mcp --data-dir /path/to/gt3-data';
+    const stdio =
+      'node /path/to/paddock/packages/cli/dist/bin.js mcp --data-dir /path/to/paddock-data';
     // The same lines the server builds (packages/server/src/connect.ts).
-    const claudeKey = keys ? ' --header "Authorization: Bearer $GT3_AGENT_KEY"' : '';
-    const codexKey = keys ? ' --bearer-token-env-var GT3_AGENT_KEY' : '';
+    const claudeKey = keys ? ' --header "Authorization: Bearer $PADDOCK_AGENT_KEY"' : '';
+    const codexKey = keys ? ' --bearer-token-env-var PADDOCK_AGENT_KEY' : '';
     return delay({
       mcp_url: mcpUrl,
       claude_code: {
-        http: `claude mcp add --transport http gt3 ${mcpUrl}${claudeKey}`,
-        stdio: `claude mcp add gt3 -- ${stdio}`,
+        http: `claude mcp add --transport http paddock ${mcpUrl}${claudeKey}`,
+        stdio: `claude mcp add paddock -- ${stdio}`,
       },
       codex: {
-        http: `codex mcp add gt3 --url ${mcpUrl}${codexKey}`,
-        stdio: `codex mcp add gt3 -- ${stdio}`,
+        http: `codex mcp add paddock --url ${mcpUrl}${codexKey}`,
+        stdio: `codex mcp add paddock -- ${stdio}`,
       },
       ...(keys
         ? {
             agent_key: {
-              env_var: 'GT3_AGENT_KEY',
-              setup: 'export GT3_AGENT_KEY=<key from gt3 agent-key create>',
+              env_var: 'PADDOCK_AGENT_KEY',
+              setup: 'export PADDOCK_AGENT_KEY=<key from paddock agent-key create>',
             },
           }
         : {}),
@@ -359,7 +360,7 @@ export class FixtureDataSource implements DataSource {
 
   rules(): Promise<RulesInfo> {
     const ruleset = rulesetJson as unknown as Ruleset;
-    // What gt3-standard-v1 publishes: 3 public tracks, 5 held out.
+    // What paddock-standard-v1 publishes: 3 public tracks, 5 held out.
     return delay({
       ruleset,
       scoring: {
@@ -425,7 +426,7 @@ export class FixtureDataSource implements DataSource {
     } catch (e) {
       return rejectWith(
         new DataError(
-          `That file is not a Project: GT3 entry. ${e instanceof Error ? e.message : String(e)}`,
+          `That file is not a Paddock entry. ${e instanceof Error ? e.message : String(e)}`,
           400,
           'invalid_arguments',
         ),
@@ -536,7 +537,7 @@ export class FixtureDataSource implements DataSource {
     }
     return rejectWith(
       new DataError(
-        `Fixture mode has one recorded race: all ${want.length} sample entries on ${this.track.name}, ${this.result.laps} laps. Start the Project: GT3 server to race any other line-up.`,
+        `Fixture mode has one recorded race: all ${want.length} sample entries on ${this.track.name}, ${this.result.laps} laps. Start the Paddock server to race any other line-up.`,
         409,
         'fixture_only',
       ),
@@ -626,7 +627,7 @@ export class FixtureDataSource implements DataSource {
             ...base,
             status: 'done',
             error:
-              'Fixture mode shows the progress display only. No races were run and standings did not change. Start the Project: GT3 server to run a real gauntlet.',
+              'Fixture mode shows the progress display only. No races were run and standings did not change. Start the Paddock server to run a real gauntlet.',
           }
         : { ...base, status: 'running' };
     if (done > 0)
@@ -759,7 +760,7 @@ export class FixtureDataSource implements DataSource {
       sim_version: entry.sim_version,
       ruleset: entry.ruleset,
       ruleset_hash: FIXTURE_RULESET_HASH,
-      protocol: 'gt3-standard-v1',
+      protocol: 'paddock-standard-v1',
       created_at: entry.created_at,
       last_call_at: entry.build_history.at(-1)?.at ?? entry.submitted_at,
       calls: entry.build_history.length,
@@ -998,7 +999,7 @@ class LiveSession {
       sim_version: this.source.sim_version,
       ruleset: this.source.ruleset,
       ruleset_hash: FIXTURE_RULESET_HASH,
-      protocol: 'gt3-standard-v1',
+      protocol: 'paddock-standard-v1',
       created_at: this.startedAt,
       last_call_at: this.items.at(-1)?.at ?? this.startedAt,
       calls: this.items.length,

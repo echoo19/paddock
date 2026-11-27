@@ -2,7 +2,7 @@
   "entry_id": "ent_example",
   "status": "complete",
   "sim_version": "0.6.0",
-  "ruleset": "gt3-v1",
+  "ruleset": "paddock-gt-v1",
   "ruleset_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
   "laps": 3,
   "seed": 20261123,

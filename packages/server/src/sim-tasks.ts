@@ -2,7 +2,13 @@
  * The expensive simulator work, shared by the worker threads and the inline
  * pool: run a time trial or a race, and write the replay compressed to disk.
  */
-import type { RaceRequest, RaceResult, SimEngine, Telemetry, TimeTrialRequest } from '@gt3/shared';
+import type {
+  RaceRequest,
+  RaceResult,
+  SimEngine,
+  Telemetry,
+  TimeTrialRequest,
+} from '@paddock/shared';
 import { writeJsonGz } from './util.js';
 
 export type SimTask =

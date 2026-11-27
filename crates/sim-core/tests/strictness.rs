@@ -16,7 +16,7 @@ fn reference_design() -> Value {
 }
 
 fn ruleset() -> Value {
-    read_repo_json("rules/gt3-v1.json")
+    read_repo_json("rules/paddock-gt-v1.json")
 }
 
 fn track() -> Value {
@@ -185,11 +185,11 @@ fn replay_channels_must_match_exactly() {
 #[test]
 fn format_constants_are_enforced() {
     let mut replay = read_repo_json("schemas/examples/replay.example.json");
-    replay["format"] = json!("gt3-replay-2");
+    replay["format"] = json!("paddock-replay-2");
     assert!(serde_json::from_value::<Replay>(replay).is_err());
 
     let mut entry = read_repo_json("schemas/examples/entry.example.json");
-    entry["format"] = json!("gt3-entry-0");
+    entry["format"] = json!("paddock-entry-0");
     assert!(serde_json::from_value::<Entry>(entry).is_err());
 }
 

@@ -7,7 +7,7 @@
  * back what the same seat changed earlier is an undo, and reads as one.
  * Pure functions.
  */
-import type { TeamChange, TeamDecision } from '@gt3/shared';
+import type { TeamChange, TeamDecision } from '@paddock/shared';
 
 /** Seconds below which a cost is level: the sign of a smaller one says nothing. */
 export const LEVEL_S = 0.05;

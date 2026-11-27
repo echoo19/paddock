@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { validateAs } from '@gt3/shared';
-import { loadWasmSim } from '@gt3/shared/wasm-sim';
+import { validateAs } from '@paddock/shared';
+import { loadWasmSim } from '@paddock/shared/wasm-sim';
 import { buildEntries, entryText, ROLES } from '../src/entries.js';
 import { ENTRIES_DIR, entryFileName, readData } from '../src/files.js';
 import { contentHash, loadRuleset } from '../src/protocol.js';

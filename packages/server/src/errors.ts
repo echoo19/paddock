@@ -1,4 +1,4 @@
-import { SimError, type ToolError, type ToolErrorCode } from '@gt3/shared';
+import { SimError, type ToolError, type ToolErrorCode } from '@paddock/shared';
 import { errorMessage } from './util.js';
 
 /** A refusal or error that goes back to the caller as a ToolError. */

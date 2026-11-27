@@ -18,7 +18,7 @@ use common::{SchemaSet, read_repo_json};
 fn request(track: Value, laps: u32) -> TimeTrialRequest {
     serde_json::from_value(json!({
         "design": read_repo_json("schemas/examples/design.reference.json"),
-        "ruleset": read_repo_json("rules/gt3-v1.json"),
+        "ruleset": read_repo_json("rules/paddock-gt-v1.json"),
         "track": track, "laps": laps, "seed": 5,
     }))
     .unwrap()

@@ -1182,7 +1182,7 @@ function buildRaceResult(
       ? { car_id: fastestCar.spec.car_id, lap: fastest.lap, time_s: round(fastest.time, 3) }
       : undefined;
   const resultHash = hashOf(
-    `gt3-result-1\n${input.simVersion}\n${request}\n`,
+    `paddock-result-1\n${input.simVersion}\n${request}\n`,
     JSON.stringify(classification),
     JSON.stringify(fastestLap ?? null),
   );

@@ -1,4 +1,4 @@
-import { escapeUnsafe, sessionModeOf } from '@gt3/shared';
+import { escapeUnsafe, sessionModeOf } from '@paddock/shared';
 import {
   ArrowRight,
   CaretLeft,
@@ -16,7 +16,7 @@ import type {
   Ruleset,
   Telemetry,
   Verification,
-} from '@gt3/shared';
+} from '@paddock/shared';
 import { CarPixel } from '../components/CarPixel';
 import { DivergingBars, LineChart } from '../components/charts';
 import {
@@ -247,7 +247,7 @@ function EntryHeader({
     );
     const a = document.createElement('a');
     a.href = url;
-    a.download = `${entry.id}.gt3-entry.json`;
+    a.download = `${entry.id}.paddock-entry.json`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   };

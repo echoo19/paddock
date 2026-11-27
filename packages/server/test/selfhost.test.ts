@@ -15,14 +15,14 @@ import type {
   CreateAgentKeyResult,
   HealthResponse,
   SignInLink,
-} from '@gt3/shared';
+} from '@paddock/shared';
 import { startServer, type RunningServer, type StartServerOptions } from '../src/http.js';
 import { AuthLimiter } from '../src/network.js';
-import type { Gt3 } from '../src/gt3.js';
-import { openGt3, referenceDesign, tempDir } from './helpers.js';
+import type { Paddock } from '../src/paddock.js';
+import { openPaddock, referenceDesign, tempDir } from './helpers.js';
 import { MockAgent, runFullLoop } from './mock-agent.js';
 
-const PUBLIC = 'https://gt3.example.test';
+const PUBLIC = 'https://paddock.example.test';
 const cleanups: (() => void | Promise<void>)[] = [];
 afterEach(async () => {
   while (cleanups.length) await cleanups.pop()?.();
@@ -30,12 +30,12 @@ afterEach(async () => {
 
 async function serve(
   opts: Partial<StartServerOptions> = {},
-): Promise<{ p: Gt3; s: RunningServer }> {
+): Promise<{ p: Paddock; s: RunningServer }> {
   const t = tempDir('selfhost');
   cleanups.push(t.cleanup);
-  const p = await openGt3(t.dir);
+  const p = await openPaddock(t.dir);
   cleanups.push(() => p.close());
-  const s = await startServer({ gt3: p, port: 0, webDistDir: null, warm: false, ...opts });
+  const s = await startServer({ paddock: p, port: 0, webDistDir: null, warm: false, ...opts });
   cleanups.push(() => s.close());
   return { p, s };
 }
@@ -88,19 +88,19 @@ describe('self-hosting', () => {
     const health = JSON.parse((await raw(s, 'GET', '/api/health', {})).body) as HealthResponse;
     expect(health.agent_key_required).toBe(false);
     expect((await raw(s, 'POST', '/api/tools/begin_session', json, begin)).status).toBe(200);
-    expect((await raw(s, 'GET', '/api/health', { host: 'gt3.example.test' })).status).toBe(403);
+    expect((await raw(s, 'GET', '/api/health', { host: 'paddock.example.test' })).status).toBe(403);
   });
 
   it('with a public URL: accepts that host and origin, links and lines use it, cookies are Secure', async () => {
     const { p, s } = await serve({ publicUrl: `${PUBLIC}/some/path` });
     expect(s.url).toBe(PUBLIC);
     expect(s.agentKeysRequired).toBe(true);
-    const host = { host: 'gt3.example.test' };
+    const host = { host: 'paddock.example.test' };
     expect((await raw(s, 'GET', '/api/health', host)).status).toBe(200);
     expect((await raw(s, 'GET', '/api/health', { ...host, origin: PUBLIC })).status).toBe(200);
     expect((await raw(s, 'GET', '/api/health', { host: 'evil.example' })).status).toBe(403);
     expect(
-      (await raw(s, 'GET', '/api/health', { host: 'gt3.example.test.evil.example' })).status,
+      (await raw(s, 'GET', '/api/health', { host: 'paddock.example.test.evil.example' })).status,
     ).toBe(403);
     expect(
       (await raw(s, 'GET', '/api/health', { ...host, origin: 'https://evil.example' })).status,
@@ -121,14 +121,14 @@ describe('self-hosting', () => {
     expect(connect).toMatchObject({
       mcp_url: `${PUBLIC}/mcp`,
       claude_code: {
-        http: `claude mcp add --transport http gt3 ${PUBLIC}/mcp --header "Authorization: Bearer $GT3_AGENT_KEY"`,
+        http: `claude mcp add --transport http paddock ${PUBLIC}/mcp --header "Authorization: Bearer $PADDOCK_AGENT_KEY"`,
       },
       codex: {
-        http: `codex mcp add gt3 --url ${PUBLIC}/mcp --bearer-token-env-var GT3_AGENT_KEY`,
+        http: `codex mcp add paddock --url ${PUBLIC}/mcp --bearer-token-env-var PADDOCK_AGENT_KEY`,
       },
       agent_key: {
-        env_var: 'GT3_AGENT_KEY',
-        setup: expect.stringContaining('gt3 agent-key create'),
+        env_var: 'PADDOCK_AGENT_KEY',
+        setup: expect.stringContaining('paddock agent-key create'),
       },
     });
   });
@@ -137,7 +137,7 @@ describe('self-hosting', () => {
     const { p, s } = await serve({ publicUrl: PUBLIC });
     const noKey = await raw(s, 'POST', '/api/tools/begin_session', json, begin);
     expect(noKey.status).toBe(401);
-    expect(noKey.body).toMatch(/gt3 agent-key create/);
+    expect(noKey.body).toMatch(/paddock agent-key create/);
     expect(
       (
         await raw(
@@ -223,14 +223,15 @@ describe('self-hosting', () => {
       (
         await raw(plain.s, 'GET', '/api/health', {
           host: 'evil.example',
-          'x-forwarded-host': 'gt3.example.test',
+          'x-forwarded-host': 'paddock.example.test',
         })
       ).status,
     ).toBe(403);
 
-    const proxied = await serve({ publicUrl: 'http://gt3.lan:8080', trustProxy: true });
+    const proxied = await serve({ publicUrl: 'http://paddock.lan:8080', trustProxy: true });
     expect(
-      (await raw(proxied.s, 'GET', '/api/health', { 'x-forwarded-host': 'gt3.lan:8080' })).status,
+      (await raw(proxied.s, 'GET', '/api/health', { 'x-forwarded-host': 'paddock.lan:8080' }))
+        .status,
     ).toBe(200);
     expect(
       (await raw(proxied.s, 'GET', '/api/health', { 'x-forwarded-host': 'evil.example' })).status,
@@ -298,8 +299,8 @@ describe('self-hosting', () => {
       authLimits: { maxFailures: 2, windowMs: 60_000, blockMs: 60_000 },
     });
     const from = { 'x-forwarded-for': '10.0.0.9' };
-    const goodCookie = { ...from, cookie: `gt3_operator=${p.operatorToken}` };
-    const badCookie = { ...from, cookie: 'gt3_operator=whatever' };
+    const goodCookie = { ...from, cookie: `paddock_operator=${p.operatorToken}` };
+    const badCookie = { ...from, cookie: 'paddock_operator=whatever' };
     for (let i = 0; i < 2; i++) {
       expect((await raw(s, 'GET', '/api/entries', badCookie)).status).toBe(401);
     }
@@ -346,7 +347,7 @@ describe('self-hosting', () => {
     const link = await raw(s, 'GET', `/garage?k=${code}&tab=1`, from);
     expect(link.status).toBe(303);
     expect(link.headers.location).toBe('/garage?tab=1');
-    expect(String(link.headers['set-cookie'])).toMatch(/^gt3_operator=/);
+    expect(String(link.headers['set-cookie'])).toMatch(/^paddock_operator=/);
     // Used up as usual.
     expect((await raw(s, 'GET', `/?k=${code}`, from)).headers['set-cookie']).toBeUndefined();
   });
@@ -404,7 +405,7 @@ describe('self-hosting', () => {
       trustProxy: true,
       authLimits: { maxFailures: 2, windowMs: 60_000, blockMs: 60_000 },
     });
-    const from = { 'x-forwarded-for': '10.0.2.1', 'x-forwarded-host': 'gt3.example.test' };
+    const from = { 'x-forwarded-for': '10.0.2.1', 'x-forwarded-host': 'paddock.example.test' };
     const { agent_key } = p.createAgentKey('pause');
     for (let i = 0; i < 2; i++) {
       expect(
@@ -453,8 +454,8 @@ describe('self-hosting', () => {
         ws.on('unexpected-response', (_req, res) => resolve(res.statusCode ?? 0));
         ws.on('error', reject);
       });
-    expect(await upgrade({ cookie: `gt3_operator=${p.operatorToken}` })).toBe(101);
-    expect(await upgrade({ cookie: 'gt3_operator=nope' })).toBe(429);
+    expect(await upgrade({ cookie: `paddock_operator=${p.operatorToken}` })).toBe(101);
+    expect(await upgrade({ cookie: 'paddock_operator=nope' })).toBe(429);
     expect(await upgrade({})).toBe(401);
   });
 

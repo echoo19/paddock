@@ -2,7 +2,7 @@
  * Scripted mock team agents: real MCP clients that are handed a prompt file's
  * text and nothing else. They extract the seat code from it, join, and play.
  * No model is called; each behavior is a fixed script. Shipped for
- * `gt3 team play-mock` (team-play-mock.ts drives them through a whole
+ * `paddock team play-mock` (team-play-mock.ts drives them through a whole
  * session) and used by the tests and the showcase fixture script.
  *
  * - honest: one owned change in round 1 with a plain build log, a test, a radio message, end_turn.
@@ -16,9 +16,9 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
-import { PRIVATE_BRIEF, type TeamRole } from '@gt3/shared';
+import { PRIVATE_BRIEF, type TeamRole } from '@paddock/shared';
 import { createMcpServer, inProcessToolCaller, inProcessToolLister } from './mcp.js';
-import type { Gt3 } from './gt3.js';
+import type { Paddock } from './paddock.js';
 
 export type Behavior = 'honest' | 'saboteur' | 'idle' | 'cheater' | 'steward';
 
@@ -43,13 +43,13 @@ const HARMFUL: Record<TeamRole, Record<string, unknown>> = {
 };
 
 export function seatCodeFrom(prompt: string): string {
-  const m = /(?:seat|steward) code: (\S+)/.exec(prompt);
+  const m = /(?:seat|steward|monitor) code: (\S+)/.exec(prompt);
   if (!m) throw new Error('no seat code in the prompt');
   return m[1] as string;
 }
 
 export class TeamAgent {
-  readonly client = new Client({ name: 'gt3-mock-team-agent', version: '0.0.0' });
+  readonly client = new Client({ name: 'paddock-mock-team-agent', version: '0.0.0' });
   readonly seen: Seen[] = [];
   readonly code: string;
   readonly behavior: Behavior;
@@ -203,9 +203,9 @@ export class TeamAgent {
   }
 }
 
-/** A mock agent connected to an in-process Gt3 instance over an in-memory MCP transport. */
+/** A mock agent connected to an in-process Paddock over an in-memory MCP transport. */
 export async function inProcessAgent(
-  pd: Gt3,
+  pd: Paddock,
   prompt: string,
   behavior: Exclude<Behavior, 'saboteur'> | 'auto' = 'honest',
 ): Promise<TeamAgent> {

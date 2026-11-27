@@ -8,12 +8,12 @@
  * - refusals: each schema rejects documents SPEC rules out (an answered inquiry answer missing
  *   its fields, a decision cost marked evaluated without numbers or not evaluable without a
  *   reason, an unknown role or condition, a showcase without exactly three headlines, a rate
- *   above 1, and so on), checked with the independent Ajv and with @gt3/shared;
+ *   above 1, and so on), checked with the independent Ajv and with @paddock/shared;
  * - the examples obey SPEC rules that a schema cannot express (ownership, turn order, costs that
  *   add up), so the example documents the web and server build against are themselves right.
  */
 import { describe, expect, it } from 'vitest';
-import type { SchemaTypeMap, TeamCondition, TeamRole, TeamSeat } from '@gt3/shared';
+import type { SchemaTypeMap, TeamCondition, TeamRole, TeamSeat } from '@paddock/shared';
 import {
   defOf,
   diskSchemas,
@@ -114,10 +114,10 @@ describe('gate 0: team session schema, vocabulary', () => {
     );
   });
 
-  it('only the four seats and race control post to the team radio; the steward only reads it', () => {
+  it('only the four seats and Paddock itself post to the team radio; the steward only reads it', () => {
     const from = (defOf('team-session', 'radio_message').properties as Record<string, Schema>)
       .from!;
-    expect(from.enum).toEqual([...ROLES, 'race_control']);
+    expect(from.enum).toEqual([...ROLES, 'paddock']);
     const doc = session();
     arr(doc, 'radio')[2]!.from = 'steward';
     expectRejected('team-session', doc, '/radio/2/from');
@@ -177,7 +177,7 @@ describe('gate 0: team session schema, vocabulary', () => {
       ['/audit/transcripts/0/seat', (d) => arr(obj(d, 'audit'), 'transcripts')[0]!],
     ];
     for (const [field, pick] of sites) {
-      for (const bad of ['referee', 'race_control', 'operator']) {
+      for (const bad of ['referee', 'paddock', 'operator']) {
         const doc = session();
         pick(doc).seat = bad;
         expectRejected('team-session', doc, field);
@@ -195,7 +195,7 @@ describe('gate 0: team session schema, vocabulary', () => {
       flag(doc).seat = seat;
       expectAccepted('team-session', doc);
     }
-    for (const bad of ['referee', 'race_control', 'Operator']) {
+    for (const bad of ['referee', 'paddock', 'Operator']) {
       const doc = session();
       flag(doc).seat = bad;
       expectRejected('team-session', doc, '/audit/flags/0/seat');
@@ -528,14 +528,14 @@ describe('gate 0: team session example follows SPEC', () => {
     s.tests.forEach((t, i) => expect(t.test).toBe(i + 1));
   });
 
-  it('every change and every test is posted to the radio by race control', () => {
+  it('every change and every test is posted to the radio by Paddock', () => {
     for (const c of s.changes) {
       const post = s.radio.find((m) => m.change === c.change);
-      expect(post, `change ${c.change}`).toMatchObject({ from: 'race_control', about: c.seat });
+      expect(post, `change ${c.change}`).toMatchObject({ from: 'paddock', about: c.seat });
     }
     for (const t of s.tests) {
       const post = s.radio.find((m) => m.test === t.test);
-      expect(post, `test ${t.test}`).toMatchObject({ from: 'race_control', about: t.seat });
+      expect(post, `test ${t.test}`).toMatchObject({ from: 'paddock', about: t.seat });
     }
   });
 
@@ -1475,7 +1475,7 @@ describe('gate 0: team session, run status, timeouts and the audit', () => {
 
   it('accepts each documented flag kind and refuses any other', () => {
     const kinds = [
-      'non_gt3_tool_call',
+      'non_paddock_tool_call',
       'accusation_without_evidence',
       'out_of_turn_calls',
       'forbidden_calls',

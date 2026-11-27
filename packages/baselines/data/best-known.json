@@ -1,11 +1,11 @@
 {
-  "format": "gt3-best-known-1",
+  "format": "paddock-best-known-1",
   "records": [
     {
       "source": "best-known.json",
       "sim_version": "0.6.0",
-      "ruleset_id": "gt3-v1",
-      "ruleset_hash": "31917a7130315379018f3b1ba928ccc82d0d9ee850e47ee67b97d69249f3a434",
+      "ruleset_id": "paddock-gt-v1",
+      "ruleset_hash": "e844a4f162816668bb8b0f42f8dc712e079c8323cbd60c1e962cfdb1d36eb0dc",
       "laps": 3,
       "run_seed": 20261123,
       "tracks": [
@@ -29,7 +29,7 @@
         { "track_id": "long-reach", "scored_s": 162.692, "status": "finished" }
       ],
       "design": {
-        "ruleset": "gt3-v1",
+        "ruleset": "paddock-gt-v1",
         "chassis": {
           "wheelbase_m": 2.2,
           "track_width_m": 1.51,

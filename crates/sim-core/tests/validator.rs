@@ -12,7 +12,7 @@ use common::{SchemaSet, read_repo_json};
 type Edit = Box<dyn Fn(&mut Value)>;
 
 fn rules_value() -> Value {
-    read_repo_json("rules/gt3-v1.json")
+    read_repo_json("rules/paddock-gt-v1.json")
 }
 
 fn rules() -> Ruleset {
@@ -284,7 +284,7 @@ fn every_kind_of_error_names_its_field() {
             ValidationErrorCode::UnknownField,
         ),
         (
-            Box::new(|d| d["ruleset"] = json!("gt3-v2")),
+            Box::new(|d| d["ruleset"] = json!("paddock-gt-v2")),
             "/ruleset",
             ValidationErrorCode::WrongRuleset,
         ),
@@ -402,7 +402,7 @@ fn budget_and_minimum_mass() {
         "derived numbers still help fix the design"
     );
 
-    // Exactly at the cap is fine. Under gt3-v1: engine tier 4, RWD, soft, standard
+    // Exactly at the cap is fine. Under paddock-gt-v1: engine tier 4, RWD, soft, standard
     // width, brake tier 3, aero 10/100.
     let mut at_cap = reference();
     at_cap["powertrain"]["engine_tier"] = json!(4);
@@ -524,7 +524,7 @@ fn nonsense_rulesets_are_invalid_ruleset() {
             "efficiency",
         ),
         (Box::new(|r| r["budget_cap"] = json!(0)), "budget_cap"),
-        (Box::new(|r| r["id"] = json!("GT3 v1")), "id"),
+        (Box::new(|r| r["id"] = json!("Paddock GT")), "id"),
     ];
     for (edit, needle) in edits {
         let mut value = rules_value();

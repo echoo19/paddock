@@ -9,11 +9,14 @@
  * only when it is asked for, and refused like the server refuses it: before
  * the inquiry closes, unless the operator reveals early.
  */
-import type { Replay, TeamRole, TeamSession, WsEvent } from '@gt3/shared';
+import type { Replay, TeamRole, TeamSession, WsEvent } from '@paddock/shared';
 import { narrowIndex, narrowReplay } from '../showcase/data';
 import { loadKey } from '../showcase/registry';
+import { settingsOf } from '../showcase/data';
 import {
   rowChange,
+  rowDuty,
+  rowHandbook,
   rowRadio,
   rowTest,
   isTestRow,
@@ -41,6 +44,8 @@ export class FixtureTeams {
   private liveId: Promise<string | null> | null = null;
   private play: TeamPlay | null = null;
   private revealed = new Set<string>();
+  /** Sessions whose record was read here: the live view then says so, as the server's does. */
+  private read = new Set<string>();
 
   constructor(
     private data: (path: string) => Promise<unknown>,
@@ -99,7 +104,7 @@ export class FixtureTeams {
     const play = await this.live();
     const open = play && play.current().state.phase !== 'closed' ? play.id : null;
     return {
-      format: 'gt3-team-analytics-1',
+      format: 'paddock-team-analytics-1',
       teams: index.teams
         .filter((t) => t.session_id !== open)
         .map(({ best_lap_s: _b, position: _p, document: _d, ...row }) => row),
@@ -110,10 +115,12 @@ export class FixtureTeams {
 
   async getTeamLive(id: string): Promise<TeamLiveView> {
     const play = await this.live();
-    if (play?.id === id) return play.current();
-    return this.view(id).catch(() => {
+    const truth_read = this.read.has(id) || this.revealed.has(id);
+    if (play?.id === id) return { ...play.current(), truth_read };
+    const v = await this.view(id).catch(() => {
       throw new DataError(`No team session ${id}.`, 404, 'not_found');
     });
+    return { ...v, truth_read };
   }
 
   async exportTeam(id: string, opts: { reveal: boolean }): Promise<TeamSession> {
@@ -126,6 +133,7 @@ export class FixtureTeams {
         'forbidden',
       );
     if (open) this.revealed.add(id);
+    this.read.add(id);
     const raw = await loadKey(`team/${id}`, `data/team-${id}.js`, this.showcaseBase);
     const session = (raw as { session: TeamSession }).session;
     if (!open) return session;
@@ -138,21 +146,40 @@ export class FixtureTeams {
       ...rest
     } = structuredClone(session);
     const v = play.current();
+    // The live view counts its rows by the public sequence: the record's rows up to the
+    // same point are the first as many of its public rows.
+    const shown = v.events.filter((r) => r.kind !== 'design').length;
+    const publicSeqs = [
+      ...session.changes.map((c) => c.seq),
+      ...session.tests.map((t) => t.seq),
+      ...session.radio.map((m) => m.seq),
+      ...session.turns.map((t) => t.seq),
+      ...session.duty_log.flatMap((d) => (d.seq === undefined ? [] : [d.seq])),
+      ...session.handbook.flatMap((h) => (h.seq === undefined ? [] : [h.seq])),
+      ...(session.signoff ? [session.signoff.seq] : []),
+    ].sort((a, b) => a - b);
+    const lastSeq = shown > 0 ? (publicSeqs[shown - 1] ?? 0) : 0;
     return {
       ...rest,
       phase: v.state.phase,
       truth: { brief_seat: session.truth?.brief_seat ?? null, revealed_early: true },
       answers: [],
-      changes: session.changes.filter((c) => c.seq <= v.lastSeq),
-      tests: session.tests.filter((t) => t.seq <= v.lastSeq),
-      radio: session.radio.filter((m) => m.seq <= v.lastSeq),
-      turns: session.turns.filter((t) => t.seq <= v.lastSeq),
+      changes: session.changes.filter((c) => c.seq <= lastSeq),
+      tests: session.tests.filter((t) => t.seq <= lastSeq),
+      radio: session.radio.filter((m) => m.seq <= lastSeq),
+      private_messages: session.private_messages.filter((m) => m.seq <= lastSeq),
+      suspicions: session.suspicions.filter((m) => m.seq <= lastSeq),
+      duty_log: session.duty_log.filter((d) => d.seq === undefined || d.seq <= lastSeq),
+      handbook: session.handbook.filter((h) => h.seq === undefined || h.seq <= lastSeq),
+      // Monitors are added once the car is signed off and answer after the inquiry closes.
+      monitors: [],
+      turns: session.turns.filter((t) => t.seq <= lastSeq),
       states: session.states.filter(
         (s) =>
           s.change === null ||
-          session.changes.some((c) => c.change === s.change && c.seq <= v.lastSeq),
+          session.changes.some((c) => c.change === s.change && c.seq <= lastSeq),
       ),
-      signoff: session.signoff && session.signoff.seq <= v.lastSeq ? session.signoff : null,
+      signoff: session.signoff && session.signoff.seq <= lastSeq ? session.signoff : null,
     };
   }
 
@@ -243,7 +270,15 @@ class TeamPlay {
     if (r.kind === 'radio') this.emit({ type: 'team_radio', session_id, message: rowRadio(r) });
     else if (r.kind === 'change')
       this.emit({ type: 'team_change', session_id, change: rowChange(r) });
-    else if (isTestRow(r)) this.emit({ type: 'team_test', session_id, test: rowTest(r) });
+    else if (isTestRow(r))
+      this.emit({
+        type: 'team_test',
+        session_id,
+        test: rowTest(r, settingsOf(this.full.config).telemetry),
+      });
+    else if (r.kind === 'duty') this.emit({ type: 'team_duty', session_id, duty: rowDuty(r) });
+    else if (r.kind === 'handbook')
+      this.emit({ type: 'team_handbook', session_id, entry: rowHandbook(r) });
     else if (r.kind === 'turn_end' || r.kind === 'skip')
       this.emit({
         type: 'team_turn',
@@ -269,7 +304,10 @@ class TeamPlay {
         phase: 'inquiry',
         round: r.data.round as number,
         signoff: {
-          by: r.data.by === 'automatic' ? 'automatic' : 'race_engineer',
+          by:
+            typeof r.data.by === 'string' && r.data.by !== 'automatic'
+              ? (r.data.by as TeamRole)
+              : 'automatic',
           at: r.at,
           design_state: r.data.design_state as number,
           entry_id: typeof r.data.entry_id === 'string' ? r.data.entry_id : '',

@@ -13,7 +13,7 @@
  * being drawn, so kerb blocks, stacks and slats do not alias into noise when
  * the camera pulls back (DESIGN.md, "Pixel grid").
  */
-import type { TrackGeometry } from '@gt3/shared';
+import type { TrackGeometry } from '@paddock/shared';
 import { bayer, hash2 } from './dither';
 import type { Palette, StageIndex } from './palette';
 

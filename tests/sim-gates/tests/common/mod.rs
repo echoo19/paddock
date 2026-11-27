@@ -1,5 +1,5 @@
 //! Shared helpers for the gate 1 suites: an independent closed-form model of a car computed
-//! straight from `rules/gt3-v1.json` and a design (SPEC.md "Car design and regulations",
+//! straight from `rules/paddock-gt-v1.json` and a design (SPEC.md "Car design and regulations",
 //! `crates/sim-core/PHYSICS.md` sections 2 to 8), a seeded RNG, and design builders.
 //!
 //! Nothing here calls a sim-core helper to get a prediction. sim-core is used only to build a
@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 use sim_core::{CarSpec, Design, Ruleset};
 use sim_gates::read_json;
 
-pub const RULESET: &str = "gt3-v1";
+pub const RULESET: &str = "paddock-gt-v1";
 
 /// The ruleset as raw JSON. The model reads every number from here by JSON pointer.
 pub fn rules_json() -> Value {
@@ -71,15 +71,15 @@ pub fn car_spec(design: &Value) -> CarSpec {
 }
 
 /// Id of the test-only zero-lift variant of the ruleset.
-pub const ZERO_LIFT: &str = "gt3-v1-zero-lift";
+pub const ZERO_LIFT: &str = "paddock-gt-v1-zero-lift";
 
-/// A test-only variant of gt3-v1 with no body lift (`aero.body_cl_a = 0`) under its own
+/// A test-only variant of paddock-gt-v1 with no body lift (`aero.body_cl_a = 0`) under its own
 /// id (SIM_API.md: a changed ruleset ships under a new id). With the splitter and wing at 0 a car on it
 /// has no downforce at all, which is the "without downforce" cornering case.
 pub fn rules_json_zero_lift() -> Value {
     let mut rules = rules_json();
     rules["id"] = json!(ZERO_LIFT);
-    rules["name"] = json!("GT3 v1, zero lift (test variant)");
+    rules["name"] = json!("Paddock GT v1, zero lift (test variant)");
     rules["components"]["aero"]["body_cl_a"] = json!(0.0);
     rules
 }

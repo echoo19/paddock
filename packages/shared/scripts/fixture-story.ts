@@ -292,7 +292,7 @@ export function storyFixtures(
       build_log: { entries: [], notes: 'Submitting the last tested car.' },
     });
     const entry: Entry = {
-      format: 'gt3-entry-1',
+      format: 'paddock-entry-1',
       id: s.id,
       name: s.name,
       kind: 'agent',
@@ -342,7 +342,7 @@ export function storyFixtures(
       name: 'Reference',
       design: reference,
       model: 'baseline',
-      harness: 'gt3',
+      harness: 'paddock',
     },
     ...sessions.map((x) => {
       const penalty = x.inspection.penalties?.total_s ?? 0;

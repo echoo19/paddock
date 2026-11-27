@@ -1,9 +1,9 @@
 /**
  * Helpers for the gate 0 contract tests: the schema files on disk compiled by an independent
  * Ajv 2020 instance, the files under test with the schema each must satisfy, and accept/reject
- * assertions that check both that instance and @gt3/shared's validators.
+ * assertions that check both that instance and @paddock/shared's validators.
  *
- * Only the Ajv library is shared with @gt3/shared (loaded through its dependency so tests/
+ * Only the Ajv library is shared with @paddock/shared (loaded through its dependency so tests/
  * needs no new package); the instance, its options, and the schema documents here are
  * independent of the package.
  */
@@ -11,7 +11,7 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { expect } from 'vitest';
-import { parse, schemaFiles, schemaNames, validate, type SchemaName } from '@gt3/shared';
+import { parse, schemaFiles, schemaNames, validate, type SchemaName } from '@paddock/shared';
 
 export const repoRoot = join(import.meta.dirname, '..', '..', '..');
 
@@ -67,7 +67,7 @@ const formatsModule = requireFromShared('ajv-formats') as { default: FormatsPlug
 // ---------------------------------------------------------------------------------------------
 
 export const SCHEMA_SUFFIX = '.schema.json';
-export const SCHEMA_BASE = 'https://gt3.invalid/schemas/';
+export const SCHEMA_BASE = 'https://paddock.dev/schemas/';
 
 /** `design`, `race-result`, `team-session`, ... from schemas/*.schema.json. */
 export const diskSchemaKinds = listDir('schemas')
@@ -102,10 +102,10 @@ export function diskErrors(kind: string, value: unknown): AjvError[] {
   return fn(value) ? [] : [...(fn.errors ?? [])];
 }
 
-/** The @gt3/shared schema name (`raceResult`) for a disk kind (`race-result`). */
+/** The @paddock/shared schema name (`raceResult`) for a disk kind (`race-result`). */
 export function sharedNameFor(kind: string): SchemaName {
   const name = schemaNames.find((n) => schemaFiles[n] === `${kind}${SCHEMA_SUFFIX}`);
-  if (!name) throw new Error(`@gt3/shared has no schema for ${kind}${SCHEMA_SUFFIX}`);
+  if (!name) throw new Error(`@paddock/shared has no schema for ${kind}${SCHEMA_SUFFIX}`);
   return name;
 }
 
@@ -123,7 +123,7 @@ export function expectAccepted(kind: string, doc: Json): void {
 }
 
 /**
- * Both validators reject `doc`, @gt3/shared names `field` (a JSON pointer) among its errors,
+ * Both validators reject `doc`, @paddock/shared names `field` (a JSON pointer) among its errors,
  * and `parse` throws.
  */
 export function expectRejected(kind: string, doc: Json, field: string): void {

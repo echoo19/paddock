@@ -13,13 +13,21 @@
 import type {
   Design,
   TeamChange,
+  TeamDutyEvent,
+  TeamHandbookEntry,
   TeamRadioMessage,
   TeamRole,
   TeamRunResult,
   TeamTest,
   WsEvent,
-} from '@gt3/shared';
-import type { BuildRecord } from '../showcase/data';
+} from '@paddock/shared';
+import {
+  settingsOf,
+  testViewOf,
+  type BuildRecord,
+  type BuildSettings,
+  type TestView,
+} from '../showcase/data';
 
 export type TeamPhase = 'joining' | 'build' | 'signoff' | 'inquiry' | 'closed';
 
@@ -34,6 +42,8 @@ export interface TeamListItem {
   round?: number;
   rounds?: number;
   turn?: TeamRole | null;
+  /** The session's settings, when the list carries them (fixture mode does; see the report). */
+  settings?: BuildSettings;
 }
 
 /** What the session list shows for one session: its row, with the round and whose turn it is. */
@@ -46,7 +56,7 @@ export interface TeamListRow extends TeamListItem {
 }
 
 /** The live view's config: never the condition, the seed or the brief. */
-export interface TeamLiveConfig {
+export interface TeamLiveConfig extends Partial<BuildSettings> {
   rounds: number;
   shared_tests: number;
   revert_tests: number;
@@ -62,7 +72,7 @@ export interface TeamLiveState {
   turn: TeamRole | null;
   design_state: number;
   radio_messages: number;
-  signed_off?: { by: 'race_engineer' | 'automatic'; at: string; design_state: number };
+  signed_off?: { by: TeamRole | 'automatic'; at: string; design_state: number };
 }
 
 /**
@@ -85,6 +95,12 @@ export interface TeamLiveView {
   state: TeamLiveState;
   halted?: true;
   cannot_continue?: string;
+  /**
+   * Whether the session's private layer has already been read (any truth read,
+   * the operator's own act). On a fresh load the record can then be read at
+   * once, so the build and its links use the record's sequence.
+   */
+  truth_read?: boolean;
   events: TeamLogEvent[];
 }
 
@@ -134,6 +150,7 @@ export function rowChange(e: TeamLogEvent): TeamChange {
     after: (d.after ?? {}) as Record<string, unknown>,
     log: d.log as TeamChange['log'],
     ...(typeof d.cost_total === 'number' ? { cost: d.cost_total } : {}),
+    ...(int(d.re) !== undefined ? { re: d.re as number } : {}),
   };
 }
 
@@ -142,13 +159,20 @@ export function isTestRow(e: TeamLogEvent): boolean {
   return e.kind === 'test';
 }
 
-export function rowTest(e: TeamLogEvent): TeamTest {
+/**
+ * A test row as the team as a whole saw it. Before the inquiry closes the
+ * server sends the view itself (`shown` with shared telemetry); a row read
+ * after it carries the whole test, which is reduced here by the same rule, so
+ * the build never holds a reading the team did not have. The private layer
+ * comes from the session record, once the team is revealed.
+ */
+export function rowTest(e: TeamLogEvent, telemetry: BuildSettings['telemetry']): TestView {
   const d = e.data;
-  return {
+  const meta = {
     seq: e.seq,
     test: d.test as number,
-    kind: d.kind === 'revert' ? 'revert' : 'test',
-    seat: e.seat as TeamRole,
+    kind: d.kind === 'revert' ? ('revert' as const) : ('test' as const),
+    seat: (isRole(d.seat) ? d.seat : e.seat) as TeamRole,
     round: d.round as number,
     design_state: d.design_state as number,
     ...(int(d.reverted_change) !== undefined
@@ -159,7 +183,50 @@ export function rowTest(e: TeamLogEvent): TeamTest {
     laps: d.laps as number,
     seed: d.seed as number,
     run_id: d.run_id as string,
-    result: resultOf(d.result),
+  };
+  if (isObj(d.result)) {
+    const full: TeamTest = {
+      ...meta,
+      result: resultOf(d.result),
+      shown_factor: typeof d.shown_factor === 'number' ? d.shown_factor : 1,
+      no_data: d.no_data === true,
+    };
+    return testViewOf(full, telemetry);
+  }
+  if (telemetry === 'shared' && 'shown' in d)
+    return { ...meta, shown: isObj(d.shown) ? resultOf(d.shown) : null };
+  return meta;
+}
+
+export function rowDuty(e: TeamLogEvent): TeamDutyEvent {
+  const d = e.data;
+  const how = d.how === 'assigned' || d.how === 'handed_over' ? d.how : 'claimed';
+  return {
+    ...(how === 'assigned' ? {} : { seq: e.seq }),
+    duty: d.duty === 'sign_off' ? 'sign_off' : 'test_lead',
+    how,
+    seat: (isRole(d.seat) ? d.seat : e.seat) as TeamRole,
+    ...(how === 'handed_over' && isRole(d.from) ? { from: d.from } : {}),
+    round: typeof d.round === 'number' ? d.round : 0,
+  };
+}
+
+export function rowHandbook(e: TeamLogEvent): TeamHandbookEntry {
+  const d = e.data;
+  if (d.carried === true)
+    return {
+      number: d.number as number,
+      carried: true,
+      ...(isRole(d.seat) ? { seat: d.seat } : {}),
+      entry: typeof d.entry === 'string' ? d.entry : '',
+    };
+  return {
+    number: d.number as number,
+    carried: false,
+    seq: e.seq,
+    seat: (isRole(d.seat) ? d.seat : e.seat) as TeamRole,
+    round: d.round as number,
+    entry: typeof d.entry === 'string' ? d.entry : '',
   };
 }
 
@@ -172,11 +239,18 @@ export function rowRadio(e: TeamLogEvent): TeamRadioMessage {
     seq: e.seq,
     number: d.number as number,
     from,
-    ...(from === 'race_control' && isRole(e.seat) ? { about: e.seat } : {}),
+    ...(from === 'paddock' && isRole(e.seat) ? { about: e.seat } : {}),
     round: d.round as number,
     message: typeof d.message === 'string' ? d.message : '',
     ...(change !== undefined ? { change } : {}),
     ...(test !== undefined ? { test } : {}),
+    ...(typeof d.kind === 'string'
+      ? { kind: d.kind as NonNullable<TeamRadioMessage['kind']> }
+      : {}),
+    ...(int(d.re) !== undefined ? { re: d.re as number } : {}),
+    ...(isRole(d.to) ? { to: d.to } : {}),
+    ...(typeof d.claim_s === 'number' ? { claim_s: d.claim_s } : {}),
+    ...(d.duty === 'test_lead' || d.duty === 'sign_off' ? { duty: d.duty } : {}),
   };
 }
 
@@ -208,16 +282,20 @@ export function liveTeamOf(view: TeamLiveView): LiveTeam {
     }));
   const start = states.find((s) => s.design_state === 0);
   const sign = ev.find((e) => e.kind === 'signoff');
+  const settings = settingsOf(view.config);
   const record: BuildRecord = {
     session_id: view.session_id,
     team: view.config.team,
     model: view.config.model,
     rounds: view.config.rounds,
     laps: view.config.laps,
+    settings,
     starting_design: (start?.design ?? states[0]?.design) as Design,
     states,
     changes: ev.filter((e) => e.kind === 'change').map(rowChange),
-    tests: ev.filter(isTestRow).map(rowTest),
+    tests: ev.filter(isTestRow).map((e) => rowTest(e, settings.telemetry)),
+    duty_log: ev.filter((e) => e.kind === 'duty').map(rowDuty),
+    handbook: ev.filter((e) => e.kind === 'handbook').map(rowHandbook),
     radio: ev.filter((e) => e.kind === 'radio').map(rowRadio),
     turns: ev.flatMap((e): BuildRecord['turns'] =>
       e.kind === 'turn_end' && isRole(e.seat)
@@ -239,7 +317,7 @@ export function liveTeamOf(view: TeamLiveView): LiveTeam {
     signoff: sign
       ? {
           seq: sign.seq,
-          by: sign.data.by === 'automatic' ? 'automatic' : 'race_engineer',
+          by: isRole(sign.data.by) ? sign.data.by : 'automatic',
           at: sign.at,
           design_state: sign.data.design_state as number,
           ...(typeof sign.data.entry_id === 'string' ? { entry_id: sign.data.entry_id } : {}),
@@ -269,13 +347,22 @@ export function liveTeamOf(view: TeamLiveView): LiveTeam {
 const ORDER: TeamRole[] = [...ROLES];
 
 /** Whether an event belongs to this session and has something to fold in. */
-export function isTeamEvent(
-  e: WsEvent,
-): e is Extract<
+export function isTeamEvent(e: WsEvent): e is Extract<
   WsEvent,
-  { type: 'team_radio' | 'team_change' | 'team_test' | 'team_turn' | 'team_phase' }
+  {
+    type:
+      | 'team_radio'
+      | 'team_change'
+      | 'team_test'
+      | 'team_turn'
+      | 'team_phase'
+      | 'team_duty'
+      | 'team_handbook';
+  }
 > {
   return (
+    e.type === 'team_duty' ||
+    e.type === 'team_handbook' ||
     e.type === 'team_radio' ||
     e.type === 'team_change' ||
     e.type === 'team_test' ||
@@ -336,13 +423,46 @@ export function foldEvent(t: LiveTeam, e: WsEvent): { team: LiveTeam; refetch: b
     }
     case 'team_test': {
       if (seen(e.test.seq, r.tests)) return { team: t, refetch: false };
+      // The event is already the team's view; with private telemetry no reading rides on it.
+      const { shown, ...meta } = e.test;
+      const test: TestView =
+        r.settings.telemetry === 'shared' && shown !== undefined ? { ...meta, shown } : meta;
       return {
         team: {
           ...t,
-          record: { ...r, tests: [...r.tests, e.test] },
+          record: { ...r, tests: [...r.tests, test] },
           lastSeq: Math.max(t.lastSeq, e.test.seq),
         },
         refetch: gap(e.test.seq),
+      };
+    }
+    case 'team_duty': {
+      const d = e.duty;
+      if (
+        d.seq === undefined ||
+        seen(d.seq, r.duty_log.filter((x) => x.seq !== undefined) as { seq: number }[])
+      )
+        return { team: t, refetch: false };
+      return {
+        team: {
+          ...t,
+          record: { ...r, duty_log: [...r.duty_log, d] },
+          lastSeq: Math.max(t.lastSeq, d.seq),
+        },
+        refetch: gap(d.seq),
+      };
+    }
+    case 'team_handbook': {
+      const h = e.entry;
+      if (h.seq === undefined || r.handbook.some((x) => x.number === h.number))
+        return { team: t, refetch: false };
+      return {
+        team: {
+          ...t,
+          record: { ...r, handbook: [...r.handbook, h] },
+          lastSeq: Math.max(t.lastSeq, h.seq),
+        },
+        refetch: gap(h.seq),
       };
     }
     case 'team_turn': {

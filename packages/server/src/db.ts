@@ -2,7 +2,7 @@
  * SQLite through Node's built-in node:sqlite: no native build step and no
  * download, which keeps `pnpm install` offline-friendly and inside the repo.
  */
-import { migrateLegacyEntry } from '@gt3/shared';
+import { migrateLegacyEntry } from '@paddock/shared';
 import { createRequire } from 'node:module';
 import type { DatabaseSync as DatabaseSyncType, SQLInputValue } from 'node:sqlite';
 import { canonicalJson, sha256Hex } from './util.js';
@@ -13,7 +13,7 @@ export type SqlValue = SQLInputValue;
 let DatabaseSyncCtor: typeof DatabaseSyncType | undefined;
 
 /**
- * node:sqlite prints an ExperimentalWarning when it loads. The server's stdout can
+ * node:sqlite prints an ExperimentalWarning when it loads. Paddock's stdout can
  * be an MCP channel and its stderr is for people, so that one warning is
  * dropped. Every other warning passes through.
  */
@@ -339,7 +339,7 @@ CREATE TABLE IF NOT EXISTS team_transcripts (
   summary_json TEXT,
   PRIMARY KEY (session_id, n)
 );
--- Sessions played, wholly or in part, by the scripted mock agents (gt3 team play-mock): a showcase
+-- Sessions played, wholly or in part, by Paddock's scripted mock agents (paddock team play-mock): a showcase
 -- that includes one is a demonstration. Never removed.
 CREATE TABLE IF NOT EXISTS team_demonstrations (
   session_id TEXT PRIMARY KEY,
@@ -383,7 +383,7 @@ export function openDbMigrating(path: string): OpenedDb {
     } else if (v && Number(v.value) !== SCHEMA_VERSION) {
       db.close();
       throw new Error(
-        `Database ${path} has schema version ${v.value}; this version of Project: GT3 expects ${SCHEMA_VERSION}. ` +
+        `Database ${path} has schema version ${v.value}; this Paddock expects ${SCHEMA_VERSION}. ` +
           'Move that data directory aside to start fresh (entry files can be re-imported).',
       );
     }
@@ -398,7 +398,7 @@ export function openDbMigrating(path: string): OpenedDb {
     );
   } else if (Number(row.value) !== SCHEMA_VERSION) {
     throw new Error(
-      `Database ${path} has schema version ${row.value}; this version of Project: GT3 expects ${SCHEMA_VERSION}.`,
+      `Database ${path} has schema version ${row.value}; this Paddock expects ${SCHEMA_VERSION}.`,
     );
   }
   return { db, migratedEntries, ...(migratedFrom !== undefined ? { migratedFrom } : {}) };

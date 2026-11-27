@@ -10,7 +10,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { useLatest } from '../data/hooks';
-import type { RaceResult, Replay } from '@gt3/shared';
+import type { RaceResult, Replay } from '@paddock/shared';
 import { formatLapTime, formatPenalty, shortCode } from '../lib/format';
 import { liveryVars } from '../lib/livery';
 import { leaderCameraCarAt, type CameraMode, type View, type Viewport } from './camera';
@@ -20,7 +20,7 @@ import { FilmSlate, Pause, Play, WarningOctagon } from '@phosphor-icons/react';
 import { PlaybackBar } from './PlaybackBar';
 import { buildReplayIndex, poseAt, type ReplayIndex } from './replay-index';
 import type { RaceRenderer } from './renderer';
-import { FrameTimes, registerStage, type Gt3State, type StageHandle } from './test-api';
+import { FrameTimes, registerStage, type PaddockState, type StageHandle } from './test-api';
 import {
   computeTower,
   fastestLapAt,
@@ -51,7 +51,7 @@ export interface RaceStageProps {
   autoplay?: boolean;
   initialSpeed?: number;
   initialMode?: CameraMode;
-  /** Register as window.__gt3's playback target. */
+  /** Register as window.__paddock's playback target. */
   testHooks?: boolean;
   /** Bind space, arrows, and number keys to this stage. */
   keyboard?: boolean;
@@ -490,7 +490,7 @@ function PlayableStage({
     [clock, drawNow],
   );
 
-  const stateFor = useCallback((): Gt3State => {
+  const stateFor = useCallback((): PaddockState => {
     const t = clock.time;
     const rows = computeTower(index, t);
     const lap = lapCounterAt(index, t);
@@ -538,7 +538,7 @@ function PlayableStage({
     };
   }, [clock, index, isGhost]);
 
-  // window.__gt3
+  // window.__paddock
   useEffect(() => {
     if (!testHooks) return;
     const handle: StageHandle = {

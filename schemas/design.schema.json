@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://gt3.invalid/schemas/design.schema.json",
+  "$id": "https://paddock.dev/schemas/design.schema.json",
   "title": "Design",
-  "description": "A car design. Agents submit this document. Percent fields are 0-100 numbers, not fractions. Ranges here are the hard limits of ruleset gt3-v1; the budget cap and minimum mass are checked by validate_design.",
+  "description": "A car design. Agents submit this document. Percent fields are 0-100 numbers, not fractions. Ranges here are the hard limits of ruleset paddock-gt-v1; the budget cap and minimum mass are checked by validate_design.",
   "type": "object",
   "additionalProperties": false,
   "required": ["ruleset", "chassis", "powertrain", "aero", "tires", "brakes"],
@@ -10,7 +10,7 @@
     "ruleset": {
       "description": "Ruleset id this design targets.",
       "type": "string",
-      "const": "gt3-v1"
+      "const": "paddock-gt-v1"
     },
     "chassis": {
       "type": "object",

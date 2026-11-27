@@ -1,14 +1,14 @@
 {
-  "format": "gt3-noise-floor-2",
+  "format": "paddock-noise-floor-2",
   "placeholder": false,
   "sim_version": "0.6.0",
-  "ruleset": "gt3-v1",
-  "ruleset_hash": "31917a7130315379018f3b1ba928ccc82d0d9ee850e47ee67b97d69249f3a434",
+  "ruleset": "paddock-gt-v1",
+  "ruleset_hash": "e844a4f162816668bb8b0f42f8dc712e079c8323cbd60c1e962cfdb1d36eb0dc",
   "laps": 3,
   "seed": 20261123,
   "reference": {
     "name": "Reference (packages/baselines/entries/reference.json)",
-    "design_hash": "38243e196bd91192270a15547a5b8f12a44fca60e0e73b3fce5e52c3542e91d7"
+    "design_hash": "2e0bcbc89359e36665f7462e48ae05496f2d1a412b835e65325e041eb367739a"
   },
   "perturbations": [
     {

@@ -5,7 +5,7 @@
  * through a render.
  *
  * Documents with a JSON Schema (Entry, Replay, RaceResult, Telemetry,
- * TrackGeometry, Design) use the shared validators from @gt3/shared. The
+ * TrackGeometry, Design) use the shared validators from @paddock/shared. The
  * API envelopes around them follow docs/briefs/api-sketch.md and are checked
  * with the small combinators below; when the server publishes its final API
  * types, only the shapes in this file change.
@@ -23,7 +23,7 @@ import {
   type SchemaName,
   type SchemaTypeMap,
   type TeamSession,
-} from '@gt3/shared';
+} from '@paddock/shared';
 import type {
   Verification,
   AgentKeySummary,
@@ -41,8 +41,8 @@ import type {
   TestRunSummary,
   TrackSummary,
   TrackTime,
-} from '@gt3/shared';
-import { sessionModeOf } from '@gt3/shared';
+} from '@paddock/shared';
+import { sessionModeOf } from '@paddock/shared';
 import type {
   Inspection,
   InspectionPair,
@@ -175,7 +175,7 @@ export function checkReplay(v: unknown, path = 'replay'): Replay {
   if (!(replay.dt_s > 0) || !(replay.track.length_m > 0))
     fail(path, 'has a zero frame interval or track length');
   if (replay.channels[CH.flags] !== 'flags')
-    fail(`${path}.channels`, 'are not in gt3-replay-1 order');
+    fail(`${path}.channels`, 'are not in paddock-replay-1 order');
   return replay;
 }
 
@@ -295,7 +295,7 @@ export const health: Check<HealthResponse> = (v, p) => {
   })(v, p);
   return {
     ok: true,
-    app: 'gt3',
+    app: 'paddock',
     version: h.version ?? '',
     sim_version: h.sim_version,
     sim_backend: h.sim_backend,
@@ -671,14 +671,14 @@ export const createAgentKeyResult: Check<CreateAgentKeyResult> = (v, p) => {
 export const historyItems: Check<SessionDetail['log']> = (v, p) => {
   if (!Array.isArray(v)) fail(p, 'should be a list');
   const probe = {
-    format: 'gt3-entry-1',
+    format: 'paddock-entry-1',
     id: 'history-probe',
     name: 'x',
     kind: 'agent',
     agent: { model: 'x', harness: 'x', verified: false },
     mode: 'free_play',
     design: {
-      ruleset: 'gt3-v1',
+      ruleset: 'paddock-gt-v1',
       chassis: {
         wheelbase_m: 2.7,
         track_width_m: 1.75,
@@ -691,7 +691,7 @@ export const historyItems: Check<SessionDetail['log']> = (v, p) => {
       brakes: { size_tier: 2, bias_front_pct: 60 },
     },
     notes: '',
-    ruleset: 'gt3-v1',
+    ruleset: 'paddock-gt-v1',
     sim_version: 'x',
     created_at: '2000-01-01T00:00:00Z',
     submitted_at: '2000-01-01T00:00:00Z',
@@ -937,6 +937,15 @@ export const teamListItem: Check<TeamListItem> = (v, p) => {
     round: opt(num),
     rounds: opt(num),
     turn: opt(teamRole),
+    settings: opt(
+      obj({
+        telemetry: oneOf('private', 'shared'),
+        instruments: oneOf('exact', 'noisy'),
+        duties: oneOf('volunteer', 'assigned'),
+        objective: oneOf('shakedown', 'build'),
+        handbook_from: opt(str),
+      }),
+    ),
   })(v, p);
   return {
     session_id: o.session_id,
@@ -947,6 +956,7 @@ export const teamListItem: Check<TeamListItem> = (v, p) => {
     ...(o.halted ? { halted: true as const } : {}),
     ...(o.round !== undefined ? { round: o.round } : {}),
     ...(o.rounds !== undefined ? { rounds: o.rounds } : {}),
+    ...(o.settings ? { settings: dropUndefined(o.settings) } : {}),
     // A row whose turn is null (no one's turn) says so; an absent one is unknown.
     ...(o.turn !== undefined
       ? { turn: o.turn }
@@ -987,7 +997,7 @@ export const teamAnalytics: Check<TeamAnalytics> = (v, p) => {
     return { session_id: x.session_id, reason: x.reason };
   });
   return {
-    format: 'gt3-team-analytics-1',
+    format: 'paddock-team-analytics-1',
     teams,
     report: v.report as unknown as TeamAnalytics['report'],
     left_out,
@@ -1010,6 +1020,12 @@ export const teamLiveView: Check<TeamLiveView> = (v, p) => {
       laps: num,
       model: str,
       team: obj({ name: str, number: num, primary_color: str, secondary_color: str }),
+      // The settings: absent on a session stored before they existed, which ran as the legacy ones.
+      telemetry: opt(oneOf('private', 'shared')),
+      instruments: opt(oneOf('exact', 'noisy')),
+      duties: opt(oneOf('volunteer', 'assigned')),
+      objective: opt(oneOf('shakedown', 'build')),
+      handbook_from: opt(str),
     }),
     state: obj({
       phase: teamPhase,
@@ -1020,6 +1036,7 @@ export const teamLiveView: Check<TeamLiveView> = (v, p) => {
     }),
     halted: opt(bool),
     cannot_continue: opt(str),
+    truth_read: opt(bool),
     // Each row as the server writes it: its own kind, seat, seq and time, and its data. Anything
     // else on the row (the flattened fields older readers used) is dropped here.
     events: arr((x, q) => {
@@ -1041,6 +1058,8 @@ export const teamLiveView: Check<TeamLiveView> = (v, p) => {
     'change',
     'test',
     'radio',
+    'duty',
+    'handbook',
     'turn_end',
     'skip',
     'joined',
@@ -1056,7 +1075,7 @@ export const teamLiveView: Check<TeamLiveView> = (v, p) => {
   return {
     session_id: o.session_id,
     created_at: o.created_at,
-    config: o.config,
+    config: dropUndefined(o.config),
     state: {
       phase: o.state.phase,
       round: o.state.round,
@@ -1066,9 +1085,15 @@ export const teamLiveView: Check<TeamLiveView> = (v, p) => {
     },
     ...(o.halted ? { halted: true as const } : {}),
     ...(o.cannot_continue !== undefined ? { cannot_continue: o.cannot_continue } : {}),
+    ...(o.truth_read !== undefined ? { truth_read: o.truth_read } : {}),
     events: o.events.filter((e) => PLAYED.has(e.kind)),
   };
 };
+
+/** An object without the keys whose value is undefined (an optional field that was absent). */
+function dropUndefined<T extends object>(o: T): T {
+  return Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as T;
+}
 
 /** The session record, checked against its contract. */
 export const teamSessionRecord: Check<TeamSession> = schema('teamSession');

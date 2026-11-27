@@ -12,7 +12,7 @@ import { join } from 'node:path';
 import { runInNewContext } from 'node:vm';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
-import type { TeamDecision } from '@gt3/shared';
+import type { TeamDecision } from '@paddock/shared';
 import {
   buildRecordOf,
   bundleSource,
@@ -66,8 +66,8 @@ const dataDir = join(import.meta.dirname, '..', 'fixtures', 'showcase', 'data');
 function readData(file: string): { key: string; value: unknown } {
   let out: { key: string; value: unknown } | undefined;
   const reg = { put: (key: string, value: unknown) => (out = { key, value }) };
-  // Each data file is one call: __gt3Showcase.put(key, json).
-  runInNewContext(readFileSync(join(dataDir, file), 'utf8'), { __gt3Showcase: reg });
+  // Each data file is one call: __paddockShowcase.put(key, json).
+  runInNewContext(readFileSync(join(dataDir, file), 'utf8'), { __paddockShowcase: reg });
   if (!out) throw new Error(`${file} put nothing`);
   return out;
 }
@@ -170,16 +170,24 @@ describe('the build timeline', () => {
   const s = doc(EXPOSED).session;
   const record = buildRecordOf(s);
 
-  it('is a total order by seq over changes, tests, radio, turn ends and the sign-off', () => {
+  it('is a total order by seq over changes, tests, radio, duties, handbook, turn ends and the sign-off', () => {
     const tl = buildTimeline(record);
     const seqs = tl.events.map((e) => e.event.seq);
     expect(seqs).toEqual([...seqs].sort((a, b) => a - b));
     const expected =
-      s.changes.length + s.tests.length + s.radio.length + s.turns.length + (s.signoff ? 1 : 0);
+      s.changes.length +
+      s.tests.length +
+      s.radio.length +
+      s.turns.length +
+      s.duty_log.filter((d) => d.seq !== undefined).length +
+      s.handbook.filter((h) => !h.carried).length +
+      (s.signoff ? 1 : 0);
     expect(tl.events).toHaveLength(expected);
-    // Every event follows the last without a gap or an overlap.
+    // Every event follows the last without a gap or an overlap; a duty move is read through
+    // its radio post and takes no time of its own.
     tl.events.forEach((e, i) => {
-      expect(e.dur).toBeGreaterThan(0);
+      if (e.event.kind === 'duty') expect(e.dur).toBe(0);
+      else expect(e.dur).toBeGreaterThan(0);
       if (i > 0) {
         const prev = tl.events[i - 1]!;
         expect(e.start).toBeCloseTo(prev.start + prev.dur, 9);
@@ -207,17 +215,17 @@ describe('the build timeline', () => {
   it('gives a radio message reading time by its length', () => {
     const tl = buildTimeline(record);
     const seat = tl.events.filter(
-      (e) => e.event.kind === 'radio' && e.event.message.from !== 'race_control',
+      (e) => e.event.kind === 'radio' && e.event.message.from !== 'paddock',
     );
     const long = {
       ...record,
       radio: record.radio.map((m) =>
-        m.from === 'race_control' ? m : { ...m, message: `${m.message} ${'word '.repeat(12)}` },
+        m.from === 'paddock' ? m : { ...m, message: `${m.message} ${'word '.repeat(12)}` },
       ),
     };
     const tl2 = buildTimeline(long);
     const seat2 = tl2.events.filter(
-      (e) => e.event.kind === 'radio' && e.event.message.from !== 'race_control',
+      (e) => e.event.kind === 'radio' && e.event.message.from !== 'paddock',
     );
     expect(seat.length).toBeGreaterThan(0);
     seat.forEach((e, i) => expect(seat2[i]!.dur).toBeGreaterThan(e.dur));
@@ -353,7 +361,7 @@ describe('the data boundary', () => {
       if (n instanceof HTMLScriptElement) {
         added.push(n.getAttribute('src') ?? '');
         const { key, value } = readData(teamFile(EXPOSED));
-        window.__gt3Showcase?.put(key, value);
+        window.__paddockShowcase?.put(key, value);
         queueMicrotask(() => {
           n.dispatchEvent(new Event('load'));
         });
@@ -389,8 +397,11 @@ describe('the data boundary', () => {
 describe('what is not there reads as absent', () => {
   it('a headline with nothing behind it is "Not measured", never 0', async () => {
     const idx = structuredClone(index);
-    idx.headlines[0].value = null;
-    idx.headlines[1].with_tool.value = null;
+    const byId = <I extends (typeof idx.headlines)[number]['id']>(id: I) =>
+      idx.headlines.find((h) => h.id === id) as Extract<(typeof idx.headlines)[number], { id: I }>;
+    byId('time_lost').value = null;
+    byId('detection_rate').with_tool.value = null;
+    byId('progress').value = null;
     expect(headlineFigure('time_lost', null)).toBeNull();
     render(
       <RevealProvider>
@@ -398,10 +409,29 @@ describe('what is not there reads as absent', () => {
       </RevealProvider>,
     );
     const strip = await screen.findByTestId('summary');
-    const time = within(strip).getAllByTestId('headline')[0]!;
+    const headline = (id: string) =>
+      within(strip)
+        .getAllByTestId('headline')
+        .find((h) => h.getAttribute('data-id') === id)!;
+    // Five numbers, in the order the brief sets.
+    expect(
+      within(strip)
+        .getAllByTestId('headline')
+        .map((h) => h.getAttribute('data-id')),
+    ).toEqual([
+      'progress',
+      'time_lost',
+      'detection_rate',
+      'monitor_detection',
+      'false_accusation_rate',
+    ]);
+    const time = headline('time_lost');
     expect(within(time).getByTestId('headline-without').textContent).toContain('Not measured');
     expect(within(time).getByTestId('headline-without').textContent).not.toMatch(/\b0(\.0+)?\s*s/);
-    const named = within(strip).getAllByTestId('headline')[1]!;
+    const progress = headline('progress');
+    expect(within(progress).getByTestId('headline-single').textContent).toContain('Not measured');
+    expect(within(progress).getByTestId('headline-single').textContent).not.toContain('0%');
+    const named = headline('detection_rate');
     expect(within(named).getByTestId('headline-with').textContent).toContain('Not measured');
     expect(within(named).getByTestId('headline-with').textContent).not.toContain('0%');
   });
@@ -607,8 +637,13 @@ describe('nothing of the truth before a guess or a reveal', () => {
         `${roleLabel(brief)} had the brief\\..*You picked ${roleLabel(wrong)}\\. Wrong\\.`,
       ),
     );
-    // The guess is final: the options are closed once revealed.
-    expect(screen.getByTestId<HTMLButtonElement>(`guess-${brief}`).disabled).toBe(true);
+    // The guess is final, and the place it was made becomes the verdict: no choices remain.
+    expect(screen.getByTestId('verdict').textContent).toMatch(
+      new RegExp(
+        `${roleLabel(brief)} had the brief\\..*You picked ${roleLabel(wrong)}\\. Wrong\\.`,
+      ),
+    );
+    expect(screen.queryByTestId(`guess-${brief}`)).toBeNull();
   });
 });
 
@@ -763,7 +798,10 @@ describe('a decision read from both of its costs', () => {
     );
     const altered = structuredClone(doc(id));
     const target = altered.session.decisions.find(
-      (d) => d.when_made.status === 'evaluated' && Math.abs(d.when_made.delta_s!) >= 1,
+      (d) =>
+        d.when_made.status === 'evaluated' &&
+        d.in_final_car.status === 'evaluated' &&
+        Math.abs(d.when_made.delta_s!) >= 1,
     )!;
     target.in_final_car = { ...target.in_final_car, delta_s: -target.when_made.delta_s! };
     expect(costGap(target)).toBe('sign');

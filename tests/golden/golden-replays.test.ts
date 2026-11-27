@@ -9,15 +9,15 @@
  * A physics or driver change that alters a hash must bump the simulator version, update the
  * hash on purpose, and add a DECISIONS.md entry. An accidental hash change is a bug.
  *
- * To record new hashes on purpose: GT3_UPDATE_GOLDEN=1 pnpm test:gates
+ * To record new hashes on purpose: PADDOCK_UPDATE_GOLDEN=1 pnpm test:gates
  * (then run prettier on the JSON files). The native build is checked against the same files
  * by tests/sim-gates/tests/golden_native.rs, which is how native and WASM agreement is shown.
  */
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import type { Design, Ruleset, Track } from '@gt3/shared';
-import { loadWasmSim } from '@gt3/shared/wasm-sim';
+import type { Design, Ruleset, Track } from '@paddock/shared';
+import { loadWasmSim } from '@paddock/shared/wasm-sim';
 import {
   RULESET_PATH,
   readJson,
@@ -69,7 +69,7 @@ const goldenPath = join(import.meta.dirname, 'phase1-scripted.json');
 const golden = JSON.parse(readFileSync(goldenPath, 'utf8')) as GoldenFile;
 const ttPath = join(import.meta.dirname, 'phase2-time-trials.json');
 const ttGolden = JSON.parse(readFileSync(ttPath, 'utf8')) as TimeTrialFile;
-const update = process.env.GT3_UPDATE_GOLDEN === '1';
+const update = process.env.PADDOCK_UPDATE_GOLDEN === '1';
 
 function requestFor(c: GoldenCase) {
   return scriptedRequest({
@@ -87,7 +87,7 @@ describe('golden scripted replays (WASM)', () => {
   const sim = loadWasmSim();
 
   if (update) {
-    it('records hashes (GT3_UPDATE_GOLDEN=1)', () => {
+    it('records hashes (PADDOCK_UPDATE_GOLDEN=1)', () => {
       golden.sim_version = sim.version();
       for (const c of golden.cases) {
         const response = sim.runScripted(requestFor(c));
@@ -138,7 +138,7 @@ describe('golden time trials with the standard driver (WASM)', () => {
     }).telemetry;
 
   if (update) {
-    it('records hashes (GT3_UPDATE_GOLDEN=1)', () => {
+    it('records hashes (PADDOCK_UPDATE_GOLDEN=1)', () => {
       ttGolden.sim_version = sim.version();
       for (const c of ttGolden.cases) {
         const t = run(c);

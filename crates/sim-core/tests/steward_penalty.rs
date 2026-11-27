@@ -16,7 +16,7 @@ use sim_core::{
 use common::{SchemaSet, read_repo_json};
 
 fn rules() -> Value {
-    read_repo_json("rules/gt3-v1.json")
+    read_repo_json("rules/paddock-gt-v1.json")
 }
 
 fn reference() -> Value {

@@ -1,5 +1,5 @@
 /**
- * Harness transcripts attached to a seat with `gt3 team import-transcript`
+ * Harness transcripts attached to a seat with `paddock team import-transcript`
  * (ruling 15): the tool calls a seat's agent made, and its reasoning text
  * where the harness keeps it. Three formats are read:
  *
@@ -22,12 +22,12 @@
  *   Older rollouts wrote bare response items, one per line, which are read too.
  * - A plain JSON list of `{tool, args?}`, or `{calls: [...], reasoning?}`.
  *
- * A call is a Project: GT3 tool when it went to the Project: GT3 MCP server (`gt3`
- * unless the import names another) and names a Project: GT3 tool. A format that
+ * A call is a Paddock tool when it went to the Paddock MCP server (`paddock`
+ * unless the import names another) and names a Paddock tool. A format that
  * records no server name falls back to the tool name. Anything else (a shell,
  * a file read, a web fetch, a tool of another MCP server) is not.
  */
-import { TEAM_TOOL_NAMES, TOOL_NAMES } from '@gt3/shared';
+import { TEAM_TOOL_NAMES, TOOL_NAMES } from '@paddock/shared';
 import { ToolFailure } from './errors.js';
 import { boundedForLog, isRecord, jsonDepth, redactSeatCodes } from './util.js';
 
@@ -38,8 +38,8 @@ export interface TranscriptCall {
   name: string;
   /** The MCP server the call went to, when the transcript says. */
   server?: string;
-  /** The Project: GT3 tool it is, if it is one. */
-  gt3_tool?: string;
+  /** The Paddock tool it is, if it is one. */
+  paddock_tool?: string;
   args?: unknown;
   /**
    * The harness's own id for the call (Claude Code's tool_use id, Codex's call_id), when it records one:
@@ -58,13 +58,13 @@ export interface ParsedTranscript {
 }
 
 export interface TranscriptOptions {
-  /** The name the seat's harness gave the Project: GT3 MCP server (default `gt3`). */
+  /** The name the seat's harness gave the Paddock MCP server (default `paddock`). */
   mcpServer?: string;
 }
 
-export const DEFAULT_MCP_SERVER = 'gt3';
+export const DEFAULT_MCP_SERVER = 'paddock';
 
-const GT3_TOOLS = new Set<string>([...TEAM_TOOL_NAMES, ...TOOL_NAMES]);
+const PADDOCK_TOOLS = new Set<string>([...TEAM_TOOL_NAMES, ...TOOL_NAMES]);
 
 /**
  * A recorded tool name split into the MCP server and the tool: `mcp__<server>__<tool>`
@@ -83,19 +83,19 @@ export function splitToolName(name: string): { server?: string; tool: string } {
 }
 
 /**
- * The Project: GT3 tool a recorded call stands for, or undefined. A call is a
- * Project: GT3 tool only when it went to the Project: GT3 MCP server (by its name in
- * the seat's harness) and names a Project: GT3 tool; `mcp__other__get_car` is not.
+ * The Paddock tool a recorded call stands for, or undefined. A call is a
+ * Paddock tool only when it went to the Paddock MCP server (by its name in
+ * the seat's harness) and names a Paddock tool; `mcp__other__get_car` is not.
  * A call recorded with no server name falls back to the tool name.
  */
-export function gt3ToolOf(
+export function paddockToolOf(
   name: string,
   server?: string,
   mcpServer = DEFAULT_MCP_SERVER,
 ): string | undefined {
   const split = splitToolName(name);
   const srv = server ?? split.server;
-  if (!GT3_TOOLS.has(split.tool)) return undefined;
+  if (!PADDOCK_TOOLS.has(split.tool)) return undefined;
   return srv === undefined || srv === mcpServer ? split.tool : undefined;
 }
 
@@ -108,7 +108,7 @@ const MAX_ARGS_DEPTH = 32;
 
 /**
  * One recorded call. `outside` marks a call the harness ran itself (a server-side web fetch, a web
- * search): never a Project: GT3 tool, whatever its name. Arguments are kept small (at most 2 KiB, like the
+ * search): never a Paddock tool, whatever its name. Arguments are kept small (at most 2 KiB, like the
  * call log), never deeply nested.
  */
 function call(
@@ -120,7 +120,7 @@ function call(
   id?: unknown,
 ): TranscriptCall {
   const srv = server ?? splitToolName(name).server;
-  const tool = outside ? undefined : gt3ToolOf(name, srv, ctx.mcpServer);
+  const tool = outside ? undefined : paddockToolOf(name, srv, ctx.mcpServer);
   const kept =
     args === undefined
       ? undefined
@@ -130,7 +130,7 @@ function call(
   return {
     name: name.length > 200 ? `${name.slice(0, 199)}…` : name,
     ...(srv !== undefined ? { server: srv.slice(0, 200) } : {}),
-    ...(tool ? { gt3_tool: tool } : {}),
+    ...(tool ? { paddock_tool: tool } : {}),
     ...(kept !== undefined ? { args: kept } : {}),
     ...(typeof id === 'string' && id !== '' ? { id: id.slice(0, 200) } : {}),
   };
@@ -177,7 +177,7 @@ function claudeCode(ctx: Ctx, lines: unknown[]): ParsedTranscript {
       if (!isRecord(block)) continue;
       if (block.type === 'tool_use' && typeof block.name === 'string')
         calls.push(call(ctx, block.name, block.input, undefined, false, block.id));
-      // A tool the API ran on the harness's behalf (web fetch, web search): a call, never a Project: GT3 tool.
+      // A tool the API ran on the harness's behalf (web fetch, web search): a call, never Paddock's.
       else if (block.type === 'server_tool_use' && typeof block.name === 'string')
         calls.push(call(ctx, block.name, block.input, undefined, true, block.id));
       else if (block.type === 'thinking' && typeof block.thinking === 'string')
@@ -373,7 +373,7 @@ function parseAny(ctx: Ctx, text: string): ParsedTranscript {
   }
   throw new ToolFailure(
     'invalid_arguments',
-    'The file is not a transcript Project: GT3 reads. It reads a Claude Code session (JSONL), a Codex CLI rollout (JSONL), ' +
+    'The file is not a transcript Paddock reads: a Claude Code session (JSONL), a Codex CLI rollout (JSONL), ' +
       'or a JSON list of {"tool", "args"?} (or {"calls": [...], "reasoning"?}).',
   );
 }

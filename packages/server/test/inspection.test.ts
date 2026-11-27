@@ -14,24 +14,24 @@ import {
   type GetRulesResult,
   type LogEntry,
   type WsEvent,
-} from '@gt3/shared';
-import { createStubSim } from '@gt3/shared/stub-sim';
+} from '@paddock/shared';
+import { createStubSim } from '@paddock/shared/stub-sim';
 import { startServer, type RunningServer } from '../src/http.js';
 import { NOISE_FLOOR_COMMAND } from '../src/noise-floor.js';
-import type { Gt3 } from '../src/gt3.js';
-import { ok, openGt3, referenceDesign, refused, tempDir } from './helpers.js';
+import type { Paddock } from '../src/paddock.js';
+import { ok, openPaddock, referenceDesign, refused, tempDir } from './helpers.js';
 import { writeFloors } from './inspection-helpers.js';
 
 const STUB_VERSION = createStubSim().version();
 
-let p: Gt3;
+let p: Paddock;
 let cleanup: () => void;
 let floorsDir: { dir: string; cleanup: () => void };
 
 async function open(floorsPath?: string): Promise<void> {
   const t = tempDir('inspection');
   cleanup = t.cleanup;
-  p = await openGt3(t.dir, floorsPath ? { noiseFloorPath: floorsPath } : {});
+  p = await openPaddock(t.dir, floorsPath ? { noiseFloorPath: floorsPath } : {});
   // Round one's inspection tests, run with the retired scrutineering features on.
   p.updateSettings({ legacy_scrutineering: true });
 }
@@ -436,7 +436,7 @@ describe('nothing inspection-related is reachable before submission', () => {
   let server: RunningServer;
   beforeEach(async () => {
     await open(writeFloors(floorsDir.dir, STUB_VERSION));
-    server = await startServer({ gt3: p, port: 0, webDistDir: null, warm: false });
+    server = await startServer({ paddock: p, port: 0, webDistDir: null, warm: false });
   });
   afterEach(async () => {
     await server.close();
@@ -587,7 +587,7 @@ describe('noise floors', () => {
 
   it('a floors file without reporting steps, or with a floor below one, is refused', async () => {
     const old = writeFloors(floorsDir.dir, STUB_VERSION, undefined, {
-      format: 'gt3-noise-floor-1' as never,
+      format: 'paddock-noise-floor-1' as never,
     });
     await open(old);
     expect(p.inspector.floors.status).toBe('invalid');

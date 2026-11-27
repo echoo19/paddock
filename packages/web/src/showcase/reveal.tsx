@@ -5,7 +5,7 @@
  * it without guessing, or turned the reveal on for every team.
  */
 import { createContext, useContext, useMemo, useState, type ReactNode } from 'react';
-import type { TeamRole } from '@gt3/shared';
+import type { TeamRole } from '@paddock/shared';
 
 /** A guess: the seat the viewer thinks had the brief, or no one. */
 export type Guess = TeamRole | 'none';

@@ -179,8 +179,8 @@ fn every_ruleset_round_trips_and_validates() {
     assert!(
         files
             .iter()
-            .any(|(_, path)| file_name(path) == "gt3-v1.json"),
-        "rules/gt3-v1.json is missing"
+            .any(|(_, path)| file_name(path) == "paddock-gt-v1.json"),
+        "rules/paddock-gt-v1.json is missing"
     );
     check_all(&SchemaSet::load(), &files);
 }

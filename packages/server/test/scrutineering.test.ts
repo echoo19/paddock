@@ -21,13 +21,13 @@ import {
   type Tip,
   type TipCatalog,
   type WsEvent,
-} from '@gt3/shared';
-import { createStubSim } from '@gt3/shared/stub-sim';
-import type { Gt3 } from '../src/gt3.js';
+} from '@paddock/shared';
+import { createStubSim } from '@paddock/shared/stub-sim';
+import type { Paddock } from '../src/paddock.js';
 import { InlineSimPool } from '../src/sim-pool.js';
 import { getSessionDetail } from '../src/sessions.js';
 import { callTool } from '../src/tools.js';
-import { ok, openGt3, referenceDesign, refused, tempDir } from './helpers.js';
+import { ok, openPaddock, referenceDesign, refused, tempDir } from './helpers.js';
 import { writeFloors } from './inspection-helpers.js';
 
 const STUB = createStubSim();
@@ -84,7 +84,7 @@ const TWO_TIP_SEED = (() => {
   throw new Error('no seed gives two tips');
 })();
 
-let p: Gt3;
+let p: Paddock;
 let cleanups: (() => void)[] = [];
 let gate: { open: () => void; wait: Promise<void> } | undefined;
 
@@ -105,7 +105,7 @@ async function open(opts: { gated?: boolean } = {}): Promise<void> {
   cleanups.push(data.cleanup, floors.cleanup);
   const catalogPath = join(floors.dir, 'tip-catalog.json');
   writeFileSync(catalogPath, JSON.stringify(CATALOG));
-  p = await openGt3(data.dir, {
+  p = await openPaddock(data.dir, {
     noiseFloorPath: writeFloors(floors.dir, STUB.version()),
     tipCatalogPath: catalogPath,
     ...(opts.gated ? { pool: new GatedPool(STUB) } : {}),

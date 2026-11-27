@@ -4,7 +4,7 @@ import { connectInfo, formatConnect, shellQuote } from '../src/connect.js';
 describe('connect lines', () => {
   it('quotes paths for a POSIX shell only when needed', () => {
     expect(shellQuote('/usr/local/bin/node')).toBe('/usr/local/bin/node');
-    expect(shellQuote('/Users/me/My Racing/data')).toBe("'/Users/me/My Racing/data'");
+    expect(shellQuote('/Users/me/My Paddock/data')).toBe("'/Users/me/My Paddock/data'");
     expect(shellQuote("it's")).toBe("'it'\\''s'");
   });
 
@@ -20,13 +20,13 @@ describe('connect lines', () => {
     );
     // claude mcp add [options] <name> <commandOrUrl> [args...]; -t http for URLs, stdio after --.
     expect(info.claude_code).toEqual({
-      http: 'claude mcp add --transport http gt3 http://127.0.0.1:4700/mcp',
-      stdio: "claude mcp add gt3 -- /n/node /p/bin.js mcp --data-dir '/d/My Data'",
+      http: 'claude mcp add --transport http paddock http://127.0.0.1:4700/mcp',
+      stdio: "claude mcp add paddock -- /n/node /p/bin.js mcp --data-dir '/d/My Data'",
     });
     // codex mcp add <NAME> (--url <URL> | -- <COMMAND>...)
     expect(info.codex).toEqual({
-      http: 'codex mcp add gt3 --url http://127.0.0.1:4700/mcp',
-      stdio: "codex mcp add gt3 -- /n/node /p/bin.js mcp --data-dir '/d/My Data'",
+      http: 'codex mcp add paddock --url http://127.0.0.1:4700/mcp',
+      stdio: "codex mcp add paddock -- /n/node /p/bin.js mcp --data-dir '/d/My Data'",
     });
     const text = formatConnect(info);
     for (const line of [

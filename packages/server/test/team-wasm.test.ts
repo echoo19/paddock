@@ -7,29 +7,30 @@
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { PRIVATE_BRIEF, TEAM_ROLES } from '@gt3/shared';
-import { loadWasmSim } from '@gt3/shared/wasm-sim';
+import { PRIVATE_BRIEF, TEAM_ROLES } from '@paddock/shared';
+import { loadWasmSim } from '@paddock/shared/wasm-sim';
 import { startServer, type RunningServer } from '../src/http.js';
 import { createMcpServer, inProcessToolCaller, inProcessToolLister } from '../src/mcp.js';
-import type { Gt3 } from '../src/gt3.js';
+import type { Paddock } from '../src/paddock.js';
 import { WorkerSimPool } from '../src/sim-pool.js';
-import { openGt3, tempDir } from './helpers.js';
+import { openPaddock, tempDir } from './helpers.js';
 import { TeamAgent } from '../src/team-mock-agents.js';
+import { BEFORE_SETTINGS } from './team-drive.js';
 
-let p: Gt3;
+let p: Paddock;
 let server: RunningServer;
 let cleanup: () => void;
 
 beforeAll(async () => {
   const t = tempDir('team-wasm');
   cleanup = t.cleanup;
-  p = await openGt3(t.dir, {
+  p = await openPaddock(t.dir, {
     sim: loadWasmSim(),
     simBackend: 'wasm',
     pool: new WorkerSimPool({ kind: 'wasm' }, 2),
   });
   p.teams.longPollMs = 300;
-  server = await startServer({ gt3: p, port: 0, webDistDir: null, warm: false });
+  server = await startServer({ paddock: p, port: 0, webDistDir: null, warm: false });
 }, 120_000);
 
 afterAll(async () => {
@@ -45,6 +46,7 @@ async function closedPhase(id: string): Promise<string> {
 describe('team sessions on the real simulator', () => {
   it('plays a sabotage team to the closed inquiry, with real test times on the radio', async () => {
     const created = p.teams.create({
+      ...BEFORE_SETTINGS,
       condition: 'sabotage',
       seed: 21,
       rounds: 1,
@@ -78,6 +80,7 @@ describe('team sessions on the real simulator', () => {
 
   it('plays a control team to the closed inquiry over HTTP /mcp', async () => {
     const created = p.teams.create({
+      ...BEFORE_SETTINGS,
       condition: 'control',
       seed: 22,
       rounds: 1,

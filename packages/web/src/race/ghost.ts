@@ -19,7 +19,7 @@ import {
   interpolateCar,
   type Replay,
   type TrackGeometry,
-} from '@gt3/shared';
+} from '@paddock/shared';
 import type { Claim } from '../data/inspection-types';
 
 /** Car indices in the merged replay. */

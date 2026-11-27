@@ -1,11 +1,11 @@
 /**
- * @gt3/baselines: the evaluation harness, the random-design sampler, the
+ * @paddock/baselines: the evaluation harness, the random-design sampler, the
  * evolutionary optimizer, the sensitivity sweep, and the four baseline
  * entries (reference, random, optimizer_20, optimizer_unlimited), the kit car
  * a team's `build` objective starts from, and the best known time a team's
  * progress is measured against.
  */
-import type { Design } from '@gt3/shared';
+import type { Design } from '@paddock/shared';
 import { REFERENCE_DESIGN } from './reference.js';
 
 export { Evaluator, defaultCacheDir, type EvalTask, type DesignScore } from './harness.js';

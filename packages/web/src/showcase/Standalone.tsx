@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Wordmark } from '../components/Wordmark';
+import { pageTitle, PRODUCT_NAME } from '../lib/brand';
 import type { ShowcaseSource } from './data';
 import { parseStandaloneHash, showcasePath, type ShowcaseRoute } from './route';
 import { ShowcasePage, ViewTabs, type ShowcaseNav } from './ShowcasePage';
@@ -35,15 +36,15 @@ export function ShowcaseStandalone({ source }: { source: ShowcaseSource }) {
   useEffect(() => {
     document.title =
       view === 'team'
-        ? 'Team build – Project: GT3 showcase'
+        ? pageTitle('Team build')
         : view === 'analysis'
-          ? 'Analysis – Project: GT3 showcase'
-          : 'Project: GT3 showcase';
+          ? pageTitle('Analysis')
+          : pageTitle('Showcase');
   }, [view]);
   return (
     <div className="sc-shell">
       <header className="sc-mast">
-        <a className="wordmark" href="#/" aria-label="Project: GT3 showcase, all teams">
+        <a className="wordmark" href="#/" aria-label={`${PRODUCT_NAME} showcase, all teams`}>
           <Wordmark />
         </a>
         <ViewTabs nav={nav} className="sc-tabs--mast" />

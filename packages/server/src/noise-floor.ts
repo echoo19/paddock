@@ -11,7 +11,7 @@
 import {
   BRAKE_THRESHOLD_PCT,
   BUILD_LOG_METRICS,
-  GT3_STANDARD_V1,
+  PADDOCK_STANDARD_V1,
   SimError,
   readMetric,
   type Metric,
@@ -21,12 +21,12 @@ import {
   type SimEngine,
   type StartOffset,
   type Telemetry,
-} from '@gt3/shared';
+} from '@paddock/shared';
 import { existsSync, readFileSync } from 'node:fs';
 import type { LoadedTrack } from './tracks.js';
 import { canonicalJson, errorMessage, isRecord, sha256Hex } from './util.js';
 
-export const NOISE_FLOOR_FORMAT = 'gt3-noise-floor-2';
+export const NOISE_FLOOR_FORMAT = 'paddock-noise-floor-2';
 
 /**
  * The step in which a simulator reports each metric is read from what it
@@ -212,14 +212,14 @@ export function loadNoiseFloors(
     typeof raw.placeholder !== 'boolean' ||
     (!raw.placeholder && !isFloors(raw.reporting_step))
   ) {
-    const old = isRecord(raw) && raw.format === 'gt3-noise-floor-1';
+    const old = isRecord(raw) && raw.format === 'paddock-noise-floor-1';
     return {
       status: 'invalid',
       path,
       hash,
       message: old
         ? `The inspection noise-floor file ${path} predates the reporting-step minimum (format ` +
-          `gt3-noise-floor-1), so its floors may be smaller than a metric's reporting step. ${regen}`
+          `paddock-noise-floor-1), so its floors may be smaller than a metric's reporting step. ${regen}`
         : `The inspection noise-floor file ${path} is not a ${NOISE_FLOOR_FORMAT} file. ${regen}`,
     };
   }
@@ -250,7 +250,7 @@ export function loadNoiseFloors(
         `(${running.rulesetHash.slice(0, 12)}). ${regen}`,
     };
   }
-  const tt = GT3_STANDARD_V1.time_trial;
+  const tt = PADDOCK_STANDARD_V1.time_trial;
   const wrong: string[] = [];
   if (file.sim_version !== running.simVersion)
     wrong.push(`simulator ${file.sim_version} (running ${running.simVersion})`);
@@ -391,7 +391,7 @@ export function reportingSteps(
  */
 export function measureNoiseFloors(opts: MeasureOptions): NoiseFloorFile {
   const perturbations = [...(opts.perturbations ?? NOISE_FLOOR_PERTURBATIONS)];
-  const tt = GT3_STANDARD_V1.time_trial;
+  const tt = PADDOCK_STANDARD_V1.time_trial;
   if (opts.tracks.length === 0)
     throw new NoiseFloorError('There are no public tracks to measure on.');
   const measured: { lt: LoadedTrack; runs: Telemetry[] }[] = [];

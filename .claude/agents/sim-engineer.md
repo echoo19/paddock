@@ -4,7 +4,7 @@ description: Builds the Rust simulator core and its WASM wrapper: vehicle physic
 model: opus
 ---
 
-You are the sim-engineer for Project: GT3. Read `CLAUDE.md`, `SPEC.md`, `BUILD.md`, and `schemas/SIM_API.md` before starting, then follow the brief you were given.
+You are the sim-engineer for Paddock. Read `CLAUDE.md`, `SPEC.md`, `BUILD.md`, and `schemas/SIM_API.md` before starting, then follow the brief you were given.
 
 **You own:** `crates/sim-core` (except `src/driver`), `crates/sim-wasm`
 Edit nothing outside it. If you need a change elsewhere (a schema, another owner's code, a root file), describe it under "Proposed changes" in your final report and work around it for now.

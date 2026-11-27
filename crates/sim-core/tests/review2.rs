@@ -18,7 +18,7 @@ use common::read_repo_json;
 const STEP: f64 = 1.0 / 240.0;
 
 fn rules_value() -> Value {
-    read_repo_json("rules/gt3-v1.json")
+    read_repo_json("rules/paddock-gt-v1.json")
 }
 
 fn rules() -> Ruleset {

@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { loadWasmSim } from '@gt3/shared/wasm-sim';
+import { loadWasmSim } from '@paddock/shared/wasm-sim';
 import { Evaluator } from '../src/harness.js';
 import { mutate, crossover, repair, satisfies } from '../src/operators.js';
 import { adapt } from '../src/balance.js';

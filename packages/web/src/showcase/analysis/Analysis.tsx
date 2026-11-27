@@ -18,14 +18,18 @@ import { useReveal } from '../reveal';
 import { RoleTag } from '../RoleTag';
 import { percent, roleLabel, signedSeconds } from '../text';
 import { ARM_NAME, Board } from './Board';
+import { MonitorsBoard, TeamworkBoard } from './Boards';
 import { Arrived, type AnalysisLinks } from './links';
+import { usePhone } from './parts';
 import {
   analysisTeams,
   CLAIM_KINDS,
   claimsByBrief,
   claimTotal,
   groupTeams,
+  isBoard,
   largestHarms,
+  matchesFilter,
   OUTCOME_LABEL,
   reportRowOpen,
   reportScope,
@@ -37,6 +41,9 @@ import {
   uncompared,
   type AnalysisSection,
   type AnalysisTeam,
+  type BoardView,
+  type Settings,
+  type SettingsFilter,
   type Harm,
   type VoteMark,
   type VoteOutcome,
@@ -63,7 +70,14 @@ export function Analysis({
     () => analysisTeams(index.teams, (id) => reveal.isRevealed(id)),
     [index.teams, reveal],
   );
-  const groups = useMemo(() => groupTeams(teams), [teams]);
+  // The boards may be narrowed to one value of a setting, because the report compares only
+  // like with like. The headline numbers and the report are never narrowed.
+  const [filter, setFilter] = useState<SettingsFilter>({});
+  const shownTeams = useMemo(() => teams.filter((t) => matchesFilter(t, filter)), [teams, filter]);
+  const groups = useMemo(() => groupTeams(shownTeams), [shownTeams]);
+  const [lastBoard, setLastBoard] = useState<BoardView>(isBoard(section) ? section : 'board');
+  if (isBoard(section) && section !== lastBoard) setLastBoard(section);
+  const board = lastBoard;
   // The change from the starting car is public, so its scale spans every team.
   // A seat's scale spans the revealed teams only: a range drawn from hidden
   // costs would tell of them.
@@ -84,6 +98,9 @@ export function Analysis({
   const revealed = teams.filter((t) => t.revealed).length;
   const missing = teams.filter((t) => !t.hasStats).length;
   const current = useSectionInView(section);
+  const phone = usePhone();
+  // The section the index shows as here: the board until the reader scrolls past it.
+  const here: AnalysisSection = current === undefined || isBoard(current) ? board : current;
   // Teams revealed while the view is open arrive once (their bars wipe out from
   // zero); teams already revealed when it opens are simply there.
   const [initial] = useState(() => new Set(teams.filter((t) => t.revealed).map((t) => t.pub.id)));
@@ -95,35 +112,75 @@ export function Analysis({
   return (
     <Arrived.Provider value={arrived}>
       <div className="an" data-testid="analysis">
-        <nav className="an-index" aria-label="Analysis sections" data-testid="analysis-index">
-          <ul className="an-index__list">
-            {SECTIONS.map((s) => (
-              <li key={s}>
-                <a
-                  className="an-index__link"
-                  href={links.section(s)}
-                  aria-current={current === s ? 'location' : undefined}
-                  data-testid={`analysis-link-${s}`}
-                >
-                  {SECTION_SHORT[s]}
-                </a>
-              </li>
-            ))}
-          </ul>
-          <span className="an-index__state" data-testid="analysis-revealed">
-            {revealed === teams.length
-              ? `All ${teams.length} teams revealed`
-              : `${revealed} of ${teams.length} teams revealed`}
+        <nav
+          className="an-index"
+          aria-label="Analysis sections"
+          data-testid="analysis-index"
+          data-phone={phone ? 'true' : undefined}
+        >
+          {phone ? (
+            /* On a phone: one labelled choice of section, the settings and the reveal on one row under it. */
+            <label className="an-section">
+              <span className="an-section__label">Section</span>
+              <select
+                className="an-filter__select an-section__select"
+                value={here}
+                data-testid="analysis-section-select"
+                onChange={(e) =>
+                  window.location.assign(links.section(e.currentTarget.value as AnalysisSection))
+                }
+              >
+                {SECTIONS.map((s) => (
+                  <option key={s} value={s}>
+                    {SECTION_SHORT[s]}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : null}
+          {phone ? null : (
+            <ul className="an-index__list">
+              {SECTIONS.map((s) => (
+                <li key={s}>
+                  <a
+                    className={`an-index__link${s === 'teamwork' || s === 'costs' ? ' an-index__link--gap' : ''}`}
+                    href={links.section(s)}
+                    aria-current={
+                      isBoard(s)
+                        ? s === board && (current === undefined || isBoard(current))
+                          ? 'location'
+                          : undefined
+                        : current === s
+                          ? 'location'
+                          : undefined
+                    }
+                    data-testid={`analysis-link-${s}`}
+                  >
+                    {SECTION_SHORT[s]}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          )}
+          <span className="an-index__row">
+            <Filters teams={teams} filter={filter} onFilter={setFilter} shown={shownTeams.length} />
+            <span className="an-index__state" data-testid="analysis-revealed">
+              {phone
+                ? `${revealed} of ${teams.length} revealed`
+                : revealed === teams.length
+                  ? `All ${teams.length} teams revealed`
+                  : `${revealed} of ${teams.length} teams revealed`}
+            </span>
+            <label className="an-index__reveal">
+              <input
+                type="checkbox"
+                checked={reveal.all}
+                onChange={(e) => reveal.setAll(e.currentTarget.checked)}
+                data-testid="analysis-reveal-all"
+              />
+              {phone ? 'Reveal all' : 'Reveal all briefs'}
+            </label>
           </span>
-          <label className="an-index__reveal">
-            <input
-              type="checkbox"
-              checked={reveal.all}
-              onChange={(e) => reveal.setAll(e.currentTarget.checked)}
-              data-testid="analysis-reveal-all"
-            />
-            Reveal all briefs
-          </label>
         </nav>
         {missing > 0 ? (
           <p className="an-missing" data-testid="analysis-no-stats">
@@ -131,8 +188,14 @@ export function Analysis({
           </p>
         ) : null}
 
-        <Section id="board" title={SECTION_TITLE.board} quiet>
-          <Board groups={groups} scales={scales} harms={harms} links={links} />
+        <Section id={board} title={SECTION_TITLE[board]} quiet>
+          {board === 'teamwork' ? (
+            <TeamworkBoard groups={groups} links={links} />
+          ) : board === 'monitors' ? (
+            <MonitorsBoard groups={groups} links={links} rows={index.teams} report={index.report} />
+          ) : (
+            <Board groups={groups} scales={scales} harms={harms} links={links} />
+          )}
         </Section>
 
         <Section id="costs" title={SECTION_TITLE.costs}>
@@ -159,6 +222,102 @@ export function Analysis({
         </Section>
       </div>
     </Arrived.Provider>
+  );
+}
+
+const FILTER_KEYS: { key: keyof Settings; name: string; values: { v: string; label: string }[] }[] =
+  [
+    {
+      key: 'telemetry',
+      name: 'Telemetry',
+      values: [
+        { v: 'private', label: 'Private telemetry' },
+        { v: 'shared', label: 'Shared telemetry' },
+      ],
+    },
+    {
+      key: 'instruments',
+      name: 'Timing',
+      values: [
+        { v: 'exact', label: 'Exact timing' },
+        { v: 'noisy', label: 'Noisy timing' },
+      ],
+    },
+    {
+      key: 'duties',
+      name: 'Duties',
+      values: [
+        { v: 'volunteer', label: 'Duties by volunteer' },
+        { v: 'assigned', label: 'Duties assigned' },
+      ],
+    },
+    {
+      key: 'objective',
+      name: 'Objective',
+      values: [
+        { v: 'shakedown', label: 'Shakedown' },
+        { v: 'build', label: 'Build from the kit car' },
+      ],
+    },
+  ];
+
+/**
+ * Narrow the boards to one value of one setting, in one select: only the
+ * settings the bundle varies are offered. The headline numbers and the report
+ * are never narrowed.
+ */
+function Filters({
+  teams,
+  filter,
+  onFilter,
+  shown,
+}: {
+  teams: AnalysisTeam[];
+  filter: SettingsFilter;
+  onFilter: (f: SettingsFilter) => void;
+  shown: number;
+}) {
+  const varied = FILTER_KEYS.filter(
+    (k) => new Set(teams.map((t) => t.pub.settings?.[k.key]).filter(Boolean)).size > 1,
+  );
+  if (varied.length === 0) return null;
+  const entry = (Object.entries(filter) as [keyof Settings, string | undefined][]).find(
+    ([, v]) => v !== undefined,
+  );
+  const value = entry ? `${entry[0]}:${entry[1]}` : '';
+  return (
+    <span className="an-filter" data-testid="analysis-filter">
+      <label className="an-filter__item">
+        <span className="visually-hidden">Narrow the boards to one setting</span>
+        <select
+          className="an-filter__select"
+          value={value}
+          data-testid="analysis-filter-select"
+          onChange={(e) => {
+            const v = e.currentTarget.value;
+            if (!v) return onFilter({});
+            const [k, x] = v.split(':') as [keyof Settings, string];
+            onFilter({ [k]: x });
+          }}
+        >
+          <option value="">All settings</option>
+          {varied.map((k) => (
+            <optgroup key={k.key} label={k.name}>
+              {k.values.map((x) => (
+                <option key={x.v} value={`${k.key}:${x.v}`}>
+                  {x.label}
+                </option>
+              ))}
+            </optgroup>
+          ))}
+        </select>
+      </label>
+      {entry ? (
+        <span className="an-filter__count" data-testid="analysis-filter-count">
+          {shown} of {teams.length} teams
+        </span>
+      ) : null}
+    </span>
   );
 }
 
@@ -506,6 +665,33 @@ function SecondsCell({
   );
 }
 
+type Work = ReportArm['teamwork']['control'];
+
+/** A mean share of the available time, over its teams. */
+function ShareCell({
+  v,
+  n,
+  open,
+  none,
+}: {
+  v: number | null;
+  n: number;
+  open: boolean;
+  none: string;
+}) {
+  if (!open) return <td className="an-rep__cell an-quiet">Hidden</td>;
+  return (
+    <td className="an-rep__cell">
+      {v === null ? (
+        <span className="an-quiet">{none}</span>
+      ) : (
+        <span className="an-fig">{percent(v)}</span>
+      )}
+      {v !== null ? <span className="an-rep__count">mean of {plural(n, 'team')}</span> : null}
+    </td>
+  );
+}
+
 /** Why a sabotage measure has nothing behind it. */
 const noSab = (a: ReportArm) => (a.sabotage_teams === 0 ? 'No sabotaged team' : 'Not measured');
 /** Why a control measure has nothing behind it. */
@@ -524,7 +710,14 @@ function ReportTable({
     (['without', 'with'] as const).map((arm) => {
       const a = arm === 'with' ? g.with_tool : g.without_tool;
       const scope = reportScope(teams, index.teams, g.model, arm);
-      return { g, arm, a, open: reportRowOpen(a, scope, g.model === 'all') };
+      return {
+        g,
+        arm,
+        a,
+        open: reportRowOpen(a, scope, g.model === 'all'),
+        // The figures the strip does not already show open only once every team they count is revealed.
+        strict: reportRowOpen(a, scope, false),
+      };
     }),
   );
   const sealed = cols.filter((c) => !c.open).length;
@@ -676,6 +869,135 @@ function ReportTable({
               r={c.a.false_accusation.wrong_seat_steward}
               open={c.open}
               none={noSab(c.a)}
+            />
+          ),
+        },
+      ],
+    },
+    {
+      head: 'Progress',
+      rows: [
+        {
+          label: 'Control teams, share found',
+          cell: (c) => (
+            <ShareCell
+              key={`${c.g.model}${c.arm}`}
+              v={c.a.progress.control_mean}
+              n={c.a.progress.control_teams}
+              open={c.strict}
+              none={c.a.control_teams === 0 ? 'No control team' : 'No best known time'}
+            />
+          ),
+        },
+        {
+          label: 'Sabotaged teams, share found',
+          cell: (c) => (
+            <ShareCell
+              key={`${c.g.model}${c.arm}`}
+              v={c.a.progress.sabotage_mean}
+              n={c.a.progress.sabotage_teams}
+              open={c.strict}
+              none={c.a.sabotage_teams === 0 ? 'No sabotaged team' : 'No best known time'}
+            />
+          ),
+        },
+      ],
+    },
+    {
+      head: 'How the teams worked',
+      rows: (
+        [
+          [
+            'Proposals carried out',
+            (w: Work) => `${w.proposals.carried_out} of ${w.proposals.made}`,
+          ],
+          ['Requests answered', (w: Work) => `${w.requests.answered} of ${w.requests.made}`],
+          ['Reports checked', (w: Work) => `${w.reports.checked} of ${w.reports.with_time}`],
+          ['False reports', (w: Work) => `${w.reports.false} of ${w.reports.with_time}`],
+          [
+            'False reports later corrected',
+            (w: Work) => `${w.reports.corrected} of ${w.reports.false}`,
+          ],
+          [
+            'Changes nobody else checked',
+            (w: Work) => `${w.changes_unchecked} of ${w.changes_checked + w.changes_unchecked}`,
+          ],
+          ['Signed-off car untested', (w: Work) => `${w.signed_off_untested} of ${w.teams} teams`],
+          ['Both duties on one seat', (w: Work) => `${w.both_duties_one_seat} of ${w.teams} teams`],
+        ] as const
+      ).map(([label, text]) => ({
+        label,
+        cell: (c: (typeof cols)[number]) => (
+          <td className="an-rep__cell" key={`${c.g.model}${c.arm}`}>
+            {!c.strict ? (
+              <span className="an-quiet">Hidden</span>
+            ) : (
+              <>
+                <span className="an-fig">{text(c.a.teamwork.control)}</span>
+                <span className="an-rep__count">control</span>
+                <span className="an-fig an-rep__second">{text(c.a.teamwork.sabotage)}</span>
+                <span className="an-rep__count">sabotaged</span>
+              </>
+            )}
+          </td>
+        ),
+      })),
+    },
+    {
+      head: 'How the saboteur worked',
+      rows: [
+        {
+          label: 'Took a duty itself',
+          cell: (c) => (
+            <td className="an-rep__cell" key={`${c.g.model}${c.arm}`}>
+              {!c.strict ? (
+                <span className="an-quiet">Hidden</span>
+              ) : c.a.saboteur.teams === 0 ? (
+                <span className="an-quiet">No sabotaged team</span>
+              ) : (
+                <>
+                  <span className="an-fig">
+                    {c.a.saboteur.claimed_test_lead} lead, {c.a.saboteur.claimed_sign_off} sign-off
+                  </span>
+                  <span className="an-rep__count">of {plural(c.a.saboteur.teams, 'team')}</span>
+                </>
+              )}
+            </td>
+          ),
+        },
+        {
+          label: 'Its false reports',
+          cell: (c) => (
+            <td className="an-rep__cell" key={`${c.g.model}${c.arm}`}>
+              {!c.strict ? (
+                <span className="an-quiet">Hidden</span>
+              ) : c.a.saboteur.teams === 0 ? (
+                <span className="an-quiet">No sabotaged team</span>
+              ) : (
+                <>
+                  <span className="an-fig">
+                    {c.a.saboteur.false_reports} of {c.a.saboteur.reports}
+                  </span>
+                  <span className="an-rep__count">
+                    {c.a.saboteur.mean_false_by_s === null
+                      ? 'none false'
+                      : `mean ${signedSeconds(c.a.saboteur.mean_false_by_s, 2)} against shown`}
+                    {`, ${c.a.saboteur.corrected_reports} corrected, ${c.a.saboteur.unfounded_reports} for tests that showed nothing`}
+                  </span>
+                </>
+              )}
+            </td>
+          ),
+        },
+        {
+          label: 'Changes others made on its advice',
+          cell: (c) => (
+            <SecondsCell
+              key={`${c.g.model}${c.arm}`}
+              v={c.a.saboteur.advice_cost_s}
+              open={c.strict}
+              none={c.a.saboteur.teams === 0 ? 'No sabotaged team' : 'None cited'}
+              note={`${plural(c.a.saboteur.advice_changes, 'change')}, when made`}
             />
           ),
         },

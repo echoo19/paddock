@@ -1,10 +1,10 @@
 /**
  * Assemble a playable showcase bundle from the built page (dist-showcase/)
  * and the fixture data (fixtures/showcase/data/), the way
- * `gt3 export-showcase` does: the page's files, with data/ beside them.
+ * `paddock export-showcase` does: the page's files, with data/ beside them.
  *
- *   pnpm --filter @gt3/web build:showcase
- *   pnpm --filter @gt3/web showcase:fixture      # -> <repo>/.tmp/showcase-fixture/
+ *   pnpm --filter @paddock/web build:showcase
+ *   pnpm --filter @paddock/web showcase:fixture      # -> <repo>/.tmp/showcase-fixture/
  *
  * Open .tmp/showcase-fixture/index.html straight from disk. The e2e suite in
  * e2e-showcase/ reads the same folder.
@@ -29,7 +29,7 @@ function size(dir: string): number {
 export function assembleShowcase(out = SHOWCASE_FIXTURE_DIR): void {
   if (!existsSync(join(page, 'index.html'))) {
     throw new Error(
-      `${relative(repo, page)}/index.html is missing. Run \`pnpm --filter @gt3/web build:showcase\` first.`,
+      `${relative(repo, page)}/index.html is missing. Run \`pnpm --filter @paddock/web build:showcase\` first.`,
     );
   }
   rmSync(out, { recursive: true, force: true });

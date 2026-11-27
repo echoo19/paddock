@@ -7,7 +7,7 @@
  */
 import { act, cleanup, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
-import type { Entry, RaceResult, Replay, Telemetry } from '@gt3/shared';
+import type { Entry, RaceResult, Replay, Telemetry } from '@paddock/shared';
 import { DataProvider } from '../src/data/hooks';
 import { FixtureDataSource } from '../src/data/fixture-source';
 import type { DataSource, RaceDetail } from '../src/data/types';

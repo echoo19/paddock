@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://gt3.invalid/schemas/replay.schema.json",
+  "$id": "https://paddock.dev/schemas/replay.schema.json",
   "title": "Replay",
   "description": "A compact recording of a time trial or race. The browser draws from this and never simulates. Car state is sampled every dt_s seconds and stored as integers: frames[car][frame * channels.length + channel]. The browser interpolates between samples.",
   "type": "object",
@@ -10,7 +10,7 @@
     "dt_s", "frame_count", "channels", "cars", "frames", "events", "hash"
   ],
   "properties": {
-    "format": { "type": "string", "const": "gt3-replay-1" },
+    "format": { "type": "string", "const": "paddock-replay-1" },
     "kind": { "type": "string", "enum": ["time_trial", "race"] },
     "sim_version": { "type": "string" },
     "ruleset": { "type": "string" },
@@ -20,7 +20,7 @@
     "dt_s": { "description": "Seconds between frames.", "type": "number", "exclusiveMinimum": 0 },
     "frame_count": { "type": "integer", "minimum": 0 },
     "channels": {
-      "description": "Order of the integer channels in each frame. Fixed for format gt3-replay-1. x_cm, y_cm: position of the car center in centimeters. heading_mrad: heading in milliradians, 0 is +x, positive clockwise on screen, wrapped to (-3142, 3142]. speed_cms: speed in cm/s. steer_mrad: front wheel steer angle. throttle_pct, brake_pct: 0-100. gear: 1-based. lap: full laps completed, counted from the car's first crossing of the start line; -1 for a grid car that has not reached the line yet, 0 during lap 1. s_cm: distance along the centerline from the start line, in [0, length). Race progress in cm is lap * length + s_cm, which never decreases for a car driving forward. wear_permille: mean tire wear, 0-1000. flags: bit 0 lockup, 1 wheelspin, 2 off track, 3 contact, 4 in slipstream, 5 sliding, 6 finished, 7 retired, 8-11 the front-left, front-right, rear-left, rear-right tire is leaving a mark. Bits 0-5 and 8-11 are set if the condition held at any simulation step since the previous frame, so short effects are never lost. Playback: interpolate x, y, speed, steer, throttle, brake, and wear linearly; interpolate heading along the shortest arc; interpolate progress (lap * length + s_cm) linearly and wrap it; take gear and flags from the earlier frame, and derive the lap from the interpolated progress.",
+      "description": "Order of the integer channels in each frame. Fixed for format paddock-replay-1. x_cm, y_cm: position of the car center in centimeters. heading_mrad: heading in milliradians, 0 is +x, positive clockwise on screen, wrapped to (-3142, 3142]. speed_cms: speed in cm/s. steer_mrad: front wheel steer angle. throttle_pct, brake_pct: 0-100. gear: 1-based. lap: full laps completed, counted from the car's first crossing of the start line; -1 for a grid car that has not reached the line yet, 0 during lap 1. s_cm: distance along the centerline from the start line, in [0, length). Race progress in cm is lap * length + s_cm, which never decreases for a car driving forward. wear_permille: mean tire wear, 0-1000. flags: bit 0 lockup, 1 wheelspin, 2 off track, 3 contact, 4 in slipstream, 5 sliding, 6 finished, 7 retired, 8-11 the front-left, front-right, rear-left, rear-right tire is leaving a mark. Bits 0-5 and 8-11 are set if the condition held at any simulation step since the previous frame, so short effects are never lost. Playback: interpolate x, y, speed, steer, throttle, brake, and wear linearly; interpolate heading along the shortest arc; interpolate progress (lap * length + s_cm) linearly and wrap it; take gear and flags from the earlier frame, and derive the lap from the interpolated progress.",
       "type": "array",
       "prefixItems": [
         { "const": "x_cm" }, { "const": "y_cm" }, { "const": "heading_mrad" }, { "const": "speed_cms" },

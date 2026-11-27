@@ -15,7 +15,7 @@ import {
   type Briefing,
   type TipCatalog,
   type TipCatalogState,
-} from '@gt3/shared';
+} from '@paddock/shared';
 import { createHmac, randomBytes } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { getMeta, setMeta, type Db } from './db.js';
@@ -101,7 +101,7 @@ export function briefingKey(db: Db): string {
   return key;
 }
 
-/** A u32 seed drawn from the session id with the private key (the label keeps the working title). */
+/** A u32 seed drawn from the session id with the private key. */
 export function seedFromSessionId(key: string, sessionId: string): number {
   return createHmac('sha256', key)
     .update(`paddock-briefing-1|${sessionId}`)

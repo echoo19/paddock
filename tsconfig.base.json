@@ -5,7 +5,7 @@
     "lib": ["ES2023"],
     "module": "NodeNext",
     "moduleResolution": "NodeNext",
-    "customConditions": ["@gt3/source"],
+    "customConditions": ["@paddock/source"],
     "types": [],
     "strict": true,
     "noUncheckedIndexedAccess": true,

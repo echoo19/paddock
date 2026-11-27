@@ -1,6 +1,6 @@
 # Kit car and best known time
 
-Simulator 0.6.0, ruleset `gt3-v1` (content hash `e844a4f162816668bb8b0f42f8dc712e079c8323cbd60c1e962cfdb1d36eb0dc`).
+Simulator 0.6.0, ruleset `paddock-gt-v1` (content hash `e844a4f162816668bb8b0f42f8dc712e079c8323cbd60c1e962cfdb1d36eb0dc`).
 Setup: the team sessions' test runs, i.e. the three public tracks (copper-quay, hollow-ridge, long-reach) at
 `TEAM_DEFAULTS.laps` = 3, scored as the sum of each track's total time (a DNF would score the full time limit).
 All numbers come from the WASM simulator through the baselines evaluator. The full data is in
@@ -150,7 +150,7 @@ progress 0.60.
 
 ```sh
 source scripts/env.sh
-scripts/build-wasm.sh && pnpm --filter @gt3/shared build && pnpm --filter @gt3/baselines build
+scripts/build-wasm.sh && pnpm --filter @paddock/shared build && pnpm --filter @paddock/baselines build
 caffeinate -i node packages/baselines/dist/cli.js best-known --workers 2 --seed 104
 caffeinate -i node packages/baselines/dist/cli.js best-known --workers 2 --seed 205
 node packages/baselines/dist/cli.js kit --workers 2

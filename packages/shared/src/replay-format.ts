@@ -1,10 +1,10 @@
 /**
- * Constants for reading and writing `gt3-replay-1` frames. Frames are flat
+ * Constants for reading and writing `paddock-replay-1` frames. Frames are flat
  * integer arrays: frames[car][frame * REPLAY_CHANNELS.length + channel].
  */
 import type { Replay } from './generated/types.js';
 
-export const REPLAY_FORMAT = 'gt3-replay-1' as const;
+export const REPLAY_FORMAT = 'paddock-replay-1' as const;
 
 export const REPLAY_CHANNELS = [
   'x_cm',

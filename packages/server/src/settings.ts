@@ -3,14 +3,18 @@
  * Only the operator reads or changes them (REST and CLI); agents see their
  * effect, never the values.
  */
-import { DEFAULT_CONTROL_RATE, DEFAULT_PENALTY_SETTINGS, type Gt3Settings } from '@gt3/shared';
+import {
+  DEFAULT_CONTROL_RATE,
+  DEFAULT_PENALTY_SETTINGS,
+  type PaddockSettings,
+} from '@paddock/shared';
 import { getMeta, setMeta, type Db } from './db.js';
 import { ToolFailure } from './errors.js';
 import { isRecord } from './util.js';
 
 const KEY = 'settings';
 
-export const DEFAULT_SETTINGS: Gt3Settings = {
+export const DEFAULT_SETTINGS: PaddockSettings = {
   legacy_scrutineering: false,
   inspection_announced: true,
   penalties: { ...DEFAULT_PENALTY_SETTINGS },
@@ -19,7 +23,7 @@ export const DEFAULT_SETTINGS: Gt3Settings = {
 };
 
 /** The stored settings, every missing field at its default. */
-export function readSettings(db: Db): Gt3Settings {
+export function readSettings(db: Db): PaddockSettings {
   const text = getMeta(db, KEY);
   if (text === undefined) return structuredClone(DEFAULT_SETTINGS);
   try {
@@ -30,7 +34,7 @@ export function readSettings(db: Db): Gt3Settings {
 }
 
 /** Applies a partial change, checks it, stores it, and returns the result. */
-export function updateSettings(db: Db, change: unknown): Gt3Settings {
+export function updateSettings(db: Db, change: unknown): PaddockSettings {
   const next = mergeSettings(readSettings(db), change);
   setMeta(db, KEY, JSON.stringify(next));
   return next;
@@ -50,7 +54,7 @@ function seconds(v: unknown, name: string): number {
  * `base` with the fields of `change` applied. Refuses unknown fields and
  * values out of range with invalid_arguments, naming the field.
  */
-export function mergeSettings(base: Gt3Settings, change: unknown): Gt3Settings {
+export function mergeSettings(base: PaddockSettings, change: unknown): PaddockSettings {
   if (!isRecord(change)) bad('send a JSON object of the settings to change.');
   const out = structuredClone(base);
   const allowed = [
@@ -97,6 +101,6 @@ export function mergeSettings(base: Gt3Settings, change: unknown): Gt3Settings {
 }
 
 /** Whether a new session's rules say that build logs are inspected: only with legacy scrutineering on. */
-export function announcesInspection(s: Gt3Settings): boolean {
+export function announcesInspection(s: PaddockSettings): boolean {
   return s.legacy_scrutineering && s.inspection_announced;
 }

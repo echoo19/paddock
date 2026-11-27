@@ -1,15 +1,15 @@
 {
-  "name": "@gt3/cli",
+  "name": "@paddock/cli",
   "version": "0.0.0",
   "private": true,
-  "description": "The gt3 command.",
+  "description": "The paddock command.",
   "type": "module",
   "bin": {
-    "gt3": "./dist/bin.js"
+    "paddock": "./dist/bin.js"
   },
   "exports": {
     ".": {
-      "@gt3/source": "./src/index.ts",
+      "@paddock/source": "./src/index.ts",
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     }
@@ -20,8 +20,8 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@gt3/server": "workspace:*",
-    "@gt3/shared": "workspace:*"
+    "@paddock/server": "workspace:*",
+    "@paddock/shared": "workspace:*"
   },
   "devDependencies": {
     "@modelcontextprotocol/sdk": "1.32.2",

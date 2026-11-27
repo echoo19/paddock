@@ -229,7 +229,7 @@ function generateExamples(): string {
     '// Each example is written out as a literal checked against its generated type with',
     '// `satisfies`, so the type checker verifies that the example and the type agree. The',
     '// same file is also imported through resolveJsonModule (`json`), but a JSON import widens',
-    '// string literals such as "gt3-v1" to string, so it cannot carry the type check',
+    '// string literals such as "paddock-gt-v1" to string, so it cannot carry the type check',
     '// itself. test/schemas.test.ts checks that `value`, `json`, and the file on disk agree.',
     '',
     `import type { ${[...used].sort().join(', ')} } from '${typesImport}';`,

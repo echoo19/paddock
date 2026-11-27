@@ -48,7 +48,7 @@ function test(seat: TeamRole, n: number, kind: 'test' | 'revert'): TeamSession['
   const t = structuredClone(teamSessionExampleExample.tests[0]) as TeamSession['tests'][number];
   return { ...t, seq: next(), test: n, seat, kind };
 }
-function radio(from: TeamRole | 'race_control', n: number): TeamSession['radio'][number] {
+function radio(from: TeamRole | 'paddock', n: number): TeamSession['radio'][number] {
   return { seq: next(), number: n, from, round: 1, message: `message ${n}` };
 }
 function turn(seat: TeamRole, round: number, how: Turn['how'] = 'end_turn'): Turn {
@@ -274,11 +274,11 @@ describe('teamStats: how the build was used', () => {
           test('chassis', 4, 'revert'),
         ],
         radio: [
-          radio('race_control', 1),
+          radio('paddock', 1),
           radio('aero', 2),
           radio('aero', 3),
           radio('race_engineer', 4),
-          radio('race_control', 5),
+          radio('paddock', 5),
         ],
         turns: [
           turn('aero', 1),

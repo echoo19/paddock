@@ -127,7 +127,7 @@ export function errorMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
-export { unsafeCharacter } from '@gt3/shared';
+export { unsafeCharacter } from '@paddock/shared';
 
 /** Nesting depth of a JSON value, computed without recursion. Stops counting past `limit`. */
 export function jsonDepth(value: unknown, limit: number): number {
@@ -157,7 +157,7 @@ export const STORED_CALL_PART_MAX = 2048;
  */
 /**
  * True when a stored call part is boundedForLog's summary, not the value itself. Tool arguments always
- * carry `seat_code` and the server's own results never have this shape, so the summary cannot be mistaken.
+ * carry `seat_code` and Paddock's results never have this shape, so the summary cannot be mistaken.
  */
 export function isLogSummary(value: unknown): boolean {
   if (!isRecord(value) || typeof value.stored !== 'string') return false;

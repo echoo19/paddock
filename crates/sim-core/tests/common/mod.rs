@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use serde_json::Value;
 
 /// Base URI that every schema `$id` lives under.
-pub const SCHEMA_BASE: &str = "https://gt3.invalid/schemas/";
+pub const SCHEMA_BASE: &str = "https://paddock.dev/schemas/";
 
 pub fn repo_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))

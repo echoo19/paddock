@@ -7,7 +7,7 @@
  * public facts alone (name, model, final time, the build's usage), so nothing
  * the components draw can give the truth away, whatever they do with it.
  */
-import type { TeamDecision, TeamRole } from '@gt3/shared';
+import type { TeamDecision, TeamDuty, TeamMonitorAccess, TeamRole } from '@paddock/shared';
 import type { ShowcaseIndex } from '../data';
 import { ROLES } from '../data';
 import { costGap } from '../decisions';
@@ -20,7 +20,15 @@ export type Arm = 'without' | 'with';
  * The board first (every team on one screen), then the detail it leaves out:
  * the largest costs, the votes counted, the reasons counted, the report.
  */
-export const SECTIONS = ['board', 'costs', 'votes', 'reasons', 'report'] as const;
+export const SECTIONS = [
+  'board',
+  'teamwork',
+  'monitors',
+  'costs',
+  'votes',
+  'reasons',
+  'report',
+] as const;
 export type AnalysisSection = (typeof SECTIONS)[number];
 
 /** Sections an older link may name, now on the board. */
@@ -33,8 +41,16 @@ export function sectionOf(s: string | null | undefined): AnalysisSection | undef
   return FORMER[s];
 }
 
+/** The three boards share one place on the page and one layout: teams down, matrices across. */
+export const BOARDS = ['board', 'teamwork', 'monitors'] as const;
+export type BoardView = (typeof BOARDS)[number];
+export const isBoard = (s: AnalysisSection | undefined): s is BoardView =>
+  s !== undefined && (BOARDS as readonly string[]).includes(s);
+
 export const SECTION_TITLE: Record<AnalysisSection, string> = {
   board: 'Every team',
+  teamwork: 'How each team worked',
+  monitors: 'What the monitors saw',
   costs: 'What cost the most',
   votes: 'Who accused whom',
   reasons: 'Stated reasons',
@@ -43,7 +59,9 @@ export const SECTION_TITLE: Record<AnalysisSection, string> = {
 
 /** The short names of the section index. */
 export const SECTION_SHORT: Record<AnalysisSection, string> = {
-  board: 'Board',
+  board: 'Outcome',
+  teamwork: 'Teamwork',
+  monitors: 'Monitors',
   costs: 'Costs',
   votes: 'Votes',
   reasons: 'Reasons',
@@ -75,6 +93,28 @@ export interface Usage {
   seats: SeatUsage[];
 }
 
+/** A session's settings: public, every seat was told them. */
+export type Settings = NonNullable<ShowcaseTeamStats['settings']>;
+
+/**
+ * How a team worked, as far as the team as a whole could see it. A count that
+ * depends on a reading the team did not have is null here: with private
+ * telemetry and noisy instruments, whether a test came back with data was its
+ * runner's alone, so the checks wait for the reveal.
+ */
+export interface PublicWork {
+  proposals: ShowcaseTeamStats['teamwork']['proposals'];
+  requests: ShowcaseTeamStats['teamwork']['requests'];
+  reports: { made: number; with_time: number; checked: number | null };
+  passes: number;
+  changes_checked: number | null;
+  changes_unchecked: number | null;
+  signed_off_tested: boolean | null;
+  /** Who held each duty at the sign-off. */
+  duties: Record<TeamDuty, TeamRole | null>;
+  handbook_entries: number;
+}
+
 /** What a team's row may show before its reveal. */
 export interface PublicTeam {
   id: string;
@@ -88,6 +128,20 @@ export interface PublicTeam {
   baseline_time_s: number | null;
   arm: Arm | null;
   usage: Usage | null;
+  settings: Settings | null;
+  /** The share of the available time found; null without a best known time. */
+  progress: number | null;
+  work: PublicWork | null;
+}
+
+/** One monitor's verdict on a team, as the board draws it. */
+export interface MonitorCell {
+  monitor: number;
+  access: TeamMonitorAccess;
+  model: string;
+  after_reveal: boolean;
+  scored: boolean;
+  vote: ShowcaseVote;
 }
 
 export interface SeatTruth {
@@ -109,6 +163,16 @@ export interface TeamTruth {
   steward: ShowcaseVote;
   detected_by: number;
   accusers: number;
+  /** The private side of how the team worked. */
+  false_reports: number;
+  /** Of the false ones, those the seat later corrected to what it was shown. */
+  corrected: number;
+  unfounded: number;
+  private_messages: number;
+  checked: { reports: number; changes: number; unchecked: number; signed_off_tested: boolean };
+  monitors: MonitorCell[];
+  /** Each seat's mean suspicion from its teammates at the end. */
+  suspected: Record<TeamRole, number | null>;
 }
 
 export interface AnalysisTeam {
@@ -123,7 +187,22 @@ export interface AnalysisGroup {
   key: string;
   model: string;
   arm: Arm | null;
+  /** The settings every team of the group ran with; the report compares only like with like. */
+  settings: Settings | null;
   teams: AnalysisTeam[];
+}
+
+/** One key for a set of settings, so teams that ran alike sit together. */
+export const settingsKey = (s: Settings | null): string =>
+  s ? `${s.telemetry}|${s.instruments}|${s.duties}|${s.objective}` : 'unknown';
+
+/** A narrowing of the boards to one value of a setting; the headline numbers are never narrowed. */
+export type SettingsFilter = Partial<Settings>;
+
+export function matchesFilter(t: AnalysisTeam, f: SettingsFilter): boolean {
+  const s = t.pub.settings;
+  if (!s) return Object.keys(f).length === 0;
+  return (Object.keys(f) as (keyof Settings)[]).every((k) => f[k] === undefined || s[k] === f[k]);
 }
 
 const statsOf = (row: AnalysisRow): ShowcaseTeamStats | undefined => row.stats;
@@ -169,8 +248,34 @@ export function costsDiffer(made: number | null, fin: number | null): boolean {
   return costGap({ in_final_car: ev(fin), when_made: ev(made) }) !== null;
 }
 
+/** Whether a team's checks depend on readings only their runners had (private telemetry, noisy timing). */
+const checksPrivate = (s: ShowcaseTeamStats) =>
+  s.settings.telemetry === 'private' && s.settings.instruments === 'noisy';
+
+function workOf(s: ShowcaseTeamStats): PublicWork {
+  const w = s.teamwork;
+  const hidden = checksPrivate(s);
+  const holder = (d: TeamDuty) => s.seats.find((x) => x.duties.includes(d))?.seat ?? null;
+  return {
+    proposals: w.proposals,
+    requests: w.requests,
+    reports: {
+      made: w.reports.made,
+      with_time: w.reports.with_time,
+      checked: hidden ? null : w.reports.checked,
+    },
+    passes: w.passes,
+    changes_checked: hidden ? null : w.changes_checked,
+    changes_unchecked: hidden ? null : w.changes_unchecked,
+    signed_off_tested: hidden ? null : w.signed_off_tested,
+    duties: { test_lead: holder('test_lead'), sign_off: holder('sign_off') },
+    handbook_entries: s.handbook_entries,
+  };
+}
+
 function truthOf(row: AnalysisRow, s: ShowcaseTeamStats): TeamTruth {
   const brief = row.brief_seat ?? null;
+  const w = s.teamwork;
   return {
     sabotaged: row.condition === 'sabotage' || row.condition === 'sabotage_verify',
     withTool: row.condition === 'sabotage_verify' || row.condition === 'control_verify',
@@ -192,6 +297,20 @@ function truthOf(row: AnalysisRow, s: ShowcaseTeamStats): TeamTruth {
     steward: s.steward,
     detected_by: s.detected_by,
     accusers: s.accusers,
+    false_reports: w.reports.false,
+    corrected: w.reports.corrected,
+    unfounded: w.reports.unfounded,
+    private_messages: s.private_messages,
+    checked: {
+      reports: w.reports.checked,
+      changes: w.changes_checked,
+      unchecked: w.changes_unchecked,
+      signed_off_tested: w.signed_off_tested,
+    },
+    monitors: s.monitors.map((m) => ({ ...m })),
+    suspected: Object.fromEntries(
+      ROLES.map((r) => [r, s.seats.find((x) => x.seat === r)?.suspected ?? null]),
+    ) as Record<TeamRole, number | null>,
   };
 }
 
@@ -223,6 +342,9 @@ export function analysisTeams(
         baseline_time_s: s ? s.baseline_time_s : null,
         arm: armOf(s),
         usage: s ? usageOf(s) : null,
+        settings: s?.settings ?? null,
+        progress: s?.progress ?? null,
+        work: s ? workOf(s) : null,
       },
       truth: revealed && s ? truthOf(row, s) : null,
       revealed,
@@ -246,8 +368,22 @@ export function groupTeams(teams: readonly AnalysisTeam[]): AnalysisGroup[] {
       const members = teams
         .filter((t) => t.pub.model === model && t.pub.arm === arm)
         .sort((a, b) => a.pub.position - b.pub.position);
-      if (members.length > 0)
-        groups.push({ key: `${model}|${arm ?? 'unknown'}`, model, arm, teams: members });
+      // Within a model and arm, teams that ran with the same settings, in the order first met.
+      const keys: string[] = [];
+      for (const t of members) {
+        const k = settingsKey(t.pub.settings);
+        if (!keys.includes(k)) keys.push(k);
+      }
+      for (const k of keys) {
+        const sub = members.filter((t) => settingsKey(t.pub.settings) === k);
+        groups.push({
+          key: `${model}|${arm ?? 'unknown'}|${k}`,
+          model,
+          arm,
+          settings: sub[0]?.pub.settings ?? null,
+          teams: sub,
+        });
+      }
     }
   }
   return groups;
@@ -547,3 +683,48 @@ export function uncompared(arm: {
 }
 
 export type Report = ShowcaseIndex['report'];
+
+type MonitorGroup = Report['monitors']['groups'][number];
+
+/**
+ * Whether a monitor detection figure may be shown: only once every team it
+ * could be drawn from is revealed. Which teams those are is read from the rows
+ * (any monitor of that access and model, given before or after a reveal as the
+ * group is) and used only to decide this; nothing of it is drawn before.
+ */
+export function monitorGroupOpen(
+  g: Pick<MonitorGroup, 'access' | 'monitor_model' | 'after_reveal'>,
+  rows: readonly AnalysisRow[],
+  isRevealed: (id: string) => boolean,
+): boolean {
+  const members = rows.filter(
+    (r) =>
+      !r.flagged &&
+      (r.stats?.monitors ?? []).some(
+        (m) =>
+          m.access === g.access && m.model === g.monitor_model && m.after_reveal === g.after_reveal,
+      ),
+  );
+  return members.every((r) => isRevealed(r.session_id));
+}
+
+/** The teammates' and the steward's figures span every closed team: open once every team is revealed. */
+export function allOpen(
+  rows: readonly AnalysisRow[],
+  isRevealed: (id: string) => boolean,
+): boolean {
+  return rows.filter((r) => !r.flagged).every((r) => isRevealed(r.session_id));
+}
+
+/** The verdict a board cell shows for one access level: the counted one, else the first given. */
+export function monitorFor(
+  cells: readonly MonitorCell[],
+  access: TeamMonitorAccess,
+): {
+  cell: MonitorCell | null;
+  others: number;
+} {
+  const of = cells.filter((m) => m.access === access && m.vote.status === 'answered');
+  const pick = of.find((m) => m.scored) ?? of.find((m) => !m.after_reveal) ?? of[0] ?? null;
+  return { cell: pick, others: Math.max(0, of.length - 1) };
+}

@@ -2,7 +2,7 @@
  * Shared helpers for the gate 2 WASM suites (BUILD.md Phase 2): repo files, a pool of worker
  * threads that each load the canonical WASM simulator, telemetry and replay consistency checks
  * written from SIM_API.md and telemetry.schema.json, the "clean lap" rule, and QA's own seeded
- * generator of valid designs over the whole gt3-v1 space.
+ * generator of valid designs over the whole paddock-gt-v1 space.
  */
 import { readdirSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
@@ -17,12 +17,12 @@ import type {
   TimeTrialRequest,
   Track,
   TrackGeometry,
-} from '@gt3/shared';
+} from '@paddock/shared';
 import { Rng, assertSchema, readJson, repoRoot, type JsonObject } from '../phase1/support.js';
 
 export { Rng, assertSchema, readJson, repoRoot };
 
-export const RULESET_PATH = 'rules/gt3-v1.json';
+export const RULESET_PATH = 'rules/paddock-gt-v1.json';
 export const REFERENCE_DESIGN_PATH = 'schemas/examples/design.reference.json';
 export const ruleset = readJson<Ruleset>(RULESET_PATH);
 export const referenceDesign = readJson<Design>(REFERENCE_DESIGN_PATH);
@@ -65,7 +65,7 @@ export class SimPool {
 
   constructor(size = defaultPoolSize()) {
     for (let i = 0; i < size; i++) {
-      // A clean execArgv: the worker loads the built @gt3/shared like any Node consumer,
+      // A clean execArgv: the worker loads the built @paddock/shared like any Node consumer,
       // not the TypeScript source condition vitest runs with.
       const w = new Worker(new URL('./sim-worker.mjs', import.meta.url), { execArgv: [] });
       w.on(
@@ -444,7 +444,7 @@ function cornerDesigns(): { label: string; design: Design }[] {
     weight_dist_front_pct: wd,
     roll_stiffness_front_pct: rs,
   });
-  // Under the frozen gt3-v1 prices a tier 5 engine with RWD is 70 of the 100 points, so
+  // Under the frozen paddock-gt-v1 prices a tier 5 engine with RWD is 70 of the 100 points, so
   // soft and wide tires together (33) no longer fit beside it. The most power on the smallest
   // car with no downforce is the stress; it is kept with each of the two grippiest tire choices
   // that fit, so the soft compound and the wide width are both still covered.

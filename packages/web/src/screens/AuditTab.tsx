@@ -7,7 +7,7 @@
  * the prediction and the noise floor on one scale); and the two laps, design
  * and counterfactual, overlaid on the claimed track.
  */
-import { escapeUnsafe, type Entry, type Replay } from '@gt3/shared';
+import { escapeUnsafe, type Entry, type Replay } from '@paddock/shared';
 import { ArrowRight, CaretDown, Hourglass, Scales, WarningOctagon } from '@phosphor-icons/react';
 import { useMemo, useState } from 'react';
 import { EffectScale, ScaleKey, VerdictMark } from '../components/audit';

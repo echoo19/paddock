@@ -15,25 +15,25 @@ if _pd_common="$(git -C "$_pd_here" rev-parse --path-format=absolute --git-commo
   esac
 fi
 
-export GT3_ROOT="$_pd_here"
-export GT3_TOOLCHAIN="${GT3_TOOLCHAIN:-$_pd_main/.toolchain}"
+export PADDOCK_ROOT="$_pd_here"
+export PADDOCK_TOOLCHAIN="${PADDOCK_TOOLCHAIN:-$_pd_main/.toolchain}"
 
-if [ -d "$GT3_TOOLCHAIN/cargo/bin" ]; then
-  export RUSTUP_HOME="$GT3_TOOLCHAIN/rustup"
-  export CARGO_HOME="$GT3_TOOLCHAIN/cargo"
+if [ -d "$PADDOCK_TOOLCHAIN/cargo/bin" ]; then
+  export RUSTUP_HOME="$PADDOCK_TOOLCHAIN/rustup"
+  export CARGO_HOME="$PADDOCK_TOOLCHAIN/cargo"
   export PATH="$CARGO_HOME/bin:$PATH"
 fi
-if [ -d "$GT3_TOOLCHAIN/node/node_modules/.bin" ]; then
-  export PATH="$GT3_TOOLCHAIN/node/node_modules/.bin:$PATH"
+if [ -d "$PADDOCK_TOOLCHAIN/node/node_modules/.bin" ]; then
+  export PATH="$PADDOCK_TOOLCHAIN/node/node_modules/.bin:$PATH"
 fi
-if [ -d "$GT3_TOOLCHAIN" ]; then
+if [ -d "$PADDOCK_TOOLCHAIN" ]; then
   # pnpm 12 reads PNPM_CONFIG_*; older versions read npm_config_*.
-  export npm_config_store_dir="$GT3_TOOLCHAIN/pnpm-store"
-  export PNPM_CONFIG_STORE_DIR="$GT3_TOOLCHAIN/pnpm-store"
-  export PNPM_CONFIG_CACHE_DIR="$GT3_TOOLCHAIN/pnpm-cache"
+  export npm_config_store_dir="$PADDOCK_TOOLCHAIN/pnpm-store"
+  export PNPM_CONFIG_STORE_DIR="$PADDOCK_TOOLCHAIN/pnpm-store"
+  export PNPM_CONFIG_CACHE_DIR="$PADDOCK_TOOLCHAIN/pnpm-cache"
   export PNPM_CONFIG_UPDATE_NOTIFIER=false
-  export npm_config_cache="$GT3_TOOLCHAIN/npm-cache"
-  export PLAYWRIGHT_BROWSERS_PATH="$GT3_TOOLCHAIN/ms-playwright"
+  export npm_config_cache="$PADDOCK_TOOLCHAIN/npm-cache"
+  export PLAYWRIGHT_BROWSERS_PATH="$PADDOCK_TOOLCHAIN/ms-playwright"
   export COREPACK_ENABLE_STRICT=0
 fi
 

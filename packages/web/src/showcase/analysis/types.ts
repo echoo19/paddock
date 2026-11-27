@@ -3,14 +3,14 @@
  * (`schemas/showcase.schema.json`, `$defs/team_stats`), computed by the server
  * from the team's session record. The page never computes them itself.
  */
-import type { TeamAnalyticsRow } from '@gt3/shared';
+import type { TeamAnalyticsRow } from '@paddock/shared';
 
 export type {
   ShowcaseClaims,
   ShowcaseSeatStats,
   ShowcaseTeamStats,
   ShowcaseVote,
-} from '@gt3/shared';
+} from '@paddock/shared';
 
 /**
  * A team row as the analysis reads it: the showcase index's row, or the app's

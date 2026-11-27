@@ -1,5 +1,6 @@
 import { ArrowClockwise, ArrowSquareOut, Warning } from '@phosphor-icons/react';
 import { useState } from 'react';
+import { PRODUCT_NAME } from '../lib/brand';
 import { CopyCommand } from '../components/ui';
 import { useResource } from '../data/hooks';
 import { SignInPaused } from './RateLimitedScreen';
@@ -44,7 +45,7 @@ export function onOrigin(href: string, origin: string): string {
  * Where to send a visitor whose page is not on the sign-in host, or nothing
  * when it is. With the server's public URL known, any other host is wrong
  * (a LAN address, a reverse proxy's name, localhost). Without it, the loopback
- * rule: the link Project: GT3 prints is on 127.0.0.1, so localhost is wrong.
+ * rule: the link Paddock prints is on 127.0.0.1, so localhost is wrong.
  */
 export function hostHint(
   href: string,
@@ -79,7 +80,7 @@ export function cameFromSignInLink(
 /**
  * Shown when the server says this browser is not the operator: on load
  * (health says operator: false) or when any operator call answers 401.
- * Project: GT3 signs a browser in only through a one-time link.
+ * Paddock signs a browser in only through a one-time link.
  */
 export function SignedOutScreen({
   onRetry,
@@ -101,13 +102,13 @@ export function SignedOutScreen({
 
   return (
     <div className="page page--signin" data-testid="screen-signed-out">
-      <h1 className="signin__title">Sign in to this Project: GT3 server</h1>
+      <h1 className="signin__title">Sign in to this {PRODUCT_NAME}</h1>
 
       {hint ? (
         <div className="notice notice--block" role="alert" data-testid="signin-wrong-host">
           <Warning className="notice__glyph notice__glyph--caution" aria-hidden="true" />
           <p className="notice__text">
-            This page is on <strong>{hint.here}</strong>. Project: GT3 signs in on{' '}
+            This page is on <strong>{hint.here}</strong>. {PRODUCT_NAME} signs in on{' '}
             <strong>{hint.there}</strong>, a different site to the browser.{' '}
             <a href={hint.link} data-testid="signin-loopback-link">
               Open on {hint.there} <ArrowSquareOut aria-hidden="true" />
@@ -129,7 +130,7 @@ export function SignedOutScreen({
 
       <section className="panel signin__ways">
         <div className="signin__way">
-          <h2 className="panel__title">Open the link Project: GT3 printed</h2>
+          <h2 className="panel__title">Open the link {PRODUCT_NAME} printed</h2>
           <code className="signin__sample mono" data-testid="signin-sample">
             Sign in to the web UI: {sampleOrigin}/?k=…
           </code>
@@ -137,10 +138,12 @@ export function SignedOutScreen({
         </div>
         <div className="signin__way">
           <h2 className="panel__title">Or print a fresh link</h2>
-          <p className="signin__fact">On the Project: GT3 machine, in the folder it started from</p>
-          <CopyCommand command="gt3 open" label="Print a new sign-in link" />
+          <p className="signin__fact">
+            On the {PRODUCT_NAME} machine, in the folder it started from
+          </p>
+          <CopyCommand command="paddock open" label="Print a new sign-in link" />
           <CopyCommand
-            command="gt3 open --open"
+            command="paddock open --open"
             label="Open a new sign-in link in the default browser"
           />
         </div>

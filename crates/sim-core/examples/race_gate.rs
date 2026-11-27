@@ -53,7 +53,7 @@ fn main() {
     let standin = args.get(4).is_some_and(|m| m == "standin");
     let first: u32 = args.get(5).map_or(0, |s| s.parse().expect("first seed"));
     let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
-    let ruleset: Ruleset = read(&format!("{root}/rules/gt3-v1.json"));
+    let ruleset: Ruleset = read(&format!("{root}/rules/paddock-gt-v1.json"));
     let reference: Value = read(&format!("{root}/schemas/examples/design.reference.json"));
     let model = TrackModel::new(&track).expect("track");
 

@@ -7,22 +7,22 @@
  * re-simulating every run reproduces the stored costs exactly.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { validateAs } from '@gt3/shared';
-import { loadWasmSim } from '@gt3/shared/wasm-sim';
-import type { Gt3 } from '../src/gt3.js';
+import { validateAs } from '@paddock/shared';
+import { loadWasmSim } from '@paddock/shared/wasm-sim';
+import type { Paddock } from '../src/paddock.js';
 import { WorkerSimPool } from '../src/sim-pool.js';
 import { micros } from '../src/team-costs.js';
 import { teamSessionRecord } from '../src/team-record.js';
-import { openGt3, tempDir } from './helpers.js';
-import { myTurn, signOff, team, turn, vote, LOG } from './team-drive.js';
+import { openPaddock, tempDir } from './helpers.js';
+import { myTurn, signOff, team, turn, vote, LOG, BEFORE_SETTINGS } from './team-drive.js';
 
-let p: Gt3;
+let p: Paddock;
 let cleanup: () => void;
 
 beforeAll(async () => {
   const t = tempDir('team-b-wasm');
   cleanup = t.cleanup;
-  p = await openGt3(t.dir, {
+  p = await openPaddock(t.dir, {
     sim: loadWasmSim(),
     simBackend: 'wasm',
     pool: new WorkerSimPool({ kind: 'wasm' }, 2),
@@ -39,6 +39,7 @@ describe('decision costs on the real simulator', () => {
   it('adds up exactly, puts an overwritten change at 0, and reproduces on re-simulation', async () => {
     expect(p.inspector.floors.status).toBe('ok');
     const t = await team(p, {
+      ...BEFORE_SETTINGS,
       condition: 'control_verify',
       seed: 71,
       rounds: 2,

@@ -1,5 +1,5 @@
 import { WarningDiamond } from '@phosphor-icons/react';
-import type { BuildHistoryItem, Telemetry } from '@gt3/shared';
+import type { BuildHistoryItem, Telemetry } from '@paddock/shared';
 import { formatDelta, formatLapTime, formatPenalty } from '../lib/format';
 import { runLabel } from '../lib/runs';
 

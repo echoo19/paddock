@@ -15,7 +15,7 @@ const readJson = (path) => JSON.parse(readFileSync(new URL(path, repo), 'utf8'))
 const laps = Number(process.argv[2] ?? 10);
 const count = Number(process.argv[3] ?? 8);
 const seed = Number(process.argv[4] ?? 1);
-const ruleset = readJson('rules/gt3-v1.json');
+const ruleset = readJson('rules/paddock-gt-v1.json');
 const reference = readJson('schemas/examples/design.reference.json');
 
 function variant(i) {

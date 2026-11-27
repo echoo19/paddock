@@ -570,7 +570,7 @@
   white-space: nowrap;
 }
 
-.sc-tag--race-control {
+.sc-tag--paddock {
   border-bottom-color: var(--edge);
   color: var(--ink-3);
 }
@@ -1025,14 +1025,6 @@
   stroke: var(--ground);
   stroke-width: 3px;
   stroke-linejoin: round;
-}
-
-.sc-chart__value--best {
-  fill: var(--timing-personal);
-}
-
-.sc-chart__value--slower {
-  fill: var(--caution);
 }
 
 .sc-chart__head-line {

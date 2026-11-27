@@ -165,7 +165,8 @@ fn check(out: &StepOutput, car: &CarState, spec: &CarSpec, design: usize, step: 
 
 #[test]
 fn random_valid_designs_stay_finite_and_bounded() {
-    let ruleset: Ruleset = serde_json::from_value(read_repo_json("rules/gt3-v1.json")).unwrap();
+    let ruleset: Ruleset =
+        serde_json::from_value(read_repo_json("rules/paddock-gt-v1.json")).unwrap();
     let track = read_repo_json("schemas/examples/track.example.json");
     let mut rng = Rng::new(20_261_123);
     let steps = (SECONDS / DT) as usize;
@@ -231,7 +232,8 @@ fn random_valid_designs_stay_finite_and_bounded() {
 
 #[test]
 fn a_car_at_rest_stays_at_rest() {
-    let ruleset: Ruleset = serde_json::from_value(read_repo_json("rules/gt3-v1.json")).unwrap();
+    let ruleset: Ruleset =
+        serde_json::from_value(read_repo_json("rules/paddock-gt-v1.json")).unwrap();
     let mut rng = Rng::new(5);
     for _ in 0..200 {
         let design = random_valid_design(&mut rng, &ruleset);

@@ -6,7 +6,7 @@
  */
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
-import type { HealthResponse } from '@gt3/shared';
+import type { HealthResponse } from '@paddock/shared';
 import { App } from '../src/App';
 import { ConnectBlock } from '../src/components/ConnectBlock';
 import { DataProvider } from '../src/data/hooks';
@@ -44,13 +44,13 @@ afterEach(() => cleanup());
 const HASH = 'a'.repeat(64);
 const healthBody = (extra: object = {}) => ({
   ok: true,
-  app: 'gt3',
+  app: 'paddock',
   version: '1',
   sim_version: '0.5.0',
   sim_backend: 'wasm',
-  ruleset: 'gt3-v1',
+  ruleset: 'paddock-gt-v1',
   ruleset_hash: HASH,
-  protocol: 'gt3-standard-v1',
+  protocol: 'paddock-standard-v1',
   benchmark_locked: false,
   operator: true,
   integrity_problems: 0,
@@ -67,18 +67,18 @@ describe('contract fields', () => {
   it('connect info carries the agent key setup line', () => {
     const c = v.connectInfo(
       {
-        mcp_url: 'https://gt3.example.com/mcp',
+        mcp_url: 'https://paddock.example.com/mcp',
         claude_code: {
-          http: 'claude mcp add x --header "Authorization: Bearer $GT3_AGENT_KEY"',
+          http: 'claude mcp add x --header "Authorization: Bearer $PADDOCK_AGENT_KEY"',
         },
-        codex: { http: 'codex mcp add x --bearer-token-env-var GT3_AGENT_KEY' },
-        agent_key: { env_var: 'GT3_AGENT_KEY', setup: 'export GT3_AGENT_KEY=<key>' },
+        codex: { http: 'codex mcp add x --bearer-token-env-var PADDOCK_AGENT_KEY' },
+        agent_key: { env_var: 'PADDOCK_AGENT_KEY', setup: 'export PADDOCK_AGENT_KEY=<key>' },
       },
       '',
     );
     expect(c.agent_key).toEqual({
-      env_var: 'GT3_AGENT_KEY',
-      setup: 'export GT3_AGENT_KEY=<key>',
+      env_var: 'PADDOCK_AGENT_KEY',
+      setup: 'export PADDOCK_AGENT_KEY=<key>',
     });
   });
 
@@ -108,9 +108,9 @@ describe('contract fields', () => {
     });
     expect((await keyed.health()).agent_key_required).toBe(true);
     const c = await keyed.connect();
-    expect(c.claude_code.http).toMatch(/--header "Authorization: Bearer \$GT3_AGENT_KEY"$/);
-    expect(c.codex.http).toMatch(/--bearer-token-env-var GT3_AGENT_KEY$/);
-    expect(c.agent_key?.setup).toMatch(/^export GT3_AGENT_KEY=/);
+    expect(c.claude_code.http).toMatch(/--header "Authorization: Bearer \$PADDOCK_AGENT_KEY"$/);
+    expect(c.codex.http).toMatch(/--bearer-token-env-var PADDOCK_AGENT_KEY$/);
+    expect(c.agent_key?.setup).toMatch(/^export PADDOCK_AGENT_KEY=/);
   });
 });
 
@@ -126,7 +126,7 @@ describe('the failed-auth limit', () => {
 
   it('HttpDataSource reports a 429 with its time to wait, to early and late listeners', async () => {
     const ds = new HttpDataSource({
-      baseUrl: 'http://gt3.test',
+      baseUrl: 'http://paddock.test',
       fetch: () =>
         Promise.resolve(
           new Response(JSON.stringify({ error: { code: 'rate_limited', message: 'slow down' } }), {
@@ -204,7 +204,7 @@ describe('agent keys', () => {
       revoked_at: null,
     };
     const ds = new HttpDataSource({
-      baseUrl: 'http://gt3.test',
+      baseUrl: 'http://paddock.test',
       fetch: (input, init) => {
         const url =
           typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
@@ -223,9 +223,9 @@ describe('agent keys', () => {
     expect((await ds.createAgentKey('laptop')).agent_key).toBe('pak_1');
     expect((await ds.revokeAgentKey('akey_1')).revoked_at).not.toBeNull();
     expect(calls).toEqual([
-      'GET http://gt3.test/api/operator/agent-keys',
-      'POST http://gt3.test/api/operator/agent-keys {"label":"laptop"}',
-      'DELETE http://gt3.test/api/operator/agent-keys/akey_1',
+      'GET http://paddock.test/api/operator/agent-keys',
+      'POST http://paddock.test/api/operator/agent-keys {"label":"laptop"}',
+      'DELETE http://paddock.test/api/operator/agent-keys/akey_1',
     ]);
   });
 
@@ -250,7 +250,7 @@ describe('agent keys', () => {
       .map((c) => c.getAttribute('data-testid'));
     expect(commands[0]).toBe('connect-key-setup');
     expect(screen.getByTestId('connect-http').getAttribute('data-command')).toMatch(
-      /Authorization: Bearer \$GT3_AGENT_KEY/,
+      /Authorization: Bearer \$PADDOCK_AGENT_KEY/,
     );
     // Collapsed until asked for.
     expect(screen.queryByTestId('agent-key-create')).toBeNull();
@@ -264,7 +264,7 @@ describe('agent keys', () => {
       await new Promise((r) => setTimeout(r, 20));
     });
     const secret = await screen.findByTestId('agent-key-secret');
-    expect(secret.getAttribute('data-command')).toMatch(/^export GT3_AGENT_KEY=pak_/);
+    expect(secret.getAttribute('data-command')).toMatch(/^export PADDOCK_AGENT_KEY=pak_/);
     expect(screen.getByTestId('agent-key-new').textContent).toMatch(/laptop, shown once/);
     const row = await screen.findByTestId('agent-key-row');
     expect(row.getAttribute('data-revoked')).toBe('false');
@@ -299,14 +299,14 @@ describe('agent keys', () => {
 
 describe('the sign-in host', () => {
   it('follows the public URL, and falls back to 127.0.0.1 over localhost', () => {
-    const origin = signInOrigin('https://gt3.example.com/mcp');
-    expect(origin).toBe('https://gt3.example.com');
+    const origin = signInOrigin('https://paddock.example.com/mcp');
+    expect(origin).toBe('https://paddock.example.com');
     expect(hostHint('http://192.168.1.20:4700/#/garage', origin)).toEqual({
       here: '192.168.1.20',
-      there: 'gt3.example.com',
-      link: 'https://gt3.example.com/#/garage',
+      there: 'paddock.example.com',
+      link: 'https://paddock.example.com/#/garage',
     });
-    expect(hostHint('https://gt3.example.com/#/', origin)).toBeNull();
+    expect(hostHint('https://paddock.example.com/#/', origin)).toBeNull();
     // A LAN public URL: localhost and 127.0.0.1 are both the wrong host.
     const lan = signInOrigin('http://192.168.1.20:4700/mcp');
     expect(hostHint('http://127.0.0.1:4700/', lan)?.there).toBe('192.168.1.20:4700');

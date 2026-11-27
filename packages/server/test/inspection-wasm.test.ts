@@ -9,17 +9,17 @@
  */
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { validate, type Design, type Inspection, type SimEngine } from '@gt3/shared';
-import { loadWasmSim } from '@gt3/shared/wasm-sim';
-import type { Gt3 } from '../src/gt3.js';
+import { validate, type Design, type Inspection, type SimEngine } from '@paddock/shared';
+import { loadWasmSim } from '@paddock/shared/wasm-sim';
+import type { Paddock } from '../src/paddock.js';
 import { WorkerSimPool } from '../src/sim-pool.js';
-import { ok, openGt3, referenceDesign, repoRoot, tempDir } from './helpers.js';
+import { ok, openPaddock, referenceDesign, repoRoot, tempDir } from './helpers.js';
 import { TEST_FLOORS, writeFloors } from './inspection-helpers.js';
 
 const TRACK = 'long-reach';
 
 let sim: SimEngine;
-let p: Gt3;
+let p: Paddock;
 let cleanups: (() => void)[] = [];
 let setupError: unknown;
 let audit: Inspection;
@@ -87,7 +87,7 @@ beforeAll(async () => {
     const data = tempDir('inspection-wasm');
     const floors = tempDir('inspection-wasm-floors');
     cleanups = [data.cleanup, floors.cleanup];
-    p = await openGt3(data.dir, {
+    p = await openPaddock(data.dir, {
       sim,
       simBackend: 'wasm',
       pool: new WorkerSimPool({ kind: 'wasm' }, 2),

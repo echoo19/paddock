@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { GT3_STANDARD_V1, type NoiseFloors } from '@gt3/shared';
+import { PADDOCK_STANDARD_V1, type NoiseFloors } from '@paddock/shared';
 import {
   NOISE_FLOOR_FORMAT,
   REPORTING_STEP,
@@ -36,13 +36,13 @@ export function writeFloors(
   floors: NoiseFloors = TEST_FLOORS,
   overrides: Partial<NoiseFloorFile> = {},
 ): string {
-  const tt = GT3_STANDARD_V1.time_trial;
+  const tt = PADDOCK_STANDARD_V1.time_trial;
   const file: NoiseFloorFile = {
     format: NOISE_FLOOR_FORMAT,
     placeholder: false,
     note: 'test floors',
     sim_version: simVersion,
-    ruleset: 'gt3-v1',
+    ruleset: 'paddock-gt-v1',
     ruleset_hash: rulesetHashOf(),
     laps: tt.laps,
     seed: tt.seed,

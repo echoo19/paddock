@@ -5,7 +5,7 @@ import {
   type Track,
   type TrackGeometry,
   type TrackSummary,
-} from '@gt3/shared';
+} from '@paddock/shared';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { canonicalJson, errorMessage, sha256Hex } from './util.js';

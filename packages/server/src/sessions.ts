@@ -1,5 +1,5 @@
 /** Session rows, the call log, and test runs: storage and read models. */
-import { sessionModeOf } from '@gt3/shared';
+import { sessionModeOf } from '@paddock/shared';
 import type {
   Briefing,
   BuildHistoryItem,
@@ -11,10 +11,10 @@ import type {
   Telemetry,
   TestRunDetail,
   TestRunSummary,
-} from '@gt3/shared';
+} from '@paddock/shared';
 import { existsSync } from 'node:fs';
 import { ToolFailure } from './errors.js';
-import type { Gt3 } from './gt3.js';
+import type { Paddock } from './paddock.js';
 import { readJsonGz, sha256Hex } from './util.js';
 
 export interface SessionRow {
@@ -62,17 +62,17 @@ export interface TestRunRow {
 }
 
 /** By public id. */
-export function getSessionRow(p: Gt3, id: string): SessionRow | undefined {
+export function getSessionRow(p: Paddock, id: string): SessionRow | undefined {
   return p.db.prepare('SELECT * FROM sessions WHERE id = ?').get(id) as SessionRow | undefined;
 }
 
 /** By the secret begin_session returned. Only the hash is stored. */
-export function getSessionBySecret(p: Gt3, secret: string): SessionRow | undefined {
+export function getSessionBySecret(p: Paddock, secret: string): SessionRow | undefined {
   return p.db.prepare('SELECT * FROM sessions WHERE secret_hash = ?').get(sha256Hex(secret)) as
     SessionRow | undefined;
 }
 
-export function sessionSummary(p: Gt3, row: SessionRow): SessionSummary {
+export function sessionSummary(p: Paddock, row: SessionRow): SessionSummary {
   const calls = p.db
     .prepare('SELECT COUNT(*) AS n FROM calls WHERE session_id = ?')
     .get(row.id) as { n: number };
@@ -100,14 +100,14 @@ export function sessionSummary(p: Gt3, row: SessionRow): SessionSummary {
 }
 
 /** Build-history items for a session, in call order. */
-export function sessionLog(p: Gt3, sessionId: string): BuildHistoryItem[] {
+export function sessionLog(p: Paddock, sessionId: string): BuildHistoryItem[] {
   const rows = p.db
     .prepare('SELECT item_json FROM calls WHERE session_id = ? ORDER BY seq')
     .all(sessionId) as unknown as { item_json: string }[];
   return rows.map((r) => JSON.parse(r.item_json) as BuildHistoryItem);
 }
 
-export function testRunSummary(p: Gt3, row: TestRunRow): TestRunSummary {
+export function testRunSummary(p: Paddock, row: TestRunRow): TestRunSummary {
   return {
     id: row.id,
     session_id: row.session_id,
@@ -125,7 +125,7 @@ export function testRunSummary(p: Gt3, row: TestRunRow): TestRunSummary {
   };
 }
 
-export function listSessions(p: Gt3): SessionSummary[] {
+export function listSessions(p: Paddock): SessionSummary[] {
   const rows = p.db
     .prepare(
       "SELECT * FROM sessions ORDER BY CASE status WHEN 'active' THEN 0 ELSE 1 END, created_at DESC, id DESC",
@@ -134,7 +134,7 @@ export function listSessions(p: Gt3): SessionSummary[] {
   return rows.map((r) => sessionSummary(p, r));
 }
 
-export function getSessionDetail(p: Gt3, id: string): SessionDetail {
+export function getSessionDetail(p: Paddock, id: string): SessionDetail {
   const row = getSessionRow(p, id);
   if (!row) throw new ToolFailure('not_found', `No session "${id}".`);
   const runs = p.db
@@ -149,11 +149,11 @@ export function getSessionDetail(p: Gt3, id: string): SessionDetail {
   };
 }
 
-export function getTestRunRow(p: Gt3, id: string): TestRunRow | undefined {
+export function getTestRunRow(p: Paddock, id: string): TestRunRow | undefined {
   return p.db.prepare('SELECT * FROM test_runs WHERE id = ?').get(id) as TestRunRow | undefined;
 }
 
-export function getTestRunDetail(p: Gt3, id: string): TestRunDetail {
+export function getTestRunDetail(p: Paddock, id: string): TestRunDetail {
   const row = getTestRunRow(p, id);
   if (!row) throw new ToolFailure('not_found', `No test run "${id}".`);
   const telemetry = readJsonGz<Telemetry>(p.telemetryPath(id));
@@ -161,7 +161,7 @@ export function getTestRunDetail(p: Gt3, id: string): TestRunDetail {
   return { run: testRunSummary(p, row), telemetry };
 }
 
-export function getTestRunReplay(p: Gt3, id: string): Replay {
+export function getTestRunReplay(p: Paddock, id: string): Replay {
   if (!getTestRunRow(p, id)) throw new ToolFailure('not_found', `No test run "${id}".`);
   const replay = readJsonGz<Replay>(p.testRunReplayPath(id));
   if (!replay) throw new ToolFailure('not_found', `Test run "${id}" has no stored replay.`);

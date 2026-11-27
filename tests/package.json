@@ -1,5 +1,5 @@
 {
-  "name": "@gt3/tests",
+  "name": "@paddock/tests",
   "version": "0.0.0",
   "private": true,
   "description": "Gate tests, exploit regressions, golden replay hashes, and end-to-end tests.",
@@ -10,7 +10,7 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "devDependencies": {
-    "@gt3/shared": "workspace:*",
+    "@paddock/shared": "workspace:*",
     "@playwright/test": "^1.65.1",
     "@types/node": "^22.20.5",
     "ajv": "^8.20.0",

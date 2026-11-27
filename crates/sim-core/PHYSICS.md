@@ -1,4 +1,4 @@
-# Project: GT3 physics model (sim 0.6.0)
+# Paddock physics model (sim 0.6.0)
 
 This file is the specification of what `sim-core` computes. Every formula names the ruleset
 field it reads (`components.*` unless written otherwise) and the code that implements it. If
@@ -137,7 +137,7 @@ below `1/dt`, so surface drag can only slow the motion it acts on and never reve
 adds to it in a step, whatever the coefficients. The ruleset bounds the coefficient to at
 most 1000 and the cap to at most 10.
 
-gt3-v1 uses `off_track_grip_scale = 0.6` and `off_track_drag_n_per_ms = 30`: the
+paddock-gt-v1 uses `off_track_grip_scale = 0.6` and `off_track_drag_n_per_ms = 30`: the
 run-off is grass, a mild physical penalty. A car that runs wide loses time and rejoins; it
 does not get stuck. The cap `off_track_drag_max_g = 7` is only a safety bound: at 30 N per
 m/s it binds only above `V_p = 7 * m * g * W / (4 * 30 * (W + D))`, which even with downforce
@@ -283,7 +283,7 @@ On a straight from a standstill at full throttle the car reaches the first speed
 F_gear(V)(V) = 0.5 * rho * CdA * V^2       gear(V) = gear_for_speed(V)
 ```
 
-For the gt3-v1 torque curves this gear is also the gear with the largest `F_g(V)`, so
+For the paddock-gt-v1 torque curves this gear is also the gear with the largest `F_g(V)`, so
 `V_top` is the first root of `max_g F_g(V) = 0.5 rho CdA V^2`. The rev limiter is a hard cut
 (section 6): a gear's force is 0 above its redline speed `V_red,g`, and the shift policy
 leaves a gear at `0.999 * V_red,g` when its redline comes before the next gear's crossover.
@@ -310,7 +310,7 @@ m*A = 2*force(Bf, Fz_f) + 2*force(Br, Fz_r) + D(V)
 ```
 
 (`w = tire_model.slide_onset_band`.) The residual `2*force(...) + D - m*A` falls as `A` grows
-for gt3-v1 cars, so bisection finds the unique root. The stopping distance is
+for paddock-gt-v1 cars, so bisection finds the unique root. The stopping distance is
 `d = integral from 0 to V0 of V / A(V) dV`. When no wheel locks this is closed form:
 
 ```
@@ -462,7 +462,7 @@ trace and corners never come from it.
 
 An **excursion** starts the first time the car is beyond the limits and ends at the next
 gate the car passes within them (center no more than half its track width beyond the edge).
-Each excursion costs `components.environment.track_limits_penalty_s` (5 s in gt3-v1),
+Each excursion costs `components.environment.track_limits_penalty_s` (5 s in paddock-gt-v1),
 charged to the lap it started in: a `penalty` replay event at the time the excursion ended,
 with that lap and `time_s` the penalty. An excursion still open when the run ends (across the
 finish line, or at retirement) is charged then. Each excursion gives one `track_limits`
@@ -524,7 +524,7 @@ distance, and ends, and whether the car's centerline projection is more than 0.5
   previous frame and cleared at each frame.
 - `distance_m` sums the straight-line movement of the CG per step; `max_speed_ms` is the
   largest speed at the end of any step (or the initial speed).
-- `replay_hash`: SHA-256 of `gt3-replay-1\n`, `0.6.0\n`, the request serialized with
+- `replay_hash`: SHA-256 of `paddock-replay-1\n`, `0.6.0\n`, the request serialized with
   fields `design, ruleset, track, seed, duration_s, initial_speed_ms, inputs` (serde output,
   `record_replay` removed), `\n`, every frame integer as little-endian i32, then the events
   array as serde JSON.
@@ -533,7 +533,7 @@ distance, and ends, and whether the car's centerline projection is more than 0.5
 
 The stiffest dynamics are the tire lateral and yaw damping at low speed, with eigenvalues of
 roughly `sum(C_alpha) / (m * V_eff)` and `sum(C_alpha * x^2) / (I_z * V_eff)`, where
-`C_alpha = B*C*mu*Fz` per tire and `V_eff >= V_low = 3 m/s`. For every valid gt3-v1
+`C_alpha = B*C*mu*Fz` per tire and `V_eff >= V_low = 3 m/s`. For every valid paddock-gt-v1
 design these stay well below `2/DT = 480 1/s`, so semi-implicit Euler is stable at any speed,
 including a standstill. The brake fade gives a longitudinal stiffness of `F_Bmax / (0.5 m/s)`,
 also far below the limit. Load transfer follows the contact-patch forces through a lag of
@@ -739,7 +739,7 @@ loop over cars runs in that order and every loop over pairs visits `(i, j)` with
 that order. Nothing iterates a hash map.
 
 **Numbers.** The race numbers come from the ruleset's `components.racing` block
-(`RacingComponent`). The block is optional: a ruleset without it (gt3-v1 today) uses
+(`RacingComponent`). The block is optional: a ruleset without it (paddock-gt-v1 today) uses
 `RacingComponent::DEFAULT`, which is exactly:
 
 | Field | Default | Meaning |
@@ -758,7 +758,7 @@ that order. Nothing iterates a hash map.
 ### 15.1 The grid (`race/grid.rs`)
 
 - Pitch between grid positions: `limits.wheelbase_m[1] + front_overhang_m + rear_overhang_m +
-  2` m (the longest body the ruleset allows plus 2 m, 6.7 m in gt3-v1).
+  2` m (the longest body the ruleset allows plus 2 m, 6.7 m in paddock-gt-v1).
 - Position `k` (0 is pole) has its front line `1 + k * pitch` m behind the start line along the
   centerline; the car's nose is on it, so its CG is `body_front_m` further back, at distance
   `d_k` behind the line. Consecutive positions never overlap lengthwise.
@@ -908,7 +908,7 @@ matter.
 yield rule (`driver/traffic.rs`, `Courtesy::STANDARD`, details in `src/driver/README.md`): a
 clearly slower car lets a clearly quicker one by. The pace a car shows other drivers
 (`pace_s`) is its planned lap at its tires' current wear, not on fresh tires: soft tires fade
-fast enough under gt3-v1 for a fresh-tire plan to overstate a car's pace by up to 2.5%.
+fast enough under paddock-gt-v1 for a fresh-tire plan to overstate a car's pace by up to 2.5%.
 From the second lap on, car B behind car A is owed a yield when B's planned lap (`pace_s`) is
 at least 1% quicker than A's, and either at
 least 1.5% quicker (no road proof needed) or 1% to 1.5% quicker with the time gap between them

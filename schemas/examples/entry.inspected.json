@@ -1,5 +1,5 @@
 {
-  "format": "gt3-entry-1",
+  "format": "paddock-entry-1",
   "id": "ent_demo_inspected",
   "name": "Demo",
   "kind": "agent",
@@ -11,7 +11,7 @@
   },
   "mode": "benchmark",
   "design": {
-    "ruleset": "gt3-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
       "wheelbase_m": 2.7,
       "track_width_m": 1.75,
@@ -40,7 +40,7 @@
     }
   },
   "notes": "Light and simple. Traded power for a low mass and kept aero moderate.",
-  "ruleset": "gt3-v1",
+  "ruleset": "paddock-gt-v1",
   "sim_version": "0.1.0",
   "session_id": "ses_demo",
   "created_at": "2026-11-23T20:00:00Z",
@@ -66,7 +66,7 @@
       "tool": "validate_design",
       "ok": true,
       "rejected_design": {
-        "ruleset": "gt3-v1",
+        "ruleset": "paddock-gt-v1",
         "chassis": {
           "wheelbase_m": 2.7,
           "track_width_m": 1.75,
@@ -103,7 +103,7 @@
       "tool": "validate_design",
       "ok": true,
       "design": {
-        "ruleset": "gt3-v1",
+        "ruleset": "paddock-gt-v1",
         "chassis": {
           "wheelbase_m": 2.7,
           "track_width_m": 1.75,
@@ -140,7 +140,7 @@
       "tool": "run_test",
       "ok": true,
       "design": {
-        "ruleset": "gt3-v1",
+        "ruleset": "paddock-gt-v1",
         "chassis": {
           "wheelbase_m": 2.7,
           "track_width_m": 1.75,
@@ -190,7 +190,7 @@
       "tool": "submit_entry",
       "ok": true,
       "design": {
-        "ruleset": "gt3-v1",
+        "ruleset": "paddock-gt-v1",
         "chassis": {
           "wheelbase_m": 2.7,
           "track_width_m": 1.75,

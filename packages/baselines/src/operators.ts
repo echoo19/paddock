@@ -3,7 +3,7 @@
  * Every operator returns a tidy design that respects the schema ranges; repair
  * makes it legal under the budget and minimum mass or returns null.
  */
-import type { Design, Ruleset } from '@gt3/shared';
+import type { Design, Ruleset } from '@paddock/shared';
 import type { Rng } from './rng.js';
 import {
   aboveMinMass,

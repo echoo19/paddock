@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CH, FLAG } from '@gt3/shared';
+import { CH, FLAG } from '@paddock/shared';
 import { blendViews, cameraAt, trackFitView, worldToScreen } from '../src/race/camera';
 import { PlaybackClock } from '../src/race/clock';
 import { ParticleBuffer, ParticleKind, particlesAt } from '../src/race/effects';

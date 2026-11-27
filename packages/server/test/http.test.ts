@@ -25,14 +25,14 @@ import {
   type Standings,
   type TestRunDetail,
   type WsEvent,
-} from '@gt3/shared';
+} from '@paddock/shared';
 import { startServer, type RunningServer } from '../src/http.js';
-import type { Gt3 } from '../src/gt3.js';
+import type { Paddock } from '../src/paddock.js';
 import { WorkerSimPool } from '../src/sim-pool.js';
-import { minimalDesign, openGt3, referenceDesign, tempDir } from './helpers.js';
+import { minimalDesign, openPaddock, referenceDesign, tempDir } from './helpers.js';
 import { MockAgent, runFullLoop } from './mock-agent.js';
 
-let p: Gt3;
+let p: Paddock;
 let server: RunningServer;
 let cleanup: () => void;
 let dataDir: string;
@@ -41,13 +41,13 @@ beforeEach(async () => {
   const t = tempDir('http');
   cleanup = t.cleanup;
   dataDir = t.dir;
-  p = await openGt3(t.dir, { pool: new WorkerSimPool({ kind: 'stub' }, 2) });
+  p = await openPaddock(t.dir, { pool: new WorkerSimPool({ kind: 'stub' }, 2) });
   const web = join(t.dir, 'web');
   mkdirSync(join(web, 'assets'), { recursive: true });
-  writeFileSync(join(web, 'index.html'), '<!doctype html><title>Project: GT3 UI</title>');
+  writeFileSync(join(web, 'index.html'), '<!doctype html><title>Paddock UI</title>');
   writeFileSync(join(web, 'assets', 'app.js'), 'console.log(1)');
   server = await startServer({
-    gt3: p,
+    paddock: p,
     port: 0,
     webDistDir: web,
     warm: false,
@@ -131,10 +131,10 @@ describe('REST', () => {
     const health = await anon<HealthResponse>('GET', '/api/health');
     expect(health.body).toMatchObject({
       ok: true,
-      app: 'gt3',
+      app: 'paddock',
       sim_backend: 'stub',
       sim_version: '0.0.0-stub',
-      ruleset: 'gt3-v1',
+      ruleset: 'paddock-gt-v1',
       benchmark_locked: false,
       operator: false,
       integrity_problems: 0,
@@ -147,7 +147,7 @@ describe('REST', () => {
     });
     for (const path of ['/', '/index.html', '/garage/some-entry']) {
       const page = await fetch(`${server.url}${path}`);
-      expect(await page.text()).toContain('Project: GT3 UI');
+      expect(await page.text()).toContain('Paddock UI');
       expect(page.headers.getSetCookie()).toEqual([]);
     }
     expect((await fetch(`${server.url}/assets/app.js`)).headers.get('content-type')).toMatch(
@@ -164,18 +164,18 @@ describe('REST', () => {
     expect(anonymous.status).toBe(200);
     expect(anonymous.body).toEqual({
       mcp_url: `${server.url}/mcp`,
-      claude_code: { http: `claude mcp add --transport http gt3 ${server.url}/mcp` },
-      codex: { http: `codex mcp add gt3 --url ${server.url}/mcp` },
+      claude_code: { http: `claude mcp add --transport http paddock ${server.url}/mcp` },
+      codex: { http: `codex mcp add paddock --url ${server.url}/mcp` },
       stdio_note: expect.stringContaining('operator'),
     });
     const operator = (await api<ConnectInfo>('GET', '/api/connect')).body;
     expect(operator.stdio_note).toBeUndefined();
     const tail = `mcp --data-dir ${dataDir} --port ${server.port}`;
     expect(operator.claude_code.stdio).toMatch(
-      new RegExp(`^claude mcp add gt3 -- \\S+ \\S+bin\\.js ${tail}$`),
+      new RegExp(`^claude mcp add paddock -- \\S+ \\S+bin\\.js ${tail}$`),
     );
     expect(operator.codex.stdio).toMatch(
-      new RegExp(`^codex mcp add gt3 -- \\S+ \\S+bin\\.js ${tail}$`),
+      new RegExp(`^codex mcp add paddock -- \\S+ \\S+bin\\.js ${tail}$`),
     );
     expect(server.connectInfo()).toEqual(operator);
   });
@@ -375,7 +375,7 @@ describe('REST', () => {
       'GET',
       '/api/rules',
     );
-    expect(rules.body.ruleset.id).toBe('gt3-v1');
+    expect(rules.body.ruleset.id).toBe('paddock-gt-v1');
     const tracks = await api<{ id: string }[]>('GET', '/api/tracks');
     expect(tracks.body.map((t) => t.id)).toEqual(['alpha-ring', 'bravo-oval', 'charlie-loop']);
     expect((await api<unknown[]>('GET', '/api/tracks?held_out=1')).body).toHaveLength(8);
@@ -706,12 +706,12 @@ describe('event loop', () => {
   it('answers health and standings while a gauntlet is simulating', async () => {
     const t = tempDir('http-gated');
     const gate = join(t.dir, 'gate');
-    process.env.GT3_TEST_GATE = gate;
+    process.env.PADDOCK_TEST_GATE = gate;
     const url = new URL('./fixtures/gated-sim.ts', import.meta.url).href;
-    const gp = await openGt3(join(t.dir, 'data'), {
+    const gp = await openPaddock(join(t.dir, 'data'), {
       pool: new WorkerSimPool({ kind: 'module', url }, 2),
     });
-    const gs = await startServer({ gt3: gp, port: 0, webDistDir: null, warm: false });
+    const gs = await startServer({ paddock: gp, port: 0, webDistDir: null, warm: false });
     try {
       writeFileSync(gate, 'closed');
       const auth = { authorization: `Bearer ${gp.operatorToken}` };
@@ -739,7 +739,7 @@ describe('event loop', () => {
       expect((await gp.waitForGauntlet(job_id)).status).toBe('done');
     } finally {
       rmSync(gate, { force: true });
-      delete process.env.GT3_TEST_GATE;
+      delete process.env.PADDOCK_TEST_GATE;
       await gs.close();
       await gp.close();
       t.cleanup();

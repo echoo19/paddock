@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://gt3.invalid/schemas/track-geometry.schema.json",
+  "$id": "https://paddock.dev/schemas/track-geometry.schema.json",
   "title": "TrackGeometry",
   "description": "Geometry derived from a Track by the simulator. This is what agents get from get_track and what the browser draws. All arrays that are sampled along the lap have the same length and are spaced ds_m apart along the centerline, starting at the start/finish line. The last sample connects back to the first.",
   "type": "object",

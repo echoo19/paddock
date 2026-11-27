@@ -43,7 +43,7 @@ function design(
   d: Omit<Design, 'ruleset' | 'cosmetic'>,
 ): Design {
   return {
-    ruleset: 'gt3-v1',
+    ruleset: 'paddock-gt-v1',
     ...d,
     cosmetic: {
       name,
@@ -63,7 +63,7 @@ export function fixtureCars(): FixtureCar[] {
     {
       id: 'baseline-reference',
       model: 'baseline',
-      harness: 'gt3',
+      harness: 'paddock',
       mode: 'free_play',
       notes: 'A sensible hand-tuned design.',
       design: reference,
@@ -531,7 +531,7 @@ function buildEntry(car: FixtureCar, index: number, ruleset: Ruleset, track: Tra
   });
   const baseline = car.model === 'baseline';
   return {
-    format: 'gt3-entry-1',
+    format: 'paddock-entry-1',
     id: car.id,
     name: car.design.cosmetic?.name ?? car.id,
     kind: baseline ? 'baseline' : 'agent',
@@ -559,7 +559,7 @@ function buildEntry(car: FixtureCar, index: number, ruleset: Ruleset, track: Tra
 /** Every fixture file name and its exact contents. */
 export function buildFixtures(): Map<string, string> {
   const sim = createStubSim();
-  const ruleset = readJson<Ruleset>('rules', 'gt3-v1.json');
+  const ruleset = readJson<Ruleset>('rules', 'paddock-gt-v1.json');
   const track = readJson<Track>('schemas', 'examples', 'track.example.json');
   const cars = fixtureCars();
   const raceCars: RaceCar[] = cars.map((c) => ({
@@ -595,6 +595,9 @@ export function buildFixtures(): Map<string, string> {
   for (const [name, value] of storyFixtures(ruleset, track, sim, cars)) put(name, value);
   // The ruleset these recordings were made under, byte for byte, so a page that
   // re-runs them (packages/web/scripts/fixture-data.ts) uses the same numbers.
-  out.set('ruleset.recorded.json', readFileSync(join(repoRoot, 'rules', 'gt3-v1.json'), 'utf8'));
+  out.set(
+    'ruleset.recorded.json',
+    readFileSync(join(repoRoot, 'rules', 'paddock-gt-v1.json'), 'utf8'),
+  );
   return out;
 }

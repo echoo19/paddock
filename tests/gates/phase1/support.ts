@@ -5,7 +5,7 @@
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
-import type { ScriptedRequest } from '@gt3/shared';
+import type { ScriptedRequest } from '@paddock/shared';
 
 export const repoRoot = join(import.meta.dirname, '..', '..', '..');
 
@@ -16,7 +16,7 @@ export function readJson<T = Json>(relative: string): T {
   return JSON.parse(readFileSync(join(repoRoot, relative), 'utf8')) as T;
 }
 
-export const RULESET_PATH = 'rules/gt3-v1.json';
+export const RULESET_PATH = 'rules/paddock-gt-v1.json';
 export const TRACK_PATH = 'schemas/examples/track.example.json';
 /**
  * QA's own gate track: the first control point sits on an 8 km straight with its neighbours
@@ -61,7 +61,7 @@ export function scriptedRequest(opts: {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Ajv over schemas/*.schema.json (library loaded through @gt3/shared's dependency).
+// Ajv over schemas/*.schema.json (library loaded through @paddock/shared's dependency).
 // ---------------------------------------------------------------------------------------------
 
 interface AjvError {
@@ -106,7 +106,7 @@ function ajv(): AjvInstance {
 
 /** Throws with Ajv's messages if `value` does not satisfy `schemas/<kind>.schema.json`. */
 export function assertSchema(kind: string, value: unknown, label = kind): void {
-  const fn = ajv().getSchema(`https://gt3.invalid/schemas/${kind}.schema.json`);
+  const fn = ajv().getSchema(`https://paddock.dev/schemas/${kind}.schema.json`);
   if (!fn) throw new Error(`no schema ${kind}`);
   if (!fn(value)) {
     const detail = (fn.errors ?? [])
@@ -156,7 +156,7 @@ interface Limits {
   [name: string]: [number, number];
 }
 
-/** A random in-range design over the whole gt3-v1 parameter space, bounds hit often. */
+/** A random in-range design over the whole paddock-gt-v1 parameter space, bounds hit often. */
 export function randomDesign(rng: Rng, ruleset: { limits: Limits }): JsonObject {
   const lim = (name: string): [number, number] => {
     const pair = ruleset.limits[name];
@@ -178,7 +178,7 @@ export function randomDesign(rng: Rng, ruleset: { limits: Limits }): JsonObject 
     if (ratios.every((r, i) => i === 0 || r < (ratios[i - 1] ?? Infinity))) break;
   }
   return {
-    ruleset: 'gt3-v1',
+    ruleset: 'paddock-gt-v1',
     chassis: {
       wheelbase_m: e('wheelbase_m'),
       track_width_m: e('track_width_m'),
