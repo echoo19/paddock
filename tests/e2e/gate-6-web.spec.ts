@@ -546,6 +546,44 @@ test('item 4: a screenshot of every screen is saved to artifacts/screens/qa-gate
     expectPicture(await shot('18-no-showcase-route-in-a-live-app.png'), 'not found');
   });
 
+  // SPEC's table of screens has the showcase, and this is the one a reader gets: the bundle
+  // `gt3 export-showcase` writes from this server's two closed sessions, opened from disk with
+  // the browser offline. (The Phase 8 specs go through it screen by screen.)
+  await test.step('showcase: the exported bundle of this server’s sessions, from disk', async () => {
+    const dir = join(server.dir, 'showcase');
+    const exported = await server.gt3(['export-showcase', '--out', dir], { timeoutMs: 600_000 });
+    expect(exported.code, exported.stdout + exported.stderr).toBe(0);
+    const offline = await context.browser()!.newContext({
+      viewport: { width: 1440, height: 900 },
+      offline: true,
+    });
+    try {
+      const view = await offline.newPage();
+      const outside: string[] = [];
+      view.on('request', (r) => {
+        if (!r.url().startsWith(`file://${dir}/`)) outside.push(r.url());
+      });
+      await view.goto(`file://${join(dir, 'index.html')}`);
+      await view.waitForSelector('[data-testid="showcase"][data-state="ready"]');
+      const rows = view.getByTestId('leaderboard-row');
+      await expect(rows).toHaveCount(2);
+      for (const team of [sabotage!, control!])
+        await expect(
+          view.locator(`[data-testid="leaderboard-row"][data-team="${team.sessionId}"]`),
+        ).toContainText('qa-demo');
+      await expect(view.getByTestId('headline')).toHaveCount(5);
+      await view.waitForTimeout(1_200);
+      const png = await view.screenshot({
+        path: join(SHOTS, '19-showcase-exported-from-this-server.png'),
+        fullPage: true,
+      });
+      expectPicture(imageStats(decodePng(png)), 'showcase');
+      expect(outside, 'requests outside the bundle folder').toEqual([]);
+    } finally {
+      await offline.close();
+    }
+  });
+
   // Leave nothing half-played behind: end the live session.
   const abandoned = await server.gt3(['team', 'abandon', live!.sessionId]);
   expect(abandoned.code).toBe(0);
