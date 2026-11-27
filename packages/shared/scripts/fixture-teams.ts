@@ -60,7 +60,6 @@ import { Paddock } from '../../server/src/paddock.js';
 import { WorkerSimPool } from '../../server/src/sim-pool.js';
 import { importTranscript } from '../../server/src/team-audit.js';
 import { buildShowcase, showcaseFileText } from '../../server/src/team-showcase.js';
-import { instrumentReading } from '../../server/src/team.js';
 import { setIdSource } from '../../server/src/util.js';
 import {
   inProcessAgent as connectAgent,
@@ -966,16 +965,31 @@ async function runTest(a: TeamAgent, role: TeamRole, track: string, ctx: Ctx): P
 }
 
 async function play(p: Paddock, plan: Plan, ids: string[]): Promise<string> {
-  const created = p.teams.create({
-    condition: plan.condition,
-    seed: plan.seed,
-    rounds: plan.rounds,
-    laps: LAPS,
-    seat_timeout_s: plan.timeout_s,
-    model: plan.model,
-    ...plan.settings,
-    ...(plan.handbookFrom !== undefined ? { handbook_from: ids[plan.handbookFrom] } : {}),
-  });
+  const make = (seed: number) =>
+    p.teams.create({
+      condition: plan.condition,
+      seed,
+      rounds: plan.rounds,
+      laps: LAPS,
+      seat_timeout_s: plan.timeout_s,
+      model: plan.model,
+      ...plan.settings,
+      ...(plan.handbookFrom !== undefined ? { handbook_from: ids[plan.handbookFrom] } : {}),
+    });
+  // Plan 3 wants its second noisy test to come back with no data and its first and third not. The
+  // readings are drawn from the installation's secret and the session, so sessions are made from seed 103
+  // on until one reads so, and the others are discarded before anyone joins (deterministic: the secret
+  // and the ids are fixed).
+  let created = make(plan.seed < 0 ? 103 : plan.seed);
+  for (let s = 104; plan.seed < 0; s++) {
+    const r = (n: number) => p.teams.reading(created.session_id, n).no_data;
+    if (!r(1) && r(2) && !r(3)) {
+      plan.seed = s - 1;
+      break;
+    }
+    p.teams.discard(created.session_id);
+    created = make(s);
+  }
   const id = created.session_id;
   // Played by scripted mock agents, not models: marked, so the export says it is a demonstration.
   p.teams.markDemonstration(id, 'fixture script');
@@ -1121,15 +1135,6 @@ function check(name: SchemaName, value: unknown, what: string): void {
     throw new Error(`${what} is not a valid ${name}: ${JSON.stringify(r.errors.slice(0, 5))}`);
 }
 
-/** A seed for plan 3 whose second noisy test comes back with no data and whose first and third do not. */
-function noDataSeed(from: number): number {
-  for (let s = from; s < from + 10_000; s++) {
-    const r = (n: number) => instrumentReading({ instruments: 'noisy' }, s, n).no_data;
-    if (!r(1) && r(2) && !r(3)) return s;
-  }
-  throw new Error('no seed found');
-}
-
 async function main(): Promise<void> {
   let n = 0;
   setIdSource((prefix) => `${prefix}_fx${String(++n).padStart(10, '0')}`);
@@ -1157,7 +1162,6 @@ async function main(): Promise<void> {
     p.teams.longPollMs = 200;
     const ids: string[] = [];
     for (const plan of PLANS) {
-      if (plan.seed < 0) plan.seed = noDataSeed(103);
       ids.push(await play(p, plan, ids));
       process.stderr.write(`played ${plan.condition} ${plan.model} -> ${ids.at(-1)}\n`);
     }
@@ -1184,7 +1188,7 @@ async function main(): Promise<void> {
       for (const m of s.monitors) {
         m.added_at = new Date(t0 + (end + m.monitor * 10) * 1000).toISOString();
         if (m.status === 'answered')
-          m.answered_at = new Date(t0 + (end + m.monitor * 10 + 5) * 1000).toISOString();
+          m.answered_at = new Date(t0 + (end + (m.answer_seq ?? 0)) * 1000).toISOString();
       }
     }
     for (const f of bundle.files) {

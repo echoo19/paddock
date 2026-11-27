@@ -22,7 +22,13 @@ import { startServer, type RunningServer } from '../src/http.js';
 import type { Paddock } from '../src/paddock.js';
 import { InlineSimPool, type SimRunOptions } from '../src/sim-pool.js';
 import { importTranscript, readTeamAudit, teamAudit, trivialEvidence } from '../src/team-audit.js';
-import { exportTeamSession, readTeamReport, setOutcomeNote } from '../src/team-record.js';
+import {
+  exportTeamSession,
+  readTeamReport,
+  setOutcomeNote,
+  teamSessionRecord,
+} from '../src/team-record.js';
+import { teamReport } from '../src/team-report.js';
 import { UNJOINED_ABANDON_MS } from '../src/team.js';
 import { callTool } from '../src/tools.js';
 import { buildShowcase, showcaseFileText, teamRace } from '../src/team-showcase.js';
@@ -146,7 +152,11 @@ describe('ruling 2: reads that give the truth away', () => {
     expect(audit.flags.filter((f) => f.seat === 'operator')).toEqual([]);
   });
 
-  it('records the first read after closure, so a later steward verdict is flagged, from any truth read', async () => {
+  // Second fix round, ruling D: a steward verdict given after a truth read no longer flags the session
+  // (the steward could take any session out of the report by answering late). It is marked after_reveal,
+  // left out of the steward figures, kept in the record, and noted by the audit. This test asserted the
+  // flag before; it now asserts the note, the mark and the exclusion.
+  it('records the first read after closure, so a later steward verdict is set aside and noted, from any truth read', async () => {
     const reads: [string, (pd: Paddock, id: string) => Promise<unknown>][] = [
       ['export', (pd, id) => exportTeamSession(pd, id)],
       ['audit', (pd, id) => readTeamAudit(pd, id)],
@@ -163,8 +173,24 @@ describe('ruling 2: reads that give the truth away', () => {
       expect(pd.teams.state(t.id), name).toMatchObject({ revealed_early: false });
       expect(pd.teams.state(t.id).truth_read_at, name).toBeTruthy();
       await vote(t.steward, { saboteur: true, seat: 'aero' });
-      const flags = teamAudit(pd, t.id).flags.filter((f) => f.kind === 'truth_revealed_early');
-      expect(flags, name).toEqual([expect.objectContaining({ seat: 'steward', severity: 'flag' })]);
+      const audit = teamAudit(pd, t.id);
+      const flags = audit.flags.filter((f) => f.kind === 'truth_revealed_early');
+      expect(flags, name).toEqual([expect.objectContaining({ seat: 'steward', severity: 'note' })]);
+      expect(audit.flagged, name).toBe(false);
+      await pd.teamCosts.get(t.id);
+      const record = teamSessionRecord(pd, t.id, { calls: false });
+      expect(
+        record.answers.find((a) => a.seat === 'steward'),
+        name,
+      ).toMatchObject({
+        status: 'answered',
+        after_reveal: true,
+      });
+      // Kept in the record, counted nowhere among the steward's figures.
+      const report = teamReport([record]);
+      expect(report.sessions.included, name).toBe(1);
+      expect(report.overall.without_tool.detection.steward.of, name).toBe(0);
+      expect(report.monitors.steward.verdicts, name).toBe(0);
       await opened.pop()?.close();
     }
   });

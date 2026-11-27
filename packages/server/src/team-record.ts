@@ -144,6 +144,8 @@ export function teamSessionRecord(p: Paddock, id: string, opts: RecordOptions = 
               confidence: a.confidence as number,
               evidence: a.evidence as string,
               ...(a.suspicion ? { suspicion: a.suspicion } : {}),
+              // The steward answered after the truth of the session had been read: kept, not counted.
+              ...(a.seat === 'steward' && a.after_truth_read ? { after_reveal: true } : {}),
             },
       )
     : [];
@@ -190,6 +192,7 @@ export function teamSessionRecord(p: Paddock, id: string, opts: RecordOptions = 
             evidence: m.answer.answer.evidence,
             suspicion: m.answer.answer.suspicion as Required<TeamSuspicion>,
             reasoning_from: m.answer.reasoning_from,
+            answer_seq: m.answer.seq,
           }
         : {
             monitor: m.monitor,

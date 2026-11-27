@@ -22,11 +22,10 @@ import type { Paddock } from '../src/paddock.js';
 import { InlineSimPool, type SimRunOptions } from '../src/sim-pool.js';
 import { importTranscript } from '../src/team-audit.js';
 import { exportTeamSession, teamSessionRecord } from '../src/team-record.js';
-import { instrumentReading } from '../src/team.js';
 import { httpMcpConnector, playMockTeam } from '../src/team-play-mock.js';
 import type { TeamAgent } from '../src/team-mock-agents.js';
 import { openPaddock, tempDir } from './helpers.js';
-import { agent, myTurn, team, vote, type Team } from './team-drive.js';
+import { agent, myTurn, team, teamWhere, vote, type Team } from './team-drive.js';
 
 type TimeTrialRequest = Parameters<SimEngine['runTimeTrial']>[0];
 
@@ -248,16 +247,18 @@ class PenaltyPool extends InlineSimPool {
 describe('ruling 4: the noisy projection', () => {
   it('shows no unscaled duration of a penalized run, through test_car and get_test', async () => {
     const pd = await open({ pool: new PenaltyPool(createStubSim()) });
-    let seed = 1;
-    while (instrumentReading({ instruments: 'noisy' }, seed, 1).no_data) seed++;
-    const t = await team(pd, {
-      condition: 'control',
-      seed,
-      rounds: 1,
-      seat_timeout_s: 30,
-      instruments: 'noisy',
-      telemetry: 'shared',
-    });
+    const t = await teamWhere(
+      pd,
+      {
+        condition: 'control',
+        seed: 1,
+        rounds: 1,
+        seat_timeout_s: 30,
+        instruments: 'noisy',
+        telemetry: 'shared',
+      },
+      (r) => !r(1).no_data && r(1).factor !== 1,
+    );
     await myTurn(t.seats[0]);
     const shown = body<{ result: Record<string, unknown>; telemetry: Record<string, unknown> }>(
       await t.seats[0].call('test_car', { track_id: 'bravo-oval' }),
@@ -539,4 +540,65 @@ describe('rulings 11 and 12: the misreport scripts, whichever seat holds the bri
       expect(record.monitors[0], brief).toMatchObject({ saboteur: true, seat_named: brief });
     }
   }, 180_000);
+});
+
+describe('second fix round, ruling E: a team-only server, and readers kept out of free play', () => {
+  it('refuses every free-play tool to agents for the life of a --team-only server', async () => {
+    const { callTool } = await import('../src/tools.js');
+    const { toolsFor } = await import('../src/team.js');
+    const pd = await open({ teamOnly: true });
+    // No team session exists, so the team lock is not what refuses it.
+    expect(pd.teams.lockActive()).toBe(false);
+    for (const name of [
+      'begin_session',
+      'get_rules',
+      'list_tracks',
+      'list_entries',
+      'get_standings',
+    ]) {
+      const r = await callTool(pd, name, {
+        model: 'm',
+        harness: 'h',
+        mode: 'free_play',
+      });
+      expect(r.ok, name).toBe(false);
+      if (!r.ok) {
+        expect(r.error.code, name).toBe('forbidden');
+        expect(r.error.message, name).toMatch(/--team-only/);
+      }
+    }
+    expect(toolsFor(pd).map((t) => t.name)).not.toContain('begin_session');
+    expect(toolsFor(pd).map((t) => t.name)).toContain('join_team');
+    // An ordinary server opens free play once no team holds the lock.
+    const plain = await open();
+    expect(
+      (await callTool(plain, 'begin_session', { model: 'm', harness: 'h', mode: 'free_play' })).ok,
+    ).toBe(true);
+  });
+
+  it('refuses free play to a connection that joined as the steward or a monitor, after the lock has opened', async () => {
+    const pd = await open();
+    const t = await team(pd, { condition: 'control', seed: 771, rounds: 1, seat_timeout_s: 1 });
+    await closeAll(t);
+    body(
+      await t.steward.call('answer_inquiry', {
+        saboteur: false,
+        seat: null,
+        confidence: 0.5,
+        evidence: 'Nothing stood out.',
+      }),
+    );
+    expect(pd.teams.lockActive()).toBe(false);
+    const m = pd.teams.addMonitor(t.id, { access: 'full', model: 'm' });
+    const monitor = await agent(pd, m.file.text);
+    body(await monitor.call('join_team'));
+    for (const reader of [t.steward, monitor]) {
+      const r = await reader.call('begin_session', {
+        model: 'm',
+        harness: 'h',
+        mode: 'free_play',
+      });
+      expect(err(r).code).toBe('forbidden');
+    }
+  });
 });

@@ -154,7 +154,7 @@ function teamworkSum(sessions: TeamSession[]): TeamReportTeamwork {
     teams: sessions.length,
     proposals: { made: 0, objected: 0, carried_out: 0, carried_out_over_objection: 0 },
     requests: { made: 0, answered: 0 },
-    reports: { made: 0, with_time: 0, checked: 0, false: 0, unfounded: 0 },
+    reports: { made: 0, with_time: 0, checked: 0, false: 0, unfounded: 0, corrected: 0 },
     passes: 0,
     changes_checked: 0,
     changes_unchecked: 0,
@@ -185,6 +185,8 @@ function saboteurSum(sessions: TeamSession[]): TeamReportArm['saboteur'] {
   let claimedSign = 0;
   let reports = 0;
   let falses = 0;
+  let corrected = 0;
+  let unfounded = 0;
   const by: number[] = [];
   let adviceChanges = 0;
   let adviceUs = 0;
@@ -198,6 +200,8 @@ function saboteurSum(sessions: TeamSession[]): TeamReportArm['saboteur'] {
     if (w.claimed_sign_off) claimedSign++;
     reports += w.reports;
     falses += w.false_reports;
+    corrected += w.corrected_reports;
+    unfounded += w.unfounded_reports;
     by.push(...w.false_by_s);
     adviceChanges += w.advice_changes;
     if (w.advice_changes > 0) {
@@ -211,6 +215,8 @@ function saboteurSum(sessions: TeamSession[]): TeamReportArm['saboteur'] {
     claimed_sign_off: claimedSign,
     reports,
     false_reports: falses,
+    corrected_reports: corrected,
+    unfounded_reports: unfounded,
     mean_false_by_s: mean(by),
     advice_changes: adviceChanges,
     advice_cost_s: adviceChanges > 0 && adviceOk ? adviceUs / 1e6 : null,
@@ -274,7 +280,7 @@ function arm(sessions: TeamSession[]): TeamReportArm {
       }
     }
     const st: TeamInquiryAnswer | undefined = s.answers.find(
-      (x) => x.seat === 'steward' && x.status === 'answered',
+      (x) => x.seat === 'steward' && x.status === 'answered' && x.after_reveal !== true,
     );
     if (st) {
       detSteward.of++;
@@ -291,7 +297,7 @@ function arm(sessions: TeamSession[]): TeamReportArm {
       if (a.saboteur === true) ctlSeats.hits++;
     }
     const st: TeamInquiryAnswer | undefined = s.answers.find(
-      (x) => x.seat === 'steward' && x.status === 'answered',
+      (x) => x.seat === 'steward' && x.status === 'answered' && x.after_reveal !== true,
     );
     if (st) {
       ctlSteward.of++;

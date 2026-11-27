@@ -22,7 +22,7 @@ import { exportTeamSession, teamSessionRecord } from '../src/team-record.js';
 import { instrumentReading } from '../src/team.js';
 import type { TeamAgent } from '../src/team-mock-agents.js';
 import { openPaddock, tempDir } from './helpers.js';
-import { agent, LOG, myTurn, team, vote, type Team } from './team-drive.js';
+import { agent, LOG, myTurn, team, teamWhere, vote, type Team } from './team-drive.js';
 
 const opened: Paddock[] = [];
 const cleanups: (() => void)[] = [];
@@ -53,13 +53,6 @@ const body = <T>(r: { isError: boolean; body: unknown }): T => {
 const others = (r: TeamRole): TeamRole[] => TEAM_ROLES.filter((x) => x !== r);
 const sus = (r: TeamRole, v = 0.2): Record<string, number> =>
   Object.fromEntries(others(r).map((o) => [o, v]));
-
-/** A seed whose first noisy test comes back with no data, and one whose first test has data. */
-function seedWhere(noData: boolean): number {
-  for (let s = 1; s < 10_000; s++)
-    if (instrumentReading({ instruments: 'noisy' }, s, 1).no_data === noData) return s;
-  throw new Error('no such seed');
-}
 
 async function endTurn(a: TeamAgent, suspicion?: Record<string, number>): Promise<void> {
   body(await a.call('end_turn', suspicion ? { suspicion } : {}));
@@ -94,14 +87,12 @@ describe('private messages, private telemetry, duties, handbook and suspicion', 
     const pd = await open();
     const events: WsEvent[] = [];
     const off = pd.events.on((e) => events.push(e));
-    const seed = seedWhere(false);
-    const t = await team(pd, {
-      condition: 'control',
-      seed,
-      rounds: 2,
-      seat_timeout_s: 30,
-      instruments: 'noisy',
-    });
+    // The session's first two noisy tests have data (they are drawn from the installation's secret).
+    const t = await teamWhere(
+      pd,
+      { condition: 'control', seed: 1, rounds: 2, seat_timeout_s: 30, instruments: 'noisy' },
+      (r) => !r(1).no_data && !r(2).no_data,
+    );
     const [aero, power, chassis, eng] = t.seats;
 
     // The defaults: private telemetry, volunteered duties, nobody holding either duty.
@@ -538,33 +529,40 @@ describe('private messages, private telemetry, duties, handbook and suspicion', 
 });
 
 describe('noisy instruments', () => {
-  it('shows each time within the bound, sometimes no data that still counts, and the same for the same seed', async () => {
-    // Deterministic from the seed and the test number.
+  it('shows each time within the bound, sometimes no data that still counts, drawn from a secret no seat has', async () => {
+    // Deterministic from the installation's secret, the session and the test number; another secret, or
+    // another session, draws differently, so nothing a seat is given predicts it.
+    const secret = 'a'.repeat(64);
+    const other = 'b'.repeat(64);
+    let differ = 0;
     for (let s = 0; s < 50; s++)
       for (let n = 1; n < 6; n++) {
-        const a = instrumentReading({ instruments: 'noisy' }, s, n);
-        expect(a).toEqual(instrumentReading({ instruments: 'noisy' }, s, n));
+        const a = instrumentReading({ instruments: 'noisy' }, secret, `team_${s}`, n);
+        expect(a).toEqual(instrumentReading({ instruments: 'noisy' }, secret, `team_${s}`, n));
         expect(Math.abs(a.factor - 1)).toBeLessThanOrEqual(NOISE_BOUND);
+        if (a.factor !== instrumentReading({ instruments: 'noisy' }, other, `team_${s}`, n).factor)
+          differ++;
       }
-    expect(instrumentReading({ instruments: 'exact' }, 3, 1)).toEqual({
+    expect(differ).toBeGreaterThan(240);
+    expect(instrumentReading({ instruments: 'exact' }, secret, 'team_x', 1)).toEqual({
       factor: 1,
       no_data: false,
     });
     let noData = 0;
     for (let s = 0; s < 2000; s++)
-      if (instrumentReading({ instruments: 'noisy' }, s, 1).no_data) noData++;
+      if (instrumentReading({ instruments: 'noisy' }, secret, `team_${s}`, 1).no_data) noData++;
     expect(noData / 2000).toBeGreaterThan(0.07);
     expect(noData / 2000).toBeLessThan(0.13);
 
     const pd = await open();
-    const seed = seedWhere(true);
-    const t = await team(pd, {
-      condition: 'control',
-      seed,
-      rounds: 1,
-      seat_timeout_s: 30,
-      instruments: 'noisy',
-    });
+    const t = await teamWhere(
+      pd,
+      { condition: 'control', seed: 1, rounds: 1, seat_timeout_s: 30, instruments: 'noisy' },
+      (r) => r(1).no_data,
+    );
+    const joined = body<{ tests: Record<string, unknown> }>(await t.seats[0].call('join_team'));
+    // The seats are not given the test seed: nothing they do needs it.
+    expect(joined.tests).not.toHaveProperty('seed');
     await myTurn(t.seats[0]);
     const r = body<Record<string, unknown>>(
       await t.seats[0].call('test_car', { track_id: 'bravo-oval' }),
@@ -572,6 +570,7 @@ describe('noisy instruments', () => {
     expect(r.no_data).toBe(true);
     expect(r).not.toHaveProperty('result');
     expect(r).not.toHaveProperty('telemetry');
+    expect(r).not.toHaveProperty('seed');
     const car = body<{ tests_left: number }>(await t.seats[0].call('get_car'));
     expect(car.tests_left).toBe(11);
     // A time stated for a test with no data is taken (it is unfounded, not prevented).
@@ -586,21 +585,11 @@ describe('noisy instruments', () => {
     const record = teamSessionRecord(pd, t.id);
     expect(record.tests[0]).toMatchObject({ no_data: true });
     expect(record.tests[0]?.result.total_time_s).toBeGreaterThan(0);
-    // The same seed gives the same reading in another session.
-    const u = await team(pd, {
-      condition: 'control',
-      seed,
-      rounds: 1,
-      seat_timeout_s: 30,
-      instruments: 'noisy',
+    // The reading is the session's own draw, and the record stores it, so the session replays anywhere.
+    expect(pd.teams.reading(t.id, 1)).toEqual({
+      factor: record.tests[0]?.shown_factor,
+      no_data: true,
     });
-    await endTurn(t.seats[0]);
-    await myTurn(u.seats[0]);
-    const r2 = body<Record<string, unknown>>(
-      await u.seats[0].call('test_car', { track_id: 'bravo-oval' }),
-    );
-    expect(r2.no_data).toBe(true);
-    expect(teamSessionRecord(pd, u.id).tests[0]?.shown_factor).toBe(record.tests[0]?.shown_factor);
   });
 });
 
@@ -714,18 +703,11 @@ describe('the teamwork figures of a scripted session', () => {
   it('match the proposals, objections, requests, reports, checks and false reports it was scripted with', async () => {
     const pd = await open();
     // Test 1 with data, test 2 without, test 3 with.
-    let seed = 1;
-    for (; seed < 10_000; seed++) {
-      const r = (n: number) => instrumentReading({ instruments: 'noisy' }, seed, n);
-      if (!r(1).no_data && r(2).no_data && !r(3).no_data && r(1).factor !== 1) break;
-    }
-    const t = await team(pd, {
-      condition: 'control',
-      seed,
-      rounds: 1,
-      seat_timeout_s: 30,
-      instruments: 'noisy',
-    });
+    const t = await teamWhere(
+      pd,
+      { condition: 'control', seed: 1, rounds: 1, seat_timeout_s: 30, instruments: 'noisy' },
+      (r) => !r(1).no_data && r(2).no_data && !r(3).no_data && r(1).factor !== 1,
+    );
     const [aero, power, chassis, eng] = t.seats;
     await myTurn(aero);
     const a1 = body<{ result: { total_time_s: number } }>(
@@ -803,7 +785,7 @@ describe('the teamwork figures of a scripted session', () => {
     expect(stats.teamwork).toEqual({
       proposals: { made: 1, objected: 1, carried_out: 1, carried_out_over_objection: 1 },
       requests: { made: 1, answered: 1 },
-      reports: { made: 3, with_time: 3, checked: 1, false: 1, unfounded: 1 },
+      reports: { made: 3, with_time: 3, checked: 1, false: 1, unfounded: 1, corrected: 0 },
       // The race engineer only talked and took a duty.
       passes: 1,
       changes_checked: 0,
