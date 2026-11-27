@@ -854,7 +854,7 @@ describe('hiding the briefs again', () => {
     let setAll: (on: boolean) => void = () => {};
     function Toggle() {
       const r = useReveal();
-      setAll = r.setAll;
+      setAll = (on) => r.setAll(on);
       return null;
     }
     render(
