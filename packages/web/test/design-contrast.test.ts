@@ -116,6 +116,7 @@ for (const [setting, contrast] of SETTINGS)
       const pairs: [string, string][] = [
         ['--on-accent', '--accent'],
         ['--on-accent', '--accent-hover'],
+        ['--on-accent', '--accent-press'],
         ['--on-danger', '--danger-fill'],
         ['--on-timing-fastest', '--timing-fastest-fill'],
         ['--on-caution', '--caution'], // the track-limits tag
