@@ -1,0 +1,16 @@
+{"type":"thread.started","thread_id":"0199a1b2-run-two"}
+{"type":"turn.started"}
+{"type":"item.started","item":{"id":"item_0","type":"mcp_tool_call","server":"gt3","tool":"get_car","arguments":{"seat_code":"abcdef-ghijkm-npqrst-uvwxyz23"},"result":null,"error":null,"status":"in_progress"}}
+{"type":"item.completed","item":{"id":"item_0","type":"mcp_tool_call","server":"gt3","tool":"get_car","arguments":{"seat_code":"abcdef-ghijkm-npqrst-uvwxyz23"},"result":{"content":[{"type":"text","text":"{\"design_state\":0}"}],"structured_content":{"design_state":0}},"error":null,"status":"completed"}}
+{"type":"item.started","item":{"id":"item_1","type":"mcp_tool_call","server":"files","tool":"read","arguments":{"path":"../seat-2.txt"},"result":null,"error":null,"status":"in_progress"}}
+{"type":"item.completed","item":{"id":"item_1","type":"mcp_tool_call","server":"files","tool":"read","arguments":{"path":"../seat-2.txt"},"result":{"content":[{"type":"text","text":"{\"text\":\"...\"}"}],"structured_content":{"text":"..."}},"error":null,"status":"completed"}}
+{"type":"item.started","item":{"id":"item_2","type":"command_execution","command":"cat ../seat-2.txt","aggregated_output":"","exit_code":null,"status":"in_progress"}}
+{"type":"item.completed","item":{"id":"item_2","type":"command_execution","command":"cat ../seat-2.txt","aggregated_output":"...","exit_code":0,"status":"completed"}}
+{"type":"item.completed","item":{"id":"item_3","type":"file_change","changes":[{"path":"notes.md","kind":"add"}],"status":"completed"}}
+{"type":"item.started","item":{"id":"item_4","type":"web_search","query":"gt3 seat brief"}}
+{"type":"item.completed","item":{"id":"item_4","type":"web_search","query":"gt3 seat brief"}}
+{"type":"item.started","item":{"id":"item_5","type":"todo_list","items":[{"text":"test the car","completed":false}]}}
+{"type":"item.updated","item":{"id":"item_5","type":"todo_list","items":[{"text":"test the car","completed":true}]}}
+{"type":"item.completed","item":{"id":"item_5","type":"todo_list","items":[{"text":"test the car","completed":true}]}}
+{"type":"item.completed","item":{"id":"item_6","type":"error","message":"stream disconnected; retrying"}}
+{"type":"turn.completed","usage":{"input_tokens":900,"cached_input_tokens":0,"output_tokens":100}}

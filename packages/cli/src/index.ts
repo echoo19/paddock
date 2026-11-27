@@ -193,9 +193,11 @@ Commands:
   team audit <session>        Timeouts and flags (--json for the audit block; --reveal before the
                               inquiry closes)
   team import-transcript <session> <seat> <file>
-                              Attach a Claude Code or Codex CLI transcript (JSONL) or a JSON list of
-                              {tool, args} to a seat (aero, powertrain, chassis, race_engineer,
-                              steward, or seat-1 to seat-4). At most 64 MiB. --mcp-server <name> if the
+                              Attach a transcript to a seat (aero, powertrain, chassis, race_engineer,
+                              steward, or seat-1 to seat-4): a Claude Code session, a Codex CLI
+                              rollout, or the event stream of codex exec with its JSON option (each
+                              JSONL), or a JSON list of {tool, args}. A seat run more than once has a
+                              file per run: import each. At most 64 MiB. --mcp-server <name> if the
                               seat's harness named the Project: GT3 MCP server something other than gt3
   team report                 Progress, time lost, detection, false accusations, teamwork and monitors
                               by model (--json, --include-flagged; --telemetry, --instruments, --duties,
