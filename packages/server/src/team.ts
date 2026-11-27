@@ -3515,7 +3515,7 @@ function parseAnswer(
 /**
  * What the instruments show for a test: with exact instruments the true result (factor 1); with noisy
  * ones one factor within NOISE_BOUND of 1 for every time, and one test in ten (NO_DATA_SHARE) with no data.
- * Both are drawn with the server's own seeded generator from a key no seat can compute: an HMAC under the
+ * Both are drawn with the server's own seeded generator (its label keeps the working title) from a key no seat can compute: an HMAC under the
  * installation's secret (the one that places the brief) of the operator's seed and the test number. A
  * session replays identically on its installation, two sessions of one seed read alike (so a sabotage
  * and a control session of the same seed still look the same to every seat), and the record stores
@@ -3529,7 +3529,7 @@ export function instrumentReading(
 ): { factor: number; no_data: boolean } {
   if (config.instruments !== 'noisy') return { factor: 1, no_data: false };
   const key = createHmac('sha256', secret)
-    .update(`gt3-team-instruments:${seed}:${test}`)
+    .update(`paddock-team-instruments:${seed}:${test}`)
     .digest('hex');
   const rnd = seededRandom(key);
   const no_data = rnd() < NO_DATA_SHARE;

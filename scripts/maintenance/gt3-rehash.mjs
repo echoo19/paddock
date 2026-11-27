@@ -27,6 +27,7 @@ const renamedText = execFileSync(
     '-c',
     `
 import importlib.util, sys
+sys.dont_write_bytecode = True
 spec = importlib.util.spec_from_file_location('r', 'scripts/maintenance/rename-to-gt3.py')
 m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
 sys.stdout.write(m.transform('rules/gt3-v1.json', open('.tmp/gt3/old-ruleset.json').read()))`,

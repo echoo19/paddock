@@ -75,7 +75,8 @@ KEEP = [
 # every value derived from it, so it stays as it was unless RENAME_SEED_LABELS is set:
 #   paddock-seat:<code>               the stored hash of a seat code
 #   paddock-team-brief:<seed>         which seat gets the brief, with the installation secret
-#   paddock-team-tests:<seed>         a team session's test seed (instrument noise and tests)
+#   paddock-team-tests:<seed>         a team session's test seed
+#   paddock-team-instruments:<s>:<n>  a noisy instrument's factor and missing readings
 #   paddock-team-name/number/primary  a team's name, car number and color
 #   paddock-briefing-1|<session>      a session's briefing seed
 #   paddock-grid-1|<seed>|<id>        a manual race's grid order
@@ -85,7 +86,7 @@ KEEP = [
 # their scripted outcomes move.
 RENAME_SEED_LABELS = False
 SEED_LABELS = [  # never part of a longer name: x-paddock-seat is a header and is renamed
-    r'(?<![A-Za-z0-9_-])paddock-(?:seat|team-brief|team-tests|team-name|team-number|team-primary):(?! )',
+    r'(?<![A-Za-z0-9_-])paddock-(?:seat|team-brief|team-tests|team-name|team-number|team-primary|team-instruments):(?! )',
     r'(?<![A-Za-z0-9_-])paddock-briefing-1\|',
     r'(?<![A-Za-z0-9_-])paddock-grid-1\|',
     r'(?<![A-Za-z0-9_-])paddock-gauntlet-v(?:\$\{[^}`]*\}|\d+)\|',
@@ -176,7 +177,7 @@ export const SENDER_LABEL: Record<string, string> = {
     ],
     'packages/server/src/team.ts': [
         (" * Both are drawn with Paddock's own seeded generator from a key no seat can compute:",
-         " * Both are drawn with the server's own seeded generator from a key no seat can compute:"),
+         " * Both are drawn with the server's own seeded generator (its label keeps the working title) from a key no seat can compute:"),
         ('function codeHash(code: string): string {\n',
          '// The labels hashed here and in create() keep the working title, so that a rename moves no\n'
          '// derived value: seat code hashes, the seat with the brief, test seeds, team names and colors.\n'
