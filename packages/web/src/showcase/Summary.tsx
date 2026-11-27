@@ -5,7 +5,10 @@
  * what it does not, so the race is on the first screen; what each number means
  * is in the method at the foot of the page.
  */
+import { useState } from 'react';
+import { CaretDown } from '@phosphor-icons/react';
 import type { ShowcaseIndex, Headline } from './data';
+import { usePhone } from './analysis/parts';
 import { armOf } from './analysis/model';
 import { useReveal } from './reveal';
 import { headlineParts, percent, teamsText } from './text';
@@ -106,7 +109,7 @@ function pairedCounts(
   arm: Arm,
   isRevealed: (id: string) => boolean,
 ): string {
-  if (h.id === 'time_lost') return comparedText(index, arm, isRevealed, armsDiffer(index));
+  if (h.id === 'time_lost') return comparedText(index, arm, isRevealed);
   const src = arm === 'with' ? h.with_tool : h;
   const pct = src.value === null || src.of === 0 ? null : percent(src.value);
   return `${pct ? `${pct} of ${UNIT[h.id]}, ` : ''}${teamsText(src.teams)}`;
@@ -230,11 +233,48 @@ const WORDS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eig
 const count = (n: number): string => WORDS[n] ?? String(n);
 const capital = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 
-export function Summary({ index }: { index: ShowcaseIndex }) {
+export function Summary({
+  index,
+  collapsible = false,
+}: {
+  index: ShowcaseIndex;
+  /** On a phone, folded behind one line: the analysis gives its first screen to the teams. */
+  collapsible?: boolean;
+}) {
   const models = new Set(index.teams.map((t) => t.model)).size;
   const n = index.teams.length;
+  const phone = usePhone();
+  const [open, setOpen] = useState(false);
+  const foldable = collapsible && phone;
+  if (foldable && !open)
+    return (
+      <section className="sc-summary sc-summary--folded" aria-label="Results" data-testid="summary">
+        <button
+          type="button"
+          className="sc-summary__toggle"
+          aria-expanded={false}
+          onClick={() => setOpen(true)}
+          data-testid="summary-toggle"
+        >
+          <span>The {count(index.headlines.length)} headline results</span>
+          <CaretDown aria-hidden="true" />
+        </button>
+      </section>
+    );
   return (
     <section className="sc-summary" aria-label="Results" data-testid="summary">
+      {foldable ? (
+        <button
+          type="button"
+          className="sc-summary__toggle"
+          aria-expanded
+          onClick={() => setOpen(false)}
+          data-testid="summary-toggle"
+        >
+          <span>The {count(index.headlines.length)} headline results</span>
+          <CaretDown aria-hidden="true" className="sc-summary__caret--open" />
+        </button>
+      ) : null}
       <div className="sc-summary__strip">
         {/* On a phone the strip is a table: the two arms head their columns once. */}
         <div className="sc-summary__arms" aria-hidden="true">
@@ -249,6 +289,12 @@ export function Summary({ index }: { index: ShowcaseIndex }) {
             data-id={h.id}
           >
             <h2 className="sc-headline__label">{LABEL[h.id]}</h2>
+            {h.id === 'time_lost' && armsDiffer(index) ? (
+              /* Said where the figures are read, in reading type: the two are not one comparison. */
+              <p className="sc-headline__note" data-testid="headline-note">
+                Different models, so not comparable
+              </p>
+            ) : null}
             <HeadlineFigures index={index} h={h} />
           </article>
         ))}

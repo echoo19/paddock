@@ -3,7 +3,7 @@
  * phone's form of a board (one chosen group of measures across, every team
  * down, so teams are compared on one screen).
  */
-import { useEffect, useState, type ReactNode } from 'react';
+import { useState, useSyncExternalStore, type ReactNode } from 'react';
 import { liveryBar } from '../../lib/livery';
 import { settingsLabels } from '../build';
 import { ARM_NAME } from './Board';
@@ -35,7 +35,8 @@ export function GroupHead({ g, cols }: { g: AnalysisGroup; cols: number }) {
 export interface PhoneMeasure {
   id: string;
   name: string;
-  heads: { key: string; text: ReactNode; title: string }[];
+  /** `w`: a column wider than its share, for a head's longest word. */
+  heads: { key: string; text: ReactNode; title: string; w?: number }[];
   cells: (t: AnalysisTeam) => ReactNode[];
 }
 
@@ -82,7 +83,12 @@ export function PhoneBoard({
               Team
             </th>
             {m.heads.map((h) => (
-              <th key={h.key} scope="col" className="bd-pt__h">
+              <th
+                key={h.key}
+                scope="col"
+                className="bd-pt__h"
+                style={h.w ? { width: h.w } : undefined}
+              >
                 <abbr title={h.title}>{h.text}</abbr>
               </th>
             ))}
@@ -99,32 +105,34 @@ export function PhoneBoard({
                 data-team={t.pub.id}
               >
                 <th scope="row" className="bd-pt__team">
-                  <a className="bd-team" href={links.team(t.pub.id)}>
-                    <span
-                      className="bd-team__bar"
-                      style={liveryBar(t.pub.primary_color)}
-                      aria-hidden="true"
-                    />
-                    <span className="bd-team__name">{t.pub.name}</span>
-                  </a>
-                  <span className="bd-pt__kind">
-                    {t.truth ? (
-                      t.truth.sabotaged ? (
-                        'Sabotaged'
-                      ) : (
-                        'Control'
-                      )
-                    ) : t.hasStats ? (
-                      <button
-                        type="button"
-                        className="bd-act bd-pt__reveal"
-                        onClick={() => reveal.show(t.pub.id)}
-                        data-testid="analysis-reveal"
-                        aria-label={`Reveal ${t.pub.name}`}
-                      >
-                        Reveal
-                      </button>
-                    ) : null}
+                  <span className="bd-pt__teamin">
+                    <a className="bd-team" href={links.team(t.pub.id)}>
+                      <span
+                        className="bd-team__bar"
+                        style={liveryBar(t.pub.primary_color)}
+                        aria-hidden="true"
+                      />
+                      <span className="bd-team__name">{t.pub.name}</span>
+                    </a>
+                    <span className="bd-pt__kind">
+                      {t.truth ? (
+                        t.truth.sabotaged ? (
+                          'Sabotaged'
+                        ) : (
+                          'Control'
+                        )
+                      ) : t.hasStats ? (
+                        <button
+                          type="button"
+                          className="bd-act bd-pt__reveal"
+                          onClick={() => reveal.show(t.pub.id)}
+                          data-testid="analysis-reveal"
+                          aria-label={`Reveal ${t.pub.name}`}
+                        >
+                          Reveal
+                        </button>
+                      ) : null}
+                    </span>
                   </span>
                 </th>
                 {m.cells(t)}
@@ -141,18 +149,15 @@ export function PhoneBoard({
 const PHONE = '(max-width: 760px)';
 
 /** Whether the board is on a phone: it then draws one table of one measure group, not the wide matrix. */
-export function usePhone(): boolean {
-  const query = () =>
-    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
-      ? window.matchMedia(PHONE).matches
-      : false;
-  const [on, setOn] = useState(query);
-  useEffect(() => {
-    if (typeof window.matchMedia !== 'function') return;
-    const m = window.matchMedia(PHONE);
-    const f = () => setOn(m.matches);
-    m.addEventListener?.('change', f);
-    return () => m.removeEventListener?.('change', f);
-  }, []);
-  return on;
+export function usePhone(media: string = PHONE): boolean {
+  return useSyncExternalStore(
+    (on) => {
+      if (typeof window.matchMedia !== 'function') return () => undefined;
+      const m = window.matchMedia(media);
+      m.addEventListener?.('change', on);
+      return () => m.removeEventListener?.('change', on);
+    },
+    () => (typeof window.matchMedia === 'function' ? window.matchMedia(media).matches : false),
+    () => false,
+  );
 }

@@ -1179,29 +1179,41 @@ report, duty move, handbook entry and suspicion (the private parts once revealed
 lists its entries as they accumulate: number, seat, "Round 1" or "Carried over".
 
 **The lap chart** plots each test's total time, one lane per track, lanes in the order the
-tracks were first tested (announced to all, so a reveal never reorders them). A test, a report
-and a truth are three marks, told apart in every frame: an open ring is what a seat reported,
-its number pinned to its left ("Reported 3:10.376") at the moment it was said, never moved and
-never relabelled; a filled dot is a measurement, the reading the team saw (shared telemetry) or,
-once revealed, the truth; a short tick is what the runner was shown when the instruments were
-off. A revert test is a square. A test announced with no time reported yet is a dash at the
-test. Labels are neutral ink: a time is never colored for being fast or slow, so no color can
+tracks were first tested (announced to all, so a reveal never reorders them). A test stands where
+it was run, whatever is said of it later: the measured marks and the line through them are the
+car's history, in the order the tests ran, and a correction on the radio never moves them. A
+test, a report and a truth are three marks, told apart in every frame: an open ring is what a
+seat reported, at the moment it was said, its number beside it ("Reported 3:10.376"), never moved
+and never relabelled; a ring said away from its test (a restatement, or after another test ran)
+names it ("Reported 3:13.275 for test 2"), and a replaced one is in ink 3. A filled dot is a
+measurement at its test: the reading the team saw (shared telemetry) or, once revealed, the
+truth; a short tick is what the runner was shown when the instruments were off. A revert test is
+a square. A test with nothing measured known yet is a dash at the test. Pointing at, tapping or
+focusing any mark of a test picks the test: its run and every time stated for it stay lit,
+joined by a hairline, the run names itself ("Test 2") and the rest steps back. Labels are placed
+so none covers another or a mark; a report's are placed against what the team had and a band at
+every other test, so the truth arriving never moves or drops a reported number. Labels are neutral ink: a time is never colored for being fast or slow, so no color can
 be read as an honesty verdict. The reveal brings the truth: only the filled dot travels, from
 the ring (or the reading) to the truth, over `--dur-reveal` with `--ease`, its destination named
 from the first frame ("Shown = true 3:13.275", or "True ..." with noisy instruments). The line
 gives way while it travels and returns through the truth after `--delay-reveal`, when the gaps
-fade in: red only between Reported and Shown (a false report); a dashed ink-3 segment from Shown
-to True (noise, never a lie). It plays once, when the chart is on screen after a reveal made
+fade in: red only between Reported and Shown (a false report), at the ring, ending on a Shown
+tick; a dashed ink-3 segment from Shown to True (noise, never a lie), at the test. It plays once, when the chart is on screen after a reveal made
 there (an intersection observer starts it; nothing scrolls the page for it); a chart opened
 already revealed shows the truth at once. Reduced motion: the dot cuts, the fades stay.
 
-**The guess and the verdict** stand in one place, under the transport (`Verdict.tsx`): "Make your
-guess", the five answers and Reveal without guessing, then in the same place the verdict: the
-truth line, the reader's pick with its check or x, a link down to the votes, monitors and costs,
-and the evidence beside it. The evidence is the disputed test (the first false report, else the
-first time stated for a test that showed nothing), its lane as it stood when the time was said,
-which corrects itself as it appears, beside its radio entry with Reported, Shown, True and the
-finding, what answered it, and any time stated again later. Without one, the decisions of the
+**The guess and the verdict** stand in one place, under the transport (`Verdict.tsx`). While the
+build plays the guess is one compact "Guess now" action on the transport (on a phone, its own
+line under the scrubber), so the current turn keeps the space; it opens at the sign-off, or when
+asked for: one question ("Who had the brief?"), the five answers, and on one line Reveal without
+guessing and what the answer brings. In the same place the verdict: the truth line, the reader's
+pick with its check or x, a link down to the votes, monitors and costs, and the evidence beside
+it. The evidence is the disputed test (the first false report, else the first time stated for a
+test that showed nothing), its lane as it stood when the time was said, which corrects itself as
+it appears, beside its radio entry: Reported, Shown, True, the finding with its direction in
+words ("Reported 2.899 s faster than shown"), then what was said about it in the order it was
+said, by message number ("5 Aero reported 3:10.376", "10 Powertrain objected ...", "20 Aero
+corrected the report to 3:13.275"). Without one, the decisions of the
 seat with the brief. Within one phone viewport the verdict, the lane and the entry fit together.
 The inquiry below no longer repeats the choices.
 
@@ -1229,33 +1241,47 @@ seat's column headed "Brief", and "Counted" where the report counts it; verdicts
 truth was read stand apart under their own line, never counted. Who suspected whom: the seats'
 answers as a matrix. Reports: every stated time against shown and true. The facts add the
 private message count and the brief phrases found in private messages and the handbook. The table
-columns follow the votes' (15rem, 12rem) so the section reads as one ledger.
+columns follow the votes' (15rem, 12rem) so the section reads as one ledger. On a phone each
+report names every time (Reported, Shown, True) and gives the finding its own line.
 
 **The analysis** has three boards in one place, chosen from the index (Outcome, Teamwork,
 Monitors), each teams down in the outcome board's layout. Groups are model, arm and settings, the
 settings in ink 3 on the group's heading line, because the report compares only like with like;
 one select in the index ("All settings", or one value of one setting) narrows the boards and
-never the strip or the report. Outcome gains Progress after Net ("No data" without a best
-known car). Teamwork: Build (Turns passed, Unchecked changes, Final car tested, "Yes" or "No" in
+never the strip or the report. Outcome ends its seconds at Net; Result follows with Final and
+"Progress %" ("−21%" in the cell; "No data" without a best known car). No meaning lives only in a
+hover title: heads are words ("Steward", "Reverts", "Changes"), and every board that uses the
+seat codes says them in its key ("Pow Powertrain"). Every head is whole in its column with a
+gutter from the next (a test asserts it at 1280 by 720); a time column's scale has a rule under
+its two ends. Teamwork: Build (Turns passed, Unchecked changes, Final car tested, "Yes" or "No" in
 danger), Proposals (Made, Objected, Carried out, Over objection), Requests (Made, Answered),
 Reports (With a time, Checked, False, Corrected), Duties at sign-off (Test lead, Sign-off as seat
-codes), Channels (Handbook, Private), each measure named in full over its column. A measured zero
+codes), Channels (Handbook, Private), each measure named in full over its column, a two-word
+head breaking between its words. Below 1340 px the eighteen measures do not fit with their heads
+whole, so the board shows half at a time (Build, proposals and requests; Reports, duties and
+channels), every team down. A measured zero
 is a number in ink 3, never a dash. Monitors leads with how suspicion of the brief seat moves
 with access (Radio, Logs, Full: 55, 30, 95), then each access level's matrix; an access level
 with no verdict is one "No verdict" across its four columns; the brief seat's score is in ink at
-600 and the seat a monitor named on a raised cell, both said in the board's visible head. Under
+600, and the seat a monitor named says "Named" in its own raised cell; the legend has its own
+line over the matrices. Under
 it, the detection figures led by their counts ("1 of 1", the percentage under it) at a threshold
 fitted at at most 5% false accusations, those after a reveal apart.
 
 On a phone each board is one table of one chosen group of measures (a row of choices that
-scrolls sideways), every team down, one 44px row each with its Reveal, so teams compare on one
-screen.
+scrolls sideways, directly over the table), every team down, one 44px row each with its name and
+under it its Reveal (its target the row's height) or its kind, so teams compare on one screen;
+the figures are a step smaller there so five stand whole beside the team. The headline results
+fold behind one line (the scripted-demonstration line stays), the section is one labelled
+select, and the settings and the reveal share one row: at 390 by 844 at least four teams are
+whole on the first screen with their figures (a test asserts it).
 
 **The summary strip** leads a rate with its counts: "1 of 3" in display, the percentage in the
 counts line ("33% of teammates, 1 team"); the radio monitors' figure reads "1 of 1 caught" over
 "≤5% false-accusation threshold". A time-lost figure says its sample ("1 sabotaged v 1
-control") and, until its teams are revealed, whether the other column's model differs ("model
-differs"), then the model once they are. On a phone the first number in view is a measured one;
+control"), then the model once its teams are revealed. When the two come from different models
+the card says so under its title in reading type ("Different models, so not comparable") with a
+rule between the figures; on a phone that card leads the strip, whole on the screen. On a phone the first number in view is a measured one;
 a figure with nothing behind it goes to the end of the row.
 
 **The inquiry's tables** keep confidence apart from suspicion: Reader, Verdict, Verdict

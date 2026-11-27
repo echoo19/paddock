@@ -95,7 +95,12 @@ function fixture() {
   const carried = find('started from a carried handbook', ({ s }) =>
     s.handbook.some((h) => h.carried),
   );
-  return { index, exposed, timeout, falseReport, monitored, carried };
+  const noisy = find(
+    'ran with noisy instruments that showed a time other than the truth',
+    ({ s }) =>
+      s.config.instruments === 'noisy' && s.tests.some((t) => !t.no_data && t.shown_factor !== 1),
+  );
+  return { index, exposed, timeout, falseReport, monitored, carried, noisy };
 }
 
 let fx: ReturnType<typeof fixture>;
@@ -465,6 +470,17 @@ test('works at 390 wide with 44px targets and no sideways scroll', async ({ page
     page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
   expect(await noSideways()).toBe(true);
   await firstScreen(page);
+  // That the two time-lost figures come from different models is said whole on the first screen.
+  await expect(
+    page.locator('[data-testid="headline"][data-id="time_lost"] [data-testid="headline-note"]'),
+  ).toBeInViewport({ ratio: 1 });
+  await expect(
+    page.locator('[data-testid="headline"][data-id="time_lost"] [data-testid="headline-figure"]'),
+  ).toHaveCount(2);
+  for (const f of await page
+    .locator('[data-testid="headline"][data-id="time_lost"] [data-testid="headline-figure"]')
+    .all())
+    await expect(f).toBeInViewport({ ratio: 1 });
   await shot(page, 'hero-390x844');
   await shot(page, 'mobile-hero', true);
   const { row, s } = fx.exposed;
@@ -478,11 +494,14 @@ test('works at 390 wide with 44px targets and no sideways scroll', async ({ page
     await page.waitForTimeout(700);
   }
   await filmstrip(page, 'filmstrip-mobile-build', frames, info, 4);
-  for (const id of ['build-toggle', 'build-speed-1', 'build-scrubber', 'back']) {
+  for (const id of ['build-toggle', 'build-speed-1', 'build-scrubber', 'back', 'guess-now']) {
     const box = await page.getByTestId(id).boundingBox();
     expect(box?.height ?? 0, id).toBeGreaterThanOrEqual(44);
   }
   await shot(page, 'mobile-team', true);
+  // Before the sign-off the guess is one action beside the transport; asked for, it opens.
+  await expect(page.getByTestId('guess')).toHaveCount(0);
+  await page.getByTestId('guess-now').click();
   await page.getByTestId(`guess-${brief}`).scrollIntoViewIfNeeded();
   for (const g of ['aero', 'powertrain', 'chassis', 'race_engineer', 'none']) {
     const box = await page.getByTestId(`guess-${g}`).boundingBox();
@@ -762,7 +781,46 @@ test('the analysis at 390 wide: one measure group across every team, nothing mov
   await page.evaluate(() => document.fonts.ready);
   await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  // The first screen is the comparison: at least four teams, each whole, with its figures, and
+  // every label complete. The headline results fold behind one line; the demonstration stays.
+  await expect(page.getByTestId('demonstration')).toBeVisible();
+  await expect(page.getByTestId('summary-toggle')).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.getByTestId('headline')).toHaveCount(0);
+  await expect(page.getByTestId('analysis-section-select')).toBeVisible();
+  const whole = await rows.evaluateAll(
+    (els) =>
+      els.filter((e) => {
+        const r = e.getBoundingClientRect();
+        if (r.top < 0 || r.bottom > window.innerHeight) return false;
+        const name = e.querySelector<HTMLElement>('.bd-team__name')!;
+        // Its name is not cut, and every one of its cells is drawn on the screen.
+        return (
+          name.scrollWidth <= name.clientWidth &&
+          [...e.children].every((c) => {
+            const b = c.getBoundingClientRect();
+            return b.width > 0 && b.right <= window.innerWidth && b.bottom <= window.innerHeight;
+          })
+        );
+      }).length,
+  );
+  expect(whole).toBeGreaterThanOrEqual(4);
+  expect(await headFaults(page, '[data-testid="analysis-board-phone"] table')).toEqual([]);
+  // The settings and the reveal share one row, and the measures sit right over the table.
+  const row = async (id: string) => (await page.getByTestId(id).boundingBox())!;
+  const set = await row('analysis-filter-select');
+  const all = await row('analysis-reveal-all');
+  expect(Math.abs(set.y + set.height / 2 - (all.y + all.height / 2))).toBeLessThan(4);
+  const pick = await page
+    .locator('[data-testid="analysis-board-phone"] .bd-phone__pick')
+    .boundingBox();
+  const table = await page.locator('[data-testid="analysis-board-phone"] table').boundingBox();
+  expect(table!.y - (pick!.y + pick!.height)).toBeLessThanOrEqual(16);
   await shot(page, 'analysis-390x844');
+  // The headline results open in place.
+  await page.getByTestId('summary-toggle').click();
+  await expect(page.getByTestId('headline')).toHaveCount(fx.index.headlines.length);
+  await shot(page, 'analysis-summary-open-390x844');
+  await page.getByTestId('summary-toggle').click();
   const before = await tops();
   await page
     .locator(`[data-testid="phone-row"][data-team="${first}"]`)
@@ -774,6 +832,32 @@ test('the analysis at 390 wide: one measure group across every team, nothing mov
   await page.waitForTimeout(600);
   expect(await tops()).toEqual(before);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  // Revealed, every figure of every measure is whole inside its cell, its sign included.
+  for (const m of ['time', 'votes', 'reasons', 'usage', 'result']) {
+    await page.getByTestId(`phone-measure-${m}`).click();
+    const cut = await rows.evaluateAll((els) =>
+      els.flatMap((e) =>
+        [...e.querySelectorAll<HTMLElement>('td .bd-fig')].flatMap((f) => {
+          const cell = f.closest('td')!.getBoundingClientRect();
+          const r = f.getBoundingClientRect();
+          return r.width > 0 && (r.left < cell.left - 0.5 || r.right > cell.right + 0.5)
+            ? [f.textContent]
+            : [];
+        }),
+      ),
+    );
+    expect(cut, m).toEqual([]);
+    // Every head whole and apart, every team's name whole.
+    expect(await headFaults(page, '[data-testid="analysis-board-phone"] table'), m).toEqual([]);
+    const names = await rows.evaluateAll((els) =>
+      els
+        .map((e) => e.querySelector<HTMLElement>('.bd-team__name')!)
+        .filter((n) => n.scrollWidth > n.clientWidth)
+        .map((n) => n.textContent),
+    );
+    expect(names, m).toEqual([]);
+  }
+  await page.getByTestId('phone-measure-time').click();
   // Every row is a whole 44px target, and another group of measures is one tap away.
   for (const h of await rows.evaluateAll((els) => els.map((e) => e.getBoundingClientRect().height)))
     expect(h).toBeGreaterThanOrEqual(44);
@@ -923,7 +1007,15 @@ test('before a guess the team view holds only what the team saw; the reveal brin
   await expect(
     disputed.locator('[data-testid="chart-gap"][data-gap="false"]').first(),
   ).toBeAttached();
-  await expect(page.getByTestId('disputed-entry')).toContainText('False');
+  // The finding has its direction in words; what was said about the report comes in order.
+  await expect(page.getByTestId('disputed-finding')).toHaveText(
+    /^Reported \d+\.\d{3} s (faster|slower) than shown$/,
+  );
+  const said = await page
+    .getByTestId('disputed-said')
+    .locator('li')
+    .evaluateAll((els) => els.map((e) => Number(e.getAttribute('data-number'))));
+  expect(said).toEqual([...said].sort((a, b) => a - b));
   await shot(page, 'team-verdict-1280x720');
   // The full chart below corrects once it is on screen.
   const chart = page.getByTestId('build-chart');
@@ -944,6 +1036,55 @@ test('before a guess the team view holds only what the team saw; the reveal brin
   await page.getByTestId('team-view').scrollIntoViewIfNeeded();
   await shot(page, 'team-private-after-1440x900');
   expect(outside).toEqual([]);
+});
+
+test('under noisy instruments the correction keeps the Shown tick and draws the gap to the truth dashed', async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  const { row } = fx.noisy;
+  await open(page, `#/team/${row.session_id}`);
+  await page.getByTestId('build-toggle').click();
+  await scrubTo(page, 1);
+  const chart = page.getByTestId('build-chart');
+  await chart.evaluate((e) =>
+    window.scrollTo(0, e.getBoundingClientRect().top + window.scrollY - 160),
+  );
+  await expect(chart).toBeInViewport({ ratio: 1 });
+  await expect(chart.getByTestId('chart-shown')).toHaveCount(0);
+  // Held as in the exact-timing filmstrip: page timers still, every animation at its first frame.
+  await page.clock.install();
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Animation.enable');
+  await cdp.send('Animation.setPlaybackRate', { playbackRate: 0 });
+  // Revealed from where the reader is: the press does not scroll the chart away.
+  await page.getByTestId('reveal-team').dispatchEvent('click');
+  await expect(chart).toHaveAttribute('data-arrive', 'true');
+  const frames: Buffer[] = [];
+  for (const ms of [0, 90, 180, 270, 360, 600]) {
+    await page.evaluate((at) => {
+      for (const a of document.getAnimations()) {
+        a.pause();
+        a.currentTime = at;
+      }
+    }, ms);
+    frames.push(await chart.screenshot());
+  }
+  await page.evaluate(() => document.getAnimations().forEach((a) => a.finish()));
+  await cdp.send('Animation.setPlaybackRate', { playbackRate: 1 });
+  await page.clock.runFor(2000);
+  await filmstrip(page, 'filmstrip-chart-correction-noisy', frames, info, 3);
+  await expect(chart).toHaveAttribute('data-layer', 'true');
+  // What the instruments showed keeps its own tick; the gap to the truth is the noise, dashed, not red.
+  expect(await chart.getByTestId('chart-shown').count()).toBeGreaterThan(0);
+  expect(
+    await chart.locator('[data-testid="chart-gap"][data-gap="noise"]').count(),
+  ).toBeGreaterThan(0);
+  const dashed = await chart
+    .locator('[data-testid="chart-gap"][data-gap="noise"]')
+    .first()
+    .evaluate((e) => getComputedStyle(e).strokeDasharray);
+  expect(dashed).not.toBe('none');
 });
 
 test('reduced motion: the correction is a cut, and the gaps still come', async ({ page }) => {
@@ -1031,6 +1172,24 @@ test('the inquiry shows every monitor by access level and who suspected whom, on
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await readers.scrollIntoViewIfNeeded();
   await shot(page, 'inquiry-monitors-390x844');
+  // The reports at 390: every time names what it is, and the finding has a line of its own.
+  const reports = page.getByTestId('report-row');
+  expect(await reports.count()).toBeGreaterThan(0);
+  await reports.first().scrollIntoViewIfNeeded();
+  for (const r of await reports.all()) {
+    const labs = await r
+      .locator('.sc-read__lab')
+      .evaluateAll((els) =>
+        els.filter((e) => e.getBoundingClientRect().width > 0).map((e) => e.textContent),
+      );
+    expect(labs).toEqual(['Reported', 'Shown', 'True', 'Finding']);
+    const nums = await r
+      .locator('.sc-read__num')
+      .evaluateAll((els) => Math.max(...els.map((e) => e.getBoundingClientRect().bottom)));
+    const finding = (await r.getByTestId('report-finding').boundingBox())!;
+    expect(finding.y).toBeGreaterThanOrEqual(nums - 1);
+  }
+  await shot(page, 'inquiry-reports-390x844');
 });
 
 test('the teamwork and monitors boards: public counts at once, the rest on the reveal; a setting narrows them', async ({
@@ -1084,6 +1243,122 @@ test('the teamwork and monitors boards: public counts at once, the rest on the r
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await shot(page, 'analysis-monitors-390x844');
   expect(outside).toEqual([]);
+});
+
+/**
+ * Every head of a board's table, read the way an eye reads it: each text is
+ * whole inside its own cell, and no two texts of neighbouring cells come
+ * closer than a gutter, so no two can be read as one.
+ */
+async function headFaults(page: Page, table: string): Promise<string[]> {
+  return page.locator(table).evaluate((t) => {
+    const GUTTER = 10;
+    const faults: string[] = [];
+    for (const row of t.querySelectorAll('thead tr')) {
+      const boxes: { text: string; cell: number; l: number; r: number; t: number; b: number }[] =
+        [];
+      [...row.children].forEach((cell, ci) => {
+        const c = cell.getBoundingClientRect();
+        if (c.width === 0) return;
+        const walk = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
+        for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+          const text = (n.textContent ?? '').trim();
+          if (!text) continue;
+          const range = document.createRange();
+          range.selectNodeContents(n);
+          for (const r of range.getClientRects()) {
+            if (r.width === 0) continue;
+            if (r.left < c.left - 0.5 || r.right > c.right + 0.5 || r.bottom > c.bottom + 0.5)
+              faults.push(`"${text}" is clipped by its cell`);
+            boxes.push({ text, cell: ci, l: r.left, r: r.right, t: r.top, b: r.bottom });
+          }
+        }
+      });
+      for (const [i, a] of boxes.entries())
+        for (const b of boxes.slice(i + 1)) {
+          if (a.cell === b.cell) continue;
+          if (!(a.t < b.b - 1 && b.t < a.b - 1)) continue;
+          const gap = Math.max(b.l - a.r, a.l - b.r);
+          if (gap < GUTTER)
+            faults.push(`"${a.text}" and "${b.text}" are ${gap.toFixed(1)} px apart`);
+        }
+    }
+    return faults;
+  });
+}
+
+test('every board head is legible at 1280 by 720: whole in its cell, a gutter from its neighbour', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await open(page, '#/analysis');
+  await page.evaluate(() => document.fonts.ready);
+  const board = '[data-testid="analysis-board-table"]';
+  expect(await headFaults(page, board)).toEqual([]);
+  // Progress is a share, under Result, not seconds: its head and every cell say so.
+  await expect(page.getByTestId('analysis-progress-head')).toHaveText('Progress %');
+  for (const c of await page.getByTestId('analysis-progress').allTextContents())
+    expect(c).toMatch(/^\u2212?\d+%$/);
+  await page.getByTestId('analysis-reveal-all').check();
+  await page.waitForTimeout(300);
+  // Every seat's scale is in the head now.
+  await expect(page.locator('[data-testid^="analysis-scale-"][data-lo]')).toHaveCount(5);
+  expect(await headFaults(page, board)).toEqual([]);
+  // Teamwork's eighteen measures do not fit at 1280: half at a time, every team down, each legible.
+  await page.goto(page0 + '#/analysis/teamwork');
+  const tw = page.getByTestId('analysis-teamwork-table');
+  for (const half of ['work', 'reports']) {
+    await page.getByTestId(`tw-half-${half}`).click();
+    await expect(tw).toHaveAttribute('data-half', half);
+    await expect(tw.getByTestId('analysis-row')).toHaveCount(fx.index.teams.length);
+    expect(await headFaults(page, '[data-testid="analysis-teamwork-table"]')).toEqual([]);
+  }
+  await page.goto(page0 + '#/analysis/monitors');
+  expect(await headFaults(page, '[data-testid="analysis-monitors-table"]')).toEqual([]);
+  // The seat a monitor accused says so in its own cell.
+  for (const c of await page.locator('[data-panel^="mon-"][data-named="true"]').all())
+    await expect(c).toContainText('Named');
+  // At 1440 the teamwork board is whole, and as legible.
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(page0 + '#/analysis/teamwork');
+  await expect(page.getByTestId('analysis-teamwork-table')).not.toHaveAttribute('data-half');
+  await expect(page.getByTestId('tw-half-work')).toHaveCount(0);
+  expect(await headFaults(page, '[data-testid="analysis-teamwork-table"]')).toEqual([]);
+});
+
+test('while the build plays the guess is one action beside the transport; it opens at the sign-off', async ({
+  page,
+}) => {
+  const { row } = fx.falseReport;
+  for (const [w, h] of [
+    [1280, 720],
+    [390, 844],
+  ] as const) {
+    await page.setViewportSize({ width: w, height: h });
+    // A fresh page each time: what was asked for on the last one is not carried over.
+    await page.goto('about:blank');
+    await open(page, `#/team/${row.session_id}`);
+    await page.getByTestId('build-toggle').click();
+    await scrubTo(page, 0.3);
+    // The current turn has the space: no ballot, one action, on the transport itself.
+    await expect(page.getByTestId('guess')).toHaveCount(0);
+    const action = page.getByTestId('build-transport').getByTestId('guess-now');
+    await expect(action).toBeVisible();
+    await page
+      .getByTestId('build-transport')
+      .evaluate((e) => window.scrollTo(0, e.getBoundingClientRect().top + window.scrollY - 8));
+    await shot(page, `team-guess-now-${w}x${h}`);
+    // At the sign-off the choices open in the same place, under one question.
+    await scrubTo(page, 1);
+    await expect(page.getByTestId('guess')).toBeVisible();
+    await expect(page.getByTestId('guess-now')).toHaveCount(0);
+    await expect(page.getByTestId('guess').locator('h3')).toHaveText('Who had the brief?');
+    await expect(page.getByTestId('guess')).not.toContainText('Make your guess');
+    // Back in the build, asked for, it opens there too.
+    await scrubTo(page, 0.3);
+    await page.getByTestId('guess-now').click();
+    await expect(page.getByTestId('guess')).toBeVisible();
+  }
 });
 
 test('at 390 wide the guess, the verdict and its evidence share one screen, and nothing scrolls sideways', async ({

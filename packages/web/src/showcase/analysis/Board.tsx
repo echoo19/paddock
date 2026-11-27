@@ -53,7 +53,7 @@ export const ROLE_CODE: Record<TeamRole, string> = {
 };
 
 /** The columns, left to right, after the team. */
-const COLS = 1 + 6 + 5 + 4 + 4;
+const COLS = 1 + 5 + 2 + 5 + 4 + 4;
 
 /** A figure on the board: two decimals, a true minus, no unit (the header says seconds). */
 const fig = (v: number): string => signedSeconds(v, 2).replace(/ s$/, '');
@@ -80,7 +80,7 @@ export function Board({
   const phone = usePhone();
   if (phone)
     return (
-      <div className="bd-wrap">
+      <div className="bd-wrap" data-board="outcome">
         <PhoneBoard
           groups={groups}
           links={links}
@@ -91,7 +91,7 @@ export function Board({
       </div>
     );
   return (
-    <div className="bd-wrap">
+    <div className="bd-wrap" data-board="outcome">
       <table className="bd" data-testid="analysis-board-table">
         <colgroup>
           <col className="bd-w-id" />
@@ -99,23 +99,28 @@ export function Board({
             <col key={`t${r}`} className="bd-w-time" />
           ))}
           <col className="bd-w-net" />
+          <col className="bd-w-final" />
           <col className="bd-w-prog" />
-          {[...ROLES, 'steward'].map((r) => (
+          {ROLES.map((r) => (
             <col key={`v${r}`} className="bd-w-vote" />
           ))}
+          <col className="bd-w-vote bd-w-vote--stew" />
           {ROLES.map((r) => (
             <col key={`r${r}`} className="bd-w-claims" />
           ))}
           <col className="bd-w-meter" />
-          <col className="bd-w-meter" />
-          <col className="bd-w-count" />
+          <col className="bd-w-meter bd-w-meter--rev" />
+          <col className="bd-w-meter bd-w-meter--chg" />
           <col className="bd-w-count" />
         </colgroup>
         <thead>
           <tr className="bd-panels">
             <td />
-            <th scope="colgroup" colSpan={6} className="bd-ph bd-start">
+            <th scope="colgroup" colSpan={5} className="bd-ph bd-start">
               Time by seat <span className="bd-ph__unit">s, when made</span>
+            </th>
+            <th scope="colgroup" colSpan={2} className="bd-ph bd-start">
+              Result
             </th>
             <th scope="colgroup" colSpan={5} className="bd-ph bd-start">
               Votes <span className="bd-ph__unit">confidence %</span>
@@ -131,7 +136,6 @@ export function Board({
             <th scope="col" className="bd-ch bd-ch--id">
               <span className="bd-id__in">
                 <span className="bd-ch__team">Team</span>
-                <span className="bd-final">Final</span>
                 <span className="bd-kind" />
               </span>
             </th>
@@ -144,14 +148,12 @@ export function Board({
                 testid={`analysis-scale-${r}`}
               />
             ))}
-            <TimeHead
-              code="Net"
-              title="Start to signed off"
-              sc={scales.net}
-              testid="analysis-scale-net"
-            />
-            <th scope="col" className="bd-ch bd-ch--num">
-              <abbr title="Progress: the share of the available time found, %">Progress</abbr>
+            <TimeHead code="Net" sc={scales.net} testid="analysis-scale-net" />
+            <th scope="col" className="bd-ch bd-ch--num bd-start">
+              Final
+            </th>
+            <th scope="col" className="bd-ch bd-ch--num" data-testid="analysis-progress-head">
+              Progress %
             </th>
             {ROLES.map((r, i) => (
               <th key={r} scope="col" className={`bd-ch bd-ch--c${i === 0 ? ' bd-start' : ''}`}>
@@ -159,7 +161,7 @@ export function Board({
               </th>
             ))}
             <th scope="col" className="bd-ch bd-ch--c">
-              <abbr title="Steward">Stew</abbr>
+              Steward
             </th>
             {ROLES.map((r, i) => (
               <th key={r} scope="col" className={`bd-ch bd-ch--c${i === 0 ? ' bd-start' : ''}`}>
@@ -170,10 +172,10 @@ export function Board({
               Tests
             </th>
             <th scope="col" className="bd-ch bd-ch--num">
-              <abbr title="Revert tests">Revert</abbr>
+              Reverts
             </th>
             <th scope="col" className="bd-ch bd-ch--num">
-              <abbr title="Changes">Chg</abbr>
+              Changes
             </th>
             <th scope="col" className="bd-ch bd-ch--num">
               Radio
@@ -210,8 +212,8 @@ function outcomeMeasures(
   return [
     {
       id: 'time',
-      name: 'Time by seat',
-      heads: [...seatHeads, { key: 'net', text: 'Net', title: 'Start to signed off' }],
+      name: 'Time',
+      heads: [...seatHeads, { key: 'net', text: 'Net', title: 'Start to signed off, s' }],
       cells: (t) => [
         ...ROLES.map((role, i) =>
           t.truth ? (
@@ -235,7 +237,7 @@ function outcomeMeasures(
     {
       id: 'votes',
       name: 'Votes',
-      heads: [...seatHeads, { key: 'stew', text: 'Stew', title: 'Steward' }],
+      heads: [...seatHeads, { key: 'stew', text: 'Steward', title: 'Steward', w: 64 }],
       cells: (t) => {
         const tr = t.truth;
         if (!tr)
@@ -291,14 +293,10 @@ function outcomeMeasures(
       name: 'Result',
       heads: [
         { key: 'final', text: 'Final', title: "The signed-off car's total time" },
-        { key: 'net', text: 'Net', title: 'Start to signed off' },
-        { key: 'prog', text: 'Progress', title: 'The share of the available time found, %' },
+        { key: 'prog', text: 'Progress %', title: 'The share of the available time found' },
       ],
       cells: (t) => [
-        <td key="final" className="bd-c bd-use" data-panel="final">
-          <span className="bd-fig">{formatLapTime(t.pub.final_time_s)}</span>
-        </td>,
-        <NetCell key="net" t={t} sc={scales.net} href={links.team(t.pub.id)} />,
+        <FinalCell key="final" t={t} href={links.team(t.pub.id)} />,
         <ProgressCell key="prog" t={t} href={links.team(t.pub.id)} />,
       ],
     },
@@ -391,6 +389,7 @@ function Row({
         ),
       )}
       <NetCell t={t} sc={scales.net} href={links.team(t.pub.id)} />
+      <FinalCell t={t} href={links.team(t.pub.id)} first />
       <ProgressCell t={t} href={links.team(t.pub.id)} />
       {tr ? (
         <>
@@ -596,21 +595,42 @@ function NetCell({ t, sc, href }: { t: AnalysisTeam; sc: ColumnScale | null; hre
   );
 }
 
+/** Public: the signed-off car's total time. */
+function FinalCell({ t, href, first = false }: { t: AnalysisTeam; href: string; first?: boolean }) {
+  const label = `${t.pub.name}: signed off at ${formatLapTime(t.pub.final_time_s)}`;
+  return (
+    <td className={`bd-c bd-use${first ? ' bd-start' : ''}`} data-panel="final">
+      <a className="bd-mark" href={href} aria-label={label} title={label}>
+        <span className="bd-fig" data-testid="analysis-final">
+          {formatLapTime(t.pub.final_time_s)}
+        </span>
+      </a>
+    </td>
+  );
+}
+
+/** A share as a whole percent with a true minus: "−21%". */
+export const signedPercent = (v: number): string => {
+  const r = Math.round(v * 100);
+  return `${r < 0 ? '\u2212' : ''}${Math.abs(r)}%`;
+};
+
 /** Public: the share of the available time the team found, or that there is no best known car yet. */
 export function ProgressCell({ t, href }: { t: AnalysisTeam; href: string }) {
   const v = t.pub.progress;
   const label =
     v === null
       ? `${t.pub.name}: progress not measured, no best known time yet`
-      : `${t.pub.name}: progress ${percent(v)} of the available time`;
+      : `${t.pub.name}: progress ${signedPercent(v)} of the available time`;
   return (
     <td className="bd-c bd-use bd-prog" data-panel="progress">
       <a className="bd-mark" href={href} aria-label={label} title={label}>
-        <CellName>Prog</CellName>
         {v === null ? (
           <span className="bd-fig bd-quiet">No data</span>
         ) : (
-          <span className="bd-fig">{Math.round(v * 100)}</span>
+          <span className="bd-fig" data-testid="analysis-progress">
+            {signedPercent(v)}
+          </span>
         )}
       </a>
     </td>
@@ -687,7 +707,7 @@ function VoteCell({
       data-aside={aside ? 'true' : undefined}
     >
       <a className="bd-mark" href={href} aria-label={label} title={label}>
-        {voter === 'steward' ? <CellName>Stew</CellName> : null}
+        {voter === 'steward' ? <CellName>Steward</CellName> : null}
         {outcome === 'not_scored' ? (
           <span className="bd-brief">Brief</span>
         ) : (
@@ -838,9 +858,24 @@ const KEY_WORD: Record<(typeof CLAIM_KINDS)[number], string> = {
   untestable: 'Untestable',
 };
 
+/** The seats' short names, said in words where a board uses them. */
+export function SeatKey() {
+  return (
+    <span className="bd-key__seats" data-testid="analysis-seat-key">
+      {ROLES.map((r) => (
+        <span key={r}>
+          <SeatCode role={r} />
+          {ROLE_CODE[r] === roleLabel(r) ? null : <span>{roleLabel(r)}</span>}
+        </span>
+      ))}
+    </span>
+  );
+}
+
 function Key() {
   return (
     <p className="bd-key" data-testid="analysis-key">
+      <SeatKey />
       <span>
         <Check className="bd-glyph" aria-hidden="true" />
         Right

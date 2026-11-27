@@ -55,13 +55,12 @@ function clock(s: number): string {
   return `${Math.floor(v / 60)}:${String(v % 60).padStart(2, '0')}`;
 }
 
-/** What the verdict slot needs from the build: where it stands, and a way to the sign-off. */
+/** What the verdict slot needs from the build: where it stands. */
 export interface VerdictContext {
   tl: Timeline;
   t: number;
   frame: BuildFrame;
   reduced: boolean;
-  toSignoff: () => void;
 }
 
 export function TeamView({
@@ -198,6 +197,13 @@ export function TeamView({
     setT((now) => Math.max(now, edgeStart));
   };
   const atEdge = frame.index === tl.events.length - 1;
+  /*
+   * The guess. While the build plays it is one compact action beside the
+   * transport, so the current turn keeps the space; it opens at the sign-off,
+   * or when asked for, and the verdict takes its place there.
+   */
+  const [asked, setAsked] = useState(false);
+  const guessOpen = priv !== null || asked || frame.signedOff;
 
   return (
     <section
@@ -261,10 +267,11 @@ export function TeamView({
         onSeek={seek}
         onSpeed={setSpeed}
         moments={moments}
+        guess={verdict && !guessOpen ? () => setAsked(true) : undefined}
       />
-      {verdict ? (
+      {verdict && guessOpen ? (
         <div className="sc-team__verdict" data-testid="verdict-slot">
-          {verdict({ tl, t, frame, reduced, toSignoff: () => seek(tl.duration) })}
+          {verdict({ tl, t, frame, reduced })}
         </div>
       ) : null}
       <div className="sc-team__chart">
@@ -431,6 +438,7 @@ function Transport({
   onSpeed,
   moments,
   live,
+  guess,
 }: {
   tl: Timeline;
   t: number;
@@ -442,6 +450,8 @@ function Transport({
   moments: readonly KeyMoment[];
   /** A session being played: whether the view follows its newest event, and how to go back to it. */
   live?: { following: boolean; onLive: () => void } | undefined;
+  /** Before the sign-off: open the guess now. */
+  guess?: (() => void) | undefined;
 }) {
   const pct = (t / tl.duration) * 100;
   const prev = stepMoment(moments, t, -1);
@@ -552,6 +562,16 @@ function Transport({
             aria-hidden="true"
           />
           Live
+        </button>
+      ) : null}
+      {guess ? (
+        <button
+          type="button"
+          className="btn btn--ghost sc-transport__guess"
+          onClick={guess}
+          data-testid="guess-now"
+        >
+          Guess now
         </button>
       ) : null}
       <div className="seg sc-transport__speed" role="group" aria-label="Playback speed">

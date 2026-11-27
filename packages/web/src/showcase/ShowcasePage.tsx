@@ -123,7 +123,7 @@ function Loaded({
           </p>
         ) : null}
       </header>
-      <Summary index={index} />
+      <Summary index={index} collapsible={route.view === 'analysis'} />
       {tabs ? <ViewTabs nav={nav} /> : null}
       <div
         ref={regionRef}

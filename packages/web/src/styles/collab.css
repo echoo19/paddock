@@ -504,6 +504,40 @@
   stroke-width: 1.5;
 }
 
+/*
+ * Pointing at, tapping or focusing a mark picks its test: the run and every
+ * time stated for it stay lit, joined by a hairline, and the run names itself;
+ * everything else steps back.
+ */
+.sc-chart__mark,
+.sc-chart__trace {
+  transition: opacity var(--dur-1) var(--ease);
+}
+
+.sc-chart__mark:focus {
+  outline: none;
+}
+
+.sc-chart__mark[data-dim='true'],
+.sc-chart__trace[data-dim='true'] {
+  opacity: 0.28;
+}
+
+.sc-chart__mark[data-on='true'] .sc-chart__ring {
+  stroke-width: 2;
+}
+
+.sc-chart__link {
+  stroke: var(--ink-3);
+  stroke-width: 1;
+  stroke-dasharray: 2 3;
+}
+
+.sc-chart__name {
+  fill: var(--ink);
+  font-weight: var(--fw-medium);
+}
+
 /* The filled mark is a measurement: behind a report it is not drawn until the truth comes. */
 .sc-chart__dotwrap--hidden {
   opacity: 0;
@@ -1731,10 +1765,6 @@
   width: 54px;
 }
 
-.bd-w-tw--wide {
-  width: 66px;
-}
-
 /* A measure's name in full, on two lines where it needs them. */
 .bd-ch--wrap {
   padding-inline: 2px;
@@ -1786,148 +1816,149 @@
   background: var(--ink);
 }
 
-.bd-phone {
-  display: none;
-}
-
 @media (max-width: 760px) {
   .bd-wrap > .bd,
   .bd-wrap > .bd-mhead {
     display: none;
   }
+}
 
-  .bd-phone {
-    display: grid;
-    gap: var(--sp-3);
-  }
+/*
+ * A board as one chosen group of measures across every team: a phone's form
+ * of every board, and the teamwork board's below the width its full matrix
+ * needs. It is drawn only where it is chosen, so its rules need no width.
+ */
+.bd-phone {
+  display: grid;
+  gap: var(--sp-3);
+}
 
-  /* Which measures to compare: one row of choices that scrolls sideways. */
-  .bd-phone__pick {
-    display: flex;
-    gap: var(--sp-1);
-    margin-inline: calc(-1 * var(--sp-4));
-    padding: 0 var(--sp-4);
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
+/* Which measures to compare: one row of choices that scrolls sideways. */
+.bd-phone__pick {
+  display: flex;
+  gap: var(--sp-1);
+  margin-inline: calc(-1 * var(--sp-4));
+  padding: 0 var(--sp-4);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
 
-  .bd-phone__pick::-webkit-scrollbar {
-    display: none;
-  }
+.bd-phone__pick::-webkit-scrollbar {
+  display: none;
+}
 
-  .bd-phone__opt {
-    flex: none;
-    height: var(--h-target);
-    padding: 0 var(--sp-3);
-    border: var(--hairline) solid var(--rule);
-    border-radius: var(--r-2);
-    background: none;
-    color: var(--ink-2);
-    font: inherit;
-    font-size: var(--fs-small);
-    cursor: pointer;
-    transition:
-      color var(--dur-1) var(--ease),
-      background-color var(--dur-1) var(--ease);
-  }
+.bd-phone__opt {
+  flex: none;
+  height: var(--h-target);
+  padding: 0 var(--sp-3);
+  border: var(--hairline) solid var(--rule);
+  border-radius: var(--r-2);
+  background: none;
+  color: var(--ink-2);
+  font: inherit;
+  font-size: var(--fs-small);
+  cursor: pointer;
+  transition:
+    color var(--dur-1) var(--ease),
+    background-color var(--dur-1) var(--ease);
+}
 
-  .bd-phone__opt[aria-pressed='true'] {
-    border-color: var(--edge);
-    background: var(--raised);
-    color: var(--ink);
-  }
+.bd-phone__opt[aria-pressed='true'] {
+  border-color: var(--edge);
+  background: var(--raised);
+  color: var(--ink);
+}
 
-  .bd-phone__opt:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 2px;
-  }
+.bd-phone__opt:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
 
-  .bd-pt {
-    width: 100%;
-    border-collapse: collapse;
-    table-layout: fixed;
-    font-size: var(--fs-small);
-    line-height: var(--lh-small);
-  }
+.bd-pt {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+}
 
-  .bd-pt__h {
-    height: 32px;
-    padding: 0 2px var(--sp-1);
-    border-bottom: var(--hairline) solid var(--edge);
-    color: var(--ink-3);
-    font-size: var(--fs-micro);
-    line-height: 14px;
-    font-weight: var(--fw-medium);
-    text-align: right;
-    vertical-align: bottom;
-  }
+.bd-pt__h {
+  height: 32px;
+  padding: 0 2px var(--sp-1);
+  border-bottom: var(--hairline) solid var(--edge);
+  color: var(--ink-3);
+  font-size: var(--fs-micro);
+  line-height: 14px;
+  font-weight: var(--fw-medium);
+  text-align: right;
+  vertical-align: bottom;
+}
 
-  .bd-pt__h abbr {
-    text-decoration: none;
-  }
+.bd-pt__h abbr {
+  text-decoration: none;
+}
 
-  .bd-pt__h--team {
-    width: 104px;
-    text-align: left;
-  }
+.bd-pt__h--team {
+  width: 104px;
+  text-align: left;
+}
 
-  .bd-pt .bd-group,
-  .bd-pt .bd-group th {
-    display: table-row;
-    height: auto;
-  }
+.bd-pt .bd-group,
+.bd-pt .bd-group th {
+  display: table-row;
+  height: auto;
+}
 
-  .bd-pt .bd-group th {
-    display: table-cell;
-    padding: var(--sp-3) 0 var(--sp-1);
-    white-space: normal;
-  }
+.bd-pt .bd-group th {
+  display: table-cell;
+  padding: var(--sp-3) 0 var(--sp-1);
+  white-space: normal;
+}
 
-  .bd-pt__row > th,
-  .bd-pt__row > td {
-    height: var(--h-target);
-    padding: 0;
-    border-top: var(--hairline) solid var(--rule);
-    vertical-align: middle;
-    overflow: hidden;
-  }
+.bd-pt__row > th,
+.bd-pt__row > td {
+  height: var(--h-target);
+  padding: 0;
+  border-top: var(--hairline) solid var(--rule);
+  vertical-align: middle;
+  overflow: hidden;
+}
 
-  .bd-pt__team {
-    padding-right: var(--sp-1) !important;
-    font-weight: var(--fw-regular);
-    text-align: left;
-  }
+.bd-pt__team {
+  padding-right: var(--sp-1) !important;
+  font-weight: var(--fw-regular);
+  text-align: left;
+}
 
-  /* The same height hidden or revealed: the Reveal control and the kind take one line of one size. */
-  .bd-pt__kind {
-    display: flex;
-    align-items: center;
-    min-height: var(--h-target);
-    color: var(--ink-3);
-    font-size: var(--fs-micro);
-    line-height: var(--lh-micro);
-  }
+/* The same height hidden or revealed: the Reveal control and the kind take one line of one size. */
+.bd-pt__kind {
+  display: flex;
+  align-items: center;
+  min-height: var(--h-target);
+  color: var(--ink-3);
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+}
 
-  .bd-pt__reveal {
-    margin-left: calc(-1 * var(--sp-2));
-  }
+.bd-pt__reveal {
+  margin-left: calc(-1 * var(--sp-2));
+}
 
-  .bd-pt .bd-mark {
-    align-items: flex-end;
-    padding: 0 4px;
-  }
+.bd-pt .bd-mark {
+  align-items: flex-end;
+  padding: 0 4px;
+}
 
-  .bd-pt .bd-start {
-    border-left: 0;
-  }
+.bd-pt .bd-start {
+  border-left: 0;
+}
 
-  .bd-pt .bd-cn {
-    display: none;
-  }
+.bd-pt .bd-cn {
+  display: none;
+}
 
-  .bd-pt .bd-meter {
-    display: none;
-  }
+.bd-pt .bd-meter {
+  display: none;
 }
 
 /* ---------- The inquiry's tables, fix round: confidence apart from suspicion ---------- */
@@ -2076,4 +2107,477 @@
 
 .bd-ph abbr {
   text-decoration: none;
+}
+
+/* ---------- The boards, polish round: units, room for every header ---------- */
+
+/* The outcome board's team cell is the team alone, as on the others: its final time is in Result. */
+[data-board] .bd-id .bd-final,
+[data-board] .bd-ch--id .bd-final {
+  display: none;
+}
+
+[data-board='outcome'] .bd-w-id {
+  width: 184px;
+}
+
+.bd-w-final {
+  width: 68px;
+}
+
+.bd-w-prog {
+  width: 76px;
+}
+
+/* A time column's scale is its own: a rule under its two ends, and a gutter before the next. */
+.bd-ch--time,
+.bd-time .bd-mark {
+  padding-inline: 9px;
+}
+
+.bd-ch--time .bd-axis {
+  padding-bottom: 1px;
+  border-bottom: var(--hairline) solid var(--edge);
+}
+
+.bd-key__seats {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1) var(--sp-3);
+  margin-right: var(--sp-3);
+}
+
+.bd-key__seats > span {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--sp-1);
+}
+
+.bd-w-tw--s {
+  width: 46px;
+}
+
+.bd-w-tw--m {
+  width: 56px;
+}
+
+.bd-w-tw--l {
+  width: 66px;
+}
+
+/* The one-group board on a wide screen: in the page's column, the team named in full. */
+@media (min-width: 761px) {
+  .bd-phone__pick {
+    margin-inline: 0;
+    padding: 0;
+  }
+
+  .bd-pt__h--team {
+    width: 220px;
+  }
+}
+
+/* The monitors board: its marks said on their own line, over the matrices. */
+.bd-key--head {
+  margin: 0 0 var(--sp-2);
+}
+
+.bd-key--head .bd-mmarks {
+  gap: var(--sp-5);
+}
+
+/* The accused seat says so in its cell, so no legend is needed to read it. */
+.bd-mon__fig {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--sp-1);
+}
+
+.bd-mon__named,
+.bd-mkey--named {
+  color: var(--ink-2);
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+  font-weight: var(--fw-medium);
+}
+
+.bd-key--head .bd-mkey--named {
+  width: auto;
+  height: auto;
+  padding: 0 var(--sp-1);
+}
+
+/* The outcome board's columns at 1280: each head's longest word whole, with a gutter (1208 px in all). */
+[data-board='outcome'] .bd-w-id {
+  width: 178px;
+}
+
+/* Guess and Reveal, whole, beside the name. */
+[data-board] .bd-kind {
+  width: 82px;
+}
+
+[data-board] .bd-act {
+  padding: 0 2px;
+}
+
+[data-board='outcome'] .bd-w-time {
+  width: 54px;
+}
+
+[data-board='outcome'] .bd-w-net {
+  width: 62px;
+}
+
+[data-board='outcome'] .bd-w-final {
+  width: 64px;
+}
+
+[data-board='outcome'] .bd-w-prog {
+  width: 72px;
+}
+
+[data-board='outcome'] .bd-w-vote {
+  width: 46px;
+}
+
+[data-board='outcome'] .bd-w-vote--stew {
+  width: 62px;
+}
+
+[data-board='outcome'] .bd-w-claims {
+  width: 40px;
+}
+
+[data-board='outcome'] .bd-w-meter {
+  width: 58px;
+}
+
+[data-board='outcome'] .bd-w-meter--rev {
+  width: 54px;
+}
+
+[data-board='outcome'] .bd-w-count {
+  width: 46px;
+}
+
+/* A two-word head breaks between its words at any width, so a wider column never runs it into the next. */
+.bd-ch--wrap {
+  padding-inline: 4px;
+}
+
+.bd-ch--wrap abbr {
+  max-width: 8.5ch;
+}
+
+.bd-wrap > .bd-phone__pick {
+  margin-bottom: var(--sp-3);
+}
+
+/* ---------- The verdict, polish round: what was said about the report, in order ---------- */
+
+.sc-entry__said {
+  display: grid;
+  gap: var(--sp-1);
+  margin: 0;
+  padding: var(--sp-2) 0 0;
+  border-top: var(--hairline) solid var(--rule);
+  list-style: none;
+  color: var(--ink-2);
+}
+
+.sc-entry__said > li {
+  display: grid;
+  grid-template-columns: 3ch minmax(0, 1fr);
+  gap: var(--sp-2);
+}
+
+.sc-entry__num {
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.sc-entry__who {
+  color: var(--ink);
+  font-weight: var(--fw-medium);
+}
+
+.sc-entry__quote {
+  color: var(--ink-3);
+}
+
+/* The finding reads as one line under the three times, at every width. */
+@media (max-width: 860px) {
+  .sc-entry__finding dt {
+    grid-column: 1;
+  }
+
+  .sc-entry__finding dd {
+    grid-column: 2 / -1;
+  }
+}
+
+/* ---------- The guess, polish round: one question, a compact action while the build plays ---------- */
+
+.sc-guess:not(.sc-guess--verdict) {
+  gap: var(--sp-2);
+}
+
+.sc-guess .sc-pick {
+  gap: var(--sp-2);
+}
+
+/* The way out and what the answer brings, on one line. */
+.sc-pick__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--sp-3);
+  margin: 0;
+}
+
+.sc-pick__note {
+  color: var(--ink-3);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+}
+
+/* Beside the transport: the guess, one press away, before the sign-off opens it. */
+.sc-transport__guess.btn {
+  flex: none;
+  height: var(--h-control);
+  padding: 0 var(--sp-3);
+}
+
+/* On a phone it takes its own line under the scrubber: the buttons and the speed keep theirs. */
+@media (max-width: 760px) {
+  .sc-transport__guess.btn {
+    order: 6;
+    flex: 1 1 100%;
+    justify-content: center;
+    height: var(--h-target);
+    border: var(--hairline) solid var(--control);
+  }
+}
+
+/* ---------- The analysis on a phone, polish round: the teams on the first screen ---------- */
+
+/* Off a phone the row is no box: its parts sit in the index's own line. */
+.an-index__row {
+  display: contents;
+}
+
+@media (max-width: 760px) {
+  /* The index stays where it is: on a phone its height is worth more to the board. */
+  .an-index,
+  .app__main .an-index {
+    position: static;
+    display: grid;
+    gap: var(--sp-2);
+    padding: var(--sp-2) 0;
+  }
+
+  .an-section {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-3);
+  }
+
+  .an-section__label {
+    flex: none;
+    color: var(--ink-2);
+    font-size: var(--fs-small);
+    font-weight: var(--fw-medium);
+  }
+
+  .an-section__select.an-filter__select,
+  .an-index__row .an-filter__select {
+    flex: 1 1 auto;
+    min-width: 0;
+    height: var(--h-target);
+  }
+
+  /* The settings and the reveal, on one row. */
+  .an-index__row {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-3);
+  }
+
+  .an-index__row .an-filter {
+    flex: 1 1 auto;
+    min-width: 0;
+    margin-left: 0;
+  }
+
+  .an-index__row .an-filter__item {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .an-index__row .an-filter__count {
+    display: none;
+  }
+
+  .an-index__row .an-index__state {
+    flex: none;
+  }
+
+  .an-index__row .an-index__reveal {
+    flex: none;
+    margin-left: 0;
+  }
+
+  /* Without a sticky index, a section lands at the top of the screen. */
+  .an-sec,
+  .app__main .an-sec {
+    scroll-margin-top: var(--sp-4);
+  }
+}
+
+/* The headline results folded behind one line (the analysis on a phone). */
+.sc-summary__toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: var(--h-target);
+  padding: 0;
+  border: 0;
+  border-bottom: var(--hairline) solid var(--rule);
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--fs-small);
+  font-weight: var(--fw-semibold);
+  cursor: pointer;
+}
+
+.sc-summary__toggle svg {
+  color: var(--ink-3);
+  transition: transform var(--dur-1) var(--ease);
+}
+
+.sc-summary__toggle .sc-summary__caret--open {
+  transform: rotate(180deg);
+}
+
+.sc-summary__toggle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.sc-summary--folded {
+  border-top: var(--hairline) solid var(--rule);
+}
+
+/*
+ * A team on a phone row: its name, and under it its kind or the Reveal that
+ * becomes it, in one 44px row. The Reveal's target reaches past its text to
+ * the row's height.
+ */
+.bd-pt__teamin {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  min-height: var(--h-target);
+}
+
+.bd-pt__teamin .bd-team {
+  max-width: 100%;
+  height: 20px;
+}
+
+.bd-pt__teamin .bd-pt__kind {
+  min-height: 0;
+}
+
+.bd-pt__teamin .bd-pt__reveal {
+  position: relative;
+  height: 18px;
+  margin: 0;
+  padding: 0;
+  font-size: var(--fs-micro);
+}
+
+.bd-pt__teamin .bd-pt__reveal::after {
+  content: '';
+  position: absolute;
+  inset: -13px -8px;
+}
+
+@media (max-width: 760px) {
+  .bd-pt__h--team {
+    width: 96px;
+  }
+
+  /* Five figures beside the team on 390 px: each whole, a step smaller, close to its edge. */
+  .bd-pt .bd-mark {
+    padding: 0 2px;
+  }
+
+  .bd-pt .bd-fig {
+    font-size: var(--fs-micro);
+    line-height: var(--lh-micro);
+  }
+}
+
+/* ---------- The strip, polish round: the two time-lost figures are not one comparison ---------- */
+
+.sc-headline:has(.sc-headline__note) {
+  grid-template-rows: auto auto 1fr;
+}
+
+.sc-headline__note {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  text-wrap: pretty;
+}
+
+/* The figures under it stand apart: a rule between them, not a shared row of two. */
+.sc-headline:has(.sc-headline__note) .sc-fig--with {
+  padding-left: var(--sp-4);
+  border-left: var(--hairline) solid var(--rule);
+}
+
+@media (max-width: 760px) {
+  /* On a phone the time-lost estimates come first in the strip, whole on the screen. */
+  .sc-summary__strip > .sc-headline[data-id='time_lost'] {
+    order: -2;
+    width: min(100%, 300px);
+  }
+
+  .sc-headline[data-id='time_lost'] + .sc-headline,
+  .sc-summary__strip > .sc-headline[data-id='progress'] {
+    padding-left: var(--sp-4);
+    border-left: var(--hairline) solid var(--rule);
+  }
+
+  .sc-summary__strip > .sc-headline[data-id='time_lost'] {
+    padding-left: 0;
+    border-left: 0;
+  }
+}
+
+/* With the note's line, the strip keeps its height: a little less air above and below each figure. */
+@media (min-width: 1081px) {
+  .sc-headline {
+    padding-block: 10px;
+  }
+
+  .sc-headline:has(.sc-headline__note) {
+    gap: 2px;
+  }
+
+  .sc-statement {
+    margin-top: var(--sp-1);
+  }
+
+  .sc-page[data-view='analysis'] .sc-region {
+    margin-top: var(--sp-1);
+  }
 }

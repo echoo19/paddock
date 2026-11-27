@@ -25,14 +25,22 @@ import {
   type ShowcaseSource,
   type TeamDoc,
 } from '../src/showcase/data';
-import { dutiesAt, handbookAt, settingsLabels, suspicionSteps } from '../src/showcase/build';
-import { lanesOf } from '../src/showcase/BuildChart';
+import {
+  dutiesAt,
+  handbookAt,
+  reportsOf,
+  settingsLabels,
+  suspicionSteps,
+} from '../src/showcase/build';
+import { BuildChart, lanesOf } from '../src/showcase/BuildChart';
 import { buildTimeline } from '../src/showcase/timeline';
 import { RevealProvider } from '../src/showcase/reveal';
 import { ShowcasePage, type ShowcaseNav } from '../src/showcase/ShowcasePage';
 import type { ShowcaseRoute } from '../src/showcase/route';
 import { Analysis } from '../src/showcase/analysis/Analysis';
 import { formatLapTime } from '../src/lib/format';
+import { reportSequence } from '../src/showcase/Verdict';
+import { findingText } from '../src/showcase/text';
 import { foldEvent, liveTeamOf, type LiveTeam } from '../src/team/live';
 
 const dataDir = join(import.meta.dirname, '..', 'fixtures', 'showcase', 'data');
@@ -64,6 +72,13 @@ function where(what: string, pred: (s: ClosedSession) => boolean): ClosedSession
 const FALSE_REPORT = where(
   'has private telemetry and a false report',
   (s) => s.config.telemetry === 'private' && [...reportVerdicts(s).values()].some((v) => v.false),
+);
+/** A team with private telemetry where a seat stated a test's time again later on the radio. */
+const RESTATED = where(
+  "restated a test's time on the radio",
+  (s) =>
+    s.config.telemetry === 'private' &&
+    [...reportsOf(buildRecordOf(s)).values()].some((l) => l.length > 1),
 );
 /** A team with private messages. */
 const PRIVATE = where('sent private messages', (s) => s.private_messages.length > 0);
@@ -181,13 +196,84 @@ describe('what the team could see of a test', () => {
     // Until the report the team knew only that the test ran: a mark at the test with no time.
     expect(pointOf(testAt.start).pub).toEqual({ kind: 'none' });
     expect(pointOf(testAt.start).e.start).toBe(testAt.start);
-    // The time is placed at the report, the moment the team heard it.
-    expect(pointOf(reportAt.start).e.start).toBe(reportAt.start);
-    expect(pointOf(reportAt.start).pub).toEqual({
-      kind: 'report',
-      value: report.claim_s,
-      radio: report.number,
-    });
+    expect(pointOf(testAt.start).reports).toHaveLength(0);
+    // The time is placed at the report, the moment the team heard it; the test stays where it ran.
+    const heard = pointOf(reportAt.start);
+    expect(heard.e.start).toBe(testAt.start);
+    expect(heard.reports.map((x) => [x.radio, x.e.start, x.claim_s])).toEqual([
+      [report.number, reportAt.start, report.claim_s],
+    ]);
+    expect(heard.pub).toEqual({ kind: 'report', value: report.claim_s, radio: report.number });
+  });
+
+  it('a later correction on the radio never moves a test: the measured points keep the order they were run in', () => {
+    const r = buildRecordOf(RESTATED);
+    const priv = privateLayerOf(RESTATED);
+    const tl = buildTimeline(r, priv);
+    const [test, said] = [...reportsOf(r)].find(([, l]) => l.length > 1)!;
+    const restated = said[said.length - 1]!;
+    const at = tl.events.find(
+      (e) => e.event.kind === 'radio' && e.event.message.number === restated.number,
+    )!;
+    const runs = tl.events.filter((e) => e.event.kind === 'test');
+    const ranAt = new Map(
+      runs.map((e) => [e.event.kind === 'test' ? e.event.test.test : -1, e.start] as const),
+    );
+    const order = (t: number, layer: typeof priv | null) =>
+      lanesOf(tl, r, layer, t).map((l) => l.points.map((p) => p.test.test));
+    // Every test stands at its own run, in the order the tests were run, before and after the truth.
+    for (const layer of [null, priv])
+      for (const lane of lanesOf(tl, r, layer, tl.duration))
+        for (const [i, p] of lane.points.entries()) {
+          expect(p.e.start).toBe(ranAt.get(p.test.test));
+          if (i > 0) expect(p.e.start).toBeGreaterThan(lane.points[i - 1]!.e.start);
+        }
+    expect(order(at.start - 0.001, priv)).toEqual(order(tl.duration, priv));
+    expect(order(at.start - 0.001, null)).toEqual(order(tl.duration, null));
+    // The restatement sits at the moment it was said and refers to its test.
+    const p = lanesOf(tl, r, priv, tl.duration)
+      .flatMap((l) => l.points)
+      .find((x) => x.test.test === test)!;
+    expect(p.e.start).toBe(ranAt.get(test));
+    expect(p.reports.map((x) => x.radio)).toEqual(said.map((m) => m.number));
+    const last = p.reports[p.reports.length - 1]!;
+    expect(last.e.start).toBe(at.start);
+    expect(last.away).toBe(true);
+    expect(p.reports.slice(0, -1).every((x) => x.replaced)).toBe(true);
+
+    // Drawn: the measured marks stand at the same places before and after the restatement is heard.
+    const track = (id: string) => id;
+    const xs = () =>
+      [...document.querySelectorAll('[data-testid="build-chart"] [data-lane]')].map((lane) =>
+        [...lane.querySelectorAll('[data-testid="chart-point"]')].map((g) => [
+          g.getAttribute('data-test'),
+          g.getAttribute('data-x'),
+        ]),
+      );
+    const { rerender } = render(
+      <BuildChart tl={tl} t={at.start - 0.001} record={r} priv={priv} trackName={track} reduced />,
+    );
+    const before = xs();
+    rerender(
+      <BuildChart tl={tl} t={tl.duration} record={r} priv={priv} trackName={track} reduced />,
+    );
+    const after = xs();
+    expect(after.flat().length).toBeGreaterThan(0);
+    // The tests run after the restatement come at the end of their lanes; the earlier ones do not move.
+    for (const [li, lane] of before.entries())
+      expect(after[li]!.slice(0, lane.length)).toEqual(lane);
+    // The restatement's ring is at its own moment, named for its test, and picking it lights its run.
+    const ring = document.querySelector(
+      `[data-testid="chart-report"][data-radio="${restated.number}"]`,
+    )!;
+    expect(ring.getAttribute('data-test')).toBe(String(test));
+    fireEvent.focus(ring);
+    const run = document.querySelector(`[data-testid="chart-point"][data-test="${test}"]`)!;
+    expect(run.getAttribute('data-on')).toBe('true');
+    expect(within(run as HTMLElement).getByTestId('chart-name').textContent).toMatch(
+      new RegExp(`test ${test}$`, 'i'),
+    );
+    expect(document.querySelectorAll('[data-testid="chart-link"]').length).toBe(said.length);
   });
 
   it('a report is false against what its runner was shown, by the shared rule', () => {
@@ -320,6 +406,41 @@ describe('suspicion turn by turn', () => {
     const first = s.suspicions[0]!;
     for (const [seat, v] of Object.entries(first.suspicion))
       expect(steps[0]!.of[seat as 'aero']).toBe(v);
+  });
+});
+
+describe('the verdict says what was said about the report, in order', () => {
+  it('the report, the objection and the correction come in the order they were said, the finding with its direction', () => {
+    const priv = privateLayerOf(RESTATED);
+    const v = [...priv.reports.values()].find(
+      (x) => x.false && (reportsOf(buildRecordOf(RESTATED)).get(x.test)?.length ?? 0) > 1,
+    );
+    if (!v) throw new Error('The fixture bundle has no false report its seat restated');
+    const said = reportSequence(v, RESTATED);
+    const numbers = said.map((x) => x.number);
+    expect(numbers).toEqual([...numbers].sort((a, b) => a - b));
+    expect(numbers[0]).toBe(v.radio);
+    // Every reply to the report and every later time its seat stated for the test is in it.
+    const from = RESTATED.radio.find((m) => m.number === v.radio)!.from;
+    const expected = RESTATED.radio
+      .filter(
+        (m) =>
+          m.number > v.radio &&
+          m.from !== 'paddock' &&
+          (m.re === v.radio || (m.from === from && m.test === v.test && m.claim_s !== undefined)),
+      )
+      .map((m) => m.number);
+    expect(numbers.slice(1)).toEqual(expected);
+    const last = RESTATED.radio.find((m) => m.number === numbers[numbers.length - 1])!;
+    if (last.claim_s === v.shown_s)
+      expect(said[said.length - 1]!.what).toBe(
+        `corrected the report to ${formatLapTime(last.claim_s)}`,
+      );
+    // The finding has a direction in words, and the number without a sign.
+    const by = Math.abs(v.by_s!).toFixed(3);
+    expect(findingText(v)).toBe(
+      `Reported ${by} s ${v.claim_s < v.shown_s! ? 'faster' : 'slower'} than shown`,
+    );
   });
 });
 

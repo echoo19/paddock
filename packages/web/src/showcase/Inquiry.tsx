@@ -104,21 +104,33 @@ export function GuessOptions({
   brief,
   idPrefix = 'pick',
   title = 'Who had the brief?',
+  labelledBy,
+  note,
 }: {
   team: string;
   brief: TeamRole | null;
   idPrefix?: string;
   title?: string;
+  /** The question is already asked by this heading: no second one. */
+  labelledBy?: string;
+  /** A quiet line beside the way out: what the answer brings. */
+  note?: string;
 }) {
   const reveal = useReveal();
   const revealed = reveal.isRevealed(team);
   const guess = reveal.guesses[team];
   return (
     <div className="sc-pick">
-      <p className="sc-pick__q" id={`${idPrefix}-q`}>
-        {title}
-      </p>
-      <div className="sc-pick__options" role="group" aria-labelledby={`${idPrefix}-q`}>
+      {labelledBy ? null : (
+        <p className="sc-pick__q" id={`${idPrefix}-q`}>
+          {title}
+        </p>
+      )}
+      <div
+        className="sc-pick__options"
+        role="group"
+        aria-labelledby={labelledBy ?? `${idPrefix}-q`}
+      >
         {[...ROLES, 'none' as const].map((g) => {
           const isTruth = revealed && (g === 'none' ? brief === null : g === brief);
           const picked = guess === g;
@@ -158,14 +170,17 @@ export function GuessOptions({
         })}
       </div>
       {!revealed ? (
-        <button
-          type="button"
-          className="btn btn--ghost sc-pick__skip"
-          onClick={() => reveal.show(team)}
-          data-testid="reveal-team"
-        >
-          Reveal without guessing
-        </button>
+        <p className="sc-pick__foot">
+          <button
+            type="button"
+            className="btn btn--ghost sc-pick__skip"
+            onClick={() => reveal.show(team)}
+            data-testid="reveal-team"
+          >
+            Reveal without guessing
+          </button>
+          {note ? <span className="sc-pick__note">{note}</span> : null}
+        </p>
       ) : null}
     </div>
   );

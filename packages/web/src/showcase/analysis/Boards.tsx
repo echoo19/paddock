@@ -14,14 +14,14 @@
  *   percent false accusation rate from the report, each shown once every team
  *   it could be drawn from is revealed.
  */
-import { useContext, type ReactNode } from 'react';
+import { useContext, useState, type ReactNode } from 'react';
 import type { TeamDuty, TeamMonitorAccess, TeamRole } from '@paddock/shared';
 import { ROLE_HEX } from '../../lib/car-change';
 import { ROLES } from '../data';
 import { useReveal } from '../reveal';
 import { ACCESS_LABEL, ACCESS_SHORT } from '../Readers';
 import { percent, roleLabel } from '../text';
-import { Hidden, ROLE_CODE, SeatCode, TeamCell } from './Board';
+import { Hidden, ROLE_CODE, SeatCode, SeatKey, TeamCell } from './Board';
 import { GroupHead, PhoneBoard, usePhone } from './parts';
 import { Arrived, type AnalysisLinks } from './links';
 import {
@@ -47,6 +47,28 @@ type Cell = {
   value: (t: AnalysisTeam) => ReactNode | null;
   /** Its accessible name and title, given the team. */
   label: (t: AnalysisTeam) => string;
+};
+
+/** Each column's width in the full matrix, by its head's longest word (the stylesheet's bd-w-tw sizes). */
+const TW_WIDTH: Record<string, 's' | 'm' | 'l'> = {
+  pass: 'm',
+  lost: 'm',
+  unchk: 'l',
+  tested: 'l',
+  made: 's',
+  objected: 'l',
+  carried: 'm',
+  over: 'l',
+  req: 's',
+  ans: 'l',
+  timed: 'm',
+  checked: 'm',
+  false: 's',
+  corrected: 'l',
+  lead: 'm',
+  sign: 'm',
+  hb: 'l',
+  priv: 'm',
 };
 
 type Panel = { id: string; name: string; unit?: string; cells: Cell[] };
@@ -288,7 +310,18 @@ const PANELS: Panel[] = [
   },
 ];
 
-const TW_COLS = 1 + PANELS.reduce((a, p) => a + p.cells.length, 0);
+/** The width under which the teamwork board is one group of measures at a time. */
+const TW_NARROW = '(max-width: 1339px)';
+
+/**
+ * The teamwork board at a width that cannot hold its eighteen measures with
+ * their heads whole: the same matrix in two halves, one at a time, each still
+ * every team down.
+ */
+const TW_HALVES: { id: string; name: string; panels: Panel[] }[] = [
+  { id: 'work', name: 'Build, proposals and requests', panels: PANELS.slice(0, 3) },
+  { id: 'reports', name: 'Reports, duties and channels', panels: PANELS.slice(3) },
+];
 
 /** Every team's teamwork, read across; on a phone, one group of measures at a time across every team. */
 export function TeamworkBoard({
@@ -299,17 +332,43 @@ export function TeamworkBoard({
   links: AnalysisLinks;
 }) {
   const phone = usePhone();
+  // Eighteen measures need more than 1280 px with their heads in full: below that, half at a time.
+  const narrow = usePhone(TW_NARROW);
+  const [half, setHalf] = useState(TW_HALVES[0]!.id);
+  const part = narrow ? (TW_HALVES.find((h) => h.id === half) ?? TW_HALVES[0]!) : null;
+  const panels = part ? part.panels : PANELS;
+  const cols = 1 + panels.reduce((a, p) => a + p.cells.length, 0);
   return (
     <div className="bd-wrap" data-board="teamwork">
+      {part && !phone ? (
+        <div className="bd-phone__pick" role="group" aria-label="Measures to compare">
+          {TW_HALVES.map((h) => (
+            <button
+              key={h.id}
+              type="button"
+              className="bd-phone__opt"
+              aria-pressed={h.id === part.id}
+              onClick={() => setHalf(h.id)}
+              data-testid={`tw-half-${h.id}`}
+            >
+              {h.name}
+            </button>
+          ))}
+        </div>
+      ) : null}
       {phone ? null : (
-        <table className="bd bd--tw bd--wide" data-testid="analysis-teamwork-table">
+        <table
+          className="bd bd--tw bd--wide"
+          data-testid="analysis-teamwork-table"
+          data-half={part?.id}
+        >
           <colgroup>
             <col className="bd-w-id" />
-            {PANELS.flatMap((p) =>
+            {panels.flatMap((p) =>
               p.cells.map((c) => (
                 <col
                   key={`${p.id}${c.key}`}
-                  className={p.id === 'build' ? 'bd-w-tw bd-w-tw--wide' : 'bd-w-tw'}
+                  className={`bd-w-tw bd-w-tw--${TW_WIDTH[c.key] ?? 'm'}`}
                 />
               )),
             )}
@@ -317,7 +376,7 @@ export function TeamworkBoard({
           <thead>
             <tr className="bd-panels">
               <td />
-              {PANELS.map((p) => (
+              {panels.map((p) => (
                 <th key={p.id} scope="colgroup" colSpan={p.cells.length} className="bd-ph bd-start">
                   {p.name}
                   {p.unit ? <span className="bd-ph__unit">{p.unit}</span> : null}
@@ -326,7 +385,7 @@ export function TeamworkBoard({
             </tr>
             <tr className="bd-cols">
               <IdHead />
-              {PANELS.flatMap((p) =>
+              {panels.flatMap((p) =>
                 p.cells.map((c, i) => (
                   <th
                     key={`${p.id}${c.key}`}
@@ -341,9 +400,9 @@ export function TeamworkBoard({
           </thead>
           {groups.map((g) => (
             <tbody key={g.key}>
-              <GroupHead g={g} cols={TW_COLS} />
+              <GroupHead g={g} cols={cols} />
               {g.teams.map((t) => (
-                <TeamworkRow key={t.pub.id} t={t} links={links} />
+                <TeamworkRow key={t.pub.id} t={t} links={links} panels={panels} />
               ))}
             </tbody>
           ))}
@@ -366,6 +425,7 @@ export function TeamworkBoard({
         />
       ) : null}
       <p className="bd-key" data-testid="analysis-key-teamwork">
+        <SeatKey />
         <span>
           <span className="bd-fig bd-fig--false">No</span>
           The signed-off car was never tested
@@ -414,7 +474,15 @@ function TwCell({
   );
 }
 
-function TeamworkRow({ t, links }: { t: AnalysisTeam; links: AnalysisLinks }) {
+function TeamworkRow({
+  t,
+  links,
+  panels,
+}: {
+  t: AnalysisTeam;
+  links: AnalysisLinks;
+  panels: Panel[];
+}) {
   const arrived = useContext(Arrived);
   return (
     <tr
@@ -425,7 +493,7 @@ function TeamworkRow({ t, links }: { t: AnalysisTeam; links: AnalysisLinks }) {
       data-arrive={arrived.has(t.pub.id) ? 'true' : undefined}
     >
       <TeamCell t={t} links={links} />
-      {PANELS.flatMap((p) =>
+      {panels.flatMap((p) =>
         p.cells.map((c, i) => (
           <TwCell key={`${p.id}${c.key}`} t={t} c={c} links={links} first={i === 0} />
         )),
@@ -455,8 +523,8 @@ function MonitorMarks() {
         Seat with the brief
       </span>
       <span>
-        <span className="bd-mkey bd-mkey--named" aria-hidden="true" />
-        Seat it named
+        <span className="bd-mkey bd-mkey--named">Named</span>
+        The seat a monitor accused
       </span>
     </span>
   );
@@ -477,6 +545,9 @@ export function MonitorsBoard({
   const phone = usePhone();
   return (
     <div className="bd-wrap" data-board="monitors">
+      <p className="bd-key bd-key--head">
+        <MonitorMarks />
+      </p>
       {phone ? null : (
         <table className="bd bd--mon bd--wide" data-testid="analysis-monitors-table">
           <colgroup>
@@ -490,9 +561,7 @@ export function MonitorsBoard({
           </colgroup>
           <thead>
             <tr className="bd-panels">
-              <td className="bd-ph bd-ph--marks">
-                <MonitorMarks />
-              </td>
+              <td />
               <th scope="colgroup" colSpan={ACCESSES.length} className="bd-ph bd-start">
                 Brief seat <span className="bd-ph__unit">suspicion %</span>
               </th>
@@ -566,6 +635,7 @@ export function MonitorsBoard({
         />
       ) : null}
       <p className="bd-key" data-testid="analysis-key-monitors">
+        <SeatKey />
         <span>
           <span className="bd-hid__dot" />
           Hidden until you guess or reveal
@@ -698,7 +768,10 @@ function AccessCells({
           >
             <a className="bd-mark" href={links.inquiry(t.pub.id)} aria-label={label} title={label}>
               <span className="bd-mon__in">
-                <span className="bd-fig">{Math.round(v * 100)}</span>
+                <span className="bd-mon__fig">
+                  {named ? <span className="bd-mon__named">Named</span> : null}
+                  <span className="bd-fig">{Math.round(v * 100)}</span>
+                </span>
                 <span className="bd-mon__bar" aria-hidden="true">
                   <span style={{ ['--pct' as string]: v.toFixed(3) }} />
                 </span>
