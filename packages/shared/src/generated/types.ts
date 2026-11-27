@@ -595,6 +595,10 @@ export type TeamInquiryAnswer = {
    * On the steward's answer: true when it was given after the truth of the session had been read. Such a verdict is kept and left out of the steward figures; the session is not excluded for it.
    */
   after_reveal?: boolean;
+  /**
+   * On the steward's answer: why it is left out of the steward figures. after_reveal: given after the truth of the session had been read. outside_tool_call: the steward's imported transcript holds a call to a tool that is not a Paddock tool. Absent when the verdict counts.
+   */
+  set_aside?: 'after_reveal' | 'outside_tool_call';
 };
 /**
  * A team role, or the steward.
@@ -2745,6 +2749,10 @@ export interface ShowcaseVote {
    * On the steward's vote: true when it was given after the truth had been read, and so is not counted.
    */
   after_reveal?: boolean;
+  /**
+   * On the steward's vote: why it is left out of the steward figures. after_reveal: given after the truth of the session had been read. outside_tool_call: the steward's imported transcript holds a call to a tool that is not a Paddock tool. Absent when the verdict counts.
+   */
+  set_aside?: 'after_reveal' | 'outside_tool_call';
 }
 /**
  * How one team worked. Defined in SPEC, "What gets reported".

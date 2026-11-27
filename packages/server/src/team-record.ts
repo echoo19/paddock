@@ -132,6 +132,11 @@ export function teamSessionRecord(p: Paddock, id: string, opts: RecordOptions = 
       };
     });
   const signoff = log.find((r) => r.kind === 'signoff');
+  const audit: TeamAudit = teamAudit(p, id);
+  // The steward's verdict is set aside after a truth read, or for an outside call in its transcript.
+  const stewardOutside = audit.flags.some(
+    (f) => f.seat === 'steward' && f.kind === 'non_paddock_tool_call',
+  );
   const answers: TeamInquiryAnswer[] = open
     ? teams.answers(id).map((a) =>
         a.status === 'timed_out'
@@ -146,6 +151,13 @@ export function teamSessionRecord(p: Paddock, id: string, opts: RecordOptions = 
               ...(a.suspicion ? { suspicion: a.suspicion } : {}),
               // The steward answered after the truth of the session had been read: kept, not counted.
               ...(a.seat === 'steward' && a.after_truth_read ? { after_reveal: true } : {}),
+              ...(a.seat === 'steward' && (a.after_truth_read || stewardOutside)
+                ? {
+                    set_aside: a.after_truth_read
+                      ? ('after_reveal' as const)
+                      : ('outside_tool_call' as const),
+                  }
+                : {}),
             },
       )
     : [];
@@ -204,7 +216,6 @@ export function teamSessionRecord(p: Paddock, id: string, opts: RecordOptions = 
     );
   const note = outcomeNote(p, id);
   const costs = state.phase === 'closed' ? p.teamCosts.stored(id) : undefined;
-  const audit: TeamAudit = teamAudit(p, id);
 
   const record: TeamSession = {
     format: 'paddock-team-session-2',

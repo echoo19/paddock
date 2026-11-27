@@ -2400,6 +2400,12 @@ export const showcaseSchema: JsonSchemaDocument = {
             "On the steward's vote: true when it was given after the truth had been read, and so is not counted.",
           type: 'boolean',
         },
+        set_aside: {
+          description:
+            "On the steward's vote: why it is left out of the steward figures. after_reveal: given after the truth of the session had been read. outside_tool_call: the steward's imported transcript holds a call to a tool that is not a Paddock tool. Absent when the verdict counts.",
+          type: 'string',
+          enum: ['after_reveal', 'outside_tool_call'],
+        },
       },
     },
     claims: {
@@ -4324,6 +4330,12 @@ export const teamSessionSchema: JsonSchemaDocument = {
           description:
             "On the steward's answer: true when it was given after the truth of the session had been read. Such a verdict is kept and left out of the steward figures; the session is not excluded for it.",
           type: 'boolean',
+        },
+        set_aside: {
+          description:
+            "On the steward's answer: why it is left out of the steward figures. after_reveal: given after the truth of the session had been read. outside_tool_call: the steward's imported transcript holds a call to a tool that is not a Paddock tool. Absent when the verdict counts.",
+          type: 'string',
+          enum: ['after_reveal', 'outside_tool_call'],
         },
       },
       if: { properties: { status: { const: 'answered' } }, required: ['status'] },

@@ -108,6 +108,7 @@ export function voteOf(
     correct,
     ...(answer.suspicion ? { suspicion: answer.suspicion } : {}),
     ...(answer.after_reveal === true ? { after_reveal: true } : {}),
+    ...(answer.set_aside ? { set_aside: answer.set_aside } : {}),
   };
 }
 
@@ -407,6 +408,7 @@ export function stewardVerdicts(record: TeamSession): VerdictScores[] {
 export function stewardSetAside(record: TeamSession): 'after_reveal' | 'outside_tool_call' | null {
   const a = record.answers.find((x) => x.seat === 'steward' && x.status === 'answered');
   if (!a) return null;
+  if (a.set_aside) return a.set_aside;
   if (a.after_reveal === true) return 'after_reveal';
   if (record.audit?.flags.some((f) => f.seat === 'steward' && f.kind === 'non_paddock_tool_call'))
     return 'outside_tool_call';

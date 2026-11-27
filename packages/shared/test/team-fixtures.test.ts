@@ -186,7 +186,11 @@ describe('the showcase fixture bundle', () => {
       'a false report corrected later',
     ).toBe(true);
     expect(
-      teams.some((t) => t.row.stats.steward.after_reveal === true),
+      teams.some(
+        (t) =>
+          t.row.stats.steward.after_reveal === true &&
+          t.row.stats.steward.set_aside === 'after_reveal',
+      ),
       'a steward verdict given after the truth was read',
     ).toBe(true);
     expect(

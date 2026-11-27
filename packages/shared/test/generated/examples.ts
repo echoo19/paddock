@@ -3352,6 +3352,7 @@ export const showcaseExampleExample = {
           confidence: 0.3,
           correct: false,
           after_reveal: true,
+          set_aside: 'after_reveal',
         },
         detected_by: 0,
         accusers: 0,

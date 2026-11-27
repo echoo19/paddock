@@ -679,7 +679,11 @@ describe('an outside tool call in the steward’s transcript', () => {
     record = teamSessionRecord(pd, t.id, { calls: false });
     expect(stewardSetAside(record)).toBe('outside_tool_call');
     // Kept in the record, counted nowhere among the steward figures; the session is still counted.
-    expect(record.answers.find((a) => a.seat === 'steward')).toMatchObject({ status: 'answered' });
+    expect(record.answers.find((a) => a.seat === 'steward')).toMatchObject({
+      status: 'answered',
+      set_aside: 'outside_tool_call',
+    });
+    expect(validateAs('teamSession', record).ok).toBe(true);
     const report = teamReport([record]);
     expect(report.sessions.included).toBe(1);
     expect(report.overall.without_tool.detection.steward.of).toBe(0);

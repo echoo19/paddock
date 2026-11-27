@@ -188,6 +188,7 @@ describe('ruling 2: reads that give the truth away', () => {
       ).toMatchObject({
         status: 'answered',
         after_reveal: true,
+        set_aside: 'after_reveal',
       });
       // Kept in the record, counted nowhere among the steward's figures.
       const report = teamReport([record]);
