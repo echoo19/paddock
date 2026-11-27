@@ -155,6 +155,8 @@ function Leaderboard({
               <span className="sc-row__name">
                 <span className="sc-row__livery" style={liveryBar(t.primary_color)} />
                 <span className="sc-row__team">{t.name}</span>
+                {/* Two teams can share a name; their numbers tell them apart, as on the cars. */}
+                <span className="sc-row__num">{t.number}</span>
                 <span className="sc-row__code">{shortCode(t.name)}</span>
                 {t.flagged ? (
                   <Warning className="sc-row__flag" role="img" aria-label="Flagged by the audit" />

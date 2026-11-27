@@ -115,8 +115,8 @@ export function PhoneBoard({
                       />
                       <span className="bd-team__name">{t.pub.name}</span>
                     </a>
-                    <TeamMarks marks={teamMarks(t)} />
                     <span className="bd-pt__kind">
+                      {/* On the kind's line, so a reveal adds marks without moving a row. */}
                       {t.truth ? (
                         t.truth.sabotaged ? (
                           'Sabotaged'
@@ -134,6 +134,7 @@ export function PhoneBoard({
                           Reveal
                         </button>
                       ) : null}
+                      <TeamMarks marks={teamMarks(t)} />
                     </span>
                   </span>
                 </th>

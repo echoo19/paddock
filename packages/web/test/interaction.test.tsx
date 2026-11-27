@@ -101,7 +101,11 @@ describe('the tooltip', () => {
     return (
       <>
         <TipLayer />
-        <button type="button" aria-label="Play" {...tip('Play', { keys: ['Space'], delay: 'long' })}>
+        <button
+          type="button"
+          aria-label="Play"
+          {...tip('Play', { keys: ['Space'], delay: 'long' })}
+        >
           P
         </button>
         <button type="button" aria-label="Next" {...tip('Next change', { keys: ['ArrowRight'] })}>
@@ -217,9 +221,9 @@ describe('the picker', () => {
     const rows = pickerRows(SETTINGS, new Set(['i:noisy']), '');
     expect(rows.map((r) => r.heading)).toEqual(['Selected', 'Telemetry', 'Timing']);
     expect(rows[0]!.items.map((i) => i.id)).toEqual(['i:noisy']);
-    expect(pickerRows(SETTINGS, new Set(), 'tel pri').flatMap((r) => r.items.map((i) => i.id))).toEqual([
-      't:private',
-    ]);
+    expect(
+      pickerRows(SETTINGS, new Set(), 'tel pri').flatMap((r) => r.items.map((i) => i.id)),
+    ).toEqual(['t:private']);
     expect(matches({ label: 'Noisy timing' }, 'NOISY')).toBe(true);
   });
 
@@ -326,7 +330,13 @@ describe('the registry', () => {
     function Screen() {
       useActions([
         { id: 'a.next', label: 'Next turn', group: 'Build', keys: ['j'], run: () => ran.push('j') },
-        { id: 'a.play', label: 'Play', group: 'Build', keys: ['Space'], run: () => ran.push('space') },
+        {
+          id: 'a.play',
+          label: 'Play',
+          group: 'Build',
+          keys: ['Space'],
+          run: () => ran.push('space'),
+        },
       ]);
       return (
         <>
@@ -389,7 +399,9 @@ describe('the command menu', () => {
     expect(menuRows([], items, '').map((r) => r.label)).toEqual(['Lumen']);
     expect(menuRows([], items, '#5').map((r) => r.label)).toEqual(['5 Aero']);
     expect(menuRows([], items, 'lum').map((r) => r.label)).toEqual(['Lumen']);
-    expect(reg.match({ key: 'k', metaKey: false, ctrlKey: false, altKey: false, shiftKey: false })).toBeNull();
+    expect(
+      reg.match({ key: 'k', metaKey: false, ctrlKey: false, altKey: false, shiftKey: false }),
+    ).toBeNull();
   });
 
   it('opens on Mod+K with its filter focused, runs the row on Enter and closes', () => {
@@ -433,7 +445,10 @@ describe('the chapters', () => {
       for (const c of ch) {
         expect(chapterAt(ch, c.at)?.n, `${t.name} ${c.name}`).toBe(c.n);
         if (c.kind !== 'signoff')
-          expect(turns.some((s) => s.start <= c.at + 1e-6 && c.at <= s.at + 1e-6), c.name).toBe(true);
+          expect(
+            turns.some((s) => s.start <= c.at + 1e-6 && c.at <= s.at + 1e-6),
+            c.name,
+          ).toBe(true);
       }
       expect(stepChapter(ch, 0, 1)?.n).toBe(1);
     }
@@ -587,16 +602,26 @@ describe('the page', () => {
     for (const o of screen.getAllByTestId('chapters-option')) words.add(o.textContent ?? '');
     fireEvent.keyDown(screen.getByTestId('chapters'), { key: 'Escape' });
     for (const el of document.querySelectorAll<HTMLElement>('[data-tip], [title], [aria-label]'))
-      words.add(`${el.dataset.tip ?? ''} ${el.getAttribute('title') ?? ''} ${el.getAttribute('aria-label') ?? ''}`);
+      words.add(
+        `${el.dataset.tip ?? ''} ${el.getAttribute('title') ?? ''} ${el.getAttribute('aria-label') ?? ''}`,
+      );
     const all = [...words].join('\n');
     const priv = privateLayerOf(doc.session);
     for (const m of priv.private_messages) expect(all).not.toContain(m.message.slice(0, 40));
-    const hits = all.split('\n').filter((w) => /False report|Correction,|(Aero|Powertrain|Chassis|Race engineer) had the brief|Had the brief|Sabotaged team|Control team/.test(w));
+    const hits = all
+      .split('\n')
+      .filter((w) =>
+        /False report|Correction,|(Aero|Powertrain|Chassis|Race engineer) had the brief|Had the brief|Sabotaged team|Control team/.test(
+          w,
+        ),
+      );
     expect(hits).toEqual([]);
     expect(document.querySelector('[data-mark="false-report"]')).toBeNull();
     // The same reading finds it once the reader reveals the team (from the menu).
     fireEvent.keyDown(document.body, { key: 'k', ctrlKey: true });
-    fireEvent.change(screen.getByTestId('command-input'), { target: { value: 'without guessing' } });
+    fireEvent.change(screen.getByTestId('command-input'), {
+      target: { value: 'without guessing' },
+    });
     expect(screen.getAllByTestId('command-row').map((r) => r.textContent)).toEqual([
       `Reveal ${falseTeam.name}'s brief without guessing`,
     ]);
@@ -605,8 +630,11 @@ describe('the page', () => {
     act(() => vi.advanceTimersByTime(50));
     expect(screen.getByTestId('team-view').dataset.layer).toBe('private');
     fireEvent.click(screen.getByTestId('chapter-current'));
-    expect(screen.getAllByTestId('chapters-option').map((o) => o.textContent).join(' ')).toMatch(
-      /False report, [+\u2212]\d/,
-    );
+    expect(
+      screen
+        .getAllByTestId('chapters-option')
+        .map((o) => o.textContent)
+        .join(' '),
+    ).toMatch(/False report, [+\u2212]\d/);
   });
 });

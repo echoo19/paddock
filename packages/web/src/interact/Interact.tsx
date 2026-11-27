@@ -81,7 +81,7 @@ export function InteractionRoot({ children }: { children: ReactNode }) {
       const inLayer = (e.target as HTMLElement | null)?.closest?.('.cmdk, .sheet, .pop');
       if (inLayer && !isMod) return;
       e.preventDefault();
-      a.run();
+      a.run(e);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);

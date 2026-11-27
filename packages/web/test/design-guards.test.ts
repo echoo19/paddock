@@ -509,7 +509,13 @@ describe('test hooks survive the restyle', () => {
 });
 
 describe('pixel art', () => {
-  const stage = ['race/renderer.ts', 'components/CarPixel.tsx', 'components/CarChange.tsx'];
+  // The stage, the car renders, and the one checkered flag (DESIGN.md section 14).
+  const stage = [
+    'race/renderer.ts',
+    'components/CarPixel.tsx',
+    'components/CarChange.tsx',
+    'components/FlagPixel.tsx',
+  ];
 
   it('every pixel surface takes its pixel size from the one rule, a whole number of device pixels', () => {
     // DESIGN.md, "Pixel grid": one art pixel is devicePerArt(dpr) device
@@ -535,7 +541,7 @@ describe('pixel art', () => {
     }
     // A car render is shown pixelated, and no stylesheet filters anything.
     const pixelated = decls.filter((d) => d.prop === 'image-rendering').map((d) => d.selector);
-    expect(pixelated).toEqual(['.car-pixel__canvas', '.car-change__canvas']);
+    expect(pixelated).toEqual(['.car-pixel__canvas', '.car-change__canvas', '.flag-pixel']);
     expect(decls.filter((d) => d.prop === 'filter').map((d) => d.selector)).toEqual([]);
   });
 

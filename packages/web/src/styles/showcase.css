@@ -455,6 +455,13 @@
   border-radius: var(--r-1);
 }
 
+.sc-row__num {
+  color: var(--ink-3);
+  font-weight: var(--fw-strong);
+  font-stretch: var(--wdth-condensed);
+  font-variant-numeric: tabular-nums;
+}
+
 .sc-row__code {
   flex: none;
   font-size: var(--fs-micro);
@@ -2490,4 +2497,12 @@
 
 .sc-turns__row > .sc-tag {
   justify-self: start;
+}
+
+/* The checkered flag beside a right guess: stage pixels, never smoothed (DESIGN.md section 14). */
+.flag-pixel {
+  display: inline-block;
+  margin-left: var(--sp-2);
+  vertical-align: -6px;
+  image-rendering: pixelated;
 }

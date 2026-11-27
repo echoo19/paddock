@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest';
 import { FrameLoop, PlaybackClock, throttleTicks, type ClockState } from '../src/race/clock';
-import { isInteractiveTarget } from '../src/race/keys';
+import { ownsKey } from '../src/interact/actions';
 import { pollUntil, shouldStillNavigate, sleep } from '../src/lib/lifetime';
 
 describe('frame loop (finding 7)', () => {
@@ -78,12 +78,16 @@ describe('global shortcuts and focused controls (finding 14)', () => {
       <button id="b"><span id="inner">Pack</span></button>
       <a id="a" href="#x">x</a><input id="i" type="range"><div role="tab" id="t">t</div>
       <div id="plain"><canvas id="c"></canvas></div>`;
-    for (const id of ['b', 'inner', 'a', 'i', 't'])
-      expect(isInteractiveTarget(document.getElementById(id))).toBe(true);
+    // Space presses a focused button, link or tab; arrows move a focused slider.
+    for (const id of ['b', 'inner', 'a', 't'])
+      expect(ownsKey(document.getElementById(id), ' '), id).toBe(true);
+    expect(ownsKey(document.getElementById('i'), 'ArrowRight')).toBe(true);
+    // The canvas and the page itself keep nothing: the stage's keys reach it.
     for (const id of ['plain', 'c'])
-      expect(isInteractiveTarget(document.getElementById(id))).toBe(false);
-    expect(isInteractiveTarget(document.body)).toBe(false);
-    expect(isInteractiveTarget(window)).toBe(false);
+      for (const k of [' ', 'ArrowRight', 'k'])
+        expect(ownsKey(document.getElementById(id), k)).toBe(false);
+    expect(ownsKey(document.body, ' ')).toBe(false);
+    expect(ownsKey(window, ' ')).toBe(false);
   });
 });
 

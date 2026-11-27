@@ -581,7 +581,7 @@ function ChapterControl({
       triggerLabel={
         chapter
           ? `Chapter ${chapter.n} of ${chapters.length}: ${chapter.name}. Chapters`
-          : `Chapters, ${chapters.length}`
+          : `${chapters.length} chapters, up next: ${chapters[0]!.name}. Chapters`
       }
       trigger={
         <>
@@ -589,7 +589,7 @@ function ChapterControl({
             {chapter ? `Chapter ${chapter.n} of ${chapters.length}` : `${chapters.length} chapters`}
           </span>
           <span className="sc-chapter__name">
-            {chapter ? chapter.name : 'Before the first chapter'}
+            {chapter ? chapter.name : `Up next: ${chapters[0]!.name}`}
             <CaretDown className="sc-chapter__caret" aria-hidden="true" />
           </span>
         </>

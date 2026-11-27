@@ -33,8 +33,9 @@ Chrome never competes with them: it is graphite and ink, with one orange spent o
 
 ### 2.1 Palette
 
-Designed in OKLCH. Every value is a CSS custom property with a role name in
-`src/styles/tokens.css`; no component writes a raw color. The canvas reads the same values as
+Designed in OKLCH and derived from three inputs, base, accent and contrast (section 14,
+`src/lib/theme.ts`, written into the generated block of `src/styles/tokens.css`). Every value
+is a CSS custom property with a role name; no component writes a raw color. The canvas reads the same values as
 numbers from `src/lib/palette.ts`, which mirrors the tokens.
 
 **Neutrals: asphalt graphite.** Hue 165, chroma at most 0.007: near-black with the faint green-grey
@@ -212,7 +213,10 @@ Motion in Project: GT3 reports a change; it never decorates one. Each token has 
 | -------------------------- | ---------------------------- | ------------------------------------------------------------ |
 | `--ease`                   | `cubic-bezier(0.2, 0, 0, 1)` | Enter and travel: quick start, long settle                   |
 | `--ease-exit`              | `cubic-bezier(0.4, 0, 1, 1)` | Leave: accelerate away                                       |
-| `--dur-1`                  | 150ms                        | State: hover, press, color, select, a screen's data arriving |
+| `--dur-1`                  | 150ms                        | State: hover, color, select, the release of a press          |
+| `--dur-press`              | 90ms                         | The press itself: quicker than its release                   |
+| `--dur-pop`                | 160ms                        | A menu growing out of its trigger (section 14)               |
+| `--dur-tip`                | 120ms                        | The first tooltip of a group fading in; the rest are instant |
 | `--dur-2`                  | 200ms                        | Enter: the results dialog, a toast                           |
 | `--dur-exit`               | 120ms                        | Leave: always shorter than the enter                         |
 | `--dur-move`               | 240ms                        | Travel: a tower row moving one place                         |
@@ -235,8 +239,9 @@ Motion in Project: GT3 reports a change; it never decorates one. Each token has 
 - **Interruptible.** Overlays enter and leave by transition (the enter starts from
   `@starting-style`), so closing mid-enter or reopening mid-leave reverses from where it is. Tower rows retarget mid-
   travel. Nothing queues.
-- **Nothing waits on motion.** A click is handled before any animation starts; screens fade in
-  over 150ms when their data is ready and never fade out.
+- **Nothing waits on motion.** A click is handled before any animation starts. A screen or a
+  view is a cut: it is drawn from memory in the frame after the press, with no fade in or out
+  (section 14).
 - **Choreography.** One thing moves at a time per region. No stagger on lists, tables or cards;
   rows arrive together. The broadcast's moments (lower third, results) never overlap: the
   results dialog sits over the stage, the lower third under it.
@@ -355,8 +360,11 @@ server's message.
 `ErrorState`):
 
 - empty: a 24px glyph in ink-3, a title of at most five words, at most one action;
-- loading: static skeleton blocks shaped like what is coming (garage cards, table rows, panels),
-  fading in after 120ms, with the label for assistive tech only. No spinner, no shimmer;
+- loading: nothing a reader reaches shows one (section 14). Every screen and view is drawn from
+  memory or waits behind the one before it. Only the first view of a cold link, with no view
+  before it, reserves its space empty (`LoadingBlock`, `Skeleton`: the size of what is coming,
+  no fill, no border, no fade), with the label for assistive tech only. No spinner, no shimmer,
+  no skeleton blocks;
 - error: the danger glyph, at most five words naming what failed, the error message as data, and
   "Retry".
 
@@ -990,8 +998,8 @@ whole car and the first leaderboard row are on the opening screen at 1280x720 an
   "Undone"). Its camera frames both cars while they fit (down to 0.32 of the chase zoom), then
   slides onto the solid car; the readout then says "Undone out of frame, 61 m behind". The
   facts also carry the audit: flags first, then notes, each by seat (or Operator) in words.
-- **Motion.** The region enters by the screen enter (opacity and `--shift` over `--dur-2`). The
-  build's own motion is replay time: radio rows and chart points arrive over 0.2 s of build time
+- **Motion.** The region is a cut when the view changes (section 14). The build's own motion is
+  replay time: radio rows and chart points arrive over 0.2 s of build time
   and the car settles in 0.36 s, all pure functions of the scrub position, so a still frame equals
   a playing one; reduced motion draws them as cuts.
 - **Mobile (to 360):** one column; the stage full bleed at 16:10; the strip's columns stack; the

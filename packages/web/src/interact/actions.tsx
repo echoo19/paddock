@@ -31,7 +31,8 @@ export interface Action {
    * Control elsewhere). The first is the one a tooltip names.
    */
   keys?: readonly string[];
-  run: () => void;
+  /** Runs it; from a key, with the key's event (Shift makes a step finer). */
+  run: (e?: KeyboardEvent) => void;
   /** False while it cannot run: its button is disabled and its key does nothing. */
   enabled?: boolean;
   /** Offered in the command menu (default true). */
@@ -219,7 +220,7 @@ export function useActions(list: readonly Action[]): void {
       owner,
       latest.current.map((a) => ({
         ...a,
-        run: () => latest.current.find((x) => x.id === a.id)?.run(),
+        run: (e?: KeyboardEvent) => latest.current.find((x) => x.id === a.id)?.run(e),
       })),
     );
   }, [reg, owner, sig]);
