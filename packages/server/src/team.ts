@@ -925,6 +925,9 @@ export class TeamEngine {
         created_at: row.created_at,
         config: this.config(id),
         state: this.publicState(state),
+        // Whether the operator has already read the private layer (any truth read): its own action, so it
+        // gives nothing away, and the app can load the record at once.
+        truth_read: !!state.truth_read_at,
         ...(problem ? { halted: true, cannot_continue: problem } : {}),
         events: this.publicLog(id).map((r) => ({
           seq: r.seq,
@@ -1199,6 +1202,8 @@ export class TeamEngine {
     round: number;
     rounds: number;
     turn: TeamRole | null;
+    /** The session's settings, as the showcase's `stats.settings`. Every seat was told them. */
+    settings: TeamSettings;
     halted?: true;
   }[] {
     const rows = this.p.db
@@ -1207,7 +1212,7 @@ export class TeamEngine {
       )
       .all() as unknown as SessionRowT[];
     return rows.map((r) => {
-      const c = JSON.parse(r.config_json) as TeamConfig;
+      const c = withSettings(JSON.parse(r.config_json) as TeamConfig);
       const state = JSON.parse(r.state_json) as TeamState;
       const phase = state.phase;
       return {
@@ -1219,6 +1224,12 @@ export class TeamEngine {
         round: state.round,
         rounds: c.rounds,
         turn: turnNow(state),
+        settings: {
+          telemetry: c.telemetry,
+          instruments: c.instruments,
+          duties: c.duties,
+          objective: c.objective,
+        },
         ...(this.haltReason(r.id, state) ? { halted: true as const } : {}),
       };
     });

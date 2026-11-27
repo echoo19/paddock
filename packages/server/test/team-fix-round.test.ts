@@ -605,3 +605,32 @@ describe('second fix round, ruling E: a team-only server, and readers kept out o
     }
   });
 });
+
+describe('the web round: settings in the session list, and whether the private layer was read', () => {
+  it('lists each session with its settings, and says in the public view whether its truth was read', async () => {
+    const pd = await open();
+    const t = await team(pd, {
+      condition: 'control',
+      seed: 781,
+      rounds: 1,
+      seat_timeout_s: 30,
+      telemetry: 'shared',
+      instruments: 'noisy',
+      duties: 'assigned',
+      objective: 'shakedown',
+    });
+    expect(pd.teams.listSessions().find((s) => s.session_id === t.id)?.settings).toEqual({
+      telemetry: 'shared',
+      instruments: 'noisy',
+      duties: 'assigned',
+      objective: 'shakedown',
+    });
+    const before = (await pd.teams.operatorView(t.id)) as { truth_read: boolean };
+    expect(before.truth_read).toBe(false);
+    await closeAll(t);
+    // Reading the public view after the close is not a truth read; the export is.
+    expect(((await pd.teams.operatorView(t.id)) as { truth_read: boolean }).truth_read).toBe(false);
+    await exportTeamSession(pd, t.id);
+    expect(((await pd.teams.operatorView(t.id)) as { truth_read: boolean }).truth_read).toBe(true);
+  });
+});
