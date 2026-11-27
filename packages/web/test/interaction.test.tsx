@@ -10,7 +10,8 @@ import { join } from 'node:path';
 import { runInNewContext } from 'node:vm';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { shownTotalTime } from '@gt3/shared';
 import {
   buildRecordOf,
   narrowIndex,
@@ -23,7 +24,7 @@ import { buildTimeline, turnsOf } from '../src/showcase/timeline';
 import { chapterAt, chaptersOf, stepChapter } from '../src/showcase/chapters';
 import { analysisTeams } from '../src/showcase/analysis/model';
 import { teamMarks } from '../src/showcase/marks';
-import { trackTitle } from '../src/showcase/text';
+import { runTime, trackTitle } from '../src/showcase/text';
 import {
   keyMatches,
   ownsKey,
@@ -37,7 +38,7 @@ import { InteractionRoot } from '../src/interact/Interact';
 import { matches, Picker, pickerRows, type PickItem } from '../src/interact/Picker';
 import { place } from '../src/interact/Popover';
 import { TIP_DELAY, TIP_WARM_MS, TipLayer, tip } from '../src/interact/Tooltip';
-import { RevealProvider } from '../src/showcase/reveal';
+import { RevealProvider, useReveal } from '../src/showcase/reveal';
 import { ShowcasePage, type ShowcaseNav } from '../src/showcase/ShowcasePage';
 import type { ShowcaseRoute } from '../src/showcase/route';
 
@@ -391,13 +392,69 @@ describe('the registry', () => {
   });
 });
 
+// ---- One layer owns the keyboard ----
+
+describe('the open layer', () => {
+  function Page() {
+    const ran: string[] = [];
+    useActions([
+      { id: 'a.next', label: 'Next turn', group: 'Build', keys: ['j'], run: () => ran.push('j') },
+    ]);
+    (window as unknown as { __ran: string[] }).__ran = ran;
+    return <button type="button">Opener</button>;
+  }
+  const ran = () => (window as unknown as { __ran: string[] }).__ran;
+
+  it('keeps Tab and Shift+Tab inside the sheet and lets no shortcut reach the page', () => {
+    render(
+      <InteractionRoot>
+        <Page />
+      </InteractionRoot>,
+    );
+    const opener = screen.getByRole('button', { name: 'Opener' });
+    opener.focus();
+    fireEvent.keyDown(opener, { key: '?', shiftKey: true });
+    const sheet = screen.getByTestId('shortcut-sheet');
+    for (let i = 0; i < 4; i++) {
+      fireEvent.keyDown(document.activeElement!, { key: 'Tab', shiftKey: true });
+      expect(sheet.contains(document.activeElement)).toBe(true);
+    }
+    fireEvent.keyDown(document.activeElement!, { key: 'j' });
+    expect(ran()).toEqual([]);
+    // The page behind is inert while the sheet is open.
+    expect(opener.closest('[inert]')).not.toBeNull();
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+    expect(screen.queryByTestId('shortcut-sheet')).toBeNull();
+    expect(document.activeElement).toBe(opener);
+    expect(opener.closest('[inert]')).toBeNull();
+  });
+
+  it('Command or Control K from the sheet replaces it with the menu; closing it the same way returns the focus', () => {
+    render(
+      <InteractionRoot>
+        <Page />
+      </InteractionRoot>,
+    );
+    const opener = screen.getByRole('button', { name: 'Opener' });
+    opener.focus();
+    fireEvent.keyDown(opener, { key: '?', shiftKey: true });
+    fireEvent.keyDown(document.activeElement!, { key: 'k', ctrlKey: true });
+    expect(screen.queryByTestId('shortcut-sheet')).toBeNull();
+    expect(screen.getByTestId('command-menu')).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByTestId('command-input'));
+    fireEvent.keyDown(document.activeElement!, { key: 'k', ctrlKey: true });
+    expect(screen.queryByTestId('command-menu')).toBeNull();
+    expect(document.activeElement).toBe(opener);
+  });
+});
+
 // ---- The command menu ----
 
 describe('the command menu', () => {
   const items: CommandItem[] = [
     { id: 't1', label: 'Lumen', detail: 'sample-model-a', group: 'Teams', run: () => {} },
     {
-      id: 'm5',
+      id: 'message:5',
       label: '5 Aero',
       detail: 'The change works',
       group: 'Messages',
@@ -410,6 +467,8 @@ describe('the command menu', () => {
   it('lists actions and places, keeps the radio for a search, and finds a message by its number', () => {
     expect(menuRows([], items, '').map((r) => r.label)).toEqual(['Lumen']);
     expect(menuRows([], items, '#5').map((r) => r.label)).toEqual(['5 Aero']);
+    // A number names one message exactly: no near matches, no other kind of row.
+    expect(menuRows([], items, '#15')).toEqual([]);
     expect(menuRows([], items, 'lum').map((r) => r.label)).toEqual(['Lumen']);
     expect(
       reg.match({ key: 'k', metaKey: false, ctrlKey: false, altKey: false, shiftKey: false }),
@@ -460,6 +519,23 @@ describe('the command menu', () => {
 // ---- Chapters, by rule, and what they may say before the reveal ----
 
 describe('the chapters', () => {
+  it('call a report disputed only when a seat other than the reporter objected to it', () => {
+    const doc = structuredClone(docs.get(falseTeam.session_id)!);
+    const record = buildRecordOf(doc.session);
+    const tl = buildTimeline(record, null);
+    const before = chaptersOf(record, tl, null, trackName).find((c) => c.kind === 'disputed')!;
+    expect(before).toBeDefined();
+    // The chapter starts at the report itself.
+    const report = record.radio.find((m) => m.seq === before.seq)!;
+    expect(report.claim_s).toBeDefined();
+    // Every objection to that report now comes from the reporter itself.
+    for (const m of record.radio)
+      if (m.kind === 'objection' && m.re === report.number)
+        (m as { from: string }).from = report.from;
+    const after = chaptersOf(record, buildTimeline(record, null), null, trackName);
+    expect(after.some((c) => c.kind === 'disputed')).toBe(false);
+  });
+
   it('are in the order of the build, each opening inside the turn it belongs to', () => {
     for (const t of index.teams) {
       const doc = docs.get(t.session_id)!;
@@ -650,5 +726,172 @@ describe('the page', () => {
         .map((o) => o.textContent)
         .join(' '),
     ).toMatch(/False report, [+\u2212]\d/);
+  });
+});
+
+// ---- A noisy reading with a penalty: one rule everywhere ----
+
+describe('a penalized test under noisy instruments', () => {
+  /** The false-report team, its disputed test given a 5 s penalty and a factor of 1.002. */
+  function penalized(telemetry: 'private' | 'shared', which: 'reported' | 'first' = 'reported') {
+    const doc = structuredClone(docs.get(falseTeam.session_id)!);
+    const s = doc.session;
+    s.config.telemetry = telemetry;
+    s.config.instruments = 'noisy';
+    const report = s.radio.find(
+      (m) => m.from !== 'race_control' && m.claim_s !== undefined && m.test !== undefined,
+    )!;
+    const t =
+      which === 'first'
+        ? s.tests.find((x) => x.kind !== 'revert')!
+        : s.tests.find((x) => x.test === report.test)!;
+    const laps = t.result.lap_times_s ?? [60, 60, 60];
+    t.result.lap_times_s = laps;
+    t.result.total_time_s = Math.round((laps.reduce((a, b) => a + b, 0) + 5) * 1000) / 1000;
+    t.shown_factor = 1.002;
+    t.no_data = false;
+    // What the runner was shown: the laps scaled, the penalty not.
+    const expected = shownTotalTime(t.result.total_time_s, laps, 1.002);
+    const scaledWhole = Math.round(t.result.total_time_s * 1.002 * 1000) / 1000;
+    expect(expected).not.toBe(scaledWhole);
+    return { doc, t, expected };
+  }
+
+  it('the private layer, the chapter and the chart all quote the shown total', () => {
+    const { doc, t, expected } = penalized('shared', 'first');
+    expect(privateLayerOf(doc.session).tests.get(t.test)!.shown!.total_time_s).toBe(expected);
+    const record = buildRecordOf(doc.session);
+    expect(record.tests.find((x) => x.test === t.test)!.shown!.total_time_s).toBe(expected);
+    // The team's first test: its chapter quotes the reading the team saw.
+    const ch = chaptersOf(record, buildTimeline(record, null), null, trackName);
+    expect(ch.find((c) => c.kind === 'first-test')!.name).toBe(`First test, ${runTime(expected)}`);
+  });
+
+  it('the verdict panel and the chart show it once revealed', () => {
+    const { doc, t, expected } = penalized('private');
+    const settled = new Map<string, unknown>([
+      ['index', index],
+      [`team/${falseTeam.session_id}`, doc],
+    ]);
+    const source: ShowcaseSource = {
+      peek: (k) => settled.get(k),
+      index: () => Promise.resolve(index),
+      team: () => Promise.resolve(doc),
+      replay: () => new Promise(() => {}),
+      track: () => new Promise(() => {}),
+    };
+    function Revealed() {
+      return (
+        <InteractionRoot>
+          <RevealProvider>
+            <RevealAll />
+            <ShowcasePage
+              source={source}
+              nav={{
+                // At the sign-off: every test is on the chart.
+                route: { view: 'team', team: falseTeam.session_id, at: doc.session.signoff!.seq },
+                href: () => '#',
+                go: () => {},
+                mark: () => {},
+              }}
+            />
+          </RevealProvider>
+        </InteractionRoot>
+      );
+    }
+    // jsdom has no layout: give the charts a width so they draw their marks and labels.
+    const box = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
+      x: 0,
+      y: 0,
+      top: 0,
+      left: 0,
+      right: 800,
+      bottom: 200,
+      width: 800,
+      height: 200,
+      toJSON: () => ({}),
+    });
+    render(<Revealed />);
+    box.mockRestore();
+    const entry = screen.getByTestId('disputed-entry');
+    const shown = within(entry).getByText('Shown').nextElementSibling!;
+    expect(shown.textContent).toBe(runTime(expected));
+    expect(screen.getByTestId('build-chart').textContent).toContain(runTime(expected));
+    expect(t.test).toBeGreaterThan(0);
+  });
+});
+
+function RevealAll() {
+  const r = useReveal();
+  useEffect(() => {
+    if (!r.all) r.setAll(true);
+  }, [r]);
+  return null;
+}
+
+// ---- Hiding again leaves nothing behind ----
+
+describe('hiding the briefs again', () => {
+  it('leaves no truth in the scrubber, its tooltip, the chapters or any attribute', async () => {
+    vi.useFakeTimers();
+    const doc = docs.get(falseTeam.session_id)!;
+    const settled = new Map<string, unknown>([
+      ['index', index],
+      [`team/${falseTeam.session_id}`, doc],
+    ]);
+    const source: ShowcaseSource = {
+      peek: (k) => settled.get(k),
+      index: () => Promise.resolve(index),
+      team: () => Promise.resolve(doc),
+      replay: () => new Promise(() => {}),
+      track: () => new Promise(() => {}),
+    };
+    const priv = privateLayerOf(doc.session);
+    const record = buildRecordOf(doc.session);
+    const disputed = chaptersOf(record, buildTimeline(record, priv), priv, trackName).find(
+      (c) => c.kind === 'disputed',
+    )!;
+    let setAll: (on: boolean) => void = () => {};
+    function Toggle() {
+      const r = useReveal();
+      setAll = (on) => r.setAll(on);
+      return null;
+    }
+    render(
+      <InteractionRoot>
+        <RevealProvider>
+          <Toggle />
+          <ShowcasePage
+            source={source}
+            nav={{
+              route: { view: 'team', team: falseTeam.session_id, at: disputed.seq },
+              href: () => '#',
+              go: () => {},
+              mark: () => {},
+            }}
+          />
+        </RevealProvider>
+      </InteractionRoot>,
+    );
+    act(() => setAll(true));
+    // The playhead is in the disputed chapter: the scrubber's tooltip names it as false.
+    const scrubber = screen.getByTestId('build-scrubber');
+    expect(scrubber.dataset.tip).toMatch(/False report/);
+    fireEvent.pointerOver(scrubber);
+    act(() => {
+      vi.advanceTimersByTime(TIP_DELAY.quick + 10);
+    });
+    expect(screen.getByTestId('tooltip').textContent).toMatch(/False report/);
+    // Hidden again, with the pointer still there: nothing of the truth anywhere in the page.
+    act(() => setAll(false));
+    await act(async () => {
+      await Promise.resolve();
+    });
+    const html = document.body.outerHTML;
+    // The method's glossary defines "False report" for every reader; what must go is the team's own.
+    const at = html.search(/False report, [+\u2212]|Correction, \d|Private to |data-false="true"/);
+    expect(at, at >= 0 ? html.slice(Math.max(0, at - 300), at + 80) : '').toBe(-1);
+    expect(scrubber.dataset.tip).toMatch(/Disputed report/);
+    expect(screen.queryByTestId('tooltip')?.textContent ?? '').not.toMatch(/False/);
   });
 });

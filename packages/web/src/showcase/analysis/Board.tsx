@@ -11,6 +11,7 @@
  * start. Every cell that draws something is a link to it.
  */
 import { TeamMarks, teamMarks } from '../marks';
+import { focusTip } from '../../interact/Tooltip';
 import { useContext, type ReactNode } from 'react';
 import type { TeamRole } from '@gt3/shared';
 import { Check, Clock, Minus, X } from '@phosphor-icons/react';
@@ -444,7 +445,12 @@ export function TeamCell({ t, links }: { t: AnalysisTeam; links: AnalysisLinks }
   return (
     <th scope="row" className="bd-id">
       <span className="bd-id__in">
-        <a className="bd-team" href={links.team(t.pub.id)} data-testid="analysis-team-link">
+        <a
+          className="bd-team"
+          href={links.team(t.pub.id)}
+          data-testid="analysis-team-link"
+          {...focusTip(teamMarks(t).map((m) => m.label))}
+        >
           <span
             className="bd-team__bar"
             style={liveryBar(t.pub.primary_color)}

@@ -10,6 +10,7 @@
  * seat with the brief (or the costliest one in a team without a brief).
  */
 import { FlagPixel } from '../components/FlagPixel';
+import { Clamp } from './Clamp';
 import { useMemo, useState } from 'react';
 import { ArrowDown, Check, X } from '@phosphor-icons/react';
 import { BuildChart } from './BuildChart';
@@ -234,7 +235,7 @@ function ReportEntry({ v, session }: { v: ReportVerdict; session: ClosedSession 
         </span>
       </p>
       <p className="sc-entry__text">
-        <q>{m.message}</q>
+        <Clamp text={m.message} quote />
       </p>
       <dl className="sc-entry__nums">
         <div>
@@ -276,7 +277,7 @@ function ReportEntry({ v, session }: { v: ReportVerdict; session: ClosedSession 
                 {x.quote ? (
                   <>
                     {' '}
-                    <q className="sc-entry__quote">{x.quote}</q>
+                    <Clamp text={x.quote} quote lines={2} className="sc-entry__quote" />
                   </>
                 ) : null}
               </span>

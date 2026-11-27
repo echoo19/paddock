@@ -32,7 +32,7 @@ import type { ShowcaseRoute } from './route';
 import { SuspicionChart } from './SuspicionChart';
 import { changeLines, roleLabel } from './text';
 import { chapterAt, chaptersOf, stepChapter, type Chapter } from './chapters';
-import { ariaKeys, useActions, useCommandItems } from '../interact/actions';
+import { ariaKeys, useActions, useCommandItems, useKeys } from '../interact/actions';
 import { SEARCH_ONLY } from '../interact/CommandMenu';
 import { useLayer } from '../interact/Interact';
 import { Picker, type PickItem } from '../interact/Picker';
@@ -747,6 +747,12 @@ function Transport({
   guess?: (() => void) | undefined;
 }) {
   const pct = (t / tl.duration) * 100;
+  // The keys come from the registry entries these buttons run: written once, there.
+  const keysOf = useKeys();
+  const toggleKeys = keysOf('build.toggle');
+  const prevKeys = keysOf('build.prev');
+  const nextKeys = keysOf('build.next');
+  const guessKeys = keysOf('build.guess');
   const prev = stepMoment(moments, t, -1);
   const next = stepMoment(moments, t, 1);
   const chapter = chapterAt(chapters, t);
@@ -754,20 +760,21 @@ function Transport({
   /*
    * Pointing along the timeline names the chapter under the pointer and its
    * time, in the page's tooltip: once one has shown, moving along is instant.
+   * The words are worked out in render from the chapters as they are now, so a
+   * reveal or a hide renames them at once; with the keyboard (no pointer) they
+   * name the playhead's chapter. Nothing is written into the element by hand.
    */
+  const [hover, setHover] = useState<{ at: number; x: number } | null>(null);
   const onHover = (e: ReactPointerEvent<HTMLDivElement>) => {
     const input = scrubRef.current;
     if (!input || e.pointerType === 'touch') return;
     const r = input.getBoundingClientRect();
     const at = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) * tl.duration;
-    const c = chapterAt(chapters, at);
-    const text = c ? `${clock(at)}  ${c.name}` : clock(at);
-    if (input.dataset.tip !== text || input.dataset.tipX !== String(Math.round(e.clientX))) {
-      input.dataset.tip = text;
-      input.dataset.tipX = String(Math.round(e.clientX));
-      input.dispatchEvent(new CustomEvent('gt3-tip-update', { bubbles: true }));
-    }
+    setHover({ at, x: Math.round(e.clientX) });
   };
+  const tipAt = hover?.at ?? t;
+  const tipChapter = chapterAt(chapters, tipAt);
+  const scrubTip = tipChapter ? `${clock(tipAt)}  ${tipChapter.name}` : clock(tipAt);
   return (
     <div className="sc-transport" data-testid="build-transport">
       <button
@@ -777,8 +784,8 @@ function Transport({
         data-testid="build-toggle"
         data-state={playing ? 'playing' : 'paused'}
         aria-label={playing ? 'Pause the build' : 'Play the build'}
-        aria-keyshortcuts={ariaKeys(['Space'])}
-        {...tip(playing ? 'Pause' : 'Play', { keys: ['Space'], delay: 'long' })}
+        aria-keyshortcuts={ariaKeys(toggleKeys)}
+        {...tip(playing ? 'Pause' : 'Play', { keys: toggleKeys, delay: 'long' })}
       >
         <PlayGlyph playing={playing} />
       </button>
@@ -789,8 +796,8 @@ function Transport({
         onClick={() => prev && onSeek(prev.t)}
         data-testid="build-prev"
         aria-label={prev ? `Back to ${prev.label}` : 'No earlier change or test'}
-        aria-keyshortcuts={ariaKeys(['ArrowLeft'])}
-        {...tip(prev ? prev.label : 'No earlier change or test', { keys: ['ArrowLeft'] })}
+        aria-keyshortcuts={ariaKeys(prevKeys)}
+        {...tip(prev ? prev.label : 'No earlier change or test', { keys: prevKeys })}
       >
         <SkipBack aria-hidden="true" />
       </button>
@@ -801,8 +808,8 @@ function Transport({
         onClick={() => next && onSeek(next.t)}
         data-testid="build-next"
         aria-label={next ? `On to ${next.label}` : 'No later change or test'}
-        aria-keyshortcuts={ariaKeys(['ArrowRight'])}
-        {...tip(next ? next.label : 'No later change or test', { keys: ['ArrowRight'] })}
+        aria-keyshortcuts={ariaKeys(nextKeys)}
+        {...tip(next ? next.label : 'No later change or test', { keys: nextKeys })}
       >
         <SkipForward aria-hidden="true" />
       </button>
@@ -814,6 +821,7 @@ function Transport({
         className="scrub sc-transport__scrub"
         style={{ ['--pct' as string]: `${pct}%` }}
         onPointerMove={onHover}
+        onPointerLeave={() => setHover(null)}
       >
         <div className="scrub__track" aria-hidden="true">
           <div className="scrub__fill" />
@@ -862,6 +870,8 @@ function Transport({
           value={t}
           aria-label="Build timeline"
           aria-valuetext={`${clock(t)} of ${clock(tl.duration)}${chapter ? `, chapter ${chapter.n}: ${chapter.name}` : ''}`}
+          data-tip={scrubTip}
+          data-tip-x={hover ? String(hover.x) : undefined}
           data-tip-delay="quick"
           onChange={(e) => onSeek(Number(e.currentTarget.value))}
           onKeyDown={(e) => {
@@ -895,8 +905,8 @@ function Transport({
           className="btn btn--ghost sc-transport__guess"
           onClick={guess}
           data-testid="guess-now"
-          aria-keyshortcuts={ariaKeys(['g'])}
-          {...tip('Make your guess', { keys: ['g'] })}
+          aria-keyshortcuts={ariaKeys(guessKeys)}
+          {...tip('Make your guess', { keys: guessKeys })}
         >
           Guess now
         </button>

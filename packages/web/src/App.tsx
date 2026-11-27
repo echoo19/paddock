@@ -125,6 +125,7 @@ const SHOWCASE_NAV = {
 
 function Shell({ health }: { health: Resource<HealthResponse> }) {
   const ds = useData();
+  const labOpen = ds.kind === 'fixtures' || import.meta.env.MODE === 'development';
   const route = useHeldRoute(ds);
   const sessions = useResource((d) => d.listSessions(), []);
   const [sawLive, setSawLive] = useState(false);
@@ -290,7 +291,8 @@ function Shell({ health }: { health: Resource<HealthResponse> }) {
           ) : null}
           {route.name === 'standings' ? <StandingsScreen /> : null}
           {route.name === 'workshop' ? <WorkshopScreen session={route.session} /> : null}
-          {route.name === 'lab-car-change' ? <CarChangeLab /> : null}
+          {/* A test page drawn from generated data: in fixture mode and the dev server only. */}
+          {route.name === 'lab-car-change' && labOpen ? <CarChangeLab /> : null}
           {/* The app's showcase is the fixture bundle: only in fixture mode. A live app never
               shows fixture data, and the stored sessions' showcase is `gt3 export-showcase`. */}
           {route.name === 'showcase' && ds.kind === 'fixtures' ? (
@@ -306,7 +308,9 @@ function Shell({ health }: { health: Resource<HealthResponse> }) {
               key={route.id}
             />
           ) : null}
-          {route.name === 'not-found' || (route.name === 'showcase' && ds.kind !== 'fixtures') ? (
+          {route.name === 'not-found' ||
+          (route.name === 'showcase' && ds.kind !== 'fixtures') ||
+          (route.name === 'lab-car-change' && !labOpen) ? (
             <div className="page" data-testid="screen-not-found">
               <EmptyState
                 icon={FileX}

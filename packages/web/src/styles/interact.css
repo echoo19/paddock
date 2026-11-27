@@ -143,10 +143,14 @@
 }
 
 .pick__list {
-  max-height: min(320px, 60vh);
+  max-height: min(440px, calc(100vh - 200px));
   padding: var(--sp-1);
   overflow-y: auto;
   outline: none;
+}
+
+.pick__list[data-scrolls] {
+  border-bottom: var(--hairline) solid var(--rule);
 }
 
 .pick__group {
@@ -174,6 +178,28 @@
 /* The arrows and the pointer move one highlight; it shows the same either way. */
 .pick__opt[data-active] {
   background: var(--raised);
+}
+
+/*
+ * The row the arrows are on carries a short accent mark at its start: the raised
+ * fill alone is too close to the panel to follow by eye.
+ */
+.pick__opt,
+.cmdk__row {
+  position: relative;
+}
+
+.pick__opt[data-active]::before,
+.cmdk__row[data-active]::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 0;
+  width: 2px;
+  height: 14px;
+  margin-top: -7px;
+  border-radius: var(--r-1);
+  background: var(--accent);
 }
 
 .pick__opt[aria-disabled='true'] {
@@ -263,25 +289,13 @@
   align-items: start;
   padding: 12vh var(--sp-4) var(--sp-4);
   background: var(--scrim);
-  opacity: 1;
-  transition: opacity var(--dur-2) var(--ease);
 }
 
-@starting-style {
-  .cmdk-scrim {
-    opacity: 0;
-  }
-}
-
-.cmdk-scrim[data-leaving] {
-  opacity: 0;
-  transition-duration: var(--dur-exit);
-  transition-timing-function: var(--ease-exit);
-}
-
-.cmdk-scrim:has(.cmdk[data-instant]) {
-  transition: none;
-}
+/*
+ * The command menu and the sheet are there at once, from the keyboard or the
+ * masthead's button alike, and gone at once: a palette is read the moment it
+ * opens, so neither it nor its scrim fades (DESIGN.md section 14).
+ */
 
 .cmdk,
 .sheet {
@@ -294,35 +308,10 @@
   border-radius: var(--r-3);
   background: var(--panel);
   box-shadow: var(--shadow-overlay);
-  opacity: 1;
-  transform: scale(1);
-  transition:
-    opacity var(--dur-pop) var(--ease),
-    transform var(--dur-pop) var(--ease);
-}
-
-@starting-style {
-  .cmdk,
-  .sheet {
-    opacity: 0;
-    transform: scale(var(--pop-from));
-  }
-}
-
-/* Opened from the keyboard: no motion at all, the menu is there. */
-.cmdk[data-instant] {
-  transition: none;
-}
-
-.cmdk[data-leaving],
-.sheet[data-leaving] {
-  opacity: 0;
-  transform: scale(var(--pop-to));
-  transition-duration: var(--dur-exit);
-  transition-timing-function: var(--ease-exit);
 }
 
 .cmdk__filter {
+  flex: none;
   display: flex;
   align-items: center;
   gap: var(--sp-3);
@@ -440,6 +429,7 @@
 }
 
 .sheet__head {
+  flex: none;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -611,6 +601,10 @@
     height: var(--h-target);
   }
 
+  .cmdk__row {
+    min-height: var(--h-target);
+  }
+
   .cmdk-btn {
     width: var(--h-target);
     height: var(--h-target);
@@ -661,4 +655,9 @@
 
 .tmark--read {
   color: var(--ink-3);
+}
+
+/* The list's hairline is the edge: the footer under it needs no second one. */
+.pick__list[data-scrolls] + .pick__foot {
+  border-top: 0;
 }

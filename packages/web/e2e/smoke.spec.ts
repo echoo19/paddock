@@ -293,6 +293,7 @@ test('keyboard controls playback, and Space on a focused button presses the butt
   await page.goto('?fixtures=1#/race/sample');
   await waitReady(page);
   await page.evaluate(() => window.__gt3?.pause());
+  await expect.poll(() => page.evaluate(() => window.__gt3?.state()?.playing)).toBe(false);
   await page.locator('body').press('4');
   expect(await page.evaluate(() => window.__gt3?.state()?.speed)).toBe(8);
   await page.locator('body').press(' ');
@@ -408,7 +409,9 @@ test('reduced motion: tower rows snap while playing, overlays fade without trave
     ),
   ).toBe('0px');
   await page.getByTestId('results-toggle').click();
-  await expect(results).toHaveCount(0);
+  // Closed at once (the toggle's state), then gone when its fade has run.
+  await expect(page.getByTestId('results-toggle')).toHaveAttribute('aria-expanded', 'false');
+  await expect(results).toHaveCount(0, { timeout: 15_000 });
   await context.close();
 });
 
@@ -419,7 +422,9 @@ test('every screen renders', async ({ page }) => {
   ] as const) {
     await page.goto(`?fixtures=1${route}`);
     await expect(page.getByTestId(id)).toBeVisible();
-    await page.waitForTimeout(1200);
+    // The screen's data is in (no loading state) and its fonts are ready before the still.
+    await expect(page.getByTestId('loading-state')).toHaveCount(0);
+    await page.evaluate(() => document.fonts.ready);
     await page.screenshot({
       path: join(shots, `${id.replace('screen-', '')}.png`),
       fullPage: true,

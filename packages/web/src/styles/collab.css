@@ -16,6 +16,11 @@
       minmax(0, 0.55fr) minmax(0, 1.5fr) minmax(0, 1.12fr) minmax(0, 0.98fr)
       minmax(0, 1.15fr);
   }
+
+  /* One condition ran: five single figures, no arm columns to make room for. */
+  .sc-summary__strip[data-arms='one'] {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
 }
 
 @media (min-width: 861px) {

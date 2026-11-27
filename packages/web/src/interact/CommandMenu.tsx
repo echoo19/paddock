@@ -37,7 +37,23 @@ export function menuRows(
   query: string,
   limit = 60,
 ): MenuRow[] {
-  const q = query.trim().replace(/^#/, '');
+  const raw = query.trim();
+  // `#12` is message 12 and nothing else: a wrong number must not send Enter somewhere near.
+  const number = /^#(\d+)$/.exec(raw);
+  if (number) {
+    const want = `item:message:${Number(number[1])}`;
+    return items
+      .map((i) => ({ i, id: `item:${i.id}` }))
+      .filter((x) => x.id === want)
+      .map(({ i, id }) => ({
+        id,
+        label: i.label,
+        ...(i.detail ? { detail: i.detail } : {}),
+        group: i.group,
+        run: i.run,
+      }));
+  }
+  const q = raw.replace(/^#/, '');
   const rows: (MenuRow & { keywords?: string | undefined; searchOnly: boolean })[] = [
     ...actions
       .filter((a) => a.menu !== false && a.enabled !== false)
@@ -104,7 +120,6 @@ export function CommandMenu({
   const [active, setActive] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
-  const opener = useRef<HTMLElement | null>(null);
   const id = useId();
   const rows = useMemo(() => menuRows(actions, items, query), [actions, items, query]);
   const groups = useMemo(() => {
@@ -119,11 +134,8 @@ export function CommandMenu({
   const flat = groups.flatMap((g) => g.rows);
   const current = flat[Math.min(active, flat.length - 1)];
 
-  const close = () => {
-    onClose();
-    const back = opener.current;
-    if (back && back.isConnected) back.focus({ preventScroll: true });
-  };
+  // Every close goes through the layer, which gives the focus back.
+  const close = onClose;
   const runRow = (r: MenuRow | undefined) => {
     if (!r) return;
     close();
@@ -141,10 +153,7 @@ export function CommandMenu({
     }
   }
   useLayoutEffect(() => {
-    if (open) {
-      opener.current = document.activeElement as HTMLElement | null;
-      inputRef.current?.focus({ preventScroll: true });
-    }
+    if (open) inputRef.current?.focus({ preventScroll: true });
   }, [open]);
 
   useLayoutEffect(() => {
@@ -177,12 +186,10 @@ export function CommandMenu({
         aria-label="Command menu"
         data-testid="command-menu"
         data-instant={instant || undefined}
+        data-layer={open ? 'top' : undefined}
         onKeyDown={(e) => {
-          if (e.key === 'Escape') {
-            e.preventDefault();
-            e.stopPropagation();
-            close();
-          } else if (e.key === 'ArrowDown') {
+          // Escape, Tab and the menu's own shortcut belong to the layer (Interact.tsx).
+          if (e.key === 'ArrowDown') {
             e.preventDefault();
             setActive((a) => (flat.length ? (Math.min(a, flat.length - 1) + 1) % flat.length : 0));
           } else if (e.key === 'ArrowUp') {
@@ -193,9 +200,6 @@ export function CommandMenu({
           } else if (e.key === 'Enter') {
             e.preventDefault();
             runRow(current);
-          } else if (e.key === 'Tab') {
-            // The menu keeps the focus while it is open.
-            e.preventDefault();
           }
         }}
       >
@@ -232,7 +236,7 @@ export function CommandMenu({
         >
           {flat.length === 0 ? (
             <p className="cmdk__empty" data-testid="command-empty">
-              No match
+              {/^#\d+$/.test(query.trim()) ? `No message ${query.trim().slice(1)}` : 'No match'}
             </p>
           ) : null}
           {groups.map((g) => (

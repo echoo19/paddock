@@ -137,6 +137,7 @@ export function Picker({
   const rows = useMemo(() => pickerRows(items, grouping, query), [items, grouping, query]);
   const flat = useMemo(() => rows.flatMap((r) => r.items).filter((i) => !i.disabled), [rows]);
   const activeItem = flat[Math.min(active, flat.length - 1)];
+  const typed = useRef({ current: '', at: 0 }).current;
   const onActiveRef = useLatest(onActive);
   useLayoutEffect(() => {
     if (open && activeItem) onActiveRef.current?.(activeItem.id);
@@ -159,6 +160,14 @@ export function Picker({
     if (filter) inputRef.current?.focus({ preventScroll: true });
     else listRef.current?.focus({ preventScroll: true });
   }, [open, filter]);
+
+  // A list taller than its box ends on a hairline, so its cut reads as an edge, not a half row.
+  const [scrolls, setScrolls] = useState(false);
+  useLayoutEffect(() => {
+    const el = listRef.current;
+    if (!open || !el) return;
+    setScrolls(el.scrollHeight > el.clientHeight + 1);
+  }, [open, rows]);
 
   // Keep the active row in view while the arrows move it.
   useLayoutEffect(() => {
@@ -197,7 +206,19 @@ export function Picker({
       e.preventDefault();
       pick(activeItem);
     } else if (e.key === 'Tab') {
-      close();
+      // With a footer (All settings), Tab goes on to it before the picker lets the focus go.
+      if (!footer || e.shiftKey) close();
+    } else if (!filter && e.key.length === 1 && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      // No filter on a short list: typing jumps to the item that starts with what was typed.
+      const now = Date.now();
+      typed.current = now - typed.at > 700 ? e.key : typed.current + e.key;
+      typed.at = now;
+      const want = typed.current.toLowerCase();
+      const at = flat.findIndex((i) => i.label.toLowerCase().startsWith(want));
+      if (at >= 0) {
+        e.preventDefault();
+        setActive(at);
+      }
     }
   };
 
@@ -265,6 +286,7 @@ export function Picker({
           ref={listRef}
           id={listId}
           className="pick__list"
+          data-scrolls={scrolls || undefined}
           role="listbox"
           aria-label={label}
           aria-multiselectable={multiple || undefined}

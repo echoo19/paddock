@@ -1,6 +1,7 @@
 import { ArrowCounterClockwise } from '@phosphor-icons/react';
 import { PlayGlyph } from '../interact/PlayGlyph';
 import { tip } from '../interact/Tooltip';
+import { ariaKeys, useKeys } from '../interact/actions';
 import { memo, useEffect, useMemo, useState } from 'react';
 import { formatClock } from '../lib/format';
 import type { CameraMode } from './camera';
@@ -49,6 +50,7 @@ export const PlaybackBar = memo(function PlaybackBar({
   const markers = useMemo(() => [...scrubMarks(index), ...(extraMarks ?? [])], [index, extraMarks]);
   const pct = (state.time / duration) * 100;
 
+  const keysOf = useKeys();
   return (
     <div
       className={`playback${compact ? ' playback--compact' : ''}`}
@@ -61,8 +63,8 @@ export const PlaybackBar = memo(function PlaybackBar({
           onClick={onRestart}
           data-testid="playback-restart"
           aria-label="Restart"
-          aria-keyshortcuts="R"
-          {...tip('Restart', { keys: ['r'] })}
+          aria-keyshortcuts={ariaKeys(keysOf('race.restart'))}
+          {...tip('Restart', { keys: keysOf('race.restart') })}
         >
           <ArrowCounterClockwise aria-hidden="true" />
         </button>
@@ -73,8 +75,11 @@ export const PlaybackBar = memo(function PlaybackBar({
           data-testid="playback-toggle"
           data-state={state.playing ? 'playing' : 'paused'}
           aria-label={state.playing ? 'Pause' : 'Play'}
-          aria-keyshortcuts="Space"
-          {...tip(state.playing ? 'Pause' : 'Play', { keys: ['Space'], delay: 'long' })}
+          aria-keyshortcuts={ariaKeys(keysOf('race.toggle'))}
+          {...tip(state.playing ? 'Pause' : 'Play', {
+            keys: keysOf('race.toggle'),
+            delay: 'long',
+          })}
         >
           <PlayGlyph playing={state.playing} />
         </button>

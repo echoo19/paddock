@@ -75,6 +75,7 @@ const LOCAL_VARS = new Set([
   '--cols',
   '--safe',
   '--panel-gap',
+  '--lines',
 ]);
 
 const px = (v: string) => Number(v.replace('px', ''));
@@ -149,7 +150,7 @@ describe('accent', () => {
     // DESIGN.md 2.1: one persistent live indicator per session (a dot), and a
     // filled orange surface only for the primary action.
     const allowed =
-      /btn--primary|icon-btn--primary|status__dot|nav__live|meter__fill|budget__cells|::selection/;
+      /btn--primary|icon-btn--primary|status__dot|nav__live|meter__fill|budget__cells|::selection|\[data-active\]::before/;
     const bad = decls
       .filter((d) => /^background(-color)?$/.test(d.prop) && d.value.includes('var(--accent)'))
       .filter((d) => !allowed.test(d.selector))
