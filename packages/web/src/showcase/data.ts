@@ -11,6 +11,7 @@
  */
 import {
   isFalseReport,
+  shownResultOf,
   shownTotal,
   type Replay,
   type Showcase,
@@ -113,19 +114,12 @@ type BuildFields =
   | 'duty_log'
   | 'handbook';
 
-/** Every time in a result times the factor the seat's instruments showed it with. */
-export function shownResultOf(t: Pick<TeamTest, 'result' | 'shown_factor'>): TeamRunResult {
-  const f = t.shown_factor;
-  const x = (v: number): number => (f === 1 ? v : Math.round(v * f * 1e6) / 1e6);
-  const r = t.result;
-  return {
-    status: r.status,
-    ...(r.total_time_s !== undefined ? { total_time_s: x(r.total_time_s) } : {}),
-    ...(r.best_lap_s !== undefined ? { best_lap_s: x(r.best_lap_s) } : {}),
-    ...(r.lap_times_s ? { lap_times_s: r.lap_times_s.map(x) } : {}),
-    ...(r.top_speed_kph !== undefined ? { top_speed_kph: r.top_speed_kph } : {}),
-  };
-}
+/**
+ * A result as its runner was shown it: the shared rule (`@gt3/shared`, team-stats.ts), the
+ * time on track scaled and rounded to the millisecond, penalties added unscaled. Re-exported
+ * so the page has one way to compute it.
+ */
+export { shownResultOf };
 
 /** A test as the team saw it: the server's own rule (team-shapes.ts `testViewOf`). */
 export function testViewOf(t: TeamTest, telemetry: BuildSettings['telemetry']): TestView {

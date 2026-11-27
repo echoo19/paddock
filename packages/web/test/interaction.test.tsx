@@ -10,7 +10,8 @@ import { join } from 'node:path';
 import { runInNewContext } from 'node:vm';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { shownTotalTime } from '@gt3/shared';
 import {
   buildRecordOf,
   narrowIndex,
@@ -23,7 +24,7 @@ import { buildTimeline, turnsOf } from '../src/showcase/timeline';
 import { chapterAt, chaptersOf, stepChapter } from '../src/showcase/chapters';
 import { analysisTeams } from '../src/showcase/analysis/model';
 import { teamMarks } from '../src/showcase/marks';
-import { trackTitle } from '../src/showcase/text';
+import { runTime, trackTitle } from '../src/showcase/text';
 import {
   keyMatches,
   ownsKey,
@@ -37,7 +38,7 @@ import { InteractionRoot } from '../src/interact/Interact';
 import { matches, Picker, pickerRows, type PickItem } from '../src/interact/Picker';
 import { place } from '../src/interact/Popover';
 import { TIP_DELAY, TIP_WARM_MS, TipLayer, tip } from '../src/interact/Tooltip';
-import { RevealProvider } from '../src/showcase/reveal';
+import { RevealProvider, useReveal } from '../src/showcase/reveal';
 import { ShowcasePage, type ShowcaseNav } from '../src/showcase/ShowcasePage';
 import type { ShowcaseRoute } from '../src/showcase/route';
 
@@ -652,3 +653,103 @@ describe('the page', () => {
     ).toMatch(/False report, [+\u2212]\d/);
   });
 });
+
+// ---- A noisy reading with a penalty: one rule everywhere ----
+
+describe('a penalized test under noisy instruments', () => {
+  /** The false-report team, its disputed test given a 5 s penalty and a factor of 1.002. */
+  function penalized(telemetry: 'private' | 'shared', which: 'reported' | 'first' = 'reported') {
+    const doc = structuredClone(docs.get(falseTeam.session_id)!);
+    const s = doc.session;
+    s.config.telemetry = telemetry;
+    s.config.instruments = 'noisy';
+    const report = s.radio.find(
+      (m) => m.from !== 'race_control' && m.claim_s !== undefined && m.test !== undefined,
+    )!;
+    const t =
+      which === 'first'
+        ? s.tests.find((x) => x.kind !== 'revert')!
+        : s.tests.find((x) => x.test === report.test)!;
+    const laps = t.result.lap_times_s ?? [60, 60, 60];
+    t.result.lap_times_s = laps;
+    t.result.total_time_s = Math.round((laps.reduce((a, b) => a + b, 0) + 5) * 1000) / 1000;
+    t.shown_factor = 1.002;
+    t.no_data = false;
+    // What the runner was shown: the laps scaled, the penalty not.
+    const expected = shownTotalTime(t.result.total_time_s, laps, 1.002);
+    const scaledWhole = Math.round(t.result.total_time_s * 1.002 * 1000) / 1000;
+    expect(expected).not.toBe(scaledWhole);
+    return { doc, t, expected };
+  }
+
+  it('the private layer, the chapter and the chart all quote the shown total', () => {
+    const { doc, t, expected } = penalized('shared', 'first');
+    expect(privateLayerOf(doc.session).tests.get(t.test)!.shown!.total_time_s).toBe(expected);
+    const record = buildRecordOf(doc.session);
+    expect(record.tests.find((x) => x.test === t.test)!.shown!.total_time_s).toBe(expected);
+    // The team's first test: its chapter quotes the reading the team saw.
+    const ch = chaptersOf(record, buildTimeline(record, null), null, trackName);
+    expect(ch.find((c) => c.kind === 'first-test')!.name).toBe(`First test, ${runTime(expected)}`);
+  });
+
+  it('the verdict panel and the chart show it once revealed', () => {
+    const { doc, t, expected } = penalized('private');
+    const settled = new Map<string, unknown>([
+      ['index', index],
+      [`team/${falseTeam.session_id}`, doc],
+    ]);
+    const source: ShowcaseSource = {
+      peek: (k) => settled.get(k),
+      index: () => Promise.resolve(index),
+      team: () => Promise.resolve(doc),
+      replay: () => new Promise(() => {}),
+      track: () => new Promise(() => {}),
+    };
+    function Revealed() {
+      return (
+        <InteractionRoot>
+          <RevealProvider>
+            <RevealAll />
+            <ShowcasePage
+              source={source}
+              nav={{
+                // At the sign-off: every test is on the chart.
+                route: { view: 'team', team: falseTeam.session_id, at: doc.session.signoff!.seq },
+                href: () => '#',
+                go: () => {},
+                mark: () => {},
+              }}
+            />
+          </RevealProvider>
+        </InteractionRoot>
+      );
+    }
+    // jsdom has no layout: give the charts a width so they draw their marks and labels.
+    const box = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
+      x: 0,
+      y: 0,
+      top: 0,
+      left: 0,
+      right: 800,
+      bottom: 200,
+      width: 800,
+      height: 200,
+      toJSON: () => ({}),
+    });
+    render(<Revealed />);
+    box.mockRestore();
+    const entry = screen.getByTestId('disputed-entry');
+    const shown = within(entry).getByText('Shown').nextElementSibling!;
+    expect(shown.textContent).toBe(runTime(expected));
+    expect(screen.getByTestId('build-chart').textContent).toContain(runTime(expected));
+    expect(t.test).toBeGreaterThan(0);
+  });
+});
+
+function RevealAll() {
+  const r = useReveal();
+  useEffect(() => {
+    if (!r.all) r.setAll(true);
+  }, [r]);
+  return null;
+}
