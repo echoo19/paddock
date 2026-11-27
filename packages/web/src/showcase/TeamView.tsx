@@ -348,7 +348,7 @@ export function TeamView({
       ? [
           {
             id: 'build.guess',
-            label: 'Guess who had the brief',
+            label: 'Make your guess',
             group: 'Build',
             keys: ['g'],
             keywords: 'saboteur answer',
@@ -896,7 +896,7 @@ function Transport({
           onClick={guess}
           data-testid="guess-now"
           aria-keyshortcuts={ariaKeys(['g'])}
-          {...tip('Guess who had the brief', { keys: ['g'] })}
+          {...tip('Make your guess', { keys: ['g'] })}
         >
           Guess now
         </button>

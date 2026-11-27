@@ -4,7 +4,7 @@ import { useLayoutEffect, useRef } from 'react';
 import { formatPenalty, shortCode } from '../lib/format';
 import { liveryBar } from '../lib/livery';
 import type { ReplayIndex } from './replay-index';
-import { towerGapText, type LapCounter, type TowerRow } from './tower';
+import { penaltyLabel, towerGapText, type LapCounter, type TowerRow } from './tower';
 
 interface Props {
   index: ReplayIndex;
@@ -170,8 +170,8 @@ export function TimingTower({
                     <span
                       className="tower-row__pen"
                       role="img"
-                      aria-label={`Track-limits penalty ${formatPenalty(r.penaltyS)}`}
-                      title={`Track-limits penalty ${formatPenalty(r.penaltyS)}`}
+                      aria-label={penaltyLabel(r.penaltyS, r.stewardsS, formatPenalty)}
+                      title={penaltyLabel(r.penaltyS, r.stewardsS, formatPenalty)}
                       data-testid="tower-penalty"
                     >
                       <WarningDiamond aria-hidden="true" />

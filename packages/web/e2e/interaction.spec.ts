@@ -16,6 +16,9 @@ const shot = (page: Page, name: string, full = false) =>
 
 /** As in e2e-showcase/interaction.spec.ts: the press, then each frame until the view is there. */
 async function clickToPaint(page: Page, target: Locator, ready: string) {
+  // As a reader does: the pointer rests on the target before it presses.
+  await target.hover();
+  await page.waitForTimeout(150);
   const handle = await target.elementHandle();
   if (!handle) throw new Error('nothing to press');
   return page.evaluate(
@@ -29,7 +32,6 @@ async function clickToPaint(page: Page, target: Locator, ready: string) {
           else if (frames > 600) resolve({ ms: Infinity, frames });
           else requestAnimationFrame(check);
         };
-        (el as HTMLElement).dispatchEvent(new PointerEvent('pointerover', { bubbles: true }));
         (el as HTMLElement).click();
         requestAnimationFrame(check);
       }),

@@ -796,7 +796,13 @@ function PlayableStage({
             style={flashStyle(overlay.t, penaltyFlash[0]!.at)}
             role="status"
           >
-            <span className="fastest-flash__tag penalty-flash__tag">Track limits</span>
+            <span className="fastest-flash__tag penalty-flash__tag">
+              {penaltyFlash.every((p) => p.source === 'stewards')
+                ? 'Steward penalty'
+                : penaltyFlash.every((p) => p.source === 'track_limits')
+                  ? 'Track limits'
+                  : 'Penalties'}
+            </span>
             {penaltyFlash.map((p) => (
               <span
                 key={`${p.car}-${p.at}`}
@@ -812,7 +818,9 @@ function PlayableStage({
                 <span className="fastest-flash__time penalty-flash__time">
                   {formatPenalty(p.time)}
                 </span>
-                <span className="fastest-flash__lap">Lap {p.lap}</span>
+                <span className="fastest-flash__lap">
+                  {p.source === 'stewards' ? 'From the start' : `Lap ${p.lap}`}
+                </span>
               </span>
             ))}
           </div>

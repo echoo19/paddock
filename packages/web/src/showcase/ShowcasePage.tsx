@@ -109,8 +109,7 @@ function Loaded({
   const names = useMemo(() => new Map(index.tracks.map((t) => [t.track_id, t.name])), [index]);
   const trackName = useCallback((id: string) => names.get(id) ?? trackTitle(id), [names]);
   const nav = useHeldNav(asked, index, source);
-  // The analysis is drawn from the index alone: there a build loads only when a team is pointed at.
-  useAhead(index, source, nav.route.view !== 'analysis');
+  useAhead(index, source);
   const route = nav.route;
   const row =
     route.view === 'team' ? index.teams.find((t) => t.session_id === route.team) : undefined;
@@ -246,11 +245,13 @@ function useHeldNav(asked: ShowcaseNav, index: ShowcaseIndex, source: ShowcaseSo
 }
 
 /**
- * Loads what the reader is about to want before they ask: every team's build
- * once the page has painted and is idle, and a team the pointer or the focus
- * rests on at once. Team builds are small; replays load when a view needs them.
+ * Loads what the reader is about to want before they ask: a team's build the
+ * moment a link to it is pointed at or focused, so it is in memory when the
+ * press lands. Nothing loads before that (SPEC: the page loads lazily, and the
+ * gate holds it to loading a team only when it is asked for), and a replay
+ * loads when a view needs it.
  */
-function useAhead(index: ShowcaseIndex, source: ShowcaseSource, idleToo: boolean) {
+function useAhead(index: ShowcaseIndex, source: ShowcaseSource) {
   useEffect(() => {
     const byId = new Map(index.teams.map((t) => [t.session_id, t]));
     const want = (id: string | undefined) => {
@@ -265,30 +266,11 @@ function useAhead(index: ShowcaseIndex, source: ShowcaseSource, idleToo: boolean
     const onIntent = (e: Event) => want(teamOf(e.target));
     document.addEventListener('pointerover', onIntent, { passive: true });
     document.addEventListener('focusin', onIntent);
-    // After the first paint, one at a time, while the page is idle.
-    const queue = idleToo ? [...index.teams] : [];
-    let stop = false;
-    const idle =
-      typeof requestIdleCallback === 'function'
-        ? (f: () => void) => requestIdleCallback(f, { timeout: 2000 })
-        : (f: () => void) => setTimeout(f, 200);
-    const next = () => {
-      if (stop) return;
-      const row = queue.shift();
-      if (!row) return;
-      source.team(row).then(
-        () => idle(next),
-        () => idle(next),
-      );
-    };
-    const start = setTimeout(() => idle(next), 0);
     return () => {
-      stop = true;
-      clearTimeout(start);
       document.removeEventListener('pointerover', onIntent);
       document.removeEventListener('focusin', onIntent);
     };
-  }, [index, source, idleToo]);
+  }, [index, source]);
 }
 
 /**

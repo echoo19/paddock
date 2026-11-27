@@ -183,3 +183,15 @@ describe('single-car replays', () => {
     expect(lapCounterAt(index, 0).lap).toBe(1);
   });
 });
+
+describe('a penalty is named by its source', () => {
+  it('steward, track limits, or both', async () => {
+    const { penaltyLabel, sourceOf } = await import('../src/race/tower');
+    const fmt = (s: number) => `+${s} s`;
+    expect(sourceOf({})).toBe('track_limits');
+    expect(sourceOf({ source: 'stewards' })).toBe('stewards');
+    expect(penaltyLabel(2, 2, fmt)).toBe('Steward penalty +2 s');
+    expect(penaltyLabel(5, 0, fmt)).toBe('Track-limits penalty +5 s');
+    expect(penaltyLabel(7, 2, fmt)).toBe('Penalties +7 s: steward penalty +2 s, track limits +5 s');
+  });
+});

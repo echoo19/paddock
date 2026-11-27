@@ -55,7 +55,10 @@ export function scrubMarks(index: ReplayIndex): ScrubMark[] {
   const penalties = index.penalties.map((e) => ({
     t: e.t_s,
     kind: 'penalty' as const,
-    label: `Track-limits penalty, ${index.cars[e.car]?.name ?? 'car'}, lap ${e.lap ?? '?'}`,
+    label:
+      e.source === 'stewards'
+        ? `Steward penalty, ${index.cars[e.car]?.name ?? 'car'}, from the start`
+        : `Track-limits penalty, ${index.cars[e.car]?.name ?? 'car'}, lap ${e.lap ?? '?'}`,
   }));
   const fastest = index.fastestLaps.map((e) => ({
     t: e.t_s,

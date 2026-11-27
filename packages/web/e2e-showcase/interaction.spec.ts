@@ -100,6 +100,9 @@ async function clickToPaint(
   target: Locator,
   ready: string,
 ): Promise<{ ms: number; frames: number }> {
+  // As a reader does: the pointer rests on the target before it presses.
+  await target.hover();
+  await page.waitForTimeout(150);
   const handle = await target.elementHandle();
   if (!handle) throw new Error('nothing to press');
   return page.evaluate(
@@ -113,7 +116,6 @@ async function clickToPaint(
           else if (frames > 600) resolve({ ms: Infinity, frames });
           else requestAnimationFrame(check);
         };
-        (el as HTMLElement).dispatchEvent(new PointerEvent('pointerover', { bubbles: true }));
         (el as HTMLElement).click();
         requestAnimationFrame(check);
       }),
@@ -128,8 +130,7 @@ test('every main path paints its view from memory within a frame or two of the p
 }, info) => {
   await page.setViewportSize({ width: 1280, height: 720 });
   await open(page, '#/');
-  // The page loads every team's build once it is idle after its first paint.
-  await page.waitForTimeout(1500);
+  await page.waitForTimeout(500);
   const row = page.locator(`[data-testid="leaderboard-row"][data-team="${falseTeam.id}"]`);
   const measure = async (path: string, target: Locator, ready: string) => {
     const t = await clickToPaint(page, target, ready);

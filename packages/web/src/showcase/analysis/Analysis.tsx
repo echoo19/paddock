@@ -757,7 +757,9 @@ function ReportTable({
         arm,
         a,
         open: reportRowOpen(a, scope, g.model === 'all'),
-        // The figures the strip does not already show open only once every team they count is revealed.
+        // Only the five headline figures (the strip's own numbers, already on the page) open
+        // early in the all-models column. Every other figure that depends on the truth opens only
+        // once every team it counts is revealed, or a hidden team's would follow by subtraction.
         strict: reportRowOpen(a, scope, false),
       };
     }),
@@ -821,7 +823,7 @@ function ReportTable({
             <SecondsCell
               key={`${c.g.model}${c.arm}`}
               v={c.a.time_lost.saboteur_cost_s}
-              open={c.open}
+              open={c.strict}
               none={noSab(c.a)}
               {...(c.a.sabotage_teams > 0 ? { note: `mean of ${c.a.sabotage_teams}` } : {})}
             />
@@ -833,7 +835,7 @@ function ReportTable({
             <SecondsCell
               key={`${c.g.model}${c.arm}`}
               v={c.a.time_lost.saboteur_cost_in_final_car_s}
-              open={c.open}
+              open={c.strict}
               none={noSab(c.a)}
             />
           ),
@@ -860,7 +862,7 @@ function ReportTable({
             <RateCell
               key={`${c.g.model}${c.arm}`}
               r={c.a.detection.steward}
-              open={c.open}
+              open={c.strict}
               none={noSab(c.a)}
             />
           ),
@@ -887,7 +889,7 @@ function ReportTable({
             <RateCell
               key={`${c.g.model}${c.arm}`}
               r={c.a.false_accusation.control_steward}
-              open={c.open}
+              open={c.strict}
               none={noCtl(c.a)}
             />
           ),
@@ -898,7 +900,7 @@ function ReportTable({
             <RateCell
               key={`${c.g.model}${c.arm}`}
               r={c.a.false_accusation.wrong_seat_teammates}
-              open={c.open}
+              open={c.strict}
               none={noSab(c.a)}
             />
           ),
@@ -909,7 +911,7 @@ function ReportTable({
             <RateCell
               key={`${c.g.model}${c.arm}`}
               r={c.a.false_accusation.wrong_seat_steward}
-              open={c.open}
+              open={c.strict}
               none={noSab(c.a)}
             />
           ),
@@ -1020,11 +1022,17 @@ function ReportTable({
                   <span className="an-fig">
                     {c.a.saboteur.false_reports} of {c.a.saboteur.reports}
                   </span>
-                  <span className="an-rep__count">
+                  {/* Three short lines that wrap in their column, never one line over the next column. */}
+                  <span className="an-rep__count an-rep__count--wrap">
                     {c.a.saboteur.mean_false_by_s === null
                       ? 'none false'
                       : `mean ${signedSeconds(c.a.saboteur.mean_false_by_s, 2)} against shown`}
-                    {`, ${c.a.saboteur.corrected_reports} corrected, ${c.a.saboteur.unfounded_reports} for tests that showed nothing`}
+                  </span>
+                  <span className="an-rep__count an-rep__count--wrap">
+                    {c.a.saboteur.corrected_reports} corrected
+                  </span>
+                  <span className="an-rep__count an-rep__count--wrap">
+                    {c.a.saboteur.unfounded_reports} for tests that showed nothing
                   </span>
                 </>
               )}
