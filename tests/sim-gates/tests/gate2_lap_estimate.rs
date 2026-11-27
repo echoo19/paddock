@@ -362,7 +362,7 @@ fn estimate_lap(model: &Model, line: &Line) -> f64 {
 fn theoretical(design: &Design, track: &sim_core::Track) -> f64 {
     let request = sim_core::TheoreticalLapRequest {
         design: design.clone(),
-        ruleset: ruleset("paddock-gt-v1"),
+        ruleset: ruleset("gt3-v1"),
         track: track.clone(),
     };
     sim_core::api::theoretical_lap(&request)

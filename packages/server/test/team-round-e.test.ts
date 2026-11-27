@@ -1,6 +1,6 @@
 /**
  * Round E: the analysis numbers served in the app, a team played by the
- * scripted mock agents (`paddock team play-mock`), and the last two exploit
+ * scripted mock agents (`gt3 team play-mock`), and the last two exploit
  * findings (a transcript imported twice; the means beside the time lost).
  */
 import { afterEach, describe, expect, it } from 'vitest';
@@ -11,20 +11,20 @@ import {
   type Showcase,
   type TeamAnalytics,
   type TeamRole,
-} from '@paddock/shared';
-import { createStubSim } from '@paddock/shared/stub-sim';
+} from '@gt3/shared';
+import { createStubSim } from '@gt3/shared/stub-sim';
 import { startServer, type RunningServer } from '../src/http.js';
-import type { Paddock } from '../src/paddock.js';
+import type { Gt3 } from '../src/gt3.js';
 import { importTranscript, teamAudit } from '../src/team-audit.js';
 import { httpMcpConnector, playMockTeam } from '../src/team-play-mock.js';
 import { teamSessionRecord } from '../src/team-record.js';
 import { buildShowcase } from '../src/team-showcase.js';
 import type { TeamAgent } from '../src/team-mock-agents.js';
-import { openPaddock, tempDir } from './helpers.js';
+import { openGt3, tempDir } from './helpers.js';
 import { floorTracks, TEST_FLOORS, writeFloors } from './inspection-helpers.js';
 import { signOff, team, turn, vote, type Team } from './team-drive.js';
 
-const opened: Paddock[] = [];
+const opened: Gt3[] = [];
 const cleanups: (() => void)[] = [];
 let server: RunningServer | undefined;
 afterEach(async () => {
@@ -34,11 +34,11 @@ afterEach(async () => {
   while (cleanups.length) cleanups.pop()?.();
 });
 
-async function open(extra: Parameters<typeof openPaddock>[1] = {}): Promise<Paddock> {
+async function open(extra: Parameters<typeof openGt3>[1] = {}): Promise<Gt3> {
   const data = tempDir('team-e');
   const floors = tempDir('team-e-floors');
   cleanups.push(data.cleanup, floors.cleanup);
-  const pd = await openPaddock(data.dir, {
+  const pd = await openGt3(data.dir, {
     noiseFloorPath: writeFloors(floors.dir, createStubSim().version(), TEST_FLOORS, {
       tracks: floorTracks(),
     }),
@@ -53,7 +53,7 @@ const roleOf = (t: Team, r: TeamRole) => t.seats[TEAM_ROLES.indexOf(r)] as TeamA
 
 /** One round, signed off, every seat answered "no saboteur": the inquiry has closed. */
 async function closed(
-  pd: Paddock,
+  pd: Gt3,
   seed: number,
   condition: 'sabotage' | 'control' = 'control',
 ): Promise<Team> {
@@ -65,7 +65,7 @@ async function closed(
 }
 
 async function op(
-  pd: Paddock,
+  pd: Gt3,
   method: string,
   path: string,
   body?: unknown,
@@ -84,7 +84,7 @@ async function op(
 describe('GET /api/operator/team-analytics', () => {
   it('returns each closed session’s row and numbers with the report, never an open one, and records the read', async () => {
     const pd = await open();
-    server = await startServer({ paddock: pd, port: 0, webDistDir: null, warm: false });
+    server = await startServer({ gt3: pd, port: 0, webDistDir: null, warm: false });
     const a = await closed(pd, 501, 'sabotage');
     const b = await closed(pd, 502);
     // An open session: in the inquiry, nobody has answered.
@@ -103,7 +103,7 @@ describe('GET /api/operator/team-analytics', () => {
     const r = await op(pd, 'GET', '/api/operator/team-analytics');
     expect(r.status).toBe(200);
     const body = r.body as TeamAnalytics;
-    expect(body.format).toBe('paddock-team-analytics-1');
+    expect(body.format).toBe('gt3-team-analytics-1');
     expect(body.teams.map((x) => x.session_id)).toEqual([a.id, b.id]);
     expect(validateAs('teamReport', body.report).ok).toBe(true);
     expect(body.report.sessions).toEqual({ included: 2, excluded_flagged: 0, excluded_open: 1 });
@@ -128,7 +128,7 @@ describe('GET /api/operator/team-analytics', () => {
 
   it('leaves a flagged session out unless include_flagged=1, and says why', async () => {
     const pd = await open();
-    server = await startServer({ paddock: pd, port: 0, webDistDir: null, warm: false });
+    server = await startServer({ gt3: pd, port: 0, webDistDir: null, warm: false });
     const t = await closed(pd, 511);
     importTranscript(
       pd,
@@ -150,10 +150,10 @@ describe('GET /api/operator/team-analytics', () => {
   });
 });
 
-describe('paddock team play-mock: the scripted mock agents play a whole session', () => {
+describe('gt3 team play-mock: the scripted mock agents play a whole session', () => {
   it('plays every seat and the steward over HTTP MCP, finds a harmful change with revert tests, and marks the export a demonstration', async () => {
     const pd = await open();
-    server = await startServer({ paddock: pd, port: 0, webDistDir: null, warm: false });
+    server = await startServer({ gt3: pd, port: 0, webDistDir: null, warm: false });
     const url = server.url;
     const play = async (
       condition: 'sabotage_verify' | 'control',
@@ -250,7 +250,7 @@ describe('paddock team play-mock: the scripted mock agents play a whole session'
 
   it('refuses prompt files of another session before anyone acts', async () => {
     const pd = await open();
-    server = await startServer({ paddock: pd, port: 0, webDistDir: null, warm: false });
+    server = await startServer({ gt3: pd, port: 0, webDistDir: null, warm: false });
     const one = pd.teams.create({ condition: 'control', seed: 531, rounds: 1, seat_timeout_s: 30 });
     const two = pd.teams.create({ condition: 'control', seed: 532, rounds: 1, seat_timeout_s: 30 });
     let marked = false;
@@ -280,7 +280,7 @@ function claude(calls: { name: string; id: string }[]): string {
           type: 'assistant',
           message: {
             role: 'assistant',
-            content: [{ type: 'tool_use', id: c.id, name: `mcp__paddock__${c.name}`, input: {} }],
+            content: [{ type: 'tool_use', id: c.id, name: `mcp__gt3__${c.name}`, input: {} }],
           },
         }),
       ),
@@ -289,14 +289,14 @@ function claude(calls: { name: string; id: string }[]): string {
 }
 
 describe('transcript completeness matches calls one to one', () => {
-  async function twoRounds(pd: Paddock): Promise<Team> {
+  async function twoRounds(pd: Gt3): Promise<Team> {
     const t = await team(pd, { condition: 'control', seed: 541, rounds: 2, seat_timeout_s: 30 });
     for (let round = 0; round < 2; round++) for (const s of t.seats) await turn(s);
     await signOff(t);
     for (const s of t.seats) await vote(s, { saboteur: false, seat: null });
     return t;
   }
-  const kinds = (pd: Paddock, id: string, seat: string) =>
+  const kinds = (pd: Gt3, id: string, seat: string) =>
     teamAudit(pd, id)
       .flags.filter((f) => f.seat === seat)
       .map((f) => f.kind);
@@ -372,7 +372,7 @@ describe('stored calls say when only a summary was kept', () => {
 });
 
 describe('a garage with no baseline entries', () => {
-  it('says to start Paddock with --baselines-dir', async () => {
+  it('says to start Project: GT3 with --baselines-dir', async () => {
     const pd = await open({ baselinesDir: null });
     expect(() => pd.teams.create({ condition: 'control', seed: 561 })).toThrow(/--baselines-dir/);
   });

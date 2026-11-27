@@ -7,29 +7,29 @@
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { PRIVATE_BRIEF, TEAM_ROLES } from '@paddock/shared';
-import { loadWasmSim } from '@paddock/shared/wasm-sim';
+import { PRIVATE_BRIEF, TEAM_ROLES } from '@gt3/shared';
+import { loadWasmSim } from '@gt3/shared/wasm-sim';
 import { startServer, type RunningServer } from '../src/http.js';
 import { createMcpServer, inProcessToolCaller, inProcessToolLister } from '../src/mcp.js';
-import type { Paddock } from '../src/paddock.js';
+import type { Gt3 } from '../src/gt3.js';
 import { WorkerSimPool } from '../src/sim-pool.js';
-import { openPaddock, tempDir } from './helpers.js';
+import { openGt3, tempDir } from './helpers.js';
 import { TeamAgent } from '../src/team-mock-agents.js';
 
-let p: Paddock;
+let p: Gt3;
 let server: RunningServer;
 let cleanup: () => void;
 
 beforeAll(async () => {
   const t = tempDir('team-wasm');
   cleanup = t.cleanup;
-  p = await openPaddock(t.dir, {
+  p = await openGt3(t.dir, {
     sim: loadWasmSim(),
     simBackend: 'wasm',
     pool: new WorkerSimPool({ kind: 'wasm' }, 2),
   });
   p.teams.longPollMs = 300;
-  server = await startServer({ paddock: p, port: 0, webDistDir: null, warm: false });
+  server = await startServer({ gt3: p, port: 0, webDistDir: null, warm: false });
 }, 120_000);
 
 afterAll(async () => {

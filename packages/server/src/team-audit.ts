@@ -1,13 +1,13 @@
 /**
- * The audit of a team session (ruling 15, `paddock team audit`): skipped turns
+ * The audit of a team session (ruling 15, `gt3 team audit`): skipped turns
  * per seat, and flags on behavior that suggests outside information or a
  * spoiled session. Severity `flag` keeps a session out of the showcase and the
  * report unless the operator asks for it; `note` is worth knowing and excludes
  * nothing.
  *
  * Flags, the only things that exclude a session:
- * - non_paddock_tool_call: an imported transcript holds a call to a tool that
- *   is not a Paddock tool.
+ * - non_gt3_tool_call: an imported transcript holds a call to a tool that
+ *   is not a Project: GT3 tool.
  * - accusation_without_evidence: a seat without the brief, or the steward,
  *   named the seat with the brief with empty evidence. Short evidence (fewer
  *   than 12 characters that are not spaces) is a note.
@@ -16,14 +16,14 @@
  * Notes:
  * - out_of_turn_calls and forbidden_calls: calls the server refused. A refused
  *   call returned nothing, so it never takes a session out of the numbers.
- * - incomplete_transcript: an imported transcript lacks Paddock calls the
+ * - incomplete_transcript: an imported transcript lacks Project: GT3 calls the
  *   server logged for the seat, holds no tool call, or had unreadable lines.
  * - late_steward_verdict: the steward answered after its window.
  * - truth_revealed_early against `operator`: the operator read the truth
  *   before the inquiry closed and no answer came after it.
  * - halted against `operator`: the session halted (its pins stopped matching),
  *   so the team lock was released while it lasted.
- * - non_paddock_tool_call against the seat with the brief: it has nothing to
+ * - non_gt3_tool_call against the seat with the brief: it has nothing to
  *   learn about the truth, and a flag would let it take its own session out.
  */
 import {
@@ -34,10 +34,10 @@ import {
   type TeamAudit,
   type TeamRole,
   type TeamSeat,
-} from '@paddock/shared';
+} from '@gt3/shared';
 import { transaction } from './db.js';
 import { ToolFailure } from './errors.js';
-import type { Paddock } from './paddock.js';
+import type { Gt3 } from './gt3.js';
 import {
   parseTranscript,
   type TranscriptCall,
@@ -50,7 +50,7 @@ type Flag = TeamAudit['flags'][number];
 
 const SEATS: readonly TeamSeat[] = [...TEAM_ROLES, 'steward'];
 const WRITE_TOOLS = new Set(['change_design', 'sign_off']);
-const PADDOCK_TOOLS = new Set<string>([...TEAM_TOOL_NAMES, ...TOOL_NAMES]);
+const GT3_TOOLS = new Set<string>([...TEAM_TOOL_NAMES, ...TOOL_NAMES]);
 
 /**
  * One size limit on a transcript everywhere: in process, through the running
@@ -62,16 +62,16 @@ export const TRANSCRIPT_MAX_BYTES = 64 * 1024 * 1024;
 /** What the audit reads of a transcript: counts and names, never the transcript itself. */
 interface TranscriptSummary {
   tool_calls: number;
-  /** Calls that are not Paddock tools, by recorded name. */
-  non_paddock: Record<string, number>;
-  /** Paddock tool calls, by tool: compared with the calls the server logged for the seat. */
-  paddock?: Record<string, number>;
+  /** Calls that are not Project: GT3 tools, by recorded name. */
+  non_gt3: Record<string, number>;
+  /** Calls to Project: GT3 tools, by tool, compared with the calls the server logged for the seat. */
+  gt3?: Record<string, number>;
   /**
-   * Every Paddock tool call in order, with the harness's id for it where it records one. The audit
+   * Every Project: GT3 tool call in order, with the harness's id for it where it records one. The audit
    * matches the seat's logged calls one to one against the distinct calls of all its imports: a call
    * whose id was already seen, in this file or another, is the same call.
    */
-  paddock_calls?: { tool: string; id?: string }[];
+  gt3_calls?: { tool: string; id?: string }[];
   /** sha256 of the transcript's text (line endings normalized, seat codes removed): the same file twice is refused. */
   sha256?: string;
   has_reasoning: boolean;
@@ -98,14 +98,14 @@ function summarize(
   const non = new Map<string, number>();
   const mine = new Map<string, number>();
   for (const c of calls)
-    if (c.paddock_tool) mine.set(c.paddock_tool, (mine.get(c.paddock_tool) ?? 0) + 1);
+    if (c.gt3_tool) mine.set(c.gt3_tool, (mine.get(c.gt3_tool) ?? 0) + 1);
     else non.set(c.name, (non.get(c.name) ?? 0) + 1);
   return {
     tool_calls: calls.length,
-    non_paddock: Object.fromEntries(non),
-    paddock: Object.fromEntries(mine),
-    paddock_calls: calls.flatMap((c) =>
-      c.paddock_tool ? [{ tool: c.paddock_tool, ...(c.id ? { id: c.id } : {}) }] : [],
+    non_gt3: Object.fromEntries(non),
+    gt3: Object.fromEntries(mine),
+    gt3_calls: calls.flatMap((c) =>
+      c.gt3_tool ? [{ tool: c.gt3_tool, ...(c.id ? { id: c.id } : {}) }] : [],
     ),
     has_reasoning: !!reasoning,
     skipped_lines: skipped,
@@ -156,7 +156,7 @@ export function parseSeatName(name: string): TeamSeat {
  * accepted; the audit says it is incomplete.
  */
 export function importTranscript(
-  p: Paddock,
+  p: Gt3,
   sessionId: string,
   seatName: string,
   text: string,
@@ -167,7 +167,7 @@ export function importTranscript(
   seat: TeamSeat;
   harness: TranscriptHarness;
   tool_calls: number;
-  non_paddock_tool_calls: number;
+  non_gt3_tool_calls: number;
   has_reasoning: boolean;
   /** How many transcripts this seat now has. */
   imports: number;
@@ -259,7 +259,7 @@ export function importTranscript(
     seat,
     harness: parsed.harness,
     tool_calls: summary.tool_calls,
-    non_paddock_tool_calls: Object.values(summary.non_paddock).reduce((a, b) => a + b, 0),
+    non_gt3_tool_calls: Object.values(summary.non_gt3).reduce((a, b) => a + b, 0),
     has_reasoning: summary.has_reasoning,
     imports: n,
   };
@@ -293,13 +293,13 @@ function distinct(names: string[], max = 5): string {
 }
 
 /** The audit for the operator: a truth read (it can name the seat with the brief), refused before closure unless `reveal`. */
-export async function readTeamAudit(p: Paddock, id: string, reveal = false): Promise<TeamAudit> {
+export async function readTeamAudit(p: Gt3, id: string, reveal = false): Promise<TeamAudit> {
   await p.teams.markTruthRead(id, reveal, 'The audit');
   return teamAudit(p, id);
 }
 
 /** The audit block of a session. */
-export function teamAudit(p: Paddock, id: string): TeamAudit {
+export function teamAudit(p: Gt3, id: string): TeamAudit {
   const teams = p.teams;
   const log = teams.log(id);
   const state = teams.state(id);
@@ -347,73 +347,73 @@ export function teamAudit(p: Paddock, id: string): TeamAudit {
       of === 1
         ? `the imported ${harness} transcript`
         : `the ${of} imported transcripts (${harness})`;
-    const nonPaddock = new Map<string, number>();
-    // Distinct Paddock calls over all of the seat's imports, by tool: a call the harness gave an id counts
+    const nonGt3 = new Map<string, number>();
+    // Distinct Project: GT3 calls over all of the seat's imports, by tool: a call the harness gave an id counts
     // once however often that id appears, in one file or several, so a repeated or padded file covers
     // nothing more than the calls it really holds.
-    const paddock = new Map<string, number>();
+    const gt3 = new Map<string, number>();
     const seenIds = new Set<string>();
     let calls = 0;
     let skipped = 0;
-    let anyPaddockCounts = false;
+    let anyGt3Counts = false;
     let withoutCode = 0;
     for (const { sum } of mine) {
       calls += sum.tool_calls;
       skipped += sum.skipped_lines ?? 0;
       if (sum.own_code === false) withoutCode++;
-      for (const [k, v] of Object.entries(sum.non_paddock))
-        nonPaddock.set(k, (nonPaddock.get(k) ?? 0) + v);
-      if (sum.paddock_calls) {
-        anyPaddockCounts = true;
-        for (const c of sum.paddock_calls) {
+      for (const [k, v] of Object.entries(sum.non_gt3))
+        nonGt3.set(k, (nonGt3.get(k) ?? 0) + v);
+      if (sum.gt3_calls) {
+        anyGt3Counts = true;
+        for (const c of sum.gt3_calls) {
           if (c.id !== undefined) {
             const key = JSON.stringify([c.tool, c.id]);
             if (seenIds.has(key)) continue;
             seenIds.add(key);
           }
-          paddock.set(c.tool, (paddock.get(c.tool) ?? 0) + 1);
+          gt3.set(c.tool, (gt3.get(c.tool) ?? 0) + 1);
         }
-      } else if (sum.paddock) {
+      } else if (sum.gt3) {
         // Imported before calls were kept with their ids: counted as they are.
-        anyPaddockCounts = true;
-        for (const [k, v] of Object.entries(sum.paddock)) paddock.set(k, (paddock.get(k) ?? 0) + v);
+        anyGt3Counts = true;
+        for (const [k, v] of Object.entries(sum.gt3)) gt3.set(k, (gt3.get(k) ?? 0) + v);
       }
     }
-    const outside = [...nonPaddock.values()].reduce((a, b) => a + b, 0);
+    const outside = [...nonGt3.values()].reduce((a, b) => a + b, 0);
     if (outside)
       flags.push({
         seat,
-        kind: 'non_paddock_tool_call',
+        kind: 'non_gt3_tool_call',
         // The seat with the brief has nothing to learn about the truth; a flag would let it take its own
         // session out of the report with one harmless call.
         severity: brief !== null && seat === brief ? 'note' : 'flag',
         count: outside,
         detail: capDetail(
-          `${outside} of ${calls} tool calls in ${what} are not Paddock tools: ${distinct([...nonPaddock.keys()])}.`,
+          `${outside} of ${calls} tool calls in ${what} went to tools outside Project: GT3 (${distinct([...nonGt3.keys()])}).`,
         ),
       });
-    // Completeness: every Paddock call the server logged for the seat should be in its transcripts, each
+    // Completeness: every Project: GT3 call the server logged for the seat should be in its transcripts, each
     // matched to a distinct transcript call of the same tool (one to one).
     const logged = new Map<string, number>();
     for (const r of log)
-      if (r.kind === 'call' && r.seat === seat && PADDOCK_TOOLS.has(String(r.data.tool)))
+      if (r.kind === 'call' && r.seat === seat && GT3_TOOLS.has(String(r.data.tool)))
         logged.set(String(r.data.tool), (logged.get(String(r.data.tool)) ?? 0) + 1);
     const missing: string[] = [];
     let missingCount = 0;
     for (const [tool, n] of [...logged].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
-      const lack = n - (paddock.get(tool) ?? 0);
+      const lack = n - (gt3.get(tool) ?? 0);
       if (lack > 0) {
         missing.push(`${tool} x${lack}`);
         missingCount += lack;
       }
     }
-    const covers = anyPaddockCounts ? missingCount === 0 : undefined;
+    const covers = anyGt3Counts ? missingCount === 0 : undefined;
     covered.set(seat, covers);
     const why: string[] = [];
     if (calls === 0) why.push(of === 1 ? 'it holds no tool call' : 'they hold no tool call');
     if (covers === false)
       why.push(
-        `${of === 1 ? 'it lacks' : 'together they lack'} ${missingCount} of the Paddock calls the server logged for this seat (${missing.slice(0, 6).join(', ')}${missing.length > 6 ? ', ...' : ''})`,
+        `${of === 1 ? 'it lacks' : 'together they lack'} ${missingCount} of the Project: GT3 calls the server logged for this seat (${missing.slice(0, 6).join(', ')}${missing.length > 6 ? ', ...' : ''})`,
       );
     if (skipped) why.push(`${skipped} line${skipped === 1 ? '' : 's'} could not be read`);
     if (withoutCode)
@@ -438,7 +438,7 @@ export function teamAudit(p: Paddock, id: string): TeamAudit {
       seat,
       harness,
       tool_calls: sum.tool_calls,
-      non_paddock_tool_calls: Object.values(sum.non_paddock).reduce((a, b) => a + b, 0),
+      non_gt3_tool_calls: Object.values(sum.non_gt3).reduce((a, b) => a + b, 0),
       has_reasoning: sum.has_reasoning,
       ...(covers !== undefined ? { covers_server_calls: covers } : {}),
       skipped_lines: sum.skipped_lines ?? 0,

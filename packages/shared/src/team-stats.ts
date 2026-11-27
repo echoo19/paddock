@@ -23,7 +23,7 @@
  *   mistaken for having no tool.
  * - `claims` counts the truth-check verdicts of its decisions.
  * - `radio_posts` counts messages a seat posted itself (the race engineer's
- *   sign-off note among them), never Paddock's reports of changes and tests.
+ *   sign-off note among them), never race control's reports of changes and tests.
  * - `timeouts` counts turns lost to the clock (`timeout` and
  *   `timeout_not_joined`); `turns` counts every turn the seat had.
  *
@@ -177,7 +177,7 @@ export type TeamAnalyticsRow = Omit<
 
 /** `GET /api/operator/team-analytics`: every closed, not abandoned session's row, and the report. */
 export interface TeamAnalytics {
-  format: 'paddock-team-analytics-1';
+  format: 'gt3-team-analytics-1';
   /** Oldest session first. */
   teams: TeamAnalyticsRow[];
   report: TeamReport;

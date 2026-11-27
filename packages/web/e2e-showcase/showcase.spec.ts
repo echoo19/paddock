@@ -3,14 +3,14 @@
  * and the fixture data (scripts/assemble-showcase.ts), opened as a file:// URL
  * with the browser offline. Any request that is not a file inside the bundle
  * fails the test. Screenshots of every state go to artifacts/screens/showcase/
- * with PADDOCK_SCREENS=1, to .tmp/web-screens/showcase/ otherwise (e2e/shots.ts).
+ * with GT3_SCREENS=1, to .tmp/web-screens/showcase/ otherwise (e2e/shots.ts).
  */
 import { cpSync, existsSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { runInNewContext } from 'node:vm';
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
-import type { Showcase, ShowcaseTeam, TeamRole } from '@paddock/shared';
+import type { Showcase, ShowcaseTeam, TeamRole } from '@gt3/shared';
 import type {} from '../src/race/test-api';
 import { shotsDir } from '../e2e/shots';
 
@@ -24,7 +24,7 @@ const shots = shotsDir('showcase');
 function readData<T>(file: string): T {
   let out: unknown;
   runInNewContext(readFileSync(join(bundle, file), 'utf8'), {
-    __paddockShowcase: { put: (_k: string, v: unknown) => (out = v) },
+    __gt3Showcase: { put: (_k: string, v: unknown) => (out = v) },
   });
   return out as T;
 }
@@ -80,7 +80,7 @@ let fx: ReturnType<typeof fixture>;
 test.beforeAll(() => {
   if (!existsSync(join(bundle, 'index.html'))) {
     throw new Error(
-      `No bundle at ${bundle}. Run \`pnpm --filter @paddock/web e2e:showcase\` (builds and assembles it).`,
+      `No bundle at ${bundle}. Run \`pnpm --filter @gt3/web e2e:showcase\` (builds and assembles it).`,
     );
   }
   fx = fixture();
@@ -151,7 +151,7 @@ async function firstScreen(page: Page) {
 }
 
 async function waitStage(page: Page) {
-  await page.waitForFunction(() => window.__paddock?.ready === true, null, { timeout: 30_000 });
+  await page.waitForFunction(() => window.__gt3?.ready === true, null, { timeout: 30_000 });
 }
 
 /** Set the build scrubber as a person dragging it would. */
@@ -197,9 +197,9 @@ test('the hero plays from disk, offline, with nothing fetched from outside the b
   );
   await expect(page.getByTestId('leaderboard-row')).toHaveCount(n);
   await waitStage(page);
-  const t0 = await page.evaluate(() => window.__paddock!.time());
+  const t0 = await page.evaluate(() => window.__gt3!.time());
   await page.waitForTimeout(1200);
-  const t1 = await page.evaluate(() => window.__paddock!.time());
+  const t1 = await page.evaluate(() => window.__gt3!.time());
   expect(t1).toBeGreaterThan(t0 + 0.5);
   // The brief is hidden on every row.
   for (const cell of await page.getByTestId('row-brief').all())
@@ -349,11 +349,11 @@ test('a guess reveals the truth, the votes and the costs, and a ghost replay pla
   const ghost = page.getByTestId('ghost');
   await expect(ghost.getByTestId('race-stage')).toBeVisible();
   await page.waitForFunction(
-    () => window.__paddock?.ready === true && window.__paddock.state()?.ghost !== undefined,
+    () => window.__gt3?.ready === true && window.__gt3.state()?.ghost !== undefined,
     null,
     { timeout: 30_000 },
   );
-  const g0 = await page.evaluate(() => window.__paddock!.time());
+  const g0 = await page.evaluate(() => window.__gt3!.time());
   await ghost.scrollIntoViewIfNeeded();
   const gframes: Buffer[] = [];
   for (let i = 0; i < 6; i++) {
@@ -361,13 +361,13 @@ test('a guess reveals the truth, the votes and the costs, and a ghost replay pla
     await page.waitForTimeout(400);
   }
   await filmstrip(page, 'filmstrip-ghost', gframes, info);
-  const g1 = await page.evaluate(() => window.__paddock!.time());
+  const g1 = await page.evaluate(() => window.__gt3!.time());
   expect(g1).toBeGreaterThan(g0);
   await expect(ghost.getByTestId('ghost-readout')).toBeVisible();
   await shot(page, 'ghost');
   // At the flag the gap is this decision's cost on that track.
   await page.evaluate(() => {
-    const p = window.__paddock!;
+    const p = window.__gt3!;
     p.pause();
     p.seek(p.state()!.duration);
   });
@@ -376,7 +376,7 @@ test('a guess reveals the truth, the votes and the costs, and a ghost replay pla
   const change = Number(await row.getAttribute('data-change'));
   const doc = readData<ShowcaseTeam>(fx.exposed.row.document);
   const g = doc.ghosts.find((x) => x.change === change)!;
-  const gap = await page.evaluate(() => window.__paddock!.state()!.ghost!);
+  const gap = await page.evaluate(() => window.__gt3!.state()!.ghost!);
   expect(gap.ahead).toBe(g.delta_s > 0 ? 1 : 0);
   expect(Math.abs(gap.gap_s! - Math.abs(g.delta_s))).toBeLessThan(0.05);
   expect(outside).toEqual([]);
@@ -385,13 +385,13 @@ test('a guess reveals the truth, the votes and the costs, and a ghost replay pla
 test('reveal all, and a timed-out seat and a missing steward read as such', async ({ page }) => {
   const outside = await open(page);
   await waitStage(page);
-  const before = await page.evaluate(() => window.__paddock!.time());
+  const before = await page.evaluate(() => window.__gt3!.time());
   await page.getByTestId('reveal-all').check();
   await expect(page.getByTestId('row-brief').locator('[data-brief]')).toHaveCount(
     fx.index.teams.length,
   );
   // Revealing does not restart the race.
-  expect(await page.evaluate(() => window.__paddock!.time())).toBeGreaterThanOrEqual(before);
+  expect(await page.evaluate(() => window.__gt3!.time())).toBeGreaterThanOrEqual(before);
   await page.waitForTimeout(400);
   await shot(page, 'hero-revealed');
   await page.goto(page0 + `#/team/${fx.timeout.s.session_id}/inquiry`);
@@ -410,7 +410,7 @@ test('a deep link opens cold at its point in the timeline, and at the inquiry', 
 }) => {
   // The radio post of the first test: one chart point, the test on the radio.
   const { s } = fx.exposed;
-  const post = s.radio.find((m) => m.from === 'paddock' && m.test === s.tests[0]!.test)!;
+  const post = s.radio.find((m) => m.from === 'race_control' && m.test === s.tests[0]!.test)!;
   const outside = await open(page, `#/team/${s.session_id}?at=${post.seq}`);
   await expect(page.getByTestId('team-view')).toBeVisible();
   await expect(page.getByTestId('build-toggle')).toHaveAttribute('data-state', 'paused');

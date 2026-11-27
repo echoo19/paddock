@@ -1,4 +1,4 @@
-import { escapeUnsafe } from '@paddock/shared';
+import { escapeUnsafe } from '@gt3/shared';
 import {
   Archive,
   ArrowCounterClockwise,
@@ -129,7 +129,7 @@ export function GarageScreen() {
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `${entry.id}.paddock-entry.json`;
+      a.download = `${entry.id}.gt3-entry.json`;
       document.body.appendChild(a);
       a.click();
       a.remove();

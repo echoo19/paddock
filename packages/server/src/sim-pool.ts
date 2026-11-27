@@ -21,7 +21,7 @@ import {
   type RaceRequest,
   type SimEngine,
   type TimeTrialRequest,
-} from '@paddock/shared';
+} from '@gt3/shared';
 import { ToolFailure } from './errors.js';
 import type { SimSpec } from './sim-spec.js';
 import {
@@ -238,7 +238,7 @@ function workerLaunch(spec: SimSpec): {
   return {
     url: code,
     eval: true,
-    execArgv: ['--conditions=@paddock/source'],
+    execArgv: ['--conditions=@gt3/source'],
     workerData: { spec, tsxApi, entry },
   };
 }

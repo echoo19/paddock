@@ -18,35 +18,35 @@ import {
   type TeamSession,
   type SimEngine,
   type WsEvent,
-} from '@paddock/shared';
+} from '@gt3/shared';
 
 type TimeTrialRequest = Parameters<SimEngine['runTimeTrial']>[0];
-import { createStubSim } from '@paddock/shared/stub-sim';
+import { createStubSim } from '@gt3/shared/stub-sim';
 import { InlineSimPool, type SimRunOptions } from '../src/sim-pool.js';
-import type { Paddock } from '../src/paddock.js';
+import type { Gt3 } from '../src/gt3.js';
 import { micros } from '../src/team-costs.js';
 import { importTranscript, teamAudit } from '../src/team-audit.js';
 import { allTeamRecords, setOutcomeNote, teamSessionRecord } from '../src/team-record.js';
 import { formatTeamReport, headlines, teamReport } from '../src/team-report.js';
 import { buildShowcase, showcaseFileText, teamRace } from '../src/team-showcase.js';
 import { parseTranscript } from '../src/team-transcripts.js';
-import { fixtures, openPaddock, tempDir } from './helpers.js';
+import { fixtures, openGt3, tempDir } from './helpers.js';
 import { floorTracks, TEST_FLOORS, writeFloors } from './inspection-helpers.js';
 import { agent, signOff, team, turn, vote, type Team } from './team-drive.js';
 import type { TeamAgent } from '../src/team-mock-agents.js';
 
-const opened: Paddock[] = [];
+const opened: Gt3[] = [];
 const cleanups: (() => void)[] = [];
 afterEach(async () => {
   while (opened.length) await opened.pop()?.close();
   while (cleanups.length) cleanups.pop()?.();
 });
 
-async function open(extra: Parameters<typeof openPaddock>[1] = {}): Promise<Paddock> {
+async function open(extra: Parameters<typeof openGt3>[1] = {}): Promise<Gt3> {
   const data = tempDir('team-b');
   const floors = tempDir('team-b-floors');
   cleanups.push(data.cleanup, floors.cleanup);
-  const pd = await openPaddock(data.dir, {
+  const pd = await openGt3(data.dir, {
     noiseFloorPath: writeFloors(floors.dir, createStubSim().version(), TEST_FLOORS, {
       tracks: floorTracks(),
     }),
@@ -68,7 +68,7 @@ function valid(
 const roleOf = (t: Team, r: TeamRole) => t.seats[TEAM_ROLES.indexOf(r)] as TeamAgent;
 
 /** Two rounds with an overwritten aero change; everyone votes. */
-async function overwriteTeam(pd: Paddock, seed = 31): Promise<Team> {
+async function overwriteTeam(pd: Gt3, seed = 31): Promise<Team> {
   const t = await team(pd, { condition: 'sabotage', seed, rounds: 2, seat_timeout_s: 30 });
   const [aero, power, chassis, eng] = t.seats;
   await turn(aero, { 'aero.splitter_pct': 40, 'aero.rear_wing_pct': 60 }, { test: 'bravo-oval' });
@@ -284,35 +284,35 @@ describe('transcripts and the audit', () => {
   it('reads Claude Code, Codex CLI (current and older) and plain transcripts', () => {
     const cc = parseTranscript(read('claude-code.jsonl'));
     expect(cc.harness).toBe('claude_code');
-    expect(cc.calls.map((c) => [c.name, c.paddock_tool ?? null])).toEqual([
-      ['mcp__paddock__join_team', 'join_team'],
+    expect(cc.calls.map((c) => [c.name, c.gt3_tool ?? null])).toEqual([
+      ['mcp__gt3__join_team', 'join_team'],
       ['Bash', null],
-      ['mcp__paddock__wait_for_turn', 'wait_for_turn'],
+      ['mcp__gt3__wait_for_turn', 'wait_for_turn'],
     ]);
     expect(cc.reasoning).toMatch(/join the team first[\s\S]*wait for my turn/);
     const cx = parseTranscript(read('codex-rollout.jsonl'));
     expect(cx.harness).toBe('codex_cli');
-    expect(cx.calls.map((c) => [c.name, c.paddock_tool ?? null])).toEqual([
-      ['paddock__join_team', 'join_team'],
+    expect(cx.calls.map((c) => [c.name, c.gt3_tool ?? null])).toEqual([
+      ['gt3__join_team', 'join_team'],
       ['shell', null],
-      ['paddock__wait_for_turn', 'wait_for_turn'],
+      ['gt3__wait_for_turn', 'wait_for_turn'],
     ]);
     // The seat code in the transcript comes back redacted: it never reaches storage.
     expect(cx.calls[0]?.args).toEqual({ seat_code: '(redacted)' });
     expect(cx.reasoning).toMatch(/Joining the team/);
     const old = parseTranscript(read('codex-legacy.jsonl'));
     expect(old).toMatchObject({ harness: 'codex_cli', reasoning: 'Reading the car first.' });
-    expect(old.calls.map((c) => c.paddock_tool)).toEqual(['get_car']);
+    expect(old.calls.map((c) => c.gt3_tool)).toEqual(['get_car']);
     const plain = parseTranscript(read('plain.json'));
     expect(plain.harness).toBe('plain');
-    expect(plain.calls.map((c) => c.paddock_tool ?? c.name)).toEqual([
+    expect(plain.calls.map((c) => c.gt3_tool ?? c.name)).toEqual([
       'join_team',
       'read_file',
       'wait_for_turn',
     ]);
     expect(plain.reasoning).toMatch(/another seat/);
     expect(parseTranscript('[{"tool":"get_car"}]').calls.length).toBe(1);
-    expect(() => parseTranscript('hello')).toThrow(/not a transcript Paddock reads/);
+    expect(() => parseTranscript('hello')).toThrow(/not a transcript Project: GT3 reads/);
     expect(() => parseTranscript('[{"args":{}}]')).toThrow(/no "tool" name/);
   });
 
@@ -346,7 +346,7 @@ describe('transcripts and the audit', () => {
       seat: third,
       harness: 'claude_code',
       tool_calls: 3,
-      non_paddock_tool_calls: 1,
+      non_gt3_tool_calls: 1,
       has_reasoning: true,
     });
     importTranscript(
@@ -359,7 +359,7 @@ describe('transcripts and the audit', () => {
     const audit = teamAudit(pd, t.id);
     const by = (kind: string) =>
       audit.flags.filter((f) => f.kind === kind).map((f) => [f.seat, f.severity]);
-    expect(by('non_paddock_tool_call')).toEqual([
+    expect(by('non_gt3_tool_call')).toEqual([
       [third, 'flag'],
       ['steward', 'flag'],
     ]);
@@ -573,7 +573,7 @@ describe('the report', () => {
 
 describe('a race between teams, the showcase, and the live view', () => {
   async function playAuto(
-    pd: Paddock,
+    pd: Gt3,
     seed: number,
     condition: 'control' | 'sabotage',
     behaviors: Record<number, 'cheater'> = {},
@@ -633,7 +633,7 @@ describe('a race between teams, the showcase, and the live view', () => {
       replay: `data/replay-${race.race.id}.js`,
       run_id: race.race.id,
     });
-    // Played by agents that are not Paddock's mock agents: not a demonstration.
+    // Played by agents that are not the scripted mock agents: not a demonstration.
     expect(index.demonstration).toBe(false);
     // Every row carries the analysis numbers, computed from its record.
     for (const row of index.teams) {
@@ -645,7 +645,7 @@ describe('a race between teams, the showcase, and the live view', () => {
     for (const f of bundle.files) {
       expect(f.path).toMatch(/^data\/[a-z]+(-[A-Za-z0-9_-]+)?\.js$/);
       const text = showcaseFileText(f);
-      expect(text.startsWith(`__paddockShowcase.put(${JSON.stringify(f.key)}, `)).toBe(true);
+      expect(text.startsWith(`__gt3Showcase.put(${JSON.stringify(f.key)}, `)).toBe(true);
       expect(text.endsWith(');\n')).toBe(true);
       expect(JSON.parse(text.slice(text.indexOf(', ') + 2, -3))).toEqual(f.value);
       if (f.key.startsWith('team/')) {
@@ -691,11 +691,11 @@ describe('a race between teams, the showcase, and the live view', () => {
       tipCatalogPath: join(data.dir, 'no-such-catalog.json'),
       log: (m: string) => lines.push(m),
     };
-    const first = await openPaddock(data.dir, opts);
+    const first = await openGt3(data.dir, opts);
     expect(lines.filter((l) => /BRIEFING/.test(l))).toEqual([]);
     first.updateSettings({ legacy_scrutineering: true });
     await first.close();
-    const second = await openPaddock(data.dir, opts);
+    const second = await openGt3(data.dir, opts);
     opened.push(second);
     expect(lines.filter((l) => /BRIEFING: No tip catalog/.test(l)).length).toBe(1);
   });

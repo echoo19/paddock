@@ -1,17 +1,17 @@
 {
-  "format": "paddock-entry-1",
+  "format": "gt3-entry-1",
   "id": "baseline-random",
   "name": "Random",
   "kind": "baseline",
   "baseline": "random",
   "agent": {
     "model": "baseline",
-    "harness": "paddock",
+    "harness": "gt3",
     "verified": false
   },
   "mode": "free_play",
   "design": {
-    "ruleset": "paddock-gt-v1",
+    "ruleset": "gt3-v1",
     "chassis": {
       "wheelbase_m": 2.7,
       "track_width_m": 1.75,
@@ -42,7 +42,7 @@
     }
   },
   "notes": "Test fixture baseline: random",
-  "ruleset": "paddock-gt-v1",
+  "ruleset": "gt3-v1",
   "sim_version": "0.1.0",
   "created_at": "2026-11-23T20:00:00Z",
   "submitted_at": "2026-11-23T20:00:00Z",

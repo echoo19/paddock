@@ -11,7 +11,7 @@ import { join } from 'node:path';
 import { runInNewContext } from 'node:vm';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import type { ShowcaseTeam, TeamSession, WsEvent } from '@paddock/shared';
+import type { ShowcaseTeam, TeamSession, WsEvent } from '@gt3/shared';
 import { DataProvider } from '../src/data/hooks';
 import { FixtureDataSource } from '../src/data/fixture-source';
 import type { DataSource } from '../src/data/types';
@@ -36,7 +36,7 @@ const teamsDir = join(dataDir, 'teams');
 function readData(file: string): { key: string; value: unknown } {
   let out: { key: string; value: unknown } | undefined;
   runInNewContext(readFileSync(join(showcaseDir, file), 'utf8'), {
-    __paddockShowcase: { put: (key: string, value: unknown) => (out = { key, value }) },
+    __gt3Showcase: { put: (key: string, value: unknown) => (out = { key, value }) },
   });
   if (!out) throw new Error(`${file} put nothing`);
   return out;
@@ -277,7 +277,7 @@ function watch() {
       scripts.push(src);
       const file = src.replace(/^.*data\//, '');
       const { key, value } = readData(file);
-      window.__paddockShowcase?.put(key, value);
+      window.__gt3Showcase?.put(key, value);
       queueMicrotask(() => n.dispatchEvent(new Event('load')));
       return n;
     }
@@ -344,7 +344,7 @@ describe('an open session: no truth until the operator reveals it, after a secon
       // Nothing was asked of the bundle's records, and none of it is held.
       expect(w.scripts).toEqual([]);
       expect(
-        Object.keys(window.__paddockShowcase?.d ?? {}).filter((k) => k.startsWith('team/')),
+        Object.keys(window.__gt3Showcase?.d ?? {}).filter((k) => k.startsWith('team/')),
       ).toEqual([]);
       expect(w.fetched.filter((u) => /export|truth|audit|log/.test(u))).toEqual([]);
       const page = document.body.textContent ?? '';

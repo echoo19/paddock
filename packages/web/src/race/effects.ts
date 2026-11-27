@@ -11,7 +11,7 @@
  * - off-track flag: dust from every wheel
  * - contact events: a burst of sparks at the event position, sized by intensity
  */
-import { CH, FLAG } from '@paddock/shared';
+import { CH, FLAG } from '@gt3/shared';
 import { frameAt, frameChannel, wheelPositions, type ReplayIndex } from './replay-index';
 
 /** The longest a puff lives (a lockup's plume), replay seconds. */

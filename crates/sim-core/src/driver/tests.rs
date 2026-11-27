@@ -16,7 +16,7 @@ use crate::{
     Track, TrackKind, api,
 };
 
-const RULES: &str = include_str!("../../../../rules/paddock-gt-v1.json");
+const RULES: &str = include_str!("../../../../rules/gt3-v1.json");
 const REFERENCE: &str = include_str!("../../../../schemas/examples/design.reference.json");
 const TRACKS: [&str; 3] = [
     include_str!("../../../../tracks/copper-quay.json"),
@@ -1174,7 +1174,7 @@ fn a_crawling_car_does_not_flip_its_steering_every_step() {
     // feedback had a per-step loop gain above one, the steer alternated sign every step, and
     // the scrub cancelled all the drive; the car crawled at 7-9 km/h and timed out.
     let design: Design = serde_json::from_value(json!({
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": { "wheelbase_m": 3.2, "track_width_m": 1.719,
                      "weight_dist_front_pct": 45.588, "roll_stiffness_front_pct": 46.861 },
         "powertrain": { "engine_tier": 2, "drivetrain": "AWD", "gear_ratios": [0.5],

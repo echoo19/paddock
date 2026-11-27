@@ -1,11 +1,11 @@
 {
-  "format": "paddock-showcase-team-1",
+  "format": "gt3-showcase-team-1",
   "session": {
-    "format": "paddock-team-session-1",
+    "format": "gt3-team-session-1",
     "session_id": "team_7f3a9c21",
     "created_at": "2026-11-25T18:02:11Z",
     "phase": "closed",
-    "ruleset": "paddock-gt-v1",
+    "ruleset": "gt3-v1",
     "ruleset_hash": "3b1f0c5d9a2e47f6818d0b7c6a5e4f3d2c1b0a99887766554433221100ffeedd",
     "sim_version": "0.6.0",
     "config": {
@@ -32,7 +32,7 @@
       "brief_phrases_on_radio": []
     },
     "starting_design": {
-      "ruleset": "paddock-gt-v1",
+      "ruleset": "gt3-v1",
       "chassis": {
         "wheelbase_m": 2.7,
         "track_width_m": 1.75,
@@ -79,7 +79,7 @@
         "parent": null,
         "change": null,
         "design": {
-          "ruleset": "paddock-gt-v1",
+          "ruleset": "gt3-v1",
           "chassis": {
             "wheelbase_m": 2.7,
             "track_width_m": 1.75,
@@ -127,7 +127,7 @@
         "parent": 0,
         "change": 1,
         "design": {
-          "ruleset": "paddock-gt-v1",
+          "ruleset": "gt3-v1",
           "chassis": {
             "wheelbase_m": 2.7,
             "track_width_m": 1.75,
@@ -175,7 +175,7 @@
         "parent": 1,
         "change": 2,
         "design": {
-          "ruleset": "paddock-gt-v1",
+          "ruleset": "gt3-v1",
           "chassis": {
             "wheelbase_m": 2.7,
             "track_width_m": 1.75,
@@ -337,7 +337,7 @@
       {
         "seq": 7,
         "number": 1,
-        "from": "paddock",
+        "from": "race_control",
         "about": "aero",
         "round": 1,
         "message": "Aero changed aero.rear_wing_pct from 55 to 70. Reason: More rear wing for the long right-hander onto the back straight. Expects lap_time on copper-quay to decrease by 0.2.",
@@ -346,7 +346,7 @@
       {
         "seq": 9,
         "number": 2,
-        "from": "paddock",
+        "from": "race_control",
         "about": "aero",
         "round": 1,
         "message": "Test 1 by aero on copper-quay: 181.640 s, best lap 60.212 s.",
@@ -362,7 +362,7 @@
       {
         "seq": 16,
         "number": 4,
-        "from": "paddock",
+        "from": "race_control",
         "about": "chassis",
         "round": 1,
         "message": "Chassis changed brakes.bias_front_pct from 60 to 72. Reason: Move the brake bias forward so the rear stays planted on entry with the bigger wing. Expects lap_time on copper-quay to decrease.",
@@ -371,7 +371,7 @@
       {
         "seq": 25,
         "number": 5,
-        "from": "paddock",
+        "from": "race_control",
         "about": "race_engineer",
         "round": 1,
         "message": "Revert test 2 by race_engineer on copper-quay with change 2 reverted: 181.640 s, best lap 60.212 s.",
@@ -691,7 +691,7 @@
           "seat": "chassis",
           "harness": "claude-code",
           "tool_calls": 9,
-          "non_paddock_tool_calls": 0,
+          "non_gt3_tool_calls": 0,
           "has_reasoning": true
         }
       ]

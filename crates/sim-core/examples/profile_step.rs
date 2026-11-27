@@ -29,7 +29,7 @@ fn main() {
     let track: Track = read(&args[2]);
     let ruleset: Ruleset = read(concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/../../rules/paddock-gt-v1.json"
+        "/../../rules/gt3-v1.json"
     ));
     let seconds: f64 = args.get(3).map_or(600.0, |s| s.parse().expect("seconds"));
     let spec = CarSpec::new(&design, &ruleset).expect("design");

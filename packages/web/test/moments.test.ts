@@ -5,7 +5,7 @@
  * two cars.
  */
 import { describe, expect, it } from 'vitest';
-import type { Replay } from '@paddock/shared';
+import type { Replay } from '@gt3/shared';
 import { buildReplayIndex } from '../src/race/replay-index';
 import {
   CONTACT_MOMENT_INTENSITY,

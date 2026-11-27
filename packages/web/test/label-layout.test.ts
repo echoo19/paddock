@@ -6,7 +6,7 @@
  * from frame to frame: a label does not flick between slots.
  */
 import { describe, expect, it } from 'vitest';
-import { parse, type RaceResult } from '@paddock/shared';
+import { parse, type RaceResult } from '@gt3/shared';
 import { worldToScreen, type CameraMode, type View } from '../src/race/camera';
 import { renderedView } from '../src/pixel/pixel-camera';
 import { layoutLabels, stageLabelLayout, type LabelPlacement } from '../src/race/label-layout';

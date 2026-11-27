@@ -3,7 +3,7 @@
  * (schemas/team-session.schema.json), built from the stored session: its
  * config and log, the truth once it may be shown, the decision costs once
  * computed, and the audit. `GET /api/operator/teams/:id/export` and
- * `paddock team export` return it; the report and the showcase read it.
+ * `gt3 team export` return it; the report and the showcase read it.
  *
  * What it holds before the inquiry closes: everything the team could see,
  * plus the tool calls, but no inquiry answer (nor the arguments of an
@@ -18,9 +18,9 @@ import {
   type TeamSeat,
   type TeamReport,
   type TeamSession,
-} from '@paddock/shared';
+} from '@gt3/shared';
 import { ToolFailure } from './errors.js';
-import type { Paddock } from './paddock.js';
+import type { Gt3 } from './gt3.js';
 import { teamAudit } from './team-audit.js';
 import { reportSessions, teamReport } from './team-report.js';
 import { changeOf, radioOf, testOf, turnOf } from './team-shapes.js';
@@ -33,7 +33,7 @@ export interface RecordOptions {
 
 /** The operator's note on a session's outcome (ruling 13). */
 export function setOutcomeNote(
-  p: Paddock,
+  p: Gt3,
   id: string,
   note: unknown,
 ): { session_id: string; note: string } {
@@ -53,24 +53,24 @@ export function setOutcomeNote(
   return { session_id: id, note: note.trim() };
 }
 
-function outcomeNote(p: Paddock, id: string): string | undefined {
+function outcomeNote(p: Gt3, id: string): string | undefined {
   const row = p.db.prepare('SELECT note FROM team_notes WHERE session_id = ?').get(id) as
     { note: string } | undefined;
   return row?.note;
 }
 
 /** True when the session's truth, answers and outcome may be in its record. */
-export function truthOut(p: Paddock, id: string): boolean {
+export function truthOut(p: Gt3, id: string): boolean {
   const s = p.teams.state(id);
   return s.phase === 'closed' || s.revealed_early === true;
 }
 
 /**
- * The session record for the operator (the export route and `paddock team
+ * The session record for the operator (the export route and `gt3 team
  * export`): a truth read, refused before the inquiry closes unless `reveal`.
  */
 export async function exportTeamSession(
-  p: Paddock,
+  p: Gt3,
   id: string,
   opts: RecordOptions & { reveal?: boolean } = {},
 ): Promise<TeamSession> {
@@ -83,7 +83,7 @@ export async function exportTeamSession(
  * operator go through exportTeamSession, the report or the showcase, which
  * record the truth read.
  */
-export function teamSessionRecord(p: Paddock, id: string, opts: RecordOptions = {}): TeamSession {
+export function teamSessionRecord(p: Gt3, id: string, opts: RecordOptions = {}): TeamSession {
   const teams = p.teams;
   const row = teams.row(id);
   const config = teams.config(id);
@@ -124,12 +124,12 @@ export function teamSessionRecord(p: Paddock, id: string, opts: RecordOptions = 
   const audit: TeamAudit = teamAudit(p, id);
 
   const record: TeamSession = {
-    format: 'paddock-team-session-1',
+    format: 'gt3-team-session-1',
     session_id: id,
     created_at: row.created_at,
     phase: state.phase,
     ...(state.abandoned ? { abandoned: true } : {}),
-    // Played by Paddock's scripted mock agents, not models: the record says so itself.
+    // Played by the scripted mock agents, not models: the record says so itself.
     ...(teams.isDemonstration(id) ? { demonstration: true } : {}),
     ruleset: p.ruleset.id,
     ruleset_hash: config.pins?.ruleset_hash ?? p.rulesetHash,
@@ -219,7 +219,7 @@ export function teamSessionRecord(p: Paddock, id: string, opts: RecordOptions = 
  * The record of every team session, oldest first, without tool calls. Waits
  * for the decision costs of closed sessions that are still being computed.
  */
-export async function allTeamRecords(p: Paddock): Promise<TeamSession[]> {
+export async function allTeamRecords(p: Gt3): Promise<TeamSession[]> {
   const out: TeamSession[] = [];
   for (const s of p.teams.listSessions()) {
     if (s.phase === 'closed') await p.teamCosts.get(s.session_id).catch(() => undefined);
@@ -230,16 +230,16 @@ export async function allTeamRecords(p: Paddock): Promise<TeamSession[]> {
 
 /** Records a truth read for every session a report or a showcase includes. */
 export async function markTruthReads(
-  p: Paddock,
+  p: Gt3,
   records: TeamSession[],
   what: string,
 ): Promise<void> {
   for (const r of records) await p.teams.markTruthRead(r.session_id, false, what);
 }
 
-/** `paddock team report`: the report, recording a truth read for every session it includes. */
+/** `gt3 team report`: the report, recording a truth read for every session it includes. */
 export async function readTeamReport(
-  p: Paddock,
+  p: Gt3,
   opts: { includeFlagged?: boolean } = {},
 ): Promise<TeamReport> {
   const records = await allTeamRecords(p);

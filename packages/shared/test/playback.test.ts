@@ -119,7 +119,7 @@ describe('gapSeconds', () => {
 
   it('matches gap_s at the moment the second car takes the flag in a stub race', () => {
     const sim = createStubSim();
-    const ruleset = readJson('rules', 'paddock-gt-v1.json') as Ruleset;
+    const ruleset = readJson('rules', 'gt3-v1.json') as Ruleset;
     const track = readJson('schemas', 'examples', 'track.example.json') as Track;
     const reference = readJson('schemas', 'examples', 'design.reference.json') as Design;
     const quicker = structuredClone(reference);

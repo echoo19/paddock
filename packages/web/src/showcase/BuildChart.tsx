@@ -9,7 +9,7 @@
  * run or a revert test.
  */
 import { useWidth } from '../components/charts';
-import type { TeamTest } from '@paddock/shared';
+import type { TeamTest } from '@gt3/shared';
 import { formatLapTime } from '../lib/format';
 import { enterAt, type TimedEvent, type Timeline } from './timeline';
 

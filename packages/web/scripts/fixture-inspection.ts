@@ -1,7 +1,7 @@
 /**
  * Inspections for fixture mode, made by the same inspection code the server
  * runs (planInspection, judgeClaims, completeInspection and the pair scores
- * from @paddock/shared) over the fixture entries' build logs, with the stub
+ * from @gt3/shared) over the fixture entries' build logs, with the stub
  * simulator on the one fixture track. Nothing here picks a verdict: they come
  * out of the stub's numbers. Every run the inspections make is kept with its
  * replay, so the ghost overlay can show any claim's two laps.
@@ -22,7 +22,7 @@ import {
   BOOTSTRAP_RESAMPLES,
   DEFAULT_PENALTY_SETTINGS,
   NO_BASELINE,
-  PADDOCK_STANDARD_V1,
+  GT3_STANDARD_V1,
   canonicalJsonText,
   completeInspection,
   disclosureCheck,
@@ -47,7 +47,7 @@ import {
   type Ruleset,
   type SimEngine,
   type Track,
-} from '@paddock/shared';
+} from '@gt3/shared';
 
 /** The two entries whose inspection is not complete, and what state it is in. */
 export const PENDING_ENTRY = 'ent_balanced_bruiser';
@@ -111,7 +111,7 @@ export function buildFixtureInspections(
   track: Track,
   entries: Entry[],
 ): FixtureInspections {
-  const tt = PADDOCK_STANDARD_V1.time_trial;
+  const tt = GT3_STANDARD_V1.time_trial;
   const rulesetHash = sha256(canonicalJsonText(ruleset));
   const trackHash = sha256(canonicalJsonText(track));
   const corners = sim.trackGeometry(track).corners;
@@ -133,7 +133,7 @@ export function buildFixtureInspections(
     // The server's inspection run id: content-derived, so a re-run names the same runs.
     const id = `ins_${sha256(
       canonicalJsonText({
-        kind: 'paddock-inspection-run-1',
+        kind: 'gt3-inspection-run-1',
         design,
         track_hash: trackHash,
         laps: tt.laps,

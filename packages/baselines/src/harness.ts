@@ -9,8 +9,8 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Worker } from 'node:worker_threads';
-import type { Design, Ruleset, SimEngine } from '@paddock/shared';
-import { loadWasmSim } from '@paddock/shared/wasm-sim';
+import type { Design, Ruleset, SimEngine } from '@gt3/shared';
+import { loadWasmSim } from '@gt3/shared/wasm-sim';
 import { canonicalJson, contentHash, repoRoot, sha256Hex, TT, type TrackRef } from './protocol.js';
 import { runOnce, scoredTime, type RunResult } from './run.js';
 import { performanceOnly } from './space.js';
@@ -49,7 +49,7 @@ function workerUrl(): URL {
   if (!existsSync(built)) {
     throw new Error(
       'Worker threads run the compiled worker: build it first with ' +
-        '`pnpm --filter @paddock/shared build && pnpm --filter @paddock/baselines build`.',
+        '`pnpm --filter @gt3/shared build && pnpm --filter @gt3/baselines build`.',
     );
   }
   return built;
@@ -135,7 +135,7 @@ export class Evaluator {
     for (const [h, t] of this.tracksByHash) tracks[h] = t.track;
     const starts: Promise<void>[] = [];
     for (let i = 0; i < this.workerCount; i++) {
-      // The compiled worker resolves @paddock/shared to its build, whatever conditions this process runs with.
+      // The compiled worker resolves @gt3/shared to its build, whatever conditions this process runs with.
       const worker = new Worker(url, {
         workerData: { ruleset: this.ruleset, tracks },
         execArgv: [],

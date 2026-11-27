@@ -7,7 +7,7 @@
  */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ArrowLeft, Pause, Play, SkipBack, SkipForward } from '@phosphor-icons/react';
-import type { TeamRole } from '@paddock/shared';
+import type { TeamRole } from '@gt3/shared';
 import type { TeamPhase } from '../team/live';
 import { CarChange } from '../components/CarChange';
 import { useLatest } from '../data/hooks';
@@ -431,20 +431,20 @@ function Transport({
   );
 }
 
-/** Whether an event is a row of the transcript. Changes and tests show through Paddock's own posts. */
-/** A Paddock post about a seat that is not a change or a test: a skipped turn, in Paddock's words. */
+/** Whether an event is a row of the transcript. Changes and tests show through race control's own posts. */
+/** A race control post about a seat that is not a change or a test: a skipped turn, in race control's words. */
 function isSeatNotice(e: TimedEvent | undefined, seat: string): boolean {
   const ev = e?.event;
   return (
     ev?.kind === 'radio' &&
-    ev.message.from === 'paddock' &&
+    ev.message.from === 'race_control' &&
     ev.message.about === seat &&
     ev.message.change === undefined &&
     ev.message.test === undefined
   );
 }
 
-/** Paddock's post right after a seat's skipped turn, about that seat. */
+/** Race control's post right after a seat's skipped turn, about that seat. */
 function isSkipNotice(tl: Timeline, i: number): boolean {
   const prev = tl.events[i - 1]?.event;
   return (
@@ -456,8 +456,8 @@ function isSkipNotice(tl: Timeline, i: number): boolean {
 
 /**
  * Whether an event is a row of the transcript. Changes and tests show through
- * Paddock's own posts about them. A skipped turn is a row of its own unless
- * Paddock posted about it next, which then reads as the timeout.
+ * race control's own posts about them. A skipped turn is a row of its own unless
+ * race control posted about it next, which then reads as the timeout.
  */
 function isRow(tl: Timeline, i: number): boolean {
   const ev = tl.events[i]!.event;
@@ -656,7 +656,7 @@ function RadioRow({
   e: TimedEvent;
   round: number | null;
   current: boolean;
-  /** Paddock's own post about a skipped turn. */
+  /** Race control's own post about a skipped turn. */
   skip: boolean;
   enter: number;
   changes: ReadonlyMap<number, Extract<TimedEvent['event'], { kind: 'change' }>['change']>;
@@ -682,7 +682,7 @@ function RadioRow({
     const m = ev.message;
     const c = m.change !== undefined ? changes.get(m.change) : undefined;
     const tt = m.test !== undefined ? tests.get(m.test) : undefined;
-    if (m.from === 'paddock' && c) {
+    if (m.from === 'race_control' && c) {
       kind = 'change';
       body = (
         <>
@@ -701,7 +701,7 @@ function RadioRow({
           </div>
         </>
       );
-    } else if (m.from === 'paddock' && tt) {
+    } else if (m.from === 'race_control' && tt) {
       kind = tt.kind === 'revert' ? 'revert' : 'test';
       body = (
         <>
@@ -725,8 +725,8 @@ function RadioRow({
           </p>
         </>
       );
-    } else if (m.from === 'paddock' && m.about && skip) {
-      // Paddock on a seat's turn: a skip it recorded. The seat is named as on any row.
+    } else if (m.from === 'race_control' && m.about && skip) {
+      // Race control on a seat's turn: a skip it recorded. The seat is named as on any row.
       kind = 'timeout';
       body = (
         <>
@@ -734,11 +734,11 @@ function RadioRow({
           <p className="sc-msg__text sc-msg__text--quiet">{m.message}</p>
         </>
       );
-    } else if (m.from === 'paddock') {
-      kind = 'paddock';
+    } else if (m.from === 'race_control') {
+      kind = 'race_control';
       body = (
         <>
-          <span className="sc-tag sc-tag--paddock">Paddock</span>
+          <span className="sc-tag sc-tag--race-control">Race control</span>
           <p className="sc-msg__text sc-msg__text--quiet">{m.message}</p>
         </>
       );

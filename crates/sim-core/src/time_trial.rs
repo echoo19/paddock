@@ -866,7 +866,7 @@ fn run_with_line<'c>(
     let replay = request.record_replay.then(|| {
         let frame_count = frames.first().map_or(0, Vec::len) / crate::REPLAY_CHANNEL_COUNT;
         Replay {
-            format: ReplayFormat::PaddockReplay1,
+            format: ReplayFormat::Gt3Replay1,
             kind: ReplayKind::TimeTrial,
             sim_version: SIM_VERSION.to_owned(),
             ruleset: request.ruleset.id.clone(),

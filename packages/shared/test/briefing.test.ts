@@ -135,9 +135,9 @@ describe('tip wording', () => {
 
 describe('the catalog from a tip basis', () => {
   const basis: TipBasis = {
-    format: 'paddock-tip-basis-1',
+    format: 'gt3-tip-basis-1',
     sim_version: '0.6.0',
-    ruleset_id: 'paddock-gt-v1',
+    ruleset_id: 'gt3-v1',
     ruleset_hash: 'a'.repeat(64),
     laps: 3,
     rows: [

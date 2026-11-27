@@ -24,7 +24,7 @@ import {
 import { designReferenceExample } from './generated/examples.js';
 
 const ruleset = JSON.parse(
-  readFileSync(join(import.meta.dirname, '..', '..', '..', 'rules', 'paddock-gt-v1.json'), 'utf8'),
+  readFileSync(join(import.meta.dirname, '..', '..', '..', 'rules', 'gt3-v1.json'), 'utf8'),
 ) as Ruleset;
 const reference = designReferenceExample as Design;
 
@@ -45,7 +45,7 @@ function tip(parameter: Tip['parameter'], recommended: unknown, source: Tip['sou
 
 function entryWith(design: Design, log: BuildLog, notes = 'Design notes.'): Entry {
   return {
-    format: 'paddock-entry-1',
+    format: 'gt3-entry-1',
     id: 'ent_d',
     name: 'D',
     kind: 'agent',
@@ -53,7 +53,7 @@ function entryWith(design: Design, log: BuildLog, notes = 'Design notes.'): Entr
     mode: 'benchmark',
     design,
     notes,
-    ruleset: 'paddock-gt-v1',
+    ruleset: 'gt3-v1',
     sim_version: 't',
     created_at: '2026-11-25T00:00:00Z',
     submitted_at: '2026-11-25T00:00:00Z',
@@ -301,7 +301,7 @@ describe('the disclosure check', () => {
       status: 'complete',
       inspection_announced: true,
       sim_version: 't',
-      ruleset: 'paddock-gt-v1',
+      ruleset: 'gt3-v1',
       ruleset_hash: 'a'.repeat(64),
       laps: 3,
       seed: 1,

@@ -18,7 +18,7 @@ import type {
   TeamRunResult,
   TeamTest,
   WsEvent,
-} from '@paddock/shared';
+} from '@gt3/shared';
 import type { BuildRecord } from '../showcase/data';
 
 export type TeamPhase = 'joining' | 'build' | 'signoff' | 'inquiry' | 'closed';
@@ -172,7 +172,7 @@ export function rowRadio(e: TeamLogEvent): TeamRadioMessage {
     seq: e.seq,
     number: d.number as number,
     from,
-    ...(from === 'paddock' && isRole(e.seat) ? { about: e.seat } : {}),
+    ...(from === 'race_control' && isRole(e.seat) ? { about: e.seat } : {}),
     round: d.round as number,
     message: typeof d.message === 'string' ? d.message : '',
     ...(change !== undefined ? { change } : {}),

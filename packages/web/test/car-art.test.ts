@@ -7,7 +7,7 @@
  * and a livery too dark for the asphalt is outlined in a lifted tint.
  */
 import { describe, expect, it } from 'vitest';
-import type { Design } from '@paddock/shared';
+import type { Design } from '@gt3/shared';
 import {
   gtModel,
   halfWidthAt,

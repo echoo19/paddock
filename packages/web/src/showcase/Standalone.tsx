@@ -35,15 +35,15 @@ export function ShowcaseStandalone({ source }: { source: ShowcaseSource }) {
   useEffect(() => {
     document.title =
       view === 'team'
-        ? 'Team build: Paddock showcase'
+        ? 'Team build – Project: GT3 showcase'
         : view === 'analysis'
-          ? 'Analysis: Paddock showcase'
-          : 'Paddock showcase';
+          ? 'Analysis – Project: GT3 showcase'
+          : 'Project: GT3 showcase';
   }, [view]);
   return (
     <div className="sc-shell">
       <header className="sc-mast">
-        <a className="wordmark" href="#/" aria-label="Paddock showcase, all teams">
+        <a className="wordmark" href="#/" aria-label="Project: GT3 showcase, all teams">
           <Wordmark />
         </a>
         <ViewTabs nav={nav} className="sc-tabs--mast" />

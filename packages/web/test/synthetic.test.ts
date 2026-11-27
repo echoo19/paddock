@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { validateAs } from '@paddock/shared';
+import { validateAs } from '@gt3/shared';
 import { stressRace } from '../scripts/synthetic-replay';
 import { fixtureDesigns, fixtureTrack, makeRace } from './helpers';
 

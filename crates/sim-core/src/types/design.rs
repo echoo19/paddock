@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 #[serde(remote = "Self")]
 #[serde(deny_unknown_fields)]
 pub struct Design {
-    /// Ruleset id this design targets. The schema pins it to `paddock-gt-v1`; a mismatch is
+    /// Ruleset id this design targets. The schema pins it to `gt3-v1`; a mismatch is
     /// reported by `validate_design` as `wrong_ruleset`, so it is a plain string here.
     pub ruleset: String,
     pub chassis: Chassis,

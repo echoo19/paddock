@@ -13,8 +13,8 @@
  * corner count, percent off theoretical, and how different the tracks are from each other.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { Telemetry, Track, TrackGeometry } from '@paddock/shared';
-import { loadWasmSim } from '@paddock/shared/wasm-sim';
+import type { Telemetry, Track, TrackGeometry } from '@gt3/shared';
+import { loadWasmSim } from '@gt3/shared/wasm-sim';
 import {
   Rng,
   SimPool,

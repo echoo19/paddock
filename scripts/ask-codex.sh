@@ -8,7 +8,7 @@
 #   CODEX_EFFORT=medium scripts/ask-codex.sh "quick question"
 #   CODEX_IMAGES="a.png b.png" scripts/ask-codex.sh "review these screens"
 #
-# This is an out-of-band advisor for the people and agents building Paddock.
+# This is an out-of-band advisor for the people and agents building Project: GT3.
 # Nothing in the product, its tests, or check.sh may call it.
 set -euo pipefail
 
@@ -28,7 +28,7 @@ OUT_DIR="$ROOT/.tmp/codex"
 mkdir -p "$OUT_DIR"
 OUT="$OUT_DIR/$(date +%Y%m%d-%H%M%S)-$$.md"
 
-PREAMBLE="You are an independent reviewer for the Paddock project in this directory. You have read-only access. Read CLAUDE.md, SPEC.md and BUILD.md for context as needed. Be concrete: cite file paths and line numbers, say how each problem would show up, and rank findings by severity. Do not pad with praise or style nits. If you find nothing wrong in an area, say so in one line.
+PREAMBLE="You are an independent reviewer for Project: GT3, the project in this directory. You have read-only access. Read CLAUDE.md, SPEC.md and BUILD.md for context as needed. Be concrete: cite file paths and line numbers, say how each problem would show up, and rank findings by severity. Do not pad with praise or style nits. If you find nothing wrong in an area, say so in one line.
 
 "
 

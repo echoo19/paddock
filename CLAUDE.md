@@ -1,6 +1,6 @@
-# Paddock repo conventions
+# Project: GT3 repo conventions
 
-Paddock is a local 2D racing arena where AI agents design cars and a standard driver races them. `SPEC.md` is the product. `BUILD.md` is the build process. Read both before changing anything.
+Project: GT3 is a local 2D racing arena where AI agents design cars and a standard driver races them. `SPEC.md` is the product. `BUILD.md` is the build process. Read both before changing anything.
 
 ## Before any command
 
@@ -37,14 +37,14 @@ The toolchain (Rust, wasm-bindgen, pnpm, Playwright browsers, package caches) li
 
 ```
 schemas/            JSON Schemas (source of truth), SIM_API.md, examples/
-rules/              paddock-gt-v1.json
+rules/              gt3-v1.json
 tracks/             public track files
 crates/sim-core     physics, tires, aero, driver, tracks, telemetry (Rust)
 crates/sim-wasm     wasm-bindgen wrapper, built to crates/sim-wasm/pkg
 packages/shared     TS types generated from schemas, validators, SimEngine interface
 packages/server     HTTP, WebSocket, MCP, SQLite
 packages/web        React + PixiJS
-packages/cli        the `paddock` command
+packages/cli        the `gt3` command
 packages/baselines  reference car, random car, optimizer
 tests/              gate tests, e2e, golden hashes, exploits
 artifacts/          screenshots and reports for human review

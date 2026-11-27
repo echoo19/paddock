@@ -8,7 +8,7 @@ import type {
   SimEngine,
   Telemetry,
   TimeTrialRequest,
-} from '@paddock/shared';
+} from '@gt3/shared';
 import { writeJsonGz } from './util.js';
 
 export type SimTask =

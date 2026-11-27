@@ -20,7 +20,7 @@ import { fixtureCars } from '../scripts/fixture-data.js';
 import { readJson } from './helpers.js';
 
 const sim = createStubSim();
-const ruleset = readJson('rules', 'paddock-gt-v1.json') as Ruleset;
+const ruleset = readJson('rules', 'gt3-v1.json') as Ruleset;
 const track = readJson('schemas', 'examples', 'track.example.json') as Track;
 const reference = readJson('schemas', 'examples', 'design.reference.json') as Design;
 
@@ -328,7 +328,7 @@ describe('hash layout from SIM_API.md', () => {
     const bytes = Buffer.alloc(ints.length * 4);
     ints.forEach((v, i) => bytes.writeInt32LE(v, i * 4));
     const expected = createHash('sha256')
-      .update(`paddock-replay-1\n${replay.sim_version}\n${canonicalJson(normalized)}\n`)
+      .update(`gt3-replay-1\n${replay.sim_version}\n${canonicalJson(normalized)}\n`)
       .update(bytes)
       .update(JSON.stringify(replay.events))
       .digest('hex');
@@ -351,7 +351,7 @@ describe('hash layout from SIM_API.md', () => {
     });
     const normalized = { cars, ruleset, track, laps: 1, seed: 9, contact: true };
     const expected = createHash('sha256')
-      .update(`paddock-result-1\n${result.sim_version}\n${canonicalJson(normalized)}\n`)
+      .update(`gt3-result-1\n${result.sim_version}\n${canonicalJson(normalized)}\n`)
       .update(JSON.stringify(result.classification))
       .update(JSON.stringify(result.fastest_lap ?? null))
       .digest('hex');

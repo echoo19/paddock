@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, render, screen } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import type { HealthResponse } from '@paddock/shared';
+import type { HealthResponse } from '@gt3/shared';
 import { App } from '../src/App';
 import { FixtureDataSource } from '../src/data/fixture-source';
 import { HttpDataSource } from '../src/data/http-source';
@@ -34,13 +34,13 @@ afterEach(() => cleanup());
 
 const health = (operator: boolean): HealthResponse => ({
   ok: true,
-  app: 'paddock',
+  app: 'gt3',
   version: '1',
   sim_version: '0.1.0',
   sim_backend: 'wasm',
-  ruleset: 'paddock-gt-v1',
+  ruleset: 'gt3-v1',
   ruleset_hash: 'a'.repeat(64),
-  protocol: 'paddock-standard-v1',
+  protocol: 'gt3-standard-v1',
   benchmark_locked: false,
   agent_key_required: false,
   operator,
@@ -95,8 +95,8 @@ describe('signed-out screen', () => {
     expect(await screen.findByTestId('screen-signed-out')).toBeTruthy();
     expect(screen.queryByTestId('nav-garage')).toBeNull();
     const commands = (await screen.findAllByTestId('connect-command')).map((c) => c.textContent);
-    expect(commands.join(' ')).toMatch(/paddock open/);
-    expect(commands.join(' ')).toMatch(/paddock open --open/);
+    expect(commands.join(' ')).toMatch(/gt3 open/);
+    expect(commands.join(' ')).toMatch(/gt3 open --open/);
   });
 
   it('shows when an operator call answers 401, even if health looked fine', async () => {
@@ -134,7 +134,7 @@ describe('a sign-in link that did not sign in', () => {
 describe('HttpDataSource and 401', () => {
   it('tells its listeners when the server refuses an operator call', async () => {
     const ds = new HttpDataSource({
-      baseUrl: 'http://paddock.test',
+      baseUrl: 'http://gt3.test',
       fetch: () =>
         Promise.resolve(
           new Response(JSON.stringify({ error: { code: 'unauthorized', message: 'no' } }), {

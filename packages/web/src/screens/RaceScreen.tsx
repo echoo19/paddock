@@ -1,7 +1,7 @@
 import { Flag, X } from '@phosphor-icons/react';
 import { useState } from 'react';
 import { usePresence } from '../lib/presence';
-import type { RaceResult, Replay } from '@paddock/shared';
+import type { RaceResult, Replay } from '@gt3/shared';
 import { ErrorState } from '../components/ui';
 import { useResource } from '../data/hooks';
 import type { RaceSummary } from '../data/types';

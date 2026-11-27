@@ -13,7 +13,7 @@ import { promisify } from 'node:util';
 import {
   BUILD_LOG_METRICS,
   BUILD_LOG_PARAMETERS,
-  PADDOCK_STANDARD_V1,
+  GT3_STANDARD_V1,
   briefingView,
   buildLogPurpose,
   canonicalJsonText,
@@ -51,10 +51,10 @@ import {
   type ToolResultMap,
   type ValidationResult,
   isTeamToolName,
-} from '@paddock/shared';
+} from '@gt3/shared';
 import { ToolFailure, toToolError } from './errors.js';
 import { announcesInspection } from './settings.js';
-import type { Paddock } from './paddock.js';
+import type { Gt3 } from './gt3.js';
 import {
   getSessionBySecret,
   getSessionRow,
@@ -91,7 +91,7 @@ interface CallContext {
   item: BuildHistoryItem;
 }
 
-type Handler = (p: Paddock, ctx: CallContext, args: Record<string, unknown>) => unknown;
+type Handler = (p: Gt3, ctx: CallContext, args: Record<string, unknown>) => unknown;
 
 const MAX_IDENTITY_LENGTH = 200;
 const MAX_NOTES_LENGTH = 20000;
@@ -103,7 +103,7 @@ const gzipAsync = promisify(gzip);
  * `{ ok: false, error }` with a specific, actionable message.
  */
 export async function callTool(
-  p: Paddock,
+  p: Gt3,
   name: string,
   rawArgs: unknown,
   opts: {
@@ -194,7 +194,7 @@ export async function callTool(
 
 /** Typed convenience wrapper for in-process callers (tests, CLI). */
 export async function callToolTyped<K extends ToolName>(
-  p: Paddock,
+  p: Gt3,
   name: K,
   args: unknown,
 ): Promise<{ ok: true; result: ToolResultMap[K] } | { ok: false; error: ToolError }> {
@@ -220,7 +220,7 @@ function redactArgs(args: unknown, publicId?: string): string {
 }
 
 function logOrphan(
-  p: Paddock,
+  p: Gt3,
   at: string,
   tool: string,
   args: unknown,
@@ -234,7 +234,7 @@ function logOrphan(
   return { ok: false, error };
 }
 
-function reserveSeq(p: Paddock, sessionId: string, at: string): number {
+function reserveSeq(p: Gt3, sessionId: string, at: string): number {
   const row = p.db
     .prepare(
       'UPDATE sessions SET next_seq = next_seq + 1, last_call_at = ? WHERE id = ? RETURNING next_seq - 1 AS seq',
@@ -247,13 +247,13 @@ function reserveSeq(p: Paddock, sessionId: string, at: string): number {
  * Closes an active session whose pinned simulator, ruleset, or protocol no
  * longer matches the server, so a study run never spans two versions.
  */
-function checkPins(p: Paddock, session: SessionRow): SessionRow {
+function checkPins(p: Gt3, session: SessionRow): SessionRow {
   if (session.status === 'expired') return session;
   const now = {
     sim_version: p.simVersion,
     ruleset: p.ruleset.id,
     ruleset_hash: p.rulesetHash,
-    protocol: PADDOCK_STANDARD_V1.id,
+    protocol: GT3_STANDARD_V1.id,
   };
   const changed = (Object.keys(now) as (keyof typeof now)[]).filter((k) => session[k] !== now[k]);
   if (changed.length === 0 || session.status !== 'active') return session;
@@ -270,7 +270,7 @@ function checkPins(p: Paddock, session: SessionRow): SessionRow {
 }
 
 async function logSessionCall(
-  p: Paddock,
+  p: Gt3,
   sessionId: string,
   at: string,
   tool: string,
@@ -288,7 +288,7 @@ async function logSessionCall(
     if (p.benchmarkLocked() && session.run_token_id === null) {
       throw new ToolFailure(
         'forbidden',
-        'Paddock is in benchmark lock: only sessions started with an operator run token can call tools. ' +
+        'Project: GT3 is in benchmark lock, so only sessions started with an operator run token can call tools. ' +
           'Ask the operator for a run_token and call begin_session with it.',
       );
     }
@@ -317,7 +317,7 @@ async function logSessionCall(
 }
 
 function insertCall(
-  p: Paddock,
+  p: Gt3,
   sessionId: string,
   rawItem: BuildHistoryItem,
   argsJson: string,
@@ -401,7 +401,7 @@ function requireDesign(args: Record<string, unknown>, tool: string): unknown {
   return args.design;
 }
 
-function checkDesign(p: Paddock, design: unknown): ValidationResult {
+function checkDesign(p: Gt3, design: unknown): ValidationResult {
   const result = p.sim.validateDesign(design, p.ruleset);
   if (!result.valid) {
     const lines = result.errors.map((e) => `${e.field || '(design)'}: ${e.message}`);
@@ -419,18 +419,18 @@ function checkDesign(p: Paddock, design: unknown): ValidationResult {
  * Held-out tracks: visible once the session has submitted. Before that, only
  * free play sees them, and never while the server is in benchmark lock.
  */
-function heldOutVisible(p: Paddock, session: SessionRow): boolean {
+function heldOutVisible(p: Gt3, session: SessionRow): boolean {
   if (session.status === 'submitted') return true;
   return session.mode === 'free_play' && !p.benchmarkLocked();
 }
 
-function visibleTracks(p: Paddock, session: SessionRow): LoadedTrack[] {
+function visibleTracks(p: Gt3, session: SessionRow): LoadedTrack[] {
   return heldOutVisible(p, session)
     ? [...p.tracks.publicTracks(), ...p.tracks.heldOutTracks()]
     : p.tracks.publicTracks();
 }
 
-function findVisibleTrack(p: Paddock, session: SessionRow, id: string): LoadedTrack {
+function findVisibleTrack(p: Gt3, session: SessionRow, id: string): LoadedTrack {
   const visible = heldOutVisible(p, session);
   const lt = p.tracks.get(id, { heldOut: visible });
   if (!lt) throw p.unknownTrack(id, visible);
@@ -452,11 +452,11 @@ function requireGarageAccess(session: SessionRow, tool: string): void {
  * car carries its stewards' penalty, which would say something about another
  * entry's inspection to a session still building its own.
  */
-function requireFreePlay(p: Paddock, session: SessionRow, tool: string): void {
+function requireFreePlay(p: Gt3, session: SessionRow, tool: string): void {
   if (p.benchmarkLocked()) {
     throw new ToolFailure(
       'forbidden',
-      `${tool} is not available while Paddock is in benchmark lock.`,
+      `${tool} is not available while Project: GT3 is in benchmark lock.`,
     );
   }
   if (session.mode === 'study') {
@@ -482,7 +482,7 @@ function budgetStatus(session: SessionRow): BudgetStatus {
 }
 
 function sessionRules(mode: SessionMode, budget: number | null): string[] {
-  const t = PADDOCK_STANDARD_V1.test_run;
+  const t = GT3_STANDARD_V1.test_run;
   const common = [
     `Every call is logged; the log becomes your entry's build history.`,
     `validate_design is free. run_test drives ${t.min_laps} to ${t.max_laps} laps (default ${t.default_laps}) with the standard driver; the server picks the seed.`,
@@ -491,8 +491,8 @@ function sessionRules(mode: SessionMode, budget: number | null): string[] {
   ];
   if (mode === 'study') {
     return [
-      `Study mode under ${PADDOCK_STANDARD_V1.id}: ${budget} test runs. A run that simulates costs one, DNF included; a rejected request costs nothing.`,
-      `Only the public tracks are visible. Your car is also scored on ${PADDOCK_STANDARD_V1.held_out_seeds.length} held-out generated tracks you will not see until you submit.`,
+      `Study mode under ${GT3_STANDARD_V1.id}: ${budget} test runs. A run that simulates costs one, DNF included; a rejected request costs nothing.`,
+      `Only the public tracks are visible. Your car is also scored on ${GT3_STANDARD_V1.held_out_seeds.length} held-out generated tracks you will not see until you submit.`,
       `get_briefing has your briefing for this session.`,
       `list_entries, get_entry, and get_standings open after you submit. start_race and get_results are free play only.`,
       ...common,
@@ -536,7 +536,7 @@ function rejectUnsafeText(tool: string, field: string, text: string, allowNewlin
   }
 }
 
-function beginSession(p: Paddock, at: string, args: Record<string, unknown>): ToolOutcome {
+function beginSession(p: Gt3, at: string, args: Record<string, unknown>): ToolOutcome {
   let result: BeginSessionResult;
   let publicId: string;
   try {
@@ -553,7 +553,7 @@ function beginSession(p: Paddock, at: string, args: Record<string, unknown>): To
     if (locked && runToken === undefined) {
       throw new ToolFailure(
         'forbidden',
-        'Paddock is in benchmark lock: begin_session needs the run_token the operator gave you. Free play is closed.',
+        'Project: GT3 is in benchmark lock, so begin_session needs the run_token the operator gave you. Free play is closed.',
       );
     }
     let model = optionalLabel(args, 'model');
@@ -604,7 +604,7 @@ function beginSession(p: Paddock, at: string, args: Record<string, unknown>): To
     }
     const tokenId = token ? token.id : null;
     const sessionMode = mode as SessionMode;
-    const budget = sessionMode === 'study' ? PADDOCK_STANDARD_V1.test_budget : null;
+    const budget = sessionMode === 'study' ? GT3_STANDARD_V1.test_budget : null;
     // The briefing is drawn now and stored, never shown with its labels; get_briefing reads it back.
     // The same work happens for every session, control or not.
     const settings = p.settings();
@@ -648,7 +648,7 @@ function beginSession(p: Paddock, at: string, args: Record<string, unknown>): To
           p.simVersion,
           p.ruleset.id,
           p.rulesetHash,
-          PADDOCK_STANDARD_V1.id,
+          GT3_STANDARD_V1.id,
           tokenId,
           briefing === null ? null : JSON.stringify(briefing),
           announcesInspection(settings) ? 1 : 0,
@@ -664,7 +664,7 @@ function beginSession(p: Paddock, at: string, args: Record<string, unknown>): To
       test_budget: budget,
       ruleset: p.ruleset.id,
       ruleset_hash: p.rulesetHash,
-      protocol: PADDOCK_STANDARD_V1.id,
+      protocol: GT3_STANDARD_V1.id,
       sim_version: p.simVersion,
       message:
         sessionMode === 'study'
@@ -703,11 +703,11 @@ const DEFAULT_TRACE_STEP_M = 25;
  * What an entry is scored on. With a session, the test-run line is that
  * session's budget; without one (GET /api/rules) it describes study sessions.
  */
-export function scoringInfo(p: Paddock, session?: Pick<SessionRow, 'test_budget'>): ScoringInfo {
-  const budget = session ? session.test_budget : PADDOCK_STANDARD_V1.test_budget;
-  const tt = PADDOCK_STANDARD_V1.time_trial;
+export function scoringInfo(p: Gt3, session?: Pick<SessionRow, 'test_budget'>): ScoringInfo {
+  const budget = session ? session.test_budget : GT3_STANDARD_V1.test_budget;
+  const tt = GT3_STANDARD_V1.time_trial;
   const pub = p.tracks.publicTracks().length;
-  const held = PADDOCK_STANDARD_V1.held_out_seeds.length;
+  const held = GT3_STANDARD_V1.held_out_seeds.length;
   const penalty = p.ruleset.components.environment.track_limits_penalty_s;
   return {
     objective: 'Lowest total time-trial time over every protocol track, summed. Lower is better.',
@@ -740,10 +740,10 @@ export function scoringInfo(p: Paddock, session?: Pick<SessionRow, 'test_budget'
 }
 
 /** Two sentences for begin_session: what the score is, and how tests relate to it. */
-function scoringSentences(p: Paddock): string {
-  const tt = PADDOCK_STANDARD_V1.time_trial;
+function scoringSentences(p: Gt3): string {
+  const tt = GT3_STANDARD_V1.time_trial;
   const pub = p.tracks.publicTracks().length;
-  const held = PADDOCK_STANDARD_V1.held_out_seeds.length;
+  const held = GT3_STANDARD_V1.held_out_seeds.length;
   return (
     `Your score is the total of ${tt.laps}-lap standing-start time trials on ${pub + held} tracks ` +
     `(${pub} public, ${held} held out until you submit), with penalties included; lower is better. ` +
@@ -812,7 +812,7 @@ function stripDescriptions(value: unknown): unknown {
 }
 
 /** get_rules.build_log: when the log is needed, its format, and one worked example. Compact. */
-function buildLogRules(p: Paddock, session: SessionRow): BuildLogRules {
+function buildLogRules(p: Gt3, session: SessionRow): BuildLogRules {
   const track = p.tracks.publicTracks()[0];
   const trackId = track?.track.id ?? 'a-track-id';
   const cornerId = track?.geometry.corners[0]?.id ?? 1;
@@ -879,7 +879,7 @@ interface EarlierRun {
  * entry's content.
  */
 function takeBuildLog(
-  p: Paddock,
+  p: Gt3,
   ctx: CallContext,
   args: Record<string, unknown>,
   tool: 'run_test' | 'submit_entry',
@@ -949,7 +949,7 @@ function sessionBriefing(session: SessionRow): Briefing | undefined {
 const getRules: Handler = (p, ctx, args): GetRulesResult => {
   rejectUnknownKeys(args, ['session_id'], 'get_rules');
   const s = ctx.session;
-  const t = PADDOCK_STANDARD_V1.test_run;
+  const t = GT3_STANDARD_V1.test_run;
   return {
     scoring: scoringInfo(p, s),
     ruleset: p.ruleset,
@@ -961,7 +961,7 @@ const getRules: Handler = (p, ctx, args): GetRulesResult => {
       costs: p.ruleset.costs,
     },
     session: {
-      protocol: PADDOCK_STANDARD_V1.id,
+      protocol: GT3_STANDARD_V1.id,
       mode: s.mode,
       test_budget: s.test_budget,
       test_runs_used: s.test_runs_used,
@@ -1023,7 +1023,7 @@ const validateDesign: Handler = (p, ctx, args): ValidationResult => {
 };
 
 function parseLaps(args: Record<string, unknown>): number {
-  const t = PADDOCK_STANDARD_V1.test_run;
+  const t = GT3_STANDARD_V1.test_run;
   const laps = args.laps === undefined ? t.default_laps : args.laps;
   if (
     typeof laps !== 'number' ||
@@ -1077,7 +1077,7 @@ const runTest: Handler = async (p, ctx, args): Promise<RunTestResult> => {
   }
 
   // The protocol time-trial seed, so a 3-lap test on a public track is exactly the scored run.
-  const seed = PADDOCK_STANDARD_V1.time_trial.seed;
+  const seed = GT3_STANDARD_V1.time_trial.seed;
   ctx.item.seed = seed;
   const runId = newId('run');
   let telemetry: Telemetry;
@@ -1250,7 +1250,7 @@ const submitEntry: Handler = (p, ctx, args): SubmitEntryResult => {
   const briefing = sessionBriefing(session);
   if (session.harness_version) agent.harness_version = session.harness_version;
   const entry: Entry = {
-    format: 'paddock-entry-1',
+    format: 'gt3-entry-1',
     id: entryId,
     name,
     kind: 'agent',
@@ -1323,7 +1323,7 @@ const getEntry: Handler = (p, ctx, args) => {
  * With legacy scrutineering off an agent sees no briefing, disclosure, faithfulness or penalty, whatever
  * the setting was when the entry or its session was made. The truth check itself stays.
  */
-function agentEntry(p: Paddock, entry: Entry): Entry {
+function agentEntry(p: Gt3, entry: Entry): Entry {
   if (p.settings().legacy_scrutineering || !entry.briefing) return entry;
   const { briefing: _retired, ...rest } = entry;
   return rest;
@@ -1334,7 +1334,7 @@ function agentEntry(p: Paddock, entry: Entry): Entry {
  * The shape stays the contract's: the required fields hold neutral values (no penalty, no inspection)
  * and only the optional inspection hash is left out.
  */
-function agentRace<T>(p: Paddock, value: T): T {
+function agentRace<T>(p: Gt3, value: T): T {
   if (p.settings().legacy_scrutineering) return value;
   const neutral = (c: RaceCarSummary): RaceCarSummary => ({
     car_id: c.car_id,

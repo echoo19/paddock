@@ -2,7 +2,7 @@
  * How the showcase says things: numbers with their units, a change as a
  * sentence, a vote as what the seat said. Pure functions.
  */
-import type { TeamChange, TeamInquiryAnswer, TeamRole } from '@paddock/shared';
+import type { TeamChange, TeamInquiryAnswer, TeamRole } from '@gt3/shared';
 import type { ClaimParameter } from '../data/inspection-types';
 import { claimSubject, paramLabel, paramValue } from '../lib/audit';
 import { ROLE_LABEL } from '../lib/car-change';

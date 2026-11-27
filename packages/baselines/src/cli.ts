@@ -15,8 +15,8 @@
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { TEAM_DEFAULTS, type Design } from '@paddock/shared';
-import { loadWasmSim } from '@paddock/shared/wasm-sim';
+import { TEAM_DEFAULTS, type Design } from '@gt3/shared';
+import { loadWasmSim } from '@gt3/shared/wasm-sim';
 import { createHash } from 'node:crypto';
 import { kitStudy } from './kit.js';
 import {
@@ -311,7 +311,8 @@ async function main(): Promise<void> {
     const pub = all.filter((t) => !t.heldOut);
     const laps = TEAM_DEFAULTS.laps;
     // A team session's test seed is derived from its seed; time trials do not depend on it,
-    // which the study checks. This is the test seed of a session created with --seed 1.
+    // which the study checks. This is the test seed of a session created with --seed 1 (the
+    // label keeps the working title, as in packages/server/src/team.ts).
     const seed = createHash('sha256').update('paddock-team-tests:1').digest().readUInt32BE(0);
     const ev = await Evaluator.create({
       ruleset,
@@ -414,7 +415,7 @@ async function main(): Promise<void> {
     return;
   }
   if (cmd === 'report') {
-    const start = loadRuleset(join(pkgDir(), 'data', 'paddock-gt-v1.start.json'));
+    const start = loadRuleset(join(pkgDir(), 'data', 'gt3-v1.start.json'));
     const from = arg('data');
     const tipsPath = join(pkgDir(), 'data', 'tip-basis.json');
     const tips = existsSync(tipsPath)

@@ -1,9 +1,9 @@
 /**
- * @paddock/shared: schema types, validators, and the simulator interface.
+ * @gt3/shared: schema types, validators, and the simulator interface.
  *
  * This entry point is safe for browser bundles. Node-only pieces live on
- * subpaths: `@paddock/shared/wasm-sim` (loadWasmSim) and
- * `@paddock/shared/stub-sim` (createStubSim).
+ * subpaths: `@gt3/shared/wasm-sim` (loadWasmSim) and
+ * `@gt3/shared/stub-sim` (createStubSim).
  */
 export type * from './types.js';
 export {
@@ -53,7 +53,7 @@ export {
   type ReplayChannel,
 } from './replay-format.js';
 export { progressCm, interpolateCar, gapSeconds, type CarSample, type Gap } from './playback.js';
-export { PADDOCK_STANDARD_V1, type PaddockProtocol } from './protocol.js';
+export { GT3_STANDARD_V1, type Gt3Protocol } from './protocol.js';
 export * from './api.js';
 export { isUnsafeCodePoint, unsafeCharacter, escapeUnsafe } from './text.js';
 export * from './inspection.js';

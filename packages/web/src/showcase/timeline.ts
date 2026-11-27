@@ -6,7 +6,7 @@
  * a pure function of that position: a still frame equals a playing one, and a
  * scrub interrupts nothing because nothing carries state between frames.
  */
-import type { TeamChange, TeamRole, TeamTest } from '@paddock/shared';
+import type { TeamChange, TeamRole, TeamTest } from '@gt3/shared';
 import type { ChangeStep } from '../lib/car-change';
 import type { BuildRecord } from './data';
 
@@ -52,7 +52,7 @@ const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v
 export function eventDuration(e: BuildEvent, changes: readonly TeamChange[]): number {
   switch (e.kind) {
     case 'change':
-      // Paddock's post about the change follows at once, so the part and its
+      // Race control's post about the change follows at once, so the part and its
       // build log entry arrive together; the car keeps settling under the post.
       return 0.25;
     case 'test':
@@ -63,7 +63,7 @@ export function eventDuration(e: BuildEvent, changes: readonly TeamChange[]): nu
       return 1.0;
     case 'radio': {
       const m = e.message;
-      if (m.from === 'paddock') {
+      if (m.from === 'race_control') {
         if (m.change !== undefined) {
           const c = changes.find((x) => x.change === m.change);
           return clamp(1.2 + words(c?.log.reason ?? '') * 0.2, 2, 5.5);
@@ -221,7 +221,7 @@ export function seqAt(tl: Timeline, t: number): number | null {
 /** A change or a test: a moment a reader may want to go back to. */
 export interface KeyMoment {
   kind: 'change' | 'test';
-  /** Where to land: once Paddock's post about it is on the radio. */
+  /** Where to land: once race control's post about it is on the radio. */
   t: number;
   label: string;
 }
@@ -237,7 +237,7 @@ export function keyMoments(tl: Timeline, describe: (e: BuildEvent) => string): K
       const m = x.event.kind === 'radio' ? x.event.message : null;
       return (
         m !== null &&
-        m.from === 'paddock' &&
+        m.from === 'race_control' &&
         (ev.kind === 'change' ? m.change === ev.change.change : m.test === ev.test.test)
       );
     });
@@ -286,7 +286,7 @@ export function turnsOf(tl: Timeline): TurnStep[] {
     pending ??= { start: e.start, changes: [], tests: [], posts: 0 };
     if (ev.kind === 'change') pending.changes.push(ev.change);
     else if (ev.kind === 'test') pending.tests.push(ev.test);
-    else if (ev.kind === 'radio' && ev.message.from !== 'paddock') pending.posts += 1;
+    else if (ev.kind === 'radio' && ev.message.from !== 'race_control') pending.posts += 1;
     else if (ev.kind === 'turn') {
       out.push({
         round: ev.turn.round,

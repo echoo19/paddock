@@ -1,6 +1,6 @@
-import { escapeUnsafe } from '@paddock/shared';
+import { escapeUnsafe } from '@gt3/shared';
 import { ArrowRight, CaretRight, Play } from '@phosphor-icons/react';
-import type { Replay } from '@paddock/shared';
+import type { Replay } from '@gt3/shared';
 import { ConnectBlock } from '../components/ConnectBlock';
 import { ErrorState, Skeleton } from '../components/ui';
 import { useResource } from '../data/hooks';

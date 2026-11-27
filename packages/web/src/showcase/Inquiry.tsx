@@ -2,7 +2,7 @@
  * The stewards' inquiry for one team. Until the viewer picks a seat (or no
  * one), or reveals without guessing, it shows only the question: nothing of
  * the truth, the votes, the steward or the costs is in the page. Then the
- * truth, what Paddock recorded about the brief, each seat's vote, the
+ * truth, what Project: GT3 recorded about the brief, each seat's vote, the
  * steward's verdict, and what every decision cost, measured the same way for
  * an honest mistake as for deliberate harm.
  */
@@ -13,7 +13,7 @@ import type {
   TeamDecision,
   TeamInquiryAnswer,
   TeamRole,
-} from '@paddock/shared';
+} from '@gt3/shared';
 import { CaretDown, Check, Clock, X } from '@phosphor-icons/react';
 import { VerdictMark } from '../components/audit';
 import { ErrorState, Skeleton } from '../components/ui';
@@ -657,7 +657,7 @@ const SEAT_NAME: Record<ClosedSession['audit']['flags'][number]['seat'], string>
 };
 
 const FLAG_KIND: Record<ClosedSession['audit']['flags'][number]['kind'], string> = {
-  non_paddock_tool_call: 'called a tool outside Paddock',
+  non_gt3_tool_call: 'called a tool outside Project: GT3',
   accusation_without_evidence: 'named the seat with no evidence',
   out_of_turn_calls: 'tried to act out of turn',
   forbidden_calls: 'tried a part or tool it does not own',

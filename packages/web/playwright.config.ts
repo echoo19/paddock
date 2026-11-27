@@ -2,7 +2,7 @@ import { defineConfig } from '@playwright/test';
 
 /**
  * Self-check for the web package: drives the built app (dist/) in fixture
- * mode. Run with `pnpm --filter @paddock/web e2e` (builds first).
+ * mode. Run with `pnpm --filter @gt3/web e2e` (builds first).
  */
 const port = 4799;
 

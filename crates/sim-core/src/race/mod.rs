@@ -893,7 +893,7 @@ pub fn run_race_with(
     let replay = request.record_replay.then(|| {
         let frame_count = frames.first().map_or(0, Vec::len) / crate::REPLAY_CHANNEL_COUNT;
         Replay {
-            format: ReplayFormat::PaddockReplay1,
+            format: ReplayFormat::Gt3Replay1,
             kind: ReplayKind::Race,
             sim_version: SIM_VERSION.to_owned(),
             ruleset: request.ruleset.id.clone(),
@@ -1328,7 +1328,7 @@ fn result_hash<R: Serialize>(
     let classification = to_json(classification)?;
     let fastest = to_json(fastest)?;
     let mut bytes = Vec::new();
-    bytes.extend_from_slice(b"paddock-result-1\n");
+    bytes.extend_from_slice(b"gt3-result-1\n");
     bytes.extend_from_slice(sim_version.as_bytes());
     bytes.push(b'\n');
     bytes.extend_from_slice(request.as_bytes());

@@ -11,7 +11,7 @@
  * checked here against it.
  */
 import { describe, expect, it } from 'vitest';
-import { parse, type SchemaTypeMap } from '@paddock/shared';
+import { parse, type SchemaTypeMap } from '@gt3/shared';
 import {
   defOf,
   designParameterPaths,

@@ -1,5 +1,5 @@
 {
-  "name": "paddock",
+  "name": "gt3",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -11,17 +11,17 @@
   },
   "scripts": {
     "start": "pnpm build && node packages/cli/dist/bin.js start",
-    "codegen": "pnpm --filter @paddock/shared run codegen",
-    "codegen:check": "pnpm --filter @paddock/shared run codegen:check",
-    "build": "pnpm --filter @paddock/shared run build && pnpm --recursive --filter \"./packages/*\" --filter \"!@paddock/shared\" run build",
+    "codegen": "pnpm --filter @gt3/shared run codegen",
+    "codegen:check": "pnpm --filter @gt3/shared run codegen:check",
+    "build": "pnpm --filter @gt3/shared run build && pnpm --recursive --filter \"./packages/*\" --filter \"!@gt3/shared\" run build",
     "typecheck": "pnpm --recursive run typecheck",
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test": "pnpm --recursive --filter \"./packages/*\" run test",
-    "test:gates": "pnpm --filter @paddock/tests run test:gates",
-    "test:e2e": "pnpm --filter @paddock/tests run test:e2e",
-    "fixtures": "pnpm --filter @paddock/shared run fixtures",
+    "test:gates": "pnpm --filter @gt3/tests run test:gates",
+    "test:e2e": "pnpm --filter @gt3/tests run test:e2e",
+    "fixtures": "pnpm --filter @gt3/shared run fixtures",
     "build:wasm": "bash scripts/build-wasm.sh"
   },
   "devDependencies": {

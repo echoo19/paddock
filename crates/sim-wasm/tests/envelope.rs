@@ -56,7 +56,7 @@ fn assert_code(envelope: &str, code: &str) -> String {
 }
 
 fn rules() -> Value {
-    read_json("rules/paddock-gt-v1.json")
+    read_json("rules/gt3-v1.json")
 }
 
 fn design() -> Value {
@@ -90,7 +90,7 @@ fn sim_version_matches_core() {
 
 #[test]
 fn validate_design_envelopes() {
-    let rules = ruleset_json("paddock-gt-v1");
+    let rules = ruleset_json("gt3-v1");
 
     let msg = assert_code(
         &validate_design_json("{not json", &rules),
@@ -433,7 +433,7 @@ fn hostile_input_never_panics() {
         &deep_array,
         &deep_object,
     ];
-    let rules = ruleset_json("paddock-gt-v1");
+    let rules = ruleset_json("gt3-v1");
     for input in inputs {
         assert_code(&track_geometry_json(input), "invalid_request");
         assert_code(&theoretical_lap_json(input), "invalid_request");

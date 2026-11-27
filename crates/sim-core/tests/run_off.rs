@@ -14,7 +14,7 @@ use sim_core::{CarSpec, CarState, Controls, Design, Ruleset, Track, TrackModel};
 use common::read_repo_json;
 
 fn rules() -> Ruleset {
-    serde_json::from_value(read_repo_json("rules/paddock-gt-v1.json")).unwrap()
+    serde_json::from_value(read_repo_json("rules/gt3-v1.json")).unwrap()
 }
 
 fn design(edit: impl FnOnce(&mut Value)) -> Design {
@@ -418,7 +418,7 @@ fn compare(rules: &Ruleset, print: bool) -> Vec<String> {
             // Cautious planning limits, the same for every line: the lines must be driven as
             // planned. Braking is planned within the tires' grip and within what the
             // controller's brake input can deliver, without counting on drag: tier 1 brakes
-            // (6.8 kN in paddock-gt-v1) at the controller's 0.7 cannot give 0.6 of the tires'
+            // (6.8 kN in gt3-v1) at the controller's 0.7 cannot give 0.6 of the tires'
             // grip on a 730 kg car, and a plan that assumes they can arrives too fast and runs
             // wide.
             let grip = Grip {

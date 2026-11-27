@@ -40,7 +40,7 @@ fn main() {
     let seed: u32 = args[3].parse().expect("seed");
     let count: usize = args.get(4).map_or(8, |s| s.parse().expect("cars"));
     let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
-    let ruleset: Ruleset = read(&format!("{root}/rules/paddock-gt-v1.json"));
+    let ruleset: Ruleset = read(&format!("{root}/rules/gt3-v1.json"));
     let reference: Value = read(&format!("{root}/schemas/examples/design.reference.json"));
     let designs: Vec<Value> = if args.len() > 5 {
         args[5..].iter().map(|p| read::<Value>(p)).collect()

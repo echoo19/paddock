@@ -2,22 +2,22 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
-  PADDOCK_STANDARD_V1,
+  GT3_STANDARD_V1,
   validate,
   type Entry,
   type EntrySummary,
   type RaceRequest,
   type SimEngine,
-} from '@paddock/shared';
-import { createStubSim } from '@paddock/shared/stub-sim';
+} from '@gt3/shared';
+import { createStubSim } from '@gt3/shared/stub-sim';
 import { computeRatings } from '../src/ratings.js';
 import { gauntletSchedule, seededGrid } from '../src/gauntlet.js';
-import type { Paddock } from '../src/paddock.js';
-import { scoredTime } from '../src/paddock.js';
+import type { Gt3 } from '../src/gt3.js';
+import { scoredTime } from '../src/gt3.js';
 import { ToolFailure } from '../src/errors.js';
 import {
   ok,
-  openPaddock,
+  openGt3,
   readJson,
   referenceDesign,
   refused,
@@ -34,16 +34,16 @@ afterEach(async () => {
 
 async function fresh(
   label: string,
-  overrides: Parameters<typeof openPaddock>[1] = {},
-): Promise<Paddock> {
+  overrides: Parameters<typeof openGt3>[1] = {},
+): Promise<Gt3> {
   const t = tempDir(label);
   cleanups.push(t.cleanup);
-  const p = await openPaddock(t.dir, overrides);
+  const p = await openGt3(t.dir, overrides);
   cleanups.push(() => p.close());
   return p;
 }
 
-async function submitAgentEntry(p: Paddock, name = 'Agent Car'): Promise<Entry> {
+async function submitAgentEntry(p: Gt3, name = 'Agent Car'): Promise<Entry> {
   const sid = (
     await ok(p, 'begin_session', { model: 'mock', harness: 'script', mode: 'free_play' })
   ).session_id;
@@ -68,7 +68,7 @@ async function expectFailure(fn: () => unknown, code: string): Promise<ToolFailu
   throw new Error(`expected a ${code} failure`);
 }
 
-async function ratingsOf(p: Paddock): Promise<Record<string, number | null>> {
+async function ratingsOf(p: Gt3): Promise<Record<string, number | null>> {
   const s = await p.settledStandings();
   return Object.fromEntries(s.rows.map((r) => [r.entry.id, r.race_rating]));
 }
@@ -95,11 +95,11 @@ describe('first run', () => {
   it('does not reload a baseline the user removed, and survives a restart', async () => {
     const t = tempDir('restart');
     cleanups.push(t.cleanup);
-    const p1 = await openPaddock(t.dir);
+    const p1 = await openGt3(t.dir);
     const sample = p1.sampleRaceId();
     p1.removeEntry('baseline-random');
     await p1.close();
-    const p2 = await openPaddock(t.dir);
+    const p2 = await openGt3(t.dir);
     cleanups.push(() => p2.close());
     expect(p2.hasEntry('baseline-random')).toBe(false);
     expect(p2.sampleRaceId()).toBe(sample);
@@ -174,7 +174,7 @@ describe('garage', () => {
     const fresh2 = { ...entry, id: 'new-entry' };
     await expectFailure(() => p.importEntry({ ...fresh2, format: 'v0' }), 'invalid_arguments');
     await expectFailure(
-      () => p.importEntry({ ...fresh2, ruleset: 'paddock-gt-v9' }),
+      () => p.importEntry({ ...fresh2, ruleset: 'gt3-v9' }),
       'invalid_arguments',
     );
     await expectFailure(
@@ -243,7 +243,7 @@ describe('entry storage', () => {
   it('restores a missing entry file from the database and never adopts stray files', async () => {
     const t = tempDir('storage');
     cleanups.push(t.cleanup);
-    const p1 = await openPaddock(t.dir);
+    const p1 = await openGt3(t.dir);
     const entry = await submitAgentEntry(p1);
     const text = readFileSync(p1.entryPath(entry.id), 'utf8');
     await p1.close();
@@ -253,7 +253,7 @@ describe('entry storage', () => {
     // A stray file that was never committed, e.g. from an interrupted older write.
     const stray = { ...entry, id: 'stray-entry', name: 'Stray' };
     writeFileSync(join(t.dir, 'entries', 'stray-entry.json'), JSON.stringify(stray));
-    const p2 = await openPaddock(t.dir);
+    const p2 = await openGt3(t.dir);
     cleanups.push(() => p2.close());
     expect(readFileSync(p2.entryPath(entry.id), 'utf8')).toBe(text);
     expect(p2.hasEntry('stray-entry')).toBe(false);
@@ -263,7 +263,7 @@ describe('entry storage', () => {
   it('moves a hand-edited frozen file aside and restores the frozen one', async () => {
     const t = tempDir('edited');
     cleanups.push(t.cleanup);
-    const p1 = await openPaddock(t.dir);
+    const p1 = await openGt3(t.dir);
     const entry = await submitAgentEntry(p1);
     const text = readFileSync(p1.entryPath(entry.id), 'utf8');
     await p1.close();
@@ -271,7 +271,7 @@ describe('entry storage', () => {
       join(t.dir, 'entries', `${entry.id}.json`),
       JSON.stringify({ ...entry, notes: 'edited' }),
     );
-    const p2 = await openPaddock(t.dir);
+    const p2 = await openGt3(t.dir);
     cleanups.push(() => p2.close());
     expect(readFileSync(p2.entryPath(entry.id), 'utf8')).toBe(text);
     expect(p2.getEntryFile(entry.id).notes).toBe('Test entry.');
@@ -307,7 +307,7 @@ describe('races', () => {
     expect(request.cars.map((c) => c.car_id)).toEqual(seededGrid(ids, 99));
     expect(detail.result.grid).toEqual(request.cars.map((c) => c.car_id));
     expect(request).toMatchObject({ laps: 2, seed: 99, contact: true });
-    expect(request.ruleset.id).toBe('paddock-gt-v1');
+    expect(request.ruleset.id).toBe('gt3-v1');
     expect(request.track.id).toBe('bravo-oval');
     expect(request).not.toHaveProperty('record_replay');
 
@@ -324,7 +324,7 @@ describe('races', () => {
   it('verify reports a mismatch when the simulator disagrees', async () => {
     const t = tempDir('verify-mismatch');
     cleanups.push(t.cleanup);
-    const p1 = await openPaddock(t.dir);
+    const p1 = await openGt3(t.dir);
     const raceId = p1.sampleRaceId() as string;
     await p1.close();
     const stub = createStubSim();
@@ -335,7 +335,7 @@ describe('races', () => {
         return { ...out, result: { ...out.result, result_hash: 'f'.repeat(64) } };
       },
     };
-    const p2 = await openPaddock(t.dir, { sim: lying });
+    const p2 = await openGt3(t.dir, { sim: lying });
     cleanups.push(() => p2.close());
     expect(await p2.verifyRace(raceId)).toMatchObject({
       match: false,
@@ -507,7 +507,7 @@ describe('standings and scoring', () => {
     const s = await p.settledStandings();
     expect(s.protocol.status).toBe('complete');
     expect(s.protocol.tracks.filter((t) => t.held_out)).toHaveLength(
-      PADDOCK_STANDARD_V1.held_out_seeds.length,
+      GT3_STANDARD_V1.held_out_seeds.length,
     );
     for (const row of s.rows) expect(row.tracks).toHaveLength(8);
     const scores = s.rows.map((r) => r.time_trial_score_s as number);
@@ -527,7 +527,7 @@ describe('standings and scoring', () => {
     const failing: SimEngine = {
       ...stub,
       generateTrack: (seed) => {
-        if (seed === PADDOCK_STANDARD_V1.held_out_seeds[2]) throw new Error('generator broke');
+        if (seed === GT3_STANDARD_V1.held_out_seeds[2]) throw new Error('generator broke');
         return stub.generateTrack(seed);
       },
     };
@@ -543,7 +543,7 @@ describe('standings and scoring', () => {
 
     const repeating: SimEngine = {
       ...stub,
-      generateTrack: () => stub.generateTrack(PADDOCK_STANDARD_V1.held_out_seeds[0]),
+      generateTrack: () => stub.generateTrack(GT3_STANDARD_V1.held_out_seeds[0]),
     };
     const q = await fresh('repeated-held-out', { sim: repeating });
     const r = await q.settledStandings();
@@ -651,7 +651,7 @@ describe('integrity of stored data', () => {
   it('verify notices an edited race classification, result hash, or request', async () => {
     const t = tempDir('verify-race-tamper');
     cleanups.push(t.cleanup);
-    const p1 = await openPaddock(t.dir);
+    const p1 = await openGt3(t.dir);
     const id = p1.sampleRaceId() as string;
     expect(await p1.verifyRace(id)).toMatchObject({ match: true, differences: [] });
     const row = p1.db.prepare('SELECT result_json FROM races WHERE id = ?').get(id) as {
@@ -697,7 +697,7 @@ describe('integrity of stored data', () => {
   it('restores an edited entry row from its honest file', async () => {
     const t = tempDir('entry-row-restore');
     cleanups.push(t.cleanup);
-    const p1 = await openPaddock(t.dir);
+    const p1 = await openGt3(t.dir);
     const entry = await submitAgentEntry(p1, 'Frozen');
     const honest = readFileSync(p1.entryPath(entry.id), 'utf8');
     p1.db
@@ -705,7 +705,7 @@ describe('integrity of stored data', () => {
       .run(JSON.stringify({ ...entry, name: 'Tampered' }), entry.id);
     await p1.close();
     const logs: string[] = [];
-    const p2 = await openPaddock(t.dir, { log: (m) => logs.push(m) });
+    const p2 = await openGt3(t.dir, { log: (m) => logs.push(m) });
     cleanups.push(() => p2.close());
     expect(p2.getEntryFile(entry.id).name).toBe('Frozen');
     expect(readFileSync(p2.entryPath(entry.id), 'utf8')).toBe(honest);
@@ -715,7 +715,7 @@ describe('integrity of stored data', () => {
   it('quarantines an edited entry row with no honest file, reports it, and lets the export repair it', async () => {
     const t = tempDir('entry-row-quarantine');
     cleanups.push(t.cleanup);
-    const p1 = await openPaddock(t.dir);
+    const p1 = await openGt3(t.dir);
     const entry = await submitAgentEntry(p1, 'Frozen');
     const exported = JSON.parse(JSON.stringify(p1.getEntryFile(entry.id))) as Entry;
     p1.db
@@ -724,7 +724,7 @@ describe('integrity of stored data', () => {
     await p1.close();
     rmSync(join(t.dir, 'entries', `${entry.id}.json`));
     const logs: string[] = [];
-    const p2 = await openPaddock(t.dir, { log: (m) => logs.push(m) });
+    const p2 = await openGt3(t.dir, { log: (m) => logs.push(m) });
     cleanups.push(() => p2.close());
     expect(p2.hasEntry(entry.id)).toBe(false);
     expect(p2.listEntries().map((e) => e.id)).not.toContain(entry.id);
@@ -755,7 +755,7 @@ describe('ruleset content hash', () => {
   it('is exposed and pinned, and a changed rules file under the same id is reported and not mixed', async () => {
     const t = tempDir('ruleset-hash');
     cleanups.push(t.cleanup);
-    const p1 = await openPaddock(t.dir);
+    const p1 = await openGt3(t.dir);
     const original = readJson<Record<string, unknown>>(rulesetPath);
     expect(p1.rulesetHash).toBe(sha256Hex(canonicalJson(original)));
     // Key order in the file does not matter.
@@ -774,7 +774,7 @@ describe('ruleset content hash', () => {
     expect(before.rows.some((r) => r.race_rating !== null)).toBe(true);
     await p1.close();
 
-    const same = await openPaddock(t.dir, { rulesetPath: reordered });
+    const same = await openGt3(t.dir, { rulesetPath: reordered });
     expect(same.integrityReport().ok).toBe(true);
     expect(same.standings().pending).toBe(0);
     await same.close();
@@ -782,12 +782,12 @@ describe('ruleset content hash', () => {
     const changed = join(t.dir, 'changed.json');
     writeFileSync(changed, JSON.stringify({ ...original, description: 'Edited after the fact.' }));
     const logs: string[] = [];
-    const p2 = await openPaddock(t.dir, { rulesetPath: changed, log: (m) => logs.push(m) });
+    const p2 = await openGt3(t.dir, { rulesetPath: changed, log: (m) => logs.push(m) });
     cleanups.push(() => p2.close());
     expect(p2.rulesetHash).not.toBe(p1.rulesetHash);
     expect(p2.integrityReport()).toMatchObject({
       ok: false,
-      problems: [{ kind: 'ruleset', id: 'paddock-gt-v1' }],
+      problems: [{ kind: 'ruleset', id: 'gt3-v1' }],
     });
     expect(logs.join('\n')).toMatch(
       /INTEGRITY: The ruleset file .* is not the ruleset this data directory was created with/,

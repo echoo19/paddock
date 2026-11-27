@@ -1,17 +1,17 @@
 {
-  "format": "paddock-entry-1",
+  "format": "gt3-entry-1",
   "id": "baseline-optimizer-unlimited",
   "name": "Optimizer Unlimited",
   "kind": "baseline",
   "baseline": "optimizer_unlimited",
   "agent": {
     "model": "baseline",
-    "harness": "paddock-baselines",
+    "harness": "gt3-baselines",
     "verified": false
   },
   "mode": "free_play",
   "design": {
-    "ruleset": "paddock-gt-v1",
+    "ruleset": "gt3-v1",
     "chassis": {
       "wheelbase_m": 2.2,
       "track_width_m": 1.521,
@@ -45,8 +45,8 @@
       "number": 99
     }
   },
-  "notes": "The evolutionary search run to convergence on the full protocol score (3 public + 5 held-out tracks), the near-optimal ceiling that defines 100% gap closed. The protocol search (seed 105; 256 generations, 7034 designs) and the searches on every other objective, the archetypes and the constrained choice searches were pooled and cross-scored on all eight tracks; this car is the best in the pool for the protocol score after a coordinate-search polish (from compound medium on mixed, 20 passes). Protocol score 1254.738 s. Under ruleset paddock-gt-v1 (content e844a4f16281), simulator 0.6.0.",
-  "ruleset": "paddock-gt-v1",
+  "notes": "The evolutionary search run to convergence on the full protocol score (3 public + 5 held-out tracks), the near-optimal ceiling that defines 100% gap closed. The protocol search (seed 105; 256 generations, 7034 designs) and the searches on every other objective, the archetypes and the constrained choice searches were pooled and cross-scored on all eight tracks; this car is the best in the pool for the protocol score after a coordinate-search polish (from compound medium on mixed, 20 passes). Protocol score 1254.738 s. Under ruleset gt3-v1 (content e844a4f16281), simulator 0.6.0.",
+  "ruleset": "gt3-v1",
   "sim_version": "0.6.0",
   "created_at": "2026-11-24T00:00:00Z",
   "submitted_at": "2026-11-24T00:00:00Z",

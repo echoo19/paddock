@@ -18,7 +18,7 @@ import { Wordmark } from './components/Wordmark';
 import { SignedOutScreen } from './screens/SignedOutScreen';
 import { RateLimitedScreen } from './screens/RateLimitedScreen';
 import { FileX, IconContext, LockSimple } from '@phosphor-icons/react';
-import type { HealthResponse } from '@paddock/shared';
+import type { HealthResponse } from '@gt3/shared';
 import type { Resource } from './data/hooks';
 
 export function App({ source }: { source?: DataSource }) {
@@ -27,7 +27,7 @@ export function App({ source }: { source?: DataSource }) {
       source ??
       chooseDataSource(
         window.location.search,
-        import.meta.env as { DEV: boolean; VITE_PADDOCK_API?: string; VITE_PADDOCK_PROXY?: string },
+        import.meta.env as { DEV: boolean; VITE_GT3_API?: string; VITE_GT3_PROXY?: string },
       ),
     [source],
   );
@@ -132,17 +132,17 @@ function Shell({ health }: { health: Resource<HealthResponse> }) {
 
   useEffect(() => {
     const titles: Record<Route['name'], string> = {
-      home: 'Paddock',
-      race: 'Race – Paddock',
-      garage: 'Garage – Paddock',
-      entry: 'Entry – Paddock',
-      standings: 'Standings – Paddock',
-      workshop: 'Workshop – Paddock',
-      'lab-car-change': 'Car change – Paddock',
-      showcase: 'Showcase – Paddock',
-      teams: 'Teams – Paddock',
-      team: 'Team – Paddock',
-      'not-found': 'Not found – Paddock',
+      home: 'Project: GT3',
+      race: 'Race – Project: GT3',
+      garage: 'Garage – Project: GT3',
+      entry: 'Entry – Project: GT3',
+      standings: 'Standings – Project: GT3',
+      workshop: 'Workshop – Project: GT3',
+      'lab-car-change': 'Car change – Project: GT3',
+      showcase: 'Showcase – Project: GT3',
+      teams: 'Teams – Project: GT3',
+      team: 'Team – Project: GT3',
+      'not-found': 'Not found – Project: GT3',
     };
     document.title = titles[route.name];
     window.scrollTo(0, 0);
@@ -163,7 +163,7 @@ function Shell({ health }: { health: Resource<HealthResponse> }) {
           }
         : health.status === 'error'
           ? { state: 'error', text: 'Server offline', title: health.error.message }
-          : { state: 'connecting', text: 'Connecting', title: 'Connecting to Paddock' };
+          : { state: 'connecting', text: 'Connecting', title: 'Connecting to Project: GT3' };
 
   return (
     <div className="app">
@@ -172,7 +172,7 @@ function Shell({ health }: { health: Resource<HealthResponse> }) {
           to={{ name: 'home' }}
           className="wordmark"
           data-testid="nav-home"
-          aria-label="Paddock home"
+          aria-label="Project: GT3 home"
         >
           <Wordmark />
         </Link>

@@ -195,8 +195,8 @@ fn every_schema_has_a_file_to_round_trip() {
     assert!(
         cases()
             .iter()
-            .any(|(_, p)| relative(p) == "rules/paddock-gt-v1.json"),
-        "rules/paddock-gt-v1.json is missing"
+            .any(|(_, p)| relative(p) == "rules/gt3-v1.json"),
+        "rules/gt3-v1.json is missing"
     );
 }
 

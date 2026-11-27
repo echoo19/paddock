@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { parse, type Entry } from '@paddock/shared';
+import { parse, type Entry } from '@gt3/shared';
 import { FixtureDataSource, HttpDataSource, type LiveEvent } from '../src/data';
 import {
   claimOf,
@@ -230,10 +230,10 @@ describe('HttpDataSource inspection routes', () => {
         }),
     };
     const ds = new HttpDataSource({
-      baseUrl: 'http://paddock.test',
+      baseUrl: 'http://gt3.test',
       fetch: (input, init) => {
         const url = (input instanceof Request ? input.url : input.toString()).replace(
-          'http://paddock.test',
+          'http://gt3.test',
           '',
         );
         const key = `${init?.method ?? 'GET'} ${url}`;
@@ -254,7 +254,7 @@ describe('HttpDataSource inspection routes', () => {
 
   it('rejects an inspection that is not schema valid', async () => {
     const ds = new HttpDataSource({
-      baseUrl: 'http://paddock.test',
+      baseUrl: 'http://gt3.test',
       fetch: () => Promise.resolve(respond(200, { ...doc, status: 'done' })),
     });
     await expect(ds.getInspection('ent_x')).rejects.toMatchObject({ code: 'bad_response' });
@@ -262,7 +262,7 @@ describe('HttpDataSource inspection routes', () => {
 
   it('reads standings from a server without inspection scores as pairs null', async () => {
     const ds = new HttpDataSource({
-      baseUrl: 'http://paddock.test',
+      baseUrl: 'http://gt3.test',
       fetch: () =>
         Promise.resolve(
           respond(200, {

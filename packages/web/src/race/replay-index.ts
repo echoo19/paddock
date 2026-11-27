@@ -12,7 +12,7 @@ import {
   type RaceResult,
   type Replay,
   type ReplayEvent,
-} from '@paddock/shared';
+} from '@gt3/shared';
 import { TIRE_WIDTH_M, wheelGeometry, type CarBody } from './car-art';
 
 export interface CarInfo {

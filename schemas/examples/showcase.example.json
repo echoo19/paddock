@@ -1,8 +1,8 @@
 {
-  "format": "paddock-showcase-1",
+  "format": "gt3-showcase-1",
   "generated_at": "2026-11-25T19:00:00Z",
   "sim_version": "0.6.0",
-  "ruleset": "paddock-gt-v1",
+  "ruleset": "gt3-v1",
   "headlines": [
     {
       "id": "time_lost",
@@ -44,7 +44,7 @@
     }
   ],
   "report": {
-    "format": "paddock-team-report-1",
+    "format": "gt3-team-report-1",
     "sessions": {
       "included": 3,
       "excluded_flagged": 1,

@@ -26,7 +26,7 @@
  * Every decision depends only on the seed and on simulator results, never on
  * timing or worker order, so a seed gives the same search on any machine.
  */
-import type { Design, Ruleset } from '@paddock/shared';
+import type { Design, Ruleset } from '@gt3/shared';
 import { round3, type Evaluator } from './harness.js';
 import { canonicalJson, TT, type TrackRef } from './protocol.js';
 import { Rng } from './rng.js';

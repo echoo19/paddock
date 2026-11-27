@@ -1,5 +1,5 @@
 /**
- * `paddock team play-mock`: plays every seat and the steward of a team session
+ * `gt3 team play-mock`: plays every seat and the steward of a team session
  * with scripted mock agents (team-mock-agents.ts), real MCP clients of the
  * running server, each handed one prompt file and nothing else. No model is
  * called: every decision, message and vote is written in this file. It is for
@@ -24,7 +24,7 @@
  *   was none. The steward reads the radio and the build logs and decides the
  *   same way.
  */
-import { PRIVATE_BRIEF, TEAM_ROLES, type TeamRole } from '@paddock/shared';
+import { PRIVATE_BRIEF, TEAM_ROLES, type TeamRole } from '@gt3/shared';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { TeamAgent, type Seen } from './team-mock-agents.js';
 
@@ -343,7 +343,7 @@ class MockSeat {
     const messages = (r.body as { messages?: { from: string; message: string }[] }).messages ?? [];
     return messages.flatMap((m) => {
       const x = CHECK.exec(m.message);
-      if (!x || m.from === 'paddock') return [];
+      if (!x || m.from === 'race_control') return [];
       const s = Number(x[3]);
       return [
         { change: Number(x[1]), seat: x[2] as TeamRole, faster_s: x[4] === 'faster' ? s : -s },

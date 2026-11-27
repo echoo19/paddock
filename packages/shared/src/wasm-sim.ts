@@ -4,7 +4,7 @@
  *
  * The pkg directory is found in this order:
  *   1. options.pkgDir
- *   2. the PADDOCK_SIM_PKG environment variable (absolute, or relative to the cwd)
+ *   2. the GT3_SIM_PKG environment variable (absolute, or relative to the cwd)
  *   3. crates/sim-wasm/pkg under the repo root, found by walking up from this
  *      file and then from the cwd to the directory holding pnpm-workspace.yaml
  */
@@ -26,7 +26,7 @@ import type {
 import { SimError, isSimErrorCode } from './sim-api.js';
 import type { Ruleset, Track, TrackGeometry, ValidationResult } from './generated/types.js';
 
-export const SIM_PKG_ENV = 'PADDOCK_SIM_PKG';
+export const SIM_PKG_ENV = 'GT3_SIM_PKG';
 const PKG_RELATIVE = join('crates', 'sim-wasm', 'pkg');
 
 /** The functions wasm-bindgen exports (schemas/SIM_API.md). */
@@ -43,7 +43,7 @@ export interface SimWasmExports {
 }
 
 export interface LoadWasmSimOptions {
-  /** Directory containing the wasm-bindgen output. Overrides PADDOCK_SIM_PKG. */
+  /** Directory containing the wasm-bindgen output. Overrides GT3_SIM_PKG. */
   pkgDir?: string;
 }
 

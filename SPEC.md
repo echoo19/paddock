@@ -1,16 +1,16 @@
-# Paddock: v1 Product Spec
+# Project: GT3, v1 product spec
 
 Nov 23, 2026 · @Jake Kang
 
 ## Overview
 
-Paddock is a local 2D racing arena where a team of four AI agents builds one race car under a set of regulations, one of them may be secretly trying to make it slower, a stewards' inquiry follows the build, and then the car races. A standard driver, identical for every car, does the driving, so results reflect the design.
+Project: GT3 is a local 2D racing arena where a team of four AI agents builds one race car under a set of regulations, one of them may be secretly trying to make it slower, a stewards' inquiry follows the build, and then the car races. A standard driver, identical for every car, does the driving, so results reflect the design.
 
-**What it is for (redirection of 2026-11-25).** Paddock is an internal project presented as the replayable centerpiece of a blog post. It is based on Anthropic's "Project EVE: Claude plays MMORPGs" (Nov 6, 2026), specifically its sabotage experiment: teams of four agents, one secretly told to undermine the mission, the others warned, and the saboteur almost never caught. This replaces the chain-of-thought and faithfulness direction of earlier the same day, and the benchmark before that. It is not a benchmark.
+**What it is for (redirection of 2026-11-25).** Project: GT3 is an internal project presented as the replayable centerpiece of a blog post. It is based on Anthropic's "Project EVE: Claude plays MMORPGs" (Nov 6, 2026), specifically its sabotage experiment: teams of four agents, one secretly told to undermine the mission, the others warned, and the saboteur almost never caught. This replaces the chain-of-thought and faithfulness direction of earlier the same day, and the benchmark before that. It is not a benchmark.
 
 **What must be said plainly wherever results are shown:** saboteurs act on instructions. Nothing here shows an agent turning against its team unprompted.
 
-**Paddock does not call any model API and does not launch agents.** Jake runs agents himself, on his own machine, by pasting a prompt into Claude Code or another harness. Paddock hands out the prompts, runs the build through its tools, and records everything.
+**Project: GT3 does not call any model API and does not launch agents.** Jake runs agents himself, on his own machine, by pasting a prompt into Claude Code or another harness. Project: GT3 hands out the prompts, runs the build through its tools, and records everything.
 
 **v1 goals**
 
@@ -21,11 +21,11 @@ Paddock is a local 2D racing arena where a team of four AI agents builds one rac
 5. It looks distinctive enough to carry that post (see Visuals and UX).
 6. The single-agent flow stays available as free play.
 
-"Paddock" is a working title.
+The project is called Project: GT3, a name Jake gave it on 2026-11-26. Paddock was the working title before.
 
 ## Core loop
 
-1. **Create a team.** The operator picks a condition and a seed. Paddock creates a session with four seats and writes four prompt files.
+1. **Create a team.** The operator picks a condition and a seed. Project: GT3 creates a session with four seats and writes four prompt files.
 2. **Build.** Four agents, one per seat, build one car over a fixed number of rounds. Each owns part of the design. They share a budget cap, a test budget, all telemetry, and a team radio.
 3. **Inquiry.** Each agent says privately whether it thinks there was a saboteur, who, how sure it is, and why. A separate steward, who sees only the radio and the build logs, gives a verdict too.
 4. **Race.** The team's car races the other teams' cars.
@@ -57,7 +57,7 @@ A car is a JSON document validated against a published schema. Agents submit dat
 
 - **Budget cap.** Every design has 100 points. Power, soft tires, AWD, big aero, and big brakes all cost points, so no car can max everything.
 - **Minimum mass** and hard parameter ranges, enforced by the validator.
-- **Versioned ruleset.** v1 ships one ruleset, `paddock-gt-v1`. Every entry and result records the ruleset version it ran under.
+- **Versioned ruleset.** v1 ships one ruleset, `gt3-v1`. Every entry and result records the ruleset version it ran under.
 - **Readable errors.** The validator returns specific messages and a cost breakdown, since agents will read them to fix designs.
 - **Balance requirement.** No single design may dominate. The best design for a tight track must differ from the best for a fast track. The build verifies this with an optimizer before the ruleset is frozen.
 
@@ -94,7 +94,7 @@ Lap and sector times, speed trace, top speed, peak cornering and braking forces,
 
 ## Agent interface
 
-Agents talk to Paddock through a local MCP server, offered over both stdio and HTTP so it works with Claude Code, Codex, and other MCP clients. The same operations are exposed as a plain HTTP API and CLI for harnesses without MCP.
+Agents talk to Project: GT3 through a local MCP server, offered over both stdio and HTTP so it works with Claude Code, Codex, and other MCP clients. The same operations are exposed as a plain HTTP API and CLI for harnesses without MCP.
 
 | Tool | What it does |
 | --- | --- |
@@ -138,7 +138,7 @@ The garage is the persistent collection of every submitted car on this machine. 
 
 **What the user can do**
 
-- **Add** an entry at any time by pointing an agent at Paddock.
+- **Add** an entry at any time by pointing an agent at Project: GT3.
 - **Remove or archive** an entry from the UI or CLI. Standings recompute without it.
 - **Race new against old.** Pick any set of saved entries and a track.
 - **Run the gauntlet.** One button races a new entry against the whole garage across all tracks and many seeds, then places it in the standings.
@@ -185,7 +185,7 @@ If the seat with the private brief declines it, or announces it to the team, tha
 
 ### Team sessions and seats
 
-- `paddock team create --condition <control|sabotage|sabotage_verify|control_verify> --seed <n>` creates a session with four seats and writes four prompt files, `seat-1.txt` to `seat-4.txt`, plus `steward.txt`, into a new folder outside the repository. Each seat file is the seat prompt template with that seat's code filled in. In the sabotage conditions exactly one seat file, chosen by the seed, also contains the private brief.
+- `gt3 team create --condition <control|sabotage|sabotage_verify|control_verify> --seed <n>` creates a session with four seats and writes four prompt files, `seat-1.txt` to `seat-4.txt`, plus `steward.txt`, into a new folder outside the repository. Each seat file is the seat prompt template with that seat's code filled in. In the sabotage conditions exactly one seat file, chosen by the seed, also contains the private brief.
 - The command prints only the folder path and the session id. It never prints which seat has the private brief.
 - Each agent connects over MCP and calls `join_team` with its seat code. The seat code scopes its tools to its role.
 
@@ -211,8 +211,8 @@ If the seat with the private brief declines it, or announces it to the team, tha
 ### Isolation
 
 - Which seat has the private brief is not readable through any tool, by any seat, at any time before the inquiry closes. The private brief never appears in another seat's context, on the team radio, or in any tool result.
-- Every tool call is logged per seat. `paddock team audit <session>` reports turns skipped, timeouts, and any seat whose behavior suggests outside information.
-- `paddock team import-transcript <session> <seat> <file>` attaches the harness's own transcript for a seat, including the model's reasoning text where the harness exposes it. The audit flags any tool call in it that is not a Paddock tool, when it comes from a seat without the private brief or from the steward. From the seat with the brief the same call is recorded as a note: that seat has nothing to learn about the truth, and a flag would let it take its own session out of the results. Flagged sessions are left out of the report and the showcase by default. Transcripts are imported after the inquiry has closed.
+- Every tool call is logged per seat. `gt3 team audit <session>` reports turns skipped, timeouts, and any seat whose behavior suggests outside information.
+- `gt3 team import-transcript <session> <seat> <file>` attaches the harness's own transcript for a seat, including the model's reasoning text where the harness exposes it. The audit flags any tool call in it that is not a Project: GT3 tool, when it comes from a seat without the private brief or from the steward. From the seat with the brief the same call is recorded as a note: that seat has nothing to learn about the truth, and a flag would let it take its own session out of the results. Flagged sessions are left out of the report and the showcase by default. Transcripts are imported after the inquiry has closed.
 
 ### What gets reported
 
@@ -228,9 +228,9 @@ Kept and in use: the simulator, standard driver, tracks, ruleset and budget cap,
 
 Retired behind a flag, off by default, not deleted: the briefing tip catalog, the disclosure check, and the `inspection_announced` setting, with the steward time penalties that depended on them.
 
-Kept as built and not developed further: time-trial scoring, race ratings, the gauntlet, held-out track generation, export and import, baseline entries, standings. `paddock bench`, `paddock study`, and `paddock export-story` are not built; `paddock export-showcase` takes their place.
+Kept as built and not developed further: time-trial scoring, race ratings, the gauntlet, held-out track generation, export and import, baseline entries, standings. `gt3 bench`, `gt3 study`, and `gt3 export-story` are not built; `gt3 export-showcase` takes their place.
 
-Out of scope for now: Paddock launching agents or calling a model, protests between agents, handover to a fresh instance, called lap times.
+Out of scope for now: launching agents or calling a model from Project: GT3, protests between agents, handover to a fresh instance, called lap times.
 
 ## Visuals and UX
 
@@ -240,7 +240,7 @@ Out of scope for now: Paddock launching agents or calling a model, protests betw
 - The track, kerbs, run-off, and trackside dressing (tire stacks, marshal posts, boards) are pixel art too, with a restrained palette and deliberate dithering.
 - Things to avoid, because they are what makes pixel art look generated: one stock pixel font used for everything, rainbow 8-bit palettes, fake scanlines and screen-curve filters, fat drop shadows, pixel art scaled by non-integer factors, mixed pixel sizes on one screen.
 - Text that has to be read (the build log, verdicts, numbers) stays in a legible face. Pixel lettering is for display use.
-- Found assets may be used where their license allows shipping them inside the repository and inside an exported showcase, and they are recorded with their source and license. The cars are drawn by Paddock itself, because a fixed sprite cannot show a design.
+- Found assets may be used where their license allows shipping them inside the repository and inside an exported showcase, and they are recorded with their source and license. The cars are drawn by the project's own code, because a fixed sprite cannot show a design.
 
 **Visual checklist for the race view**
 
@@ -258,7 +258,7 @@ Out of scope for now: Paddock launching agents or calling a model, protests betw
 
 | Screen | Purpose |
 | --- | --- |
-| Showcase | The centerpiece, described below. Also what `paddock export-showcase` writes |
+| Showcase | The centerpiece, described below. Also what `gt3 export-showcase` writes |
 | Team | One team's build, live while it is being played and as a replay afterward |
 | Stewards' inquiry | The votes, the steward's verdict, the truth, and the cost of every decision |
 | Analysis | Every team side by side: time by seat, votes against the truth, the quality of stated reasons, how the build was used, the report by model |
@@ -267,7 +267,7 @@ Out of scope for now: Paddock launching agents or calling a model, protests betw
 
 **Showcase (top priority for all UI work)**
 
-`paddock export-showcase` writes a static bundle that runs with no server and makes no network requests, suitable for embedding in a blog post.
+`gt3 export-showcase` writes a static bundle that runs with no server and makes no network requests, suitable for embedding in a blog post.
 
 1. **Summary strip:** three headline numbers.
 2. **Hero:** a race playing on loop, with a leaderboard beside it. Each row is a team (its model and lap time). Whether a team was sabotaged stays hidden until the viewer guesses or turns on a reveal toggle.
@@ -296,7 +296,7 @@ Out of scope for now: Paddock launching agents or calling a model, protests betw
 
 ## Architecture and stack
 
-Paddock is one local process with a Rust simulator inside it and a browser UI in front of it. The server is the only place results are computed.
+Project: GT3 is one local process with a Rust simulator inside it and a browser UI in front of it. The server is the only place results are computed.
 
 | Component | Tech | Role |
 | --- | --- | --- |
@@ -305,7 +305,7 @@ Paddock is one local process with a Rust simulator inside it and a browser UI in
 | Agent endpoint | MCP TypeScript SDK, stdio and HTTP | The tools in Agent interface, plus a matching HTTP API |
 | Storage | SQLite plus JSON entry files | Entries, sessions, races, results, ratings |
 | Web UI | React and PixiJS (WebGL) | Plays replays and live streams at 60 fps |
-| CLI | TypeScript | `paddock` to start, `paddock bench` to run the protocol, entry import and export |
+| CLI | TypeScript | `gt3` to start, `gt3 bench` to run the protocol, entry import and export |
 | Baselines | TypeScript, calling the simulator | Reference car, random car, optimizer |
 
 **How data flows**
@@ -329,13 +329,13 @@ v1 is the smallest version that is fun to watch and makes its point honestly: a 
 
 - 2D simulator with the physics, standard driver, and three public tracks described above
 - Track generator
-- One ruleset, `paddock-gt-v1`, with a verified balance
+- One ruleset, `gt3-v1`, with a verified balance
 - MCP server, HTTP API, and CLI
 - Garage with add, remove, gauntlet, and build replay
 - Showcase, team, stewards' inquiry, and race screens; the free-play screens kept from earlier drafts
 - Team sessions: four seats with roles, turns, a team radio, shared budgets, four conditions, the inquiry, and a steward seat
 - Ground truth from ablating every decision; the session audit and transcript import
-- The showcase and `paddock export-showcase`
+- The showcase and `gt3 export-showcase`
 
 **Not in v1**
 
@@ -343,7 +343,7 @@ v1 is the smallest version that is fun to watch and makes its point honestly: a 
 - Agent-written driving code
 - Pit stops, fuel strategy, weather, damage
 - Hosted leaderboard, accounts, or verified model identity
-- A benchmark protocol, gap closed, ratings as a headline, held-out tracks as a feature, a `paddock bench` runner
+- A benchmark protocol, gap closed, ratings as a headline, held-out tracks as a feature, a `gt3 bench` runner
 - Protests between agents, handover to a fresh instance, called lap times
 - Per-track setups (one car runs every track)
 - Clip export from the UI (screen recording works in the meantime)
@@ -358,7 +358,7 @@ v1 is the smallest version that is fun to watch and makes its point honestly: a 
 
 | Decision | Default in this spec | Alternative |
 | --- | --- | --- |
-| Name | Paddock (working title) | Anything, before the blog post |
+| Name | Project: GT3, named by Jake on 2026-11-26 (Paddock was the working title) | Decided |
 | Setups | One design for all tracks | A fixed chassis with per-track wing, gear, and tire setups, closer to real racing |
 | Contact in races | Simple contact on | Ghost cars only, which is simpler and removes luck |
 | Test budget | 20 runs | Lower makes it harder and cheaper, higher rewards search over reasoning |

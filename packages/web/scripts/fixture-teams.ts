@@ -17,14 +17,14 @@
 import { readdirSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { runInNewContext } from 'node:vm';
-import type { ShowcaseTeam, TeamSession } from '@paddock/shared';
+import type { ShowcaseTeam, TeamSession } from '@gt3/shared';
 
 export const showcaseDataDir = join(import.meta.dirname, '..', 'fixtures', 'showcase', 'data');
 
 function put(file: string): unknown {
   let out: unknown;
   runInNewContext(readFileSync(file, 'utf8'), {
-    __paddockShowcase: { put: (_k: string, v: unknown) => (out = v) },
+    __gt3Showcase: { put: (_k: string, v: unknown) => (out = v) },
   });
   return out;
 }
@@ -76,7 +76,7 @@ export function liveEventsOf(s: TeamSession): Row[] {
   }
   for (const m of s.radio) {
     const { seq, about, change, test, ...data } = m;
-    row(seq, 'radio', m.from === 'paddock' ? (about ?? null) : m.from, {
+    row(seq, 'radio', m.from === 'race_control' ? (about ?? null) : m.from, {
       ...data,
       ...(change !== undefined ? { change: { change } } : {}),
       ...(test !== undefined ? { test: { test } } : {}),

@@ -16,15 +16,15 @@ import {
   type Replay,
   type Standings,
   type VerifyResult,
-} from '@paddock/shared';
+} from '@gt3/shared';
 import { startServer, type RunningServer } from '../src/http.js';
-import type { Paddock } from '../src/paddock.js';
+import type { Gt3 } from '../src/gt3.js';
 import { computeRatings } from '../src/ratings.js';
 import { InlineSimPool } from '../src/sim-pool.js';
 import createRoughRaceSim, { BODY } from './fixtures/rough-race-sim.js';
-import { openPaddock, tempDir } from './helpers.js';
+import { openGt3, tempDir } from './helpers.js';
 
-let p: Paddock;
+let p: Gt3;
 let server: RunningServer;
 let cleanup: () => void;
 
@@ -32,8 +32,8 @@ beforeEach(async () => {
   const t = tempDir('race-outcomes');
   cleanup = t.cleanup;
   const sim = createRoughRaceSim();
-  p = await openPaddock(t.dir, { sim, pool: new InlineSimPool(sim) });
-  server = await startServer({ paddock: p, port: 0, webDistDir: null, warm: false });
+  p = await openGt3(t.dir, { sim, pool: new InlineSimPool(sim) });
+  server = await startServer({ gt3: p, port: 0, webDistDir: null, warm: false });
 });
 
 afterEach(async () => {
@@ -161,7 +161,7 @@ describe('a race that no car finishes', () => {
         return { ...out, result: { ...out.result, classification } };
       },
     };
-    const q = await openPaddock(t.dir, { sim, pool: new InlineSimPool(sim), firstRun: false });
+    const q = await openGt3(t.dir, { sim, pool: new InlineSimPool(sim), firstRun: false });
     try {
       const a = structuredClone(p.getEntryFile('baseline-random'));
       const b = structuredClone(a);

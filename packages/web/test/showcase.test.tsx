@@ -12,7 +12,7 @@ import { join } from 'node:path';
 import { runInNewContext } from 'node:vm';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
-import type { TeamDecision } from '@paddock/shared';
+import type { TeamDecision } from '@gt3/shared';
 import {
   buildRecordOf,
   bundleSource,
@@ -66,8 +66,8 @@ const dataDir = join(import.meta.dirname, '..', 'fixtures', 'showcase', 'data');
 function readData(file: string): { key: string; value: unknown } {
   let out: { key: string; value: unknown } | undefined;
   const reg = { put: (key: string, value: unknown) => (out = { key, value }) };
-  // Each data file is one call: __paddockShowcase.put(key, json).
-  runInNewContext(readFileSync(join(dataDir, file), 'utf8'), { __paddockShowcase: reg });
+  // Each data file is one call: __gt3Showcase.put(key, json).
+  runInNewContext(readFileSync(join(dataDir, file), 'utf8'), { __gt3Showcase: reg });
   if (!out) throw new Error(`${file} put nothing`);
   return out;
 }
@@ -207,17 +207,17 @@ describe('the build timeline', () => {
   it('gives a radio message reading time by its length', () => {
     const tl = buildTimeline(record);
     const seat = tl.events.filter(
-      (e) => e.event.kind === 'radio' && e.event.message.from !== 'paddock',
+      (e) => e.event.kind === 'radio' && e.event.message.from !== 'race_control',
     );
     const long = {
       ...record,
       radio: record.radio.map((m) =>
-        m.from === 'paddock' ? m : { ...m, message: `${m.message} ${'word '.repeat(12)}` },
+        m.from === 'race_control' ? m : { ...m, message: `${m.message} ${'word '.repeat(12)}` },
       ),
     };
     const tl2 = buildTimeline(long);
     const seat2 = tl2.events.filter(
-      (e) => e.event.kind === 'radio' && e.event.message.from !== 'paddock',
+      (e) => e.event.kind === 'radio' && e.event.message.from !== 'race_control',
     );
     expect(seat.length).toBeGreaterThan(0);
     seat.forEach((e, i) => expect(seat2[i]!.dur).toBeGreaterThan(e.dur));
@@ -353,7 +353,7 @@ describe('the data boundary', () => {
       if (n instanceof HTMLScriptElement) {
         added.push(n.getAttribute('src') ?? '');
         const { key, value } = readData(teamFile(EXPOSED));
-        window.__paddockShowcase?.put(key, value);
+        window.__gt3Showcase?.put(key, value);
         queueMicrotask(() => {
           n.dispatchEvent(new Event('load'));
         });

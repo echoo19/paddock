@@ -7,7 +7,7 @@
  * public facts alone (name, model, final time, the build's usage), so nothing
  * the components draw can give the truth away, whatever they do with it.
  */
-import type { TeamDecision, TeamRole } from '@paddock/shared';
+import type { TeamDecision, TeamRole } from '@gt3/shared';
 import type { ShowcaseIndex } from '../data';
 import { ROLES } from '../data';
 import { costGap } from '../decisions';

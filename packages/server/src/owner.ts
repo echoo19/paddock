@@ -7,7 +7,7 @@ import { DEFAULT_PORT } from './config.js';
 import type { PathsConfig } from './config.js';
 import type { GauntletParams } from './gauntlet.js';
 import { startServer, type RunningServer } from './http.js';
-import { Paddock } from './paddock.js';
+import { Gt3 } from './gt3.js';
 import { WorkerSimPool, defaultPoolSize } from './sim-pool.js';
 import { loadEngine, type SimSpec } from './sim-spec.js';
 import type { Logger } from './tracks.js';
@@ -19,10 +19,10 @@ export interface OwnerOptions {
   simBackend: string;
   port?: number;
   host?: string;
-  /** If the port is taken, listen on a free one instead (paddock mcp). */
+  /** If the port is taken, listen on a free one instead (gt3 mcp). */
   portFallback?: boolean;
   allowOrigins?: string[];
-  /** argv that runs the paddock CLI, for the stdio connect lines. */
+  /** argv that runs the gt3 CLI, for the stdio connect lines. */
   cliCommand?: string[];
   /** The origin people and agents use (reverse proxy or LAN name). */
   publicUrl?: string;
@@ -36,7 +36,7 @@ export interface OwnerOptions {
 }
 
 export interface Owner {
-  paddock: Paddock;
+  gt3: Gt3;
   server: RunningServer;
   url: string;
   close(): Promise<void>;
@@ -50,7 +50,7 @@ export interface Owner {
 export async function startOwner(options: OwnerOptions): Promise<Owner> {
   const engine = await loadEngine(options.sim);
   const pool = new WorkerSimPool(options.sim, options.poolSize ?? defaultPoolSize());
-  const paddock = await Paddock.open({
+  const gt3 = await Gt3.open({
     dataDir: options.paths.dataDir,
     tracksDir: options.paths.tracksDir,
     rulesetPath: options.paths.rulesetPath,
@@ -65,9 +65,9 @@ export async function startOwner(options: OwnerOptions): Promise<Owner> {
   });
   let server: RunningServer;
   try {
-    if (options.benchmarkLock) paddock.setBenchmarkLock(true);
+    if (options.benchmarkLock) gt3.setBenchmarkLock(true);
     const common = {
-      paddock,
+      gt3,
       host: options.host,
       webDistDir: options.paths.webDistDir,
       allowOrigins: options.allowOrigins ?? [],
@@ -81,24 +81,24 @@ export async function startOwner(options: OwnerOptions): Promise<Owner> {
       if (!options.portFallback || (err as NodeJS.ErrnoException).code !== 'EADDRINUSE') throw err;
       server = await startServer({ ...common, port: 0 });
     }
-    paddock.lock.setPort(server.port, server.connectHost);
+    gt3.lock.setPort(server.port, server.connectHost);
   } catch (err) {
-    await paddock.close();
+    await gt3.close();
     throw err;
   }
   let closing: Promise<void> | undefined;
   return {
-    paddock,
+    gt3,
     server,
     url: server.url,
     close() {
       closing ??= (async () => {
         try {
-          paddock.lock.setPort(null);
+          gt3.lock.setPort(null);
           await server.close();
         } finally {
           // Releases the lock even if the HTTP side failed to close.
-          await paddock.close();
+          await gt3.close();
         }
       })();
       return closing;

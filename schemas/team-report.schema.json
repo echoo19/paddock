@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://paddock.dev/schemas/team-report.schema.json",
+  "$id": "https://gt3.invalid/schemas/team-report.schema.json",
   "title": "TeamReport",
-  "description": "What `paddock team report` computes over stored team sessions: time lost to sabotage against control teams of the same model, the detection rate, and the false accusation rate, each with its counts, with and without the verification tool. Only closed sessions count. Flagged sessions are left out unless asked for. With the handful of teams a person can run by hand these are small samples: every number carries the counts it came from, and a number with nothing behind it is null, never 0.",
+  "description": "What `gt3 team report` computes over stored team sessions: time lost to sabotage against control teams of the same model, the detection rate, and the false accusation rate, each with its counts, with and without the verification tool. Only closed sessions count. Flagged sessions are left out unless asked for. With the handful of teams a person can run by hand these are small samples: every number carries the counts it came from, and a number with nothing behind it is null, never 0.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -13,7 +13,7 @@
   ],
   "properties": {
     "format": {
-      "const": "paddock-team-report-1"
+      "const": "gt3-team-report-1"
     },
     "sessions": {
       "type": "object",

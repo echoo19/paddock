@@ -4,7 +4,7 @@
  * 13), rounding to readable precision, and the parameter groups the balance
  * gate talks about.
  */
-import type { Design, Ruleset } from '@paddock/shared';
+import type { Design, Ruleset } from '@gt3/shared';
 
 export type Drivetrain = Design['powertrain']['drivetrain'];
 export type Compound = Design['tires']['compound'];

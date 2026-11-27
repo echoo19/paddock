@@ -2,28 +2,28 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
-  PADDOCK_STANDARD_V1,
+  GT3_STANDARD_V1,
   validate,
   type Design,
   type Entry,
   type SimEngine,
   type WsEvent,
-} from '@paddock/shared';
-import { createStubSim } from '@paddock/shared/stub-sim';
+} from '@gt3/shared';
+import { createStubSim } from '@gt3/shared/stub-sim';
 import { DataDirLocked } from '../src/lock.js';
-import type { Paddock } from '../src/paddock.js';
+import type { Gt3 } from '../src/gt3.js';
 import { getSessionDetail, listSessions } from '../src/sessions.js';
 import { callTool } from '../src/tools.js';
 import { gunzipSync } from 'node:zlib';
-import { minimalDesign, ok, openPaddock, referenceDesign, refused, tempDir } from './helpers.js';
+import { minimalDesign, ok, openGt3, referenceDesign, refused, tempDir } from './helpers.js';
 
-let p: Paddock;
+let p: Gt3;
 let cleanup: () => void;
 
 beforeEach(async () => {
   const t = tempDir('tools');
   cleanup = t.cleanup;
-  p = await openPaddock(t.dir);
+  p = await openGt3(t.dir);
 });
 
 afterEach(async () => {
@@ -55,8 +55,8 @@ describe('sessions and budget', () => {
       mode: 'study',
       verification: 'self_declared',
       test_budget: 20,
-      ruleset: 'paddock-gt-v1',
-      protocol: PADDOCK_STANDARD_V1.id,
+      ruleset: 'gt3-v1',
+      protocol: GT3_STANDARD_V1.id,
       sim_version: '0.0.0-stub',
     });
     const free = await ok(p, 'begin_session', { model: 'm', harness: 'h', mode: 'free_play' });
@@ -84,7 +84,7 @@ describe('sessions and budget', () => {
   it('get_rules returns the ruleset, design schema, cost table, and session rules', async () => {
     const sid = await begin();
     const rules = await ok(p, 'get_rules', { session_id: sid });
-    expect(rules.ruleset.id).toBe('paddock-gt-v1');
+    expect(rules.ruleset.id).toBe('gt3-v1');
     expect(rules.design_schema.$id).toMatch(/design\.schema\.json$/);
     expect(rules.cost_table.budget_cap).toBe(100);
     expect(rules.session).toMatchObject({
@@ -194,7 +194,7 @@ describe('sessions and budget', () => {
       laps: 1,
     }); // seq 3
     // Test runs use the protocol time-trial seed, so a 3-lap public test is exactly the scored run.
-    expect(run.telemetry.seed).toBe(PADDOCK_STANDARD_V1.time_trial.seed);
+    expect(run.telemetry.seed).toBe(GT3_STANDARD_V1.time_trial.seed);
   });
 
   it('run_test returns a summary without trace, with time lost against the reference', async () => {
@@ -272,7 +272,7 @@ describe('sessions and budget', () => {
     });
     const seen = JSON.stringify([begun, rules, run, tel]);
     for (const lt of p.tracks.heldOutTracks()) expect(seen).not.toContain(lt.track.id);
-    for (const seed of PADDOCK_STANDARD_V1.held_out_seeds) expect(seen).not.toContain(String(seed));
+    for (const seed of GT3_STANDARD_V1.held_out_seeds) expect(seen).not.toContain(String(seed));
   });
 
   it('a 3-lap public run_test is exactly the time the entry scores on that track', async () => {
@@ -772,7 +772,7 @@ describe('session version pins', () => {
     await p.close();
     const stub = createStubSim();
     const newer: SimEngine = { ...stub, version: () => '9.9.9' };
-    p = await openPaddock(dir, { sim: newer });
+    p = await openGt3(dir, { sim: newer });
     const err = await refused(p, 'run_test', {
       session_id: begun.session_id,
       design: referenceDesign,
@@ -800,16 +800,16 @@ describe('session version pins', () => {
 // Finding 6: one process owns a data directory.
 describe('data directory ownership', () => {
   it('refuses a second owner and clears a stale lock', async () => {
-    await expect(openPaddock(p.dataDir)).rejects.toBeInstanceOf(DataDirLocked);
+    await expect(openGt3(p.dataDir)).rejects.toBeInstanceOf(DataDirLocked);
     const dir = p.dataDir;
     await p.close();
     // A lock left by a process that no longer exists.
     const { writeFileSync } = await import('node:fs');
     writeFileSync(
-      join(dir, 'paddock.lock'),
+      join(dir, 'gt3.lock'),
       JSON.stringify({ pid: 2147483646, port: 1, started_at: '', nonce: 'x' }),
     );
-    p = await openPaddock(dir);
+    p = await openGt3(dir);
     expect(p.lock.port).toBeNull();
   });
 });

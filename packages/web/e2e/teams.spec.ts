@@ -3,7 +3,7 @@
  * played as if live (its build log announced a row at a time as team_*
  * events), the rest are closed. Nothing of the truth is fetched before the
  * operator asks; an open session asks twice. Screenshots go to
- * artifacts/screens/team/ with PADDOCK_SCREENS=1 (e2e/shots.ts).
+ * artifacts/screens/team/ with GT3_SCREENS=1 (e2e/shots.ts).
  */
 import { join } from 'node:path';
 import { expect, test, type Page, type TestInfo } from '@playwright/test';

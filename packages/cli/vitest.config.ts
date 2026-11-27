@@ -1,7 +1,7 @@
 import { defineConfig } from 'vitest/config';
 
-// Resolve @paddock/shared and @paddock/server to their TypeScript source so tests run without a build.
-const conditions = ['@paddock/source', 'module', 'node', 'development|production'];
+// Resolve @gt3/shared and @gt3/server to their TypeScript source so tests run without a build.
+const conditions = ['@gt3/source', 'module', 'node', 'development|production'];
 
 export default defineConfig({
   resolve: { conditions },

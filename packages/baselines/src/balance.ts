@@ -26,7 +26,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { Design, Ruleset, SimEngine } from '@paddock/shared';
+import type { Design, Ruleset, SimEngine } from '@gt3/shared';
 import { AT_BOUND, boundOf, boundsCheck, compare, describeValue, percentile } from './analysis.js';
 import type { Evaluator } from './harness.js';
 import {
@@ -238,7 +238,7 @@ export interface EditRow {
 }
 
 export interface BalanceData {
-  format: 'paddock-balance-2';
+  format: 'gt3-balance-2';
   sim_version: string;
   ruleset_id: string;
   ruleset_hash: string;
@@ -900,7 +900,7 @@ export async function runBalance(
 
   const perTrack = [winners.tight.design, winners.mixed.design, winners.fast.design];
   return {
-    format: 'paddock-balance-2',
+    format: 'gt3-balance-2',
     sim_version: sim.version(),
     ruleset_id: rs.id,
     ruleset_hash: contentHash(rs),

@@ -1,5 +1,5 @@
 /*
- * Paddock design tokens. The only file in src/ that writes a raw color,
+ * Project: GT3 design tokens. The only file in src/ that writes a raw color,
  * radius, font size, weight, shadow, or duration (test/design-guards.test.ts).
  * DESIGN.md says what each role is for; test/design-contrast.test.ts holds the
  * contrast of every text and control pair. src/lib/palette.ts mirrors the

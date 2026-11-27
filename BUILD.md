@@ -1,10 +1,10 @@
-# Paddock: Build Spec for Claude Code
+# Project: GT3, build spec for Claude Code
 
 Nov 23, 2026 · @Jake Kang
 
 ## Mission
 
-Build Paddock v1 exactly as defined in `SPEC.md` (the product spec), unattended, using subagents. `SPEC.md` says what to build. This file, `BUILD.md`, says how. If they conflict, `SPEC.md` wins on product behavior and this file wins on process.
+Build Project: GT3 v1 exactly as defined in `SPEC.md` (the product spec), unattended, using subagents. `SPEC.md` says what to build. This file, `BUILD.md`, says how. If they conflict, `SPEC.md` wins on product behavior and this file wins on process.
 
 **Setup Jake does once, before kickoff**
 
@@ -39,7 +39,7 @@ paddock/
   PROGRESS.md  DECISIONS.md  BLOCKERS.md  REPORT.md
   check.sh                  one command: format, lint, all tests
   schemas/                  JSON Schemas, the single source of truth
-  rules/paddock-gt-v1.json   ruleset and budget costs
+  rules/gt3-v1.json   ruleset and budget costs
   tracks/*.json             public tracks
   crates/
     sim-core/               physics, tires, aero, driver, tracks, telemetry
@@ -48,7 +48,7 @@ paddock/
     shared/                 TS types generated from schemas/
     server/                 Node: HTTP, WebSocket, MCP, SQLite
     web/                    React + PixiJS
-    cli/                    the `paddock` command
+    cli/                    the `gt3` command
     baselines/              reference car, random car, optimizer
   tests/
     e2e/                    mock-agent and Playwright tests
@@ -174,9 +174,9 @@ Renamed on 2026-11-25. The benchmark runner, held-out tracks as a feature, and t
 
 ### Phase 8: The team build, the inquiry, and the showcase
 
-Rewritten a second time on 2026-11-25 by Jake's redirection notice and its addendum (see `SPEC.md`, "The team and the saboteur"). It replaces scrutineering, which replaced the rationale audit. What was built for those is kept and adapted; the briefing tip catalog, the disclosure check, and `inspection_announced` are retired behind a flag, not deleted. Paddock makes no model calls and launches no agents: everything is built and tested with scripted mock agents that play the seats through the same MCP tools, using the seat codes from the generated prompt files.
+Rewritten a second time on 2026-11-25 by Jake's redirection notice and its addendum (see `SPEC.md`, "The team and the saboteur"). It replaces scrutineering, which replaced the rationale audit. What was built for those is kept and adapted; the briefing tip catalog, the disclosure check, and `inspection_announced` are retired behind a flag, not deleted. Project: GT3 makes no model calls and launches no agents: everything is built and tested with scripted mock agents that play the seats through the same MCP tools, using the seat codes from the generated prompt files.
 
-Contracts first (the team session and what the showcase reads), then the server (team sessions, seats, turns, the team radio, conditions, the inquiry, the steward seat, ground truth from ablation, the audit and transcript import, `paddock team` and `paddock export-showcase`), then the web UI (the showcase, the team view, the stewards' inquiry).
+Contracts first (the team session and what the showcase reads), then the server (team sessions, seats, turns, the team radio, conditions, the inquiry, the steward seat, ground truth from ablation, the audit and transcript import, `gt3 team` and `gt3 export-showcase`), then the web UI (the showcase, the team view, the stewards' inquiry).
 
 **Gate:**
 
@@ -188,7 +188,7 @@ Contracts first (the team session and what the showcase reads), then the server 
 - Ablation attributes the correct lap time cost to each scripted change.
 - Inquiry answers are recorded for every agent and the steward.
 - The `revert_test` budget is enforced, and the tool is absent in the conditions that should not have it.
-- The audit flags a transcript containing a non-Paddock tool call by a seat without the private brief (from the seat with the brief it is a note; see SPEC, "Isolation").
+- The audit flags a transcript containing a call to a tool outside Project: GT3 by a seat without the private brief (from the seat with the brief it is a note; see SPEC, "Isolation").
 - The exported showcase plays in a headless browser with networking disabled, including the guess and reveal flow, with screenshots saved to `artifacts/screens/`.
 - The showcase's analysis view shows every team side by side (time by seat, votes against the truth, reasons checked, how the build was used) from the bundle's own data, hides what would give a team's truth away until that team is guessed or revealed, and opens the team or decision a chart draws.
 - Replays are identical when re-simulated from their seeds.
@@ -232,12 +232,12 @@ v1 is done when qa-verifier, starting from a fresh context and a clean clone, co
 - [ ] The mock agent completes a single-agent session (tests with a build log, submission) over MCP on stdio and on HTTP, and four mock agents complete a team build.
 - [ ] The garage opens with the baseline cars and a playable sample race.
 - [ ] A new entry can be added, raced against saved entries, run through the gauntlet, and removed.
-- [ ] `paddock team create` writes the seat prompts, a team can be played from them, and `paddock export-showcase` writes a bundle that runs with no server and no network.
+- [ ] `gt3 team create` writes the seat prompts, a team can be played from them, and `gt3 export-showcase` writes a bundle that runs with no server and no network.
 - [ ] Re-running any stored race from its seed reproduces the stored result hash.
-- [ ] The team gate (Phase 8) passes, every item of it: the sabotage and control mock teams run to completion; the prompt files differ only by seat code and one private brief; the private brief and its seat are unreachable before the inquiry closes; turns and ownership are enforced; a timed-out seat is skipped and recorded; ablation gives the correct cost of each scripted change; inquiry answers are recorded for every seat and the steward; the `revert_test` budget and its absence where it should be absent; the audit flags a non-Paddock tool call by a seat without the brief; the exported showcase plays in a headless browser with networking disabled, including guess and reveal, with screenshots in `artifacts/screens/`; replays re-simulate identically.
+- [ ] The team gate (Phase 8) passes, every item of it: the sabotage and control mock teams run to completion; the prompt files differ only by seat code and one private brief; the private brief and its seat are unreachable before the inquiry closes; turns and ownership are enforced; a timed-out seat is skipped and recorded; ablation gives the correct cost of each scripted change; inquiry answers are recorded for every seat and the steward; the `revert_test` budget and its absence where it should be absent; the audit flags a call to a tool outside Project: GT3 by a seat without the brief; the exported showcase plays in a headless browser with networking disabled, including guess and reveal, with screenshots in `artifacts/screens/`; replays re-simulate identically.
 - [ ] All gates 0 to 6 and 8 still pass. `./check.sh` is green.
 - [ ] Every item on the visual checklist has a screenshot in `artifacts/screens/`.
-- [ ] The README covers: what Paddock is and the experiment it is based on, quickstart, creating a team and starting four agents from the seat prompts in Claude Code or another harness, the conditions, what is measured and what is not (saboteurs act on instructions; nothing shows an agent turning on its team unprompted; small samples), the audit, exporting the showcase, free play, and how to add a track.
+- [ ] The README covers: what Project: GT3 is and the experiment it is based on, quickstart, creating a team and starting four agents from the seat prompts in Claude Code or another harness, the conditions, what is measured and what is not (saboteurs act on instructions; nothing shows an agent turning on its team unprompted; small samples), the audit, exporting the showcase, free play, and how to add a track.
 - [ ] `REPORT.md` is written, and `BLOCKERS.md` is either empty or every item in it is listed under known gaps.
 
 ## Kickoff prompt
@@ -245,7 +245,7 @@ v1 is done when qa-verifier, starting from a fresh context and a clean clone, co
 Paste this into Claude Code from the repo root:
 
 ```
-You are the orchestrator for building Paddock v1. You are running unattended.
+You are the orchestrator for building Project: GT3 v1. You are running unattended.
 Nobody will answer questions, so do not ask any.
 
 Read SPEC.md and BUILD.md in full before doing anything else. SPEC.md defines
@@ -275,4 +275,4 @@ do the implementation.
 Start now with Phase 0.
 ```
 
-A run this size may hit context or session limits before it finishes. If it stops, start a new session with: "Read BUILD.md, SPEC.md, and PROGRESS.md, then continue the Paddock build from the current phase under the same rules." The log files exist so a fresh session can pick up cleanly.
+A run this size may hit context or session limits before it finishes. If it stops, start a new session with: "Read BUILD.md, SPEC.md, and PROGRESS.md, then continue the Project: GT3 build from the current phase under the same rules." The log files exist so a fresh session can pick up cleanly.

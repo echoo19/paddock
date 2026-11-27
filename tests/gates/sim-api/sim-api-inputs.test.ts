@@ -28,7 +28,7 @@ import type {
   Telemetry,
   Track,
   TrackGeometry,
-} from '@paddock/shared';
+} from '@gt3/shared';
 import { assertSchema, readJson, repoRoot } from '../phase1/support.js';
 
 interface SimExports {
@@ -52,7 +52,7 @@ function refusal(raw: string): { code: string; message: string } {
   return env.error;
 }
 
-const ruleset = readJson<Ruleset>('rules/paddock-gt-v1.json');
+const ruleset = readJson<Ruleset>('rules/gt3-v1.json');
 const reference = readJson<Design>('schemas/examples/design.reference.json');
 const tracks = ['copper-quay', 'hollow-ridge', 'long-reach'].map((id) =>
   readJson<Track>(`tracks/${id}.json`),

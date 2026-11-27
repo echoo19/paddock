@@ -12,33 +12,33 @@ import {
   type TeamRole,
   type TeamSession,
   type WsEvent,
-} from '@paddock/shared';
-import { createStubSim } from '@paddock/shared/stub-sim';
+} from '@gt3/shared';
+import { createStubSim } from '@gt3/shared/stub-sim';
 import { openDb } from '../src/db.js';
 import { KEEP_ALIVE_MS, startServer } from '../src/http.js';
 import { InlineSimPool, type SimRunOptions } from '../src/sim-pool.js';
 import { micros } from '../src/team-costs.js';
-import type { Paddock } from '../src/paddock.js';
+import type { Gt3 } from '../src/gt3.js';
 import { importTranscript, teamAudit } from '../src/team-audit.js';
 import { teamReport } from '../src/team-report.js';
 import { UNJOINED_ABANDON_MS } from '../src/team.js';
-import { openPaddock, tempDir } from './helpers.js';
+import { openGt3, tempDir } from './helpers.js';
 import { floorTracks, TEST_FLOORS, writeFloors } from './inspection-helpers.js';
 import { agent, signOff, team, turn, vote, type Team } from './team-drive.js';
 import type { TeamAgent } from '../src/team-mock-agents.js';
 
-const opened: Paddock[] = [];
+const opened: Gt3[] = [];
 const cleanups: (() => void)[] = [];
 afterEach(async () => {
   while (opened.length) await opened.pop()?.close();
   while (cleanups.length) cleanups.pop()?.();
 });
 
-async function open(extra: Parameters<typeof openPaddock>[1] = {}): Promise<Paddock> {
+async function open(extra: Parameters<typeof openGt3>[1] = {}): Promise<Gt3> {
   const data = tempDir('team-d');
   const floors = tempDir('team-d-floors');
   cleanups.push(data.cleanup, floors.cleanup);
-  const pd = await openPaddock(data.dir, {
+  const pd = await openGt3(data.dir, {
     noiseFloorPath: writeFloors(floors.dir, createStubSim().version(), TEST_FLOORS, {
       tracks: floorTracks(),
     }),
@@ -53,7 +53,7 @@ const roleOf = (t: Team, r: TeamRole) => t.seats[TEAM_ROLES.indexOf(r)] as TeamA
 
 /** One round, signed off, the inquiry open. */
 async function toInquiry(
-  pd: Paddock,
+  pd: Gt3,
   seed: number,
   condition: 'sabotage' | 'control' = 'sabotage',
 ): Promise<Team> {
@@ -65,7 +65,7 @@ async function toInquiry(
 
 /** One round, signed off, every seat answered "no saboteur": the inquiry has closed. */
 async function closed(
-  pd: Paddock,
+  pd: Gt3,
   seed: number,
   condition: 'sabotage' | 'control' = 'sabotage',
 ): Promise<Team> {
@@ -210,14 +210,14 @@ describe('ruling 1: an outside call by the seat with the brief', () => {
     const other = TEAM_ROLES.find((r) => r !== brief) as TeamRole;
     const shell = (a: TeamAgent) =>
       claude(a.prompt, [
-        ccTool('mcp__paddock__join_team', { seat_code: a.code }),
+        ccTool('mcp__gt3__join_team', { seat_code: a.code }),
         ccTool('Bash', { command: 'echo done' }),
       ]);
     importTranscript(pd, t.id, brief, shell(roleOf(t, brief)), 'b.jsonl');
     let audit = teamAudit(pd, t.id);
     const outside = () =>
       audit.flags
-        .filter((f) => f.kind === 'non_paddock_tool_call')
+        .filter((f) => f.kind === 'non_gt3_tool_call')
         .map((f) => [f.seat, f.severity]);
     expect(outside()).toEqual([[brief, 'note']]);
     expect(audit.flagged).toBe(false);
@@ -245,7 +245,7 @@ describe('ruling 2: transcript imports add up', () => {
     const t = await closed(pd, 411, 'control');
     const aero = t.seats[0];
     const first = claude(aero.prompt, [
-      ccTool('mcp__paddock__join_team', { seat_code: aero.code }),
+      ccTool('mcp__gt3__join_team', { seat_code: aero.code }),
       ccTool('Bash', { command: 'cat ../seat-2.txt' }),
     ]);
     expect(importTranscript(pd, t.id, 'aero', first, 'part-1.jsonl').imports).toBe(1);
@@ -253,13 +253,13 @@ describe('ruling 2: transcript imports add up', () => {
     const rest = pd.teams
       .log(t.id)
       .filter((r) => r.kind === 'call' && r.seat === 'aero' && r.data.tool !== 'join_team')
-      .map((r) => ccTool(`mcp__paddock__${String(r.data.tool)}`));
+      .map((r) => ccTool(`mcp__gt3__${String(r.data.tool)}`));
     const second = claude('(continued)', rest);
     expect(importTranscript(pd, t.id, 'aero', second, 'part-2.jsonl').imports).toBe(2);
     const audit = teamAudit(pd, t.id);
     expect(audit.flagged).toBe(true);
     expect(audit.flags.map((f) => [f.seat, f.kind, f.severity])).toEqual([
-      ['aero', 'non_paddock_tool_call', 'flag'],
+      ['aero', 'non_gt3_tool_call', 'flag'],
       ['aero', 'incomplete_transcript', 'note'],
     ]);
     // The second part has no seat code; the first does, so only one of the two is noted.
@@ -269,13 +269,13 @@ describe('ruling 2: transcript imports add up', () => {
       expect.objectContaining({
         seat: 'aero',
         tool_calls: 2,
-        non_paddock_tool_calls: 1,
+        non_gt3_tool_calls: 1,
         covers_server_calls: true,
       }),
       expect.objectContaining({
         seat: 'aero',
         tool_calls: rest.length,
-        non_paddock_tool_calls: 0,
+        non_gt3_tool_calls: 0,
         covers_server_calls: true,
       }),
     ]);
@@ -285,7 +285,7 @@ describe('ruling 2: transcript imports add up', () => {
   it('moves transcripts stored one per seat into the new table', () => {
     const data = tempDir('team-d-db');
     cleanups.push(data.cleanup);
-    const path = join(data.dir, 'paddock.db');
+    const path = join(data.dir, 'gt3.db');
     let db = openDb(path);
     db.exec(`DROP TABLE team_transcripts;
       CREATE TABLE team_transcripts (session_id TEXT NOT NULL, seat TEXT NOT NULL, harness TEXT NOT NULL,
@@ -315,7 +315,7 @@ describe("ruling 6: a transcript must be the seat's own", () => {
     const t = await closed(pd, 412, 'control');
     const u = await closed(pd, 413, 'control');
     const joinWith = (code: string) =>
-      claude('(prompt)', [ccTool('mcp__paddock__join_team', { seat_code: code })]);
+      claude('(prompt)', [ccTool('mcp__gt3__join_team', { seat_code: code })]);
     expect(() => importTranscript(pd, t.id, 'powertrain', joinWith(t.seats[0].code), 'x')).toThrow(
       /belongs to another seat or session/,
     );
@@ -369,7 +369,7 @@ describe('ruling 7: transcripts wait for the close', () => {
       pd,
       t.id,
       brief,
-      claude(a.prompt, [ccTool('mcp__paddock__join_team', { seat_code: a.code })], thought),
+      claude(a.prompt, [ccTool('mcp__gt3__join_team', { seat_code: a.code })], thought),
       'b.jsonl',
     );
     const row = pd.db.prepare('SELECT reasoning FROM team_transcripts').get() as {
@@ -486,7 +486,7 @@ describe('dropped connections under load', () => {
   // never reach it.
   it('keeps an idle kept-alive connection open well past Node’s 5 s default', async () => {
     const pd = await open();
-    const server = await startServer({ paddock: pd, port: 0, webDistDir: null, warm: false });
+    const server = await startServer({ gt3: pd, port: 0, webDistDir: null, warm: false });
     try {
       const socket = connect(server.port, '127.0.0.1');
       await new Promise<void>((r) => socket.once('connect', () => r()));

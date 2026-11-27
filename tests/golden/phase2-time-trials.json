@@ -1,7 +1,7 @@
 {
   "description": "Gate 2 golden time trials with the standard driver. Hashes recorded from the WASM simulator; see golden-replays.test.ts and tests/sim-gates/tests/golden_native.rs.",
   "sim_version": "0.6.0",
-  "ruleset": "rules/paddock-gt-v1.json",
+  "ruleset": "rules/gt3-v1.json",
   "cases": [
     {
       "name": "reference car, Copper Quay, 2 laps",

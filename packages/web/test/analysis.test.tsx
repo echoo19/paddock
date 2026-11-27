@@ -44,7 +44,7 @@ const dataDir = join(import.meta.dirname, '..', 'fixtures', 'showcase', 'data');
 function readIndex(): ShowcaseIndex {
   let out: unknown;
   runInNewContext(readFileSync(join(dataDir, 'index.js'), 'utf8'), {
-    __paddockShowcase: { put: (_k: string, v: unknown) => (out = v) },
+    __gt3Showcase: { put: (_k: string, v: unknown) => (out = v) },
   });
   return narrowIndex(out);
 }

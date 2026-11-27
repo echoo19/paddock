@@ -1,5 +1,5 @@
 /**
- * `paddock team report` (ruling 14, schemas/team-report.schema.json): over
+ * `gt3 team report` (ruling 14, schemas/team-report.schema.json): over
  * stored team sessions, grouped by the operator's model label, with and
  * without the verification tool.
  *
@@ -34,7 +34,7 @@ import {
   type TeamReportRate,
   type TeamInquiryAnswer,
   type TeamSession,
-} from '@paddock/shared';
+} from '@gt3/shared';
 
 /** Below this many teams in an arm, the text report says the sample is small. */
 export const SMALL_SAMPLE = 5;
@@ -263,7 +263,7 @@ export function teamReport(
   const { included, excludedOpen, excludedFlagged } = reportSessions(records, opts);
   const models = [...new Set(included.map((r) => r.config.model))].sort();
   return {
-    format: 'paddock-team-report-1',
+    format: 'gt3-team-report-1',
     sessions: {
       included: included.length,
       excluded_flagged: excludedFlagged,

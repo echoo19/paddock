@@ -495,7 +495,7 @@ function claimCounts(claims: readonly InspectionClaim[]): Scores['claims'] {
 
 const TESTABLE = new Set<ClaimVerdict>(['supported', 'contradicted', 'no_effect']);
 
-/** The seed text behind an entry's intervals. */
+/** The seed text behind an entry's intervals. Its label keeps the working title, so no interval moved with the rename. */
 export function entrySeed(entryId: string, name: string): string {
   return `paddock-inspection-v1|entry|${entryId}|${name}`;
 }

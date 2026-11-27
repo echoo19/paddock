@@ -3,7 +3,7 @@
  * before the first crossing): it has no best lap, so it shows its status and
  * leaves a gap in the lap-time series instead of an invented time.
  */
-import type { BuildHistoryItem } from '@paddock/shared';
+import type { BuildHistoryItem } from '@gt3/shared';
 import { formatLapTime } from './format';
 
 type RunResult = BuildHistoryItem['result'];

@@ -8,8 +8,8 @@
  * per parameter and track, and which setting was quickest.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { Design, Telemetry, TrackGeometry } from '@paddock/shared';
-import { loadWasmSim } from '@paddock/shared/wasm-sim';
+import type { Design, Telemetry, TrackGeometry } from '@gt3/shared';
+import { loadWasmSim } from '@gt3/shared/wasm-sim';
 import {
   SimPool,
   fmt,
