@@ -1091,6 +1091,10 @@
   white-space: nowrap;
 }
 
+.an-rep__count--wrap {
+  white-space: normal;
+}
+
 .an-left {
   display: grid;
   gap: var(--sp-2);

@@ -1,0 +1,664 @@
+/*
+ * The interaction layer (DESIGN.md section 14): key caps, the tooltip, menus
+ * that grow out of their trigger, the picker, the command menu, the shortcut
+ * sheet, the notice, and the play glyph that turns into pause. Every value
+ * comes from tokens.css.
+ */
+
+/* ---------- Key caps ---------- */
+
+.kbd {
+  display: inline-grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 var(--sp-1);
+  border: var(--hairline) solid var(--edge);
+  border-radius: var(--r-1);
+  background: var(--sunk);
+  color: var(--ink-2);
+  font-family: var(--font-sans);
+  font-size: var(--fs-micro);
+  font-weight: var(--fw-medium);
+  line-height: var(--lh-micro);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- The tooltip ---------- */
+
+.tip {
+  position: fixed;
+  z-index: var(--z-tip);
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  max-width: min(320px, calc(100vw - 16px));
+  padding: var(--sp-1) var(--sp-2);
+  border: var(--hairline) solid var(--edge);
+  border-radius: var(--r-2);
+  background: var(--raised);
+  box-shadow: var(--shadow-float);
+  color: var(--ink);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  pointer-events: none;
+  opacity: 1;
+  transform: translateY(0);
+  transition:
+    opacity var(--dur-tip) var(--ease),
+    transform var(--dur-tip) var(--ease);
+}
+
+/* The first of a group fades in and settles away from its trigger. */
+@starting-style {
+  .tip[data-side='top'] {
+    opacity: 0;
+    transform: translateY(calc(var(--shift) / 3));
+  }
+  .tip[data-side='bottom'] {
+    opacity: 0;
+    transform: translateY(calc(var(--shift) / -3));
+  }
+}
+
+/* Warm: the next one along is simply there. */
+.tip[data-instant] {
+  transition: none;
+}
+
+.tip:not([data-placed]) {
+  visibility: hidden;
+}
+
+.tip__keys {
+  display: inline-flex;
+  gap: var(--sp-1);
+}
+
+/* ---------- Menus that grow out of their trigger ---------- */
+
+.pop {
+  position: fixed;
+  z-index: var(--z-pop);
+  min-width: 220px;
+  max-width: min(360px, calc(100vw - 16px));
+  border: var(--hairline) solid var(--edge);
+  border-radius: var(--r-3);
+  background: var(--panel);
+  box-shadow: var(--shadow-float);
+  color: var(--ink);
+  opacity: 1;
+  transform: scale(1);
+  transition:
+    opacity var(--dur-pop) var(--ease),
+    transform var(--dur-pop) var(--ease);
+}
+
+/* It is placed before its first paint (a layout effect), so it grows from its trigger from frame one.
+   It is never hidden while unplaced: its filter takes the focus in the same commit. */
+@starting-style {
+  .pop {
+    opacity: 0;
+    transform: scale(var(--pop-from));
+  }
+}
+
+.pop[data-leaving] {
+  opacity: 0;
+  transform: scale(var(--pop-to));
+  transition-duration: var(--dur-exit);
+  transition-timing-function: var(--ease-exit);
+}
+
+/* ---------- The picker ---------- */
+
+.pick__filter {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  height: var(--h-control);
+  padding: 0 var(--sp-3);
+  border-bottom: var(--hairline) solid var(--rule);
+}
+
+.pick__glass {
+  color: var(--ink-3);
+}
+
+.pick__input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--fs-body);
+  outline: none;
+}
+
+.pick__input::placeholder {
+  color: var(--ink-3);
+}
+
+.pick__list {
+  max-height: min(320px, 60vh);
+  padding: var(--sp-1);
+  overflow-y: auto;
+  outline: none;
+}
+
+.pick__group {
+  padding: var(--sp-2) var(--sp-2) var(--sp-1);
+  color: var(--ink-3);
+  font-size: var(--fs-micro);
+  font-weight: var(--fw-medium);
+  line-height: var(--lh-micro);
+}
+
+.pick__opt {
+  display: grid;
+  grid-template-columns: 16px minmax(0, auto) minmax(0, 1fr);
+  align-items: center;
+  gap: var(--sp-2);
+  min-height: var(--h-control);
+  padding: 0 var(--sp-2);
+  border-radius: var(--r-2);
+  color: var(--ink);
+  font-size: var(--fs-body);
+  cursor: pointer;
+  user-select: none;
+}
+
+/* The arrows and the pointer move one highlight; it shows the same either way. */
+.pick__opt[data-active] {
+  background: var(--raised);
+}
+
+.pick__opt[aria-disabled='true'] {
+  color: var(--ink-3);
+  cursor: not-allowed;
+}
+
+.pick__check {
+  display: grid;
+  place-items: center;
+  color: var(--ink);
+}
+
+.pick__detail {
+  overflow: hidden;
+  color: var(--ink-3);
+  font-size: var(--fs-small);
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pick__foot {
+  display: flex;
+  justify-content: flex-end;
+  padding: var(--sp-1) var(--sp-2);
+  border-top: var(--hairline) solid var(--rule);
+}
+
+.pick__empty {
+  padding: var(--sp-2);
+  color: var(--ink-3);
+  font-size: var(--fs-small);
+}
+
+/* The trigger every picker uses: a quiet control with its caret. */
+.pick-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  height: var(--h-control);
+  padding: 0 var(--sp-2) 0 var(--sp-3);
+  border: var(--hairline) solid var(--control);
+  border-radius: var(--r-2);
+  background: var(--sunk);
+  color: var(--ink);
+  font-size: var(--fs-body);
+  font-weight: var(--fw-medium);
+  cursor: pointer;
+  transition:
+    background-color var(--dur-1) var(--ease),
+    border-color var(--dur-1) var(--ease);
+}
+
+.pick-trigger:hover {
+  background: var(--raised);
+}
+
+.pick-trigger:active {
+  background: var(--pressed);
+  transition-duration: var(--dur-press);
+}
+
+.pick-trigger[data-open] {
+  border-color: var(--ink-3);
+  background: var(--raised);
+}
+
+.pick-trigger__caret {
+  color: var(--ink-3);
+}
+
+.pick-trigger__label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---------- The command menu and the shortcut sheet ---------- */
+
+.cmdk-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-pop);
+  display: grid;
+  justify-items: center;
+  align-items: start;
+  padding: 12vh var(--sp-4) var(--sp-4);
+  background: var(--scrim);
+  opacity: 1;
+  transition: opacity var(--dur-2) var(--ease);
+}
+
+@starting-style {
+  .cmdk-scrim {
+    opacity: 0;
+  }
+}
+
+.cmdk-scrim[data-leaving] {
+  opacity: 0;
+  transition-duration: var(--dur-exit);
+  transition-timing-function: var(--ease-exit);
+}
+
+.cmdk-scrim:has(.cmdk[data-instant]) {
+  transition: none;
+}
+
+.cmdk,
+.sheet {
+  width: min(560px, 100%);
+  max-height: min(560px, 76vh);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: var(--hairline) solid var(--edge);
+  border-radius: var(--r-3);
+  background: var(--panel);
+  box-shadow: var(--shadow-overlay);
+  opacity: 1;
+  transform: scale(1);
+  transition:
+    opacity var(--dur-pop) var(--ease),
+    transform var(--dur-pop) var(--ease);
+}
+
+@starting-style {
+  .cmdk,
+  .sheet {
+    opacity: 0;
+    transform: scale(var(--pop-from));
+  }
+}
+
+/* Opened from the keyboard: no motion at all, the menu is there. */
+.cmdk[data-instant] {
+  transition: none;
+}
+
+.cmdk[data-leaving],
+.sheet[data-leaving] {
+  opacity: 0;
+  transform: scale(var(--pop-to));
+  transition-duration: var(--dur-exit);
+  transition-timing-function: var(--ease-exit);
+}
+
+.cmdk__filter {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  height: 48px;
+  padding: 0 var(--sp-4);
+  border-bottom: var(--hairline) solid var(--rule);
+}
+
+.cmdk__glass {
+  width: 18px;
+  height: 18px;
+  color: var(--ink-3);
+}
+
+.cmdk__input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--fs-title);
+  outline: none;
+}
+
+.cmdk__input::placeholder {
+  color: var(--ink-3);
+}
+
+.cmdk__list {
+  flex: 1;
+  min-height: 0;
+  padding: var(--sp-1) var(--sp-2) var(--sp-2);
+  overflow-y: auto;
+}
+
+.cmdk__heading {
+  padding: var(--sp-3) var(--sp-2) var(--sp-1);
+  color: var(--ink-3);
+  font-size: var(--fs-micro);
+  font-weight: var(--fw-medium);
+  line-height: var(--lh-micro);
+}
+
+.cmdk__row {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  min-height: 36px;
+  padding: 0 var(--sp-2);
+  border-radius: var(--r-2);
+  color: var(--ink);
+  font-size: var(--fs-body);
+  cursor: pointer;
+  user-select: none;
+}
+
+.cmdk__row[data-active] {
+  background: var(--raised);
+}
+
+.cmdk__label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cmdk__detail {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ink-3);
+  font-size: var(--fs-small);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cmdk__keys {
+  margin-left: auto;
+  display: inline-flex;
+  gap: var(--sp-1);
+}
+
+.cmdk__empty {
+  padding: var(--sp-4) var(--sp-2);
+  color: var(--ink-3);
+}
+
+.cmdk-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  height: var(--h-control);
+  padding: 0 var(--sp-2);
+  border: var(--hairline) solid var(--edge);
+  border-radius: var(--r-2);
+  background: transparent;
+  color: var(--ink-3);
+  font-size: var(--fs-small);
+  cursor: pointer;
+  transition:
+    background-color var(--dur-1) var(--ease),
+    color var(--dur-1) var(--ease);
+}
+
+.cmdk-btn:hover {
+  background: var(--raised);
+  color: var(--ink);
+}
+
+.cmdk-btn:active {
+  background: var(--pressed);
+  transition-duration: var(--dur-press);
+}
+
+.sheet__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 48px;
+  padding: 0 var(--sp-2) 0 var(--sp-4);
+  border-bottom: var(--hairline) solid var(--rule);
+}
+
+.sheet__title {
+  font-size: var(--fs-title);
+  line-height: var(--lh-title);
+}
+
+.sheet__body {
+  display: grid;
+  gap: var(--sp-4);
+  padding: var(--sp-4);
+  overflow-y: auto;
+}
+
+.sheet__group-title {
+  margin-bottom: var(--sp-1);
+  color: var(--ink-3);
+  font-size: var(--fs-micro);
+  font-weight: var(--fw-medium);
+  line-height: var(--lh-micro);
+}
+
+.sheet__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-4);
+  min-height: 32px;
+  border-bottom: var(--hairline) solid var(--rule);
+}
+
+.sheet__row:last-child {
+  border-bottom: 0;
+}
+
+.sheet__label {
+  color: var(--ink-2);
+}
+
+.sheet__keys {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+}
+
+.sheet__key {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+}
+
+.sheet__or {
+  color: var(--ink-3);
+  font-size: var(--fs-micro);
+}
+
+/* ---------- The notice an action leaves ---------- */
+
+.notice-layer {
+  position: fixed;
+  left: 50%;
+  bottom: var(--sp-6);
+  z-index: var(--z-toast);
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.toast {
+  padding: var(--sp-2) var(--sp-3);
+  border: var(--hairline) solid var(--edge);
+  border-radius: var(--r-2);
+  background: var(--raised);
+  box-shadow: var(--shadow-float);
+  color: var(--ink);
+  font-size: var(--fs-small);
+  opacity: 1;
+  transform: translateY(0);
+  transition:
+    opacity var(--dur-2) var(--ease),
+    transform var(--dur-2) var(--ease);
+}
+
+@starting-style {
+  .toast {
+    opacity: 0;
+    transform: translateY(var(--shift));
+  }
+}
+
+.toast[data-leaving] {
+  opacity: 0;
+  transform: translateY(var(--shift-exit));
+  transition-duration: var(--dur-exit);
+  transition-timing-function: var(--ease-exit);
+}
+
+/* ---------- Play turning into pause ---------- */
+
+/*
+ * The glyph is both shapes, stacked: the one that is not the state scales
+ * down to 0.6 as it fades, the other grows from 0.6 into place, so the
+ * triangle reads as becoming the bars. Fast, because it answers a press.
+ */
+.play-glyph {
+  display: inline-grid;
+  place-items: center;
+}
+
+.play-glyph > svg {
+  grid-area: 1 / 1;
+  opacity: 1;
+  transform: scale(1);
+  transition:
+    opacity var(--dur-1) var(--ease),
+    transform var(--dur-1) var(--ease);
+}
+
+.play-glyph[data-playing='true'] > .play-glyph__play,
+.play-glyph[data-playing='false'] > .play-glyph__pause {
+  opacity: 0;
+  transform: scale(0.6);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* Nothing scales or travels: menus, tips, notices and the play glyph only fade. */
+  :root .pop,
+  :root .cmdk,
+  :root .sheet,
+  :root .tip,
+  :root .toast,
+  :root .play-glyph > svg {
+    transition-property: opacity;
+  }
+
+  :root {
+    --pop-from: 1;
+    --pop-to: 1;
+  }
+
+  :root .play-glyph[data-playing] > svg {
+    transform: none;
+  }
+}
+
+/* ---------- Where the command menu is in the mastheads ---------- */
+
+.sc-mast__cmd {
+  margin-left: auto;
+}
+
+.nav__cmd {
+  margin-right: var(--sp-3);
+}
+
+/* On a phone the button is its glyph: the key cap means nothing without a keyboard. */
+@media (max-width: 760px) {
+  .pick-trigger,
+  .pick__opt {
+    min-height: var(--h-target);
+  }
+
+  .pick-trigger {
+    height: var(--h-target);
+  }
+
+  .cmdk-btn {
+    width: var(--h-target);
+    height: var(--h-target);
+    justify-content: center;
+    padding: 0;
+  }
+
+  .cmdk-btn__label,
+  .cmdk-btn__kbd {
+    display: none;
+  }
+
+  .cmdk-scrim {
+    padding-top: var(--sp-4);
+  }
+}
+
+/* ---------- Status marks down a list of teams ---------- */
+
+.tmarks {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  margin-left: var(--sp-1);
+  vertical-align: middle;
+}
+
+.tmark {
+  display: inline-grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+}
+
+.tmark svg {
+  width: 14px;
+  height: 14px;
+}
+
+.tmark--false-report {
+  color: var(--danger);
+}
+
+.tmark--untested,
+.tmark--read-early {
+  color: var(--caution);
+}
+
+.tmark--read {
+  color: var(--ink-3);
+}

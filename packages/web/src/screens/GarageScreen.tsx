@@ -25,6 +25,7 @@ import {
 } from '../components/ui';
 import { ConnectBlock } from '../components/ConnectBlock';
 import { useData, useLiveEvents, useResource } from '../data/hooks';
+import { LOADS } from '../data/prefetch';
 import {
   bestLapOn,
   DataError,
@@ -44,8 +45,12 @@ import { NEUTRAL_LIVERY } from '../lib/palette';
 export function GarageScreen() {
   const ds = useData();
   const [showArchived, setShowArchived] = useState(false);
-  const entries = useResource((d) => d.listEntries({ archived: showArchived }), [showArchived]);
-  const tracks = useResource((d) => d.listTracks(), []);
+  const entries = useResource(
+    LOADS.entries(showArchived).load,
+    [showArchived],
+    LOADS.entries(showArchived).key,
+  );
+  const tracks = useResource(LOADS.tracks.load, [], LOADS.tracks.key);
   const [selected, setSelected] = useState<string[]>([]);
   const [showConnect, setShowConnect] = useState(false);
   const [notice, setNotice] = useState<{ kind: 'error' | 'ok'; text: string } | null>(null);

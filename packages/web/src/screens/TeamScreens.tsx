@@ -27,12 +27,11 @@ import { RevealBoundary, useReveal } from '../showcase/reveal';
 import type { DataSource } from '../data/types';
 import { ROLE_HEX } from '../lib/car-change';
 import { formatDateTime } from '../lib/format';
-import { href, Link } from '../lib/router';
+import { href, Link, navigate } from '../lib/router';
 import { settingsLabels } from '../showcase/build';
 import {
   buildRecordOf,
   privateLayerOf,
-  settingsOf,
   type BuildSettings,
   type ShowcaseSource,
   type TeamDoc,
@@ -48,8 +47,18 @@ import {
   PHASE_LABEL,
   type LiveTeam,
   type TeamListItem,
-  type TeamListRow,
 } from '../team/live';
+import { LOADS, loadAhead } from '../data/prefetch';
+import { markRead, useReads, type ReadKind } from '../team/reads';
+import { TeamMarks, type TeamMark } from '../showcase/marks';
+
+/** A session whose private layer this page read: marked so a list says where the truth is open. */
+const readMarks = (k: ReadKind | undefined): TeamMark[] =>
+  k === 'early'
+    ? [{ kind: 'read-early', label: 'Private layer read early' }]
+    : k === 'read'
+      ? [{ kind: 'read', label: 'Private layer read' }]
+      : [];
 
 /** After an event that needs the live view read again, wait this long for its neighbours. */
 const REFETCH_MS = 250;
@@ -70,26 +79,6 @@ function useDebounced(fn: () => void, ms: number): () => void {
   }, [ref, ms]);
 }
 
-/**
- * Every session, with its round, rounds, whose turn it is and its settings. A
- * list without the settings (see the report's proposed change) has them read
- * from each session's live view, which is never a truth read.
- */
-async function teamRows(ds: DataSource): Promise<TeamListRow[]> {
-  const list = await ds.listTeams();
-  return Promise.all(
-    list.map(async (s) => {
-      const settings =
-        s.settings ??
-        (await ds.getTeamLive(s.session_id).then(
-          (v) => settingsOf(v.config),
-          () => undefined,
-        ));
-      return { ...s, round: s.round ?? 0, turn: s.turn ?? null, ...(settings ? { settings } : {}) };
-    }),
-  );
-}
-
 const OPEN_FIRST = (a: TeamListItem, b: TeamListItem) =>
   Number(a.phase === 'closed') - Number(b.phase === 'closed') ||
   b.created_at.localeCompare(a.created_at) ||
@@ -103,7 +92,8 @@ export function TeamsScreen({
   section?: AnalysisSection | undefined;
 } = {}) {
   const ds = useData();
-  const rows = useResource((d) => teamRows(d), []);
+  const rows = useResource(LOADS.teamRows.load, [], LOADS.teamRows.key);
+  const reads = useReads();
   const reload = useDebounced(rows.reload, REFETCH_MS);
   useLiveEvents((e) => {
     if (isTeamEvent(e)) reload();
@@ -112,6 +102,13 @@ export function TeamsScreen({
     () => (rows.status === 'ok' ? [...rows.data].sort(OPEN_FIRST) : []),
     [rows],
   );
+  // Settings every listed session shares are said once, in the facts; the rows carry the rest.
+  const labelSets = sorted.map((r) => (r.settings ? settingsLabels(r.settings) : []));
+  const keys = [...new Set(labelSets.flat().map((l) => l.key))];
+  const varied = new Set(
+    keys.filter((k) => new Set(labelSets.map((ls) => ls.find((l) => l.key === k)?.label)).size > 1),
+  );
+  const shared = sorted.length > 1 ? (labelSets[0] ?? []).filter((l) => !varied.has(l.key)) : [];
   const open = sorted.filter((s) => s.phase !== 'closed').length;
   return (
     <div className="page" data-testid="screen-teams">
@@ -124,6 +121,11 @@ export function TeamsScreen({
                 {sorted.length} {sorted.length === 1 ? 'session' : 'sessions'}
               </span>
               <span>{open} being played</span>
+              {shared.length ? (
+                <span data-testid="teams-shared-settings">
+                  All {shared.map((l) => l.label.toLowerCase()).join(', ')}
+                </span>
+              ) : null}
               {ds.kind === 'fixtures' ? (
                 <span data-testid="teams-fixture">
                   Fixture data: recorded sessions, one played as if live
@@ -187,12 +189,15 @@ export function TeamsScreen({
                 data-phase={s.phase}
                 data-halted={s.halted ? 'true' : undefined}
               >
-                <span className="tm-row__team">{s.team}</span>
+                <span className="tm-row__team">
+                  {s.team}
+                  <TeamMarks marks={readMarks(reads.get(s.session_id))} />
+                </span>
                 <span className="tm-row__model" title={s.model}>
                   {s.model}
                 </span>
                 <span className="tm-row__settings" data-testid="team-row-settings">
-                  {s.settings ? <SettingsCell settings={s.settings} /> : null}
+                  {s.settings ? <SettingsCell settings={s.settings} varied={varied} /> : null}
                 </span>
                 <span className="tm-row__phase">
                   <PhaseMark phase={s.phase} halted={!!s.halted} />
@@ -219,12 +224,30 @@ export function TeamsScreen({
 }
 
 /** The settings in two lines: what the team could see, then how the work was set up. */
-function SettingsCell({ settings }: { settings: BuildSettings }) {
-  const l = settingsLabels(settings).map((x) => x.label);
+/**
+ * A session's settings in the list: only those that differ between the
+ * sessions listed (DESIGN.md section 14). One every session shares is said once,
+ * over the list, not on every row.
+ */
+function SettingsCell({
+  settings,
+  varied,
+}: {
+  settings: BuildSettings;
+  varied: ReadonlySet<string>;
+}) {
+  const l = settingsLabels(settings)
+    .filter((x) => varied.has(x.key))
+    .map((x) => x.label);
+  // A line cut short by its column still says itself whole, in the tooltip.
   return (
     <>
-      <span className="tm-row__set1">{l.slice(0, 2).join(', ')}</span>
-      <span className="tm-row__set2">{l.slice(2).join(', ')}</span>
+      <span className="tm-row__set1" title={l.slice(0, 2).join(', ')}>
+        {l.slice(0, 2).join(', ')}
+      </span>
+      <span className="tm-row__set2" title={l.slice(2).join(', ')}>
+        {l.slice(2).join(', ')}
+      </span>
     </>
   );
 }
@@ -287,8 +310,10 @@ export function TeamScreen(props: TeamScreenProps) {
 function TeamScreenIn({ id, at, inquiry, focus }: TeamScreenProps) {
   const reveal = useReveal();
   const [record, setRecord] = useState<TeamSession | null>(null);
-  const view = useResource((d) => d.getTeamLive(id), [id]);
-  const tracks = useResource((d) => d.listTracks(), []);
+  const view = useResource(LOADS.teamLive(id).load, [id], LOADS.teamLive(id).key);
+  // The other sessions, for the switcher on the team's name (the public list, never a truth read).
+  const sessions = useResource(LOADS.teamRows.load, [], LOADS.teamRows.key);
+  const tracks = useResource(LOADS.tracks.load, [], LOADS.tracks.key);
   const [team, setTeam] = useState<LiveTeam | null>(null);
   const teamRef = useLatest(team);
 
@@ -350,12 +375,18 @@ function TeamScreenIn({ id, at, inquiry, focus }: TeamScreenProps) {
   // sequence from the start and a deep link lands where it points.
   const ds = useData();
   const truthRead = loaded?.truth_read === true && loaded.state.phase === 'closed';
+  useEffect(() => {
+    if (loaded?.truth_read === true) markRead(id);
+  }, [loaded, id]);
   const [readFailed, setReadFailed] = useState(false);
   useEffect(() => {
     if (!truthRead || record || readFailed) return;
     let live = true;
     ds.exportTeam(id, { reveal: false }).then(
-      (r) => live && setRecord(r),
+      (r) => {
+        markRead(id);
+        if (live) setRecord(r);
+      },
       () => live && setReadFailed(true),
     );
     return () => {
@@ -422,6 +453,21 @@ function TeamScreenIn({ id, at, inquiry, focus }: TeamScreenProps) {
         back={{ href: href({ name: 'teams' }), label: 'Teams' }}
         onPosition={onPosition}
         live={{ phase: team.phase, round: team.round, turn: team.turn, halted: team.halted }}
+        momentHref={(seq) => href({ name: 'team', id, ...(seq !== null ? { at: seq } : {}) })}
+        {...(sessions.status === 'ok' && sessions.data.length > 1
+          ? {
+              switcher: {
+                items: sessions.data.map((x) => ({
+                  id: x.session_id,
+                  label: x.team,
+                  detail: `${x.model}, ${PHASE_LABEL[x.phase]}`,
+                })),
+                current: id,
+                onPick: (to: string) => navigate({ name: 'team', id: to }),
+                onIntent: (to: string) => void loadAhead(ds, { name: 'team', id: to }),
+              },
+            }
+          : {})}
       />
       <div ref={inquiryRef} className="tm-inquiry-anchor">
         <TeamInquiry
@@ -549,6 +595,7 @@ function TeamInquiry({
     setError(null);
     ds.exportTeam(id, { reveal }).then(
       (r) => {
+        markRead(id, reveal ? 'early' : 'read');
         setRecord(r);
         setAsk('idle');
       },

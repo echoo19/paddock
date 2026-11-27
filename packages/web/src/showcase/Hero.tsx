@@ -12,11 +12,13 @@ import { ROLE_HEX } from '../lib/car-change';
 import { formatLapTime, shortCode } from '../lib/format';
 import { liveryBar } from '../lib/livery';
 import { RaceStage } from '../race/RaceStage';
-import type { ShowcaseIndex, ShowcaseSource, TeamRow } from './data';
+import { peekKey, type ShowcaseIndex, type ShowcaseSource, type TeamRow } from './data';
 import { guessIsRight, useReveal } from './reveal';
 import type { ShowcaseRoute } from './route';
 import { roleLabel, trackTitle } from './text';
 import { useAsync } from './useAsync';
+import { analysisTeams } from './analysis/model';
+import { TeamMarks, teamMarks } from './marks';
 
 /** The hero race's id: the index names it; an older bundle only names the file, data/replay-<run_id>.js. */
 export function heroRunId(hero: ShowcaseIndex['hero']): string {
@@ -47,6 +49,7 @@ export function Hero({
   const replay = useAsync(
     () => source.replay(heroRunId(index.hero), index.hero.replay),
     [index.hero.replay],
+    () => source.peek?.(peekKey.replay(heroRunId(index.hero))) as Replay | undefined,
   );
   // One replay object for the life of the data: a new one would restart the race on every render.
   const loaded = replay.status === 'ok' ? replay.data : null;
@@ -100,6 +103,17 @@ function Leaderboard({
   hrefOf: (r: ShowcaseRoute) => string;
 }) {
   const reveal = useReveal();
+  // Where to look, from marks alone: only what each team's state lets the page hold.
+  const marks = useMemo(
+    () =>
+      new Map(
+        analysisTeams(index.teams, (id) => reveal.isRevealed(id)).map((t) => [
+          t.pub.id,
+          teamMarks(t),
+        ]),
+      ),
+    [index.teams, reveal],
+  );
   return (
     <div className="sc-board" data-testid="leaderboard">
       <header className="sc-board__head">
@@ -141,10 +155,13 @@ function Leaderboard({
               <span className="sc-row__name">
                 <span className="sc-row__livery" style={liveryBar(t.primary_color)} />
                 <span className="sc-row__team">{t.name}</span>
+                {/* Two teams can share a name; their numbers tell them apart, as on the cars. */}
+                <span className="sc-row__num">{t.number}</span>
                 <span className="sc-row__code">{shortCode(t.name)}</span>
                 {t.flagged ? (
                   <Warning className="sc-row__flag" role="img" aria-label="Flagged by the audit" />
                 ) : null}
+                <TeamMarks marks={marks.get(t.session_id) ?? []} />
               </span>
               <span className="sc-row__model" title={t.model}>
                 {t.model}

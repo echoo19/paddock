@@ -10,6 +10,7 @@
  * start-to-signed-off change and the usage) are drawn for every team from the
  * start. Every cell that draws something is a link to it.
  */
+import { TeamMarks, teamMarks } from '../marks';
 import { useContext, type ReactNode } from 'react';
 import type { TeamRole } from '@gt3/shared';
 import { Check, Clock, Minus, X } from '@phosphor-icons/react';
@@ -452,6 +453,7 @@ export function TeamCell({ t, links }: { t: AnalysisTeam; links: AnalysisLinks }
           <span className="bd-team__name">{t.pub.name}</span>
           <span className="bd-team__num">{t.pub.number}</span>
         </a>
+        <TeamMarks marks={teamMarks(t)} />
         <span className="bd-final" title="The signed-off car's total time">
           {formatLapTime(t.pub.final_time_s)}
         </span>

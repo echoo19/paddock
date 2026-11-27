@@ -5,14 +5,16 @@
  * is the exported bundle and the app's fixture-mode Showcase screen; only
  * where the data comes from and how the address is written differ.
  */
-import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft } from '@phosphor-icons/react';
 import { Analysis, type AnalysisLinks } from './analysis/Analysis';
 import { ErrorState } from '../components/ui';
 import { liveryBar } from '../lib/livery';
 import {
   buildRecordOf,
+  peekKey,
   privateLayerOf,
+  type TeamDoc,
   type ShowcaseIndex,
   type ShowcaseSource,
   type TeamRow,
@@ -20,13 +22,16 @@ import {
 import { useReveal } from './reveal';
 import { Hero } from './Hero';
 import { Inquiry } from './Inquiry';
-import type { ShowcaseRoute } from './route';
+import { showcasePath, type ShowcaseRoute } from './route';
 import { takeRestored, useScrollMemory } from './scroll';
 import { Method, Summary } from './Summary';
 import { TeamView } from './TeamView';
 import { Verdict } from './Verdict';
 import { trackTitle } from './text';
 import { useAsync } from './useAsync';
+import { useActions, useCommandItems } from '../interact/actions';
+import { SECTION_SHORT, SECTION_TITLE, SECTIONS, isBoard } from './analysis/model';
+import { formatLapTime } from '../lib/format';
 
 export interface ShowcaseNav {
   route: ShowcaseRoute;
@@ -54,7 +59,11 @@ export function ShowcasePage({
   /** Say the bundle is a scripted demonstration even if its index does not (fixture mode). */
   demonstration?: boolean;
 }) {
-  const index = useAsync(() => source.index(), []);
+  const index = useAsync(
+    () => source.index(),
+    [],
+    () => source.peek?.(peekKey.index) as ShowcaseIndex | undefined,
+  );
   if (index.status === 'loading') {
     return (
       <div className="sc-page" data-testid="showcase" data-state="loading">
@@ -87,7 +96,7 @@ export function ShowcasePage({
 function Loaded({
   index,
   source,
-  nav,
+  nav: asked,
   demonstration,
   tabs,
 }: {
@@ -99,11 +108,53 @@ function Loaded({
 }) {
   const names = useMemo(() => new Map(index.tracks.map((t) => [t.track_id, t.name])), [index]);
   const trackName = useCallback((id: string) => names.get(id) ?? trackTitle(id), [names]);
+  const nav = useHeldNav(asked, index, source);
+  useAhead(index, source);
   const route = nav.route;
   const row =
     route.view === 'team' ? index.teams.find((t) => t.session_id === route.team) : undefined;
   const regionRef = useRef<HTMLDivElement>(null);
   useScrollMemory(route, regionRef);
+  const reveal = useReveal();
+
+  // What the command menu can take the reader to from anywhere on the page: only
+  // public things (a team's name, model, place and lap), so it can give nothing away.
+  useCommandItems('showcase', [
+    {
+      id: 'view:hero',
+      label: 'All teams',
+      detail: 'The race and the final classification',
+      group: 'Go to',
+      keywords: 'hero race leaderboard home',
+      run: () => nav.go({ view: 'hero' }),
+    },
+    ...SECTIONS.map((sec) => ({
+      id: `view:analysis:${sec}`,
+      label: isBoard(sec) ? `${SECTION_SHORT[sec]} board` : SECTION_SHORT[sec],
+      detail: `Analysis, ${SECTION_TITLE[sec].toLowerCase()}`,
+      group: 'Analysis',
+      keywords: 'analysis board section',
+      run: () => nav.go({ view: 'analysis', section: sec }),
+    })),
+    ...index.teams.map((t) => ({
+      id: `team:${t.session_id}`,
+      label: t.name,
+      detail: `P${t.position}, ${t.model}${t.best_lap_s !== null ? `, ${formatLapTime(t.best_lap_s)}` : ''}`,
+      group: 'Teams',
+      keywords: `team ${t.number} ${t.model}`,
+      run: () => nav.go({ view: 'team', team: t.session_id }),
+    })),
+  ]);
+  useActions([
+    {
+      id: 'showcase.reveal-all',
+      label: reveal.all ? 'Hide the briefs of teams not guessed' : 'Reveal all briefs',
+      group: 'Teams',
+      keywords: 'reveal truth briefs saboteur',
+      last: true,
+      run: () => reveal.setAll(!reveal.all),
+    },
+  ]);
 
   return (
     <div className="sc-page" data-testid="showcase" data-state="ready" data-view={route.view}>
@@ -137,7 +188,7 @@ function Loaded({
         ) : route.view === 'analysis' ? (
           <AnalysisRegion index={index} nav={nav} />
         ) : row ? (
-          <Team row={row} source={source} nav={nav} trackName={trackName} />
+          <Team row={row} teams={index.teams} source={source} nav={nav} trackName={trackName} />
         ) : (
           <div className="sc-missing" data-testid="team-missing">
             <ErrorState
@@ -154,6 +205,73 @@ function Loaded({
       <Method index={index} />
     </div>
   );
+}
+
+/**
+ * The view the page draws (DESIGN.md section 14). A view whose data is in
+ * memory is drawn at once; one that is not keeps the old view on screen until
+ * it is (the address has already changed), so nothing a reader reaches shows
+ * a loading state. A team whose build failed to load is shown at once, with
+ * its error.
+ */
+function useHeldNav(asked: ShowcaseNav, index: ShowcaseIndex, source: ShowcaseSource): ShowcaseNav {
+  const ready = (r: ShowcaseRoute) => {
+    if (r.view !== 'team' || !source.peek) return true;
+    if (!index.teams.some((t) => t.session_id === r.team)) return true;
+    return source.peek(peekKey.team(r.team)) !== undefined;
+  };
+  const [shown, setShown] = useState(asked.route);
+  const [failed, setFailed] = useState<string | null>(null);
+  const wanted = showcasePath(asked.route);
+  const isReady = ready(asked.route) || failed === wanted;
+  if (isReady && showcasePath(shown) !== wanted) setShown(asked.route);
+  // The first view of a cold link has no old view to keep: it is drawn as asked.
+  const [first] = useState(wanted);
+  const held = isReady || wanted === first ? asked.route : shown;
+  useEffect(() => {
+    if (isReady) return;
+    const r = asked.route;
+    const row = r.view === 'team' ? index.teams.find((t) => t.session_id === r.team) : undefined;
+    if (!row) return;
+    let alive = true;
+    source.team(row).then(
+      () => alive && setShown(asked.route),
+      () => alive && setFailed(wanted),
+    );
+    return () => {
+      alive = false;
+    };
+  }, [isReady, wanted, asked.route, index.teams, source]);
+  return useMemo(() => ({ ...asked, route: held }), [asked, held]);
+}
+
+/**
+ * Loads what the reader is about to want before they ask: a team's build the
+ * moment a link to it is pointed at or focused, so it is in memory when the
+ * press lands. Nothing loads before that (SPEC: the page loads lazily, and the
+ * gate holds it to loading a team only when it is asked for), and a replay
+ * loads when a view needs it.
+ */
+function useAhead(index: ShowcaseIndex, source: ShowcaseSource) {
+  useEffect(() => {
+    const byId = new Map(index.teams.map((t) => [t.session_id, t]));
+    const want = (id: string | undefined) => {
+      const row = id ? byId.get(id) : undefined;
+      if (row) void source.team(row).catch(() => undefined);
+    };
+    const teamOf = (target: EventTarget | null): string | undefined => {
+      const a = (target as HTMLElement | null)?.closest?.('a[href]');
+      const m = a ? /\/team\/([^/?#]+)/.exec(a.getAttribute('href') ?? '') : null;
+      return m ? decodeURIComponent(m[1]!) : undefined;
+    };
+    const onIntent = (e: Event) => want(teamOf(e.target));
+    document.addEventListener('pointerover', onIntent, { passive: true });
+    document.addEventListener('focusin', onIntent);
+    return () => {
+      document.removeEventListener('pointerover', onIntent);
+      document.removeEventListener('focusin', onIntent);
+    };
+  }, [index, source]);
 }
 
 /**
@@ -219,16 +337,22 @@ function AnalysisRegion({ index, nav }: { index: ShowcaseIndex; nav: ShowcaseNav
 
 function Team({
   row,
+  teams,
   source,
   nav,
   trackName,
 }: {
   row: TeamRow;
+  teams: readonly TeamRow[];
   source: ShowcaseSource;
   nav: ShowcaseNav;
   trackName: (id: string) => string;
 }) {
-  const doc = useAsync(() => source.team(row), [row.session_id]);
+  const doc = useAsync(
+    () => source.team(row),
+    [row.session_id],
+    () => source.peek?.(peekKey.team(row.session_id)) as TeamDoc | undefined,
+  );
   const route = nav.route.view === 'team' ? nav.route : null;
   // Keyed on the loaded document itself: a re-render (a reveal) must not make a new record,
   // or the build would rebuild and the page's arrival effects run again.
@@ -264,8 +388,10 @@ function Team({
     }
     const el = teamRef.current;
     if (!el || typeof el.scrollIntoView !== 'function') return;
+    // The build opens with its head at the top, so its transport is on the first screen (on a
+    // phone too, where the strip above it is most of a screen).
     const top = el.getBoundingClientRect().top;
-    if (top < 0 || top > window.innerHeight * 0.45) el.scrollIntoView({ block: 'start' });
+    if (top < 0 || top > 96) el.scrollIntoView({ block: 'start' });
     // Only on arrival: a reveal made here must not move the page.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [wantsInquiry, record, focusKey]);
@@ -285,6 +411,26 @@ function Team({
       nav.mark(next);
     },
     [nav],
+  );
+  const momentHref = useCallback(
+    (seq: number | null) =>
+      nav.href({ view: 'team', team: row.session_id, ...(seq !== null ? { at: seq } : {}) }),
+    [nav, row.session_id],
+  );
+  const reveal = useReveal();
+  useActions(
+    revealed
+      ? []
+      : [
+          {
+            id: 'team.reveal',
+            label: `Reveal ${row.name}'s brief without guessing`,
+            group: 'Build',
+            keywords: 'truth saboteur reveal',
+            last: true,
+            run: () => reveal.show(row.session_id),
+          },
+        ],
   );
 
   if (doc.status === 'loading') {
@@ -344,6 +490,21 @@ function Team({
         trackName={trackName}
         hrefOf={nav.href}
         onPosition={onPosition}
+        momentHref={momentHref}
+        switcher={{
+          items: teams.map((t) => ({
+            id: t.session_id,
+            label: t.name,
+            detail: t.model,
+            keywords: String(t.number),
+          })),
+          current: row.session_id,
+          onPick: (id) => nav.go({ view: 'team', team: id }),
+          onIntent: (id) => {
+            const r = teams.find((t) => t.session_id === id);
+            if (r) void source.team(r).catch(() => undefined);
+          },
+        }}
       />
       <div ref={inquiryRef} className="sc-inquiry-anchor">
         <Inquiry

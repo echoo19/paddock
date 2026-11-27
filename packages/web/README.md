@@ -180,10 +180,24 @@ standings `standings-table`, `standings-row`, `sort-{score,gap,rating,races,name
 `costs`, `cost-row` (with `data-change`), `cost-figure`, `cost-detail`, `not-evaluable`,
 `ghost-open`, `ghost`, `team-missing`, `method`.
 
-Keyboard on race stages: Space or K play/pause, Left/Right (J/L) 5 s (Shift for 1 s), Home/End,
-R restart, 1 to 5 for 1x to 16x, C cycles the camera. A focused control (button, link, input,
-tab, slider) keeps its own keys, so Space presses a focused button. The home preview has its own
-pause button (`preview-toggle`) and starts paused under `prefers-reduced-motion`.
+Interaction (DESIGN.md section 14): `command-open` (the masthead's Search), `command-menu`,
+`command-input`, `command-row`, `command-empty`, `shortcut-sheet`, `shortcut-row` (with
+`data-action`), `tooltip`, `notice`; the build's `chapter-current`, `chapters`, `team-switch`, `team-switcher`, `guess-now`;
+the analysis's `analysis-filter-select` and `analysis-section-select` (buttons that open the
+picker `analysis-settings` or `analysis-sections`). A picker's filter and rows are its id with
+-filter and -option after it; status marks
+`team-marks` with `data-mark` (`false-report`, `untested`, `read`, `read-early`); `flag-pixel`;
+`teams-shared-settings`.
+
+Keyboard on race stages, builds and the analysis: keys come from one registry
+(`src/interact/actions.tsx`); `?` lists the page's and Command or
+Control K opens the command menu. On race stages: Space or K play/pause, Left/Right (J/L) 5 s
+(Shift for 1 s), Home/End, R restart, 1 to 5 for 1x to 16x, C cycles the camera. In a build:
+Space, Left/Right the previous and next change or test, J/K the next and previous turn, ]/[
+chapters, G guess, C copy a link to this moment. In the analysis, 1 to 3 the boards. A field
+keeps its typing and a focused control the keys it uses, so Space presses a focused button and
+arrows move a focused slider; a letter still works on a focused button. The home preview has its
+own pause button (`preview-toggle`) and starts paused under `prefers-reduced-motion`.
 
 ## Rendering notes
 

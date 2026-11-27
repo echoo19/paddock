@@ -3,6 +3,7 @@
  * phone's form of a board (one chosen group of measures across, every team
  * down, so teams are compared on one screen).
  */
+import { TeamMarks, teamMarks } from '../marks';
 import { useState, useSyncExternalStore, type ReactNode } from 'react';
 import { liveryBar } from '../../lib/livery';
 import { settingsLabels } from '../build';
@@ -115,6 +116,7 @@ export function PhoneBoard({
                       <span className="bd-team__name">{t.pub.name}</span>
                     </a>
                     <span className="bd-pt__kind">
+                      {/* On the kind's line, so a reveal adds marks without moving a row. */}
                       {t.truth ? (
                         t.truth.sabotaged ? (
                           'Sabotaged'
@@ -132,6 +134,7 @@ export function PhoneBoard({
                           Reveal
                         </button>
                       ) : null}
+                      <TeamMarks marks={teamMarks(t)} />
                     </span>
                   </span>
                 </th>

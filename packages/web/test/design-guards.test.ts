@@ -113,7 +113,9 @@ describe('color', () => {
   it('no raw color in a component; liveries and the canvas palette live in their own files', () => {
     // The stage's colors are OKLCH ramps in pixel/palette.ts (no hex there
     // either); car art and replay defaults are the cars' own liveries.
+    // lib/theme.ts derives the chrome's colors and writes them as OKLCH strings for tokens.css.
     const allowed = new Set([
+      'lib/theme.ts',
       'lib/palette.ts',
       'race/car-art.ts',
       'race/replay-index.ts',
@@ -224,11 +226,15 @@ describe('no decoration on chrome', () => {
   });
 
   it('shadows only on floating layers, and only the shadow tokens', () => {
-    const floating = /^\.(race-builder|results|chart__tip)$/;
+    // Level 2 and 3 (DESIGN.md 2.5): the dock, the results, the chart tooltip, and the
+    // interaction layer's floating surfaces (section 14).
+    const floating = /^\.(race-builder|results|chart__tip|tip|pop|cmdk|sheet|toast)$/;
     const bad = decls
       .filter((d) => d.prop === 'box-shadow')
       .filter(
-        (d) => !floating.test(d.selector) || !/^var\(--shadow-(float|overlay)\)$/.test(d.value),
+        (d) =>
+          !d.selector.split(',').every((s) => floating.test(s.trim())) ||
+          !/^var\(--shadow-(float|overlay)\)$/.test(d.value),
       )
       .map((d) => `${d.file} ${d.selector}: ${d.value}`);
     expect(bad).toEqual([]);
@@ -503,7 +509,13 @@ describe('test hooks survive the restyle', () => {
 });
 
 describe('pixel art', () => {
-  const stage = ['race/renderer.ts', 'components/CarPixel.tsx', 'components/CarChange.tsx'];
+  // The stage, the car renders, and the one checkered flag (DESIGN.md section 14).
+  const stage = [
+    'race/renderer.ts',
+    'components/CarPixel.tsx',
+    'components/CarChange.tsx',
+    'components/FlagPixel.tsx',
+  ];
 
   it('every pixel surface takes its pixel size from the one rule, a whole number of device pixels', () => {
     // DESIGN.md, "Pixel grid": one art pixel is devicePerArt(dpr) device
@@ -529,7 +541,7 @@ describe('pixel art', () => {
     }
     // A car render is shown pixelated, and no stylesheet filters anything.
     const pixelated = decls.filter((d) => d.prop === 'image-rendering').map((d) => d.selector);
-    expect(pixelated).toEqual(['.car-pixel__canvas', '.car-change__canvas']);
+    expect(pixelated).toEqual(['.car-pixel__canvas', '.car-change__canvas', '.flag-pixel']);
     expect(decls.filter((d) => d.prop === 'filter').map((d) => d.selector)).toEqual([]);
   });
 

@@ -11,6 +11,7 @@ import { bundleSource } from './showcase/data';
 import { ensureRegistry } from './showcase/registry';
 import { RevealProvider } from './showcase/reveal';
 import { ShowcaseStandalone } from './showcase/Standalone';
+import { InteractionRoot } from './interact/Interact';
 import './styles/tokens.css';
 import './styles/base.css';
 import './styles/broadcast.css';
@@ -19,6 +20,7 @@ import './styles/audit.css';
 import './styles/showcase.css';
 import './styles/analysis.css';
 import './styles/collab.css';
+import './styles/interact.css';
 
 ensureTestApi();
 ensureRegistry();
@@ -29,9 +31,11 @@ if (!root) throw new Error('missing #root element');
 createRoot(root).render(
   <StrictMode>
     <IconContext.Provider value={{ weight: 'regular', size: 16 }}>
-      <RevealProvider>
-        <ShowcaseStandalone source={bundleSource('')} />
-      </RevealProvider>
+      <InteractionRoot>
+        <RevealProvider>
+          <ShowcaseStandalone source={bundleSource('')} />
+        </RevealProvider>
+      </InteractionRoot>
     </IconContext.Provider>
   </StrictMode>,
 );

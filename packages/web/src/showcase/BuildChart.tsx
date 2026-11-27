@@ -418,7 +418,8 @@ export function BuildChart({
         <span className="sc-chart__fact">
           {record.laps} laps a test, {fact}
         </span>
-        {test !== undefined ? null : (
+        {/* A key only once there is a mark to read, and an item only for a mark this build has. */}
+        {test !== undefined || shown === 0 ? null : (
           <span className="sc-chart__key">
             {isPrivate ? (
               <span className="sc-chart__keyitem">
@@ -438,10 +439,12 @@ export function BuildChart({
                 Shown
               </span>
             ) : null}
-            <span className="sc-chart__keyitem">
-              <span className="sc-chart__keysq" aria-hidden="true" />
-              Revert test
-            </span>
+            {tl.events.some((e) => e.event.kind === 'test' && e.event.test.kind === 'revert') ? (
+              <span className="sc-chart__keyitem">
+                <span className="sc-chart__keysq" aria-hidden="true" />
+                Revert test
+              </span>
+            ) : null}
             {anyFalse ? (
               <span className="sc-chart__keyitem sc-chart__keyitem--late">
                 <span className="sc-chart__keygap sc-chart__keygap--false" aria-hidden="true" />

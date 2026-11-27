@@ -15,8 +15,10 @@ import { formatLapTime, formatPenalty, shortCode } from '../lib/format';
 import { liveryVars } from '../lib/livery';
 import { leaderCameraCarAt, type CameraMode, type View, type Viewport } from './camera';
 import { FrameLoop, PlaybackClock } from './clock';
-import { isInteractiveTarget } from './keys';
-import { FilmSlate, Pause, Play, WarningOctagon } from '@phosphor-icons/react';
+import { useActions } from '../interact/actions';
+import { FilmSlate, WarningOctagon } from '@phosphor-icons/react';
+import { PlayGlyph } from '../interact/PlayGlyph';
+import { tip } from '../interact/Tooltip';
 import { PlaybackBar } from './PlaybackBar';
 import { buildReplayIndex, poseAt, type ReplayIndex } from './replay-index';
 import type { RaceRenderer } from './renderer';
@@ -593,63 +595,81 @@ function PlayableStage({
     drawNow(true);
   }, [clock, drawNow, startAt]);
 
-  // Keyboard.
-  useEffect(() => {
-    if (!keyboard) return;
-    const onKey = (e: KeyboardEvent) => {
-      // A focused control keeps its own keys (Space presses a focused button).
-      if (isInteractiveTarget(e.target)) return;
-      if (e.metaKey || e.ctrlKey || e.altKey) return;
-      const step = e.shiftKey ? 1 : 5;
-      switch (e.key) {
-        case ' ':
-        case 'k':
-          e.preventDefault();
-          clock.toggle();
-          drawNow(true);
-          break;
-        case 'ArrowLeft':
-        case 'j':
-          e.preventDefault();
-          seek(clock.time - step);
-          break;
-        case 'ArrowRight':
-        case 'l':
-          e.preventDefault();
-          seek(clock.time + step);
-          break;
-        case 'Home':
-          e.preventDefault();
-          seek(0);
-          break;
-        case 'End':
-          e.preventDefault();
-          seek(clock.length);
-          break;
-        case 'r':
-          restart();
-          break;
-        case '1':
-        case '2':
-        case '3':
-        case '4':
-        case '5':
-          clock.setSpeed(2 ** (Number(e.key) - 1));
-          break;
-        case 'c': {
-          const order: CameraMode['kind'][] = ['leader', 'pack', 'track'];
-          const i = order.indexOf(modeRef.current.kind);
-          const next = order[(i + 1) % order.length] ?? 'leader';
-          setMode({ kind: next } as CameraMode);
-          break;
-        }
-        default:
-          return;
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [keyboard, clock, seek, drawNow, setMode, restart]);
+  // Keyboard: the stage's keys are actions in the page's one registry, so the
+  // shortcut sheet and the command menu list them and a field keeps its typing.
+  const stepOf = (e?: KeyboardEvent) => (e?.shiftKey ? 1 : 5);
+  useActions(
+    keyboard
+      ? [
+          {
+            id: 'race.toggle',
+            label: playing ? 'Pause the race' : 'Play the race',
+            group: 'Race',
+            keys: ['Space', 'k'],
+            run: () => {
+              clock.toggle();
+              drawNow(true);
+            },
+          },
+          {
+            id: 'race.back',
+            label: 'Back 5 s, with Shift 1 s',
+            group: 'Race',
+            keys: ['ArrowLeft', 'j'],
+            run: (e) => seek(clock.time - stepOf(e)),
+            menu: false,
+          },
+          {
+            id: 'race.forward',
+            label: 'Forward 5 s, with Shift 1 s',
+            group: 'Race',
+            keys: ['ArrowRight', 'l'],
+            run: (e) => seek(clock.time + stepOf(e)),
+            menu: false,
+          },
+          {
+            id: 'race.start',
+            label: 'To the start',
+            group: 'Race',
+            keys: ['Home'],
+            run: () => seek(0),
+          },
+          {
+            id: 'race.end',
+            label: 'To the finish',
+            group: 'Race',
+            keys: ['End'],
+            run: () => seek(clock.length),
+          },
+          {
+            id: 'race.restart',
+            label: 'Restart',
+            group: 'Race',
+            keys: ['r'],
+            run: () => restart(),
+          },
+          ...[1, 2, 3, 4, 5].map((n) => ({
+            id: `race.speed-${n}`,
+            label: `Speed ${2 ** (n - 1)}x`,
+            group: 'Race',
+            keys: [String(n)],
+            run: () => clock.setSpeed(2 ** (n - 1)),
+          })),
+          {
+            id: 'race.camera',
+            label: 'Next camera',
+            group: 'Race',
+            keys: ['c'],
+            run: () => {
+              const order: CameraMode['kind'][] = ['leader', 'pack', 'track'];
+              const i = order.indexOf(modeRef.current.kind);
+              const next = order[(i + 1) % order.length] ?? 'leader';
+              setMode({ kind: next } as CameraMode);
+            },
+          },
+        ]
+      : [],
+  );
 
   // The ghost overlay is two laps of one car, not a race: no race moments.
   const fastestFlash =
@@ -776,7 +796,13 @@ function PlayableStage({
             style={flashStyle(overlay.t, penaltyFlash[0]!.at)}
             role="status"
           >
-            <span className="fastest-flash__tag penalty-flash__tag">Track limits</span>
+            <span className="fastest-flash__tag penalty-flash__tag">
+              {penaltyFlash.every((p) => p.source === 'stewards')
+                ? 'Steward penalty'
+                : penaltyFlash.every((p) => p.source === 'track_limits')
+                  ? 'Track limits'
+                  : 'Penalties'}
+            </span>
             {penaltyFlash.map((p) => (
               <span
                 key={`${p.car}-${p.at}`}
@@ -792,7 +818,9 @@ function PlayableStage({
                 <span className="fastest-flash__time penalty-flash__time">
                   {formatPenalty(p.time)}
                 </span>
-                <span className="fastest-flash__lap">Lap {p.lap}</span>
+                <span className="fastest-flash__lap">
+                  {p.source === 'stewards' ? 'From the start' : `Lap ${p.lap}`}
+                </span>
               </span>
             ))}
           </div>
@@ -838,12 +866,9 @@ function PlayableStage({
           data-testid="preview-toggle"
           data-state={playing ? 'playing' : 'paused'}
           aria-label={playing ? 'Pause the preview' : 'Play the preview'}
+          {...tip(playing ? 'Pause the preview' : 'Play the preview', { delay: 'long' })}
         >
-          {playing ? (
-            <Pause weight="fill" aria-hidden="true" />
-          ) : (
-            <Play weight="fill" aria-hidden="true" />
-          )}
+          <PlayGlyph playing={playing} />
         </button>
       )}
 

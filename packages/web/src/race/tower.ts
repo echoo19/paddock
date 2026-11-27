@@ -57,6 +57,11 @@ export interface TowerRow {
    * events up to t, or the official total once the row is settled. 0 for none.
    */
   penaltyS: number;
+  /**
+   * Of those, the stewards' (the penalty a car starts the race with, `source:
+   * "stewards"`): the rest are track limits. A penalty is named by its source.
+   */
+  stewardsS: number;
   /** Total race time once the car has taken the flag. */
   finishTime?: number;
   /** The official classification row, once this row is settled by it. */
@@ -304,11 +309,17 @@ function gapBetween(
   return { kind: 'seconds', seconds: Math.max(0, g.seconds) };
 }
 
-/** Penalty seconds each car has been given by time t, from penalty events. */
-export function penaltiesAt(index: ReplayIndex, t: number): number[] {
+/** Who gave a penalty event: absent means track limits (SIM_API.md, "Steward penalties"). */
+export type PenaltySource = 'track_limits' | 'stewards';
+export const sourceOf = (e: { source?: PenaltySource }): PenaltySource =>
+  e.source ?? 'track_limits';
+
+/** Penalty seconds each car has been given by time t, from penalty events (of one source, if given). */
+export function penaltiesAt(index: ReplayIndex, t: number, only?: PenaltySource): number[] {
   const out = new Array<number>(index.cars.length).fill(0);
   for (const e of index.penalties) {
     if (e.t_s > t) break;
+    if (only && sourceOf(e) !== only) continue;
     out[e.car] = (out[e.car] ?? 0) + (e.time_s ?? 0);
   }
   return out;
@@ -335,6 +346,7 @@ export interface PenaltyMoment {
   lap: number;
   time: number;
   at: number;
+  source: PenaltySource;
 }
 
 /**
@@ -347,9 +359,28 @@ export function penaltiesShownAt(index: ReplayIndex, t: number): PenaltyMoment[]
   for (const e of index.penalties) {
     if (e.t_s > t) break;
     if (t - e.t_s < MOMENT_S)
-      out.push({ car: e.car, lap: e.lap ?? 0, time: e.time_s ?? 0, at: e.t_s });
+      out.push({
+        car: e.car,
+        lap: e.lap ?? 0,
+        time: e.time_s ?? 0,
+        at: e.t_s,
+        source: sourceOf(e),
+      });
   }
   return out;
+}
+
+/** A penalty in words, by its source: "Steward penalty +2 s", "Track-limits penalty +5 s". */
+export function penaltyLabel(
+  totalS: number,
+  stewardsS: number,
+  fmt: (s: number) => string,
+): string {
+  const track = Math.round((totalS - stewardsS) * 1000) / 1000;
+  if (stewardsS > 0 && track > 0)
+    return `Penalties ${fmt(totalS)}: steward penalty ${fmt(stewardsS)}, track limits ${fmt(track)}`;
+  if (stewardsS > 0) return `Steward penalty ${fmt(totalS)}`;
+  return `Track-limits penalty ${fmt(totalS)}`;
 }
 
 /** Contact strong enough to name in the lower third, as the simulator rates it (0-1). */
@@ -415,6 +446,7 @@ export function computeTower(index: ReplayIndex, t: number): TowerRow[] {
   const leader = sorted[0];
   const fastest = fastestLapAt(index, t);
   const penalties = penaltiesAt(index, t);
+  const stewards = penaltiesAt(index, t, 'stewards');
   return sorted.map((s, i) => {
     const ahead = sorted[i - 1];
     const status: CarStatus = s.official
@@ -459,6 +491,7 @@ export function computeTower(index: ReplayIndex, t: number): TowerRow[] {
       penaltyS:
         Math.round((s.official ? (s.official.penalty_s ?? 0) : (penalties[s.car] ?? 0)) * 1000) /
         1000,
+      stewardsS: Math.round((stewards[s.car] ?? 0) * 1000) / 1000,
       ...(finishTime !== undefined && status === 'finished' ? { finishTime } : {}),
       ...(s.official ? { official: s.official } : {}),
       ...(s.official && leader?.official?.position === 1 ? { officialText: true as const } : {}),

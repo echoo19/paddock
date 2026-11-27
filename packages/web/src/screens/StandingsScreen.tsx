@@ -21,6 +21,7 @@ import {
   LoadingBlock,
 } from '../components/ui';
 import { useData, useLiveEvents, useResource } from '../data/hooks';
+import { LOADS } from '../data/prefetch';
 import { known, type ScoringRule, type StandingRow, type Standings } from '../data/types';
 import { BOOTSTRAP_RESAMPLES } from '@gt3/shared';
 import type { InspectionPair, Ratio } from '../data/inspection-types';
@@ -77,8 +78,8 @@ export function scoreRanks(rows: StandingRow[]): Map<string, number> {
 
 export function StandingsScreen() {
   const ds = useData();
-  const res = useResource((d) => d.standings(), []);
-  const rules = useResource((d) => d.rules(), []);
+  const res = useResource(LOADS.standings.load, [], LOADS.standings.key);
+  const rules = useResource(LOADS.rules.load, [], LOADS.rules.key);
   // Fixture standings rank one track's best laps; the line under the title says which.
   const tracks = useResource(
     (d) => (d.kind === 'fixtures' ? d.listTracks() : Promise.resolve([])),

@@ -1,4 +1,6 @@
-import { ArrowCounterClockwise, Pause, Play } from '@phosphor-icons/react';
+import { ArrowCounterClockwise } from '@phosphor-icons/react';
+import { PlayGlyph } from '../interact/PlayGlyph';
+import { tip } from '../interact/Tooltip';
 import { memo, useEffect, useMemo, useState } from 'react';
 import { formatClock } from '../lib/format';
 import type { CameraMode } from './camera';
@@ -59,7 +61,8 @@ export const PlaybackBar = memo(function PlaybackBar({
           onClick={onRestart}
           data-testid="playback-restart"
           aria-label="Restart"
-          title="Restart (R)"
+          aria-keyshortcuts="R"
+          {...tip('Restart', { keys: ['r'] })}
         >
           <ArrowCounterClockwise aria-hidden="true" />
         </button>
@@ -70,13 +73,10 @@ export const PlaybackBar = memo(function PlaybackBar({
           data-testid="playback-toggle"
           data-state={state.playing ? 'playing' : 'paused'}
           aria-label={state.playing ? 'Pause' : 'Play'}
-          title={state.playing ? 'Pause (Space)' : 'Play (Space)'}
+          aria-keyshortcuts="Space"
+          {...tip(state.playing ? 'Pause' : 'Play', { keys: ['Space'], delay: 'long' })}
         >
-          {state.playing ? (
-            <Pause weight="fill" aria-hidden="true" />
-          ) : (
-            <Play weight="fill" aria-hidden="true" />
-          )}
+          <PlayGlyph playing={state.playing} />
         </button>
       </div>
       <div className="playback__time" aria-live="off">

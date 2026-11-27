@@ -18,6 +18,7 @@ import {
 import { ConnectBlock } from '../components/ConnectBlock';
 import { RunSummary } from '../components/RunSummary';
 import { useLiveEvents, useResource } from '../data/hooks';
+import { LOADS } from '../data/prefetch';
 import type { SessionDetail, SessionSummary, TestRunDetail } from '../data/types';
 import { LIVE_SESSION_ID } from '../data/fixture-source';
 import {
@@ -48,7 +49,7 @@ function runsOf(log: BuildHistoryItem[]): RunItem[] {
 }
 
 export function WorkshopScreen({ session }: { session?: string | undefined }) {
-  const sessions = useResource((d) => d.listSessions(), []);
+  const sessions = useResource(LOADS.sessions.load, [], LOADS.sessions.key);
   useLiveEvents((e) => {
     if (e.type === 'session_started' || e.type === 'entry_submitted' || e.type === 'test_run')
       sessions.reload();

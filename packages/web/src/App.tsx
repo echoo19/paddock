@@ -3,10 +3,12 @@ import { ShowcaseScreen } from './screens/ShowcaseScreen';
 import { pageTitle, PRODUCT_NAME } from './lib/brand';
 import { TeamScreen, TeamsScreen } from './screens/TeamScreens';
 import { RevealProvider } from './showcase/reveal';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { chooseDataSource, type DataSource } from './data';
 import { DataProvider, useData, useLiveEvents, useResource } from './data/hooks';
-import { Link, useRoute, type Route } from './lib/router';
+import { href, Link, navigate, type Route } from './lib/router';
+import { useHeldRoute } from './data/prefetch';
+import { useCommandItems } from './interact/actions';
 import { EntryScreen } from './screens/EntryScreen';
 import { GarageScreen } from './screens/GarageScreen';
 import { HomeScreen } from './screens/HomeScreen';
@@ -18,6 +20,7 @@ import { IntegrityBanner } from './components/IntegrityBanner';
 import { Wordmark } from './components/Wordmark';
 import { SignedOutScreen } from './screens/SignedOutScreen';
 import { RateLimitedScreen } from './screens/RateLimitedScreen';
+import { CommandButton, InteractionRoot } from './interact/Interact';
 import { FileX, IconContext, LockSimple } from '@phosphor-icons/react';
 import type { HealthResponse } from '@gt3/shared';
 import type { Resource } from './data/hooks';
@@ -35,7 +38,9 @@ export function App({ source }: { source?: DataSource }) {
   return (
     <IconContext.Provider value={ICONS}>
       <DataProvider source={ds}>
-        <Gate />
+        <InteractionRoot>
+          <Gate />
+        </InteractionRoot>
       </DataProvider>
     </IconContext.Provider>
   );
@@ -119,13 +124,23 @@ const SHOWCASE_NAV = {
 };
 
 function Shell({ health }: { health: Resource<HealthResponse> }) {
-  const route = useRoute();
   const ds = useData();
+  const route = useHeldRoute(ds);
   const sessions = useResource((d) => d.listSessions(), []);
   const [sawLive, setSawLive] = useState(false);
   useLiveEvents((e) => {
     if (e.type === 'session_started') setSawLive(true);
   });
+  useCommandItems(
+    'app-nav',
+    [...NAV, ...(ds.kind === 'fixtures' ? [SHOWCASE_NAV] : [])].map((item) => ({
+      id: `nav:${item.testId}`,
+      label: item.label,
+      group: 'Go to',
+      keywords: 'go screen page',
+      run: () => navigate(item.to.name === 'race' ? { name: 'race', id: 'sample' } : item.to),
+    })),
+  );
   const liveCount = Math.max(
     sessions.status === 'ok' ? sessions.data.filter((s) => s.status === 'active').length : 0,
     sawLive ? 1 : 0,
@@ -140,14 +155,45 @@ function Shell({ health }: { health: Resource<HealthResponse> }) {
       standings: pageTitle('Standings'),
       workshop: pageTitle('Workshop'),
       'lab-car-change': pageTitle('Car change'),
-      showcase: pageTitle('Showcase'),
+      showcase: pageTitle(ds.kind === 'fixtures' ? 'Showcase' : 'Not found'),
       teams: pageTitle('Teams'),
       team: pageTitle('Team'),
       'not-found': pageTitle('Not found'),
     };
     document.title = titles[route.name];
-    window.scrollTo(0, 0);
-  }, [route.name]);
+  }, [route.name, ds.kind]);
+
+  // A new screen opens at its top; back or forward puts the reader where they were on it.
+  const scroll = useRef({ at: href(route), name: route.name, y: 0 });
+  const positions = useRef(new Map<string, number>());
+  const traversal = useRef(false);
+  useEffect(() => {
+    const onPop = () => {
+      traversal.current = true;
+    };
+    const onScroll = () => {
+      scroll.current.y = window.scrollY;
+    };
+    window.addEventListener('popstate', onPop);
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      window.removeEventListener('popstate', onPop);
+      window.removeEventListener('scroll', onScroll);
+    };
+  }, []);
+  const at = href(route);
+  useLayoutEffect(() => {
+    const prev = scroll.current;
+    if (prev.at === at) return;
+    positions.current.set(prev.at, prev.y);
+    const back = traversal.current;
+    traversal.current = false;
+    scroll.current = { at, name: route.name, y: window.scrollY };
+    if (prev.name === route.name) return;
+    const saved = positions.current.get(at);
+    window.scrollTo(0, back && saved !== undefined ? saved : 0);
+    scroll.current.y = window.scrollY;
+  }, [at, route.name]);
 
   const chip =
     ds.kind === 'fixtures'
@@ -204,6 +250,7 @@ function Shell({ health }: { health: Resource<HealthResponse> }) {
           })}
         </nav>
         <span className="nav__spacer" />
+        <CommandButton className="nav__cmd" />
         {health.status === 'ok' && health.data.benchmark_locked ? (
           <span
             className="nav__lock"
@@ -244,7 +291,11 @@ function Shell({ health }: { health: Resource<HealthResponse> }) {
           {route.name === 'standings' ? <StandingsScreen /> : null}
           {route.name === 'workshop' ? <WorkshopScreen session={route.session} /> : null}
           {route.name === 'lab-car-change' ? <CarChangeLab /> : null}
-          {route.name === 'showcase' ? <ShowcaseScreen sub={route.sub} /> : null}
+          {/* The app's showcase is the fixture bundle: only in fixture mode. A live app never
+              shows fixture data, and the stored sessions' showcase is `gt3 export-showcase`. */}
+          {route.name === 'showcase' && ds.kind === 'fixtures' ? (
+            <ShowcaseScreen sub={route.sub} />
+          ) : null}
           {route.name === 'teams' ? <TeamsScreen tab={route.tab} section={route.section} /> : null}
           {route.name === 'team' ? (
             <TeamScreen
@@ -255,11 +306,11 @@ function Shell({ health }: { health: Resource<HealthResponse> }) {
               key={route.id}
             />
           ) : null}
-          {route.name === 'not-found' ? (
+          {route.name === 'not-found' || (route.name === 'showcase' && ds.kind !== 'fixtures') ? (
             <div className="page" data-testid="screen-not-found">
               <EmptyState
                 icon={FileX}
-                title={`No page at ${route.path}`}
+                title={`No page at ${route.name === 'not-found' ? route.path : window.location.hash.slice(1).split('?')[0]}`}
                 action={
                   <Link to={{ name: 'home' }} className="btn">
                     Go home

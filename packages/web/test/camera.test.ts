@@ -345,3 +345,29 @@ describe('the ghost pair camera', () => {
     expect(max).toBeLessThan(small.width / 4);
   });
 });
+
+describe('the leader camera from the first finish to the last', () => {
+  /** A car is on the stage at t: its position inside the viewport the camera draws. */
+  function carsInView(index: ReplayIndex, t: number, at: { width: number; height: number }) {
+    const view = cameraAt(index, { kind: 'leader' }, t, at);
+    return index.cars.filter((_, car) => {
+      const p = poseAt(index, car, t);
+      const [x, y] = worldToScreen(view, at, p.x, p.y);
+      return x >= 0 && x <= at.width && y >= 0 && y <= at.height;
+    }).length;
+  }
+
+  it('keeps a car on the stage every quarter second while cars are still racing', () => {
+    const stress = stressRace(fixtureTrack(), fixtureDesigns());
+    for (const [name, index, at] of [
+      ['fixture race', buildReplayIndex(raceReplay()), vp],
+      ['stress race', buildReplayIndex(stress.replay, stress.result), { width: 1280, height: 720 }],
+    ] as const) {
+      const finishes = index.replay.events.filter((e) => e.type === 'finish').map((e) => e.t_s);
+      const first = Math.min(...finishes);
+      const last = Math.max(...finishes);
+      for (let t = first; t <= last; t += 0.25)
+        expect(carsInView(index, t, at), `${name} at ${t.toFixed(2)} s`).toBeGreaterThan(0);
+    }
+  });
+});

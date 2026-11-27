@@ -74,6 +74,13 @@ export const PAN_SPEED_M_S = 60;
 /** Shortest and longest transition, replay seconds. */
 export const TRANSITION_MIN_S = 0.8;
 export const TRANSITION_MAX_S = 8;
+/** How much of the screen two far subjects take when the camera pulls back between them. */
+const PULL_FILL = 0.7;
+/** The pull goes back at most this many times out, and never under this many px per meter. */
+const PULL_MAX = 2;
+const PULL_MIN_PPM = 3;
+/** Further than this many screens of track, even pulled back nothing would stay in frame: a cut. */
+const CUT_ROOMS = 4;
 /** A lead shorter than this that reverts to the previous leader is ignored. */
 const MIN_LEAD_S = 0.25;
 /**
@@ -352,6 +359,10 @@ interface Regimes {
   steady: (i: number, t: number) => View;
   durations: Map<number, number>;
   vp: Viewport;
+  /** A far change of subject pulls back to keep both in frame (the leader camera). */
+  pull?: boolean;
+  /** Regime i starts because its predecessor's car has taken the flag (a cut when far). */
+  cutAfterFlag?: (i: number) => boolean;
   /** The shortest ease into regime i, replay seconds. */
   minEase?: (i: number) => number;
 }
@@ -380,14 +391,61 @@ function chained(r: Regimes, i: number, t: number, depth = 0): View {
   const start = r.starts[i] ?? 0;
   let T = r.durations.get(i);
   if (T === undefined) {
-    const [fx, fy] = viewCenter(chained(r, i - 1, start, depth + 1), r.vp);
-    const [tx, ty] = viewCenter(r.steady(i, start), r.vp);
-    T = Math.max(r.minEase?.(i) ?? 0, transitionSeconds(Math.hypot(tx - fx, ty - fy)));
+    const from = chained(r, i - 1, start, depth + 1);
+    const to = r.steady(i, start);
+    const [fx, fy] = viewCenter(from, r.vp);
+    const [tx, ty] = viewCenter(to, r.vp);
+    const d = Math.hypot(tx - fx, ty - fy);
+    // After the flag, a car still racing further away than the pull can frame is a cut,
+    // as a broadcast cuts to the next car coming to the line; anything nearer pulls back.
+    const far = r.pull && d / pullRoom(to.zoom, r.vp) > CUT_ROOMS;
+    T = far && r.cutAfterFlag?.(i) ? 0 : Math.max(r.minEase?.(i) ?? 0, transitionSeconds(d));
     r.durations.set(i, T);
   }
+  if (T === 0) return target;
   const u = (t - start) / T;
   if (u >= 1) return target;
-  return blendViews(chained(r, i - 1, t, depth + 1), target, ease(u), r.vp);
+  const from = chained(r, i - 1, t, depth + 1);
+  const view = blendViews(from, target, ease(u), r.vp);
+  // The grid giving way to the chase is its own ease; a change of subject may pull back.
+  return r.pull && !(r.minEase?.(i) ?? 0) ? pulledBack(view, from, target, u, r.vp) : view;
+}
+
+/** The track the screen holds at a zoom, at the pull's fill, meters. */
+function pullRoom(zoom: number, vp: Viewport): number {
+  return (Math.min(vp.width, vp.height) * PULL_FILL) / zoom;
+}
+
+/**
+ * A change of subject further than the screen can hold: while the view
+ * travels from one subject to the other it pulls back, so both ends stay in
+ * the frame, then closes in again. Without it a long pan shows seconds of
+ * empty track while cars race (after the flag, the next car still racing is
+ * often half a lap away). The pull is a smooth bump over the transition (none
+ * at either end), so the zoom changes as gradually as the pan.
+ */
+function pulledBack(view: View, from: View, to: View, u: number, vp: Viewport): View {
+  const [fx, fy] = viewCenter(from, vp);
+  const [tx, ty] = viewCenter(to, vp);
+  const dx = Math.abs(tx - fx);
+  const dy = Math.abs(ty - fy);
+  const fit = Math.min(
+    (vp.width * PULL_FILL) / Math.max(dx, 1e-3),
+    (vp.height * PULL_FILL) / Math.max(dy, 1e-3),
+  );
+  // Never so far back that the cars are too small to draw or name.
+  const floor = Math.max(PULL_MIN_PPM, view.zoom / PULL_MAX);
+  if (fit >= view.zoom) return view;
+  const depth = Math.max(fit, floor);
+  const b = Math.sin(Math.PI * Math.min(1, Math.max(0, u)));
+  // Both ends framed about the middle of the two subjects at the depth of the pull.
+  const zoom = Math.exp(Math.log(view.zoom) + (Math.log(depth) - Math.log(view.zoom)) * b);
+  return {
+    ...view,
+    cx: view.cx + ((fx + tx) / 2 - view.cx) * b,
+    cy: view.cy + ((fy + ty) / 2 - view.cy) * b,
+    zoom,
+  };
 }
 
 /** Whom the leader camera follows from when (`leadSubjectAt`), worked out once per replay. */
@@ -470,6 +528,13 @@ function opensOnGrid(index: ReplayIndex): boolean {
   return index.isRace && index.cars.length > 1;
 }
 
+/** Whether a car has taken the flag by time t (with a frame's slack). */
+function finishedBy(index: ReplayIndex, car: number, t: number): boolean {
+  return index.replay.events.some(
+    (e) => e.type === 'finish' && e.car === car && e.t_s <= t + index.replay.dt_s,
+  );
+}
+
 function regimes(index: ReplayIndex, kind: 'leader' | 'pack', vp: Viewport): Regimes {
   let byKey = regimeCache.get(index);
   if (!byKey) {
@@ -493,6 +558,8 @@ function regimes(index: ReplayIndex, kind: 'leader' | 'pack', vp: Viewport): Reg
           steady: (i, t) => (i === 0 ? gridView(index, t, vp) : chaseView(index, cars[i]!, t, vp)),
           durations: new Map(),
           vp,
+          pull: true,
+          cutAfterFlag: (i) => i > 1 && finishedBy(index, cars[i - 1]!, r!.starts[i]!),
           minEase: (i) => (i === 1 ? GRID_EASE_S : 0),
         };
       } else {
@@ -501,6 +568,8 @@ function regimes(index: ReplayIndex, kind: 'leader' | 'pack', vp: Viewport): Reg
           steady: (i, t) => chaseView(index, tl.cars[i] ?? 0, t, vp),
           durations: new Map(),
           vp,
+          pull: true,
+          cutAfterFlag: (i) => i > 0 && finishedBy(index, tl.cars[i - 1] ?? 0, tl.starts[i]!),
         };
       }
     } else {

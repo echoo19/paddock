@@ -4,6 +4,7 @@ import type { Replay } from '@gt3/shared';
 import { ConnectBlock } from '../components/ConnectBlock';
 import { ErrorState, Skeleton } from '../components/ui';
 import { useResource } from '../data/hooks';
+import { LOADS } from '../data/prefetch';
 import type { RaceSummary } from '../data/types';
 import { formatLapTime } from '../lib/format';
 import { known } from '../data/types';
@@ -20,9 +21,9 @@ export function HomeScreen({ live = 0 }: { live?: number }) {
     const [detail, replay] = await Promise.all([d.getRace(race_id), d.getRaceReplay(race_id)]);
     return { race: detail.race, replay };
   }, []);
-  const entries = useResource((d) => d.listEntries(), []);
-  const standings = useResource((d) => d.standings(), []);
-  const races = useResource((d) => d.listRaces(), []);
+  const entries = useResource(LOADS.allEntries.load, [], LOADS.allEntries.key);
+  const standings = useResource(LOADS.standings.load, [], LOADS.standings.key);
+  const races = useResource(LOADS.races.load, [], LOADS.races.key);
 
   // Only a known score can lead; pending entries are never ranked.
   const leader =

@@ -4,6 +4,7 @@ import { pageTitle, PRODUCT_NAME } from '../lib/brand';
 import type { ShowcaseSource } from './data';
 import { parseStandaloneHash, showcasePath, type ShowcaseRoute } from './route';
 import { ShowcasePage, ViewTabs, type ShowcaseNav } from './ShowcasePage';
+import { CommandButton } from '../interact/Interact';
 
 /** The hash route of the exported page, kept in step with back and forward. */
 export function useStandaloneRoute(): ShowcaseNav {
@@ -48,6 +49,7 @@ export function ShowcaseStandalone({ source }: { source: ShowcaseSource }) {
           <Wordmark />
         </a>
         <ViewTabs nav={nav} className="sc-tabs--mast" />
+        <CommandButton className="sc-mast__cmd" />
       </header>
       <main className="sc-main">
         <ShowcasePage source={source} nav={nav} tabs={false} />

@@ -9,6 +9,7 @@
  * with what was reported, shown and true. Without one, the decisions of the
  * seat with the brief (or the costliest one in a team without a brief).
  */
+import { FlagPixel } from '../components/FlagPixel';
 import { useMemo, useState } from 'react';
 import { ArrowDown, Check, X } from '@phosphor-icons/react';
 import { BuildChart } from './BuildChart';
@@ -137,6 +138,7 @@ function VerdictShown({
               )}
               You picked {guess === 'none' ? 'no one' : roleLabel(guess!)}.{' '}
               {right ? 'Right.' : 'Wrong.'}
+              {right ? <FlagPixel play={arrive} /> : null}
             </>
           )}
         </p>

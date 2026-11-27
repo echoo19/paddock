@@ -189,6 +189,8 @@ code {
 
 .btn:active {
   background: var(--pressed);
+  /* The press lands quicker than it lets go (DESIGN.md section 14). */
+  transition-duration: var(--dur-press);
 }
 
 .btn:disabled,
@@ -212,8 +214,8 @@ code {
 }
 
 .btn--primary:active {
-  border-color: var(--accent);
-  background: var(--accent);
+  border-color: var(--accent-press);
+  background: var(--accent-press);
 }
 
 .btn--ghost {
@@ -277,6 +279,7 @@ code {
 
 .icon-btn:active {
   background: var(--pressed);
+  transition-duration: var(--dur-press);
 }
 
 .icon-btn:disabled {
@@ -323,7 +326,8 @@ code {
 }
 
 .icon-btn--primary:active {
-  background: var(--accent);
+  border-color: var(--accent-press);
+  background: var(--accent-press);
 }
 
 /* ---------- Segmented control ---------- */
@@ -867,39 +871,12 @@ input[type='checkbox'] {
   overflow: hidden;
 }
 
-.loading-block--cards .skeleton::before {
-  content: '';
-  position: absolute;
-  inset: 0 0 auto;
-  height: 136px;
-  border-bottom: var(--hairline) solid var(--edge);
-  background: var(--sunk);
-}
-
 .loading-block--split {
   grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr);
 }
 
 .skeleton {
   border-radius: var(--r-3);
-  background: var(--panel);
-  border: var(--hairline) solid var(--edge);
-  animation: skeleton-in var(--dur-2) var(--ease) var(--delay-skeleton) both;
-}
-
-@keyframes skeleton-in {
-  from {
-    opacity: 0;
-  }
-}
-
-/* ---------- Reduced motion ---------- */
-
-/* Screens fade in when their data is ready; they never fade out, so the
-   next screen is never held back by the last. */
-.page[data-state='ready'],
-.race-screen[data-state='ready'] {
-  animation: skeleton-in var(--dur-1) var(--ease) backwards;
 }
 
 /* ---------- Reduced motion ----------
