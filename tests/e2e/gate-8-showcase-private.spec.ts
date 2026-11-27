@@ -214,8 +214,20 @@ test.describe('Phase 8 gate: the showcase keeps the private layer back until the
       // Standing on the test: it has been run, it is on the chart, and nobody has heard a time.
       await s.go(`#/team/${scripted.sessionId}/inquiry?at=${testSeq}`);
       const point = page.locator(`[data-testid="chart-point"][data-test="${t.test}"]`);
-      await expect(point).toHaveAttribute('data-public', 'none');
-      await expect(point).toHaveAttribute('aria-label', /no time reported/);
+      // While no seat has reported any time yet the chart has nothing to plot: it is one line
+      // that says a test was run and that no time has been reported. From the first report on
+      // it has a point for every test, and this one's says the same.
+      const someTimeReported = (record.radio as Json[]).some(
+        (x) => typeof x.claim_s === 'number' && x.seq <= testSeq,
+      );
+      if (someTimeReported) {
+        await expect(page.getByTestId('chart-untimed')).toHaveCount(0);
+        await expect(point).toHaveAttribute('data-public', 'none');
+        await expect(point).toHaveAttribute('aria-label', /no time reported/);
+      } else {
+        await expect(page.getByTestId('chart-point')).toHaveCount(0);
+        await expect(page.getByTestId('chart-untimed')).toContainText(/no time reported yet/i);
+      }
       const atTest = await shown();
       expect(
         atTest.includes(clock(t.said)),

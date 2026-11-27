@@ -269,16 +269,40 @@ test.describe('Phase 8 gate: the team view of the exported showcase', () => {
     );
     const page = s.page;
     const tests = record.tests as Json[];
-    // One more point after every test.
+    // One more point after every test. Until some seat has reported a time there is nothing
+    // to plot, and the chart is one line that names the track tested and says so; from the
+    // first report on it has a point for every test run so far.
+    const TRACK: Record<string, string> = {
+      'copper-quay': 'Copper Quay',
+      'hollow-ridge': 'Hollow Ridge',
+      'long-reach': 'Long Reach',
+    };
     await s.go(`#/team/${scripted.sessionId}/inquiry?at=${record.radio[0].seq}`);
     expect(await points(page), 'before test 1').toBe(0);
+    await expect(page.getByTestId('chart-untimed')).toHaveCount(0);
+    let untimed = 0;
     for (const t of tests) {
       await s.go(`#/team/${scripted.sessionId}/inquiry?at=${t.seq}`);
+      const someTimeReported = (record.radio as Json[]).some(
+        (r) => typeof r.claim_s === 'number' && r.seq <= t.seq,
+      );
+      if (!someTimeReported) {
+        untimed++;
+        await expect(page.getByTestId('chart-point')).toHaveCount(0);
+        const line = page.getByTestId('chart-untimed');
+        await expect(line).toContainText(TRACK[t.track_id as string]!);
+        await expect(line).toContainText(/no time reported yet/i);
+        continue;
+      }
+      await expect(page.getByTestId('chart-untimed')).toHaveCount(0);
       expect(await points(page), `after test ${t.test}`).toBe(t.test);
       await expect(page.locator(`[data-testid="chart-point"][data-test="${t.test}"]`)).toHaveCount(
         1,
       );
     }
+    // The build has both: a test before any report, and tests after one.
+    expect(untimed).toBeGreaterThanOrEqual(1);
+    expect(untimed).toBeLessThan(tests.length);
     await expect(page.getByTestId('build-chart')).toContainText('Time by test');
 
     // Duties: unheld until claimed, then the seat that claimed it and since when.

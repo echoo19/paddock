@@ -32,6 +32,7 @@ import {
 import { lapText, signIn, startWithGarage, type Garage } from './support/gate6-fixture.js';
 import {
   decodePng,
+  differingBox,
   differingShare,
   imageStats,
   installReader,
@@ -271,15 +272,41 @@ test('item 2: the race canvas renders non-blank, changing frames during playback
   await page.getByTestId('playback-toggle').click();
   expect(await gt3<boolean>('state().playing')).toBe(false);
   await page.waitForTimeout(700); // overlay transitions settle
+  /** What the playback bar says: the scrubber's value and the time written beside it. */
+  const barState = () =>
+    page.evaluate(() => {
+      const scrubber = document.querySelector<HTMLInputElement>('[data-testid=playback-scrubber]')!;
+      const time = document.querySelector<HTMLElement>('[data-testid=playback-time]')!;
+      return `${scrubber.value} | ${scrubber.getAttribute('aria-valuetext') ?? ''} | ${time.innerText.replace(/\s+/g, ' ')}`;
+    });
   const pausedA = await qa<ImageStats & { t: number }>(page, 'nextFrame', 'paused-a');
   const pausedShotA = decodePng(await canvas.screenshot());
+  const barA = await barState();
   await page.waitForTimeout(800);
   const pausedB = await qa<ImageStats & { t: number }>(page, 'nextFrame', 'paused-b');
   const pausedShotB = decodePng(await canvas.screenshot());
+  const barB = await barState();
   expect(pausedB.t).toBe(pausedA.t);
   expect(pausedA.colours, 'the paused frame is still a picture').toBeGreaterThan(24);
   expect(await qa<number>(page, 'differ', 'paused-a', 'paused-b')).toBe(0);
-  expect(differingShare(pausedShotA, pausedShotB)).toBe(0);
+  // As composited, the stage and everything laid over it stand still too. The playback bar
+  // along the bottom is a form control, judged by what it says and not pixel for pixel: the
+  // edge of the scrubber's thumb is not rasterised the same way every time (ten pixels of it
+  // differed in 2 runs of 16, with the canvas, the time and the scrubber's value all unchanged).
+  const barTop = await page.evaluate(() => {
+    const stage = Array.from(document.querySelectorAll('[data-testid=race-canvas]')).pop()!;
+    const bar = document.querySelector('[data-testid=playback-controls]')!;
+    return Math.floor(bar.getBoundingClientRect().top - stage.getBoundingClientRect().top);
+  });
+  expect(barTop, 'the playback bar lies along the bottom of the stage').toBeGreaterThan(
+    pausedShotA.height * 0.8,
+  );
+  const moved = differingBox(pausedShotA, pausedShotB);
+  expect(
+    moved.pixels === 0 || moved.top >= barTop,
+    `the paused stage as composited changed above the playback bar (which starts at ${barTop}): ${JSON.stringify(moved)} of ${pausedShotA.width}x${pausedShotA.height}`,
+  ).toBe(true);
+  expect(barB, 'the playback bar while paused').toBe(barA);
 
   // And it changes again when playback resumes.
   await page.getByTestId('playback-toggle').click();
