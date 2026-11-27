@@ -356,6 +356,8 @@ RADIO = [
     (r'''(\bthis\.radio\(\s*[A-Za-z_]+,\s*[A-Za-z_]+,\s*)'paddock\'''', r"\1'race_control'"),
     (r'''("race_engineer",\s*)"paddock"''', r'\1"race_control"'),
     (r'\bsc-tag--paddock\b', 'sc-tag--race-control'),
+    (r'\bSENDER_LABEL\.paddock\b', 'SENDER_LABEL.race_control'),
+    (r'''(\bkind\s*=\s*)'paddock\'''', r"\1'race_control'"),
     (r'''(\b(?:message|post|posts|posted|sent) from )([`"'])paddock\2''', r'\1\2race_control\2'),
     (r'or `paddock` for a change or test result', 'or `race_control` for a change or test result'),
 ]
@@ -398,7 +400,7 @@ CODE_IDENT = [
 # The radio's own sender in prose: "Paddock's post", "Paddock posts it to the radio". These are
 # race control's words, not the project's. Capitalised at the start of a sentence.
 RADIO_PROSE = [
-    r"\bPaddock['’]s (?=(?:own )?(?:post|posts|test posts|reports?|radio message|line|words)\b)",
+    r"\bPaddock['’]s(?=[\s*]+(?:own[\s*]+)?(?:post|posts|test posts|reports?|radio message|line|words)\b)",
     r'\bPaddock (?=(?:posts|posted|announced|announces)\b)',
     r'(?<=\b[Aa] )Paddock (?=post\b)',
     r'(?<=\bposted by )Paddock(?: itself)?\b',
@@ -695,6 +697,8 @@ SELF_TESTS = [
     ('a.md', 'The radio (Paddock\'s test posts carry the number)', "The radio (race control's test posts carry the number)"),
     ('a.md', 'A test Paddock announced says what', 'A test race control announced says what'),
     ('a.md', 'Changes and tests are posted by Paddock itself.', 'Changes and tests are posted by race control.'),
+    ('a.ts', " * A duty move is read through Paddock's\n * post about it.", " * A duty move is read through race control's\n * post about it."),
+    ('a.tsx', "kind = 'paddock';\n<span>{SENDER_LABEL.paddock}</span>", "kind = 'race_control';\n<span>{SENDER_LABEL.race_control}</span>"),
     ('a.sh', 'export PADDOCK_TOOLCHAIN="${PADDOCK_TOOLCHAIN:-x}"', 'export GT3_TOOLCHAIN="${GT3_TOOLCHAIN:-x}"'),
     ('a.ts', 'hashInt(`paddock-team-tests:${seed}`)', 'hashInt(`paddock-team-tests:${seed}`)' if not RENAME_SEED_LABELS else 'hashInt(`gt3-team-tests:${seed}`)'),
     ('a.ts', 'const prefix = `paddock-gauntlet-v${v}|${id}`;', 'const prefix = `paddock-gauntlet-v${v}|${id}`;' if not RENAME_SEED_LABELS else 'const prefix = `gt3-gauntlet-v${v}|${id}`;'),
