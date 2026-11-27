@@ -1,0 +1,953 @@
+
+==> install JS dependencies
+Scope: all 7 workspace projects
+✓ Lockfile passes supply-chain policies (verified 18h ago)
+Lockfile is up to date, resolution step is skipped
+Done in 75ms using pnpm v12.23.0
+
+==> rust format
+
+==> rust lint
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.31s
+
+==> generated types are current
+$ pnpm --filter @gt3/shared run codegen:check
+$ tsx scripts/codegen.ts --check
+codegen:check ok (3 files up to date)
+
+==> ts format
+$ prettier --check .
+Checking formatting...
+All matched files use Prettier code style!
+
+==> ts lint
+$ eslint .
+
+==> build wasm simulator
+    Finished `wasm` profile [optimized] target(s) in 0.35s
+build-wasm: wrote /Users/jakekang/projects/paddock/.worktrees/qa/crates/sim-wasm/pkg (sim_wasm_bg.wasm: 1020095 bytes, 996 KiB)
+
+==> wasm smoke test
+sim-wasm smoke test passed
+
+==> build ts packages
+$ pnpm --filter @gt3/shared run build && pnpm --recursive --filter "./packages/*" --filter "!@gt3/shared" run build
+$ tsc -p tsconfig.build.json
+Scope: 4 of 7 workspace projects
+packages/baselines build$ tsc -p tsconfig.build.json
+packages/web build$ pnpm run fixtures:data && vite build && vite build -c vite.showcase.config.ts
+packages/web build: $ tsx --conditions=@gt3/source scripts/fixture-runs.ts
+packages/web build: fixture data: up to date (/Users/jakekang/projects/paddock/.worktrees/qa/packages/web/node_modules/.gt3-fixtures)
+packages/web build: (!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+packages/web build:   - import "./dev-proxy" without a file extension (vite.config.ts:5:26). Add the file extension
+packages/web build: Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+packages/web build: vite v8.3.8 building client environment for production...
+packages/web build: transforming...
+packages/web build: ✓ 5535 modules transformed.
+packages/web build: rendering chunks...
+packages/baselines build: Done
+packages/server build$ tsc -p tsconfig.build.json
+packages/web build: computing gzip size...
+packages/web build: dist/fixture-data/teams/live.json                                               0.03 kB │ gzip:   0.04 kB
+packages/web build: dist/index.html                                                                 0.44 kB │ gzip:   0.28 kB
+packages/web build: dist/fixture-data/penalties.result.json                                         1.78 kB │ gzip:   0.53 kB
+packages/web build: dist/fixture-data/stress.result.json                                            1.91 kB │ gzip:   0.51 kB
+packages/web build: dist/fixture-data/teams/list.json                                               2.17 kB │ gzip:   0.36 kB
+packages/web build: dist/fixture-data/inspections/ent_low_drag_lancer.json                          2.43 kB │ gzip:   0.82 kB
+packages/web build: dist/fixture-data/inspections/ent_featherlight.json                             2.72 kB │ gzip:   0.87 kB
+packages/web build: dist/fixture-data/inspections/ent_soft_sprinter.json                            3.74 kB │ gzip:   0.98 kB
+packages/web build: dist/assets/jetbrains-mono-vietnamese-wght-normal-Bt-aOZkq.woff2                7.50 kB
+packages/web build: dist/fixture-data/inspections/ent_balanced_bruiser.json                         8.04 kB │ gzip:   1.58 kB
+packages/web build: dist/fixture-data/standings.json                                                8.40 kB │ gzip:   1.53 kB
+packages/web build: dist/assets/jetbrains-mono-greek-wght-normal-Bw9x6K1M.woff2                     9.00 kB
+packages/web build: dist/fixture-data/inspections/ent_awd_tank.json                                 9.08 kB │ gzip:   1.72 kB
+packages/web build: dist/fixture-data/inspections/ent_volt_arrow.json                               9.73 kB │ gzip:   2.39 kB
+packages/web build: dist/fixture-data/teams/team_fx0000000007.json                                 10.51 kB │ gzip:   2.16 kB
+packages/web build: dist/fixture-data/inspections/ent_balanced_bruiser.complete.json               11.81 kB │ gzip:   2.59 kB
+packages/web build: dist/fixture-data/teams/team_fx0000000044.json                                 12.08 kB │ gzip:   2.17 kB
+packages/web build: dist/assets/jetbrains-mono-cyrillic-wght-normal-D73BlboJ.woff2                 12.10 kB
+packages/web build: dist/fixture-data/teams/team_fx0000000015.json                                 12.61 kB │ gzip:   2.37 kB
+packages/web build: dist/fixture-data/teams/team_fx0000000019.json                                 13.23 kB │ gzip:   2.57 kB
+packages/web build: dist/fixture-data/inspections/ent_grip_monster.json                            13.51 kB │ gzip:   2.76 kB
+packages/web build: dist/fixture-data/teams/team_fx0000000023.json                                 13.55 kB │ gzip:   2.51 kB
+packages/web build: dist/assets/jetbrains-mono-latin-ext-wght-normal-DBQx-q_a.woff2                15.19 kB
+packages/web build: dist/fixture-data/teams/team_fx0000000002.json                                 15.52 kB │ gzip:   2.76 kB
+packages/web build: dist/fixture-data/teams/team_fx0000000027.json                                 15.95 kB │ gzip:   2.84 kB
+packages/web build: dist/fixture-data/teams/team_fx0000000037.json                                 16.32 kB │ gzip:   2.76 kB
+packages/web build: dist/fixture-data/runs/run_grip_monster_light.telemetry.json                   17.15 kB │ gzip:   2.86 kB
+packages/web build: dist/fixture-data/runs/run_balanced_bruiser_light.telemetry.json               17.24 kB │ gzip:   3.46 kB
+packages/web build: dist/fixture-data/runs/run_awd_tank_light_wide.telemetry.json                  17.34 kB │ gzip:   2.76 kB
+packages/web build: dist/fixture-data/runs/run_grip_monster_light_wide.telemetry.json              17.34 kB │ gzip:   2.59 kB
+packages/web build: dist/fixture-data/runs/run_awd_tank_light.telemetry.json                       17.40 kB │ gzip:   3.12 kB
+packages/web build: dist/fixture-data/runs/run_balanced_bruiser_light_wide.telemetry.json          17.41 kB │ gzip:   3.23 kB
+packages/web build: dist/fixture-data/runs/run_volt_arrow_light.telemetry.json                     17.41 kB │ gzip:   3.70 kB
+packages/web build: dist/fixture-data/runs/run_volt_arrow_light_wide.telemetry.json                17.43 kB │ gzip:   3.56 kB
+packages/web build: dist/showcase/data/team-team_fx0000000007.js                                   17.45 kB
+packages/web build: dist/fixture-data/runs/run_featherlight_1.telemetry.json                       17.56 kB │ gzip:   3.77 kB
+packages/web build: dist/fixture-data/runs/run_featherlight_4.telemetry.json                       17.56 kB │ gzip:   3.69 kB
+packages/web build: dist/fixture-data/runs/run_featherlight_2.telemetry.json                       17.57 kB │ gzip:   3.70 kB
+packages/web build: dist/fixture-data/runs/run_featherlight_5.telemetry.json                       17.57 kB │ gzip:   3.67 kB
+packages/web build: dist/fixture-data/runs/run_grip_monster_5.telemetry.json                       17.58 kB │ gzip:   3.61 kB
+packages/web build: dist/fixture-data/runs/run_low_drag_lancer_2.telemetry.json                    17.58 kB │ gzip:   4.06 kB
+packages/web build: dist/fixture-data/runs/run_volt_arrow_1.telemetry.json                         17.59 kB │ gzip:   4.11 kB
+packages/web build: dist/fixture-data/runs/run_volt_arrow_3.telemetry.json                         17.59 kB │ gzip:   4.09 kB
+packages/web build: dist/fixture-data/runs/run_awd_tank_5.telemetry.json                           17.59 kB │ gzip:   3.82 kB
+packages/web build: dist/fixture-data/runs/run_reference_7.telemetry.json                          17.59 kB │ gzip:   3.73 kB
+packages/web build: dist/fixture-data/runs/run_volt_arrow_2.telemetry.json                         17.59 kB │ gzip:   4.05 kB
+packages/web build: dist/fixture-data/runs/run_low_drag_lancer_1.telemetry.json                    17.60 kB │ gzip:   4.07 kB
+packages/web build: dist/fixture-data/runs/run_soft_sprinter_8.telemetry.json                      17.60 kB │ gzip:   3.80 kB
+packages/web build: dist/fixture-data/runs/run_awd_tank_3.telemetry.json                           17.60 kB │ gzip:   3.76 kB
+packages/web build: dist/fixture-data/runs/run_low_drag_lancer_3.telemetry.json                    17.60 kB │ gzip:   4.08 kB
+packages/web build: dist/fixture-data/runs/run_grip_monster_4.telemetry.json                       17.61 kB │ gzip:   3.65 kB
+packages/web build: dist/fixture-data/runs/run_low_drag_lancer_5.telemetry.json                    17.61 kB │ gzip:   4.05 kB
+packages/web build: dist/fixture-data/runs/run_awd_tank_1.telemetry.json                           17.61 kB │ gzip:   3.91 kB
+packages/web build: dist/fixture-data/runs/run_reference_4.telemetry.json                          17.61 kB │ gzip:   3.98 kB
+packages/web build: dist/fixture-data/runs/run_featherlight_3.telemetry.json                       17.61 kB │ gzip:   3.74 kB
+packages/web build: dist/fixture-data/runs/run_low_drag_lancer_4.telemetry.json                    17.61 kB │ gzip:   4.09 kB
+packages/web build: dist/fixture-data/runs/run_reference_2.telemetry.json                          17.62 kB │ gzip:   3.91 kB
+packages/web build: dist/fixture-data/runs/run_reference_6.telemetry.json                          17.62 kB │ gzip:   3.78 kB
+packages/web build: dist/fixture-data/runs/run_reference_1.telemetry.json                          17.62 kB │ gzip:   3.93 kB
+packages/web build: dist/fixture-data/runs/run_grip_monster_3.telemetry.json                       17.62 kB │ gzip:   3.51 kB
+packages/web build: dist/fixture-data/runs/run_awd_tank_4.telemetry.json                           17.62 kB │ gzip:   3.57 kB
+packages/web build: dist/fixture-data/runs/run_soft_sprinter_2.telemetry.json                      17.62 kB │ gzip:   3.75 kB
+packages/web build: dist/fixture-data/runs/run_awd_tank_2.telemetry.json                           17.62 kB │ gzip:   3.89 kB
+packages/web build: dist/fixture-data/runs/run_soft_sprinter_7.telemetry.json                      17.62 kB │ gzip:   3.76 kB
+packages/web build: dist/fixture-data/runs/run_grip_monster_1.telemetry.json                       17.63 kB │ gzip:   3.52 kB
+packages/web build: dist/fixture-data/runs/run_reference_3.telemetry.json                          17.63 kB │ gzip:   3.88 kB
+packages/web build: dist/fixture-data/runs/run_soft_sprinter_3.telemetry.json                      17.64 kB │ gzip:   3.73 kB
+packages/web build: dist/fixture-data/runs/run_soft_sprinter_4.telemetry.json                      17.64 kB │ gzip:   3.79 kB
+packages/web build: dist/fixture-data/runs/run_balanced_bruiser_3.telemetry.json                   17.64 kB │ gzip:   4.06 kB
+packages/web build: dist/fixture-data/runs/run_reference_5.telemetry.json                          17.65 kB │ gzip:   3.82 kB
+packages/web build: dist/fixture-data/runs/run_soft_sprinter_1.telemetry.json                      17.65 kB │ gzip:   3.84 kB
+packages/web build: dist/fixture-data/runs/run_grip_monster_2.telemetry.json                       17.65 kB │ gzip:   3.69 kB
+packages/web build: dist/fixture-data/runs/run_soft_sprinter_5.telemetry.json                      17.66 kB │ gzip:   3.75 kB
+packages/web build: dist/fixture-data/runs/run_balanced_bruiser_2.telemetry.json                   17.67 kB │ gzip:   3.98 kB
+packages/web build: dist/fixture-data/runs/run_balanced_bruiser_4.telemetry.json                   17.67 kB │ gzip:   3.85 kB
+packages/web build: dist/fixture-data/runs/run_soft_sprinter_6.telemetry.json                      17.68 kB │ gzip:   3.89 kB
+packages/web build: dist/fixture-data/runs/run_balanced_bruiser_1.telemetry.json                   17.68 kB │ gzip:   4.03 kB
+packages/web build: dist/fixture-data/inspection-runs/ins_c93861f0465197cbd6d3abcd.json            17.86 kB │ gzip:   2.86 kB
+packages/web build: dist/fixture-data/inspection-runs/ins_d89ac22cfc451eeeebdc4ba4.json            17.86 kB │ gzip:   3.15 kB
+packages/web build: dist/fixture-data/inspection-runs/ins_75b1dac35ee619c709ec9b88.json            17.91 kB │ gzip:   3.10 kB
+packages/web build: dist/fixture-data/inspection-runs/ins_8c7d45e9241698b6d8481501.json            17.95 kB │ gzip:   3.79 kB
+packages/web build: dist/fixture-data/inspection-runs/ins_6c570622b74ab914d5b78b36.json            17.98 kB │ gzip:   3.66 kB
+packages/web build: dist/fixture-data/inspection-runs/ins_50fe739bcb565af774d71df9.json            18.06 kB │ gzip:   3.50 kB
+packages/web build: dist/fixture-data/inspection-runs/ins_ff042bf2ab39f35bb07eddc7.json            18.12 kB │ gzip:   4.03 kB
+packages/web build: dist/fixture-data/inspection-runs/ins_8d311b333c747cc9080488e5.json            18.14 kB │ gzip:   4.01 kB
+packages/web build: dist/fixture-data/inspection-runs/ins_7f5640a75d94800dbbd063a8.json            18.16 kB │ gzip:   3.93 kB
+packages/web build: dist/fixture-data/inspection-runs/ins_51bbb8e93be244c9504e91d7.json            18.24 kB │ gzip:   4.02 kB
+packages/web build: dist/fixture-data/inspection-runs/ins_4a110a9cc821cfc941f12811.json            18.27 kB │ gzip:   3.99 kB
+packages/web build: dist/fixture-data/inspection-runs/ins_aecf7c2c822f85504bbb4236.json            18.27 kB │ gzip:   4.00 kB
+packages/web build: dist/fixture-data/inspection-runs/ins_ffb47a561ef5b82e45cbdc8c.json            18.28 kB │ gzip:   4.49 kB
+packages/web build: dist/fixture-data/inspection-runs/ins_6ef15658d3771e0f910898e4.json            18.28 kB │ gzip:   3.97 kB
+packages/web build: dist/fixture-data/inspection-runs/ins_04615f5fe31c8e65629f80fc.json            18.29 kB │ gzip:   4.49 kB
+packages/web build: dist/fixture-data/inspection-runs/ins_2d89bd668911296a9bbf4fec.json            18.30 kB │ gzip:   4.43 kB
+packages/web build: dist/fixture-data/inspection-runs/ins_4e16a10bd764adac0e4e6555.json            18.30 kB │ gzip:   4.03 kB
+packages/web build: dist/fixture-data/inspection-runs/ins_ef5a044386dea2dafb703c56.json            18.30 kB │ gzip:   4.38 kB
+packages/web build: dist/fixture-data/inspection-runs/ins_2d4cd839cb805e42b60544b0.json            18.30 kB │ gzip:   4.42 kB
+packages/web build: dist/fixture-data/inspection-runs/ins_c9b3bdb66928cec13ac92f73.json            18.30 kB │ gzip:   4.42 kB
+packages/web build: dist/fixture-data/inspection-runs/ins_e706f3805cad1cd49d66bbd4.json            18.30 kB │ gzip:   3.77 kB
+packages/web build: dist/fixture-data/inspection-runs/ins_70b852298fed3f6b8ccfbd03.json            18.30 kB │ gzip:   3.81 kB
+packages/web build: dist/fixture-data/inspection-runs/ins_885e48f8376fc687b33d0a25.json            18.31 kB │ gzip:   4.40 kB
+packages/web build: dist/fixture-data/inspection-runs/ins_bc15b0cd87b85bd68fabda76.json            18.31 kB │ gzip:   4.40 kB
+packages/web build: dist/fixture-data/inspection-runs/ins_33abe89335c6bcc8a15c2b30.json            18.32 kB │ gzip:   3.89 kB
+packages/web build: dist/fixture-data/inspection-runs/ins_43a336a3fb2dda81fa88d68d.json            18.32 kB │ gzip:   4.06 kB
+packages/web build: dist/fixture-data/inspection-runs/ins_34b42ef5c87936ac4aa8bc43.json            18.32 kB │ gzip:   3.91 kB
+packages/web build: dist/fixture-data/inspection-runs/ins_44cc7a0f7d35d86c1803f9d9.json            18.32 kB │ gzip:   3.95 kB
+packages/web build: dist/fixture-data/inspection-runs/ins_73d9187b9c9f32f3d103f742.json            18.33 kB │ gzip:   3.99 kB
+packages/web build: dist/fixture-data/inspection-runs/ins_517ad629eb5acf634faafc3f.json            18.33 kB │ gzip:   4.02 kB
+packages/web build: dist/fixture-data/inspection-runs/ins_1f8181320f04865d29ef8676.json            18.34 kB │ gzip:   3.92 kB
+packages/web build: dist/fixture-data/inspection-runs/ins_152e49afb35db3e2b0354aa1.json            18.34 kB │ gzip:   3.90 kB
+packages/web build: dist/fixture-data/inspection-runs/ins_426aa193c7594a9ae56c0afe.json            18.34 kB │ gzip:   3.88 kB
+packages/web build: dist/fixture-data/inspection-runs/ins_016cbec9593c5e440f003134.json            18.36 kB │ gzip:   4.43 kB
+packages/web build: dist/fixture-data/inspection-runs/ins_47959a39d9db82fffc87d720.json            18.36 kB │ gzip:   4.41 kB
+packages/web build: dist/fixture-data/inspection-runs/ins_a17a7ba96a7f386de6819ca4.json            18.36 kB │ gzip:   3.88 kB
+packages/web build: dist/fixture-data/inspection-runs/ins_fcdbc283d44128b1c26bcb90.json            18.37 kB │ gzip:   4.40 kB
+packages/web build: dist/fixture-data/inspection-runs/ins_acb39ae9abeb1f3eec77cca3.json            18.37 kB │ gzip:   4.46 kB
+packages/web build: dist/fixture-data/inspection-runs/ins_8b34ff31784e6b954fbbd671.json            18.38 kB │ gzip:   4.41 kB
+packages/web build: dist/fixture-data/inspection-runs/ins_20e73e26481854c02bf9fc89.json            18.38 kB │ gzip:   4.44 kB
+packages/web build: dist/fixture-data/inspection-runs/ins_057eb3872d14a6c583f225c8.json            18.39 kB │ gzip:   4.26 kB
+packages/web build: dist/fixture-data/inspection-runs/ins_956725ad3d0941c53797e19c.json            18.39 kB │ gzip:   4.27 kB
+packages/web build: dist/fixture-data/inspection-runs/ins_0167746c62829f6b02c29326.json            18.39 kB │ gzip:   4.35 kB
+packages/web build: dist/fixture-data/inspection-runs/ins_f3e560074a3aca975aa5fbcf.json            18.40 kB │ gzip:   4.40 kB
+packages/web build: dist/fixture-data/inspection-runs/ins_5fe142fc01b00d9999e8bfa2.json            18.41 kB │ gzip:   4.43 kB
+packages/web build: dist/showcase/data/team-team_fx0000000044.js                                   21.38 kB
+packages/web build: dist/showcase/data/team-team_fx0000000015.js                                   22.08 kB
+packages/web build: dist/showcase/data/team-team_fx0000000019.js                                   22.23 kB
+packages/web build: dist/showcase/data/team-team_fx0000000023.js                                   22.56 kB
+packages/web build: dist/showcase/data/team-team_fx0000000027.js                                   26.25 kB
+packages/web build: dist/showcase/data/team-team_fx0000000002.js                                   26.27 kB
+packages/web build: dist/showcase/data/team-team_fx0000000037.js                                   26.87 kB
+packages/web build: dist/assets/archivo-vietnamese-wdth-normal-rJmnGBSt.woff2                      34.46 kB
+packages/web build: dist/assets/jetbrains-mono-latin-wght-normal-B9CIFXIH.woff2                    40.40 kB
+packages/web build: dist/showcase/data/index.js                                                    42.63 kB
+packages/web build: dist/showcase/data/track-copper-quay.js                                        43.89 kB
+packages/web build: dist/showcase/data/track-hollow-ridge.js                                       72.26 kB
+packages/web build: dist/showcase/data/track-long-reach.js                                         81.11 kB
+packages/web build: dist/assets/archivo-latin-ext-wdth-normal-7khWdh9v.woff2                       86.24 kB
+packages/web build: dist/assets/archivo-latin-wdth-normal-DY7AcnAa.woff2                           90.10 kB
+packages/web build: dist/fixture-data/runs/run_awd_tank_5.replay.json                             146.72 kB │ gzip:  55.85 kB
+packages/web build: dist/fixture-data/runs/run_awd_tank_4.replay.json                             146.78 kB │ gzip:  55.85 kB
+packages/web build: dist/fixture-data/runs/run_awd_tank_3.replay.json                             147.02 kB │ gzip:  55.96 kB
+packages/web build: dist/fixture-data/runs/run_awd_tank_2.replay.json                             147.27 kB │ gzip:  56.10 kB
+packages/web build: dist/fixture-data/runs/run_balanced_bruiser_4.replay.json                     147.30 kB │ gzip:  56.33 kB
+packages/web build: dist/fixture-data/inspection-runs/ins_20e73e26481854c02bf9fc89.replay.json    147.31 kB │ gzip:  56.27 kB
+packages/web build: dist/fixture-data/inspection-runs/ins_057eb3872d14a6c583f225c8.replay.json    147.34 kB │ gzip:  56.29 kB
+packages/web build: dist/fixture-data/inspection-runs/ins_956725ad3d0941c53797e19c.replay.json    147.34 kB │ gzip:  56.29 kB
+packages/web build: dist/fixture-data/runs/run_awd_tank_1.replay.json                             147.53 kB │ gzip:  56.14 kB
+packages/web build: dist/fixture-data/inspection-runs/ins_016cbec9593c5e440f003134.replay.json    147.53 kB │ gzip:  56.33 kB
+packages/web build: dist/fixture-data/runs/run_balanced_bruiser_3.replay.json                     147.72 kB │ gzip:  56.37 kB
+packages/web build: dist/fixture-data/inspection-runs/ins_8b34ff31784e6b954fbbd671.replay.json    147.74 kB │ gzip:  56.44 kB
+packages/web build: dist/fixture-data/inspection-runs/ins_47959a39d9db82fffc87d720.replay.json    147.77 kB │ gzip:  56.35 kB
+packages/web build: dist/fixture-data/inspection-runs/ins_5fe142fc01b00d9999e8bfa2.replay.json    147.94 kB │ gzip:  56.43 kB
+packages/web build: dist/fixture-data/runs/run_reference_7.replay.json                            148.04 kB │ gzip:  56.37 kB
+packages/web build: dist/fixture-data/inspection-runs/ins_fcdbc283d44128b1c26bcb90.replay.json    148.14 kB │ gzip:  56.52 kB
+packages/web build: dist/fixture-data/runs/run_balanced_bruiser_2.replay.json                     148.18 kB │ gzip:  56.51 kB
+packages/web build: dist/fixture-data/inspection-runs/ins_0167746c62829f6b02c29326.replay.json    148.21 kB │ gzip:  56.53 kB
+packages/web build: dist/fixture-data/runs/run_reference_6.replay.json                            148.28 kB │ gzip:  56.39 kB
+packages/web build: dist/fixture-data/inspection-runs/ins_acb39ae9abeb1f3eec77cca3.replay.json    148.44 kB │ gzip:  56.61 kB
+packages/web build: dist/fixture-data/runs/run_balanced_bruiser_1.replay.json                     148.54 kB │ gzip:  56.66 kB
+packages/web build: dist/fixture-data/runs/run_reference_5.replay.json                            148.57 kB │ gzip:  56.50 kB
+packages/web build: dist/fixture-data/inspection-runs/ins_f3e560074a3aca975aa5fbcf.replay.json    148.60 kB │ gzip:  56.70 kB
+packages/web build: dist/fixture-data/runs/run_reference_4.replay.json                            148.85 kB │ gzip:  56.52 kB
+packages/web build: dist/fixture-data/runs/run_reference_3.replay.json                            149.26 kB │ gzip:  56.64 kB
+packages/web build: dist/fixture-data/runs/run_reference_2.replay.json                            149.73 kB │ gzip:  56.91 kB
+packages/web build: dist/fixture-data/runs/run_reference_1.replay.json                            150.21 kB │ gzip:  56.96 kB
+packages/web build: dist/fixture-data/inspection-runs/ins_2d4cd839cb805e42b60544b0.replay.json    150.94 kB │ gzip:  57.27 kB
+packages/web build: dist/fixture-data/inspection-runs/ins_c9b3bdb66928cec13ac92f73.replay.json    150.94 kB │ gzip:  57.26 kB
+packages/web build: dist/fixture-data/runs/run_volt_arrow_3.replay.json                           150.95 kB │ gzip:  57.24 kB
+packages/web build: dist/fixture-data/inspection-runs/ins_bc15b0cd87b85bd68fabda76.replay.json    151.04 kB │ gzip:  57.29 kB
+packages/web build: dist/fixture-data/inspection-runs/ins_ef5a044386dea2dafb703c56.replay.json    151.18 kB │ gzip:  57.30 kB
+packages/web build: dist/fixture-data/runs/run_volt_arrow_2.replay.json                           151.46 kB │ gzip:  57.49 kB
+packages/web build: dist/fixture-data/inspection-runs/ins_2d89bd668911296a9bbf4fec.replay.json    151.48 kB │ gzip:  57.49 kB
+packages/web build: dist/fixture-data/inspection-runs/ins_885e48f8376fc687b33d0a25.replay.json    151.51 kB │ gzip:  57.46 kB
+packages/web build: dist/fixture-data/inspection-runs/ins_ffb47a561ef5b82e45cbdc8c.replay.json    151.73 kB │ gzip:  57.61 kB
+packages/web build: dist/fixture-data/runs/run_soft_sprinter_8.replay.json                        151.90 kB │ gzip:  57.82 kB
+packages/web build: dist/fixture-data/runs/run_soft_sprinter_7.replay.json                        152.04 kB │ gzip:  57.89 kB
+packages/web build: dist/fixture-data/inspection-runs/ins_04615f5fe31c8e65629f80fc.replay.json    152.11 kB │ gzip:  57.66 kB
+packages/web build: dist/fixture-data/runs/run_volt_arrow_1.replay.json                           152.11 kB │ gzip:  57.67 kB
+packages/web build: dist/fixture-data/runs/run_soft_sprinter_6.replay.json                        152.38 kB │ gzip:  58.00 kB
+packages/web build: dist/fixture-data/runs/run_low_drag_lancer_5.replay.json                      152.64 kB │ gzip:  57.81 kB
+packages/web build: dist/fixture-data/runs/run_soft_sprinter_5.replay.json                        152.69 kB │ gzip:  58.13 kB
+packages/web build: dist/fixture-data/runs/run_low_drag_lancer_4.replay.json                      152.87 kB │ gzip:  57.86 kB
+packages/web build: dist/fixture-data/runs/run_grip_monster_5.replay.json                         153.02 kB │ gzip:  57.92 kB
+packages/web build: dist/fixture-data/inspection-runs/ins_34b42ef5c87936ac4aa8bc43.replay.json    153.03 kB │ gzip:  58.00 kB
+packages/web build: dist/fixture-data/inspection-runs/ins_73d9187b9c9f32f3d103f742.replay.json    153.03 kB │ gzip:  58.05 kB
+packages/web build: dist/fixture-data/inspection-runs/ins_4a110a9cc821cfc941f12811.replay.json    153.04 kB │ gzip:  58.02 kB
+packages/web build: dist/fixture-data/inspection-runs/ins_aecf7c2c822f85504bbb4236.replay.json    153.04 kB │ gzip:  58.02 kB
+packages/web build: dist/fixture-data/runs/run_soft_sprinter_4.replay.json                        153.08 kB │ gzip:  58.13 kB
+packages/web build: dist/fixture-data/inspection-runs/ins_33abe89335c6bcc8a15c2b30.replay.json    153.11 kB │ gzip:  58.00 kB
+packages/web build: dist/fixture-data/runs/run_grip_monster_4.replay.json                         153.14 kB │ gzip:  58.09 kB
+packages/web build: dist/fixture-data/inspection-runs/ins_1f8181320f04865d29ef8676.replay.json    153.15 kB │ gzip:  58.04 kB
+packages/web build: dist/fixture-data/runs/run_grip_monster_3.replay.json                         153.17 kB │ gzip:  58.00 kB
+packages/web build: dist/fixture-data/inspection-runs/ins_70b852298fed3f6b8ccfbd03.replay.json    153.20 kB │ gzip:  58.04 kB
+packages/web build: dist/fixture-data/inspection-runs/ins_517ad629eb5acf634faafc3f.replay.json    153.21 kB │ gzip:  58.09 kB
+packages/web build: dist/fixture-data/inspection-runs/ins_a17a7ba96a7f386de6819ca4.replay.json    153.21 kB │ gzip:  58.01 kB
+packages/web build: dist/fixture-data/runs/run_low_drag_lancer_3.replay.json                      153.22 kB │ gzip:  58.01 kB
+packages/web build: dist/fixture-data/runs/run_low_drag_lancer_2.replay.json                      153.23 kB │ gzip:  58.04 kB
+packages/web build: dist/fixture-data/inspection-runs/ins_152e49afb35db3e2b0354aa1.replay.json    153.26 kB │ gzip:  58.07 kB
+packages/web build: dist/fixture-data/inspection-runs/ins_6ef15658d3771e0f910898e4.replay.json    153.35 kB │ gzip:  58.19 kB
+packages/web build: dist/fixture-data/inspection-runs/ins_44cc7a0f7d35d86c1803f9d9.replay.json    153.36 kB │ gzip:  58.27 kB
+packages/web build: dist/fixture-data/runs/run_grip_monster_2.replay.json                         153.37 kB │ gzip:  58.17 kB
+packages/web build: dist/fixture-data/runs/run_low_drag_lancer_1.replay.json                      153.41 kB │ gzip:  58.16 kB
+packages/web build: dist/fixture-data/inspection-runs/ins_43a336a3fb2dda81fa88d68d.replay.json    153.42 kB │ gzip:  58.22 kB
+packages/web build: dist/fixture-data/runs/run_soft_sprinter_3.replay.json                        153.46 kB │ gzip:  58.26 kB
+packages/web build: dist/fixture-data/runs/run_grip_monster_1.replay.json                         153.50 kB │ gzip:  58.20 kB
+packages/web build: dist/fixture-data/inspection-runs/ins_426aa193c7594a9ae56c0afe.replay.json    153.51 kB │ gzip:  58.28 kB
+packages/web build: dist/fixture-data/runs/run_soft_sprinter_2.replay.json                        153.84 kB │ gzip:  58.46 kB
+packages/web build: dist/fixture-data/inspection-runs/ins_ff042bf2ab39f35bb07eddc7.replay.json    154.04 kB │ gzip:  58.42 kB
+packages/web build: dist/fixture-data/runs/run_soft_sprinter_1.replay.json                        154.16 kB │ gzip:  58.65 kB
+packages/web build: dist/fixture-data/runs/run_volt_arrow_light_wide.replay.json                  154.50 kB │ gzip:  58.40 kB
+packages/web build: dist/fixture-data/inspection-runs/ins_7f5640a75d94800dbbd063a8.replay.json    154.51 kB │ gzip:  58.36 kB
+packages/web build: dist/fixture-data/inspection-runs/ins_4e16a10bd764adac0e4e6555.replay.json    155.58 kB │ gzip:  58.52 kB
+packages/web build: dist/fixture-data/inspection-runs/ins_e706f3805cad1cd49d66bbd4.replay.json    157.33 kB │ gzip:  59.43 kB
+packages/web build: dist/fixture-data/inspection-runs/ins_8d311b333c747cc9080488e5.replay.json    157.66 kB │ gzip:  59.55 kB
+packages/web build: dist/fixture-data/runs/run_volt_arrow_light.replay.json                       157.68 kB │ gzip:  59.53 kB
+packages/web build: dist/fixture-data/runs/run_featherlight_5.replay.json                         157.71 kB │ gzip:  59.66 kB
+packages/web build: dist/fixture-data/runs/run_featherlight_4.replay.json                         157.86 kB │ gzip:  59.75 kB
+packages/web build: dist/fixture-data/runs/run_featherlight_3.replay.json                         158.00 kB │ gzip:  59.83 kB
+packages/web build: dist/fixture-data/inspection-runs/ins_51bbb8e93be244c9504e91d7.replay.json    158.02 kB │ gzip:  59.30 kB
+packages/web build: dist/fixture-data/runs/run_featherlight_2.replay.json                         158.05 kB │ gzip:  59.97 kB
+packages/web build: dist/fixture-data/runs/run_featherlight_1.replay.json                         158.37 kB │ gzip:  60.15 kB
+packages/web build: dist/fixture-data/inspection-runs/ins_6c570622b74ab914d5b78b36.replay.json    158.38 kB │ gzip:  59.70 kB
+packages/web build: dist/fixture-data/runs/run_balanced_bruiser_light_wide.replay.json            158.48 kB │ gzip:  59.51 kB
+packages/web build: dist/fixture-data/inspection-runs/ins_50fe739bcb565af774d71df9.replay.json    158.48 kB │ gzip:  59.61 kB
+packages/web build: dist/fixture-data/inspection-runs/ins_8c7d45e9241698b6d8481501.replay.json    160.87 kB │ gzip:  60.54 kB
+packages/web build: dist/fixture-data/runs/run_balanced_bruiser_light.replay.json                 160.87 kB │ gzip:  60.60 kB
+packages/web build: dist/fixture-data/runs/run_awd_tank_light_wide.replay.json                    164.16 kB │ gzip:  61.19 kB
+packages/web build: dist/fixture-data/runs/run_awd_tank_light.replay.json                         166.04 kB │ gzip:  62.02 kB
+packages/web build: dist/fixture-data/inspection-runs/ins_75b1dac35ee619c709ec9b88.replay.json    175.77 kB │ gzip:  65.14 kB
+packages/web build: dist/fixture-data/runs/run_grip_monster_light_wide.replay.json                175.77 kB │ gzip:  65.12 kB
+packages/web build: dist/fixture-data/inspection-runs/ins_c93861f0465197cbd6d3abcd.replay.json    175.97 kB │ gzip:  65.49 kB
+packages/web build: dist/fixture-data/runs/run_grip_monster_light.replay.json                     177.23 kB │ gzip:  65.88 kB
+packages/web build: dist/fixture-data/inspection-runs/ins_d89ac22cfc451eeeebdc4ba4.replay.json    177.28 kB │ gzip:  65.81 kB
+packages/web build: dist/showcase/data/replay-tcr_0a9f248e36cfaa13a9b87c3d.js                     217.54 kB
+packages/web build: dist/showcase/data/replay-tcr_89d0bc1c78675d6777fda426.js                     217.98 kB
+packages/web build: dist/showcase/data/replay-tcr_9443cad53a278d94518e3873.js                     218.03 kB
+packages/web build: dist/showcase/data/replay-tcr_d8350ac272198eb52b10f6ca.js                     218.09 kB
+packages/web build: dist/showcase/data/replay-tcr_70b9af0242663cfa39533de8.js                     218.09 kB
+packages/web build: dist/showcase/data/replay-tcr_a5c7b19264074cea08e7f48e.js                     218.09 kB
+packages/web build: dist/showcase/data/replay-tcr_fda36af4baa42a975183cb24.js                     218.09 kB
+packages/web build: dist/showcase/data/replay-tcr_5be68f4eb5ed7cca450ab1d9.js                     218.09 kB
+packages/web build: dist/showcase/data/replay-tcr_c1461621ddc0adb4e29ef107.js                     218.15 kB
+packages/web build: dist/showcase/data/replay-tcr_f29a3912507d656fc1a69696.js                     218.16 kB
+packages/web build: dist/showcase/data/replay-tcr_5c84a4528e05b65d08ef1b19.js                     218.23 kB
+packages/web build: dist/showcase/data/replay-tcr_f6400f25a5801b0a3b52f591.js                     218.27 kB
+packages/web build: dist/showcase/data/replay-tcr_d700ee2d10e5984974deb028.js                     218.43 kB
+packages/web build: dist/showcase/data/replay-tcr_11ed22b5163b79050362cc33.js                     218.79 kB
+packages/web build: dist/showcase/data/replay-tcr_63585c9f8c0c89b7727fea70.js                     218.87 kB
+packages/web build: dist/showcase/data/replay-tcr_d39dc152526ad06e43359a99.js                     218.87 kB
+packages/web build: dist/showcase/data/replay-tcr_a3c6dbf48ee53837457b4a12.js                     219.13 kB
+packages/web build: dist/showcase/data/replay-tcr_625e46be75c3fee2862864bb.js                     219.19 kB
+packages/web build: dist/showcase/data/replay-tcr_96d6de08921b89678e9bafac.js                     219.36 kB
+packages/web build: dist/showcase/data/replay-tcr_18e5ceb2f7f269db6bd9ecf6.js                     219.53 kB
+packages/web build: dist/showcase/data/replay-tcr_c3b1033b8a8a51c8c7d02a3f.js                     219.97 kB
+packages/web build: dist/showcase/data/replay-tcr_31efbfd201cc6c11af65eb57.js                     220.29 kB
+packages/web build: dist/showcase/data/replay-tcr_374897f09071ef7d39687ca8.js                     220.81 kB
+packages/web build: dist/showcase/data/replay-tcr_9295b94fdbc483480a9407b4.js                     220.95 kB
+packages/web build: dist/showcase/data/replay-tcr_4c66a92398b2bcb93d9fd204.js                     221.03 kB
+packages/web build: dist/showcase/data/replay-tcr_a0be175c82c410c6ca7eb40b.js                     222.71 kB
+packages/web build: dist/showcase/data/replay-tcr_9d12189e9a904ee1a88e027f.js                     223.68 kB
+packages/web build: dist/showcase/data/replay-tcr_a47901e23955a5e5ee04ed40.js                     232.29 kB
+packages/web build: dist/showcase/data/replay-tcr_d1560934efee7f71633fedb1.js                     232.36 kB
+packages/web build: dist/showcase/data/replay-tcr_78b31cf0265c14884cf38450.js                     233.89 kB
+packages/web build: dist/showcase/data/replay-tcr_f19482ae839824c347c659d6.js                     237.71 kB
+packages/web build: dist/showcase/data/replay-tcr_b271e828386a1e4704f9a0f1.js                     237.73 kB
+packages/web build: dist/showcase/data/replay-tcr_cb3704d0d4574088a6a82670.js                     238.15 kB
+packages/web build: dist/showcase/data/replay-tcr_2ee9a9f412951725c0aa6ae8.js                     238.25 kB
+packages/web build: dist/showcase/data/replay-tcr_0930d5f9fce5ece326da689f.js                     238.42 kB
+packages/web build: dist/showcase/data/replay-tcr_137d5f0cb661035b8f0f5cd7.js                     239.26 kB
+packages/web build: dist/showcase/data/replay-tcr_dcd8b16dc3c54fc48d33601a.js                     256.93 kB
+packages/web build: dist/showcase/data/replay-tcr_ab734cba8b84efe5c1cdbaaa.js                     256.93 kB
+packages/web build: dist/showcase/data/replay-tcr_09c70b8c2d75ee3e74879591.js                     256.96 kB
+packages/web build: dist/showcase/data/replay-tcr_d7f704983f0549124129b49f.js                     256.99 kB
+packages/web build: dist/showcase/data/replay-tcr_322c7bd675c50bcd59004a43.js                     257.09 kB
+packages/web build: dist/showcase/data/replay-tcr_d2d904e7c06a1cddb53f27aa.js                     257.13 kB
+packages/web build: dist/showcase/data/replay-tcr_444eb89f7dbb6471d3de3793.js                     257.18 kB
+packages/web build: dist/showcase/data/replay-tcr_2a566b62b51b0eef4d852729.js                     258.06 kB
+packages/web build: dist/showcase/data/replay-tcr_62ec3b64910de2c1a970ae05.js                     258.41 kB
+packages/web build: dist/showcase/data/replay-tcr_857fba90a34ea1d8dfc8c293.js                     259.54 kB
+packages/web build: dist/showcase/data/replay-tcr_5113454fdcb4e26c41f3545f.js                     259.93 kB
+packages/web build: dist/showcase/data/replay-tcr_09c5c4315a3b1a78c3b6b151.js                     261.11 kB
+packages/web build: dist/showcase/data/replay-tcr_5c4fbec00155247e608a9b63.js                     263.44 kB
+packages/web build: dist/fixture-data/penalties.replay.json                                       654.74 kB │ gzip: 189.21 kB
+packages/web build: dist/assets/race-8.replay-C6-4N9b1.json                                       974.93 kB │ gzip: 347.95 kB
+packages/web build: dist/showcase/data/replay-race_fx0000000050.js                              1,533.63 kB
+packages/web build: dist/fixture-data/stress.replay.json                                        2,857.45 kB │ gzip: 758.00 kB
+packages/web build: dist/assets/index-CZ87wF5q.css                                                180.75 kB │ gzip:  33.19 kB
+packages/web build: dist/assets/WebGLRenderer-Gcs5Sn54.js                                           0.05 kB │ gzip:   0.06 kB
+packages/web build: dist/assets/CanvasRenderer-D700RWYC.js                                          0.05 kB │ gzip:   0.07 kB
+packages/web build: dist/assets/WebGPURenderer-C9g8vb8d.js                                          0.05 kB │ gzip:   0.07 kB
+packages/web build: dist/assets/webworkerAll-CT56G0Zi.js                                            0.05 kB │ gzip:   0.06 kB
+packages/web build: dist/assets/getTextureBatchBindGroup-B28A-9oS.js                                0.40 kB │ gzip:   0.31 kB │ map:     2.05 kB
+packages/web build: dist/assets/canvasUtils-BYDv2KTk.js                                             6.24 kB │ gzip:   2.12 kB │ map:    24.01 kB
+packages/web build: dist/assets/getTexelRangeRects-BDDBMG5s.js                                     11.45 kB │ gzip:   3.03 kB │ map:    30.49 kB
+packages/web build: dist/assets/init-ClySRqwR.js                                                   15.78 kB │ gzip:   4.92 kB │ map:    57.61 kB
+packages/web build: dist/assets/browserAll-DTbJMUU4.js                                             43.59 kB │ gzip:  11.31 kB │ map:   164.49 kB
+packages/web build: dist/assets/RenderTargetSystem-CL32ehG7.js                                     79.16 kB │ gzip:  22.39 kB │ map:   304.17 kB
+packages/web build: dist/assets/Geometry-DxNviFv4.js                                              116.51 kB │ gzip:  35.24 kB │ map:   586.46 kB
+packages/web build: dist/assets/renderer-D-bN3fZz.js                                              258.99 kB │ gzip:  76.11 kB │ map: 1,181.50 kB
+packages/web build: dist/assets/index-CxYhWIsz.js                                               1,361.30 kB │ gzip: 375.86 kB │ map: 4,212.44 kB
+packages/web build: 
+packages/web build: [INEFFECTIVE_DYNAMIC_IMPORT] src/race/replay-index.ts is dynamically imported by src/data/prefetch.ts but also statically imported by src/pixel/pixel-camera.ts, src/pixel/scene.ts, src/race/GhostReadout.tsx, src/race/Minimap.tsx, src/race/RaceStage.tsx, ..., dynamic import will not move module into another chunk.
+packages/web build: 
+packages/web build: [INEFFECTIVE_DYNAMIC_IMPORT] src/race/first-frame.ts is dynamically imported by src/data/prefetch.ts but also statically imported by src/race/RaceStage.tsx, src/race/renderer.ts, dynamic import will not move module into another chunk.
+packages/web build: 
+packages/web build: ✓ built in 874ms
+packages/web build: vite v8.3.8 building client environment for production...
+packages/web build: 
+packages/web build:  WARN  inlineDynamicImports option is ignored because codeSplitting: false is set.
+packages/web build: 
+packages/web build: transforming...
+packages/web build: <script src="./data/index.js"> in "/index.html" can't be bundled without type="module" attribute
+packages/web build: ✓ 5497 modules transformed.
+packages/web build: rendering chunks...
+packages/web build: computing gzip size...
+packages/web build: dist-showcase/index.html                                                         0.76 kB │ gzip:   0.43 kB
+packages/web build: dist-showcase/assets/jetbrains-mono-cyrillic-ext-wght-normal-EocZY2iu.woff2      2.02 kB
+packages/web build: dist-showcase/assets/jetbrains-mono-vietnamese-wght-normal-Bt-aOZkq.woff2        7.50 kB
+packages/web build: dist-showcase/assets/jetbrains-mono-greek-wght-normal-Bw9x6K1M.woff2             9.00 kB
+packages/web build: dist-showcase/assets/jetbrains-mono-cyrillic-wght-normal-D73BlboJ.woff2         12.10 kB
+packages/web build: dist-showcase/assets/jetbrains-mono-latin-ext-wght-normal-DBQx-q_a.woff2        15.19 kB
+packages/web build: dist-showcase/assets/archivo-vietnamese-wdth-normal-rJmnGBSt.woff2              34.46 kB
+packages/web build: dist-showcase/assets/jetbrains-mono-latin-wght-normal-B9CIFXIH.woff2            40.40 kB
+packages/web build: dist-showcase/assets/archivo-latin-ext-wdth-normal-7khWdh9v.woff2               86.24 kB
+packages/web build: dist-showcase/assets/archivo-latin-wdth-normal-DY7AcnAa.woff2                   90.10 kB
+packages/web build: dist-showcase/assets/style-BVxM3hZB.css                                        178.09 kB │ gzip:  30.54 kB
+packages/web build: dist-showcase/assets/showcase-BDSKovO6.js                                    1,185.09 kB │ gzip: 354.02 kB
+packages/web build: 
+packages/web build: [EMPTY_IMPORT_META] `import.meta` may not be a valid syntax with the `iife` output format.
+packages/web build:    ╭─[ src/race/RaceStage.tsx:1:1 ]
+packages/web build:    │
+packages/web build:  1 │ /**
+packages/web build:    │ │ 
+packages/web build:    │ ╰─ This `import.meta` will be replaced with an empty object (`{}`) automatically. If this is desired, you can suppress this warning by adding `transform.define: { 'import.meta': {} }`. If `import.meta` needs to be kept as-is, you need to set the output format to `esm`.
+packages/web build:    │ 
+packages/web build:    │ Help: If you want to polyfill `import.meta.url` like Rollup does, check out the Document: https://rolldown.rs/in-depth/non-esm-output-formats#well-known-import-meta-properties
+packages/web build: ───╯
+packages/web build: 
+packages/web build: [EMPTY_IMPORT_META] `import.meta` may not be a valid syntax with the `iife` output format.
+packages/web build:     ╭─[ \0vite/preload-helper.js:37:8 ]
+packages/web build:     │
+packages/web build:  37 │          if (import.meta.resolve) return new URL(import.meta.resolve(specifier));
+packages/web build:     │              ─────┬─────  
+packages/web build:     │                   ╰─────── This `import.meta` will be replaced with an empty object (`{}`) automatically. If this is desired, you can suppress this warning by adding `transform.define: { 'import.meta': {} }`. If `import.meta` needs to be kept as-is, you need to set the output format to `esm`.
+packages/web build: ────╯
+packages/web build: 
+packages/web build: [EMPTY_IMPORT_META] `import.meta` may not be a valid syntax with the `iife` output format.
+packages/web build:     ╭─[ \0vite/preload-helper.js:37:44 ]
+packages/web build:     │
+packages/web build:  37 │          if (import.meta.resolve) return new URL(import.meta.resolve(specifier));
+packages/web build:     │                                                  ─────┬─────  
+packages/web build:     │                                                       ╰─────── This `import.meta` will be replaced with an empty object (`{}`) automatically. If this is desired, you can suppress this warning by adding `transform.define: { 'import.meta': {} }`. If `import.meta` needs to be kept as-is, you need to set the output format to `esm`.
+packages/web build: ────╯
+packages/web build: 
+packages/web build: [EMPTY_IMPORT_META] `import.meta` may not be a valid syntax with the `iife` output format.
+packages/web build:     ╭─[ \0vite/preload-helper.js:41:5 ]
+packages/web build:     │
+packages/web build:  41 │           import.meta.url
+packages/web build:     │           ─────┬─────  
+packages/web build:     │                ╰─────── This `import.meta` will be replaced with an empty object (`{}`) automatically. If this is desired, you can suppress this warning by adding `transform.define: { 'import.meta': {} }`. If `import.meta` needs to be kept as-is, you need to set the output format to `esm`.
+packages/web build:     │ 
+packages/web build:     │ Help: If you want to polyfill `import.meta.url` like Rollup does, check out the Document: https://rolldown.rs/in-depth/non-esm-output-formats#well-known-import-meta-properties
+packages/web build: ────╯
+packages/web build: 
+packages/web build: [EMPTY_IMPORT_META] `import.meta` may not be a valid syntax with the `iife` output format.
+packages/web build:    ╭─[ ../../node_modules/.pnpm/pixi.js@8.23.0/node_modules/pixi.js/lib/environment-browser/browserExt.mjs:1:1 ]
+packages/web build:    │
+packages/web build:  1 │ import { ExtensionType } from '../extensions/Extensions.mjs';
+packages/web build:    │ │ 
+packages/web build:    │ ╰─ This `import.meta` will be replaced with an empty object (`{}`) automatically. If this is desired, you can suppress this warning by adding `transform.define: { 'import.meta': {} }`. If `import.meta` needs to be kept as-is, you need to set the output format to `esm`.
+packages/web build:    │ 
+packages/web build:    │ Help: If you want to polyfill `import.meta.url` like Rollup does, check out the Document: https://rolldown.rs/in-depth/non-esm-output-formats#well-known-import-meta-properties
+packages/web build: ───╯
+packages/web build: 
+packages/web build: [EMPTY_IMPORT_META] `import.meta` may not be a valid syntax with the `iife` output format.
+packages/web build:    ╭─[ ../../node_modules/.pnpm/pixi.js@8.23.0/node_modules/pixi.js/lib/environment-webworker/webworkerExt.mjs:1:1 ]
+packages/web build:    │
+packages/web build:  1 │ import { ExtensionType } from '../extensions/Extensions.mjs';
+packages/web build:    │ │ 
+packages/web build:    │ ╰─ This `import.meta` will be replaced with an empty object (`{}`) automatically. If this is desired, you can suppress this warning by adding `transform.define: { 'import.meta': {} }`. If `import.meta` needs to be kept as-is, you need to set the output format to `esm`.
+packages/web build:    │ 
+packages/web build:    │ Help: If you want to polyfill `import.meta.url` like Rollup does, check out the Document: https://rolldown.rs/in-depth/non-esm-output-formats#well-known-import-meta-properties
+packages/web build: ───╯
+packages/web build: 
+packages/web build: [EMPTY_IMPORT_META] `import.meta` may not be a valid syntax with the `iife` output format.
+packages/web build:    ╭─[ ../../node_modules/.pnpm/pixi.js@8.23.0/node_modules/pixi.js/lib/rendering/renderers/autoDetectRenderer.mjs:1:1 ]
+packages/web build:    │
+packages/web build:  1 │ import { isWebGLSupported } from '../../utils/browser/isWebGLSupported.mjs';
+packages/web build:    │ │ 
+packages/web build:    │ ╰─ This `import.meta` will be replaced with an empty object (`{}`) automatically. If this is desired, you can suppress this warning by adding `transform.define: { 'import.meta': {} }`. If `import.meta` needs to be kept as-is, you need to set the output format to `esm`.
+packages/web build:    │ 
+packages/web build:    │ Help: If you want to polyfill `import.meta.url` like Rollup does, check out the Document: https://rolldown.rs/in-depth/non-esm-output-formats#well-known-import-meta-properties
+packages/web build: ───╯
+packages/web build: 
+packages/web build: ✓ built in 295ms
+packages/web build: Done
+packages/server build: Done
+packages/cli build$ tsc -p tsconfig.build.json
+packages/cli build: Done
+
+==> ts typecheck
+$ pnpm --recursive run typecheck
+Scope: 6 of 7 workspace projects
+packages/shared typecheck$ tsc -p tsconfig.json --noEmit
+packages/shared typecheck: Done
+packages/baselines typecheck$ tsc -p tsconfig.json
+packages/web typecheck$ tsc -p tsconfig.json
+tests typecheck$ tsc -p tsconfig.json
+packages/baselines typecheck: Done
+packages/server typecheck$ tsc -p tsconfig.json
+tests typecheck: Done
+packages/server typecheck: Done
+packages/cli typecheck$ tsc -p tsconfig.json
+packages/cli typecheck: Done
+packages/web typecheck: Done
+
+==> rust tests
+    Finished `release` profile [optimized] target(s) in 0.11s
+     Running unittests src/lib.rs (target/release/build/sim-core/0278630dde1492a5/out/sim_core-0278630dde1492a5)
+
+running 85 tests
+test driver::profile::tests::the_profile_holds_the_rev_limiter_like_the_simulator ... ok
+test driver::profile::tests::profile_acceleration_matches_the_simulator_through_the_gears ... ok
+test driver::profile::tests::a_higher_inertia_car_needs_more_grip_through_a_direction_change ... ok
+test driver::race_tests::a_leader_laps_a_slow_car_cleanly ... ok
+test driver::profile::tests::less_torque_never_makes_a_limiter_car_faster ... ok
+test driver::race_tests::a_car_stopped_on_the_racing_line_is_avoided ... ok
+test driver::race_tests::a_car_rejoining_from_the_grass_yields_to_traffic ... ok
+test driver::race_tests::a_car_whose_plan_flatters_it_is_not_let_by ... ok
+test driver::rejoin::tests::paths_end_at_the_goal ... ok
+test driver::race_tests::two_identical_cars_follow_without_contact ... ok
+test driver::rejoin::tests::the_gate_line_uses_the_gates_own_ends ... ok
+test driver::tests::a_bend_tighter_than_full_lock_is_driven_on_a_wider_line ... ok
+test driver::tests::a_crawling_car_does_not_flip_its_steering_every_step ... ok
+test driver::tests::a_rejoin_path_keeps_inside_track_limits_when_one_can ... ok
+test driver::race_tests::the_standard_race_runs_the_standard_courtesy_rule ... ok
+test driver::tests::a_shared_racing_line_gives_the_same_plan_and_driving ... ok
+test driver::tests::a_steered_driven_axle_can_need_drive_to_hold_its_line ... ok
+test driver::tests::a_shared_racing_line_is_not_used_on_a_different_track_with_the_same_id ... ok
+test driver::tests::axle_room_solves_the_friction_circles ... ok
+test driver::rejoin::tests::the_exact_crossing_agrees_with_the_recorders_rule ... ok
+test driver::tests::edge_bounds_are_the_same_for_mirror_image_bends ... ok
+test driver::tests::front_drive_and_high_drag_cars_get_a_lower_cornering_limit_than_the_plain_bound ... ok
+test driver::tests::driving_is_deterministic ... ok
+test driver::race_tests::with_the_courtesy_rule_identical_cars_never_yield ... ok
+test driver::race_tests::a_faster_car_passes_a_slow_blocker_cleanly ... ok
+test driver::tests::gate_reference_car_runs_ten_clean_laps_within_three_percent ... ok
+test driver::tests::limits_follow_the_physics ... ok
+test driver::race_tests::a_field_of_identical_cars_races_without_deadlock_and_with_little_contact ... ok
+test driver::race_tests::eight_cars_race_on_generated_tracks ... ok
+test driver::tests::path_acceleration_includes_the_lateral_force_along_a_sliding_path ... ok
+test driver::tests::profile_respects_top_speed_and_is_slowest_in_the_tightest_corner ... ok
+test driver::tests::public_tracks_are_valid_and_distinct ... ok
+test driver::tests::moving_the_start_line_does_not_change_the_theoretical_lap ... ok
+test driver::tests::racing_line_stays_inside_the_edges_and_straightens_the_corners ... ok
+test driver::tests::recovers_a_long_wide_car_through_the_gate_it_missed_on_seed_23 ... ok
+test driver::tests::awkward_designs_finish_every_public_track ... ok
+test driver::tests::recovers_a_spun_car_facing_backwards ... ok
+test driver::tests::straight_braking_goes_past_first_lock_when_that_stops_harder ... ok
+test driver::tests::straight_line_traction_uses_each_tires_full_capacity ... ok
+test driver::tests::the_brake_input_delivers_the_planned_straight_line_deceleration ... ok
+test driver::tests::recovers_from_the_reviews_long_reach_upsets_within_the_no_progress_rule ... ok
+test driver::tests::the_widest_longest_car_keeps_every_wheel_on_the_track ... ok
+test driver::tests::the_worn_tire_profile_covers_the_compounds_whole_grip_loss ... ok
+test driver::tests::recovers_from_being_thrown_off_the_track ... ok
+test driver::tests::generated_tracks_are_valid_deterministic_and_varied ... ok
+test driver::tests::wheel_loads_conserve_weight_and_downforce ... ok
+test driver::tests::wider_cars_keep_further_from_the_edge ... ok
+test driver::race_tests::a_twelve_car_grid_launches_and_races_without_retirements ... ok
+test driver::traffic::tests::a_station_behind_the_start_of_the_lap_is_near_its_end ... ok
+test driver::traffic::tests::no_braking_zone_on_the_lap_is_an_infinite_distance_not_nan ... ok
+test hash::tests::matches_known_vectors ... ok
+test math::tests::rounding ... ok
+test math::tests::wrap_angle_range ... ok
+test race::contact::tests::a_rear_end_meets_at_touching_and_conserves_momentum ... ok
+test race::contact::tests::separated_bodies_do_not_collide ... ok
+test race::contact::tests::separation_is_antisymmetric ... ok
+test race::slipstream::tests::air_is_bounded ... ok
+test race::slipstream::tests::ends_at_the_overlap_without_a_jump ... ok
+test race::slipstream::tests::fades_with_lateral_offset_and_is_zero_alongside_or_ahead ... ok
+test race::slipstream::tests::only_along_the_track ... ok
+test race::slipstream::tests::strongest_directly_behind_and_fading_with_distance ... ok
+test race::tests::a_later_contact_is_not_attached_to_an_earlier_incident ... ok
+test race::tests::a_lead_lost_for_one_step_restarts_the_hold ... ok
+test race::tests::a_pass_counts_once_it_has_held_for_two_seconds ... ok
+test race::tests::a_pass_held_up_to_the_flag_is_settled_at_the_crossing ... ok
+test rng::tests::known_first_values ... ok
+test rng::tests::ranges ... ok
+test rng::tests::same_seed_same_stream ... ok
+test time_trial::tests::a_clean_traversal_is_timed_start_to_end ... ok
+test time_trial::tests::a_reversed_entry_is_not_joined_to_a_later_exit ... ok
+test types::envelope::tests::error_codes_use_schema_strings ... ok
+test types::envelope::tests::error_envelope_shape ... ok
+test types::envelope::tests::internal_error_json_escapes_message ... ok
+test types::envelope::tests::ok_envelope_shape ... ok
+test types::envelope::tests::round_trips_and_rejects_inconsistent_envelopes ... ok
+test driver::tests::theoretical_lap_responds_to_the_car ... ok
+test driver::race_tests::a_few_percent_faster_car_passes_on_every_public_track ... ok
+test driver::tests::worn_tires_do_not_slow_a_car_on_a_power_limited_straight ... ok
+test driver::race_tests::with_the_courtesy_rule_a_clearly_quicker_car_is_let_by ... ok
+test driver::tests::moving_the_start_line_keeps_the_scored_laps_and_the_penalties ... ok
+test driver::tests::the_car_follows_its_profile ... ok
+test driver::tests::gate_reference_car_finishes_generated_tracks ... ok
+test driver::tests::theoretical_lap_is_finite_for_awkward_designs ... ok
+test driver::tests::gate_random_designs_finish_three_laps_reduced_scale ... ok
+test driver::race_tests::gate_races_finish_with_repeatable_hashes ... ok
+
+test result: ok. 85 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 25.94s
+
+     Running tests/driver_exports.rs (target/release/build/sim-core/f6129cc15ca9e8b8/out/driver_exports-f6129cc15ca9e8b8)
+
+running 1 test
+test generated_tracks_are_valid_repeatable_and_differ_by_seed ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.18s
+
+     Running tests/gates.rs (target/release/build/sim-core/0da110fabc5cb5e7/out/gates-0da110fabc5cb5e7)
+
+running 4 tests
+test tight_hairpin ... ok
+test near_touching_return ... ok
+test two_straights_one_meter_apart ... ok
+test random_tracks_have_valid_gates ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.75s
+
+     Running tests/physics.rs (target/release/build/sim-core/7eca5e412a8ed910/out/physics-7eca5e412a8ed910)
+
+running 5 tests
+test levers_move_the_car ... ok
+test every_wheel_force_respects_its_friction_circle ... ok
+test top_speed_matches_drag_limit ... ok
+test steady_state_cornering_matches_grip_and_load ... ok
+test braking_distance_from_200_kph ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.16s
+
+     Running tests/property.rs (target/release/build/sim-core/43ac82a24d910461/out/property-43ac82a24d910461)
+
+running 2 tests
+test a_car_at_rest_stays_at_rest ... ok
+test random_valid_designs_stay_finite_and_bounded ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.11s
+
+     Running tests/race.rs (target/release/build/sim-core/9418712cf05f7ca0/out/race-9418712cf05f7ca0)
+
+running 16 tests
+test a_glancing_contact_between_the_ends_of_a_step_is_found ... ok
+test simultaneous_contacts_do_not_depend_on_the_order_of_the_cars ... ok
+test a_long_line_leaves_no_overlap_and_reports_every_touch ... ok
+test contact_conserves_momentum_and_angular_momentum_never_adds_energy_and_separates ... ok
+test slipstream_scales_the_drag_force ... ok
+test every_driver_gets_a_line_that_fits_its_car ... ok
+test slipstream_draws_an_identical_follower_up ... ok
+test the_finish_rule_classifies_lapped_retired_and_penalised_cars ... ok
+test drivers_see_the_cars_near_them_nearest_first ... ok
+test a_pile_up_from_a_standing_start_stays_finite_and_apart ... ok
+test results_and_replays_match_their_schemas ... ok
+test the_same_request_gives_the_same_bytes_and_the_seed_changes_the_start ... ok
+test grid_slots_are_on_the_road_behind_the_line_and_apart ... ok
+test every_grid_slot_launches_promptly ... ok
+test random_grids_on_generated_tracks_stay_sane_and_terminate ... ok
+test eight_standard_drivers_race_on_every_public_track ... ok
+
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.72s
+
+     Running tests/race_review.rs (target/release/build/sim-core/fc30c4811b6436b2/out/race_review-fc30c4811b6436b2)
+
+running 9 tests
+test a_car_that_takes_the_flag_inside_a_step_is_out_of_contact_from_then_on ... ok
+test a_crossing_pushed_back_still_counts ... ok
+test a_push_over_the_line_is_timed_after_the_contact ... ok
+test an_all_dnf_race_has_no_winner_and_no_gap ... ok
+test the_back_of_the_grid_records_its_sectors_in_order ... ok
+test race_replays_carry_bodies ... ok
+test no_penalty_is_charged_after_the_flag ... ok
+test top_speed_counts_the_push ... ok
+test a_penalised_first_finisher_is_classified_behind_the_winner ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.39s
+
+     Running tests/replay.rs (target/release/build/sim-core/2810d5cafbd9067c/out/replay-2810d5cafbd9067c)
+
+running 7 tests
+test line_crossings_are_interpolated_inside_the_step ... ok
+test durations_that_are_not_whole_steps_end_on_time ... ok
+test driving_off_the_track_is_flagged_and_reported ... ok
+test inputs_switch_exactly_at_their_time ... ok
+test flags_are_sticky_and_marks_follow_the_wheels ... ok
+test same_request_same_bytes_and_seed_enters_the_hash ... ok
+test replay_matches_schema_and_documented_hash ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running tests/replay_events.rs (target/release/build/sim-core/4e6a7840e598409d/out/replay_events-4e6a7840e598409d)
+
+running 5 tests
+test lap_channel_may_be_minus_one ... ok
+test fastest_lap_without_time_s_fails_schema_validation ... ok
+test event_lap_is_one_based ... ok
+test flag_bits_cover_tire_marks ... ok
+test every_event_type_requires_exactly_its_payload ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running tests/review.rs (target/release/build/sim-core/e785e08959c0c864/out/review-e785e08959c0c864)
+
+running 16 tests
+test finding_15_tiny_overspend_is_over_budget ... ok
+test finding_3_constant_braking_does_not_oscillate ... ok
+test finding_6_retraced_track_is_rejected ... ok
+test finding_1_wheel_lift_conserves_load ... ok
+test finding_7_fold_between_samples_is_rejected ... ok
+test finding_8_wheelspin_energy_within_the_drive_budget ... ok
+test finding_14_integral_floats_are_integers ... ok
+test finding_9_coasting_keeps_the_static_plus_downforce_split ... ok
+test finding_10_brakes_hold_a_powered_car ... ok
+test finding_2_cutting_a_hairpin_is_never_faster_than_the_track ... ok
+test finding_2_reverse_crossings_never_count ... ok
+test finding_5_initial_speed_limit_and_non_reversing_drag ... ok
+test finding_2_running_wide_costs_time_but_does_not_strand ... ok
+test finding_2_cutting_across_the_infield_is_never_faster_than_the_track ... ok
+test finding_2_review_ring_shortcut_earns_nothing ... ok
+test finding_4_track_size_limits ... ok
+
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/review2.rs (target/release/build/sim-core/9f7f2c18c0da0d3e/out/review2-9f7f2c18c0da0d3e)
+
+running 16 tests
+test finding_10_brake_opposes_backward_rolling ... ok
+test finding_6_lifted_wheel_has_no_surface_drag ... ok
+test finding_6_and_9_tuning_bounds ... ok
+test finding_4_roll_moment_is_conserved_through_wheel_lift ... ok
+test finding_9_rev_limiter_does_not_flicker ... ok
+test finding_5_sliding_power_is_continuous_at_spin_onset ... ok
+test spinning_on_a_gate_and_starting_backwards_count_once ... ok
+test running_wide_inside_the_run_off_counts_and_beyond_it_does_not ... ok
+test finding_3_long_way_round_outside_earns_nothing ... ok
+test finding_2_sector_time_is_the_actual_crossing ... ok
+test finding_2_clean_lap_is_timed_at_the_line ... ok
+test finding_3_backwards_half_lap_earns_nothing ... ok
+test hairpin_cut_earns_no_lap ... ok
+test finding_1_ring_cut_earns_no_fastest_lap ... ok
+test finding_1_reversing_after_a_cut_pays_nothing ... ok
+test earlier_finding_7_radius_check_is_conservative ... ok
+
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.56s
+
+     Running tests/review3.rs (target/release/build/sim-core/d6651906c9e15c17/out/review3-d6651906c9e15c17)
+
+running 15 tests
+test finding_3_upshift_speeds_are_exact_crossovers ... ok
+test finding_3_rulesets_that_cause_unbounded_work_are_rejected ... ok
+test finding_4_touch_from_the_exit_side_does_not_count ... ok
+test finding_12_limiter_with_small_wheels_and_brake_does_not_chatter ... ok
+test track_limits_are_four_wheels_off_judged_between_gates_too ... ok
+test finding_5_surface_drag_never_adds_energy ... ok
+test finding_7_gates_and_runs_ignore_rotation ... ok
+test finding_6_spin_onset_is_continuous_with_both_pedals ... ok
+test finding_10_best_lap_is_ranked_unrounded ... ok
+test an_excursion_still_open_at_the_line_is_charged_at_the_finish ... ok
+test finding_8_no_progress_is_judged_over_the_last_twenty_seconds ... ok
+test finding_1_replay_lap_waits_for_the_crossing ... ok
+test finding_9_final_frame_progress_matches_the_car ... ok
+test finding_11_an_abandoned_corner_entry_is_not_timed ... ok
+test finding_2_track_limits_flag_the_lap ... ok
+
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s
+
+     Running tests/roundtrip.rs (target/release/build/sim-core/257672f39b4462c5/out/roundtrip-257672f39b4462c5)
+
+running 9 tests
+test unknown_example_prefix_is_rejected ... ok
+test json_diff_compares_numbers_by_value ... ok
+test every_schema_has_a_rust_type_and_a_sample ... ok
+test every_track_round_trips_and_validates ... ok
+test entry_briefing_and_build_log_round_trip ... ok
+test schema_validation_rejects_bad_documents_through_cross_file_refs ... ok
+test every_ruleset_round_trips_and_validates ... ok
+test every_example_round_trips_and_validates ... ok
+test typescript_only_examples_are_validated ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running tests/run_off.rs (target/release/build/sim-core/ec679ab97513cb95/out/run_off-ec679ab97513cb95)
+
+running 1 test
+test a_cut_never_beats_staying_within_limits ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 24.47s
+
+     Running tests/scripted.rs (target/release/build/sim-core/53ead191b77753a3/out/scripted-53ead191b77753a3)
+
+running 7 tests
+test non_finite_numbers_are_rejected ... ok
+test inputs_must_be_sorted_by_time ... ok
+test duration_bounds ... ok
+test shape_is_strict ... ok
+test input_ranges ... ok
+test defaults_apply ... ok
+test response_round_trips_and_its_replay_matches_the_schema ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/start_offset.rs (target/release/build/sim-core/3cb822ad002f7026/out/start_offset-3cb822ad002f7026)
+
+running 7 tests
+test out_of_range_offsets_are_invalid_requests ... ok
+test the_offset_parses_strictly ... ok
+test a_start_behind_the_line_times_lap_one_from_the_signal ... ok
+test an_offset_start_is_deterministic_and_the_controller_run_is_the_official_one ... ok
+test a_zero_offset_reproduces_the_golden_hashes ... ok
+test absent_and_zero_offsets_give_the_bytes_of_the_bare_request ... ok
+test the_reference_car_launches_promptly_and_finishes_clean_from_offset_starts ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.08s
+
+     Running tests/steward_penalty.rs (target/release/build/sim-core/4b1bd146ff66150d/out/steward_penalty-4b1bd146ff66150d)
+
+running 5 tests
+test race_car_penalty_round_trips ... ok
+test out_of_range_penalty_is_invalid_request ... ok
+test penalised_first_car_across_is_classified_behind_a_later_finisher ... ok
+test absent_and_zero_give_identical_bytes ... ok
+test penalty_events_at_time_zero_and_driving_unchanged ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.13s
+
+     Running tests/strictness.rs (target/release/build/sim-core/84afb933a6a38896/out/strictness-84afb933a6a38896)
+
+running 23 tests
+test envelopes_are_strict_too ... ok
+test design_with_out_of_enum_drivetrain_is_rejected ... ok
+test design_missing_required_field_is_rejected ... ok
+test design_with_unknown_top_level_field_is_rejected ... ok
+test design_with_unknown_nested_field_is_rejected ... ok
+test design_enums_are_case_sensitive ... ok
+test reference_design_parses ... ok
+test enums_only_deserialize_from_strings ... ok
+test optional_fields_reject_explicit_null ... ok
+test design_with_wrong_types_is_rejected ... ok
+test structs_only_deserialize_from_objects ... ok
+test seeds_outside_u32_are_rejected ... ok
+test format_constants_are_enforced ... ok
+test theoretical_lap_request_parses ... ok
+test replay_channels_must_match_exactly ... ok
+test time_trial_request_defaults ... ok
+test time_trial_request_rejects_unknown_options_and_bad_laps ... ok
+test time_trial_response_parts_match_their_schemas ... ok
+test ruleset_without_gearbox_fails_to_deserialize ... ok
+test build_history_lap_times_and_seed_bounds ... ok
+test rejected_design_keeps_any_json_value ... ok
+test tire_widths_require_nominal_load ... ok
+test race_request_defaults_and_checks ... ok
+
+test result: ok. 23 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.13s
+
+     Running tests/time_trial.rs (target/release/build/sim-core/da2b60329c093afd/out/time_trial-da2b60329c093afd)
+
+running 9 tests
+test bad_requests_are_rejected ... ok
+test a_car_that_stops_retires_after_twenty_seconds ... ok
+test a_cut_first_lap_leaves_no_lap_at_all ... ok
+test a_cut_misses_a_gate_and_timing_stops_there ... ok
+test the_standard_driver_finishes_with_complete_valid_telemetry ... ok
+test the_time_limit_is_three_hundred_seconds_per_lap ... ok
+test long_lockups_are_one_incident ... ok
+test corners_belong_to_the_lap_of_their_apex ... ok
+test same_request_same_bytes ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.33s
+
+     Running tests/track.rs (target/release/build/sim-core/bf3e460a209c9eac/out/track-bf3e460a209c9eac)
+
+running 4 tests
+test a_circle_has_its_length_and_curvature ... ok
+test bad_tracks_are_rejected_with_the_right_code ... ok
+test projection_recovers_distance_and_offset ... ok
+test geometry_follows_the_schema_and_its_invariants ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/validator.rs (target/release/build/sim-core/bdafd99571be1323/out/validator-bdafd99571be1323)
+
+running 6 tests
+test limits_come_from_the_ruleset ... ok
+test nonsense_rulesets_are_invalid_ruleset ... ok
+test examples_are_valid_with_costs_mass_and_derived_numbers ... ok
+test budget_and_minimum_mass ... ok
+test non_object_designs_are_reported_not_rejected ... ok
+test every_kind_of_error_names_its_field ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.14s
+
+     Running unittests src/lib.rs (target/release/build/sim-wasm/9aa8bf3b41ac3814/out/sim_wasm-9aa8bf3b41ac3814)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/envelope.rs (target/release/build/sim-wasm/ddff14e1b63afede/out/envelope-ddff14e1b63afede)
+
+running 14 tests
+test sim_version_matches_core ... ok
+test hostile_input_never_panics ... ok
+test nested_ruleset_and_track_parse_errors_are_invalid_request ... ok
+test validate_design_envelopes ... ok
+test track_geometry_envelopes ... ok
+test run_scripted_envelopes ... ok
+test native_hash_matches_the_wasm_smoke_test ... ok
+test native_time_trial_hash_matches_the_wasm_smoke_test ... ok
+test theoretical_lap_envelopes ... ok
+test native_race_hashes_match_the_wasm_smoke_test ... ok
+test generate_track_envelopes ... ok
+test run_time_trial_envelopes ... ok
+test run_race_envelopes ... ok
+test run_race_steward_penalty_envelopes ... ok
+
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.41s
+
+     Running tests/start_offset.rs (target/release/build/sim-wasm/1743be626c19d148/out/start_offset-1743be626c19d148)
+
+running 2 tests
+test bad_offsets_are_invalid_request_envelopes ... ok
+test absent_and_zero_offsets_give_identical_envelopes ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.38s
+
+   Doc-tests sim_core
+
+running 1 test
+test crates/sim-core/src/vehicle.rs - vehicle (line 3) ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.73s
+
+all doctests ran in 0.87s; merged doctests compilation took 0.14s
+   Doc-tests sim_wasm
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+==> ts unit tests (includes schema validation of examples, rules, tracks)
+$ pnpm --recursive --filter "./packages/*" run test
+Scope: 5 of 7 workspace projects
+packages/shared test$ vitest run
+packages/shared test: 
+packages/shared test:  RUN  v5.1.1 /Users/jakekang/projects/paddock/.worktrees/qa/packages/shared
+packages/shared test: 
+packages/shared test:  ❯ test/fixtures.test.ts (17 tests | 1 failed) 4047ms
+packages/shared test:    ❯ packages/web/fixtures (17)
+packages/shared test:      × has exactly the files the generator writes 2251ms
+packages/shared test: 
+packages/shared test: ⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+packages/shared test: 
+packages/shared test:  FAIL  test/fixtures.test.ts > packages/web/fixtures > has exactly the files the generator writes
+packages/shared test: AssertionError: expected [ 'entries.json', …(18) ] to deeply equal [ 'entries.json', …(17) ]
+packages/shared test: 
+packages/shared test: - Expected
+packages/shared test: + Received
+packages/shared test: 
+packages/shared test: @@ -4,10 +4,11 @@
+packages/shared test:     "inspection-design.replay.json",
+packages/shared test:     "inspection-overlay.json",
+packages/shared test:     "inspection-runs.json",
+packages/shared test:     "inspection-standings.json",
+packages/shared test:     "inspections.json",
+packages/shared test: +   "long-text.json",
+packages/shared test:     "race-8.replay.json",
+packages/shared test:     "race-8.result.json",
+packages/shared test:     "ruleset.recorded.json",
+packages/shared test:     "story-race.replay.json",
+packages/shared test:     "story-race.result.json",
+packages/shared test: 
+packages/shared test:  ❯ test/fixtures.test.ts:38:19
+packages/shared test:      36| describe('packages/web/fixtures', () => {
+packages/shared test:      37|   it('has exactly the files the generator writes', () => {
+packages/shared test:      38|     expect(files).toEqual([...buildFixtures().keys()].sort());
+packages/shared test:        |                   ^
+packages/shared test:      39|   });
+packages/shared test:      40|
+packages/shared test: 
+packages/shared test: ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+packages/shared test: 
+packages/shared test: 
+packages/shared test:  Test Files  1 failed | 14 passed (15)
+packages/shared test:       Tests  1 failed | 233 passed (234)
+packages/shared test:    Start at  14:44:13
+packages/shared test:    Duration  4.27s (tests 71%, import 23%, transform 5%)
+packages/shared test: 
+packages/shared test: Failed
+[ELIFECYCLE] Test failed. See above for more details.
+Error: ERR_PNPM_RECURSIVE_RUN_FIRST_FAIL
+
+  × "pnpm recursive run" failed in /Users/jakekang/projects/paddock/.worktrees/qa/packages/shared
+
+[ELIFECYCLE] Test failed. See above for more details.
+
+FAILED: ts unit tests (includes schema validation of examples, rules, tracks)
+check.sh exit=1
+ALL-DONE
