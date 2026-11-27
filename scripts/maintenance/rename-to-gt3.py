@@ -133,10 +133,6 @@ HAND = {
     'packages/web/showcase/index.html': [
         ('<title>Paddock: the saboteur inquiry</title>', '<title>The saboteur inquiry – Project: GT3</title>'),
     ],
-    'packages/web/src/showcase/Standalone.tsx': [
-        ("'Team build: Paddock showcase'", "'Team build – Project: GT3 showcase'"),
-        ("'Analysis: Paddock showcase'", "'Analysis – Project: GT3 showcase'"),
-    ],
     'packages/web/src/data/index.ts': [
         ('to a running Paddock (see vite.config.ts).', 'to a running Project: GT3 server (see vite.config.ts).'),
     ],
@@ -144,42 +140,29 @@ HAND = {
         ('## Developing against a running Paddock\n', '## Developing against a running Project: GT3 server\n'),
         ('proxies `/api` and `/ws` to\nPaddock without adding', 'proxies `/api` and `/ws` to\nthe server without adding'),
     ],
-    'packages/web/src/components/Wordmark.tsx': [
-        (' * The Paddock wordmark: the P set in the position plate', ' * The wordmark of Project: GT3, with the P set in the position plate'),
-        ('<span aria-hidden="true">addock</span>', '<span aria-hidden="true">roject: GT3</span>'),
-        (' * it reads as Paddock without a separate logo.', ' * it reads as Project: GT3 without a separate logo.'),
-    ],
-    'packages/web/src/styles/screens.css': [
-        # "Project: GT3" is longer than "Paddock" and has a space: keep it on one line in the nav.
-        ('.wordmark {\n  display: inline-flex;\n', '.wordmark {\n  display: inline-flex;\n  white-space: nowrap;\n'),
+    'packages/web/src/lib/brand.ts': [
+        # The web put the display name here before the rename; the sender's old value goes.
+        ('''/**
+ * Who a radio message is from when no seat posted it: the automatic sender.
+ * The contract calls it `paddock` today and `race_control` after the rename;
+ * both read as race control.
+ */
+export const SENDER_LABEL: Record<string, string> = {
+  paddock: 'Race control',
+  race_control: 'Race control',
+};''', '''/** Who a radio message is from when no seat posted it: the automatic sender, race control. */
+export const SENDER_LABEL: Record<string, string> = {
+  race_control: 'Race control',
+};'''),
     ],
     'packages/web/DESIGN.md': [
-        ('The P of Paddock sits in the position plate', 'The P of Project: GT3 sits in the position plate'),
-        ('then "addock" in the same condensed 680 cut.', 'then "roject: GT3" in the same condensed 680 cut.'),
         ("**Ceiling 6px.** Paddock's shapes come from", "**Ceiling 6px.** The interface's shapes come from"),
         ("Paddock's posts about a change", "Race control's posts about a change"),
-    ],
-    'packages/web/src/showcase/TeamView.tsx': [
-        ("Changes and tests show through Paddock's own posts.", "Changes and tests show through race control's own posts."),
-        ("/** A Paddock post about a seat that is not a change or a test: a skipped turn, in Paddock's words. */",
-         "/** A race control post about a seat that is not a change or a test: a skipped turn, in race control's words. */"),
-        ("/** Paddock's post right after a seat's skipped turn, about that seat. */",
-         "/** Race control's post right after a seat's skipped turn, about that seat. */"),
-        (" * Paddock's own posts about them. A skipped turn is a row of its own unless\n * Paddock posted about it next,",
-         " * race control's own posts about them. A skipped turn is a row of its own unless\n * race control posted about it next,"),
-        ("/** Paddock's own post about a skipped turn. */", "/** Race control's own post about a skipped turn. */"),
-        ("// Paddock on a seat's turn: a skip it recorded.", "// Race control on a seat's turn: a skip it recorded."),
-        ("kind = 'paddock';", "kind = 'race_control';"),
-        ('<span className="sc-tag sc-tag--paddock">Paddock</span>',
-         '<span className="sc-tag sc-tag--race-control">Race control</span>'),
     ],
     'packages/web/src/showcase/timeline.ts': [
         ("// Paddock's post about the change follows at once,", "// Race control's post about the change follows at once,"),
         ("/** Where to land: once Paddock's post about it is on the radio. */",
          "/** Where to land: once race control's post about it is on the radio. */"),
-    ],
-    'packages/web/src/screens/SignedOutScreen.tsx': [
-        ('Sign in to this Paddock</h1>', 'Sign in to this Project: GT3 server</h1>'),
     ],
     'packages/web/vite.config.ts': [
         ('// Developing against a running Paddock: see dev-proxy.ts.',
@@ -236,7 +219,7 @@ HAND = {
     'packages/server/src/team-audit.ts': [
         ('/** Paddock tool calls, by tool: compared with the calls', '/** Calls to Project: GT3 tools, by tool, compared with the calls'),
         ('tool calls in ${what} are not Paddock tools: ${distinct(', 'tool calls in ${what} went to tools outside Project: GT3 (${distinct('),
-        ("[...nonPaddock.keys()])}.`,", "[...nonGt3.keys()])}).`,"),
+        ("[...nonPaddock.keys()])}.` +", "[...nonGt3.keys()])}).` +"),
     ],
     'packages/server/src/team-mock-agents.ts': [
         ('/** A mock agent connected to an in-process Paddock over', '/** A mock agent connected to an in-process Gt3 instance over'),
@@ -317,10 +300,8 @@ HAND = {
         ('- What Paddock cannot prevent: an agent with a shell', '- What Project: GT3 cannot prevent is an agent with a shell'),
         ('could read the data directory or the other prompt files. The seat prompt',
          'reading the data directory or the other prompt files. The seat prompt'),
-        ("was played by Paddock's mock agents,", "was played by the scripted mock agents,"),
         ('Paddock is a local tool: for a benchmark run that must be trustworthy,',
          'Project: GT3 is a local tool. For a benchmark run that must be trustworthy,'),
-        ("radio message, separate from Paddock's", "radio message, separate from race control's"),
         ("Marks a session as played by Paddock's scripted mock agents", "Marks a session as played by the scripted mock agents"),
         ("with Paddock's scripted mock agents", "with the scripted mock agents"),
     ],
