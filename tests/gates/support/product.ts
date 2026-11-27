@@ -99,9 +99,14 @@ export async function stopAllServers(): Promise<void> {
   await Promise.all([...running].map((s) => s.stop()));
 }
 
-export async function startServer(name: string, extraArgs: string[] = []): Promise<Server> {
+export async function startServer(
+  name: string,
+  extraArgs: string[] = [],
+  /** Reuse the scratch directory of a server that has been stopped, to restart on its data. */
+  reuseDir?: string,
+): Promise<Server> {
   if (!existsSync(CLI)) throw new Error(`${CLI} is not built: run pnpm build first`);
-  const dir = join(repoRoot, '.tmp', 'qa', `${name}-${randomBytes(4).toString('hex')}`);
+  const dir = reuseDir ?? join(repoRoot, '.tmp', 'qa', `${name}-${randomBytes(4).toString('hex')}`);
   const dataDir = join(dir, 'data');
   mkdirSync(dataDir, { recursive: true });
   const port = await freePort();
@@ -304,7 +309,7 @@ export async function mcpHttp(server: Server): Promise<McpClient> {
 }
 
 /** MCP over stdio: `gt3 mcp` as a child process, newline-delimited JSON-RPC. */
-export async function mcpStdio(server: Server): Promise<McpClient> {
+export async function mcpStdio(server: { dataDir: string; port: number }): Promise<McpClient> {
   const child: ChildProcess = spawn(
     process.execPath,
     [CLI, 'mcp', '--data-dir', server.dataDir, '--port', String(server.port)],
@@ -649,4 +654,70 @@ export function changeArgs(
     },
     ...(options.re !== undefined ? { re: options.re } : {}),
   };
+}
+
+// ---------------------------------------------------------------------------------------------
+// WebSocket events
+// ---------------------------------------------------------------------------------------------
+
+export interface EventStream {
+  /** Whether the upgrade was accepted. */
+  opened: boolean;
+  /** Every message received so far, parsed, in order. */
+  events: Json[];
+  /** Every message received so far, as the raw text that came over the wire. */
+  raw: string[];
+  close(): Promise<void>;
+}
+
+/** Opens `/ws` with the operator token (or without, to check it is refused). */
+export async function openEvents(
+  server: Server,
+  options: { auth?: boolean } = {},
+): Promise<EventStream> {
+  const headers: Record<string, string> = {};
+  if (options.auth !== false) headers.authorization = `Bearer ${server.operatorToken}`;
+  // Node's WebSocket (undici) takes request headers in its options, unlike a browser's.
+  const Ctor = WebSocket as unknown as new (url: string, init: Json) => WebSocket;
+  const ws = new Ctor(`ws://127.0.0.1:${server.port}/ws`, { headers });
+  const stream: EventStream = {
+    opened: false,
+    events: [],
+    raw: [],
+    close: () =>
+      new Promise<void>((resolve) => {
+        if (ws.readyState === WebSocket.CLOSED) return resolve();
+        ws.addEventListener('close', () => resolve());
+        ws.close();
+      }),
+  };
+  ws.addEventListener('message', (e) => {
+    const text = String(e.data);
+    stream.raw.push(text);
+    stream.events.push(JSON.parse(text));
+  });
+  await new Promise<void>((resolve) => {
+    ws.addEventListener('open', () => {
+      stream.opened = true;
+      resolve();
+    });
+    ws.addEventListener('error', () => resolve());
+    ws.addEventListener('close', () => resolve());
+  });
+  return stream;
+}
+
+/** Polls until `check` returns a value that is not undefined, null or false. */
+export async function until<T>(
+  check: () => T | Promise<T>,
+  what: string,
+  timeoutMs = 60_000,
+): Promise<NonNullable<T>> {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    const value = await check();
+    if (value !== undefined && value !== null && value !== false) return value as NonNullable<T>;
+    if (Date.now() > deadline) throw new Error(`timed out waiting for ${what}`);
+    await sleep(100);
+  }
 }
