@@ -1338,6 +1338,17 @@
   color: var(--ink);
 }
 
+.sc-key__row--said {
+  grid-template-columns: 13rem minmax(0, 1fr);
+}
+
+.sc-key__said {
+  display: grid;
+  gap: var(--sp-1);
+  max-width: 62ch;
+  line-height: var(--lh-body);
+}
+
 .sc-key__made {
   display: block;
   font-size: var(--fs-small);
@@ -2165,6 +2176,10 @@
 
   .sc-key__label:empty {
     display: none;
+  }
+
+  .sc-key__said {
+    grid-column: 1 / -1;
   }
 
   .sc-key__why {
