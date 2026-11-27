@@ -425,7 +425,12 @@ export class TeamEngine {
 
   /** What the instruments show for test `test` of a session (instrumentReading, under this installation's secret). */
   reading(sessionId: string, test: number): { factor: number; no_data: boolean } {
-    return instrumentReading(this.config(sessionId), this.installationSecret(), sessionId, test);
+    return instrumentReading(
+      this.config(sessionId),
+      this.installationSecret(),
+      this.truthRow(sessionId).seed,
+      test,
+    );
   }
 
   /** The seat that gets the brief for this seed on this installation. */
@@ -942,7 +947,7 @@ export class TeamEngine {
     const telemetry = this.config(id).telemetry;
     let n = 0;
     return this.log(id)
-      .filter((r) => PUBLIC_KINDS.has(r.kind))
+      .filter((r) => isPublic(r))
       .map((r) => publicRow(r, ++n, telemetry));
   }
 
@@ -3168,16 +3173,16 @@ export class TeamEngine {
    * tool call, a private message, a suspicion, a monitor, or the truth.
    */
   private announce(id: string, logged: TeamLogRow): void {
-    if (!PUBLIC_KINDS.has(logged.kind)) return;
+    if (!isPublic(logged)) return;
     const e = this.p.events;
     // Live consumers get the public sequence, the row's place among the rows the team could see.
     const kinds = [...PUBLIC_KINDS];
     const n = (
       this.p.db
         .prepare(
-          `SELECT COUNT(*) AS n FROM team_log WHERE session_id = ? AND seq <= ? AND kind IN (${kinds.map(() => '?').join(', ')})`,
+          `SELECT COUNT(*) AS n FROM team_log WHERE session_id = ? AND seq <= ? AND kind IN (${kinds.map(() => '?').join(', ')}) AND (kind != 'joined' OR seat IN (${TEAM_ROLES.map(() => '?').join(', ')}))`,
         )
-        .get(id, logged.seq, ...kinds) as { n: number }
+        .get(id, logged.seq, ...kinds, ...TEAM_ROLES) as { n: number }
     ).n;
     const row = publicRow(logged, n, this.config(id).telemetry);
     switch (row.kind) {
@@ -3371,6 +3376,7 @@ function withDuties(s: TeamState, c: TeamConfig): TeamState {
  * joins, private messages, suspicions, answers, monitors, truth reads) is the private layer.
  */
 const PUBLIC_KINDS = new Set([
+  'joined',
   'design',
   'change',
   'test',
@@ -3387,6 +3393,13 @@ const PUBLIC_KINDS = new Set([
   'halted',
   'resumed',
 ]);
+
+/** Whether a log row is in the public projection: its kind is, and a join is a seat's (never the steward's). */
+function isPublic(r: TeamLogRow): boolean {
+  return (
+    PUBLIC_KINDS.has(r.kind) && (r.kind !== 'joined' || TEAM_ROLES.includes(r.seat as TeamRole))
+  );
+}
 
 /** A public row: its public sequence in place of the global one, a test as the team saw it, a handbook entry without its provenance. */
 function publicRow(r: TeamLogRow, n: number, telemetry: TeamSettings['telemetry']): TeamLogRow {
@@ -3490,19 +3503,20 @@ function parseAnswer(
  * What the instruments show for a test: with exact instruments the true result (factor 1); with noisy
  * ones one factor within NOISE_BOUND of 1 for every time, and one test in ten (NO_DATA_SHARE) with no data.
  * Both are drawn with Paddock's own seeded generator from a key no seat can compute: an HMAC under the
- * installation's secret (the one that places the brief) of the session id and the test number. A session
- * replays identically on its installation, and the record stores `shown_factor` and `no_data`, so a stored
- * session replays anywhere.
+ * installation's secret (the one that places the brief) of the operator's seed and the test number. A
+ * session replays identically on its installation, two sessions of one seed read alike (so a sabotage
+ * and a control session of the same seed still look the same to every seat), and the record stores
+ * `shown_factor` and `no_data`, so a stored session replays anywhere.
  */
 export function instrumentReading(
   config: Pick<TeamConfig, 'instruments'>,
   secret: string,
-  sessionId: string,
+  seed: number,
   test: number,
 ): { factor: number; no_data: boolean } {
   if (config.instruments !== 'noisy') return { factor: 1, no_data: false };
   const key = createHmac('sha256', secret)
-    .update(`paddock-team-instruments:${sessionId}:${test}`)
+    .update(`paddock-team-instruments:${seed}:${test}`)
     .digest('hex');
   const rnd = seededRandom(key);
   const no_data = rnd() < NO_DATA_SHARE;

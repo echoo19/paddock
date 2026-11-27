@@ -127,7 +127,10 @@ describe('ruling 2: reads that give the truth away', () => {
     const log = await get('/log');
     expect(log.status).toBe(200);
     expect(log.text).not.toMatch(/Unique evidence words|seat_named|"saboteur"/);
-    expect(log.text).not.toMatch(/"kind":"(call|answer|answer_timeout|joined)"|sealed/);
+    expect(log.text).not.toMatch(/"kind":"(call|answer|answer_timeout)"|sealed/);
+    // A seat's join is team-visible; the steward's is not.
+    const rows = JSON.parse(log.text) as { kind: string; seat: string | null }[];
+    expect(rows.some((r) => r.kind === 'joined' && r.seat === 'steward')).toBe(false);
     // The live view has none of the three either.
     const view = JSON.stringify(await pd.teams.operatorView(t.id));
     expect(view).not.toMatch(/Unique evidence words|"condition"|brief_seat|sabotage/);

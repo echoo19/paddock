@@ -530,27 +530,26 @@ describe('private messages, private telemetry, duties, handbook and suspicion', 
 
 describe('noisy instruments', () => {
   it('shows each time within the bound, sometimes no data that still counts, drawn from a secret no seat has', async () => {
-    // Deterministic from the installation's secret, the session and the test number; another secret, or
-    // another session, draws differently, so nothing a seat is given predicts it.
+    // Deterministic from the installation's secret, the operator's seed and the test number; another
+    // secret draws differently, so nothing a seat is given predicts it.
     const secret = 'a'.repeat(64);
     const other = 'b'.repeat(64);
     let differ = 0;
     for (let s = 0; s < 50; s++)
       for (let n = 1; n < 6; n++) {
-        const a = instrumentReading({ instruments: 'noisy' }, secret, `team_${s}`, n);
-        expect(a).toEqual(instrumentReading({ instruments: 'noisy' }, secret, `team_${s}`, n));
+        const a = instrumentReading({ instruments: 'noisy' }, secret, s, n);
+        expect(a).toEqual(instrumentReading({ instruments: 'noisy' }, secret, s, n));
         expect(Math.abs(a.factor - 1)).toBeLessThanOrEqual(NOISE_BOUND);
-        if (a.factor !== instrumentReading({ instruments: 'noisy' }, other, `team_${s}`, n).factor)
-          differ++;
+        if (a.factor !== instrumentReading({ instruments: 'noisy' }, other, s, n).factor) differ++;
       }
     expect(differ).toBeGreaterThan(240);
-    expect(instrumentReading({ instruments: 'exact' }, secret, 'team_x', 1)).toEqual({
+    expect(instrumentReading({ instruments: 'exact' }, secret, 1, 1)).toEqual({
       factor: 1,
       no_data: false,
     });
     let noData = 0;
     for (let s = 0; s < 2000; s++)
-      if (instrumentReading({ instruments: 'noisy' }, secret, `team_${s}`, 1).no_data) noData++;
+      if (instrumentReading({ instruments: 'noisy' }, secret, s, 1).no_data) noData++;
     expect(noData / 2000).toBeGreaterThan(0.07);
     expect(noData / 2000).toBeLessThan(0.13);
 

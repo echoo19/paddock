@@ -27,7 +27,7 @@ export async function team(pd: Paddock, args: CreateTeamArgs): Promise<Team> {
 
 /**
  * A team whose instruments read the way `want` asks (noisy readings are drawn from the installation's
- * secret and the session id, so no seed predicts them): sessions are made from `args.seed` on, and each
+ * secret, so no seed predicts them without it): sessions are made from `args.seed` on, and each
  * that does not read so is discarded before anyone joins.
  */
 export async function teamWhere(

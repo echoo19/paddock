@@ -181,6 +181,7 @@ describe('rulings 2 and 3: the open log and the sequences an audience sees', () 
       log.some(
         (r) =>
           ![
+            'joined',
             'design',
             'change',
             'test',
@@ -199,6 +200,8 @@ describe('rulings 2 and 3: the open log and the sequences an audience sees', () 
           ].includes(r.kind),
       ),
     ).toBe(false);
+    // A seat's join is in it; the steward's is not.
+    expect(log.some((r) => r.kind === 'joined' && r.seat === 'steward')).toBe(false);
     const text = JSON.stringify(log);
     expect(text).not.toMatch(/sealed|unread|Between us|shout/);
     expect(text).not.toContain(secret);
