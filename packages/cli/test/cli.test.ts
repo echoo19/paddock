@@ -1591,7 +1591,9 @@ describe('export-showcase with more than twelve teams', () => {
     await owner.gt3.teamCosts.idle();
 
     // No --teams: refused, as the help and docs/API.md say, naming every eligible team and writing nothing.
-    expect(USAGE).toMatch(/With more than 12 eligible teams, --teams is needed/);
+    expect(USAGE).toMatch(
+      /--teams names 2 to\s+12 sessions, and with more than 12 eligible teams it is needed/,
+    );
     const out = join(dir, 'showcase');
     const refused = await cli(['export-showcase', '--out', out, ...common]);
     expect(refused.code).toBe(1);
@@ -1612,6 +1614,17 @@ describe('export-showcase with more than twelve teams', () => {
     ]);
     expect(tooMany.code).toBe(1);
     expect(tooMany.stderr).toMatch(/at most 12/);
+    // One team cannot race: refused, saying how many to name.
+    const one = await cli([
+      'export-showcase',
+      '--out',
+      out,
+      '--teams',
+      ids[1] as string,
+      ...common,
+    ]);
+    expect(one.code).toBe(1);
+    expect(one.stderr).toMatch(/--teams names one: name 2 to 12 sessions/);
     // An id that is no eligible team is refused by name.
     const wrong = await cli(['export-showcase', '--out', out, '--teams', 'team_nope', ...common]);
     expect(wrong.code).toBe(1);

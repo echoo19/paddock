@@ -205,7 +205,8 @@ Commands:
   team race [<session>...]    Race the signed-off cars (--track, --laps 3, --seed 1); no steward penalties
   export-showcase --out <dir> Write the static showcase (--include-flagged, --teams <id,...>, --track,
                               --laps, --seed) into an empty folder or over a previous export, whose
-                              data/ is cleared first. With more than 12 eligible teams, --teams is needed
+                              data/ is cleared first. Its race takes 2 to 12 teams: --teams names 2 to
+                              12 sessions, and with more than 12 eligible teams it is needed
   settings [name=value ...]   Show or change settings: legacy_scrutineering=false|true (tips,
                               disclosure and steward penalties), inspection_announced=true|false,
                               control_rate=0.25, briefing_seed=<u32>|null, contradicted_claim_s=2,

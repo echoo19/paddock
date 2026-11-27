@@ -230,10 +230,13 @@ export async function buildShowcase(
           .map((r) => `${r.session_id} (Team ${r.config.team.name}, ${r.config.model})`)
           .join(', ')}.`,
     );
+  // The hero is a race between the shown teams' cars, and a race takes 2 to 12 cars.
   if (shown.length < 2)
     throw new ToolFailure(
-      'conflict',
-      `The showcase needs at least two closed teams to race; there ${shown.length === 1 ? 'is one' : `are ${shown.length}`}.`,
+      opts.teams?.length ? 'invalid_arguments' : 'conflict',
+      opts.teams?.length
+        ? `The showcase's race needs at least two teams' cars, and --teams names ${shown.length === 1 ? 'one' : 'none'}: name 2 to ${SHOWCASE_MAX_TEAMS} sessions.`
+        : `The showcase needs at least two closed teams to race; there ${shown.length === 1 ? 'is one' : `are ${shown.length}`}.`,
     );
   const race = await teamRace(p, {
     session_ids: shown.map((r) => r.session_id),
