@@ -1692,15 +1692,39 @@
 
 /* Room for the outcome board's progress column: a narrower team column and vote columns. */
 .bd-w-id {
-  width: 232px;
+  width: 244px;
 }
 
 .bd-w-vote {
-  width: 46px;
+  width: 48px;
 }
 
 .bd-w-prog {
+  width: 56px;
+}
+
+/* Room for the name: the team cell's parts sit closer, the kind narrower. */
+.bd-id__in {
+  gap: 6px;
+}
+
+.bd-final {
   width: 60px;
+}
+
+.bd-kind {
+  width: 76px;
+}
+
+/* The teamwork and monitors boards are not about the result: the team cell keeps the name and kind. */
+[data-board='teamwork'] .bd-w-id,
+[data-board='monitors'] .bd-w-id {
+  width: 184px;
+}
+
+[data-board='teamwork'] .bd-final,
+[data-board='monitors'] .bd-final {
+  display: none;
 }
 
 .bd-w-tw {
@@ -1708,7 +1732,7 @@
 }
 
 .bd-w-tw--wide {
-  width: 70px;
+  width: 66px;
 }
 
 /* A measure's name in full, on two lines where it needs them. */

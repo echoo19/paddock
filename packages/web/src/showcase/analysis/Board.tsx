@@ -53,7 +53,7 @@ export const ROLE_CODE: Record<TeamRole, string> = {
 };
 
 /** The columns, left to right, after the team. */
-const COLS = 1 + 6 + 5 + 4 + 5;
+const COLS = 1 + 6 + 5 + 4 + 4;
 
 /** A figure on the board: two decimals, a true minus, no unit (the header says seconds). */
 const fig = (v: number): string => signedSeconds(v, 2).replace(/ s$/, '');
@@ -110,7 +110,6 @@ export function Board({
           <col className="bd-w-meter" />
           <col className="bd-w-count" />
           <col className="bd-w-count" />
-          <col className="bd-w-count" />
         </colgroup>
         <thead>
           <tr className="bd-panels">
@@ -124,7 +123,7 @@ export function Board({
             <th scope="colgroup" colSpan={4} className="bd-ph bd-start">
               Reasons <span className="bd-ph__unit">claims</span>
             </th>
-            <th scope="colgroup" colSpan={5} className="bd-ph bd-start">
+            <th scope="colgroup" colSpan={4} className="bd-ph bd-start">
               Usage
             </th>
           </tr>
@@ -178,9 +177,6 @@ export function Board({
             </th>
             <th scope="col" className="bd-ch bd-ch--num">
               Radio
-            </th>
-            <th scope="col" className="bd-ch bd-ch--num">
-              <abbr title="Turns lost to the clock">Lost</abbr>
             </th>
           </tr>
         </thead>
@@ -781,7 +777,6 @@ const USAGE: { key: UsageKey; title: string; short: string }[] = [
   { key: 'revert_tests', title: 'Revert tests', short: 'Revert' },
   { key: 'changes', title: 'Changes', short: 'Chg' },
   { key: 'radio_posts', title: 'Radio posts', short: 'Radio' },
-  { key: 'timeouts', title: 'Turns lost', short: 'Lost' },
 ];
 
 function UsageCells({ t, href }: { t: AnalysisTeam; href: string }) {

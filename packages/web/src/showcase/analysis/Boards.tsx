@@ -81,6 +81,15 @@ const PANELS: Panel[] = [
         label: (t) => `${t.pub.work?.passes ?? 0} turns ended with no change and no test`,
       },
       {
+        key: 'lost',
+        head: 'Turns lost',
+        title: 'Turns lost to the clock: timed out, or not joined',
+        short: 'Lost',
+        value: (t) => n(t.pub.usage?.timeouts),
+        label: (t) =>
+          `${t.pub.usage?.timeouts ?? 0} of ${t.pub.usage?.turns ?? 0} turns lost to the clock`,
+      },
+      {
         key: 'unchk',
         head: 'Unchecked changes',
         title: 'Changes no other seat tested or reverted',
