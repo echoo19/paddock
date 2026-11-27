@@ -155,13 +155,13 @@ function Shell({ health }: { health: Resource<HealthResponse> }) {
       standings: pageTitle('Standings'),
       workshop: pageTitle('Workshop'),
       'lab-car-change': pageTitle('Car change'),
-      showcase: pageTitle('Showcase'),
+      showcase: pageTitle(ds.kind === 'fixtures' ? 'Showcase' : 'Not found'),
       teams: pageTitle('Teams'),
       team: pageTitle('Team'),
       'not-found': pageTitle('Not found'),
     };
     document.title = titles[route.name];
-  }, [route.name]);
+  }, [route.name, ds.kind]);
 
   // A new screen opens at its top; back or forward puts the reader where they were on it.
   const scroll = useRef({ at: href(route), name: route.name, y: 0 });
@@ -291,7 +291,11 @@ function Shell({ health }: { health: Resource<HealthResponse> }) {
           {route.name === 'standings' ? <StandingsScreen /> : null}
           {route.name === 'workshop' ? <WorkshopScreen session={route.session} /> : null}
           {route.name === 'lab-car-change' ? <CarChangeLab /> : null}
-          {route.name === 'showcase' ? <ShowcaseScreen sub={route.sub} /> : null}
+          {/* The app's showcase is the fixture bundle: only in fixture mode. A live app never
+              shows fixture data, and the stored sessions' showcase is `gt3 export-showcase`. */}
+          {route.name === 'showcase' && ds.kind === 'fixtures' ? (
+            <ShowcaseScreen sub={route.sub} />
+          ) : null}
           {route.name === 'teams' ? <TeamsScreen tab={route.tab} section={route.section} /> : null}
           {route.name === 'team' ? (
             <TeamScreen
@@ -302,11 +306,11 @@ function Shell({ health }: { health: Resource<HealthResponse> }) {
               key={route.id}
             />
           ) : null}
-          {route.name === 'not-found' ? (
+          {route.name === 'not-found' || (route.name === 'showcase' && ds.kind !== 'fixtures') ? (
             <div className="page" data-testid="screen-not-found">
               <EmptyState
                 icon={FileX}
-                title={`No page at ${route.path}`}
+                title={`No page at ${route.name === 'not-found' ? route.path : window.location.hash.slice(1).split('?')[0]}`}
                 action={
                   <Link to={{ name: 'home' }} className="btn">
                     Go home

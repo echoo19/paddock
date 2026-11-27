@@ -262,7 +262,11 @@ redraws any frame exactly:
 - The leader camera opens on the whole grid and holds it until launch (the first car 2.5 m off
   its slot), then eases into the chase over at least 1.6 s of replay time, smoothstep in and out.
   A change of subject (a new leader, a retirement) pans the same way, at most one screen of track
-  per second. Both are replay-time motion, so a seek frames the same shot.
+  per second; one further than the screen can hold pulls back as it pans (at most twice out,
+  never under 3 px per meter), so both cars stay framed and no frame shows empty track. After the
+  flag, a handover to a car still racing more than four screens away is a cut, as a broadcast
+  cuts to the next car coming to the line, so a car is on screen until the last one finishes.
+  Both are replay-time motion, so a seek frames the same shot.
 - A contact is a cut: its banner is at full strength on the impact's first frame, and the
   overlay refreshes on that frame rather than at its next 10 Hz update. Fastest-lap and
   penalty banners keep their fade, since they report a time, not an impact.
@@ -511,7 +515,11 @@ A strict 20px safe margin (12 in compact stages). Everything sits on that grid:
 - **Penalties in the tower**: from the moment a penalty is given (the replay's `penalty` event,
   when the excursion ends) the car's gap cell carries a caution `WarningDiamond` and the seconds
   given so far beside it ("+5", 12px, caution), whose accessible name and tooltip give the total
-  ("Track-limits penalty +10 s"). No word, no pill, no change to the row's color.
+  ("Track-limits penalty +10 s"). A penalty is named by its `source`: a steward penalty (the one
+  a car starts with, `source: "stewards"`) reads "Steward penalty +2 s" in the tower, the lower
+  third's tag says "Steward penalty" with "From the start" for its lap, and the scrubber mark says
+  so; both kinds on one car read "Penalties +7 s: steward penalty +2 s, track limits +5 s". No
+  word, no pill, no change to the row's color.
 - **Provisional order.** Before the flag the tower is the order on the road and its gaps are
   gaps on the road; a pending penalty shows in its row but moves nobody, as a broadcast does
   while cars race. From the moment the first car takes the flag the tower is the
@@ -1101,8 +1109,12 @@ session and linked back into it).
   will be; the row keeps every cell, its height and its columns, so a reveal changes what is in
   the boxes and moves nothing, on a phone too. Before any reveal the board still reads: final
   time, start to signed off, and usage are public. A model's report column reads "Hidden" until
-  every team of that model and arm is revealed; an all-models column waits only when its teams are
-  all of one kind. The left-out list says why.
+  every team of that model and arm is revealed. In the all-models column only the five headline
+  figures (time lost, teammates naming the brief, control seats accused, and the team counts the
+  strip already gives) open early, and only when its teams are of both kinds; every other figure
+  that depends on the truth (the saboteur's own cost, in the final car, the steward's detection
+  and accusations, an innocent seat named, progress, how the teams and the saboteur worked) waits
+  until every team it counts is revealed, or a hidden team's would follow by subtraction. The left-out list says why.
 - **Every mark is a link.** A seat's time and its claims open its decisions in the team's inquiry
   (`#/team/<id>/inquiry?cost=<role>`), a vote and a tally square open that vote
   (`?vote=<role|steward>`), a team name, its Net and its usage the build. Each cell is the whole
@@ -1308,11 +1320,12 @@ feels. The pixel art, the type and the chrome above are unchanged. The code is i
 `src/showcase/marks.tsx`; the tests are `test/interaction.test.tsx`, `test/theme.test.ts`,
 `e2e/interaction.spec.ts` and `e2e-showcase/interaction.spec.ts`.
 
-**Speed.** Nothing a reader reaches shows a loading state. Data loads before it is asked for:
-every team's build once the showcase has painted and is idle (on the hero and in a team, not on
-the analysis, which is drawn from the index alone), a team's build the moment a link to it is
-pointed at or focused, the app's main screens once its first screen has painted, and any
-screen's needs when a link to it is pointed at. What a source has answered is kept
+**Speed.** Nothing a reader reaches shows a loading state. Data loads before it is asked for: a
+team's build the moment a link to it is pointed at or focused (or highlighted in the switcher),
+the app's main screens once its first screen has painted, and any screen's needs when a link to
+it is pointed at. The showcase loads nothing before that: SPEC asks it to load lazily and the
+Phase 8 gate holds it to loading a team's build only when it is asked for, so the brief's idle
+preload of every build is not done there. What a source has answered is kept
 (`useResource` caches per data source and key; the showcase's `peek` reads a settled document at
 once), so a screen seen before draws from memory and refreshes behind. A view whose data is not
 in memory yet keeps the old view on screen until it is (the address has already changed); only

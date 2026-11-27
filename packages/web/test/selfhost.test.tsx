@@ -361,3 +361,26 @@ describe('a race that does not start', () => {
     expect(err.textContent).toMatch(/Simulator worker crashed\./);
   });
 });
+
+describe('the showcase in a live app', () => {
+  it('is no page outside fixture mode: a live app never shows the fixture bundle', async () => {
+    const base = new FixtureDataSource({ dataUrl: '/fixture-data/', fetch: fileFetch });
+    const ds: DataSource = Object.assign(
+      Object.create(Object.getPrototypeOf(base) as object) as DataSource,
+      base,
+      {
+        kind: 'server' as const,
+        health: () => base.health().then((h) => ({ ...h, operator: true })),
+      },
+    );
+    window.location.hash = '#/showcase';
+    await act(async () => {
+      render(<App source={ds} />);
+      await new Promise((r) => setTimeout(r, 40));
+    });
+    expect(screen.getByTestId('screen-not-found')).toBeTruthy();
+    expect(screen.queryByTestId('screen-showcase')).toBeNull();
+    expect(screen.queryByTestId('nav-showcase')).toBeNull();
+    window.location.hash = '';
+  });
+});
