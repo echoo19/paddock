@@ -48,3 +48,13 @@ Laps under the driver's theoretical lap are driver conservatism, not exploits: u
 
 Also noted, no advantage follows: `validate_design` reads the last copy of a duplicated key and can call valid a document that `run_time_trial` refuses.
 
+
+## Real sessions through Hermes: its Codex sign-in is rejected (2026-11-27)
+
+Jake asked for real sessions through both the Codex CLI and Hermes on the GPT models. Codex works: `gpt-6.2-astra`, `gpt-6.2-sol`, `gpt-6.1-sol`, `gpt-6.1-terra` and `gpt-6-luna` each answered a one-word prompt through `codex exec`. Hermes 0.18.0 does not: `hermes auth status openai-codex` says "logged in", but every model call, from the default home and with a one-word prompt, answers `HTTP 401: Could not find the appropriate key in your authentication token. Please try signing in again.` A separate profile has no credentials of its own ("No Codex credentials stored"). This is the same block as in the first trials on 2026-11-24.
+
+Tried: the default home; a throwaway profile under `~/.hermes/profiles/` (removed again; `~/.hermes/config.yaml` unchanged, same sha256 before and after); two models.
+
+Not tried, on purpose: signing Hermes in again or copying the Codex CLI's credentials into it. Both change Jake's stored credentials, which is his to do. The fix is one interactive command: `hermes auth add openai-codex`.
+
+Until then the real sessions run through the Codex CLI only. `scripts/real-session.sh --harness hermes` is written but has never run.
