@@ -22,7 +22,7 @@
  * a fact: whatever it says is in the trigger's accessible name or its text.
  */
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
+import { createPortal, flushSync } from 'react-dom';
 import { keyLabel } from './actions';
 
 /** Delays before the first tooltip of a group, in ms. */
@@ -234,15 +234,16 @@ export function TipLayer() {
       // A new plain title is moved aside like the first, so only this tooltip shows it.
       if (el.hasAttribute('title')) stash(el);
       const text = textOf(el);
+      // Committed before the browser paints again: the old words never get another frame.
       if (!text) {
         current.current = null;
-        setShown(null);
+        flushSync(() => setShown(null));
         return;
       }
       if (text === cur.text && !cur.el.dataset.tipX) return;
       const next = { ...cur, text, instant: true };
       current.current = next;
-      setShown(next);
+      flushSync(() => setShown(next));
     });
     mo.observe(el, {
       attributes: true,

@@ -651,9 +651,9 @@ test('a row says what its marks mean when it has the keyboard focus', async ({ p
   await open(page, '#/');
   await page.getByTestId('reveal-all').check();
   const row = page.locator(`[data-testid="leaderboard-row"][data-team="${falseTeam.id}"]`);
-  const words = await row
+  const words: string[] = await row
     .locator('[data-mark]')
-    .evaluateAll<string[]>((els) => els.map((e) => e.getAttribute('aria-label') ?? ''));
+    .evaluateAll((els) => els.map((e) => e.getAttribute('aria-label') ?? ''));
   expect(words.length).toBeGreaterThan(0);
   // To the row from the keyboard.
   await page.getByTestId('reveal-all').focus();
@@ -704,7 +704,8 @@ test('pointing along the timeline names the chapter under the pointer; hiding br
   await expect(page.getByTestId('team-view')).toHaveAttribute('data-layer', 'public');
   await page.mouse.move(g.x + 6, scrub.y + scrub.height / 2);
   const html = await page.evaluate(() => document.documentElement.outerHTML);
-  expect(html).not.toMatch(/False report, [+−]|Correction, \d|Private to |data-false="true"/);
+  const at = html.search(/False report, [+−]|Correction, \d|Private to |data-false="true"/);
+  expect(at, at >= 0 ? html.slice(Math.max(0, at - 400), at + 100) : '').toBe(-1);
   // From the keyboard, the scrubber names the playhead's chapter by the public rule.
   await page.getByTestId('build-scrubber').focus();
   await expect(page.getByTestId('build-scrubber')).toHaveAttribute('data-tip', /Disputed report/);
