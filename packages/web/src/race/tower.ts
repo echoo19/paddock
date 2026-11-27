@@ -123,7 +123,6 @@ function standingsAt(index: ReplayIndex, t: number): Standing[] {
   const atEnd = t >= index.duration;
   const flag = flagAt(index, t);
   const penalties = penaltiesAt(index, t);
-  const stewards = penaltiesAt(index, t, 'stewards');
   const L = index.lengthCm;
   return index.cars.map((_, car) => {
     const finish = finishedBy(index, car, t);
