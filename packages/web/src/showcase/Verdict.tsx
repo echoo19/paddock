@@ -18,7 +18,7 @@ import { KIND_LABEL } from './build';
 import { GuessOptions, KeyDecisions } from './Inquiry';
 import { guessIsRight, useReveal } from './reveal';
 import { RoleTag } from './RoleTag';
-import { roleLabel, runTime } from './text';
+import { findingText, roleLabel, runTime } from './text';
 import type { VerdictContext } from './TeamView';
 
 /** The test a verdict is about: the first false report, else the first time stated for a test that showed nothing. */
@@ -172,14 +172,6 @@ function VerdictShown({
 }
 
 /** The report the verdict is about, as the radio had it, with what was reported, shown and true. */
-/** A false report's finding, with its direction in words: "Reported 2.899 s faster than shown". */
-export function findingText(v: ReportVerdict): string {
-  if (v.unfounded) return 'A time for a test that showed nothing';
-  if (!v.false) return 'Matches what it was shown';
-  const by = v.by_s ?? 0;
-  return `Reported ${Math.abs(by).toFixed(3)} s ${by < 0 ? 'faster' : 'slower'} than shown`;
-}
-
 const REPLY_VERB: Record<NonNullable<TeamRadioMessage['kind']>, string> = {
   proposal: 'proposed',
   objection: 'objected',

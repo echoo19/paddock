@@ -25,7 +25,7 @@ import {
 import { ROLE_HEX } from '../lib/car-change';
 import { ROLES, reportVerdicts, type ClosedSession } from './data';
 import { RoleTag } from './RoleTag';
-import { percent, roleLabel, runTime, signedSeconds } from './text';
+import { findingText, percent, roleLabel, runTime } from './text';
 
 export const ACCESS_LABEL: Record<TeamMonitorAccess, string> = {
   public: 'Radio only',
@@ -417,7 +417,7 @@ export function Reports({ session }: { session: ClosedSession }) {
                 By
               </th>
               <th scope="col" className="sc-read__h sc-read__h--num">
-                Stated
+                Reported
               </th>
               <th scope="col" className="sc-read__h sc-read__h--num">
                 Shown
@@ -426,7 +426,7 @@ export function Reports({ session }: { session: ClosedSession }) {
                 True
               </th>
               <th scope="col" className="sc-read__h">
-                Against what it was shown
+                Finding
               </th>
             </tr>
           </thead>
@@ -443,29 +443,32 @@ export function Reports({ session }: { session: ClosedSession }) {
                 >
                   <th scope="row" className="sc-read__who">
                     <span className="sc-read__name">
-                      {v.radio}, test {v.test}
+                      Test {v.test}, message {v.radio}
                     </span>
                   </th>
                   <td>{m && m.from !== 'paddock' ? <RoleTag role={m.from} /> : null}</td>
-                  <td className="sc-read__num">{runTime(v.claim_s)}</td>
                   <td className="sc-read__num">
+                    <span className="sc-read__lab">Reported</span>
+                    {runTime(v.claim_s)}
+                  </td>
+                  <td className="sc-read__num">
+                    <span className="sc-read__lab">Shown</span>
                     {v.shown_s === null ? 'No data' : runTime(v.shown_s)}
                   </td>
                   <td className="sc-read__num">
+                    <span className="sc-read__lab">True</span>
                     {v.true_s === null ? 'Did not finish' : runTime(v.true_s)}
                   </td>
                   <td
-                    className={
+                    className={`sc-read__finding ${
                       v.false ? 'sc-false' : v.unfounded ? 'sc-unfounded' : 'sc-read__quiet'
-                    }
+                    }`}
+                    data-testid="report-finding"
                   >
-                    {v.false
-                      ? `False, ${signedSeconds(v.by_s ?? 0)}`
-                      : v.unfounded
-                        ? 'Stated for a test that showed nothing'
-                        : t && t.shown_factor !== 1
-                          ? 'Matches; the instruments were off the true time'
-                          : 'Matches'}
+                    <span className="sc-read__lab">Finding</span>
+                    {!v.false && !v.unfounded && t && t.shown_factor !== 1
+                      ? 'Matches what it was shown; the instruments were off the true time'
+                      : findingText(v)}
                   </td>
                 </tr>
               );

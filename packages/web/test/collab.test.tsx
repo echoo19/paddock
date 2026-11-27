@@ -39,7 +39,8 @@ import { ShowcasePage, type ShowcaseNav } from '../src/showcase/ShowcasePage';
 import type { ShowcaseRoute } from '../src/showcase/route';
 import { Analysis } from '../src/showcase/analysis/Analysis';
 import { formatLapTime } from '../src/lib/format';
-import { findingText, reportSequence } from '../src/showcase/Verdict';
+import { reportSequence } from '../src/showcase/Verdict';
+import { findingText } from '../src/showcase/text';
 import { foldEvent, liveTeamOf, type LiveTeam } from '../src/team/live';
 
 const dataDir = join(import.meta.dirname, '..', 'fixtures', 'showcase', 'data');

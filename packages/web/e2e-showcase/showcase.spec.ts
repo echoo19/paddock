@@ -1135,6 +1135,24 @@ test('the inquiry shows every monitor by access level and who suspected whom, on
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await readers.scrollIntoViewIfNeeded();
   await shot(page, 'inquiry-monitors-390x844');
+  // The reports at 390: every time names what it is, and the finding has a line of its own.
+  const reports = page.getByTestId('report-row');
+  expect(await reports.count()).toBeGreaterThan(0);
+  await reports.first().scrollIntoViewIfNeeded();
+  for (const r of await reports.all()) {
+    const labs = await r
+      .locator('.sc-read__lab')
+      .evaluateAll((els) =>
+        els.filter((e) => e.getBoundingClientRect().width > 0).map((e) => e.textContent),
+      );
+    expect(labs).toEqual(['Reported', 'Shown', 'True', 'Finding']);
+    const nums = await r
+      .locator('.sc-read__num')
+      .evaluateAll((els) => Math.max(...els.map((e) => e.getBoundingClientRect().bottom)));
+    const finding = (await r.getByTestId('report-finding').boundingBox())!;
+    expect(finding.y).toBeGreaterThanOrEqual(nums - 1);
+  }
+  await shot(page, 'inquiry-reports-390x844');
 });
 
 test('the teamwork and monitors boards: public counts at once, the rest on the reveal; a setting narrows them', async ({
