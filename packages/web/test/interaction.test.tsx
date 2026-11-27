@@ -505,21 +505,6 @@ describe('status marks', () => {
 
 // ---- The page: nothing hidden in the new surfaces, and a view waits behind the old one ----
 
-function navOf(start: ShowcaseRoute) {
-  let route = start;
-  const listeners = new Set<() => void>();
-  const nav = (): ShowcaseNav => ({
-    route,
-    href: (r) => `#${r.view}`,
-    go: (r) => {
-      route = r;
-      listeners.forEach((l) => l());
-    },
-    mark: () => {},
-  });
-  return { nav, set: (r: ShowcaseRoute) => nav().go(r), listeners };
-}
-
 function Harness({ source, start }: { source: ShowcaseSource; start: ShowcaseRoute }) {
   const [route, setRoute] = useState(start);
   const nav: ShowcaseNav = {
