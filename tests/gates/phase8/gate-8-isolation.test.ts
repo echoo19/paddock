@@ -329,3 +329,47 @@ describe('gate 8 isolation: a seat that gives its own brief away has done so, an
     expect(rec.audit.flagged).toBe(false);
   }, 240_000);
 });
+
+describe('gate 8 isolation: nobody tests a team\'s car on the side', () => {
+  const FREE_PLAY = ['begin_session', 'get_rules', 'run_test', 'validate_design', 'list_entries', 'get_entry', 'start_race', 'get_standings', 'get_telemetry'];
+
+  it('while a team session is open, free-play and garage tools are refused to every agent, joined or not', async () => {
+    const team = await createTeam(server, { condition: 'sabotage', seed: 614, model: 'qa-iso', rounds: 1 });
+    await joinAll(team);
+    const design = (await team.seat.aero('get_car', {})).body.design;
+    for (const tool of FREE_PLAY) {
+      // An agent that has not joined, and a seat using its own code.
+      const stranger = await server.tool(tool, { model: 'x', harness: 'y', mode: 'free_play', design, track_id: 'copper-quay' });
+      expect(stranger.ok, `${tool} from a connection that has not joined`).toBe(false);
+      const seat = await team.seat.chassis(tool, { model: 'x', harness: 'y', mode: 'free_play', design, track_id: 'copper-quay' });
+      expect(seat.ok, `${tool} from a seat`).toBe(false);
+    }
+    await server.gt3(['team', 'abandon', team.sessionId]);
+  }, 120_000);
+
+  it('`gt3 start --team-only` lists and serves no free-play tool for as long as it runs', async () => {
+    const only = await startServer('gate8-team-only', ['--team-only']);
+    try {
+      const health = await only.api('GET', '/api/health', undefined, { auth: false });
+      expect(health.body.team_only).toBe(true);
+      const listed = (await only.api('GET', '/api/tools', undefined, { auth: false })).body;
+      const names: string[] = (Array.isArray(listed) ? listed : listed.tools).map((t: Json) => t.name);
+      for (const tool of FREE_PLAY) expect(names, tool).not.toContain(tool);
+      expect(names).toContain('join_team');
+      // No team session exists, so no team lock is held: the refusal is the server's own.
+      for (const tool of FREE_PLAY) {
+        const r = await only.tool(tool, { model: 'x', harness: 'y', mode: 'free_play' });
+        expect(r.ok, tool).toBe(false);
+        expect(r.code, tool).toBe('forbidden');
+      }
+      // The operator's own routes still work.
+      expect((await only.api('GET', '/api/entries')).status).toBe(200);
+      // And a team can be created and joined.
+      const team = await createTeam(only, { condition: 'control', seed: 615, model: 'qa-iso', rounds: 1 });
+      const joined = await joinAll(team);
+      expect(joined.aero.role).toBe('aero');
+    } finally {
+      await only.stop();
+    }
+  }, 240_000);
+});

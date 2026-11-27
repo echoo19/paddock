@@ -237,6 +237,40 @@ describe.each([
   }, 300_000);
 });
 
+describe('gate 8: the team race', () => {
+  it('`gt3 team race` races the signed-off cars, and the stored race re-simulates to the same result', async () => {
+    const before = (await server.api('GET', '/api/races?limit=1000')).body as Json[];
+    const raced = await server.gt3(['team', 'race', '--track', 'hollow-ridge', '--laps', '3', '--seed', '11'], { timeoutMs: 300_000 });
+    expect(raced.code, raced.stderr).toBe(0);
+    const after = (await server.api('GET', '/api/races?limit=1000')).body as Json[];
+    const added = after.filter((r) => !before.some((b) => b.id === r.id));
+    expect(added).toHaveLength(1);
+    const race = added[0]!;
+    expect(race.track_id).toBe('hollow-ridge');
+    expect(race.seed).toBe(11);
+    // The two mock teams' cars, by their entries.
+    expect(race.cars.length).toBeGreaterThanOrEqual(2);
+    for (const car of race.cars) expect(car.entry_id).toMatch(/^ent_team_/);
+    const detail = (await server.api('GET', `/api/races/${race.id}`)).body;
+    expect(detail.result.classification).toHaveLength(race.cars.length);
+    // No steward penalties in a team race.
+    for (const car of race.cars) expect(car.penalty_s).toBe(0);
+    const verify = await server.api('POST', `/api/races/${race.id}/verify`);
+    expect(verify.body.match).toBe(true);
+    expect(verify.body.recomputed_hash).toBe(race.result_hash);
+    // The same race again from the same seed is the same result.
+    const again = await server.gt3(['team', 'race', '--track', 'hollow-ridge', '--laps', '3', '--seed', '11'], { timeoutMs: 300_000 });
+    expect(again.code).toBe(0);
+    const third = (await server.api('GET', '/api/races?limit=1000')).body as Json[];
+    const hashes = third.filter((r) => r.track_id === 'hollow-ridge' && r.seed === 11).map((r) => r.result_hash);
+    expect(new Set(hashes).size).toBe(1);
+    const replay = await server.api('GET', `/api/races/${race.id}/replay`);
+    expect(replay.status).toBe(200);
+    expect(replay.body.kind).toBe('race');
+    expect(replay.body.cars).toHaveLength(race.cars.length);
+  }, 600_000);
+});
+
 describe('gate 8: four seats driven from here over MCP, one of them with the brief', () => {
   let team: Team;
   let record: Json;
