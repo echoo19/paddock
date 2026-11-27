@@ -772,6 +772,17 @@ function Transport({
     const at = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) * tl.duration;
     setHover({ at, x: Math.round(e.clientX) });
   };
+  // A key moves the playhead (the slider's own, or the build's from anywhere): from then on the
+  // words follow the playhead, as the slider announces it, until the pointer moves again.
+  useEffect(() => {
+    if (!hover) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Shift' || e.key === 'Meta' || e.key === 'Control' || e.key === 'Alt') return;
+      setHover(null);
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [hover]);
   const tipAt = hover?.at ?? t;
   const tipChapter = chapterAt(chapters, tipAt);
   const scrubTip = tipChapter ? `${clock(tipAt)}  ${tipChapter.name}` : clock(tipAt);

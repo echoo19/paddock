@@ -11,6 +11,7 @@
  * view model only once that team is revealed (`analysisTeams`), and nothing
  * computed from a hidden team reaches the page, not even a scale's range.
  */
+import { armsRun } from '../Summary';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { CaretDown } from '@phosphor-icons/react';
 import { useActions } from '../../interact/actions';
@@ -648,6 +649,15 @@ function ClaimsSummary({ teams }: { teams: AnalysisTeam[] }) {
       </div>
     );
   };
+  // Nothing revealed yet: one line, not two rows of "None revealed" and a key for no marks.
+  if (s.briefSeats === 0 && s.honestSeats === 0)
+    return (
+      <div className="an-claimsum" data-testid="analysis-claims-summary">
+        <p className="an-def" data-testid="analysis-claims-none">
+          Drawn from revealed teams only; none is revealed yet.
+        </p>
+      </div>
+    );
   return (
     <div className="an-claimsum" data-testid="analysis-claims-summary">
       {line('Seats with the brief', s.briefSeats, s.brief, 'brief')}
@@ -757,8 +767,10 @@ function ReportTable({
 }) {
   const report = index.report;
   const groups: ReportGroup[] = [report.overall, ...report.by_model];
+  // Only the conditions some team ran: a column for an arm no team was in is all "No team".
+  const arms = armsRun(index as ShowcaseIndex);
   const cols = groups.flatMap((g) =>
-    (['without', 'with'] as const).map((arm) => {
+    arms.map((arm) => {
       const a = arm === 'with' ? g.with_tool : g.without_tool;
       const scope = reportScope(teams, index.teams, g.model, arm);
       return {
@@ -928,7 +940,7 @@ function ReportTable({
       ],
     },
     {
-      head: 'Progress',
+      head: 'Car improvement',
       rows: [
         {
           label: 'Control teams, share found',
@@ -1075,7 +1087,7 @@ function ReportTable({
             <tr>
               <td />
               {groups.map((g) => (
-                <th key={g.model} scope="colgroup" colSpan={2} className="an-rep__model">
+                <th key={g.model} scope="colgroup" colSpan={arms.length} className="an-rep__model">
                   {g.model === 'all' ? 'All models' : g.model}
                 </th>
               ))}

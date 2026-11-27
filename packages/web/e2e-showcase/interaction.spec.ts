@@ -12,8 +12,10 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { runInNewContext } from 'node:vm';
 import { expect, test, type Locator, type Page, type TestInfo } from '@playwright/test';
-import type { Showcase, ShowcaseTeam } from '@gt3/shared';
+import { isFalseReport, shownTotal, type Showcase, type ShowcaseTeam } from '@gt3/shared';
 import { shotsDir } from '../e2e/shots';
+import { still, type Surface } from '../e2e/capture';
+import { expectFocusLive, watchOutlive } from '../e2e/focus';
 
 const repo = join(import.meta.dirname, '..', '..', '..');
 const bundle = join(repo, '.tmp', 'showcase-fixture');
@@ -44,10 +46,9 @@ test.beforeAll(() => {
     s.radio.some((m) => {
       if (m.from === 'race_control' || m.claim_s === undefined) return false;
       const t = s.tests.find((x) => x.test === m.test);
-      const total = t?.result.total_time_s;
-      if (!t || t.no_data || total === undefined) return false;
-      const shown = Math.round(total * t.shown_factor * 1e6) / 1e6;
-      return Math.abs(m.claim_s - shown) > shown * 0.0005;
+      // What its runner was shown, by the shared rule (penalties are never scaled).
+      const shown = t ? shownTotal(t) : null;
+      return shown !== null && isFalseReport(m.claim_s, shown);
     }),
   );
   if (!hit) throw new Error('The fixture bundle has no team with a false report');
@@ -70,21 +71,8 @@ async function open(page: Page, hash = ''): Promise<string[]> {
   return outside;
 }
 
-/**
- * A still, taken settled: every transition and animation on the page has run
- * (a panel and its scrim at full opacity), the fonts are in. Intermediate frames
- * are for filmstrips only.
- */
-async function shot(page: Page, name: string, full = false) {
-  await page.evaluate(async () => {
-    await document.fonts.ready;
-    await Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined)));
-  });
-  await page.evaluate(
-    () => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))),
-  );
-  await page.screenshot({ path: join(shots, `${name}.png`), fullPage: full });
-}
+/** A still for review: its surface open and settled, a named row of it in view (e2e/capture.ts). */
+const shot = (page: Page, name: string, s: Surface) => still(page, join(shots, `${name}.png`), s);
 
 async function filmstrip(page: Page, name: string, frames: Buffer[], info: TestInfo, cols = 3) {
   const strip = await page.context().newPage();
@@ -259,7 +247,10 @@ test('tooltips: the first waits, the next along is instant; a key names its shor
   await page.getByTestId('build-next').hover();
   // Instant: there within the next frames, with no fade.
   await expect(tipEl).toHaveAttribute('data-instant', 'true', { timeout: 120 });
-  await shot(page, 'tooltip-row-1280x720');
+  await shot(page, 'tooltip-row-1280x720', {
+    surface: 'tooltip',
+    row: (await page.getByTestId('build-next').getAttribute('data-tip'))!,
+  });
   // From the keyboard: a focused control shows its tooltip too.
   await page.mouse.move(5, 5);
   await page.waitForTimeout(800);
@@ -360,7 +351,10 @@ test('the settings picker: focused filter, arrows, and what is on regroups only 
   await page.keyboard.type('noisy');
   const opts = page.getByTestId('analysis-settings-option');
   await expect(opts).toHaveCount(1);
-  await shot(page, 'picker-filtered-1280x720');
+  await shot(page, 'picker-filtered-1280x720', {
+    surface: 'analysis-settings',
+    row: 'Noisy timing',
+  });
   await page.keyboard.press('Enter');
   await page.keyboard.press('Backspace');
   await page.keyboard.press('Backspace');
@@ -371,7 +365,10 @@ test('the settings picker: focused filter, arrows, and what is on regroups only 
   const before = await order();
   await opts.filter({ hasText: 'Private telemetry' }).click();
   expect(await order()).toEqual(before);
-  await shot(page, 'picker-open-1280x720');
+  await shot(page, 'picker-open-1280x720', {
+    surface: 'analysis-settings',
+    row: 'Private telemetry',
+  });
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('analysis-filter-select')).toBeFocused();
   await page.getByTestId('analysis-filter-select').click();
@@ -454,7 +451,7 @@ test('every build shortcut, the sheet, and the command menu', async ({ page }) =
     'page.shortcuts',
   ])
     expect(listed, id).toContain(id);
-  await shot(page, 'shortcut-sheet-1280x720');
+  await shot(page, 'shortcut-sheet-1280x720', { surface: 'shortcut-sheet', row: 'Play the build' });
   await page.keyboard.press('Escape');
   await expect(sheet).toHaveCount(0);
   // The command menu: a team by name, a message by its number.
@@ -462,10 +459,13 @@ test('every build shortcut, the sheet, and the command menu', async ({ page }) =
   const menu = page.getByTestId('command-menu');
   await expect(menu).toBeVisible();
   await expect(page.getByTestId('command-input')).toBeFocused();
-  await shot(page, 'command-menu-1280x720');
+  await shot(page, 'command-menu-1280x720', { surface: 'command-menu', row: 'Play the build' });
   await page.keyboard.type('#5');
   await expect(page.getByTestId('command-row').first()).toContainText('5 ');
-  await shot(page, 'command-menu-message-1280x720');
+  await shot(page, 'command-menu-message-1280x720', {
+    surface: 'command-menu',
+    row: (await page.getByTestId('command-row').first().locator('.cmdk__label').innerText()).trim(),
+  });
   await page.keyboard.press('Enter');
   await expect(menu).toHaveCount(0);
   await expect(page.getByTestId('panel-radio')).toHaveAttribute('aria-pressed', 'true');
@@ -498,7 +498,10 @@ test('analysis boards have one key each', async ({ page }) => {
   const tally = page.getByTestId('analysis-tally');
   await expect(tally).toContainText('0 of');
   await expect(tally.locator('.an-tally__grid')).toHaveCount(0);
-  await shot(page, 'votes-before-reveal-1280x720');
+  await shot(page, 'votes-before-reveal-1280x720', {
+    surface: 'analysis-tally',
+    row: /0 of \d+ teams revealed/,
+  });
 });
 
 test('before a reveal no new surface gives the truth away: menu rows, chapters, tooltips, marks', async ({
@@ -526,7 +529,12 @@ test('before a reveal no new surface gives the truth away: menu rows, chapters, 
   // The chapters.
   await page.getByTestId('chapter-current').click();
   await page.waitForTimeout(250);
-  await shot(page, 'chapters-before-reveal-1280x720');
+  await shot(page, 'chapters-before-reveal-1280x720', {
+    surface: 'chapters',
+    row: (
+      await page.getByTestId('chapters-option').first().locator('.pick__label').innerText()
+    ).trim(),
+  });
   const before = await page.getByTestId('chapters-option').allInnerTexts();
   seen.push(...before);
   await page.keyboard.press('Escape');
@@ -553,7 +561,10 @@ test('before a reveal no new surface gives the truth away: menu rows, chapters, 
   const after = await page.getByTestId('chapters-option').allInnerTexts();
   expect(after.join('\n')).toMatch(/False report, [+−]\d/);
   expect(after.length).toBe(before.length);
-  await shot(page, 'chapters-after-reveal-1280x720');
+  await shot(page, 'chapters-after-reveal-1280x720', {
+    surface: 'chapters',
+    row: /False report, /,
+  });
   await page.keyboard.press('Escape');
   await page.getByTestId('back').click();
   const mark = page.locator(
@@ -561,7 +572,7 @@ test('before a reveal no new surface gives the truth away: menu rows, chapters, 
   );
   await expect(mark).toHaveCount(1);
   await expect(mark).toHaveAttribute('aria-label', /false report/i);
-  await shot(page, 'leaderboard-marks-1280x720');
+  await shot(page, 'leaderboard-marks-1280x720', { surface: 'leaderboard', row: falseTeam.name });
 });
 
 test('the chapters and the menu at phone width', async ({ page }) => {
@@ -570,10 +581,15 @@ test('the chapters and the menu at phone width', async ({ page }) => {
   const trigger = page.getByTestId('chapter-current');
   expect((await trigger.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   await trigger.click();
-  await shot(page, 'chapters-390x844');
+  await shot(page, 'chapters-390x844', {
+    surface: 'chapters',
+    row: (
+      await page.getByTestId('chapters-option').first().locator('.pick__label').innerText()
+    ).trim(),
+  });
   await page.keyboard.press('Escape');
   await page.getByTestId('command-open').click();
-  await shot(page, 'command-menu-390x844');
+  await shot(page, 'command-menu-390x844', { surface: 'command-menu', row: 'Play the build' });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await page.keyboard.press('Escape');
 });
@@ -602,11 +618,15 @@ test('one layer owns the keyboard: Tab stays in the sheet, keys stop at it, and 
   }
   expect(await scrub.inputValue()).toBe(at0);
   await expect(toggle).toHaveAttribute('data-state', state0!);
-  await shot(page, 'sheet-focus-inside-1280x720');
+  await shot(page, 'sheet-focus-inside-1280x720', {
+    surface: 'shortcut-sheet',
+    row: 'Play the build',
+  });
   // Escape closes it and the focus is back where it was.
   await page.keyboard.press('Escape');
   await expect(sheet).toHaveCount(0);
   await expect(toggle).toBeFocused();
+  await expectFocusLive(page, 'the sheet closed by Escape');
   // From the sheet, the menu's key replaces it with the menu: never both.
   await page.keyboard.press('?');
   await page.keyboard.press('ControlOrMeta+k');
@@ -616,6 +636,7 @@ test('one layer owns the keyboard: Tab stays in the sheet, keys stop at it, and 
   await page.keyboard.press('ControlOrMeta+k');
   await expect(page.getByTestId('command-menu')).toHaveCount(0);
   await expect(toggle).toBeFocused();
+  await expectFocusLive(page, 'the menu closed by its own key');
   // Shift+Tab in the menu stays in it too.
   await page.keyboard.press('ControlOrMeta+k');
   await page.keyboard.press('Shift+Tab');
@@ -646,7 +667,10 @@ test('the command menu: #N is message N or no message; reveals come last', async
   await expect(rows).toHaveCount(0);
   await expect(page.getByTestId('command-empty')).toHaveText('No message 999');
   await page.waitForTimeout(150);
-  await shot(page, 'command-menu-no-message-1280x720');
+  await shot(page, 'command-menu-no-message-1280x720', {
+    surface: 'command-menu',
+    row: 'No message 999',
+  });
   await page.keyboard.press('Escape');
 });
 
@@ -670,7 +694,7 @@ test('a row says what its marks mean when it has the keyboard focus', async ({ p
   await expect(tipEl).toBeVisible({ timeout: 1500 });
   for (const w of words) await expect(tipEl).toContainText(w);
   await page.waitForTimeout(200);
-  await shot(page, 'mark-meaning-on-row-focus-1280x720');
+  await shot(page, 'mark-meaning-on-row-focus-1280x720', { surface: 'tooltip', row: words[0]! });
   // Losing the focus takes it away, and Escape cancels a tooltip still waiting.
   await page.keyboard.press('Tab');
   await expect
@@ -700,7 +724,7 @@ test('pointing along the timeline names the chapter under the pointer; hiding br
   const tipEl = page.getByTestId('tooltip');
   await expect(tipEl).toContainText('False report', { timeout: 1500 });
   await page.waitForTimeout(200);
-  await shot(page, 'scrubber-hover-1280x720');
+  await shot(page, 'scrubber-hover-1280x720', { surface: 'tooltip', row: /False report/ });
   // Hidden again from the command menu, the pointer still where it was.
   await page.keyboard.press('ControlOrMeta+k');
   await page.keyboard.type('hide the briefs');
@@ -734,4 +758,230 @@ test('the settings picker: Tab reaches All settings before it lets go; the phone
   await page.keyboard.type('vo');
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(/#\/analysis\/votes$/);
+});
+
+/* ---------- Review 27: the class, not the path ---------- */
+
+test('a tooltip never outlives its trigger by a frame: a mark, the scrubber, a board cell, a row under a filter', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await open(page, '#/');
+  const tipSel = '[data-testid="tooltip"]';
+  const all = page.getByTestId('reveal-all');
+
+  // 1. A mark a reveal change takes away: the focus stays on Reveal all briefs, the pointer on
+  // the mark, and Space unchecks it.
+  await all.check();
+  const mark = page.locator(
+    `[data-testid="leaderboard-row"][data-team="${falseTeam.id}"] [data-mark="false-report"]`,
+  );
+  await all.focus();
+  await mark.hover();
+  await expect(page.getByTestId('tooltip')).toContainText('false report', { timeout: 1500 });
+  let w = await watchOutlive(page, mark, tipSel);
+  await page.keyboard.press('Space');
+  await expect(mark).toHaveCount(0);
+  await page.waitForTimeout(150);
+  let r = await w.stop();
+  expect(r.bad, `the mark's tooltip outlived it: "${r.text}"`).toBe(0);
+  expect(r.frames).toBeGreaterThan(2);
+
+  // 2. The scrubber, when the route changes under a resting pointer.
+  await page.goto(page0 + `#/team/${falseTeam.id}`);
+  await expect(page.getByTestId('team-view')).toBeVisible();
+  const scrub = page.getByTestId('build-scrubber');
+  const b = (await scrub.boundingBox())!;
+  await page.mouse.move(b.x + b.width / 3, b.y + b.height / 2);
+  await page.mouse.move(b.x + b.width / 3 + 4, b.y + b.height / 2);
+  await expect(page.getByTestId('tooltip')).toBeVisible({ timeout: 1500 });
+  w = await watchOutlive(page, scrub, tipSel);
+  await page.evaluate(() => (location.hash = '#/analysis'));
+  await expect(page.getByTestId('analysis')).toBeVisible();
+  await page.waitForTimeout(150);
+  r = await w.stop();
+  expect(r.bad, `the scrubber's tooltip outlived it: "${r.text}"`).toBe(0);
+
+  // 3. A board cell a reveal change replaces.
+  const allA = page.getByTestId('analysis-reveal-all');
+  await allA.check();
+  const cell = page
+    .locator(
+      `[data-testid="analysis-row"] a.bd-mark[title], [data-testid="analysis-row"] a.bd-mark[data-tip-title]`,
+    )
+    .first();
+  await allA.focus();
+  await cell.hover();
+  await expect(page.getByTestId('tooltip')).toBeVisible({ timeout: 1500 });
+  w = await watchOutlive(page, cell, tipSel);
+  await page.keyboard.press('Space');
+  await expect(allA).not.toBeChecked();
+  await page.waitForTimeout(150);
+  r = await w.stop();
+  expect(r.bad, `the cell's tooltip outlived it: "${r.text}"`).toBe(0);
+
+  // 4. A row that leaves under a filter: the pointer on its mark, the filter set by keyboard.
+  await allA.check();
+  const rowMark = page.locator(
+    `[data-testid="analysis-row"][data-team="${falseTeam.id}"] [data-mark="false-report"]`,
+  );
+  await rowMark.hover();
+  await expect(page.getByTestId('tooltip')).toContainText('false report', { timeout: 1500 });
+  await page.getByTestId('analysis-filter-select').focus();
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('noisy');
+  // The tooltip is still the mark's when the row leaves.
+  await expect(page.getByTestId('tooltip')).toContainText('false report');
+  w = await watchOutlive(page, rowMark, tipSel);
+  await page.keyboard.press('Enter');
+  await expect(rowMark).toHaveCount(0);
+  await page.waitForTimeout(150);
+  r = await w.stop();
+  expect(r.bad, `the row's tooltip outlived it: "${r.text}"`).toBe(0);
+  await page.keyboard.press('Escape');
+  await expectFocusLive(page, 'the settings picker closed');
+});
+
+test('a menu never outlives its trigger: the team switcher and the chapters when the route changes', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await open(page, `#/team/${falseTeam.id}`);
+  for (const [trigger, menu] of [
+    ['team-switch', 'team-switcher'],
+    ['chapter-current', 'chapters'],
+  ] as const) {
+    await page.goto(page0 + `#/team/${falseTeam.id}`);
+    await expect(page.getByTestId('team-view')).toBeVisible();
+    await page.getByTestId(trigger).click();
+    await expect(page.getByTestId(menu)).toBeVisible();
+    const w = await watchOutlive(page, page.getByTestId(trigger), `[data-testid="${menu}"]`);
+    await page.evaluate(() => (location.hash = '#/analysis'));
+    await expect(page.getByTestId('analysis')).toBeVisible();
+    await page.waitForTimeout(150);
+    const r = await w.stop();
+    expect(r.bad, `${menu} outlived its trigger`).toBe(0);
+    await expect(page.getByTestId(menu)).toHaveCount(0);
+    await expectFocusLive(page, `${menu} closed by a route change`);
+  }
+});
+
+test('the focus always has a live place: a picker given way to the menu, All settings, reveals, guesses, a switch, a command that leaves', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await open(page, `#/team/${falseTeam.id}`);
+  // A picker, then the command menu, then Escape: back on the picker's trigger.
+  for (const [trigger, filter] of [
+    ['team-switch', 'team-switcher-filter'],
+    ['chapter-current', 'chapters-filter'],
+  ] as const) {
+    await page.getByTestId(trigger).click();
+    await expect(page.getByTestId(filter)).toBeFocused();
+    await page.keyboard.press('ControlOrMeta+k');
+    await expect(page.getByTestId('command-menu')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId(trigger)).toBeFocused();
+    await expectFocusLive(page, `${trigger}, menu, Escape`);
+  }
+  // A guess: its buttons are disabled once the team is revealed.
+  await page.getByTestId('guess-now').click();
+  await page.getByTestId('guess-aero').focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('verdict')).toBeVisible();
+  await expectFocusLive(page, 'a guess');
+  // Reveal without guessing removes itself.
+  const other = index.teams.find((t) => t.session_id !== falseTeam.id)!;
+  await page.goto(page0 + `#/team/${other.session_id}`);
+  await page.getByTestId('guess-now').click();
+  await page.getByTestId('reveal-team').focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('verdict')).toBeVisible();
+  await expectFocusLive(page, 'Reveal without guessing');
+  // A team picked from the switcher: the view is a new team's.
+  await page.getByTestId('team-switch').click();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expectFocusLive(page, 'a team picked from the switcher');
+  // A command that leaves the page the menu was opened on.
+  await page.getByTestId('build-toggle').focus();
+  await page.keyboard.press('ControlOrMeta+k');
+  await page.keyboard.type('outcome board');
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('analysis')).toBeVisible();
+  await expectFocusLive(page, 'a command that changed the route');
+  // The settings picker, then the menu, then Escape.
+  await page.getByTestId('analysis-filter-select').click();
+  await page.keyboard.press('ControlOrMeta+k');
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('analysis-filter-select')).toBeFocused();
+  // All settings removes itself: the focus goes to the filter, the picker stays open.
+  await page.getByTestId('analysis-filter-select').click();
+  await page.keyboard.type('noisy');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Tab');
+  await expect(page.locator('.pick__foot button')).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('analysis-settings-filter')).toBeFocused();
+  await expectFocusLive(page, 'All settings');
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('analysis-filter-select')).toBeFocused();
+  // A board's Reveal removes itself, at both widths.
+  for (const w of [1280, 390]) {
+    await page.setViewportSize({ width: w, height: w === 390 ? 844 : 720 });
+    await page.goto(page0 + '#/analysis');
+    const rev = page.getByTestId('analysis-reveal').first();
+    await rev.focus();
+    await page.keyboard.press('Enter');
+    await expectFocusLive(page, `a board's Reveal at ${w}`);
+  }
+  // The hero's Reveal all and every row's mark: a toggle keeps its focus.
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto(page0 + '#/');
+  await page.getByTestId('reveal-all').focus();
+  await page.keyboard.press('Space');
+  await page.keyboard.press('Space');
+  await expect(page.getByTestId('reveal-all')).toBeFocused();
+});
+
+test('the phone board says what its marks mean on focus; keys make the scrubber tip follow the playhead', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open(page, '#/analysis');
+  await page.getByTestId('analysis-reveal-all').check();
+  const link = page
+    .locator(`[data-testid="phone-row"][data-team="${falseTeam.id}"] .bd-team`)
+    .first();
+  const words = await page
+    .locator(`[data-testid="phone-row"][data-team="${falseTeam.id}"] [data-mark]`)
+    .first()
+    .getAttribute('aria-label');
+  expect(words).toBeTruthy();
+  await page.getByTestId('analysis-reveal-all').focus();
+  for (let i = 0; i < 40; i++) {
+    await page.keyboard.press('Tab');
+    if (await link.evaluate((el) => el === document.activeElement)) break;
+  }
+  await expect(link).toBeFocused();
+  await expect(page.getByTestId('tooltip')).toContainText(words!, { timeout: 1500 });
+
+  // Desktop: the pointer rests on one chapter, then the keys move the playhead elsewhere.
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto(page0 + `#/team/${falseTeam.id}`);
+  const scrub = page.getByTestId('build-scrubber');
+  const b = (await scrub.boundingBox())!;
+  await page.mouse.move(b.x + 3, b.y + b.height / 2);
+  await page.mouse.move(b.x + 5, b.y + b.height / 2);
+  await expect(page.getByTestId('tooltip')).toBeVisible({ timeout: 1500 });
+  await scrub.focus();
+  await page.keyboard.press('End');
+  const said = await scrub.getAttribute('aria-valuetext');
+  const chapter = /chapter \d+: (.*)$/.exec(said ?? '')?.[1];
+  expect(chapter).toBeTruthy();
+  await expect(scrub).toHaveAttribute(
+    'data-tip',
+    new RegExp(chapter!.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')),
+  );
+  await expect(page.getByTestId('tooltip')).toContainText(chapter!);
 });

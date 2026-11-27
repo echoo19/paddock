@@ -741,6 +741,7 @@ function TeamInquiry({
                   type="button"
                   className="btn"
                   onClick={() => setAsk('confirm')}
+                  data-focus-home
                   data-testid="reveal-early"
                 >
                   Reveal early

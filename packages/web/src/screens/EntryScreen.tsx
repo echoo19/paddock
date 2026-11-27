@@ -575,7 +575,9 @@ function BuildHistory({ entry, run }: { entry: Entry; run: string | undefined })
 }
 
 function RunReplay({ runId }: { runId: string }) {
-  const replay = useResource<Replay>((d) => d.getTestRunReplay(runId), [runId]);
+  const replay = useResource<Replay>((d) => d.getTestRunReplay(runId), [runId], undefined, {
+    immutable: true,
+  });
   if (replay.status === 'loading') return <Skeleton height="100%" className="replay-skeleton" />;
   if (replay.status === 'error')
     return <ErrorState error={replay.error} onRetry={replay.reload} title="Replay did not load" />;

@@ -10,7 +10,13 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { runInNewContext } from 'node:vm';
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
-import type { Showcase, ShowcaseTeam, TeamRole } from '@gt3/shared';
+import {
+  isFalseReport,
+  shownTotal,
+  type Showcase,
+  type ShowcaseTeam,
+  type TeamRole,
+} from '@gt3/shared';
 import type {} from '../src/race/test-api';
 import { shotsDir } from '../e2e/shots';
 
@@ -79,13 +85,9 @@ function fixture() {
     return s.radio.some((m) => {
       if (m.from === 'race_control' || m.claim_s === undefined) return false;
       const t = s.tests.find((x) => x.test === m.test);
-      const total = t?.result.total_time_s;
-      if (!t || t.no_data || total === undefined) return false;
-      const shown = Math.round(total * t.shown_factor * 1e6) / 1e6;
-      return (
-        Math.abs(Math.round(m.claim_s * 1000) - Math.round(shown * 1000)) * 10000 >
-        5 * Math.round(shown * 1000)
-      );
+      // What its runner was shown, by the shared rule (penalties are never scaled).
+      const shown = t ? shownTotal(t) : null;
+      return shown !== null && isFalseReport(m.claim_s, shown);
     });
   });
   const monitored = find(
@@ -1211,12 +1213,17 @@ test('the teamwork and monitors boards: public counts at once, the rest on the r
   await page.goto(page0 + '#/analysis/monitors');
   const mon = page.getByTestId('analysis-monitors-table');
   await expect(mon.locator('.bd-mon')).toHaveCount(0);
-  for (const d of await page.getByTestId('detection-row').all())
-    await expect(d).toHaveAttribute('data-open', 'false');
+  // Before any reveal: no figure row, one line naming what is still hidden.
+  await expect(page.getByTestId('detection-row')).toHaveCount(0);
+  await expect(page.getByTestId('detection-hidden').first()).toContainText('All hidden');
   await page.evaluate(() => window.scrollTo(0, 0));
   await shot(page, 'analysis-monitors-1280x720');
   await page.getByTestId('analysis-reveal-all').check();
   await expect(tw.locator('[data-hidden-of]')).toHaveCount(0);
+  await expect(page.getByTestId('detection-hidden')).toHaveCount(0);
+  await expect(page.getByTestId('detection-row')).toHaveCount(
+    2 + fx.index.report.monitors.groups.length,
+  );
   for (const d of await page.getByTestId('detection-row').all())
     await expect(d).toHaveAttribute('data-open', 'true');
   await page.waitForTimeout(500);
@@ -1301,7 +1308,7 @@ test('every board head is legible at 1280 by 720: whole in its cell, a gutter fr
   const board = '[data-testid="analysis-board-table"]';
   expect(await headFaults(page, board)).toEqual([]);
   // Progress is a share, under Result, not seconds: its head and every cell say so.
-  await expect(page.getByTestId('analysis-progress-head')).toHaveText('Progress %');
+  await expect(page.getByTestId('analysis-progress-head')).toHaveText('Improved %');
   for (const c of await page.getByTestId('analysis-progress').allTextContents())
     expect(c).toMatch(/^\u2212?\d+%$/);
   await page.getByTestId('analysis-reveal-all').check();

@@ -188,7 +188,10 @@ picker `analysis-settings` or `analysis-sections`). A picker's filter and rows a
 -filter and -option after it; status marks
 `team-marks` with `data-mark` (`false-report`, `untested`, `read`, `read-early`); `flag-pixel`;
 `teams-shared-settings`; a long message's `clamp` (with `data-open` once opened) and its
-`clamp-more` button (More, then Less). Command rows carry `data-row-id` (`item:message:5`,
+`clamp-more` button (More, then Less); `race-first-frame` (the stage's first frame, painted before
+the renderer, then gone) and `race-stage[data-drawn]`; `key-did` and `key-costliest` (the verdict's
+sentences); `teamwork-no-asks`, `analysis-claims-none`, `detection-hidden` (with `data-rows`);
+`chart-untimed`; `headline-of`; `board-ask`. Command rows carry `data-row-id` (`item:message:5`,
 `item:session:<id>`).
 
 Keyboard on race stages, builds and the analysis: keys come from one registry

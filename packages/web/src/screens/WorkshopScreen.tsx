@@ -474,7 +474,9 @@ function SessionBody({
 }
 
 function LiveReplay({ runId, title }: { runId: string; title: string }) {
-  const replay = useResource<Replay>((d) => d.getTestRunReplay(runId), [runId]);
+  const replay = useResource<Replay>((d) => d.getTestRunReplay(runId), [runId], undefined, {
+    immutable: true,
+  });
   if (replay.status === 'loading') return <Skeleton height="100%" className="replay-skeleton" />;
   if (replay.status === 'error')
     return (

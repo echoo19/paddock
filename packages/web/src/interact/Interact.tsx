@@ -32,6 +32,7 @@ import {
 } from './actions';
 import { CommandMenu } from './CommandMenu';
 import { tip, TipLayer } from './Tooltip';
+import { ancestors, focusLive, guardFocus, returnTarget } from './focus';
 
 interface Layer {
   openMenu: (how: 'keyboard' | 'pointer') => void;
@@ -84,8 +85,14 @@ export function InteractionRoot({ children }: { children: ReactNode }) {
     for (const el of inerted.current) el.removeAttribute('inert');
     inerted.current = [];
   };
+  const openerPath = useRef<Element[]>([]);
   const show = useCallback((next: Exclude<Open, null>) => {
-    if (!openRef.current) opener.current = document.activeElement as HTMLElement | null;
+    if (!openRef.current) {
+      // Opened from inside a picker: the picker closes, so the way back is its trigger.
+      const back = returnTarget(document.activeElement);
+      opener.current = back;
+      openerPath.current = back ? ancestors(back) : [];
+    }
     openRef.current = next;
     setOpen(next);
   }, []);
@@ -99,7 +106,12 @@ export function InteractionRoot({ children }: { children: ReactNode }) {
     const back = opener.current;
     opener.current = null;
     if (back?.isConnected) back.focus({ preventScroll: true });
+    // Gone meanwhile (a reveal or a route change took it): the nearest live place it was in.
+    if (!back?.isConnected || document.activeElement !== back) focusLive(...openerPath.current);
   }, []);
+
+  // Focus never falls to the page's body when what had it is removed.
+  useEffect(() => guardFocus(), []);
 
   const layer = useMemo<Layer>(
     () => ({

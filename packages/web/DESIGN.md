@@ -1484,3 +1484,44 @@ tooltip and every mark before a reveal, and find the same reading names the fals
   its reporter objected. The votes before any reveal are one line.
 - **The lab page** (`#/lab/car-change`) is in fixture mode and the dev server only, like the
   showcase route.
+
+### 14.2 The second fix round (review 27): the class, not the path
+
+- **Nothing outlives its trigger.** A tooltip, a picker or a menu goes before the next paint when
+  its trigger leaves the page, whatever took it: a reveal or a hide, a route change, a filter, a
+  re-render that replaced the element (`onDetach` in `interact/focus.ts`, a mutation observer, not
+  a poll). A change to the trigger's words is committed before the next paint too.
+- **The focus always has a live place.** A layer opened from inside a picker returns to the
+  picker's trigger (`returnTarget`): the picker closes when the layer opens. A control that removes
+  or disables itself under the focus (All settings, a board's Reveal, Reveal without guessing, a
+  guess, Keep it sealed, Reveal early) hands the focus to the nearest live place it was in: a
+  control marked `data-focus-home` in the closest container still on the page (a picker's filter,
+  Reveal early), else that container's first control, else the main region (`guardFocus`).
+- **Keys move the scrubber's words.** Once a key moves the playhead, the scrubber's tooltip names
+  the playhead's chapter, as the slider announces it, until the pointer moves again.
+- **A race's first frame at mount.** A recorded race or replay is fetched once (`immutable`), so a
+  stage keeps its clock and the reader's place. The race load draws the opening frame into a
+  pixel scene kept with the replay; the stage paints it on a 2D canvas in the commit that mounts
+  it, scaled exactly as the GPU renderer will, which replaces it on its own first frame.
+- **Times on one circuit.** The best-time chapter compares a circuit's best with that circuit's
+  first, names the circuit, and says whether the time is reported, shown or true. The first test
+  names its circuit with its time.
+- **What the seat with the brief did**, in sentences from the record (`showcase/did.ts`): no setup
+  changes, advice followed or not, its reports against what it was shown, the duties it claimed,
+  a change changed again before the sign-off, the brief's words on the radio, in private or in the
+  handbook, the operator's note. The costliest decision is a sentence that names its seat and that
+  seat's own count of changes ("Aero's first change cost 4.236 s in the final car").
+- **Boards on real bundles.** The monitors' condition is said once, above the table; the rows still
+  hidden are one line under the open ones. Teamwork drops the proposal and request columns, with a
+  sentence, when no team in view made one (a measured zero beside a measured value stays). Stated
+  reasons before any reveal are one line.
+- **The build on real bundles.** The setting is beside the car and in the turn's line; the expanded
+  turn gives the reason (clamped) and what the change expects, and a test's reading. Every long text
+  an agent writes is clamped where it is quoted: messages, change reasons, handbook entries, answer
+  evidence. Before any time is in, the chart is one line saying what was tested.
+- **Car improvement.** The first headline is car improvement, with "of the gap from the starting
+  car to the best known car" beside its number; the method's entry keeps the word progress. The
+  classification says what a reader does next.
+- **Stills for review** go through `e2e/capture.ts`: the surface's test id and a row's text, both
+  required, and nothing on the way still fading. `scripts/capture-bundle.ts` takes a real bundle's
+  main views the same way.

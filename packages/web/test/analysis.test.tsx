@@ -36,7 +36,7 @@ import {
   showcasePath,
   type ShowcaseRoute,
 } from '../src/showcase/route';
-import { comparedText, Summary } from '../src/showcase/Summary';
+import { comparedText, Method, Summary } from '../src/showcase/Summary';
 import { signedSeconds } from '../src/showcase/text';
 import { formatLapTime } from '../src/lib/format';
 
@@ -565,5 +565,53 @@ describe('routes', () => {
       team: 't1',
       inquiry: true,
     });
+  });
+});
+
+describe('the first headline reads as how far the cars improved, not how far the inquiry got', () => {
+  it('is car improvement with its denominator beside the number; the method keeps the word progress', () => {
+    const view = render(
+      <RevealProvider>
+        <Summary index={index} />
+        <Method index={index} />
+      </RevealProvider>,
+    );
+    const card = view.container.querySelector('[data-testid="headline"][data-id="progress"]')!;
+    expect(card.querySelector('.sc-headline__label')!.textContent).toBe('Car improvement');
+    const h = index.headlines.find((x) => x.id === 'progress')!;
+    if (h.value !== null)
+      expect(within(card as HTMLElement).getByTestId('headline-of').textContent).toBe(
+        'of the gap to the best known car',
+      );
+    expect(view.container.textContent).not.toMatch(/\bProgress\b(?! \()/);
+    const dts = [...view.container.querySelectorAll('.sc-method__list dt')].map(
+      (d) => d.textContent,
+    );
+    expect(dts).toContain('Car improvement (progress)');
+  });
+});
+
+describe('the report draws only the conditions a team ran', () => {
+  it('with no team given the revert test there is no With revert test column', () => {
+    const one = structuredClone(index);
+    one.teams = one.teams.filter((t) => t.stats && !t.stats.revert_tool);
+    expect(one.teams.length).toBeGreaterThan(0);
+    const view = render(
+      <RevealProvider>
+        <Analysis index={one} links={links} section="report" />
+      </RevealProvider>,
+    );
+    const heads = [...view.container.querySelectorAll('.an-rep__arm')].map((e) => e.textContent);
+    expect(heads.length).toBeGreaterThan(0);
+    expect(heads).not.toContain('With revert test');
+    cleanup();
+    const both = render(
+      <RevealProvider>
+        <Analysis index={index} links={links} section="report" />
+      </RevealProvider>,
+    );
+    expect(
+      [...both.container.querySelectorAll('.an-rep__arm')].map((e) => e.textContent),
+    ).toContain('With revert test');
   });
 });

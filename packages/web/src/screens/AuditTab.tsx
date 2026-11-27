@@ -630,6 +630,8 @@ function GhostLaps({ claim: c }: { claim: InspectionClaim }) {
   const laps = useResource<[Replay, Replay]>(
     (d) => Promise.all([d.getInspectionRunReplay(designId), d.getInspectionRunReplay(revertedId)]),
     [designId, revertedId],
+    undefined,
+    { immutable: true },
   );
   const [solid, setSolid] = useState(DESIGN_CAR);
   const pair = useMemo(

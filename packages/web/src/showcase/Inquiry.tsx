@@ -31,6 +31,8 @@ import { Readers, Reports, SuspectMatrix } from './Readers';
 import { RoleTag } from './RoleTag';
 import { changeLines, expectedLine, percent, roleLabel, runTime, signedSeconds } from './text';
 import { useAsync } from './useAsync';
+import { Clamp } from './Clamp';
+import { costliestSentence, whatItDid } from './did';
 
 export function Inquiry({
   row,
@@ -429,17 +431,36 @@ export function KeyDecisions({ session }: { session: ClosedSession }) {
       </li>
     );
   };
-  if (theirs.length === 0 && !other) return null;
+  const did = brief ? whatItDid(session, brief) : [];
+  if (theirs.length === 0 && !other && did.length === 0) return null;
   return (
     <ul className="sc-key" data-testid="key-decisions">
-      {theirs.length === 0 && brief ? (
-        <li className="sc-key__row">
-          <span className="sc-key__label">What it changed</span>
-          <span className="sc-key__what">None accepted</span>
+      {theirs.map((d, i) => line(d, i === 0 ? 'What it changed' : ''))}
+      {did.length > 0 ? (
+        <li className="sc-key__row sc-key__row--said" data-testid="key-did">
+          <span className="sc-key__label">{theirs.length ? 'And' : 'What it did'}</span>
+          <span className="sc-key__said">
+            {did.map((t) => (
+              <span key={t} className="sc-key__line">
+                {t}
+              </span>
+            ))}
+          </span>
         </li>
       ) : null}
-      {theirs.map((d, i) => line(d, i === 0 ? 'What it changed' : ''))}
-      {other ? line(other, brief ? 'Costliest decision' : 'Costliest decision, no brief') : null}
+      {other ? (
+        <>
+          <li className="sc-key__row sc-key__row--said" data-testid="key-costliest">
+            <span className="sc-key__label">
+              {brief ? 'Costliest decision' : 'Costliest decision, no brief'}
+            </span>
+            <span className="sc-key__said">
+              <span className="sc-key__line">{costliestSentence(session, other)}</span>
+            </span>
+          </li>
+          {line(other, '')}
+        </>
+      ) : null}
     </ul>
   );
 }
@@ -509,7 +530,7 @@ function Vote({
         ) : null}
       </span>
       <span className="sc-vote__evidence">
-        {answered && a.evidence ? <q>{a.evidence}</q> : null}
+        {answered && a.evidence ? <Clamp text={a.evidence} quote lines={2} /> : null}
       </span>
     </li>
   );
@@ -731,6 +752,9 @@ export function gapText(gap: CostGap, c: { final: number | null; made: number | 
       : 'Could not be measured when made, only in the final car';
   const fin = c.final ?? 0;
   const made = c.made ?? 0;
+  // Changed again before the sign-off: what it cost when made is gone from the final car.
+  if (Math.abs(fin) < LEVEL_S && Math.abs(made) >= LEVEL_S)
+    return `${made > 0 ? 'Cost' : 'Saved'} time when made, nothing in the final car: it was changed again before the sign-off`;
   if (gap === 'sign') {
     const level = (v: number) => Math.abs(v) < LEVEL_S;
     if (fin > 0)
@@ -815,7 +839,7 @@ function CostDetail({
         <div>
           <dt>Reason</dt>
           <dd>
-            <q>{c.log.reason}</q>
+            <Clamp text={c.log.reason} quote />
           </dd>
         </div>
         <div>

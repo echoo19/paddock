@@ -22,7 +22,9 @@ interface Loaded {
 export function RaceScreen({ id }: { id: string }) {
   // The same load the shell makes ahead (prefetch.ts), so a race asked for from another
   // screen is drawn from memory and the old screen holds until it is in.
-  const res = useResource<Loaded>(LOADS.race(id).load, [id], LOADS.race(id).key);
+  const res = useResource<Loaded>(LOADS.race(id).load, [id], LOADS.race(id).key, {
+    immutable: true,
+  });
   const [showResults, setShowResults] = useState(false);
   const results = usePresence<HTMLElement>(showResults);
 
