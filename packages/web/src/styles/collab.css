@@ -2472,32 +2472,55 @@
   border-top: var(--hairline) solid var(--rule);
 }
 
-/* A team on a phone row: its name, and on the same line its kind or the Reveal that becomes it. */
+/*
+ * A team on a phone row: its name, and under it its kind or the Reveal that
+ * becomes it, in one 44px row. The Reveal's target reaches past its text to
+ * the row's height.
+ */
 .bd-pt__teamin {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--sp-2);
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
   min-height: var(--h-target);
 }
 
 .bd-pt__teamin .bd-team {
-  min-width: 0;
+  max-width: 100%;
+  height: 20px;
 }
 
 .bd-pt__teamin .bd-pt__kind {
-  flex: none;
   min-height: 0;
 }
 
 .bd-pt__teamin .bd-pt__reveal {
-  height: var(--h-target);
-  margin: 0 calc(-1 * var(--sp-1)) 0 0;
+  position: relative;
+  height: 18px;
+  margin: 0;
+  padding: 0;
+  font-size: var(--fs-micro);
+}
+
+.bd-pt__teamin .bd-pt__reveal::after {
+  content: '';
+  position: absolute;
+  inset: -13px -8px;
 }
 
 @media (max-width: 760px) {
   .bd-pt__h--team {
-    width: 136px;
+    width: 96px;
+  }
+
+  /* Five figures beside the team on 390 px: each whole, a step smaller, close to its edge. */
+  .bd-pt .bd-mark {
+    padding: 0 2px;
+  }
+
+  .bd-pt .bd-fig {
+    font-size: var(--fs-micro);
+    line-height: var(--lh-micro);
   }
 }
 

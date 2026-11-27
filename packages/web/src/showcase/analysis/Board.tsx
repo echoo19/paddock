@@ -237,7 +237,7 @@ function outcomeMeasures(
     {
       id: 'votes',
       name: 'Votes',
-      heads: [...seatHeads, { key: 'stew', text: 'Steward', title: 'Steward' }],
+      heads: [...seatHeads, { key: 'stew', text: 'Steward', title: 'Steward', w: 64 }],
       cells: (t) => {
         const tr = t.truth;
         if (!tr)

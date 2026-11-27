@@ -832,6 +832,32 @@ test('the analysis at 390 wide: one measure group across every team, nothing mov
   await page.waitForTimeout(600);
   expect(await tops()).toEqual(before);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  // Revealed, every figure of every measure is whole inside its cell, its sign included.
+  for (const m of ['time', 'votes', 'reasons', 'usage', 'result']) {
+    await page.getByTestId(`phone-measure-${m}`).click();
+    const cut = await rows.evaluateAll((els) =>
+      els.flatMap((e) =>
+        [...e.querySelectorAll<HTMLElement>('td .bd-fig')].flatMap((f) => {
+          const cell = f.closest('td')!.getBoundingClientRect();
+          const r = f.getBoundingClientRect();
+          return r.width > 0 && (r.left < cell.left - 0.5 || r.right > cell.right + 0.5)
+            ? [f.textContent]
+            : [];
+        }),
+      ),
+    );
+    expect(cut, m).toEqual([]);
+    // Every head whole and apart, every team's name whole.
+    expect(await headFaults(page, '[data-testid="analysis-board-phone"] table'), m).toEqual([]);
+    const names = await rows.evaluateAll((els) =>
+      els
+        .map((e) => e.querySelector<HTMLElement>('.bd-team__name')!)
+        .filter((n) => n.scrollWidth > n.clientWidth)
+        .map((n) => n.textContent),
+    );
+    expect(names, m).toEqual([]);
+  }
+  await page.getByTestId('phone-measure-time').click();
   // Every row is a whole 44px target, and another group of measures is one tap away.
   for (const h of await rows.evaluateAll((els) => els.map((e) => e.getBoundingClientRect().height)))
     expect(h).toBeGreaterThanOrEqual(44);

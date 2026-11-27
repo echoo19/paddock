@@ -35,7 +35,8 @@ export function GroupHead({ g, cols }: { g: AnalysisGroup; cols: number }) {
 export interface PhoneMeasure {
   id: string;
   name: string;
-  heads: { key: string; text: ReactNode; title: string }[];
+  /** `w`: a column wider than its share, for a head's longest word. */
+  heads: { key: string; text: ReactNode; title: string; w?: number }[];
   cells: (t: AnalysisTeam) => ReactNode[];
 }
 
@@ -82,7 +83,12 @@ export function PhoneBoard({
               Team
             </th>
             {m.heads.map((h) => (
-              <th key={h.key} scope="col" className="bd-pt__h">
+              <th
+                key={h.key}
+                scope="col"
+                className="bd-pt__h"
+                style={h.w ? { width: h.w } : undefined}
+              >
                 <abbr title={h.title}>{h.text}</abbr>
               </th>
             ))}

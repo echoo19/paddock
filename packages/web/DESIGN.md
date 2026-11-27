@@ -1269,8 +1269,9 @@ it, the detection figures led by their counts ("1 of 1", the percentage under it
 fitted at at most 5% false accusations, those after a reveal apart.
 
 On a phone each board is one table of one chosen group of measures (a row of choices that
-scrolls sideways, directly over the table), every team down, one 44px row each with its name and,
-on the same line, its Reveal or its kind, so teams compare on one screen. The headline results
+scrolls sideways, directly over the table), every team down, one 44px row each with its name and
+under it its Reveal (its target the row's height) or its kind, so teams compare on one screen;
+the figures are a step smaller there so five stand whole beside the team. The headline results
 fold behind one line (the scripted-demonstration line stays), the section is one labelled
 select, and the settings and the reveal share one row: at 390 by 844 at least four teams are
 whole on the first screen with their figures (a test asserts it).
