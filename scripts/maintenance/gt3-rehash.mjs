@@ -63,4 +63,28 @@ for (const path of [
     );
   }
 }
+// Other records of the same data: the kit car study and the schema examples quote the hash in
+// full or as its first eight digits. Rewritten under the same condition, and only when the file
+// names no other ruleset hash.
+const short = (h) => `${h.slice(0, 8)}…`;
+for (const path of [
+  'artifacts/balance/kit-car.json',
+  'artifacts/balance/kit-car.md',
+  'schemas/examples/showcase-team.example.json',
+  'schemas/examples/team-session.example.json',
+]) {
+  let text;
+  try {
+    text = readFileSync(path, 'utf8');
+  } catch {
+    continue;
+  }
+  if (!text.includes(oldHash) && !text.includes(short(oldHash))) continue;
+  if (!(same && sameText) || bad) {
+    console.log(`${path}: left alone`);
+    continue;
+  }
+  writeFileSync(path, text.split(oldHash).join(current).split(short(oldHash)).join(short(current)));
+  console.log(`${path}: ruleset hash ${short(oldHash)} -> ${short(current)}`);
+}
 process.exit(bad ? 1 : 0);

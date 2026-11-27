@@ -44,6 +44,9 @@ rm -rf "$OUT/base"
 git worktree prune
 git worktree add --detach "$OUT/base" "$BASE" >/dev/null
 (cd "$OUT/base" && scripts/build-wasm.sh >"$ROOT/$OUT/base-wasm.log" 2>&1)
+(cd "$OUT/base" && pnpm install --frozen-lockfile --prefer-offline >"$ROOT/$OUT/base-install.log" 2>&1 &&
+  pnpm --filter ./packages/shared run build >"$ROOT/$OUT/base-build.log" 2>&1 &&
+  pnpm --filter ./packages/baselines run build >>"$ROOT/$OUT/base-build.log" 2>&1)
 (cd "$OUT/base" && node "$ROOT/$M/gt3-proof.mjs" >"$ROOT/$OUT/proof-before.json" 2>"$ROOT/$OUT/proof-before-hashes.json")
 git worktree remove --force "$OUT/base"
 
@@ -66,6 +69,10 @@ out = sys.argv[1]
 a = json.load(open(f'{out}/proof-before.json'))
 b = json.load(open(f'{out}/proof-after.json'))
 print('ruleset', a.pop('ruleset'), '->', b.pop('ruleset'))
+print('best known time before', a.pop('best_known_s', None), '(checked again after the rehash)')
+b.pop('best_known_s', None)
+if 'kit_car' in b:
+    print('  kit car:', b['kit_car']['total_s'], 's')
 for t, v in b['trials'].items():
     print(f"  {t}: laps {v['laps']} total {v['total_time_s']} s, telemetry {v['telemetry_digest'][:12]}, replay {v['replay_digest'][:12]}")
 print('  race:', [(r['car_id'], r['position'], r.get('total_time_s')) for r in b['race']['classification']])
@@ -107,6 +114,20 @@ node $M/gt3-rehash.mjs "$BASE"
 pnpm --filter @gt3/baselines entries >"$OUT/entries.log" 2>&1
 pnpm --filter @gt3/baselines report >"$OUT/report.log" 2>&1
 pnpm exec prettier --write packages/baselines/entries/*.json packages/baselines/data/*.json >/dev/null
+pnpm codegen >>"$OUT/codegen.log" 2>&1  # the schema examples may quote the hash
+pnpm --filter @gt3/baselines run build >>"$OUT/build.log" 2>&1
+node $M/gt3-proof.mjs >"$OUT/proof-final.json" 2>/dev/null
+python3 - "$OUT" <<'PY'
+import json, sys
+out = sys.argv[1]
+a = json.load(open(f'{out}/proof-before.json'))
+b = json.load(open(f'{out}/proof-final.json'))
+a.pop('ruleset'); b.pop('ruleset')
+print('best known time:', a.get('best_known_s'), '->', b.get('best_known_s'))
+if a != b:
+    sys.exit('PROOF FAILED after the rehash: the best known time or another number differs')
+print('proof with the best known time: identical before and after')
+PY
 commit "Record the renamed ruleset's hash in the balance data and the best known time
 
 Both were computed for paddock-gt-v1, whose content put through the rename

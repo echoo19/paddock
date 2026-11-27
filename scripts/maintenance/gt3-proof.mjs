@@ -12,6 +12,7 @@ import { readFileSync, existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 // The simulator and the files are read from the current directory, so the same script measures
 // another checkout (the pre-rename base) when run from there.
@@ -87,5 +88,45 @@ hashes.race = {
   result_hash: race.result.result_hash ?? null,
   replay_hash: race.replay?.hash ?? null,
 };
+// The kit car on the team default setup (public tracks, 3 laps, the test seed of a session with
+// --seed 1, as artifacts/balance/kit-car.md), and the best known time the team sessions use. Both
+// need packages/baselines built in this checkout. The best known time is looked up by the
+// ruleset's content hash, so it is null until the recorded hash is rewritten for the new ruleset.
+const dist = join(process.cwd(), 'packages', 'baselines', 'dist');
+if (existsSync(join(dist, 'kit.js'))) {
+  const kit = await import(pathToFileURL(join(dist, 'kit.js')).href);
+  const proto = await import(pathToFileURL(join(dist, 'protocol.js')).href);
+  const bk = await import(pathToFileURL(join(dist, 'best-known.js')).href);
+  const tracks = ['copper-quay', 'hollow-ridge', 'long-reach'];
+  const design = kit.kitCarDesign();
+  const per = {};
+  let total = 0;
+  for (const t of tracks) {
+    const v = ok(
+      sim.run_time_trial(
+        JSON.stringify({
+          design,
+          ruleset,
+          track: read(`tracks/${t}.json`),
+          laps: 3,
+          seed: 821349789,
+        }),
+      ),
+    );
+    per[t] = {
+      status: v.telemetry.status,
+      total_time_s: v.telemetry.total_time_s,
+      telemetry_digest: digest(v.telemetry),
+    };
+    total += v.telemetry.total_time_s;
+  }
+  out.kit_car = { per_track: per, total_s: Math.round(total * 1000) / 1000 };
+  out.best_known_s = bk.bestKnownTime({
+    trackIds: tracks,
+    laps: 3,
+    rulesetHash: proto.contentHash(ruleset),
+    simVersion: sim.sim_version(),
+  });
+}
 console.log(JSON.stringify(out, null, 1));
 console.error(JSON.stringify(hashes));
