@@ -152,7 +152,7 @@ function VerdictShown({
             reduced={ctx.reduced}
             track={test.track_id}
             test={test.test}
-            title={`The disputed test, test ${test.test}`}
+            title={`The disputed test, test ${test.test} on ${trackName(test.track_id)}`}
             testid="disputed-chart"
           />
           <ReportEntry v={disputed} session={session} />

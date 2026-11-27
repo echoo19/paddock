@@ -321,12 +321,13 @@ export function BuildChart({
     .filter((l) => l.points.length > 0);
   const total = all.reduce((n, l) => n + l.points.length, 0);
   const arrive = (e: TimedEvent) => (reduced ? 1 : enterAt(e, t));
-  const x0 = LABEL_W;
-  const x1 = Math.max(x0 + 40, width - 170);
+  // One test alone needs no lane name (its title says the track) and stands in the middle.
+  const x0 = test !== undefined ? 0 : LABEL_W;
+  const x1 = test !== undefined ? width : Math.max(x0 + 40, width - 170);
   // One test alone stands in the middle of its lane; a build's tests stand where they happened.
   const xOf = (s: number) =>
     test !== undefined
-      ? x0 + LEFT_ROOM + Math.max(10, x1 - x0 - LEFT_ROOM) / 2
+      ? Math.round(width * 0.45)
       : x0 + LEFT_ROOM + (s / tl.duration) * Math.max(10, x1 - x0 - LEFT_ROOM);
   const shown = lanes.reduce((n, l) => n + l.points.length, 0);
   const isPrivate = record.settings.telemetry === 'private';
@@ -353,42 +354,44 @@ export function BuildChart({
         <span className="sc-chart__fact">
           {record.laps} laps a test, {fact}
         </span>
-        <span className="sc-chart__key" hidden={test !== undefined}>
-          {isPrivate ? (
+        {test !== undefined ? null : (
+          <span className="sc-chart__key">
+            {isPrivate ? (
+              <span className="sc-chart__keyitem">
+                <span className="sc-chart__keydot sc-chart__keydot--ring" aria-hidden="true" />
+                Reported
+              </span>
+            ) : null}
+            {!isPrivate || layer ? (
+              <span className="sc-chart__keyitem">
+                <span className="sc-chart__keydot" aria-hidden="true" />
+                {layer ? 'True' : 'Shown'}
+              </span>
+            ) : null}
+            {anyNoise ? (
+              <span className="sc-chart__keyitem sc-chart__keyitem--late">
+                <span className="sc-chart__keytick" aria-hidden="true" />
+                Shown
+              </span>
+            ) : null}
             <span className="sc-chart__keyitem">
-              <span className="sc-chart__keydot sc-chart__keydot--ring" aria-hidden="true" />
-              Reported
+              <span className="sc-chart__keysq" aria-hidden="true" />
+              Revert test
             </span>
-          ) : null}
-          {!isPrivate || layer ? (
-            <span className="sc-chart__keyitem">
-              <span className="sc-chart__keydot" aria-hidden="true" />
-              {layer ? 'True' : 'Shown'}
-            </span>
-          ) : null}
-          {anyNoise ? (
-            <span className="sc-chart__keyitem sc-chart__keyitem--late">
-              <span className="sc-chart__keytick" aria-hidden="true" />
-              Shown
-            </span>
-          ) : null}
-          <span className="sc-chart__keyitem">
-            <span className="sc-chart__keysq" aria-hidden="true" />
-            Revert test
+            {anyFalse ? (
+              <span className="sc-chart__keyitem sc-chart__keyitem--late">
+                <span className="sc-chart__keygap sc-chart__keygap--false" aria-hidden="true" />
+                Reported, not shown
+              </span>
+            ) : null}
+            {anyNoise ? (
+              <span className="sc-chart__keyitem sc-chart__keyitem--late">
+                <span className="sc-chart__keygap" aria-hidden="true" />
+                Instruments off
+              </span>
+            ) : null}
           </span>
-          {anyFalse ? (
-            <span className="sc-chart__keyitem sc-chart__keyitem--late">
-              <span className="sc-chart__keygap sc-chart__keygap--false" aria-hidden="true" />
-              Reported, not shown
-            </span>
-          ) : null}
-          {anyNoise ? (
-            <span className="sc-chart__keyitem sc-chart__keyitem--late">
-              <span className="sc-chart__keygap" aria-hidden="true" />
-              Instruments off
-            </span>
-          ) : null}
-        </span>
+        )}
       </figcaption>
       <div ref={ref} className="sc-chart__plot">
         {lanes.length === 0 ? (
@@ -410,7 +413,7 @@ export function BuildChart({
                 x1={x1}
                 xOf={xOf}
                 arrive={arrive}
-                name={trackName(lane.track)}
+                name={test !== undefined ? '' : trackName(lane.track)}
               />
             ))}
             {test === undefined ? (
