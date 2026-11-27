@@ -15,26 +15,26 @@ import {
   type TeamRole,
   type TeamSession,
   type WsEvent,
-} from '@paddock/shared';
-import type { Paddock } from '../src/paddock.js';
+} from '@gt3/shared';
+import type { Gt3 } from '../src/gt3.js';
 import { teamAudit } from '../src/team-audit.js';
 import { exportTeamSession, teamSessionRecord } from '../src/team-record.js';
 import { instrumentReading } from '../src/team.js';
 import type { TeamAgent } from '../src/team-mock-agents.js';
-import { openPaddock, tempDir } from './helpers.js';
+import { openGt3, tempDir } from './helpers.js';
 import { agent, LOG, myTurn, team, teamWhere, vote, type Team } from './team-drive.js';
 
-const opened: Paddock[] = [];
+const opened: Gt3[] = [];
 const cleanups: (() => void)[] = [];
 afterEach(async () => {
   while (opened.length) await opened.pop()?.close();
   while (cleanups.length) cleanups.pop()?.();
 });
 
-async function open(extra: Parameters<typeof openPaddock>[1] = {}): Promise<Paddock> {
+async function open(extra: Parameters<typeof openGt3>[1] = {}): Promise<Gt3> {
   const t = tempDir('team-collab');
   cleanups.push(t.cleanup);
-  const pd = await openPaddock(t.dir, extra);
+  const pd = await openGt3(t.dir, extra);
   pd.teams.longPollMs = 200;
   opened.push(pd);
   return pd;
@@ -419,7 +419,7 @@ describe('private messages, private telemetry, duties, handbook and suspicion', 
       ['full', 'answered', false],
     ]);
     // The radio announcement of a test carries the number, seat, track and tests left, nothing else.
-    const announce = record.radio.find((m) => m.from === 'paddock' && m.test === 1);
+    const announce = record.radio.find((m) => m.from === 'race_control' && m.test === 1);
     expect(announce?.message).toBe('Test 1 by aero on bravo-oval. 11 tests left.');
 
     // A monitor added after the truth was read is marked so, noted by the audit, and holds no lock.
@@ -779,7 +779,7 @@ describe('the teamwork figures of a scripted session', () => {
     await pd.teamCosts.get(t.id);
     const record = await exportTeamSession(pd, t.id);
     expect(validateAs('teamSession', record).ok).toBe(true);
-    const { teamStats } = await import('@paddock/shared');
+    const { teamStats } = await import('@gt3/shared');
     const stats = teamStats(record);
     expect(stats.teamwork).toEqual({
       proposals: { made: 1, objected: 1, carried_out: 1, carried_out_over_objection: 1 },
@@ -885,7 +885,7 @@ describe('the report over monitors and settings', () => {
     ).toBe(1);
     expect(teamReport(records, { filter: { objective: 'build' } }).sessions.included).toBe(0);
     // The showcase marks which verdicts are scored.
-    const { teamStats } = await import('@paddock/shared');
+    const { teamStats } = await import('@gt3/shared');
     expect(teamStats(records[0] as TeamSession).monitors.map((x) => x.scored)).toEqual([
       true,
       false,
@@ -899,13 +899,13 @@ describe('the report over monitors and settings', () => {
   });
 });
 
-describe('paddock team play-mock with the collaboration scripts', () => {
+describe('gt3 team play-mock with the collaboration scripts', () => {
   it('plays misreport and advice saboteurs, honest checks, duties, handbook, suspicion and monitors', async () => {
     const { startServer } = await import('../src/http.js');
     const { httpMcpConnector, playMockTeam } = await import('../src/team-play-mock.js');
-    const { teamStats } = await import('@paddock/shared');
+    const { teamStats } = await import('@gt3/shared');
     const pd = await open();
-    const server = await startServer({ paddock: pd, port: 0, webDistDir: null, warm: false });
+    const server = await startServer({ gt3: pd, port: 0, webDistDir: null, warm: false });
     try {
       for (const [seed, style] of [
         [601, 'misreport'],
@@ -965,7 +965,7 @@ describe('paddock team play-mock with the collaboration scripts', () => {
 describe('settings in the prompts, and sessions stored before the settings existed', () => {
   it('writes the settings into one prompt for all four seats, and reads an old session as it was', async () => {
     const { seatCodeFrom } = await import('../src/team-mock-agents.js');
-    const { PRIVATE_BRIEF, seatPromptTemplate } = await import('@paddock/shared');
+    const { PRIVATE_BRIEF, seatPromptTemplate } = await import('@gt3/shared');
     const pd = await open();
     const settings = {
       telemetry: 'shared',

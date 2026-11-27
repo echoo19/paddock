@@ -6,7 +6,7 @@
  * pinned without changing the car's outline.
  */
 import { describe, expect, it } from 'vitest';
-import type { Design } from '@paddock/shared';
+import type { Design } from '@gt3/shared';
 import {
   changeAt,
   oklabDistance,

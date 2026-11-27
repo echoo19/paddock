@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://paddock.dev/schemas/validation-result.schema.json",
+  "$id": "https://gt3.invalid/schemas/validation-result.schema.json",
   "title": "ValidationResult",
   "description": "What validate_design returns. Agents read the errors to fix a design, so every error names the field it is about.",
   "type": "object",

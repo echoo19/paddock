@@ -14,7 +14,7 @@ import { toolsFor } from './team.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import {
   OPERATOR_COOKIE,
-  PADDOCK_STANDARD_V1,
+  GT3_STANDARD_V1,
   TOOL_ERROR_STATUS,
   schemas,
   type ApiErrorBody,
@@ -26,7 +26,7 @@ import {
   SIGN_IN_PARAM,
   type ToolError,
   type WsEvent,
-} from '@paddock/shared';
+} from '@gt3/shared';
 import { createReadStream, existsSync, statSync } from 'node:fs';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo, Socket } from 'node:net';
@@ -47,7 +47,7 @@ import {
   type AuthLimitOptions,
 } from './network.js';
 import { createMcpServer, inProcessToolCaller, inProcessToolLister } from './mcp.js';
-import { PADDOCK_VERSION, type Paddock } from './paddock.js';
+import { GT3_VERSION, type Gt3 } from './gt3.js';
 import { getSessionDetail, getTestRunDetail, getTestRunRow, listSessions } from './sessions.js';
 import { callTool, scoringInfo } from './tools.js';
 import { importTranscript, readTeamAudit, TRANSCRIPT_MAX_BYTES } from './team-audit.js';
@@ -65,7 +65,7 @@ import { MAX_JSON_DEPTH, errorMessage, isRecord, jsonDepth } from './util.js';
 export const KEEP_ALIVE_MS = 65_000;
 
 export interface StartServerOptions {
-  paddock: Paddock;
+  gt3: Gt3;
   /** Default 4700. 0 picks a free port. */
   port?: number;
   host?: string;
@@ -75,7 +75,7 @@ export interface StartServerOptions {
   warm?: boolean;
   /** Extra origins allowed to call the server from a browser, e.g. the Vite dev server. */
   allowOrigins?: string[];
-  /** argv that runs the paddock CLI, for the stdio connect lines. Defaults to the built CLI in the repo. */
+  /** argv that runs the gt3 CLI, for the stdio connect lines. Defaults to the built CLI in the repo. */
   cliCommand?: string[];
   /**
    * The origin people and agents use to reach this server (reverse proxy, LAN
@@ -345,7 +345,7 @@ function parseTarget(target: string | undefined): URL | undefined {
 }
 
 function buildRoutes(
-  p: Paddock,
+  p: Gt3,
   signInLink: () => SignInLink,
   connect: (includeStdio: boolean) => ConnectInfo,
   agentKeysRequired: boolean,
@@ -366,13 +366,13 @@ function buildRoutes(
       if (!operator && auth.offersInvalidCredential(req)) auth.fail(req);
       const body: HealthResponse = {
         ok: true,
-        app: 'paddock',
-        version: PADDOCK_VERSION,
+        app: 'gt3',
+        version: GT3_VERSION,
         sim_version: p.simVersion,
         sim_backend: p.simBackend,
         ruleset: p.ruleset.id,
         ruleset_hash: p.rulesetHash,
-        protocol: PADDOCK_STANDARD_V1.id,
+        protocol: GT3_STANDARD_V1.id,
         benchmark_locked: p.benchmarkLocked(),
         team_only: p.teamOnly,
         operator,
@@ -401,7 +401,7 @@ function buildRoutes(
     'GET',
     '/api/tools',
     ({ req, res }) => {
-      const seat = req.headers['x-paddock-seat'];
+      const seat = req.headers['x-gt3-seat'];
       sendJson(res, 200, toolsFor(p, typeof seat === 'string' ? seat : undefined));
     },
     false,
@@ -420,7 +420,7 @@ function buildRoutes(
     async (ctx) => {
       const args = await ctx.body();
       // The stdio proxy names the seat its connection joined with, so a refusal is logged against it.
-      const seat = ctx.req.headers['x-paddock-seat'];
+      const seat = ctx.req.headers['x-gt3-seat'];
       const outcome = await callTool(
         p,
         param(ctx, 'tool'),
@@ -444,7 +444,7 @@ function buildRoutes(
         min_mass_kg: p.ruleset.min_mass_kg,
         costs: p.ruleset.costs,
       },
-      benchmark: PADDOCK_STANDARD_V1,
+      benchmark: GT3_STANDARD_V1,
     };
     sendJson(res, 200, body);
   });
@@ -666,7 +666,7 @@ function buildRoutes(
   add('POST', '/api/operator/teams/:id/resume', async (ctx) =>
     sendJson(ctx.res, 200, await p.teams.resumeHalted(param(ctx, 'id'))),
   );
-  // Only a session nobody has joined: `paddock team create` removes it when it cannot write the files.
+  // Only a session nobody has joined: `gt3 team create` removes it when it cannot write the files.
   add('DELETE', '/api/operator/teams/:id', (ctx) =>
     sendJson(ctx.res, 200, p.teams.discard(param(ctx, 'id'))),
   );
@@ -727,7 +727,7 @@ function buildRoutes(
       }),
     ),
   );
-  // `paddock team monitor`: a monitor for a session whose car is signed off; returns its prompt file.
+  // `gt3 team monitor`: a monitor for a session whose car is signed off; returns its prompt file.
   add('POST', '/api/operator/teams/:id/monitors', async (ctx) =>
     sendJson(ctx.res, 200, p.teams.addMonitor(param(ctx, 'id'), await ctx.body())),
   );
@@ -743,7 +743,7 @@ function buildRoutes(
       }),
     ),
   );
-  // `paddock team play-mock` marks the session before its scripted agents play: an export says demonstration.
+  // `gt3 team play-mock` marks the session before its scripted agents play: an export says demonstration.
   add('POST', '/api/operator/teams/:id/demonstration', async (ctx) => {
     const body = await ctx.body();
     const how =
@@ -853,11 +853,11 @@ function defaultCliCommand(): string[] {
   try {
     return [process.execPath, join(repoRoot(), 'packages', 'cli', 'dist', 'bin.js')];
   } catch {
-    return ['paddock'];
+    return ['gt3'];
   }
 }
 
-async function handleMcp(p: Paddock, req: IncomingMessage, res: ServerResponse): Promise<void> {
+async function handleMcp(p: Gt3, req: IncomingMessage, res: ServerResponse): Promise<void> {
   if (req.method !== 'POST') {
     // Stateless server: no standalone SSE stream and no MCP sessions to delete.
     res.writeHead(405, { 'content-type': 'application/json', allow: 'POST' });
@@ -866,7 +866,8 @@ async function handleMcp(p: Paddock, req: IncomingMessage, res: ServerResponse):
         jsonrpc: '2.0',
         error: {
           code: -32000,
-          message: 'Method not allowed. Paddock MCP is stateless: POST only.',
+          message:
+            'Method not allowed. The Project: GT3 MCP endpoint is stateless and takes POST only.',
         },
         id: null,
       }),
@@ -889,7 +890,7 @@ async function handleMcp(p: Paddock, req: IncomingMessage, res: ServerResponse):
 
 /** Starts the HTTP, WebSocket, and MCP server. Resolves once it is listening. */
 export async function startServer(options: StartServerOptions): Promise<RunningServer> {
-  const p = options.paddock;
+  const p = options.gt3;
   const host = options.host ?? DEFAULT_HOST;
   const webDir =
     options.webDistDir && existsSync(join(options.webDistDir, 'index.html'))
@@ -903,7 +904,7 @@ export async function startServer(options: StartServerOptions): Promise<RunningS
       publicOrigin = u.origin;
     } catch {
       throw new Error(
-        `--public-url ${options.publicUrl} is not an http(s) URL like https://paddock.example.com`,
+        `--public-url ${options.publicUrl} is not an http(s) URL like https://gt3.example.com`,
       );
     }
   }
@@ -1022,7 +1023,7 @@ export async function startServer(options: StartServerOptions): Promise<RunningS
         res,
         {
           code: 'forbidden',
-          message: 'Paddock only answers requests to localhost from its own pages.',
+          message: 'Project: GT3 only answers requests to localhost from its own pages.',
         },
         403,
       );
@@ -1080,8 +1081,8 @@ export async function startServer(options: StartServerOptions): Promise<RunningS
         sendError(res, {
           code: 'unauthorized',
           message:
-            'This Paddock is reachable beyond its own machine, so agents need an agent key. Ask the operator to ' +
-            'run `paddock agent-key create`, then send the key as `Authorization: Bearer <key>` ' +
+            'This Project: GT3 server is reachable beyond its own machine, so agents need an agent key. Ask the operator to ' +
+            'run `gt3 agent-key create`, then send the key as `Authorization: Bearer <key>` ' +
             '(GET /api/connect shows the exact setup for Claude Code and Codex).',
         });
         return;
@@ -1104,7 +1105,7 @@ export async function startServer(options: StartServerOptions): Promise<RunningS
             sendError(res, {
               code: 'unauthorized',
               message:
-                'This endpoint is for the Paddock operator: send the operator token (the web UI cookie, or ' +
+                'This endpoint is for the operator. Send the operator token (the web UI cookie, or ' +
                 '`Authorization: Bearer` with the token from <data>/operator-token). Agents use /api/tools or /mcp.',
             });
             return;
@@ -1154,7 +1155,7 @@ export async function startServer(options: StartServerOptions): Promise<RunningS
       if (url.pathname === '/' && req.method === 'GET') {
         res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' });
         res.end(
-          `Paddock ${PADDOCK_VERSION} is running. The web UI is not built (packages/web/dist).\n` +
+          `Project: GT3 ${GT3_VERSION} is running. The web UI is not built (packages/web/dist).\n` +
             `MCP: /mcp  API: /api/health\n`,
         );
         return;
@@ -1228,7 +1229,7 @@ export async function startServer(options: StartServerOptions): Promise<RunningS
         const hello: WsEvent = {
           type: 'hello',
           sim_version: p.simVersion,
-          protocol: PADDOCK_STANDARD_V1.id,
+          protocol: GT3_STANDARD_V1.id,
         };
         ws.send(JSON.stringify(hello));
       });

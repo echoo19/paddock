@@ -41,7 +41,7 @@ function errorOf(envelopeJson) {
   return envelope.error;
 }
 
-const ruleset = readJson('rules/paddock-gt-v1.json');
+const ruleset = readJson('rules/gt3-v1.json');
 const track = readJson('schemas/examples/track.example.json');
 const reference = readJson('schemas/examples/design.reference.json');
 const minimal = readJson('schemas/examples/design.minimal.json');
@@ -85,8 +85,8 @@ assert.equal(race.replay.events[0].type, 'start');
 assert.ok(race.replay.events.some((e) => e.type === 'finish'));
 // Grid cars start behind the line: lap -1 in the first frame.
 for (const frames of race.replay.frames) assert.equal(frames[8], -1);
-assert.equal(race.result.result_hash, '9a9976a5539d6c1efcba5e29ed29f8773f84d950dacf2a524784a0fb71b150fb');
-assert.equal(race.result.replay_hash, '97aa0f149e7be231839ca7de57a7750fa35c363728684bd101688898f925265d');
+assert.equal(race.result.result_hash, '3655197074d06c34a64fb8438048ac3b7f4d548bb2f2a3030f0b6e88513220e1');
+assert.equal(race.result.replay_hash, '002c7bc346d07e368d6e6f09ea2d040a0247e968a1c563c53949ab9cf0e2c2fa');
 const quietRace = valueOf(sim.run_race(JSON.stringify({ ...JSON.parse(raceRequest), record_replay: false })));
 assert.equal(quietRace.replay, undefined);
 assert.deepEqual(quietRace.result, race.result);
@@ -127,7 +127,7 @@ const scriptedRequest = {
 // validate_design: the examples are valid, broken designs name the field.
 const validation = valueOf(sim.validate_design(JSON.stringify(reference), JSON.stringify(ruleset)));
 assert.equal(validation.valid, true);
-// paddock-gt-v1 as frozen in Phase 3; crates/sim-core/tests/validator.rs derives the same
+// gt3-v1 as frozen in Phase 3; crates/sim-core/tests/validator.rs derives the same
 // numbers from the ruleset.
 assert.equal(validation.cost.total, 74.4);
 assert.equal(validation.cost.remaining, 25.6);
@@ -166,7 +166,7 @@ assert.equal(first, second);
 const scripted = valueOf(first);
 // Pinned in crates/sim-wasm/tests/envelope.rs as well: the native build must produce the same
 // hash. A deliberate physics change updates both and bumps SIM_VERSION.
-assert.equal(scripted.replay_hash, 'd299c13d91f1eeb63288c1d6938691fcdccd296fff500395cc0fda50056c1ed9');
+assert.equal(scripted.replay_hash, '19327a4e843745a31a942b13e29e2ba70826dc068df9477ed06fcfa45b7ee6da');
 assert.equal(scripted.replay.hash, scripted.replay_hash);
 assert.equal(scripted.replay.frame_count, 401);
 assert.equal(scripted.replay.cars[0].body, undefined);
@@ -211,7 +211,7 @@ assert.equal(trial.replay.cars[0].body, undefined);
 assert.ok(trial.replay.events.some((e) => e.type === 'finish'));
 // Pinned in crates/sim-wasm/tests/envelope.rs as well: native and WASM must agree. The hash
 // changes whenever the driver does; update both together.
-assert.equal(telemetry.replay_hash, '7785ee5db74b44b976a0ca82eb2bb0487a79f4085c922c292f7ae4432d923d84');
+assert.equal(telemetry.replay_hash, '07921ea4f83c29a217d5761daab7f7e734c89a3131ee02fda65bb9b53b1d193b');
 
 // start_offset: absent or zero is the same bytes; a real offset changes the run; out of range
 // is invalid_request.

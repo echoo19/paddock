@@ -1,13 +1,13 @@
 /**
- * Loads the ruleset, the public tracks, and the Paddock Standard v1 held-out
+ * Loads the ruleset, the public tracks, and the GT3 Standard v1 held-out
  * tracks, and computes the content hashes the evaluation cache is keyed by.
  */
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PADDOCK_STANDARD_V1, parse, type Ruleset, type Track } from '@paddock/shared';
-import type { SimEngine } from '@paddock/shared';
+import { GT3_STANDARD_V1, parse, type Ruleset, type Track } from '@gt3/shared';
+import type { SimEngine } from '@gt3/shared';
 
 /** The repo root: the directory holding pnpm-workspace.yaml, found from this file. */
 export function repoRoot(): string {
@@ -46,7 +46,7 @@ export function contentHash(value: unknown): string {
   return sha256Hex(canonicalJson(value));
 }
 
-export const RULESET_PATH = (): string => join(repoRoot(), 'rules', 'paddock-gt-v1.json');
+export const RULESET_PATH = (): string => join(repoRoot(), 'rules', 'gt3-v1.json');
 
 export function loadRuleset(path: string = RULESET_PATH()): Ruleset {
   return parse('ruleset', JSON.parse(readFileSync(resolve(path), 'utf8')));
@@ -83,7 +83,7 @@ export function loadPublicTracks(dir: string = join(repoRoot(), 'tracks')): Trac
 }
 
 export function loadHeldOutTracks(sim: SimEngine): TrackRef[] {
-  return PADDOCK_STANDARD_V1.held_out_seeds.map((seed) => ref(sim.generateTrack(seed), true));
+  return GT3_STANDARD_V1.held_out_seeds.map((seed) => ref(sim.generateTrack(seed), true));
 }
 
 /** The protocol's eight tracks: public first, then held-out in scoring order. */
@@ -91,7 +91,7 @@ export function loadProtocolTracks(sim: SimEngine): TrackRef[] {
   return [...loadPublicTracks(), ...loadHeldOutTracks(sim)];
 }
 
-export const TT = PADDOCK_STANDARD_V1.time_trial;
+export const TT = GT3_STANDARD_V1.time_trial;
 
 /** The public track of each character, by the track file's `kind`. */
 export function trackByKind(tracks: readonly TrackRef[], kind: string): TrackRef {

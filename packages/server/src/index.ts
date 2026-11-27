@@ -1,5 +1,5 @@
 /**
- * @paddock/server: the only place results are computed. Sessions and agent
+ * @gt3/server: the only place results are computed. Sessions and agent
  * tools, garage storage, races, gauntlet, ratings, standings, and the HTTP,
  * WebSocket, and MCP front ends.
  */
@@ -24,7 +24,7 @@ export {
   DEFAULT_HOST,
 } from './config.js';
 export type { PathsConfig, PathOverrides } from './config.js';
-export { Paddock, PADDOCK_VERSION, scoredTime } from './paddock.js';
+export { Gt3, GT3_VERSION, scoredTime } from './gt3.js';
 export {
   Inspector,
   inspectionHash,
@@ -57,7 +57,7 @@ export type {
   NoiseFloorFile,
   TrackFloors,
 } from './noise-floor.js';
-export type { PaddockOptions, TimeTrialOutcome } from './paddock.js';
+export type { Gt3Options, TimeTrialOutcome } from './gt3.js';
 export { callTool, callToolTyped } from './tools.js';
 export type { ToolOutcome } from './tools.js';
 export { ToolFailure, toToolError } from './errors.js';
@@ -138,7 +138,7 @@ export {
   parseSeatName,
   TRANSCRIPT_MAX_BYTES,
 } from './team-audit.js';
-export { parseTranscript, paddockToolOf } from './team-transcripts.js';
+export { parseTranscript, gt3ToolOf } from './team-transcripts.js';
 export type { ParsedTranscript, TranscriptCall, TranscriptHarness } from './team-transcripts.js';
 export {
   teamReport,

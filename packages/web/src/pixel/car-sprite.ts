@@ -22,7 +22,7 @@ import {
   type CarSample,
   type GtModel,
 } from '../race/car-art';
-import type { Design } from '@paddock/shared';
+import type { Design } from '@gt3/shared';
 import { liveryEdge, liveryRamp, LIVERY_BASE, type Palette, type StageIndex } from './palette';
 import { hexToRgb } from './color';
 

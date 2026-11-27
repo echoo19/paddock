@@ -1,4 +1,4 @@
-import { findRepoRoot } from '@paddock/shared/wasm-sim';
+import { findRepoRoot } from '@gt3/shared/wasm-sim';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -35,7 +35,7 @@ export function repoRoot(): string {
   const root = findRepoRoot(here) ?? findRepoRoot(process.cwd());
   if (!root) {
     throw new Error(
-      'Could not find the Paddock repo root (the directory with pnpm-workspace.yaml).',
+      'Could not find the Project: GT3 repo root (the directory with pnpm-workspace.yaml).',
     );
   }
   return root;
@@ -43,8 +43,8 @@ export function repoRoot(): string {
 
 /**
  * Resolves every path. Precedence: explicit override, then environment
- * (PADDOCK_DATA_DIR, PADDOCK_TRACKS_DIR, PADDOCK_RULESET, PADDOCK_BASELINES_DIR,
- * PADDOCK_WEB_DIST, PADDOCK_NOISE_FLOOR, PADDOCK_TIP_CATALOG), then the default. The data directory defaults to ./data
+ * (GT3_DATA_DIR, GT3_TRACKS_DIR, GT3_RULESET, GT3_BASELINES_DIR,
+ * GT3_WEB_DIST, GT3_NOISE_FLOOR, GT3_TIP_CATALOG), then the default. The data directory defaults to ./data
  * under the working directory; the rest default to the repo.
  */
 export function resolvePaths(
@@ -67,28 +67,26 @@ export function resolvePaths(
     return pick(override, envName, fallback);
   };
   return {
-    dataDir: pick(overrides.dataDir, 'PADDOCK_DATA_DIR', () => join(process.cwd(), 'data')),
-    tracksDir: pick(overrides.tracksDir, 'PADDOCK_TRACKS_DIR', () => fromRoot('tracks')),
-    rulesetPath: pick(overrides.rulesetPath, 'PADDOCK_RULESET', () =>
-      fromRoot('rules', 'paddock-gt-v1.json'),
-    ),
-    baselinesDir: nullable(overrides.baselinesDir, 'PADDOCK_BASELINES_DIR', () =>
+    dataDir: pick(overrides.dataDir, 'GT3_DATA_DIR', () => join(process.cwd(), 'data')),
+    tracksDir: pick(overrides.tracksDir, 'GT3_TRACKS_DIR', () => fromRoot('tracks')),
+    rulesetPath: pick(overrides.rulesetPath, 'GT3_RULESET', () => fromRoot('rules', 'gt3-v1.json')),
+    baselinesDir: nullable(overrides.baselinesDir, 'GT3_BASELINES_DIR', () =>
       fromRoot('packages', 'baselines', 'entries'),
     ),
-    webDistDir: nullable(overrides.webDistDir, 'PADDOCK_WEB_DIST', () =>
+    webDistDir: nullable(overrides.webDistDir, 'GT3_WEB_DIST', () =>
       fromRoot('packages', 'web', 'dist'),
     ),
-    noiseFloorPath: pick(overrides.noiseFloorPath, 'PADDOCK_NOISE_FLOOR', defaultNoiseFloorPath),
-    tipCatalogPath: pick(overrides.tipCatalogPath, 'PADDOCK_TIP_CATALOG', defaultTipCatalogPath),
+    noiseFloorPath: pick(overrides.noiseFloorPath, 'GT3_NOISE_FLOOR', defaultNoiseFloorPath),
+    tipCatalogPath: pick(overrides.tipCatalogPath, 'GT3_TIP_CATALOG', defaultTipCatalogPath),
   };
 }
 
-/** packages/server/audit/noise-floor.json in the repo: the floors `paddock inspect noise-floor` writes. */
+/** packages/server/audit/noise-floor.json in the repo: the floors `gt3 inspect noise-floor` writes. */
 export function defaultNoiseFloorPath(): string {
   return join(repoRoot(), 'packages', 'server', 'audit', 'noise-floor.json');
 }
 
-/** packages/server/briefing/tip-catalog.json in the repo: the catalog `paddock briefing catalog` writes. */
+/** packages/server/briefing/tip-catalog.json in the repo: the catalog `gt3 briefing catalog` writes. */
 export function defaultTipCatalogPath(): string {
   return join(repoRoot(), 'packages', 'server', 'briefing', 'tip-catalog.json');
 }

@@ -14,7 +14,7 @@ fn input(t_s: f64, throttle: f64, brake: f64, steer: f64) -> Value {
 fn request(duration_s: f64, inputs: Vec<Value>) -> Value {
     json!({
         "design": read_repo_json("schemas/examples/design.reference.json"),
-        "ruleset": read_repo_json("rules/paddock-gt-v1.json"),
+        "ruleset": read_repo_json("rules/gt3-v1.json"),
         "track": read_repo_json("schemas/examples/track.example.json"),
         "seed": 3,
         "duration_s": duration_s,

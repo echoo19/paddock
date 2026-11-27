@@ -25,8 +25,8 @@ import {
   type Telemetry,
   type Track,
   type TrackGeometry,
-} from '@paddock/shared';
-import { createStubSim } from '@paddock/shared/stub-sim';
+} from '@gt3/shared';
+import { createStubSim } from '@gt3/shared/stub-sim';
 import { buildFixtureInspections } from './fixture-inspection';
 import { penaltyRace, stressRace } from './synthetic-replay';
 import { teamFixtureInputs, writeTeamFixtures } from './fixture-teams';
@@ -80,7 +80,7 @@ function withTrackLimitsPenalty(
 
 const webRoot = join(import.meta.dirname, '..');
 const repoRoot = join(webRoot, '..', '..');
-export const dataDir = join(webRoot, 'node_modules', '.paddock-fixtures');
+export const dataDir = join(webRoot, 'node_modules', '.gt3-fixtures');
 const outDir = join(dataDir, 'runs');
 
 const readJson = <T>(path: string): T => JSON.parse(readFileSync(path, 'utf8')) as T;
@@ -89,11 +89,11 @@ const entriesPath = join(webRoot, 'fixtures', 'entries.json');
 const referencePath = join(webRoot, 'fixtures', 'time-trial.telemetry.json');
 /*
  * The ruleset the fixture entries were recorded under. The Phase 3 ruleset
- * changed rules/paddock-gt-v1.json, and the recordings (made by
+ * changed rules/gt3-v1.json, and the recordings (made by
  * packages/shared/scripts/fixtures.ts) have not been made again under it yet,
  * so the replays are re-run under the ruleset that produced them; the lap
  * times still have to match the recording exactly. Point this back at
- * rules/paddock-gt-v1.json once the recordings are regenerated.
+ * rules/gt3-v1.json once the recordings are regenerated.
  */
 const rulesetPath = join(webRoot, 'fixtures', 'ruleset.recorded.json');
 const trackPath = join(repoRoot, 'schemas', 'examples', 'track.example.json');
@@ -230,7 +230,7 @@ export function generateFixtureData(): FixtureDataResult {
       (_, i) => Math.round(first * (last / first) ** (i / (gears - 1)) * 100) / 100,
     );
     return {
-      ruleset: 'paddock-gt-v1',
+      ruleset: 'gt3-v1',
       chassis: {
         wheelbase_m: span(lim.wheelbase_m),
         track_width_m: span(lim.track_width_m),
@@ -375,7 +375,7 @@ export function generateFixtureData(): FixtureDataResult {
   const referenceRow = rows.find((r) => r.entry_id === 'baseline-reference');
   const standings = {
     protocol: {
-      id: 'paddock-standard-v1',
+      id: 'gt3-standard-v1',
       ruleset: ruleset.id,
       sim_version: sim.version(),
       // Fixture stand-ins on the one fixture track; the screen labels fixture data as such.

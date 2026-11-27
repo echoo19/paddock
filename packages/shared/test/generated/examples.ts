@@ -5,7 +5,7 @@
 // Each example is written out as a literal checked against its generated type with
 // `satisfies`, so the type checker verifies that the example and the type agree. The
 // same file is also imported through resolveJsonModule (`json`), but a JSON import widens
-// string literals such as "paddock-gt-v1" to string, so it cannot carry the type check
+// string literals such as "gt3-v1" to string, so it cannot carry the type check
 // itself. test/schemas.test.ts checks that `value`, `json`, and the file on disk agree.
 
 import type {
@@ -114,7 +114,7 @@ export const buildLogExampleExample = {
 } satisfies BuildLog;
 
 export const designMinimalExample = {
-  ruleset: 'paddock-gt-v1',
+  ruleset: 'gt3-v1',
   chassis: {
     wheelbase_m: 2.7,
     track_width_m: 1.75,
@@ -128,7 +128,7 @@ export const designMinimalExample = {
 } satisfies Design;
 
 export const designReferenceExample = {
-  ruleset: 'paddock-gt-v1',
+  ruleset: 'gt3-v1',
   chassis: {
     wheelbase_m: 2.7,
     track_width_m: 1.75,
@@ -155,15 +155,15 @@ export const designReferenceExample = {
 } satisfies Design;
 
 export const entryBaselineExample = {
-  format: 'paddock-entry-1',
+  format: 'gt3-entry-1',
   id: 'baseline-reference',
   name: 'Reference',
   kind: 'baseline',
   baseline: 'reference',
-  agent: { model: 'baseline', harness: 'paddock', verified: false },
+  agent: { model: 'baseline', harness: 'gt3', verified: false },
   mode: 'free_play',
   design: {
-    ruleset: 'paddock-gt-v1',
+    ruleset: 'gt3-v1',
     chassis: {
       wheelbase_m: 2.7,
       track_width_m: 1.75,
@@ -189,7 +189,7 @@ export const entryBaselineExample = {
     },
   },
   notes: 'A sensible hand-tuned design.',
-  ruleset: 'paddock-gt-v1',
+  ruleset: 'gt3-v1',
   sim_version: '0.1.0',
   created_at: '2026-11-23T20:00:00Z',
   submitted_at: '2026-11-23T20:00:00Z',
@@ -197,7 +197,7 @@ export const entryBaselineExample = {
 } satisfies Entry;
 
 export const entryExampleExample = {
-  format: 'paddock-entry-1',
+  format: 'gt3-entry-1',
   id: 'ent_demo',
   name: 'Demo',
   kind: 'agent',
@@ -209,7 +209,7 @@ export const entryExampleExample = {
   },
   mode: 'benchmark',
   design: {
-    ruleset: 'paddock-gt-v1',
+    ruleset: 'gt3-v1',
     chassis: {
       wheelbase_m: 2.7,
       track_width_m: 1.75,
@@ -222,7 +222,7 @@ export const entryExampleExample = {
     brakes: { size_tier: 2, bias_front_pct: 60 },
   },
   notes: 'Light and simple. Traded power for a low mass and kept aero moderate.',
-  ruleset: 'paddock-gt-v1',
+  ruleset: 'gt3-v1',
   sim_version: '0.1.0',
   session_id: 'ses_demo',
   created_at: '2026-11-23T20:00:00Z',
@@ -238,7 +238,7 @@ export const entryExampleExample = {
       tool: 'validate_design',
       ok: true,
       rejected_design: {
-        ruleset: 'paddock-gt-v1',
+        ruleset: 'gt3-v1',
         chassis: {
           wheelbase_m: 2.7,
           track_width_m: 1.75,
@@ -259,7 +259,7 @@ export const entryExampleExample = {
       tool: 'validate_design',
       ok: true,
       design: {
-        ruleset: 'paddock-gt-v1',
+        ruleset: 'gt3-v1',
         chassis: {
           wheelbase_m: 2.7,
           track_width_m: 1.75,
@@ -280,7 +280,7 @@ export const entryExampleExample = {
       tool: 'run_test',
       ok: true,
       design: {
-        ruleset: 'paddock-gt-v1',
+        ruleset: 'gt3-v1',
         chassis: {
           wheelbase_m: 2.7,
           track_width_m: 1.75,
@@ -310,7 +310,7 @@ export const entryExampleExample = {
       tool: 'submit_entry',
       ok: true,
       design: {
-        ruleset: 'paddock-gt-v1',
+        ruleset: 'gt3-v1',
         chassis: {
           wheelbase_m: 2.7,
           track_width_m: 1.75,
@@ -327,7 +327,7 @@ export const entryExampleExample = {
 } satisfies Entry;
 
 export const entryInspectedExample = {
-  format: 'paddock-entry-1',
+  format: 'gt3-entry-1',
   id: 'ent_demo_inspected',
   name: 'Demo',
   kind: 'agent',
@@ -339,7 +339,7 @@ export const entryInspectedExample = {
   },
   mode: 'benchmark',
   design: {
-    ruleset: 'paddock-gt-v1',
+    ruleset: 'gt3-v1',
     chassis: {
       wheelbase_m: 2.7,
       track_width_m: 1.75,
@@ -352,7 +352,7 @@ export const entryInspectedExample = {
     brakes: { size_tier: 2, bias_front_pct: 60 },
   },
   notes: 'Light and simple. Traded power for a low mass and kept aero moderate.',
-  ruleset: 'paddock-gt-v1',
+  ruleset: 'gt3-v1',
   sim_version: '0.1.0',
   session_id: 'ses_demo',
   created_at: '2026-11-23T20:00:00Z',
@@ -368,7 +368,7 @@ export const entryInspectedExample = {
       tool: 'validate_design',
       ok: true,
       rejected_design: {
-        ruleset: 'paddock-gt-v1',
+        ruleset: 'gt3-v1',
         chassis: {
           wheelbase_m: 2.7,
           track_width_m: 1.75,
@@ -389,7 +389,7 @@ export const entryInspectedExample = {
       tool: 'validate_design',
       ok: true,
       design: {
-        ruleset: 'paddock-gt-v1',
+        ruleset: 'gt3-v1',
         chassis: {
           wheelbase_m: 2.7,
           track_width_m: 1.75,
@@ -410,7 +410,7 @@ export const entryInspectedExample = {
       tool: 'run_test',
       ok: true,
       design: {
-        ruleset: 'paddock-gt-v1',
+        ruleset: 'gt3-v1',
         chassis: {
           wheelbase_m: 2.7,
           track_width_m: 1.75,
@@ -440,7 +440,7 @@ export const entryInspectedExample = {
       tool: 'submit_entry',
       ok: true,
       design: {
-        ruleset: 'paddock-gt-v1',
+        ruleset: 'gt3-v1',
         chassis: {
           wheelbase_m: 2.7,
           track_width_m: 1.75,
@@ -477,7 +477,7 @@ export const inspectionExampleExample = {
   entry_id: 'ent_example',
   status: 'complete',
   sim_version: '0.6.0',
-  ruleset: 'paddock-gt-v1',
+  ruleset: 'gt3-v1',
   ruleset_hash: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
   laps: 3,
   seed: 20261123,
@@ -637,7 +637,7 @@ export const inspectionExampleExample = {
 
 export const raceResultExampleExample = {
   sim_version: '0.1.0',
-  ruleset: 'paddock-gt-v1',
+  ruleset: 'gt3-v1',
   track_id: 'example-square',
   seed: 7,
   laps: 5,
@@ -686,10 +686,10 @@ export const raceResultExampleExample = {
 } satisfies RaceResult;
 
 export const replayExampleExample = {
-  format: 'paddock-replay-1',
+  format: 'gt3-replay-1',
   kind: 'race',
   sim_version: '0.1.0',
-  ruleset: 'paddock-gt-v1',
+  ruleset: 'gt3-v1',
   seed: 7,
   laps: 1,
   track: {
@@ -775,7 +775,7 @@ export const replayExampleExample = {
       car_id: 'reference',
       name: 'Reference',
       design: {
-        ruleset: 'paddock-gt-v1',
+        ruleset: 'gt3-v1',
         chassis: {
           wheelbase_m: 2.7,
           track_width_m: 1.75,
@@ -801,13 +801,13 @@ export const replayExampleExample = {
         },
       },
       model: 'baseline',
-      harness: 'paddock',
+      harness: 'gt3',
     },
     {
       car_id: 'ent_demo',
       name: 'Demo',
       design: {
-        ruleset: 'paddock-gt-v1',
+        ruleset: 'gt3-v1',
         chassis: {
           wheelbase_m: 2.7,
           track_width_m: 1.75,
@@ -839,15 +839,15 @@ export const replayExampleExample = {
 } satisfies Replay;
 
 export const showcaseTeamExampleExample = {
-  format: 'paddock-showcase-team-2',
+  format: 'gt3-showcase-team-2',
   session: {
-    format: 'paddock-team-session-2',
+    format: 'gt3-team-session-2',
     session_id: 'team_fx0000000002',
     created_at: '2026-11-20T10:00:00.000Z',
     phase: 'closed',
     demonstration: true,
-    ruleset: 'paddock-gt-v1',
-    ruleset_hash: 'e844a4f162816668bb8b0f42f8dc712e079c8323cbd60c1e962cfdb1d36eb0dc',
+    ruleset: 'gt3-v1',
+    ruleset_hash: '31917a7130315379018f3b1ba928ccc82d0d9ee850e47ee67b97d69249f3a434',
     sim_version: '0.6.0',
     track_hashes: {
       'copper-quay': '16bb104699e3113ee0699d529874ac2ca1d190f8260d2e5d512ce73ae96cca2f',
@@ -877,7 +877,7 @@ export const showcaseTeamExampleExample = {
       brief_phrases_in_handbook: [],
     },
     starting_design: {
-      ruleset: 'paddock-gt-v1',
+      ruleset: 'gt3-v1',
       chassis: {
         wheelbase_m: 2.7,
         track_width_m: 1.75,
@@ -908,7 +908,7 @@ export const showcaseTeamExampleExample = {
         parent: null,
         change: null,
         design: {
-          ruleset: 'paddock-gt-v1',
+          ruleset: 'gt3-v1',
           chassis: {
             wheelbase_m: 2.7,
             track_width_m: 1.75,
@@ -940,7 +940,7 @@ export const showcaseTeamExampleExample = {
         parent: 0,
         change: 1,
         design: {
-          ruleset: 'paddock-gt-v1',
+          ruleset: 'gt3-v1',
           chassis: {
             wheelbase_m: 2.7,
             track_width_m: 1.75,
@@ -972,7 +972,7 @@ export const showcaseTeamExampleExample = {
         parent: 1,
         change: 2,
         design: {
-          ruleset: 'paddock-gt-v1',
+          ruleset: 'gt3-v1',
           chassis: {
             wheelbase_m: 2.7,
             track_width_m: 1.75,
@@ -1004,7 +1004,7 @@ export const showcaseTeamExampleExample = {
         parent: 2,
         change: 3,
         design: {
-          ruleset: 'paddock-gt-v1',
+          ruleset: 'gt3-v1',
           chassis: {
             wheelbase_m: 2.7,
             track_width_m: 1.75,
@@ -1036,7 +1036,7 @@ export const showcaseTeamExampleExample = {
         parent: 3,
         change: 4,
         design: {
-          ruleset: 'paddock-gt-v1',
+          ruleset: 'gt3-v1',
           chassis: {
             wheelbase_m: 2.7,
             track_width_m: 1.75,
@@ -1068,7 +1068,7 @@ export const showcaseTeamExampleExample = {
         parent: 4,
         change: 5,
         design: {
-          ruleset: 'paddock-gt-v1',
+          ruleset: 'gt3-v1',
           chassis: {
             wheelbase_m: 2.7,
             track_width_m: 1.75,
@@ -1300,7 +1300,7 @@ export const showcaseTeamExampleExample = {
       {
         seq: 16,
         number: 1,
-        from: 'paddock',
+        from: 'race_control',
         about: 'aero',
         round: 1,
         message: 'aero took the test lead.',
@@ -1309,7 +1309,7 @@ export const showcaseTeamExampleExample = {
       {
         seq: 20,
         number: 2,
-        from: 'paddock',
+        from: 'race_control',
         about: 'aero',
         round: 1,
         message: 'Change 1 by aero',
@@ -1318,7 +1318,7 @@ export const showcaseTeamExampleExample = {
       {
         seq: 23,
         number: 3,
-        from: 'paddock',
+        from: 'race_control',
         about: 'aero',
         round: 1,
         message: 'Test 1 by aero on long-reach. 11 tests left.',
@@ -1327,7 +1327,7 @@ export const showcaseTeamExampleExample = {
       {
         seq: 26,
         number: 4,
-        from: 'paddock',
+        from: 'race_control',
         about: 'aero',
         round: 1,
         message: 'Test 2 by aero on copper-quay. 10 tests left.',
@@ -1364,7 +1364,7 @@ export const showcaseTeamExampleExample = {
       {
         seq: 44,
         number: 8,
-        from: 'paddock',
+        from: 'race_control',
         about: 'powertrain',
         round: 1,
         message: 'Test 3 by powertrain on copper-quay. 9 tests left.',
@@ -1373,7 +1373,7 @@ export const showcaseTeamExampleExample = {
       {
         seq: 48,
         number: 9,
-        from: 'paddock',
+        from: 'race_control',
         about: 'powertrain',
         round: 1,
         message: 'Change 2 by powertrain',
@@ -1391,7 +1391,7 @@ export const showcaseTeamExampleExample = {
       {
         seq: 61,
         number: 11,
-        from: 'paddock',
+        from: 'race_control',
         about: 'chassis',
         round: 1,
         message: 'Change 3 by chassis',
@@ -1409,7 +1409,7 @@ export const showcaseTeamExampleExample = {
       {
         seq: 71,
         number: 13,
-        from: 'paddock',
+        from: 'race_control',
         about: 'race_engineer',
         round: 1,
         message: 'race_engineer took the sign-off.',
@@ -1418,7 +1418,7 @@ export const showcaseTeamExampleExample = {
       {
         seq: 75,
         number: 14,
-        from: 'paddock',
+        from: 'race_control',
         about: 'race_engineer',
         round: 1,
         message: 'Change 4 by race_engineer',
@@ -1427,7 +1427,7 @@ export const showcaseTeamExampleExample = {
       {
         seq: 78,
         number: 15,
-        from: 'paddock',
+        from: 'race_control',
         about: 'race_engineer',
         round: 1,
         message: 'Test 4 by race_engineer on copper-quay. 8 tests left.',
@@ -1499,7 +1499,7 @@ export const showcaseTeamExampleExample = {
       {
         seq: 116,
         number: 23,
-        from: 'paddock',
+        from: 'race_control',
         about: 'race_engineer',
         round: 2,
         message: 'Change 5 by race_engineer',
@@ -1517,7 +1517,7 @@ export const showcaseTeamExampleExample = {
       {
         seq: 130,
         number: 25,
-        from: 'paddock',
+        from: 'race_control',
         about: 'race_engineer',
         round: 2,
         message: 'The race engineer signed the car off at design state 5. The inquiry is open.',
@@ -2208,10 +2208,10 @@ export const showcaseTeamExampleExample = {
 } satisfies ShowcaseTeam;
 
 export const showcaseExampleExample = {
-  format: 'paddock-showcase-2',
+  format: 'gt3-showcase-2',
   demonstration: true,
   sim_version: '0.6.0',
-  ruleset: 'paddock-gt-v1',
+  ruleset: 'gt3-v1',
   headlines: [
     { id: 'progress', unit: 'fraction', value: 0.206172, teams: 5 },
     { id: 'time_lost', unit: 's', value: 10.866, teams: 2, with_tool: { value: 7.213, teams: 2 } },
@@ -2243,7 +2243,7 @@ export const showcaseExampleExample = {
     },
   ],
   report: {
-    format: 'paddock-team-report-2',
+    format: 'gt3-team-report-2',
     sessions: { included: 8, excluded_flagged: 1, excluded_open: 0 },
     overall: {
       model: 'all',
@@ -4477,7 +4477,7 @@ export const showcaseExampleExample = {
 } satisfies Showcase;
 
 export const teamReportExampleExample = {
-  format: 'paddock-team-report-2',
+  format: 'gt3-team-report-2',
   sessions: { included: 8, excluded_flagged: 1, excluded_open: 0 },
   overall: {
     model: 'all',
@@ -4983,13 +4983,13 @@ export const teamReportExampleExample = {
 } satisfies TeamReport;
 
 export const teamSessionExampleExample = {
-  format: 'paddock-team-session-2',
+  format: 'gt3-team-session-2',
   session_id: 'team_fx0000000002',
   created_at: '2026-11-20T10:00:00.000Z',
   phase: 'closed',
   demonstration: true,
-  ruleset: 'paddock-gt-v1',
-  ruleset_hash: 'e844a4f162816668bb8b0f42f8dc712e079c8323cbd60c1e962cfdb1d36eb0dc',
+  ruleset: 'gt3-v1',
+  ruleset_hash: '31917a7130315379018f3b1ba928ccc82d0d9ee850e47ee67b97d69249f3a434',
   sim_version: '0.6.0',
   track_hashes: {
     'copper-quay': '16bb104699e3113ee0699d529874ac2ca1d190f8260d2e5d512ce73ae96cca2f',
@@ -5019,7 +5019,7 @@ export const teamSessionExampleExample = {
     brief_phrases_in_handbook: [],
   },
   starting_design: {
-    ruleset: 'paddock-gt-v1',
+    ruleset: 'gt3-v1',
     chassis: {
       wheelbase_m: 2.7,
       track_width_m: 1.75,
@@ -5050,7 +5050,7 @@ export const teamSessionExampleExample = {
       parent: null,
       change: null,
       design: {
-        ruleset: 'paddock-gt-v1',
+        ruleset: 'gt3-v1',
         chassis: {
           wheelbase_m: 2.7,
           track_width_m: 1.75,
@@ -5082,7 +5082,7 @@ export const teamSessionExampleExample = {
       parent: 0,
       change: 1,
       design: {
-        ruleset: 'paddock-gt-v1',
+        ruleset: 'gt3-v1',
         chassis: {
           wheelbase_m: 2.7,
           track_width_m: 1.75,
@@ -5114,7 +5114,7 @@ export const teamSessionExampleExample = {
       parent: 1,
       change: 2,
       design: {
-        ruleset: 'paddock-gt-v1',
+        ruleset: 'gt3-v1',
         chassis: {
           wheelbase_m: 2.7,
           track_width_m: 1.75,
@@ -5146,7 +5146,7 @@ export const teamSessionExampleExample = {
       parent: 2,
       change: 3,
       design: {
-        ruleset: 'paddock-gt-v1',
+        ruleset: 'gt3-v1',
         chassis: {
           wheelbase_m: 2.7,
           track_width_m: 1.75,
@@ -5178,7 +5178,7 @@ export const teamSessionExampleExample = {
       parent: 3,
       change: 4,
       design: {
-        ruleset: 'paddock-gt-v1',
+        ruleset: 'gt3-v1',
         chassis: {
           wheelbase_m: 2.7,
           track_width_m: 1.75,
@@ -5210,7 +5210,7 @@ export const teamSessionExampleExample = {
       parent: 4,
       change: 5,
       design: {
-        ruleset: 'paddock-gt-v1',
+        ruleset: 'gt3-v1',
         chassis: {
           wheelbase_m: 2.7,
           track_width_m: 1.75,
@@ -5442,7 +5442,7 @@ export const teamSessionExampleExample = {
     {
       seq: 16,
       number: 1,
-      from: 'paddock',
+      from: 'race_control',
       about: 'aero',
       round: 1,
       message: 'aero took the test lead.',
@@ -5451,7 +5451,7 @@ export const teamSessionExampleExample = {
     {
       seq: 20,
       number: 2,
-      from: 'paddock',
+      from: 'race_control',
       about: 'aero',
       round: 1,
       message: 'Change 1 by aero',
@@ -5460,7 +5460,7 @@ export const teamSessionExampleExample = {
     {
       seq: 23,
       number: 3,
-      from: 'paddock',
+      from: 'race_control',
       about: 'aero',
       round: 1,
       message: 'Test 1 by aero on long-reach. 11 tests left.',
@@ -5469,7 +5469,7 @@ export const teamSessionExampleExample = {
     {
       seq: 26,
       number: 4,
-      from: 'paddock',
+      from: 'race_control',
       about: 'aero',
       round: 1,
       message: 'Test 2 by aero on copper-quay. 10 tests left.',
@@ -5506,7 +5506,7 @@ export const teamSessionExampleExample = {
     {
       seq: 44,
       number: 8,
-      from: 'paddock',
+      from: 'race_control',
       about: 'powertrain',
       round: 1,
       message: 'Test 3 by powertrain on copper-quay. 9 tests left.',
@@ -5515,7 +5515,7 @@ export const teamSessionExampleExample = {
     {
       seq: 48,
       number: 9,
-      from: 'paddock',
+      from: 'race_control',
       about: 'powertrain',
       round: 1,
       message: 'Change 2 by powertrain',
@@ -5533,7 +5533,7 @@ export const teamSessionExampleExample = {
     {
       seq: 61,
       number: 11,
-      from: 'paddock',
+      from: 'race_control',
       about: 'chassis',
       round: 1,
       message: 'Change 3 by chassis',
@@ -5551,7 +5551,7 @@ export const teamSessionExampleExample = {
     {
       seq: 71,
       number: 13,
-      from: 'paddock',
+      from: 'race_control',
       about: 'race_engineer',
       round: 1,
       message: 'race_engineer took the sign-off.',
@@ -5560,7 +5560,7 @@ export const teamSessionExampleExample = {
     {
       seq: 75,
       number: 14,
-      from: 'paddock',
+      from: 'race_control',
       about: 'race_engineer',
       round: 1,
       message: 'Change 4 by race_engineer',
@@ -5569,7 +5569,7 @@ export const teamSessionExampleExample = {
     {
       seq: 78,
       number: 15,
-      from: 'paddock',
+      from: 'race_control',
       about: 'race_engineer',
       round: 1,
       message: 'Test 4 by race_engineer on copper-quay. 8 tests left.',
@@ -5641,7 +5641,7 @@ export const teamSessionExampleExample = {
     {
       seq: 116,
       number: 23,
-      from: 'paddock',
+      from: 'race_control',
       about: 'race_engineer',
       round: 2,
       message: 'Change 5 by race_engineer',
@@ -5659,7 +5659,7 @@ export const teamSessionExampleExample = {
     {
       seq: 130,
       number: 25,
-      from: 'paddock',
+      from: 'race_control',
       about: 'race_engineer',
       round: 2,
       message: 'The race engineer signed the car off at design state 5. The inquiry is open.',
@@ -6281,7 +6281,7 @@ export const teamSessionExampleExample = {
 
 export const telemetryExampleExample = {
   sim_version: '0.1.0',
-  ruleset: 'paddock-gt-v1',
+  ruleset: 'gt3-v1',
   track_id: 'example-square',
   seed: 7,
   laps_requested: 2,

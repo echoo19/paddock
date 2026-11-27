@@ -45,7 +45,7 @@ export function onOrigin(href: string, origin: string): string {
  * Where to send a visitor whose page is not on the sign-in host, or nothing
  * when it is. With the server's public URL known, any other host is wrong
  * (a LAN address, a reverse proxy's name, localhost). Without it, the loopback
- * rule: the link Paddock prints is on 127.0.0.1, so localhost is wrong.
+ * rule: the link Project: GT3 prints is on 127.0.0.1, so localhost is wrong.
  */
 export function hostHint(
   href: string,
@@ -80,7 +80,7 @@ export function cameFromSignInLink(
 /**
  * Shown when the server says this browser is not the operator: on load
  * (health says operator: false) or when any operator call answers 401.
- * Paddock signs a browser in only through a one-time link.
+ * Project: GT3 signs a browser in only through a one-time link.
  */
 export function SignedOutScreen({
   onRetry,
@@ -141,9 +141,9 @@ export function SignedOutScreen({
           <p className="signin__fact">
             On the {PRODUCT_NAME} machine, in the folder it started from
           </p>
-          <CopyCommand command="paddock open" label="Print a new sign-in link" />
+          <CopyCommand command="gt3 open" label="Print a new sign-in link" />
           <CopyCommand
-            command="paddock open --open"
+            command="gt3 open --open"
             label="Open a new sign-in link in the default browser"
           />
         </div>

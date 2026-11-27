@@ -5,4 +5,4 @@ Replay hashes for fixed requests, recorded from the WASM simulator, checked by `
 - `phase1-scripted.json`: driverless scripted runs.
 - `phase2-time-trials.json`: time trials with the standard driver on public and generated tracks.
 
-A physics or driver change that alters a hash must bump the simulator version, update the hash on purpose (`PADDOCK_UPDATE_GOLDEN=1 pnpm test:gates`, then prettier on the JSON files), and add a `DECISIONS.md` entry.
+A physics or driver change that alters a hash must bump the simulator version, update the hash on purpose (`GT3_UPDATE_GOLDEN=1 pnpm test:gates`, then prettier on the JSON files), and add a `DECISIONS.md` entry.

@@ -26,13 +26,13 @@ describe('ruleset hash', () => {
 
   const base = {
     ok: true,
-    app: 'paddock',
+    app: 'gt3',
     version: '0.1.0',
     sim_version: '0.3.0',
     sim_backend: 'wasm',
-    ruleset: 'paddock-gt-v1',
+    ruleset: 'gt3-v1',
     ruleset_hash: FIXTURE_RULESET_HASH,
-    protocol: 'paddock-standard-v1',
+    protocol: 'gt3-standard-v1',
     benchmark_locked: false,
     operator: true,
     integrity_problems: 1,
@@ -52,9 +52,9 @@ describe('ruleset hash', () => {
         problems: [
           {
             kind: 'ruleset',
-            id: 'paddock-gt-v1',
+            id: 'gt3-v1',
             message:
-              'rules/paddock-gt-v1.json differs from the ruleset this data directory was created with.',
+              'rules/gt3-v1.json differs from the ruleset this data directory was created with.',
             detected_at: '2026-11-24T08:00:00.000Z',
           },
           {

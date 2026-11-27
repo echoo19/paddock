@@ -63,13 +63,13 @@ pub struct Entry {
     pub build_history: Vec<BuildStep>,
 }
 
-/// The entry format constant, `paddock-entry-1`.
+/// The entry format constant, `gt3-entry-1`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
 #[serde(remote = "Self")]
 pub enum EntryFormat {
     #[default]
-    #[serde(rename = "paddock-entry-1")]
-    PaddockEntry1,
+    #[serde(rename = "gt3-entry-1")]
+    Gt3Entry1,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]

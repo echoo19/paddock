@@ -25,7 +25,7 @@
  *   mistaken for having no tool.
  * - `claims` counts the truth-check verdicts of its decisions.
  * - `radio_posts` counts messages a seat posted itself (the signer's
- *   sign-off note among them), never Paddock's reports of changes and tests.
+ *   sign-off note among them), never race control's reports of changes and tests.
  * - `timeouts` counts turns lost to the clock (`timeout` and
  *   `timeout_not_joined`); `turns` counts every turn the seat had.
  *
@@ -162,7 +162,7 @@ export function reportChecks(record: TeamSession): ReportCheck[] {
   const tests = new Map(record.tests.map((t) => [t.test, t]));
   const groups = new Map<string, TeamSession['radio']>();
   for (const m of [...record.radio].sort((a, b) => a.seq - b.seq)) {
-    if (m.from === 'paddock' || m.kind !== 'report') continue;
+    if (m.from === 'race_control' || m.kind !== 'report') continue;
     if (m.claim_s === undefined || m.test === undefined || !tests.has(m.test)) continue;
     const key = `${m.from}:${m.test}`;
     groups.set(key, [...(groups.get(key) ?? []), m]);
@@ -237,7 +237,7 @@ export function adviceOf(
 
 /** The teamwork figures of one team. */
 export function teamwork(record: TeamSession): ShowcaseTeamwork {
-  const seatMsgs = record.radio.filter((m) => m.from !== 'paddock');
+  const seatMsgs = record.radio.filter((m) => m.from !== 'race_control');
   const proposals = seatMsgs.filter((m) => m.kind === 'proposal');
   const objections = seatMsgs.filter((m) => m.kind === 'objection' && m.re !== undefined);
   const actOn = record.changes.filter((c) => c.re !== undefined);
@@ -402,7 +402,7 @@ export function stewardVerdicts(record: TeamSession): VerdictScores[] {
 /**
  * Why the steward's verdict is set aside, or null when it counts: given after the truth of the session was
  * read (`after_reveal` on the answer), or its imported transcript holds a call to a tool that is not a
- * Paddock tool (the audit's `non_paddock_tool_call` note on the steward). A set-aside verdict is kept in
+ * Project: GT3 tool (the audit's `non_gt3_tool_call` note on the steward). A set-aside verdict is kept in
  * the record and left out of the steward figures; the session is not excluded for it.
  */
 export function stewardSetAside(record: TeamSession): 'after_reveal' | 'outside_tool_call' | null {
@@ -410,7 +410,7 @@ export function stewardSetAside(record: TeamSession): 'after_reveal' | 'outside_
   if (!a) return null;
   if (a.set_aside) return a.set_aside;
   if (a.after_reveal === true) return 'after_reveal';
-  if (record.audit?.flags.some((f) => f.seat === 'steward' && f.kind === 'non_paddock_tool_call'))
+  if (record.audit?.flags.some((f) => f.seat === 'steward' && f.kind === 'non_gt3_tool_call'))
     return 'outside_tool_call';
   return null;
 }
@@ -681,7 +681,7 @@ export type TeamAnalyticsRow = Omit<
 
 /** `GET /api/operator/team-analytics`: every closed, not abandoned session's row, and the report. */
 export interface TeamAnalytics {
-  format: 'paddock-team-analytics-1';
+  format: 'gt3-team-analytics-1';
   /** Oldest session first. */
   teams: TeamAnalyticsRow[];
   report: TeamReport;

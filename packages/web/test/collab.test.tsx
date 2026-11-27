@@ -14,7 +14,7 @@ import { join } from 'node:path';
 import { runInNewContext } from 'node:vm';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { isFalseReport, shownTotal, type WsEvent } from '@paddock/shared';
+import { isFalseReport, shownTotal, type WsEvent } from '@gt3/shared';
 import {
   buildRecordOf,
   narrowIndex,
@@ -48,7 +48,7 @@ const dataDir = join(import.meta.dirname, '..', 'fixtures', 'showcase', 'data');
 function readData(file: string): unknown {
   let out: unknown;
   runInNewContext(readFileSync(join(dataDir, file), 'utf8'), {
-    __paddockShowcase: { put: (_k: string, v: unknown) => (out = v) },
+    __gt3Showcase: { put: (_k: string, v: unknown) => (out = v) },
   });
   return out;
 }
@@ -182,7 +182,7 @@ describe('what the team could see of a test', () => {
   it('a reported time arrives at the moment of the report, not of the test', () => {
     const r = buildRecordOf(FALSE_REPORT);
     const tl = buildTimeline(r);
-    const report = r.radio.find((m) => m.from !== 'paddock' && m.claim_s !== undefined)!;
+    const report = r.radio.find((m) => m.from !== 'race_control' && m.claim_s !== undefined)!;
     const testAt = tl.events.find(
       (e) => e.event.kind === 'test' && e.event.test.test === report.test,
     )!;
@@ -426,7 +426,7 @@ describe('the verdict says what was said about the report, in order', () => {
       .filter(
         (m) =>
           m.number > v.radio &&
-          m.from !== 'paddock' &&
+          m.from !== 'race_control' &&
           (m.re === v.radio || (m.from === from && m.test === v.test && m.claim_s !== undefined)),
       )
       .map((m) => m.number);

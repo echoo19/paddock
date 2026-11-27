@@ -9,7 +9,7 @@
  * only when it is asked for, and refused like the server refuses it: before
  * the inquiry closes, unless the operator reveals early.
  */
-import type { Replay, TeamRole, TeamSession, WsEvent } from '@paddock/shared';
+import type { Replay, TeamRole, TeamSession, WsEvent } from '@gt3/shared';
 import { narrowIndex, narrowReplay } from '../showcase/data';
 import { loadKey } from '../showcase/registry';
 import { settingsOf } from '../showcase/data';
@@ -104,7 +104,7 @@ export class FixtureTeams {
     const play = await this.live();
     const open = play && play.current().state.phase !== 'closed' ? play.id : null;
     return {
-      format: 'paddock-team-analytics-1',
+      format: 'gt3-team-analytics-1',
       teams: index.teams
         .filter((t) => t.session_id !== open)
         .map(({ best_lap_s: _b, position: _p, document: _d, ...row }) => row),

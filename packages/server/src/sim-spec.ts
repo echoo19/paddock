@@ -2,9 +2,9 @@
  * How to build a SimEngine, as plain data, so a worker thread can build its
  * own copy. The main thread and every worker load the same spec.
  */
-import type { SimEngine } from '@paddock/shared';
-import { createStubSim } from '@paddock/shared/stub-sim';
-import { loadWasmSim } from '@paddock/shared/wasm-sim';
+import type { SimEngine } from '@gt3/shared';
+import { createStubSim } from '@gt3/shared/stub-sim';
+import { loadWasmSim } from '@gt3/shared/wasm-sim';
 
 export type SimSpec =
   | { kind: 'stub' }

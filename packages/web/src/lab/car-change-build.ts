@@ -3,11 +3,11 @@
  * reference car, then two rounds of turns, one change per seat per turn.
  * Livery colors are design data, so they live here as hex.
  */
-import type { Design } from '@paddock/shared';
+import type { Design } from '@gt3/shared';
 import type { ChangeStep } from '../lib/car-change';
 
 const START: Design = {
-  ruleset: 'paddock-gt-v1',
+  ruleset: 'gt3-v1',
   chassis: {
     wheelbase_m: 2.7,
     track_width_m: 1.75,

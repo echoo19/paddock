@@ -11,9 +11,9 @@ import { describe, expect, it } from 'vitest';
 import { devProxy, INJECT_ENV } from '../dev-proxy';
 
 const env = {
-  PADDOCK_URL: 'http://127.0.0.1:4700',
-  PADDOCK_OPERATOR_TOKEN: 'secret-operator-token',
-  PADDOCK_DATA_DIR: '/nonexistent',
+  GT3_URL: 'http://127.0.0.1:4700',
+  GT3_OPERATOR_TOKEN: 'secret-operator-token',
+  GT3_DATA_DIR: '/nonexistent',
 };
 
 describe('the dev proxy', () => {
@@ -44,10 +44,10 @@ describe('the dev proxy', () => {
   it('is the only place the Vite config builds its proxy from', () => {
     const config = readFileSync(join(import.meta.dirname, '..', 'vite.config.ts'), 'utf8');
     expect(config).toContain('devProxy(process.env)');
-    expect(config).not.toMatch(/authorization|bearer|operator-token|PADDOCK_OPERATOR_TOKEN/i);
+    expect(config).not.toMatch(/authorization|bearer|operator-token|GT3_OPERATOR_TOKEN/i);
   });
 
-  it('does nothing without PADDOCK_URL', () => {
-    expect(devProxy({ PADDOCK_OPERATOR_TOKEN: 'x', [INJECT_ENV]: '1' })).toEqual({});
+  it('does nothing without GT3_URL', () => {
+    expect(devProxy({ GT3_OPERATOR_TOKEN: 'x', [INJECT_ENV]: '1' })).toEqual({});
   });
 });

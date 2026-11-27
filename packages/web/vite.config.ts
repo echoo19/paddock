@@ -11,10 +11,10 @@ import { devProxy } from './dev-proxy';
  * built app with no server.
  */
 function fixtureData(): Plugin {
-  const dir = join(import.meta.dirname, 'node_modules', '.paddock-fixtures');
+  const dir = join(import.meta.dirname, 'node_modules', '.gt3-fixtures');
   const missing = () =>
     new Error(
-      `Fixture data is missing at ${dir}. Run \`pnpm --filter @paddock/web fixtures:data\` (the dev and build scripts do this first).`,
+      `Fixture data is missing at ${dir}. Run \`pnpm --filter @gt3/web fixtures:data\` (the dev and build scripts do this first).`,
     );
   const walk = (d: string): string[] =>
     readdirSync(d).flatMap((name) => {
@@ -22,7 +22,7 @@ function fixtureData(): Plugin {
       return statSync(p).isDirectory() ? walk(p) : [p];
     });
   return {
-    name: 'paddock-fixture-data',
+    name: 'gt3-fixture-data',
     configureServer(server) {
       server.middlewares.use('/fixture-data', (req, res, next) => {
         const url = decodeURIComponent((req.url ?? '/').split('?')[0] ?? '/');
@@ -60,7 +60,7 @@ function fixtureData(): Plugin {
 function showcaseData(): Plugin {
   const dir = join(import.meta.dirname, 'fixtures', 'showcase', 'data');
   return {
-    name: 'paddock-showcase-data',
+    name: 'gt3-showcase-data',
     configureServer(server) {
       server.middlewares.use('/showcase/data', (req, res, next) => {
         const url = decodeURIComponent((req.url ?? '/').split('?')[0] ?? '/');
@@ -86,7 +86,7 @@ function showcaseData(): Plugin {
   };
 }
 
-// Developing against a running Paddock: see dev-proxy.ts. The proxy adds no credential.
+// To develop against a running Project: GT3 server, see dev-proxy.ts. The proxy adds no credential.
 const dev = devProxy(process.env);
 if (dev.warning) console.warn(`\n  ${dev.warning}\n`);
 
@@ -96,8 +96,8 @@ export default defineConfig({
   plugins: [react(), fixtureData(), showcaseData()],
   ...(dev.define ? { define: dev.define } : {}),
   server: { ...(dev.server ?? {}), ...(dev.proxy ? { proxy: dev.proxy } : {}) },
-  // Build @paddock/shared from its TypeScript source, so the app needs no prior build step.
-  resolve: { conditions: ['@paddock/source', ...defaultClientConditions] },
+  // Build @gt3/shared from its TypeScript source, so the app needs no prior build step.
+  resolve: { conditions: ['@gt3/source', ...defaultClientConditions] },
   build: {
     target: 'es2023',
     sourcemap: true,

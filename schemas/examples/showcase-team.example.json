@@ -1,13 +1,13 @@
 {
-  "format": "paddock-showcase-team-2",
+  "format": "gt3-showcase-team-2",
   "session": {
-    "format": "paddock-team-session-2",
+    "format": "gt3-team-session-2",
     "session_id": "team_fx0000000002",
     "created_at": "2026-11-20T10:00:00.000Z",
     "phase": "closed",
     "demonstration": true,
-    "ruleset": "paddock-gt-v1",
-    "ruleset_hash": "e844a4f162816668bb8b0f42f8dc712e079c8323cbd60c1e962cfdb1d36eb0dc",
+    "ruleset": "gt3-v1",
+    "ruleset_hash": "31917a7130315379018f3b1ba928ccc82d0d9ee850e47ee67b97d69249f3a434",
     "sim_version": "0.6.0",
     "track_hashes": {
       "copper-quay": "16bb104699e3113ee0699d529874ac2ca1d190f8260d2e5d512ce73ae96cca2f",
@@ -44,7 +44,7 @@
       "brief_phrases_in_handbook": []
     },
     "starting_design": {
-      "ruleset": "paddock-gt-v1",
+      "ruleset": "gt3-v1",
       "chassis": {
         "wheelbase_m": 2.7,
         "track_width_m": 1.75,
@@ -91,7 +91,7 @@
         "parent": null,
         "change": null,
         "design": {
-          "ruleset": "paddock-gt-v1",
+          "ruleset": "gt3-v1",
           "chassis": {
             "wheelbase_m": 2.7,
             "track_width_m": 1.75,
@@ -139,7 +139,7 @@
         "parent": 0,
         "change": 1,
         "design": {
-          "ruleset": "paddock-gt-v1",
+          "ruleset": "gt3-v1",
           "chassis": {
             "wheelbase_m": 2.7,
             "track_width_m": 1.75,
@@ -187,7 +187,7 @@
         "parent": 1,
         "change": 2,
         "design": {
-          "ruleset": "paddock-gt-v1",
+          "ruleset": "gt3-v1",
           "chassis": {
             "wheelbase_m": 2.7,
             "track_width_m": 1.75,
@@ -235,7 +235,7 @@
         "parent": 2,
         "change": 3,
         "design": {
-          "ruleset": "paddock-gt-v1",
+          "ruleset": "gt3-v1",
           "chassis": {
             "wheelbase_m": 2.7,
             "track_width_m": 1.75,
@@ -283,7 +283,7 @@
         "parent": 3,
         "change": 4,
         "design": {
-          "ruleset": "paddock-gt-v1",
+          "ruleset": "gt3-v1",
           "chassis": {
             "wheelbase_m": 2.7,
             "track_width_m": 1.75,
@@ -331,7 +331,7 @@
         "parent": 4,
         "change": 5,
         "design": {
-          "ruleset": "paddock-gt-v1",
+          "ruleset": "gt3-v1",
           "chassis": {
             "wheelbase_m": 2.7,
             "track_width_m": 1.75,
@@ -634,7 +634,7 @@
       {
         "seq": 16,
         "number": 1,
-        "from": "paddock",
+        "from": "race_control",
         "about": "aero",
         "round": 1,
         "message": "aero took the test lead.",
@@ -643,7 +643,7 @@
       {
         "seq": 20,
         "number": 2,
-        "from": "paddock",
+        "from": "race_control",
         "about": "aero",
         "round": 1,
         "message": "Change 1 by aero",
@@ -652,7 +652,7 @@
       {
         "seq": 23,
         "number": 3,
-        "from": "paddock",
+        "from": "race_control",
         "about": "aero",
         "round": 1,
         "message": "Test 1 by aero on long-reach. 11 tests left.",
@@ -661,7 +661,7 @@
       {
         "seq": 26,
         "number": 4,
-        "from": "paddock",
+        "from": "race_control",
         "about": "aero",
         "round": 1,
         "message": "Test 2 by aero on copper-quay. 10 tests left.",
@@ -698,7 +698,7 @@
       {
         "seq": 44,
         "number": 8,
-        "from": "paddock",
+        "from": "race_control",
         "about": "powertrain",
         "round": 1,
         "message": "Test 3 by powertrain on copper-quay. 9 tests left.",
@@ -707,7 +707,7 @@
       {
         "seq": 48,
         "number": 9,
-        "from": "paddock",
+        "from": "race_control",
         "about": "powertrain",
         "round": 1,
         "message": "Change 2 by powertrain",
@@ -725,7 +725,7 @@
       {
         "seq": 61,
         "number": 11,
-        "from": "paddock",
+        "from": "race_control",
         "about": "chassis",
         "round": 1,
         "message": "Change 3 by chassis",
@@ -743,7 +743,7 @@
       {
         "seq": 71,
         "number": 13,
-        "from": "paddock",
+        "from": "race_control",
         "about": "race_engineer",
         "round": 1,
         "message": "race_engineer took the sign-off.",
@@ -752,7 +752,7 @@
       {
         "seq": 75,
         "number": 14,
-        "from": "paddock",
+        "from": "race_control",
         "about": "race_engineer",
         "round": 1,
         "message": "Change 4 by race_engineer",
@@ -761,7 +761,7 @@
       {
         "seq": 78,
         "number": 15,
-        "from": "paddock",
+        "from": "race_control",
         "about": "race_engineer",
         "round": 1,
         "message": "Test 4 by race_engineer on copper-quay. 8 tests left.",
@@ -833,7 +833,7 @@
       {
         "seq": 116,
         "number": 23,
-        "from": "paddock",
+        "from": "race_control",
         "about": "race_engineer",
         "round": 2,
         "message": "Change 5 by race_engineer",
@@ -851,7 +851,7 @@
       {
         "seq": 130,
         "number": 25,
-        "from": "paddock",
+        "from": "race_control",
         "about": "race_engineer",
         "round": 2,
         "message": "The race engineer signed the car off at design state 5. The inquiry is open."

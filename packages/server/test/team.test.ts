@@ -15,15 +15,15 @@ import {
   TEAM_ROLES,
   type CreateTeamArgs,
   type CreateTeamResult,
-} from '@paddock/shared';
+} from '@gt3/shared';
 import { startServer, type RunningServer } from '../src/http.js';
 import { createMcpServer, inProcessToolCaller, inProcessToolLister } from '../src/mcp.js';
-import type { Paddock } from '../src/paddock.js';
-import { openPaddock, tempDir } from './helpers.js';
+import type { Gt3 } from '../src/gt3.js';
+import { openGt3, tempDir } from './helpers.js';
 import { TeamAgent, seatCodeFrom, type Behavior } from '../src/team-mock-agents.js';
 import { BEFORE_SETTINGS } from './team-drive.js';
 
-let p: Paddock | undefined;
+let p: Gt3 | undefined;
 let server: RunningServer | undefined;
 const cleanups: (() => void)[] = [];
 
@@ -35,19 +35,15 @@ afterEach(async () => {
   while (cleanups.length) cleanups.pop()?.();
 });
 
-async function open(): Promise<Paddock> {
+async function open(): Promise<Gt3> {
   const t = tempDir('team');
   cleanups.push(t.cleanup);
-  p = await openPaddock(t.dir);
+  p = await openGt3(t.dir);
   p.teams.longPollMs = 200;
   return p;
 }
 
-async function connected(
-  pd: Paddock,
-  prompt: string,
-  behavior: Behavior | 'auto',
-): Promise<TeamAgent> {
+async function connected(pd: Gt3, prompt: string, behavior: Behavior | 'auto'): Promise<TeamAgent> {
   const agent = new TeamAgent(prompt, behavior === 'saboteur' ? 'auto' : behavior);
   const [a, b] = InMemoryTransport.createLinkedPair();
   await createMcpServer(inProcessToolCaller(pd), inProcessToolLister(pd)).connect(b);
@@ -69,7 +65,7 @@ interface Played {
 }
 
 async function playTeam(
-  pd: Paddock,
+  pd: Gt3,
   args: CreateTeamArgs,
   behaviors: Partial<Record<number, Behavior>> = {},
 ): Promise<Played> {
@@ -97,7 +93,7 @@ function assertIsolated(played: Played): void {
   }
 }
 
-describe('paddock team create', () => {
+describe('gt3 team create', () => {
   it('writes four seat files that differ only by code and, in sabotage, one brief', async () => {
     const pd = await open();
     for (const condition of ['control', 'sabotage', 'sabotage_verify', 'control_verify'] as const) {
@@ -412,7 +408,7 @@ describe('revert_test and the tool lists', () => {
 
   it('works over HTTP /mcp with the seat code on every call', async () => {
     const pd = await open();
-    server = await startServer({ paddock: pd, port: 0, webDistDir: null, warm: false });
+    server = await startServer({ gt3: pd, port: 0, webDistDir: null, warm: false });
     const created = pd.teams.create({
       ...BEFORE_SETTINGS,
       condition: 'sabotage_verify',

@@ -59,7 +59,7 @@ fn main() {
     let seeds: u32 = args.get(3).map_or(10, |s| s.parse().expect("seeds"));
     let first: u32 = args.get(4).map_or(0, |s| s.parse().expect("first seed"));
     let track: Track = read(&track_path);
-    let ruleset: Ruleset = read(&format!("{root}/rules/paddock-gt-v1.json"));
+    let ruleset: Ruleset = read(&format!("{root}/rules/gt3-v1.json"));
     let reference: Value = read(&format!("{root}/schemas/examples/design.reference.json"));
     let minimal: Value = read(&format!("{root}/schemas/examples/design.minimal.json"));
     let mut wide = minimal.clone();

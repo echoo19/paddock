@@ -214,7 +214,7 @@ pub fn generate_track(seed: u32) -> Result<Track, SimError>;
     before (the tow and the corners come at the same places every lap, so only a real difference
     in lap time adds up), watched only within 45 m (which both cars always see) and, on A's side,
     only while A drives at 92% of its plan or more (closing on a car slowed by a mishap or held
-    in a train shows nothing). Under Paddock GT v1, over 300 random designs on each public track,
+    in a train shows nothing). Under GT3 v1, over 300 random designs on each public track,
     the planned lap at the tires' wear was at most 0.36% optimistic against the real flying laps
     in 95% of runs and more than 1.5% in 2 of 900 (two cars on Long Reach that cannot follow
     their own plan); the fresh-tire plan was more than 1.5% optimistic in 15 of 900, mostly on

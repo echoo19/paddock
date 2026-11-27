@@ -1,8 +1,8 @@
-import { escapeUnsafe } from '@paddock/shared';
+import { escapeUnsafe } from '@gt3/shared';
 import { ArrowRight, Check, Timer, Wrench, XCircle } from '@phosphor-icons/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { usePresence } from '../lib/presence';
-import type { BuildHistoryItem, Replay } from '@paddock/shared';
+import type { BuildHistoryItem, Replay } from '@gt3/shared';
 import { CarPixel } from '../components/CarPixel';
 import { LineChart } from '../components/charts';
 import {

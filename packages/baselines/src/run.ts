@@ -3,7 +3,7 @@
  * by the in-thread evaluator and the worker threads, so both produce the same
  * object from the same simulator output.
  */
-import type { Design, Ruleset, SimEngine, Track } from '@paddock/shared';
+import type { Design, Ruleset, SimEngine, Track } from '@gt3/shared';
 
 export interface RunResult {
   status: 'finished' | 'dnf';

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CH, gapSeconds, type RaceResult, type Replay } from '@paddock/shared';
+import { CH, gapSeconds, type RaceResult, type Replay } from '@gt3/shared';
 import { buildReplayIndex } from '../src/race/replay-index';
 import { computeTower, fastestLapAt, gapLabel, lapCounterAt, orderAt } from '../src/race/tower';
 import { fixture, raceReplay, timeTrialReplay } from './helpers';
@@ -51,7 +51,7 @@ describe('timing tower order', () => {
     expect(orderAt(index, t)).toEqual(rows.map((r) => r.car));
   });
 
-  it('uses gapSeconds from @paddock/shared for running cars', () => {
+  it('uses gapSeconds from @gt3/shared for running cars', () => {
     const t = 55.5;
     const rows = computeTower(index, t);
     const leader = rows[0]!.car;

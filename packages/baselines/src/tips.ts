@@ -26,7 +26,7 @@
  *     the range (a different choice for discrete parameters). A tip on such a parameter is unfair
  *     either way, so the catalog should skip it or use only its clear values.
  */
-import type { Design, Ruleset } from '@paddock/shared';
+import type { Design, Ruleset } from '@gt3/shared';
 import type { BalanceData } from './balance.js';
 import type { Evaluator } from './harness.js';
 import { continuousParam, geometricGears, repair, satisfies, type Fixed } from './operators.js';
@@ -124,7 +124,7 @@ export interface TipRow {
 }
 
 export interface TipBasis {
-  format: 'paddock-tip-basis-1';
+  format: 'gt3-tip-basis-1';
   sim_version: string;
   ruleset_id: string;
   ruleset_hash: string;
@@ -607,7 +607,7 @@ export async function tipBasis(
     }
   }
   return {
-    format: 'paddock-tip-basis-1',
+    format: 'gt3-tip-basis-1',
     sim_version: ev.simVersion,
     ruleset_id: rs.id,
     ruleset_hash: contentHash(rs),

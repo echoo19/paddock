@@ -8,7 +8,7 @@ use sim_wasm::run_time_trial_json;
 fn request(offset: Option<Value>) -> String {
     let mut value = json!({
         "design": example("design.reference.json"),
-        "ruleset": serde_json::from_str::<Value>(&ruleset_json("paddock-gt-v1")).unwrap(),
+        "ruleset": serde_json::from_str::<Value>(&ruleset_json("gt3-v1")).unwrap(),
         "track": read_json("tracks/long-reach.json"),
         "laps": 1,
         "seed": 11,

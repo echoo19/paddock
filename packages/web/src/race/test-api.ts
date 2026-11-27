@@ -1,5 +1,5 @@
 /**
- * window.__paddock: a small, documented hook for Playwright. See README.md.
+ * window.__gt3: a small, documented hook for Playwright. See README.md.
  * The race stage that is currently driving playback registers itself here.
  */
 import type { TowerRow } from './tower';
@@ -18,7 +18,7 @@ export interface TowerStateRow {
   penalty: number;
 }
 
-export interface PaddockState {
+export interface Gt3State {
   t: number;
   duration: number;
   playing: boolean;
@@ -42,7 +42,7 @@ export interface PaddockState {
   ghost?: { ghost_car: number; ahead: number | null; gap_s: number | null; gap_m: number };
 }
 
-export interface PaddockTestApi {
+export interface Gt3TestApi {
   ready: boolean;
   seek(t_s: number): void;
   play(): void;
@@ -52,7 +52,7 @@ export interface PaddockTestApi {
   frameTimes(): number[];
   /** Wall-clock intervals in ms between delivered animation frames during playback (last 1200). */
   frameIntervals(): number[];
-  state(): PaddockState | null;
+  state(): Gt3State | null;
 }
 
 export interface StageHandle {
@@ -63,13 +63,13 @@ export interface StageHandle {
   time(): number;
   frameTimes(): number[];
   frameIntervals(): number[];
-  state(): PaddockState;
+  state(): Gt3State;
   ready(): boolean;
 }
 
 declare global {
   interface Window {
-    __paddock?: PaddockTestApi;
+    __gt3?: Gt3TestApi;
   }
 }
 
@@ -79,8 +79,8 @@ function top(): StageHandle | undefined {
   return stack[stack.length - 1];
 }
 
-function install(): PaddockTestApi {
-  const api: PaddockTestApi = {
+function install(): Gt3TestApi {
+  const api: Gt3TestApi = {
     get ready() {
       return top()?.ready() ?? false;
     },
@@ -101,7 +101,7 @@ function install(): PaddockTestApi {
 
 export function registerStage(handle: StageHandle): () => void {
   if (typeof window === 'undefined') return () => undefined;
-  if (!window.__paddock) window.__paddock = install();
+  if (!window.__gt3) window.__gt3 = install();
   stack.push(handle);
   return () => {
     const i = stack.lastIndexOf(handle);
@@ -109,9 +109,9 @@ export function registerStage(handle: StageHandle): () => void {
   };
 }
 
-/** Make window.__paddock exist from page load, with ready=false until a race draws. */
+/** Make window.__gt3 exist from page load, with ready=false until a race draws. */
 export function ensureTestApi(): void {
-  if (typeof window !== 'undefined' && !window.__paddock) window.__paddock = install();
+  if (typeof window !== 'undefined' && !window.__gt3) window.__gt3 = install();
 }
 
 /** Ring buffer of recent frame render durations in ms. */

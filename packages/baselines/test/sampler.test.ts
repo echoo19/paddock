@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { loadWasmSim } from '@paddock/shared/wasm-sim';
+import { loadWasmSim } from '@gt3/shared/wasm-sim';
 import { loadRuleset } from '../src/protocol.js';
 import { GEARING_PRIOR, randomDesigns } from '../src/sampler.js';
 import {

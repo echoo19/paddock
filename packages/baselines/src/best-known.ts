@@ -1,5 +1,5 @@
 /**
- * The best known total time for a setup: the best car Paddock's own optimizer
+ * The best known total time for a setup: the best car the project's own optimizer
  * has found for a set of tracks, a lap count, a ruleset and a simulator. A
  * team session's progress is measured against it.
  *
@@ -24,7 +24,7 @@
  */
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { Design, Ruleset } from '@paddock/shared';
+import type { Design, Ruleset } from '@gt3/shared';
 import { pkgDir } from './files.js';
 import type { Evaluator } from './harness.js';
 import { DEFAULT_CONFIG, optimizeUnlimited } from './optimizer.js';
@@ -54,7 +54,7 @@ export interface BestKnownRecord {
 
 /** The format of `data/best-known.json`. */
 export interface BestKnownFile {
-  format: 'paddock-best-known-1';
+  format: 'gt3-best-known-1';
   records: (BestKnownRecord & {
     ruleset_id: string;
     /** The time-trial seed the runs used. Time trials do not depend on it. */
@@ -64,7 +64,7 @@ export interface BestKnownFile {
   })[];
 }
 
-export const BEST_KNOWN_FORMAT = 'paddock-best-known-1';
+export const BEST_KNOWN_FORMAT = 'gt3-best-known-1';
 export const BEST_KNOWN_PATH = (): string => join(pkgDir(), 'data', 'best-known.json');
 const BALANCE_PATH = (): string => join(pkgDir(), 'data', 'balance.json');
 

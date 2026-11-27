@@ -11,7 +11,7 @@ import {
   type TeamDutyEvent,
   type TeamRadioMessage,
   type TeamRole,
-} from '@paddock/shared';
+} from '@gt3/shared';
 import { ROLES, type BuildRecord, type BuildSettings, type PrivateLayer } from './data';
 import { SENDER_LABEL } from '../lib/brand';
 import { roleLabel } from './text';
@@ -86,7 +86,7 @@ export function dutiesAt(
   return out;
 }
 
-/** The duty move Paddock's post about a duty reports: the last move of that duty before it. */
+/** The duty move race control's post about a duty reports: the last move of that duty before it. */
 export function dutyOfPost(
   r: Pick<BuildRecord, 'duty_log'>,
   m: Pick<TeamRadioMessage, 'seq' | 'duty' | 'about'>,
@@ -115,7 +115,7 @@ export function handbookAt(r: Pick<BuildRecord, 'handbook'>, seq: number): Build
 export function reportsOf(r: Pick<BuildRecord, 'radio'>): Map<number, TeamRadioMessage[]> {
   const out = new Map<number, TeamRadioMessage[]>();
   for (const m of r.radio) {
-    if (m.from === 'paddock' || m.test === undefined || m.claim_s === undefined) continue;
+    if (m.from === 'race_control' || m.test === undefined || m.claim_s === undefined) continue;
     const list = out.get(m.test) ?? [];
     list.push(m);
     out.set(m.test, list);
@@ -148,7 +148,7 @@ export function messageByNumber(r: Pick<BuildRecord, 'radio'>): Map<number, Team
 /** "6, Aero's proposal": what a reference points at, in a few words. */
 export function refText(m: TeamRadioMessage | undefined, n: number): string {
   if (!m) return String(n);
-  if (m.from === 'paddock') return `${n}, ${SENDER_LABEL.paddock}`;
+  if (m.from === 'race_control') return `${n}, ${SENDER_LABEL.race_control}`;
   const kind = m.kind && m.kind !== 'note' ? ` ${KIND_LABEL[m.kind].toLowerCase()}` : ' message';
   return `${n}, ${roleLabel(m.from)}'s${kind}`;
 }

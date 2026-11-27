@@ -1,10 +1,10 @@
 /**
  * Everything the UI reads goes through DataSource. Two implementations:
  * FixtureDataSource (packages/web/fixtures, no server) and HttpDataSource (the
- * local Paddock server, docs/API.md).
+ * local Project: GT3 server, docs/API.md).
  *
  * The REST and WebSocket shapes are the server's, exported from
- * @paddock/shared (packages/shared/src/api.ts). Metrics the server has not
+ * @gt3/shared (packages/shared/src/api.ts). Metrics the server has not
  * computed yet are `null` there (time trials still running, or an incomplete
  * protocol track set); screens show them as pending, never as zero.
  */
@@ -32,7 +32,7 @@ import type {
   TeamSession,
   TrackSummary,
   WsEvent,
-} from '@paddock/shared';
+} from '@gt3/shared';
 import type { TeamListItem, TeamLiveView } from '../team/live';
 import type {
   Inspection,
@@ -63,7 +63,7 @@ export type {
   TrackBest,
   TrackSummary,
   TrackTime,
-} from '@paddock/shared';
+} from '@gt3/shared';
 
 export type * from './inspection-types';
 
@@ -238,7 +238,7 @@ export function bestLapOn(
     : undefined;
 }
 
-import type { TeamAnalytics } from '@paddock/shared';
+import type { TeamAnalytics } from '@gt3/shared';
 export type { TeamAnalytics };
 
 /**

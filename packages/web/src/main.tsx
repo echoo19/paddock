@@ -11,7 +11,7 @@ import './styles/showcase.css';
 import './styles/analysis.css';
 import './styles/collab.css';
 
-// window.__paddock exists from page load, with ready=false until a race draws.
+// window.__gt3 exists from page load, with ready=false until a race draws.
 ensureTestApi();
 
 const root = document.getElementById('root');

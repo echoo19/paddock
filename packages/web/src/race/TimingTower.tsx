@@ -1,4 +1,4 @@
-import { escapeUnsafe } from '@paddock/shared';
+import { escapeUnsafe } from '@gt3/shared';
 import { FlagCheckered, Timer, WarningDiamond } from '@phosphor-icons/react';
 import { useLayoutEffect, useRef } from 'react';
 import { formatPenalty, shortCode } from '../lib/format';

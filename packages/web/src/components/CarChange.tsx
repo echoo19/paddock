@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { Design } from '@paddock/shared';
+import type { Design } from '@gt3/shared';
 import {
   changeAt,
   OUTSIDE,

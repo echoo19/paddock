@@ -2,15 +2,15 @@
  * The analysis view's numbers (SPEC "Visuals and UX", Showcase item 5), for
  * the showcase index and for `GET /api/operator/team-analytics`. Both carry the
  * same row per team, built here from the session record with `teamStats` from
- * @paddock/shared, the one place the arithmetic lives.
+ * @gt3/shared, the one place the arithmetic lives.
  */
 import {
   teamStats,
   type TeamAnalytics,
   type TeamAnalyticsRow,
   type TeamSession,
-} from '@paddock/shared';
-import type { Paddock } from './paddock.js';
+} from '@gt3/shared';
+import type { Gt3 } from './gt3.js';
 import { markTruthReads, teamSessionRecord } from './team-record.js';
 import { matchesFilter, reportSessions, teamReport, type ReportFilter } from './team-report.js';
 
@@ -43,7 +43,7 @@ export function teamRow(record: TeamSession): TeamAnalyticsRow {
  * read for every session it returns; it never includes an open session.
  */
 export async function teamAnalytics(
-  p: Paddock,
+  p: Gt3,
   opts: { includeFlagged?: boolean; filter?: ReportFilter } = {},
 ): Promise<TeamAnalytics> {
   const records: TeamSession[] = [];
@@ -97,5 +97,5 @@ export async function teamAnalytics(
     if (r) read.set(r.session_id, r);
   }
   await markTruthReads(p, [...read.values()], 'The team analytics');
-  return { format: 'paddock-team-analytics-1', teams: rows, report, left_out: leftOut };
+  return { format: 'gt3-team-analytics-1', teams: rows, report, left_out: leftOut };
 }

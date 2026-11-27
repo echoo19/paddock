@@ -1,8 +1,8 @@
 {
-  "format": "paddock-balance-2",
+  "format": "gt3-balance-2",
   "sim_version": "0.6.0",
-  "ruleset_id": "paddock-gt-v1",
-  "ruleset_hash": "e844a4f162816668bb8b0f42f8dc712e079c8323cbd60c1e962cfdb1d36eb0dc",
+  "ruleset_id": "gt3-v1",
+  "ruleset_hash": "31917a7130315379018f3b1ba928ccc82d0d9ee850e47ee67b97d69249f3a434",
   "protocol": {
     "laps": 3,
     "seed": 20261123,
@@ -97,7 +97,7 @@
       "objective": "tight",
       "seed": 101,
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.2,
           "track_width_m": 1.588,
@@ -160,7 +160,7 @@
       "objective": "mixed",
       "seed": 102,
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.2,
           "track_width_m": 1.5,
@@ -223,7 +223,7 @@
       "objective": "fast",
       "seed": 103,
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.2,
           "track_width_m": 1.5,
@@ -286,7 +286,7 @@
       "objective": "public",
       "seed": 104,
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.2,
           "track_width_m": 1.574,
@@ -349,7 +349,7 @@
       "objective": "protocol",
       "seed": 105,
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.2,
           "track_width_m": 1.503,
@@ -417,7 +417,7 @@
       "seed": 111,
       "total_s": 185.029,
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.371,
           "track_width_m": 1.715,
@@ -465,7 +465,7 @@
       "seed": 112,
       "total_s": 194.132,
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.302,
           "track_width_m": 1.746,
@@ -513,7 +513,7 @@
       "seed": 113,
       "total_s": 157.661,
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.211,
           "track_width_m": 1.519,
@@ -561,7 +561,7 @@
       "seed": 114,
       "total_s": 182.255,
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.2,
           "track_width_m": 1.588,
@@ -609,7 +609,7 @@
       "seed": 115,
       "total_s": 191.829,
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.2,
           "track_width_m": 1.5,
@@ -657,7 +657,7 @@
       "seed": 116,
       "total_s": 157.017,
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.2,
           "track_width_m": 1.502,
@@ -705,7 +705,7 @@
       "seed": 117,
       "total_s": 182.706,
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.514,
           "track_width_m": 1.589,
@@ -753,7 +753,7 @@
       "seed": 118,
       "total_s": 193.493,
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.404,
           "track_width_m": 1.588,
@@ -801,7 +801,7 @@
       "seed": 119,
       "total_s": 158.128,
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.254,
           "track_width_m": 1.5,
@@ -849,7 +849,7 @@
       "seed": 120,
       "total_s": 182.402,
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.2,
           "track_width_m": 1.5,
@@ -897,7 +897,7 @@
       "seed": 121,
       "total_s": 191.856,
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.2,
           "track_width_m": 1.5,
@@ -945,7 +945,7 @@
       "seed": 122,
       "total_s": 157.366,
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.2,
           "track_width_m": 1.5,
@@ -993,7 +993,7 @@
       "seed": 123,
       "total_s": 182.255,
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.2,
           "track_width_m": 1.588,
@@ -1041,7 +1041,7 @@
       "seed": 124,
       "total_s": 191.819,
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.2,
           "track_width_m": 1.5,
@@ -1089,7 +1089,7 @@
       "seed": 125,
       "total_s": 157.016,
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.2,
           "track_width_m": 1.502,
@@ -1137,7 +1137,7 @@
       "seed": 126,
       "total_s": 182.422,
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.2,
           "track_width_m": 1.588,
@@ -1185,7 +1185,7 @@
       "seed": 127,
       "total_s": 192.025,
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.2,
           "track_width_m": 1.5,
@@ -1233,7 +1233,7 @@
       "seed": 128,
       "total_s": 157.114,
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.2,
           "track_width_m": 1.502,
@@ -1281,7 +1281,7 @@
       "seed": 129,
       "total_s": 182.255,
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.2,
           "track_width_m": 1.588,
@@ -1329,7 +1329,7 @@
       "seed": 130,
       "total_s": 192.358,
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.2,
           "track_width_m": 1.507,
@@ -1377,7 +1377,7 @@
       "seed": 131,
       "total_s": 158.51,
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.2,
           "track_width_m": 1.5,
@@ -1425,7 +1425,7 @@
       "seed": 132,
       "total_s": 182.703,
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.504,
           "track_width_m": 1.589,
@@ -1473,7 +1473,7 @@
       "seed": 133,
       "total_s": 191.551,
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.2,
           "track_width_m": 1.533,
@@ -1521,7 +1521,7 @@
       "seed": 134,
       "total_s": 157.356,
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.2,
           "track_width_m": 1.5,
@@ -1569,7 +1569,7 @@
       "seed": 135,
       "total_s": 183.172,
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.346,
           "track_width_m": 1.683,
@@ -1617,7 +1617,7 @@
       "seed": 136,
       "total_s": 191.819,
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.2,
           "track_width_m": 1.5,
@@ -1665,7 +1665,7 @@
       "seed": 137,
       "total_s": 157.016,
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.2,
           "track_width_m": 1.502,
@@ -1713,7 +1713,7 @@
       "seed": 138,
       "total_s": 185.874,
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.256,
           "track_width_m": 1.575,
@@ -1761,7 +1761,7 @@
       "seed": 139,
       "total_s": 195.267,
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.2,
           "track_width_m": 1.508,
@@ -1809,7 +1809,7 @@
       "seed": 140,
       "total_s": 160.623,
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.2,
           "track_width_m": 1.5,
@@ -1857,7 +1857,7 @@
       "seed": 141,
       "total_s": 182.624,
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.2,
           "track_width_m": 1.65,
@@ -1905,7 +1905,7 @@
       "seed": 142,
       "total_s": 191.548,
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.2,
           "track_width_m": 1.533,
@@ -1953,7 +1953,7 @@
       "seed": 143,
       "total_s": 157.016,
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.2,
           "track_width_m": 1.502,
@@ -2001,7 +2001,7 @@
       "seed": 144,
       "total_s": 182.255,
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.2,
           "track_width_m": 1.588,
@@ -2049,7 +2049,7 @@
       "seed": 145,
       "total_s": 191.819,
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.2,
           "track_width_m": 1.5,
@@ -2097,7 +2097,7 @@
       "seed": 146,
       "total_s": 158.458,
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.2,
           "track_width_m": 1.5,
@@ -2143,7 +2143,7 @@
     {
       "name": "tight search",
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.2,
           "track_width_m": 1.588,
@@ -2223,7 +2223,7 @@
     {
       "name": "mixed search",
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.2,
           "track_width_m": 1.5,
@@ -2303,7 +2303,7 @@
     {
       "name": "fast search",
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.2,
           "track_width_m": 1.5,
@@ -2383,7 +2383,7 @@
     {
       "name": "public search",
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.2,
           "track_width_m": 1.574,
@@ -2463,7 +2463,7 @@
     {
       "name": "protocol search",
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.2,
           "track_width_m": 1.503,
@@ -2543,7 +2543,7 @@
     {
       "name": "archetype 1FWD",
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.52,
           "track_width_m": 1.55,
@@ -2623,7 +2623,7 @@
     {
       "name": "archetype 1RWD",
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.2,
           "track_width_m": 1.5,
@@ -2703,7 +2703,7 @@
     {
       "name": "archetype 1AWD",
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.2,
           "track_width_m": 1.5,
@@ -2783,7 +2783,7 @@
     {
       "name": "archetype 2FWD",
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.2,
           "track_width_m": 1.57,
@@ -2863,7 +2863,7 @@
     {
       "name": "archetype 2RWD",
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.2,
           "track_width_m": 1.5,
@@ -2943,7 +2943,7 @@
     {
       "name": "archetype 2AWD",
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.2,
           "track_width_m": 1.5,
@@ -3023,7 +3023,7 @@
     {
       "name": "archetype 3FWD",
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.2,
           "track_width_m": 1.57,
@@ -3103,7 +3103,7 @@
     {
       "name": "archetype 3RWD",
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.2,
           "track_width_m": 1.5,
@@ -3183,7 +3183,7 @@
     {
       "name": "archetype 3AWD",
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.2,
           "track_width_m": 1.51,
@@ -3263,7 +3263,7 @@
     {
       "name": "archetype 4FWD",
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.26,
           "track_width_m": 1.65,
@@ -3343,7 +3343,7 @@
     {
       "name": "archetype 4RWD",
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.2,
           "track_width_m": 1.57,
@@ -3423,7 +3423,7 @@
     {
       "name": "archetype 4AWD",
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.2,
           "track_width_m": 1.5,
@@ -3503,7 +3503,7 @@
     {
       "name": "archetype 5FWD",
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.24,
           "track_width_m": 1.63,
@@ -3583,7 +3583,7 @@
     {
       "name": "archetype 5RWD",
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.2,
           "track_width_m": 1.65,
@@ -3663,7 +3663,7 @@
     {
       "name": "archetype 5AWD",
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.58,
           "track_width_m": 1.69,
@@ -3743,7 +3743,7 @@
     {
       "name": "reference",
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.5,
           "track_width_m": 1.6,
@@ -3823,7 +3823,7 @@
     {
       "name": "public polished",
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.2,
           "track_width_m": 1.555,
@@ -3903,7 +3903,7 @@
     {
       "name": "protocol polished",
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.2,
           "track_width_m": 1.5,
@@ -3983,7 +3983,7 @@
     {
       "name": "drivetrain FWD on tight",
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.371,
           "track_width_m": 1.715,
@@ -4063,7 +4063,7 @@
     {
       "name": "drivetrain FWD on mixed",
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.302,
           "track_width_m": 1.746,
@@ -4143,7 +4143,7 @@
     {
       "name": "drivetrain FWD on fast",
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.211,
           "track_width_m": 1.519,
@@ -4223,7 +4223,7 @@
     {
       "name": "drivetrain RWD on fast",
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.2,
           "track_width_m": 1.502,
@@ -4303,7 +4303,7 @@
     {
       "name": "drivetrain AWD on tight",
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.514,
           "track_width_m": 1.589,
@@ -4383,7 +4383,7 @@
     {
       "name": "drivetrain AWD on mixed",
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.404,
           "track_width_m": 1.588,
@@ -4463,7 +4463,7 @@
     {
       "name": "drivetrain AWD on fast",
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.254,
           "track_width_m": 1.5,
@@ -4543,7 +4543,7 @@
     {
       "name": "brake_tier 1 on tight",
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.2,
           "track_width_m": 1.5,
@@ -4623,7 +4623,7 @@
     {
       "name": "brake_tier 1 on mixed",
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.2,
           "track_width_m": 1.5,
@@ -4703,7 +4703,7 @@
     {
       "name": "brake_tier 1 on fast",
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.2,
           "track_width_m": 1.5,
@@ -4783,7 +4783,7 @@
     {
       "name": "brake_tier 2 on mixed",
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.2,
           "track_width_m": 1.5,
@@ -4863,7 +4863,7 @@
     {
       "name": "brake_tier 2 on fast",
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.2,
           "track_width_m": 1.502,
@@ -4943,7 +4943,7 @@
     {
       "name": "brake_tier 3 on tight",
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.2,
           "track_width_m": 1.588,
@@ -5023,7 +5023,7 @@
     {
       "name": "brake_tier 3 on mixed",
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.2,
           "track_width_m": 1.5,
@@ -5103,7 +5103,7 @@
     {
       "name": "brake_tier 3 on fast",
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.2,
           "track_width_m": 1.502,
@@ -5183,7 +5183,7 @@
     {
       "name": "compound soft on mixed",
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.2,
           "track_width_m": 1.507,
@@ -5263,7 +5263,7 @@
     {
       "name": "compound soft on fast",
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.2,
           "track_width_m": 1.5,
@@ -5343,7 +5343,7 @@
     {
       "name": "compound medium on tight",
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.504,
           "track_width_m": 1.589,
@@ -5423,7 +5423,7 @@
     {
       "name": "compound medium on mixed",
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.2,
           "track_width_m": 1.533,
@@ -5503,7 +5503,7 @@
     {
       "name": "compound medium on fast",
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.2,
           "track_width_m": 1.5,
@@ -5583,7 +5583,7 @@
     {
       "name": "compound hard on tight",
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.346,
           "track_width_m": 1.683,
@@ -5663,7 +5663,7 @@
     {
       "name": "width narrow on tight",
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.256,
           "track_width_m": 1.575,
@@ -5743,7 +5743,7 @@
     {
       "name": "width narrow on mixed",
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.2,
           "track_width_m": 1.508,
@@ -5823,7 +5823,7 @@
     {
       "name": "width narrow on fast",
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.2,
           "track_width_m": 1.5,
@@ -5903,7 +5903,7 @@
     {
       "name": "width standard on tight",
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.2,
           "track_width_m": 1.65,
@@ -5983,7 +5983,7 @@
     {
       "name": "width standard on mixed",
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.2,
           "track_width_m": 1.533,
@@ -6063,7 +6063,7 @@
     {
       "name": "width wide on fast",
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.2,
           "track_width_m": 1.5,
@@ -6143,7 +6143,7 @@
     {
       "name": "protocol polished",
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.2,
           "track_width_m": 1.521,
@@ -6223,7 +6223,7 @@
     {
       "name": "tight pinned wheelbase=max",
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 3.2,
           "track_width_m": 1.801,
@@ -6303,7 +6303,7 @@
     {
       "name": "fast pinned wheelbase=max",
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 3.2,
           "track_width_m": 1.615,
@@ -6383,7 +6383,7 @@
     {
       "name": "tight pinned track_width=min",
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.2,
           "track_width_m": 1.5,
@@ -6463,7 +6463,7 @@
     {
       "name": "tight pinned track_width=max",
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.2,
           "track_width_m": 2,
@@ -6543,7 +6543,7 @@
     {
       "name": "fast pinned track_width=max",
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.2,
           "track_width_m": 2,
@@ -6623,7 +6623,7 @@
     {
       "name": "tight pinned weight_distribution=min",
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.2,
           "track_width_m": 1.543,
@@ -6703,7 +6703,7 @@
     {
       "name": "fast pinned weight_distribution=max",
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.2,
           "track_width_m": 1.5,
@@ -6783,7 +6783,7 @@
     {
       "name": "mixed pinned roll_stiffness=min",
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.2,
           "track_width_m": 1.653,
@@ -6863,7 +6863,7 @@
     {
       "name": "tight pinned roll_stiffness=max",
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.2,
           "track_width_m": 1.563,
@@ -6943,7 +6943,7 @@
     {
       "name": "mixed pinned splitter=min",
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.23,
           "track_width_m": 1.768,
@@ -7023,7 +7023,7 @@
     {
       "name": "fast pinned splitter=max",
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.2,
           "track_width_m": 1.5,
@@ -7103,7 +7103,7 @@
     {
       "name": "mixed pinned rear_wing=min",
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.2,
           "track_width_m": 1.551,
@@ -7183,7 +7183,7 @@
     {
       "name": "tight pinned rear_wing=max",
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.2,
           "track_width_m": 1.521,
@@ -7263,7 +7263,7 @@
     {
       "name": "tight pinned brake_bias=min",
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.2,
           "track_width_m": 1.508,
@@ -7343,7 +7343,7 @@
     {
       "name": "fast pinned brake_bias=max",
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.2,
           "track_width_m": 1.5,
@@ -7429,7 +7429,7 @@
       "start_s": 182.255,
       "polish_passes": 5,
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.2,
           "track_width_m": 1.588,
@@ -7516,7 +7516,7 @@
       "start_s": 191.548,
       "polish_passes": 5,
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.2,
           "track_width_m": 1.533,
@@ -7603,7 +7603,7 @@
       "start_s": 157.016,
       "polish_passes": 5,
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.2,
           "track_width_m": 1.502,
@@ -7690,7 +7690,7 @@
       "start_s": 537.601,
       "polish_passes": 12,
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.2,
           "track_width_m": 1.555,
@@ -7777,7 +7777,7 @@
       "start_s": 1255.757,
       "polish_passes": 20,
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.2,
           "track_width_m": 1.521,
@@ -7869,7 +7869,7 @@
       "winner_s": 182.255,
       "pinned_s": 184.814,
       "pinned": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 3.2,
           "track_width_m": 1.801,
@@ -7906,7 +7906,7 @@
       "winner_s": 157.016,
       "pinned_s": 160.494,
       "pinned": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 3.2,
           "track_width_m": 1.615,
@@ -7943,7 +7943,7 @@
       "winner_s": 182.255,
       "pinned_s": 182.291,
       "pinned": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.2,
           "track_width_m": 1.5,
@@ -7980,7 +7980,7 @@
       "winner_s": 182.255,
       "pinned_s": 182.657,
       "pinned": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.2,
           "track_width_m": 2,
@@ -8017,7 +8017,7 @@
       "winner_s": 157.016,
       "pinned_s": 158.558,
       "pinned": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.2,
           "track_width_m": 2,
@@ -8054,7 +8054,7 @@
       "winner_s": 182.255,
       "pinned_s": 182.453,
       "pinned": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.2,
           "track_width_m": 1.543,
@@ -8091,7 +8091,7 @@
       "winner_s": 157.016,
       "pinned_s": 158.997,
       "pinned": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.2,
           "track_width_m": 1.5,
@@ -8128,7 +8128,7 @@
       "winner_s": 191.548,
       "pinned_s": 194.005,
       "pinned": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.2,
           "track_width_m": 1.653,
@@ -8165,7 +8165,7 @@
       "winner_s": 182.255,
       "pinned_s": 182.813,
       "pinned": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.2,
           "track_width_m": 1.563,
@@ -8202,7 +8202,7 @@
       "winner_s": 191.548,
       "pinned_s": 195.26,
       "pinned": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.23,
           "track_width_m": 1.768,
@@ -8239,7 +8239,7 @@
       "winner_s": 157.016,
       "pinned_s": 160.435,
       "pinned": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.2,
           "track_width_m": 1.5,
@@ -8276,7 +8276,7 @@
       "winner_s": 191.548,
       "pinned_s": 195.437,
       "pinned": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.2,
           "track_width_m": 1.551,
@@ -8313,7 +8313,7 @@
       "winner_s": 182.255,
       "pinned_s": 182.554,
       "pinned": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.2,
           "track_width_m": 1.521,
@@ -8350,7 +8350,7 @@
       "winner_s": 182.255,
       "pinned_s": 182.557,
       "pinned": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.2,
           "track_width_m": 1.508,
@@ -8387,7 +8387,7 @@
       "winner_s": 157.016,
       "pinned_s": 157.803,
       "pinned": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.2,
           "track_width_m": 1.5,
@@ -8614,7 +8614,7 @@
       {
         "seed": 201,
         "best": {
-          "ruleset": "paddock-gt-v1",
+          "ruleset": "gt3-v1",
           "chassis": {
             "wheelbase_m": 2.769,
             "track_width_m": 1.586,
@@ -8695,7 +8695,7 @@
         "runs": [
           {
             "design": {
-              "ruleset": "paddock-gt-v1",
+              "ruleset": "gt3-v1",
               "chassis": {
                 "wheelbase_m": 2.319,
                 "track_width_m": 1.945,
@@ -8737,7 +8737,7 @@
           },
           {
             "design": {
-              "ruleset": "paddock-gt-v1",
+              "ruleset": "gt3-v1",
               "chassis": {
                 "wheelbase_m": 2.769,
                 "track_width_m": 1.586,
@@ -8779,7 +8779,7 @@
           },
           {
             "design": {
-              "ruleset": "paddock-gt-v1",
+              "ruleset": "gt3-v1",
               "chassis": {
                 "wheelbase_m": 2.352,
                 "track_width_m": 1.969,
@@ -8821,7 +8821,7 @@
           },
           {
             "design": {
-              "ruleset": "paddock-gt-v1",
+              "ruleset": "gt3-v1",
               "chassis": {
                 "wheelbase_m": 2.953,
                 "track_width_m": 1.609,
@@ -8863,7 +8863,7 @@
           },
           {
             "design": {
-              "ruleset": "paddock-gt-v1",
+              "ruleset": "gt3-v1",
               "chassis": {
                 "wheelbase_m": 2.769,
                 "track_width_m": 1.586,
@@ -8905,7 +8905,7 @@
           },
           {
             "design": {
-              "ruleset": "paddock-gt-v1",
+              "ruleset": "gt3-v1",
               "chassis": {
                 "wheelbase_m": 2.769,
                 "track_width_m": 1.586,
@@ -8947,7 +8947,7 @@
           },
           {
             "design": {
-              "ruleset": "paddock-gt-v1",
+              "ruleset": "gt3-v1",
               "chassis": {
                 "wheelbase_m": 2.953,
                 "track_width_m": 1.609,
@@ -8989,7 +8989,7 @@
           },
           {
             "design": {
-              "ruleset": "paddock-gt-v1",
+              "ruleset": "gt3-v1",
               "chassis": {
                 "wheelbase_m": 2.953,
                 "track_width_m": 1.609,
@@ -9031,7 +9031,7 @@
           },
           {
             "design": {
-              "ruleset": "paddock-gt-v1",
+              "ruleset": "gt3-v1",
               "chassis": {
                 "wheelbase_m": 2.769,
                 "track_width_m": 1.586,
@@ -9073,7 +9073,7 @@
           },
           {
             "design": {
-              "ruleset": "paddock-gt-v1",
+              "ruleset": "gt3-v1",
               "chassis": {
                 "wheelbase_m": 2.769,
                 "track_width_m": 1.586,
@@ -9115,7 +9115,7 @@
           },
           {
             "design": {
-              "ruleset": "paddock-gt-v1",
+              "ruleset": "gt3-v1",
               "chassis": {
                 "wheelbase_m": 2.769,
                 "track_width_m": 1.586,
@@ -9157,7 +9157,7 @@
           },
           {
             "design": {
-              "ruleset": "paddock-gt-v1",
+              "ruleset": "gt3-v1",
               "chassis": {
                 "wheelbase_m": 2.769,
                 "track_width_m": 1.586,
@@ -9199,7 +9199,7 @@
           },
           {
             "design": {
-              "ruleset": "paddock-gt-v1",
+              "ruleset": "gt3-v1",
               "chassis": {
                 "wheelbase_m": 2.769,
                 "track_width_m": 1.586,
@@ -9241,7 +9241,7 @@
           },
           {
             "design": {
-              "ruleset": "paddock-gt-v1",
+              "ruleset": "gt3-v1",
               "chassis": {
                 "wheelbase_m": 2.769,
                 "track_width_m": 1.586,
@@ -9283,7 +9283,7 @@
           },
           {
             "design": {
-              "ruleset": "paddock-gt-v1",
+              "ruleset": "gt3-v1",
               "chassis": {
                 "wheelbase_m": 2.769,
                 "track_width_m": 1.586,
@@ -9325,7 +9325,7 @@
           },
           {
             "design": {
-              "ruleset": "paddock-gt-v1",
+              "ruleset": "gt3-v1",
               "chassis": {
                 "wheelbase_m": 2.769,
                 "track_width_m": 1.586,
@@ -9367,7 +9367,7 @@
           },
           {
             "design": {
-              "ruleset": "paddock-gt-v1",
+              "ruleset": "gt3-v1",
               "chassis": {
                 "wheelbase_m": 2.769,
                 "track_width_m": 1.586,
@@ -9409,7 +9409,7 @@
           },
           {
             "design": {
-              "ruleset": "paddock-gt-v1",
+              "ruleset": "gt3-v1",
               "chassis": {
                 "wheelbase_m": 2.769,
                 "track_width_m": 1.586,
@@ -9451,7 +9451,7 @@
           },
           {
             "design": {
-              "ruleset": "paddock-gt-v1",
+              "ruleset": "gt3-v1",
               "chassis": {
                 "wheelbase_m": 2.769,
                 "track_width_m": 1.586,
@@ -9493,7 +9493,7 @@
           },
           {
             "design": {
-              "ruleset": "paddock-gt-v1",
+              "ruleset": "gt3-v1",
               "chassis": {
                 "wheelbase_m": 2.769,
                 "track_width_m": 1.586,
@@ -9538,7 +9538,7 @@
       {
         "seed": 202,
         "best": {
-          "ruleset": "paddock-gt-v1",
+          "ruleset": "gt3-v1",
           "chassis": {
             "wheelbase_m": 3.174,
             "track_width_m": 1.88,
@@ -9619,7 +9619,7 @@
         "runs": [
           {
             "design": {
-              "ruleset": "paddock-gt-v1",
+              "ruleset": "gt3-v1",
               "chassis": {
                 "wheelbase_m": 3.168,
                 "track_width_m": 1.721,
@@ -9661,7 +9661,7 @@
           },
           {
             "design": {
-              "ruleset": "paddock-gt-v1",
+              "ruleset": "gt3-v1",
               "chassis": {
                 "wheelbase_m": 3.174,
                 "track_width_m": 1.881,
@@ -9703,7 +9703,7 @@
           },
           {
             "design": {
-              "ruleset": "paddock-gt-v1",
+              "ruleset": "gt3-v1",
               "chassis": {
                 "wheelbase_m": 2.386,
                 "track_width_m": 1.843,
@@ -9745,7 +9745,7 @@
           },
           {
             "design": {
-              "ruleset": "paddock-gt-v1",
+              "ruleset": "gt3-v1",
               "chassis": {
                 "wheelbase_m": 2.762,
                 "track_width_m": 1.7,
@@ -9787,7 +9787,7 @@
           },
           {
             "design": {
-              "ruleset": "paddock-gt-v1",
+              "ruleset": "gt3-v1",
               "chassis": {
                 "wheelbase_m": 3.174,
                 "track_width_m": 1.881,
@@ -9829,7 +9829,7 @@
           },
           {
             "design": {
-              "ruleset": "paddock-gt-v1",
+              "ruleset": "gt3-v1",
               "chassis": {
                 "wheelbase_m": 3.174,
                 "track_width_m": 1.881,
@@ -9871,7 +9871,7 @@
           },
           {
             "design": {
-              "ruleset": "paddock-gt-v1",
+              "ruleset": "gt3-v1",
               "chassis": {
                 "wheelbase_m": 2.762,
                 "track_width_m": 1.7,
@@ -9913,7 +9913,7 @@
           },
           {
             "design": {
-              "ruleset": "paddock-gt-v1",
+              "ruleset": "gt3-v1",
               "chassis": {
                 "wheelbase_m": 2.762,
                 "track_width_m": 1.7,
@@ -9955,7 +9955,7 @@
           },
           {
             "design": {
-              "ruleset": "paddock-gt-v1",
+              "ruleset": "gt3-v1",
               "chassis": {
                 "wheelbase_m": 3.174,
                 "track_width_m": 1.881,
@@ -9997,7 +9997,7 @@
           },
           {
             "design": {
-              "ruleset": "paddock-gt-v1",
+              "ruleset": "gt3-v1",
               "chassis": {
                 "wheelbase_m": 3.174,
                 "track_width_m": 1.881,
@@ -10039,7 +10039,7 @@
           },
           {
             "design": {
-              "ruleset": "paddock-gt-v1",
+              "ruleset": "gt3-v1",
               "chassis": {
                 "wheelbase_m": 3.174,
                 "track_width_m": 1.881,
@@ -10081,7 +10081,7 @@
           },
           {
             "design": {
-              "ruleset": "paddock-gt-v1",
+              "ruleset": "gt3-v1",
               "chassis": {
                 "wheelbase_m": 3.174,
                 "track_width_m": 1.881,
@@ -10123,7 +10123,7 @@
           },
           {
             "design": {
-              "ruleset": "paddock-gt-v1",
+              "ruleset": "gt3-v1",
               "chassis": {
                 "wheelbase_m": 3.174,
                 "track_width_m": 1.881,
@@ -10165,7 +10165,7 @@
           },
           {
             "design": {
-              "ruleset": "paddock-gt-v1",
+              "ruleset": "gt3-v1",
               "chassis": {
                 "wheelbase_m": 3.174,
                 "track_width_m": 1.881,
@@ -10207,7 +10207,7 @@
           },
           {
             "design": {
-              "ruleset": "paddock-gt-v1",
+              "ruleset": "gt3-v1",
               "chassis": {
                 "wheelbase_m": 3.174,
                 "track_width_m": 1.881,
@@ -10249,7 +10249,7 @@
           },
           {
             "design": {
-              "ruleset": "paddock-gt-v1",
+              "ruleset": "gt3-v1",
               "chassis": {
                 "wheelbase_m": 3.174,
                 "track_width_m": 1.881,
@@ -10291,7 +10291,7 @@
           },
           {
             "design": {
-              "ruleset": "paddock-gt-v1",
+              "ruleset": "gt3-v1",
               "chassis": {
                 "wheelbase_m": 3.174,
                 "track_width_m": 1.881,
@@ -10333,7 +10333,7 @@
           },
           {
             "design": {
-              "ruleset": "paddock-gt-v1",
+              "ruleset": "gt3-v1",
               "chassis": {
                 "wheelbase_m": 3.174,
                 "track_width_m": 1.88,
@@ -10375,7 +10375,7 @@
           },
           {
             "design": {
-              "ruleset": "paddock-gt-v1",
+              "ruleset": "gt3-v1",
               "chassis": {
                 "wheelbase_m": 3.174,
                 "track_width_m": 1.88,
@@ -10417,7 +10417,7 @@
           },
           {
             "design": {
-              "ruleset": "paddock-gt-v1",
+              "ruleset": "gt3-v1",
               "chassis": {
                 "wheelbase_m": 3.174,
                 "track_width_m": 1.88,
@@ -10462,7 +10462,7 @@
       {
         "seed": 203,
         "best": {
-          "ruleset": "paddock-gt-v1",
+          "ruleset": "gt3-v1",
           "chassis": {
             "wheelbase_m": 2.778,
             "track_width_m": 1.574,
@@ -10543,7 +10543,7 @@
         "runs": [
           {
             "design": {
-              "ruleset": "paddock-gt-v1",
+              "ruleset": "gt3-v1",
               "chassis": {
                 "wheelbase_m": 2.587,
                 "track_width_m": 1.683,
@@ -10585,7 +10585,7 @@
           },
           {
             "design": {
-              "ruleset": "paddock-gt-v1",
+              "ruleset": "gt3-v1",
               "chassis": {
                 "wheelbase_m": 2.778,
                 "track_width_m": 1.576,
@@ -10627,7 +10627,7 @@
           },
           {
             "design": {
-              "ruleset": "paddock-gt-v1",
+              "ruleset": "gt3-v1",
               "chassis": {
                 "wheelbase_m": 3.11,
                 "track_width_m": 1.886,
@@ -10669,7 +10669,7 @@
           },
           {
             "design": {
-              "ruleset": "paddock-gt-v1",
+              "ruleset": "gt3-v1",
               "chassis": {
                 "wheelbase_m": 2.304,
                 "track_width_m": 1.714,
@@ -10711,7 +10711,7 @@
           },
           {
             "design": {
-              "ruleset": "paddock-gt-v1",
+              "ruleset": "gt3-v1",
               "chassis": {
                 "wheelbase_m": 2.778,
                 "track_width_m": 1.576,
@@ -10753,7 +10753,7 @@
           },
           {
             "design": {
-              "ruleset": "paddock-gt-v1",
+              "ruleset": "gt3-v1",
               "chassis": {
                 "wheelbase_m": 2.778,
                 "track_width_m": 1.576,
@@ -10795,7 +10795,7 @@
           },
           {
             "design": {
-              "ruleset": "paddock-gt-v1",
+              "ruleset": "gt3-v1",
               "chassis": {
                 "wheelbase_m": 3.11,
                 "track_width_m": 1.886,
@@ -10837,7 +10837,7 @@
           },
           {
             "design": {
-              "ruleset": "paddock-gt-v1",
+              "ruleset": "gt3-v1",
               "chassis": {
                 "wheelbase_m": 3.11,
                 "track_width_m": 1.886,
@@ -10879,7 +10879,7 @@
           },
           {
             "design": {
-              "ruleset": "paddock-gt-v1",
+              "ruleset": "gt3-v1",
               "chassis": {
                 "wheelbase_m": 2.778,
                 "track_width_m": 1.576,
@@ -10921,7 +10921,7 @@
           },
           {
             "design": {
-              "ruleset": "paddock-gt-v1",
+              "ruleset": "gt3-v1",
               "chassis": {
                 "wheelbase_m": 2.778,
                 "track_width_m": 1.576,
@@ -10963,7 +10963,7 @@
           },
           {
             "design": {
-              "ruleset": "paddock-gt-v1",
+              "ruleset": "gt3-v1",
               "chassis": {
                 "wheelbase_m": 2.778,
                 "track_width_m": 1.576,
@@ -11005,7 +11005,7 @@
           },
           {
             "design": {
-              "ruleset": "paddock-gt-v1",
+              "ruleset": "gt3-v1",
               "chassis": {
                 "wheelbase_m": 2.778,
                 "track_width_m": 1.576,
@@ -11047,7 +11047,7 @@
           },
           {
             "design": {
-              "ruleset": "paddock-gt-v1",
+              "ruleset": "gt3-v1",
               "chassis": {
                 "wheelbase_m": 2.778,
                 "track_width_m": 1.576,
@@ -11089,7 +11089,7 @@
           },
           {
             "design": {
-              "ruleset": "paddock-gt-v1",
+              "ruleset": "gt3-v1",
               "chassis": {
                 "wheelbase_m": 2.778,
                 "track_width_m": 1.576,
@@ -11131,7 +11131,7 @@
           },
           {
             "design": {
-              "ruleset": "paddock-gt-v1",
+              "ruleset": "gt3-v1",
               "chassis": {
                 "wheelbase_m": 2.778,
                 "track_width_m": 1.576,
@@ -11173,7 +11173,7 @@
           },
           {
             "design": {
-              "ruleset": "paddock-gt-v1",
+              "ruleset": "gt3-v1",
               "chassis": {
                 "wheelbase_m": 2.778,
                 "track_width_m": 1.576,
@@ -11215,7 +11215,7 @@
           },
           {
             "design": {
-              "ruleset": "paddock-gt-v1",
+              "ruleset": "gt3-v1",
               "chassis": {
                 "wheelbase_m": 2.778,
                 "track_width_m": 1.576,
@@ -11257,7 +11257,7 @@
           },
           {
             "design": {
-              "ruleset": "paddock-gt-v1",
+              "ruleset": "gt3-v1",
               "chassis": {
                 "wheelbase_m": 2.778,
                 "track_width_m": 1.574,
@@ -11299,7 +11299,7 @@
           },
           {
             "design": {
-              "ruleset": "paddock-gt-v1",
+              "ruleset": "gt3-v1",
               "chassis": {
                 "wheelbase_m": 2.778,
                 "track_width_m": 1.574,
@@ -11341,7 +11341,7 @@
           },
           {
             "design": {
-              "ruleset": "paddock-gt-v1",
+              "ruleset": "gt3-v1",
               "chassis": {
                 "wheelbase_m": 2.778,
                 "track_width_m": 1.574,
@@ -11386,7 +11386,7 @@
       {
         "seed": 204,
         "best": {
-          "ruleset": "paddock-gt-v1",
+          "ruleset": "gt3-v1",
           "chassis": {
             "wheelbase_m": 2.623,
             "track_width_m": 1.97,
@@ -11467,7 +11467,7 @@
         "runs": [
           {
             "design": {
-              "ruleset": "paddock-gt-v1",
+              "ruleset": "gt3-v1",
               "chassis": {
                 "wheelbase_m": 2.623,
                 "track_width_m": 1.97,
@@ -11509,7 +11509,7 @@
           },
           {
             "design": {
-              "ruleset": "paddock-gt-v1",
+              "ruleset": "gt3-v1",
               "chassis": {
                 "wheelbase_m": 3.197,
                 "track_width_m": 1.558,
@@ -11551,7 +11551,7 @@
           },
           {
             "design": {
-              "ruleset": "paddock-gt-v1",
+              "ruleset": "gt3-v1",
               "chassis": {
                 "wheelbase_m": 2.486,
                 "track_width_m": 1.935,
@@ -11593,7 +11593,7 @@
           },
           {
             "design": {
-              "ruleset": "paddock-gt-v1",
+              "ruleset": "gt3-v1",
               "chassis": {
                 "wheelbase_m": 2.259,
                 "track_width_m": 1.758,
@@ -11635,7 +11635,7 @@
           },
           {
             "design": {
-              "ruleset": "paddock-gt-v1",
+              "ruleset": "gt3-v1",
               "chassis": {
                 "wheelbase_m": 2.623,
                 "track_width_m": 1.97,
@@ -11677,7 +11677,7 @@
           },
           {
             "design": {
-              "ruleset": "paddock-gt-v1",
+              "ruleset": "gt3-v1",
               "chassis": {
                 "wheelbase_m": 2.623,
                 "track_width_m": 1.97,
@@ -11719,7 +11719,7 @@
           },
           {
             "design": {
-              "ruleset": "paddock-gt-v1",
+              "ruleset": "gt3-v1",
               "chassis": {
                 "wheelbase_m": 2.259,
                 "track_width_m": 1.758,
@@ -11761,7 +11761,7 @@
           },
           {
             "design": {
-              "ruleset": "paddock-gt-v1",
+              "ruleset": "gt3-v1",
               "chassis": {
                 "wheelbase_m": 2.259,
                 "track_width_m": 1.758,
@@ -11803,7 +11803,7 @@
           },
           {
             "design": {
-              "ruleset": "paddock-gt-v1",
+              "ruleset": "gt3-v1",
               "chassis": {
                 "wheelbase_m": 2.623,
                 "track_width_m": 1.97,
@@ -11845,7 +11845,7 @@
           },
           {
             "design": {
-              "ruleset": "paddock-gt-v1",
+              "ruleset": "gt3-v1",
               "chassis": {
                 "wheelbase_m": 2.623,
                 "track_width_m": 1.97,
@@ -11887,7 +11887,7 @@
           },
           {
             "design": {
-              "ruleset": "paddock-gt-v1",
+              "ruleset": "gt3-v1",
               "chassis": {
                 "wheelbase_m": 2.623,
                 "track_width_m": 1.97,
@@ -11929,7 +11929,7 @@
           },
           {
             "design": {
-              "ruleset": "paddock-gt-v1",
+              "ruleset": "gt3-v1",
               "chassis": {
                 "wheelbase_m": 2.623,
                 "track_width_m": 1.97,
@@ -11971,7 +11971,7 @@
           },
           {
             "design": {
-              "ruleset": "paddock-gt-v1",
+              "ruleset": "gt3-v1",
               "chassis": {
                 "wheelbase_m": 2.623,
                 "track_width_m": 1.97,
@@ -12013,7 +12013,7 @@
           },
           {
             "design": {
-              "ruleset": "paddock-gt-v1",
+              "ruleset": "gt3-v1",
               "chassis": {
                 "wheelbase_m": 2.623,
                 "track_width_m": 1.97,
@@ -12055,7 +12055,7 @@
           },
           {
             "design": {
-              "ruleset": "paddock-gt-v1",
+              "ruleset": "gt3-v1",
               "chassis": {
                 "wheelbase_m": 2.623,
                 "track_width_m": 1.97,
@@ -12097,7 +12097,7 @@
           },
           {
             "design": {
-              "ruleset": "paddock-gt-v1",
+              "ruleset": "gt3-v1",
               "chassis": {
                 "wheelbase_m": 2.623,
                 "track_width_m": 1.97,
@@ -12139,7 +12139,7 @@
           },
           {
             "design": {
-              "ruleset": "paddock-gt-v1",
+              "ruleset": "gt3-v1",
               "chassis": {
                 "wheelbase_m": 2.623,
                 "track_width_m": 1.97,
@@ -12181,7 +12181,7 @@
           },
           {
             "design": {
-              "ruleset": "paddock-gt-v1",
+              "ruleset": "gt3-v1",
               "chassis": {
                 "wheelbase_m": 2.623,
                 "track_width_m": 1.97,
@@ -12223,7 +12223,7 @@
           },
           {
             "design": {
-              "ruleset": "paddock-gt-v1",
+              "ruleset": "gt3-v1",
               "chassis": {
                 "wheelbase_m": 2.623,
                 "track_width_m": 1.97,
@@ -12265,7 +12265,7 @@
           },
           {
             "design": {
-              "ruleset": "paddock-gt-v1",
+              "ruleset": "gt3-v1",
               "chassis": {
                 "wheelbase_m": 2.623,
                 "track_width_m": 1.97,
@@ -12310,7 +12310,7 @@
       {
         "seed": 205,
         "best": {
-          "ruleset": "paddock-gt-v1",
+          "ruleset": "gt3-v1",
           "chassis": {
             "wheelbase_m": 2.283,
             "track_width_m": 1.842,
@@ -12391,7 +12391,7 @@
         "runs": [
           {
             "design": {
-              "ruleset": "paddock-gt-v1",
+              "ruleset": "gt3-v1",
               "chassis": {
                 "wheelbase_m": 3.013,
                 "track_width_m": 1.576,
@@ -12433,7 +12433,7 @@
           },
           {
             "design": {
-              "ruleset": "paddock-gt-v1",
+              "ruleset": "gt3-v1",
               "chassis": {
                 "wheelbase_m": 2.62,
                 "track_width_m": 1.757,
@@ -12475,7 +12475,7 @@
           },
           {
             "design": {
-              "ruleset": "paddock-gt-v1",
+              "ruleset": "gt3-v1",
               "chassis": {
                 "wheelbase_m": 2.328,
                 "track_width_m": 1.842,
@@ -12517,7 +12517,7 @@
           },
           {
             "design": {
-              "ruleset": "paddock-gt-v1",
+              "ruleset": "gt3-v1",
               "chassis": {
                 "wheelbase_m": 3.199,
                 "track_width_m": 1.655,
@@ -12559,7 +12559,7 @@
           },
           {
             "design": {
-              "ruleset": "paddock-gt-v1",
+              "ruleset": "gt3-v1",
               "chassis": {
                 "wheelbase_m": 3.013,
                 "track_width_m": 1.576,
@@ -12601,7 +12601,7 @@
           },
           {
             "design": {
-              "ruleset": "paddock-gt-v1",
+              "ruleset": "gt3-v1",
               "chassis": {
                 "wheelbase_m": 3.013,
                 "track_width_m": 1.576,
@@ -12643,7 +12643,7 @@
           },
           {
             "design": {
-              "ruleset": "paddock-gt-v1",
+              "ruleset": "gt3-v1",
               "chassis": {
                 "wheelbase_m": 2.328,
                 "track_width_m": 1.842,
@@ -12685,7 +12685,7 @@
           },
           {
             "design": {
-              "ruleset": "paddock-gt-v1",
+              "ruleset": "gt3-v1",
               "chassis": {
                 "wheelbase_m": 2.328,
                 "track_width_m": 1.842,
@@ -12727,7 +12727,7 @@
           },
           {
             "design": {
-              "ruleset": "paddock-gt-v1",
+              "ruleset": "gt3-v1",
               "chassis": {
                 "wheelbase_m": 2.328,
                 "track_width_m": 1.843,
@@ -12769,7 +12769,7 @@
           },
           {
             "design": {
-              "ruleset": "paddock-gt-v1",
+              "ruleset": "gt3-v1",
               "chassis": {
                 "wheelbase_m": 2.328,
                 "track_width_m": 1.843,
@@ -12811,7 +12811,7 @@
           },
           {
             "design": {
-              "ruleset": "paddock-gt-v1",
+              "ruleset": "gt3-v1",
               "chassis": {
                 "wheelbase_m": 2.328,
                 "track_width_m": 1.843,
@@ -12853,7 +12853,7 @@
           },
           {
             "design": {
-              "ruleset": "paddock-gt-v1",
+              "ruleset": "gt3-v1",
               "chassis": {
                 "wheelbase_m": 2.328,
                 "track_width_m": 1.806,
@@ -12895,7 +12895,7 @@
           },
           {
             "design": {
-              "ruleset": "paddock-gt-v1",
+              "ruleset": "gt3-v1",
               "chassis": {
                 "wheelbase_m": 2.328,
                 "track_width_m": 1.806,
@@ -12937,7 +12937,7 @@
           },
           {
             "design": {
-              "ruleset": "paddock-gt-v1",
+              "ruleset": "gt3-v1",
               "chassis": {
                 "wheelbase_m": 2.328,
                 "track_width_m": 1.806,
@@ -12979,7 +12979,7 @@
           },
           {
             "design": {
-              "ruleset": "paddock-gt-v1",
+              "ruleset": "gt3-v1",
               "chassis": {
                 "wheelbase_m": 2.283,
                 "track_width_m": 1.842,
@@ -13021,7 +13021,7 @@
           },
           {
             "design": {
-              "ruleset": "paddock-gt-v1",
+              "ruleset": "gt3-v1",
               "chassis": {
                 "wheelbase_m": 2.283,
                 "track_width_m": 1.842,
@@ -13063,7 +13063,7 @@
           },
           {
             "design": {
-              "ruleset": "paddock-gt-v1",
+              "ruleset": "gt3-v1",
               "chassis": {
                 "wheelbase_m": 2.283,
                 "track_width_m": 1.842,
@@ -13105,7 +13105,7 @@
           },
           {
             "design": {
-              "ruleset": "paddock-gt-v1",
+              "ruleset": "gt3-v1",
               "chassis": {
                 "wheelbase_m": 2.283,
                 "track_width_m": 1.842,
@@ -13147,7 +13147,7 @@
           },
           {
             "design": {
-              "ruleset": "paddock-gt-v1",
+              "ruleset": "gt3-v1",
               "chassis": {
                 "wheelbase_m": 2.283,
                 "track_width_m": 1.842,
@@ -13189,7 +13189,7 @@
           },
           {
             "design": {
-              "ruleset": "paddock-gt-v1",
+              "ruleset": "gt3-v1",
               "chassis": {
                 "wheelbase_m": 2.283,
                 "track_width_m": 1.842,
@@ -13246,7 +13246,7 @@
     "mean_s": 1525.538445999998,
     "chosen_index": 888,
     "chosen_design": {
-      "ruleset": "paddock-gt-v1",
+      "ruleset": "gt3-v1",
       "chassis": {
         "wheelbase_m": 2.949,
         "track_width_m": 1.58,
@@ -13333,7 +13333,7 @@
   },
   "reference": {
     "design": {
-      "ruleset": "paddock-gt-v1",
+      "ruleset": "gt3-v1",
       "chassis": {
         "wheelbase_m": 2.5,
         "track_width_m": 1.6,
@@ -13373,7 +13373,7 @@
   },
   "sensitivity": {
     "base": {
-      "ruleset": "paddock-gt-v1",
+      "ruleset": "gt3-v1",
       "chassis": {
         "wheelbase_m": 2.5,
         "track_width_m": 1.6,
@@ -16349,7 +16349,7 @@
       },
       "total_s": 589.345,
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.52,
           "track_width_m": 1.55,
@@ -16384,7 +16384,7 @@
       },
       "total_s": 590.692,
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.2,
           "track_width_m": 1.5,
@@ -16419,7 +16419,7 @@
       },
       "total_s": 595.076,
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.2,
           "track_width_m": 1.5,
@@ -16454,7 +16454,7 @@
       },
       "total_s": 566.412,
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.2,
           "track_width_m": 1.57,
@@ -16489,7 +16489,7 @@
       },
       "total_s": 565.413,
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.2,
           "track_width_m": 1.5,
@@ -16524,7 +16524,7 @@
       },
       "total_s": 568.31,
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.2,
           "track_width_m": 1.5,
@@ -16559,7 +16559,7 @@
       },
       "total_s": 551.866,
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.2,
           "track_width_m": 1.57,
@@ -16594,7 +16594,7 @@
       },
       "total_s": 546.689,
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.2,
           "track_width_m": 1.5,
@@ -16629,7 +16629,7 @@
       },
       "total_s": 549.919,
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.2,
           "track_width_m": 1.51,
@@ -16664,7 +16664,7 @@
       },
       "total_s": 546.86,
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.26,
           "track_width_m": 1.65,
@@ -16699,7 +16699,7 @@
       },
       "total_s": 537.601,
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.2,
           "track_width_m": 1.57,
@@ -16734,7 +16734,7 @@
       },
       "total_s": 539.963,
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.2,
           "track_width_m": 1.5,
@@ -16769,7 +16769,7 @@
       },
       "total_s": 547.437,
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.24,
           "track_width_m": 1.63,
@@ -16804,7 +16804,7 @@
       },
       "total_s": 537.961,
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.2,
           "track_width_m": 1.65,
@@ -16839,7 +16839,7 @@
       },
       "total_s": 540.618,
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.58,
           "track_width_m": 1.69,
@@ -16871,7 +16871,7 @@
     {
       "name": "best single edit",
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.5,
           "track_width_m": 1.6,
@@ -16912,7 +16912,7 @@
     {
       "name": "best second edit",
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.5,
           "track_width_m": 1.6,
@@ -16953,7 +16953,7 @@
     {
       "name": "shortest, narrowest, soft and wide",
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.2,
           "track_width_m": 1.5,

@@ -2,7 +2,7 @@
  * The balance gate's comparisons, computed from designs: which parameters
  * differ meaningfully between two winners, and which sit at a bound.
  */
-import type { Design, Ruleset } from '@paddock/shared';
+import type { Design, Ruleset } from '@gt3/shared';
 import { continuousParam } from './operators.js';
 import { overallRatioRange, overallRatios, PARAMETERS, range, type Parameter } from './space.js';
 

@@ -6,7 +6,7 @@
  * (time trials, older replays) the car is centered between its axles.
  */
 import { describe, expect, it } from 'vitest';
-import type { Design } from '@paddock/shared';
+import type { Design } from '@gt3/shared';
 import {
   axleOffsets,
   carExtents,

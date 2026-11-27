@@ -65,7 +65,7 @@ if [ "$MODE" = "full" ]; then
   step "e2e tests" pnpm test:e2e
   # The web UI's own browser suites: the app in fixture mode, and the exported showcase
   # opened from disk with the browser offline.
-  step "web browser tests (app and offline showcase)" pnpm --filter @paddock/web run e2e
+  step "web browser tests (app and offline showcase)" pnpm --filter @gt3/web run e2e
 fi
 
 printf '\n==> summary (%s)\n' "$MODE"

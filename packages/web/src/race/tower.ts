@@ -22,12 +22,12 @@
  * to the first car across, plus its penalties (DESIGN.md, "Provisional
  * order").
  *
- * Before the flag, gaps for running cars use gapSeconds() from @paddock/shared:
+ * Before the flag, gaps for running cars use gapSeconds() from @gt3/shared:
  * the time since the car ahead was where this car is now, or a lap deficit.
  * Otherwise gaps are differences of total time, penalties included, and only
  * between cars classified on the same lap count.
  */
-import { gapSeconds, type ClassificationRow } from '@paddock/shared';
+import { gapSeconds, type ClassificationRow } from '@gt3/shared';
 import { formatLapTime } from '../lib/format';
 import { finishedBy, isRetired, poseAt, type FinishInfo, type ReplayIndex } from './replay-index';
 

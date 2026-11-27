@@ -5,7 +5,7 @@
  * (the generated type marks them optional because a live session may not).
  *
  * The checks are structural, not a full schema validation: the page reads a
- * bundle that `paddock export-showcase` wrote from validated sessions, and a
+ * bundle that `gt3 export-showcase` wrote from validated sessions, and a
  * field the page does not know (a newer contract) is ignored rather than
  * refused. What the page cannot do without fails with a readable reason.
  */
@@ -29,7 +29,7 @@ import {
   type TeamTest,
   type TeamTestView,
   type TrackGeometry,
-} from '@paddock/shared';
+} from '@gt3/shared';
 import { loadKey } from './registry';
 
 export type ShowcaseIndex = Showcase;
@@ -222,7 +222,7 @@ export function reportVerdicts(
   const tests = new Map(s.tests.map((t) => [t.test, t]));
   const out = new Map<number, ReportVerdict>();
   for (const m of s.radio) {
-    if (m.from === 'paddock' || m.claim_s === undefined || m.test === undefined) continue;
+    if (m.from === 'race_control' || m.claim_s === undefined || m.test === undefined) continue;
     const t = tests.get(m.test);
     if (!t) continue;
     const shown = shownTotal(t);
@@ -288,7 +288,7 @@ function needArrays(o: Obj, keys: readonly string[], what: string): void {
 export function narrowIndex(raw: unknown): ShowcaseIndex {
   const what = 'The showcase index';
   need(isObj(raw), what, 'is not a document');
-  need(raw.format === 'paddock-showcase-2', what, `has format ${String(raw.format)}`);
+  need(raw.format === 'gt3-showcase-2', what, `has format ${String(raw.format)}`);
   need(Array.isArray(raw.headlines) && raw.headlines.length === 5, what, 'needs five headlines');
   need(isObj(raw.hero) && typeof raw.hero.replay === 'string', what, 'has no hero race');
   needArrays(raw, ['teams', 'tracks'], what);
@@ -312,7 +312,7 @@ export function narrowIndex(raw: unknown): ShowcaseIndex {
 export function narrowTeam(raw: unknown, sessionId: string): TeamDoc {
   const what = `Team ${sessionId}`;
   need(isObj(raw), what, 'is not a document');
-  need(raw.format === 'paddock-showcase-team-2', what, `has format ${String(raw.format)}`);
+  need(raw.format === 'gt3-showcase-team-2', what, `has format ${String(raw.format)}`);
   needArrays(raw, ['replays', 'ghosts'], what);
   const s = raw.session;
   need(isObj(s), what, 'has no session');
@@ -355,7 +355,7 @@ export function narrowTeam(raw: unknown, sessionId: string): TeamDoc {
 export function narrowReplay(raw: unknown, runId: string): Replay {
   const what = `Replay ${runId}`;
   need(isObj(raw), what, 'is not a document');
-  need(raw.format === 'paddock-replay-1', what, `has format ${String(raw.format)}`);
+  need(raw.format === 'gt3-replay-1', what, `has format ${String(raw.format)}`);
   needArrays(raw, ['cars', 'frames', 'channels', 'events'], what);
   need(isObj(raw.track), what, 'has no track');
   return raw as unknown as Replay;

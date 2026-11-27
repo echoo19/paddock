@@ -5,22 +5,22 @@
  */
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { kitCarDesign } from '@paddock/baselines';
-import { validateAs } from '@paddock/shared';
-import { loadWasmSim } from '@paddock/shared/wasm-sim';
-import type { Paddock } from '../src/paddock.js';
+import { kitCarDesign } from '@gt3/baselines';
+import { validateAs } from '@gt3/shared';
+import { loadWasmSim } from '@gt3/shared/wasm-sim';
+import type { Gt3 } from '../src/gt3.js';
 import { WorkerSimPool } from '../src/sim-pool.js';
 import { teamSessionRecord } from '../src/team-record.js';
-import { openPaddock, repoRoot, tempDir } from './helpers.js';
+import { openGt3, repoRoot, tempDir } from './helpers.js';
 import { myTurn, team, vote, type Team } from './team-drive.js';
 
-let p: Paddock;
+let p: Gt3;
 let cleanup: () => void;
 
 beforeAll(async () => {
   const t = tempDir('team-progress');
   cleanup = t.cleanup;
-  p = await openPaddock(t.dir, {
+  p = await openGt3(t.dir, {
     sim: loadWasmSim(),
     simBackend: 'wasm',
     pool: new WorkerSimPool({ kind: 'wasm' }, 2),

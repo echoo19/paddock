@@ -88,7 +88,7 @@ fn main() {
         .nth(1)
         .map_or(3, |s| s.parse().expect("laps must be a whole number"));
     let design: Design = read("schemas/examples/design.reference.json");
-    let ruleset: Ruleset = read("rules/paddock-gt-v1.json");
+    let ruleset: Ruleset = read("rules/gt3-v1.json");
     let offsets: &[(f64, f64)] = &[
         (0.0, 0.0),
         (0.0, -1.0),

@@ -3,7 +3,7 @@
  * played as if live (its build log announced a row at a time as team_*
  * events), the rest are closed. Nothing of the truth is fetched before the
  * operator asks; an open session asks twice. Screenshots go to
- * artifacts/screens/team/ with PADDOCK_SCREENS=1 (e2e/shots.ts).
+ * artifacts/screens/team/ with GT3_SCREENS=1 (e2e/shots.ts).
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -15,7 +15,7 @@ const shots = shotsDir('team');
 /** The sessions fixture mode serves (the generated list, scripts/fixture-teams.ts): counts come from it. */
 const teamList = JSON.parse(
   readFileSync(
-    join(import.meta.dirname, '..', 'node_modules', '.paddock-fixtures', 'teams', 'list.json'),
+    join(import.meta.dirname, '..', 'node_modules', '.gt3-fixtures', 'teams', 'list.json'),
     'utf8',
   ),
 ) as { session_id: string; settings?: { telemetry: string } }[];

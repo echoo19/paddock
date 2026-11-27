@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://paddock.dev/schemas/ruleset.schema.json",
+  "$id": "https://gt3.invalid/schemas/ruleset.schema.json",
   "title": "Ruleset",
   "description": "A versioned ruleset: hard limits, the budget cost table, and the physical properties of every component an agent can choose. The simulator reads all component numbers from this document, so balance is tuned here and not in simulator code.",
   "type": "object",

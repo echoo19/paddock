@@ -1,16 +1,16 @@
 import { mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
-import type { Design, ToolError, ToolName, ToolResultMap } from '@paddock/shared';
-import { createStubSim } from '@paddock/shared/stub-sim';
-import { Paddock, type PaddockOptions } from '../src/paddock.js';
+import type { Design, ToolError, ToolName, ToolResultMap } from '@gt3/shared';
+import { createStubSim } from '@gt3/shared/stub-sim';
+import { Gt3, type Gt3Options } from '../src/gt3.js';
 import { callTool } from '../src/tools.js';
 
 export const repoRoot = join(import.meta.dirname, '..', '..', '..');
 export const fixtures = join(import.meta.dirname, 'fixtures');
 export const tracksDir = join(fixtures, 'tracks');
 export const baselinesDir = join(fixtures, 'baselines');
-export const rulesetPath = join(repoRoot, 'rules', 'paddock-gt-v1.json');
+export const rulesetPath = join(repoRoot, 'rules', 'gt3-v1.json');
 
 /** A fresh data directory under the worktree's .tmp/, removed by the returned cleanup. */
 export function tempDir(label: string): { dir: string; cleanup: () => void } {
@@ -30,10 +30,7 @@ export const minimalDesign = readJson<Design>(
   join(repoRoot, 'schemas', 'examples', 'design.minimal.json'),
 );
 
-export function paddockOptions(
-  dataDir: string,
-  overrides: Partial<PaddockOptions> = {},
-): PaddockOptions {
+export function gt3Options(dataDir: string, overrides: Partial<Gt3Options> = {}): Gt3Options {
   return {
     dataDir,
     tracksDir,
@@ -47,16 +44,13 @@ export function paddockOptions(
   };
 }
 
-export function openPaddock(
-  dataDir: string,
-  overrides: Partial<PaddockOptions> = {},
-): Promise<Paddock> {
-  return Paddock.open(paddockOptions(dataDir, overrides));
+export function openGt3(dataDir: string, overrides: Partial<Gt3Options> = {}): Promise<Gt3> {
+  return Gt3.open(gt3Options(dataDir, overrides));
 }
 
 /** Calls a tool and returns the result, failing the test with the error if it was refused. */
 export async function ok<K extends ToolName>(
-  p: Paddock,
+  p: Gt3,
   name: K,
   args: unknown,
 ): Promise<ToolResultMap[K]> {
@@ -66,7 +60,7 @@ export async function ok<K extends ToolName>(
 }
 
 /** Calls a tool that must be refused and returns the error. */
-export async function refused(p: Paddock, name: string, args: unknown): Promise<ToolError> {
+export async function refused(p: Gt3, name: string, args: unknown): Promise<ToolError> {
   const out = await callTool(p, name, args);
   if (out.ok) throw new Error(`${name} was expected to fail but succeeded`);
   return out.error;

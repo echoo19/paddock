@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://paddock.dev/schemas/track.schema.json",
+  "$id": "https://gt3.invalid/schemas/track.schema.json",
   "title": "Track",
   "description": "A track source file. The circuit is a closed centripetal Catmull-Rom spline through control_points, driven in the order listed, with constant width. The simulator derives everything else (see track-geometry.schema.json). The start/finish line is at the first control point.",
   "type": "object",

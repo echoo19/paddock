@@ -1,7 +1,7 @@
 {
   "sim_version": "0.6.0",
-  "ruleset_id": "paddock-gt-v1",
-  "ruleset_hash": "e844a4f162816668bb8b0f42f8dc712e079c8323cbd60c1e962cfdb1d36eb0dc",
+  "ruleset_id": "gt3-v1",
+  "ruleset_hash": "31917a7130315379018f3b1ba928ccc82d0d9ee850e47ee67b97d69249f3a434",
   "laps": 3,
   "seed": 821349789,
   "tracks": [
@@ -25,7 +25,7 @@
     {
       "name": "kit car",
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 3,
           "track_width_m": 1.8,
@@ -97,7 +97,7 @@
     {
       "name": "reference",
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.5,
           "track_width_m": 1.6,
@@ -169,7 +169,7 @@
     {
       "name": "best known",
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.2,
           "track_width_m": 1.51,
@@ -242,7 +242,7 @@
     {
       "role": "aero",
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 3,
           "track_width_m": 1.8,
@@ -287,7 +287,7 @@
     {
       "role": "powertrain",
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 3,
           "track_width_m": 1.8,
@@ -331,7 +331,7 @@
     {
       "role": "chassis",
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.2,
           "track_width_m": 1.715,
@@ -380,7 +380,7 @@
     {
       "role": "race_engineer",
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 3,
           "track_width_m": 1.8,
@@ -440,7 +440,7 @@
         "rear_wing"
       ],
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 3,
           "track_width_m": 1.8,
@@ -483,7 +483,7 @@
         "gearing"
       ],
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 3,
           "track_width_m": 1.8,
@@ -529,7 +529,7 @@
         "brake_bias"
       ],
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.2,
           "track_width_m": 1.54,
@@ -568,7 +568,7 @@
       "cost": 99.55,
       "changed": [],
       "design": {
-        "ruleset": "paddock-gt-v1",
+        "ruleset": "gt3-v1",
         "chassis": {
           "wheelbase_m": 2.2,
           "track_width_m": 1.54,

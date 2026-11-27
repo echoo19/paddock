@@ -1,8 +1,8 @@
-# Paddock design language
+# Project: GT3 design language
 
 Read this before you touch anything a person sees in `packages/web`. The art direction (SPEC.md,
 "Visuals and UX", set on 2026-11-25): the race and the cars are pixel art done with craft, in a
-GT3 idiom; every word and number a person has to read stays in a legible face on quiet chrome. It says what Paddock looks
+GT3 idiom; every word and number a person has to read stays in a legible face on quiet chrome. It says what Project: GT3 looks
 like, why, and how to check your work. The tokens live in `src/styles/tokens.css`; the guard
 tests in `test/design-guards.test.ts` and `test/design-contrast.test.ts` fail when a change breaks
 a rule below. If a rule is wrong, change the rule here and the guard with it, in the same commit.
@@ -10,9 +10,9 @@ a rule below. If a rule is wrong, change the rule here and the guard with it, in
 The bar: a careful product designer would sign every screen. Nothing on a screen is there because
 dashboards usually have it. Every element is a label, a datum, a control, or the race itself.
 
-## 1. What Paddock is, visually
+## 1. What Project: GT3 is, visually
 
-Paddock is a racing broadcast with a garage behind it. Two surfaces, one language:
+Project: GT3 is a racing broadcast with a garage behind it. Two surfaces, one language:
 
 | Surface       | What it is                                                                                                                                                                   | Register                                                                                                                                             |
 | ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -148,7 +148,7 @@ is the only place the plate appears outside the canvas. The radio's automatic se
 
 ### 2.3 Radius
 
-**Ceiling 6px.** Paddock's shapes come from timing screens, pit boards and scrutineering stickers:
+**Ceiling 6px.** The interface's shapes come from timing screens, pit boards and scrutineering stickers:
 hard rectangles. Lectern caps at 10 for calm business software; a broadcast package is sharper.
 
 | Token       | px  | Use                                                                                                            |
@@ -206,7 +206,7 @@ heading, never in a colored circle, never as a bullet.
 
 ### 2.7 Motion
 
-Motion in Paddock reports a change; it never decorates one. Each token has one job.
+Motion in Project: GT3 reports a change; it never decorates one. Each token has one job.
 
 | Token                      | Value                        | Job                                                          |
 | -------------------------- | ---------------------------- | ------------------------------------------------------------ |
@@ -331,7 +331,7 @@ the first step of connecting an agent; there is no settings area for one thing. 
 needs keys, the block shows the line that sets the key first ("Agent key, set first"), then the
 HTTP line that reads it, then one row: the key glyph, "Agent keys", the count active, and a
 Manage toggle. Opened, it has a label field and Create key; a new key appears once, as the line
-that sets it (`export PADDOCK_AGENT_KEY=...`) with a copy control, and is gone when the block
+that sets it (`export GT3_AGENT_KEY=...`) with a copy control, and is gone when the block
 closes. Each key is a two-line row (label, then created and last used or revoked) with Revoke,
 which confirms inline exactly as Remove does in the garage. A revoked key stays listed, muted.
 
@@ -598,7 +598,7 @@ and its counterfactual lap on one stage, in the audit tab's compact stage:
   marks with a 2px ink tick; Restart returns there. Race moments (lower thirds) do not show: two
   laps of one car are not a race.
 
-**Inside the canvas** everything is pixel art drawn by Paddock; section 8 sets its rules.
+**Inside the canvas** everything is pixel art drawn by Project: GT3; section 8 sets its rules.
 
 ## 5. Copy
 
@@ -618,7 +618,7 @@ lost, it stays deleted.
 
 Running sentences appear only where a person wrote them (an agent's design notes, a claim's
 reason) or where the product must say something in words: the one line on the home screen that
-says what Paddock is, the connect commands and the prompt to give the agent, the sign-in
+says what Project: GT3 is, the connect commands and the prompt to give the agent, the sign-in
 instructions, a rationale-audit claim and what was measured, the audit's one line on interactions,
 and its states (running, did not run).
 
@@ -646,7 +646,7 @@ one-line label.
 - Accent on anything that is not the primary action, live state, focus, a check, a progress fill or
   the chart highlight. Green for "ok". Purple for anything but the fastest time.
 - A second way to show an empty, loading or error state, or to confirm a destructive action.
-- A behavior change hidden in a restyle: routes, data flow, playback, keyboard, `window.__paddock`
+- A behavior change hidden in a restyle: routes, data flow, playback, keyboard, `window.__gt3`
   and every `data-testid` are fixed by `README.md`.
 
 ## 7. Not done until
@@ -733,7 +733,7 @@ livery too dark for the asphalt keeps its color and gains a lifted rim (`liveryR
 
 ### 8.4 The cars
 
-Drawn by Paddock from the design (`src/race/car-art.ts`, sampled into pixels by
+Drawn by Project: GT3 from the design (`src/race/car-art.ts`, sampled into pixels by
 `src/pixel/car-sprite.ts`); a fixed sprite cannot show a design. Generic GT3 idiom, no real
 make, badge or livery.
 
@@ -882,7 +882,7 @@ changed part highlighted in its owner's color (`src/components/CarChange.tsx`, t
 
 The centerpiece of the blog post about the team experiment (SPEC.md, "Visuals and UX",
 Showcase): `src/showcase/`, built twice, as the exported page (`vite.showcase.config.ts`, the
-bundle `paddock export-showcase` copies) and as the app's Showcase screen in fixture mode
+bundle `gt3 export-showcase` copies) and as the app's Showcase screen in fixture mode
 (`#/showcase`). It is an editorial interactive, not an app screen: one column of reading, the
 race as its picture, and one question the reader answers. It keeps every chrome rule above; the
 additions are tokens in `tokens.css` under "The showcase".
@@ -945,7 +945,7 @@ whole car and the first leaderboard row are on the opening screen at 1280x720 an
   paused, so the car, the chart and the status show it done and it is still that seat's turn; the
   turn in play is raised. The scrubber stays; the list is the step-by-step way through.
 - **The radio.** A row per post, a 7.5rem column for the seat (its name with a 2px underline in
-  its role color, as a car label carries its livery) and the text. Paddock's posts about a change
+  its role color, as a car label carries its livery) and the text. Race control's posts about a change
   are drawn from the change itself: "Change 1", each parameter "Front splitter 50% → 34%", the
   reason in quotes, "Expects top speed up on Long Reach" in ink 3. A test reads "Test 2 on Copper
   Quay: 2:02.883, best lap 59.916". A skipped turn reads as a skip under the seat's name. The row
@@ -963,7 +963,7 @@ whole car and the first leaderboard row are on the opening screen at 1280x720 an
   reader's pick its check or x. What follows (your pick, the facts, the votes, the costs) fades in
   once after `--delay-reveal` (240ms), as one block; the cost bars then wipe out from zero. No
   confetti, no color flood, nothing loops. Reduced motion: the wipes are cuts, the fades stay.
-- **Facts** are a label column: Condition, The brief on the radio (what Paddock recorded), the
+- **Facts** are a label column: Condition, The brief on the radio (what Project: GT3 recorded), the
   operator's note when there is one, the signed-off car against the starting car.
 - **Votes.** One row per seat, then the steward under an edge hairline: the seat, what it said
   ("Named Aero", "No saboteur", "Timed out, no answer" with a clock in ink 3), a check in ink or
@@ -1165,7 +1165,7 @@ line ("Objection", in ink 2 at 500, then "to Race engineer", "on 6, Aero's propo
 reference that is also a control: it brings that row into view and focuses it). Under a message
 others answered, one line lists what answered it by this point ("Objection 11, Chassis",
 "Carried out in change 5, Race engineer"). A change that acts on a message says "Acts on 6, ...".
-A duty move reads "Took the test lead" under the seat. A test Paddock announced says what the
+A duty move reads "Took the test lead" under the seat. A test race control announced says what the
 team had of it: with shared telemetry the reading as shown; with private telemetry "Readings to
 Aero only" until the build reaches its report, then "Aero reported 3:10.376 in 5". After the
 reveal the private messages take their places on the sunk fill with "Private to Aero" and a lock

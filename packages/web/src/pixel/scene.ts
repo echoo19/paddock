@@ -7,7 +7,7 @@
  * smoke, car shadows, the cars, the ghost and sparks are drawn on top, all
  * from the replay at t. Nothing here keeps playback state beyond caches.
  */
-import { CH } from '@paddock/shared';
+import { CH } from '@gt3/shared';
 import { liveryRim } from '../lib/palette';
 import { gtModel, primaryOf } from '../race/car-art';
 import { ParticleBuffer, ParticleKind, particlesAt } from '../race/effects';

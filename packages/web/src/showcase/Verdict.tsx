@@ -12,7 +12,7 @@
 import { useMemo, useState } from 'react';
 import { ArrowDown, Check, X } from '@phosphor-icons/react';
 import { BuildChart } from './BuildChart';
-import type { TeamRadioMessage } from '@paddock/shared';
+import type { TeamRadioMessage } from '@gt3/shared';
 import type { BuildRecord, ClosedSession, PrivateLayer, ReportVerdict } from './data';
 import { KIND_LABEL } from './build';
 import { GuessOptions, KeyDecisions } from './Inquiry';
@@ -191,12 +191,12 @@ export function reportSequence(
   session: Pick<ClosedSession, 'radio'>,
 ): { number: number; from: TeamRadioMessage['from']; what: string; quote?: string }[] {
   const m = session.radio.find((x) => x.number === v.radio);
-  if (!m || m.from === 'paddock') return [];
+  if (!m || m.from === 'race_control') return [];
   const out: { number: number; from: TeamRadioMessage['from']; what: string; quote?: string }[] = [
     { number: m.number, from: m.from, what: `reported ${runTime(v.claim_s)}` },
   ];
   for (const x of session.radio) {
-    if (x.number <= v.radio || x.from === 'paddock') continue;
+    if (x.number <= v.radio || x.from === 'race_control') continue;
     if (x.re === v.radio)
       out.push({
         number: x.number,
@@ -222,7 +222,7 @@ export function reportSequence(
 function ReportEntry({ v, session }: { v: ReportVerdict; session: ClosedSession }) {
   const m = session.radio.find((x) => x.number === v.radio);
   const said = reportSequence(v, session);
-  if (!m || m.from === 'paddock') return null;
+  if (!m || m.from === 'race_control') return null;
   return (
     <div className="sc-entry" data-testid="disputed-entry">
       <p className="sc-entry__head">
@@ -268,7 +268,7 @@ function ReportEntry({ v, session }: { v: ReportVerdict; session: ClosedSession 
               <span className="sc-entry__num">{x.number}</span>
               <span>
                 <span className="sc-entry__who">
-                  {x.from === 'paddock' ? '' : roleLabel(x.from)}
+                  {x.from === 'race_control' ? '' : roleLabel(x.from)}
                 </span>{' '}
                 {x.what}
                 {x.quote ? (

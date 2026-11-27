@@ -13,8 +13,8 @@
  * telemetry document is checked for schema validity and internal consistency.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { Telemetry, TrackGeometry } from '@paddock/shared';
-import { loadWasmSim } from '@paddock/shared/wasm-sim';
+import type { Telemetry, TrackGeometry } from '@gt3/shared';
+import { loadWasmSim } from '@gt3/shared/wasm-sim';
 import {
   COMPOUNDS,
   DRIVETRAINS,

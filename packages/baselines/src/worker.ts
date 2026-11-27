@@ -3,8 +3,8 @@
  * by the evaluator. The ruleset and the tracks arrive once in workerData.
  */
 import { parentPort, workerData } from 'node:worker_threads';
-import type { Design, Ruleset, Track } from '@paddock/shared';
-import { loadWasmSim } from '@paddock/shared/wasm-sim';
+import type { Design, Ruleset, Track } from '@gt3/shared';
+import { loadWasmSim } from '@gt3/shared/wasm-sim';
 import { runOnce } from './run.js';
 
 interface Init {

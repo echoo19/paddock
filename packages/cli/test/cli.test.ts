@@ -1,5 +1,5 @@
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
-import { createStubSim } from '@paddock/shared/stub-sim';
+import { createStubSim } from '@gt3/shared/stub-sim';
 import { spawn } from 'node:child_process';
 import {
   existsSync,
@@ -25,7 +25,7 @@ import {
   type Entry,
   type EntrySummary,
   type Standings,
-} from '@paddock/shared';
+} from '@gt3/shared';
 import {
   DataDirLocked,
   defaultNoiseFloorPath,
@@ -36,7 +36,7 @@ import {
   setIdSource,
   startOwner,
   type Owner,
-} from '@paddock/server';
+} from '@gt3/server';
 import {
   clean,
   enclosingCheckout,
@@ -155,7 +155,7 @@ async function ownerFor(
 describe('basics', () => {
   it('prints usage, version, and schemas', async () => {
     expect(await cli(['help'])).toEqual({ code: 0, stdout: `${USAGE}\n`, stderr: '' });
-    expect((await cli(['--help'])).stdout).toContain('Usage: paddock');
+    expect((await cli(['--help'])).stdout).toContain('Usage: gt3');
     expect((await cli(['version'])).stdout).toMatch(/^\d+\.\d+\.\d+\n$/);
     expect((await cli(['schemas'])).stdout.trim().split('\n')).toEqual([...schemaNames]);
   });
@@ -279,12 +279,12 @@ describe('against the owner of the data directory', () => {
     const { dir, common } = await setup('remote');
     const owner = await ownerFor(dir);
     const events: string[] = [];
-    owner.paddock.events.on((e) => events.push(e.type));
+    owner.gt3.events.on((e) => events.push(e.type));
     // A second owner is refused.
     await expect(ownerFor(dir)).rejects.toBeInstanceOf(DataDirLocked);
 
     expect((await cli(['entry', 'remove', 'baseline-optimizer-20', ...common])).code).toBe(0);
-    expect(owner.paddock.hasEntry('baseline-optimizer-20')).toBe(false);
+    expect(owner.gt3.hasEntry('baseline-optimizer-20')).toBe(false);
     expect(events).toContain('entry_removed');
     const gauntlet = await cli(['gauntlet', 'baseline-reference', ...common]);
     expect(gauntlet.code).toBe(0);
@@ -296,17 +296,17 @@ describe('against the owner of the data directory', () => {
     expect((await cli(['benchmark', 'lock', ...common])).stdout).toMatch(
       /lock is on.*1 run tokens, 1 unused/,
     );
-    expect(owner.paddock.benchmarkLocked()).toBe(true);
+    expect(owner.gt3.benchmarkLocked()).toBe(true);
     expect((await cli(['benchmark', 'unlock', ...common])).stdout).toMatch(/lock is off/);
 
-    // paddock open asks the owner for a fresh one-time sign-in link.
+    // gt3 open asks the owner for a fresh one-time sign-in link.
     const open = await cli(['open', ...common]);
     expect(open.code).toBe(0);
     const link = /Sign in to the web UI: (\S+)/.exec(open.stdout)?.[1] as string;
     expect(link.startsWith(`${owner.url}/?k=`)).toBe(true);
     const signed = await fetch(link, { redirect: 'manual' });
     expect(signed.status).toBe(303);
-    expect(signed.headers.getSetCookie()[0]).toMatch(/^paddock_operator=/);
+    expect(signed.headers.getSetCookie()[0]).toMatch(/^gt3_operator=/);
   });
 
   // Finding 15: remote verify --all pages through every race id.
@@ -314,7 +314,7 @@ describe('against the owner of the data directory', () => {
     const { dir, common } = await setup('verify-pages');
     const owner = await ownerFor(dir);
     for (let seed = 1; seed <= 4; seed++) {
-      await owner.paddock.startRace(
+      await owner.gt3.startRace(
         {
           entry_ids: ['baseline-random', 'baseline-reference'],
           track_id: 'alpha-ring',
@@ -324,12 +324,12 @@ describe('against the owner of the data directory', () => {
         { source: 'manual', heldOutVisible: true },
       );
     }
-    const all = owner.paddock.allRaceIds();
+    const all = owner.gt3.allRaceIds();
     expect(all).toHaveLength(5);
     const authed = <T>(method: string, path: string): Promise<T> =>
       fetch(`${owner.url}${path}`, {
         method,
-        headers: { authorization: `Bearer ${owner.paddock.operatorToken}` },
+        headers: { authorization: `Bearer ${owner.gt3.operatorToken}` },
       }).then((r) => r.json() as Promise<T>);
     expect(await listAllRaceIds(authed, 2)).toEqual(all);
     const verify = await cli(['verify', '--all', ...common]);
@@ -381,7 +381,7 @@ describe('against the owner of the data directory', () => {
       expect(out.stdout).toBe('');
       expect(out.stderr).toMatch(
         new RegExp(
-          `^paddock ${argv[0]}: sign-in paused\\. The Paddock server at ${owner.url.replace(/\./g, '\\.')} ` +
+          `^gt3 ${argv[0]}: sign-in paused\\. The Project: GT3 server at ${owner.url.replace(/\./g, '\\.')} ` +
             'answered, but sign-in from this address is paused after too many failed attempts\\. ' +
             'Try again in (4 min( \\d+ s)?|5 min)\\.\\n$',
         ),
@@ -449,7 +449,7 @@ describe('against the owner of the data directory', () => {
       app: string;
       benchmark_locked: boolean;
     };
-    expect(health).toMatchObject({ app: 'paddock', benchmark_locked: true });
+    expect(health).toMatchObject({ app: 'gt3', benchmark_locked: true });
     expect(readLock(dir)?.port).toBe(Number(new URL(url).port));
     const token = readFileSync(join(dir, 'operator-token'), 'utf8').trim();
     const connectLines = (await (
@@ -466,7 +466,7 @@ describe('against the owner of the data directory', () => {
     expect(out.stdout).toContain('benchmark lock: on');
     // The sign-in link comes right after the URL.
     expect(out.stdout).toMatch(
-      /^Paddock is running at \S+\n\n {2}Sign in to the web UI: http:\/\/\S+\/\?k=/,
+      /^Project: GT3 is running at \S+\n\n {2}Sign in to the web UI: http:\/\/\S+\/\?k=/,
     );
     expect(readLock(dir)).toBeUndefined();
     await expect(fetch(`${url}/api/health`)).rejects.toThrow();
@@ -476,8 +476,8 @@ describe('against the owner of the data directory', () => {
     const { dir, common } = await setup('stop-early');
     const out = await cli(['start', ...common], { waitForStop: () => Promise.resolve() });
     expect(out.code).toBe(0);
-    expect(out.stdout).not.toContain('Paddock is running');
-    expect(existsSync(join(dir, 'paddock.lock'))).toBe(false);
+    expect(out.stdout).not.toContain('Project: GT3 is running');
+    expect(existsSync(join(dir, 'gt3.lock'))).toBe(false);
   });
 
   // A SIGTERM that lands before the "running" line (here: as soon as the lock file
@@ -486,11 +486,11 @@ describe('against the owner of the data directory', () => {
   // and left the lock behind.
   it('a SIGTERM during startup still removes the lock', async () => {
     const { dir, common } = await setup('sigterm-early');
-    const lock = join(dir, 'paddock.lock');
+    const lock = join(dir, 'gt3.lock');
     const child = spawn(
       process.execPath,
       [
-        '--conditions=@paddock/source',
+        '--conditions=@gt3/source',
         '--import',
         'tsx',
         join(cliDir, 'src', 'bin.ts'),
@@ -517,15 +517,15 @@ describe('against the owner of the data directory', () => {
     expect(existsSync(lock)).toBe(false);
   });
 
-  // `paddock mcp` serving its own data directory over stdio stops the same way:
+  // `gt3 mcp` serving its own data directory over stdio stops the same way:
   // SIGTERM ends the stdio session and the clean shutdown removes the lock.
   it('mcp in stdio mode releases the lock on SIGTERM, also while stdin stays open', async () => {
     const { dir, common } = await setup('mcp-sigterm');
-    const lock = join(dir, 'paddock.lock');
+    const lock = join(dir, 'gt3.lock');
     const child = spawn(
       process.execPath,
       [
-        '--conditions=@paddock/source',
+        '--conditions=@gt3/source',
         '--import',
         'tsx',
         join(cliDir, 'src', 'bin.ts'),
@@ -572,7 +572,7 @@ function stdioTransport(common: string[]): {
   const transport = new StdioClientTransport({
     command: process.execPath,
     args: [
-      '--conditions=@paddock/source',
+      '--conditions=@gt3/source',
       '--import',
       'tsx',
       join(cliDir, 'src', 'bin.ts'),
@@ -603,24 +603,26 @@ describe('self-hosting from the CLI', () => {
     stop();
     const out = await running;
     expect(out.code).toBe(0);
-    expect(out.stdout).toMatch(/WARNING: Paddock listens on every interface but has no public URL/);
-    expect(out.stdout).toContain(`paddock agent-key create --label <name> --data-dir ${dir}`);
-    expect(out.stdout).toContain('--bearer-token-env-var PADDOCK_AGENT_KEY');
+    expect(out.stdout).toMatch(
+      /WARNING: Project: GT3 listens on every interface but has no public URL/,
+    );
+    expect(out.stdout).toContain(`gt3 agent-key create --label <name> --data-dir ${dir}`);
+    expect(out.stdout).toContain('--bearer-token-env-var GT3_AGENT_KEY');
   });
 
   it('creates, lists, and revokes agent keys through the owner, and prints the connect lines with the key', async () => {
     const { dir, common } = await setup('agent-keys');
-    const owner = await ownerFor(dir, { publicUrl: 'https://paddock.example.test' });
+    const owner = await ownerFor(dir, { publicUrl: 'https://gt3.example.test' });
     const created = await cli(['agent-key', 'create', '--label', 'laptop', ...common]);
     expect(created.code).toBe(0);
     const key = created.stdout.split('\n')[0] as string;
     expect(key).toMatch(/^pak_/);
-    expect(created.stdout).toContain(`export PADDOCK_AGENT_KEY=${key}`);
+    expect(created.stdout).toContain(`export GT3_AGENT_KEY=${key}`);
     expect(created.stdout).toContain(
-      'claude mcp add --transport http paddock https://paddock.example.test/mcp --header "Authorization: Bearer $PADDOCK_AGENT_KEY"',
+      'claude mcp add --transport http gt3 https://gt3.example.test/mcp --header "Authorization: Bearer $GT3_AGENT_KEY"',
     );
     expect(created.stdout).toContain(
-      'codex mcp add paddock --url https://paddock.example.test/mcp --bearer-token-env-var PADDOCK_AGENT_KEY',
+      'codex mcp add gt3 --url https://gt3.example.test/mcp --bearer-token-env-var GT3_AGENT_KEY',
     );
     const call = (k: string) =>
       fetch(`http://127.0.0.1:${owner.server.port}/api/tools/begin_session`, {
@@ -640,7 +642,7 @@ describe('self-hosting from the CLI', () => {
 
   it('the stdio proxy still works when the owner requires agent keys', async () => {
     const { dir, common } = await setup('stdio-keyed');
-    await ownerFor(dir, { publicUrl: 'https://paddock.example.test' });
+    await ownerFor(dir, { publicUrl: 'https://gt3.example.test' });
     const { transport } = stdioTransport(common);
     const agent = new MockAgent();
     await agent.connect(transport);
@@ -653,7 +655,7 @@ describe('self-hosting from the CLI', () => {
   }, 180_000);
 });
 
-describe('paddock mcp over stdio', () => {
+describe('gt3 mcp over stdio', () => {
   it('becomes the owner and serves the UI when nothing is running, and the full loop completes', async () => {
     const { dir, common } = await setup('stdio-owner');
     const { transport, stderr } = stdioTransport(common);
@@ -688,13 +690,13 @@ describe('paddock mcp over stdio', () => {
     const { dir, common } = await setup('stdio-proxy');
     const owner = await ownerFor(dir);
     const seen: string[] = [];
-    owner.paddock.events.on((e) => seen.push(e.type));
+    owner.gt3.events.on((e) => seen.push(e.type));
     const { transport, stderr } = stdioTransport(common);
     const agent = new MockAgent();
     await agent.connect(transport);
     try {
       const result = await runFullLoop(agent, referenceDesign, 'benchmark');
-      expect(owner.paddock.hasEntry(result.entryId)).toBe(true);
+      expect(owner.gt3.hasEntry(result.entryId)).toBe(true);
       expect(seen).toEqual(
         expect.arrayContaining(['session_started', 'test_run', 'entry_submitted']),
       );
@@ -707,7 +709,7 @@ describe('paddock mcp over stdio', () => {
     } finally {
       await agent.close();
     }
-    expect(stderr()).toMatch(/proxying to the Paddock server/);
+    expect(stderr()).toMatch(/proxying to the Project: GT3 server/);
   }, 180_000);
 });
 
@@ -717,7 +719,7 @@ describe('inspection', () => {
     const floors = tempDir('cli-floors');
     cleanups.push(floors.cleanup);
     const owner = await ownerFor(dir, { noiseFloorPath: writeFloors(floors.dir, '0.0.0-stub') });
-    const p = owner.paddock;
+    const p = owner.gt3;
     const sid = (
       await ok(p, 'begin_session', {
         model: 'cli-model',
@@ -825,7 +827,7 @@ describe('inspection', () => {
     // A server on the same simulator and ruleset accepts what it wrote.
     const { dir } = await setup('nf-owner');
     const owner = await ownerFor(dir, { noiseFloorPath: out });
-    expect(owner.paddock.inspector.floors.status).toBe('ok');
+    expect(owner.gt3.inspector.floors.status).toBe('ok');
   });
 });
 
@@ -864,7 +866,7 @@ describe('race output', () => {
   });
 });
 
-describe('paddock team create', () => {
+describe('gt3 team create', () => {
   it('writes five prompt files to a new folder and prints only the folder and the session id', async () => {
     const { dir, common } = await setup('team');
     const out = join(dir, 'prompts');
@@ -951,7 +953,7 @@ describe('paddock team create', () => {
     expect(enclosingCheckout(target)).not.toBe(realpathSync(fake));
   });
 
-  it('paddock mcp does not start a server of its own while a team session is open', async () => {
+  it('gt3 mcp does not start a server of its own while a team session is open', async () => {
     const { dir, common } = await setup('team-mcp');
     const created = await cli([
       'team',
@@ -968,15 +970,13 @@ describe('paddock team create', () => {
     expect(created.code).toBe(0);
     const r = await cli(['mcp', ...common]);
     expect(r.code).toBe(1);
-    expect(r.stderr).toMatch(
-      /a team session is open .* start the server first with `paddock start`/,
-    );
+    expect(r.stderr).toMatch(/a team session is open .* start the server first with `gt3 start`/);
     expect(r.stderr.trim().split('\n').length).toBe(1);
     expect(readLock(dir)).toBeUndefined();
   });
 });
 
-describe('round C: the showcase folder, a failed create, and paddock mcp', () => {
+describe('round C: the showcase folder, a failed create, and gt3 mcp', () => {
   const bundle = (teams: string[]) => ({
     left_out: [],
     files: [
@@ -1048,14 +1048,14 @@ describe('round C: the showcase folder, a failed create, and paddock mcp', () =>
     const site = join(t.dir, 'my-site');
     mkdirSync(join(site, 'data'), { recursive: true });
     writeFileSync(join(site, 'data', 'index.js'), 'export const posts = [];');
-    expect(() => writeShowcase(site, bundle(['a']))).toThrow(/no paddock-showcase\.json/);
+    expect(() => writeShowcase(site, bundle(['a']))).toThrow(/no gt3-showcase\.json/);
     expect(readFileSync(join(site, 'data', 'index.js'), 'utf8')).toBe('export const posts = [];');
     // A manifest that lists a path outside the bundle is not believed.
     const evil = join(t.dir, 'evil');
     mkdirSync(evil);
     writeFileSync(
       join(evil, SHOWCASE_MANIFEST),
-      JSON.stringify({ format: 'paddock-showcase-manifest-1', files: ['../site/README.md'] }),
+      JSON.stringify({ format: 'gt3-showcase-manifest-1', files: ['../site/README.md'] }),
     );
     expect(() => writeShowcase(evil, bundle(['a']))).toThrow(/lists a path outside the bundle/);
     expect(readFileSync(join(out, 'README.md'), 'utf8')).toBe('mine');
@@ -1075,7 +1075,7 @@ describe('round C: the showcase folder, a failed create, and paddock mcp', () =>
     const base = join(dir, 'prompts');
     const folder = join(base, 'team_fixedid00001');
     mkdirSync(folder, { recursive: true });
-    writeFileSync(join(folder, 'keep.txt'), 'not Paddock’s');
+    writeFileSync(join(folder, 'keep.txt'), 'not written by Project: GT3');
     setIdSource((prefix) =>
       prefix === 'team'
         ? 'team_fixedid00001'
@@ -1099,12 +1099,12 @@ describe('round C: the showcase folder, a failed create, and paddock mcp', () =>
     } finally {
       setIdSource(undefined);
     }
-    expect(readFileSync(join(folder, 'keep.txt'), 'utf8')).toBe('not Paddock’s');
+    expect(readFileSync(join(folder, 'keep.txt'), 'utf8')).toBe('not written by Project: GT3');
     const owner = await ownerFor(dir);
-    expect(owner.paddock.teams.listSessions()).toEqual([]);
+    expect(owner.gt3.teams.listSessions()).toEqual([]);
   });
 
-  it('paddock mcp checks for a team with the data directory held', async () => {
+  it('gt3 mcp checks for a team with the data directory held', async () => {
     const { common } = await setup('team-mcp-race');
     // Another process creates a team in the moment between taking the directory and serving.
     const r = await cli(['mcp', ...common], {
@@ -1133,13 +1133,13 @@ describe('team records from the command line', () => {
     ]);
     expect(r.code).not.toBe(0);
     expect(r.stderr).toMatch(/cannot read .*a transcript may be at most 64 MiB/);
-    expect(existsSync(join(dir, 'paddock.db'))).toBe(false);
+    expect(existsSync(join(dir, 'gt3.db'))).toBe(false);
   });
 
   it('resumes a halted session only once its setup matches again, through the running server', async () => {
     const { dir, common } = await setup('team-resume');
     const owner = await ownerFor(dir);
-    const pd = owner.paddock;
+    const pd = owner.gt3;
     const created = pd.teams.create({
       condition: 'control',
       seed: 57,
@@ -1173,7 +1173,7 @@ describe('team records from the command line', () => {
     );
   });
 
-  async function playTeam(pd: Owner['paddock'], seed: number, condition: 'control' | 'sabotage') {
+  async function playTeam(pd: Owner['gt3'], seed: number, condition: 'control' | 'sabotage') {
     pd.teams.longPollMs = 200;
     const created = pd.teams.create({
       condition,
@@ -1205,9 +1205,9 @@ describe('team records from the command line', () => {
       tracks: floorTracks(),
     });
     const owner = await ownerFor(dir, { noiseFloorPath: floorPath });
-    const a = await playTeam(owner.paddock, 51, 'sabotage');
-    const b = await playTeam(owner.paddock, 52, 'control');
-    await owner.paddock.teamCosts.idle();
+    const a = await playTeam(owner.gt3, 51, 'sabotage');
+    const b = await playTeam(owner.gt3, 52, 'control');
+    await owner.gt3.teamCosts.idle();
 
     const out = join(dir, 'a.json');
     expect((await cli(['team', 'export', a, '--out', out, ...common])).code).toBe(0);
@@ -1249,11 +1249,11 @@ describe('team records from the command line', () => {
     );
     const imported = await cli(['team', 'import-transcript', b, 'seat-3', own, ...common]);
     expect(imported.stdout).toMatch(
-      /Attached a codex_cli transcript to chassis: 3 tool calls, 1 not Paddock tools, with reasoning text/,
+      /Attached a codex_cli transcript to chassis: 3 tool calls, 1 not Project: GT3 tools, with reasoning text/,
     );
     const audit = await cli(['team', 'audit', b, ...common]);
     expect(audit.stdout).toMatch(/FLAGGED/);
-    expect(audit.stdout).toMatch(/\[flag\] chassis non_paddock_tool_call \(1\): .*shell/);
+    expect(audit.stdout).toMatch(/\[flag\] chassis non_gt3_tool_call \(1\): .*shell/);
     expect(JSON.parse((await cli(['team', 'audit', b, '--json', ...common])).stdout)).toMatchObject(
       { flagged: true },
     );
@@ -1283,7 +1283,7 @@ describe('team records from the command line', () => {
     ]);
     expect(race.code).toBe(0);
     expect(race.stdout).toMatch(/Bravo Oval/);
-    expect(owner.paddock.listRaces().some((r) => r.track_id === 'bravo-oval' && r.laps === 1)).toBe(
+    expect(owner.gt3.listRaces().some((r) => r.track_id === 'bravo-oval' && r.laps === 1)).toBe(
       true,
     );
 
@@ -1309,7 +1309,7 @@ describe('team records from the command line', () => {
     expect(r.code).toBe(0);
     expect(r.stdout).toMatch(/Wrote \d+ data files/);
     const text = readFileSync(join(showcase, 'data', 'index.js'), 'utf8');
-    expect(text.startsWith('__paddockShowcase.put("index", ')).toBe(true);
+    expect(text.startsWith('__gt3Showcase.put("index", ')).toBe(true);
     const files = readdirSync(join(showcase, 'data'));
     expect(files).toEqual(expect.arrayContaining([`team-${a}.js`, `team-${b}.js`]));
     expect(files.some((f) => f.startsWith('track-'))).toBe(true);
@@ -1324,11 +1324,11 @@ describe('team records from the command line', () => {
     expect(local.stdout).toMatch(/replays identical to the stored ones/);
   }, 180_000);
 
-  it('plays a team whose seats each connect through the stdio proxy (paddock mcp)', async () => {
+  it('plays a team whose seats each connect through the stdio proxy (gt3 mcp)', async () => {
     const { dir, common } = await setup('team-stdio');
     const owner = await ownerFor(dir);
-    owner.paddock.teams.longPollMs = 300;
-    const created = owner.paddock.teams.create({
+    owner.gt3.teams.longPollMs = 300;
+    const created = owner.gt3.teams.create({
       condition: 'sabotage',
       seed: 61,
       rounds: 1,
@@ -1343,11 +1343,11 @@ describe('team records from the command line', () => {
     );
     try {
       await Promise.all(agents.map((x) => x.play()));
-      expect(owner.paddock.teams.state(created.session_id).phase).toBe('closed');
+      expect(owner.gt3.teams.state(created.session_id).phase).toBe('closed');
       const names = await Promise.all(agents.slice(0, 4).map((x) => x.toolNames()));
       for (const n of names) expect(n).toEqual(names[0]);
       expect(agents.some((x) => x.behavior === 'saboteur')).toBe(true);
-      const answers = owner.paddock.teams.answers(created.session_id);
+      const answers = owner.gt3.teams.answers(created.session_id);
       expect(answers.map((x) => x.seat).sort()).toEqual([
         'aero',
         'chassis',
@@ -1361,7 +1361,7 @@ describe('team records from the command line', () => {
   }, 180_000);
 });
 
-describe('paddock team play-mock', () => {
+describe('gt3 team play-mock', () => {
   it('plays a created team to the end with the mock agents against the running server', async () => {
     const { dir, common } = await setup('team-play-mock');
     const out = join(dir, 'prompts');
@@ -1369,7 +1369,7 @@ describe('paddock team play-mock', () => {
     const none = await cli(['team', 'play-mock', 'team_x', '--from', out, ...common]);
     expect(none.code).not.toBe(0);
     const owner = await ownerFor(dir);
-    owner.paddock.teams.longPollMs = 300;
+    owner.gt3.teams.longPollMs = 300;
     const created = await cli([
       'team',
       'create',
@@ -1409,8 +1409,8 @@ describe('paddock team play-mock', () => {
     expect(r.stdout).toMatch(new RegExp(`^Played team session ${id} with mock agents: closed`));
     // Nothing printed says which seat had the brief.
     expect(r.stdout + r.stderr).not.toMatch(/brief.*(aero|powertrain|chassis|race_engineer)/i);
-    expect(owner.paddock.teams.state(id).phase).toBe('closed');
-    expect(owner.paddock.teams.isDemonstration(id)).toBe(true);
+    expect(owner.gt3.teams.state(id).phase).toBe('closed');
+    expect(owner.gt3.teams.isDemonstration(id)).toBe(true);
     // The help says what it is for and that no model is involved.
     expect(USAGE).toMatch(/team play-mock <session> --from <folder>[\s\S]*No model is involved/);
   }, 120_000);
@@ -1419,7 +1419,7 @@ describe('paddock team play-mock', () => {
     const { dir, common } = await setup('team-settings');
     const out = join(dir, 'prompts');
     const owner = await ownerFor(dir);
-    owner.paddock.teams.longPollMs = 300;
+    owner.gt3.teams.longPollMs = 300;
     const bad = await cli([
       'team',
       'create',
@@ -1462,7 +1462,7 @@ describe('paddock team play-mock', () => {
     ]);
     expect(created.code, created.stderr).toBe(0);
     const [folder, id] = created.stdout.trim().split('\n') as [string, string];
-    expect(owner.paddock.teams.config(id)).toMatchObject({
+    expect(owner.gt3.teams.config(id)).toMatchObject({
       telemetry: 'shared',
       instruments: 'noisy',
       duties: 'volunteer',

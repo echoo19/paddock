@@ -2,8 +2,8 @@
  * Driving team sessions by hand in tests: seats as real in-process MCP
  * clients (TeamAgent), stepped turn by turn.
  */
-import type { CreateTeamArgs, CreateTeamResult } from '@paddock/shared';
-import type { Paddock } from '../src/paddock.js';
+import type { CreateTeamArgs, CreateTeamResult } from '@gt3/shared';
+import type { Gt3 } from '../src/gt3.js';
 import { inProcessAgent, type TeamAgent } from '../src/team-mock-agents.js';
 
 export const agent = inProcessAgent;
@@ -21,7 +21,7 @@ export interface Team {
   steward: TeamAgent;
 }
 
-export async function team(pd: Paddock, args: CreateTeamArgs): Promise<Team> {
+export async function team(pd: Gt3, args: CreateTeamArgs): Promise<Team> {
   return joined(pd, pd.teams.create(args));
 }
 
@@ -31,7 +31,7 @@ export async function team(pd: Paddock, args: CreateTeamArgs): Promise<Team> {
  * that does not read so is discarded before anyone joins.
  */
 export async function teamWhere(
-  pd: Paddock,
+  pd: Gt3,
   args: CreateTeamArgs,
   want: (reading: (test: number) => { factor: number; no_data: boolean }) => boolean,
 ): Promise<Team> {
@@ -43,7 +43,7 @@ export async function teamWhere(
   throw new Error('no session read as wanted');
 }
 
-async function joined(pd: Paddock, created: CreateTeamResult): Promise<Team> {
+async function joined(pd: Gt3, created: CreateTeamResult): Promise<Team> {
   const seats = (await Promise.all(
     created.files.slice(0, 4).map((f) => agent(pd, f.text)),
   )) as Team['seats'];

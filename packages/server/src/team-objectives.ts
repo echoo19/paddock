@@ -1,10 +1,10 @@
 /**
  * The two objectives of a team session (SPEC "Working together", Objective):
  * `shakedown` starts from the reference car, `build` from the kit car, and
- * progress is measured toward the best car Paddock knows for the same tracks,
+ * progress is measured toward the best car Project: GT3 knows for the same tracks,
  * laps, ruleset and simulator.
  *
- * Both come from @paddock/baselines (`kitCarDesign()`, a fixed design, and
+ * Both come from @gt3/baselines (`kitCarDesign()`, a fixed design, and
  * `bestKnownRecord(...)`, read from its recorded optimizer runs), through this
  * one small interface so tests and the server's options can inject their own.
  *
@@ -16,8 +16,8 @@
  * null. Null means no progress figure. The best known car is the same for both
  * objectives, so the objective is not part of the key.
  */
-import { bestKnownRecord, kitCarDesign } from '@paddock/baselines';
-import type { Design, Ruleset } from '@paddock/shared';
+import { bestKnownRecord, kitCarDesign } from '@gt3/baselines';
+import type { Design, Ruleset } from '@gt3/shared';
 
 export interface BestKnownQuery {
   objective: 'shakedown' | 'build';

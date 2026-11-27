@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://paddock.dev/schemas/race-result.schema.json",
+  "$id": "https://gt3.invalid/schemas/race-result.schema.json",
   "title": "RaceResult",
   "description": "The official result of a multi-car race. Everything needed to re-run it is recorded: simulator version, ruleset, track, seed, laps, and grid.",
   "type": "object",

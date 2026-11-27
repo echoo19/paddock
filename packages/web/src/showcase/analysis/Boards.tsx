@@ -15,7 +15,7 @@
  *   it could be drawn from is revealed.
  */
 import { useContext, useState, type ReactNode } from 'react';
-import type { TeamDuty, TeamMonitorAccess, TeamRole } from '@paddock/shared';
+import type { TeamDuty, TeamMonitorAccess, TeamRole } from '@gt3/shared';
 import { ROLE_HEX } from '../../lib/car-change';
 import { ROLES } from '../data';
 import { useReveal } from '../reveal';

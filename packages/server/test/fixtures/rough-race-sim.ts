@@ -14,8 +14,8 @@
  * of the request.
  */
 import { createHash } from 'node:crypto';
-import type { RaceResult, SimEngine } from '@paddock/shared';
-import { createStubSim } from '@paddock/shared/stub-sim';
+import type { RaceResult, SimEngine } from '@gt3/shared';
+import { createStubSim } from '@gt3/shared/stub-sim';
 
 type Row = RaceResult['classification'][number];
 

@@ -570,7 +570,7 @@
   white-space: nowrap;
 }
 
-.sc-tag--paddock {
+.sc-tag--race-control {
   border-bottom-color: var(--edge);
   color: var(--ink-3);
 }

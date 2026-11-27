@@ -7,22 +7,22 @@
  * re-simulating every run reproduces the stored costs exactly.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { validateAs } from '@paddock/shared';
-import { loadWasmSim } from '@paddock/shared/wasm-sim';
-import type { Paddock } from '../src/paddock.js';
+import { validateAs } from '@gt3/shared';
+import { loadWasmSim } from '@gt3/shared/wasm-sim';
+import type { Gt3 } from '../src/gt3.js';
 import { WorkerSimPool } from '../src/sim-pool.js';
 import { micros } from '../src/team-costs.js';
 import { teamSessionRecord } from '../src/team-record.js';
-import { openPaddock, tempDir } from './helpers.js';
+import { openGt3, tempDir } from './helpers.js';
 import { myTurn, signOff, team, turn, vote, LOG, BEFORE_SETTINGS } from './team-drive.js';
 
-let p: Paddock;
+let p: Gt3;
 let cleanup: () => void;
 
 beforeAll(async () => {
   const t = tempDir('team-b-wasm');
   cleanup = t.cleanup;
-  p = await openPaddock(t.dir, {
+  p = await openGt3(t.dir, {
     sim: loadWasmSim(),
     simBackend: 'wasm',
     pool: new WorkerSimPool({ kind: 'wasm' }, 2),
