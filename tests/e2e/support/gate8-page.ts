@@ -92,6 +92,9 @@ export async function openShowcase(
       // A reveal fades its sections in over about 0.7 s (the page's own arrival motion, which
       // holds them at opacity 0 first). Take the picture once that has finished.
       await settled(page);
+      // Rows of the boards arrive one after another; give the last of them time to start.
+      await page.waitForTimeout(900);
+      await settled(page);
       await page.screenshot({ path, fullPage: options?.fullPage ?? true });
       return path;
     },
@@ -353,6 +356,18 @@ export function changed(a: Pixels, b: Pixels): number {
   return n / (a.width * a.height);
 }
 
+/** How many pixels are close to a color given as #rrggbb. */
+export function near(p: Pixels, hex: string, tolerance = 48): number {
+  const r = parseInt(hex.slice(1, 3), 16);
+  const g = parseInt(hex.slice(3, 5), 16);
+  const b = parseInt(hex.slice(5, 7), 16);
+  let n = 0;
+  for (let i = 0; i < p.data.length; i += 4) {
+    if (Math.abs(p.data[i]! - r) + Math.abs(p.data[i + 1]! - g) + Math.abs(p.data[i + 2]! - b) <= tolerance) n++;
+  }
+  return n;
+}
+
 export async function pixels(target: Locator): Promise<Pixels> {
   return decodePng(await target.screenshot());
 }
@@ -379,7 +394,7 @@ export async function seekBuild(page: Page, t: number | 'end'): Promise<void> {
 }
 
 /** Presses a control of the side panel. A DOM click: these helpers only unfold what a scan reads. */
-async function press(page: Page, testId: string): Promise<void> {
+export async function press(page: Page, testId: string): Promise<void> {
   await page.getByTestId(testId).first().dispatchEvent('click');
 }
 

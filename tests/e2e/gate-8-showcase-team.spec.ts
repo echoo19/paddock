@@ -25,6 +25,7 @@ import {
   LABEL,
   SHOTS,
   changed,
+  near,
   openShowcase,
   pauseBuild,
   pixels,
@@ -215,10 +216,18 @@ test.describe('Phase 8 gate: the team view of the exported showcase', () => {
       // The step line carries the owner's tag in the owner's color.
       const tag = page.getByTestId('step-line').locator(`[data-role="${c.seat}"]`);
       await expect(tag).toHaveText(LABEL[c.seat as Role]);
+      const roleColor = await tag.evaluate((el) => getComputedStyle(el).getPropertyValue('--role').trim());
+      expect(roleColor, `the color of ${c.seat}`).toMatch(/^#[0-9a-f]{6}$/i);
       // The callout names what changed and whose it is.
       await expect(page.getByTestId('car-change')).toContainText(new RegExp(LABEL[c.seat as Role]));
       const now = await pixels(canvas);
       expect(changed(previous, now), `the drawing after change ${c.change}`).toBeGreaterThan(0.001);
+      // The changed part is marked on the drawing in its owner's color, which the starting
+      // car's drawing did not have there.
+      expect(
+        near(now, roleColor) - near(start, roleColor),
+        `pixels in ${c.seat}'s color ${roleColor} after change ${c.change}`,
+      ).toBeGreaterThan(8);
       previous = now;
       await page.getByTestId('car-change').screenshot({
         path: `${SHOTS}/21-car-after-change-${c.change}.png`,
@@ -339,6 +348,18 @@ test.describe('Phase 8 gate: the team view of the exported showcase', () => {
     await expect(page.getByTestId('hero')).toBeVisible();
     await expect(page.getByTestId('leaderboard-row')).toHaveCount(bundle.teams.length);
     await fits('hero');
+    // The five headline numbers sit in a strip that scrolls sideways: each can be brought on screen.
+    const headlines = page.getByTestId('headline');
+    await expect(headlines).toHaveCount(5);
+    for (const figure of await page.getByTestId('headline-figure').all()) {
+      await figure.evaluate((el) => el.scrollIntoView({ inline: 'center', block: 'nearest' }));
+      const hb = (await figure.boundingBox())!;
+      expect(hb.width).toBeGreaterThan(10);
+      expect(hb.x, await figure.innerText()).toBeGreaterThanOrEqual(-1);
+      expect(hb.x + hb.width, await figure.innerText()).toBeLessThanOrEqual(phone.width + 1);
+    }
+    await headlines.first().evaluate((el) => el.scrollIntoView({ inline: 'start', block: 'nearest' }));
+    await fits('hero after swiping the strip');
     await s.shot('23-mobile-hero');
 
     // Open a team from the leaderboard by tapping its row.

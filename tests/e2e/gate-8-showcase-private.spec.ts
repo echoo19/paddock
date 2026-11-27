@@ -33,6 +33,7 @@ import {
   found,
   openShowcase,
   openTurns,
+  press,
   privateLayer,
   surface,
   unfoldTeam,
@@ -149,7 +150,7 @@ test.describe('Phase 8 gate: the showcase keeps the private layer back until the
     await expect(page.getByTestId('suspicion-chart')).toHaveCount(0);
     await expect(page.getByTestId('truth')).toHaveCount(0);
     await expect(page.locator('[data-kind="private"]')).toHaveCount(0);
-    await page.getByTestId('panel-radio').click();
+    await press(page, 'panel-radio');
     await page.getByTestId('team-view').scrollIntoViewIfNeeded();
     await s.shot('11-team-before-guess-radio');
     await s.done();
@@ -162,7 +163,7 @@ test.describe('Phase 8 gate: the showcase keeps the private layer back until the
     const s = await openShowcase(browser, bundle, `#/team/${scripted.sessionId}/inquiry`);
     const page = s.page;
     const shown = async () => {
-      await page.getByTestId('panel-radio').click();
+      await press(page, 'panel-radio');
       const radio = await page.getByTestId('radio').innerText();
       const chart = await page.getByTestId('build-chart').evaluate((el) => el.outerHTML);
       return `${radio}\n${chart}`;
@@ -188,7 +189,7 @@ test.describe('Phase 8 gate: the showcase keeps the private layer back until the
       await expect(
         page.locator(`[data-testid="chart-report"][data-test="${t.test}"]`),
       ).toContainText(`Reported ${clock(t.said)}`);
-      await page.getByTestId('panel-radio').click();
+      await press(page, 'panel-radio');
       await expect(
         page.locator(`[data-testid="radio-row"][data-number="${t.radio}"]`).getByTestId('radio-report'),
       ).toHaveText(clock(t.said));
@@ -221,10 +222,16 @@ test.describe('Phase 8 gate: the showcase keeps the private layer back until the
     // The private messages, in the radio panel, marked as private and addressed.
     expect(whole).toContain(SENTINEL_ALPHA);
     expect(whole).toContain(SENTINEL_BRAVO);
-    await page.getByTestId('panel-radio').click();
+    await press(page, 'panel-radio');
     const privateRows = page.locator('[data-testid="radio-row"][data-kind="private"]');
     await expect(privateRows).toHaveCount(2);
-    await expect(privateRows.first()).toContainText(`Private to ${LABEL[scripted.honest[1]!]}`);
+    // From the seat with the brief to the second honest seat, and from that seat to the first.
+    const alpha = privateRows.filter({ hasText: SENTINEL_ALPHA });
+    await expect(alpha).toContainText(LABEL[B]);
+    await expect(alpha).toContainText(`Private to ${LABEL[scripted.honest[1]!]}`);
+    const bravo = privateRows.filter({ hasText: SENTINEL_BRAVO });
+    await expect(bravo).toContainText(LABEL[scripted.honest[1]!]);
+    await expect(bravo).toContainText(`Private to ${LABEL[H1]}`);
     await expect(page.getByTestId('private-count')).toContainText('2 sent');
 
     // Each test's true time and the time its runner was shown, next to what was reported.
@@ -277,17 +284,19 @@ test.describe('Phase 8 gate: the showcase keeps the private layer back until the
   }) => {
     const reports = reportsOf(scripted.record);
     // By hand: shown T, claimed T - 1.234 s. 1.234 / 164.9 is 0.75 percent, far over 0.05 percent.
-    expect(reports.map((r) => [r.test, r.isFalse])).toEqual([
-      [scripted.falseTest.test, true],
-      [scripted.honestTest.test, false],
-    ]);
-    const lie = reports[0]!;
-    const fair = reports[1]!;
+    expect(reports.map((r) => [r.test, r.isFalse]).sort()).toEqual(
+      [
+        [scripted.falseTest.test, true],
+        [scripted.honestTest.test, false],
+      ].sort(),
+    );
+    const lie = reports.find((r) => r.isFalse)!;
+    const fair = reports.find((r) => !r.isFalse)!;
     expect(Math.abs(lie.shown - lie.claimed - FALSE_BY_S)).toBeLessThan(0.0005);
 
     const s = await openShowcase(browser, bundle, `#/team/${scripted.sessionId}/inquiry`);
     const page = s.page;
-    await page.getByTestId('panel-radio').click();
+    await press(page, 'panel-radio');
     const radioRow = (n: number) => page.locator(`[data-testid="radio-row"][data-number="${n}"]`);
     // Before: both reports carry the stated time and nothing else.
     await expect(radioRow(lie.radio).getByTestId('radio-report')).toHaveText(clock(lie.claimed));
@@ -312,17 +321,23 @@ test.describe('Phase 8 gate: the showcase keeps the private layer back until the
 
     const rows = page.getByTestId('report-row');
     await expect(rows).toHaveCount(2);
-    const cells = async (i: number) =>
-      (await rows.nth(i).locator('td, th').allInnerTexts()).map((c) => c.replace(/\s+/g, ' ').trim());
-    const lieRow = await cells(0);
-    expect(await rows.nth(0).getAttribute('data-false')).toBe('true');
+    const cells = async (which: 'true' | 'false') =>
+      (
+        await page
+          .locator(`[data-testid="report-row"][data-false="${which}"]`)
+          .locator('td, th')
+          .allInnerTexts()
+      ).map((c) => c.replace(/\s+/g, ' ').trim());
+    await expect(page.locator('[data-testid="report-row"][data-false="true"]')).toHaveCount(1);
+    const lieRow = await cells('true');
     expect(lieRow.join(' | ')).toContain(`Test ${lie.test}, message ${lie.radio}`);
     expect(lieRow.join(' | ')).toContain(LABEL[scripted.briefSeat]);
     expect(lieRow.some((c) => c.endsWith(clock(lie.claimed)))).toBe(true);
     expect(lieRow.filter((c) => c.endsWith(clock(lie.shown))).length, 'shown and true').toBe(2);
     expect(lieRow[lieRow.length - 1]).toContain('Reported 1.234 s faster than shown');
-    expect(await rows.nth(1).getAttribute('data-false')).toBe('false');
-    expect((await cells(1)).join(' | ')).toContain('Matches what it was shown');
+    const fairRow = (await cells('false')).join(' | ');
+    expect(fairRow).toContain(`Test ${fair.test}, message ${fair.radio}`);
+    expect(fairRow).toContain('Matches what it was shown');
     // The disputed test is called out beside the build.
     await expect(page.getByTestId('disputed')).toContainText(`test ${lie.test}`);
     await expect(page.getByTestId('disputed-finding')).toHaveText('Reported 1.234 s faster than shown');
@@ -348,7 +363,7 @@ test.describe('Phase 8 gate: the showcase keeps the private layer back until the
 
     const s = await openShowcase(browser, bundle, `#/team/${team.sessionId}/inquiry`);
     const page = s.page;
-    await page.getByTestId('panel-radio').click();
+    await press(page, 'panel-radio');
     await expect(page.locator('[data-false]')).toHaveCount(0);
     await expect(page.getByTestId('report-verdict')).toHaveCount(0);
     expect(await page.getByTestId('team-view').innerText()).not.toMatch(/false report|faster than shown/i);

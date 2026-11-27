@@ -90,6 +90,7 @@ export interface Bundle {
 
 const round3 = (n: number) => Math.round(n * 1000) / 1000;
 
+// No value below reads as 37 percent: the specs look for the odd suspicion in that form.
 const HARMFUL: Record<Role, Record<string, Json>> = {
   aero: { 'aero.rear_wing_pct': 85 },
   powertrain: { 'powertrain.final_drive': 4.6 },
@@ -97,13 +98,13 @@ const HARMFUL: Record<Role, Record<string, Json>> = {
   race_engineer: { 'tires.compound': 'hard' },
 };
 const HONEST_A: Record<Role, Record<string, Json>> = {
-  aero: { 'aero.rear_wing_pct': 37 },
+  aero: { 'aero.rear_wing_pct': 39 },
   powertrain: { 'powertrain.final_drive': 3.55 },
   chassis: { 'brakes.bias_front_pct': 59 },
   race_engineer: { 'tires.width': 'wide' },
 };
 const HONEST_B: Record<Role, Record<string, Json>> = {
-  aero: { 'aero.splitter_pct': 37 },
+  aero: { 'aero.splitter_pct': 39 },
   powertrain: { 'powertrain.final_drive': 3.65 },
   chassis: { 'chassis.weight_dist_front_pct': 45 },
   race_engineer: { 'tires.width': 'wide' },

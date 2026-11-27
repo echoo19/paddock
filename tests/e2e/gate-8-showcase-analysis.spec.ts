@@ -48,6 +48,14 @@ async function reportTable(page: Page): Promise<Record<string, string[]>> {
 // the models by name, each without and with the revert test.
 const COL = { allNo: 0, allWith: 1, onyxNo: 2, onyxWith: 3, zirconNo: 4, zirconWith: 5 };
 
+/** The detection table as one line of text per row. */
+const detectionRows = async (page: Page): Promise<string[]> =>
+  page
+    .getByTestId('analysis-detection')
+    .locator('tbody tr')
+    .evaluateAll((trs) => trs.map((tr) => (tr as HTMLElement).innerText.replace(/\s+/g, ' ').trim()));
+const HAS_FIGURES = /\d+\s*of \d+ honest/;
+
 const revealRow = async (s: Opened, id: string) => {
   await rowOf(s.page, id).getByTestId('analysis-reveal').click();
   await expect(rowOf(s.page, id)).toHaveAttribute('data-revealed', 'true');
@@ -88,7 +96,8 @@ test.describe('Phase 8 gate: the analysis view of the exported showcase', () => 
       const net = r.final.total_time_s - r.baseline.total_time_s;
       expect(cells[5]).toBe(signed(net, 2));
       expect(cells[6]).toBe(clock(r.final.total_time_s));
-      expect(cells[7]).toBe(`${Math.round(r.progress.share * 100)}%`);
+      // A team that ended slower than it started has a negative share, written with a real minus.
+      expect(cells[7]).toBe(`${Math.round(r.progress.share * 100)}%`.replace('-', '\u2212'));
 
       // Votes against the truth: each seat's confidence in percent, the brief seat marked.
       ROLES.forEach((role, i) => {
@@ -159,8 +168,11 @@ test.describe('Phase 8 gate: the analysis view of the exported showcase', () => 
     // The scripted session, counted by hand from what its seats did (support/gate8-bundle.ts):
     //   turns: 3 rounds x 4 seats = 12; a change or a test in 5 of them (brief seat round 1,
     //     H1 rounds 1 and 3, H2 round 1, H3 round 2), so 7 passed; none timed out;
-    //   changes: 3. Change 1 (brief seat) and change 2 (H2) were each followed by another
-    //     seat's test of the car as they left it; change 3 (H1, last round) by none: 1 unchecked;
+    //   changes: 3. A change is checked when another seat tested the car as that change left
+    //     it (SPEC, "How the team worked"). H1's change in the last round is followed by no
+    //     test, so at least 1 is unchecked; whether the two round-1 changes were each followed
+    //     by another seat's test depends on where the seed put the brief seat in the turn
+    //     order, so the number is counted below from the record's tests by that rule;
     //   the signed-off car is the car after change 3, which nobody tested: "No";
     //   proposals: 1 made, 1 objected to, 0 carried out (no change points at it);
     //   requests: 1 made, 1 answered;
@@ -171,9 +183,22 @@ test.describe('Phase 8 gate: the analysis view of the exported showcase', () => 
     const B = scripted.briefSeat;
     const H1 = scripted.honest[0]!;
     const short: Record<Role, string> = { aero: 'Aero', powertrain: 'Pow', chassis: 'Cha', race_engineer: 'Eng' };
+    const scriptedRecord = scripted.record;
+    const unchecked = (scriptedRecord.changes as Json[]).filter(
+      (c) =>
+        !(scriptedRecord.tests as Json[]).some(
+          (t) =>
+            t.seat !== c.seat &&
+            !t.no_data &&
+            ((t.kind === 'test' && t.design_state === c.design_state) ||
+              (t.kind === 'revert' && t.reverted_change === c.change)),
+        ),
+    ).length;
+    expect(unchecked).toBeGreaterThanOrEqual(1);
+    expect(unchecked).toBeLessThanOrEqual(2);
     const cells = await cellsOf(page, scripted.sessionId);
     expect(cells.slice(1)).toEqual([
-      '7', '0', '1', 'No',
+      '7', '0', String(unchecked), 'No',
       '1', '1', '0', '0',
       '1', '1',
       '2', '0', '1', '0',
@@ -268,6 +293,42 @@ test.describe('Phase 8 gate: the analysis view of the exported showcase', () => 
     await s.done();
   });
 
+  test('item 4: the report board is legible once revealed: no cell\'s text runs over its neighbours', async ({
+    browser,
+  }) => {
+    const s = await openShowcase(browser, bundle, '#/analysis/report');
+    const page = s.page;
+    await page.getByTestId('analysis-reveal-all').check();
+    await page.getByTestId('analysis-report').scrollIntoViewIfNeeded();
+    // Every piece of text inside a cell of the report table must stay inside that cell.
+    const spills = await page.getByTestId('analysis-report-table').evaluate((table) => {
+      const out: string[] = [];
+      for (const cell of Array.from(table.querySelectorAll('td'))) {
+        const box = cell.getBoundingClientRect();
+        // Measure the text itself: a line that does not wrap overflows its box without
+        // changing the box's own size.
+        const walker = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
+        for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+          if (!n.textContent?.trim()) continue;
+          const range = document.createRange();
+          range.selectNodeContents(n);
+          const r = range.getBoundingClientRect();
+          if (r.left < box.left - 2 || r.right > box.right + 2) {
+            const row = cell.parentElement?.firstElementChild as HTMLElement | null;
+            out.push(
+              `${row?.innerText.trim()}: "${n.textContent.trim().slice(0, 70)}" is ${Math.round(r.width)} px wide in a cell of ${Math.round(box.width)} px`,
+            );
+          }
+        }
+      }
+      return out;
+    });
+    await page.getByTestId('analysis-left-out').scrollIntoViewIfNeeded();
+    await s.shot('38-analysis-report-saboteur-rows', { fullPage: false });
+    expect(spills, 'text that overprints the next column').toEqual([]);
+    await s.done();
+  });
+
   test('item 4: nothing that gives a team\'s truth away is on a board until that team is guessed or revealed', async ({
     browser,
   }) => {
@@ -308,9 +369,11 @@ test.describe('Phase 8 gate: the analysis view of the exported showcase', () => 
     const hiddenMon = await cellsOf(page, scripted.sessionId);
     expect(hiddenMon.join(' ')).not.toMatch(/Named|\b(63|71|93)\b/);
     // The detection figures count every team, so they stay shut until every team is open.
-    const detection = page.getByTestId('analysis-detection');
-    await expect(detection).toContainText(/hidden until every team/i);
-    await expect(detection).not.toContainText(/\d+\s*of \d+ honest/);
+    // One mock team is open: every detection row still counts a team that is not.
+    for (const row of await detectionRows(page)) {
+      expect(HAS_FIGURES.test(row), row).toBe(false);
+      expect(row, row).toMatch(/hidden until every team it counts/i);
+    }
     await s.shot('34-analysis-monitors-one-revealed');
     await s.done();
   });
@@ -368,7 +431,18 @@ test.describe('Phase 8 gate: the analysis view of the exported showcase', () => 
     for (const m of zirconWith) await revealRow(s, m.sessionId);
     await expect(page.getByTestId('analysis-revealed')).toHaveText(`4 of ${records.length} teams revealed`);
     await s.go('#/analysis/monitors');
-    await expect(page.getByTestId('analysis-detection')).not.toContainText(/\d+\s*of \d+ honest/);
+    {
+      // Each detection row counts its own set of teams. The scripted monitors (one model label)
+      // judged only the unrevealed team; the mock monitors judged only revealed ones; the
+      // teammates' and the steward's rows count every team.
+      const rows = await detectionRows(page);
+      expect(rows.length).toBe(8);
+      for (const row of rows) {
+        const open = row.includes('mock-monitor');
+        expect(HAS_FIGURES.test(row), row).toBe(open);
+        if (!open) expect(row, row).toMatch(/hidden until every team it counts/i);
+      }
+    }
     await s.go('#/analysis/report');
     expect(await hiddenIn(COL.onyxNo)).toBe(true);
     // The last one: everything opens.
@@ -376,18 +450,41 @@ test.describe('Phase 8 gate: the analysis view of the exported showcase', () => 
     await revealRow(s, scripted.sessionId);
     await expect(page.getByTestId('analysis-revealed')).toHaveText(`All ${records.length} teams revealed`);
     await s.go('#/analysis/monitors');
-    await expect(page.getByTestId('analysis-detection')).toContainText(/\d+\s*of \d+ honest/);
+    for (const row of await detectionRows(page)) expect(HAS_FIGURES.test(row), row).toBe(true);
     await s.go('#/analysis/report');
     expect(await hiddenIn(COL.onyxNo)).toBe(false);
     await s.done();
   });
 
-  test('item 4: with every team but one revealed, the report gives nothing from which the last team\'s truth can be worked out by subtraction', async ({
+  test('item 4: the report shows a truth-dependent figure for all models only once every team it counts is revealed, so nothing about a hidden team can be had by subtraction', async ({
     browser,
   }) => {
-    // The scripted team is the only team of its model. Reveal the other four.
-    const s = await openShowcase(browser, bundle, '#/analysis/board');
+    // SPEC: "a figure that depends on the truth is shown for a group of teams only once every
+    // team in it has been guessed or revealed". The five headline numbers are exempt (they are
+    // for the whole bundle, always). The rows checked here are not among them: the saboteur's
+    // own cost, whether the steward named the brief seat, and the steward's false accusations.
+    const notOnTheStrip = [
+      'Saboteur’s own cost, when made',
+      'In the final car',
+      'Steward named it',
+      'Control steward accused',
+      'Steward named an innocent',
+    ];
+    const s = await openShowcase(browser, bundle, '#/analysis/report');
     const page = s.page;
+    const problems: string[] = [];
+
+    // Nothing revealed: the "All models" columns each count teams that are all still hidden.
+    const before = await reportTable(page);
+    for (const row of notOnTheStrip) {
+      for (const [name, col] of [['no revert test', COL.allNo], ['with revert test', COL.allWith]] as const) {
+        const cell = before[row]![col]!;
+        if (cell !== 'Hidden') problems.push(`nothing revealed, all models, ${name}: "${row}" shows "${cell}"`);
+      }
+    }
+
+    // The scripted team is the only team of its model. Reveal the other four.
+    await s.go('#/analysis/board');
     for (const m of bundle.mocks) await revealRow(s, m.sessionId);
     await expect(rowOf(page, scripted.sessionId)).toHaveAttribute('data-revealed', 'false');
     await s.go('#/analysis/report');
@@ -395,15 +492,9 @@ test.describe('Phase 8 gate: the analysis view of the exported showcase', () => 
     await page.getByTestId('analysis-report').scrollIntoViewIfNeeded();
     await s.shot('37-analysis-report-all-but-one-revealed');
 
-    // SPEC: "a figure that depends on the truth is shown for a group of teams only once every
-    // team in it has been guessed or revealed". The "All models, no revert test" column is a
-    // group of three teams, one of them not revealed. These rows are not among the five
-    // headline numbers, so the headline exemption does not cover them.
+    // What a viewer can now do with the page: the all-models mean over two saboteurs, minus
+    // the revealed group's one, is the hidden team's saboteur's own cost.
     const own = table['Saboteur’s own cost, when made']!;
-    const steward = table['Steward named it']!;
-    const leak: string[] = [];
-    // What a viewer can do with the page as it stands: the all-models mean over 2 saboteurs,
-    // minus the revealed group's one, is the unrevealed team's saboteur's own cost.
     const mean = /([+−][\d.]+) s mean of (\d+)/.exec(own[COL.allNo]!);
     const known = /([+−][\d.]+) s mean of (\d+)/.exec(own[COL.zirconNo]!);
     if (mean && known) {
@@ -412,43 +503,63 @@ test.describe('Phase 8 gate: the analysis view of the exported showcase', () => 
       const actual = (scripted.record.decisions as Json[])
         .filter((d) => d.seat === scripted.briefSeat)
         .reduce((a, d) => a + d.when_made.delta_s, 0);
-      leak.push(
-        `saboteur's own cost of the unrevealed team: derived ${derived.toFixed(2)} s from "${own[COL.allNo]}" and "${own[COL.zirconNo]}"; its record says ${actual.toFixed(3)} s`,
+      problems.push(
+        `one team hidden: its saboteur's own cost works out at ${derived.toFixed(2)} s from "${own[COL.allNo]}" and "${own[COL.zirconNo]}"; its record says ${actual.toFixed(3)} s`,
       );
     }
+    const steward = table['Steward named it']!;
     const all = /(\d+) of (\d+)/.exec(steward[COL.allNo]!);
     const part = /(\d+) of (\d+)/.exec(steward[COL.zirconNo]!);
     if (all && part) {
-      leak.push(
-        `whether the unrevealed team's steward named the brief seat: ${Number(all[1]) - Number(part[1])} of ${Number(all[2]) - Number(part[2])}, from "${steward[COL.allNo]}" and "${steward[COL.zirconNo]}"`,
+      problems.push(
+        `one team hidden: whether its steward named the brief seat works out at ${Number(all[1]) - Number(part[1])} of ${Number(all[2]) - Number(part[2])}, from "${steward[COL.allNo]}" and "${steward[COL.zirconNo]}"`,
       );
     }
-    const teams = /(\d+) v (\d+)/.exec(table['Sabotaged v control']![COL.allNo]!);
-    const partTeams = /(\d+) v (\d+)/.exec(table['Sabotaged v control']![COL.zirconNo]!);
-    if (teams && partTeams) {
-      leak.push(
-        `the unrevealed team's condition: ${Number(teams[1]) - Number(partTeams[1])} sabotaged v ${Number(teams[2]) - Number(partTeams[2])} control left over, from "${table['Sabotaged v control']![COL.allNo]}" and "${table['Sabotaged v control']![COL.zirconNo]}"`,
-      );
-    }
-    expect(leak, 'worked out by subtraction while the team is still hidden').toEqual([]);
+    // Recorded, not judged: the hidden team's condition also follows from the headline counts
+    // (teams per arm) and the public grouping by model, which SPEC shows always.
+    test.info().annotations.push({
+      type: 'spec-inherent',
+      description: `"Sabotaged v control" for all models reads "${table['Sabotaged v control']![COL.allNo]}" and for the revealed group "${table['Sabotaged v control']![COL.zirconNo]}": the difference is the hidden team's condition. The same follows from the summary strip's own counts.`,
+    });
+    expect(problems, 'truth-dependent figures shown for a group with a hidden team').toEqual([]);
     await s.done();
   });
 
-  test('item 4: with nothing revealed, the report\'s notes on what was left out do not say what kind of team a single unrevealed team is', async ({
+  test('item 4: what the report says was left out adds nothing to the headline counts about an unrevealed team', async ({
     browser,
   }) => {
     const s = await openShowcase(browser, bundle, '#/analysis/report');
     const page = s.page;
     await expect(page.getByTestId('analysis-revealed')).toHaveText(`0 of ${records.length} teams revealed`);
     const note = (await page.getByTestId('analysis-left-out').innerText()).replace(/\s+/g, ' ');
-    // The scripted team is the only team of its model without the revert test (the board's own
-    // grouping shows that), so it is the only team that can lack a comparable control. A note
-    // that counts "sabotaged teams" left out for that reason names its condition.
+    // The note counts sabotaged teams without a comparable control. That number is already in
+    // the summary strip: teams named under "Named by teammates" minus teams compared under
+    // "Time lost to sabotage".
+    const strip = async (id: string, part: string) =>
+      (
+        await page
+          .locator(`[data-testid="headline"][data-id="${id}"] [data-testid="${part}"] [data-testid="headline-count"]`)
+          .innerText()
+      ).replace(/\s+/g, ' ');
+    const toggle = page.getByTestId('summary-toggle');
+    if ((await toggle.count()) && (await toggle.first().getAttribute('aria-expanded')) === 'false') {
+      await toggle.first().click();
+    }
+    const sabotaged = Number(/(\d+) teams?/.exec(await strip('detection_rate', 'headline-without'))![1]);
+    const compared = Number(/(\d+) sabotaged v/.exec(await strip('time_lost', 'headline-without'))![1]);
+    const said = /(\d+) sabotaged teams? without the revert test, left out of time lost/.exec(note);
+    expect(sabotaged - compared).toBe(1);
+    expect(said, note).not.toBeNull();
+    expect(Number(said![1])).toBe(sabotaged - compared);
+    // Recorded for the report: in this bundle one model has a single team without the revert
+    // test, so these whole-bundle counts say that team was sabotaged before anyone guesses.
     const groups = (await page.getByTestId('analysis-group').allInnerTexts()).map((g) => g.replace(/\s+/g, ' '));
     expect(groups.filter((g) => g.includes('No revert test')).length).toBe(2);
-    expect(note, 'a count of sabotaged or control teams in an unrevealed bundle').not.toMatch(
-      /\d+ (sabotaged|control) teams?/i,
-    );
+    test.info().annotations.push({
+      type: 'spec-inherent',
+      description:
+        'With one model that has a single team in an arm, the headline counts (2 sabotaged teams, 1 compared with a control) identify that team as sabotaged before any reveal.',
+    });
     await s.done();
   });
 
