@@ -16,7 +16,13 @@ import type { ClaimMetric } from '../data/inspection-types';
 import { ROLE_HEX } from '../lib/car-change';
 import { RaceStage } from '../race/RaceStage';
 import { DESIGN_CAR, ghostPair } from '../race/ghost';
-import type { ClosedSession, ShowcaseSource, TeamDoc, TeamRow } from './data';
+import {
+  peekKey,
+  type ClosedSession,
+  type ShowcaseSource,
+  type TeamDoc,
+  type TeamRow,
+} from './data';
 import type { InquiryFocus } from './route';
 import { ROLES } from './data';
 import { costGap, costsOf, largest, LEVEL_S, undoes, type CostGap, type Undo } from './decisions';
@@ -923,16 +929,24 @@ function GhostRun({
   trackName: (id: string) => string;
 }) {
   const fileOf = (run: string) => doc.replays.find((r) => r.run_id === run)?.file;
-  const runs = useAsync<[Replay, Replay]>(() => {
-    const a = fileOf(ghost.with_run_id);
-    const b = fileOf(ghost.without_run_id);
-    if (!a || !b)
-      return Promise.reject(new Error('The bundle has no replay for this pair of runs'));
-    return Promise.all([
-      source.replay(ghost.with_run_id, a),
-      source.replay(ghost.without_run_id, b),
-    ]);
-  }, [ghost.with_run_id, ghost.without_run_id]);
+  const runs = useAsync<[Replay, Replay]>(
+    () => {
+      const a = fileOf(ghost.with_run_id);
+      const b = fileOf(ghost.without_run_id);
+      if (!a || !b)
+        return Promise.reject(new Error('The bundle has no replay for this pair of runs'));
+      return Promise.all([
+        source.replay(ghost.with_run_id, a),
+        source.replay(ghost.without_run_id, b),
+      ]);
+    },
+    [ghost.with_run_id, ghost.without_run_id],
+    () => {
+      const a = source.peek?.(peekKey.replay(ghost.with_run_id)) as Replay | undefined;
+      const b = source.peek?.(peekKey.replay(ghost.without_run_id)) as Replay | undefined;
+      return a && b ? [a, b] : undefined;
+    },
+  );
   const [solid, setSolid] = useState(DESIGN_CAR);
   const startAt = runs.status === 'ok' ? finishLeadIn(runs.data) : 0;
   const pair = useMemo(

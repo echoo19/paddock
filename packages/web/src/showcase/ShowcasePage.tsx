@@ -5,14 +5,16 @@
  * is the exported bundle and the app's fixture-mode Showcase screen; only
  * where the data comes from and how the address is written differ.
  */
-import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft } from '@phosphor-icons/react';
 import { Analysis, type AnalysisLinks } from './analysis/Analysis';
 import { ErrorState } from '../components/ui';
 import { liveryBar } from '../lib/livery';
 import {
   buildRecordOf,
+  peekKey,
   privateLayerOf,
+  type TeamDoc,
   type ShowcaseIndex,
   type ShowcaseSource,
   type TeamRow,
@@ -20,7 +22,7 @@ import {
 import { useReveal } from './reveal';
 import { Hero } from './Hero';
 import { Inquiry } from './Inquiry';
-import type { ShowcaseRoute } from './route';
+import { showcasePath, type ShowcaseRoute } from './route';
 import { takeRestored, useScrollMemory } from './scroll';
 import { Method, Summary } from './Summary';
 import { TeamView } from './TeamView';
@@ -57,7 +59,11 @@ export function ShowcasePage({
   /** Say the bundle is a scripted demonstration even if its index does not (fixture mode). */
   demonstration?: boolean;
 }) {
-  const index = useAsync(() => source.index(), []);
+  const index = useAsync(
+    () => source.index(),
+    [],
+    () => source.peek?.(peekKey.index) as ShowcaseIndex | undefined,
+  );
   if (index.status === 'loading') {
     return (
       <div className="sc-page" data-testid="showcase" data-state="loading">
@@ -90,7 +96,7 @@ export function ShowcasePage({
 function Loaded({
   index,
   source,
-  nav,
+  nav: asked,
   demonstration,
   tabs,
 }: {
@@ -102,6 +108,9 @@ function Loaded({
 }) {
   const names = useMemo(() => new Map(index.tracks.map((t) => [t.track_id, t.name])), [index]);
   const trackName = useCallback((id: string) => names.get(id) ?? trackTitle(id), [names]);
+  const nav = useHeldNav(asked, index, source);
+  // The analysis is drawn from the index alone: there a build loads only when a team is pointed at.
+  useAhead(index, source, nav.route.view !== 'analysis');
   const route = nav.route;
   const row =
     route.view === 'team' ? index.teams.find((t) => t.session_id === route.team) : undefined;
@@ -199,6 +208,90 @@ function Loaded({
 }
 
 /**
+ * The view the page draws (DESIGN.md section 14). A view whose data is in
+ * memory is drawn at once; one that is not keeps the old view on screen until
+ * it is (the address has already changed), so nothing a reader reaches shows
+ * a loading state. A team whose build failed to load is shown at once, with
+ * its error.
+ */
+function useHeldNav(asked: ShowcaseNav, index: ShowcaseIndex, source: ShowcaseSource): ShowcaseNav {
+  const ready = (r: ShowcaseRoute) => {
+    if (r.view !== 'team' || !source.peek) return true;
+    if (!index.teams.some((t) => t.session_id === r.team)) return true;
+    return source.peek(peekKey.team(r.team)) !== undefined;
+  };
+  const [shown, setShown] = useState(asked.route);
+  const [failed, setFailed] = useState<string | null>(null);
+  const wanted = showcasePath(asked.route);
+  const isReady = ready(asked.route) || failed === wanted;
+  if (isReady && showcasePath(shown) !== wanted) setShown(asked.route);
+  // The first view of a cold link has no old view to keep: it is drawn as asked.
+  const [first] = useState(wanted);
+  const held = isReady || wanted === first ? asked.route : shown;
+  useEffect(() => {
+    if (isReady) return;
+    const r = asked.route;
+    const row = r.view === 'team' ? index.teams.find((t) => t.session_id === r.team) : undefined;
+    if (!row) return;
+    let alive = true;
+    source.team(row).then(
+      () => alive && setShown(asked.route),
+      () => alive && setFailed(wanted),
+    );
+    return () => {
+      alive = false;
+    };
+  }, [isReady, wanted, asked.route, index.teams, source]);
+  return useMemo(() => ({ ...asked, route: held }), [asked, held]);
+}
+
+/**
+ * Loads what the reader is about to want before they ask: every team's build
+ * once the page has painted and is idle, and a team the pointer or the focus
+ * rests on at once. Team builds are small; replays load when a view needs them.
+ */
+function useAhead(index: ShowcaseIndex, source: ShowcaseSource, idleToo: boolean) {
+  useEffect(() => {
+    const byId = new Map(index.teams.map((t) => [t.session_id, t]));
+    const want = (id: string | undefined) => {
+      const row = id ? byId.get(id) : undefined;
+      if (row) void source.team(row).catch(() => undefined);
+    };
+    const teamOf = (target: EventTarget | null): string | undefined => {
+      const a = (target as HTMLElement | null)?.closest?.('a[href]');
+      const m = a ? /\/team\/([^/?#]+)/.exec(a.getAttribute('href') ?? '') : null;
+      return m ? decodeURIComponent(m[1]!) : undefined;
+    };
+    const onIntent = (e: Event) => want(teamOf(e.target));
+    document.addEventListener('pointerover', onIntent, { passive: true });
+    document.addEventListener('focusin', onIntent);
+    // After the first paint, one at a time, while the page is idle.
+    const queue = idleToo ? [...index.teams] : [];
+    let stop = false;
+    const idle =
+      typeof requestIdleCallback === 'function'
+        ? (f: () => void) => requestIdleCallback(f, { timeout: 2000 })
+        : (f: () => void) => setTimeout(f, 200);
+    const next = () => {
+      if (stop) return;
+      const row = queue.shift();
+      if (!row) return;
+      source.team(row).then(
+        () => idle(next),
+        () => idle(next),
+      );
+    };
+    const start = setTimeout(() => idle(next), 0);
+    return () => {
+      stop = true;
+      clearTimeout(start);
+      document.removeEventListener('pointerover', onIntent);
+      document.removeEventListener('focusin', onIntent);
+    };
+  }, [index, source, idleToo]);
+}
+
+/**
  * The page's two views: the race with its teams, and the analysis across them.
  * A team's build belongs to the race view, which its tab leads back to.
  */
@@ -272,7 +365,11 @@ function Team({
   nav: ShowcaseNav;
   trackName: (id: string) => string;
 }) {
-  const doc = useAsync(() => source.team(row), [row.session_id]);
+  const doc = useAsync(
+    () => source.team(row),
+    [row.session_id],
+    () => source.peek?.(peekKey.team(row.session_id)) as TeamDoc | undefined,
+  );
   const route = nav.route.view === 'team' ? nav.route : null;
   // Keyed on the loaded document itself: a re-render (a reveal) must not make a new record,
   // or the build would rebuild and the page's arrival effects run again.

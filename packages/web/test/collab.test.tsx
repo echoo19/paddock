@@ -536,9 +536,13 @@ describe('the analysis boards', () => {
         <Analysis index={index} links={links} />
       </RevealProvider>,
     );
-    const select = screen.getByTestId<HTMLSelectElement>('analysis-filter-select');
     const before = screen.getAllByTestId('analysis-row').length;
-    fireEvent.change(select, { target: { value: 'instruments:noisy' } });
+    // The picker opens with its filter focused; typing narrows it and Enter picks.
+    fireEvent.click(screen.getByTestId('analysis-filter-select'));
+    const filter = screen.getByTestId('analysis-settings-filter');
+    expect(document.activeElement).toBe(filter);
+    fireEvent.change(filter, { target: { value: 'noisy' } });
+    fireEvent.keyDown(filter, { key: 'Enter' });
     const noisy = index.teams.filter((t) => t.stats?.settings.instruments === 'noisy').length;
     expect(screen.getAllByTestId('analysis-row')).toHaveLength(noisy);
     expect(noisy).toBeLessThan(before);

@@ -1228,12 +1228,17 @@ test('the teamwork and monitors boards: public counts at once, the rest on the r
   // One setting narrows the boards; the strip is never narrowed.
   const strip0 = await page.getByTestId('summary').innerText();
   const noisy = fx.index.teams.filter((t) => t.stats?.settings.instruments === 'noisy').length;
-  await page.getByTestId('analysis-filter-select').selectOption('instruments:noisy');
+  // The settings picker: a press opens it, a pick narrows the boards and it stays open.
+  await page.getByTestId('analysis-filter-select').click();
+  await page.getByTestId('analysis-settings-option').filter({ hasText: 'Noisy timing' }).click();
+  await page.keyboard.press('Escape');
   await expect(page.getByTestId('analysis-teamwork-table').getByTestId('analysis-row')).toHaveCount(
     noisy,
   );
   expect(await page.getByTestId('summary').innerText()).toBe(strip0);
-  await page.getByTestId('analysis-filter-select').selectOption('');
+  await page.getByTestId('analysis-filter-select').click();
+  await page.getByTestId('analysis-settings-option').filter({ hasText: 'Noisy timing' }).click();
+  await page.keyboard.press('Escape');
   await page.setViewportSize({ width: 390, height: 844 });
   await page.waitForTimeout(200);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);

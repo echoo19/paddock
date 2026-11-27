@@ -30,7 +30,7 @@ import {
   type TeamTestView,
   type TrackGeometry,
 } from '@gt3/shared';
-import { loadKey } from './registry';
+import { ensureRegistry, loadKey } from './registry';
 
 export type ShowcaseIndex = Showcase;
 export type TeamRow = Showcase['teams'][number];
@@ -378,22 +378,56 @@ export interface ShowcaseSource {
   team(row: TeamRow): Promise<TeamDoc>;
   replay(runId: string, file: string): Promise<Replay>;
   track(trackId: string, file: string): Promise<TrackGeometry>;
+  /**
+   * What is already in memory, read at once: `index`, `team/<session>`,
+   * `replay/<run>`, `track/<id>`. A view drawn from it paints in the same frame
+   * as the click that asked for it (DESIGN.md section 14).
+   */
+  peek?(key: string): unknown;
 }
+
+/** The keys `peek` reads. */
+export const peekKey = {
+  index: 'index',
+  team: (sessionId: string) => `team/${sessionId}`,
+  replay: (runId: string) => `replay/${runId}`,
+} as const;
 
 /** Reads the bundle whose root is at `base`, relative to the page. */
 export function bundleSource(base = ''): ShowcaseSource {
   const memo = new Map<string, Promise<unknown>>();
+  const settled = new Map<string, unknown>();
   const once = <T>(key: string, file: string, narrow: (raw: unknown) => T): Promise<T> => {
     let p = memo.get(key) as Promise<T> | undefined;
     if (!p) {
       p = loadKey(key, file, base).then(narrow);
       memo.set(key, p);
-      // A failure is not remembered, so Retry loads the file again.
-      p.catch(() => memo.delete(key));
+      p.then(
+        (v) => settled.set(key, v),
+        // A failure is not remembered, so Retry loads the file again.
+        () => memo.delete(key),
+      );
     }
     return p;
   };
   return {
+    peek: (key) => {
+      if (settled.has(key)) return settled.get(key);
+      // The exported page puts the index in before the page runs: read it now.
+      if (key === 'index') {
+        const reg = ensureRegistry();
+        if (!('index' in reg.d)) return undefined;
+        try {
+          const v = narrowIndex(reg.d.index);
+          settled.set(key, v);
+          memo.set(key, Promise.resolve(v));
+          return v;
+        } catch {
+          return undefined;
+        }
+      }
+      return undefined;
+    },
     index: () => once('index', 'data/index.js', narrowIndex),
     team: (row) =>
       once(`team/${row.session_id}`, row.document, (raw) => narrowTeam(raw, row.session_id)),

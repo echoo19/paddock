@@ -25,10 +25,6 @@
   padding: var(--sp-4) var(--sp-8) var(--sp-12);
 }
 
-.sc-page[data-state='ready'] {
-  animation: sc-arrive var(--dur-1) var(--ease) backwards;
-}
-
 @keyframes sc-arrive {
   from {
     opacity: 0;
@@ -42,15 +38,16 @@
   gap: var(--sp-8);
 }
 
+/*
+ * A cold link's first view, before its data is in: the space it will take,
+ * empty, so nothing moves when it arrives. No blocks, no spinner (DESIGN.md
+ * section 14); every other view is drawn from memory or waits behind the last.
+ */
 .sc-loading__strip,
 .sc-loading__hero,
 .sc-loading__car,
-.sc-loading__radio,
-.sc-hero__wait {
+.sc-loading__radio {
   border-radius: var(--r-3);
-  background: var(--panel);
-  border: var(--hairline) solid var(--edge);
-  animation: sc-arrive var(--dur-2) var(--ease) var(--delay-skeleton) both;
 }
 
 .sc-loading__strip {
@@ -64,9 +61,6 @@
 .sc-loading__chart,
 .sc-loading__transport {
   border-radius: var(--r-3);
-  background: var(--panel);
-  border: var(--hairline) solid var(--edge);
-  animation: sc-arrive var(--dur-2) var(--ease) var(--delay-skeleton) both;
 }
 
 /* The team view's grid, with blocks the height of what is coming. */
@@ -283,14 +277,6 @@
 
 .sc-region {
   margin-top: var(--sp-5);
-  animation: sc-enter var(--dur-2) var(--ease) backwards;
-}
-
-@keyframes sc-enter {
-  from {
-    opacity: 0;
-    transform: translateY(var(--shift));
-  }
 }
 
 /* ---------- Hero ---------- */
@@ -534,7 +520,6 @@
   align-items: center;
   gap: var(--sp-2);
   font-size: var(--fs-small);
-  animation: sc-arrive var(--dur-2) var(--ease) backwards;
 }
 
 .sc-brief__none {
@@ -2445,7 +2430,6 @@
   border: var(--hairline) solid var(--edge);
   border-radius: var(--r-3);
   background: var(--panel);
-  animation: sc-arrive var(--dur-2) var(--ease) backwards;
 }
 
 @media (max-width: 860px) {

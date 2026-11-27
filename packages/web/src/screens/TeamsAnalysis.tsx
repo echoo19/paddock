@@ -5,6 +5,7 @@
  * it is made only when the operator asks, after saying what it reads, as the
  * inquiry is. Once read, each team still stays hidden until it is revealed.
  */
+import { markRead } from '../team/reads';
 import { useEffect, useMemo, useState } from 'react';
 import { ArrowClockwise, ChartBar } from '@phosphor-icons/react';
 import { ErrorState } from '../components/ui';
@@ -35,6 +36,7 @@ export function TeamsAnalysis({ section }: { section?: AnalysisSection | undefin
     setError(null);
     ds.teamAnalytics().then(
       (data) => {
+        for (const t of data.teams) markRead(t.session_id);
         lastRead = { ds, data, at: new Date().toISOString() };
         setRead(lastRead);
         setState('idle');

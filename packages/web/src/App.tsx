@@ -3,10 +3,11 @@ import { ShowcaseScreen } from './screens/ShowcaseScreen';
 import { pageTitle, PRODUCT_NAME } from './lib/brand';
 import { TeamScreen, TeamsScreen } from './screens/TeamScreens';
 import { RevealProvider } from './showcase/reveal';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { chooseDataSource, type DataSource } from './data';
 import { DataProvider, useData, useLiveEvents, useResource } from './data/hooks';
-import { Link, navigate, useRoute, type Route } from './lib/router';
+import { href, Link, navigate, type Route } from './lib/router';
+import { useHeldRoute } from './data/prefetch';
 import { useCommandItems } from './interact/actions';
 import { EntryScreen } from './screens/EntryScreen';
 import { GarageScreen } from './screens/GarageScreen';
@@ -123,8 +124,8 @@ const SHOWCASE_NAV = {
 };
 
 function Shell({ health }: { health: Resource<HealthResponse> }) {
-  const route = useRoute();
   const ds = useData();
+  const route = useHeldRoute(ds);
   const sessions = useResource((d) => d.listSessions(), []);
   const [sawLive, setSawLive] = useState(false);
   useLiveEvents((e) => {
@@ -160,8 +161,39 @@ function Shell({ health }: { health: Resource<HealthResponse> }) {
       'not-found': pageTitle('Not found'),
     };
     document.title = titles[route.name];
-    window.scrollTo(0, 0);
   }, [route.name]);
+
+  // A new screen opens at its top; back or forward puts the reader where they were on it.
+  const scroll = useRef({ at: href(route), name: route.name, y: 0 });
+  const positions = useRef(new Map<string, number>());
+  const traversal = useRef(false);
+  useEffect(() => {
+    const onPop = () => {
+      traversal.current = true;
+    };
+    const onScroll = () => {
+      scroll.current.y = window.scrollY;
+    };
+    window.addEventListener('popstate', onPop);
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      window.removeEventListener('popstate', onPop);
+      window.removeEventListener('scroll', onScroll);
+    };
+  }, []);
+  const at = href(route);
+  useLayoutEffect(() => {
+    const prev = scroll.current;
+    if (prev.at === at) return;
+    positions.current.set(prev.at, prev.y);
+    const back = traversal.current;
+    traversal.current = false;
+    scroll.current = { at, name: route.name, y: window.scrollY };
+    if (prev.name === route.name) return;
+    const saved = positions.current.get(at);
+    window.scrollTo(0, back && saved !== undefined ? saved : 0);
+    scroll.current.y = window.scrollY;
+  }, [at, route.name]);
 
   const chip =
     ds.kind === 'fixtures'

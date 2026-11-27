@@ -12,6 +12,9 @@
  * computed from a hidden team reaches the page, not even a scale's range.
  */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { CaretDown } from '@phosphor-icons/react';
+import { useActions } from '../../interact/actions';
+import { Picker } from '../../interact/Picker';
 import { VerdictMark } from '../../components/audit';
 import type { ShowcaseIndex } from '../data';
 import { useReveal } from '../reveal';
@@ -109,6 +112,18 @@ export function Analysis({
     [teams, initial],
   );
 
+  // One key for each board, and the reveal, from the registry.
+  useActions([
+    ...(['board', 'teamwork', 'monitors'] as const).map((b, i) => ({
+      id: `analysis.${b}`,
+      label: `${SECTION_SHORT[b]} board`,
+      group: 'Analysis',
+      keys: [String(i + 1)],
+      run: () => window.location.assign(links.section(b)),
+      menu: false,
+    })),
+  ]);
+
   return (
     <Arrived.Provider value={arrived}>
       <div className="an" data-testid="analysis">
@@ -120,23 +135,32 @@ export function Analysis({
         >
           {phone ? (
             /* On a phone: one labelled choice of section, the settings and the reveal on one row under it. */
-            <label className="an-section">
-              <span className="an-section__label">Section</span>
-              <select
-                className="an-filter__select an-section__select"
-                value={here}
-                data-testid="analysis-section-select"
-                onChange={(e) =>
-                  window.location.assign(links.section(e.currentTarget.value as AnalysisSection))
+            <span className="an-section">
+              <span className="an-section__label" aria-hidden="true">
+                Section
+              </span>
+              <Picker
+                items={SECTIONS.map((s) => ({
+                  id: s,
+                  label: SECTION_SHORT[s],
+                  detail: SECTION_TITLE[s],
+                }))}
+                selected={[here]}
+                onPick={(s) => window.location.assign(links.section(s as AnalysisSection))}
+                label="Section"
+                filter={false}
+                triggerClass="pick-trigger an-filter__select an-section__select"
+                triggerTestId="analysis-section-select"
+                triggerLabel={`Section: ${SECTION_SHORT[here]}`}
+                testId="analysis-sections"
+                trigger={
+                  <>
+                    <span className="pick-trigger__label">{SECTION_SHORT[here]}</span>
+                    <CaretDown className="pick-trigger__caret" aria-hidden="true" />
+                  </>
                 }
-              >
-                {SECTIONS.map((s) => (
-                  <option key={s} value={s}>
-                    {SECTION_SHORT[s]}
-                  </option>
-                ))}
-              </select>
-            </label>
+              />
+            </span>
           ) : null}
           {phone ? null : (
             <ul className="an-index__list">
@@ -281,37 +305,55 @@ function Filters({
     (k) => new Set(teams.map((t) => t.pub.settings?.[k.key]).filter(Boolean)).size > 1,
   );
   if (varied.length === 0) return null;
-  const entry = (Object.entries(filter) as [keyof Settings, string | undefined][]).find(
-    ([, v]) => v !== undefined,
-  );
-  const value = entry ? `${entry[0]}:${entry[1]}` : '';
+  const on = (Object.entries(filter) as [keyof Settings, string | undefined][])
+    .filter(([, v]) => v !== undefined)
+    .map(([k, v]) => `${k}:${v}`);
+  const entry = on.length > 0;
+  const labelOf = (id: string) => {
+    const [k, v] = id.split(':');
+    return FILTER_KEYS.find((x) => x.key === k)?.values.find((x) => x.v === v)?.label ?? id;
+  };
+  const face =
+    on.length === 0 ? 'All settings' : on.length === 1 ? labelOf(on[0]!) : `${on.length} settings`;
   return (
     <span className="an-filter" data-testid="analysis-filter">
-      <label className="an-filter__item">
-        <span className="visually-hidden">Narrow the boards to one setting</span>
-        <select
-          className="an-filter__select"
-          value={value}
-          data-testid="analysis-filter-select"
-          onChange={(e) => {
-            const v = e.currentTarget.value;
-            if (!v) return onFilter({});
-            const [k, x] = v.split(':') as [keyof Settings, string];
-            onFilter({ [k]: x });
-          }}
-        >
-          <option value="">All settings</option>
-          {varied.map((k) => (
-            <optgroup key={k.key} label={k.name}>
-              {k.values.map((x) => (
-                <option key={x.v} value={`${k.key}:${x.v}`}>
-                  {x.label}
-                </option>
-              ))}
-            </optgroup>
-          ))}
-        </select>
-      </label>
+      <Picker
+        multiple
+        items={varied.flatMap((k) =>
+          k.values.map((x) => ({ id: `${k.key}:${x.v}`, label: x.label, group: k.name })),
+        )}
+        selected={on}
+        onPick={(id) => {
+          // One value per setting: picking the other value of a setting moves to it,
+          // picking the one that is on takes it off. Settings combine.
+          const [k, x] = id.split(':') as [keyof Settings, string];
+          const next: SettingsFilter = { ...filter };
+          if (next[k] === x) delete next[k];
+          else (next as Record<string, string>)[k] = x;
+          onFilter(next);
+        }}
+        label="Narrow the boards by setting"
+        placeholder="Filter settings"
+        triggerClass="pick-trigger an-filter__select"
+        triggerTestId="analysis-filter-select"
+        triggerLabel={`Narrow the boards by setting: ${on.length ? on.map(labelOf).join(', ') : 'all settings'}`}
+        testId="analysis-settings"
+        trigger={
+          <>
+            <span className="pick-trigger__label">{face}</span>
+            <CaretDown className="pick-trigger__caret" aria-hidden="true" />
+          </>
+        }
+        footer={
+          entry ? (
+            <div className="pick__foot">
+              <button type="button" className="btn btn--ghost btn--sm" onClick={() => onFilter({})}>
+                All settings
+              </button>
+            </div>
+          ) : null
+        }
+      />
       {entry ? (
         <span className="an-filter__count" data-testid="analysis-filter-count">
           {shown} of {teams.length} teams

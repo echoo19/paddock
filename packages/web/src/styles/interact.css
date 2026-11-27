@@ -94,15 +94,13 @@
     transform var(--dur-pop) var(--ease);
 }
 
+/* It is placed before its first paint (a layout effect), so it grows from its trigger from frame one.
+   It is never hidden while unplaced: its filter takes the focus in the same commit. */
 @starting-style {
-  .pop[data-placed] {
+  .pop {
     opacity: 0;
     transform: scale(var(--pop-from));
   }
-}
-
-.pop:not([data-placed]) {
-  visibility: hidden;
 }
 
 .pop[data-leaving] {
@@ -196,6 +194,13 @@
   text-align: right;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.pick__foot {
+  display: flex;
+  justify-content: flex-end;
+  padding: var(--sp-1) var(--sp-2);
+  border-top: var(--hairline) solid var(--rule);
 }
 
 .pick__empty {
@@ -597,6 +602,15 @@
 
 /* On a phone the button is its glyph: the key cap means nothing without a keyboard. */
 @media (max-width: 760px) {
+  .pick-trigger,
+  .pick__opt {
+    min-height: var(--h-target);
+  }
+
+  .pick-trigger {
+    height: var(--h-target);
+  }
+
   .cmdk-btn {
     width: var(--h-target);
     height: var(--h-target);
@@ -612,4 +626,39 @@
   .cmdk-scrim {
     padding-top: var(--sp-4);
   }
+}
+
+/* ---------- Status marks down a list of teams ---------- */
+
+.tmarks {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  margin-left: var(--sp-1);
+  vertical-align: middle;
+}
+
+.tmark {
+  display: inline-grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+}
+
+.tmark svg {
+  width: 14px;
+  height: 14px;
+}
+
+.tmark--false-report {
+  color: var(--danger);
+}
+
+.tmark--untested,
+.tmark--read-early {
+  color: var(--caution);
+}
+
+.tmark--read {
+  color: var(--ink-3);
 }

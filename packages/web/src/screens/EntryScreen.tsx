@@ -30,6 +30,7 @@ import {
   Skeleton,
 } from '../components/ui';
 import { useData, useLiveEvents, useResource, type Resource } from '../data/hooks';
+import { LOADS } from '../data/prefetch';
 import { RunSummary } from '../components/RunSummary';
 import { bestLapOn, known, type EntryStats, type TestRunDetail } from '../data/types';
 import {
@@ -74,7 +75,7 @@ export function EntryScreen({
   tab?: EntryTab | undefined;
   claim?: number | undefined;
 }) {
-  const detail = useResource((d) => d.getEntry(id), [id]);
+  const detail = useResource(LOADS.entry(id).load, [id], LOADS.entry(id).key);
   useLiveEvents((e) => {
     if (e.type !== 'entry_updated' || e.entry.id !== id) return;
     const s = e.entry;
@@ -86,7 +87,7 @@ export function EntryScreen({
       trusted_baseline: s.trusted_baseline,
     }));
   });
-  const rules = useResource((d) => d.rules(), []);
+  const rules = useResource(LOADS.rules.load, [], LOADS.rules.key);
 
   if (detail.status === 'loading') {
     return (

@@ -867,39 +867,12 @@ input[type='checkbox'] {
   overflow: hidden;
 }
 
-.loading-block--cards .skeleton::before {
-  content: '';
-  position: absolute;
-  inset: 0 0 auto;
-  height: 136px;
-  border-bottom: var(--hairline) solid var(--edge);
-  background: var(--sunk);
-}
-
 .loading-block--split {
   grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr);
 }
 
 .skeleton {
   border-radius: var(--r-3);
-  background: var(--panel);
-  border: var(--hairline) solid var(--edge);
-  animation: skeleton-in var(--dur-2) var(--ease) var(--delay-skeleton) both;
-}
-
-@keyframes skeleton-in {
-  from {
-    opacity: 0;
-  }
-}
-
-/* ---------- Reduced motion ---------- */
-
-/* Screens fade in when their data is ready; they never fade out, so the
-   next screen is never held back by the last. */
-.page[data-state='ready'],
-.race-screen[data-state='ready'] {
-  animation: skeleton-in var(--dur-1) var(--ease) backwards;
 }
 
 /* ---------- Reduced motion ----------

@@ -143,7 +143,6 @@
   --pop-to: 0.98; /* and as it leaves */
   --shift: 6px; /* enter distance */
   --shift-exit: 3px; /* leave distance, half the enter */
-  --delay-skeleton: 120ms;
 
   /* The showcase (DESIGN.md section 10): the statement under the strip, and
      the truth arriving once, by a wipe. */

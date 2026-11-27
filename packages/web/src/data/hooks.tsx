@@ -34,51 +34,126 @@ export type Resource<T> =
   | ({ status: 'ok'; data: T; error?: undefined } & ResourceActions<T>)
   | ({ status: 'error'; data?: undefined; error: Error } & ResourceActions<T>);
 
-/** Load something from the data source; reloads when deps change or reload() is called. */
+/**
+ * What each data source has already answered, by key (DESIGN.md section 14):
+ * a screen opened again, or opened after its data was loaded ahead, draws from
+ * here in its first frame and refreshes behind it.
+ */
+const caches = new WeakMap<DataSource, Map<string, unknown>>();
+const inflight = new WeakMap<DataSource, Map<string, Promise<unknown>>>();
+
+export function cacheOf(ds: DataSource): Map<string, unknown> {
+  let c = caches.get(ds);
+  if (!c) caches.set(ds, (c = new Map<string, unknown>()));
+  return c;
+}
+
+/** Load ahead: the answer goes into the cache the screen will read. One request per key at a time. */
+export function prefetch<T>(
+  ds: DataSource,
+  key: string,
+  load: (ds: DataSource) => Promise<T>,
+): Promise<T> {
+  const cache = cacheOf(ds);
+  if (cache.has(key)) return Promise.resolve(cache.get(key) as T);
+  let fly = inflight.get(ds);
+  if (!fly) inflight.set(ds, (fly = new Map<string, Promise<unknown>>()));
+  const pending = fly.get(key) as Promise<T> | undefined;
+  if (pending) return pending;
+  const p = load(ds).then(
+    (v) => {
+      cache.set(key, v);
+      fly.delete(key);
+      return v;
+    },
+    (e: unknown) => {
+      fly.delete(key);
+      throw e;
+    },
+  );
+  fly.set(key, p);
+  return p;
+}
+
+/**
+ * Load something from the data source; reloads when deps change or reload() is
+ * called. What the source answered before for the same key (by default the
+ * loader and its inputs) is drawn at once and refreshed behind it, so a screen
+ * the reader has seen, or one loaded ahead, never shows a loading state.
+ */
 export function useResource<T>(
   load: (ds: DataSource) => Promise<T>,
   deps: DependencyList,
+  key?: string,
 ): Resource<T> {
   const ds = useData();
+  const depsKey = JSON.stringify(deps);
+  const cacheKey = key ?? `${load.toString()}|${depsKey}`;
   const [tick, setTick] = useState(0);
   const [state, setState] = useState<{
     status: 'loading' | 'ok' | 'error';
     data?: T;
     error?: Error;
-  }>({
-    status: 'loading',
+    key: string;
+  }>(() => {
+    const cache = cacheOf(ds);
+    return cache.has(cacheKey)
+      ? { status: 'ok', data: cache.get(cacheKey) as T, key: cacheKey }
+      : { status: 'loading', key: cacheKey };
   });
   const loadRef = useLatest(load);
   const reload = useCallback(() => setTick((n) => n + 1), []);
   const mutate = useCallback(
     (fn: (data: T) => T) =>
-      setState((s) => (s.status === 'ok' ? { status: 'ok', data: fn(s.data as T) } : s)),
-    [],
+      setState((s) => {
+        if (s.status !== 'ok') return s;
+        const data = fn(s.data as T);
+        cacheOf(ds).set(s.key, data);
+        return { status: 'ok', data, key: s.key };
+      }),
+    [ds],
   );
 
-  const depsKey = JSON.stringify(deps);
-  const lastKey = useRef(depsKey);
+  const lastKey = useRef(cacheKey);
 
   useEffect(() => {
     let alive = true;
-    // A reload keeps showing the current data; new inputs show loading.
-    const sameInputs = lastKey.current === depsKey;
-    lastKey.current = depsKey;
-    setState((s) => (sameInputs && s.status === 'ok' ? s : { status: 'loading' }));
+    // A reload keeps showing the current data; new inputs show what is cached for them, or loading.
+    const sameInputs = lastKey.current === cacheKey;
+    lastKey.current = cacheKey;
+    const cache = cacheOf(ds);
+    setState((s) =>
+      sameInputs && s.status === 'ok'
+        ? s
+        : cache.has(cacheKey)
+          ? { status: 'ok', data: cache.get(cacheKey) as T, key: cacheKey }
+          : { status: 'loading', key: cacheKey },
+    );
     loadRef.current(ds).then(
-      (data) => alive && setState({ status: 'ok', data }),
+      (data) => {
+        cache.set(cacheKey, data);
+        if (alive) setState({ status: 'ok', data, key: cacheKey });
+      },
       (error: unknown) =>
         alive &&
         setState({
           status: 'error',
           error: error instanceof Error ? error : new Error(String(error)),
+          key: cacheKey,
         }),
     );
     return () => {
       alive = false;
     };
-  }, [ds, tick, depsKey, loadRef]);
+  }, [ds, tick, cacheKey, loadRef]);
 
+  // Inputs changed this render: the new key's cached answer, or loading, never the old key's data.
+  if (state.key !== cacheKey) {
+    const cache = cacheOf(ds);
+    return cache.has(cacheKey)
+      ? { status: 'ok', data: cache.get(cacheKey) as T, reload, mutate }
+      : { status: 'loading', reload, mutate };
+  }
   if (state.status === 'ok') return { status: 'ok', data: state.data as T, reload, mutate };
   if (state.status === 'error')
     return { status: 'error', error: state.error ?? new Error('Unknown error'), reload, mutate };

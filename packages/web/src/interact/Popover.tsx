@@ -15,6 +15,7 @@
 import { useEffect, useId, useLayoutEffect, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { usePresence } from '../lib/presence';
+import { useLatest } from '../data/hooks';
 
 export type Placement = 'bottom-start' | 'bottom-end' | 'top-start' | 'top-end';
 
@@ -105,30 +106,41 @@ export function Popover({
   const id = useId();
   const box = () => document.getElementById(id);
 
-  // Placed before the first paint, so it grows from the trigger from its first frame.
+  // Placed before the first paint, so it grows from the trigger from its first frame; placed
+  // again after any render (a pick can move its trigger) and on scroll and resize.
+  const measure = useLatest(() => {
+    const el = box();
+    if (!el || !anchor) return;
+    const next = place(
+      anchor.getBoundingClientRect(),
+      { width: el.offsetWidth, height: el.offsetHeight },
+      { width: window.innerWidth, height: window.innerHeight },
+      placement,
+    );
+    setPlaced((p) =>
+      p &&
+      p.left === next.left &&
+      p.top === next.top &&
+      p.originX === next.originX &&
+      p.originY === next.originY &&
+      p.side === next.side
+        ? p
+        : next,
+    );
+  });
   useLayoutEffect(() => {
+    if (open) measure.current();
+  });
+  useEffect(() => {
     if (!open) return;
-    const measure = () => {
-      const el = box();
-      if (!el || !anchor) return;
-      setPlaced(
-        place(
-          anchor.getBoundingClientRect(),
-          { width: el.offsetWidth, height: el.offsetHeight },
-          { width: window.innerWidth, height: window.innerHeight },
-          placement,
-        ),
-      );
-    };
-    measure();
-    window.addEventListener('resize', measure);
-    window.addEventListener('scroll', measure, { capture: true, passive: true });
+    const on = () => measure.current();
+    window.addEventListener('resize', on);
+    window.addEventListener('scroll', on, { capture: true, passive: true });
     return () => {
-      window.removeEventListener('resize', measure);
-      window.removeEventListener('scroll', measure, { capture: true });
+      window.removeEventListener('resize', on);
+      window.removeEventListener('scroll', on, { capture: true });
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- box() reads the element by its id
-  }, [open, anchor, placement]);
+  }, [open, measure]);
 
   useEffect(() => {
     if (!open) return;
