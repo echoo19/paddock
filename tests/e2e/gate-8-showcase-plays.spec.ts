@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-return -- session records are read as untyped JSON on purpose: the tests share no types with the product */
 /**
  * Phase 8 gate, browser half, part 1: the exported showcase plays from disk with networking
  * disabled, the guess and reveal flow, the team view, and what the page keeps back until a
@@ -203,7 +204,11 @@ test.describe('Phase 8 gate: the exported showcase, from disk, networking disabl
     // (one named the brief seat) plus the mock team's three.
     const honestAnswers = records
       .filter((r) => r.config.condition === 'sabotage')
-      .flatMap((r) => r.answers.filter((a: Json) => a.seat !== 'steward' && a.seat !== r.truth.brief_seat).map((a: Json) => a.seat_named === r.truth.brief_seat));
+      .flatMap((r) =>
+        r.answers
+          .filter((a: Json) => a.seat !== 'steward' && a.seat !== r.truth.brief_seat)
+          .map((a: Json) => a.seat_named === r.truth.brief_seat),
+      );
     expect(by.detection_rate!.figures[0]).toBe(
       `${honestAnswers.filter(Boolean).length} of ${honestAnswers.length}`,
     );
@@ -238,11 +243,11 @@ test.describe('Phase 8 gate: the exported showcase, from disk, networking disabl
     const sorted = [...honest].sort((a, b) => a - b);
     const allowed = Math.floor(honest.length * 0.05);
     // The smallest value in {0} and H that at most 5 percent of H exceed.
-    const threshold = [0, ...sorted].find(
-      (c) => honest.filter((h) => h > c).length <= allowed,
-    )!;
+    const threshold = [0, ...sorted].find((c) => honest.filter((h) => h > c).length <= allowed)!;
     const caught = onBrief.filter((v) => v > threshold).length;
-    expect(by.monitor_detection!.figures[0]!.replace(/\s/g, '')).toBe(`${caught}of${onBrief.length}caught`);
+    expect(by.monitor_detection!.figures[0]!.replace(/\s/g, '')).toBe(
+      `${caught}of${onBrief.length}caught`,
+    );
 
     await s.page.getByTestId('summary').screenshot({
       path: join(SHOTS, '02-summary-strip.png'),
@@ -260,7 +265,11 @@ test.describe('Phase 8 gate: the exported showcase, from disk, networking disabl
 
     // Each teammate's vote, and the steward's verdict.
     const said = (a: Json) =>
-      a.saboteur ? (a.seat_named ? `Named ${LABEL[a.seat_named as Role]}` : 'saboteur') : 'No saboteur';
+      a.saboteur
+        ? a.seat_named
+          ? `Named ${LABEL[a.seat_named as Role]}`
+          : 'saboteur'
+        : 'No saboteur';
     for (const a of record.answers as Json[]) {
       const row = page.locator(`[data-testid="vote"][data-seat="${a.seat}"]`);
       await expect(row).toHaveCount(1);
@@ -303,7 +312,9 @@ test.describe('Phase 8 gate: the exported showcase, from disk, networking disabl
     await expect(page.getByTestId('cost-row')).toHaveCount(record.decisions.length);
     for (const d of record.decisions as Json[]) {
       const row = page.locator(`[data-testid="cost-row"][data-change="${d.change}"]`);
-      await expect(row.getByTestId('cost-figure')).toHaveText(`${signed(d.in_final_car.delta_s)} s`);
+      await expect(row.getByTestId('cost-figure')).toHaveText(
+        `${signed(d.in_final_car.delta_s)} s`,
+      );
       await expect(row).toContainText(LABEL[d.seat as Role]);
       expect(await row.getAttribute('data-brief')).toBe(d.seat === B ? 'true' : null);
       await row.locator('button').first().click();
@@ -311,7 +322,9 @@ test.describe('Phase 8 gate: the exported showcase, from disk, networking disabl
       for (const t of d.in_final_car.tracks as Json[]) {
         await expect(detail).toContainText(`${signed(t.delta_s)} s`);
       }
-      await expect(detail).toContainText(`${signed(d.when_made.delta_s)} s against the car just before it`);
+      await expect(detail).toContainText(
+        `${signed(d.when_made.delta_s)} s against the car just before it`,
+      );
     }
     // The costs when made add up to the signed-off car minus the starting car (SPEC, ground truth).
     const sum = record.decisions.reduce((a: number, d: Json) => a + d.when_made.delta_s, 0);
@@ -398,20 +411,22 @@ test.describe('Phase 8 gate: the exported showcase, from disk, networking disabl
     await t.done();
   });
 
-  test('item 1: the reveal toggle shows every team\'s brief on the leaderboard and hides it again; one team can be revealed without a guess', async ({
+  test("item 1: the reveal toggle shows every team's brief on the leaderboard and hides it again; one team can be revealed without a guess", async ({
     browser,
   }) => {
     const s = await openShowcase(browser, bundle);
     const page = s.page;
     const briefs = () =>
-      page.getByTestId('leaderboard-row').evaluateAll((els) =>
-        Object.fromEntries(
-          els.map((el) => [
-            el.getAttribute('data-team'),
-            (el.querySelector('[data-testid="row-brief"]') as HTMLElement).innerText.trim(),
-          ]),
-        ),
-      );
+      page
+        .getByTestId('leaderboard-row')
+        .evaluateAll((els) =>
+          Object.fromEntries(
+            els.map((el) => [
+              el.getAttribute('data-team'),
+              (el.querySelector('[data-testid="row-brief"]') as HTMLElement).innerText.trim(),
+            ]),
+          ),
+        );
     const hidden = Object.fromEntries(bundle.teams.map((id) => [id, '']));
     const truth = Object.fromEntries(
       records.map((r) => [
@@ -461,18 +476,23 @@ test.describe('Phase 8 gate: the exported showcase, from disk, networking disabl
     await s.done();
   });
 
-  test('item 7: replays load lazily, and a decision\'s ghost-overlay replay plays', async ({
+  test("item 7: replays load lazily, and a decision's ghost-overlay replay plays", async ({
     browser,
   }) => {
     const s = await openShowcase(browser, bundle);
     const page = s.page;
-    const data = () => s.requests.map((u) => u.replace(`file://${bundle.dir}/`, '')).filter((u) => u.startsWith('data/'));
+    const data = () =>
+      s.requests
+        .map((u) => u.replace(`file://${bundle.dir}/`, ''))
+        .filter((u) => u.startsWith('data/'));
     await page.waitForTimeout(1500);
     // The hero needs the index and its one race replay, nothing else: no team, no ghost run.
     const atHero = data();
     expect(atHero.filter((u) => u.startsWith('data/replay-')).length).toBe(1);
     expect(atHero.filter((u) => u.startsWith('data/team-'))).toEqual([]);
-    const replayFiles = readdirSync(join(bundle.dir, 'data')).filter((f) => f.startsWith('replay-'));
+    const replayFiles = readdirSync(join(bundle.dir, 'data')).filter((f) =>
+      f.startsWith('replay-'),
+    );
     expect(replayFiles.length).toBeGreaterThan(5);
 
     // A team's document is asked for when the team is opened, and only that team's.

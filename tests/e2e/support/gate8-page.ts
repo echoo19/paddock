@@ -6,7 +6,13 @@
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { inflateSync } from 'node:zlib';
-import { expect, type Browser, type BrowserContext, type Locator, type Page } from '@playwright/test';
+import {
+  expect,
+  type Browser,
+  type BrowserContext,
+  type Locator,
+  type Page,
+} from '@playwright/test';
 import { repoRoot, type Json, type Role } from '../../gates/support/product.js';
 import type { Bundle } from './gate8-bundle.js';
 
@@ -91,7 +97,8 @@ export async function openShowcase(
       const path = join(SHOTS, `${name}.png`);
       // A whole-page picture is taken from the top: the page's sticky bars (the analysis index,
       // a board's column heads) are otherwise drawn wherever the scroll position left them.
-      if (!options?.of && (options?.fullPage ?? true)) await page.evaluate(() => window.scrollTo(0, 0));
+      if (!options?.of && (options?.fullPage ?? true))
+        await page.evaluate(() => window.scrollTo(0, 0));
       // A reveal fades its sections in over about 0.7 s (the page's own arrival motion, which
       // holds them at opacity 0 first). Take the picture once that has finished.
       await settled(page);
@@ -123,9 +130,7 @@ export async function settled(page: Page): Promise<void> {
       document
         .getAnimations()
         .every(
-          (a) =>
-            a.playState !== 'running' ||
-            a.effect?.getComputedTiming().iterations === Infinity,
+          (a) => a.playState !== 'running' || a.effect?.getComputedTiming().iterations === Infinity,
         ),
     null,
     { timeout: 15_000 },
@@ -280,7 +285,9 @@ export function decodePng(png: Buffer): Pixels {
       height = body.readUInt32BE(4);
       colorType = body[9]!;
       if (body[8] !== 8 || body[12] !== 0 || (colorType !== 2 && colorType !== 6)) {
-        throw new Error(`unsupported PNG: depth ${body[8]}, color ${colorType}, interlace ${body[12]}`);
+        throw new Error(
+          `unsupported PNG: depth ${body[8]}, color ${colorType}, interlace ${body[12]}`,
+        );
       }
     } else if (type === 'IDAT') idat.push(body);
     offset += 12 + length;
@@ -369,7 +376,11 @@ export function near(p: Pixels, hex: string, tolerance = 48): number {
   const b = parseInt(hex.slice(5, 7), 16);
   let n = 0;
   for (let i = 0; i < p.data.length; i += 4) {
-    if (Math.abs(p.data[i]! - r) + Math.abs(p.data[i + 1]! - g) + Math.abs(p.data[i + 2]! - b) <= tolerance) n++;
+    if (
+      Math.abs(p.data[i]! - r) + Math.abs(p.data[i + 1]! - g) + Math.abs(p.data[i + 2]! - b) <=
+      tolerance
+    )
+      n++;
   }
   return n;
 }
@@ -392,8 +403,12 @@ export async function seekBuild(page: Page, t: number | 'end'): Promise<void> {
   const value = t === 'end' ? max : Math.min(max, t);
   await scrubber.evaluate((el, v) => {
     const input = el as HTMLInputElement;
-    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
-    set.call(input, String(v));
+    // React tracks the value it last wrote; set it through the element's own setter so the
+    // input event that follows is seen as a change.
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(
+      input,
+      String(v),
+    );
     input.dispatchEvent(new Event('input', { bubbles: true }));
     input.dispatchEvent(new Event('change', { bubbles: true }));
   }, value);

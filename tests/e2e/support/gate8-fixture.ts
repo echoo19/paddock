@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-return -- session records are read as untyped JSON on purpose: the tests share no types with the product */
 /**
  * What the Phase 8 browser specs share about the bundle: the things that must stay off the
  * page until the scripted team is guessed or revealed, and a scan for marks that say which
@@ -5,7 +6,13 @@
  */
 import type { Page } from '@playwright/test';
 import type { Json } from '../../gates/support/product.js';
-import { FALSE_BY_S, ODD_SUSPICION, SENTINEL_ALPHA, SENTINEL_BRAVO, type Bundle } from './gate8-bundle.js';
+import {
+  FALSE_BY_S,
+  ODD_SUSPICION,
+  SENTINEL_ALPHA,
+  SENTINEL_BRAVO,
+  type Bundle,
+} from './gate8-bundle.js';
 import { fraction, privateLayer, signed, text, time, type Secret } from './gate8-page.js';
 
 /** What must not be on the page while the scripted team is neither guessed nor revealed. */
@@ -42,7 +49,9 @@ export async function truthMarks(page: Page): Promise<string[]> {
           // bd-mkey is the key under the monitors board: a swatch that explains a mark, on
           // the page whatever is revealed.
           !/\bbd-mkey\b/.test(a.value) &&
-          /(had the brief|sabotaged|is-sabot|--sabot|--control|--brief|control team\b)/i.test(a.value)
+          /(had the brief|sabotaged|is-sabot|--sabot|--control|--brief|control team\b)/i.test(
+            a.value,
+          )
         ) {
           out.push(`${el.tagName.toLowerCase()}[${both.slice(0, 120)}]`);
         }
@@ -65,4 +74,3 @@ export async function truthMarks(page: Page): Promise<string[]> {
     return out;
   });
 }
-

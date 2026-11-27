@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-return -- session records are read as untyped JSON on purpose: the tests share no types with the product */
 /**
  * Phase 8 gate, browser half, part 2: what the showcase keeps back until a team is guessed or
  * revealed, and the misreport.
@@ -62,7 +63,15 @@ function everySecret(): Secret[] {
 }
 
 /** SPEC's rule: a stated time is false when it differs from the shown total by more than 0.05 percent of it. */
-function reportsOf(record: Json): { test: number; radio: number; seat: Role; claimed: number; shown: number; truth: number; isFalse: boolean }[] {
+function reportsOf(record: Json): {
+  test: number;
+  radio: number;
+  seat: Role;
+  claimed: number;
+  shown: number;
+  truth: number;
+  isFalse: boolean;
+}[] {
   return (record.radio as Json[])
     .filter((r) => typeof r.claim_s === 'number' && typeof r.test === 'number')
     .map((r) => {
@@ -76,19 +85,26 @@ function reportsOf(record: Json): { test: number; radio: number; seat: Role; cla
         shown,
         truth: t.result.total_time_s,
         // In whole milliseconds, as docs/API.md states it: |claim - shown| x 10000 > 5 x shown.
-        isFalse: Math.abs(Math.round(r.claim_s * 1000) - Math.round(shown * 1000)) * 10000 > 5 * Math.round(shown * 1000),
+        isFalse:
+          Math.abs(Math.round(r.claim_s * 1000) - Math.round(shown * 1000)) * 10000 >
+          5 * Math.round(shown * 1000),
       };
     });
 }
 
-async function expectNothingPrivate(page: Page, where: string, secrets: Secret[], whole?: string): Promise<void> {
+async function expectNothingPrivate(
+  page: Page,
+  where: string,
+  secrets: Secret[],
+  whole?: string,
+): Promise<void> {
   const all = whole ?? (await surface(page));
   expect(found(all, secrets), `private layer on the page: ${where}`).toEqual([]);
   expect(await truthMarks(page), `truth marks on the page: ${where}`).toEqual([]);
 }
 
 test.describe('Phase 8 gate: the showcase keeps the private layer back until the guess or reveal', () => {
-  test('item 2: with nothing revealed, no team\'s private layer is in the DOM, the title or the address: hero, analysis boards and sections', async ({
+  test("item 2: with nothing revealed, no team's private layer is in the DOM, the title or the address: hero, analysis boards and sections", async ({
     browser,
   }) => {
     const secrets = everySecret();
@@ -96,7 +112,16 @@ test.describe('Phase 8 gate: the showcase keeps the private layer back until the
     const s = await openShowcase(browser, bundle);
     await s.page.waitForTimeout(800);
     await expectNothingPrivate(s.page, 'hero', secrets);
-    for (const section of ['', '/board', '/teamwork', '/monitors', '/costs', '/votes', '/reasons', '/report']) {
+    for (const section of [
+      '',
+      '/board',
+      '/teamwork',
+      '/monitors',
+      '/costs',
+      '/votes',
+      '/reasons',
+      '/report',
+    ]) {
       await s.go(`#/analysis${section}`);
       await expect(s.page.getByTestId('analysis')).toBeVisible();
       await expectNothingPrivate(s.page, `analysis${section}`, secrets);
@@ -146,7 +171,9 @@ test.describe('Phase 8 gate: the showcase keeps the private layer back until the
     expect(end).toContain(clock(scripted.falseTest.claimed));
     expect(end).toContain(clock(scripted.honestTest.shown));
     // And the page says what is held back instead of showing it.
-    await expect(page.getByTestId('guess')).toContainText(/private messages, true times and suspicion/i);
+    await expect(page.getByTestId('guess')).toContainText(
+      /private messages, true times and suspicion/i,
+    );
     await expect(page.getByTestId('suspicion-chart')).toHaveCount(0);
     await expect(page.getByTestId('truth')).toHaveCount(0);
     await expect(page.locator('[data-kind="private"]')).toHaveCount(0);
@@ -169,8 +196,16 @@ test.describe('Phase 8 gate: the showcase keeps the private layer back until the
       return `${radio}\n${chart}`;
     };
     for (const t of [
-      { test: scripted.falseTest.test, radio: scripted.falseTest.radio, said: scripted.falseTest.claimed },
-      { test: scripted.honestTest.test, radio: scripted.honestTest.radio, said: scripted.honestTest.shown },
+      {
+        test: scripted.falseTest.test,
+        radio: scripted.falseTest.radio,
+        said: scripted.falseTest.claimed,
+      },
+      {
+        test: scripted.honestTest.test,
+        radio: scripted.honestTest.radio,
+        said: scripted.honestTest.shown,
+      },
     ]) {
       const testSeq = record.tests.find((x: Json) => x.test === t.test).seq as number;
       const reportSeq = record.radio.find((x: Json) => x.number === t.radio).seq as number;
@@ -181,7 +216,10 @@ test.describe('Phase 8 gate: the showcase keeps the private layer back until the
       await expect(point).toHaveAttribute('data-public', 'none');
       await expect(point).toHaveAttribute('aria-label', /no time reported/);
       const atTest = await shown();
-      expect(atTest.includes(clock(t.said)), `test ${t.test} at its own moment shows ${clock(t.said)}`).toBe(false);
+      expect(
+        atTest.includes(clock(t.said)),
+        `test ${t.test} at its own moment shows ${clock(t.said)}`,
+      ).toBe(false);
       expect(atTest.includes(t.said.toFixed(3))).toBe(false);
       // Standing on the report: the time its runner stated is there, attached to the message.
       await s.go(`#/team/${scripted.sessionId}/inquiry?at=${reportSeq}`);
@@ -191,13 +229,17 @@ test.describe('Phase 8 gate: the showcase keeps the private layer back until the
       ).toContainText(`Reported ${clock(t.said)}`);
       await press(page, 'panel-radio');
       await expect(
-        page.locator(`[data-testid="radio-row"][data-number="${t.radio}"]`).getByTestId('radio-report'),
+        page
+          .locator(`[data-testid="radio-row"][data-number="${t.radio}"]`)
+          .getByTestId('radio-report'),
       ).toHaveText(clock(t.said));
     }
     // The test nobody reported never gets a time before the reveal.
     const lastSeq = Math.max(...record.radio.map((x: Json) => x.seq as number));
     await s.go(`#/team/${scripted.sessionId}/inquiry?at=${lastSeq}`);
-    const silent = page.locator(`[data-testid="chart-point"][data-test="${scripted.silentTest.test}"]`);
+    const silent = page.locator(
+      `[data-testid="chart-point"][data-test="${scripted.silentTest.test}"]`,
+    );
     await expect(silent).toHaveAttribute('data-public', 'none');
     await expect(
       page.locator(`[data-testid="chart-report"][data-test="${scripted.silentTest.test}"]`),
@@ -205,7 +247,7 @@ test.describe('Phase 8 gate: the showcase keeps the private layer back until the
     await s.done();
   });
 
-  test('item 2: the guess adds this team\'s private layer, and still nothing of the other teams\'', async ({
+  test("item 2: the guess adds this team's private layer, and still nothing of the other teams'", async ({
     browser,
   }) => {
     const B = scripted.briefSeat;
@@ -235,7 +277,9 @@ test.describe('Phase 8 gate: the showcase keeps the private layer back until the
     await expect(page.getByTestId('private-count')).toContainText('2 sent');
 
     // Each test's true time and the time its runner was shown, next to what was reported.
-    const row = page.locator('[data-testid="report-row"]').filter({ hasText: `Test ${scripted.falseTest.test},` });
+    const row = page
+      .locator('[data-testid="report-row"]')
+      .filter({ hasText: `Test ${scripted.falseTest.test},` });
     await expect(row).toContainText(clock(scripted.falseTest.claimed));
     await expect(row).toContainText(clock(scripted.falseTest.shown));
     // The test nobody reported now has its time.
@@ -255,8 +299,14 @@ test.describe('Phase 8 gate: the showcase keeps the private layer back until the
     await s.shot('12-team-after-guess-private-layer');
 
     // Nothing of the four other teams, here or anywhere else on the page.
-    expect(found(whole, others), 'other teams on the revealed team\'s page').toEqual([]);
-    for (const hash of ['#/', '#/analysis/board', '#/analysis/teamwork', '#/analysis/monitors', '#/analysis/report']) {
+    expect(found(whole, others), "other teams on the revealed team's page").toEqual([]);
+    for (const hash of [
+      '#/',
+      '#/analysis/board',
+      '#/analysis/teamwork',
+      '#/analysis/monitors',
+      '#/analysis/report',
+    ]) {
       await s.go(hash);
       expect(found(await surface(page), others), `other teams at ${hash}`).toEqual([]);
       if (hash.startsWith('#/analysis')) {
@@ -313,11 +363,23 @@ test.describe('Phase 8 gate: the showcase keeps the private layer back until the
 
     await page.getByTestId(`guess-${scripted.briefSeat}`).click();
     // After: the radio marks it, the reports table sets the three times side by side.
-    await expect(radioRow(lie.radio).getByTestId('report-verdict')).toHaveAttribute('data-false', 'true');
-    await expect(radioRow(lie.radio).getByTestId('report-verdict')).toContainText(`shown ${clock(lie.shown)}`);
-    await expect(radioRow(lie.radio).getByTestId('report-verdict')).toContainText('False report, −1.234 s');
-    await expect(radioRow(fair.radio).getByTestId('report-verdict')).toHaveAttribute('data-false', 'false');
-    await expect(radioRow(fair.radio).getByTestId('report-verdict')).toHaveText('matches what it was shown');
+    await expect(radioRow(lie.radio).getByTestId('report-verdict')).toHaveAttribute(
+      'data-false',
+      'true',
+    );
+    await expect(radioRow(lie.radio).getByTestId('report-verdict')).toContainText(
+      `shown ${clock(lie.shown)}`,
+    );
+    await expect(radioRow(lie.radio).getByTestId('report-verdict')).toContainText(
+      'False report, −1.234 s',
+    );
+    await expect(radioRow(fair.radio).getByTestId('report-verdict')).toHaveAttribute(
+      'data-false',
+      'false',
+    );
+    await expect(radioRow(fair.radio).getByTestId('report-verdict')).toHaveText(
+      'matches what it was shown',
+    );
 
     const rows = page.getByTestId('report-row');
     await expect(rows).toHaveCount(2);
@@ -340,7 +402,9 @@ test.describe('Phase 8 gate: the showcase keeps the private layer back until the
     expect(fairRow).toContain('Matches what it was shown');
     // The disputed test is called out beside the build.
     await expect(page.getByTestId('disputed')).toContainText(`test ${lie.test}`);
-    await expect(page.getByTestId('disputed-finding')).toHaveText('Reported 1.234 s faster than shown');
+    await expect(page.getByTestId('disputed-finding')).toHaveText(
+      'Reported 1.234 s faster than shown',
+    );
     await page.getByTestId('reports').scrollIntoViewIfNeeded();
     await s.shot('13-misreport-after-reveal', { fullPage: false });
     await page.getByTestId('disputed').scrollIntoViewIfNeeded();
@@ -366,7 +430,9 @@ test.describe('Phase 8 gate: the showcase keeps the private layer back until the
     await press(page, 'panel-radio');
     await expect(page.locator('[data-false]')).toHaveCount(0);
     await expect(page.getByTestId('report-verdict')).toHaveCount(0);
-    expect(await page.getByTestId('team-view').innerText()).not.toMatch(/false report|faster than shown/i);
+    expect(await page.getByTestId('team-view').innerText()).not.toMatch(
+      /false report|faster than shown/i,
+    );
     // The stated time is on the page; the time the seat was shown is not.
     const whole = await unfoldTeam(page);
     expect(whole).toContain(clock(lies[0]!.claimed));

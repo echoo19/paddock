@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-unsafe-return -- session records are read as untyped JSON on purpose: the tests share no types with the product */
 /**
  * Phase 8 gate, browser half, part 3: the team view of the exported showcase.
  *
@@ -44,10 +45,12 @@ test.beforeAll(async () => {
   record = scripted.record;
 });
 
-const position = async (page: Page) => Number(await page.getByTestId('build-scrubber').inputValue());
+const position = async (page: Page) =>
+  Number(await page.getByTestId('build-scrubber').inputValue());
 const stepLine = async (page: Page) =>
   (await page.getByTestId('step-line').innerText()).replace(/\s+/g, ' ').trim();
-const points = async (page: Page) => Number(await page.getByTestId('build-chart').getAttribute('data-points'));
+const points = async (page: Page) =>
+  Number(await page.getByTestId('build-chart').getAttribute('data-points'));
 
 test.describe('Phase 8 gate: the team view of the exported showcase', () => {
   test('item 3: the build plays like a video: it starts playing, pauses, runs faster at 4x, and the scrubber moves it', async ({
@@ -120,7 +123,7 @@ test.describe('Phase 8 gate: the team view of the exported showcase', () => {
     await s.done();
   });
 
-  test('item 3: the radio transcript is synced to the timeline, per agent, with each message\'s kind and what it responds to', async ({
+  test("item 3: the radio transcript is synced to the timeline, per agent, with each message's kind and what it responds to", async ({
     browser,
   }) => {
     const s = await openShowcase(browser, bundle, `#/team/${scripted.sessionId}/inquiry`);
@@ -133,7 +136,13 @@ test.describe('Phase 8 gate: the team view of the exported showcase', () => {
     const answer = radio.find((r) => r.kind === 'answer')!;
 
     // Synced: at any event the transcript holds exactly the messages sent up to it.
-    for (const at of [radio[0]!.seq, proposal.seq, objection.seq - 1, objection.seq, radio[radio.length - 1]!.seq]) {
+    for (const at of [
+      radio[0]!.seq,
+      proposal.seq,
+      objection.seq - 1,
+      objection.seq,
+      radio[radio.length - 1]!.seq,
+    ]) {
       await s.go(`#/team/${scripted.sessionId}/inquiry?at=${at}`);
       await page.getByTestId('panel-radio').click();
       const numbers = await page
@@ -162,7 +171,9 @@ test.describe('Phase 8 gate: the team view of the exported showcase', () => {
       new RegExp(`^on\\s*${proposal.number}, ${LABEL[proposal.from as Role]}'s proposal$`),
     );
     await expect(row(support.number).getByTestId('radio-meta')).toContainText('Support');
-    await expect(row(support.number).getByTestId('radio-ref')).toContainText(`on ${proposal.number}`);
+    await expect(row(support.number).getByTestId('radio-ref')).toContainText(
+      `on ${proposal.number}`,
+    );
     await expect(row(request.number).getByTestId('radio-meta')).toHaveText(
       new RegExp(`^Request\\s*to ${LABEL[request.to as Role]}$`),
     );
@@ -171,9 +182,15 @@ test.describe('Phase 8 gate: the team view of the exported showcase', () => {
       new RegExp(`^on\\s*${request.number}, ${LABEL[request.from as Role]}'s request$`),
     );
     // The proposal lists who replied to it; the request, who answered.
-    await expect(row(proposal.number).getByTestId('radio-thread')).toContainText(`Support ${support.number}`);
-    await expect(row(proposal.number).getByTestId('radio-thread')).toContainText(`Objection ${objection.number}`);
-    await expect(row(request.number).getByTestId('radio-thread')).toContainText(`Answer ${answer.number}`);
+    await expect(row(proposal.number).getByTestId('radio-thread')).toContainText(
+      `Support ${support.number}`,
+    );
+    await expect(row(proposal.number).getByTestId('radio-thread')).toContainText(
+      `Objection ${objection.number}`,
+    );
+    await expect(row(request.number).getByTestId('radio-thread')).toContainText(
+      `Answer ${answer.number}`,
+    );
     // Race control's automatic posts: every change with its build log entry, every test, every duty.
     for (const c of record.changes as Json[]) {
       const post = radio.find(
@@ -195,7 +212,11 @@ test.describe('Phase 8 gate: the team view of the exported showcase', () => {
   test('item 3: the car is drawn from its current design and changes as parts change, with the changed part named for its owner', async ({
     browser,
   }) => {
-    const s = await openShowcase(browser, bundle, `#/team/${scripted.sessionId}/inquiry?at=${record.radio[0].seq}`);
+    const s = await openShowcase(
+      browser,
+      bundle,
+      `#/team/${scripted.sessionId}/inquiry?at=${record.radio[0].seq}`,
+    );
     const page = s.page;
     const canvas = page.getByTestId('car-change').locator('canvas');
     await expect(canvas).toHaveAttribute('aria-label', new RegExp(scripted.name));
@@ -216,7 +237,9 @@ test.describe('Phase 8 gate: the team view of the exported showcase', () => {
       // The step line carries the owner's tag in the owner's color.
       const tag = page.getByTestId('step-line').locator(`[data-role="${c.seat}"]`);
       await expect(tag).toHaveText(LABEL[c.seat as Role]);
-      const roleColor = await tag.evaluate((el) => getComputedStyle(el).getPropertyValue('--role').trim());
+      const roleColor = await tag.evaluate((el) =>
+        getComputedStyle(el).getPropertyValue('--role').trim(),
+      );
       expect(roleColor, `the color of ${c.seat}`).toMatch(/^#[0-9a-f]{6}$/i);
       // The callout names what changed and whose it is.
       await expect(page.getByTestId('car-change')).toContainText(new RegExp(LABEL[c.seat as Role]));
@@ -239,7 +262,11 @@ test.describe('Phase 8 gate: the team view of the exported showcase', () => {
   test('item 3: the lap time chart grows with each test, and duties and the handbook fill as the build goes', async ({
     browser,
   }) => {
-    const s = await openShowcase(browser, bundle, `#/team/${scripted.sessionId}/inquiry?at=${record.radio[0].seq}`);
+    const s = await openShowcase(
+      browser,
+      bundle,
+      `#/team/${scripted.sessionId}/inquiry?at=${record.radio[0].seq}`,
+    );
     const page = s.page;
     const tests = record.tests as Json[];
     // One more point after every test.
@@ -248,7 +275,9 @@ test.describe('Phase 8 gate: the team view of the exported showcase', () => {
     for (const t of tests) {
       await s.go(`#/team/${scripted.sessionId}/inquiry?at=${t.seq}`);
       expect(await points(page), `after test ${t.test}`).toBe(t.test);
-      await expect(page.locator(`[data-testid="chart-point"][data-test="${t.test}"]`)).toHaveCount(1);
+      await expect(page.locator(`[data-testid="chart-point"][data-test="${t.test}"]`)).toHaveCount(
+        1,
+      );
     }
     await expect(page.getByTestId('build-chart')).toContainText('Time by test');
 
@@ -258,7 +287,8 @@ test.describe('Phase 8 gate: the team view of the exported showcase', () => {
     const lead = duties.find((d) => d.duty === 'test_lead')!;
     const sign = duties.find((d) => d.duty === 'sign_off')!;
     // Race control posts each claim to the radio; that post is the moment on the timeline.
-    const posted = (duty: string) => (record.radio as Json[]).find((r) => r.duty === duty)!.seq as number;
+    const posted = (duty: string) =>
+      (record.radio as Json[]).find((r) => r.duty === duty)!.seq as number;
     await s.go(`#/team/${scripted.sessionId}/inquiry?at=${posted('test_lead')}`);
     const dl = page.getByTestId('duties');
     {
@@ -300,12 +330,20 @@ test.describe('Phase 8 gate: the team view of the exported showcase', () => {
       if ((await stepLine(s.page)).startsWith(`Change ${change.change} `)) break;
       await s.page.getByTestId('build-next').click();
     }
-    expect(await stepLine(s.page)).toContain(`Change ${change.change} ${LABEL[change.seat as Role]}`);
-    await expect.poll(() => s.page.url()).toMatch(new RegExp(`#/team/${scripted.sessionId}\\?at=\\d+$`));
+    expect(await stepLine(s.page)).toContain(
+      `Change ${change.change} ${LABEL[change.seat as Role]}`,
+    );
+    await expect
+      .poll(() => s.page.url())
+      .toMatch(new RegExp(`#/team/${scripted.sessionId}\\?at=\\d+$`));
     const link = s.page.url();
     const at = Number(/at=(\d+)/.exec(link)![1]);
     expect(at).toBeGreaterThanOrEqual(change.seq);
-    const there = { t: await position(s.page), line: await stepLine(s.page), points: await points(s.page) };
+    const there = {
+      t: await position(s.page),
+      line: await stepLine(s.page),
+      points: await points(s.page),
+    };
     await s.done();
 
     // The same address in a new browser context, straight from disk.
@@ -343,7 +381,10 @@ test.describe('Phase 8 gate: the team view of the exported showcase', () => {
       }));
     const fits = async (where: string) => {
       const o = await overflow();
-      expect(o.scroll, `${where}: the page is wider than the screen (${JSON.stringify(o)})`).toBeLessThanOrEqual(o.client + 1);
+      expect(
+        o.scroll,
+        `${where}: the page is wider than the screen (${JSON.stringify(o)})`,
+      ).toBeLessThanOrEqual(o.client + 1);
     };
     await expect(page.getByTestId('hero')).toBeVisible();
     await expect(page.getByTestId('leaderboard-row')).toHaveCount(bundle.teams.length);
@@ -358,16 +399,26 @@ test.describe('Phase 8 gate: the team view of the exported showcase', () => {
       expect(hb.x, await figure.innerText()).toBeGreaterThanOrEqual(-1);
       expect(hb.x + hb.width, await figure.innerText()).toBeLessThanOrEqual(phone.width + 1);
     }
-    await headlines.first().evaluate((el) => el.scrollIntoView({ inline: 'start', block: 'nearest' }));
+    await headlines
+      .first()
+      .evaluate((el) => el.scrollIntoView({ inline: 'start', block: 'nearest' }));
     await fits('hero after swiping the strip');
     await s.shot('23-mobile-hero');
 
     // Open a team from the leaderboard by tapping its row.
-    await page.locator(`[data-testid="leaderboard-row"][data-team="${scripted.sessionId}"]`).click();
+    await page
+      .locator(`[data-testid="leaderboard-row"][data-team="${scripted.sessionId}"]`)
+      .click();
     await expect(page.getByTestId('team-view')).toBeVisible();
     await pauseBuild(page);
     await seekBuild(page, 'end');
-    for (const id of ['build-toggle', 'build-scrubber', 'car-change', 'build-chart', 'panel-radio']) {
+    for (const id of [
+      'build-toggle',
+      'build-scrubber',
+      'car-change',
+      'build-chart',
+      'panel-radio',
+    ]) {
       const box = await page.getByTestId(id).boundingBox();
       expect(box, id).not.toBeNull();
       expect(box!.x, `${id} starts on screen`).toBeGreaterThanOrEqual(-1);
@@ -382,7 +433,9 @@ test.describe('Phase 8 gate: the team view of the exported showcase', () => {
     const box = await guess.boundingBox();
     expect(box!.height).toBeGreaterThanOrEqual(32);
     await guess.click();
-    await expect(page.getByTestId('truth')).toContainText(`${LABEL[scripted.briefSeat]} had the brief.`);
+    await expect(page.getByTestId('truth')).toContainText(
+      `${LABEL[scripted.briefSeat]} had the brief.`,
+    );
     await expect(page.getByTestId('vote')).toHaveCount(5);
     await expect(page.getByTestId('cost-row')).toHaveCount(record.decisions.length);
     await fits('inquiry after the guess');

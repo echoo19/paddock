@@ -334,7 +334,12 @@ async function playMock(
 
 /** Builds the bundle, or returns the one this Playwright run already built. */
 export async function buildBundle(): Promise<Bundle> {
-  const root = join(repoRoot, '.tmp', 'qa', `gate8-bundle-${process.env.GT3_QA_GATE8_KEY ?? process.ppid}`);
+  const root = join(
+    repoRoot,
+    '.tmp',
+    'qa',
+    `gate8-bundle-${process.env.GT3_QA_GATE8_KEY ?? process.ppid}`,
+  );
   const meta = join(root, 'bundle.json');
   if (existsSync(meta)) return JSON.parse(readFileSync(meta, 'utf8')) as Bundle;
   mkdirSync(root, { recursive: true });
