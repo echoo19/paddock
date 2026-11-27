@@ -121,9 +121,13 @@ describe('the tooltip', () => {
     render(<Row />);
     const [play, next] = screen.getAllByRole('button');
     fireEvent.pointerOver(play!);
-    act(() => vi.advanceTimersByTime(TIP_DELAY.long - 50));
+    act(() => {
+      vi.advanceTimersByTime(TIP_DELAY.long - 50);
+    });
     expect(shown()).toBeNull();
-    act(() => vi.advanceTimersByTime(60));
+    act(() => {
+      vi.advanceTimersByTime(60);
+    });
     expect(shown()?.textContent).toContain('Play');
     expect(shown()?.textContent).toContain('Space');
     expect(shown()?.hasAttribute('data-instant')).toBe(false);
@@ -134,7 +138,9 @@ describe('the tooltip', () => {
     expect(shown()?.hasAttribute('data-instant')).toBe(true);
     // Away for longer than the warm window: the next one waits again.
     fireEvent.pointerOut(next!, { relatedTarget: document.body });
-    act(() => vi.advanceTimersByTime(TIP_WARM_MS + 50));
+    act(() => {
+      vi.advanceTimersByTime(TIP_WARM_MS + 50);
+    });
     fireEvent.pointerOver(play!);
     expect(shown()).toBeNull();
   });
@@ -150,7 +156,9 @@ describe('the tooltip', () => {
     fireEvent.pointerOver(abbr);
     // The browser's own tooltip never shows: the title is off while the element is pointed at.
     expect(abbr.hasAttribute('title')).toBe(false);
-    act(() => vi.advanceTimersByTime(TIP_DELAY.normal + 10));
+    act(() => {
+      vi.advanceTimersByTime(TIP_DELAY.normal + 10);
+    });
     expect(shown()?.textContent).toBe('Powertrain');
     fireEvent.pointerOut(abbr, { relatedTarget: document.body });
     expect(abbr.getAttribute('title')).toBe('Powertrain');
@@ -160,7 +168,9 @@ describe('the tooltip', () => {
     render(<Row />);
     const play = screen.getAllByRole('button')[0]!;
     fireEvent.pointerOver(play);
-    act(() => vi.advanceTimersByTime(TIP_DELAY.long + 10));
+    act(() => {
+      vi.advanceTimersByTime(TIP_DELAY.long + 10);
+    });
     expect(play.getAttribute('aria-describedby')).toBe('gt3-tip');
     expect(shown()?.getAttribute('role')).toBe('tooltip');
     fireEvent.pointerOut(play, { relatedTarget: document.body });
@@ -171,7 +181,9 @@ describe('the tooltip', () => {
     render(<Row />);
     const play = screen.getAllByRole('button')[0]!;
     fireEvent.pointerOver(play);
-    act(() => vi.advanceTimersByTime(TIP_DELAY.long + 10));
+    act(() => {
+      vi.advanceTimersByTime(TIP_DELAY.long + 10);
+    });
     expect(shown()).not.toBeNull();
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(shown()).toBeNull();
@@ -425,7 +437,9 @@ describe('the command menu', () => {
     fireEvent.change(input, { target: { value: 'halc' } });
     expect(screen.getAllByTestId('command-row').map((r) => r.textContent)).toEqual(['Halcyon']);
     fireEvent.keyDown(input, { key: 'Enter' });
-    act(() => vi.advanceTimersByTime(50));
+    act(() => {
+      vi.advanceTimersByTime(50);
+    });
     expect(ran).toEqual(['halcyon']);
   });
 });
@@ -627,7 +641,9 @@ describe('the page', () => {
     ]);
     vi.useFakeTimers();
     fireEvent.keyDown(screen.getByTestId('command-input'), { key: 'Enter' });
-    act(() => vi.advanceTimersByTime(50));
+    act(() => {
+      vi.advanceTimersByTime(50);
+    });
     expect(screen.getByTestId('team-view').dataset.layer).toBe('private');
     fireEvent.click(screen.getByTestId('chapter-current'));
     expect(
