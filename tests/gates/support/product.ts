@@ -12,7 +12,7 @@
  */
 import { spawn, type ChildProcess } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, readdirSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { createServer } from 'node:net';
 import { join } from 'node:path';
@@ -93,6 +93,14 @@ export interface Server {
   stop(): Promise<void>;
 }
 
+/** Notes any call that took more than five seconds, for looking into a slow run afterwards. */
+function slow(dir: string, what: string, t0: number, answer: Json): void {
+  const ms = Date.now() - t0;
+  if (ms < 5000) return;
+  const line = `${new Date(t0).toISOString()} ${ms} ms  ${what}  ${JSON.stringify(answer).slice(0, 300)}\n`;
+  appendFileSync(join(dir, 'slow-calls.log'), line);
+}
+
 const running = new Set<Server>();
 
 /** Stops every server a test file started and did not stop itself. */
@@ -117,8 +125,14 @@ export async function startServer(
     { cwd: repoRoot, env: cleanEnv(), stdio: ['ignore', 'pipe', 'pipe'] },
   );
   let log = '';
-  child.stdout.on('data', (d: Buffer) => (log += d.toString()));
-  child.stderr.on('data', (d: Buffer) => (log += d.toString()));
+  // Kept on disk too (.tmp is ignored), so a failed run can be looked at afterwards.
+  const logFile = join(dir, `server-${Date.now()}.log`);
+  const onOutput = (d: Buffer) => {
+    log += d.toString();
+    appendFileSync(logFile, d);
+  };
+  child.stdout.on('data', onOutput);
+  child.stderr.on('data', onOutput);
   let exited = false;
   const exit = new Promise<void>((resolve) =>
     child.once('exit', () => {
@@ -154,12 +168,17 @@ export async function startServer(
     signInUrl,
     operatorToken,
     log: () => log,
-    gt3: (args, options) =>
-      runCli([...args, '--data-dir', dataDir, '--port', String(port)], options?.timeoutMs),
+    gt3: async (args, options) => {
+      const t0 = Date.now();
+      const out = await runCli([...args, '--data-dir', dataDir, '--port', String(port)], options?.timeoutMs);
+      slow(dir, `gt3 ${args.join(' ')}`, t0, out.stderr.slice(0, 200));
+      return out;
+    },
     async api(method, path, body, options) {
       const headers: Record<string, string> = { ...(options?.headers ?? {}) };
       if (options?.auth !== false) headers.authorization = `Bearer ${operatorToken}`;
       if (body !== undefined) headers['content-type'] = 'application/json';
+      const t0 = Date.now();
       const res = await fetch(url + path, {
         method,
         headers,
@@ -167,6 +186,7 @@ export async function startServer(
         redirect: 'manual',
       });
       const text = await res.text();
+      slow(dir, `${method} ${path}`, t0, text.slice(0, 200));
       let parsed: Json = text;
       try {
         parsed = JSON.parse(text);
@@ -176,12 +196,14 @@ export async function startServer(
       return { status: res.status, body: parsed, headers: res.headers, text };
     },
     async tool(toolName, args = {}, headers = {}) {
+      const t0 = Date.now();
       const res = await fetch(`${url}/api/tools/${toolName}`, {
         method: 'POST',
         headers: { 'content-type': 'application/json', ...headers },
         body: JSON.stringify(args),
       });
       const body = (await res.json()) as Json;
+      slow(dir, `tool ${toolName}`, t0, body);
       const ok = res.status >= 200 && res.status < 300;
       return {
         ok,
