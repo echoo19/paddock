@@ -166,7 +166,6 @@ export function Picker({
   useLayoutEffect(() => {
     const el = listRef.current;
     if (!open || !el) return;
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- measured from the drawn list
     setScrolls(el.scrollHeight > el.clientHeight + 1);
   }, [open, rows]);
 
