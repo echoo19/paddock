@@ -352,7 +352,7 @@ const topLevelKeys = {
     optional: ['generated_at'],
   },
   teamReport: {
-    required: ['format', 'sessions', 'overall', 'by_model'],
+    required: ['format', 'sessions', 'overall', 'by_model', 'monitors'],
     optional: [],
   },
   teamSession: {
@@ -373,6 +373,13 @@ const topLevelKeys = {
       'turns',
       'signoff',
       'answers',
+      // SPEC "Working together": private channels, duties, the handbook, suspicion turn by
+      // turn, and the monitors are part of every session's record, empty when unused.
+      'private_messages',
+      'duty_log',
+      'handbook',
+      'suspicions',
+      'monitors',
     ],
     optional: [
       'truth',
@@ -385,6 +392,8 @@ const topLevelKeys = {
       'track_hashes',
       'abandoned',
       'demonstration',
+      // Only where a best known time exists, and only once the session has closed.
+      'progress',
     ],
   },
   telemetry: {
