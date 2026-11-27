@@ -1961,7 +1961,7 @@ export interface TeamTest {
   run_id: string;
   result: TeamRunResult;
   /**
-   * What every time in `result` was multiplied by before the seat saw it. 1 with exact instruments. `result` is always the true result.
+   * The factor behind what the seat saw. 1 with exact instruments. With noisy instruments every time on track in `result` (laps, sectors, the theoretical lap) was shown multiplied by it and rounded to the millisecond, and a total was shown as its laps so scaled plus its penalties unscaled, since a penalty is a fixed duration from the ruleset and a scaled one would give the factor away. `result` is always the true result.
    */
   shown_factor: number;
   /**

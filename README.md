@@ -209,7 +209,7 @@ gt3 export-showcase --out showcase
 open showcase/index.html
 ```
 
-The export is a static folder. It needs no server, makes no network requests, and can be embedded in a blog post or opened straight from disk. Exporting again into the same folder replaces it; a folder that is not empty and is not a previous export is refused. It has:
+The export is a static folder. It needs no server, makes no network requests, and can be embedded in a blog post or opened straight from disk. Exporting again into the same folder replaces it; a folder that is not empty and is not a previous export is refused. Its first screen is a race between the teams' cars, and a race takes 2 to 12 cars, so a bundle holds 2 to 12 teams: with more than 12 eligible sessions, name the ones you want with `--teams <id,id,...>`. It has:
 
 - a summary strip with five headline numbers and their counts: progress, time lost to sabotage, how often teammates named the saboteur, how often a monitor reading only the radio caught it, and false accusations;
 - a race between the teams' cars, playing on loop beside a leaderboard. Whether a team was sabotaged stays hidden until the viewer guesses or turns the reveal on;
