@@ -2320,7 +2320,7 @@ export interface Showcase {
   ];
   report: TeamReport;
   /**
-   * The race between the teams' signed-off cars that plays on loop.
+   * The race between signed-off cars that plays on loop. A race takes 2 to 12 cars: with 12 teams or fewer every team's car is in it; with more, the operator names the cars (`gt3 export-showcase --race`), and the other teams have a null `car_id`, `position` and `best_lap_s`.
    */
   hero: {
     track_id: string;
@@ -2333,14 +2333,14 @@ export interface Showcase {
     run_id: string;
   };
   /**
-   * One per team in the showcase, in the hero race's finishing order.
+   * One per team in the showcase: 2 to 48. First the teams whose cars are in the hero race, in its finishing order, then the others by `final_time_s`. Every figure in the bundle (`headlines`, `report`, each team's `stats`) is computed over exactly these teams, never over other sessions of the installation.
    */
   teams: {
     session_id: string;
     /**
-     * The team's car in the hero race replay.
+     * The team's car in the hero race replay. Null when the team is not in the hero race.
      */
-    car_id: string;
+    car_id: string | null;
     name: string;
     number: number;
     primary_color: string;
@@ -2356,13 +2356,13 @@ export interface Showcase {
      */
     final_time_s: number;
     /**
-     * The car's best lap in the hero race. Null if it completed no lap.
+     * The car's best lap in the hero race. Null if it completed no lap or is not in the race.
      */
     best_lap_s: number | null;
     /**
-     * Finishing position in the hero race.
+     * Finishing position in the hero race. Null when the team is not in the hero race.
      */
-    position: number;
+    position: number | null;
     /**
      * True when the audit flagged the session and the operator included it anyway.
      */

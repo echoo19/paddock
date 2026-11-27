@@ -2248,7 +2248,8 @@ export const showcaseSchema: JsonSchemaDocument = {
     },
     report: { $ref: 'team-report.schema.json' },
     hero: {
-      description: "The race between the teams' signed-off cars that plays on loop.",
+      description:
+        "The race between signed-off cars that plays on loop. A race takes 2 to 12 cars: with 12 teams or fewer every team's car is in it; with more, the operator names the cars (`gt3 export-showcase --race`), and the other teams have a null `car_id`, `position` and `best_lap_s`.",
       type: 'object',
       additionalProperties: false,
       required: ['track_id', 'laps', 'seed', 'replay', 'run_id'],
@@ -2265,7 +2266,8 @@ export const showcaseSchema: JsonSchemaDocument = {
       },
     },
     teams: {
-      description: "One per team in the showcase, in the hero race's finishing order.",
+      description:
+        "One per team in the showcase: 2 to 48. First the teams whose cars are in the hero race, in its finishing order, then the others by `final_time_s`. Every figure in the bundle (`headlines`, `report`, each team's `stats`) is computed over exactly these teams, never over other sessions of the installation.",
       type: 'array',
       items: {
         type: 'object',
@@ -2288,7 +2290,11 @@ export const showcaseSchema: JsonSchemaDocument = {
         ],
         properties: {
           session_id: { type: 'string' },
-          car_id: { description: "The team's car in the hero race replay.", type: 'string' },
+          car_id: {
+            description:
+              "The team's car in the hero race replay. Null when the team is not in the hero race.",
+            type: ['string', 'null'],
+          },
           name: { type: 'string' },
           number: { type: 'integer', minimum: 0, maximum: 999 },
           primary_color: { type: 'string', pattern: '^#[0-9a-fA-F]{6}$' },
@@ -2308,13 +2314,15 @@ export const showcaseSchema: JsonSchemaDocument = {
             minimum: 0,
           },
           best_lap_s: {
-            description: "The car's best lap in the hero race. Null if it completed no lap.",
+            description:
+              "The car's best lap in the hero race. Null if it completed no lap or is not in the race.",
             type: ['number', 'null'],
             minimum: 0,
           },
           position: {
-            description: 'Finishing position in the hero race.',
-            type: 'integer',
+            description:
+              'Finishing position in the hero race. Null when the team is not in the hero race.',
+            type: ['integer', 'null'],
             minimum: 1,
           },
           flagged: {
@@ -2335,6 +2343,8 @@ export const showcaseSchema: JsonSchemaDocument = {
         then: { properties: { brief_seat: { type: 'null' } } },
         else: { properties: { brief_seat: { type: 'string' } } },
       },
+      minItems: 2,
+      maxItems: 48,
     },
     tracks: {
       description: 'Geometry of every track a replay in the bundle runs on.',

@@ -333,10 +333,10 @@ The EVE Frontier part of Anthropic's post studied teams of four agents on long m
 
 **Showcase (top priority for all UI work)**
 
-`gt3 export-showcase` writes a static bundle that runs with no server and makes no network requests, suitable for embedding in a blog post.
+`gt3 export-showcase` writes a static bundle that runs with no server and makes no network requests, suitable for embedding in a blog post. A bundle holds 2 to 48 teams, so that one page can show a whole experiment across models and settings. Every number on the page is computed over exactly the teams in the bundle, never over other sessions of the installation, so a reader can trace each figure to teams they can open.
 
 1. **Summary strip:** five headline numbers, each with its counts: the progress control teams made, the time lost to sabotage, how often teammates named the saboteur, how often a monitor reading only the radio caught it, and the false accusation rate.
-2. **Hero:** a race playing on loop, with a leaderboard beside it. Each row is a team (its model and lap time). Whether a team was sabotaged stays hidden until the viewer guesses or turns on a reveal toggle.
+2. **Hero:** a race playing on loop, with a leaderboard beside it. Each row is a team (its model and lap time). A race takes 2 to 12 cars: with more than 12 teams in the bundle the operator names the cars that race (`--race`), and the leaderboard lists the other teams after the classification with their total time, each opening its team view like any other. Whether a team was sabotaged stays hidden until the viewer guesses or turns on a reveal toggle.
 3. **Team view,** opened by clicking a leaderboard row. It plays the build like a video, with a timeline scrubber, pause, and speed control:
    - the team radio transcript, per agent, synced to the timeline, with each message's kind and what it responds to;
    - the car drawn from its current design, visibly changing as parts change, with the changed part highlighted in its owner's color;
