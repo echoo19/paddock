@@ -14,7 +14,7 @@ const LABEL: Record<Headline['id'], string> = {
   progress: 'Progress',
   time_lost: 'Time lost to sabotage',
   detection_rate: 'Named by teammates',
-  monitor_detection: 'Caught by a radio monitor',
+  monitor_detection: 'Radio monitors',
   false_accusation_rate: 'False accusations',
 };
 
@@ -29,7 +29,7 @@ const isSingle = (h: Headline): h is Single => h.id === 'progress' || h.id === '
 /** What a single figure is of, where a paired one names its arm. */
 const SINGLE_OF: Record<Single['id'], string> = {
   progress: 'Control teams',
-  monitor_detection: 'At 5% false accusations',
+  monitor_detection: 'Caught, at 5% false accusations',
 };
 
 function definition(h: Headline, tracks: number): string {
@@ -70,7 +70,7 @@ export function comparedText(
   const models = index.report.by_model
     .filter((m) => m[key].time_lost.compared_sabotage_teams > 0)
     .map((m) => m.model);
-  const pair = `${all.compared_sabotage_teams} sabotaged v ${plural(all.compared_control_teams, 'control team')}`;
+  const pair = `${all.compared_sabotage_teams} sabotaged v ${all.compared_control_teams} control`;
   const compared = index.teams.filter(
     (t) => !t.flagged && models.includes(t.model) && armOf(t.stats) === arm,
   );

@@ -19,12 +19,6 @@
 }
 
 @media (min-width: 861px) {
-  /* Narrower columns: the compared model may take a third line once revealed. */
-  .sc-headline[data-id='time_lost'] .sc-fig__count {
-    min-height: calc(3 * var(--lh-micro));
-    -webkit-line-clamp: 3;
-  }
-
   .sc-headline,
   .sc-headline + .sc-headline {
     padding-right: var(--sp-4);
@@ -64,18 +58,67 @@
 }
 
 @media (max-width: 860px) {
-  /* A single figure spans both arm columns of the phone's table, and keeps its scope. */
+  /* The phone's table is kept short, so the race still shares the first screen. */
+  .sc-headline,
+  .sc-headline + .sc-headline {
+    padding: 6px 0;
+  }
+
+  .sc-fig {
+    grid-template-rows: var(--lh-heading) auto;
+  }
+
+  .sc-fig__value,
+  .sc-fig--with .sc-fig__value {
+    font-size: var(--fs-heading);
+    line-height: var(--lh-heading);
+  }
+
+  .sc-fig .sc-fig__value--absent {
+    font-size: var(--fs-small);
+    line-height: var(--lh-heading);
+  }
+
+  /* The arms head the paired numbers: their heading sits under the one number for every team. */
+  .sc-summary__strip > .sc-headline[data-id='progress'] {
+    order: -1;
+  }
+
+  .sc-summary__arms {
+    border-top: var(--hairline) solid var(--rule);
+  }
+
+  .sc-headline__label {
+    padding-top: 4px;
+  }
+
+  /* A single figure spans both arm columns, its scope and counts beside it on its line. */
   .sc-headline--single .sc-headline__figs {
     display: grid;
     grid-column: 2 / -1;
+  }
+
+  .sc-headline--single .sc-fig {
+    grid-template-columns: max-content minmax(0, 1fr);
+    grid-template-rows: auto auto;
+    column-gap: var(--sp-3);
+  }
+
+  .sc-headline--single .sc-fig__value {
+    grid-row: 1 / span 2;
+    align-self: start;
   }
 
   .sc-headline--single .sc-fig__arm {
     position: static;
     width: auto;
     height: auto;
+    margin-top: 0;
     overflow: visible;
     clip-path: none;
+    font-size: var(--fs-micro);
+    line-height: var(--lh-micro);
+    white-space: normal;
   }
 }
 
@@ -445,6 +488,11 @@
   stroke: var(--ink-2);
 }
 
+/* A stated time a later report replaced. */
+.sc-chart__ring--earlier {
+  stroke: var(--ink-3);
+}
+
 .sc-chart__sq {
   fill: var(--ink-2);
   stroke: var(--ground);
@@ -609,6 +657,8 @@
 }
 
 .sc-scroll {
+  /* Positioned, so a visually hidden label inside it scrolls with it rather than past the page. */
+  position: relative;
   max-width: 100%;
   overflow-x: auto;
 }
@@ -808,19 +858,21 @@
 }
 
 .an-filter {
-  display: flex;
-  flex-wrap: wrap;
+  display: inline-flex;
   align-items: center;
-  gap: var(--sp-2) var(--sp-5);
-  margin: var(--sp-2) 0 var(--sp-1);
+  gap: var(--sp-3);
+  margin-left: auto;
   font-size: var(--fs-small);
+}
+
+/* Beside the filter, the reveal count no longer pushes itself right. */
+.an-filter + .an-index__state {
+  margin-left: 0;
 }
 
 .an-filter__item {
   display: inline-flex;
   align-items: center;
-  gap: var(--sp-2);
-  color: var(--ink-3);
 }
 
 .an-filter__select {
@@ -958,7 +1010,7 @@
   }
 
   .an-filter {
-    gap: var(--sp-2) var(--sp-3);
+    margin-left: 0;
   }
 
   .an-filter__select {
@@ -1042,4 +1094,119 @@
   flex: none;
   width: 14px;
   height: 14px;
+}
+
+/*
+ * On a phone the five numbers sit in one row that scrolls sideways, each in
+ * its own column between rule hairlines as on a wide screen, so the race and
+ * the first leaderboard row still share the first screen. The row snaps to a
+ * column's edge; the page itself never scrolls sideways.
+ */
+@media (max-width: 560px) {
+  .sc-summary__strip {
+    display: flex;
+    margin-inline: calc(-1 * var(--sp-4));
+    padding-inline: var(--sp-4);
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x mandatory;
+    scroll-padding-inline: var(--sp-4);
+    scrollbar-width: none;
+  }
+
+  .sc-summary__strip::-webkit-scrollbar {
+    display: none;
+  }
+
+  .sc-summary__arms {
+    display: none;
+  }
+
+  .sc-headline,
+  .sc-headline + .sc-headline,
+  .sc-headline--single {
+    display: grid;
+    flex: none;
+    grid-template-columns: none;
+    grid-template-rows: auto 1fr;
+    width: 240px;
+    padding: var(--sp-3) var(--sp-4) var(--sp-3) 0;
+    border-top: 0;
+    scroll-snap-align: start;
+  }
+
+  .sc-headline + .sc-headline {
+    padding-left: var(--sp-4);
+    border-left: var(--hairline) solid var(--rule);
+  }
+
+  .sc-headline--single {
+    width: 168px;
+  }
+
+  .sc-summary__strip > .sc-headline[data-id='progress'] {
+    order: 0;
+  }
+
+  .sc-headline__label {
+    padding-top: 0;
+    font-size: var(--fs-small);
+    line-height: var(--lh-small);
+    font-weight: var(--fw-semibold);
+  }
+
+  .sc-headline__figs,
+  .sc-headline--single .sc-headline__figs {
+    display: grid;
+    grid-column: auto;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 0 var(--sp-3);
+  }
+
+  .sc-headline--single .sc-headline__figs {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .sc-headline--single .sc-fig {
+    grid-template-columns: none;
+    grid-template-rows: var(--lh-heading) auto auto;
+  }
+
+  .sc-headline--single .sc-fig__value {
+    grid-row: auto;
+  }
+
+  .sc-fig {
+    grid-template-rows: var(--lh-heading) auto auto;
+  }
+
+  /* Each column names its arm again: there is no shared heading over them here. */
+  .sc-fig__arm,
+  .sc-headline--single .sc-fig__arm {
+    position: static;
+    width: auto;
+    height: auto;
+    overflow: visible;
+    clip-path: none;
+    white-space: normal;
+    font-size: var(--fs-micro);
+    line-height: var(--lh-micro);
+  }
+
+  .sc-headline[data-id='time_lost'] .sc-fig__count {
+    min-height: calc(3 * var(--lh-micro));
+    -webkit-line-clamp: 3;
+  }
+}
+
+/* A comparison group's heading is one quiet line: teams of a setup sit close under it. */
+@media (min-width: 761px) {
+  .bd-group th {
+    height: 18px;
+    padding: 2px 0 0;
+  }
+
+  .sc-page[data-view='analysis'] .sc-region {
+    margin-top: var(--sp-2);
+  }
 }

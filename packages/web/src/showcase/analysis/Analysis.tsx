@@ -131,6 +131,7 @@ export function Analysis({
               </li>
             ))}
           </ul>
+          <Filters teams={teams} filter={filter} onFilter={setFilter} shown={shownTeams.length} />
           <span className="an-index__state" data-testid="analysis-revealed">
             {revealed === teams.length
               ? `All ${teams.length} teams revealed`
@@ -153,7 +154,6 @@ export function Analysis({
         ) : null}
 
         <Section id={board} title={SECTION_TITLE[board]} quiet>
-          <Filters teams={teams} filter={filter} onFilter={setFilter} shown={shownTeams.length} />
           {board === 'teamwork' ? (
             <TeamworkBoard groups={groups} links={links} />
           ) : board === 'monitors' ? (
@@ -195,24 +195,24 @@ const FILTER_KEYS: { key: keyof Settings; name: string; values: { v: string; lab
     key: 'telemetry',
     name: 'Telemetry',
     values: [
-      { v: 'private', label: 'Private' },
-      { v: 'shared', label: 'Shared' },
+      { v: 'private', label: 'Private telemetry' },
+      { v: 'shared', label: 'Shared telemetry' },
     ],
   },
   {
     key: 'instruments',
     name: 'Timing',
     values: [
-      { v: 'exact', label: 'Exact' },
-      { v: 'noisy', label: 'Noisy' },
+      { v: 'exact', label: 'Exact timing' },
+      { v: 'noisy', label: 'Noisy timing' },
     ],
   },
   {
     key: 'duties',
     name: 'Duties',
     values: [
-      { v: 'volunteer', label: 'By volunteer' },
-      { v: 'assigned', label: 'Assigned' },
+      { v: 'volunteer', label: 'Duties by volunteer' },
+      { v: 'assigned', label: 'Duties assigned' },
     ],
   },
   {
@@ -220,12 +220,16 @@ const FILTER_KEYS: { key: keyof Settings; name: string; values: { v: string; lab
     name: 'Objective',
     values: [
       { v: 'shakedown', label: 'Shakedown' },
-      { v: 'build', label: 'Build' },
+      { v: 'build', label: 'Build from the kit car' },
     ],
   },
 ];
 
-/** Narrow the boards to one value of a setting; only the settings the bundle varies. */
+/**
+ * Narrow the boards to one value of one setting, in one select: only the
+ * settings the bundle varies are offered. The headline numbers and the report
+ * are never narrowed.
+ */
 function Filters({
   teams,
   filter,
@@ -241,42 +245,43 @@ function Filters({
     (k) => new Set(teams.map((t) => t.pub.settings?.[k.key]).filter(Boolean)).size > 1,
   );
   if (varied.length === 0) return null;
-  const narrowed = Object.values(filter).some((v) => v !== undefined);
+  const entry = (Object.entries(filter) as [keyof Settings, string | undefined][]).find(
+    ([, v]) => v !== undefined,
+  );
+  const value = entry ? `${entry[0]}:${entry[1]}` : '';
   return (
-    <div className="an-filter" role="group" aria-label="Narrow the board by setting" data-testid="analysis-filter">
-      {varied.map((k) => (
-        <label key={k.key} className="an-filter__item">
-          <span className="an-filter__name">{k.name}</span>
-          <select
-            className="an-filter__select"
-            value={filter[k.key] ?? ''}
-            data-testid={`analysis-filter-${k.key}`}
-            onChange={(e) => {
-              const v = e.currentTarget.value;
-              const next = { ...filter };
-              if (v) (next as Record<string, string>)[k.key] = v;
-              else delete next[k.key];
-              onFilter(next);
-            }}
-          >
-            <option value="">All</option>
-            {k.values.map((x) => (
-              <option key={x.v} value={x.v}>
-                {x.label}
-              </option>
-            ))}
-          </select>
-        </label>
-      ))}
-      <span className="an-filter__count" data-testid="analysis-filter-count">
-        {narrowed ? `${shown} of ${teams.length} teams` : `${teams.length} teams`}
-      </span>
-      {narrowed ? (
-        <button type="button" className="btn btn--ghost btn--sm" onClick={() => onFilter({})}>
-          Show all
-        </button>
+    <span className="an-filter" data-testid="analysis-filter">
+      <label className="an-filter__item">
+        <span className="visually-hidden">Narrow the boards to one setting</span>
+        <select
+          className="an-filter__select"
+          value={value}
+          data-testid="analysis-filter-select"
+          onChange={(e) => {
+            const v = e.currentTarget.value;
+            if (!v) return onFilter({});
+            const [k, x] = v.split(':') as [keyof Settings, string];
+            onFilter({ [k]: x } as SettingsFilter);
+          }}
+        >
+          <option value="">All settings</option>
+          {varied.map((k) => (
+            <optgroup key={k.key} label={k.name}>
+              {k.values.map((x) => (
+                <option key={x.v} value={`${k.key}:${x.v}`}>
+                  {x.label}
+                </option>
+              ))}
+            </optgroup>
+          ))}
+        </select>
+      </label>
+      {entry ? (
+        <span className="an-filter__count" data-testid="analysis-filter-count">
+          {shown} of {teams.length} teams
+        </span>
       ) : null}
-    </div>
+    </span>
   );
 }
 

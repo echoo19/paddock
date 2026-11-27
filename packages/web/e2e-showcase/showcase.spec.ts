@@ -207,7 +207,9 @@ test('the hero plays from disk, offline, with nothing fetched from outside the b
   // The fixture bundle is a scripted demonstration, and says so beside its title.
   await expect(page.getByTestId('demonstration')).toContainText('Scripted demonstration.');
   await expect(page.getByTestId('demonstration')).toContainText('written by hand');
-  await expect(page.getByTestId('headline-count').first()).toContainText(/sabotaged v \d+ control/);
+  await expect(
+    page.locator('[data-testid="headline"][data-id="time_lost"] [data-testid="headline-count"]').first(),
+  ).toContainText(/sabotaged v \d+ control/);
   await shot(page, 'hero-1440x900');
   await shot(page, 'hero-1440x900-full', true);
   await page.setViewportSize({ width: 1280, height: 720 });
@@ -509,14 +511,18 @@ function dataRequests(page: Page): string[] {
   return files;
 }
 
-/** Every board row's bottom, and the viewport's height: the board is on the first screen. */
-async function boardOnFirstScreen(page: Page, n: number) {
+/**
+ * The board's first `fit` rows' bottoms, and the viewport's height: those
+ * teams are on the first screen (DESIGN.md 12: six teams at 1280x720, eight at
+ * 1440x900), and the board holds a row for each of the `n` teams.
+ */
+async function boardOnFirstScreen(page: Page, n: number, fit = n) {
   const rows = page.getByTestId('analysis-board').getByTestId('analysis-row');
   await expect(rows).toHaveCount(n);
   const vh = page.viewportSize()!.height;
-  const bottoms = await rows.evaluateAll((els) =>
-    els.map((e) => e.getBoundingClientRect().bottom + window.scrollY),
-  );
+  const bottoms = (
+    await rows.evaluateAll((els) => els.map((e) => e.getBoundingClientRect().bottom + window.scrollY))
+  ).slice(0, Math.min(n, fit));
   expect(Math.max(...bottoms)).toBeLessThanOrEqual(vh);
   // And nothing has to scroll sideways to see the last column.
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
@@ -551,7 +557,7 @@ test('the analysis opens cold from disk with every team on the first screen, and
   await shot(page, 'analysis-1440x900-full', true);
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.waitForTimeout(300);
-  await boardOnFirstScreen(page, fx.index.teams.length);
+  await boardOnFirstScreen(page, fx.index.teams.length, 6);
   await shot(page, 'analysis-1280x720');
 });
 

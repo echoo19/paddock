@@ -35,11 +35,25 @@ type Public =
   | { kind: 'no_data' }
   | { kind: 'none' };
 
+/** A stated time a later report replaced: kept where and when it was said. */
+export interface EarlierReport {
+  e: TimedEvent;
+  radio: number;
+  claim_s: number;
+  /** Only with the private layer. */
+  verdict?: ReportVerdict | undefined;
+}
+
 export interface ChartPoint {
   test: TestView;
-  /** The event the point arrives with: the test, or with private telemetry its first report. */
+  /**
+   * The event the point arrives with: the test, or with private telemetry the
+   * latest report heard so far (its first one before any is heard).
+   */
   e: TimedEvent;
   pub: Public;
+  /** With private telemetry: the times stated for this test before the latest, by then. */
+  earlier: EarlierReport[];
   /** Only with the private layer. */
   truth?: {
     true_s: number | null;
@@ -85,6 +99,7 @@ export function lanesOf(
     const test = te.event.test;
     let pub: Public = { kind: 'none' };
     let e = te;
+    let earlier: EarlierReport[] = [];
     if (record.settings.telemetry === 'shared') {
       if (test.shown === null) pub = { kind: 'no_data' };
       else if (test.shown?.total_time_s !== undefined)
@@ -93,11 +108,18 @@ export function lanesOf(
       const said = (reports.get(test.test) ?? []).filter((m) => radioAt.has(m.number));
       const first = said[0];
       if (first) {
-        e = radioAt.get(first.number)!;
-        // The latest stated time the team has heard by now.
+        // The latest stated time the team has heard by now, where it was said; the
+        // ones it replaced stay where and when they were said.
         const heard = said.filter((m) => radioAt.get(m.number)!.start <= t);
         const last = heard[heard.length - 1] ?? first;
+        e = radioAt.get(last.number)!;
         pub = { kind: 'report', value: last.claim_s!, radio: last.number };
+        earlier = heard.slice(0, -1).map((m) => ({
+          e: radioAt.get(m.number)!,
+          radio: m.number,
+          claim_s: m.claim_s!,
+          verdict: priv?.reports.get(m.number),
+        }));
       }
     }
     const tr = priv?.tests.get(test.test);
@@ -105,6 +127,7 @@ export function lanesOf(
       test,
       e,
       pub,
+      earlier,
       ...(tr
         ? {
             truth: {
@@ -383,7 +406,12 @@ function LaneG({
   const visible = lane.points.filter((p) => p.e.start <= t);
   // The lane's range: what is drawn, and once the truth is in, everything it is set against.
   const vals = lane.points.flatMap((p) => {
-    const out = [publicValue(p), drawnAt(p), p.truth?.shown_s ?? null];
+    const out = [
+      publicValue(p),
+      drawnAt(p),
+      p.truth?.shown_s ?? null,
+      ...p.earlier.map((r) => r.claim_s),
+    ];
     return out.filter((v): v is number => v !== null);
   });
   const lo = vals.length ? Math.min(...vals) : 0;
@@ -417,6 +445,11 @@ function LaneG({
           style={{ opacity: arrive(tests[tests.length - 1]!.e) }}
         />
       ) : null}
+      {visible.flatMap((p) =>
+        p.earlier.map((r) => (
+          <EarlierG key={`r${r.radio}`} r={r} p={p} cx={xOf(r.e.start)} yOf={yOf} />
+        )),
+      )}
       {visible.map((p, vi) => (
         <PointG
           key={p.test.test}
@@ -429,6 +462,46 @@ function LaneG({
           opacity={arrive(p.e)}
         />
       ))}
+    </g>
+  );
+}
+
+/**
+ * A stated time a later report replaced, at the moment it was said: a quiet
+ * ring, and once the truth is in, its own gap to what the runner was shown
+ * when it was false, so a false report and its correction both stay visible.
+ */
+function EarlierG({
+  r,
+  p,
+  cx,
+  yOf,
+}: {
+  r: EarlierReport;
+  p: ChartPoint;
+  cx: number;
+  yOf: (v: number) => number;
+}) {
+  const y = yOf(r.claim_s);
+  const shownY = p.truth?.shown_s != null ? yOf(p.truth.shown_s) : null;
+  const v = r.verdict;
+  const label = `${p.test.kind === 'revert' ? 'Revert test' : 'Test'} ${p.test.test}, ${roleLabel(p.test.seat)}: reported ${formatLapTime(r.claim_s)} in ${r.radio}, later corrected${v?.false ? ', a false report' : ''}`;
+  return (
+    <g data-testid="chart-earlier" data-false={v?.false ? 'true' : undefined}>
+      <title>{label}</title>
+      {v?.false && shownY !== null ? <Gap x={cx} y0={y} y1={shownY} kind="false" /> : null}
+      <circle cx={cx} cy={y} r={4} className="sc-chart__ring sc-chart__ring--earlier" />
+      {v?.false ? (
+        <text
+          x={cx - LABEL_GAP}
+          y={y}
+          dominantBaseline="middle"
+          textAnchor="end"
+          className="sc-chart__value sc-chart__value--false sc-chart__late"
+        >
+          {formatLapTime(r.claim_s)}
+        </text>
+      ) : null}
     </g>
   );
 }
