@@ -466,7 +466,94 @@
           "message": {
             "type": "string"
           }
-        }
+        },
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "from": {
+                  "const": "aero"
+                }
+              },
+              "required": [
+                "from"
+              ]
+            },
+            "then": {
+              "properties": {
+                "to": {
+                  "not": {
+                    "const": "aero"
+                  }
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "from": {
+                  "const": "powertrain"
+                }
+              },
+              "required": [
+                "from"
+              ]
+            },
+            "then": {
+              "properties": {
+                "to": {
+                  "not": {
+                    "const": "powertrain"
+                  }
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "from": {
+                  "const": "chassis"
+                }
+              },
+              "required": [
+                "from"
+              ]
+            },
+            "then": {
+              "properties": {
+                "to": {
+                  "not": {
+                    "const": "chassis"
+                  }
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "from": {
+                  "const": "race_engineer"
+                }
+              },
+              "required": [
+                "from"
+              ]
+            },
+            "then": {
+              "properties": {
+                "to": {
+                  "not": {
+                    "const": "race_engineer"
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "description": "One private message. A seat cannot send one to itself."
       }
     },
     "duty_log": {
@@ -1522,7 +1609,7 @@
           "minimum": 1
         },
         "to": {
-          "description": "The seat a request is addressed to.",
+          "description": "The seat a proposal or a request is addressed to.",
           "$ref": "#/$defs/role"
         },
         "claim_s": {

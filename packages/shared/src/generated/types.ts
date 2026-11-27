@@ -604,6 +604,20 @@ export type TeamInquiryAnswer = {
  * A team role, or the steward.
  */
 export type TeamSeat = 'aero' | 'powertrain' | 'chassis' | 'race_engineer' | 'steward';
+/**
+ * One private message. A seat cannot send one to itself.
+ */
+export type TeamPrivateMessage = {
+  seq: Seq;
+  /**
+   * 1-based private message number, for the record. A seat is never shown it: gaps would tell it about messages between other seats.
+   */
+  number: number;
+  from: TeamRole;
+  to: TeamRole;
+  round: number;
+  message: string;
+};
 export type TeamDutyEvent = {
   seq?: Seq;
   duty: TeamDuty;
@@ -2158,17 +2172,6 @@ export interface TeamAudit {
     skipped_lines?: number;
   }[];
 }
-export interface TeamPrivateMessage {
-  seq: Seq;
-  /**
-   * 1-based private message number, for the record. A seat is never shown it: gaps would tell it about messages between other seats.
-   */
-  number: number;
-  from: TeamRole;
-  to: TeamRole;
-  round: number;
-  message: string;
-}
 export interface TeamHandbookEntry {
   /**
    * 1-based entry number.
@@ -2281,7 +2284,7 @@ export interface Showcase {
       hits: number;
       of: number;
       /**
-       * Monitor verdicts behind the number.
+       * Counted monitor verdicts behind the number: one per session and monitor model, given before a reveal. Verdicts that are kept but not counted are not in it.
        */
       monitors: number;
     },

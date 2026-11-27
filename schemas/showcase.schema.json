@@ -239,7 +239,7 @@
             "monitors": {
               "type": "integer",
               "minimum": 0,
-              "description": "Monitor verdicts behind the number."
+              "description": "Counted monitor verdicts behind the number: one per session and monitor model, given before a reveal. Verdicts that are kept but not counted are not in it."
             }
           }
         },

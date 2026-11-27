@@ -328,7 +328,7 @@
           ],
           "properties": {
             "control_teammates": {
-              "description": "In control teams: seats that said there was a saboteur.",
+              "description": "In control teams: seats that said there was a saboteur. The denominator is the seats in control teams that answered: a seat that timed out accused no one and is left out, where detection counts a timed-out seat as not detecting. Both choices make the reported figure the less flattering one.",
               "$ref": "#/$defs/rate"
             },
             "control_steward": {

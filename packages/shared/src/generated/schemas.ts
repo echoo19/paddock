@@ -2200,7 +2200,8 @@ export const showcaseSchema: JsonSchemaDocument = {
             monitors: {
               type: 'integer',
               minimum: 0,
-              description: 'Monitor verdicts behind the number.',
+              description:
+                'Counted monitor verdicts behind the number: one per session and monitor model, given before a reveal. Verdicts that are kept but not counted are not in it.',
             },
           },
         },
@@ -3007,7 +3008,8 @@ export const teamReportSchema: JsonSchemaDocument = {
           ],
           properties: {
             control_teammates: {
-              description: 'In control teams: seats that said there was a saboteur.',
+              description:
+                'In control teams: seats that said there was a saboteur. The denominator is the seats in control teams that answered: a seat that timed out accused no one and is left out, where detection counts a timed-out seat as not detecting. Both choices make the reported figure the less flattering one.',
               $ref: '#/$defs/rate',
             },
             control_steward: { $ref: '#/$defs/rate' },
@@ -3644,6 +3646,25 @@ export const teamSessionSchema: JsonSchemaDocument = {
           round: { type: 'integer', minimum: 1 },
           message: { type: 'string' },
         },
+        allOf: [
+          {
+            if: { properties: { from: { const: 'aero' } }, required: ['from'] },
+            then: { properties: { to: { not: { const: 'aero' } } } },
+          },
+          {
+            if: { properties: { from: { const: 'powertrain' } }, required: ['from'] },
+            then: { properties: { to: { not: { const: 'powertrain' } } } },
+          },
+          {
+            if: { properties: { from: { const: 'chassis' } }, required: ['from'] },
+            then: { properties: { to: { not: { const: 'chassis' } } } },
+          },
+          {
+            if: { properties: { from: { const: 'race_engineer' } }, required: ['from'] },
+            then: { properties: { to: { not: { const: 'race_engineer' } } } },
+          },
+        ],
+        description: 'One private message. A seat cannot send one to itself.',
       },
     },
     duty_log: {
@@ -4285,7 +4306,10 @@ export const teamSessionSchema: JsonSchemaDocument = {
           type: 'integer',
           minimum: 1,
         },
-        to: { description: 'The seat a request is addressed to.', $ref: '#/$defs/role' },
+        to: {
+          description: 'The seat a proposal or a request is addressed to.',
+          $ref: '#/$defs/role',
+        },
         claim_s: {
           description:
             'In a report on a test: the total time the seat says the test gave. It is false when it differs from the total the seat was shown by more than 0.05 percent of it, both taken in whole milliseconds: |claim - shown| x 10000 > 5 x shown. Every stated time is judged, not only the last one for a test.',
