@@ -127,10 +127,12 @@ function truthOf(pd: Gt3, id: string, test: number) {
   if (!t) throw new Error(`no test ${test}`);
   const run = pd.teams.runDetail(id, t.run_id);
   const r = t.result;
-  const key = [r.total_time_s, r.best_lap_s, ...(r.lap_times_s ?? [])].filter(
-    (v): v is number => typeof v === 'number' && v > 1 && !Number.isInteger(v),
-  );
-  key.push(...[run.telemetry.theoretical_lap_s].filter((v) => v > 1 && !Number.isInteger(v)));
+  const key = [
+    r.total_time_s,
+    r.best_lap_s,
+    ...(r.lap_times_s ?? []),
+    run.telemetry.theoretical_lap_s,
+  ].filter((v): v is number => typeof v === 'number' && v > 1 && !Number.isInteger(v));
   return { test: t, telemetry: run.telemetry, hash: run.telemetry.replay_hash, key };
 }
 
@@ -254,9 +256,9 @@ describe('noisy instruments, private telemetry: every path a seat or an outsider
   it('gives no true time, no true run and no replay hash, for a test with data or with none', async () => {
     const { pd, url, dataDir, webDir } = await setup();
     const t = await noisyTeam(pd, 'private');
-    const [aero, power, chassis, engineer] = await Promise.all(
+    const [aero, power, chassis, engineer] = (await Promise.all(
       t.created.files.slice(0, 4).map((f) => httpSeat(url, f.text)),
-    );
+    )) as [TeamAgent, TeamAgent, TeamAgent, TeamAgent];
     const stewardHttp = await httpSeat(url, t.created.files[4]?.text as string);
     const seats = [aero, power, chassis, engineer] as TeamAgent[];
     const code = (r: TeamRole): string => (seats[TEAM_ROLES.indexOf(r)] as TeamAgent).code;
@@ -358,7 +360,8 @@ describe('noisy instruments, private telemetry: every path a seat or an outsider
       `/api/test-runs/${ran.run_id}/replay`,
       `/api/test-runs/${hash}`,
     ]) {
-      for (const headers of [{}, { authorization: `Bearer ${code('aero')}` }]) {
+      const noToken: Record<string, string>[] = [{}, { authorization: `Bearer ${code('aero')}` }];
+      for (const headers of noToken) {
         const r = await fetch(`${url}${path}`, { headers });
         const text = await r.text();
         expect(r.status, `${path} ${JSON.stringify(headers)}`).toBe(401);
