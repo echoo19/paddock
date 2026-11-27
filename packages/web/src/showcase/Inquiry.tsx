@@ -8,13 +8,7 @@
  */
 import { useMemo, useState } from 'react';
 import { PRODUCT_NAME } from '../lib/brand';
-import type {
-  Replay,
-  TeamChange,
-  TeamDecision,
-  TeamInquiryAnswer,
-  TeamRole,
-} from '@gt3/shared';
+import type { Replay, TeamChange, TeamDecision, TeamInquiryAnswer, TeamRole } from '@gt3/shared';
 import { CaretDown, Check, Clock, X } from '@phosphor-icons/react';
 import { VerdictMark } from '../components/audit';
 import { ErrorState, Skeleton } from '../components/ui';

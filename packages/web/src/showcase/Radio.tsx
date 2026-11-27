@@ -423,7 +423,8 @@ function RadioRow({
     const m = ev.message;
     number = m.number;
     const c = m.change !== undefined ? ctx.changes.get(m.change) : undefined;
-    const tt = m.test !== undefined && m.from === 'race_control' ? ctx.tests.get(m.test) : undefined;
+    const tt =
+      m.test !== undefined && m.from === 'race_control' ? ctx.tests.get(m.test) : undefined;
     const duty = m.from === 'race_control' ? dutyOfPost(ctx.record, m) : undefined;
     if (m.from === 'race_control' && c) {
       kind = 'change';

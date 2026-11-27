@@ -32,10 +32,7 @@ afterEach(async () => {
   while (cleanups.length) await cleanups.pop()?.();
 });
 
-async function fresh(
-  label: string,
-  overrides: Parameters<typeof openGt3>[1] = {},
-): Promise<Gt3> {
+async function fresh(label: string, overrides: Parameters<typeof openGt3>[1] = {}): Promise<Gt3> {
   const t = tempDir(label);
   cleanups.push(t.cleanup);
   const p = await openGt3(t.dir, overrides);
@@ -173,10 +170,7 @@ describe('garage', () => {
     const entry = await submitAgentEntry(p);
     const fresh2 = { ...entry, id: 'new-entry' };
     await expectFailure(() => p.importEntry({ ...fresh2, format: 'v0' }), 'invalid_arguments');
-    await expectFailure(
-      () => p.importEntry({ ...fresh2, ruleset: 'gt3-v9' }),
-      'invalid_arguments',
-    );
+    await expectFailure(() => p.importEntry({ ...fresh2, ruleset: 'gt3-v9' }), 'invalid_arguments');
     await expectFailure(
       () =>
         p.importEntry({

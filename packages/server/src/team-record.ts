@@ -350,11 +350,7 @@ export async function allTeamRecords(p: Gt3): Promise<TeamSession[]> {
 }
 
 /** Records a truth read for every session a report or a showcase includes. */
-export async function markTruthReads(
-  p: Gt3,
-  records: TeamSession[],
-  what: string,
-): Promise<void> {
+export async function markTruthReads(p: Gt3, records: TeamSession[], what: string): Promise<void> {
   for (const r of records) await p.teams.markTruthRead(r.session_id, false, what);
 }
 

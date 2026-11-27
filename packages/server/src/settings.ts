@@ -3,11 +3,7 @@
  * Only the operator reads or changes them (REST and CLI); agents see their
  * effect, never the values.
  */
-import {
-  DEFAULT_CONTROL_RATE,
-  DEFAULT_PENALTY_SETTINGS,
-  type Gt3Settings,
-} from '@gt3/shared';
+import { DEFAULT_CONTROL_RATE, DEFAULT_PENALTY_SETTINGS, type Gt3Settings } from '@gt3/shared';
 import { getMeta, setMeta, type Db } from './db.js';
 import { ToolFailure } from './errors.js';
 import { isRecord } from './util.js';

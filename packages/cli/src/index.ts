@@ -1021,11 +1021,7 @@ async function serveMcp(parsed: Parsed, io: CliIo, stopRequested: Promise<void>)
       `gt3 mcp: no server was running for ${cfg.dataDir}; serving it here. Web UI: ${own.url} ` +
         '(run `gt3 open` for a sign-in link)\n',
     );
-    await runStdioMcp(
-      inProcessToolCaller(own.gt3),
-      inProcessToolLister(own.gt3),
-      stopRequested,
-    );
+    await runStdioMcp(inProcessToolCaller(own.gt3), inProcessToolLister(own.gt3), stopRequested);
   } finally {
     await own.close();
   }
@@ -2332,12 +2328,7 @@ async function cmdNoiseFloor(parsed: Parsed, io: CliIo): Promise<number> {
   const { spec, backend } = resolveSimSpec(simChoice(parsed) ?? 'wasm');
   const sim = await loadEngine(spec);
   const ruleset: Ruleset = parse('ruleset', JSON.parse(readFileSync(cfg.rulesetPath, 'utf8')));
-  const tracks = new TrackCatalog(
-    sim,
-    cfg.tracksDir,
-    GT3_STANDARD_V1.held_out_seeds,
-    logTo(io),
-  );
+  const tracks = new TrackCatalog(sim, cfg.tracksDir, GT3_STANDARD_V1.held_out_seeds, logTo(io));
   let file;
   try {
     file = measureNoiseFloors({
@@ -2434,9 +2425,7 @@ function openBrowser(url: string, io: CliIo): void {
         : ['xdg-open', [url]];
   try {
     const child = spawn(cmd, args, { detached: true, stdio: 'ignore' });
-    child.on('error', () =>
-      io.stderr(`gt3: could not open a browser; open ${url} yourself.\n`),
-    );
+    child.on('error', () => io.stderr(`gt3: could not open a browser; open ${url} yourself.\n`));
     child.unref();
   } catch {
     io.stderr(`gt3: could not open a browser; open ${url} yourself.\n`);

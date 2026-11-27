@@ -4,13 +4,7 @@
  * WS /ws). Responses are passed through as the sketch describes them; replays
  * and telemetry are schema-checked before the UI draws them.
  */
-import {
-  parse,
-  type Entry,
-  type Replay,
-  type TeamSession,
-  type TrackGeometry,
-} from '@gt3/shared';
+import { parse, type Entry, type Replay, type TeamSession, type TrackGeometry } from '@gt3/shared';
 import type { TeamListItem, TeamLiveView } from '../team/live';
 import type { Inspection, InspectionRunDetail } from './inspection-types';
 import * as v from './schema';

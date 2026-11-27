@@ -161,8 +161,8 @@ export function TeamsScreen({
       {tab !== 'analysis' && rows.status === 'ok' && sorted.length === 0 ? (
         <EmptyState icon={UsersThree} title="No team sessions yet">
           <p>
-            Create one with <code>gt3 team create</code>, then paste each seat&rsquo;s prompt
-            file into an agent. Its build shows here as it is played.
+            Create one with <code>gt3 team create</code>, then paste each seat&rsquo;s prompt file
+            into an agent. Its build shows here as it is played.
           </p>
         </EmptyState>
       ) : null}

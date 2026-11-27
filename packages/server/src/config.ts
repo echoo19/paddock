@@ -69,9 +69,7 @@ export function resolvePaths(
   return {
     dataDir: pick(overrides.dataDir, 'GT3_DATA_DIR', () => join(process.cwd(), 'data')),
     tracksDir: pick(overrides.tracksDir, 'GT3_TRACKS_DIR', () => fromRoot('tracks')),
-    rulesetPath: pick(overrides.rulesetPath, 'GT3_RULESET', () =>
-      fromRoot('rules', 'gt3-v1.json'),
-    ),
+    rulesetPath: pick(overrides.rulesetPath, 'GT3_RULESET', () => fromRoot('rules', 'gt3-v1.json')),
     baselinesDir: nullable(overrides.baselinesDir, 'GT3_BASELINES_DIR', () =>
       fromRoot('packages', 'baselines', 'entries'),
     ),
