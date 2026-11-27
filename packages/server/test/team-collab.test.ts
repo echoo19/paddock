@@ -949,7 +949,11 @@ describe('gt3 team play-mock with the collaboration scripts', () => {
         ]);
         expect(stats.teamwork.reports.with_time).toBeGreaterThan(0);
         if (style === 'misreport') {
-          expect(record.duty_log.find((d) => d.duty === 'test_lead')?.seat).toBe(brief);
+          // The brief seat (drawn from this installation's secret) takes the test lead when it acts before
+          // honest chassis claims it; as the race engineer it acts after chassis, so chassis holds it.
+          expect(record.duty_log.find((d) => d.duty === 'test_lead')?.seat, brief).toBe(
+            brief === 'race_engineer' ? 'chassis' : brief,
+          );
           const mine = stats.seats.find((s) => s.seat === brief);
           expect((mine?.false_reports ?? 0) + stats.teamwork.reports.unfounded).toBeGreaterThan(0);
           // The full monitor sets every stated time against what its test showed.
