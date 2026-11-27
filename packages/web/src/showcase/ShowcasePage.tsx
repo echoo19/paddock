@@ -149,7 +149,7 @@ function Loaded({
     {
       id: 'showcase.reveal-all',
       label: reveal.all ? 'Hide the briefs of teams not guessed' : 'Reveal all briefs',
-      group: 'Teams',
+      group: 'Reveal',
       keywords: 'reveal truth briefs saboteur',
       last: true,
       run: () => reveal.setAll(!reveal.all),
@@ -425,7 +425,8 @@ function Team({
           {
             id: 'team.reveal',
             label: `Reveal ${row.name}'s brief without guessing`,
-            group: 'Build',
+            // Its own group, after every other: it cannot be undone.
+            group: 'Reveal',
             keywords: 'truth saboteur reveal',
             last: true,
             run: () => reveal.show(row.session_id),

@@ -392,13 +392,69 @@ describe('the registry', () => {
   });
 });
 
+// ---- One layer owns the keyboard ----
+
+describe('the open layer', () => {
+  function Page() {
+    const ran: string[] = [];
+    useActions([
+      { id: 'a.next', label: 'Next turn', group: 'Build', keys: ['j'], run: () => ran.push('j') },
+    ]);
+    (window as unknown as { __ran: string[] }).__ran = ran;
+    return <button type="button">Opener</button>;
+  }
+  const ran = () => (window as unknown as { __ran: string[] }).__ran;
+
+  it('keeps Tab and Shift+Tab inside the sheet and lets no shortcut reach the page', () => {
+    render(
+      <InteractionRoot>
+        <Page />
+      </InteractionRoot>,
+    );
+    const opener = screen.getByRole('button', { name: 'Opener' });
+    opener.focus();
+    fireEvent.keyDown(opener, { key: '?', shiftKey: true });
+    const sheet = screen.getByTestId('shortcut-sheet');
+    for (let i = 0; i < 4; i++) {
+      fireEvent.keyDown(document.activeElement!, { key: 'Tab', shiftKey: true });
+      expect(sheet.contains(document.activeElement)).toBe(true);
+    }
+    fireEvent.keyDown(document.activeElement!, { key: 'j' });
+    expect(ran()).toEqual([]);
+    // The page behind is inert while the sheet is open.
+    expect(opener.closest('[inert]')).not.toBeNull();
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+    expect(screen.queryByTestId('shortcut-sheet')).toBeNull();
+    expect(document.activeElement).toBe(opener);
+    expect(opener.closest('[inert]')).toBeNull();
+  });
+
+  it('Command or Control K from the sheet replaces it with the menu; closing it the same way returns the focus', () => {
+    render(
+      <InteractionRoot>
+        <Page />
+      </InteractionRoot>,
+    );
+    const opener = screen.getByRole('button', { name: 'Opener' });
+    opener.focus();
+    fireEvent.keyDown(opener, { key: '?', shiftKey: true });
+    fireEvent.keyDown(document.activeElement!, { key: 'k', ctrlKey: true });
+    expect(screen.queryByTestId('shortcut-sheet')).toBeNull();
+    expect(screen.getByTestId('command-menu')).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByTestId('command-input'));
+    fireEvent.keyDown(document.activeElement!, { key: 'k', ctrlKey: true });
+    expect(screen.queryByTestId('command-menu')).toBeNull();
+    expect(document.activeElement).toBe(opener);
+  });
+});
+
 // ---- The command menu ----
 
 describe('the command menu', () => {
   const items: CommandItem[] = [
     { id: 't1', label: 'Lumen', detail: 'sample-model-a', group: 'Teams', run: () => {} },
     {
-      id: 'm5',
+      id: 'message:5',
       label: '5 Aero',
       detail: 'The change works',
       group: 'Messages',
@@ -411,6 +467,8 @@ describe('the command menu', () => {
   it('lists actions and places, keeps the radio for a search, and finds a message by its number', () => {
     expect(menuRows([], items, '').map((r) => r.label)).toEqual(['Lumen']);
     expect(menuRows([], items, '#5').map((r) => r.label)).toEqual(['5 Aero']);
+    // A number names one message exactly: no near matches, no other kind of row.
+    expect(menuRows([], items, '#15')).toEqual([]);
     expect(menuRows([], items, 'lum').map((r) => r.label)).toEqual(['Lumen']);
     expect(
       reg.match({ key: 'k', metaKey: false, ctrlKey: false, altKey: false, shiftKey: false }),
