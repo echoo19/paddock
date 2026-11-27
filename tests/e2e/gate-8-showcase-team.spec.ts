@@ -98,18 +98,23 @@ test.describe('Phase 8 gate: the team view of the exported showcase', () => {
     // Stepping back goes change by change and test by test.
     const max = await position(page);
     await page.getByTestId('build-prev').click();
-    const stepped = await position(page);
-    expect(stepped).toBeLessThan(max);
+    const back1 = await position(page);
+    expect(back1).toBeLessThan(max);
+    await page.getByTestId('build-prev').click();
+    const back2 = await position(page);
+    expect(back2).toBeLessThan(back1);
     await page.getByTestId('build-next').click();
-    expect(await position(page)).toBeGreaterThan(stepped);
+    expect(await position(page)).toBeCloseTo(back1, 1);
 
-    // Play at the end starts the build over.
-    await seekBuild(page, 'end');
+    // Play from the start moves on from there.
+    await seekBuild(page, 0);
     await page.getByTestId('build-speed-1').click();
     await toggle.click();
     await expect(toggle).toHaveAttribute('data-state', 'playing');
-    await page.waitForTimeout(600);
-    expect(await position(page)).toBeLessThan(5);
+    await page.waitForTimeout(1200);
+    const resumed = await position(page);
+    expect(resumed).toBeGreaterThan(0.5);
+    expect(resumed).toBeLessThan(5);
     await pauseBuild(page);
     await s.done();
   });
@@ -148,21 +153,21 @@ test.describe('Phase 8 gate: the team view of the exported showcase', () => {
     // Kinds, and what each responds to.
     await expect(row(proposal.number)).toContainText(PROPOSAL_TEXT);
     await expect(row(proposal.number).getByTestId('radio-meta')).toHaveText(
-      `Proposal to ${LABEL[proposal.to as Role]}`,
+      new RegExp(`^Proposal\\s*to ${LABEL[proposal.to as Role]}$`),
     );
     await expect(row(objection.number)).toContainText(OBJECTION_TEXT);
     await expect(row(objection.number).getByTestId('radio-meta')).toContainText('Objection');
     await expect(row(objection.number).getByTestId('radio-ref')).toHaveText(
-      `on ${proposal.number}, ${LABEL[proposal.from as Role]}'s proposal`,
+      new RegExp(`^on\\s*${proposal.number}, ${LABEL[proposal.from as Role]}'s proposal$`),
     );
     await expect(row(support.number).getByTestId('radio-meta')).toContainText('Support');
     await expect(row(support.number).getByTestId('radio-ref')).toContainText(`on ${proposal.number}`);
     await expect(row(request.number).getByTestId('radio-meta')).toHaveText(
-      `Request to ${LABEL[request.to as Role]}`,
+      new RegExp(`^Request\\s*to ${LABEL[request.to as Role]}$`),
     );
     await expect(row(answer.number).getByTestId('radio-meta')).toContainText('Answer');
     await expect(row(answer.number).getByTestId('radio-ref')).toHaveText(
-      `on ${request.number}, ${LABEL[request.from as Role]}'s request`,
+      new RegExp(`^on\\s*${request.number}, ${LABEL[request.from as Role]}'s request$`),
     );
     // The proposal lists who replied to it; the request, who answered.
     await expect(row(proposal.number).getByTestId('radio-thread')).toContainText(`Support ${support.number}`);
@@ -170,7 +175,9 @@ test.describe('Phase 8 gate: the team view of the exported showcase', () => {
     await expect(row(request.number).getByTestId('radio-thread')).toContainText(`Answer ${answer.number}`);
     // Race control's automatic posts: every change with its build log entry, every test, every duty.
     for (const c of record.changes as Json[]) {
-      const post = radio.find((r) => r.change?.change === c.change)!;
+      const post = radio.find(
+        (r) => (typeof r.change === 'object' ? r.change?.change : r.change) === c.change,
+      )!;
       await expect(row(post.number)).toContainText(`Change ${c.change}`);
       await expect(row(post.number)).toContainText(c.log.reason);
     }
@@ -227,7 +234,7 @@ test.describe('Phase 8 gate: the team view of the exported showcase', () => {
     const page = s.page;
     const tests = record.tests as Json[];
     // One more point after every test.
-    await s.go(`#/team/${scripted.sessionId}/inquiry?at=${record.duty_log[0].seq}`);
+    await s.go(`#/team/${scripted.sessionId}/inquiry?at=${record.radio[0].seq}`);
     expect(await points(page), 'before test 1').toBe(0);
     for (const t of tests) {
       await s.go(`#/team/${scripted.sessionId}/inquiry?at=${t.seq}`);
@@ -241,14 +248,16 @@ test.describe('Phase 8 gate: the team view of the exported showcase', () => {
     expect(duties.map((d) => d.duty).sort()).toEqual(['sign_off', 'test_lead']);
     const lead = duties.find((d) => d.duty === 'test_lead')!;
     const sign = duties.find((d) => d.duty === 'sign_off')!;
-    await s.go(`#/team/${scripted.sessionId}/inquiry?at=${lead.seq}`);
+    // Race control posts each claim to the radio; that post is the moment on the timeline.
+    const posted = (duty: string) => (record.radio as Json[]).find((r) => r.duty === duty)!.seq as number;
+    await s.go(`#/team/${scripted.sessionId}/inquiry?at=${posted('test_lead')}`);
     const dl = page.getByTestId('duties');
     {
       const text = (await dl.innerText()).replace(/\s+/g, ' ');
       expect(text).toContain(`Test lead ${LABEL[lead.seat as Role]} Since round ${lead.round}`);
       if (sign.seq > lead.seq) expect(text).toContain('Sign-off Unheld');
     }
-    await s.go(`#/team/${scripted.sessionId}/inquiry?at=${sign.seq}`);
+    await s.go(`#/team/${scripted.sessionId}/inquiry?at=${posted('sign_off')}`);
     expect((await dl.innerText()).replace(/\s+/g, ' ')).toContain(
       `Sign-off ${LABEL[sign.seat as Role]} Since round ${sign.round}`,
     );
@@ -294,7 +303,10 @@ test.describe('Phase 8 gate: the team view of the exported showcase', () => {
     const cold = await openShowcase(browser, bundle, link.slice(link.indexOf('#')));
     await expect(cold.page.getByTestId('team-view')).toContainText(scripted.name);
     await pauseBuild(cold.page);
-    expect(Math.abs((await position(cold.page)) - there.t)).toBeLessThan(1.5);
+    // The link names an event of the build, so it lands on that event: the same step, the
+    // same tests on the chart, within one event's distance of where the viewer stood.
+    expect(cold.page.url()).toContain(`at=${at}`);
+    expect(Math.abs((await position(cold.page)) - there.t)).toBeLessThan(4);
     expect(await stepLine(cold.page)).toBe(there.line);
     expect(await points(cold.page)).toBe(there.points);
     // And after a reload.

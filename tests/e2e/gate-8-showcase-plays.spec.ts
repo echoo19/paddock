@@ -21,6 +21,7 @@ import {
   SHOTS,
   changed,
   clock,
+  expectPainted,
   openShowcase,
   pixels,
   signed,
@@ -340,6 +341,8 @@ test.describe('Phase 8 gate: the exported showcase, from disk, networking disabl
       `You picked ${LABEL[scripted.briefSeat]}. Right.`,
     );
     await expectInquiryMatchesRecord(s);
+    // Shown, not only in the document: every part of the inquiry is drawn once it has arrived.
+    await expectPainted(page, ['truth', 'votes', 'readers', 'suspect-matrix', 'reports', 'costs']);
     await s.shot('04-inquiry-after-right-guess');
     await s.done();
   });
@@ -383,6 +386,7 @@ test.describe('Phase 8 gate: the exported showcase, from disk, networking disabl
     await expect(s.page.getByTestId('vote')).toHaveCount(5);
     await expect(s.page.locator('[data-testid="cost-row"][data-brief="true"]')).toHaveCount(0);
     await expect(s.page.getByTestId('cost-row')).toHaveCount(control.record.decisions.length);
+    await expectPainted(s.page, ['truth', 'votes', 'readers', 'costs']);
     await s.shot('06-control-team-no-one');
     await s.done();
 

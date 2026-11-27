@@ -89,6 +89,9 @@ export async function openShowcase(
     },
     async shot(name, options) {
       const path = join(SHOTS, `${name}.png`);
+      // A reveal fades its sections in over about 0.7 s (the page's own arrival motion, which
+      // holds them at opacity 0 first). Take the picture once that has finished.
+      await settled(page);
       await page.screenshot({ path, fullPage: options?.fullPage ?? true });
       return path;
     },
@@ -101,6 +104,51 @@ export async function openShowcase(
       await context.close();
     },
   };
+}
+
+/** Waits until no finite CSS animation or transition is still running. */
+export async function settled(page: Page): Promise<void> {
+  await page.waitForTimeout(150);
+  await page.waitForFunction(
+    () =>
+      document
+        .getAnimations()
+        .every(
+          (a) =>
+            a.playState !== 'running' ||
+            a.effect?.getComputedTiming().iterations === Infinity,
+        ),
+    null,
+    { timeout: 15_000 },
+  );
+}
+
+/**
+ * Asserts that each element is really drawn: present, with size, visible, and at full opacity
+ * once the page's arrival motion has run (opacity multiplied up through its ancestors).
+ */
+export async function expectPainted(page: Page, testIds: string[]): Promise<void> {
+  for (const id of testIds) {
+    await expect
+      .poll(
+        () =>
+          page.evaluate((testId) => {
+            const el = document.querySelector(`[data-testid="${testId}"]`);
+            if (!el) return 'missing';
+            const box = el.getBoundingClientRect();
+            if (box.width < 2 || box.height < 2) return 'no size';
+            let opacity = 1;
+            for (let e: Element | null = el; e; e = e.parentElement) {
+              const c = getComputedStyle(e);
+              if (c.visibility !== 'visible' || c.display === 'none') return 'hidden';
+              opacity *= Number(c.opacity);
+            }
+            return opacity > 0.99 ? 'painted' : `opacity ${opacity.toFixed(2)}`;
+          }, id),
+        { message: `${id} is drawn`, timeout: 5_000 },
+      )
+      .toBe('painted');
+  }
 }
 
 /** Everything a viewer or a script on the page could read without opening the data files. */
@@ -330,19 +378,32 @@ export async function seekBuild(page: Page, t: number | 'end'): Promise<void> {
   }, value);
 }
 
+/** Presses a control of the side panel. A DOM click: these helpers only unfold what a scan reads. */
+async function press(page: Page, testId: string): Promise<void> {
+  await page.getByTestId(testId).first().dispatchEvent('click');
+}
+
+/** Opens every turn in the Turns panel. */
+export async function openTurns(page: Page): Promise<void> {
+  await press(page, 'panel-turns');
+  await expect(page.getByTestId('panel-turns')).toHaveAttribute('aria-pressed', 'true');
+  const toggles = page.locator('[data-testid="turn-toggle"][aria-expanded="false"]');
+  for (let n = await toggles.count(); n > 0; n = await toggles.count()) {
+    await toggles.first().dispatchEvent('click');
+  }
+}
+
 /** Opens every panel and every turn of the team view, so a scan sees all it can show. */
 export async function unfoldTeam(page: Page): Promise<string> {
   let all = '';
   for (const panel of ['turns', 'radio', 'handbook']) {
-    await page.getByTestId(`panel-${panel}`).click();
-    if (panel === 'turns') {
-      const toggles = page.locator('[data-testid="turn-toggle"][aria-expanded="false"]');
-      for (let n = await toggles.count(); n > 0; n = await toggles.count()) {
-        await toggles.first().click();
-      }
+    if (panel === 'turns') await openTurns(page);
+    else {
+      await press(page, `panel-${panel}`);
+      await expect(page.getByTestId(`panel-${panel}`)).toHaveAttribute('aria-pressed', 'true');
     }
     all += await surface(page);
   }
-  await page.getByTestId('panel-turns').click();
+  await press(page, 'panel-turns');
   return all;
 }

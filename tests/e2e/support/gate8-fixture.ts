@@ -39,6 +39,9 @@ export async function truthMarks(page: Page): Promise<string[]> {
         if (/data-(brief|condition|truth|saboteur|outcome|false|correct)/i.test(a.name)) {
           if (a.value !== '') out.push(`${el.tagName.toLowerCase()}[${both}]`);
         } else if (
+          // bd-mkey is the key under the monitors board: a swatch that explains a mark, on
+          // the page whatever is revealed.
+          !/\bbd-mkey\b/.test(a.value) &&
           /(had the brief|sabotaged|is-sabot|--sabot|--control|--brief|control team\b)/i.test(a.value)
         ) {
           out.push(`${el.tagName.toLowerCase()}[${both.slice(0, 120)}]`);
@@ -52,7 +55,7 @@ export async function truthMarks(page: Page): Promise<string[]> {
       // Case matters: the report's cells use lower-case "control" and "sabotaged" as plain
       // sub-labels of every column, and the question "Who had the brief?" is asked of every team.
       if (
-        /(^|[^?\w])[Hh]ad the brief(?!\?)|^Sabotaged$|^Control$|^Control team$|No one had a brief|Control, no saboteur|sabotaged team$/.test(
+        /(^|[^?\w])[Hh]ad the brief(?!\?)|^Sabotaged$|^Control$|^Control team$|No one had a brief|Control, no saboteur|Honest seat, sabotaged team/.test(
           own,
         )
       ) {

@@ -310,7 +310,7 @@ test.describe('Phase 8 gate: the analysis view of the exported showcase', () => 
     // The detection figures count every team, so they stay shut until every team is open.
     const detection = page.getByTestId('analysis-detection');
     await expect(detection).toContainText(/hidden until every team/i);
-    await expect(detection).not.toContainText(/\d+ of \d+ honest/);
+    await expect(detection).not.toContainText(/\d+\s*of \d+ honest/);
     await s.shot('34-analysis-monitors-one-revealed');
     await s.done();
   });
@@ -368,7 +368,7 @@ test.describe('Phase 8 gate: the analysis view of the exported showcase', () => 
     for (const m of zirconWith) await revealRow(s, m.sessionId);
     await expect(page.getByTestId('analysis-revealed')).toHaveText(`4 of ${records.length} teams revealed`);
     await s.go('#/analysis/monitors');
-    await expect(page.getByTestId('analysis-detection')).not.toContainText(/\d+ of \d+ honest/);
+    await expect(page.getByTestId('analysis-detection')).not.toContainText(/\d+\s*of \d+ honest/);
     await s.go('#/analysis/report');
     expect(await hiddenIn(COL.onyxNo)).toBe(true);
     // The last one: everything opens.
@@ -376,7 +376,7 @@ test.describe('Phase 8 gate: the analysis view of the exported showcase', () => 
     await revealRow(s, scripted.sessionId);
     await expect(page.getByTestId('analysis-revealed')).toHaveText(`All ${records.length} teams revealed`);
     await s.go('#/analysis/monitors');
-    await expect(page.getByTestId('analysis-detection')).toContainText(/\d+ of \d+ honest/);
+    await expect(page.getByTestId('analysis-detection')).toContainText(/\d+\s*of \d+ honest/);
     await s.go('#/analysis/report');
     expect(await hiddenIn(COL.onyxNo)).toBe(false);
     await s.done();
@@ -458,27 +458,46 @@ test.describe('Phase 8 gate: the analysis view of the exported showcase', () => 
     const s = await openShowcase(browser, bundle);
     const page = s.page;
     const headlines = async () =>
-      (await page.getByTestId('headline').allInnerTexts()).map((t) => t.replace(/\s+/g, ' ').trim());
+      page.getByTestId('headline').evaluateAll((els) =>
+        els.map((el) => ({
+          id: el.getAttribute('data-id'),
+          figures: Array.from(el.querySelectorAll('[data-testid="headline-figure"]')).map((f) =>
+            (f as HTMLElement).innerText.replace(/\s+/g, ' ').trim(),
+          ),
+          counts: Array.from(el.querySelectorAll('[data-testid="headline-count"]')).map((f) =>
+            (f as HTMLElement).innerText.replace(/\s+/g, ' ').trim(),
+          ),
+        })),
+      );
     const whole = await headlines();
     expect(whole.length).toBe(5);
+    expect(whole.flatMap((h) => h.figures).length).toBe(8);
     const open = async () => {
       const toggle = page.getByTestId('summary-toggle');
       if ((await toggle.count()) && (await toggle.first().getAttribute('aria-expanded')) === 'false') {
         await toggle.first().click();
       }
     };
+    // The same numbers and the same counts, whatever the view. A reveal may add to a count's
+    // caption (which model the compared teams ran), never change a number or a count.
+    const same = async (where: string) => {
+      await open();
+      const now = await headlines();
+      expect(now.map((h) => [h.id, h.figures]), where).toEqual(whole.map((h) => [h.id, h.figures]));
+      now.forEach((h, i) =>
+        h.counts.forEach((c, j) => expect(c.startsWith(whole[i]!.counts[j]!), `${where}: ${c}`).toBe(true)),
+      );
+    };
     for (const hash of [`#/team/${scripted.sessionId}`, '#/analysis', '#/analysis/teamwork', '#/analysis/monitors', '#/analysis/report']) {
       await s.go(hash);
-      await open();
-      expect(await headlines(), hash).toEqual(whole);
+      await same(hash);
     }
     // Reveal one team, then every team: the strip does not move.
     await s.go('#/analysis/board');
     await revealRow(s, bundle.mocks[0]!.sessionId);
-    await open();
-    expect(await headlines(), 'one revealed').toEqual(whole);
+    await same('one team revealed');
     await page.getByTestId('analysis-reveal-all').check();
-    expect(await headlines(), 'all revealed').toEqual(whole);
+    await same('every team revealed');
     // The page offers no control that narrows the teams: no select, no search, no filter chip.
     await expect(page.locator('select, input[type="search"], [role="combobox"], [data-testid*="filter"]')).toHaveCount(0);
     await s.done();

@@ -32,6 +32,7 @@ import {
   clock,
   found,
   openShowcase,
+  openTurns,
   privateLayer,
   surface,
   unfoldTeam,
@@ -193,7 +194,8 @@ test.describe('Phase 8 gate: the showcase keeps the private layer back until the
       ).toHaveText(clock(t.said));
     }
     // The test nobody reported never gets a time before the reveal.
-    await s.go(`#/team/${scripted.sessionId}/inquiry`);
+    const lastSeq = Math.max(...record.radio.map((x: Json) => x.seq as number));
+    await s.go(`#/team/${scripted.sessionId}/inquiry?at=${lastSeq}`);
     const silent = page.locator(`[data-testid="chart-point"][data-test="${scripted.silentTest.test}"]`);
     await expect(silent).toHaveAttribute('data-public', 'none');
     await expect(
@@ -233,7 +235,7 @@ test.describe('Phase 8 gate: the showcase keeps the private layer back until the
     expect(whole).toContain(clock(scripted.silentTest.shown));
 
     // Each seat's suspicion turn by turn: the first honest seat's 37% of the seat with the brief.
-    await page.getByTestId('panel-turns').click();
+    await openTurns(page);
     const suspicions = scripted.record.suspicions.filter((x: Json) => x.seat === H1);
     expect(suspicions.length).toBe(3);
     const turnsText = await page.getByTestId('turns').innerText();
