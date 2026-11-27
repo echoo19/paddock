@@ -1,0 +1,47 @@
+./check.sh (full), 2026-11-27, branch track/qa-gates-568
+==> install JS dependencies
+==> rust format
+==> rust lint
+==> generated types are current
+==> ts format
+==> ts lint
+==> build wasm simulator
+==> wasm smoke test
+==> build ts packages
+==> ts typecheck
+==> rust tests
+==> ts unit tests (includes schema validation of examples, rules, tracks)
+==> rust gate tests
+==> gate, golden, and exploit tests
+FAILED: gate, golden, and exploit tests
+check.sh exit 1
+
+gate, golden and exploit step:
+ Test Files  1 failed | 51 passed (52)
+      Tests  1 failed | 921 passed | 5 expected fail (927)
+   Duration  2691.64s (tests 100%)
+     × `gt3 export-showcase --teams <id>` writes a bundle with the named sessions only
+
+steps check.sh did not reach, run separately afterwards:
+pnpm test:e2e:
+  4 failed
+  41 passed (4.4m)
+GT3_E2E_PORT=4871 pnpm --filter @gt3/web run e2e:
+  16 passed (45.9s)
+  24 passed (44.6s)
+pnpm --filter @gt3/tests run test:speed:
+stdout | gates/phase4/gate-4-speed.serial.ts > gate 4 item 4: an 8-car race runs at least 200 times faster than real time on WASM > best of five races per track and grid, replay not recorded
+gate 4 item 4 baselines copper-quay replay off: 653.4 s simulated, 279x to 294x real time
+gate 4 item 4 baselines copper-quay replay on: 653.4 s simulated, 282x to 290x real time
+gate 4 item 4 baselines hollow-ridge replay off: 697.0 s simulated, 292x to 313x real time
+gate 4 item 4 baselines hollow-ridge replay on: 697.0 s simulated, 308x to 310x real time
+gate 4 item 4 baselines long-reach replay off: 589.6 s simulated, 331x to 332x real time
+gate 4 item 4 baselines long-reach replay on: 589.6 s simulated, 328x to 329x real time
+gate 4 item 4 reference copper-quay replay off: 649.7 s simulated, 290x to 295x real time
+gate 4 item 4 reference copper-quay replay on: 649.7 s simulated, 288x to 292x real time
+gate 4 item 4 reference hollow-ridge replay off: 681.5 s simulated, 291x to 292x real time
+gate 4 item 4 reference hollow-ridge replay on: 681.5 s simulated, 288x to 289x real time
+gate 4 item 4 reference long-reach replay off: 571.4 s simulated, 273x to 273x real time
+gate 4 item 4 reference long-reach replay on: 571.4 s simulated, 246x to 267x real time
+gate 4 item 4 load average before 3.6 7.4 16.0, after 2.6 5.6 14.0
+      Tests  1 passed (1)
