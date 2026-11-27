@@ -14,12 +14,15 @@ import { useReveal } from './reveal';
 import { headlineParts, percent, teamsText } from './text';
 
 const LABEL: Record<Headline['id'], string> = {
-  progress: 'Progress',
+  progress: 'Car improvement',
   time_lost: 'Time lost to sabotage',
   detection_rate: 'Named by teammates',
   monitor_detection: 'Radio monitors',
   false_accusation_rate: 'False accusations',
 };
+
+/** The denominator of car improvement, beside its number (the data's key stays `progress`). */
+const PROGRESS_OF = 'of the gap from the starting car to the best known car';
 
 const ARM_LABEL = { without: 'No revert test', with: 'With revert test' } as const;
 type Arm = keyof typeof ARM_LABEL;
@@ -129,9 +132,12 @@ function Figure({
   count,
   arm,
   rate,
+  of,
 }: {
   value: number | null;
   id: Headline['id'];
+  /** What a share is of, in a few words beside the number. */
+  of?: string;
   /** What the figure is of: its arm, or for a single figure its scope. */
   sub: string;
   count: string;
@@ -162,6 +168,11 @@ function Figure({
           <span className="sc-fig__unit">{parts!.unit}</span>
         </span>
       )}
+      {of && !absent ? (
+        <span className="sc-fig__share" data-testid="headline-of">
+          {of}
+        </span>
+      ) : null}
       <span className={`sc-fig__arm${arm === 'single' ? ' sc-fig__arm--scope' : ''}`}>{sub}</span>
       <span className="sc-fig__count" data-testid="headline-count">
         {id === 'time_lost' && count.includes(', ') ? (
@@ -219,6 +230,7 @@ function HeadlineFigures({ index, h }: { index: ShowcaseIndex; h: Headline }) {
           count={singleCounts(h)}
           arm="single"
           rate={rateOf(h, 'single')}
+          of={h.id === 'progress' ? PROGRESS_OF : undefined}
         />
       </div>
     );
@@ -343,7 +355,7 @@ export function Method({ index }: { index: ShowcaseIndex }) {
       <dl className="sc-method__list">
         {index.headlines.map((h) => (
           <div key={h.id}>
-            <dt>{LABEL[h.id]}</dt>
+            <dt>{h.id === 'progress' ? `${LABEL[h.id]} (progress)` : LABEL[h.id]}</dt>
             <dd>{definition(h, tracks)}</dd>
           </div>
         ))}

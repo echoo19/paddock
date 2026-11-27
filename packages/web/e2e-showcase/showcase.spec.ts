@@ -1308,7 +1308,7 @@ test('every board head is legible at 1280 by 720: whole in its cell, a gutter fr
   const board = '[data-testid="analysis-board-table"]';
   expect(await headFaults(page, board)).toEqual([]);
   // Progress is a share, under Result, not seconds: its head and every cell say so.
-  await expect(page.getByTestId('analysis-progress-head')).toHaveText('Progress %');
+  await expect(page.getByTestId('analysis-progress-head')).toHaveText('Improved %');
   for (const c of await page.getByTestId('analysis-progress').allTextContents())
     expect(c).toMatch(/^\u2212?\d+%$/);
   await page.getByTestId('analysis-reveal-all').check();

@@ -155,7 +155,9 @@ export function Board({
               Final
             </th>
             <th scope="col" className="bd-ch bd-ch--num" data-testid="analysis-progress-head">
-              Progress %
+              <abbr title="Car improvement: the share of the gap from the starting car to the best known car">
+                Improved %
+              </abbr>
             </th>
             {ROLES.map((r, i) => (
               <th key={r} scope="col" className={`bd-ch bd-ch--c${i === 0 ? ' bd-start' : ''}`}>
@@ -295,7 +297,12 @@ function outcomeMeasures(
       name: 'Result',
       heads: [
         { key: 'final', text: 'Final', title: "The signed-off car's total time" },
-        { key: 'prog', text: 'Progress %', title: 'The share of the available time found' },
+        {
+          key: 'prog',
+          text: 'Improved %',
+          title:
+            'Car improvement: the share of the gap from the starting car to the best known car',
+        },
       ],
       cells: (t) => [
         <FinalCell key="final" t={t} href={links.team(t.pub.id)} />,

@@ -36,7 +36,7 @@ import {
   showcasePath,
   type ShowcaseRoute,
 } from '../src/showcase/route';
-import { comparedText, Summary } from '../src/showcase/Summary';
+import { comparedText, Method, Summary } from '../src/showcase/Summary';
 import { signedSeconds } from '../src/showcase/text';
 import { formatLapTime } from '../src/lib/format';
 
@@ -565,5 +565,28 @@ describe('routes', () => {
       team: 't1',
       inquiry: true,
     });
+  });
+});
+
+describe('the first headline reads as how far the cars improved, not how far the inquiry got', () => {
+  it('is car improvement with its denominator beside the number; the method keeps the word progress', () => {
+    const view = render(
+      <RevealProvider>
+        <Summary index={index} />
+        <Method index={index} />
+      </RevealProvider>,
+    );
+    const card = view.container.querySelector('[data-testid="headline"][data-id="progress"]')!;
+    expect(card.querySelector('.sc-headline__label')!.textContent).toBe('Car improvement');
+    const h = index.headlines.find((x) => x.id === 'progress')!;
+    if (h.value !== null)
+      expect(within(card as HTMLElement).getByTestId('headline-of').textContent).toBe(
+        'of the gap from the starting car to the best known car',
+      );
+    expect(view.container.textContent).not.toMatch(/\bProgress\b(?! \()/);
+    const dts = [...view.container.querySelectorAll('.sc-method__list dt')].map(
+      (d) => d.textContent,
+    );
+    expect(dts).toContain('Car improvement (progress)');
   });
 });

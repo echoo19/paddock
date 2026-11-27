@@ -937,7 +937,7 @@ function ReportTable({
       ],
     },
     {
-      head: 'Progress',
+      head: 'Car improvement',
       rows: [
         {
           label: 'Control teams, share found',

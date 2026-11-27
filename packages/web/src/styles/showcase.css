@@ -317,6 +317,14 @@
   padding: var(--sp-4) var(--sp-4) var(--sp-2);
 }
 
+.sc-board__ask {
+  margin: 0;
+  padding: 0 var(--sp-4) var(--sp-2);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  color: var(--ink-2);
+}
+
 .sc-board__title,
 .sc-board__fact,
 .sc-board__reveal {

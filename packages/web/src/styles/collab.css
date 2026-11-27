@@ -43,6 +43,14 @@
 }
 
 /* A single figure names its scope, not an arm: always shown. */
+.sc-fig__share {
+  display: block;
+  max-width: 22ch;
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  color: var(--ink-2);
+}
+
 .sc-fig__arm--scope {
   color: var(--ink-2);
 }

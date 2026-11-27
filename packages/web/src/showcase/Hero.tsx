@@ -132,6 +132,9 @@ function Leaderboard({
           Reveal all briefs
         </label>
       </header>
+      <p className="sc-board__ask" data-testid="board-ask">
+        Open a team, follow its build, and guess who had the brief.
+      </p>
       <div className="sc-board__cols" aria-hidden="true">
         <span>Team and model</span>
         <span>Best lap, brief</span>
