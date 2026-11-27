@@ -141,18 +141,19 @@ export function PhoneBoard({
 const PHONE = '(max-width: 760px)';
 
 /** Whether the board is on a phone: it then draws one table of one measure group, not the wide matrix. */
-export function usePhone(): boolean {
+export function usePhone(media: string = PHONE): boolean {
   const query = () =>
     typeof window !== 'undefined' && typeof window.matchMedia === 'function'
-      ? window.matchMedia(PHONE).matches
+      ? window.matchMedia(media).matches
       : false;
   const [on, setOn] = useState(query);
   useEffect(() => {
     if (typeof window.matchMedia !== 'function') return;
-    const m = window.matchMedia(PHONE);
+    const m = window.matchMedia(media);
+    setOn(m.matches);
     const f = () => setOn(m.matches);
     m.addEventListener?.('change', f);
     return () => m.removeEventListener?.('change', f);
-  }, []);
+  }, [media]);
   return on;
 }

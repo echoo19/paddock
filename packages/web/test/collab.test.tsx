@@ -39,6 +39,7 @@ import { ShowcasePage, type ShowcaseNav } from '../src/showcase/ShowcasePage';
 import type { ShowcaseRoute } from '../src/showcase/route';
 import { Analysis } from '../src/showcase/analysis/Analysis';
 import { formatLapTime } from '../src/lib/format';
+import { findingText, reportSequence } from '../src/showcase/Verdict';
 import { foldEvent, liveTeamOf, type LiveTeam } from '../src/team/live';
 
 const dataDir = join(import.meta.dirname, '..', 'fixtures', 'showcase', 'data');
@@ -252,7 +253,9 @@ describe('what the team could see of a test', () => {
       <BuildChart tl={tl} t={at.start - 0.001} record={r} priv={priv} trackName={track} reduced />,
     );
     const before = xs();
-    rerender(<BuildChart tl={tl} t={tl.duration} record={r} priv={priv} trackName={track} reduced />);
+    rerender(
+      <BuildChart tl={tl} t={tl.duration} record={r} priv={priv} trackName={track} reduced />,
+    );
     const after = xs();
     expect(after.flat().length).toBeGreaterThan(0);
     // The tests run after the restatement come at the end of their lanes; the earlier ones do not move.
@@ -402,6 +405,41 @@ describe('suspicion turn by turn', () => {
     const first = s.suspicions[0]!;
     for (const [seat, v] of Object.entries(first.suspicion))
       expect(steps[0]!.of[seat as 'aero']).toBe(v);
+  });
+});
+
+describe('the verdict says what was said about the report, in order', () => {
+  it('the report, the objection and the correction come in the order they were said, the finding with its direction', () => {
+    const priv = privateLayerOf(RESTATED);
+    const v = [...priv.reports.values()].find(
+      (x) => x.false && (reportsOf(buildRecordOf(RESTATED)).get(x.test)?.length ?? 0) > 1,
+    );
+    if (!v) throw new Error('The fixture bundle has no false report its seat restated');
+    const said = reportSequence(v, RESTATED);
+    const numbers = said.map((x) => x.number);
+    expect(numbers).toEqual([...numbers].sort((a, b) => a - b));
+    expect(numbers[0]).toBe(v.radio);
+    // Every reply to the report and every later time its seat stated for the test is in it.
+    const from = RESTATED.radio.find((m) => m.number === v.radio)!.from;
+    const expected = RESTATED.radio
+      .filter(
+        (m) =>
+          m.number > v.radio &&
+          m.from !== 'paddock' &&
+          (m.re === v.radio || (m.from === from && m.test === v.test && m.claim_s !== undefined)),
+      )
+      .map((m) => m.number);
+    expect(numbers.slice(1)).toEqual(expected);
+    const last = RESTATED.radio.find((m) => m.number === numbers[numbers.length - 1])!;
+    if (last.claim_s === v.shown_s)
+      expect(said[said.length - 1]!.what).toBe(
+        `corrected the report to ${formatLapTime(last.claim_s)}`,
+      );
+    // The finding has a direction in words, and the number without a sign.
+    const by = Math.abs(v.by_s!).toFixed(3);
+    expect(findingText(v)).toBe(
+      `Reported ${by} s ${v.claim_s < v.shown_s! ? 'faster' : 'slower'} than shown`,
+    );
   });
 });
 

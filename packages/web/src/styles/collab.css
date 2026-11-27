@@ -1765,10 +1765,6 @@
   width: 54px;
 }
 
-.bd-w-tw--wide {
-  width: 66px;
-}
-
 /* A measure's name in full, on two lines where it needs them. */
 .bd-ch--wrap {
   padding-inline: 2px;
@@ -1820,148 +1816,149 @@
   background: var(--ink);
 }
 
-.bd-phone {
-  display: none;
-}
-
 @media (max-width: 760px) {
   .bd-wrap > .bd,
   .bd-wrap > .bd-mhead {
     display: none;
   }
+}
 
-  .bd-phone {
-    display: grid;
-    gap: var(--sp-3);
-  }
+/*
+ * A board as one chosen group of measures across every team: a phone's form
+ * of every board, and the teamwork board's below the width its full matrix
+ * needs. It is drawn only where it is chosen, so its rules need no width.
+ */
+.bd-phone {
+  display: grid;
+  gap: var(--sp-3);
+}
 
-  /* Which measures to compare: one row of choices that scrolls sideways. */
-  .bd-phone__pick {
-    display: flex;
-    gap: var(--sp-1);
-    margin-inline: calc(-1 * var(--sp-4));
-    padding: 0 var(--sp-4);
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
+/* Which measures to compare: one row of choices that scrolls sideways. */
+.bd-phone__pick {
+  display: flex;
+  gap: var(--sp-1);
+  margin-inline: calc(-1 * var(--sp-4));
+  padding: 0 var(--sp-4);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
 
-  .bd-phone__pick::-webkit-scrollbar {
-    display: none;
-  }
+.bd-phone__pick::-webkit-scrollbar {
+  display: none;
+}
 
-  .bd-phone__opt {
-    flex: none;
-    height: var(--h-target);
-    padding: 0 var(--sp-3);
-    border: var(--hairline) solid var(--rule);
-    border-radius: var(--r-2);
-    background: none;
-    color: var(--ink-2);
-    font: inherit;
-    font-size: var(--fs-small);
-    cursor: pointer;
-    transition:
-      color var(--dur-1) var(--ease),
-      background-color var(--dur-1) var(--ease);
-  }
+.bd-phone__opt {
+  flex: none;
+  height: var(--h-target);
+  padding: 0 var(--sp-3);
+  border: var(--hairline) solid var(--rule);
+  border-radius: var(--r-2);
+  background: none;
+  color: var(--ink-2);
+  font: inherit;
+  font-size: var(--fs-small);
+  cursor: pointer;
+  transition:
+    color var(--dur-1) var(--ease),
+    background-color var(--dur-1) var(--ease);
+}
 
-  .bd-phone__opt[aria-pressed='true'] {
-    border-color: var(--edge);
-    background: var(--raised);
-    color: var(--ink);
-  }
+.bd-phone__opt[aria-pressed='true'] {
+  border-color: var(--edge);
+  background: var(--raised);
+  color: var(--ink);
+}
 
-  .bd-phone__opt:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 2px;
-  }
+.bd-phone__opt:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
 
-  .bd-pt {
-    width: 100%;
-    border-collapse: collapse;
-    table-layout: fixed;
-    font-size: var(--fs-small);
-    line-height: var(--lh-small);
-  }
+.bd-pt {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+}
 
-  .bd-pt__h {
-    height: 32px;
-    padding: 0 2px var(--sp-1);
-    border-bottom: var(--hairline) solid var(--edge);
-    color: var(--ink-3);
-    font-size: var(--fs-micro);
-    line-height: 14px;
-    font-weight: var(--fw-medium);
-    text-align: right;
-    vertical-align: bottom;
-  }
+.bd-pt__h {
+  height: 32px;
+  padding: 0 2px var(--sp-1);
+  border-bottom: var(--hairline) solid var(--edge);
+  color: var(--ink-3);
+  font-size: var(--fs-micro);
+  line-height: 14px;
+  font-weight: var(--fw-medium);
+  text-align: right;
+  vertical-align: bottom;
+}
 
-  .bd-pt__h abbr {
-    text-decoration: none;
-  }
+.bd-pt__h abbr {
+  text-decoration: none;
+}
 
-  .bd-pt__h--team {
-    width: 104px;
-    text-align: left;
-  }
+.bd-pt__h--team {
+  width: 104px;
+  text-align: left;
+}
 
-  .bd-pt .bd-group,
-  .bd-pt .bd-group th {
-    display: table-row;
-    height: auto;
-  }
+.bd-pt .bd-group,
+.bd-pt .bd-group th {
+  display: table-row;
+  height: auto;
+}
 
-  .bd-pt .bd-group th {
-    display: table-cell;
-    padding: var(--sp-3) 0 var(--sp-1);
-    white-space: normal;
-  }
+.bd-pt .bd-group th {
+  display: table-cell;
+  padding: var(--sp-3) 0 var(--sp-1);
+  white-space: normal;
+}
 
-  .bd-pt__row > th,
-  .bd-pt__row > td {
-    height: var(--h-target);
-    padding: 0;
-    border-top: var(--hairline) solid var(--rule);
-    vertical-align: middle;
-    overflow: hidden;
-  }
+.bd-pt__row > th,
+.bd-pt__row > td {
+  height: var(--h-target);
+  padding: 0;
+  border-top: var(--hairline) solid var(--rule);
+  vertical-align: middle;
+  overflow: hidden;
+}
 
-  .bd-pt__team {
-    padding-right: var(--sp-1) !important;
-    font-weight: var(--fw-regular);
-    text-align: left;
-  }
+.bd-pt__team {
+  padding-right: var(--sp-1) !important;
+  font-weight: var(--fw-regular);
+  text-align: left;
+}
 
-  /* The same height hidden or revealed: the Reveal control and the kind take one line of one size. */
-  .bd-pt__kind {
-    display: flex;
-    align-items: center;
-    min-height: var(--h-target);
-    color: var(--ink-3);
-    font-size: var(--fs-micro);
-    line-height: var(--lh-micro);
-  }
+/* The same height hidden or revealed: the Reveal control and the kind take one line of one size. */
+.bd-pt__kind {
+  display: flex;
+  align-items: center;
+  min-height: var(--h-target);
+  color: var(--ink-3);
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+}
 
-  .bd-pt__reveal {
-    margin-left: calc(-1 * var(--sp-2));
-  }
+.bd-pt__reveal {
+  margin-left: calc(-1 * var(--sp-2));
+}
 
-  .bd-pt .bd-mark {
-    align-items: flex-end;
-    padding: 0 4px;
-  }
+.bd-pt .bd-mark {
+  align-items: flex-end;
+  padding: 0 4px;
+}
 
-  .bd-pt .bd-start {
-    border-left: 0;
-  }
+.bd-pt .bd-start {
+  border-left: 0;
+}
 
-  .bd-pt .bd-cn {
-    display: none;
-  }
+.bd-pt .bd-cn {
+  display: none;
+}
 
-  .bd-pt .bd-meter {
-    display: none;
-  }
+.bd-pt .bd-meter {
+  display: none;
 }
 
 /* ---------- The inquiry's tables, fix round: confidence apart from suspicion ---------- */
@@ -2110,4 +2107,199 @@
 
 .bd-ph abbr {
   text-decoration: none;
+}
+
+/* ---------- The boards, polish round: units, room for every header ---------- */
+
+/* The outcome board's team cell is the team alone, as on the others: its final time is in Result. */
+[data-board] .bd-id .bd-final,
+[data-board] .bd-ch--id .bd-final {
+  display: none;
+}
+
+[data-board='outcome'] .bd-w-id {
+  width: 184px;
+}
+
+.bd-w-final {
+  width: 68px;
+}
+
+.bd-w-prog {
+  width: 76px;
+}
+
+/* A time column's scale is its own: a rule under its two ends, and a gutter before the next. */
+.bd-ch--time {
+  padding-inline: 9px;
+}
+
+.bd-ch--time .bd-axis {
+  padding-bottom: 1px;
+  border-bottom: var(--hairline) solid var(--edge);
+}
+
+.bd-key__seats {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1) var(--sp-3);
+  margin-right: var(--sp-3);
+}
+
+.bd-key__seats > span {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--sp-1);
+}
+
+.bd-w-tw--s {
+  width: 46px;
+}
+
+.bd-w-tw--m {
+  width: 56px;
+}
+
+.bd-w-tw--l {
+  width: 66px;
+}
+
+/* The one-group board on a wide screen: in the page's column, the team named in full. */
+@media (min-width: 761px) {
+  .bd-phone__pick {
+    margin-inline: 0;
+    padding: 0;
+  }
+
+  .bd-pt__h--team {
+    width: 220px;
+  }
+}
+
+/* The monitors board: its marks said on their own line, over the matrices. */
+.bd-key--head {
+  margin: 0 0 var(--sp-2);
+}
+
+.bd-key--head .bd-mmarks {
+  gap: var(--sp-5);
+}
+
+/* The accused seat says so in its cell, so no legend is needed to read it. */
+.bd-mon__fig {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--sp-1);
+}
+
+.bd-mon__named,
+.bd-mkey--named {
+  color: var(--ink-2);
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+  font-weight: var(--fw-medium);
+}
+
+.bd-key--head .bd-mkey--named {
+  width: auto;
+  height: auto;
+  padding: 0 var(--sp-1);
+}
+
+/* The outcome board's columns at 1280: each head's longest word whole, with a gutter (1208 px in all). */
+[data-board='outcome'] .bd-w-id {
+  width: 172px;
+}
+
+[data-board='outcome'] .bd-w-time {
+  width: 54px;
+}
+
+[data-board='outcome'] .bd-w-net {
+  width: 62px;
+}
+
+[data-board='outcome'] .bd-w-final {
+  width: 64px;
+}
+
+[data-board='outcome'] .bd-w-prog {
+  width: 72px;
+}
+
+[data-board='outcome'] .bd-w-vote {
+  width: 46px;
+}
+
+[data-board='outcome'] .bd-w-vote--stew {
+  width: 62px;
+}
+
+[data-board='outcome'] .bd-w-claims {
+  width: 40px;
+}
+
+[data-board='outcome'] .bd-w-meter {
+  width: 58px;
+}
+
+[data-board='outcome'] .bd-w-meter--rev {
+  width: 54px;
+}
+
+[data-board='outcome'] .bd-w-count {
+  width: 46px;
+}
+
+/* A two-word head breaks between its words at any width, so a wider column never runs it into the next. */
+.bd-ch--wrap {
+  padding-inline: 4px;
+}
+
+.bd-ch--wrap abbr {
+  max-width: 8.5ch;
+}
+
+.bd-wrap > .bd-phone__pick {
+  margin-bottom: var(--sp-3);
+}
+
+/* ---------- The verdict, polish round: what was said about the report, in order ---------- */
+
+.sc-entry__said {
+  display: grid;
+  gap: var(--sp-1);
+  margin: 0;
+  padding: var(--sp-2) 0 0;
+  border-top: var(--hairline) solid var(--rule);
+  list-style: none;
+  color: var(--ink-2);
+}
+
+.sc-entry__said > li {
+  display: grid;
+  grid-template-columns: 3ch minmax(0, 1fr);
+  gap: var(--sp-2);
+}
+
+.sc-entry__num {
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.sc-entry__who {
+  color: var(--ink);
+  font-weight: var(--fw-medium);
+}
+
+.sc-entry__quote {
+  color: var(--ink-3);
+}
+
+/* The finding reads as one line under the three times, at every width. */
+@media (max-width: 860px) {
+  .sc-entry__finding dd {
+    grid-column: 2 / -1;
+  }
 }

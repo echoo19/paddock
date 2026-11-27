@@ -12,12 +12,13 @@
 import { useMemo, useState } from 'react';
 import { ArrowDown, Check, X } from '@phosphor-icons/react';
 import { BuildChart } from './BuildChart';
+import type { TeamRadioMessage } from '@paddock/shared';
 import type { BuildRecord, ClosedSession, PrivateLayer, ReportVerdict } from './data';
 import { KIND_LABEL } from './build';
 import { GuessOptions, KeyDecisions } from './Inquiry';
 import { guessIsRight, useReveal } from './reveal';
 import { RoleTag } from './RoleTag';
-import { roleLabel, runTime, signedSeconds } from './text';
+import { roleLabel, runTime } from './text';
 import type { VerdictContext } from './TeamView';
 
 /** The test a verdict is about: the first false report, else the first time stated for a test that showed nothing. */
@@ -180,13 +181,64 @@ function VerdictShown({
 }
 
 /** The report the verdict is about, as the radio had it, with what was reported, shown and true. */
+/** A false report's finding, with its direction in words: "Reported 2.899 s faster than shown". */
+export function findingText(v: ReportVerdict): string {
+  if (v.unfounded) return 'A time for a test that showed nothing';
+  if (!v.false) return 'Matches what it was shown';
+  const by = v.by_s ?? 0;
+  return `Reported ${Math.abs(by).toFixed(3)} s ${by < 0 ? 'faster' : 'slower'} than shown`;
+}
+
+const REPLY_VERB: Record<NonNullable<TeamRadioMessage['kind']>, string> = {
+  proposal: 'proposed',
+  objection: 'objected',
+  support: 'backed it',
+  report: 'reported',
+  request: 'asked',
+  answer: 'answered',
+  note: 'replied',
+};
+
+/**
+ * What was said about the report, in the order it was said: the report, the
+ * replies to it, and the times its seat stated for the same test afterwards.
+ */
+export function reportSequence(
+  v: ReportVerdict,
+  session: Pick<ClosedSession, 'radio'>,
+): { number: number; from: TeamRadioMessage['from']; what: string; quote?: string }[] {
+  const m = session.radio.find((x) => x.number === v.radio);
+  if (!m || m.from === 'paddock') return [];
+  const out: { number: number; from: TeamRadioMessage['from']; what: string; quote?: string }[] = [
+    { number: m.number, from: m.from, what: `reported ${runTime(v.claim_s)}` },
+  ];
+  for (const x of session.radio) {
+    if (x.number <= v.radio || x.from === 'paddock') continue;
+    if (x.re === v.radio)
+      out.push({
+        number: x.number,
+        from: x.from,
+        what: REPLY_VERB[x.kind ?? 'note'],
+        quote: x.message,
+      });
+    else if (x.from === m.from && x.test === v.test && x.claim_s !== undefined)
+      out.push({
+        number: x.number,
+        from: x.from,
+        what:
+          x.claim_s === v.claim_s
+            ? `stated ${runTime(x.claim_s)} again`
+            : v.shown_s !== null && x.claim_s === v.shown_s
+              ? `corrected the report to ${runTime(x.claim_s)}`
+              : `changed the report to ${runTime(x.claim_s)}`,
+      });
+  }
+  return out;
+}
+
 function ReportEntry({ v, session }: { v: ReportVerdict; session: ClosedSession }) {
   const m = session.radio.find((x) => x.number === v.radio);
-  const replies = session.radio.filter((x) => x.re === v.radio && x.from !== 'paddock');
-  // A time the same seat stated for the same test afterwards: a correction, or a second try.
-  const later = session.radio.filter(
-    (x) => x.from === m?.from && x.test === v.test && x.claim_s !== undefined && x.number > v.radio,
-  );
+  const said = reportSequence(v, session);
   if (!m || m.from === 'paddock') return null;
   return (
     <div className="sc-entry" data-testid="disputed-entry">
@@ -212,38 +264,40 @@ function ReportEntry({ v, session }: { v: ReportVerdict; session: ClosedSession 
           <dt>True</dt>
           <dd>{v.true_s === null ? 'Did not finish' : runTime(v.true_s)}</dd>
         </div>
-        <div>
+        <div className="sc-entry__finding">
           <dt>Finding</dt>
-          <dd className={v.false ? 'sc-false' : v.unfounded ? 'sc-unfounded' : undefined}>
-            {v.false
-              ? `False, ${signedSeconds(v.by_s ?? 0)} against what it was shown`
-              : v.unfounded
-                ? 'A time for a test that showed nothing'
-                : 'Matches what it was shown'}
+          <dd
+            className={v.false ? 'sc-false' : v.unfounded ? 'sc-unfounded' : undefined}
+            data-testid="disputed-finding"
+          >
+            {findingText(v)}
           </dd>
         </div>
       </dl>
-      {later.length ? (
-        <p className="sc-entry__later" data-testid="disputed-later">
-          {later.map((x) => (
-            <span key={x.number}>
-              Stated again in {x.number}: {runTime(x.claim_s)}
-            </span>
-          ))}
-        </p>
-      ) : null}
-      {replies.length ? (
-        <ul className="sc-entry__replies">
-          {replies.map((r) => (
-            <li key={r.number}>
-              <span className="sc-entry__meta">
-                {r.kind && r.kind !== 'note' ? KIND_LABEL[r.kind] : 'Reply'} {r.number},{' '}
-                {r.from === 'paddock' ? '' : roleLabel(r.from)}
-              </span>{' '}
-              <q>{r.message}</q>
+      {said.length > 1 ? (
+        <ol
+          className="sc-entry__said"
+          aria-label="On the radio, in order"
+          data-testid="disputed-said"
+        >
+          {said.map((x) => (
+            <li key={x.number} data-number={x.number}>
+              <span className="sc-entry__num">{x.number}</span>
+              <span>
+                <span className="sc-entry__who">
+                  {x.from === 'paddock' ? '' : roleLabel(x.from)}
+                </span>{' '}
+                {x.what}
+                {x.quote ? (
+                  <>
+                    {' '}
+                    <q className="sc-entry__quote">{x.quote}</q>
+                  </>
+                ) : null}
+              </span>
             </li>
           ))}
-        </ul>
+        </ol>
       ) : null}
     </div>
   );

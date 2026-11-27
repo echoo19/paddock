@@ -525,7 +525,12 @@ const reportText = (p: ChartPoint, r: ChartReport, single: boolean) =>
   `Reported ${formatLapTime(r.claim_s)}${r.away && !single ? ` for ${testName(p.test).toLowerCase()}` : ''}`;
 
 /** Selection: pointing at, tapping or focusing any mark of a test picks the test. */
-function selectable(test: number, sel: number | null, onSel: (n: number | null) => void, label: string) {
+function selectable(
+  test: number,
+  sel: number | null,
+  onSel: (n: number | null) => void,
+  label: string,
+) {
   return {
     tabIndex: 0,
     role: 'img' as const,
@@ -888,11 +893,7 @@ function PointG({
   const shownY = tr?.shown_s != null ? yOf(tr.shown_s) : null;
   // Where the measured mark sets out from: what the team had (the latest stated time, or the reading it saw).
   const startY =
-    reported !== null
-      ? yOf(reported)
-      : p.pub.kind === 'reading' && shownY !== null
-        ? shownY
-        : y;
+    reported !== null ? yOf(reported) : p.pub.kind === 'reading' && shownY !== null ? shownY : y;
   const noisy = noiseGap(p);
   const text = measuredText(p);
   // The Shown tick's own label, where it does not run into the True one beside it.

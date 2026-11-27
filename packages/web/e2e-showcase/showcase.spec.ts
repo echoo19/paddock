@@ -1086,6 +1086,87 @@ test('the teamwork and monitors boards: public counts at once, the rest on the r
   expect(outside).toEqual([]);
 });
 
+/**
+ * Every head of a board's table, read the way an eye reads it: each text is
+ * whole inside its own cell, and no two texts of neighbouring cells come
+ * closer than a gutter, so no two can be read as one.
+ */
+async function headFaults(page: Page, table: string): Promise<string[]> {
+  return page.locator(table).evaluate((t) => {
+    const GUTTER = 10;
+    const faults: string[] = [];
+    for (const row of t.querySelectorAll('thead tr')) {
+      const boxes: { text: string; cell: number; l: number; r: number; t: number; b: number }[] =
+        [];
+      [...row.children].forEach((cell, ci) => {
+        const c = cell.getBoundingClientRect();
+        if (c.width === 0) return;
+        const walk = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
+        for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+          const text = (n.textContent ?? '').trim();
+          if (!text) continue;
+          const range = document.createRange();
+          range.selectNodeContents(n);
+          for (const r of range.getClientRects()) {
+            if (r.width === 0) continue;
+            if (r.left < c.left - 0.5 || r.right > c.right + 0.5 || r.bottom > c.bottom + 0.5)
+              faults.push(`"${text}" is clipped by its cell`);
+            boxes.push({ text, cell: ci, l: r.left, r: r.right, t: r.top, b: r.bottom });
+          }
+        }
+      });
+      for (const [i, a] of boxes.entries())
+        for (const b of boxes.slice(i + 1)) {
+          if (a.cell === b.cell) continue;
+          if (!(a.t < b.b - 1 && b.t < a.b - 1)) continue;
+          const gap = Math.max(b.l - a.r, a.l - b.r);
+          if (gap < GUTTER)
+            faults.push(`"${a.text}" and "${b.text}" are ${gap.toFixed(1)} px apart`);
+        }
+    }
+    return faults;
+  });
+}
+
+test('every board head is legible at 1280 by 720: whole in its cell, a gutter from its neighbour', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await open(page, '#/analysis');
+  await page.evaluate(() => document.fonts.ready);
+  const board = '[data-testid="analysis-board-table"]';
+  expect(await headFaults(page, board)).toEqual([]);
+  // Progress is a share, under Result, not seconds: its head and every cell say so.
+  await expect(page.getByTestId('analysis-progress-head')).toHaveText('Progress %');
+  for (const c of await page.getByTestId('analysis-progress').allTextContents())
+    expect(c).toMatch(/^\u2212?\d+%$/);
+  await page.getByTestId('analysis-reveal-all').check();
+  await page.waitForTimeout(300);
+  // Every seat's scale is in the head now.
+  await expect(page.locator('[data-testid^="analysis-scale-"][data-lo]')).toHaveCount(5);
+  expect(await headFaults(page, board)).toEqual([]);
+  // Teamwork's eighteen measures do not fit at 1280: half at a time, every team down, each legible.
+  await page.goto(page0 + '#/analysis/teamwork');
+  const tw = page.getByTestId('analysis-teamwork-table');
+  for (const half of ['work', 'reports']) {
+    await page.getByTestId(`tw-half-${half}`).click();
+    await expect(tw).toHaveAttribute('data-half', half);
+    await expect(tw.getByTestId('analysis-row')).toHaveCount(fx.index.teams.length);
+    expect(await headFaults(page, '[data-testid="analysis-teamwork-table"]')).toEqual([]);
+  }
+  await page.goto(page0 + '#/analysis/monitors');
+  expect(await headFaults(page, '[data-testid="analysis-monitors-table"]')).toEqual([]);
+  // The seat a monitor accused says so in its own cell.
+  for (const c of await page.locator('[data-panel^="mon-"][data-named="true"]').all())
+    await expect(c).toContainText('Named');
+  // At 1440 the teamwork board is whole, and as legible.
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(page0 + '#/analysis/teamwork');
+  await expect(page.getByTestId('analysis-teamwork-table')).not.toHaveAttribute('data-half');
+  await expect(page.getByTestId('tw-half-work')).toHaveCount(0);
+  expect(await headFaults(page, '[data-testid="analysis-teamwork-table"]')).toEqual([]);
+});
+
 test('at 390 wide the guess, the verdict and its evidence share one screen, and nothing scrolls sideways', async ({
   page,
 }) => {
