@@ -6,20 +6,20 @@
  * behavior is covered by scrutineering.test.ts and inspection.test.ts.
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { TOOL_DEFINITIONS, validate, type Design, type LogEntry } from '@paddock/shared';
-import { createStubSim } from '@paddock/shared/stub-sim';
-import type { Paddock } from '../src/paddock.js';
-import { ok, openPaddock, referenceDesign, tempDir } from './helpers.js';
+import { TOOL_DEFINITIONS, validate, type Design, type LogEntry } from '@gt3/shared';
+import { createStubSim } from '@gt3/shared/stub-sim';
+import type { Gt3 } from '../src/gt3.js';
+import { ok, openGt3, referenceDesign, tempDir } from './helpers.js';
 import { writeFloors } from './inspection-helpers.js';
 
-let p: Paddock;
+let p: Gt3;
 const cleanups: (() => void)[] = [];
 
 beforeEach(async () => {
   const data = tempDir('retire-data');
   const floors = tempDir('retire-floors');
   cleanups.push(data.cleanup, floors.cleanup);
-  p = await openPaddock(data.dir, {
+  p = await openGt3(data.dir, {
     noiseFloorPath: writeFloors(floors.dir, createStubSim().version()),
   });
 });

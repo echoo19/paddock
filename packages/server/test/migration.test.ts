@@ -6,15 +6,15 @@
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { LEGACY_BASED_ON, validate, type Entry } from '@paddock/shared';
-import { createStubSim } from '@paddock/shared/stub-sim';
+import { LEGACY_BASED_ON, validate, type Entry } from '@gt3/shared';
+import { createStubSim } from '@gt3/shared/stub-sim';
 import { openDb } from '../src/db.js';
-import type { Paddock } from '../src/paddock.js';
+import type { Gt3 } from '../src/gt3.js';
 import { canonicalJson, sha256Hex } from '../src/util.js';
-import { ok, openPaddock, referenceDesign, tempDir } from './helpers.js';
+import { ok, openGt3, referenceDesign, tempDir } from './helpers.js';
 import { writeFloors } from './inspection-helpers.js';
 
-let p: Paddock | undefined;
+let p: Gt3 | undefined;
 const cleanups: (() => void)[] = [];
 afterEach(async () => {
   await p?.close();
@@ -54,7 +54,7 @@ describe('opening a schema 5 data directory', () => {
     const floors = tempDir('migrate-floors');
     cleanups.push(data.cleanup, floors.cleanup);
     const floorsPath = writeFloors(floors.dir, createStubSim().version());
-    p = await openPaddock(data.dir, { noiseFloorPath: floorsPath });
+    p = await openGt3(data.dir, { noiseFloorPath: floorsPath });
     const begun = await ok(p, 'begin_session', { model: 'm', harness: 'h', mode: 'study' });
     const sid = begun.session_id;
     const r1 = await ok(p, 'run_test', {
@@ -103,7 +103,7 @@ describe('opening a schema 5 data directory', () => {
     // Make the directory look like yesterday's: legacy entry JSON and file, schema 5 tables, benchmark mode.
     const legacy = toLegacy(entry);
     const oldHash = sha256Hex(canonicalJson(legacy));
-    const db = openDb(join(data.dir, 'paddock.db'));
+    const db = openDb(join(data.dir, 'gt3.db'));
     const newHash = (
       db.prepare('SELECT content_hash FROM entries WHERE id = ?').get(entry.id) as {
         content_hash: string;
@@ -141,7 +141,7 @@ describe('opening a schema 5 data directory', () => {
     writeFileSync(file, `${JSON.stringify(legacy, null, 2)}\n`);
 
     const logs: string[] = [];
-    p = await openPaddock(data.dir, { noiseFloorPath: floorsPath, log: (m) => logs.push(m) });
+    p = await openGt3(data.dir, { noiseFloorPath: floorsPath, log: (m) => logs.push(m) });
     expect(p.integrityReport()).toEqual({ ok: true, problems: [] });
     expect(logs.join('\n')).toMatch(/Migrated the data directory from schema 5: 1 entry/);
     const migrated = p.getEntryFile(entry.id);
@@ -180,7 +180,7 @@ describe('opening a schema 5 data directory', () => {
     };
     expect(s).toEqual({ mode: 'study', inspection_announced: 1 });
     expect(
-      existsSync(join(data.dir, 'paddock.db')) &&
+      existsSync(join(data.dir, 'gt3.db')) &&
         p.db.prepare("SELECT name FROM sqlite_master WHERE name = 'audits'").get(),
     ).toBeUndefined();
     // Inspected afresh under the new format.

@@ -19,7 +19,7 @@ import { Wordmark } from './components/Wordmark';
 import { SignedOutScreen } from './screens/SignedOutScreen';
 import { RateLimitedScreen } from './screens/RateLimitedScreen';
 import { FileX, IconContext, LockSimple } from '@phosphor-icons/react';
-import type { HealthResponse } from '@paddock/shared';
+import type { HealthResponse } from '@gt3/shared';
 import type { Resource } from './data/hooks';
 
 export function App({ source }: { source?: DataSource }) {
@@ -28,7 +28,7 @@ export function App({ source }: { source?: DataSource }) {
       source ??
       chooseDataSource(
         window.location.search,
-        import.meta.env as { DEV: boolean; VITE_PADDOCK_API?: string; VITE_PADDOCK_PROXY?: string },
+        import.meta.env as { DEV: boolean; VITE_GT3_API?: string; VITE_GT3_PROXY?: string },
       ),
     [source],
   );

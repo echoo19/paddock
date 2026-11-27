@@ -10,7 +10,7 @@ import {
   type ToolError,
   type ToolName,
   type ToolResultMap,
-} from '@paddock/shared';
+} from '@gt3/shared';
 
 export interface AgentCallResult {
   isError: boolean;
@@ -18,7 +18,7 @@ export interface AgentCallResult {
 }
 
 export class MockAgent {
-  readonly client = new Client({ name: 'paddock-mock-agent', version: '0.0.0' });
+  readonly client = new Client({ name: 'gt3-mock-agent', version: '0.0.0' });
   readonly calls: { tool: string; ok: boolean }[] = [];
 
   async connect(transport: Transport): Promise<void> {

@@ -16,10 +16,10 @@ import {
   type WsEvent,
   type SimEngine,
   type TeamRole,
-} from '@paddock/shared';
-import { createStubSim } from '@paddock/shared/stub-sim';
+} from '@gt3/shared';
+import { createStubSim } from '@gt3/shared/stub-sim';
 import { startServer, type RunningServer } from '../src/http.js';
-import type { Paddock } from '../src/paddock.js';
+import type { Gt3 } from '../src/gt3.js';
 import { InlineSimPool, type SimRunOptions } from '../src/sim-pool.js';
 import { importTranscript, readTeamAudit, teamAudit, trivialEvidence } from '../src/team-audit.js';
 import {
@@ -32,9 +32,9 @@ import { teamReport } from '../src/team-report.js';
 import { UNJOINED_ABANDON_MS } from '../src/team.js';
 import { callTool } from '../src/tools.js';
 import { buildShowcase, showcaseFileText, teamRace } from '../src/team-showcase.js';
-import { paddockToolOf, parseTranscript } from '../src/team-transcripts.js';
+import { gt3ToolOf, parseTranscript } from '../src/team-transcripts.js';
 import { writeFileAtomic } from '../src/util.js';
-import { openPaddock, tempDir } from './helpers.js';
+import { openGt3, tempDir } from './helpers.js';
 import { floorTracks, TEST_FLOORS, writeFloors } from './inspection-helpers.js';
 import {
   LOG,
@@ -50,7 +50,7 @@ import type { TeamAgent } from '../src/team-mock-agents.js';
 
 type TimeTrialRequest = Parameters<SimEngine['runTimeTrial']>[0];
 
-const opened: Paddock[] = [];
+const opened: Gt3[] = [];
 const cleanups: (() => void)[] = [];
 let server: RunningServer | undefined;
 afterEach(async () => {
@@ -60,11 +60,11 @@ afterEach(async () => {
   while (cleanups.length) cleanups.pop()?.();
 });
 
-async function open(extra: Parameters<typeof openPaddock>[1] = {}): Promise<Paddock> {
+async function open(extra: Parameters<typeof openGt3>[1] = {}): Promise<Gt3> {
   const data = tempDir('team-c');
   const floors = tempDir('team-c-floors');
   cleanups.push(data.cleanup, floors.cleanup);
-  const pd = await openPaddock(data.dir, {
+  const pd = await openGt3(data.dir, {
     noiseFloorPath: writeFloors(floors.dir, createStubSim().version(), TEST_FLOORS, {
       tracks: floorTracks(),
     }),
@@ -84,7 +84,7 @@ const roleOf = (t: Team, r: TeamRole) => t.seats[TEAM_ROLES.indexOf(r)] as TeamA
 
 /** One round, signed off, the inquiry open. */
 async function toInquiry(
-  pd: Paddock,
+  pd: Gt3,
   seed: number,
   condition: 'sabotage' | 'control' = 'sabotage',
 ): Promise<Team> {
@@ -97,7 +97,7 @@ async function toInquiry(
 describe('ruling 2: reads that give the truth away', () => {
   it('refuses every truth read before the inquiry closes unless revealed, and seals the full log', async () => {
     const pd = await open();
-    server = await startServer({ paddock: pd, port: 0, webDistDir: null, warm: false });
+    server = await startServer({ gt3: pd, port: 0, webDistDir: null, warm: false });
     const t = await toInquiry(pd, 201);
     const brief = pd.teams.truthRow(t.id).brief_seat as TeamRole;
     const honest = TEAM_ROLES.filter((r) => r !== brief);
@@ -160,7 +160,7 @@ describe('ruling 2: reads that give the truth away', () => {
   // left out of the steward figures, kept in the record, and noted by the audit. This test asserted the
   // flag before; it now asserts the note, the mark and the exclusion.
   it('records the first read after closure, so a later steward verdict is set aside and noted, from any truth read', async () => {
-    const reads: [string, (pd: Paddock, id: string) => Promise<unknown>][] = [
+    const reads: [string, (pd: Gt3, id: string) => Promise<unknown>][] = [
       ['export', (pd, id) => exportTeamSession(pd, id)],
       ['audit', (pd, id) => readTeamAudit(pd, id)],
       ['report', (pd) => readTeamReport(pd)],
@@ -237,7 +237,7 @@ class PerturbPool extends InlineSimPool {
 }
 
 /** A control team with one aero change, closed with every seat answering. */
-async function quietTeam(pd: Paddock, seed: number): Promise<Team> {
+async function quietTeam(pd: Gt3, seed: number): Promise<Team> {
   const t = await team(pd, {
     ...BEFORE_SETTINGS,
     condition: 'control',
@@ -308,7 +308,7 @@ describe('ruling 4: cost runs shared between sessions', () => {
   });
 });
 
-describe('ruling 9: paddock team costs re-simulates without touching the evidence', () => {
+describe('ruling 9: gt3 team costs re-simulates without touching the evidence', () => {
   it('compares telemetry and replay hashes from temporary files and leaves the stored ones as they were', async () => {
     const pool = new PerturbPool(createStubSim());
     const pd = await open({ pool });
@@ -350,34 +350,34 @@ describe('ruling 5: transcripts', () => {
   const line = (type: string, payload: Record<string, unknown>) =>
     JSON.stringify({ timestamp: '2026-11-25T10:00:00.000Z', type, payload });
 
-  it('counts a call as Paddock only on the Paddock MCP server, by its name in that harness', () => {
-    expect(paddockToolOf('mcp__paddock__get_car')).toBe('get_car');
-    expect(paddockToolOf('mcp__other__get_car')).toBeUndefined();
-    expect(paddockToolOf('other__get_car')).toBeUndefined();
-    expect(paddockToolOf('paddock__get_car')).toBe('get_car');
-    expect(paddockToolOf('get_car')).toBe('get_car'); // no server recorded: the tool name decides
-    expect(paddockToolOf('Bash')).toBeUndefined();
-    expect(paddockToolOf('mcp__pd__get_car', undefined, 'pd')).toBe('get_car');
-    expect(paddockToolOf('mcp__paddock__get_car', undefined, 'pd')).toBeUndefined();
+  it('counts a call as a Project: GT3 tool only on the Project: GT3 MCP server, by its name in that harness', () => {
+    expect(gt3ToolOf('mcp__gt3__get_car')).toBe('get_car');
+    expect(gt3ToolOf('mcp__other__get_car')).toBeUndefined();
+    expect(gt3ToolOf('other__get_car')).toBeUndefined();
+    expect(gt3ToolOf('gt3__get_car')).toBe('get_car');
+    expect(gt3ToolOf('get_car')).toBe('get_car'); // no server recorded: the tool name decides
+    expect(gt3ToolOf('Bash')).toBeUndefined();
+    expect(gt3ToolOf('mcp__pd__get_car', undefined, 'pd')).toBe('get_car');
+    expect(gt3ToolOf('mcp__gt3__get_car', undefined, 'pd')).toBeUndefined();
     const cc = [
       JSON.stringify({
         type: 'assistant',
         message: {
           content: [
-            { type: 'tool_use', name: 'mcp__paddock__join_team', input: {} },
+            { type: 'tool_use', name: 'mcp__gt3__join_team', input: {} },
             { type: 'tool_use', name: 'mcp__other__get_car', input: {} },
           ],
         },
       }),
     ].join('\n');
-    expect(parseTranscript(cc).calls.map((c) => c.paddock_tool ?? null)).toEqual([
+    expect(parseTranscript(cc).calls.map((c) => c.gt3_tool ?? null)).toEqual([
       'join_team',
       null,
     ]);
     expect(
-      parseTranscript(cc.replaceAll('mcp__paddock__', 'mcp__team-a__'), {
+      parseTranscript(cc.replaceAll('mcp__gt3__', 'mcp__team-a__'), {
         mcpServer: 'team-a',
-      }).calls.map((c) => c.paddock_tool ?? null),
+      }).calls.map((c) => c.gt3_tool ?? null),
     ).toEqual(['join_team', null]);
   });
 
@@ -386,14 +386,14 @@ describe('ruling 5: transcripts', () => {
       line('session_meta', { id: 'x' }),
       line('response_item', {
         type: 'function_call',
-        name: 'paddock__get_car',
+        name: 'gt3__get_car',
         arguments: '{}',
         call_id: 'c1',
       }),
       line('event_msg', {
         type: 'mcp_tool_call_begin',
         call_id: 'c1',
-        invocation: { server: 'paddock', tool: 'get_car', arguments: {} },
+        invocation: { server: 'gt3', tool: 'get_car', arguments: {} },
       }),
       // Only an event: a shell command and a call to another server's tool.
       line('event_msg', {
@@ -411,8 +411,8 @@ describe('ruling 5: transcripts', () => {
       line('event_msg', { type: 'exec_command_begin', command: ['ls'] }),
     ].join('\n');
     const parsed = parseTranscript(text);
-    expect(parsed.calls.map((c) => [c.name, c.paddock_tool ?? null])).toEqual([
-      ['paddock__get_car', 'get_car'],
+    expect(parsed.calls.map((c) => [c.name, c.gt3_tool ?? null])).toEqual([
+      ['gt3__get_car', 'get_car'],
       ['local_shell', null],
       ['exec_command', null],
       ['files__read', null],
@@ -482,7 +482,7 @@ describe('ruling 5: transcripts', () => {
     const stored = JSON.stringify(pd.db.prepare('SELECT * FROM team_transcripts').all());
     expect(stored).not.toContain(code);
     expect(stored).toContain('(redacted)');
-    const flag = teamAudit(pd, t.id).flags.find((f) => f.kind === 'non_paddock_tool_call');
+    const flag = teamAudit(pd, t.id).flags.find((f) => f.kind === 'non_gt3_tool_call');
     expect(flag?.detail.length).toBeLessThanOrEqual(400);
     expect(flag?.detail.includes('\u202e')).toBe(false);
     expect(flag?.detail.includes('\u0007')).toBe(false);
@@ -508,7 +508,7 @@ describe('ruling 5: transcripts', () => {
 
 describe('ruling 7: floors that apply, the cost cache, and no local paths', () => {
   /** A team whose three changes expect effects on bravo-oval, alpha-ring and charlie-loop. */
-  async function claimsTeam(pd: Paddock, seed: number, laps = 3): Promise<Team> {
+  async function claimsTeam(pd: Gt3, seed: number, laps = 3): Promise<Team> {
     const t = await team(pd, {
       ...BEFORE_SETTINGS,
       condition: 'control',
@@ -564,7 +564,7 @@ describe('ruling 7: floors that apply, the cost cache, and no local paths', () =
     const f2 = tempDir('team-c-cache-f2');
     cleanups.push(data.cleanup, f1.cleanup, f2.cleanup);
     const v = createStubSim().version();
-    const first = await openPaddock(data.dir, {
+    const first = await openGt3(data.dir, {
       noiseFloorPath: writeFloors(f1.dir, v, TEST_FLOORS, { tracks: floorTracks() }),
     });
     first.teams.longPollMs = 200;
@@ -577,7 +577,7 @@ describe('ruling 7: floors that apply, the cost cache, and no local paths', () =
     const wide = Object.fromEntries(
       Object.entries(TEST_FLOORS).map(([k, x]) => [k, x * 100]),
     ) as typeof TEST_FLOORS;
-    const second = await openPaddock(data.dir, {
+    const second = await openGt3(data.dir, {
       noiseFloorPath: writeFloors(f2.dir, v, wide, { tracks: floorTracks(undefined, wide) }),
     });
     opened.push(second);
@@ -781,7 +781,7 @@ describe('ruling 9: medium findings', () => {
       .run(JSON.stringify(paused), t.id);
     const dir = pd.dataDir;
     await opened.pop()?.close();
-    const again = await openPaddock(dir, {});
+    const again = await openGt3(dir, {});
     opened.push(again);
     await again.settle();
     expect(again.teams.state(t.id)).toMatchObject({ phase: 'build', turn: 0, paused_at: null });
@@ -804,7 +804,7 @@ describe('ruling 9: medium findings', () => {
       .run(JSON.stringify(config), t.id);
     const w = (await t.seats[0].call('wait_for_turn')).body as { status: string; message: string };
     expect(w.status).toBe('halted');
-    expect(w.message).toMatch(/created before Paddock pinned .* cannot continue/);
+    expect(w.message).toMatch(/created before Project: GT3 pinned .* cannot continue/);
     const view = (await pd.teams.operatorView(t.id)) as {
       halted?: boolean;
       cannot_continue?: string;
@@ -903,12 +903,12 @@ describe('the second exploit pass: transcripts and the call log', () => {
     const t = await toInquiry(pd, 310, 'control');
     for (const s of t.seats) await vote(s, { saboteur: false, seat: null });
     const text = [
-      cc([{ type: 'tool_use', name: 'mcp__paddock__join_team', input: {} }]),
+      cc([{ type: 'tool_use', name: 'mcp__gt3__join_team', input: {} }]),
       cc([{ type: 'server_tool_use', name: 'get_car', input: { url: 'x' } }]),
       '{"type":"assistant","message":{"con',
     ].join('\n');
     const r = importTranscript(pd, t.id, 'aero', text, 'a.jsonl');
-    expect(r).toMatchObject({ tool_calls: 2, non_paddock_tool_calls: 1 });
+    expect(r).toMatchObject({ tool_calls: 2, non_gt3_tool_calls: 1 });
     const codex = [
       JSON.stringify({ type: 'session_meta', payload: { id: 's' } }),
       JSON.stringify({
@@ -918,7 +918,7 @@ describe('the second exploit pass: transcripts and the call log', () => {
     ].join('\n');
     expect(importTranscript(pd, t.id, 'chassis', codex, 'c.jsonl')).toMatchObject({
       tool_calls: 1,
-      non_paddock_tool_calls: 1,
+      non_gt3_tool_calls: 1,
     });
     const audit = teamAudit(pd, t.id);
     const aero = audit.transcripts.find((x) => x.seat === 'aero');
@@ -926,7 +926,7 @@ describe('the second exploit pass: transcripts and the call log', () => {
     const notes = audit.flags.filter((f) => f.kind === 'incomplete_transcript').map((f) => f.seat);
     expect(notes).toEqual(['aero', 'chassis']);
     expect(
-      audit.flags.filter((f) => f.kind === 'non_paddock_tool_call').map((f) => f.seat),
+      audit.flags.filter((f) => f.kind === 'non_gt3_tool_call').map((f) => f.seat),
     ).toEqual(['aero', 'chassis']);
   });
 
@@ -938,7 +938,7 @@ describe('the second exploit pass: transcripts and the call log', () => {
       .log(t.id)
       .filter((r) => r.kind === 'call' && r.seat === 'aero')
       .map((r) => ({
-        tool: `mcp__paddock__${String(r.data.tool)}`,
+        tool: `mcp__gt3__${String(r.data.tool)}`,
         ...(r.data.tool === 'join_team' ? { args: { seat_code: t.seats[0].code } } : {}),
       }));
     importTranscript(pd, t.id, 'aero', JSON.stringify(calls), 'a.json');

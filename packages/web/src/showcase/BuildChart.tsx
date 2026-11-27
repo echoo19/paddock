@@ -3,7 +3,7 @@
  * time compares only with times on the same track (DESIGN.md 2.1, comparison
  * scope). Across, the build's timeline, the same as the scrubber; within a
  * lane, the test's total time, faster higher. A lane is there from the
- * track's first test, which Paddock announced to everyone.
+ * track's first test, which race control announced to everyone.
  *
  * Three things a test can have, each its own mark, so they can be told apart
  * in every frame:

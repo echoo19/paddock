@@ -1,4 +1,4 @@
-import type { WsEvent } from '@paddock/shared';
+import type { WsEvent } from '@gt3/shared';
 
 export type EventListener = (event: WsEvent) => void;
 

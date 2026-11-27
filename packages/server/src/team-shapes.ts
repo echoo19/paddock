@@ -14,7 +14,7 @@ import type {
   TeamTest,
   TeamTestView,
   LogEntry,
-} from '@paddock/shared';
+} from '@gt3/shared';
 
 export interface TeamLogRow {
   seq: number;
@@ -159,7 +159,7 @@ export function radioOf(row: TeamLogRow): TeamRadioMessage {
     seq: row.seq,
     number: d.number as number,
     from,
-    ...(from === 'paddock' && row.seat && row.seat !== 'steward'
+    ...(from === 'race_control' && row.seat && row.seat !== 'steward'
       ? { about: row.seat as TeamRole }
       : {}),
     round: d.round as number,

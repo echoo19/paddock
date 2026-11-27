@@ -1,4 +1,4 @@
-import { escapeUnsafe } from '@paddock/shared';
+import { escapeUnsafe } from '@gt3/shared';
 import { PRODUCT_NAME } from '../lib/brand';
 import {
   Archive,
@@ -13,7 +13,7 @@ import {
   type Icon,
 } from '@phosphor-icons/react';
 import { useState, type ReactNode } from 'react';
-import type { EntryAgent } from '@paddock/shared';
+import type { EntryAgent } from '@gt3/shared';
 import type { BaselineKind, EntrySummary } from '../data/types';
 
 /**
@@ -180,7 +180,7 @@ export function ErrorState({
         <WarningOctagon className="state__glyph" aria-hidden="true" />
         <h2 className="state__title">Not signed in</h2>
         <p className="state__detail">
-          Open {PRODUCT_NAME} at the address <code className="mono">paddock start</code> prints.
+          Open {PRODUCT_NAME} at the address <code className="mono">gt3 start</code> prints.
         </p>
         {onRetry ? (
           <button type="button" className="btn btn--sm" onClick={onRetry}>
@@ -190,7 +190,7 @@ export function ErrorState({
       </div>
     );
   }
-  const unreachable = /reach the Paddock server/.test(error.message);
+  const unreachable = /reach the Project: GT3 server/.test(error.message);
   return (
     <div className="state state--error" role="alert" data-testid="error-state">
       <WarningOctagon className="state__glyph" aria-hidden="true" />
@@ -198,7 +198,7 @@ export function ErrorState({
       <p className="state__detail">{error.message}</p>
       {unreachable ? (
         <p className="state__detail">
-          Start it with <code className="mono">npx paddock</code>, or{' '}
+          Start it with <code className="mono">npx gt3</code>, or{' '}
           <a href="?fixtures=1#/">open the sample data</a>
         </p>
       ) : null}

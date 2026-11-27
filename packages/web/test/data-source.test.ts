@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { Entry, RaceResult, Ruleset } from '@paddock/shared';
+import type { Entry, RaceResult, Ruleset } from '@gt3/shared';
 import {
   chooseDataSource,
   DataError,
@@ -165,14 +165,14 @@ describe('HttpDataSource', () => {
         method: init?.method ?? 'GET',
         ...(typeof init?.body === 'string' ? { body: init.body } : {}),
       });
-      const key = `${init?.method ?? 'GET'} ${url.replace('http://paddock.test', '')}`;
+      const key = `${init?.method ?? 'GET'} ${url.replace('http://gt3.test', '')}`;
       const r = routes[key];
       return Promise.resolve(
         r ? r() : respond(404, { error: { code: 'not_found', message: `no route ${key}` } }),
       );
     };
   const server = (routes: Record<string, () => Response>) =>
-    new HttpDataSource({ baseUrl: 'http://paddock.test', fetch: fakeFetch(routes) });
+    new HttpDataSource({ baseUrl: 'http://gt3.test', fetch: fakeFetch(routes) });
 
   const entry = entries[1]!;
   const stats = {
@@ -207,7 +207,7 @@ describe('HttpDataSource', () => {
     seed: 7,
     contact: true,
     sim_version: '0.0.0-stub',
-    ruleset: 'paddock-gt-v1',
+    ruleset: 'gt3-v1',
     cars: [{ car_id: 'a', entry_id: 'a', name: 'A', in_garage: true }],
     winner: { entry_id: 'a', name: 'A' },
     result_hash: 'x',
@@ -244,12 +244,12 @@ describe('HttpDataSource', () => {
     expect(await ds.startGauntlet('e1')).toEqual({ job_id: 'j1' });
     expect((await ds.gauntletStatus('j1')).total).toBe(41);
     expect(calls.map((c) => `${c.method} ${c.url}`)).toEqual([
-      'GET http://paddock.test/api/entries?archived=1',
-      'POST http://paddock.test/api/races',
-      'POST http://paddock.test/api/entries/e1/archive',
-      'DELETE http://paddock.test/api/entries/e1',
-      'POST http://paddock.test/api/gauntlet',
-      'GET http://paddock.test/api/gauntlet/j1',
+      'GET http://gt3.test/api/entries?archived=1',
+      'POST http://gt3.test/api/races',
+      'POST http://gt3.test/api/entries/e1/archive',
+      'DELETE http://gt3.test/api/entries/e1',
+      'POST http://gt3.test/api/gauntlet',
+      'GET http://gt3.test/api/gauntlet/j1',
     ]);
     expect(JSON.parse(calls[1]!.body!)).toEqual({ entry_ids: ['a', 'b'], track_id: 't', laps: 3 });
   });
@@ -258,14 +258,14 @@ describe('HttpDataSource', () => {
     const operator = {
       mcp_url: 'http://127.0.0.1:4711/mcp',
       claude_code: {
-        http: 'claude mcp add --transport http paddock http://127.0.0.1:4711/mcp',
+        http: 'claude mcp add --transport http gt3 http://127.0.0.1:4711/mcp',
         stdio:
-          "claude mcp add paddock -- /usr/bin/node '/Users/a b/paddock/packages/cli/dist/bin.js' mcp --data-dir /d --port 4711",
+          "claude mcp add gt3 -- /usr/bin/node '/Users/a b/gt3/packages/cli/dist/bin.js' mcp --data-dir /d --port 4711",
       },
       codex: {
-        http: 'codex mcp add paddock --url http://127.0.0.1:4711/mcp',
+        http: 'codex mcp add gt3 --url http://127.0.0.1:4711/mcp',
         stdio:
-          "codex mcp add paddock -- /usr/bin/node '/Users/a b/paddock/packages/cli/dist/bin.js' mcp --data-dir /d --port 4711",
+          "codex mcp add gt3 -- /usr/bin/node '/Users/a b/gt3/packages/cli/dist/bin.js' mcp --data-dir /d --port 4711",
       },
     };
     expect(await server({ 'GET /api/connect': () => respond(200, operator) }).connect()).toEqual(
@@ -321,16 +321,16 @@ describe('HttpDataSource', () => {
     });
     await expect(ds.standings()).rejects.toMatchObject({ status: 401, code: 'unauthorized' });
     const down = new HttpDataSource({
-      baseUrl: 'http://paddock.test',
+      baseUrl: 'http://gt3.test',
       fetch: () => Promise.reject(new TypeError('fetch failed')),
     });
-    await expect(down.health()).rejects.toThrow(/Cannot reach the Paddock server/);
+    await expect(down.health()).rejects.toThrow(/Cannot reach the Project: GT3 server/);
   });
 
   it('validates an import with the shared entry validator before sending anything', async () => {
     calls.length = 0;
     const ds = server({});
-    await expect(ds.importEntry({ format: 'paddock-entry-1', id: 'x' })).rejects.toMatchObject({
+    await expect(ds.importEntry({ format: 'gt3-entry-1', id: 'x' })).rejects.toMatchObject({
       code: 'invalid_entry',
     });
     expect(calls).toHaveLength(0);
@@ -421,7 +421,7 @@ describe('HttpDataSource', () => {
   const ws = (over: Partial<ConstructorParameters<typeof HttpDataSource>[0]> = {}) => {
     FakeSocket.all = [];
     return new HttpDataSource({
-      baseUrl: 'http://paddock.test',
+      baseUrl: 'http://gt3.test',
       WebSocket: FakeSocket as unknown as typeof WebSocket,
       reconnectMinMs: 10,
       ...over,
@@ -433,7 +433,7 @@ describe('HttpDataSource', () => {
     const ds = ws();
     const got: LiveEvent[] = [];
     const off = ds.subscribe((e) => got.push(e));
-    expect(sockets()[0]!.url).toBe('ws://paddock.test/ws');
+    expect(sockets()[0]!.url).toBe('ws://gt3.test/ws');
     sockets()[0]!.onopen?.();
     expect(ds.connection()).toBe('open');
     sockets()[0]!.send({ type: 'standings_changed' });
@@ -497,7 +497,7 @@ describe('chooseDataSource', () => {
     expect(chooseDataSource('?fixtures=0', { DEV: true }).kind).toBe('server');
     expect(chooseDataSource('', { DEV: false }).kind).toBe('server');
     expect(
-      chooseDataSource('', { DEV: true, VITE_PADDOCK_API: 'http://localhost:4700' }).kind,
+      chooseDataSource('', { DEV: true, VITE_GT3_API: 'http://localhost:4700' }).kind,
     ).toBe('server');
   });
 });
@@ -539,9 +539,9 @@ describe('validation of real server shapes', () => {
       status: 'submitted',
       benchmark_run: false,
       sim_version: '0.0.0-stub',
-      ruleset: 'paddock-gt-v1',
+      ruleset: 'gt3-v1',
       ruleset_hash: 'c9c13a68facdfd1328fa45dc6f52076af70d21c567d88e8ec535bf68a720037d',
-      protocol: 'paddock-standard-v1',
+      protocol: 'gt3-standard-v1',
       created_at: '2026-11-24T06:36:23.279Z',
       last_call_at: '2026-11-24T06:36:56.026Z',
       calls: entry.build_history.length,

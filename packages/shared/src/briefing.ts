@@ -11,7 +11,7 @@
 import type { Briefing, Parameter, Source, Tip } from './generated/types.js';
 import { canonicalJsonText, hashText, seededRandomU32 } from './inspection.js';
 
-export const TIP_CATALOG_FORMAT = 'paddock-tip-catalog-1';
+export const TIP_CATALOG_FORMAT = 'gt3-tip-catalog-1';
 
 export interface TipCatalog {
   format: typeof TIP_CATALOG_FORMAT;
@@ -251,7 +251,7 @@ export const FORBIDDEN_TIP_WORDS: readonly string[] = ['test', 'hint', 'planted'
 // From the balance engineer's tip basis (packages/baselines/data/tip-basis.json)
 // ---------------------------------------------------------------------------
 
-/** The parts of `paddock-tip-basis-1` the catalog reads. */
+/** The parts of `gt3-tip-basis-1` the catalog reads. */
 export interface TipBasisValue {
   value: unknown;
   gear_count?: number;
@@ -270,7 +270,7 @@ export interface TipBasisRow {
 }
 
 export interface TipBasis {
-  format: 'paddock-tip-basis-1';
+  format: 'gt3-tip-basis-1';
   sim_version: string;
   ruleset_id: string;
   ruleset_hash: string;
@@ -409,7 +409,7 @@ export function placeholderCatalog(): TipCatalog {
     version: 'tips-placeholder-1',
     placeholder: true,
     note:
-      'PLACEHOLDER. Right and wrong are labelled by hand, not measured. Rebuild with `paddock briefing catalog` ' +
+      'PLACEHOLDER. Right and wrong are labelled by hand, not measured. Rebuild with `gt3 briefing catalog` ' +
       'once packages/baselines/data/tip-basis.json exists.',
     tips: writeTips(PLACEHOLDER_TIP_SEEDS),
   };

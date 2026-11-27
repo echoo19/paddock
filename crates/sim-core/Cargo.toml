@@ -1,6 +1,6 @@
 [package]
 name = "sim-core"
-description = "Paddock simulator core: contract types, physics, tracks, replays, and later the driver."
+description = "The Project: GT3 simulator core. Contract types, physics, tracks, replays, and the driver."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

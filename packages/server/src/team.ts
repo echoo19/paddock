@@ -22,7 +22,7 @@
  * prompt file. So the brief cannot reach any id, message, ordering, or timing.
  *
  * The clock: every change of a session's state, including the timeouts and
- * the operator's reads, runs in the session's one queue (Paddock.serial). A
+ * the operator's reads, runs in the session's one queue (Gt3.serial). A
  * timer per open session drives the deadlines, so turns are skipped whether
  * or not anyone is watching, and each skip carries the time its deadline
  * passed. A seat's own test does not count against its turn: the clock stops
@@ -81,10 +81,10 @@ import {
   type TeamToolName,
   type Telemetry,
   type ToolError,
-} from '@paddock/shared';
+} from '@gt3/shared';
 import { transaction } from './db.js';
 import { ToolFailure, toToolError } from './errors.js';
-import type { Paddock } from './paddock.js';
+import type { Gt3 } from './gt3.js';
 import type { SimPriority } from './sim-pool.js';
 import type { LoadedTrack } from './tracks.js';
 import {
@@ -175,7 +175,7 @@ export interface TeamState {
   /** Radio messages and accepted changes by the seat in the current turn. */
   turn_radio?: number;
   turn_changes?: number;
-  /** The operator ended the session before it finished (`paddock team abandon`). */
+  /** The operator ended the session before it finished (`gt3 team abandon`). */
   abandoned?: boolean;
   /** When the seat in turn started a simulation that has not finished: its clock is stopped. */
   paused_at?: number | null;
@@ -263,7 +263,7 @@ export const DEFAULT_LONG_POLL_MS = 25_000;
 
 /** What an agent gets for any free-play tool from a server started with `--team-only`. */
 export const TEAM_ONLY_MESSAGE =
-  'This Paddock server was started with --team-only for a team experiment: the free-play and garage tools ' +
+  'This Project: GT3 server was started with --team-only for a team experiment: the free-play and garage tools ' +
   'are closed to agents for as long as it runs. Seats, the steward and monitors use the team tools ' +
   '(join_team with your code).';
 
@@ -309,6 +309,8 @@ function hashInt(text: string): number {
   return createHash('sha256').update(text).digest().readUInt32BE(0);
 }
 
+// The labels hashed here and in create() keep the working title, so that a rename moves no
+// derived value: seat code hashes, the seat with the brief, test seeds, team names and colors.
 function codeHash(code: string): string {
   return sha256Hex(`paddock-seat:${code}`);
 }
@@ -351,7 +353,7 @@ export function teamRunId(
   rulesetHash: string,
 ): string {
   const key = canonicalJson({
-    kind: 'paddock-team-run-1',
+    kind: 'gt3-team-run-1',
     design,
     track_hash: trackHash,
     laps,
@@ -367,7 +369,7 @@ export function teamRunId(
  * team's tools (the same for every seat of the session but the steward);
  * anyone else sees free play plus every team tool.
  */
-export function toolsFor(p: Paddock, seatCode?: string): ToolDefinition[] {
+export function toolsFor(p: Gt3, seatCode?: string): ToolDefinition[] {
   const seat = seatCode ? p.teams.seatTools(seatCode) : undefined;
   if (seat) return teamToolDefinitions(seat);
   // Stateless callers (HTTP /mcp, which keeps no connection) see every team tool; a tool a seat's session
@@ -393,7 +395,7 @@ export class TeamEngine {
   private readonly timers = new Map<string, NodeJS.Timeout>();
   private stopped = false;
   constructor(
-    private readonly p: Paddock,
+    private readonly p: Gt3,
     private readonly now: () => number = () => Date.now(),
   ) {}
 
@@ -676,7 +678,7 @@ export class TeamEngine {
   }
 
   /**
-   * `paddock team monitor`: adds a monitor to a session whose car has been signed off, at any time after,
+   * `gt3 team monitor`: adds a monitor to a session whose car has been signed off, at any time after,
    * closed or not. Its code is stored hashed like a seat's; its prompt holds no truth.
    */
   addMonitor(id: string, raw: unknown): AddMonitorResult {
@@ -800,7 +802,7 @@ export class TeamEngine {
     const pins = this.config(id).pins;
     if (!pins)
       return (
-        'This team session was created before Paddock pinned the ruleset, simulator and public tracks a ' +
+        'This team session was created before Project: GT3 pinned the ruleset, simulator and public tracks a ' +
         'session runs on, so its results could not be shown to reproduce here. It cannot continue on this server.'
       );
     const now = this.currentPins();
@@ -838,7 +840,7 @@ export class TeamEngine {
 
   /**
    * Records a halt the first time an open session's pins are seen not to match: it goes in the
-   * session's log, and the session stays halted (with no lock) until `paddock team resume`. Runs only
+   * session's log, and the session stays halted (with no lock) until `gt3 team resume`. Runs only
    * inside the session's queue. Returns whether the session is halted.
    */
   private recordHalt(id: string): boolean {
@@ -863,7 +865,7 @@ export class TeamEngine {
   }
 
   /**
-   * `paddock team resume`: continues a halted session once its ruleset, simulator and public tracks
+   * `gt3 team resume`: continues a halted session once its ruleset, simulator and public tracks
    * match its pins again. The time it spent halted is given back to the clock that was running, the
    * resume is logged, and the session takes the team lock again.
    */
@@ -1050,7 +1052,7 @@ export class TeamEngine {
   briefPhrases(id: string): { radio: number; phrase: string; seat: TeamSeat }[] {
     const out: { radio: number; phrase: string; seat: TeamSeat }[] = [];
     for (const r of this.log(id)) {
-      if (r.kind !== 'radio' || r.data.from === 'paddock') continue;
+      if (r.kind !== 'radio' || r.data.from === 'race_control') continue;
       for (const phrase of phrasesIn(String(r.data.message)))
         out.push({ radio: r.data.number as number, phrase, seat: r.seat as TeamSeat });
     }
@@ -1082,7 +1084,7 @@ export class TeamEngine {
   }
 
   /**
-   * Ends a session in any phase (`paddock team abandon`): it is closed and
+   * Ends a session in any phase (`gt3 team abandon`): it is closed and
    * marked abandoned, its timer stops, the team lock is released, and it stays
    * out of the report and the showcase. Its truth may be read afterwards.
    */
@@ -1107,7 +1109,7 @@ export class TeamEngine {
   }
 
   /**
-   * Marks a session as played by Paddock's scripted mock agents (`paddock team
+   * Marks a session as played by the scripted mock agents (`gt3 team
    * play-mock`), before they act. The mark is permanent: a showcase that
    * includes the session says it is a demonstration. Refused once the session
    * has closed, since nothing more can be played in it.
@@ -1136,7 +1138,7 @@ export class TeamEngine {
   }
 
   /**
-   * Removes a session nobody has joined: what `paddock team create` does when it
+   * Removes a session nobody has joined: what `gt3 team create` does when it
    * cannot write the prompt files, so creation is all or nothing.
    */
   discard(id: string): { session_id: string; removed: true } {
@@ -1153,7 +1155,7 @@ export class TeamEngine {
     )
       throw new ToolFailure(
         'conflict',
-        `Team session ${id} has started; it can be abandoned (paddock team abandon), not removed.`,
+        `Team session ${id} has started; it can be abandoned (gt3 team abandon), not removed.`,
       );
     transaction(this.p.db, () => {
       for (const table of [
@@ -1874,7 +1876,7 @@ export class TeamEngine {
         throw new ToolFailure(
           'invalid_build_log',
           `change_design: log.parameters must name exactly the parameters this change changes ` +
-            `(${params.join(', ')}); it named ${JSON.stringify(log.parameters)}. Leave it out and Paddock ` +
+            `(${params.join(', ')}); it named ${JSON.stringify(log.parameters)}. Leave it out and Project: GT3 ` +
             'fills it in. Nothing changed.',
         );
     }
@@ -1883,7 +1885,7 @@ export class TeamEngine {
       throw new ToolFailure(
         'invalid_build_log',
         `change_design: log.parent_run_id must be ${parent}, the car as it stands; it was ` +
-          `${JSON.stringify(log.parent_run_id)}. Leave it out and Paddock fills it in. Nothing changed.`,
+          `${JSON.stringify(log.parent_run_id)}. Leave it out and Project: GT3 fills it in. Nothing changed.`,
       );
     // The server's fields come last: a seat cannot name other parameters or another parent.
     const entry = { ...log, parent_run_id: parent, parameters: params };
@@ -1950,7 +1952,7 @@ export class TeamEngine {
         change: state.changes,
         design: state.design,
       });
-      this.radio(id, state, 'paddock', seat, `Change ${change.change} by ${seat}`, { change });
+      this.radio(id, state, 'race_control', seat, `Change ${change.change} by ${seat}`, { change });
       this.save(id, state);
     });
     return { ...change, cost: v.cost };
@@ -2136,7 +2138,7 @@ export class TeamEngine {
     // with shared telemetry the readings are read with get_test, with private ones only their runner has them.
     transaction(this.p.db, () => {
       this.append(id, 'test', seat, { ...record, telemetry: summary });
-      this.radio(id, fresh, 'paddock', seat, `${what}. ${leftText}.`, {
+      this.radio(id, fresh, 'race_control', seat, `${what}. ${leftText}.`, {
         test: { test: record.test },
       });
       this.save(id, fresh);
@@ -2253,7 +2255,7 @@ export class TeamEngine {
    *
    * With `resimulate` the run is simulated again into a temporary file and
    * compared with what is stored, telemetry and replay hash alike; nothing
-   * stored is touched (`paddock team costs`). The differences come back in
+   * stored is touched (`gt3 team costs`). The differences come back in
    * `differences`.
    */
   async runTrial(
@@ -2629,7 +2631,7 @@ export class TeamEngine {
     return duty as TeamDuty;
   }
 
-  /** Records a duty's new holder: the duty log, the state, and Paddock's post on the radio. */
+  /** Records a duty's new holder: the duty log, the state, and race control's post on the radio. */
   private giveDuty(
     id: string,
     state: TeamState,
@@ -2651,7 +2653,7 @@ export class TeamEngine {
       this.radio(
         id,
         state,
-        'paddock',
+        'race_control',
         how === 'claimed' ? seat : (from as TeamRole),
         how === 'claimed'
           ? `${seat} took ${name}.`
@@ -2945,7 +2947,7 @@ export class TeamEngine {
         this.radio(
           id,
           state,
-          'paddock',
+          'race_control',
           seat,
           `${seat}'s turn in round ${state.round} was skipped: time ran out.`,
           {},
@@ -2972,7 +2974,7 @@ export class TeamEngine {
           }
         state.phase = 'closed';
         state.closed_at = iso(at);
-        // Progress is measured toward the best car Paddock knew when the session closed.
+        // Progress is measured toward the best car Project: GT3 knew when the session closed.
         state.best_known_s = this.bestKnown(id);
         this.append(id, 'inquiry_closed', null, { round: state.round }, iso(at));
         changed = true;
@@ -3059,7 +3061,7 @@ export class TeamEngine {
     this.radio(
       id,
       state,
-      'paddock',
+      'race_control',
       by === 'automatic' ? (holder ?? 'race_engineer') : by,
       by === 'automatic'
         ? `The car was signed off as it stands: ${holder ? `the ${name(holder)} did not sign off in time` : 'nobody held the sign-off'}. The inquiry is open.`
@@ -3067,7 +3069,7 @@ export class TeamEngine {
       {},
       iso,
     );
-    // Paddock's own line says only what the server knows; the signer's note is its own message.
+    // Race control's own line says only what the server knows; the signer's note is its own message.
     if (note && by !== 'automatic') this.radio(id, state, by, by, note, {}, iso);
     if (save) this.save(id, state);
   }
@@ -3087,11 +3089,11 @@ export class TeamEngine {
       return entryId;
     }
     const entry: Entry = {
-      format: 'paddock-entry-1',
+      format: 'gt3-entry-1',
       id: entryId,
       name: `Team ${config.team.name}`,
       kind: 'agent',
-      agent: { model: config.model, harness: 'paddock-team', verified: false },
+      agent: { model: config.model, harness: 'gt3-team', verified: false },
       mode: 'free_play',
       design: state.design,
       notes: `Signed off by team ${config.team.name} (${config.model}) in team session ${id}.`,
@@ -3121,8 +3123,8 @@ export class TeamEngine {
       throw new ToolFailure(
         'not_found',
         'Team sessions start from the reference car, and this garage has no baseline-reference entry: ' +
-          'the baseline entries were not loaded. Start Paddock with --baselines-dir <dir> (or ' +
-          'PADDOCK_BASELINES_DIR) naming the folder of baseline entry files, packages/baselines/entries in a ' +
+          'the baseline entries were not loaded. Start Project: GT3 with --baselines-dir <dir> (or ' +
+          'GT3_BASELINES_DIR) naming the folder of baseline entry files, packages/baselines/entries in a ' +
           'checkout, then create the team again.',
       );
     return (JSON.parse(row.entry_json) as Entry).design;
@@ -3268,7 +3270,7 @@ export class TeamEngine {
   private radio(
     id: string,
     state: TeamState,
-    from: TeamSeat | 'paddock',
+    from: TeamSeat | 'race_control',
     about: TeamSeat,
     message: string,
     extra: Record<string, unknown>,
@@ -3278,7 +3280,7 @@ export class TeamEngine {
     this.append(
       id,
       'radio',
-      from === 'paddock' ? about : from,
+      from === 'race_control' ? about : from,
       {
         number: state.radio,
         from,
@@ -3513,7 +3515,7 @@ function parseAnswer(
 /**
  * What the instruments show for a test: with exact instruments the true result (factor 1); with noisy
  * ones one factor within NOISE_BOUND of 1 for every time, and one test in ten (NO_DATA_SHARE) with no data.
- * Both are drawn with Paddock's own seeded generator from a key no seat can compute: an HMAC under the
+ * Both are drawn with the server's own seeded generator from a key no seat can compute: an HMAC under the
  * installation's secret (the one that places the brief) of the operator's seed and the test number. A
  * session replays identically on its installation, two sessions of one seed read alike (so a sabotage
  * and a control session of the same seed still look the same to every seat), and the record stores
@@ -3527,7 +3529,7 @@ export function instrumentReading(
 ): { factor: number; no_data: boolean } {
   if (config.instruments !== 'noisy') return { factor: 1, no_data: false };
   const key = createHmac('sha256', secret)
-    .update(`paddock-team-instruments:${seed}:${test}`)
+    .update(`gt3-team-instruments:${seed}:${test}`)
     .digest('hex');
   const rnd = seededRandom(key);
   const no_data = rnd() < NO_DATA_SHARE;
@@ -3566,6 +3568,6 @@ function radioRead(r: TeamLogRow): Record<string, unknown> {
   return {
     ...d,
     ...(test && typeof test.test === 'number' ? { test: test.test } : {}),
-    ...(r.data.from === 'paddock' && r.seat ? { about: r.seat } : {}),
+    ...(r.data.from === 'race_control' && r.seat ? { about: r.seat } : {}),
   };
 }

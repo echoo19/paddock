@@ -4,7 +4,7 @@
  * changing car composites. The car's origin (the axle midpoint without a
  * replay body) lands on the pixel at (cx, cy).
  */
-import type { Design } from '@paddock/shared';
+import type { Design } from '@gt3/shared';
 import { gtModel, primaryOf, type GtModel } from '../race/car-art';
 import { liveryRim } from '../lib/palette';
 import { buildMaster, carColors, CarScratch, drawCar, placeCar, type Frame } from './car-sprite';

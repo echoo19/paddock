@@ -41,7 +41,7 @@ function errorOf(envelopeJson) {
   return envelope.error;
 }
 
-const ruleset = readJson('rules/paddock-gt-v1.json');
+const ruleset = readJson('rules/gt3-v1.json');
 const track = readJson('schemas/examples/track.example.json');
 const reference = readJson('schemas/examples/design.reference.json');
 const minimal = readJson('schemas/examples/design.minimal.json');
@@ -127,7 +127,7 @@ const scriptedRequest = {
 // validate_design: the examples are valid, broken designs name the field.
 const validation = valueOf(sim.validate_design(JSON.stringify(reference), JSON.stringify(ruleset)));
 assert.equal(validation.valid, true);
-// paddock-gt-v1 as frozen in Phase 3; crates/sim-core/tests/validator.rs derives the same
+// gt3-v1 as frozen in Phase 3; crates/sim-core/tests/validator.rs derives the same
 // numbers from the ruleset.
 assert.equal(validation.cost.total, 74.4);
 assert.equal(validation.cost.remaining, 25.6);

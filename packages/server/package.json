@@ -1,12 +1,12 @@
 {
-  "name": "@paddock/server",
+  "name": "@gt3/server",
   "version": "0.0.0",
   "private": true,
   "description": "Local server: HTTP, WebSocket, MCP, sessions, storage, ratings.",
   "type": "module",
   "exports": {
     ".": {
-      "@paddock/source": "./src/index.ts",
+      "@gt3/source": "./src/index.ts",
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     }
@@ -18,8 +18,8 @@
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.32.2",
-    "@paddock/baselines": "workspace:*",
-    "@paddock/shared": "workspace:*",
+    "@gt3/baselines": "workspace:*",
+    "@gt3/shared": "workspace:*",
     "ws": "8.23.0",
     "zod": "^4.6.7"
   },

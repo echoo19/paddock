@@ -5,7 +5,7 @@
  * iteration visits entries in id order, so the same set of results always gives
  * the same numbers to the last digit.
  */
-import { PADDOCK_STANDARD_V1 } from '@paddock/shared';
+import { GT3_STANDARD_V1 } from '@gt3/shared';
 
 export interface RatedRace {
   result_hash: string;
@@ -26,10 +26,10 @@ export interface EntryRating {
 }
 
 export const DEFAULT_RATING_PARAMS: RatingParams = {
-  base: PADDOCK_STANDARD_V1.rating.base,
-  scale: PADDOCK_STANDARD_V1.rating.scale,
-  prior_games: PADDOCK_STANDARD_V1.rating.prior_games,
-  iterations: PADDOCK_STANDARD_V1.rating.iterations,
+  base: GT3_STANDARD_V1.rating.base,
+  scale: GT3_STANDARD_V1.rating.scale,
+  prior_games: GT3_STANDARD_V1.rating.prior_games,
+  iterations: GT3_STANDARD_V1.rating.iterations,
 };
 
 /**

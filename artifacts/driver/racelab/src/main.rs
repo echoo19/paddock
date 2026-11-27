@@ -47,7 +47,7 @@ fn read_json(rel: &str) -> Value {
 }
 
 fn ruleset() -> Ruleset {
-    serde_json::from_value(read_json("rules/paddock-gt-v1.json")).unwrap()
+    serde_json::from_value(read_json("rules/gt3-v1.json")).unwrap()
 }
 
 fn reference() -> Value {
@@ -906,7 +906,7 @@ fn fast_car(kind: Kind, target: f64, r: &Ruleset, track: &Track, t: &TrackModel)
     let aero = |lo: i32, hi: i32| (lo..=hi).step_by(5).map(f64::from).collect::<Vec<f64>>();
     match kind {
         Kind::Gate | Kind::Soft => {
-            // Soft only for the worn-tire control: under Paddock GT v1 a soft tire wears so fast
+            // Soft only for the worn-tire control: under GT3 v1 a soft tire wears so fast
             // that its fresh lap overstates its pace over a race.
             let compounds: &[&str] = if kind == Kind::Soft {
                 &["soft"]

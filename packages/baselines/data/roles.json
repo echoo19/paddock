@@ -1,6 +1,6 @@
 {
   "base": {
-    "ruleset": "paddock-gt-v1",
+    "ruleset": "gt3-v1",
     "chassis": {
       "wheelbase_m": 2.2,
       "track_width_m": 1.5,

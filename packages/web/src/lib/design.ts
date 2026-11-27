@@ -3,7 +3,7 @@
  * against the ruleset's published cost table, the same table validate_design
  * uses), and what changed between two designs.
  */
-import type { Design, Ruleset } from '@paddock/shared';
+import type { Design, Ruleset } from '@gt3/shared';
 import { titleCase } from './format';
 
 export interface DesignRow {

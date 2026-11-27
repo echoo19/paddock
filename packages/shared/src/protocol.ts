@@ -1,15 +1,15 @@
 /**
- * The Paddock Standard v1 benchmark protocol (SPEC.md, "Benchmark design").
- * Every constant the server, the CLI, and `paddock bench` need lives here so a
+ * The GT3 Standard v1 benchmark protocol (SPEC.md, "Benchmark design").
+ * Every constant the server, the CLI, and `gt3 bench` need lives here so a
  * protocol change is one edit and one version bump.
  *
  * Public tracks are not listed here: they are every file in `tracks/`, sorted
  * by track id. Held-out tracks are `generateTrack(seed)` for each seed below.
  */
-export const PADDOCK_STANDARD_V1 = {
-  id: 'paddock-standard-v1',
+export const GT3_STANDARD_V1 = {
+  id: 'gt3-standard-v1',
   version: 1,
-  ruleset: 'paddock-gt-v1',
+  ruleset: 'gt3-v1',
   /** Test runs per study session. */
   test_budget: 20,
   /** Independent sessions per model and harness pair. */
@@ -47,4 +47,4 @@ export const PADDOCK_STANDARD_V1 = {
   gap_closed: { zero: 'random', hundred: 'optimizer_unlimited' },
 } as const;
 
-export type PaddockProtocol = typeof PADDOCK_STANDARD_V1;
+export type Gt3Protocol = typeof GT3_STANDARD_V1;

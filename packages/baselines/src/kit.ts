@@ -10,7 +10,7 @@
  * four of them are worth together, and the cross-department pairs whose joint
  * gain differs most from the sum of their parts.
  */
-import type { Design, Ruleset } from '@paddock/shared';
+import type { Design, Ruleset } from '@gt3/shared';
 import type { DesignScore, Evaluator } from './harness.js';
 import { round3 } from './harness.js';
 import { geometricGears, setOverall } from './operators.js';
@@ -32,7 +32,7 @@ import {
 } from './space.js';
 
 export const KIT_DESIGN: Design = {
-  ruleset: 'paddock-gt-v1',
+  ruleset: 'gt3-v1',
   chassis: {
     wheelbase_m: 3.0,
     track_width_m: 1.8,

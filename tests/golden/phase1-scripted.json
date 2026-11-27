@@ -1,7 +1,7 @@
 {
   "description": "Gate 1 golden scripted runs. Hashes recorded from the WASM simulator; see golden-replays.test.ts.",
   "sim_version": "0.6.0",
-  "ruleset": "rules/paddock-gt-v1.json",
+  "ruleset": "rules/gt3-v1.json",
   "cases": [
     {
       "name": "reference launch, corner, brake, spin",

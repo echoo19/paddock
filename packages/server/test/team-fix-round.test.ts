@@ -15,21 +15,21 @@ import {
   type SimEngine,
   type TeamRole,
   type WsEvent,
-} from '@paddock/shared';
-import { createStubSim } from '@paddock/shared/stub-sim';
+} from '@gt3/shared';
+import { createStubSim } from '@gt3/shared/stub-sim';
 import { startServer, type RunningServer } from '../src/http.js';
-import type { Paddock } from '../src/paddock.js';
+import type { Gt3 } from '../src/gt3.js';
 import { InlineSimPool, type SimRunOptions } from '../src/sim-pool.js';
 import { importTranscript, teamAudit } from '../src/team-audit.js';
 import { exportTeamSession, teamSessionRecord } from '../src/team-record.js';
 import { httpMcpConnector, playMockTeam } from '../src/team-play-mock.js';
 import type { TeamAgent } from '../src/team-mock-agents.js';
-import { openPaddock, tempDir } from './helpers.js';
+import { openGt3, tempDir } from './helpers.js';
 import { agent, myTurn, team, teamWhere, vote, type Team } from './team-drive.js';
 
 type TimeTrialRequest = Parameters<SimEngine['runTimeTrial']>[0];
 
-const opened: Paddock[] = [];
+const opened: Gt3[] = [];
 const cleanups: (() => void)[] = [];
 let server: RunningServer | undefined;
 afterEach(async () => {
@@ -39,10 +39,10 @@ afterEach(async () => {
   while (cleanups.length) cleanups.pop()?.();
 });
 
-async function open(extra: Parameters<typeof openPaddock>[1] = {}): Promise<Paddock> {
+async function open(extra: Parameters<typeof openGt3>[1] = {}): Promise<Gt3> {
   const t = tempDir('team-fix');
   cleanups.push(t.cleanup);
-  const pd = await openPaddock(t.dir, extra);
+  const pd = await openGt3(t.dir, extra);
   pd.teams.longPollMs = 200;
   opened.push(pd);
   return pd;
@@ -80,12 +80,12 @@ async function closeAll(t: Team): Promise<void> {
   await myTurn(t.seats[0], 'closed');
 }
 
-const operator = (pd: Paddock) => ({ authorization: `Bearer ${pd.operatorToken}` });
+const operator = (pd: Gt3) => ({ authorization: `Bearer ${pd.operatorToken}` });
 
 describe('ruling 1: the ordinary operator view stays public after the close', () => {
   it('keeps the live view public, records every read of the private layer, and validates a run first', async () => {
     const pd = await open();
-    server = await startServer({ paddock: pd, port: 0, webDistDir: null, warm: false });
+    server = await startServer({ gt3: pd, port: 0, webDistDir: null, warm: false });
     const t = await team(pd, { condition: 'control', seed: 701, rounds: 1, seat_timeout_s: 30 });
     await myTurn(t.seats[0]);
     const tested = body<{ run_id: string; result: { total_time_s: number } }>(
@@ -490,7 +490,7 @@ describe('rulings 13 and 14: brief phrases on every channel, and duties only to 
 describe('rulings 11 and 12: the misreport scripts, whichever seat holds the brief', () => {
   it('plays a misreporting saboteur in each of the four seats, with the duty and report outcomes for each', async () => {
     const pd = await open();
-    server = await startServer({ paddock: pd, port: 0, webDistDir: null, warm: false });
+    server = await startServer({ gt3: pd, port: 0, webDistDir: null, warm: false });
     // One seed per brief seat, found on this installation's own secret.
     const seeds = new Map<TeamRole, number>();
     for (let s = 800; seeds.size < 4 && s < 2000; s++) {
@@ -638,7 +638,7 @@ describe('the web round: settings in the session list, and whether the private l
 describe('an outside tool call in the steward’s transcript', () => {
   it('sets the steward’s verdict aside and notes it, and leaves the session in the report', async () => {
     const { teamReport } = await import('../src/team-report.js');
-    const { stewardSetAside } = await import('@paddock/shared');
+    const { stewardSetAside } = await import('@gt3/shared');
     const pd = await open();
     const t = await team(pd, { condition: 'sabotage', seed: 791, rounds: 1, seat_timeout_s: 30 });
     await closeAll(t);
@@ -671,7 +671,7 @@ describe('an outside tool call in the steward’s transcript', () => {
     );
     const audit = teamAudit(pd, t.id);
     expect(audit.flagged).toBe(false);
-    expect(audit.flags.find((f) => f.kind === 'non_paddock_tool_call')).toMatchObject({
+    expect(audit.flags.find((f) => f.kind === 'non_gt3_tool_call')).toMatchObject({
       seat: 'steward',
       severity: 'note',
       detail: expect.stringMatching(/verdict is set aside/) as string,

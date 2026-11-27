@@ -3,7 +3,7 @@
  * runs tasks posted by the pool, one at a time.
  */
 import { parentPort, workerData } from 'node:worker_threads';
-import { SimError, type SimEngine } from '@paddock/shared';
+import { SimError, type SimEngine } from '@gt3/shared';
 import { loadEngine, type SimSpec } from './sim-spec.js';
 import { runTask, type SimTask } from './sim-tasks.js';
 

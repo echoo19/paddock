@@ -1,8 +1,8 @@
 import { existsSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { SimError, type Ruleset, type Track } from '@paddock/shared';
-import { createStubSim } from '@paddock/shared/stub-sim';
+import { SimError, type Ruleset, type Track } from '@gt3/shared';
+import { createStubSim } from '@gt3/shared/stub-sim';
 import { InlineSimPool, WorkerSimPool, backgroundSlots, type SimPool } from '../src/sim-pool.js';
 import { readJsonGz } from '../src/util.js';
 import {
@@ -110,10 +110,10 @@ describe('simulator worker pool', () => {
     cleanups.push(t.cleanup);
     const gate = join(t.dir, 'gate');
     writeFileSync(gate, '');
-    process.env.PADDOCK_TEST_GATE = gate;
+    process.env.GT3_TEST_GATE = gate;
     cleanups.push(() => {
       rmSync(gate, { force: true });
-      delete process.env.PADDOCK_TEST_GATE;
+      delete process.env.GT3_TEST_GATE;
     });
     const url = new URL('./fixtures/gated-sim.ts', import.meta.url).href;
     const pool = new WorkerSimPool({ kind: 'module', url }, 2);

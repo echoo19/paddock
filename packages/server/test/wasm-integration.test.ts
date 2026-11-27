@@ -1,7 +1,7 @@
 /**
  * The whole agent loop against the real WASM simulator, through the worker
  * pool, on both MCP transports: Streamable HTTP, and stdio through the same
- * proxy `paddock mcp` uses. Then the operator side: a race of several entries,
+ * proxy `gt3 mcp` uses. Then the operator side: a race of several entries,
  * its replay, a gauntlet, standings with ratings, and verification of every
  * stored race and time trial by re-simulation.
  *
@@ -23,16 +23,16 @@ import {
   type Standings,
   type TimeTrialVerifyPage,
   type VerifyResult,
-} from '@paddock/shared';
-import { loadWasmSim } from '@paddock/shared/wasm-sim';
+} from '@gt3/shared';
+import { loadWasmSim } from '@gt3/shared/wasm-sim';
 import { startServer, type RunningServer } from '../src/http.js';
-import type { Paddock } from '../src/paddock.js';
+import type { Gt3 } from '../src/gt3.js';
 import { WorkerSimPool } from '../src/sim-pool.js';
-import { openPaddock, referenceDesign, tempDir } from './helpers.js';
+import { openGt3, referenceDesign, tempDir } from './helpers.js';
 import { MockAgent, runFullLoop, type LoopResult } from './mock-agent.js';
 
 let sim: SimEngine;
-let p: Paddock;
+let p: Gt3;
 let server: RunningServer;
 let cleanup: (() => void) | undefined;
 const loops: Record<'http' | 'stdio', LoopResult | undefined> = {
@@ -48,13 +48,13 @@ beforeAll(async () => {
     sim = loadWasmSim();
     const t = tempDir('wasm-loop');
     cleanup = t.cleanup;
-    p = await openPaddock(t.dir, {
+    p = await openGt3(t.dir, {
       sim,
       simBackend: 'wasm',
       pool: new WorkerSimPool({ kind: 'wasm' }, 3),
       gauntlet: { seeds_per_track: 1, laps: 1 },
     });
-    server = await startServer({ paddock: p, port: 0, webDistDir: null, warm: false });
+    server = await startServer({ gt3: p, port: 0, webDistDir: null, warm: false });
   } catch (err) {
     // Every test then fails with this error, rather than being reported as skipped.
     setupError = err;
@@ -123,7 +123,7 @@ describe('the agent loop on the real simulator', () => {
     const transport = new StdioClientTransport({
       command: process.execPath,
       args: [
-        '--conditions=@paddock/source',
+        '--conditions=@gt3/source',
         '--import',
         'tsx',
         join(import.meta.dirname, 'fixtures', 'stdio-proxy.ts'),
@@ -132,8 +132,8 @@ describe('the agent loop on the real simulator', () => {
       stderr: 'pipe',
       env: {
         PATH: process.env.PATH ?? '',
-        PADDOCK_TEST_URL: server.url,
-        PADDOCK_TEST_TOKEN: p.operatorToken,
+        GT3_TEST_URL: server.url,
+        GT3_TEST_TOKEN: p.operatorToken,
       },
     });
     let stderr = '';

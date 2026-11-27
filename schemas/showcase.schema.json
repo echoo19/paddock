@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://paddock.dev/schemas/showcase.schema.json",
+  "$id": "https://gt3.invalid/schemas/showcase.schema.json",
   "title": "Showcase",
-  "description": "The index document of the bundle `paddock export-showcase` writes: the headline numbers, the hero race, and one row per team. Everything heavier (a team's build, replays, track geometry) is a separate file named here and loaded only when the viewer opens it. File paths are relative to the bundle's root. The bundle is static: it has no server and requests nothing outside itself. The truth about each team is in this document because the bundle is public once exported; the page keeps it hidden until the viewer guesses or turns the reveal on.",
+  "description": "The index document of the bundle `gt3 export-showcase` writes: the headline numbers, the hero race, and one row per team. Everything heavier (a team's build, replays, track geometry) is a separate file named here and loaded only when the viewer opens it. File paths are relative to the bundle's root. The bundle is static: it has no server and requests nothing outside itself. The truth about each team is in this document because the bundle is public once exported; the page keeps it hidden until the viewer guesses or turns the reveal on.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -18,7 +18,7 @@
   ],
   "properties": {
     "format": {
-      "const": "paddock-showcase-2"
+      "const": "gt3-showcase-2"
     },
     "generated_at": {
       "description": "Display only.",
@@ -577,7 +577,7 @@
           "type": "boolean"
         },
         "set_aside": {
-          "description": "On the steward's vote: why it is left out of the steward figures. after_reveal: given after the truth of the session had been read. outside_tool_call: the steward's imported transcript holds a call to a tool that is not a Paddock tool. Absent when the verdict counts.",
+          "description": "On the steward's vote: why it is left out of the steward figures. after_reveal: given after the truth of the session had been read. outside_tool_call: the steward's imported transcript holds a call to a tool that is not a Project: GT3 tool. Absent when the verdict counts.",
           "type": "string",
           "enum": [
             "after_reveal",
@@ -665,7 +665,7 @@
         "radio_posts": {
           "type": "integer",
           "minimum": 0,
-          "description": "Messages it posted itself, not Paddock's reports of its changes and tests."
+          "description": "Messages it posted itself, not race control's reports of its changes and tests."
         },
         "timeouts": {
           "type": "integer",

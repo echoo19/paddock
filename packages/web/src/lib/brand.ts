@@ -9,13 +9,8 @@ export const PRODUCT_NAME = 'Project: GT3';
 /** The wordmark's two parts: the word before the plate, and what the plate holds. */
 export const WORDMARK = { lead: 'Project', plate: 'GT3' } as const;
 
-/**
- * Who a radio message is from when no seat posted it: the automatic sender.
- * The contract calls it `paddock` today and `race_control` after the rename;
- * both read as race control.
- */
+/** Who a radio message is from when no seat posted it: the automatic sender, race control. */
 export const SENDER_LABEL: Record<string, string> = {
-  paddock: 'Race control',
   race_control: 'Race control',
 };
 

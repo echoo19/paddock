@@ -63,7 +63,7 @@ const UPSETS: [Upset; 4] = [
 fn request(design: &Design, track: &Track) -> TimeTrialRequest {
     TimeTrialRequest {
         design: design.clone(),
-        ruleset: ruleset("paddock-gt-v1"),
+        ruleset: ruleset("gt3-v1"),
         track: track.clone(),
         laps: LAPS,
         seed: 1,

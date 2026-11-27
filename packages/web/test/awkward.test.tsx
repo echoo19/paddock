@@ -13,7 +13,7 @@ import {
   type Entry,
   type RaceResult,
   type Replay,
-} from '@paddock/shared';
+} from '@gt3/shared';
 import { DataProvider } from '../src/data/hooks';
 import { FixtureDataSource } from '../src/data/fixture-source';
 import type { DataSource, EntrySummary, SessionDetail, Standings } from '../src/data/types';
@@ -330,7 +330,7 @@ describe('screens with awkward data', () => {
     const [a, b] = awkwardEntries();
     const data: Standings = {
       protocol: {
-        id: 'paddock-standard-v1',
+        id: 'gt3-standard-v1',
         ruleset: 'r',
         sim_version: 's',
         status: 'complete',
@@ -472,9 +472,9 @@ describe('screens with awkward data', () => {
         closed_reason: 'ruleset changed',
         verification: 'self_declared',
         sim_version: '0.1.0',
-        ruleset: 'paddock-gt-v1',
+        ruleset: 'gt3-v1',
         ruleset_hash: 'a'.repeat(64),
-        protocol: 'paddock-standard-v1',
+        protocol: 'gt3-standard-v1',
         created_at: e.created_at,
         last_call_at: e.created_at,
         calls: 1,

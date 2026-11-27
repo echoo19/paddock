@@ -11,7 +11,7 @@
  * texture and re-bakes from frame 0, which is deterministic because the quads
  * are always generated in the same frame, car, wheel order.
  */
-import { CH, FLAG } from '@paddock/shared';
+import { CH, FLAG } from '@gt3/shared';
 import { frameChannel, wheelPositions, type ReplayIndex } from './replay-index';
 
 const WHEEL_BITS = [FLAG.markFL, FLAG.markFR, FLAG.markRL, FLAG.markRR] as const;

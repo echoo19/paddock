@@ -3,7 +3,7 @@
  * entry, the set of active entry ids, the public track ids, and the protocol's
  * schedule version, seeds per track, field size, laps, and contact.
  */
-import { PADDOCK_STANDARD_V1 } from '@paddock/shared';
+import { GT3_STANDARD_V1 } from '@gt3/shared';
 import { hashU32, sha256Hex } from './util.js';
 
 export interface GauntletParams {
@@ -14,7 +14,7 @@ export interface GauntletParams {
   contact: boolean;
 }
 
-export const DEFAULT_GAUNTLET_PARAMS: GauntletParams = { ...PADDOCK_STANDARD_V1.gauntlet };
+export const DEFAULT_GAUNTLET_PARAMS: GauntletParams = { ...GT3_STANDARD_V1.gauntlet };
 
 export interface ScheduledRace {
   track_id: string;
@@ -53,6 +53,7 @@ export function gauntletSchedule(
     throw new Error(`entry ${entryId} is not in the active garage`);
   }
   if (trackIds.length === 0) return [];
+  // The prefix keeps the working title, so the schedule did not move with the rename.
   const prefix = `paddock-gauntlet-v${params.schedule_version}|${entryId}|${garage.join(',')}`;
   const others = garage.filter((id) => id !== entryId);
   const orderKeys = new Map(others.map((id) => [id, sha256Hex(`${prefix}|order|${id}`)]));
@@ -93,7 +94,7 @@ export function gauntletSchedule(
   return races;
 }
 
-/** Grid order for a manual race: the entries sorted by a hash of the seed and id. */
+/** Grid order for a manual race: the entries sorted by a hash of the seed and id (the label keeps the working title). */
 export function seededGrid(entryIds: readonly string[], seed: number): string[] {
   const keys = new Map(entryIds.map((id) => [id, sha256Hex(`paddock-grid-1|${seed}|${id}`)]));
   return [...entryIds].sort(byKey(keys));

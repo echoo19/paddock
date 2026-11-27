@@ -5,7 +5,7 @@
  * across.
  */
 import { describe, expect, it } from 'vitest';
-import type { Replay } from '@paddock/shared';
+import type { Replay } from '@gt3/shared';
 import { buildReplayIndex } from '../src/race/replay-index';
 import { contactClusterGap, scrubMarks } from '../src/race/scrub-marks';
 import { lapCounterAt } from '../src/race/tower';

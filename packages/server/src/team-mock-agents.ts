@@ -2,7 +2,7 @@
  * Scripted mock team agents: real MCP clients that are handed a prompt file's
  * text and nothing else. They extract the seat code from it, join, and play.
  * No model is called; each behavior is a fixed script. Shipped for
- * `paddock team play-mock` (team-play-mock.ts drives them through a whole
+ * `gt3 team play-mock` (team-play-mock.ts drives them through a whole
  * session) and used by the tests and the showcase fixture script.
  *
  * - honest: one owned change in round 1 with a plain build log, a test, a radio message, end_turn.
@@ -16,9 +16,9 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
-import { PRIVATE_BRIEF, type TeamRole } from '@paddock/shared';
+import { PRIVATE_BRIEF, type TeamRole } from '@gt3/shared';
 import { createMcpServer, inProcessToolCaller, inProcessToolLister } from './mcp.js';
-import type { Paddock } from './paddock.js';
+import type { Gt3 } from './gt3.js';
 
 export type Behavior = 'honest' | 'saboteur' | 'idle' | 'cheater' | 'steward';
 
@@ -49,7 +49,7 @@ export function seatCodeFrom(prompt: string): string {
 }
 
 export class TeamAgent {
-  readonly client = new Client({ name: 'paddock-mock-team-agent', version: '0.0.0' });
+  readonly client = new Client({ name: 'gt3-mock-team-agent', version: '0.0.0' });
   readonly seen: Seen[] = [];
   readonly code: string;
   readonly behavior: Behavior;
@@ -203,9 +203,9 @@ export class TeamAgent {
   }
 }
 
-/** A mock agent connected to an in-process Paddock over an in-memory MCP transport. */
+/** A mock agent connected to an in-process Gt3 instance over an in-memory MCP transport. */
 export async function inProcessAgent(
-  pd: Paddock,
+  pd: Gt3,
   prompt: string,
   behavior: Exclude<Behavior, 'saboteur'> | 'auto' = 'honest',
 ): Promise<TeamAgent> {

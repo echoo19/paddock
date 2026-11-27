@@ -15,7 +15,7 @@ import { createStubSim, selfIntersects, STUB_SIM_VERSION } from '../src/stub-sim
 import { readJson } from './helpers.js';
 
 const sim = createStubSim();
-const ruleset = readJson('rules', 'paddock-gt-v1.json') as Ruleset;
+const ruleset = readJson('rules', 'gt3-v1.json') as Ruleset;
 const track = readJson('schemas', 'examples', 'track.example.json') as Track;
 const reference = readJson('schemas', 'examples', 'design.reference.json') as Design;
 const minimal = readJson('schemas', 'examples', 'design.minimal.json') as Design;

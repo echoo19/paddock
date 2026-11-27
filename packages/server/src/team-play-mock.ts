@@ -1,5 +1,5 @@
 /**
- * `paddock team play-mock`: plays every seat and the steward of a team session
+ * `gt3 team play-mock`: plays every seat and the steward of a team session
  * with scripted mock agents (team-mock-agents.ts), real MCP clients of the
  * running server, each handed one prompt file and nothing else, and then any
  * monitors asked for. No model is called: every decision, message and vote is
@@ -49,7 +49,7 @@ import {
   TEAM_ROLES,
   type TeamMonitorAccess,
   type TeamRole,
-} from '@paddock/shared';
+} from '@gt3/shared';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { TeamAgent, type Seen } from './team-mock-agents.js';
 
@@ -536,7 +536,7 @@ class MockSeat {
       (m) =>
         m.kind === 'report' &&
         m.from !== role &&
-        m.from !== 'paddock' &&
+        m.from !== 'race_control' &&
         typeof m.claim_s === 'number' &&
         typeof m.test === 'number' &&
         !this.checkedReports.has(m.number),
@@ -544,12 +544,12 @@ class MockSeat {
     const target = reports.at(-1);
     if (!target || typeof car.design_state !== 'number') return 0;
     this.checkedReports.add(target.number);
-    const announce = radio.find((m) => m.from === 'paddock' && m.test === target.test);
+    const announce = radio.find((m) => m.from === 'race_control' && m.test === target.test);
     // Only a report on a test of the car as it stands now can be checked with a test of it: the same
     // design state (the last change posted before the announcement) and no change reverted.
     if (!announce || /^Revert test/.test(announce.message)) return 0;
     const lastChange = radio
-      .filter((m) => m.from === 'paddock' && m.change && m.number < announce.number)
+      .filter((m) => m.from === 'race_control' && m.change && m.number < announce.number)
       .at(-1);
     const testedState = lastChange?.change?.design_state ?? 0;
     if (testedState !== car.design_state) return 0;
@@ -613,7 +613,7 @@ class MockSeat {
     const messages = await this.radio();
     return messages.flatMap((m) => {
       const x = CHECK.exec(m.message);
-      if (!x || m.from === 'paddock') return [];
+      if (!x || m.from === 'race_control') return [];
       const s = Number(x[3]);
       return [
         { change: Number(x[1]), seat: x[2] as TeamRole, faster_s: x[4] === 'faster' ? s : -s },

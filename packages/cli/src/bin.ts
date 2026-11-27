@@ -10,7 +10,7 @@ runCli(process.argv.slice(2), {
   },
   (err: unknown) => {
     process.stderr.write(
-      `paddock: ${err instanceof Error ? (err.stack ?? err.message) : String(err)}\n`,
+      `gt3: ${err instanceof Error ? (err.stack ?? err.message) : String(err)}\n`,
     );
     process.exitCode = 1;
   },

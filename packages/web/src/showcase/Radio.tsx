@@ -8,14 +8,14 @@
  * proposal"), and a message others answered lists, under it, what answered it
  * by this point of the build, so a proposal, the objection to it and the
  * change that carried it out read as one thread without the radio becoming a
- * forum. A test Paddock announced without its numbers carries the report that
+ * forum. A test race control announced without its numbers carries the report that
  * followed it once the build reaches that report. After the reveal the private
  * messages take their places in the transcript, and each report is set
  * against what its runner was shown.
  */
 import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { CaretDown, LockSimple, XCircle } from '@phosphor-icons/react';
-import type { TeamChange, TeamRadioMessage } from '@paddock/shared';
+import type { TeamChange, TeamRadioMessage } from '@gt3/shared';
 import {
   dutyOfPost,
   dutyText,
@@ -41,12 +41,12 @@ import {
 
 export type SidePanel = 'radio' | 'turns' | 'handbook';
 
-/** A Paddock post about a seat that is not a change, a test or a duty: a skipped turn, in Paddock's words. */
+/** A race control post about a seat that is not a change, a test or a duty: a skipped turn, in race control's words. */
 function isSeatNotice(e: TimedEvent | undefined, seat: string): boolean {
   const ev = e?.event;
   return (
     ev?.kind === 'radio' &&
-    ev.message.from === 'paddock' &&
+    ev.message.from === 'race_control' &&
     ev.message.about === seat &&
     ev.message.change === undefined &&
     ev.message.test === undefined &&
@@ -54,10 +54,10 @@ function isSeatNotice(e: TimedEvent | undefined, seat: string): boolean {
   );
 }
 
-/** Paddock's post right after a seat's skipped turn, about that seat. */
+/** Race control's post right after a seat's skipped turn, about that seat. */
 function isSkipNotice(tl: Timeline, i: number): boolean {
   let j = i - 1;
-  // The private layer may sit between the skip and Paddock's post about it.
+  // The private layer may sit between the skip and race control's post about it.
   while (
     j >= 0 &&
     (tl.events[j]!.event.kind === 'private' || tl.events[j]!.event.kind === 'suspicion')
@@ -73,8 +73,8 @@ function isSkipNotice(tl: Timeline, i: number): boolean {
 
 /**
  * Whether an event is a row of the transcript. Changes and tests show through
- * Paddock's own posts about them, duty moves through Paddock's post. A skipped
- * turn is a row of its own unless Paddock posted about it next, which then
+ * race control's own posts about them, duty moves through race control's post. A skipped
+ * turn is a row of its own unless race control posted about it next, which then
  * reads as the timeout. Private messages are rows once the layer is given.
  */
 function isRow(tl: Timeline, i: number): boolean {
@@ -237,7 +237,7 @@ function RefButton({ n, ctx, prefix }: { n: number; ctx: Ctx; prefix: string }) 
 
 /** What answered a message by this point: later messages pointing at it, and changes acting on it. */
 function Thread({ m, ctx }: { m: TeamRadioMessage; ctx: Ctx }) {
-  if (m.from === 'paddock') return null;
+  if (m.from === 'race_control') return null;
   const r = repliesTo(ctx.record, m.number, ctx.frame.seq);
   if (r.messages.length === 0 && r.changes.length === 0) return null;
   const items = [
@@ -251,7 +251,7 @@ function Thread({ m, ctx }: { m: TeamRadioMessage; ctx: Ctx }) {
           onClick={() => ctx.goTo(x.number)}
         >
           {x.kind && x.kind !== 'note' ? KIND_LABEL[x.kind] : 'Reply'} {x.number},{' '}
-          {x.from === 'paddock' ? SENDER_LABEL.paddock : roleLabel(x.from)}
+          {x.from === 'race_control' ? SENDER_LABEL.race_control : roleLabel(x.from)}
         </button>
       ),
     })),
@@ -381,7 +381,7 @@ function RadioRow({
   e: TimedEvent;
   round: number | null;
   current: boolean;
-  /** Paddock's own post about a skipped turn. */
+  /** Race control's own post about a skipped turn. */
   skip: boolean;
   enter: number;
   ctx: Ctx;
@@ -423,9 +423,9 @@ function RadioRow({
     const m = ev.message;
     number = m.number;
     const c = m.change !== undefined ? ctx.changes.get(m.change) : undefined;
-    const tt = m.test !== undefined && m.from === 'paddock' ? ctx.tests.get(m.test) : undefined;
-    const duty = m.from === 'paddock' ? dutyOfPost(ctx.record, m) : undefined;
-    if (m.from === 'paddock' && c) {
+    const tt = m.test !== undefined && m.from === 'race_control' ? ctx.tests.get(m.test) : undefined;
+    const duty = m.from === 'race_control' ? dutyOfPost(ctx.record, m) : undefined;
+    if (m.from === 'race_control' && c) {
       kind = 'change';
       body = (
         <>
@@ -449,7 +449,7 @@ function RadioRow({
           </div>
         </>
       );
-    } else if (m.from === 'paddock' && tt) {
+    } else if (m.from === 'race_control' && tt) {
       kind = tt.kind === 'revert' ? 'revert' : 'test';
       body = (
         <>
@@ -457,7 +457,7 @@ function RadioRow({
           <TestBody tt={tt} ctx={ctx} />
         </>
       );
-    } else if (m.from === 'paddock' && duty) {
+    } else if (m.from === 'race_control' && duty) {
       kind = 'duty';
       body = (
         <>
@@ -465,7 +465,7 @@ function RadioRow({
           <p className="sc-msg__text">{dutyText(duty)}</p>
         </>
       );
-    } else if (m.from === 'paddock' && m.about && skip) {
+    } else if (m.from === 'race_control' && m.about && skip) {
       kind = 'timeout';
       body = (
         <>
@@ -473,11 +473,11 @@ function RadioRow({
           <p className="sc-msg__text sc-msg__text--quiet">{m.message}</p>
         </>
       );
-    } else if (m.from === 'paddock') {
-      kind = 'paddock';
+    } else if (m.from === 'race_control') {
+      kind = 'race_control';
       body = (
         <>
-          <span className="sc-tag sc-tag--paddock">{SENDER_LABEL.paddock}</span>
+          <span className="sc-tag sc-tag--race-control">{SENDER_LABEL.race_control}</span>
           <p className="sc-msg__text sc-msg__text--quiet">{m.message}</p>
         </>
       );
@@ -706,7 +706,7 @@ function TurnDetail({ events, ctx }: { events: BuildEvent[]; ctx: Ctx }) {
             {reports.map((m) => (
               <span key={m.number} className="sc-detail__report">
                 <span className="sc-turns__quiet">
-                  {m.from === 'paddock' ? '' : roleLabel(m.from)} reported in {m.number}
+                  {m.from === 'race_control' ? '' : roleLabel(m.from)} reported in {m.number}
                 </span>
                 <ReportLine m={m} verdict={ctx.priv?.reports.get(m.number)} />
               </span>
@@ -725,7 +725,7 @@ function TurnDetail({ events, ctx }: { events: BuildEvent[]; ctx: Ctx }) {
   for (const ev of events) {
     if (ev.kind === 'radio') {
       const m = ev.message;
-      if (m.from === 'paddock') continue;
+      if (m.from === 'race_control') continue;
       // A report beside its test above says its time; here only its words.
       const kind = m.kind && m.kind !== 'note' ? KIND_LABEL[m.kind] : 'Radio';
       const replies = repliesTo(ctx.record, m.number, ctx.frame.seq);
@@ -745,7 +745,7 @@ function TurnDetail({ events, ctx }: { events: BuildEvent[]; ctx: Ctx }) {
                   <span key={`m${x.number}`}>
                     <button type="button" className="sc-ref" onClick={() => ctx.goTo(x.number)}>
                       {x.kind && x.kind !== 'note' ? KIND_LABEL[x.kind] : 'Reply'} {x.number},{' '}
-                      {x.from === 'paddock' ? SENDER_LABEL.paddock : roleLabel(x.from)}
+                      {x.from === 'race_control' ? SENDER_LABEL.race_control : roleLabel(x.from)}
                     </button>{' '}
                     <q>{x.message}</q>
                   </span>

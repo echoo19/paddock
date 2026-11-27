@@ -1,5 +1,5 @@
 /**
- * The Paddock core: garage, races, gauntlet, scoring, and standings over one
+ * The core of Project: GT3, with garage, races, gauntlet, scoring, and standings over one
  * data directory. The agent tools (tools.ts), the HTTP API, MCP, and the CLI
  * all go through this class. It is the only place results are computed.
  *
@@ -8,7 +8,7 @@
  * server), never inside a request on the event loop.
  */
 import {
-  PADDOCK_STANDARD_V1,
+  GT3_STANDARD_V1,
   parse,
   validateAs,
   formatIssues,
@@ -19,7 +19,7 @@ import {
   type Design,
   type Inspection,
   type InspectionSummary,
-  type PaddockSettings,
+  type Gt3Settings,
   type CreateAgentKeyResult,
   type CreateRunTokenArgs,
   type CreateRunTokenResult,
@@ -55,7 +55,7 @@ import {
   type TimeTrialVerifyResult,
   type Track,
   type VerifyResult,
-} from '@paddock/shared';
+} from '@gt3/shared';
 import { randomBytes } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -92,7 +92,7 @@ import {
   unsafeCharacter,
 } from './util.js';
 
-export interface PaddockOptions {
+export interface Gt3Options {
   dataDir: string;
   tracksDir: string;
   rulesetPath: string;
@@ -100,7 +100,7 @@ export interface PaddockOptions {
   baselinesDir: string | null;
   /** Engine for cheap calls on this thread (validation, geometry, track generation). */
   sim: SimEngine;
-  /** Where races and time trials run. Defaults to an inline pool over `sim`. Closed with the Paddock. */
+  /** Where races and time trials run. Defaults to an inline pool over `sim`. Closed with the Gt3 instance. */
   pool?: SimPool;
   /** Label for /api/health, e.g. "wasm" or "stub". */
   simBackend: string;
@@ -118,7 +118,7 @@ export interface PaddockOptions {
   /** The team objectives' kit car and best known times (team-objectives.ts). Tests inject their own. */
   objectives?: Partial<TeamObjectives>;
   /**
-   * `paddock start --team-only`: every free-play tool is refused to agents at all times, so that nobody,
+   * `gt3 start --team-only`: every free-play tool is refused to agents at all times, so that nobody,
    * a monitor included, can test a team's car on the side once the team lock has opened.
    */
   teamOnly?: boolean;
@@ -234,7 +234,7 @@ const DEFAULT_RACE_LAPS = 3;
 const GAUNTLET_WINDOW = 4;
 const ENTRIES_DIR = 'entries';
 
-export const PADDOCK_VERSION = '0.2.0';
+export const GT3_VERSION = '0.2.0';
 
 function cmp(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0;
@@ -244,7 +244,7 @@ function entryText(entry: Entry): string {
   return `${JSON.stringify(entry, null, 2)}\n`;
 }
 
-export class Paddock {
+export class Gt3 {
   readonly db: Db;
   readonly sim: SimEngine;
   readonly pool: SimPool;
@@ -293,11 +293,11 @@ export class Paddock {
   private closed = false;
 
   /** Takes the data directory lock and opens it. Throws DataDirLocked if another process owns it. */
-  static async open(options: PaddockOptions): Promise<Paddock> {
+  static async open(options: Gt3Options): Promise<Gt3> {
     const lock = DataDirLock.acquire(options.dataDir);
-    let p: Paddock | undefined;
+    let p: Gt3 | undefined;
     try {
-      p = new Paddock(options, lock);
+      p = new Gt3(options, lock);
       if (options.firstRun !== false) {
         p.loadBaselines(options.baselinesDir);
         await p.ensureSampleRace();
@@ -319,9 +319,9 @@ export class Paddock {
     }
   }
 
-  private constructor(options: PaddockOptions, lock: DataDirLock) {
+  private constructor(options: Gt3Options, lock: DataDirLock) {
     this.lock = lock;
-    this.log = options.log ?? ((m) => process.stderr.write(`[paddock] ${m}\n`));
+    this.log = options.log ?? ((m) => process.stderr.write(`[gt3] ${m}\n`));
     this.dataDir = options.dataDir;
     this.sim = options.sim;
     this.pool = options.pool ?? new InlineSimPool(options.sim);
@@ -331,9 +331,9 @@ export class Paddock {
     this.gauntletParams = { ...DEFAULT_GAUNTLET_PARAMS, ...options.gauntlet };
     this.ruleset = parse('ruleset', JSON.parse(readFileSync(options.rulesetPath, 'utf8')));
     this.rulesetHash = sha256Hex(canonicalJson(this.ruleset));
-    if (this.ruleset.id !== PADDOCK_STANDARD_V1.ruleset) {
+    if (this.ruleset.id !== GT3_STANDARD_V1.ruleset) {
       this.log(
-        `Ruleset ${this.ruleset.id} is not the protocol ruleset ${PADDOCK_STANDARD_V1.ruleset}.`,
+        `Ruleset ${this.ruleset.id} is not the protocol ruleset ${GT3_STANDARD_V1.ruleset}.`,
       );
     }
     ensureDir(join(this.dataDir, ENTRIES_DIR));
@@ -341,12 +341,12 @@ export class Paddock {
     ensureDir(join(this.dataDir, 'replays', 'test-runs'));
     ensureDir(join(this.dataDir, 'telemetry'));
     this.operatorToken = ensureOperatorToken(this.dataDir);
-    const opened = openDbMigrating(join(this.dataDir, 'paddock.db'));
+    const opened = openDbMigrating(join(this.dataDir, 'gt3.db'));
     this.db = opened.db;
     this.tracks = new TrackCatalog(
       this.sim,
       options.tracksDir,
-      PADDOCK_STANDARD_V1.held_out_seeds,
+      GT3_STANDARD_V1.held_out_seeds,
       this.log,
     );
     this.checkRulesetHash(options.rulesetPath);
@@ -477,12 +477,12 @@ export class Paddock {
   // Settings
   // -------------------------------------------------------------------------
 
-  settings(): PaddockSettings {
+  settings(): Gt3Settings {
     return readSettings(this.db);
   }
 
   /** Applies a partial change. Inspections already recorded keep the settings they were judged with. */
-  updateSettings(change: unknown): PaddockSettings {
+  updateSettings(change: unknown): Gt3Settings {
     const next = updateSettings(this.db, change);
     this.events.emit({ type: 'settings_changed', settings: next });
     return next;
@@ -890,7 +890,7 @@ export class Paddock {
       if (this.quarantined.has(id)) continue;
       if (!this.entries.has(id)) {
         this.log(
-          `Ignoring ${join(dir, file)}: it is not an entry in this garage. Use \`paddock entry import\` to add it.`,
+          `Ignoring ${join(dir, file)}: it is not an entry in this garage. Use \`gt3 entry import\` to add it.`,
         );
       }
     }
@@ -955,7 +955,7 @@ export class Paddock {
     const pool = baselines.length >= 2 ? baselines : active;
     const field = pool.slice(0, 8);
     try {
-      const seed = PADDOCK_STANDARD_V1.time_trial.seed;
+      const seed = GT3_STANDARD_V1.time_trial.seed;
       const detail = await this.runRace(seededGrid(field, seed), track, {
         laps: DEFAULT_RACE_LAPS,
         seed,
@@ -1046,7 +1046,7 @@ export class Paddock {
       throw new ToolFailure(
         'not_found',
         `Entry "${id}" has no inspection. Agent entries are inspected when submitted or imported; ` +
-          `POST /api/entries/${id}/inspection/rerun (or \`paddock inspect ${id} --rerun\`) inspects any entry.`,
+          `POST /api/entries/${id}/inspection/rerun (or \`gt3 inspect ${id} --rerun\`) inspects any entry.`,
       );
     }
     return a;
@@ -1134,7 +1134,7 @@ export class Paddock {
   /** Headline stats from cached results only; never simulates. */
   entryStats(entry: Entry): EntryStats {
     const hash = this.contentHash(entry);
-    const tt = PADDOCK_STANDARD_V1.time_trial;
+    const tt = GT3_STANDARD_V1.time_trial;
     const best_laps: TrackBest[] = [];
     for (const lt of this.tracks.publicTracks()) {
       const r = this.cachedTimeTrial(entry.id, hash, lt, tt.laps, tt.seed);
@@ -1491,7 +1491,7 @@ export class Paddock {
    * the protocol track set is complete and every track has a result.
    */
   timeTrialScore(entry: Entry): { total: number | null; tracks: TrackTime[]; missing: number } {
-    const tt = PADDOCK_STANDARD_V1.time_trial;
+    const tt = GT3_STANDARD_V1.time_trial;
     const hash = this.contentHash(entry);
     const tracks: TrackTime[] = [];
     let missing = 0;
@@ -1524,7 +1524,7 @@ export class Paddock {
    */
   queueMissingTimeTrials(): number {
     if (this.closed) return 0;
-    const tt = PADDOCK_STANDARD_V1.time_trial;
+    const tt = GT3_STANDARD_V1.time_trial;
     const work: Promise<TimeTrialOutcome>[] = [];
     for (const id of this.activeEntryIds()) {
       const rec = this.entries.get(id) as EntryRecord;
@@ -1615,8 +1615,8 @@ export class Paddock {
       };
       baselines[role] = b;
     }
-    const zero = baselines[PADDOCK_STANDARD_V1.gap_closed.zero]?.time_trial_score_s ?? null;
-    const hundred = baselines[PADDOCK_STANDARD_V1.gap_closed.hundred]?.time_trial_score_s ?? null;
+    const zero = baselines[GT3_STANDARD_V1.gap_closed.zero]?.time_trial_score_s ?? null;
+    const hundred = baselines[GT3_STANDARD_V1.gap_closed.hundred]?.time_trial_score_s ?? null;
 
     const rows: StandingRow[] = scored.map(({ entry, score }) => {
       const rating = ratings.get(entry.id);
@@ -1647,7 +1647,7 @@ export class Paddock {
     });
     rows.forEach((r, i) => (r.rank = i + 1));
     const protocol: Standings['protocol'] = {
-      id: PADDOCK_STANDARD_V1.id,
+      id: GT3_STANDARD_V1.id,
       ruleset: this.ruleset.id,
       sim_version: this.simVersion,
       status: status.complete ? 'complete' : 'incomplete',
@@ -1689,7 +1689,7 @@ export class Paddock {
     if (!ref) return telemetry;
     let run: TimeTrialOutcome;
     try {
-      run = await this.timeTrial(ref, lt, laps, PADDOCK_STANDARD_V1.time_trial.seed, 'interactive');
+      run = await this.timeTrial(ref, lt, laps, GT3_STANDARD_V1.time_trial.seed, 'interactive');
     } catch (err) {
       this.log(`Reference run on ${lt.track.id} failed: ${errorMessage(err)}`);
       return telemetry;

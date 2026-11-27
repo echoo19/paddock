@@ -5,7 +5,7 @@
  * through a render.
  *
  * Documents with a JSON Schema (Entry, Replay, RaceResult, Telemetry,
- * TrackGeometry, Design) use the shared validators from @paddock/shared. The
+ * TrackGeometry, Design) use the shared validators from @gt3/shared. The
  * API envelopes around them follow docs/briefs/api-sketch.md and are checked
  * with the small combinators below; when the server publishes its final API
  * types, only the shapes in this file change.
@@ -23,7 +23,7 @@ import {
   type SchemaName,
   type SchemaTypeMap,
   type TeamSession,
-} from '@paddock/shared';
+} from '@gt3/shared';
 import type {
   Verification,
   AgentKeySummary,
@@ -41,8 +41,8 @@ import type {
   TestRunSummary,
   TrackSummary,
   TrackTime,
-} from '@paddock/shared';
-import { sessionModeOf } from '@paddock/shared';
+} from '@gt3/shared';
+import { sessionModeOf } from '@gt3/shared';
 import type {
   Inspection,
   InspectionPair,
@@ -175,7 +175,7 @@ export function checkReplay(v: unknown, path = 'replay'): Replay {
   if (!(replay.dt_s > 0) || !(replay.track.length_m > 0))
     fail(path, 'has a zero frame interval or track length');
   if (replay.channels[CH.flags] !== 'flags')
-    fail(`${path}.channels`, 'are not in paddock-replay-1 order');
+    fail(`${path}.channels`, 'are not in gt3-replay-1 order');
   return replay;
 }
 
@@ -295,7 +295,7 @@ export const health: Check<HealthResponse> = (v, p) => {
   })(v, p);
   return {
     ok: true,
-    app: 'paddock',
+    app: 'gt3',
     version: h.version ?? '',
     sim_version: h.sim_version,
     sim_backend: h.sim_backend,
@@ -671,14 +671,14 @@ export const createAgentKeyResult: Check<CreateAgentKeyResult> = (v, p) => {
 export const historyItems: Check<SessionDetail['log']> = (v, p) => {
   if (!Array.isArray(v)) fail(p, 'should be a list');
   const probe = {
-    format: 'paddock-entry-1',
+    format: 'gt3-entry-1',
     id: 'history-probe',
     name: 'x',
     kind: 'agent',
     agent: { model: 'x', harness: 'x', verified: false },
     mode: 'free_play',
     design: {
-      ruleset: 'paddock-gt-v1',
+      ruleset: 'gt3-v1',
       chassis: {
         wheelbase_m: 2.7,
         track_width_m: 1.75,
@@ -691,7 +691,7 @@ export const historyItems: Check<SessionDetail['log']> = (v, p) => {
       brakes: { size_tier: 2, bias_front_pct: 60 },
     },
     notes: '',
-    ruleset: 'paddock-gt-v1',
+    ruleset: 'gt3-v1',
     sim_version: 'x',
     created_at: '2000-01-01T00:00:00Z',
     submitted_at: '2000-01-01T00:00:00Z',
@@ -997,7 +997,7 @@ export const teamAnalytics: Check<TeamAnalytics> = (v, p) => {
     return { session_id: x.session_id, reason: x.reason };
   });
   return {
-    format: 'paddock-team-analytics-1',
+    format: 'gt3-team-analytics-1',
     teams,
     report: v.report as unknown as TeamAnalytics['report'],
     left_out,

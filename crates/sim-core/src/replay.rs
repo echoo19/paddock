@@ -24,7 +24,7 @@ const SPIN_REARM_RAD: f64 = std::f64::consts::FRAC_PI_6;
 /// Spins are only detected above this speed, m/s.
 const SPIN_MIN_SPEED_MS: f64 = 3.0;
 
-/// The `replay_hash` from SIM_API.md: SHA-256 of `paddock-replay-1\n`, `sim_version\n`, the
+/// The `replay_hash` from SIM_API.md: SHA-256 of `gt3-replay-1\n`, `sim_version\n`, the
 /// normalized request JSON and a newline, every frame integer as little-endian `i32` car after
 /// car, then the events array as JSON.
 pub fn replay_hash<R: Serialize>(
@@ -39,7 +39,7 @@ pub fn replay_hash<R: Serialize>(
         .map_err(|err| SimError::internal(format!("cannot serialize events: {err}")))?;
     // Fed in pieces, so the frames are never copied into one buffer.
     let mut hasher = Sha256::new();
-    hasher.update(b"paddock-replay-1\n");
+    hasher.update(b"gt3-replay-1\n");
     hasher.update(sim_version.as_bytes());
     hasher.update(b"\n");
     hasher.update(request.as_bytes());

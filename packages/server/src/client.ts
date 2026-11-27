@@ -2,7 +2,7 @@
  * Finding and talking to the owner of a data directory. The lock file names
  * the owner's pid and port; the operator token file authorizes operator calls.
  */
-import type { HealthResponse } from '@paddock/shared';
+import type { HealthResponse } from '@gt3/shared';
 import { request as httpRequest } from 'node:http';
 import { resolve } from 'node:path';
 import { liveOwner, readOperatorToken } from './lock.js';
@@ -35,7 +35,7 @@ export class SignInPaused extends Error {
     readonly retryAfterS: number,
   ) {
     super(
-      `The Paddock server at ${url} answered, but sign-in from this address is paused after too many ` +
+      `The Project: GT3 server at ${url} answered, but sign-in from this address is paused after too many ` +
         `failed attempts. Try again in ${formatWait(retryAfterS)}.`,
     );
     this.name = 'SignInPaused';
@@ -79,7 +79,7 @@ export async function findOwner(dataDir: string, waitMs = 15000): Promise<OwnerR
     if (!info) return undefined;
     if (info.port === null) {
       lastProblem =
-        `Paddock process ${info.pid} is using ${dir} without a server (a one-shot command, or a server still ` +
+        `Project: GT3 process ${info.pid} is using ${dir} without a server (a one-shot command, or a server still ` +
         `starting).`;
     } else {
       const url = `http://${info.host ? urlHostPart(info.host) : '127.0.0.1'}:${info.port}`;
@@ -97,30 +97,30 @@ export async function findOwner(dataDir: string, waitMs = 15000): Promise<OwnerR
         const health = (await res.json()) as Partial<HealthResponse> & {
           error?: { message?: unknown };
         };
-        if (health.app === 'paddock' && health.data_dir && resolve(health.data_dir) === dir) {
+        if (health.app === 'gt3' && health.data_dir && resolve(health.data_dir) === dir) {
           return { url, pid: info.pid, port: info.port, token };
         }
         // A server that answered will not change its mind by asking again, and
         // asking again with a wrong token would count as failed attempts.
-        if (health.app === 'paddock' && !health.data_dir) {
+        if (health.app === 'gt3' && !health.data_dir) {
           throw new OwnerUnavailable(
-            `The Paddock server at ${url} answered but did not accept the operator token in ${dir} ` +
+            `The Project: GT3 server at ${url} answered but did not accept the operator token in ${dir} ` +
               `(the token file may have changed since it started).`,
           );
         }
-        if (health.app === 'paddock') {
+        if (health.app === 'gt3') {
           throw new OwnerUnavailable(
-            `The Paddock server at ${url} serves a different data directory, not ${dir}.`,
+            `The Project: GT3 server at ${url} serves a different data directory, not ${dir}.`,
           );
         }
         if (!res.ok && typeof health.error?.message === 'string') {
           lastProblem = `The server at ${url} refused the request (HTTP ${res.status}): ${health.error.message}`;
         } else {
-          lastProblem = `Port ${info.port} does not answer as the Paddock server for ${dir}.`;
+          lastProblem = `Port ${info.port} does not answer as the Project: GT3 server for ${dir}.`;
         }
       } catch (err) {
         if (err instanceof SignInPaused || err instanceof OwnerUnavailable) throw err;
-        lastProblem = `Paddock process ${info.pid} owns ${dir} but does not answer at ${url}.`;
+        lastProblem = `Project: GT3 process ${info.pid} owns ${dir} but does not answer at ${url}.`;
       }
     }
     if (Date.now() >= deadline) throw new OwnerUnavailable(`${lastProblem} Try again in a moment.`);
@@ -136,7 +136,7 @@ export interface LongResponse {
 }
 
 /**
- * An HTTP call to a Paddock server that may take as long as the work does.
+ * An HTTP call to a Project: GT3 server that may take as long as the work does.
  * `fetch` gives up after 300 s without response headers, but a race or a
  * verification queued behind a gauntlet on a loaded machine can take longer,
  * and the server stores the result whether or not anyone is still waiting.

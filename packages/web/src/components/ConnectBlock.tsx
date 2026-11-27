@@ -14,7 +14,7 @@ const HARNESSES: { id: Harness; testId: string; label: string }[] = [
 
 /**
  * The lines that connect an agent harness, exactly as the server builds them
- * (GET /api/connect, the same function `paddock start` prints from). The
+ * (GET /api/connect, the same function `gt3 start` prints from). The
  * stdio variant is there only for the signed-in operator, because it names
  * local paths.
  */

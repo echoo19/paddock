@@ -1,10 +1,10 @@
 /**
  * The showcase bundle's data files (docs/API.md, "Showcase bundle"). Every
- * file is a script that makes one `__paddockShowcase.put(key, json)` call, so
+ * file is a script that makes one `__gt3Showcase.put(key, json)` call, so
  * the page works from disk as well as from any static host: a page opened
  * from `file://` cannot fetch its neighbours, but it can add a script tag.
  *
- * The exported `index.html` defines `window.__paddockShowcase` in an inline
+ * The exported `index.html` defines `window.__gt3Showcase` in an inline
  * script before `data/index.js` runs; inside the app this module defines it
  * the first time it is needed. Nothing here ever calls `fetch`.
  */
@@ -18,24 +18,24 @@ export interface ShowcaseRegistry {
 
 declare global {
   interface Window {
-    __paddockShowcase?: ShowcaseRegistry;
+    __gt3Showcase?: ShowcaseRegistry;
   }
 }
 
 /** The same definition the exported index.html inlines (see showcase/index.html). */
 export function ensureRegistry(): ShowcaseRegistry {
   const w = window;
-  if (!w.__paddockShowcase) {
+  if (!w.__gt3Showcase) {
     const reg: ShowcaseRegistry = {
       d: {},
       put(key, value) {
         reg.d[key] = value;
       },
     };
-    w.__paddockShowcase = reg;
+    w.__gt3Showcase = reg;
   }
   // A registry from an older inline script may lack `d`.
-  const reg = w.__paddockShowcase;
+  const reg = w.__gt3Showcase;
   if (!reg.d) reg.d = {};
   return reg;
 }

@@ -21,7 +21,7 @@ import {
   type TeamMonitor,
   type TeamMonitorAccess,
   type TeamRole,
-} from '@paddock/shared';
+} from '@gt3/shared';
 import { ROLE_HEX } from '../lib/car-change';
 import { ROLES, reportVerdicts, type ClosedSession } from './data';
 import { RoleTag } from './RoleTag';
@@ -446,7 +446,7 @@ export function Reports({ session }: { session: ClosedSession }) {
                       Test {v.test}, message {v.radio}
                     </span>
                   </th>
-                  <td>{m && m.from !== 'paddock' ? <RoleTag role={m.from} /> : null}</td>
+                  <td>{m && m.from !== 'race_control' ? <RoleTag role={m.from} /> : null}</td>
                   <td className="sc-read__num">
                     <span className="sc-read__lab">Reported</span>
                     {runTime(v.claim_s)}

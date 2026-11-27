@@ -1,4 +1,4 @@
-import type { TeamRole } from '@paddock/shared';
+import type { TeamRole } from '@gt3/shared';
 import { ROLE_HEX } from '../lib/car-change';
 import { roleLabel } from './text';
 

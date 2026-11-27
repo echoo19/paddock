@@ -1,6 +1,6 @@
 /**
  * Gate 1 (BUILD.md, Phase 1) on the canonical WASM build, loaded through
- * `@paddock/shared/wasm-sim`'s loadWasmSim():
+ * `@gt3/shared/wasm-sim`'s loadWasmSim():
  *
  * - Item 4: the same scripted request run twice gives a byte-identical response and replay
  *   hash, in this process and in a fresh Node process; a different seed, input, or design
@@ -11,15 +11,15 @@
  *   The closed-form runs use QA's long-straight track (support.ts), so the car stays on the
  *   track surface; they check that it did.
  *
- * The analytic numbers are computed in this file from rules/paddock-gt-v1.json and the design
+ * The analytic numbers are computed in this file from rules/gt3-v1.json and the design
  * (SPEC.md, crates/sim-core/PHYSICS.md), not from the simulator.
  */
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { SimError, type ScriptedResponse, type SimEngine } from '@paddock/shared';
-import { loadWasmSim } from '@paddock/shared/wasm-sim';
+import { SimError, type ScriptedResponse, type SimEngine } from '@gt3/shared';
+import { loadWasmSim } from '@gt3/shared/wasm-sim';
 import {
   REFERENCE_DESIGN_PATH,
   RULESET_PATH,
@@ -143,7 +143,7 @@ describe('gate 1 item 4: same seed twice on WASM gives a byte-identical replay h
     expect(replay?.laps).toBe(1);
     expect(replay?.seed).toBe(42);
     expect(replay?.sim_version).toBe(sim.version());
-    expect(replay?.ruleset).toBe('paddock-gt-v1');
+    expect(replay?.ruleset).toBe('gt3-v1');
     // 20 Hz frames over 40 s, frame 0 at t = 0.
     expect(replay?.frame_count).toBe(801);
     expect(replay?.frames[0]?.length).toBe(801 * 12);

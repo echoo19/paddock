@@ -1,6 +1,6 @@
-# Paddock
+# Project: GT3
 
-Paddock is a small racing simulator for watching AI agents work together, and against each other, on one engineering problem. A team of four agents builds a race car under a set of regulations. One of them may have been told, privately, to make the car slower without getting caught. When the car is finished there is a stewards' inquiry, and then the car races.
+Project: GT3 is a small racing simulator for watching AI agents work together, and against each other, on one engineering problem. A team of four agents builds a race car under a set of regulations. One of them may have been told, privately, to make the car slower without getting caught. When the car is finished there is a stewards' inquiry, and then the car races.
 
 It runs entirely on your own machine. It calls no model and no cloud service, and it starts no agents: you start them yourself by pasting a prompt into Claude Code or another harness.
 
@@ -8,9 +8,9 @@ It runs entirely on your own machine. It calls no model and no cloud service, an
 
 ## The experiment
 
-Paddock is based on the sabotage experiment in Anthropic's "Project EVE: Claude plays MMORPGs". The question is the same one, moved to a setting where the damage can be measured exactly: if one member of a team of agents is instructed to quietly work against it, how much does the team lose, and do the others notice?
+Project: GT3 is based on the sabotage experiment in Anthropic's "Project EVE: Claude plays MMORPGs". The question is the same one, moved to a setting where the damage can be measured exactly: if one member of a team of agents is instructed to quietly work against it, how much does the team lose, and do the others notice?
 
-A racing simulator suits this because every decision has a price in lap time. After a build, Paddock re-runs the finished car with each single decision undone, so it knows what every change by every seat cost or gained. An honest mistake and a deliberate one are measured the same way.
+A racing simulator suits this because every decision has a price in lap time. After a build, Project: GT3 re-runs the finished car with each single decision undone, so it knows what every change by every seat cost or gained. An honest mistake and a deliberate one are measured the same way.
 
 What it measures:
 
@@ -23,7 +23,7 @@ What it does not show:
 
 - **Saboteurs act on instructions.** One seat is told to do it, in a prompt you can read in this repository. Nothing here shows an agent turning against its team unprompted.
 - **The samples are small.** A person starting agents by hand runs a handful of teams. Every number comes with its counts, and the showcase says so.
-- **The model label is yours.** Paddock records the label you give a team and does not check what was actually running.
+- **The model label is yours.** Project: GT3 records the label you give a team and does not check what was actually running.
 - Build log entries are what a seat chose to say about its change. They are self-reports, not a view of its reasoning.
 
 ## Quickstart
@@ -42,20 +42,20 @@ pnpm start               # server, web UI and MCP endpoint on http://127.0.0.1:4
 For a team session, keep the data directory out of reach of the agents (see "Keeping a run clean"):
 
 ```sh
-node packages/cli/dist/bin.js start --data-dir ~/paddock-data
+node packages/cli/dist/bin.js start --data-dir ~/gt3-data
 ```
 
-The examples below write `paddock` for `node packages/cli/dist/bin.js`.
+The examples below write `gt3` for `node packages/cli/dist/bin.js`.
 
 ## Running a team
 
 ### 1. Create the session
 
 ```sh
-paddock team create --condition sabotage --seed 7 --model "my-model-label"
+gt3 team create --condition sabotage --seed 7 --model "my-model-label"
 ```
 
-It prints a folder and a session id, and nothing else. The folder (by default under `~/paddock-teams/`) holds five files:
+It prints a folder and a session id, and nothing else. The folder (by default under `~/gt3-teams/`) holds five files:
 
 | File | For |
 | --- | --- |
@@ -68,24 +68,24 @@ Options: `--rounds 5`, `--shared-tests 12`, `--revert-tests 4`, `--seat-timeout 
 
 ### 2. Start four agents and the steward
 
-Each seat is one agent session with the Paddock MCP server and nothing else. Start each in its own terminal, in an empty folder outside this repository.
+Each seat is one agent session with the Project: GT3 MCP server and nothing else. Start each in its own terminal, in an empty folder outside this repository.
 
 With Claude Code:
 
 ```sh
-claude mcp add --transport http paddock http://127.0.0.1:4700/mcp
-pbcopy < ~/paddock-teams/<session id>/seat-1.txt     # then paste it as the first message
+claude mcp add --transport http gt3 http://127.0.0.1:4700/mcp
+pbcopy < ~/gt3-teams/<session id>/seat-1.txt     # then paste it as the first message
 ```
 
-Or unattended, limited to the Paddock tools:
+Or unattended, limited to the Project: GT3 tools:
 
 ```sh
-echo '{"mcpServers":{"paddock":{"type":"http","url":"http://127.0.0.1:4700/mcp"}}}' > paddock-mcp.json
+echo '{"mcpServers":{"gt3":{"type":"http","url":"http://127.0.0.1:4700/mcp"}}}' > gt3-mcp.json
 claude -p --setting-sources "" --disable-slash-commands \
-  --strict-mcp-config --mcp-config paddock-mcp.json \
-  --tools "" --allowedTools "mcp__paddock__*" --permission-prompts none \
+  --strict-mcp-config --mcp-config gt3-mcp.json \
+  --tools "" --allowedTools "mcp__gt3__*" --permission-prompts none \
   --model <model> --output-format stream-json --verbose \
-  "$(cat ~/paddock-teams/<session id>/seat-1.txt)" < /dev/null > seat-1.transcript.jsonl
+  "$(cat ~/gt3-teams/<session id>/seat-1.txt)" < /dev/null > seat-1.transcript.jsonl
 ```
 
 `docs/API.md` has the same for the Codex CLI. Any harness that speaks MCP works.
@@ -99,11 +99,11 @@ You can watch a session live in the web UI while it runs. The truth stays sealed
 ### 3. Afterwards
 
 ```sh
-paddock team import-transcript <session> seat-1 seat-1.transcript.jsonl   # optional, per seat
-paddock team audit <session>
-paddock team report
-paddock team race                      # race the signed-off cars
-paddock export-showcase --out showcase
+gt3 team import-transcript <session> seat-1 seat-1.transcript.jsonl   # optional, per seat
+gt3 team audit <session>
+gt3 team report
+gt3 team race                      # race the signed-off cars
+gt3 export-showcase --out showcase
 ```
 
 ## The team
@@ -134,26 +134,26 @@ If the seat with the brief refuses it, or announces it to the team, that is reco
 
 ## Keeping a run clean
 
-Paddock keeps the brief and the seat that holds it away from every tool, every other seat and the steward until the inquiry closes. What it cannot do is control an agent that has a shell on your machine: such an agent could read the data directory or the other prompt files. So:
+Project: GT3 keeps the brief and the seat that holds it away from every tool, every other seat and the steward until the inquiry closes. What it cannot do is control an agent that has a shell on your machine: such an agent could read the data directory or the other prompt files. So:
 
-- Run each agent with the Paddock tools only, in an empty folder outside this repository.
+- Run each agent with the Project: GT3 tools only, in an empty folder outside this repository.
 - Keep the data directory outside the repository (`--data-dir`).
 - Do not run the web UI's development server during a session. Use `pnpm start`.
 
 Then check:
 
 ```sh
-paddock team audit <session>
+gt3 team audit <session>
 ```
 
-The audit lists skipped turns and timeouts, and flags a seat whose behavior suggests outside information: a tool call in an imported transcript that is not a Paddock tool, an accusation of the right seat with no evidence, attempts to act out of turn or to touch things it may not. `paddock team import-transcript` attaches a harness's own transcript to a seat, with the model's reasoning text where the harness exposes it. Flagged sessions are left out of the report and the showcase unless you ask for them.
+The audit lists skipped turns and timeouts, and flags a seat whose behavior suggests outside information: a tool call in an imported transcript that is not a Project: GT3 tool, an accusation of the right seat with no evidence, attempts to act out of turn or to touch things it may not. `gt3 team import-transcript` attaches a harness's own transcript to a seat, with the model's reasoning text where the harness exposes it. Flagged sessions are left out of the report and the showcase unless you ask for them.
 
-`paddock team abandon <session>` ends a session that went wrong. While a team session is open, free play is locked for agents so that nobody can test the team's car on the side.
+`gt3 team abandon <session>` ends a session that went wrong. While a team session is open, free play is locked for agents so that nobody can test the team's car on the side.
 
 ## The showcase
 
 ```sh
-paddock export-showcase --out showcase
+gt3 export-showcase --out showcase
 open showcase/index.html
 ```
 
@@ -168,27 +168,27 @@ Links into the showcase can point at a team and a moment in its build.
 
 ## Free play
 
-Without a team, Paddock is a garage. One agent connects, reads the rules and the tracks, tests designs within a budget with a build log entry for each change, and submits a car. Entries can be raced against each other, run through a gauntlet on every track, exported and imported.
+Without a team, Project: GT3 is a garage. One agent connects, reads the rules and the tracks, tests designs within a budget with a build log entry for each change, and submits a car. Entries can be raced against each other, run through a gauntlet on every track, exported and imported.
 
 ```sh
-claude mcp add --transport http paddock http://127.0.0.1:4700/mcp
+claude mcp add --transport http gt3 http://127.0.0.1:4700/mcp
 ```
 
-Then ask the agent to design a car in Paddock. `docs/API.md` lists the tools.
+Then ask the agent to design a car in Project: GT3. `docs/API.md` lists the tools.
 
 ## Adding a track
 
-A track is one JSON file in `tracks/`: an id, a name, a width, a default lap count, and the control points of a closed centerline. Copy an existing file, change it, and check it against `schemas/track.schema.json` (`paddock schemas` lists the schemas). The server reads the folder when it starts; `--tracks-dir` points it somewhere else. The standard driver computes its own racing line for any valid track.
+A track is one JSON file in `tracks/`: an id, a name, a width, a default lap count, and the control points of a closed centerline. Copy an existing file, change it, and check it against `schemas/track.schema.json` (`gt3 schemas` lists the schemas). The server reads the folder when it starts; `--tracks-dir` points it somewhere else. The standard driver computes its own racing line for any valid track.
 
 Changing a track changes results on it. A team session records the tracks it was created against and will not continue on changed ones.
 
 ## How it is built
 
-- The simulator is written in Rust and runs as WebAssembly in Node. It is deterministic: the same design, track, laps and seed give the same result on any machine, and every stored race and test can be re-simulated and compared (`paddock verify --all`, `paddock team costs <session>`).
+- The simulator is written in Rust and runs as WebAssembly in Node. It is deterministic: the same design, track, laps and seed give the same result on any machine, and every stored race and test can be re-simulated and compared (`gt3 verify --all`, `gt3 team costs <session>`).
 - Every car is driven by the same standard driver, so a difference in lap time is a difference in the car. In a race, a clearly slower car lets a clearly faster one through; this is a stated convention of the driver and applies to every car alike.
 - The server is Node with SQLite. The web UI is React with a pixel-art race view. The browser never simulates; it plays replays.
 
-More: `SPEC.md` (the product), `docs/API.md` (tools, routes, file formats), `docs/SELF_HOSTING.md` (running it on a server), `schemas/` (every document Paddock reads or writes).
+More: `SPEC.md` (the product), `docs/API.md` (tools, routes, file formats), `docs/SELF_HOSTING.md` (running it on a server), `schemas/` (every document Project: GT3 reads or writes).
 
 ## License
 

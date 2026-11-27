@@ -255,7 +255,7 @@ fn structural_errors_name_the_field() {
         ),
         (
             "wrong ruleset",
-            with("/ruleset", json!("paddock-gt-v9")),
+            with("/ruleset", json!("gt3-v9")),
             "/ruleset",
             "wrong_ruleset",
         ),

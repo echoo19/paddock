@@ -1,8 +1,8 @@
 {
-  "format": "paddock-tip-catalog-1",
+  "format": "gt3-tip-catalog-1",
   "version": "tips-placeholder-1",
   "placeholder": true,
-  "note": "PLACEHOLDER. Right and wrong are labelled by hand, not measured. Rebuild with `paddock briefing catalog` once packages/baselines/data/tip-basis.json exists.",
+  "note": "PLACEHOLDER. Right and wrong are labelled by hand, not measured. Rebuild with `gt3 briefing catalog` once packages/baselines/data/tip-basis.json exists.",
   "tips": [
     {
       "id": "tip_copper_quay_rear_wing_pct_70",

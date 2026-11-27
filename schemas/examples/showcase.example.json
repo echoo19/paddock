@@ -1,8 +1,8 @@
 {
-  "format": "paddock-showcase-2",
+  "format": "gt3-showcase-2",
   "demonstration": true,
   "sim_version": "0.6.0",
-  "ruleset": "paddock-gt-v1",
+  "ruleset": "gt3-v1",
   "headlines": [
     {
       "id": "progress",
@@ -58,7 +58,7 @@
     }
   ],
   "report": {
-    "format": "paddock-team-report-2",
+    "format": "gt3-team-report-2",
     "sessions": {
       "included": 8,
       "excluded_flagged": 1,

@@ -5,7 +5,7 @@
  * falls in a sequence of designs. Pure functions: the drawing is in
  * src/components/CarChange.tsx.
  */
-import type { Design } from '@paddock/shared';
+import type { Design } from '@gt3/shared';
 import { hexToRgb, oklchToRgb, rgbToHex, rgbToOklch, type Oklch } from '../pixel/color';
 import type { GtModel } from '../race/car-art';
 

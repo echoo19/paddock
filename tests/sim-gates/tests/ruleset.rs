@@ -4,10 +4,10 @@ use sim_core::{Design, Ruleset};
 use sim_gates::{example_as, ruleset, ruleset_ids};
 
 #[test]
-fn paddock_gt_v1_loads_into_ruleset() {
-    let rules: Ruleset = ruleset("paddock-gt-v1");
+fn gt3_v1_loads_into_ruleset() {
+    let rules: Ruleset = ruleset("gt3-v1");
 
-    assert_eq!(rules.id, "paddock-gt-v1");
+    assert_eq!(rules.id, "gt3-v1");
     assert_eq!(rules.version, 1);
     assert!(rules.budget_cap > 0.0);
     assert!(rules.min_mass_kg > 0.0);
@@ -66,7 +66,7 @@ fn paddock_gt_v1_loads_into_ruleset() {
 #[test]
 fn every_ruleset_file_is_named_after_its_id() {
     let ids = ruleset_ids();
-    assert!(ids.iter().any(|id| id == "paddock-gt-v1"));
+    assert!(ids.iter().any(|id| id == "gt3-v1"));
     for id in ids {
         assert_eq!(ruleset(&id).id, id, "rules/{id}.json");
     }

@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://paddock.dev/schemas/telemetry.schema.json",
+  "$id": "https://gt3.invalid/schemas/telemetry.schema.json",
   "title": "Telemetry",
   "description": "Telemetry from one time-trial run (a test run). run_test returns this without `trace`; get_telemetry returns all of it. Tire wear is a 0-1 fraction where 1 is fully worn.",
   "type": "object",

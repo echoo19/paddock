@@ -5,7 +5,7 @@
  * margin, the costs are off; if the best archetype changes with the track,
  * the tracks pull designs apart.
  */
-import type { Design, Ruleset } from '@paddock/shared';
+import type { Design, Ruleset } from '@gt3/shared';
 import type { Evaluator } from './harness.js';
 import { applyFixed, repair, type Fixed } from './operators.js';
 import { canonicalJson, TT, type TrackRef } from './protocol.js';

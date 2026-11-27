@@ -1,5 +1,5 @@
 /**
- * Paddock is self-hostable software that depends on no cloud service. These
+ * Project: GT3 is self-hostable software that depends on no cloud service. These
  * guards keep it that way: no remote URL in runtime code, no runtime dependency
  * outside a reviewed list, and a full run that never tries to reach anything
  * but this machine.
@@ -10,10 +10,10 @@ import { readFileSync, readdirSync, statSync } from 'node:fs';
 import net from 'node:net';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import type { Standings } from '@paddock/shared';
+import type { Standings } from '@gt3/shared';
 import { startServer } from '../src/http.js';
 import { WorkerSimPool } from '../src/sim-pool.js';
-import { openPaddock, referenceDesign, repoRoot, tempDir } from './helpers.js';
+import { openGt3, referenceDesign, repoRoot, tempDir } from './helpers.js';
 import { MockAgent, runFullLoop } from './mock-agent.js';
 
 const RUNTIME_SOURCE = ['packages/server/src', 'packages/cli/src', 'packages/shared/src'];
@@ -24,7 +24,7 @@ const RUNTIME_SOURCE = ['packages/server/src', 'packages/cli/src', 'packages/sha
  */
 const ALLOWED_URLS: { pattern: RegExp; why: string }[] = [
   {
-    pattern: /^https:\/\/paddock\.dev\/schemas\/[\w.-]+\.schema\.json$/,
+    pattern: /^https:\/\/gt3\.invalid\/schemas\/[\w.-]+\.schema\.json$/,
     why: 'JSON Schema $id namespace; Ajv resolves every schema from the embedded documents',
   },
   {
@@ -32,7 +32,7 @@ const ALLOWED_URLS: { pattern: RegExp; why: string }[] = [
     why: 'the $schema meta-schema id; Ajv 2020 has it built in',
   },
   {
-    pattern: /^https:\/\/paddock\.example\.com$/,
+    pattern: /^https:\/\/gt3\.example\.com$/,
     why: 'an example in the --public-url error message (example.com is reserved)',
   },
 ];
@@ -79,15 +79,15 @@ describe('no cloud dependencies', () => {
     // Adding a dependency here, especially an SDK for a hosted service, should be a deliberate act.
     const allowed: Record<string, string[]> = {
       'packages/shared': ['ajv', 'ajv-formats'],
-      // @paddock/baselines: the kit car and the recorded best known times (a workspace package, data only).
+      // @gt3/baselines: the kit car and the recorded best known times (a workspace package, data only).
       'packages/server': [
         '@modelcontextprotocol/sdk',
-        '@paddock/baselines',
-        '@paddock/shared',
+        '@gt3/baselines',
+        '@gt3/shared',
         'ws',
         'zod',
       ],
-      'packages/cli': ['@paddock/server', '@paddock/shared'],
+      'packages/cli': ['@gt3/server', '@gt3/shared'],
     };
     for (const [dir, list] of Object.entries(allowed)) {
       const pkg = JSON.parse(readFileSync(join(repoRoot, dir, 'package.json'), 'utf8')) as Record<
@@ -208,9 +208,9 @@ describe('a full run with outbound network trapped', () => {
 
     const t = tempDir('no-cloud');
     cleanups.push(t.cleanup);
-    const p = await openPaddock(t.dir, { pool: new WorkerSimPool({ kind: 'stub' }, 2) });
+    const p = await openGt3(t.dir, { pool: new WorkerSimPool({ kind: 'stub' }, 2) });
     cleanups.push(() => p.close());
-    const s = await startServer({ paddock: p, port: 0, webDistDir: null });
+    const s = await startServer({ gt3: p, port: 0, webDistDir: null });
     cleanups.push(() => s.close());
     const auth = { authorization: `Bearer ${p.operatorToken}` };
 

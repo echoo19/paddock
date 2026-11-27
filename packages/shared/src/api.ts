@@ -1,5 +1,5 @@
 /**
- * The Paddock agent tools and HTTP/WebSocket API shapes. One definition shared
+ * The Project: GT3 agent tools and HTTP/WebSocket API shapes. One definition shared
  * by the server (MCP and HTTP), the CLI, the web UI, and test agents.
  * docs/API.md documents the same thing in prose. Browser-safe: types and
  * plain data only.
@@ -27,7 +27,7 @@ import type {
   ValidationResult,
 } from './generated/types.js';
 import type { JsonSchemaDocument } from './generated/schemas.js';
-import type { PaddockProtocol } from './protocol.js';
+import type { Gt3Protocol } from './protocol.js';
 import type { BuildHistoryItem, TrackCorner } from './types.js';
 import { BUILD_LOG_METRICS, BUILD_LOG_PARAMETERS } from './inspection.js';
 import type { InspectionStatus, MetricInfo } from './inspection.js';
@@ -125,7 +125,7 @@ export type Verification = 'self_declared' | 'operator_locked';
 
 export type GetRulesArgs = SessionArgs;
 
-/** What an entry is scored on, from PADDOCK_STANDARD_V1. Never names held-out tracks. */
+/** What an entry is scored on, from GT3_STANDARD_V1. Never names held-out tracks. */
 export interface ScoringInfo {
   objective: string;
   time_trial: { laps: number; standing_start: true; alone_on_track: true; contact: false };
@@ -849,7 +849,7 @@ export interface GauntletJob {
 
 export interface HealthResponse {
   ok: true;
-  app: 'paddock';
+  app: 'gt3';
   version: string;
   sim_version: string;
   sim_backend: string;
@@ -892,7 +892,7 @@ export interface ConnectInfo {
   /** Present when agents need a key: the HTTP lines read it from this environment variable. */
   agent_key?: {
     env_var: string;
-    /** The line to run first, with the key from `paddock agent-key create`. */
+    /** The line to run first, with the key from `gt3 agent-key create`. */
     setup: string;
   };
 }
@@ -900,7 +900,7 @@ export interface ConnectInfo {
 export interface ConnectLines {
   /** Connects to this running server over HTTP. */
   http: string;
-  /** Launches `paddock mcp` over stdio: it proxies to the running server, or starts one. Operator only. */
+  /** Launches `gt3 mcp` over stdio: it proxies to the running server, or starts one. Operator only. */
   stdio?: string;
 }
 
@@ -908,7 +908,7 @@ export interface ConnectLines {
 export const SIGN_IN_PARAM = 'k';
 
 /** Cookie the server sets when it serves the web UI document. Operator REST and /ws accept it. */
-export const OPERATOR_COOKIE = 'paddock_operator';
+export const OPERATOR_COOKIE = 'gt3_operator';
 
 /** One page of race ids in storage order (oldest first). */
 export interface RaceIdPage {
@@ -964,8 +964,8 @@ export interface CreateAgentKeyResult {
   key: AgentKeySummary;
 }
 
-/** Operator settings (GET and PUT /api/operator/settings, `paddock settings`). */
-export interface PaddockSettings {
+/** Operator settings (GET and PUT /api/operator/settings, `gt3 settings`). */
+export interface Gt3Settings {
   /**
    * The retired scrutineering features: the briefing tip catalog, the disclosure check, inspection_announced
    * and the steward time penalties that came from findings. Default false: briefings carry track data only,
@@ -1002,7 +1002,7 @@ export interface RulesResponse {
   ruleset_hash: string;
   design_schema: JsonSchemaDocument;
   cost_table: CostTable;
-  benchmark: PaddockProtocol;
+  benchmark: Gt3Protocol;
 }
 
 export interface ImportEntryResult {
@@ -1057,7 +1057,7 @@ export type WsEvent =
       error?: string;
     }
   /** The operator changed a setting. */
-  | { type: 'settings_changed'; settings: PaddockSettings }
+  | { type: 'settings_changed'; settings: Gt3Settings }
   | { type: 'standings_changed' }
   /**
    * Team sessions, for the operator's live team view. Only what the team as a whole can already see:
@@ -1231,7 +1231,7 @@ export function toolDefinitions(opts: ToolDefinitionOptions): ToolDefinition[] {
       name: 'begin_session',
       title: 'Begin session',
       description:
-        'Start a Paddock session. Declare your model, your harness, and the mode. Study mode gives 20 test runs, ' +
+        'Start a Project: GT3 session. Declare your model, your harness, and the mode. Study mode gives 20 test runs, ' +
         'needs a build log, hides other entries and held-out tracks until you submit, and does not allow races. ' +
         'Free play is unlimited. ("benchmark" is accepted as the old name of study mode.) If the operator gave you ' +
         'a run_token, pass it: the session is then a study run (required while the server is in benchmark lock). ' +

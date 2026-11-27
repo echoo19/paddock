@@ -9,7 +9,7 @@
  */
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ArrowLeft, LockSimple, Pause, Play, SkipBack, SkipForward } from '@phosphor-icons/react';
-import type { TeamChange, TeamDuty, TeamRole } from '@paddock/shared';
+import type { TeamChange, TeamDuty, TeamRole } from '@gt3/shared';
 import type { TeamPhase } from '../team/live';
 import { CarChange } from '../components/CarChange';
 import { useLatest } from '../data/hooks';

@@ -11,7 +11,7 @@
  * start. Every cell that draws something is a link to it.
  */
 import { useContext, type ReactNode } from 'react';
-import type { TeamRole } from '@paddock/shared';
+import type { TeamRole } from '@gt3/shared';
 import { Check, Clock, Minus, X } from '@phosphor-icons/react';
 import { VerdictMark } from '../../components/audit';
 import { ROLE_HEX } from '../../lib/car-change';

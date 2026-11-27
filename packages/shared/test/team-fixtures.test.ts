@@ -21,7 +21,7 @@ function load(): Map<string, unknown> {
   const docs = new Map<string, unknown>();
   for (const file of readdirSync(dir)) {
     const text = readFileSync(join(dir, file), 'utf8');
-    const m = /^__paddockShowcase\.put\(("[^"]+"), ([\s\S]*)\);\n$/.exec(text);
+    const m = /^__gt3Showcase\.put\(("[^"]+"), ([\s\S]*)\);\n$/.exec(text);
     if (!m) throw new Error(`${file} is not one put call`);
     const key = JSON.parse(m[1] as string) as string;
     const kind = key.split('/')[0];

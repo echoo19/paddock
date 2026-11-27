@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { TEAM_DEFAULTS, validateAs } from '@paddock/shared';
-import { loadWasmSim } from '@paddock/shared/wasm-sim';
+import { TEAM_DEFAULTS, validateAs } from '@gt3/shared';
+import { loadWasmSim } from '@gt3/shared/wasm-sim';
 import { kitCarDesign } from '../src/index.js';
 import { loadPublicTracks, loadRuleset } from '../src/protocol.js';
 import { REFERENCE_DESIGN } from '../src/reference.js';
@@ -21,7 +21,7 @@ const SPEND_MIN = 0.5;
 const SPEND_MAX = 2 / 3;
 
 describe('kit car', () => {
-  it('is a schema-valid design that the simulator accepts under paddock-gt-v1', () => {
+  it('is a schema-valid design that the simulator accepts under gt3-v1', () => {
     const d = kitCarDesign();
     expect(d.ruleset).toBe(rs.id);
     expect(validateAs('design', d).ok).toBe(true);

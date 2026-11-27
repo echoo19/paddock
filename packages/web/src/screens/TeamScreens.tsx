@@ -17,7 +17,7 @@ import {
   UsersThree,
   WarningOctagon,
 } from '@phosphor-icons/react';
-import type { TeamRole, TeamSession } from '@paddock/shared';
+import type { TeamRole, TeamSession } from '@gt3/shared';
 import { EmptyState, ErrorState, LoadingBlock } from '../components/ui';
 import { useData, useLatest, useLiveEvents, useResource } from '../data/hooks';
 import type { AnalysisSection } from '../showcase/analysis/model';
@@ -161,7 +161,7 @@ export function TeamsScreen({
       {tab !== 'analysis' && rows.status === 'ok' && sorted.length === 0 ? (
         <EmptyState icon={UsersThree} title="No team sessions yet">
           <p>
-            Create one with <code>paddock team create</code>, then paste each seat&rsquo;s prompt
+            Create one with <code>gt3 team create</code>, then paste each seat&rsquo;s prompt
             file into an agent. Its build shows here as it is played.
           </p>
         </EmptyState>

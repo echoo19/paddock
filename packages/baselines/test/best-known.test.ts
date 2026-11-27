@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { TEAM_DEFAULTS, type Design } from '@paddock/shared';
-import { loadWasmSim } from '@paddock/shared/wasm-sim';
+import { TEAM_DEFAULTS, type Design } from '@gt3/shared';
+import { loadWasmSim } from '@gt3/shared/wasm-sim';
 import { bestKnownRecord, bestKnownTime } from '../src/index.js';
 import {
   BEST_KNOWN_FORMAT,

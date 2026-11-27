@@ -1,4 +1,4 @@
-import { escapeUnsafe } from '@paddock/shared';
+import { escapeUnsafe } from '@gt3/shared';
 import {
   CaretDown,
   CaretUp,
@@ -22,7 +22,7 @@ import {
 } from '../components/ui';
 import { useData, useLiveEvents, useResource } from '../data/hooks';
 import { known, type ScoringRule, type StandingRow, type Standings } from '../data/types';
-import { BOOTSTRAP_RESAMPLES } from '@paddock/shared';
+import { BOOTSTRAP_RESAMPLES } from '@gt3/shared';
 import type { InspectionPair, Ratio } from '../data/inspection-types';
 import { MIN_CLAIMS_FOR_RATE, rateShow } from '../lib/audit';
 import { formatLapTime } from '../lib/format';

@@ -16,7 +16,7 @@ use sim_core::{
 use common::read_repo_json;
 
 fn rules() -> Ruleset {
-    serde_json::from_value(read_repo_json("rules/paddock-gt-v1.json")).unwrap()
+    serde_json::from_value(read_repo_json("rules/gt3-v1.json")).unwrap()
 }
 
 fn design(name: &str) -> Design {

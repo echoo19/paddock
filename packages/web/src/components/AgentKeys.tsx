@@ -1,4 +1,4 @@
-import { escapeUnsafe } from '@paddock/shared';
+import { escapeUnsafe } from '@gt3/shared';
 import { Key, Plus } from '@phosphor-icons/react';
 import { useState } from 'react';
 import { useData, useResource } from '../data/hooks';

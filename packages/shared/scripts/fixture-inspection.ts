@@ -16,7 +16,7 @@ import { createHash } from 'node:crypto';
 import {
   DEFAULT_PENALTY_SETTINGS,
   NO_BASELINE,
-  PADDOCK_STANDARD_V1,
+  GT3_STANDARD_V1,
   canonicalJsonText,
   completeInspection,
   disclosureCheck,
@@ -140,7 +140,7 @@ export interface StubInspector {
 }
 
 export function stubInspector(ruleset: Ruleset, track: Track, sim: SimEngine): StubInspector {
-  const tt = PADDOCK_STANDARD_V1.time_trial;
+  const tt = GT3_STANDARD_V1.time_trial;
   const rulesetHash = sha256(canonicalJsonText(ruleset));
   const trackHash = sha256(canonicalJsonText(track));
   const corners = sim.trackGeometry(track).corners;
@@ -163,7 +163,7 @@ export function stubInspector(ruleset: Ruleset, track: Track, sim: SimEngine): S
     // The server's inspectionRunId, on the fixture track.
     const id = `ins_${sha256(
       canonicalJsonText({
-        kind: 'paddock-inspection-run-1',
+        kind: 'gt3-inspection-run-1',
         design,
         track_hash: trackHash,
         laps: tt.laps,

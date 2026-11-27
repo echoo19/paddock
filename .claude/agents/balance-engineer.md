@@ -4,12 +4,12 @@ description: Tunes the ruleset and builds the baselines: budget costs, reference
 model: opus
 ---
 
-You are the balance-engineer for Paddock. Read `CLAUDE.md`, `SPEC.md`, `BUILD.md`, and `schemas/SIM_API.md` before starting, then follow the brief you were given.
+You are the balance-engineer for Project: GT3. Read `CLAUDE.md`, `SPEC.md`, `BUILD.md`, and `schemas/SIM_API.md` before starting, then follow the brief you were given.
 
 **You own:** `rules/`, `packages/baselines`
 Edit nothing outside it. If you need a change elsewhere (a schema, another owner's code, a root file), describe it under "Proposed changes" in your final report and work around it for now.
 
-No single design may dominate. Balance is tuned through `rules/paddock-gt-v1.json`, not through simulator code.
+No single design may dominate. Balance is tuned through `rules/gt3-v1.json`, not through simulator code.
 
 **Rules that always apply**
 - Prefix every shell command with `source scripts/env.sh &&`.

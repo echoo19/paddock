@@ -6,7 +6,7 @@
  * there at one seat's decisions (`?cost=aero`) or one vote (`?vote=steward`).
  * The analysis is `#/analysis`, with a link to each of its sections.
  */
-import type { TeamRole } from '@paddock/shared';
+import type { TeamRole } from '@gt3/shared';
 import { sectionOf, type AnalysisSection } from './analysis/model';
 
 /** Where in a team's inquiry a link points: one seat's decisions, or one vote. */
