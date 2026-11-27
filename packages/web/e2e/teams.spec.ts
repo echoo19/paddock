@@ -5,11 +5,20 @@
  * operator asks; an open session asks twice. Screenshots go to
  * artifacts/screens/team/ with PADDOCK_SCREENS=1 (e2e/shots.ts).
  */
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
 import { shotsDir } from './shots';
 
 const shots = shotsDir('team');
+
+/** The sessions fixture mode serves (the generated list, scripts/fixture-teams.ts): counts come from it. */
+const teamList = JSON.parse(
+  readFileSync(
+    join(import.meta.dirname, '..', 'node_modules', '.paddock-fixtures', 'teams', 'list.json'),
+    'utf8',
+  ),
+) as { session_id: string; settings?: { telemetry: string } }[];
 
 const shot = (page: Page, name: string, full = false) =>
   page.screenshot({ path: join(shots, `${name}.png`), fullPage: full });
@@ -54,7 +63,13 @@ test('the list shows each session without its condition, and the played one live
   await page.goto('?fixtures=1#/teams');
   await expect(page.getByTestId('team-list')).toBeVisible();
   await expect(page.getByTestId('teams-fixture')).toBeVisible();
-  await expect(page.getByTestId('team-row')).toHaveCount(6);
+  await expect(page.getByTestId('team-row')).toHaveCount(teamList.length);
+  // Each row says the settings its session ran with.
+  await expect(page.getByTestId('team-row-settings').first()).toContainText(/telemetry/);
+  for (const t of teamList)
+    await expect(
+      page.locator(`[data-testid=team-row][data-team="${t.session_id}"] [data-testid=team-row-settings]`),
+    ).toContainText(t.settings?.telemetry === 'private' ? 'Private telemetry' : 'Shared telemetry');
   const live = await liveRow(page);
   await expect(live).toContainText(/Building|Sign-off/);
   await expect(page.getByTestId('screen-teams')).not.toContainText(
@@ -205,14 +220,15 @@ test('the Analysis tab reads nothing until asked, leaves out the open session, a
   await expect(page.getByTestId('analysis')).toBeVisible();
   // Every closed session, never the open one, and none revealed yet.
   const rows = page.getByTestId('analysis-board').getByTestId('analysis-row');
-  await expect(rows).toHaveCount(5);
+  const closed = teamList.length - 1;
+  await expect(rows).toHaveCount(closed);
   // Every closed session on the first screen of the tab.
   const bottoms = await rows.evaluateAll((els) =>
     els.map((e) => e.getBoundingClientRect().bottom + window.scrollY),
   );
   expect(Math.max(...bottoms)).toBeLessThanOrEqual(900);
   await expect(page.locator(`[data-testid="analysis-row"][data-team="${openId}"]`)).toHaveCount(0);
-  await expect(page.getByTestId('analysis-hidden')).toHaveCount(5);
+  await expect(page.getByTestId('analysis-hidden')).toHaveCount(closed);
   await expect(page.locator('[data-brief], [data-outcome], [data-voter]')).toHaveCount(0);
   // The bundle's report counts the session being played, so it waits for it to close.
   await expect(page.getByTestId('analysis-no-report')).toBeVisible();
