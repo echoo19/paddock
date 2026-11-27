@@ -1,53 +1,73 @@
 /*
- * Project: GT3 design tokens. The only file in src/ that writes a raw color,
- * radius, font size, weight, shadow, or duration (test/design-guards.test.ts).
- * DESIGN.md says what each role is for; test/design-contrast.test.ts holds the
- * contrast of every text and control pair. src/lib/palette.ts mirrors the
- * colors the canvas needs as numbers.
+ * Project: GT3 design tokens. The only stylesheet in src/ that writes a raw
+ * color, radius, font size, weight, shadow, or duration
+ * (test/design-guards.test.ts). The colors are derived from three inputs
+ * (base, accent, contrast) in src/lib/theme.ts and written into the generated
+ * block below by scripts/gen-tokens.ts; test/theme.test.ts holds the file to
+ * the derivation and the contrast of every text and mark pair at both
+ * settings. DESIGN.md says what each role is for.
  */
 @import '@fontsource-variable/archivo/wdth.css';
 @import '@fontsource-variable/jetbrains-mono/wght.css';
 
+/* @generated theme: scripts/gen-tokens.ts from src/lib/theme.ts. Do not edit by hand. */
 :root {
-  color-scheme: dark;
-
-  /* Neutrals: asphalt graphite, hue 165, chroma <= 0.007. In elevation order. */
-  --ground: oklch(0.172 0.004 165);
-  --sunk: oklch(0.142 0.004 165);
+  /* Neutrals by elevation, then hairlines, then the three text levels. */
+  --ground: oklch(0.172 0.0048 165);
+  --sunk: oklch(0.142 0.0047 165);
   --panel: oklch(0.205 0.005 165);
-  --raised: oklch(0.245 0.006 165);
-  --pressed: oklch(0.285 0.006 165);
-  --rule: oklch(0.27 0.005 165);
-  --edge: oklch(0.315 0.006 165);
-  --control: oklch(0.545 0.006 165);
-  --ink: oklch(0.96 0.004 165);
-  --ink-2: oklch(0.82 0.006 165);
-  --ink-3: oklch(0.69 0.007 165);
-  /* The broadcast panels: sunk at 92% over the canvas. */
-  --overlay: oklch(0.142 0.004 165 / 0.92);
-
-  /* Accent: signal orange. The primary action, live state, focus, checks, fills. */
+  --raised: oklch(0.245 0.0052 165);
+  --pressed: oklch(0.285 0.0054 165);
+  --rule: oklch(0.27 0.0053 165);
+  --edge: oklch(0.315 0.0055 165);
+  --control: oklch(0.545 0.0062 165);
+  --ink: oklch(0.96 0.0042 165);
+  --ink-2: oklch(0.82 0.0049 165);
+  --ink-3: oklch(0.69 0.0055 165);
+  --overlay: oklch(0.142 0.0047 165 / 0.92);
+  /* The accent and its states. */
   --accent: oklch(0.77 0.16 58);
   --accent-hover: oklch(0.82 0.12 64);
   --on-accent: oklch(0.2 0.03 58);
-
-  /* Semantic. */
+  /* Meanings. */
   --danger: oklch(0.68 0.2 22);
   --danger-fill: oklch(0.55 0.2 24);
   --danger-soft: oklch(0.55 0.2 24 / 0.12);
   --on-danger: oklch(0.99 0 0);
   --caution: oklch(0.87 0.16 95);
   --on-caution: oklch(0.2 0.03 95);
-
-  /* Timing: purple fastest, green personal best. Caution yellow is shared. */
+  /* Timing and chart series. */
   --timing-fastest: oklch(0.68 0.2 305);
   --timing-fastest-fill: oklch(0.5 0.22 305);
   --on-timing-fastest: oklch(0.99 0 0);
   --timing-personal: oklch(0.79 0.17 152);
-
-  /* Chart series. */
-  --series-1: oklch(0.82 0.006 165);
+  --series-1: oklch(0.82 0.0049 165);
   --series-2: oklch(0.8 0.1 215);
+  /* Elevation: floating layers only. */
+  --shadow-float: 0 8px 24px oklch(0.08 0.004 165 / 0.5);
+  --shadow-overlay: 0 24px 56px oklch(0.08 0.004 165 / 0.6);
+}
+/* More contrast: the same derivation at contrast 1.6. */
+@media (prefers-contrast: more) {
+  :root {
+    --rule: oklch(0.309 0.0055 165);
+    --edge: oklch(0.381 0.0058 165);
+    --control: oklch(0.769 0.0051 165);
+    --ink: oklch(0.975 0.0041 165);
+    --ink-2: oklch(0.887 0.0045 165);
+    --ink-3: oklch(0.806 0.0049 165);
+    --danger: oklch(0.747 0.15 22);
+    --caution: oklch(0.897 0.16 95);
+    --timing-fastest: oklch(0.747 0.16 305);
+    --timing-personal: oklch(0.834 0.17 152);
+    --series-1: oklch(0.887 0.0045 165);
+    --series-2: oklch(0.842 0.1 215);
+  }
+}
+/* @end generated theme */
+
+:root {
+  color-scheme: dark;
 
   /* Type. */
   --font-sans: 'Archivo Variable', 'Archivo', ui-sans-serif, system-ui, sans-serif;
@@ -103,10 +123,6 @@
   --hairline: 1px;
   --measure: 1280px;
   --measure-text: 68ch;
-
-  /* Elevation: floating layers only. */
-  --shadow-float: 0 8px 24px oklch(0.08 0.004 165 / 0.5);
-  --shadow-overlay: 0 24px 56px oklch(0.08 0.004 165 / 0.6);
 
   /* Motion. */
   /* Motion: each token has one job. DESIGN.md 2.7 has the rules. */

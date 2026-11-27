@@ -5,6 +5,7 @@
   "description": "React and PixiJS UI. Plays replays; never simulates.",
   "type": "module",
   "scripts": {
+    "tokens": "tsx scripts/gen-tokens.ts",
     "fixtures:data": "tsx --conditions=@gt3/source scripts/fixture-runs.ts",
     "dev": "pnpm run fixtures:data && vite",
     "dev:showcase": "vite -c vite.showcase.config.ts",

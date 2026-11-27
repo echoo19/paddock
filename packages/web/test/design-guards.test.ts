@@ -113,7 +113,9 @@ describe('color', () => {
   it('no raw color in a component; liveries and the canvas palette live in their own files', () => {
     // The stage's colors are OKLCH ramps in pixel/palette.ts (no hex there
     // either); car art and replay defaults are the cars' own liveries.
+    // lib/theme.ts derives the chrome's colors and writes them as OKLCH strings for tokens.css.
     const allowed = new Set([
+      'lib/theme.ts',
       'lib/palette.ts',
       'race/car-art.ts',
       'race/replay-index.ts',

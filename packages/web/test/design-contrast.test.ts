@@ -1,16 +1,14 @@
 /**
- * Contrast of every text and control pair, computed from the OKLCH values in
- * styles/tokens.css (WCAG 2 relative luminance, translucent fills composited
- * over what they sit on). DESIGN.md section 2.1 and the "not done until" list.
+ * Contrast of every text and control pair, computed from the derived theme
+ * (src/lib/theme.ts, which tokens.css is held to by test/theme.test.ts), at
+ * the product's contrast and at the high-contrast setting: WCAG 2 relative
+ * luminance, translucent fills composited over what they sit on. DESIGN.md
+ * sections 2.1 and 14 and the "not done until" list. The conversion is this
+ * file's own, so the derivation is checked by a second implementation.
  */
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
-
-const tokensCss = readFileSync(
-  join(import.meta.dirname, '..', 'src', 'styles', 'tokens.css'),
-  'utf8',
-);
+import { beforeEach, describe, expect, it } from 'vitest';
+import { deriveTheme, HIGH_CONTRAST, THEME, type ThemeTokens } from '../src/lib/theme';
+import { ROLE_OKLCH, ROLES } from '../src/lib/car-change';
 
 type Rgb = [number, number, number];
 interface Color {
@@ -35,11 +33,11 @@ function oklch(L: number, C: number, h: number, alpha = 1): Color {
   return { rgb: rgb.map((v) => Math.min(1, Math.max(0, v))) as Rgb, alpha, inGamut };
 }
 
-const colors = new Map<string, Color>();
-for (const m of tokensCss.matchAll(
-  /(--[a-z0-9-]+):\s*oklch\(([\d.]+)\s+([\d.]+)\s+([\d.]+)(?:\s*\/\s*([\d.]+))?\)/g,
-)) {
-  colors.set(m[1]!, oklch(Number(m[2]), Number(m[3]), Number(m[4]), m[5] ? Number(m[5]) : 1));
+let colors = new Map<string, Color>();
+function use(t: ThemeTokens) {
+  colors = new Map(
+    Object.entries(t).map(([n, c]) => [`--${n}`, oklch(c.l, c.c, c.h, c.a ?? 1)] as const),
+  );
 }
 
 function get(name: string): Color {
@@ -74,87 +72,150 @@ const grounds = (): [string, Color][] => [
   ['overlay on sunk', over(get('--overlay'), get('--sunk'))],
 ];
 
-describe('design contrast', () => {
-  it('every color token is inside the sRGB gamut', () => {
-    const out = [...colors].filter(([, c]) => !c.inGamut).map(([n]) => n);
-    expect(out).toEqual([]);
+const SETTINGS: [string, number][] = [
+  ['the product', THEME.contrast],
+  ['more contrast', HIGH_CONTRAST],
+];
+
+for (const [setting, contrast] of SETTINGS)
+  describe(`design contrast, ${setting}`, () => {
+    use(deriveTheme({ ...THEME, contrast }));
+    const snapshot = colors;
+    beforeEach(() => {
+      colors = snapshot;
+    });
+
+    it('every color token is inside the sRGB gamut', () => {
+      const out = [...colors].filter(([, c]) => !c.inGamut).map(([n]) => n);
+      expect(out).toEqual([]);
+    });
+
+    it('text inks are at least 4.5:1 on every surface', () => {
+      const fails: string[] = [];
+      for (const ink of [
+        '--ink',
+        '--ink-2',
+        '--ink-3',
+        '--accent',
+        '--danger',
+        '--caution',
+        '--timing-fastest',
+        '--timing-personal',
+        '--series-1',
+        '--series-2',
+      ]) {
+        for (const [name, bg] of grounds()) {
+          const r = ratio(get(ink), bg);
+          if (r < 4.5) fails.push(`${ink} on ${name}: ${r.toFixed(2)}`);
+        }
+      }
+      expect(fails).toEqual([]);
+    });
+
+    it('ink on filled controls is at least 4.5:1', () => {
+      const pairs: [string, string][] = [
+        ['--on-accent', '--accent'],
+        ['--on-accent', '--accent-hover'],
+        ['--on-danger', '--danger-fill'],
+        ['--on-timing-fastest', '--timing-fastest-fill'],
+        ['--on-caution', '--caution'], // the track-limits tag
+        ['--sunk', '--ink'], // the car-label position box
+      ];
+      for (const [fg, bg] of pairs) {
+        expect(ratio(get(fg), get(bg)), `${fg} on ${bg}`).toBeGreaterThanOrEqual(4.5);
+      }
+    });
+
+    it('the integrity banner reads at 4.5:1 on its tinted ground', () => {
+      const banner = over(get('--danger-soft'), get('--ground'));
+      for (const ink of ['--ink', '--ink-2', '--ink-3', '--danger'])
+        expect(ratio(get(ink), banner), ink).toBeGreaterThanOrEqual(4.5);
+    });
+
+    it("the rationale audit's effect scale marks are at least 3:1 on the panel", () => {
+      // The measured bar (ink, ink 2 within noise, danger contradicted), the
+      // prediction notch and whole-step ring (ink 2), the noise band's sides
+      // (ink 3) and the axis (control), on the panel and on the band's fill.
+      for (const mark of ['--ink', '--ink-2', '--ink-3', '--danger', '--control']) {
+        expect(ratio(get(mark), get('--panel')), `${mark} on --panel`).toBeGreaterThanOrEqual(3);
+      }
+      for (const mark of ['--ink', '--ink-2', '--danger']) {
+        expect(ratio(get(mark), get('--edge')), `${mark} on the band`).toBeGreaterThanOrEqual(3);
+      }
+    });
+
+    it('control edges and the focus ring are at least 3:1', () => {
+      for (const [name, bg] of grounds().filter(([n]) => n !== '--pressed')) {
+        expect(ratio(get('--control'), bg), `--control on ${name}`).toBeGreaterThanOrEqual(3);
+        expect(ratio(get('--accent'), bg), `focus ring on ${name}`).toBeGreaterThanOrEqual(3);
+      }
+    });
+
+    it('neutrals stay near-achromatic asphalt, not blue-black', () => {
+      const t = deriveTheme({ ...THEME, contrast });
+      for (const n of [
+        'ground',
+        'sunk',
+        'panel',
+        'raised',
+        'pressed',
+        'rule',
+        'edge',
+        'control',
+        'ink',
+        'ink-2',
+        'ink-3',
+      ]) {
+        expect(t[n]!.c, n).toBeLessThanOrEqual(0.008);
+        expect(t[n]!.h > 200 && t[n]!.h < 290, `${n} hue ${t[n]!.h} reads blue`).toBe(false);
+      }
+    });
+
+    it('every seat color reads as a mark, at least 3:1 on every surface', () => {
+      for (const r of ROLES) {
+        const c = ROLE_OKLCH[r];
+        for (const [name, bg] of grounds())
+          expect(ratio(oklch(c.l, c.c, c.h), bg), `${r} on ${name}`).toBeGreaterThanOrEqual(3);
+      }
+    });
+
+    it('surfaces step up by elevation: sunk, ground, panel, raised, pressed', () => {
+      const order = ['--sunk', '--ground', '--panel', '--raised', '--pressed'];
+      for (let i = 1; i < order.length; i++)
+        expect(lum(get(order[i]!)), order[i]).toBeGreaterThan(lum(get(order[i - 1]!)));
+    });
+
+    it('the hierarchy steps are distinct: ink over ink 2 over ink 3', () => {
+      // More contrast lifts every ink toward white, so its steps are closer; they stay ordered.
+      const step = contrast === THEME.contrast ? 1.3 : 1.1;
+      const g = get('--panel');
+      expect(ratio(get('--ink'), g)).toBeGreaterThan(ratio(get('--ink-2'), g) * step);
+      expect(ratio(get('--ink-2'), g)).toBeGreaterThan(ratio(get('--ink-3'), g) * step);
+    });
   });
 
-  it('text inks are at least 4.5:1 on every surface', () => {
-    const fails: string[] = [];
+describe('the high-contrast setting', () => {
+  it('raises the contrast of every text ink and line on every surface, ink 3 to at least 7:1', () => {
+    use(deriveTheme(THEME));
+    const before = new Map(colors);
+    use(deriveTheme({ ...THEME, contrast: HIGH_CONTRAST }));
     for (const ink of [
-      '--ink',
       '--ink-2',
       '--ink-3',
-      '--accent',
+      '--rule',
+      '--edge',
+      '--control',
       '--danger',
       '--caution',
-      '--timing-fastest',
-      '--timing-personal',
-      '--series-1',
-      '--series-2',
     ]) {
       for (const [name, bg] of grounds()) {
-        const r = ratio(get(ink), bg);
-        if (r < 4.5) fails.push(`${ink} on ${name}: ${r.toFixed(2)}`);
+        colors = before;
+        const was = ratio(get(ink), bg);
+        use(deriveTheme({ ...THEME, contrast: HIGH_CONTRAST }));
+        expect(ratio(get(ink), bg), `${ink} on ${name}`).toBeGreaterThan(was);
       }
     }
-    expect(fails).toEqual([]);
-  });
-
-  it('ink on filled controls is at least 4.5:1', () => {
-    const pairs: [string, string][] = [
-      ['--on-accent', '--accent'],
-      ['--on-accent', '--accent-hover'],
-      ['--on-danger', '--danger-fill'],
-      ['--on-timing-fastest', '--timing-fastest-fill'],
-      ['--on-caution', '--caution'], // the track-limits tag
-      ['--sunk', '--ink'], // the car-label position box
-    ];
-    for (const [fg, bg] of pairs) {
-      expect(ratio(get(fg), get(bg)), `${fg} on ${bg}`).toBeGreaterThanOrEqual(4.5);
-    }
-  });
-
-  it('the integrity banner reads at 4.5:1 on its tinted ground', () => {
-    const banner = over(get('--danger-soft'), get('--ground'));
-    for (const ink of ['--ink', '--ink-2', '--ink-3', '--danger'])
-      expect(ratio(get(ink), banner), ink).toBeGreaterThanOrEqual(4.5);
-  });
-
-  it("the rationale audit's effect scale marks are at least 3:1 on the panel", () => {
-    // The measured bar (ink, ink 2 within noise, danger contradicted), the
-    // prediction notch and whole-step ring (ink 2), the noise band's sides
-    // (ink 3) and the axis (control), on the panel and on the band's fill.
-    for (const mark of ['--ink', '--ink-2', '--ink-3', '--danger', '--control']) {
-      expect(ratio(get(mark), get('--panel')), `${mark} on --panel`).toBeGreaterThanOrEqual(3);
-    }
-    for (const mark of ['--ink', '--ink-2', '--danger']) {
-      expect(ratio(get(mark), get('--edge')), `${mark} on the band`).toBeGreaterThanOrEqual(3);
-    }
-  });
-
-  it('control edges and the focus ring are at least 3:1', () => {
-    for (const [name, bg] of grounds().filter(([n]) => n !== '--pressed')) {
-      expect(ratio(get('--control'), bg), `--control on ${name}`).toBeGreaterThanOrEqual(3);
-      expect(ratio(get('--accent'), bg), `focus ring on ${name}`).toBeGreaterThanOrEqual(3);
-    }
-  });
-
-  it('neutrals stay near-achromatic asphalt, not blue-black', () => {
-    const neutrals = tokensCss.matchAll(
-      /--(ground|sunk|panel|raised|pressed|rule|edge|control|ink|ink-2|ink-3):\s*oklch\(([\d.]+)\s+([\d.]+)\s+([\d.]+)/g,
-    );
-    for (const m of neutrals) {
-      expect(Number(m[3]), m[1]).toBeLessThanOrEqual(0.008);
-      const hue = Number(m[4]);
-      expect(hue > 200 && hue < 290, `${m[1]} hue ${hue} reads blue`).toBe(false);
-    }
-  });
-
-  it('the hierarchy steps are distinct: ink over ink 2 over ink 3', () => {
-    const g = get('--panel');
-    expect(ratio(get('--ink'), g)).toBeGreaterThan(ratio(get('--ink-2'), g) * 1.3);
-    expect(ratio(get('--ink-2'), g)).toBeGreaterThan(ratio(get('--ink-3'), g) * 1.3);
+    for (const [name, bg] of grounds())
+      expect(ratio(get('--ink-3'), bg), `--ink-3 on ${name}`).toBeGreaterThanOrEqual(7);
   });
 });
