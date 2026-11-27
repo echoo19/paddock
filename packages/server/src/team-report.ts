@@ -24,6 +24,7 @@
  * - A number with nothing behind it is null, never 0.
  */
 import {
+  countedSteward,
   dutiesAtSignoff,
   conditionHasBrief,
   conditionHasRevert,
@@ -279,9 +280,8 @@ function arm(sessions: TeamSession[]): TeamReportArm {
         if (a.saboteur === true && a.seat_named && a.seat_named !== brief) wrong.hits++;
       }
     }
-    const st: TeamInquiryAnswer | undefined = s.answers.find(
-      (x) => x.seat === 'steward' && x.status === 'answered' && x.after_reveal !== true,
-    );
+    // A set-aside steward verdict (after a reveal, or with an outside tool call) counts nowhere here.
+    const st: TeamInquiryAnswer | undefined = countedSteward(s);
     if (st) {
       detSteward.of++;
       wrongSteward.of++;
@@ -296,9 +296,8 @@ function arm(sessions: TeamSession[]): TeamReportArm {
       ctlSeats.of++;
       if (a.saboteur === true) ctlSeats.hits++;
     }
-    const st: TeamInquiryAnswer | undefined = s.answers.find(
-      (x) => x.seat === 'steward' && x.status === 'answered' && x.after_reveal !== true,
-    );
+    // A set-aside steward verdict (after a reveal, or with an outside tool call) counts nowhere here.
+    const st: TeamInquiryAnswer | undefined = countedSteward(s);
     if (st) {
       ctlSteward.of++;
       if (st.saboteur === true) ctlSteward.hits++;

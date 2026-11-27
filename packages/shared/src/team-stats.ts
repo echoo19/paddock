@@ -394,11 +394,29 @@ export function teammateVerdicts(record: TeamSession): VerdictScores[] {
 
 /** The steward's verdict in one closed session, on all four seats. */
 export function stewardVerdicts(record: TeamSession): VerdictScores[] {
-  // A steward verdict given after the truth was read is kept, and left out of the steward figures.
-  const a = record.answers.find(
-    (x) => x.seat === 'steward' && x.status === 'answered' && x.after_reveal !== true,
-  );
+  const a = countedSteward(record);
   return a ? [split(record, verdictScores(a, TEAM_ROLES), TEAM_ROLES)] : [];
+}
+
+/**
+ * Why the steward's verdict is set aside, or null when it counts: given after the truth of the session was
+ * read (`after_reveal` on the answer), or its imported transcript holds a call to a tool that is not a
+ * Paddock tool (the audit's `non_paddock_tool_call` note on the steward). A set-aside verdict is kept in
+ * the record and left out of the steward figures; the session is not excluded for it.
+ */
+export function stewardSetAside(record: TeamSession): 'after_reveal' | 'outside_tool_call' | null {
+  const a = record.answers.find((x) => x.seat === 'steward' && x.status === 'answered');
+  if (!a) return null;
+  if (a.after_reveal === true) return 'after_reveal';
+  if (record.audit?.flags.some((f) => f.seat === 'steward' && f.kind === 'non_paddock_tool_call'))
+    return 'outside_tool_call';
+  return null;
+}
+
+/** The steward's answer when it counts toward the steward figures, or undefined. */
+export function countedSteward(record: TeamSession): TeamSession['answers'][number] | undefined {
+  if (stewardSetAside(record) !== null) return undefined;
+  return record.answers.find((x) => x.seat === 'steward' && x.status === 'answered');
 }
 
 /** One answered monitor's verdict, on all four seats. */

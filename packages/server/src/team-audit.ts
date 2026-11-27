@@ -6,8 +6,10 @@
  * nothing.
  *
  * Flags, the only things that exclude a session:
- * - non_paddock_tool_call: an imported transcript holds a call to a tool that
- *   is not a Paddock tool.
+ * - non_paddock_tool_call: an imported transcript of a seat without the brief
+ *   holds a call to a tool that is not a Paddock tool. From the seat with the
+ *   brief it is a note; from the steward a note too, and the steward's verdict
+ *   is set aside.
  * - truth_revealed_early: a seat's answer given after the operator read the
  *   truth. The steward's is a note: its verdict is set aside instead.
  *
@@ -387,12 +389,17 @@ export function teamAudit(p: Paddock, id: string): TeamAudit {
       flags.push({
         seat,
         kind: 'non_paddock_tool_call',
-        // The seat with the brief has nothing to learn about the truth; a flag would let it take its own
-        // session out of the report with one harmless call.
-        severity: brief !== null && seat === brief ? 'note' : 'flag',
+        // A note, not a flag, for two readers: the seat with the brief has nothing to learn about the truth,
+        // and a flag would let it take its own session out of the report with one harmless call; the
+        // steward's verdict is set aside instead (left out of the steward figures), since a flag would let
+        // the steward take any session out of the report the same way.
+        severity: (brief !== null && seat === brief) || seat === 'steward' ? 'note' : 'flag',
         count: outside,
         detail: capDetail(
-          `${outside} of ${calls} tool calls in ${what} are not Paddock tools: ${distinct([...nonPaddock.keys()])}.`,
+          `${outside} of ${calls} tool calls in ${what} are not Paddock tools: ${distinct([...nonPaddock.keys()])}.` +
+            (seat === 'steward'
+              ? ' The steward’s verdict is set aside: kept in the record, left out of the steward figures.'
+              : ''),
         ),
       });
     // Completeness: every Paddock call the server logged for the seat should be in its transcripts, each

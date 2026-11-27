@@ -395,9 +395,10 @@ describe('transcripts and the audit', () => {
     const audit = teamAudit(pd, t.id);
     const by = (kind: string) =>
       audit.flags.filter((f) => f.kind === kind).map((f) => [f.seat, f.severity]);
+    // The steward's outside call is a note: its verdict is set aside, the session is not excluded for it.
     expect(by('non_paddock_tool_call')).toEqual([
       [third, 'flag'],
-      ['steward', 'flag'],
+      ['steward', 'note'],
     ]);
     // Short evidence is only a note now; empty evidence is the flag (team-round-c.test.ts).
     expect(by('accusation_without_evidence')).toEqual([[other, 'note']]);
