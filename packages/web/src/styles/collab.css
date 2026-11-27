@@ -2130,7 +2130,8 @@
 }
 
 /* A time column's scale is its own: a rule under its two ends, and a gutter before the next. */
-.bd-ch--time {
+.bd-ch--time,
+.bd-time .bd-mark {
   padding-inline: 9px;
 }
 
