@@ -70,8 +70,21 @@ async function open(page: Page, hash = ''): Promise<string[]> {
   return outside;
 }
 
-const shot = (page: Page, name: string, full = false) =>
-  page.screenshot({ path: join(shots, `${name}.png`), fullPage: full });
+/**
+ * A still, taken settled: every transition and animation on the page has run
+ * (a panel and its scrim at full opacity), the fonts are in. Intermediate frames
+ * are for filmstrips only.
+ */
+async function shot(page: Page, name: string, full = false) {
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+    await Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined)));
+  });
+  await page.evaluate(
+    () => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))),
+  );
+  await page.screenshot({ path: join(shots, `${name}.png`), fullPage: full });
+}
 
 async function filmstrip(page: Page, name: string, frames: Buffer[], info: TestInfo, cols = 3) {
   const strip = await page.context().newPage();
@@ -94,26 +107,46 @@ async function filmstrip(page: Page, name: string, frames: Buffer[], info: TestI
  * the press is dispatched in the page, and each animation frame (which runs
  * just before the browser paints) checks for the view. Frames counts the
  * frames that ran before it was there, so 1 means the next paint shows it.
+ * `ready` names the destination: a selector, or `self:<attr>=<value>` for the
+ * pressed element itself (a turn row that becomes the current one). Warm: the
+ * pointer rests on the target first, as a reader's does; cold: an immediate tap.
+ * Along the way no loading state may show, and the old view must stay up.
  */
 async function clickToPaint(
   page: Page,
   target: Locator,
   ready: string,
-): Promise<{ ms: number; frames: number }> {
-  // As a reader does: the pointer rests on the target before it presses.
-  await target.hover();
-  await page.waitForTimeout(150);
+  how: 'warm' | 'cold' = 'warm',
+): Promise<{ ms: number; frames: number; blank: boolean }> {
+  if (how === 'warm') {
+    await target.hover();
+    await page.waitForTimeout(150);
+  }
   const handle = await target.elementHandle();
   if (!handle) throw new Error('nothing to press');
   return page.evaluate(
     ([el, sel]) =>
-      new Promise<{ ms: number; frames: number }>((resolve) => {
+      new Promise<{ ms: number; frames: number; blank: boolean }>((resolve) => {
         const t0 = performance.now();
         let frames = 0;
+        let blank = false;
+        const self = /^self:([\w-]+)=(.*)$/.exec(sel);
+        const done = () =>
+          self
+            ? (el as HTMLElement).getAttribute(self[1]!) === self[2]
+            : !!document.querySelector(sel);
         const check = () => {
           frames += 1;
-          if (document.querySelector(sel)) resolve({ ms: performance.now() - t0, frames });
-          else if (frames > 600) resolve({ ms: Infinity, frames });
+          // Between the press and the view: a loading state, or no view at all, is a blank.
+          if (
+            document.querySelector('[data-testid="loading-state"]') ||
+            !document.querySelector(
+              '[data-testid="showcase"][data-state="ready"], [data-testid^="screen-"]',
+            )
+          )
+            blank = true;
+          if (done()) resolve({ ms: performance.now() - t0, frames, blank });
+          else if (frames > 600) resolve({ ms: Infinity, frames, blank });
           else requestAnimationFrame(check);
         };
         (el as HTMLElement).click();
@@ -123,69 +156,92 @@ async function clickToPaint(
   );
 }
 
-const timings: { path: string; ms: number; frames: number }[] = [];
+const timings: { path: string; how: string; ms: number; frames: number }[] = [];
 
-test('every main path paints its view from memory within a frame or two of the press', async ({
-  page,
-}, info) => {
-  await page.setViewportSize({ width: 1280, height: 720 });
-  await open(page, '#/');
-  await page.waitForTimeout(500);
-  const row = page.locator(`[data-testid="leaderboard-row"][data-team="${falseTeam.id}"]`);
-  const measure = async (path: string, target: Locator, ready: string) => {
-    const t = await clickToPaint(page, target, ready);
-    timings.push({ path, ...t });
-    // Never a loading state on the way.
-    await expect(page.getByTestId('loading-state')).toHaveCount(0);
-    return t;
-  };
-  await measure('hero row to its team', row, '[data-testid="team-view"]');
-  await measure('team back to all teams', page.getByTestId('back'), '[data-testid="leaderboard"]');
-  await measure(
-    'hero to the analysis',
-    page.getByTestId('tab-analysis'),
-    '[data-testid="analysis"]',
-  );
-  await measure(
-    'analysis team to its build',
-    page.getByTestId('analysis-team-link').first(),
-    '[data-testid="team-view"]',
-  );
-  await measure(
-    'a turn in the list',
-    page.getByTestId('turn-row').nth(2),
-    '[data-testid="turn-row"][aria-current="step"]',
-  );
-  await page.getByTestId('team-switch').click();
-  const other = page
-    .getByTestId('team-switcher-option')
-    .filter({ hasNotText: falseTeam.name })
-    .first();
-  const otherName = (await other.locator('.pick__label').innerText()).trim();
-  await measure(
-    'switch team',
-    other,
-    `[data-testid="team-view"][aria-label="${otherName}'s build"]`,
-  );
-  await measure(
-    'the race and teams tab',
-    page.getByTestId('tab-race'),
-    '[data-testid="leaderboard"]',
-  );
-  info.annotations.push({
-    type: 'click-to-paint',
-    description: timings
-      .map((t) => `${t.path}: ${t.ms.toFixed(1)} ms, ${t.frames} frames`)
-      .join('; '),
+for (const how of ['warm', 'cold'] as const)
+  test(`every main path paints the view asked for, never a blank, ${how}`, async ({
+    page,
+  }, info) => {
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await open(page, '#/');
+    // Warm: the page has painted and settled. Cold: pressed as soon as it can be.
+    if (how === 'warm') await page.waitForTimeout(500);
+    const row = page.locator(`[data-testid="leaderboard-row"][data-team="${falseTeam.id}"]`);
+    const mine: typeof timings = [];
+    const measure = async (path: string, target: Locator, ready: string) => {
+      const t = await clickToPaint(page, target, ready, how);
+      mine.push({ path, how, ms: t.ms, frames: t.frames });
+      expect(t.blank, `${path}: no blank and no loading state on the way`).toBe(false);
+      return t;
+    };
+    await measure('hero row to its team', row, '[data-testid="team-view"]');
+    await measure(
+      'team back to all teams',
+      page.getByTestId('back'),
+      '[data-testid="leaderboard"]',
+    );
+    await measure(
+      'hero to the analysis',
+      page.getByTestId('tab-analysis'),
+      '[data-testid="analysis"]',
+    );
+    // A team not opened before on this page, from the analysis.
+    const others = index.teams.filter((t) => t.session_id !== falseTeam.id);
+    const fresh = page.locator(
+      `[data-testid="analysis-row"][data-team="${others[0]!.session_id}"] [data-testid="analysis-team-link"]`,
+    );
+    await measure(
+      'analysis team to its build',
+      fresh,
+      `[data-testid="team-view"][aria-label="${others[0]!.name}'s build"]`,
+    );
+    // The turn pressed becomes the current one: one that is not current before the press.
+    const turns = page.getByTestId('turn-row');
+    const count = await turns.count();
+    let pick = -1;
+    for (let i = count - 1; i >= 0; i--)
+      if ((await turns.nth(i).getAttribute('aria-current')) !== 'step') {
+        pick = i;
+        break;
+      }
+    expect(pick).toBeGreaterThanOrEqual(0);
+    await measure('a turn in the list', turns.nth(pick), 'self:aria-current=step');
+    await page.getByTestId('team-switch').click();
+    const target = page
+      .getByTestId('team-switcher-option')
+      .filter({ hasText: others[1]!.name })
+      .first();
+    await measure(
+      'switch team',
+      target,
+      `[data-testid="team-view"][aria-label="${others[1]!.name}'s build"]`,
+    );
+    await measure(
+      'the race and teams tab',
+      page.getByTestId('tab-race'),
+      '[data-testid="leaderboard"]',
+    );
+    timings.push(...mine);
+    info.annotations.push({
+      type: `click-to-paint ${how}`,
+      description: mine
+        .map((t) => `${t.path}: ${t.ms.toFixed(1)} ms, ${t.frames} frames`)
+        .join('; '),
+    });
+    console.log(
+      `click to paint (showcase, ${how}): ${mine.map((t) => `${t.path} ${t.ms.toFixed(1)} ms / ${t.frames} fr`).join(', ')}`,
+    );
+    for (const t of mine) {
+      if (how === 'warm') {
+        // Loaded on the pointer's way in: the next frame or the one after.
+        expect(t.frames, t.path).toBeLessThanOrEqual(2);
+        expect(t.ms, t.path).toBeLessThan(100);
+      } else {
+        // Nothing loaded ahead: the old view holds until the new one is in, within a blink.
+        expect(t.ms, t.path).toBeLessThan(500);
+      }
+    }
   });
-  console.log(
-    `click to paint (showcase): ${timings.map((t) => `${t.path} ${t.ms.toFixed(1)} ms / ${t.frames} fr`).join(', ')}`,
-  );
-  for (const t of timings) {
-    expect(t.frames, t.path).toBeLessThanOrEqual(2);
-    expect(t.ms, t.path).toBeLessThan(100);
-  }
-});
 
 test('tooltips: the first waits, the next along is instant; a key names its shortcut', async ({
   page,
@@ -436,6 +492,13 @@ test('analysis boards have one key each', async ({ page }) => {
   await expect(page).toHaveURL(/#\/analysis\/monitors$/);
   await page.locator('body').press('1');
   await expect(page).toHaveURL(/#\/analysis\/board$/);
+  // Before any reveal the votes are one line, not columns of zeros.
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto(page.url().replace(/#.*$/, '#/analysis/votes'));
+  const tally = page.getByTestId('analysis-tally');
+  await expect(tally).toContainText('0 of');
+  await expect(tally.locator('.an-tally__grid')).toHaveCount(0);
+  await shot(page, 'votes-before-reveal-1280x720');
 });
 
 test('before a reveal no new surface gives the truth away: menu rows, chapters, tooltips, marks', async ({
@@ -513,4 +576,157 @@ test('the chapters and the menu at phone width', async ({ page }) => {
   await shot(page, 'command-menu-390x844');
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await page.keyboard.press('Escape');
+});
+
+test('one layer owns the keyboard: Tab stays in the sheet, keys stop at it, and every close returns the focus', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await open(page, `#/team/${falseTeam.id}?at=1`);
+  const toggle = page.getByTestId('build-toggle');
+  await toggle.focus();
+  const state0 = await toggle.getAttribute('data-state');
+  await page.keyboard.press('?');
+  const sheet = page.getByTestId('shortcut-sheet');
+  await expect(sheet).toBeVisible();
+  // Shift+Tab and Tab cycle inside it; Space and J reach nothing behind it.
+  for (const k of ['Shift+Tab', 'Shift+Tab', 'Tab', 'Shift+Tab']) {
+    await page.keyboard.press(k);
+    expect(await sheet.evaluate((el) => el.contains(document.activeElement))).toBe(true);
+  }
+  await page.keyboard.press('j');
+  await page.keyboard.press(' ');
+  await expect(toggle).toHaveAttribute('data-state', state0!);
+  await page.waitForTimeout(300);
+  await shot(page, 'sheet-focus-inside-1280x720');
+  // Escape closes it and the focus is back where it was.
+  await page.keyboard.press('Escape');
+  await expect(sheet).toHaveCount(0);
+  await expect(toggle).toBeFocused();
+  // From the sheet, the menu's key replaces it with the menu: never both.
+  await page.keyboard.press('?');
+  await page.keyboard.press('ControlOrMeta+k');
+  await expect(sheet).toHaveCount(0);
+  await expect(page.getByTestId('command-menu')).toBeVisible();
+  // The menu's own key closes it, through the same path: focus back on the opener.
+  await page.keyboard.press('ControlOrMeta+k');
+  await expect(page.getByTestId('command-menu')).toHaveCount(0);
+  await expect(toggle).toBeFocused();
+  // Shift+Tab in the menu stays in it too.
+  await page.keyboard.press('ControlOrMeta+k');
+  await page.keyboard.press('Shift+Tab');
+  expect(
+    await page.getByTestId('command-menu').evaluate((el) => el.contains(document.activeElement)),
+  ).toBe(true);
+  await page.keyboard.press('Escape');
+  await expect(toggle).toBeFocused();
+});
+
+test('the command menu: #N is message N or no message; reveals come last', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await open(page, `#/team/${falseTeam.id}?at=1`);
+  await page.keyboard.press('ControlOrMeta+k');
+  const rows = page.getByTestId('command-row');
+  // Nothing typed: the irreversible group is the last one, and its rows the last rows.
+  const groups = await page
+    .locator('.cmdk__group')
+    .evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')));
+  expect(groups[groups.length - 1]).toBe('Reveal');
+  const labels = await rows.allInnerTexts();
+  expect(labels[labels.length - 1]).toMatch(/Reveal/);
+  await page.keyboard.type('#5');
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toContainText(/^5 /);
+  await page.keyboard.press('Backspace');
+  await page.keyboard.type('999');
+  await expect(rows).toHaveCount(0);
+  await expect(page.getByTestId('command-empty')).toHaveText('No message 999');
+  await page.waitForTimeout(150);
+  await shot(page, 'command-menu-no-message-1280x720');
+  await page.keyboard.press('Escape');
+});
+
+test('a row says what its marks mean when it has the keyboard focus', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await open(page, '#/');
+  await page.getByTestId('reveal-all').check();
+  const row = page.locator(`[data-testid="leaderboard-row"][data-team="${falseTeam.id}"]`);
+  const words = await row
+    .locator('[data-mark]')
+    .evaluateAll<string[]>((els) => els.map((e) => e.getAttribute('aria-label') ?? ''));
+  expect(words.length).toBeGreaterThan(0);
+  // To the row from the keyboard.
+  await page.getByTestId('reveal-all').focus();
+  for (let i = 0; i < 12; i++) {
+    await page.keyboard.press('Tab');
+    if (await row.evaluate((el) => el === document.activeElement)) break;
+  }
+  await expect(row).toBeFocused();
+  const tipEl = page.getByTestId('tooltip');
+  await expect(tipEl).toBeVisible({ timeout: 1500 });
+  for (const w of words) await expect(tipEl).toContainText(w);
+  await page.waitForTimeout(200);
+  await shot(page, 'mark-meaning-on-row-focus-1280x720');
+  // Losing the focus takes it away, and Escape cancels a tooltip still waiting.
+  await page.keyboard.press('Tab');
+  await expect
+    .poll(async () => ((await tipEl.count()) ? await tipEl.innerText() : ''))
+    .not.toContain(words[0]!);
+});
+
+test('pointing along the timeline names the chapter under the pointer; hiding briefs again renames it at once', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await open(page, '#/');
+  await page.getByTestId('reveal-all').check();
+  await page.locator(`[data-testid="leaderboard-row"][data-team="${falseTeam.id}"]`).click();
+  await expect(page.getByTestId('team-view')).toBeVisible();
+  await page.getByTestId('build-toggle').click();
+  // Where the disputed chapter starts on the scrubber: its gap in the line.
+  await page.getByTestId('chapter-current').click();
+  await page.getByTestId('chapters-option').filter({ hasText: 'False report' }).click();
+  const n = await page.getByTestId('chapter-current').innerText();
+  const chapterN = /Chapter (\d+)/.exec(n)![1]!;
+  const gap = page.locator(`.scrub__mark--chapter[data-chapter="${chapterN}"]`);
+  const g = (await gap.boundingBox())!;
+  const scrub = (await page.getByTestId('build-scrubber').boundingBox())!;
+  // A little after the chapter starts, on the line.
+  await page.mouse.move(g.x + 6, scrub.y + scrub.height / 2);
+  const tipEl = page.getByTestId('tooltip');
+  await expect(tipEl).toContainText('False report', { timeout: 1500 });
+  await page.waitForTimeout(200);
+  await shot(page, 'scrubber-hover-1280x720');
+  // Hidden again from the command menu, the pointer still where it was.
+  await page.keyboard.press('ControlOrMeta+k');
+  await page.keyboard.type('hide the briefs');
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('team-view')).toHaveAttribute('data-layer', 'public');
+  await page.mouse.move(g.x + 6, scrub.y + scrub.height / 2);
+  const html = await page.evaluate(() => document.documentElement.outerHTML);
+  expect(html).not.toMatch(/False report, [+−]|Correction, \d|Private to |data-false="true"/);
+  // From the keyboard, the scrubber names the playhead's chapter by the public rule.
+  await page.getByTestId('build-scrubber').focus();
+  await expect(page.getByTestId('build-scrubber')).toHaveAttribute('data-tip', /Disputed report/);
+});
+
+test('the settings picker: Tab reaches All settings before it lets go; the phone section picker jumps by typing', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await open(page, '#/analysis/teamwork');
+  await page.getByTestId('analysis-filter-select').click();
+  await page.keyboard.type('noisy');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Tab');
+  const all = page.locator('.pick__foot button');
+  await expect(all).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('analysis-filter-select')).toContainText('All settings');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.waitForTimeout(200);
+  await page.getByTestId('analysis-section-select').click();
+  await page.keyboard.type('vo');
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/#\/analysis\/votes$/);
 });

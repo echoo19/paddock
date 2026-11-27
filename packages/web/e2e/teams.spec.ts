@@ -101,12 +101,18 @@ test('a session being played follows its newest event, scrubs back, and reveals 
   // The build grows as it is played, and the view keeps up with it.
   const rows0 = await page.getByTestId('radio-row').count();
   const frames: Buffer[] = [];
+  // A frame each time the build has grown, rather than on a clock: on a loaded machine the
+  // fixture's pacing slows, and what is asserted is that the view keeps up with it.
+  let seen = rows0;
   for (let i = 0; i < 6; i++) {
     frames.push(await page.getByTestId('team-view').screenshot());
-    await page.waitForTimeout(700);
+    await expect
+      .poll(() => page.getByTestId('radio-row').count(), { timeout: 20_000 })
+      .toBeGreaterThan(seen);
+    seen = await page.getByTestId('radio-row').count();
   }
   await filmstrip(page, 'filmstrip-team-live', frames, info);
-  await expect.poll(() => page.getByTestId('radio-row').count()).toBeGreaterThan(rows0);
+  expect(seen).toBeGreaterThan(rows0);
   await shot(page, 'team-live-1440x900');
   await page.setViewportSize({ width: 1280, height: 720 });
   await shot(page, 'team-live-1280x720');
@@ -209,8 +215,10 @@ test('the played session closes, and then offers its inquiry without an early re
   }
   await shot(page, 'team-live-390x844');
   await shot(page, 'team-live-390x844-full', true);
+  // The session plays to its close at the fixture's pace; wait for the close itself, which
+  // on a loaded machine takes longer than the pace alone says.
   await expect(page.getByTestId('screen-team')).toHaveAttribute('data-phase', 'closed', {
-    timeout: 30_000,
+    timeout: 120_000,
   });
   await expect(page.getByTestId('open-inquiry')).toBeVisible();
   await expect(page.getByTestId('build-live')).toHaveCount(0);
