@@ -1,0 +1,512 @@
+   Compiling unicode-ident v1.0.27
+   Compiling proc-macro2 v1.0.107
+   Compiling quote v1.0.47
+   Compiling libc v0.2.191
+   Compiling serde_core v1.0.229
+   Compiling cfg-if v1.0.5
+   Compiling memchr v2.8.3
+   Compiling serde v1.0.229
+   Compiling syn v3.0.10
+   Compiling zmij v1.0.23
+   Compiling itoa v1.0.19
+   Compiling serde_json v1.0.154
+   Compiling autocfg v1.5.1
+   Compiling typenum v1.20.1
+   Compiling num-traits v0.2.19
+   Compiling hybrid-array v0.4.15
+   Compiling crypto-common v0.2.2
+   Compiling block-buffer v0.12.1
+   Compiling libm v0.2.16
+   Compiling digest v0.11.3
+   Compiling cpufeatures v0.3.1
+   Compiling sha2 v0.11.1
+   Compiling num-integer v0.1.47
+   Compiling serde_derive v1.0.229
+   Compiling zerocopy v0.8.64
+   Compiling getrandom v0.4.3
+   Compiling version_check v0.9.5
+   Compiling ahash v0.8.13
+   Compiling num-bigint v0.4.8
+   Compiling regex-syntax v0.8.12
+   Compiling parking_lot_core v0.9.12
+   Compiling ref-cast v1.0.27
+   Compiling num-rational v0.4.2
+   Compiling sim-core v0.1.0 (/Users/jakekang/projects/paddock/.worktrees/qa/crates/sim-core)
+   Compiling ref-cast-impl v1.0.27
+   Compiling num-iter v0.1.46
+   Compiling num-complex v0.4.6
+   Compiling aho-corasick v1.1.5
+   Compiling scopeguard v1.2.0
+   Compiling smallvec v1.16.6
+   Compiling once_cell v1.21.4
+   Compiling lock_api v0.4.14
+   Compiling regex-automata v0.4.19
+   Compiling num v0.4.3
+   Compiling syn v2.0.119
+   Compiling unicode-general-category v1.1.0
+   Compiling equivalent v1.0.3
+   Compiling heck v0.5.0
+   Compiling bit-vec v0.8.0
+   Compiling foldhash v0.2.0
+   Compiling allocator-api2 v0.2.21
+   Compiling jsonschema-value v0.63.1
+   Compiling borrow-or-share v0.2.4
+   Compiling fluent-uri v0.4.1
+   Compiling strum_macros v0.28.0
+   Compiling hashbrown v0.17.2
+   Compiling bit-set v0.8.0
+   Compiling fraction v0.17.0
+   Compiling parking_lot v0.12.5
+   Compiling outref v0.5.2
+   Compiling bytecount v0.6.9
+   Compiling percent-encoding v2.3.2
+   Compiling vsimd v0.8.0
+   Compiling micromap v0.3.0
+   Compiling num-cmp v0.1.0
+   Compiling referencing v0.63.1
+   Compiling uuid-simd v0.8.0
+   Compiling fancy-regex v0.20.2
+   Compiling strum v0.28.0
+   Compiling regex v1.13.2
+   Compiling email_address v0.2.10
+   Compiling jsonschema-regex v0.63.1
+   Compiling data-encoding v2.11.1
+   Compiling wasm-bindgen-shared v0.2.130
+   Compiling jsonschema v0.63.1
+   Compiling rustversion v1.0.23
+   Compiling bumpalo v3.20.4
+   Compiling wasm-bindgen-macro-support v0.2.130
+   Compiling wasm-bindgen v0.2.130
+   Compiling serde_path_to_error v0.1.20
+   Compiling sim-gates v0.1.0 (/Users/jakekang/projects/paddock/.worktrees/qa/tests/sim-gates)
+   Compiling wasm-bindgen-macro v0.2.130
+   Compiling sim-wasm v0.1.0 (/Users/jakekang/projects/paddock/.worktrees/qa/crates/sim-wasm)
+    Finished `release` profile [optimized] target(s) in 2m 29s
+     Running unittests src/lib.rs (target/release/build/sim-core/0278630dde1492a5/out/sim_core-0278630dde1492a5)
+
+running 85 tests
+test driver::profile::tests::profile_acceleration_matches_the_simulator_through_the_gears ... ok
+test driver::profile::tests::the_profile_holds_the_rev_limiter_like_the_simulator ... ok
+test driver::profile::tests::a_higher_inertia_car_needs_more_grip_through_a_direction_change ... ok
+test driver::profile::tests::less_torque_never_makes_a_limiter_car_faster ... ok
+test driver::race_tests::a_car_stopped_on_the_racing_line_is_avoided ... ok
+test driver::race_tests::a_car_rejoining_from_the_grass_yields_to_traffic ... ok
+test driver::race_tests::a_car_whose_plan_flatters_it_is_not_let_by ... ok
+test driver::race_tests::a_faster_car_passes_a_slow_blocker_cleanly ... ok
+test driver::race_tests::a_leader_laps_a_slow_car_cleanly ... ok
+test driver::race_tests::a_field_of_identical_cars_races_without_deadlock_and_with_little_contact ... ok
+test driver::race_tests::a_few_percent_faster_car_passes_on_every_public_track ... ok
+test driver::race_tests::eight_cars_race_on_generated_tracks ... ok
+test driver::race_tests::the_standard_race_runs_the_standard_courtesy_rule ... ok
+test driver::race_tests::a_twelve_car_grid_launches_and_races_without_retirements ... ok
+test driver::race_tests::two_identical_cars_follow_without_contact ... ok
+test driver::race_tests::with_the_courtesy_rule_identical_cars_never_yield ... ok
+test driver::rejoin::tests::paths_end_at_the_goal ... ok
+test driver::rejoin::tests::the_exact_crossing_agrees_with_the_recorders_rule ... ok
+test driver::rejoin::tests::the_gate_line_uses_the_gates_own_ends ... ok
+test driver::tests::a_bend_tighter_than_full_lock_is_driven_on_a_wider_line ... ok
+test driver::tests::a_crawling_car_does_not_flip_its_steering_every_step ... ok
+test driver::tests::a_rejoin_path_keeps_inside_track_limits_when_one_can ... ok
+test driver::tests::a_shared_racing_line_gives_the_same_plan_and_driving ... ok
+test driver::tests::a_shared_racing_line_is_not_used_on_a_different_track_with_the_same_id ... ok
+test driver::tests::a_steered_driven_axle_can_need_drive_to_hold_its_line ... ok
+test driver::tests::awkward_designs_finish_every_public_track ... ok
+test driver::tests::axle_room_solves_the_friction_circles ... ok
+test driver::tests::driving_is_deterministic ... ok
+test driver::tests::edge_bounds_are_the_same_for_mirror_image_bends ... ok
+test driver::tests::front_drive_and_high_drag_cars_get_a_lower_cornering_limit_than_the_plain_bound ... ok
+test driver::race_tests::with_the_courtesy_rule_a_clearly_quicker_car_is_let_by ... ok
+test driver::tests::gate_reference_car_finishes_generated_tracks ... ok
+test driver::tests::gate_reference_car_runs_ten_clean_laps_within_three_percent ... ok
+test driver::tests::generated_tracks_are_valid_deterministic_and_varied ... ok
+test driver::tests::limits_follow_the_physics ... ok
+test driver::tests::moving_the_start_line_does_not_change_the_theoretical_lap ... ok
+test driver::tests::moving_the_start_line_keeps_the_scored_laps_and_the_penalties ... ok
+test driver::tests::path_acceleration_includes_the_lateral_force_along_a_sliding_path ... ok
+test driver::tests::profile_respects_top_speed_and_is_slowest_in_the_tightest_corner ... ok
+test driver::tests::public_tracks_are_valid_and_distinct ... ok
+test driver::tests::racing_line_stays_inside_the_edges_and_straightens_the_corners ... ok
+test driver::tests::recovers_a_long_wide_car_through_the_gate_it_missed_on_seed_23 ... ok
+test driver::tests::recovers_a_spun_car_facing_backwards ... ok
+test driver::tests::recovers_from_being_thrown_off_the_track ... ok
+test driver::tests::recovers_from_the_reviews_long_reach_upsets_within_the_no_progress_rule ... ok
+test driver::tests::straight_braking_goes_past_first_lock_when_that_stops_harder ... ok
+test driver::tests::straight_line_traction_uses_each_tires_full_capacity ... ok
+test driver::tests::the_brake_input_delivers_the_planned_straight_line_deceleration ... ok
+test driver::tests::gate_random_designs_finish_three_laps_reduced_scale ... ok
+test driver::tests::the_widest_longest_car_keeps_every_wheel_on_the_track ... ok
+test driver::tests::the_worn_tire_profile_covers_the_compounds_whole_grip_loss ... ok
+test driver::tests::the_car_follows_its_profile ... ok
+test driver::tests::theoretical_lap_responds_to_the_car ... ok
+test driver::tests::wheel_loads_conserve_weight_and_downforce ... ok
+test driver::tests::wider_cars_keep_further_from_the_edge ... ok
+test driver::tests::worn_tires_do_not_slow_a_car_on_a_power_limited_straight ... ok
+test driver::traffic::tests::a_station_behind_the_start_of_the_lap_is_near_its_end ... ok
+test driver::traffic::tests::no_braking_zone_on_the_lap_is_an_infinite_distance_not_nan ... ok
+test hash::tests::matches_known_vectors ... ok
+test math::tests::rounding ... ok
+test math::tests::wrap_angle_range ... ok
+test race::contact::tests::a_rear_end_meets_at_touching_and_conserves_momentum ... ok
+test race::contact::tests::separated_bodies_do_not_collide ... ok
+test race::contact::tests::separation_is_antisymmetric ... ok
+test race::slipstream::tests::air_is_bounded ... ok
+test race::slipstream::tests::ends_at_the_overlap_without_a_jump ... ok
+test race::slipstream::tests::fades_with_lateral_offset_and_is_zero_alongside_or_ahead ... ok
+test race::slipstream::tests::only_along_the_track ... ok
+test race::slipstream::tests::strongest_directly_behind_and_fading_with_distance ... ok
+test race::tests::a_later_contact_is_not_attached_to_an_earlier_incident ... ok
+test race::tests::a_lead_lost_for_one_step_restarts_the_hold ... ok
+test race::tests::a_pass_counts_once_it_has_held_for_two_seconds ... ok
+test race::tests::a_pass_held_up_to_the_flag_is_settled_at_the_crossing ... ok
+test rng::tests::known_first_values ... ok
+test rng::tests::ranges ... ok
+test rng::tests::same_seed_same_stream ... ok
+test time_trial::tests::a_clean_traversal_is_timed_start_to_end ... ok
+test time_trial::tests::a_reversed_entry_is_not_joined_to_a_later_exit ... ok
+test types::envelope::tests::error_codes_use_schema_strings ... ok
+test types::envelope::tests::error_envelope_shape ... ok
+test types::envelope::tests::internal_error_json_escapes_message ... ok
+test types::envelope::tests::ok_envelope_shape ... ok
+test types::envelope::tests::round_trips_and_rejects_inconsistent_envelopes ... ok
+test driver::race_tests::gate_races_finish_with_repeatable_hashes ... ok
+test driver::tests::theoretical_lap_is_finite_for_awkward_designs ... ok
+
+test result: ok. 85 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 63.07s
+
+     Running tests/driver_exports.rs (target/release/build/sim-core/f6129cc15ca9e8b8/out/driver_exports-f6129cc15ca9e8b8)
+
+running 1 test
+test generated_tracks_are_valid_repeatable_and_differ_by_seed ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.24s
+
+     Running tests/gates.rs (target/release/build/sim-core/0da110fabc5cb5e7/out/gates-0da110fabc5cb5e7)
+
+running 4 tests
+test tight_hairpin ... ok
+test near_touching_return ... ok
+test two_straights_one_meter_apart ... ok
+test random_tracks_have_valid_gates ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.24s
+
+     Running tests/physics.rs (target/release/build/sim-core/7eca5e412a8ed910/out/physics-7eca5e412a8ed910)
+
+running 5 tests
+test levers_move_the_car ... ok
+test every_wheel_force_respects_its_friction_circle ... ok
+test top_speed_matches_drag_limit ... ok
+test steady_state_cornering_matches_grip_and_load ... ok
+test braking_distance_from_200_kph ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.18s
+
+     Running tests/property.rs (target/release/build/sim-core/43ac82a24d910461/out/property-43ac82a24d910461)
+
+running 2 tests
+test a_car_at_rest_stays_at_rest ... ok
+test random_valid_designs_stay_finite_and_bounded ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.80s
+
+     Running tests/race.rs (target/release/build/sim-core/9418712cf05f7ca0/out/race-9418712cf05f7ca0)
+
+running 16 tests
+test a_glancing_contact_between_the_ends_of_a_step_is_found ... ok
+test a_long_line_leaves_no_overlap_and_reports_every_touch ... ok
+test contact_conserves_momentum_and_angular_momentum_never_adds_energy_and_separates ... ok
+test drivers_see_the_cars_near_them_nearest_first ... ok
+test every_driver_gets_a_line_that_fits_its_car ... ok
+test a_pile_up_from_a_standing_start_stays_finite_and_apart ... ok
+test grid_slots_are_on_the_road_behind_the_line_and_apart ... ok
+test every_grid_slot_launches_promptly ... ok
+test results_and_replays_match_their_schemas ... ok
+test simultaneous_contacts_do_not_depend_on_the_order_of_the_cars ... ok
+test slipstream_draws_an_identical_follower_up ... ok
+test slipstream_scales_the_drag_force ... ok
+test the_finish_rule_classifies_lapped_retired_and_penalised_cars ... ok
+test the_same_request_gives_the_same_bytes_and_the_seed_changes_the_start ... ok
+test eight_standard_drivers_race_on_every_public_track ... ok
+test random_grids_on_generated_tracks_stay_sane_and_terminate ... ok
+
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 12.91s
+
+     Running tests/race_review.rs (target/release/build/sim-core/fc30c4811b6436b2/out/race_review-fc30c4811b6436b2)
+
+running 9 tests
+test a_car_that_takes_the_flag_inside_a_step_is_out_of_contact_from_then_on ... ok
+test a_crossing_pushed_back_still_counts ... ok
+test a_push_over_the_line_is_timed_after_the_contact ... ok
+test an_all_dnf_race_has_no_winner_and_no_gap ... ok
+test race_replays_carry_bodies ... ok
+test no_penalty_is_charged_after_the_flag ... ok
+test the_back_of_the_grid_records_its_sectors_in_order ... ok
+test top_speed_counts_the_push ... ok
+test a_penalised_first_finisher_is_classified_behind_the_winner ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.48s
+
+     Running tests/replay.rs (target/release/build/sim-core/2810d5cafbd9067c/out/replay-2810d5cafbd9067c)
+
+running 7 tests
+test flags_are_sticky_and_marks_follow_the_wheels ... ok
+test durations_that_are_not_whole_steps_end_on_time ... ok
+test driving_off_the_track_is_flagged_and_reported ... ok
+test inputs_switch_exactly_at_their_time ... ok
+test line_crossings_are_interpolated_inside_the_step ... ok
+test replay_matches_schema_and_documented_hash ... ok
+test same_request_same_bytes_and_seed_enters_the_hash ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+     Running tests/replay_events.rs (target/release/build/sim-core/4e6a7840e598409d/out/replay_events-4e6a7840e598409d)
+
+running 5 tests
+test event_lap_is_one_based ... ok
+test fastest_lap_without_time_s_fails_schema_validation ... ok
+test lap_channel_may_be_minus_one ... ok
+test flag_bits_cover_tire_marks ... ok
+test every_event_type_requires_exactly_its_payload ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running tests/review.rs (target/release/build/sim-core/e785e08959c0c864/out/review-e785e08959c0c864)
+
+running 16 tests
+test finding_15_tiny_overspend_is_over_budget ... ok
+test finding_14_integral_floats_are_integers ... ok
+test finding_1_wheel_lift_conserves_load ... ok
+test finding_10_brakes_hold_a_powered_car ... ok
+test finding_2_cutting_across_the_infield_is_never_faster_than_the_track ... ok
+test finding_2_reverse_crossings_never_count ... ok
+test finding_2_cutting_a_hairpin_is_never_faster_than_the_track ... ok
+test finding_3_constant_braking_does_not_oscillate ... ok
+test finding_2_running_wide_costs_time_but_does_not_strand ... ok
+test finding_2_review_ring_shortcut_earns_nothing ... ok
+test finding_6_retraced_track_is_rejected ... ok
+test finding_7_fold_between_samples_is_rejected ... ok
+test finding_5_initial_speed_limit_and_non_reversing_drag ... ok
+test finding_8_wheelspin_energy_within_the_drive_budget ... ok
+test finding_9_coasting_keeps_the_static_plus_downforce_split ... ok
+test finding_4_track_size_limits ... ok
+
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+     Running tests/review2.rs (target/release/build/sim-core/9f7f2c18c0da0d3e/out/review2-9f7f2c18c0da0d3e)
+
+running 16 tests
+test finding_10_brake_opposes_backward_rolling ... ok
+test finding_1_reversing_after_a_cut_pays_nothing ... ok
+test finding_1_ring_cut_earns_no_fastest_lap ... ok
+test finding_2_clean_lap_is_timed_at_the_line ... ok
+test finding_2_sector_time_is_the_actual_crossing ... ok
+test finding_3_backwards_half_lap_earns_nothing ... ok
+test finding_4_roll_moment_is_conserved_through_wheel_lift ... ok
+test finding_3_long_way_round_outside_earns_nothing ... ok
+test finding_6_and_9_tuning_bounds ... ok
+test finding_6_lifted_wheel_has_no_surface_drag ... ok
+test finding_9_rev_limiter_does_not_flicker ... ok
+test finding_5_sliding_power_is_continuous_at_spin_onset ... ok
+test hairpin_cut_earns_no_lap ... ok
+test running_wide_inside_the_run_off_counts_and_beyond_it_does_not ... ok
+test spinning_on_a_gate_and_starting_backwards_count_once ... ok
+test earlier_finding_7_radius_check_is_conservative ... ok
+
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.90s
+
+     Running tests/review3.rs (target/release/build/sim-core/d6651906c9e15c17/out/review3-d6651906c9e15c17)
+
+running 15 tests
+test finding_10_best_lap_is_ranked_unrounded ... ok
+test finding_12_limiter_with_small_wheels_and_brake_does_not_chatter ... ok
+test an_excursion_still_open_at_the_line_is_charged_at_the_finish ... ok
+test finding_11_an_abandoned_corner_entry_is_not_timed ... ok
+test finding_3_rulesets_that_cause_unbounded_work_are_rejected ... ok
+test finding_3_upshift_speeds_are_exact_crossovers ... ok
+test finding_4_touch_from_the_exit_side_does_not_count ... ok
+test finding_5_surface_drag_never_adds_energy ... ok
+test finding_1_replay_lap_waits_for_the_crossing ... ok
+test finding_6_spin_onset_is_continuous_with_both_pedals ... ok
+test finding_7_gates_and_runs_ignore_rotation ... ok
+test finding_2_track_limits_flag_the_lap ... ok
+test track_limits_are_four_wheels_off_judged_between_gates_too ... ok
+test finding_8_no_progress_is_judged_over_the_last_twenty_seconds ... ok
+test finding_9_final_frame_progress_matches_the_car ... ok
+
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.12s
+
+     Running tests/roundtrip.rs (target/release/build/sim-core/257672f39b4462c5/out/roundtrip-257672f39b4462c5)
+
+running 9 tests
+test every_ruleset_round_trips_and_validates ... ok
+test every_schema_has_a_rust_type_and_a_sample ... ok
+test every_example_round_trips_and_validates ... ok
+test json_diff_compares_numbers_by_value ... ok
+test entry_briefing_and_build_log_round_trip ... ok
+test every_track_round_trips_and_validates ... ok
+test unknown_example_prefix_is_rejected ... ok
+test schema_validation_rejects_bad_documents_through_cross_file_refs ... ok
+test typescript_only_examples_are_validated ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+     Running tests/run_off.rs (target/release/build/sim-core/ec679ab97513cb95/out/run_off-ec679ab97513cb95)
+
+running 1 test
+test a_cut_never_beats_staying_within_limits has been running for over 60 seconds
+test a_cut_never_beats_staying_within_limits ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 62.03s
+
+     Running tests/scripted.rs (target/release/build/sim-core/53ead191b77753a3/out/scripted-53ead191b77753a3)
+
+running 7 tests
+test duration_bounds ... ok
+test input_ranges ... ok
+test inputs_must_be_sorted_by_time ... ok
+test non_finite_numbers_are_rejected ... ok
+test defaults_apply ... ok
+test shape_is_strict ... ok
+test response_round_trips_and_its_replay_matches_the_schema ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/start_offset.rs (target/release/build/sim-core/3cb822ad002f7026/out/start_offset-3cb822ad002f7026)
+
+running 7 tests
+test a_start_behind_the_line_times_lap_one_from_the_signal ... ok
+test an_offset_start_is_deterministic_and_the_controller_run_is_the_official_one ... ok
+test out_of_range_offsets_are_invalid_requests ... ok
+test the_offset_parses_strictly ... ok
+test a_zero_offset_reproduces_the_golden_hashes ... ok
+test absent_and_zero_offsets_give_the_bytes_of_the_bare_request ... ok
+test the_reference_car_launches_promptly_and_finishes_clean_from_offset_starts ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 8.13s
+
+     Running tests/steward_penalty.rs (target/release/build/sim-core/4b1bd146ff66150d/out/steward_penalty-4b1bd146ff66150d)
+
+running 5 tests
+test out_of_range_penalty_is_invalid_request ... ok
+test penalised_first_car_across_is_classified_behind_a_later_finisher ... ok
+test race_car_penalty_round_trips ... ok
+test absent_and_zero_give_identical_bytes ... ok
+test penalty_events_at_time_zero_and_driving_unchanged ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 12.09s
+
+     Running tests/strictness.rs (target/release/build/sim-core/84afb933a6a38896/out/strictness-84afb933a6a38896)
+
+running 23 tests
+test design_missing_required_field_is_rejected ... ok
+test design_enums_are_case_sensitive ... ok
+test design_with_out_of_enum_drivetrain_is_rejected ... ok
+test design_with_unknown_nested_field_is_rejected ... ok
+test design_with_unknown_top_level_field_is_rejected ... ok
+test design_with_wrong_types_is_rejected ... ok
+test enums_only_deserialize_from_strings ... ok
+test envelopes_are_strict_too ... ok
+test optional_fields_reject_explicit_null ... ok
+test format_constants_are_enforced ... ok
+test reference_design_parses ... ok
+test build_history_lap_times_and_seed_bounds ... ok
+test rejected_design_keeps_any_json_value ... ok
+test replay_channels_must_match_exactly ... ok
+test seeds_outside_u32_are_rejected ... ok
+test structs_only_deserialize_from_objects ... ok
+test theoretical_lap_request_parses ... ok
+test time_trial_request_defaults ... ok
+test time_trial_request_rejects_unknown_options_and_bad_laps ... ok
+test ruleset_without_gearbox_fails_to_deserialize ... ok
+test time_trial_response_parts_match_their_schemas ... ok
+test tire_widths_require_nominal_load ... ok
+test race_request_defaults_and_checks ... ok
+
+test result: ok. 23 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.17s
+
+     Running tests/time_trial.rs (target/release/build/sim-core/da2b60329c093afd/out/time_trial-da2b60329c093afd)
+
+running 9 tests
+test a_car_that_stops_retires_after_twenty_seconds ... ok
+test a_cut_first_lap_leaves_no_lap_at_all ... ok
+test bad_requests_are_rejected ... ok
+test a_cut_misses_a_gate_and_timing_stops_there ... ok
+test long_lockups_are_one_incident ... ok
+test the_standard_driver_finishes_with_complete_valid_telemetry ... ok
+test corners_belong_to_the_lap_of_their_apex ... ok
+test the_time_limit_is_three_hundred_seconds_per_lap ... ok
+test same_request_same_bytes ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.67s
+
+     Running tests/track.rs (target/release/build/sim-core/bf3e460a209c9eac/out/track-bf3e460a209c9eac)
+
+running 4 tests
+test a_circle_has_its_length_and_curvature ... ok
+test bad_tracks_are_rejected_with_the_right_code ... ok
+test projection_recovers_distance_and_offset ... ok
+test geometry_follows_the_schema_and_its_invariants ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/validator.rs (target/release/build/sim-core/bdafd99571be1323/out/validator-bdafd99571be1323)
+
+running 6 tests
+test examples_are_valid_with_costs_mass_and_derived_numbers ... ok
+test limits_come_from_the_ruleset ... ok
+test budget_and_minimum_mass ... ok
+test nonsense_rulesets_are_invalid_ruleset ... ok
+test non_object_designs_are_reported_not_rejected ... ok
+test every_kind_of_error_names_its_field ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.12s
+
+     Running unittests src/lib.rs (target/release/build/sim-wasm/9aa8bf3b41ac3814/out/sim_wasm-9aa8bf3b41ac3814)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/envelope.rs (target/release/build/sim-wasm/ddff14e1b63afede/out/envelope-ddff14e1b63afede)
+
+running 14 tests
+test hostile_input_never_panics ... ok
+test native_hash_matches_the_wasm_smoke_test ... ok
+test native_time_trial_hash_matches_the_wasm_smoke_test ... ok
+test nested_ruleset_and_track_parse_errors_are_invalid_request ... ok
+test native_race_hashes_match_the_wasm_smoke_test ... ok
+test generate_track_envelopes ... ok
+test run_scripted_envelopes ... ok
+test run_time_trial_envelopes ... ok
+test sim_version_matches_core ... ok
+test theoretical_lap_envelopes ... ok
+test track_geometry_envelopes ... ok
+test validate_design_envelopes ... ok
+test run_race_envelopes ... ok
+test run_race_steward_penalty_envelopes ... ok
+
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.19s
+
+     Running tests/start_offset.rs (target/release/build/sim-wasm/1743be626c19d148/out/start_offset-1743be626c19d148)
+
+running 2 tests
+test bad_offsets_are_invalid_request_envelopes ... ok
+test absent_and_zero_offsets_give_identical_envelopes ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.04s
+
+   Doc-tests sim_core
+
+running 1 test
+test crates/sim-core/src/vehicle.rs - vehicle (line 3) ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.48s
+
+all doctests ran in 0.58s; merged doctests compilation took 0.10s
+   Doc-tests sim_wasm
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+exit 0

@@ -1,0 +1,5 @@
+18:22  up 4 days, 14:44, 4 users, load averages: 46.27 57.00 46.28
+[1110s] equal copper-quay: gained 16/200 (8.0%), finishing places P1..P8 0 0 0 0 0 0 16 184, mean P7.92, dnf cars 0, contacts 0.15/race, track limits 0.00/race
+[1566s] equal hollow-ridge: gained 21/200 (10.5%), finishing places P1..P8 0 0 0 0 0 0 21 179, mean P7.89, dnf cars 0, contacts 0.11/race, track limits 0.01/race
+[1566s] wrote artifacts/gates/phase4/controls-copper-quay-hollow-ridge-equal.json
+exit 0

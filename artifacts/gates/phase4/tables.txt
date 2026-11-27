@@ -1,0 +1,107 @@
+## Item 1: every race finishes (sim 0.6.0, 8 cars, 10 laps, seeds 1 to 200)
+
+| Grid | Track | Races | Races with a dnf | Dnf cars | Leader short of 10 laps | Cars with no lap | Largest average lap / best lap | Contacts per race | Track-limits per race | Races with a lapped car |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| random-sensible | copper-quay | 200 | 0 | 0 | 0 | 0 | 1.118 | 0.71 | 0.17 | 80 |
+| random-sensible | hollow-ridge | 200 | 0 | 0 | 0 | 0 | 1.190 | 0.25 | 0.41 | 116 |
+| random-sensible | long-reach | 200 | 0 | 0 | 0 | 0 | 1.319 | 0.47 | 0.53 | 189 |
+
+## Item 2: a 2% faster car starting last (sim 0.6.0, seeds 1 to 200, load 35.5 33.4 31.7)
+
+| Case | Track | Solo gap | Gap of theoretical laps | Solo pace fast / field (s) | Top speed fast / field (km/h) | Gained a place | Rate | Finishing places P1..P8 | Mean place | Dnf cars | Contacts per race | Track-limits per race |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| plan-blind | copper-quay | 1.964% | 0.94% | 657.088 / 670.251 | 143.16 / 184 | 0/200 | 0.0% | 0 0 0 0 0 0 0 200 | 8.00 | 0 | 0.04 | 0.00 |
+| plan-blind | hollow-ridge | 1.957% | 0.29% | 689.474 / 703.236 | 196.58 / 171.87 | 166/200 | 83.0% | 0 0 0 0 4 101 61 34 | 6.63 | 0 | 0.07 | 0.00 |
+| plan-blind | long-reach | 1.999% | -1.10% | 573.898 / 585.604 | 181.05 / 220.73 | 64/200 | 32.0% | 0 0 0 2 4 15 43 136 | 7.54 | 0 | 0.26 | 0.04 |
+
+All 600 of these races: 0 with a dnf, 0 where the leader did not complete 10 laps, largest average-lap to best-lap ratio 1.043.
+
+## Item 2: a 2% faster car starting last (sim 0.6.0, seeds 1 to 200, load 12.7 12.0 11.5)
+
+| Case | Track | Solo gap | Gap of theoretical laps | Solo pace fast / field (s) | Top speed fast / field (km/h) | Gained a place | Rate | Finishing places P1..P8 | Mean place | Dnf cars | Contacts per race | Track-limits per race |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| grip | copper-quay | 1.982% | 2.07% | 638.097 / 650.998 | 176.15 / 174.7 | 200/200 | 100.0% | 0 6 43 144 1 6 0 0 | 3.79 | 0 | 0.30 | 0.03 |
+| grip | hollow-ridge | 1.998% | 2.03% | 669.703 / 683.357 | 202.35 / 201.63 | 200/200 | 100.0% | 0 27 155 18 0 0 0 0 | 2.96 | 0 | 0.13 | 0.01 |
+| grip | long-reach | 2.016% | 1.99% | 564.992 / 576.615 | 208.89 / 208.29 | 198/200 | 99.0% | 1 8 25 45 82 32 5 2 | 4.63 | 0 | 0.26 | 0.07 |
+| power | copper-quay | 1.986% | 2.25% | 634.955 / 647.819 | 187.12 / 175.04 | 200/200 | 100.0% | 0 0 8 181 3 0 8 0 | 4.09 | 0 | 0.23 | 0.06 |
+| power | hollow-ridge | 1.976% | 2.26% | 660.997 / 674.319 | 214.08 / 202.1 | 200/200 | 100.0% | 8 124 68 0 0 0 0 0 | 2.30 | 0 | 0.36 | 0.25 |
+| power | long-reach | 2.016% | 2.51% | 553.601 / 564.992 | 225.77 / 208.89 | 199/200 | 99.5% | 0 2 8 50 88 48 3 1 | 4.92 | 0 | 0.13 | 0.03 |
+| aero | copper-quay | 2.018% | 2.05% | 638.097 / 651.241 | 176.15 / 180.71 | 200/200 | 100.0% | 0 1 18 181 0 0 0 0 | 3.90 | 0 | 0.08 | 0.00 |
+| aero | hollow-ridge | 1.998% | 1.83% | 669.703 / 683.358 | 202.35 / 211.54 | 200/200 | 100.0% | 0 6 92 71 31 0 0 0 | 3.63 | 0 | 0.20 | 0.03 |
+| aero | long-reach | 1.994% | 1.49% | 564.992 / 576.486 | 208.89 / 230.27 | 196/200 | 98.0% | 0 9 32 47 62 40 6 4 | 4.63 | 0 | 0.22 | 0.14 |
+| winner | copper-quay | 2.002% | 2.94% | 621.322 / 634.015 | 190.84 / 188.91 | 200/200 | 100.0% | 3 27 150 5 7 8 0 0 | 3.05 | 0 | 0.67 | 0.23 |
+| winner | hollow-ridge | 1.995% | 2.96% | 658.118 / 671.518 | 217.8 / 217.45 | 200/200 | 100.0% | 7 20 51 76 46 0 0 0 | 3.67 | 0 | 0.38 | 0.21 |
+| winner | long-reach | 1.976% | 2.06% | 538.776 / 549.635 | 225.43 / 225.41 | 200/200 | 100.0% | 2 8 32 61 83 13 1 0 | 4.29 | 0 | 0.32 | 0.11 |
+
+All 2400 of these races: 0 with a dnf, 0 where the leader did not complete 10 laps, largest average-lap to best-lap ratio 1.074.
+
+## Controls (sim 0.6.0, seeds 1 to 200)
+
+| Control | Track | Solo gap of the watched car | Finished ahead of its grid slot | Rate | Finishing places P1..P8 | Mean place | Dnf cars | Contacts per race | Track-limits per race |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| equal: eight schema reference cars; the last car is watched | copper-quay | 0 | 16/200 | 8.0% | 0 0 0 0 0 0 16 184 | 7.92 | 0 | 0.15 | 0.00 |
+| equal: eight schema reference cars; the last car is watched | hollow-ridge | 0 | 21/200 | 10.5% | 0 0 0 0 0 0 21 179 | 7.89 | 0 | 0.11 | 0.01 |
+
+All 400 of these races: 0 with a dnf, 0 where the leader did not complete 10 laps, largest average-lap to best-lap ratio 1.026.
+
+## Controls (sim 0.6.0, seeds 1 to 200)
+
+| Control | Track | Solo gap of the watched car | Finished ahead of its grid slot | Rate | Finishing places P1..P8 | Mean place | Dnf cars | Contacts per race | Track-limits per race |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| spread-field: fast car last behind seven cars 2.6 to 1.4% slower than it, slowest on pole | copper-quay | 1.4 to 2.6% | 84/200 | 42.0% | 0 24 1 39 3 1 16 116 | 6.34 | 0 | 0.29 | 0.04 |
+| spread-field: fast car last behind seven cars 2.6 to 1.4% slower than it, slowest on pole | hollow-ridge | 1.4 to 2.6% | 99/200 | 49.5% | 14 23 23 5 2 4 28 101 | 5.93 | 0 | 0.13 | 0.03 |
+
+All 400 of these races: 0 with a dnf, 0 where the leader did not complete 10 laps, largest average-lap to best-lap ratio 1.049.
+
+## Controls (sim 0.6.0, seeds 1 to 200)
+
+| Control | Track | Solo gap of the watched car | Finished ahead of its grid slot | Rate | Finishing places P1..P8 | Mean place | Dnf cars | Contacts per race | Track-limits per race |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| equal: eight schema reference cars; the last car is watched | long-reach | 0 | 114/200 | 57.0% | 0 0 0 0 1 36 77 86 | 7.24 | 0 | 0.11 | 0.04 |
+| gap-0.8: grip case at 0.8% instead of 2%, fast car last | long-reach | 0.793% | 114/200 | 57.0% | 0 0 0 0 11 27 76 86 | 7.18 | 0 | 0.28 | 0.06 |
+| gap-1.2: grip case at 1.2% instead of 2%, fast car last | long-reach | 1.183% | 163/200 | 81.5% | 0 0 0 2 17 50 94 37 | 6.74 | 0 | 0.31 | 0.07 |
+| pole: grip case at 2%, the fast car on pole | long-reach | 2.016% | 0/200 | 0.0% | 200 0 0 0 0 0 0 0 | 1.00 | 0 | 0.20 | 0.03 |
+| slower-last: the car starting last is 2% slower than the seven ahead | long-reach | 2.016% | 0/200 | 0.0% | 0 0 0 0 0 0 0 200 | 8.00 | 0 | 0.12 | 0.03 |
+| soft-tires: last car is the reference on soft tires (quick fresh, fading), field the reference on medium | long-reach | -0.358% | 11/200 | 5.5% | 0 0 0 0 0 3 8 189 | 7.93 | 0 | 0.10 | 0.04 |
+| spread-field: fast car last behind seven cars 2.6 to 1.4% slower than it, slowest on pole | long-reach | 1.4 to 2.6% | 163/200 | 81.5% | 4 20 36 39 24 13 27 37 | 4.96 | 0 | 0.35 | 0.05 |
+| reversed-grid: eight cars 0.4% apart in pace, slowest on pole, fastest last | long-reach | 0.4 to 2.8% | 147/200 | 73.5% | 1 5 12 23 38 24 44 53 | 6.03 | 0 | 0.57 | 0.04 |
+
+All 1600 of these races: 0 with a dnf, 0 where the leader did not complete 10 laps, largest average-lap to best-lap ratio 1.094.
+
+## Controls (sim 0.6.0, seeds 1 to 200)
+
+| Control | Track | Solo gap of the watched car | Finished ahead of its grid slot | Rate | Finishing places P1..P8 | Mean place | Dnf cars | Contacts per race | Track-limits per race |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| slower-field: fast car last behind seven cars 3.0 to 2.0% slower than it, slowest on pole | copper-quay | 2.0 to 3.0% | 200/200 | 100.0% | 7 42 142 0 4 5 0 0 | 2.83 | 0 | 0.28 | 0.05 |
+| slower-field: fast car last behind seven cars 3.0 to 2.0% slower than it, slowest on pole | hollow-ridge | 2.0 to 3.0% | 200/200 | 100.0% | 75 56 66 3 0 0 0 0 | 1.99 | 0 | 0.09 | 0.01 |
+| slower-field: fast car last behind seven cars 3.0 to 2.0% slower than it, slowest on pole | long-reach | 2.0 to 3.0% | 199/200 | 99.5% | 3 25 67 58 32 11 3 1 | 3.71 | 0 | 0.60 | 0.07 |
+
+All 600 of these races: 0 with a dnf, 0 where the leader did not complete 10 laps, largest average-lap to best-lap ratio 1.067.
+
+## Pairs 2% apart on solo pace, by the gap of their theoretical laps (sim 0.6.0, seeds 1 to 50)
+
+| Track | Gap of theoretical laps | Solo gap | Top speed fast / field (km/h) | Gained a place | Rate | Finishing places P1..P8 | Mean place | Dnf cars | Contacts per race | Track-limits per race |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| copper-quay | 0.94% | 1.964% | 143.16 / 184 | 0/50 | 0.0% | 0 0 0 0 0 0 0 50 | 8.00 | 0 | 0.04 | 0.00 |
+| copper-quay | 1.65% | 2.039% | 137.61 / 180.21 | 0/50 | 0.0% | 0 0 0 0 0 0 0 50 | 8.00 | 0 | 0.10 | 0.00 |
+| copper-quay | 1.87% | 2.033% | 162.41 / 187.93 | 47/50 | 94.0% | 0 0 0 0 0 0 47 3 | 7.06 | 0 | 0.20 | 0.02 |
+| copper-quay | 2.04% | 1.978% | 172.83 / 175.23 | 50/50 | 100.0% | 0 0 50 0 0 0 0 0 | 3.00 | 0 | 0.32 | 0.00 |
+| copper-quay | 2.26% | 2.037% | 183.03 / 171.29 | 50/50 | 100.0% | 0 0 1 47 2 0 0 0 | 4.02 | 0 | 0.48 | 0.08 |
+| copper-quay | 2.90% | 2.003% | 182.5 / 177.76 | 50/50 | 100.0% | 0 0 0 0 0 50 0 0 | 6.00 | 0 | 0.38 | 0.00 |
+| hollow-ridge | 0.29% | 1.957% | 196.58 / 171.87 | 45/50 | 90.0% | 0 0 0 0 3 26 16 5 | 6.46 | 0 | 0.10 | 0.00 |
+| hollow-ridge | 1.51% | 1.981% | 212.54 / 189.52 | 38/50 | 76.0% | 0 0 0 0 2 11 25 12 | 6.94 | 0 | 0.36 | 0.30 |
+| hollow-ridge | 1.87% | 2.025% | 209.29 / 186.36 | 50/50 | 100.0% | 0 5 21 24 0 0 0 0 | 3.38 | 0 | 0.64 | 0.50 |
+| hollow-ridge | 2.14% | 1.987% | 183.31 / 185.83 | 50/50 | 100.0% | 0 6 14 15 7 8 0 0 | 3.94 | 0 | 0.06 | 0.00 |
+| hollow-ridge | 2.39% | 2.022% | 184.69 / 221.34 | 50/50 | 100.0% | 0 0 17 33 0 0 0 0 | 3.66 | 0 | 0.08 | 0.00 |
+| hollow-ridge | 3.41% | 1.958% | 231.9 / 154.19 | 30/50 | 60.0% | 0 0 0 2 3 12 13 20 | 6.92 | 0 | 0.18 | 0.12 |
+| long-reach | -1.10% | 1.999% | 181.05 / 220.73 | 16/50 | 32.0% | 0 0 0 1 0 4 11 34 | 7.54 | 0 | 0.28 | 0.10 |
+| long-reach | 1.49% | 1.960% | 214.29 / 216.75 | 33/50 | 66.0% | 0 0 5 7 7 11 3 17 | 6.02 | 0 | 1.34 | 0.76 |
+| long-reach | 2.01% | 1.993% | 203.43 / 188.41 | 50/50 | 100.0% | 0 0 1 9 18 22 0 0 | 5.22 | 0 | 0.24 | 0.00 |
+| long-reach | 2.32% | 2.013% | 218.32 / 182.9 | 12/50 | 24.0% | 0 0 0 0 0 0 12 38 | 7.76 | 0 | 0.02 | 0.00 |
+| long-reach | 2.78% | 1.957% | 247.36 / 218.88 | 50/50 | 100.0% | 1 7 18 8 6 6 4 0 | 3.90 | 0 | 1.04 | 0.48 |
+| long-reach | 5.29% | 1.971% | 220.73 / 171.91 | 50/50 | 100.0% | 0 0 4 43 3 0 0 0 | 3.98 | 0 | 0.12 | 0.00 |
+
+copper-quay: of 200 pairs 2% apart in the sample, the theoretical laps are under 1% apart in 1, 1 to 1.5% in 18, 1.5% or more in 181.
+hollow-ridge: of 213 pairs 2% apart in the sample, the theoretical laps are under 1% apart in 5, 1 to 1.5% in 37, 1.5% or more in 171.
+long-reach: of 179 pairs 2% apart in the sample, the theoretical laps are under 1% apart in 15, 1 to 1.5% in 23, 1.5% or more in 141.
+

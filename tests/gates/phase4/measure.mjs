@@ -295,6 +295,25 @@ async function controls() {
         field_gaps_pct: spread.map((p) => p.gap_pct),
       },
     );
+    // The same, but every car ahead is at least 2% slower: seven cars 3.0 to 2.0% slower than
+    // the fast car, slowest on pole. Tells a field that is merely uneven from one that holds a
+    // car less than 2% slower.
+    const slowerGaps = [3.0, 2.83, 2.67, 2.5, 2.33, 2.17, 2.0];
+    const slower = [];
+    for (const g of wants('slower-field') ? slowerGaps : [])
+      slower.push(await tunePair(pool, grip, track, g));
+    await run(
+      'slower-field',
+      'fast car last behind seven cars 3.0 to 2.0% slower than it, slowest on pole',
+      gridOf(
+        slower.map((p) => p.field),
+        reference,
+      ),
+      'fast',
+      {
+        field_gaps_pct: slower.map((p) => p.gap_pct),
+      },
+    );
     // Reversed grid by pace: eight cars 0.4% apart, slowest on pole, fastest last (0.4 because
     // the understeer family reaches about 3% on Long Reach).
     const ladderGaps = [2.8, 2.4, 2.0, 1.6, 1.2, 0.8, 0.4];
