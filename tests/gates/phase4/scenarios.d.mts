@@ -45,6 +45,7 @@ export interface Pair {
   plan_gap_pct: number;
 }
 export const PLAN_BLIND: { about: string; seed: number; designs: number };
+export function planBlindPairs(pool: WasmPool, track: Track, target?: number): Promise<Pair[]>;
 export function planBlindPair(pool: WasmPool, track: Track, target?: number): Promise<Pair>;
 export function tunePair(
   pool: WasmPool,

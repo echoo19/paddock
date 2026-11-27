@@ -4,6 +4,7 @@
 //   node tests/gates/phase4/measure.mjs faster   [--seeds 200] [--only case[,case]] [--tracks id[,id]]
 //   node tests/gates/phase4/measure.mjs controls [--seeds 200] [--tracks long-reach]
 //   node tests/gates/phase4/measure.mjs finish   [--seeds 200]
+//   node tests/gates/phase4/measure.mjs plan     [--seeds 50]   pairs 2% apart, by how far their theoretical laps are apart
 //
 // PADDOCK_QA_WORKERS sets the number of worker threads.
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -19,6 +20,7 @@ import {
   gapPct,
   gridOf,
   planBlindPair,
+  planBlindPairs,
   raceRequest,
   reference,
   ruleset,
@@ -143,6 +145,47 @@ async function faster() {
     }
   }
   save(only ? `faster-car-${only.replaceAll(',', '-')}` : 'faster-car', { cases });
+}
+
+/**
+ * How the result depends on what the driver's plan says: twelve pairs per track, all 2.00%
+ * apart on solo pace, spread evenly over the range of gaps between their theoretical laps.
+ */
+async function plan() {
+  const out = [];
+  for (const track of tracks) {
+    const pairs = await planBlindPairs(pool, track);
+    const count = Math.min(12, pairs.length);
+    const picked = Array.from(
+      { length: count },
+      (_, i) => pairs[Math.round((i * (pairs.length - 1)) / (count - 1))],
+    );
+    for (const pair of picked) {
+      const rows = await races(gridOf(pair.field, pair.fast), track, 'fast');
+      const t = tally(rows);
+      log(
+        `plan gap ${pair.plan_gap_pct.toFixed(2)}% (real ${pair.gap_pct.toFixed(2)}%) ${track.id}: gained ${t.gained}/${t.races} (${t.gained_pct.toFixed(1)}%), mean P${t.mean_position.toFixed(2)}, top speed fast ${pair.fast_solo.top_speed_kph} field ${pair.field_solo.top_speed_kph}`,
+      );
+      out.push({
+        track: track.id,
+        pairs_in_sample: pairs.length,
+        gap_pct: pair.gap_pct,
+        plan_gap_pct: pair.plan_gap_pct,
+        fast: pair.fast,
+        field: pair.field,
+        fast_solo: soloBrief(pair.fast_solo),
+        field_solo: soloBrief(pair.field_solo),
+        tally: t,
+        races: rows,
+      });
+    }
+    const all = pairs.map((p) => p.plan_gap_pct);
+    log(
+      `${track.id}: ${pairs.length} pairs 2% apart in the sample; theoretical-lap gap under 1%: ${all.filter((g) => g < 1).length}, 1 to 1.5%: ${all.filter((g) => g >= 1 && g < 1.5).length}, 1.5% and over: ${all.filter((g) => g >= 1.5).length}`,
+    );
+    out.push({ track: track.id, all_plan_gaps_pct: all });
+  }
+  save('plan-gap', { about: PLAN_BLIND.about, rows: out });
 }
 
 async function controls() {
@@ -311,10 +354,10 @@ async function finish() {
   save(only ? `finish-${only.replaceAll(',', '-')}` : 'finish', { grids: out });
 }
 
-const commands = { faster, controls, finish };
+const commands = { faster, controls, finish, plan };
 if (!commands[command]) {
   console.error(
-    'usage: measure.mjs faster|controls|finish [--seeds N] [--only a,b] [--tracks id,id]',
+    'usage: measure.mjs faster|controls|finish|plan [--seeds N] [--only a,b] [--tracks id,id]',
   );
   process.exit(2);
 }

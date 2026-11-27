@@ -21,6 +21,8 @@
  *   aero, winner) on each public track, seven identical field cars ahead of the fast car. The
  *   threshold applies to every case on every track separately: an average would hide a track
  *   or a kind of car where passing does not work.
+ *   A fifth pair is not tuned but found: two random valid designs 2% apart on the stopwatch
+ *   whose theoretical laps are closest. It is kept apart as a finding, with the same threshold.
  * - Item 4 runs tests/gates/phase4/speed-bench.mjs in its own process and takes, per track
  *   and grid, the best of five races: wall-clock time of the export call with the replay not
  *   recorded. Other suites share the machine while this one runs, so a slower repetition says
@@ -40,6 +42,7 @@ import {
   TARGET_GAP_PCT,
   baselineDesigns,
   gridOf,
+  planBlindPair,
   raceRequest,
   ruleset,
   summarize,
@@ -157,6 +160,36 @@ describe('gate 4 item 2: a 2% faster car starting last gains a place in at least
       expect(t.gained_pct).toBeGreaterThanOrEqual(MIN_GAINED_PCT);
       // The same races count toward item 1: nobody is stuck while being passed.
       expect(rows.flatMap((r) => finishProblems(r).map((p) => `seed ${r.seed}: ${p}`))).toEqual([]);
+    },
+    3_600_000,
+  );
+});
+
+describe('gate 4 item 2, finding: a car 2% faster on the stopwatch but not by the driver plan', () => {
+  // SIM_API.md "Giving way": a yield is owed only when the car behind is at least 1% quicker
+  // by planned lap, and the document says a clean pass on merit by a car 2% quicker barely
+  // exists on the public tracks. The plan and the stopwatch do not always agree, so QA takes
+  // two ordinary legal cars that are 2.00% apart on solo pace and whose theoretical laps are
+  // closest (scenarios.mjs, planBlindPair). The gate does not say "2% faster by the driver's
+  // estimate"; it says 2% faster, so the same 90% applies. Red on simulator 0.6.0.
+  it.each(tracks.map((t) => [t.id, t] as const))(
+    'plan-blind pair on %s',
+    async (_id, track) => {
+      const pair = await planBlindPair(pool, track);
+      expect(Math.abs(pair.gap_pct - TARGET_GAP_PCT)).toBeLessThanOrEqual(GAP_TOLERANCE_PCT);
+      const cars = gridOf(pair.field, pair.fast);
+      const rows = await Promise.all(seeds.map((seed) => race(cars, track, seed)));
+      const t = tally(rows);
+      console.log(
+        `gate 4 item 2 plan-blind ${track.id}: solo gap ${pair.gap_pct.toFixed(3)}%, theoretical-lap gap ${pair.plan_gap_pct.toFixed(3)}% ` +
+          `(fast ${pair.fast_solo.pace_s} s top ${pair.fast_solo.top_speed_kph} km/h, ` +
+          `field ${pair.field_solo.pace_s} s top ${pair.field_solo.top_speed_kph} km/h); ` +
+          `gained ${t.gained}/${t.races} (${t.gained_pct.toFixed(1)}%), places P1..P8 ${t.positions.join(' ')}, ` +
+          `${t.dnf_cars} dnf cars, ${t.contacts_per_race.toFixed(2)} contacts per race`,
+      );
+      expect(t.races).toBe(SEEDS);
+      expect(rows.flatMap((r) => finishProblems(r).map((p) => `seed ${r.seed}: ${p}`))).toEqual([]);
+      expect(t.gained_pct).toBeGreaterThanOrEqual(MIN_GAINED_PCT);
     },
     3_600_000,
   );

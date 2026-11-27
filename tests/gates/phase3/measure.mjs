@@ -5,6 +5,7 @@
 //   node tests/gates/phase3/measure.mjs sweep    re-run its sensitivity sweep, and QA's own from three bases
 //   node tests/gates/phase3/measure.mjs random   re-score its random sample, and QA's own samples
 //   node tests/gates/phase3/measure.mjs local    one-step neighbours of each winner (is it a local best?)
+//   node tests/gates/phase3/measure.mjs extras   the remaining stored tables, re-run
 //
 // PADDOCK_QA_WORKERS sets the number of worker threads.
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -462,14 +463,168 @@ async function localCommand() {
   save('local', { objectives: out });
 }
 
+/** The rest of the stored tables, each re-run: every number that is one or a few time trials. */
+async function extrasCommand() {
+  const tracks = await protocolTracks(pool);
+  const byId = Object.fromEntries(tracks.map((t) => [t.id, t]));
+  const objectives = {
+    tight: ['copper-quay'],
+    mixed: ['hollow-ridge'],
+    fast: ['long-reach'],
+    public: pub.map((t) => t.id),
+    protocol: tracks.map((t) => t.id),
+  };
+  const total = async (design, ids) =>
+    r3(
+      sum(await Promise.all(ids.map(async (id) => (await score(pool, design, byId[id])).scored_s))),
+    );
+  const checks = [];
+  const check = (table, label, mine, stored) =>
+    checks.push({ table, label, mine, stored, same: mine === stored });
+
+  for (const c of balance.choices)
+    check(
+      'choice searches',
+      `${c.group} ${c.value} on ${c.objective}`,
+      await total(c.design, objectives[c.objective]),
+      c.total_s,
+    );
+  for (const a of balance.archetypes)
+    check(
+      'archetypes',
+      `${a.fixed.engine_tier}${a.fixed.drivetrain}`,
+      await total(a.design, objectives.public),
+      a.total_s,
+    );
+  for (const e of balance.endpoint) {
+    check(
+      'endpoint test',
+      `${e.objective} pinned ${e.parameter}=${e.bound}`,
+      await total(e.pinned, objectives[e.objective]),
+      e.pinned_s,
+    );
+    const p = PARAMETERS.find((x) => x.name === e.parameter);
+    check(
+      'endpoint test',
+      `${e.objective} pinned ${e.parameter} is at ${e.bound_value}`,
+      p.get(e.pinned),
+      e.bound_value,
+    );
+    check(
+      'endpoint test',
+      `${e.objective} pinned ${e.parameter}=${e.bound} is legal`,
+      validate(e.pinned, ruleset).valid,
+      true,
+    );
+  }
+  for (const l of balance.limited.seeds) {
+    check(
+      '20-run optimizer',
+      `seed ${l.seed} public`,
+      await total(l.best, objectives.public),
+      l.public_total_s,
+    );
+    check(
+      '20-run optimizer',
+      `seed ${l.seed} protocol`,
+      await total(l.best, objectives.protocol),
+      l.protocol_total_s,
+    );
+  }
+  for (const e of balance.reference_edits) {
+    check(
+      'reference edits',
+      `${e.name} public`,
+      await total(e.design, objectives.public),
+      e.public_total_s,
+    );
+    check(
+      'reference edits',
+      `${e.name} protocol`,
+      await total(e.design, objectives.protocol),
+      e.protocol_total_s,
+    );
+  }
+  const entries = {
+    reference: 'reference',
+    random: 'random',
+    optimizer_20: 'optimizer-20',
+    optimizer_unlimited: 'optimizer-unlimited',
+  };
+  for (const [key, file] of Object.entries(entries)) {
+    const design = readJson(`packages/baselines/entries/${file}.json`).design;
+    for (const row of balance.baselines[key])
+      check(
+        'baselines',
+        `${key} on ${row.track_id}`,
+        (await score(pool, design, byId[row.track_id])).scored_s,
+        row.scored_s,
+      );
+  }
+  const shipped = readJson('packages/baselines/entries/reference.json').design;
+  for (const row of balance.ten_lap) {
+    const design = row.design === 'schema reference' ? schemaReference : shipped;
+    const { telemetry: t } = await pool.value('run_time_trial', {
+      design,
+      ruleset,
+      track: byId[row.track_id],
+      laps: 10,
+      seed: 1,
+      record_replay: false,
+    });
+    check(
+      'ten laps',
+      `${row.design} on ${row.track_id} lap times`,
+      JSON.stringify(t.laps.map((l) => l.time_s)),
+      JSON.stringify(row.lap_times_s),
+    );
+    check(
+      'ten laps',
+      `${row.design} on ${row.track_id} theoretical`,
+      t.theoretical_lap_s,
+      row.theoretical_lap_s,
+    );
+  }
+  // Tire wear: the rows that change only the compound and the aero written in the row.
+  const wearBase = { reference: shipped, 'public winner': balance.winners.public.design };
+  let wearSkipped = 0;
+  for (const row of balance.wear) {
+    if (row.also_changed.length > 0) {
+      wearSkipped += 1;
+      continue;
+    }
+    const design = structuredClone(wearBase[row.design]);
+    design.tires.compound = row.compound;
+    design.aero.splitter_pct = row.splitter_pct;
+    design.aero.rear_wing_pct = row.rear_wing_pct;
+    const s = await score(pool, design, byId[row.track_id], row.laps);
+    check(
+      'tire wear',
+      `${row.design} ${row.variant} ${row.compound} ${row.laps} laps on ${row.track_id}`,
+      JSON.stringify([s.scored_s, ...s.lap_times_s]),
+      JSON.stringify([row.total_s, ...row.lap_times_s]),
+    );
+  }
+  const tables = [...new Set(checks.map((c) => c.table))];
+  for (const t of tables) {
+    const rows = checks.filter((c) => c.table === t);
+    log(
+      `${t}: ${rows.filter((c) => c.same).length} of ${rows.length} stored values reproduce${rows.some((c) => !c.same) ? `; first difference: ${JSON.stringify(rows.find((c) => !c.same))}` : ''}`,
+    );
+  }
+  log(`tire wear rows with another change besides compound and aero, not re-run: ${wearSkipped}`);
+  save('extras', { checks, wear_rows_not_rerun: wearSkipped });
+}
+
 const commands = {
   pool: poolCommand,
   sweep: sweepCommand,
   random: randomCommand,
   local: localCommand,
+  extras: extrasCommand,
 };
 if (!commands[command]) {
-  console.error('usage: measure.mjs pool|sweep|random|local');
+  console.error('usage: measure.mjs pool|sweep|random|local|extras');
   process.exit(2);
 }
 try {

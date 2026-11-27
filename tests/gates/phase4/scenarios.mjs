@@ -193,7 +193,11 @@ export const PLAN_BLIND = {
   designs: 160,
 };
 
-export async function planBlindPair(pool, track, target = TARGET_GAP_PCT) {
+/**
+ * Every ordered pair of the sample that is `target` percent apart on solo pace (within the
+ * tolerance), sorted by the gap between the two theoretical laps, smallest first.
+ */
+export async function planBlindPairs(pool, track, target = TARGET_GAP_PCT) {
   const designs = randomDesigns(PLAN_BLIND.seed, 1200, ruleset, {
     gearing: 'sensible',
     minCost: 70,
@@ -208,28 +212,31 @@ export async function planBlindPair(pool, track, target = TARGET_GAP_PCT) {
       ),
     ),
   );
-  let best = null;
+  const pairs = [];
   for (const x of solos) {
     for (const f of solos) {
       if (!x || !f || x === f) continue;
       const gap = gapPct(f.solo.pace_s, x.solo.pace_s);
       if (Math.abs(gap - target) > GAP_TOLERANCE_PCT) continue;
-      const plan = gapPct(f.solo.theoretical_lap_s, x.solo.theoretical_lap_s);
-      if (!best || plan < best.plan_gap_pct) {
-        best = {
-          t: null,
-          fast: x.design,
-          field: f.design,
-          fast_solo: x.solo,
-          field_solo: f.solo,
-          gap_pct: gap,
-          plan_gap_pct: plan,
-        };
-      }
+      pairs.push({
+        t: null,
+        fast: x.design,
+        field: f.design,
+        fast_solo: x.solo,
+        field_solo: f.solo,
+        gap_pct: gap,
+        plan_gap_pct: gapPct(f.solo.theoretical_lap_s, x.solo.theoretical_lap_s),
+      });
     }
   }
-  if (!best) throw new Error(`${track.id}: no pair of the sample is ${target}% apart`);
-  return best;
+  if (pairs.length === 0) throw new Error(`${track.id}: no pair of the sample is ${target}% apart`);
+  // Ties in the plan gap keep the sample's order, so the choice is the same on every machine.
+  return pairs.sort((p, q) => p.plan_gap_pct - q.plan_gap_pct);
+}
+
+/** The pair of the sample whose theoretical laps are closest (or furthest the wrong way). */
+export async function planBlindPair(pool, track, target = TARGET_GAP_PCT) {
+  return (await planBlindPairs(pool, track, target))[0];
 }
 
 /** Seven field cars and the fast car last (or first, for the pole control). */
