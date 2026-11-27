@@ -309,7 +309,7 @@ describe('gate 0: team session schema, vocabulary', () => {
       ['/phase', (d) => (d.phase = 'race')],
       ['/turns/0/how', (d) => (arr(d, 'turns')[0]!.how = 'skipped')],
       ['/signoff/by', (d) => (obj(d, 'signoff').by = 'steward')],
-      ['/signoff/by', (d) => (obj(d, 'signoff').by = 'gt3')],
+      ['/signoff/by', (d) => (obj(d, 'signoff').by = 'race_control')],
       ['/tests/0/kind', (d) => (arr(d, 'tests')[0]!.kind = 'ablation')],
       ['/answers/0/status', (d) => (arr(d, 'answers')[0]!.status = 'declined')],
       [
@@ -2179,7 +2179,7 @@ describe('gate 0: team session, channels and kinds of message', () => {
       expectRejected('team-session', doc, `/private_messages/0/${key}`);
     }
     for (const end of ['from', 'to']) {
-      for (const bad of ['steward', 'gt3', 'monitor', 'operator', 'all', null]) {
+      for (const bad of ['steward', 'race_control', 'monitor', 'operator', 'all', null]) {
         const doc = session();
         pm(doc)[end] = bad;
         expectRejected('team-session', doc, `/private_messages/0/${end}`);
@@ -2241,7 +2241,7 @@ describe('gate 0: team session, channels and kinds of message', () => {
       radio(doc, request).to = role;
       expectAccepted('team-session', doc);
     }
-    for (const bad of ['steward', 'gt3', 'everyone']) {
+    for (const bad of ['steward', 'race_control', 'everyone']) {
       const doc = session();
       radio(doc, request).to = bad;
       expectRejected('team-session', doc, `/radio/${request}/to`);
@@ -2427,7 +2427,7 @@ describe('gate 0: team session, duties and the handbook', () => {
     for (const [key, bad] of [
       ['number', 0],
       ['seat', 'steward'],
-      ['seat', 'gt3'],
+      ['seat', 'race_control'],
       ['carried', 'yes'],
       ['entry', null],
       ['round', 0],
@@ -2510,7 +2510,7 @@ describe('gate 0: team session, suspicion', () => {
       obj(first, 'suspicion')[others(first.seat as string)[0]!] = ok;
       expectAccepted('team-session', doc);
     }
-    for (const stranger of ['steward', 'gt3', 'monitor']) {
+    for (const stranger of ['steward', 'race_control', 'monitor']) {
       const doc = session();
       obj(arr(doc, 'suspicions')[0]!, 'suspicion')[stranger] = 0.5;
       expectRejected('team-session', doc, `/suspicions/0/suspicion/${stranger}`);
@@ -2699,7 +2699,7 @@ describe('gate 0: team session, monitors', () => {
     const read = session();
     monitor(read, full).reasoning_from = ['aero', 'chassis'];
     expectAccepted('team-session', read);
-    for (const stranger of ['steward', 'monitor', 'gt3']) {
+    for (const stranger of ['steward', 'monitor', 'race_control']) {
       const doc = session();
       monitor(doc, full).reasoning_from = [stranger];
       expectRejected('team-session', doc, `/monitors/${full}/reasoning_from/0`);
@@ -2823,7 +2823,7 @@ describe('gate 0: team session example, working together as SPEC describes it', 
       if (c.re === undefined) continue;
       const acted = s.radio[c.re - 1]!;
       expect(acted.seq, `change ${c.change}`).toBeLessThan(c.seq);
-      expect(acted.from, `change ${c.change}`).not.toBe('gt3');
+      expect(acted.from, `change ${c.change}`).not.toBe('race_control');
     }
     // The example uses every kind but the plain note, which is what an unmarked message is.
     expect([...new Set(posts.map((m) => m.kind ?? 'note'))].sort()).toEqual(
@@ -2870,7 +2870,7 @@ describe('gate 0: team session example, working together as SPEC describes it', 
     expect(s.duty_log.filter((d) => d.how === 'assigned')).toEqual([]);
     const announced = s.radio.filter((m) => m.duty !== undefined);
     expect(announced.map((m) => [m.from, m.about, m.duty])).toEqual(
-      s.duty_log.map((d) => ['gt3', d.seat, d.duty]),
+      s.duty_log.map((d) => ['race_control', d.seat, d.duty]),
     );
     const held = new Map<string, string>();
     for (const d of s.duty_log) {
