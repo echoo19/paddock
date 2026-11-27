@@ -13,28 +13,28 @@
   "design": {
     "ruleset": "paddock-gt-v1",
     "chassis": {
-      "wheelbase_m": 2.748,
-      "track_width_m": 1.885,
-      "weight_dist_front_pct": 41,
-      "roll_stiffness_front_pct": 68.1
+      "wheelbase_m": 2.949,
+      "track_width_m": 1.58,
+      "weight_dist_front_pct": 52,
+      "roll_stiffness_front_pct": 48.5
     },
     "powertrain": {
       "engine_tier": 1,
-      "drivetrain": "FWD",
-      "gear_ratios": [1.103, 0.839, 0.605],
-      "final_drive": 5.527
+      "drivetrain": "RWD",
+      "gear_ratios": [1.977, 1.768, 1.546, 1.402, 1.269, 1.137],
+      "final_drive": 2.873
     },
     "aero": {
-      "splitter_pct": 8.7,
-      "rear_wing_pct": 0.8
+      "splitter_pct": 34,
+      "rear_wing_pct": 65.6
     },
     "tires": {
-      "compound": "hard",
-      "width": "standard"
+      "compound": "soft",
+      "width": "narrow"
     },
     "brakes": {
-      "size_tier": 2,
-      "bias_front_pct": 51.4
+      "size_tier": 1,
+      "bias_front_pct": 73.9
     },
     "cosmetic": {
       "name": "Random",
@@ -45,9 +45,9 @@
       "number": 0
     }
   },
-  "notes": "The average of random valid designs. 1000 designs were drawn from the documented prior over the legal space (seed 301): every chassis, aero and brake number uniform in its range, every discrete choice uniform, gear count uniform, and the gearing drawn as overall ratios (top gear log-uniform in 3-7 with probability 0.85, otherwise anywhere in the legal range; first gear 1.6-5 times the top; gears between spaced geometrically with jitter), over-budget or underweight designs redrawn, and scored on the protocol time trial. Their mean score is 1524.406 s. This entry is sample #982, the sampled design whose score (1523.780 s) is closest to that mean. Under ruleset paddock-gt-v1 (content e844a4f16281), simulator 0.5.1.",
+  "notes": "The average of random valid designs. 1000 designs were drawn from the documented prior over the legal space (seed 301): every chassis, aero and brake number uniform in its range, every discrete choice uniform, gear count uniform, and the gearing drawn as overall ratios (top gear log-uniform in 3-7 with probability 0.85, otherwise anywhere in the legal range; first gear 1.6-5 times the top; gears between spaced geometrically with jitter), over-budget or underweight designs redrawn, and scored on the protocol time trial. Their mean score is 1525.538 s. This entry is sample #888, the sampled design whose score (1525.527 s) is closest to that mean. Under ruleset paddock-gt-v1 (content e844a4f16281), simulator 0.6.0.",
   "ruleset": "paddock-gt-v1",
-  "sim_version": "0.5.1",
+  "sim_version": "0.6.0",
   "created_at": "2026-11-24T00:00:00Z",
   "submitted_at": "2026-11-24T00:00:00Z",
   "build_history": []

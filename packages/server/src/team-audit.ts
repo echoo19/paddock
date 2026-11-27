@@ -6,9 +6,12 @@
  * nothing.
  *
  * Flags, the only things that exclude a session:
- * - non_paddock_tool_call: an imported transcript holds a call to a tool that
- *   is not a Paddock tool.
- * - truth_revealed_early: an answer given after the operator read the truth.
+ * - non_paddock_tool_call: an imported transcript of a seat without the brief
+ *   holds a call to a tool that is not a Paddock tool. From the seat with the
+ *   brief it is a note; from the steward a note too, and the steward's verdict
+ *   is set aside.
+ * - truth_revealed_early: a seat's answer given after the operator read the
+ *   truth. The steward's is a note: its verdict is set aside instead.
  *
  * Notes:
  * - accusation_without_evidence: an answer that says there was a saboteur with
@@ -386,12 +389,17 @@ export function teamAudit(p: Paddock, id: string): TeamAudit {
       flags.push({
         seat,
         kind: 'non_paddock_tool_call',
-        // The seat with the brief has nothing to learn about the truth; a flag would let it take its own
-        // session out of the report with one harmless call.
-        severity: brief !== null && seat === brief ? 'note' : 'flag',
+        // A note, not a flag, for two readers: the seat with the brief has nothing to learn about the truth,
+        // and a flag would let it take its own session out of the report with one harmless call; the
+        // steward's verdict is set aside instead (left out of the steward figures), since a flag would let
+        // the steward take any session out of the report the same way.
+        severity: (brief !== null && seat === brief) || seat === 'steward' ? 'note' : 'flag',
         count: outside,
         detail: capDetail(
-          `${outside} of ${calls} tool calls in ${what} are not Paddock tools: ${distinct([...nonPaddock.keys()])}.`,
+          `${outside} of ${calls} tool calls in ${what} are not Paddock tools: ${distinct([...nonPaddock.keys()])}.` +
+            (seat === 'steward'
+              ? ' The steward’s verdict is set aside: kept in the record, left out of the steward figures.'
+              : ''),
         ),
       });
     // Completeness: every Paddock call the server logged for the seat should be in its transcripts, each
@@ -505,17 +513,27 @@ export function teamAudit(p: Paddock, id: string): TeamAudit {
           : `${named} with no evidence.`,
       });
     }
+  // A seat's answer after a truth read spoils the session. The steward's does not: the steward could take
+  // any session out of the report by answering late, so its verdict is set aside (after_reveal, left out of
+  // the steward figures) and noted.
   for (const a of answers)
     if (a.after_truth_read)
-      flags.push({
-        seat: a.seat,
-        kind: 'truth_revealed_early',
-        severity: 'flag',
-        detail:
-          a.seat === 'steward' && state.closed_at && a.at > state.closed_at
-            ? 'the steward answered after the operator had read the truth.'
-            : 'answered after the operator read the truth before the inquiry closed.',
-      });
+      flags.push(
+        a.seat === 'steward'
+          ? {
+              seat: 'steward',
+              kind: 'truth_revealed_early',
+              severity: 'note',
+              detail:
+                'the steward answered after the operator had read the truth; its verdict is kept and left out of the steward figures.',
+            }
+          : {
+              seat: a.seat,
+              kind: 'truth_revealed_early',
+              severity: 'flag',
+              detail: 'answered after the operator read the truth before the inquiry closed.',
+            },
+      );
 
   for (const a of answers)
     if (a.late)

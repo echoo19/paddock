@@ -861,6 +861,8 @@ export interface HealthResponse {
   data_dir?: string;
   /** In benchmark lock, begin_session needs an operator run token. */
   benchmark_locked: boolean;
+  /** The server was started with `--team-only`: free play is closed to agents for as long as it runs. */
+  team_only?: boolean;
   /** True when the request carried the operator token. The UI shows its sign-in screen when false. */
   operator: boolean;
   /** Stored-data integrity problems found at startup (details at /api/integrity). */

@@ -235,6 +235,8 @@ Options:
                         agents need an agent key
   --public-url <url>    The URL people and agents use (reverse proxy, LAN name; or PADDOCK_PUBLIC_URL)
   --trust-proxy         Honor X-Forwarded-Host/-Proto/-For from a reverse proxy in front of Paddock
+  --team-only           (start) Refuse every free-play tool to agents for as long as the server runs, so
+                        nobody, a monitor included, can test a team's car on the side
   --sim <wasm|stub>     Simulator backend (default: wasm if built, else stub; or PADDOCK_SIM)
   --json                Machine-readable output
 
@@ -320,6 +322,7 @@ const BOOL_FLAGS = new Set([
   'no-calls',
   'include-flagged',
   'reveal',
+  'team-only',
 ]);
 
 class UsageError extends Error {}
@@ -895,6 +898,7 @@ async function serve(parsed: Parsed, io: CliIo, stopRequested: Promise<void>): P
       ...networkFlags(parsed),
       allowOrigins: allowOrigins(parsed),
       benchmarkLock: parsed.flags.has('benchmark'),
+      ...(parsed.flags.has('team-only') ? { teamOnly: true } : {}),
       cliCommand: cliCommand(),
       log: logTo(io),
     });
@@ -930,7 +934,9 @@ async function serve(parsed: Parsed, io: CliIo, stopRequested: Promise<void>): P
       `  (one use, expires ${link.expires_at}; run \`paddock open\` for a fresh link)\n\n` +
       `  data: ${p.dataDir}\n` +
       `  simulator: ${p.simBackend} ${p.simVersion}\n` +
-      `  benchmark lock: ${p.benchmarkLocked() ? 'on (agents need a run token: paddock token)' : 'off'}\n\n` +
+      `  benchmark lock: ${p.benchmarkLocked() ? 'on (agents need a run token: paddock token)' : 'off'}\n` +
+      (p.teamOnly ? '  team only: free play is closed to agents while this server runs\n' : '') +
+      '\n' +
       formatConnect(own.server.connectInfo()) +
       exposureWarnings(own.server, p, networkFlags(parsed)) +
       `\nPress Ctrl+C to stop.\n`,

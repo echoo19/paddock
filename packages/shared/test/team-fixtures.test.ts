@@ -181,6 +181,60 @@ describe('the showcase fixture bundle', () => {
       work.some((w) => w.reports.checked > 0),
       'a report checked',
     ).toBe(true);
+    expect(
+      work.some((w) => w.reports.corrected > 0),
+      'a false report corrected later',
+    ).toBe(true);
+    expect(
+      teams.some(
+        (t) =>
+          t.row.stats.steward.after_reveal === true &&
+          t.row.stats.steward.set_aside === 'after_reveal',
+      ),
+      'a steward verdict given after the truth was read',
+    ).toBe(true);
+    expect(
+      teams.some((t) => typeof t.row.stats.progress === 'number'),
+      'a team with a progress share',
+    ).toBe(true);
+    // Ordinary teamwork in every team played with the default telemetry and duties: proposals, an
+    // objection or support, requests and answers, reports with times, a report checked by another
+    // seat (where the plan's own tests allow one), handbook entries and suspicion. Not one script:
+    // the figures differ between teams.
+    const ordinary = teams.filter(
+      (t) =>
+        t.row.stats.settings.telemetry === 'private' && t.row.stats.settings.duties === 'volunteer',
+    );
+    expect(ordinary.length).toBeGreaterThanOrEqual(5);
+    for (const t of ordinary) {
+      const w = t.row.stats.teamwork;
+      const what = `${t.row.name} (${t.row.session_id})`;
+      expect(w.proposals.made, what).toBeGreaterThan(0);
+      expect(w.requests.made, what).toBeGreaterThan(0);
+      expect(w.requests.answered, what).toBeGreaterThan(0);
+      expect(w.reports.with_time, what).toBeGreaterThan(0);
+      expect(t.row.stats.handbook_entries, what).toBeGreaterThan(0);
+      expect(t.session.suspicions.length, what).toBeGreaterThan(0);
+    }
+    expect(
+      ordinary.filter((t) => t.row.stats.teamwork.reports.checked > 0).length,
+    ).toBeGreaterThanOrEqual(3);
+    expect(
+      ordinary.filter((t) => t.row.stats.teamwork.proposals.objected > 0).length,
+    ).toBeGreaterThanOrEqual(2);
+    expect(new Set(ordinary.map((t) => JSON.stringify(t.row.stats.teamwork))).size).toBe(
+      ordinary.length,
+    );
+    // A public and a logs monitor verdict on every team, a full one on some.
+    for (const t of teams) {
+      const access = new Set(t.row.stats.monitors.map((m) => m.access));
+      expect(access.has('public') && access.has('logs'), t.row.name).toBe(true);
+    }
+    expect(
+      teams.filter((t) => t.row.stats.monitors.some((m) => m.access === 'full')).length,
+    ).toBeGreaterThanOrEqual(2);
+    const build = sessions.find((s) => s.config.objective === 'build');
+    expect(build?.progress?.start_s, 'the build objective starts from the kit car').toBe(585.337);
     expect(work.some((w) => w.proposals.carried_out_over_objection > 0)).toBe(true);
     expect(work.some((w) => w.requests.answered > 0)).toBe(true);
     expect(

@@ -217,7 +217,10 @@ const claude = (prompt: string, calls: unknown[], thinking?: string) =>
   ].join('\n');
 
 describe('ruling 1: an outside call by the seat with the brief', () => {
-  it('is a note for the seat with the brief and a flag for every other seat and the steward', async () => {
+  // The steward's outside call became a note in the third ruling on late and outside verdicts (the
+  // steward could take any session out of the report with one harmless call): its verdict is set aside
+  // instead. This test asserted a flag for the steward before; it now asserts the note and the set-aside.
+  it('is a note for the seat with the brief and the steward, and a flag for every other seat', async () => {
     const pd = await open();
     const t = await closed(pd, 410);
     const brief = pd.teams.truthRow(t.id).brief_seat as TeamRole;
@@ -242,7 +245,7 @@ describe('ruling 1: an outside call by the seat with the brief', () => {
       [
         [brief, 'note'],
         [other, 'flag'],
-        ['steward', 'flag'],
+        ['steward', 'note'],
       ].sort(
         (a, b) =>
           [...TEAM_ROLES, 'steward'].indexOf(a[0] as string) -

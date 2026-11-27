@@ -496,7 +496,7 @@ const ALL_TEAM_TOOLS: ToolDefinition[] = [
     name: 'test_car',
     title: 'Test car',
     description:
-      'In your turn, run the current car on a public track with the session’s laps and seed. One test per turn ' +
+      'In your turn, run the current car on a public track with the session’s laps. One test per turn ' +
       '(two for the test lead), from the team’s shared budget. Returns the readings you are shown. Paddock posts ' +
       'to the radio that you ran it; whether the readings go with it depends on the session’s telemetry.',
     inputSchema: {
