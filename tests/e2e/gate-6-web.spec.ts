@@ -516,12 +516,34 @@ test('item 4: a screenshot of every screen is saved to artifacts/screens/qa-gate
     expectPicture(await shot('17-analysis-revealed.png'), 'analysis revealed');
   });
 
-  await test.step('showcase, as the app shows it', async () => {
-    await page.goto(url('#/showcase'));
-    await expect(page.getByTestId('screen-showcase')).toBeVisible();
-    await expect(page.getByTestId('leaderboard-row').first()).toBeVisible();
-    await page.waitForTimeout(800);
-    expectPicture(await shot('18-showcase-in-app.png'), 'showcase');
+  // A live app has no showcase route: it used to show the fixture bundle, which is not this
+  // server's data (DECISIONS.md, 2026-11-27). The app's own analysis of the stored sessions is
+  // the Analysis tab captured above; the showcase is what `gt3 export-showcase` writes, and the
+  // Phase 8 specs open that from disk.
+  await test.step('no showcase in a live app: the address is a not-found page and the navigation has no entry for it', async () => {
+    const asked: string[] = [];
+    const note = (r: { url(): string }) => asked.push(r.url());
+    page.on('request', note);
+    for (const hash of ['#/showcase', '#/showcase/analysis']) {
+      await page.goto(url(hash));
+      await expect(page.getByTestId('screen-not-found')).toBeVisible();
+      await expect(page.getByTestId('screen-showcase')).toHaveCount(0);
+      await expect(page.getByTestId('showcase')).toHaveCount(0);
+      await expect(page.getByTestId('leaderboard-row')).toHaveCount(0);
+    }
+    const nav = page.getByTestId('nav');
+    await expect(nav).toBeVisible();
+    await expect(page.getByTestId('nav-showcase')).toHaveCount(0);
+    await expect(nav).not.toContainText(/showcase/i);
+    await expect(page.locator('a[href*="showcase"]')).toHaveCount(0);
+    // The screens it does have are all still one press away.
+    for (const id of ['nav-home', 'nav-garage', 'nav-standings'])
+      await expect(page.getByTestId(id)).toBeVisible();
+    await page.waitForTimeout(400);
+    page.off('request', note);
+    // And nothing of a bundle was asked for.
+    expect(asked.filter((u) => /showcase/i.test(new URL(u).pathname))).toEqual([]);
+    expectPicture(await shot('18-no-showcase-route-in-a-live-app.png'), 'not found');
   });
 
   // Leave nothing half-played behind: end the live session.
