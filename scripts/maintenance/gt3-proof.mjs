@@ -5,21 +5,30 @@
 // computed over text that holds a name) left out, so equal digests mean equal content apart from
 // names. The raw hashes are printed separately; they are expected to change.
 //
-// Run from the repo root after scripts/build-wasm.sh:
+// Run from a checkout's root after scripts/build-wasm.sh there:
 //   node scripts/maintenance/gt3-proof.mjs > .tmp/gt3/proof-<before|after>.json
 // Deleted with rename-to-gt3.py after its last use.
 import { readFileSync, existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { createHash } from 'node:crypto';
+import { join } from 'node:path';
 
-const require = createRequire(import.meta.url);
-const sim = require('../../crates/sim-wasm/pkg/sim_wasm.js');
+// The simulator and the files are read from the current directory, so the same script measures
+// another checkout (the pre-rename base) when run from there.
+const require = createRequire(join(process.cwd(), 'proof.cjs'));
+const sim = require('./crates/sim-wasm/pkg/sim_wasm.js');
 const read = (p) => JSON.parse(readFileSync(p, 'utf8'));
-const rulesPath = existsSync('rules/gt3-v1.json') ? 'rules/gt3-v1.json' : 'rules/paddock-gt-v1.json';
+const rulesPath = existsSync('rules/gt3-v1.json')
+  ? 'rules/gt3-v1.json'
+  : 'rules/paddock-gt-v1.json';
 const ruleset = read(rulesPath);
 
 const HASH_KEYS = new Set(['replay_hash', 'result_hash', 'hash', 'telemetry_hash']);
-const normName = (s) => s.replace(/paddock-gt-v(\d)/g, 'gt3-v$1').replace(/paddock/g, 'gt3').replace(/Paddock/g, 'GT3');
+const normName = (s) =>
+  s
+    .replace(/paddock-gt-v(\d)/g, 'gt3-v$1')
+    .replace(/paddock/g, 'gt3')
+    .replace(/Paddock/g, 'GT3');
 function canon(x) {
   if (Array.isArray(x)) return x.map(canon);
   if (x && typeof x === 'object') {
@@ -29,7 +38,10 @@ function canon(x) {
   }
   return typeof x === 'string' ? normName(x) : x;
 }
-const digest = (x) => createHash('sha256').update(JSON.stringify(canon(x))).digest('hex');
+const digest = (x) =>
+  createHash('sha256')
+    .update(JSON.stringify(canon(x)))
+    .digest('hex');
 const ok = (s) => {
   const e = JSON.parse(s);
   if (!e.ok) throw new Error(s.slice(0, 400));
@@ -41,7 +53,9 @@ const out = { sim_version: sim.sim_version(), ruleset: ruleset.id, trials: {}, r
 const hashes = { trials: {} };
 for (const t of ['copper-quay', 'hollow-ridge', 'long-reach']) {
   const track = read(`tracks/${t}.json`);
-  const v = ok(sim.run_time_trial(JSON.stringify({ design: reference, ruleset, track, laps: 3, seed: 1 })));
+  const v = ok(
+    sim.run_time_trial(JSON.stringify({ design: reference, ruleset, track, laps: 3, seed: 1 })),
+  );
   const tel = v.telemetry;
   out.trials[t] = {
     status: tel.status,
@@ -69,6 +83,9 @@ out.race = {
   result_digest: digest(race.result),
   replay_digest: digest(race.replay),
 };
-hashes.race = { result_hash: race.result.result_hash ?? null, replay_hash: race.replay?.hash ?? null };
+hashes.race = {
+  result_hash: race.result.result_hash ?? null,
+  replay_hash: race.replay?.hash ?? null,
+};
 console.log(JSON.stringify(out, null, 1));
 console.error(JSON.stringify(hashes));

@@ -58,6 +58,29 @@ KEEP = [
     r'(?m)^paddock/$',  # the repository's folder at the top of BUILD.md's layout
 ]
 
+# Seed labels: text that is hashed to derive values, never shown as a name. Renaming one changes
+# every value derived from it, so it stays as it was unless RENAME_SEED_LABELS is set:
+#   paddock-seat:<code>               the stored hash of a seat code
+#   paddock-team-brief:<seed>         which seat gets the brief, with the installation secret
+#   paddock-team-tests:<seed>         a team session's test seed (instrument noise and tests)
+#   paddock-team-name/number/primary  a team's name, car number and color
+#   paddock-briefing-1|<session>      a session's briefing seed
+#   paddock-grid-1|<seed>|<id>        a manual race's grid order
+#   paddock-gauntlet-v2|...           the gauntlet schedule (documented in docs/API.md)
+#   paddock-inspection-v1|...         the seeds of the inspection's bootstrap intervals
+# With them renamed, the showcase fixtures' teams get other names, seats and test seeds, and
+# their scripted outcomes move.
+RENAME_SEED_LABELS = False
+SEED_LABELS = [
+    r'paddock-(?:seat|team-brief|team-tests|team-name|team-number|team-primary):',
+    r'paddock-briefing-1\|',
+    r'paddock-grid-1\|',
+    r'paddock-gauntlet-v(?:\$\{[^}`]*\}|\d+)\|',
+    r'paddock-inspection-v1\|',
+]
+if not RENAME_SEED_LABELS:
+    KEEP += SEED_LABELS
+
 # Hand edits, by file (the path after any move): exact text before and after. Applied first. Each sentence here would read
 # wrongly or oddly after the mechanical rules (a colon next to the new name's colon, a possessive,
 # the radio's own sender, a sentence about the name itself). `new` never contains the old name
@@ -150,6 +173,10 @@ HAND = {
          ' * Developing against a running Project: GT3 server instead of fixtures:'),
     ],
     'packages/server/src/team.ts': [
+        ('function codeHash(code: string): string {\n',
+         '// The labels hashed here and in create() keep the working title, so that a rename moves no\n'
+         '// derived value: seat code hashes, the seat with the brief, test seeds, team names and colors.\n'
+         'function codeHash(code: string): string {\n'),
         ("// Paddock's own line says only what the server knows;", "// Race control's own line says only what the server knows;"),
         (" * Marks a session as played by Paddock's scripted mock agents", " * Marks a session as played by the scripted mock agents"),
     ],
@@ -171,6 +198,17 @@ HAND = {
         ("'This endpoint is for the Paddock operator: send the operator token",
          "'This endpoint is for the operator. Send the operator token"),
         ("'This Paddock is reachable beyond its own machine,", "'This Project: GT3 server is reachable beyond its own machine,"),
+    ],
+    'packages/server/src/gauntlet.ts': [
+        ('  const prefix = `paddock-gauntlet-v',
+         '  // The prefix keeps the working title, so the schedule did not move with the rename.\n'
+         '  const prefix = `paddock-gauntlet-v'),
+        ('/** Grid order for a manual race: the entries sorted by a hash of the seed and id. */',
+         '/** Grid order for a manual race: the entries sorted by a hash of the seed and id (the label keeps the working title). */'),
+    ],
+    'packages/server/src/briefing.ts': [
+        ('/** A u32 seed drawn from the session id with the private key. */',
+         '/** A u32 seed drawn from the session id with the private key (the label keeps the working title). */'),
     ],
     'packages/server/src/tools.ts': [
         ("'Paddock is in benchmark lock: only sessions started with",
@@ -218,6 +256,11 @@ HAND = {
         ("it('counts a call as Paddock only on the Paddock MCP server, by its name in that harness'",
          "it('counts a call as a Project: GT3 tool only on the Project: GT3 MCP server, by its name in that harness'"),
     ],
+    'packages/baselines/src/cli.ts': [
+        ('    // which the study checks. This is the test seed of a session created with --seed 1.\n',
+         '    // which the study checks. This is the test seed of a session created with --seed 1 (the\n'
+         '    // label keeps the working title, as in packages/server/src/team.ts).\n'),
+    ],
     'packages/baselines/src/best-known.ts': [
         (" * The best known total time for a setup: the best car Paddock's own optimizer",
          " * The best known total time for a setup: the best car the project's own optimizer"),
@@ -230,6 +273,10 @@ HAND = {
     ],
     'packages/cli/test/cli.test.ts': [
         ("'not Paddock’s'", "'not written by Project: GT3'"),
+    ],
+    'packages/shared/src/inspection.ts': [
+        ('/** The seed text behind an entry\'s intervals. */',
+         '/** The seed text behind an entry\'s intervals. Its label keeps the working title, so no interval moved with the rename. */'),
     ],
     'packages/shared/src/team-stats.ts': [
         ("never Paddock's reports of changes and tests.", "never race control's reports of changes and tests."),
@@ -246,6 +293,8 @@ HAND = {
         ('A non-Paddock tool call by the seat with', 'A call to a tool outside Project: GT3 by the seat with'),
     ],
     'docs/API.md': [
+        ('- `prefix = "paddock-gauntlet-v2|" + entry + "|" + sorted active ids joined by ","`.',
+         '- `prefix = "paddock-gauntlet-v2|" + entry + "|" + sorted active ids joined by ","`. The prefix keeps the project\'s working title, so schedules are the same as before the rename.'),
         ("(a call counts as Paddock's only under the Paddock MCP server's name;",
          "(a call counts as one only under the name of the Project: GT3 MCP server;"),
         ('- What Paddock cannot prevent: an agent with a shell', '- What Project: GT3 cannot prevent is an agent with a shell'),
@@ -471,6 +520,7 @@ SURVEY_FORMS = [
     # form whose match covers it.
     ('local folder, remote, repository name (kept)', r'/Users/jakekang/projects/paddock|projects/paddock|echoo19/paddock|git repo named `paddock`|(?m:^paddock/$)', 'kept'),
     ('the working-title sentence (kept)', r'Paddock was the working title', 'kept'),
+    ('seed labels hashed into derived values (kept unless RENAME_SEED_LABELS)', '|'.join(SEED_LABELS), 'kept'),
     ('ruleset id paddock-gt-vN, paddock_gt_vN', r'paddock[-_]gt[-_]v\d', 'gt3-vN, gt3_vN'),
     ('ruleset display name "Paddock GT v1"', r'Paddock GT(?:\s|///?|\*)+v\d', 'GT3 v1'),
     ('ruleset display name "Paddock GT" (an invalid id in a test)', r'Paddock GT', 'GT3 v1'),
@@ -587,6 +637,9 @@ SELF_TESTS = [
     ('a.md', 'cd /Users/jakekang/projects/paddock && git push origin', 'cd /Users/jakekang/projects/paddock && git push origin'),
     ('a.md', 'Paddock was the working title.', 'Paddock was the working title.'),
     ('a.sh', 'export PADDOCK_TOOLCHAIN="${PADDOCK_TOOLCHAIN:-x}"', 'export GT3_TOOLCHAIN="${GT3_TOOLCHAIN:-x}"'),
+    ('a.ts', 'hashInt(`paddock-team-tests:${seed}`)', 'hashInt(`paddock-team-tests:${seed}`)' if not RENAME_SEED_LABELS else 'hashInt(`gt3-team-tests:${seed}`)'),
+    ('a.ts', 'const prefix = `paddock-gauntlet-v${v}|${id}`;', 'const prefix = `paddock-gauntlet-v${v}|${id}`;' if not RENAME_SEED_LABELS else 'const prefix = `gt3-gauntlet-v${v}|${id}`;'),
+    ('a.ts', "kind: 'paddock-inspection-run-1',", "kind: 'gt3-inspection-run-1',"),
 ]
 
 # Where the display name must never be: anything parsed. Checked on every text file after a run.
