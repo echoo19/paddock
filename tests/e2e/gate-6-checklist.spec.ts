@@ -54,7 +54,8 @@ let page: Page;
 let carOf: Record<string, number>;
 let duration = 0;
 
-test.describe.configure({ mode: 'serial' });
+// One worker, in file order (playwright.config.ts). Not `serial`: two tests at the end of this
+// file are red on the product as it stands, and each must still run when the other fails.
 
 const frameAt = (t: number) =>
   Math.max(0, Math.min(replay.frame_count - 1, Math.round(t / replay.dt_s)));
@@ -1328,27 +1329,6 @@ test('checklist 6: smooth camera that follows the leader, a chosen car, or fits 
   await page.evaluate('window.__gt3.pause()');
   await shot('checklist-6-camera-pack.png');
 
-  // For the record, not asserted: what the leader camera looks at once the leader has
-  // taken the flag and parked while others are still racing.
-  const flag = Math.min(
-    ...replay.events.filter((e) => e.type === 'finish').map((e) => e.t_s as number),
-  );
-  await page.getByTestId('camera-leader').click();
-  await page.evaluate(`window.__gt3.seek(${flag + 15})`);
-  const late = (await sample(1))[0]!;
-  const [lx, ly] = onScreen(late, late.leader);
-  const inView = cars().filter((c) => {
-    const [x, y] = onScreen(late, c);
-    return x >= 0 && x <= late.view.width && y >= 0 && y <= late.view.height;
-  });
-  report.after_the_flag = {
-    t: +late.t.toFixed(1),
-    leader: replay.cars[late.leader]!.name,
-    leader_on_screen_at: [Math.round(lx), Math.round(ly)],
-    view: [late.view.width, late.view.height],
-    cars_in_view: inView.map((c) => replay.cars[c]!.name),
-  };
-  await shot('checklist-6-camera-leader-after-the-flag.png');
   console.log('checklist 6:', JSON.stringify(report));
 });
 
@@ -1699,6 +1679,71 @@ test('checklist 9: playback controls: pause, 1x to 16x speed, scrub, restart', a
   const afterRestart = await time();
   expect(afterRestart).toBeLessThan(2);
   expect(await page.getByTestId('lap-counter').innerText()).toContain('1/3');
+});
+
+test('checklist 6, after the flag: the leader camera keeps a car in view until the last car has finished', async () => {
+  // The last part of every race: the winner has taken the flag and parked, and the rest are
+  // still racing to the line. "Follows the leader" has to mean something on screen then too.
+  // The frame is a pure function of the replay time, so each second from the first finish to
+  // the last is looked at by seeking to it, in the default (leader) camera.
+  await openRace();
+  await page.getByTestId('camera-leader').click();
+  const finishes = replay.events.filter((e) => e.type === 'finish').map((e) => e.t_s as number);
+  const first = Math.min(...finishes);
+  const last = Math.max(...finishes);
+  expect(finishes.length).toBe(8);
+  expect(last - first, 'seconds between the first and the last finish').toBeGreaterThan(5);
+  type Look = { t: number; leaderInView: boolean; inView: string[]; running: string[] };
+  const looks: Look[] = [];
+  for (let t = first - 3; t <= last; t += 1) {
+    const s = await page.evaluate((time) => {
+      const g = (window as unknown as { __gt3: { seek(t: number): void; state(): Json } }).__gt3;
+      g.seek(time);
+      return g.state() as { view: unknown; cars: unknown; order: unknown };
+    }, t);
+    const view = s.view as { cx: number; cy: number; zoom: number; width: number; height: number };
+    const visible = (c: { x: number; y: number }) => {
+      const x = (c.x - view.cx) * view.zoom + view.width / 2;
+      const y = (c.y - view.cy) * view.zoom + view.height / 2;
+      return x >= 0 && x <= view.width && y >= 0 && y <= view.height;
+    };
+    const list = s.cars as { x: number; y: number }[];
+    const order = s.order as { car: number; status: string }[];
+    looks.push({
+      t,
+      leaderInView: visible(list[order[0]!.car]!),
+      inView: cars()
+        .filter((c) => visible(list[c]!))
+        .map((c) => replay.cars[c]!.name),
+      running: order.filter((o) => o.status === 'running').map((o) => replay.cars[o.car]!.name),
+    });
+  }
+  const before = looks.filter((l) => l.t < first);
+  const after = looks.filter((l) => l.t >= first);
+  const empty = after.filter((l) => l.inView.length === 0);
+  console.log(
+    'checklist 6, after the flag:',
+    JSON.stringify({
+      first_finish_s: +first.toFixed(1),
+      last_finish_s: +last.toFixed(1),
+      seconds_looked_at: after.length,
+      seconds_with_the_leader_in_view: after.filter((l) => l.leaderInView).length,
+      seconds_with_no_car_in_view: empty.length,
+      empty_at_s: empty.map((l) => +l.t.toFixed(0)),
+      still_running_then: empty.slice(0, 3).map((l) => l.running),
+    }),
+  );
+  // Before the flag it is on the leader, as the test above found.
+  for (const l of before)
+    expect(l.leaderInView, `leader in view at ${l.t.toFixed(0)} s`).toBe(true);
+  // A picture of the worst of it, if there is one, else of the moment after the flag.
+  await page.evaluate(`window.__gt3.seek(${(empty[0] ?? after[2])!.t})`);
+  await shot('checklist-6-camera-leader-after-the-flag.png');
+  // After it, while any car is still racing, there is a car on the screen.
+  expect(
+    empty.length,
+    'seconds after the first finish in which the leader camera shows no car',
+  ).toBe(0);
 });
 
 test('checklist 7, steward penalties: with the retired flag turned on, the tower shows a steward penalty and names it as one', async () => {
