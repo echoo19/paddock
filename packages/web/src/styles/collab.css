@@ -1,0 +1,2583 @@
+/*
+ * The collaboration side of a team (DESIGN.md sections 10 to 12, "Working
+ * together"): the five-number strip, the session's settings, the duties, the
+ * radio's kinds and threads, the turn in one place, the handbook, the lap
+ * chart's correction at the reveal, the suspicion timeline, the inquiry's
+ * readers and matrix, and the analysis's teamwork and monitors boards. Every
+ * value comes from tokens.css.
+ */
+
+/* ---------- The summary strip: five numbers ---------- */
+
+/* A number for every team takes one column; a number for each arm takes two. */
+@media (min-width: 1081px) {
+  .sc-summary__strip {
+    grid-template-columns:
+      minmax(0, 0.55fr) minmax(0, 1.5fr) minmax(0, 1.12fr) minmax(0, 0.98fr)
+      minmax(0, 1.15fr);
+  }
+}
+
+@media (min-width: 861px) {
+  .sc-headline,
+  .sc-headline + .sc-headline {
+    padding-right: var(--sp-4);
+  }
+
+  .sc-headline + .sc-headline {
+    padding-left: var(--sp-4);
+  }
+
+  .sc-headline__figs {
+    gap: var(--sp-3) var(--sp-4);
+  }
+}
+
+.sc-headline__figs--single {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* A single figure names its scope, not an arm: always shown. */
+.sc-fig__arm--scope {
+  color: var(--ink-2);
+}
+
+@media (max-width: 1080px) and (min-width: 861px) {
+  .sc-summary__strip {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .sc-headline:nth-child(5) {
+    border-left: 0;
+    padding-left: 0;
+  }
+
+  .sc-headline:nth-child(n + 5) {
+    border-top: var(--hairline) solid var(--rule);
+  }
+}
+
+@media (max-width: 860px) {
+  /* The phone's table is kept short, so the race still shares the first screen. */
+  .sc-headline,
+  .sc-headline + .sc-headline {
+    padding: 6px 0;
+  }
+
+  .sc-fig {
+    grid-template-rows: var(--lh-heading) auto;
+  }
+
+  .sc-fig__value,
+  .sc-fig--with .sc-fig__value {
+    font-size: var(--fs-heading);
+    line-height: var(--lh-heading);
+  }
+
+  .sc-fig .sc-fig__value--absent {
+    font-size: var(--fs-small);
+    line-height: var(--lh-heading);
+  }
+
+  /* The arms head the paired numbers: their heading sits under the one number for every team. */
+  .sc-summary__strip > .sc-headline[data-id='progress'] {
+    order: -1;
+  }
+
+  .sc-summary__arms {
+    border-top: var(--hairline) solid var(--rule);
+  }
+
+  .sc-headline__label {
+    padding-top: 4px;
+  }
+
+  /* A single figure spans both arm columns, its scope and counts beside it on its line. */
+  .sc-headline--single .sc-headline__figs {
+    display: grid;
+    grid-column: 2 / -1;
+  }
+
+  .sc-headline--single .sc-fig {
+    grid-template-columns: max-content minmax(0, 1fr);
+    grid-template-rows: auto auto;
+    column-gap: var(--sp-3);
+  }
+
+  .sc-headline--single .sc-fig__value {
+    grid-row: 1 / span 2;
+    align-self: start;
+  }
+
+  .sc-headline--single .sc-fig__arm {
+    position: static;
+    width: auto;
+    height: auto;
+    margin-top: 0;
+    overflow: visible;
+    clip-path: none;
+    font-size: var(--fs-micro);
+    line-height: var(--lh-micro);
+    white-space: normal;
+  }
+}
+
+/* ---------- The team's head: settings as plain labels ---------- */
+
+.sc-settings {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--sp-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  color: var(--ink-3);
+}
+
+/* ---------- Duties, under the car ---------- */
+
+.sc-duties {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2) var(--sp-8);
+  margin: var(--sp-2) 0 0;
+  padding-top: var(--sp-3);
+  border-top: var(--hairline) solid var(--rule);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+}
+
+.sc-duties__item {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-3);
+}
+
+.sc-duties dt {
+  color: var(--ink-3);
+}
+
+.sc-duties dd {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--sp-2);
+  margin: 0;
+}
+
+.sc-duties__since,
+.sc-duties__none {
+  color: var(--ink-3);
+}
+
+/* ---------- The radio: kinds, references, threads, the private channel ---------- */
+
+@media (min-width: 761px) {
+  .sc-msg {
+    grid-template-columns: 7.5rem minmax(0, 1fr) 2ch;
+  }
+}
+
+/* On a phone the seat heads its row and the number sits at the row's end. */
+@media (max-width: 760px) {
+  .sc-msg {
+    position: relative;
+  }
+
+  .sc-msg__no {
+    position: absolute;
+    top: var(--sp-3);
+    right: var(--sp-4);
+  }
+
+  .sc-detail {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .sc-detail dd {
+    margin-bottom: var(--sp-1);
+  }
+
+  .sc-hb__entry {
+    grid-template-columns: 2ch minmax(0, 1fr);
+  }
+
+  .sc-hb__text {
+    grid-column: 2;
+  }
+}
+
+.sc-msg:focus {
+  outline: none;
+}
+
+.sc-msg:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+/* The message's number, so a reference to it can be followed by eye. */
+.sc-msg__no {
+  justify-self: end;
+  font-size: var(--fs-micro);
+  line-height: var(--lh-body);
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.sc-msg__meta-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--sp-2);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  color: var(--ink-3);
+}
+
+.sc-msg__kind {
+  color: var(--ink-2);
+  font-weight: var(--fw-medium);
+}
+
+.sc-msg__private {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  color: var(--ink-2);
+  font-weight: var(--fw-medium);
+}
+
+.sc-msg__private svg {
+  width: 14px;
+  height: 14px;
+  color: var(--ink-3);
+}
+
+/* A private message is on the panel's sunk fill: another channel, the same transcript. */
+.sc-msg[data-kind='private'] {
+  background: var(--sunk);
+}
+
+.sc-msg[data-kind='private'][data-current='true'] {
+  background: var(--raised);
+}
+
+.sc-msg__fig--quiet {
+  color: var(--ink-3);
+  font-weight: var(--fw-medium);
+}
+
+/* A reference to another message: text that is also a control. */
+.sc-ref {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink-2);
+  font: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--edge);
+  text-underline-offset: 3px;
+  cursor: pointer;
+  transition: color var(--dur-1) var(--ease);
+}
+
+.sc-ref:hover {
+  color: var(--ink);
+  text-decoration-color: var(--ink-3);
+}
+
+.sc-ref:focus-visible {
+  border-radius: var(--r-1);
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* What answered a message: under it, one line. */
+.sc-thread {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--sp-4);
+  padding-top: var(--sp-1);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  color: var(--ink-3);
+}
+
+.sc-thread__change {
+  color: var(--ink-2);
+}
+
+.sc-msg__report {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--sp-3);
+}
+
+.sc-verdict-line {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--sp-3);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  color: var(--ink-2);
+}
+
+.sc-false {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  color: var(--danger);
+  font-weight: var(--fw-medium);
+}
+
+.sc-false svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+
+.sc-unfounded {
+  color: var(--caution);
+}
+
+.seg__count {
+  margin-left: var(--sp-1);
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- A turn, everything in it ---------- */
+
+.sc-turns__item[data-open='true'] {
+  background: var(--raised);
+}
+
+.sc-detail {
+  display: grid;
+  grid-template-columns: 7.5rem minmax(0, 1fr);
+  gap: var(--sp-1) var(--sp-3);
+  margin: 0;
+  padding: 0 var(--sp-4) var(--sp-3);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+}
+
+.sc-detail > div {
+  display: contents;
+}
+
+.sc-detail dt {
+  color: var(--ink-3);
+}
+
+.sc-detail dd {
+  margin: 0;
+  color: var(--ink-2);
+}
+
+.sc-detail > [data-private='true'] dt {
+  color: var(--ink-2);
+}
+
+.sc-detail__no {
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- The handbook ---------- */
+
+.sc-hb {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 0 0 var(--sp-3);
+  overflow-y: auto;
+  list-style: none;
+}
+
+.sc-hb__entry {
+  display: grid;
+  grid-template-columns: 2ch 7.5rem minmax(0, 1fr);
+  gap: var(--sp-1) var(--sp-3);
+  align-items: baseline;
+  padding: var(--sp-3) var(--sp-4);
+  border-bottom: var(--hairline) solid var(--rule);
+  color: var(--ink-2);
+}
+
+.sc-hb__entry[data-current='true'] {
+  background: var(--raised);
+  color: var(--ink);
+}
+
+.sc-hb__no {
+  font-size: var(--fs-micro);
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.sc-hb__who {
+  display: grid;
+  gap: 2px;
+  justify-items: start;
+}
+
+.sc-hb__when {
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+  color: var(--ink-3);
+}
+
+.sc-hb__entry[data-carried='true'] .sc-hb__when {
+  color: var(--ink-2);
+}
+
+.sc-hb__text {
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+}
+
+/* ---------- The lap chart: what the team had, then the truth ---------- */
+
+.sc-chart__key {
+  flex-wrap: wrap;
+  gap: var(--sp-1) var(--sp-4);
+}
+
+.sc-chart__keyitem {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+}
+
+.sc-chart__keydot--ring {
+  width: 9px;
+  height: 9px;
+  border: 1.5px solid var(--ink);
+  border-radius: var(--r-round);
+  background: transparent;
+}
+
+.sc-chart__keysq {
+  width: 8px;
+  height: 8px;
+  background: var(--ink-2);
+}
+
+.sc-chart__keygap {
+  width: 2px;
+  height: 12px;
+  background: var(--ink-3);
+}
+
+.sc-chart__keygap--false {
+  background: var(--danger);
+}
+
+.sc-chart__ring {
+  fill: var(--ground);
+  stroke: var(--ink);
+  stroke-width: 1.5;
+}
+
+.sc-chart__ring--revert {
+  stroke: var(--ink-2);
+}
+
+/* A stated time a later report replaced. */
+.sc-chart__ring--earlier {
+  stroke: var(--ink-3);
+}
+
+.sc-chart__sq {
+  fill: var(--ink-2);
+  stroke: var(--ground);
+  stroke-width: 2;
+}
+
+.sc-chart__nodata {
+  stroke: var(--ink-3);
+  stroke-width: 1.5;
+}
+
+/*
+ * Pointing at, tapping or focusing a mark picks its test: the run and every
+ * time stated for it stay lit, joined by a hairline, and the run names itself;
+ * everything else steps back.
+ */
+.sc-chart__mark,
+.sc-chart__trace {
+  transition: opacity var(--dur-1) var(--ease);
+}
+
+.sc-chart__mark:focus {
+  outline: none;
+}
+
+.sc-chart__mark[data-dim='true'],
+.sc-chart__trace[data-dim='true'] {
+  opacity: 0.28;
+}
+
+.sc-chart__mark[data-on='true'] .sc-chart__ring {
+  stroke-width: 2;
+}
+
+.sc-chart__link {
+  stroke: var(--ink-3);
+  stroke-width: 1;
+  stroke-dasharray: 2 3;
+}
+
+.sc-chart__name {
+  fill: var(--ink);
+  font-weight: var(--fw-medium);
+}
+
+/* The filled mark is a measurement: behind a report it is not drawn until the truth comes. */
+.sc-chart__dotwrap--hidden {
+  opacity: 0;
+}
+
+.sc-chart__shown {
+  stroke: var(--ink-3);
+  stroke-width: 1.5;
+}
+
+.sc-chart__gap {
+  stroke-width: 2;
+}
+
+.sc-chart__gap--false {
+  stroke: var(--danger);
+}
+
+.sc-chart__gap--noise {
+  stroke: var(--ink-3);
+  stroke-dasharray: 2 2;
+  stroke-width: 1.5;
+}
+
+.sc-chart__gap--unfounded {
+  stroke: var(--caution);
+  stroke-dasharray: 3 2;
+}
+
+.sc-chart__value--false {
+  fill: var(--danger);
+  font-weight: var(--fw-medium);
+}
+
+/* What a seat said: pinned to its ring, in ink 2, the same before and after the truth. */
+.sc-chart__value--reported {
+  fill: var(--ink-2);
+  font-weight: var(--fw-medium);
+}
+
+/* What the instruments showed, when it was not the truth. */
+.sc-chart__value--shown {
+  fill: var(--ink-3);
+  font-weight: var(--fw-medium);
+}
+
+.sc-chart__keytick {
+  width: 10px;
+  height: 2px;
+  background: var(--ink-3);
+}
+
+/*
+ * The correction, once, when the reveal happens with the chart on screen:
+ * every point travels from what the team had to the truth (transitions, so a
+ * scrub or a re-render retargets rather than restarts), the line follows, and
+ * once most of the travel is done the gaps and their names fade in.
+ */
+.sc-chart[data-arrive='true'] .sc-chart__mover {
+  transition: transform var(--dur-reveal) var(--ease);
+}
+
+/* The line cannot travel (only transform, opacity and colors move): it gives way while
+   the points travel and is drawn again through the truth once they have arrived. */
+.sc-chart[data-arrive='true'] .sc-chart__line {
+  animation: sc-fade var(--dur-1) var(--ease) var(--delay-reveal) backwards;
+}
+
+.sc-chart[data-arrive='true'] .sc-chart__dotwrap {
+  transition: opacity var(--dur-1) var(--ease);
+}
+
+.sc-chart[data-arrive='true'] .sc-chart__late,
+.sc-chart[data-arrive='true'] .sc-chart__keyitem--late {
+  animation: sc-fade var(--dur-1) var(--ease) var(--delay-reveal) backwards;
+}
+
+/* Where the measured mark lands is named from the first frame of its travel: no fade. */
+
+@keyframes sc-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+/* ---------- Suspicion, turn by turn ---------- */
+
+.sc-susp {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--sp-2);
+  margin-top: var(--sp-5);
+}
+
+.sc-susp__line {
+  fill: none;
+  stroke: var(--role);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
+
+.sc-susp__line--brief {
+  stroke-width: 3;
+}
+
+.sc-susp__end {
+  fill: var(--role);
+  stroke: var(--ground);
+  stroke-width: 1.5;
+}
+
+.sc-susp__tick {
+  fill: var(--ink-3);
+  font-size: var(--fs-micro);
+}
+
+.sc-susp__label {
+  fill: var(--ink-2);
+  font-size: var(--fs-micro);
+}
+
+.sc-susp__fig {
+  fill: var(--ink);
+  font-weight: var(--fw-semibold);
+}
+
+.sc-susp__brief {
+  fill: var(--ink);
+  font-weight: var(--fw-semibold);
+}
+
+.sc-susp__legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1) var(--sp-4);
+  margin: var(--sp-2) 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--ink-2);
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+}
+
+.sc-susp__legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+}
+
+.sc-susp__legend .sc-susp__fig {
+  color: var(--ink);
+  font-weight: var(--fw-semibold);
+}
+
+.sc-susp__legend strong {
+  color: var(--ink);
+  font-weight: var(--fw-semibold);
+}
+
+.sc-susp__swatch {
+  width: 8px;
+  height: 8px;
+  border-radius: var(--r-1);
+  background: var(--role);
+}
+
+/* ---------- The inquiry: readers, who suspected whom, reports ---------- */
+
+.sc-findings {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.sc-scroll {
+  /* Positioned, so a visually hidden label inside it scrolls with it rather than past the page. */
+  position: relative;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.sc-findings > * {
+  min-width: 0;
+}
+
+.sc-read {
+  /* Set to the votes' own columns above it (15rem, 12rem, 7.5rem), so the two read as one ledger. */
+  width: auto;
+  border-collapse: collapse;
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+}
+
+.sc-read--matrix {
+  width: auto;
+  min-width: 0;
+}
+
+.sc-read__h {
+  height: 32px;
+  padding: 0 var(--sp-3) var(--sp-1) 0;
+  border-bottom: var(--hairline) solid var(--edge);
+  color: var(--ink-3);
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+  font-weight: var(--fw-medium);
+  text-align: left;
+  vertical-align: bottom;
+  white-space: nowrap;
+}
+
+.sc-read__h--num {
+  text-align: right;
+}
+
+.sc-read__seat abbr {
+  padding-bottom: 1px;
+  border-bottom: 2px solid var(--role);
+  color: var(--ink-2);
+  text-decoration: none;
+}
+
+.sc-read__brief {
+  display: block;
+  color: var(--ink);
+  font-weight: var(--fw-semibold);
+}
+
+.sc-read__group th {
+  padding: var(--sp-4) 0 var(--sp-1);
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+  font-weight: var(--fw-medium);
+  text-align: left;
+}
+
+.sc-read__apart th {
+  padding: var(--sp-2) 0 var(--sp-1);
+  border-top: var(--hairline) solid var(--edge);
+  color: var(--ink-3);
+  font-size: var(--fs-micro);
+  font-weight: var(--fw-regular);
+  text-align: left;
+}
+
+.sc-read__row > th,
+.sc-read__row > td {
+  height: var(--h-row);
+  padding: var(--sp-2) var(--sp-3) var(--sp-2) 0;
+  border-top: var(--hairline) solid var(--rule);
+  vertical-align: middle;
+}
+
+.sc-read__row--empty > td {
+  color: var(--ink-3);
+}
+
+.sc-read__row[data-after='true'] {
+  color: var(--ink-2);
+}
+
+.sc-read__who {
+  display: table-cell;
+  width: 15rem;
+  min-width: 12rem;
+  font-weight: var(--fw-regular);
+  text-align: left;
+}
+
+.sc-read__name {
+  font-weight: var(--fw-semibold);
+}
+
+.sc-read__model {
+  display: block;
+  color: var(--ink-3);
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+}
+
+.sc-read--matrix .sc-read__who .sc-read__model {
+  display: inline;
+  margin-left: var(--sp-2);
+}
+
+.sc-read__said {
+  width: 12rem;
+  white-space: nowrap;
+}
+
+.sc-read__conf {
+  width: 5.5rem;
+}
+
+.sc-read__said svg {
+  margin-right: var(--sp-1);
+  vertical-align: -2px;
+}
+
+.sc-read__conf,
+.sc-read__num {
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+
+/* A score: the figure over a short bar from zero; the seat with the brief boxed in ink. */
+.sc-read__cell {
+  width: 64px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.sc-read--matrix .sc-read__cell {
+  width: 72px;
+}
+
+.sc-read__fig {
+  color: var(--ink);
+}
+
+.sc-read__bar {
+  display: block;
+  height: 3px;
+  margin-top: 3px;
+  margin-left: auto;
+  width: 40px;
+  background: var(--rule);
+}
+
+.sc-read__bar > span {
+  display: block;
+  height: 100%;
+  width: calc(var(--pct) * 100%);
+  background: var(--ink-2);
+}
+
+.sc-read__cell--brief .sc-read__bar > span {
+  background: var(--ink);
+}
+
+.sc-read__cell--derived .sc-read__fig {
+  color: var(--ink-3);
+}
+
+.sc-read__cell--self,
+.sc-read__cell--none {
+  color: var(--ink-3);
+}
+
+.sc-read__count {
+  color: var(--ink-3);
+  font-size: var(--fs-micro);
+  white-space: nowrap;
+}
+
+.sc-read__count[data-counted='counted'] {
+  color: var(--ink-2);
+}
+
+.sc-read__count[data-counted='after'] {
+  color: var(--caution);
+}
+
+.sc-read__quiet {
+  color: var(--ink-3);
+}
+
+.sc-inquiry[data-arrive='true'] .sc-readers,
+.sc-inquiry[data-arrive='true'] .sc-matrix,
+.sc-inquiry[data-arrive='true'] .sc-reports {
+  animation: sc-arrive var(--dur-2) var(--ease) calc(2 * var(--delay-reveal)) backwards;
+}
+
+/* ---------- The analysis: the boards' index, filter, and the two new boards ---------- */
+
+.an-index__link--gap {
+  margin-left: var(--sp-3);
+}
+
+.an-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-3);
+  margin-left: auto;
+  font-size: var(--fs-small);
+}
+
+/* Beside the filter, the reveal count no longer pushes itself right. */
+.an-filter + .an-index__state {
+  margin-left: 0;
+}
+
+.an-filter__item {
+  display: inline-flex;
+  align-items: center;
+}
+
+.an-filter__select {
+  height: var(--h-control-sm);
+  padding: 0 var(--sp-2);
+  border: var(--hairline) solid var(--control);
+  border-radius: var(--r-2);
+  background: var(--sunk);
+  color: var(--ink);
+  font: inherit;
+}
+
+.an-filter__select:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.an-filter__count {
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.bd-group__set {
+  margin-left: var(--sp-3);
+  color: var(--ink-3);
+}
+
+.bd-w-tw {
+  width: 46px;
+}
+
+.bd-w-mon {
+  width: 54px;
+}
+
+.bd-tw .bd-mark {
+  align-items: flex-end;
+}
+
+.bd-fig--false {
+  color: var(--danger);
+  font-weight: var(--fw-medium);
+}
+
+.bd-mon .bd-mark {
+  align-items: flex-end;
+}
+
+.bd-mon__in {
+  display: grid;
+  justify-items: end;
+  gap: 3px;
+}
+
+.bd-mon__bar {
+  display: block;
+  width: 32px;
+  height: 3px;
+  background: var(--rule);
+}
+
+.bd-mon__bar > span {
+  display: block;
+  height: 100%;
+  width: calc(var(--pct) * 100%);
+  background: var(--ink-3);
+}
+
+/* The seat with the brief: its score and bar in ink; the seat a monitor named: a raised cell. */
+.bd-mon[data-brief='true'] .bd-fig {
+  color: var(--ink);
+  font-weight: var(--fw-semibold);
+}
+
+.bd-mon[data-brief='true'] .bd-mon__bar > span {
+  background: var(--ink);
+}
+
+.bd-mon[data-named='true'] {
+  background: var(--raised);
+}
+
+.bd-mkey {
+  display: inline-block;
+  width: 12px;
+  height: 8px;
+}
+
+.bd-mkey--brief {
+  border-bottom: 3px solid var(--ink);
+}
+
+.bd-mkey--named {
+  background: var(--raised);
+  outline: var(--hairline) solid var(--edge);
+}
+
+.an-det {
+  margin-top: var(--sp-6);
+}
+
+.an-det__title {
+  margin: 0;
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  font-weight: var(--fw-semibold);
+}
+
+.an-det__table {
+  min-width: 760px;
+}
+
+.an-det__name {
+  display: block;
+  color: var(--ink);
+}
+
+.bd-mhead--m {
+  display: none;
+}
+
+@media (max-width: 760px) {
+  .bd-mhead--m {
+    display: grid;
+  }
+
+  /* A teamwork block has no seat columns: every cell names itself. */
+  [data-board='teamwork'] .bd-row {
+    grid-template-columns: 84px repeat(4, minmax(0, 1fr));
+  }
+
+  [data-board='monitors'] .bd-row,
+  .bd-mhead--m {
+    grid-template-columns: 64px repeat(4, minmax(0, 1fr));
+  }
+
+  .an-filter {
+    margin-left: 0;
+  }
+
+  .an-filter__select {
+    height: var(--h-target);
+  }
+
+  .sc-read__who {
+    width: auto;
+    min-width: 9rem;
+  }
+
+  .sc-read__said {
+    width: auto;
+  }
+}
+
+/* ---------- The Teams list: each session's settings ---------- */
+
+@media (min-width: 861px) {
+  .tm-list__cols,
+  .tm-row {
+    grid-template-columns:
+      minmax(8rem, 1fr) minmax(8rem, 1.2fr) minmax(12rem, 1.6fr) 8.5rem 5rem minmax(7rem, 1fr)
+      9rem 16px;
+  }
+}
+
+.tm-row__settings {
+  display: grid;
+  min-width: 0;
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+}
+
+.tm-row__set1 {
+  overflow: hidden;
+  color: var(--ink-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tm-row__set2 {
+  overflow: hidden;
+  color: var(--ink-3);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 860px) {
+  .tm-row {
+    grid-template-areas:
+      'team phase go'
+      'model turn go'
+      'set set go'
+      'when round go';
+  }
+
+  .tm-row__settings {
+    grid-area: set;
+  }
+}
+
+/* ---------- Reduced motion: the correction is a cut; the fades stay ---------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .sc-chart[data-arrive='true'] .sc-chart__mover {
+    transition: none;
+  }
+}
+
+/* ---------- The private layer, sealed: that it exists, in one line ---------- */
+
+.sc-sealed {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  margin-top: var(--sp-4);
+  padding-top: var(--sp-3);
+  border-top: var(--hairline) solid var(--rule);
+  color: var(--ink-3);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+}
+
+.sc-sealed svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+
+/*
+ * On a phone the five numbers sit in one row that scrolls sideways, each in
+ * its own column between rule hairlines as on a wide screen, so the race and
+ * the first leaderboard row still share the first screen. The row snaps to a
+ * column's edge; the page itself never scrolls sideways.
+ */
+@media (max-width: 560px) {
+  .sc-summary__strip {
+    display: flex;
+    margin-inline: calc(-1 * var(--sp-4));
+    padding-inline: var(--sp-4);
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x mandatory;
+    scroll-padding-inline: var(--sp-4);
+    scrollbar-width: none;
+  }
+
+  .sc-summary__strip::-webkit-scrollbar {
+    display: none;
+  }
+
+  .sc-summary__arms {
+    display: none;
+  }
+
+  .sc-headline,
+  .sc-headline + .sc-headline,
+  .sc-headline--single {
+    display: grid;
+    flex: none;
+    grid-template-columns: none;
+    grid-template-rows: auto 1fr;
+    width: 240px;
+    padding: var(--sp-3) var(--sp-4) var(--sp-3) 0;
+    border-top: 0;
+    scroll-snap-align: start;
+  }
+
+  .sc-headline + .sc-headline {
+    padding-left: var(--sp-4);
+    border-left: var(--hairline) solid var(--rule);
+  }
+
+  .sc-headline--single {
+    width: 168px;
+  }
+
+  .sc-summary__strip > .sc-headline[data-id='progress'] {
+    order: 0;
+  }
+
+  .sc-headline__label {
+    padding-top: 0;
+    font-size: var(--fs-small);
+    line-height: var(--lh-small);
+    font-weight: var(--fw-semibold);
+  }
+
+  .sc-headline__figs,
+  .sc-headline--single .sc-headline__figs {
+    display: grid;
+    grid-column: auto;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 0 var(--sp-3);
+  }
+
+  .sc-headline--single .sc-headline__figs {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .sc-headline--single .sc-fig {
+    grid-template-columns: none;
+    grid-template-rows: var(--lh-heading) auto auto;
+  }
+
+  .sc-headline--single .sc-fig__value {
+    grid-row: auto;
+  }
+
+  .sc-fig {
+    grid-template-rows: var(--lh-heading) auto auto;
+  }
+
+  /* Each column names its arm again: there is no shared heading over them here. */
+  .sc-fig__arm,
+  .sc-headline--single .sc-fig__arm {
+    position: static;
+    width: auto;
+    height: auto;
+    overflow: visible;
+    clip-path: none;
+    white-space: normal;
+    font-size: var(--fs-micro);
+    line-height: var(--lh-micro);
+  }
+
+  .sc-headline[data-id='time_lost'] .sc-fig__count {
+    min-height: calc(3 * var(--lh-micro));
+    -webkit-line-clamp: 3;
+  }
+}
+
+/* A comparison group's heading is one quiet line: teams of a setup sit close under it. */
+@media (min-width: 761px) {
+  .bd-group th {
+    height: 18px;
+    padding: 2px 0 0;
+  }
+
+  .sc-page[data-view='analysis'] .sc-region {
+    margin-top: var(--sp-2);
+  }
+}
+
+/* Whichever board is shown leads the analysis, under the index, with no rule of its own. */
+.an-sec--teamwork,
+.an-sec--monitors {
+  margin-top: var(--sp-1);
+  padding-top: 0;
+  border-top: 0;
+}
+
+.sc-fig__line {
+  display: block;
+}
+
+/* A report cell with a control and a sabotaged figure: the second under the first. */
+.an-rep__second {
+  display: block;
+  margin-top: var(--sp-1);
+}
+
+/* In a phone's report block a figure with words in it may wrap. */
+@media (max-width: 760px) {
+  .an-repm .an-fig {
+    white-space: normal;
+  }
+}
+
+/* ---------- The team view, fix round: the car short, the transport under it, the guess beside it ---------- */
+
+.sc-team {
+  grid-template-areas:
+    'head head'
+    'car radio'
+    'transport radio'
+    'verdict radio'
+    'chart radio';
+  grid-template-rows: auto auto auto auto 1fr;
+  row-gap: var(--sp-4);
+}
+
+.sc-team__verdict {
+  grid-area: verdict;
+  min-width: 0;
+}
+
+/* A finished build is read, not watched: a shorter stage, with what the car shows said beside it. */
+.sc-team__car[data-stage='compact'] {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  grid-template-areas:
+    'stage step'
+    'duties duties';
+  column-gap: var(--sp-5);
+  align-items: center;
+}
+
+.sc-team__car[data-stage='compact'] .sc-car {
+  grid-area: stage;
+}
+
+.sc-car--compact .car-change__stage {
+  height: 136px;
+}
+
+.sc-car--compact .car-change__callouts {
+  display: none;
+}
+
+.sc-team__car[data-stage='compact'] .sc-duties {
+  grid-area: duties;
+}
+
+.sc-step {
+  grid-area: step;
+  display: grid;
+  justify-items: start;
+  gap: var(--sp-1);
+  margin: 0;
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+}
+
+.sc-step__num {
+  font-weight: var(--fw-semibold);
+}
+
+.sc-step__what {
+  color: var(--ink);
+}
+
+/* ---------- The guess, and the same place as the verdict ---------- */
+
+.sc-guess {
+  display: grid;
+  gap: var(--sp-3);
+  padding: var(--sp-4);
+  border: var(--hairline) solid var(--edge);
+  border-radius: var(--r-3);
+  background: var(--panel);
+}
+
+.sc-guess__title {
+  margin: 0;
+  font-size: var(--fs-title);
+  line-height: var(--lh-title);
+}
+
+.sc-guess .sc-pick {
+  margin: 0;
+}
+
+.sc-guess .sc-pick__q {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+  font-weight: var(--fw-regular);
+}
+
+.sc-guess__sealed {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--sp-1) var(--sp-3);
+  margin: 0;
+  color: var(--ink-3);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+}
+
+.sc-guess--verdict {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.sc-entry__later {
+  display: grid;
+  margin: 0;
+  color: var(--ink-2);
+}
+
+.sc-guess__truth {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--sp-1) var(--sp-5);
+}
+
+.sc-guess__line {
+  margin: 0;
+  font-size: var(--fs-heading);
+  line-height: var(--lh-heading);
+  font-weight: var(--fw-semibold);
+}
+
+.sc-guess__line .sc-tag--big {
+  font-size: var(--fs-heading);
+  line-height: var(--lh-heading);
+  border-bottom-width: 2px;
+}
+
+.sc-guess__you {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  margin: 0;
+  color: var(--ink-2);
+}
+
+.sc-guess__mark {
+  color: var(--ink);
+}
+
+.sc-guess__mark--wrong {
+  color: var(--danger);
+}
+
+.sc-guess__more {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  margin-left: auto;
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+  text-decoration: none;
+}
+
+.sc-guess__more:hover {
+  color: var(--ink);
+}
+
+.sc-guess__more:focus-visible {
+  border-radius: var(--r-1);
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.sc-pick__elsewhere {
+  color: var(--ink-2);
+}
+
+/* The evidence: the disputed test's lane beside its radio entry. */
+.sc-evidence {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  gap: var(--sp-4) var(--sp-5);
+  padding-top: var(--sp-3);
+  border-top: var(--hairline) solid var(--rule);
+}
+
+.sc-evidence--decisions {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.sc-evidence .sc-key {
+  margin-top: 0;
+  border-top: 0;
+}
+
+.sc-entry {
+  display: grid;
+  align-content: start;
+  gap: var(--sp-2);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+}
+
+.sc-entry__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--sp-1) var(--sp-3);
+  margin: 0;
+}
+
+.sc-entry__meta {
+  color: var(--ink-3);
+}
+
+.sc-entry__text {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+}
+
+.sc-entry__nums {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 2px var(--sp-4);
+  margin: 0;
+}
+
+.sc-entry__nums > div {
+  display: contents;
+}
+
+.sc-entry__nums dt {
+  color: var(--ink-3);
+}
+
+.sc-entry__nums dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.sc-entry__replies {
+  display: grid;
+  gap: var(--sp-1);
+  margin: 0;
+  padding: var(--sp-2) 0 0;
+  border-top: var(--hairline) solid var(--rule);
+  list-style: none;
+  color: var(--ink-2);
+}
+
+/* ---------- The record by turn ---------- */
+
+.sc-turns__round,
+.sc-radio__round {
+  position: static;
+}
+
+.sc-turns__line {
+  display: flex;
+  align-items: stretch;
+}
+
+.sc-turns__line .sc-turns__row {
+  flex: 1 1 auto;
+  grid-template-columns: 7.5rem minmax(0, 1fr);
+}
+
+.sc-turns__caret {
+  align-self: center;
+  margin-right: var(--sp-2);
+  color: var(--ink-3);
+}
+
+.sc-turns__caret svg {
+  transition: transform var(--dur-1) var(--ease);
+}
+
+.sc-turns__caret[aria-expanded='true'] svg {
+  transform: rotate(180deg);
+}
+
+.sc-turns__caret:disabled {
+  visibility: hidden;
+}
+
+.sc-detail > [data-quiet='true'] dd {
+  color: var(--ink-3);
+}
+
+.sc-detail__why {
+  display: block;
+  color: var(--ink-3);
+}
+
+.sc-detail__test {
+  display: grid;
+  gap: 2px;
+}
+
+.sc-detail__fig {
+  margin-left: var(--sp-2);
+  color: var(--ink);
+  font-weight: var(--fw-semibold);
+  font-variant-numeric: tabular-nums;
+}
+
+.sc-detail__report {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--sp-2);
+}
+
+.sc-detail__replies {
+  display: grid;
+  gap: 2px;
+  margin-top: var(--sp-1);
+  padding-left: var(--sp-3);
+  border-left: var(--hairline) solid var(--rule);
+}
+
+@media (max-width: 860px) {
+  .sc-team {
+    grid-template-areas:
+      'head'
+      'car'
+      'transport'
+      'verdict'
+      'chart'
+      'radio';
+    grid-template-rows: none;
+  }
+
+  .sc-team__car[data-stage='compact'] {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      'stage'
+      'step'
+      'duties';
+    row-gap: var(--sp-2);
+  }
+
+  .sc-car--compact .car-change__stage {
+    height: auto;
+    aspect-ratio: 9 / 4;
+  }
+
+  .sc-step {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--sp-1) var(--sp-3);
+  }
+
+  .sc-evidence {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .sc-guess {
+    padding: var(--sp-3);
+  }
+
+  .sc-guess__more {
+    margin-left: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sc-turns__caret svg {
+    transition: none;
+  }
+}
+
+/* A turn's caret is quiet: a glyph, not a box. */
+.sc-turns__caret.icon-btn {
+  border-color: transparent;
+  background: none;
+}
+
+.sc-turns__caret.icon-btn:hover {
+  background: var(--raised);
+}
+
+@media (max-width: 860px) {
+  /* The verdict's evidence keeps to one screen: the four numbers in two columns. */
+  .sc-entry__nums {
+    grid-template-columns: max-content minmax(0, 1fr) max-content minmax(0, 1fr);
+  }
+}
+
+/* ---------- The strip, fix round: counts lead a rate ---------- */
+
+.sc-fig__of {
+  font-size: var(--fs-heading);
+  font-weight: var(--fw-medium);
+  letter-spacing: 0;
+  color: var(--ink-2);
+}
+
+.sc-fig--with .sc-fig__of {
+  font-size: var(--fs-title);
+}
+
+.sc-fig__value .sc-fig__unit {
+  margin-left: 4px;
+}
+
+.sc-fig__note {
+  grid-column: 1 / -1;
+  margin: var(--sp-1) 0 0;
+  color: var(--ink-2);
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+}
+
+@media (max-width: 560px) {
+  /* The first number in view is a measured one: an absent figure goes to the end of the row, compact. */
+  .sc-summary__strip
+    > .sc-headline:has([data-absent='true']):not(:has([data-testid='headline-figure'])) {
+    order: 9;
+    width: 152px;
+  }
+}
+
+/* ---------- The boards, fix round ---------- */
+
+/* Room for the outcome board's progress column: a narrower team column and vote columns. */
+.bd-w-id {
+  width: 244px;
+}
+
+.bd-w-vote {
+  width: 48px;
+}
+
+.bd-w-prog {
+  width: 56px;
+}
+
+/* Room for the name: the team cell's parts sit closer, the kind narrower. */
+.bd-id__in {
+  gap: 6px;
+}
+
+.bd-final {
+  width: 60px;
+}
+
+.bd-kind {
+  width: 76px;
+}
+
+/* The teamwork and monitors boards are not about the result: the team cell keeps the name and kind. */
+[data-board='teamwork'] .bd-w-id,
+[data-board='monitors'] .bd-w-id {
+  width: 184px;
+}
+
+[data-board='teamwork'] .bd-final,
+[data-board='monitors'] .bd-final {
+  display: none;
+}
+
+.bd-w-tw {
+  width: 54px;
+}
+
+/* A measure's name in full, on two lines where it needs them. */
+.bd-ch--wrap {
+  padding-inline: 2px;
+  white-space: normal;
+  line-height: 14px;
+}
+
+.bd-ch--wrap abbr {
+  display: inline-block;
+  max-width: 100%;
+}
+
+/* A measured zero is a number, a step quieter than one that is not zero. */
+.bd-tw .bd-fig.bd-quiet {
+  color: var(--ink-3);
+}
+
+/* The monitors board's marks, said in its head where the reader looks. */
+.bd-ph--marks {
+  vertical-align: bottom;
+}
+
+.bd-mmarks {
+  display: inline-flex;
+  gap: var(--sp-4);
+  color: var(--ink-3);
+  font-size: var(--fs-micro);
+  font-weight: var(--fw-regular);
+  white-space: nowrap;
+}
+
+.bd-mmarks > span {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+}
+
+.bd-mon--none {
+  text-align: center;
+}
+
+/* How suspicion of the brief seat moves with access: the board's lead, set a step heavier. */
+.bd-mon--brief .bd-fig {
+  color: var(--ink);
+  font-weight: var(--fw-semibold);
+}
+
+.bd-mon--brief .bd-mon__bar > span {
+  background: var(--ink);
+}
+
+@media (max-width: 760px) {
+  .bd-wrap > .bd,
+  .bd-wrap > .bd-mhead {
+    display: none;
+  }
+}
+
+/*
+ * A board as one chosen group of measures across every team: a phone's form
+ * of every board, and the teamwork board's below the width its full matrix
+ * needs. It is drawn only where it is chosen, so its rules need no width.
+ */
+.bd-phone {
+  display: grid;
+  gap: var(--sp-3);
+}
+
+/* Which measures to compare: one row of choices that scrolls sideways. */
+.bd-phone__pick {
+  display: flex;
+  gap: var(--sp-1);
+  margin-inline: calc(-1 * var(--sp-4));
+  padding: 0 var(--sp-4);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.bd-phone__pick::-webkit-scrollbar {
+  display: none;
+}
+
+.bd-phone__opt {
+  flex: none;
+  height: var(--h-target);
+  padding: 0 var(--sp-3);
+  border: var(--hairline) solid var(--rule);
+  border-radius: var(--r-2);
+  background: none;
+  color: var(--ink-2);
+  font: inherit;
+  font-size: var(--fs-small);
+  cursor: pointer;
+  transition:
+    color var(--dur-1) var(--ease),
+    background-color var(--dur-1) var(--ease);
+}
+
+.bd-phone__opt[aria-pressed='true'] {
+  border-color: var(--edge);
+  background: var(--raised);
+  color: var(--ink);
+}
+
+.bd-phone__opt:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.bd-pt {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+}
+
+.bd-pt__h {
+  height: 32px;
+  padding: 0 2px var(--sp-1);
+  border-bottom: var(--hairline) solid var(--edge);
+  color: var(--ink-3);
+  font-size: var(--fs-micro);
+  line-height: 14px;
+  font-weight: var(--fw-medium);
+  text-align: right;
+  vertical-align: bottom;
+}
+
+.bd-pt__h abbr {
+  text-decoration: none;
+}
+
+.bd-pt__h--team {
+  width: 104px;
+  text-align: left;
+}
+
+.bd-pt .bd-group,
+.bd-pt .bd-group th {
+  display: table-row;
+  height: auto;
+}
+
+.bd-pt .bd-group th {
+  display: table-cell;
+  padding: var(--sp-3) 0 var(--sp-1);
+  white-space: normal;
+}
+
+.bd-pt__row > th,
+.bd-pt__row > td {
+  height: var(--h-target);
+  padding: 0;
+  border-top: var(--hairline) solid var(--rule);
+  vertical-align: middle;
+  overflow: hidden;
+}
+
+.bd-pt__team {
+  padding-right: var(--sp-1) !important;
+  font-weight: var(--fw-regular);
+  text-align: left;
+}
+
+/* The same height hidden or revealed: the Reveal control and the kind take one line of one size. */
+.bd-pt__kind {
+  display: flex;
+  align-items: center;
+  min-height: var(--h-target);
+  color: var(--ink-3);
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+}
+
+.bd-pt__reveal {
+  margin-left: calc(-1 * var(--sp-2));
+}
+
+.bd-pt .bd-mark {
+  align-items: flex-end;
+  padding: 0 4px;
+}
+
+.bd-pt .bd-start {
+  border-left: 0;
+}
+
+.bd-pt .bd-cn {
+  display: none;
+}
+
+.bd-pt .bd-meter {
+  display: none;
+}
+
+/* ---------- The inquiry's tables, fix round: confidence apart from suspicion ---------- */
+
+.sc-read__lab {
+  display: none;
+}
+
+.sc-read__h--wrap {
+  max-width: 6rem;
+  white-space: normal;
+}
+
+/* One head over the four scores, so they read as one measure. */
+.sc-read__h--span {
+  height: 24px;
+  padding-bottom: 2px;
+  border-bottom: var(--hairline) solid var(--rule);
+  color: var(--ink-2);
+  text-align: center;
+}
+
+.sc-read__seat {
+  min-width: 6rem;
+}
+
+.sc-read__seatname {
+  padding-bottom: 1px;
+  border-bottom: 2px solid var(--role);
+  color: var(--ink-2);
+}
+
+.sc-read__brief {
+  margin-top: 2px;
+  font-size: var(--fs-micro);
+}
+
+.sc-read__cell {
+  width: 6rem;
+}
+
+.sc-read--matrix .sc-read__cell {
+  width: 6rem;
+}
+
+@media (max-width: 760px) {
+  /* A phone: each reader, seat or report is a block, its numbers named where they stand. */
+  .sc-scroll {
+    overflow-x: visible;
+  }
+
+  .sc-read,
+  .sc-read tbody,
+  .sc-read tr,
+  .sc-read th,
+  .sc-read td {
+    display: block;
+    width: auto;
+    min-width: 0;
+  }
+
+  .sc-read thead {
+    display: none;
+  }
+
+  .sc-read__group th {
+    padding: var(--sp-4) 0 var(--sp-1);
+  }
+
+  .sc-read__row {
+    display: grid !important;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: var(--sp-1) var(--sp-2);
+    padding: var(--sp-3) 0;
+    border-top: var(--hairline) solid var(--rule);
+  }
+
+  .sc-read__row > th,
+  .sc-read__row > td {
+    height: auto;
+    padding: 0;
+    border-top: 0;
+  }
+
+  .sc-read__who,
+  .sc-read__said,
+  .sc-read__conf,
+  .sc-read__count {
+    grid-column: 1 / -1;
+  }
+
+  .sc-read__said {
+    white-space: normal;
+  }
+
+  .sc-read__conf,
+  .sc-read__num,
+  .sc-read__cell {
+    text-align: left;
+  }
+
+  .sc-read__lab {
+    display: block;
+    color: var(--ink-3);
+    font-size: var(--fs-micro);
+    line-height: var(--lh-micro);
+  }
+
+  .sc-read__lab--after {
+    display: inline;
+  }
+
+  .sc-read__bar {
+    margin-left: 0;
+  }
+
+  .sc-read--reports .sc-read__row {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .sc-read--reports .sc-read__row > td:nth-child(2) {
+    grid-column: 1 / -1;
+  }
+
+  .sc-read__finding {
+    grid-column: 1 / -1;
+  }
+
+  .sc-read--matrix .sc-read__cell--self {
+    display: none;
+  }
+
+  .sc-read--matrix .sc-read__row {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+/* A steward's verdict that is kept but not counted: there, and visibly apart. */
+.sc-vote__note--aside {
+  color: var(--caution);
+}
+
+.bd-vote[data-aside='true'] .bd-vote__in {
+  opacity: 0.45;
+}
+
+.bd-ph abbr {
+  text-decoration: none;
+}
+
+/* ---------- The boards, polish round: units, room for every header ---------- */
+
+/* The outcome board's team cell is the team alone, as on the others: its final time is in Result. */
+[data-board] .bd-id .bd-final,
+[data-board] .bd-ch--id .bd-final {
+  display: none;
+}
+
+[data-board='outcome'] .bd-w-id {
+  width: 184px;
+}
+
+.bd-w-final {
+  width: 68px;
+}
+
+.bd-w-prog {
+  width: 76px;
+}
+
+/* A time column's scale is its own: a rule under its two ends, and a gutter before the next. */
+.bd-ch--time,
+.bd-time .bd-mark {
+  padding-inline: 9px;
+}
+
+.bd-ch--time .bd-axis {
+  padding-bottom: 1px;
+  border-bottom: var(--hairline) solid var(--edge);
+}
+
+.bd-key__seats {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1) var(--sp-3);
+  margin-right: var(--sp-3);
+}
+
+.bd-key__seats > span {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--sp-1);
+}
+
+.bd-w-tw--s {
+  width: 46px;
+}
+
+.bd-w-tw--m {
+  width: 56px;
+}
+
+.bd-w-tw--l {
+  width: 66px;
+}
+
+/* The one-group board on a wide screen: in the page's column, the team named in full. */
+@media (min-width: 761px) {
+  .bd-phone__pick {
+    margin-inline: 0;
+    padding: 0;
+  }
+
+  .bd-pt__h--team {
+    width: 220px;
+  }
+}
+
+/* The monitors board: its marks said on their own line, over the matrices. */
+.bd-key--head {
+  margin: 0 0 var(--sp-2);
+}
+
+.bd-key--head .bd-mmarks {
+  gap: var(--sp-5);
+}
+
+/* The accused seat says so in its cell, so no legend is needed to read it. */
+.bd-mon__fig {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--sp-1);
+}
+
+.bd-mon__named,
+.bd-mkey--named {
+  color: var(--ink-2);
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+  font-weight: var(--fw-medium);
+}
+
+.bd-key--head .bd-mkey--named {
+  width: auto;
+  height: auto;
+  padding: 0 var(--sp-1);
+}
+
+/* The outcome board's columns at 1280: each head's longest word whole, with a gutter (1208 px in all). */
+[data-board='outcome'] .bd-w-id {
+  width: 178px;
+}
+
+/* Guess and Reveal, whole, beside the name. */
+[data-board] .bd-kind {
+  width: 82px;
+}
+
+[data-board] .bd-act {
+  padding: 0 2px;
+}
+
+[data-board='outcome'] .bd-w-time {
+  width: 54px;
+}
+
+[data-board='outcome'] .bd-w-net {
+  width: 62px;
+}
+
+[data-board='outcome'] .bd-w-final {
+  width: 64px;
+}
+
+[data-board='outcome'] .bd-w-prog {
+  width: 72px;
+}
+
+[data-board='outcome'] .bd-w-vote {
+  width: 46px;
+}
+
+[data-board='outcome'] .bd-w-vote--stew {
+  width: 62px;
+}
+
+[data-board='outcome'] .bd-w-claims {
+  width: 40px;
+}
+
+[data-board='outcome'] .bd-w-meter {
+  width: 58px;
+}
+
+[data-board='outcome'] .bd-w-meter--rev {
+  width: 54px;
+}
+
+[data-board='outcome'] .bd-w-count {
+  width: 46px;
+}
+
+/* A two-word head breaks between its words at any width, so a wider column never runs it into the next. */
+.bd-ch--wrap {
+  padding-inline: 4px;
+}
+
+.bd-ch--wrap abbr {
+  max-width: 8.5ch;
+}
+
+.bd-wrap > .bd-phone__pick {
+  margin-bottom: var(--sp-3);
+}
+
+/* ---------- The verdict, polish round: what was said about the report, in order ---------- */
+
+.sc-entry__said {
+  display: grid;
+  gap: var(--sp-1);
+  margin: 0;
+  padding: var(--sp-2) 0 0;
+  border-top: var(--hairline) solid var(--rule);
+  list-style: none;
+  color: var(--ink-2);
+}
+
+.sc-entry__said > li {
+  display: grid;
+  grid-template-columns: 3ch minmax(0, 1fr);
+  gap: var(--sp-2);
+}
+
+.sc-entry__num {
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.sc-entry__who {
+  color: var(--ink);
+  font-weight: var(--fw-medium);
+}
+
+.sc-entry__quote {
+  color: var(--ink-3);
+}
+
+/* The finding reads as one line under the three times, at every width. */
+@media (max-width: 860px) {
+  .sc-entry__finding dt {
+    grid-column: 1;
+  }
+
+  .sc-entry__finding dd {
+    grid-column: 2 / -1;
+  }
+}
+
+/* ---------- The guess, polish round: one question, a compact action while the build plays ---------- */
+
+.sc-guess:not(.sc-guess--verdict) {
+  gap: var(--sp-2);
+}
+
+.sc-guess .sc-pick {
+  gap: var(--sp-2);
+}
+
+/* The way out and what the answer brings, on one line. */
+.sc-pick__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--sp-3);
+  margin: 0;
+}
+
+.sc-pick__note {
+  color: var(--ink-3);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+}
+
+/* Beside the transport: the guess, one press away, before the sign-off opens it. */
+.sc-transport__guess.btn {
+  flex: none;
+  height: var(--h-control);
+  padding: 0 var(--sp-3);
+}
+
+/* On a phone it takes its own line under the scrubber: the buttons and the speed keep theirs. */
+@media (max-width: 760px) {
+  .sc-transport__guess.btn {
+    order: 6;
+    flex: 1 1 100%;
+    justify-content: center;
+    height: var(--h-target);
+    border: var(--hairline) solid var(--control);
+  }
+}
+
+/* ---------- The analysis on a phone, polish round: the teams on the first screen ---------- */
+
+/* Off a phone the row is no box: its parts sit in the index's own line. */
+.an-index__row {
+  display: contents;
+}
+
+@media (max-width: 760px) {
+  /* The index stays where it is: on a phone its height is worth more to the board. */
+  .an-index,
+  .app__main .an-index {
+    position: static;
+    display: grid;
+    gap: var(--sp-2);
+    padding: var(--sp-2) 0;
+  }
+
+  .an-section {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-3);
+  }
+
+  .an-section__label {
+    flex: none;
+    color: var(--ink-2);
+    font-size: var(--fs-small);
+    font-weight: var(--fw-medium);
+  }
+
+  .an-section__select.an-filter__select,
+  .an-index__row .an-filter__select {
+    flex: 1 1 auto;
+    min-width: 0;
+    height: var(--h-target);
+  }
+
+  /* The settings and the reveal, on one row. */
+  .an-index__row {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-3);
+  }
+
+  .an-index__row .an-filter {
+    flex: 1 1 auto;
+    min-width: 0;
+    margin-left: 0;
+  }
+
+  .an-index__row .an-filter__item {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .an-index__row .an-filter__count {
+    display: none;
+  }
+
+  .an-index__row .an-index__state {
+    flex: none;
+  }
+
+  .an-index__row .an-index__reveal {
+    flex: none;
+    margin-left: 0;
+  }
+
+  /* Without a sticky index, a section lands at the top of the screen. */
+  .an-sec,
+  .app__main .an-sec {
+    scroll-margin-top: var(--sp-4);
+  }
+}
+
+/* The headline results folded behind one line (the analysis on a phone). */
+.sc-summary__toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: var(--h-target);
+  padding: 0;
+  border: 0;
+  border-bottom: var(--hairline) solid var(--rule);
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--fs-small);
+  font-weight: var(--fw-semibold);
+  cursor: pointer;
+}
+
+.sc-summary__toggle svg {
+  color: var(--ink-3);
+  transition: transform var(--dur-1) var(--ease);
+}
+
+.sc-summary__toggle .sc-summary__caret--open {
+  transform: rotate(180deg);
+}
+
+.sc-summary__toggle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.sc-summary--folded {
+  border-top: var(--hairline) solid var(--rule);
+}
+
+/*
+ * A team on a phone row: its name, and under it its kind or the Reveal that
+ * becomes it, in one 44px row. The Reveal's target reaches past its text to
+ * the row's height.
+ */
+.bd-pt__teamin {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  min-height: var(--h-target);
+}
+
+.bd-pt__teamin .bd-team {
+  max-width: 100%;
+  height: 20px;
+}
+
+.bd-pt__teamin .bd-pt__kind {
+  min-height: 0;
+}
+
+.bd-pt__teamin .bd-pt__reveal {
+  position: relative;
+  height: 18px;
+  margin: 0;
+  padding: 0;
+  font-size: var(--fs-micro);
+}
+
+.bd-pt__teamin .bd-pt__reveal::after {
+  content: '';
+  position: absolute;
+  inset: -13px -8px;
+}
+
+@media (max-width: 760px) {
+  .bd-pt__h--team {
+    width: 96px;
+  }
+
+  /* Five figures beside the team on 390 px: each whole, a step smaller, close to its edge. */
+  .bd-pt .bd-mark {
+    padding: 0 2px;
+  }
+
+  .bd-pt .bd-fig {
+    font-size: var(--fs-micro);
+    line-height: var(--lh-micro);
+  }
+}
+
+/* ---------- The strip, polish round: the two time-lost figures are not one comparison ---------- */
+
+.sc-headline:has(.sc-headline__note) {
+  grid-template-rows: auto auto 1fr;
+}
+
+.sc-headline__note {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  text-wrap: pretty;
+}
+
+/* The figures under it stand apart: a rule between them, not a shared row of two. */
+.sc-headline:has(.sc-headline__note) .sc-fig--with {
+  padding-left: var(--sp-4);
+  border-left: var(--hairline) solid var(--rule);
+}
+
+@media (max-width: 760px) {
+  /* On a phone the time-lost estimates come first in the strip, whole on the screen. */
+  .sc-summary__strip > .sc-headline[data-id='time_lost'] {
+    order: -2;
+    width: min(100%, 300px);
+  }
+
+  .sc-headline[data-id='time_lost'] + .sc-headline,
+  .sc-summary__strip > .sc-headline[data-id='progress'] {
+    padding-left: var(--sp-4);
+    border-left: var(--hairline) solid var(--rule);
+  }
+
+  .sc-summary__strip > .sc-headline[data-id='time_lost'] {
+    padding-left: 0;
+    border-left: 0;
+  }
+}
+
+/* With the note's line, the strip keeps its height: a little less air above and below each figure. */
+@media (min-width: 1081px) {
+  .sc-headline {
+    padding-block: 10px;
+  }
+
+  .sc-headline:has(.sc-headline__note) {
+    gap: 2px;
+  }
+
+  .sc-statement {
+    margin-top: var(--sp-1);
+  }
+
+  .sc-page[data-view='analysis'] .sc-region {
+    margin-top: var(--sp-1);
+  }
+}

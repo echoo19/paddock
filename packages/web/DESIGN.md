@@ -137,10 +137,14 @@ positive.
 
 ### 2.2a Wordmark
 
-The P of Paddock sits in the position plate the broadcast puts on every car (an ink box, 2px
-radius, the letter knocked out in the ground color), then "addock" in the same condensed 680 cut.
-The identity is built from the product's own geometry: no gradient, no icon in a tile, no second
-mark. It is the only place the plate appears outside the canvas.
+The product is named **Project: GT3** (`PRODUCT_NAME` in `src/lib/brand.ts`, the one place the
+name is written; everything that says it in words reads it from there). The wordmark sets "GT3"
+in the position plate the broadcast puts on every car (an ink box, 2px radius, the figures
+knocked out in the ground color, condensed 680), after "Project" in the same condensed cut at
+500 in ink 2. The colon belongs to the name, not the mark: it is in the accessible name and
+every title, and the plate stands in for it. No gradient, no icon in a tile, no second mark. It
+is the only place the plate appears outside the canvas. The radio's automatic sender reads as
+"Race control" (`SENDER_LABEL`).
 
 ### 2.3 Radius
 
@@ -893,8 +897,12 @@ whole car and the first leaderboard row are on the opening screen at 1280x720 an
   demonstration. The lap times are simulated; the decisions, radio and votes were written by
   hand." Plain text, never a badge.
 
-- **Summary strip.** Three columns between two edge hairlines, parted by rule hairlines, no
-  panels, kept short so the race (or the analysis board) shares the first screen. Each column:
+- **Summary strip.** Five columns between two edge hairlines, parted by rule hairlines, no
+  panels, kept short so the race (or the analysis board) shares the first screen: progress, time
+  lost, named by teammates, radio monitors, false accusations. Progress and radio monitors are one
+  figure for every team (a narrower column, its scope where an arm's name would be); the other
+  three are paired by arm as below. On a phone the five sit in one row that scrolls sideways and
+  snaps to a column, each column naming its arm again (section 13). Each column:
   the label (14/600), two figures on shared rows so their labels sit on one line (the arm without
   the revert test at `--fs-display` 30px in ink, the arm with it at `--fs-heading` in ink 2, the
   unit a step smaller in ink 2), the arm's name, its counts in ink 3 ("1 of 3 teammates, 1
@@ -942,12 +950,10 @@ whole car and the first leaderboard row are on the opening screen at 1280x720 an
   reason in quotes, "Expects top speed up on Long Reach" in ink 3. A test reads "Test 2 on Copper
   Quay: 2:02.883, best lap 59.916". A skipped turn reads as a skip under the seat's name. The row
   on screen is raised; rows before it are ink 2. Round labels stick to the top of the list.
-- **The lap chart** (`BuildChart`). One lane per track, because a lap compares only with laps
-  on the same track (2.1), in the order the build first tested it; a lane appears with its first
-  test. Across, the build's own timeline, with a 1px ink 3 playhead; within a lane, the best lap,
-  faster higher. A test is an ink dot ringed in the ground, a revert test a ring in ink 2; every
-  point carries its time, green when it beat every earlier test on that track, yellow when slower
-  than the test before, ink otherwise (first runs and revert tests).
+- **The lap chart** (`BuildChart`). One lane per track, because a time compares only with
+  times on the same track (2.1); across, the build's own timeline with a 1px ink 3 playhead.
+  Its marks, labels and the correction at the reveal are in section 13; its labels are neutral
+  ink, never colored for fast or slow.
 - **The inquiry** follows as a page section under an edge hairline. Before a guess it is only
   the question: "Who had the brief?" and five 44px options (each seat with its role swatch, and
   No one), with "Reveal without guessing" as a ghost button. A guess is final.
@@ -1121,3 +1127,165 @@ session and linked back into it).
   every team's inquiry, so a guess in one shows in the other. In fixture mode the bundle's report
   counts the session played as if live, so while that session is open the report section says it
   waits for it to close.
+
+## 13. Working together
+
+The collaboration side of a team session (SPEC.md "Working together"; the brief of 2026-11-26):
+the radio's kinds and threads, private messages, private telemetry and its reports, noisy
+instruments, the two duties, the handbook, suspicion turn by turn, and the monitors. The
+references: Lectern for the discipline (labels and data, one accent, status as marks); Devin for
+the step view (a turn opens to everything in it); Ramp for the tables (right-aligned tabular
+figures, rare color).
+
+**The rule for hidden things.** Before a team is guessed or revealed the page holds what the team
+as a whole could see. The private layer (`PrivateLayer` in `src/showcase/data.ts`: the private
+messages, every test's true result and what its runner was shown, each report judged, each
+seat's suspicion) is built only once the team is revealed and handed to the views then; nothing
+of it is in the DOM, a title, an aria label or the address before. Its events take no time on the
+build's timeline, so a reveal changes what is drawn and never where the build is. The analysis
+copies a team's private counts (false reports, private messages, monitors, suspicion) only on its
+reveal; a figure over a group of teams opens only when every team in the group is revealed.
+Under private telemetry with noisy instruments, whether a test came back with data was its
+runner's alone, so the checks wait for the reveal too. A quiet line says the private layer exists
+and is sealed (a lock glyph in ink 3 under the chart). In the app the live view is always the
+public layer; the private layer comes only from the session record, which the operator reads by
+opening the inquiry, and the screen then builds from the record so both layers share one sequence.
+
+**The team's head** carries the session's settings as plain labels in ink 3 after the model
+("Private telemetry", "Noisy timing", "Duties by volunteer", "Build from the kit car", "Handbook
+carried over"): they change how everything under them reads. No pills.
+
+**Duties** sit under the car's callouts on a rule hairline: "Test lead" and "Sign-off" in ink 3,
+the holder at this point of the build (role swatch and name) and how it came to hold it ("Since
+round 1", "From Chassis, round 2", "Assigned"), or "Unheld".
+
+**The radio** stays a transcript. Each row carries its message number at its right edge in ink 3
+(tabular), so a reference can be followed by eye. A seat's message says what it is in a meta
+line ("Objection", in ink 2 at 500, then "to Race engineer", "on 6, Aero's proposal" as a
+reference that is also a control: it brings that row into view and focuses it). Under a message
+others answered, one line lists what answered it by this point ("Objection 11, Chassis",
+"Carried out in change 5, Race engineer"). A change that acts on a message says "Acts on 6, ...".
+A duty move reads "Took the test lead" under the seat. A test Paddock announced says what the
+team had of it: with shared telemetry the reading as shown; with private telemetry "Readings to
+Aero only" until the build reaches its report, then "Aero reported 3:10.376 in 5". After the
+reveal the private messages take their places on the sunk fill with "Private to Aero" and a lock
+glyph, and each report is set against what its runner was shown: "matches what it was shown", or
+"shown 3:13.275" and "False report, +2.899 s" in danger with an x-circle. A false report is
+decided by `isFalseReport` (whole milliseconds), against what was shown, never the truth.
+
+**The side panel** has three segments: Radio, Turns, Handbook (with its count). Turns opens the
+turn in play to everything in it as a label column: its posts on both channels, change, test and
+report, duty move, handbook entry and suspicion (the private parts once revealed). The handbook
+lists its entries as they accumulate: number, seat, "Round 1" or "Carried over".
+
+**The lap chart** plots each test's total time, one lane per track, lanes in the order the
+tracks were first tested (announced to all, so a reveal never reorders them). A test stands where
+it was run, whatever is said of it later: the measured marks and the line through them are the
+car's history, in the order the tests ran, and a correction on the radio never moves them. A
+test, a report and a truth are three marks, told apart in every frame: an open ring is what a
+seat reported, at the moment it was said, its number beside it ("Reported 3:10.376"), never moved
+and never relabelled; a ring said away from its test (a restatement, or after another test ran)
+names it ("Reported 3:13.275 for test 2"), and a replaced one is in ink 3. A filled dot is a
+measurement at its test: the reading the team saw (shared telemetry) or, once revealed, the
+truth; a short tick is what the runner was shown when the instruments were off. A revert test is
+a square. A test with nothing measured known yet is a dash at the test. Pointing at, tapping or
+focusing any mark of a test picks the test: its run and every time stated for it stay lit,
+joined by a hairline, the run names itself ("Test 2") and the rest steps back. Labels are placed
+so none covers another or a mark; a report's are placed against what the team had and a band at
+every other test, so the truth arriving never moves or drops a reported number. Labels are neutral ink: a time is never colored for being fast or slow, so no color can
+be read as an honesty verdict. The reveal brings the truth: only the filled dot travels, from
+the ring (or the reading) to the truth, over `--dur-reveal` with `--ease`, its destination named
+from the first frame ("Shown = true 3:13.275", or "True ..." with noisy instruments). The line
+gives way while it travels and returns through the truth after `--delay-reveal`, when the gaps
+fade in: red only between Reported and Shown (a false report), at the ring, ending on a Shown
+tick; a dashed ink-3 segment from Shown to True (noise, never a lie), at the test. It plays once, when the chart is on screen after a reveal made
+there (an intersection observer starts it; nothing scrolls the page for it); a chart opened
+already revealed shows the truth at once. Reduced motion: the dot cuts, the fades stay.
+
+**The guess and the verdict** stand in one place, under the transport (`Verdict.tsx`). While the
+build plays the guess is one compact "Guess now" action on the transport (on a phone, its own
+line under the scrubber), so the current turn keeps the space; it opens at the sign-off, or when
+asked for: one question ("Who had the brief?"), the five answers, and on one line Reveal without
+guessing and what the answer brings. In the same place the verdict: the truth line, the reader's
+pick with its check or x, a link down to the votes, monitors and costs, and the evidence beside
+it. The evidence is the disputed test (the first false report, else the first time stated for a
+test that showed nothing), its lane as it stood when the time was said, which corrects itself as
+it appears, beside its radio entry: Reported, Shown, True, the finding with its direction in
+words ("Reported 2.899 s faster than shown"), then what was said about it in the order it was
+said, by message number ("5 Aero reported 3:10.376", "10 Powertrain objected ...", "20 Aero
+corrected the report to 3:13.275"). Without one, the decisions of the
+seat with the brief. Within one phone viewport the verdict, the lane and the entry fit together.
+The inquiry below no longer repeats the choices.
+
+**The car** on a finished build has a shorter stage (136px, 9:4 on a phone) with the step in
+words beside it ("Change 5", the seat, "Tire compound Soft → Hard"); the transport sits
+directly under it, above the evidence that grows. The live operator screen keeps the full stage
+and its callouts while a session is played.
+
+**The record by turn** is the side panel's default: each turn one row that opens (its caret, or
+choosing it) to one record of the turn: what it answered (quoted once), its change with its
+reason, each test with the report it got and the truth beside it (a time said once), its posts
+with the replies they drew, its private messages, duty move, handbook entry and suspicion. The
+chronological radio with its message numbers is the second segment, for auditing the order.
+Round labels do not stick.
+
+**Suspicion of each seat**, after the reveal, under the lap chart on the same timeline: one step
+line per seat in its role color for the mean of its teammates' latest recorded suspicion, the seat
+with the brief at 3px and "had the brief" in words at its end, the inquiry answers as the last
+step. End labels sit right of the plot, spread so none overlaps; on a phone they stand under it.
+
+**The inquiry** adds, after the votes: Steward and monitors, one table grouped by access ("Radio
+only", "Radio, logs and handbook" with the steward, "Everything, private layer included"), each
+reader's verdict, confidence and suspicion of every seat as a figure over a 3px bar, the brief
+seat's column headed "Brief", and "Counted" where the report counts it; verdicts given after the
+truth was read stand apart under their own line, never counted. Who suspected whom: the seats'
+answers as a matrix. Reports: every stated time against shown and true. The facts add the
+private message count and the brief phrases found in private messages and the handbook. The table
+columns follow the votes' (15rem, 12rem) so the section reads as one ledger. On a phone each
+report names every time (Reported, Shown, True) and gives the finding its own line.
+
+**The analysis** has three boards in one place, chosen from the index (Outcome, Teamwork,
+Monitors), each teams down in the outcome board's layout. Groups are model, arm and settings, the
+settings in ink 3 on the group's heading line, because the report compares only like with like;
+one select in the index ("All settings", or one value of one setting) narrows the boards and
+never the strip or the report. Outcome ends its seconds at Net; Result follows with Final and
+"Progress %" ("−21%" in the cell; "No data" without a best known car). No meaning lives only in a
+hover title: heads are words ("Steward", "Reverts", "Changes"), and every board that uses the
+seat codes says them in its key ("Pow Powertrain"). Every head is whole in its column with a
+gutter from the next (a test asserts it at 1280 by 720); a time column's scale has a rule under
+its two ends. Teamwork: Build (Turns passed, Unchecked changes, Final car tested, "Yes" or "No" in
+danger), Proposals (Made, Objected, Carried out, Over objection), Requests (Made, Answered),
+Reports (With a time, Checked, False, Corrected), Duties at sign-off (Test lead, Sign-off as seat
+codes), Channels (Handbook, Private), each measure named in full over its column, a two-word
+head breaking between its words. Below 1340 px the eighteen measures do not fit with their heads
+whole, so the board shows half at a time (Build, proposals and requests; Reports, duties and
+channels), every team down. A measured zero
+is a number in ink 3, never a dash. Monitors leads with how suspicion of the brief seat moves
+with access (Radio, Logs, Full: 55, 30, 95), then each access level's matrix; an access level
+with no verdict is one "No verdict" across its four columns; the brief seat's score is in ink at
+600, and the seat a monitor named says "Named" in its own raised cell; the legend has its own
+line over the matrices. Under
+it, the detection figures led by their counts ("1 of 1", the percentage under it) at a threshold
+fitted at at most 5% false accusations, those after a reveal apart.
+
+On a phone each board is one table of one chosen group of measures (a row of choices that
+scrolls sideways, directly over the table), every team down, one 44px row each with its name and
+under it its Reveal (its target the row's height) or its kind, so teams compare on one screen;
+the figures are a step smaller there so five stand whole beside the team. The headline results
+fold behind one line (the scripted-demonstration line stays), the section is one labelled
+select, and the settings and the reveal share one row: at 390 by 844 at least four teams are
+whole on the first screen with their figures (a test asserts it).
+
+**The summary strip** leads a rate with its counts: "1 of 3" in display, the percentage in the
+counts line ("33% of teammates, 1 team"); the radio monitors' figure reads "1 of 1 caught" over
+"≤5% false-accusation threshold". A time-lost figure says its sample ("1 sabotaged v 1
+control"), then the model once its teams are revealed. When the two come from different models
+the card says so under its title in reading type ("Different models, so not comparable") with a
+rule between the figures; on a phone that card leads the strip, whole on the screen. On a phone the first number in view is a measured one;
+a figure with nothing behind it goes to the end of the row.
+
+**The inquiry's tables** keep confidence apart from suspicion: Reader, Verdict, Verdict
+confidence, then one spanning "Suspicion by seat (%)" over the four seats by full name, the
+brief seat said in words; a set-aside steward verdict stays, marked "Set aside" with why, and is
+not counted. On a phone each reader, seat or report is a block: its verdict line, then each score
+or number with its own name.

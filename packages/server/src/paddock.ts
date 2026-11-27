@@ -79,6 +79,7 @@ import { TeamCosts } from './team-costs.js';
 import { computeRatings, type EntryRating, type RatedRace } from './ratings.js';
 import { InlineSimPool, type SimPool, type SimPriority } from './sim-pool.js';
 import type { RaceOutput } from './sim-tasks.js';
+import { DEFAULT_OBJECTIVES, type TeamObjectives } from './team-objectives.js';
 import { TrackCatalog, type LoadedTrack, type Logger } from './tracks.js';
 import {
   canonicalJson,
@@ -114,6 +115,13 @@ export interface PaddockOptions {
   tipCatalogPath?: string;
   /** Queue inspections that are missing, stale, or left pending, on open. Default true. */
   resumeInspections?: boolean;
+  /** The team objectives' kit car and best known times (team-objectives.ts). Tests inject their own. */
+  objectives?: Partial<TeamObjectives>;
+  /**
+   * `paddock start --team-only`: every free-play tool is refused to agents at all times, so that nobody,
+   * a monitor included, can test a team's car on the side once the team lock has opened.
+   */
+  teamOnly?: boolean;
 }
 
 interface EntryRecord {
@@ -242,6 +250,8 @@ export class Paddock {
   readonly pool: SimPool;
   readonly simVersion: string;
   readonly simBackend: string;
+  /** Free play is closed to agents for the life of this server (`--team-only`). */
+  readonly teamOnly: boolean;
   readonly ruleset: Ruleset;
   /** sha256 of the canonical ruleset document: two rulesets with the same id but different contents differ here. */
   readonly rulesetHash: string;
@@ -317,6 +327,7 @@ export class Paddock {
     this.pool = options.pool ?? new InlineSimPool(options.sim);
     this.simVersion = options.sim.version();
     this.simBackend = options.simBackend;
+    this.teamOnly = options.teamOnly === true;
     this.gauntletParams = { ...DEFAULT_GAUNTLET_PARAMS, ...options.gauntlet };
     this.ruleset = parse('ruleset', JSON.parse(readFileSync(options.rulesetPath, 'utf8')));
     this.rulesetHash = sha256Hex(canonicalJson(this.ruleset));
@@ -341,6 +352,7 @@ export class Paddock {
     this.checkRulesetHash(options.rulesetPath);
     this.inspector = new Inspector(this, options.noiseFloorPath ?? defaultNoiseFloorPath());
     this.teams = new TeamEngine(this);
+    this.teams.objectives = { ...DEFAULT_OBJECTIVES, ...options.objectives };
     this.teamCosts = new TeamCosts(this);
     this.teams.onClosed = (id) => {
       if (!this.closed) void this.teamCosts.queue(id).catch(() => undefined);

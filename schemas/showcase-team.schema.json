@@ -13,7 +13,7 @@
   ],
   "properties": {
     "format": {
-      "const": "paddock-showcase-team-1"
+      "const": "paddock-showcase-team-2"
     },
     "session": {
       "description": "The closed session, with its truth, costs and audit, and without the tool call log.",

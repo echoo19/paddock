@@ -1,5 +1,6 @@
 import { CarChangeLab } from './screens/CarChangeLab';
 import { ShowcaseScreen } from './screens/ShowcaseScreen';
+import { pageTitle, PRODUCT_NAME } from './lib/brand';
 import { TeamScreen, TeamsScreen } from './screens/TeamScreens';
 import { RevealProvider } from './showcase/reveal';
 import { useEffect, useMemo, useState } from 'react';
@@ -132,17 +133,17 @@ function Shell({ health }: { health: Resource<HealthResponse> }) {
 
   useEffect(() => {
     const titles: Record<Route['name'], string> = {
-      home: 'Paddock',
-      race: 'Race – Paddock',
-      garage: 'Garage – Paddock',
-      entry: 'Entry – Paddock',
-      standings: 'Standings – Paddock',
-      workshop: 'Workshop – Paddock',
-      'lab-car-change': 'Car change – Paddock',
-      showcase: 'Showcase – Paddock',
-      teams: 'Teams – Paddock',
-      team: 'Team – Paddock',
-      'not-found': 'Not found – Paddock',
+      home: pageTitle(),
+      race: pageTitle('Race'),
+      garage: pageTitle('Garage'),
+      entry: pageTitle('Entry'),
+      standings: pageTitle('Standings'),
+      workshop: pageTitle('Workshop'),
+      'lab-car-change': pageTitle('Car change'),
+      showcase: pageTitle('Showcase'),
+      teams: pageTitle('Teams'),
+      team: pageTitle('Team'),
+      'not-found': pageTitle('Not found'),
     };
     document.title = titles[route.name];
     window.scrollTo(0, 0);
@@ -163,7 +164,7 @@ function Shell({ health }: { health: Resource<HealthResponse> }) {
           }
         : health.status === 'error'
           ? { state: 'error', text: 'Server offline', title: health.error.message }
-          : { state: 'connecting', text: 'Connecting', title: 'Connecting to Paddock' };
+          : { state: 'connecting', text: 'Connecting', title: `Connecting to ${PRODUCT_NAME}` };
 
   return (
     <div className="app">
@@ -172,7 +173,7 @@ function Shell({ health }: { health: Resource<HealthResponse> }) {
           to={{ name: 'home' }}
           className="wordmark"
           data-testid="nav-home"
-          aria-label="Paddock home"
+          aria-label={`${PRODUCT_NAME} home`}
         >
           <Wordmark />
         </Link>

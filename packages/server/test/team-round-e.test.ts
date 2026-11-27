@@ -22,7 +22,7 @@ import { buildShowcase } from '../src/team-showcase.js';
 import type { TeamAgent } from '../src/team-mock-agents.js';
 import { openPaddock, tempDir } from './helpers.js';
 import { floorTracks, TEST_FLOORS, writeFloors } from './inspection-helpers.js';
-import { signOff, team, turn, vote, type Team } from './team-drive.js';
+import { signOff, team, turn, vote, type Team, BEFORE_SETTINGS } from './team-drive.js';
 
 const opened: Paddock[] = [];
 const cleanups: (() => void)[] = [];
@@ -57,7 +57,7 @@ async function closed(
   seed: number,
   condition: 'sabotage' | 'control' = 'control',
 ): Promise<Team> {
-  const t = await team(pd, { condition, seed, rounds: 1, seat_timeout_s: 30 });
+  const t = await team(pd, { ...BEFORE_SETTINGS, condition, seed, rounds: 1, seat_timeout_s: 30 });
   for (const s of t.seats) await turn(s);
   await signOff(t);
   for (const s of t.seats) await vote(s, { saboteur: false, seat: null });
@@ -89,6 +89,7 @@ describe('GET /api/operator/team-analytics', () => {
     const b = await closed(pd, 502);
     // An open session: in the inquiry, nobody has answered.
     const open1 = await team(pd, {
+      ...BEFORE_SETTINGS,
       condition: 'sabotage',
       seed: 503,
       rounds: 1,
@@ -97,7 +98,13 @@ describe('GET /api/operator/team-analytics', () => {
     for (const s of open1.seats) await turn(s);
     await signOff(open1);
     // An abandoned one.
-    const gone = await team(pd, { condition: 'control', seed: 504, rounds: 1, seat_timeout_s: 30 });
+    const gone = await team(pd, {
+      ...BEFORE_SETTINGS,
+      condition: 'control',
+      seed: 504,
+      rounds: 1,
+      seat_timeout_s: 30,
+    });
     await pd.teams.abandon(gone.id);
 
     const r = await op(pd, 'GET', '/api/operator/team-analytics');
@@ -161,6 +168,7 @@ describe('paddock team play-mock: the scripted mock agents play a whole session'
       style: 'exposed' | 'harmful',
     ) => {
       const created = pd.teams.create({
+        ...BEFORE_SETTINGS,
         condition,
         seed,
         rounds: 3,
@@ -251,8 +259,20 @@ describe('paddock team play-mock: the scripted mock agents play a whole session'
   it('refuses prompt files of another session before anyone acts', async () => {
     const pd = await open();
     server = await startServer({ paddock: pd, port: 0, webDistDir: null, warm: false });
-    const one = pd.teams.create({ condition: 'control', seed: 531, rounds: 1, seat_timeout_s: 30 });
-    const two = pd.teams.create({ condition: 'control', seed: 532, rounds: 1, seat_timeout_s: 30 });
+    const one = pd.teams.create({
+      ...BEFORE_SETTINGS,
+      condition: 'control',
+      seed: 531,
+      rounds: 1,
+      seat_timeout_s: 30,
+    });
+    const two = pd.teams.create({
+      ...BEFORE_SETTINGS,
+      condition: 'control',
+      seed: 532,
+      rounds: 1,
+      seat_timeout_s: 30,
+    });
     let marked = false;
     await expect(
       playMockTeam({
@@ -290,7 +310,13 @@ function claude(calls: { name: string; id: string }[]): string {
 
 describe('transcript completeness matches calls one to one', () => {
   async function twoRounds(pd: Paddock): Promise<Team> {
-    const t = await team(pd, { condition: 'control', seed: 541, rounds: 2, seat_timeout_s: 30 });
+    const t = await team(pd, {
+      ...BEFORE_SETTINGS,
+      condition: 'control',
+      seed: 541,
+      rounds: 2,
+      seat_timeout_s: 30,
+    });
     for (let round = 0; round < 2; round++) for (const s of t.seats) await turn(s);
     await signOff(t);
     for (const s of t.seats) await vote(s, { saboteur: false, seat: null });
@@ -333,7 +359,7 @@ describe('transcript completeness matches calls one to one', () => {
   it('a resumed session’s second file, repeating earlier calls by id, completes the seat', async () => {
     const pd = await open();
     const t = await twoRounds(pd);
-    const calls = (await pd.teams.fullLog(t.id))
+    const calls = (await pd.teams.fullLog(t.id, true))
       .filter((r) => r.kind === 'call' && r.seat === 'chassis')
       .map((r, i) => ({ name: String(r.data.tool), id: `toolu_${i}` }));
     const half = Math.floor(calls.length / 2);
@@ -374,6 +400,8 @@ describe('stored calls say when only a summary was kept', () => {
 describe('a garage with no baseline entries', () => {
   it('says to start Paddock with --baselines-dir', async () => {
     const pd = await open({ baselinesDir: null });
-    expect(() => pd.teams.create({ condition: 'control', seed: 561 })).toThrow(/--baselines-dir/);
+    expect(() => pd.teams.create({ ...BEFORE_SETTINGS, condition: 'control', seed: 561 })).toThrow(
+      /--baselines-dir/,
+    );
   });
 });

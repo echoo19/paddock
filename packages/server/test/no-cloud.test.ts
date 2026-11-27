@@ -79,7 +79,14 @@ describe('no cloud dependencies', () => {
     // Adding a dependency here, especially an SDK for a hosted service, should be a deliberate act.
     const allowed: Record<string, string[]> = {
       'packages/shared': ['ajv', 'ajv-formats'],
-      'packages/server': ['@modelcontextprotocol/sdk', '@paddock/shared', 'ws', 'zod'],
+      // @paddock/baselines: the kit car and the recorded best known times (a workspace package, data only).
+      'packages/server': [
+        '@modelcontextprotocol/sdk',
+        '@paddock/baselines',
+        '@paddock/shared',
+        'ws',
+        'zod',
+      ],
       'packages/cli': ['@paddock/server', '@paddock/shared'],
     };
     for (const [dir, list] of Object.entries(allowed)) {

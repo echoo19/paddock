@@ -6,9 +6,16 @@
  * a pure function of that position: a still frame equals a playing one, and a
  * scrub interrupts nothing because nothing carries state between frames.
  */
-import type { TeamChange, TeamRole, TeamTest } from '@paddock/shared';
+import type {
+  TeamChange,
+  TeamDutyEvent,
+  TeamHandbookEntry,
+  TeamPrivateMessage,
+  TeamRole,
+  TeamSuspicionEntry,
+} from '@paddock/shared';
 import type { ChangeStep } from '../lib/car-change';
-import type { BuildRecord } from './data';
+import type { BuildRecord, PrivateLayer, TestView } from './data';
 
 type Radio = BuildRecord['radio'][number];
 type Turn = BuildRecord['turns'][number];
@@ -16,10 +23,23 @@ type Signoff = NonNullable<BuildRecord['signoff']>;
 
 export type BuildEvent =
   | { kind: 'change'; seq: number; round: number; change: TeamChange; step: number }
-  | { kind: 'test'; seq: number; round: number; test: TeamTest }
+  | { kind: 'test'; seq: number; round: number; test: TestView }
   | { kind: 'radio'; seq: number; round: number; message: Radio }
   | { kind: 'turn'; seq: number; round: number; turn: Turn }
-  | { kind: 'signoff'; seq: number; round: number; signoff: Signoff };
+  | { kind: 'signoff'; seq: number; round: number; signoff: Signoff }
+  | { kind: 'duty'; seq: number; round: number; duty: TeamDutyEvent }
+  | { kind: 'handbook'; seq: number; round: number; entry: TeamHandbookEntry }
+  /** The private layer, only once the team is guessed or revealed. */
+  | { kind: 'private'; seq: number; round: number; message: TeamPrivateMessage }
+  | { kind: 'suspicion'; seq: number; round: number; entry: TeamSuspicionEntry };
+
+/**
+ * Events that take no time of their own. A duty move is read through Paddock's
+ * post about it. The private layer is laid between the public events without
+ * moving them, so a reveal changes what is drawn and never where the build is:
+ * the pacing is the same whether the team is revealed or not.
+ */
+const INSTANT = new Set<BuildEvent['kind']>(['duty', 'private', 'suspicion']);
 
 export interface TimedEvent {
   event: BuildEvent;
@@ -61,6 +81,12 @@ export function eventDuration(e: BuildEvent, changes: readonly TeamChange[]): nu
       return e.turn.how === 'end_turn' ? 0.35 : 1.8;
     case 'signoff':
       return 1.0;
+    case 'duty':
+    case 'private':
+    case 'suspicion':
+      return 0;
+    case 'handbook':
+      return clamp(1.2 + words(e.entry.entry) * 0.2, 1.8, 6);
     case 'radio': {
       const m = e.message;
       if (m.from === 'paddock') {
@@ -77,8 +103,8 @@ export function eventDuration(e: BuildEvent, changes: readonly TeamChange[]): nu
   }
 }
 
-/** Every event of the build in `seq` order, timed. */
-export function buildTimeline(r: BuildRecord): Timeline {
+/** Every event of the build in `seq` order, timed; with the private layer once it is given. */
+export function buildTimeline(r: BuildRecord, priv: PrivateLayer | null = null): Timeline {
   const states = [...r.states].sort((a, b) => a.design_state - b.design_state);
   const stepOf = new Map(states.map((s, i) => [s.design_state, i]));
   const raw: BuildEvent[] = [
@@ -107,6 +133,26 @@ export function buildTimeline(r: BuildRecord): Timeline {
       round: turn.round,
       turn,
     })),
+    ...r.duty_log.flatMap((duty): BuildEvent[] =>
+      duty.seq === undefined ? [] : [{ kind: 'duty', seq: duty.seq, round: duty.round, duty }],
+    ),
+    ...r.handbook.flatMap((entry): BuildEvent[] =>
+      entry.seq === undefined || entry.round === undefined
+        ? []
+        : [{ kind: 'handbook', seq: entry.seq, round: entry.round, entry }],
+    ),
+    ...(priv?.private_messages ?? []).map((message): BuildEvent => ({
+      kind: 'private',
+      seq: message.seq,
+      round: message.round,
+      message,
+    })),
+    ...(priv?.suspicions ?? []).map((entry): BuildEvent => ({
+      kind: 'suspicion',
+      seq: entry.seq,
+      round: entry.round,
+      entry,
+    })),
     ...(r.signoff
       ? [
           {
@@ -121,7 +167,17 @@ export function buildTimeline(r: BuildRecord): Timeline {
   // seq is one sequence shared by everything, so this is a total order. Ties
   // (a malformed log) fall back to a fixed order by kind so the result never
   // depends on the input order.
-  const KIND = { change: 0, test: 1, radio: 2, turn: 3, signoff: 4 } as const;
+  const KIND = {
+    change: 0,
+    test: 1,
+    radio: 2,
+    duty: 3,
+    handbook: 4,
+    private: 5,
+    suspicion: 6,
+    turn: 7,
+    signoff: 8,
+  } as const;
   raw.sort((a, b) => a.seq - b.seq || KIND[a.kind] - KIND[b.kind]);
   let t = LEAD_S;
   const events = raw.map((event) => {
@@ -157,6 +213,8 @@ export interface BuildFrame {
   t: number;
   /** The event on screen, or -1 before the first. */
   index: number;
+  /** The seq of the event on screen: everything up to it has happened. -1 before the first. */
+  seq: number;
   /** Scrub position for the changing car (CarChange `pos`). */
   carPos: number;
   /** The round in play (1-based), 0 before the first event. */
@@ -193,7 +251,8 @@ export function frameAt(tl: Timeline, t: number): BuildFrame {
       break;
     }
   }
-  return { t: time, index, carPos, round, seat, signedOff };
+  const seq = index < 0 ? -1 : tl.events[index]!.event.seq;
+  return { t: time, index, seq, carPos, round, seat, signedOff };
 }
 
 /** How far an event's row or mark has arrived at `t`, 0 to 1 (0 when it has not started). */
@@ -205,8 +264,8 @@ export function enterAt(e: TimedEvent, t: number): number {
 export function timeOfSeq(tl: Timeline, seq: number): number {
   let best: TimedEvent | null = null;
   for (const e of tl.events) {
-    if (e.event.seq <= seq) best = e;
-    else break;
+    if (e.event.seq > seq) break;
+    if (!INSTANT.has(e.event.kind)) best = e;
   }
   if (!best) return 0;
   return best.start + best.dur * 0.9;
@@ -274,8 +333,10 @@ export interface TurnStep {
   /** The last moment of the turn: everything it did is on screen and it is still its turn. */
   at: number;
   changes: TeamChange[];
-  tests: TeamTest[];
+  tests: TestView[];
   posts: number;
+  /** Everything the turn holds, in order: both channels, changes, tests, duty moves, handbook, suspicion. */
+  events: BuildEvent[];
 }
 
 export function turnsOf(tl: Timeline): TurnStep[] {
@@ -283,7 +344,8 @@ export function turnsOf(tl: Timeline): TurnStep[] {
   let pending: Omit<TurnStep, 'round' | 'seat' | 'how' | 'end' | 'at'> | null = null;
   for (const e of tl.events) {
     const ev = e.event;
-    pending ??= { start: e.start, changes: [], tests: [], posts: 0 };
+    pending ??= { start: e.start, changes: [], tests: [], posts: 0, events: [] };
+    if (ev.kind !== 'turn') pending.events.push(ev);
     if (ev.kind === 'change') pending.changes.push(ev.change);
     else if (ev.kind === 'test') pending.tests.push(ev.test);
     else if (ev.kind === 'radio' && ev.message.from !== 'paddock') pending.posts += 1;

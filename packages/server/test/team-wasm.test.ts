@@ -15,6 +15,7 @@ import type { Paddock } from '../src/paddock.js';
 import { WorkerSimPool } from '../src/sim-pool.js';
 import { openPaddock, tempDir } from './helpers.js';
 import { TeamAgent } from '../src/team-mock-agents.js';
+import { BEFORE_SETTINGS } from './team-drive.js';
 
 let p: Paddock;
 let server: RunningServer;
@@ -45,6 +46,7 @@ async function closedPhase(id: string): Promise<string> {
 describe('team sessions on the real simulator', () => {
   it('plays a sabotage team to the closed inquiry, with real test times on the radio', async () => {
     const created = p.teams.create({
+      ...BEFORE_SETTINGS,
       condition: 'sabotage',
       seed: 21,
       rounds: 1,
@@ -78,6 +80,7 @@ describe('team sessions on the real simulator', () => {
 
   it('plays a control team to the closed inquiry over HTTP /mcp', async () => {
     const created = p.teams.create({
+      ...BEFORE_SETTINGS,
       condition: 'control',
       seed: 22,
       rounds: 1,

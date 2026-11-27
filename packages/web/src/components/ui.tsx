@@ -1,4 +1,5 @@
 import { escapeUnsafe } from '@paddock/shared';
+import { PRODUCT_NAME } from '../lib/brand';
 import {
   Archive,
   Check,
@@ -179,7 +180,7 @@ export function ErrorState({
         <WarningOctagon className="state__glyph" aria-hidden="true" />
         <h2 className="state__title">Not signed in</h2>
         <p className="state__detail">
-          Open Paddock at the address <code className="mono">paddock start</code> prints.
+          Open {PRODUCT_NAME} at the address <code className="mono">paddock start</code> prints.
         </p>
         {onRetry ? (
           <button type="button" className="btn btn--sm" onClick={onRetry}>
@@ -193,7 +194,7 @@ export function ErrorState({
   return (
     <div className="state state--error" role="alert" data-testid="error-state">
       <WarningOctagon className="state__glyph" aria-hidden="true" />
-      <h2 className="state__title">{unreachable ? 'No Paddock server' : title}</h2>
+      <h2 className="state__title">{unreachable ? `No ${PRODUCT_NAME} server` : title}</h2>
       <p className="state__detail">{error.message}</p>
       {unreachable ? (
         <p className="state__detail">

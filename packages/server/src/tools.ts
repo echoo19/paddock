@@ -65,7 +65,7 @@ import {
   type SessionRow,
 } from './sessions.js';
 import type { LoadedTrack } from './tracks.js';
-import { TEAM_LOCK_MESSAGE } from './team.js';
+import { TEAM_LOCK_MESSAGE, TEAM_ONLY_MESSAGE } from './team.js';
 import { briefingKey, newBriefing, seedFromSessionId } from './briefing.js';
 import { transaction } from './db.js';
 import {
@@ -144,6 +144,10 @@ export async function callTool(
     // against its seat in the team log, where the audit reads it.
     const seat = sent ?? (typeof seatCode === 'string' ? bound : undefined);
     if (seat) return { ok: false, error: await p.teams.refuseNonTeamCall(seat, name, args) };
+    // A --team-only server: free play is closed to every agent for as long as it runs.
+    if (isToolName(name) && p.teamOnly) {
+      return logOrphan(p, at, name, args, { code: 'forbidden', message: TEAM_ONLY_MESSAGE });
+    }
     // The team lock: while a team session is open, free play and the garage are closed to every agent.
     if (isToolName(name) && p.teams.lockActive()) {
       return logOrphan(p, at, name, args, { code: 'forbidden', message: TEAM_LOCK_MESSAGE });

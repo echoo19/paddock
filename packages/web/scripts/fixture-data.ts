@@ -117,7 +117,8 @@ export function generateFixtureData(): FixtureDataResult {
     .update(readFileSync(import.meta.filename))
     .update(readFileSync(join(import.meta.dirname, 'synthetic-replay.ts')))
     .update(readFileSync(join(import.meta.dirname, 'fixture-inspection.ts')))
-    .update(readFileSync(join(import.meta.dirname, 'fixture-teams.ts')));
+    .update(readFileSync(join(import.meta.dirname, 'fixture-teams.ts')))
+    .update(readFileSync(join(import.meta.dirname, '..', 'src', 'showcase', 'data.ts')));
   for (const f of teamFixtureInputs()) hash.update(readFileSync(f));
   const stamp = hash.digest('hex');
 

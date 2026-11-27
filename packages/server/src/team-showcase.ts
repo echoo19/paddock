@@ -242,12 +242,11 @@ export async function buildShowcase(
     ...(opts.seed !== undefined ? { seed: opts.seed } : {}),
   });
   const report = teamReport(reportRecords, { includeFlagged: opts.includeFlagged === true });
+  const counted = reportSessions(reportRecords, {
+    includeFlagged: opts.includeFlagged === true,
+  }).included;
   const read = new Map<string, TeamSession>();
-  for (const r of [
-    ...reportSessions(reportRecords, { includeFlagged: opts.includeFlagged === true }).included,
-    ...shown,
-  ])
-    read.set(r.session_id, r);
+  for (const r of [...counted, ...shown]) read.set(r.session_id, r);
   await markTruthReads(p, [...read.values()], 'The showcase');
   const files: ShowcaseFile[] = [];
   const replays = new Map<string, { track_id: string; replay: Replay }>();
@@ -273,7 +272,7 @@ export async function buildShowcase(
     if (record.phase !== 'closed')
       throw new ToolFailure('internal', 'A showcase team must be closed.');
     const doc: ShowcaseTeam = {
-      format: 'paddock-showcase-team-1',
+      format: 'paddock-showcase-team-2',
       session: record as ShowcaseTeam['session'],
       replays: listed,
       ghosts,
@@ -308,12 +307,12 @@ export async function buildShowcase(
   rows.sort((a, b) => a.position - b.position);
 
   const index: Showcase = {
-    format: 'paddock-showcase-1',
+    format: 'paddock-showcase-2',
     // Played by Paddock's scripted mock agents: any session the bundle shows or counts makes it a demonstration.
     demonstration: [...read.values()].some((r) => r.demonstration === true),
     sim_version: p.simVersion,
     ruleset: p.ruleset.id,
-    headlines: headlines(report),
+    headlines: headlines(report, counted),
     report,
     hero: {
       track_id: race.race.track_id,

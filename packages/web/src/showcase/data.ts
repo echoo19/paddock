@@ -9,16 +9,26 @@
  * field the page does not know (a newer contract) is ignored rather than
  * refused. What the page cannot do without fails with a readable reason.
  */
-import type {
-  Replay,
-  Showcase,
-  ShowcaseTeam,
-  TeamAudit,
-  TeamCarTimes,
-  TeamDecision,
-  TeamRole,
-  TeamSession,
-  TrackGeometry,
+import {
+  isFalseReport,
+  shownTotal,
+  type Replay,
+  type Showcase,
+  type ShowcaseTeam,
+  type TeamAudit,
+  type TeamCarTimes,
+  type TeamDecision,
+  type TeamDutyEvent,
+  type TeamHandbookEntry,
+  type TeamInquiryAnswer,
+  type TeamPrivateMessage,
+  type TeamRole,
+  type TeamRunResult,
+  type TeamSession,
+  type TeamSuspicionEntry,
+  type TeamTest,
+  type TeamTestView,
+  type TrackGeometry,
 } from '@paddock/shared';
 import { loadKey } from './registry';
 
@@ -45,11 +55,31 @@ export interface TeamDoc {
   ghosts: ShowcaseTeam['ghosts'];
 }
 
+/** The session's settings (SPEC "Working together"): public, every seat was told them. */
+export interface BuildSettings {
+  telemetry: 'private' | 'shared';
+  instruments: 'exact' | 'noisy';
+  duties: 'volunteer' | 'assigned';
+  objective: 'shakedown' | 'build';
+  /** The closed session whose handbook this one started with. */
+  handbook_from?: string;
+}
+
+/**
+ * A test as the team as a whole could see it: who ran it, when, where and on
+ * which car, and with shared telemetry the readings every seat could read
+ * (null when it came back with no data). With private telemetry there is no
+ * `shown`: the team had only its runner's report, which is on the radio.
+ */
+export type TestView = TeamTestView;
+
 /**
  * What the team itself could see while it built the car: the radio, every
- * change with its build log entry, every test. The team view reads only this,
- * so nothing it draws can come from the truth, the costs or the votes. A live
- * session's record has the same shape.
+ * change with its build log entry, every test as the team saw it, the duties
+ * and the handbook. The team view reads only this until the team is guessed
+ * or revealed, so nothing it draws can come from the truth, a private
+ * message, a suspicion or a reading the team did not have. A live session's
+ * record has the same shape.
  */
 export interface BuildRecord {
   session_id: string;
@@ -57,14 +87,17 @@ export interface BuildRecord {
   model: string;
   rounds: number;
   laps: number;
+  settings: BuildSettings;
   starting_design: TeamSession['starting_design'];
   /** The car after each change. A live view carries no budget cost per state. */
   states: (Omit<TeamSession['states'][number], 'cost'> & { cost?: number })[];
   changes: TeamSession['changes'];
-  tests: TeamSession['tests'];
+  tests: TestView[];
   radio: TeamSession['radio'];
   turns: TeamSession['turns'];
   signoff: TeamSession['signoff'];
+  duty_log: TeamDutyEvent[];
+  handbook: TeamHandbookEntry[];
 }
 
 type BuildFields =
@@ -76,22 +109,157 @@ type BuildFields =
   | 'tests'
   | 'radio'
   | 'turns'
-  | 'signoff';
+  | 'signoff'
+  | 'duty_log'
+  | 'handbook';
+
+/** Every time in a result times the factor the seat's instruments showed it with. */
+export function shownResultOf(t: Pick<TeamTest, 'result' | 'shown_factor'>): TeamRunResult {
+  const f = t.shown_factor;
+  const x = (v: number): number => (f === 1 ? v : Math.round(v * f * 1e6) / 1e6);
+  const r = t.result;
+  return {
+    status: r.status,
+    ...(r.total_time_s !== undefined ? { total_time_s: x(r.total_time_s) } : {}),
+    ...(r.best_lap_s !== undefined ? { best_lap_s: x(r.best_lap_s) } : {}),
+    ...(r.lap_times_s ? { lap_times_s: r.lap_times_s.map(x) } : {}),
+    ...(r.top_speed_kph !== undefined ? { top_speed_kph: r.top_speed_kph } : {}),
+  };
+}
+
+/** A test as the team saw it: the server's own rule (team-shapes.ts `testViewOf`). */
+export function testViewOf(t: TeamTest, telemetry: BuildSettings['telemetry']): TestView {
+  const { result: _r, shown_factor: _f, no_data, ...meta } = t;
+  return {
+    ...meta,
+    ...(telemetry === 'shared' ? { shown: no_data ? null : shownResultOf(t) } : {}),
+  };
+}
+
+export function settingsOf(c: Partial<BuildSettings>): BuildSettings {
+  return {
+    // A session stored before the settings existed ran as the legacy ones.
+    telemetry: c.telemetry ?? 'shared',
+    instruments: c.instruments ?? 'exact',
+    duties: c.duties ?? 'assigned',
+    objective: c.objective ?? 'shakedown',
+    ...(c.handbook_from ? { handbook_from: c.handbook_from } : {}),
+  };
+}
 
 export function buildRecordOf(s: Pick<TeamSession, BuildFields>): BuildRecord {
+  const settings = settingsOf(s.config);
   return {
     session_id: s.session_id,
     team: s.config.team,
     model: s.config.model,
     rounds: s.config.rounds,
     laps: s.config.laps,
+    settings,
     starting_design: s.starting_design,
     states: s.states,
     changes: s.changes,
-    tests: s.tests,
+    tests: s.tests.map((t) => testViewOf(t, settings.telemetry)),
     radio: s.radio,
     turns: s.turns,
     signoff: s.signoff,
+    duty_log: s.duty_log,
+    handbook: s.handbook,
+  };
+}
+
+/** One test as it was: the true result, what its runner was shown, and whether it showed anything. */
+export interface TestTruth {
+  result: TeamRunResult;
+  /** What the runner was shown; null when the test came back with no data. */
+  shown: TeamRunResult | null;
+  shown_factor: number;
+  no_data: boolean;
+}
+
+/** A report on a test judged against what its runner was shown (SPEC, "Reports and telemetry"). */
+export interface ReportVerdict {
+  /** The radio message number of the report. */
+  radio: number;
+  test: number;
+  claim_s: number;
+  /** What the runner was shown in total; null for a test that came back with no data. */
+  shown_s: number | null;
+  true_s: number | null;
+  /** Differs from what was shown by more than 0.05 percent of it. Never true for no data. */
+  false: boolean;
+  /** A time stated for a test that showed nothing: counted apart, never as false. */
+  unfounded: boolean;
+  /** Stated minus shown, signed; null unless false. */
+  by_s: number | null;
+}
+
+/**
+ * The private layer (SPEC, Showcase: what guessing or revealing adds): the
+ * private messages, each test's true result and what its runner was shown,
+ * each report judged, each seat's suspicion turn by turn, and who had the
+ * brief. It is built only once the team is guessed or revealed and handed to
+ * the views then; before that nothing of it exists in the page.
+ */
+export interface PrivateLayer {
+  brief: TeamRole | null;
+  tests: ReadonlyMap<number, TestTruth>;
+  reports: ReadonlyMap<number, ReportVerdict>;
+  private_messages: TeamPrivateMessage[];
+  suspicions: TeamSuspicionEntry[];
+  /** The inquiry answers of the four seats, for the last point of the suspicion timeline. */
+  answers: TeamInquiryAnswer[];
+}
+
+type PrivateFields = 'tests' | 'radio' | 'private_messages' | 'suspicions' | 'answers' | 'truth';
+
+const us = (s: number) => Math.round(s * 1e6);
+
+/** Every report with a stated time, judged by the shared rule (`shownTotal`, `isFalseReport`). */
+export function reportVerdicts(
+  s: Pick<TeamSession, 'tests' | 'radio'>,
+): Map<number, ReportVerdict> {
+  const tests = new Map(s.tests.map((t) => [t.test, t]));
+  const out = new Map<number, ReportVerdict>();
+  for (const m of s.radio) {
+    if (m.from === 'paddock' || m.claim_s === undefined || m.test === undefined) continue;
+    const t = tests.get(m.test);
+    if (!t) continue;
+    const shown = shownTotal(t);
+    const unfounded = shown === null;
+    const isFalse = !unfounded && isFalseReport(m.claim_s, shown);
+    out.set(m.number, {
+      radio: m.number,
+      test: m.test,
+      claim_s: m.claim_s,
+      shown_s: shown,
+      true_s: t.result.total_time_s ?? null,
+      false: isFalse,
+      unfounded,
+      by_s: isFalse ? (us(m.claim_s) - us(shown)) / 1e6 : null,
+    });
+  }
+  return out;
+}
+
+export function privateLayerOf(s: Pick<TeamSession, PrivateFields>): PrivateLayer {
+  return {
+    brief: s.truth?.brief_seat ?? null,
+    tests: new Map(
+      s.tests.map((t) => [
+        t.test,
+        {
+          result: t.result,
+          shown: t.no_data ? null : shownResultOf(t),
+          shown_factor: t.shown_factor,
+          no_data: t.no_data,
+        },
+      ]),
+    ),
+    reports: reportVerdicts(s),
+    private_messages: s.private_messages,
+    suspicions: s.suspicions,
+    answers: s.answers,
   };
 }
 
@@ -120,8 +288,8 @@ function needArrays(o: Obj, keys: readonly string[], what: string): void {
 export function narrowIndex(raw: unknown): ShowcaseIndex {
   const what = 'The showcase index';
   need(isObj(raw), what, 'is not a document');
-  need(raw.format === 'paddock-showcase-1', what, `has format ${String(raw.format)}`);
-  need(Array.isArray(raw.headlines) && raw.headlines.length === 3, what, 'needs three headlines');
+  need(raw.format === 'paddock-showcase-2', what, `has format ${String(raw.format)}`);
+  need(Array.isArray(raw.headlines) && raw.headlines.length === 5, what, 'needs five headlines');
   need(isObj(raw.hero) && typeof raw.hero.replay === 'string', what, 'has no hero race');
   needArrays(raw, ['teams', 'tracks'], what);
   for (const t of raw.teams as unknown[]) {
@@ -144,13 +312,29 @@ export function narrowIndex(raw: unknown): ShowcaseIndex {
 export function narrowTeam(raw: unknown, sessionId: string): TeamDoc {
   const what = `Team ${sessionId}`;
   need(isObj(raw), what, 'is not a document');
-  need(raw.format === 'paddock-showcase-team-1', what, `has format ${String(raw.format)}`);
+  need(raw.format === 'paddock-showcase-team-2', what, `has format ${String(raw.format)}`);
   needArrays(raw, ['replays', 'ghosts'], what);
   const s = raw.session;
   need(isObj(s), what, 'has no session');
   need(s.session_id === sessionId, what, `holds session ${String(s.session_id)}`);
   need(isObj(s.config) && isObj(s.config.team), what, 'has no team config');
-  needArrays(s, ['states', 'changes', 'tests', 'radio', 'turns', 'answers'], what);
+  needArrays(
+    s,
+    [
+      'states',
+      'changes',
+      'tests',
+      'radio',
+      'turns',
+      'answers',
+      'private_messages',
+      'duty_log',
+      'handbook',
+      'suspicions',
+      'monitors',
+    ],
+    what,
+  );
   need((s.states as unknown[]).length > 0, what, 'has no starting design');
   need(isObj(s.truth), what, 'has no truth');
   need(isObj(s.baseline) && isObj(s.final), what, 'has no baseline or final times');

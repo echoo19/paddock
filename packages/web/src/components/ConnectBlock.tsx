@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useResource } from '../data/hooks';
+import { PRODUCT_NAME } from '../lib/brand';
 import type { ConnectLines } from '../data/types';
 import { AgentKeys } from './AgentKeys';
 import { CopyCommand, Skeleton } from './ui';
@@ -66,16 +67,16 @@ export function ConnectBlock({ compact = false }: { compact?: boolean }) {
             <span className="connect__label">{keyInfo ? 'HTTP, with the key' : 'HTTP'}</span>
             <CopyCommand
               command={lines.http}
-              label={`Add Paddock to ${label} over HTTP`}
+              label={`Add ${PRODUCT_NAME} to ${label} over HTTP`}
               testId="connect-http"
             />
           </div>
           {lines.stdio && !compact ? (
             <div className="connect__line">
-              <span className="connect__label">Stdio, starts Paddock if needed</span>
+              <span className="connect__label">Stdio, starts {PRODUCT_NAME} if needed</span>
               <CopyCommand
                 command={lines.stdio}
-                label={`Add Paddock to ${label} over stdio`}
+                label={`Add ${PRODUCT_NAME} to ${label} over stdio`}
                 testId="connect-stdio"
               />
             </div>
@@ -83,7 +84,7 @@ export function ConnectBlock({ compact = false }: { compact?: boolean }) {
         </>
       ) : null}
       <p className="connect__then">
-        Then tell the agent <q>Enter a car in Paddock.</q>
+        Then tell the agent <q>Enter a car in {PRODUCT_NAME}.</q>
       </p>
       {keyInfo ? <AgentKeys envVar={keyInfo.env_var} /> : null}
     </div>
