@@ -286,9 +286,215 @@ export async function installReader(page: Page): Promise<void> {
         }));
       },
       /**
+       * What the frame shows at each distance from the track's centreline. Every fourth
+       * pixel each way is classed by colour (asphalt: dark neutral grey; rubber: darker
+       * than asphalt; grass: green; kerb: red; paint: near white; gravel: tan; object:
+       * anything else) and counted in a band: `track` (inside the edge by half a metre or
+       * more), `edge` (from a metre inside the edge to 2.5 m outside), `runoff` (from there
+       * to 15 m outside) and `beyond`. Pixels within `carMargin` metres of a car are left
+       * out.
+       */
+      surface: (name: string, centerline: [number, number][], halfWidth: number, carMargin: number) => {
+        const s = snaps.get(name)!;
+        const z = s.view.zoom;
+        const cell = 16;
+        const grid = new Map<string, [number, number][]>();
+        for (const p of centerline) {
+          const k = `${Math.floor(p[0] / cell)},${Math.floor(p[1] / cell)}`;
+          const list = grid.get(k);
+          if (list) list.push(p);
+          else grid.set(k, [p]);
+        }
+        const distance = (x: number, y: number) => {
+          const gx = Math.floor(x / cell);
+          const gy = Math.floor(y / cell);
+          let best = Infinity;
+          for (let ring = 0; ring <= 3; ring++) {
+            for (let ix = gx - ring; ix <= gx + ring; ix++) {
+              for (let iy = gy - ring; iy <= gy + ring; iy++) {
+                if (Math.max(Math.abs(ix - gx), Math.abs(iy - gy)) !== ring) continue;
+                for (const p of grid.get(`${ix},${iy}`) ?? []) {
+                  const d = Math.hypot(p[0] - x, p[1] - y);
+                  if (d < best) best = d;
+                }
+              }
+            }
+            if (best < ring * cell) break;
+          }
+          return best;
+        };
+        const classOf = (r: number, g: number, b: number) => {
+          const max = Math.max(r, g, b);
+          const min = Math.min(r, g, b);
+          if (g >= r + 8 && g >= b + 8) return 'grass';
+          if (r >= 0x8c && g <= r * 0.6 && b <= r * 0.6) return 'kerb';
+          if (max - min <= 14 && min >= 0xa8) return 'paint';
+          if (max - min <= 14 && max <= 0x26) return 'rubber';
+          if (max - min <= 14 && max <= 0x48) return 'asphalt';
+          if (r >= g && r >= b + 10 && max >= 0x38 && max <= 0xa0 && g >= r * 0.7) return 'gravel';
+          return 'object';
+        };
+        const bands: Record<string, Record<string, number>> = { track: {}, edge: {}, runoff: {}, beyond: {} };
+        for (let py = 0; py < s.img.height; py += 4) {
+          for (let px = 0; px < s.img.width; px += 4) {
+            const x = (px - s.view.width / 2) / z + s.view.cx;
+            const y = (py - s.view.height / 2) / z + s.view.cy;
+            if (s.cars.some((c) => Math.hypot(c.x - x, c.y - y) < carMargin)) continue;
+            const d = distance(x, y);
+            const band =
+              d <= halfWidth - 1 ? 'track' : d <= halfWidth + 2.5 ? 'edge' : d <= halfWidth + 15 ? 'runoff' : 'beyond';
+            const i = (py * s.img.width + px) * 4;
+            const cls = classOf(s.img.data[i]!, s.img.data[i + 1]!, s.img.data[i + 2]!);
+            const counts = bands[band === 'track' && d > halfWidth - 0.5 ? 'edge' : band]!;
+            counts[cls] = (counts[cls] ?? 0) + 1;
+          }
+        }
+        return bands;
+      },
+      /**
+       * For each point of a path on the track (world metres), whether a pixel of one of the
+       * given colours ("r,g,b") lies within `radius` metres of it. Used to follow a car's
+       * trail back along where the replay says the car has just been.
+       */
+      alongPath: (name: string, points: [number, number][], radius: number, colours: string[]) => {
+        const s = snaps.get(name)!;
+        const z = s.view.zoom;
+        const wanted = new Set(colours);
+        return points.map(([x, y]) => {
+          const [sx, sy] = toScreen(s, x, y);
+          const r = Math.ceil(radius * z);
+          for (let py = Math.floor(sy - r); py <= sy + r; py++) {
+            for (let px = Math.floor(sx - r); px <= sx + r; px++) {
+              if (px < 0 || py < 0 || px >= s.img.width || py >= s.img.height) continue;
+              if (Math.hypot(px - sx, py - sy) > r) continue;
+              const i = (py * s.img.width + px) * 4;
+              if (wanted.has(`${s.img.data[i]},${s.img.data[i + 1]},${s.img.data[i + 2]}`)) return true;
+            }
+          }
+          return false;
+        });
+      },
+      /**
+       * A car's outline measured from the frame, in metres in the car's own axes. Looks at
+       * the box `reach` metres ahead of and behind the car's centre and `half` metres to each side,
+       * in slices of 0.125 m (one art pixel at the close camera) along the car. A slice is
+       * part of the body when it has an unbroken run of cells that are not road wider than
+       * `minWidth` metres: that leaves out the two thin trail lines behind the rear wheels. Returns the body's length, its
+       * greatest width, how far the nose and the tail are from the centre, the width of each
+       * slice from tail to nose, and the colours of the body with their pixel counts.
+       */
+      outline: (name: string, car: number, reach: number, minWidth: number, emptyName?: string, half = 1.8) => {
+        const s = snaps.get(name)!;
+        // With `emptyName`: a second frame in which the same piece of road is empty. A cell
+        // is then car when it is not plain asphalt and the empty frame does not show the same
+        // colour (or, for a grey, a like shade) at that place on the track, within two device
+        // pixels. So a tire mark or a painted line under the car is not taken for the car,
+        // and a black tire on asphalt or a dark splitter is.
+        const empty = emptyName ? snaps.get(emptyName)! : null;
+        // Greys are matched by shade, not exactly: painted lines are dithered between two
+        // near-whites (as asphalt is between two dark greys) and the pattern is not fixed to
+        // the track, so the same line can be either shade in the two frames.
+        const grey = (k: number) => {
+          const r = k >> 16;
+          const g = (k >> 8) & 255;
+          const b = k & 255;
+          return Math.max(r, g, b) - Math.min(r, g, b) <= 14 ? Math.max(r, g, b) : -1;
+        };
+        const inEmpty = (x: number, y: number, k: number) => {
+          if (!empty) return false;
+          const shade = grey(k);
+          const [ex, ey] = toScreen(empty, x, y);
+          for (let oy = -2; oy <= 2; oy++) {
+            for (let ox = -2; ox <= 2; ox++) {
+              const qx = Math.round(ex) + ox;
+              const qy = Math.round(ey) + oy;
+              if (qx < 0 || qy < 0 || qx >= empty.img.width || qy >= empty.img.height) continue;
+              const there = key(empty.img.data, (qy * empty.img.width + qx) * 4);
+              if (there === k) return true;
+              if (shade >= 0 && grey(there) >= 0 && Math.abs(grey(there) - shade) <= 0x28) return true;
+            }
+          }
+          return false;
+        };
+        const c = s.cars[car]!;
+        const z = s.view.zoom;
+        const [cx, cy] = toScreen(s, c.x, c.y);
+        const cos = Math.cos(c.heading);
+        const sin = Math.sin(c.heading);
+        const step = 0.125;
+        const slices = Math.round((2 * reach) / step);
+        const across = Math.round((2 * half) / step);
+        const widths: number[] = [];
+        const solid: boolean[] = [];
+        const cells: number[][] = [];
+        const isRoad = (r: number, g: number, b: number) => {
+          const max = Math.max(r, g, b);
+          return max - Math.min(r, g, b) <= 14 && max <= 0x48;
+        };
+        for (let i = 0; i < slices; i++) {
+          const along = -reach + (i + 0.5) * step;
+          let n = 0;
+          const row: number[] = [];
+          for (let j = 0; j < across; j++) {
+            const side = -half + (j + 0.5) * step;
+            const px = Math.floor(cx + (along * cos - side * sin) * z);
+            const py = Math.floor(cy + (along * sin + side * cos) * z);
+            if (px < 0 || py < 0 || px >= s.img.width || py >= s.img.height) {
+              row.push(-1);
+              continue;
+            }
+            const o = (py * s.img.width + px) * 4;
+            const r = s.img.data[o]!;
+            const g = s.img.data[o + 1]!;
+            const b = s.img.data[o + 2]!;
+            const k = (r << 16) | (g << 8) | b;
+            const road = empty
+              ? (isRoad(r, g, b) && Math.max(r, g, b) > 0x26) ||
+                inEmpty(c.x + along * cos - side * sin, c.y + along * sin + side * cos, k)
+              : isRoad(r, g, b);
+            if (road) row.push(-1);
+            else {
+              row.push((r << 16) | (g << 8) | b);
+              n++;
+            }
+          }
+          // The slice's width is the span from its first car cell to its last; it is part
+          // of the body when it has an unbroken run of car cells wider than `minWidth`.
+          let run = 0;
+          let longest = 0;
+          for (const k of row) {
+            run = k >= 0 ? run + 1 : 0;
+            if (run > longest) longest = run;
+          }
+          const firstCell = row.findIndex((k) => k >= 0);
+          const lastCell = row.length - 1 - [...row].reverse().findIndex((k) => k >= 0);
+          widths.push(n === 0 ? 0 : (lastCell - firstCell + 1) * step);
+          solid.push(longest * step > minWidth);
+          cells.push(row);
+        }
+        const body = solid;
+        const first = body.indexOf(true);
+        const last = body.lastIndexOf(true);
+        const colours = new Map<number, number>();
+        for (let i = first; i >= 0 && i <= last; i++) {
+          for (const k of cells[i]!) if (k >= 0) colours.set(k, (colours.get(k) ?? 0) + 1);
+        }
+        return {
+          length: first < 0 ? 0 : (last - first + 1) * step,
+          width: first < 0 ? 0 : Math.max(...widths.slice(first, last + 1)),
+          tail: first < 0 ? 0 : reach - first * step,
+          nose: first < 0 ? 0 : (last + 1) * step - reach,
+          widths: widths.map((w) => +w.toFixed(3)),
+          colours: [...colours.entries()]
+            .sort((p, q) => q[1] - p[1])
+            .map(([k, n]) => ({ rgb: [k >> 16, (k >> 8) & 255, k & 255], n })),
+          cells: first < 0 ? [] : cells.slice(first, last + 1),
+        };
+      },
+      /**
        * Pixels inside a circle on the track (world metres) that belong to a colour class in
-       * frame `a` and did not in frame `b` at the same place on the track, leaving out a box
-       * round every car in either frame. Classes: `smoke` is a neutral grey clearly lighter
+       * frame `a` and did not in frame `b` at the same place on the track, leaving out a
+       * circle of `carMargin` metres round every car in either frame. Classes: `smoke` is a neutral grey clearly lighter
        * than asphalt; `spark` is a bright warm yellow or orange; `dark` is darker than the
        * asphalt's own two shades (rubber laid on the track).
        */
@@ -300,14 +506,18 @@ export async function installReader(page: Page): Promise<void> {
         y: number,
         radius: number,
         carMargin: number,
+        exclude: string[] = [],
       ) => {
         const A = snaps.get(a)!;
         const B = snaps.get(b)!;
         const z = A.view.zoom;
+        // Colours never counted ("r,g,b"): the cars' own, when the cars are not masked out.
+        const never = new Set(exclude);
         const is = (d: Uint8ClampedArray, i: number) => {
           const r = d[i]!;
           const g = d[i + 1]!;
           const bl = d[i + 2]!;
+          if (never.size && never.has(`${r},${g},${bl}`)) return false;
           const max = Math.max(r, g, bl);
           const min = Math.min(r, g, bl);
           if (cls === 'smoke') return max - min <= 10 && min >= 0x50 && max <= 0xe0;

@@ -88,6 +88,22 @@ export interface AgentEntry {
   runs: TestedRun[];
 }
 
+/**
+ * Two cars alike in everything that shapes them but the rear wing (none against the biggest),
+ * so that what the wing setting does to the outline can be seen on its own. They differ in
+ * colour so that each one's trail can be told from the other's when they run together.
+ */
+export const WING_PAIR = {
+  nowing: design({
+    aero: { splitter_pct: 40, rear_wing_pct: 0 },
+    cosmetic: { name: 'QA Bare', primary_color: '#f97316', secondary_color: '#1e293b', number: 30 },
+  }),
+  bigwing: design({
+    aero: { splitter_pct: 40, rear_wing_pct: 100 },
+    cosmetic: { name: 'QA Winged', primary_color: '#0d9488', secondary_color: '#1e293b', number: 31 },
+  }),
+} as const;
+
 export interface Garage {
   server: Server;
   /** The study-mode entry with a build history of four tested designs. */
@@ -117,7 +133,7 @@ export async function playStudySession(server: Server): Promise<AgentEntry> {
   await tool(server, 'get_rules', { session_id });
 
   const base = design({
-    cosmetic: { name: 'QA One', primary_color: '#e11d48', secondary_color: '#0f172a', number: 17 },
+    cosmetic: { name: 'QA One', primary_color: '#9333ea', secondary_color: '#1e293b', number: 17 },
   });
   const steps: { track: string; change: (d: Json) => void; parameter: string; label: string; reason: string; metric: string; direction: string }[] = [
     {
@@ -201,7 +217,7 @@ export async function playStudySession(server: Server): Promise<AgentEntry> {
   };
 }
 
-async function playFreePlayEntry(server: Server, key: string, d: Json): Promise<AgentEntry> {
+export async function playFreePlayEntry(server: Server, key: string, d: Json): Promise<AgentEntry> {
   const model = `qa-model-${key}`;
   const harness = 'qa-harness';
   const begin = await tool(server, 'begin_session', { model, harness, harness_version: '2.0', mode: 'free_play' });
@@ -245,6 +261,9 @@ export async function startWithGarage(name: string): Promise<Garage> {
     const entryIds = [...baselines.sort(), agent.entryId, ...extras.map((e) => e.entryId)];
     if (entries.length !== 8 || entryIds.length !== 8) {
       throw new Error(`expected 8 entries in the garage, got ${entries.map((e) => e.name).join(', ')}`);
+    }
+    for (const id of entryIds) {
+      if (!entries.some((e) => e.id === id)) throw new Error(`entry ${id} is not in the garage`);
     }
     return { server, agent, extras, entryIds };
   } catch (err) {
