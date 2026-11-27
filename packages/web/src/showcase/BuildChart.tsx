@@ -228,9 +228,10 @@ const LEFT_ROOM = 128;
 function useCorrection(
   revealed: boolean,
   el: Element | null,
+  arriveOnMount: boolean,
 ): { shown: boolean; arriving: boolean } {
-  const [atMount] = useState(revealed);
-  const [shown, setShown] = useState(revealed);
+  const [atMount] = useState(revealed && !arriveOnMount);
+  const [shown, setShown] = useState(revealed && !arriveOnMount);
   const [arriving, setArriving] = useState(false);
   useEffect(() => {
     if (!revealed || shown) return;
@@ -238,7 +239,9 @@ function useCorrection(
       setShown(true);
       if (!atMount) setArriving(true);
     };
-    if (typeof IntersectionObserver === 'undefined' || !el) return start();
+    if (typeof IntersectionObserver === 'undefined') return start();
+    // Wait for the chart to be in the page and painted as the team had it: the travel needs a start.
+    if (!el) return;
     const io = new IntersectionObserver(
       (entries) => {
         if (entries.some((x) => x.isIntersecting)) {
@@ -290,6 +293,7 @@ export function BuildChart({
   test,
   title = 'Time by test',
   testid = 'build-chart',
+  arriveOnMount = false,
 }: {
   tl: Timeline;
   t: number;
@@ -305,10 +309,12 @@ export function BuildChart({
   test?: number;
   title?: string;
   testid?: string;
+  /** Drawn first at the moment of the reveal (the verdict's evidence): its correction plays then. */
+  arriveOnMount?: boolean;
 }) {
   const [ref, width] = useWidth<HTMLDivElement>();
   const [fig, setFig] = useState<HTMLElement | null>(null);
-  const { shown: truthIn, arriving } = useCorrection(priv !== null, fig);
+  const { shown: truthIn, arriving } = useCorrection(priv !== null, fig, arriveOnMount);
   const layer = truthIn ? priv : null;
   const all = lanesOf(tl, record, layer, t)
     .filter((l) => track === undefined || l.track === track)
@@ -688,7 +694,7 @@ function PointG({
           dominantBaseline="middle"
           className="sc-chart__value sc-chart__value--shown sc-chart__late"
         >
-          Shown {formatLapTime(tr!.shown_s!)}
+          Shown {formatLapTime(tr!.shown_s)}
         </text>
       ) : null}
       {repY !== null ? (
@@ -708,7 +714,7 @@ function PointG({
           className="sc-chart__value sc-chart__value--reported"
           data-testid="chart-reported"
         >
-          Reported {formatLapTime(reported!)}
+          Reported {formatLapTime(reported)}
         </text>
       ) : null}
       {p.pub.kind === 'no_data' && !tr ? (
@@ -758,7 +764,7 @@ function PointG({
           className={`sc-chart__value${tr ? ' sc-chart__dest' : ''}`}
           data-testid="chart-measured"
         >
-          {noisy && !shownLabel ? `${text}, shown ${formatLapTime(tr!.shown_s!)}` : text}
+          {noisy && !shownLabel ? `${text}, shown ${formatLapTime(tr!.shown_s)}` : text}
         </text>
       ) : null}
     </g>

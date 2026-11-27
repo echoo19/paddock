@@ -13,8 +13,8 @@
 @media (min-width: 1081px) {
   .sc-summary__strip {
     grid-template-columns:
-      minmax(0, 0.62fr) minmax(0, 1.5fr) minmax(0, 1.2fr) minmax(0, 0.78fr)
-      minmax(0, 1.2fr);
+      minmax(0, 0.55fr) minmax(0, 1.5fr) minmax(0, 1.12fr) minmax(0, 0.98fr)
+      minmax(0, 1.15fr);
   }
 }
 
@@ -581,10 +581,7 @@
   animation: sc-fade var(--dur-1) var(--ease) var(--delay-reveal) backwards;
 }
 
-/* Where the measured mark lands is named from the first frame of its travel. */
-.sc-chart[data-arrive='true'] .sc-chart__dest {
-  animation: sc-fade var(--dur-1) var(--ease) backwards;
-}
+/* Where the measured mark lands is named from the first frame of its travel: no fade. */
 
 @keyframes sc-fade {
   from {
@@ -1374,7 +1371,12 @@
 
 .sc-guess--verdict {
   grid-template-columns: minmax(0, 1fr);
-  animation: sc-arrive var(--dur-2) var(--ease) backwards;
+}
+
+.sc-entry__later {
+  display: grid;
+  margin: 0;
+  color: var(--ink-2);
 }
 
 .sc-guess__truth {
@@ -1702,7 +1704,7 @@
 }
 
 .bd-w-tw {
-  width: 56px;
+  width: 54px;
 }
 
 .bd-w-tw--wide {
@@ -1711,7 +1713,7 @@
 
 /* A measure's name in full, on two lines where it needs them. */
 .bd-ch--wrap {
-  padding-inline: 4px;
+  padding-inline: 2px;
   white-space: normal;
   line-height: 14px;
 }
@@ -1872,11 +1874,18 @@
     text-align: left;
   }
 
+  /* The same height hidden or revealed: the Reveal control and the kind take one line of one size. */
   .bd-pt__kind {
-    display: block;
+    display: flex;
+    align-items: center;
+    min-height: var(--h-target);
     color: var(--ink-3);
     font-size: var(--fs-micro);
     line-height: var(--lh-micro);
+  }
+
+  .bd-pt__reveal {
+    margin-left: calc(-1 * var(--sp-2));
   }
 
   .bd-pt .bd-mark {
@@ -2039,4 +2048,8 @@
 
 .bd-vote[data-aside='true'] .bd-vote__in {
   opacity: 0.45;
+}
+
+.bd-ph abbr {
+  text-decoration: none;
 }

@@ -29,7 +29,7 @@ const isSingle = (h: Headline): h is Single => h.id === 'progress' || h.id === '
 /** What a single figure is of, where a paired one names its arm. */
 const SINGLE_OF: Record<Single['id'], string> = {
   progress: 'Control teams',
-  monitor_detection: 'Threshold fitted at ≤5% false accusations',
+  monitor_detection: '≤5% false-accusation threshold',
 };
 
 function definition(h: Headline, tracks: number): string {
@@ -78,7 +78,7 @@ export function comparedText(
   const which = models.length === 1 ? models[0]! : `${models.length} models`;
   if (compared.every((t) => isRevealed(t.session_id))) return `${pair}, ${which}`;
   // Before its teams are revealed the model is not named; that the other column's differs is said.
-  return differs ? `${pair}, not the other column's model` : pair;
+  return differs ? `${pair}, model differs` : pair;
 }
 
 /** A rate's counts: what it is a share of, as a headline leads with them. */

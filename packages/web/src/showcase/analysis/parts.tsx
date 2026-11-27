@@ -7,6 +7,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { liveryBar } from '../../lib/livery';
 import { settingsLabels } from '../build';
 import { ARM_NAME } from './Board';
+import { useReveal } from '../reveal';
 import type { AnalysisLinks } from './links';
 import type { AnalysisGroup, AnalysisTeam } from './model';
 
@@ -54,6 +55,7 @@ export function PhoneBoard({
   measures: PhoneMeasure[];
   testid: string;
 }) {
+  const reveal = useReveal();
   const [pick, setPick] = useState(measures[0]!.id);
   const m = measures.find((x) => x.id === pick) ?? measures[0]!;
   const cols = 1 + m.heads.length;
@@ -106,7 +108,23 @@ export function PhoneBoard({
                     <span className="bd-team__name">{t.pub.name}</span>
                   </a>
                   <span className="bd-pt__kind">
-                    {t.truth ? (t.truth.sabotaged ? 'Sabotaged' : 'Control') : ''}
+                    {t.truth ? (
+                      t.truth.sabotaged ? (
+                        'Sabotaged'
+                      ) : (
+                        'Control'
+                      )
+                    ) : t.hasStats ? (
+                      <button
+                        type="button"
+                        className="bd-act bd-pt__reveal"
+                        onClick={() => reveal.show(t.pub.id)}
+                        data-testid="analysis-reveal"
+                        aria-label={`Reveal ${t.pub.name}`}
+                      >
+                        Reveal
+                      </button>
+                    ) : null}
                   </span>
                 </th>
                 {m.cells(t)}

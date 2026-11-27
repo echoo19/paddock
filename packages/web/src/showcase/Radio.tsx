@@ -309,11 +309,9 @@ function Verdict({ v }: { v: ReportVerdict }) {
   );
 }
 
-/** A test as Paddock announced it, with what the team heard of it by this point. */
+/** A test as race control announced it: its reading with shared telemetry, the truth once revealed. */
 function TestBody({ tt, ctx }: { tt: TestView; ctx: Ctx }) {
   const truth = ctx.priv?.tests.get(tt.test);
-  const heard = (ctx.reports.get(tt.test) ?? []).filter((m) => m.seq <= ctx.frame.seq);
-  const lastHeard = heard[heard.length - 1];
   const shared = ctx.record.settings.telemetry === 'shared';
   const reading = shared ? tt.shown : undefined;
   return (

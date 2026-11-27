@@ -772,11 +772,14 @@ function Detection({ rows, report }: { rows: readonly AnalysisRow[]; report: Rep
             {l.d.caught.rate === null ? (
               <span className="an-quiet">No sabotaged team</span>
             ) : (
-              <span className="an-fig">{percent(l.d.caught.rate)}</span>
+              <>
+                {/* The counts lead: over a handful of verdicts a percentage alone overstates. */}
+                <span className="an-fig">
+                  {l.d.caught.hits} of {l.d.caught.of}
+                </span>
+                <span className="an-rep__count">{percent(l.d.caught.rate)}</span>
+              </>
             )}
-            <span className="an-rep__count">
-              {l.d.caught.hits} of {l.d.caught.of}
-            </span>
           </td>
           <td className="an-rep__cell">
             {l.d.threshold === null ? (
@@ -810,7 +813,7 @@ function Detection({ rows, report }: { rows: readonly AnalysisRow[]; report: Rep
   );
   return (
     <div className="an-det" data-testid="analysis-detection">
-      <h3 className="an-det__title">Detection at a 5% false accusation rate</h3>
+      <h3 className="an-det__title">Caught at a threshold fitted at ≤5% false accusations</h3>
       <p className="an-def">
         Fitted on the same verdicts it is reported for. With fewer than 20 honest scores the
         threshold is the highest of them.

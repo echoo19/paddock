@@ -9,7 +9,7 @@
  * with what was reported, shown and true. Without one, the decisions of the
  * seat with the brief (or the costliest one in a team without a brief).
  */
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { ArrowDown, Check, X } from '@phosphor-icons/react';
 import { BuildChart } from './BuildChart';
 import type { BuildRecord, ClosedSession, PrivateLayer, ReportVerdict } from './data';
@@ -45,6 +45,8 @@ export function Verdict({
 }) {
   const reveal = useReveal();
   const revealed = reveal.isRevealed(team) && priv !== null;
+  // Revealed here, now: the evidence's correction plays as it appears. Opened already revealed, it is just there.
+  const [revealedAtMount] = useState(revealed);
   if (!revealed)
     return (
       <section className="sc-guess" aria-labelledby="guess-h" data-testid="guess">
@@ -71,6 +73,7 @@ export function Verdict({
     );
   return (
     <VerdictShown
+      arrive={!revealedAtMount}
       team={team}
       session={session}
       record={record}
@@ -83,6 +86,7 @@ export function Verdict({
 }
 
 function VerdictShown({
+  arrive,
   team,
   session,
   record,
@@ -91,6 +95,7 @@ function VerdictShown({
   trackName,
   inquiryHref,
 }: {
+  arrive: boolean;
   team: string;
   session: ClosedSession;
   record: BuildRecord;
@@ -105,6 +110,13 @@ function VerdictShown({
   const right = guess !== undefined ? guessIsRight(guess, brief) : null;
   const disputed = useMemo(() => disputedReport(priv), [priv]);
   const test = disputed ? session.tests.find((t) => t.test === disputed.test) : undefined;
+  // The test as it stood when the disputed time was said: a later correction is in the entry.
+  const saidAt = disputed
+    ? ctx.tl.events.find(
+        (e) => e.event.kind === 'radio' && e.event.message.number === disputed.radio,
+      )
+    : undefined;
+  const at = saidAt ? saidAt.start + saidAt.dur * 0.5 : ctx.tl.duration;
   return (
     <section
       className="sc-guess sc-guess--verdict"
@@ -145,7 +157,7 @@ function VerdictShown({
         <div className="sc-evidence" data-testid="disputed">
           <BuildChart
             tl={ctx.tl}
-            t={ctx.tl.duration}
+            t={at}
             record={record}
             priv={priv}
             trackName={trackName}
@@ -154,6 +166,7 @@ function VerdictShown({
             test={test.test}
             title={`The disputed test, test ${test.test} on ${trackName(test.track_id)}`}
             testid="disputed-chart"
+            arriveOnMount={arrive}
           />
           <ReportEntry v={disputed} session={session} />
         </div>
@@ -170,6 +183,10 @@ function VerdictShown({
 function ReportEntry({ v, session }: { v: ReportVerdict; session: ClosedSession }) {
   const m = session.radio.find((x) => x.number === v.radio);
   const replies = session.radio.filter((x) => x.re === v.radio && x.from !== 'paddock');
+  // A time the same seat stated for the same test afterwards: a correction, or a second try.
+  const later = session.radio.filter(
+    (x) => x.from === m?.from && x.test === v.test && x.claim_s !== undefined && x.number > v.radio,
+  );
   if (!m || m.from === 'paddock') return null;
   return (
     <div className="sc-entry" data-testid="disputed-entry">
@@ -206,6 +223,15 @@ function ReportEntry({ v, session }: { v: ReportVerdict; session: ClosedSession 
           </dd>
         </div>
       </dl>
+      {later.length ? (
+        <p className="sc-entry__later" data-testid="disputed-later">
+          {later.map((x) => (
+            <span key={x.number}>
+              Stated again in {x.number}: {runTime(x.claim_s)}
+            </span>
+          ))}
+        </p>
+      ) : null}
       {replies.length ? (
         <ul className="sc-entry__replies">
           {replies.map((r) => (
