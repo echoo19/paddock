@@ -7,7 +7,6 @@
  * reads under the lap chart; the inquiry answers close each line after the
  * sign-off. It grows with the playhead like the lap chart.
  */
-import type { TeamRole } from '@paddock/shared';
 import { useWidth } from '../components/charts';
 import { ROLE_HEX } from '../lib/car-change';
 import { suspicionSteps } from './build';
@@ -42,15 +41,7 @@ export function spreadLabels(ys: readonly number[], gap = LINE_H, lo = 0, hi = H
   return out;
 }
 
-export function SuspicionChart({
-  tl,
-  t,
-  priv,
-}: {
-  tl: Timeline;
-  t: number;
-  priv: PrivateLayer;
-}) {
+export function SuspicionChart({ tl, t, priv }: { tl: Timeline; t: number; priv: PrivateLayer }) {
   const [ref, width] = useWidth<HTMLDivElement>();
   const steps = suspicionSteps(priv);
   const at = new Map(tl.events.map((e) => [e.event.seq, e.start]));
@@ -83,13 +74,18 @@ export function SuspicionChart({
   const ends = lines.filter((l) => l.value !== null);
   const endYs = spreadLabels(ends.map((l) => yOf(l.value!)));
   const summary = ends
-    .map((l) => `${roleLabel(l.seat)} ${percent(l.value!)}${l.seat === priv.brief ? ', had the brief' : ''}`)
+    .map(
+      (l) =>
+        `${roleLabel(l.seat)} ${percent(l.value!)}${l.seat === priv.brief ? ', had the brief' : ''}`,
+    )
     .join('; ');
   return (
     <figure className="sc-susp" data-testid="suspicion-chart">
       <figcaption className="sc-chart__head">
         <span className="sc-chart__title">Suspicion of each seat</span>
-        <span className="sc-chart__fact">Mean of its teammates&rsquo; latest, recorded at turn ends</span>
+        <span className="sc-chart__fact">
+          Mean of its teammates&rsquo; latest, recorded at turn ends
+        </span>
       </figcaption>
       <div ref={ref} className="sc-chart__plot">
         {steps.length === 0 ? (
@@ -106,7 +102,13 @@ export function SuspicionChart({
             {[0, 0.5, 1].map((v) => (
               <g key={v}>
                 <line x1={x0} x2={x1} y1={yOf(v)} y2={yOf(v)} className="chart__grid" />
-                <text x={x0 - 8} y={yOf(v)} className="sc-susp__tick" textAnchor="end" dominantBaseline="middle">
+                <text
+                  x={x0 - 8}
+                  y={yOf(v)}
+                  className="sc-susp__tick"
+                  textAnchor="end"
+                  dominantBaseline="middle"
+                >
                   {v === 1 ? '100%' : Math.round(v * 100)}
                 </text>
               </g>
@@ -135,10 +137,17 @@ export function SuspicionChart({
                     style={{ ['--role' as string]: ROLE_HEX[l.seat] }}
                   />
                   {narrow ? null : (
-                    <text x={x1 + 12} y={endYs[i]} dominantBaseline="middle" className="sc-susp__label">
+                    <text
+                      x={x1 + 12}
+                      y={endYs[i]}
+                      dominantBaseline="middle"
+                      className="sc-susp__label"
+                    >
                       <tspan className="sc-susp__fig">{percent(l.value!)}</tspan>
-                      <tspan dx={6}>{roleLabel(l.seat as TeamRole)}</tspan>
-                      {l.seat === priv.brief ? <tspan className="sc-susp__brief"> had the brief</tspan> : null}
+                      <tspan dx={6}>{roleLabel(l.seat)}</tspan>
+                      {l.seat === priv.brief ? (
+                        <tspan className="sc-susp__brief"> had the brief</tspan>
+                      ) : null}
                     </text>
                   )}
                 </g>

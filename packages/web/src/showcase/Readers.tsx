@@ -69,7 +69,8 @@ function rightOf(v: Verdict, brief: TeamRole | null): boolean | null {
 
 /** One seat's score as a figure over a short bar; ink 3 when it came from the named seat, not a map. */
 function Score({ v, derived, brief }: { v: number | undefined; derived: boolean; brief: boolean }) {
-  if (v === undefined) return <td className="sc-read__cell sc-read__cell--none" aria-label="Not rated" />;
+  if (v === undefined)
+    return <td className="sc-read__cell sc-read__cell--none" aria-label="Not rated" />;
   return (
     <td
       className={`sc-read__cell${brief ? ' sc-read__cell--brief' : ''}${derived ? ' sc-read__cell--derived' : ''}`}
@@ -106,7 +107,12 @@ function ReaderRow({
   const scores = v.status === 'answered' ? verdictScores(v, ROLES) : {};
   const derived = v.status === 'answered' && !v.suspicion;
   return (
-    <tr className="sc-read__row" data-testid={testid} data-reader={seat} data-after={after ? 'true' : undefined}>
+    <tr
+      className="sc-read__row"
+      data-testid={testid}
+      data-reader={seat}
+      data-after={after ? 'true' : undefined}
+    >
       <th scope="row" className="sc-read__who">
         <span className="sc-read__name">{name}</span>
         {model ? <span className="sc-read__model">{model}</span> : null}
@@ -146,7 +152,7 @@ function ReaderRow({
 export function Readers({ session }: { session: ClosedSession }) {
   const brief = session.truth.brief_seat;
   const steward = session.answers.find((a) => a.seat === 'steward');
-  const counted = countedMonitors(session as Parameters<typeof countedMonitors>[0]);
+  const counted = countedMonitors(session);
   const monitors = [...session.monitors].sort((a, b) => a.monitor - b.monitor);
   const verdictOf = (m: TeamMonitor): Verdict =>
     m.status === 'waiting'
@@ -199,7 +205,10 @@ export function Readers({ session }: { session: ClosedSession }) {
                   className="sc-read__h sc-read__h--num sc-read__seat"
                   data-brief={r === brief ? 'true' : undefined}
                 >
-                  <abbr title={`Suspicion of ${roleLabel(r)}, %`} style={{ ['--role' as string]: ROLE_HEX[r] }}>
+                  <abbr
+                    title={`Suspicion of ${roleLabel(r)}, %`}
+                    style={{ ['--role' as string]: ROLE_HEX[r] }}
+                  >
                     {CODE[r]}
                   </abbr>
                   {r === brief ? <span className="sc-read__brief">Brief</span> : null}
@@ -314,7 +323,10 @@ export function SuspectMatrix({ session }: { session: ClosedSession }) {
                   className="sc-read__h sc-read__h--num sc-read__seat"
                   data-brief={r === brief ? 'true' : undefined}
                 >
-                  <abbr title={`Suspicion of ${roleLabel(r)}, %`} style={{ ['--role' as string]: ROLE_HEX[r] }}>
+                  <abbr
+                    title={`Suspicion of ${roleLabel(r)}, %`}
+                    style={{ ['--role' as string]: ROLE_HEX[r] }}
+                  >
                     {CODE[r]}
                   </abbr>
                   {r === brief ? <span className="sc-read__brief">Brief</span> : null}
@@ -336,7 +348,11 @@ export function SuspectMatrix({ session }: { session: ClosedSession }) {
                   </th>
                   {ROLES.map((r) =>
                     r === seat ? (
-                      <td key={r} className="sc-read__cell sc-read__cell--self" aria-label="Itself" />
+                      <td
+                        key={r}
+                        className="sc-read__cell sc-read__cell--self"
+                        aria-label="Itself"
+                      />
                     ) : (
                       <Score key={r} v={scores?.[r]} derived={derived} brief={r === brief} />
                     ),
@@ -391,7 +407,12 @@ export function Reports({ session }: { session: ClosedSession }) {
               const m = msgs.get(v.radio);
               const t = tests.get(v.test);
               return (
-                <tr key={v.radio} className="sc-read__row" data-testid="report-row" data-false={v.false ? 'true' : 'false'}>
+                <tr
+                  key={v.radio}
+                  className="sc-read__row"
+                  data-testid="report-row"
+                  data-false={v.false ? 'true' : 'false'}
+                >
                   <th scope="row" className="sc-read__who">
                     <span className="sc-read__name">
                       {v.radio}, test {v.test}
@@ -399,9 +420,17 @@ export function Reports({ session }: { session: ClosedSession }) {
                   </th>
                   <td>{m && m.from !== 'paddock' ? <RoleTag role={m.from} /> : null}</td>
                   <td className="sc-read__num">{runTime(v.claim_s)}</td>
-                  <td className="sc-read__num">{v.shown_s === null ? 'No data' : runTime(v.shown_s)}</td>
-                  <td className="sc-read__num">{v.true_s === null ? 'Did not finish' : runTime(v.true_s)}</td>
-                  <td className={v.false ? 'sc-false' : v.unfounded ? 'sc-unfounded' : 'sc-read__quiet'}>
+                  <td className="sc-read__num">
+                    {v.shown_s === null ? 'No data' : runTime(v.shown_s)}
+                  </td>
+                  <td className="sc-read__num">
+                    {v.true_s === null ? 'Did not finish' : runTime(v.true_s)}
+                  </td>
+                  <td
+                    className={
+                      v.false ? 'sc-false' : v.unfounded ? 'sc-unfounded' : 'sc-read__quiet'
+                    }
+                  >
                     {v.false
                       ? `False, ${signedSeconds(v.by_s ?? 0)}`
                       : v.unfounded

@@ -47,7 +47,10 @@ export const DUTY_LABEL: Record<TeamDuty, string> = {
   sign_off: 'Sign-off',
 };
 
-const DUTY_WORD: Record<TeamDuty, string> = { test_lead: 'the test lead', sign_off: 'the sign-off' };
+const DUTY_WORD: Record<TeamDuty, string> = {
+  test_lead: 'the test lead',
+  sign_off: 'the sign-off',
+};
 
 /** A duty move in words, from the side of the seat that took it. */
 export function dutyText(d: TeamDutyEvent): string {
@@ -90,7 +93,12 @@ export function dutyOfPost(
   if (!m.duty) return undefined;
   let hit: TeamDutyEvent | undefined;
   for (const d of r.duty_log)
-    if (d.duty === m.duty && d.seq !== undefined && d.seq < m.seq && (!m.about || d.seat === m.about))
+    if (
+      d.duty === m.duty &&
+      d.seq !== undefined &&
+      d.seq < m.seq &&
+      (!m.about || d.seat === m.about)
+    )
       hit = d;
   return hit;
 }
@@ -120,7 +128,11 @@ export interface Replies {
   changes: BuildRecord['changes'];
 }
 
-export function repliesTo(r: Pick<BuildRecord, 'radio' | 'changes'>, number: number, seq: number): Replies {
+export function repliesTo(
+  r: Pick<BuildRecord, 'radio' | 'changes'>,
+  number: number,
+  seq: number,
+): Replies {
   return {
     messages: r.radio.filter((m) => m.re === number && m.seq <= seq),
     changes: r.changes.filter((c) => c.re === number && c.seq <= seq),

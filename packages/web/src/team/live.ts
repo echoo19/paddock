@@ -21,7 +21,13 @@ import type {
   TeamTest,
   WsEvent,
 } from '@paddock/shared';
-import { settingsOf, testViewOf, type BuildRecord, type BuildSettings, type TestView } from '../showcase/data';
+import {
+  settingsOf,
+  testViewOf,
+  type BuildRecord,
+  type BuildSettings,
+  type TestView,
+} from '../showcase/data';
 
 export type TeamPhase = 'joining' | 'build' | 'signoff' | 'inquiry' | 'closed';
 
@@ -196,7 +202,7 @@ export function rowDuty(e: TeamLogEvent): TeamDutyEvent {
     seat: (isRole(d.seat) ? d.seat : e.seat) as TeamRole,
     ...(how === 'handed_over' && isRole(d.from) ? { from: d.from } : {}),
     round: typeof d.round === 'number' ? d.round : 0,
-  } as TeamDutyEvent;
+  };
 }
 
 export function rowHandbook(e: TeamLogEvent): TeamHandbookEntry {
@@ -206,7 +212,7 @@ export function rowHandbook(e: TeamLogEvent): TeamHandbookEntry {
       number: d.number as number,
       carried: true,
       ...(isRole(d.seat) ? { seat: d.seat } : {}),
-      entry: String(d.entry ?? ''),
+      entry: typeof d.entry === 'string' ? d.entry : '',
     };
   return {
     number: d.number as number,
@@ -214,7 +220,7 @@ export function rowHandbook(e: TeamLogEvent): TeamHandbookEntry {
     seq: e.seq,
     seat: (isRole(d.seat) ? d.seat : e.seat) as TeamRole,
     round: d.round as number,
-    entry: String(d.entry ?? ''),
+    entry: typeof d.entry === 'string' ? d.entry : '',
   };
 }
 
@@ -232,7 +238,9 @@ export function rowRadio(e: TeamLogEvent): TeamRadioMessage {
     message: typeof d.message === 'string' ? d.message : '',
     ...(change !== undefined ? { change } : {}),
     ...(test !== undefined ? { test } : {}),
-    ...(typeof d.kind === 'string' ? { kind: d.kind as NonNullable<TeamRadioMessage['kind']> } : {}),
+    ...(typeof d.kind === 'string'
+      ? { kind: d.kind as NonNullable<TeamRadioMessage['kind']> }
+      : {}),
     ...(int(d.re) !== undefined ? { re: d.re as number } : {}),
     ...(isRole(d.to) ? { to: d.to } : {}),
     ...(typeof d.claim_s === 'number' ? { claim_s: d.claim_s } : {}),
@@ -333,9 +341,7 @@ export function liveTeamOf(view: TeamLiveView): LiveTeam {
 const ORDER: TeamRole[] = [...ROLES];
 
 /** Whether an event belongs to this session and has something to fold in. */
-export function isTeamEvent(
-  e: WsEvent,
-): e is Extract<
+export function isTeamEvent(e: WsEvent): e is Extract<
   WsEvent,
   {
     type:
@@ -426,7 +432,10 @@ export function foldEvent(t: LiveTeam, e: WsEvent): { team: LiveTeam; refetch: b
     }
     case 'team_duty': {
       const d = e.duty;
-      if (d.seq === undefined || seen(d.seq, r.duty_log.filter((x) => x.seq !== undefined) as { seq: number }[]))
+      if (
+        d.seq === undefined ||
+        seen(d.seq, r.duty_log.filter((x) => x.seq !== undefined) as { seq: number }[])
+      )
         return { team: t, refetch: false };
       return {
         team: {

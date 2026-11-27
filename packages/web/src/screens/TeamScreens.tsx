@@ -341,7 +341,10 @@ function TeamScreenIn({ id, at, inquiry, focus }: TeamScreenProps) {
   );
   // The live view numbers its rows by the public sequence; the record by the session's own. With
   // the private layer the build is the record's, so both layers share one sequence.
-  const recordBuild = useMemo(() => (priv && record ? buildRecordOf(record) : null), [priv, record]);
+  const recordBuild = useMemo(
+    () => (priv && record ? buildRecordOf(record) : null),
+    [priv, record],
+  );
   const inquiryRef = useRef<HTMLDivElement>(null);
   const ready = !!team;
   useEffect(() => {

@@ -216,7 +216,9 @@ type PrivateFields = 'tests' | 'radio' | 'private_messages' | 'suspicions' | 'an
 const us = (s: number) => Math.round(s * 1e6);
 
 /** Every report with a stated time, judged by the shared rule (`shownTotal`, `isFalseReport`). */
-export function reportVerdicts(s: Pick<TeamSession, 'tests' | 'radio'>): Map<number, ReportVerdict> {
+export function reportVerdicts(
+  s: Pick<TeamSession, 'tests' | 'radio'>,
+): Map<number, ReportVerdict> {
   const tests = new Map(s.tests.map((t) => [t.test, t]));
   const out = new Map<number, ReportVerdict>();
   for (const m of s.radio) {

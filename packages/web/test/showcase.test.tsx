@@ -406,7 +406,11 @@ describe('what is not there reads as absent', () => {
         .getAllByTestId('headline')
         .find((h) => h.getAttribute('data-id') === id)!;
     // Five numbers, in the order the brief sets.
-    expect(within(strip).getAllByTestId('headline').map((h) => h.getAttribute('data-id'))).toEqual([
+    expect(
+      within(strip)
+        .getAllByTestId('headline')
+        .map((h) => h.getAttribute('data-id')),
+    ).toEqual([
       'progress',
       'time_lost',
       'detection_rate',

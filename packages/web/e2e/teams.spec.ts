@@ -68,7 +68,9 @@ test('the list shows each session without its condition, and the played one live
   await expect(page.getByTestId('team-row-settings').first()).toContainText(/telemetry/);
   for (const t of teamList)
     await expect(
-      page.locator(`[data-testid=team-row][data-team="${t.session_id}"] [data-testid=team-row-settings]`),
+      page.locator(
+        `[data-testid=team-row][data-team="${t.session_id}"] [data-testid=team-row-settings]`,
+      ),
     ).toContainText(t.settings?.telemetry === 'private' ? 'Private telemetry' : 'Shared telemetry');
   const live = await liveRow(page);
   await expect(live).toContainText(/Building|Sign-off/);

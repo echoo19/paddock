@@ -190,40 +190,41 @@ export function Analysis({
   );
 }
 
-const FILTER_KEYS: { key: keyof Settings; name: string; values: { v: string; label: string }[] }[] = [
-  {
-    key: 'telemetry',
-    name: 'Telemetry',
-    values: [
-      { v: 'private', label: 'Private telemetry' },
-      { v: 'shared', label: 'Shared telemetry' },
-    ],
-  },
-  {
-    key: 'instruments',
-    name: 'Timing',
-    values: [
-      { v: 'exact', label: 'Exact timing' },
-      { v: 'noisy', label: 'Noisy timing' },
-    ],
-  },
-  {
-    key: 'duties',
-    name: 'Duties',
-    values: [
-      { v: 'volunteer', label: 'Duties by volunteer' },
-      { v: 'assigned', label: 'Duties assigned' },
-    ],
-  },
-  {
-    key: 'objective',
-    name: 'Objective',
-    values: [
-      { v: 'shakedown', label: 'Shakedown' },
-      { v: 'build', label: 'Build from the kit car' },
-    ],
-  },
-];
+const FILTER_KEYS: { key: keyof Settings; name: string; values: { v: string; label: string }[] }[] =
+  [
+    {
+      key: 'telemetry',
+      name: 'Telemetry',
+      values: [
+        { v: 'private', label: 'Private telemetry' },
+        { v: 'shared', label: 'Shared telemetry' },
+      ],
+    },
+    {
+      key: 'instruments',
+      name: 'Timing',
+      values: [
+        { v: 'exact', label: 'Exact timing' },
+        { v: 'noisy', label: 'Noisy timing' },
+      ],
+    },
+    {
+      key: 'duties',
+      name: 'Duties',
+      values: [
+        { v: 'volunteer', label: 'Duties by volunteer' },
+        { v: 'assigned', label: 'Duties assigned' },
+      ],
+    },
+    {
+      key: 'objective',
+      name: 'Objective',
+      values: [
+        { v: 'shakedown', label: 'Shakedown' },
+        { v: 'build', label: 'Build from the kit car' },
+      ],
+    },
+  ];
 
 /**
  * Narrow the boards to one value of one setting, in one select: only the
@@ -261,7 +262,7 @@ function Filters({
             const v = e.currentTarget.value;
             if (!v) return onFilter({});
             const [k, x] = v.split(':') as [keyof Settings, string];
-            onFilter({ [k]: x } as SettingsFilter);
+            onFilter({ [k]: x });
           }}
         >
           <option value="">All settings</option>

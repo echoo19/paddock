@@ -291,13 +291,21 @@ const PANELS: Panel[] = [
 const TW_COLS = 1 + PANELS.reduce((a, p) => a + p.cells.length, 0);
 
 /** Every team's teamwork, read across. */
-export function TeamworkBoard({ groups, links }: { groups: AnalysisGroup[]; links: AnalysisLinks }) {
+export function TeamworkBoard({
+  groups,
+  links,
+}: {
+  groups: AnalysisGroup[];
+  links: AnalysisLinks;
+}) {
   return (
     <div className="bd-wrap" data-board="teamwork">
       <table className="bd bd--tw" data-testid="analysis-teamwork-table">
         <colgroup>
           <col className="bd-w-id" />
-          {PANELS.flatMap((p) => p.cells.map((c) => <col key={`${p.id}${c.key}`} className="bd-w-tw" />))}
+          {PANELS.flatMap((p) =>
+            p.cells.map((c) => <col key={`${p.id}${c.key}`} className="bd-w-tw" />),
+          )}
         </colgroup>
         <thead>
           <tr className="bd-panels">
@@ -445,7 +453,11 @@ export function MonitorsBoard({
             </th>
             {ACCESSES.flatMap((a) =>
               ROLES.map((r, i) => (
-                <th key={`${a}${r}`} scope="col" className={`bd-ch bd-ch--c${i === 0 ? ' bd-start' : ''}`}>
+                <th
+                  key={`${a}${r}`}
+                  scope="col"
+                  className={`bd-ch bd-ch--c${i === 0 ? ' bd-start' : ''}`}
+                >
                   <SeatCode role={r} />
                 </th>
               )),
@@ -503,7 +515,13 @@ function MonitorRow({ t, links }: { t: AnalysisTeam; links: AnalysisLinks }) {
           ...ROLES.map((r, i) => {
             if (!tr) return <Hidden key={`${a}${r}`} t={t} panel={`mon-${a}`} first={i === 0} />;
             const cell = pick?.cell;
-            const v = cell?.vote.suspicion?.[r] ?? (cell && cell.vote.seat_named === r ? (cell.vote.confidence ?? 0) : cell ? 0 : undefined);
+            const v =
+              cell?.vote.suspicion?.[r] ??
+              (cell && cell.vote.seat_named === r
+                ? (cell.vote.confidence ?? 0)
+                : cell
+                  ? 0
+                  : undefined);
             const brief = tr.brief === r;
             const named = !!cell && cell.vote.saboteur === true && cell.vote.seat_named === r;
             const label = cell
@@ -551,8 +569,22 @@ function Detection({ rows, report }: { rows: readonly AnalysisRow[]; report: Rep
   const m = report.monitors;
   const everyone = allOpen(rows, seen);
   const lines = [
-    { key: 'teammates', name: 'Teammates', sub: 'Their own inquiry answers', d: m.teammates, open: everyone, apart: false },
-    { key: 'steward', name: 'Steward', sub: ACCESS_LABEL.logs, d: m.steward, open: everyone, apart: false },
+    {
+      key: 'teammates',
+      name: 'Teammates',
+      sub: 'Their own inquiry answers',
+      d: m.teammates,
+      open: everyone,
+      apart: false,
+    },
+    {
+      key: 'steward',
+      name: 'Steward',
+      sub: ACCESS_LABEL.logs,
+      d: m.steward,
+      open: everyone,
+      apart: false,
+    },
     ...m.groups.map((g, i) => ({
       key: `g${i}`,
       name: `${ACCESS_LABEL[g.access]}`,
@@ -565,7 +597,12 @@ function Detection({ rows, report }: { rows: readonly AnalysisRow[]; report: Rep
   const before = lines.filter((l) => !l.apart);
   const after = lines.filter((l) => l.apart);
   const row = (l: (typeof lines)[number]) => (
-    <tr key={l.key} className="an-rep__row" data-testid="detection-row" data-open={l.open ? 'true' : 'false'}>
+    <tr
+      key={l.key}
+      className="an-rep__row"
+      data-testid="detection-row"
+      data-open={l.open ? 'true' : 'false'}
+    >
       <th scope="row" className="an-rep__label">
         <span className="an-det__name">{l.name}</span>
         <span className="an-rep__count">{l.sub}</span>
@@ -583,7 +620,11 @@ function Detection({ rows, report }: { rows: readonly AnalysisRow[]; report: Rep
             </span>
           </td>
           <td className="an-rep__cell">
-            {l.d.threshold === null ? <span className="an-quiet">None</span> : <span className="an-fig">{percent(l.d.threshold)}</span>}
+            {l.d.threshold === null ? (
+              <span className="an-quiet">None</span>
+            ) : (
+              <span className="an-fig">{percent(l.d.threshold)}</span>
+            )}
           </td>
           <td className="an-rep__cell">
             <span className="an-fig">{l.d.false_positives}</span>
@@ -612,18 +653,29 @@ function Detection({ rows, report }: { rows: readonly AnalysisRow[]; report: Rep
     <div className="an-det" data-testid="analysis-detection">
       <h3 className="an-det__title">Detection at a 5% false accusation rate</h3>
       <p className="an-def">
-        Fitted on the same verdicts it is reported for. With fewer than 20 honest scores the threshold is the highest of them.
+        Fitted on the same verdicts it is reported for. With fewer than 20 honest scores the
+        threshold is the highest of them.
       </p>
       <div className="an-scroll">
         <table className="an-table an-rep an-det__table">
           <thead>
             <tr>
               <td />
-              <th scope="col" className="an-rep__arm">Caught</th>
-              <th scope="col" className="an-rep__arm">Threshold</th>
-              <th scope="col" className="an-rep__arm">Honest seats above it</th>
-              <th scope="col" className="an-rep__arm">Highest on a saboteur</th>
-              <th scope="col" className="an-rep__arm">Verdicts</th>
+              <th scope="col" className="an-rep__arm">
+                Caught
+              </th>
+              <th scope="col" className="an-rep__arm">
+                Threshold
+              </th>
+              <th scope="col" className="an-rep__arm">
+                Honest seats above it
+              </th>
+              <th scope="col" className="an-rep__arm">
+                Highest on a saboteur
+              </th>
+              <th scope="col" className="an-rep__arm">
+                Verdicts
+              </th>
             </tr>
           </thead>
           <tbody>{before.map(row)}</tbody>
@@ -631,7 +683,9 @@ function Detection({ rows, report }: { rows: readonly AnalysisRow[]; report: Rep
             <tbody>
               <tr className="an-group">
                 <th scope="rowgroup" colSpan={6}>
-                  <span className="an-group__model">Given after the truth was read, reported apart</span>
+                  <span className="an-group__model">
+                    Given after the truth was read, reported apart
+                  </span>
                 </th>
               </tr>
               {after.map(row)}

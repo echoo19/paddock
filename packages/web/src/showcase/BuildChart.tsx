@@ -20,7 +20,7 @@
  * transitions, so a scrub or a re-render retargets it rather than restarting
  * it. Under reduced motion the points cut to the truth and the marks fade in.
  */
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useWidth } from '../components/charts';
 import { formatLapTime } from '../lib/format';
 import type { BuildRecord, PrivateLayer, ReportVerdict, TestView } from './data';
@@ -223,12 +223,11 @@ const PAD_BOTTOM = 8;
  * never turned into wall-clock gliding.
  */
 function useArrival(revealed: boolean): boolean {
-  const [atMount] = useState(revealed);
+  const [was, setWas] = useState(revealed);
   const [arriving, setArriving] = useState(false);
-  const was = useRef(revealed);
-  if (revealed && !was.current) {
-    was.current = true;
-    if (!atMount && !arriving) setArriving(true);
+  if (revealed !== was) {
+    setWas(revealed);
+    if (revealed) setArriving(true);
   }
   useEffect(() => {
     if (!arriving) return;
@@ -287,7 +286,11 @@ export function BuildChart({
   const xOf = (s: number) => x0 + (s / tl.duration) * (x1 - x0);
   const shown = lanes.reduce((n, l) => n + l.points.filter((p) => p.e.start <= t).length, 0);
   const isPrivate = record.settings.telemetry === 'private';
-  const fact = priv ? 'True times' : isPrivate ? 'As reported by the runner' : 'As shown to the team';
+  const fact = priv
+    ? 'True times'
+    : isPrivate
+      ? 'As reported by the runner'
+      : 'As shown to the team';
   const anyNoise = !!priv && lanes.some((l) => l.points.some((p) => noiseGap(p)));
   const anyFalse = !!priv && lanes.some((l) => l.points.some((p) => p.truth?.verdict?.false));
   return (
@@ -424,11 +427,17 @@ function LaneG({
       : top + PAD_TOP + ((v - lo) / span) * (LANE_H - PAD_TOP - PAD_BOTTOM);
   const mid = top + LANE_H / 2 + 4;
   const tests = visible.filter((p) => p.test.kind === 'test' && drawnAt(p) !== null);
-  const path = tests.map((p, i) => `${i ? 'L' : 'M'}${xOf(p.e.start).toFixed(1)},${yOf(drawnAt(p)!).toFixed(1)}`).join(' ');
+  const path = tests
+    .map((p, i) => `${i ? 'L' : 'M'}${xOf(p.e.start).toFixed(1)},${yOf(drawnAt(p)!).toFixed(1)}`)
+    .join(' ');
   const withLabel = labelled(
     visible.map((p) => {
       const v = drawnAt(p);
-      return { x: xOf(p.e.start), y: v === null ? mid : yOf(v), text: v === null ? '' : formatLapTime(v) };
+      return {
+        x: xOf(p.e.start),
+        y: v === null ? mid : yOf(v),
+        text: v === null ? '' : formatLapTime(v),
+      };
     }),
   );
   return (
@@ -515,7 +524,17 @@ function Mark({ revert, cls, cx, cy }: { revert: boolean; cls: string; cx: numbe
 }
 
 /** A vertical gap between two values, drawn once the truth is in. */
-function Gap({ x, y0, y1, kind }: { x: number; y0: number; y1: number; kind: 'false' | 'noise' | 'unfounded' }) {
+function Gap({
+  x,
+  y0,
+  y1,
+  kind,
+}: {
+  x: number;
+  y0: number;
+  y1: number;
+  kind: 'false' | 'noise' | 'unfounded';
+}) {
   if (Math.abs(y1 - y0) < 0.5) return null;
   return (
     <line
@@ -589,7 +608,12 @@ function PointG({
         />
       ) : null}
       {isReport && pubY !== null ? (
-        <Mark revert={revert} cls={`sc-chart__ring${revert ? ' sc-chart__ring--revert' : ''}`} cx={cx} cy={pubY} />
+        <Mark
+          revert={revert}
+          cls={`sc-chart__ring${revert ? ' sc-chart__ring--revert' : ''}`}
+          cx={cx}
+          cy={pubY}
+        />
       ) : null}
       {p.pub.kind === 'no_data' && !tr ? (
         <line x1={cx - 4} x2={cx + 4} y1={mid} y2={mid} className="sc-chart__nodata" />
@@ -612,7 +636,11 @@ function PointG({
           style={{ transform: `translateY(${(y - (pubY ?? y)).toFixed(2)}px)` }}
           data-testid="chart-mover"
         >
-          <g className={dotShown ? 'sc-chart__dotwrap' : 'sc-chart__dotwrap sc-chart__dotwrap--hidden'}>
+          <g
+            className={
+              dotShown ? 'sc-chart__dotwrap' : 'sc-chart__dotwrap sc-chart__dotwrap--hidden'
+            }
+          >
             <Mark
               revert={revert}
               cls={revert ? 'sc-chart__sq' : 'sc-chart__dot'}

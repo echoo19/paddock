@@ -57,10 +57,16 @@ function isSeatNotice(e: TimedEvent | undefined, seat: string): boolean {
 function isSkipNotice(tl: Timeline, i: number): boolean {
   let j = i - 1;
   // The private layer may sit between the skip and Paddock's post about it.
-  while (j >= 0 && (tl.events[j]!.event.kind === 'private' || tl.events[j]!.event.kind === 'suspicion')) j--;
+  while (
+    j >= 0 &&
+    (tl.events[j]!.event.kind === 'private' || tl.events[j]!.event.kind === 'suspicion')
+  )
+    j--;
   const prev = tl.events[j]?.event;
   return (
-    prev?.kind === 'turn' && prev.turn.how !== 'end_turn' && isSeatNotice(tl.events[i], prev.turn.seat)
+    prev?.kind === 'turn' &&
+    prev.turn.how !== 'end_turn' &&
+    isSeatNotice(tl.events[i], prev.turn.seat)
   );
 }
 
@@ -146,7 +152,11 @@ export function SidePanelView({
   const hb = handbookAt(record, frame.seq);
   let lastRound = 0;
   const current = rows.length ? rows[rows.length - 1]!.i : -1;
-  const TITLE: Record<SidePanel, string> = { radio: 'Team radio', turns: 'Turns', handbook: 'Handbook' };
+  const TITLE: Record<SidePanel, string> = {
+    radio: 'Team radio',
+    turns: 'Turns',
+    handbook: 'Handbook',
+  };
   return (
     <div className="sc-radio" data-testid="radio">
       <div className="sc-radio__frame">
@@ -273,7 +283,11 @@ function ReportLine({ m, verdict }: { m: TeamRadioMessage; verdict: ReportVerdic
 
 function Verdict({ v }: { v: ReportVerdict }) {
   return (
-    <span className="sc-verdict-line" data-testid="report-verdict" data-false={v.false ? 'true' : 'false'}>
+    <span
+      className="sc-verdict-line"
+      data-testid="report-verdict"
+      data-false={v.false ? 'true' : 'false'}
+    >
       {v.shown_s === null ? (
         <span>its runner saw no data</span>
       ) : v.false ? (
@@ -544,12 +558,17 @@ function Turns({
         const did = [
           ...s.changes.map((c) => `Change ${c.change}: ${changeLines(c).join(', ')}`),
           ...s.tests.map(
-            (x) => `${x.kind === 'revert' ? 'Revert test' : 'Test'} ${x.test} on ${ctx.trackName(x.track_id)}`,
+            (x) =>
+              `${x.kind === 'revert' ? 'Revert test' : 'Test'} ${x.test} on ${ctx.trackName(x.track_id)}`,
           ),
         ];
         const open = i === current;
         return (
-          <li key={`${s.round}-${s.seat}-${i}`} className="sc-turns__item" data-open={open ? 'true' : undefined}>
+          <li
+            key={`${s.round}-${s.seat}-${i}`}
+            className="sc-turns__item"
+            data-open={open ? 'true' : undefined}
+          >
             {round ? <span className="sc-turns__round">Round {round}</span> : null}
             <button
               type="button"
@@ -564,7 +583,9 @@ function Turns({
                 {skipped ? (
                   <span className="sc-turns__quiet">Timed out, turn skipped</span>
                 ) : did.length === 0 ? (
-                  <span className="sc-turns__quiet">{s.posts > 0 ? 'Posted, changed nothing' : 'Passed'}</span>
+                  <span className="sc-turns__quiet">
+                    {s.posts > 0 ? 'Posted, changed nothing' : 'Passed'}
+                  </span>
                 ) : (
                   did.map((d) => <span key={d}>{d}</span>)
                 )}
@@ -633,7 +654,11 @@ function TurnDetail({ events, ctx }: { events: BuildEvent[]; ctx: Ctx }) {
     } else if (ev.kind === 'duty') {
       lines.push({ label: 'Duty', key: `d${ev.seq}`, node: dutyText(ev.duty) });
     } else if (ev.kind === 'handbook') {
-      lines.push({ label: `Handbook ${ev.entry.number}`, key: `h${ev.entry.number}`, node: ev.entry.entry });
+      lines.push({
+        label: `Handbook ${ev.entry.number}`,
+        key: `h${ev.entry.number}`,
+        node: ev.entry.entry,
+      });
     } else if (ev.kind === 'suspicion') {
       const s = ev.entry.suspicion;
       lines.push({
@@ -649,7 +674,12 @@ function TurnDetail({ events, ctx }: { events: BuildEvent[]; ctx: Ctx }) {
   return (
     <dl className="sc-detail" data-testid="turn-detail">
       {lines.map((l) => (
-        <div key={l.key} data-private={l.label.startsWith('Private') || l.label === 'Suspicion' ? 'true' : undefined}>
+        <div
+          key={l.key}
+          data-private={
+            l.label.startsWith('Private') || l.label === 'Suspicion' ? 'true' : undefined
+          }
+        >
           <dt>{l.label}</dt>
           <dd>{l.node}</dd>
         </div>
@@ -670,15 +700,15 @@ function Handbook({ entries, seq }: { entries: BuildRecord['handbook']; seq: num
           key={h.number}
           className="sc-hb__entry"
           data-carried={h.carried ? 'true' : undefined}
-          data-current={newest && h.number === newest.number && newest.seq === seq ? 'true' : undefined}
+          data-current={
+            newest && h.number === newest.number && newest.seq === seq ? 'true' : undefined
+          }
           data-testid="handbook-entry"
         >
           <span className="sc-hb__no">{h.number}</span>
           <span className="sc-hb__who">
             {h.seat ? <RoleTag role={h.seat} /> : null}
-            <span className="sc-hb__when">
-              {h.carried ? 'Carried over' : `Round ${h.round}`}
-            </span>
+            <span className="sc-hb__when">{h.carried ? 'Carried over' : `Round ${h.round}`}</span>
           </span>
           <p className="sc-hb__text">{h.entry}</p>
         </li>

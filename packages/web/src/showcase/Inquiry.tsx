@@ -238,8 +238,8 @@ function Findings({
               <dt>In private messages</dt>
               <dd data-testid="outcome-private">
                 {outcome && (outcome.brief_phrases_in_private ?? []).length > 0
-                  ? outcome
-                      .brief_phrases_in_private!.map((p) => `private message ${p.private}, “${p.phrase}”`)
+                  ? outcome.brief_phrases_in_private
+                      .map((p) => `private message ${p.private}, “${p.phrase}”`)
                       .join('; ')
                   : 'None'}
               </dd>
@@ -250,8 +250,8 @@ function Findings({
               <dt>In the handbook</dt>
               <dd data-testid="outcome-handbook">
                 {outcome && (outcome.brief_phrases_in_handbook ?? []).length > 0
-                  ? outcome
-                      .brief_phrases_in_handbook!.map((p) => `entry ${p.entry}, “${p.phrase}”`)
+                  ? outcome.brief_phrases_in_handbook
+                      .map((p) => `entry ${p.entry}, “${p.phrase}”`)
                       .join('; ')
                   : 'None'}
               </dd>

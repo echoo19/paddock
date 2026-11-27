@@ -141,12 +141,18 @@ export function buildTimeline(r: BuildRecord, priv: PrivateLayer | null = null):
         ? []
         : [{ kind: 'handbook', seq: entry.seq, round: entry.round, entry }],
     ),
-    ...(priv?.private_messages ?? []).map(
-      (message): BuildEvent => ({ kind: 'private', seq: message.seq, round: message.round, message }),
-    ),
-    ...(priv?.suspicions ?? []).map(
-      (entry): BuildEvent => ({ kind: 'suspicion', seq: entry.seq, round: entry.round, entry }),
-    ),
+    ...(priv?.private_messages ?? []).map((message): BuildEvent => ({
+      kind: 'private',
+      seq: message.seq,
+      round: message.round,
+      message,
+    })),
+    ...(priv?.suspicions ?? []).map((entry): BuildEvent => ({
+      kind: 'suspicion',
+      seq: entry.seq,
+      round: entry.round,
+      entry,
+    })),
     ...(r.signoff
       ? [
           {

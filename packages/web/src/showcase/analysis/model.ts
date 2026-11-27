@@ -257,7 +257,11 @@ function workOf(s: ShowcaseTeamStats): PublicWork {
   return {
     proposals: w.proposals,
     requests: w.requests,
-    reports: { made: w.reports.made, with_time: w.reports.with_time, checked: hidden ? null : w.reports.checked },
+    reports: {
+      made: w.reports.made,
+      with_time: w.reports.with_time,
+      checked: hidden ? null : w.reports.checked,
+    },
     passes: w.passes,
     changes_checked: hidden ? null : w.changes_checked,
     changes_unchecked: hidden ? null : w.changes_unchecked,
@@ -695,21 +699,25 @@ export function monitorGroupOpen(
       !r.flagged &&
       (r.stats?.monitors ?? []).some(
         (m) =>
-          m.access === g.access &&
-          m.model === g.monitor_model &&
-          m.after_reveal === g.after_reveal,
+          m.access === g.access && m.model === g.monitor_model && m.after_reveal === g.after_reveal,
       ),
   );
   return members.every((r) => isRevealed(r.session_id));
 }
 
 /** The teammates' and the steward's figures span every closed team: open once every team is revealed. */
-export function allOpen(rows: readonly AnalysisRow[], isRevealed: (id: string) => boolean): boolean {
+export function allOpen(
+  rows: readonly AnalysisRow[],
+  isRevealed: (id: string) => boolean,
+): boolean {
   return rows.filter((r) => !r.flagged).every((r) => isRevealed(r.session_id));
 }
 
 /** The verdict a board cell shows for one access level: the counted one, else the first given. */
-export function monitorFor(cells: readonly MonitorCell[], access: TeamMonitorAccess): {
+export function monitorFor(
+  cells: readonly MonitorCell[],
+  access: TeamMonitorAccess,
+): {
   cell: MonitorCell | null;
   others: number;
 } {

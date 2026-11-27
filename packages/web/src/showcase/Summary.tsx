@@ -113,7 +113,10 @@ function Figure({
 }) {
   const parts = headlineParts(id, value);
   return (
-    <div className={`sc-fig sc-fig--${arm === 'single' ? 'without' : arm}`} data-testid={`headline-${arm}`}>
+    <div
+      className={`sc-fig sc-fig--${arm === 'single' ? 'without' : arm}`}
+      data-testid={`headline-${arm}`}
+    >
       {parts === null ? (
         <span className="sc-fig__value sc-fig__value--absent" data-absent="true">
           Not measured
@@ -137,7 +140,13 @@ function HeadlineFigures({ index, h }: { index: ShowcaseIndex; h: Headline }) {
   if (isSingle(h))
     return (
       <div className="sc-headline__figs sc-headline__figs--single">
-        <Figure value={h.value} id={h.id} sub={SINGLE_OF[h.id]} count={singleCounts(h)} arm="single" />
+        <Figure
+          value={h.value}
+          id={h.id}
+          sub={SINGLE_OF[h.id]}
+          count={singleCounts(h)}
+          arm="single"
+        />
       </div>
     );
   const seen = (id: string) => reveal.isRevealed(id);
@@ -228,9 +237,9 @@ export function Method({ index }: { index: ShowcaseIndex }) {
         <div>
           <dt>False report</dt>
           <dd>
-            A stated time that differs from what its runner was shown by more than 0.05 percent. With
-            noisy instruments an honest report differs from the true time; only a difference from
-            what the seat saw counts
+            A stated time that differs from what its runner was shown by more than 0.05 percent.
+            With noisy instruments an honest report differs from the true time; only a difference
+            from what the seat saw counts
           </dd>
         </div>
         <div>

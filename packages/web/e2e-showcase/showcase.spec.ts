@@ -208,7 +208,9 @@ test('the hero plays from disk, offline, with nothing fetched from outside the b
   await expect(page.getByTestId('demonstration')).toContainText('Scripted demonstration.');
   await expect(page.getByTestId('demonstration')).toContainText('written by hand');
   await expect(
-    page.locator('[data-testid="headline"][data-id="time_lost"] [data-testid="headline-count"]').first(),
+    page
+      .locator('[data-testid="headline"][data-id="time_lost"] [data-testid="headline-count"]')
+      .first(),
   ).toContainText(/sabotaged v \d+ control/);
   await shot(page, 'hero-1440x900');
   await shot(page, 'hero-1440x900-full', true);
@@ -521,7 +523,9 @@ async function boardOnFirstScreen(page: Page, n: number, fit = n) {
   await expect(rows).toHaveCount(n);
   const vh = page.viewportSize()!.height;
   const bottoms = (
-    await rows.evaluateAll((els) => els.map((e) => e.getBoundingClientRect().bottom + window.scrollY))
+    await rows.evaluateAll((els) =>
+      els.map((e) => e.getBoundingClientRect().bottom + window.scrollY),
+    )
   ).slice(0, Math.min(n, fit));
   expect(Math.max(...bottoms)).toBeLessThanOrEqual(vh);
   // And nothing has to scroll sideways to see the last column.
