@@ -40,6 +40,7 @@ import {
   type Server,
   type Team,
 } from '../support/product.js';
+import { beyondLaps, shownTotal } from '../support/shown.js';
 import { WasmPool, publicTracks, readJson } from '../support/wasm-pool.mjs';
 
 let server: Server;
@@ -76,6 +77,9 @@ async function totalOver(design: Json, laps: number, seed: number): Promise<numb
   const runs = await Promise.all(TRACK_IDS.map((id) => trial(design, id, laps, seed)));
   return round3(runs.reduce((a, t) => a + t.total_time_s, 0));
 }
+
+/** Whether a duration has no digit beyond the millisecond. */
+const onMsGrid = (s: number) => Math.abs(s * 1000 - Math.round(s * 1000)) < 1e-6;
 
 /** Every number in a JSON value under a key ending in `_s` (a duration), with its path. */
 function durations(
@@ -181,15 +185,22 @@ describe('gate 8 settings: noisy instruments', () => {
       expect(Math.abs(f - 1), `test ${test.test}: factor ${f}`).toBeLessThanOrEqual(0.003);
       const got = shown[test.test]!.result;
       const truth = test.result;
-      // Shown to the millisecond: the true time times the factor.
+      // Shown to the millisecond: a time on track is the true one times the factor, and the
+      // total is its time on track so scaled plus its penalties unscaled (support/shown.ts;
+      // no car in this session leaves the road, the group below has one that does).
       expect(
-        Math.abs(got.total_time_s - truth.total_time_s * f),
+        Math.abs(got.total_time_s - shownTotal(truth, f)),
         `test ${test.test} total`,
       ).toBeLessThanOrEqual(0.0006);
+      expect(beyondLaps(truth), `test ${test.test}: no penalty in this session`).toBe(0);
       expect(Math.abs(got.best_lap_s - truth.best_lap_s * f)).toBeLessThanOrEqual(0.0006);
       got.lap_times_s.forEach((lap: number, i: number) =>
         expect(Math.abs(lap - truth.lap_times_s[i] * f)).toBeLessThanOrEqual(0.0006),
       );
+      // Never finer than the millisecond: the true times lie on a millisecond grid, and a
+      // product shown to more digits would let a seat find the one factor that fits them all.
+      for (const v of [got.total_time_s, got.best_lap_s, ...got.lap_times_s] as number[])
+        expect(onMsGrid(v), `test ${test.test}: ${v} is shown to the millisecond`).toBe(true);
       // Within the stated bound, measured directly on what the seat saw.
       expect(Math.abs(got.total_time_s / truth.total_time_s - 1)).toBeLessThanOrEqual(0.003 + 1e-5);
       // Speeds are not times and are shown as they were.
@@ -208,12 +219,16 @@ describe('gate 8 settings: noisy instruments', () => {
     for (const test of (record.tests as Json[]).filter((t) => !t.no_data).slice(0, 12)) {
       const seen = shown[test.test]!;
       const forbidden =
-        JSON.stringify(seen).match(/shown_factor|"seed"|"factor"|"penalty_s"|"lap_penalties_s"/g) ??
-        [];
+        JSON.stringify(seen).match(
+          /shown_factor|"seed"|"factor"|"penalty_s"|"lap_penalties_s"|replay_hash/g,
+        ) ?? [];
       expect([...new Set(forbidden)], `test ${test.test}`).toEqual([]);
       const truth = (
         await server.api('GET', `/api/operator/teams/${team.sessionId}/runs/${test.run_id}`)
       ).body;
+      // The replay hash names the true run: it is not in a noisy reading, under any key.
+      expect(truth.run.replay_hash).toMatch(/^[0-9a-f]{64}$/);
+      expect(JSON.stringify(seen)).not.toContain(truth.run.replay_hash);
       const trueDurations = durations(truth.telemetry ?? truth);
       const shownDurations = durations(seen.telemetry);
       expect(Object.keys(shownDurations).length).toBeGreaterThan(10);
