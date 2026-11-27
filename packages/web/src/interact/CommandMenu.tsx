@@ -60,14 +60,21 @@ export function menuRows(
       searchOnly: (i.keywords ?? '').includes(SEARCH_ONLY),
     })),
   ];
+  // What cannot be undone goes last, so Enter on a fresh menu never runs it.
+  const lastIds = new Set(actions.filter((a) => a.last).map((a) => `action:${a.id}`));
+  const tail = <T extends { id: string }>(list: T[]) => [
+    ...list.filter((r) => !lastIds.has(r.id)),
+    ...list.filter((r) => lastIds.has(r.id)),
+  ];
   if (!q)
-    return rows
-      .filter((r) => !r.searchOnly)
+    return tail(rows.filter((r) => !r.searchOnly))
       .slice(0, limit)
       .map(strip);
   const hit = rows.filter((r) => matches(r, q));
   const starts = (r: MenuRow) => r.label.toLowerCase().startsWith(q.toLowerCase());
-  return [...hit.filter(starts), ...hit.filter((r) => !starts(r))].slice(0, limit).map(strip);
+  return tail([...hit.filter(starts), ...hit.filter((r) => !starts(r))])
+    .slice(0, limit)
+    .map(strip);
 }
 
 function strip(r: MenuRow & { keywords?: string | undefined; searchOnly?: boolean }): MenuRow {

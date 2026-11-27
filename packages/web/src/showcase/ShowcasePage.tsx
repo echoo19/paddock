@@ -151,6 +151,7 @@ function Loaded({
       label: reveal.all ? 'Hide the briefs of teams not guessed' : 'Reveal all briefs',
       group: 'Teams',
       keywords: 'reveal truth briefs saboteur',
+      last: true,
       run: () => reveal.setAll(!reveal.all),
     },
   ]);
@@ -426,6 +427,7 @@ function Team({
             label: `Reveal ${row.name}'s brief without guessing`,
             group: 'Build',
             keywords: 'truth saboteur reveal',
+            last: true,
             run: () => reveal.show(row.session_id),
           },
         ],

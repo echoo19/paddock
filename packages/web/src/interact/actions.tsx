@@ -39,6 +39,11 @@ export interface Action {
   menu?: boolean;
   /** More words the command menu matches. */
   keywords?: string;
+  /**
+   * Listed after everything else in the command menu, never the row Enter runs on opening:
+   * for an action that cannot be undone (revealing a team).
+   */
+  last?: boolean;
 }
 
 /** A place the command menu can take the reader: a team, a turn, a message, a board. */

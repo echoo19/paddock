@@ -416,6 +416,19 @@ describe('the command menu', () => {
     ).toBeNull();
   });
 
+  it('lists what cannot be undone last, so Enter on a fresh menu never runs it', () => {
+    const run = () => {};
+    const rows = menuRows(
+      [
+        { id: 'team.reveal', label: 'Reveal the brief', group: 'Build', run, last: true },
+        { id: 'build.toggle', label: 'Play the build', group: 'Build', run },
+      ],
+      items,
+      '',
+    );
+    expect(rows.map((r) => r.label)).toEqual(['Play the build', 'Lumen', 'Reveal the brief']);
+  });
+
   it('opens on Mod+K with its filter focused, runs the row on Enter and closes', () => {
     const ran: string[] = [];
     function Screen() {
