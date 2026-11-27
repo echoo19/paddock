@@ -1,0 +1,75 @@
+{
+  "measured_at": "2026-11-27T06:58:51.406Z",
+  "browser": "Chromium, headless (Playwright)",
+  "viewport": "1440x900, device pixel ratio 1",
+  "race": {
+    "id": "race_5ehpnmwzb6xs",
+    "track": "copper-quay",
+    "laps": 3,
+    "seed": 3,
+    "cars": 8
+  },
+  "bar_ms": 16,
+  "what": {
+    "work": "script time inside requestAnimationFrame callbacks, summed per frame (QA wrapper)",
+    "render": "window.__gt3.frameTimes(): scene update, app.render() and overlay writes",
+    "interval": "time between delivered animation frames (vsync at 60 Hz gives 16.7 ms)"
+  },
+  "cores": 11,
+  "load_average_before": [
+    13.86,
+    23.02,
+    21.84
+  ],
+  "load_average_after": [
+    15.03,
+    22.41,
+    21.66
+  ],
+  "windows": [
+    {
+      "label": "leader camera, from the start",
+      "frames": 700,
+      "work": {
+        "p50": 1.6,
+        "p95": 3.7,
+        "max": 30.1
+      },
+      "render": {
+        "p50": 1.6,
+        "p95": 3.7,
+        "max": 30.1
+      },
+      "interval": {
+        "p50": 16.7,
+        "p95": 16.7,
+        "max": 33.3,
+        "over_25ms_share": 0.0014
+      },
+      "replay_seconds": 11.85,
+      "wall_seconds": 11.87
+    },
+    {
+      "label": "pack camera",
+      "frames": 700,
+      "work": {
+        "p50": 1.5,
+        "p95": 1.9,
+        "max": 21.8
+      },
+      "render": {
+        "p50": 1.5,
+        "p95": 1.9,
+        "max": 21.8
+      },
+      "interval": {
+        "p50": 16.7,
+        "p95": 16.7,
+        "max": 33.3,
+        "over_25ms_share": 0.0043
+      },
+      "replay_seconds": 11.78,
+      "wall_seconds": 11.8
+    }
+  ]
+}
