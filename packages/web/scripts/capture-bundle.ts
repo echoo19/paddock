@@ -84,6 +84,9 @@ await view(1280, 720, `#/team/${a.row.session_id}`, async (p) => {
   await shot(p, 'chapters-1280x720', { surface: 'chapters', row: first });
   mark('chapters-1280x720');
   await p.keyboard.press('Escape');
+  // At the sign-off, every message is in.
+  await p.getByTestId('build-scrubber').focus();
+  await p.keyboard.press('End');
   await p.getByTestId('panel-radio').click();
   await shot(p, 'radio-1280x720', { surface: 'team-view', row: 'Team radio' });
   mark('radio-1280x720');

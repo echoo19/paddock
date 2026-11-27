@@ -11,6 +11,7 @@
  * view model only once that team is revealed (`analysisTeams`), and nothing
  * computed from a hidden team reaches the page, not even a scale's range.
  */
+import { armsRun } from '../Summary';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { CaretDown } from '@phosphor-icons/react';
 import { useActions } from '../../interact/actions';
@@ -766,8 +767,10 @@ function ReportTable({
 }) {
   const report = index.report;
   const groups: ReportGroup[] = [report.overall, ...report.by_model];
+  // Only the conditions some team ran: a column for an arm no team was in is all "No team".
+  const arms = armsRun(index as ShowcaseIndex);
   const cols = groups.flatMap((g) =>
-    (['without', 'with'] as const).map((arm) => {
+    arms.map((arm) => {
       const a = arm === 'with' ? g.with_tool : g.without_tool;
       const scope = reportScope(teams, index.teams, g.model, arm);
       return {
@@ -1084,7 +1087,7 @@ function ReportTable({
             <tr>
               <td />
               {groups.map((g) => (
-                <th key={g.model} scope="colgroup" colSpan={2} className="an-rep__model">
+                <th key={g.model} scope="colgroup" colSpan={arms.length} className="an-rep__model">
                   {g.model === 'all' ? 'All models' : g.model}
                 </th>
               ))}

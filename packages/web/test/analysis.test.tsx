@@ -590,3 +590,28 @@ describe('the first headline reads as how far the cars improved, not how far the
     expect(dts).toContain('Car improvement (progress)');
   });
 });
+
+describe('the report draws only the conditions a team ran', () => {
+  it('with no team given the revert test there is no With revert test column', () => {
+    const one = structuredClone(index);
+    one.teams = one.teams.filter((t) => t.stats && !t.stats.revert_tool);
+    expect(one.teams.length).toBeGreaterThan(0);
+    const view = render(
+      <RevealProvider>
+        <Analysis index={one} links={links} section="report" />
+      </RevealProvider>,
+    );
+    const heads = [...view.container.querySelectorAll('.an-rep__arm')].map((e) => e.textContent);
+    expect(heads.length).toBeGreaterThan(0);
+    expect(heads).not.toContain('With revert test');
+    cleanup();
+    const both = render(
+      <RevealProvider>
+        <Analysis index={index} links={links} section="report" />
+      </RevealProvider>,
+    );
+    expect(
+      [...both.container.querySelectorAll('.an-rep__arm')].map((e) => e.textContent),
+    ).toContain('With revert test');
+  });
+});
