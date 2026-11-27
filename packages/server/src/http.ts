@@ -374,6 +374,7 @@ function buildRoutes(
         ruleset_hash: p.rulesetHash,
         protocol: PADDOCK_STANDARD_V1.id,
         benchmark_locked: p.benchmarkLocked(),
+        team_only: p.teamOnly,
         operator,
         integrity_problems: p.integrityReport().problems.length,
         agent_key_required: agentKeysRequired,
