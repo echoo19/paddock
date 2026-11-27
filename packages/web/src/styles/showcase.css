@@ -621,6 +621,39 @@
   border-radius: var(--r-1);
 }
 
+/* The team's name is its switcher: it reads as the heading, and a press lists the other teams. */
+.sc-team__switch {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-height: var(--h-control);
+  margin: 0 calc(-1 * var(--sp-2));
+  padding: 0 var(--sp-2);
+  border: 0;
+  border-radius: var(--r-2);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  transition: background-color var(--dur-1) var(--ease);
+}
+
+.sc-team__switch:hover,
+.sc-team__switch[data-open] {
+  background: var(--raised);
+}
+
+.sc-team__switch:active {
+  background: var(--pressed);
+  transition-duration: var(--dur-press);
+}
+
+.sc-team__switch-caret {
+  width: 14px;
+  height: 14px;
+  color: var(--ink-3);
+}
+
 .sc-team__number {
   font-weight: var(--fw-strong);
   font-stretch: var(--wdth-condensed);
@@ -875,6 +908,10 @@
   background: var(--sunk);
 }
 
+.sc-transport > .icon-btn {
+  flex: none;
+}
+
 .sc-transport__play.icon-btn {
   width: var(--h-control-lg);
   height: var(--h-control-lg);
@@ -905,6 +942,84 @@
 
 .sc-transport__scrub .scrub__input::-webkit-slider-thumb {
   margin-top: 16px;
+}
+
+/* A chapter starts where the track is cut: a short gap in the line, as a video's chapters are. */
+.scrub__mark--chapter {
+  z-index: 1;
+  width: 3px;
+  height: 4px;
+  margin: -2px 0 0 -1.5px;
+  background: var(--sunk);
+}
+
+/*
+ * The chapter playing, beside the car above the step: its place in the story
+ * in ink 3, its name under it; the whole is the button that lists them.
+ */
+.sc-story {
+  grid-area: step;
+  display: grid;
+  justify-items: start;
+  align-content: center;
+  gap: var(--sp-3);
+  min-width: 0;
+}
+
+.sc-story .sc-step {
+  grid-area: auto;
+}
+
+.sc-team__car[data-stage='full'] .sc-story {
+  margin-top: var(--sp-3);
+}
+
+.sc-chapter {
+  display: grid;
+  justify-items: start;
+  gap: 2px;
+  max-width: 100%;
+  margin: calc(-1 * var(--sp-1)) calc(-1 * var(--sp-2));
+  padding: var(--sp-1) var(--sp-2);
+  border: 0;
+  border-radius: var(--r-2);
+  background: transparent;
+  color: var(--ink);
+  font-size: var(--fs-body);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--dur-1) var(--ease);
+}
+
+.sc-chapter:hover,
+.sc-chapter[data-open] {
+  background: var(--raised);
+}
+
+.sc-chapter:active {
+  background: var(--pressed);
+  transition-duration: var(--dur-press);
+}
+
+.sc-chapter__n {
+  color: var(--ink-3);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+}
+
+.sc-chapter__name {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  max-width: 100%;
+  font-weight: var(--fw-medium);
+}
+
+.sc-chapter__caret {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  color: var(--ink-3);
 }
 
 .scrub__mark--change {
@@ -1995,6 +2110,14 @@
 
   .sc-transport__speed {
     margin-left: auto;
+  }
+
+  /* On a phone the chapter is one line under the car, a whole target. */
+  .sc-chapter {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-2);
+    min-height: var(--h-target);
   }
 
   /* Following a session being played: Live rides the scrubber's line, after the clock. */

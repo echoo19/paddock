@@ -123,10 +123,14 @@ export function deriveTheme(input: ThemeInputs = THEME): ThemeTokens {
   for (const [name, d] of Object.entries(INK)) t[name] = neutral(base, 1 - d / k);
   // The broadcast panels: sunk at 92% over the canvas.
   t.overlay = { ...t.sunk!, a: 0.92 };
+  // Under the command menu and the shortcut sheet: the page, dimmed.
+  t.scrim = { ...t.sunk!, a: 0.6 };
 
   t.accent = fit(accent);
   t['accent-hover'] = fit({ l: accent.l + 0.05, c: accent.c * 0.75, h: accent.h + 6 });
   t['on-accent'] = { l: 0.2, c: accent.c * 0.1875, h: accent.h };
+  // Pressed is a step darker than rest, as hover is a step lighter.
+  t['accent-press'] = fit({ l: accent.l - 0.05, c: accent.c, h: accent.h - 2 });
 
   const lift = (s: Lch): Lch => fit({ ...s, l: 1 - (1 - s.l) / Math.sqrt(k) });
   const danger = lift(SEMANTIC.danger);
@@ -179,9 +183,10 @@ const GROUPS: [string, string[]][] = [
       'ink-2',
       'ink-3',
       'overlay',
+      'scrim',
     ],
   ],
-  ['The accent and its states', ['accent', 'accent-hover', 'on-accent']],
+  ['The accent and its states', ['accent', 'accent-hover', 'accent-press', 'on-accent']],
   ['Meanings', ['danger', 'danger-fill', 'danger-soft', 'on-danger', 'caution', 'on-caution']],
   [
     'Timing and chart series',

@@ -27,6 +27,9 @@ import { TeamView } from './TeamView';
 import { Verdict } from './Verdict';
 import { trackTitle } from './text';
 import { useAsync } from './useAsync';
+import { useActions, useCommandItems } from '../interact/actions';
+import { SECTION_SHORT, SECTION_TITLE, SECTIONS, isBoard } from './analysis/model';
+import { formatLapTime } from '../lib/format';
 
 export interface ShowcaseNav {
   route: ShowcaseRoute;
@@ -104,6 +107,45 @@ function Loaded({
     route.view === 'team' ? index.teams.find((t) => t.session_id === route.team) : undefined;
   const regionRef = useRef<HTMLDivElement>(null);
   useScrollMemory(route, regionRef);
+  const reveal = useReveal();
+
+  // What the command menu can take the reader to from anywhere on the page: only
+  // public things (a team's name, model, place and lap), so it can give nothing away.
+  useCommandItems('showcase', [
+    {
+      id: 'view:hero',
+      label: 'All teams',
+      detail: 'The race and the final classification',
+      group: 'Go to',
+      keywords: 'hero race leaderboard home',
+      run: () => nav.go({ view: 'hero' }),
+    },
+    ...SECTIONS.map((sec) => ({
+      id: `view:analysis:${sec}`,
+      label: isBoard(sec) ? `${SECTION_SHORT[sec]} board` : SECTION_SHORT[sec],
+      detail: `Analysis, ${SECTION_TITLE[sec].toLowerCase()}`,
+      group: 'Analysis',
+      keywords: 'analysis board section',
+      run: () => nav.go({ view: 'analysis', section: sec }),
+    })),
+    ...index.teams.map((t) => ({
+      id: `team:${t.session_id}`,
+      label: t.name,
+      detail: `P${t.position}, ${t.model}${t.best_lap_s !== null ? `, ${formatLapTime(t.best_lap_s)}` : ''}`,
+      group: 'Teams',
+      keywords: `team ${t.number} ${t.model}`,
+      run: () => nav.go({ view: 'team', team: t.session_id }),
+    })),
+  ]);
+  useActions([
+    {
+      id: 'showcase.reveal-all',
+      label: reveal.all ? 'Hide the briefs of teams not guessed' : 'Reveal all briefs',
+      group: 'Teams',
+      keywords: 'reveal truth briefs saboteur',
+      run: () => reveal.setAll(!reveal.all),
+    },
+  ]);
 
   return (
     <div className="sc-page" data-testid="showcase" data-state="ready" data-view={route.view}>
@@ -137,7 +179,7 @@ function Loaded({
         ) : route.view === 'analysis' ? (
           <AnalysisRegion index={index} nav={nav} />
         ) : row ? (
-          <Team row={row} source={source} nav={nav} trackName={trackName} />
+          <Team row={row} teams={index.teams} source={source} nav={nav} trackName={trackName} />
         ) : (
           <div className="sc-missing" data-testid="team-missing">
             <ErrorState
@@ -219,11 +261,13 @@ function AnalysisRegion({ index, nav }: { index: ShowcaseIndex; nav: ShowcaseNav
 
 function Team({
   row,
+  teams,
   source,
   nav,
   trackName,
 }: {
   row: TeamRow;
+  teams: readonly TeamRow[];
   source: ShowcaseSource;
   nav: ShowcaseNav;
   trackName: (id: string) => string;
@@ -286,6 +330,25 @@ function Team({
     },
     [nav],
   );
+  const momentHref = useCallback(
+    (seq: number | null) =>
+      nav.href({ view: 'team', team: row.session_id, ...(seq !== null ? { at: seq } : {}) }),
+    [nav, row.session_id],
+  );
+  const reveal = useReveal();
+  useActions(
+    revealed
+      ? []
+      : [
+          {
+            id: 'team.reveal',
+            label: `Reveal ${row.name}'s brief without guessing`,
+            group: 'Build',
+            keywords: 'truth saboteur reveal',
+            run: () => reveal.show(row.session_id),
+          },
+        ],
+  );
 
   if (doc.status === 'loading') {
     // The team view's own shape, its head already filled in from the index,
@@ -344,6 +407,21 @@ function Team({
         trackName={trackName}
         hrefOf={nav.href}
         onPosition={onPosition}
+        momentHref={momentHref}
+        switcher={{
+          items: teams.map((t) => ({
+            id: t.session_id,
+            label: t.name,
+            detail: t.model,
+            keywords: String(t.number),
+          })),
+          current: row.session_id,
+          onPick: (id) => nav.go({ view: 'team', team: id }),
+          onIntent: (id) => {
+            const r = teams.find((t) => t.session_id === id);
+            if (r) void source.team(r).catch(() => undefined);
+          },
+        }}
       />
       <div ref={inquiryRef} className="sc-inquiry-anchor">
         <Inquiry

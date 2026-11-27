@@ -226,11 +226,15 @@ describe('no decoration on chrome', () => {
   });
 
   it('shadows only on floating layers, and only the shadow tokens', () => {
-    const floating = /^\.(race-builder|results|chart__tip)$/;
+    // Level 2 and 3 (DESIGN.md 2.5): the dock, the results, the chart tooltip, and the
+    // interaction layer's floating surfaces (section 14).
+    const floating = /^\.(race-builder|results|chart__tip|tip|pop|cmdk|sheet|toast)$/;
     const bad = decls
       .filter((d) => d.prop === 'box-shadow')
       .filter(
-        (d) => !floating.test(d.selector) || !/^var\(--shadow-(float|overlay)\)$/.test(d.value),
+        (d) =>
+          !d.selector.split(',').every((s) => floating.test(s.trim())) ||
+          !/^var\(--shadow-(float|overlay)\)$/.test(d.value),
       )
       .map((d) => `${d.file} ${d.selector}: ${d.value}`);
     expect(bad).toEqual([]);

@@ -6,7 +6,8 @@ import { RevealProvider } from './showcase/reveal';
 import { useEffect, useMemo, useState } from 'react';
 import { chooseDataSource, type DataSource } from './data';
 import { DataProvider, useData, useLiveEvents, useResource } from './data/hooks';
-import { Link, useRoute, type Route } from './lib/router';
+import { Link, navigate, useRoute, type Route } from './lib/router';
+import { useCommandItems } from './interact/actions';
 import { EntryScreen } from './screens/EntryScreen';
 import { GarageScreen } from './screens/GarageScreen';
 import { HomeScreen } from './screens/HomeScreen';
@@ -18,6 +19,7 @@ import { IntegrityBanner } from './components/IntegrityBanner';
 import { Wordmark } from './components/Wordmark';
 import { SignedOutScreen } from './screens/SignedOutScreen';
 import { RateLimitedScreen } from './screens/RateLimitedScreen';
+import { CommandButton, InteractionRoot } from './interact/Interact';
 import { FileX, IconContext, LockSimple } from '@phosphor-icons/react';
 import type { HealthResponse } from '@gt3/shared';
 import type { Resource } from './data/hooks';
@@ -35,7 +37,9 @@ export function App({ source }: { source?: DataSource }) {
   return (
     <IconContext.Provider value={ICONS}>
       <DataProvider source={ds}>
-        <Gate />
+        <InteractionRoot>
+          <Gate />
+        </InteractionRoot>
       </DataProvider>
     </IconContext.Provider>
   );
@@ -126,6 +130,16 @@ function Shell({ health }: { health: Resource<HealthResponse> }) {
   useLiveEvents((e) => {
     if (e.type === 'session_started') setSawLive(true);
   });
+  useCommandItems(
+    'app-nav',
+    [...NAV, ...(ds.kind === 'fixtures' ? [SHOWCASE_NAV] : [])].map((item) => ({
+      id: `nav:${item.testId}`,
+      label: item.label,
+      group: 'Go to',
+      keywords: 'go screen page',
+      run: () => navigate(item.to.name === 'race' ? { name: 'race', id: 'sample' } : item.to),
+    })),
+  );
   const liveCount = Math.max(
     sessions.status === 'ok' ? sessions.data.filter((s) => s.status === 'active').length : 0,
     sawLive ? 1 : 0,
@@ -204,6 +218,7 @@ function Shell({ health }: { health: Resource<HealthResponse> }) {
           })}
         </nav>
         <span className="nav__spacer" />
+        <CommandButton className="nav__cmd" />
         {health.status === 'ok' && health.data.benchmark_locked ? (
           <span
             className="nav__lock"

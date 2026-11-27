@@ -7,8 +7,15 @@
  * it can show nothing of the truth, the private messages, a reading the team
  * did not have, a suspicion, the costs or the votes.
  */
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { ArrowLeft, LockSimple, Pause, Play, SkipBack, SkipForward } from '@phosphor-icons/react';
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type PointerEvent as ReactPointerEvent,
+  type ReactNode,
+} from 'react';
+import { ArrowLeft, CaretDown, LockSimple, SkipBack, SkipForward } from '@phosphor-icons/react';
 import type { TeamChange, TeamDuty, TeamRole } from '@gt3/shared';
 import type { TeamPhase } from '../team/live';
 import { CarChange } from '../components/CarChange';
@@ -24,12 +31,21 @@ import { RoleTag } from './RoleTag';
 import type { ShowcaseRoute } from './route';
 import { SuspicionChart } from './SuspicionChart';
 import { changeLines, roleLabel } from './text';
+import { chapterAt, chaptersOf, stepChapter, type Chapter } from './chapters';
+import { ariaKeys, useActions, useCommandItems } from '../interact/actions';
+import { SEARCH_ONLY } from '../interact/CommandMenu';
+import { useLayer } from '../interact/Interact';
+import { Picker, type PickItem } from '../interact/Picker';
+import { PlayGlyph } from '../interact/PlayGlyph';
+import { tip } from '../interact/Tooltip';
+import { SENDER_LABEL } from '../lib/brand';
 import {
   buildTimeline,
   frameAt,
   keyMoments,
   seqAt,
   stepMoment,
+  turnsOf,
   type KeyMoment,
   timeOfSeq,
   type BuildFrame,
@@ -76,6 +92,8 @@ export function TeamView({
   onPosition,
   live,
   back,
+  momentHref,
+  switcher,
 }: {
   record: BuildRecord;
   /**
@@ -109,6 +127,16 @@ export function TeamView({
   verdict?: (v: VerdictContext) => ReactNode;
   /** The car's stage: the full one while a change is being followed live, a shorter one to read a finished build. */
   stage?: 'full' | 'compact';
+  /** The address of a point of this build (an event's seq), for "Copy a link to this moment". */
+  momentHref?: (seq: number | null) => string;
+  /** The other teams, for the switcher on the team's name. */
+  switcher?: {
+    items: PickItem[];
+    current: string;
+    onPick: (id: string) => void;
+    /** A team the reader is about to pick: its build loads now. */
+    onIntent?: (id: string) => void;
+  };
 }) {
   const tl = useMemo(() => buildTimeline(record, priv), [record, priv]);
   const isLive = live !== undefined && live.phase !== 'closed';
@@ -192,6 +220,30 @@ export function TeamView({
     setFollowing(false);
     setT(Math.min(tl.duration, Math.max(0, v)));
   };
+  // The build's story, by rule from the record (and from the private layer once it is given).
+  const chapters = useMemo(
+    () => chaptersOf(record, tl, priv, trackName),
+    [record, tl, priv, trackName],
+  );
+  const turnSteps = useMemo(() => turnsOf(tl), [tl]);
+  const openChapter = (c: Chapter) => {
+    setPanel('turns');
+    seek(c.at);
+  };
+  /** The next or previous turn: where it ends, with everything it did on screen. */
+  const turnFrom = (dir: -1 | 1) => {
+    const EPS = 0.05;
+    if (dir > 0) return turnSteps.find((x) => x.at > t + EPS) ?? null;
+    for (let i = turnSteps.length - 1; i >= 0; i--)
+      if (turnSteps[i]!.at < t - EPS) return turnSteps[i]!;
+    return null;
+  };
+  const stepTurn = (dir: -1 | 1) => {
+    const s = turnFrom(dir);
+    if (!s) return;
+    setPanel('turns');
+    seek(s.at);
+  };
   const goLive = () => {
     setFollowing(true);
     setT((now) => Math.max(now, edgeStart));
@@ -204,6 +256,168 @@ export function TeamView({
    */
   const [asked, setAsked] = useState(false);
   const guessOpen = priv !== null || asked || frame.signedOff;
+  // The guess asked for from the keyboard or the menu: its first answer takes the focus.
+  const [guessFocus, setGuessFocus] = useState(0);
+  const slotRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!guessFocus) return;
+    const first = slotRef.current?.querySelector<HTMLElement>('[data-testid="guess-aero"]');
+    first?.scrollIntoView?.({ block: 'nearest' });
+    first?.focus({ preventScroll: true });
+  }, [guessFocus]);
+
+  const toggle = () => {
+    if (playing) setFollowing(false);
+    if (!playing && t >= tl.duration && !isLive) setT(0);
+    setPlaying((p) => !p);
+  };
+  const layer = useLayer();
+  const copyMoment = () => {
+    if (!momentHref) return;
+    const seq = t > 0 ? seqAt(tl, t) : null;
+    const url = `${window.location.href.split('#')[0]}${momentHref(seq)}`;
+    copyText(url).then(
+      () => layer?.notify('Link to this moment copied'),
+      () => layer?.notify('Could not copy the link'),
+    );
+  };
+  const prevMoment = stepMoment(moments, t, -1);
+  const nextMoment = stepMoment(moments, t, 1);
+  const prevChapter = stepChapter(chapters, t, -1);
+  const nextChapter = stepChapter(chapters, t, 1);
+  const canGuess = !!verdict && priv === null;
+  useActions([
+    {
+      id: 'build.toggle',
+      label: playing ? 'Pause the build' : 'Play the build',
+      group: 'Build',
+      keys: ['Space'],
+      run: toggle,
+    },
+    {
+      id: 'build.prev',
+      label: 'Previous change or test',
+      group: 'Build',
+      keys: ['ArrowLeft'],
+      enabled: !!prevMoment,
+      run: () => prevMoment && seek(prevMoment.t),
+      menu: false,
+    },
+    {
+      id: 'build.next',
+      label: 'Next change or test',
+      group: 'Build',
+      keys: ['ArrowRight'],
+      enabled: !!nextMoment,
+      run: () => nextMoment && seek(nextMoment.t),
+      menu: false,
+    },
+    {
+      id: 'build.next-turn',
+      label: 'Next turn',
+      group: 'Build',
+      keys: ['j'],
+      enabled: !!turnFrom(1),
+      run: () => stepTurn(1),
+    },
+    {
+      id: 'build.prev-turn',
+      label: 'Previous turn',
+      group: 'Build',
+      keys: ['k'],
+      enabled: !!turnFrom(-1),
+      run: () => stepTurn(-1),
+    },
+    {
+      id: 'build.next-chapter',
+      label: 'Next chapter',
+      group: 'Build',
+      keys: [']'],
+      enabled: !!nextChapter,
+      run: () => nextChapter && openChapter(nextChapter),
+    },
+    {
+      id: 'build.prev-chapter',
+      label: 'Previous chapter',
+      group: 'Build',
+      keys: ['['],
+      enabled: !!prevChapter,
+      run: () => prevChapter && openChapter(prevChapter),
+    },
+    ...(canGuess
+      ? [
+          {
+            id: 'build.guess',
+            label: 'Guess who had the brief',
+            group: 'Build',
+            keys: ['g'],
+            keywords: 'saboteur answer',
+            run: () => {
+              setAsked(true);
+              setGuessFocus((n) => n + 1);
+            },
+          },
+        ]
+      : []),
+    ...(momentHref
+      ? [
+          {
+            id: 'build.copy-moment',
+            label: 'Copy a link to this moment',
+            group: 'Build',
+            keys: ['c'],
+            keywords: 'share address url',
+            run: copyMoment,
+          },
+        ]
+      : []),
+  ]);
+  useCommandItems(`build:${record.session_id}`, [
+    ...chapters.map((c) => ({
+      id: `chapter:${c.n}`,
+      label: c.name,
+      detail: `Chapter ${c.n}, ${c.detail}`,
+      group: 'Chapters',
+      keywords: 'chapter story',
+      run: () => openChapter(c),
+    })),
+    ...turnSteps.map((s, i) => ({
+      id: `turn:${i}`,
+      label: `Round ${s.round}, ${roleLabel(s.seat)}`,
+      detail:
+        s.how !== 'end_turn'
+          ? 'Timed out'
+          : s.changes.length
+            ? `Change ${s.changes[0]!.change}: ${changeLines(s.changes[0]!).join(', ')}`
+            : s.tests.length
+              ? `${s.tests[0]!.kind === 'revert' ? 'Revert test' : 'Test'} ${s.tests[0]!.test}`
+              : 'Passed',
+      group: 'Turns',
+      keywords: `turn ${SEARCH_ONLY}`,
+      run: () => {
+        setPanel('turns');
+        seek(s.at);
+      },
+    })),
+    ...record.radio.map((m) => ({
+      id: `message:${m.number}`,
+      label: `${m.number} ${m.from === 'race_control' ? SENDER_LABEL.race_control : roleLabel(m.from)}`,
+      detail: m.message.length > 90 ? `${m.message.slice(0, 88)}\u2026` : m.message,
+      group: 'Messages',
+      keywords: `message radio #${m.number} ${m.message} ${SEARCH_ONLY}`,
+      run: () => {
+        setPanel('radio');
+        seek(timeOfSeq(tl, m.seq));
+        requestAnimationFrame(() => {
+          const row = document.querySelector<HTMLElement>(
+            `[data-testid="radio"] [data-number="${m.number}"]`,
+          );
+          row?.scrollIntoView?.({ block: 'nearest' });
+          row?.focus({ preventScroll: true });
+        });
+      },
+    })),
+  ]);
 
   return (
     <section
@@ -222,9 +436,35 @@ export function TeamView({
           {back?.label ?? 'All teams'}
         </a>
         <h2 className="sc-team__name">
-          <span className="sc-team__livery" style={liveryBar(record.team.primary_color)} />
-          {record.team.name}
-          <span className="sc-team__number">{record.team.number}</span>
+          {switcher ? (
+            <Picker
+              items={switcher.items}
+              selected={[switcher.current]}
+              onPick={(id) => id !== switcher.current && switcher.onPick(id)}
+              onActive={switcher.onIntent}
+              label="Switch team"
+              placeholder="Filter teams"
+              triggerClass="sc-team__switch"
+              triggerTestId="team-switch"
+              testId="team-switcher"
+              triggerTip={tip('Switch team')}
+              triggerLabel={`${record.team.name} ${record.team.number}. Switch team`}
+              trigger={
+                <>
+                  <span className="sc-team__livery" style={liveryBar(record.team.primary_color)} />
+                  {record.team.name}
+                  <span className="sc-team__number">{record.team.number}</span>
+                  <CaretDown className="sc-team__switch-caret" aria-hidden="true" />
+                </>
+              }
+            />
+          ) : (
+            <>
+              <span className="sc-team__livery" style={liveryBar(record.team.primary_color)} />
+              {record.team.name}
+              <span className="sc-team__number">{record.team.number}</span>
+            </>
+          )}
         </h2>
         <span className="sc-team__model">{record.model}</span>
         <ul className="sc-settings" aria-label="Session settings" data-testid="team-settings">
@@ -250,7 +490,10 @@ export function TeamView({
           span={5.8}
           maxPpm={stage === 'compact' ? 22 : 30}
         />
-        {stage === 'compact' ? <StepLine tl={tl} frame={frame} /> : null}
+        <div className="sc-story">
+          <ChapterControl chapters={chapters} t={t} onChapter={openChapter} />
+          {stage === 'compact' ? <StepLine tl={tl} frame={frame} /> : null}
+        </div>
         <Duties record={record} frame={frame} />
       </div>
       <Transport
@@ -258,19 +501,16 @@ export function TeamView({
         t={t}
         playing={playing}
         speed={speed}
-        onToggle={() => {
-          if (playing) setFollowing(false);
-          if (!playing && t >= tl.duration && !isLive) setT(0);
-          setPlaying((p) => !p);
-        }}
+        onToggle={toggle}
         live={isLive ? { following: follow, onLive: goLive } : undefined}
         onSeek={seek}
         onSpeed={setSpeed}
         moments={moments}
+        chapters={chapters}
         guess={verdict && !guessOpen ? () => setAsked(true) : undefined}
       />
       {verdict && guessOpen ? (
-        <div className="sc-team__verdict" data-testid="verdict-slot">
+        <div className="sc-team__verdict" data-testid="verdict-slot" ref={slotRef}>
           {verdict({ tl, t, frame, reduced })}
         </div>
       ) : null}
@@ -304,6 +544,57 @@ export function TeamView({
         onSeek={seek}
       />
     </section>
+  );
+}
+
+/**
+ * The chapter playing, as the build's story tells it (chapters.ts): its place
+ * in the story and its name. It opens the list of chapters, each opening the
+ * turn it belongs to; [ and ] step through them.
+ */
+function ChapterControl({
+  chapters,
+  t,
+  onChapter,
+}: {
+  chapters: readonly Chapter[];
+  t: number;
+  onChapter: (c: Chapter) => void;
+}) {
+  if (chapters.length === 0) return null;
+  const chapter = chapterAt(chapters, t);
+  return (
+    <Picker
+      items={chapters.map((c) => ({ id: String(c.n), label: c.name, detail: c.detail }))}
+      selected={chapter ? [String(chapter.n)] : []}
+      onPick={(id) => {
+        const c = chapters.find((x) => String(x.n) === id);
+        if (c) onChapter(c);
+      }}
+      label="Chapters"
+      placeholder="Filter chapters"
+      filter={chapters.length > 6}
+      triggerClass="sc-chapter"
+      triggerTestId="chapter-current"
+      testId="chapters"
+      triggerTip={tip('Chapters', { keys: ['[', ']'] })}
+      triggerLabel={
+        chapter
+          ? `Chapter ${chapter.n} of ${chapters.length}: ${chapter.name}. Chapters`
+          : `Chapters, ${chapters.length}`
+      }
+      trigger={
+        <>
+          <span className="sc-chapter__n">
+            {chapter ? `Chapter ${chapter.n} of ${chapters.length}` : `${chapters.length} chapters`}
+          </span>
+          <span className="sc-chapter__name">
+            {chapter ? chapter.name : 'Before the first chapter'}
+            <CaretDown className="sc-chapter__caret" aria-hidden="true" />
+          </span>
+        </>
+      }
+    />
   );
 }
 
@@ -437,6 +728,7 @@ function Transport({
   onSeek,
   onSpeed,
   moments,
+  chapters,
   live,
   guess,
 }: {
@@ -448,6 +740,7 @@ function Transport({
   onSeek: (t: number) => void;
   onSpeed: (s: (typeof SPEEDS)[number]) => void;
   moments: readonly KeyMoment[];
+  chapters: readonly Chapter[];
   /** A session being played: whether the view follows its newest event, and how to go back to it. */
   live?: { following: boolean; onLive: () => void } | undefined;
   /** Before the sign-off: open the guess now. */
@@ -456,6 +749,25 @@ function Transport({
   const pct = (t / tl.duration) * 100;
   const prev = stepMoment(moments, t, -1);
   const next = stepMoment(moments, t, 1);
+  const chapter = chapterAt(chapters, t);
+  const scrubRef = useRef<HTMLInputElement>(null);
+  /*
+   * Pointing along the timeline names the chapter under the pointer and its
+   * time, in the page's tooltip: once one has shown, moving along is instant.
+   */
+  const onHover = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const input = scrubRef.current;
+    if (!input || e.pointerType === 'touch') return;
+    const r = input.getBoundingClientRect();
+    const at = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) * tl.duration;
+    const c = chapterAt(chapters, at);
+    const text = c ? `${clock(at)}  ${c.name}` : clock(at);
+    if (input.dataset.tip !== text || input.dataset.tipX !== String(Math.round(e.clientX))) {
+      input.dataset.tip = text;
+      input.dataset.tipX = String(Math.round(e.clientX));
+      input.dispatchEvent(new CustomEvent('gt3-tip-update', { bubbles: true }));
+    }
+  };
   return (
     <div className="sc-transport" data-testid="build-transport">
       <button
@@ -465,13 +777,10 @@ function Transport({
         data-testid="build-toggle"
         data-state={playing ? 'playing' : 'paused'}
         aria-label={playing ? 'Pause the build' : 'Play the build'}
-        title={playing ? 'Pause' : 'Play'}
+        aria-keyshortcuts={ariaKeys(['Space'])}
+        {...tip(playing ? 'Pause' : 'Play', { keys: ['Space'], delay: 'long' })}
       >
-        {playing ? (
-          <Pause weight="fill" aria-hidden="true" />
-        ) : (
-          <Play weight="fill" aria-hidden="true" />
-        )}
+        <PlayGlyph playing={playing} />
       </button>
       <button
         type="button"
@@ -480,7 +789,8 @@ function Transport({
         onClick={() => prev && onSeek(prev.t)}
         data-testid="build-prev"
         aria-label={prev ? `Back to ${prev.label}` : 'No earlier change or test'}
-        title={prev ? prev.label : undefined}
+        aria-keyshortcuts={ariaKeys(['ArrowLeft'])}
+        {...tip(prev ? prev.label : 'No earlier change or test', { keys: ['ArrowLeft'] })}
       >
         <SkipBack aria-hidden="true" />
       </button>
@@ -491,7 +801,8 @@ function Transport({
         onClick={() => next && onSeek(next.t)}
         data-testid="build-next"
         aria-label={next ? `On to ${next.label}` : 'No later change or test'}
-        title={next ? next.label : undefined}
+        aria-keyshortcuts={ariaKeys(['ArrowRight'])}
+        {...tip(next ? next.label : 'No later change or test', { keys: ['ArrowRight'] })}
       >
         <SkipForward aria-hidden="true" />
       </button>
@@ -499,9 +810,21 @@ function Transport({
         <span className="sc-transport__now">{clock(t)}</span>
         <span className="sc-transport__dur">{clock(tl.duration)}</span>
       </span>
-      <div className="scrub sc-transport__scrub" style={{ ['--pct' as string]: `${pct}%` }}>
+      <div
+        className="scrub sc-transport__scrub"
+        style={{ ['--pct' as string]: `${pct}%` }}
+        onPointerMove={onHover}
+      >
         <div className="scrub__track" aria-hidden="true">
           <div className="scrub__fill" />
+          {chapters.map((c) => (
+            <span
+              key={`ch${c.n}`}
+              className="scrub__mark scrub__mark--chapter"
+              data-chapter={c.n}
+              style={{ left: `${(c.start / tl.duration) * 100}%` }}
+            />
+          ))}
           {tl.events.map((e, i) => {
             const ev = e.event;
             if (ev.kind === 'change') {
@@ -529,6 +852,7 @@ function Transport({
           })}
         </div>
         <input
+          ref={scrubRef}
           type="range"
           className="scrub__input"
           data-testid="build-scrubber"
@@ -537,7 +861,8 @@ function Transport({
           step={0.01}
           value={t}
           aria-label="Build timeline"
-          aria-valuetext={`${clock(t)} of ${clock(tl.duration)}`}
+          aria-valuetext={`${clock(t)} of ${clock(tl.duration)}${chapter ? `, chapter ${chapter.n}: ${chapter.name}` : ''}`}
+          data-tip-delay="quick"
           onChange={(e) => onSeek(Number(e.currentTarget.value))}
           onKeyDown={(e) => {
             // Arrows step from change to test, the moments a reader comes back for.
@@ -555,7 +880,7 @@ function Transport({
           data-testid="build-live"
           aria-pressed={live.following}
           onClick={live.onLive}
-          title={live.following ? 'Following the newest event' : 'Go to the newest event'}
+          {...tip(live.following ? 'Following the newest event' : 'Go to the newest event')}
         >
           <span
             className={live.following ? 'status__dot' : 'sc-transport__live-dot'}
@@ -570,6 +895,8 @@ function Transport({
           className="btn btn--ghost sc-transport__guess"
           onClick={guess}
           data-testid="guess-now"
+          aria-keyshortcuts={ariaKeys(['g'])}
+          {...tip('Guess who had the brief', { keys: ['g'] })}
         >
           Guess now
         </button>
@@ -590,4 +917,27 @@ function Transport({
       </div>
     </div>
   );
+}
+
+/** Text to the clipboard, with the old way where the page may not use the new one (file://, a frame). */
+function copyText(text: string): Promise<void> {
+  if (navigator.clipboard?.writeText)
+    return navigator.clipboard.writeText(text).catch(() => legacyCopy(text));
+  return legacyCopy(text);
+}
+
+function legacyCopy(text: string): Promise<void> {
+  const ta = document.createElement('textarea');
+  ta.value = text;
+  ta.setAttribute('readonly', '');
+  ta.className = 'visually-hidden';
+  document.body.appendChild(ta);
+  ta.select();
+  try {
+    return document.execCommand('copy')
+      ? Promise.resolve()
+      : Promise.reject(new Error('copy refused'));
+  } finally {
+    ta.remove();
+  }
 }

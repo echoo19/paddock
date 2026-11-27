@@ -25,9 +25,11 @@
   --ink-2: oklch(0.82 0.0049 165);
   --ink-3: oklch(0.69 0.0055 165);
   --overlay: oklch(0.142 0.0047 165 / 0.92);
+  --scrim: oklch(0.142 0.0047 165 / 0.6);
   /* The accent and its states. */
   --accent: oklch(0.77 0.16 58);
   --accent-hover: oklch(0.82 0.12 64);
+  --accent-press: oklch(0.72 0.16 56);
   --on-accent: oklch(0.2 0.03 58);
   /* Meanings. */
   --danger: oklch(0.68 0.2 22);
@@ -134,6 +136,11 @@
   --dur-move: 240ms; /* travel: a tower row moving one place */
   --dur-move-step: 40ms; /* travel: each further place, up to four */
   --dur-hold: 400ms; /* a change that must be seen once: place gained */
+  --dur-press: 90ms; /* press: quicker than the release, which takes --dur-1 */
+  --dur-pop: 160ms; /* a menu growing out of its trigger */
+  --dur-tip: 120ms; /* the first tooltip of a group fading in; the rest are instant */
+  --pop-from: 0.96; /* a menu's scale as it starts to grow */
+  --pop-to: 0.98; /* and as it leaves */
   --shift: 6px; /* enter distance */
   --shift-exit: 3px; /* leave distance, half the enter */
   --delay-skeleton: 120ms;
@@ -151,4 +158,7 @@
   --z-stage-overlay: 2;
   --z-sticky: 10;
   --z-nav: 20;
+  --z-pop: 30;
+  --z-toast: 35;
+  --z-tip: 40;
 }
