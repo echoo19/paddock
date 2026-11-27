@@ -181,7 +181,7 @@ describe('hidden until revealed', () => {
       expect(row.querySelector('[data-key="tests"]')!.textContent).toContain(
         `${r.stats!.tests}/${r.stats!.shared_tests}`,
       );
-      expect(row.querySelectorAll('[data-panel="usage"]')).toHaveLength(5);
+      expect(row.querySelectorAll('[data-panel="usage"]')).toHaveLength(4);
     }
   });
 
@@ -257,7 +257,7 @@ describe('numbers', () => {
     expect(cell.querySelector('.bd-bar__fill')).toBeNull();
   });
 
-  it('a rate with nothing behind it reads "Not measured" in the report', () => {
+  it('a rate with nothing behind it says why, never 0%', () => {
     const view = mount();
     fireEvent.click(view.getByTestId('analysis-reveal-all'));
     const report = view.getByTestId('analysis-report-table');
@@ -269,7 +269,7 @@ describe('numbers', () => {
       ),
     );
     expect(nulls.length).toBeGreaterThan(0);
-    expect(report.textContent).toContain('Not measured');
+    expect(report.textContent).toMatch(/Not measured|No sabotaged team|No control team/);
     expect(report.textContent).not.toMatch(/0%\s*0 of 0/);
   });
 
@@ -498,7 +498,7 @@ describe('every mark opens what it draws', () => {
     const marks = [
       ...c.querySelectorAll<HTMLElement>('.bd-mark, .an-unit, .bd-team, .an-costs__row'),
     ];
-    // Per team: four seat times, the net, five votes, four reasons, five usage cells, the name.
+    // Per team: four seat times, the net, progress, five votes, four reasons, four usage cells, the name.
     expect(c.querySelectorAll('[data-testid="analysis-row"] .bd-mark')).toHaveLength(
       rows.length * 19,
     );

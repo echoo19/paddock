@@ -18,6 +18,7 @@
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.32.2",
+    "@paddock/baselines": "workspace:*",
     "@paddock/shared": "workspace:*",
     "ws": "8.23.0",
     "zod": "^4.6.7"

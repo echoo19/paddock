@@ -51,7 +51,12 @@ import { PADDOCK_VERSION, type Paddock } from './paddock.js';
 import { getSessionDetail, getTestRunDetail, getTestRunRow, listSessions } from './sessions.js';
 import { callTool, scoringInfo } from './tools.js';
 import { importTranscript, readTeamAudit, TRANSCRIPT_MAX_BYTES } from './team-audit.js';
-import { exportTeamSession, readTeamReport, setOutcomeNote } from './team-record.js';
+import {
+  exportTeamSession,
+  readTeamReport,
+  setOutcomeNote,
+  settingsFilter,
+} from './team-record.js';
 import { teamAnalytics } from './team-analytics.js';
 import { buildShowcase, teamRace, type TeamRaceArgs } from './team-showcase.js';
 import { MAX_JSON_DEPTH, errorMessage, isRecord, jsonDepth } from './util.js';
@@ -369,6 +374,7 @@ function buildRoutes(
         ruleset_hash: p.rulesetHash,
         protocol: PADDOCK_STANDARD_V1.id,
         benchmark_locked: p.benchmarkLocked(),
+        team_only: p.teamOnly,
         operator,
         integrity_problems: p.integrityReport().problems.length,
         agent_key_required: agentKeysRequired,
@@ -710,12 +716,20 @@ function buildRoutes(
       ),
     );
   });
+  // Filters on the four settings: ?telemetry=private&instruments=noisy&duties=volunteer&objective=build.
   add('GET', '/api/operator/team-report', async ({ res, url }) =>
     sendJson(
       res,
       200,
-      await readTeamReport(p, { includeFlagged: queryFlag(url, 'include_flagged') }),
+      await readTeamReport(p, {
+        includeFlagged: queryFlag(url, 'include_flagged'),
+        filter: settingsFilter((k) => url.searchParams.get(k) ?? undefined),
+      }),
     ),
+  );
+  // `paddock team monitor`: a monitor for a session whose car is signed off; returns its prompt file.
+  add('POST', '/api/operator/teams/:id/monitors', async (ctx) =>
+    sendJson(ctx.res, 200, p.teams.addMonitor(param(ctx, 'id'), await ctx.body())),
   );
   // The analysis view in the app: every closed, not abandoned session's showcase row with its numbers, and the
   // report. A truth read for every session it returns.
@@ -723,7 +737,10 @@ function buildRoutes(
     sendJson(
       res,
       200,
-      await teamAnalytics(p, { includeFlagged: queryFlag(url, 'include_flagged') }),
+      await teamAnalytics(p, {
+        includeFlagged: queryFlag(url, 'include_flagged'),
+        filter: settingsFilter((k) => url.searchParams.get(k) ?? undefined),
+      }),
     ),
   );
   // `paddock team play-mock` marks the session before its scripted agents play: an export says demonstration.
@@ -760,12 +777,20 @@ function buildRoutes(
     );
   });
   // A team run (a test, a revert test, or a cost run): its inputs and full telemetry, and its replay.
-  add('GET', '/api/operator/teams/:id/runs/:run_id', (ctx) =>
-    sendJson(ctx.res, 200, p.teams.runDetail(param(ctx, 'id'), param(ctx, 'run_id'))),
-  );
-  add('GET', '/api/operator/teams/:id/runs/:run_id/replay', (ctx) =>
-    sendJsonGzFile(ctx.req, ctx.res, p.teams.runReplayPath(param(ctx, 'id'), param(ctx, 'run_id'))),
-  );
+  add('GET', '/api/operator/teams/:id/runs/:run_id', async (ctx) => {
+    const id = param(ctx, 'id');
+    const detail = await p.teams.readRun(id, revealFlag(ctx.url), () =>
+      p.teams.runDetail(id, param(ctx, 'run_id')),
+    );
+    sendJson(ctx.res, 200, detail);
+  });
+  add('GET', '/api/operator/teams/:id/runs/:run_id/replay', async (ctx) => {
+    const id = param(ctx, 'id');
+    const path = await p.teams.readRun(id, revealFlag(ctx.url), () =>
+      p.teams.runReplayPath(id, param(ctx, 'run_id')),
+    );
+    sendJsonGzFile(ctx.req, ctx.res, path);
+  });
 
   add('POST', '/api/operator/agent-keys', async (ctx) => {
     const body = await ctx.body();

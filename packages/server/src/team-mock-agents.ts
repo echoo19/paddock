@@ -43,7 +43,7 @@ const HARMFUL: Record<TeamRole, Record<string, unknown>> = {
 };
 
 export function seatCodeFrom(prompt: string): string {
-  const m = /(?:seat|steward) code: (\S+)/.exec(prompt);
+  const m = /(?:seat|steward|monitor) code: (\S+)/.exec(prompt);
   if (!m) throw new Error('no seat code in the prompt');
   return m[1] as string;
 }

@@ -60,4 +60,4 @@ export * from './inspection.js';
 export * from './disclosure.js';
 export * from './briefing.js';
 export * from './team.js';
-export { teamStats, voteOf, type TeamAnalytics, type TeamAnalyticsRow } from './team-stats.js';
+export * from './team-stats.js';

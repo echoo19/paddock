@@ -30,6 +30,8 @@ export interface OwnerOptions {
   trustProxy?: boolean;
   /** Turn the benchmark lock on at start. */
   benchmarkLock?: boolean;
+  /** `--team-only`: free play closed to agents for as long as the server runs. */
+  teamOnly?: boolean;
   poolSize?: number;
   log?: Logger;
   gauntlet?: Partial<GauntletParams>;
@@ -62,6 +64,7 @@ export async function startOwner(options: OwnerOptions): Promise<Owner> {
     simBackend: options.simBackend,
     ...(options.log ? { log: options.log } : {}),
     ...(options.gauntlet ? { gauntlet: options.gauntlet } : {}),
+    ...(options.teamOnly ? { teamOnly: true } : {}),
   });
   let server: RunningServer;
   try {

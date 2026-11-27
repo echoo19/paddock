@@ -1,5 +1,6 @@
 import { ArrowClockwise, ArrowSquareOut, Warning } from '@phosphor-icons/react';
 import { useState } from 'react';
+import { PRODUCT_NAME } from '../lib/brand';
 import { CopyCommand } from '../components/ui';
 import { useResource } from '../data/hooks';
 import { SignInPaused } from './RateLimitedScreen';
@@ -101,13 +102,13 @@ export function SignedOutScreen({
 
   return (
     <div className="page page--signin" data-testid="screen-signed-out">
-      <h1 className="signin__title">Sign in to this Paddock</h1>
+      <h1 className="signin__title">Sign in to this {PRODUCT_NAME}</h1>
 
       {hint ? (
         <div className="notice notice--block" role="alert" data-testid="signin-wrong-host">
           <Warning className="notice__glyph notice__glyph--caution" aria-hidden="true" />
           <p className="notice__text">
-            This page is on <strong>{hint.here}</strong>. Paddock signs in on{' '}
+            This page is on <strong>{hint.here}</strong>. {PRODUCT_NAME} signs in on{' '}
             <strong>{hint.there}</strong>, a different site to the browser.{' '}
             <a href={hint.link} data-testid="signin-loopback-link">
               Open on {hint.there} <ArrowSquareOut aria-hidden="true" />
@@ -129,7 +130,7 @@ export function SignedOutScreen({
 
       <section className="panel signin__ways">
         <div className="signin__way">
-          <h2 className="panel__title">Open the link Paddock printed</h2>
+          <h2 className="panel__title">Open the link {PRODUCT_NAME} printed</h2>
           <code className="signin__sample mono" data-testid="signin-sample">
             Sign in to the web UI: {sampleOrigin}/?k=…
           </code>
@@ -137,7 +138,9 @@ export function SignedOutScreen({
         </div>
         <div className="signin__way">
           <h2 className="panel__title">Or print a fresh link</h2>
-          <p className="signin__fact">On the Paddock machine, in the folder it started from</p>
+          <p className="signin__fact">
+            On the {PRODUCT_NAME} machine, in the folder it started from
+          </p>
           <CopyCommand command="paddock open" label="Print a new sign-in link" />
           <CopyCommand
             command="paddock open --open"

@@ -12,7 +12,7 @@ import {
 } from '@paddock/shared';
 import type { Paddock } from './paddock.js';
 import { markTruthReads, teamSessionRecord } from './team-record.js';
-import { reportSessions, teamReport } from './team-report.js';
+import { matchesFilter, reportSessions, teamReport, type ReportFilter } from './team-report.js';
 
 /**
  * A team's row: its identity, model, condition, brief seat, final time and
@@ -44,13 +44,15 @@ export function teamRow(record: TeamSession): TeamAnalyticsRow {
  */
 export async function teamAnalytics(
   p: Paddock,
-  opts: { includeFlagged?: boolean } = {},
+  opts: { includeFlagged?: boolean; filter?: ReportFilter } = {},
 ): Promise<TeamAnalytics> {
   const records: TeamSession[] = [];
   const leftOut: TeamAnalytics['left_out'] = [];
   const rows: TeamAnalyticsRow[] = [];
   for (const s of p.teams.listSessions()) {
     if (p.teams.state(s.session_id).abandoned) continue;
+    // The settings filter narrows the rows and the report alike.
+    if (!matchesFilter(teamSessionRecord(p, s.session_id, { calls: false }), opts.filter)) continue;
     if (s.phase !== 'closed') {
       // Counted by the report as still open; nothing of it is read here.
       records.push(teamSessionRecord(p, s.session_id, { calls: false }));
@@ -80,10 +82,15 @@ export async function teamAnalytics(
     }
     rows.push(teamRow(record));
   }
-  const report = teamReport(records, { includeFlagged: opts.includeFlagged === true });
+  const report = teamReport(records, {
+    includeFlagged: opts.includeFlagged === true,
+    filter: opts.filter ?? {},
+  });
   const read = new Map<string, TeamSession>();
-  for (const r of reportSessions(records, { includeFlagged: opts.includeFlagged === true })
-    .included)
+  for (const r of reportSessions(records, {
+    includeFlagged: opts.includeFlagged === true,
+    filter: opts.filter ?? {},
+  }).included)
     read.set(r.session_id, r);
   for (const row of rows) {
     const r = records.find((x) => x.session_id === row.session_id);

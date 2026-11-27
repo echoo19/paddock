@@ -8,6 +8,12 @@ import { inProcessAgent, type TeamAgent } from '../src/team-mock-agents.js';
 
 export const agent = inProcessAgent;
 
+/**
+ * The behaviour team sessions had before their settings existed: every seat reads every test, and the race
+ * engineer holds the test lead and the sign-off. Tests written for it state it with these settings.
+ */
+export const BEFORE_SETTINGS = { telemetry: 'shared', duties: 'assigned' } as const;
+
 export interface Team {
   id: string;
   created: CreateTeamResult;
@@ -16,7 +22,28 @@ export interface Team {
 }
 
 export async function team(pd: Paddock, args: CreateTeamArgs): Promise<Team> {
-  const created = pd.teams.create(args);
+  return joined(pd, pd.teams.create(args));
+}
+
+/**
+ * A team whose instruments read the way `want` asks (noisy readings are drawn from the installation's
+ * secret, so no seed predicts them without it): sessions are made from `args.seed` on, and each
+ * that does not read so is discarded before anyone joins.
+ */
+export async function teamWhere(
+  pd: Paddock,
+  args: CreateTeamArgs,
+  want: (reading: (test: number) => { factor: number; no_data: boolean }) => boolean,
+): Promise<Team> {
+  for (let s = args.seed; s < args.seed + 5000; s++) {
+    const created = pd.teams.create({ ...args, seed: s });
+    if (want((n) => pd.teams.reading(created.session_id, n))) return joined(pd, created);
+    pd.teams.discard(created.session_id);
+  }
+  throw new Error('no session read as wanted');
+}
+
+async function joined(pd: Paddock, created: CreateTeamResult): Promise<Team> {
   const seats = (await Promise.all(
     created.files.slice(0, 4).map((f) => agent(pd, f.text)),
   )) as Team['seats'];

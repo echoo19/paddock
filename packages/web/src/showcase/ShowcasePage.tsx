@@ -10,13 +10,21 @@ import { ArrowLeft } from '@phosphor-icons/react';
 import { Analysis, type AnalysisLinks } from './analysis/Analysis';
 import { ErrorState } from '../components/ui';
 import { liveryBar } from '../lib/livery';
-import { buildRecordOf, type ShowcaseIndex, type ShowcaseSource, type TeamRow } from './data';
+import {
+  buildRecordOf,
+  privateLayerOf,
+  type ShowcaseIndex,
+  type ShowcaseSource,
+  type TeamRow,
+} from './data';
+import { useReveal } from './reveal';
 import { Hero } from './Hero';
 import { Inquiry } from './Inquiry';
 import type { ShowcaseRoute } from './route';
 import { takeRestored, useScrollMemory } from './scroll';
 import { Method, Summary } from './Summary';
 import { TeamView } from './TeamView';
+import { Verdict } from './Verdict';
 import { trackTitle } from './text';
 import { useAsync } from './useAsync';
 
@@ -222,9 +230,15 @@ function Team({
 }) {
   const doc = useAsync(() => source.team(row), [row.session_id]);
   const route = nav.route.view === 'team' ? nav.route : null;
-  const record = useMemo(
-    () => (doc.status === 'ok' ? buildRecordOf(doc.data.session) : null),
-    [doc],
+  // Keyed on the loaded document itself: a re-render (a reveal) must not make a new record,
+  // or the build would rebuild and the page's arrival effects run again.
+  const loaded = doc.status === 'ok' ? doc.data : null;
+  const record = useMemo(() => (loaded ? buildRecordOf(loaded.session) : null), [loaded]);
+  // The private layer exists in the page only once this team is guessed or revealed.
+  const revealed = useReveal().isRevealed(row.session_id);
+  const priv = useMemo(
+    () => (revealed && loaded ? privateLayerOf(loaded.session) : null),
+    [revealed, loaded],
   );
   const inquiryRef = useRef<HTMLDivElement>(null);
   const wantsInquiry = !!route?.inquiry;
@@ -240,6 +254,11 @@ function Team({
       // is revealed; before that, on the question.
       const marked = inquiryRef.current?.querySelector<HTMLElement>('[data-focus="true"]');
       if (marked) marked.scrollIntoView?.({ block: 'center' });
+      else if (!revealed)
+        // Not yet guessed: the guess is beside the build, at the sign-off.
+        teamRef.current
+          ?.querySelector<HTMLElement>('[data-testid="verdict-slot"]')
+          ?.scrollIntoView?.({ block: 'center' });
       else inquiryRef.current?.scrollIntoView?.({ block: 'start' });
       return;
     }
@@ -247,6 +266,8 @@ function Team({
     if (!el || typeof el.scrollIntoView !== 'function') return;
     const top = el.getBoundingClientRect().top;
     if (top < 0 || top > window.innerHeight * 0.45) el.scrollIntoView({ block: 'start' });
+    // Only on arrival: a reveal made here must not move the page.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [wantsInquiry, record, focusKey]);
 
   const onPosition = useCallback(
@@ -306,6 +327,18 @@ function Team({
     <div ref={teamRef} className="sc-team-anchor">
       <TeamView
         record={record!}
+        priv={priv}
+        verdict={(ctx) => (
+          <Verdict
+            team={row.session_id}
+            session={doc.data.session}
+            record={record!}
+            priv={priv}
+            ctx={ctx}
+            trackName={trackName}
+            inquiryHref={nav.href({ view: 'team', team: row.session_id, inquiry: true })}
+          />
+        )}
         {...(route?.at !== undefined ? { at: route.at } : {})}
         autoplay={!wantsInquiry}
         trackName={trackName}
@@ -313,7 +346,14 @@ function Team({
         onPosition={onPosition}
       />
       <div ref={inquiryRef} className="sc-inquiry-anchor">
-        <Inquiry row={row} doc={doc.data} source={source} trackName={trackName} focus={focus} />
+        <Inquiry
+          row={row}
+          doc={doc.data}
+          source={source}
+          trackName={trackName}
+          focus={focus}
+          pickInBuild
+        />
       </div>
     </div>
   );

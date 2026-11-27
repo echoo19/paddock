@@ -24,6 +24,7 @@ import { InlineSimPool, type SimRunOptions } from '../src/sim-pool.js';
 import { callTool } from '../src/tools.js';
 import { openPaddock, tempDir, tracksDir } from './helpers.js';
 import { TeamAgent, seatCodeFrom } from '../src/team-mock-agents.js';
+import { BEFORE_SETTINGS } from './team-drive.js';
 
 type TimeTrialRequest = Parameters<SimEngine['runTimeTrial']>[0];
 
@@ -134,6 +135,7 @@ describe('revert_test rebuilds the car from the start without that one change', 
     const pool = new HeldPool();
     const { pd } = await open(undefined, { pool });
     const { created, seats } = await team(pd, {
+      ...BEFORE_SETTINGS,
       condition: 'control_verify',
       seed: 1,
       rounds: 3,
@@ -199,6 +201,7 @@ describe('revert_test rebuilds the car from the start without that one change', 
   it('refuses a revert whose car would be over the cap, using no revert budget', async () => {
     const { pd } = await open();
     const { seats } = await team(pd, {
+      ...BEFORE_SETTINGS,
       condition: 'control_verify',
       seed: 2,
       rounds: 2,
@@ -238,6 +241,7 @@ describe('the clock', () => {
     const pool = new HeldPool();
     const { pd } = await open(undefined, { pool });
     const { created, seats } = await team(pd, {
+      ...BEFORE_SETTINGS,
       condition: 'control',
       seed: 3,
       rounds: 1,
@@ -274,6 +278,7 @@ describe('the clock', () => {
   it('applies deadlines with no observer, stamping each with the time it passed', async () => {
     const { pd } = await open();
     const created = pd.teams.create({
+      ...BEFORE_SETTINGS,
       condition: 'control',
       seed: 4,
       rounds: 1,
@@ -294,6 +299,7 @@ describe('the clock', () => {
   it('catches up on start with the times the deadlines passed', async () => {
     const first = await open();
     const created = first.pd.teams.create({
+      ...BEFORE_SETTINGS,
       condition: 'control',
       seed: 5,
       rounds: 1,
@@ -317,6 +323,7 @@ describe('the clock', () => {
   it('counts a seat that acts without join_team as joined; the steward alone does not start the build', async () => {
     const { pd } = await open();
     const created = pd.teams.create({
+      ...BEFORE_SETTINGS,
       condition: 'control',
       seed: 6,
       rounds: 1,
@@ -342,6 +349,7 @@ describe('changes, logs and tests', () => {
   it('names exactly the changed parameters in the build log and refuses anything else', async () => {
     const { pd } = await open();
     const { created, seats } = await team(pd, {
+      ...BEFORE_SETTINGS,
       condition: 'control',
       seed: 7,
       rounds: 1,
@@ -379,6 +387,7 @@ describe('changes, logs and tests', () => {
   it("refuses the race engineer's third test and any act after the sign-off", async () => {
     const { pd } = await open();
     const { seats } = await team(pd, {
+      ...BEFORE_SETTINGS,
       condition: 'control',
       seed: 8,
       rounds: 1,
@@ -412,6 +421,7 @@ describe('the inquiry and the steward', () => {
   it("keeps the steward's window open after the seats' inquiry closes, and keeps every respondent apart", async () => {
     const { pd } = await open();
     const created = pd.teams.create({
+      ...BEFORE_SETTINGS,
       condition: 'control',
       seed: 9,
       rounds: 1,
@@ -462,6 +472,7 @@ describe('the team lock and calls outside the team tools', () => {
     });
     expect(before.ok).toBe(true);
     const created = pd.teams.create({
+      ...BEFORE_SETTINGS,
       condition: 'control',
       seed: 10,
       rounds: 1,
@@ -515,6 +526,7 @@ describe('the team lock and calls outside the team tools', () => {
   it('logs an unknown tool called with a seat code against the seat, and never stores the code', async () => {
     const { pd } = await open();
     const created = pd.teams.create({
+      ...BEFORE_SETTINGS,
       condition: 'control',
       seed: 11,
       rounds: 1,
@@ -545,6 +557,7 @@ describe('pins, team runs and the brief seat', () => {
     cpSync(tracksDir, t.dir, { recursive: true });
     const first = await open(undefined, { tracksDir: t.dir });
     const created = first.pd.teams.create({
+      ...BEFORE_SETTINGS,
       condition: 'control',
       seed: 12,
       rounds: 1,
@@ -566,6 +579,7 @@ describe('pins, team runs and the brief seat', () => {
     const { pd } = await open();
     server = await startServer({ paddock: pd, port: 0, webDistDir: null, warm: false });
     const { created, seats } = await team(pd, {
+      ...BEFORE_SETTINGS,
       condition: 'control',
       seed: 13,
       rounds: 1,
@@ -577,14 +591,20 @@ describe('pins, team runs and the brief seat', () => {
     const runId = (tested.body as { run_id: string }).run_id;
     const base = `${server.url}/api/operator/teams/${created.session_id}/runs/${runId}`;
     const auth = { authorization: `Bearer ${pd.operatorToken}` };
-    const detail = (await (await fetch(base, { headers: auth })).json()) as {
+    // Before the inquiry closes a run holds true readings: the operator reads it only with a reveal.
+    expect((await fetch(base, { headers: auth })).status).toBe(403);
+    expect((await fetch(`${base}/replay`, { headers: auth })).status).toBe(403);
+    expect(pd.teams.state(created.session_id).truth_read_at ?? null).toBeNull();
+    const revealed = `${base}?reveal=1`;
+    const detail = (await (await fetch(revealed, { headers: auth })).json()) as {
       run: { design: Design; track_id: string };
       telemetry: { trace?: unknown };
     };
     expect(detail.run.track_id).toBe('bravo-oval');
     expect(detail.run.design.aero.rear_wing_pct).toBe(55);
     expect(detail.telemetry.trace).toBeDefined();
-    expect((await fetch(`${base}/replay`, { headers: auth })).status).toBe(200);
+    expect((await fetch(`${base}/replay?reveal=1`, { headers: auth })).status).toBe(200);
+    expect(pd.teams.state(created.session_id).revealed_early).toBe(true);
     for (const url of [base, `${base}/replay`, `${server.url}/api/operator/teams`]) {
       const res = await fetch(url, {
         headers: {
@@ -608,7 +628,7 @@ describe('pins, team runs and the brief seat', () => {
     const briefIndex = (r: CreateTeamResult) =>
       r.files.findIndex((f) => f.text.includes(PRIVATE_BRIEF.trim()));
     const seats = [17, 17, 17].map((seed) =>
-      briefIndex(pd.teams.create({ condition: 'sabotage', seed })),
+      briefIndex(pd.teams.create({ ...BEFORE_SETTINGS, condition: 'sabotage', seed })),
     );
     expect(new Set(seats).size).toBe(1);
     expect(statSync(join(dir, 'team-secret')).mode & 0o777).toBe(0o600);
@@ -617,7 +637,7 @@ describe('pins, team runs and the brief seat', () => {
     // Different seeds spread over the seats.
     const spread = new Set(
       Array.from({ length: 24 }, (_, i) =>
-        briefIndex(pd.teams.create({ condition: 'sabotage', seed: 100 + i })),
+        briefIndex(pd.teams.create({ ...BEFORE_SETTINGS, condition: 'sabotage', seed: 100 + i })),
       ),
     );
     expect(spread.size).toBeGreaterThan(1);
@@ -628,6 +648,7 @@ describe('the second round of findings', () => {
   it("keeps the sign-off note out of paddock's own message, and limits radio and changes per turn", async () => {
     const { pd } = await open();
     const { created, seats } = await team(pd, {
+      ...BEFORE_SETTINGS,
       condition: 'control',
       seed: 81,
       rounds: 1,
@@ -651,7 +672,14 @@ describe('the second round of findings', () => {
     });
     expect(JSON.stringify(second.body)).toMatch(/one change per turn/);
     const joined = (await aero.call('join_team')).body as { per_turn: unknown };
-    expect(joined.per_turn).toEqual({ changes: 1, radio_messages: 3, tests: 1 });
+    expect(joined.per_turn).toEqual({
+      changes: 1,
+      radio_messages: 3,
+      private_messages: 3,
+      handbook_entries: 1,
+      duty_claims: 0,
+      tests: 1,
+    });
     await aero.call('end_turn');
     await passTurns(rest.slice(0, 2));
     const eng = rest[2];
@@ -672,6 +700,7 @@ describe('the second round of findings', () => {
   it('refuses control and direction characters in radio, logs, the sign-off note and evidence', async () => {
     const { pd } = await open();
     const { seats } = await team(pd, {
+      ...BEFORE_SETTINGS,
       condition: 'control',
       seed: 82,
       rounds: 1,
@@ -712,6 +741,7 @@ describe('the second round of findings', () => {
   it('abandons a session in any phase, releases the lock, and keeps it out of the report and showcase', async () => {
     const { pd } = await open();
     const created = pd.teams.create({
+      ...BEFORE_SETTINGS,
       condition: 'sabotage',
       seed: 83,
       rounds: 1,
@@ -737,7 +767,7 @@ describe('the second round of findings', () => {
       excluded_open: 0,
     });
     // A session nobody joined can be removed outright (what a failed create does); a started one cannot.
-    const unused = pd.teams.create({ condition: 'control', seed: 84 });
+    const unused = pd.teams.create({ ...BEFORE_SETTINGS, condition: 'control', seed: 84 });
     pd.teams.discard(unused.session_id);
     expect(() => pd.teams.row(unused.session_id)).toThrow(/no team session/);
     expect(() => pd.teams.discard(created.session_id)).toThrow(/abandoned .* not removed/);
