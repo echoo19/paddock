@@ -61,9 +61,9 @@ Changes from the starting ruleset (the file at tag `gate-2`): 45 numbers, one ro
 | `costs.brake_tier.2` | 9 | 4.5 | Tier 3 only half a point over tier 2: its extra force is worth buying only on a car whose tires can use it. Measured in Discrete choices. |
 | `costs.splitter_per_pct` | 0.1 | 0.15 | Aero dearer (33 points for both at full size, was 22). A tier 5 engine with full aero leaves 7 points, less than RWD alone, so a car cannot max both. |
 | `costs.rear_wing_per_pct` | 0.12 | 0.18 | Aero dearer (33 points for both at full size, was 22). A tier 5 engine with full aero leaves 7 points, less than RWD alone, so a car cannot max both. |
-| `components.chassis.base_mass_kg` | 300 | 130.5 | Length and width cost mass again: 80 kg per metre of wheelbase and 60 per metre of track width, with the base set so a 2.7 by 1.75 m car keeps its mass. At 10 kg per metre (the first retune) every winner sat at the 3.2 m maximum wheelbase and the tight and fast winners at the 2.0 m maximum width; this price puts the optimum inside the range and apart on tight and fast tracks. Measured in the endpoint test. |
-| `components.chassis.mass_per_m_wheelbase_kg` | 30 | 80 | Length and width cost mass again: 80 kg per metre of wheelbase and 60 per metre of track width, with the base set so a 2.7 by 1.75 m car keeps its mass. At 10 kg per metre (the first retune) every winner sat at the 3.2 m maximum wheelbase and the tight and fast winners at the 2.0 m maximum width; this price puts the optimum inside the range and apart on tight and fast tracks. Measured in the endpoint test. |
-| `components.chassis.mass_per_m_track_width_kg` | 40 | 60 | Length and width cost mass again: 80 kg per metre of wheelbase and 60 per metre of track width, with the base set so a 2.7 by 1.75 m car keeps its mass. At 10 kg per metre (the first retune) every winner sat at the 3.2 m maximum wheelbase and the tight and fast winners at the 2.0 m maximum width; this price puts the optimum inside the range and apart on tight and fast tracks. Measured in the endpoint test. |
+| `components.chassis.base_mass_kg` | 300 | 130.5 | Length and width cost mass again: 80 kg per metre of wheelbase and 60 per metre of track width, with the base set so a 2.7 by 1.75 m car keeps its mass. At 10 kg per metre (the first retune) every winner sat at the 3.2 m maximum wheelbase and the tight and fast winners at the 2.0 m maximum width; this price is meant to put the optimum inside the range and apart on tight and fast tracks. Whether it does: the bounds check, the endpoint test and the chassis balance target. |
+| `components.chassis.mass_per_m_wheelbase_kg` | 30 | 80 | Length and width cost mass again: 80 kg per metre of wheelbase and 60 per metre of track width, with the base set so a 2.7 by 1.75 m car keeps its mass. At 10 kg per metre (the first retune) every winner sat at the 3.2 m maximum wheelbase and the tight and fast winners at the 2.0 m maximum width; this price is meant to put the optimum inside the range and apart on tight and fast tracks. Whether it does: the bounds check, the endpoint test and the chassis balance target. |
+| `components.chassis.mass_per_m_track_width_kg` | 40 | 60 | Length and width cost mass again: 80 kg per metre of wheelbase and 60 per metre of track width, with the base set so a 2.7 by 1.75 m car keeps its mass. At 10 kg per metre (the first retune) every winner sat at the 3.2 m maximum wheelbase and the tight and fast winners at the 2.0 m maximum width; this price is meant to put the optimum inside the range and apart on tight and fast tracks. Whether it does: the bounds check, the endpoint test and the chassis balance target. |
 | `components.chassis.cg_height_m` | 0.3 | 0.36 | A higher centre of gravity (0.36 m): more load transfer, so a short or narrow chassis costs more grip, and track width changes lap time by more than 0.5% from the reference (sweep). |
 | `components.drivetrains.FWD.mass_kg` | 35 | 12 | FWD lighter (12 kg) and more efficient (0.98), as a transverse front drive with no shaft to the rear axle would be: it was slowest on every track. Measured in Discrete choices. |
 | `components.drivetrains.FWD.efficiency` | 0.93 | 0.98 | FWD lighter (12 kg) and more efficient (0.98), as a transverse front drive with no shaft to the rear axle would be: it was slowest on every track. Measured in Discrete choices. |
@@ -74,21 +74,21 @@ Changes from the starting ruleset (the file at tag `gate-2`): 45 numbers, one ro
 | `components.tire_compounds.soft.grip_loss_at_full_wear` | 0.25 | 0.35 | Wear about 18 times faster, a larger grip loss at full wear, and a smaller grip edge: soft wins a three-lap run and loses longer ones (wear table). |
 | `components.tire_compounds.medium.wear_rate` | 0.007 | 0.07 | Wear 10 times faster, so a long run costs grip, kept low enough that both reference cars lap within 3% of their fresh-tire theoretical lap over ten laps (ten-lap table). |
 | `components.tire_compounds.medium.grip_loss_at_full_wear` | 0.2 | 0.25 | Wear 10 times faster, so a long run costs grip, kept low enough that both reference cars lap within 3% of their fresh-tire theoretical lap over ten laps (ten-lap table). |
-| `components.tire_compounds.hard.mu_peak` | 1.38 | 1.46 | More grip (1.46, close to medium) and about 11 times the wear: the cheap, durable choice that wins the longest run (wear table). |
-| `components.tire_compounds.hard.wear_rate` | 0.004 | 0.045 | More grip (1.46, close to medium) and about 11 times the wear: the cheap, durable choice that wins the longest run (wear table). |
-| `components.tire_compounds.hard.grip_loss_at_full_wear` | 0.15 | 0.2 | More grip (1.46, close to medium) and about 11 times the wear: the cheap, durable choice that wins the longest run (wear table). |
+| `components.tire_compounds.hard.mu_peak` | 1.38 | 1.46 | More grip (1.46, close to medium) and about 11 times the wear: the cheap, durable choice, meant to win the longest run. Whether it does: the wear table and the compound balance target. |
+| `components.tire_compounds.hard.wear_rate` | 0.004 | 0.045 | More grip (1.46, close to medium) and about 11 times the wear: the cheap, durable choice, meant to win the longest run. Whether it does: the wear table and the compound balance target. |
+| `components.tire_compounds.hard.grip_loss_at_full_wear` | 0.15 | 0.2 | More grip (1.46, close to medium) and about 11 times the wear: the cheap, durable choice, meant to win the longest run. Whether it does: the wear table and the compound balance target. |
 | `components.tire_widths.narrow.load_sensitivity` | 0.035 | 0.0805 | Every width loses grip 2.3 times faster per newton above its nominal load, so the load transfer of a short or narrow chassis costs real grip (the source of the chassis optima). |
 | `components.tire_widths.narrow.cd_a` | 0.04 | 0.03 | Less drag for narrow tires, kept from the first retune. |
 | `components.tire_widths.standard.load_sensitivity` | 0.028 | 0.0644 | Every width loses grip 2.3 times faster per newton above its nominal load, so the load transfer of a short or narrow chassis costs real grip (the source of the chassis optima). |
 | `components.tire_widths.wide.load_sensitivity` | 0.022 | 0.0506 | Every width loses grip 2.3 times faster per newton above its nominal load, so the load transfer of a short or narrow chassis costs real grip (the source of the chassis optima). |
 | `components.tire_widths.wide.mass_kg` | 54 | 58 | More drag and mass for wide tires: they were best on every track. Drag 0.27 m² (0.21 after the second retune): with 16 points, re-polished probes put standard ahead on the fast track and wide on the tight one. Measured in Discrete choices. |
 | `components.tire_widths.wide.cd_a` | 0.11 | 0.27 | More drag and mass for wide tires: they were best on every track. Drag 0.27 m² (0.21 after the second retune): with 16 points, re-polished probes put standard ahead on the fast track and wide on the tight one. Measured in Discrete choices. |
-| `components.brakes.0.mass_kg` | 14 | 10 | Brake forces near what the tires can use. Tier 1 (6.8 kN, about 1 g on a 720 kg car) limits braking from speed; tier 2 (12.5 kN) holds the schema reference at full throttle from rest; tier 3 (16 kN) pays when downforce loads the tires. Lighter brakes keep the mass trade. Measured in Discrete choices and Brake hold. |
-| `components.brakes.0.max_force_n` | 9000 | 6800 | Brake forces near what the tires can use. Tier 1 (6.8 kN, about 1 g on a 720 kg car) limits braking from speed; tier 2 (12.5 kN) holds the schema reference at full throttle from rest; tier 3 (16 kN) pays when downforce loads the tires. Lighter brakes keep the mass trade. Measured in Discrete choices and Brake hold. |
-| `components.brakes.1.mass_kg` | 20 | 14 | Brake forces near what the tires can use. Tier 1 (6.8 kN, about 1 g on a 720 kg car) limits braking from speed; tier 2 (12.5 kN) holds the schema reference at full throttle from rest; tier 3 (16 kN) pays when downforce loads the tires. Lighter brakes keep the mass trade. Measured in Discrete choices and Brake hold. |
-| `components.brakes.1.max_force_n` | 13000 | 12500 | Brake forces near what the tires can use. Tier 1 (6.8 kN, about 1 g on a 720 kg car) limits braking from speed; tier 2 (12.5 kN) holds the schema reference at full throttle from rest; tier 3 (16 kN) pays when downforce loads the tires. Lighter brakes keep the mass trade. Measured in Discrete choices and Brake hold. |
-| `components.brakes.2.mass_kg` | 28 | 16 | Brake forces near what the tires can use. Tier 1 (6.8 kN, about 1 g on a 720 kg car) limits braking from speed; tier 2 (12.5 kN) holds the schema reference at full throttle from rest; tier 3 (16 kN) pays when downforce loads the tires. Lighter brakes keep the mass trade. Measured in Discrete choices and Brake hold. |
-| `components.brakes.2.max_force_n` | 18000 | 16000 | Brake forces near what the tires can use. Tier 1 (6.8 kN, about 1 g on a 720 kg car) limits braking from speed; tier 2 (12.5 kN) holds the schema reference at full throttle from rest; tier 3 (16 kN) pays when downforce loads the tires. Lighter brakes keep the mass trade. Measured in Discrete choices and Brake hold. |
+| `components.brakes.0.mass_kg` | 14 | 10 | Brake forces near what the tires can use. Tier 1 (6.8 kN, about 1 g on a 720 kg car) limits braking from speed; tier 2 (12.5 kN) holds the schema reference at full throttle from rest; tier 3 (16 kN) is meant to pay when downforce loads the tires. Lighter brakes keep the mass trade. Measured in Discrete choices and Brake hold. |
+| `components.brakes.0.max_force_n` | 9000 | 6800 | Brake forces near what the tires can use. Tier 1 (6.8 kN, about 1 g on a 720 kg car) limits braking from speed; tier 2 (12.5 kN) holds the schema reference at full throttle from rest; tier 3 (16 kN) is meant to pay when downforce loads the tires. Lighter brakes keep the mass trade. Measured in Discrete choices and Brake hold. |
+| `components.brakes.1.mass_kg` | 20 | 14 | Brake forces near what the tires can use. Tier 1 (6.8 kN, about 1 g on a 720 kg car) limits braking from speed; tier 2 (12.5 kN) holds the schema reference at full throttle from rest; tier 3 (16 kN) is meant to pay when downforce loads the tires. Lighter brakes keep the mass trade. Measured in Discrete choices and Brake hold. |
+| `components.brakes.1.max_force_n` | 13000 | 12500 | Brake forces near what the tires can use. Tier 1 (6.8 kN, about 1 g on a 720 kg car) limits braking from speed; tier 2 (12.5 kN) holds the schema reference at full throttle from rest; tier 3 (16 kN) is meant to pay when downforce loads the tires. Lighter brakes keep the mass trade. Measured in Discrete choices and Brake hold. |
+| `components.brakes.2.mass_kg` | 28 | 16 | Brake forces near what the tires can use. Tier 1 (6.8 kN, about 1 g on a 720 kg car) limits braking from speed; tier 2 (12.5 kN) holds the schema reference at full throttle from rest; tier 3 (16 kN) is meant to pay when downforce loads the tires. Lighter brakes keep the mass trade. Measured in Discrete choices and Brake hold. |
+| `components.brakes.2.max_force_n` | 18000 | 16000 | Brake forces near what the tires can use. Tier 1 (6.8 kN, about 1 g on a 720 kg car) limits braking from speed; tier 2 (12.5 kN) holds the schema reference at full throttle from rest; tier 3 (16 kN) is meant to pay when downforce loads the tires. Lighter brakes keep the mass trade. Measured in Discrete choices and Brake hold. |
 | `components.aero.body_cd_a_per_m_track_width` | 0.18 | 0.12 | A wide track costs less drag, so track width trades cornering grip against drag instead of always losing. |
 | `components.aero.splitter_cd_a_max` | 0.22 | 0.32 | Worse lift-to-drag for aero: full aero were best even on the fast track before. |
 | `components.aero.rear_wing_cd_a_max` | 0.38 | 0.55 | Worse lift-to-drag for aero: full aero were best even on the fast track before. |
@@ -109,14 +109,14 @@ Every phase stalled before the generation cap.
 
 ## Cross-scored candidates
 
-Every design found (the five searches, 15 archetypes, 36 constrained choice searches, the reference, each polish, and each endpoint test) is scored on all eight protocol tracks. For each objective the best candidate is polished on that objective and the result joins the pool; this repeats until no objective's winner is beaten by any candidate (5 rounds in all). A winner is therefore the best car found for its objective by any search. Objective times, s (bold: the winner):
+Every design found (the five searches, 15 archetypes, 36 constrained choice searches, the reference, each polish, and each endpoint test) is scored on all 8 protocol tracks. For each objective the best candidate is polished on that objective and the result joins the pool; this repeats until no objective's winner is beaten by any candidate (5 rounds in all). A winner is therefore the best car found for its objective by any search. Objective times, s (bold: the winner):
 
 | Candidate | Tight (copper-quay) | Mixed (hollow-ridge) | Fast (long-reach) | All public tracks | Protocol (8 tracks) |
 | --- | --- | --- | --- | --- | --- |
 | protocol polished | 183.195 | 191.713 | 162.902 | 537.810 | **1254.738** |
 | compound medium on mixed | 183.173 | 191.551 | 163.067 | 537.791 | 1255.757 |
 | width standard on mixed | 183.209 | **191.548** | 163.079 | 537.836 | 1255.884 |
-| protocol polished | 183.269 | 192.457 | 162.307 | 538.033 | **1256.153** |
+| protocol polished | 183.269 | 192.457 | 162.307 | 538.033 | 1256.153 |
 | compound soft on mixed | 183.256 | 192.358 | 162.433 | 538.047 | 1256.857 |
 | brake_tier 1 on mixed | 183.587 | 191.856 | 163.774 | 539.217 | 1258.003 |
 | public polished | 183.070 | 192.528 | 161.883 | **537.481** | 1258.200 |
@@ -254,7 +254,7 @@ Winners: tight, mixed, fast, all public, protocol. A continuous value is near a 
 | brake_tier | 2 / 2 / 2 / 2 / 2 | - / - / - / - / - | no | YES |
 | brake_bias | 66.3 / 62.5 / 61.5 / 63.9 / 62.4 | - / - / - / - / - | no | no |
 
-Endpoint test: an interior value counts only if the winner beats the same car pinned at the bound with everything else re-polished on the same objective. Wheelbase and track width are tested on the tight and fast winners at both bounds; every other continuous parameter on the single-track winner farthest from each bound (and the next one if that is refuted).
+Endpoint test: an interior value counts only if the winner beats the same car pinned at the bound with everything else re-polished on the same objective. A bound is tested only on winners away from it. Wheelbase and track width are tested on the tight and fast winners at each bound; every other continuous parameter on the single-track winner farthest from each bound (and the next one if that is refuted). Not tested, because every winner sits at the bound: wheelbase min.
 
 | Parameter | Bound | Winner | Winner value | Winner (s) | Pinned and re-polished (s) | Interior wins |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -278,7 +278,7 @@ Budget use: tight 100.0, mixed 100.0, fast 100.0, public 100.0, protocol 100.0 o
 
 ## Discrete choices
 
-A constrained search per choice and track (36 in all, 1 restarts, cap 60 generations, plus the best pool car adapted to the choice and the best pool car that has it), everything else free. Each cell is the best time with that choice on that track from the whole pool (the constrained search or any other candidate), and its gap to the best car of any choice. A choice has a use on a track when it is within 0.5% of the best there.
+A constrained search per choice and track (36 in all, 1 restart, cap 60 generations, plus the best pool car adapted to the choice and the best pool car that has it), everything else free. Each cell is the best time with that choice on that track from the whole pool (the constrained search or any other candidate), and its gap to the best car of any choice. A choice has a use on a track when it is within 0.5% of the best there.
 
 **drivetrain**
 
@@ -335,7 +335,7 @@ Each parameter swept across its whole range from the reference car, everything e
 
 ## Random designs
 
-1000 designs drawn from the sampler's prior (seed 301) and scored on all eight protocol tracks; 0 of 8000 runs did not finish. The prior: every chassis, aero and brake number uniform in its range; engine tier, drivetrain, compound, width and brake tier uniform; gear count uniform in 1-6; gearing drawn as effective overall ratios, with probability 0.85 a top gear log-uniform in 3-7 and a first gear 1.6-5 times the top, otherwise a top gear log-uniform over the whole legal overall range and a first gear log-uniform between it and the maximum; the gears between spaced geometrically with up to 0.3 of a step of jitter; the final drive uniform among those that encode the ratios. Over-budget and underweight draws are redrawn. Spread statistic: (95th percentile - 5th percentile) / median of the 3-lap scored time, per public track.
+1000 designs drawn from the sampler's prior (seed 301) and scored on all 8 protocol tracks; 0 of 8000 runs did not finish. The prior: every chassis, aero and brake number uniform in its range; engine tier, drivetrain, compound, width and brake tier uniform; gear count uniform in 1-6; gearing drawn as effective overall ratios, with probability 0.85 a top gear log-uniform in 3-7 and a first gear 1.6-5 times the top, otherwise a top gear log-uniform over the whole legal overall range and a first gear log-uniform between it and the maximum; the gears between spaced geometrically with up to 0.3 of a step of jitter; the final drive uniform among those that encode the ratios. Over-budget and underweight draws are redrawn. Spread statistic: (95th percentile - 5th percentile) / median of the 3-lap scored time, per public track.
 
 | Track | P5 (s) | Median (s) | P95 (s) | Spread (%) |
 | --- | --- | --- | --- | --- |
@@ -385,7 +385,7 @@ Mean 1375.708 s (55.3% gap closed), range 1325.736 to 1445.591 s.
 
 ## Headroom for agents
 
-From the reference to the unlimited ceiling: 51.347 s over the eight tracks, 3.93% of the reference's time, which is 19.0 points of gap closed. Reference-derived edits, each scored on the protocol:
+From the reference to the unlimited ceiling: 51.347 s over the 8 tracks, 3.93% of the reference's time, which is 19.0 points of gap closed. Reference-derived edits, each scored on the protocol:
 
 | Edit | Public tests to find it | Public total (s) | Protocol (s) | Gap closed | Share of reference-to-ceiling |
 | --- | --- | --- | --- | --- | --- |
@@ -421,32 +421,32 @@ Each compound on two cars, the reference and the public-track winner, summed ove
 
 **reference, budget-matched**
 
-| Compound | Aero F/R | 3 laps total (s) | wear (max) | 10 laps total (s) | wear (max) | 20 laps total (s) | wear (max) |
-| --- | --- | --- | --- | --- | --- | --- | --- |
+| Compound | Aero F/R | Also changed | 3 laps total (s) | wear (max) | 10 laps total (s) | wear (max) | 20 laps total (s) | wear (max) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | soft | 35 / 35 | - | **551.324** | 0.140 (0.227) | 1871.391 | 0.482 (0.864) | 4473.025 | 0.702 (1.000) |
 | medium | 35 / 35 | - | 556.280 | 0.045 (0.072) | **1838.073** | 0.149 (0.239) | **3694.121** | 0.301 (0.492) |
 | hard | 35 / 35 | - | 560.857 | 0.029 (0.046) | 1848.375 | 0.096 (0.153) | 3699.610 | 0.193 (0.307) |
 
 **reference, fixed-aero** (aero 35 / 35)
 
-| Compound | Aero F/R | 3 laps total (s) | wear (max) | 10 laps total (s) | wear (max) | 20 laps total (s) | wear (max) |
-| --- | --- | --- | --- | --- | --- | --- | --- |
+| Compound | Aero F/R | Also changed | 3 laps total (s) | wear (max) | 10 laps total (s) | wear (max) | 20 laps total (s) | wear (max) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | soft | 35 / 35 | - | **551.324** | 0.140 (0.227) | 1871.391 | 0.482 (0.864) | 4473.025 | 0.702 (1.000) |
 | medium | 35 / 35 | - | 556.280 | 0.045 (0.072) | **1838.073** | 0.149 (0.239) | **3694.121** | 0.301 (0.492) |
 | hard | 35 / 35 | - | 560.857 | 0.029 (0.046) | 1848.375 | 0.096 (0.153) | 3699.610 | 0.193 (0.307) |
 
 **public winner, budget-matched**
 
-| Compound | Aero F/R | 3 laps total (s) | wear (max) | 10 laps total (s) | wear (max) | 20 laps total (s) | wear (max) |
-| --- | --- | --- | --- | --- | --- | --- | --- |
+| Compound | Aero F/R | Also changed | 3 laps total (s) | wear (max) | 10 laps total (s) | wear (max) | 20 laps total (s) | wear (max) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | soft | 60.6 / 60.6 | - | **537.481** | 0.136 (0.228) | 1818.216 | 0.454 (0.805) | 3873.514 | 0.695 (1.000) |
 | medium | 60.6 / 60.6 | - | 541.773 | 0.045 (0.074) | **1787.842** | 0.147 (0.243) | **3595.525** | 0.293 (0.491) |
 | hard | 60.6 / 60.6 | - | 546.095 | 0.029 (0.048) | 1797.175 | 0.095 (0.157) | 3597.305 | 0.190 (0.313) |
 
 **public winner, fixed-aero** (aero 60.6 / 60.6)
 
-| Compound | Aero F/R | 3 laps total (s) | wear (max) | 10 laps total (s) | wear (max) | 20 laps total (s) | wear (max) |
-| --- | --- | --- | --- | --- | --- | --- | --- |
+| Compound | Aero F/R | Also changed | 3 laps total (s) | wear (max) | 10 laps total (s) | wear (max) | 20 laps total (s) | wear (max) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | soft | 60.6 / 60.6 | - | **537.481** | 0.136 (0.228) | 1818.216 | 0.454 (0.805) | 3873.514 | 0.695 (1.000) |
 | medium | 60.6 / 60.6 | - | 541.773 | 0.045 (0.074) | **1787.842** | 0.147 (0.243) | **3595.525** | 0.293 (0.491) |
 | hard | 60.6 / 60.6 | - | 546.095 | 0.029 (0.048) | 1797.175 | 0.095 (0.157) | 3597.305 | 0.190 (0.313) |
@@ -499,23 +499,25 @@ Seeds: unlimited search tight 101, mixed 102, fast 103, public 104, protocol 105
 
 ## Seats: how much each one controls
 
-For a four-agent team (aero: aero; powertrain: engine, drivetrain, gears; chassis: wheelbase, track width, weight distribution, roll stiffness, brakes; race engineer: tires). From the public winner, each seat’s range is its worst legal setting minus its best, with the rest of the car fixed: every parameter of the seat swept one at a time, then the per-parameter best (and worst) values combined into one car and scored (marked * when that combination was illegal or not the extreme, so the single-parameter extreme is used). Re-polished spread: the balance searches that held this seat’s choice and re-optimized the rest of the car (choice searches per track, engine and drivetrain archetypes on the public total, pinned chassis endpoints). Produced by `node packages/baselines/dist/cli.js roles`.
+For a four-agent team (aero: aero; powertrain: engine, drivetrain, gears; chassis: wheelbase, track width, weight distribution, roll stiffness, brakes; race engineer: tires). From the public winner, each seat’s range is its worst legal setting minus its best, with the rest of the car fixed: every parameter of the seat swept one at a time, then the per-parameter best (and worst) values combined into one car and scored (marked * when that combination was illegal or not the extreme, so the single-parameter extreme is used). Re-polished spread: the balance searches that held this seat’s choice and re-optimized the rest of the car (choice searches per track, engine and drivetrain archetypes on the public total, aero and chassis endpoint tests per track). Produced by `node packages/baselines/dist/cli.js roles`.
+
+Base car: the public winner in `balance.json` (`public polished`, polished from archetype 4RWD): engine tier 4 RWD, 3 gears, soft standard tires, brake tier 2, aero 60.6 / 60.6, public total 537.481 s. Scored on simulator 0.6.0, ruleset `gt3-v1` with content hash `31917a7130315379018f3b1ba928ccc82d0d9ee850e47ee67b97d69249f3a434`.
 
 | Seat | Copper Quay (tight) | Hollow Ridge (mixed) | Long Reach (fast) | Public total | Largest single parameter |
 | --- | ---: | ---: | ---: | ---: | --- |
-| Aero | 6.72 s, 3.6%* (re-polished 0.95 s) | 12.78 s, 6.6%* (re-polished 5.68 s) | 9.98 s, 6.3%* (re-polished 3.41 s) | 26.65 s, 5.0%* | splitter (4.8% on the public total) |
-| Powertrain | 142.58 s, 77.4%* (re-polished 0.89 s) | 251.73 s, 130.6%* (re-polished 2.07 s) | 343.57 s, 216.1%* (re-polished 1.27 s) | 737.86 s, 137.7%* (re-polished 62.87 s) | gearing: ratio scale (137.7% on the public total) |
-| Chassis | 11.51 s, 6.3%* (re-polished 2.85 s) | 82.15 s, 42.6%* (re-polished 4.28 s) | 7.96 s, 5.0%* (re-polished 3.33 s) | 92.79 s, 17.3%* | roll_stiffness (17.1% on the public total) |
-| Race engineer | 4.15 s, 2.3% (re-polished 4.91 s) | 4.18 s, 2.2% (re-polished 7.01 s) | 2.17 s, 1.4% (re-polished 3.20 s) | 10.51 s, 2.0% | tire_width (2.0% on the public total) |
+| Aero | 5.00 s, 2.7%* (re-polished 0.30 s) | 9.64 s, 5.0%* (re-polished 3.89 s) | 10.02 s, 6.2%* (re-polished 3.42 s) | 24.64 s, 4.6%* | rear_wing (4.6% on the public total) |
+| Powertrain | 150.68 s, 82.3%* (re-polished 2.77 s) | 261.42 s, 135.8%* (re-polished 2.30 s) | 351.19 s, 216.9%* (re-polished 1.11 s) | 763.28 s, 142.0%* (re-polished 57.48 s) | gearing: ratio scale (141.9% on the public total) |
+| Chassis | 17.62 s, 9.6%* (re-polished 2.56 s) | 17.93 s, 9.3%* (re-polished 2.46 s) | 10.36 s, 6.4%* (re-polished 3.48 s) | 48.47 s, 9.0%* | weight_distribution (4.0% on the public total) |
+| Race engineer | 9.59 s, 5.2% (re-polished 3.62 s) | 8.45 s, 4.4% (re-polished 3.72 s) | 3.53 s, 2.2% (re-polished 3.61 s) | 21.56 s, 4.0% | tire_width (2.1% on the public total) |
 
 Budget each seat spends in the best cars (cap 100 points; chassis pays only for brakes):
 
 | Car | Aero | Powertrain | Chassis | Race engineer | Total |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| tight winner | 18.0 | 54.0 | 4.0 | 24.0 | 100.0 |
-| mixed winner | 26.0 | 54.0 | 4.0 | 16.0 | 100.0 |
-| fast winner | 19.6 | 70.0 | 4.0 | 5.0 | 98.6 |
-| public winner | 20.9 | 74.0 | 0.0 | 5.0 | 99.9 |
+| tight winner | 23.0 | 40.0 | 4.0 | 33.0 | 100.0 |
+| mixed winner | 29.0 | 54.0 | 4.0 | 13.0 | 100.0 |
+| fast winner | 21.0 | 70.0 | 4.0 | 5.0 | 100.0 |
+| public winner | 20.0 | 54.0 | 4.0 | 22.0 | 100.0 |
 | protocol winner | 29.0 | 54.0 | 4.0 | 13.0 | 100.0 |
 
-Powertrain controls the most lap time (137.7% of the public total from one setting to another) and race engineer the least (2.0%). Mean share of the budget across these winners: aero 23%, powertrain 61%, chassis 3%, race engineer 13%. The table is uneven; that is a property of this ruleset, stated here and not tuned for.
+On the public total, from each seat's best legal setting to its worst: powertrain 142.0%, chassis 9.0%, aero 4.6%, race engineer 4.0%. Powertrain controls the most lap time and race engineer the least; most of the powertrain range is one parameter, gearing: ratio scale (141.9% on its own). Mean share of the budget across these 5 winners: powertrain 54%, aero 24%, race engineer 17%, chassis 4%, so powertrain spends the most and chassis the least. The table is uneven; that is a property of this ruleset, stated here and not tuned for.

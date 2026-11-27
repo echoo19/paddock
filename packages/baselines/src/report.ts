@@ -16,8 +16,18 @@ import {
   type Objective,
   type TrackScore,
 } from './balance.js';
+import { CONTINUOUS_PARAMS } from './operators.js';
+import { contentHash, type TrackRef } from './protocol.js';
+import { rolesMarkdown, rolesMismatch, type RoleStudy } from './roles.js';
 import { PARAMETERS } from './space.js';
 import type { TipBasis } from './tips.js';
+
+const CHASSIS_MASS_REASON =
+  'Length and width cost mass again: 80 kg per metre of wheelbase and 60 per metre of track width, ' +
+  'with the base set so a 2.7 by 1.75 m car keeps its mass. At 10 kg per metre (the first retune) ' +
+  'every winner sat at the 3.2 m maximum wheelbase and the tight and fast winners at the 2.0 m ' +
+  'maximum width; this price is meant to put the optimum inside the range and apart on tight and ' +
+  'fast tracks. Whether it does: the bounds check, the endpoint test and the chassis balance target.';
 
 /** Why each changed number changed. Keyed by dotted path prefix; the longest match wins. */
 export const CHANGE_REASONS: Record<string, string> = {
@@ -42,24 +52,9 @@ export const CHANGE_REASONS: Record<string, string> = {
   'costs.rear_wing_per_pct':
     'Aero dearer (33 points for both at full size, was 22). A tier 5 engine with full aero leaves ' +
     '7 points, less than RWD alone, so a car cannot max both.',
-  'components.chassis.base_mass_kg':
-    'Length and width cost mass again: 80 kg per metre of wheelbase and 60 per metre of track width, ' +
-    'with the base set so a 2.7 by 1.75 m car keeps its mass. At 10 kg per metre (the first retune) ' +
-    'every winner sat at the 3.2 m maximum wheelbase and the tight and fast winners at the 2.0 m ' +
-    'maximum width; this price puts the optimum inside the range and apart on tight and fast tracks. ' +
-    'Measured in the endpoint test.',
-  'components.chassis.mass_per_m_wheelbase_kg':
-    'Length and width cost mass again: 80 kg per metre of wheelbase and 60 per metre of track width, ' +
-    'with the base set so a 2.7 by 1.75 m car keeps its mass. At 10 kg per metre (the first retune) ' +
-    'every winner sat at the 3.2 m maximum wheelbase and the tight and fast winners at the 2.0 m ' +
-    'maximum width; this price puts the optimum inside the range and apart on tight and fast tracks. ' +
-    'Measured in the endpoint test.',
-  'components.chassis.mass_per_m_track_width_kg':
-    'Length and width cost mass again: 80 kg per metre of wheelbase and 60 per metre of track width, ' +
-    'with the base set so a 2.7 by 1.75 m car keeps its mass. At 10 kg per metre (the first retune) ' +
-    'every winner sat at the 3.2 m maximum wheelbase and the tight and fast winners at the 2.0 m ' +
-    'maximum width; this price puts the optimum inside the range and apart on tight and fast tracks. ' +
-    'Measured in the endpoint test.',
+  'components.chassis.base_mass_kg': CHASSIS_MASS_REASON,
+  'components.chassis.mass_per_m_wheelbase_kg': CHASSIS_MASS_REASON,
+  'components.chassis.mass_per_m_track_width_kg': CHASSIS_MASS_REASON,
   'components.chassis.cg_height_m':
     'A higher centre of gravity (0.36 m): more load transfer, so a short or narrow chassis costs ' +
     'more grip, and track width changes lap time by more than 0.5% from the reference (sweep).',
@@ -83,8 +78,8 @@ export const CHANGE_REASONS: Record<string, string> = {
     'Wear 10 times faster, so a long run costs grip, kept low enough that both reference cars lap ' +
     'within 3% of their fresh-tire theoretical lap over ten laps (ten-lap table).',
   'components.tire_compounds.hard':
-    'More grip (1.46, close to medium) and about 11 times the wear: the cheap, durable choice that ' +
-    'wins the longest run (wear table).',
+    'More grip (1.46, close to medium) and about 11 times the wear: the cheap, durable choice, meant ' +
+    'to win the longest run. Whether it does: the wear table and the compound balance target.',
   'components.tire_widths.wide':
     'More drag and mass for wide tires: they were best on every track. Drag 0.27 m² (0.21 after the ' +
     'second retune): with 16 points, re-polished probes put standard ahead on the fast track and wide on ' +
@@ -102,7 +97,7 @@ export const CHANGE_REASONS: Record<string, string> = {
   'components.brakes':
     'Brake forces near what the tires can use. Tier 1 (6.8 kN, about 1 g on a 720 kg car) limits ' +
     'braking from speed; tier 2 (12.5 kN) holds the schema reference at full throttle from rest; ' +
-    'tier 3 (16 kN) pays when downforce loads the tires. Lighter brakes keep the mass trade. ' +
+    'tier 3 (16 kN) is meant to pay when downforce loads the tires. Lighter brakes keep the mass trade. ' +
     'Measured in Discrete choices and Brake hold.',
 };
 
@@ -110,6 +105,7 @@ export const CHANGE_REASONS: Record<string, string> = {
 export const USE_MARGIN_PCT = 0.5;
 
 const f1 = (x: number): string => x.toFixed(1);
+const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`;
 const f2 = (x: number): string => x.toFixed(2);
 const f3 = (x: number): string => x.toFixed(3);
 
@@ -144,7 +140,14 @@ function reasonFor(path: string): string {
   return best ? (CHANGE_REASONS[best] as string) : '';
 }
 
-function table(head: string[], rows: string[][]): string {
+/** A Markdown table. Every row must have exactly one cell per heading. */
+export function table(head: string[], rows: string[][]): string {
+  rows.forEach((r, i) => {
+    if (r.length !== head.length)
+      throw new Error(
+        `table row ${i + 1} has ${r.length} cells for ${head.length} headings (${head.join(', ')})`,
+      );
+  });
   const line = (cells: string[]): string => `| ${cells.join(' | ')} |`;
   return [line(head), line(head.map(() => '---')), ...rows.map(line)].join('\n');
 }
@@ -156,6 +159,11 @@ export function writeReport(
   commands: string[],
   tips?: TipBasis,
 ): string {
+  if (data.ruleset_id !== rs.id || data.ruleset_hash !== contentHash(rs))
+    throw new Error(
+      `balance data is for ruleset ${data.ruleset_id} ${data.ruleset_hash}, not the shipped ` +
+        `${rs.id} ${contentHash(rs)}`,
+    );
   const out: string[] = [];
   const pubIds = data.protocol.tracks.filter((t) => !t.held_out).map((t) => t.id);
   const allIds = data.protocol.tracks.map((t) => t.id);
@@ -175,10 +183,11 @@ export function writeReport(
     mixed: `Mixed (${idOfKind('mixed')})`,
     fast: `Fast (${idOfKind('fast')})`,
     public: 'All public tracks',
-    protocol: 'Protocol (8 tracks)',
+    protocol: `Protocol (${allIds.length} tracks)`,
   };
+  const nTracks = allIds.length;
 
-  out.push('# Balance report: gt3-v1');
+  out.push(`# Balance report: ${data.ruleset_id}`);
   out.push('');
   out.push(
     `Generated by \`packages/baselines\` from \`packages/baselines/data/balance.json\`. Simulator ` +
@@ -299,13 +308,14 @@ export function writeReport(
   out.push(
     `Every design found (the five searches, ${data.archetypes.length} archetypes, ${data.choices.length} ` +
       `constrained choice searches, the reference, each polish, and each endpoint test) is scored on all ` +
-      `eight protocol tracks. For each objective the best candidate is polished on that objective and the ` +
+      `${nTracks} protocol tracks. For each objective the best candidate is polished on that objective and the ` +
       `result joins the pool; this repeats until no objective's winner is beaten by any candidate ` +
       `(${data.settle_rounds} rounds in all). A winner is therefore the best car found for its objective ` +
       `by any search. Objective times, s (bold: the winner):`,
   );
   out.push('');
-  const winnerName = new Map(OBJECTIVES.map((o) => [o, w[o].name]));
+  // Bold by the winner's design, not its name: two polishes can share a name.
+  const winnerDesign = new Map(OBJECTIVES.map((o) => [o, JSON.stringify(w[o].design)]));
   const ranked = [...data.candidates].sort(
     (a, b) => objTotal(a.protocol, 'protocol') - objTotal(b.protocol, 'protocol'),
   );
@@ -316,7 +326,7 @@ export function writeReport(
         cand.name,
         ...OBJECTIVES.map((o) => {
           const t = f3(objTotal(cand.protocol, o));
-          return winnerName.get(o) === cand.name ? `**${t}**` : t;
+          return winnerDesign.get(o) === JSON.stringify(cand.design) ? `**${t}**` : t;
         }),
       ]),
     ),
@@ -407,12 +417,19 @@ export function writeReport(
   );
   out.push('');
   const atBound = data.bounds.filter((b) => b.sameBoundEverywhere).map((b) => b.parameter);
+  const untested = data.bounds
+    .filter((b) => b.sameBoundEverywhere && CONTINUOUS_PARAMS.includes(b.parameter))
+    .map((b) => `${b.parameter} ${b.bounds[0] ?? ''}`.trim());
   const universal = data.bounds.filter((b) => b.universal).map((b) => b.parameter);
   out.push(
     'Endpoint test: an interior value counts only if the winner beats the same car pinned at the ' +
-      'bound with everything else re-polished on the same objective. Wheelbase and track width are ' +
-      'tested on the tight and fast winners at both bounds; every other continuous parameter on the ' +
-      'single-track winner farthest from each bound (and the next one if that is refuted).',
+      'bound with everything else re-polished on the same objective. A bound is tested only on ' +
+      'winners away from it. Wheelbase and track width are tested on the tight and fast winners at ' +
+      'each bound; every other continuous parameter on the single-track winner farthest from each ' +
+      'bound (and the next one if that is refuted).' +
+      (untested.length
+        ? ` Not tested, because every winner sits at the bound: ${untested.join(', ')}.`
+        : ''),
   );
   out.push('');
   out.push(
@@ -491,7 +508,7 @@ export function writeReport(
   out.push('');
   out.push(
     `A constrained search per choice and track (${data.choices.length} in all, ` +
-      `${data.config.choice.restarts ?? cfg.restarts} restarts, cap ${data.config.choice.maxGenerations ?? cfg.maxGenerations} ` +
+      `${plural(data.config.choice.restarts ?? cfg.restarts, 'restart')}, cap ${data.config.choice.maxGenerations ?? cfg.maxGenerations} ` +
       `generations, plus the best pool car adapted to the choice and the best pool car that has it), ` +
       `everything else free. Each cell is the best time with that choice on that track from the whole ` +
       `pool (the constrained search or any other candidate), and its gap to the best car of any choice. ` +
@@ -597,7 +614,7 @@ export function writeReport(
   out.push('## Random designs');
   out.push('');
   out.push(
-    `${r.sample_size} designs drawn from the sampler's prior (seed ${r.seed}) and scored on all eight ` +
+    `${r.sample_size} designs drawn from the sampler's prior (seed ${r.seed}) and scored on all ${nTracks} ` +
       `protocol tracks; ${r.dnf_runs} of ${r.sample_size * data.protocol.tracks.length} runs did not ` +
       `finish. The prior: every chassis, aero and brake number uniform in its range; engine tier, ` +
       `drivetrain, compound, width and brake tier uniform; gear count uniform in 1-6; gearing drawn as ` +
@@ -717,7 +734,7 @@ export function writeReport(
   out.push('');
   const head = refT - hundred;
   out.push(
-    `From the reference to the unlimited ceiling: ${f3(head)} s over the eight tracks, ` +
+    `From the reference to the unlimited ceiling: ${f3(head)} s over the ${nTracks} tracks, ` +
       `${f2((head / refT) * 100)}% of the reference's time, which is ${f1(gapClosed(hundred) - gapClosed(refT))} ` +
       `points of gap closed. Reference-derived edits, each scored on the protocol:`,
   );
@@ -824,6 +841,7 @@ export function writeReport(
           [
             'Compound',
             'Aero F/R',
+            'Also changed',
             ...lapsList.flatMap((l) => [`${l} laps total (s)`, 'wear (max)']),
           ],
           comps.map((comp) => {
@@ -1039,4 +1057,33 @@ export function writeReport(
   out.splice(summaryAt, 0, ...summary);
   void choiceTargets;
   return out.join('\n');
+}
+
+/**
+ * The whole report as `report` writes it: the balance data's sections, then the seat study.
+ * Refuses a tip basis or a seat study made from other balance data, another ruleset or another
+ * simulator, so neither can be published stale.
+ */
+export function balanceReport(o: {
+  data: BalanceData;
+  rs: Ruleset;
+  start: Ruleset;
+  commands: string[];
+  current: { simVersion: string; rulesetHash: string };
+  tips?: TipBasis;
+  roles?: { study: RoleStudy; pub: readonly TrackRef[] };
+}): string {
+  if (o.tips && o.tips.balance_data_hash !== contentHash(o.data))
+    throw new Error(
+      'data/tip-basis.json was made from other balance data: rerun `node packages/baselines/dist/cli.js tips`',
+    );
+  if (o.roles) {
+    const stale = rolesMismatch(o.roles.study, o.data, o.rs, o.current);
+    if (stale.length)
+      throw new Error(
+        `data/roles.json is stale (${stale.join('; ')}): rerun \`node packages/baselines/dist/cli.js roles\``,
+      );
+  }
+  const text = writeReport(o.data, o.rs, o.start, o.commands, o.tips);
+  return o.roles ? `${text}\n${rolesMarkdown(o.roles.study, o.roles.pub, o.rs)}` : text;
 }
