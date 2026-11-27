@@ -13,8 +13,8 @@
 @media (min-width: 1081px) {
   .sc-summary__strip {
     grid-template-columns:
-      minmax(0, 0.72fr) minmax(0, 1.28fr) minmax(0, 1.28fr) minmax(0, 0.8fr)
-      minmax(0, 1.28fr);
+      minmax(0, 0.62fr) minmax(0, 1.5fr) minmax(0, 1.2fr) minmax(0, 0.78fr)
+      minmax(0, 1.2fr);
   }
 }
 
@@ -1220,4 +1220,16 @@
   .sc-page[data-view='analysis'] .sc-region {
     margin-top: var(--sp-2);
   }
+}
+
+/* Whichever board is shown leads the analysis, under the index, with no rule of its own. */
+.an-sec--teamwork,
+.an-sec--monitors {
+  margin-top: var(--sp-1);
+  padding-top: 0;
+  border-top: 0;
+}
+
+.sc-fig__line {
+  display: block;
 }

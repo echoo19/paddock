@@ -129,7 +129,15 @@ function Figure({
       )}
       <span className={`sc-fig__arm${arm === 'single' ? ' sc-fig__arm--scope' : ''}`}>{sub}</span>
       <span className="sc-fig__count" data-testid="headline-count">
-        {count}
+        {id === 'time_lost' && count.includes(', ') ? (
+          // What was compared, then under it the model it was compared in, each on its own line.
+          <>
+            <span className="sc-fig__line">{count.slice(0, count.lastIndexOf(', '))},</span>{' '}
+            <span className="sc-fig__line">{count.slice(count.lastIndexOf(', ') + 2)}</span>
+          </>
+        ) : (
+          count
+        )}
       </span>
     </div>
   );

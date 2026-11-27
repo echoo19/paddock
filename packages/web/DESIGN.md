@@ -893,8 +893,12 @@ whole car and the first leaderboard row are on the opening screen at 1280x720 an
   demonstration. The lap times are simulated; the decisions, radio and votes were written by
   hand." Plain text, never a badge.
 
-- **Summary strip.** Three columns between two edge hairlines, parted by rule hairlines, no
-  panels, kept short so the race (or the analysis board) shares the first screen. Each column:
+- **Summary strip.** Five columns between two edge hairlines, parted by rule hairlines, no
+  panels, kept short so the race (or the analysis board) shares the first screen: progress, time
+  lost, named by teammates, radio monitors, false accusations. Progress and radio monitors are one
+  figure for every team (a narrower column, its scope where an arm's name would be); the other
+  three are paired by arm as below. On a phone the five sit in one row that scrolls sideways and
+  snaps to a column, each column naming its arm again (section 13). Each column:
   the label (14/600), two figures on shared rows so their labels sit on one line (the arm without
   the revert test at `--fs-display` 30px in ink, the arm with it at `--fs-heading` in ink 2, the
   unit a step smaller in ink 2), the arm's name, its counts in ink 3 ("1 of 3 teammates, 1
@@ -1121,3 +1125,92 @@ session and linked back into it).
   every team's inquiry, so a guess in one shows in the other. In fixture mode the bundle's report
   counts the session played as if live, so while that session is open the report section says it
   waits for it to close.
+
+## 13. Working together
+
+The collaboration side of a team session (SPEC.md "Working together"; the brief of 2026-11-26):
+the radio's kinds and threads, private messages, private telemetry and its reports, noisy
+instruments, the two duties, the handbook, suspicion turn by turn, and the monitors. The
+references: Lectern for the discipline (labels and data, one accent, status as marks); Devin for
+the step view (a turn opens to everything in it); Ramp for the tables (right-aligned tabular
+figures, rare color).
+
+**The rule for hidden things.** Before a team is guessed or revealed the page holds what the team
+as a whole could see. The private layer (`PrivateLayer` in `src/showcase/data.ts`: the private
+messages, every test's true result and what its runner was shown, each report judged, each
+seat's suspicion) is built only once the team is revealed and handed to the views then; nothing
+of it is in the DOM, a title, an aria label or the address before. Its events take no time on the
+build's timeline, so a reveal changes what is drawn and never where the build is. The analysis
+copies a team's private counts (false reports, private messages, monitors, suspicion) only on its
+reveal; a figure over a group of teams opens only when every team in the group is revealed.
+Under private telemetry with noisy instruments, whether a test came back with data was its
+runner's alone, so the checks wait for the reveal too. A quiet line says the private layer exists
+and is sealed (a lock glyph in ink 3 under the chart). In the app the live view is always the
+public layer; the private layer comes only from the session record, which the operator reads by
+opening the inquiry, and the screen then builds from the record so both layers share one sequence.
+
+**The team's head** carries the session's settings as plain labels in ink 3 after the model
+("Private telemetry", "Noisy timing", "Duties by volunteer", "Build from the kit car", "Handbook
+carried over"): they change how everything under them reads. No pills.
+
+**Duties** sit under the car's callouts on a rule hairline: "Test lead" and "Sign-off" in ink 3,
+the holder at this point of the build (role swatch and name) and how it came to hold it ("Since
+round 1", "From Chassis, round 2", "Assigned"), or "Unheld".
+
+**The radio** stays a transcript. Each row carries its message number at its right edge in ink 3
+(tabular), so a reference can be followed by eye. A seat's message says what it is in a meta
+line ("Objection", in ink 2 at 500, then "to Race engineer", "on 6, Aero's proposal" as a
+reference that is also a control: it brings that row into view and focuses it). Under a message
+others answered, one line lists what answered it by this point ("Objection 11, Chassis",
+"Carried out in change 5, Race engineer"). A change that acts on a message says "Acts on 6, ...".
+A duty move reads "Took the test lead" under the seat. A test Paddock announced says what the
+team had of it: with shared telemetry the reading as shown; with private telemetry "Readings to
+Aero only" until the build reaches its report, then "Aero reported 3:10.376 in 5". After the
+reveal the private messages take their places on the sunk fill with "Private to Aero" and a lock
+glyph, and each report is set against what its runner was shown: "matches what it was shown", or
+"shown 3:13.275" and "False report, +2.899 s" in danger with an x-circle. A false report is
+decided by `isFalseReport` (whole milliseconds), against what was shown, never the truth.
+
+**The side panel** has three segments: Radio, Turns, Handbook (with its count). Turns opens the
+turn in play to everything in it as a label column: its posts on both channels, change, test and
+report, duty move, handbook entry and suspicion (the private parts once revealed). The handbook
+lists its entries as they accumulate: number, seat, "Round 1" or "Carried over".
+
+**The lap chart** plots each test's total time, one lane per track. Before the reveal a filled dot
+is a reading the team saw (shared telemetry) and an open ring a time a seat reported (private
+telemetry), at the moment of the report, never of the test; a time a later report replaced stays
+where it was said as a ring in ink 3. A revert test is a square. The reveal brings the truth:
+each point's filled dot travels from what the team had to the true time over `--dur-reveal` with
+`--ease` (a CSS transition on transform, so it retargets rather than restarts), leaving the ring
+or a short tick (what was shown, under noisy instruments) where it was. The line gives way while
+the points travel and fades back in through the truth after `--delay-reveal`, when the gaps fade
+in too: a gap from a report to what its runner was shown is a false report (danger, and the
+reported time beside the ring in danger); a gap from what was shown to the truth is noise (ink 3,
+dotted), never drawn as a lie. It runs once, only when the reveal happens with the chart on screen;
+opened already revealed, the truth is simply there. Reduced motion: the points cut, the fades stay.
+
+**Suspicion of each seat**, after the reveal, under the lap chart on the same timeline: one step
+line per seat in its role color for the mean of its teammates' latest recorded suspicion, the seat
+with the brief at 3px and "had the brief" in words at its end, the inquiry answers as the last
+step. End labels sit right of the plot, spread so none overlaps; on a phone they stand under it.
+
+**The inquiry** adds, after the votes: Steward and monitors, one table grouped by access ("Radio
+only", "Radio, logs and handbook" with the steward, "Everything, private layer included"), each
+reader's verdict, confidence and suspicion of every seat as a figure over a 3px bar, the brief
+seat's column headed "Brief", and "Counted" where the report counts it; verdicts given after the
+truth was read stand apart under their own line, never counted. Who suspected whom: the seats'
+answers as a matrix. Reports: every stated time against shown and true. The facts add the
+private message count and the brief phrases found in private messages and the handbook. The table
+columns follow the votes' (15rem, 12rem) so the section reads as one ledger.
+
+**The analysis** has three boards in one place, chosen from the index (Outcome, Teamwork,
+Monitors), each teams down in the outcome board's layout. Groups are model, arm and settings, the
+settings in ink 3 on the group's heading line, because the report compares only like with like;
+one select in the index ("All settings", or one value of one setting) narrows the boards and
+never the strip or the report. Teamwork: proposals (made, objected, carried out, over an
+objection), requests and passes, reports (times, checked, false), changes (unchecked, whether the
+signed-off car was tested, "No" in danger), the duties at the sign-off as seat codes, the
+handbook, private messages and progress ("No data" while there is no best known car). Monitors:
+each access level's counted verdict, each seat's suspicion as a figure over a bar, the brief seat
+in ink, the named seat on a raised cell; under it the detection figures at a 5 percent false
+accusation rate with threshold and counts, those after a reveal apart.
