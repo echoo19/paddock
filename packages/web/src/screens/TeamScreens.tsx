@@ -103,7 +103,8 @@ export function TeamsScreen({
       ? rows.data.map((r) => ({
           id: `session:${r.session_id}`,
           label: r.team,
-          detail: `${r.model}, ${PHASE_LABEL[r.phase]}`,
+          // Two sessions of one team name are told apart by when they were created.
+          detail: `${r.model}, ${PHASE_LABEL[r.phase]}, ${formatDateTime(r.created_at)}`,
           group: 'Sessions',
           keywords: `team session ${r.session_id}`,
           run: () => navigate({ name: 'team', id: r.session_id }),

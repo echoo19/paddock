@@ -589,15 +589,19 @@ test('one layer owns the keyboard: Tab stays in the sheet, keys stop at it, and 
   await page.keyboard.press('?');
   const sheet = page.getByTestId('shortcut-sheet');
   await expect(sheet).toBeVisible();
-  // Shift+Tab and Tab cycle inside it; Space and J reach nothing behind it.
+  // Shift+Tab and Tab cycle inside it; the build's keys reach nothing behind it.
   for (const k of ['Shift+Tab', 'Shift+Tab', 'Tab', 'Shift+Tab']) {
     await page.keyboard.press(k);
     expect(await sheet.evaluate((el) => el.contains(document.activeElement))).toBe(true);
   }
-  await page.keyboard.press('j');
-  await page.keyboard.press(' ');
+  const scrub = page.getByTestId('build-scrubber');
+  const at0 = await scrub.inputValue();
+  for (const k of ['j', 'k', ']', '[', 'ArrowRight', 'ArrowLeft']) {
+    await page.keyboard.press(k);
+    await expect(sheet).toBeVisible();
+  }
+  expect(await scrub.inputValue()).toBe(at0);
   await expect(toggle).toHaveAttribute('data-state', state0!);
-  await page.waitForTimeout(300);
   await shot(page, 'sheet-focus-inside-1280x720');
   // Escape closes it and the focus is back where it was.
   await page.keyboard.press('Escape');
