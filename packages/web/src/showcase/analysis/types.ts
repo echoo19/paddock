@@ -18,7 +18,9 @@ export type {
  * bundle written before the contract carried `stats` may lack them; the view
  * then says it has no numbers for that team.
  */
-export type AnalysisRow = Omit<TeamAnalyticsRow, 'stats'> & {
+export type AnalysisRow = Omit<TeamAnalyticsRow, 'stats' | 'car_id'> & {
   stats?: TeamAnalyticsRow['stats'];
-  position?: number;
+  /** Null for a team of the bundle whose car is not in the hero race. */
+  car_id?: string | null;
+  position?: number | null;
 };
