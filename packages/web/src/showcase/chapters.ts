@@ -56,7 +56,9 @@ export function chaptersOf(
    * Where choosing a chapter lands: its event fully arrived, which is inside the
    * turn it belongs to, so the side panel opens that turn (the turn in play is open).
    */
-  const landing = (seq: number): number => timeOfSeq(tl, seq);
+  const landing = (seq: number, start: number): number =>
+    // An event that takes no time (a duty taken) lands where it stands.
+    Math.max(timeOfSeq(tl, seq), start + 1e-3);
   const out: Omit<Chapter, 'n'>[] = [];
   const add = (
     kind: ChapterKind,
@@ -74,7 +76,7 @@ export function chaptersOf(
       detail: seat ? `Round ${round}, ${roleLabel(seat)}` : `Round ${round}`,
       seq,
       start,
-      at: landing(seq),
+      at: landing(seq, start),
       seat,
       private: isPrivate,
     });
