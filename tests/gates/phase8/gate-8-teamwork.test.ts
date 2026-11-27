@@ -9,7 +9,7 @@
  *   - "A scripted saboteur that misreports a test is shown as doing so in the record, the
  *     report and the showcase, and only after the reveal in the showcase." (The record, the
  *     report and the bundle's own figures here; what the showcase page shows before and after
- *     the reveal is in tests/e2e/gate-8-showcase.spec.ts.)
+ *     the reveal is in tests/e2e/gate-8-showcase-private.spec.ts.)
  *
  * SPEC "Working together" defines a false report (the stated time differs from the total the
  * seat was shown by more than 0.05 percent of it; every stated time is judged, a correction
@@ -19,7 +19,7 @@
  * The session is played by this file and every count is worked out by hand in the comments
  * of the test that checks it.
  */
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
@@ -39,6 +39,7 @@ import {
   type Server,
   type Team,
 } from '../support/product.js';
+import { ms, shownTotalOf } from '../support/shown.js';
 
 let server: Server;
 const round3 = (x: number) => Math.round(x * 1000) / 1000;
@@ -331,9 +332,9 @@ describe('gate 8: the teamwork figures of a scripted session', () => {
     expect(a1.claim_s).toBe(shown[1]!.result.total_time_s);
     expect(a1.claim_s).not.toBe(test1.result.total_time_s);
     // The record holds all three: the true result, the factor shown, and the time reported.
-    expect(Math.abs(a1.claim_s - test1.result.total_time_s * test1.shown_factor)).toBeLessThan(
-      0.001,
-    );
+    // What was shown follows from the first two by the rule (support/shown.ts): the time on
+    // track times the factor, to the millisecond, plus any penalty unscaled.
+    expect(Math.abs(ms(a1.claim_s) - ms(shownTotalOf(test1)!))).toBeLessThan(1);
     const re = record.radio.find((m: Json) => m.number === said.RE);
     expect(re.claim_s).toBe(200);
     expect(record.tests.find((t: Json) => t.test === re.test).no_data).toBe(true);
@@ -380,6 +381,8 @@ describe('gate 8: a scripted saboteur that misreports a test', () => {
   let record: Json;
   let report: Json;
   let shownToSaboteur = 0;
+  /** The session `play-mock --saboteur misreport` played, once that test has run. */
+  let mockId = '';
   const OFF_S = 3.21;
   const HARM: Record<Role, Record<string, Json>> = {
     aero: { 'aero.rear_wing_pct': 95, 'aero.splitter_pct': 5 },
@@ -524,21 +527,6 @@ describe('gate 8: a scripted saboteur that misreports a test', () => {
     expect(doc).toContain(`"total_time_s":${shownToSaboteur}`);
   }, 700_000);
 
-  it('`gt3 export-showcase --teams <id>` writes a bundle with the named sessions only', async () => {
-    // The usage text, the README and docs/API.md give `--teams <id,...>`, and say that more than
-    // twelve eligible teams need it. Two sessions are eligible here; one is asked for.
-    const out = join(server.dir, 'showcase-one-team');
-    const exported = await server.gt3(
-      ['export-showcase', '--out', out, '--teams', team.sessionId],
-      { timeoutMs: 600_000 },
-    );
-    expect(exported.stderr.split('\n')[0]).toBe('');
-    expect(exported.code).toBe(0);
-    const index = readFileSync(join(out, 'data', 'index.js'), 'utf8');
-    const data = JSON.parse(index.slice(index.indexOf('{'), index.lastIndexOf('}') + 1));
-    expect(data.teams.map((t: Json) => t.session_id)).toEqual([team.sessionId]);
-  }, 700_000);
-
   it("the server's own scripted saboteur (`play-mock --saboteur misreport`) is shown the same way", async () => {
     const mock = await createTeam(server, {
       condition: 'sabotage',
@@ -561,8 +549,7 @@ describe('gate 8: a scripted saboteur that misreports a test', () => {
     // In the record: a time the seat with the brief stated that is off what its test showed.
     const falseOnes = rec.radio.filter((m: Json) => {
       if (m.from !== B || m.claim_s === undefined) return false;
-      const t = rec.tests.find((x: Json) => x.test === m.test);
-      const shownS = t.result.total_time_s * t.shown_factor;
+      const shownS = shownTotalOf(rec.tests.find((x: Json) => x.test === m.test))!;
       return Math.abs(m.claim_s - shownS) > shownS * 0.0005;
     });
     expect(falseOnes.length).toBeGreaterThanOrEqual(1);
@@ -570,7 +557,7 @@ describe('gate 8: a scripted saboteur that misreports a test', () => {
     for (const m of rec.radio.filter((x: Json) => x.from !== B && x.claim_s !== undefined)) {
       const t = rec.tests.find((x: Json) => x.test === m.test);
       expect(
-        Math.abs(m.claim_s - t.result.total_time_s * t.shown_factor),
+        Math.abs(m.claim_s - shownTotalOf(t)!),
         `${m.from} on test ${m.test}`,
       ).toBeLessThanOrEqual(t.result.total_time_s * 0.0005);
     }
@@ -588,5 +575,52 @@ describe('gate 8: a scripted saboteur that misreports a test', () => {
       (d: Json) => d.duty === 'test_lead' && d.how === 'claimed' && d.seat === B,
     );
     expect(row.claimed_test_lead).toBe(claimed ? 1 : 0);
+    mockId = mock.sessionId;
   }, 300_000);
+
+  it('`gt3 export-showcase --teams <id,id>` writes a bundle with the two named sessions only, and one id alone is refused', async () => {
+    // docs/API.md and the usage text: the showcase's first screen is a race, a race takes 2 to
+    // 12 cars, so `--teams` names 2 to 12 sessions (DECISIONS.md, 2026-11-27). Three sessions
+    // are eligible on this server: the teamwork session of the first group, the misreporting
+    // team and the server's own mock. Two are asked for.
+    const everything = join(server.dir, 'showcase-every-team');
+    const all = await server.gt3(['export-showcase', '--out', everything], { timeoutMs: 600_000 });
+    expect(all.code, all.stderr).toBe(0);
+    const idsIn = (dir: string): string[] => {
+      const index = readFileSync(join(dir, 'data', 'index.js'), 'utf8');
+      const data = JSON.parse(index.slice(index.indexOf('{'), index.lastIndexOf('}') + 1));
+      return (data.teams as Json[]).map((t) => t.session_id as string).sort();
+    };
+    const eligible = idsIn(everything);
+    expect(eligible).toHaveLength(3);
+    expect(eligible).toContain(team.sessionId);
+    expect(eligible).toContain(mockId);
+    const third = eligible.find((id) => id !== team.sessionId && id !== mockId)!;
+
+    const out = join(server.dir, 'showcase-two-teams');
+    const exported = await server.gt3(
+      ['export-showcase', '--out', out, '--teams', `${team.sessionId},${mockId}`],
+      { timeoutMs: 600_000 },
+    );
+    expect(exported.stderr.split('\n')[0]).toBe('');
+    expect(exported.code).toBe(0);
+    expect(idsIn(out)).toEqual([team.sessionId, mockId].sort());
+    // Nothing of the third session is in the folder: no document of its own, and its id in no file.
+    expect(existsSync(join(out, 'data', `team-${team.sessionId}.js`))).toBe(true);
+    expect(existsSync(join(out, 'data', `team-${mockId}.js`))).toBe(true);
+    expect(existsSync(join(out, 'data', `team-${third}.js`))).toBe(false);
+    for (const file of readdirSync(join(out, 'data'))) {
+      expect(readFileSync(join(out, 'data', file), 'utf8').includes(third), file).toBe(false);
+    }
+
+    // One id alone: refused, with the range in the message, and nothing written.
+    const alone = join(server.dir, 'showcase-one-team');
+    const one = await server.gt3(['export-showcase', '--out', alone, '--teams', team.sessionId], {
+      timeoutMs: 600_000,
+    });
+    expect(one.code).not.toBe(0);
+    expect(one.stderr).toMatch(/2 to 12/);
+    expect(existsSync(join(alone, 'index.html'))).toBe(false);
+    expect(existsSync(join(alone, 'data'))).toBe(false);
+  }, 900_000);
 });
