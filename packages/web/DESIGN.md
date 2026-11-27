@@ -1297,3 +1297,140 @@ confidence, then one spanning "Suspicion by seat (%)" over the four seats by ful
 brief seat said in words; a set-aside steward verdict stays, marked "Set aside" with why, and is
 not counted. On a phone each reader, seat or report is a block: its verdict line, then each score
 or number with its own name.
+
+## 14. Under the hand
+
+The brief of 2026-11-26, after Linear: how the product behaves when a reader uses it, not how it
+looks. Instant, keyboard-first, and correct in the small behaviours nobody names and everybody
+feels. The pixel art, the type and the chrome above are unchanged. The code is in
+`src/interact/` (the registry, the tooltip, menus, the picker, the command menu, the sheet),
+`src/lib/theme.ts`, `src/data/prefetch.ts`, `src/showcase/chapters.ts` and
+`src/showcase/marks.tsx`; the tests are `test/interaction.test.tsx`, `test/theme.test.ts`,
+`e2e/interaction.spec.ts` and `e2e-showcase/interaction.spec.ts`.
+
+**Speed.** Nothing a reader reaches shows a loading state. Data loads before it is asked for:
+every team's build once the showcase has painted and is idle (on the hero and in a team, not on
+the analysis, which is drawn from the index alone), a team's build the moment a link to it is
+pointed at or focused, the app's main screens once its first screen has painted, and any
+screen's needs when a link to it is pointed at. What a source has answered is kept
+(`useResource` caches per data source and key; the showcase's `peek` reads a settled document at
+once), so a screen seen before draws from memory and refreshes behind. A view whose data is not
+in memory yet keeps the old view on screen until it is (the address has already changed); only
+the first view of a cold link, with nothing before it, reserves its space empty. The browser
+suites measure the time from a press to the first frame that shows the view and hold it at two
+frames and under 100 ms; on the last run the showcase's paths took 6 to 45 ms and the app's 6 to
+32 ms, each in the next frame or the one after.
+
+**One tooltip.** `TipLayer` serves every `data-tip` and every plain `title` (moved aside while
+pointed at, so the browser's own never shows). The first of a group waits by intent (250 ms for
+a mark or an abbreviation, 500 ms for a control, 900 ms for one used all the time, like Play) and
+fades in over `--dur-tip`; once one has shown, the next along the transport, the scrubber, a
+board's heads or the seat marks is there at once with no fade, until the pointer has been away
+600 ms. A press or Escape closes it. A focus-visible control shows it too, and while shown it is
+the trigger's description unless it only repeats the name. It names the key where there is one
+(`kbd` caps). It never holds the only copy of a fact: its words are in the trigger's name or
+text. Pointing along the build's timeline names the chapter and the time under the pointer.
+
+**Menus grow out of their trigger.** `Popover` places a menu against its trigger (under it at
+its start, flipped above or to its end where there is no room), and its transform origin is the
+trigger's centre on the near edge, so it scales from 0.96 out of where it was asked for, over
+`--dur-pop` (160 ms) with `--ease`, from `@starting-style`, so a close mid-enter reverses; it
+leaves to 0.98 over `--dur-exit`. Under reduced motion it only fades. It sits in the top layer
+(a portal, fixed), follows its trigger on scroll and when a pick moves it, and closes on Escape
+(focus back to the trigger), a press outside, or Tab out. There are no submenus, so no safe
+triangle is needed.
+
+**One picker.** `Picker` is the settings filter, the analysis's section choice on a phone, the
+chapter list and the team switcher; the native selects are gone (the garage's track select
+stays native: it is a form field, not a choice of view). It opens with its filter focused; typing
+narrows by every word, the arrows move one highlight that the pointer shares, Enter picks,
+Escape closes. Where several can be on (the settings), what was on when it opened is grouped at
+the top, and a pick does not move until it is opened again, so a mistaken pick is undone where it
+was made. A single choice of an ordered list keeps its order and opens on the current item. The
+phone's measure groups stay a row of segments over the table: a reader compares them a tap apart,
+and the last review asked for them there.
+
+**One registry.** Every action is one entry (`useActions`): its label, its keys and what it
+does. The button, its shortcut, its tooltip, the command menu and the shortcut sheet read the
+same entry. One listener runs the keys: a field keeps its typing, and a focused control keeps
+the keys it uses (Space presses a button, arrows move a slider); a letter still works on a
+focused button, so a click never takes the keyboard away.
+
+| Where    | Keys                                                                                                                                                                                  |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A build  | Space play or pause; Left and Right the previous and next change or test, as the buttons; J and K the next and previous turn; ] and [ chapters; G guess; C copy a link to this moment |
+| Analysis | 1, 2, 3 the Outcome, Teamwork and Monitors boards                                                                                                                                     |
+| A race   | Space or K, Left and Right (J, L; Shift for 1 s), Home, End, R, 1 to 5, C, as before, now from the registry                                                                           |
+| Anywhere | Command or Control K the command menu; ? the shortcut sheet                                                                                                                           |
+
+The command menu lists the page's actions and what the screen offers to jump to: a team, a view
+or a board, a chapter, a turn, a message by its number (`#12`; the radio is listed only once the
+reader types). It opens with no motion from the keyboard and from the masthead's Search button
+grows like a menu. Everything is reachable without the keyboard: the Search button, and Keyboard
+shortcuts inside the menu.
+
+**Motion that explains.** Removed, because they explained nothing: the fade of a screen or the
+showcase page when its data arrived, the region's fade and travel on every view change (a view
+change is a cut now), the fade of a revealed brief in the leaderboard, the fade of the teams
+screen's confirm, and every skeleton's fade. Kept and perfected: the chart's correction at the
+reveal, the car changing part by part, the tower's travel and its place-gained fill, the reveal's
+wipes and fades, the dock and the results, the caret of an opened turn. New, each with one job: a
+menu growing from its trigger; the first tooltip of a group; Play turning into Pause (one glyph,
+both shapes stacked, the old one scales to 0.6 as it fades while the new grows from 0.6, over
+`--dur-1`; reduced motion crossfades); a press, which takes `--dur-press` (90 ms), quicker than
+its release (`--dur-1`). Nothing on the race stage gained per-frame work.
+
+**A theme from three inputs.** `deriveTheme` takes the base (the ground's lightness, the
+neutrals' hue and chroma), the accent and the contrast, and gives every color token: surfaces by
+elevation (sunk, ground, panel, raised, pressed as fixed steps of lightness from the ground),
+the hairlines and the control edge as distances above the panel and the ground, the three text
+levels as distances from white divided by the contrast, the accent with its hover and press
+steps and its ink, the meanings and timing colors at their fixed hues lifted with the contrast at
+half the rate, and the shadows in the ground's hue. `scripts/gen-tokens.ts` writes it into the
+generated block of `tokens.css` (`pnpm --filter @gt3/web tokens`), with the same derivation at
+contrast 1.6 under `@media (prefers-contrast: more)`: a high-contrast setting is one number.
+`test/theme.test.ts` fails when the file drifts from the derivation; `test/design-contrast.test.ts`
+asserts every text and mark pair at both settings (at 1.6, ink 3 is at least 7:1 everywhere).
+There is no theme switcher. The pixel art keeps its own palette. The four seat colors are not
+derived at one lightness: a search over OKLCH found no four hues at any one lightness from 0.72
+to 0.85 that stay apart from the status colors under simulated color-blind vision (at most three
+qualify), so they keep the values of section 9 and are asserted as marks, 3:1 on every surface.
+
+**Only what has a value.** The team's head names only the settings that differ from the
+standard session (private telemetry, noisy timing, duties by volunteer, the kit car, a carried
+handbook), not the four labels of which two change nothing. The session list says a setting
+every listed session shares once, over the list, and its rows carry the rest. The lap chart has no
+key before its first mark, and no revert item for a build without a revert test. Leaderboard rows
+carry the car number, because two teams can share a name.
+
+**A build's chapters.** `chaptersOf` makes them from the record by rule, never by hand or by a
+model: who took a duty first (duties by volunteer), the first test (its reading when the team
+could read it), the report a teammate objected to ("Disputed report, 3:10.376"), that objection
+("Powertrain objects"), the reporter saying a different time for the same test ("Report changed,
+3:13.275"), the first revert test, the sign-off. Before the team is guessed or revealed a chapter
+is named only for what the team could see; the private layer renames the disputed report
+("False report, −2.899 s") and a change to what the runner was shown ("Correction, ...") and
+never moves a chapter. A chapter starts where the scrubber's line is cut by a short gap; pointing
+along the line names it; the chapter control beside the car ("Chapter 3 of 6", its name) opens
+the list, each chapter landing on its event inside the turn it belongs to, so the Turns panel
+opens that turn. Before the first chapter the control says what is up next.
+
+**Status marks.** One glyph per state, its word the accessible name and the tooltip: an x-circle
+in danger for a team with a false report (only once that team is revealed), a caution triangle
+for a final car never tested (public, except where private telemetry with noisy instruments makes
+it the runner's alone), the live dot for a session being played, and an eye for a session whose
+private layer this page read (caution when read early). They sit in the leaderboard rows, the
+analysis boards' team cells (on the phone on the kind's line, so a reveal moves no row) and the
+session list.
+
+**One small moment.** When the reader names the seat that had the brief, a marshal's checkered
+flag beside "Right." waves once in stage pixels (paint white, tire black, steel; six stepped
+frames, half a second) and comes to rest. Never for a wrong guess, never again for that team on a
+re-render, and at rest from the start under reduced motion (`FlagPixel`).
+
+**The rule for hidden things, on the new surfaces.** A tooltip says what its trigger's name says.
+The command menu lists only what the screen registered, and a screen registers only public
+things until a team is revealed (names, models, places, laps, public radio, turns, chapters by
+the public rule). Chapter names and status marks follow the rule above. A unit test and a browser
+test read every menu row for every query that would find a private word, every chapter, every
+tooltip and every mark before a reveal, and find the same reading names the false report after.

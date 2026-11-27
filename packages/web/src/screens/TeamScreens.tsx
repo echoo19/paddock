@@ -239,10 +239,15 @@ function SettingsCell({
   const l = settingsLabels(settings)
     .filter((x) => varied.has(x.key))
     .map((x) => x.label);
+  // A line cut short by its column still says itself whole, in the tooltip.
   return (
     <>
-      <span className="tm-row__set1">{l.slice(0, 2).join(', ')}</span>
-      <span className="tm-row__set2">{l.slice(2).join(', ')}</span>
+      <span className="tm-row__set1" title={l.slice(0, 2).join(', ')}>
+        {l.slice(0, 2).join(', ')}
+      </span>
+      <span className="tm-row__set2" title={l.slice(2).join(', ')}>
+        {l.slice(2).join(', ')}
+      </span>
     </>
   );
 }
