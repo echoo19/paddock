@@ -471,7 +471,7 @@ Simulation (time trials, races, and replay compression) runs in a pool of worker
 
 ### Protocol
 
-`PADDOCK_STANDARD_V1` in `@paddock/shared` holds every constant: ruleset `formula-a-v1`, test budget 20, 5 sessions per pair, five held-out generator seeds, time-trial laps and seed, gauntlet schedule version, seeds per track, field size, and the rating parameters. Public tracks are every file in `tracks/`, sorted by id.
+`PADDOCK_STANDARD_V1` in `@paddock/shared` holds every constant: ruleset `paddock-gt-v1`, test budget 20, 5 sessions per pair, five held-out generator seeds, time-trial laps and seed, gauntlet schedule version, seeds per track, field size, and the rating parameters. Public tracks are every file in `tracks/`, sorted by id.
 
 ### Time-trial score (primary)
 

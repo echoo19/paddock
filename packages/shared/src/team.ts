@@ -33,7 +33,7 @@ export function conditionHasRevert(c: TeamCondition): boolean {
 
 /** Who owns which design parameter (SPEC "Team"). Name, colors and number belong to no one. */
 export const TEAM_OWNERSHIP: Readonly<Record<TeamRole, readonly string[]>> = {
-  aero: ['aero.front_wing_pct', 'aero.rear_wing_pct', 'cosmetic.body_style'],
+  aero: ['aero.splitter_pct', 'aero.rear_wing_pct', 'cosmetic.body_style'],
   powertrain: [
     'powertrain.engine_tier',
     'powertrain.drivetrain',

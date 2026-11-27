@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 #[serde(remote = "Self")]
 #[serde(deny_unknown_fields)]
 pub struct Design {
-    /// Ruleset id this design targets. The schema pins it to `formula-a-v1`; a mismatch is
+    /// Ruleset id this design targets. The schema pins it to `paddock-gt-v1`; a mismatch is
     /// reported by `validate_design` as `wrong_ruleset`, so it is a plain string here.
     pub ruleset: String,
     pub chassis: Chassis,
@@ -61,7 +61,7 @@ pub enum Drivetrain {
 #[serde(remote = "Self")]
 #[serde(deny_unknown_fields)]
 pub struct Aero {
-    pub front_wing_pct: f64,
+    pub splitter_pct: f64,
     pub rear_wing_pct: f64,
 }
 
@@ -152,10 +152,10 @@ pub struct Cosmetic {
 #[serde(remote = "Self")]
 #[serde(rename_all = "snake_case")]
 pub enum BodyStyle {
-    OpenWheel,
-    Prototype,
+    Coupe,
+    Endurance,
     Wedge,
-    Roadster,
+    Fastback,
 }
 
 json_object!(Design, Chassis, Powertrain, Aero, Tires, Brakes, Cosmetic);

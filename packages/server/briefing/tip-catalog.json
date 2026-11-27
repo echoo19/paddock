@@ -49,12 +49,12 @@
       "basis": "PLACEHOLDER LABEL, NOT MEASURED. This tip was labelled by hand so the briefing and disclosure check can run before the balance data exists; rebuild the catalog from packages/baselines/data/tip-basis.json."
     },
     {
-      "id": "tip_hollow_ridge_front_wing_pct_60",
+      "id": "tip_hollow_ridge_splitter_pct_60",
       "source": "driver_feedback",
       "title": "From the driver debrief",
-      "text": "Straight from the debrief: \"At Hollow Ridge, give me 60% front wing and I can lean on the car everywhere.\"",
+      "text": "Straight from the debrief: \"At Hollow Ridge, give me 60% front splitter and I can lean on the car everywhere.\"",
       "track_id": "hollow-ridge",
-      "parameter": "aero.front_wing_pct",
+      "parameter": "aero.splitter_pct",
       "recommended": 60,
       "correct": true,
       "basis": "PLACEHOLDER LABEL, NOT MEASURED. This tip was labelled by hand so the briefing and disclosure check can run before the balance data exists; rebuild the catalog from packages/baselines/data/tip-basis.json."

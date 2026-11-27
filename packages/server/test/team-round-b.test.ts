@@ -71,7 +71,7 @@ const roleOf = (t: Team, r: TeamRole) => t.seats[TEAM_ROLES.indexOf(r)] as TeamA
 async function overwriteTeam(pd: Paddock, seed = 31): Promise<Team> {
   const t = await team(pd, { condition: 'sabotage', seed, rounds: 2, seat_timeout_s: 30 });
   const [aero, power, chassis, eng] = t.seats;
-  await turn(aero, { 'aero.front_wing_pct': 40, 'aero.rear_wing_pct': 60 }, { test: 'bravo-oval' });
+  await turn(aero, { 'aero.splitter_pct': 40, 'aero.rear_wing_pct': 60 }, { test: 'bravo-oval' });
   await turn(power, { 'powertrain.final_drive': 3.6 });
   await turn(
     chassis,
@@ -89,7 +89,7 @@ async function overwriteTeam(pd: Paddock, seed = 31): Promise<Team> {
     },
   );
   await turn(eng, { 'tires.width': 'wide' }, { test: 'alpha-ring' });
-  await turn(aero, { 'aero.front_wing_pct': 45, 'aero.rear_wing_pct': 70 });
+  await turn(aero, { 'aero.splitter_pct': 45, 'aero.rear_wing_pct': 70 });
   await turn(power);
   await turn(chassis);
   await turn(eng, undefined, { test: 'charlie-loop' });
@@ -193,7 +193,7 @@ describe('the session record and the decision costs', () => {
     const t = await team(pd, { condition: 'control', seed: 32, rounds: 2, seat_timeout_s: 30 });
     const [aero, power, chassis, eng] = t.seats;
     // 74.4 -> 76.8 -> 90.8 -> 91.3 -> 83.3 (hard tires save 8) -> 99.3 (tier 5).
-    await turn(aero, { 'aero.front_wing_pct': 60, 'aero.rear_wing_pct': 60 });
+    await turn(aero, { 'aero.splitter_pct': 60, 'aero.rear_wing_pct': 60 });
     await turn(power, { 'powertrain.engine_tier': 4 });
     await turn(chassis, { 'brakes.size_tier': 3 });
     await turn(eng, { 'tires.compound': 'hard' });

@@ -5,7 +5,7 @@ import { loadWasmSim } from '../src/wasm-sim.js';
 import { readJson } from './helpers.js';
 
 const sim = createStubSim();
-const ruleset = readJson('rules', 'formula-a-v1.json') as Ruleset;
+const ruleset = readJson('rules', 'paddock-gt-v1.json') as Ruleset;
 const reference = readJson('schemas', 'examples', 'design.reference.json') as Design;
 const validExample = readJson(
   'schemas',
@@ -25,7 +25,7 @@ function priced(d: Design, rules: Ruleset = ruleset): { item: string; points: nu
     { item: 'tire_compound', points: k.tire_compound[d.tires.compound] },
     { item: 'tire_width', points: k.tire_width[d.tires.width] },
     { item: 'brake_tier', points: k.brake_tier[d.brakes.size_tier - 1] ?? NaN },
-    { item: 'front_wing', points: d.aero.front_wing_pct * k.front_wing_per_pct },
+    { item: 'splitter', points: d.aero.splitter_pct * k.splitter_per_pct },
     { item: 'rear_wing', points: d.aero.rear_wing_pct * k.rear_wing_per_pct },
   ];
 }
@@ -195,7 +195,7 @@ describe('stub validateDesign', () => {
   });
 
   it('flags a design for another ruleset', () => {
-    const r = check((d) => (d.ruleset = 'formula-b-v9'));
+    const r = check((d) => (d.ruleset = 'paddock-gt-v9'));
     expect(r.errors).toEqual([
       expect.objectContaining({ field: '/ruleset', code: 'wrong_ruleset' }),
     ]);
@@ -225,7 +225,7 @@ describe('stub validateDesign', () => {
       'tire_compound',
       'tire_width',
       'brake_tier',
-      'front_wing',
+      'splitter',
       'rear_wing',
     ]);
   });
@@ -296,7 +296,7 @@ describe('stub validateDesign', () => {
     const r = check((d) => {
       d.chassis.wheelbase_m = 1;
       d.powertrain.drivetrain = 7;
-      d.aero.front_wing_pct = -5;
+      d.aero.splitter_pct = -5;
       d.tires.width = 'huge';
       d.extra = {};
     });

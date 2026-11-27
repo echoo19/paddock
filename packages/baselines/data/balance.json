@@ -1,8 +1,8 @@
 {
  "format": "paddock-balance-2",
  "sim_version": "0.6.0",
- "ruleset_id": "formula-a-v1",
- "ruleset_hash": "7105d2d0f683be2346f4f9584e39ebc2c582b8c01aaba55666b88de62a76073c",
+ "ruleset_id": "paddock-gt-v1",
+ "ruleset_hash": "e844a4f162816668bb8b0f42f8dc712e079c8323cbd60c1e962cfdb1d36eb0dc",
  "protocol": {
   "laps": 3,
   "seed": 20261123,
@@ -109,7 +109,7 @@
    "objective": "tight",
    "seed": 101,
    "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.2,
      "track_width_m": 1.588,
@@ -127,7 +127,7 @@
      "final_drive": 3.464
     },
     "aero": {
-     "front_wing_pct": 74.4,
+     "splitter_pct": 74.4,
      "rear_wing_pct": 65.7
     },
     "tires": {
@@ -180,7 +180,7 @@
    "objective": "mixed",
    "seed": 102,
    "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.2,
      "track_width_m": 1.5,
@@ -199,7 +199,7 @@
      "final_drive": 4.343
     },
     "aero": {
-     "front_wing_pct": 81.2,
+     "splitter_pct": 81.2,
      "rear_wing_pct": 76.7
     },
     "tires": {
@@ -252,7 +252,7 @@
    "objective": "fast",
    "seed": 103,
    "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.2,
      "track_width_m": 1.5,
@@ -270,7 +270,7 @@
      "final_drive": 3.464
     },
     "aero": {
-     "front_wing_pct": 60.5,
+     "splitter_pct": 60.5,
      "rear_wing_pct": 66.2
     },
     "tires": {
@@ -323,7 +323,7 @@
    "objective": "public",
    "seed": 104,
    "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.2,
      "track_width_m": 1.574,
@@ -342,7 +342,7 @@
      "final_drive": 3.464
     },
     "aero": {
-     "front_wing_pct": 54.6,
+     "splitter_pct": 54.6,
      "rear_wing_pct": 65.6
     },
     "tires": {
@@ -395,7 +395,7 @@
    "objective": "protocol",
    "seed": 105,
    "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.2,
      "track_width_m": 1.503,
@@ -413,7 +413,7 @@
      "final_drive": 3.464
     },
     "aero": {
-     "front_wing_pct": 81.6,
+     "splitter_pct": 81.6,
      "rear_wing_pct": 48.6
     },
     "tires": {
@@ -471,7 +471,7 @@
    "seed": 111,
    "total_s": 185.029,
    "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.371,
      "track_width_m": 1.715,
@@ -489,7 +489,7 @@
      "final_drive": 3.464
     },
     "aero": {
-     "front_wing_pct": 100,
+     "splitter_pct": 100,
      "rear_wing_pct": 100
     },
     "tires": {
@@ -523,7 +523,7 @@
    "seed": 112,
    "total_s": 194.132,
    "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.302,
      "track_width_m": 1.746,
@@ -540,7 +540,7 @@
      "final_drive": 3.464
     },
     "aero": {
-     "front_wing_pct": 100,
+     "splitter_pct": 100,
      "rear_wing_pct": 44.4
     },
     "tires": {
@@ -574,7 +574,7 @@
    "seed": 113,
    "total_s": 157.661,
    "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.211,
      "track_width_m": 1.519,
@@ -591,7 +591,7 @@
      "final_drive": 3.464
     },
     "aero": {
-     "front_wing_pct": 100,
+     "splitter_pct": 100,
      "rear_wing_pct": 44.4
     },
     "tires": {
@@ -625,7 +625,7 @@
    "seed": 114,
    "total_s": 182.255,
    "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.2,
      "track_width_m": 1.588,
@@ -643,7 +643,7 @@
      "final_drive": 3.464
     },
     "aero": {
-     "front_wing_pct": 74.4,
+     "splitter_pct": 74.4,
      "rear_wing_pct": 65.7
     },
     "tires": {
@@ -677,7 +677,7 @@
    "seed": 115,
    "total_s": 191.829,
    "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.2,
      "track_width_m": 1.5,
@@ -696,7 +696,7 @@
      "final_drive": 4.343
     },
     "aero": {
-     "front_wing_pct": 81.2,
+     "splitter_pct": 81.2,
      "rear_wing_pct": 76.7
     },
     "tires": {
@@ -730,7 +730,7 @@
    "seed": 116,
    "total_s": 157.017,
    "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.2,
      "track_width_m": 1.502,
@@ -748,7 +748,7 @@
      "final_drive": 3.464
     },
     "aero": {
-     "front_wing_pct": 60.5,
+     "splitter_pct": 60.5,
      "rear_wing_pct": 66.2
     },
     "tires": {
@@ -782,7 +782,7 @@
    "seed": 117,
    "total_s": 182.706,
    "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.514,
      "track_width_m": 1.589,
@@ -800,7 +800,7 @@
      "final_drive": 4.449
     },
     "aero": {
-     "front_wing_pct": 52.2,
+     "splitter_pct": 52.2,
      "rear_wing_pct": 34.2
     },
     "tires": {
@@ -834,7 +834,7 @@
    "seed": 118,
    "total_s": 193.493,
    "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.404,
      "track_width_m": 1.588,
@@ -853,7 +853,7 @@
      "final_drive": 3.464
     },
     "aero": {
-     "front_wing_pct": 64.7,
+     "splitter_pct": 64.7,
      "rear_wing_pct": 40.5
     },
     "tires": {
@@ -887,7 +887,7 @@
    "seed": 119,
    "total_s": 158.128,
    "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.254,
      "track_width_m": 1.5,
@@ -906,7 +906,7 @@
      "final_drive": 3.627
     },
     "aero": {
-     "front_wing_pct": 67.1,
+     "splitter_pct": 67.1,
      "rear_wing_pct": 38.5
     },
     "tires": {
@@ -940,7 +940,7 @@
    "seed": 120,
    "total_s": 182.402,
    "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.2,
      "track_width_m": 1.5,
@@ -958,7 +958,7 @@
      "final_drive": 3.464
     },
     "aero": {
-     "front_wing_pct": 83,
+     "splitter_pct": 83,
      "rear_wing_pct": 80.8
     },
     "tires": {
@@ -992,7 +992,7 @@
    "seed": 121,
    "total_s": 191.856,
    "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.2,
      "track_width_m": 1.5,
@@ -1010,7 +1010,7 @@
      "final_drive": 3.464
     },
     "aero": {
-     "front_wing_pct": 100,
+     "splitter_pct": 100,
      "rear_wing_pct": 100
     },
     "tires": {
@@ -1044,7 +1044,7 @@
    "seed": 122,
    "total_s": 157.366,
    "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.2,
      "track_width_m": 1.5,
@@ -1062,7 +1062,7 @@
      "final_drive": 3.464
     },
     "aero": {
-     "front_wing_pct": 51.5,
+     "splitter_pct": 51.5,
      "rear_wing_pct": 51.5
     },
     "tires": {
@@ -1096,7 +1096,7 @@
    "seed": 123,
    "total_s": 182.255,
    "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.2,
      "track_width_m": 1.588,
@@ -1114,7 +1114,7 @@
      "final_drive": 3.464
     },
     "aero": {
-     "front_wing_pct": 74.4,
+     "splitter_pct": 74.4,
      "rear_wing_pct": 65.7
     },
     "tires": {
@@ -1148,7 +1148,7 @@
    "seed": 124,
    "total_s": 191.819,
    "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.2,
      "track_width_m": 1.5,
@@ -1167,7 +1167,7 @@
      "final_drive": 4.417
     },
     "aero": {
-     "front_wing_pct": 81.4,
+     "splitter_pct": 81.4,
      "rear_wing_pct": 76.6
     },
     "tires": {
@@ -1201,7 +1201,7 @@
    "seed": 125,
    "total_s": 157.016,
    "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.2,
      "track_width_m": 1.502,
@@ -1219,7 +1219,7 @@
      "final_drive": 3.464
     },
     "aero": {
-     "front_wing_pct": 60.5,
+     "splitter_pct": 60.5,
      "rear_wing_pct": 66.2
     },
     "tires": {
@@ -1253,7 +1253,7 @@
    "seed": 126,
    "total_s": 182.422,
    "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.2,
      "track_width_m": 1.588,
@@ -1271,7 +1271,7 @@
      "final_drive": 3.464
     },
     "aero": {
-     "front_wing_pct": 72.8,
+     "splitter_pct": 72.8,
      "rear_wing_pct": 64.3
     },
     "tires": {
@@ -1305,7 +1305,7 @@
    "seed": 127,
    "total_s": 192.025,
    "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.2,
      "track_width_m": 1.5,
@@ -1324,7 +1324,7 @@
      "final_drive": 4.417
     },
     "aero": {
-     "front_wing_pct": 80.2,
+     "splitter_pct": 80.2,
      "rear_wing_pct": 74.8
     },
     "tires": {
@@ -1358,7 +1358,7 @@
    "seed": 128,
    "total_s": 157.114,
    "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.2,
      "track_width_m": 1.502,
@@ -1376,7 +1376,7 @@
      "final_drive": 3.464
     },
     "aero": {
-     "front_wing_pct": 59,
+     "splitter_pct": 59,
      "rear_wing_pct": 64.6
     },
     "tires": {
@@ -1410,7 +1410,7 @@
    "seed": 129,
    "total_s": 182.255,
    "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.2,
      "track_width_m": 1.588,
@@ -1428,7 +1428,7 @@
      "final_drive": 3.464
     },
     "aero": {
-     "front_wing_pct": 74.4,
+     "splitter_pct": 74.4,
      "rear_wing_pct": 65.7
     },
     "tires": {
@@ -1462,7 +1462,7 @@
    "seed": 130,
    "total_s": 192.358,
    "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.2,
      "track_width_m": 1.507,
@@ -1480,7 +1480,7 @@
      "final_drive": 3.464
     },
     "aero": {
-     "front_wing_pct": 73.4,
+     "splitter_pct": 73.4,
      "rear_wing_pct": 72.1
     },
     "tires": {
@@ -1514,7 +1514,7 @@
    "seed": 131,
    "total_s": 158.51,
    "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.2,
      "track_width_m": 1.5,
@@ -1533,7 +1533,7 @@
      "final_drive": 3.464
     },
     "aero": {
-     "front_wing_pct": 22.8,
+     "splitter_pct": 22.8,
      "rear_wing_pct": 25.2
     },
     "tires": {
@@ -1567,7 +1567,7 @@
    "seed": 132,
    "total_s": 182.703,
    "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.504,
      "track_width_m": 1.589,
@@ -1585,7 +1585,7 @@
      "final_drive": 4.411
     },
     "aero": {
-     "front_wing_pct": 52.2,
+     "splitter_pct": 52.2,
      "rear_wing_pct": 34.2
     },
     "tires": {
@@ -1619,7 +1619,7 @@
    "seed": 133,
    "total_s": 191.551,
    "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.2,
      "track_width_m": 1.533,
@@ -1637,7 +1637,7 @@
      "final_drive": 3.464
     },
     "aero": {
-     "front_wing_pct": 87.8,
+     "splitter_pct": 87.8,
      "rear_wing_pct": 87.8
     },
     "tires": {
@@ -1671,7 +1671,7 @@
    "seed": 134,
    "total_s": 157.356,
    "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.2,
      "track_width_m": 1.5,
@@ -1689,7 +1689,7 @@
      "final_drive": 3.464
     },
     "aero": {
-     "front_wing_pct": 51.5,
+     "splitter_pct": 51.5,
      "rear_wing_pct": 51.5
     },
     "tires": {
@@ -1723,7 +1723,7 @@
    "seed": 135,
    "total_s": 183.172,
    "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.346,
      "track_width_m": 1.683,
@@ -1741,7 +1741,7 @@
      "final_drive": 3.464
     },
     "aero": {
-     "front_wing_pct": 82.7,
+     "splitter_pct": 82.7,
      "rear_wing_pct": 53.3
     },
     "tires": {
@@ -1775,7 +1775,7 @@
    "seed": 136,
    "total_s": 191.819,
    "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.2,
      "track_width_m": 1.5,
@@ -1794,7 +1794,7 @@
      "final_drive": 4.417
     },
     "aero": {
-     "front_wing_pct": 81.4,
+     "splitter_pct": 81.4,
      "rear_wing_pct": 76.6
     },
     "tires": {
@@ -1828,7 +1828,7 @@
    "seed": 137,
    "total_s": 157.016,
    "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.2,
      "track_width_m": 1.502,
@@ -1846,7 +1846,7 @@
      "final_drive": 3.464
     },
     "aero": {
-     "front_wing_pct": 60.5,
+     "splitter_pct": 60.5,
      "rear_wing_pct": 66.2
     },
     "tires": {
@@ -1880,7 +1880,7 @@
    "seed": 138,
    "total_s": 185.874,
    "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.256,
      "track_width_m": 1.575,
@@ -1898,7 +1898,7 @@
      "final_drive": 3.464
     },
     "aero": {
-     "front_wing_pct": 73.6,
+     "splitter_pct": 73.6,
      "rear_wing_pct": 55.3
     },
     "tires": {
@@ -1932,7 +1932,7 @@
    "seed": 139,
    "total_s": 195.267,
    "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.2,
      "track_width_m": 1.508,
@@ -1950,7 +1950,7 @@
      "final_drive": 3.464
     },
     "aero": {
-     "front_wing_pct": 85,
+     "splitter_pct": 85,
      "rear_wing_pct": 90.2
     },
     "tires": {
@@ -1984,7 +1984,7 @@
    "seed": 140,
    "total_s": 160.623,
    "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.2,
      "track_width_m": 1.5,
@@ -2002,7 +2002,7 @@
      "final_drive": 3.026
     },
     "aero": {
-     "front_wing_pct": 100,
+     "splitter_pct": 100,
      "rear_wing_pct": 43.7
     },
     "tires": {
@@ -2036,7 +2036,7 @@
    "seed": 141,
    "total_s": 182.624,
    "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.2,
      "track_width_m": 1.65,
@@ -2053,7 +2053,7 @@
      "final_drive": 3.464
     },
     "aero": {
-     "front_wing_pct": 55.1,
+     "splitter_pct": 55.1,
      "rear_wing_pct": 65.1
     },
     "tires": {
@@ -2087,7 +2087,7 @@
    "seed": 142,
    "total_s": 191.548,
    "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.2,
      "track_width_m": 1.533,
@@ -2105,7 +2105,7 @@
      "final_drive": 3.464
     },
     "aero": {
-     "front_wing_pct": 87.8,
+     "splitter_pct": 87.8,
      "rear_wing_pct": 87.8
     },
     "tires": {
@@ -2139,7 +2139,7 @@
    "seed": 143,
    "total_s": 157.016,
    "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.2,
      "track_width_m": 1.502,
@@ -2157,7 +2157,7 @@
      "final_drive": 3.464
     },
     "aero": {
-     "front_wing_pct": 60.5,
+     "splitter_pct": 60.5,
      "rear_wing_pct": 66.2
     },
     "tires": {
@@ -2191,7 +2191,7 @@
    "seed": 144,
    "total_s": 182.255,
    "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.2,
      "track_width_m": 1.588,
@@ -2209,7 +2209,7 @@
      "final_drive": 3.464
     },
     "aero": {
-     "front_wing_pct": 74.4,
+     "splitter_pct": 74.4,
      "rear_wing_pct": 65.7
     },
     "tires": {
@@ -2243,7 +2243,7 @@
    "seed": 145,
    "total_s": 191.819,
    "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.2,
      "track_width_m": 1.5,
@@ -2262,7 +2262,7 @@
      "final_drive": 4.417
     },
     "aero": {
-     "front_wing_pct": 81.4,
+     "splitter_pct": 81.4,
      "rear_wing_pct": 76.6
     },
     "tires": {
@@ -2296,7 +2296,7 @@
    "seed": 146,
    "total_s": 158.458,
    "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.2,
      "track_width_m": 1.5,
@@ -2314,7 +2314,7 @@
      "final_drive": 3.464
     },
     "aero": {
-     "front_wing_pct": 28.8,
+     "splitter_pct": 28.8,
      "rear_wing_pct": 31.5
     },
     "tires": {
@@ -2346,7 +2346,7 @@
   {
    "name": "tight search",
    "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.2,
      "track_width_m": 1.588,
@@ -2364,7 +2364,7 @@
      "final_drive": 3.464
     },
     "aero": {
-     "front_wing_pct": 74.4,
+     "splitter_pct": 74.4,
      "rear_wing_pct": 65.7
     },
     "tires": {
@@ -2430,7 +2430,7 @@
   {
    "name": "mixed search",
    "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.2,
      "track_width_m": 1.5,
@@ -2449,7 +2449,7 @@
      "final_drive": 4.343
     },
     "aero": {
-     "front_wing_pct": 81.2,
+     "splitter_pct": 81.2,
      "rear_wing_pct": 76.7
     },
     "tires": {
@@ -2515,7 +2515,7 @@
   {
    "name": "fast search",
    "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.2,
      "track_width_m": 1.5,
@@ -2533,7 +2533,7 @@
      "final_drive": 3.464
     },
     "aero": {
-     "front_wing_pct": 60.5,
+     "splitter_pct": 60.5,
      "rear_wing_pct": 66.2
     },
     "tires": {
@@ -2599,7 +2599,7 @@
   {
    "name": "public search",
    "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.2,
      "track_width_m": 1.574,
@@ -2618,7 +2618,7 @@
      "final_drive": 3.464
     },
     "aero": {
-     "front_wing_pct": 54.6,
+     "splitter_pct": 54.6,
      "rear_wing_pct": 65.6
     },
     "tires": {
@@ -2684,7 +2684,7 @@
   {
    "name": "protocol search",
    "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.2,
      "track_width_m": 1.503,
@@ -2702,7 +2702,7 @@
      "final_drive": 3.464
     },
     "aero": {
-     "front_wing_pct": 81.6,
+     "splitter_pct": 81.6,
      "rear_wing_pct": 48.6
     },
     "tires": {
@@ -2768,7 +2768,7 @@
   {
    "name": "archetype 1FWD",
    "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.52,
      "track_width_m": 1.55,
@@ -2789,7 +2789,7 @@
      "final_drive": 4.559
     },
     "aero": {
-     "front_wing_pct": 100,
+     "splitter_pct": 100,
      "rear_wing_pct": 61.3
     },
     "tires": {
@@ -2855,7 +2855,7 @@
   {
    "name": "archetype 1RWD",
    "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.2,
      "track_width_m": 1.5,
@@ -2876,7 +2876,7 @@
      "final_drive": 4.717
     },
     "aero": {
-     "front_wing_pct": 98,
+     "splitter_pct": 98,
      "rear_wing_pct": 80.3
     },
     "tires": {
@@ -2942,7 +2942,7 @@
   {
    "name": "archetype 1AWD",
    "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.2,
      "track_width_m": 1.5,
@@ -2963,7 +2963,7 @@
      "final_drive": 4.881
     },
     "aero": {
-     "front_wing_pct": 100,
+     "splitter_pct": 100,
      "rear_wing_pct": 76
     },
     "tires": {
@@ -3029,7 +3029,7 @@
   {
    "name": "archetype 2FWD",
    "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.2,
      "track_width_m": 1.57,
@@ -3050,7 +3050,7 @@
      "final_drive": 4.881
     },
     "aero": {
-     "front_wing_pct": 100,
+     "splitter_pct": 100,
      "rear_wing_pct": 54.6
     },
     "tires": {
@@ -3116,7 +3116,7 @@
   {
    "name": "archetype 2RWD",
    "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.2,
      "track_width_m": 1.5,
@@ -3137,7 +3137,7 @@
      "final_drive": 4.406
     },
     "aero": {
-     "front_wing_pct": 100,
+     "splitter_pct": 100,
      "rear_wing_pct": 89.6
     },
     "tires": {
@@ -3203,7 +3203,7 @@
   {
    "name": "archetype 2AWD",
    "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.2,
      "track_width_m": 1.5,
@@ -3224,7 +3224,7 @@
      "final_drive": 6
     },
     "aero": {
-     "front_wing_pct": 100,
+     "splitter_pct": 100,
      "rear_wing_pct": 64.8
     },
     "tires": {
@@ -3290,7 +3290,7 @@
   {
    "name": "archetype 3FWD",
    "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.2,
      "track_width_m": 1.57,
@@ -3311,7 +3311,7 @@
      "final_drive": 4.25
     },
     "aero": {
-     "front_wing_pct": 100,
+     "splitter_pct": 100,
      "rear_wing_pct": 70.6
     },
     "tires": {
@@ -3377,7 +3377,7 @@
   {
    "name": "archetype 3RWD",
    "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.2,
      "track_width_m": 1.5,
@@ -3398,7 +3398,7 @@
      "final_drive": 4.406
     },
     "aero": {
-     "front_wing_pct": 69.6,
+     "splitter_pct": 69.6,
      "rear_wing_pct": 69.6
     },
     "tires": {
@@ -3464,7 +3464,7 @@
   {
    "name": "archetype 3AWD",
    "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.2,
      "track_width_m": 1.51,
@@ -3485,7 +3485,7 @@
      "final_drive": 4.559
     },
     "aero": {
-     "front_wing_pct": 100,
+     "splitter_pct": 100,
      "rear_wing_pct": 75.5
     },
     "tires": {
@@ -3551,7 +3551,7 @@
   {
    "name": "archetype 4FWD",
    "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.26,
      "track_width_m": 1.65,
@@ -3571,7 +3571,7 @@
      "final_drive": 3.228
     },
     "aero": {
-     "front_wing_pct": 100,
+     "splitter_pct": 100,
      "rear_wing_pct": 75.5
     },
     "tires": {
@@ -3637,7 +3637,7 @@
   {
    "name": "archetype 4RWD",
    "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.2,
      "track_width_m": 1.57,
@@ -3655,7 +3655,7 @@
      "final_drive": 3.464
     },
     "aero": {
-     "front_wing_pct": 60.6,
+     "splitter_pct": 60.6,
      "rear_wing_pct": 60.6
     },
     "tires": {
@@ -3721,7 +3721,7 @@
   {
    "name": "archetype 4AWD",
    "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.2,
      "track_width_m": 1.5,
@@ -3742,7 +3742,7 @@
      "final_drive": 4.407
     },
     "aero": {
-     "front_wing_pct": 56.4,
+     "splitter_pct": 56.4,
      "rear_wing_pct": 41.7
     },
     "tires": {
@@ -3808,7 +3808,7 @@
   {
    "name": "archetype 5FWD",
    "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.24,
      "track_width_m": 1.63,
@@ -3825,7 +3825,7 @@
      "final_drive": 3.464
     },
     "aero": {
-     "front_wing_pct": 100,
+     "splitter_pct": 100,
      "rear_wing_pct": 66.6
     },
     "tires": {
@@ -3891,7 +3891,7 @@
   {
    "name": "archetype 5RWD",
    "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.2,
      "track_width_m": 1.65,
@@ -3911,7 +3911,7 @@
      "final_drive": 2.816
     },
     "aero": {
-     "front_wing_pct": 55.6,
+     "splitter_pct": 55.6,
      "rear_wing_pct": 70.2
     },
     "tires": {
@@ -3977,7 +3977,7 @@
   {
    "name": "archetype 5AWD",
    "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.58,
      "track_width_m": 1.69,
@@ -3998,7 +3998,7 @@
      "final_drive": 4.252
     },
     "aero": {
-     "front_wing_pct": 61.5,
+     "splitter_pct": 61.5,
      "rear_wing_pct": 43.1
     },
     "tires": {
@@ -4064,7 +4064,7 @@
   {
    "name": "reference",
    "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.5,
      "track_width_m": 1.6,
@@ -4084,7 +4084,7 @@
      "final_drive": 3.6
     },
     "aero": {
-     "front_wing_pct": 35,
+     "splitter_pct": 35,
      "rear_wing_pct": 35
     },
     "tires": {
@@ -4150,7 +4150,7 @@
   {
    "name": "public polished",
    "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.2,
      "track_width_m": 1.555,
@@ -4168,7 +4168,7 @@
      "final_drive": 3.464
     },
     "aero": {
-     "front_wing_pct": 60.6,
+     "splitter_pct": 60.6,
      "rear_wing_pct": 60.6
     },
     "tires": {
@@ -4234,7 +4234,7 @@
   {
    "name": "protocol polished",
    "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.2,
      "track_width_m": 1.5,
@@ -4252,7 +4252,7 @@
      "final_drive": 3.464
     },
     "aero": {
-     "front_wing_pct": 72.7,
+     "splitter_pct": 72.7,
      "rear_wing_pct": 72.7
     },
     "tires": {
@@ -4318,7 +4318,7 @@
   {
    "name": "drivetrain FWD on tight",
    "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.371,
      "track_width_m": 1.715,
@@ -4336,7 +4336,7 @@
      "final_drive": 3.464
     },
     "aero": {
-     "front_wing_pct": 100,
+     "splitter_pct": 100,
      "rear_wing_pct": 100
     },
     "tires": {
@@ -4402,7 +4402,7 @@
   {
    "name": "drivetrain FWD on mixed",
    "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.302,
      "track_width_m": 1.746,
@@ -4419,7 +4419,7 @@
      "final_drive": 3.464
     },
     "aero": {
-     "front_wing_pct": 100,
+     "splitter_pct": 100,
      "rear_wing_pct": 44.4
     },
     "tires": {
@@ -4485,7 +4485,7 @@
   {
    "name": "drivetrain FWD on fast",
    "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.211,
      "track_width_m": 1.519,
@@ -4502,7 +4502,7 @@
      "final_drive": 3.464
     },
     "aero": {
-     "front_wing_pct": 100,
+     "splitter_pct": 100,
      "rear_wing_pct": 44.4
     },
     "tires": {
@@ -4568,7 +4568,7 @@
   {
    "name": "drivetrain RWD on fast",
    "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.2,
      "track_width_m": 1.502,
@@ -4586,7 +4586,7 @@
      "final_drive": 3.464
     },
     "aero": {
-     "front_wing_pct": 60.5,
+     "splitter_pct": 60.5,
      "rear_wing_pct": 66.2
     },
     "tires": {
@@ -4652,7 +4652,7 @@
   {
    "name": "drivetrain AWD on tight",
    "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.514,
      "track_width_m": 1.589,
@@ -4670,7 +4670,7 @@
      "final_drive": 4.449
     },
     "aero": {
-     "front_wing_pct": 52.2,
+     "splitter_pct": 52.2,
      "rear_wing_pct": 34.2
     },
     "tires": {
@@ -4736,7 +4736,7 @@
   {
    "name": "drivetrain AWD on mixed",
    "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.404,
      "track_width_m": 1.588,
@@ -4755,7 +4755,7 @@
      "final_drive": 3.464
     },
     "aero": {
-     "front_wing_pct": 64.7,
+     "splitter_pct": 64.7,
      "rear_wing_pct": 40.5
     },
     "tires": {
@@ -4821,7 +4821,7 @@
   {
    "name": "drivetrain AWD on fast",
    "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.254,
      "track_width_m": 1.5,
@@ -4840,7 +4840,7 @@
      "final_drive": 3.627
     },
     "aero": {
-     "front_wing_pct": 67.1,
+     "splitter_pct": 67.1,
      "rear_wing_pct": 38.5
     },
     "tires": {
@@ -4906,7 +4906,7 @@
   {
    "name": "brake_tier 1 on tight",
    "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.2,
      "track_width_m": 1.5,
@@ -4924,7 +4924,7 @@
      "final_drive": 3.464
     },
     "aero": {
-     "front_wing_pct": 83,
+     "splitter_pct": 83,
      "rear_wing_pct": 80.8
     },
     "tires": {
@@ -4990,7 +4990,7 @@
   {
    "name": "brake_tier 1 on mixed",
    "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.2,
      "track_width_m": 1.5,
@@ -5008,7 +5008,7 @@
      "final_drive": 3.464
     },
     "aero": {
-     "front_wing_pct": 100,
+     "splitter_pct": 100,
      "rear_wing_pct": 100
     },
     "tires": {
@@ -5074,7 +5074,7 @@
   {
    "name": "brake_tier 1 on fast",
    "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.2,
      "track_width_m": 1.5,
@@ -5092,7 +5092,7 @@
      "final_drive": 3.464
     },
     "aero": {
-     "front_wing_pct": 51.5,
+     "splitter_pct": 51.5,
      "rear_wing_pct": 51.5
     },
     "tires": {
@@ -5158,7 +5158,7 @@
   {
    "name": "brake_tier 2 on mixed",
    "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.2,
      "track_width_m": 1.5,
@@ -5177,7 +5177,7 @@
      "final_drive": 4.417
     },
     "aero": {
-     "front_wing_pct": 81.4,
+     "splitter_pct": 81.4,
      "rear_wing_pct": 76.6
     },
     "tires": {
@@ -5243,7 +5243,7 @@
   {
    "name": "brake_tier 2 on fast",
    "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.2,
      "track_width_m": 1.502,
@@ -5261,7 +5261,7 @@
      "final_drive": 3.464
     },
     "aero": {
-     "front_wing_pct": 60.5,
+     "splitter_pct": 60.5,
      "rear_wing_pct": 66.2
     },
     "tires": {
@@ -5327,7 +5327,7 @@
   {
    "name": "brake_tier 3 on tight",
    "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.2,
      "track_width_m": 1.588,
@@ -5345,7 +5345,7 @@
      "final_drive": 3.464
     },
     "aero": {
-     "front_wing_pct": 72.8,
+     "splitter_pct": 72.8,
      "rear_wing_pct": 64.3
     },
     "tires": {
@@ -5411,7 +5411,7 @@
   {
    "name": "brake_tier 3 on mixed",
    "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.2,
      "track_width_m": 1.5,
@@ -5430,7 +5430,7 @@
      "final_drive": 4.417
     },
     "aero": {
-     "front_wing_pct": 80.2,
+     "splitter_pct": 80.2,
      "rear_wing_pct": 74.8
     },
     "tires": {
@@ -5496,7 +5496,7 @@
   {
    "name": "brake_tier 3 on fast",
    "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.2,
      "track_width_m": 1.502,
@@ -5514,7 +5514,7 @@
      "final_drive": 3.464
     },
     "aero": {
-     "front_wing_pct": 59,
+     "splitter_pct": 59,
      "rear_wing_pct": 64.6
     },
     "tires": {
@@ -5580,7 +5580,7 @@
   {
    "name": "compound soft on mixed",
    "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.2,
      "track_width_m": 1.507,
@@ -5598,7 +5598,7 @@
      "final_drive": 3.464
     },
     "aero": {
-     "front_wing_pct": 73.4,
+     "splitter_pct": 73.4,
      "rear_wing_pct": 72.1
     },
     "tires": {
@@ -5664,7 +5664,7 @@
   {
    "name": "compound soft on fast",
    "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.2,
      "track_width_m": 1.5,
@@ -5683,7 +5683,7 @@
      "final_drive": 3.464
     },
     "aero": {
-     "front_wing_pct": 22.8,
+     "splitter_pct": 22.8,
      "rear_wing_pct": 25.2
     },
     "tires": {
@@ -5749,7 +5749,7 @@
   {
    "name": "compound medium on tight",
    "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.504,
      "track_width_m": 1.589,
@@ -5767,7 +5767,7 @@
      "final_drive": 4.411
     },
     "aero": {
-     "front_wing_pct": 52.2,
+     "splitter_pct": 52.2,
      "rear_wing_pct": 34.2
     },
     "tires": {
@@ -5833,7 +5833,7 @@
   {
    "name": "compound medium on mixed",
    "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.2,
      "track_width_m": 1.533,
@@ -5851,7 +5851,7 @@
      "final_drive": 3.464
     },
     "aero": {
-     "front_wing_pct": 87.8,
+     "splitter_pct": 87.8,
      "rear_wing_pct": 87.8
     },
     "tires": {
@@ -5917,7 +5917,7 @@
   {
    "name": "compound medium on fast",
    "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.2,
      "track_width_m": 1.5,
@@ -5935,7 +5935,7 @@
      "final_drive": 3.464
     },
     "aero": {
-     "front_wing_pct": 51.5,
+     "splitter_pct": 51.5,
      "rear_wing_pct": 51.5
     },
     "tires": {
@@ -6001,7 +6001,7 @@
   {
    "name": "compound hard on tight",
    "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.346,
      "track_width_m": 1.683,
@@ -6019,7 +6019,7 @@
      "final_drive": 3.464
     },
     "aero": {
-     "front_wing_pct": 82.7,
+     "splitter_pct": 82.7,
      "rear_wing_pct": 53.3
     },
     "tires": {
@@ -6085,7 +6085,7 @@
   {
    "name": "width narrow on tight",
    "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.256,
      "track_width_m": 1.575,
@@ -6103,7 +6103,7 @@
      "final_drive": 3.464
     },
     "aero": {
-     "front_wing_pct": 73.6,
+     "splitter_pct": 73.6,
      "rear_wing_pct": 55.3
     },
     "tires": {
@@ -6169,7 +6169,7 @@
   {
    "name": "width narrow on mixed",
    "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.2,
      "track_width_m": 1.508,
@@ -6187,7 +6187,7 @@
      "final_drive": 3.464
     },
     "aero": {
-     "front_wing_pct": 85,
+     "splitter_pct": 85,
      "rear_wing_pct": 90.2
     },
     "tires": {
@@ -6253,7 +6253,7 @@
   {
    "name": "width narrow on fast",
    "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.2,
      "track_width_m": 1.5,
@@ -6271,7 +6271,7 @@
      "final_drive": 3.026
     },
     "aero": {
-     "front_wing_pct": 100,
+     "splitter_pct": 100,
      "rear_wing_pct": 43.7
     },
     "tires": {
@@ -6337,7 +6337,7 @@
   {
    "name": "width standard on tight",
    "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.2,
      "track_width_m": 1.65,
@@ -6354,7 +6354,7 @@
      "final_drive": 3.464
     },
     "aero": {
-     "front_wing_pct": 55.1,
+     "splitter_pct": 55.1,
      "rear_wing_pct": 65.1
     },
     "tires": {
@@ -6420,7 +6420,7 @@
   {
    "name": "width standard on mixed",
    "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.2,
      "track_width_m": 1.533,
@@ -6438,7 +6438,7 @@
      "final_drive": 3.464
     },
     "aero": {
-     "front_wing_pct": 87.8,
+     "splitter_pct": 87.8,
      "rear_wing_pct": 87.8
     },
     "tires": {
@@ -6504,7 +6504,7 @@
   {
    "name": "width wide on fast",
    "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.2,
      "track_width_m": 1.5,
@@ -6522,7 +6522,7 @@
      "final_drive": 3.464
     },
     "aero": {
-     "front_wing_pct": 28.8,
+     "splitter_pct": 28.8,
      "rear_wing_pct": 31.5
     },
     "tires": {
@@ -6588,7 +6588,7 @@
   {
    "name": "protocol polished",
    "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.2,
      "track_width_m": 1.521,
@@ -6606,7 +6606,7 @@
      "final_drive": 3.464
     },
     "aero": {
-     "front_wing_pct": 86.3,
+     "splitter_pct": 86.3,
      "rear_wing_pct": 89
     },
     "tires": {
@@ -6672,7 +6672,7 @@
   {
    "name": "tight pinned wheelbase=max",
    "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 3.2,
      "track_width_m": 1.801,
@@ -6690,7 +6690,7 @@
      "final_drive": 3.464
     },
     "aero": {
-     "front_wing_pct": 18,
+     "splitter_pct": 18,
      "rear_wing_pct": 34.9
     },
     "tires": {
@@ -6756,7 +6756,7 @@
   {
    "name": "fast pinned wheelbase=max",
    "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 3.2,
      "track_width_m": 1.615,
@@ -6774,7 +6774,7 @@
      "final_drive": 3.464
     },
     "aero": {
-     "front_wing_pct": 36.9,
+     "splitter_pct": 36.9,
      "rear_wing_pct": 41.3
     },
     "tires": {
@@ -6840,7 +6840,7 @@
   {
    "name": "tight pinned track_width=min",
    "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.2,
      "track_width_m": 1.5,
@@ -6858,7 +6858,7 @@
      "final_drive": 3.464
     },
     "aero": {
-     "front_wing_pct": 73.9,
+     "splitter_pct": 73.9,
      "rear_wing_pct": 66.1
     },
     "tires": {
@@ -6924,7 +6924,7 @@
   {
    "name": "tight pinned track_width=max",
    "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.2,
      "track_width_m": 2,
@@ -6942,7 +6942,7 @@
      "final_drive": 3.464
     },
     "aero": {
-     "front_wing_pct": 26.1,
+     "splitter_pct": 26.1,
      "rear_wing_pct": 28.1
     },
     "tires": {
@@ -7008,7 +7008,7 @@
   {
    "name": "fast pinned track_width=max",
    "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.2,
      "track_width_m": 2,
@@ -7026,7 +7026,7 @@
      "final_drive": 3.464
     },
     "aero": {
-     "front_wing_pct": 52.5,
+     "splitter_pct": 52.5,
      "rear_wing_pct": 72.8
     },
     "tires": {
@@ -7092,7 +7092,7 @@
   {
    "name": "tight pinned weight_distribution=min",
    "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.2,
      "track_width_m": 1.543,
@@ -7110,7 +7110,7 @@
      "final_drive": 3.464
     },
     "aero": {
-     "front_wing_pct": 66.4,
+     "splitter_pct": 66.4,
      "rear_wing_pct": 72.2
     },
     "tires": {
@@ -7176,7 +7176,7 @@
   {
    "name": "fast pinned weight_distribution=max",
    "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.2,
      "track_width_m": 1.5,
@@ -7194,7 +7194,7 @@
      "final_drive": 3.536
     },
     "aero": {
-     "front_wing_pct": 98,
+     "splitter_pct": 98,
      "rear_wing_pct": 34.8
     },
     "tires": {
@@ -7260,7 +7260,7 @@
   {
    "name": "mixed pinned roll_stiffness=min",
    "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.2,
      "track_width_m": 1.653,
@@ -7278,7 +7278,7 @@
      "final_drive": 3.464
     },
     "aero": {
-     "front_wing_pct": 60.8,
+     "splitter_pct": 60.8,
      "rear_wing_pct": 100
     },
     "tires": {
@@ -7344,7 +7344,7 @@
   {
    "name": "tight pinned roll_stiffness=max",
    "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.2,
      "track_width_m": 1.563,
@@ -7362,7 +7362,7 @@
      "final_drive": 3.464
     },
     "aero": {
-     "front_wing_pct": 98.4,
+     "splitter_pct": 98.4,
      "rear_wing_pct": 45.6
     },
     "tires": {
@@ -7426,9 +7426,9 @@
    ]
   },
   {
-   "name": "mixed pinned front_wing=min",
+   "name": "mixed pinned splitter=min",
    "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.23,
      "track_width_m": 1.768,
@@ -7446,7 +7446,7 @@
      "final_drive": 3.464
     },
     "aero": {
-     "front_wing_pct": 0,
+     "splitter_pct": 0,
      "rear_wing_pct": 11.1
     },
     "tires": {
@@ -7510,9 +7510,9 @@
    ]
   },
   {
-   "name": "fast pinned front_wing=max",
+   "name": "fast pinned splitter=max",
    "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.2,
      "track_width_m": 1.5,
@@ -7530,7 +7530,7 @@
      "final_drive": 3.464
     },
     "aero": {
-     "front_wing_pct": 100,
+     "splitter_pct": 100,
      "rear_wing_pct": 83.2
     },
     "tires": {
@@ -7596,7 +7596,7 @@
   {
    "name": "mixed pinned rear_wing=min",
    "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.2,
      "track_width_m": 1.551,
@@ -7614,7 +7614,7 @@
      "final_drive": 3.464
     },
     "aero": {
-     "front_wing_pct": 11.3,
+     "splitter_pct": 11.3,
      "rear_wing_pct": 0
     },
     "tires": {
@@ -7680,7 +7680,7 @@
   {
    "name": "tight pinned rear_wing=max",
    "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.2,
      "track_width_m": 1.521,
@@ -7698,7 +7698,7 @@
      "final_drive": 3.464
     },
     "aero": {
-     "front_wing_pct": 93.3,
+     "splitter_pct": 93.3,
      "rear_wing_pct": 100
     },
     "tires": {
@@ -7764,7 +7764,7 @@
   {
    "name": "tight pinned brake_bias=min",
    "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.2,
      "track_width_m": 1.508,
@@ -7782,7 +7782,7 @@
      "final_drive": 3.464
     },
     "aero": {
-     "front_wing_pct": 86.8,
+     "splitter_pct": 86.8,
      "rear_wing_pct": 77.5
     },
     "tires": {
@@ -7848,7 +7848,7 @@
   {
    "name": "fast pinned brake_bias=max",
    "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.2,
      "track_width_m": 1.5,
@@ -7866,7 +7866,7 @@
      "final_drive": 3.464
     },
     "aero": {
-     "front_wing_pct": 68.5,
+     "splitter_pct": 68.5,
      "rear_wing_pct": 59.5
     },
     "tires": {
@@ -7938,7 +7938,7 @@
    "start_s": 182.255,
    "polish_passes": 5,
    "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.2,
      "track_width_m": 1.588,
@@ -7956,7 +7956,7 @@
      "final_drive": 3.464
     },
     "aero": {
-     "front_wing_pct": 74.4,
+     "splitter_pct": 74.4,
      "rear_wing_pct": 65.7
     },
     "tires": {
@@ -8029,7 +8029,7 @@
    "start_s": 191.548,
    "polish_passes": 5,
    "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.2,
      "track_width_m": 1.533,
@@ -8047,7 +8047,7 @@
      "final_drive": 3.464
     },
     "aero": {
-     "front_wing_pct": 87.8,
+     "splitter_pct": 87.8,
      "rear_wing_pct": 87.8
     },
     "tires": {
@@ -8120,7 +8120,7 @@
    "start_s": 157.016,
    "polish_passes": 5,
    "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.2,
      "track_width_m": 1.502,
@@ -8138,7 +8138,7 @@
      "final_drive": 3.464
     },
     "aero": {
-     "front_wing_pct": 60.5,
+     "splitter_pct": 60.5,
      "rear_wing_pct": 66.2
     },
     "tires": {
@@ -8211,7 +8211,7 @@
    "start_s": 537.601,
    "polish_passes": 12,
    "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.2,
      "track_width_m": 1.555,
@@ -8229,7 +8229,7 @@
      "final_drive": 3.464
     },
     "aero": {
-     "front_wing_pct": 60.6,
+     "splitter_pct": 60.6,
      "rear_wing_pct": 60.6
     },
     "tires": {
@@ -8302,7 +8302,7 @@
    "start_s": 1255.757,
    "polish_passes": 20,
    "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.2,
      "track_width_m": 1.521,
@@ -8320,7 +8320,7 @@
      "final_drive": 3.464
     },
     "aero": {
-     "front_wing_pct": 86.3,
+     "splitter_pct": 86.3,
      "rear_wing_pct": 89
     },
     "tires": {
@@ -8398,7 +8398,7 @@
    "winner_s": 182.255,
    "pinned_s": 184.814,
    "pinned": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 3.2,
      "track_width_m": 1.801,
@@ -8416,7 +8416,7 @@
      "final_drive": 3.464
     },
     "aero": {
-     "front_wing_pct": 18,
+     "splitter_pct": 18,
      "rear_wing_pct": 34.9
     },
     "tires": {
@@ -8439,7 +8439,7 @@
    "winner_s": 157.016,
    "pinned_s": 160.494,
    "pinned": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 3.2,
      "track_width_m": 1.615,
@@ -8457,7 +8457,7 @@
      "final_drive": 3.464
     },
     "aero": {
-     "front_wing_pct": 36.9,
+     "splitter_pct": 36.9,
      "rear_wing_pct": 41.3
     },
     "tires": {
@@ -8480,7 +8480,7 @@
    "winner_s": 182.255,
    "pinned_s": 182.291,
    "pinned": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.2,
      "track_width_m": 1.5,
@@ -8498,7 +8498,7 @@
      "final_drive": 3.464
     },
     "aero": {
-     "front_wing_pct": 73.9,
+     "splitter_pct": 73.9,
      "rear_wing_pct": 66.1
     },
     "tires": {
@@ -8521,7 +8521,7 @@
    "winner_s": 182.255,
    "pinned_s": 182.657,
    "pinned": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.2,
      "track_width_m": 2,
@@ -8539,7 +8539,7 @@
      "final_drive": 3.464
     },
     "aero": {
-     "front_wing_pct": 26.1,
+     "splitter_pct": 26.1,
      "rear_wing_pct": 28.1
     },
     "tires": {
@@ -8562,7 +8562,7 @@
    "winner_s": 157.016,
    "pinned_s": 158.558,
    "pinned": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.2,
      "track_width_m": 2,
@@ -8580,7 +8580,7 @@
      "final_drive": 3.464
     },
     "aero": {
-     "front_wing_pct": 52.5,
+     "splitter_pct": 52.5,
      "rear_wing_pct": 72.8
     },
     "tires": {
@@ -8603,7 +8603,7 @@
    "winner_s": 182.255,
    "pinned_s": 182.453,
    "pinned": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.2,
      "track_width_m": 1.543,
@@ -8621,7 +8621,7 @@
      "final_drive": 3.464
     },
     "aero": {
-     "front_wing_pct": 66.4,
+     "splitter_pct": 66.4,
      "rear_wing_pct": 72.2
     },
     "tires": {
@@ -8644,7 +8644,7 @@
    "winner_s": 157.016,
    "pinned_s": 158.997,
    "pinned": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.2,
      "track_width_m": 1.5,
@@ -8662,7 +8662,7 @@
      "final_drive": 3.536
     },
     "aero": {
-     "front_wing_pct": 98,
+     "splitter_pct": 98,
      "rear_wing_pct": 34.8
     },
     "tires": {
@@ -8685,7 +8685,7 @@
    "winner_s": 191.548,
    "pinned_s": 194.005,
    "pinned": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.2,
      "track_width_m": 1.653,
@@ -8703,7 +8703,7 @@
      "final_drive": 3.464
     },
     "aero": {
-     "front_wing_pct": 60.8,
+     "splitter_pct": 60.8,
      "rear_wing_pct": 100
     },
     "tires": {
@@ -8726,7 +8726,7 @@
    "winner_s": 182.255,
    "pinned_s": 182.813,
    "pinned": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.2,
      "track_width_m": 1.563,
@@ -8744,7 +8744,7 @@
      "final_drive": 3.464
     },
     "aero": {
-     "front_wing_pct": 98.4,
+     "splitter_pct": 98.4,
      "rear_wing_pct": 45.6
     },
     "tires": {
@@ -8759,7 +8759,7 @@
    "confirmed": true
   },
   {
-   "parameter": "front_wing",
+   "parameter": "splitter",
    "bound": "min",
    "bound_value": 0,
    "objective": "mixed",
@@ -8767,7 +8767,7 @@
    "winner_s": 191.548,
    "pinned_s": 195.26,
    "pinned": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.23,
      "track_width_m": 1.768,
@@ -8785,7 +8785,7 @@
      "final_drive": 3.464
     },
     "aero": {
-     "front_wing_pct": 0,
+     "splitter_pct": 0,
      "rear_wing_pct": 11.1
     },
     "tires": {
@@ -8800,7 +8800,7 @@
    "confirmed": true
   },
   {
-   "parameter": "front_wing",
+   "parameter": "splitter",
    "bound": "max",
    "bound_value": 100,
    "objective": "fast",
@@ -8808,7 +8808,7 @@
    "winner_s": 157.016,
    "pinned_s": 160.435,
    "pinned": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.2,
      "track_width_m": 1.5,
@@ -8826,7 +8826,7 @@
      "final_drive": 3.464
     },
     "aero": {
-     "front_wing_pct": 100,
+     "splitter_pct": 100,
      "rear_wing_pct": 83.2
     },
     "tires": {
@@ -8849,7 +8849,7 @@
    "winner_s": 191.548,
    "pinned_s": 195.437,
    "pinned": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.2,
      "track_width_m": 1.551,
@@ -8867,7 +8867,7 @@
      "final_drive": 3.464
     },
     "aero": {
-     "front_wing_pct": 11.3,
+     "splitter_pct": 11.3,
      "rear_wing_pct": 0
     },
     "tires": {
@@ -8890,7 +8890,7 @@
    "winner_s": 182.255,
    "pinned_s": 182.554,
    "pinned": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.2,
      "track_width_m": 1.521,
@@ -8908,7 +8908,7 @@
      "final_drive": 3.464
     },
     "aero": {
-     "front_wing_pct": 93.3,
+     "splitter_pct": 93.3,
      "rear_wing_pct": 100
     },
     "tires": {
@@ -8931,7 +8931,7 @@
    "winner_s": 182.255,
    "pinned_s": 182.557,
    "pinned": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.2,
      "track_width_m": 1.508,
@@ -8949,7 +8949,7 @@
      "final_drive": 3.464
     },
     "aero": {
-     "front_wing_pct": 86.8,
+     "splitter_pct": 86.8,
      "rear_wing_pct": 77.5
     },
     "tires": {
@@ -8972,7 +8972,7 @@
    "winner_s": 157.016,
    "pinned_s": 157.803,
    "pinned": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.2,
      "track_width_m": 1.5,
@@ -8990,7 +8990,7 @@
      "final_drive": 3.464
     },
     "aero": {
-     "front_wing_pct": 68.5,
+     "splitter_pct": 68.5,
      "rear_wing_pct": 59.5
     },
     "tires": {
@@ -9056,7 +9056,7 @@
    "rule": "count, or any overall ratio > 5% of log range"
   },
   {
-   "parameter": "front_wing",
+   "parameter": "splitter",
    "a": "74.4",
    "b": "60.5",
    "different": true,
@@ -9233,7 +9233,7 @@
    "universal": false
   },
   {
-   "parameter": "front_wing",
+   "parameter": "splitter",
    "values": [
     "74.4",
     "87.8",
@@ -9353,7 +9353,7 @@
    {
     "seed": 201,
     "best": {
-     "ruleset": "formula-a-v1",
+     "ruleset": "paddock-gt-v1",
      "chassis": {
       "wheelbase_m": 2.769,
       "track_width_m": 1.586,
@@ -9374,7 +9374,7 @@
       "final_drive": 3.95
      },
      "aero": {
-      "front_wing_pct": 46.1,
+      "splitter_pct": 46.1,
       "rear_wing_pct": 42.7
      },
      "tires": {
@@ -9441,7 +9441,7 @@
     "runs": [
      {
       "design": {
-       "ruleset": "formula-a-v1",
+       "ruleset": "paddock-gt-v1",
        "chassis": {
         "wheelbase_m": 2.319,
         "track_width_m": 1.945,
@@ -9460,7 +9460,7 @@
         "final_drive": 4.614
        },
        "aero": {
-        "front_wing_pct": 16.3,
+        "splitter_pct": 16.3,
         "rear_wing_pct": 3.3
        },
        "tires": {
@@ -9492,7 +9492,7 @@
      },
      {
       "design": {
-       "ruleset": "formula-a-v1",
+       "ruleset": "paddock-gt-v1",
        "chassis": {
         "wheelbase_m": 2.769,
         "track_width_m": 1.586,
@@ -9513,7 +9513,7 @@
         "final_drive": 3.95
        },
        "aero": {
-        "front_wing_pct": 84.5,
+        "splitter_pct": 84.5,
         "rear_wing_pct": 42.7
        },
        "tires": {
@@ -9545,7 +9545,7 @@
      },
      {
       "design": {
-       "ruleset": "formula-a-v1",
+       "ruleset": "paddock-gt-v1",
        "chassis": {
         "wheelbase_m": 2.352,
         "track_width_m": 1.969,
@@ -9563,7 +9563,7 @@
         "final_drive": 5.772
        },
        "aero": {
-        "front_wing_pct": 66.8,
+        "splitter_pct": 66.8,
         "rear_wing_pct": 70.1
        },
        "tires": {
@@ -9595,7 +9595,7 @@
      },
      {
       "design": {
-       "ruleset": "formula-a-v1",
+       "ruleset": "paddock-gt-v1",
        "chassis": {
         "wheelbase_m": 2.953,
         "track_width_m": 1.609,
@@ -9611,7 +9611,7 @@
         "final_drive": 3.503
        },
        "aero": {
-        "front_wing_pct": 45.7,
+        "splitter_pct": 45.7,
         "rear_wing_pct": 67.9
        },
        "tires": {
@@ -9643,7 +9643,7 @@
      },
      {
       "design": {
-       "ruleset": "formula-a-v1",
+       "ruleset": "paddock-gt-v1",
        "chassis": {
         "wheelbase_m": 2.769,
         "track_width_m": 1.586,
@@ -9664,7 +9664,7 @@
         "final_drive": 3.95
        },
        "aero": {
-        "front_wing_pct": 84.5,
+        "splitter_pct": 84.5,
         "rear_wing_pct": 42.7
        },
        "tires": {
@@ -9696,7 +9696,7 @@
      },
      {
       "design": {
-       "ruleset": "formula-a-v1",
+       "ruleset": "paddock-gt-v1",
        "chassis": {
         "wheelbase_m": 2.769,
         "track_width_m": 1.586,
@@ -9717,7 +9717,7 @@
         "final_drive": 3.95
        },
        "aero": {
-        "front_wing_pct": 84.5,
+        "splitter_pct": 84.5,
         "rear_wing_pct": 42.7
        },
        "tires": {
@@ -9749,7 +9749,7 @@
      },
      {
       "design": {
-       "ruleset": "formula-a-v1",
+       "ruleset": "paddock-gt-v1",
        "chassis": {
         "wheelbase_m": 2.953,
         "track_width_m": 1.609,
@@ -9765,7 +9765,7 @@
         "final_drive": 3.503
        },
        "aero": {
-        "front_wing_pct": 45.7,
+        "splitter_pct": 45.7,
         "rear_wing_pct": 67.9
        },
        "tires": {
@@ -9797,7 +9797,7 @@
      },
      {
       "design": {
-       "ruleset": "formula-a-v1",
+       "ruleset": "paddock-gt-v1",
        "chassis": {
         "wheelbase_m": 2.953,
         "track_width_m": 1.609,
@@ -9813,7 +9813,7 @@
         "final_drive": 3.503
        },
        "aero": {
-        "front_wing_pct": 45.7,
+        "splitter_pct": 45.7,
         "rear_wing_pct": 67.9
        },
        "tires": {
@@ -9845,7 +9845,7 @@
      },
      {
       "design": {
-       "ruleset": "formula-a-v1",
+       "ruleset": "paddock-gt-v1",
        "chassis": {
         "wheelbase_m": 2.769,
         "track_width_m": 1.586,
@@ -9866,7 +9866,7 @@
         "final_drive": 3.95
        },
        "aero": {
-        "front_wing_pct": 84.5,
+        "splitter_pct": 84.5,
         "rear_wing_pct": 42.7
        },
        "tires": {
@@ -9898,7 +9898,7 @@
      },
      {
       "design": {
-       "ruleset": "formula-a-v1",
+       "ruleset": "paddock-gt-v1",
        "chassis": {
         "wheelbase_m": 2.769,
         "track_width_m": 1.586,
@@ -9919,7 +9919,7 @@
         "final_drive": 3.95
        },
        "aero": {
-        "front_wing_pct": 84.5,
+        "splitter_pct": 84.5,
         "rear_wing_pct": 42.7
        },
        "tires": {
@@ -9951,7 +9951,7 @@
      },
      {
       "design": {
-       "ruleset": "formula-a-v1",
+       "ruleset": "paddock-gt-v1",
        "chassis": {
         "wheelbase_m": 2.769,
         "track_width_m": 1.586,
@@ -9972,7 +9972,7 @@
         "final_drive": 3.95
        },
        "aero": {
-        "front_wing_pct": 84.5,
+        "splitter_pct": 84.5,
         "rear_wing_pct": 42.7
        },
        "tires": {
@@ -10004,7 +10004,7 @@
      },
      {
       "design": {
-       "ruleset": "formula-a-v1",
+       "ruleset": "paddock-gt-v1",
        "chassis": {
         "wheelbase_m": 2.769,
         "track_width_m": 1.586,
@@ -10025,7 +10025,7 @@
         "final_drive": 3.95
        },
        "aero": {
-        "front_wing_pct": 84.5,
+        "splitter_pct": 84.5,
         "rear_wing_pct": 42.7
        },
        "tires": {
@@ -10057,7 +10057,7 @@
      },
      {
       "design": {
-       "ruleset": "formula-a-v1",
+       "ruleset": "paddock-gt-v1",
        "chassis": {
         "wheelbase_m": 2.769,
         "track_width_m": 1.586,
@@ -10078,7 +10078,7 @@
         "final_drive": 3.95
        },
        "aero": {
-        "front_wing_pct": 84.5,
+        "splitter_pct": 84.5,
         "rear_wing_pct": 42.7
        },
        "tires": {
@@ -10110,7 +10110,7 @@
      },
      {
       "design": {
-       "ruleset": "formula-a-v1",
+       "ruleset": "paddock-gt-v1",
        "chassis": {
         "wheelbase_m": 2.769,
         "track_width_m": 1.586,
@@ -10131,7 +10131,7 @@
         "final_drive": 3.95
        },
        "aero": {
-        "front_wing_pct": 84.5,
+        "splitter_pct": 84.5,
         "rear_wing_pct": 42.7
        },
        "tires": {
@@ -10163,7 +10163,7 @@
      },
      {
       "design": {
-       "ruleset": "formula-a-v1",
+       "ruleset": "paddock-gt-v1",
        "chassis": {
         "wheelbase_m": 2.769,
         "track_width_m": 1.586,
@@ -10184,7 +10184,7 @@
         "final_drive": 3.95
        },
        "aero": {
-        "front_wing_pct": 46.1,
+        "splitter_pct": 46.1,
         "rear_wing_pct": 42.7
        },
        "tires": {
@@ -10216,7 +10216,7 @@
      },
      {
       "design": {
-       "ruleset": "formula-a-v1",
+       "ruleset": "paddock-gt-v1",
        "chassis": {
         "wheelbase_m": 2.769,
         "track_width_m": 1.586,
@@ -10237,7 +10237,7 @@
         "final_drive": 3.95
        },
        "aero": {
-        "front_wing_pct": 46.1,
+        "splitter_pct": 46.1,
         "rear_wing_pct": 42.7
        },
        "tires": {
@@ -10269,7 +10269,7 @@
      },
      {
       "design": {
-       "ruleset": "formula-a-v1",
+       "ruleset": "paddock-gt-v1",
        "chassis": {
         "wheelbase_m": 2.769,
         "track_width_m": 1.586,
@@ -10290,7 +10290,7 @@
         "final_drive": 3.95
        },
        "aero": {
-        "front_wing_pct": 46.1,
+        "splitter_pct": 46.1,
         "rear_wing_pct": 42.7
        },
        "tires": {
@@ -10322,7 +10322,7 @@
      },
      {
       "design": {
-       "ruleset": "formula-a-v1",
+       "ruleset": "paddock-gt-v1",
        "chassis": {
         "wheelbase_m": 2.769,
         "track_width_m": 1.586,
@@ -10343,7 +10343,7 @@
         "final_drive": 3.95
        },
        "aero": {
-        "front_wing_pct": 46.1,
+        "splitter_pct": 46.1,
         "rear_wing_pct": 42.7
        },
        "tires": {
@@ -10375,7 +10375,7 @@
      },
      {
       "design": {
-       "ruleset": "formula-a-v1",
+       "ruleset": "paddock-gt-v1",
        "chassis": {
         "wheelbase_m": 2.769,
         "track_width_m": 1.586,
@@ -10396,7 +10396,7 @@
         "final_drive": 3.95
        },
        "aero": {
-        "front_wing_pct": 46.1,
+        "splitter_pct": 46.1,
         "rear_wing_pct": 42.7
        },
        "tires": {
@@ -10428,7 +10428,7 @@
      },
      {
       "design": {
-       "ruleset": "formula-a-v1",
+       "ruleset": "paddock-gt-v1",
        "chassis": {
         "wheelbase_m": 2.769,
         "track_width_m": 1.586,
@@ -10449,7 +10449,7 @@
         "final_drive": 3.95
        },
        "aero": {
-        "front_wing_pct": 46.1,
+        "splitter_pct": 46.1,
         "rear_wing_pct": 42.7
        },
        "tires": {
@@ -10484,7 +10484,7 @@
    {
     "seed": 202,
     "best": {
-     "ruleset": "formula-a-v1",
+     "ruleset": "paddock-gt-v1",
      "chassis": {
       "wheelbase_m": 3.174,
       "track_width_m": 1.88,
@@ -10504,7 +10504,7 @@
       "final_drive": 3.781
      },
      "aero": {
-      "front_wing_pct": 5.5,
+      "splitter_pct": 5.5,
       "rear_wing_pct": 44.6
      },
      "tires": {
@@ -10571,7 +10571,7 @@
     "runs": [
      {
       "design": {
-       "ruleset": "formula-a-v1",
+       "ruleset": "paddock-gt-v1",
        "chassis": {
         "wheelbase_m": 3.168,
         "track_width_m": 1.721,
@@ -10588,7 +10588,7 @@
         "final_drive": 3.606
        },
        "aero": {
-        "front_wing_pct": 85.1,
+        "splitter_pct": 85.1,
         "rear_wing_pct": 25.9
        },
        "tires": {
@@ -10620,7 +10620,7 @@
      },
      {
       "design": {
-       "ruleset": "formula-a-v1",
+       "ruleset": "paddock-gt-v1",
        "chassis": {
         "wheelbase_m": 3.174,
         "track_width_m": 1.881,
@@ -10640,7 +10640,7 @@
         "final_drive": 3.781
        },
        "aero": {
-        "front_wing_pct": 5.7,
+        "splitter_pct": 5.7,
         "rear_wing_pct": 52.9
        },
        "tires": {
@@ -10672,7 +10672,7 @@
      },
      {
       "design": {
-       "ruleset": "formula-a-v1",
+       "ruleset": "paddock-gt-v1",
        "chassis": {
         "wheelbase_m": 2.386,
         "track_width_m": 1.843,
@@ -10689,7 +10689,7 @@
         "final_drive": 4.18
        },
        "aero": {
-        "front_wing_pct": 92.3,
+        "splitter_pct": 92.3,
         "rear_wing_pct": 25.6
        },
        "tires": {
@@ -10721,7 +10721,7 @@
      },
      {
       "design": {
-       "ruleset": "formula-a-v1",
+       "ruleset": "paddock-gt-v1",
        "chassis": {
         "wheelbase_m": 2.762,
         "track_width_m": 1.7,
@@ -10742,7 +10742,7 @@
         "final_drive": 5.45
        },
        "aero": {
-        "front_wing_pct": 37.9,
+        "splitter_pct": 37.9,
         "rear_wing_pct": 82.7
        },
        "tires": {
@@ -10774,7 +10774,7 @@
      },
      {
       "design": {
-       "ruleset": "formula-a-v1",
+       "ruleset": "paddock-gt-v1",
        "chassis": {
         "wheelbase_m": 3.174,
         "track_width_m": 1.881,
@@ -10794,7 +10794,7 @@
         "final_drive": 3.781
        },
        "aero": {
-        "front_wing_pct": 5.7,
+        "splitter_pct": 5.7,
         "rear_wing_pct": 52.9
        },
        "tires": {
@@ -10826,7 +10826,7 @@
      },
      {
       "design": {
-       "ruleset": "formula-a-v1",
+       "ruleset": "paddock-gt-v1",
        "chassis": {
         "wheelbase_m": 3.174,
         "track_width_m": 1.881,
@@ -10846,7 +10846,7 @@
         "final_drive": 3.781
        },
        "aero": {
-        "front_wing_pct": 5.7,
+        "splitter_pct": 5.7,
         "rear_wing_pct": 52.9
        },
        "tires": {
@@ -10878,7 +10878,7 @@
      },
      {
       "design": {
-       "ruleset": "formula-a-v1",
+       "ruleset": "paddock-gt-v1",
        "chassis": {
         "wheelbase_m": 2.762,
         "track_width_m": 1.7,
@@ -10899,7 +10899,7 @@
         "final_drive": 5.45
        },
        "aero": {
-        "front_wing_pct": 37.9,
+        "splitter_pct": 37.9,
         "rear_wing_pct": 82.7
        },
        "tires": {
@@ -10931,7 +10931,7 @@
      },
      {
       "design": {
-       "ruleset": "formula-a-v1",
+       "ruleset": "paddock-gt-v1",
        "chassis": {
         "wheelbase_m": 2.762,
         "track_width_m": 1.7,
@@ -10952,7 +10952,7 @@
         "final_drive": 5.45
        },
        "aero": {
-        "front_wing_pct": 37.9,
+        "splitter_pct": 37.9,
         "rear_wing_pct": 82.7
        },
        "tires": {
@@ -10984,7 +10984,7 @@
      },
      {
       "design": {
-       "ruleset": "formula-a-v1",
+       "ruleset": "paddock-gt-v1",
        "chassis": {
         "wheelbase_m": 3.174,
         "track_width_m": 1.881,
@@ -11004,7 +11004,7 @@
         "final_drive": 3.781
        },
        "aero": {
-        "front_wing_pct": 5.7,
+        "splitter_pct": 5.7,
         "rear_wing_pct": 44.6
        },
        "tires": {
@@ -11036,7 +11036,7 @@
      },
      {
       "design": {
-       "ruleset": "formula-a-v1",
+       "ruleset": "paddock-gt-v1",
        "chassis": {
         "wheelbase_m": 3.174,
         "track_width_m": 1.881,
@@ -11056,7 +11056,7 @@
         "final_drive": 3.781
        },
        "aero": {
-        "front_wing_pct": 5.7,
+        "splitter_pct": 5.7,
         "rear_wing_pct": 44.6
        },
        "tires": {
@@ -11088,7 +11088,7 @@
      },
      {
       "design": {
-       "ruleset": "formula-a-v1",
+       "ruleset": "paddock-gt-v1",
        "chassis": {
         "wheelbase_m": 3.174,
         "track_width_m": 1.881,
@@ -11108,7 +11108,7 @@
         "final_drive": 3.781
        },
        "aero": {
-        "front_wing_pct": 5.7,
+        "splitter_pct": 5.7,
         "rear_wing_pct": 44.6
        },
        "tires": {
@@ -11140,7 +11140,7 @@
      },
      {
       "design": {
-       "ruleset": "formula-a-v1",
+       "ruleset": "paddock-gt-v1",
        "chassis": {
         "wheelbase_m": 3.174,
         "track_width_m": 1.881,
@@ -11160,7 +11160,7 @@
         "final_drive": 3.781
        },
        "aero": {
-        "front_wing_pct": 5.7,
+        "splitter_pct": 5.7,
         "rear_wing_pct": 44.6
        },
        "tires": {
@@ -11192,7 +11192,7 @@
      },
      {
       "design": {
-       "ruleset": "formula-a-v1",
+       "ruleset": "paddock-gt-v1",
        "chassis": {
         "wheelbase_m": 3.174,
         "track_width_m": 1.881,
@@ -11212,7 +11212,7 @@
         "final_drive": 3.781
        },
        "aero": {
-        "front_wing_pct": 5.7,
+        "splitter_pct": 5.7,
         "rear_wing_pct": 44.6
        },
        "tires": {
@@ -11244,7 +11244,7 @@
      },
      {
       "design": {
-       "ruleset": "formula-a-v1",
+       "ruleset": "paddock-gt-v1",
        "chassis": {
         "wheelbase_m": 3.174,
         "track_width_m": 1.881,
@@ -11264,7 +11264,7 @@
         "final_drive": 3.781
        },
        "aero": {
-        "front_wing_pct": 5.7,
+        "splitter_pct": 5.7,
         "rear_wing_pct": 44.6
        },
        "tires": {
@@ -11296,7 +11296,7 @@
      },
      {
       "design": {
-       "ruleset": "formula-a-v1",
+       "ruleset": "paddock-gt-v1",
        "chassis": {
         "wheelbase_m": 3.174,
         "track_width_m": 1.881,
@@ -11316,7 +11316,7 @@
         "final_drive": 3.781
        },
        "aero": {
-        "front_wing_pct": 5.7,
+        "splitter_pct": 5.7,
         "rear_wing_pct": 44.6
        },
        "tires": {
@@ -11348,7 +11348,7 @@
      },
      {
       "design": {
-       "ruleset": "formula-a-v1",
+       "ruleset": "paddock-gt-v1",
        "chassis": {
         "wheelbase_m": 3.174,
         "track_width_m": 1.881,
@@ -11368,7 +11368,7 @@
         "final_drive": 3.781
        },
        "aero": {
-        "front_wing_pct": 5.7,
+        "splitter_pct": 5.7,
         "rear_wing_pct": 44.6
        },
        "tires": {
@@ -11400,7 +11400,7 @@
      },
      {
       "design": {
-       "ruleset": "formula-a-v1",
+       "ruleset": "paddock-gt-v1",
        "chassis": {
         "wheelbase_m": 3.174,
         "track_width_m": 1.881,
@@ -11420,7 +11420,7 @@
         "final_drive": 3.781
        },
        "aero": {
-        "front_wing_pct": 5.7,
+        "splitter_pct": 5.7,
         "rear_wing_pct": 44.6
        },
        "tires": {
@@ -11452,7 +11452,7 @@
      },
      {
       "design": {
-       "ruleset": "formula-a-v1",
+       "ruleset": "paddock-gt-v1",
        "chassis": {
         "wheelbase_m": 3.174,
         "track_width_m": 1.88,
@@ -11472,7 +11472,7 @@
         "final_drive": 3.781
        },
        "aero": {
-        "front_wing_pct": 5.5,
+        "splitter_pct": 5.5,
         "rear_wing_pct": 44.6
        },
        "tires": {
@@ -11504,7 +11504,7 @@
      },
      {
       "design": {
-       "ruleset": "formula-a-v1",
+       "ruleset": "paddock-gt-v1",
        "chassis": {
         "wheelbase_m": 3.174,
         "track_width_m": 1.88,
@@ -11524,7 +11524,7 @@
         "final_drive": 3.781
        },
        "aero": {
-        "front_wing_pct": 5.5,
+        "splitter_pct": 5.5,
         "rear_wing_pct": 44.6
        },
        "tires": {
@@ -11556,7 +11556,7 @@
      },
      {
       "design": {
-       "ruleset": "formula-a-v1",
+       "ruleset": "paddock-gt-v1",
        "chassis": {
         "wheelbase_m": 3.174,
         "track_width_m": 1.88,
@@ -11576,7 +11576,7 @@
         "final_drive": 3.781
        },
        "aero": {
-        "front_wing_pct": 5.5,
+        "splitter_pct": 5.5,
         "rear_wing_pct": 44.6
        },
        "tires": {
@@ -11611,7 +11611,7 @@
    {
     "seed": 203,
     "best": {
-     "ruleset": "formula-a-v1",
+     "ruleset": "paddock-gt-v1",
      "chassis": {
       "wheelbase_m": 2.778,
       "track_width_m": 1.574,
@@ -11630,7 +11630,7 @@
       "final_drive": 3.801
      },
      "aero": {
-      "front_wing_pct": 34.5,
+      "splitter_pct": 34.5,
       "rear_wing_pct": 83.5
      },
      "tires": {
@@ -11697,7 +11697,7 @@
     "runs": [
      {
       "design": {
-       "ruleset": "formula-a-v1",
+       "ruleset": "paddock-gt-v1",
        "chassis": {
         "wheelbase_m": 2.587,
         "track_width_m": 1.683,
@@ -11714,7 +11714,7 @@
         "final_drive": 5.43
        },
        "aero": {
-        "front_wing_pct": 60,
+        "splitter_pct": 60,
         "rear_wing_pct": 36.3
        },
        "tires": {
@@ -11746,7 +11746,7 @@
      },
      {
       "design": {
-       "ruleset": "formula-a-v1",
+       "ruleset": "paddock-gt-v1",
        "chassis": {
         "wheelbase_m": 2.778,
         "track_width_m": 1.576,
@@ -11765,7 +11765,7 @@
         "final_drive": 3.801
        },
        "aero": {
-        "front_wing_pct": 34.5,
+        "splitter_pct": 34.5,
         "rear_wing_pct": 83.5
        },
        "tires": {
@@ -11797,7 +11797,7 @@
      },
      {
       "design": {
-       "ruleset": "formula-a-v1",
+       "ruleset": "paddock-gt-v1",
        "chassis": {
         "wheelbase_m": 3.11,
         "track_width_m": 1.886,
@@ -11816,7 +11816,7 @@
         "final_drive": 6
        },
        "aero": {
-        "front_wing_pct": 78,
+        "splitter_pct": 78,
         "rear_wing_pct": 85.4
        },
        "tires": {
@@ -11848,7 +11848,7 @@
      },
      {
       "design": {
-       "ruleset": "formula-a-v1",
+       "ruleset": "paddock-gt-v1",
        "chassis": {
         "wheelbase_m": 2.304,
         "track_width_m": 1.714,
@@ -11865,7 +11865,7 @@
         "final_drive": 2.563
        },
        "aero": {
-        "front_wing_pct": 66.1,
+        "splitter_pct": 66.1,
         "rear_wing_pct": 48.9
        },
        "tires": {
@@ -11897,7 +11897,7 @@
      },
      {
       "design": {
-       "ruleset": "formula-a-v1",
+       "ruleset": "paddock-gt-v1",
        "chassis": {
         "wheelbase_m": 2.778,
         "track_width_m": 1.576,
@@ -11916,7 +11916,7 @@
         "final_drive": 3.801
        },
        "aero": {
-        "front_wing_pct": 34.5,
+        "splitter_pct": 34.5,
         "rear_wing_pct": 83.5
        },
        "tires": {
@@ -11948,7 +11948,7 @@
      },
      {
       "design": {
-       "ruleset": "formula-a-v1",
+       "ruleset": "paddock-gt-v1",
        "chassis": {
         "wheelbase_m": 2.778,
         "track_width_m": 1.576,
@@ -11967,7 +11967,7 @@
         "final_drive": 3.801
        },
        "aero": {
-        "front_wing_pct": 34.5,
+        "splitter_pct": 34.5,
         "rear_wing_pct": 83.5
        },
        "tires": {
@@ -11999,7 +11999,7 @@
      },
      {
       "design": {
-       "ruleset": "formula-a-v1",
+       "ruleset": "paddock-gt-v1",
        "chassis": {
         "wheelbase_m": 3.11,
         "track_width_m": 1.886,
@@ -12018,7 +12018,7 @@
         "final_drive": 6
        },
        "aero": {
-        "front_wing_pct": 78,
+        "splitter_pct": 78,
         "rear_wing_pct": 85.4
        },
        "tires": {
@@ -12050,7 +12050,7 @@
      },
      {
       "design": {
-       "ruleset": "formula-a-v1",
+       "ruleset": "paddock-gt-v1",
        "chassis": {
         "wheelbase_m": 3.11,
         "track_width_m": 1.886,
@@ -12069,7 +12069,7 @@
         "final_drive": 6
        },
        "aero": {
-        "front_wing_pct": 78,
+        "splitter_pct": 78,
         "rear_wing_pct": 85.4
        },
        "tires": {
@@ -12101,7 +12101,7 @@
      },
      {
       "design": {
-       "ruleset": "formula-a-v1",
+       "ruleset": "paddock-gt-v1",
        "chassis": {
         "wheelbase_m": 2.778,
         "track_width_m": 1.576,
@@ -12120,7 +12120,7 @@
         "final_drive": 4.225
        },
        "aero": {
-        "front_wing_pct": 34.5,
+        "splitter_pct": 34.5,
         "rear_wing_pct": 83.5
        },
        "tires": {
@@ -12152,7 +12152,7 @@
      },
      {
       "design": {
-       "ruleset": "formula-a-v1",
+       "ruleset": "paddock-gt-v1",
        "chassis": {
         "wheelbase_m": 2.778,
         "track_width_m": 1.576,
@@ -12171,7 +12171,7 @@
         "final_drive": 4.225
        },
        "aero": {
-        "front_wing_pct": 34.5,
+        "splitter_pct": 34.5,
         "rear_wing_pct": 83.5
        },
        "tires": {
@@ -12203,7 +12203,7 @@
      },
      {
       "design": {
-       "ruleset": "formula-a-v1",
+       "ruleset": "paddock-gt-v1",
        "chassis": {
         "wheelbase_m": 2.778,
         "track_width_m": 1.576,
@@ -12222,7 +12222,7 @@
         "final_drive": 4.225
        },
        "aero": {
-        "front_wing_pct": 34.5,
+        "splitter_pct": 34.5,
         "rear_wing_pct": 83.5
        },
        "tires": {
@@ -12254,7 +12254,7 @@
      },
      {
       "design": {
-       "ruleset": "formula-a-v1",
+       "ruleset": "paddock-gt-v1",
        "chassis": {
         "wheelbase_m": 2.778,
         "track_width_m": 1.576,
@@ -12273,7 +12273,7 @@
         "final_drive": 3.801
        },
        "aero": {
-        "front_wing_pct": 34.5,
+        "splitter_pct": 34.5,
         "rear_wing_pct": 83.5
        },
        "tires": {
@@ -12305,7 +12305,7 @@
      },
      {
       "design": {
-       "ruleset": "formula-a-v1",
+       "ruleset": "paddock-gt-v1",
        "chassis": {
         "wheelbase_m": 2.778,
         "track_width_m": 1.576,
@@ -12324,7 +12324,7 @@
         "final_drive": 3.801
        },
        "aero": {
-        "front_wing_pct": 34.5,
+        "splitter_pct": 34.5,
         "rear_wing_pct": 83.5
        },
        "tires": {
@@ -12356,7 +12356,7 @@
      },
      {
       "design": {
-       "ruleset": "formula-a-v1",
+       "ruleset": "paddock-gt-v1",
        "chassis": {
         "wheelbase_m": 2.778,
         "track_width_m": 1.576,
@@ -12375,7 +12375,7 @@
         "final_drive": 3.801
        },
        "aero": {
-        "front_wing_pct": 34.5,
+        "splitter_pct": 34.5,
         "rear_wing_pct": 83.5
        },
        "tires": {
@@ -12407,7 +12407,7 @@
      },
      {
       "design": {
-       "ruleset": "formula-a-v1",
+       "ruleset": "paddock-gt-v1",
        "chassis": {
         "wheelbase_m": 2.778,
         "track_width_m": 1.576,
@@ -12426,7 +12426,7 @@
         "final_drive": 3.801
        },
        "aero": {
-        "front_wing_pct": 34.5,
+        "splitter_pct": 34.5,
         "rear_wing_pct": 83.5
        },
        "tires": {
@@ -12458,7 +12458,7 @@
      },
      {
       "design": {
-       "ruleset": "formula-a-v1",
+       "ruleset": "paddock-gt-v1",
        "chassis": {
         "wheelbase_m": 2.778,
         "track_width_m": 1.576,
@@ -12477,7 +12477,7 @@
         "final_drive": 3.801
        },
        "aero": {
-        "front_wing_pct": 34.5,
+        "splitter_pct": 34.5,
         "rear_wing_pct": 83.5
        },
        "tires": {
@@ -12509,7 +12509,7 @@
      },
      {
       "design": {
-       "ruleset": "formula-a-v1",
+       "ruleset": "paddock-gt-v1",
        "chassis": {
         "wheelbase_m": 2.778,
         "track_width_m": 1.576,
@@ -12528,7 +12528,7 @@
         "final_drive": 3.801
        },
        "aero": {
-        "front_wing_pct": 34.5,
+        "splitter_pct": 34.5,
         "rear_wing_pct": 83.5
        },
        "tires": {
@@ -12560,7 +12560,7 @@
      },
      {
       "design": {
-       "ruleset": "formula-a-v1",
+       "ruleset": "paddock-gt-v1",
        "chassis": {
         "wheelbase_m": 2.778,
         "track_width_m": 1.574,
@@ -12579,7 +12579,7 @@
         "final_drive": 3.801
        },
        "aero": {
-        "front_wing_pct": 34.5,
+        "splitter_pct": 34.5,
         "rear_wing_pct": 83.5
        },
        "tires": {
@@ -12611,7 +12611,7 @@
      },
      {
       "design": {
-       "ruleset": "formula-a-v1",
+       "ruleset": "paddock-gt-v1",
        "chassis": {
         "wheelbase_m": 2.778,
         "track_width_m": 1.574,
@@ -12630,7 +12630,7 @@
         "final_drive": 3.801
        },
        "aero": {
-        "front_wing_pct": 34.5,
+        "splitter_pct": 34.5,
         "rear_wing_pct": 83.5
        },
        "tires": {
@@ -12662,7 +12662,7 @@
      },
      {
       "design": {
-       "ruleset": "formula-a-v1",
+       "ruleset": "paddock-gt-v1",
        "chassis": {
         "wheelbase_m": 2.778,
         "track_width_m": 1.574,
@@ -12681,7 +12681,7 @@
         "final_drive": 3.801
        },
        "aero": {
-        "front_wing_pct": 34.5,
+        "splitter_pct": 34.5,
         "rear_wing_pct": 83.5
        },
        "tires": {
@@ -12716,7 +12716,7 @@
    {
     "seed": 204,
     "best": {
-     "ruleset": "formula-a-v1",
+     "ruleset": "paddock-gt-v1",
      "chassis": {
       "wheelbase_m": 2.623,
       "track_width_m": 1.97,
@@ -12734,7 +12734,7 @@
       "final_drive": 3.662
      },
      "aero": {
-      "front_wing_pct": 21.1,
+      "splitter_pct": 21.1,
       "rear_wing_pct": 89.6
      },
      "tires": {
@@ -12801,7 +12801,7 @@
     "runs": [
      {
       "design": {
-       "ruleset": "formula-a-v1",
+       "ruleset": "paddock-gt-v1",
        "chassis": {
         "wheelbase_m": 2.623,
         "track_width_m": 1.97,
@@ -12819,7 +12819,7 @@
         "final_drive": 3.286
        },
        "aero": {
-        "front_wing_pct": 21.1,
+        "splitter_pct": 21.1,
         "rear_wing_pct": 89.6
        },
        "tires": {
@@ -12851,7 +12851,7 @@
      },
      {
       "design": {
-       "ruleset": "formula-a-v1",
+       "ruleset": "paddock-gt-v1",
        "chassis": {
         "wheelbase_m": 3.197,
         "track_width_m": 1.558,
@@ -12868,7 +12868,7 @@
         "final_drive": 3.722
        },
        "aero": {
-        "front_wing_pct": 73.2,
+        "splitter_pct": 73.2,
         "rear_wing_pct": 7.4
        },
        "tires": {
@@ -12900,7 +12900,7 @@
      },
      {
       "design": {
-       "ruleset": "formula-a-v1",
+       "ruleset": "paddock-gt-v1",
        "chassis": {
         "wheelbase_m": 2.486,
         "track_width_m": 1.935,
@@ -12917,7 +12917,7 @@
         "final_drive": 5.488
        },
        "aero": {
-        "front_wing_pct": 55.1,
+        "splitter_pct": 55.1,
         "rear_wing_pct": 65.7
        },
        "tires": {
@@ -12949,7 +12949,7 @@
      },
      {
       "design": {
-       "ruleset": "formula-a-v1",
+       "ruleset": "paddock-gt-v1",
        "chassis": {
         "wheelbase_m": 2.259,
         "track_width_m": 1.758,
@@ -12965,7 +12965,7 @@
         "final_drive": 5.008
        },
        "aero": {
-        "front_wing_pct": 87.3,
+        "splitter_pct": 87.3,
         "rear_wing_pct": 78.8
        },
        "tires": {
@@ -12997,7 +12997,7 @@
      },
      {
       "design": {
-       "ruleset": "formula-a-v1",
+       "ruleset": "paddock-gt-v1",
        "chassis": {
         "wheelbase_m": 2.623,
         "track_width_m": 1.97,
@@ -13015,7 +13015,7 @@
         "final_drive": 3.286
        },
        "aero": {
-        "front_wing_pct": 21.1,
+        "splitter_pct": 21.1,
         "rear_wing_pct": 89.6
        },
        "tires": {
@@ -13047,7 +13047,7 @@
      },
      {
       "design": {
-       "ruleset": "formula-a-v1",
+       "ruleset": "paddock-gt-v1",
        "chassis": {
         "wheelbase_m": 2.623,
         "track_width_m": 1.97,
@@ -13065,7 +13065,7 @@
         "final_drive": 3.286
        },
        "aero": {
-        "front_wing_pct": 21.1,
+        "splitter_pct": 21.1,
         "rear_wing_pct": 89.6
        },
        "tires": {
@@ -13097,7 +13097,7 @@
      },
      {
       "design": {
-       "ruleset": "formula-a-v1",
+       "ruleset": "paddock-gt-v1",
        "chassis": {
         "wheelbase_m": 2.259,
         "track_width_m": 1.758,
@@ -13113,7 +13113,7 @@
         "final_drive": 5.008
        },
        "aero": {
-        "front_wing_pct": 87.3,
+        "splitter_pct": 87.3,
         "rear_wing_pct": 78.8
        },
        "tires": {
@@ -13145,7 +13145,7 @@
      },
      {
       "design": {
-       "ruleset": "formula-a-v1",
+       "ruleset": "paddock-gt-v1",
        "chassis": {
         "wheelbase_m": 2.259,
         "track_width_m": 1.758,
@@ -13161,7 +13161,7 @@
         "final_drive": 5.008
        },
        "aero": {
-        "front_wing_pct": 87.3,
+        "splitter_pct": 87.3,
         "rear_wing_pct": 78.8
        },
        "tires": {
@@ -13193,7 +13193,7 @@
      },
      {
       "design": {
-       "ruleset": "formula-a-v1",
+       "ruleset": "paddock-gt-v1",
        "chassis": {
         "wheelbase_m": 2.623,
         "track_width_m": 1.97,
@@ -13211,7 +13211,7 @@
         "final_drive": 3.286
        },
        "aero": {
-        "front_wing_pct": 21.1,
+        "splitter_pct": 21.1,
         "rear_wing_pct": 89.6
        },
        "tires": {
@@ -13243,7 +13243,7 @@
      },
      {
       "design": {
-       "ruleset": "formula-a-v1",
+       "ruleset": "paddock-gt-v1",
        "chassis": {
         "wheelbase_m": 2.623,
         "track_width_m": 1.97,
@@ -13261,7 +13261,7 @@
         "final_drive": 3.286
        },
        "aero": {
-        "front_wing_pct": 21.1,
+        "splitter_pct": 21.1,
         "rear_wing_pct": 89.6
        },
        "tires": {
@@ -13293,7 +13293,7 @@
      },
      {
       "design": {
-       "ruleset": "formula-a-v1",
+       "ruleset": "paddock-gt-v1",
        "chassis": {
         "wheelbase_m": 2.623,
         "track_width_m": 1.97,
@@ -13311,7 +13311,7 @@
         "final_drive": 3.286
        },
        "aero": {
-        "front_wing_pct": 21.1,
+        "splitter_pct": 21.1,
         "rear_wing_pct": 89.6
        },
        "tires": {
@@ -13343,7 +13343,7 @@
      },
      {
       "design": {
-       "ruleset": "formula-a-v1",
+       "ruleset": "paddock-gt-v1",
        "chassis": {
         "wheelbase_m": 2.623,
         "track_width_m": 1.97,
@@ -13361,7 +13361,7 @@
         "final_drive": 3.286
        },
        "aero": {
-        "front_wing_pct": 21.1,
+        "splitter_pct": 21.1,
         "rear_wing_pct": 89.6
        },
        "tires": {
@@ -13393,7 +13393,7 @@
      },
      {
       "design": {
-       "ruleset": "formula-a-v1",
+       "ruleset": "paddock-gt-v1",
        "chassis": {
         "wheelbase_m": 2.623,
         "track_width_m": 1.97,
@@ -13411,7 +13411,7 @@
         "final_drive": 3.286
        },
        "aero": {
-        "front_wing_pct": 21.1,
+        "splitter_pct": 21.1,
         "rear_wing_pct": 89.6
        },
        "tires": {
@@ -13443,7 +13443,7 @@
      },
      {
       "design": {
-       "ruleset": "formula-a-v1",
+       "ruleset": "paddock-gt-v1",
        "chassis": {
         "wheelbase_m": 2.623,
         "track_width_m": 1.97,
@@ -13461,7 +13461,7 @@
         "final_drive": 3.286
        },
        "aero": {
-        "front_wing_pct": 21.1,
+        "splitter_pct": 21.1,
         "rear_wing_pct": 89.6
        },
        "tires": {
@@ -13493,7 +13493,7 @@
      },
      {
       "design": {
-       "ruleset": "formula-a-v1",
+       "ruleset": "paddock-gt-v1",
        "chassis": {
         "wheelbase_m": 2.623,
         "track_width_m": 1.97,
@@ -13511,7 +13511,7 @@
         "final_drive": 3.286
        },
        "aero": {
-        "front_wing_pct": 21.1,
+        "splitter_pct": 21.1,
         "rear_wing_pct": 89.6
        },
        "tires": {
@@ -13543,7 +13543,7 @@
      },
      {
       "design": {
-       "ruleset": "formula-a-v1",
+       "ruleset": "paddock-gt-v1",
        "chassis": {
         "wheelbase_m": 2.623,
         "track_width_m": 1.97,
@@ -13561,7 +13561,7 @@
         "final_drive": 3.286
        },
        "aero": {
-        "front_wing_pct": 21.1,
+        "splitter_pct": 21.1,
         "rear_wing_pct": 89.6
        },
        "tires": {
@@ -13593,7 +13593,7 @@
      },
      {
       "design": {
-       "ruleset": "formula-a-v1",
+       "ruleset": "paddock-gt-v1",
        "chassis": {
         "wheelbase_m": 2.623,
         "track_width_m": 1.97,
@@ -13611,7 +13611,7 @@
         "final_drive": 3.286
        },
        "aero": {
-        "front_wing_pct": 21.1,
+        "splitter_pct": 21.1,
         "rear_wing_pct": 89.6
        },
        "tires": {
@@ -13643,7 +13643,7 @@
      },
      {
       "design": {
-       "ruleset": "formula-a-v1",
+       "ruleset": "paddock-gt-v1",
        "chassis": {
         "wheelbase_m": 2.623,
         "track_width_m": 1.97,
@@ -13661,7 +13661,7 @@
         "final_drive": 3.662
        },
        "aero": {
-        "front_wing_pct": 21.1,
+        "splitter_pct": 21.1,
         "rear_wing_pct": 89.6
        },
        "tires": {
@@ -13693,7 +13693,7 @@
      },
      {
       "design": {
-       "ruleset": "formula-a-v1",
+       "ruleset": "paddock-gt-v1",
        "chassis": {
         "wheelbase_m": 2.623,
         "track_width_m": 1.97,
@@ -13711,7 +13711,7 @@
         "final_drive": 3.662
        },
        "aero": {
-        "front_wing_pct": 21.1,
+        "splitter_pct": 21.1,
         "rear_wing_pct": 89.6
        },
        "tires": {
@@ -13743,7 +13743,7 @@
      },
      {
       "design": {
-       "ruleset": "formula-a-v1",
+       "ruleset": "paddock-gt-v1",
        "chassis": {
         "wheelbase_m": 2.623,
         "track_width_m": 1.97,
@@ -13761,7 +13761,7 @@
         "final_drive": 3.662
        },
        "aero": {
-        "front_wing_pct": 21.1,
+        "splitter_pct": 21.1,
         "rear_wing_pct": 89.6
        },
        "tires": {
@@ -13796,7 +13796,7 @@
    {
     "seed": 205,
     "best": {
-     "ruleset": "formula-a-v1",
+     "ruleset": "paddock-gt-v1",
      "chassis": {
       "wheelbase_m": 2.283,
       "track_width_m": 1.842,
@@ -13817,7 +13817,7 @@
       "final_drive": 3.464
      },
      "aero": {
-      "front_wing_pct": 45.7,
+      "splitter_pct": 45.7,
       "rear_wing_pct": 5.3
      },
      "tires": {
@@ -13884,7 +13884,7 @@
     "runs": [
      {
       "design": {
-       "ruleset": "formula-a-v1",
+       "ruleset": "paddock-gt-v1",
        "chassis": {
         "wheelbase_m": 3.013,
         "track_width_m": 1.576,
@@ -13902,7 +13902,7 @@
         "final_drive": 5.423
        },
        "aero": {
-        "front_wing_pct": 47.7,
+        "splitter_pct": 47.7,
         "rear_wing_pct": 53
        },
        "tires": {
@@ -13934,7 +13934,7 @@
      },
      {
       "design": {
-       "ruleset": "formula-a-v1",
+       "ruleset": "paddock-gt-v1",
        "chassis": {
         "wheelbase_m": 2.62,
         "track_width_m": 1.757,
@@ -13952,7 +13952,7 @@
         "final_drive": 5.982
        },
        "aero": {
-        "front_wing_pct": 31,
+        "splitter_pct": 31,
         "rear_wing_pct": 38
        },
        "tires": {
@@ -13984,7 +13984,7 @@
      },
      {
       "design": {
-       "ruleset": "formula-a-v1",
+       "ruleset": "paddock-gt-v1",
        "chassis": {
         "wheelbase_m": 2.328,
         "track_width_m": 1.842,
@@ -14005,7 +14005,7 @@
         "final_drive": 3.791
        },
        "aero": {
-        "front_wing_pct": 45.7,
+        "splitter_pct": 45.7,
         "rear_wing_pct": 5.3
        },
        "tires": {
@@ -14037,7 +14037,7 @@
      },
      {
       "design": {
-       "ruleset": "formula-a-v1",
+       "ruleset": "paddock-gt-v1",
        "chassis": {
         "wheelbase_m": 3.199,
         "track_width_m": 1.655,
@@ -14057,7 +14057,7 @@
         "final_drive": 3.665
        },
        "aero": {
-        "front_wing_pct": 1.4,
+        "splitter_pct": 1.4,
         "rear_wing_pct": 18.6
        },
        "tires": {
@@ -14089,7 +14089,7 @@
      },
      {
       "design": {
-       "ruleset": "formula-a-v1",
+       "ruleset": "paddock-gt-v1",
        "chassis": {
         "wheelbase_m": 3.013,
         "track_width_m": 1.576,
@@ -14107,7 +14107,7 @@
         "final_drive": 5.423
        },
        "aero": {
-        "front_wing_pct": 47.7,
+        "splitter_pct": 47.7,
         "rear_wing_pct": 53
        },
        "tires": {
@@ -14139,7 +14139,7 @@
      },
      {
       "design": {
-       "ruleset": "formula-a-v1",
+       "ruleset": "paddock-gt-v1",
        "chassis": {
         "wheelbase_m": 3.013,
         "track_width_m": 1.576,
@@ -14157,7 +14157,7 @@
         "final_drive": 5.423
        },
        "aero": {
-        "front_wing_pct": 47.7,
+        "splitter_pct": 47.7,
         "rear_wing_pct": 53
        },
        "tires": {
@@ -14189,7 +14189,7 @@
      },
      {
       "design": {
-       "ruleset": "formula-a-v1",
+       "ruleset": "paddock-gt-v1",
        "chassis": {
         "wheelbase_m": 2.328,
         "track_width_m": 1.842,
@@ -14210,7 +14210,7 @@
         "final_drive": 3.791
        },
        "aero": {
-        "front_wing_pct": 45.7,
+        "splitter_pct": 45.7,
         "rear_wing_pct": 5.3
        },
        "tires": {
@@ -14242,7 +14242,7 @@
      },
      {
       "design": {
-       "ruleset": "formula-a-v1",
+       "ruleset": "paddock-gt-v1",
        "chassis": {
         "wheelbase_m": 2.328,
         "track_width_m": 1.842,
@@ -14263,7 +14263,7 @@
         "final_drive": 3.791
        },
        "aero": {
-        "front_wing_pct": 45.7,
+        "splitter_pct": 45.7,
         "rear_wing_pct": 5.3
        },
        "tires": {
@@ -14295,7 +14295,7 @@
      },
      {
       "design": {
-       "ruleset": "formula-a-v1",
+       "ruleset": "paddock-gt-v1",
        "chassis": {
         "wheelbase_m": 2.328,
         "track_width_m": 1.843,
@@ -14315,7 +14315,7 @@
         "final_drive": 3.464
        },
        "aero": {
-        "front_wing_pct": 45.7,
+        "splitter_pct": 45.7,
         "rear_wing_pct": 5.3
        },
        "tires": {
@@ -14347,7 +14347,7 @@
      },
      {
       "design": {
-       "ruleset": "formula-a-v1",
+       "ruleset": "paddock-gt-v1",
        "chassis": {
         "wheelbase_m": 2.328,
         "track_width_m": 1.843,
@@ -14367,7 +14367,7 @@
         "final_drive": 3.464
        },
        "aero": {
-        "front_wing_pct": 45.7,
+        "splitter_pct": 45.7,
         "rear_wing_pct": 5.3
        },
        "tires": {
@@ -14399,7 +14399,7 @@
      },
      {
       "design": {
-       "ruleset": "formula-a-v1",
+       "ruleset": "paddock-gt-v1",
        "chassis": {
         "wheelbase_m": 2.328,
         "track_width_m": 1.843,
@@ -14419,7 +14419,7 @@
         "final_drive": 3.464
        },
        "aero": {
-        "front_wing_pct": 45.7,
+        "splitter_pct": 45.7,
         "rear_wing_pct": 5.3
        },
        "tires": {
@@ -14451,7 +14451,7 @@
      },
      {
       "design": {
-       "ruleset": "formula-a-v1",
+       "ruleset": "paddock-gt-v1",
        "chassis": {
         "wheelbase_m": 2.328,
         "track_width_m": 1.806,
@@ -14472,7 +14472,7 @@
         "final_drive": 3.791
        },
        "aero": {
-        "front_wing_pct": 45.7,
+        "splitter_pct": 45.7,
         "rear_wing_pct": 5.3
        },
        "tires": {
@@ -14504,7 +14504,7 @@
      },
      {
       "design": {
-       "ruleset": "formula-a-v1",
+       "ruleset": "paddock-gt-v1",
        "chassis": {
         "wheelbase_m": 2.328,
         "track_width_m": 1.806,
@@ -14525,7 +14525,7 @@
         "final_drive": 3.791
        },
        "aero": {
-        "front_wing_pct": 45.7,
+        "splitter_pct": 45.7,
         "rear_wing_pct": 5.3
        },
        "tires": {
@@ -14557,7 +14557,7 @@
      },
      {
       "design": {
-       "ruleset": "formula-a-v1",
+       "ruleset": "paddock-gt-v1",
        "chassis": {
         "wheelbase_m": 2.328,
         "track_width_m": 1.806,
@@ -14578,7 +14578,7 @@
         "final_drive": 3.791
        },
        "aero": {
-        "front_wing_pct": 45.7,
+        "splitter_pct": 45.7,
         "rear_wing_pct": 5.3
        },
        "tires": {
@@ -14610,7 +14610,7 @@
      },
      {
       "design": {
-       "ruleset": "formula-a-v1",
+       "ruleset": "paddock-gt-v1",
        "chassis": {
         "wheelbase_m": 2.283,
         "track_width_m": 1.842,
@@ -14631,7 +14631,7 @@
         "final_drive": 3.464
        },
        "aero": {
-        "front_wing_pct": 45.7,
+        "splitter_pct": 45.7,
         "rear_wing_pct": 5.3
        },
        "tires": {
@@ -14663,7 +14663,7 @@
      },
      {
       "design": {
-       "ruleset": "formula-a-v1",
+       "ruleset": "paddock-gt-v1",
        "chassis": {
         "wheelbase_m": 2.283,
         "track_width_m": 1.842,
@@ -14684,7 +14684,7 @@
         "final_drive": 3.464
        },
        "aero": {
-        "front_wing_pct": 45.7,
+        "splitter_pct": 45.7,
         "rear_wing_pct": 5.3
        },
        "tires": {
@@ -14716,7 +14716,7 @@
      },
      {
       "design": {
-       "ruleset": "formula-a-v1",
+       "ruleset": "paddock-gt-v1",
        "chassis": {
         "wheelbase_m": 2.283,
         "track_width_m": 1.842,
@@ -14737,7 +14737,7 @@
         "final_drive": 3.464
        },
        "aero": {
-        "front_wing_pct": 45.7,
+        "splitter_pct": 45.7,
         "rear_wing_pct": 5.3
        },
        "tires": {
@@ -14769,7 +14769,7 @@
      },
      {
       "design": {
-       "ruleset": "formula-a-v1",
+       "ruleset": "paddock-gt-v1",
        "chassis": {
         "wheelbase_m": 2.283,
         "track_width_m": 1.842,
@@ -14790,7 +14790,7 @@
         "final_drive": 3.464
        },
        "aero": {
-        "front_wing_pct": 45.7,
+        "splitter_pct": 45.7,
         "rear_wing_pct": 5.3
        },
        "tires": {
@@ -14822,7 +14822,7 @@
      },
      {
       "design": {
-       "ruleset": "formula-a-v1",
+       "ruleset": "paddock-gt-v1",
        "chassis": {
         "wheelbase_m": 2.283,
         "track_width_m": 1.842,
@@ -14843,7 +14843,7 @@
         "final_drive": 3.464
        },
        "aero": {
-        "front_wing_pct": 45.7,
+        "splitter_pct": 45.7,
         "rear_wing_pct": 5.3
        },
        "tires": {
@@ -14875,7 +14875,7 @@
      },
      {
       "design": {
-       "ruleset": "formula-a-v1",
+       "ruleset": "paddock-gt-v1",
        "chassis": {
         "wheelbase_m": 2.283,
         "track_width_m": 1.842,
@@ -14896,7 +14896,7 @@
         "final_drive": 3.464
        },
        "aero": {
-        "front_wing_pct": 45.7,
+        "splitter_pct": 45.7,
         "rear_wing_pct": 5.3
        },
        "tires": {
@@ -14949,7 +14949,7 @@
   "mean_s": 1525.538445999998,
   "chosen_index": 888,
   "chosen_design": {
-   "ruleset": "formula-a-v1",
+   "ruleset": "paddock-gt-v1",
    "chassis": {
     "wheelbase_m": 2.949,
     "track_width_m": 1.58,
@@ -14970,7 +14970,7 @@
     "final_drive": 2.873
    },
    "aero": {
-    "front_wing_pct": 34,
+    "splitter_pct": 34,
     "rear_wing_pct": 65.6
    },
    "tires": {
@@ -15043,7 +15043,7 @@
  },
  "reference": {
   "design": {
-   "ruleset": "formula-a-v1",
+   "ruleset": "paddock-gt-v1",
    "chassis": {
     "wheelbase_m": 2.5,
     "track_width_m": 1.6,
@@ -15063,7 +15063,7 @@
     "final_drive": 3.6
    },
    "aero": {
-    "front_wing_pct": 35,
+    "splitter_pct": 35,
     "rear_wing_pct": 35
    },
    "tires": {
@@ -15076,20 +15076,20 @@
    },
    "cosmetic": {
     "name": "Reference",
-    "body_style": "open_wheel",
+    "body_style": "coupe",
     "primary_color": "#22d3ee",
     "secondary_color": "#0f172a",
     "accent_color": "#f472b6",
     "number": 1
    }
   },
-  "notes": "A middle-of-the-road car built from the rules, not from a search. Tier 4 engine with rear-wheel drive: most of the power of tier 5 for 16 fewer points, and RWD traction with 44% of the weight on the front. Five gears spaced from 11.5 to 4.1 overall so slow corners exit in second and the top gear reaches about 240 km/h. Medium compound on standard width: enough grip for three laps without the wear and points of soft, without the drag of wide. Wings at 35% front and rear (balanced aero). Tier 3 brakes, half a point dearer than tier 2, with 58% front bias: enough rear brake to hold the car at full throttle from rest, and more stopping power when the wings load the tires. Front roll stiffness at 60% settles the rear under power. It leaves about 17 of 100 points unspent on purpose: every single change from it, including a tier 5 engine, stays legal, which makes it the base of the sensitivity sweep.",
+  "notes": "A middle-of-the-road car built from the rules, not from a search. Tier 4 engine with rear-wheel drive: most of the power of tier 5 for 16 fewer points, and RWD traction with 44% of the weight on the front. Five gears spaced from 11.5 to 4.1 overall so slow corners exit in second and the top gear reaches about 240 km/h. Medium compound on standard width: enough grip for three laps without the wear and points of soft, without the drag of wide. Aero at 35% front and rear (balanced aero). Tier 3 brakes, half a point dearer than tier 2, with 58% front bias: enough rear brake to hold the car at full throttle from rest, and more stopping power when the aero load the tires. Front roll stiffness at 60% settles the rear under power. It leaves about 17 of 100 points unspent on purpose: every single change from it, including a tier 5 engine, stays legal, which makes it the base of the sensitivity sweep.",
   "cost": 83.05,
   "mass_kg": 694.5
  },
  "sensitivity": {
   "base": {
-   "ruleset": "formula-a-v1",
+   "ruleset": "paddock-gt-v1",
    "chassis": {
     "wheelbase_m": 2.5,
     "track_width_m": 1.6,
@@ -15109,7 +15109,7 @@
     "final_drive": 3.6
    },
    "aero": {
-    "front_wing_pct": 35,
+    "splitter_pct": 35,
     "rear_wing_pct": 35
    },
    "tires": {
@@ -15122,7 +15122,7 @@
    },
    "cosmetic": {
     "name": "Reference",
-    "body_style": "open_wheel",
+    "body_style": "coupe",
     "primary_color": "#22d3ee",
     "secondary_color": "#0f172a",
     "accent_color": "#f472b6",
@@ -15743,8 +15743,8 @@
     "illegal": []
    },
    {
-    "name": "front_wing",
-    "parameter": "front_wing",
+    "name": "splitter",
+    "parameter": "splitter",
     "values": [
      0,
      10,
@@ -16371,7 +16371,7 @@
    "design": "reference",
    "variant": "budget-matched",
    "compound": "soft",
-   "front_wing_pct": 35,
+   "splitter_pct": 35,
    "rear_wing_pct": 35,
    "track_id": "copper-quay",
    "laps": 3,
@@ -16390,7 +16390,7 @@
    "design": "reference",
    "variant": "budget-matched",
    "compound": "soft",
-   "front_wing_pct": 35,
+   "splitter_pct": 35,
    "rear_wing_pct": 35,
    "track_id": "hollow-ridge",
    "laps": 3,
@@ -16409,7 +16409,7 @@
    "design": "reference",
    "variant": "budget-matched",
    "compound": "soft",
-   "front_wing_pct": 35,
+   "splitter_pct": 35,
    "rear_wing_pct": 35,
    "track_id": "long-reach",
    "laps": 3,
@@ -16428,7 +16428,7 @@
    "design": "reference",
    "variant": "budget-matched",
    "compound": "soft",
-   "front_wing_pct": 35,
+   "splitter_pct": 35,
    "rear_wing_pct": 35,
    "track_id": "copper-quay",
    "laps": 10,
@@ -16454,7 +16454,7 @@
    "design": "reference",
    "variant": "budget-matched",
    "compound": "soft",
-   "front_wing_pct": 35,
+   "splitter_pct": 35,
    "rear_wing_pct": 35,
    "track_id": "hollow-ridge",
    "laps": 10,
@@ -16480,7 +16480,7 @@
    "design": "reference",
    "variant": "budget-matched",
    "compound": "soft",
-   "front_wing_pct": 35,
+   "splitter_pct": 35,
    "rear_wing_pct": 35,
    "track_id": "long-reach",
    "laps": 10,
@@ -16506,7 +16506,7 @@
    "design": "reference",
    "variant": "budget-matched",
    "compound": "soft",
-   "front_wing_pct": 35,
+   "splitter_pct": 35,
    "rear_wing_pct": 35,
    "track_id": "copper-quay",
    "laps": 20,
@@ -16542,7 +16542,7 @@
    "design": "reference",
    "variant": "budget-matched",
    "compound": "soft",
-   "front_wing_pct": 35,
+   "splitter_pct": 35,
    "rear_wing_pct": 35,
    "track_id": "hollow-ridge",
    "laps": 20,
@@ -16578,7 +16578,7 @@
    "design": "reference",
    "variant": "budget-matched",
    "compound": "soft",
-   "front_wing_pct": 35,
+   "splitter_pct": 35,
    "rear_wing_pct": 35,
    "track_id": "long-reach",
    "laps": 20,
@@ -16614,7 +16614,7 @@
    "design": "reference",
    "variant": "budget-matched",
    "compound": "medium",
-   "front_wing_pct": 35,
+   "splitter_pct": 35,
    "rear_wing_pct": 35,
    "track_id": "copper-quay",
    "laps": 3,
@@ -16633,7 +16633,7 @@
    "design": "reference",
    "variant": "budget-matched",
    "compound": "medium",
-   "front_wing_pct": 35,
+   "splitter_pct": 35,
    "rear_wing_pct": 35,
    "track_id": "hollow-ridge",
    "laps": 3,
@@ -16652,7 +16652,7 @@
    "design": "reference",
    "variant": "budget-matched",
    "compound": "medium",
-   "front_wing_pct": 35,
+   "splitter_pct": 35,
    "rear_wing_pct": 35,
    "track_id": "long-reach",
    "laps": 3,
@@ -16671,7 +16671,7 @@
    "design": "reference",
    "variant": "budget-matched",
    "compound": "medium",
-   "front_wing_pct": 35,
+   "splitter_pct": 35,
    "rear_wing_pct": 35,
    "track_id": "copper-quay",
    "laps": 10,
@@ -16697,7 +16697,7 @@
    "design": "reference",
    "variant": "budget-matched",
    "compound": "medium",
-   "front_wing_pct": 35,
+   "splitter_pct": 35,
    "rear_wing_pct": 35,
    "track_id": "hollow-ridge",
    "laps": 10,
@@ -16723,7 +16723,7 @@
    "design": "reference",
    "variant": "budget-matched",
    "compound": "medium",
-   "front_wing_pct": 35,
+   "splitter_pct": 35,
    "rear_wing_pct": 35,
    "track_id": "long-reach",
    "laps": 10,
@@ -16749,7 +16749,7 @@
    "design": "reference",
    "variant": "budget-matched",
    "compound": "medium",
-   "front_wing_pct": 35,
+   "splitter_pct": 35,
    "rear_wing_pct": 35,
    "track_id": "copper-quay",
    "laps": 20,
@@ -16785,7 +16785,7 @@
    "design": "reference",
    "variant": "budget-matched",
    "compound": "medium",
-   "front_wing_pct": 35,
+   "splitter_pct": 35,
    "rear_wing_pct": 35,
    "track_id": "hollow-ridge",
    "laps": 20,
@@ -16821,7 +16821,7 @@
    "design": "reference",
    "variant": "budget-matched",
    "compound": "medium",
-   "front_wing_pct": 35,
+   "splitter_pct": 35,
    "rear_wing_pct": 35,
    "track_id": "long-reach",
    "laps": 20,
@@ -16857,7 +16857,7 @@
    "design": "reference",
    "variant": "budget-matched",
    "compound": "hard",
-   "front_wing_pct": 35,
+   "splitter_pct": 35,
    "rear_wing_pct": 35,
    "track_id": "copper-quay",
    "laps": 3,
@@ -16876,7 +16876,7 @@
    "design": "reference",
    "variant": "budget-matched",
    "compound": "hard",
-   "front_wing_pct": 35,
+   "splitter_pct": 35,
    "rear_wing_pct": 35,
    "track_id": "hollow-ridge",
    "laps": 3,
@@ -16895,7 +16895,7 @@
    "design": "reference",
    "variant": "budget-matched",
    "compound": "hard",
-   "front_wing_pct": 35,
+   "splitter_pct": 35,
    "rear_wing_pct": 35,
    "track_id": "long-reach",
    "laps": 3,
@@ -16914,7 +16914,7 @@
    "design": "reference",
    "variant": "budget-matched",
    "compound": "hard",
-   "front_wing_pct": 35,
+   "splitter_pct": 35,
    "rear_wing_pct": 35,
    "track_id": "copper-quay",
    "laps": 10,
@@ -16940,7 +16940,7 @@
    "design": "reference",
    "variant": "budget-matched",
    "compound": "hard",
-   "front_wing_pct": 35,
+   "splitter_pct": 35,
    "rear_wing_pct": 35,
    "track_id": "hollow-ridge",
    "laps": 10,
@@ -16966,7 +16966,7 @@
    "design": "reference",
    "variant": "budget-matched",
    "compound": "hard",
-   "front_wing_pct": 35,
+   "splitter_pct": 35,
    "rear_wing_pct": 35,
    "track_id": "long-reach",
    "laps": 10,
@@ -16992,7 +16992,7 @@
    "design": "reference",
    "variant": "budget-matched",
    "compound": "hard",
-   "front_wing_pct": 35,
+   "splitter_pct": 35,
    "rear_wing_pct": 35,
    "track_id": "copper-quay",
    "laps": 20,
@@ -17028,7 +17028,7 @@
    "design": "reference",
    "variant": "budget-matched",
    "compound": "hard",
-   "front_wing_pct": 35,
+   "splitter_pct": 35,
    "rear_wing_pct": 35,
    "track_id": "hollow-ridge",
    "laps": 20,
@@ -17064,7 +17064,7 @@
    "design": "reference",
    "variant": "budget-matched",
    "compound": "hard",
-   "front_wing_pct": 35,
+   "splitter_pct": 35,
    "rear_wing_pct": 35,
    "track_id": "long-reach",
    "laps": 20,
@@ -17098,9 +17098,9 @@
   },
   {
    "design": "reference",
-   "variant": "fixed-wings",
+   "variant": "fixed-aero",
    "compound": "soft",
-   "front_wing_pct": 35,
+   "splitter_pct": 35,
    "rear_wing_pct": 35,
    "track_id": "copper-quay",
    "laps": 3,
@@ -17117,9 +17117,9 @@
   },
   {
    "design": "reference",
-   "variant": "fixed-wings",
+   "variant": "fixed-aero",
    "compound": "soft",
-   "front_wing_pct": 35,
+   "splitter_pct": 35,
    "rear_wing_pct": 35,
    "track_id": "hollow-ridge",
    "laps": 3,
@@ -17136,9 +17136,9 @@
   },
   {
    "design": "reference",
-   "variant": "fixed-wings",
+   "variant": "fixed-aero",
    "compound": "soft",
-   "front_wing_pct": 35,
+   "splitter_pct": 35,
    "rear_wing_pct": 35,
    "track_id": "long-reach",
    "laps": 3,
@@ -17155,9 +17155,9 @@
   },
   {
    "design": "reference",
-   "variant": "fixed-wings",
+   "variant": "fixed-aero",
    "compound": "soft",
-   "front_wing_pct": 35,
+   "splitter_pct": 35,
    "rear_wing_pct": 35,
    "track_id": "copper-quay",
    "laps": 10,
@@ -17181,9 +17181,9 @@
   },
   {
    "design": "reference",
-   "variant": "fixed-wings",
+   "variant": "fixed-aero",
    "compound": "soft",
-   "front_wing_pct": 35,
+   "splitter_pct": 35,
    "rear_wing_pct": 35,
    "track_id": "hollow-ridge",
    "laps": 10,
@@ -17207,9 +17207,9 @@
   },
   {
    "design": "reference",
-   "variant": "fixed-wings",
+   "variant": "fixed-aero",
    "compound": "soft",
-   "front_wing_pct": 35,
+   "splitter_pct": 35,
    "rear_wing_pct": 35,
    "track_id": "long-reach",
    "laps": 10,
@@ -17233,9 +17233,9 @@
   },
   {
    "design": "reference",
-   "variant": "fixed-wings",
+   "variant": "fixed-aero",
    "compound": "soft",
-   "front_wing_pct": 35,
+   "splitter_pct": 35,
    "rear_wing_pct": 35,
    "track_id": "copper-quay",
    "laps": 20,
@@ -17269,9 +17269,9 @@
   },
   {
    "design": "reference",
-   "variant": "fixed-wings",
+   "variant": "fixed-aero",
    "compound": "soft",
-   "front_wing_pct": 35,
+   "splitter_pct": 35,
    "rear_wing_pct": 35,
    "track_id": "hollow-ridge",
    "laps": 20,
@@ -17305,9 +17305,9 @@
   },
   {
    "design": "reference",
-   "variant": "fixed-wings",
+   "variant": "fixed-aero",
    "compound": "soft",
-   "front_wing_pct": 35,
+   "splitter_pct": 35,
    "rear_wing_pct": 35,
    "track_id": "long-reach",
    "laps": 20,
@@ -17341,9 +17341,9 @@
   },
   {
    "design": "reference",
-   "variant": "fixed-wings",
+   "variant": "fixed-aero",
    "compound": "medium",
-   "front_wing_pct": 35,
+   "splitter_pct": 35,
    "rear_wing_pct": 35,
    "track_id": "copper-quay",
    "laps": 3,
@@ -17360,9 +17360,9 @@
   },
   {
    "design": "reference",
-   "variant": "fixed-wings",
+   "variant": "fixed-aero",
    "compound": "medium",
-   "front_wing_pct": 35,
+   "splitter_pct": 35,
    "rear_wing_pct": 35,
    "track_id": "hollow-ridge",
    "laps": 3,
@@ -17379,9 +17379,9 @@
   },
   {
    "design": "reference",
-   "variant": "fixed-wings",
+   "variant": "fixed-aero",
    "compound": "medium",
-   "front_wing_pct": 35,
+   "splitter_pct": 35,
    "rear_wing_pct": 35,
    "track_id": "long-reach",
    "laps": 3,
@@ -17398,9 +17398,9 @@
   },
   {
    "design": "reference",
-   "variant": "fixed-wings",
+   "variant": "fixed-aero",
    "compound": "medium",
-   "front_wing_pct": 35,
+   "splitter_pct": 35,
    "rear_wing_pct": 35,
    "track_id": "copper-quay",
    "laps": 10,
@@ -17424,9 +17424,9 @@
   },
   {
    "design": "reference",
-   "variant": "fixed-wings",
+   "variant": "fixed-aero",
    "compound": "medium",
-   "front_wing_pct": 35,
+   "splitter_pct": 35,
    "rear_wing_pct": 35,
    "track_id": "hollow-ridge",
    "laps": 10,
@@ -17450,9 +17450,9 @@
   },
   {
    "design": "reference",
-   "variant": "fixed-wings",
+   "variant": "fixed-aero",
    "compound": "medium",
-   "front_wing_pct": 35,
+   "splitter_pct": 35,
    "rear_wing_pct": 35,
    "track_id": "long-reach",
    "laps": 10,
@@ -17476,9 +17476,9 @@
   },
   {
    "design": "reference",
-   "variant": "fixed-wings",
+   "variant": "fixed-aero",
    "compound": "medium",
-   "front_wing_pct": 35,
+   "splitter_pct": 35,
    "rear_wing_pct": 35,
    "track_id": "copper-quay",
    "laps": 20,
@@ -17512,9 +17512,9 @@
   },
   {
    "design": "reference",
-   "variant": "fixed-wings",
+   "variant": "fixed-aero",
    "compound": "medium",
-   "front_wing_pct": 35,
+   "splitter_pct": 35,
    "rear_wing_pct": 35,
    "track_id": "hollow-ridge",
    "laps": 20,
@@ -17548,9 +17548,9 @@
   },
   {
    "design": "reference",
-   "variant": "fixed-wings",
+   "variant": "fixed-aero",
    "compound": "medium",
-   "front_wing_pct": 35,
+   "splitter_pct": 35,
    "rear_wing_pct": 35,
    "track_id": "long-reach",
    "laps": 20,
@@ -17584,9 +17584,9 @@
   },
   {
    "design": "reference",
-   "variant": "fixed-wings",
+   "variant": "fixed-aero",
    "compound": "hard",
-   "front_wing_pct": 35,
+   "splitter_pct": 35,
    "rear_wing_pct": 35,
    "track_id": "copper-quay",
    "laps": 3,
@@ -17603,9 +17603,9 @@
   },
   {
    "design": "reference",
-   "variant": "fixed-wings",
+   "variant": "fixed-aero",
    "compound": "hard",
-   "front_wing_pct": 35,
+   "splitter_pct": 35,
    "rear_wing_pct": 35,
    "track_id": "hollow-ridge",
    "laps": 3,
@@ -17622,9 +17622,9 @@
   },
   {
    "design": "reference",
-   "variant": "fixed-wings",
+   "variant": "fixed-aero",
    "compound": "hard",
-   "front_wing_pct": 35,
+   "splitter_pct": 35,
    "rear_wing_pct": 35,
    "track_id": "long-reach",
    "laps": 3,
@@ -17641,9 +17641,9 @@
   },
   {
    "design": "reference",
-   "variant": "fixed-wings",
+   "variant": "fixed-aero",
    "compound": "hard",
-   "front_wing_pct": 35,
+   "splitter_pct": 35,
    "rear_wing_pct": 35,
    "track_id": "copper-quay",
    "laps": 10,
@@ -17667,9 +17667,9 @@
   },
   {
    "design": "reference",
-   "variant": "fixed-wings",
+   "variant": "fixed-aero",
    "compound": "hard",
-   "front_wing_pct": 35,
+   "splitter_pct": 35,
    "rear_wing_pct": 35,
    "track_id": "hollow-ridge",
    "laps": 10,
@@ -17693,9 +17693,9 @@
   },
   {
    "design": "reference",
-   "variant": "fixed-wings",
+   "variant": "fixed-aero",
    "compound": "hard",
-   "front_wing_pct": 35,
+   "splitter_pct": 35,
    "rear_wing_pct": 35,
    "track_id": "long-reach",
    "laps": 10,
@@ -17719,9 +17719,9 @@
   },
   {
    "design": "reference",
-   "variant": "fixed-wings",
+   "variant": "fixed-aero",
    "compound": "hard",
-   "front_wing_pct": 35,
+   "splitter_pct": 35,
    "rear_wing_pct": 35,
    "track_id": "copper-quay",
    "laps": 20,
@@ -17755,9 +17755,9 @@
   },
   {
    "design": "reference",
-   "variant": "fixed-wings",
+   "variant": "fixed-aero",
    "compound": "hard",
-   "front_wing_pct": 35,
+   "splitter_pct": 35,
    "rear_wing_pct": 35,
    "track_id": "hollow-ridge",
    "laps": 20,
@@ -17791,9 +17791,9 @@
   },
   {
    "design": "reference",
-   "variant": "fixed-wings",
+   "variant": "fixed-aero",
    "compound": "hard",
-   "front_wing_pct": 35,
+   "splitter_pct": 35,
    "rear_wing_pct": 35,
    "track_id": "long-reach",
    "laps": 20,
@@ -17829,7 +17829,7 @@
    "design": "public winner",
    "variant": "budget-matched",
    "compound": "soft",
-   "front_wing_pct": 60.6,
+   "splitter_pct": 60.6,
    "rear_wing_pct": 60.6,
    "track_id": "copper-quay",
    "laps": 3,
@@ -17848,7 +17848,7 @@
    "design": "public winner",
    "variant": "budget-matched",
    "compound": "soft",
-   "front_wing_pct": 60.6,
+   "splitter_pct": 60.6,
    "rear_wing_pct": 60.6,
    "track_id": "hollow-ridge",
    "laps": 3,
@@ -17867,7 +17867,7 @@
    "design": "public winner",
    "variant": "budget-matched",
    "compound": "soft",
-   "front_wing_pct": 60.6,
+   "splitter_pct": 60.6,
    "rear_wing_pct": 60.6,
    "track_id": "long-reach",
    "laps": 3,
@@ -17886,7 +17886,7 @@
    "design": "public winner",
    "variant": "budget-matched",
    "compound": "soft",
-   "front_wing_pct": 60.6,
+   "splitter_pct": 60.6,
    "rear_wing_pct": 60.6,
    "track_id": "copper-quay",
    "laps": 10,
@@ -17912,7 +17912,7 @@
    "design": "public winner",
    "variant": "budget-matched",
    "compound": "soft",
-   "front_wing_pct": 60.6,
+   "splitter_pct": 60.6,
    "rear_wing_pct": 60.6,
    "track_id": "hollow-ridge",
    "laps": 10,
@@ -17938,7 +17938,7 @@
    "design": "public winner",
    "variant": "budget-matched",
    "compound": "soft",
-   "front_wing_pct": 60.6,
+   "splitter_pct": 60.6,
    "rear_wing_pct": 60.6,
    "track_id": "long-reach",
    "laps": 10,
@@ -17964,7 +17964,7 @@
    "design": "public winner",
    "variant": "budget-matched",
    "compound": "soft",
-   "front_wing_pct": 60.6,
+   "splitter_pct": 60.6,
    "rear_wing_pct": 60.6,
    "track_id": "copper-quay",
    "laps": 20,
@@ -18000,7 +18000,7 @@
    "design": "public winner",
    "variant": "budget-matched",
    "compound": "soft",
-   "front_wing_pct": 60.6,
+   "splitter_pct": 60.6,
    "rear_wing_pct": 60.6,
    "track_id": "hollow-ridge",
    "laps": 20,
@@ -18036,7 +18036,7 @@
    "design": "public winner",
    "variant": "budget-matched",
    "compound": "soft",
-   "front_wing_pct": 60.6,
+   "splitter_pct": 60.6,
    "rear_wing_pct": 60.6,
    "track_id": "long-reach",
    "laps": 20,
@@ -18072,7 +18072,7 @@
    "design": "public winner",
    "variant": "budget-matched",
    "compound": "medium",
-   "front_wing_pct": 60.6,
+   "splitter_pct": 60.6,
    "rear_wing_pct": 60.6,
    "track_id": "copper-quay",
    "laps": 3,
@@ -18091,7 +18091,7 @@
    "design": "public winner",
    "variant": "budget-matched",
    "compound": "medium",
-   "front_wing_pct": 60.6,
+   "splitter_pct": 60.6,
    "rear_wing_pct": 60.6,
    "track_id": "hollow-ridge",
    "laps": 3,
@@ -18110,7 +18110,7 @@
    "design": "public winner",
    "variant": "budget-matched",
    "compound": "medium",
-   "front_wing_pct": 60.6,
+   "splitter_pct": 60.6,
    "rear_wing_pct": 60.6,
    "track_id": "long-reach",
    "laps": 3,
@@ -18129,7 +18129,7 @@
    "design": "public winner",
    "variant": "budget-matched",
    "compound": "medium",
-   "front_wing_pct": 60.6,
+   "splitter_pct": 60.6,
    "rear_wing_pct": 60.6,
    "track_id": "copper-quay",
    "laps": 10,
@@ -18155,7 +18155,7 @@
    "design": "public winner",
    "variant": "budget-matched",
    "compound": "medium",
-   "front_wing_pct": 60.6,
+   "splitter_pct": 60.6,
    "rear_wing_pct": 60.6,
    "track_id": "hollow-ridge",
    "laps": 10,
@@ -18181,7 +18181,7 @@
    "design": "public winner",
    "variant": "budget-matched",
    "compound": "medium",
-   "front_wing_pct": 60.6,
+   "splitter_pct": 60.6,
    "rear_wing_pct": 60.6,
    "track_id": "long-reach",
    "laps": 10,
@@ -18207,7 +18207,7 @@
    "design": "public winner",
    "variant": "budget-matched",
    "compound": "medium",
-   "front_wing_pct": 60.6,
+   "splitter_pct": 60.6,
    "rear_wing_pct": 60.6,
    "track_id": "copper-quay",
    "laps": 20,
@@ -18243,7 +18243,7 @@
    "design": "public winner",
    "variant": "budget-matched",
    "compound": "medium",
-   "front_wing_pct": 60.6,
+   "splitter_pct": 60.6,
    "rear_wing_pct": 60.6,
    "track_id": "hollow-ridge",
    "laps": 20,
@@ -18279,7 +18279,7 @@
    "design": "public winner",
    "variant": "budget-matched",
    "compound": "medium",
-   "front_wing_pct": 60.6,
+   "splitter_pct": 60.6,
    "rear_wing_pct": 60.6,
    "track_id": "long-reach",
    "laps": 20,
@@ -18315,7 +18315,7 @@
    "design": "public winner",
    "variant": "budget-matched",
    "compound": "hard",
-   "front_wing_pct": 60.6,
+   "splitter_pct": 60.6,
    "rear_wing_pct": 60.6,
    "track_id": "copper-quay",
    "laps": 3,
@@ -18334,7 +18334,7 @@
    "design": "public winner",
    "variant": "budget-matched",
    "compound": "hard",
-   "front_wing_pct": 60.6,
+   "splitter_pct": 60.6,
    "rear_wing_pct": 60.6,
    "track_id": "hollow-ridge",
    "laps": 3,
@@ -18353,7 +18353,7 @@
    "design": "public winner",
    "variant": "budget-matched",
    "compound": "hard",
-   "front_wing_pct": 60.6,
+   "splitter_pct": 60.6,
    "rear_wing_pct": 60.6,
    "track_id": "long-reach",
    "laps": 3,
@@ -18372,7 +18372,7 @@
    "design": "public winner",
    "variant": "budget-matched",
    "compound": "hard",
-   "front_wing_pct": 60.6,
+   "splitter_pct": 60.6,
    "rear_wing_pct": 60.6,
    "track_id": "copper-quay",
    "laps": 10,
@@ -18398,7 +18398,7 @@
    "design": "public winner",
    "variant": "budget-matched",
    "compound": "hard",
-   "front_wing_pct": 60.6,
+   "splitter_pct": 60.6,
    "rear_wing_pct": 60.6,
    "track_id": "hollow-ridge",
    "laps": 10,
@@ -18424,7 +18424,7 @@
    "design": "public winner",
    "variant": "budget-matched",
    "compound": "hard",
-   "front_wing_pct": 60.6,
+   "splitter_pct": 60.6,
    "rear_wing_pct": 60.6,
    "track_id": "long-reach",
    "laps": 10,
@@ -18450,7 +18450,7 @@
    "design": "public winner",
    "variant": "budget-matched",
    "compound": "hard",
-   "front_wing_pct": 60.6,
+   "splitter_pct": 60.6,
    "rear_wing_pct": 60.6,
    "track_id": "copper-quay",
    "laps": 20,
@@ -18486,7 +18486,7 @@
    "design": "public winner",
    "variant": "budget-matched",
    "compound": "hard",
-   "front_wing_pct": 60.6,
+   "splitter_pct": 60.6,
    "rear_wing_pct": 60.6,
    "track_id": "hollow-ridge",
    "laps": 20,
@@ -18522,7 +18522,7 @@
    "design": "public winner",
    "variant": "budget-matched",
    "compound": "hard",
-   "front_wing_pct": 60.6,
+   "splitter_pct": 60.6,
    "rear_wing_pct": 60.6,
    "track_id": "long-reach",
    "laps": 20,
@@ -18556,9 +18556,9 @@
   },
   {
    "design": "public winner",
-   "variant": "fixed-wings",
+   "variant": "fixed-aero",
    "compound": "soft",
-   "front_wing_pct": 60.6,
+   "splitter_pct": 60.6,
    "rear_wing_pct": 60.6,
    "track_id": "copper-quay",
    "laps": 3,
@@ -18575,9 +18575,9 @@
   },
   {
    "design": "public winner",
-   "variant": "fixed-wings",
+   "variant": "fixed-aero",
    "compound": "soft",
-   "front_wing_pct": 60.6,
+   "splitter_pct": 60.6,
    "rear_wing_pct": 60.6,
    "track_id": "hollow-ridge",
    "laps": 3,
@@ -18594,9 +18594,9 @@
   },
   {
    "design": "public winner",
-   "variant": "fixed-wings",
+   "variant": "fixed-aero",
    "compound": "soft",
-   "front_wing_pct": 60.6,
+   "splitter_pct": 60.6,
    "rear_wing_pct": 60.6,
    "track_id": "long-reach",
    "laps": 3,
@@ -18613,9 +18613,9 @@
   },
   {
    "design": "public winner",
-   "variant": "fixed-wings",
+   "variant": "fixed-aero",
    "compound": "soft",
-   "front_wing_pct": 60.6,
+   "splitter_pct": 60.6,
    "rear_wing_pct": 60.6,
    "track_id": "copper-quay",
    "laps": 10,
@@ -18639,9 +18639,9 @@
   },
   {
    "design": "public winner",
-   "variant": "fixed-wings",
+   "variant": "fixed-aero",
    "compound": "soft",
-   "front_wing_pct": 60.6,
+   "splitter_pct": 60.6,
    "rear_wing_pct": 60.6,
    "track_id": "hollow-ridge",
    "laps": 10,
@@ -18665,9 +18665,9 @@
   },
   {
    "design": "public winner",
-   "variant": "fixed-wings",
+   "variant": "fixed-aero",
    "compound": "soft",
-   "front_wing_pct": 60.6,
+   "splitter_pct": 60.6,
    "rear_wing_pct": 60.6,
    "track_id": "long-reach",
    "laps": 10,
@@ -18691,9 +18691,9 @@
   },
   {
    "design": "public winner",
-   "variant": "fixed-wings",
+   "variant": "fixed-aero",
    "compound": "soft",
-   "front_wing_pct": 60.6,
+   "splitter_pct": 60.6,
    "rear_wing_pct": 60.6,
    "track_id": "copper-quay",
    "laps": 20,
@@ -18727,9 +18727,9 @@
   },
   {
    "design": "public winner",
-   "variant": "fixed-wings",
+   "variant": "fixed-aero",
    "compound": "soft",
-   "front_wing_pct": 60.6,
+   "splitter_pct": 60.6,
    "rear_wing_pct": 60.6,
    "track_id": "hollow-ridge",
    "laps": 20,
@@ -18763,9 +18763,9 @@
   },
   {
    "design": "public winner",
-   "variant": "fixed-wings",
+   "variant": "fixed-aero",
    "compound": "soft",
-   "front_wing_pct": 60.6,
+   "splitter_pct": 60.6,
    "rear_wing_pct": 60.6,
    "track_id": "long-reach",
    "laps": 20,
@@ -18799,9 +18799,9 @@
   },
   {
    "design": "public winner",
-   "variant": "fixed-wings",
+   "variant": "fixed-aero",
    "compound": "medium",
-   "front_wing_pct": 60.6,
+   "splitter_pct": 60.6,
    "rear_wing_pct": 60.6,
    "track_id": "copper-quay",
    "laps": 3,
@@ -18818,9 +18818,9 @@
   },
   {
    "design": "public winner",
-   "variant": "fixed-wings",
+   "variant": "fixed-aero",
    "compound": "medium",
-   "front_wing_pct": 60.6,
+   "splitter_pct": 60.6,
    "rear_wing_pct": 60.6,
    "track_id": "hollow-ridge",
    "laps": 3,
@@ -18837,9 +18837,9 @@
   },
   {
    "design": "public winner",
-   "variant": "fixed-wings",
+   "variant": "fixed-aero",
    "compound": "medium",
-   "front_wing_pct": 60.6,
+   "splitter_pct": 60.6,
    "rear_wing_pct": 60.6,
    "track_id": "long-reach",
    "laps": 3,
@@ -18856,9 +18856,9 @@
   },
   {
    "design": "public winner",
-   "variant": "fixed-wings",
+   "variant": "fixed-aero",
    "compound": "medium",
-   "front_wing_pct": 60.6,
+   "splitter_pct": 60.6,
    "rear_wing_pct": 60.6,
    "track_id": "copper-quay",
    "laps": 10,
@@ -18882,9 +18882,9 @@
   },
   {
    "design": "public winner",
-   "variant": "fixed-wings",
+   "variant": "fixed-aero",
    "compound": "medium",
-   "front_wing_pct": 60.6,
+   "splitter_pct": 60.6,
    "rear_wing_pct": 60.6,
    "track_id": "hollow-ridge",
    "laps": 10,
@@ -18908,9 +18908,9 @@
   },
   {
    "design": "public winner",
-   "variant": "fixed-wings",
+   "variant": "fixed-aero",
    "compound": "medium",
-   "front_wing_pct": 60.6,
+   "splitter_pct": 60.6,
    "rear_wing_pct": 60.6,
    "track_id": "long-reach",
    "laps": 10,
@@ -18934,9 +18934,9 @@
   },
   {
    "design": "public winner",
-   "variant": "fixed-wings",
+   "variant": "fixed-aero",
    "compound": "medium",
-   "front_wing_pct": 60.6,
+   "splitter_pct": 60.6,
    "rear_wing_pct": 60.6,
    "track_id": "copper-quay",
    "laps": 20,
@@ -18970,9 +18970,9 @@
   },
   {
    "design": "public winner",
-   "variant": "fixed-wings",
+   "variant": "fixed-aero",
    "compound": "medium",
-   "front_wing_pct": 60.6,
+   "splitter_pct": 60.6,
    "rear_wing_pct": 60.6,
    "track_id": "hollow-ridge",
    "laps": 20,
@@ -19006,9 +19006,9 @@
   },
   {
    "design": "public winner",
-   "variant": "fixed-wings",
+   "variant": "fixed-aero",
    "compound": "medium",
-   "front_wing_pct": 60.6,
+   "splitter_pct": 60.6,
    "rear_wing_pct": 60.6,
    "track_id": "long-reach",
    "laps": 20,
@@ -19042,9 +19042,9 @@
   },
   {
    "design": "public winner",
-   "variant": "fixed-wings",
+   "variant": "fixed-aero",
    "compound": "hard",
-   "front_wing_pct": 60.6,
+   "splitter_pct": 60.6,
    "rear_wing_pct": 60.6,
    "track_id": "copper-quay",
    "laps": 3,
@@ -19061,9 +19061,9 @@
   },
   {
    "design": "public winner",
-   "variant": "fixed-wings",
+   "variant": "fixed-aero",
    "compound": "hard",
-   "front_wing_pct": 60.6,
+   "splitter_pct": 60.6,
    "rear_wing_pct": 60.6,
    "track_id": "hollow-ridge",
    "laps": 3,
@@ -19080,9 +19080,9 @@
   },
   {
    "design": "public winner",
-   "variant": "fixed-wings",
+   "variant": "fixed-aero",
    "compound": "hard",
-   "front_wing_pct": 60.6,
+   "splitter_pct": 60.6,
    "rear_wing_pct": 60.6,
    "track_id": "long-reach",
    "laps": 3,
@@ -19099,9 +19099,9 @@
   },
   {
    "design": "public winner",
-   "variant": "fixed-wings",
+   "variant": "fixed-aero",
    "compound": "hard",
-   "front_wing_pct": 60.6,
+   "splitter_pct": 60.6,
    "rear_wing_pct": 60.6,
    "track_id": "copper-quay",
    "laps": 10,
@@ -19125,9 +19125,9 @@
   },
   {
    "design": "public winner",
-   "variant": "fixed-wings",
+   "variant": "fixed-aero",
    "compound": "hard",
-   "front_wing_pct": 60.6,
+   "splitter_pct": 60.6,
    "rear_wing_pct": 60.6,
    "track_id": "hollow-ridge",
    "laps": 10,
@@ -19151,9 +19151,9 @@
   },
   {
    "design": "public winner",
-   "variant": "fixed-wings",
+   "variant": "fixed-aero",
    "compound": "hard",
-   "front_wing_pct": 60.6,
+   "splitter_pct": 60.6,
    "rear_wing_pct": 60.6,
    "track_id": "long-reach",
    "laps": 10,
@@ -19177,9 +19177,9 @@
   },
   {
    "design": "public winner",
-   "variant": "fixed-wings",
+   "variant": "fixed-aero",
    "compound": "hard",
-   "front_wing_pct": 60.6,
+   "splitter_pct": 60.6,
    "rear_wing_pct": 60.6,
    "track_id": "copper-quay",
    "laps": 20,
@@ -19213,9 +19213,9 @@
   },
   {
    "design": "public winner",
-   "variant": "fixed-wings",
+   "variant": "fixed-aero",
    "compound": "hard",
-   "front_wing_pct": 60.6,
+   "splitter_pct": 60.6,
    "rear_wing_pct": 60.6,
    "track_id": "hollow-ridge",
    "laps": 20,
@@ -19249,9 +19249,9 @@
   },
   {
    "design": "public winner",
-   "variant": "fixed-wings",
+   "variant": "fixed-aero",
    "compound": "hard",
-   "front_wing_pct": 60.6,
+   "splitter_pct": 60.6,
    "rear_wing_pct": 60.6,
    "track_id": "long-reach",
    "laps": 20,
@@ -19687,7 +19687,7 @@
    },
    "total_s": 589.345,
    "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.52,
      "track_width_m": 1.55,
@@ -19708,7 +19708,7 @@
      "final_drive": 4.559
     },
     "aero": {
-     "front_wing_pct": 100,
+     "splitter_pct": 100,
      "rear_wing_pct": 61.3
     },
     "tires": {
@@ -19729,7 +19729,7 @@
    },
    "total_s": 590.692,
    "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.2,
      "track_width_m": 1.5,
@@ -19750,7 +19750,7 @@
      "final_drive": 4.717
     },
     "aero": {
-     "front_wing_pct": 98,
+     "splitter_pct": 98,
      "rear_wing_pct": 80.3
     },
     "tires": {
@@ -19771,7 +19771,7 @@
    },
    "total_s": 595.076,
    "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.2,
      "track_width_m": 1.5,
@@ -19792,7 +19792,7 @@
      "final_drive": 4.881
     },
     "aero": {
-     "front_wing_pct": 100,
+     "splitter_pct": 100,
      "rear_wing_pct": 76
     },
     "tires": {
@@ -19813,7 +19813,7 @@
    },
    "total_s": 566.412,
    "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.2,
      "track_width_m": 1.57,
@@ -19834,7 +19834,7 @@
      "final_drive": 4.881
     },
     "aero": {
-     "front_wing_pct": 100,
+     "splitter_pct": 100,
      "rear_wing_pct": 54.6
     },
     "tires": {
@@ -19855,7 +19855,7 @@
    },
    "total_s": 565.413,
    "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.2,
      "track_width_m": 1.5,
@@ -19876,7 +19876,7 @@
      "final_drive": 4.406
     },
     "aero": {
-     "front_wing_pct": 100,
+     "splitter_pct": 100,
      "rear_wing_pct": 89.6
     },
     "tires": {
@@ -19897,7 +19897,7 @@
    },
    "total_s": 568.31,
    "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.2,
      "track_width_m": 1.5,
@@ -19918,7 +19918,7 @@
      "final_drive": 6
     },
     "aero": {
-     "front_wing_pct": 100,
+     "splitter_pct": 100,
      "rear_wing_pct": 64.8
     },
     "tires": {
@@ -19939,7 +19939,7 @@
    },
    "total_s": 551.866,
    "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.2,
      "track_width_m": 1.57,
@@ -19960,7 +19960,7 @@
      "final_drive": 4.25
     },
     "aero": {
-     "front_wing_pct": 100,
+     "splitter_pct": 100,
      "rear_wing_pct": 70.6
     },
     "tires": {
@@ -19981,7 +19981,7 @@
    },
    "total_s": 546.689,
    "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.2,
      "track_width_m": 1.5,
@@ -20002,7 +20002,7 @@
      "final_drive": 4.406
     },
     "aero": {
-     "front_wing_pct": 69.6,
+     "splitter_pct": 69.6,
      "rear_wing_pct": 69.6
     },
     "tires": {
@@ -20023,7 +20023,7 @@
    },
    "total_s": 549.919,
    "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.2,
      "track_width_m": 1.51,
@@ -20044,7 +20044,7 @@
      "final_drive": 4.559
     },
     "aero": {
-     "front_wing_pct": 100,
+     "splitter_pct": 100,
      "rear_wing_pct": 75.5
     },
     "tires": {
@@ -20065,7 +20065,7 @@
    },
    "total_s": 546.86,
    "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.26,
      "track_width_m": 1.65,
@@ -20085,7 +20085,7 @@
      "final_drive": 3.228
     },
     "aero": {
-     "front_wing_pct": 100,
+     "splitter_pct": 100,
      "rear_wing_pct": 75.5
     },
     "tires": {
@@ -20106,7 +20106,7 @@
    },
    "total_s": 537.601,
    "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.2,
      "track_width_m": 1.57,
@@ -20124,7 +20124,7 @@
      "final_drive": 3.464
     },
     "aero": {
-     "front_wing_pct": 60.6,
+     "splitter_pct": 60.6,
      "rear_wing_pct": 60.6
     },
     "tires": {
@@ -20145,7 +20145,7 @@
    },
    "total_s": 539.963,
    "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.2,
      "track_width_m": 1.5,
@@ -20166,7 +20166,7 @@
      "final_drive": 4.407
     },
     "aero": {
-     "front_wing_pct": 56.4,
+     "splitter_pct": 56.4,
      "rear_wing_pct": 41.7
     },
     "tires": {
@@ -20187,7 +20187,7 @@
    },
    "total_s": 547.437,
    "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.24,
      "track_width_m": 1.63,
@@ -20204,7 +20204,7 @@
      "final_drive": 3.464
     },
     "aero": {
-     "front_wing_pct": 100,
+     "splitter_pct": 100,
      "rear_wing_pct": 66.6
     },
     "tires": {
@@ -20225,7 +20225,7 @@
    },
    "total_s": 537.961,
    "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.2,
      "track_width_m": 1.65,
@@ -20245,7 +20245,7 @@
      "final_drive": 2.816
     },
     "aero": {
-     "front_wing_pct": 55.6,
+     "splitter_pct": 55.6,
      "rear_wing_pct": 70.2
     },
     "tires": {
@@ -20266,7 +20266,7 @@
    },
    "total_s": 540.618,
    "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.58,
      "track_width_m": 1.69,
@@ -20287,7 +20287,7 @@
      "final_drive": 4.252
     },
     "aero": {
-     "front_wing_pct": 61.5,
+     "splitter_pct": 61.5,
      "rear_wing_pct": 43.1
     },
     "tires": {
@@ -20305,7 +20305,7 @@
   {
    "name": "best single edit",
    "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.5,
      "track_width_m": 1.6,
@@ -20325,7 +20325,7 @@
      "final_drive": 3.6
     },
     "aero": {
-     "front_wing_pct": 59,
+     "splitter_pct": 59,
      "rear_wing_pct": 59
     },
     "tires": {
@@ -20338,7 +20338,7 @@
     },
     "cosmetic": {
      "name": "Reference",
-     "body_style": "open_wheel",
+     "body_style": "coupe",
      "primary_color": "#22d3ee",
      "secondary_color": "#0f172a",
      "accent_color": "#f472b6",
@@ -20352,7 +20352,7 @@
   {
    "name": "best second edit",
    "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.5,
      "track_width_m": 1.6,
@@ -20372,7 +20372,7 @@
      "final_drive": 4.26
     },
     "aero": {
-     "front_wing_pct": 59,
+     "splitter_pct": 59,
      "rear_wing_pct": 59
     },
     "tires": {
@@ -20385,7 +20385,7 @@
     },
     "cosmetic": {
      "name": "Reference",
-     "body_style": "open_wheel",
+     "body_style": "coupe",
      "primary_color": "#22d3ee",
      "secondary_color": "#0f172a",
      "accent_color": "#f472b6",
@@ -20399,7 +20399,7 @@
   {
    "name": "shortest, narrowest, soft and wide",
    "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
      "wheelbase_m": 2.2,
      "track_width_m": 1.5,
@@ -20419,7 +20419,7 @@
      "final_drive": 3.6
     },
     "aero": {
-     "front_wing_pct": 25.7,
+     "splitter_pct": 25.7,
      "rear_wing_pct": 25.7
     },
     "tires": {
@@ -20432,7 +20432,7 @@
     },
     "cosmetic": {
      "name": "Reference",
-     "body_style": "open_wheel",
+     "body_style": "coupe",
      "primary_color": "#22d3ee",
      "secondary_color": "#0f172a",
      "accent_color": "#f472b6",

@@ -204,11 +204,16 @@ test('the Analysis tab reads nothing until asked, leaves out the open session, a
   await page.getByTestId('open-analysis').click();
   await expect(page.getByTestId('analysis')).toBeVisible();
   // Every closed session, never the open one, and none revealed yet.
-  const rows = page.getByTestId('analysis-usage-table').getByTestId('analysis-row');
+  const rows = page.getByTestId('analysis-board').getByTestId('analysis-row');
   await expect(rows).toHaveCount(5);
+  // Every closed session on the first screen of the tab.
+  const bottoms = await rows.evaluateAll((els) =>
+    els.map((e) => e.getBoundingClientRect().bottom + window.scrollY),
+  );
+  expect(Math.max(...bottoms)).toBeLessThanOrEqual(900);
   await expect(page.locator(`[data-testid="analysis-row"][data-team="${openId}"]`)).toHaveCount(0);
-  await expect(page.getByTestId('analysis-hidden')).toHaveCount(5 * 3);
-  await expect(page.locator('[data-brief], [data-outcome]')).toHaveCount(0);
+  await expect(page.getByTestId('analysis-hidden')).toHaveCount(5);
+  await expect(page.locator('[data-brief], [data-outcome], [data-voter]')).toHaveCount(0);
   // The bundle's report counts the session being played, so it waits for it to close.
   await expect(page.getByTestId('analysis-no-report')).toBeVisible();
   await shot(page, 'teams-analysis-1440x900');
@@ -217,7 +222,7 @@ test('the Analysis tab reads nothing until asked, leaves out the open session, a
   await page.waitForTimeout(600);
   await shot(page, 'teams-analysis-revealed-1440x900', true);
   // A seat's mark leads to that team's inquiry, which is still sealed until asked.
-  const first = page.getByTestId('analysis-time-table').locator('[data-seat] a').first();
+  const first = page.getByTestId('analysis-board').locator('[data-panel="time"] a').first();
   await first.click();
   await expect(page).toHaveURL(/#\/teams\/[^/]+\/inquiry\?cost=/);
   await expect(page.getByTestId('inquiry-sealed')).toBeVisible();

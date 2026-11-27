@@ -18,7 +18,7 @@ import {
 function testCatalog(): TipCatalog {
   const params = [
     'aero.rear_wing_pct',
-    'aero.front_wing_pct',
+    'aero.splitter_pct',
     'brakes.bias_front_pct',
     'powertrain.final_drive',
     'tires.compound',
@@ -137,7 +137,7 @@ describe('the catalog from a tip basis', () => {
   const basis: TipBasis = {
     format: 'paddock-tip-basis-1',
     sim_version: '0.6.0',
-    ruleset_id: 'formula-a-v1',
+    ruleset_id: 'paddock-gt-v1',
     ruleset_hash: 'a'.repeat(64),
     laps: 3,
     rows: [

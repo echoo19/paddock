@@ -52,7 +52,7 @@ function refusal(raw: string): { code: string; message: string } {
   return env.error;
 }
 
-const ruleset = readJson<Ruleset>('rules/formula-a-v1.json');
+const ruleset = readJson<Ruleset>('rules/paddock-gt-v1.json');
 const reference = readJson<Design>('schemas/examples/design.reference.json');
 const tracks = ['copper-quay', 'hollow-ridge', 'long-reach'].map((id) =>
   readJson<Track>(`tracks/${id}.json`),

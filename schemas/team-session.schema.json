@@ -552,7 +552,7 @@
           "minProperties": 1,
           "propertyNames": {
             "enum": [
-              "aero.front_wing_pct",
+              "aero.splitter_pct",
               "aero.rear_wing_pct",
               "cosmetic.body_style",
               "powertrain.engine_tier",
@@ -577,7 +577,7 @@
           "minProperties": 1,
           "propertyNames": {
             "enum": [
-              "aero.front_wing_pct",
+              "aero.splitter_pct",
               "aero.rear_wing_pct",
               "cosmetic.body_style",
               "powertrain.engine_tier",
@@ -624,7 +624,7 @@
                 "type": "object",
                 "propertyNames": {
                   "enum": [
-                    "aero.front_wing_pct",
+                    "aero.splitter_pct",
                     "aero.rear_wing_pct",
                     "cosmetic.body_style"
                   ]
@@ -634,7 +634,7 @@
                 "type": "object",
                 "propertyNames": {
                   "enum": [
-                    "aero.front_wing_pct",
+                    "aero.splitter_pct",
                     "aero.rear_wing_pct",
                     "cosmetic.body_style"
                   ]
@@ -815,7 +815,7 @@
           "type": "object",
           "propertyNames": {
             "enum": [
-              "aero.front_wing_pct",
+              "aero.splitter_pct",
               "aero.rear_wing_pct",
               "cosmetic.body_style",
               "powertrain.engine_tier",

@@ -1,14 +1,14 @@
 {
   "format": "paddock-noise-floor-2",
   "placeholder": false,
-  "sim_version": "0.5.1",
-  "ruleset": "formula-a-v1",
-  "ruleset_hash": "beaec591ff2cde4daefe0b8344f1b7ae241aba64bda1661c5a08d25d1eb36e87",
+  "sim_version": "0.6.0",
+  "ruleset": "paddock-gt-v1",
+  "ruleset_hash": "e844a4f162816668bb8b0f42f8dc712e079c8323cbd60c1e962cfdb1d36eb0dc",
   "laps": 3,
   "seed": 20261123,
   "reference": {
-    "name": "the reference design (schemas/examples/design.reference.json)",
-    "design_hash": "b3f6321f6c89106840408ed4dc15a03d4b2ca05f96dc19d8b0c33f65257d921c"
+    "name": "Reference (packages/baselines/entries/reference.json)",
+    "design_hash": "2e0bcbc89359e36665f7462e48ae05496f2d1a412b835e65325e041eb367739a"
   },
   "perturbations": [
     {
@@ -73,7 +73,7 @@
   },
   "spread": {
     "lap_time": 0.001,
-    "sector_time": 0,
+    "sector_time": 0.001,
     "corner_time": 0.002,
     "corner_min_speed": 0.04,
     "corner_exit_speed": 0.1,
@@ -107,7 +107,7 @@
       "track_hash": "16bb104699e3113ee0699d529874ac2ca1d190f8260d2e5d512ce73ae96cca2f",
       "spread": {
         "lap_time": 0.001,
-        "sector_time": 0,
+        "sector_time": 0.001,
         "corner_time": 0.002,
         "corner_min_speed": 0.01,
         "corner_exit_speed": 0.1,
@@ -148,9 +148,9 @@
       "worst": {
         "sector_time": "sector 1",
         "corner_time": "corner 11",
-        "corner_min_speed": "corner 1",
-        "corner_exit_speed": "corner 8",
-        "braking_distance": "corner 8"
+        "corner_min_speed": "corner 11",
+        "corner_exit_speed": "corner 1",
+        "braking_distance": "corner 1"
       }
     },
     {
@@ -158,12 +158,12 @@
       "track_hash": "602cd53481df8e36db54f76be0ee3217b815d5c4c8c730bee51aad5e66d88903",
       "spread": {
         "lap_time": 0.001,
-        "sector_time": 0,
+        "sector_time": 0.001,
         "corner_time": 0.001,
-        "corner_min_speed": 0.04,
+        "corner_min_speed": 0.03,
         "corner_exit_speed": 0.1,
         "top_speed": 0,
-        "braking_distance": 2,
+        "braking_distance": 0,
         "tire_wear": 0
       },
       "reporting_step": {
@@ -190,28 +190,28 @@
         "lap_time": 0.001,
         "sector_time": 0.001,
         "corner_time": 0.001,
-        "corner_min_speed": 0.04,
+        "corner_min_speed": 0.03,
         "corner_exit_speed": 0.1,
         "top_speed": 0.01,
-        "braking_distance": 2,
+        "braking_distance": 1.99998,
         "tire_wear": 0.0001
       },
       "worst": {
         "sector_time": "sector 1",
-        "corner_time": "corner 3",
+        "corner_time": "corner 2",
         "corner_min_speed": "corner 6",
         "corner_exit_speed": "corner 7",
-        "braking_distance": "corner 8"
+        "braking_distance": "corner 1"
       }
     },
     {
       "track_id": "long-reach",
       "track_hash": "c5214f3451f8391819d35e4c20669f25beabcf1b2c3c867412c9312f3afb5a35",
       "spread": {
-        "lap_time": 0.001,
-        "sector_time": 0,
+        "lap_time": 0,
+        "sector_time": 0.001,
         "corner_time": 0.001,
-        "corner_min_speed": 0.03,
+        "corner_min_speed": 0.04,
         "corner_exit_speed": 0.08,
         "top_speed": 0,
         "braking_distance": 0,
@@ -241,7 +241,7 @@
         "lap_time": 0.001,
         "sector_time": 0.001,
         "corner_time": 0.001,
-        "corner_min_speed": 0.03,
+        "corner_min_speed": 0.04,
         "corner_exit_speed": 0.08,
         "top_speed": 0.01,
         "braking_distance": 1.999547,
@@ -249,8 +249,8 @@
       },
       "worst": {
         "sector_time": "sector 1",
-        "corner_time": "corner 1",
-        "corner_min_speed": "corner 2",
+        "corner_time": "corner 2",
+        "corner_min_speed": "corner 5",
         "corner_exit_speed": "corner 4",
         "braking_distance": "corner 1"
       }

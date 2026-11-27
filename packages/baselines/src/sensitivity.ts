@@ -128,7 +128,7 @@ export function sweepDesigns(
       return tidy(d, rs);
     }),
   });
-  cont('front_wing');
+  cont('splitter');
   cont('rear_wing');
   disc('tire_compound', COMPOUNDS, (d, v) => (d.tires.compound = v));
   disc('tire_width', TIRE_WIDTHS, (d, v) => (d.tires.width = v));

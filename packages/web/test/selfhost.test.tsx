@@ -48,7 +48,7 @@ const healthBody = (extra: object = {}) => ({
   version: '1',
   sim_version: '0.5.0',
   sim_backend: 'wasm',
-  ruleset: 'formula-a-v1',
+  ruleset: 'paddock-gt-v1',
   ruleset_hash: HASH,
   protocol: 'paddock-standard-v1',
   benchmark_locked: false,

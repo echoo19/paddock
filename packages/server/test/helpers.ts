@@ -10,7 +10,7 @@ export const repoRoot = join(import.meta.dirname, '..', '..', '..');
 export const fixtures = join(import.meta.dirname, 'fixtures');
 export const tracksDir = join(fixtures, 'tracks');
 export const baselinesDir = join(fixtures, 'baselines');
-export const rulesetPath = join(repoRoot, 'rules', 'formula-a-v1.json');
+export const rulesetPath = join(repoRoot, 'rules', 'paddock-gt-v1.json');
 
 /** A fresh data directory under the worktree's .tmp/, removed by the returned cleanup. */
 export function tempDir(label: string): { dir: string; cleanup: () => void } {

@@ -22,7 +22,7 @@ const data = JSON.parse(
   readFileSync(arg('data') ?? join(root, 'packages/baselines/data/balance.json'), 'utf8'),
 );
 const label = arg('label') ?? `public winner (balance data, simulator ${data.sim_version})`;
-const rs = loadRuleset(join(root, 'rules/formula-a-v1.json'));
+const rs = loadRuleset(join(root, 'rules/paddock-gt-v1.json'));
 const sim = loadWasmSim();
 const tracks = loadProtocolTracks(sim);
 const hr = tracks.filter((t) => t.id === 'hollow-ridge');

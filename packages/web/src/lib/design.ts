@@ -73,7 +73,7 @@ export function designGroups(d: Design): DesignGroup[] {
     {
       area: 'Aero',
       rows: [
-        { path: 'aero.front_wing_pct', label: 'Front wing', value: pct(d.aero.front_wing_pct) },
+        { path: 'aero.splitter_pct', label: 'Front splitter', value: pct(d.aero.splitter_pct) },
         { path: 'aero.rear_wing_pct', label: 'Rear wing', value: pct(d.aero.rear_wing_pct) },
       ],
     },
@@ -138,10 +138,10 @@ export function costBreakdown(
       points: c.brake_tier[d.brakes.size_tier - 1] ?? 0,
     },
     {
-      item: 'front_wing',
-      label: 'Front wing',
-      choice: `${round(d.aero.front_wing_pct)}%`,
-      points: c.front_wing_per_pct * d.aero.front_wing_pct,
+      item: 'splitter',
+      label: 'Front splitter',
+      choice: `${round(d.aero.splitter_pct)}%`,
+      points: c.splitter_per_pct * d.aero.splitter_pct,
     },
     {
       item: 'rear_wing',
@@ -185,7 +185,7 @@ export function designDiff(prev: Design | undefined, next: Design): DesignChange
 export function designHeadline(d: Design): string[] {
   return [
     `Tier ${d.powertrain.engine_tier} ${d.powertrain.drivetrain}`,
-    `Wings ${round(d.aero.front_wing_pct, 0)}/${round(d.aero.rear_wing_pct, 0)}`,
+    `Aero ${round(d.aero.splitter_pct, 0)}/${round(d.aero.rear_wing_pct, 0)}`,
     `${titleCase(d.tires.compound)} ${d.tires.width}`,
     `${round(d.chassis.wheelbase_m)} m base`,
   ];

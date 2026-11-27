@@ -16,7 +16,7 @@ export function readJson<T = Json>(relative: string): T {
   return JSON.parse(readFileSync(join(repoRoot, relative), 'utf8')) as T;
 }
 
-export const RULESET_PATH = 'rules/formula-a-v1.json';
+export const RULESET_PATH = 'rules/paddock-gt-v1.json';
 export const TRACK_PATH = 'schemas/examples/track.example.json';
 /**
  * QA's own gate track: the first control point sits on an 8 km straight with its neighbours
@@ -156,7 +156,7 @@ interface Limits {
   [name: string]: [number, number];
 }
 
-/** A random in-range design over the whole formula-a-v1 parameter space, bounds hit often. */
+/** A random in-range design over the whole paddock-gt-v1 parameter space, bounds hit often. */
 export function randomDesign(rng: Rng, ruleset: { limits: Limits }): JsonObject {
   const lim = (name: string): [number, number] => {
     const pair = ruleset.limits[name];
@@ -178,7 +178,7 @@ export function randomDesign(rng: Rng, ruleset: { limits: Limits }): JsonObject 
     if (ratios.every((r, i) => i === 0 || r < (ratios[i - 1] ?? Infinity))) break;
   }
   return {
-    ruleset: 'formula-a-v1',
+    ruleset: 'paddock-gt-v1',
     chassis: {
       wheelbase_m: e('wheelbase_m'),
       track_width_m: e('track_width_m'),
@@ -191,7 +191,7 @@ export function randomDesign(rng: Rng, ruleset: { limits: Limits }): JsonObject 
       gear_ratios: ratios,
       final_drive: e('final_drive'),
     },
-    aero: { front_wing_pct: e('front_wing_pct'), rear_wing_pct: e('rear_wing_pct') },
+    aero: { splitter_pct: e('splitter_pct'), rear_wing_pct: e('rear_wing_pct') },
     tires: {
       compound: rng.pick(['soft', 'medium', 'hard']),
       width: rng.pick(['narrow', 'standard', 'wide']),

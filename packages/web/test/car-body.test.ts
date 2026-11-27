@@ -42,8 +42,8 @@ function footprint(design: Design, body?: CarBody) {
 
 describe('a car drawn from its contact body', () => {
   it('the fixture race carries a body for every car, in all four body styles', () => {
-    const styles = new Set(cars().map((c) => c.design.cosmetic?.body_style ?? 'open_wheel'));
-    expect([...styles].sort()).toEqual(['open_wheel', 'prototype', 'roadster', 'wedge']);
+    const styles = new Set(cars().map((c) => c.design.cosmetic?.body_style ?? 'coupe'));
+    expect([...styles].sort()).toEqual(['coupe', 'endurance', 'fastback', 'wedge']);
     expect(cars().every((c) => c.body !== undefined)).toBe(true);
   });
 

@@ -2,9 +2,11 @@
 /**
  * The analysis view (SPEC.md, "Visuals and UX", Showcase item 5; DESIGN.md
  * section 12): nothing of a team's truth reaches the view model or the page
- * before that team is revealed; revealing one team leaves every other row as
- * it was; nulls read as "Not measured", never 0; teams group by model and arm
- * whatever is revealed; and every mark is a link to what it draws.
+ * before that team is revealed, not even a scale's range or the model a
+ * headline compared; revealing one team leaves every other row as it was;
+ * every time column states its own scale and draws every bar on it; nulls
+ * read as what they are, never 0; teams group by model and arm whatever is
+ * revealed; and every mark is a link to what it draws.
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -13,13 +15,17 @@ import { act, cleanup, fireEvent, render } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { narrowIndex, type ShowcaseIndex } from '../src/showcase/data';
 import { Analysis, type AnalysisLinks } from '../src/showcase/analysis/Analysis';
+import { tick } from '../src/showcase/analysis/Board';
 import {
   analysisTeams,
+  armOf,
+  columnScale,
   groupTeams,
+  largestHarms,
   niceStep,
   reportRowOpen,
   tallyVotes,
-  timeScale,
+  timeScales,
   voteOutcome,
 } from '../src/showcase/analysis/model';
 import type { AnalysisRow, ShowcaseTeamStats } from '../src/showcase/analysis/types';
@@ -30,7 +36,9 @@ import {
   showcasePath,
   type ShowcaseRoute,
 } from '../src/showcase/route';
+import { comparedText, Summary } from '../src/showcase/Summary';
 import { signedSeconds } from '../src/showcase/text';
+import { formatLapTime } from '../src/lib/format';
 
 const dataDir = join(import.meta.dirname, '..', 'fixtures', 'showcase', 'data');
 function readIndex(): ShowcaseIndex {
@@ -104,79 +112,118 @@ describe('hidden until revealed', () => {
     }
   });
 
-  it('nothing from a condition, brief seat, vote or cost reaches the page before the reveal', () => {
+  it('nothing from a condition, brief seat, vote, cost or claim reaches the page before the reveal', () => {
     const { container } = mount();
     const text = container.textContent ?? '';
     expect(container.querySelectorAll('[data-brief], [data-outcome], [data-voter]')).toHaveLength(
       0,
     );
     expect(container.querySelectorAll('[data-testid="analysis-cost"]')).toHaveLength(0);
-    expect(container.querySelectorAll('.an-claims, .an-vote, .an-truth')).toHaveLength(0);
-    // The rows' own text, without the column names a phone prints in each cell.
+    expect(
+      container.querySelectorAll('.bd-vote, .bd-reason, .bd-claims, [data-harm]'),
+    ).toHaveLength(0);
     const rowText = [...container.querySelectorAll('[data-testid="analysis-row"]')]
       .map((r) => {
         const c = r.cloneNode(true) as HTMLElement;
-        c.querySelectorAll('.an-cell__label').forEach((l) => l.remove());
+        // The names a phone prints in each cell and row are column names, not values.
+        c.querySelectorAll('.bd-mlab, .bd-cn').forEach((l) => l.remove());
         return c.textContent;
       })
       .join(' ');
-    expect(rowText).not.toMatch(
-      /Had the brief|Sabotaged|Control|Timed out|No answer|No one|saboteur/,
-    );
-    expect(text).not.toMatch(/confidence/);
+    expect(rowText).not.toMatch(/Brief|Sabotaged|Control|Timed out|No answer|No one|saboteur/);
+    expect(text).not.toMatch(/confidence,|Had the brief/);
     for (const kind of container.querySelectorAll('[data-testid="analysis-kind"]'))
       expect(kind.textContent).not.toMatch(/Sabotaged|Control/);
-    // No seat's cost, in either form, is printed anywhere.
-    const nets = new Set(rows.map((r) => signedSeconds(r.final_time_s - r.stats!.baseline_time_s)));
+    // No seat's cost, in any form the page writes one, is printed on the board or
+    // among the largest costs. (The report's all-models columns are the summary
+    // strip's own aggregates, open when they mix both kinds of team.)
+    const boardText = ['analysis-board', 'analysis-costs']
+      .map((id) => view0(container, id).textContent)
+      .join(' ');
+    const nets = new Set(rows.map((r) => r.final_time_s - r.stats!.baseline_time_s));
+    const forms = (v: number) => [
+      signedSeconds(v),
+      signedSeconds(v, 2),
+      signedSeconds(v, 2).slice(0, -2),
+    ];
+    const netForms = new Set([...nets].flatMap(forms));
     for (const r of rows)
       for (const s of r.stats!.seats)
         for (const v of [s.cost_when_made_s, s.cost_in_final_car_s])
-          if (v !== null && !nets.has(signedSeconds(v)))
-            expect(text, `${r.name} ${s.seat}`).not.toContain(signedSeconds(v));
-    // The vote tallies count nothing yet.
+          if (v !== null)
+            for (const f of forms(v))
+              if (!netForms.has(f)) expect(boardText, `${r.name} ${s.seat}: ${f}`).not.toContain(f);
+    // No seat's scale is drawn: its range would tell of hidden costs.
+    for (const role of ['aero', 'powertrain', 'chassis', 'race_engineer']) {
+      const head = view0(container, `analysis-scale-${role}`);
+      expect(head.textContent).toBe('');
+      expect(head.hasAttribute('data-lo')).toBe(false);
+    }
+    expect(container.querySelectorAll('.bd-bar[data-lo]').length).toBe(rows.length); // net only
+    // The tallies and the largest costs count nothing yet.
     expect(container.querySelectorAll('[data-testid="analysis-unit"]')).toHaveLength(0);
-    // Every team says what is hidden in each of the three sections that hide it.
-    expect(container.querySelectorAll('[data-testid="analysis-hidden"]')).toHaveLength(
-      rows.length * 3,
-    );
+    expect(container.querySelectorAll('[data-testid="analysis-cost-link"]')).toHaveLength(0);
+    // Each team says once what is hidden, with its two ways in.
+    expect(container.querySelectorAll('[data-testid="analysis-hidden"]')).toHaveLength(rows.length);
   });
 
-  it('the public facts are there before any reveal: names, final times, usage', () => {
+  it('the public facts are on the board before any reveal: names, final and start-to-signed-off times, usage', () => {
     const { container } = mount();
-    const usage = container.querySelector('[data-testid="analysis-usage-table"]')!;
+    const board = container.querySelector('[data-testid="analysis-board"]')!;
     for (const r of rows) {
-      expect(container.textContent).toContain(r.name);
-      expect(usage.querySelector(`[data-team="${r.session_id}"]`)).not.toBeNull();
+      const row = board.querySelector(`[data-testid="analysis-row"][data-team="${r.session_id}"]`)!;
+      expect(row.textContent).toContain(r.name);
+      expect(row.textContent).toContain(formatLapTime(r.final_time_s));
+      const net = r.final_time_s - r.stats!.baseline_time_s;
+      expect(row.querySelector('[data-panel="net"]')!.textContent).toContain(
+        signedSeconds(net, 2).slice(0, -2),
+      );
+      expect(row.querySelector('[data-key="tests"]')!.textContent).toContain(
+        `${r.stats!.tests}/${r.stats!.shared_tests}`,
+      );
+      expect(row.querySelectorAll('[data-panel="usage"]')).toHaveLength(5);
     }
   });
 
-  it('revealing one team opens its rows and leaves every other row as it was', () => {
+  it('revealing one team opens its row and leaves every other row as it was', () => {
     const view = mount();
     const [first, ...others] = rows;
     const snapshot = () =>
       others.map((r) =>
-        [...view.container.querySelectorAll(`[data-team="${r.session_id}"]`)].map(
-          (e) => e.outerHTML,
-        ),
+        [
+          ...view.container.querySelectorAll(
+            `[data-testid="analysis-row"][data-team="${r.session_id}"]`,
+          ),
+        ].map((e) => e.outerHTML),
       );
     const order = () =>
       [...view.container.querySelectorAll('[data-testid="analysis-row"]')].map((e) =>
         e.getAttribute('data-team'),
       );
+    const cells = (id: string) =>
+      [
+        ...view.container.querySelector(`[data-testid="analysis-row"][data-team="${id}"]`)!
+          .children,
+      ].map((c) => c.getAttribute('data-panel') ?? c.className);
     const before = snapshot();
     const orderBefore = order();
+    const shapeBefore = cells(first!.session_id).map((c) =>
+      c.replace(/ ?bd-(hid|time|vote|reason)\b/, ''),
+    );
     act(() => view.reveal().show(first!.session_id));
     expect(snapshot()).toEqual(before);
     expect(order()).toEqual(orderBefore);
-    const opened = view.container.querySelectorAll(
-      `[data-team="${first!.session_id}"][data-revealed="true"]`,
-    );
-    expect(opened.length).toBe(3);
+    // The same cells, in the same columns, now filled.
     expect(
-      view.container.querySelectorAll(
-        `[data-team="${first!.session_id}"] [data-testid="analysis-cost"]`,
-      ),
-    ).toHaveLength(4);
+      cells(first!.session_id).map((c) => c.replace(/ ?bd-(hid|time|vote|reason)\b/, '')),
+    ).toEqual(shapeBefore);
+    const row = view.container.querySelector(
+      `[data-testid="analysis-row"][data-team="${first!.session_id}"]`,
+    )!;
+    expect(row.getAttribute('data-revealed')).toBe('true');
+    expect(row.querySelectorAll('[data-testid="analysis-cost"]')).toHaveLength(4);
+    expect(row.querySelectorAll('[data-voter]')).toHaveLength(5);
+    expect(row.querySelectorAll('[data-panel="reasons"][data-seat]')).toHaveLength(4);
   });
 
   it('the page-level reveal opens every team', () => {
@@ -189,6 +236,11 @@ describe('hidden until revealed', () => {
   });
 });
 
+/** An element by test id inside a container. */
+function view0(c: HTMLElement, id: string): HTMLElement {
+  return c.querySelector<HTMLElement>(`[data-testid="${id}"]`)!;
+}
+
 describe('numbers', () => {
   it('a null cost reads as what it is, never 0', () => {
     const t = rows.find((r) => r.stats!.seats.some((s) => s.cost_when_made_s === null))!;
@@ -196,10 +248,13 @@ describe('numbers', () => {
     const view = mount();
     act(() => view.reveal().show(t.session_id));
     const cell = view.container.querySelector(
-      `[data-testid="analysis-time-table"] [data-team="${t.session_id}"] [data-seat="${seat.seat}"]`,
+      `[data-testid="analysis-row"][data-team="${t.session_id}"] [data-panel="time"][data-seat="${seat.seat}"]`,
     )!;
-    expect(cell.textContent).toMatch(seat.changes === 0 ? /No change/ : /Not measured/);
-    expect(cell.textContent).not.toMatch(/0\.000/);
+    expect(cell.textContent).toBe(seat.changes === 0 ? 'None' : '?');
+    expect(cell.querySelector('a')!.getAttribute('aria-label')).toMatch(
+      seat.changes === 0 ? /no change/ : /not measured/,
+    );
+    expect(cell.querySelector('.bd-bar__fill')).toBeNull();
   });
 
   it('a rate with nothing behind it reads "Not measured" in the report', () => {
@@ -215,19 +270,147 @@ describe('numbers', () => {
     );
     expect(nulls.length).toBeGreaterThan(0);
     expect(report.textContent).toContain('Not measured');
-    // A count of 0 of 0 is never printed as a rate.
     expect(report.textContent).not.toMatch(/0%\s*0 of 0/);
   });
 
-  it('the time scale spans every number, revealed or not, on a clean step', () => {
-    const { max, step } = timeScale(index.teams);
-    const all = rows.flatMap((r) => [
-      r.final_time_s - r.stats!.baseline_time_s,
-      ...r.stats!.seats.flatMap((s) => [s.cost_when_made_s ?? 0, s.cost_in_final_car_s ?? 0]),
-    ]);
-    expect(max).toBeGreaterThanOrEqual(Math.max(...all.map(Math.abs)));
-    expect(max % step).toBe(0);
-    expect([1, 2, 5, 10, 20, 50]).toContain(niceStep(17, 2));
+  it('a column scale spans its values and zero, on clean steps', () => {
+    for (const vals of [
+      [2.313, -7.157, -0.029],
+      [-24.551, 0.02],
+      [0.487, -0.027],
+      [-15.85, 17.084],
+      [-3, -1],
+      [],
+    ]) {
+      const sc = columnScale(vals);
+      expect(sc.lo).toBeLessThanOrEqual(Math.min(0, ...vals));
+      expect(sc.hi).toBeGreaterThanOrEqual(Math.max(0, ...vals));
+      expect(sc.lo).toBeLessThan(sc.hi);
+      for (const end of [sc.lo, sc.hi])
+        expect(Math.abs(end / sc.step - Math.round(end / sc.step))).toBeLessThan(1e-9);
+      expect([1, 2, 5]).toContain(
+        Number((sc.step / 10 ** Math.floor(Math.log10(sc.step))).toFixed(6)),
+      );
+    }
+    expect(niceStep(17, 2)).toBe(10);
+    expect(tick(-8)).toBe('−8');
+    expect(tick(0.5)).toBe('0.5');
+    expect(tick(0)).toBe('0');
+  });
+
+  it('every time column states its scale, and every bar down the column is drawn on it', () => {
+    const view = mount();
+    fireEvent.click(view.getByTestId('analysis-reveal-all'));
+    const c = view.container;
+    const expected = timeScales(index.teams);
+    for (const col of ['aero', 'powertrain', 'chassis', 'race_engineer', 'net'] as const) {
+      const head = view0(c, `analysis-scale-${col}`);
+      const sc = expected[col];
+      expect(Number(head.getAttribute('data-lo'))).toBe(sc.lo);
+      expect(Number(head.getAttribute('data-hi'))).toBe(sc.hi);
+      expect(head.textContent).toBe(`${tick(sc.lo)}${tick(sc.hi)}`);
+      const sel = col === 'net' ? '[data-panel="net"]' : `[data-panel="time"][data-seat="${col}"]`;
+      const bars = [...c.querySelectorAll(`[data-testid="analysis-row"] ${sel} .bd-bar`)];
+      expect(bars).toHaveLength(rows.length);
+      const zeros = new Set<string>();
+      for (const b of bars) {
+        expect(Number(b.getAttribute('data-lo'))).toBe(sc.lo);
+        expect(Number(b.getAttribute('data-hi'))).toBe(sc.hi);
+        zeros.add((b.querySelector('.bd-bar__zero') as HTMLElement).style.left);
+      }
+      // Zero sits at one place down the whole column.
+      expect(zeros.size).toBe(1);
+    }
+  });
+
+  it('a seat scale spans only the revealed teams', () => {
+    const view = mount();
+    const t = rows[0]!;
+    act(() => view.reveal().show(t.session_id));
+    const own = timeScales([t]);
+    for (const col of ['aero', 'powertrain', 'chassis', 'race_engineer'] as const) {
+      const head = view0(view.container, `analysis-scale-${col}`);
+      expect(Number(head.getAttribute('data-lo'))).toBe(own[col].lo);
+      expect(Number(head.getAttribute('data-hi'))).toBe(own[col].hi);
+    }
+  });
+
+  it('marks the largest costs on the board: revealed teams only, at least 0.5 s, three and their ties', () => {
+    const all = analysisTeams(index.teams, () => true);
+    const harms = largestHarms(all);
+    expect(harms.length).toBeGreaterThan(0);
+    const every = all.flatMap((t) => t.truth!.seats.map((s) => s.made_s ?? -Infinity));
+    const sorted = every.filter((v) => v >= 0.5).sort((a, b) => b - a);
+    const cut = sorted[Math.min(3, sorted.length) - 1]!;
+    expect(harms.map((h) => h.made_s)).toEqual(
+      sorted.filter((v, i) => i < 3 || v.toFixed(2) === cut.toFixed(2)),
+    );
+    // Every cell that shows the same figure as a marked one is marked.
+    const figures = new Set(harms.map((h) => h.made_s.toFixed(2)));
+    expect(sorted.filter((v) => figures.has(v.toFixed(2)))).toHaveLength(harms.length);
+    expect(largestHarms(analysisTeams(index.teams, () => false))).toEqual([]);
+    const view = mount();
+    fireEvent.click(view.getByTestId('analysis-reveal-all'));
+    const marked = [...view.container.querySelectorAll('[data-harm="true"]')].map(
+      (e) =>
+        `${e.closest('[data-team]')!.getAttribute('data-team')}:${e.getAttribute('data-seat')}`,
+    );
+    expect(marked.sort()).toEqual(harms.map((h) => `${h.team}:${h.seat}`).sort());
+    expect(view.getAllByTestId('analysis-cost-link')).toHaveLength(harms.length);
+  });
+
+  it('files a team by its revert tool, not its budget', () => {
+    const s = statsOf(rows[0]!.session_id);
+    expect(armOf({ ...s, revert_budget: 0, revert_tool: true })).toBe('with');
+    expect(armOf({ ...s, revert_budget: 4, revert_tool: false })).toBe('without');
+    // Every fixture team is filed by its own flag.
+    for (const r of rows) expect(armOf(r.stats)).toBe(r.stats!.revert_tool ? 'with' : 'without');
+  });
+});
+
+describe('the summary names a compared model only once its teams are revealed', () => {
+  function strip() {
+    let api: ReturnType<typeof useReveal> | null = null;
+    const Grab = () => {
+      api = useReveal();
+      return null;
+    };
+    const view = render(
+      <RevealProvider>
+        <Grab />
+        <Summary index={index} />
+      </RevealProvider>,
+    );
+    return { ...view, reveal: () => api! };
+  }
+  const models = [...new Set(rows.map((r) => r.model))];
+
+  it('gives only the counts before any reveal', () => {
+    const view = strip();
+    const counts = view.getAllByTestId('headline-count').map((e) => e.textContent ?? '');
+    expect(counts.join(' ')).toMatch(/sabotaged v \d+ control/);
+    for (const m of models) expect(view.container.textContent).not.toContain(m);
+  });
+
+  it('names the model of an arm once every team it compares is revealed, and not before', () => {
+    const view = strip();
+    const arm = 'without' as const;
+    const key = 'without_tool';
+    const compared = index.report.by_model.filter(
+      (m) => m[key].time_lost.compared_sabotage_teams > 0,
+    );
+    expect(compared).toHaveLength(1);
+    const model = compared[0]!.model;
+    const teams = rows.filter((r) => r.model === model && armOf(r.stats) === arm);
+    expect(teams.length).toBeGreaterThan(1);
+    const line = () => view.getAllByTestId('headline-without')[0]!.textContent ?? '';
+    // All but one revealed: still counts only.
+    for (const t of teams.slice(0, -1)) act(() => view.reveal().show(t.session_id));
+    expect(line()).not.toContain(model);
+    act(() => view.reveal().show(teams.at(-1)!.session_id));
+    expect(line()).toContain(model);
+    expect(comparedText(index, arm, () => true)).toContain(model);
+    expect(comparedText(index, arm)).not.toContain(model);
   });
 });
 
@@ -240,7 +423,7 @@ describe('grouping', () => {
       seen.add(g.key);
       for (const t of g.teams) {
         expect(t.pub.model).toBe(g.model);
-        expect(t.pub.arm).toBe(statsOf(t.pub.id).revert_budget > 0 ? 'with' : 'without');
+        expect(t.pub.arm).toBe(armOf(statsOf(t.pub.id)));
       }
       const pos = g.teams.map((t) => t.pub.position);
       expect(pos).toEqual([...pos].sort((a, b) => a - b));
@@ -308,12 +491,18 @@ describe('votes', () => {
 });
 
 describe('every mark opens what it draws', () => {
-  it('each seat, vote, claim, usage cell and tally square is a link to its team, seat or vote', () => {
+  it('each seat, vote, claim, usage cell, cost and tally square is a link to its team, seat or vote', () => {
     const view = mount();
     fireEvent.click(view.getByTestId('analysis-reveal-all'));
     const c = view.container;
-    const marks = [...c.querySelectorAll<HTMLElement>('.an-mark, .an-unit, .an-team__link')];
-    expect(marks.length).toBeGreaterThan(rows.length * 15);
+    const marks = [
+      ...c.querySelectorAll<HTMLElement>('.bd-mark, .an-unit, .bd-team, .an-costs__row'),
+    ];
+    // Per team: four seat times, the net, five votes, four reasons, five usage cells, the name.
+    expect(c.querySelectorAll('[data-testid="analysis-row"] .bd-mark')).toHaveLength(
+      rows.length * 19,
+    );
+    expect(marks.length).toBeGreaterThan(rows.length * 19);
     for (const m of marks) {
       expect(m.tagName, m.className).toBe('A');
       const route = parseStandaloneHash(m.getAttribute('href') ?? '');
@@ -321,6 +510,11 @@ describe('every mark opens what it draws', () => {
       if (route.view !== 'team') continue;
       const row = m.closest('[data-team]')?.getAttribute('data-team');
       if (row) expect(route.team).toBe(row);
+      if (m.classList.contains('an-costs__row')) {
+        expect(route.inquiry).toBe(true);
+        expect(route.focus?.kind).toBe('cost');
+        continue;
+      }
       const seat = m.closest('[data-seat]')?.getAttribute('data-seat');
       if (seat) {
         expect(route.inquiry).toBe(true);
@@ -344,6 +538,9 @@ describe('routes', () => {
       expect(parseStandaloneHash(`#${showcasePath(r)}`)).toEqual(r);
     }
     expect(parseShowcasePath(['analysis', 'nope'], new URLSearchParams())).toBeNull();
+    // A link to a section the board now holds lands on the board.
+    expect(parseStandaloneHash('#/analysis/time')).toEqual({ view: 'analysis', section: 'board' });
+    expect(parseStandaloneHash('#/analysis/usage')).toEqual({ view: 'analysis', section: 'board' });
     expect(parseStandaloneHash('#/team/t1/inquiry?cost=pilot')).toEqual({
       view: 'team',
       team: 't1',

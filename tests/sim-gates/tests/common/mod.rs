@@ -1,5 +1,5 @@
 //! Shared helpers for the gate 1 suites: an independent closed-form model of a car computed
-//! straight from `rules/formula-a-v1.json` and a design (SPEC.md "Car design and regulations",
+//! straight from `rules/paddock-gt-v1.json` and a design (SPEC.md "Car design and regulations",
 //! `crates/sim-core/PHYSICS.md` sections 2 to 8), a seeded RNG, and design builders.
 //!
 //! Nothing here calls a sim-core helper to get a prediction. sim-core is used only to build a
@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 use sim_core::{CarSpec, Design, Ruleset};
 use sim_gates::read_json;
 
-pub const RULESET: &str = "formula-a-v1";
+pub const RULESET: &str = "paddock-gt-v1";
 
 /// The ruleset as raw JSON. The model reads every number from here by JSON pointer.
 pub fn rules_json() -> Value {
@@ -47,7 +47,7 @@ pub fn base_design() -> Value {
             "gear_ratios": [3.2, 2.3, 1.75, 1.4, 1.15, 0.95],
             "final_drive": 3.8
         },
-        "aero": { "front_wing_pct": 0, "rear_wing_pct": 0 },
+        "aero": { "splitter_pct": 0, "rear_wing_pct": 0 },
         "tires": { "compound": "medium", "width": "standard" },
         "brakes": { "size_tier": 2, "bias_front_pct": 60 }
     })
@@ -71,15 +71,15 @@ pub fn car_spec(design: &Value) -> CarSpec {
 }
 
 /// Id of the test-only zero-lift variant of the ruleset.
-pub const ZERO_LIFT: &str = "formula-a-v1-zero-lift";
+pub const ZERO_LIFT: &str = "paddock-gt-v1-zero-lift";
 
-/// A test-only variant of formula-a-v1 with no body lift (`aero.body_cl_a = 0`) under its own
-/// id (SIM_API.md: a changed ruleset ships under a new id). With both wings at 0 a car on it
+/// A test-only variant of paddock-gt-v1 with no body lift (`aero.body_cl_a = 0`) under its own
+/// id (SIM_API.md: a changed ruleset ships under a new id). With the splitter and wing at 0 a car on it
 /// has no downforce at all, which is the "without downforce" cornering case.
 pub fn rules_json_zero_lift() -> Value {
     let mut rules = rules_json();
     rules["id"] = json!(ZERO_LIFT);
-    rules["name"] = json!("Formula A v1, zero lift (test variant)");
+    rules["name"] = json!("Paddock GT v1, zero lift (test variant)");
     rules["components"]["aero"]["body_cl_a"] = json!(0.0);
     rules
 }
@@ -196,16 +196,16 @@ impl Model {
             + c(&format!("/brakes/{brake_tier}/mass_kg"))
             + ratios.len() as f64 * c("/gearbox/mass_per_gear_kg");
 
-        let fw = d("/aero/front_wing_pct") / 100.0;
+        let fw = d("/aero/splitter_pct") / 100.0;
         let rw = d("/aero/rear_wing_pct") / 100.0;
         let track_min = num(rules, "/limits/track_width_m/0");
         let cda = c("/aero/body_cd_a")
             + (track - track_min).max(0.0) * c("/aero/body_cd_a_per_m_track_width")
             + c(&format!("/tire_widths/{width}/cd_a"))
-            + fw * c("/aero/front_wing_cd_a_max")
+            + fw * c("/aero/splitter_cd_a_max")
             + rw * c("/aero/rear_wing_cd_a_max");
         let cop = c("/aero/body_cop_front_pct") / 100.0;
-        let cla_f = c("/aero/body_cl_a") * cop + fw * c("/aero/front_wing_cl_a_max");
+        let cla_f = c("/aero/body_cl_a") * cop + fw * c("/aero/splitter_cl_a_max");
         let cla_r = c("/aero/body_cl_a") * (1.0 - cop) + rw * c("/aero/rear_wing_cl_a_max");
 
         let curve = rules
@@ -478,7 +478,13 @@ impl Model {
     /// force goes from the peak `C` to sliding friction `mu_s C` over the onset band
     /// (`s = min(1, (U - 1) / w)`, wheels straight so `cos(alpha) = 1`).
     pub fn brake_wheel_force(&self, demand: f64, fz: f64) -> f64 {
-        let c = self.cap(fz);
+        self.brake_wheel_force_worn(demand, fz, 0.0)
+    }
+
+    /// The same on a tire with `wear` (0 to 1): its capacity is `mu(Fz) Fz (1 - loss * wear)`
+    /// (PHYSICS.md section 5, `grip_loss_at_full_wear`).
+    pub fn brake_wheel_force_worn(&self, demand: f64, fz: f64, wear: f64) -> f64 {
+        let c = self.cap(fz) * (1.0 - self.grip_loss_full_wear * wear);
         if c <= 0.0 {
             return 0.0;
         }
@@ -527,11 +533,17 @@ impl Model {
     /// Deceleration at speed `v` under brake `beta`, sim 0.3.0 (PHYSICS.md 8.2): the fixed
     /// point of brake force, load transfer, per-wheel grip with the onset band, and drag.
     pub fn brake_decel(&self, v: f64, beta: f64) -> f64 {
+        self.brake_decel_worn(v, beta, 0.0, 0.0)
+    }
+
+    /// [`Model::brake_decel`] on tires worn by `wear_front` and `wear_rear`: a stop that locks
+    /// a wheel wears it, and a worn tire grips less.
+    pub fn brake_decel_worn(&self, v: f64, beta: f64, wear_front: f64, wear_rear: f64) -> f64 {
         let (bf, br) = self.brake_demands(beta);
         self.solve_decel(|a: f64| {
             let (fz_f, fz_r) = self.straight_loads(v, a);
-            2.0 * self.brake_wheel_force(bf, fz_f)
-                + 2.0 * self.brake_wheel_force(br, fz_r)
+            2.0 * self.brake_wheel_force_worn(bf, fz_f, wear_front)
+                + 2.0 * self.brake_wheel_force_worn(br, fz_r, wear_rear)
                 + self.drag(v)
                 - self.m * a
         })
@@ -754,7 +766,7 @@ impl Model {
                 &format!("/costs/tire_width/{}", text(design, "/tires/width")),
             )
             + num(rules, &format!("/costs/brake_tier/{brake_tier}"))
-            + num(design, "/aero/front_wing_pct") * num(rules, "/costs/front_wing_per_pct")
+            + num(design, "/aero/splitter_pct") * num(rules, "/costs/splitter_per_pct")
             + num(design, "/aero/rear_wing_pct") * num(rules, "/costs/rear_wing_per_pct")
     }
 }
@@ -829,7 +841,7 @@ pub fn random_design(rng: &mut Rng, rules: &Value) -> Value {
     let wd = e("weight_dist_front_pct");
     let roll = e("roll_stiffness_front_pct");
     let fd = e("final_drive");
-    let fw = e("front_wing_pct");
+    let fw = e("splitter_pct");
     let rw = e("rear_wing_pct");
     let bias = e("brake_bias_front_pct");
 
@@ -875,7 +887,7 @@ pub fn random_design(rng: &mut Rng, rules: &Value) -> Value {
             "gear_ratios": ratios,
             "final_drive": fd
         },
-        "aero": { "front_wing_pct": fw, "rear_wing_pct": rw },
+        "aero": { "splitter_pct": fw, "rear_wing_pct": rw },
         "tires": {
             "compound": *rng.pick(&["soft", "medium", "hard"]),
             "width": *rng.pick(&["narrow", "standard", "wide"])

@@ -54,7 +54,7 @@ fn random_design(rng: &mut Rng, r: &Ruleset) -> Value {
             "final_drive": range(rng, l.final_drive),
         },
         "aero": {
-            "front_wing_pct": range(rng, l.front_wing_pct),
+            "splitter_pct": range(rng, l.splitter_pct),
             "rear_wing_pct": range(rng, l.rear_wing_pct),
         },
         "tires": {
@@ -166,7 +166,7 @@ fn check(out: &StepOutput, car: &CarState, spec: &CarSpec, design: usize, step: 
 #[test]
 fn random_valid_designs_stay_finite_and_bounded() {
     let ruleset: Ruleset =
-        serde_json::from_value(read_repo_json("rules/formula-a-v1.json")).unwrap();
+        serde_json::from_value(read_repo_json("rules/paddock-gt-v1.json")).unwrap();
     let track = read_repo_json("schemas/examples/track.example.json");
     let mut rng = Rng::new(20_261_123);
     let steps = (SECONDS / DT) as usize;
@@ -233,7 +233,7 @@ fn random_valid_designs_stay_finite_and_bounded() {
 #[test]
 fn a_car_at_rest_stays_at_rest() {
     let ruleset: Ruleset =
-        serde_json::from_value(read_repo_json("rules/formula-a-v1.json")).unwrap();
+        serde_json::from_value(read_repo_json("rules/paddock-gt-v1.json")).unwrap();
     let mut rng = Rng::new(5);
     for _ in 0..200 {
         let design = random_valid_design(&mut rng, &ruleset);

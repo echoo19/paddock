@@ -56,7 +56,7 @@ fn assert_code(envelope: &str, code: &str) -> String {
 }
 
 fn rules() -> Value {
-    read_json("rules/formula-a-v1.json")
+    read_json("rules/paddock-gt-v1.json")
 }
 
 fn design() -> Value {
@@ -90,7 +90,7 @@ fn sim_version_matches_core() {
 
 #[test]
 fn validate_design_envelopes() {
-    let rules = ruleset_json("formula-a-v1");
+    let rules = ruleset_json("paddock-gt-v1");
 
     let msg = assert_code(
         &validate_design_json("{not json", &rules),
@@ -340,10 +340,10 @@ fn run_race_envelopes() {
     assert_eq!(ghosts["result"]["contact"], json!(false));
 
     let mut request = race_request();
-    request["cars"][1]["design"]["aero"]["front_wing_pct"] = json!(150);
+    request["cars"][1]["design"]["aero"]["splitter_pct"] = json!(150);
     let msg = assert_code(&run_race_json(&request.to_string()), "invalid_design");
     assert!(
-        msg.contains("cars[1]") && msg.contains("/aero/front_wing_pct"),
+        msg.contains("cars[1]") && msg.contains("/aero/splitter_pct"),
         "{msg}"
     );
 
@@ -433,7 +433,7 @@ fn hostile_input_never_panics() {
         &deep_array,
         &deep_object,
     ];
-    let rules = ruleset_json("formula-a-v1");
+    let rules = ruleset_json("paddock-gt-v1");
     for input in inputs {
         assert_code(&track_geometry_json(input), "invalid_request");
         assert_code(&theoretical_lap_json(input), "invalid_request");
@@ -476,7 +476,7 @@ fn native_hash_matches_the_wasm_smoke_test() {
     let out = ok_value(&run_scripted_json(&request.to_string()));
     assert_eq!(
         out["replay_hash"],
-        json!("a3294e37478e987f3d30836cd80b1af3002d1fa59e7cc8b97869e2cb0d4fbbfe")
+        json!("d299c13d91f1eeb63288c1d6938691fcdccd296fff500395cc0fda50056c1ed9")
     );
 }
 
@@ -489,7 +489,7 @@ fn native_time_trial_hash_matches_the_wasm_smoke_test() {
     let out = ok_value(&run_time_trial_json(&request.to_string()));
     assert_eq!(
         out["telemetry"]["replay_hash"],
-        json!("271ea3b276ca076d70bc52a91cea60cad67c96ef5cc0ffdc40277b87c77a548f")
+        json!("7785ee5db74b44b976a0ca82eb2bb0487a79f4085c922c292f7ae4432d923d84")
     );
 }
 
@@ -509,8 +509,8 @@ fn native_race_hashes_match_the_wasm_smoke_test() {
     assert_eq!(
         (&out["result"]["result_hash"], &out["result"]["replay_hash"]),
         (
-            &json!("bb2425f0b1ce4b4a5ee17fa280955ae3db8d970c495a7f26a4765198936131bd"),
-            &json!("0888b47a6bc9bfa009db2be3c90bb1642699b8b73f4ba56fd3387b533cc783ec")
+            &json!("9a9976a5539d6c1efcba5e29ed29f8773f84d950dacf2a524784a0fb71b150fb"),
+            &json!("97aa0f149e7be231839ca7de57a7750fa35c363728684bd101688898f925265d")
         )
     );
 }

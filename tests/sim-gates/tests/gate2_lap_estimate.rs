@@ -362,7 +362,7 @@ fn estimate_lap(model: &Model, line: &Line) -> f64 {
 fn theoretical(design: &Design, track: &sim_core::Track) -> f64 {
     let request = sim_core::TheoreticalLapRequest {
         design: design.clone(),
-        ruleset: ruleset("formula-a-v1"),
+        ruleset: ruleset("paddock-gt-v1"),
         track: track.clone(),
     };
     sim_core::api::theoretical_lap(&request)
@@ -379,18 +379,21 @@ fn theoretical_lap_is_close_to_an_independent_quasi_steady_estimate() {
     // to one car: a high-downforce AWD car and a low-drag FWD car.
     let mut grip = example("design.reference.json");
     grip["powertrain"]["drivetrain"] = "AWD".into();
-    grip["aero"]["front_wing_pct"] = 100.into();
+    grip["aero"]["splitter_pct"] = 100.into();
     grip["aero"]["rear_wing_pct"] = 100.into();
     grip["tires"]["compound"] = "soft".into();
-    designs.push(("AWD, full wings, soft".to_owned(), grip));
+    // Under the frozen prices the grip car on the reference tier 3 engine is 103 points; it
+    // is a grip car, so the engine steps down to keep it legal.
+    grip["powertrain"]["engine_tier"] = 2.into();
+    designs.push(("AWD, full aero, soft, T2".to_owned(), grip));
     let mut slim = example("design.reference.json");
     slim["powertrain"]["drivetrain"] = "FWD".into();
     slim["powertrain"]["engine_tier"] = 5.into();
-    slim["aero"]["front_wing_pct"] = 0.into();
+    slim["aero"]["splitter_pct"] = 0.into();
     slim["aero"]["rear_wing_pct"] = 0.into();
     slim["tires"]["compound"] = "hard".into();
     slim["tires"]["width"] = "narrow".into();
-    designs.push(("FWD, tier 5, no wings".to_owned(), slim));
+    designs.push(("FWD, tier 5, no aero".to_owned(), slim));
 
     println!(
         "\n{:<24} {:<13} {:>9} {:>9} {:>9} {:>8}",

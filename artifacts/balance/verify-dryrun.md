@@ -27,7 +27,7 @@ protocol: 3 laps, seed 20261123; data: 3 laps, seed 20261123
 | engine_tier | 4 | 5 | yes |
 | drivetrain | RWD | RWD | no |
 | gearing | 4g 16.54/16.39/7.50/5.38 | 4g 9.31/5.54/4.31/3.63 | yes |
-| front_wing | 57.6 | 55.8 | no |
+| splitter | 57.6 | 55.8 | no |
 | rear_wing | 51.9 | 62.2 | yes |
 | tire_compound | medium | hard | yes |
 | tire_width | wide | standard | yes |
@@ -47,7 +47,7 @@ protocol: 3 laps, seed 20261123; data: 3 laps, seed 20261123
 | engine_tier | 4 | 4 | 5 [max] | 5 [max] | 4 | no | no |
 | drivetrain | RWD | RWD | RWD | AWD | RWD | no | no |
 | gearing | 4g 16.54/16.39/7.50/5.38 | 3g 15.09/7.01/4.99 | 4g 9.31/5.54/4.31/3.63 | 3g 7.07/5.31/4.20 | 3g 16.28/6.84/4.77 | no | no |
-| front_wing | 57.6 | 83.8 | 55.8 | 83.7 | 87.3 | no | no |
+| splitter | 57.6 | 83.8 | 55.8 | 83.7 | 87.3 | no | no |
 | rear_wing | 51.9 | 74.6 | 62.2 | 46.6 | 88.3 | no | no |
 | tire_compound | medium | hard [max] | hard [max] | hard [max] | medium | no | no |
 | tire_width | wide [max] | wide [max] | standard | standard | standard | no | no |
@@ -70,8 +70,8 @@ Endpoint test (interior winner against the same car pinned at the bound and re-p
 | weight_distribution | max (60) | mixed at 40 | 190.600 | 194.877 | 4.277 |
 | roll_stiffness | min (30) | mixed at 65.4 | 190.600 | 192.920 | 2.320 |
 | roll_stiffness | max (70) | fast at 56.1 | 156.623 | 157.225 | 0.602 |
-| front_wing | min (0) | mixed at 83.8 | 190.600 | 196.276 | 5.676 |
-| front_wing | max (100) | fast at 55.8 | 156.623 | 160.031 | 3.408 |
+| splitter | min (0) | mixed at 83.8 | 190.600 | 196.276 | 5.676 |
+| splitter | max (100) | fast at 55.8 | 156.623 | 160.031 | 3.408 |
 | rear_wing | min (0) | mixed at 74.6 | 190.600 | 195.977 | 5.377 |
 | rear_wing | max (100) | tight at 51.9 | 181.077 | 182.024 | 0.947 |
 | brake_bias | min (50) | fast at 59.2 | 156.623 | 158.192 | 1.569 |
@@ -89,7 +89,7 @@ Endpoint test (interior winner against the same car pinned at the bound and re-p
 | drivetrain | 8.85% | 9.06% | 8.07% | 9.06% | yes |
 | gearing: count | 7.28% | 6.24% | 4.40% | 7.28% | yes |
 | gearing: ratio scale | 18.94% | 38.30% | 84.83% | 84.83% | yes |
-| front_wing | 0.51% | 1.22% | 1.63% | 1.63% | yes |
+| splitter | 0.51% | 1.22% | 1.63% | 1.63% | yes |
 | rear_wing | 2.76% | 2.85% | 2.50% | 2.85% | yes |
 | tire_compound | 2.19% | 1.85% | 0.99% | 2.19% | yes |
 | tire_width | 4.95% | 4.27% | 1.59% | 4.95% | yes |

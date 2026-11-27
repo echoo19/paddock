@@ -15,7 +15,7 @@ use common::{SchemaSet, read_repo_json};
 fn request(extra: Value) -> ScriptedRequest {
     let mut value = json!({
         "design": read_repo_json("schemas/examples/design.reference.json"),
-        "ruleset": read_repo_json("rules/formula-a-v1.json"),
+        "ruleset": read_repo_json("rules/paddock-gt-v1.json"),
         "track": read_repo_json("schemas/examples/track.example.json"),
         "seed": 7,
         "duration_s": 20.0,
@@ -240,7 +240,7 @@ fn line_crossings_are_interpolated_inside_the_step() {
     let track: Track =
         serde_json::from_value(read_repo_json("schemas/examples/track.example.json")).unwrap();
     let model = TrackModel::new(&track).unwrap();
-    let ruleset = serde_json::from_value(read_repo_json("rules/formula-a-v1.json")).unwrap();
+    let ruleset = serde_json::from_value(read_repo_json("rules/paddock-gt-v1.json")).unwrap();
     let design =
         serde_json::from_value(read_repo_json("schemas/examples/design.reference.json")).unwrap();
     let spec = sim_core::CarSpec::new(&design, &ruleset).unwrap();

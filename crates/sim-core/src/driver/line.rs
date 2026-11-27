@@ -91,7 +91,7 @@ impl LineGeometry {
 /// judged over [`ALLOWANCE_WINDOW_M`] either side.
 const TRACKING_ALLOWANCE_M: f64 = 0.25;
 /// The allowance is never below this, m: on a straight or a gentle exit the car still holds
-/// a steady error of up to this much. Both this and [`TRACKING_PER_ACCEL_S2`] grew with formula A
+/// a steady error of up to this much. Both this and [`TRACKING_PER_ACCEL_S2`] grew with Paddock GT
 /// v1 (from 0.45 m and 0.04 s^2): with its higher centre of gravity and stronger load
 /// sensitivity the cars stray further from the line through direction changes and on power
 /// out of slow corners (measured over 900 random-design runs, `artifacts/driver/`).

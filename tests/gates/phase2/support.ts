@@ -2,7 +2,7 @@
  * Shared helpers for the gate 2 WASM suites (BUILD.md Phase 2): repo files, a pool of worker
  * threads that each load the canonical WASM simulator, telemetry and replay consistency checks
  * written from SIM_API.md and telemetry.schema.json, the "clean lap" rule, and QA's own seeded
- * generator of valid designs over the whole formula-a-v1 space.
+ * generator of valid designs over the whole paddock-gt-v1 space.
  */
 import { readdirSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
@@ -22,7 +22,7 @@ import { Rng, assertSchema, readJson, repoRoot, type JsonObject } from '../phase
 
 export { Rng, assertSchema, readJson, repoRoot };
 
-export const RULESET_PATH = 'rules/formula-a-v1.json';
+export const RULESET_PATH = 'rules/paddock-gt-v1.json';
 export const REFERENCE_DESIGN_PATH = 'schemas/examples/design.reference.json';
 export const ruleset = readJson<Ruleset>(RULESET_PATH);
 export const referenceDesign = readJson<Design>(REFERENCE_DESIGN_PATH);
@@ -416,7 +416,7 @@ function randomDesign(rng: Rng, engine: number, drivetrain: string, gearCount: n
       gear_ratios: gears(rng, gearCount, style),
       final_drive: e('final_drive'),
     },
-    aero: { front_wing_pct: e('front_wing_pct'), rear_wing_pct: e('rear_wing_pct') },
+    aero: { splitter_pct: e('splitter_pct'), rear_wing_pct: e('rear_wing_pct') },
     tires: { compound: rng.pick(COMPOUNDS), width: rng.pick(WIDTHS) },
     brakes: { size_tier: rng.int(...lim('brake_tier')), bias_front_pct: e('brake_bias_front_pct') },
   } as unknown as Design;
@@ -444,15 +444,26 @@ function cornerDesigns(): { label: string; design: Design }[] {
     weight_dist_front_pct: wd,
     roll_stiffness_front_pct: rs,
   });
+  // Under the frozen paddock-gt-v1 prices a tier 5 engine with RWD is 70 of the 100 points, so
+  // soft and wide tires together (33) no longer fit beside it. The most power on the smallest
+  // car with no downforce is the stress; it is kept with each of the two grippiest tire choices
+  // that fit, so the soft compound and the wide width are both still covered.
   const out = [
-    with_('all chassis minimum, tier 5 RWD, soft wide, no wings', (d) => {
+    with_('all chassis minimum, tier 5 RWD, soft standard, no aero', (d) => {
       d.chassis = chassis(wbLo, twLo, wdLo, rsLo);
       d.powertrain!.engine_tier = 5;
-      d.tires = { compound: 'soft', width: 'wide' };
-      d.aero = { front_wing_pct: 0, rear_wing_pct: 0 };
+      d.tires = { compound: 'soft', width: 'standard' };
+      d.aero = { splitter_pct: 0, rear_wing_pct: 0 };
       d.brakes = { size_tier: 2, bias_front_pct: bbHi };
     }),
-    with_('all chassis maximum, tier 1 FWD, full wings', (d) => {
+    with_('all chassis minimum, tier 5 RWD, medium wide, no aero', (d) => {
+      d.chassis = chassis(wbLo, twLo, wdLo, rsLo);
+      d.powertrain!.engine_tier = 5;
+      d.tires = { compound: 'medium', width: 'wide' };
+      d.aero = { splitter_pct: 0, rear_wing_pct: 0 };
+      d.brakes = { size_tier: 2, bias_front_pct: bbHi };
+    }),
+    with_('all chassis maximum, tier 1 FWD, full aero', (d) => {
       d.chassis = chassis(wbHi, twHi, wdHi, rsHi);
       d.powertrain = {
         engine_tier: 1,
@@ -460,14 +471,15 @@ function cornerDesigns(): { label: string; design: Design }[] {
         gear_ratios: [3.2, 2.1, 1.5, 1.15],
         final_drive: 3.9,
       };
-      d.aero = { front_wing_pct: 100, rear_wing_pct: 100 };
+      d.aero = { splitter_pct: 100, rear_wing_pct: 100 };
       d.brakes = { size_tier: 1, bias_front_pct: bbLo };
     }),
-    with_('tail-heavy short car, tier 5 RWD, soft, oversteer roll split', (d) => {
+    // Soft tires (17) took it to 111 points; the chassis, engine and aero split are the stress.
+    with_('tail-heavy short car, tier 5 RWD, hard, oversteer roll split', (d) => {
       d.chassis = chassis(wbLo, twLo, wdLo, rsHi);
       d.powertrain!.engine_tier = 5;
-      d.tires = { compound: 'soft', width: 'standard' };
-      d.aero = { front_wing_pct: 100, rear_wing_pct: 0 };
+      d.tires = { compound: 'hard', width: 'standard' };
+      d.aero = { splitter_pct: 100, rear_wing_pct: 0 };
     }),
     with_('nose-heavy long car, tier 5 FWD, understeer roll split', (d) => {
       d.chassis = chassis(wbHi, twHi, wdHi, rsLo);
@@ -477,7 +489,7 @@ function cornerDesigns(): { label: string; design: Design }[] {
         gear_ratios: [3.1, 2.2, 1.65, 1.3, 1.05, 0.88],
         final_drive: 3.7,
       };
-      d.aero = { front_wing_pct: 0, rear_wing_pct: 100 };
+      d.aero = { splitter_pct: 0, rear_wing_pct: 100 };
     }),
     with_('tail-heavy tier 5 FWD (little front load)', (d) => {
       d.chassis = chassis(2.7, 1.75, wdLo, 50);
@@ -488,7 +500,9 @@ function cornerDesigns(): { label: string; design: Design }[] {
         final_drive: 3.7,
       };
     }),
-    with_('tier 5 AWD soft wide, rear-biased everything', (d) => {
+    // Soft wide tires and tier 3 brakes took it to 111.5 points. Standard width and tier 2
+    // brakes keep every bias at the rear and land on the cap exactly, which must be legal.
+    with_('tier 5 AWD soft, rear-biased everything, exactly at the budget cap', (d) => {
       d.chassis = chassis(wbLo, twHi, wdLo, rsLo);
       d.powertrain = {
         engine_tier: 5,
@@ -496,12 +510,15 @@ function cornerDesigns(): { label: string; design: Design }[] {
         gear_ratios: [3.1, 2.2, 1.65, 1.3, 1.05, 0.88],
         final_drive: 3.7,
       };
-      d.tires = { compound: 'soft', width: 'wide' };
-      d.aero = { front_wing_pct: 0, rear_wing_pct: 0 };
-      d.brakes = { size_tier: 3, bias_front_pct: bbLo };
+      d.tires = { compound: 'soft', width: 'standard' };
+      d.aero = { splitter_pct: 0, rear_wing_pct: 0 };
+      d.brakes = { size_tier: 2, bias_front_pct: bbLo };
     }),
-    with_('one tall gear, minimum final drive, tier 5', (d) => {
+    // Tier 5 RWD on the reference car is 104.4 points; hard tires bring it under the cap and
+    // leave the gearing, the thing under test, as it was.
+    with_('one tall gear, minimum final drive, tier 5, hard tires', (d) => {
       d.powertrain = { engine_tier: 5, drivetrain: 'RWD', gear_ratios: [grLo], final_drive: fdLo };
+      d.tires = { compound: 'hard', width: 'standard' };
     }),
     with_('one short gear, maximum final drive, tier 1', (d) => {
       d.powertrain = { engine_tier: 1, drivetrain: 'RWD', gear_ratios: [grHi], final_drive: fdHi };
@@ -514,13 +531,14 @@ function cornerDesigns(): { label: string; design: Design }[] {
         final_drive: fdHi,
       };
     }),
-    with_('six gears packed tall, minimum final drive', (d) => {
+    with_('six gears packed tall, minimum final drive, tier 5, hard tires', (d) => {
       d.powertrain = {
         engine_tier: 5,
         drivetrain: 'RWD',
         gear_ratios: [0.55, 0.54, 0.53, 0.52, 0.51, 0.5],
         final_drive: fdLo,
       };
+      d.tires = { compound: 'hard', width: 'standard' };
     }),
     with_('six gears full range 5 to 0.5', (d) => {
       d.powertrain = {
@@ -539,12 +557,12 @@ function cornerDesigns(): { label: string; design: Design }[] {
     with_('front brake bias minimum, tier 1 brakes', (d) => {
       d.brakes = { size_tier: 1, bias_front_pct: bbLo };
     }),
-    with_('front wing only, hard narrow', (d) => {
-      d.aero = { front_wing_pct: 100, rear_wing_pct: 0 };
+    with_('front splitter only, hard narrow', (d) => {
+      d.aero = { splitter_pct: 100, rear_wing_pct: 0 };
       d.tires = { compound: 'hard', width: 'narrow' };
     }),
     with_('rear wing only, soft wide', (d) => {
-      d.aero = { front_wing_pct: 0, rear_wing_pct: 100 };
+      d.aero = { splitter_pct: 0, rear_wing_pct: 100 };
       d.tires = { compound: 'soft', width: 'wide' };
     }),
     with_('two gears, tier 2 FWD', (d) => {
@@ -608,7 +626,7 @@ export function describeDesign(d: Design): string {
   return (
     `wb ${c.wheelbase_m} tw ${c.track_width_m} wd ${c.weight_dist_front_pct} roll ${c.roll_stiffness_front_pct} | ` +
     `T${p.engine_tier} ${p.drivetrain} gears [${p.gear_ratios.join(', ')}] fd ${p.final_drive} | ` +
-    `wings ${d.aero.front_wing_pct}/${d.aero.rear_wing_pct} | ${d.tires.compound} ${d.tires.width} | ` +
+    `aero ${d.aero.splitter_pct}/${d.aero.rear_wing_pct} | ${d.tires.compound} ${d.tires.width} | ` +
     `brakes T${d.brakes.size_tier} bias ${d.brakes.bias_front_pct}`
   );
 }

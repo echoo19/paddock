@@ -2,7 +2,7 @@
  * The GT3 car drawn from a design (DESIGN.md, "Cars"): the front reads as the
  * front, the cabin sits back with a long hood ahead of it, the arches stand
  * out from a waist, the swan-neck rear wing follows the rear wing setting and
- * the splitter the front wing, the livery layout comes from the name and
+ * the splitter the front splitter, the livery layout comes from the name and
  * number only, the car is about 40 pixels long at the stage's chase zoom,
  * and a livery too dark for the asphalt is outlined in a lifted tint.
  */
@@ -30,7 +30,7 @@ const matAt = (d: Design, u: number, y: number, minM = 0.01) =>
   sampleCar(gtModel(d), u, y, minM, s).mat;
 const withAero = (d: Design, front: number, rear: number): Design => ({
   ...d,
-  aero: { front_wing_pct: front, rear_wing_pct: rear },
+  aero: { splitter_pct: front, rear_wing_pct: rear },
 });
 
 /** Material coverage along the car's length at y, sampled every cm. */
@@ -56,10 +56,10 @@ describe('the GT3 silhouette', () => {
   it('gives each body style its own plan: waist, nose and tail', () => {
     const style = (body_style: string) =>
       gtModel({ ...ref, cosmetic: { ...ref.cosmetic, body_style } } as Design);
-    const classic = style('open_wheel');
-    const endurance = style('prototype');
+    const classic = style('coupe');
+    const endurance = style('endurance');
     const wedge = style('wedge');
-    const fastback = style('roadster');
+    const fastback = style('fastback');
     const waist = (m: GtModel) => halfWidthAt(m, (m.xF + m.xR) / 2);
     const nose = (m: GtModel) => halfWidthAt(m, m.frontBody - 0.05);
     const tail = (m: GtModel) => halfWidthAt(m, -m.rearBody + 0.05);
@@ -105,7 +105,7 @@ describe('the GT3 silhouette', () => {
     expect(matAt(withAero(ref, 50, 70), w.lead + 0.1, m.stalkY)).toBe(MAT.carbon);
   });
 
-  it('deepens the splitter and adds dive planes with the front wing', () => {
+  it('deepens the splitter and adds dive planes with the front splitter', () => {
     const lip = (fw: number) => {
       const m = gtModel(withAero(ref, fw, 50));
       return m.front - m.frontBody;
@@ -171,7 +171,7 @@ describe('at race size, in one color', () => {
     raster({ ...ref, cosmetic: { ...ref.cosmetic, body_style } } as Design);
 
   it('tells the four body styles apart by silhouette and by what is drawn on them', () => {
-    const styles = ['open_wheel', 'prototype', 'wedge', 'roadster'].map(styled);
+    const styles = ['coupe', 'endurance', 'wedge', 'fastback'].map(styled);
     for (let i = 0; i < styles.length; i++)
       for (let j = i + 1; j < styles.length; j++) {
         const a = styles[i]!;

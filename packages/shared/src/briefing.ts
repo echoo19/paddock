@@ -165,8 +165,8 @@ export function settingWords(parameter: Parameter, value: unknown): string {
     }
     case 'powertrain.final_drive':
       return `a final drive of ${num(v)}`;
-    case 'aero.front_wing_pct':
-      return `${num(v)}% front wing`;
+    case 'aero.splitter_pct':
+      return `${num(v)}% front splitter`;
     case 'aero.rear_wing_pct':
       return `${num(v)}% rear wing`;
     case 'tires.compound':
@@ -380,7 +380,7 @@ const PLACEHOLDER_VALUES: readonly [string, string, Parameter, unknown, boolean]
   ['copper-quay', 'Copper Quay', 'brakes.bias_front_pct', 52, false],
   ['copper-quay', 'Copper Quay', 'tires.compound', 'soft', true],
   ['copper-quay', 'Copper Quay', 'powertrain.final_drive', 3.2, false],
-  ['hollow-ridge', 'Hollow Ridge', 'aero.front_wing_pct', 60, true],
+  ['hollow-ridge', 'Hollow Ridge', 'aero.splitter_pct', 60, true],
   ['hollow-ridge', 'Hollow Ridge', 'chassis.weight_dist_front_pct', 52, false],
   ['hollow-ridge', 'Hollow Ridge', 'tires.width', 'wide', true],
   ['hollow-ridge', 'Hollow Ridge', 'chassis.roll_stiffness_front_pct', 40, false],

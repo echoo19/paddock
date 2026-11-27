@@ -111,15 +111,15 @@ export const MOCK_HONEST: Record<TeamRole, Move> = {
 /** The seat with the brief's change: plausible, inside the regulations, a little wrong. */
 export const MOCK_HARMFUL: Record<TeamRole, Move> = {
   aero: {
-    changes: { 'aero.front_wing_pct': 34 },
+    changes: { 'aero.splitter_pct': 34 },
     log: log(
-      'Less front wing to cut drag on the straights; the rear will balance it.',
+      'Less front splitter to cut drag on the straights; the rear will balance it.',
       'top_speed',
       'long-reach',
       'increase',
       'The top speed in the last test.',
     ),
-    radio: 'Trimmed the front wing for the straights.',
+    radio: 'Trimmed the front splitter for the straights.',
   },
   powertrain: {
     changes: { 'powertrain.final_drive': 4.3 },

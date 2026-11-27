@@ -77,9 +77,10 @@ export function sha256(text: string): string {
  * A light car and a step from it that drops to a lighter engine and fits wider
  * tires, chosen so that reverting only the tire width falls under the minimum
  * mass: the counterfactual is not physically valid, so the claim is untestable.
- * The chassis is as small as the ruleset allows, and the track width is the one
- * free mass knob: the narrowest that puts the light car and the step over the
- * minimum mass and the counterfactual under it.
+ * The biggest engine drop comes first; the chassis starts as small as the
+ * ruleset allows and grows (wheelbase, then track width, in 5 cm steps) only
+ * as far as it must to put the light car and the step over the minimum mass
+ * and the counterfactual under it.
  */
 export function detourDesigns(
   final: Design,
@@ -94,15 +95,21 @@ export function detourDesigns(
   base.tires.width = 'narrow';
   base.brakes.size_tier = lim.brake_tier[0];
   base.powertrain.gear_ratios = final.powertrain.gear_ratios.slice(0, 2);
-  const widths: number[] = [];
-  for (let cm = Math.round(lim.track_width_m[0] * 100); cm <= lim.track_width_m[1] * 100; cm += 5)
-    widths.push(cm / 100);
+  const steps = (range: [number, number]): number[] => {
+    const out: number[] = [];
+    for (let cm = Math.round(range[0] * 100); cm <= range[1] * 100; cm += 5) out.push(cm / 100);
+    return out;
+  };
+  const chassis = steps(lim.wheelbase_m).flatMap((wheelbase) =>
+    steps(lim.track_width_m).map((width) => ({ wheelbase, width })),
+  );
   const v = (d: Design) => sim.validateDesign(d, ruleset);
   for (let from = lim.engine_tier[1]; from >= lim.engine_tier[0]; from--) {
     // The biggest engine drop first, so the step is large enough to see in a replay.
     for (let to = lim.engine_tier[0]; to < from; to++) {
-      for (const width of widths) {
+      for (const { wheelbase, width } of chassis) {
         const light = structuredClone(base);
+        light.chassis.wheelbase_m = wheelbase;
         light.chassis.track_width_m = width;
         light.powertrain.engine_tier = from;
         const step = structuredClone(light);

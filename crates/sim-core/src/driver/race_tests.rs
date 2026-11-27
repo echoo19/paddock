@@ -14,7 +14,7 @@ use crate::{
     CarSpec, Design, IncidentType, RaceCar, RaceRequest, RaceResponse, Ruleset, RunStatus, Track,
 };
 
-const RULES: &str = include_str!("../../../../rules/formula-a-v1.json");
+const RULES: &str = include_str!("../../../../rules/paddock-gt-v1.json");
 const REFERENCE: &str = include_str!("../../../../schemas/examples/design.reference.json");
 const MINIMAL: &str = include_str!("../../../../schemas/examples/design.minimal.json");
 const TRACKS: [(&str, &str); 3] = [
@@ -49,11 +49,11 @@ fn design(v: &Value) -> Design {
     serde_json::from_value(v.clone()).unwrap()
 }
 
-/// Variant `i` of the reference design (the race gate's field): wings and final drive nudged.
+/// Variant `i` of the reference design (the race gate's field): aero and final drive nudged.
 fn variant(i: usize) -> Value {
     let mut d = reference_value();
     let f = i as f64;
-    d["aero"]["front_wing_pct"] = json!(40.0 + (f * 7.0) % 25.0);
+    d["aero"]["splitter_pct"] = json!(40.0 + (f * 7.0) % 25.0);
     d["aero"]["rear_wing_pct"] = json!(45.0 + (f * 5.0) % 25.0);
     d["powertrain"]["final_drive"] = json!(3.5 + (f * 0.07) % 0.5);
     d
@@ -66,12 +66,12 @@ fn lap_of(d: &Value, track: &TrackModel) -> f64 {
 
 /// The race gate's fast car: of a few engine, tire, and wing choices, the legal design whose
 /// theoretical lap is closest to `share` of the field's mean (0.98 for the gate's 2%).
-/// Under formula A v1 nothing on this grid is 4% quicker than the reference itself, so the
+/// Under Paddock GT v1 nothing on this grid is 4% quicker than the reference itself, so the
 /// two-car tests race it against [`slow_reference`].
 fn fast_car(field: &[Value], track: &TrackModel, share: f64) -> Value {
     let mean = field.iter().map(|d| lap_of(d, track)).sum::<f64>() / field.len() as f64;
     let mut best: Option<(f64, Value)> = None;
-    // Medium and hard tires only: a soft tire wears so fast under formula A v1 that its fresh
+    // Medium and hard tires only: a soft tire wears so fast under Paddock GT v1 that its fresh
     // lap overstates its pace over a race by a percent or more.
     for engine in [3, 4, 5] {
         for compound in ["medium", "hard"] {
@@ -79,7 +79,7 @@ fn fast_car(field: &[Value], track: &TrackModel, share: f64) -> Value {
                 let mut d = reference_value();
                 d["powertrain"]["engine_tier"] = json!(engine);
                 d["tires"]["compound"] = json!(compound);
-                d["aero"]["front_wing_pct"] = json!(wing);
+                d["aero"]["splitter_pct"] = json!(wing);
                 d["aero"]["rear_wing_pct"] = json!(wing + 5.0);
                 // Only legal designs: some of these combinations are over the budget.
                 let Ok(spec) = CarSpec::new(&design(&d), &ruleset()) else {
@@ -694,10 +694,10 @@ fn a_car_whose_plan_flatters_it_is_not_let_by() {
     let model = TrackModel::new(&t).unwrap();
     let mut honest = reference_value();
     honest["powertrain"]["final_drive"] = serde_json::json!(3.1);
-    honest["aero"]["front_wing_pct"] = serde_json::json!(20.0);
+    honest["aero"]["splitter_pct"] = serde_json::json!(20.0);
     honest["aero"]["rear_wing_pct"] = serde_json::json!(25.0);
     let mut flatterer = reference_value();
-    flatterer["aero"] = serde_json::json!({"front_wing_pct": 34.71, "rear_wing_pct": 59.8});
+    flatterer["aero"] = serde_json::json!({"splitter_pct": 34.71, "rear_wing_pct": 59.8});
     flatterer["brakes"] = serde_json::json!({"bias_front_pct": 73.94, "size_tier": 3});
     flatterer["chassis"] = serde_json::json!({"roll_stiffness_front_pct": 70.0,
         "track_width_m": 2.0, "weight_dist_front_pct": 55.81, "wheelbase_m": 2.67});

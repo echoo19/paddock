@@ -13,10 +13,10 @@ describe('winner comparison', () => {
     const a = structuredClone(base);
     const b = structuredClone(base);
     b.chassis.wheelbase_m = a.chassis.wheelbase_m + 0.04; // 4% of 1 m
-    b.aero.front_wing_pct = a.aero.front_wing_pct + 6; // 6% of 100
+    b.aero.splitter_pct = a.aero.splitter_pct + 6; // 6% of 100
     const diff = compare(a, b, rs);
     expect(diff.find((d) => d.parameter === 'wheelbase')?.different).toBe(false);
-    expect(diff.find((d) => d.parameter === 'front_wing')?.different).toBe(true);
+    expect(diff.find((d) => d.parameter === 'splitter')?.different).toBe(true);
     expect(diff.filter((d) => d.different)).toHaveLength(1);
   });
 

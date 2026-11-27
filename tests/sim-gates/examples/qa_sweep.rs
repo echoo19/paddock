@@ -36,7 +36,7 @@ struct Outcome {
 fn run(design: &Value, track: &Track, label: &str) -> Outcome {
     let request = TimeTrialRequest {
         design: serde_json::from_value::<Design>(design.clone()).expect("design"),
-        ruleset: sim_gates::ruleset("formula-a-v1"),
+        ruleset: sim_gates::ruleset("paddock-gt-v1"),
         track: track.clone(),
         laps: 3,
         seed: 1,
@@ -192,7 +192,7 @@ fn main() {
     }
     let describe = |d: &Value| {
         format!(
-            "T{} {} {}g [{}] fd {:.2} wb {:.2} wd {:.1} wings {:.0}/{:.0} {} {}",
+            "T{} {} {}g [{}] fd {:.2} wb {:.2} wd {:.1} aero {:.0}/{:.0} {} {}",
             d["powertrain"]["engine_tier"],
             d["powertrain"]["drivetrain"].as_str().unwrap_or("?"),
             d["powertrain"]["gear_ratios"]
@@ -211,7 +211,7 @@ fn main() {
             d["chassis"]["weight_dist_front_pct"]
                 .as_f64()
                 .unwrap_or(0.0),
-            d["aero"]["front_wing_pct"].as_f64().unwrap_or(0.0),
+            d["aero"]["splitter_pct"].as_f64().unwrap_or(0.0),
             d["aero"]["rear_wing_pct"].as_f64().unwrap_or(0.0),
             d["tires"]["compound"].as_str().unwrap_or("?"),
             d["tires"]["width"].as_str().unwrap_or("?"),

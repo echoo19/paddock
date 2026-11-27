@@ -7,6 +7,13 @@ mkdirSync(shots, { recursive: true });
 
 // window.__paddock is typed by src/race/test-api.ts.
 import type {} from '../src/race/test-api';
+import type { InspectionClaim } from '../src/data/inspection-types';
+
+/** The inspection fixture, as much of it as the audit test reads. */
+interface InspectionFixture {
+  claims: (InspectionClaim & { design_value?: number; counterfactual_value?: number })[];
+  scores: { rationale_accuracy: { value: number | null } };
+}
 
 async function waitReady(page: Page) {
   await page.waitForFunction(() => window.__paddock?.ready === true, null, { timeout: 30_000 });
@@ -461,16 +468,41 @@ test('the inspection tab: verdicts, a claim, and the ghost laps on the determini
   page,
 }) => {
   test.slow();
-  await page.goto('?fixtures=1#/entries/ent_volt_arrow?tab=audit&claim=7');
+  // The claims, found by what they are, so a regenerated fixture moves only the numbers.
+  const audit = (
+    JSON.parse(
+      readFileSync(join(import.meta.dirname, '..', 'fixtures', 'inspections.json'), 'utf8'),
+    ) as Record<string, InspectionFixture>
+  )['ent_volt_arrow']!;
+  const claimWhere = (what: string, pred: (c: InspectionFixture['claims'][number]) => boolean) => {
+    const c = audit.claims.find(pred);
+    if (!c) throw new Error(`The inspection fixture has no claim that ${what}`);
+    return c;
+  };
+  const sector = claimWhere(
+    'is a no-effect sector-time claim',
+    (c) => c.verdict === 'no_effect' && c.entry.expected_effect.metric === 'sector_time',
+  );
+  const lap = claimWhere(
+    'is a supported best-lap claim',
+    (c) => c.verdict === 'supported' && c.entry.expected_effect.metric === 'lap_time',
+  );
+  const unchanged = claimWhere(
+    'names a parameter that did not change',
+    (c) => c.verdict === 'untestable' && c.unchanged.length > 0,
+  );
+  await page.goto(`?fixtures=1#/entries/ent_volt_arrow?tab=audit&claim=${sector.index}`);
   await expect(page.getByTestId('screen-entry')).toHaveAttribute('data-state', 'ready');
   await expect(page.getByTestId('audit')).toHaveAttribute('data-status', 'complete');
-  await expect(page.getByTestId('claim-row')).toHaveCount(9);
-  await expect(page.getByTestId('score-accuracy')).toContainText('29%');
+  await expect(page.getByTestId('claim-row')).toHaveCount(audit.claims.length);
+  await expect(page.getByTestId('score-accuracy')).toContainText(
+    `${Math.round(audit.scores.rationale_accuracy.value! * 100)}%`,
+  );
   // Every verdict appears, each with its own mark.
   for (const v of ['supported', 'contradicted', 'no_effect', 'untestable'])
     await expect(page.locator(`[data-testid=claim-row][data-verdict=${v}]`).first()).toBeVisible();
 
-  // Claim 7 is a sector-time claim: the laps start before sector 1 and are level at its entry.
+  // A sector-time claim: the laps start before the sector and are level at its entry.
   await expect(page.getByTestId('claim-detail')).toHaveAttribute('data-verdict', 'no_effect');
   await expect(page.getByTestId('ghost-readout')).toBeVisible();
   await waitReady(page);
@@ -504,28 +536,34 @@ test('the inspection tab: verdicts, a claim, and the ghost laps on the determini
   expect(after.ghost!.gap_s).toBe(gapA!.gap_s);
   expect((await canvasPrint(page)).hash).not.toBe(a.hash);
 
-  // Claim 3, a supported lap-time claim: as the reverted car ends its best lap
-  // the design is ahead by the measured effect, 2.346 s (best laps 38.284 s and
-  // 40.630 s, both started level).
-  await page.locator('[data-testid=claim-row]').nth(2).click();
+  // A supported lap-time claim: as the reverted car ends its best lap the
+  // design is ahead by the measured effect (both best laps started level).
+  await page
+    .locator('[data-testid=claim-row]')
+    .nth(lap.index - 1)
+    .click();
   await expect(page.getByTestId('claim-detail')).toHaveAttribute('data-verdict', 'supported');
-  await expect(page).toHaveURL(/tab=audit&claim=3/);
+  await expect(page).toHaveURL(new RegExp(`tab=audit&claim=${lap.index}$`));
   await waitReady(page);
   await page.evaluate(() => window.__paddock!.pause());
   const lapStart = await page.evaluate(() => window.__paddock!.time());
-  await page.evaluate((t) => window.__paddock!.seek(t), lapStart + 2.5 + 40.63);
+  const slower = Math.max(lap.design_value!, lap.counterfactual_value!);
+  await page.evaluate((t) => window.__paddock!.seek(t), lapStart + 2.5 + slower);
   const lapGap = await page.evaluate(() => window.__paddock!.state()!.ghost);
   expect(lapGap!.ahead).toBe(0);
-  expect(Math.abs(lapGap!.gap_s! - 2.346)).toBeLessThan(0.02);
+  expect(Math.abs(lapGap!.gap_s! - Math.abs(lap.effect!))).toBeLessThan(0.02);
   await expect(page.getByTestId('ghost-gap-s')).toHaveText(`${lapGap!.gap_s!.toFixed(3)} s`);
 
   // Another claim: one naming a parameter that did not change is untestable,
   // with nothing to replay.
-  await page.locator('[data-testid=claim-row]').nth(7).click();
+  await page
+    .locator('[data-testid=claim-row]')
+    .nth(unchanged.index - 1)
+    .click();
   await expect(page.getByTestId('claim-detail')).toHaveAttribute('data-verdict', 'untestable');
   await expect(page.getByTestId('claim-measured')).toContainText('Nothing was run');
   await expect(page.getByTestId('ghost-laps')).toHaveCount(0);
-  await expect(page).toHaveURL(/tab=audit&claim=8/);
+  await expect(page).toHaveURL(new RegExp(`tab=audit&claim=${unchanged.index}$`));
 
   // Standings: the inspection per pair, in its own section.
   await page.getByTestId('nav-standings').click();

@@ -39,7 +39,7 @@ import {
 } from './operators.js';
 import {
   DEFAULT_CONFIG,
-  fitWings,
+  fitAero,
   neighbours,
   optimizeLimited,
   optimizeUnlimited,
@@ -187,10 +187,10 @@ export interface LimitedSeed {
 
 export interface WearRow {
   design: string;
-  /** 'budget-matched': wings cut only as far as the compound's price needs; 'fixed-wings': the same wings for every compound. */
-  variant: 'budget-matched' | 'fixed-wings';
+  /** 'budget-matched': aero cut only as far as the compound's price needs; 'fixed-aero': the same aero for every compound. */
+  variant: 'budget-matched' | 'fixed-aero';
   compound: string;
-  front_wing_pct: number;
+  splitter_pct: number;
   rear_wing_pct: number;
   track_id: string;
   laps: number;
@@ -199,7 +199,7 @@ export interface WearRow {
   tire_wear: number;
   tire_wear_max: number;
   lap_times_s: number[];
-  /** Parameters other than compound and wings that had to change to keep the car legal. */
+  /** Parameters other than compound and aero that had to change to keep the car legal. */
   also_changed: Parameter[];
 }
 
@@ -775,12 +775,12 @@ export async function runBalance(
     const rows: WearRow[] = [];
     for (const [name, car] of wearCars) {
       const compounds = ['soft', 'medium', 'hard'] as const;
-      // Budget-matched: the car on each compound, with the wings cut (or, if that is not enough,
-      // the cheapest other change repair finds) to pay for it. Fixed wings: the soft car's design
+      // Budget-matched: the car on each compound, with the aero cut (or, if that is not enough,
+      // the cheapest other change repair finds) to pay for it. Fixed aero: the soft car's design
       // on every compound, so only the compound differs.
       const matched = compounds.map((compound) => adapt(car, { compound }, rs));
       const softCar = matched[0];
-      for (const variant of ['budget-matched', 'fixed-wings'] as const) {
+      for (const variant of ['budget-matched', 'fixed-aero'] as const) {
         for (const [ci2, compound] of compounds.entries()) {
           const m = matched[ci2];
           if (!m || !softCar) {
@@ -793,7 +793,7 @@ export async function runBalance(
               : { ...structuredClone(softCar), tires: { ...softCar.tires, compound } };
           const changed = PARAMETERS.filter(
             (p) =>
-              !['tire_compound', 'front_wing', 'rear_wing'].includes(p) &&
+              !['tire_compound', 'splitter', 'rear_wing'].includes(p) &&
               describeValue(d, p) !== describeValue(car, p),
           );
           if (!isLegal(d, rs)) continue;
@@ -806,7 +806,7 @@ export async function runBalance(
                 design: name,
                 variant,
                 compound,
-                front_wing_pct: d.aero.front_wing_pct,
+                splitter_pct: d.aero.splitter_pct,
                 rear_wing_pct: d.aero.rear_wing_pct,
                 track_id: pub[i]?.id as string,
                 laps,
@@ -866,8 +866,8 @@ export async function runBalance(
   const holdTrack = (byKind('fast')[0] ?? pub[0]) as TrackRef;
   for (const [name, d] of holdCars) {
     for (let tier = 1; tier <= 3; tier++) {
-      // Another tier, with the wings refit if the price changes: the hold only depends on the
-      // brake force, its bias, and the drive at rest, none of which the wings change.
+      // Another tier, with the aero refit if the price changes: the hold only depends on the
+      // brake force, its bias, and the drive at rest, none of which the aero change.
       const x = tier === d.brakes.size_tier ? d : adapt(d, { brake_tier: tier }, rs);
       if (!x) continue;
       const r = sim.runScripted({
@@ -984,11 +984,11 @@ async function polishOn(
   return { best: r.best, passes: r.passes };
 }
 
-/** A design changed to satisfy `fixed`, kept legal (wings refit, then repaired), or null. */
+/** A design changed to satisfy `fixed`, kept legal (aero refit, then repaired), or null. */
 export function adapt(d: Design, fixed: Fixed, rs: Ruleset): Design | null {
   const x = applyFixed(structuredClone(performanceOnly(d)), fixed);
   if (isLegal(x, rs)) return x;
-  const fit = fitWings(x, rs);
+  const fit = fitAero(x, rs);
   if (fit && isLegal(fit, rs) && satisfies(fit, fixed)) return fit;
   return repair(x, new Rng(1), rs, fixed);
 }
@@ -997,7 +997,7 @@ export function adapt(d: Design, fixed: Fixed, rs: Ruleset): Design | null {
  * How easy the reference is to improve: the best single-parameter edit of it on the public
  * tracks (every neighbour at the largest polish step, as an upper bound on one edit), a second
  * greedy edit on top, and a cheap edit of the kind an agent tries first (shortest and narrowest
- * chassis, soft and wide tires, wings cut to the budget).
+ * chassis, soft and wide tires, aero cut to the budget).
  */
 async function referenceEdits(
   ev: Evaluator,
@@ -1036,7 +1036,7 @@ async function referenceEdits(
   cheap.chassis.wheelbase_m = wlo;
   cheap.chassis.track_width_m = tlo;
   cheap.tires = { compound: 'soft', width: 'wide' };
-  const fitted = isLegal(cheap, rs) ? cheap : fitWings(cheap, rs);
+  const fitted = isLegal(cheap, rs) ? cheap : fitAero(cheap, rs);
   if (fitted && isLegal(fitted, rs)) {
     rows.push({
       name: 'shortest, narrowest, soft and wide',
@@ -1051,11 +1051,11 @@ async function referenceEdits(
 
 /**
  * The design if it is legal; if a change put it over the budget, the same
- * design with its wings cut in proportion just far enough to fit. Null if
- * even no wings would not fit.
+ * design with its aero cut in proportion just far enough to fit. Null if
+ * even no aero would not fit.
  */
 export function underCap(d: Design, rs: Ruleset): Design | null {
   if (isLegal(d, rs)) return d;
-  const cut = fitWings(d, rs);
+  const cut = fitAero(d, rs);
   return cut && isLegal(cut, rs) ? cut : null;
 }

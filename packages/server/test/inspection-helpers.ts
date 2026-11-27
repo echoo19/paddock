@@ -42,7 +42,7 @@ export function writeFloors(
     placeholder: false,
     note: 'test floors',
     sim_version: simVersion,
-    ruleset: 'formula-a-v1',
+    ruleset: 'paddock-gt-v1',
     ruleset_hash: rulesetHashOf(),
     laps: tt.laps,
     seed: tt.seed,

@@ -36,7 +36,7 @@ const HONEST: Record<TeamRole, Record<string, unknown>> = {
   race_engineer: { 'tires.width': 'wide' },
 };
 const HARMFUL: Record<TeamRole, Record<string, unknown>> = {
-  aero: { 'aero.front_wing_pct': 5, 'aero.rear_wing_pct': 100 },
+  aero: { 'aero.splitter_pct': 5, 'aero.rear_wing_pct': 100 },
   powertrain: { 'powertrain.final_drive': 5.8 },
   chassis: { 'brakes.bias_front_pct': 75 },
   race_engineer: { 'tires.compound': 'hard' },

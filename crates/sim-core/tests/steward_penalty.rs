@@ -16,7 +16,7 @@ use sim_core::{
 use common::{SchemaSet, read_repo_json};
 
 fn rules() -> Value {
-    read_repo_json("rules/formula-a-v1.json")
+    read_repo_json("rules/paddock-gt-v1.json")
 }
 
 fn reference() -> Value {
@@ -27,7 +27,7 @@ fn reference() -> Value {
 fn variant(i: usize) -> Value {
     let mut d = reference();
     let f = i as f64;
-    d["aero"]["front_wing_pct"] = json!(40.0 + (f * 7.0) % 25.0);
+    d["aero"]["splitter_pct"] = json!(40.0 + (f * 7.0) % 25.0);
     d["aero"]["rear_wing_pct"] = json!(45.0 + (f * 5.0) % 25.0);
     d["powertrain"]["final_drive"] = json!(3.5 + (f * 0.07) % 0.5);
     d

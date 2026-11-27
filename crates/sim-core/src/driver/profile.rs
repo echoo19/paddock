@@ -571,7 +571,7 @@ mod tests {
         // included, takes the time the simulator takes (a shift costs its time, not a whole
         // line segment).
         let ruleset: Ruleset =
-            serde_json::from_str(include_str!("../../../../rules/formula-a-v1.json")).unwrap();
+            serde_json::from_str(include_str!("../../../../rules/paddock-gt-v1.json")).unwrap();
         let design: Design = serde_json::from_str(include_str!(
             "../../../../schemas/examples/design.reference.json"
         ))
@@ -637,7 +637,7 @@ mod tests {
     /// that spends most of a lap on its rev limiter (re-review finding 1).
     fn limiter_car(drivetrain: &str) -> CarSpec {
         let ruleset: Ruleset =
-            serde_json::from_str(include_str!("../../../../rules/formula-a-v1.json")).unwrap();
+            serde_json::from_str(include_str!("../../../../rules/paddock-gt-v1.json")).unwrap();
         let mut design: serde_json::Value = serde_json::from_str(include_str!(
             "../../../../schemas/examples/design.reference.json"
         ))
@@ -754,7 +754,7 @@ mod tests {
         // an inflection the effective curvature exceeds the line's, and more so for a car with
         // more yaw inertia.
         let ruleset: Ruleset =
-            serde_json::from_str(include_str!("../../../../rules/formula-a-v1.json")).unwrap();
+            serde_json::from_str(include_str!("../../../../rules/paddock-gt-v1.json")).unwrap();
         let track: crate::Track =
             serde_json::from_str(include_str!("../../../../tracks/hollow-ridge.json")).unwrap();
         let track = crate::TrackModel::new(&track).unwrap();

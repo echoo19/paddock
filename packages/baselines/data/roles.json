@@ -1,6 +1,6 @@
 {
   "base": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
       "wheelbase_m": 2.2,
       "track_width_m": 1.5,
@@ -14,7 +14,7 @@
       "final_drive": 3.464
     },
     "aero": {
-      "front_wing_pct": 83.7,
+      "splitter_pct": 83.7,
       "rear_wing_pct": 46.6
     },
     "tires": {
@@ -31,7 +31,7 @@
       "role": "aero",
       "scope": "copper-quay",
       "base_s": 184.124,
-      "top_parameter": "front_wing",
+      "top_parameter": "splitter",
       "top_parameter_pct": 3.47,
       "best_s": 184.124,
       "worst_s": 190.842,
@@ -58,7 +58,7 @@
       "joint_best": false,
       "joint_worst": false,
       "repolished": {
-        "source": "pinned endpoints (front_wing, rear_wing)",
+        "source": "pinned endpoints (splitter, rear_wing)",
         "spread_s": 5.676,
         "spread_pct": 2.98
       }
@@ -67,7 +67,7 @@
       "role": "aero",
       "scope": "long-reach",
       "base_s": 158.977,
-      "top_parameter": "front_wing",
+      "top_parameter": "splitter",
       "top_parameter_pct": 6.2,
       "best_s": 158.977,
       "worst_s": 168.959,
@@ -76,7 +76,7 @@
       "joint_best": false,
       "joint_worst": false,
       "repolished": {
-        "source": "pinned endpoints (front_wing)",
+        "source": "pinned endpoints (splitter)",
         "spread_s": 3.408,
         "spread_pct": 2.18
       }
@@ -85,7 +85,7 @@
       "role": "aero",
       "scope": "public",
       "base_s": 535.936,
-      "top_parameter": "front_wing",
+      "top_parameter": "splitter",
       "top_parameter_pct": 4.82,
       "best_s": 535.936,
       "worst_s": 562.589,

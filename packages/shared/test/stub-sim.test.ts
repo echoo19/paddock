@@ -15,7 +15,7 @@ import { createStubSim, selfIntersects, STUB_SIM_VERSION } from '../src/stub-sim
 import { readJson } from './helpers.js';
 
 const sim = createStubSim();
-const ruleset = readJson('rules', 'formula-a-v1.json') as Ruleset;
+const ruleset = readJson('rules', 'paddock-gt-v1.json') as Ruleset;
 const track = readJson('schemas', 'examples', 'track.example.json') as Track;
 const reference = readJson('schemas', 'examples', 'design.reference.json') as Design;
 const minimal = readJson('schemas', 'examples', 'design.minimal.json') as Design;
@@ -341,10 +341,10 @@ describe('the toy physics is monotone in the design', () => {
 
   it('more wing means faster corners and a lower top speed', () => {
     const low = lap(
-      withChanges(reference, (d) => (d.aero = { front_wing_pct: 5, rear_wing_pct: 5 })),
+      withChanges(reference, (d) => (d.aero = { splitter_pct: 5, rear_wing_pct: 5 })),
     );
     const high = lap(
-      withChanges(reference, (d) => (d.aero = { front_wing_pct: 95, rear_wing_pct: 95 })),
+      withChanges(reference, (d) => (d.aero = { splitter_pct: 95, rear_wing_pct: 95 })),
     );
     const slowestCorner = (t: typeof low) => Math.min(...t.corners.map((c) => c.min_speed_kph));
     expect(slowestCorner(high)).toBeGreaterThan(slowestCorner(low));

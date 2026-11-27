@@ -9,7 +9,7 @@ import type { Design, Ruleset } from '@paddock/shared';
 import type { Evaluator } from './harness.js';
 import { applyFixed, repair, type Fixed } from './operators.js';
 import { canonicalJson, TT, type TrackRef } from './protocol.js';
-import { fitWings, polish, type Scored } from './optimizer.js';
+import { fitAero, polish, type Scored } from './optimizer.js';
 import { Rng } from './rng.js';
 import { performanceOnly, tidy } from './space.js';
 
@@ -28,7 +28,7 @@ export function plainCar(rs: Ruleset): Design {
       gear_ratios: [3.2, 2.3, 1.75, 1.4, 1.15, 0.95],
       final_drive: 3.6,
     },
-    aero: { front_wing_pct: 50, rear_wing_pct: 50 },
+    aero: { splitter_pct: 50, rear_wing_pct: 50 },
     tires: { compound: 'medium', width: 'standard' },
     brakes: { size_tier: 2, bias_front_pct: 60 },
   };
@@ -58,7 +58,7 @@ export async function archetypeStudy(
         return ds.map((design, i) => ({ design, total_s: s[i]?.total_s ?? Infinity }));
       };
       let start = applyFixed(tidy(plainCar(rs), rs), fixed);
-      start = fitWings(start, rs) ?? start;
+      start = fitAero(start, rs) ?? start;
       const legal = repair(start, new Rng(1), rs, fixed);
       if (!legal) {
         log(`${obj.name} ${JSON.stringify(fixed)}: no legal start`);

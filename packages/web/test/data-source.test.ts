@@ -207,7 +207,7 @@ describe('HttpDataSource', () => {
     seed: 7,
     contact: true,
     sim_version: '0.0.0-stub',
-    ruleset: 'formula-a-v1',
+    ruleset: 'paddock-gt-v1',
     cars: [{ car_id: 'a', entry_id: 'a', name: 'A', in_garage: true }],
     winner: { entry_id: 'a', name: 'A' },
     result_hash: 'x',
@@ -521,12 +521,9 @@ describe('design helpers', () => {
   it('list what changed between two designs', () => {
     const d = entries[0]!.design;
     const next = structuredClone(d);
-    next.aero.front_wing_pct = d.aero.front_wing_pct + 10;
+    next.aero.splitter_pct = d.aero.splitter_pct + 10;
     next.tires.compound = 'hard';
-    expect(designDiff(d, next).map((c) => c.path)).toEqual([
-      'aero.front_wing_pct',
-      'tires.compound',
-    ]);
+    expect(designDiff(d, next).map((c) => c.path)).toEqual(['aero.splitter_pct', 'tires.compound']);
     expect(designDiff(undefined, next)).toEqual([]);
   });
 });
@@ -542,7 +539,7 @@ describe('validation of real server shapes', () => {
       status: 'submitted',
       benchmark_run: false,
       sim_version: '0.0.0-stub',
-      ruleset: 'formula-a-v1',
+      ruleset: 'paddock-gt-v1',
       ruleset_hash: 'c9c13a68facdfd1328fa45dc6f52076af70d21c567d88e8ec535bf68a720037d',
       protocol: 'paddock-standard-v1',
       created_at: '2026-11-24T06:36:23.279Z',

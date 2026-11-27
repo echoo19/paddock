@@ -27,7 +27,7 @@ const data = JSON.parse(
   readFileSync(arg('data') ?? join(root, 'packages/baselines/data/balance.json'), 'utf8'),
 );
 const old = arg('old') ? JSON.parse(readFileSync(arg('old'), 'utf8')) : null;
-const rs = loadRuleset(join(root, 'rules/formula-a-v1.json'));
+const rs = loadRuleset(join(root, 'rules/paddock-gt-v1.json'));
 const sim = loadWasmSim();
 const tracks = loadProtocolTracks(sim);
 const pub = tracks.filter((t) => !t.heldOut);
@@ -87,7 +87,7 @@ const CONT = {
   track_width: ['track_width_m', (d) => d.chassis.track_width_m],
   weight_distribution: ['weight_dist_front_pct', (d) => d.chassis.weight_dist_front_pct],
   roll_stiffness: ['roll_stiffness_front_pct', (d) => d.chassis.roll_stiffness_front_pct],
-  front_wing: ['front_wing_pct', (d) => d.aero.front_wing_pct],
+  splitter: ['splitter_pct', (d) => d.aero.splitter_pct],
   rear_wing: ['rear_wing_pct', (d) => d.aero.rear_wing_pct],
   brake_bias: ['brake_bias_front_pct', (d) => d.brakes.bias_front_pct],
 };
@@ -106,7 +106,7 @@ const PARAMS = [
   'engine_tier',
   'drivetrain',
   'gearing',
-  'front_wing',
+  'splitter',
   'rear_wing',
   'tire_compound',
   'tire_width',

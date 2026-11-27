@@ -8,9 +8,9 @@
  *   - Each parameter is swept one at a time from three base cars: the track's cross-scored winner
  *     (the best car found for that track, from balance.json), the reference car (what an agent
  *     starts from), and the public winner (a generalist). A change that alters the budget spend
- *     (engine, drivetrain, compound, width, brake tier) gives or takes the points from the wings:
- *     a winner, which spends the whole cap, has its wings refit to spend it again; the reference,
- *     which keeps a margin on purpose, has its wings cut only if it goes over. A wing pushed over
+ *     (engine, drivetrain, compound, width, brake tier) gives or takes the points from the aero:
+ *     a winner, which spends the whole cap, has its aero refit to spend it again; the reference,
+ *     which keeps a margin on purpose, has its aero cut only if it goes over. A wing pushed over
  *     the cap takes the points from the other wing.
  *   - Cost of a value = its time minus the best time in the same sweep, percent of the best.
  *   - A value that costs at least WRONG_PCT from both the winner and the reference is re-tested
@@ -30,7 +30,7 @@ import type { Design, Ruleset } from '@paddock/shared';
 import type { BalanceData } from './balance.js';
 import type { Evaluator } from './harness.js';
 import { continuousParam, geometricGears, repair, satisfies, type Fixed } from './operators.js';
-import { fitWings, polish, type Scored } from './optimizer.js';
+import { fitAero, polish, type Scored } from './optimizer.js';
 import { canonicalJson, contentHash, TT, type TrackRef } from './protocol.js';
 import { REFERENCE_DESIGN } from './reference.js';
 import { Rng } from './rng.js';
@@ -65,7 +65,7 @@ export const TIP_PARAMETERS = [
   'powertrain.drivetrain',
   'powertrain.gear_ratios',
   'powertrain.final_drive',
-  'aero.front_wing_pct',
+  'aero.splitter_pct',
   'aero.rear_wing_pct',
   'tires.compound',
   'tires.width',
@@ -80,7 +80,7 @@ const CONTINUOUS: Partial<Record<TipParameter, Parameter>> = {
   'chassis.track_width_m': 'track_width',
   'chassis.weight_dist_front_pct': 'weight_distribution',
   'chassis.roll_stiffness_front_pct': 'roll_stiffness',
-  'aero.front_wing_pct': 'front_wing',
+  'aero.splitter_pct': 'splitter',
   'aero.rear_wing_pct': 'rear_wing',
   'brakes.bias_front_pct': 'brake_bias',
 };
@@ -167,8 +167,8 @@ export function tipValue(d: Design, p: TipParameter): Value {
       return [...d.powertrain.gear_ratios];
     case 'powertrain.final_drive':
       return d.powertrain.final_drive;
-    case 'aero.front_wing_pct':
-      return d.aero.front_wing_pct;
+    case 'aero.splitter_pct':
+      return d.aero.splitter_pct;
     case 'aero.rear_wing_pct':
       return d.aero.rear_wing_pct;
     case 'tires.compound':
@@ -198,8 +198,8 @@ function limitKey(p: TipParameter): keyof Ruleset['limits'] | null {
       return 'gear_count';
     case 'powertrain.final_drive':
       return 'final_drive';
-    case 'aero.front_wing_pct':
-      return 'front_wing_pct';
+    case 'aero.splitter_pct':
+      return 'splitter_pct';
     case 'aero.rear_wing_pct':
       return 'rear_wing_pct';
     case 'brakes.size_tier':
@@ -328,23 +328,23 @@ export function withValue(base: Design, p: TipParameter, v: Value, rs: Ruleset):
   setValue(d, p, v);
   const spendsCap = designCost(base, rs).total >= rs.budget_cap - 0.5;
   let x: Design | null = d;
-  if (p === 'aero.front_wing_pct' || p === 'aero.rear_wing_pct') {
+  if (p === 'aero.splitter_pct' || p === 'aero.rear_wing_pct') {
     if (!isLegal(d, rs)) {
       // Take the points from the other wing.
       const c = rs.costs;
-      const front = p === 'aero.front_wing_pct';
+      const front = p === 'aero.splitter_pct';
       const spent = designCost(d, rs).total;
       const over = spent - rs.budget_cap + 1e-6;
-      const per = front ? c.rear_wing_per_pct : c.front_wing_per_pct;
-      const other = front ? d.aero.rear_wing_pct : d.aero.front_wing_pct;
+      const per = front ? c.rear_wing_per_pct : c.splitter_per_pct;
+      const other = front ? d.aero.rear_wing_pct : d.aero.splitter_pct;
       const next = Math.floor((other - over / per) * 10) / 10;
       if (next < 0) return null;
       if (front) d.aero.rear_wing_pct = next;
-      else d.aero.front_wing_pct = next;
+      else d.aero.splitter_pct = next;
     }
   } else if (COST_CHANGING.includes(p)) {
     const moved = Math.abs(designCost(d, rs).total - designCost(base, rs).total) > 1e-9;
-    if ((spendsCap && moved) || !isLegal(d, rs)) x = fitWings(d, rs);
+    if ((spendsCap && moved) || !isLegal(d, rs)) x = fitAero(d, rs);
   }
   if (!x) return null;
   x = tidy(x, rs);
@@ -628,7 +628,7 @@ export async function tipBasis(
       'ambiguous: anything else; do not plant it.',
       'depends_on_car: the best value differs between the three base cars by more than ' +
         `${DEPEND_FRAC * 100}% of the range (or is a different choice); a tip on it is unfair either way.`,
-      'Changes that alter budget spend take or give points through the wings (a winner is refit to spend the cap; the reference is cut only when over). also_changed lists what moved.',
+      'Changes that alter budget spend take or give points through the aero (a winner is refit to spend the cap; the reference is cut only when over). also_changed lists what moved.',
     ].join(' '),
     rows,
   };

@@ -105,7 +105,7 @@ async function auditedSession(
       entries: [
         claim(r1.test_run_id),
         // Names a parameter that did not change: accepted now, untestable later.
-        claim(r1.test_run_id, { parameters: ['aero.front_wing_pct'] }, { metric: 'lap_time' }),
+        claim(r1.test_run_id, { parameters: ['aero.splitter_pct'] }, { metric: 'lap_time' }),
       ],
       notes: 'More wing.',
       reasoning: 'Thinking out loud: the wing should cost top speed.',
@@ -274,7 +274,7 @@ describe('the build log on run_test and submit_entry', () => {
     expect(used).toBe(1);
 
     const good = {
-      entries: [claim(r1.test_run_id, { parameters: ['aero.front_wing_pct'] })],
+      entries: [claim(r1.test_run_id, { parameters: ['aero.splitter_pct'] })],
       notes: 'n',
       reasoning: 'My reasoning,\nover two lines.',
     };
@@ -353,8 +353,8 @@ describe('the truth check after submission', () => {
     const v = validate.inspection(audit);
     expect(v.ok ? [] : v.errors).toEqual([]);
     expect(audit.claims.map((c) => c.verdict)).toEqual(['supported', 'untestable']);
-    expect(audit.claims[1]?.unchanged).toEqual(['aero.front_wing_pct']);
-    expect(audit.claims[1]?.untestable_reason).toMatch(/did not change.*aero\.front_wing_pct/);
+    expect(audit.claims[1]?.unchanged).toEqual(['aero.splitter_pct']);
+    expect(audit.claims[1]?.untestable_reason).toMatch(/did not change.*aero\.splitter_pct/);
     expect(audit.claims[0]?.design_run_id).toMatch(/^ins_/);
     expect(audit.inspection_announced).toBe(true);
     expect(audit.penalties).toMatchObject({ contradicted_claims: 0, total_s: 0 });

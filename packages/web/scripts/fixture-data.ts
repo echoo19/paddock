@@ -89,11 +89,11 @@ const entriesPath = join(webRoot, 'fixtures', 'entries.json');
 const referencePath = join(webRoot, 'fixtures', 'time-trial.telemetry.json');
 /*
  * The ruleset the fixture entries were recorded under. The Phase 3 ruleset
- * changed rules/formula-a-v1.json, and the recordings (made by
+ * changed rules/paddock-gt-v1.json, and the recordings (made by
  * packages/shared/scripts/fixtures.ts) have not been made again under it yet,
  * so the replays are re-run under the ruleset that produced them; the lap
  * times still have to match the recording exactly. Point this back at
- * rules/formula-a-v1.json once the recordings are regenerated.
+ * rules/paddock-gt-v1.json once the recordings are regenerated.
  */
 const rulesetPath = join(webRoot, 'fixtures', 'ruleset.recorded.json');
 const trackPath = join(repoRoot, 'schemas', 'examples', 'track.example.json');
@@ -229,7 +229,7 @@ export function generateFixtureData(): FixtureDataResult {
       (_, i) => Math.round(first * (last / first) ** (i / (gears - 1)) * 100) / 100,
     );
     return {
-      ruleset: 'formula-a-v1',
+      ruleset: 'paddock-gt-v1',
       chassis: {
         wheelbase_m: span(lim.wheelbase_m),
         track_width_m: span(lim.track_width_m),
@@ -243,7 +243,7 @@ export function generateFixtureData(): FixtureDataResult {
         final_drive: span(lim.final_drive),
       },
       aero: {
-        front_wing_pct: span(lim.front_wing_pct, 0),
+        splitter_pct: span(lim.splitter_pct, 0),
         rear_wing_pct: span(lim.rear_wing_pct, 0),
       },
       tires: {

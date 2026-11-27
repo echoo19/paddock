@@ -678,7 +678,7 @@ export const historyItems: Check<SessionDetail['log']> = (v, p) => {
     agent: { model: 'x', harness: 'x', verified: false },
     mode: 'free_play',
     design: {
-      ruleset: 'formula-a-v1',
+      ruleset: 'paddock-gt-v1',
       chassis: {
         wheelbase_m: 2.7,
         track_width_m: 1.75,
@@ -686,12 +686,12 @@ export const historyItems: Check<SessionDetail['log']> = (v, p) => {
         roll_stiffness_front_pct: 52,
       },
       powertrain: { engine_tier: 3, drivetrain: 'RWD', gear_ratios: [3], final_drive: 3.7 },
-      aero: { front_wing_pct: 50, rear_wing_pct: 55 },
+      aero: { splitter_pct: 50, rear_wing_pct: 55 },
       tires: { compound: 'medium', width: 'standard' },
       brakes: { size_tier: 2, bias_front_pct: 60 },
     },
     notes: '',
-    ruleset: 'formula-a-v1',
+    ruleset: 'paddock-gt-v1',
     sim_version: 'x',
     created_at: '2000-01-01T00:00:00Z',
     submitted_at: '2000-01-01T00:00:00Z',

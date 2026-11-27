@@ -47,7 +47,7 @@ describe('variation operators', () => {
 
 describe('pinned parameters', () => {
   it('stay pinned through adapt, repair, and every polish move', () => {
-    const fixed = { params: { wheelbase: 2.2, front_wing: 100 } };
+    const fixed = { params: { wheelbase: 2.2, splitter: 100 } };
     for (const d of randomDesigns(11, 30, rs)) {
       const a = adapt(d, fixed, rs);
       if (!a) continue;
@@ -57,7 +57,7 @@ describe('pinned parameters', () => {
       expect(moves.length).toBeGreaterThan(0);
       for (const n of moves) {
         expect(n.chassis.wheelbase_m).toBe(2.2);
-        expect(n.aero.front_wing_pct).toBe(100);
+        expect(n.aero.splitter_pct).toBe(100);
       }
     }
   });

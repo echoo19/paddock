@@ -44,7 +44,7 @@ export function headlineParts(
 
 export const teamsText = (n: number): string => `${n} ${n === 1 ? 'team' : 'teams'}`;
 
-/** One changed parameter: "Front wing 50% → 34%". */
+/** One changed parameter: "Front splitter 50% → 34%". */
 export function paramChange(path: string, from: unknown, to: unknown): string {
   const p = path as ClaimParameter;
   return `${paramLabel(p)} ${paramValue(p, from)} → ${paramValue(p, to)}`;

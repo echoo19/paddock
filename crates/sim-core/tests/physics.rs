@@ -14,7 +14,7 @@ use sim_core::{
 use common::read_repo_json;
 
 fn ruleset() -> Ruleset {
-    serde_json::from_value(read_repo_json("rules/formula-a-v1.json")).unwrap()
+    serde_json::from_value(read_repo_json("rules/paddock-gt-v1.json")).unwrap()
 }
 
 fn reference() -> Design {
@@ -69,7 +69,7 @@ impl Analytic {
             + width.mass_kg
             + brake.mass_kg
             + d.powertrain.gear_ratios.len() as f64 * c.gearbox.mass_per_gear_kg;
-        let fw = d.aero.front_wing_pct / 100.0;
+        let fw = d.aero.splitter_pct / 100.0;
         let rw = d.aero.rear_wing_pct / 100.0;
         let a = &c.aero;
         let cop = a.body_cop_front_pct / 100.0;
@@ -81,9 +81,9 @@ impl Analytic {
                 + (ch.track_width_m - r.limits.track_width_m[0]).max(0.0)
                     * a.body_cd_a_per_m_track_width
                 + width.cd_a
-                + fw * a.front_wing_cd_a_max
+                + fw * a.splitter_cd_a_max
                 + rw * a.rear_wing_cd_a_max,
-            cla_f: a.body_cl_a * cop + fw * a.front_wing_cl_a_max,
+            cla_f: a.body_cl_a * cop + fw * a.splitter_cl_a_max,
             cla_r: a.body_cl_a * (1.0 - cop) + rw * a.rear_wing_cl_a_max,
             l: ch.wheelbase_m,
             t: ch.track_width_m,
@@ -338,7 +338,7 @@ fn qa_base(edit: impl FnOnce(&mut Design)) -> Design {
     d.chassis.roll_stiffness_front_pct = 50.0;
     d.powertrain.gear_ratios = vec![3.2, 2.3, 1.75, 1.4, 1.15, 0.95];
     d.powertrain.final_drive = 3.8;
-    d.aero.front_wing_pct = 0.0;
+    d.aero.splitter_pct = 0.0;
     d.aero.rear_wing_pct = 0.0;
     d.cosmetic = None;
     edit(&mut d);
@@ -355,20 +355,20 @@ fn with(edit: impl FnOnce(&mut Design)) -> Design {
 fn top_speed_matches_drag_limit() {
     let cases = [
         (
-            "tier 1, no wings",
+            "tier 1, no aero",
             with(|d| {
                 d.powertrain.engine_tier = 1;
-                d.aero.front_wing_pct = 0.0;
+                d.aero.splitter_pct = 0.0;
                 d.aero.rear_wing_pct = 0.0;
             }),
         ),
-        ("tier 3, reference wings", reference()),
+        ("tier 3, reference aero", reference()),
         (
-            "tier 5, full wings",
+            "tier 5, full aero",
             with(|d| {
                 d.powertrain.engine_tier = 5;
                 d.powertrain.drivetrain = Drivetrain::Fwd;
-                d.aero.front_wing_pct = 100.0;
+                d.aero.splitter_pct = 100.0;
                 d.aero.rear_wing_pct = 100.0;
                 d.tires.compound = sim_core::TireCompound::Hard;
                 d.tires.width = sim_core::TireWidth::Narrow;
@@ -546,20 +546,20 @@ fn skidpad(design: &Design, rules: &Ruleset, v: f64) -> f64 {
 
 #[test]
 fn steady_state_cornering_matches_grip_and_load() {
-    // "Without downforce" means none at all: a ruleset variant with no body lift, no wings.
+    // "Without downforce" means none at all: a ruleset variant with no body lift, no aero.
     let mut flat = ruleset();
     flat.components.aero.body_cl_a = 0.0;
-    let no_wings = |d: &mut Design| {
-        d.aero.front_wing_pct = 0.0;
+    let no_aero = |d: &mut Design| {
+        d.aero.splitter_pct = 0.0;
         d.aero.rear_wing_pct = 0.0;
     };
     let cases = [
-        ("no downforce, 20 m/s", with(no_wings), flat.clone(), 20.0),
-        ("no downforce, 30 m/s", with(no_wings), flat.clone(), 30.0),
+        ("no downforce, 20 m/s", with(no_aero), flat.clone(), 20.0),
+        ("no downforce, 30 m/s", with(no_aero), flat.clone(), 30.0),
         (
-            "full wings, 45 m/s",
+            "full aero, 45 m/s",
             with(|d| {
-                d.aero.front_wing_pct = 100.0;
+                d.aero.splitter_pct = 100.0;
                 d.aero.rear_wing_pct = 100.0;
                 d.powertrain.engine_tier = 2;
             }),
@@ -567,9 +567,9 @@ fn steady_state_cornering_matches_grip_and_load() {
             45.0,
         ),
         (
-            "QA case K2: RWD tier 4, full wings, 50 m/s",
+            "QA case K2: RWD tier 4, full aero, 50 m/s",
             qa_base(|d| {
-                d.aero.front_wing_pct = 100.0;
+                d.aero.splitter_pct = 100.0;
                 d.aero.rear_wing_pct = 100.0;
                 d.powertrain.engine_tier = 4;
                 d.brakes.size_tier = 1;
@@ -578,9 +578,9 @@ fn steady_state_cornering_matches_grip_and_load() {
             50.0,
         ),
         (
-            "full wings FWD, 40 m/s",
+            "full aero FWD, 40 m/s",
             with(|d| {
-                d.aero.front_wing_pct = 100.0;
+                d.aero.splitter_pct = 100.0;
                 d.aero.rear_wing_pct = 100.0;
                 d.powertrain.engine_tier = 2;
                 d.powertrain.drivetrain = Drivetrain::Fwd;

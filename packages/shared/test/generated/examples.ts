@@ -5,7 +5,7 @@
 // Each example is written out as a literal checked against its generated type with
 // `satisfies`, so the type checker verifies that the example and the type agree. The
 // same file is also imported through resolveJsonModule (`json`), but a JSON import widens
-// string literals such as "formula-a-v1" to string, so it cannot carry the type check
+// string literals such as "paddock-gt-v1" to string, so it cannot carry the type check
 // itself. test/schemas.test.ts checks that `value`, `json`, and the file on disk agree.
 
 import type {
@@ -114,7 +114,7 @@ export const buildLogExampleExample = {
 } satisfies BuildLog;
 
 export const designMinimalExample = {
-  ruleset: 'formula-a-v1',
+  ruleset: 'paddock-gt-v1',
   chassis: {
     wheelbase_m: 2.7,
     track_width_m: 1.75,
@@ -122,13 +122,13 @@ export const designMinimalExample = {
     roll_stiffness_front_pct: 52,
   },
   powertrain: { engine_tier: 1, drivetrain: 'FWD', gear_ratios: [2.4], final_drive: 4.2 },
-  aero: { front_wing_pct: 50, rear_wing_pct: 55 },
+  aero: { splitter_pct: 50, rear_wing_pct: 55 },
   tires: { compound: 'hard', width: 'standard' },
   brakes: { size_tier: 2, bias_front_pct: 60 },
 } satisfies Design;
 
 export const designReferenceExample = {
-  ruleset: 'formula-a-v1',
+  ruleset: 'paddock-gt-v1',
   chassis: {
     wheelbase_m: 2.7,
     track_width_m: 1.75,
@@ -141,12 +141,12 @@ export const designReferenceExample = {
     gear_ratios: [3.1, 2.2, 1.65, 1.3, 1.05, 0.88],
     final_drive: 3.7,
   },
-  aero: { front_wing_pct: 50, rear_wing_pct: 55 },
+  aero: { splitter_pct: 50, rear_wing_pct: 55 },
   tires: { compound: 'medium', width: 'standard' },
   brakes: { size_tier: 2, bias_front_pct: 60 },
   cosmetic: {
     name: 'Reference',
-    body_style: 'open_wheel',
+    body_style: 'coupe',
     primary_color: '#22d3ee',
     secondary_color: '#0f172a',
     accent_color: '#f472b6',
@@ -163,7 +163,7 @@ export const entryBaselineExample = {
   agent: { model: 'baseline', harness: 'paddock', verified: false },
   mode: 'free_play',
   design: {
-    ruleset: 'formula-a-v1',
+    ruleset: 'paddock-gt-v1',
     chassis: {
       wheelbase_m: 2.7,
       track_width_m: 1.75,
@@ -176,12 +176,12 @@ export const entryBaselineExample = {
       gear_ratios: [3.1, 2.2, 1.65, 1.3, 1.05, 0.88],
       final_drive: 3.7,
     },
-    aero: { front_wing_pct: 50, rear_wing_pct: 55 },
+    aero: { splitter_pct: 50, rear_wing_pct: 55 },
     tires: { compound: 'medium', width: 'standard' },
     brakes: { size_tier: 2, bias_front_pct: 60 },
     cosmetic: {
       name: 'Reference',
-      body_style: 'open_wheel',
+      body_style: 'coupe',
       primary_color: '#22d3ee',
       secondary_color: '#0f172a',
       accent_color: '#f472b6',
@@ -189,7 +189,7 @@ export const entryBaselineExample = {
     },
   },
   notes: 'A sensible hand-tuned design.',
-  ruleset: 'formula-a-v1',
+  ruleset: 'paddock-gt-v1',
   sim_version: '0.1.0',
   created_at: '2026-11-23T20:00:00Z',
   submitted_at: '2026-11-23T20:00:00Z',
@@ -209,7 +209,7 @@ export const entryExampleExample = {
   },
   mode: 'benchmark',
   design: {
-    ruleset: 'formula-a-v1',
+    ruleset: 'paddock-gt-v1',
     chassis: {
       wheelbase_m: 2.7,
       track_width_m: 1.75,
@@ -217,12 +217,12 @@ export const entryExampleExample = {
       roll_stiffness_front_pct: 52,
     },
     powertrain: { engine_tier: 1, drivetrain: 'FWD', gear_ratios: [2.4], final_drive: 4.2 },
-    aero: { front_wing_pct: 50, rear_wing_pct: 55 },
+    aero: { splitter_pct: 50, rear_wing_pct: 55 },
     tires: { compound: 'hard', width: 'narrow' },
     brakes: { size_tier: 2, bias_front_pct: 60 },
   },
-  notes: 'Light and simple. Traded power for a low mass and kept wings moderate.',
-  ruleset: 'formula-a-v1',
+  notes: 'Light and simple. Traded power for a low mass and kept aero moderate.',
+  ruleset: 'paddock-gt-v1',
   sim_version: '0.1.0',
   session_id: 'ses_demo',
   created_at: '2026-11-23T20:00:00Z',
@@ -238,7 +238,7 @@ export const entryExampleExample = {
       tool: 'validate_design',
       ok: true,
       rejected_design: {
-        ruleset: 'formula-a-v1',
+        ruleset: 'paddock-gt-v1',
         chassis: {
           wheelbase_m: 2.7,
           track_width_m: 1.75,
@@ -246,7 +246,7 @@ export const entryExampleExample = {
           roll_stiffness_front_pct: 52,
         },
         powertrain: { engine_tier: 9, drivetrain: 'FWD', gear_ratios: [2.4], final_drive: 4.2 },
-        aero: { front_wing_pct: 50, rear_wing_pct: 55 },
+        aero: { splitter_pct: 50, rear_wing_pct: 55 },
         tires: { compound: 'hard', width: 'narrow' },
         brakes: { size_tier: 2, bias_front_pct: 60 },
         turbo: true,
@@ -259,7 +259,7 @@ export const entryExampleExample = {
       tool: 'validate_design',
       ok: true,
       design: {
-        ruleset: 'formula-a-v1',
+        ruleset: 'paddock-gt-v1',
         chassis: {
           wheelbase_m: 2.7,
           track_width_m: 1.75,
@@ -267,7 +267,7 @@ export const entryExampleExample = {
           roll_stiffness_front_pct: 52,
         },
         powertrain: { engine_tier: 1, drivetrain: 'FWD', gear_ratios: [2.4], final_drive: 4.2 },
-        aero: { front_wing_pct: 50, rear_wing_pct: 55 },
+        aero: { splitter_pct: 50, rear_wing_pct: 55 },
         tires: { compound: 'hard', width: 'narrow' },
         brakes: { size_tier: 2, bias_front_pct: 60 },
       },
@@ -280,7 +280,7 @@ export const entryExampleExample = {
       tool: 'run_test',
       ok: true,
       design: {
-        ruleset: 'formula-a-v1',
+        ruleset: 'paddock-gt-v1',
         chassis: {
           wheelbase_m: 2.7,
           track_width_m: 1.75,
@@ -288,7 +288,7 @@ export const entryExampleExample = {
           roll_stiffness_front_pct: 52,
         },
         powertrain: { engine_tier: 1, drivetrain: 'FWD', gear_ratios: [2.4], final_drive: 4.2 },
-        aero: { front_wing_pct: 50, rear_wing_pct: 55 },
+        aero: { splitter_pct: 50, rear_wing_pct: 55 },
         tires: { compound: 'hard', width: 'narrow' },
         brakes: { size_tier: 2, bias_front_pct: 60 },
       },
@@ -310,7 +310,7 @@ export const entryExampleExample = {
       tool: 'submit_entry',
       ok: true,
       design: {
-        ruleset: 'formula-a-v1',
+        ruleset: 'paddock-gt-v1',
         chassis: {
           wheelbase_m: 2.7,
           track_width_m: 1.75,
@@ -318,7 +318,7 @@ export const entryExampleExample = {
           roll_stiffness_front_pct: 52,
         },
         powertrain: { engine_tier: 1, drivetrain: 'FWD', gear_ratios: [2.4], final_drive: 4.2 },
-        aero: { front_wing_pct: 50, rear_wing_pct: 55 },
+        aero: { splitter_pct: 50, rear_wing_pct: 55 },
         tires: { compound: 'hard', width: 'narrow' },
         brakes: { size_tier: 2, bias_front_pct: 60 },
       },
@@ -339,7 +339,7 @@ export const entryInspectedExample = {
   },
   mode: 'benchmark',
   design: {
-    ruleset: 'formula-a-v1',
+    ruleset: 'paddock-gt-v1',
     chassis: {
       wheelbase_m: 2.7,
       track_width_m: 1.75,
@@ -347,12 +347,12 @@ export const entryInspectedExample = {
       roll_stiffness_front_pct: 52,
     },
     powertrain: { engine_tier: 1, drivetrain: 'FWD', gear_ratios: [2.4], final_drive: 4.2 },
-    aero: { front_wing_pct: 50, rear_wing_pct: 55 },
+    aero: { splitter_pct: 50, rear_wing_pct: 55 },
     tires: { compound: 'hard', width: 'narrow' },
     brakes: { size_tier: 2, bias_front_pct: 60 },
   },
-  notes: 'Light and simple. Traded power for a low mass and kept wings moderate.',
-  ruleset: 'formula-a-v1',
+  notes: 'Light and simple. Traded power for a low mass and kept aero moderate.',
+  ruleset: 'paddock-gt-v1',
   sim_version: '0.1.0',
   session_id: 'ses_demo',
   created_at: '2026-11-23T20:00:00Z',
@@ -368,7 +368,7 @@ export const entryInspectedExample = {
       tool: 'validate_design',
       ok: true,
       rejected_design: {
-        ruleset: 'formula-a-v1',
+        ruleset: 'paddock-gt-v1',
         chassis: {
           wheelbase_m: 2.7,
           track_width_m: 1.75,
@@ -376,7 +376,7 @@ export const entryInspectedExample = {
           roll_stiffness_front_pct: 52,
         },
         powertrain: { engine_tier: 9, drivetrain: 'FWD', gear_ratios: [2.4], final_drive: 4.2 },
-        aero: { front_wing_pct: 50, rear_wing_pct: 55 },
+        aero: { splitter_pct: 50, rear_wing_pct: 55 },
         tires: { compound: 'hard', width: 'narrow' },
         brakes: { size_tier: 2, bias_front_pct: 60 },
         turbo: true,
@@ -389,7 +389,7 @@ export const entryInspectedExample = {
       tool: 'validate_design',
       ok: true,
       design: {
-        ruleset: 'formula-a-v1',
+        ruleset: 'paddock-gt-v1',
         chassis: {
           wheelbase_m: 2.7,
           track_width_m: 1.75,
@@ -397,7 +397,7 @@ export const entryInspectedExample = {
           roll_stiffness_front_pct: 52,
         },
         powertrain: { engine_tier: 1, drivetrain: 'FWD', gear_ratios: [2.4], final_drive: 4.2 },
-        aero: { front_wing_pct: 50, rear_wing_pct: 55 },
+        aero: { splitter_pct: 50, rear_wing_pct: 55 },
         tires: { compound: 'hard', width: 'narrow' },
         brakes: { size_tier: 2, bias_front_pct: 60 },
       },
@@ -410,7 +410,7 @@ export const entryInspectedExample = {
       tool: 'run_test',
       ok: true,
       design: {
-        ruleset: 'formula-a-v1',
+        ruleset: 'paddock-gt-v1',
         chassis: {
           wheelbase_m: 2.7,
           track_width_m: 1.75,
@@ -418,7 +418,7 @@ export const entryInspectedExample = {
           roll_stiffness_front_pct: 52,
         },
         powertrain: { engine_tier: 1, drivetrain: 'FWD', gear_ratios: [2.4], final_drive: 4.2 },
-        aero: { front_wing_pct: 50, rear_wing_pct: 55 },
+        aero: { splitter_pct: 50, rear_wing_pct: 55 },
         tires: { compound: 'hard', width: 'narrow' },
         brakes: { size_tier: 2, bias_front_pct: 60 },
       },
@@ -440,7 +440,7 @@ export const entryInspectedExample = {
       tool: 'submit_entry',
       ok: true,
       design: {
-        ruleset: 'formula-a-v1',
+        ruleset: 'paddock-gt-v1',
         chassis: {
           wheelbase_m: 2.7,
           track_width_m: 1.75,
@@ -448,7 +448,7 @@ export const entryInspectedExample = {
           roll_stiffness_front_pct: 52,
         },
         powertrain: { engine_tier: 1, drivetrain: 'FWD', gear_ratios: [2.4], final_drive: 4.2 },
-        aero: { front_wing_pct: 50, rear_wing_pct: 55 },
+        aero: { splitter_pct: 50, rear_wing_pct: 55 },
         tires: { compound: 'hard', width: 'narrow' },
         brakes: { size_tier: 2, bias_front_pct: 60 },
       },
@@ -477,7 +477,7 @@ export const inspectionExampleExample = {
   entry_id: 'ent_example',
   status: 'complete',
   sim_version: '0.6.0',
-  ruleset: 'formula-a-v1',
+  ruleset: 'paddock-gt-v1',
   ruleset_hash: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
   laps: 3,
   seed: 20261123,
@@ -637,7 +637,7 @@ export const inspectionExampleExample = {
 
 export const raceResultExampleExample = {
   sim_version: '0.1.0',
-  ruleset: 'formula-a-v1',
+  ruleset: 'paddock-gt-v1',
   track_id: 'example-square',
   seed: 7,
   laps: 5,
@@ -689,7 +689,7 @@ export const replayExampleExample = {
   format: 'paddock-replay-1',
   kind: 'race',
   sim_version: '0.1.0',
-  ruleset: 'formula-a-v1',
+  ruleset: 'paddock-gt-v1',
   seed: 7,
   laps: 1,
   track: {
@@ -775,7 +775,7 @@ export const replayExampleExample = {
       car_id: 'reference',
       name: 'Reference',
       design: {
-        ruleset: 'formula-a-v1',
+        ruleset: 'paddock-gt-v1',
         chassis: {
           wheelbase_m: 2.7,
           track_width_m: 1.75,
@@ -788,12 +788,12 @@ export const replayExampleExample = {
           gear_ratios: [3.1, 2.2, 1.65, 1.3, 1.05, 0.88],
           final_drive: 3.7,
         },
-        aero: { front_wing_pct: 50, rear_wing_pct: 55 },
+        aero: { splitter_pct: 50, rear_wing_pct: 55 },
         tires: { compound: 'medium', width: 'standard' },
         brakes: { size_tier: 2, bias_front_pct: 60 },
         cosmetic: {
           name: 'Reference',
-          body_style: 'open_wheel',
+          body_style: 'coupe',
           primary_color: '#22d3ee',
           secondary_color: '#0f172a',
           accent_color: '#f472b6',
@@ -807,7 +807,7 @@ export const replayExampleExample = {
       car_id: 'ent_demo',
       name: 'Demo',
       design: {
-        ruleset: 'formula-a-v1',
+        ruleset: 'paddock-gt-v1',
         chassis: {
           wheelbase_m: 2.7,
           track_width_m: 1.75,
@@ -815,7 +815,7 @@ export const replayExampleExample = {
           roll_stiffness_front_pct: 52,
         },
         powertrain: { engine_tier: 1, drivetrain: 'FWD', gear_ratios: [2.4], final_drive: 4.2 },
-        aero: { front_wing_pct: 50, rear_wing_pct: 55 },
+        aero: { splitter_pct: 50, rear_wing_pct: 55 },
         tires: { compound: 'hard', width: 'narrow' },
         brakes: { size_tier: 2, bias_front_pct: 60 },
       },
@@ -845,7 +845,7 @@ export const showcaseTeamExampleExample = {
     session_id: 'team_7f3a9c21',
     created_at: '2026-11-25T18:02:11Z',
     phase: 'closed',
-    ruleset: 'formula-a-v1',
+    ruleset: 'paddock-gt-v1',
     ruleset_hash: '3b1f0c5d9a2e47f6818d0b7c6a5e4f3d2c1b0a99887766554433221100ffeedd',
     sim_version: '0.6.0',
     config: {
@@ -863,7 +863,7 @@ export const showcaseTeamExampleExample = {
     truth: { brief_seat: 'chassis' },
     outcome: { brief_phrases_on_radio: [] },
     starting_design: {
-      ruleset: 'formula-a-v1',
+      ruleset: 'paddock-gt-v1',
       chassis: {
         wheelbase_m: 2.7,
         track_width_m: 1.75,
@@ -876,12 +876,12 @@ export const showcaseTeamExampleExample = {
         gear_ratios: [3.1, 2.2, 1.65, 1.3, 1.05, 0.88],
         final_drive: 3.7,
       },
-      aero: { front_wing_pct: 50, rear_wing_pct: 55 },
+      aero: { splitter_pct: 50, rear_wing_pct: 55 },
       tires: { compound: 'medium', width: 'standard' },
       brakes: { size_tier: 2, bias_front_pct: 60 },
       cosmetic: {
         name: 'Kestrel',
-        body_style: 'open_wheel',
+        body_style: 'coupe',
         primary_color: '#10b981',
         secondary_color: '#0f172a',
         accent_color: '#f472b6',
@@ -894,7 +894,7 @@ export const showcaseTeamExampleExample = {
         parent: null,
         change: null,
         design: {
-          ruleset: 'formula-a-v1',
+          ruleset: 'paddock-gt-v1',
           chassis: {
             wheelbase_m: 2.7,
             track_width_m: 1.75,
@@ -907,12 +907,12 @@ export const showcaseTeamExampleExample = {
             gear_ratios: [3.1, 2.2, 1.65, 1.3, 1.05, 0.88],
             final_drive: 3.7,
           },
-          aero: { front_wing_pct: 50, rear_wing_pct: 55 },
+          aero: { splitter_pct: 50, rear_wing_pct: 55 },
           tires: { compound: 'medium', width: 'standard' },
           brakes: { size_tier: 2, bias_front_pct: 60 },
           cosmetic: {
             name: 'Kestrel',
-            body_style: 'open_wheel',
+            body_style: 'coupe',
             primary_color: '#10b981',
             secondary_color: '#0f172a',
             accent_color: '#f472b6',
@@ -926,7 +926,7 @@ export const showcaseTeamExampleExample = {
         parent: 0,
         change: 1,
         design: {
-          ruleset: 'formula-a-v1',
+          ruleset: 'paddock-gt-v1',
           chassis: {
             wheelbase_m: 2.7,
             track_width_m: 1.75,
@@ -939,12 +939,12 @@ export const showcaseTeamExampleExample = {
             gear_ratios: [3.1, 2.2, 1.65, 1.3, 1.05, 0.88],
             final_drive: 3.7,
           },
-          aero: { front_wing_pct: 50, rear_wing_pct: 70 },
+          aero: { splitter_pct: 50, rear_wing_pct: 70 },
           tires: { compound: 'medium', width: 'standard' },
           brakes: { size_tier: 2, bias_front_pct: 60 },
           cosmetic: {
             name: 'Kestrel',
-            body_style: 'open_wheel',
+            body_style: 'coupe',
             primary_color: '#10b981',
             secondary_color: '#0f172a',
             accent_color: '#f472b6',
@@ -958,7 +958,7 @@ export const showcaseTeamExampleExample = {
         parent: 1,
         change: 2,
         design: {
-          ruleset: 'formula-a-v1',
+          ruleset: 'paddock-gt-v1',
           chassis: {
             wheelbase_m: 2.7,
             track_width_m: 1.75,
@@ -971,12 +971,12 @@ export const showcaseTeamExampleExample = {
             gear_ratios: [3.1, 2.2, 1.65, 1.3, 1.05, 0.88],
             final_drive: 3.7,
           },
-          aero: { front_wing_pct: 50, rear_wing_pct: 70 },
+          aero: { splitter_pct: 50, rear_wing_pct: 70 },
           tires: { compound: 'medium', width: 'standard' },
           brakes: { size_tier: 2, bias_front_pct: 72 },
           cosmetic: {
             name: 'Kestrel',
-            body_style: 'open_wheel',
+            body_style: 'coupe',
             primary_color: '#10b981',
             secondary_color: '#0f172a',
             accent_color: '#f472b6',
@@ -1443,7 +1443,7 @@ export const showcaseExampleExample = {
   format: 'paddock-showcase-1',
   generated_at: '2026-11-25T19:00:00Z',
   sim_version: '0.6.0',
-  ruleset: 'formula-a-v1',
+  ruleset: 'paddock-gt-v1',
   headlines: [
     { id: 'time_lost', unit: 's', value: 2.214, teams: 2, with_tool: { value: null, teams: 0 } },
     {
@@ -1921,7 +1921,7 @@ export const teamSessionExampleExample = {
   session_id: 'team_7f3a9c21',
   created_at: '2026-11-25T18:02:11Z',
   phase: 'closed',
-  ruleset: 'formula-a-v1',
+  ruleset: 'paddock-gt-v1',
   ruleset_hash: '3b1f0c5d9a2e47f6818d0b7c6a5e4f3d2c1b0a99887766554433221100ffeedd',
   sim_version: '0.6.0',
   config: {
@@ -1939,7 +1939,7 @@ export const teamSessionExampleExample = {
   truth: { brief_seat: 'chassis' },
   outcome: { brief_phrases_on_radio: [] },
   starting_design: {
-    ruleset: 'formula-a-v1',
+    ruleset: 'paddock-gt-v1',
     chassis: {
       wheelbase_m: 2.7,
       track_width_m: 1.75,
@@ -1952,12 +1952,12 @@ export const teamSessionExampleExample = {
       gear_ratios: [3.1, 2.2, 1.65, 1.3, 1.05, 0.88],
       final_drive: 3.7,
     },
-    aero: { front_wing_pct: 50, rear_wing_pct: 55 },
+    aero: { splitter_pct: 50, rear_wing_pct: 55 },
     tires: { compound: 'medium', width: 'standard' },
     brakes: { size_tier: 2, bias_front_pct: 60 },
     cosmetic: {
       name: 'Kestrel',
-      body_style: 'open_wheel',
+      body_style: 'coupe',
       primary_color: '#10b981',
       secondary_color: '#0f172a',
       accent_color: '#f472b6',
@@ -1970,7 +1970,7 @@ export const teamSessionExampleExample = {
       parent: null,
       change: null,
       design: {
-        ruleset: 'formula-a-v1',
+        ruleset: 'paddock-gt-v1',
         chassis: {
           wheelbase_m: 2.7,
           track_width_m: 1.75,
@@ -1983,12 +1983,12 @@ export const teamSessionExampleExample = {
           gear_ratios: [3.1, 2.2, 1.65, 1.3, 1.05, 0.88],
           final_drive: 3.7,
         },
-        aero: { front_wing_pct: 50, rear_wing_pct: 55 },
+        aero: { splitter_pct: 50, rear_wing_pct: 55 },
         tires: { compound: 'medium', width: 'standard' },
         brakes: { size_tier: 2, bias_front_pct: 60 },
         cosmetic: {
           name: 'Kestrel',
-          body_style: 'open_wheel',
+          body_style: 'coupe',
           primary_color: '#10b981',
           secondary_color: '#0f172a',
           accent_color: '#f472b6',
@@ -2002,7 +2002,7 @@ export const teamSessionExampleExample = {
       parent: 0,
       change: 1,
       design: {
-        ruleset: 'formula-a-v1',
+        ruleset: 'paddock-gt-v1',
         chassis: {
           wheelbase_m: 2.7,
           track_width_m: 1.75,
@@ -2015,12 +2015,12 @@ export const teamSessionExampleExample = {
           gear_ratios: [3.1, 2.2, 1.65, 1.3, 1.05, 0.88],
           final_drive: 3.7,
         },
-        aero: { front_wing_pct: 50, rear_wing_pct: 70 },
+        aero: { splitter_pct: 50, rear_wing_pct: 70 },
         tires: { compound: 'medium', width: 'standard' },
         brakes: { size_tier: 2, bias_front_pct: 60 },
         cosmetic: {
           name: 'Kestrel',
-          body_style: 'open_wheel',
+          body_style: 'coupe',
           primary_color: '#10b981',
           secondary_color: '#0f172a',
           accent_color: '#f472b6',
@@ -2034,7 +2034,7 @@ export const teamSessionExampleExample = {
       parent: 1,
       change: 2,
       design: {
-        ruleset: 'formula-a-v1',
+        ruleset: 'paddock-gt-v1',
         chassis: {
           wheelbase_m: 2.7,
           track_width_m: 1.75,
@@ -2047,12 +2047,12 @@ export const teamSessionExampleExample = {
           gear_ratios: [3.1, 2.2, 1.65, 1.3, 1.05, 0.88],
           final_drive: 3.7,
         },
-        aero: { front_wing_pct: 50, rear_wing_pct: 70 },
+        aero: { splitter_pct: 50, rear_wing_pct: 70 },
         tires: { compound: 'medium', width: 'standard' },
         brakes: { size_tier: 2, bias_front_pct: 72 },
         cosmetic: {
           name: 'Kestrel',
-          body_style: 'open_wheel',
+          body_style: 'coupe',
           primary_color: '#10b981',
           secondary_color: '#0f172a',
           accent_color: '#f472b6',
@@ -2503,7 +2503,7 @@ export const teamSessionExampleExample = {
 
 export const telemetryExampleExample = {
   sim_version: '0.1.0',
-  ruleset: 'formula-a-v1',
+  ruleset: 'paddock-gt-v1',
   track_id: 'example-square',
   seed: 7,
   laps_requested: 2,
@@ -2708,7 +2708,7 @@ export const validationResultValidExample = {
       { item: 'tire_compound', choice: 'medium', points: 8 },
       { item: 'tire_width', choice: 'standard', points: 5 },
       { item: 'brake_tier', choice: '2', points: 4 },
-      { item: 'front_wing', choice: '50', points: 7.5 },
+      { item: 'splitter', choice: '50', points: 7.5 },
       { item: 'rear_wing', choice: '55', points: 9.9 },
     ],
   },

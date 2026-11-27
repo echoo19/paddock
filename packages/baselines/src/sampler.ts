@@ -103,7 +103,7 @@ export function drawUnconstrained(rng: Rng, rs: Ruleset): Design {
       gear_ratios: gearing.gear_ratios,
       final_drive: gearing.final_drive,
     },
-    aero: { front_wing_pct: u('front_wing_pct'), rear_wing_pct: u('rear_wing_pct') },
+    aero: { splitter_pct: u('splitter_pct'), rear_wing_pct: u('rear_wing_pct') },
     tires: { compound: rng.pick(COMPOUNDS), width: rng.pick(TIRE_WIDTHS) },
     brakes: { size_tier: i('brake_tier'), bias_front_pct: u('brake_bias_front_pct') },
   };

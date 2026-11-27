@@ -1,0 +1,233 @@
+{
+  "id": "paddock-gt-v1",
+  "version": 1,
+  "name": "Paddock GT v1",
+  "description": "The v1 GT ruleset: closed-body cars with a front splitter and a rear wing. One car runs every track on a 100 point budget.",
+  "budget_cap": 100,
+  "min_mass_kg": 610,
+  "limits": {
+    "wheelbase_m": [2.2, 3.2],
+    "track_width_m": [1.5, 2],
+    "weight_dist_front_pct": [40, 60],
+    "roll_stiffness_front_pct": [30, 70],
+    "engine_tier": [1, 5],
+    "gear_count": [1, 6],
+    "gear_ratio": [0.5, 5],
+    "final_drive": [2, 6],
+    "splitter_pct": [0, 100],
+    "rear_wing_pct": [0, 100],
+    "brake_tier": [1, 3],
+    "brake_bias_front_pct": [50, 75]
+  },
+  "costs": {
+    "engine_tier": [6, 14, 24, 36, 50],
+    "drivetrain": {
+      "FWD": 0,
+      "RWD": 3,
+      "AWD": 12
+    },
+    "tire_compound": {
+      "soft": 14,
+      "medium": 6,
+      "hard": 0
+    },
+    "tire_width": {
+      "narrow": 0,
+      "standard": 4,
+      "wide": 9
+    },
+    "brake_tier": [0, 4, 9],
+    "splitter_per_pct": 0.1,
+    "rear_wing_per_pct": 0.12
+  },
+  "components": {
+    "environment": {
+      "gravity_ms2": 9.81,
+      "air_density_kgm3": 1.225,
+      "off_track_grip_scale": 0.6,
+      "off_track_drag_n_per_ms": 30,
+      "off_track_drag_max_g": 7,
+      "track_limits_penalty_s": 5
+    },
+    "chassis": {
+      "base_mass_kg": 300,
+      "mass_per_m_wheelbase_kg": 30,
+      "mass_per_m_track_width_kg": 40,
+      "cg_height_m": 0.3,
+      "wheel_radius_m": 0.33,
+      "yaw_inertia_factor": 1.5,
+      "max_steer_rad": 0.4,
+      "load_transfer_time_s": 0.05
+    },
+    "engines": [
+      {
+        "tier": 1,
+        "mass_kg": 85,
+        "idle_rpm": 1000,
+        "redline_rpm": 8000,
+        "torque_curve": [
+          [1000, 90],
+          [3000, 128],
+          [5000, 150],
+          [6500, 146],
+          [7500, 132],
+          [8000, 120]
+        ]
+      },
+      {
+        "tier": 2,
+        "mass_kg": 100,
+        "idle_rpm": 1000,
+        "redline_rpm": 8000,
+        "torque_curve": [
+          [1000, 120],
+          [3000, 170],
+          [5000, 200],
+          [6500, 194],
+          [7500, 176],
+          [8000, 160]
+        ]
+      },
+      {
+        "tier": 3,
+        "mass_kg": 118,
+        "idle_rpm": 1000,
+        "redline_rpm": 8000,
+        "torque_curve": [
+          [1000, 156],
+          [3000, 221],
+          [5000, 260],
+          [6500, 252],
+          [7500, 229],
+          [8000, 208]
+        ]
+      },
+      {
+        "tier": 4,
+        "mass_kg": 138,
+        "idle_rpm": 1000,
+        "redline_rpm": 8000,
+        "torque_curve": [
+          [1000, 198],
+          [3000, 281],
+          [5000, 330],
+          [6500, 320],
+          [7500, 290],
+          [8000, 264]
+        ]
+      },
+      {
+        "tier": 5,
+        "mass_kg": 160,
+        "idle_rpm": 1000,
+        "redline_rpm": 8000,
+        "torque_curve": [
+          [1000, 246],
+          [3000, 349],
+          [5000, 410],
+          [6500, 398],
+          [7500, 361],
+          [8000, 328]
+        ]
+      }
+    ],
+    "gearbox": {
+      "shift_time_s": 0.12,
+      "mass_per_gear_kg": 5
+    },
+    "drivetrains": {
+      "FWD": {
+        "mass_kg": 35,
+        "efficiency": 0.93,
+        "front_torque_pct": 100
+      },
+      "RWD": {
+        "mass_kg": 45,
+        "efficiency": 0.92,
+        "front_torque_pct": 0
+      },
+      "AWD": {
+        "mass_kg": 75,
+        "efficiency": 0.89,
+        "front_torque_pct": 40
+      }
+    },
+    "tire_compounds": {
+      "soft": {
+        "mu_peak": 1.65,
+        "wear_rate": 0.012,
+        "grip_loss_at_full_wear": 0.25
+      },
+      "medium": {
+        "mu_peak": 1.5,
+        "wear_rate": 0.007,
+        "grip_loss_at_full_wear": 0.2
+      },
+      "hard": {
+        "mu_peak": 1.38,
+        "wear_rate": 0.004,
+        "grip_loss_at_full_wear": 0.15
+      }
+    },
+    "tire_widths": {
+      "narrow": {
+        "width_m": 0.22,
+        "mu_scale": 0.96,
+        "nominal_load_n": 1400,
+        "load_sensitivity": 0.035,
+        "mass_kg": 36,
+        "cd_a": 0.04
+      },
+      "standard": {
+        "width_m": 0.28,
+        "mu_scale": 1,
+        "nominal_load_n": 1600,
+        "load_sensitivity": 0.028,
+        "mass_kg": 44,
+        "cd_a": 0.07
+      },
+      "wide": {
+        "width_m": 0.34,
+        "mu_scale": 1.035,
+        "nominal_load_n": 1800,
+        "load_sensitivity": 0.022,
+        "mass_kg": 54,
+        "cd_a": 0.11
+      }
+    },
+    "tire_model": {
+      "peak_slip_angle_rad": 0.1,
+      "sliding_mu_ratio": 0.85,
+      "peak_slip_ratio": 0.1,
+      "load_factor_floor": 0.5,
+      "slide_onset_band": 0.1
+    },
+    "brakes": [
+      {
+        "tier": 1,
+        "mass_kg": 14,
+        "max_force_n": 9000
+      },
+      {
+        "tier": 2,
+        "mass_kg": 20,
+        "max_force_n": 13000
+      },
+      {
+        "tier": 3,
+        "mass_kg": 28,
+        "max_force_n": 18000
+      }
+    ],
+    "aero": {
+      "body_cd_a": 0.62,
+      "body_cl_a": 0.35,
+      "body_cd_a_per_m_track_width": 0.18,
+      "splitter_cl_a_max": 1.3,
+      "splitter_cd_a_max": 0.22,
+      "rear_wing_cl_a_max": 1.7,
+      "rear_wing_cd_a_max": 0.38,
+      "body_cop_front_pct": 45
+    }
+  }
+}

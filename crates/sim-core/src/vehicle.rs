@@ -2,7 +2,7 @@
 //!
 //! ```
 //! use sim_core::{CarSpec, CarState, Controls, Design, Ruleset, DT};
-//! # let ruleset: Ruleset = serde_json::from_str(include_str!("../../../rules/formula-a-v1.json")).unwrap();
+//! # let ruleset: Ruleset = serde_json::from_str(include_str!("../../../rules/paddock-gt-v1.json")).unwrap();
 //! # let design: Design = serde_json::from_str(include_str!("../../../schemas/examples/design.reference.json")).unwrap();
 //! let spec = CarSpec::new(&design, &ruleset).unwrap();
 //! // On the origin, facing +x, at rest.

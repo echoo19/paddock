@@ -95,7 +95,7 @@ fn top_speed_design(
     let mut d = base_design();
     set(&mut d, "/powertrain/engine_tier", json!(tier));
     set(&mut d, "/powertrain/drivetrain", json!(drivetrain));
-    set(&mut d, "/aero/front_wing_pct", json!(fw));
+    set(&mut d, "/aero/splitter_pct", json!(fw));
     set(&mut d, "/aero/rear_wing_pct", json!(rw));
     set(&mut d, "/tires/width", json!(width));
     set(&mut d, "/tires/compound", json!("hard"));
@@ -106,10 +106,10 @@ fn top_speed_design(
 
 #[test]
 fn item1_top_speed_within_2pct_of_drag_limited_value() {
-    // (label, tier, drivetrain, front wing, rear wing, tire width, track width, top-gear scale)
+    // (label, tier, drivetrain, front splitter, rear wing, tire width, track width, top-gear scale)
     let cases = [
         (
-            "T1 tier1 RWD no wings",
+            "T1 tier1 RWD no aero",
             1,
             "RWD",
             0.0,
@@ -119,7 +119,7 @@ fn item1_top_speed_within_2pct_of_drag_limited_value() {
             1.0,
         ),
         (
-            "T2 tier5 RWD no wings",
+            "T2 tier5 RWD no aero",
             5,
             "RWD",
             0.0,
@@ -129,7 +129,7 @@ fn item1_top_speed_within_2pct_of_drag_limited_value() {
             1.0,
         ),
         (
-            "T3 tier3 AWD full wings",
+            "T3 tier3 AWD full aero",
             3,
             "AWD",
             100.0,
@@ -139,7 +139,7 @@ fn item1_top_speed_within_2pct_of_drag_limited_value() {
             1.0,
         ),
         (
-            "T4 tier4 FWD 40/60 wings",
+            "T4 tier4 FWD 40/60 aero",
             4,
             "FWD",
             40.0,
@@ -333,6 +333,8 @@ struct BrakeRun {
     audit: Audit,
     /// (time at the end of the step, speed at the start, deceleration during the step).
     trace: Vec<(f64, f64, f64)>,
+    /// Mean tire wear (front pair, rear pair) at the start of each step of `trace`.
+    wear: Vec<[f64; 2]>,
 }
 
 /// Constant brake `beta`, no throttle, wheels straight, from `v0` until the car stops.
@@ -343,6 +345,7 @@ fn run_brake(spec: &CarSpec, model: &Model, v0: f64, beta: f64) -> BrakeRun {
     let mut any_lock = false;
     let mut audit = Audit::default();
     let mut trace = Vec::new();
+    let mut wear = Vec::new();
     while car.speed_ms() > 1e-3 && t < 60.0 {
         let v = car.speed_ms();
         let (x0, y0) = (car.x, car.y);
@@ -360,6 +363,10 @@ fn run_brake(spec: &CarSpec, model: &Model, v0: f64, beta: f64) -> BrakeRun {
         any_lock |= out.lockup;
         audit.check(model, v, wear_before, &out);
         trace.push((t, v, -out.ax_body_ms2));
+        wear.push([
+            0.5 * (wear_before[0] + wear_before[1]),
+            0.5 * (wear_before[2] + wear_before[3]),
+        ]);
     }
     assert!(car.speed_ms() <= 1e-3, "car did not stop within 60 s");
     BrakeRun {
@@ -369,6 +376,7 @@ fn run_brake(spec: &CarSpec, model: &Model, v0: f64, beta: f64) -> BrakeRun {
         any_lock,
         audit,
         trace,
+        wear,
     }
 }
 
@@ -395,7 +403,7 @@ type BrakeCase = (
     f64,
 );
 
-/// (label, front wing, rear wing, brake tier, bias, compound, width, engine tier, drivetrain,
+/// (label, front splitter, rear wing, brake tier, bias, compound, width, engine tier, drivetrain,
 /// weight front %). B6 and B7 are set up so no wheel locks in the steady state (closed form).
 const BRAKE_CASES: [BrakeCase; 7] = [
     (
@@ -487,7 +495,7 @@ const BRAKE_CASES: [BrakeCase; 7] = [
 fn brake_design(case: &BrakeCase) -> Value {
     let (_, fw, rw, brake, bias, compound, width, tier, dt, wd) = *case;
     let mut d = base_design();
-    set(&mut d, "/aero/front_wing_pct", json!(fw));
+    set(&mut d, "/aero/splitter_pct", json!(fw));
     set(&mut d, "/aero/rear_wing_pct", json!(rw));
     set(&mut d, "/brakes/size_tier", json!(brake));
     set(&mut d, "/brakes/bias_front_pct", json!(bias));
@@ -731,19 +739,115 @@ fn corner_sweep(spec: &CarSpec, model: &Model, v_target: f64) -> CornerSweep {
     }
 }
 
+/// Steady cornering held by a yaw-rate controller instead of a fixed steer angle. A car whose
+/// rear axle saturates first can be open-loop unstable before its grip limit: at a fixed steer
+/// it spins before reaching the steady state the gate asks about, although that steady state
+/// exists and a driver holds it. Here the target lateral acceleration `A` rises in steps of
+/// 0.05 m/s^2; at each the steer is a PI loop on the yaw rate `A / V`, the throttle the same
+/// PI speed hold as the sweep. A point counts when speed, yaw rate and body slip angle were all
+/// steady over the last 0.5 s of a 2.5 s hold and neither input was saturated, so `V * r` is
+/// the centripetal acceleration. Every step goes through the first-principles audit.
+fn corner_hold(spec: &CarSpec, model: &Model, v_target: f64, from: f64, to: f64) -> CornerSweep {
+    let mut car = CarState::new(spec, 0.0, 0.0, 0.0, v_target);
+    let (mut iv, mut ir) = (0.0_f64, 0.0_f64);
+    let (kp_r, ki_r) = (1.0, 3.0);
+    let mut best = CornerPoint::default();
+    let mut points = 0;
+    let mut ended_by_spin = false;
+    let mut audit = Audit::default();
+    let hold = (2.5 / DT).round() as usize;
+    let window = (0.5 / DT).round() as usize;
+    let mut a = from;
+    'targets: while a <= to {
+        let r_target = a / v_target;
+        let (mut lat, mut ay, mut spd, mut steer_sum, mut beta_sum) = (0.0, 0.0, 0.0, 0.0, 0.0);
+        let (mut r_min, mut r_max) = (f64::INFINITY, f64::NEG_INFINITY);
+        let (mut v_min, mut v_max) = (f64::INFINITY, f64::NEG_INFINITY);
+        let (mut b_min, mut b_max) = (f64::INFINITY, f64::NEG_INFINITY);
+        let (mut shifted, mut saturated) = (false, false);
+        for i in 0..hold {
+            let err_v = v_target - car.speed_ms();
+            iv = (iv + err_v * DT).clamp(-0.5, 1.0 / 0.8);
+            let u = 0.6 * err_v + 0.8 * iv;
+            let err_r = r_target - car.yaw_rate;
+            ir = (ir + err_r * DT).clamp(-1.0, 1.0);
+            let steer = (kp_r * err_r + ki_r * ir).clamp(-1.0, 1.0);
+            let controls = Controls {
+                throttle: u.clamp(0.0, 1.0),
+                brake: (-u * 0.2).clamp(0.0, 1.0),
+                steer,
+            };
+            let v = car.speed_ms();
+            let wear_before = car.wear;
+            let out = car.step(spec, controls);
+            audit.check(model, v, wear_before, &out);
+            let (vxb, vyb) = car.body_velocity();
+            let beta = vyb.atan2(vxb);
+            if beta.abs() > 0.6 || car.speed_ms() < 0.7 * v_target {
+                ended_by_spin = true;
+                break 'targets;
+            }
+            if i >= hold - window {
+                let v = car.speed_ms();
+                lat += v * car.yaw_rate;
+                ay += out.ay_body_ms2;
+                spd += v;
+                steer_sum += steer;
+                beta_sum += beta;
+                r_min = r_min.min(car.yaw_rate);
+                r_max = r_max.max(car.yaw_rate);
+                v_min = v_min.min(v);
+                v_max = v_max.max(v);
+                b_min = b_min.min(beta);
+                b_max = b_max.max(beta);
+                shifted |= out.shifting;
+                saturated |= u >= 1.0 || steer.abs() >= 1.0;
+            }
+        }
+        let n = window as f64;
+        let point = CornerPoint {
+            steer: steer_sum / n,
+            lat_accel: lat / n,
+            ay_body: ay / n,
+            speed: spd / n,
+            beta: beta_sum / n,
+        };
+        let r_mean = 0.5 * (r_min + r_max);
+        let steady = (point.speed - v_target).abs() < 0.005 * v_target
+            && (v_max - v_min) < 0.005 * v_target
+            && (r_max - r_min) < 0.01 * r_mean.abs() + 1e-3
+            && (b_max - b_min) < 0.002
+            && !shifted
+            && !saturated;
+        if steady {
+            points += 1;
+            if point.lat_accel > best.lat_accel {
+                best = point;
+            }
+        }
+        a += 0.05;
+    }
+    CornerSweep {
+        best,
+        points,
+        ended_by_spin,
+        audit,
+    }
+}
+
 struct CornerCase {
     label: &'static str,
-    /// Run on the zero-lift test ruleset (no downforce at all with the wings at 0).
+    /// Run on the zero-lift test ruleset (no downforce at all with the aero at 0).
     zero_lift: bool,
     drivetrain: &'static str,
     tier: u8,
-    wings: (f64, f64),
+    aero: (f64, f64),
     speed: f64,
     weight_front: f64,
     roll_front: f64,
 }
 
-/// (label, zero lift, drivetrain, engine tier, wings, speed, weight front %, roll front %).
+/// (label, zero lift, drivetrain, engine tier, aero, speed, weight front %, roll front %).
 type CornerRow = (
     &'static str,
     bool,
@@ -756,13 +860,13 @@ type CornerRow = (
 );
 
 const fn corner(row: CornerRow) -> CornerCase {
-    let (label, zero_lift, drivetrain, tier, wings, speed, weight_front, roll_front) = row;
+    let (label, zero_lift, drivetrain, tier, aero, speed, weight_front, roll_front) = row;
     CornerCase {
         label,
         zero_lift,
         drivetrain,
         tier,
-        wings,
+        aero,
         speed,
         weight_front,
         roll_front,
@@ -771,7 +875,7 @@ const fn corner(row: CornerRow) -> CornerCase {
 
 const CORNER_CASES: [CornerCase; 9] = [
     corner((
-        "K1 RWD no wings 25 m/s",
+        "K1 RWD no aero 25 m/s",
         false,
         "RWD",
         3,
@@ -791,7 +895,7 @@ const CORNER_CASES: [CornerCase; 9] = [
         50.0,
     )),
     corner((
-        "K3 FWD no wings 25 m/s",
+        "K3 FWD no aero 25 m/s",
         false,
         "FWD",
         3,
@@ -821,7 +925,7 @@ const CORNER_CASES: [CornerCase; 9] = [
         70.0,
     )),
     corner((
-        "K6 RWD no wings rear-lim",
+        "K6 RWD no aero rear-lim",
         false,
         "RWD",
         3,
@@ -896,8 +1000,8 @@ fn item3_steady_state_cornering_within_5pct() {
         }
         set(&mut d, "/powertrain/drivetrain", json!(case.drivetrain));
         set(&mut d, "/powertrain/engine_tier", json!(case.tier));
-        set(&mut d, "/aero/front_wing_pct", json!(case.wings.0));
-        set(&mut d, "/aero/rear_wing_pct", json!(case.wings.1));
+        set(&mut d, "/aero/splitter_pct", json!(case.aero.0));
+        set(&mut d, "/aero/rear_wing_pct", json!(case.aero.1));
         set(
             &mut d,
             "/chassis/weight_dist_front_pct",
@@ -920,7 +1024,10 @@ fn item3_steady_state_cornering_within_5pct() {
         let (refined_old, _) = model.corner_limit_refined_v020(v);
         let total = model.corner_limit_total_grip(v);
         let sweep = corner_sweep(&spec, &model, v);
+        let held = corner_hold(&spec, &model, v, 0.6 * refined, 1.1 * total);
         let sim = sweep.best.lat_accel;
+        let sim_held = held.best.lat_accel;
+        let err_held = rel_err(sim_held, refined);
         let err_plain = rel_err(sim, plain);
         let err_refined = rel_err(sim, refined);
         let err_old = rel_err(sim, refined_old);
@@ -938,6 +1045,16 @@ fn item3_steady_state_cornering_within_5pct() {
             total,
             sweep.points,
             sweep.audit.max_force_ratio,
+        );
+        println!(
+            "    yaw-rate hold: {:.3} m/s^2 ({:+.2}% from refined), steer {:.3}, beta {:.4} rad, \
+             {} steady points, spin-ended {}",
+            sim_held,
+            err_held * 100.0,
+            held.best.steer,
+            held.best.beta,
+            held.points,
+            held.ended_by_spin,
         );
         let (delta, need) = model.corner_need(v, refined);
         println!(
@@ -970,29 +1087,72 @@ fn item3_steady_state_cornering_within_5pct() {
         }
 
         assert!(sweep.points >= 20, "{}: too few steady points", case.label);
+        assert!(
+            held.points >= 10,
+            "{}: too few steady points under the yaw-rate hold",
+            case.label
+        );
         // Physics ceiling: never more lateral force than all four tires' friction.
         assert!(
             sim <= total * 1.005,
             "{}: corners beyond total tire grip",
             case.label
         );
-        // (d): no downforce at all on the zero-lift ruleset with the wings at 0.
+        assert!(
+            sim_held <= total * 1.005,
+            "{}: corners beyond total tire grip under the yaw-rate hold",
+            case.label
+        );
+        // (d): no downforce at all on the zero-lift ruleset with the aero at 0.
         if case.zero_lift {
             assert_eq!(
                 sweep.audit.max_downforce_n, 0.0,
                 "{}: downforce must be exactly zero",
                 case.label
             );
+            assert_eq!(
+                held.audit.max_downforce_n, 0.0,
+                "{}: downforce must be exactly zero under the yaw-rate hold",
+                case.label
+            );
         } else {
             assert!(sweep.audit.max_downforce_n > 0.0);
         }
-        // The gate item: within 5% of the grip-and-load prediction of the documented model.
+        // The gate item: the steady state, held by the yaw-rate controller, is within 5% of the
+        // grip-and-load prediction of the documented model.
         assert!(
-            err_refined.abs() <= 0.05,
-            "{}: {:.2}% from the grip-and-load prediction",
+            err_held.abs() <= 0.05,
+            "{}: {:.2}% from the grip-and-load prediction under the yaw-rate hold",
             case.label,
-            err_refined * 100.0
+            err_held * 100.0
         );
+        // The fixed-steer sweep is held to the same 5% wherever it reaches the limit. A sweep
+        // that ends in a spin met an unstable car before the limit; it is reported, and it
+        // still may not exceed the prediction by more than 5%.
+        if sweep.ended_by_spin {
+            assert!(
+                err_refined <= 0.05,
+                "{}: {:.2}% above the grip-and-load prediction",
+                case.label,
+                err_refined * 100.0
+            );
+            if err_refined < -0.05 {
+                outside_plain.push(format!(
+                    "{}: the fixed-steer sweep spun at {:.2}% from the prediction; the car is \
+                     open-loop unstable before its limit, and the yaw-rate hold reaches {:+.2}%",
+                    case.label,
+                    err_refined * 100.0,
+                    err_held * 100.0
+                ));
+            }
+        } else {
+            assert!(
+                err_refined.abs() <= 0.05,
+                "{}: {:.2}% from the grip-and-load prediction",
+                case.label,
+                err_refined * 100.0
+            );
+        }
     }
     for note in &outside_plain {
         println!("  NOTE {note}");
@@ -1026,12 +1186,12 @@ fn fp_c_drive_force_at_steady_speed_shifts_load_rearward_by_the_couple() {
         ),
         held(
             &top_speed_design(3, "AWD", 100.0, 100.0, "wide", 2.0, 1.0),
-            "T3 top speed AWD wings",
+            "T3 top speed AWD aero",
             None,
         ),
         held(
             &top_speed_design(4, "FWD", 40.0, 60.0, "standard", 1.6, 1.0),
-            "T4 top speed FWD wings",
+            "T4 top speed FWD aero",
             None,
         ),
         held(&base_design(), "base held at 40 m/s", Some(40.0)),
@@ -1127,7 +1287,7 @@ fn fp_c_drive_force_at_steady_speed_shifts_load_rearward_by_the_couple() {
     assert!(worst < 1e-6, "coasting moved {worst} N of load");
 }
 
-/// (d) With both wings at 0 on the zero-lift ruleset, no downforce at any speed, on either
+/// (d) With the splitter and wing at 0 on the zero-lift ruleset, no downforce at any speed, on either
 /// axle, exactly. (The cornering cases K1z, K3z, K6z check the same on every step of item 3.)
 #[test]
 fn fp_d_zero_lift_ruleset_and_zero_wings_give_exactly_zero_downforce() {
@@ -1159,7 +1319,7 @@ fn fp_d_zero_lift_ruleset_and_zero_wings_give_exactly_zero_downforce() {
     // The base ruleset's body lift is not zero, so the variant is what makes the case clean.
     assert!(common::num(&common::rules_json(), "/components/aero/body_cl_a") > 0.0);
     println!(
-        "\n(d) zero-lift variant, wings 0, 90 m/s start, 30 s weaving: Df = Dr = 0 on every step"
+        "\n(d) zero-lift variant, aero 0, 90 m/s start, 30 s weaving: Df = Dr = 0 on every step"
     );
 }
 
@@ -1288,13 +1448,23 @@ fn fp_e_constant_braking_has_no_limit_cycle() {
             // explains (0.2% of A allowed for the grid and the finite step).
             let mut fit: f64 = 0.0;
             let mut excess: f64 = 0.0;
-            for &(t, v, a) in &run.trace {
+            let mut worst = (0.0, 0.0, 0.0, 0.0);
+            for (&(t, v, a), &[wear_f, wear_r]) in run.trace.iter().zip(&run.wear) {
                 if t < 0.5 || v < 3.0 {
                     continue;
                 }
-                let (target, lag) = steady.at(v);
+                // The documented steady state on the tires as worn as they are at this step:
+                // a locked stop on soft tires wears them by a few percent, and the simulator
+                // grips less for it (PHYSICS.md section 5). The lag allowance is the fresh
+                // model's; wear changes far more slowly than the load transfer.
+                let (_, lag) = steady.at(v);
+                let target = model.brake_decel_worn(v, beta, wear_f, wear_r);
                 fit = fit.max((a - target).abs() / target);
-                excess = excess.max((a - target).abs() - lag - 0.002 * target);
+                let e = (a - target).abs() - lag - 0.002 * target;
+                if e > excess {
+                    worst = (v, a, target, lag);
+                }
+                excess = excess.max(e);
             }
             println!(
                 "{:<27} {:>5.3} {:>6.3} {:>6.3} {:>5} {:>9.2e} {:>6} {:>8.3} {:>9.4}",
@@ -1308,6 +1478,13 @@ fn fp_e_constant_braking_has_no_limit_cycle() {
                 fit * 100.0,
                 excess
             );
+            if excess > 0.0 {
+                println!(
+                    "    worst at {:.2} m/s: simulated {:.4} m/s^2, documented steady state {:.4}, \
+                     lag allowance {:.4}",
+                    worst.0, worst.1, worst.2, worst.3
+                );
+            }
             assert!(n > 100, "{}: too short a run to judge", case.0);
             if run.audit.onset_steps > 0 {
                 onset_runs += 1;

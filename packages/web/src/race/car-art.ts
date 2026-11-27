@@ -9,7 +9,7 @@
  * What comes from the design (DESIGN.md, "Cars"):
  * - length and the axles from the wheelbase; width and the arches from the
  *   track width and the tire width
- * - the splitter's depth and the dive planes from the front wing
+ * - the splitter's depth and the dive planes from the front splitter
  * - the swan-neck rear wing's chord and span from the rear wing (no wing at
  *   0%, a ducktail lip instead)
  * - a GT body variant from the body style, and a livery layout from the
@@ -68,10 +68,10 @@ export type BodyVariant = (typeof BODY_VARIANTS)[number];
 
 /** Body style (design.cosmetic.body_style) to the GT body drawn for it. */
 export const VARIANT_OF: Record<string, BodyVariant> = {
-  open_wheel: 'classic',
-  prototype: 'endurance',
+  coupe: 'classic',
+  endurance: 'endurance',
   wedge: 'wedge',
-  roadster: 'fastback',
+  fastback: 'fastback',
 };
 
 /**
@@ -307,10 +307,10 @@ const SHAPES: Record<
 export function gtModel(design: Design, body?: CarBody): GtModel {
   const wb = design.chassis.wheelbase_m;
   const tireW = TIRE_WIDTH_M[design.tires.width];
-  const fw = Math.min(100, Math.max(0, design.aero.front_wing_pct));
+  const fw = Math.min(100, Math.max(0, design.aero.splitter_pct));
   const rw = Math.min(100, Math.max(0, design.aero.rear_wing_pct));
   const c = design.cosmetic ?? {};
-  const variant = VARIANT_OF[c.body_style ?? 'open_wheel'] ?? 'classic';
+  const variant = VARIANT_OF[c.body_style ?? 'coupe'] ?? 'classic';
   const axles = axleOffsets(design, body);
   const xF = axles.front;
   const xR = axles.rear;

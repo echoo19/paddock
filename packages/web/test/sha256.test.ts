@@ -30,7 +30,7 @@ describe('ruleset hash', () => {
     version: '0.1.0',
     sim_version: '0.3.0',
     sim_backend: 'wasm',
-    ruleset: 'formula-a-v1',
+    ruleset: 'paddock-gt-v1',
     ruleset_hash: FIXTURE_RULESET_HASH,
     protocol: 'paddock-standard-v1',
     benchmark_locked: false,
@@ -52,9 +52,9 @@ describe('ruleset hash', () => {
         problems: [
           {
             kind: 'ruleset',
-            id: 'formula-a-v1',
+            id: 'paddock-gt-v1',
             message:
-              'rules/formula-a-v1.json differs from the ruleset this data directory was created with.',
+              'rules/paddock-gt-v1.json differs from the ruleset this data directory was created with.',
             detected_at: '2026-11-24T08:00:00.000Z',
           },
           {

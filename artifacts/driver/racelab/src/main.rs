@@ -47,7 +47,7 @@ fn read_json(rel: &str) -> Value {
 }
 
 fn ruleset() -> Ruleset {
-    serde_json::from_value(read_json("rules/formula-a-v1.json")).unwrap()
+    serde_json::from_value(read_json("rules/paddock-gt-v1.json")).unwrap()
 }
 
 fn reference() -> Value {
@@ -327,7 +327,7 @@ fn random_design_value(rng: &mut Rng, r: &Ruleset) -> Value {
             "final_drive": range(rng, l.final_drive),
         },
         "aero": {
-            "front_wing_pct": range(rng, l.front_wing_pct),
+            "splitter_pct": range(rng, l.splitter_pct),
             "rear_wing_pct": range(rng, l.rear_wing_pct),
         },
         "tires": {
@@ -376,7 +376,7 @@ fn short(v: &Value) -> String {
             .as_array()
             .map_or(0, |a| a.len()),
         v["powertrain"]["final_drive"],
-        v["aero"]["front_wing_pct"],
+        v["aero"]["splitter_pct"],
         v["aero"]["rear_wing_pct"],
         v["tires"]["compound"].as_str().unwrap_or(""),
         v["tires"]["width"].as_str().unwrap_or(""),
@@ -807,17 +807,17 @@ fn cmd_trace(car: &str, track_name: &str, laps: u32, from: f64, to: f64, every: 
 // Races
 // ---------------------------------------------------------------------------------------------
 
-/// The race gate's field (driver race tests): the reference with wings and final drive nudged.
+/// The race gate's field (driver race tests): the reference with aero and final drive nudged.
 fn variant(i: usize) -> Value {
     let mut d = reference();
     let f = i as f64;
-    d["aero"]["front_wing_pct"] = json!(40.0 + (f * 7.0) % 25.0);
+    d["aero"]["splitter_pct"] = json!(40.0 + (f * 7.0) % 25.0);
     d["aero"]["rear_wing_pct"] = json!(45.0 + (f * 5.0) % 25.0);
     d["powertrain"]["final_drive"] = json!(3.5 + (f * 0.07) % 0.5);
     d
 }
 
-/// Seven unlike cars, each with its wings set (from a grid of legal values) so its theoretical
+/// Seven unlike cars, each with its aero set (from a grid of legal values) so its theoretical
 /// lap on `t` is as close as it gets to the reference's: a field of equal pace and different
 /// strengths.
 fn mixed_field(r: &Ruleset, t: &TrackModel) -> Vec<Value> {
@@ -841,7 +841,7 @@ fn mixed_field(r: &Ruleset, t: &TrackModel) -> Vec<Value> {
                     let rear = (front + rear_off).clamp(0.0, 100.0);
                     let d = patched(
                         &base,
-                        &json!({ "aero": { "front_wing_pct": front, "rear_wing_pct": rear } }),
+                        &json!({ "aero": { "splitter_pct": front, "rear_wing_pct": rear } }),
                     );
                     if !validation(&d, r).0 {
                         continue;
@@ -859,11 +859,11 @@ fn mixed_field(r: &Ruleset, t: &TrackModel) -> Vec<Value> {
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Kind {
-    /// The race tests' fast car: engine 3-5, medium or hard, wings 20-80.
+    /// The race tests' fast car: engine 3-5, medium or hard, aero 20-80.
     Gate,
-    /// Power: engine 4-5, wings up to 60, narrow or standard hard or medium tires.
+    /// Power: engine 4-5, aero up to 60, narrow or standard hard or medium tires.
     Straight,
-    /// Grip: engine 2-4, wings 40 and up, medium, standard or wide.
+    /// Grip: engine 2-4, aero 40 and up, medium, standard or wide.
     Corner,
     /// The gate kind on soft tires only.
     Soft,
@@ -903,10 +903,10 @@ fn field_pace(field: &[Value], r: &Ruleset, track: &Track) -> f64 {
 /// run: the plan is a little optimistic).
 fn fast_car(kind: Kind, target: f64, r: &Ruleset, track: &Track, t: &TrackModel) -> Value {
     let mut cands: Vec<Value> = Vec::new();
-    let wings = |lo: i32, hi: i32| (lo..=hi).step_by(5).map(f64::from).collect::<Vec<f64>>();
+    let aero = |lo: i32, hi: i32| (lo..=hi).step_by(5).map(f64::from).collect::<Vec<f64>>();
     match kind {
         Kind::Gate | Kind::Soft => {
-            // Soft only for the worn-tire control: under formula A v1 a soft tire wears so fast
+            // Soft only for the worn-tire control: under Paddock GT v1 a soft tire wears so fast
             // that its fresh lap overstates its pace over a race.
             let compounds: &[&str] = if kind == Kind::Soft {
                 &["soft"]
@@ -915,13 +915,13 @@ fn fast_car(kind: Kind, target: f64, r: &Ruleset, track: &Track, t: &TrackModel)
             };
             for engine in [3, 4, 5] {
                 for compound in compounds {
-                    for w in wings(20, 80) {
+                    for w in aero(20, 80) {
                         for fd in FINAL_DRIVES {
                             cands.push(patched(
                                 &reference(),
                                 &json!({ "powertrain": { "engine_tier": engine, "final_drive": fd },
                                          "tires": { "compound": compound },
-                                         "aero": { "front_wing_pct": w, "rear_wing_pct": (w + 5.0).min(100.0) } }),
+                                         "aero": { "splitter_pct": w, "rear_wing_pct": (w + 5.0).min(100.0) } }),
                             ));
                         }
                     }
@@ -932,14 +932,14 @@ fn fast_car(kind: Kind, target: f64, r: &Ruleset, track: &Track, t: &TrackModel)
             for engine in [4, 5] {
                 for compound in ["hard", "medium"] {
                     for width in ["narrow", "standard"] {
-                        for w in wings(0, 60) {
+                        for w in aero(0, 60) {
                             for fd in FINAL_DRIVES {
                                 cands.push(patched(
                                     &reference(),
                                     &json!({ "powertrain": { "engine_tier": engine, "final_drive": fd },
                                              "tires": { "compound": compound, "width": width },
                                              "brakes": { "size_tier": 1 },
-                                             "aero": { "front_wing_pct": w, "rear_wing_pct": w } }),
+                                             "aero": { "splitter_pct": w, "rear_wing_pct": w } }),
                                 ));
                             }
                         }
@@ -951,13 +951,13 @@ fn fast_car(kind: Kind, target: f64, r: &Ruleset, track: &Track, t: &TrackModel)
             for engine in [2, 3, 4] {
                 for compound in ["medium"] {
                     for width in ["standard", "wide"] {
-                        for w in wings(40, 100) {
+                        for w in aero(40, 100) {
                             for fd in FINAL_DRIVES {
                                 cands.push(patched(
                                     &reference(),
                                     &json!({ "powertrain": { "engine_tier": engine, "final_drive": fd },
                                              "tires": { "compound": compound, "width": width },
-                                             "aero": { "front_wing_pct": w, "rear_wing_pct": w } }),
+                                             "aero": { "splitter_pct": w, "rear_wing_pct": w } }),
                                 ));
                             }
                         }
@@ -1101,7 +1101,7 @@ fn controls(r: &Ruleset) -> Vec<Fixture> {
                     let d = patched(
                         &reference(),
                         &json!({ "powertrain": { "engine_tier": engine }, "tires": { "compound": "soft" },
-                                 "aero": { "front_wing_pct": w, "rear_wing_pct": (w + 5).min(100) } }),
+                                 "aero": { "splitter_pct": w, "rear_wing_pct": (w + 5).min(100) } }),
                     );
                     if !validation(&d, r).0 {
                         continue;

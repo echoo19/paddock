@@ -353,11 +353,11 @@ export async function polish(
 }
 
 /**
- * Wings resized, in their current proportion, to spend exactly the budget
+ * Aero resized, in their current proportion, to spend exactly the budget
  * left by everything else (cut if over, grown if under, each capped at its
  * range). Null if the rest alone is over budget.
  */
-export function fitWings(d: Design, rs: Ruleset): Design | null {
+export function fitAero(d: Design, rs: Ruleset): Design | null {
   const x = structuredClone(d);
   const c = rs.costs;
   const rest =
@@ -368,16 +368,16 @@ export function fitWings(d: Design, rs: Ruleset): Design | null {
     (c.brake_tier[x.brakes.size_tier - 1] ?? 0);
   const avail = rs.budget_cap - rest - 1e-6;
   if (avail < 0) return null;
-  const [, fmax] = range(rs, 'front_wing_pct');
+  const [, fmax] = range(rs, 'splitter_pct');
   const [, rmax] = range(rs, 'rear_wing_pct');
-  let f = x.aero.front_wing_pct;
+  let f = x.aero.splitter_pct;
   let r = x.aero.rear_wing_pct;
   if (f + r <= 0) {
     f = 1;
     r = 1;
   }
   const cost = (k: number): number =>
-    Math.min(fmax, f * k) * c.front_wing_per_pct + Math.min(rmax, r * k) * c.rear_wing_per_pct;
+    Math.min(fmax, f * k) * c.splitter_per_pct + Math.min(rmax, r * k) * c.rear_wing_per_pct;
   // Largest k with cost(k) <= avail (cost is monotone in k).
   let lo = 0;
   let hi = 1e4;
@@ -386,7 +386,7 @@ export function fitWings(d: Design, rs: Ruleset): Design | null {
     if (cost(mid) <= avail) lo = mid;
     else hi = mid;
   }
-  x.aero.front_wing_pct = Math.floor(Math.min(fmax, f * lo) * 10) / 10;
+  x.aero.splitter_pct = Math.floor(Math.min(fmax, f * lo) * 10) / 10;
   x.aero.rear_wing_pct = Math.floor(Math.min(rmax, r * lo) * 10) / 10;
   return x;
 }
@@ -394,7 +394,7 @@ export function fitWings(d: Design, rs: Ruleset): Design | null {
 /**
  * Every single-parameter step from `d` at `step` (fraction of range): each
  * continuous parameter up and down, each discrete parameter to each other
- * value, the wings traded front for rear at constant spend, and the gearing
+ * value, the aero traded front for rear at constant spend, and the gearing
  * scaled, each effective gear moved on its own, its ends moved with the gears
  * between respaced, and its gear count changed. Only legal designs are
  * returned, in a fixed order.
@@ -405,10 +405,10 @@ export function neighbours(d: Design, step: number, rs: Ruleset): Design[] {
     const t = tidy(x, rs);
     if (isLegal(t, rs)) out.push(t);
   };
-  // A discrete change, plain and with the wings resized to spend the budget it frees or needs.
+  // A discrete change, plain and with the aero resized to spend the budget it frees or needs.
   const pushTrade = (x: Design): void => {
     push(x);
-    const w = fitWings(x, rs);
+    const w = fitAero(x, rs);
     if (w) push(w);
   };
   for (const p of CONTINUOUS_PARAMS) {
@@ -421,20 +421,20 @@ export function neighbours(d: Design, step: number, rs: Ruleset): Design[] {
       push(x);
     }
   }
-  // Wings traded front for rear (and back) at the same spend, so a design on the cap can rebalance.
+  // Aero traded front for rear (and back) at the same spend, so a design on the cap can rebalance.
   {
-    const cf = rs.costs.front_wing_per_pct;
+    const cf = rs.costs.splitter_per_pct;
     const cr = rs.costs.rear_wing_per_pct;
-    const [fl, fh] = range(rs, 'front_wing_pct');
+    const [fl, fh] = range(rs, 'splitter_pct');
     for (const dir of [-1, 1]) {
       const x = structuredClone(d);
       const df = dir * step * (fh - fl);
-      x.aero.front_wing_pct += df;
+      x.aero.splitter_pct += df;
       x.aero.rear_wing_pct -= cr > 0 ? (df * cf) / cr : df;
       // Round toward spending less, so the trade never pushes a capped design over.
-      x.aero.front_wing_pct = Math.floor(x.aero.front_wing_pct * 10 + 1e-9) / 10;
+      x.aero.splitter_pct = Math.floor(x.aero.splitter_pct * 10 + 1e-9) / 10;
       x.aero.rear_wing_pct = Math.floor(x.aero.rear_wing_pct * 10 + 1e-9) / 10;
-      if (x.aero.front_wing_pct >= 0 && x.aero.rear_wing_pct >= 0) push(x);
+      if (x.aero.splitter_pct >= 0 && x.aero.rear_wing_pct >= 0) push(x);
     }
   }
   const [elo, ehi] = range(rs, 'engine_tier');

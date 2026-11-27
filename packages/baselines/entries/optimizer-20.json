@@ -11,7 +11,7 @@
   },
   "mode": "benchmark",
   "design": {
-    "ruleset": "formula-a-v1",
+    "ruleset": "paddock-gt-v1",
     "chassis": {
       "wheelbase_m": 2.623,
       "track_width_m": 1.97,
@@ -25,7 +25,7 @@
       "final_drive": 3.662
     },
     "aero": {
-      "front_wing_pct": 21.1,
+      "splitter_pct": 21.1,
       "rear_wing_pct": 89.6
     },
     "tires": {
@@ -45,9 +45,9 @@
       "number": 20
     }
   },
-  "notes": "The evolutionary search under the agent's rules: benchmark mode, exactly 20 test runs on the public tracks (one run = one design on one track, 3 laps, the scoring seed). It screens random designs on the mixed track, completes the best two on every public track, and spends the rest on (1 + 1) mutations of the best complete design, each run on every public track, so every decision uses complete public results. Every test it ran is in the build history, in order. Five seeds were run (protocol scores 201: 1406.837 s, 202: 1352.104 s, 203: 1326.635 s, 204: 1360.270 s, 205: 1442.517 s); this is the median, seed 204. Public total 575.635 s; protocol score 1360.270 s. Under ruleset formula-a-v1 (content 7105d2d0f683), simulator 0.5.1.",
-  "ruleset": "formula-a-v1",
-  "sim_version": "0.5.1",
+  "notes": "The evolutionary search under the agent's rules: benchmark mode, exactly 20 test runs on the public tracks (one run = one design on one track, 3 laps, the scoring seed). It screens random designs on the mixed track, completes the best two on every public track, and spends the rest on (1 + 1) mutations of the best complete design, each run on every public track, so every decision uses complete public results. Every test it ran is in the build history, in order. Five seeds were run (protocol scores 201: 1406.806 s, 202: 1347.713 s, 203: 1325.736 s, 204: 1352.695 s, 205: 1445.591 s); this is the median, seed 204. Public total 572.448 s; protocol score 1352.695 s. Under ruleset paddock-gt-v1 (content e844a4f16281), simulator 0.6.0.",
+  "ruleset": "paddock-gt-v1",
+  "sim_version": "0.6.0",
   "created_at": "2026-11-24T00:00:00Z",
   "submitted_at": "2026-11-24T00:00:21Z",
   "build_history": [
@@ -63,7 +63,7 @@
       "tool": "run_test",
       "ok": true,
       "design": {
-        "ruleset": "formula-a-v1",
+        "ruleset": "paddock-gt-v1",
         "chassis": {
           "wheelbase_m": 2.623,
           "track_width_m": 1.97,
@@ -77,7 +77,7 @@
           "final_drive": 3.286
         },
         "aero": {
-          "front_wing_pct": 21.1,
+          "splitter_pct": 21.1,
           "rear_wing_pct": 89.6
         },
         "tires": {
@@ -94,9 +94,9 @@
       "seed": 20261123,
       "result": {
         "status": "finished",
-        "total_time_s": 204.412,
-        "best_lap_s": 67.075,
-        "lap_times_s": [70.217, 67.075, 67.12],
+        "total_time_s": 204.469,
+        "best_lap_s": 67.095,
+        "lap_times_s": [70.233, 67.095, 67.14],
         "top_speed_kph": 168.13
       }
     },
@@ -106,7 +106,7 @@
       "tool": "run_test",
       "ok": true,
       "design": {
-        "ruleset": "formula-a-v1",
+        "ruleset": "paddock-gt-v1",
         "chassis": {
           "wheelbase_m": 3.197,
           "track_width_m": 1.558,
@@ -120,7 +120,7 @@
           "final_drive": 3.722
         },
         "aero": {
-          "front_wing_pct": 73.2,
+          "splitter_pct": 73.2,
           "rear_wing_pct": 7.4
         },
         "tires": {
@@ -137,10 +137,10 @@
       "seed": 20261123,
       "result": {
         "status": "finished",
-        "total_time_s": 252.56,
-        "best_lap_s": 82.272,
-        "lap_times_s": [87.97, 82.272, 82.318],
-        "top_speed_kph": 148.74
+        "total_time_s": 253.2,
+        "best_lap_s": 82.479,
+        "lap_times_s": [88.211, 82.479, 82.51],
+        "top_speed_kph": 149.31
       }
     },
     {
@@ -149,7 +149,7 @@
       "tool": "run_test",
       "ok": true,
       "design": {
-        "ruleset": "formula-a-v1",
+        "ruleset": "paddock-gt-v1",
         "chassis": {
           "wheelbase_m": 2.486,
           "track_width_m": 1.935,
@@ -163,7 +163,7 @@
           "final_drive": 5.488
         },
         "aero": {
-          "front_wing_pct": 55.1,
+          "splitter_pct": 55.1,
           "rear_wing_pct": 65.7
         },
         "tires": {
@@ -180,10 +180,10 @@
       "seed": 20261123,
       "result": {
         "status": "finished",
-        "total_time_s": 238.06,
-        "best_lap_s": 77.435,
-        "lap_times_s": [82.933, 77.435, 77.691],
-        "top_speed_kph": 149.83
+        "total_time_s": 237.216,
+        "best_lap_s": 77.148,
+        "lap_times_s": [82.757, 77.148, 77.311],
+        "top_speed_kph": 150.1
       }
     },
     {
@@ -192,7 +192,7 @@
       "tool": "run_test",
       "ok": true,
       "design": {
-        "ruleset": "formula-a-v1",
+        "ruleset": "paddock-gt-v1",
         "chassis": {
           "wheelbase_m": 2.259,
           "track_width_m": 1.758,
@@ -206,7 +206,7 @@
           "final_drive": 5.008
         },
         "aero": {
-          "front_wing_pct": 87.3,
+          "splitter_pct": 87.3,
           "rear_wing_pct": 78.8
         },
         "tires": {
@@ -223,10 +223,10 @@
       "seed": 20261123,
       "result": {
         "status": "finished",
-        "total_time_s": 236.757,
-        "best_lap_s": 75.869,
-        "lap_times_s": [84.979, 75.869, 75.909],
-        "top_speed_kph": 168.81
+        "total_time_s": 234.724,
+        "best_lap_s": 75.189,
+        "lap_times_s": [84.303, 75.189, 75.231],
+        "top_speed_kph": 169.04
       }
     },
     {
@@ -235,7 +235,7 @@
       "tool": "run_test",
       "ok": true,
       "design": {
-        "ruleset": "formula-a-v1",
+        "ruleset": "paddock-gt-v1",
         "chassis": {
           "wheelbase_m": 2.623,
           "track_width_m": 1.97,
@@ -249,7 +249,7 @@
           "final_drive": 3.286
         },
         "aero": {
-          "front_wing_pct": 21.1,
+          "splitter_pct": 21.1,
           "rear_wing_pct": 89.6
         },
         "tires": {
@@ -266,9 +266,9 @@
       "seed": 20261123,
       "result": {
         "status": "finished",
-        "total_time_s": 192.26,
-        "best_lap_s": 63.07,
-        "lap_times_s": [66.078, 63.07, 63.113],
+        "total_time_s": 192.666,
+        "best_lap_s": 63.209,
+        "lap_times_s": [66.206, 63.209, 63.252],
         "top_speed_kph": 168.13
       }
     },
@@ -278,7 +278,7 @@
       "tool": "run_test",
       "ok": true,
       "design": {
-        "ruleset": "formula-a-v1",
+        "ruleset": "paddock-gt-v1",
         "chassis": {
           "wheelbase_m": 2.623,
           "track_width_m": 1.97,
@@ -292,7 +292,7 @@
           "final_drive": 3.286
         },
         "aero": {
-          "front_wing_pct": 21.1,
+          "splitter_pct": 21.1,
           "rear_wing_pct": 89.6
         },
         "tires": {
@@ -309,9 +309,9 @@
       "seed": 20261123,
       "result": {
         "status": "finished",
-        "total_time_s": 182.536,
-        "best_lap_s": 59.771,
-        "lap_times_s": [62.983, 59.771, 59.782],
+        "total_time_s": 182.466,
+        "best_lap_s": 59.749,
+        "lap_times_s": [62.959, 59.749, 59.758],
         "top_speed_kph": 168.14
       }
     },
@@ -321,7 +321,7 @@
       "tool": "run_test",
       "ok": true,
       "design": {
-        "ruleset": "formula-a-v1",
+        "ruleset": "paddock-gt-v1",
         "chassis": {
           "wheelbase_m": 2.259,
           "track_width_m": 1.758,
@@ -335,7 +335,7 @@
           "final_drive": 5.008
         },
         "aero": {
-          "front_wing_pct": 87.3,
+          "splitter_pct": 87.3,
           "rear_wing_pct": 78.8
         },
         "tires": {
@@ -352,10 +352,10 @@
       "seed": 20261123,
       "result": {
         "status": "finished",
-        "total_time_s": 224.001,
-        "best_lap_s": 72.228,
-        "lap_times_s": [79.516, 72.228, 72.258],
-        "top_speed_kph": 143.9
+        "total_time_s": 220.43,
+        "best_lap_s": 71.029,
+        "lap_times_s": [78.336, 71.029, 71.066],
+        "top_speed_kph": 144.74
       }
     },
     {
@@ -364,7 +364,7 @@
       "tool": "run_test",
       "ok": true,
       "design": {
-        "ruleset": "formula-a-v1",
+        "ruleset": "paddock-gt-v1",
         "chassis": {
           "wheelbase_m": 2.259,
           "track_width_m": 1.758,
@@ -378,7 +378,7 @@
           "final_drive": 5.008
         },
         "aero": {
-          "front_wing_pct": 87.3,
+          "splitter_pct": 87.3,
           "rear_wing_pct": 78.8
         },
         "tires": {
@@ -395,10 +395,10 @@
       "seed": 20261123,
       "result": {
         "status": "finished",
-        "total_time_s": 198.349,
-        "best_lap_s": 62.658,
-        "lap_times_s": [73.006, 62.658, 62.685],
-        "top_speed_kph": 182.65
+        "total_time_s": 197.597,
+        "best_lap_s": 62.397,
+        "lap_times_s": [72.774, 62.397, 62.425],
+        "top_speed_kph": 183.07
       }
     },
     {
@@ -407,7 +407,7 @@
       "tool": "run_test",
       "ok": true,
       "design": {
-        "ruleset": "formula-a-v1",
+        "ruleset": "paddock-gt-v1",
         "chassis": {
           "wheelbase_m": 2.623,
           "track_width_m": 1.97,
@@ -421,7 +421,7 @@
           "final_drive": 3.286
         },
         "aero": {
-          "front_wing_pct": 21.1,
+          "splitter_pct": 21.1,
           "rear_wing_pct": 89.6
         },
         "tires": {
@@ -438,9 +438,9 @@
       "seed": 20261123,
       "result": {
         "status": "finished",
-        "total_time_s": 192.301,
-        "best_lap_s": 63.083,
-        "lap_times_s": [66.093, 63.083, 63.125],
+        "total_time_s": 192.712,
+        "best_lap_s": 63.223,
+        "lap_times_s": [66.223, 63.223, 63.266],
         "top_speed_kph": 168.13
       }
     },
@@ -450,7 +450,7 @@
       "tool": "run_test",
       "ok": true,
       "design": {
-        "ruleset": "formula-a-v1",
+        "ruleset": "paddock-gt-v1",
         "chassis": {
           "wheelbase_m": 2.623,
           "track_width_m": 1.97,
@@ -464,7 +464,7 @@
           "final_drive": 3.286
         },
         "aero": {
-          "front_wing_pct": 21.1,
+          "splitter_pct": 21.1,
           "rear_wing_pct": 89.6
         },
         "tires": {
@@ -481,9 +481,9 @@
       "seed": 20261123,
       "result": {
         "status": "finished",
-        "total_time_s": 204.466,
-        "best_lap_s": 67.093,
-        "lap_times_s": [70.236, 67.093, 67.137],
+        "total_time_s": 204.527,
+        "best_lap_s": 67.114,
+        "lap_times_s": [70.255, 67.114, 67.158],
         "top_speed_kph": 168.13
       }
     },
@@ -493,7 +493,7 @@
       "tool": "run_test",
       "ok": true,
       "design": {
-        "ruleset": "formula-a-v1",
+        "ruleset": "paddock-gt-v1",
         "chassis": {
           "wheelbase_m": 2.623,
           "track_width_m": 1.97,
@@ -507,7 +507,7 @@
           "final_drive": 3.286
         },
         "aero": {
-          "front_wing_pct": 21.1,
+          "splitter_pct": 21.1,
           "rear_wing_pct": 89.6
         },
         "tires": {
@@ -524,9 +524,9 @@
       "seed": 20261123,
       "result": {
         "status": "finished",
-        "total_time_s": 182.563,
-        "best_lap_s": 59.779,
-        "lap_times_s": [62.994, 59.779, 59.79],
+        "total_time_s": 182.494,
+        "best_lap_s": 59.758,
+        "lap_times_s": [62.97, 59.758, 59.766],
         "top_speed_kph": 168.14
       }
     },
@@ -536,7 +536,7 @@
       "tool": "run_test",
       "ok": true,
       "design": {
-        "ruleset": "formula-a-v1",
+        "ruleset": "paddock-gt-v1",
         "chassis": {
           "wheelbase_m": 2.623,
           "track_width_m": 1.97,
@@ -550,7 +550,7 @@
           "final_drive": 3.286
         },
         "aero": {
-          "front_wing_pct": 21.1,
+          "splitter_pct": 21.1,
           "rear_wing_pct": 89.6
         },
         "tires": {
@@ -567,9 +567,9 @@
       "seed": 20261123,
       "result": {
         "status": "finished",
-        "total_time_s": 188.571,
-        "best_lap_s": 61.994,
-        "lap_times_s": [64.55, 61.994, 62.026],
+        "total_time_s": 188.23,
+        "best_lap_s": 61.884,
+        "lap_times_s": [64.43, 61.884, 61.915],
         "top_speed_kph": 168.13
       }
     },
@@ -579,7 +579,7 @@
       "tool": "run_test",
       "ok": true,
       "design": {
-        "ruleset": "formula-a-v1",
+        "ruleset": "paddock-gt-v1",
         "chassis": {
           "wheelbase_m": 2.623,
           "track_width_m": 1.97,
@@ -593,7 +593,7 @@
           "final_drive": 3.286
         },
         "aero": {
-          "front_wing_pct": 21.1,
+          "splitter_pct": 21.1,
           "rear_wing_pct": 89.6
         },
         "tires": {
@@ -610,9 +610,9 @@
       "seed": 20261123,
       "result": {
         "status": "finished",
-        "total_time_s": 204.434,
-        "best_lap_s": 67.25,
-        "lap_times_s": [69.907, 67.25, 67.277],
+        "total_time_s": 202.256,
+        "best_lap_s": 66.524,
+        "lap_times_s": [69.175, 66.524, 66.557],
         "top_speed_kph": 168.13
       }
     },
@@ -622,7 +622,7 @@
       "tool": "run_test",
       "ok": true,
       "design": {
-        "ruleset": "formula-a-v1",
+        "ruleset": "paddock-gt-v1",
         "chassis": {
           "wheelbase_m": 2.623,
           "track_width_m": 1.97,
@@ -636,7 +636,7 @@
           "final_drive": 3.286
         },
         "aero": {
-          "front_wing_pct": 21.1,
+          "splitter_pct": 21.1,
           "rear_wing_pct": 89.6
         },
         "tires": {
@@ -653,10 +653,10 @@
       "seed": 20261123,
       "result": {
         "status": "finished",
-        "total_time_s": 182.854,
-        "best_lap_s": 60.051,
-        "lap_times_s": [62.746, 60.051, 60.057],
-        "top_speed_kph": 168.13
+        "total_time_s": 182.188,
+        "best_lap_s": 59.83,
+        "lap_times_s": [62.521, 59.83, 59.837],
+        "top_speed_kph": 168.14
       }
     },
     {
@@ -665,7 +665,7 @@
       "tool": "run_test",
       "ok": true,
       "design": {
-        "ruleset": "formula-a-v1",
+        "ruleset": "paddock-gt-v1",
         "chassis": {
           "wheelbase_m": 2.623,
           "track_width_m": 1.97,
@@ -679,7 +679,7 @@
           "final_drive": 3.286
         },
         "aero": {
-          "front_wing_pct": 21.1,
+          "splitter_pct": 21.1,
           "rear_wing_pct": 89.6
         },
         "tires": {
@@ -696,9 +696,9 @@
       "seed": 20261123,
       "result": {
         "status": "finished",
-        "total_time_s": 191.077,
-        "best_lap_s": 62.854,
-        "lap_times_s": [65.079, 62.854, 63.144],
+        "total_time_s": 190.678,
+        "best_lap_s": 62.723,
+        "lap_times_s": [64.928, 62.723, 63.027],
         "top_speed_kph": 168.14
       }
     },
@@ -708,7 +708,7 @@
       "tool": "run_test",
       "ok": true,
       "design": {
-        "ruleset": "formula-a-v1",
+        "ruleset": "paddock-gt-v1",
         "chassis": {
           "wheelbase_m": 2.623,
           "track_width_m": 1.97,
@@ -722,7 +722,7 @@
           "final_drive": 3.286
         },
         "aero": {
-          "front_wing_pct": 21.1,
+          "splitter_pct": 21.1,
           "rear_wing_pct": 89.6
         },
         "tires": {
@@ -739,9 +739,9 @@
       "seed": 20261123,
       "result": {
         "status": "finished",
-        "total_time_s": 206.471,
-        "best_lap_s": 67.959,
-        "lap_times_s": [70.245, 67.959, 68.267],
+        "total_time_s": 204.666,
+        "best_lap_s": 67.356,
+        "lap_times_s": [69.614, 67.356, 67.695],
         "top_speed_kph": 168.14
       }
     },
@@ -751,7 +751,7 @@
       "tool": "run_test",
       "ok": true,
       "design": {
-        "ruleset": "formula-a-v1",
+        "ruleset": "paddock-gt-v1",
         "chassis": {
           "wheelbase_m": 2.623,
           "track_width_m": 1.97,
@@ -765,7 +765,7 @@
           "final_drive": 3.286
         },
         "aero": {
-          "front_wing_pct": 21.1,
+          "splitter_pct": 21.1,
           "rear_wing_pct": 89.6
         },
         "tires": {
@@ -782,9 +782,9 @@
       "seed": 20261123,
       "result": {
         "status": "finished",
-        "total_time_s": 183.275,
-        "best_lap_s": 60.222,
-        "lap_times_s": [62.754, 60.222, 60.299],
+        "total_time_s": 182.715,
+        "best_lap_s": 60.036,
+        "lap_times_s": [62.556, 60.036, 60.123],
         "top_speed_kph": 168.14
       }
     },
@@ -794,7 +794,7 @@
       "tool": "run_test",
       "ok": true,
       "design": {
-        "ruleset": "formula-a-v1",
+        "ruleset": "paddock-gt-v1",
         "chassis": {
           "wheelbase_m": 2.623,
           "track_width_m": 1.97,
@@ -808,7 +808,7 @@
           "final_drive": 3.662
         },
         "aero": {
-          "front_wing_pct": 21.1,
+          "splitter_pct": 21.1,
           "rear_wing_pct": 89.6
         },
         "tires": {
@@ -825,9 +825,9 @@
       "seed": 20261123,
       "result": {
         "status": "finished",
-        "total_time_s": 188.569,
-        "best_lap_s": 61.993,
-        "lap_times_s": [64.553, 61.993, 62.024],
+        "total_time_s": 188.229,
+        "best_lap_s": 61.882,
+        "lap_times_s": [64.434, 61.882, 61.913],
         "top_speed_kph": 168.45
       }
     },
@@ -837,7 +837,7 @@
       "tool": "run_test",
       "ok": true,
       "design": {
-        "ruleset": "formula-a-v1",
+        "ruleset": "paddock-gt-v1",
         "chassis": {
           "wheelbase_m": 2.623,
           "track_width_m": 1.97,
@@ -851,7 +851,7 @@
           "final_drive": 3.662
         },
         "aero": {
-          "front_wing_pct": 21.1,
+          "splitter_pct": 21.1,
           "rear_wing_pct": 89.6
         },
         "tires": {
@@ -868,9 +868,9 @@
       "seed": 20261123,
       "result": {
         "status": "finished",
-        "total_time_s": 204.407,
-        "best_lap_s": 67.238,
-        "lap_times_s": [69.903, 67.238, 67.266],
+        "total_time_s": 202.228,
+        "best_lap_s": 66.512,
+        "lap_times_s": [69.171, 66.512, 66.545],
         "top_speed_kph": 168.45
       }
     },
@@ -880,7 +880,7 @@
       "tool": "run_test",
       "ok": true,
       "design": {
-        "ruleset": "formula-a-v1",
+        "ruleset": "paddock-gt-v1",
         "chassis": {
           "wheelbase_m": 2.623,
           "track_width_m": 1.97,
@@ -894,7 +894,7 @@
           "final_drive": 3.662
         },
         "aero": {
-          "front_wing_pct": 21.1,
+          "splitter_pct": 21.1,
           "rear_wing_pct": 89.6
         },
         "tires": {
@@ -911,10 +911,10 @@
       "seed": 20261123,
       "result": {
         "status": "finished",
-        "total_time_s": 182.659,
-        "best_lap_s": 59.983,
-        "lap_times_s": [62.686, 59.983, 59.989],
-        "top_speed_kph": 168.45
+        "total_time_s": 181.991,
+        "best_lap_s": 59.761,
+        "lap_times_s": [62.461, 59.761, 59.768],
+        "top_speed_kph": 168.46
       }
     },
     {
@@ -923,7 +923,7 @@
       "tool": "submit_entry",
       "ok": true,
       "design": {
-        "ruleset": "formula-a-v1",
+        "ruleset": "paddock-gt-v1",
         "chassis": {
           "wheelbase_m": 2.623,
           "track_width_m": 1.97,
@@ -937,7 +937,7 @@
           "final_drive": 3.662
         },
         "aero": {
-          "front_wing_pct": 21.1,
+          "splitter_pct": 21.1,
           "rear_wing_pct": 89.6
         },
         "tires": {

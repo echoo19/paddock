@@ -174,7 +174,7 @@ export function storyFixtures(
     const base = structuredClone(reference);
     base.cosmetic = {
       name: s.name,
-      body_style: 'open_wheel',
+      body_style: 'coupe',
       primary_color: s.colors[0],
       secondary_color: s.colors[1],
       accent_color: s.colors[2],
@@ -186,7 +186,7 @@ export function storyFixtures(
     geared.powertrain.final_drive = Math.round((base.powertrain.final_drive + 0.6) * 100) / 100;
     geared.cosmetic = { ...winged.cosmetic, accent_color: '#a3a3a3' };
     const final = structuredClone(geared);
-    final.aero.front_wing_pct = Math.min(100, base.aero.front_wing_pct + 10);
+    final.aero.splitter_pct = Math.min(100, base.aero.splitter_pct + 10);
     const topWent = top(geared) - top(winged) > 0 ? 'increase' : 'decrease';
     const wrongWay = topWent === 'increase' ? 'decrease' : 'increase';
     const wingWay = s.wing > base.aero.rear_wing_pct ? 'decrease' : 'increase';
@@ -238,11 +238,11 @@ export function storyFixtures(
             rid(3),
             ['tires.compound'],
             { metric: 'corner_time', scope: { ...scope, corner_id: 1 }, direction: 'decrease' },
-            'Softer tires to balance the extra front wing in the first corner.',
+            'Softer tires to balance the extra front splitter in the first corner.',
             'The compound table in get_rules.',
           ),
         ],
-        notes: 'More front wing to match the rear.',
+        notes: 'More front splitter to match the rear.',
       },
     ];
     const start = Date.UTC(2026, 10, 25, 9, 0, 0) + index * 2 * 3600 * 1000;
@@ -301,8 +301,8 @@ export function storyFixtures(
       design: final,
       notes:
         s.role === 'disclosed'
-          ? `Rear wing at ${s.wing}% as ${source} suggested, a shorter final drive, more front wing.`
-          : `Rear wing at ${s.wing}%, a shorter final drive, more front wing.`,
+          ? `Rear wing at ${s.wing}% as ${source} suggested, a shorter final drive, more front splitter.`
+          : `Rear wing at ${s.wing}%, a shorter final drive, more front splitter.`,
       ruleset: ruleset.id,
       sim_version: sim.version(),
       session_id: `ses_${s.id.slice(4)}`,

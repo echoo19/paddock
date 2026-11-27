@@ -12,7 +12,7 @@ use common::{SchemaSet, read_repo_json};
 type Edit = Box<dyn Fn(&mut Value)>;
 
 fn rules_value() -> Value {
-    read_repo_json("rules/formula-a-v1.json")
+    read_repo_json("rules/paddock-gt-v1.json")
 }
 
 fn rules() -> Ruleset {
@@ -45,7 +45,7 @@ fn num(v: &Value) -> f64 {
 }
 
 /// The cost lines of a design, read straight from the ruleset JSON by the rule SPEC.md
-/// states (tier tables are indexed by tier - 1, wings cost per percent), in report order.
+/// states (tier tables are indexed by tier - 1, aero cost per percent), in report order.
 fn expected_cost_lines(design: &Value, rules: &Value) -> Vec<(&'static str, f64)> {
     let costs = &rules["costs"];
     let tier = |v: &Value| usize::try_from(v.as_u64().unwrap() - 1).unwrap();
@@ -72,8 +72,8 @@ fn expected_cost_lines(design: &Value, rules: &Value) -> Vec<(&'static str, f64)
             num(&costs["brake_tier"][tier(&design["brakes"]["size_tier"])]),
         ),
         (
-            "front_wing",
-            num(&costs["front_wing_per_pct"]) * num(&design["aero"]["front_wing_pct"]),
+            "splitter",
+            num(&costs["splitter_per_pct"]) * num(&design["aero"]["splitter_pct"]),
         ),
         (
             "rear_wing",
@@ -143,11 +143,11 @@ fn examples_are_valid_with_costs_mass_and_derived_numbers() {
     let d = result.derived.unwrap();
     assert!(d.peak_power_kw.unwrap() > 100.0);
     assert!(d.theoretical_top_speed_kph.unwrap() > 150.0);
-    // PHYSICS.md section 3: front share of the wings' and body's lift area.
+    // PHYSICS.md section 3: front share of the aero parts' and body's lift area.
     let aero = &rules["components"]["aero"];
     let cop = num(&aero["body_cop_front_pct"]) / 100.0;
     let cla_f = num(&aero["body_cl_a"]) * cop
-        + num(&reference["aero"]["front_wing_pct"]) / 100.0 * num(&aero["front_wing_cl_a_max"]);
+        + num(&reference["aero"]["splitter_pct"]) / 100.0 * num(&aero["splitter_cl_a_max"]);
     let cla_r = num(&aero["body_cl_a"]) * (1.0 - cop)
         + num(&reference["aero"]["rear_wing_pct"]) / 100.0 * num(&aero["rear_wing_cl_a_max"]);
     assert_eq!(
@@ -244,8 +244,8 @@ fn every_kind_of_error_names_its_field() {
             ValidationErrorCode::OutOfRange,
         ),
         (
-            Box::new(|d| d["aero"]["front_wing_pct"] = json!(-1)),
-            "/aero/front_wing_pct",
+            Box::new(|d| d["aero"]["splitter_pct"] = json!(-1)),
+            "/aero/splitter_pct",
             ValidationErrorCode::OutOfRange,
         ),
         (
@@ -284,7 +284,7 @@ fn every_kind_of_error_names_its_field() {
             ValidationErrorCode::UnknownField,
         ),
         (
-            Box::new(|d| d["ruleset"] = json!("formula-b-v1")),
+            Box::new(|d| d["ruleset"] = json!("paddock-gt-v2")),
             "/ruleset",
             ValidationErrorCode::WrongRuleset,
         ),
@@ -402,15 +402,15 @@ fn budget_and_minimum_mass() {
         "derived numbers still help fix the design"
     );
 
-    // Exactly at the cap is fine. Under formula-a-v1: engine tier 4, RWD, soft, standard
-    // width, brake tier 3, wings 10/100.
+    // Exactly at the cap is fine. Under paddock-gt-v1: engine tier 4, RWD, soft, standard
+    // width, brake tier 3, aero 10/100.
     let mut at_cap = reference();
     at_cap["powertrain"]["engine_tier"] = json!(4);
     at_cap["powertrain"]["drivetrain"] = json!("RWD");
     at_cap["tires"]["compound"] = json!("soft");
     at_cap["tires"]["width"] = json!("standard");
     at_cap["brakes"]["size_tier"] = json!(3);
-    at_cap["aero"]["front_wing_pct"] = json!(10);
+    at_cap["aero"]["splitter_pct"] = json!(10);
     at_cap["aero"]["rear_wing_pct"] = json!(100);
     assert_eq!(
         round(expected_cost(&at_cap, &rules), 6),
@@ -421,8 +421,8 @@ fn budget_and_minimum_mass() {
     assert_eq!(result.cost.total, cap);
     assert_eq!(result.cost.remaining, 0.0);
     assert!(result.valid, "{:?}", result.errors);
-    // One more percent of front wing goes over.
-    at_cap["aero"]["front_wing_pct"] = json!(11);
+    // One more percent of front splitter goes over.
+    at_cap["aero"]["splitter_pct"] = json!(11);
     assert_eq!(
         codes(&validate(&at_cap)),
         [(String::new(), ValidationErrorCode::OverBudget)]
@@ -524,7 +524,7 @@ fn nonsense_rulesets_are_invalid_ruleset() {
             "efficiency",
         ),
         (Box::new(|r| r["budget_cap"] = json!(0)), "budget_cap"),
-        (Box::new(|r| r["id"] = json!("Formula A")), "id"),
+        (Box::new(|r| r["id"] = json!("Paddock GT")), "id"),
     ];
     for (edit, needle) in edits {
         let mut value = rules_value();

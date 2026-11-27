@@ -8,7 +8,7 @@ import { createSim, resolveSim, simBackendFromEnv } from '../src/index.js';
 
 const repoRoot = join(import.meta.dirname, '..', '..', '..');
 const ruleset = JSON.parse(
-  readFileSync(join(repoRoot, 'rules', 'formula-a-v1.json'), 'utf8'),
+  readFileSync(join(repoRoot, 'rules', 'paddock-gt-v1.json'), 'utf8'),
 ) as Ruleset;
 
 describe('simulator backend selection', () => {
@@ -21,7 +21,7 @@ describe('simulator backend selection', () => {
   it('the stub backend validates designs against the ruleset', () => {
     const sim = createSim('stub');
     expect(sim.version()).toBe('0.0.0-stub');
-    const result = sim.validateDesign({ ruleset: 'formula-a-v1' }, ruleset);
+    const result = sim.validateDesign({ ruleset: 'paddock-gt-v1' }, ruleset);
     expect(result.valid).toBe(false);
     expect(result.errors.map((e) => e.field)).toEqual([
       '/chassis',

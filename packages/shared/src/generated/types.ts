@@ -41,7 +41,7 @@ export type Parameter =
   | 'powertrain.drivetrain'
   | 'powertrain.gear_ratios'
   | 'powertrain.final_drive'
-  | 'aero.front_wing_pct'
+  | 'aero.splitter_pct'
   | 'aero.rear_wing_pct'
   | 'tires.compound'
   | 'tires.width'
@@ -691,13 +691,13 @@ export interface Scope {
   corner_id?: number;
 }
 /**
- * A car design. Agents submit this document. Percent fields are 0-100 numbers, not fractions. Ranges here are the hard limits of ruleset formula-a-v1; the budget cap and minimum mass are checked by validate_design.
+ * A car design. Agents submit this document. Percent fields are 0-100 numbers, not fractions. Ranges here are the hard limits of ruleset paddock-gt-v1; the budget cap and minimum mass are checked by validate_design.
  */
 export interface Design {
   /**
    * Ruleset id this design targets.
    */
-  ruleset: 'formula-a-v1';
+  ruleset: 'paddock-gt-v1';
   chassis: {
     /**
      * Distance between axles. Short rotates quickly, long is stable at speed.
@@ -734,11 +734,14 @@ export interface Design {
      */
     final_drive: number;
   };
+  /**
+   * GT aero: a front splitter with dive planes and a rear wing on a closed body.
+   */
   aero: {
     /**
-     * Front wing size, 0 (none) to 100 (max). Downforce vs. drag, and front aero balance.
+     * Front splitter and dive planes, 0 (none) to 100 (max). Downforce vs. drag, and front aero balance.
      */
-    front_wing_pct: number;
+    splitter_pct: number;
     /**
      * Rear wing size, 0 (none) to 100 (max). Downforce vs. drag, and rear aero balance.
      */
@@ -769,7 +772,10 @@ export interface Design {
    */
   cosmetic?: {
     name?: string;
-    body_style?: 'open_wheel' | 'prototype' | 'wedge' | 'roadster';
+    /**
+     * Closed GT body shape. Cosmetic only: it changes the drawing, not the physics.
+     */
+    body_style?: 'coupe' | 'endurance' | 'wedge' | 'fastback';
     primary_color?: Color;
     secondary_color?: Color;
     accent_color?: Color;
@@ -1262,7 +1268,7 @@ export interface Ruleset {
     gear_count: Range;
     gear_ratio: Range;
     final_drive: Range;
-    front_wing_pct: Range;
+    splitter_pct: Range;
     rear_wing_pct: Range;
     brake_tier: Range;
     brake_bias_front_pct: Range;
@@ -1301,9 +1307,9 @@ export interface Ruleset {
      */
     brake_tier: [number, number, number];
     /**
-     * Points per percent of front wing.
+     * Points per percent of front splitter.
      */
-    front_wing_per_pct: number;
+    splitter_per_pct: number;
     /**
      * Points per percent of rear wing.
      */
@@ -1542,11 +1548,11 @@ export interface Ruleset {
     };
     aero: {
       /**
-       * Drag area (m^2) of the body at the minimum track width, no wings.
+       * Drag area (m^2) of the body at the minimum track width, no aero.
        */
       body_cd_a: number;
       /**
-       * Downforce area (m^2) of the body with no wings.
+       * Downforce area (m^2) of the body with no aero.
        */
       body_cl_a: number;
       /**
@@ -1554,10 +1560,10 @@ export interface Ruleset {
        */
       body_cd_a_per_m_track_width: number;
       /**
-       * Downforce area at 100% front wing. Acts on the front axle.
+       * Downforce area at 100% front splitter. Acts on the front axle.
        */
-      front_wing_cl_a_max: number;
-      front_wing_cd_a_max: number;
+      splitter_cl_a_max: number;
+      splitter_cd_a_max: number;
       /**
        * Downforce area at 100% rear wing. Acts on the rear axle.
        */

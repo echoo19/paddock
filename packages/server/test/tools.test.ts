@@ -55,7 +55,7 @@ describe('sessions and budget', () => {
       mode: 'study',
       verification: 'self_declared',
       test_budget: 20,
-      ruleset: 'formula-a-v1',
+      ruleset: 'paddock-gt-v1',
       protocol: PADDOCK_STANDARD_V1.id,
       sim_version: '0.0.0-stub',
     });
@@ -84,7 +84,7 @@ describe('sessions and budget', () => {
   it('get_rules returns the ruleset, design schema, cost table, and session rules', async () => {
     const sid = await begin();
     const rules = await ok(p, 'get_rules', { session_id: sid });
-    expect(rules.ruleset.id).toBe('formula-a-v1');
+    expect(rules.ruleset.id).toBe('paddock-gt-v1');
     expect(rules.design_schema.$id).toMatch(/design\.schema\.json$/);
     expect(rules.cost_table.budget_cap).toBe(100);
     expect(rules.session).toMatchObject({

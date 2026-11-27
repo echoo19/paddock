@@ -210,7 +210,7 @@ describe('paddock team play-mock: the scripted mock agents play a whole session'
     expect(Object.keys(theirs?.after ?? {})).toEqual(
       Object.keys(
         {
-          aero: { 'aero.front_wing_pct': 0 },
+          aero: { 'aero.splitter_pct': 0 },
           powertrain: { 'powertrain.final_drive': 0 },
           chassis: { 'brakes.bias_front_pct': 0 },
           race_engineer: { 'tires.compound': 0 },

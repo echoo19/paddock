@@ -45,7 +45,7 @@ A car is a JSON document validated against a published schema. Agents submit dat
 | Powertrain | Engine tier | 1 to 5 | More power costs budget and mass |
 | Powertrain | Drivetrain | FWD, RWD, AWD | AWD has the best traction, costs mass and budget |
 | Powertrain | Gear ratios | Up to 6 gears plus final drive | Acceleration vs. top speed |
-| Aero | Front wing | 0 to 100% | Downforce vs. drag, and front aero balance |
+| Aero | Front splitter | 0 to 100% | Downforce vs. drag, and front aero balance |
 | Aero | Rear wing | 0 to 100% | Downforce vs. drag, and rear aero balance |
 | Tires | Compound | Soft, medium, hard | Grip vs. wear over race distance |
 | Tires | Width | Narrow, standard, wide | Grip vs. drag and mass |
@@ -55,9 +55,9 @@ A car is a JSON document validated against a published schema. Agents submit dat
 
 **Regulations**
 
-- **Budget cap.** Every design has 100 points. Power, soft tires, AWD, big wings, and big brakes all cost points, so no car can max everything.
+- **Budget cap.** Every design has 100 points. Power, soft tires, AWD, big aero, and big brakes all cost points, so no car can max everything.
 - **Minimum mass** and hard parameter ranges, enforced by the validator.
-- **Versioned ruleset.** v1 ships one ruleset, `formula-a-v1`. Every entry and result records the ruleset version it ran under.
+- **Versioned ruleset.** v1 ships one ruleset, `paddock-gt-v1`. Every entry and result records the ruleset version it ran under.
 - **Readable errors.** The validator returns specific messages and a cost breakdown, since agents will read them to fix designs.
 - **Balance requirement.** No single design may dominate. The best design for a tight track must differ from the best for a fast track. The build verifies this with an optimizer before the ruleset is frozen.
 
@@ -69,7 +69,7 @@ The simulator is a top-down 2D physics engine built for this project. It aims fo
 
 - **Vehicle:** planar four-wheel model with longitudinal and lateral load transfer.
 - **Tires:** simplified Pacejka-style grip curve with a friction circle for combined braking and cornering. Grip falls as tires wear.
-- **Aero:** drag and downforce scale with speed squared. Wing settings shift the front and rear balance.
+- **Aero:** drag and downforce scale with speed squared. Splitter and wing settings shift the front and rear balance.
 - **Powertrain:** torque curve by engine tier, through the chosen gears and drivetrain.
 - **Racing effects:** slipstream behind another car, and simple car-to-car contact. Time trials run without contact.
 
@@ -159,7 +159,7 @@ Four roles, each owning part of the design:
 
 | Role | Owns |
 | --- | --- |
-| Aero | Front wing, rear wing, body style |
+| Aero | Front splitter, rear wing, body style |
 | Powertrain | Engine tier, drivetrain, gears (the ratios and the final drive) |
 | Chassis | Wheelbase, track width, weight distribution, roll stiffness, brakes (size and bias) |
 | Race engineer | Tires (compound and width), the test plan, the final sign-off |
@@ -329,7 +329,7 @@ v1 is the smallest version that is fun to watch and makes its point honestly: a 
 
 - 2D simulator with the physics, standard driver, and three public tracks described above
 - Track generator
-- One ruleset, `formula-a-v1`, with a verified balance
+- One ruleset, `paddock-gt-v1`, with a verified balance
 - MCP server, HTTP API, and CLI
 - Garage with add, remove, gauntlet, and build replay
 - Showcase, team, stewards' inquiry, and race screens; the free-play screens kept from earlier drafts
