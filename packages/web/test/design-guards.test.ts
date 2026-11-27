@@ -513,6 +513,8 @@ describe('pixel art', () => {
   // The stage, the car renders, and the one checkered flag (DESIGN.md section 14).
   const stage = [
     'race/renderer.ts',
+    // The stage's first frame, painted before the renderer is up.
+    'race/first-frame.ts',
     'components/CarPixel.tsx',
     'components/CarChange.tsx',
     'components/FlagPixel.tsx',

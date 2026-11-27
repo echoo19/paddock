@@ -15,6 +15,7 @@ import { formatLapTime, formatPenalty, shortCode } from '../lib/format';
 import { liveryVars } from '../lib/livery';
 import { leaderCameraCarAt, type CameraMode, type View, type Viewport } from './camera';
 import { FrameLoop, PlaybackClock } from './clock';
+import { paintFirst, sceneKept } from './first-frame';
 import { useActions } from '../interact/actions';
 import { FilmSlate, WarningOctagon } from '@phosphor-icons/react';
 import { PlayGlyph } from '../interact/PlayGlyph';
@@ -351,11 +352,45 @@ function PlayableStage({
       frameTimes.push(performance.now() - t0);
       if (!readyRef.current) {
         readyRef.current = true;
+        // The renderer's first frame replaces the one painted at mount.
+        firstRef.current?.remove();
+        firstRef.current = null;
         setReady(true);
+        setDrawn(true);
       }
     },
     [clock, computeOverlay, frameTimes, updateDomOverlays, index],
   );
+
+  // The first frame, painted in the commit that mounts the stage when the race load drew it
+  // ahead (first-frame.ts): the renderer's GPU setup takes a few frames more.
+  const firstRef = useRef<HTMLCanvasElement | null>(null);
+  const [drawn, setDrawn] = useState(false);
+  useLayoutEffect(() => {
+    const host = hostRef.current;
+    if (!host || !sceneKept(index) || readyRef.current) return;
+    const stage = host.parentElement;
+    const panels = stage
+      ? panelBoxes(stage, CAMERA_PANEL_SELECTOR).map((p) => ({
+          x: Math.round(p.x),
+          y: Math.round(p.y),
+          w: Math.round(p.w),
+          h: Math.round(p.h),
+        }))
+      : [];
+    try {
+      firstRef.current = paintFirst(host, index, modeRef.current, startAt, panels);
+      if (firstRef.current) setDrawn(true);
+    } catch {
+      firstRef.current = null;
+    }
+    return () => {
+      firstRef.current?.remove();
+      firstRef.current = null;
+    };
+    // The opening frame only: the mode and start apply at mount.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [index]);
 
   // Create the renderer.
   useEffect(() => {
@@ -694,6 +729,7 @@ function PlayableStage({
       className={`stage stage--${variant}`}
       data-testid="race-stage"
       data-ready={ready ? 'true' : 'false'}
+      data-drawn={drawn ? 'true' : 'false'}
       data-kind={replay.kind}
     >
       <div className="stage__canvas" ref={hostRef} />

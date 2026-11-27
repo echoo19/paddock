@@ -85,6 +85,12 @@ export function useResource<T>(
   load: (ds: DataSource) => Promise<T>,
   deps: DependencyList,
   key?: string,
+  /**
+   * `immutable`: what the key names never changes (a recorded race, a replay). Once it is in
+   * memory it is drawn from there and not fetched again, so the objects a screen holds (a
+   * replay's clock, the reader's place in it) are the ones it started with.
+   */
+  opts?: { immutable?: boolean },
 ): Resource<T> {
   const ds = useData();
   const depsKey = JSON.stringify(deps);
@@ -129,6 +135,7 @@ export function useResource<T>(
           ? { status: 'ok', data: cache.get(cacheKey) as T, key: cacheKey }
           : { status: 'loading', key: cacheKey },
     );
+    if (opts?.immutable && cache.has(cacheKey)) return;
     loadRef.current(ds).then(
       (data) => {
         cache.set(cacheKey, data);
@@ -145,6 +152,7 @@ export function useResource<T>(
     return () => {
       alive = false;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- opts is read once per key
   }, [ds, tick, cacheKey, loadRef]);
 
   // Inputs changed this render: the new key's cached answer, or loading, never the old key's data.
