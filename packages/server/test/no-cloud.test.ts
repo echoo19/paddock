@@ -24,7 +24,7 @@ const RUNTIME_SOURCE = ['packages/server/src', 'packages/cli/src', 'packages/sha
  */
 const ALLOWED_URLS: { pattern: RegExp; why: string }[] = [
   {
-    pattern: /^https:\/\/gt3\.dev\/schemas\/[\w.-]+\.schema\.json$/,
+    pattern: /^https:\/\/gt3\.invalid\/schemas\/[\w.-]+\.schema\.json$/,
     why: 'JSON Schema $id namespace; Ajv resolves every schema from the embedded documents',
   },
   {
