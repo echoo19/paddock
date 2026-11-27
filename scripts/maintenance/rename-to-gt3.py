@@ -436,12 +436,19 @@ def restore(text, saved):
 def transform(path, text, hand_log=None):
     """The whole rename of one file's text. Pure: the same input gives the same output."""
     for old, new in HAND.get(path, []):
-        if old in text:
-            text = text.replace(old, new)
-            if hand_log is not None:
-                hand_log.append((path, old, 'applied'))
-        elif hand_log is not None:
-            hand_log.append((path, old, 'done' if new in text else 'MISSING'))
+        # An edit that adds a line keeps its anchor (old is inside new): it is done when every
+        # anchor already sits inside the new text.
+        if old in new:
+            todo = text.count(old) > text.count(new)
+        else:
+            todo = old in text
+        if todo:
+            if old in new:
+                text = text.replace(new, '\x01').replace(old, new).replace('\x01', new)
+            else:
+                text = text.replace(old, new)
+        if hand_log is not None:
+            hand_log.append((path, old, 'applied' if todo else 'done' if new in text else 'MISSING'))
     text, saved = protect(text)
     for rx, r in RADIO_RX:
         text = rx.sub(r, text)
