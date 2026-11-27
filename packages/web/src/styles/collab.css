@@ -2303,3 +2303,46 @@
     grid-column: 2 / -1;
   }
 }
+
+/* ---------- The guess, polish round: one question, a compact action while the build plays ---------- */
+
+.sc-guess:not(.sc-guess--verdict) {
+  gap: var(--sp-2);
+}
+
+.sc-guess .sc-pick {
+  gap: var(--sp-2);
+}
+
+/* The way out and what the answer brings, on one line. */
+.sc-pick__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--sp-3);
+  margin: 0;
+}
+
+.sc-pick__note {
+  color: var(--ink-3);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+}
+
+/* Beside the transport: the guess, one press away, before the sign-off opens it. */
+.sc-transport__guess.btn {
+  flex: none;
+  height: var(--h-control);
+  padding: 0 var(--sp-3);
+}
+
+/* On a phone it takes its own line under the scrubber: the buttons and the speed keep theirs. */
+@media (max-width: 760px) {
+  .sc-transport__guess.btn {
+    order: 6;
+    flex: 1 1 100%;
+    justify-content: center;
+    height: var(--h-target);
+    border: var(--hairline) solid var(--control);
+  }
+}

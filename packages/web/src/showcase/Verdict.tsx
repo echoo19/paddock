@@ -52,24 +52,15 @@ export function Verdict({
     return (
       <section className="sc-guess" aria-labelledby="guess-h" data-testid="guess">
         <h3 className="sc-guess__title" id="guess-h">
-          Make your guess
+          Who had the brief?
         </h3>
-        <GuessOptions team={team} brief={session.truth.brief_seat} idPrefix="guess" />
-        <p className="sc-guess__sealed">
-          {ctx.frame.signedOff
-            ? 'Private messages, true times and suspicion come with your answer'
-            : 'The car is signed off at the end of the build'}
-          {!ctx.frame.signedOff ? (
-            <button
-              type="button"
-              className="sc-ref"
-              onClick={ctx.toSignoff}
-              data-testid="to-signoff"
-            >
-              Go to the sign-off
-            </button>
-          ) : null}
-        </p>
+        <GuessOptions
+          team={team}
+          brief={session.truth.brief_seat}
+          idPrefix="guess"
+          labelledBy="guess-h"
+          note="Private messages, true times and suspicion come with your answer"
+        />
       </section>
     );
   return (

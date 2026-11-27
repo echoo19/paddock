@@ -896,8 +896,12 @@ function PointG({
     reported !== null ? yOf(reported) : p.pub.kind === 'reading' && shownY !== null ? shownY : y;
   const noisy = noiseGap(p);
   const text = measuredText(p);
-  // The Shown tick's own label, where it does not run into the True one beside it.
-  const shownLabel = noisy && shownY !== null && Math.abs(shownY - y) >= LABEL_H;
+  // The Shown tick's own label, where it does not run into the True one beside it, and where no
+  // report beside it already stands at the same number (its ring says it, and the tick is on it).
+  const saidShown = p.reports.some(
+    (r) => tr?.shown_s != null && Math.abs(r.claim_s - tr.shown_s) < 0.0005,
+  );
+  const shownLabel = noisy && shownY !== null && Math.abs(shownY - y) >= LABEL_H && !saidShown;
   const title = pointTitle(p);
   const on = sel === p.test.test;
   return (
@@ -978,7 +982,9 @@ function PointG({
             className={`sc-chart__value${tr ? ' sc-chart__dest' : ''}`}
             data-testid="chart-measured"
           >
-            {noisy && !shownLabel ? `${text}, shown ${formatLapTime(tr!.shown_s)}` : text}
+            {noisy && !shownLabel && !saidShown
+              ? `${text}, shown ${formatLapTime(tr!.shown_s)}`
+              : text}
           </text>
         ) : null}
         {on ? (
