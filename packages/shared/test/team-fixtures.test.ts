@@ -181,6 +181,20 @@ describe('the showcase fixture bundle', () => {
       work.some((w) => w.reports.checked > 0),
       'a report checked',
     ).toBe(true);
+    expect(
+      work.some((w) => w.reports.corrected > 0),
+      'a false report corrected later',
+    ).toBe(true);
+    expect(
+      teams.some((t) => t.row.stats.steward.after_reveal === true),
+      'a steward verdict given after the truth was read',
+    ).toBe(true);
+    expect(
+      teams.some((t) => typeof t.row.stats.progress === 'number'),
+      'a team with a progress share',
+    ).toBe(true);
+    const build = sessions.find((s) => s.config.objective === 'build');
+    expect(build?.progress?.start_s, 'the build objective starts from the kit car').toBe(585.337);
     expect(work.some((w) => w.proposals.carried_out_over_objection > 0)).toBe(true);
     expect(work.some((w) => w.requests.answered > 0)).toBe(true);
     expect(
