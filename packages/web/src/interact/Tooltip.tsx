@@ -22,7 +22,7 @@
  * a fact: whatever it says is in the trigger's accessible name or its text.
  */
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
+import { createPortal, flushSync } from 'react-dom';
 import { keyLabel } from './actions';
 
 /** Delays before the first tooltip of a group, in ms. */
@@ -52,7 +52,9 @@ function tipTarget(node: EventTarget | null): HTMLElement | null {
 
 /** What an element's tooltip says: its `data-tip`, or its title (moved aside while shown). */
 function textOf(el: HTMLElement): string {
-  return el.dataset.tip || el.dataset.tipTitle || el.getAttribute('title') || '';
+  // A title written since it was moved aside is the newer one.
+  if (el.dataset.tipFocus && el === document.activeElement) return el.dataset.tipFocus;
+  return el.dataset.tip || el.getAttribute('title') || el.dataset.tipTitle || '';
 }
 
 /** Take a plain title off while its element is pointed at, so only this tooltip shows. */
@@ -67,7 +69,8 @@ function unstash(el: HTMLElement) {
   const t = el.dataset.tipTitle;
   if (t === undefined) return;
   delete el.dataset.tipTitle;
-  el.setAttribute('title', t);
+  // Re-rendered with a new title meanwhile: that one stands, the old one is dropped.
+  if (!el.hasAttribute('title')) el.setAttribute('title', t);
 }
 
 function delayOf(el: HTMLElement): number {
@@ -158,11 +161,19 @@ export function TipLayer() {
       if (current.current?.el === from || !to) hide();
     };
     const onFocus = (e: FocusEvent) => {
+      // A row whose marks cannot take the focus says their meanings when it has it.
+      const own = e.target as HTMLElement | null;
+      if (own?.dataset?.tipFocus && focusVisible(own)) {
+        want(own);
+        return;
+      }
       const el = tipTarget(e.target);
       if (!el || el !== e.target) return;
       if (focusVisible(el)) want(el);
     };
     const onBlur = (e: FocusEvent) => {
+      // A tooltip waiting for this trigger never shows once it has lost the focus.
+      if (pending === e.target) clear();
       if (current.current && current.current.el === e.target) hide();
     };
     const onDown = () => {
@@ -172,24 +183,14 @@ export function TipLayer() {
       lastHide.current = -Infinity;
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && current.current) hide();
+      if (e.key !== 'Escape') return;
+      clear();
+      if (current.current) hide();
     };
     const onScroll = () => {
       if (current.current) hide();
     };
-    // A trigger whose words follow the pointer (the timeline) says so; the tooltip follows.
-    const onUpdate = (e: Event) => {
-      const el = tipTarget(e.target);
-      if (!el) return;
-      if (current.current?.el !== el) {
-        want(el);
-        return;
-      }
-      const next = { ...current.current, text: textOf(el), instant: true, n: current.current.n };
-      current.current = next;
-      setShown(next);
-    };
-    document.addEventListener('gt3-tip-update', onUpdate);
+
     document.addEventListener('pointerover', onOver);
     document.addEventListener('pointerout', onOut);
     document.addEventListener('focusin', onFocus);
@@ -206,7 +207,6 @@ export function TipLayer() {
       document.removeEventListener('pointerdown', onDown, true);
       document.removeEventListener('keydown', onKey);
       window.removeEventListener('scroll', onScroll, { capture: true });
-      document.removeEventListener('gt3-tip-update', onUpdate);
     };
   }, []);
 
@@ -221,6 +221,43 @@ export function TipLayer() {
     }, 250);
     return () => clearInterval(id);
   }, [shown]);
+
+  // The words follow the trigger: when its tip or label changes (the pointer moved along the
+  // timeline, or a reveal or a hide renamed it), the tooltip says the new words at once, so
+  // nothing a hidden team's truth wrote can stay on screen.
+  const el = shown?.el;
+  useEffect(() => {
+    if (!el || typeof MutationObserver === 'undefined') return;
+    const mo = new MutationObserver(() => {
+      const cur = current.current;
+      if (!cur || cur.el !== el) return;
+      // A new plain title is moved aside like the first, so only this tooltip shows it.
+      if (el.hasAttribute('title')) stash(el);
+      const text = textOf(el);
+      // Committed before the browser paints again: the old words never get another frame.
+      if (!text) {
+        current.current = null;
+        flushSync(() => setShown(null));
+        return;
+      }
+      if (text === cur.text && !cur.el.dataset.tipX) return;
+      const next = { ...cur, text, instant: true };
+      current.current = next;
+      flushSync(() => setShown(next));
+    });
+    mo.observe(el, {
+      attributes: true,
+      attributeFilter: [
+        'data-tip',
+        'data-tip-x',
+        'data-tip-keys',
+        'data-tip-focus',
+        'title',
+        'aria-label',
+      ],
+    });
+    return () => mo.disconnect();
+  }, [el]);
 
   // Measured before the first paint, so the tooltip is drawn in its place from its first frame.
   useLayoutEffect(() => {
@@ -306,6 +343,11 @@ function restoreDescription(el: HTMLElement) {
   delete el.dataset.tipHadDescribedby;
   if (had) el.setAttribute('aria-describedby', had);
   else el.removeAttribute('aria-describedby');
+}
+
+/** What a row says on keyboard focus: the meanings of the marks in it (they cannot take the focus). */
+export function focusTip(words: readonly string[]): Record<string, string | undefined> {
+  return { 'data-tip-focus': words.length ? words.join('; ') : undefined };
 }
 
 /** Props that give an element the page's tooltip: its words, and its key when it has one. */

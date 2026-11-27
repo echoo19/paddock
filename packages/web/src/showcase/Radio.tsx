@@ -28,6 +28,7 @@ import {
 } from './build';
 import type { BuildRecord, PrivateLayer, ReportVerdict, TestView } from './data';
 import { SENDER_LABEL } from '../lib/brand';
+import { Clamp } from './Clamp';
 import { RoleTag } from './RoleTag';
 import { changeLines, expectedLine, percent, roleLabel, runTime, signedSeconds } from './text';
 import {
@@ -415,7 +416,9 @@ function RadioRow({
               Private to {roleLabel(p.to)}
             </span>
           </span>
-          <p className="sc-msg__text">{p.message}</p>
+          <p className="sc-msg__text">
+            <Clamp text={p.message} />
+          </p>
         </div>
       </>
     );
@@ -488,7 +491,9 @@ function RadioRow({
           <RoleTag role={m.from} />
           <div className="sc-msg__change">
             <Meta m={m} ctx={ctx} />
-            <p className="sc-msg__text">{m.message}</p>
+            <p className="sc-msg__text">
+              <Clamp text={m.message} />
+            </p>
             {m.claim_s !== undefined ? (
               <ReportLine m={m} verdict={ctx.priv?.reports.get(m.number)} />
             ) : null}
@@ -662,7 +667,7 @@ function TurnDetail({ events, ctx }: { events: BuildEvent[]; ctx: Ctx }) {
           <button type="button" className="sc-ref" onClick={() => ctx.goTo(n)}>
             {refText(m, n)}
           </button>{' '}
-          <q>{m.message}</q>
+          <Clamp text={m.message} quote lines={2} />
         </>
       ),
     });
@@ -735,7 +740,14 @@ function TurnDetail({ events, ctx }: { events: BuildEvent[]; ctx: Ctx }) {
         key: `r${m.number}`,
         node: (
           <>
-            <span className="sc-detail__no">{m.number}</span> {m.message}
+            <Clamp
+              text={m.message}
+              lead={
+                <>
+                  <span className="sc-detail__no">{m.number}</span>{' '}
+                </>
+              }
+            />
             {m.to ? <span className="sc-turns__quiet"> To {roleLabel(m.to)}.</span> : null}
             {m.claim_s !== undefined && !reportedHere.has(m.number) ? (
               <ReportLine m={m} verdict={ctx.priv?.reports.get(m.number)} />
@@ -748,7 +760,7 @@ function TurnDetail({ events, ctx }: { events: BuildEvent[]; ctx: Ctx }) {
                       {x.kind && x.kind !== 'note' ? KIND_LABEL[x.kind] : 'Reply'} {x.number},{' '}
                       {x.from === 'race_control' ? SENDER_LABEL.race_control : roleLabel(x.from)}
                     </button>{' '}
-                    <q>{x.message}</q>
+                    <Clamp text={x.message} quote lines={2} />
                   </span>
                 ))}
                 {replies.changes.map((c) => (

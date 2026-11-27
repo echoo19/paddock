@@ -2506,3 +2506,45 @@
   vertical-align: -6px;
   image-rendering: pixelated;
 }
+
+/* Long radio text: its first lines, and More to open the rest in place (DESIGN.md section 14). */
+.clamp {
+  display: block;
+}
+
+.clamp:not([data-open]) {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: var(--lines);
+  line-clamp: var(--lines);
+  overflow: hidden;
+}
+
+.clamp__more {
+  display: flex;
+  align-items: center;
+  min-height: 24px;
+  margin-top: var(--sp-1);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink-3);
+  font: inherit;
+  font-size: var(--fs-small);
+  cursor: pointer;
+  transition: color var(--dur-1) var(--ease);
+}
+
+.clamp__more:hover {
+  color: var(--ink);
+}
+
+.clamp__more:active {
+  transition-duration: var(--dur-press);
+}
+
+@media (max-width: 760px) {
+  .clamp__more {
+    min-height: var(--h-target);
+  }
+}

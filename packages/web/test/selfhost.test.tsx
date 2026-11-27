@@ -381,6 +381,13 @@ describe('the showcase in a live app', () => {
     expect(screen.getByTestId('screen-not-found')).toBeTruthy();
     expect(screen.queryByTestId('screen-showcase')).toBeNull();
     expect(screen.queryByTestId('nav-showcase')).toBeNull();
+    // Nor the car-change lab, drawn from generated data.
+    await act(async () => {
+      window.location.hash = '#/lab/car-change';
+      window.dispatchEvent(new HashChangeEvent('hashchange'));
+      await new Promise((r) => setTimeout(r, 40));
+    });
+    expect(screen.getByTestId('screen-not-found')).toBeTruthy();
     window.location.hash = '';
   });
 });

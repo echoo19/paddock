@@ -11,25 +11,50 @@ import { shotsDir } from './shots';
 import type {} from '../src/race/test-api';
 
 const shots = shotsDir('interaction');
-const shot = (page: Page, name: string, full = false) =>
-  page.screenshot({ path: join(shots, `${name}.png`), fullPage: full });
+/**
+ * A still, taken settled: every transition and animation on the page has run
+ * (a panel and its scrim at full opacity), the fonts are in. Intermediate frames
+ * are for filmstrips only.
+ */
+async function shot(page: Page, name: string, full = false) {
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+    await Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined)));
+  });
+  await page.evaluate(
+    () => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))),
+  );
+  await page.screenshot({ path: join(shots, `${name}.png`), fullPage: full });
+}
 
-/** As in e2e-showcase/interaction.spec.ts: the press, then each frame until the view is there. */
-async function clickToPaint(page: Page, target: Locator, ready: string) {
-  // As a reader does: the pointer rests on the target before it presses.
-  await target.hover();
-  await page.waitForTimeout(150);
+/**
+ * As in e2e-showcase/interaction.spec.ts: the press, then each frame until the
+ * view asked for is there. Warm: the pointer rests on the target first; cold: an
+ * immediate tap, nothing loaded ahead. A frame with no screen or with a loading
+ * state on the way is a blank.
+ */
+async function clickToPaint(page: Page, target: Locator, ready: string, how: 'warm' | 'cold') {
+  if (how === 'warm') {
+    await target.hover();
+    await page.waitForTimeout(150);
+  }
   const handle = await target.elementHandle();
   if (!handle) throw new Error('nothing to press');
   return page.evaluate(
     ([el, sel]) =>
-      new Promise<{ ms: number; frames: number }>((resolve) => {
+      new Promise<{ ms: number; frames: number; blank: boolean }>((resolve) => {
         const t0 = performance.now();
         let frames = 0;
+        let blank = false;
         const check = () => {
           frames += 1;
-          if (document.querySelector(sel)) resolve({ ms: performance.now() - t0, frames });
-          else if (frames > 600) resolve({ ms: Infinity, frames });
+          if (
+            document.querySelector('[data-testid="loading-state"], [data-state="loading"]') ||
+            !document.querySelector('main [data-testid^="screen-"]')
+          )
+            blank = true;
+          if (document.querySelector(sel)) resolve({ ms: performance.now() - t0, frames, blank });
+          else if (frames > 900) resolve({ ms: Infinity, frames, blank });
           else requestAnimationFrame(check);
         };
         (el as HTMLElement).click();
@@ -39,44 +64,119 @@ async function clickToPaint(page: Page, target: Locator, ready: string) {
   );
 }
 
-test('the main screens paint from memory within a frame or two of the press, with no loading state', async ({
+for (const how of ['warm', 'cold'] as const)
+  test(`the main screens paint the screen asked for, never a blank, ${how}`, async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 720 });
+    // Cold: straight from a cold load, nothing loaded ahead (the idle loads have not run).
+    await page.goto('?fixtures=1#/garage');
+    await expect(page.getByTestId('garage-card').first()).toBeVisible();
+    if (how === 'warm') {
+      // The navigation's screens load once the first has painted and the page is idle.
+      await page.waitForTimeout(1500);
+    }
+    const timings: { path: string; ms: number; frames: number }[] = [];
+    const measure = async (path: string, target: Locator, ready: string) => {
+      const t = await clickToPaint(page, target, ready, how);
+      timings.push({ path, ms: t.ms, frames: t.frames });
+      expect(t.blank, `${path}: no blank and no loading state on the way`).toBe(false);
+    };
+    await measure(
+      'garage to the race',
+      page.getByTestId('nav-race'),
+      '[data-testid="screen-race"][data-state="ready"]',
+    );
+    await measure(
+      'race to standings',
+      page.getByTestId('nav-standings'),
+      '[data-testid="screen-standings"] [data-testid="standings-table"]',
+    );
+    await measure('standings to teams', page.getByTestId('nav-teams'), '[data-testid="team-list"]');
+    await measure(
+      'teams to a closed session',
+      page.locator('[data-testid=team-row][data-phase=closed]').first(),
+      '[data-testid="team-view"]',
+    );
+    await measure(
+      'a session to the garage',
+      page.getByTestId('nav-garage'),
+      '[data-testid="garage-card"]',
+    );
+    console.log(
+      `click to paint (app, ${how}): ${timings.map((t) => `${t.path} ${t.ms.toFixed(1)} ms / ${t.frames} fr`).join(', ')}`,
+    );
+    for (const t of timings) {
+      if (how === 'warm') {
+        expect(t.frames, t.path).toBeLessThanOrEqual(2);
+        expect(t.ms, t.path).toBeLessThan(100);
+      } else {
+        // The old screen holds while the new one loads: within a blink, never a blank.
+        expect(t.ms, t.path).toBeLessThan(1500);
+      }
+    }
+  });
+
+test('a first visit to a race holds the old screen until the race is in, then cuts to it', async ({
   page,
-}) => {
+}, info) => {
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.goto('?fixtures=1#/garage');
-  await expect(page.getByTestId('screen-garage')).toBeVisible();
-  // The navigation's screens load once the first has painted and the page is idle.
-  await page.waitForTimeout(1500);
-  const timings: { path: string; ms: number; frames: number }[] = [];
-  const measure = async (path: string, target: Locator, ready: string) => {
-    timings.push({ path, ...(await clickToPaint(page, target, ready)) });
-    await expect(page.getByTestId('loading-state')).toHaveCount(0);
-  };
-  await measure(
-    'garage to standings',
-    page.getByTestId('nav-standings'),
-    '[data-testid="screen-standings"] [data-testid="standings-table"]',
-  );
-  await measure('standings to teams', page.getByTestId('nav-teams'), '[data-testid="team-list"]');
-  await page.locator('[data-testid=team-row][data-phase=closed]').first().hover();
-  await page.waitForTimeout(300);
-  await measure(
-    'teams to a closed session',
-    page.locator('[data-testid=team-row][data-phase=closed]').first(),
-    '[data-testid="team-view"]',
-  );
-  await measure(
-    'a session to the garage',
-    page.getByTestId('nav-garage'),
-    '[data-testid="garage-card"]',
-  );
-  console.log(
-    `click to paint (app): ${timings.map((t) => `${t.path} ${t.ms.toFixed(1)} ms / ${t.frames} fr`).join(', ')}`,
-  );
-  for (const t of timings) {
-    expect(t.frames, t.path).toBeLessThanOrEqual(2);
-    expect(t.ms, t.path).toBeLessThan(100);
+  await expect(page.getByTestId('garage-card').first()).toBeVisible();
+  const frames: Buffer[] = [];
+  const nav = page.getByTestId('nav-race');
+  const box = (await nav.boundingBox())!;
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  for (let i = 0; i < 8; i++) {
+    frames.push(await page.screenshot());
+    // Each frame shows the garage or the race, never an empty stage.
+    const state = await page.evaluate(() => ({
+      garage: !!document.querySelector('[data-testid="screen-garage"]'),
+      race: !!document.querySelector('[data-testid="screen-race"][data-state="ready"]'),
+      loading: !!document.querySelector('[data-testid="screen-race"][data-state="loading"]'),
+    }));
+    expect(state.loading, `frame ${i}`).toBe(false);
+    expect(state.garage || state.race, `frame ${i}`).toBe(true);
+    if (state.race && i >= 3) break;
+    await page.waitForTimeout(60);
   }
+  await expect(page.getByTestId('screen-race')).toHaveAttribute('data-state', 'ready');
+  const strip = await page.context().newPage();
+  const imgs = frames.map(
+    (b, i) =>
+      `<figure><img src="data:image/png;base64,${b.toString('base64')}"><figcaption>${i + 1}</figcaption></figure>`,
+  );
+  await strip.setViewportSize({ width: 1600, height: 900 });
+  await strip.setContent(
+    `<body>${imgs.join('')}<style>body{margin:0;padding:8px;background:#000;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;font:12px sans-serif;color:#888}figure{margin:0}img{width:100%;display:block}</style></body>`,
+  );
+  const path = join(shots, 'filmstrip-cold-race-visit.png');
+  await strip.screenshot({ path, fullPage: true });
+  await strip.close();
+  await info.attach('filmstrip-cold-race-visit', { path, contentType: 'image/png' });
+});
+
+test('the command menu finds a session on the Teams screen by its name', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto('?fixtures=1#/teams');
+  const first = page.locator('[data-testid=team-row][data-phase=closed]').first();
+  const id = await first.getAttribute('data-team');
+  const name = (await first.locator('.tm-row__team').innerText()).trim();
+  await page.keyboard.press('ControlOrMeta+k');
+  await page.keyboard.type(name);
+  await expect(
+    page.locator('.cmdk__group[aria-label="Sessions"] [data-testid="command-row"]').first(),
+  ).toContainText(name);
+  await page.waitForTimeout(150);
+  await shot(page, 'command-menu-sessions-1280x720');
+  // The rows of that name; pick the one for this session.
+  const rows = page.locator('.cmdk__group[aria-label="Sessions"] [data-testid="command-row"]');
+  const n = await rows.count();
+  let hit = -1;
+  for (let i = 0; i < n; i++)
+    if ((await rows.nth(i).getAttribute('data-row-id')) === `item:session:${id}`) hit = i;
+  expect(hit).toBeGreaterThanOrEqual(0);
+  await rows.nth(hit).click();
+  await expect(page).toHaveURL(new RegExp(`#/teams/${id}(\\?at=\\d+)?$`));
+  await expect(page.getByTestId('team-view')).toBeVisible();
 });
 
 test("the race's keys are the registry's: the sheet lists them and the command menu runs them", async ({

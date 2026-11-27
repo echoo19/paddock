@@ -4,6 +4,7 @@ import { usePresence } from '../lib/presence';
 import type { RaceResult, Replay } from '@gt3/shared';
 import { ErrorState } from '../components/ui';
 import { useResource } from '../data/hooks';
+import { LOADS } from '../data/prefetch';
 import type { RaceSummary } from '../data/types';
 import { formatLapTime, formatPenalty } from '../lib/format';
 import { resultGapText } from '../race/tower';
@@ -19,14 +20,9 @@ interface Loaded {
 }
 
 export function RaceScreen({ id }: { id: string }) {
-  const res = useResource<Loaded>(
-    async (ds) => {
-      const raceId = id === 'sample' || id === '' ? (await ds.sampleRace()).race_id : id;
-      const [detail, replay] = await Promise.all([ds.getRace(raceId), ds.getRaceReplay(raceId)]);
-      return { race: detail.race, result: detail.result, replay };
-    },
-    [id],
-  );
+  // The same load the shell makes ahead (prefetch.ts), so a race asked for from another
+  // screen is drawn from memory and the old screen holds until it is in.
+  const res = useResource<Loaded>(LOADS.race(id).load, [id], LOADS.race(id).key);
   const [showResults, setShowResults] = useState(false);
   const results = usePresence<HTMLElement>(showResults);
 

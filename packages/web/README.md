@@ -187,7 +187,9 @@ the analysis's `analysis-filter-select` and `analysis-section-select` (buttons t
 picker `analysis-settings` or `analysis-sections`). A picker's filter and rows are its id with
 -filter and -option after it; status marks
 `team-marks` with `data-mark` (`false-report`, `untested`, `read`, `read-early`); `flag-pixel`;
-`teams-shared-settings`.
+`teams-shared-settings`; a long message's `clamp` (with `data-open` once opened) and its
+`clamp-more` button (More, then Less). Command rows carry `data-row-id` (`item:message:5`,
+`item:session:<id>`).
 
 Keyboard on race stages, builds and the analysis: keys come from one registry
 (`src/interact/actions.tsx`); `?` lists the page's and Command or

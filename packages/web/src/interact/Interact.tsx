@@ -22,6 +22,7 @@ import { usePresence } from '../lib/presence';
 import {
   ariaKeys,
   keyLabel,
+  keyMatches,
   ownsKey,
   Registry,
   RegistryProvider,
@@ -35,6 +36,8 @@ import { tip, TipLayer } from './Tooltip';
 interface Layer {
   openMenu: (how: 'keyboard' | 'pointer') => void;
   openSheet: () => void;
+  /** Close the open layer and give the focus back to what had it. */
+  close: () => void;
   /** A one-line notice that an action did what it said. */
   notify: (text: string) => void;
 }
@@ -48,38 +51,147 @@ export function useLayer(): Layer | null {
 export const MENU_KEYS = ['Mod+k'] as const;
 export const SHEET_KEYS = ['?'] as const;
 
+type Open = null | { kind: 'menu'; how: 'keyboard' | 'pointer' } | { kind: 'sheet' };
+
+/** What stays usable behind an open dialog: the tooltip, the notices, the dialog itself. */
+const KEEP = '.cmdk-scrim, .notice-layer, .tip';
+
+function focusables(root: HTMLElement): HTMLElement[] {
+  return [
+    ...root.querySelectorAll<HTMLElement>(
+      'button:not([disabled]), [href], input:not([disabled]), select, textarea, [tabindex]:not([tabindex="-1"])',
+    ),
+  ].filter((el) => !el.closest('[inert]'));
+}
+
+/**
+ * One layer at a time (DESIGN.md section 14): the command menu or the shortcut
+ * sheet. While one is open it owns the keyboard: Tab cycles inside it, Escape
+ * closes it, its own shortcut closes it, and no key reaches the page behind,
+ * which is inert. Every close goes through `close`, which gives the focus back
+ * to what had it when the first layer opened. Opening one from the other
+ * replaces it and keeps that opener.
+ */
 export function InteractionRoot({ children }: { children: ReactNode }) {
   const registry = useMemo(() => new Registry(), []);
-  const [menu, setMenu] = useState<null | 'keyboard' | 'pointer'>(null);
-  const [sheet, setSheet] = useState(false);
+  const [open, setOpen] = useState<Open>(null);
+  const openRef = useRef<Open>(null);
+  const opener = useRef<HTMLElement | null>(null);
+  const inerted = useRef<Element[]>([]);
   const [notice, setNotice] = useState<{ text: string; n: number } | null>(null);
+
+  const release = () => {
+    for (const el of inerted.current) el.removeAttribute('inert');
+    inerted.current = [];
+  };
+  const show = useCallback((next: Exclude<Open, null>) => {
+    if (!openRef.current) opener.current = document.activeElement as HTMLElement | null;
+    openRef.current = next;
+    setOpen(next);
+  }, []);
+  const close = useCallback(() => {
+    if (!openRef.current) return;
+    openRef.current = null;
+    setOpen(null);
+    // The page is usable again before the focus goes back to it.
+    for (const el of inerted.current) el.removeAttribute('inert');
+    inerted.current = [];
+    const back = opener.current;
+    opener.current = null;
+    if (back?.isConnected) back.focus({ preventScroll: true });
+  }, []);
+
   const layer = useMemo<Layer>(
     () => ({
-      openMenu: (how) => {
-        setSheet(false);
-        setMenu(how);
-      },
-      openSheet: () => {
-        setMenu(null);
-        setSheet(true);
-      },
+      openMenu: (how) => show({ kind: 'menu', how }),
+      openSheet: () => show({ kind: 'sheet' }),
+      close,
       notify: (text) => setNotice((n) => ({ text, n: (n?.n ?? 0) + 1 })),
     }),
-    [],
+    [show, close],
   );
 
-  // The shortcuts: one listener for the page. A field keeps its typing and a
-  // focused control the keys it uses; otherwise the registry runs the action.
+  // The page behind an open layer cannot be reached, by focus or pointer.
+  useLayoutEffect(() => {
+    if (!open) return;
+    for (const el of [...document.body.children]) {
+      if (el.matches(KEEP) || el.hasAttribute('inert') || el.tagName === 'SCRIPT') continue;
+      el.setAttribute('inert', '');
+      inerted.current.push(el);
+    }
+    return release;
+  }, [open]);
+
+  // The top layer gets every key first.
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (!openRef.current) return;
+      const top = document.querySelector<HTMLElement>('[data-layer="top"]');
+      const mod = (e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === 'k';
+      const own = (keys: readonly string[]) => keys.some((k) => keyMatches(k, e));
+      const stop = () => {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+      };
+      if (e.key === 'Escape') {
+        stop();
+        close();
+        return;
+      }
+      if (mod) {
+        stop();
+        if (open.kind === 'menu') close();
+        else show({ kind: 'menu', how: 'keyboard' });
+        return;
+      }
+      if (open.kind === 'sheet' && own(SHEET_KEYS) && !ownsKey(e.target, e.key)) {
+        stop();
+        close();
+        return;
+      }
+      if (e.key === 'Tab' && top) {
+        const list = focusables(top);
+        stop();
+        if (list.length === 0) return;
+        const at = list.indexOf(document.activeElement as HTMLElement);
+        const next = e.shiftKey
+          ? list[(at <= 0 ? list.length : at) - 1]!
+          : list[(at + 1) % list.length]!;
+        next.focus();
+        return;
+      }
+      // A key from outside the layer (it cannot have the focus, but just in case) goes nowhere.
+      if (!top || !top.contains(e.target as Node)) stop();
+    };
+    // Focus that lands behind the layer comes back to it.
+    const onFocus = (e: FocusEvent) => {
+      // Closed already (the focus is on its way back to the opener).
+      if (!openRef.current) return;
+      const top = document.querySelector<HTMLElement>('[data-layer="top"]');
+      if (top && !top.contains(e.target as Node) && !(e.target as Element).closest?.(KEEP))
+        (focusables(top)[0] ?? top).focus();
+    };
+    window.addEventListener('keydown', onKey, true);
+    document.addEventListener('focusin', onFocus);
+    return () => {
+      window.removeEventListener('keydown', onKey, true);
+      document.removeEventListener('focusin', onFocus);
+    };
+  }, [open, close, show]);
+
+  // The shortcuts: one listener for the page, silent while a layer is open. A
+  // field keeps its typing and a focused control the keys it uses; otherwise
+  // the registry runs the action.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || e.isComposing) return;
+      if (e.defaultPrevented || e.isComposing || openRef.current) return;
       const a = registry.match(e);
       if (!a) return;
       const isMod = e.metaKey || e.ctrlKey;
       if (!isMod && ownsKey(e.target, e.key)) return;
-      // An open menu or dialog owns the keyboard, except its own shortcut, which closes it.
-      const inLayer = (e.target as HTMLElement | null)?.closest?.('.cmdk, .sheet, .pop');
-      if (inLayer && !isMod) return;
+      // An open menu owns the keys it uses.
+      if ((e.target as HTMLElement | null)?.closest?.('.pop') && !isMod) return;
       e.preventDefault();
       a.run(e);
     };
@@ -97,18 +209,18 @@ export function InteractionRoot({ children }: { children: ReactNode }) {
     <RegistryProvider registry={registry}>
       <LayerCtx.Provider value={layer}>
         <GlobalActions
-          menuOpen={menu !== null}
-          onMenu={() => (menu ? setMenu(null) : setMenu('keyboard'))}
-          onSheet={() => setSheet((s) => !s)}
+          menuOpen={open?.kind === 'menu'}
+          onMenu={() => (open?.kind === 'menu' ? close() : show({ kind: 'menu', how: 'keyboard' }))}
+          onSheet={() => (open?.kind === 'sheet' ? close() : show({ kind: 'sheet' }))}
         />
         {children}
         <TipLayer />
         <CommandMenu
-          open={menu !== null}
-          instant={menu === 'keyboard'}
-          onClose={() => setMenu(null)}
+          open={open?.kind === 'menu'}
+          instant={open?.kind === 'menu' && open.how === 'keyboard'}
+          onClose={close}
         />
-        <ShortcutSheet open={sheet} onClose={() => setSheet(false)} />
+        <ShortcutSheet open={open?.kind === 'sheet'} onClose={close} />
         <Notice notice={notice} />
       </LayerCtx.Provider>
     </RegistryProvider>
@@ -170,19 +282,11 @@ export function CommandButton({ className = '' }: { className?: string }) {
 function ShortcutSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   const presence = usePresence<HTMLDivElement>(open);
   const { actions } = useRegistrySnapshot();
-  const opener = useRef<HTMLElement | null>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   useLayoutEffect(() => {
-    if (open) {
-      opener.current = document.activeElement as HTMLElement | null;
-      closeRef.current?.focus({ preventScroll: true });
-    }
+    if (open) closeRef.current?.focus({ preventScroll: true });
   }, [open]);
-  const close = useCallback(() => {
-    onClose();
-    const back = opener.current;
-    if (back?.isConnected) back.focus({ preventScroll: true });
-  }, [onClose]);
+  const close = onClose;
   useEffect(() => {
     if (!open) return;
     const onDown = (e: PointerEvent) => {
@@ -213,13 +317,7 @@ function ShortcutSheet({ open, onClose }: { open: boolean; onClose: () => void }
         aria-modal="true"
         aria-labelledby="sheet-title"
         data-testid="shortcut-sheet"
-        onKeyDown={(e) => {
-          if (e.key === 'Escape' || e.key === '?') {
-            e.preventDefault();
-            e.stopPropagation();
-            close();
-          }
-        }}
+        data-layer={open ? 'top' : undefined}
       >
         <header className="sheet__head">
           <h2 id="sheet-title" className="sheet__title">
