@@ -71,12 +71,12 @@ KEEP = [
 # With them renamed, the showcase fixtures' teams get other names, seats and test seeds, and
 # their scripted outcomes move.
 RENAME_SEED_LABELS = False
-SEED_LABELS = [
-    r'paddock-(?:seat|team-brief|team-tests|team-name|team-number|team-primary):',
-    r'paddock-briefing-1\|',
-    r'paddock-grid-1\|',
-    r'paddock-gauntlet-v(?:\$\{[^}`]*\}|\d+)\|',
-    r'paddock-inspection-v1\|',
+SEED_LABELS = [  # never part of a longer name: x-paddock-seat is a header and is renamed
+    r'(?<![A-Za-z0-9_-])paddock-(?:seat|team-brief|team-tests|team-name|team-number|team-primary):(?! )',
+    r'(?<![A-Za-z0-9_-])paddock-briefing-1\|',
+    r'(?<![A-Za-z0-9_-])paddock-grid-1\|',
+    r'(?<![A-Za-z0-9_-])paddock-gauntlet-v(?:\$\{[^}`]*\}|\d+)\|',
+    r'(?<![A-Za-z0-9_-])paddock-inspection-v1\|',
 ]
 if not RENAME_SEED_LABELS:
     KEEP += SEED_LABELS
@@ -647,6 +647,8 @@ SELF_TESTS = [
     ('a.ts', 'hashInt(`paddock-team-tests:${seed}`)', 'hashInt(`paddock-team-tests:${seed}`)' if not RENAME_SEED_LABELS else 'hashInt(`gt3-team-tests:${seed}`)'),
     ('a.ts', 'const prefix = `paddock-gauntlet-v${v}|${id}`;', 'const prefix = `paddock-gauntlet-v${v}|${id}`;' if not RENAME_SEED_LABELS else 'const prefix = `gt3-gauntlet-v${v}|${id}`;'),
     ('a.ts', "kind: 'paddock-inspection-run-1',", "kind: 'gt3-inspection-run-1',"),
+    ('a.ts', '`x-paddock-seat: ${code}`,', '`x-gt3-seat: ${code}`,'),
+    ('a.ts', "headers: { 'x-paddock-seat': code }", "headers: { 'x-gt3-seat': code }"),
 ]
 
 # Where the display name must never be: anything parsed. Checked on every text file after a run.
