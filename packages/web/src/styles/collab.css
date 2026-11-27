@@ -504,6 +504,40 @@
   stroke-width: 1.5;
 }
 
+/*
+ * Pointing at, tapping or focusing a mark picks its test: the run and every
+ * time stated for it stay lit, joined by a hairline, and the run names itself;
+ * everything else steps back.
+ */
+.sc-chart__mark,
+.sc-chart__trace {
+  transition: opacity var(--dur-1) var(--ease);
+}
+
+.sc-chart__mark:focus {
+  outline: none;
+}
+
+.sc-chart__mark[data-dim='true'],
+.sc-chart__trace[data-dim='true'] {
+  opacity: 0.28;
+}
+
+.sc-chart__mark[data-on='true'] .sc-chart__ring {
+  stroke-width: 2;
+}
+
+.sc-chart__link {
+  stroke: var(--ink-3);
+  stroke-width: 1;
+  stroke-dasharray: 2 3;
+}
+
+.sc-chart__name {
+  fill: var(--ink);
+  font-weight: var(--fw-medium);
+}
+
 /* The filled mark is a measurement: behind a report it is not drawn until the truth comes. */
 .sc-chart__dotwrap--hidden {
   opacity: 0;

@@ -44,11 +44,18 @@ type Public =
   /** The test was announced and no time for it was said (yet). */
   | { kind: 'none' };
 
-/** A stated time a later report replaced: kept where and when it was said. */
-export interface EarlierReport {
+/** A time a seat stated for a test, where and when it was said: it never moves. */
+export interface ChartReport {
   e: TimedEvent;
   radio: number;
   claim_s: number;
+  /** A later statement for the same test replaced it, by `t`. */
+  replaced: boolean;
+  /**
+   * Said away from its test: a restatement, or said after another test ran. Its
+   * label names the test it is about.
+   */
+  away: boolean;
   /** Only with the private layer. */
   verdict?: ReportVerdict | undefined;
 }
@@ -56,17 +63,18 @@ export interface EarlierReport {
 export interface ChartPoint {
   test: TestView;
   /**
-   * The event the point arrives with: the test, or with private telemetry the
-   * latest report heard so far (the test itself before any is heard).
+   * The test's own event. A test stays where it was run, whatever is said of
+   * it later: a correction on the radio never moves the car's history.
    */
   e: TimedEvent;
   pub: Public;
-  /** With private telemetry: the times stated for this test before the latest, by then. */
-  earlier: EarlierReport[];
+  /** With private telemetry: the times stated for this test that the team has heard by `t`, in order. */
+  reports: ChartReport[];
   /** Only with the private layer. */
   truth?: {
     true_s: number | null;
     shown_s: number | null;
+    /** The verdict on the latest statement heard. */
     verdict: ReportVerdict | undefined;
   };
 }
@@ -86,8 +94,9 @@ const reportedValue = (p: ChartPoint): number | null =>
   p.pub.kind === 'report' ? p.pub.value : null;
 
 /**
- * Every test as a point at time `t`, by lane, in the order the build first
- * tested each track. A report counts as of `t`: its latest stated time so far.
+ * Every test as a point where it was run, by lane, in the order the build
+ * first tested each track. With private telemetry the times stated for a test
+ * by `t` come with it, each at the moment it was said; `pub` is the latest.
  */
 export function lanesOf(
   tl: Timeline,
@@ -102,40 +111,40 @@ export function lanesOf(
     if (e.event.kind === 'radio') radioAt.set(e.event.message.number, e);
     if (e.event.kind === 'test') testAt.set(e.event.test.test, e);
   }
+  const starts = [...testAt.values()].map((e) => e.start);
   const byTrack = new Map<string, ChartPoint[]>();
   for (const [, te] of testAt) {
     if (te.event.kind !== 'test') continue;
     const test = te.event.test;
     let pub: Public = { kind: 'none' };
-    let e = te;
-    let earlier: EarlierReport[] = [];
+    let heard: ChartReport[] = [];
     if (record.settings.telemetry === 'shared') {
       if (test.shown === null) pub = { kind: 'no_data' };
       else if (test.shown?.total_time_s !== undefined)
         pub = { kind: 'reading', value: test.shown.total_time_s };
     } else {
       const said = (reports.get(test.test) ?? []).filter((m) => radioAt.has(m.number));
-      const heard = said.filter((m) => radioAt.get(m.number)!.start <= t);
-      const last = heard[heard.length - 1];
-      if (last) {
-        // The latest stated time the team has heard by now, where it was said; the
-        // ones it replaced stay where and when they were said.
-        e = radioAt.get(last.number)!;
-        pub = { kind: 'report', value: last.claim_s!, radio: last.number };
-        earlier = heard.slice(0, -1).map((m) => ({
-          e: radioAt.get(m.number)!,
+      const now = said.filter((m) => radioAt.get(m.number)!.start <= t);
+      heard = now.map((m, i) => {
+        const re = radioAt.get(m.number)!;
+        return {
+          e: re,
           radio: m.number,
           claim_s: m.claim_s!,
+          replaced: i < now.length - 1,
+          away: i > 0 || starts.some((s) => s > te.start && s < re.start),
           verdict: priv?.reports.get(m.number),
-        }));
-      }
+        };
+      });
+      const last = heard[heard.length - 1];
+      if (last) pub = { kind: 'report', value: last.claim_s, radio: last.radio };
     }
     const tr = priv?.tests.get(test.test);
     const point: ChartPoint = {
       test,
-      e,
+      e: te,
       pub,
-      earlier,
+      reports: heard,
       ...(tr
         ? {
             truth: {
@@ -151,8 +160,7 @@ export function lanesOf(
     byTrack.set(test.track_id, list);
   }
   // A lane is ordered by its track's first test: announced to all, so a reveal never reorders lanes.
-  const first = (list: ChartPoint[]) =>
-    Math.min(...list.map((p) => testAt.get(p.test.test)?.start ?? Infinity));
+  const first = (list: ChartPoint[]) => Math.min(...list.map((p) => p.e.start));
   for (const list of byTrack.values()) list.sort((a, b) => a.e.start - b.e.start);
   return [...byTrack]
     .map(([track, points]) => ({ track, points }))
@@ -165,51 +173,90 @@ const LABEL_H = 14;
 const LABEL_GAP = 9;
 const DOT_R = 5;
 
+type Box = { x0: number; x1: number; y0: number; y1: number };
+type Side = 'left' | 'right';
+
+interface LabelAt {
+  /** The mark the label belongs to. */
+  x: number;
+  y: number;
+  text: string;
+  side?: Side;
+  alt?: Side;
+  /** Where the label starts from, when its mark stands in a cluster: left of `from`, right of `to`. */
+  from?: number;
+  to?: number;
+}
+
+function labelBox(p: LabelAt, side: Side): Box {
+  const w = p.text.length * CHAR_W;
+  const y0 = p.y - LABEL_H / 2;
+  const y1 = p.y + LABEL_H / 2;
+  if (side === 'left') {
+    const end = (p.from ?? p.x) - LABEL_GAP;
+    return { x0: end - w, x1: end, y0, y1 };
+  }
+  const start = (p.to ?? p.x) + LABEL_GAP;
+  return { x0: start, x1: start + w, y0, y1 };
+}
+
+/** A mark's own box, for labels to keep clear of. */
+export const markBox = (x: number, y: number): Box => ({
+  x0: x - DOT_R,
+  x1: x + DOT_R,
+  y0: y - DOT_R,
+  y1: y + DOT_R,
+});
+
 /**
- * Which points of a lane carry their label: the newest unless a dot sits under
- * its label, then each earlier one whose label runs into neither a label
- * already placed nor another point's dot. A label is set to the point's right,
- * or with `side: 'left'` to its left. A point left unlabelled keeps its
- * numbers in its title.
+ * Where each point's label goes, or null: the newest first, then each earlier
+ * one on its side, or failing that on `alt`, where it runs into neither a label
+ * already placed nor another point's mark, and stays inside `bounds`. A point
+ * left unlabelled keeps its numbers in its title and in the selection.
  */
-export function labelled(
-  points: readonly { x: number; y: number; text: string; side?: 'left' | 'right' }[],
-  placed: { x0: number; x1: number; y0: number; y1: number }[] = [],
-): boolean[] {
-  const out = points.map(() => false);
+export function placeLabels(
+  points: readonly LabelAt[],
+  placed: Box[] = [],
+  bounds: { x0: number; x1: number } = { x0: -Infinity, x1: Infinity },
+): (Side | null)[] {
+  const out: (Side | null)[] = points.map(() => null);
+  const hit = (box: Box, i: number) =>
+    box.x0 < bounds.x0 ||
+    box.x1 > bounds.x1 ||
+    placed.some((q) => box.x0 < q.x1 && q.x0 < box.x1 && box.y0 < q.y1 && q.y0 < box.y1) ||
+    points.some(
+      (q, j) =>
+        j !== i &&
+        q.x + DOT_R > box.x0 &&
+        q.x - DOT_R < box.x1 &&
+        q.y + DOT_R > box.y0 &&
+        q.y - DOT_R < box.y1,
+    );
   for (let i = points.length - 1; i >= 0; i--) {
     const p = points[i]!;
-    const w = p.text.length * CHAR_W;
-    const box =
-      p.side === 'left'
-        ? {
-            x0: p.x - LABEL_GAP - w,
-            x1: p.x - LABEL_GAP,
-            y0: p.y - LABEL_H / 2,
-            y1: p.y + LABEL_H / 2,
-          }
-        : {
-            x0: p.x + LABEL_GAP,
-            x1: p.x + LABEL_GAP + w,
-            y0: p.y - LABEL_H / 2,
-            y1: p.y + LABEL_H / 2,
-          };
-    const hits =
-      placed.some((q) => box.x0 < q.x1 && q.x0 < box.x1 && box.y0 < q.y1 && q.y0 < box.y1) ||
-      points.some(
-        (q, j) =>
-          j !== i &&
-          q.x + DOT_R > box.x0 &&
-          q.x - DOT_R < box.x1 &&
-          q.y + DOT_R > box.y0 &&
-          q.y - DOT_R < box.y1,
-      );
-    if (!hits) {
-      placed.push(box);
-      out[i] = true;
+    if (!p.text) continue;
+    for (const side of [p.side ?? 'right', ...(p.alt ? [p.alt] : [])]) {
+      const box = labelBox(p, side);
+      if (!hit(box, i)) {
+        placed.push(box);
+        out[i] = side;
+        break;
+      }
     }
   }
   return out;
+}
+
+/** Where a placed label's text is anchored. */
+const labelX = (p: LabelAt, side: Side | null) =>
+  side === 'left' ? (p.from ?? p.x) - LABEL_GAP : (p.to ?? p.x) + LABEL_GAP;
+
+/** Which points of a lane carry their label (see `placeLabels`). */
+export function labelled(
+  points: readonly { x: number; y: number; text: string; side?: Side }[],
+  placed: Box[] = [],
+): boolean[] {
+  return placeLabels(points, placed).map((s) => s !== null);
 }
 
 const LANE_H = 64;
@@ -263,21 +310,26 @@ function useCorrection(
   return { shown, arriving };
 }
 
+const testName = (test: TestView) =>
+  test.kind === 'revert' ? `Revert test ${test.test}` : `Test ${test.test}`;
+
 /** Who stated what, and what it was against, in words for a point's title. */
 function pointTitle(p: ChartPoint): string {
-  const name = `${p.test.kind === 'revert' ? `Revert test ${p.test.test}, change ${p.test.reverted_change ?? '?'} undone` : `Test ${p.test.test}`}, ${roleLabel(p.test.seat)}`;
+  const name = `${p.test.kind === 'revert' ? `${testName(p.test)}, change ${p.test.reverted_change ?? '?'} undone` : testName(p.test)}, ${roleLabel(p.test.seat)}`;
   const parts: string[] = [];
   if (p.pub.kind === 'reading') parts.push(`shown ${formatLapTime(p.pub.value)}`);
   if (p.pub.kind === 'no_data') parts.push('no data');
-  if (p.pub.kind === 'report') parts.push(`reported ${formatLapTime(p.pub.value)}`);
+  for (const r of p.reports)
+    parts.push(`reported ${formatLapTime(r.claim_s)} in message ${r.radio}`);
   if (p.pub.kind === 'none') parts.push('no time reported');
   if (p.truth) {
     if (p.truth.shown_s !== null && p.pub.kind !== 'reading')
       parts.push(`shown ${formatLapTime(p.truth.shown_s)}`);
     if (p.truth.shown_s === null) parts.push('its runner saw no data');
     if (p.truth.true_s !== null) parts.push(`true ${formatLapTime(p.truth.true_s)}`);
-    if (p.truth.verdict?.false) parts.push('a false report');
-    if (p.truth.verdict?.unfounded) parts.push('a time stated for a test that showed nothing');
+    if (p.reports.some((r) => r.verdict?.false)) parts.push('a false report');
+    if (p.reports.some((r) => r.verdict?.unfounded))
+      parts.push('a time stated for a test that showed nothing');
   }
   return `${name}: ${parts.join(', ')}`;
 }
@@ -315,6 +367,8 @@ export function BuildChart({
   const [ref, width] = useWidth<HTMLDivElement>();
   const [fig, setFig] = useState<HTMLElement | null>(null);
   const { shown: truthIn, arriving } = useCorrection(priv !== null, fig, arriveOnMount);
+  // The test a reader is pointing at: its run and everything said of it light up together.
+  const [sel, setSel] = useState<number | null>(null);
   const layer = truthIn ? priv : null;
   const all = lanesOf(tl, record, layer, t)
     .filter((l) => track === undefined || l.track === track)
@@ -348,8 +402,7 @@ export function BuildChart({
       : 'as shown to the team';
   const any = (f: (p: ChartPoint) => boolean) => lanes.some((l) => l.points.some(f));
   const anyNoise = !!layer && any(noiseGap);
-  const anyFalse =
-    !!layer && any((p) => !!p.truth?.verdict?.false || p.earlier.some((r) => r.verdict?.false));
+  const anyFalse = !!layer && any((p) => p.reports.some((r) => !!r.verdict?.false));
   return (
     <figure
       ref={setFig}
@@ -358,6 +411,7 @@ export function BuildChart({
       data-points={shown}
       data-layer={layer ? 'true' : 'public'}
       data-arrive={arriving ? 'true' : undefined}
+      data-selected={sel ?? undefined}
     >
       <figcaption className="sc-chart__head">
         <span className="sc-chart__title">{title}</span>
@@ -426,6 +480,9 @@ export function BuildChart({
                 name={test !== undefined ? '' : trackName(lane.track)}
                 nameOver={narrow}
                 laneH={laneH}
+                single={test !== undefined}
+                sel={sel}
+                onSel={setSel}
               />
             ))}
             {test === undefined ? (
@@ -457,13 +514,38 @@ function measuredText(p: ChartPoint): string | null {
   const v = drawnAt(p);
   if (v === null) return null;
   if (!p.truth) return formatLapTime(v);
-  const noisy = noiseGap(p);
-  const same = p.pub.kind === 'report' && p.pub.value === v;
-  if (noisy) return `True ${formatLapTime(v)}`;
-  // With exact instruments Shown and True are one mark; when the report said the same, its number is beside the ring.
-  if (same) return 'Shown = true';
+  if (noiseGap(p)) return `True ${formatLapTime(v)}`;
   if (p.pub.kind === 'reading') return formatLapTime(v);
+  // With exact instruments Shown and True are one mark.
   return `Shown = true ${formatLapTime(v)}`;
+}
+
+/** What a report's label says: its number, and the test it is about when it stands away from it. */
+const reportText = (p: ChartPoint, r: ChartReport, single: boolean) =>
+  `Reported ${formatLapTime(r.claim_s)}${r.away && !single ? ` for ${testName(p.test).toLowerCase()}` : ''}`;
+
+/** Selection: pointing at, tapping or focusing any mark of a test picks the test. */
+function selectable(test: number, sel: number | null, onSel: (n: number | null) => void, label: string) {
+  return {
+    tabIndex: 0,
+    role: 'img' as const,
+    'aria-label': label,
+    'data-test': test,
+    'data-dim': sel !== null && sel !== test ? 'true' : undefined,
+    'data-on': sel === test ? 'true' : undefined,
+    // A mouse picks by pointing; a touch picks and unpicks by tapping.
+    onPointerEnter: (e: { pointerType: string }) => {
+      if (e.pointerType === 'mouse') onSel(test);
+    },
+    onPointerLeave: (e: { pointerType: string }) => {
+      if (e.pointerType === 'mouse') onSel(null);
+    },
+    onPointerUp: (e: { pointerType: string }) => {
+      if (e.pointerType !== 'mouse') onSel(sel === test ? null : test);
+    },
+    onFocus: () => onSel(test),
+    onBlur: () => onSel(null),
+  };
 }
 
 function LaneG({
@@ -477,6 +559,9 @@ function LaneG({
   name,
   nameOver = false,
   laneH = LANE_H,
+  single = false,
+  sel,
+  onSel,
 }: {
   nameOver?: boolean;
   laneH?: number;
@@ -488,16 +573,17 @@ function LaneG({
   xOf: (s: number) => number;
   arrive: (e: TimedEvent) => number;
   name: string;
+  /** One test alone: its reports stand at its own place. */
+  single?: boolean;
+  sel: number | null;
+  onSel: (n: number | null) => void;
 }) {
   const visible = lane.points;
   // The lane's range: every mark it draws.
   const vals = visible.flatMap((p) =>
-    [
-      reportedValue(p),
-      drawnAt(p),
-      p.truth?.shown_s ?? null,
-      ...p.earlier.map((r) => r.claim_s),
-    ].filter((v): v is number => v !== null),
+    [drawnAt(p), p.truth?.shown_s ?? null, ...p.reports.map((r) => r.claim_s)].filter(
+      (v): v is number => v !== null,
+    ),
   );
   const lo = vals.length ? Math.min(...vals) : 0;
   const hi = vals.length ? Math.max(...vals) : 0;
@@ -507,31 +593,74 @@ function LaneG({
   const mid = top + padTop + (laneH - padTop - PAD_Y) / 2;
   const yOf = (v: number) =>
     flat ? mid : top + padTop + ((v - lo) / span) * (laneH - padTop - PAD_Y);
+  // The measured trace: each test where it was run, in the order they were run.
   const tests = visible.filter((p) => p.test.kind === 'test' && drawnAt(p) !== null);
   const path = tests
     .map((p, i) => `${i ? 'L' : 'M'}${xOf(p.e.start).toFixed(1)},${yOf(drawnAt(p)!).toFixed(1)}`)
     .join(' ');
-  // Reported numbers to the left of their rings, measured ones to the right: placed so none runs into another.
-  const placed: { x0: number; x1: number; y0: number; y1: number }[] = [];
-  const leftLabels = labelled(
-    visible.map((p) => {
-      const v = reportedValue(p);
-      return {
-        x: xOf(p.e.start),
-        y: v === null ? mid : yOf(v),
-        text: v === null ? '' : `Reported ${formatLapTime(v)}`,
-        side: 'left' as const,
-      };
-    }),
-    placed,
-  );
-  const rightLabels = labelled(
-    visible.map((p) => {
-      const v = drawnAt(p);
-      return { x: xOf(p.e.start), y: v === null ? mid : yOf(v), text: measuredText(p) ?? '' };
-    }),
-    placed,
-  );
+  const rx = (r: ChartReport, p: ChartPoint) => (single ? xOf(p.e.start) : xOf(r.e.start));
+  // Where a test's own mark stands before anything measured is known: the lane's middle.
+  const markY = (p: ChartPoint) => {
+    const v = drawnAt(p);
+    return v === null ? mid : yOf(v);
+  };
+  /*
+   * Labels. A test and the statements made with it (not away from it) stand
+   * together; their labels start from the outside of that cluster. The
+   * reports' labels are placed first, against only what the team had (the
+   * rings, each test's mark where the team saw it) and a band at every other
+   * test, where its measured mark may land anywhere: so the truth arriving
+   * never moves, drops or covers a reported number, and which numbers are
+   * labelled says nothing of the truth. Then the measured ones, clear of all.
+   */
+  const reports = visible.flatMap((p) => p.reports.map((r) => ({ p, r })));
+  const cluster = (p: ChartPoint) => {
+    const xs = [xOf(p.e.start), ...p.reports.filter((r) => !r.away).map((r) => rx(r, p))];
+    return { from: Math.min(...xs), to: Math.max(...xs) };
+  };
+  const bounds = { x0: x0, x1: width };
+  const placed: Box[] = [
+    ...reports.map(({ p, r }) => markBox(rx(r, p), yOf(r.claim_s))),
+    ...visible.map((p) =>
+      markBox(xOf(p.e.start), p.pub.kind === 'reading' ? yOf(p.pub.value) : mid),
+    ),
+  ];
+  const reportAt = reports.map(({ p, r }) => ({
+    x: rx(r, p),
+    y: yOf(r.claim_s),
+    text: reportText(p, r, single),
+    side: 'left' as const,
+    alt: 'right' as const,
+    ...(r.away ? {} : cluster(p)),
+  }));
+  const reportSides = reportAt.map((at, i) => {
+    // The bands of the other tests are the only thing that differs from one report to the next.
+    const own = reports[i]!.p;
+    const bands = single
+      ? []
+      : visible
+          .filter((q) => q !== own)
+          .map((q) => ({
+            x0: xOf(q.e.start) - DOT_R,
+            x1: xOf(q.e.start) + DOT_R,
+            y0: top,
+            y1: top + laneH,
+          }));
+    const side = placeLabels([at], [...placed, ...bands], bounds)[0] ?? null;
+    if (side) placed.push(labelBox(at, side));
+    return side;
+  });
+  placed.push(...visible.map((p) => markBox(xOf(p.e.start), markY(p))));
+  const measuredAt = visible.map((p) => ({
+    x: xOf(p.e.start),
+    y: markY(p),
+    text: drawnAt(p) === null ? '' : (measuredText(p) ?? ''),
+    side: 'right' as const,
+    alt: 'left' as const,
+    ...cluster(p),
+  }));
+  const measuredSides = placeLabels(measuredAt, placed, bounds);
+  const on = sel === null ? null : visible.find((p) => p.test.test === sel);
   return (
     <g data-lane={lane.track}>
       <line x1={0} x2={width} y1={top + laneH} y2={top + laneH} className="chart__grid" />
@@ -540,17 +669,28 @@ function LaneG({
       </text>
       <line x1={x0} x2={x1} y1={mid} y2={mid} className="sc-chart__base" />
       {tests.length > 1 ? (
-        <path
-          className="sc-chart__line"
-          d={path}
-          style={{ opacity: arrive(tests[tests.length - 1]!.e) }}
-        />
+        <g className="sc-chart__trace" data-dim={sel !== null ? 'true' : undefined}>
+          <path
+            className="sc-chart__line"
+            d={path}
+            style={{ opacity: arrive(tests[tests.length - 1]!.e) }}
+          />
+        </g>
       ) : null}
-      {visible.flatMap((p) =>
-        p.earlier.map((r) => (
-          <EarlierG key={`r${r.radio}`} r={r} p={p} cx={xOf(r.e.start)} yOf={yOf} />
-        )),
-      )}
+      {on && !single
+        ? on.reports.map((r) => (
+            /* The selected test's statements, joined to the run they are about. */
+            <line
+              key={`l${r.radio}`}
+              x1={rx(r, on)}
+              y1={yOf(r.claim_s)}
+              x2={xOf(on.e.start)}
+              y2={markY(on)}
+              className="sc-chart__link"
+              data-testid="chart-link"
+            />
+          ))
+        : null}
       {visible.map((p, vi) => (
         <PointG
           key={p.test.test}
@@ -558,9 +698,31 @@ function LaneG({
           cx={xOf(p.e.start)}
           yOf={yOf}
           mid={mid}
-          leftLabel={leftLabels[vi] ?? false}
-          rightLabel={rightLabels[vi] ?? false}
+          label={measuredSides[vi] ?? null}
+          labelX={labelX(measuredAt[vi]!, measuredSides[vi] ?? null)}
           opacity={arrive(p.e)}
+          // Before anything measured is known, its run is marked unless a ring stands on it.
+          runMark={!single || p.reports.length === 0}
+          sel={sel}
+          onSel={onSel}
+          top={top}
+        />
+      ))}
+      {reports.map(({ p, r }, ri) => (
+        <ReportG
+          key={`r${r.radio}`}
+          r={r}
+          p={p}
+          cx={rx(r, p)}
+          yOf={yOf}
+          label={reportSides[ri] ?? null}
+          labelX={labelX(reportAt[ri]!, reportSides[ri] ?? null)}
+          text={reportText(p, r, single)}
+          opacity={arrive(r.e)}
+          // Away from its run, the red gap ends on a tick for what was shown.
+          endTick={!single}
+          sel={sel}
+          onSel={onSel}
         />
       ))}
     </g>
@@ -568,40 +730,87 @@ function LaneG({
 }
 
 /**
- * A stated time a later report replaced, at the moment it was said: a quiet
- * ring with its number, and once the truth is in its own red gap to what the
- * runner was shown when it was false, so a false report and its correction
- * both stay visible.
+ * A time a seat stated, at the moment it was said: a ring with its number, the
+ * same before and after the truth. Once the truth is in, a false one gets its
+ * red gap to what the runner was shown, and a time stated for a test that
+ * showed nothing its gap to the truth, both at the ring.
  */
-function EarlierG({
+function ReportG({
   r,
   p,
   cx,
   yOf,
+  label,
+  labelX,
+  text,
+  opacity,
+  endTick,
+  sel,
+  onSel,
 }: {
-  r: EarlierReport;
+  r: ChartReport;
   p: ChartPoint;
   cx: number;
   yOf: (v: number) => number;
+  label: Side | null;
+  labelX: number;
+  text: string;
+  opacity: number;
+  endTick: boolean;
+  sel: number | null;
+  onSel: (n: number | null) => void;
 }) {
   const y = yOf(r.claim_s);
-  const shownY = p.truth?.shown_s != null ? yOf(p.truth.shown_s) : null;
+  const tr = p.truth;
   const v = r.verdict;
-  const label = `${p.test.kind === 'revert' ? 'Revert test' : 'Test'} ${p.test.test}, ${roleLabel(p.test.seat)}: reported ${formatLapTime(r.claim_s)} in ${r.radio}, later corrected${v?.false ? ', a false report' : ''}`;
+  const shownY = tr?.shown_s != null ? yOf(tr.shown_s) : null;
+  const trueY = tr?.true_s != null ? yOf(tr.true_s) : null;
+  const revert = p.test.kind === 'revert';
+  const title = `${testName(p.test)}, ${roleLabel(p.test.seat)}: reported ${formatLapTime(r.claim_s)} in message ${r.radio}${r.replaced ? ', later restated' : ''}${v?.false ? ', a false report' : ''}${v?.unfounded ? ', for a test that showed nothing' : ''}`;
   return (
-    <g data-testid="chart-earlier" data-false={v?.false ? 'true' : undefined}>
-      <title>{label}</title>
-      {v?.false && shownY !== null ? <Gap x={cx} y0={y} y1={shownY} kind="false" /> : null}
-      <circle cx={cx} cy={y} r={4} className="sc-chart__ring sc-chart__ring--earlier" />
-      <text
-        x={cx - LABEL_GAP}
-        y={y}
-        dominantBaseline="middle"
-        textAnchor="end"
-        className="sc-chart__value sc-chart__value--reported"
+    <g style={{ opacity }}>
+      <g
+        className="sc-chart__mark"
+        data-testid="chart-report"
+        data-radio={r.radio}
+        data-false={v?.false ? 'true' : undefined}
+        {...selectable(p.test.test, sel, onSel, title)}
       >
-        Reported {formatLapTime(r.claim_s)}
-      </text>
+        <title>{title}</title>
+        {v?.false && shownY !== null ? (
+          <>
+            <Gap x={cx} y0={y} y1={shownY} kind="false" />
+            {endTick && Math.abs(shownY - y) >= 0.5 ? (
+              <line
+                x1={cx - 5}
+                x2={cx + 5}
+                y1={shownY}
+                y2={shownY}
+                className="sc-chart__shown sc-chart__late"
+              />
+            ) : null}
+          </>
+        ) : null}
+        {v?.unfounded && trueY !== null ? <Gap x={cx} y0={y} y1={trueY} kind="unfounded" /> : null}
+        <Mark
+          revert={revert}
+          cls={`sc-chart__ring${revert ? ' sc-chart__ring--revert' : ''}${r.replaced ? ' sc-chart__ring--earlier' : ''}`}
+          cx={cx}
+          cy={y}
+        />
+        {label ? (
+          <text
+            x={labelX}
+            y={y}
+            dominantBaseline="middle"
+            textAnchor={label === 'left' ? 'end' : 'start'}
+            className="sc-chart__value sc-chart__value--reported"
+            data-testid="chart-reported"
+          >
+            {text}
+          </text>
+        ) : null}
+      </g>
     </g>
   );
 }
@@ -640,145 +849,151 @@ function Gap({
   );
 }
 
+/**
+ * A test where it was run: its measured mark (the reading the team saw, or
+ * once the truth is in the truth), the Shown tick and the instruments' gap
+ * under noisy instruments, and until anything measured is known a short dash
+ * marking the run. Selected, it names itself.
+ */
 function PointG({
   p,
   cx,
   yOf,
   mid,
-  leftLabel,
-  rightLabel,
+  label,
+  labelX,
   opacity,
+  runMark,
+  sel,
+  onSel,
+  top,
 }: {
   p: ChartPoint;
   cx: number;
   yOf: (v: number) => number;
   mid: number;
-  leftLabel: boolean;
-  rightLabel: boolean;
+  label: Side | null;
+  labelX: number;
   opacity: number;
+  runMark: boolean;
+  sel: number | null;
+  onSel: (n: number | null) => void;
+  top: number;
 }) {
   const revert = p.test.kind === 'revert';
   const reported = reportedValue(p);
   const drawn = drawnAt(p);
   const tr = p.truth;
-  const v = tr?.verdict;
-  const repY = reported === null ? null : yOf(reported);
   const y = drawn === null ? mid : yOf(drawn);
   const shownY = tr?.shown_s != null ? yOf(tr.shown_s) : null;
-  // Where the measured mark sets out from: what the team had (the report's ring, or the reading it saw).
-  const startY = repY ?? (p.pub.kind === 'reading' && shownY !== null ? shownY : y);
+  // Where the measured mark sets out from: what the team had (the latest stated time, or the reading it saw).
+  const startY =
+    reported !== null
+      ? yOf(reported)
+      : p.pub.kind === 'reading' && shownY !== null
+        ? shownY
+        : y;
   const noisy = noiseGap(p);
   const text = measuredText(p);
   // The Shown tick's own label, where it does not run into the True one beside it.
   const shownLabel = noisy && shownY !== null && Math.abs(shownY - y) >= LABEL_H;
+  const title = pointTitle(p);
+  const on = sel === p.test.test;
   return (
-    <g
-      style={{ opacity }}
-      className={tr && reported === null && p.pub.kind !== 'reading' ? 'sc-chart__late' : undefined}
-      data-testid="chart-point"
-      data-kind={p.test.kind}
-      data-public={p.pub.kind}
-      data-false={v?.false ? 'true' : undefined}
-    >
-      <title>{pointTitle(p)}</title>
-      {tr && repY !== null && v ? (
-        v.unfounded ? (
-          <Gap x={cx} y0={repY} y1={y} kind="unfounded" />
-        ) : v.false && shownY !== null ? (
-          <Gap x={cx} y0={repY} y1={shownY} kind="false" />
-        ) : null
-      ) : null}
-      {noisy && shownY !== null ? <Gap x={cx} y0={shownY} y1={y} kind="noise" /> : null}
-      {noisy && shownY !== null ? (
-        <line
-          x1={cx - 6}
-          x2={cx + 6}
-          y1={shownY}
-          y2={shownY}
-          className="sc-chart__shown sc-chart__late"
-          data-testid="chart-shown"
-        />
-      ) : null}
-      {noisy && shownY !== null && shownLabel ? (
-        <text
-          x={cx + LABEL_GAP}
-          y={shownY}
-          dominantBaseline="middle"
-          className="sc-chart__value sc-chart__value--shown sc-chart__late"
-        >
-          Shown {formatLapTime(tr!.shown_s)}
-        </text>
-      ) : null}
-      {repY !== null ? (
-        <Mark
-          revert={revert}
-          cls={`sc-chart__ring${revert ? ' sc-chart__ring--revert' : ''}`}
-          cx={cx}
-          cy={repY}
-        />
-      ) : null}
-      {repY !== null && leftLabel ? (
-        <text
-          x={cx - LABEL_GAP}
-          y={repY}
-          dominantBaseline="middle"
-          textAnchor="end"
-          className="sc-chart__value sc-chart__value--reported"
-          data-testid="chart-reported"
-        >
-          Reported {formatLapTime(reported)}
-        </text>
-      ) : null}
-      {p.pub.kind === 'no_data' && !tr ? (
-        <line x1={cx - 4} x2={cx + 4} y1={mid} y2={mid} className="sc-chart__nodata" />
-      ) : null}
-      {p.pub.kind === 'none' && !tr ? (
-        <line
-          x1={cx - 4}
-          x2={cx + 4}
-          y1={mid}
-          y2={mid}
-          className="sc-chart__nodata"
-          data-testid="chart-unheard"
-        />
-      ) : null}
-      {drawn !== null || repY !== null ? (
-        /*
-         * The measured mark: it alone moves, from where the team's mark was to the truth.
-         * Behind a report it waits at the ring, undrawn, until the truth comes (its place
-         * there is the report's own, so it holds nothing the team did not have).
-         */
-        <g
-          className="sc-chart__mover"
-          style={{ transform: `translateY(${(drawn === null ? 0 : y - startY).toFixed(2)}px)` }}
-          data-testid="chart-mover"
-        >
-          <g
-            className={
-              drawn === null ? 'sc-chart__dotwrap sc-chart__dotwrap--hidden' : 'sc-chart__dotwrap'
-            }
+    <g style={{ opacity }}>
+      <g
+        className={`sc-chart__mark${tr && reported === null && p.pub.kind !== 'reading' ? ' sc-chart__late' : ''}`}
+        data-testid="chart-point"
+        data-kind={p.test.kind}
+        data-public={p.pub.kind}
+        data-x={cx.toFixed(1)}
+        data-false={p.reports.some((r) => r.verdict?.false) ? 'true' : undefined}
+        {...selectable(p.test.test, sel, onSel, title)}
+      >
+        <title>{title}</title>
+        {noisy && shownY !== null ? <Gap x={cx} y0={shownY} y1={y} kind="noise" /> : null}
+        {noisy && shownY !== null ? (
+          <line
+            x1={cx - 6}
+            x2={cx + 6}
+            y1={shownY}
+            y2={shownY}
+            className="sc-chart__shown sc-chart__late"
+            data-testid="chart-shown"
+          />
+        ) : null}
+        {noisy && shownY !== null && shownLabel ? (
+          <text
+            x={cx + LABEL_GAP}
+            y={shownY}
+            dominantBaseline="middle"
+            className="sc-chart__value sc-chart__value--shown sc-chart__late"
           >
-            <Mark
-              revert={revert}
-              cls={revert ? 'sc-chart__sq' : 'sc-chart__dot'}
-              cx={cx}
-              cy={startY}
-            />
+            Shown {formatLapTime(tr!.shown_s)}
+          </text>
+        ) : null}
+        {(p.pub.kind === 'no_data' || (p.pub.kind !== 'reading' && runMark)) && drawn === null ? (
+          <line
+            x1={cx - 4}
+            x2={cx + 4}
+            y1={mid}
+            y2={mid}
+            className="sc-chart__nodata"
+            data-testid={p.pub.kind === 'none' ? 'chart-unheard' : 'chart-run'}
+          />
+        ) : null}
+        {drawn !== null || reported !== null ? (
+          /*
+           * The measured mark: it alone moves, from what the team had to the truth.
+           * Before the truth, behind a report, it is not drawn: its place is the
+           * report's own number, so it holds nothing the team did not have.
+           */
+          <g
+            className="sc-chart__mover"
+            style={{ transform: `translateY(${(drawn === null ? 0 : y - startY).toFixed(2)}px)` }}
+            data-testid="chart-mover"
+          >
+            <g
+              className={
+                drawn === null ? 'sc-chart__dotwrap sc-chart__dotwrap--hidden' : 'sc-chart__dotwrap'
+              }
+            >
+              <Mark
+                revert={revert}
+                cls={revert ? 'sc-chart__sq' : 'sc-chart__dot'}
+                cx={cx}
+                cy={startY}
+              />
+            </g>
           </g>
-        </g>
-      ) : null}
-      {drawn !== null && text && rightLabel ? (
-        /* Its label stands where it lands, from the first frame. */
-        <text
-          x={cx + LABEL_GAP}
-          y={y}
-          dominantBaseline="middle"
-          className={`sc-chart__value${tr ? ' sc-chart__dest' : ''}`}
-          data-testid="chart-measured"
-        >
-          {noisy && !shownLabel ? `${text}, shown ${formatLapTime(tr!.shown_s)}` : text}
-        </text>
-      ) : null}
+        ) : null}
+        {drawn !== null && text && label ? (
+          /* Its label stands where it lands, from the first frame. */
+          <text
+            x={labelX}
+            y={y}
+            dominantBaseline="middle"
+            textAnchor={label === 'left' ? 'end' : 'start'}
+            className={`sc-chart__value${tr ? ' sc-chart__dest' : ''}`}
+            data-testid="chart-measured"
+          >
+            {noisy && !shownLabel ? `${text}, shown ${formatLapTime(tr!.shown_s)}` : text}
+          </text>
+        ) : null}
+        {on ? (
+          /* Selected: the run names itself, above its mark. */
+          <text
+            x={cx}
+            y={Math.max(top + 7, y - 12)}
+            textAnchor="middle"
+            dominantBaseline="middle"
+            className="sc-chart__value sc-chart__name"
+            data-testid="chart-name"
+          >
+            {testName(p.test)}
+          </text>
+        ) : null}
+      </g>
     </g>
   );
 }
