@@ -1239,3 +1239,10 @@
   display: block;
   margin-top: var(--sp-1);
 }
+
+/* In a phone's report block a figure with words in it may wrap. */
+@media (max-width: 760px) {
+  .an-repm .an-fig {
+    white-space: normal;
+  }
+}
