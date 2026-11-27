@@ -296,7 +296,7 @@ function outcomeMeasures(
         { key: 'prog', text: 'Progress %', title: 'The share of the available time found' },
       ],
       cells: (t) => [
-        <FinalCell key="final" t={t} />,
+        <FinalCell key="final" t={t} href={links.team(t.pub.id)} />,
         <ProgressCell key="prog" t={t} href={links.team(t.pub.id)} />,
       ],
     },
@@ -389,7 +389,7 @@ function Row({
         ),
       )}
       <NetCell t={t} sc={scales.net} href={links.team(t.pub.id)} />
-      <FinalCell t={t} first />
+      <FinalCell t={t} href={links.team(t.pub.id)} first />
       <ProgressCell t={t} href={links.team(t.pub.id)} />
       {tr ? (
         <>
@@ -596,14 +596,15 @@ function NetCell({ t, sc, href }: { t: AnalysisTeam; sc: ColumnScale | null; hre
 }
 
 /** Public: the signed-off car's total time. */
-function FinalCell({ t, first = false }: { t: AnalysisTeam; first?: boolean }) {
+function FinalCell({ t, href, first = false }: { t: AnalysisTeam; href: string; first?: boolean }) {
+  const label = `${t.pub.name}: signed off at ${formatLapTime(t.pub.final_time_s)}`;
   return (
     <td className={`bd-c bd-use${first ? ' bd-start' : ''}`} data-panel="final">
-      <span className="bd-mark">
+      <a className="bd-mark" href={href} aria-label={label} title={label}>
         <span className="bd-fig" data-testid="analysis-final">
           {formatLapTime(t.pub.final_time_s)}
         </span>
-      </span>
+      </a>
     </td>
   );
 }

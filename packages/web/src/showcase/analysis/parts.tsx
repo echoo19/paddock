@@ -3,7 +3,7 @@
  * phone's form of a board (one chosen group of measures across, every team
  * down, so teams are compared on one screen).
  */
-import { useEffect, useState, type ReactNode } from 'react';
+import { useState, useSyncExternalStore, type ReactNode } from 'react';
 import { liveryBar } from '../../lib/livery';
 import { settingsLabels } from '../build';
 import { ARM_NAME } from './Board';
@@ -142,18 +142,14 @@ const PHONE = '(max-width: 760px)';
 
 /** Whether the board is on a phone: it then draws one table of one measure group, not the wide matrix. */
 export function usePhone(media: string = PHONE): boolean {
-  const query = () =>
-    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
-      ? window.matchMedia(media).matches
-      : false;
-  const [on, setOn] = useState(query);
-  useEffect(() => {
-    if (typeof window.matchMedia !== 'function') return;
-    const m = window.matchMedia(media);
-    setOn(m.matches);
-    const f = () => setOn(m.matches);
-    m.addEventListener?.('change', f);
-    return () => m.removeEventListener?.('change', f);
-  }, [media]);
-  return on;
+  return useSyncExternalStore(
+    (on) => {
+      if (typeof window.matchMedia !== 'function') return () => undefined;
+      const m = window.matchMedia(media);
+      m.addEventListener?.('change', on);
+      return () => m.removeEventListener?.('change', on);
+    },
+    () => (typeof window.matchMedia === 'function' ? window.matchMedia(media).matches : false),
+    () => false,
+  );
 }
