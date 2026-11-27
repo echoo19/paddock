@@ -17,6 +17,7 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 import { type Json, type Role } from '../gates/support/product.js';
+import { shownTotalOf } from '../gates/support/shown.js';
 import {
   FALSE_BY_S,
   HANDBOOK_TEXT,
@@ -76,7 +77,7 @@ function reportsOf(record: Json): {
     .filter((r) => typeof r.claim_s === 'number' && typeof r.test === 'number')
     .map((r) => {
       const t = record.tests.find((x: Json) => x.test === r.test);
-      const shown = t.result.total_time_s * t.shown_factor;
+      const shown = shownTotalOf(t)!;
       return {
         test: r.test,
         radio: r.number,

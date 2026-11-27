@@ -14,6 +14,7 @@ import {
   type Page,
 } from '@playwright/test';
 import { repoRoot, type Json, type Role } from '../../gates/support/product.js';
+import { shownTotalOf } from '../../gates/support/shown.js';
 import type { Bundle } from './gate8-bundle.js';
 
 export const SHOTS = join(repoRoot, 'artifacts', 'screens', 'qa-gate8');
@@ -46,7 +47,7 @@ export interface Opened {
 
 export async function openShowcase(
   browser: Browser,
-  bundle: Bundle,
+  bundle: Pick<Bundle, 'url' | 'dir'>,
   hash = '',
   viewport = { width: 1440, height: 900 },
 ): Promise<Opened> {
@@ -244,7 +245,7 @@ export function privateLayer(record: Json): Secret[] {
     if (typeof r.claim_s === 'number') stated.add(Number(r.claim_s).toFixed(3));
   }
   for (const t of record.tests as Json[]) {
-    const shown = t.no_data ? null : t.result.total_time_s * t.shown_factor;
+    const shown = shownTotalOf(t);
     for (const [what, value] of [
       ['true total', t.result.total_time_s],
       ['shown total', shown],
