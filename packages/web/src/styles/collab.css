@@ -13,8 +13,8 @@
 @media (min-width: 1081px) {
   .sc-summary__strip {
     grid-template-columns:
-      minmax(0, 0.55fr) minmax(0, 1.5fr) minmax(0, 1.12fr) minmax(0, 0.98fr)
-      minmax(0, 1.15fr);
+      minmax(0, 0.7fr) minmax(0, 1.47fr) minmax(0, 1.17fr) minmax(0, 0.88fr)
+      minmax(0, 1.08fr);
   }
 
   /* One condition ran: five single figures, no arm columns to make room for. */
@@ -1594,7 +1594,15 @@
 
 .sc-detail__why {
   display: block;
-  color: var(--ink-3);
+  color: var(--ink-2);
+}
+
+.sc-detail__expect {
+  display: block;
+}
+
+.sc-detail__test .sc-detail__fig:first-child {
+  margin-left: 0;
 }
 
 .sc-detail__test {

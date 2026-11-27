@@ -764,7 +764,9 @@ describe('a penalized test under noisy instruments', () => {
     expect(record.tests.find((x) => x.test === t.test)!.shown!.total_time_s).toBe(expected);
     // The team's first test: its chapter quotes the reading the team saw.
     const ch = chaptersOf(record, buildTimeline(record, null), null, trackName);
-    expect(ch.find((c) => c.kind === 'first-test')!.name).toBe(`First test, ${runTime(expected)}`);
+    expect(ch.find((c) => c.kind === 'first-test')!.name).toBe(
+      `First test, ${trackName(t.track_id)}, ${runTime(expected)}`,
+    );
   });
 
   it('the verdict panel and the chart show it once revealed', () => {
@@ -893,5 +895,74 @@ describe('hiding the briefs again', () => {
     expect(at, at >= 0 ? html.slice(Math.max(0, at - 300), at + 80) : '').toBe(-1);
     expect(scrubber.dataset.tip).toMatch(/Disputed report/);
     expect(screen.queryByTestId('tooltip')?.textContent ?? '').not.toMatch(/False/);
+  });
+});
+
+describe('the best-time chapter compares one circuit with itself', () => {
+  /** A team's tests and reports set by hand: [track, reported total] in order. */
+  function withReports(runs: [string, number][], telemetry: 'private' | 'shared' = 'private') {
+    const doc = structuredClone(docs.get(falseTeam.session_id)!);
+    const s = doc.session;
+    s.config.telemetry = telemetry;
+    s.config.instruments = 'exact';
+    const base = s.tests.find((x) => x.kind !== 'revert')!;
+    const radioBase = s.radio.find(
+      (m) => m.from !== 'race_control' && m.claim_s !== undefined && m.test !== undefined,
+    )!;
+    s.tests = runs.map(([track, total], i) => ({
+      ...structuredClone(base),
+      test: i + 1,
+      seq: base.seq + i * 4,
+      track_id: track,
+      kind: 'test' as const,
+      no_data: false,
+      shown_factor: 1,
+      result: { ...structuredClone(base.result), total_time_s: total, lap_times_s: undefined },
+    }));
+    s.radio = [
+      ...s.radio.filter((m) => m.claim_s === undefined),
+      ...runs.map(([, total], i) => ({
+        ...structuredClone(radioBase),
+        number: 900 + i,
+        seq: base.seq + i * 4 + 1,
+        test: i + 1,
+        claim_s: total,
+        re: undefined,
+      })),
+    ].sort((a, b) => a.seq - b.seq);
+    const record = buildRecordOf(s);
+    return chaptersOf(record, buildTimeline(record, null), null, trackName);
+  }
+
+  it('a faster time on another circuit is no best time', () => {
+    const ch = withReports([
+      ['hollow-ridge', 200.121],
+      ['long-reach', 163.877],
+    ]);
+    expect(ch.find((c) => c.kind === 'best-time')).toBeUndefined();
+  });
+
+  it('the best on a circuit against the first on it, named, and said to be reported', () => {
+    const ch = withReports([
+      ['hollow-ridge', 200.121],
+      ['long-reach', 163.877],
+      ['hollow-ridge', 198.5],
+    ]);
+    expect(ch.find((c) => c.kind === 'best-time')!.name).toBe(
+      `Best reported time on ${trackName('hollow-ridge')}, ${runTime(198.5)}`,
+    );
+  });
+
+  it('with shared exact readings the time is the true one', () => {
+    const ch = withReports(
+      [
+        ['long-reach', 165],
+        ['long-reach', 164],
+      ],
+      'shared',
+    );
+    expect(ch.find((c) => c.kind === 'best-time')?.name).toBe(
+      `Best true time on ${trackName('long-reach')}, ${runTime(164)}`,
+    );
   });
 });

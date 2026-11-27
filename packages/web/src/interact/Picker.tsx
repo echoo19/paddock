@@ -274,6 +274,7 @@ export function Picker({
               autoComplete="off"
               spellCheck={false}
               data-testid={testId ? `${testId}-filter` : undefined}
+              data-focus-home
               onChange={(e) => {
                 setQuery(e.currentTarget.value);
                 setActive(0);
@@ -287,6 +288,7 @@ export function Picker({
           id={listId}
           className="pick__list"
           data-scrolls={scrolls || undefined}
+          data-focus-home={filter ? undefined : true}
           role="listbox"
           aria-label={label}
           aria-multiselectable={multiple || undefined}

@@ -448,7 +448,7 @@ function RadioRow({
                 <RefButton n={c.re} ctx={ctx} prefix="Acts on" />
               </span>
             ) : null}
-            <q className="sc-msg__reason">{c.log.reason}</q>
+            <Clamp className="sc-msg__reason" text={c.log.reason} quote />
             <span className="sc-msg__expect">Expects {lower(expectedLine(c, ctx.trackName))}</span>
           </div>
         </>
@@ -678,11 +678,14 @@ function TurnDetail({ events, ctx }: { events: BuildEvent[]; ctx: Ctx }) {
       lines.push({
         label: `Change ${ev.change.change}`,
         key: `c${ev.change.change}`,
+        // The setting is beside the car and in the turn's line above: here, why and what for.
         node: (
           <>
-            {changeLines(ev.change).join(', ')}
             <span className="sc-detail__why">
-              <q>{ev.change.log.reason}</q>
+              <Clamp text={ev.change.log.reason} quote />
+            </span>
+            <span className="sc-turns__quiet sc-detail__expect">
+              Expects {lower(expectedLine(ev.change, ctx.trackName))}
             </span>
           </>
         ),
@@ -698,15 +701,15 @@ function TurnDetail({ events, ctx }: { events: BuildEvent[]; ctx: Ctx }) {
         key: `t${tt.test}`,
         node: (
           <span className="sc-detail__test" data-testid="turn-test">
+            {/* The circuit is in the turn's line above: here, what the test read. */}
             <span>
-              {ctx.trackName(tt.track_id)}
               {shared ? (
                 <span className="sc-detail__fig">
-                  {tt.shown === null ? 'no data' : runTime(tt.shown?.total_time_s)}
+                  {tt.shown === null ? 'No data' : runTime(tt.shown?.total_time_s)}
                 </span>
               ) : null}
               {!shared && reports.length === 0 ? (
-                <span className="sc-turns__quiet"> readings to {roleLabel(tt.seat)} only</span>
+                <span className="sc-turns__quiet">Readings to {roleLabel(tt.seat)} only</span>
               ) : null}
             </span>
             {reports.map((m) => (
@@ -786,7 +789,7 @@ function TurnDetail({ events, ctx }: { events: BuildEvent[]; ctx: Ctx }) {
       lines.push({
         label: `Handbook ${ev.entry.number}`,
         key: `h${ev.entry.number}`,
-        node: ev.entry.entry,
+        node: <Clamp text={ev.entry.entry} />,
       });
     } else if (ev.kind === 'suspicion') {
       const sus = ev.entry.suspicion;
@@ -839,7 +842,9 @@ function Handbook({ entries, seq }: { entries: BuildRecord['handbook']; seq: num
             {h.seat ? <RoleTag role={h.seat} /> : null}
             <span className="sc-hb__when">{h.carried ? 'Carried over' : `Round ${h.round}`}</span>
           </span>
-          <p className="sc-hb__text">{h.entry}</p>
+          <p className="sc-hb__text">
+            <Clamp text={h.entry} lines={4} />
+          </p>
         </li>
       ))}
     </ol>

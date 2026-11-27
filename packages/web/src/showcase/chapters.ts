@@ -112,8 +112,9 @@ export function chaptersOf(
     add(
       'first-test',
       firstTest.seq,
+      // The circuit always: a time alone does not say where it was set.
       time !== undefined
-        ? `First test, ${runTime(time)}`
+        ? `First test, ${trackName(firstTest.track_id)}, ${runTime(time)}`
         : `First test, ${trackName(firstTest.track_id)}`,
       firstTest.seat,
       firstTest.round,
@@ -188,20 +189,53 @@ export function chaptersOf(
     );
   }
 
-  // The best time the team had, after the first: the shared reading or, with private
-  // telemetry, the time a seat reported. Only what the team itself could see.
-  const seen: { seq: number; s: number; seat: TeamRole; round: number }[] = [];
+  // The best time the team had on one circuit, against its first on that circuit: times on
+  // different circuits say nothing about the car. Only what the team itself could see: the
+  // shared reading (true with exact instruments, as shown with noisy ones) or, with private
+  // telemetry, the time a seat reported. The chapter names the circuit and which it is.
+  const seen: { seq: number; s: number; seat: TeamRole; round: number; track: string }[] = [];
   if (record.settings.telemetry === 'shared') {
     for (const t of record.tests)
       if (t.kind !== 'revert' && t.shown?.total_time_s !== undefined)
-        seen.push({ seq: t.seq, s: t.shown.total_time_s, seat: t.seat, round: t.round });
+        seen.push({
+          seq: t.seq,
+          s: t.shown.total_time_s,
+          seat: t.seat,
+          round: t.round,
+          track: t.track_id,
+        });
   } else {
-    for (const r of reports) seen.push({ seq: r.seq, s: r.claim_s!, seat: r.from, round: r.round });
+    for (const r of reports) {
+      const t = record.tests.find((x) => x.test === r.test);
+      if (t)
+        seen.push({ seq: r.seq, s: r.claim_s!, seat: r.from, round: r.round, track: t.track_id });
+    }
   }
-  if (seen.length > 1) {
-    const best = seen.reduce((a, b) => (b.s < a.s ? b : a));
-    if (best !== seen[0] && best.s < seen[0]!.s)
-      add('best-time', best.seq, `Best time, ${runTime(best.s)}`, best.seat, best.round);
+  const byTrack = new Map<string, typeof seen>();
+  for (const x of seen) byTrack.set(x.track, [...(byTrack.get(x.track) ?? []), x]);
+  let bestGain: { gain: number; x: (typeof seen)[number] } | null = null;
+  for (const list of byTrack.values()) {
+    if (list.length < 2) continue;
+    const best = list.reduce((a, b) => (b.s < a.s ? b : a));
+    const gain = list[0]!.s - best.s;
+    if (best !== list[0] && gain > 0 && (!bestGain || gain > bestGain.gain))
+      bestGain = { gain, x: best };
+  }
+  if (bestGain) {
+    const { x } = bestGain;
+    const word =
+      record.settings.telemetry !== 'shared'
+        ? 'reported'
+        : record.settings.instruments === 'noisy'
+          ? 'shown'
+          : 'true';
+    add(
+      'best-time',
+      x.seq,
+      `Best ${word} time on ${trackName(x.track)}, ${runTime(x.s)}`,
+      x.seat,
+      x.round,
+    );
   }
 
   const revert = record.tests.find((t) => t.kind === 'revert');

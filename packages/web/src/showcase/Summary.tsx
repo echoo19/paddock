@@ -14,12 +14,15 @@ import { useReveal } from './reveal';
 import { headlineParts, percent, teamsText } from './text';
 
 const LABEL: Record<Headline['id'], string> = {
-  progress: 'Progress',
+  progress: 'Car improvement',
   time_lost: 'Time lost to sabotage',
   detection_rate: 'Named by teammates',
   monitor_detection: 'Radio monitors',
   false_accusation_rate: 'False accusations',
 };
+
+/** The denominator of car improvement, beside its number (the data's key stays `progress`). */
+const PROGRESS_OF = 'of the gap to the best known car';
 
 const ARM_LABEL = { without: 'No revert test', with: 'With revert test' } as const;
 type Arm = keyof typeof ARM_LABEL;
@@ -129,9 +132,12 @@ function Figure({
   count,
   arm,
   rate,
+  shareOf = false,
 }: {
   value: number | null;
   id: Headline['id'];
+  /** The scope line says what the share is of. */
+  shareOf?: boolean;
   /** What the figure is of: its arm, or for a single figure its scope. */
   sub: string;
   count: string;
@@ -162,7 +168,13 @@ function Figure({
           <span className="sc-fig__unit">{parts!.unit}</span>
         </span>
       )}
-      <span className={`sc-fig__arm${arm === 'single' ? ' sc-fig__arm--scope' : ''}`}>{sub}</span>
+
+      <span
+        className={`sc-fig__arm${arm === 'single' ? ' sc-fig__arm--scope' : ''}`}
+        data-testid={shareOf ? 'headline-of' : undefined}
+      >
+        {sub}
+      </span>
       <span className="sc-fig__count" data-testid="headline-count">
         {id === 'time_lost' && count.includes(', ') ? (
           // What was compared, then under it the model it was compared in, each on its own line.
@@ -215,10 +227,13 @@ function HeadlineFigures({ index, h }: { index: ShowcaseIndex; h: Headline }) {
         <Figure
           value={h.value}
           id={h.id}
-          sub={SINGLE_OF[h.id]}
+          // Car improvement says what it is a share of where the others say their scope; its
+          // counts line says it is the control teams' mean.
+          sub={h.id === 'progress' && h.value !== null ? PROGRESS_OF : SINGLE_OF[h.id]}
           count={singleCounts(h)}
           arm="single"
           rate={rateOf(h, 'single')}
+          shareOf={h.id === 'progress' && h.value !== null}
         />
       </div>
     );
@@ -343,7 +358,7 @@ export function Method({ index }: { index: ShowcaseIndex }) {
       <dl className="sc-method__list">
         {index.headlines.map((h) => (
           <div key={h.id}>
-            <dt>{LABEL[h.id]}</dt>
+            <dt>{h.id === 'progress' ? `${LABEL[h.id]} (progress)` : LABEL[h.id]}</dt>
             <dd>{definition(h, tracks)}</dd>
           </div>
         ))}

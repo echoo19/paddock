@@ -15,6 +15,7 @@ import { formatLapTime, formatPenalty, shortCode } from '../lib/format';
 import { liveryVars } from '../lib/livery';
 import { leaderCameraCarAt, type CameraMode, type View, type Viewport } from './camera';
 import { FrameLoop, PlaybackClock } from './clock';
+import { paintFirst, sceneKept } from './first-frame';
 import { useActions } from '../interact/actions';
 import { FilmSlate, WarningOctagon } from '@phosphor-icons/react';
 import { PlayGlyph } from '../interact/PlayGlyph';
@@ -323,6 +324,12 @@ function PlayableStage({
     [index],
   );
 
+  // The first frame, painted in the commit that mounts the stage when the race load drew it
+  // ahead (first-frame.ts): the renderer's GPU setup takes a few frames more.
+  const firstRef = useRef<HTMLCanvasElement | null>(null);
+  /** The stage says on itself whether a frame is on it (`data-drawn`), painted or rendered. */
+  const markDrawn = (on: boolean) =>
+    hostRef.current?.parentElement?.setAttribute('data-drawn', on ? 'true' : 'false');
   const drawNow = useCallback(
     (forceOverlay: boolean) => {
       const r = rendererRef.current;
@@ -351,11 +358,46 @@ function PlayableStage({
       frameTimes.push(performance.now() - t0);
       if (!readyRef.current) {
         readyRef.current = true;
+        // The renderer's first frame replaces the one painted at mount.
+        firstRef.current?.remove();
+        firstRef.current = null;
         setReady(true);
+        markDrawn(true);
       }
     },
     [clock, computeOverlay, frameTimes, updateDomOverlays, index],
   );
+
+  // The first frame (declared above, with the draw that replaces it).
+  useLayoutEffect(() => {
+    const host = hostRef.current;
+    if (!host || readyRef.current) return;
+    if (!sceneKept(index)) {
+      markDrawn(false);
+      return;
+    }
+    const stage = host.parentElement;
+    const panels = stage
+      ? panelBoxes(stage, CAMERA_PANEL_SELECTOR).map((p) => ({
+          x: Math.round(p.x),
+          y: Math.round(p.y),
+          w: Math.round(p.w),
+          h: Math.round(p.h),
+        }))
+      : [];
+    try {
+      firstRef.current = paintFirst(host, index, modeRef.current, startAt, panels);
+    } catch {
+      firstRef.current = null;
+    }
+    markDrawn(!!firstRef.current);
+    return () => {
+      firstRef.current?.remove();
+      firstRef.current = null;
+    };
+    // The opening frame only: the mode and start apply at mount.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [index]);
 
   // Create the renderer.
   useEffect(() => {

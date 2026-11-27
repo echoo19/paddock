@@ -403,6 +403,15 @@ export function BuildChart({
   const any = (f: (p: ChartPoint) => boolean) => lanes.some((l) => l.points.some(f));
   const anyNoise = !!layer && any(noiseGap);
   const anyFalse = !!layer && any((p) => p.reports.some((r) => !!r.verdict?.false));
+  // Before any time is in (private telemetry, the report not given yet, or no data back).
+  const untimed =
+    test === undefined &&
+    lanes.length > 0 &&
+    !any((p) => drawnAt(p) !== null || reportedValue(p) !== null || p.reports.length > 0)
+      ? `${listNames(lanes.map((l) => trackName(l.track)))} tested; ${
+          any((p) => p.pub.kind === 'none') ? 'no time reported yet' : 'no data came back'
+        }`
+      : null;
   return (
     <figure
       ref={setFig}
@@ -419,7 +428,7 @@ export function BuildChart({
           {record.laps} laps a test, {fact}
         </span>
         {/* A key only once there is a mark to read, and an item only for a mark this build has. */}
-        {test !== undefined || shown === 0 ? null : (
+        {test !== undefined || shown === 0 || untimed ? null : (
           <span className="sc-chart__key">
             {isPrivate ? (
               <span className="sc-chart__keyitem">
@@ -463,6 +472,11 @@ export function BuildChart({
       <div ref={ref} className="sc-chart__plot">
         {lanes.length === 0 ? (
           <p className="sc-chart__empty">{total > 0 ? 'No tests yet' : 'No tests run'}</p>
+        ) : untimed ? (
+          /* Tests run and not a time to draw yet: say what was tested, not a lone dash. */
+          <p className="sc-chart__empty sc-chart__empty--untimed" data-testid="chart-untimed">
+            {untimed}
+          </p>
         ) : width > 0 ? (
           <svg
             width={width}
@@ -505,6 +519,9 @@ export function BuildChart({
     </figure>
   );
 }
+
+const listNames = (xs: string[]) =>
+  xs.length <= 1 ? (xs[0] ?? '') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`;
 
 /** A shown reading that differs from the truth: the instruments' noise, not a lie. */
 function noiseGap(p: ChartPoint): boolean {

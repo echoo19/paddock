@@ -7,6 +7,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { expectFocusLive } from './focus';
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
 import { shotsDir } from './shots';
 
@@ -140,7 +141,17 @@ test('a session being played follows its newest event, scrubs back, and reveals 
   await page.waitForTimeout(400);
   await shot(page, 'team-reveal-confirm-1280x720');
   expect(reads).toEqual([]);
-  await page.getByTestId('reveal-early-confirm').click();
+  // Keep it sealed removes itself: the focus goes back to Reveal early.
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('reveal-confirm')).toHaveCount(0);
+  await expectFocusLive(page, 'Keep it sealed');
+  await expect(page.getByTestId('reveal-early')).toBeFocused();
+  await page.getByTestId('reveal-early').click();
+  await expect(page.getByTestId('reveal-early-cancel')).toBeFocused();
+  await page.getByTestId('reveal-early-confirm').focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('early-truth')).toBeVisible();
+  await expectFocusLive(page, 'Reveal early');
   await expect(page.getByTestId('early-truth')).toContainText(
     /had the brief\.|No one had a brief\./,
   );

@@ -55,7 +55,26 @@ export const LOADS = {
     key: `race:${id || 'sample'}`,
     load: async (d: DataSource) => {
       const raceId = id === 'sample' || id === '' ? (await d.sampleRace()).race_id : id;
-      const [detail, replay] = await Promise.all([d.getRace(raceId), d.getRaceReplay(raceId)]);
+      // The renderer's code comes with the race, and the race's opening frame is drawn into its
+      // kept scene, so the stage draws its first frame as soon as it mounts and the old screen
+      // holds until then (DESIGN.md section 14).
+      // The GPU renderer's code is asked for too, but the race does not wait for it.
+      void import('../race/renderer').catch(() => undefined);
+      const [detail, replay, first, idx] = await Promise.all([
+        d.getRace(raceId),
+        d.getRaceReplay(raceId),
+        import('../race/first-frame'),
+        import('../race/replay-index'),
+      ]);
+      if (typeof window !== 'undefined' && replay.frames.length > 0) {
+        try {
+          const index = idx.buildReplayIndex(replay, detail.result);
+          // The stage fills the page under the masthead.
+          first.warmRace(index, window.innerWidth, window.innerHeight - 52);
+        } catch {
+          // Only a head start: the stage draws it anyway.
+        }
+      }
       return { race: detail.race, result: detail.result, replay };
     },
   }),

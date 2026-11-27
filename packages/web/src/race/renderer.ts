@@ -20,7 +20,8 @@ import {
 } from './camera';
 import type { ReplayIndex } from './replay-index';
 import { devicePerArt, heldCar, ladderFloor, modePpm, placeView } from '../pixel/pixel-camera';
-import { PixelScene } from '../pixel/scene';
+import type { PixelScene } from '../pixel/scene';
+import { sceneFor } from './first-frame';
 import type { Frame } from '../pixel/car-sprite';
 
 const MODE_EASE_MS = 750;
@@ -78,10 +79,7 @@ export class RaceRenderer {
   ) {
     this.app = app;
     this.mode = opts.mode ?? { kind: 'leader' };
-    this.scene = new PixelScene(index, {
-      ghostCar: opts.ghostCar ?? null,
-      section: opts.section ?? null,
-    });
+    this.scene = sceneFor(index, opts.ghostCar ?? null, opts.section ?? null);
     this.sprite = new Sprite(Texture.EMPTY);
     app.stage.addChild(this.sprite);
   }
