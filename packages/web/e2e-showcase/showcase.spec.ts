@@ -845,6 +845,32 @@ test('the section index marks the section being read, not the one above it', asy
   await expect(page.getByTestId('analysis-link-board')).toHaveAttribute('aria-current', 'location');
 });
 
+test('on a phone the section picker follows the section being read, after the index has scrolled away', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open(page, '#/analysis');
+  await page.addStyleTag({ content: '.an { padding-bottom: 120vh; }' });
+  for (const [id, name] of [
+    ['costs', 'Costs'],
+    ['votes', 'Votes'],
+    ['report', 'Report'],
+  ] as const) {
+    await page.evaluate((sec) => {
+      const el = document.getElementById(`analysis-${sec}`)!;
+      el.scrollIntoView({ block: 'start', behavior: 'instant' });
+      window.scrollBy({ top: -40, behavior: 'instant' });
+    }, id);
+    // The index is well above the screen by now.
+    expect(
+      await page.evaluate(
+        () => document.querySelector('.an-index')!.getBoundingClientRect().bottom,
+      ),
+    ).toBeLessThan(0);
+    await expect(page.getByTestId('analysis-section-select')).toHaveText(name);
+  }
+});
+
 test('the analysis section links scroll to their section and are deep links', async ({ page }) => {
   await open(page, '#/analysis/report');
   await expect(page.getByTestId('analysis-report')).toBeInViewport();

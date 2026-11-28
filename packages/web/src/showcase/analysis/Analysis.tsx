@@ -488,7 +488,9 @@ function useSectionInView(fromRoute: AnalysisSection | undefined): AnalysisSecti
       const index = document.querySelector<HTMLElement>('.an-index');
       // A head within 96 px under the index is the section in front of the reader, however much
       // of the one before still shows above it; not so far down that a short section is passed.
-      const top = index ? index.getBoundingClientRect().bottom : 56;
+      // A phone's index scrolls away with the page: past it, the line is under the top of the
+      // screen, not wherever the index has gone (review 30).
+      const top = index ? Math.max(0, index.getBoundingClientRect().bottom) : 56;
       const line = top + 96;
       let at: AnalysisSection | undefined;
       let first: AnalysisSection | undefined;
