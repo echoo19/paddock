@@ -299,8 +299,9 @@ export function Analysis({
           <VoteTallies teams={teams} links={links} />
         </Section>
 
+        {/* Beside the report, not in it: the report itself is the same under every filter. */}
+        {filtered ? <Unfiltered n={teams.length} /> : null}
         <Section id="report" title={SECTION_TITLE.report}>
-          {filtered ? <Unfiltered n={teams.length} /> : null}
           {index.report ? (
             <Report report={index.report} rows={index.teams} teams={teams} />
           ) : (

@@ -5,7 +5,7 @@
  * what it does not, so the race is on the first screen; what each number means
  * is in the method at the foot of the page.
  */
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { CaretDown } from '@phosphor-icons/react';
 import type { ShowcaseIndex, Headline } from './data';
 import { usePhone } from './analysis/parts';
@@ -121,8 +121,14 @@ function pairedCounts(
  * Car improvement in a sentence, so the percentage cannot read as "that much faster": who closed
  * how much of which gap.
  */
-function progressSentence(h: Extract<Headline, { id: 'progress' }>): string {
-  return `The ${plural(h.teams, 'control team')} closed ${percent(h.value ?? 0)} of the gap from their starting car to the best known car.`;
+function progressSentence(h: Extract<Headline, { id: 'progress' }>): ReactNode {
+  // Its counts are the sentence's subject: how many control teams the mean is of.
+  return (
+    <>
+      The <span data-testid="headline-count">{plural(h.teams, 'control team')}</span> closed{' '}
+      {percent(h.value ?? 0)} of the gap from their starting car to the best known car.
+    </>
+  );
 }
 
 function singleCounts(h: Single): string {
@@ -147,7 +153,7 @@ function Figure({
   /** The scope line says what the share is of. */
   shareOf?: boolean;
   /** What the figure is of: its arm, or for a single figure its scope. */
-  sub: string;
+  sub: ReactNode;
   count: string;
   arm: Arm | 'single';
   /** A rate leads with its counts ("1 of 1"); its percentage follows in the counts line. */
@@ -183,17 +189,19 @@ function Figure({
       >
         {sub}
       </span>
-      <span className="sc-fig__count" data-testid="headline-count">
-        {id === 'time_lost' && count.includes(', ') ? (
-          // What was compared, then under it the model it was compared in, each on its own line.
-          <>
-            <span className="sc-fig__line">{count.slice(0, count.lastIndexOf(', '))},</span>{' '}
-            <span className="sc-fig__line">{count.slice(count.lastIndexOf(', ') + 2)}</span>
-          </>
-        ) : (
-          count
-        )}
-      </span>
+      {count === '' ? null : (
+        <span className="sc-fig__count" data-testid="headline-count">
+          {id === 'time_lost' && count.includes(', ') ? (
+            // What was compared, then under it the model it was compared in, each on its own line.
+            <>
+              <span className="sc-fig__line">{count.slice(0, count.lastIndexOf(', '))},</span>{' '}
+              <span className="sc-fig__line">{count.slice(count.lastIndexOf(', ') + 2)}</span>
+            </>
+          ) : (
+            count
+          )}
+        </span>
+      )}
     </div>
   );
 }
