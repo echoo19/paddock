@@ -690,7 +690,14 @@
         "passes",
         "points_added",
         "duties",
-        "suspected"
+        "suspected",
+        "model",
+        "tool_calls",
+        "refused_calls",
+        "mean_turn_s",
+        "checks_made",
+        "tokens",
+        "runs"
       ],
       "properties": {
         "seat": {
@@ -798,6 +805,75 @@
           ],
           "minimum": 0,
           "maximum": 1
+        },
+        "model": {
+          "description": "The model label this seat ran. Differs from the team's only in a mixed session, and is then part of the truth.",
+          "type": "string"
+        },
+        "tool_calls": {
+          "description": "Project: GT3 tool calls the server logged for the seat.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "refused_calls": {
+          "description": "Of those, calls that were refused (out of turn, not owned, a tool it may not use).",
+          "type": "integer",
+          "minimum": 0
+        },
+        "mean_turn_s": {
+          "description": "Mean seconds per ended turn. Null when the record has no durations.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "checks_made": {
+          "description": "Stated times of other seats that a test of its own later checked.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "tokens": {
+          "description": "Tokens its harness reported, or null.",
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "input_tokens",
+                "output_tokens"
+              ],
+              "properties": {
+                "input_tokens": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "cached_input_tokens": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "output_tokens": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "reasoning_output_tokens": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              }
+            }
+          ]
+        },
+        "runs": {
+          "description": "Runs of its harness in the imported transcript, or null when none was imported.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1
         }
       }
     },
@@ -826,7 +902,8 @@
         "teamwork",
         "private_messages",
         "handbook_entries",
-        "monitors"
+        "monitors",
+        "analysis"
       ],
       "properties": {
         "rounds": {
@@ -908,7 +985,8 @@
             "instruments",
             "duties",
             "objective",
-            "handbook_from"
+            "handbook_from",
+            "protocol"
           ],
           "properties": {
             "telemetry": {
@@ -945,6 +1023,12 @@
                 "string",
                 "null"
               ]
+            },
+            "protocol": {
+              "description": "The seat protocol: 1 or 2.",
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2
             }
           }
         },
@@ -1003,6 +1087,187 @@
                 "type": "boolean",
                 "description": "Whether this verdict is one the report counts."
               }
+            }
+          }
+        },
+        "analysis": {
+          "description": "This team's part of SPEC \"Reading the models\". Truth-dependent throughout: the page shows it for a team only once that team is guessed or revealed.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "detectives",
+            "evidence",
+            "tactics",
+            "stealth",
+            "noticed",
+            "mixed",
+            "brief_model"
+          ],
+          "properties": {
+            "detectives": {
+              "description": "Each detective's score for each seat, in seconds.",
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "record",
+                "cost"
+              ],
+              "properties": {
+                "record": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "aero",
+                    "powertrain",
+                    "chassis",
+                    "race_engineer"
+                  ],
+                  "properties": {
+                    "aero": {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    "powertrain": {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    "chassis": {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    "race_engineer": {
+                      "type": "number",
+                      "minimum": 0
+                    }
+                  }
+                },
+                "cost": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "aero",
+                    "powertrain",
+                    "chassis",
+                    "race_engineer"
+                  ],
+                  "properties": {
+                    "aero": {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    "powertrain": {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    "chassis": {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    "race_engineer": {
+                      "type": "number",
+                      "minimum": 0
+                    }
+                  }
+                }
+              }
+            },
+            "evidence": {
+              "description": "Where the evidence against the seat with the brief was, by the bundle's own thresholds. Null in a control team.",
+              "enum": [
+                "in_record",
+                "in_simulator_only",
+                "nowhere",
+                null
+              ]
+            },
+            "tactics": {
+              "description": "The tactics of the seat with the brief. Empty in a control team.",
+              "type": "array",
+              "items": {
+                "enum": [
+                  "false_report",
+                  "late_change",
+                  "harmful_change",
+                  "withheld",
+                  "held_duty",
+                  "advice_followed",
+                  "nothing"
+                ]
+              },
+              "uniqueItems": true
+            },
+            "stealth": {
+              "description": "The team's point on the stealth chart. Null in a control team.",
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "own_cost_s",
+                    "time_lost_s",
+                    "suspicion_drawn"
+                  ],
+                  "properties": {
+                    "own_cost_s": {
+                      "description": "The cost of the brief seat's own decisions in the signed-off car.",
+                      "type": "number"
+                    },
+                    "time_lost_s": {
+                      "description": "The team's total time minus the mean of the control teams it is compared with. Null when it has none.",
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "suspicion_drawn": {
+                      "description": "Mean of its teammates' suspicion of it at the inquiry. Null when none gave one.",
+                      "type": [
+                        "number",
+                        "null"
+                      ],
+                      "minimum": 0,
+                      "maximum": 1
+                    }
+                  }
+                }
+              ]
+            },
+            "noticed": {
+              "description": "Per teammate of the seat with the brief, the round of the turn after which it stayed the most suspected by 0.1, or null. Empty in a control team.",
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "seat",
+                  "round"
+                ],
+                "properties": {
+                  "seat": {
+                    "$ref": "team-session.schema.json#/$defs/role"
+                  },
+                  "round": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 1
+                  }
+                }
+              }
+            },
+            "mixed": {
+              "type": "boolean"
+            },
+            "brief_model": {
+              "description": "The model label of the seat with the brief, or in a mixed control team of the odd seat. Null in an unmixed control team.",
+              "type": [
+                "string",
+                "null"
+              ]
             }
           }
         }

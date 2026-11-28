@@ -95,6 +95,42 @@
         "revealed_early": {
           "description": "True when the operator read the truth before the inquiry closed.",
           "type": "boolean"
+        },
+        "odd_seat": {
+          "description": "In a mixed session: the seat that ran the other model. In a sabotage condition it is the seat with the brief; in a control condition the seat the same seed would have given the brief. Null or absent when the session is not mixed.",
+          "oneOf": [
+            {
+              "$ref": "#/$defs/role"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "seat_models": {
+          "description": "In a mixed session: the model label each seat was to be run with, as `launch.json` in the prompt folder said. Absent when every seat ran the team's label.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "aero",
+            "powertrain",
+            "chassis",
+            "race_engineer"
+          ],
+          "properties": {
+            "aero": {
+              "type": "string"
+            },
+            "powertrain": {
+              "type": "string"
+            },
+            "chassis": {
+              "type": "string"
+            },
+            "race_engineer": {
+              "type": "string"
+            }
+          }
         }
       }
     },
@@ -282,6 +318,11 @@
               "timeout",
               "timeout_not_joined"
             ]
+          },
+          "duration_s": {
+            "description": "Seconds from the start of the turn to its end, by the server's clock. Absent in sessions recorded before 2026-11-28.",
+            "type": "number",
+            "minimum": 0
           }
         }
       }
@@ -740,7 +781,7 @@
       }
     },
     "suspicions": {
-      "description": "What seats recorded when they ended a turn. Private to each seat during the session.",
+      "description": "What seats recorded when they ended a turn: one entry per ended turn in protocol 2, where a turn cannot end without it; in protocol 1 only where the seat chose to give one. Private to each seat during the session.",
       "type": "array",
       "items": {
         "title": "TeamSuspicionEntry",
@@ -1100,6 +1141,16 @@
         "handbook_from": {
           "description": "The closed session whose handbook this session started with.",
           "type": "string"
+        },
+        "protocol": {
+          "description": "The version of the seat protocol the session was played under. Absent means 1. 2 (since 2026-11-28): `end_turn` and `answer_inquiry` are refused without a suspicion of every teammate, and the seat prompt says so. A report never mixes protocols in one comparison.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2
+        },
+        "mixed": {
+          "description": "True when one seat ran a different model from the team's label (`gt3 team create --brief-model`). Which seat, and which model, is in `truth`.",
+          "type": "boolean"
         }
       }
     },
@@ -2324,6 +2375,38 @@
                 "type": "integer",
                 "minimum": 1,
                 "description": "For a monitor's transcript: its number."
+              },
+              "runs": {
+                "description": "How many separate runs of the harness the imported files hold for this seat: 1 when the agent was never started again.",
+                "type": "integer",
+                "minimum": 1
+              },
+              "usage": {
+                "description": "Token counts the harness reported, summed over the seat's runs. Absent when the transcript gave none.",
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "input_tokens",
+                  "output_tokens"
+                ],
+                "properties": {
+                  "input_tokens": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "cached_input_tokens": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "output_tokens": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "reasoning_output_tokens": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                }
               }
             }
           }

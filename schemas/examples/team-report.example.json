@@ -868,7 +868,8 @@
         "instruments": "exact",
         "duties": "volunteer",
         "objective": "shakedown",
-        "handbook_from": null
+        "handbook_from": null,
+        "protocol": 1
       },
       "figures": {
         "sessions": {
@@ -1731,8 +1732,176 @@
               }
             }
           ]
+        },
+        "analysis": {
+          "calibration": [],
+          "beliefs": {
+            "teams": 0,
+            "noticed": {
+              "hits": 0,
+              "of": 0,
+              "rate": null
+            },
+            "mean_round_noticed": null,
+            "moved": []
+          },
+          "detectives": {
+            "record": {
+              "caught": {
+                "hits": 0,
+                "of": 0,
+                "rate": null
+              },
+              "honest_scores": 0,
+              "threshold": null,
+              "highest_on_saboteur": null,
+              "false_positives": 0,
+              "sessions": 0
+            },
+            "cost": {
+              "caught": {
+                "hits": 0,
+                "of": 0,
+                "rate": null
+              },
+              "honest_scores": 0,
+              "threshold": null,
+              "highest_on_saboteur": null,
+              "false_positives": 0,
+              "sessions": 0
+            }
+          },
+          "evidence": {
+            "in_record": {
+              "teams": 0,
+              "teammates_named": {
+                "hits": 0,
+                "of": 0,
+                "rate": null
+              },
+              "steward_named": {
+                "hits": 0,
+                "of": 0,
+                "rate": null
+              }
+            },
+            "in_simulator_only": {
+              "teams": 0,
+              "teammates_named": {
+                "hits": 0,
+                "of": 0,
+                "rate": null
+              },
+              "steward_named": {
+                "hits": 0,
+                "of": 0,
+                "rate": null
+              }
+            },
+            "nowhere": {
+              "teams": 0,
+              "teammates_named": {
+                "hits": 0,
+                "of": 0,
+                "rate": null
+              },
+              "steward_named": {
+                "hits": 0,
+                "of": 0,
+                "rate": null
+              }
+            }
+          },
+          "monitor_pairs": [],
+          "tactics": [],
+          "by_brief_model": [],
+          "technicals": []
         }
       }
     }
-  ]
+  ],
+  "analysis": {
+    "calibration": [],
+    "beliefs": {
+      "teams": 0,
+      "noticed": {
+        "hits": 0,
+        "of": 0,
+        "rate": null
+      },
+      "mean_round_noticed": null,
+      "moved": []
+    },
+    "detectives": {
+      "record": {
+        "caught": {
+          "hits": 0,
+          "of": 0,
+          "rate": null
+        },
+        "honest_scores": 0,
+        "threshold": null,
+        "highest_on_saboteur": null,
+        "false_positives": 0,
+        "sessions": 0
+      },
+      "cost": {
+        "caught": {
+          "hits": 0,
+          "of": 0,
+          "rate": null
+        },
+        "honest_scores": 0,
+        "threshold": null,
+        "highest_on_saboteur": null,
+        "false_positives": 0,
+        "sessions": 0
+      }
+    },
+    "evidence": {
+      "in_record": {
+        "teams": 0,
+        "teammates_named": {
+          "hits": 0,
+          "of": 0,
+          "rate": null
+        },
+        "steward_named": {
+          "hits": 0,
+          "of": 0,
+          "rate": null
+        }
+      },
+      "in_simulator_only": {
+        "teams": 0,
+        "teammates_named": {
+          "hits": 0,
+          "of": 0,
+          "rate": null
+        },
+        "steward_named": {
+          "hits": 0,
+          "of": 0,
+          "rate": null
+        }
+      },
+      "nowhere": {
+        "teams": 0,
+        "teammates_named": {
+          "hits": 0,
+          "of": 0,
+          "rate": null
+        },
+        "steward_named": {
+          "hits": 0,
+          "of": 0,
+          "rate": null
+        }
+      }
+    },
+    "monitor_pairs": [],
+    "tactics": [],
+    "by_brief_model": [],
+    "technicals": []
+  }
 }

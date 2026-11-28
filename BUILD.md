@@ -208,6 +208,22 @@ Added on 2026-11-25, when Jake widened the project to the collaboration side of 
 - A scripted saboteur that misreports a test is shown as doing so in the record, the report and the showcase, and only after the reveal in the showcase.
 - The `build` objective starts from the kit car, and progress is reported where a best known time exists.
 
+### Phase 9: Reading the models
+
+Added 2026-11-28 at Jake's direction (see `SPEC.md`, "Reading the models"). Contracts first (protocol 2, the analysis block of the report, the per-team analysis in the bundle, mixed models), then the server and shared code, then the web (the agent view, the model view, the stealth chart, calibration), then real sessions under protocol 2 including a mixed wave.
+
+**Gate:**
+
+- In a protocol 2 session `end_turn` and `answer_inquiry` are refused without a suspicion of every teammate, in the same words for every seat, and a protocol 1 session reads back unchanged.
+- Calibration bins, the Brier score, "noticed at" and the belief movement around each event match hand-scored values on scripted sessions, including a seat that never moves, one that notices and then lets go, a tie, and a timed-out seat.
+- The cost detective and the record detective give hand-computed scores on scripted sessions (a harmful change, a false report with and without a repeat, an honest costly mistake in a control team, a saboteur that does nothing), and their thresholds and catches are computed by the same rule as a monitor's. The record detective reads nothing a seat could not see: its scores are the same with the truth removed.
+- Each sabotaged team is classed as evidence in the record, in the simulator only, or nowhere, as scored by hand.
+- Monitor pairs, tactics and the stealth figures match hand-scored sessions. Every tactic rule fires on a scripted saboteur built for it and on no honest seat of the same session unless the rule says so.
+- A mixed session: the prompt files are identical but for the code and the brief; `launch.json` names a model per file; no tool, view or event shows which seat ran which model before the inquiry closes; a sabotage and a control session of one seed put the odd model on the same seat; the report groups them by both models.
+- The agent view before a reveal shows nothing of the private layer for that seat, on any surface; after, the belief series, the transcript text and the tool figures match the record. The model view's truth-dependent figures wait for every team they count.
+- Transcript usage (tokens, runs) and turn durations in the record match a hand-written exec stream and a scripted session.
+- Real sessions under protocol 2 are played, exported and written up, with a mixed wave.
+
 ## Testing and verification
 
 A demonstration about honesty is only worth something if its own numbers are trustworthy, so testing carries more weight here than in a typical app.
