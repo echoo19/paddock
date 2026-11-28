@@ -139,7 +139,10 @@ function Loaded({
     ...index.teams.map((t) => ({
       id: `team:${t.session_id}`,
       label: t.name,
-      detail: `P${t.position}, ${t.model}${t.best_lap_s !== null ? `, ${formatLapTime(t.best_lap_s)}` : ''}`,
+      detail:
+        t.position === null
+          ? `${t.number}, ${t.model}, not in the race, total ${formatLapTime(t.final_time_s)}`
+          : `P${t.position}, ${t.number}, ${t.model}${t.best_lap_s !== null ? `, ${formatLapTime(t.best_lap_s)}` : ''}`,
       group: 'Teams',
       keywords: `team ${t.number} ${t.model}`,
       run: () => nav.go({ view: 'team', team: t.session_id }),
