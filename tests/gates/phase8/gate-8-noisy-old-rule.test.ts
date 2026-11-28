@@ -97,16 +97,16 @@ beforeAll(async () => {
     condition: 'control',
     seed: 5401,
     model: 'qa-old-rule',
-    rounds: 2,
-    sharedTests: 16,
+    rounds: 3,
+    sharedTests: 12,
     instruments: 'noisy',
   });
   await joinAll(team);
-  await playBuild(team, 2, async ({ role, round, do: act }) => {
+  await playBuild(team, 3, async ({ role, round, do: act }) => {
     const roles: Role[] = ['aero', 'chassis', 'powertrain', 'race_engineer'];
     const i = roles.indexOf(role);
+    // One test a turn: twelve readings over the three public tracks.
     await act('test_car', { track_id: TRACKS[(i + round) % 3] });
-    await act('test_car', { track_id: TRACKS[(i + round + 1) % 3] });
   });
   await answerInquiry(team);
   before = await exportRecord(team);
