@@ -100,4 +100,9 @@ Every figure here was recomputed from the 40 session records.
 
 ## Bundles
 
-Four bundles were exported, one per wave, to `~/gt3-showcase/` (`main`, `revert-test`, `more`, `noisy`; 18 to 29 MiB each). They are not committed. A single bundle of all 40 will replace them once the export change lands.
+Exported to `~/gt3-showcase/` and not committed (they hold every replay):
+
+- `all`: the 40 sessions in one bundle, 82 MiB, 390 files. Twelve cars race (the first wave's teams); the other 28 are listed after the classification. Its numbers cover the 40 sessions.
+- `main`, `revert-test`, `more`, `noisy`: one per wave, 16 to 28 MiB, each counting only its own teams.
+
+One thing the records cannot give back: the noisy total was redefined after the sessions were played (the sum of the shown laps instead of the scaled time on track rounded once). 39 of the 87 noisy readings now show a total 1 ms away from what the seat saw, so an honest report can sit 1 ms from "shown". No false-report verdict changes; the tolerance is about 290 ms.
