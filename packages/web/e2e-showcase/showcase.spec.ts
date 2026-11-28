@@ -472,7 +472,24 @@ test('works at 390 wide with 44px targets and no sideways scroll', async ({ page
     page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
   expect(await noSideways()).toBe(true);
   await firstScreen(page);
-  // That the two time-lost figures come from different models is said whole on the first screen.
+  // The first headline is read first, whole; the other four open under it, stacked, and nothing
+  // scrolls sideways (review 28: the strip no longer scrolls or cuts a headline mid-word).
+  await expect(
+    page.locator('[data-testid="headline"][data-id="progress"] [data-testid="headline-of"]'),
+  ).toBeInViewport({ ratio: 1 });
+  await page.getByTestId('summary-more').click();
+  for (const id of ['time_lost', 'detection_rate', 'monitor_detection', 'false_accusation_rate'])
+    await expect(page.locator(`[data-testid="headline"][data-id="${id}"]`)).toBeVisible();
+  expect(await noSideways()).toBe(true);
+  const order = await page
+    .getByTestId('headline')
+    .evaluateAll((els) =>
+      els.map((e) => [e.getAttribute('data-id'), e.getBoundingClientRect().top] as const),
+    );
+  expect(order[0]![0]).toBe('progress');
+  for (let i = 1; i < order.length; i++) expect(order[i]![1]).toBeGreaterThan(order[i - 1]![1]);
+  await page.locator('[data-testid="headline"][data-id="time_lost"]').scrollIntoViewIfNeeded();
+  // That the two time-lost figures come from different models is said whole beside them.
   await expect(
     page.locator('[data-testid="headline"][data-id="time_lost"] [data-testid="headline-note"]'),
   ).toBeInViewport({ ratio: 1 });
@@ -483,6 +500,7 @@ test('works at 390 wide with 44px targets and no sideways scroll', async ({ page
     .locator('[data-testid="headline"][data-id="time_lost"] [data-testid="headline-figure"]')
     .all())
     await expect(f).toBeInViewport({ ratio: 1 });
+  await page.evaluate(() => window.scrollTo(0, 0));
   await shot(page, 'hero-390x844');
   await shot(page, 'mobile-hero', true);
   const { row, s } = fx.exposed;

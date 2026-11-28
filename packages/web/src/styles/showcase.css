@@ -326,6 +326,113 @@
   padding: var(--sp-4) var(--sp-4) var(--sp-2);
 }
 
+/* Where to start: up to three teams, each with the public fact that makes it worth opening. */
+.sc-start {
+  padding: 0 var(--sp-4) var(--sp-2);
+}
+
+.sc-start__fold {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: var(--sp-2);
+  width: 100%;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--fs-small);
+  font-weight: var(--fw-semibold);
+  text-align: left;
+  cursor: pointer;
+}
+
+.sc-start__fold[aria-expanded='true'] .sc-board__fold-caret {
+  transform: rotate(180deg);
+}
+
+.sc-start__count {
+  color: var(--ink-3);
+  font-weight: var(--fw-regular);
+}
+
+.sc-start__title {
+  margin: 0 0 var(--sp-1);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  font-weight: var(--fw-semibold);
+  color: var(--ink-2);
+}
+
+.sc-start__list {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sc-start__item {
+  display: grid;
+  grid-template-columns: 7.5rem minmax(0, 1fr);
+  gap: var(--sp-3);
+  align-items: baseline;
+  padding: var(--sp-1) var(--sp-2);
+  margin-inline: calc(-1 * var(--sp-2));
+  border-radius: var(--r-2);
+  color: var(--ink);
+  text-decoration: none;
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+}
+
+.sc-start__item:hover {
+  background: var(--raised);
+}
+
+.sc-start__item:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.sc-start__team {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--sp-1);
+  font-weight: var(--fw-semibold);
+  white-space: nowrap;
+}
+
+.sc-start__fact {
+  color: var(--ink-2);
+  text-wrap: pretty;
+}
+
+.sc-board__browse {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.sc-board__browse:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+@media (max-width: 560px) {
+  .sc-start__item {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+}
+
 .sc-board__ask {
   margin: 0;
   padding: 0 var(--sp-4) var(--sp-2);
@@ -2065,6 +2172,11 @@
     line-height: var(--lh-heading);
   }
 
+  .sc-head__lede {
+    font-size: var(--fs-small);
+    line-height: var(--lh-small);
+  }
+
   .sc-head {
     margin-bottom: var(--sp-3);
   }
@@ -2137,6 +2249,7 @@
   .sc-board__fact {
     grid-column: 1;
     display: inline;
+    white-space: normal;
   }
 
   .sc-board__cols {

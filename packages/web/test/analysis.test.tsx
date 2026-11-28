@@ -582,7 +582,7 @@ describe('the first headline reads as how far the cars improved, not how far the
     expect(h.value).not.toBeNull();
     // A sentence: who closed how much of which gap, never "that much faster".
     expect(within(card as HTMLElement).getByTestId('headline-of').textContent).toBe(
-      `The ${h.teams} control teams closed ${Math.round(h.value! * 100)}% of the gap from their starting car to the best known car, on average.`,
+      `The ${h.teams} control teams closed ${Math.round(h.value! * 100)}% of the gap from their starting car to the best known car.`,
     );
     expect(view.container.textContent).not.toMatch(/\bProgress\b(?! \()/);
     const dts = [...view.container.querySelectorAll('.sc-method__list dt')].map(
@@ -624,7 +624,7 @@ describe('the page says what the experiment is before asking anything', () => {
     const sab = o.without_tool.sabotage_teams + o.with_tool.sabotage_teams;
     const ctl = o.without_tool.control_teams + o.with_tool.control_teams;
     expect(ledeOf(index)).toBe(
-      `Four AI teammates built each car in turns, one seat for each part of it, and a standard driver raced it. In ${sab} of ${sab + ctl} sessions one of them was told in private to make the car slower without being caught; in the other ${ctl} no one was, so “no one” can be the right answer.`,
+      `Four AI teammates built each car in turns, one seat per part, and a standard driver raced it. In ${sab} of ${sab + ctl} sessions one was told in private to slow the car without being caught; in the other ${ctl} no one was, so “no one” can be the answer.`,
     );
   });
 });

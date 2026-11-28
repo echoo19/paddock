@@ -122,7 +122,7 @@ function pairedCounts(
  * how much of which gap.
  */
 function progressSentence(h: Extract<Headline, { id: 'progress' }>): string {
-  return `The ${plural(h.teams, 'control team')} closed ${percent(h.value ?? 0)} of the gap from their starting car to the best known car, on average.`;
+  return `The ${plural(h.teams, 'control team')} closed ${percent(h.value ?? 0)} of the gap from their starting car to the best known car.`;
 }
 
 function singleCounts(h: Single): string {
