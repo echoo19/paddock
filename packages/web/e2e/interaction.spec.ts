@@ -176,12 +176,40 @@ test("a race loaded ahead keeps the reader's place: paused and moved at once, it
   expect(await stage?.evaluate((el) => el.isConnected)).toBe(true);
 });
 
+test('two sessions of one name are told apart by their numbers in the session list', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto('?fixtures=1#/teams');
+  const rows = page.locator('[data-testid=team-row] .tm-row__team');
+  await expect(rows.first()).toBeVisible();
+  const seen = await rows.evaluateAll((els) =>
+    els.map((el) => ({
+      name: (el.firstChild?.textContent ?? '').trim(),
+      number: el.querySelector('.tm-row__num')?.textContent ?? null,
+    })),
+  );
+  const byName = new Map<string, (string | null)[]>();
+  for (const r of seen) byName.set(r.name, [...(byName.get(r.name) ?? []), r.number]);
+  const shared = [...byName.entries()].filter(([, ns]) => ns.length > 1);
+  expect(shared.length).toBeGreaterThan(0);
+  for (const [name, numbers] of shared) {
+    expect(
+      numbers.every((n) => n !== null),
+      `${name}: every row has its number`,
+    ).toBe(true);
+    expect(new Set(numbers).size, `${name}: the numbers differ`).toBe(numbers.length);
+  }
+});
+
 test('the command menu finds a session on the Teams screen by its name', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.goto('?fixtures=1#/teams');
   const first = page.locator('[data-testid=team-row][data-phase=closed]').first();
   const id = await first.getAttribute('data-team');
-  const name = (await first.locator('.tm-row__team').innerText()).trim();
+  const name = await first
+    .locator('.tm-row__team')
+    .evaluate((el) => (el.firstChild?.textContent ?? '').trim());
   await page.keyboard.press('ControlOrMeta+k');
   await page.keyboard.type(name);
   await expect(
@@ -255,7 +283,10 @@ test('the session list marks a session whose private layer this page read, and t
   ).toHaveCount(1);
   await shot(page, 'teams-list-marks-1280x720', {
     surface: 'team-list',
-    row: (await page.locator('[data-testid=team-row] .tm-row__team').first().innerText()).trim(),
+    row: await page
+      .locator('[data-testid=team-row] .tm-row__team')
+      .first()
+      .evaluate((el) => (el.firstChild?.textContent ?? '').trim()),
   });
 });
 

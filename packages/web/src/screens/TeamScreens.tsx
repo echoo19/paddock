@@ -102,11 +102,11 @@ export function TeamsScreen({
     rows.status === 'ok'
       ? rows.data.map((r) => ({
           id: `session:${r.session_id}`,
-          label: r.team,
+          label: r.number !== undefined ? `${r.team} ${r.number}` : r.team,
           // Two sessions of one team name are told apart by when they were created.
           detail: `${r.model}, ${PHASE_LABEL[r.phase]}, ${formatDateTime(r.created_at)}`,
           group: 'Sessions',
-          keywords: `team session ${r.session_id}`,
+          keywords: `team session ${r.session_id}${r.number !== undefined ? ` ${r.number}` : ''}`,
           run: () => navigate({ name: 'team', id: r.session_id }),
         }))
       : [],
@@ -209,6 +209,7 @@ export function TeamsScreen({
               >
                 <span className="tm-row__team">
                   {s.team}
+                  {s.number !== undefined ? <span className="tm-row__num">{s.number}</span> : null}
                   <TeamMarks marks={readMarks(reads.get(s.session_id))} />
                 </span>
                 <span className="tm-row__model" title={s.model}>

@@ -2422,6 +2422,14 @@
   white-space: nowrap;
 }
 
+/* Two sessions of one seed share a name; the number tells them apart, as on the leaderboard. */
+.tm-row__num {
+  margin-left: var(--sp-1);
+  font-weight: var(--fw-regular);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-3);
+}
+
 .tm-row__model,
 .tm-row__when {
   overflow: hidden;

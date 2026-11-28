@@ -20,15 +20,22 @@ export interface Load<T = unknown> {
 /** The sessions with their settings: from the list, or from each one's live view when the list has none. */
 export async function teamRows(ds: DataSource): Promise<TeamListRow[]> {
   const list = await ds.listTeams();
+  // Two sessions of one seed share a name; their numbers tell them apart, as on the leaderboard.
+  const names = new Map<string, number>();
+  for (const s of list) names.set(s.team, (names.get(s.team) ?? 0) + 1);
   return Promise.all(
     list.map(async (s) => {
-      const settings =
-        s.settings ??
-        (await ds.getTeamLive(s.session_id).then(
-          (v) => settingsOf(v.config),
-          () => undefined,
-        ));
-      return { ...s, round: s.round ?? 0, turn: s.turn ?? null, ...(settings ? { settings } : {}) };
+      const needLive = !s.settings || (s.number === undefined && (names.get(s.team) ?? 0) > 1);
+      const live = needLive ? await ds.getTeamLive(s.session_id).catch(() => undefined) : undefined;
+      const settings = s.settings ?? (live ? settingsOf(live.config) : undefined);
+      const number = s.number ?? live?.config.team.number;
+      return {
+        ...s,
+        round: s.round ?? 0,
+        turn: s.turn ?? null,
+        ...(settings ? { settings } : {}),
+        ...(number !== undefined ? { number } : {}),
+      };
     }),
   );
 }

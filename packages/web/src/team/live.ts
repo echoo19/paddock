@@ -37,6 +37,8 @@ export interface TeamListItem {
   created_at: string;
   phase: TeamPhase;
   team: string;
+  /** The team's number, when the list carries it; else read from the session's live view. */
+  number?: number;
   model: string;
   halted?: true;
   round?: number;

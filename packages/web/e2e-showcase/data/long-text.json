@@ -1,5 +1,5 @@
 {
-  "about": "Long radio text in the shape real agents write: several lines, several numbers, no kind marked. Written for the browser test e2e-showcase/long-text.spec.ts; not taken from any session.",
+  "about": "Long radio text in the shape real agents write: several lines, several numbers, no kind marked. Written for the browser test long-text.spec.ts beside it; not taken from any session.",
   "messages": [
     "Ran the baseline on both tracks before touching anything. Hollow Ridge came in at 201.4 s over three laps with a best of 66.02 s and a top speed of 221.7 kph; Long Reach at 165.9 s, best 54.31 s, 237.0 kph. Both clean, no incidents, wear even across the axles. I have left the splitter and the wing at 35 and 35 so the next tests compare like with like, and I would rather we spend the remaining budget on one change at a time than on three.",
     "Final drive moved from 3.60 to 3.42. Reasoning: on Long Reach we hit the limiter for about 40 m before the braking zone for turn 3, and a longer final drive should give back roughly 0.15 s per lap there at the cost of a little drive out of the hairpin on Hollow Ridge. Expect top speed up by 3 to 4 kph, lap time on Hollow Ridge within 0.1 s of where it was. If the next test says otherwise I will put it back myself.",
