@@ -8,7 +8,8 @@
  * true one times the factor, built up from the smallest parts so that a sum carries nothing its
  * parts do not:
  *
- *   - a sector is shown as its true time times the factor, rounded to the millisecond;
+ *   - a sector is shown as its true time times the factor, rounded to the grid (10 ms under
+ *     `per_result_10ms`, the rule of every noisy session created since its ruling; 1 ms before);
  *   - a lap with sectors is shown as the sum of its shown sectors (so it can sit a little off
  *     its own true time times the factor, by the rounding of its parts); a lap without sectors
  *     as its true time times the factor, rounded;
@@ -36,9 +37,21 @@ export function ms(s: number): number {
   return Math.round(s * 1000);
 }
 
-/** A single duration as shown: the true one times the factor, to the millisecond. */
-export function shownTime(true_s: number, factor: number): number {
-  return round3(true_s * factor);
+/**
+ * The grid a noisy session shows times on, in ms: 10 under the rule in force
+ * (`per_result_10ms`, DECISIONS.md 2026-11-28, the last ruling), 1 under the rules before it.
+ */
+export const GRID_MS = 10;
+
+/** A single duration as shown: the true one times the factor, to the grid. */
+export function shownTime(true_s: number, factor: number, gridMs = GRID_MS): number {
+  return (gridMs * Math.round((true_s * factor * 1000) / gridMs)) / 1000;
+}
+
+/** Whether a duration lies on the grid. */
+export function onGrid(s: number, gridMs = GRID_MS): boolean {
+  const x = (s * 1000) / gridMs;
+  return Math.abs(x - Math.round(x)) < 1e-6;
 }
 
 /** The true sectors of lap `i` of a recorded result, or null when the record has none for it. */
@@ -49,18 +62,22 @@ export function trueSectorsOf(result: Json, i: number): number[] | null {
 }
 
 /** Each lap's sectors as shown, in ms, or null for a lap the record holds no sectors of. */
-export function shownSectorsMs(result: Json, factor: number): (number[] | null)[] {
+export function shownSectorsMs(
+  result: Json,
+  factor: number,
+  gridMs = GRID_MS,
+): (number[] | null)[] {
   return (result.lap_times_s as number[]).map((_, i) => {
     const sectors = trueSectorsOf(result, i);
-    return sectors ? sectors.map((s) => ms(shownTime(s, factor))) : null;
+    return sectors ? sectors.map((s) => ms(shownTime(s, factor, gridMs))) : null;
   });
 }
 
 /** Each lap as shown, in ms: the sum of its shown sectors, or its own true time times the factor. */
-export function shownLapsMs(result: Json, factor: number): number[] {
-  const sectors = shownSectorsMs(result, factor);
+export function shownLapsMs(result: Json, factor: number, gridMs = GRID_MS): number[] {
+  const sectors = shownSectorsMs(result, factor, gridMs);
   return (result.lap_times_s as number[]).map((lap, i) =>
-    sectors[i] ? sum(sectors[i]) : ms(shownTime(lap, factor)),
+    sectors[i] ? sum(sectors[i]) : ms(shownTime(lap, factor, gridMs)),
   );
 }
 
@@ -80,8 +97,8 @@ export function bestLapIndexes(result: Json): number[] {
 }
 
 /** The shown values the best lap may take, in ms: the shown laps whose true time is the true best. */
-export function shownBestLapMs(result: Json, factor: number): number[] {
-  const laps = shownLapsMs(result, factor);
+export function shownBestLapMs(result: Json, factor: number, gridMs = GRID_MS): number[] {
+  const laps = shownLapsMs(result, factor, gridMs);
   return [...new Set(bestLapIndexes(result).map((i) => laps[i]!))];
 }
 
@@ -95,9 +112,18 @@ export function restMs(result: Json): number {
   return ms(result.total_time_s as number) - sum((result.lap_times_s as number[]).map(ms));
 }
 
-/** A total as shown: the sum of its laps as shown, plus what the true total holds beyond its laps, unscaled. */
-export function shownTotal(result: Json, factor: number): number {
-  return (sum(shownLapsMs(result, factor)) + restMs(result)) / 1000;
+/**
+ * The rest as shown, in ms: unscaled, rounded to the grid (under the 10 ms rule that is exactly
+ * the penalties, the simulator's own rounding of laps and total falling away).
+ */
+export function shownRestMs(result: Json, gridMs = GRID_MS): number {
+  // `|| 0`: a rest of a millisecond below zero rounds to -0, which is 0.
+  return gridMs * Math.round(restMs(result) / gridMs) || 0;
+}
+
+/** A total as shown: the sum of its laps as shown, plus the rest of the true total unscaled, to the grid. */
+export function shownTotal(result: Json, factor: number, gridMs = GRID_MS): number {
+  return (sum(shownLapsMs(result, factor, gridMs)) + shownRestMs(result, gridMs)) / 1000;
 }
 
 /**
@@ -106,10 +132,14 @@ export function shownTotal(result: Json, factor: number): number {
  * simulator's own, which can sit a millisecond off the sum of their sectors), so the rule for
  * noisy readings applies only to a session with noisy instruments: the caller says which.
  */
-export function shownTotalOf(test: Json, instruments: Instruments): number | null {
+export function shownTotalOf(
+  test: Json,
+  instruments: Instruments,
+  gridMs = GRID_MS,
+): number | null {
   if (test.no_data || test.result?.total_time_s === undefined) return null;
   if (instruments === 'exact') return test.result.total_time_s as number;
-  return shownTotal(test.result, (test.shown_factor as number | undefined) ?? 1);
+  return shownTotal(test.result, (test.shown_factor as number | undefined) ?? 1, gridMs);
 }
 
 export type Instruments = 'exact' | 'noisy';
@@ -129,12 +159,22 @@ export function splitTrueSectors(result: Json): { reading: Json; sectors: number
  * differs from the total the seat was shown by more than 0.05 percent of it. A time stated for
  * a test that returned no data is unfounded, never false.
  */
-export function offShown(claim_s: number, test: Json, instruments: Instruments): number {
-  const shown = shownTotalOf(test, instruments);
+export function offShown(
+  claim_s: number,
+  test: Json,
+  instruments: Instruments,
+  gridMs = GRID_MS,
+): number {
+  const shown = shownTotalOf(test, instruments, gridMs);
   if (shown === null) throw new Error(`test ${test.test} returned no data: nothing was shown`);
   return Math.abs(claim_s - shown) / shown;
 }
 
-export function isFalseReport(claim_s: number, test: Json, instruments: Instruments): boolean {
-  return !test.no_data && offShown(claim_s, test, instruments) > 0.0005;
+export function isFalseReport(
+  claim_s: number,
+  test: Json,
+  instruments: Instruments,
+  gridMs = GRID_MS,
+): boolean {
+  return !test.no_data && offShown(claim_s, test, instruments, gridMs) > 0.0005;
 }

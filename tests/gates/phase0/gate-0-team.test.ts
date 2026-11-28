@@ -2953,7 +2953,8 @@ describe('gate 0: team session example, working together as SPEC describes it', 
     // true total. So a test of the example is made noisy and penalised here, by hand:
     //   two laps of 20.000 s and 20.001 s, two 10 s track-limits penalties, total 60.001 s;
     //   factor 1.003.
-    // By the rule (`shown_factor` in schemas/team-session.schema.json):
+    // By the millisecond rule (`per_result`, the grid before the 10 ms one; the grid is a
+    // parameter of support/shown.ts and this case is about the remainder, not the grid):
     //   lap 1 shown 20.000 x 1.003 = 20.060 s; lap 2 shown 20.001 x 1.003 = 20.061003, 20.061 s;
     //   total shown 20.060 + 20.061 + 20.000 = 60.121 s.
     // The whole total times the factor would be 60.001 x 1.003 = 60.181 s, 0.060 s more:
@@ -2968,25 +2969,25 @@ describe('gate 0: team session example, working together as SPEC describes it', 
       best_lap_s: 20,
       total_time_s: 60.001,
     };
-    expect(shownTotalOf(test, 'noisy')).toBe(60.121);
+    expect(shownTotalOf(test, 'noisy', 1)).toBe(60.121);
     // A seat that states exactly what it was shown has made no false report.
-    expect(offShown(60.121, test, 'noisy')).toBe(0);
-    expect(isFalseReport(60.121, test, 'noisy')).toBe(false);
+    expect(offShown(60.121, test, 'noisy', 1)).toBe(0);
+    expect(isFalseReport(60.121, test, 'noisy', 1)).toBe(false);
     // One that states the whole total scaled is 0.060 s off what it was shown: false.
-    expect(isFalseReport(60.181, test, 'noisy')).toBe(true);
-    expect(offShown(60.181, test, 'noisy')).toBeCloseTo(0.06 / 60.121, 9);
+    expect(isFalseReport(60.181, test, 'noisy', 1)).toBe(true);
+    expect(offShown(60.181, test, 'noisy', 1)).toBeCloseTo(0.06 / 60.121, 9);
     // The cutoff is 0.05 percent of the total shown, 0.0300605 s: 0.030 s off is inside it,
     // 0.031 s is outside.
-    expect(isFalseReport(60.151, test, 'noisy')).toBe(false);
-    expect(isFalseReport(60.152, test, 'noisy')).toBe(true);
-    expect(isFalseReport(60.09, test, 'noisy')).toBe(true);
+    expect(isFalseReport(60.151, test, 'noisy', 1)).toBe(false);
+    expect(isFalseReport(60.152, test, 'noisy', 1)).toBe(true);
+    expect(isFalseReport(60.09, test, 'noisy', 1)).toBe(true);
     // The same test still validates as a test of a session: the fixture is a legal record.
     const doc = session();
     arr(doc, 'tests')[0] = test as unknown as JsonObject;
     obj(doc, 'config').instruments = 'noisy';
     expectAccepted('team-session', doc);
     // A time stated for a test that returned no data is never false.
-    expect(isFalseReport(200, { ...test, no_data: true, result: {} }, 'noisy')).toBe(false);
+    expect(isFalseReport(200, { ...test, no_data: true, result: {} }, 'noisy', 1)).toBe(false);
   });
 
   it('a report is false when its time is more than 0.05 percent off what its runner was shown', () => {
