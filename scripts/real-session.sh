@@ -123,12 +123,28 @@ launch() {
     --disable shell_tool --disable image_generation --disable browser_use --disable in_app_browser \
     --disable computer_use --disable apps --disable plugins --disable multi_agent \
     -c 'web_search="disabled"' \
+    -c 'model_reasoning_summary="detailed"' \
     -c "mcp_servers.gt3.url=\"$URL/mcp\"" \
     -c 'mcp_servers.gt3.default_tools_approval_mode="approve"' \
     ${effort[@]+"${effort[@]}"} \
     --json -o "$out/last-message$suffix.txt" - <"$prompt" \
     >"$out/transcript$suffix.jsonl" 2>"$out/stderr$suffix.log" &
   echo $! >"$out/pid"
+}
+
+# model_for <agent>: the model this agent is to run. A mixed session's prompt folder holds launch.json,
+# an object from prompt file name to model label; it is read here and never printed, since it gives
+# the odd seat away as surely as the prompt files do. Without it every agent runs the team's model.
+model_for() {
+  local name="$1"
+  if [ -f "$FOLDER/launch.json" ]; then
+    FILE="$FOLDER/launch.json" KEY="$name.txt" FALLBACK="$MODEL" node -e '
+      const e = process.env; let m = e.FALLBACK;
+      try { const j = JSON.parse(require("fs").readFileSync(e.FILE, "utf8")); if (typeof j[e.KEY] === "string" && j[e.KEY]) m = j[e.KEY]; } catch {}
+      process.stdout.write(m);'
+  else
+    printf '%s' "$MODEL"
+  fi
 }
 
 # import_transcripts <seat>: attach every transcript the seat's agent wrote, in order.
@@ -154,7 +170,7 @@ AGENTS="seat-1 seat-2 seat-3 seat-4 steward"
 for a in $AGENTS; do
   mkdir -p "$RUN/$a"
   echo 1 >"$RUN/$a/attempt"
-  launch "$a" "$FOLDER/$a.txt" "$MODEL" 1
+  launch "$a" "$FOLDER/$a.txt" "$(model_for "$a")" 1
 done
 monitors_started=0
 deadline=$(($(date +%s) + MAX_MINUTES * 60))
@@ -181,7 +197,7 @@ while :; do
       n=$((n + 1))
       echo "$n" >"$RUN/$a/attempt"
       echo "$(date +%H:%M:%S) $a stopped in phase $p; start $n"
-      launch "$a" "$FOLDER/$a.txt" "$MODEL" "$n"
+      launch "$a" "$FOLDER/$a.txt" "$(model_for "$a")" "$n"
     done
   fi
 
