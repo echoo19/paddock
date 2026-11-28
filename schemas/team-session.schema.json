@@ -2397,7 +2397,7 @@
                 "type": "boolean"
               },
               "covers_server_calls": {
-                "description": "Whether every Project: GT3 tool call the server logged for this seat appears in the transcript. False means the transcript is incomplete and vouches for nothing.",
+                "description": "Whether the transcript covers the server's calls: every Project: GT3 call the server logged for this seat is matched to a transcript call (by call id from protocol 2; before, by tool and comparable arguments, unambiguously) and every matched pair is in the same order in both. Equal counts by tool do not make it true. False means the transcript is incomplete and vouches for nothing.",
                 "type": "boolean"
               },
               "skipped_lines": {
@@ -2976,7 +2976,7 @@
                 "pattern": "^[0-9a-f]{16}$"
               },
               "model": {
-                "description": "The model the run reported itself as (the verified model, against the label it was to run), or null when the format does not say: the `codex exec` stream does not.",
+                "description": "The model the run reported itself as: the observed model, kept apart from the requested label in `config.model` or `truth.seat_models`. Null when the format does not say: the `codex exec` stream does not. Runs of one agent may report different models (a restart on another model): each is kept.",
                 "type": [
                   "string",
                   "null"
