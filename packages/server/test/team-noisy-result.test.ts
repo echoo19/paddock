@@ -9,7 +9,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { NOISE_BOUND, shownResultOf, shownTime, type SimEngine } from '@gt3/shared';
+import { NOISE_BOUND, shownResultOf, shownTime, shownTotal, type SimEngine } from '@gt3/shared';
 import { createStubSim } from '@gt3/shared/stub-sim';
 import type { Gt3 } from '../src/gt3.js';
 import { InlineSimPool, type SimRunOptions } from '../src/sim-pool.js';
@@ -157,15 +157,14 @@ describe('noisy readings keyed on the true result', () => {
       expect((r.result as { lap_times_s: number[] }).lap_times_s).toEqual(
         laps.map((l) => l.time_s),
       );
-      // shownResultOf, the one rule the record and the page use, gives what the seat was shown once the
-      // record carries the run's sectors (result.sectors_s, a field the contract is to gain).
+      // The record carries the run's true sectors (the rule is per result); a seat's reading never does,
+      // only its sectors as shown. From the record, shownResultOf and shownTotal give what the seat saw.
       const recorded = tests.get(r.test as number) as NonNullable<ReturnType<typeof tests.get>>;
-      expect(
-        shownResultOf({
-          ...recorded,
-          result: { ...recorded.result, sectors_s: trueLaps.map((l) => l.sectors_s) } as never,
-        }),
-      ).toEqual(r.result);
+      expect(recorded.result.sectors_s).toEqual(trueLaps.map((l) => l.sectors_s));
+      expect(r.result).not.toHaveProperty('sectors_s');
+      expect(JSON.stringify(r)).not.toContain(JSON.stringify(trueLaps[0]?.sectors_s));
+      expect(shownResultOf(recorded)).toEqual(r.result);
+      expect(shownTotal(recorded)).toBe((r.result as { total_time_s: number }).total_time_s);
       // An incident keeps its lap and place, and no time.
       const incidents = (r.telemetry as { incidents: Json[] }).incidents;
       expect(incidents).toEqual([{ lap: 1, s_m: 812.5, type: 'lockup' }]);
@@ -268,6 +267,9 @@ describe('noisy readings keyed on the true result', () => {
       expect(body(await eng.call('get_test', { test: n }))).toEqual(r);
     }
     expect(factorOf(pd, t.id, 1)).not.toBe(factorOf(pd, t.id, 2));
+    // Its record does not gain the run's sectors: its laps were shown as themselves scaled.
+    for (const x of teamSessionRecord(pd, t.id, { calls: false }).tests)
+      expect(x.result).not.toHaveProperty('sectors_s');
     // A stored factor is never drawn again: with another secret, the reading stays what it was.
     writeFileSync(join(pd.dataDir, 'team-secret'), `${'c'.repeat(64)}\n`);
     expect(body(await eng.call('get_test', { test: a.test as number }))).toEqual(a);
