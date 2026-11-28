@@ -11,13 +11,13 @@ export function usePresence<T extends HTMLElement>(open: boolean) {
   const ref = useRef<T>(null);
   const [mounted, setMounted] = useState(open);
   // Set by `skipExit`: the next close unmounts at once, with no fade.
-  const skip = useRef(false);
+  const [skip, setSkip] = useState(false);
   if (open && !mounted) setMounted(true);
-  if (!open && mounted && skip.current) {
-    skip.current = false;
+  if (!open && mounted && skip) {
+    setSkip(false);
     setMounted(false);
   }
-  const leaving = !open && mounted && !skip.current;
+  const leaving = !open && mounted && !skip;
 
   useEffect(() => {
     if (!leaving) return;
@@ -33,9 +33,7 @@ export function usePresence<T extends HTMLElement>(open: boolean) {
     return () => clearTimeout(id);
   }, [leaving]);
 
-  const skipExit = useCallback(() => {
-    skip.current = true;
-  }, []);
+  const skipExit = useCallback(() => setSkip(true), []);
 
   const onTransitionEnd = (e: TransitionEvent<T>) => {
     if (leaving && e.target === e.currentTarget && e.propertyName === 'opacity') setMounted(false);
