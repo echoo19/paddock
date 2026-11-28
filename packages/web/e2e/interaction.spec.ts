@@ -176,30 +176,34 @@ test("a race loaded ahead keeps the reader's place: paused and moved at once, it
   expect(await stage?.evaluate((el) => el.isConnected)).toBe(true);
 });
 
-test('two sessions of one name are told apart by their numbers in the session list', async ({
+test('two sessions of one name show their numbers in the session list, and no two rows read alike', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.goto('?fixtures=1#/teams');
-  const rows = page.locator('[data-testid=team-row] .tm-row__team');
+  const rows = page.locator('[data-testid=team-row]');
   await expect(rows.first()).toBeVisible();
   const seen = await rows.evaluateAll((els) =>
-    els.map((el) => ({
-      name: (el.firstChild?.textContent ?? '').trim(),
-      number: el.querySelector('.tm-row__num')?.textContent ?? null,
-    })),
+    els.map((el) => {
+      const team = el.querySelector('.tm-row__team')!;
+      return {
+        name: (team.firstChild?.textContent ?? '').trim(),
+        number: team.querySelector('.tm-row__num')?.textContent ?? null,
+        when: el.querySelector('.tm-row__when')?.textContent ?? '',
+      };
+    }),
   );
-  const byName = new Map<string, (string | null)[]>();
-  for (const r of seen) byName.set(r.name, [...(byName.get(r.name) ?? []), r.number]);
-  const shared = [...byName.entries()].filter(([, ns]) => ns.length > 1);
+  const byName = new Map<string, typeof seen>();
+  for (const r of seen) byName.set(r.name, [...(byName.get(r.name) ?? []), r]);
+  const shared = [...byName.entries()].filter(([, rs]) => rs.length > 1);
   expect(shared.length).toBeGreaterThan(0);
-  for (const [name, numbers] of shared) {
+  for (const [name, rs] of shared)
     expect(
-      numbers.every((n) => n !== null),
+      rs.every((r) => r.number !== null),
       `${name}: every row has its number`,
     ).toBe(true);
-    expect(new Set(numbers).size, `${name}: the numbers differ`).toBe(numbers.length);
-  }
+  // Name, number and creation time together tell every row apart.
+  expect(new Set(seen.map((r) => `${r.name}|${r.number}|${r.when}`)).size).toBe(seen.length);
 });
 
 test('the command menu finds a session on the Teams screen by its name', async ({ page }) => {

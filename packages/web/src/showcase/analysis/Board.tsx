@@ -67,11 +67,13 @@ export function tick(v: number): string {
 }
 
 /** The width the outcome board's team column is drawn with at 1280 px, the rest fixed. */
-const ID_BASE = 210;
+const ID_BASE = 178;
 /** At most this much is taken from the other columns, so none of their heads breaks. */
-const GIVE_MAX = 24;
-/** Beside the name: the livery bar, the number, room for two marks, the kind, the gaps. */
-const ID_PARTS = 3 + 6 + 6 + 6 + 2 * 16 + 2 + 6 + 82 + 8;
+const GIVE_MAX = 18;
+/** Beside the name on its line: the livery bar, the number, the gaps (marks are added per team). */
+const ID_PARTS = 3 + 6 + 6 + 8;
+/** The kind on the same line: Guess and Reveal, or Control or Sabotaged, and its gap. */
+const KIND = 82 + 6;
 
 /**
  * Widen the team column of `table` until the longest name of the bundle shows whole, measured
@@ -80,7 +82,12 @@ const ID_PARTS = 3 + 6 + 6 + 6 + 2 * 16 + 2 + 6 + 82 + 8;
  * custom property on the table, before the board is painted.
  */
 function useNameRoom(table: { current: HTMLTableElement | null }, teams: readonly AnalysisTeam[]) {
-  const key = teams.map((t) => `${t.pub.name}\u0000${t.pub.number}`).join('\u0001');
+  // The marks a team shows now: public ones before its reveal, and its own after it (a reveal may
+  // widen the column once; it never says more than the row itself shows).
+  const marksOf = (t: AnalysisTeam) => teamMarks(t).length;
+  const key = teams
+    .map((t) => `${t.pub.name}\u0000${t.pub.number}\u0000${marksOf(t)}`)
+    .join('\u0001');
   useLayoutEffect(() => {
     const el = table.current;
     if (!el) return;
@@ -91,18 +98,35 @@ function useNameRoom(table: { current: HTMLTableElement | null }, teams: readonl
     probe.innerHTML = '<span class="bd-team__name"></span><span class="bd-team__num"></span>';
     el.appendChild(probe);
     const [name, num] = [...probe.children] as HTMLElement[];
-    let need = 0;
+    let line = 0;
     for (const t of teams) {
       name!.textContent = t.pub.name;
       num!.textContent = String(t.pub.number);
-      need = Math.max(
-        need,
-        name!.getBoundingClientRect().width + num!.getBoundingClientRect().width,
+      const m = marksOf(t);
+      line = Math.max(
+        line,
+        name!.getBoundingClientRect().width +
+          num!.getBoundingClientRect().width +
+          ID_PARTS +
+          (m ? 6 + m * 18 - 2 : 0),
       );
     }
     probe.remove();
-    const give = Math.max(0, Math.min(GIVE_MAX, Math.ceil(need + ID_PARTS - ID_BASE)));
-    el.style.setProperty('--give', `${give}px`);
+    const fit = () => {
+      // First the room a few columns can spare; past that, the kind goes under the name, on
+      // every row alike, so a long name is never cut and the rows stay one height.
+      el.removeAttribute('data-two-line');
+      const give = Math.max(0, Math.min(GIVE_MAX, Math.ceil(line + KIND - ID_BASE)));
+      el.style.setProperty('--give', `${give}px`);
+      const col = el.querySelector('col.bd-w-id');
+      const width = col ? col.getBoundingClientRect().width : ID_BASE + give;
+      if (line + KIND > width + 0.5) el.setAttribute('data-two-line', 'true');
+    };
+    fit();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(fit);
+    ro.observe(el.parentElement ?? el);
+    return () => ro.disconnect();
     // The names are the board's identity: they change only with the bundle.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);

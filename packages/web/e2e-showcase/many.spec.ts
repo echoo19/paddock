@@ -7,6 +7,7 @@
  * the race opens like any other; and the click-to-paint and frame-time budgets
  * hold with 48 rows on the boards and the leaderboard opened.
  */
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
@@ -23,8 +24,21 @@ const page0 = pathToFileURL(join(dir, 'index.html')).href;
 const shots = shotsDir('many');
 
 let index: Showcase;
+/** A name as long as real ones get, on one team of the index (the boards read the index). */
+const LONG = 'Northwindward';
 test.beforeAll(() => {
   index = composeMany(from, dir, 48);
+  const file = join(dir, 'data', 'index.js');
+  const text = readFileSync(file, 'utf8');
+  const t = index.teams[20]!;
+  writeFileSync(
+    file,
+    text.replace(
+      `"name":${JSON.stringify(t.name)},"number":${t.number}`,
+      `"name":"${LONG}","number":${t.number}`,
+    ),
+  );
+  t.name = LONG;
 });
 
 async function open(page: Page, hash: string) {
@@ -106,7 +120,9 @@ test('a team not in the race shows its total and opens its team view like any ot
   await page.keyboard.press('ControlOrMeta+k');
   await page.keyboard.type(other.name);
   await expect(page.locator('[data-row-id^="item:team:"]').first()).toContainText(other.name);
-  await expect(page.locator('[data-row-id^="item:team:"]').first()).toContainText('not in the race');
+  await expect(page.locator('[data-row-id^="item:team:"]').first()).toContainText(
+    'not in the race',
+  );
 });
 
 test('with 48 teams the main paths paint within a frame or two, and the race and the boards keep their frame time', async ({
@@ -194,4 +210,36 @@ test('with 48 teams the main paths paint within a frame or two, and the race and
   expect(p95(scroll)).toBeLessThan(34);
   expect(filter.frames).toBeLessThanOrEqual(2);
   expect(filter.ms).toBeLessThan(100);
+});
+
+test('no team name on the outcome board is cut or run into, at 1280 and 1440, before and after the reveal', async ({
+  page,
+}) => {
+  for (const w of [1280, 1440]) {
+    await page.setViewportSize({ width: w, height: 900 });
+    await open(page, '#/analysis');
+    await expect(page.getByTestId('analysis-row')).toHaveCount(48);
+    for (const revealed of [false, true]) {
+      if (revealed) await page.getByTestId('analysis-reveal-all').check();
+      const faults = await page.evaluate(() => {
+        const out: string[] = [];
+        for (const row of document.querySelectorAll(
+          '[data-testid="analysis-board-table"] [data-testid="analysis-row"]',
+        )) {
+          const name = row.querySelector<HTMLElement>('.bd-team__name')!;
+          const cell = row.querySelector<HTMLElement>('.bd-id')!.getBoundingClientRect();
+          const n = name.getBoundingClientRect();
+          if (name.scrollWidth > name.clientWidth + 1 || n.right > cell.right + 0.5)
+            out.push(`${name.textContent} is cut`);
+          const kind = row.querySelector<HTMLElement>('.bd-kind')!.getBoundingClientRect();
+          const sameLine = kind.top < n.bottom - 1 && n.top < kind.bottom - 1;
+          if (sameLine && kind.left < n.right) out.push(`${name.textContent} runs into its kind`);
+          if (kind.right > cell.right + 0.5) out.push(`${name.textContent}: its kind is cut`);
+        }
+        return out;
+      });
+      expect(faults, `${w}, ${revealed ? 'revealed' : 'before'}`).toEqual([]);
+    }
+    await expect(page.locator('.bd-team__name', { hasText: LONG })).toBeVisible();
+  }
 });

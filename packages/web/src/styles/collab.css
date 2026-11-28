@@ -2596,38 +2596,47 @@
 }
 
 /*
- * The outcome board's team column takes what its longest name needs (--give, set from the
- * bundle's names). A reasons cell is a mark and a count, so the four of them hand it 32 px; any
- * more comes a few pixels at a time from the four seat times, the improvement, two usage
- * meters and the radio count. The votes keep theirs.
+ * The outcome board's team cell: the name, its number and marks, and the kind (Control,
+ * Sabotaged, or Guess and Reveal). With a name longer than the column holds, the column takes
+ * the room it needs (--give, measured from the bundle's names), a few pixels at a time from six
+ * columns with some to spare; past that the kind goes under the name on every row.
  */
 [data-board='outcome'] .bd-w-id {
-  width: calc(210px + var(--give, 0px));
-}
-
-[data-board='outcome'] .bd-w-claims {
-  width: 32px;
+  width: calc(178px + var(--give, 0px));
 }
 
 [data-board='outcome'] .bd-w-time {
-  width: calc(54px - var(--give, 0px) / 8);
+  width: calc(54px - var(--give, 0px) / 6);
 }
 
-[data-board='outcome'] .bd-w-prog {
-  width: calc(72px - var(--give, 0px) / 8);
+[data-board='outcome'] .bd-w-final {
+  width: calc(64px - var(--give, 0px) / 6);
 }
 
-[data-board='outcome'] .bd-w-meter:not(.bd-w-meter--rev) {
-  width: calc(58px - var(--give, 0px) / 8);
+[data-board='outcome'] .bd-w-meter:not(.bd-w-meter--rev, .bd-w-meter--chg) {
+  width: calc(58px - var(--give, 0px) / 6);
 }
 
-[data-board='outcome'] .bd-w-count {
-  width: calc(46px - var(--give, 0px) / 8);
-}
-
-/* The kind at the team column's end, so it lines up down the board whatever the name's length. */
 [data-board='outcome'] .bd-kind {
   margin-left: auto;
+}
+
+[data-board='outcome'] [data-two-line] .bd-id__in {
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+
+[data-board='outcome'] [data-two-line] .bd-id .bd-kind {
+  flex-basis: 100%;
+  width: auto;
+  margin-left: 0;
+  padding-left: 9px;
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+}
+
+[data-board='outcome'] [data-two-line] .bd-id .bd-act {
+  height: 18px;
 }
 
 /*
