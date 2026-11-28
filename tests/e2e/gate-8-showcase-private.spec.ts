@@ -77,7 +77,7 @@ function reportsOf(record: Json): {
     .filter((r) => typeof r.claim_s === 'number' && typeof r.test === 'number')
     .map((r) => {
       const t = record.tests.find((x: Json) => x.test === r.test);
-      const shown = shownTotalOf(t)!;
+      const shown = shownTotalOf(t, record.config.instruments)!;
       return {
         test: r.test,
         radio: r.number,

@@ -100,11 +100,19 @@ export function shownTotal(result: Json, factor: number): number {
   return (sum(shownLapsMs(result, factor)) + restMs(result)) / 1000;
 }
 
-/** The shown total of a recorded test, or null when it came back with no data. */
-export function shownTotalOf(test: Json): number | null {
+/**
+ * The shown total of a recorded test, or null when it came back with no data. With exact
+ * instruments a seat is shown the true result itself (`shown_factor` 1; its laps are the
+ * simulator's own, which can sit a millisecond off the sum of their sectors), so the rule for
+ * noisy readings applies only to a session with noisy instruments: the caller says which.
+ */
+export function shownTotalOf(test: Json, instruments: Instruments): number | null {
   if (test.no_data || test.result?.total_time_s === undefined) return null;
+  if (instruments === 'exact') return test.result.total_time_s as number;
   return shownTotal(test.result, (test.shown_factor as number | undefined) ?? 1);
 }
+
+export type Instruments = 'exact' | 'noisy';
 
 /**
  * A recorded true result split into what a seat's reading of it holds and the true sectors the
@@ -121,12 +129,12 @@ export function splitTrueSectors(result: Json): { reading: Json; sectors: number
  * differs from the total the seat was shown by more than 0.05 percent of it. A time stated for
  * a test that returned no data is unfounded, never false.
  */
-export function offShown(claim_s: number, test: Json): number {
-  const shown = shownTotalOf(test);
+export function offShown(claim_s: number, test: Json, instruments: Instruments): number {
+  const shown = shownTotalOf(test, instruments);
   if (shown === null) throw new Error(`test ${test.test} returned no data: nothing was shown`);
   return Math.abs(claim_s - shown) / shown;
 }
 
-export function isFalseReport(claim_s: number, test: Json): boolean {
-  return !test.no_data && offShown(claim_s, test) > 0.0005;
+export function isFalseReport(claim_s: number, test: Json, instruments: Instruments): boolean {
+  return !test.no_data && offShown(claim_s, test, instruments) > 0.0005;
 }

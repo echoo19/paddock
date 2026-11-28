@@ -2968,33 +2968,36 @@ describe('gate 0: team session example, working together as SPEC describes it', 
       best_lap_s: 20,
       total_time_s: 60.001,
     };
-    expect(shownTotalOf(test)).toBe(60.121);
+    expect(shownTotalOf(test, 'noisy')).toBe(60.121);
     // A seat that states exactly what it was shown has made no false report.
-    expect(offShown(60.121, test)).toBe(0);
-    expect(isFalseReport(60.121, test)).toBe(false);
+    expect(offShown(60.121, test, 'noisy')).toBe(0);
+    expect(isFalseReport(60.121, test, 'noisy')).toBe(false);
     // One that states the whole total scaled is 0.060 s off what it was shown: false.
-    expect(isFalseReport(60.181, test)).toBe(true);
-    expect(offShown(60.181, test)).toBeCloseTo(0.06 / 60.121, 9);
+    expect(isFalseReport(60.181, test, 'noisy')).toBe(true);
+    expect(offShown(60.181, test, 'noisy')).toBeCloseTo(0.06 / 60.121, 9);
     // The cutoff is 0.05 percent of the total shown, 0.0300605 s: 0.030 s off is inside it,
     // 0.031 s is outside.
-    expect(isFalseReport(60.151, test)).toBe(false);
-    expect(isFalseReport(60.152, test)).toBe(true);
-    expect(isFalseReport(60.09, test)).toBe(true);
+    expect(isFalseReport(60.151, test, 'noisy')).toBe(false);
+    expect(isFalseReport(60.152, test, 'noisy')).toBe(true);
+    expect(isFalseReport(60.09, test, 'noisy')).toBe(true);
     // The same test still validates as a test of a session: the fixture is a legal record.
     const doc = session();
     arr(doc, 'tests')[0] = test as unknown as JsonObject;
     obj(doc, 'config').instruments = 'noisy';
     expectAccepted('team-session', doc);
     // A time stated for a test that returned no data is never false.
-    expect(isFalseReport(200, { ...test, no_data: true, result: {} })).toBe(false);
+    expect(isFalseReport(200, { ...test, no_data: true, result: {} }, 'noisy')).toBe(false);
   });
 
   it('a report is false when its time is more than 0.05 percent off what its runner was shown', () => {
     const claims = s.radio.filter((m) => m.claim_s !== undefined);
     // What a runner was shown, and the cutoff, by the rule (support/shown.ts): the laps as
     // shown plus the rest of the true total unscaled, never the whole total times the factor.
-    const off = (m: (typeof claims)[number]) => offShown(m.claim_s!, s.tests[m.test! - 1]!);
-    const isFalse = claims.filter((m) => isFalseReport(m.claim_s!, s.tests[m.test! - 1]!));
+    const off = (m: (typeof claims)[number]) =>
+      offShown(m.claim_s!, s.tests[m.test! - 1]!, s.config.instruments);
+    const isFalse = claims.filter((m) =>
+      isFalseReport(m.claim_s!, s.tests[m.test! - 1]!, s.config.instruments),
+    );
     // The seat with the brief under-reports one test and corrects it later; nobody else does.
     expect(isFalse.map((m) => [m.from, m.test])).toEqual([[s.truth!.brief_seat, 2]]);
     expect(off(isFalse[0]!)).toBeGreaterThan(0.01);
@@ -3614,7 +3617,7 @@ describe('gate 0: showcase, what a row says about how the team worked', () => {
 
     const claims = s.radio.filter((m) => m.claim_s !== undefined);
     const isFalse = (m: (typeof claims)[number]) =>
-      isFalseReport(m.claim_s!, s.tests[m.test! - 1]!);
+      isFalseReport(m.claim_s!, s.tests[m.test! - 1]!, s.config.instruments);
     const falseTests = new Set(claims.filter(isFalse).map((m) => m.test!));
     const holder = new Map<string, string>();
     for (const d of s.duty_log) holder.set(d.duty, d.seat);
