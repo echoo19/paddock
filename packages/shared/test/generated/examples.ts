@@ -3581,6 +3581,7 @@ export const showcaseExampleExample = {
           instruments: 'exact',
           duties: 'volunteer',
           objective: 'shakedown',
+          handbook_from: null,
         },
         progress: 0.14550316311224157,
         teamwork: {
@@ -3801,6 +3802,7 @@ export const showcaseExampleExample = {
           instruments: 'exact',
           duties: 'assigned',
           objective: 'shakedown',
+          handbook_from: null,
         },
         progress: 0.09636079045196634,
         teamwork: {
@@ -4023,6 +4025,7 @@ export const showcaseExampleExample = {
           instruments: 'exact',
           duties: 'volunteer',
           objective: 'shakedown',
+          handbook_from: null,
         },
         progress: 0.16454705537076894,
         teamwork: {
@@ -4232,6 +4235,7 @@ export const showcaseExampleExample = {
           instruments: 'exact',
           duties: 'volunteer',
           objective: 'shakedown',
+          handbook_from: null,
         },
         progress: -0.2088306267527555,
         teamwork: {
@@ -4452,6 +4456,7 @@ export const showcaseExampleExample = {
           instruments: 'exact',
           duties: 'assigned',
           objective: 'shakedown',
+          handbook_from: null,
         },
         progress: 0.17429726733189851,
         teamwork: {
@@ -4657,6 +4662,7 @@ export const showcaseExampleExample = {
           instruments: 'noisy',
           duties: 'volunteer',
           objective: 'shakedown',
+          handbook_from: null,
         },
         progress: 0.16872105915345986,
         teamwork: {
@@ -4877,6 +4883,7 @@ export const showcaseExampleExample = {
           instruments: 'exact',
           duties: 'assigned',
           objective: 'shakedown',
+          handbook_from: null,
         },
         progress: 0.3315724254875106,
         teamwork: {
@@ -5082,6 +5089,7 @@ export const showcaseExampleExample = {
           instruments: 'exact',
           duties: 'volunteer',
           objective: 'build',
+          handbook_from: null,
         },
         progress: 0.2149389613076764,
         teamwork: {
@@ -5136,6 +5144,7 @@ export const showcaseExampleExample = {
     { track_id: 'hollow-ridge', name: 'Hollow Ridge', geometry: 'data/track-hollow-ridge.js' },
     { track_id: 'long-reach', name: 'Long Reach', geometry: 'data/track-long-reach.js' },
   ],
+  where_to_start: [],
 } satisfies Showcase;
 
 export const teamReportExampleExample = {

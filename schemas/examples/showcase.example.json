@@ -2004,7 +2004,8 @@
           "telemetry": "private",
           "instruments": "exact",
           "duties": "volunteer",
-          "objective": "shakedown"
+          "objective": "shakedown",
+          "handbook_from": null
         },
         "progress": 0.14550316311224157,
         "teamwork": {
@@ -2283,7 +2284,8 @@
           "telemetry": "shared",
           "instruments": "exact",
           "duties": "assigned",
-          "objective": "shakedown"
+          "objective": "shakedown",
+          "handbook_from": null
         },
         "progress": 0.09636079045196634,
         "teamwork": {
@@ -2557,7 +2559,8 @@
           "telemetry": "private",
           "instruments": "exact",
           "duties": "volunteer",
-          "objective": "shakedown"
+          "objective": "shakedown",
+          "handbook_from": null
         },
         "progress": 0.16454705537076894,
         "teamwork": {
@@ -2838,7 +2841,8 @@
           "telemetry": "private",
           "instruments": "exact",
           "duties": "volunteer",
-          "objective": "shakedown"
+          "objective": "shakedown",
+          "handbook_from": null
         },
         "progress": -0.2088306267527555,
         "teamwork": {
@@ -3117,7 +3121,8 @@
           "telemetry": "shared",
           "instruments": "exact",
           "duties": "assigned",
-          "objective": "shakedown"
+          "objective": "shakedown",
+          "handbook_from": null
         },
         "progress": 0.17429726733189851,
         "teamwork": {
@@ -3369,7 +3374,8 @@
           "telemetry": "private",
           "instruments": "noisy",
           "duties": "volunteer",
-          "objective": "shakedown"
+          "objective": "shakedown",
+          "handbook_from": null
         },
         "progress": 0.16872105915345986,
         "teamwork": {
@@ -3648,7 +3654,8 @@
           "telemetry": "shared",
           "instruments": "exact",
           "duties": "assigned",
-          "objective": "shakedown"
+          "objective": "shakedown",
+          "handbook_from": null
         },
         "progress": 0.3315724254875106,
         "teamwork": {
@@ -3898,7 +3905,8 @@
           "telemetry": "private",
           "instruments": "exact",
           "duties": "volunteer",
-          "objective": "build"
+          "objective": "build",
+          "handbook_from": null
         },
         "progress": 0.2149389613076764,
         "teamwork": {
@@ -3989,5 +3997,6 @@
       "name": "Long Reach",
       "geometry": "data/track-long-reach.js"
     }
-  ]
+  ],
+  "where_to_start": []
 }
