@@ -14,7 +14,8 @@
 #
 # Environment: GT3_DATA_DIR (default ~/gt3-data), GT3_PORT (4710),
 # GT3_TEAMS_DIR (~/gt3-teams, the prompt folders), GT3_RUNS_DIR (~/gt3-runs,
-# one folder per session with a working folder and transcript per agent).
+# one folder per session with each agent's transcript), GT3_WORK_DIR
+# (~/gt3-work, an empty working folder per agent, apart from everything else).
 #
 # The script never opens, prints or measures a prompt file, and it reads only
 # the session's public view, so whoever runs it does not learn which seat has
@@ -24,6 +25,7 @@
 # agents and calls no model; nothing in the product, its tests or check.sh may
 # call this script.
 set -euo pipefail
+umask 077 # transcripts and run records are for the operator only
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 GT3=(node "$ROOT/packages/cli/dist/bin.js")
@@ -45,10 +47,12 @@ while [ "$#" -gt 0 ]; do
   esac
 done
 [ -n "$MODEL" ] && [ -n "$CONDITION" ] && [ -n "$SEED" ] || {
-  echo "usage: real-session.sh --harness codex|hermes --model <id> --condition <c> --seed <n>" >&2
+  echo "usage: real-session.sh --harness codex --model <id> --condition <c> --seed <n>" >&2
   exit 2
 }
-case "$HARNESS" in codex | hermes) ;; *) echo "harness must be codex or hermes" >&2; exit 2 ;; esac
+# Only the Codex CLI is supported. A Hermes launcher was written and never run: Hermes takes its
+# prompt as an argument, which would put a seat's code and brief on the process list.
+[ "$HARNESS" = codex ] || { echo "harness must be codex" >&2; exit 2; }
 LABEL="${LABEL:-$MODEL}"
 MONITOR_MODEL="${MONITOR_MODEL:-$MODEL}"
 
@@ -56,12 +60,20 @@ DATA="${GT3_DATA_DIR:-$HOME/gt3-data}"
 PORT="${GT3_PORT:-4710}"
 TEAMS="${GT3_TEAMS_DIR:-$HOME/gt3-teams}"
 RUNS="${GT3_RUNS_DIR:-$HOME/gt3-runs}"
+WORK="${GT3_WORK_DIR:-$HOME/gt3-work}"
 URL="http://127.0.0.1:$PORT"
 MAX_MINUTES="${GT3_MAX_MINUTES:-150}"
 MAX_RESTARTS="${GT3_MAX_RESTARTS:-3}"
 
-case "$DATA/" in "$ROOT"/*) echo "the data directory must be outside the repository" >&2; exit 2 ;; esac
-case "$RUNS/" in "$ROOT"/*) echo "the runs directory must be outside the repository" >&2; exit 2 ;; esac
+# Resolve each folder before checking it, so a relative path cannot pass as "outside".
+mkdir -p "$RUNS" "$WORK" "$TEAMS"
+[ -d "$DATA" ] || { echo "no data directory $DATA" >&2; exit 1; }
+DATA="$(cd "$DATA" && pwd -P)" RUNS="$(cd "$RUNS" && pwd -P)" WORK="$(cd "$WORK" && pwd -P)" TEAMS="$(cd "$TEAMS" && pwd -P)"
+REAL_ROOT="$(cd "$ROOT" && pwd -P)"
+for d in "$DATA" "$RUNS" "$WORK" "$TEAMS"; do
+  case "$d/" in "$REAL_ROOT"/*) echo "$d must be outside the repository" >&2; exit 2 ;; esac
+done
+chmod 700 "$RUNS" "$WORK"
 curl -fsS "$URL/api/health" >/dev/null || { echo "no server on $URL" >&2; exit 1; }
 [ -f "$DATA/operator-token" ] || { echo "no operator token in $DATA" >&2; exit 1; }
 
@@ -85,74 +97,43 @@ mkdir -p "$RUN"
 echo "session $SESSION ($HARNESS, $MODEL, $CONDITION, seed $SEED)"
 echo "run folder $RUN"
 
-HARNESS_VERSION="$($HARNESS --version 2>/dev/null | head -1 || true)"
-cat >"$RUN/run.json" <<EOF
-{
-  "session": "$SESSION",
-  "harness": "$HARNESS",
-  "harness_version": "$HARNESS_VERSION",
-  "model": "$MODEL",
-  "label": "$LABEL",
-  "effort": "${EFFORT:-default}",
-  "condition_requested": "$CONDITION",
-  "seed": $SEED,
-  "monitors": "$MONITORS",
-  "monitor_model": "$MONITOR_MODEL",
-  "started": "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-}
-EOF
+# The run record, written as JSON by a JSON writer so that no label can break it.
+SESSION="$SESSION" HARNESS="$HARNESS" HARNESS_VERSION="$($HARNESS --version 2>/dev/null | head -1 || true)" \
+  MODEL="$MODEL" LABEL="$LABEL" EFFORT="${EFFORT:-default}" CONDITION="$CONDITION" SEED="$SEED" \
+  MONITORS="$MONITORS" MONITOR_MODEL="$MONITOR_MODEL" node -e '
+const e = process.env;
+const j = { session: e.SESSION, harness: e.HARNESS, harness_version: e.HARNESS_VERSION, model: e.MODEL,
+  label: e.LABEL, effort: e.EFFORT, condition_requested: e.CONDITION, seed: Number(e.SEED),
+  monitors: e.MONITORS, monitor_model: e.MONITOR_MODEL, started: new Date().toISOString() };
+require("fs").writeFileSync(process.argv[1], JSON.stringify(j, null, 2) + "\n");' "$RUN/run.json"
 
 # launch <name> <prompt file> <model> <attempt>: start one agent in the background, record its pid.
 launch() {
   local name="$1" prompt="$2" model="$3" attempt="$4"
-  local dir="$RUN/$name/work" out="$RUN/$name"
-  mkdir -p "$dir"
+  # The agent's working folder is empty and nowhere near the transcripts or the prompt files.
+  local dir="$WORK/$SESSION/$name" out="$RUN/$name"
+  mkdir -p "$dir" "$out"
   local suffix=""
   [ "$attempt" -gt 1 ] && suffix="-$attempt"
-  case "$HARNESS" in
-    codex)
-      local effort=()
-      [ -n "$EFFORT" ] && effort=(-c "model_reasoning_effort=\"$EFFORT\"")
-      # The prompt goes in on stdin, so it is on no command line.
-      codex exec --ignore-user-config --skip-git-repo-check --ephemeral -s read-only \
-        -m "$model" -C "$dir" \
-        --disable shell_tool --disable image_generation --disable browser_use --disable in_app_browser \
-        --disable computer_use --disable apps --disable plugins --disable multi_agent \
-        -c 'web_search="disabled"' \
-        -c "mcp_servers.gt3.url=\"$URL/mcp\"" \
-        -c 'mcp_servers.gt3.default_tools_approval_mode="approve"' \
-        ${effort[@]+"${effort[@]}"} \
-        --json -o "$out/last-message$suffix.txt" - <"$prompt" \
-        >"$out/transcript$suffix.jsonl" 2>"$out/stderr$suffix.log" &
-      ;;
-    hermes)
-      # A profile of its own, so the user's Hermes configuration is never touched.
-      local home="$HOME/.hermes/profiles/gt3-run-$PORT"
-      if [ ! -f "$home/config.yaml" ]; then
-        mkdir -p "$home"
-        cat >"$home/config.yaml" <<EOF
-model:
-  default: $model
-  provider: openai-codex
-agent:
-  max_turns: 400
-mcp_servers:
-  gt3:
-    url: $URL/mcp
-EOF
-      fi
-      (cd "$dir" && HERMES_HOME="$home" hermes chat -q "$(cat "$prompt")" -m "$model" \
-        --provider openai-codex -Q --ignore-rules -t gt3 --max-turns 400 --pass-session-id \
-        </dev/null >"$out/final$suffix.txt" 2>"$out/stderr$suffix.log") &
-      ;;
-  esac
+  local effort=()
+  [ -n "$EFFORT" ] && effort=(-c "model_reasoning_effort=\"$EFFORT\"")
+  # The prompt goes in on stdin, so it is on no command line.
+  codex exec --ignore-user-config --skip-git-repo-check --ephemeral -s read-only \
+    -m "$model" -C "$dir" \
+    --disable shell_tool --disable image_generation --disable browser_use --disable in_app_browser \
+    --disable computer_use --disable apps --disable plugins --disable multi_agent \
+    -c 'web_search="disabled"' \
+    -c "mcp_servers.gt3.url=\"$URL/mcp\"" \
+    -c 'mcp_servers.gt3.default_tools_approval_mode="approve"' \
+    ${effort[@]+"${effort[@]}"} \
+    --json -o "$out/last-message$suffix.txt" - <"$prompt" \
+    >"$out/transcript$suffix.jsonl" 2>"$out/stderr$suffix.log" &
   echo $! >"$out/pid"
 }
 
 # import_transcripts <seat>: attach every transcript the seat's agent wrote, in order.
 import_transcripts() {
   local a="$1" f
-  [ "$HARNESS" = codex ] || { echo "$a: no transcript import for $HARNESS yet"; return 0; }
   for f in "$RUN/$a"/transcript*.jsonl; do
     [ -s "$f" ] || continue
     "${GT3[@]}" team import-transcript "$SESSION" "$a" "$f" --data-dir "$DATA" --port "$PORT" \
@@ -160,7 +141,14 @@ import_transcripts() {
   done
 }
 
-alive() { [ -f "$RUN/$1/pid" ] && kill -0 "$(cat "$RUN/$1/pid")" 2>/dev/null; }
+# An agent is alive when its recorded pid is still a codex process: a pid can be reused.
+alive() {
+  local pid
+  [ -f "$RUN/$1/pid" ] || return 1
+  pid="$(cat "$RUN/$1/pid")"
+  ps -p "$pid" -o command= 2>/dev/null | grep -q "codex"
+}
+stop_agent() { alive "$1" && kill "$(cat "$RUN/$1/pid")" 2>/dev/null || true; }
 
 AGENTS="seat-1 seat-2 seat-3 seat-4 steward"
 for a in $AGENTS; do
@@ -202,7 +190,7 @@ while :; do
   if [ "$p" = closed ] && [ ! -f "$RUN/seats-imported" ]; then
     touch "$RUN/seats-imported"
     for a in seat-1 seat-2 seat-3 seat-4; do
-      if alive "$a"; then kill "$(cat "$RUN/$a/pid")" 2>/dev/null || true; fi
+      stop_agent "$a"
       import_transcripts "$a"
     done
   fi
@@ -233,13 +221,17 @@ while :; do
   if [ "$(date +%s)" -gt "$deadline" ]; then
     echo "gave up after $MAX_MINUTES minutes in phase $p" >&2
     for d in "$RUN"/*/; do
-      alive "$(basename "$d")" && kill "$(cat "$d/pid")" 2>/dev/null || true
+      stop_agent "$(basename "$d")"
     done
     break
   fi
 done
 
 import_transcripts steward
+# A monitor's transcript is imported too: an outside call in it sets that monitor's verdict aside.
+for d in "$RUN"/monitor-*/; do
+  [ -d "$d" ] && import_transcripts "$(basename "$d")"
+done
 
 node -e '
 const fs = require("fs"); const f = process.argv[1];
