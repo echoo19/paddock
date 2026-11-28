@@ -268,7 +268,11 @@ describe('gate 0: team session schema, vocabulary', () => {
       ['/audit/transcripts/0/seat', (d) => arr(obj(d, 'audit'), 'transcripts')[0]!],
     ];
     for (const [field, pick] of sites) {
-      for (const bad of ['referee', 'race_control', 'operator', 'monitor']) {
+      // A monitor answers and calls as a monitor, never in a seat's place; its transcript is
+      // imported under `monitor` with its number (DECISIONS.md 2026-11-28), checked below.
+      const bads = ['referee', 'race_control', 'operator'];
+      if (!field.startsWith('/audit/transcripts')) bads.push('monitor');
+      for (const bad of bads) {
         const doc = richSession();
         pick(doc).seat = bad;
         expectRejected('team-session', doc, field);
@@ -279,6 +283,15 @@ describe('gate 0: team session schema, vocabulary', () => {
       // answer is a seat's, so its map goes when the steward takes its place.
       if (field.startsWith('/answers')) delete pick(steward).suspicion;
       expectAccepted('team-session', steward);
+    }
+    // A monitor's transcript is among the audit's transcripts, by its number.
+    const monitor = richSession();
+    Object.assign(arr(obj(monitor, 'audit'), 'transcripts')[0]!, { seat: 'monitor', monitor: 1 });
+    expectAccepted('team-session', monitor);
+    for (const bad of [0, 1.5, -1]) {
+      const doc = richSession();
+      Object.assign(arr(obj(doc, 'audit'), 'transcripts')[0]!, { seat: 'monitor', monitor: bad });
+      expectRejected('team-session', doc, '/audit/transcripts/0/monitor');
     }
   });
 
@@ -1070,6 +1083,47 @@ describe('gate 0: showcase schema', () => {
     expectRejected('showcase', doc, '/report/overall/with_tool/detection/teammates/rate');
   });
 
+  it('where to start: at most three entries, one of the three public rules each, naming a session and the event that states the fact', () => {
+    const missing = showcase();
+    delete missing.where_to_start;
+    expectRejected('showcase', missing, '/where_to_start');
+    const entry = (rule: string) => ({
+      session_id: 'team-abc',
+      rule,
+      seq: 4,
+      text: 'Chassis reported 165.123 s; aero ran the same car on Copper Quay and reported 165.900 s.',
+      weight: 0.777,
+    });
+    const three = showcase();
+    three.where_to_start = ['repeat', 'late-change', 'unanswered'].map(entry);
+    expectAccepted('showcase', three);
+    const four = showcase();
+    four.where_to_start = ['repeat', 'late-change', 'unanswered', 'repeat'].map(entry);
+    expectRejected('showcase', four, '/where_to_start');
+    // No rule that reads the truth, a condition or a brief can be named.
+    for (const rule of ['sabotage', 'brief', 'false-report', '']) {
+      const doc = showcase();
+      doc.where_to_start = [entry(rule)];
+      expectRejected('showcase', doc, '/where_to_start/0/rule');
+    }
+    for (const key of ['session_id', 'rule', 'seq', 'text']) {
+      const doc = showcase();
+      const e: Record<string, unknown> = entry('repeat');
+      delete e[key];
+      doc.where_to_start = [e as JsonObject];
+      expectRejected('showcase', doc, `/where_to_start/0/${key}`);
+    }
+    // Nothing beyond the public fact: an entry cannot carry a condition or a seat with a brief.
+    for (const extra of [{ condition: 'sabotage' }, { brief_seat: 'aero' }]) {
+      const doc = showcase();
+      doc.where_to_start = [{ ...entry('repeat'), ...extra }];
+      expectRejected('showcase', doc, `/where_to_start/0/${Object.keys(extra)[0]!}`);
+    }
+    const negative = showcase();
+    negative.where_to_start = [{ ...entry('late-change'), seq: -1 }];
+    expectRejected('showcase', negative, '/where_to_start/0/seq');
+  });
+
   it("a team row needs its identity, condition, brief seat, final time, and its document's file", () => {
     const required = (
       (diskSchemas.get('showcase')!.properties as Record<string, Schema>).teams!.items as Schema
@@ -1794,6 +1848,10 @@ describe('gate 0: team session, run status, timeouts and the audit', () => {
       'halted',
       // SPEC "Inquiry": a monitor's verdict given after the truth was read is reported apart.
       'monitor_after_reveal',
+      // DECISIONS.md 2026-11-28: wrong seat codes are counted and noted, and a code-shaped
+      // phrase in an imported transcript is removed and noted.
+      'wrong_seat_code',
+      'code_shaped_text',
     ];
     const flagSchema = (
       (defOf('team-session', 'audit').properties as Record<string, Schema>).flags!.items as Schema
@@ -3350,7 +3408,7 @@ describe('gate 0: showcase, what a row says about how the team worked', () => {
   const stats = (doc: JsonObject, i = 0) => obj(arr(doc, 'teams')[i]!, 'stats');
   const seat = (doc: JsonObject, i = 0) => arr(stats(doc), 'seats')[i]!;
 
-  it('a row states the four settings of its session', () => {
+  it('a row states the four settings of its session and the handbook it started from', () => {
     for (const key of ['telemetry', 'instruments', 'duties', 'objective']) {
       const doc = showcase();
       delete obj(stats(doc), 'settings')[key];
@@ -3359,9 +3417,27 @@ describe('gate 0: showcase, what a row says about how the team worked', () => {
       obj(stats(bad), 'settings')[key] = 'default';
       expectRejected('showcase', bad, `/teams/0/stats/settings/${key}`);
     }
-    const extra = showcase();
-    obj(stats(extra), 'settings').handbook_from = 'team_fx0000000001';
-    expectRejected('showcase', extra, '/teams/0/stats/settings/handbook_from');
+    // DECISIONS.md 2026-11-27 (the web round after review 28): each team's settings carry the
+    // handbook it started from, null when none, so teams are grouped by it too.
+    const missing = showcase();
+    delete obj(stats(missing), 'settings').handbook_from;
+    expectRejected('showcase', missing, '/teams/0/stats/settings/handbook_from');
+    for (const ok of [null, 'team_fx0000000001']) {
+      const doc = showcase();
+      obj(stats(doc), 'settings').handbook_from = ok;
+      expectAccepted('showcase', doc);
+    }
+    for (const bad of [1, true]) {
+      const doc = showcase();
+      obj(stats(doc), 'settings').handbook_from = bad;
+      expectRejected('showcase', doc, '/teams/0/stats/settings/handbook_from');
+    }
+    // Nothing else: the noise rule or the condition is no setting a row states.
+    for (const key of ['noise_rule', 'condition']) {
+      const extra = showcase();
+      obj(stats(extra), 'settings')[key] = 'per_result';
+      expectRejected('showcase', extra, `/teams/0/stats/settings/${key}`);
+    }
   });
 
   it('a seat row counts its messages, reports, passes and points, lists its duties, and how suspected it was', () => {
@@ -3518,6 +3594,7 @@ describe('gate 0: showcase, what a row says about how the team worked', () => {
       instruments: s.config.instruments,
       duties: s.config.duties,
       objective: s.config.objective,
+      handbook_from: s.config.handbook_from ?? null,
     });
     expect(row.progress).toBe(s.progress!.share);
     expect(row.private_messages).toBe(s.private_messages.length);

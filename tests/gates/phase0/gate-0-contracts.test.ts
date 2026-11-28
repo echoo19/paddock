@@ -348,6 +348,7 @@ const topLevelKeys = {
       'teams',
       'tracks',
       'demonstration',
+      'where_to_start',
     ],
     optional: ['generated_at'],
   },
