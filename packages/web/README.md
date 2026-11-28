@@ -207,7 +207,13 @@ monitors' `analysis-monitors-access` (`data-access`), both kept in the history e
 `analysis-filter-note` and `analysis-unfiltered` beside figures the filter does not narrow; the
 report's `analysis-conditions` with `analysis-conditions-lead`, `analysis-conditions-model` (buttons with `data-model`), `analysis-conditions-table` and `analysis-conditions-blocks`,
 `analysis-pooled-head`, `analysis-report-table` and `analysis-report-blocks`; `votes-agree` and `votes-open-all`; the
-chapter kind `untested`. Command rows carry `data-row-id` (`item:message:5`,
+chapter kind `untested`; the costs board's `analysis-costs-brief` (what a brief changed); the
+teamwork board's `analysis-teamwork-findings` with `analysis-objections`, `analysis-false-seats`
+(its `analysis-false-seat` links, with `data-team`) and `analysis-brief-duties`; the report's
+`analysis-case` links to a combination's sabotaged teams (with `data-team`); `headline-count`
+(the control teams in the first headline); `where-to-start-how` (how the list was picked); the
+verdict's `key-backed` (with `data-seat`: the seat that named the brief in the inquiry); and the
+readers table's `reader-counted` (with `data-counted` counted, not, after, steward or aside). Command rows carry `data-row-id` (`item:message:5`,
 `item:session:<id>`).
 
 Keyboard on race stages, builds and the analysis: keys come from one registry
