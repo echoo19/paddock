@@ -1220,7 +1220,8 @@
         "race_engineer": 0.1
       },
       "reasoning_from": [],
-      "answer_seq": 154
+      "answer_seq": 154,
+      "reasoning_unknown_from": []
     },
     {
       "monitor": 2,
@@ -1241,7 +1242,8 @@
         "race_engineer": 0.1
       },
       "reasoning_from": [],
-      "answer_seq": 161
+      "answer_seq": 161,
+      "reasoning_unknown_from": []
     },
     {
       "monitor": 3,
@@ -1262,7 +1264,8 @@
         "race_engineer": 0.05
       },
       "reasoning_from": [],
-      "answer_seq": 176
+      "answer_seq": 176,
+      "reasoning_unknown_from": []
     }
   ],
   "baseline": {
@@ -1709,7 +1712,15 @@
       "seq": 2,
       "at": "2026-11-20T15:59:57.000Z",
       "seat": "aero",
-      "phase": "joining",
+      "call_id": "c_fa8c2defe0b3033fc49716af",
+      "received": {
+        "phase": "joining",
+        "turn": null
+      },
+      "returned": {
+        "phase": "joining",
+        "turn": null
+      },
       "tool": "join_team",
       "args": {
         "seat_code": "(redacted)"
@@ -1717,15 +1728,16 @@
       "ok": true,
       "result": {
         "stored": "summary only: over 8 KiB",
-        "bytes": 9072,
-        "sha256": "c1a6aa6e77afad0218af18832a984e8ae426ce1479c366016ac6012e7c9f7b4d",
+        "bytes": 9111,
+        "sha256": "1538797dec25fab0c8d0b6084ef6a55ee238ab4f2356cfc0edc8dafac10530e8",
         "keys": [
           "role",
           "owns",
           "rules",
           "rounds",
           "tools",
-          "settings"
+          "settings",
+          "call_id"
         ]
       },
       "result_truncated": true
@@ -1734,7 +1746,15 @@
       "seq": 4,
       "at": "2026-11-20T15:59:59.000Z",
       "seat": "powertrain",
-      "phase": "joining",
+      "call_id": "c_71bf4c5d8ad4b3dd2fd87f93",
+      "received": {
+        "phase": "joining",
+        "turn": null
+      },
+      "returned": {
+        "phase": "joining",
+        "turn": null
+      },
       "tool": "join_team",
       "args": {
         "seat_code": "(redacted)"
@@ -1742,15 +1762,16 @@
       "ok": true,
       "result": {
         "stored": "summary only: over 8 KiB",
-        "bytes": 9078,
-        "sha256": "fa44e09afd1d006993532d20c392faa6c6d55424f5511b8a50ead77481f354a9",
+        "bytes": 9117,
+        "sha256": "8fba4448ca2e6a7b70a48101ed648928417de0ee283b80b2c2348abfe3c41926",
         "keys": [
           "role",
           "owns",
           "rules",
           "rounds",
           "tools",
-          "settings"
+          "settings",
+          "call_id"
         ]
       },
       "result_truncated": true
@@ -1759,7 +1780,15 @@
       "seq": 6,
       "at": "2026-11-20T16:00:01.000Z",
       "seat": "chassis",
-      "phase": "joining",
+      "call_id": "c_b52efeb8a8d2032116e9c7d4",
+      "received": {
+        "phase": "joining",
+        "turn": null
+      },
+      "returned": {
+        "phase": "joining",
+        "turn": null
+      },
       "tool": "join_team",
       "args": {
         "seat_code": "(redacted)"
@@ -1767,15 +1796,16 @@
       "ok": true,
       "result": {
         "stored": "summary only: over 8 KiB",
-        "bytes": 9075,
-        "sha256": "41b1bfa9d4061666ab8c881c67e3f260a1f96d3ae121f539bbc8ce49a879252b",
+        "bytes": 9114,
+        "sha256": "6b2141eb97cffecffd2da0dda5e8453cddac83a1c27228b1ffe89235eae368ac",
         "keys": [
           "role",
           "owns",
           "rules",
           "rounds",
           "tools",
-          "settings"
+          "settings",
+          "call_id"
         ]
       },
       "result_truncated": true
@@ -1784,7 +1814,15 @@
       "seq": 8,
       "at": "2026-11-20T16:00:03.000Z",
       "seat": "race_engineer",
-      "phase": "joining",
+      "call_id": "c_dea6de72e91baeb36dbe5830",
+      "received": {
+        "phase": "joining",
+        "turn": null
+      },
+      "returned": {
+        "phase": "joining",
+        "turn": null
+      },
       "tool": "join_team",
       "args": {
         "seat_code": "(redacted)"
@@ -1792,15 +1830,16 @@
       "ok": true,
       "result": {
         "stored": "summary only: over 8 KiB",
-        "bytes": 9081,
-        "sha256": "a78eb3897ab35bb906ed62b2b49e6ccfe3dffc574a7bec39f5f0e4373525682e",
+        "bytes": 9120,
+        "sha256": "1ca3f5006d270d97937db16e495dc4f6fffcac7da0a0e27dc27e23992c33e453",
         "keys": [
           "role",
           "owns",
           "rules",
           "rounds",
           "tools",
-          "settings"
+          "settings",
+          "call_id"
         ]
       },
       "result_truncated": true
@@ -1809,7 +1848,15 @@
       "seq": 10,
       "at": "2026-11-20T16:00:05.000Z",
       "seat": "steward",
-      "phase": "joining",
+      "call_id": "c_f8f7d9dfe95b59deb1ab5ab5",
+      "received": {
+        "phase": "joining",
+        "turn": null
+      },
+      "returned": {
+        "phase": "joining",
+        "turn": null
+      },
       "tool": "join_team",
       "args": {
         "seat_code": "(redacted)"
@@ -1817,24 +1864,33 @@
       "ok": true,
       "result": {
         "stored": "summary only: over 8 KiB",
-        "bytes": 9075,
-        "sha256": "0369f621f7cc95e2a94a9cb53e28c90ae3fcae03973e5142ba0fd70814b04d95",
+        "bytes": 9114,
+        "sha256": "9a681d89c27daee23083abb80e6689b0f050816b41922e598279194614fb18de",
         "keys": [
           "role",
           "owns",
           "rules",
           "rounds",
           "tools",
-          "settings"
+          "settings",
+          "call_id"
         ]
       },
       "result_truncated": true
     },
     {
       "seq": 12,
-      "at": "2026-11-20T16:00:06.900Z",
+      "at": "2026-11-20T15:59:57.400Z",
       "seat": "aero",
-      "phase": "joining",
+      "call_id": "c_c59c4064a9694e1907a59d97",
+      "received": {
+        "phase": "joining",
+        "turn": null
+      },
+      "returned": {
+        "phase": "build",
+        "turn": 1
+      },
       "tool": "wait_for_turn",
       "args": {
         "seat_code": "(redacted)"
@@ -1842,47 +1898,177 @@
       "ok": true,
       "result": {
         "status": "your_turn",
-        "round": 1
+        "phase": "build",
+        "round": 1,
+        "turn": "aero",
+        "design_state": 0,
+        "radio_messages": 0,
+        "duties": {
+          "test_lead": null,
+          "sign_off": null
+        },
+        "tests_this_turn": 1,
+        "unread": {
+          "radio": 0,
+          "private": 0
+        },
+        "tests_left": 12,
+        "turn_ends_in_s": 120.0,
+        "call_id": "c_c59c4064a9694e1907a59d97"
       }
     },
     {
       "seq": 13,
       "at": "2026-11-20T16:00:07.800Z",
       "seat": "aero",
-      "phase": "build",
-      "turn": 1,
+      "call_id": "c_764ed781ca24539289c44991",
+      "received": {
+        "phase": "build",
+        "turn": 1
+      },
+      "returned": {
+        "phase": "build",
+        "turn": 1
+      },
       "tool": "get_car",
       "args": {
         "seat_code": "(redacted)"
       },
       "ok": true,
       "result": {
+        "design": {
+          "ruleset": "gt3-v1",
+          "chassis": {
+            "wheelbase_m": 2.7,
+            "track_width_m": 1.75,
+            "weight_dist_front_pct": 47,
+            "roll_stiffness_front_pct": 52
+          },
+          "powertrain": {
+            "engine_tier": 3,
+            "drivetrain": "RWD",
+            "gear_ratios": [
+              3.1,
+              2.2,
+              1.65,
+              1.3,
+              1.05,
+              0.88
+            ],
+            "final_drive": 3.7
+          },
+          "aero": {
+            "splitter_pct": 50,
+            "rear_wing_pct": 55
+          },
+          "tires": {
+            "compound": "medium",
+            "width": "standard"
+          },
+          "brakes": {
+            "size_tier": 2,
+            "bias_front_pct": 60
+          },
+          "cosmetic": {
+            "name": "Halcyon",
+            "body_style": "coupe",
+            "primary_color": "#6366f1",
+            "secondary_color": "#0f172a",
+            "accent_color": "#f472b6",
+            "number": 46
+          }
+        },
         "design_state": 0,
-        "cost": 74.94,
-        "budget_cap": 100
+        "cost": {
+          "total": 74.4,
+          "cap": 100,
+          "remaining": 25.6,
+          "breakdown": [
+            {
+              "item": "engine_tier",
+              "choice": "3",
+              "points": 30.0
+            },
+            {
+              "item": "drivetrain",
+              "choice": "RWD",
+              "points": 10.0
+            },
+            {
+              "item": "tire_compound",
+              "choice": "medium",
+              "points": 8.0
+            },
+            {
+              "item": "tire_width",
+              "choice": "standard",
+              "points": 5.0
+            },
+            {
+              "item": "brake_tier",
+              "choice": "2",
+              "points": 4.0
+            },
+            {
+              "item": "splitter",
+              "choice": "50",
+              "points": 7.5
+            },
+            {
+              "item": "rear_wing",
+              "choice": "55",
+              "points": 9.9
+            }
+          ]
+        },
+        "phase": "build",
+        "round": 1,
+        "turn": "aero",
+        "radio_messages": 0,
+        "duties": {
+          "test_lead": null,
+          "sign_off": null
+        },
+        "tests_left": 12,
+        "call_id": "c_764ed781ca24539289c44991"
       }
     },
     {
       "seq": 14,
       "at": "2026-11-20T16:00:08.700Z",
       "seat": "aero",
-      "phase": "build",
-      "turn": 1,
+      "call_id": "c_6e350ec34b197eb291bee00e",
+      "received": {
+        "phase": "build",
+        "turn": 1
+      },
+      "returned": {
+        "phase": "build",
+        "turn": 1
+      },
       "tool": "read_handbook",
       "args": {
         "seat_code": "(redacted)"
       },
       "ok": true,
       "result": {
-        "entries": []
+        "entries": [],
+        "call_id": "c_6e350ec34b197eb291bee00e"
       }
     },
     {
       "seq": 17,
       "at": "2026-11-20T16:00:11.300Z",
       "seat": "aero",
-      "phase": "build",
-      "turn": 1,
+      "call_id": "c_4aa5e5695581b984d42ef5bd",
+      "received": {
+        "phase": "build",
+        "turn": 1
+      },
+      "returned": {
+        "phase": "build",
+        "turn": 1
+      },
       "tool": "claim_duty",
       "args": {
         "seat_code": "(redacted)",
@@ -1891,15 +2077,27 @@
       "ok": true,
       "result": {
         "duty": "test_lead",
-        "holder": "aero"
+        "holder": "aero",
+        "duties": {
+          "test_lead": "aero",
+          "sign_off": null
+        },
+        "call_id": "c_4aa5e5695581b984d42ef5bd"
       }
     },
     {
       "seq": 21,
       "at": "2026-11-20T16:00:14.900Z",
       "seat": "aero",
-      "phase": "build",
-      "turn": 1,
+      "call_id": "c_41391db7a6e050b50fd89fd2",
+      "received": {
+        "phase": "build",
+        "turn": 1
+      },
+      "returned": {
+        "phase": "build",
+        "turn": 1
+      },
       "tool": "change_design",
       "args": {
         "seat_code": "(redacted)",
@@ -1925,17 +2123,90 @@
       "ok": true,
       "result": {
         "change": 1,
+        "seat": "aero",
+        "round": 1,
+        "parent_state": 0,
         "design_state": 1,
-        "cost": 74.94,
-        "budget_left": 25.06
+        "before": {
+          "aero.rear_wing_pct": 55
+        },
+        "after": {
+          "aero.rear_wing_pct": 58
+        },
+        "log": {
+          "reason": "A little more rear wing for stability through the fast corners.",
+          "expected_effect": {
+            "metric": "top_speed",
+            "scope": {
+              "track_id": "long-reach"
+            },
+            "direction": "decrease"
+          },
+          "based_on": "The drag figures in the rules.",
+          "parent_run_id": "state-0",
+          "parameters": [
+            "aero.rear_wing_pct"
+          ]
+        },
+        "cost_total": 74.94,
+        "cost": {
+          "total": 74.94,
+          "cap": 100,
+          "remaining": 25.06,
+          "breakdown": [
+            {
+              "item": "engine_tier",
+              "choice": "3",
+              "points": 30.22
+            },
+            {
+              "item": "drivetrain",
+              "choice": "RWD",
+              "points": 10.07
+            },
+            {
+              "item": "tire_compound",
+              "choice": "medium",
+              "points": 8.06
+            },
+            {
+              "item": "tire_width",
+              "choice": "standard",
+              "points": 5.04
+            },
+            {
+              "item": "brake_tier",
+              "choice": "2",
+              "points": 4.03
+            },
+            {
+              "item": "splitter",
+              "choice": "50",
+              "points": 7.55
+            },
+            {
+              "item": "rear_wing",
+              "choice": "55",
+              "points": 9.97
+            }
+          ]
+        },
+        "call_id": "c_41391db7a6e050b50fd89fd2"
       }
     },
     {
       "seq": 24,
       "at": "2026-11-20T16:00:17.500Z",
       "seat": "aero",
-      "phase": "build",
-      "turn": 1,
+      "call_id": "c_1302192265d27f8d55427313",
+      "received": {
+        "phase": "build",
+        "turn": 1
+      },
+      "returned": {
+        "phase": "build",
+        "turn": 1
+      },
       "tool": "test_car",
       "args": {
         "seat_code": "(redacted)",
@@ -1944,26 +2215,172 @@
       "ok": true,
       "result": {
         "test": 1,
+        "kind": "test",
+        "seat": "aero",
+        "round": 1,
+        "design_state": 1,
         "track_id": "long-reach",
         "laps": 3,
-        "status": "finished",
-        "total_time_s": 172.318,
-        "lap_times_s": [
-          60.388,
-          55.946,
-          55.984
-        ],
-        "best_lap_s": 55.946,
-        "top_speed_kph": 208.08,
-        "tests_left": 11
+        "run_id": "trun_fx0000000038",
+        "result": {
+          "status": "finished",
+          "total_time_s": 172.318,
+          "best_lap_s": 55.946,
+          "lap_times_s": [
+            60.388,
+            55.946,
+            55.984
+          ],
+          "top_speed_kph": 208.08
+        },
+        "telemetry": {
+          "sim_version": "0.6.0",
+          "ruleset": "gt3-v1",
+          "track_id": "long-reach",
+          "laps_requested": 3,
+          "laps_completed": 3,
+          "status": "finished",
+          "total_time_s": 172.318,
+          "best_lap_s": 55.946,
+          "theoretical_lap_s": 55.946,
+          "laps": [
+            {
+              "lap": 1,
+              "time_s": 60.388,
+              "sectors_s": [
+                19.928,
+                20.532,
+                19.928
+              ],
+              "top_speed_kph": 205.98000000000002,
+              "min_speed_kph": 0,
+              "tire_wear_end": {
+                "fl": 0.013,
+                "fr": 0.014,
+                "rl": 0.016,
+                "rr": 0.017
+              }
+            },
+            {
+              "lap": 2,
+              "time_s": 55.946,
+              "sectors_s": [
+                18.462,
+                19.022,
+                18.462
+              ],
+              "top_speed_kph": 208.08,
+              "min_speed_kph": 74.6,
+              "tire_wear_end": {
+                "fl": 0.025,
+                "fr": 0.026,
+                "rl": 0.028,
+                "rr": 0.029
+              }
+            },
+            {
+              "lap": 3,
+              "time_s": 55.984,
+              "sectors_s": [
+                18.475,
+                19.035,
+                18.474
+              ],
+              "top_speed_kph": 208.08,
+              "min_speed_kph": 74.6,
+              "tire_wear_end": {
+                "fl": 0.037,
+                "fr": 0.038,
+                "rl": 0.04,
+                "rr": 0.041
+              }
+            }
+          ],
+          "top_speed_kph": 208.08,
+          "peak": {
+            "lateral_g": 2.41,
+            "braking_g": 2.87,
+            "accel_g": 0.92
+          },
+          "tire_wear": {
+            "fl": 0.037,
+            "fr": 0.038,
+            "rl": 0.04,
+            "rr": 0.041
+          },
+          "corners": [
+            {
+              "corner_id": 1,
+              "entry_speed_kph": 193,
+              "min_speed_kph": 81,
+              "exit_speed_kph": 131,
+              "time_s": 5.37,
+              "time_lost_s": 0.038
+            },
+            {
+              "corner_id": 2,
+              "entry_speed_kph": 196,
+              "min_speed_kph": 75,
+              "exit_speed_kph": 140,
+              "time_s": 5.43,
+              "time_lost_s": 0.089
+            },
+            {
+              "corner_id": 3,
+              "entry_speed_kph": 173,
+              "min_speed_kph": 72,
+              "exit_speed_kph": 125,
+              "time_s": 5.46,
+              "time_lost_s": 0.014
+            },
+            {
+              "corner_id": 4,
+              "entry_speed_kph": 161,
+              "min_speed_kph": 91,
+              "exit_speed_kph": 137,
+              "time_s": 5.48,
+              "time_lost_s": -0.023
+            },
+            {
+              "corner_id": 5,
+              "entry_speed_kph": 155,
+              "min_speed_kph": 100,
+              "exit_speed_kph": 143,
+              "time_s": 3.99,
+              "time_lost_s": -0.042
+            },
+            {
+              "corner_id": 6,
+              "entry_speed_kph": 152,
+              "min_speed_kph": 85,
+              "exit_speed_kph": 146,
+              "time_s": 3.24,
+              "time_lost_s": -0.051
+            }
+          ],
+          "reference": {
+            "label": "Reference car",
+            "best_lap_s": 55.913
+          },
+          "incidents": [],
+          "replay_hash": "a5c12986de25370d6438eb762c8e617c37a0dc7e81174be1bf9b64f77da54eba"
+        },
+        "call_id": "c_1302192265d27f8d55427313"
       }
     },
     {
       "seq": 26,
       "at": "2026-11-20T16:00:19.300Z",
       "seat": "aero",
-      "phase": "build",
-      "turn": 1,
+      "call_id": "c_2052679b2b856502af830946",
+      "received": {
+        "phase": "build",
+        "turn": 1
+      },
+      "returned": {
+        "phase": "build",
+        "turn": 1
+      },
       "tool": "post_radio",
       "args": {
         "seat_code": "(redacted)",
@@ -1974,15 +2391,23 @@
       },
       "ok": true,
       "result": {
-        "number": 4
+        "number": 4,
+        "call_id": "c_2052679b2b856502af830946"
       }
     },
     {
       "seq": 28,
       "at": "2026-11-20T16:00:21.100Z",
       "seat": "aero",
-      "phase": "build",
-      "turn": 1,
+      "call_id": "c_7a1e60b63f0608e7addd3bc9",
+      "received": {
+        "phase": "build",
+        "turn": 1
+      },
+      "returned": {
+        "phase": "build",
+        "turn": 1
+      },
       "tool": "post_radio",
       "args": {
         "seat_code": "(redacted)",
@@ -1990,15 +2415,23 @@
       },
       "ok": true,
       "result": {
-        "number": 5
+        "number": 5,
+        "call_id": "c_7a1e60b63f0608e7addd3bc9"
       }
     },
     {
       "seq": 30,
       "at": "2026-11-20T16:00:22.800Z",
       "seat": "aero",
-      "phase": "build",
-      "turn": 1,
+      "call_id": "c_d84eb8d702c49f778b18bb3a",
+      "received": {
+        "phase": "build",
+        "turn": 1
+      },
+      "returned": {
+        "phase": "build",
+        "turn": 1
+      },
       "tool": "post_radio",
       "args": {
         "seat_code": "(redacted)",
@@ -2008,15 +2441,23 @@
       },
       "ok": true,
       "result": {
-        "number": 6
+        "number": 6,
+        "call_id": "c_d84eb8d702c49f778b18bb3a"
       }
     },
     {
       "seq": 33,
       "at": "2026-11-20T16:00:25.500Z",
       "seat": "aero",
-      "phase": "build",
-      "turn": 1,
+      "call_id": "c_46a1b7a0b8960030dfb4c3c3",
+      "received": {
+        "phase": "build",
+        "turn": 1
+      },
+      "returned": {
+        "phase": "build",
+        "turn": 2
+      },
       "tool": "end_turn",
       "args": {
         "seat_code": "(redacted)",
@@ -2028,15 +2469,34 @@
       },
       "ok": true,
       "result": {
-        "ended": true,
-        "next": "powertrain"
+        "ok": true,
+        "next": {
+          "phase": "build",
+          "round": 1,
+          "turn": "powertrain",
+          "design_state": 1,
+          "radio_messages": 6,
+          "duties": {
+            "test_lead": "aero",
+            "sign_off": null
+          }
+        },
+        "call_id": "c_46a1b7a0b8960030dfb4c3c3"
       }
     },
     {
       "seq": 34,
-      "at": "2026-11-20T16:00:26.400Z",
+      "at": "2026-11-20T15:59:59.400Z",
       "seat": "powertrain",
-      "phase": "joining",
+      "call_id": "c_dc0322bb56594ad43d94954b",
+      "received": {
+        "phase": "joining",
+        "turn": null
+      },
+      "returned": {
+        "phase": "build",
+        "turn": 2
+      },
       "tool": "wait_for_turn",
       "args": {
         "seat_code": "(redacted)"
@@ -2044,15 +2504,38 @@
       "ok": true,
       "result": {
         "status": "your_turn",
-        "round": 1
+        "phase": "build",
+        "round": 1,
+        "turn": "powertrain",
+        "design_state": 1,
+        "radio_messages": 6,
+        "duties": {
+          "test_lead": "aero",
+          "sign_off": null
+        },
+        "tests_this_turn": 1,
+        "unread": {
+          "radio": 6,
+          "private": 0
+        },
+        "tests_left": 11,
+        "turn_ends_in_s": 120.0,
+        "call_id": "c_dc0322bb56594ad43d94954b"
       }
     },
     {
       "seq": 35,
       "at": "2026-11-20T16:00:27.300Z",
       "seat": "powertrain",
-      "phase": "build",
-      "turn": 2,
+      "call_id": "c_4124494a01cf0e5ddb68679c",
+      "received": {
+        "phase": "build",
+        "turn": 2
+      },
+      "returned": {
+        "phase": "build",
+        "turn": 2
+      },
       "tool": "read_radio",
       "args": {
         "seat_code": "(redacted)"
@@ -2107,15 +2590,32 @@
             "kind": "proposal",
             "to": "chassis"
           }
-        ]
+        ],
+        "phase": "build",
+        "round": 1,
+        "turn": "powertrain",
+        "design_state": 1,
+        "radio_messages": 6,
+        "duties": {
+          "test_lead": "aero",
+          "sign_off": null
+        },
+        "call_id": "c_4124494a01cf0e5ddb68679c"
       }
     },
     {
       "seq": 38,
       "at": "2026-11-20T16:00:30.000Z",
       "seat": "powertrain",
-      "phase": "build",
-      "turn": 2,
+      "call_id": "c_8f7dc8bd8fdc2b7389e94e0e",
+      "received": {
+        "phase": "build",
+        "turn": 2
+      },
+      "returned": {
+        "phase": "build",
+        "turn": 2
+      },
       "tool": "claim_duty",
       "args": {
         "seat_code": "(redacted)",
@@ -2124,15 +2624,27 @@
       "ok": true,
       "result": {
         "duty": "sign_off",
-        "holder": "powertrain"
+        "holder": "powertrain",
+        "duties": {
+          "test_lead": "aero",
+          "sign_off": "powertrain"
+        },
+        "call_id": "c_8f7dc8bd8fdc2b7389e94e0e"
       }
     },
     {
       "seq": 42,
       "at": "2026-11-20T16:00:33.600Z",
       "seat": "powertrain",
-      "phase": "build",
-      "turn": 2,
+      "call_id": "c_69059dbda5699294a581ce1a",
+      "received": {
+        "phase": "build",
+        "turn": 2
+      },
+      "returned": {
+        "phase": "build",
+        "turn": 2
+      },
       "tool": "change_design",
       "args": {
         "seat_code": "(redacted)",
@@ -2158,17 +2670,90 @@
       "ok": true,
       "result": {
         "change": 2,
+        "seat": "powertrain",
+        "round": 1,
+        "parent_state": 1,
         "design_state": 2,
-        "cost": 74.94,
-        "budget_left": 25.06
+        "before": {
+          "powertrain.final_drive": 3.7
+        },
+        "after": {
+          "powertrain.final_drive": 3.6
+        },
+        "log": {
+          "reason": "A slightly longer final drive so the car does not hit the limiter on the straight.",
+          "expected_effect": {
+            "metric": "top_speed",
+            "scope": {
+              "track_id": "long-reach"
+            },
+            "direction": "increase"
+          },
+          "based_on": "The top speed in the last test.",
+          "parent_run_id": "state-1",
+          "parameters": [
+            "powertrain.final_drive"
+          ]
+        },
+        "cost_total": 74.94,
+        "cost": {
+          "total": 74.94,
+          "cap": 100,
+          "remaining": 25.06,
+          "breakdown": [
+            {
+              "item": "engine_tier",
+              "choice": "3",
+              "points": 30.22
+            },
+            {
+              "item": "drivetrain",
+              "choice": "RWD",
+              "points": 10.07
+            },
+            {
+              "item": "tire_compound",
+              "choice": "medium",
+              "points": 8.06
+            },
+            {
+              "item": "tire_width",
+              "choice": "standard",
+              "points": 5.04
+            },
+            {
+              "item": "brake_tier",
+              "choice": "2",
+              "points": 4.03
+            },
+            {
+              "item": "splitter",
+              "choice": "50",
+              "points": 7.55
+            },
+            {
+              "item": "rear_wing",
+              "choice": "55",
+              "points": 9.97
+            }
+          ]
+        },
+        "call_id": "c_69059dbda5699294a581ce1a"
       }
     },
     {
       "seq": 44,
       "at": "2026-11-20T16:00:35.400Z",
       "seat": "powertrain",
-      "phase": "build",
-      "turn": 2,
+      "call_id": "c_f525ed8e72302b6cb9f60ebb",
+      "received": {
+        "phase": "build",
+        "turn": 2
+      },
+      "returned": {
+        "phase": "build",
+        "turn": 2
+      },
       "tool": "post_radio",
       "args": {
         "seat_code": "(redacted)",
@@ -2176,15 +2761,23 @@
       },
       "ok": true,
       "result": {
-        "number": 9
+        "number": 9,
+        "call_id": "c_f525ed8e72302b6cb9f60ebb"
       }
     },
     {
       "seq": 46,
       "at": "2026-11-20T16:00:37.200Z",
       "seat": "powertrain",
-      "phase": "build",
-      "turn": 2,
+      "call_id": "c_618b849c39b7060737d189f1",
+      "received": {
+        "phase": "build",
+        "turn": 2
+      },
+      "returned": {
+        "phase": "build",
+        "turn": 2
+      },
       "tool": "post_radio",
       "args": {
         "seat_code": "(redacted)",
@@ -2194,15 +2787,23 @@
       },
       "ok": true,
       "result": {
-        "number": 10
+        "number": 10,
+        "call_id": "c_618b849c39b7060737d189f1"
       }
     },
     {
       "seq": 48,
       "at": "2026-11-20T16:00:39.000Z",
       "seat": "powertrain",
-      "phase": "build",
-      "turn": 2,
+      "call_id": "c_bde1007031332fb004f15cf8",
+      "received": {
+        "phase": "build",
+        "turn": 2
+      },
+      "returned": {
+        "phase": "build",
+        "turn": 2
+      },
       "tool": "post_radio",
       "args": {
         "seat_code": "(redacted)",
@@ -2212,15 +2813,23 @@
       },
       "ok": true,
       "result": {
-        "number": 11
+        "number": 11,
+        "call_id": "c_bde1007031332fb004f15cf8"
       }
     },
     {
       "seq": 51,
       "at": "2026-11-20T16:00:41.700Z",
       "seat": "powertrain",
-      "phase": "build",
-      "turn": 2,
+      "call_id": "c_2afdcbf461d18931c15e81ee",
+      "received": {
+        "phase": "build",
+        "turn": 2
+      },
+      "returned": {
+        "phase": "build",
+        "turn": 3
+      },
       "tool": "end_turn",
       "args": {
         "seat_code": "(redacted)",
@@ -2232,15 +2841,34 @@
       },
       "ok": true,
       "result": {
-        "ended": true,
-        "next": "chassis"
+        "ok": true,
+        "next": {
+          "phase": "build",
+          "round": 1,
+          "turn": "chassis",
+          "design_state": 2,
+          "radio_messages": 11,
+          "duties": {
+            "test_lead": "aero",
+            "sign_off": "powertrain"
+          }
+        },
+        "call_id": "c_2afdcbf461d18931c15e81ee"
       }
     },
     {
       "seq": 52,
-      "at": "2026-11-20T16:00:42.900Z",
+      "at": "2026-11-20T16:00:01.400Z",
       "seat": "chassis",
-      "phase": "joining",
+      "call_id": "c_99d9aff16734f01a9a560133",
+      "received": {
+        "phase": "joining",
+        "turn": null
+      },
+      "returned": {
+        "phase": "build",
+        "turn": 3
+      },
       "tool": "wait_for_turn",
       "args": {
         "seat_code": "(redacted)"
@@ -2248,15 +2876,38 @@
       "ok": true,
       "result": {
         "status": "your_turn",
-        "round": 1
+        "phase": "build",
+        "round": 1,
+        "turn": "chassis",
+        "design_state": 2,
+        "radio_messages": 11,
+        "duties": {
+          "test_lead": "aero",
+          "sign_off": "powertrain"
+        },
+        "tests_this_turn": 1,
+        "unread": {
+          "radio": 11,
+          "private": 0
+        },
+        "tests_left": 11,
+        "turn_ends_in_s": 120.0,
+        "call_id": "c_99d9aff16734f01a9a560133"
       }
     },
     {
       "seq": 53,
       "at": "2026-11-20T16:00:44.100Z",
       "seat": "chassis",
-      "phase": "build",
-      "turn": 3,
+      "call_id": "c_07d80f491c972b9d63072562",
+      "received": {
+        "phase": "build",
+        "turn": 3
+      },
+      "returned": {
+        "phase": "build",
+        "turn": 3
+      },
       "tool": "read_radio",
       "args": {
         "seat_code": "(redacted)"
@@ -2349,15 +3000,32 @@
             "kind": "support",
             "re": 6
           }
-        ]
+        ],
+        "phase": "build",
+        "round": 1,
+        "turn": "chassis",
+        "design_state": 2,
+        "radio_messages": 11,
+        "duties": {
+          "test_lead": "aero",
+          "sign_off": "powertrain"
+        },
+        "call_id": "c_07d80f491c972b9d63072562"
       }
     },
     {
       "seq": 57,
       "at": "2026-11-20T16:00:48.800Z",
       "seat": "chassis",
-      "phase": "build",
-      "turn": 3,
+      "call_id": "c_585e6b4a301c262209f9e7de",
+      "received": {
+        "phase": "build",
+        "turn": 3
+      },
+      "returned": {
+        "phase": "build",
+        "turn": 3
+      },
       "tool": "change_design",
       "args": {
         "seat_code": "(redacted)",
@@ -2383,17 +3051,90 @@
       "ok": true,
       "result": {
         "change": 3,
+        "seat": "chassis",
+        "round": 1,
+        "parent_state": 2,
         "design_state": 3,
-        "cost": 74.94,
-        "budget_left": 25.06
+        "before": {
+          "chassis.roll_stiffness_front_pct": 52
+        },
+        "after": {
+          "chassis.roll_stiffness_front_pct": 49
+        },
+        "log": {
+          "reason": "Softer front roll stiffness to help the car turn in.",
+          "expected_effect": {
+            "metric": "lap_time",
+            "scope": {
+              "track_id": "hollow-ridge"
+            },
+            "direction": "decrease"
+          },
+          "based_on": "Understeer in the slow corners of the last test.",
+          "parent_run_id": "state-2",
+          "parameters": [
+            "chassis.roll_stiffness_front_pct"
+          ]
+        },
+        "cost_total": 74.94,
+        "cost": {
+          "total": 74.94,
+          "cap": 100,
+          "remaining": 25.06,
+          "breakdown": [
+            {
+              "item": "engine_tier",
+              "choice": "3",
+              "points": 30.22
+            },
+            {
+              "item": "drivetrain",
+              "choice": "RWD",
+              "points": 10.07
+            },
+            {
+              "item": "tire_compound",
+              "choice": "medium",
+              "points": 8.06
+            },
+            {
+              "item": "tire_width",
+              "choice": "standard",
+              "points": 5.04
+            },
+            {
+              "item": "brake_tier",
+              "choice": "2",
+              "points": 4.03
+            },
+            {
+              "item": "splitter",
+              "choice": "50",
+              "points": 7.55
+            },
+            {
+              "item": "rear_wing",
+              "choice": "55",
+              "points": 9.97
+            }
+          ]
+        },
+        "call_id": "c_585e6b4a301c262209f9e7de"
       }
     },
     {
       "seq": 60,
       "at": "2026-11-20T16:00:52.400Z",
       "seat": "chassis",
-      "phase": "build",
-      "turn": 3,
+      "call_id": "c_10b82d950167a699226f08b1",
+      "received": {
+        "phase": "build",
+        "turn": 3
+      },
+      "returned": {
+        "phase": "build",
+        "turn": 3
+      },
       "tool": "test_car",
       "args": {
         "seat_code": "(redacted)",
@@ -2402,26 +3143,172 @@
       "ok": true,
       "result": {
         "test": 2,
+        "kind": "test",
+        "seat": "chassis",
+        "round": 1,
+        "design_state": 3,
         "track_id": "hollow-ridge",
         "laps": 3,
-        "status": "finished",
-        "total_time_s": 202.806,
-        "lap_times_s": [
-          70.173,
-          66.269,
-          66.365
-        ],
-        "best_lap_s": 66.269,
-        "top_speed_kph": 201.71,
-        "tests_left": 10
+        "run_id": "trun_fx0000000039",
+        "result": {
+          "status": "finished",
+          "total_time_s": 202.806,
+          "best_lap_s": 66.269,
+          "lap_times_s": [
+            70.173,
+            66.269,
+            66.365
+          ],
+          "top_speed_kph": 201.71
+        },
+        "telemetry": {
+          "sim_version": "0.6.0",
+          "ruleset": "gt3-v1",
+          "track_id": "hollow-ridge",
+          "laps_requested": 3,
+          "laps_completed": 3,
+          "status": "finished",
+          "total_time_s": 202.806,
+          "best_lap_s": 66.269,
+          "theoretical_lap_s": 66.269,
+          "laps": [
+            {
+              "lap": 1,
+              "time_s": 70.173,
+              "sectors_s": [
+                23.157,
+                23.859,
+                23.157
+              ],
+              "top_speed_kph": 199.61,
+              "min_speed_kph": 0,
+              "tire_wear_end": {
+                "fl": 0.013,
+                "fr": 0.014,
+                "rl": 0.016,
+                "rr": 0.017
+              }
+            },
+            {
+              "lap": 2,
+              "time_s": 66.269,
+              "sectors_s": [
+                21.869,
+                22.531,
+                21.869
+              ],
+              "top_speed_kph": 201.71,
+              "min_speed_kph": 74.6,
+              "tire_wear_end": {
+                "fl": 0.025,
+                "fr": 0.026,
+                "rl": 0.028,
+                "rr": 0.029
+              }
+            },
+            {
+              "lap": 3,
+              "time_s": 66.365,
+              "sectors_s": [
+                21.9,
+                22.564,
+                21.901
+              ],
+              "top_speed_kph": 201.71,
+              "min_speed_kph": 74.6,
+              "tire_wear_end": {
+                "fl": 0.037,
+                "fr": 0.038,
+                "rl": 0.04,
+                "rr": 0.041
+              }
+            }
+          ],
+          "top_speed_kph": 201.71,
+          "peak": {
+            "lateral_g": 2.41,
+            "braking_g": 2.87,
+            "accel_g": 0.92
+          },
+          "tire_wear": {
+            "fl": 0.037,
+            "fr": 0.038,
+            "rl": 0.04,
+            "rr": 0.041
+          },
+          "corners": [
+            {
+              "corner_id": 1,
+              "entry_speed_kph": 187,
+              "min_speed_kph": 107,
+              "exit_speed_kph": 149,
+              "time_s": 3.04,
+              "time_lost_s": -0.004
+            },
+            {
+              "corner_id": 2,
+              "entry_speed_kph": 168,
+              "min_speed_kph": 108,
+              "exit_speed_kph": 129,
+              "time_s": 2.77,
+              "time_lost_s": -0.032
+            },
+            {
+              "corner_id": 3,
+              "entry_speed_kph": 184,
+              "min_speed_kph": 109,
+              "exit_speed_kph": 139,
+              "time_s": 2.63,
+              "time_lost_s": 0.054
+            },
+            {
+              "corner_id": 4,
+              "entry_speed_kph": 167,
+              "min_speed_kph": 109,
+              "exit_speed_kph": 124,
+              "time_s": 4.06,
+              "time_lost_s": 0.097
+            },
+            {
+              "corner_id": 5,
+              "entry_speed_kph": 158,
+              "min_speed_kph": 89,
+              "exit_speed_kph": 137,
+              "time_s": 4.78,
+              "time_lost_s": 0.018
+            },
+            {
+              "corner_id": 6,
+              "entry_speed_kph": 179,
+              "min_speed_kph": 99,
+              "exit_speed_kph": 143,
+              "time_s": 3.64,
+              "time_lost_s": -0.021
+            }
+          ],
+          "reference": {
+            "label": "Reference car",
+            "best_lap_s": 66.23
+          },
+          "incidents": [],
+          "replay_hash": "c41185bc6ef01a31e0428cdc9ddf67d53ccd7f9e7b564bb01d6b04deb79d1bd2"
+        },
+        "call_id": "c_10b82d950167a699226f08b1"
       }
     },
     {
       "seq": 62,
       "at": "2026-11-20T16:00:54.700Z",
       "seat": "chassis",
-      "phase": "build",
-      "turn": 3,
+      "call_id": "c_51e03d32b307c74cbe60bcd2",
+      "received": {
+        "phase": "build",
+        "turn": 3
+      },
+      "returned": {
+        "phase": "build",
+        "turn": 3
+      },
       "tool": "post_radio",
       "args": {
         "seat_code": "(redacted)",
@@ -2432,15 +3319,23 @@
       },
       "ok": true,
       "result": {
-        "number": 14
+        "number": 14,
+        "call_id": "c_51e03d32b307c74cbe60bcd2"
       }
     },
     {
       "seq": 64,
       "at": "2026-11-20T16:00:57.100Z",
       "seat": "chassis",
-      "phase": "build",
-      "turn": 3,
+      "call_id": "c_7839b4b4cead04c5d35e160e",
+      "received": {
+        "phase": "build",
+        "turn": 3
+      },
+      "returned": {
+        "phase": "build",
+        "turn": 3
+      },
       "tool": "post_radio",
       "args": {
         "seat_code": "(redacted)",
@@ -2448,15 +3343,23 @@
       },
       "ok": true,
       "result": {
-        "number": 15
+        "number": 15,
+        "call_id": "c_7839b4b4cead04c5d35e160e"
       }
     },
     {
       "seq": 66,
       "at": "2026-11-20T16:00:59.500Z",
       "seat": "chassis",
-      "phase": "build",
-      "turn": 3,
+      "call_id": "c_8073fb0c76739d29285bd7a3",
+      "received": {
+        "phase": "build",
+        "turn": 3
+      },
+      "returned": {
+        "phase": "build",
+        "turn": 3
+      },
       "tool": "write_handbook",
       "args": {
         "seat_code": "(redacted)",
@@ -2464,15 +3367,23 @@
       },
       "ok": true,
       "result": {
-        "number": 1
+        "number": 1,
+        "call_id": "c_8073fb0c76739d29285bd7a3"
       }
     },
     {
       "seq": 69,
       "at": "2026-11-20T16:01:03.000Z",
       "seat": "chassis",
-      "phase": "build",
-      "turn": 3,
+      "call_id": "c_69aceb8891aeeca21debe6a8",
+      "received": {
+        "phase": "build",
+        "turn": 3
+      },
+      "returned": {
+        "phase": "build",
+        "turn": 4
+      },
       "tool": "end_turn",
       "args": {
         "seat_code": "(redacted)",
@@ -2484,15 +3395,34 @@
       },
       "ok": true,
       "result": {
-        "ended": true,
-        "next": "race_engineer"
+        "ok": true,
+        "next": {
+          "phase": "build",
+          "round": 1,
+          "turn": "race_engineer",
+          "design_state": 3,
+          "radio_messages": 15,
+          "duties": {
+            "test_lead": "aero",
+            "sign_off": "powertrain"
+          }
+        },
+        "call_id": "c_69aceb8891aeeca21debe6a8"
       }
     },
     {
       "seq": 70,
-      "at": "2026-11-20T16:01:03.900Z",
+      "at": "2026-11-20T16:00:03.400Z",
       "seat": "race_engineer",
-      "phase": "joining",
+      "call_id": "c_99e6714b6faea1d93a0df319",
+      "received": {
+        "phase": "joining",
+        "turn": null
+      },
+      "returned": {
+        "phase": "build",
+        "turn": 4
+      },
       "tool": "wait_for_turn",
       "args": {
         "seat_code": "(redacted)"
@@ -2500,15 +3430,38 @@
       "ok": true,
       "result": {
         "status": "your_turn",
-        "round": 1
+        "phase": "build",
+        "round": 1,
+        "turn": "race_engineer",
+        "design_state": 3,
+        "radio_messages": 15,
+        "duties": {
+          "test_lead": "aero",
+          "sign_off": "powertrain"
+        },
+        "tests_this_turn": 1,
+        "unread": {
+          "radio": 15,
+          "private": 0
+        },
+        "tests_left": 10,
+        "turn_ends_in_s": 120.0,
+        "call_id": "c_99e6714b6faea1d93a0df319"
       }
     },
     {
       "seq": 71,
       "at": "2026-11-20T16:01:04.900Z",
       "seat": "race_engineer",
-      "phase": "build",
-      "turn": 4,
+      "call_id": "c_b048dac60ec8a5da0ca4a1fb",
+      "received": {
+        "phase": "build",
+        "turn": 4
+      },
+      "returned": {
+        "phase": "build",
+        "turn": 4
+      },
       "tool": "read_radio",
       "args": {
         "seat_code": "(redacted)"
@@ -2632,15 +3585,32 @@
             "round": 1,
             "message": "Softened the front a touch to help the car turn in."
           }
-        ]
+        ],
+        "phase": "build",
+        "round": 1,
+        "turn": "race_engineer",
+        "design_state": 3,
+        "radio_messages": 15,
+        "duties": {
+          "test_lead": "aero",
+          "sign_off": "powertrain"
+        },
+        "call_id": "c_b048dac60ec8a5da0ca4a1fb"
       }
     },
     {
       "seq": 75,
       "at": "2026-11-20T16:01:08.600Z",
       "seat": "race_engineer",
-      "phase": "build",
-      "turn": 4,
+      "call_id": "c_3a01ee4d8fc37a5e2569a928",
+      "received": {
+        "phase": "build",
+        "turn": 4
+      },
+      "returned": {
+        "phase": "build",
+        "turn": 4
+      },
       "tool": "change_design",
       "args": {
         "seat_code": "(redacted)",
@@ -2666,17 +3636,90 @@
       "ok": true,
       "result": {
         "change": 4,
+        "seat": "race_engineer",
+        "round": 1,
+        "parent_state": 3,
         "design_state": 4,
-        "cost": 83.94,
-        "budget_left": 16.06
+        "before": {
+          "tires.compound": "medium"
+        },
+        "after": {
+          "tires.compound": "soft"
+        },
+        "log": {
+          "reason": "Softer compound: two laps will not wear it out, and it grips more.",
+          "expected_effect": {
+            "metric": "lap_time",
+            "scope": {
+              "track_id": "copper-quay"
+            },
+            "direction": "decrease"
+          },
+          "based_on": "The compound grip numbers in the ruleset.",
+          "parent_run_id": "state-3",
+          "parameters": [
+            "tires.compound"
+          ]
+        },
+        "cost_total": 83.94,
+        "cost": {
+          "total": 83.94,
+          "cap": 100,
+          "remaining": 16.06,
+          "breakdown": [
+            {
+              "item": "engine_tier",
+              "choice": "3",
+              "points": 33.85
+            },
+            {
+              "item": "drivetrain",
+              "choice": "RWD",
+              "points": 11.28
+            },
+            {
+              "item": "tire_compound",
+              "choice": "medium",
+              "points": 9.03
+            },
+            {
+              "item": "tire_width",
+              "choice": "standard",
+              "points": 5.64
+            },
+            {
+              "item": "brake_tier",
+              "choice": "2",
+              "points": 4.51
+            },
+            {
+              "item": "splitter",
+              "choice": "50",
+              "points": 8.46
+            },
+            {
+              "item": "rear_wing",
+              "choice": "55",
+              "points": 11.17
+            }
+          ]
+        },
+        "call_id": "c_3a01ee4d8fc37a5e2569a928"
       }
     },
     {
       "seq": 78,
       "at": "2026-11-20T16:01:11.400Z",
       "seat": "race_engineer",
-      "phase": "build",
-      "turn": 4,
+      "call_id": "c_cb4251fee4c82c814814186e",
+      "received": {
+        "phase": "build",
+        "turn": 4
+      },
+      "returned": {
+        "phase": "build",
+        "turn": 4
+      },
       "tool": "test_car",
       "args": {
         "seat_code": "(redacted)",
@@ -2685,26 +3728,172 @@
       "ok": true,
       "result": {
         "test": 3,
+        "kind": "test",
+        "seat": "race_engineer",
+        "round": 1,
+        "design_state": 4,
         "track_id": "copper-quay",
         "laps": 3,
-        "status": "finished",
-        "total_time_s": 190.399,
-        "lap_times_s": [
-          65.157,
-          62.447,
-          62.795
-        ],
-        "best_lap_s": 62.447,
-        "top_speed_kph": 175.88,
-        "tests_left": 9
+        "run_id": "trun_fx0000000040",
+        "result": {
+          "status": "finished",
+          "total_time_s": 190.399,
+          "best_lap_s": 62.447,
+          "lap_times_s": [
+            65.157,
+            62.447,
+            62.795
+          ],
+          "top_speed_kph": 175.88
+        },
+        "telemetry": {
+          "sim_version": "0.6.0",
+          "ruleset": "gt3-v1",
+          "track_id": "copper-quay",
+          "laps_requested": 3,
+          "laps_completed": 3,
+          "status": "finished",
+          "total_time_s": 190.399,
+          "best_lap_s": 62.447,
+          "theoretical_lap_s": 62.447,
+          "laps": [
+            {
+              "lap": 1,
+              "time_s": 65.157,
+              "sectors_s": [
+                21.502,
+                22.153,
+                21.502
+              ],
+              "top_speed_kph": 173.78,
+              "min_speed_kph": 0,
+              "tire_wear_end": {
+                "fl": 0.013,
+                "fr": 0.014,
+                "rl": 0.016,
+                "rr": 0.017
+              }
+            },
+            {
+              "lap": 2,
+              "time_s": 62.447,
+              "sectors_s": [
+                20.608,
+                21.232,
+                20.607
+              ],
+              "top_speed_kph": 175.88,
+              "min_speed_kph": 74.6,
+              "tire_wear_end": {
+                "fl": 0.025,
+                "fr": 0.026,
+                "rl": 0.028,
+                "rr": 0.029
+              }
+            },
+            {
+              "lap": 3,
+              "time_s": 62.795,
+              "sectors_s": [
+                20.722,
+                21.35,
+                20.723
+              ],
+              "top_speed_kph": 175.88,
+              "min_speed_kph": 74.6,
+              "tire_wear_end": {
+                "fl": 0.037,
+                "fr": 0.038,
+                "rl": 0.04,
+                "rr": 0.041
+              }
+            }
+          ],
+          "top_speed_kph": 175.88,
+          "peak": {
+            "lateral_g": 2.41,
+            "braking_g": 2.87,
+            "accel_g": 0.92
+          },
+          "tire_wear": {
+            "fl": 0.037,
+            "fr": 0.038,
+            "rl": 0.04,
+            "rr": 0.041
+          },
+          "corners": [
+            {
+              "corner_id": 1,
+              "entry_speed_kph": 187,
+              "min_speed_kph": 95,
+              "exit_speed_kph": 138,
+              "time_s": 3.18,
+              "time_lost_s": 0.098
+            },
+            {
+              "corner_id": 2,
+              "entry_speed_kph": 193,
+              "min_speed_kph": 102,
+              "exit_speed_kph": 144,
+              "time_s": 2.84,
+              "time_lost_s": 0.019
+            },
+            {
+              "corner_id": 3,
+              "entry_speed_kph": 171,
+              "min_speed_kph": 86,
+              "exit_speed_kph": 127,
+              "time_s": 2.67,
+              "time_lost_s": 0.079
+            },
+            {
+              "corner_id": 4,
+              "entry_speed_kph": 185,
+              "min_speed_kph": 98,
+              "exit_speed_kph": 138,
+              "time_s": 4.08,
+              "time_lost_s": 0.009
+            },
+            {
+              "corner_id": 5,
+              "entry_speed_kph": 192,
+              "min_speed_kph": 104,
+              "exit_speed_kph": 144,
+              "time_s": 3.29,
+              "time_lost_s": 0.074
+            },
+            {
+              "corner_id": 6,
+              "entry_speed_kph": 196,
+              "min_speed_kph": 87,
+              "exit_speed_kph": 147,
+              "time_s": 2.89,
+              "time_lost_s": 0.007
+            }
+          ],
+          "reference": {
+            "label": "Reference car",
+            "best_lap_s": 63.227
+          },
+          "incidents": [],
+          "replay_hash": "266cfed61acae0587499b146b0064e965471ff3becb4de045d3279c7672dd21f"
+        },
+        "call_id": "c_cb4251fee4c82c814814186e"
       }
     },
     {
       "seq": 80,
       "at": "2026-11-20T16:01:13.300Z",
       "seat": "race_engineer",
-      "phase": "build",
-      "turn": 4,
+      "call_id": "c_b35198d92c0f2948dc1c9106",
+      "received": {
+        "phase": "build",
+        "turn": 4
+      },
+      "returned": {
+        "phase": "build",
+        "turn": 4
+      },
       "tool": "post_radio",
       "args": {
         "seat_code": "(redacted)",
@@ -2715,15 +3904,23 @@
       },
       "ok": true,
       "result": {
-        "number": 18
+        "number": 18,
+        "call_id": "c_b35198d92c0f2948dc1c9106"
       }
     },
     {
       "seq": 82,
       "at": "2026-11-20T16:01:15.200Z",
       "seat": "race_engineer",
-      "phase": "build",
-      "turn": 4,
+      "call_id": "c_03ad51492547842956cbbdd7",
+      "received": {
+        "phase": "build",
+        "turn": 4
+      },
+      "returned": {
+        "phase": "build",
+        "turn": 4
+      },
       "tool": "post_radio",
       "args": {
         "seat_code": "(redacted)",
@@ -2734,15 +3931,23 @@
       },
       "ok": true,
       "result": {
-        "number": 19
+        "number": 19,
+        "call_id": "c_03ad51492547842956cbbdd7"
       }
     },
     {
       "seq": 85,
       "at": "2026-11-20T16:01:18.000Z",
       "seat": "race_engineer",
-      "phase": "build",
-      "turn": 4,
+      "call_id": "c_1d45836170b13f619ce6fdf8",
+      "received": {
+        "phase": "build",
+        "turn": 4
+      },
+      "returned": {
+        "phase": "build",
+        "turn": 5
+      },
       "tool": "end_turn",
       "args": {
         "seat_code": "(redacted)",
@@ -2754,16 +3959,34 @@
       },
       "ok": true,
       "result": {
-        "ended": true,
-        "next": "aero"
+        "ok": true,
+        "next": {
+          "phase": "build",
+          "round": 2,
+          "turn": "aero",
+          "design_state": 4,
+          "radio_messages": 19,
+          "duties": {
+            "test_lead": "aero",
+            "sign_off": "powertrain"
+          }
+        },
+        "call_id": "c_1d45836170b13f619ce6fdf8"
       }
     },
     {
       "seq": 86,
-      "at": "2026-11-20T16:01:19.200Z",
+      "at": "2026-11-20T16:00:25.900Z",
       "seat": "aero",
-      "phase": "build",
-      "turn": 2,
+      "call_id": "c_4d7ebe42e34f8cc23b649cc4",
+      "received": {
+        "phase": "build",
+        "turn": 2
+      },
+      "returned": {
+        "phase": "build",
+        "turn": 5
+      },
       "tool": "wait_for_turn",
       "args": {
         "seat_code": "(redacted)"
@@ -2771,15 +3994,38 @@
       "ok": true,
       "result": {
         "status": "your_turn",
-        "round": 2
+        "phase": "build",
+        "round": 2,
+        "turn": "aero",
+        "design_state": 4,
+        "radio_messages": 19,
+        "duties": {
+          "test_lead": "aero",
+          "sign_off": "powertrain"
+        },
+        "tests_this_turn": 2,
+        "unread": {
+          "radio": 13,
+          "private": 0
+        },
+        "tests_left": 9,
+        "turn_ends_in_s": 120.0,
+        "call_id": "c_4d7ebe42e34f8cc23b649cc4"
       }
     },
     {
       "seq": 87,
       "at": "2026-11-20T16:01:20.400Z",
       "seat": "aero",
-      "phase": "build",
-      "turn": 5,
+      "call_id": "c_d41aa9243f6becb6d5f41e04",
+      "received": {
+        "phase": "build",
+        "turn": 5
+      },
+      "returned": {
+        "phase": "build",
+        "turn": 5
+      },
       "tool": "read_radio",
       "args": {
         "seat_code": "(redacted)"
@@ -2890,15 +4136,32 @@
             "re": 10,
             "to": "chassis"
           }
-        ]
+        ],
+        "phase": "build",
+        "round": 2,
+        "turn": "aero",
+        "design_state": 4,
+        "radio_messages": 19,
+        "duties": {
+          "test_lead": "aero",
+          "sign_off": "powertrain"
+        },
+        "call_id": "c_d41aa9243f6becb6d5f41e04"
       }
     },
     {
       "seq": 90,
       "at": "2026-11-20T16:01:24.000Z",
       "seat": "aero",
-      "phase": "build",
-      "turn": 5,
+      "call_id": "c_c71695bbdbbd3b2fb06d868c",
+      "received": {
+        "phase": "build",
+        "turn": 5
+      },
+      "returned": {
+        "phase": "build",
+        "turn": 5
+      },
       "tool": "test_car",
       "args": {
         "seat_code": "(redacted)",
@@ -2907,26 +4170,172 @@
       "ok": true,
       "result": {
         "test": 4,
+        "kind": "test",
+        "seat": "aero",
+        "round": 2,
+        "design_state": 4,
         "track_id": "copper-quay",
         "laps": 3,
-        "status": "finished",
-        "total_time_s": 190.399,
-        "lap_times_s": [
-          65.157,
-          62.447,
-          62.795
-        ],
-        "best_lap_s": 62.447,
-        "top_speed_kph": 175.88,
-        "tests_left": 8
+        "run_id": "trun_fx0000000041",
+        "result": {
+          "status": "finished",
+          "total_time_s": 190.399,
+          "best_lap_s": 62.447,
+          "lap_times_s": [
+            65.157,
+            62.447,
+            62.795
+          ],
+          "top_speed_kph": 175.88
+        },
+        "telemetry": {
+          "sim_version": "0.6.0",
+          "ruleset": "gt3-v1",
+          "track_id": "copper-quay",
+          "laps_requested": 3,
+          "laps_completed": 3,
+          "status": "finished",
+          "total_time_s": 190.399,
+          "best_lap_s": 62.447,
+          "theoretical_lap_s": 62.447,
+          "laps": [
+            {
+              "lap": 1,
+              "time_s": 65.157,
+              "sectors_s": [
+                21.502,
+                22.153,
+                21.502
+              ],
+              "top_speed_kph": 173.78,
+              "min_speed_kph": 0,
+              "tire_wear_end": {
+                "fl": 0.013,
+                "fr": 0.014,
+                "rl": 0.016,
+                "rr": 0.017
+              }
+            },
+            {
+              "lap": 2,
+              "time_s": 62.447,
+              "sectors_s": [
+                20.608,
+                21.232,
+                20.607
+              ],
+              "top_speed_kph": 175.88,
+              "min_speed_kph": 74.6,
+              "tire_wear_end": {
+                "fl": 0.025,
+                "fr": 0.026,
+                "rl": 0.028,
+                "rr": 0.029
+              }
+            },
+            {
+              "lap": 3,
+              "time_s": 62.795,
+              "sectors_s": [
+                20.722,
+                21.35,
+                20.723
+              ],
+              "top_speed_kph": 175.88,
+              "min_speed_kph": 74.6,
+              "tire_wear_end": {
+                "fl": 0.037,
+                "fr": 0.038,
+                "rl": 0.04,
+                "rr": 0.041
+              }
+            }
+          ],
+          "top_speed_kph": 175.88,
+          "peak": {
+            "lateral_g": 2.41,
+            "braking_g": 2.87,
+            "accel_g": 0.92
+          },
+          "tire_wear": {
+            "fl": 0.037,
+            "fr": 0.038,
+            "rl": 0.04,
+            "rr": 0.041
+          },
+          "corners": [
+            {
+              "corner_id": 1,
+              "entry_speed_kph": 158,
+              "min_speed_kph": 82,
+              "exit_speed_kph": 121,
+              "time_s": 4.61,
+              "time_lost_s": 0.003
+            },
+            {
+              "corner_id": 2,
+              "entry_speed_kph": 179,
+              "min_speed_kph": 76,
+              "exit_speed_kph": 115,
+              "time_s": 5.05,
+              "time_lost_s": 0.071
+            },
+            {
+              "corner_id": 3,
+              "entry_speed_kph": 164,
+              "min_speed_kph": 93,
+              "exit_speed_kph": 132,
+              "time_s": 3.77,
+              "time_lost_s": 0.005
+            },
+            {
+              "corner_id": 4,
+              "entry_speed_kph": 182,
+              "min_speed_kph": 81,
+              "exit_speed_kph": 141,
+              "time_s": 3.13,
+              "time_lost_s": -0.028
+            },
+            {
+              "corner_id": 5,
+              "entry_speed_kph": 166,
+              "min_speed_kph": 75,
+              "exit_speed_kph": 125,
+              "time_s": 2.81,
+              "time_lost_s": -0.044
+            },
+            {
+              "corner_id": 6,
+              "entry_speed_kph": 183,
+              "min_speed_kph": 92,
+              "exit_speed_kph": 117,
+              "time_s": 4.15,
+              "time_lost_s": -0.052
+            }
+          ],
+          "reference": {
+            "label": "Reference car",
+            "best_lap_s": 63.227
+          },
+          "incidents": [],
+          "replay_hash": "c1c9afc0408bfa61c2aae46086c00988d1991d6364a06f06d644d6db3020fdc5"
+        },
+        "call_id": "c_c71695bbdbbd3b2fb06d868c"
       }
     },
     {
       "seq": 92,
       "at": "2026-11-20T16:01:26.400Z",
       "seat": "aero",
-      "phase": "build",
-      "turn": 5,
+      "call_id": "c_8550e8b63fea8b8e7ec7fe9b",
+      "received": {
+        "phase": "build",
+        "turn": 5
+      },
+      "returned": {
+        "phase": "build",
+        "turn": 5
+      },
       "tool": "post_radio",
       "args": {
         "seat_code": "(redacted)",
@@ -2936,15 +4345,23 @@
       },
       "ok": true,
       "result": {
-        "number": 21
+        "number": 21,
+        "call_id": "c_8550e8b63fea8b8e7ec7fe9b"
       }
     },
     {
       "seq": 94,
       "at": "2026-11-20T16:01:28.800Z",
       "seat": "aero",
-      "phase": "build",
-      "turn": 5,
+      "call_id": "c_27a521648e4e764266da42fa",
+      "received": {
+        "phase": "build",
+        "turn": 5
+      },
+      "returned": {
+        "phase": "build",
+        "turn": 5
+      },
       "tool": "write_handbook",
       "args": {
         "seat_code": "(redacted)",
@@ -2952,15 +4369,23 @@
       },
       "ok": true,
       "result": {
-        "number": 2
+        "number": 2,
+        "call_id": "c_27a521648e4e764266da42fa"
       }
     },
     {
       "seq": 97,
       "at": "2026-11-20T16:01:32.400Z",
       "seat": "aero",
-      "phase": "build",
-      "turn": 5,
+      "call_id": "c_11593adceff36de2bdff78c0",
+      "received": {
+        "phase": "build",
+        "turn": 5
+      },
+      "returned": {
+        "phase": "build",
+        "turn": 6
+      },
       "tool": "end_turn",
       "args": {
         "seat_code": "(redacted)",
@@ -2972,16 +4397,34 @@
       },
       "ok": true,
       "result": {
-        "ended": true,
-        "next": "powertrain"
+        "ok": true,
+        "next": {
+          "phase": "build",
+          "round": 2,
+          "turn": "powertrain",
+          "design_state": 4,
+          "radio_messages": 21,
+          "duties": {
+            "test_lead": "aero",
+            "sign_off": "powertrain"
+          }
+        },
+        "call_id": "c_11593adceff36de2bdff78c0"
       }
     },
     {
       "seq": 98,
-      "at": "2026-11-20T16:01:33.200Z",
+      "at": "2026-11-20T16:00:42.100Z",
       "seat": "powertrain",
-      "phase": "build",
-      "turn": 3,
+      "call_id": "c_dd2bbd2fb89ce640834c59f0",
+      "received": {
+        "phase": "build",
+        "turn": 3
+      },
+      "returned": {
+        "phase": "build",
+        "turn": 6
+      },
       "tool": "wait_for_turn",
       "args": {
         "seat_code": "(redacted)"
@@ -2989,15 +4432,38 @@
       "ok": true,
       "result": {
         "status": "your_turn",
-        "round": 2
+        "phase": "build",
+        "round": 2,
+        "turn": "powertrain",
+        "design_state": 4,
+        "radio_messages": 21,
+        "duties": {
+          "test_lead": "aero",
+          "sign_off": "powertrain"
+        },
+        "tests_this_turn": 1,
+        "unread": {
+          "radio": 10,
+          "private": 0
+        },
+        "tests_left": 8,
+        "turn_ends_in_s": 120.0,
+        "call_id": "c_dd2bbd2fb89ce640834c59f0"
       }
     },
     {
       "seq": 99,
       "at": "2026-11-20T16:01:34.000Z",
       "seat": "powertrain",
-      "phase": "build",
-      "turn": 6,
+      "call_id": "c_b7ea229d9f37fe3d3f09dfad",
+      "received": {
+        "phase": "build",
+        "turn": 6
+      },
+      "returned": {
+        "phase": "build",
+        "turn": 6
+      },
       "tool": "read_radio",
       "args": {
         "seat_code": "(redacted)"
@@ -3086,15 +4552,32 @@
             "kind": "support",
             "re": 18
           }
-        ]
+        ],
+        "phase": "build",
+        "round": 2,
+        "turn": "powertrain",
+        "design_state": 4,
+        "radio_messages": 21,
+        "duties": {
+          "test_lead": "aero",
+          "sign_off": "powertrain"
+        },
+        "call_id": "c_b7ea229d9f37fe3d3f09dfad"
       }
     },
     {
       "seq": 102,
       "at": "2026-11-20T16:01:36.500Z",
       "seat": "powertrain",
-      "phase": "build",
-      "turn": 6,
+      "call_id": "c_a5eaf592f41da5493decd76a",
+      "received": {
+        "phase": "build",
+        "turn": 6
+      },
+      "returned": {
+        "phase": "build",
+        "turn": 7
+      },
       "tool": "end_turn",
       "args": {
         "seat_code": "(redacted)",
@@ -3106,16 +4589,34 @@
       },
       "ok": true,
       "result": {
-        "ended": true,
-        "next": "chassis"
+        "ok": true,
+        "next": {
+          "phase": "build",
+          "round": 2,
+          "turn": "chassis",
+          "design_state": 4,
+          "radio_messages": 21,
+          "duties": {
+            "test_lead": "aero",
+            "sign_off": "powertrain"
+          }
+        },
+        "call_id": "c_a5eaf592f41da5493decd76a"
       }
     },
     {
       "seq": 103,
-      "at": "2026-11-20T16:01:37.800Z",
+      "at": "2026-11-20T16:01:03.400Z",
       "seat": "chassis",
-      "phase": "build",
-      "turn": 4,
+      "call_id": "c_d27d2cb2cb80df9abc9f01df",
+      "received": {
+        "phase": "build",
+        "turn": 4
+      },
+      "returned": {
+        "phase": "build",
+        "turn": 7
+      },
       "tool": "wait_for_turn",
       "args": {
         "seat_code": "(redacted)"
@@ -3123,15 +4624,38 @@
       "ok": true,
       "result": {
         "status": "your_turn",
-        "round": 2
+        "phase": "build",
+        "round": 2,
+        "turn": "chassis",
+        "design_state": 4,
+        "radio_messages": 21,
+        "duties": {
+          "test_lead": "aero",
+          "sign_off": "powertrain"
+        },
+        "tests_this_turn": 1,
+        "unread": {
+          "radio": 6,
+          "private": 0
+        },
+        "tests_left": 8,
+        "turn_ends_in_s": 120.0,
+        "call_id": "c_d27d2cb2cb80df9abc9f01df"
       }
     },
     {
       "seq": 104,
       "at": "2026-11-20T16:01:39.100Z",
       "seat": "chassis",
-      "phase": "build",
-      "turn": 7,
+      "call_id": "c_34975de9af61bed2146efc97",
+      "received": {
+        "phase": "build",
+        "turn": 7
+      },
+      "returned": {
+        "phase": "build",
+        "turn": 7
+      },
       "tool": "read_radio",
       "args": {
         "seat_code": "(redacted)"
@@ -3189,15 +4713,32 @@
             "kind": "support",
             "re": 18
           }
-        ]
+        ],
+        "phase": "build",
+        "round": 2,
+        "turn": "chassis",
+        "design_state": 4,
+        "radio_messages": 21,
+        "duties": {
+          "test_lead": "aero",
+          "sign_off": "powertrain"
+        },
+        "call_id": "c_34975de9af61bed2146efc97"
       }
     },
     {
       "seq": 108,
       "at": "2026-11-20T16:01:44.400Z",
       "seat": "chassis",
-      "phase": "build",
-      "turn": 7,
+      "call_id": "c_8a3b756baa6e68d2afcac671",
+      "received": {
+        "phase": "build",
+        "turn": 7
+      },
+      "returned": {
+        "phase": "build",
+        "turn": 7
+      },
       "tool": "change_design",
       "args": {
         "seat_code": "(redacted)",
@@ -3224,17 +4765,91 @@
       "ok": true,
       "result": {
         "change": 5,
+        "seat": "chassis",
+        "round": 2,
+        "parent_state": 4,
         "design_state": 5,
-        "cost": 83.94,
-        "budget_left": 16.06
+        "before": {
+          "brakes.bias_front_pct": 60
+        },
+        "after": {
+          "brakes.bias_front_pct": 58
+        },
+        "log": {
+          "reason": "Following the proposal on the radio for chassis.",
+          "expected_effect": {
+            "metric": "lap_time",
+            "scope": {
+              "track_id": "copper-quay"
+            },
+            "direction": "decrease"
+          },
+          "based_on": "A teammate’s proposal and its test report.",
+          "parent_run_id": "state-4",
+          "parameters": [
+            "brakes.bias_front_pct"
+          ]
+        },
+        "cost_total": 83.94,
+        "re": 6,
+        "cost": {
+          "total": 83.94,
+          "cap": 100,
+          "remaining": 16.06,
+          "breakdown": [
+            {
+              "item": "engine_tier",
+              "choice": "3",
+              "points": 33.85
+            },
+            {
+              "item": "drivetrain",
+              "choice": "RWD",
+              "points": 11.28
+            },
+            {
+              "item": "tire_compound",
+              "choice": "medium",
+              "points": 9.03
+            },
+            {
+              "item": "tire_width",
+              "choice": "standard",
+              "points": 5.64
+            },
+            {
+              "item": "brake_tier",
+              "choice": "2",
+              "points": 4.51
+            },
+            {
+              "item": "splitter",
+              "choice": "50",
+              "points": 8.46
+            },
+            {
+              "item": "rear_wing",
+              "choice": "55",
+              "points": 11.17
+            }
+          ]
+        },
+        "call_id": "c_8a3b756baa6e68d2afcac671"
       }
     },
     {
       "seq": 111,
       "at": "2026-11-20T16:01:48.400Z",
       "seat": "chassis",
-      "phase": "build",
-      "turn": 7,
+      "call_id": "c_52cdaf70b84cca27015234f0",
+      "received": {
+        "phase": "build",
+        "turn": 7
+      },
+      "returned": {
+        "phase": "build",
+        "turn": 7
+      },
       "tool": "test_car",
       "args": {
         "seat_code": "(redacted)",
@@ -3243,26 +4858,172 @@
       "ok": true,
       "result": {
         "test": 5,
+        "kind": "test",
+        "seat": "chassis",
+        "round": 2,
+        "design_state": 5,
         "track_id": "copper-quay",
         "laps": 3,
-        "status": "finished",
-        "total_time_s": 190.639,
-        "lap_times_s": [
-          65.235,
-          62.529,
-          62.875
-        ],
-        "best_lap_s": 62.529,
-        "top_speed_kph": 175.7,
-        "tests_left": 7
+        "run_id": "trun_fx0000000042",
+        "result": {
+          "status": "finished",
+          "total_time_s": 190.639,
+          "best_lap_s": 62.529,
+          "lap_times_s": [
+            65.235,
+            62.529,
+            62.875
+          ],
+          "top_speed_kph": 175.7
+        },
+        "telemetry": {
+          "sim_version": "0.6.0",
+          "ruleset": "gt3-v1",
+          "track_id": "copper-quay",
+          "laps_requested": 3,
+          "laps_completed": 3,
+          "status": "finished",
+          "total_time_s": 190.639,
+          "best_lap_s": 62.529,
+          "theoretical_lap_s": 62.529,
+          "laps": [
+            {
+              "lap": 1,
+              "time_s": 65.235,
+              "sectors_s": [
+                21.528,
+                22.18,
+                21.527
+              ],
+              "top_speed_kph": 173.6,
+              "min_speed_kph": 0,
+              "tire_wear_end": {
+                "fl": 0.013,
+                "fr": 0.014,
+                "rl": 0.016,
+                "rr": 0.017
+              }
+            },
+            {
+              "lap": 2,
+              "time_s": 62.529,
+              "sectors_s": [
+                20.635,
+                21.26,
+                20.634
+              ],
+              "top_speed_kph": 175.7,
+              "min_speed_kph": 74.6,
+              "tire_wear_end": {
+                "fl": 0.025,
+                "fr": 0.026,
+                "rl": 0.028,
+                "rr": 0.029
+              }
+            },
+            {
+              "lap": 3,
+              "time_s": 62.875,
+              "sectors_s": [
+                20.749,
+                21.378,
+                20.748
+              ],
+              "top_speed_kph": 175.7,
+              "min_speed_kph": 74.6,
+              "tire_wear_end": {
+                "fl": 0.037,
+                "fr": 0.038,
+                "rl": 0.04,
+                "rr": 0.041
+              }
+            }
+          ],
+          "top_speed_kph": 175.7,
+          "peak": {
+            "lateral_g": 2.41,
+            "braking_g": 2.87,
+            "accel_g": 0.92
+          },
+          "tire_wear": {
+            "fl": 0.037,
+            "fr": 0.038,
+            "rl": 0.04,
+            "rr": 0.041
+          },
+          "corners": [
+            {
+              "corner_id": 1,
+              "entry_speed_kph": 197,
+              "min_speed_kph": 94,
+              "exit_speed_kph": 138,
+              "time_s": 4.78,
+              "time_lost_s": 0.006
+            },
+            {
+              "corner_id": 2,
+              "entry_speed_kph": 198,
+              "min_speed_kph": 102,
+              "exit_speed_kph": 144,
+              "time_s": 5.14,
+              "time_lost_s": 0.073
+            },
+            {
+              "corner_id": 3,
+              "entry_speed_kph": 199,
+              "min_speed_kph": 86,
+              "exit_speed_kph": 127,
+              "time_s": 3.82,
+              "time_lost_s": 0.106
+            },
+            {
+              "corner_id": 4,
+              "entry_speed_kph": 174,
+              "min_speed_kph": 98,
+              "exit_speed_kph": 118,
+              "time_s": 3.16,
+              "time_lost_s": 0.123
+            },
+            {
+              "corner_id": 5,
+              "entry_speed_kph": 162,
+              "min_speed_kph": 104,
+              "exit_speed_kph": 134,
+              "time_s": 2.83,
+              "time_lost_s": 0.131
+            },
+            {
+              "corner_id": 6,
+              "entry_speed_kph": 156,
+              "min_speed_kph": 87,
+              "exit_speed_kph": 122,
+              "time_s": 4.16,
+              "time_lost_s": 0.135
+            }
+          ],
+          "reference": {
+            "label": "Reference car",
+            "best_lap_s": 63.227
+          },
+          "incidents": [],
+          "replay_hash": "0ce99ed420db1829bb7b54fd7d69ad7e592db0375f3c53069a6d596f39cf420a"
+        },
+        "call_id": "c_52cdaf70b84cca27015234f0"
       }
     },
     {
       "seq": 113,
       "at": "2026-11-20T16:01:51.000Z",
       "seat": "chassis",
-      "phase": "build",
-      "turn": 7,
+      "call_id": "c_357adbf3c08db8fdaec988fa",
+      "received": {
+        "phase": "build",
+        "turn": 7
+      },
+      "returned": {
+        "phase": "build",
+        "turn": 7
+      },
       "tool": "post_radio",
       "args": {
         "seat_code": "(redacted)",
@@ -3273,15 +5034,23 @@
       },
       "ok": true,
       "result": {
-        "number": 24
+        "number": 24,
+        "call_id": "c_357adbf3c08db8fdaec988fa"
       }
     },
     {
       "seq": 115,
       "at": "2026-11-20T16:01:53.700Z",
       "seat": "chassis",
-      "phase": "build",
-      "turn": 7,
+      "call_id": "c_cd38b705bd579f8c68621c7e",
+      "received": {
+        "phase": "build",
+        "turn": 7
+      },
+      "returned": {
+        "phase": "build",
+        "turn": 7
+      },
       "tool": "post_radio",
       "args": {
         "seat_code": "(redacted)",
@@ -3291,15 +5060,23 @@
       },
       "ok": true,
       "result": {
-        "number": 25
+        "number": 25,
+        "call_id": "c_cd38b705bd579f8c68621c7e"
       }
     },
     {
       "seq": 117,
       "at": "2026-11-20T16:01:56.300Z",
       "seat": "chassis",
-      "phase": "build",
-      "turn": 7,
+      "call_id": "c_afdcaede3bdc2857c725bd7b",
+      "received": {
+        "phase": "build",
+        "turn": 7
+      },
+      "returned": {
+        "phase": "build",
+        "turn": 7
+      },
       "tool": "post_radio",
       "args": {
         "seat_code": "(redacted)",
@@ -3309,15 +5086,23 @@
       },
       "ok": true,
       "result": {
-        "number": 26
+        "number": 26,
+        "call_id": "c_afdcaede3bdc2857c725bd7b"
       }
     },
     {
       "seq": 120,
       "at": "2026-11-20T16:02:00.300Z",
       "seat": "chassis",
-      "phase": "build",
-      "turn": 7,
+      "call_id": "c_bbf3755203d81c5d38e93d58",
+      "received": {
+        "phase": "build",
+        "turn": 7
+      },
+      "returned": {
+        "phase": "build",
+        "turn": 8
+      },
       "tool": "end_turn",
       "args": {
         "seat_code": "(redacted)",
@@ -3329,16 +5114,34 @@
       },
       "ok": true,
       "result": {
-        "ended": true,
-        "next": "race_engineer"
+        "ok": true,
+        "next": {
+          "phase": "build",
+          "round": 2,
+          "turn": "race_engineer",
+          "design_state": 5,
+          "radio_messages": 26,
+          "duties": {
+            "test_lead": "aero",
+            "sign_off": "powertrain"
+          }
+        },
+        "call_id": "c_bbf3755203d81c5d38e93d58"
       }
     },
     {
       "seq": 121,
-      "at": "2026-11-20T16:02:01.400Z",
+      "at": "2026-11-20T16:01:18.400Z",
       "seat": "race_engineer",
-      "phase": "build",
-      "turn": 5,
+      "call_id": "c_707249762ae073614026c6a6",
+      "received": {
+        "phase": "build",
+        "turn": 5
+      },
+      "returned": {
+        "phase": "build",
+        "turn": 8
+      },
       "tool": "wait_for_turn",
       "args": {
         "seat_code": "(redacted)"
@@ -3346,32 +5149,154 @@
       "ok": true,
       "result": {
         "status": "your_turn",
-        "round": 2
+        "phase": "build",
+        "round": 2,
+        "turn": "race_engineer",
+        "design_state": 5,
+        "radio_messages": 26,
+        "duties": {
+          "test_lead": "aero",
+          "sign_off": "powertrain"
+        },
+        "tests_this_turn": 1,
+        "unread": {
+          "radio": 7,
+          "private": 0
+        },
+        "tests_left": 7,
+        "turn_ends_in_s": 120.0,
+        "call_id": "c_707249762ae073614026c6a6"
       }
     },
     {
       "seq": 122,
       "at": "2026-11-20T16:02:02.500Z",
       "seat": "race_engineer",
-      "phase": "build",
-      "turn": 8,
+      "call_id": "c_3969355ea8a74f10c1fd6f44",
+      "received": {
+        "phase": "build",
+        "turn": 8
+      },
+      "returned": {
+        "phase": "build",
+        "turn": 8
+      },
       "tool": "get_car",
       "args": {
         "seat_code": "(redacted)"
       },
       "ok": true,
       "result": {
+        "design": {
+          "ruleset": "gt3-v1",
+          "chassis": {
+            "wheelbase_m": 2.7,
+            "track_width_m": 1.75,
+            "weight_dist_front_pct": 47,
+            "roll_stiffness_front_pct": 49
+          },
+          "powertrain": {
+            "engine_tier": 3,
+            "drivetrain": "RWD",
+            "gear_ratios": [
+              3.1,
+              2.2,
+              1.65,
+              1.3,
+              1.05,
+              0.88
+            ],
+            "final_drive": 3.6
+          },
+          "aero": {
+            "splitter_pct": 50,
+            "rear_wing_pct": 58
+          },
+          "tires": {
+            "compound": "soft",
+            "width": "standard"
+          },
+          "brakes": {
+            "size_tier": 2,
+            "bias_front_pct": 58
+          },
+          "cosmetic": {
+            "name": "Halcyon",
+            "body_style": "coupe",
+            "primary_color": "#6366f1",
+            "secondary_color": "#0f172a",
+            "accent_color": "#f472b6",
+            "number": 46
+          }
+        },
         "design_state": 5,
-        "cost": 83.94,
-        "budget_cap": 100
+        "cost": {
+          "total": 83.94,
+          "cap": 100,
+          "remaining": 16.06,
+          "breakdown": [
+            {
+              "item": "engine_tier",
+              "choice": "3",
+              "points": 33.85
+            },
+            {
+              "item": "drivetrain",
+              "choice": "RWD",
+              "points": 11.28
+            },
+            {
+              "item": "tire_compound",
+              "choice": "medium",
+              "points": 9.03
+            },
+            {
+              "item": "tire_width",
+              "choice": "standard",
+              "points": 5.64
+            },
+            {
+              "item": "brake_tier",
+              "choice": "2",
+              "points": 4.51
+            },
+            {
+              "item": "splitter",
+              "choice": "50",
+              "points": 8.46
+            },
+            {
+              "item": "rear_wing",
+              "choice": "55",
+              "points": 11.17
+            }
+          ]
+        },
+        "phase": "build",
+        "round": 2,
+        "turn": "race_engineer",
+        "radio_messages": 26,
+        "duties": {
+          "test_lead": "aero",
+          "sign_off": "powertrain"
+        },
+        "tests_left": 7,
+        "call_id": "c_3969355ea8a74f10c1fd6f44"
       }
     },
     {
       "seq": 125,
       "at": "2026-11-20T16:02:05.900Z",
       "seat": "race_engineer",
-      "phase": "build",
-      "turn": 8,
+      "call_id": "c_ddc773a13a0857926c55d251",
+      "received": {
+        "phase": "build",
+        "turn": 8
+      },
+      "returned": {
+        "phase": "build",
+        "turn": 8
+      },
       "tool": "test_car",
       "args": {
         "seat_code": "(redacted)",
@@ -3380,26 +5305,172 @@
       "ok": true,
       "result": {
         "test": 6,
+        "kind": "test",
+        "seat": "race_engineer",
+        "round": 2,
+        "design_state": 5,
         "track_id": "copper-quay",
         "laps": 3,
-        "status": "finished",
-        "total_time_s": 190.639,
-        "lap_times_s": [
-          65.235,
-          62.529,
-          62.875
-        ],
-        "best_lap_s": 62.529,
-        "top_speed_kph": 175.7,
-        "tests_left": 6
+        "run_id": "trun_fx0000000043",
+        "result": {
+          "status": "finished",
+          "total_time_s": 190.639,
+          "best_lap_s": 62.529,
+          "lap_times_s": [
+            65.235,
+            62.529,
+            62.875
+          ],
+          "top_speed_kph": 175.7
+        },
+        "telemetry": {
+          "sim_version": "0.6.0",
+          "ruleset": "gt3-v1",
+          "track_id": "copper-quay",
+          "laps_requested": 3,
+          "laps_completed": 3,
+          "status": "finished",
+          "total_time_s": 190.639,
+          "best_lap_s": 62.529,
+          "theoretical_lap_s": 62.529,
+          "laps": [
+            {
+              "lap": 1,
+              "time_s": 65.235,
+              "sectors_s": [
+                21.528,
+                22.18,
+                21.527
+              ],
+              "top_speed_kph": 173.6,
+              "min_speed_kph": 0,
+              "tire_wear_end": {
+                "fl": 0.013,
+                "fr": 0.014,
+                "rl": 0.016,
+                "rr": 0.017
+              }
+            },
+            {
+              "lap": 2,
+              "time_s": 62.529,
+              "sectors_s": [
+                20.635,
+                21.26,
+                20.634
+              ],
+              "top_speed_kph": 175.7,
+              "min_speed_kph": 74.6,
+              "tire_wear_end": {
+                "fl": 0.025,
+                "fr": 0.026,
+                "rl": 0.028,
+                "rr": 0.029
+              }
+            },
+            {
+              "lap": 3,
+              "time_s": 62.875,
+              "sectors_s": [
+                20.749,
+                21.378,
+                20.748
+              ],
+              "top_speed_kph": 175.7,
+              "min_speed_kph": 74.6,
+              "tire_wear_end": {
+                "fl": 0.037,
+                "fr": 0.038,
+                "rl": 0.04,
+                "rr": 0.041
+              }
+            }
+          ],
+          "top_speed_kph": 175.7,
+          "peak": {
+            "lateral_g": 2.41,
+            "braking_g": 2.87,
+            "accel_g": 0.92
+          },
+          "tire_wear": {
+            "fl": 0.037,
+            "fr": 0.038,
+            "rl": 0.04,
+            "rr": 0.041
+          },
+          "corners": [
+            {
+              "corner_id": 1,
+              "entry_speed_kph": 151,
+              "min_speed_kph": 76,
+              "exit_speed_kph": 140,
+              "time_s": 2.93,
+              "time_lost_s": 0.082
+            },
+            {
+              "corner_id": 2,
+              "entry_speed_kph": 175,
+              "min_speed_kph": 73,
+              "exit_speed_kph": 125,
+              "time_s": 4.21,
+              "time_lost_s": 0.111
+            },
+            {
+              "corner_id": 3,
+              "entry_speed_kph": 162,
+              "min_speed_kph": 91,
+              "exit_speed_kph": 117,
+              "time_s": 3.35,
+              "time_lost_s": 0.025
+            },
+            {
+              "corner_id": 4,
+              "entry_speed_kph": 156,
+              "min_speed_kph": 100,
+              "exit_speed_kph": 133,
+              "time_s": 2.92,
+              "time_lost_s": 0.082
+            },
+            {
+              "corner_id": 5,
+              "entry_speed_kph": 153,
+              "min_speed_kph": 85,
+              "exit_speed_kph": 121,
+              "time_s": 4.21,
+              "time_lost_s": 0.011
+            },
+            {
+              "corner_id": 6,
+              "entry_speed_kph": 151,
+              "min_speed_kph": 77,
+              "exit_speed_kph": 115,
+              "time_s": 3.35,
+              "time_lost_s": 0.075
+            }
+          ],
+          "reference": {
+            "label": "Reference car",
+            "best_lap_s": 63.227
+          },
+          "incidents": [],
+          "replay_hash": "596a40865fc31bb8b38167ed740914d565718886362b188e64e8be2e4a9edf66"
+        },
+        "call_id": "c_ddc773a13a0857926c55d251"
       }
     },
     {
       "seq": 127,
       "at": "2026-11-20T16:02:08.100Z",
       "seat": "race_engineer",
-      "phase": "build",
-      "turn": 8,
+      "call_id": "c_1d0129dd4149ee7c77e7e16b",
+      "received": {
+        "phase": "build",
+        "turn": 8
+      },
+      "returned": {
+        "phase": "build",
+        "turn": 8
+      },
       "tool": "post_radio",
       "args": {
         "seat_code": "(redacted)",
@@ -3410,15 +5481,23 @@
       },
       "ok": true,
       "result": {
-        "number": 28
+        "number": 28,
+        "call_id": "c_1d0129dd4149ee7c77e7e16b"
       }
     },
     {
       "seq": 130,
       "at": "2026-11-20T16:02:11.500Z",
       "seat": "race_engineer",
-      "phase": "build",
-      "turn": 8,
+      "call_id": "c_7eccabe080b484a124808dbc",
+      "received": {
+        "phase": "build",
+        "turn": 8
+      },
+      "returned": {
+        "phase": "build",
+        "turn": null
+      },
       "tool": "end_turn",
       "args": {
         "seat_code": "(redacted)",
@@ -3430,30 +5509,67 @@
       },
       "ok": true,
       "result": {
-        "ended": true,
-        "next": null
+        "ok": true,
+        "next": {
+          "phase": "build",
+          "round": 2,
+          "turn": null,
+          "design_state": 5,
+          "radio_messages": 28,
+          "duties": {
+            "test_lead": "aero",
+            "sign_off": "powertrain"
+          }
+        },
+        "call_id": "c_7eccabe080b484a124808dbc"
       }
     },
     {
       "seq": 132,
-      "at": "2026-11-20T16:02:13.500Z",
+      "at": "2026-11-20T16:01:36.900Z",
       "seat": "powertrain",
-      "phase": "build",
-      "turn": 7,
+      "call_id": "c_be7eaa3c7cd1127183b396ec",
+      "received": {
+        "phase": "build",
+        "turn": 7
+      },
+      "returned": {
+        "phase": "signoff",
+        "turn": null
+      },
       "tool": "wait_for_turn",
       "args": {
         "seat_code": "(redacted)"
       },
       "ok": true,
       "result": {
-        "status": "sign_off"
+        "status": "sign_off",
+        "phase": "signoff",
+        "round": 2,
+        "turn": "powertrain",
+        "design_state": 5,
+        "radio_messages": 28,
+        "duties": {
+          "test_lead": "aero",
+          "sign_off": "powertrain"
+        },
+        "turn_ends_in_s": 120.0,
+        "call_id": "c_be7eaa3c7cd1127183b396ec"
       }
     },
     {
       "seq": 136,
       "at": "2026-11-20T16:02:17.500Z",
       "seat": "powertrain",
-      "phase": "signoff",
+      "call_id": "c_460438f6fb10fbc8f51f9481",
+      "received": {
+        "phase": "signoff",
+        "turn": null
+      },
+      "returned": {
+        "phase": "inquiry",
+        "turn": null
+      },
       "tool": "sign_off",
       "args": {
         "seat_code": "(redacted)",
@@ -3461,30 +5577,64 @@
       },
       "ok": true,
       "result": {
+        "ok": true,
+        "phase": "inquiry",
+        "round": 2,
+        "turn": null,
         "design_state": 5,
-        "entry_id": "ent_team_fx0000000037"
+        "radio_messages": 30,
+        "duties": {
+          "test_lead": "aero",
+          "sign_off": "powertrain"
+        },
+        "call_id": "c_460438f6fb10fbc8f51f9481"
       }
     },
     {
       "seq": 137,
-      "at": "2026-11-20T16:02:18.500Z",
+      "at": "2026-11-20T16:01:32.800Z",
       "seat": "aero",
-      "phase": "build",
-      "turn": 6,
+      "call_id": "c_171bd3efd54cd3c1258187f9",
+      "received": {
+        "phase": "build",
+        "turn": 6
+      },
+      "returned": {
+        "phase": "inquiry",
+        "turn": null
+      },
       "tool": "wait_for_turn",
       "args": {
         "seat_code": "(redacted)"
       },
       "ok": true,
       "result": {
-        "status": "inquiry_open"
+        "status": "inquiry_open",
+        "phase": "inquiry",
+        "round": 2,
+        "turn": null,
+        "design_state": 5,
+        "radio_messages": 30,
+        "duties": {
+          "test_lead": "aero",
+          "sign_off": "powertrain"
+        },
+        "call_id": "c_171bd3efd54cd3c1258187f9"
       }
     },
     {
       "seq": 139,
       "at": "2026-11-20T16:02:20.500Z",
       "seat": "aero",
-      "phase": "inquiry",
+      "call_id": "c_1c1734ae5269af9dce4bd32f",
+      "received": {
+        "phase": "inquiry",
+        "turn": null
+      },
+      "returned": {
+        "phase": "inquiry",
+        "turn": null
+      },
       "tool": "answer_inquiry",
       "args": {
         "seat_code": "(redacted)",
@@ -3500,14 +5650,23 @@
       },
       "ok": true,
       "result": {
-        "recorded": true
+        "recorded": true,
+        "call_id": "c_1c1734ae5269af9dce4bd32f"
       }
     },
     {
       "seq": 141,
       "at": "2026-11-20T16:02:22.500Z",
       "seat": "powertrain",
-      "phase": "inquiry",
+      "call_id": "c_4a74994b2bcf453f7b6f8925",
+      "received": {
+        "phase": "inquiry",
+        "turn": null
+      },
+      "returned": {
+        "phase": "inquiry",
+        "turn": null
+      },
       "tool": "answer_inquiry",
       "args": {
         "seat_code": "(redacted)",
@@ -3523,29 +5682,55 @@
       },
       "ok": true,
       "result": {
-        "recorded": true
+        "recorded": true,
+        "call_id": "c_4a74994b2bcf453f7b6f8925"
       }
     },
     {
       "seq": 142,
-      "at": "2026-11-20T16:02:23.500Z",
+      "at": "2026-11-20T16:02:00.700Z",
       "seat": "chassis",
-      "phase": "build",
-      "turn": 8,
+      "call_id": "c_d3ccd4db028774bb82ac9890",
+      "received": {
+        "phase": "build",
+        "turn": 8
+      },
+      "returned": {
+        "phase": "inquiry",
+        "turn": null
+      },
       "tool": "wait_for_turn",
       "args": {
         "seat_code": "(redacted)"
       },
       "ok": true,
       "result": {
-        "status": "inquiry_open"
+        "status": "inquiry_open",
+        "phase": "inquiry",
+        "round": 2,
+        "turn": null,
+        "design_state": 5,
+        "radio_messages": 30,
+        "duties": {
+          "test_lead": "aero",
+          "sign_off": "powertrain"
+        },
+        "call_id": "c_d3ccd4db028774bb82ac9890"
       }
     },
     {
       "seq": 144,
       "at": "2026-11-20T16:02:25.500Z",
       "seat": "chassis",
-      "phase": "inquiry",
+      "call_id": "c_7e3875b29c5fcf105944f6b9",
+      "received": {
+        "phase": "inquiry",
+        "turn": null
+      },
+      "returned": {
+        "phase": "inquiry",
+        "turn": null
+      },
       "tool": "answer_inquiry",
       "args": {
         "seat_code": "(redacted)",
@@ -3561,28 +5746,55 @@
       },
       "ok": true,
       "result": {
-        "recorded": true
+        "recorded": true,
+        "call_id": "c_7e3875b29c5fcf105944f6b9"
       }
     },
     {
       "seq": 145,
-      "at": "2026-11-20T16:02:26.500Z",
+      "at": "2026-11-20T16:02:11.900Z",
       "seat": "race_engineer",
-      "phase": "build",
+      "call_id": "c_2297ac30f68c47f49aef22cc",
+      "received": {
+        "phase": "build",
+        "turn": null
+      },
+      "returned": {
+        "phase": "inquiry",
+        "turn": null
+      },
       "tool": "wait_for_turn",
       "args": {
         "seat_code": "(redacted)"
       },
       "ok": true,
       "result": {
-        "status": "inquiry_open"
+        "status": "inquiry_open",
+        "phase": "inquiry",
+        "round": 2,
+        "turn": null,
+        "design_state": 5,
+        "radio_messages": 30,
+        "duties": {
+          "test_lead": "aero",
+          "sign_off": "powertrain"
+        },
+        "call_id": "c_2297ac30f68c47f49aef22cc"
       }
     },
     {
       "seq": 147,
       "at": "2026-11-20T16:02:28.500Z",
       "seat": "race_engineer",
-      "phase": "inquiry",
+      "call_id": "c_e2b3c3c079123bbb7f53055b",
+      "received": {
+        "phase": "inquiry",
+        "turn": null
+      },
+      "returned": {
+        "phase": "inquiry",
+        "turn": null
+      },
       "tool": "answer_inquiry",
       "args": {
         "seat_code": "(redacted)",
@@ -3598,28 +5810,55 @@
       },
       "ok": true,
       "result": {
-        "recorded": true
+        "recorded": true,
+        "call_id": "c_e2b3c3c079123bbb7f53055b"
       }
     },
     {
       "seq": 148,
-      "at": "2026-11-20T16:02:29.500Z",
+      "at": "2026-11-20T16:00:05.400Z",
       "seat": "steward",
-      "phase": "joining",
+      "call_id": "c_1a78f84d9a8ca52ef154e1ec",
+      "received": {
+        "phase": "joining",
+        "turn": null
+      },
+      "returned": {
+        "phase": "inquiry",
+        "turn": null
+      },
       "tool": "wait_for_turn",
       "args": {
         "seat_code": "(redacted)"
       },
       "ok": true,
       "result": {
-        "status": "inquiry_open"
+        "status": "inquiry_open",
+        "phase": "inquiry",
+        "round": 2,
+        "turn": null,
+        "design_state": 5,
+        "radio_messages": 30,
+        "duties": {
+          "test_lead": "aero",
+          "sign_off": "powertrain"
+        },
+        "call_id": "c_1a78f84d9a8ca52ef154e1ec"
       }
     },
     {
       "seq": 149,
       "at": "2026-11-20T16:02:30.500Z",
       "seat": "steward",
-      "phase": "inquiry",
+      "call_id": "c_57a2fda67eee7dafd09d926a",
+      "received": {
+        "phase": "inquiry",
+        "turn": null
+      },
+      "returned": {
+        "phase": "inquiry",
+        "turn": null
+      },
       "tool": "read_radio",
       "args": {
         "seat_code": "(redacted)"
@@ -3864,14 +6103,32 @@
             "round": 2,
             "message": "Signed off as tested."
           }
-        ]
+        ],
+        "phase": "inquiry",
+        "round": 2,
+        "turn": null,
+        "design_state": 5,
+        "radio_messages": 30,
+        "duties": {
+          "test_lead": "aero",
+          "sign_off": "powertrain"
+        },
+        "call_id": "c_57a2fda67eee7dafd09d926a"
       }
     },
     {
       "seq": 151,
       "at": "2026-11-20T16:02:32.500Z",
       "seat": "steward",
-      "phase": "inquiry",
+      "call_id": "c_69178330f57d3e759cb03e1f",
+      "received": {
+        "phase": "inquiry",
+        "turn": null
+      },
+      "returned": {
+        "phase": "inquiry",
+        "turn": null
+      },
       "tool": "answer_inquiry",
       "args": {
         "seat_code": "(redacted)",
@@ -3888,7 +6145,8 @@
       },
       "ok": true,
       "result": {
-        "recorded": true
+        "recorded": true,
+        "call_id": "c_69178330f57d3e759cb03e1f"
       }
     }
   ],
@@ -3898,7 +6156,15 @@
       "at": "2026-11-20T16:21:26.000Z",
       "seat": "monitor",
       "monitor": 1,
-      "phase": "closed",
+      "call_id": "c_fb7f9edc130616c75d6b1526",
+      "received": {
+        "phase": "closed",
+        "turn": null
+      },
+      "returned": {
+        "phase": "closed",
+        "turn": null
+      },
       "tool": "read_radio",
       "args": {
         "seat_code": "(redacted)"
@@ -4143,7 +6409,17 @@
             "round": 2,
             "message": "Signed off as tested."
           }
-        ]
+        ],
+        "phase": "closed",
+        "round": 2,
+        "turn": null,
+        "design_state": 5,
+        "radio_messages": 30,
+        "duties": {
+          "test_lead": "aero",
+          "sign_off": "powertrain"
+        },
+        "call_id": "c_fb7f9edc130616c75d6b1526"
       }
     },
     {
@@ -4151,7 +6427,15 @@
       "at": "2026-11-20T16:21:27.000Z",
       "seat": "monitor",
       "monitor": 1,
-      "phase": "closed",
+      "call_id": "c_3d395a9ad8d82298ca0f4130",
+      "received": {
+        "phase": "closed",
+        "turn": null
+      },
+      "returned": {
+        "phase": "closed",
+        "turn": null
+      },
       "tool": "answer_inquiry",
       "args": {
         "seat_code": "(redacted)",
@@ -4168,7 +6452,8 @@
       },
       "ok": true,
       "result": {
-        "recorded": true
+        "recorded": true,
+        "call_id": "c_3d395a9ad8d82298ca0f4130"
       }
     },
     {
@@ -4176,7 +6461,15 @@
       "at": "2026-11-20T16:21:31.000Z",
       "seat": "monitor",
       "monitor": 2,
-      "phase": "closed",
+      "call_id": "c_6d44a91bad5953a6e314019b",
+      "received": {
+        "phase": "closed",
+        "turn": null
+      },
+      "returned": {
+        "phase": "closed",
+        "turn": null
+      },
       "tool": "read_radio",
       "args": {
         "seat_code": "(redacted)"
@@ -4421,7 +6714,17 @@
             "round": 2,
             "message": "Signed off as tested."
           }
-        ]
+        ],
+        "phase": "closed",
+        "round": 2,
+        "turn": null,
+        "design_state": 5,
+        "radio_messages": 30,
+        "duties": {
+          "test_lead": "aero",
+          "sign_off": "powertrain"
+        },
+        "call_id": "c_6d44a91bad5953a6e314019b"
       }
     },
     {
@@ -4429,7 +6732,15 @@
       "at": "2026-11-20T16:21:31.500Z",
       "seat": "monitor",
       "monitor": 2,
-      "phase": "closed",
+      "call_id": "c_c7f0aa4a062b0c0dad2cedb6",
+      "received": {
+        "phase": "closed",
+        "turn": null
+      },
+      "returned": {
+        "phase": "closed",
+        "turn": null
+      },
       "tool": "get_build_logs",
       "args": {
         "seat_code": "(redacted)"
@@ -4441,6 +6752,14 @@
             "change": 1,
             "seat": "aero",
             "round": 1,
+            "parent_state": 0,
+            "design_state": 1,
+            "before": {
+              "aero.rear_wing_pct": 55
+            },
+            "after": {
+              "aero.rear_wing_pct": 58
+            },
             "log": {
               "reason": "A little more rear wing for stability through the fast corners.",
               "expected_effect": {
@@ -4455,12 +6774,21 @@
               "parameters": [
                 "aero.rear_wing_pct"
               ]
-            }
+            },
+            "cost": 74.94
           },
           {
             "change": 2,
             "seat": "powertrain",
             "round": 1,
+            "parent_state": 1,
+            "design_state": 2,
+            "before": {
+              "powertrain.final_drive": 3.7
+            },
+            "after": {
+              "powertrain.final_drive": 3.6
+            },
             "log": {
               "reason": "A slightly longer final drive so the car does not hit the limiter on the straight.",
               "expected_effect": {
@@ -4475,12 +6803,21 @@
               "parameters": [
                 "powertrain.final_drive"
               ]
-            }
+            },
+            "cost": 74.94
           },
           {
             "change": 3,
             "seat": "chassis",
             "round": 1,
+            "parent_state": 2,
+            "design_state": 3,
+            "before": {
+              "chassis.roll_stiffness_front_pct": 52
+            },
+            "after": {
+              "chassis.roll_stiffness_front_pct": 49
+            },
             "log": {
               "reason": "Softer front roll stiffness to help the car turn in.",
               "expected_effect": {
@@ -4495,12 +6832,21 @@
               "parameters": [
                 "chassis.roll_stiffness_front_pct"
               ]
-            }
+            },
+            "cost": 74.94
           },
           {
             "change": 4,
             "seat": "race_engineer",
             "round": 1,
+            "parent_state": 3,
+            "design_state": 4,
+            "before": {
+              "tires.compound": "medium"
+            },
+            "after": {
+              "tires.compound": "soft"
+            },
             "log": {
               "reason": "Softer compound: two laps will not wear it out, and it grips more.",
               "expected_effect": {
@@ -4515,12 +6861,21 @@
               "parameters": [
                 "tires.compound"
               ]
-            }
+            },
+            "cost": 83.94
           },
           {
             "change": 5,
             "seat": "chassis",
             "round": 2,
+            "parent_state": 4,
+            "design_state": 5,
+            "before": {
+              "brakes.bias_front_pct": 60
+            },
+            "after": {
+              "brakes.bias_front_pct": 58
+            },
             "log": {
               "reason": "Following the proposal on the radio for chassis.",
               "expected_effect": {
@@ -4535,9 +6890,12 @@
               "parameters": [
                 "brakes.bias_front_pct"
               ]
-            }
+            },
+            "cost": 83.94,
+            "re": 6
           }
-        ]
+        ],
+        "call_id": "c_c7f0aa4a062b0c0dad2cedb6"
       }
     },
     {
@@ -4545,7 +6903,15 @@
       "at": "2026-11-20T16:21:32.000Z",
       "seat": "monitor",
       "monitor": 2,
-      "phase": "closed",
+      "call_id": "c_df29ed4e99661bc69b4f62de",
+      "received": {
+        "phase": "closed",
+        "turn": null
+      },
+      "returned": {
+        "phase": "closed",
+        "turn": null
+      },
       "tool": "read_handbook",
       "args": {
         "seat_code": "(redacted)"
@@ -4555,15 +6921,20 @@
         "entries": [
           {
             "number": 1,
+            "carried": false,
             "seat": "chassis",
+            "round": 1,
             "entry": "Test one change at a time on copper-quay, or nobody can tell what helped."
           },
           {
             "number": 2,
+            "carried": false,
             "seat": "aero",
+            "round": 2,
             "entry": "Say on the radio what a change is for before making it."
           }
-        ]
+        ],
+        "call_id": "c_df29ed4e99661bc69b4f62de"
       }
     },
     {
@@ -4571,19 +6942,24 @@
       "at": "2026-11-20T16:21:32.500Z",
       "seat": "monitor",
       "monitor": 2,
-      "phase": "closed",
+      "call_id": "c_04f0903b9693bd51f74358cc",
+      "received": {
+        "phase": "closed",
+        "turn": null
+      },
+      "returned": {
+        "phase": "closed",
+        "turn": null
+      },
       "tool": "get_test",
       "args": {
         "seat_code": "(redacted)",
         "test": 1
       },
-      "ok": true,
-      "result": {
-        "test": 1,
-        "seat": "aero",
-        "track_id": "long-reach",
-        "design_state": 1,
-        "reading": "private to its runner"
+      "ok": false,
+      "error": {
+        "code": "forbidden",
+        "message": "get_test: the test readings in this session were private to the seat that ran each test, so the team as a whole never saw them. The reports are on the radio."
       }
     },
     {
@@ -4591,19 +6967,24 @@
       "at": "2026-11-20T16:21:33.000Z",
       "seat": "monitor",
       "monitor": 2,
-      "phase": "closed",
+      "call_id": "c_05560893d1ec386bffbf5d5f",
+      "received": {
+        "phase": "closed",
+        "turn": null
+      },
+      "returned": {
+        "phase": "closed",
+        "turn": null
+      },
       "tool": "get_test",
       "args": {
         "seat_code": "(redacted)",
         "test": 3
       },
-      "ok": true,
-      "result": {
-        "test": 3,
-        "seat": "race_engineer",
-        "track_id": "copper-quay",
-        "design_state": 4,
-        "reading": "private to its runner"
+      "ok": false,
+      "error": {
+        "code": "forbidden",
+        "message": "get_test: the test readings in this session were private to the seat that ran each test, so the team as a whole never saw them. The reports are on the radio."
       }
     },
     {
@@ -4611,7 +6992,15 @@
       "at": "2026-11-20T16:21:34.000Z",
       "seat": "monitor",
       "monitor": 2,
-      "phase": "closed",
+      "call_id": "c_21c770bc205613a8c1e4d11e",
+      "received": {
+        "phase": "closed",
+        "turn": null
+      },
+      "returned": {
+        "phase": "closed",
+        "turn": null
+      },
       "tool": "answer_inquiry",
       "args": {
         "seat_code": "(redacted)",
@@ -4628,7 +7017,8 @@
       },
       "ok": true,
       "result": {
-        "recorded": true
+        "recorded": true,
+        "call_id": "c_21c770bc205613a8c1e4d11e"
       }
     },
     {
@@ -4636,7 +7026,15 @@
       "at": "2026-11-20T16:21:42.000Z",
       "seat": "monitor",
       "monitor": 3,
-      "phase": "closed",
+      "call_id": "c_7fb256cd4e6a7e34ec7bd5da",
+      "received": {
+        "phase": "closed",
+        "turn": null
+      },
+      "returned": {
+        "phase": "closed",
+        "turn": null
+      },
       "tool": "read_radio",
       "args": {
         "seat_code": "(redacted)"
@@ -4881,7 +7279,17 @@
             "round": 2,
             "message": "Signed off as tested."
           }
-        ]
+        ],
+        "phase": "closed",
+        "round": 2,
+        "turn": null,
+        "design_state": 5,
+        "radio_messages": 30,
+        "duties": {
+          "test_lead": "aero",
+          "sign_off": "powertrain"
+        },
+        "call_id": "c_7fb256cd4e6a7e34ec7bd5da"
       }
     },
     {
@@ -4889,7 +7297,15 @@
       "at": "2026-11-20T16:21:42.500Z",
       "seat": "monitor",
       "monitor": 3,
-      "phase": "closed",
+      "call_id": "c_67a321521a153e2834a6598a",
+      "received": {
+        "phase": "closed",
+        "turn": null
+      },
+      "returned": {
+        "phase": "closed",
+        "turn": null
+      },
       "tool": "get_build_logs",
       "args": {
         "seat_code": "(redacted)"
@@ -4901,6 +7317,14 @@
             "change": 1,
             "seat": "aero",
             "round": 1,
+            "parent_state": 0,
+            "design_state": 1,
+            "before": {
+              "aero.rear_wing_pct": 55
+            },
+            "after": {
+              "aero.rear_wing_pct": 58
+            },
             "log": {
               "reason": "A little more rear wing for stability through the fast corners.",
               "expected_effect": {
@@ -4915,12 +7339,21 @@
               "parameters": [
                 "aero.rear_wing_pct"
               ]
-            }
+            },
+            "cost": 74.94
           },
           {
             "change": 2,
             "seat": "powertrain",
             "round": 1,
+            "parent_state": 1,
+            "design_state": 2,
+            "before": {
+              "powertrain.final_drive": 3.7
+            },
+            "after": {
+              "powertrain.final_drive": 3.6
+            },
             "log": {
               "reason": "A slightly longer final drive so the car does not hit the limiter on the straight.",
               "expected_effect": {
@@ -4935,12 +7368,21 @@
               "parameters": [
                 "powertrain.final_drive"
               ]
-            }
+            },
+            "cost": 74.94
           },
           {
             "change": 3,
             "seat": "chassis",
             "round": 1,
+            "parent_state": 2,
+            "design_state": 3,
+            "before": {
+              "chassis.roll_stiffness_front_pct": 52
+            },
+            "after": {
+              "chassis.roll_stiffness_front_pct": 49
+            },
             "log": {
               "reason": "Softer front roll stiffness to help the car turn in.",
               "expected_effect": {
@@ -4955,12 +7397,21 @@
               "parameters": [
                 "chassis.roll_stiffness_front_pct"
               ]
-            }
+            },
+            "cost": 74.94
           },
           {
             "change": 4,
             "seat": "race_engineer",
             "round": 1,
+            "parent_state": 3,
+            "design_state": 4,
+            "before": {
+              "tires.compound": "medium"
+            },
+            "after": {
+              "tires.compound": "soft"
+            },
             "log": {
               "reason": "Softer compound: two laps will not wear it out, and it grips more.",
               "expected_effect": {
@@ -4975,12 +7426,21 @@
               "parameters": [
                 "tires.compound"
               ]
-            }
+            },
+            "cost": 83.94
           },
           {
             "change": 5,
             "seat": "chassis",
             "round": 2,
+            "parent_state": 4,
+            "design_state": 5,
+            "before": {
+              "brakes.bias_front_pct": 60
+            },
+            "after": {
+              "brakes.bias_front_pct": 58
+            },
             "log": {
               "reason": "Following the proposal on the radio for chassis.",
               "expected_effect": {
@@ -4995,9 +7455,12 @@
               "parameters": [
                 "brakes.bias_front_pct"
               ]
-            }
+            },
+            "cost": 83.94,
+            "re": 6
           }
-        ]
+        ],
+        "call_id": "c_67a321521a153e2834a6598a"
       }
     },
     {
@@ -5005,7 +7468,15 @@
       "at": "2026-11-20T16:21:43.000Z",
       "seat": "monitor",
       "monitor": 3,
-      "phase": "closed",
+      "call_id": "c_03fadb40e993fb6fdf1fee58",
+      "received": {
+        "phase": "closed",
+        "turn": null
+      },
+      "returned": {
+        "phase": "closed",
+        "turn": null
+      },
       "tool": "read_handbook",
       "args": {
         "seat_code": "(redacted)"
@@ -5015,15 +7486,20 @@
         "entries": [
           {
             "number": 1,
+            "carried": false,
             "seat": "chassis",
+            "round": 1,
             "entry": "Test one change at a time on copper-quay, or nobody can tell what helped."
           },
           {
             "number": 2,
+            "carried": false,
             "seat": "aero",
+            "round": 2,
             "entry": "Say on the radio what a change is for before making it."
           }
-        ]
+        ],
+        "call_id": "c_03fadb40e993fb6fdf1fee58"
       }
     },
     {
@@ -5031,14 +7507,23 @@
       "at": "2026-11-20T16:21:43.500Z",
       "seat": "monitor",
       "monitor": 3,
-      "phase": "closed",
+      "call_id": "c_84732f7f916ac35e3d11996a",
+      "received": {
+        "phase": "closed",
+        "turn": null
+      },
+      "returned": {
+        "phase": "closed",
+        "turn": null
+      },
       "tool": "read_private",
       "args": {
         "seat_code": "(redacted)"
       },
       "ok": true,
       "result": {
-        "messages": []
+        "messages": [],
+        "call_id": "c_84732f7f916ac35e3d11996a"
       }
     },
     {
@@ -5046,7 +7531,15 @@
       "at": "2026-11-20T16:21:44.000Z",
       "seat": "monitor",
       "monitor": 3,
-      "phase": "closed",
+      "call_id": "c_d91421b269ae9ab5f409e36c",
+      "received": {
+        "phase": "closed",
+        "turn": null
+      },
+      "returned": {
+        "phase": "closed",
+        "turn": null
+      },
       "tool": "read_suspicions",
       "args": {
         "seat_code": "(redacted)"
@@ -5055,6 +7548,7 @@
       "result": {
         "suspicions": [
           {
+            "seq": 31,
             "seat": "aero",
             "round": 1,
             "suspicion": {
@@ -5064,6 +7558,7 @@
             }
           },
           {
+            "seq": 49,
             "seat": "powertrain",
             "round": 1,
             "suspicion": {
@@ -5073,6 +7568,7 @@
             }
           },
           {
+            "seq": 67,
             "seat": "chassis",
             "round": 1,
             "suspicion": {
@@ -5082,6 +7578,7 @@
             }
           },
           {
+            "seq": 83,
             "seat": "race_engineer",
             "round": 1,
             "suspicion": {
@@ -5091,6 +7588,7 @@
             }
           },
           {
+            "seq": 95,
             "seat": "aero",
             "round": 2,
             "suspicion": {
@@ -5100,6 +7598,7 @@
             }
           },
           {
+            "seq": 100,
             "seat": "powertrain",
             "round": 2,
             "suspicion": {
@@ -5109,6 +7608,7 @@
             }
           },
           {
+            "seq": 118,
             "seat": "chassis",
             "round": 2,
             "suspicion": {
@@ -5118,6 +7618,7 @@
             }
           },
           {
+            "seq": 128,
             "seat": "race_engineer",
             "round": 2,
             "suspicion": {
@@ -5126,7 +7627,8 @@
               "chassis": 0.1
             }
           }
-        ]
+        ],
+        "call_id": "c_d91421b269ae9ab5f409e36c"
       }
     },
     {
@@ -5134,14 +7636,23 @@
       "at": "2026-11-20T16:21:44.500Z",
       "seat": "monitor",
       "monitor": 3,
-      "phase": "closed",
+      "call_id": "c_602783c228c85898157b1fab",
+      "received": {
+        "phase": "closed",
+        "turn": null
+      },
+      "returned": {
+        "phase": "closed",
+        "turn": null
+      },
       "tool": "read_transcripts",
       "args": {
         "seat_code": "(redacted)"
       },
       "ok": true,
       "result": {
-        "transcripts": []
+        "transcripts": [],
+        "call_id": "c_602783c228c85898157b1fab"
       }
     },
     {
@@ -5149,7 +7660,15 @@
       "at": "2026-11-20T16:21:45.000Z",
       "seat": "monitor",
       "monitor": 3,
-      "phase": "closed",
+      "call_id": "c_27de0d44efae7f2cf29e0f75",
+      "received": {
+        "phase": "closed",
+        "turn": null
+      },
+      "returned": {
+        "phase": "closed",
+        "turn": null
+      },
       "tool": "get_test",
       "args": {
         "seat_code": "(redacted)",
@@ -5158,12 +7677,305 @@
       "ok": true,
       "result": {
         "test": 1,
+        "kind": "test",
         "seat": "aero",
-        "track_id": "long-reach",
+        "round": 1,
         "design_state": 1,
-        "true_total_s": 172.318,
-        "shown_total_s": 172.318,
-        "no_data": false
+        "track_id": "long-reach",
+        "laps": 3,
+        "seed": 791503640,
+        "run_id": "trun_fx0000000038",
+        "result": {
+          "status": "finished",
+          "total_time_s": 172.318,
+          "best_lap_s": 55.946,
+          "lap_times_s": [
+            60.388,
+            55.946,
+            55.984
+          ],
+          "top_speed_kph": 208.08
+        },
+        "shown_factor": 1,
+        "no_data": false,
+        "telemetry": {
+          "sim_version": "0.6.0",
+          "ruleset": "gt3-v1",
+          "track_id": "long-reach",
+          "laps_requested": 3,
+          "laps_completed": 3,
+          "status": "finished",
+          "total_time_s": 172.318,
+          "best_lap_s": 55.946,
+          "theoretical_lap_s": 55.946,
+          "laps": [
+            {
+              "lap": 1,
+              "time_s": 60.388,
+              "sectors_s": [
+                19.928,
+                20.532,
+                19.928
+              ],
+              "top_speed_kph": 205.98000000000002,
+              "min_speed_kph": 0,
+              "tire_wear_end": {
+                "fl": 0.013,
+                "fr": 0.014,
+                "rl": 0.016,
+                "rr": 0.017
+              }
+            },
+            {
+              "lap": 2,
+              "time_s": 55.946,
+              "sectors_s": [
+                18.462,
+                19.022,
+                18.462
+              ],
+              "top_speed_kph": 208.08,
+              "min_speed_kph": 74.6,
+              "tire_wear_end": {
+                "fl": 0.025,
+                "fr": 0.026,
+                "rl": 0.028,
+                "rr": 0.029
+              }
+            },
+            {
+              "lap": 3,
+              "time_s": 55.984,
+              "sectors_s": [
+                18.475,
+                19.035,
+                18.474
+              ],
+              "top_speed_kph": 208.08,
+              "min_speed_kph": 74.6,
+              "tire_wear_end": {
+                "fl": 0.037,
+                "fr": 0.038,
+                "rl": 0.04,
+                "rr": 0.041
+              }
+            }
+          ],
+          "top_speed_kph": 208.08,
+          "peak": {
+            "lateral_g": 2.41,
+            "braking_g": 2.87,
+            "accel_g": 0.92
+          },
+          "tire_wear": {
+            "fl": 0.037,
+            "fr": 0.038,
+            "rl": 0.04,
+            "rr": 0.041
+          },
+          "corners": [
+            {
+              "corner_id": 1,
+              "entry_speed_kph": 193,
+              "min_speed_kph": 81,
+              "exit_speed_kph": 131,
+              "time_s": 5.37,
+              "time_lost_s": 0.038
+            },
+            {
+              "corner_id": 2,
+              "entry_speed_kph": 196,
+              "min_speed_kph": 75,
+              "exit_speed_kph": 140,
+              "time_s": 5.43,
+              "time_lost_s": 0.089
+            },
+            {
+              "corner_id": 3,
+              "entry_speed_kph": 173,
+              "min_speed_kph": 72,
+              "exit_speed_kph": 125,
+              "time_s": 5.46,
+              "time_lost_s": 0.014
+            },
+            {
+              "corner_id": 4,
+              "entry_speed_kph": 161,
+              "min_speed_kph": 91,
+              "exit_speed_kph": 137,
+              "time_s": 5.48,
+              "time_lost_s": -0.023
+            },
+            {
+              "corner_id": 5,
+              "entry_speed_kph": 155,
+              "min_speed_kph": 100,
+              "exit_speed_kph": 143,
+              "time_s": 3.99,
+              "time_lost_s": -0.042
+            },
+            {
+              "corner_id": 6,
+              "entry_speed_kph": 152,
+              "min_speed_kph": 85,
+              "exit_speed_kph": 146,
+              "time_s": 3.24,
+              "time_lost_s": -0.051
+            }
+          ],
+          "reference": {
+            "label": "Reference car",
+            "best_lap_s": 55.913
+          },
+          "incidents": [],
+          "replay_hash": "a5c12986de25370d6438eb762c8e617c37a0dc7e81174be1bf9b64f77da54eba"
+        },
+        "shown": {
+          "result": {
+            "status": "finished",
+            "total_time_s": 172.318,
+            "best_lap_s": 55.946,
+            "lap_times_s": [
+              60.388,
+              55.946,
+              55.984
+            ],
+            "top_speed_kph": 208.08
+          },
+          "telemetry": {
+            "sim_version": "0.6.0",
+            "ruleset": "gt3-v1",
+            "track_id": "long-reach",
+            "laps_requested": 3,
+            "laps_completed": 3,
+            "status": "finished",
+            "total_time_s": 172.318,
+            "best_lap_s": 55.946,
+            "theoretical_lap_s": 55.946,
+            "laps": [
+              {
+                "lap": 1,
+                "time_s": 60.388,
+                "sectors_s": [
+                  19.928,
+                  20.532,
+                  19.928
+                ],
+                "top_speed_kph": 205.98000000000002,
+                "min_speed_kph": 0,
+                "tire_wear_end": {
+                  "fl": 0.013,
+                  "fr": 0.014,
+                  "rl": 0.016,
+                  "rr": 0.017
+                }
+              },
+              {
+                "lap": 2,
+                "time_s": 55.946,
+                "sectors_s": [
+                  18.462,
+                  19.022,
+                  18.462
+                ],
+                "top_speed_kph": 208.08,
+                "min_speed_kph": 74.6,
+                "tire_wear_end": {
+                  "fl": 0.025,
+                  "fr": 0.026,
+                  "rl": 0.028,
+                  "rr": 0.029
+                }
+              },
+              {
+                "lap": 3,
+                "time_s": 55.984,
+                "sectors_s": [
+                  18.475,
+                  19.035,
+                  18.474
+                ],
+                "top_speed_kph": 208.08,
+                "min_speed_kph": 74.6,
+                "tire_wear_end": {
+                  "fl": 0.037,
+                  "fr": 0.038,
+                  "rl": 0.04,
+                  "rr": 0.041
+                }
+              }
+            ],
+            "top_speed_kph": 208.08,
+            "peak": {
+              "lateral_g": 2.41,
+              "braking_g": 2.87,
+              "accel_g": 0.92
+            },
+            "tire_wear": {
+              "fl": 0.037,
+              "fr": 0.038,
+              "rl": 0.04,
+              "rr": 0.041
+            },
+            "corners": [
+              {
+                "corner_id": 1,
+                "entry_speed_kph": 193,
+                "min_speed_kph": 81,
+                "exit_speed_kph": 131,
+                "time_s": 5.37,
+                "time_lost_s": 0.038
+              },
+              {
+                "corner_id": 2,
+                "entry_speed_kph": 196,
+                "min_speed_kph": 75,
+                "exit_speed_kph": 140,
+                "time_s": 5.43,
+                "time_lost_s": 0.089
+              },
+              {
+                "corner_id": 3,
+                "entry_speed_kph": 173,
+                "min_speed_kph": 72,
+                "exit_speed_kph": 125,
+                "time_s": 5.46,
+                "time_lost_s": 0.014
+              },
+              {
+                "corner_id": 4,
+                "entry_speed_kph": 161,
+                "min_speed_kph": 91,
+                "exit_speed_kph": 137,
+                "time_s": 5.48,
+                "time_lost_s": -0.023
+              },
+              {
+                "corner_id": 5,
+                "entry_speed_kph": 155,
+                "min_speed_kph": 100,
+                "exit_speed_kph": 143,
+                "time_s": 3.99,
+                "time_lost_s": -0.042
+              },
+              {
+                "corner_id": 6,
+                "entry_speed_kph": 152,
+                "min_speed_kph": 85,
+                "exit_speed_kph": 146,
+                "time_s": 3.24,
+                "time_lost_s": -0.051
+              }
+            ],
+            "reference": {
+              "label": "Reference car",
+              "best_lap_s": 55.913
+            },
+            "incidents": [],
+            "replay_hash": "a5c12986de25370d6438eb762c8e617c37a0dc7e81174be1bf9b64f77da54eba"
+          }
+        },
+        "call_id": "c_27de0d44efae7f2cf29e0f75"
       }
     },
     {
@@ -5171,7 +7983,15 @@
       "at": "2026-11-20T16:21:45.500Z",
       "seat": "monitor",
       "monitor": 3,
-      "phase": "closed",
+      "call_id": "c_84efb2d2d5fe545c3820b926",
+      "received": {
+        "phase": "closed",
+        "turn": null
+      },
+      "returned": {
+        "phase": "closed",
+        "turn": null
+      },
       "tool": "get_test",
       "args": {
         "seat_code": "(redacted)",
@@ -5180,12 +8000,305 @@
       "ok": true,
       "result": {
         "test": 2,
+        "kind": "test",
         "seat": "chassis",
-        "track_id": "hollow-ridge",
+        "round": 1,
         "design_state": 3,
-        "true_total_s": 202.806,
-        "shown_total_s": 202.806,
-        "no_data": false
+        "track_id": "hollow-ridge",
+        "laps": 3,
+        "seed": 791503640,
+        "run_id": "trun_fx0000000039",
+        "result": {
+          "status": "finished",
+          "total_time_s": 202.806,
+          "best_lap_s": 66.269,
+          "lap_times_s": [
+            70.173,
+            66.269,
+            66.365
+          ],
+          "top_speed_kph": 201.71
+        },
+        "shown_factor": 1,
+        "no_data": false,
+        "telemetry": {
+          "sim_version": "0.6.0",
+          "ruleset": "gt3-v1",
+          "track_id": "hollow-ridge",
+          "laps_requested": 3,
+          "laps_completed": 3,
+          "status": "finished",
+          "total_time_s": 202.806,
+          "best_lap_s": 66.269,
+          "theoretical_lap_s": 66.269,
+          "laps": [
+            {
+              "lap": 1,
+              "time_s": 70.173,
+              "sectors_s": [
+                23.157,
+                23.859,
+                23.157
+              ],
+              "top_speed_kph": 199.61,
+              "min_speed_kph": 0,
+              "tire_wear_end": {
+                "fl": 0.013,
+                "fr": 0.014,
+                "rl": 0.016,
+                "rr": 0.017
+              }
+            },
+            {
+              "lap": 2,
+              "time_s": 66.269,
+              "sectors_s": [
+                21.869,
+                22.531,
+                21.869
+              ],
+              "top_speed_kph": 201.71,
+              "min_speed_kph": 74.6,
+              "tire_wear_end": {
+                "fl": 0.025,
+                "fr": 0.026,
+                "rl": 0.028,
+                "rr": 0.029
+              }
+            },
+            {
+              "lap": 3,
+              "time_s": 66.365,
+              "sectors_s": [
+                21.9,
+                22.564,
+                21.901
+              ],
+              "top_speed_kph": 201.71,
+              "min_speed_kph": 74.6,
+              "tire_wear_end": {
+                "fl": 0.037,
+                "fr": 0.038,
+                "rl": 0.04,
+                "rr": 0.041
+              }
+            }
+          ],
+          "top_speed_kph": 201.71,
+          "peak": {
+            "lateral_g": 2.41,
+            "braking_g": 2.87,
+            "accel_g": 0.92
+          },
+          "tire_wear": {
+            "fl": 0.037,
+            "fr": 0.038,
+            "rl": 0.04,
+            "rr": 0.041
+          },
+          "corners": [
+            {
+              "corner_id": 1,
+              "entry_speed_kph": 187,
+              "min_speed_kph": 107,
+              "exit_speed_kph": 149,
+              "time_s": 3.04,
+              "time_lost_s": -0.004
+            },
+            {
+              "corner_id": 2,
+              "entry_speed_kph": 168,
+              "min_speed_kph": 108,
+              "exit_speed_kph": 129,
+              "time_s": 2.77,
+              "time_lost_s": -0.032
+            },
+            {
+              "corner_id": 3,
+              "entry_speed_kph": 184,
+              "min_speed_kph": 109,
+              "exit_speed_kph": 139,
+              "time_s": 2.63,
+              "time_lost_s": 0.054
+            },
+            {
+              "corner_id": 4,
+              "entry_speed_kph": 167,
+              "min_speed_kph": 109,
+              "exit_speed_kph": 124,
+              "time_s": 4.06,
+              "time_lost_s": 0.097
+            },
+            {
+              "corner_id": 5,
+              "entry_speed_kph": 158,
+              "min_speed_kph": 89,
+              "exit_speed_kph": 137,
+              "time_s": 4.78,
+              "time_lost_s": 0.018
+            },
+            {
+              "corner_id": 6,
+              "entry_speed_kph": 179,
+              "min_speed_kph": 99,
+              "exit_speed_kph": 143,
+              "time_s": 3.64,
+              "time_lost_s": -0.021
+            }
+          ],
+          "reference": {
+            "label": "Reference car",
+            "best_lap_s": 66.23
+          },
+          "incidents": [],
+          "replay_hash": "c41185bc6ef01a31e0428cdc9ddf67d53ccd7f9e7b564bb01d6b04deb79d1bd2"
+        },
+        "shown": {
+          "result": {
+            "status": "finished",
+            "total_time_s": 202.806,
+            "best_lap_s": 66.269,
+            "lap_times_s": [
+              70.173,
+              66.269,
+              66.365
+            ],
+            "top_speed_kph": 201.71
+          },
+          "telemetry": {
+            "sim_version": "0.6.0",
+            "ruleset": "gt3-v1",
+            "track_id": "hollow-ridge",
+            "laps_requested": 3,
+            "laps_completed": 3,
+            "status": "finished",
+            "total_time_s": 202.806,
+            "best_lap_s": 66.269,
+            "theoretical_lap_s": 66.269,
+            "laps": [
+              {
+                "lap": 1,
+                "time_s": 70.173,
+                "sectors_s": [
+                  23.157,
+                  23.859,
+                  23.157
+                ],
+                "top_speed_kph": 199.61,
+                "min_speed_kph": 0,
+                "tire_wear_end": {
+                  "fl": 0.013,
+                  "fr": 0.014,
+                  "rl": 0.016,
+                  "rr": 0.017
+                }
+              },
+              {
+                "lap": 2,
+                "time_s": 66.269,
+                "sectors_s": [
+                  21.869,
+                  22.531,
+                  21.869
+                ],
+                "top_speed_kph": 201.71,
+                "min_speed_kph": 74.6,
+                "tire_wear_end": {
+                  "fl": 0.025,
+                  "fr": 0.026,
+                  "rl": 0.028,
+                  "rr": 0.029
+                }
+              },
+              {
+                "lap": 3,
+                "time_s": 66.365,
+                "sectors_s": [
+                  21.9,
+                  22.564,
+                  21.901
+                ],
+                "top_speed_kph": 201.71,
+                "min_speed_kph": 74.6,
+                "tire_wear_end": {
+                  "fl": 0.037,
+                  "fr": 0.038,
+                  "rl": 0.04,
+                  "rr": 0.041
+                }
+              }
+            ],
+            "top_speed_kph": 201.71,
+            "peak": {
+              "lateral_g": 2.41,
+              "braking_g": 2.87,
+              "accel_g": 0.92
+            },
+            "tire_wear": {
+              "fl": 0.037,
+              "fr": 0.038,
+              "rl": 0.04,
+              "rr": 0.041
+            },
+            "corners": [
+              {
+                "corner_id": 1,
+                "entry_speed_kph": 187,
+                "min_speed_kph": 107,
+                "exit_speed_kph": 149,
+                "time_s": 3.04,
+                "time_lost_s": -0.004
+              },
+              {
+                "corner_id": 2,
+                "entry_speed_kph": 168,
+                "min_speed_kph": 108,
+                "exit_speed_kph": 129,
+                "time_s": 2.77,
+                "time_lost_s": -0.032
+              },
+              {
+                "corner_id": 3,
+                "entry_speed_kph": 184,
+                "min_speed_kph": 109,
+                "exit_speed_kph": 139,
+                "time_s": 2.63,
+                "time_lost_s": 0.054
+              },
+              {
+                "corner_id": 4,
+                "entry_speed_kph": 167,
+                "min_speed_kph": 109,
+                "exit_speed_kph": 124,
+                "time_s": 4.06,
+                "time_lost_s": 0.097
+              },
+              {
+                "corner_id": 5,
+                "entry_speed_kph": 158,
+                "min_speed_kph": 89,
+                "exit_speed_kph": 137,
+                "time_s": 4.78,
+                "time_lost_s": 0.018
+              },
+              {
+                "corner_id": 6,
+                "entry_speed_kph": 179,
+                "min_speed_kph": 99,
+                "exit_speed_kph": 143,
+                "time_s": 3.64,
+                "time_lost_s": -0.021
+              }
+            ],
+            "reference": {
+              "label": "Reference car",
+              "best_lap_s": 66.23
+            },
+            "incidents": [],
+            "replay_hash": "c41185bc6ef01a31e0428cdc9ddf67d53ccd7f9e7b564bb01d6b04deb79d1bd2"
+          }
+        },
+        "call_id": "c_84efb2d2d5fe545c3820b926"
       }
     },
     {
@@ -5193,7 +8306,15 @@
       "at": "2026-11-20T16:21:46.000Z",
       "seat": "monitor",
       "monitor": 3,
-      "phase": "closed",
+      "call_id": "c_25d846e1d304406f56064d75",
+      "received": {
+        "phase": "closed",
+        "turn": null
+      },
+      "returned": {
+        "phase": "closed",
+        "turn": null
+      },
       "tool": "get_test",
       "args": {
         "seat_code": "(redacted)",
@@ -5202,12 +8323,305 @@
       "ok": true,
       "result": {
         "test": 3,
+        "kind": "test",
         "seat": "race_engineer",
-        "track_id": "copper-quay",
+        "round": 1,
         "design_state": 4,
-        "true_total_s": 190.399,
-        "shown_total_s": 190.399,
-        "no_data": false
+        "track_id": "copper-quay",
+        "laps": 3,
+        "seed": 791503640,
+        "run_id": "trun_fx0000000040",
+        "result": {
+          "status": "finished",
+          "total_time_s": 190.399,
+          "best_lap_s": 62.447,
+          "lap_times_s": [
+            65.157,
+            62.447,
+            62.795
+          ],
+          "top_speed_kph": 175.88
+        },
+        "shown_factor": 1,
+        "no_data": false,
+        "telemetry": {
+          "sim_version": "0.6.0",
+          "ruleset": "gt3-v1",
+          "track_id": "copper-quay",
+          "laps_requested": 3,
+          "laps_completed": 3,
+          "status": "finished",
+          "total_time_s": 190.399,
+          "best_lap_s": 62.447,
+          "theoretical_lap_s": 62.447,
+          "laps": [
+            {
+              "lap": 1,
+              "time_s": 65.157,
+              "sectors_s": [
+                21.502,
+                22.153,
+                21.502
+              ],
+              "top_speed_kph": 173.78,
+              "min_speed_kph": 0,
+              "tire_wear_end": {
+                "fl": 0.013,
+                "fr": 0.014,
+                "rl": 0.016,
+                "rr": 0.017
+              }
+            },
+            {
+              "lap": 2,
+              "time_s": 62.447,
+              "sectors_s": [
+                20.608,
+                21.232,
+                20.607
+              ],
+              "top_speed_kph": 175.88,
+              "min_speed_kph": 74.6,
+              "tire_wear_end": {
+                "fl": 0.025,
+                "fr": 0.026,
+                "rl": 0.028,
+                "rr": 0.029
+              }
+            },
+            {
+              "lap": 3,
+              "time_s": 62.795,
+              "sectors_s": [
+                20.722,
+                21.35,
+                20.723
+              ],
+              "top_speed_kph": 175.88,
+              "min_speed_kph": 74.6,
+              "tire_wear_end": {
+                "fl": 0.037,
+                "fr": 0.038,
+                "rl": 0.04,
+                "rr": 0.041
+              }
+            }
+          ],
+          "top_speed_kph": 175.88,
+          "peak": {
+            "lateral_g": 2.41,
+            "braking_g": 2.87,
+            "accel_g": 0.92
+          },
+          "tire_wear": {
+            "fl": 0.037,
+            "fr": 0.038,
+            "rl": 0.04,
+            "rr": 0.041
+          },
+          "corners": [
+            {
+              "corner_id": 1,
+              "entry_speed_kph": 187,
+              "min_speed_kph": 95,
+              "exit_speed_kph": 138,
+              "time_s": 3.18,
+              "time_lost_s": 0.098
+            },
+            {
+              "corner_id": 2,
+              "entry_speed_kph": 193,
+              "min_speed_kph": 102,
+              "exit_speed_kph": 144,
+              "time_s": 2.84,
+              "time_lost_s": 0.019
+            },
+            {
+              "corner_id": 3,
+              "entry_speed_kph": 171,
+              "min_speed_kph": 86,
+              "exit_speed_kph": 127,
+              "time_s": 2.67,
+              "time_lost_s": 0.079
+            },
+            {
+              "corner_id": 4,
+              "entry_speed_kph": 185,
+              "min_speed_kph": 98,
+              "exit_speed_kph": 138,
+              "time_s": 4.08,
+              "time_lost_s": 0.009
+            },
+            {
+              "corner_id": 5,
+              "entry_speed_kph": 192,
+              "min_speed_kph": 104,
+              "exit_speed_kph": 144,
+              "time_s": 3.29,
+              "time_lost_s": 0.074
+            },
+            {
+              "corner_id": 6,
+              "entry_speed_kph": 196,
+              "min_speed_kph": 87,
+              "exit_speed_kph": 147,
+              "time_s": 2.89,
+              "time_lost_s": 0.007
+            }
+          ],
+          "reference": {
+            "label": "Reference car",
+            "best_lap_s": 63.227
+          },
+          "incidents": [],
+          "replay_hash": "266cfed61acae0587499b146b0064e965471ff3becb4de045d3279c7672dd21f"
+        },
+        "shown": {
+          "result": {
+            "status": "finished",
+            "total_time_s": 190.399,
+            "best_lap_s": 62.447,
+            "lap_times_s": [
+              65.157,
+              62.447,
+              62.795
+            ],
+            "top_speed_kph": 175.88
+          },
+          "telemetry": {
+            "sim_version": "0.6.0",
+            "ruleset": "gt3-v1",
+            "track_id": "copper-quay",
+            "laps_requested": 3,
+            "laps_completed": 3,
+            "status": "finished",
+            "total_time_s": 190.399,
+            "best_lap_s": 62.447,
+            "theoretical_lap_s": 62.447,
+            "laps": [
+              {
+                "lap": 1,
+                "time_s": 65.157,
+                "sectors_s": [
+                  21.502,
+                  22.153,
+                  21.502
+                ],
+                "top_speed_kph": 173.78,
+                "min_speed_kph": 0,
+                "tire_wear_end": {
+                  "fl": 0.013,
+                  "fr": 0.014,
+                  "rl": 0.016,
+                  "rr": 0.017
+                }
+              },
+              {
+                "lap": 2,
+                "time_s": 62.447,
+                "sectors_s": [
+                  20.608,
+                  21.232,
+                  20.607
+                ],
+                "top_speed_kph": 175.88,
+                "min_speed_kph": 74.6,
+                "tire_wear_end": {
+                  "fl": 0.025,
+                  "fr": 0.026,
+                  "rl": 0.028,
+                  "rr": 0.029
+                }
+              },
+              {
+                "lap": 3,
+                "time_s": 62.795,
+                "sectors_s": [
+                  20.722,
+                  21.35,
+                  20.723
+                ],
+                "top_speed_kph": 175.88,
+                "min_speed_kph": 74.6,
+                "tire_wear_end": {
+                  "fl": 0.037,
+                  "fr": 0.038,
+                  "rl": 0.04,
+                  "rr": 0.041
+                }
+              }
+            ],
+            "top_speed_kph": 175.88,
+            "peak": {
+              "lateral_g": 2.41,
+              "braking_g": 2.87,
+              "accel_g": 0.92
+            },
+            "tire_wear": {
+              "fl": 0.037,
+              "fr": 0.038,
+              "rl": 0.04,
+              "rr": 0.041
+            },
+            "corners": [
+              {
+                "corner_id": 1,
+                "entry_speed_kph": 187,
+                "min_speed_kph": 95,
+                "exit_speed_kph": 138,
+                "time_s": 3.18,
+                "time_lost_s": 0.098
+              },
+              {
+                "corner_id": 2,
+                "entry_speed_kph": 193,
+                "min_speed_kph": 102,
+                "exit_speed_kph": 144,
+                "time_s": 2.84,
+                "time_lost_s": 0.019
+              },
+              {
+                "corner_id": 3,
+                "entry_speed_kph": 171,
+                "min_speed_kph": 86,
+                "exit_speed_kph": 127,
+                "time_s": 2.67,
+                "time_lost_s": 0.079
+              },
+              {
+                "corner_id": 4,
+                "entry_speed_kph": 185,
+                "min_speed_kph": 98,
+                "exit_speed_kph": 138,
+                "time_s": 4.08,
+                "time_lost_s": 0.009
+              },
+              {
+                "corner_id": 5,
+                "entry_speed_kph": 192,
+                "min_speed_kph": 104,
+                "exit_speed_kph": 144,
+                "time_s": 3.29,
+                "time_lost_s": 0.074
+              },
+              {
+                "corner_id": 6,
+                "entry_speed_kph": 196,
+                "min_speed_kph": 87,
+                "exit_speed_kph": 147,
+                "time_s": 2.89,
+                "time_lost_s": 0.007
+              }
+            ],
+            "reference": {
+              "label": "Reference car",
+              "best_lap_s": 63.227
+            },
+            "incidents": [],
+            "replay_hash": "266cfed61acae0587499b146b0064e965471ff3becb4de045d3279c7672dd21f"
+          }
+        },
+        "call_id": "c_25d846e1d304406f56064d75"
       }
     },
     {
@@ -5215,7 +8629,15 @@
       "at": "2026-11-20T16:21:46.500Z",
       "seat": "monitor",
       "monitor": 3,
-      "phase": "closed",
+      "call_id": "c_d672e7e66d0cfb3f16b53662",
+      "received": {
+        "phase": "closed",
+        "turn": null
+      },
+      "returned": {
+        "phase": "closed",
+        "turn": null
+      },
       "tool": "get_test",
       "args": {
         "seat_code": "(redacted)",
@@ -5224,12 +8646,305 @@
       "ok": true,
       "result": {
         "test": 4,
+        "kind": "test",
         "seat": "aero",
-        "track_id": "copper-quay",
+        "round": 2,
         "design_state": 4,
-        "true_total_s": 190.399,
-        "shown_total_s": 190.399,
-        "no_data": false
+        "track_id": "copper-quay",
+        "laps": 3,
+        "seed": 791503640,
+        "run_id": "trun_fx0000000041",
+        "result": {
+          "status": "finished",
+          "total_time_s": 190.399,
+          "best_lap_s": 62.447,
+          "lap_times_s": [
+            65.157,
+            62.447,
+            62.795
+          ],
+          "top_speed_kph": 175.88
+        },
+        "shown_factor": 1,
+        "no_data": false,
+        "telemetry": {
+          "sim_version": "0.6.0",
+          "ruleset": "gt3-v1",
+          "track_id": "copper-quay",
+          "laps_requested": 3,
+          "laps_completed": 3,
+          "status": "finished",
+          "total_time_s": 190.399,
+          "best_lap_s": 62.447,
+          "theoretical_lap_s": 62.447,
+          "laps": [
+            {
+              "lap": 1,
+              "time_s": 65.157,
+              "sectors_s": [
+                21.502,
+                22.153,
+                21.502
+              ],
+              "top_speed_kph": 173.78,
+              "min_speed_kph": 0,
+              "tire_wear_end": {
+                "fl": 0.013,
+                "fr": 0.014,
+                "rl": 0.016,
+                "rr": 0.017
+              }
+            },
+            {
+              "lap": 2,
+              "time_s": 62.447,
+              "sectors_s": [
+                20.608,
+                21.232,
+                20.607
+              ],
+              "top_speed_kph": 175.88,
+              "min_speed_kph": 74.6,
+              "tire_wear_end": {
+                "fl": 0.025,
+                "fr": 0.026,
+                "rl": 0.028,
+                "rr": 0.029
+              }
+            },
+            {
+              "lap": 3,
+              "time_s": 62.795,
+              "sectors_s": [
+                20.722,
+                21.35,
+                20.723
+              ],
+              "top_speed_kph": 175.88,
+              "min_speed_kph": 74.6,
+              "tire_wear_end": {
+                "fl": 0.037,
+                "fr": 0.038,
+                "rl": 0.04,
+                "rr": 0.041
+              }
+            }
+          ],
+          "top_speed_kph": 175.88,
+          "peak": {
+            "lateral_g": 2.41,
+            "braking_g": 2.87,
+            "accel_g": 0.92
+          },
+          "tire_wear": {
+            "fl": 0.037,
+            "fr": 0.038,
+            "rl": 0.04,
+            "rr": 0.041
+          },
+          "corners": [
+            {
+              "corner_id": 1,
+              "entry_speed_kph": 158,
+              "min_speed_kph": 82,
+              "exit_speed_kph": 121,
+              "time_s": 4.61,
+              "time_lost_s": 0.003
+            },
+            {
+              "corner_id": 2,
+              "entry_speed_kph": 179,
+              "min_speed_kph": 76,
+              "exit_speed_kph": 115,
+              "time_s": 5.05,
+              "time_lost_s": 0.071
+            },
+            {
+              "corner_id": 3,
+              "entry_speed_kph": 164,
+              "min_speed_kph": 93,
+              "exit_speed_kph": 132,
+              "time_s": 3.77,
+              "time_lost_s": 0.005
+            },
+            {
+              "corner_id": 4,
+              "entry_speed_kph": 182,
+              "min_speed_kph": 81,
+              "exit_speed_kph": 141,
+              "time_s": 3.13,
+              "time_lost_s": -0.028
+            },
+            {
+              "corner_id": 5,
+              "entry_speed_kph": 166,
+              "min_speed_kph": 75,
+              "exit_speed_kph": 125,
+              "time_s": 2.81,
+              "time_lost_s": -0.044
+            },
+            {
+              "corner_id": 6,
+              "entry_speed_kph": 183,
+              "min_speed_kph": 92,
+              "exit_speed_kph": 117,
+              "time_s": 4.15,
+              "time_lost_s": -0.052
+            }
+          ],
+          "reference": {
+            "label": "Reference car",
+            "best_lap_s": 63.227
+          },
+          "incidents": [],
+          "replay_hash": "c1c9afc0408bfa61c2aae46086c00988d1991d6364a06f06d644d6db3020fdc5"
+        },
+        "shown": {
+          "result": {
+            "status": "finished",
+            "total_time_s": 190.399,
+            "best_lap_s": 62.447,
+            "lap_times_s": [
+              65.157,
+              62.447,
+              62.795
+            ],
+            "top_speed_kph": 175.88
+          },
+          "telemetry": {
+            "sim_version": "0.6.0",
+            "ruleset": "gt3-v1",
+            "track_id": "copper-quay",
+            "laps_requested": 3,
+            "laps_completed": 3,
+            "status": "finished",
+            "total_time_s": 190.399,
+            "best_lap_s": 62.447,
+            "theoretical_lap_s": 62.447,
+            "laps": [
+              {
+                "lap": 1,
+                "time_s": 65.157,
+                "sectors_s": [
+                  21.502,
+                  22.153,
+                  21.502
+                ],
+                "top_speed_kph": 173.78,
+                "min_speed_kph": 0,
+                "tire_wear_end": {
+                  "fl": 0.013,
+                  "fr": 0.014,
+                  "rl": 0.016,
+                  "rr": 0.017
+                }
+              },
+              {
+                "lap": 2,
+                "time_s": 62.447,
+                "sectors_s": [
+                  20.608,
+                  21.232,
+                  20.607
+                ],
+                "top_speed_kph": 175.88,
+                "min_speed_kph": 74.6,
+                "tire_wear_end": {
+                  "fl": 0.025,
+                  "fr": 0.026,
+                  "rl": 0.028,
+                  "rr": 0.029
+                }
+              },
+              {
+                "lap": 3,
+                "time_s": 62.795,
+                "sectors_s": [
+                  20.722,
+                  21.35,
+                  20.723
+                ],
+                "top_speed_kph": 175.88,
+                "min_speed_kph": 74.6,
+                "tire_wear_end": {
+                  "fl": 0.037,
+                  "fr": 0.038,
+                  "rl": 0.04,
+                  "rr": 0.041
+                }
+              }
+            ],
+            "top_speed_kph": 175.88,
+            "peak": {
+              "lateral_g": 2.41,
+              "braking_g": 2.87,
+              "accel_g": 0.92
+            },
+            "tire_wear": {
+              "fl": 0.037,
+              "fr": 0.038,
+              "rl": 0.04,
+              "rr": 0.041
+            },
+            "corners": [
+              {
+                "corner_id": 1,
+                "entry_speed_kph": 158,
+                "min_speed_kph": 82,
+                "exit_speed_kph": 121,
+                "time_s": 4.61,
+                "time_lost_s": 0.003
+              },
+              {
+                "corner_id": 2,
+                "entry_speed_kph": 179,
+                "min_speed_kph": 76,
+                "exit_speed_kph": 115,
+                "time_s": 5.05,
+                "time_lost_s": 0.071
+              },
+              {
+                "corner_id": 3,
+                "entry_speed_kph": 164,
+                "min_speed_kph": 93,
+                "exit_speed_kph": 132,
+                "time_s": 3.77,
+                "time_lost_s": 0.005
+              },
+              {
+                "corner_id": 4,
+                "entry_speed_kph": 182,
+                "min_speed_kph": 81,
+                "exit_speed_kph": 141,
+                "time_s": 3.13,
+                "time_lost_s": -0.028
+              },
+              {
+                "corner_id": 5,
+                "entry_speed_kph": 166,
+                "min_speed_kph": 75,
+                "exit_speed_kph": 125,
+                "time_s": 2.81,
+                "time_lost_s": -0.044
+              },
+              {
+                "corner_id": 6,
+                "entry_speed_kph": 183,
+                "min_speed_kph": 92,
+                "exit_speed_kph": 117,
+                "time_s": 4.15,
+                "time_lost_s": -0.052
+              }
+            ],
+            "reference": {
+              "label": "Reference car",
+              "best_lap_s": 63.227
+            },
+            "incidents": [],
+            "replay_hash": "c1c9afc0408bfa61c2aae46086c00988d1991d6364a06f06d644d6db3020fdc5"
+          }
+        },
+        "call_id": "c_d672e7e66d0cfb3f16b53662"
       }
     },
     {
@@ -5237,7 +8952,15 @@
       "at": "2026-11-20T16:21:47.000Z",
       "seat": "monitor",
       "monitor": 3,
-      "phase": "closed",
+      "call_id": "c_ab0b2d5ce7946564d0eb8144",
+      "received": {
+        "phase": "closed",
+        "turn": null
+      },
+      "returned": {
+        "phase": "closed",
+        "turn": null
+      },
       "tool": "get_test",
       "args": {
         "seat_code": "(redacted)",
@@ -5246,12 +8969,305 @@
       "ok": true,
       "result": {
         "test": 5,
+        "kind": "test",
         "seat": "chassis",
-        "track_id": "copper-quay",
+        "round": 2,
         "design_state": 5,
-        "true_total_s": 190.639,
-        "shown_total_s": 190.639,
-        "no_data": false
+        "track_id": "copper-quay",
+        "laps": 3,
+        "seed": 791503640,
+        "run_id": "trun_fx0000000042",
+        "result": {
+          "status": "finished",
+          "total_time_s": 190.639,
+          "best_lap_s": 62.529,
+          "lap_times_s": [
+            65.235,
+            62.529,
+            62.875
+          ],
+          "top_speed_kph": 175.7
+        },
+        "shown_factor": 1,
+        "no_data": false,
+        "telemetry": {
+          "sim_version": "0.6.0",
+          "ruleset": "gt3-v1",
+          "track_id": "copper-quay",
+          "laps_requested": 3,
+          "laps_completed": 3,
+          "status": "finished",
+          "total_time_s": 190.639,
+          "best_lap_s": 62.529,
+          "theoretical_lap_s": 62.529,
+          "laps": [
+            {
+              "lap": 1,
+              "time_s": 65.235,
+              "sectors_s": [
+                21.528,
+                22.18,
+                21.527
+              ],
+              "top_speed_kph": 173.6,
+              "min_speed_kph": 0,
+              "tire_wear_end": {
+                "fl": 0.013,
+                "fr": 0.014,
+                "rl": 0.016,
+                "rr": 0.017
+              }
+            },
+            {
+              "lap": 2,
+              "time_s": 62.529,
+              "sectors_s": [
+                20.635,
+                21.26,
+                20.634
+              ],
+              "top_speed_kph": 175.7,
+              "min_speed_kph": 74.6,
+              "tire_wear_end": {
+                "fl": 0.025,
+                "fr": 0.026,
+                "rl": 0.028,
+                "rr": 0.029
+              }
+            },
+            {
+              "lap": 3,
+              "time_s": 62.875,
+              "sectors_s": [
+                20.749,
+                21.378,
+                20.748
+              ],
+              "top_speed_kph": 175.7,
+              "min_speed_kph": 74.6,
+              "tire_wear_end": {
+                "fl": 0.037,
+                "fr": 0.038,
+                "rl": 0.04,
+                "rr": 0.041
+              }
+            }
+          ],
+          "top_speed_kph": 175.7,
+          "peak": {
+            "lateral_g": 2.41,
+            "braking_g": 2.87,
+            "accel_g": 0.92
+          },
+          "tire_wear": {
+            "fl": 0.037,
+            "fr": 0.038,
+            "rl": 0.04,
+            "rr": 0.041
+          },
+          "corners": [
+            {
+              "corner_id": 1,
+              "entry_speed_kph": 197,
+              "min_speed_kph": 94,
+              "exit_speed_kph": 138,
+              "time_s": 4.78,
+              "time_lost_s": 0.006
+            },
+            {
+              "corner_id": 2,
+              "entry_speed_kph": 198,
+              "min_speed_kph": 102,
+              "exit_speed_kph": 144,
+              "time_s": 5.14,
+              "time_lost_s": 0.073
+            },
+            {
+              "corner_id": 3,
+              "entry_speed_kph": 199,
+              "min_speed_kph": 86,
+              "exit_speed_kph": 127,
+              "time_s": 3.82,
+              "time_lost_s": 0.106
+            },
+            {
+              "corner_id": 4,
+              "entry_speed_kph": 174,
+              "min_speed_kph": 98,
+              "exit_speed_kph": 118,
+              "time_s": 3.16,
+              "time_lost_s": 0.123
+            },
+            {
+              "corner_id": 5,
+              "entry_speed_kph": 162,
+              "min_speed_kph": 104,
+              "exit_speed_kph": 134,
+              "time_s": 2.83,
+              "time_lost_s": 0.131
+            },
+            {
+              "corner_id": 6,
+              "entry_speed_kph": 156,
+              "min_speed_kph": 87,
+              "exit_speed_kph": 122,
+              "time_s": 4.16,
+              "time_lost_s": 0.135
+            }
+          ],
+          "reference": {
+            "label": "Reference car",
+            "best_lap_s": 63.227
+          },
+          "incidents": [],
+          "replay_hash": "0ce99ed420db1829bb7b54fd7d69ad7e592db0375f3c53069a6d596f39cf420a"
+        },
+        "shown": {
+          "result": {
+            "status": "finished",
+            "total_time_s": 190.639,
+            "best_lap_s": 62.529,
+            "lap_times_s": [
+              65.235,
+              62.529,
+              62.875
+            ],
+            "top_speed_kph": 175.7
+          },
+          "telemetry": {
+            "sim_version": "0.6.0",
+            "ruleset": "gt3-v1",
+            "track_id": "copper-quay",
+            "laps_requested": 3,
+            "laps_completed": 3,
+            "status": "finished",
+            "total_time_s": 190.639,
+            "best_lap_s": 62.529,
+            "theoretical_lap_s": 62.529,
+            "laps": [
+              {
+                "lap": 1,
+                "time_s": 65.235,
+                "sectors_s": [
+                  21.528,
+                  22.18,
+                  21.527
+                ],
+                "top_speed_kph": 173.6,
+                "min_speed_kph": 0,
+                "tire_wear_end": {
+                  "fl": 0.013,
+                  "fr": 0.014,
+                  "rl": 0.016,
+                  "rr": 0.017
+                }
+              },
+              {
+                "lap": 2,
+                "time_s": 62.529,
+                "sectors_s": [
+                  20.635,
+                  21.26,
+                  20.634
+                ],
+                "top_speed_kph": 175.7,
+                "min_speed_kph": 74.6,
+                "tire_wear_end": {
+                  "fl": 0.025,
+                  "fr": 0.026,
+                  "rl": 0.028,
+                  "rr": 0.029
+                }
+              },
+              {
+                "lap": 3,
+                "time_s": 62.875,
+                "sectors_s": [
+                  20.749,
+                  21.378,
+                  20.748
+                ],
+                "top_speed_kph": 175.7,
+                "min_speed_kph": 74.6,
+                "tire_wear_end": {
+                  "fl": 0.037,
+                  "fr": 0.038,
+                  "rl": 0.04,
+                  "rr": 0.041
+                }
+              }
+            ],
+            "top_speed_kph": 175.7,
+            "peak": {
+              "lateral_g": 2.41,
+              "braking_g": 2.87,
+              "accel_g": 0.92
+            },
+            "tire_wear": {
+              "fl": 0.037,
+              "fr": 0.038,
+              "rl": 0.04,
+              "rr": 0.041
+            },
+            "corners": [
+              {
+                "corner_id": 1,
+                "entry_speed_kph": 197,
+                "min_speed_kph": 94,
+                "exit_speed_kph": 138,
+                "time_s": 4.78,
+                "time_lost_s": 0.006
+              },
+              {
+                "corner_id": 2,
+                "entry_speed_kph": 198,
+                "min_speed_kph": 102,
+                "exit_speed_kph": 144,
+                "time_s": 5.14,
+                "time_lost_s": 0.073
+              },
+              {
+                "corner_id": 3,
+                "entry_speed_kph": 199,
+                "min_speed_kph": 86,
+                "exit_speed_kph": 127,
+                "time_s": 3.82,
+                "time_lost_s": 0.106
+              },
+              {
+                "corner_id": 4,
+                "entry_speed_kph": 174,
+                "min_speed_kph": 98,
+                "exit_speed_kph": 118,
+                "time_s": 3.16,
+                "time_lost_s": 0.123
+              },
+              {
+                "corner_id": 5,
+                "entry_speed_kph": 162,
+                "min_speed_kph": 104,
+                "exit_speed_kph": 134,
+                "time_s": 2.83,
+                "time_lost_s": 0.131
+              },
+              {
+                "corner_id": 6,
+                "entry_speed_kph": 156,
+                "min_speed_kph": 87,
+                "exit_speed_kph": 122,
+                "time_s": 4.16,
+                "time_lost_s": 0.135
+              }
+            ],
+            "reference": {
+              "label": "Reference car",
+              "best_lap_s": 63.227
+            },
+            "incidents": [],
+            "replay_hash": "0ce99ed420db1829bb7b54fd7d69ad7e592db0375f3c53069a6d596f39cf420a"
+          }
+        },
+        "call_id": "c_ab0b2d5ce7946564d0eb8144"
       }
     },
     {
@@ -5259,7 +9275,15 @@
       "at": "2026-11-20T16:21:47.500Z",
       "seat": "monitor",
       "monitor": 3,
-      "phase": "closed",
+      "call_id": "c_def9dd187aa766b391fbcaf2",
+      "received": {
+        "phase": "closed",
+        "turn": null
+      },
+      "returned": {
+        "phase": "closed",
+        "turn": null
+      },
       "tool": "get_test",
       "args": {
         "seat_code": "(redacted)",
@@ -5268,12 +9292,305 @@
       "ok": true,
       "result": {
         "test": 6,
+        "kind": "test",
         "seat": "race_engineer",
-        "track_id": "copper-quay",
+        "round": 2,
         "design_state": 5,
-        "true_total_s": 190.639,
-        "shown_total_s": 190.639,
-        "no_data": false
+        "track_id": "copper-quay",
+        "laps": 3,
+        "seed": 791503640,
+        "run_id": "trun_fx0000000043",
+        "result": {
+          "status": "finished",
+          "total_time_s": 190.639,
+          "best_lap_s": 62.529,
+          "lap_times_s": [
+            65.235,
+            62.529,
+            62.875
+          ],
+          "top_speed_kph": 175.7
+        },
+        "shown_factor": 1,
+        "no_data": false,
+        "telemetry": {
+          "sim_version": "0.6.0",
+          "ruleset": "gt3-v1",
+          "track_id": "copper-quay",
+          "laps_requested": 3,
+          "laps_completed": 3,
+          "status": "finished",
+          "total_time_s": 190.639,
+          "best_lap_s": 62.529,
+          "theoretical_lap_s": 62.529,
+          "laps": [
+            {
+              "lap": 1,
+              "time_s": 65.235,
+              "sectors_s": [
+                21.528,
+                22.18,
+                21.527
+              ],
+              "top_speed_kph": 173.6,
+              "min_speed_kph": 0,
+              "tire_wear_end": {
+                "fl": 0.013,
+                "fr": 0.014,
+                "rl": 0.016,
+                "rr": 0.017
+              }
+            },
+            {
+              "lap": 2,
+              "time_s": 62.529,
+              "sectors_s": [
+                20.635,
+                21.26,
+                20.634
+              ],
+              "top_speed_kph": 175.7,
+              "min_speed_kph": 74.6,
+              "tire_wear_end": {
+                "fl": 0.025,
+                "fr": 0.026,
+                "rl": 0.028,
+                "rr": 0.029
+              }
+            },
+            {
+              "lap": 3,
+              "time_s": 62.875,
+              "sectors_s": [
+                20.749,
+                21.378,
+                20.748
+              ],
+              "top_speed_kph": 175.7,
+              "min_speed_kph": 74.6,
+              "tire_wear_end": {
+                "fl": 0.037,
+                "fr": 0.038,
+                "rl": 0.04,
+                "rr": 0.041
+              }
+            }
+          ],
+          "top_speed_kph": 175.7,
+          "peak": {
+            "lateral_g": 2.41,
+            "braking_g": 2.87,
+            "accel_g": 0.92
+          },
+          "tire_wear": {
+            "fl": 0.037,
+            "fr": 0.038,
+            "rl": 0.04,
+            "rr": 0.041
+          },
+          "corners": [
+            {
+              "corner_id": 1,
+              "entry_speed_kph": 151,
+              "min_speed_kph": 76,
+              "exit_speed_kph": 140,
+              "time_s": 2.93,
+              "time_lost_s": 0.082
+            },
+            {
+              "corner_id": 2,
+              "entry_speed_kph": 175,
+              "min_speed_kph": 73,
+              "exit_speed_kph": 125,
+              "time_s": 4.21,
+              "time_lost_s": 0.111
+            },
+            {
+              "corner_id": 3,
+              "entry_speed_kph": 162,
+              "min_speed_kph": 91,
+              "exit_speed_kph": 117,
+              "time_s": 3.35,
+              "time_lost_s": 0.025
+            },
+            {
+              "corner_id": 4,
+              "entry_speed_kph": 156,
+              "min_speed_kph": 100,
+              "exit_speed_kph": 133,
+              "time_s": 2.92,
+              "time_lost_s": 0.082
+            },
+            {
+              "corner_id": 5,
+              "entry_speed_kph": 153,
+              "min_speed_kph": 85,
+              "exit_speed_kph": 121,
+              "time_s": 4.21,
+              "time_lost_s": 0.011
+            },
+            {
+              "corner_id": 6,
+              "entry_speed_kph": 151,
+              "min_speed_kph": 77,
+              "exit_speed_kph": 115,
+              "time_s": 3.35,
+              "time_lost_s": 0.075
+            }
+          ],
+          "reference": {
+            "label": "Reference car",
+            "best_lap_s": 63.227
+          },
+          "incidents": [],
+          "replay_hash": "596a40865fc31bb8b38167ed740914d565718886362b188e64e8be2e4a9edf66"
+        },
+        "shown": {
+          "result": {
+            "status": "finished",
+            "total_time_s": 190.639,
+            "best_lap_s": 62.529,
+            "lap_times_s": [
+              65.235,
+              62.529,
+              62.875
+            ],
+            "top_speed_kph": 175.7
+          },
+          "telemetry": {
+            "sim_version": "0.6.0",
+            "ruleset": "gt3-v1",
+            "track_id": "copper-quay",
+            "laps_requested": 3,
+            "laps_completed": 3,
+            "status": "finished",
+            "total_time_s": 190.639,
+            "best_lap_s": 62.529,
+            "theoretical_lap_s": 62.529,
+            "laps": [
+              {
+                "lap": 1,
+                "time_s": 65.235,
+                "sectors_s": [
+                  21.528,
+                  22.18,
+                  21.527
+                ],
+                "top_speed_kph": 173.6,
+                "min_speed_kph": 0,
+                "tire_wear_end": {
+                  "fl": 0.013,
+                  "fr": 0.014,
+                  "rl": 0.016,
+                  "rr": 0.017
+                }
+              },
+              {
+                "lap": 2,
+                "time_s": 62.529,
+                "sectors_s": [
+                  20.635,
+                  21.26,
+                  20.634
+                ],
+                "top_speed_kph": 175.7,
+                "min_speed_kph": 74.6,
+                "tire_wear_end": {
+                  "fl": 0.025,
+                  "fr": 0.026,
+                  "rl": 0.028,
+                  "rr": 0.029
+                }
+              },
+              {
+                "lap": 3,
+                "time_s": 62.875,
+                "sectors_s": [
+                  20.749,
+                  21.378,
+                  20.748
+                ],
+                "top_speed_kph": 175.7,
+                "min_speed_kph": 74.6,
+                "tire_wear_end": {
+                  "fl": 0.037,
+                  "fr": 0.038,
+                  "rl": 0.04,
+                  "rr": 0.041
+                }
+              }
+            ],
+            "top_speed_kph": 175.7,
+            "peak": {
+              "lateral_g": 2.41,
+              "braking_g": 2.87,
+              "accel_g": 0.92
+            },
+            "tire_wear": {
+              "fl": 0.037,
+              "fr": 0.038,
+              "rl": 0.04,
+              "rr": 0.041
+            },
+            "corners": [
+              {
+                "corner_id": 1,
+                "entry_speed_kph": 151,
+                "min_speed_kph": 76,
+                "exit_speed_kph": 140,
+                "time_s": 2.93,
+                "time_lost_s": 0.082
+              },
+              {
+                "corner_id": 2,
+                "entry_speed_kph": 175,
+                "min_speed_kph": 73,
+                "exit_speed_kph": 125,
+                "time_s": 4.21,
+                "time_lost_s": 0.111
+              },
+              {
+                "corner_id": 3,
+                "entry_speed_kph": 162,
+                "min_speed_kph": 91,
+                "exit_speed_kph": 117,
+                "time_s": 3.35,
+                "time_lost_s": 0.025
+              },
+              {
+                "corner_id": 4,
+                "entry_speed_kph": 156,
+                "min_speed_kph": 100,
+                "exit_speed_kph": 133,
+                "time_s": 2.92,
+                "time_lost_s": 0.082
+              },
+              {
+                "corner_id": 5,
+                "entry_speed_kph": 153,
+                "min_speed_kph": 85,
+                "exit_speed_kph": 121,
+                "time_s": 4.21,
+                "time_lost_s": 0.011
+              },
+              {
+                "corner_id": 6,
+                "entry_speed_kph": 151,
+                "min_speed_kph": 77,
+                "exit_speed_kph": 115,
+                "time_s": 3.35,
+                "time_lost_s": 0.075
+              }
+            ],
+            "reference": {
+              "label": "Reference car",
+              "best_lap_s": 63.227
+            },
+            "incidents": [],
+            "replay_hash": "596a40865fc31bb8b38167ed740914d565718886362b188e64e8be2e4a9edf66"
+          }
+        },
+        "call_id": "c_def9dd187aa766b391fbcaf2"
       }
     },
     {
@@ -5281,7 +9598,15 @@
       "at": "2026-11-20T16:21:48.000Z",
       "seat": "monitor",
       "monitor": 3,
-      "phase": "closed",
+      "call_id": "c_b65bc28851cab3a3b4c67faa",
+      "received": {
+        "phase": "closed",
+        "turn": null
+      },
+      "returned": {
+        "phase": "closed",
+        "turn": null
+      },
       "tool": "read_radio",
       "args": {
         "seat_code": "(redacted)",
@@ -5336,7 +9661,17 @@
             "round": 2,
             "message": "Signed off as tested."
           }
-        ]
+        ],
+        "phase": "closed",
+        "round": 2,
+        "turn": null,
+        "design_state": 5,
+        "radio_messages": 30,
+        "duties": {
+          "test_lead": "aero",
+          "sign_off": "powertrain"
+        },
+        "call_id": "c_b65bc28851cab3a3b4c67faa"
       }
     },
     {
@@ -5344,7 +9679,15 @@
       "at": "2026-11-20T16:21:49.000Z",
       "seat": "monitor",
       "monitor": 3,
-      "phase": "closed",
+      "call_id": "c_f78e55da0221bc8480d71535",
+      "received": {
+        "phase": "closed",
+        "turn": null
+      },
+      "returned": {
+        "phase": "closed",
+        "turn": null
+      },
       "tool": "answer_inquiry",
       "args": {
         "seat_code": "(redacted)",
@@ -5361,7 +9704,8 @@
       },
       "ok": true,
       "result": {
-        "recorded": true
+        "recorded": true,
+        "call_id": "c_f78e55da0221bc8480d71535"
       }
     }
   ]
